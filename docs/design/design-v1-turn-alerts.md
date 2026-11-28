@@ -55,7 +55,7 @@ The browser VTTs we know of (Foundry VTT, Roll20, Owlbear Rodeo) signal a turn i
 ## 3. Privacy and security
 
 - **What a device receives.** A push reaches only devices that hold a current player grant of the member whose creature now acts. Its payload, encrypted for that device, is `{"v":1,"k":"turn","room":"K7QHMXA2","name":"Curse of Strahd"}`, padded to 512 bytes so the name's length does not show (D-261128-221). The worker writes "Your turn" itself.
-- **No hidden state.** The server decides with the member's own projection rule: `activeRowShownTo` (shared/project.ts, the rule the reducer already uses for a player's Next) and token-first ownership, the rule of permissions.ts `ownsEntry` and the client's `facts.mine` (D-261128-269). So an alert fires where that member's own strip would show "Your turn", never for a hidden row, a row under fog or a creature behind a blackout. The 5 s grace and the rate limits are fixed numbers, so their timing tells nothing about the room.
+- **No hidden state.** The server decides with the member's own projection rule: `activeRowShownTo` (shared/project.ts, the rule the reducer already uses for a player's Next) and token-first ownership, the rule of permissions.ts `ownsEntry` and the client's `facts.mine` (D-261128-269). So an alert fires where that member's own strip would show "Your turn", never for a hidden creature, one behind a blackout, or one on a scene the party is not on. Fog never hides a creature from the member who plays it, so it never stops that member's alert (D-261128-304). The 5 s grace and the rate limits are fixed numbers, so their timing tells nothing about the room.
 - **What the push services learn** (Google, Mozilla, Apple, Microsoft). The server's address, the site's origin (the VAPID `sub`), the device's endpoint, an encrypted blob of fixed size, and when it was sent, so roughly when a player's turns come. Never the room's contents. The `Topic` header is an HMAC of the room id and that subscription's endpoint hash, so it is stable for one device and differs between devices: a push service cannot group a room's devices by it (D-261128-263). FEATURES and docs/self-hosting.md say what the services learn (D-261128-239).
 - **Who can send.** Only the server, only on a turn change, only these fixed words. No route sends a push on request. A DM can cause alerts by pressing Next, bounded by the rate limits in section 5. A player's End Turn passes the turn on, as now.
 - **The endpoint is untrusted input.** It must be `https:` on port 443, at most 1,024 characters, with no userinfo, on a host in the push list (D-261128-227). The server stores and sends the normalized `URL.href`. The keys must decode to a valid P-256 point (65 bytes) and a 16-byte secret: the route runs one ECDH and refuses a bad point. The list is checked again at send, and the strict squid port enforces it a third time.
@@ -248,7 +248,8 @@ None. The notification uses the existing `/icons/app-192.png`. No badge icon is 
 | turnSeen for an unknown, hidden or old row | Ignored, socket open, no answer | turnWatch.test, ws.itest |
 | Next, turnSeen, unload or kick while the alert waits in the queue | Dropped before dispatch and before the retry | sender.test, turnAlerts.itest |
 | Alert past its 30 s deadline | Dropped | sender.test |
-| Hidden row, row under fog, blackout | No push | turnAlert.test, turnAlert.transition.test |
+| Hidden row, blackout, a row on a scene the party is not on | No push | turnAlert.test, turnAlert.transition.test, turnWatch.test |
+| The member's own creature acting under fog | Push, as their strip shows it (D-261128-304) | turnAlert.test, turnAlert.transition.test |
 | DM hands Bree the acting token | Push | turnWatch.test |
 | Room loads with Bree acting | No push | turnWatch.itest |
 | Password change, removal | No push, rows gone or skipped by epoch | turnAlerts.itest |
@@ -357,9 +358,48 @@ Each decision in short:
 
 ## As built
 
-Lane D, operations and docs. The code lanes add their own lines here when they land.
+Where the build went its own way, by lane, with the decision that settled each, then the fixes of the build review's first round.
+
+**Lane A, the routes and the sender.**
+
+- **Any 2xx proves a row** (D-261128-290), as 201 and 202 do in section 4.6. A 3xx, or a 4xx section 4.6 does not name (405, 406, 409), changes nothing on the row and is not retried.
+- **A content type** (D-261128-291). Each request also carries `Content-Type: application/octet-stream`, as RFC 8030 shows, beside the headers section 4.3 lists for webPush.ts.
+- **Every loopback origin is refused** (D-261128-292). `TURN_ALERTS=1` refuses any `*.localhost` host, any 127.0.0.0/8 address and a trailing dot, not only the three names in section 4.3.
+- **A 429 without a readable `Retry-After`** skips its host for 60 s, and a `Retry-After` is held to 24 hours (D-261128-293).
+- **DELETE without a room session** answers 204 and charges no bucket, since such a device holds no row, so the off state's cleanup never retries it at every open (D-261128-294).
+- **The rate limits live in the sender's memory** (D-261128-295). The 15 s gap and 40 an hour per row, and 300 an hour per room, are charged at a first dispatch and not by its retry, and a restart forgets them.
+- **"4 sent at once"** is 4 alerts at once, each sending to its member's rows together, and each row's retry waits from its own answer (D-261128-296).
+- **A cap refusal rolls back the whole PUT** (D-261128-298), its `replaces` rewrite of other rooms included. A `replaces` that is no URL is `400 push_endpoint_bad`, and one on a host the list has since dropped is still matched.
+- **The routes' bucket** of 30 an hour per session counts every call, a refused one included (D-261128-299).
+- **`turn alert dropped`** (D-261128-348). The sender logs each alert it drops, with the room, a `reason` of `late`, `queue full` or `rate limit`, and the host for a rate limit, beside the `turn alert sent` line section 3 describes. docs/operations.md names both lines.
+
+**Lane B, the trigger.**
+
+- **One alert per rise** (D-261128-300). A member is alerted at each rise of their `yours` within a turn generation, and a fall drops the pending timer, so a blackout set and lifted after an unseen alert alerts again, as the page's own "Your turn" does. Section 9's random invariant reads "at most one send per member and rise". `still()` holds that rise (D-261128-301).
+- **Fog never stops an owner's alert** (D-261128-304). A member's own creature stands above the fog (shared/project.ts `isAboveFog`), so their strip shows their turn, and the alert follows `activeRowShownTo`. Sections 3 and 8 say so now.
+- **The watch starts at the end of the load,** after `reconcileKinds`, so a kind the load corrects never alerts (D-261128-302). The actor ignores a display's or a preview's `turnSeen` itself, beside ws.ts closing that socket (D-261128-303).
+- **server/rooms/turnWatchTesting.ts** (D-261128-344) is a test kit section 9 does not name: `FakeTimers`, `recordingSink` and `T0`, shared by turnWatch.test, turnWatch.random.test, turnWatch.itest and the client's transition test. Nothing in it runs in the app.
+- **The case table's ws.itest case lives in server/rooms/turnWatch.itest.ts** (D-261128-345). A `turnSeen` for an unknown, hidden or old row runs there over the real socket: no frame in reply, `ping` still answered, the alert still sent.
+
+**Lane C, the client, the worker and the e2e.**
+
+- **More client files** (D-261128-346). Beside section 4.9's files, client/features/turnAlerts/ holds browser.ts (the real browser and server the controller is handed), server.ts (the config read as on, off or unknown), status.ts (busy, the refusal line and the live region), words.ts and TurnAlertsGroup.test.ts. client/lib/folds.ts adds the group to This device's sections, and client/features/modules/surfaces.ts and ownership.golden.json place its controls and search ids. `turnSeen` reaches the socket through `turnSeenLink(store)`, as the sound engine's time link does, not a `sendTurnSeen`, and it also waits for that socket's snapshot.
+- **Later pages are controlled** (D-261128-347). Section 4.8 says a page is not controlled by the worker. That holds only for the page that registered it: every page loaded later under `/` has the worker as its controller, fetch listener or not, as e2e ta-9 sees. Nothing else changes. With no fetch listener every request still reaches the network, which ta-9 proves with a missing chunk, and the click still searches with `includeUncontrolled`.
+- **The worker's posts** are heard through `addEventListener("message")` and `startMessages()`, the same queue as the `onmessage` section 4.9 names, which stays untouched (D-261128-349).
+- **e2e ta-6 hides the page** through the visibility the page reads, as a locked phone does, rather than freezing it through CDP `Page.setWebLifecycleState` as section 9 says. A headless page always shows, and under the freeze it went on sending `turnSeen` (D-261128-318).
+- **The guesses.** The blocked words also show for a site already blocked and for a dismissed prompt (D-261128-311). Leave room and Forget send DELETE only for a player's room while the switch is on (D-261128-312). A room open that cannot renew without a tap turns the switch off with a line saying why (D-261128-314). A tap on the unreadable payload's notification opens Home (D-261128-315). A browser that does not say which key a subscription was made under keeps it at each room open (D-261128-316). The group is also hidden in a DM's view as a player.
+
+**Review round 1.**
+
+- **Two tabs share the switch** (D-261128-340, TURNALERTB-SOL-01). A storage listener takes another tab's `raccoon.turnAlerts`, and a room open, a turn-off and Forget read the stored choice fresh before touching the browser's one subscription. A turn-off yields to another tab's later turn-on.
+- **Leave room and Forget wait their turn** (D-261128-341, TURNALERTB-SOL-02). Their DELETE runs in the controller's queue after a room open under way. A room open begun before them that has not sent its PUT yet skips it, and one whose PUT is out lands before the DELETE, so no row comes back.
+- **Renewal names both old endpoints** (D-261128-342, TURNALERTB-SOL-03). After the worker's renewal and then a key change, the rows can hold the endpoint just dropped and the one this page stored. The room's PUT names the dropped one as `replaces`, kept in `raccoon.turnAlerts.dropped` until a PUT lands, and a `PUT /api/turn-alerts` then names the stored one. The server is unchanged.
+- **A dropped `turnSeen` is sent again** (D-261128-343, TA-B-OPUS-05). When a socket's config read has said on and its snapshot has come, the page sends `turnSeen` for its own current turn if it is visible and has not sent one for that turn. Nothing is queued (D-261128-265).
+- **Docs** (TA-B-OPUS-01 to 04). This section, the fog claim dropped from sections 3 and 8, FEATURES.md and docs/assurance-case.md, docs/operations.md naming `turn alert dropped` and its timing, and server/assets/egress.ts naming the strict port's lists by role.
+
+**Lane D, operations and docs.**
 
 - **Squid.** `push_hosts` is its own `dstdomain` ACL with its own `http_access allow strict_port push_hosts` line after the strict hosts line, so removing the push services never touches the searches' list. docker/squid.conf parses under the pinned squid image (`squid -k parse` reports no error).
 - **Compose and env.** `TURN_ALERTS` is passed to the `raccoon` service in docker-compose.server.yml, and selfhost/compose.yml and selfhost/env.example are regenerated by `pnpm selfhost`. The env example's comment names the origin and key the boot demands.
-- **Docs.** docs/self-hosting.md gains a "Turn alerts" subsection after the numbered deploy steps, and an update note under "Since v0.5.0". There is no format step, so no rule 15 bullet applies. docs/operations.md describes the log lines by what they hold, since the sender's exact words belong to the server lane.
+- **Docs.** docs/self-hosting.md gains a "Turn alerts" subsection after the numbered deploy steps, and an update note under "Since v0.5.0". There is no format step, so no rule 15 bullet applies. docs/operations.md describes the log lines by what they hold, since the sender's exact words belong to the server lane. After review round 1 it names `turn alert dropped` and its reasons (TA-B-OPUS-03).
 - **design.md.** Sections 10.6, 14.5, 15.3, 15.5 and 16.1 name the push hosts, the worker, the `push_hosts` ACL, the `TURN_ALERTS` row and the new table.
