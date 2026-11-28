@@ -108,6 +108,18 @@ you rely on the app.
   runs as a page. A player hears only what plays now, and a device with
   Room sound off plays none. Room sound is off unless the server's
   owner turns it on.
+- **A leaked room secret key can spoof an alert.** Where the server's owner
+  turns on turn alerts, the push signing key comes from `ROOM_SECRET_KEY`. The
+  push services keep accepting a key for every subscription made under it
+  until that browser unsubscribes, and changing the key does not end that.
+  Whoever holds the old key and a copy of the database's subscription table
+  can send those devices a notification titled "Your turn" with up to 80
+  characters of their own as its text. Tapping it opens only a room page of
+  the site. It reveals nothing and changes nothing in a room, and it is a
+  spoofed or spammed line on a lock screen. The remedy is to change the key
+  and have each player open the room once, which renews their subscription
+  ([Turn alerts](self-hosting.md#turn-alerts)). Turn alerts are off unless
+  the server's owner turns them on.
 - **Only the latest release is fixed.** Older releases do not receive
   security fixes, so keep your server updated
   ([Updating](self-hosting.md#updating)).
@@ -128,6 +140,7 @@ of the releases people install.
 | A player in a room | Everything a player may do, plus inspect and replay their own traffic | What the DM shows players, and the other players' trust |
 | A DM of a room | Everything in their own room | Their own room only |
 | A hostile file | Arrive as an upload, a URL import, a room import, a Universal VTT file or a D&D Beyond character | Nothing |
+| A browser push service (Google, Mozilla, Apple or Microsoft), where the server's owner turns on turn alerts | Receive each alert's encrypted message, and learn the server's address, the site's origin, a device's endpoint and when each alert was sent | Nothing: the message is encrypted for the device, holds only the room's ID and name, and says nothing of the game |
 | A compromised dependency or CI step | Run code at build or release time | As little as possible (see below) |
 | The server's operator | Everything on their server | Everything: they are outside this model |
 
@@ -145,6 +158,7 @@ of hidden data through the sync protocol.
 | The front end to the app (`raccoon-edge`) | Requests and the client's address | The app believes a forwarded client address only when `TRUST_CF_CONNECTING_IP=1` says the front end overwrites it ([clientIp.ts](../server/auth/clientIp.ts)) |
 | The app to Postgres (`raccoon-data`) | Queries | An internal network with nothing else on it, and parameterized SQL |
 | The app to the internet (`raccoon-proxy`, then the egress proxy) | Searches, image imports, character imports | Two proxy ports with their own allowlists ([squid.conf](../docker/squid.conf)), and responses treated as hostile |
+| The app to the browser push services, where turn alerts are on (`raccoon-proxy`, then the strict egress port) | One encrypted message of fixed size per alert, holding only the room's ID and name | A device's endpoint must be `https` on port 443 and on a list of four push services, checked at subscription, again at each send, and a third time by the strict port ([pushServices.ts](../shared/pushServices.ts), [squid.conf](../docker/squid.conf)). The alert fires only for the member whose own view shows their turn, never a hidden row or a creature under fog. Logs hold no endpoint, key or message |
 | One room to another, and one role to another | Ops, snapshots and HTTP actions | A grant per session and room, checked on every action ([grants.ts](../server/auth/grants.ts), [permissions.ts](../shared/permissions.ts)), and a projection per viewer ([project.ts](../shared/project.ts)) |
 | The admin page | Room listings and deletions | A separate password hash, a separate session cookie, and its own login limits ([adminSessions.ts](../server/auth/adminSessions.ts)) |
 | Source to release | Code, dependencies and signatures | Pinned dependencies and actions, read-only workflow tokens by default, and an approval before an image is published ([image.yml](../.github/workflows/image.yml)), and builds anyone can repeat: one commit gives byte-identical client files and the same image ([vite.config.ts](../vite.config.ts), [Dockerfile](../Dockerfile)) |
