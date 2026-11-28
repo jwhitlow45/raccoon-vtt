@@ -6,13 +6,13 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright-core";
 import sharp from "sharp";
-import { ConsoleWatch, OpSocket, Shots, sleep, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { ConsoleWatch, FakePush, OpSocket, Shots, sleep, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 import { addSound, roomSoundScript } from "./soundRoom.ts";
 
 /**
  * The room search's sweep (docs/design/design-v1-qol.md 5, What keeps it
- * current), on the real server serving the production build with ROOM_SOUND
- * on:
+ * current), on the real server serving the production build with ROOM_SOUND,
+ * ANIMATED_MAPS and TURN_ALERTS on, the last sending to a fake push service:
  * - se-s1 and se-s2: as the DM and as a player at a desk, every surface the
  *   search catalogs opened, every fold unfolded, and each fold header,
  *   switch, checkbox, radio group, select, slider and labeled field there
@@ -54,6 +54,7 @@ const { EVERYONE } = (await import(`${SEARCH_DIR}/catalog/everyone.ts`)) as { EV
 const { VIEW_ANCHORS } = (await import(`${SEARCH_DIR}/index.ts`)) as { VIEW_ANCHORS: readonly string[] };
 
 const PORT = Number(process.env.E2E_PORT ?? 3100) + 56;
+const PUSH_PORT = PORT + 1;
 const DATABASE_URL = process.env.DATABASE_URL ?? "postgres://raccoon:raccoon@localhost:5434/raccoon";
 const SHOT_DIR = process.env.E2E_SCREENSHOT_DIR ?? "test-results/e2e-screenshots";
 
@@ -66,6 +67,7 @@ const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isM
 const WINDOWS = "Object.defineProperty(Navigator.prototype, 'platform', { get: () => 'Win32' });";
 
 let server: Server;
+let push: FakePush | undefined;
 let browser: Browser;
 let desk: BrowserContext;
 let dm: Page;
@@ -644,7 +646,9 @@ describe("the room search's sweep", { concurrency: false }, () => {
     process.env.ROOM_SOUND = "1";
     // This device's Animated maps row shows only where the server plays them.
     process.env.ANIMATED_MAPS = "1";
-    server = await startServer({ port: PORT, assetDir: path.join(work, "assets"), databaseUrl: DATABASE_URL });
+    // And its Turn alerts group only where the server sends them. No page here turns them on, so the fake service hears nothing.
+    push = await FakePush.start(PUSH_PORT);
+    server = await startServer({ port: PORT, assetDir: path.join(work, "assets"), databaseUrl: DATABASE_URL, turnAlerts: { fakePush: push.origin } });
     browser = await chromium.launch({ channel: "chrome", headless: process.env.E2E_HEADED !== "1" });
     desk = await browser.newContext(DESK);
     await desk.addInitScript(WINDOWS);
@@ -664,6 +668,7 @@ describe("the room search's sweep", { concurrency: false }, () => {
     if (run.roomId && desk) await desk.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } }).catch(() => {});
     await browser?.close();
     await server?.stop();
+    await push?.close();
     rmSync(work, { recursive: true, force: true });
   });
 
