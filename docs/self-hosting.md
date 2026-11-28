@@ -40,6 +40,9 @@ them publishes a port:
   `strict_hosts` line of docker/squid.conf and restart the `egress`
   container: the link import then says D&D Beyond did not answer, and
   pasting the character's JSON still works.
+  Port 3128 also allows the four push services that turn alerts send to,
+  as the `push_hosts` line of docker/squid.conf. They are in
+  [Turn alerts](#turn-alerts).
 
 Your HTTPS front end (a reverse proxy or a tunnel) reaches the app over the
 `raccoon-edge` network at `http://raccoon:3000`. The header of
@@ -118,6 +121,12 @@ Then open `.env` in an editor and fill in:
   that name a sound file, and the Sound panel keeps only its built-in
   effects. Read [If you use Cloudflare](#6-if-you-use-cloudflare) before you
   turn it on behind Cloudflare.
+- `TURN_ALERTS`: optional, `1` lets a player's phone show "Your turn" and the
+  room's name as a notification when the turn comes and the app is not on
+  screen. Unset or `0`, the server sends no pushes, offers no switch in the
+  app and answers its routes with 404. Read [Turn alerts](#turn-alerts)
+  before you turn it on, since it needs a few things of the server and sends
+  one small message per turn through Google, Mozilla, Apple or Microsoft.
 - `PREVIEW_POOL_MB`: optional, 128 unless set. It is the memory, in MiB,
   that every device's live drag, ruler and area previews may hold on the
   server at once. Each device takes a share of 848 KiB when it connects,
@@ -332,6 +341,89 @@ ID, a generated player password, the player link and the DM link. Open the
 DM link on the DM's device, then add more DM devices from inside the app.
 Send the player link to the players: it carries the password, so opening it
 joins without typing anything. Replace `ABCD-EFGH` with the printed room ID.
+
+### Turn alerts
+
+`TURN_ALERTS=1` makes the server send each player's phone a notification
+titled "Your turn", with the room's name as its text, when the turn passes to
+a creature that player answers for. It reaches a locked phone, which the
+app's own pill, vibration and chime cannot. A player turns it on for their
+own device in the menu, under This device, and the group shows only while
+the server has it on. The DM gets no alerts. A page of the player that is on
+screen in time, even on another device, stops the alert, which otherwise
+goes out 5 seconds after the turn comes.
+
+The server refuses to start with `TURN_ALERTS=1` unless:
+
+- `ROOM_SECRET_KEY` is set to a real key. The development key is refused.
+- `PUBLIC_ORIGIN` is `https://` on a real host, not `localhost`, `127.0.0.1`
+  or `::1`. Apple's push service refuses a sender that names such an origin.
+
+**What it sends and to whom.** Each message is encrypted for one device and
+holds only the room's ID and name, padded to a fixed size. The notification's
+words come from the app, so no creature, round or map ever leaves the
+server. The push services still learn the server's address, the site's origin,
+each device's endpoint, the size of the message and when it was sent, which
+is roughly when a player's turns come. Google, Mozilla, Apple and Microsoft
+run them, according to the player's browser. The server logs the room ID, the
+push service's host and the answer, never an endpoint, a key or a message.
+
+**What an egress proxy must allow.** Every push goes out through the strict
+proxy port, so a proxy you run yourself in place of the shipped squid must
+allow these on port 443, and the shipped one already does as `push_hosts` in
+docker/squid.conf:
+
+- `fcm.googleapis.com`, for Chrome, Edge, Samsung Internet and every
+  Android browser that uses Google's service.
+- `updates.push.services.mozilla.com`, for Firefox.
+- `web.push.apple.com`, for Safari and the iPhone's Home Screen app.
+- `*.notify.windows.com`, any host under that name, since Windows gives each
+  subscription its own. It is the only entry in squid.conf with a leading dot.
+
+The server also checks each device's endpoint against this list when the
+device turns alerts on and again at each send, and it follows no redirect.
+Take a name out of `push_hosts` to refuse that service: its devices then get
+no alerts and the log shows the failed sends.
+
+**The key.** The server derives its push signing key, and the key that
+names each message's topic, from `ROOM_SECRET_KEY`, so there is nothing more
+to keep. It means that key now does one more job, and that changing it has a
+cost:
+
+- A new `ROOM_SECRET_KEY` stops the server signing as it did, but the push
+  services keep accepting the old key for every subscription made under it,
+  until that browser unsubscribes. Deleting rows on the server revokes
+  nothing there.
+- Each player's device renews on its own: the next time the player opens the
+  room with alerts on, the page unsubscribes the old subscription and makes
+  a new one under the new key. A device that is never opened again keeps its
+  old subscription. Until then the server sends it nothing, since it skips a
+  row made under another key.
+- So after you change the key, tell each player to open the room once.
+- A leaked `ROOM_SECRET_KEY` together with a dump of the database's
+  `turn_alert_subscriptions` table lets someone send those devices a
+  notification titled "Your turn" with up to 80 characters of their choosing
+  as its text. Tapping it opens only a room page of your site. It is a
+  spoofed or spammed line on a lock screen and nothing more, and the key
+  opens more than this, as [Write the .env file](#2-write-the-env-file)
+  says. The remedy is the one above: change the key, then each player opens
+  the room once.
+
+**Updating.** The update that adds turn alerts changes docker/squid.conf, so
+run `restart egress` after it, as [Updating](#updating) does. Without it, squid keeps its
+old list and every push is refused. On the published image, `up -d` restarts
+`egress` on its own when the new `compose.yml` changes its rules.
+
+**Going back.** An older build has no `/sw.js`, so it answers that address
+with the app's page, the browser's check for a newer worker fails, and the
+worker it installed earlier stays on each phone. It is harmless: it handles
+only pushes and notification taps and never touches a request, and the older
+server sends no pushes. The `turn_alert_subscriptions` table stays too, and
+an older build ignores it. Running the new build again picks it up.
+
+**The desktop app** has no turn alerts. Players reach it over plain HTTP on
+the network, where a browser offers no service worker or push, so the app
+refuses `TURN_ALERTS=1` and never shows the switch.
 
 ## Self-hosting with the published image
 
@@ -679,6 +771,16 @@ newest first.
 
 **Since v0.5.0**
 
+- **Turn alerts** ([design](design/design-v1-turn-alerts.md)): no format
+  step. The update adds the `turn_alert_subscriptions` table, which an older
+  build ignores, and four push hosts to docker/squid.conf, which the recipe's
+  `restart egress` puts in force. Alerts stay off until you set
+  `TURN_ALERTS=1`, and [Turn alerts](#turn-alerts) says what that needs.
+  Going back needs nothing beyond a rebuild: the older build sends no
+  pushes, and a phone that registered the alert worker keeps it, harmlessly.
+  Going back past the squid change, run
+  `docker compose -f docker-compose.server.yml restart egress` after the
+  rebuild, so squid drops the hosts again.
 - **Squeezing walks and traps, and Opportunity Attack notices**
   ([traps design](design/design-v1-traps.md), [notices
   design](design/design-v1-opportunity-attacks.md)): change format 70, room

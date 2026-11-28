@@ -97,6 +97,34 @@ The egress log lists every outbound destination the app asked for, allowed
 are its health check. Containers use Docker's `local` log driver, which
 rotates on its own.
 
+### Turn alerts
+
+With `TURN_ALERTS=1`, the `raccoon` log has a line for each push it sends,
+with the room ID, the push service's host and the answer's status. A line
+never holds an endpoint, a key, a token or a message, so it is safe to paste
+into a bug report. The log also shows:
+
+- **A row of refusals.** A push service that answers 401 or 403 to one device
+  is logged as a warning, at most once an hour for each host. A single device
+  can cause it, since anyone who can join a room can offer a subscription made
+  under another key, and the server backs that device off alone. The same
+  answer from devices that worked before is the server's own fault. Then the
+  server backs the whole host off, for 15 minutes first and up to an hour if
+  it repeats.
+- **Pushes that never leave.** The egress log shows `TCP_DENIED` for a push
+  host when `push_hosts` in docker/squid.conf lacks it, or when squid was not
+  restarted after an update. Run
+  `docker compose -f docker-compose.server.yml restart egress`.
+- **A push dropped for lateness.** A push over its rate limit, or more than 30
+  seconds old when its turn comes, is dropped and never held. A late "Your
+  turn" is worse than none.
+
+After a rollback to a build older than turn alerts, phones that turned alerts
+on keep a small service worker. It answers no request, and the older server
+sends no pushes, so nothing shows and nothing needs doing. The worker goes
+away when a player opens a room on a build whose `TURN_ALERTS` is off, or
+when the player clears the site's data.
+
 ## Changing the database password
 
 Postgres reads `POSTGRES_PASSWORD` only when it creates the database, so
