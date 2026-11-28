@@ -4048,6 +4048,14 @@ export const clientMessageSchema = z.discriminatedUnion("t", [
    * asking member's own ids.
    */
   z.strictObject({ t: z.literal("ids"), k: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER), ids: z.array(id).min(1).max(MAX_IDS_ASKED) }),
+  /**
+   * The page showed its member's own turn notice while visible
+   * (docs/design/design-v1-turn-alerts.md 4.5), naming the turn's mark, so the
+   * server holds back that turn's alert. Not an op: nothing records it. A page
+   * sends it only once the server's config says turn alerts are on, since an
+   * older server closes a socket on a message it does not know.
+   */
+  z.strictObject({ t: z.literal("turnSeen"), round: z.number().int().min(1).max(1_000_000), entry: id }),
 ]);
 export type ClientMessage = z.infer<typeof clientMessageSchema>;
 
