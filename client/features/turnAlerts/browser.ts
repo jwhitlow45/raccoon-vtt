@@ -92,12 +92,15 @@ function codeOf(err: ApiError): string | undefined {
   return typeof raw === "string" ? raw : undefined;
 }
 
-function routeFailure(err: unknown): RouteFailure {
+/** Exported for the unit test. */
+export function routeFailure(err: unknown): RouteFailure {
   if (!(err instanceof ApiError)) return "other";
   if (err.status === 0) return "network";
   const code = codeOf(err);
   if (code === "push_service_unknown") return "service";
   if (code === "turn_alerts_off") return "off";
+  // Signed out, removed, or made the DM: no row of this device's belongs in the room.
+  if (code === "no_session" || code === "no_access" || code === "not_a_player") return "gone";
   return "other";
 }
 

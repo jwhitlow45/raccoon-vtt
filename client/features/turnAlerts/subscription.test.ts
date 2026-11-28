@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { TurnAlertSubscription } from "../../lib/api.ts";
 import type { ServerAlerts } from "./server.ts";
-import { base64UrlToBytes, bytesToBase64Url, CLEANUP_KEY, createTurnAlerts, DROPPED_KEY, ENDPOINT_KEY, RouteError, type PushPlatform, type PushRegistration, type PushSub, type RouteFailure } from "./subscription.ts";
+import { base64UrlToBytes, bytesToBase64Url, CLEANUP_KEY, createTurnAlerts, DROPPED_KEY, ENDPOINT_KEY, RouteError, ROOMS_KEY, type PushPlatform, type PushRegistration, type PushSub, type RouteFailure } from "./subscription.ts";
 
 /*
  * This browser's push subscription (docs/design/design-v1-turn-alerts.md
@@ -581,6 +581,68 @@ describe("renewal names every endpoint the rows may hold (TURNALERTB-SOL-03)", (
     await s.alerts.sync("ROOM0001");
     assert.deepEqual(s.renewals, []);
     assert.equal(s.puts.at(-1)!.body.replaces, "https://fcm.googleapis.com/fcm/send/e1");
+  });
+});
+
+describe("every room this device enrolled alerts again after the switch goes off and on (LP65-ROWS-2)", () => {
+  const listed = (s: ReturnType<typeof setup>) => JSON.parse(s.stored.get(ROOMS_KEY) ?? "[]") as string[];
+
+  test("off and on by the player's tap: the new subscription is stored in every room, not only the one tapped in", async () => {
+    const s = setup();
+    await s.alerts.turnOn("ROOM0001", "player");
+    await s.alerts.sync("ROOM0002");
+    await s.alerts.sync("ROOM0003");
+    assert.deepEqual(listed(s), ["ROOM0001", "ROOM0002", "ROOM0003"]);
+    await s.alerts.turnOff("ROOM0001", "player");
+    await s.alerts.turnOn("ROOM0001", "player");
+    const now = s.browser.sub!.endpoint;
+    assert.notEqual(now, "https://fcm.googleapis.com/fcm/send/e1");
+    assert.deepEqual(Object.fromEntries(s.rows), { ROOM0001: now, ROOM0002: now, ROOM0003: now });
+  });
+
+  test("off and on by the server: the next room open stores the new subscription in every room", async () => {
+    const s = setup();
+    await s.alerts.turnOn("ROOM0001", "player");
+    await s.alerts.sync("ROOM0002");
+    s.state.alerts = { kind: "off" };
+    await s.alerts.sync("ROOM0001");
+    assert.equal(s.browser.sub, null);
+    s.state.alerts = { kind: "on", key: KEY_A };
+    await s.alerts.sync("ROOM0001");
+    const now = s.browser.sub!.endpoint;
+    assert.deepEqual(Object.fromEntries(s.rows), { ROOM0001: now, ROOM0002: now });
+  });
+
+  test("a room where this device holds no player's grant now leaves the list, and one that fails otherwise stays", async () => {
+    const s = setup();
+    await s.alerts.turnOn("ROOM0001", "player");
+    await s.alerts.sync("ROOM0002");
+    await s.alerts.sync("ROOM0003");
+    await s.alerts.turnOff("ROOM0001", "player");
+    s.failing.set("put ROOM0002", "gone");
+    s.failing.set("put ROOM0003", "network");
+    assert.deepEqual(await s.alerts.turnOn("ROOM0001", "player"), { kind: "on" }, "the tapped room's own turning on stands");
+    assert.deepEqual(listed(s).sort(), ["ROOM0001", "ROOM0003"]);
+  });
+
+  test("Leave room and Forget take the room off the list, so turning on again stores nothing there", async () => {
+    const s = setup();
+    await s.alerts.turnOn("ROOM0001", "player");
+    await s.alerts.sync("ROOM0002");
+    await s.alerts.forget("ROOM0002");
+    await s.alerts.turnOff("ROOM0001", "player");
+    s.calls.length = 0;
+    await s.alerts.turnOn("ROOM0001", "player");
+    assert.deepEqual(s.calls, ["put ROOM0001"]);
+  });
+
+  test("a room open under the same subscription stores only its own row", async () => {
+    const s = setup();
+    await s.alerts.turnOn("ROOM0001", "player");
+    await s.alerts.sync("ROOM0002");
+    s.calls.length = 0;
+    await s.alerts.sync("ROOM0002");
+    assert.deepEqual(s.calls, ["put ROOM0002"]);
   });
 });
 

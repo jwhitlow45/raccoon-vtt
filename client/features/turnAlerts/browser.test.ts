@@ -26,3 +26,17 @@ test("each call of the page's controller holds the browser's turn alerts lock", 
     if (real) Object.defineProperty(globalThis, "navigator", real);
   }
 });
+
+test("a room where this device is signed out, has no grant or is the DM answers gone, so it leaves the enrolled list", async () => {
+  const { routeFailure } = await import("./browser.ts");
+  const { ApiError } = await import("../../lib/api.ts");
+  for (const [status, code] of [
+    [401, "no_session"],
+    [403, "no_access"],
+    [403, "not_a_player"],
+  ] as const) {
+    assert.equal(routeFailure(new ApiError(status, "", code, null)), "gone", code);
+  }
+  assert.equal(routeFailure(new ApiError(429, "", "rate_limited", null)), "other");
+  assert.equal(routeFailure(new ApiError(404, "", "turn_alerts_off", null)), "off");
+});

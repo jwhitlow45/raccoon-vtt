@@ -24,6 +24,12 @@ export const ENDPOINT_KEY = "raccoon.turnAlerts.endpoint";
 export const DROPPED_KEY = "raccoon.turnAlerts.dropped";
 /** The rooms whose DELETE failed, as a JSON list, retried at each room open (D-261128-268). */
 export const CLEANUP_KEY = "raccoon.turnAlerts.cleanup";
+/**
+ * The rooms this device stored a row in, as a JSON list, so a new
+ * subscription that no old endpoint leads to, as after the switch went off
+ * and on, is stored in each of them again (LP65-ROWS-2).
+ */
+export const ROOMS_KEY = "raccoon.turnAlerts.rooms";
 
 export type PushSub = {
   readonly endpoint: string;
@@ -50,8 +56,8 @@ export type PushPlatform = {
   register(): Promise<PushRegistration>;
 };
 
-/** Why a route call failed, as the server's answer says. */
-export type RouteFailure = "network" | "service" | "off" | "other";
+/** Why a route call failed, as the server's answer says. `gone` is a room where this device holds no player's grant now. */
+export type RouteFailure = "network" | "service" | "off" | "gone" | "other";
 
 export class RouteError extends Error {
   readonly why: RouteFailure;
@@ -145,17 +151,24 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
   const { platform, server, keep, setting } = deps;
   const exclusive = deps.exclusive ?? (<T>(work: () => Promise<T>) => work());
 
-  const cleanup = (): string[] => {
-    try {
-      const list: unknown = JSON.parse(keep.get(CLEANUP_KEY) ?? "[]");
-      return Array.isArray(list) ? list.filter((id): id is string => typeof id === "string").slice(0, 100) : [];
-    } catch {
-      return [];
-    }
+  /** A stored list of rooms, the newest last, read up to 100. */
+  const roomList = (key: string) => {
+    const read = (): string[] => {
+      try {
+        const list: unknown = JSON.parse(keep.get(key) ?? "[]");
+        return Array.isArray(list) ? list.filter((id): id is string => typeof id === "string").slice(0, 100) : [];
+      } catch {
+        return [];
+      }
+    };
+    const write = (rooms: readonly string[]) => keep.set(key, rooms.length === 0 ? null : JSON.stringify([...new Set(rooms)]));
+    return { read, add: (roomId: string) => write([...read().filter((id) => id !== roomId), roomId]), drop: (roomId: string) => write(read().filter((id) => id !== roomId)) };
   };
-  const setCleanup = (rooms: readonly string[]) => keep.set(CLEANUP_KEY, rooms.length === 0 ? null : JSON.stringify([...new Set(rooms)]));
-  const addCleanup = (roomId: string) => setCleanup([...cleanup().filter((id) => id !== roomId), roomId]);
-  const dropCleanup = (roomId: string) => setCleanup(cleanup().filter((id) => id !== roomId));
+  const cleanupRooms = roomList(CLEANUP_KEY);
+  const cleanup = cleanupRooms.read;
+  const addCleanup = cleanupRooms.add;
+  const dropCleanup = cleanupRooms.drop;
+  const enrolled = roomList(ROOMS_KEY);
 
   /** One DELETE, kept for the next room open when it fails. A server that sends no alerts holds no rows, so its 404 is done too. */
   async function remove(roomId: string): Promise<boolean> {
@@ -242,12 +255,15 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
    * The room's PUT, which moves the rows holding its `replaces`, then a
    * renewal for each other endpoint the rows may hold. A renewal that fails
    * leaves the stored endpoint as it was, so the next room open names it
-   * again, while the room's own row stands.
+   * again, while the room's own row stands. A subscription that no old
+   * endpoint leads to, as after the switch went off and on, is stored in
+   * each room this device enrolled before, since no `replaces` reaches
+   * their rows (LP65-ROWS-2).
    */
   async function put(roomId: string, enrollment: Enrollment): Promise<void> {
     const { subscription, more } = enrollment;
-    putRooms.add(roomId);
-    await server.put(roomId, subscription);
+    const unreached = subscription.replaces === undefined && keep.get(ENDPOINT_KEY) !== subscription.endpoint;
+    await putRoom(roomId, subscription);
     dropCleanup(roomId);
     // The PUT named the dropped endpoint first, so no row holds it now.
     keep.set(DROPPED_KEY, null);
@@ -260,6 +276,23 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
       }
     }
     keep.set(ENDPOINT_KEY, endpoint);
+    if (!unreached) return;
+    for (const other of enrolled.read()) {
+      // One that fails stays listed, and its own room open stores it again.
+      if (other !== roomId) await putRoom(other, subscription).catch(() => undefined);
+    }
+  }
+
+  /** One room's PUT, which lists the room as enrolled, or takes it off where this device holds no player's grant now. */
+  async function putRoom(roomId: string, subscription: TurnAlertSubscription): Promise<void> {
+    putRooms.add(roomId);
+    try {
+      await server.put(roomId, subscription);
+    } catch (err) {
+      if (err instanceof RouteError && err.why === "gone") enrolled.drop(roomId);
+      throw err;
+    }
+    enrolled.add(roomId);
   }
 
   /*
@@ -433,6 +466,8 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
        * server without turn alerts the DELETE is a 404 (D-261128-372).
        */
       addCleanup(roomId);
+      // Left, so turning on again does not store it.
+      enrolled.drop(roomId);
       forgotten.set(roomId, newest + 1);
       await serial(async () => {
         if (await mayHoldRow(roomId)) await remove(roomId);
