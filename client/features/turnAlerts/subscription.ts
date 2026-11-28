@@ -399,12 +399,13 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
       return serial((n) => sync(roomId, n));
     },
     async forget(roomId) {
-      if (!setting.fresh()) return;
       /*
        * In turn with the room opens and taps (TURNALERTB-SOL-02), so its
-       * DELETE follows a PUT under way rather than lose to it. Kept for the
-       * next room open until it goes, as turning off keeps its room, so a
-       * newer call that takes its place still deletes the row.
+       * DELETE follows a PUT under way rather than lose to it. It goes
+       * whatever the switch says: a first turning on still under way reads
+       * off until its PUT lands. Kept for the next room open until it goes,
+       * as turning off keeps its room, so a newer call that takes its place
+       * still deletes the row.
        */
       addCleanup(roomId);
       forgotten.set(roomId, newest + 1);

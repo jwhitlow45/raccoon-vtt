@@ -409,10 +409,11 @@ describe("a room open's sync", () => {
 });
 
 describe("Leave room and Forget", () => {
-  test("drop the room's row while alerts are on, and send nothing while off", async () => {
+  test("drop the room's row while alerts are on, and send the DELETE while off too", async () => {
     const s = setup();
     await s.alerts.forget("ROOM0001");
-    assert.deepEqual(s.calls, []);
+    assert.deepEqual(s.calls, ["delete ROOM0001"], "a first turning on may be under way, which reads off until its PUT lands");
+    s.calls.length = 0;
     await s.alerts.turnOn("ROOM0001", "player");
     await s.alerts.forget("ROOM0001");
     assert.deepEqual(s.calls, ["put ROOM0001", "delete ROOM0001"]);
@@ -543,6 +544,22 @@ describe("renewal names every endpoint the rows may hold (TURNALERTB-SOL-03)", (
 
 describe("Leave room and Forget take their turn with the room opens (TURNALERTB-SOL-02)", () => {
   const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  test("Leave room during a first turning on, the switch still off: the turning on stores no row for the room left", async () => {
+    const s = setup();
+    let release!: () => void;
+    s.state.holdConfig = new Promise((resolve) => (release = resolve));
+    const turning = s.alerts.turnOn("ROOM0001", "player");
+    await tick();
+    assert.equal(s.state.on, false, "off until its PUT lands");
+    const left = s.alerts.forget("ROOM0001");
+    release();
+    assert.deepEqual(await turning, { kind: "on" });
+    await left;
+    assert.equal(s.rows.has("ROOM0001"), false);
+    assert.ok(!s.calls.includes("put ROOM0001"), "its PUT is skipped");
+    assert.equal(s.state.on, true, "the switch is the device's, for its other rooms");
+  });
 
   test("a room open's PUT still on its way when the player leaves: the DELETE lands after it, and no row is left", async () => {
     const s = setup();
