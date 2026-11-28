@@ -24,10 +24,16 @@ const later = <T>(value: T, ms = 3): Promise<T> => new Promise((resolve) => setT
 const plain = <T>(value: T): T => (value === undefined ? value : (JSON.parse(JSON.stringify(value)) as T));
 
 type Notification = { title: string; options: Record<string, unknown> };
-type FakeWindow = { url: string; controlled: boolean; focused: number; navigated: string[]; posts: unknown[] };
+/**
+ * A window as the worker sees it: `url` is where the page loaded, and
+ * `shows` the path it answers when asked, which the app's own moves
+ * change, or null for a page that never answers, as one older than the
+ * answer.
+ */
+type FakeWindow = { url: string; shows: string | null; controlled: boolean; focused: number; navigated: string[]; posts: unknown[]; asked: number };
 
-function window(path: string, controlled = false): FakeWindow {
-  return { url: `${ORIGIN}${path}`, controlled, focused: 0, navigated: [], posts: [] };
+function window(path: string, controlled = false, shows: string | null = path): FakeWindow {
+  return { url: `${ORIGIN}${path}`, shows, controlled, focused: 0, navigated: [], posts: [], asked: 0 };
 }
 
 type Fetched = { url: string; init: { method?: string; headers?: Record<string, string>; credentials?: string; body?: string } | undefined };
@@ -64,7 +70,14 @@ function load(opts: { windows?: FakeWindow[]; config?: unknown; configStatus?: n
       w.navigated.push(url);
       return answer("navigate", undefined);
     },
-    postMessage: (message: unknown) => {
+    postMessage: (message: unknown, transfer?: { postMessage(data: unknown): void }[]) => {
+      if ((message as { t?: unknown }).t === "whichPath") {
+        effect("ask");
+        w.asked++;
+        const port = transfer?.[0];
+        if (w.shows !== null && port) void later(w.shows).then((path) => port.postMessage({ path }));
+        return;
+      }
       effect("post");
       w.posts.push(plain(message));
     },
@@ -112,7 +125,7 @@ function load(opts: { windows?: FakeWindow[]; config?: unknown; configStatus?: n
     const status = url === "/api/config" ? (opts.configStatus ?? 200) : (opts.putStatus ?? 204);
     return answer(`fetch ${url}`, { ok: status >= 200 && status < 300, status, json: () => answer("json", opts.config ?? { turnAlerts: { key: KEY } }) });
   };
-  vm.runInContext(SOURCE, vm.createContext({ self, URL, fetch }), { filename: "public/sw.js" });
+  vm.runInContext(SOURCE, vm.createContext({ self, URL, fetch, MessageChannel, setTimeout, clearTimeout }), { filename: "public/sw.js" });
 
   /** Fires an event as the browser does and waits for the one promise it gave waitUntil, then a little longer, so late work shows. */
   async function fire(type: string, event: Record<string, unknown> = {}): Promise<void> {
@@ -249,6 +262,40 @@ describe("a tap on the notification", () => {
     assert.deepEqual([first.focused, second.focused], [1, 0]);
   });
 
+  test("asks each window its path, since the app enters a room in place: a room page reached from Home is focused, and a page loaded at the room now showing another is not", async () => {
+    const reached = window("/", false, "/r/K7QH-1MX0");
+    const moved = window("/r/K7QH-1MX0", false, "/r/AAAA-BBBB");
+    const sw = load({ windows: [moved, reached] });
+    await sw.click({ room: ROOM }).done;
+    assert.equal(reached.focused, 1);
+    assert.equal(moved.focused, 0);
+    assert.deepEqual(sw.opened, []);
+    assert.deepEqual([moved.asked, reached.asked], [1, 1]);
+  });
+
+  test("a window that does not answer in time is read by the URL it loaded at", async () => {
+    const silent = window("/r/K7QH-1MX0", false, null);
+    const sw = load({ windows: [silent] });
+    const started = Date.now();
+    await sw.click({ room: ROOM }).done;
+    assert.equal(silent.focused, 1);
+    assert.ok(Date.now() - started >= 200, "it waited for the answer first");
+    const home = window("/", false, null);
+    const other = load({ windows: [home] });
+    await other.click({ room: ROOM }).done;
+    assert.equal(home.focused, 0);
+    assert.deepEqual(other.opened, ["/r/K7QH-1MX0"]);
+  });
+
+  test("a push tells the window that shows the room now, wherever it loaded", async () => {
+    const reached = window("/", false, "/r/K7QH-1MX0");
+    const moved = window("/r/K7QH-1MX0", false, "/");
+    const sw = load({ windows: [reached, moved] });
+    await sw.push(payload());
+    assert.deepEqual(reached.posts, [{ t: "turnAlertShown", room: ROOM }]);
+    assert.deepEqual(moved.posts, []);
+  });
+
   test("a notification without a room opens Home", async () => {
     const sw = load({ windows: [window("/r/K7QH-1MX0")] });
     await sw.click(undefined).done;
@@ -295,7 +342,8 @@ describe("the worker's room match against the router", () => {
       const url = new URL(path, ORIGIN);
       const route = parseRoute(url.pathname, { dev: false });
       const routed = route.name === "room" && route.roomId === ROOM;
-      const w = { ...window(""), url: url.href };
+      // The page answers its location's pathname, which the router reads.
+      const w = { ...window(""), url: url.href, shows: url.pathname };
       const sw = load({ windows: [w] });
       await sw.click({ room: ROOM }).done;
       assert.equal(w.focused === 1, routed, `focused ${w.focused}, the router read ${JSON.stringify(route)}`);

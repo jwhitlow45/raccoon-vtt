@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App.tsx";
+import { answerWorkerPaths } from "./features/turnAlerts/pathAnswer.ts";
 import { startInputModality } from "./lib/inputModality.ts";
 import { captureLinkPassword } from "./lib/playerLink.ts";
 import { parseRoute } from "./lib/router.ts";
@@ -18,6 +19,9 @@ window.addEventListener("hashchange", capture);
 window.addEventListener("popstate", capture);
 
 startInputModality();
+
+// The turn alerts' worker asks each window which room it shows before a tap focuses one.
+answerWorkerPaths();
 
 // The device's Theme colors the page before the first render, so a light
 // device never paints one frame of the dark app (lib/scheme.ts). The table

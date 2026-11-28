@@ -30,6 +30,7 @@ const GUARDED: Record<string, string> = {
   "shared/ids.ts": "comment only",
   "client/features/turnAlerts/support.ts": "checks serviceWorker in navigator and typeof PushManager and Notification before reading them",
   "client/features/turnAlerts/browser.ts": "checks serviceWorker in navigator and typeof Notification before each use, and support.ts keeps the switch off without them. Checks locks in navigator, and without it each page keeps only its own queue",
+  "client/features/turnAlerts/pathAnswer.ts": "checks serviceWorker in navigator before listening to the worker",
   "client/features/turnAlerts/useTurnAlerts.ts": "checks serviceWorker in navigator before closing a notification or listening to the worker",
 };
 

@@ -19,7 +19,8 @@ import { ConsoleWatch, decryptPush, FakePush, OpSocket, openSideTab, Shots, side
  * switch with the permission refused and granted, the row it stores, the
  * DM's Next with Pat's page visible (no push) and hidden (one push), a push
  * dispatched in the worker shown and closed as the page shows, Leave room,
- * a missing chunk with the worker installed, and the server's switch off.
+ * the worker finding a room page Home opened in place, a missing chunk with
+ * the worker installed, and the server's switch off.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus forty-seven, and the fake
  * push service on plus forty-eight, one file after another as the others.
@@ -431,6 +432,26 @@ describe("raccoon-vtt: turn alerts", { timeout: 600_000 }, () => {
     await waitFor("the row gone after Forget", async () => ((await rows()).length === 0 ? true : null));
     await openRoom(pat, patSocket);
     await waitFor("the row back again", async () => ((await rows()).length === 1 ? true : null));
+  });
+
+  test("ta-8b. the room opened from Home's list, a move in place: the real worker finds that window by asking it, though the window loaded at Home (LP65-CLICK-1)", async () => {
+    await pat.goto(`${server.origin}/`);
+    const name = run.roomName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    await pat.getByRole("button", { name: new RegExp(`^${name}`) }).click();
+    await pat.getByRole("status", { name: "Connected" }).first().waitFor();
+    await waitFor("the snapshot", () => patSocket.state);
+    assert.equal(await pat.evaluate(() => new URL((globalThis as unknown as { performance: { getEntriesByType(t: string): { name: string }[] } }).performance.getEntriesByType("navigation")[0]!.name).pathname), "/", "the page loaded at Home and moved in place");
+    const cdp = await patContext.newCDPSession(pat);
+    try {
+      await cdp.send("ServiceWorker.enable");
+      await cdp.send("ServiceWorker.startWorker", { scopeURL: `${server.origin}/` });
+      const worker = await waitFor("the worker running", () => patContext.serviceWorkers().find((w) => w.url() === `${server.origin}/sw.js`) ?? null);
+      const found = await worker.evaluate((room) => (globalThis as unknown as { roomWindows(room: string): Promise<unknown[]> }).roomWindows(room).then((windows) => windows.length), run.roomId);
+      assert.equal(found, 1, "the room's window, which a tap focuses rather than opening a second");
+    } finally {
+      await cdp.send("ServiceWorker.disable").catch(() => undefined);
+      await cdp.detach();
+    }
   });
 
   test("ta-9. a chunk missing after a deploy, with the worker installed, still shows the update's words and reload: no request passes through the worker", async () => {

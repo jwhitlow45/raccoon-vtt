@@ -397,6 +397,10 @@ Where the build went its own way, by lane, with the decision that settled each, 
 - **A dropped `turnSeen` is sent again** (D-261128-343, TA-B-OPUS-05). When a socket's config read has said on and its snapshot has come, the page sends `turnSeen` for its own current turn if it is visible and has not sent one for that turn. Nothing is queued (D-261128-265).
 - **Docs** (TA-B-OPUS-01 to 04). This section, the fog claim dropped from sections 3 and 8, FEATURES.md and docs/assurance-case.md, docs/operations.md naming `turn alert dropped` and its timing, and server/assets/egress.ts naming the strict port's lists by role.
 
+**Live play LP65.**
+
+- **The worker asks each window which path it shows** (D-261128-373, LP65-CLICK-1). Chrome's `client.url` keeps the URL a page loaded at, and the app enters a room from Home with `history.pushState`, so a room page reached from Home was missed and a tap opened a second window. Before a tap's focus and a push's `turnAlertShown`, the worker posts `{t:"whichPath"}` to each window with a MessageChannel port, and every page answers its `location.pathname` from a listener client/main.tsx starts (client/features/turnAlerts/pathAnswer.ts). A window that does not answer within 250 ms is read by its URL. Nothing is navigated.
+
 **Lane D, operations and docs.**
 
 - **Squid.** `push_hosts` is its own `dstdomain` ACL with its own `http_access allow strict_port push_hosts` line after the strict hosts line, so removing the push services never touches the searches' list. docker/squid.conf parses under the pinned squid image (`squid -k parse` reports no error).

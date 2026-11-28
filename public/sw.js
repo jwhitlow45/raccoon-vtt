@@ -30,16 +30,46 @@ function roomOfPath(pathname) {
   return ROOM_ID.test(id) ? id : null;
 }
 
-/** The windows on this room's own page, uncontrolled ones included, since a page that registered the worker is not controlled by it. */
-async function roomWindows(room) {
-  const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-  return windows.filter((client) => {
+/** How long a window has to say its path before its URL stands in, well inside the time a tap may still focus a window. */
+const ASK_MS = 250;
+
+/**
+ * The path a window shows now. Chrome's `client.url` keeps the URL the page
+ * loaded at, and the app enters and leaves rooms with history.pushState
+ * (client/lib/navigation.ts), so each page answers the question itself
+ * (client/features/turnAlerts/pathAnswer.ts). A window that does not
+ * answer in time, as a page older than the answer, is read by its URL.
+ */
+function pathOf(client) {
+  let url = null;
+  try {
+    url = new URL(client.url).pathname;
+  } catch {
+    // No URL to fall back on.
+  }
+  return new Promise((resolve) => {
+    const channel = new MessageChannel();
+    let timer = null;
+    const done = (path) => {
+      clearTimeout(timer);
+      channel.port1.close();
+      resolve(path);
+    };
+    timer = setTimeout(() => done(url), ASK_MS);
+    channel.port1.onmessage = (event) => done(event.data && typeof event.data.path === "string" ? event.data.path : url);
     try {
-      return roomOfPath(new URL(client.url).pathname) === room;
+      client.postMessage({ t: "whichPath" }, [channel.port2]);
     } catch {
-      return false;
+      done(url);
     }
   });
+}
+
+/** The windows on this room's own page now, uncontrolled ones included, since a page that registered the worker is not controlled by it. */
+async function roomWindows(room) {
+  const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+  const paths = await Promise.all(windows.map(pathOf));
+  return windows.filter((_, i) => paths[i] !== null && roomOfPath(paths[i]) === room);
 }
 
 /** The payload the server encrypted (4.3): `{"v":1,"k":"turn","room":"K7QHMXA2","name":"Curse of Strahd"}`, or null when it cannot be read. */
