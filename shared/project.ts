@@ -287,6 +287,28 @@ export function ownsCharacter(viewer: Viewer, character: Character): boolean {
 }
 
 /**
+ * Whether the viewer answers for an initiative row: through its token when
+ * it has one, whose owners and character's owners count, else through its
+ * character. End Turn (permissions.ts) and turn alerts
+ * (docs/design/design-v1-turn-alerts.md 3) read it, the rule the client's
+ * own row check follows (client/features/encounter/logic.ts ownsEntry). A
+ * row whose token is gone is no one's, even with a character named. The
+ * reducer keeps its own rule (reducer/encounter.ts ownsActiveRow), since
+ * stored ops replay by it.
+ */
+export function ownsEntry(state: RoomState, viewer: Viewer, entry: Pick<InitEntry, "tokenId" | "characterId">): boolean {
+  if (entry.tokenId !== undefined) {
+    const token = ownEntry(state.tokens, entry.tokenId);
+    return token !== undefined && ownsToken(state, viewer, token);
+  }
+  if (entry.characterId !== undefined) {
+    const character = ownEntry(state.characters, entry.characterId);
+    return character !== undefined && ownsCharacter(viewer, character);
+  }
+  return false;
+}
+
+/**
  * Whether any player owns the token, directly or through its character: such
  * tokens are never withheld under fog. The client replays ops on its
  * projection (design 7.4), where a token or character the player does not

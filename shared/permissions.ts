@@ -3,7 +3,7 @@ import { imageAssetId, imageModelId } from "./imageRef.ts";
 import { ownLines } from "./logRings.ts";
 import type { Actor, AreaTemplate, BuildChunk, CastAsk, Character, Drawing, DurationAnchor, Effect, FallRecord, FloorLink, ImageRef, InitEntry, JournalAccess, MapVideo, PromptKey, RollRequest, RollTarget, RoomSettings, RoomState, Scene, ShownEnds, Token, Viewer } from "./model.ts";
 import { MAX_ROUTE_REACH, syncStampFits, type ActorTarget, type CharacterExpect, type DoorRef, type EntryInput, type ExpectPart, type Op, type OpOf, type RefusalCode, type TokenInput, type TokenPatch } from "./protocol.ts";
-import { gridOfToken, hash128, heldFreeDoor, inSightOfNonOwners, ownsCharacter, ownsToken, projectEntity, shownFreeWall, stableStringify, type ProjectOpts, type ProjectedEncounter } from "./project.ts";
+import { gridOfToken, hash128, heldFreeDoor, inSightOfNonOwners, ownsCharacter, ownsEntry, ownsToken, projectEntity, shownFreeWall, stableStringify, type ProjectOpts, type ProjectedEncounter } from "./project.ts";
 import { CHARACTER_CHANGED, HIDDEN_ROW_REFUSED, LIMITS, stillFitsVideo } from "./limits.ts";
 import { referencedVideoIds, restoreAddedAssets } from "./referencedAssets.ts";
 import { handoutPages } from "./handouts.ts";
@@ -219,10 +219,9 @@ class Check {
     return character !== undefined && ownsCharacter(this.actor, character);
   }
 
+  /** The row rule turn alerts share (project.ts ownsEntry), so End Turn and an alert never disagree on whose turn it is. */
   ownsEntry(entry: InitEntry): boolean {
-    if (entry.tokenId !== undefined) return this.ownsTokenId(entry.tokenId);
-    if (entry.characterId !== undefined) return this.ownsCharacterId(entry.characterId);
-    return false;
+    return ownsEntry(this.state, this.actor, entry);
   }
 
   /** Whether the actor may act on the creature behind an HP or effect op, and whether they own it. */
