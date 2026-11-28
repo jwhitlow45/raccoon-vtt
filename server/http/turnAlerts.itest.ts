@@ -12,7 +12,7 @@ import { sha256 } from "../auth/tokens.ts";
 import type { Config } from "../config.ts";
 import { applySchema } from "../db.ts";
 import { formatDisplayCode } from "../auth/displaySessions.ts";
-import { endpointHash } from "../push/store.ts";
+import { endpointHash, putSubscription } from "../push/store.ts";
 import type { TurnAlert } from "../push/types.ts";
 import { vapidKeys } from "../push/vapid.ts";
 
@@ -260,6 +260,24 @@ describe("turn alerts", () => {
       assert.equal((await put(tv, t.roomId, sub)).statusCode, 403, "a display session is no session");
       assert.equal((await tv.request("PUT", "/api/turn-alerts", { ...sub, replaces: sub.endpoint })).statusCode, 401);
       assert.equal(await roomRows(t.roomId), 0);
+    });
+
+    test("the store itself takes a row only for a current player grant, whatever its caller checked", async () => {
+      const t = await table(k);
+      const sub = fake.subscribe("store");
+      const offer = (sessionId: string) =>
+        putSubscription(pool, {
+          sessionId,
+          roomId: t.roomId,
+          sub: { endpoint: sub.endpoint, endpointHash: endpointHash(sub.endpoint), p256dh: Buffer.from(sub.keys.p256dh, "base64url"), auth: Buffer.from(sub.keys.auth, "base64url") },
+          vapidKey: vapidKeys(k.config.roomSecretKey).fingerprint,
+          replaces: null,
+        });
+      assert.equal(await offer(await k.sessionOf(t.dm)), "no_grant", "a DM's grant");
+      await pool.query("update rooms set player_epoch = player_epoch + 1 where id = $1", [t.roomId]);
+      assert.equal(await offer(t.breeSession), "no_grant", "a grant from before a password change");
+      await pool.query("update rooms set player_epoch = player_epoch - 1 where id = $1", [t.roomId]);
+      assert.equal(await offer(t.breeSession), "stored");
     });
 
     test("an endpoint on an unlisted or private host, a bad endpoint or a bad key is refused with its reason", async () => {
