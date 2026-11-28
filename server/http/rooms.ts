@@ -3,7 +3,7 @@ import type { FastifyBaseLogger, FastifyInstance } from "fastify";
 import { z } from "zod";
 import { playerLink } from "#shared/playerLink.ts";
 import type { JoinMode } from "#shared/protocol.ts";
-import { animatedMapsOn, roomSoundOn, type Config } from "../config.ts";
+import { animatedMapsOn, roomSoundOn, turnAlertsOn, type Config } from "../config.ts";
 import { deleteUnreferencedFiles, roomFileKeys } from "../assets/store.ts";
 import { putGrant, revokeGrants } from "../auth/grants.ts";
 import {
@@ -22,6 +22,7 @@ import { passwordProblem } from "../auth/passwords.ts";
 import { readPlayerPassword, storePlayerPassword } from "../auth/playerSecret.ts";
 import { dmLink } from "../auth/roomId.ts";
 import { createRoomRecord } from "../auth/roomRecords.ts";
+import { vapidKeys } from "../push/vapid.ts";
 import { turnstileEnabled, verifyTurnstile } from "../auth/turnstile.ts";
 import { requireHostComputer } from "../local/guard.ts";
 import { localApiConfig } from "../local/share.ts";
@@ -86,6 +87,9 @@ export async function registerRoomRoutes(app: FastifyInstance, kit: AuthKit): Pr
       searchEnabled: true,
       animatedMaps: animatedMapsOn(kit.config),
       roomSound: roomSoundOn(kit.config),
+      // The key a device subscribes under, or null while the server sends no turn alerts (docs/design/design-v1-turn-alerts.md 4.3).
+      // Only null means off: a page that finds a worker then removes it (design 4.8).
+      turnAlerts: turnAlertsOn(kit.config) ? { key: vapidKeys(kit.config.roomSecretKey).publicKeyText } : null,
       // The desktop app's links and Home cards, answered per device (docs/design/design-v1-local-app.md 4).
       local: kit.config.local ? await localApiConfig(kit.config, app.localNetwork, req) : null,
     }));

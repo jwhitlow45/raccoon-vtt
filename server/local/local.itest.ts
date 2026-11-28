@@ -299,7 +299,7 @@ describe("local mode: only the host computer makes rooms (D-261113-081)", () => 
 describe("local mode: /api/config, cookies and headers", () => {
   test("the host computer may create, links name the network address, and only this computer's own address is sent home", async () => {
     const local = await startLocal("0.0.0.0");
-    const base = { turnstileSiteKey: null, searchEnabled: true, animatedMaps: false, roomSound: false };
+    const base = { turnstileSiteKey: null, searchEnabled: true, animatedMaps: false, roomSound: false, turnAlerts: null };
     const at = (from: string) => send(local, { url: "/api/config", from }).then((r) => r.json());
     assert.deepEqual(await at("127.0.0.1"), { ...base, local: { shareOrigin: `http://${OWN}:${local.port}`, createHere: true, hostPage: null } });
     assert.deepEqual(await at(OWN), { ...base, local: { shareOrigin: `http://${OWN}:${local.port}`, createHere: false, hostPage: `http://localhost:${local.port}/` } });
