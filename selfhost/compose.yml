@@ -113,6 +113,10 @@ services:
       # (docs/self-hosting.md), off unless 1. Each device that plays music
       # downloads about 60 MB an hour of it.
       - ROOM_SOUND
+      # Turn alerts on locked phones (docs/self-hosting.md), off unless 1.
+      # On needs ROOM_SECRET_KEY and an https PUBLIC_ORIGIN. Each push goes
+      # out through the strict egress port to the browsers' push services.
+      - TURN_ALERTS
       # The memory every device's live previews may hold on the server, in MiB
       # (docs/self-hosting.md). Unset, the app keeps 128.
       - PREVIEW_POOL_MB
@@ -408,7 +412,7 @@ services:
   config-files:
     image: *postgres-image
     labels:
-      raccoon.config-sha256: "c3325770e24d832979220b2976962691f35198a453b99e941d6393e3dd1a7044"
+      raccoon.config-sha256: "3985ae23e0cc28941d639bcb0c326fcbe8439a3810f38a62aa5c9cebebd39148"
     command:
       - sh
       - -c
@@ -643,7 +647,10 @@ configs:
       #                  Turnstile is configured, challenges.cloudflare.com.
       #                  Nothing else. Take character-service.dndbeyond.com out of
       #                  the list below to turn the D&D Beyond link import off:
-      #                  pasting a character's JSON still works.
+      #                  pasting a character's JSON still works. It also carries
+      #                  the push services that turn alerts send to
+      #                  (docs/design/design-v1-turn-alerts.md), as their own list
+      #                  below.
       #   3129 "public"  any host on port 443, for importing an image from a URL a
       #                  member pasted. Never a private, loopback, link-local,
       #                  CGNAT, multicast or reserved address.
@@ -661,6 +668,15 @@ configs:
       # Exact names, no leading dot. A leading dot would also match every
       # subdomain, which is a wider hole than this needs.
       acl strict_hosts dstdomain serpapi.com api.openverse.org challenges.cloudflare.com character-service.dndbeyond.com
+
+      # The browser push services a turn alert goes to, the same list as
+      # shared/pushServices.ts. The app checks a device's endpoint against it when
+      # the device subscribes and again at every send, and this is the third check.
+      # Exact names again, except .notify.windows.com: Windows hands each
+      # subscription its own subdomain under it, so that one name takes the leading
+      # dot. Take a name out of the list to refuse that service. A send to it then
+      # fails and is logged, and alerts to those devices stop.
+      acl push_hosts dstdomain fcm.googleapis.com updates.push.services.mozilla.com web.push.apple.com .notify.windows.com
 
       # Against a name that resolves inward, on both ports. The networks around
       # this proxy already keep the app from addressing the host, but a hostname is
@@ -689,6 +705,7 @@ configs:
       # tunnelled with CONNECT, and the app checks the certificate itself.
       http_access deny !CONNECT
       http_access allow strict_port strict_hosts
+      http_access allow strict_port push_hosts
       http_access allow public_port
       http_access deny all
 

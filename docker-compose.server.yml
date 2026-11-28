@@ -128,6 +128,10 @@ services:
       # (docs/self-hosting.md), off unless 1. Each device that plays music
       # downloads about 60 MB an hour of it.
       - ROOM_SOUND
+      # Turn alerts on locked phones (docs/self-hosting.md), off unless 1.
+      # On needs ROOM_SECRET_KEY and an https PUBLIC_ORIGIN. Each push goes
+      # out through the strict egress port to the browsers' push services.
+      - TURN_ALERTS
       # The memory every device's live previews may hold on the server, in MiB
       # (docs/self-hosting.md). Unset, the app keeps 128.
       - PREVIEW_POOL_MB
