@@ -38,6 +38,10 @@ and for how to use it, the [DM guide](../dm-guide.md).
   its database and its backups, with players on the same network joining in
   their own browsers.
 
+- [design-v1-turn-alerts.md](design-v1-turn-alerts.md): turn alerts, a
+  "Your turn" notification on a locked or backgrounded phone through the
+  browser's push service, behind a server switch that is off by default.
+
 ## Maps and the board
 
 - [design-v1-grid-detect.md](design-v1-grid-detect.md): finding the grid

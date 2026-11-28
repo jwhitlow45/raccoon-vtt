@@ -1359,7 +1359,7 @@ With these limits, a projected scene snapshot is at most about 2.5 MB uncompress
 
 The app container has no route to the internet. It reaches out only through the `egress` squid container, which listens on two ports:
 
-- `3128` **strict:** allows `serpapi.com` (the API and its thumbnails), since v1 wave 5 `api.openverse.org` (the second image search and its access token, section 11.3), since v1 wave 7 `character-service.dndbeyond.com` (a public D&D Beyond character a member imports, docs/design/design-v1-pc-stats.md 6.3, which an operator turns off by removing the host), and, when configured, `challenges.cloudflare.com` for Turnstile verification. Nothing else.
+- `3128` **strict:** allows `serpapi.com` (the API and its thumbnails), since v1 wave 5 `api.openverse.org` (the second image search and its access token, section 11.3), since v1 wave 7 `character-service.dndbeyond.com` (a public D&D Beyond character a member imports, docs/design/design-v1-pc-stats.md 6.3, which an operator turns off by removing the host), and, when configured, `challenges.cloudflare.com` for Turnstile verification. Since the turn alerts note (docs/design/design-v1-turn-alerts.md), it also allows the browser push services as their own `push_hosts` list: `fcm.googleapis.com`, `updates.push.services.mozilla.com`, `web.push.apple.com` and `.notify.windows.com`, the only name with a leading dot, since Windows gives each subscription its own subdomain. Nothing else.
 - `3129` **public images:** allows any host on port 443, for URL imports and the import's fallback to a Google search thumbnail. It denies every private, loopback, link-local, CGNAT, multicast and reserved range, and denies `CONNECT` to ports other than 443.
 
 The app calls each port with an explicit `undici` `ProxyAgent`, never through environment proxy variables. So the choice of port is visible at each call site, and no fetch can silently go direct. TLS verification is never disabled.
@@ -1736,7 +1736,7 @@ At most five Konva layers, each a canvas plus a hit canvas (Konva warns past fiv
 ### 14.5 PWA
 
 - `manifest.webmanifest`: `display: standalone`, theme color, and 192 px, 512 px and maskable icons generated from `public/icon.svg` by `scripts/icons.ts` with sharp, plus a 180 px `apple-touch-icon`.
-- No service worker in the MVP. iOS 26 opens any Home Screen site as a web app, and Android installs without one. Offline play has no value here.
+- No service worker in the MVP, and none now except for turn alerts. iOS 26 opens any Home Screen site as a web app, and Android installs without one. Offline play has no value here. Since the turn alerts note (docs/design/design-v1-turn-alerts.md), `public/sw.js` exists for one job: showing "Your turn" from a push on a locked or backgrounded phone. It has no `fetch` listener and no cache, so no request passes through it and the app works as it did without one. A page registers it only while the server offers turn alerts and the player turned them on.
 - Screen Wake Lock while in a room, re-acquired on `visibilitychange`.
 - iPhone Home Screen apps keep their own cookies. Section 10.2 covers signing in from inside the app.
 
@@ -1982,6 +1982,7 @@ http_port 3129 name=public
 acl strict_port myportname strict
 acl public_port myportname public
 acl strict_hosts dstdomain serpapi.com api.openverse.org challenges.cloudflare.com
+acl push_hosts dstdomain fcm.googleapis.com updates.push.services.mozilla.com web.push.apple.com .notify.windows.com
 acl to_private dst 0.0.0.0/8 10.0.0.0/8 100.64.0.0/10 127.0.0.0/8 169.254.0.0/16 172.16.0.0/12 192.0.0.0/24 192.168.0.0/16 198.18.0.0/15 224.0.0.0/4 240.0.0.0/4
 acl to_private6 dst ::1 ::/128 fc00::/7 fe80::/10 64:ff9b::/96 2002::/16
 acl SSL_ports port 443
@@ -1991,9 +1992,12 @@ http_access deny to_private6
 http_access deny CONNECT !SSL_ports
 http_access deny !CONNECT
 http_access allow strict_port strict_hosts
+http_access allow strict_port push_hosts
 http_access allow public_port
 http_access deny all
 ```
+
+`push_hosts` is exact names except `.notify.windows.com`, which takes the leading dot because each Windows subscription has a host of its own under it. The server checks a device's endpoint against the same list when the device subscribes and at every send (`shared/pushServices.ts`), and this port is the third check. Squid reads the file only at start, so an update that changes it needs `restart egress`.
 
 `::ffff:0:0/96` is deliberately absent from `to_private6`: squid stores every IPv4 address in IPv4-mapped form, so that range would match, and deny, all IPv4 traffic. A mapped private address such as `::ffff:10.0.0.1` is still refused by the IPv4 list (verified against the pinned image).
 
@@ -2036,8 +2040,9 @@ All of this happens within 25 s.
 | `BACKUP_AT`, `TZ` | no | v1 wave 5, the `backup` service only: when the nightly backup runs, as `HH:MM` in `TZ` (an IANA name). Default 04:00 UTC (section 15.7) |
 | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET` | no | Enables Turnstile on room creation and import, and the join challenge after many wrong passwords (section 10.3) |
 | `EGRESS_STRICT_PROXY`, `EGRESS_PUBLIC_PROXY` | production | `http://egress:3128`, `http://egress:3129` |
+| `TURN_ALERTS` | no | Turn alerts, `0` or `1`, default `0` (docs/design/design-v1-turn-alerts.md). On, the server sends a push to a player's locked phone when their turn comes. It stops the boot unless `ROOM_SECRET_KEY` is set and `PUBLIC_ORIGIN` is `https:` on a host other than localhost, and local mode refuses it |
 | `ROOMS_PER_IP_PER_DAY`, `ROOMS_PER_DAY`, `ROOM_QUOTA_MB` | no | Abuse limits (5, 20, 1024) |
-| `ROOM_SECRET_KEY` | yes in production | 32 random bytes in base64 (`openssl rand -base64 32`): the AES-256-GCM key for the sealed player passwords (section 10.2). Development and tests fall back to a fixed key written in `server/config.ts`. A changed key leaves every stored copy unreadable until each DM changes the password once. |
+| `ROOM_SECRET_KEY` | yes in production | 32 random bytes in base64 (`openssl rand -base64 32`): the AES-256-GCM key for the sealed player passwords (section 10.2). Development and tests fall back to a fixed key written in `server/config.ts`. A changed key leaves every stored copy unreadable until each DM changes the password once. With turn alerts on, the VAPID signing key and the push Topic key derive from it too, so a changed key also makes each player open the room once to renew their subscription (docs/self-hosting.md, "Turn alerts"). |
 
 The app refuses to boot in production without `PUBLIC_ORIGIN`, the two egress proxy variables and `ROOM_SECRET_KEY`, or with the development cookie settings. A `ROOM_SECRET_KEY` that is not exactly 32 bytes of base64 stops the boot in any mode, rather than quietly becoming another key. The key's text is dropped from the config once decoded. A misconfiguration fails at boot, not halfway through a session.
 
@@ -2235,6 +2240,25 @@ create table if not exists roll_receipts (     -- v1 wave 7, docs/design/design-
   primary key (room_id, member_id, tag, part)
 );
 create index if not exists roll_receipts_room_at on roll_receipts (room_id, at);
+create table if not exists turn_alert_subscriptions (   -- turn alerts, docs/design/design-v1-turn-alerts.md 4.2: one row per device and room, gone with its grant
+  session_id uuid not null,
+  room_id text not null,
+  endpoint text not null,                      -- the normalized URL.href, never logged
+  endpoint_hash bytea not null,                -- sha256(endpoint)
+  p256dh bytea not null,                       -- 65 bytes
+  auth bytea not null,                         -- 16 bytes
+  created_at timestamptz not null default now(),
+  sent_at timestamptz,
+  ok_at timestamptz,
+  failures int not null default 0,             -- 400 and 413 only, in a row
+  vapid_key bytea not null,                    -- the first 8 bytes of sha256 of the VAPID public key offered at PUT
+  denials int not null default 0,              -- 401 and 403 in a row
+  denied_until timestamptz,                    -- this row's own back-off
+  primary key (session_id, room_id),
+  unique (room_id, endpoint_hash),
+  foreign key (session_id, room_id) references grants (session_id, room_id) on delete cascade
+);
+create index if not exists turn_alert_subscriptions_session_endpoint on turn_alert_subscriptions (session_id, endpoint_hash);
 ```
 
 ### 16.2 Loading, snapshots and replay
