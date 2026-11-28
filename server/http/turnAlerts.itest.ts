@@ -482,6 +482,36 @@ describe("turn alerts", () => {
       assert.equal(await row(t.breeSession, t.roomId), null, "and the sweep takes it");
     });
 
+    test("five 400 or 413 answers in a row delete the row, and each 401 doubles the row's own back-off", async () => {
+      const t = await table(k);
+      const broken = fake.subscribe("broken");
+      await put(t.bree, t.roomId, broken);
+      fake.answers.set(broken.path, [400, 413, 400, 400]);
+      for (let i = 0; i < 4; i++) {
+        k.alert(t.roomId, t.breeId);
+        await k.drained();
+      }
+      assert.equal((await row(t.breeSession, t.roomId))?.failures, 4);
+      fake.answers.set(broken.path, [413]);
+      k.alert(t.roomId, t.breeId);
+      await k.drained();
+      assert.equal(await row(t.breeSession, t.roomId), null, "the fifth deletes it");
+
+      const refused = fake.subscribe("refused");
+      await put(t.bree, t.roomId, refused);
+      fake.answers.set(refused.path, [401, 403]);
+      k.alert(t.roomId, t.breeId);
+      await k.drained();
+      await pool.query("update turn_alert_subscriptions set denied_until = now() - interval '1 second' where session_id = $1", [t.breeSession]);
+      k.alert(t.roomId, t.breeId);
+      await k.drained();
+      const backed = await row(t.breeSession, t.roomId);
+      assert.equal(backed?.denials, 2);
+      const minutes = (backed.denied_until!.getTime() - Date.now()) / 60_000;
+      assert.ok(minutes > 29 && minutes <= 30.1, `${minutes} minutes`);
+      assert.equal(fake.to(refused.path).length, 2);
+    });
+
     test("a 201 or a 410 that lands after a PUT replaced the endpoint changes nothing on the new row", async () => {
       for (const late of [201, 410]) {
         const t = await table(k);
