@@ -311,6 +311,12 @@ export async function registerWebSocket(app: FastifyInstance, deps: { manager: R
             // The frame's moment is read as it arrives, before anything waits, and the room routes it as of then.
             room.ephemeral(conn, msg, room.serverTime());
             return;
+          // The page showed its member's own turn notice while visible (docs/design/design-v1-turn-alerts.md 4.5). It
+          // is answered with nothing and never closes the socket, even when it names a turn long gone or a row the
+          // member cannot see: a page racing a Next is no broken client (D-261128-261).
+          case "turnSeen":
+            room.turnSeen(conn, msg);
+            return;
           case "scene":
             if (conn.role !== "dm") {
               conn.close(CLOSE.authFailure, "scene is for the DM");

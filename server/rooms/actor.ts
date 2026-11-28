@@ -76,6 +76,8 @@ import { admissionCost, DAY_MS, ReceiptBook, tagOf, type Receipt, type ReceiptCa
 import { layerCharge } from "./memorySize.ts";
 import { forgetAllOps, forgetSceneOp, mapStepOps, memoryGrowth, type DoorTouch } from "./remember.ts";
 import { meetOps } from "./meet.ts";
+import { NO_TURN_ALERTS, type TurnAlertSink } from "../push/types.ts";
+import { TurnWatch } from "./turnWatch.ts";
 import { growthBound, layerCap, measuredFromStored, memoryReserves, scenesOverByNumbering, shareOp, shedOf, SizeGuard, storedBytes, touchedScenes, widestPerPlayerReserve, type FarJudge, type GuardMark } from "./sizeGuard.ts";
 import { climbOf, fallsKept, fallsRestored, keptFrom, MOVED_SINCE, NOT_NEWEST, TRAPPED_ON_THE_WAY, plannedOn, poseRestore, posesAfter, ridesChanged, UndoStacks, withoutFallCards, type UndoEntry, type Walk } from "./undo.ts";
 import { describeHpEvent, describeOp, tallyOf, wingLabel } from "./undoLabels.ts";
@@ -204,6 +206,13 @@ export type ActorOptions = {
    * takes the place of.
    */
   reidAtLoad: boolean;
+  /**
+   * Where the room's turn watch hands each turn alert
+   * (docs/design/design-v1-turn-alerts.md 4.7): the push sender while the
+   * server's TURN_ALERTS switch is on. With NO_TURN_ALERTS the room keeps
+   * no watch at all.
+   */
+  turnAlerts?: TurnAlertSink;
 };
 
 /** How often a loaded room builds its snapshot (#mark), whatever changed. */
@@ -254,6 +263,7 @@ export const DEFAULT_ACTOR_OPTIONS: ActorOptions = {
   idGate: true,
   idSecret: DEVELOPMENT_ROOM_SECRET_KEY,
   reidAtLoad: true,
+  turnAlerts: NO_TURN_ALERTS,
 };
 
 export type ActorDeps = {
@@ -952,6 +962,8 @@ export class RoomActor {
   #soundBackoff: { rev: number; until: number } | null = null;
   /** The run whose refused step was logged last, so a step that keeps failing logs once a run. */
   #soundRefusedRun: string | null | undefined = undefined;
+  /** The room's turn alerts (turnWatch.ts), from the end of its load on, and none with the server's switch off. */
+  #turnWatch: TurnWatch | null = null;
 
   private constructor(deps: ActorDeps, loaded: Pick<LoadedRoom, "state" | "seq" | "pub" | "through" | "snapshotSeq" | "snapshotVersion" | "replayFailed" | "stateBytes">, receipts: readonly ReceiptRow[], ids: { since: number | null; sealedSince?: number | null; rows: readonly IdRow[] } = { since: null, rows: [] }) {
     this.roomId = deps.info.roomId;
@@ -1095,6 +1107,8 @@ export class RoomActor {
       actor.#sizes.capsUnmeasured();
     }
     await actor.reconcileKinds();
+    // Only now, so nothing the load committed, as a kind its grants no longer hold, can alert (design-v1-turn-alerts.md 4.5).
+    actor.#watchTurns();
     if (actor.#countedWrites()) actor.#scheduleCountedWrite();
     else actor.#armMark();
     // A room loaded long after its last commit starts silent, one loaded soon after catches up, and with the switch off
@@ -1229,6 +1243,19 @@ export class RoomActor {
       () => this.#pool.query("update sessions set last_seen_at = now() where id = $1", [conn.sessionId]),
       (err) => this.#log.warn({ err, roomId: this.roomId }, "last seen update failed"),
     );
+  }
+
+  /**
+   * A page's `turnSeen` (docs/design/design-v1-turn-alerts.md 4.5 step 4):
+   * the member's own turn notice showed while the page was visible, so that
+   * turn's alert is held back on every device of theirs. Not an op, so it
+   * waits on nothing and stores nothing. One naming any other turn changes
+   * nothing, and the socket is answered nothing either way.
+   */
+  turnSeen(conn: Connection, msg: { round: number; entry: string }): void {
+    // A DM's view as a player carries that player's member id, so only the member's own sockets may speak for them.
+    if (conn.display || conn.previewBy !== null) return;
+    this.#turnWatch?.seen(conn.memberId, { round: msg.round, entry: msg.entry });
   }
 
   /**
@@ -1909,6 +1936,7 @@ export class RoomActor {
       if (this.#recheckTimer) clearInterval(this.#recheckTimer);
       if (this.#sweepTimer) clearInterval(this.#sweepTimer);
       this.#clearSoundTimer();
+      this.#turnWatch?.close();
       if (this.#snapshotTimer) clearTimeout(this.#snapshotTimer);
       if (this.#markTimer) clearTimeout(this.#markTimer);
       // The budget keeps each request waiting as it was, as it keeps one whose socket the room closed (detach).
@@ -4326,6 +4354,7 @@ export class RoomActor {
     this.#resyncOrphanedDms();
     // Every commit places the next tick (6.4). One that changed what plays moved its rev, which lifts a refused step's back-off.
     this.#armSoundTick();
+    this.#turnWatch?.commit(this.#committed.state);
     if (batch.ops.length > 0 && this.#countedWrites()) this.#scheduleCountedWrite();
     // The next batch's commit starts, and the queue resumes if it held on this one: backpressure, a parked deletion step.
     this.#pending.shift();
@@ -4780,6 +4809,13 @@ export class RoomActor {
     if (this.#soundTimer) clearTimeout(this.#soundTimer);
     this.#soundTimer = null;
     this.#soundTimerAt = null;
+  }
+
+  /** Starts the turn watch on the room as loaded. A room whose replay failed applies no op, so its turn never moves. */
+  #watchTurns(): void {
+    const sink = this.#opts.turnAlerts ?? NO_TURN_ALERTS;
+    if (sink === NO_TURN_ALERTS || this.replayFailed || this.#closed) return;
+    this.#turnWatch = new TurnWatch({ roomId: this.roomId, sink, now: this.#opts.now, log: this.#log }, this.#committed.state);
   }
 
   /**
