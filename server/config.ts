@@ -78,6 +78,18 @@ const Env = z.object({
    */
   ROOM_SOUND: emptyAsUnset(z.enum(["0", "1"]).default("0")),
   /**
+   * Turn alerts (docs/design/design-v1-turn-alerts.md, D-261128-220), off
+   * unless "1". On, a player's device can ask for a "Your turn" notification
+   * through its browser's push service, which learns the server's address
+   * and roughly when each player's turns come, so the server's owner opts in.
+   */
+  TURN_ALERTS: emptyAsUnset(z.enum(["0", "1"]).default("0")),
+  /**
+   * The tests' fake push service, a loopback `http:` origin. Every push goes
+   * there instead, keeping its endpoint's path. Refused in production.
+   */
+  TURN_ALERTS_FAKE_PUSH: emptyAsUnset(z.string().url().optional()),
+  /**
    * The memory every socket's drag, ruler and area previews may hold at
    * once, in MiB (server/rooms/budgets.ts PreviewPool, docs/self-hosting.md):
    * 848 KiB a socket at full pace, 154 sockets at the default 128. A socket
@@ -94,6 +106,11 @@ export function animatedMapsOn(config: Pick<Config, "ANIMATED_MAPS">): boolean {
 /** Whether the server takes, serves and lets ops name sound files. Off, only the built-in effects play. */
 export function roomSoundOn(config: Pick<Config, "ROOM_SOUND">): boolean {
   return config.ROOM_SOUND === "1";
+}
+
+/** Whether the server sends turn alerts and takes subscriptions for them. Off, /api/config offers none. */
+export function turnAlertsOn(config: Pick<Config, "TURN_ALERTS">): boolean {
+  return config.TURN_ALERTS === "1";
 }
 
 export type Config = z.infer<typeof Env> & {
@@ -148,7 +165,46 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   // config can print it.
   const { ROOM_SECRET_KEY: keyText, ...rest } = c;
   const roomSecretKey = keyText ? secretKeyOf(keyText) : DEVELOPMENT_ROOM_SECRET_KEY;
-  return { ...rest, production, local, publicOrigin, roomSecretKey };
+  const fakePush = checkTurnAlerts(c, production, publicOrigin, roomSecretKey);
+  return { ...rest, TURN_ALERTS_FAKE_PUSH: fakePush, production, local, publicOrigin, roomSecretKey };
+}
+
+const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+/** A host a push service would refuse as the VAPID `sub`, or that names this computer alone. */
+function loopbackHost(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/\.$/, "");
+  return LOOPBACK_HOSTS.has(host) || host.endsWith(".localhost") || /^127\.\d+\.\d+\.\d+$/.test(host);
+}
+
+/**
+ * Turn alerts' own rules (D-261128-267), returning the fake push service's
+ * origin when there is one. A real push signs with a VAPID key derived from
+ * ROOM_SECRET_KEY (server/push/vapid.ts), so the development key, which
+ * anyone can read, would let anyone sign as this server. Its `sub` is the
+ * public origin, which Apple refuses unless it is https on a real host.
+ * The tests' fake push service is the one exception, and never in
+ * production.
+ */
+function checkTurnAlerts(c: z.infer<typeof Env>, production: boolean, publicOrigin: string, roomSecretKey: Buffer): string | undefined {
+  let fake: string | undefined;
+  if (c.TURN_ALERTS_FAKE_PUSH !== undefined) {
+    if (production) throw new Error("TURN_ALERTS_FAKE_PUSH is for tests and is refused in production.");
+    const url = new URL(c.TURN_ALERTS_FAKE_PUSH);
+    if (url.protocol !== "http:" || !LOOPBACK_HOSTS.has(url.hostname) || url.pathname !== "/" || url.search !== "" || url.username !== "" || url.password !== "") {
+      throw new Error(`TURN_ALERTS_FAKE_PUSH must be a loopback http origin like http://127.0.0.1:8080: got ${c.TURN_ALERTS_FAKE_PUSH}`);
+    }
+    fake = url.origin;
+  }
+  if (c.TURN_ALERTS !== "1" || fake !== undefined) return fake;
+  if (!c.ROOM_SECRET_KEY || roomSecretKey.equals(DEVELOPMENT_ROOM_SECRET_KEY)) {
+    throw new Error(`TURN_ALERTS=1 needs this server's own ROOM_SECRET_KEY, which signs its pushes. It is ${KEY_HINT}.`);
+  }
+  const origin = new URL(publicOrigin);
+  if (origin.protocol !== "https:" || loopbackHost(origin.hostname)) {
+    throw new Error(`TURN_ALERTS=1 needs a PUBLIC_ORIGIN on https at a real host name, which push services require: got ${publicOrigin}`);
+  }
+  return undefined;
 }
 
 /**
@@ -172,6 +228,8 @@ function checkLocal(c: z.infer<typeof Env>): void {
     ["ADMIN_PASSWORD_HASH", c.ADMIN_PASSWORD_HASH !== undefined, "the desktop app's window lists the rooms, and an admin page would be open to the network."],
     ["EGRESS_STRICT_PROXY", c.EGRESS_STRICT_PROXY !== undefined, "local mode connects directly and refuses every address that is not public."],
     ["EGRESS_PUBLIC_PROXY", c.EGRESS_PUBLIC_PROXY !== undefined, "local mode connects directly and refuses every address that is not public."],
+    ["TURN_ALERTS=1", c.TURN_ALERTS === "1", "players reach local mode over plain HTTP, where browsers offer no push, and the DM's own window gets no alerts."],
+    ["TURN_ALERTS_FAKE_PUSH", c.TURN_ALERTS_FAKE_PUSH !== undefined, "it is for tests of the hosted server."],
   ];
   for (const [name, set, reason] of refused) if (set) problems.push(`${name} is refused: ${reason}`);
   if (problems.length > 0) throw new Error(`RACCOON_MODE=local refuses to start:\n${problems.map((p) => `- ${p}`).join("\n")}`);

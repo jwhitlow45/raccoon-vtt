@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { animatedMapsOn, checkDatabaseDisk, loadConfig, roomSoundOn } from "./config.ts";
+import { animatedMapsOn, checkDatabaseDisk, DEVELOPMENT_ROOM_SECRET_KEY, loadConfig, roomSoundOn, turnAlertsOn } from "./config.ts";
 
 const base = { NODE_ENV: "test", DATABASE_URL: "postgres://x@localhost/x" };
 
@@ -59,6 +59,56 @@ describe("loadConfig", () => {
     assert.equal(roomSoundOn(loadConfig({ ...base, ROOM_SOUND: "1" })), true);
     assert.equal(animatedMapsOn(loadConfig({ ...base, ROOM_SOUND: "1" })), false, "the two switches are apart");
     for (const value of ["true", "yes", "on", "2"]) assert.throws(() => loadConfig({ ...base, ROOM_SOUND: value }), /ROOM_SOUND/, value);
+  });
+});
+
+describe("TURN_ALERTS (docs/design/design-v1-turn-alerts.md 4.3, D-261128-267)", () => {
+  const key = Buffer.alloc(32, 5).toString("base64");
+  const hosted = { ...base, PUBLIC_ORIGIN: "https://vtt.example.com", ROOM_SECRET_KEY: key };
+  const production = { ...hosted, NODE_ENV: "production", EGRESS_STRICT_PROXY: "http://egress:3128", EGRESS_PUBLIC_PROXY: "http://egress:3129" };
+
+  test("off unless 1, and an empty value is off", () => {
+    assert.equal(turnAlertsOn(loadConfig(base)), false);
+    assert.equal(turnAlertsOn(loadConfig({ ...base, TURN_ALERTS: "" })), false);
+    assert.equal(turnAlertsOn(loadConfig({ ...base, TURN_ALERTS: "0" })), false);
+    assert.equal(turnAlertsOn(loadConfig({ ...hosted, TURN_ALERTS: "1" })), true);
+    assert.equal(turnAlertsOn(loadConfig({ ...production, TURN_ALERTS: "1" })), true);
+    for (const value of ["true", "yes", "2"]) assert.throws(() => loadConfig({ ...hosted, TURN_ALERTS: value }), /TURN_ALERTS/, value);
+  });
+
+  test("on, it needs the server's own key, never the development one", () => {
+    assert.throws(() => loadConfig({ ...hosted, ROOM_SECRET_KEY: undefined, TURN_ALERTS: "1" }), /TURN_ALERTS=1 needs this server's own ROOM_SECRET_KEY/);
+    assert.throws(() => loadConfig({ ...hosted, ROOM_SECRET_KEY: "", TURN_ALERTS: "1" }), /TURN_ALERTS=1 needs this server's own ROOM_SECRET_KEY/);
+    const development = DEVELOPMENT_ROOM_SECRET_KEY.toString("base64");
+    assert.throws(() => loadConfig({ ...hosted, ROOM_SECRET_KEY: development, TURN_ALERTS: "1" }), /own ROOM_SECRET_KEY/);
+    assert.doesNotThrow(() => loadConfig({ ...hosted, ROOM_SECRET_KEY: development }), "the development key alone is still a development server");
+  });
+
+  test("on, it needs an https public origin off localhost", () => {
+    for (const origin of ["http://vtt.example.com", "https://localhost", "https://localhost:8443", "https://127.0.0.1", "https://127.0.1.1", "https://[::1]", "https://app.localhost", "https://LOCALHOST."]) {
+      assert.throws(() => loadConfig({ ...hosted, PUBLIC_ORIGIN: origin, TURN_ALERTS: "1" }), /TURN_ALERTS=1 needs a PUBLIC_ORIGIN on https/, origin);
+    }
+    assert.throws(() => loadConfig({ ...hosted, PUBLIC_ORIGIN: undefined, TURN_ALERTS: "1" }), /PUBLIC_ORIGIN on https/, "development's own origin is http://localhost:5173");
+    assert.doesNotThrow(() => loadConfig({ ...hosted, PUBLIC_ORIGIN: "https://vtt.example.com:8443", TURN_ALERTS: "1" }));
+  });
+
+  test("the fake push service excuses the key and origin, outside production only", () => {
+    const fake = { ...base, TURN_ALERTS: "1", TURN_ALERTS_FAKE_PUSH: "http://127.0.0.1:56650/" };
+    const c = loadConfig(fake);
+    assert.equal(turnAlertsOn(c), true);
+    assert.equal(c.TURN_ALERTS_FAKE_PUSH, "http://127.0.0.1:56650");
+    assert.equal(loadConfig({ ...fake, NODE_ENV: "development" }).TURN_ALERTS_FAKE_PUSH, "http://127.0.0.1:56650");
+    assert.equal(loadConfig({ ...fake, TURN_ALERTS_FAKE_PUSH: "http://[::1]:9" }).TURN_ALERTS_FAKE_PUSH, "http://[::1]:9");
+    assert.equal(loadConfig({ ...fake, TURN_ALERTS_FAKE_PUSH: "http://localhost:9" }).TURN_ALERTS_FAKE_PUSH, "http://localhost:9");
+    assert.equal(loadConfig({ ...base, TURN_ALERTS_FAKE_PUSH: "" }).TURN_ALERTS_FAKE_PUSH, undefined);
+    assert.throws(() => loadConfig({ ...production, TURN_ALERTS: "1", TURN_ALERTS_FAKE_PUSH: "http://127.0.0.1:56650" }), /TURN_ALERTS_FAKE_PUSH is for tests and is refused in production/);
+    assert.throws(() => loadConfig({ ...production, TURN_ALERTS_FAKE_PUSH: "http://127.0.0.1:56650" }), /refused in production/, "even with the switch off");
+  });
+
+  test("the fake push service is a loopback http origin and nothing else", () => {
+    for (const value of ["https://127.0.0.1:56650", "http://10.0.0.2:56650", "http://fcm.googleapis.com", "http://127.0.0.1:56650/push", "http://127.0.0.1:56650/?x=1", "http://u:p@127.0.0.1:56650", "http://127.0.0.2:56650"]) {
+      assert.throws(() => loadConfig({ ...base, TURN_ALERTS: "1", TURN_ALERTS_FAKE_PUSH: value }), /TURN_ALERTS_FAKE_PUSH must be a loopback http origin/, value);
+    }
   });
 });
 
@@ -171,10 +221,12 @@ describe("local mode (docs/design/design-v1-local-app.md 4)", () => {
       [{ ADMIN_PASSWORD_HASH: "$argon2id$v=19$m=19456,t=2,p=1$c2FsdHNhbHRzYWx0$aGFzaGhhc2hoYXNoaGFzaGhhc2hoYXNoaGFzaGhhc2g" }, /ADMIN_PASSWORD_HASH is refused/],
       [{ EGRESS_STRICT_PROXY: "http://egress:3128" }, /EGRESS_STRICT_PROXY is refused: local mode connects directly/],
       [{ EGRESS_PUBLIC_PROXY: "http://egress:3129" }, /EGRESS_PUBLIC_PROXY is refused: local mode connects directly/],
+      [{ TURN_ALERTS: "1" }, /TURN_ALERTS=1 is refused: players reach local mode over plain HTTP/],
+      [{ TURN_ALERTS_FAKE_PUSH: "http://127.0.0.1:56650" }, /TURN_ALERTS_FAKE_PUSH is refused: it is for tests/],
     ];
     for (const [env, message] of refused) assert.throws(() => loadConfig({ ...local, ...env }), message, Object.keys(env).join());
     // Off or empty, as compose passes unset, is not set.
-    assert.doesNotThrow(() => loadConfig({ ...local, TRUST_CF_CONNECTING_IP: "0", TURNSTILE_SITE_KEY: "", TURNSTILE_SECRET: "", ADMIN_PASSWORD_HASH: "" }));
+    assert.doesNotThrow(() => loadConfig({ ...local, TRUST_CF_CONNECTING_IP: "0", TURNSTILE_SITE_KEY: "", TURNSTILE_SECRET: "", ADMIN_PASSWORD_HASH: "", TURN_ALERTS: "0", TURN_ALERTS_FAKE_PUSH: "" }));
   });
 
   test("lists every problem at once", () => {
