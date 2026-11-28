@@ -97,10 +97,15 @@ function setup(opts: { alerts?: ServerAlerts; on?: boolean } = {}) {
   const puts: { roomId: string; body: TurnAlertSubscription }[] = [];
   const failing = new Map<string, RouteFailure>();
   /** `on` is the switch as storage holds it, which the first tab's page reads straight. */
-  const state = { alerts: opts.alerts ?? ({ kind: "on", key: KEY_A } as ServerAlerts), on: opts.on ?? false, configFails: false, holdPut: null as Promise<void> | null };
+  const state = { alerts: opts.alerts ?? ({ kind: "on", key: KEY_A } as ServerAlerts), on: opts.on ?? false, configFails: false, holdPut: null as Promise<void> | null, holdConfig: null as Promise<void> | null };
   const stored = new Map<string, string>();
+  /** The rooms the server holds this device's row for, as each PUT and DELETE lands. */
+  const rows = new Set<string>();
   const server = {
       config: async () => {
+        const hold = state.holdConfig;
+        state.holdConfig = null;
+        if (hold) await hold;
         if (state.configFails) throw new Error("config failed");
         return state.alerts;
       },
@@ -113,11 +118,13 @@ function setup(opts: { alerts?: ServerAlerts; on?: boolean } = {}) {
         const why = failing.get(`put ${roomId}`);
         if (why) throw new RouteError(why);
         puts.push({ roomId, body });
+        rows.add(roomId);
       },
       remove: async (roomId: string) => {
         calls.push(`delete ${roomId}`);
         const why = failing.get(`delete ${roomId}`);
         if (why) throw new RouteError(why);
+        rows.delete(roomId);
       },
   };
   const keep = {
@@ -145,7 +152,7 @@ function setup(opts: { alerts?: ServerAlerts; on?: boolean } = {}) {
     return { alerts: controller, page };
   };
   const cleanup = () => JSON.parse(stored.get(CLEANUP_KEY) ?? "[]") as string[];
-  return { browser, calls, puts, failing, state, stored, alerts, cleanup, tab };
+  return { browser, calls, puts, failing, state, stored, alerts, cleanup, tab, rows };
 }
 
 describe("turning on", () => {
@@ -453,6 +460,80 @@ describe("two tabs of one browser share its subscription (TURNALERTB-SOL-01)", (
     assert.equal(s.state.on, true);
     await s.alerts.sync("ROOM0001");
     assert.ok(!s.calls.includes("delete ROOM0002"), "nor does a later room open delete the room the tap was made in");
+  });
+});
+
+describe("Leave room and Forget take their turn with the room opens (TURNALERTB-SOL-02)", () => {
+  const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  test("a room open's PUT still on its way when the player leaves: the DELETE lands after it, and no row is left", async () => {
+    const s = setup();
+    await s.alerts.turnOn("ROOM0001", "player");
+    let release!: () => void;
+    s.state.holdPut = new Promise((resolve) => (release = resolve));
+    const synced = s.alerts.sync("ROOM0002");
+    await tick();
+    assert.deepEqual(s.calls.at(-1), "put ROOM0002", "the PUT is out");
+    const left = s.alerts.forget("ROOM0002");
+    await tick();
+    release();
+    await Promise.all([synced, left]);
+    assert.deepEqual(s.calls.slice(-2), ["put ROOM0002", "delete ROOM0002"]);
+    assert.equal(s.rows.has("ROOM0002"), false);
+    assert.deepEqual(s.cleanup(), []);
+  });
+
+  test("a room open still before its PUT when the player leaves sends no PUT", async () => {
+    const s = setup();
+    await s.alerts.turnOn("ROOM0001", "player");
+    let release!: () => void;
+    s.state.holdConfig = new Promise((resolve) => (release = resolve));
+    const synced = s.alerts.sync("ROOM0002");
+    await tick();
+    const left = s.alerts.forget("ROOM0002");
+    release();
+    await Promise.all([synced, left]);
+    assert.ok(!s.calls.includes("put ROOM0002"), s.calls.join(", "));
+    assert.equal(s.rows.has("ROOM0002"), false);
+  });
+
+  test("a turning on still before its PUT when the player leaves turns on without storing the room left", async () => {
+    const s = setup();
+    await s.alerts.turnOn("ROOM0001", "player");
+    let release!: () => void;
+    s.state.holdConfig = new Promise((resolve) => (release = resolve));
+    const on = s.alerts.turnOn("ROOM0002", "player");
+    await tick();
+    const left = s.alerts.forget("ROOM0002");
+    release();
+    assert.deepEqual(await on, { kind: "on" });
+    await left;
+    assert.equal(s.rows.has("ROOM0002"), false);
+    assert.ok(!s.calls.includes("put ROOM0002"));
+  });
+
+  test("opening the room again after leaving stores its row again", async () => {
+    const s = setup();
+    await s.alerts.turnOn("ROOM0001", "player");
+    await s.alerts.forget("ROOM0001");
+    assert.equal(s.rows.has("ROOM0001"), false);
+    await s.alerts.sync("ROOM0001");
+    assert.equal(s.rows.has("ROOM0001"), true);
+  });
+
+  test("a room open of another room that takes a leaving's place still deletes the room left", async () => {
+    const s = setup();
+    await s.alerts.turnOn("ROOM0001", "player");
+    let release!: () => void;
+    s.state.holdConfig = new Promise((resolve) => (release = resolve));
+    const before = s.alerts.sync("ROOM0003");
+    await tick();
+    const left = s.alerts.forget("ROOM0001");
+    const next = s.alerts.sync("ROOM0002");
+    release();
+    await Promise.all([before, left, next]);
+    assert.equal(s.rows.has("ROOM0001"), false);
+    assert.equal(s.rows.has("ROOM0002"), true);
   });
 });
 

@@ -221,16 +221,23 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
    */
   let chain: Promise<unknown> = Promise.resolve();
   let newest = 0;
+  /**
+   * The number of the newest Leave room or Forget of each room, so a room
+   * open or a turning on that began before it never stores that room's row
+   * again after its DELETE (TURNALERTB-SOL-02).
+   */
+  const forgotten = new Map<string, number>();
+  const forgottenSince = (roomId: string, n: number) => (forgotten.get(roomId) ?? 0) > n;
   /** How many of this page's own turnings on ended on, so a turning off knows whether one ended after its tap. */
   let ownOn = 0;
-  function serial(work: () => Promise<Outcome>): Promise<Outcome> {
+  function serial(work: (n: number) => Promise<Outcome>): Promise<Outcome> {
     const n = ++newest;
-    const run = chain.then(() => (n === newest ? work() : ({ kind: "superseded" } as const)));
+    const run = chain.then(() => (n === newest ? work(n) : ({ kind: "superseded" } as const)));
     chain = run.catch(() => undefined);
     return run;
   }
 
-  async function on(roomId: string, role: Role, permission: Promise<"default" | "granted" | "denied">): Promise<Outcome> {
+  async function on(roomId: string, role: Role, permission: Promise<"default" | "granted" | "denied">, n: number): Promise<Outcome> {
     let granted: "default" | "granted" | "denied";
     try {
       granted = await permission;
@@ -255,7 +262,7 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
       return { kind: "refused", failure: "none" };
     }
     // A DM gets no alerts (D-261128-233), so a DM's room stores nothing. The rooms this device plays in store their row as each opens.
-    if (role === "player") {
+    if (role === "player" && !forgottenSince(roomId, n)) {
       try {
         await put(roomId, subscription);
       } catch (err) {
@@ -288,7 +295,7 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
     return { kind: "off" };
   }
 
-  async function sync(roomId: string): Promise<Outcome> {
+  async function sync(roomId: string, n: number): Promise<Outcome> {
     const alerts = await server.config();
     if (alerts.kind === "unknown") return { kind: "synced" };
     if (alerts.kind === "off") {
@@ -327,7 +334,8 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
       return { kind: "stopped", failure: dropped.old !== null ? "keyChanged" : "failed" };
     }
     const subscription = body(sub, dropped.old);
-    if (!subscription) return { kind: "synced" };
+    // Left while this room open was under way: its DELETE comes after this, and the row must not come back.
+    if (!subscription || forgottenSince(roomId, n)) return { kind: "synced" };
     try {
       await put(roomId, subscription);
     } catch {
@@ -340,7 +348,7 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
     turnOn(roomId, role) {
       // Before anything waits, so the browser still counts the tap (Safari asks for one).
       const permission = platform.requestPermission();
-      return serial(() => on(roomId, role, permission));
+      return serial((n) => on(roomId, role, permission, n));
     },
     turnOff(roomId, role) {
       setting.set(false);
@@ -350,11 +358,22 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
       return serial(() => off(roomId, role, since));
     },
     sync(roomId) {
-      return serial(() => sync(roomId));
+      return serial((n) => sync(roomId, n));
     },
     async forget(roomId) {
       if (!setting.fresh()) return;
-      await remove(roomId);
+      /*
+       * In turn with the room opens and taps (TURNALERTB-SOL-02), so its
+       * DELETE follows a PUT under way rather than lose to it. Kept for the
+       * next room open until it goes, as turning off keeps its room, so a
+       * newer call that takes its place still deletes the row.
+       */
+      addCleanup(roomId);
+      forgotten.set(roomId, newest + 1);
+      await serial(async () => {
+        await remove(roomId);
+        return { kind: "off" };
+      });
     },
   };
 }
