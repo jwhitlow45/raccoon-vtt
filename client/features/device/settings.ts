@@ -33,6 +33,13 @@ export type Setting<T> = {
    * stays until `restore`, which then gives this one.
    */
   adopt(raw: string | null): void;
+  /**
+   * The device's own value as storage holds it now, taken as this page's
+   * too, for work that another window may have changed under it since this
+   * page last read it. Storage that cannot be read, or did not keep this
+   * page's last write, gives the page's own.
+   */
+  fresh(): T;
   subscribe(listener: () => void): () => void;
   use(): T;
 };
@@ -92,6 +99,18 @@ export function setting<T>(key: string, parse: (raw: string | null) => T, format
       own = parse(raw);
       saved = true;
       if (!pageOnly) show(own);
+    },
+    fresh() {
+      if (!saved) return own;
+      let raw: string | null;
+      try {
+        raw = typeof localStorage === "undefined" ? null : localStorage.getItem(key);
+      } catch {
+        return own;
+      }
+      own = parse(raw);
+      if (!pageOnly) show(own);
+      return own;
     },
     subscribe,
     // The same value for a render outside the browser, as a component's unit test makes: it reads the defaults.
@@ -446,6 +465,7 @@ function followOtherWindows(): void {
   window.addEventListener("storage", (event) => {
     if (event.key === ROOM_SOUND_KEY || event.key === null) roomSoundSetting.adopt(event.key === null ? null : event.newValue);
     if (event.key === SOUND_MIX_KEY || event.key === null) soundMixSetting.adopt(event.key === null ? null : event.newValue);
+    if (event.key === TURN_ALERTS_KEY || event.key === null) turnAlertsSetting.adopt(event.key === null ? null : event.newValue);
   });
 }
 
@@ -553,6 +573,25 @@ export function parseTurnAlerts(raw: string | null): boolean {
 
 const turnAlertsSetting = setting(TURN_ALERTS_KEY, parseTurnAlerts, (on) => (on ? "on" : "off"));
 
-export const turnAlertsOn = turnAlertsSetting.get;
+/*
+ * The switch is one for the device, so every window of the app follows
+ * another's change of it (followOtherWindows), and the work that changes
+ * the browser's one subscription reads it from storage first
+ * (`turnAlertsStored`): a page that read "off" before another tab turned
+ * alerts on would otherwise unsubscribe the subscription that tab just made
+ * (TURNALERTB-SOL-01).
+ */
+export function turnAlertsOn(): boolean {
+  followOtherWindows();
+  return turnAlertsSetting.get();
+}
 export const setTurnAlertsOn = turnAlertsSetting.set;
-export const useTurnAlertsOn = turnAlertsSetting.use;
+export function useTurnAlertsOn(): boolean {
+  followOtherWindows();
+  return turnAlertsSetting.use();
+}
+/** The switch as storage holds it now, which this page then shows too. */
+export function turnAlertsStored(): boolean {
+  followOtherWindows();
+  return turnAlertsSetting.fresh();
+}

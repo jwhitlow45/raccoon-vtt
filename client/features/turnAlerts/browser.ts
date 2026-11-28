@@ -1,5 +1,5 @@
 import { api, ApiError, type TurnAlertSubscription } from "../../lib/api.ts";
-import { setTurnAlertsOn, turnAlertsOn } from "../device/settings.ts";
+import { setTurnAlertsOn, turnAlertsOn, turnAlertsStored } from "../device/settings.ts";
 import { readServerAlerts } from "./server.ts";
 import { bytesToBase64Url, createTurnAlerts, RouteError, type Keep, type PushPlatform, type PushRegistration, type PushSub, type RouteFailure, type TurnAlerts } from "./subscription.ts";
 
@@ -135,7 +135,7 @@ export function turnAlerts(): TurnAlerts {
       remove: (roomId) => api.deleteTurnAlerts(roomId).catch(rethrow),
     },
     keep,
-    setting: { get: turnAlertsOn, set: setTurnAlertsOn },
+    setting: { get: turnAlertsOn, set: setTurnAlertsOn, fresh: turnAlertsStored },
   });
   return shared;
 }

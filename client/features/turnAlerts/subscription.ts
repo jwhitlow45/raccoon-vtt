@@ -68,8 +68,12 @@ export type TurnAlertsDeps = {
   platform: PushPlatform;
   server: AlertsServer;
   keep: Keep;
-  /** This device's switch (features/device/settings.ts). */
-  setting: { get(): boolean; set(on: boolean): void };
+  /**
+   * This device's switch (features/device/settings.ts): this page's reading,
+   * its change, and `fresh`, the switch as storage holds it now, which
+   * another tab may have changed since this page read it.
+   */
+  setting: { get(): boolean; set(on: boolean): void; fresh(): boolean };
 };
 
 /**
@@ -217,6 +221,8 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
    */
   let chain: Promise<unknown> = Promise.resolve();
   let newest = 0;
+  /** How many of this page's own turnings on ended on, so a turning off knows whether one ended after its tap. */
+  let ownOn = 0;
   function serial(work: () => Promise<Outcome>): Promise<Outcome> {
     const n = ++newest;
     const run = chain.then(() => (n === newest ? work() : ({ kind: "superseded" } as const)));
@@ -260,12 +266,23 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
       }
     }
     setting.set(true);
+    ownOn++;
     return { kind: "on" };
   }
 
-  async function off(roomId: string, role: Role): Promise<Outcome> {
-    // Again here, since a turning on that this call waited for may have ended on.
-    setting.set(false);
+  /**
+   * Turning off after the tap at `since`. A turning on of this page's that
+   * the tap waited for, and that ended on, is older than the tap, so the
+   * switch goes off again. One that another tab made since the tap is newer,
+   * and holds the browser's one subscription now, so it stays
+   * (TURNALERTB-SOL-01).
+   */
+  async function off(roomId: string, role: Role, since: number): Promise<Outcome> {
+    if (ownOn !== since) setting.set(false);
+    else if (setting.fresh()) {
+      dropCleanup(roomId);
+      return { kind: "superseded" };
+    }
     await unsubscribe(await registration());
     if (role === "player") await remove(roomId);
     return { kind: "off" };
@@ -283,7 +300,8 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
       }
       return { kind: "synced" };
     }
-    const on = setting.get();
+    // Another tab may have turned the switch on or off since this page read it, and the subscription is the browser's, not the page's.
+    const on = setting.fresh();
     for (const id of cleanup()) if (!(on && id === roomId)) await remove(id);
     if (!on) {
       if (await unsubscribe(await registration())) await remove(roomId);
@@ -326,15 +344,16 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
     },
     turnOff(roomId, role) {
       setting.set(false);
+      const since = ownOn;
       // Kept until its DELETE goes, so a newer call that takes this one's place still cleans up after it.
       if (role === "player") addCleanup(roomId);
-      return serial(() => off(roomId, role));
+      return serial(() => off(roomId, role, since));
     },
     sync(roomId) {
       return serial(() => sync(roomId));
     },
     async forget(roomId) {
-      if (!setting.get()) return;
+      if (!setting.fresh()) return;
       await remove(roomId);
     },
   };

@@ -96,35 +96,56 @@ function setup(opts: { alerts?: ServerAlerts; on?: boolean } = {}) {
   const calls: string[] = [];
   const puts: { roomId: string; body: TurnAlertSubscription }[] = [];
   const failing = new Map<string, RouteFailure>();
-  const state = { alerts: opts.alerts ?? ({ kind: "on", key: KEY_A } as ServerAlerts), on: opts.on ?? false, configFails: false };
+  /** `on` is the switch as storage holds it, which the first tab's page reads straight. */
+  const state = { alerts: opts.alerts ?? ({ kind: "on", key: KEY_A } as ServerAlerts), on: opts.on ?? false, configFails: false, holdPut: null as Promise<void> | null };
   const stored = new Map<string, string>();
-  const alerts = createTurnAlerts({
-    platform: browser,
-    server: {
+  const server = {
       config: async () => {
         if (state.configFails) throw new Error("config failed");
         return state.alerts;
       },
-      put: async (roomId, body) => {
+      put: async (roomId: string, body: TurnAlertSubscription) => {
         calls.push(`put ${roomId}`);
+        // Held for the one PUT that finds it, as a slow answer would be.
+        const hold = state.holdPut;
+        state.holdPut = null;
+        if (hold) await hold;
         const why = failing.get(`put ${roomId}`);
         if (why) throw new RouteError(why);
         puts.push({ roomId, body });
       },
-      remove: async (roomId) => {
+      remove: async (roomId: string) => {
         calls.push(`delete ${roomId}`);
         const why = failing.get(`delete ${roomId}`);
         if (why) throw new RouteError(why);
       },
-    },
-    keep: {
-      get: (key) => stored.get(key) ?? null,
-      set: (key, value) => (value === null ? stored.delete(key) : stored.set(key, value)),
-    },
-    setting: { get: () => state.on, set: (on) => void (state.on = on) },
-  });
+  };
+  const keep = {
+    get: (key: string) => stored.get(key) ?? null,
+    set: (key: string, value: string | null) => void (value === null ? stored.delete(key) : stored.set(key, value)),
+  };
+  const alerts = createTurnAlerts({ platform: browser, server, keep, setting: { get: () => state.on, set: (on) => void (state.on = on), fresh: () => state.on } });
+  /**
+   * Another tab of the same browser: the same subscription, storage and
+   * server, with its own page's reading of the switch, made as the page
+   * loads and changed only by its own taps, or by a fresh read.
+   */
+  const tab = () => {
+    const page = { on: state.on };
+    const controller = createTurnAlerts({
+      platform: browser,
+      server,
+      keep,
+      setting: {
+        get: () => page.on,
+        set: (on) => void (page.on = state.on = on),
+        fresh: () => (page.on = state.on),
+      },
+    });
+    return { alerts: controller, page };
+  };
   const cleanup = () => JSON.parse(stored.get(CLEANUP_KEY) ?? "[]") as string[];
-  return { browser, calls, puts, failing, state, stored, alerts, cleanup };
+  return { browser, calls, puts, failing, state, stored, alerts, cleanup, tab };
 }
 
 describe("turning on", () => {
@@ -377,6 +398,61 @@ describe("Leave room and Forget", () => {
     await s.alerts.forget("ROOM0001");
     assert.deepEqual(s.calls, ["put ROOM0001", "delete ROOM0001"]);
     assert.equal(s.state.on, true, "the switch is the device's, for its other rooms");
+  });
+});
+
+describe("two tabs of one browser share its subscription (TURNALERTB-SOL-01)", () => {
+  test("a tab that read off before another turned alerts on renews and stores its room at its room open, rather than unsubscribing", async () => {
+    const s = setup();
+    const b = s.tab();
+    assert.deepEqual(await s.alerts.turnOn("ROOM0001", "player"), { kind: "on" });
+    assert.equal(b.page.on, false, "the other tab read off as it loaded");
+    await b.alerts.sync("ROOM0002");
+    assert.ok(s.browser.sub, "the subscription the first tab made stays");
+    assert.deepEqual(s.calls, ["put ROOM0001", "put ROOM0002"]);
+    assert.equal(b.page.on, true, "and the other tab now reads on");
+  });
+
+  test("a tab that read on before another turned alerts off does not subscribe again at its room open", async () => {
+    const s = setup();
+    await s.alerts.turnOn("ROOM0001", "player");
+    const b = s.tab();
+    await s.alerts.turnOff("ROOM0001", "player");
+    s.browser.log = [];
+    await b.alerts.sync("ROOM0002");
+    assert.equal(s.browser.sub, null);
+    assert.deepEqual(s.browser.log.filter((l) => l.startsWith("subscribe")), []);
+    assert.ok(!s.calls.includes("put ROOM0002"));
+    assert.equal(b.page.on, false);
+  });
+
+  test("Leave room in a tab that read off before another turned alerts on still drops the room's row", async () => {
+    const s = setup();
+    const b = s.tab();
+    await s.alerts.turnOn("ROOM0001", "player");
+    await b.alerts.forget("ROOM0001");
+    assert.deepEqual(s.calls, ["put ROOM0001", "delete ROOM0001"]);
+  });
+
+  test("a turning off queued in one tab leaves the subscription another tab turned on after the tap, and its room's row", async () => {
+    const s = setup();
+    await s.alerts.turnOn("ROOM0001", "player");
+    const b = s.tab();
+    let release!: () => void;
+    s.state.holdPut = new Promise((resolve) => (release = resolve));
+    const synced = b.alerts.sync("ROOM0003");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const off = b.alerts.turnOff("ROOM0002", "player");
+    assert.equal(s.state.on, false, "the tap reads off at once");
+    // The first tab's tap, after the second's, turns alerts on again.
+    assert.deepEqual(await s.alerts.turnOn("ROOM0001", "player"), { kind: "on" });
+    release();
+    await synced;
+    assert.deepEqual(await off, { kind: "superseded" });
+    assert.ok(s.browser.sub, "the newer choice keeps its subscription");
+    assert.equal(s.state.on, true);
+    await s.alerts.sync("ROOM0001");
+    assert.ok(!s.calls.includes("delete ROOM0002"), "nor does a later room open delete the room the tap was made in");
   });
 });
 

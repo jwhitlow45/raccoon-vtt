@@ -402,3 +402,37 @@ test("turn alerts are off until a tap turns them on, kept as on or off, and anyt
   s.setTurnAlertsOn(false);
   assert.equal(stored.get("raccoon.turnAlerts"), "off");
 });
+
+/*
+ * The switch is the device's, so a page follows another tab's change of it,
+ * and the work that changes the browser's one subscription reads it from
+ * storage first (TURNALERTB-SOL-01): a tab that read off would otherwise
+ * unsubscribe what another tab just turned on.
+ */
+test("turn alerts follow another tab's change, and the stored switch is read fresh, the page's own kept where storage did not keep it", async () => {
+  reset({ writes: true, reads: true });
+  const events = new EventTarget();
+  Object.assign(globalThis, { window: events });
+  try {
+    const a = await loadPage();
+    const b = await loadPage();
+    assert.equal(b.turnAlertsOn(), false, "the other tab reads off as it loads");
+    a.setTurnAlertsOn(true);
+    assert.equal(b.turnAlertsStored(), true, "a fresh read finds the other tab's choice");
+    assert.equal(b.turnAlertsOn(), true, "and the page takes it");
+    a.setTurnAlertsOn(false);
+    events.dispatchEvent(Object.assign(new Event("storage"), { key: "raccoon.turnAlerts", newValue: "off" }));
+    assert.equal(b.turnAlertsOn(), false, "the storage event alone carries the change");
+    // Storage that will not keep a write, or cannot be read, leaves the page's own choice.
+    storage.writes = false;
+    b.setTurnAlertsOn(true);
+    assert.equal(b.turnAlertsStored(), true);
+    storage.writes = true;
+    b.setTurnAlertsOn(true);
+    storage.reads = false;
+    assert.equal(b.turnAlertsStored(), true);
+  } finally {
+    storage.reads = true;
+    delete (globalThis as { window?: unknown }).window;
+  }
+});
