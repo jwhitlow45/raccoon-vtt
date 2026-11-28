@@ -172,9 +172,7 @@ export class TurnAlertSender implements TurnAlertSink {
 
   turn(alert: TurnAlert, still: StillWanted): void {
     if (this.#closed) return;
-    this.#queue.push({ alert, still, payload: turnPayload(alert.roomId, alert.roomName), retry: null });
-    while (this.#queue.length > this.#limits.queue) this.#queue.shift();
-    this.#pump();
+    this.#enqueue({ alert, still, payload: turnPayload(alert.roomId, alert.roomName), retry: null });
   }
 
   /** Alerts waiting and in flight, for tests. */
@@ -218,6 +216,18 @@ export class TurnAlertSender implements TurnAlertSink {
     this.#sweepTimer = this.#timers.set(() => this.#sweepAndRearm(), this.#limits.sweepMs);
   }
 
+  /** Past the queue's size the oldest alert goes, since it is the likeliest to be late already. */
+  #enqueue(job: Job): void {
+    this.#queue.push(job);
+    while (this.#queue.length > this.#limits.queue) this.#dropped(this.#queue.shift()!.alert.roomId, "queue full");
+    this.#pump();
+  }
+
+  /** An alert or a row's push the limits dropped, so an operator can tell a missed alert from one never asked for. */
+  #dropped(roomId: string, reason: "queue full" | "late" | "rate limit", host?: string): void {
+    this.#log.info({ roomId, ...(host === undefined ? {} : { host }), reason }, "turn alert dropped");
+  }
+
   #pump(): void {
     while (!this.#closed && this.#active < this.#limits.concurrency && this.#queue.length > 0) {
       const job = this.#queue.shift()!;
@@ -234,7 +244,12 @@ export class TurnAlertSender implements TurnAlertSink {
   }
 
   #wanted(job: Job): boolean {
-    return !this.#closed && this.#now() <= job.alert.deadline && job.still();
+    if (this.#closed) return false;
+    if (this.#now() > job.alert.deadline) {
+      this.#dropped(job.alert.roomId, "late");
+      return false;
+    }
+    return job.still();
   }
 
   async #run(job: Job): Promise<void> {
@@ -257,9 +272,7 @@ export class TurnAlertSender implements TurnAlertSink {
     const timer = this.#timers.set(() => {
       this.#retryTimers.delete(timer);
       if (this.#closed) return;
-      this.#queue.push(job);
-      while (this.#queue.length > this.#limits.queue) this.#queue.shift();
-      this.#pump();
+      this.#enqueue(job);
     }, this.#limits.retryMs);
     this.#retryTimers.add(timer);
   }
@@ -278,9 +291,11 @@ export class TurnAlertSender implements TurnAlertSink {
     const rowKey = `${row.roomId}|${row.endpointHash.toString("hex")}`;
     const rowSends = recent(this.#rowSends.get(rowKey), now);
     const last = rowSends.at(-1);
-    if (rowSends.length >= this.#limits.rowPerHour || (last !== undefined && now - last < this.#limits.rowGapMs)) return false;
     const roomSends = recent(this.#roomSends.get(row.roomId), now);
-    if (roomSends.length >= this.#limits.roomPerHour) return false;
+    if (rowSends.length >= this.#limits.rowPerHour || (last !== undefined && now - last < this.#limits.rowGapMs) || roomSends.length >= this.#limits.roomPerHour) {
+      this.#dropped(row.roomId, "rate limit", new URL(row.endpoint).hostname);
+      return false;
+    }
     this.#rowSends.set(rowKey, [...rowSends, now]);
     this.#roomSends.set(row.roomId, [...roomSends, now]);
     return true;

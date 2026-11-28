@@ -385,6 +385,37 @@ describe("refusals: the row's back-off, the key fingerprint and the host's (D-26
     await h.sender.close();
   });
 
+  test("a success from the host ends its doubling, so the next proven refusal backs it off 15 minutes again", async () => {
+    const h = harness({ limits: { rowGapMs: 0 } });
+    const proven = makeRow(h.keys, "bree", "https://fcm.googleapis.com/fcm/send/proven", { proven: true });
+    const other = makeRow(h.keys, "cara", "https://fcm.googleapis.com/fcm/send/other");
+    h.rows.rows.push(proven, other);
+    let refuse = true;
+    h.service.script = (url) => (url === proven.endpoint && refuse ? status(403) : status(201));
+    h.alert("bree");
+    await h.clock.advance(15 * 60_000);
+    refuse = false;
+    h.alert("cara");
+    await h.clock.advance(0);
+    assert.equal(h.service.to(other.endpoint).length, 1);
+    refuse = true;
+    h.alert("bree");
+    await h.clock.advance(15 * 60_000);
+    h.alert("cara");
+    await h.clock.advance(0);
+    assert.equal(h.service.to(other.endpoint).length, 2, "15 minutes again, not 30");
+    await h.sender.close();
+  });
+
+  test("a row whose endpoint the push list no longer takes gets no request", async () => {
+    const h = harness();
+    h.rows.rows.push(makeRow(h.keys, "bree", "https://push.example.com/bree"), makeRow(h.keys, "bree", "http://fcm.googleapis.com/fcm/send/plain"));
+    h.alert("bree");
+    await h.clock.advance(0);
+    assert.equal(h.service.sent.length, 0);
+    await h.sender.close();
+  });
+
   test("a proven row whose endpoint a PUT replaced, answering 403, backs off that row and not the host", async () => {
     const h = harness({ limits: { rowGapMs: 0 } });
     // The store clears ok_at on the endpoint change, so the read at dispatch finds it unproven.
@@ -458,6 +489,7 @@ describe("what the sender drops (D-261128-260)", () => {
     await h.clock.advance(0);
     assert.equal(h.rows.reads, reads, "no read for the late alert");
     assert.equal(h.service.to("https://fcm.googleapis.com/fcm/send/bree").length, 0);
+    assert.deepEqual(h.logs.filter((l) => l.msg === "turn alert dropped").map((l) => l.obj), [{ roomId: ROOM, reason: "late" }]);
     await h.sender.close();
   });
 
@@ -531,6 +563,7 @@ describe("what the sender drops (D-261128-260)", () => {
     assert.equal(members.size, 204);
     for (const i of [4, 5, 6, 7, 8, 9]) assert.ok(!members.has(`m${i}`), `m${i} was among the oldest waiting and dropped`);
     for (const i of [0, 1, 2, 3, 10, 209]) assert.ok(members.has(`m${i}`), `m${i} went`);
+    assert.equal(h.logs.filter((l) => l.msg === "turn alert dropped" && l.obj.reason === "queue full").length, 6);
     await h.sender.close();
   });
 
@@ -543,6 +576,7 @@ describe("what the sender drops (D-261128-260)", () => {
       await h.clock.advance(3_000);
     }
     assert.equal(h.service.sent.length, 4);
+    assert.deepEqual(h.logs.find((l) => l.msg === "turn alert dropped")?.obj, { roomId: ROOM, host: "fcm.googleapis.com", reason: "rate limit" });
     await h.sender.close();
   });
 
@@ -582,11 +616,14 @@ describe("closing and the logs", () => {
     h.alert("bree");
     await h.clock.advance(0);
     assert.equal(h.service.sent.length, 1);
-    await h.sender.close();
+    // A push service that never answers must not hold the stop.
+    const late = new Promise<"late">((resolve) => setTimeout(() => resolve("late"), 2_000).unref());
+    assert.notEqual(await Promise.race([h.sender.close(), late]), "late", "close ended the send in flight");
     assert.ok(h.service.sent[0]!.stop.aborted);
     assert.deepEqual(h.rows.outcomes, []);
     assert.equal(h.clock.timers, 0, "no timer left");
     h.alert("bree");
+    assert.equal(h.sender.pending, 0, "a closed sender takes no alert");
     await h.clock.advance(60_000);
     assert.equal(h.service.sent.length, 1);
   });
@@ -598,6 +635,7 @@ describe("closing and the logs", () => {
     h.alert("bree");
     await h.clock.advance(0);
     await h.sender.close();
+    assert.equal(h.clock.timers, 0, "the retry's timer went with the sweep's");
     await h.clock.advance(10_000);
     assert.equal(h.service.sent.length, 1);
   });
