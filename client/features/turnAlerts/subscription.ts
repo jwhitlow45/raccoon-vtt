@@ -115,6 +115,8 @@ export type TurnAlerts = {
   turnOff(roomId: string, role: Role): Promise<Outcome>;
   /** At a player's room open. */
   sync(roomId: string): Promise<Outcome>;
+  /** At every page load, Home and a DM's pages included: a browser with the worker drops it and its subscription while the server sends no alerts (LP65-OFF-3). */
+  dropIfOff(): Promise<Outcome>;
   /** Leave room and Forget: drops this device's row for the room, so a player who left the table is not buzzed. */
   forget(roomId: string): Promise<void>;
 };
@@ -390,16 +392,25 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
     return (await (await registration())?.subscription()) != null;
   }
 
+  /** The server owner turned the switch off: each device drops its subscription and the worker at its next visit (4.8). */
+  async function dropWorker(reg: PushRegistration | null): Promise<void> {
+    if (!reg) return;
+    await unsubscribe(reg);
+    await reg.unregister().catch(() => false);
+  }
+
+  /** A browser without the worker has nothing to drop, so it reads no config. */
+  async function dropIfOff(): Promise<Outcome> {
+    const reg = await registration();
+    if (reg && (await server.config()).kind === "off") await dropWorker(reg);
+    return { kind: "synced" };
+  }
+
   async function sync(roomId: string, n: number): Promise<Outcome> {
     const alerts = await server.config();
     if (alerts.kind === "unknown") return { kind: "synced" };
     if (alerts.kind === "off") {
-      // The server owner turned the switch off: each device drops its subscription and the worker at its next visit (4.8).
-      const reg = await registration();
-      if (reg) {
-        await unsubscribe(reg);
-        await reg.unregister().catch(() => false);
-      }
+      await dropWorker(await registration());
       return { kind: "synced" };
     }
     // Another tab may have turned the switch on or off since this page read it, and the subscription is the browser's, not the page's.
@@ -454,6 +465,9 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
     },
     sync(roomId) {
       return serial((n) => sync(roomId, n));
+    },
+    dropIfOff() {
+      return serial(dropIfOff);
     },
     async forget(roomId) {
       /*

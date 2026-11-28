@@ -478,7 +478,7 @@ describe("raccoon-vtt: turn alerts", { timeout: 600_000 }, () => {
     }
   });
 
-  test("ta-10. the server's switch off: the group hides, the routes answer 404, and Pat's next room open drops the subscription and the worker", async () => {
+  test("ta-10. the server's switch off: the group hides, the routes answer 404, and Pat's next page, Home here, drops the subscription and the worker (LP65-OFF-3)", async () => {
     // Both pages lose their sockets while the server restarts.
     dmConsole.expectSocketFailures = true;
     patConsole.expectSocketFailures = true;
@@ -486,9 +486,11 @@ describe("raccoon-vtt: turn alerts", { timeout: 600_000 }, () => {
     server = await startServer({ port: PORT, assetDir, databaseUrl: DATABASE_URL });
     const config = (await (await fetch(`${server.origin}/api/config`)).json()) as { turnAlerts?: unknown };
     assert.equal(config.turnAlerts, null);
-    await openRoom(pat, patSocket);
+    // Home, which runs no room open's sync, as a DM's page runs none.
+    await pat.goto(`${server.origin}/`);
     await waitFor("the worker gone", async () => (await pat.evaluate(async () => (await (globalThis as unknown as PageWin).navigator.serviceWorker.getRegistration("/")) === undefined)) || null);
     assert.equal(await pat.evaluate(() => localStorage.getItem("e2e.pushSub")), null, "unsubscribed");
+    await openRoom(pat, patSocket);
     const menu = await openDevice(pat);
     await menu.getByText("Sounds", { exact: true }).first().waitFor();
     assert.equal(await turnSwitch(menu).count(), 0, "no Turn alerts group");

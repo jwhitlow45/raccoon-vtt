@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App.tsx";
 import { answerWorkerPaths } from "./features/turnAlerts/pathAnswer.ts";
+import { dropTurnAlertsIfOff } from "./features/turnAlerts/status.ts";
 import { startInputModality } from "./lib/inputModality.ts";
 import { captureLinkPassword } from "./lib/playerLink.ts";
 import { parseRoute } from "./lib/router.ts";
@@ -22,6 +23,8 @@ startInputModality();
 
 // The turn alerts' worker asks each window which room it shows before a tap focuses one.
 answerWorkerPaths();
+// Only a player's room open renews alerts, so every page, Home and a DM's included, drops them once the server stops sending.
+dropTurnAlertsIfOff();
 
 // The device's Theme colors the page before the first render, so a light
 // device never paints one frame of the dark app (lib/scheme.ts). The table

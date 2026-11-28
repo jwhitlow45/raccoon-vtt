@@ -401,6 +401,7 @@ Where the build went its own way, by lane, with the decision that settled each, 
 
 - **The worker asks each window which path it shows** (D-261128-373, LP65-CLICK-1). Chrome's `client.url` keeps the URL a page loaded at, and the app enters a room from Home with `history.pushState`, so a room page reached from Home was missed and a tap opened a second window. Before a tap's focus and a push's `turnAlertShown`, the worker posts `{t:"whichPath"}` to each window with a MessageChannel port, and every page answers its `location.pathname` from a listener client/main.tsx starts (client/features/turnAlerts/pathAnswer.ts). A window that does not answer within 250 ms is read by its URL. Nothing is navigated.
 - **Every room enrolled before alerts again after off and on** (D-261128-374, LP65-ROWS-2). `raccoon.turnAlerts.rooms` lists the rooms this device stored a row in. A PUT whose subscription no old endpoint leads to, as after the switch or the server went off and on, also stores it in each listed room. A room that answers `no_session`, `no_access` or `not_a_player` leaves the list, and Leave room and Forget take theirs off it.
+- **Every page drops the worker once the server stops** (D-261128-375, LP65-OFF-3). Only a player's room open runs the sync, so a device whose pages are a DM's, or Home, kept its worker and subscription after `TURN_ALERTS` went off. Each page load, whatever the page, now asks the controller to drop both while the config read says off. A browser without the worker reads no config for it.
 
 **Lane D, operations and docs.**
 

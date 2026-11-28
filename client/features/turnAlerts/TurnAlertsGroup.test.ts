@@ -104,6 +104,7 @@ describe("the switch's tap", () => {
         return new Promise((resolve) => (finish = resolve));
       },
       sync: async () => ({ kind: "synced" }),
+      dropIfOff: async () => ({ kind: "synced" }),
       forget: async () => undefined,
     };
     return { c, calls, finish: (o: Outcome) => finish(o) };

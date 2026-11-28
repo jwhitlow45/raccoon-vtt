@@ -123,6 +123,13 @@ export async function syncTurnAlerts(roomId: string, controller: TurnAlerts = tu
   if (outcome.kind === "stopped") update({ failure: outcome.failure });
 }
 
+/** At every page load (client/main.tsx), whatever the page: the worker and subscription go while the server sends no alerts. Never rejects. */
+export function dropTurnAlertsIfOff(): void {
+  void turnAlerts()
+    .dropIfOff()
+    .catch(() => undefined);
+}
+
 /** Leave room and Forget (panels/MenuPanel.tsx, pages/Home.tsx). Never rejects. */
 export function forgetTurnAlerts(roomId: string): void {
   void turnAlerts()

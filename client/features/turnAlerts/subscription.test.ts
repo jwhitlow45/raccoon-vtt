@@ -110,7 +110,7 @@ function setup(opts: { alerts?: ServerAlerts; on?: boolean; locks?: boolean } = 
   const puts: { roomId: string; body: TurnAlertSubscription }[] = [];
   const failing = new Map<string, RouteFailure>();
   /** `on` is the switch as storage holds it, which the first tab's page reads straight. */
-  const state = { alerts: opts.alerts ?? ({ kind: "on", key: KEY_A } as ServerAlerts), on: opts.on ?? false, configFails: false, holdPut: null as Promise<void> | null, holdConfig: null as Promise<void> | null };
+  const state = { alerts: opts.alerts ?? ({ kind: "on", key: KEY_A } as ServerAlerts), on: opts.on ?? false, configFails: false, holdPut: null as Promise<void> | null, holdConfig: null as Promise<void> | null, configReads: 0 };
   const stored = new Map<string, string>();
   /** The endpoint of this device's row in each room, as each PUT, renewal and DELETE lands, `replaces` moving every row that holds it. */
   const rows = new Map<string, string>();
@@ -120,6 +120,7 @@ function setup(opts: { alerts?: ServerAlerts; on?: boolean; locks?: boolean } = 
   const renewals: (TurnAlertSubscription & { replaces: string })[] = [];
   const server = {
       config: async () => {
+        state.configReads++;
         const hold = state.holdConfig;
         state.holdConfig = null;
         if (hold) await hold;
@@ -643,6 +644,36 @@ describe("every room this device enrolled alerts again after the switch goes off
     s.calls.length = 0;
     await s.alerts.sync("ROOM0002");
     assert.deepEqual(s.calls, ["put ROOM0002"]);
+  });
+});
+
+describe("every page drops the worker once the server sends no alerts (LP65-OFF-3)", () => {
+  test("a browser with the worker, on Home or a DM's page, drops its subscription and the worker while the server sends none", async () => {
+    const s = setup();
+    await s.alerts.turnOn("ROOM0001", "player");
+    s.state.alerts = { kind: "off" };
+    await s.alerts.dropIfOff();
+    assert.equal(s.browser.sub, null);
+    assert.equal(s.browser.registered, false);
+    assert.deepEqual(s.browser.log.slice(-2), ["unsubscribe https://fcm.googleapis.com/fcm/send/e1", "unregister"]);
+  });
+
+  test("a server that sends alerts, or a read that fails, keeps both", async () => {
+    for (const alerts of [{ kind: "on", key: KEY_A }, { kind: "unknown" }] as const) {
+      const s = setup();
+      await s.alerts.turnOn("ROOM0001", "player");
+      s.state.alerts = alerts;
+      await s.alerts.dropIfOff();
+      assert.ok(s.browser.sub, alerts.kind);
+      assert.equal(s.browser.registered, true, alerts.kind);
+    }
+  });
+
+  test("a browser without the worker reads no config", async () => {
+    const s = setup({ alerts: { kind: "off" } });
+    await s.alerts.dropIfOff();
+    assert.equal(s.state.configReads, 0);
+    assert.deepEqual(s.browser.log, []);
   });
 });
 
