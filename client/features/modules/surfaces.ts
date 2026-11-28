@@ -179,8 +179,9 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/pages/ChipMenus.tsx", sites: 29, ...CHIP_MENUS },
   // This device
   { file: "client/features/device/DiceSetPicker.tsx", sites: 2, ...THIS_DEVICE },
-  { file: "client/features/device/ThisDevice.tsx", sites: 29, ...THIS_DEVICE },
+  { file: "client/features/device/ThisDevice.tsx", sites: 30, ...THIS_DEVICE },
   { file: "client/features/sound/device/DeviceSound.tsx", sites: 5, ...THIS_DEVICE },
+  { file: "client/features/turnAlerts/TurnAlertsGroup.tsx", sites: 2, ...THIS_DEVICE },
   // ft-2: the toolbar, top bar, Panels list, More and Hidden tools menu
   { file: "client/pages/Room.tsx", sites: 80, ...ROOM_CHROME },
   { file: "client/pages/RoomChrome.tsx", sites: 16, ...ROOM_CHROME },
@@ -1252,6 +1253,7 @@ export const PRIMITIVES: readonly string[] = [
   "client/features/traps/TrapPaneHost.tsx#TrapPaneHost",
   "client/features/traps/TrapSaveStart.tsx#TrapSaveStart",
   "client/features/traps/TrapTool.tsx#TrapOptions",
+  "client/features/turnAlerts/TurnAlertsGroup.tsx#TurnAlertsGroup",
   "client/features/uvtt/FloorsImportDialog.tsx#FloorsImportDialog",
   "client/features/uvtt/ImportDialog.tsx#FilePicker",
   "client/features/uvtt/ImportDialog.tsx#ImportDialog",

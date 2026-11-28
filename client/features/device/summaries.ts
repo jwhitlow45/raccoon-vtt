@@ -2,6 +2,7 @@ import { grabberDesign, type GrabberId } from "../../components/grabberDesigns.t
 import type { ThisDeviceSection } from "../../lib/folds.ts";
 import { ANIMATED_MAPS_WORDS, type AnimatedMapsChoice } from "../animmap/words.ts";
 import { MUTED } from "../sound/panel/words.ts";
+import { TURN_ALERTS_STATE_WORDS, type TurnAlertsState } from "../turnAlerts/words.ts";
 import { THEME_CHOICE_WORDS, uiScaleLabel, WEATHER_MODE_WORDS, type ThemeChoice, type UiScale, type WeatherMode } from "./settings.ts";
 
 /*
@@ -33,6 +34,8 @@ export type DeviceValues = {
   volume: { readonly muted: boolean; readonly volume: number };
   /** Sound shows on this device: hidden, the section holds Turn sound and Ping sound alone, which no volume speaks for. */
   soundShown: boolean;
+  /** Turn alerts' state (features/turnAlerts/words.ts), or null while the server sends none and the group is hidden. */
+  turnAlerts: TurnAlertsState | null;
   /** Roll animation's switch, which is the role's Dice animation on this device (D-261127-301). */
   diceAnimation: boolean;
   handle: GrabberId;
@@ -43,7 +46,7 @@ export type DeviceValues = {
 const join = (parts: readonly (string | null)[]): string => parts.filter((p) => p !== null).join(" · ");
 const onOff = (name: string, on: boolean): string => `${name} ${on ? "on" : "off"}`;
 
-/** Every group's summary, or undefined for Shortcuts, which holds no setting, and for Sounds while Sound hides. */
+/** Every group's summary, or undefined for Shortcuts, which holds no setting, for Sounds while Sound hides, and for Turn alerts while hidden. */
 export function deviceSummaries(v: DeviceValues): Readonly<Record<ThisDeviceSection, string | undefined>> {
   return {
     size: uiScaleLabel(v.scale),
@@ -55,6 +58,7 @@ export function deviceSummaries(v: DeviceValues): Readonly<Record<ThisDeviceSect
     // Held still only says something while Moving is chosen: Still and Off are still already.
     weather: v.weatherShown ? join([WEATHER_MODE_WORDS[v.weather], v.weather === "moving" && v.weatherHeld ? "Held still" : null]) : "Hidden",
     sounds: v.soundShown ? (v.volume.muted ? MUTED : `Volume ${v.volume.volume}%`) : undefined,
+    turnAlerts: v.turnAlerts ? TURN_ALERTS_STATE_WORDS[v.turnAlerts] : undefined,
     rolls: onOff("Roll animation", v.diceAnimation),
     shortcuts: undefined,
     handle: grabberDesign(v.handle).name,

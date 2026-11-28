@@ -8,7 +8,10 @@ import type { CatalogEntry } from "../search/catalog/types.ts";
 import { serverSound } from "../sound/engine/store.ts";
 import { volumeNote } from "../sound/panel/words.ts";
 import { moduleShown } from "../modules/gate.ts";
-import { lowPower, roomSoundChoice, roomSoundOnFor, soundMix, themeChoice, THEME_CHOICE_WORDS, uiScale, uiScaleLabel } from "./settings.ts";
+import { serverTurnAlertsNow } from "../turnAlerts/server.ts";
+import { browserSupport } from "../turnAlerts/support.ts";
+import { TURN_ALERTS_LABEL, TURN_ALERTS_STATE_WORDS, TURN_ALERTS_SWITCH, turnAlertsState } from "../turnAlerts/words.ts";
+import { lowPower, roomSoundChoice, roomSoundOnFor, soundMix, themeChoice, THEME_CHOICE_WORDS, turnAlertsOn, uiScale, uiScaleLabel } from "./settings.ts";
 
 /*
  * This device's part of the room search (docs/design/design-v1-qol.md 5, What
@@ -28,6 +31,7 @@ const BATTERY = inside(DEVICE, "Battery", "battery");
 const MAP_DETAIL = inside(DEVICE, "Map detail", "mapDetail");
 const WEATHER = inside(DEVICE, "Weather", "weather");
 const SOUNDS = inside(DEVICE, "Sounds", "sounds");
+const TURN_ALERTS = inside(DEVICE, TURN_ALERTS_LABEL, "turnAlerts");
 const ROLLS = inside(DEVICE, "Rolls", "rolls");
 const SHORTCUTS = inside(DEVICE, "Shortcuts", "shortcuts");
 const HANDLE = inside(DEVICE, "Sheet handle", "handle");
@@ -38,6 +42,10 @@ const volumeNow = (role: "dm" | "player") => volumeNote({ muted: !roomSoundOnFor
 
 /** Music and Background stand in the controls unless the server says it offers no sound files (sound/device/DeviceSound.tsx mixShown), muted too. */
 const filesOffered = () => serverSound() !== "off";
+
+/** Turn alerts show only while the server sends them, as their group does (D-261128-232). A view as a player has no search. */
+const turnAlertsOffered = () => serverTurnAlertsNow() === true;
+const TURN_ALERTS_NAMES = ["turn alerts", "notifications", "push", "lock screen", "buzz"];
 
 /** The section's own place is the page with its fold: a group's where is the page's, its settings' the group's. */
 const at = (group: Place): Place => ({ ...group, where: DEVICE.where });
@@ -63,6 +71,12 @@ export const DEVICE_ENTRIES: readonly CatalogEntry[] = [
   setting(SOUNDS, "menu.this-device.sounds.effects", "Effects volume", { names: ["sound effects"] }),
   setting(SOUNDS, "menu.this-device.sounds.turn", "Turn sound", { names: ["chime"], valueNow: () => onOff(isSoundOn()) }),
   setting(SOUNDS, "menu.this-device.sounds.ping", "Ping sound", { valueNow: () => onOff(soundEnabled()) }),
+  section(at(TURN_ALERTS), "menu.this-device.turn-alerts", TURN_ALERTS_LABEL, { names: TURN_ALERTS_NAMES, when: turnAlertsOffered }),
+  setting(TURN_ALERTS, "menu.this-device.turn-alerts.switch", TURN_ALERTS_SWITCH, {
+    names: TURN_ALERTS_NAMES,
+    when: turnAlertsOffered,
+    valueNow: () => TURN_ALERTS_STATE_WORDS[turnAlertsState(browserSupport(), turnAlertsOn())],
+  }),
   section(at(ROLLS), "menu.this-device.rolls", "Rolls"),
   setting(ROLLS, "menu.this-device.rolls.toasts", "Show others' rolls as they happen", { names: ["roll notes"] }),
   // Roll animation's switch is the searching role's Dice animation (D-261127-301).

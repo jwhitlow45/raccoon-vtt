@@ -27,6 +27,7 @@ import { useDeviceStillReason } from "../animmap/AnimMapController.tsx";
 import { useServerAnimatedMaps } from "../animmap/status.ts";
 import { ANIMATED_MAPS_CHOICES, ANIMATED_MAPS_HELP, ANIMATED_MAPS_LABEL, ANIMATED_MAPS_WORDS, deviceStillHelp, LOW_POWER_HELP, type AnimatedMapsChoice } from "../animmap/words.ts";
 import { DiceSetPicker } from "./DiceSetPicker.tsx";
+import { TurnAlertsGroup, useTurnAlertsState } from "../turnAlerts/TurnAlertsGroup.tsx";
 import { FeaturesRow, useDiceAnimationSwitch } from "../modules/FeaturesPage.tsx";
 import { HiddenHere, Module, useModule } from "../modules/Gate.tsx";
 import { usePreview } from "../dm/previewContext.ts";
@@ -117,6 +118,7 @@ export default function ThisDevice(props: PanelProps & { onFeatures?(): void }) 
   const animatedMaps = useAnimatedMaps();
   const animatedStill = useDeviceStillReason();
   const volume = useDeviceVolume();
+  const turnAlerts = useTurnAlertsState();
   const fold = useFolds(thisDeviceFoldsSlot);
   // The side panel has its row of tabs from 900 px up only, so a phone never sees a setting with nothing to change. A table display has no side panel.
   const wide = useLayoutSize().width >= theme.layout.wideMinWidth;
@@ -137,6 +139,7 @@ export default function ThisDevice(props: PanelProps & { onFeatures?(): void }) 
     animatedHeld: animatedStill !== null,
     volume,
     soundShown,
+    turnAlerts,
     diceAnimation: diceAnimation.on,
     handle,
     tabsLeftOut: tabPanels.filter((p) => leftOut.includes(p.id)).length,
@@ -242,6 +245,8 @@ export default function ThisDevice(props: PanelProps & { onFeatures?(): void }) 
       <Group label="Sounds" {...group("sounds")} search="menu.this-device.sounds">
         <DeviceSound line anchored mixer={soundShown} />
       </Group>
+      {/* Only while the server sends turn alerts (D-261128-232), and never on a table display or in a DM's view as a player, which play in no room as this device. */}
+      {room && !room.display && !preview ? <TurnAlertsGroup fold={group("turnAlerts")} /> : null}
       <Group label="Rolls" {...group("rolls")} search="menu.this-device.rolls">
         <Switch label="Show others' rolls as they happen" search="menu.this-device.rolls.toasts" help="A short note for each roll someone else makes, while the Dice panel is not on screen." checked={rollToasts} onChange={setRollToasts} />
         <Switch
@@ -333,7 +338,7 @@ export function deviceDetail(fullscreen: boolean): string {
  * What a group of This device takes from its page: its fold, its summary and how it shows.
  * Only a folding group's props: an Omit over both kinds of Group would merge them into one that neither accepts.
  */
-type GroupFold = Omit<Extract<Parameters<typeof Group>[0], { onOpen?: undefined }>, "label" | "children">;
+export type GroupFold = Omit<Extract<Parameters<typeof Group>[0], { onOpen?: undefined }>, "label" | "children">;
 
 /** The Theme section's help, which is also the row's description. */
 export const THEME_HELP = "Auto follows this device's own light or dark setting. The map, the fog, the dice tray and the table display stay dark in Light too.";

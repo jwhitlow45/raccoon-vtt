@@ -3,6 +3,8 @@ import { describe, test } from "node:test";
 import { THIS_DEVICE_SECTIONS } from "../../lib/folds.ts";
 import { deviceStillReason } from "../animmap/status.ts";
 import type { StepResult } from "../animmap/stepDown.ts";
+import type { TurnAlertSupport } from "../turnAlerts/support.ts";
+import { turnAlertsState } from "../turnAlerts/words.ts";
 import { deviceSummaries, type DeviceValues } from "./summaries.ts";
 
 /* This device's folded summaries (docs/design/design-v1-panel-groups.md 6.2 and 10), each branch. */
@@ -20,13 +22,14 @@ const NEW_DEVICE: DeviceValues = {
   weatherShown: true,
   volume: { muted: true, volume: 100 },
   soundShown: true,
+  turnAlerts: null,
   diceAnimation: true,
   handle: "tail",
   tabsLeftOut: 0,
 };
 
 describe("This device's folded summaries", () => {
-  test("a new device's, one for every section but Shortcuts", () => {
+  test("a new device's, one for every section but Shortcuts, and Turn alerts while the server sends none", () => {
     const summaries = deviceSummaries(NEW_DEVICE);
     assert.deepEqual(Object.keys(summaries).sort(), [...THIS_DEVICE_SECTIONS].sort());
     assert.deepEqual(summaries, {
@@ -37,6 +40,7 @@ describe("This device's folded summaries", () => {
       mapDetail: "Phone size",
       weather: "Moving",
       sounds: "Muted",
+      turnAlerts: undefined,
       rolls: "Roll animation on",
       shortcuts: undefined,
       handle: "Ringed tail",
@@ -48,6 +52,16 @@ describe("This device's folded summaries", () => {
     assert.equal(deviceSummaries({ ...NEW_DEVICE, weatherShown: false }).weather, "Hidden");
     assert.equal(deviceSummaries({ ...NEW_DEVICE, soundShown: false }).sounds, undefined);
     assert.equal(deviceSummaries({ ...NEW_DEVICE, diceAnimation: false }).rolls, "Roll animation off", "Roll animation's switch is Dice animation");
+  });
+
+  test("Turn alerts says Off, On, Blocked, Home Screen app only or Not in this browser (docs/design/design-v1-turn-alerts.md 1)", () => {
+    const words = (support: TurnAlertSupport, on: boolean) => deviceSummaries({ ...NEW_DEVICE, turnAlerts: turnAlertsState(support, on) }).turnAlerts;
+    assert.equal(words("ready", false), "Off");
+    assert.equal(words("ready", true), "On");
+    assert.equal(words("blocked", true), "Blocked", "blocked since it was turned on");
+    assert.equal(words("blocked", false), "Blocked");
+    assert.equal(words("homeScreen", false), "Home Screen app only");
+    assert.equal(words("none", true), "Not in this browser");
   });
 
   test("each setting's other values", () => {

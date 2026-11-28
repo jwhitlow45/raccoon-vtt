@@ -320,6 +320,7 @@
     "section:menu.this-device.sounds": "core",
     "section:menu.this-device.tab-row": "core",
     "section:menu.this-device.theme": "core",
+    "section:menu.this-device.turn-alerts": "core",
     "section:menu.this-device.weather": "core",
     "section:scenes.floors": "floors when oneFloor",
     "section:scenes.light": "core",
@@ -389,6 +390,7 @@
     "setting:menu.this-device.sounds.volume": "sound",
     "setting:menu.this-device.tab-row.panels": "core",
     "setting:menu.this-device.theme.choice": "core",
+    "setting:menu.this-device.turn-alerts.switch": "core",
     "setting:menu.this-device.weather.mode": "weather",
     "setting:scenes.floor.height": "core",
     "setting:scenes.floor.name": "core",
@@ -421,6 +423,7 @@
     "sounds": "core",
     "tabRow": "core",
     "theme": "core",
+    "turnAlerts": "core",
     "weather": "weather"
   },
   "builderMode": {
@@ -556,6 +559,8 @@
     "menu.this-device.tab-row.panels": "core",
     "menu.this-device.theme": "core",
     "menu.this-device.theme.choice": "core",
+    "menu.this-device.turn-alerts": "core",
+    "menu.this-device.turn-alerts.switch": "core",
     "menu.this-device.weather": "core",
     "menu.this-device.weather.mode": "weather",
     "monsters.card.place": "core",
