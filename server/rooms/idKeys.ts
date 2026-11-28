@@ -14,6 +14,12 @@ import { idKeyOf, idKeyText, type IdKey } from "#shared/ids.ts";
  * rotates it. Each socket that asks (`hello.sealIds`) gets its own member's
  * key with every snapshot (server/rooms/fanout.ts). A new secret takes a
  * restart, and every socket then takes the new key with its next snapshot.
+ *
+ * Every use of ROOM_SECRET_KEY, each kept apart from the others: the player
+ * password's AES-256-GCM key (server/auth/playerSecret.ts, the secret
+ * itself), these id keys, and turn alerts' VAPID signing key and Topic key
+ * (server/push/vapid.ts, by HKDF-SHA256 with a salt and labels of their
+ * own).
  */
 
 const ROOT_LABEL = "raccoon ids root v1";

@@ -20,6 +20,18 @@ import type { Queryable } from "./tx.ts";
  * epoch, so if anything ever sets a new hash without a new sealed value (an
  * older build after a rollback, say), the old value stops opening and the DM
  * is told to set the password again.
+ *
+ * ROOM_SECRET_KEY has three uses, each kept apart from the others, so this
+ * list must name any new one:
+ *
+ * - This AES-256-GCM key, which is the secret itself.
+ * - The id keys (server/rooms/idKeys.ts), HMACs under a root of their own.
+ * - Turn alerts' VAPID signing key and Topic key (server/push/vapid.ts),
+ *   by HKDF-SHA256 with a salt and labels of their own.
+ *
+ * A changed key stops every stored password opening, moves every member's
+ * id key, and gives the server a new VAPID key every device must subscribe
+ * under again (docs/design/design-v1-turn-alerts.md 3).
  */
 const VERSION = 1;
 const IV_BYTES = 12;
