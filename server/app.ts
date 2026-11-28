@@ -8,7 +8,7 @@ import { AssetError } from "./assets/errors.ts";
 import { uploadedAssetIds } from "./assets/store.ts";
 import type { PasswordHasher } from "./auth/passwords.ts";
 import { setupAuth, type AccessOptions } from "./auth/plugin.ts";
-import { animatedMapsOn, roomSoundOn, type Config } from "./config.ts";
+import { animatedMapsOn, roomSoundOn, turnAlertsOn, type Config } from "./config.ts";
 import { registerAdminRoutes } from "./http/admin.ts";
 import { registerAssetRoutes, type AssetRouteOptions } from "./http/assets.ts";
 import { registerDisplayRoutes } from "./http/display.ts";
@@ -26,6 +26,7 @@ import { registerMemberRoutes } from "./http/members.ts";
 import { registerRoomRoutes } from "./http/rooms.ts";
 import { registerSecurity } from "./http/security.ts";
 import { registerStatic } from "./http/static.ts";
+import { registerTurnAlertRoutes } from "./http/turnAlerts.ts";
 import { registerXCardRoutes } from "./http/xcard.ts";
 import { dropForeignPeer, originPolicy, type OriginPolicy } from "./local/guard.ts";
 import { localLogOutput } from "./local/logOutput.ts";
@@ -38,6 +39,10 @@ import { TooBusyError } from "./rooms/errors.ts";
 import { RoomNotFoundError, type RoomGateway } from "./rooms/gateway.ts";
 import { RoomManager, type ManagerOptions } from "./rooms/manager.ts";
 import { registerWebSocket, type WsOptions } from "./rooms/ws.ts";
+import { TurnAlertSender, type SenderLimits } from "./push/sender.ts";
+import { PgTurnAlertRows, type TurnAlertCaps } from "./push/store.ts";
+import type { TurnAlertSink } from "./push/types.ts";
+import { vapidKeys } from "./push/vapid.ts";
 
 export type AppDeps = {
   config: Config;
@@ -62,6 +67,8 @@ export type AppDeps = {
   log?: Omit<LogRouteOptions, "pool"> & { migration?: Partial<Omit<MigrationOptions, "budget" | "guard">>; receipts?: Omit<ReceiptRouteOptions, "lines"> & Pick<ReceiptLinesOptions, "checkoutMs" | "queryMs" | "beforeQuery"> };
   /** This computer's network addresses, for local mode's tests. Defaults to the system's own (server/local/network.ts). */
   network?: LocalNetwork;
+  /** The turn alert sender's limits and the rows' caps, for tests (docs/design/design-v1-turn-alerts.md 4.6). */
+  turnAlerts?: { limits?: Partial<SenderLimits>; caps?: TurnAlertCaps };
 };
 
 /**
@@ -86,7 +93,7 @@ const LOG_METADATA_CONNECT_MS = 5_000;
  * server/rooms/*). Add the registration here, one line per module, after
  * setupAuth: the rate limiter only covers routes registered after it.
  */
-export async function buildApp({ config, pool, gateway, hasher, access, rooms, ws, export: exportOptions, cleanup, ddb, assets, log, network: localNet = network }: AppDeps): Promise<FastifyInstance> {
+export async function buildApp({ config, pool, gateway, hasher, access, rooms, ws, export: exportOptions, cleanup, ddb, assets, log, network: localNet = network, turnAlerts }: AppDeps): Promise<FastifyInstance> {
   const app = Fastify({
     // Local mode writes to stdout through Node's own stream, which a dead supervisor can never stall (server/local/logOutput.ts).
     logger: config.NODE_ENV === "test" ? false : { level: config.production ? "info" : "debug", ...(config.local ? { stream: localLogOutput() } : {}) },
@@ -151,6 +158,25 @@ export async function buildApp({ config, pool, gateway, hasher, access, rooms, w
   // Headers and CSRF before anything else, so they cover every route.
   registerSecurity(app, config, policy);
 
+  // Turn alerts (docs/design/design-v1-turn-alerts.md 4.3): a sender only while the switch is on, which every room's
+  // turn watch hands its alerts. Real pushes leave by the strict egress port, read at each send, since the asset
+  // service that holds it registers below.
+  const turnAlertSender = turnAlertsOn(config)
+    ? new TurnAlertSender({
+        rows: new PgTurnAlertRows(pool),
+        keys: vapidKeys(config.roomSecretKey),
+        subject: config.publicOrigin,
+        dispatcher: () => app.assets.egress.strict,
+        fakeOrigin: config.TURN_ALERTS_FAKE_PUSH,
+        log: app.log,
+        limits: turnAlerts?.limits,
+      })
+    : null;
+  app.decorate("turnAlerts", turnAlertSender);
+  // Ends its sends in flight at once, so a stop never waits on a push service (design 15.4).
+  app.addHook("onClose", async () => turnAlertSender?.close());
+  const alertSink: { turnAlerts?: TurnAlertSink } = turnAlertSender ? { turnAlerts: turnAlertSender } : {};
+
   const manager = new RoomManager({
     pool,
     log: app.log,
@@ -164,6 +190,7 @@ export async function buildApp({ config, pool, gateway, hasher, access, rooms, w
         animatedMaps: animatedMapsOn(config),
         roomSound: roomSoundOn(config),
         idSecret: config.roomSecretKey,
+        ...alertSink,
         ...rooms?.actor,
       },
     },
@@ -184,6 +211,7 @@ export async function buildApp({ config, pool, gateway, hasher, access, rooms, w
   await registerJoinRequestRoutes(app, kit);
   await registerDmRoutes(app, kit);
   await registerMemberRoutes(app, kit);
+  await registerTurnAlertRoutes(app, kit, { caps: turnAlerts?.caps });
   await registerAssetRoutes(app, assets);
   // A player's visible assets come from the room's projection (design 11.2) as of the request's arrival, plus their own uploads.
   app.assets.setVisibleAssets(async (roomId, memberId, at) => {
@@ -258,6 +286,8 @@ declare module "fastify" {
     rooms: RoomManager;
     /** The log archive's metadata worker, which server/main.ts starts once the server listens. */
     logMigration: LogHistoryMigration;
+    /** The turn alert sender, or null while the server's TURN_ALERTS switch is off. */
+    turnAlerts: TurnAlertSender | null;
     /** This computer's network addresses, which local mode's checks and links read. */
     localNetwork: LocalNetwork;
     /** The origins and hosts the app's own pages use (server/local/guard.ts). */
