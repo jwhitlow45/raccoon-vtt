@@ -29,7 +29,7 @@ const GUARDED: Record<string, string> = {
   "client/features/sound/engine/engine.ts": "checks randomUUID in crypto and has a fallback",
   "shared/ids.ts": "comment only",
   "client/features/turnAlerts/support.ts": "checks serviceWorker in navigator and typeof PushManager and Notification before reading them",
-  "client/features/turnAlerts/browser.ts": "checks serviceWorker in navigator and typeof Notification before each use, and support.ts keeps the switch off without them",
+  "client/features/turnAlerts/browser.ts": "checks serviceWorker in navigator and typeof Notification before each use, and support.ts keeps the switch off without them. Checks locks in navigator, and without it each page keeps only its own queue",
   "client/features/turnAlerts/useTurnAlerts.ts": "checks serviceWorker in navigator before closing a notification or listening to the worker",
 };
 

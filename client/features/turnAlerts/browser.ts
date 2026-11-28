@@ -137,6 +137,7 @@ export function turnAlerts(): TurnAlerts {
     },
     keep,
     setting: { get: turnAlertsOn, set: setTurnAlertsOn, fresh: turnAlertsStored },
+    ...(typeof navigator !== "undefined" && "locks" in navigator ? { exclusive: (work) => navigator.locks.request("raccoon.turnAlerts", () => work()) } : {}),
   });
   return shared;
 }

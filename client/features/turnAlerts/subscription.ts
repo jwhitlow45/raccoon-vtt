@@ -83,6 +83,14 @@ export type TurnAlertsDeps = {
    * another tab may have changed since this page read it.
    */
   setting: { get(): boolean; set(on: boolean): void; fresh(): boolean };
+  /**
+   * Runs `work` while no other tab of this browser runs its own, as
+   * browser.ts does through Web Locks, so a tab never changes the browser's
+   * one subscription between another tab's read of the switch and its
+   * subscribe (TURNALERTB-SOL-01). Without it, as on a browser without Web
+   * Locks, each page has only its own queue.
+   */
+  exclusive?: <T>(work: () => Promise<T>) => Promise<T>;
 };
 
 /**
@@ -135,6 +143,7 @@ function notAllowed(err: unknown): boolean {
 
 export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
   const { platform, server, keep, setting } = deps;
+  const exclusive = deps.exclusive ?? (<T>(work: () => Promise<T>) => work());
 
   const cleanup = (): string[] => {
     try {
@@ -254,8 +263,9 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
 
   /*
    * Each call one at a time, the newest winning (D-261128-268): a call
-   * waits for the one before it, and a call that a newer one followed
-   * before its turn came does not run, since the newer one decides.
+   * waits for the one before it, then for other tabs' calls, and a call
+   * that a newer one followed before its turn came does not run, since the
+   * newer one decides. Each reads the switch inside its turn.
    */
   let chain: Promise<unknown> = Promise.resolve();
   let newest = 0;
@@ -270,7 +280,7 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
   let ownOn = 0;
   function serial(work: (n: number) => Promise<Outcome>): Promise<Outcome> {
     const n = ++newest;
-    const run = chain.then(() => (n === newest ? work(n) : ({ kind: "superseded" } as const)));
+    const run = chain.then(() => exclusive(async (): Promise<Outcome> => (n === newest ? work(n) : { kind: "superseded" })));
     chain = run.catch(() => undefined);
     return run;
   }

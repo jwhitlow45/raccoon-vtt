@@ -49,6 +49,8 @@ class FakeBrowser implements PushPlatform {
   subscribeError: Error | null = null;
   /** Holds each subscribe until the test lets it go. */
   holdSubscribe: Promise<void> | null = null;
+  /** Holds the one registration lookup that finds it. */
+  holdRegistration: Promise<void> | null = null;
   next = 1;
   log: string[] = [];
   asked = 0;
@@ -62,6 +64,9 @@ class FakeBrowser implements PushPlatform {
     return Promise.resolve(this.answer);
   }
   async registration(): Promise<PushRegistration | null> {
+    const hold = this.holdRegistration;
+    this.holdRegistration = null;
+    if (hold) await hold;
     return this.registered ? this.reg() : null;
   }
   async register(): Promise<PushRegistration> {
@@ -91,8 +96,16 @@ class FakeBrowser implements PushPlatform {
   }
 }
 
-function setup(opts: { alerts?: ServerAlerts; on?: boolean } = {}) {
+function setup(opts: { alerts?: ServerAlerts; on?: boolean; locks?: boolean } = {}) {
   const browser = new FakeBrowser();
+  /** The browser's one lock for every tab, granted in the order asked, as Web Locks grants an exclusive lock. */
+  let held: Promise<unknown> = Promise.resolve();
+  const exclusive = <T,>(work: () => Promise<T>): Promise<T> => {
+    const run = held.then(work);
+    held = run.catch(() => undefined);
+    return run;
+  };
+  const locks = opts.locks ? { exclusive } : {};
   const calls: string[] = [];
   const puts: { roomId: string; body: TurnAlertSubscription }[] = [];
   const failing = new Map<string, RouteFailure>();
@@ -143,7 +156,7 @@ function setup(opts: { alerts?: ServerAlerts; on?: boolean } = {}) {
     get: (key: string) => stored.get(key) ?? null,
     set: (key: string, value: string | null) => void (value === null ? stored.delete(key) : stored.set(key, value)),
   };
-  const alerts = createTurnAlerts({ platform: browser, server, keep, setting: { get: () => state.on, set: (on) => void (state.on = on), fresh: () => state.on } });
+  const alerts = createTurnAlerts({ platform: browser, server, keep, setting: { get: () => state.on, set: (on) => void (state.on = on), fresh: () => state.on }, ...locks });
   /**
    * Another tab of the same browser: the same subscription, storage and
    * server, with its own page's reading of the switch, made as the page
@@ -160,6 +173,7 @@ function setup(opts: { alerts?: ServerAlerts; on?: boolean } = {}) {
         set: (on) => void (page.on = state.on = on),
         fresh: () => (page.on = state.on),
       },
+      ...locks,
     });
     return { alerts: controller, page };
   };
@@ -539,6 +553,47 @@ describe("renewal names every endpoint the rows may hold (TURNALERTB-SOL-03)", (
     await s.alerts.sync("ROOM0001");
     assert.deepEqual(s.renewals, []);
     assert.equal(s.puts.at(-1)!.body.replaces, "https://fcm.googleapis.com/fcm/send/e1");
+  });
+});
+
+describe("tabs take turns through the browser's lock (TURNALERTB-SOL-01)", () => {
+  const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  test("a turn-off while another tab's room open waits at its registration lookup leaves no subscription and no row", async () => {
+    const s = setup({ locks: true });
+    await s.alerts.turnOn("ROOM0001", "player");
+    const b = s.tab();
+    let release!: () => void;
+    s.browser.holdRegistration = new Promise((resolve) => (release = resolve));
+    const synced = b.alerts.sync("ROOM0001");
+    await tick();
+    assert.equal(b.page.on, true, "the room open read the switch on before the turn-off");
+    const off = s.alerts.turnOff("ROOM0001", "player");
+    await tick();
+    release();
+    await Promise.all([synced, off]);
+    assert.equal(s.browser.sub, null);
+    assert.equal(s.rows.has("ROOM0001"), false);
+    assert.equal(s.state.on, false);
+  });
+
+  test("a call waiting for another tab that its own page follows with a newer one does not run", async () => {
+    const s = setup({ locks: true });
+    await s.alerts.turnOn("ROOM0001", "player");
+    const b = s.tab();
+    let release!: () => void;
+    s.browser.holdRegistration = new Promise((resolve) => (release = resolve));
+    const other = b.alerts.sync("ROOM0001");
+    await tick();
+    const older = s.alerts.sync("ROOM0002");
+    await tick();
+    // The older one has had its page's turn and waits for the other tab's lock.
+    const newer = s.alerts.sync("ROOM0003");
+    release();
+    assert.deepEqual(await older, { kind: "superseded" });
+    assert.deepEqual(await newer, { kind: "synced" });
+    await other;
+    assert.ok(!s.calls.includes("put ROOM0002"));
   });
 });
 
