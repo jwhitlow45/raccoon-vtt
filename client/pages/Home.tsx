@@ -25,6 +25,7 @@ import { formatRoomId, roomPath } from "../lib/roomId.ts";
 import { theme } from "../lib/theme.ts";
 import { DmLinkEntry } from "./DmLinkEntry.tsx";
 import { TableDisplayCard } from "../features/display/HomeCard.tsx";
+import { forgetTurnAlerts } from "../features/turnAlerts/status.ts";
 
 const MIN_PASSWORD = 8;
 
@@ -176,6 +177,8 @@ function YourRooms() {
             standing={standing[room.roomId] ?? null}
             onForget={() => {
               forgetRoom(room.roomId);
+              // Forgotten here, the room no longer buzzes this device (docs/design/design-v1-turn-alerts.md 4.9).
+              if (room.role !== "dm") forgetTurnAlerts(room.roomId);
               setRooms((list) => list.filter((r) => r.roomId !== room.roomId));
             }}
           />

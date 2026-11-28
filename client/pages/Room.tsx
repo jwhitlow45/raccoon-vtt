@@ -93,6 +93,7 @@ import { fitKey, fitStep, sameRecord, shapeOf, shownBar, stepsFor, type BarConte
 import { VISUALLY_HIDDEN } from "../lib/a11y.ts";
 import { useBackClose } from "../lib/backClose.ts";
 import { useWakeLock } from "../lib/wakeLock.ts";
+import { useTurnAlerts } from "../features/turnAlerts/useTurnAlerts.ts";
 import type { Insets } from "../lib/camera.ts";
 import { isCoarsePointer } from "../lib/device.ts";
 import { fullscreenSupported } from "../lib/fullscreen.ts";
@@ -475,6 +476,8 @@ function RoomPage() {
   const preview = previewing !== null;
   useShortcuts({ role, tools, scope, preview });
   usePasteRouter({ scope, preview });
+  // A player's own room only: a DM gets no alerts (D-261128-233), and a view as a player is the DM's device.
+  useTurnAlerts(role === "player" && !preview);
 
   /*
    * The side panel from 900 px up, which can be hidden

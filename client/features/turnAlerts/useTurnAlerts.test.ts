@@ -1,0 +1,311 @@
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+import { projectState } from "#shared/project.ts";
+import type { ClientMessage, ServerMessage } from "#shared/protocol.ts";
+import { P1, room } from "#shared/testutil.ts";
+import { turnMark, type TurnStatus } from "../encounter/logic.ts";
+import { createRoomSocket, turnSeenLink, type SocketLike } from "../../state/socket.ts";
+import { createRoomStore } from "../../state/store.ts";
+import { FakeClock } from "../../state/testing.ts";
+import { isShownMessage, TurnSeenPage, type SeenTurn } from "./useTurnAlerts.ts";
+
+/*
+ * A page's part in turn alerts (docs/design/design-v1-turn-alerts.md 4.1
+ * and 4.5 step 4, D-261128-265, 274): what it sends of its own turns and
+ * when it closes its room's notification, and the socket's rule that a
+ * turnSeen goes only after a config read begun after that socket opened
+ * said turn alerts are on.
+ */
+
+function page(opts: { visible?: boolean; accepts?: boolean } = {}) {
+  const sent: SeenTurn[] = [];
+  const state = { visible: opts.visible ?? true, accepts: opts.accepts ?? true, closed: 0 };
+  const p = new TurnSeenPage({
+    send: (turn) => {
+      if (!state.accepts) return false;
+      sent.push(turn);
+      return true;
+    },
+    visible: () => state.visible,
+    close: () => void state.closed++,
+  });
+  /** The strip's mark for round `round` with `entry` acting, the player's or not. */
+  const at = (round: number, entry: string, status: TurnStatus) => p.mark(turnMark({ round, activeEntryId: entry }, status), { round, entry });
+  return { p, sent, state, at };
+}
+
+describe("what a page sends of its own turns", () => {
+  test("its own turn notice fires while visible: one turnSeen naming the round and the row", () => {
+    const s = page();
+    s.at(1, "goblin", "none");
+    s.at(1, "bree", "yours");
+    s.at(1, "bree", "yours");
+    assert.deepEqual(s.sent, [{ round: 1, entry: "bree" }]);
+  });
+
+  test("the first look after the page opens on the player's turn mutes it too", () => {
+    const s = page();
+    s.at(3, "bree", "yours");
+    assert.deepEqual(s.sent, [{ round: 3, entry: "bree" }]);
+  });
+
+  test("hidden, nothing goes until the page shows during that turn, and once only", () => {
+    const s = page({ visible: false });
+    s.at(1, "bree", "yours");
+    assert.deepEqual(s.sent, []);
+    s.state.visible = true;
+    s.p.shown();
+    s.p.shown();
+    assert.deepEqual(s.sent, [{ round: 1, entry: "bree" }]);
+  });
+
+  test("shown on another's turn sends nothing", () => {
+    const s = page({ visible: false });
+    s.at(1, "bree", "yours");
+    s.at(1, "goblin", "none");
+    s.state.visible = true;
+    s.p.shown();
+    assert.deepEqual(s.sent, []);
+  });
+
+  test("Next, Next and Previous back to the player, visible throughout, send it twice (D-261128-274)", () => {
+    const s = page();
+    s.at(1, "goblin", "none");
+    s.at(1, "bree", "yours");
+    s.at(1, "cara", "none");
+    s.at(1, "bree", "yours");
+    assert.deepEqual(s.sent, [
+      { round: 1, entry: "bree" },
+      { round: 1, entry: "bree" },
+    ]);
+  });
+
+  test("hidden through Next and Previous back to the player, the page names the turn again when it shows, as the server began a new one", () => {
+    const s = page();
+    s.at(1, "bree", "yours");
+    s.state.visible = false;
+    s.at(1, "cara", "none");
+    s.at(1, "bree", "yours");
+    s.state.visible = true;
+    s.p.shown();
+    assert.deepEqual(s.sent, [
+      { round: 1, entry: "bree" },
+      { round: 1, entry: "bree" },
+    ]);
+  });
+
+  test("the round wrapping back to the player's row is a new turn", () => {
+    const s = page();
+    s.at(1, "bree", "yours");
+    s.at(1, "goblin", "none");
+    s.at(2, "bree", "yours");
+    assert.deepEqual(s.sent, [
+      { round: 1, entry: "bree" },
+      { round: 2, entry: "bree" },
+    ]);
+  });
+
+  test("a character then its companion, one owner's rows in a row, send for each", () => {
+    const s = page();
+    s.at(1, "bree", "yours");
+    s.at(1, "wolf", "yours");
+    assert.deepEqual(s.sent.map((t) => t.entry), ["bree", "wolf"]);
+  });
+
+  test("a blackout lifted on the player's turn fires the notice again, and it is said again", () => {
+    const s = page();
+    s.at(1, "bree", "yours");
+    s.at(1, "bree", "none");
+    s.at(1, "bree", "yours");
+    assert.equal(s.sent.length, 2);
+  });
+
+  test("a turnSeen the socket dropped is not remembered, so the page's next showing names the turn", () => {
+    const s = page({ accepts: false });
+    s.at(1, "bree", "yours");
+    assert.deepEqual(s.sent, []);
+    s.state.accepts = true;
+    s.p.shown();
+    assert.deepEqual(s.sent, [{ round: 1, entry: "bree" }]);
+  });
+
+  test("the notification closes when the page shows and when the turn leaves the player, never on another's turn changing", () => {
+    const s = page();
+    s.at(1, "goblin", "none");
+    s.at(1, "orc", "none");
+    assert.equal(s.state.closed, 0);
+    s.at(1, "bree", "yours");
+    s.at(1, "cara", "none");
+    assert.equal(s.state.closed, 1, "the turn left the player");
+    s.p.shown();
+    assert.equal(s.state.closed, 2);
+  });
+});
+
+test("the worker's word is read for this room only", () => {
+  assert.equal(isShownMessage({ t: "turnAlertShown", room: "K7QH1MX0" }, "K7QH1MX0"), true);
+  assert.equal(isShownMessage({ t: "turnAlertShown", room: "AAAABBBB" }, "K7QH1MX0"), false);
+  assert.equal(isShownMessage({ t: "other", room: "K7QH1MX0" }, "K7QH1MX0"), false);
+  assert.equal(isShownMessage(null, "K7QH1MX0"), false);
+  assert.equal(isShownMessage("turnAlertShown", "K7QH1MX0"), false);
+});
+
+// ---------------------------------------------------------------- the socket's rule
+
+class FakeSocket implements SocketLike {
+  readyState = 0;
+  onopen: SocketLike["onopen"] = null;
+  onmessage: SocketLike["onmessage"] = null;
+  onclose: SocketLike["onclose"] = null;
+  onerror: SocketLike["onerror"] = null;
+  sent: ClientMessage[] = [];
+  send(data: string): void {
+    if (this.readyState !== 1) throw new Error("not open");
+    this.sent.push(JSON.parse(data) as ClientMessage);
+  }
+  close(): void {
+    this.readyState = 3;
+  }
+  open(): void {
+    this.readyState = 1;
+    this.onopen?.({});
+  }
+  emit(msg: ServerMessage): void {
+    this.onmessage?.({ data: JSON.stringify(msg) });
+  }
+  drop(code: number): void {
+    this.readyState = 3;
+    this.onclose?.({ code });
+  }
+}
+
+/** A read the test answers by hand, one per socket open. */
+type Read = { resolve(on: boolean): void; reject(): void };
+
+function socketSetup() {
+  const clock = new FakeClock();
+  const sockets: FakeSocket[] = [];
+  const store = createRoomStore({ roomId: "R1", you: P1, clock, random: () => 0.5, clientId: "c1" });
+  const socket = createRoomSocket({
+    url: "ws://test/ws?room=R1",
+    room: store,
+    clock,
+    random: () => 0.5,
+    createSocket: () => {
+      const s = new FakeSocket();
+      sockets.push(s);
+      return s;
+    },
+    frame: () => undefined,
+  });
+  const reads: Read[] = [];
+  const check = () =>
+    new Promise<boolean>((resolve, reject) => {
+      reads.push({ resolve, reject: () => reject(new Error("config read failed")) });
+    });
+  const last = () => sockets.at(-1)!;
+  const connect = () => {
+    last().open();
+    last().emit({ t: "snapshot", seq: 0, state: projectState(room(), P1, { sceneId: "s1" }), you: { ...P1, sceneId: "s1" }, watermark: 0 });
+  };
+  const link = turnSeenLink(store.store)!;
+  const seen = () => last().sent.filter((m) => m.t === "turnSeen");
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+  return { clock, socket, store, reads, check, last, connect, link, seen, settle };
+}
+
+describe("a socket's turnSeen waits for its own config read (D-261128-265)", () => {
+  test("nothing goes while the read is out, and the frame goes once it says on", async () => {
+    const s = socketSetup();
+    s.socket.start();
+    s.link.gate(s.check);
+    s.connect();
+    assert.equal(s.reads.length, 1, "the read begins as the socket opens");
+    assert.equal(s.link.send({ round: 1, entry: "e1" }), false, "pending: dropped, not queued");
+    s.reads[0]!.resolve(true);
+    await s.settle();
+    assert.equal(s.link.send({ round: 2, entry: "e2" }), true);
+    assert.deepEqual(s.seen(), [{ t: "turnSeen", round: 2, entry: "e2" }]);
+    s.socket.dispose();
+  });
+
+  test("a read that fails or says off lets nothing go, and is never taken as on", async () => {
+    for (const answer of ["fail", "off"] as const) {
+      const s = socketSetup();
+      s.socket.start();
+      s.link.gate(s.check);
+      s.connect();
+      if (answer === "fail") s.reads[0]!.reject();
+      else s.reads[0]!.resolve(false);
+      await s.settle();
+      assert.equal(s.link.send({ round: 1, entry: "e1" }), false, answer);
+      assert.deepEqual(s.seen(), []);
+      s.socket.dispose();
+    }
+  });
+
+  test("a reconnect starts over: the old socket's yes never carries, and a late answer for it lets nothing go on the new one", async () => {
+    const s = socketSetup();
+    s.socket.start();
+    s.link.gate(s.check);
+    s.connect();
+    s.reads[0]!.resolve(true);
+    await s.settle();
+    assert.equal(s.link.send({ round: 1, entry: "e1" }), true);
+    s.last().drop(1006);
+    s.clock.advance(10_000);
+    s.connect();
+    assert.equal(s.reads.length, 2, "a read for the new socket, begun after it opened");
+    assert.equal(s.link.send({ round: 1, entry: "e1" }), false, "the new socket's read is out");
+    s.reads[1]!.reject();
+    await s.settle();
+    assert.equal(s.link.send({ round: 1, entry: "e1" }), false, "after a reconnect to a server whose read failed");
+    assert.deepEqual(s.seen(), []);
+    s.socket.dispose();
+  });
+
+  test("a yes that lands after its socket closed lets nothing go on the next", async () => {
+    const s = socketSetup();
+    s.socket.start();
+    s.link.gate(s.check);
+    s.connect();
+    s.last().drop(1006);
+    s.clock.advance(10_000);
+    s.connect();
+    s.reads[0]!.resolve(true);
+    await s.settle();
+    assert.equal(s.link.send({ round: 1, entry: "e1" }), false);
+    s.reads[1]!.resolve(true);
+    await s.settle();
+    assert.equal(s.link.send({ round: 1, entry: "e1" }), true);
+    s.socket.dispose();
+  });
+
+  test("a gate set on an open socket begins its read then, and nothing goes before the snapshot or without a gate", async () => {
+    const s = socketSetup();
+    s.socket.start();
+    assert.equal(s.link.send({ round: 1, entry: "e1" }), false, "no gate");
+    s.last().open();
+    s.link.gate(s.check);
+    assert.equal(s.reads.length, 1, "read at once for the open socket");
+    s.reads[0]!.resolve(true);
+    await s.settle();
+    assert.equal(s.link.send({ round: 1, entry: "e1" }), false, "no snapshot yet");
+    s.last().emit({ t: "snapshot", seq: 0, state: projectState(room(), P1, { sceneId: "s1" }), you: { ...P1, sceneId: "s1" }, watermark: 0 });
+    assert.equal(s.link.send({ round: 1, entry: "e1" }), true);
+    s.socket.dispose();
+  });
+
+  test("taking the gate away stops turnSeen", async () => {
+    const s = socketSetup();
+    s.socket.start();
+    const undo = s.link.gate(s.check);
+    s.connect();
+    s.reads[0]!.resolve(true);
+    await s.settle();
+    undo();
+    assert.equal(s.link.send({ round: 1, entry: "e1" }), false);
+    s.socket.dispose();
+    assert.equal(turnSeenLink(s.store.store), null, "a disposed socket leaves no link");
+  });
+});

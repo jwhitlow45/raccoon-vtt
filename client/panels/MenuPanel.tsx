@@ -34,6 +34,7 @@ import { useRoomUi, useRoomView } from "../state/view.ts";
 import AboutPanel from "./AboutPanel.tsx";
 import MembersPanel from "./MembersPanel.tsx";
 import SettingsPanel from "./SettingsPanel.tsx";
+import { forgetTurnAlerts } from "../features/turnAlerts/status.ts";
 
 /** Each page, its title and the page its Back goes to: the Menu, or This device for Features, its own subpage (docs/design/design-v1-features.md 5). */
 const PAGES: Record<MenuPage, { title: string; back?: MenuPage; Component: (props: PanelProps) => ReactNode }> = {
@@ -86,6 +87,11 @@ export default function MenuPanel(props: PanelProps) {
   }
 
   const share = joinLinkToShare({ roomId, origin: shareOrigin, playerLink });
+  // A player who left the table is not buzzed for it (docs/design/design-v1-turn-alerts.md 4.9). Opening the room again with alerts on adds it back.
+  const leave = () => {
+    if (role === "player") forgetTurnAlerts(roomId);
+    navigate("/");
+  };
   return (
     <nav aria-label="Room menu" style={{ display: "grid", gap: theme.space(2) }}>
       <XCardButton />
@@ -140,7 +146,7 @@ export default function MenuPanel(props: PanelProps) {
         }
         disabled={preview !== null}
         opener="menu-leave"
-        onClick={() => (uploading && !asking ? setAsking(true) : navigate("/"))}
+        onClick={() => (uploading && !asking ? setAsking(true) : leave())}
       />
       {asking ? (
         <div role="group" aria-label="Leave the room" style={{ display: "grid", gap: theme.space(2), padding: `0 ${theme.space(1)}px` }}>
@@ -148,7 +154,7 @@ export default function MenuPanel(props: PanelProps) {
             A PDF is still uploading. Leave anyway? This device offers to remove its pages next time.
           </p>
           <div style={{ display: "flex", gap: theme.space(2), flexWrap: "wrap" }}>
-            <Button variant="danger" size="sm" onClick={() => navigate("/")}>
+            <Button variant="danger" size="sm" onClick={leave}>
               Leave anyway
             </Button>
             <Button
