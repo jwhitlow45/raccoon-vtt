@@ -10,7 +10,10 @@ import type { Config } from "../config.ts";
  * through environment proxy variables by accident.
  *
  * - `strict` reaches serpapi.com and api.openverse.org only (squid port
- *   3128), for the two image searches.
+ *   3128), for the two image searches. Its list also holds the browser push
+ *   services (fcm.googleapis.com, updates.push.services.mozilla.com,
+ *   web.push.apple.com and .notify.windows.com) that turn alerts go to, and
+ *   server/push/webPush.ts sends to them through it.
  * - `public` reaches any public host on 443 (squid port 3129), for URL
  *   imports.
  *
