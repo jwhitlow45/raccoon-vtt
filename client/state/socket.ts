@@ -399,6 +399,31 @@ export function soundTimeLink(store: object): SoundTimeLink | null {
   return soundTimeLinks.get(store) ?? null;
 }
 
+/**
+ * A page's `turnSeen` (docs/design/design-v1-turn-alerts.md 4.1 and 4.5,
+ * D-261128-265). A server older than turn alerts closes a socket with 4003
+ * on a message it does not know, which signs the page out, so a socket
+ * sends one only once a `/api/config` read begun after that socket opened
+ * has answered with turn alerts on. While the read is out, after it failed
+ * or answered off, and on any later socket until its own read answers, a
+ * turnSeen is dropped, never queued: late, it would mean nothing. The page
+ * that mounts turn alerts (features/turnAlerts/useTurnAlerts.ts) hands the
+ * link that read, as the sound engine finds its link by the room's store.
+ */
+export type TurnSeenLink = {
+  /** Asks `check` as each socket opens from now on, and at once for the open one. Returns the undo. */
+  gate(check: () => Promise<boolean>): () => void;
+  /** Sends turnSeen for the turn's mark on this socket if its check said on, else false. */
+  send(mark: { round: number; entry: string }): boolean;
+};
+
+const turnSeenLinks = new WeakMap<object, TurnSeenLink>();
+
+/** The turnSeen link of the socket that feeds this room store, or null. */
+export function turnSeenLink(store: object): TurnSeenLink | null {
+  return turnSeenLinks.get(store) ?? null;
+}
+
 /** A time answer: the shape is checked here, before the protocol's schema, so the link needs nothing of it. */
 function timeAnswer(json: unknown): { k: number; at: number } | null {
   if (!json || typeof json !== "object") return null;
@@ -555,6 +580,40 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocket {
     },
   });
 
+  /** The page's config read for turnSeen, and the socket whose own read said on. */
+  let turnSeenCheck: (() => Promise<boolean>) | null = null;
+  let turnSeenOn: SocketLike | null = null;
+
+  /** Begins the read for `socket`, which just opened. Only its own answer, while it is still the socket, lets it send. */
+  function checkTurnSeen(socket: SocketLike): void {
+    const check = turnSeenCheck;
+    if (!check || previewOf !== undefined) return;
+    void check().then(
+      (on) => {
+        if (on && ws === socket && turnSeenCheck === check) turnSeenOn = socket;
+      },
+      () => undefined,
+    );
+  }
+
+  turnSeenLinks.set(room.store, {
+    gate(check) {
+      turnSeenCheck = check;
+      turnSeenOn = null;
+      if (ws && ws.readyState === OPEN) checkTurnSeen(ws);
+      return () => {
+        if (turnSeenCheck !== check) return;
+        turnSeenCheck = null;
+        turnSeenOn = null;
+      };
+    },
+    send(mark) {
+      // A socket whose snapshot has not come may not have had its hello read yet.
+      if (!ws || turnSeenOn !== ws || phase !== "open") return false;
+      return sendRaw({ t: "turnSeen", round: mark.round, entry: mark.entry });
+    },
+  });
+
   function setConnection(state: "connecting" | "open" | "reconnecting" | "offline"): void {
     room.setConnection(state);
   }
@@ -620,6 +679,7 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocket {
       openTimer.clear();
       startHeartbeat();
       sendHello();
+      checkTurnSeen(socket);
     };
     socket.onmessage = (ev) => {
       if (ws !== socket) return;
@@ -1345,6 +1405,8 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocket {
       detach();
       phase = "disposed";
       soundTimeLinks.delete(room.store);
+      turnSeenLinks.delete(room.store);
+      turnSeenCheck = null;
       timeListeners.clear();
       reconnectTimer.clear();
       ephDelay.clear();
