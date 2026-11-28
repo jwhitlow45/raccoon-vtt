@@ -246,6 +246,7 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
    */
   async function put(roomId: string, enrollment: Enrollment): Promise<void> {
     const { subscription, more } = enrollment;
+    putRooms.add(roomId);
     await server.put(roomId, subscription);
     dropCleanup(roomId);
     // The PUT named the dropped endpoint first, so no row holds it now.
@@ -276,6 +277,8 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
    */
   const forgotten = new Map<string, number>();
   const forgottenSince = (roomId: string, n: number) => (forgotten.get(roomId) ?? 0) > n;
+  /** The rooms this page sent a PUT for, which may hold a row though the PUT seemed to fail. */
+  const putRooms = new Set<string>();
   /** How many of this page's own turnings on ended on, so a turning off knows whether one ended after its tap. */
   let ownOn = 0;
   function serial(work: (n: number) => Promise<Outcome>): Promise<Outcome> {
@@ -341,6 +344,17 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
     await unsubscribe(await registration());
     if (role === "player") await remove(roomId);
     return { kind: "off" };
+  }
+
+  /**
+   * Whether this device may hold a row for the room: an endpoint stored, a
+   * subscription held, or a PUT this page sent for it. A device with none
+   * never enrolled, so it holds no row. A subscription that cannot be read
+   * leaves the room in the cleanup list for the next room open.
+   */
+  async function mayHoldRow(roomId: string): Promise<boolean> {
+    if (keep.get(ENDPOINT_KEY) !== null || putRooms.has(roomId)) return true;
+    return (await (await registration())?.subscription()) != null;
   }
 
   async function sync(roomId: string, n: number): Promise<Outcome> {
@@ -411,16 +425,18 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
     async forget(roomId) {
       /*
        * In turn with the room opens and taps (TURNALERTB-SOL-02), so its
-       * DELETE follows a PUT under way rather than lose to it. It goes
-       * whatever the switch says: a first turning on still under way reads
-       * off until its PUT lands. Kept for the next room open until it goes,
-       * as turning off keeps its room, so a newer call that takes its place
-       * still deletes the row.
+       * DELETE follows a PUT under way rather than lose to it, whatever the
+       * switch says: a first turning on still under way reads off until its
+       * PUT lands. Kept for the next room open until it goes, as turning off
+       * keeps its room, so a newer call that takes its place still deletes
+       * the row. A device that never enrolled sends nothing, since on a
+       * server without turn alerts the DELETE is a 404 (D-261128-372).
        */
       addCleanup(roomId);
       forgotten.set(roomId, newest + 1);
       await serial(async () => {
-        await remove(roomId);
+        if (await mayHoldRow(roomId)) await remove(roomId);
+        else dropCleanup(roomId);
         return { kind: "off" };
       });
     },

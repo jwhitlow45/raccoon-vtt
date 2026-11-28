@@ -423,11 +423,39 @@ describe("a room open's sync", () => {
 });
 
 describe("Leave room and Forget", () => {
-  test("drop the room's row while alerts are on, and send the DELETE while off too", async () => {
+  test("a device that never enrolled sends no request and keeps nothing to clean up", async () => {
     const s = setup();
     await s.alerts.forget("ROOM0001");
-    assert.deepEqual(s.calls, ["delete ROOM0001"], "a first turning on may be under way, which reads off until its PUT lands");
-    s.calls.length = 0;
+    assert.deepEqual(s.calls, []);
+    assert.deepEqual(s.cleanup(), []);
+  });
+
+  test("a device that may hold a row sends the DELETE while the switch reads off: a PUT sent, a stored endpoint, or a subscription", async () => {
+    // The PUT went but its answer was lost, so the turning on undid itself.
+    const sent = setup();
+    sent.failing.set("put ROOM0001", "network");
+    await sent.alerts.turnOn("ROOM0001", "player");
+    assert.equal(sent.state.on, false);
+    await sent.alerts.forget("ROOM0001");
+    assert.deepEqual(sent.calls, ["put ROOM0001", "delete ROOM0001"]);
+    // Another tab enrolled, and the browser has since dropped the subscription.
+    const stored = setup();
+    await stored.alerts.turnOn("ROOM0001", "player");
+    stored.browser.sub = null;
+    stored.state.on = false;
+    await stored.tab().alerts.forget("ROOM0001");
+    assert.deepEqual(stored.calls, ["put ROOM0001", "delete ROOM0001"]);
+    // Another tab enrolled on a device whose storage did not keep the endpoint.
+    const held = setup();
+    await held.alerts.turnOn("ROOM0001", "player");
+    held.stored.delete(ENDPOINT_KEY);
+    held.state.on = false;
+    await held.tab().alerts.forget("ROOM0001");
+    assert.deepEqual(held.calls, ["put ROOM0001", "delete ROOM0001"]);
+  });
+
+  test("drop the room's row while alerts are on", async () => {
+    const s = setup();
     await s.alerts.turnOn("ROOM0001", "player");
     await s.alerts.forget("ROOM0001");
     assert.deepEqual(s.calls, ["put ROOM0001", "delete ROOM0001"]);
