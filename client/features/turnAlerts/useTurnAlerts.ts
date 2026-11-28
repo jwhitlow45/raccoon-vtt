@@ -16,7 +16,8 @@ export type SeenTurn = { round: number; entry: string };
  *
  * It sends turnSeen each time its own turn notice fires while the page is
  * visible, by the strip's own rule (features/encounter/logic.ts turnAlert),
- * and when the page becomes visible during that turn. It forgets what it
+ * when the page becomes visible during that turn, and when a socket comes
+ * to send while the page is visible during it. It forgets what it
  * sent whenever the mark changes, so Next, Next and Previous back to the
  * player send it twice, as the server starts a new turn each time.
  */
@@ -46,6 +47,15 @@ export class TurnSeenPage {
   shown(): void {
     this.#deps.close();
     if (this.#turn && this.#sentFor !== this.#prev?.key) this.#send();
+  }
+
+  /**
+   * A socket came to send: a turn of its own the visible page has not yet
+   * named is named, since its notice may have fired while the socket's
+   * config read was out and its turnSeen was dropped (TURNALERTB-OPUS-05).
+   */
+  sendable(): void {
+    if (this.#turn && this.#sentFor !== this.#prev?.key && this.#deps.visible()) this.#send();
   }
 
   #send(): void {
@@ -95,11 +105,6 @@ export function useTurnAlerts(enabled: boolean): void {
     if (enabled) void syncTurnAlerts(roomId);
   }, [enabled, roomId]);
 
-  useEffect(() => {
-    if (!enabled) return;
-    return turnSeenLink(store)?.gate(() => readServerAlerts().then((alerts) => alerts.kind === "on"));
-  }, [enabled, store]);
-
   const page = useMemo(
     () =>
       new TurnSeenPage({
@@ -109,6 +114,14 @@ export function useTurnAlerts(enabled: boolean): void {
       }),
     [store, roomId],
   );
+
+  useEffect(() => {
+    if (!enabled) return;
+    return turnSeenLink(store)?.gate(
+      () => readServerAlerts().then((alerts) => alerts.kind === "on"),
+      () => page.sendable(),
+    );
+  }, [enabled, store, page]);
 
   const mark = useMemo(() => {
     const status = enabled && encounter ? turnStatus({ entries, activeEntryId: encounter.activeEntryId, mine: facts.mine }) : "none";

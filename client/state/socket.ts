@@ -411,8 +411,14 @@ export function soundTimeLink(store: object): SoundTimeLink | null {
  * link that read, as the sound engine finds its link by the room's store.
  */
 export type TurnSeenLink = {
-  /** Asks `check` as each socket opens from now on, and at once for the open one. Returns the undo. */
-  gate(check: () => Promise<boolean>): () => void;
+  /**
+   * Asks `check` as each socket opens from now on, and at once for the open
+   * one. Calls `ready` each time a socket comes to send, its own read having
+   * said on and its snapshot having come, so the page can name a turn of
+   * its own whose turnSeen was dropped while the read was out
+   * (TURNALERTB-OPUS-05). Returns the undo.
+   */
+  gate(check: () => Promise<boolean>, ready: () => void): () => void;
   /** Sends turnSeen for the turn's mark on this socket if its check said on, else false. */
   send(mark: { round: number; entry: string }): boolean;
 };
@@ -583,6 +589,12 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocket {
   /** The page's config read for turnSeen, and the socket whose own read said on. */
   let turnSeenCheck: (() => Promise<boolean>) | null = null;
   let turnSeenOn: SocketLike | null = null;
+  let turnSeenReady: (() => void) | null = null;
+
+  /** Tells the page when the open socket may send turnSeen. */
+  function turnSeenSendable(): void {
+    if (ws && turnSeenOn === ws && phase === "open") turnSeenReady?.();
+  }
 
   /** Begins the read for `socket`, which just opened. Only its own answer, while it is still the socket, lets it send. */
   function checkTurnSeen(socket: SocketLike): void {
@@ -590,21 +602,25 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocket {
     if (!check || previewOf !== undefined) return;
     void check().then(
       (on) => {
-        if (on && ws === socket && turnSeenCheck === check) turnSeenOn = socket;
+        if (!on || ws !== socket || turnSeenCheck !== check) return;
+        turnSeenOn = socket;
+        turnSeenSendable();
       },
       () => undefined,
     );
   }
 
   turnSeenLinks.set(room.store, {
-    gate(check) {
+    gate(check, ready) {
       turnSeenCheck = check;
       turnSeenOn = null;
+      turnSeenReady = ready;
       if (ws && ws.readyState === OPEN) checkTurnSeen(ws);
       return () => {
         if (turnSeenCheck !== check) return;
         turnSeenCheck = null;
         turnSeenOn = null;
+        turnSeenReady = null;
       };
     },
     send(mark) {
@@ -966,6 +982,7 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocket {
       dragKeepAliveTimer.clear();
     }
     flushEph();
+    turnSeenSendable();
     considerBuildReload();
   }
 
@@ -1407,6 +1424,7 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocket {
       soundTimeLinks.delete(room.store);
       turnSeenLinks.delete(room.store);
       turnSeenCheck = null;
+      turnSeenReady = null;
       timeListeners.clear();
       reconnectTimer.clear();
       ephDelay.clear();

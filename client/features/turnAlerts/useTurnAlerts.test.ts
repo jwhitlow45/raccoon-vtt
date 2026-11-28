@@ -129,6 +129,30 @@ describe("what a page sends of its own turns", () => {
     assert.deepEqual(s.sent, [{ round: 1, entry: "bree" }]);
   });
 
+  test("a socket come to send names the visible page's own turn its socket dropped, once, and nothing else (TURNALERTB-OPUS-05)", () => {
+    const s = page({ accepts: false });
+    s.at(1, "bree", "yours");
+    assert.deepEqual(s.sent, [], "the read was out, so the notice's turnSeen was dropped");
+    s.state.accepts = true;
+    s.p.sendable();
+    s.p.sendable();
+    assert.deepEqual(s.sent, [{ round: 1, entry: "bree" }], "named once");
+    s.at(1, "goblin", "none");
+    s.p.sendable();
+    assert.equal(s.sent.length, 1, "another's turn is not named");
+  });
+
+  test("a socket come to send names nothing for a hidden page, nor a turn already named", () => {
+    const hidden = page({ visible: false });
+    hidden.at(1, "bree", "yours");
+    hidden.p.sendable();
+    assert.deepEqual(hidden.sent, [], "hidden: the alert still goes");
+    const named = page();
+    named.at(1, "bree", "yours");
+    named.p.sendable();
+    assert.deepEqual(named.sent, [{ round: 1, entry: "bree" }]);
+  });
+
   test("the notification closes when the page shows and when the turn leaves the player, never on another's turn changing", () => {
     const s = page();
     s.at(1, "goblin", "none");
@@ -211,14 +235,17 @@ function socketSetup() {
   const link = turnSeenLink(store.store)!;
   const seen = () => last().sent.filter((m) => m.t === "turnSeen");
   const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
-  return { clock, socket, store, reads, check, last, connect, link, seen, settle };
+  /** Each time the socket told the page it came to send. */
+  const told = { n: 0 };
+  const ready = () => void told.n++;
+  return { clock, socket, store, reads, check, ready, told, last, connect, link, seen, settle };
 }
 
 describe("a socket's turnSeen waits for its own config read (D-261128-265)", () => {
   test("nothing goes while the read is out, and the frame goes once it says on", async () => {
     const s = socketSetup();
     s.socket.start();
-    s.link.gate(s.check);
+    s.link.gate(s.check, s.ready);
     s.connect();
     assert.equal(s.reads.length, 1, "the read begins as the socket opens");
     assert.equal(s.link.send({ round: 1, entry: "e1" }), false, "pending: dropped, not queued");
@@ -233,7 +260,7 @@ describe("a socket's turnSeen waits for its own config read (D-261128-265)", () 
     for (const answer of ["fail", "off"] as const) {
       const s = socketSetup();
       s.socket.start();
-      s.link.gate(s.check);
+      s.link.gate(s.check, s.ready);
       s.connect();
       if (answer === "fail") s.reads[0]!.reject();
       else s.reads[0]!.resolve(false);
@@ -247,7 +274,7 @@ describe("a socket's turnSeen waits for its own config read (D-261128-265)", () 
   test("a reconnect starts over: the old socket's yes never carries, and a late answer for it lets nothing go on the new one", async () => {
     const s = socketSetup();
     s.socket.start();
-    s.link.gate(s.check);
+    s.link.gate(s.check, s.ready);
     s.connect();
     s.reads[0]!.resolve(true);
     await s.settle();
@@ -267,7 +294,7 @@ describe("a socket's turnSeen waits for its own config read (D-261128-265)", () 
   test("a yes that lands after its socket closed lets nothing go on the next", async () => {
     const s = socketSetup();
     s.socket.start();
-    s.link.gate(s.check);
+    s.link.gate(s.check, s.ready);
     s.connect();
     s.last().drop(1006);
     s.clock.advance(10_000);
@@ -286,7 +313,7 @@ describe("a socket's turnSeen waits for its own config read (D-261128-265)", () 
     s.socket.start();
     assert.equal(s.link.send({ round: 1, entry: "e1" }), false, "no gate");
     s.last().open();
-    s.link.gate(s.check);
+    s.link.gate(s.check, s.ready);
     assert.equal(s.reads.length, 1, "read at once for the open socket");
     s.reads[0]!.resolve(true);
     await s.settle();
@@ -296,10 +323,57 @@ describe("a socket's turnSeen waits for its own config read (D-261128-265)", () 
     s.socket.dispose();
   });
 
+  test("the page hears when a socket comes to send: its own read says on after its snapshot, or its snapshot comes after the yes (TURNALERTB-OPUS-05)", async () => {
+    const s = socketSetup();
+    s.socket.start();
+    s.link.gate(s.check, s.ready);
+    s.connect();
+    assert.equal(s.told.n, 0, "the read is out");
+    s.reads[0]!.resolve(true);
+    await s.settle();
+    assert.equal(s.told.n, 1, "the yes after the snapshot");
+    s.last().drop(1006);
+    s.clock.advance(10_000);
+    s.last().open();
+    s.reads[1]!.resolve(true);
+    await s.settle();
+    assert.equal(s.told.n, 1, "a yes before the snapshot: the socket cannot send yet");
+    s.last().emit({ t: "snapshot", seq: 0, state: projectState(room(), P1, { sceneId: "s1" }), you: { ...P1, sceneId: "s1" }, watermark: 0 });
+    assert.equal(s.told.n, 2, "the snapshot after the yes");
+    s.socket.dispose();
+  });
+
+  test("the page hears nothing of a read that says off or fails, of a socket gone, or of a gate taken away", async () => {
+    const s = socketSetup();
+    s.socket.start();
+    const undo = s.link.gate(s.check, s.ready);
+    s.connect();
+    s.reads[0]!.resolve(false);
+    await s.settle();
+    s.last().drop(1006);
+    s.clock.advance(10_000);
+    s.connect();
+    s.reads[1]!.reject();
+    await s.settle();
+    s.last().drop(1006);
+    s.clock.advance(10_000);
+    s.connect();
+    s.last().drop(1006);
+    s.reads[2]!.resolve(true);
+    await s.settle();
+    s.clock.advance(10_000);
+    s.connect();
+    undo();
+    s.reads[3]!.resolve(true);
+    await s.settle();
+    assert.equal(s.told.n, 0);
+    s.socket.dispose();
+  });
+
   test("taking the gate away stops turnSeen", async () => {
     const s = socketSetup();
     s.socket.start();
-    const undo = s.link.gate(s.check);
+    const undo = s.link.gate(s.check, s.ready);
     s.connect();
     s.reads[0]!.resolve(true);
     await s.settle();
