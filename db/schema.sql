@@ -452,3 +452,32 @@ alter table server_facts add column if not exists sealed_since timestamptz;
 -- that ask's batch, so a roll goes with one ask for as long as its receipt
 -- lives (server/rooms/receipts.ts).
 alter table roll_receipts add column if not exists ask text;
+-- Turn alerts (docs/design/design-v1-turn-alerts.md 4.2): one row for each
+-- device and room that asked for a "Your turn" notification, holding its
+-- browser's push subscription. The member is read from the grant at each
+-- send, and the row goes with the grant, so a kick, a removal, a sign-out, a
+-- session's expiry and a room's deletion all remove it. `vapid_key` is the
+-- first 8 bytes of SHA-256 of the VAPID public key the server offered when
+-- the row was written. `ok_at` marks a row a push service took under that
+-- key, and every write that changes the endpoint or the key clears it with
+-- the rest of the outcome columns. Not room state, never exported, and
+-- outside the storage quota.
+create table if not exists turn_alert_subscriptions (
+  session_id uuid not null,
+  room_id text not null,
+  endpoint text not null,                -- the normalized URL.href
+  endpoint_hash bytea not null,          -- sha256(endpoint)
+  p256dh bytea not null,                 -- 65 bytes
+  auth bytea not null,                   -- 16 bytes
+  created_at timestamptz not null default now(),
+  sent_at timestamptz,
+  ok_at timestamptz,
+  failures int not null default 0,       -- 400 and 413 only, in a row
+  vapid_key bytea not null,              -- sha256 of the VAPID public key offered at PUT, first 8 bytes
+  denials int not null default 0,        -- 401 and 403 in a row
+  denied_until timestamptz,              -- this row's own back-off
+  primary key (session_id, room_id),
+  unique (room_id, endpoint_hash),
+  foreign key (session_id, room_id) references grants (session_id, room_id) on delete cascade
+);
+create index if not exists turn_alert_subscriptions_session_endpoint on turn_alert_subscriptions (session_id, endpoint_hash);
