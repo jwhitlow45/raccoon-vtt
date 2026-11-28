@@ -76,7 +76,7 @@ describe("RFC 8291 encryption (design 4.4)", () => {
     const { ua, p256dh, auth } = browser();
     for (const name of ["A", "Curse of Strahd", "\u{1F409}".repeat(40), '"\\'.repeat(40)]) {
       const message = encryptPush(turnPayload("K7QHMXA2", name), p256dh, auth);
-      assert.equal(message.length, 16 + 4 + 1 + 65 + PADDED_PLAINTEXT + 16, "the same size whatever the name");
+      assert.equal(message.length, 16 + 4 + 1 + 65 + 512 + 16, "the same size whatever the name");
       assert.equal(message.readUInt32BE(16), 4096, "rs");
       assert.equal(message[20], 65, "idlen");
       assert.equal(message[21], 4, "an uncompressed point");
@@ -119,11 +119,14 @@ describe("subscription keys", () => {
     const off = Buffer.from(p256dh);
     off[64] = off[64]! ^ 1;
     const compressed = Buffer.concat([Buffer.of(2 + (p256dh[64]! & 1)), p256dh.subarray(1, 33)]);
+    // OpenSSL agrees a secret with the hybrid form, so only the prefix check keeps it out.
+    const hybrid = Buffer.concat([Buffer.of(6 + (p256dh[64]! & 1)), p256dh.subarray(1)]);
     const a = auth.toString("base64url");
     for (const [point, secret] of [
       [off.toString("base64url"), a],
       [Buffer.alloc(65, 4).toString("base64url"), a],
       [compressed.toString("base64url"), a],
+      [hybrid.toString("base64url"), a],
       [p256dh.subarray(0, 64).toString("base64url"), a],
       [Buffer.concat([Buffer.of(5), p256dh.subarray(1)]).toString("base64url"), a],
       [p256dh.toString("base64url"), randomBytes(15).toString("base64url")],

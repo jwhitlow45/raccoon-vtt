@@ -57,6 +57,10 @@ describe("push endpoints (D-261128-227)", () => {
     const fits = base + "a".repeat(MAX_PUSH_ENDPOINT - base.length);
     assert.equal(pushEndpointProblem(fits), null);
     assert.equal(pushEndpointProblem(fits + "a"), "push_endpoint_bad");
+    // The text as given counts too, though the default port normalizes away.
+    const given = "https://fcm.googleapis.com:443/fcm/send/" + "a".repeat(MAX_PUSH_ENDPOINT - base.length - 1);
+    assert.ok(given.length > MAX_PUSH_ENDPOINT && new URL(given).href.length <= MAX_PUSH_ENDPOINT);
+    assert.equal(pushEndpointProblem(given), "push_endpoint_bad");
     // A space inside the path becomes %20, so text under the limit can normalize past it.
     const grows = base + "a ".repeat(300) + "a";
     assert.ok(grows.length <= MAX_PUSH_ENDPOINT);

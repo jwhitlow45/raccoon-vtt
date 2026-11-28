@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { randomBytes, webcrypto } from "node:crypto";
+import { createECDH, hkdfSync, randomBytes, webcrypto } from "node:crypto";
 import { describe, test } from "node:test";
 import { deriveVapidKeys, signVapidToken, TOKEN_HEADER, VapidSigner, vapidFingerprint, vapidKeys } from "./vapid.ts";
 
@@ -33,6 +33,16 @@ describe("the VAPID key (design 4.3, 4.4)", () => {
     const other = deriveVapidKeys(randomBytes(32));
     assert.notDeepEqual(other.publicKey, a.publicKey);
     assert.notDeepEqual(other.fingerprint, a.fingerprint);
+  });
+
+  test("the key and the topic key are the design's labeled HKDF outputs, so no edit re-keys every device unseen", () => {
+    const secret = randomBytes(32);
+    const keys = deriveVapidKeys(secret);
+    const scalar = Buffer.from(hkdfSync("sha256", secret, "raccoon-vtt vapid", "v1 0", 32));
+    const ecdh = createECDH("prime256v1");
+    ecdh.setPrivateKey(scalar);
+    assert.deepEqual(keys.publicKey, ecdh.getPublicKey());
+    assert.deepEqual(keys.topicKey.export(), Buffer.from(hkdfSync("sha256", secret, "raccoon-vtt vapid", "topic v1", 32)));
   });
 
   test("the public key is a 65-byte uncompressed point, served as base64url, and its fingerprint is 8 bytes of its SHA-256", () => {
