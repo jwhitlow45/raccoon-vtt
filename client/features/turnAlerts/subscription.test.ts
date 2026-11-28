@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { TurnAlertSubscription } from "../../lib/api.ts";
 import type { ServerAlerts } from "./server.ts";
-import { base64UrlToBytes, bytesToBase64Url, CLEANUP_KEY, createTurnAlerts, ENDPOINT_KEY, RouteError, type PushPlatform, type PushRegistration, type PushSub, type RouteFailure } from "./subscription.ts";
+import { base64UrlToBytes, bytesToBase64Url, CLEANUP_KEY, createTurnAlerts, DROPPED_KEY, ENDPOINT_KEY, RouteError, type PushPlatform, type PushRegistration, type PushSub, type RouteFailure } from "./subscription.ts";
 
 /*
  * This browser's push subscription (docs/design/design-v1-turn-alerts.md
@@ -99,8 +99,12 @@ function setup(opts: { alerts?: ServerAlerts; on?: boolean } = {}) {
   /** `on` is the switch as storage holds it, which the first tab's page reads straight. */
   const state = { alerts: opts.alerts ?? ({ kind: "on", key: KEY_A } as ServerAlerts), on: opts.on ?? false, configFails: false, holdPut: null as Promise<void> | null, holdConfig: null as Promise<void> | null };
   const stored = new Map<string, string>();
-  /** The rooms the server holds this device's row for, as each PUT and DELETE lands. */
-  const rows = new Set<string>();
+  /** The endpoint of this device's row in each room, as each PUT, renewal and DELETE lands, `replaces` moving every row that holds it. */
+  const rows = new Map<string, string>();
+  const move = (from: string | undefined, to: string) => {
+    for (const [room, endpoint] of rows) if (from !== undefined && endpoint === from) rows.set(room, to);
+  };
+  const renewals: (TurnAlertSubscription & { replaces: string })[] = [];
   const server = {
       config: async () => {
         const hold = state.holdConfig;
@@ -118,13 +122,21 @@ function setup(opts: { alerts?: ServerAlerts; on?: boolean } = {}) {
         const why = failing.get(`put ${roomId}`);
         if (why) throw new RouteError(why);
         puts.push({ roomId, body });
-        rows.add(roomId);
+        move(body.replaces, body.endpoint);
+        rows.set(roomId, body.endpoint);
       },
       remove: async (roomId: string) => {
         calls.push(`delete ${roomId}`);
         const why = failing.get(`delete ${roomId}`);
         if (why) throw new RouteError(why);
         rows.delete(roomId);
+      },
+      renew: async (body: TurnAlertSubscription & { replaces: string }) => {
+        calls.push("renew");
+        const why = failing.get("renew");
+        if (why) throw new RouteError(why);
+        renewals.push(body);
+        move(body.replaces, body.endpoint);
       },
   };
   const keep = {
@@ -152,7 +164,7 @@ function setup(opts: { alerts?: ServerAlerts; on?: boolean } = {}) {
     return { alerts: controller, page };
   };
   const cleanup = () => JSON.parse(stored.get(CLEANUP_KEY) ?? "[]") as string[];
-  return { browser, calls, puts, failing, state, stored, alerts, cleanup, tab, rows };
+  return { browser, calls, puts, failing, state, stored, alerts, cleanup, tab, rows, renewals };
 }
 
 describe("turning on", () => {
@@ -460,6 +472,72 @@ describe("two tabs of one browser share its subscription (TURNALERTB-SOL-01)", (
     assert.equal(s.state.on, true);
     await s.alerts.sync("ROOM0001");
     assert.ok(!s.calls.includes("delete ROOM0002"), "nor does a later room open delete the room the tap was made in");
+  });
+});
+
+describe("renewal names every endpoint the rows may hold (TURNALERTB-SOL-03)", () => {
+  /** The worker's pushsubscriptionchange: a new endpoint under the same key, and this session's rows moved to it by PUT /api/turn-alerts, which the page never hears of. */
+  const workerRenews = (s: ReturnType<typeof setup>, endpoint: string) => {
+    const old = s.browser.sub!;
+    s.browser.sub = new FakeSub(s.browser, endpoint, old.made);
+    for (const [room, e] of s.rows) if (e === old.endpoint) s.rows.set(room, endpoint);
+  };
+
+  test("the worker's renewal, then a key change: one room open moves both enrolled rooms to the new subscription", async () => {
+    const s = setup();
+    await s.alerts.turnOn("ROOM0001", "player");
+    await s.alerts.sync("ROOM0002");
+    workerRenews(s, "https://fcm.googleapis.com/fcm/send/worker");
+    assert.equal(s.stored.get(ENDPOINT_KEY), "https://fcm.googleapis.com/fcm/send/e1", "the page still stores the endpoint before the worker's");
+    s.state.alerts = { kind: "on", key: KEY_B };
+    await s.alerts.sync("ROOM0001");
+    const now = s.browser.sub!.endpoint;
+    assert.deepEqual(Object.fromEntries(s.rows), { ROOM0001: now, ROOM0002: now }, "both rooms alert under the new key");
+    assert.equal(s.puts.at(-1)!.body.replaces, "https://fcm.googleapis.com/fcm/send/worker", "the PUT names the endpoint just dropped");
+    assert.deepEqual(s.renewals.map((r) => r.replaces), ["https://fcm.googleapis.com/fcm/send/e1"], "and a renewal the one stored before");
+    assert.equal(s.stored.get(ENDPOINT_KEY), now);
+    assert.equal(s.stored.get(DROPPED_KEY), undefined);
+  });
+
+  test("a PUT that fails after the key change keeps the dropped endpoint, and the next room open moves both rooms", async () => {
+    const s = setup();
+    await s.alerts.turnOn("ROOM0001", "player");
+    await s.alerts.sync("ROOM0002");
+    workerRenews(s, "https://fcm.googleapis.com/fcm/send/worker");
+    s.state.alerts = { kind: "on", key: KEY_B };
+    s.failing.set("put ROOM0001", "network");
+    await s.alerts.sync("ROOM0001");
+    assert.equal(s.stored.get(DROPPED_KEY), "https://fcm.googleapis.com/fcm/send/worker");
+    s.failing.delete("put ROOM0001");
+    await s.alerts.sync("ROOM0001");
+    const now = s.browser.sub!.endpoint;
+    assert.deepEqual(Object.fromEntries(s.rows), { ROOM0001: now, ROOM0002: now });
+  });
+
+  test("a renewal that fails leaves the stored endpoint, so the next room open names it again", async () => {
+    const s = setup();
+    await s.alerts.turnOn("ROOM0001", "player");
+    await s.alerts.sync("ROOM0002");
+    workerRenews(s, "https://fcm.googleapis.com/fcm/send/worker");
+    // ROOM0003's row still holds the endpoint the page stored, as a room whose rows the worker's renewal missed would.
+    s.rows.set("ROOM0003", "https://fcm.googleapis.com/fcm/send/e1");
+    s.state.alerts = { kind: "on", key: KEY_B };
+    s.failing.set("renew", "network");
+    await s.alerts.sync("ROOM0001");
+    assert.equal(s.stored.get(ENDPOINT_KEY), "https://fcm.googleapis.com/fcm/send/e1");
+    s.failing.delete("renew");
+    await s.alerts.sync("ROOM0001");
+    const now = s.browser.sub!.endpoint;
+    assert.deepEqual(Object.fromEntries(s.rows), { ROOM0001: now, ROOM0002: now, ROOM0003: now });
+  });
+
+  test("with nothing renewed, a room open sends one PUT and no renewal", async () => {
+    const s = setup();
+    await s.alerts.turnOn("ROOM0001", "player");
+    s.state.alerts = { kind: "on", key: KEY_B };
+    await s.alerts.sync("ROOM0001");
+    assert.deepEqual(s.renewals, []);
+    assert.equal(s.puts.at(-1)!.body.replaces, "https://fcm.googleapis.com/fcm/send/e1");
   });
 });
 

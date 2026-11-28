@@ -133,6 +133,7 @@ export function turnAlerts(): TurnAlerts {
       config: readServerAlerts,
       put: (roomId, subscription) => api.putTurnAlerts(roomId, subscription).catch(rethrow),
       remove: (roomId) => api.deleteTurnAlerts(roomId).catch(rethrow),
+      renew: (subscription) => api.renewTurnAlerts(subscription).catch(rethrow),
     },
     keep,
     setting: { get: turnAlertsOn, set: setTurnAlertsOn, fresh: turnAlertsStored },

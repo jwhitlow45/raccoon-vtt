@@ -15,6 +15,13 @@ import type { TurnAlertsFailure } from "./words.ts";
 
 /** The endpoint this device last stored on the server, sent as `replaces` once the browser's endpoint changes. */
 export const ENDPOINT_KEY = "raccoon.turnAlerts.endpoint";
+/**
+ * The endpoint a key change unsubscribed, until the server's rows have moved
+ * from it. The worker's renewal can move every row to an endpoint the page
+ * never stored, so after a key change the rows may hold this one rather
+ * than ENDPOINT_KEY's (TURNALERTB-SOL-03).
+ */
+export const DROPPED_KEY = "raccoon.turnAlerts.dropped";
 /** The rooms whose DELETE failed, as a JSON list, retried at each room open (D-261128-268). */
 export const CLEANUP_KEY = "raccoon.turnAlerts.cleanup";
 
@@ -60,6 +67,8 @@ export type AlertsServer = {
   put(roomId: string, subscription: TurnAlertSubscription): Promise<void>;
   /** Rejects with a RouteError. */
   remove(roomId: string): Promise<void>;
+  /** PUT /api/turn-alerts: moves this session's rows that hold `replaces`, in every room, and makes none. Rejects with a RouteError. */
+  renew(subscription: TurnAlertSubscription & { replaces: string }): Promise<void>;
 };
 
 export type Keep = { get(key: string): string | null; set(key: string, value: string | null): void };
@@ -168,6 +177,7 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
     try {
       await sub.unsubscribe();
       keep.set(ENDPOINT_KEY, null);
+      keep.set(DROPPED_KEY, null);
     } catch {
       // Found again at the next room open, while the switch is off.
     }
@@ -193,25 +203,53 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
     let sub = await reg.subscription();
     if (sub && !underKey(sub, key)) {
       dropped.old = sub.endpoint;
+      // Kept before it goes, so a PUT that fails after it still knows where the rows are.
+      keep.set(DROPPED_KEY, sub.endpoint);
       await sub.unsubscribe();
       sub = null;
     }
     return sub ?? (await reg.subscribe(key));
   }
 
-  /** The body of a PUT, with `replaces` the endpoint the server's rows hold when it is not this one (D-261128-275). */
-  function body(sub: PushSub, old: string | null): TurnAlertSubscription | null {
+  /** A room's PUT, and the endpoints the server's rows may hold that it does not name. */
+  type Enrollment = { subscription: TurnAlertSubscription; more: readonly string[] };
+
+  /**
+   * The body of a PUT, with `replaces` an endpoint the server's rows may
+   * still hold when it is not this one (D-261128-275): the one a key change
+   * dropped first, then the one this page stored. Both can hold rows at
+   * once after the worker's renewal, which the page never hears of, so the
+   * second goes in its own renewal after the PUT (TURNALERTB-SOL-03).
+   */
+  function body(sub: PushSub, old: string | null): Enrollment | null {
     const json = sub.json();
     if (!json) return null;
-    const stored = keep.get(ENDPOINT_KEY);
-    const replaces = [stored, old].find((e): e is string => typeof e === "string" && e !== "" && e !== json.endpoint);
-    return { endpoint: json.endpoint, keys: { p256dh: json.keys.p256dh, auth: json.keys.auth }, ...(replaces ? { replaces } : {}) };
+    const previous = [...new Set([old, keep.get(DROPPED_KEY), keep.get(ENDPOINT_KEY)])].filter((e): e is string => typeof e === "string" && e !== "" && e !== json.endpoint);
+    const [replaces, ...more] = previous;
+    return { subscription: { endpoint: json.endpoint, keys: { p256dh: json.keys.p256dh, auth: json.keys.auth }, ...(replaces ? { replaces } : {}) }, more };
   }
 
-  async function put(roomId: string, subscription: TurnAlertSubscription): Promise<void> {
+  /**
+   * The room's PUT, which moves the rows holding its `replaces`, then a
+   * renewal for each other endpoint the rows may hold. A renewal that fails
+   * leaves the stored endpoint as it was, so the next room open names it
+   * again, while the room's own row stands.
+   */
+  async function put(roomId: string, enrollment: Enrollment): Promise<void> {
+    const { subscription, more } = enrollment;
     await server.put(roomId, subscription);
-    keep.set(ENDPOINT_KEY, subscription.endpoint);
     dropCleanup(roomId);
+    // The PUT named the dropped endpoint first, so no row holds it now.
+    keep.set(DROPPED_KEY, null);
+    const { endpoint, keys } = subscription;
+    for (const replaces of more) {
+      try {
+        await server.renew({ endpoint, keys, replaces });
+      } catch {
+        return;
+      }
+    }
+    keep.set(ENDPOINT_KEY, endpoint);
   }
 
   /*
@@ -256,15 +294,15 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
       // Brave with Google's push off, and a browser whose push service is down, fail here with an AbortError.
       return { kind: "refused", failure: notAllowed(err) ? "blocked" : "none" };
     }
-    const subscription = body(sub, dropped.old);
-    if (!subscription) {
+    const enrollment = body(sub, dropped.old);
+    if (!enrollment) {
       await sub.unsubscribe().catch(() => false);
       return { kind: "refused", failure: "none" };
     }
     // A DM gets no alerts (D-261128-233), so a DM's room stores nothing. The rooms this device plays in store their row as each opens.
     if (role === "player" && !forgottenSince(roomId, n)) {
       try {
-        await put(roomId, subscription);
+        await put(roomId, enrollment);
       } catch (err) {
         const why = err instanceof RouteError ? err.why : "other";
         // Left subscribed, the switch would read off over a live subscription. The next sync would drop it, but the browser should not wait for one.
@@ -333,11 +371,11 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
       setting.set(false);
       return { kind: "stopped", failure: dropped.old !== null ? "keyChanged" : "failed" };
     }
-    const subscription = body(sub, dropped.old);
+    const enrollment = body(sub, dropped.old);
     // Left while this room open was under way: its DELETE comes after this, and the row must not come back.
-    if (!subscription || forgottenSince(roomId, n)) return { kind: "synced" };
+    if (!enrollment || forgottenSince(roomId, n)) return { kind: "synced" };
     try {
-      await put(roomId, subscription);
+      await put(roomId, enrollment);
     } catch {
       // Tried again at the next room open.
     }
