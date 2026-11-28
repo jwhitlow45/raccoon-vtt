@@ -9,11 +9,13 @@ import type { Config } from "../config.ts";
  * so the port a call uses is visible at its call site and nothing can go out
  * through environment proxy variables by accident.
  *
- * - `strict` reaches serpapi.com and api.openverse.org only (squid port
- *   3128), for the two image searches. Its list also holds the browser push
- *   services (fcm.googleapis.com, updates.push.services.mozilla.com,
- *   web.push.apple.com and .notify.windows.com) that turn alerts go to, and
- *   server/push/webPush.ts sends to them through it.
+ * - `strict` (squid port 3128) reaches the hosts docker/squid.conf lists for
+ *   that port. `strict_hosts` holds the two image searches (serpapi.com and
+ *   api.openverse.org), Turnstile's check (challenges.cloudflare.com, which
+ *   server/auth/turnstile.ts reaches through its own agent for this port)
+ *   and D&D Beyond's character service, for character imports. `push_hosts`
+ *   holds the browser push services that turn alerts go to, and
+ *   server/push/webPush.ts sends to them through this port.
  * - `public` reaches any public host on 443 (squid port 3129), for URL
  *   imports.
  *

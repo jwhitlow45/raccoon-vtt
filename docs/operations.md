@@ -113,11 +113,15 @@ into a bug report. The log also shows:
   it repeats.
 - **Pushes that never leave.** The egress log shows `TCP_DENIED` for a push
   host when `push_hosts` in docker/squid.conf lacks it, or when squid was not
-  restarted after an update. Run
+  restarted after an update. The `raccoon` log's `turn alert sent` line for
+  that host then shows status `failed`, not an HTTP status. Run
   `docker compose -f docker-compose.server.yml restart egress`.
-- **A push dropped for lateness.** A push over its rate limit, or more than 30
-  seconds old when its turn comes, is dropped and never held. A late "Your
-  turn" is worse than none.
+- **A push dropped.** The line `turn alert dropped` names the room and its
+  `reason`: `late`, `queue full` or `rate limit`, the last with the push
+  host. An alert is made 5 seconds after the turn passes, and one still
+  unsent 30 seconds after that, 35 seconds after the turn passed, is dropped
+  as late. A dropped alert is never held for later, since a late "Your turn"
+  is worse than none.
 
 After a rollback to a build older than turn alerts, phones that turned alerts
 on keep a small service worker. It answers no request, and the older server
