@@ -1,0 +1,421 @@
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+import type { TurnAlertSubscription } from "../../lib/api.ts";
+import type { ServerAlerts } from "./server.ts";
+import { base64UrlToBytes, bytesToBase64Url, CLEANUP_KEY, createTurnAlerts, ENDPOINT_KEY, RouteError, type PushPlatform, type PushRegistration, type PushSub, type RouteFailure } from "./subscription.ts";
+
+/*
+ * This browser's push subscription (docs/design/design-v1-turn-alerts.md
+ * 4.2, 4.8 and 4.9, D-261128-264, 268, 275) against a fake browser and a
+ * fake server: turning on and off, the sync at a room open, renewal under
+ * a new key, `replaces`, the cleanup and its retry, and the newest call
+ * winning.
+ */
+
+const KEY_A = bytesToBase64Url(new Uint8Array(65).fill(4));
+const KEY_B = bytesToBase64Url(new Uint8Array(65).fill(9));
+
+class FakeSub implements PushSub {
+  readonly endpoint: string;
+  readonly made: Uint8Array;
+  readonly browser: FakeBrowser;
+  constructor(browser: FakeBrowser, endpoint: string, key: Uint8Array) {
+    this.browser = browser;
+    this.endpoint = endpoint;
+    this.made = key;
+  }
+  key() {
+    return this.browser.saysKey ? this.made : null;
+  }
+  json(): TurnAlertSubscription | null {
+    return this.browser.keys ? { endpoint: this.endpoint, keys: { p256dh: "P256DH", auth: "AUTH" } } : null;
+  }
+  async unsubscribe() {
+    this.browser.log.push(`unsubscribe ${this.endpoint}`);
+    if (this.browser.failUnsubscribe) throw new Error("unsubscribe failed");
+    if (this.browser.sub === this) this.browser.sub = null;
+    return true;
+  }
+}
+
+class FakeBrowser implements PushPlatform {
+  permit: "default" | "granted" | "denied" = "granted";
+  answer: "default" | "granted" | "denied" = "granted";
+  registered = false;
+  sub: FakeSub | null = null;
+  saysKey = true;
+  keys = true;
+  failUnsubscribe = false;
+  subscribeError: Error | null = null;
+  /** Holds each subscribe until the test lets it go. */
+  holdSubscribe: Promise<void> | null = null;
+  next = 1;
+  log: string[] = [];
+  asked = 0;
+  permission() {
+    return this.permit;
+  }
+  requestPermission() {
+    this.asked++;
+    this.log.push("ask");
+    this.permit = this.answer;
+    return Promise.resolve(this.answer);
+  }
+  async registration(): Promise<PushRegistration | null> {
+    return this.registered ? this.reg() : null;
+  }
+  async register(): Promise<PushRegistration> {
+    this.log.push("register");
+    this.registered = true;
+    return this.reg();
+  }
+  reg(): PushRegistration {
+    return {
+      subscription: async () => this.sub,
+      subscribe: async (key) => {
+        this.log.push(`subscribe ${bytesToBase64Url(key).slice(0, 4)}`);
+        if (this.holdSubscribe) await this.holdSubscribe;
+        if (this.subscribeError) throw this.subscribeError;
+        // Chrome refuses a new key over a live subscription.
+        if (this.sub && bytesToBase64Url(this.sub.made) !== bytesToBase64Url(key)) throw Object.assign(new Error("InvalidStateError"), { name: "InvalidStateError" });
+        this.sub ??= new FakeSub(this, `https://fcm.googleapis.com/fcm/send/e${this.next++}`, key);
+        return this.sub;
+      },
+      update: async () => void this.log.push("update"),
+      unregister: async () => {
+        this.log.push("unregister");
+        this.registered = false;
+        return true;
+      },
+    };
+  }
+}
+
+function setup(opts: { alerts?: ServerAlerts; on?: boolean } = {}) {
+  const browser = new FakeBrowser();
+  const calls: string[] = [];
+  const puts: { roomId: string; body: TurnAlertSubscription }[] = [];
+  const failing = new Map<string, RouteFailure>();
+  const state = { alerts: opts.alerts ?? ({ kind: "on", key: KEY_A } as ServerAlerts), on: opts.on ?? false, configFails: false };
+  const stored = new Map<string, string>();
+  const alerts = createTurnAlerts({
+    platform: browser,
+    server: {
+      config: async () => {
+        if (state.configFails) throw new Error("config failed");
+        return state.alerts;
+      },
+      put: async (roomId, body) => {
+        calls.push(`put ${roomId}`);
+        const why = failing.get(`put ${roomId}`);
+        if (why) throw new RouteError(why);
+        puts.push({ roomId, body });
+      },
+      remove: async (roomId) => {
+        calls.push(`delete ${roomId}`);
+        const why = failing.get(`delete ${roomId}`);
+        if (why) throw new RouteError(why);
+      },
+    },
+    keep: {
+      get: (key) => stored.get(key) ?? null,
+      set: (key, value) => (value === null ? stored.delete(key) : stored.set(key, value)),
+    },
+    setting: { get: () => state.on, set: (on) => void (state.on = on) },
+  });
+  const cleanup = () => JSON.parse(stored.get(CLEANUP_KEY) ?? "[]") as string[];
+  return { browser, calls, puts, failing, state, stored, alerts, cleanup };
+}
+
+describe("turning on", () => {
+  test("asks the browser before anything waits, registers, subscribes under the server's key and stores the row", async () => {
+    const s = setup();
+    const done = s.alerts.turnOn("ROOM0001", "player");
+    assert.equal(s.browser.asked, 1, "asked within the tap");
+    assert.deepEqual(await done, { kind: "on" });
+    assert.deepEqual(s.browser.log, ["ask", "register", `subscribe ${KEY_A.slice(0, 4)}`]);
+    assert.deepEqual(s.puts, [{ roomId: "ROOM0001", body: { endpoint: "https://fcm.googleapis.com/fcm/send/e1", keys: { p256dh: "P256DH", auth: "AUTH" } } }]);
+    assert.equal(s.stored.get(ENDPOINT_KEY), "https://fcm.googleapis.com/fcm/send/e1");
+    assert.equal(s.state.on, true);
+  });
+
+  test("permission refused or dismissed reads as blocked, and nothing registers", async () => {
+    for (const answer of ["denied", "default"] as const) {
+      const s = setup();
+      s.browser.answer = answer;
+      assert.deepEqual(await s.alerts.turnOn("ROOM0001", "player"), { kind: "refused", failure: "blocked" });
+      assert.deepEqual(s.browser.log, ["ask"]);
+      assert.equal(s.state.on, false);
+    }
+  });
+
+  test("a browser whose push fails is none, and one that refuses the subscribe is blocked", async () => {
+    const s = setup();
+    s.browser.subscribeError = Object.assign(new Error("push service error"), { name: "AbortError" });
+    assert.deepEqual(await s.alerts.turnOn("ROOM0001", "player"), { kind: "refused", failure: "none" });
+    s.browser.subscribeError = Object.assign(new Error("denied"), { name: "NotAllowedError" });
+    assert.deepEqual(await s.alerts.turnOn("ROOM0001", "player"), { kind: "refused", failure: "blocked" });
+    assert.equal(s.state.on, false);
+    assert.deepEqual(s.calls, []);
+  });
+
+  test("a browser that gives no keys is none", async () => {
+    const s = setup();
+    s.browser.keys = false;
+    assert.deepEqual(await s.alerts.turnOn("ROOM0001", "player"), { kind: "refused", failure: "none" });
+    assert.equal(s.browser.sub, null, "unsubscribed");
+  });
+
+  test("a PUT the server refuses says why, and unsubscribes, so the switch never reads off over a live subscription", async () => {
+    for (const [why, failure] of [
+      ["network", "network"],
+      ["service", "service"],
+      ["other", "failed"],
+      ["off", "failed"],
+    ] as const) {
+      const s = setup();
+      s.failing.set("put ROOM0001", why);
+      assert.deepEqual(await s.alerts.turnOn("ROOM0001", "player"), { kind: "refused", failure }, why);
+      assert.equal(s.browser.sub, null, why);
+      assert.equal(s.state.on, false);
+      assert.equal(s.stored.get(ENDPOINT_KEY), undefined);
+    }
+  });
+
+  test("a server that cannot be read, or sends no alerts, turns nothing on", async () => {
+    const unknown = setup({ alerts: { kind: "unknown" } });
+    assert.deepEqual(await unknown.alerts.turnOn("ROOM0001", "player"), { kind: "refused", failure: "network" });
+    const off = setup({ alerts: { kind: "off" } });
+    assert.deepEqual(await off.alerts.turnOn("ROOM0001", "player"), { kind: "refused", failure: "failed" });
+    for (const s of [unknown, off]) assert.equal(s.browser.registered, false);
+  });
+
+  test("in a DM's room it subscribes and stores no row, since a DM gets no alerts", async () => {
+    const s = setup();
+    assert.deepEqual(await s.alerts.turnOn("ROOM0001", "dm"), { kind: "on" });
+    assert.deepEqual(s.calls, []);
+    assert.ok(s.browser.sub);
+  });
+
+  test("a subscription under another key is unsubscribed first, and the new one replaces its endpoint", async () => {
+    const s = setup();
+    s.browser.sub = new FakeSub(s.browser, "https://fcm.googleapis.com/fcm/send/old", base64UrlToBytes(KEY_B));
+    assert.deepEqual(await s.alerts.turnOn("ROOM0001", "player"), { kind: "on" });
+    assert.deepEqual(s.browser.log.slice(2), ["unsubscribe https://fcm.googleapis.com/fcm/send/old", `subscribe ${KEY_A.slice(0, 4)}`]);
+    assert.equal(s.puts[0]!.body.replaces, "https://fcm.googleapis.com/fcm/send/old");
+  });
+});
+
+describe("turning off", () => {
+  test("reads off at once, then unsubscribes and sends DELETE for the room on screen", async () => {
+    const s = setup();
+    await s.alerts.turnOn("ROOM0001", "player");
+    const done = s.alerts.turnOff("ROOM0001", "player");
+    assert.equal(s.state.on, false, "off before anything waits");
+    assert.deepEqual(await done, { kind: "off" });
+    assert.equal(s.browser.sub, null);
+    assert.deepEqual(s.calls, ["put ROOM0001", "delete ROOM0001"]);
+    assert.equal(s.stored.get(ENDPOINT_KEY), undefined);
+    assert.deepEqual(s.cleanup(), []);
+  });
+
+  test("a DELETE that fails is kept and tried again at each room open until it goes", async () => {
+    const s = setup();
+    await s.alerts.turnOn("ROOM0001", "player");
+    s.failing.set("delete ROOM0001", "network");
+    await s.alerts.turnOff("ROOM0001", "player");
+    assert.deepEqual(s.cleanup(), ["ROOM0001"]);
+    await s.alerts.sync("ROOM0002");
+    assert.deepEqual(s.cleanup(), ["ROOM0001"], "still failing");
+    s.failing.delete("delete ROOM0001");
+    await s.alerts.sync("ROOM0002");
+    assert.deepEqual(s.cleanup(), []);
+    assert.deepEqual(s.calls.filter((c) => c === "delete ROOM0001").length, 3);
+  });
+
+  test("an unsubscribe that fails leaves the switch off, and the next room open unsubscribes and deletes", async () => {
+    const s = setup();
+    await s.alerts.turnOn("ROOM0001", "player");
+    s.browser.failUnsubscribe = true;
+    await s.alerts.turnOff("ROOM0001", "player");
+    assert.equal(s.state.on, false);
+    assert.ok(s.browser.sub, "still subscribed");
+    s.browser.failUnsubscribe = false;
+    await s.alerts.sync("ROOM0002");
+    assert.equal(s.browser.sub, null);
+    assert.ok(s.calls.includes("delete ROOM0002"), "the room open's DELETE");
+  });
+
+  test("with the switch off and nothing subscribed, a room open sends nothing", async () => {
+    const s = setup();
+    await s.alerts.sync("ROOM0001");
+    assert.deepEqual(s.calls, []);
+    assert.equal(s.browser.registered, false, "no worker is registered for a device that never turned alerts on");
+  });
+});
+
+describe("a room open's sync", () => {
+  test("with alerts on, updates the worker, renews a missing subscription and PUTs, with replaces the endpoint stored before", async () => {
+    const s = setup({ on: true });
+    s.browser.registered = true;
+    s.stored.set(ENDPOINT_KEY, "https://fcm.googleapis.com/fcm/send/gone");
+    assert.deepEqual(await s.alerts.sync("ROOM0002"), { kind: "synced" });
+    assert.ok(s.browser.log.includes("update"));
+    assert.deepEqual(s.puts, [{ roomId: "ROOM0002", body: { endpoint: "https://fcm.googleapis.com/fcm/send/e1", keys: { p256dh: "P256DH", auth: "AUTH" }, replaces: "https://fcm.googleapis.com/fcm/send/gone" } }]);
+    assert.equal(s.stored.get(ENDPOINT_KEY), "https://fcm.googleapis.com/fcm/send/e1");
+  });
+
+  test("two rooms enrolled and a renewed endpoint: the next room open's one PUT names the old endpoint, which the server rewrites in both", async () => {
+    const s = setup();
+    await s.alerts.turnOn("ROOM0001", "player");
+    await s.alerts.sync("ROOM0002");
+    assert.equal(s.puts[1]!.body.replaces, undefined, "the same endpoint replaces nothing");
+    // The push service hands the browser a new endpoint while no page runs.
+    s.browser.sub = new FakeSub(s.browser, "https://fcm.googleapis.com/fcm/send/renewed", base64UrlToBytes(KEY_A));
+    await s.alerts.sync("ROOM0001");
+    assert.deepEqual(s.puts[2], { roomId: "ROOM0001", body: { endpoint: "https://fcm.googleapis.com/fcm/send/renewed", keys: { p256dh: "P256DH", auth: "AUTH" }, replaces: "https://fcm.googleapis.com/fcm/send/e1" } });
+  });
+
+  test("after the server's key changed, unsubscribes the old subscription before subscribing under the new key, and PUTs with replaces", async () => {
+    const s = setup();
+    await s.alerts.turnOn("ROOM0001", "player");
+    s.state.alerts = { kind: "on", key: KEY_B };
+    s.browser.log = [];
+    await s.alerts.sync("ROOM0001");
+    assert.deepEqual(s.browser.log.filter((l) => l !== "update"), ["unsubscribe https://fcm.googleapis.com/fcm/send/e1", `subscribe ${KEY_B.slice(0, 4)}`]);
+    assert.deepEqual(s.puts[1]!.body, { endpoint: "https://fcm.googleapis.com/fcm/send/e2", keys: { p256dh: "P256DH", auth: "AUTH" }, replaces: "https://fcm.googleapis.com/fcm/send/e1" });
+    assert.equal(s.state.on, true);
+  });
+
+  test("a renewal under a new key the browser refuses without a tap turns the switch off with the server change's words", async () => {
+    const s = setup();
+    await s.alerts.turnOn("ROOM0001", "player");
+    s.state.alerts = { kind: "on", key: KEY_B };
+    s.browser.subscribeError = Object.assign(new Error("gesture"), { name: "NotAllowedError" });
+    assert.deepEqual(await s.alerts.sync("ROOM0001"), { kind: "stopped", failure: "keyChanged" });
+    assert.equal(s.state.on, false);
+  });
+
+  test("a missing subscription the browser will not renew turns the switch off with the plain failure", async () => {
+    const s = setup({ on: true });
+    s.browser.registered = true;
+    s.browser.subscribeError = new Error("refused");
+    assert.deepEqual(await s.alerts.sync("ROOM0001"), { kind: "stopped", failure: "failed" });
+    assert.equal(s.state.on, false);
+  });
+
+  test("a browser that does not say a subscription's key keeps it", async () => {
+    const s = setup();
+    await s.alerts.turnOn("ROOM0001", "player");
+    s.browser.saysKey = false;
+    s.state.alerts = { kind: "on", key: KEY_B };
+    s.browser.log = [];
+    await s.alerts.sync("ROOM0001");
+    assert.deepEqual(s.browser.log, ["update"]);
+  });
+
+  test("notifications blocked since: nothing renews", async () => {
+    const s = setup();
+    await s.alerts.turnOn("ROOM0001", "player");
+    s.browser.permit = "denied";
+    s.browser.sub = null;
+    s.calls.length = 0;
+    await s.alerts.sync("ROOM0001");
+    assert.deepEqual(s.calls, []);
+    assert.equal(s.browser.sub, null);
+  });
+
+  test("the server's switch off unsubscribes and unregisters the worker, and a read that failed changes nothing (4.8)", async () => {
+    const s = setup();
+    await s.alerts.turnOn("ROOM0001", "player");
+    s.state.alerts = { kind: "unknown" };
+    await s.alerts.sync("ROOM0001");
+    assert.ok(s.browser.sub && s.browser.registered, "a failed read is never off");
+    s.state.alerts = { kind: "off" };
+    await s.alerts.sync("ROOM0001");
+    assert.equal(s.browser.sub, null);
+    assert.equal(s.browser.registered, false);
+  });
+
+  test("a PUT that fails at a room open is tried again at the next", async () => {
+    const s = setup({ on: true });
+    s.browser.registered = true;
+    s.failing.set("put ROOM0001", "network");
+    await s.alerts.sync("ROOM0001");
+    s.failing.delete("put ROOM0001");
+    await s.alerts.sync("ROOM0001");
+    assert.deepEqual(s.calls, ["put ROOM0001", "put ROOM0001"]);
+    assert.equal(s.puts.length, 1);
+  });
+
+  test("a room in the cleanup list that this device opens again with alerts on is PUT, not deleted", async () => {
+    const s = setup();
+    await s.alerts.turnOn("ROOM0001", "player");
+    s.failing.set("delete ROOM0001", "network");
+    await s.alerts.forget("ROOM0001");
+    assert.deepEqual(s.cleanup(), ["ROOM0001"]);
+    await s.alerts.sync("ROOM0001");
+    assert.deepEqual(s.calls, ["put ROOM0001", "delete ROOM0001", "put ROOM0001"]);
+    assert.deepEqual(s.cleanup(), []);
+  });
+
+  test("a DELETE the server answers with turn alerts off is done", async () => {
+    const s = setup();
+    await s.alerts.turnOn("ROOM0001", "player");
+    s.failing.set("delete ROOM0001", "off");
+    await s.alerts.forget("ROOM0001");
+    assert.deepEqual(s.cleanup(), []);
+  });
+});
+
+describe("Leave room and Forget", () => {
+  test("drop the room's row while alerts are on, and send nothing while off", async () => {
+    const s = setup();
+    await s.alerts.forget("ROOM0001");
+    assert.deepEqual(s.calls, []);
+    await s.alerts.turnOn("ROOM0001", "player");
+    await s.alerts.forget("ROOM0001");
+    assert.deepEqual(s.calls, ["put ROOM0001", "delete ROOM0001"]);
+    assert.equal(s.state.on, true, "the switch is the device's, for its other rooms");
+  });
+});
+
+describe("one call at a time, the newest winning (D-261128-268)", () => {
+  test("calls made together: only the newest runs", async () => {
+    const s = setup();
+    const results = await Promise.all([s.alerts.sync("ROOM0001"), s.alerts.turnOff("ROOM0001", "player"), s.alerts.turnOn("ROOM0001", "player")]);
+    assert.deepEqual(results, [{ kind: "superseded" }, { kind: "superseded" }, { kind: "on" }]);
+    assert.equal(s.state.on, true);
+    assert.ok(s.browser.sub);
+  });
+
+  test("off while turning on waits for it, then wins: the switch ends off and the subscription gone", async () => {
+    const s = setup();
+    let release!: () => void;
+    s.browser.holdSubscribe = new Promise((resolve) => (release = resolve));
+    const on = s.alerts.turnOn("ROOM0001", "player");
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    const off = s.alerts.turnOff("ROOM0001", "player");
+    release();
+    assert.deepEqual(await on, { kind: "on" });
+    assert.deepEqual(await off, { kind: "off" });
+    assert.equal(s.state.on, false);
+    assert.equal(s.browser.sub, null);
+    assert.deepEqual(s.calls, ["put ROOM0001", "delete ROOM0001"]);
+  });
+
+  test("a call that throws lets the next one run", async () => {
+    const s = setup();
+    s.state.configFails = true;
+    await assert.rejects(s.alerts.sync("ROOM0001"));
+    s.state.configFails = false;
+    assert.deepEqual(await s.alerts.turnOn("ROOM0001", "player"), { kind: "on" });
+  });
+});
+
+test("base64url round trips 65 bytes without padding", () => {
+  const bytes = new Uint8Array(65).map((_, i) => (i * 37) & 255);
+  const text = bytesToBase64Url(bytes);
+  assert.match(text, /^[A-Za-z0-9_-]{87}$/);
+  assert.deepEqual(base64UrlToBytes(text), bytes);
+});

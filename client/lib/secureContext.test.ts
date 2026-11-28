@@ -12,7 +12,7 @@ import { test } from "node:test";
  * fallback, or only names it in a comment.
  */
 const API =
-  /navigator\.(clipboard|share|canShare|wakeLock|locks|keyboard)\b|"(wakeLock|locks|keyboard)" in navigator|crypto\.(randomUUID|subtle)\b|"randomUUID" in crypto|\bserviceWorker\b|\baudioWorklet\b|\bshowSaveFilePicker\b/g;
+  /navigator\.(clipboard|share|canShare|wakeLock|locks|keyboard)\b|"(wakeLock|locks|keyboard)" in navigator|crypto\.(randomUUID|subtle)\b|"randomUUID" in crypto|\bserviceWorker\b|\bPushManager\b|\bNotification\b|\baudioWorklet\b|\bshowSaveFilePicker\b/g;
 
 const GUARDED: Record<string, string> = {
   "client/lib/clipboard.ts": "the only writer, with an execCommand fallback",
@@ -28,6 +28,9 @@ const GUARDED: Record<string, string> = {
   "client/lib/fullscreen.ts": "navigator.keyboard is checked before use",
   "client/features/sound/engine/engine.ts": "checks randomUUID in crypto and has a fallback",
   "shared/ids.ts": "comment only",
+  "client/features/turnAlerts/support.ts": "checks serviceWorker in navigator and typeof PushManager and Notification before reading them",
+  "client/features/turnAlerts/browser.ts": "checks serviceWorker in navigator and typeof Notification before each use, and support.ts keeps the switch off without them",
+  "client/features/turnAlerts/useTurnAlerts.ts": "checks serviceWorker in navigator before closing a notification or listening to the worker",
 };
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
@@ -56,7 +59,9 @@ test("secure-context APIs are used only in listed, guarded files", () => {
 });
 
 test("the scan finds what it should", () => {
-  for (const sample of ["navigator.clipboard.writeText(x)", "navigator.share({})", 'if ("locks" in navigator)', "crypto.randomUUID()", "crypto.subtle.digest()", "navigator.serviceWorker.register()", "showSaveFilePicker()"]) {
+  for (const sample of ["navigator.clipboard.writeText(x)", "navigator.share({})", 'if ("locks" in navigator)', "crypto.randomUUID()", "crypto.subtle.digest()", "navigator.serviceWorker.register()", "typeof PushManager", "Notification.requestPermission()", "showSaveFilePicker()"]) {
     assert.ok(sample.match(API), sample);
   }
+  // A plural is a word of the UI, as "Settings, Notifications, RaccoonVTT" in the turn alert words, never the API.
+  assert.equal("in Settings, Notifications".match(API), null);
 });

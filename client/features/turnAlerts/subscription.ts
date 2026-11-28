@@ -1,0 +1,341 @@
+import type { TurnAlertSubscription } from "../../lib/api.ts";
+import type { ServerAlerts } from "./server.ts";
+import type { TurnAlertsFailure } from "./words.ts";
+
+/*
+ * This browser's push subscription for turn alerts
+ * (docs/design/design-v1-turn-alerts.md 4.2, 4.8 and 4.9, D-261128-264,
+ * 268, 275): turning on from the switch's tap, turning off, and the sync at
+ * each room open that renews, mends and cleans up. One subscription serves
+ * every room the device plays in, and the server keeps a row per room.
+ *
+ * The browser and the server are passed in (`TurnAlertsDeps`), so the unit
+ * tests drive every path. browser.ts binds the real ones.
+ */
+
+/** The endpoint this device last stored on the server, sent as `replaces` once the browser's endpoint changes. */
+export const ENDPOINT_KEY = "raccoon.turnAlerts.endpoint";
+/** The rooms whose DELETE failed, as a JSON list, retried at each room open (D-261128-268). */
+export const CLEANUP_KEY = "raccoon.turnAlerts.cleanup";
+
+export type PushSub = {
+  readonly endpoint: string;
+  /** The server key the subscription was made under, or null where the browser does not say. */
+  key(): Uint8Array | null;
+  /** The endpoint and keys in base64url, or null when the browser gives no keys. */
+  json(): TurnAlertSubscription | null;
+  unsubscribe(): Promise<boolean>;
+};
+
+export type PushRegistration = {
+  subscription(): Promise<PushSub | null>;
+  subscribe(key: Uint8Array): Promise<PushSub>;
+  update(): Promise<void>;
+  unregister(): Promise<boolean>;
+};
+
+export type PushPlatform = {
+  permission(): "default" | "granted" | "denied" | null;
+  requestPermission(): Promise<"default" | "granted" | "denied">;
+  /** The worker's registration at the root scope, or null with none. */
+  registration(): Promise<PushRegistration | null>;
+  /** Registers public/sw.js at the root scope and waits for it to be active. */
+  register(): Promise<PushRegistration>;
+};
+
+/** Why a route call failed, as the server's answer says. */
+export type RouteFailure = "network" | "service" | "off" | "other";
+
+export class RouteError extends Error {
+  readonly why: RouteFailure;
+  constructor(why: RouteFailure) {
+    super(`turn alerts route failed: ${why}`);
+    this.why = why;
+  }
+}
+
+export type AlertsServer = {
+  config(): Promise<ServerAlerts>;
+  /** Rejects with a RouteError. */
+  put(roomId: string, subscription: TurnAlertSubscription): Promise<void>;
+  /** Rejects with a RouteError. */
+  remove(roomId: string): Promise<void>;
+};
+
+export type Keep = { get(key: string): string | null; set(key: string, value: string | null): void };
+
+export type TurnAlertsDeps = {
+  platform: PushPlatform;
+  server: AlertsServer;
+  keep: Keep;
+  /** This device's switch (features/device/settings.ts). */
+  setting: { get(): boolean; set(on: boolean): void };
+};
+
+/**
+ * What a call ended in. `refused` leaves the switch off and says why.
+ * `stopped` is a sync that found it could not renew and turned the switch
+ * off. `superseded` is a call a newer one took the place of before it ran.
+ */
+export type Outcome = { kind: "on" } | { kind: "off" } | { kind: "refused"; failure: TurnAlertsFailure } | { kind: "stopped"; failure: TurnAlertsFailure } | { kind: "synced" } | { kind: "superseded" };
+
+export type Role = "dm" | "player";
+
+export type TurnAlerts = {
+  /** From the switch's tap. It asks the browser's permission before anything waits, while the tap still counts. */
+  turnOn(roomId: string, role: Role): Promise<Outcome>;
+  /** The switch reads off at once, whatever the cleanup after it meets. */
+  turnOff(roomId: string, role: Role): Promise<Outcome>;
+  /** At a player's room open. */
+  sync(roomId: string): Promise<Outcome>;
+  /** Leave room and Forget: drops this device's row for the room, so a player who left the table is not buzzed. */
+  forget(roomId: string): Promise<void>;
+};
+
+export function base64UrlToBytes(text: string): Uint8Array<ArrayBuffer> {
+  const plain = atob(text.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(text.length / 4) * 4, "="));
+  const out = new Uint8Array(plain.length);
+  for (let i = 0; i < plain.length; i++) out[i] = plain.charCodeAt(i);
+  return out;
+}
+
+export function bytesToBase64Url(bytes: Uint8Array): string {
+  let plain = "";
+  for (const b of bytes) plain += String.fromCharCode(b);
+  return btoa(plain).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
+  return a.length === b.length && a.every((v, i) => v === b[i]);
+}
+
+/** A browser that does not say which key a subscription has is taken at its word: the server's 403 mends it at the next renewal. */
+function underKey(sub: PushSub, key: Uint8Array): boolean {
+  const has = sub.key();
+  return has === null || sameBytes(has, key);
+}
+
+/** A permission refusal in a subscribe, which the browser throws as NotAllowedError. */
+function notAllowed(err: unknown): boolean {
+  return typeof err === "object" && err !== null && (err as { name?: unknown }).name === "NotAllowedError";
+}
+
+export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
+  const { platform, server, keep, setting } = deps;
+
+  const cleanup = (): string[] => {
+    try {
+      const list: unknown = JSON.parse(keep.get(CLEANUP_KEY) ?? "[]");
+      return Array.isArray(list) ? list.filter((id): id is string => typeof id === "string").slice(0, 100) : [];
+    } catch {
+      return [];
+    }
+  };
+  const setCleanup = (rooms: readonly string[]) => keep.set(CLEANUP_KEY, rooms.length === 0 ? null : JSON.stringify([...new Set(rooms)]));
+  const addCleanup = (roomId: string) => setCleanup([...cleanup().filter((id) => id !== roomId), roomId]);
+  const dropCleanup = (roomId: string) => setCleanup(cleanup().filter((id) => id !== roomId));
+
+  /** One DELETE, kept for the next room open when it fails. A server that sends no alerts holds no rows, so its 404 is done too. */
+  async function remove(roomId: string): Promise<boolean> {
+    try {
+      await server.remove(roomId);
+      dropCleanup(roomId);
+      return true;
+    } catch (err) {
+      if (err instanceof RouteError && err.why === "off") {
+        dropCleanup(roomId);
+        return true;
+      }
+      addCleanup(roomId);
+      return false;
+    }
+  }
+
+  /** Unsubscribes what the browser holds, forgetting the stored endpoint once it is gone. A failure leaves it for the next sync, which finds it again. */
+  async function unsubscribe(reg: PushRegistration | null): Promise<boolean> {
+    if (!reg) return false;
+    let sub: PushSub | null;
+    try {
+      sub = await reg.subscription();
+    } catch {
+      return false;
+    }
+    if (!sub) return false;
+    try {
+      await sub.unsubscribe();
+      keep.set(ENDPOINT_KEY, null);
+    } catch {
+      // Found again at the next room open, while the switch is off.
+    }
+    return true;
+  }
+
+  async function registration(): Promise<PushRegistration | null> {
+    try {
+      return await platform.registration();
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * The subscription under the server's key: the one the browser holds, or
+   * a new one, after unsubscribing one under another key, since Chrome
+   * refuses a new key over a live subscription. `dropped.old` is the
+   * endpoint so dropped, which the server's rows still hold, set before the
+   * new subscribe so a refusal still knows the key changed.
+   */
+  async function subscribed(reg: PushRegistration, key: Uint8Array, dropped: { old: string | null }): Promise<PushSub> {
+    let sub = await reg.subscription();
+    if (sub && !underKey(sub, key)) {
+      dropped.old = sub.endpoint;
+      await sub.unsubscribe();
+      sub = null;
+    }
+    return sub ?? (await reg.subscribe(key));
+  }
+
+  /** The body of a PUT, with `replaces` the endpoint the server's rows hold when it is not this one (D-261128-275). */
+  function body(sub: PushSub, old: string | null): TurnAlertSubscription | null {
+    const json = sub.json();
+    if (!json) return null;
+    const stored = keep.get(ENDPOINT_KEY);
+    const replaces = [stored, old].find((e): e is string => typeof e === "string" && e !== "" && e !== json.endpoint);
+    return { endpoint: json.endpoint, keys: { p256dh: json.keys.p256dh, auth: json.keys.auth }, ...(replaces ? { replaces } : {}) };
+  }
+
+  async function put(roomId: string, subscription: TurnAlertSubscription): Promise<void> {
+    await server.put(roomId, subscription);
+    keep.set(ENDPOINT_KEY, subscription.endpoint);
+    dropCleanup(roomId);
+  }
+
+  /*
+   * Each call one at a time, the newest winning (D-261128-268): a call
+   * waits for the one before it, and a call that a newer one followed
+   * before its turn came does not run, since the newer one decides.
+   */
+  let chain: Promise<unknown> = Promise.resolve();
+  let newest = 0;
+  function serial(work: () => Promise<Outcome>): Promise<Outcome> {
+    const n = ++newest;
+    const run = chain.then(() => (n === newest ? work() : ({ kind: "superseded" } as const)));
+    chain = run.catch(() => undefined);
+    return run;
+  }
+
+  async function on(roomId: string, role: Role, permission: Promise<"default" | "granted" | "denied">): Promise<Outcome> {
+    let granted: "default" | "granted" | "denied";
+    try {
+      granted = await permission;
+    } catch {
+      granted = "denied";
+    }
+    if (granted !== "granted") return { kind: "refused", failure: "blocked" };
+    const alerts = await server.config();
+    if (alerts.kind === "off") return { kind: "refused", failure: "failed" };
+    if (alerts.kind === "unknown") return { kind: "refused", failure: "network" };
+    const dropped = { old: null as string | null };
+    let sub: PushSub;
+    try {
+      sub = await subscribed(await platform.register(), base64UrlToBytes(alerts.key), dropped);
+    } catch (err) {
+      // Brave with Google's push off, and a browser whose push service is down, fail here with an AbortError.
+      return { kind: "refused", failure: notAllowed(err) ? "blocked" : "none" };
+    }
+    const subscription = body(sub, dropped.old);
+    if (!subscription) {
+      await sub.unsubscribe().catch(() => false);
+      return { kind: "refused", failure: "none" };
+    }
+    // A DM gets no alerts (D-261128-233), so a DM's room stores nothing. The rooms this device plays in store their row as each opens.
+    if (role === "player") {
+      try {
+        await put(roomId, subscription);
+      } catch (err) {
+        const why = err instanceof RouteError ? err.why : "other";
+        // Left subscribed, the switch would read off over a live subscription. The next sync would drop it, but the browser should not wait for one.
+        await sub.unsubscribe().then(() => keep.set(ENDPOINT_KEY, null), () => undefined);
+        return { kind: "refused", failure: why === "network" ? "network" : why === "service" ? "service" : "failed" };
+      }
+    }
+    setting.set(true);
+    return { kind: "on" };
+  }
+
+  async function off(roomId: string, role: Role): Promise<Outcome> {
+    // Again here, since a turning on that this call waited for may have ended on.
+    setting.set(false);
+    await unsubscribe(await registration());
+    if (role === "player") await remove(roomId);
+    return { kind: "off" };
+  }
+
+  async function sync(roomId: string): Promise<Outcome> {
+    const alerts = await server.config();
+    if (alerts.kind === "unknown") return { kind: "synced" };
+    if (alerts.kind === "off") {
+      // The server owner turned the switch off: each device drops its subscription and the worker at its next visit (4.8).
+      const reg = await registration();
+      if (reg) {
+        await unsubscribe(reg);
+        await reg.unregister().catch(() => false);
+      }
+      return { kind: "synced" };
+    }
+    const on = setting.get();
+    for (const id of cleanup()) if (!(on && id === roomId)) await remove(id);
+    if (!on) {
+      if (await unsubscribe(await registration())) await remove(roomId);
+      return { kind: "synced" };
+    }
+    // Blocked since it was turned on: the group says so, and nothing can renew until it is allowed again.
+    if (platform.permission() !== "granted") return { kind: "synced" };
+    let reg: PushRegistration;
+    try {
+      reg = (await platform.registration()) ?? (await platform.register());
+    } catch {
+      return { kind: "synced" };
+    }
+    // A changed sw.js installs and takes over at once (4.8). Its failure changes nothing here.
+    void reg.update().catch(() => undefined);
+    const dropped = { old: null as string | null };
+    let sub: PushSub;
+    try {
+      sub = await subscribed(reg, base64UrlToBytes(alerts.key), dropped);
+    } catch {
+      // Without a tap a browser may refuse a new subscription, and after a key change the old one is gone already, so only a tap mends it.
+      setting.set(false);
+      return { kind: "stopped", failure: dropped.old !== null ? "keyChanged" : "failed" };
+    }
+    const subscription = body(sub, dropped.old);
+    if (!subscription) return { kind: "synced" };
+    try {
+      await put(roomId, subscription);
+    } catch {
+      // Tried again at the next room open.
+    }
+    return { kind: "synced" };
+  }
+
+  return {
+    turnOn(roomId, role) {
+      // Before anything waits, so the browser still counts the tap (Safari asks for one).
+      const permission = platform.requestPermission();
+      return serial(() => on(roomId, role, permission));
+    },
+    turnOff(roomId, role) {
+      setting.set(false);
+      // Kept until its DELETE goes, so a newer call that takes this one's place still cleans up after it.
+      if (role === "player") addCleanup(roomId);
+      return serial(() => off(roomId, role));
+    },
+    sync(roomId) {
+      return serial(() => sync(roomId));
+    },
+    async forget(roomId) {
+      if (!setting.get()) return;
+      await remove(roomId);
+    },
+  };
+}

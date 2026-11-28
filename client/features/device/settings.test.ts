@@ -388,3 +388,17 @@ test("the map size asks for the touch screen query once a page and reads it as i
     delete g.screen;
   }
 });
+
+test("turn alerts are off until a tap turns them on, kept as on or off, and anything else reads as off (docs/design/design-v1-turn-alerts.md 4.9)", async () => {
+  reset({ writes: true, reads: true });
+  const s = await loadPage();
+  assert.equal(s.turnAlertsOn(), false);
+  assert.equal(s.TURN_ALERTS_KEY, "raccoon.turnAlerts");
+  for (const raw of [null, "", "On", "true", "1", "off"]) assert.equal(s.parseTurnAlerts(raw), false, String(raw));
+  assert.equal(s.parseTurnAlerts("on"), true);
+  s.setTurnAlertsOn(true);
+  assert.equal(stored.get("raccoon.turnAlerts"), "on");
+  assert.equal((await loadPage()).turnAlertsOn(), true);
+  s.setTurnAlertsOn(false);
+  assert.equal(stored.get("raccoon.turnAlerts"), "off");
+});

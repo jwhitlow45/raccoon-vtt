@@ -536,3 +536,23 @@ const tabRowSetting = setting<TabRow>(TAB_ROW_KEY, parseTabRow, (row) => JSON.st
 export const tabRow = tabRowSetting.get;
 export const setTabRow = tabRowSetting.set;
 export const useTabRow = tabRowSetting.use;
+
+// ---------------------------------------------------------------- turn alerts
+
+/**
+ * "Alert me on my turn" (docs/design/design-v1-turn-alerts.md 1 and 4.9):
+ * one switch for every room this device plays in, off by default. On means
+ * a tap turned it on and the browser agreed. Whether the browser still
+ * agrees is features/turnAlerts/support.ts's to say.
+ */
+export const TURN_ALERTS_KEY = "raccoon.turnAlerts";
+
+export function parseTurnAlerts(raw: string | null): boolean {
+  return raw === "on";
+}
+
+const turnAlertsSetting = setting(TURN_ALERTS_KEY, parseTurnAlerts, (on) => (on ? "on" : "off"));
+
+export const turnAlertsOn = turnAlertsSetting.get;
+export const setTurnAlertsOn = turnAlertsSetting.set;
+export const useTurnAlertsOn = turnAlertsSetting.use;
