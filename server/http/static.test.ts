@@ -15,6 +15,7 @@ describe("the built SPA", () => {
     await mkdir(join(dist, "game-icons", "82d94881", "lorc"), { recursive: true });
     await writeFile(join(dist, "index.html"), "<!doctype html><title>RaccoonVTT</title>");
     await writeFile(join(dist, "app.js"), "export {};");
+    await writeFile(join(dist, "sw.js"), "self.addEventListener('install', () => self.skipWaiting());");
     await writeFile(join(dist, "game-icons", "82d94881", "lorc", "wolf-head.svg"), '<svg xmlns="http://www.w3.org/2000/svg"/>');
     await writeFile(join(dist, "game-icons", "82d94881", "index.json"), "{}");
     await mkdir(join(dist, "fonts"));
@@ -63,6 +64,15 @@ describe("the built SPA", () => {
     assert.equal(res.statusCode, 200);
     assert.match(res.body, /RaccoonVTT/);
     assert.notEqual(res.headers["cache-control"], IMMUTABLE);
+  });
+
+  test("the service worker is asked for each time, so a changed one installs at the next room open (docs/design/design-v1-turn-alerts.md 4.8)", async () => {
+    const res = await app.inject({ method: "GET", url: "/sw.js" });
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.headers["cache-control"], "no-cache");
+    assert.match(String(res.headers["content-type"]), /javascript/);
+    const page = await app.inject({ method: "GET", url: "/app.js" });
+    assert.notEqual(page.headers["cache-control"], "no-cache", "only the worker");
   });
 
   test("other files keep the default revalidation", async () => {

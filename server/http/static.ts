@@ -53,6 +53,9 @@ export async function registerStatic(app: FastifyInstance, dist: string): Promis
     globIgnore: ["game-icons/**", "starter/**"],
     setHeaders(reply, path) {
       if (FONT_FILE.test(path) || BUILD_FILE.test(path)) reply.header("cache-control", IMMUTABLE);
+      // The service worker keeps no name of its own build, so Cloudflare and the browser ask for it each time
+      // (docs/design/design-v1-turn-alerts.md 4.8).
+      if (path === join(dist, "sw.js")) reply.header("cache-control", "no-cache");
     },
   });
   await app.register(fastifyStatic, {
