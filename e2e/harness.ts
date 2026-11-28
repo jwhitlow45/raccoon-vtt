@@ -1,5 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { createDecipheriv, createECDH, createHmac, randomUUID, webcrypto } from "node:crypto";
+import { createServer, type Server as HttpServer } from "node:http";
 import { uuidv7 } from "#shared/ids.ts";
 import { existsSync, mkdirSync, readdirSync } from "node:fs";
 import path from "node:path";
@@ -30,6 +31,12 @@ export type ServerOptions = {
    * app in local mode on `host`, with a test key and no PUBLIC_ORIGIN.
    */
   local?: { host: "127.0.0.1" | "0.0.0.0" };
+  /**
+   * The TURN_ALERTS switch (docs/design/design-v1-turn-alerts.md 4.3), with
+   * its pushes sent to a fake push service on loopback (FakePush) through
+   * TURN_ALERTS_FAKE_PUSH. Left out, the switch is off whatever the shell says.
+   */
+  turnAlerts?: { fakePush: string };
 };
 
 /** A fixed 32-byte test key, base64, for local mode, which requires one. */
@@ -62,6 +69,9 @@ export async function startServer(opts: ServerOptions): Promise<Server> {
     ROOMS_PER_IP_PER_DAY: "1000",
     ROOMS_PER_DAY: "1000",
   };
+  delete env.TURN_ALERTS;
+  delete env.TURN_ALERTS_FAKE_PUSH;
+  if (opts.turnAlerts) Object.assign(env, { TURN_ALERTS: "1", TURN_ALERTS_FAKE_PUSH: opts.turnAlerts.fakePush });
   if (opts.local) {
     Object.assign(env, { NODE_ENV: "production", RACCOON_MODE: "local", HOST: opts.local.host, ROOM_SECRET_KEY: LOCAL_TEST_KEY });
     // Local mode refuses these, so a value from the shell must not reach it.
@@ -1115,4 +1125,142 @@ export function namedId(name: string): string {
     namedIds.set(name, id);
   }
   return id;
+}
+
+// ---------------------------------------------------------------- the fake push service
+
+/** A push the fake push service took, as the server sent it. */
+export type FakePushed = { path: string; headers: Record<string, string>; body: Buffer; at: number };
+
+/** A subscription the page made, whose private key lets the test read what was sent to it. */
+export type FakeSubscription = { endpoint: string; privateJwk: webcrypto.JsonWebKey; auth: string };
+
+const b64url = (text: string) => Buffer.from(text, "base64url");
+const hmac = (key: Buffer, data: Buffer) => createHmac("sha256", key).update(data).digest();
+
+/**
+ * RFC 8291's aes128gcm decryption, written for the test alone so it never
+ * shares a mistake with the server's encryption (docs/design/design-v1-turn-alerts.md
+ * 4.4): the header's salt, record size and the server's ephemeral key, the
+ * ECDH secret with the subscription's private key, the two HKDF steps, then
+ * AES-128-GCM, and the padding after the 0x02 delimiter taken off.
+ */
+export function decryptPush(body: Buffer, sub: FakeSubscription): { payload: string; recordSize: number; paddedTo: number } {
+  const salt = body.subarray(0, 16);
+  const recordSize = body.readUInt32BE(16);
+  const idlen = body[20]!;
+  const serverKey = body.subarray(21, 21 + idlen);
+  const sealed = body.subarray(21 + idlen);
+  const ecdh = createECDH("prime256v1");
+  ecdh.setPrivateKey(b64url(sub.privateJwk.d!));
+  const ownKey = ecdh.getPublicKey();
+  const secret = ecdh.computeSecret(serverKey);
+  const prkKey = hmac(b64url(sub.auth), secret);
+  const ikm = hmac(prkKey, Buffer.concat([Buffer.from("WebPush: info\0"), ownKey, serverKey, Buffer.from([1])]));
+  const prk = hmac(salt, ikm);
+  const cek = hmac(prk, Buffer.from("Content-Encoding: aes128gcm\0\x01")).subarray(0, 16);
+  const nonce = hmac(prk, Buffer.from("Content-Encoding: nonce\0\x01")).subarray(0, 12);
+  const decipher = createDecipheriv("aes-128-gcm", cek, nonce);
+  decipher.setAuthTag(sealed.subarray(-16));
+  const plain = Buffer.concat([decipher.update(sealed.subarray(0, -16)), decipher.final()]);
+  let end = plain.length - 1;
+  while (end >= 0 && plain[end] === 0) end--;
+  assert.equal(plain[end], 2, "the record ends with the last record's delimiter before its padding");
+  return { payload: plain.subarray(0, end).toString("utf8"), recordSize, paddedTo: plain.length };
+}
+
+/**
+ * The fake push service the server reaches through TURN_ALERTS_FAKE_PUSH: an
+ * HTTP server on loopback that takes each push at the endpoint's own path,
+ * checks its headers and its VAPID token, a JWT signed with ES256 that it
+ * verifies with WebCrypto against the key the header names, and answers
+ * `status`. Each push it could not accept adds a problem, which a test
+ * expects none of.
+ */
+export class FakePush {
+  readonly origin: string;
+  readonly pushes: FakePushed[] = [];
+  readonly problems: string[] = [];
+  /** What the next pushes are answered. */
+  status = 201;
+  /** The server's public origin, which every token's `sub` names. */
+  sub: string | null = null;
+  private readonly subscriptions = new Map<string, FakeSubscription>();
+  private readonly server: HttpServer;
+
+  private constructor(server: HttpServer, origin: string) {
+    this.server = server;
+    this.origin = origin;
+  }
+
+  static async start(port: number): Promise<FakePush> {
+    const server = createServer();
+    await new Promise<void>((resolve, reject) => {
+      server.once("error", reject);
+      server.listen(port, "127.0.0.1", () => resolve());
+    });
+    const fake = new FakePush(server, `http://127.0.0.1:${port}`);
+    server.on("request", (req, res) => {
+      const chunks: Buffer[] = [];
+      req.on("data", (c: Buffer) => chunks.push(c));
+      req.on("end", () => {
+        const headers: Record<string, string> = {};
+        for (const [k, v] of Object.entries(req.headers)) headers[k] = String(v);
+        const push: FakePushed = { path: req.url ?? "", headers, body: Buffer.concat(chunks), at: Date.now() };
+        void fake.check(req.method ?? "", push).then(() => {
+          fake.pushes.push(push);
+          res.writeHead(fake.status).end();
+        });
+      });
+    });
+    return fake;
+  }
+
+  /** A subscription the page made, so pushes to its endpoint can be read. */
+  expect(sub: FakeSubscription): void {
+    this.subscriptions.set(new URL(sub.endpoint).pathname, sub);
+  }
+
+  /** The pushes sent to one endpoint. */
+  to(endpoint: string): FakePushed[] {
+    const path = new URL(endpoint).pathname;
+    return this.pushes.filter((p) => p.path === path);
+  }
+
+  /** What a push to a subscription the page made said. */
+  read(push: FakePushed): ReturnType<typeof decryptPush> {
+    const sub = this.subscriptions.get(push.path);
+    assert.ok(sub, `no subscription for ${push.path}`);
+    return decryptPush(push.body, sub);
+  }
+
+  private async check(method: string, push: FakePushed): Promise<void> {
+    const problem = (text: string) => this.problems.push(`${push.path}: ${text}`);
+    if (method !== "POST") problem(`method ${method}`);
+    const h = push.headers;
+    if (h["content-encoding"] !== "aes128gcm") problem(`content-encoding ${h["content-encoding"]}`);
+    if (h.ttl !== "600") problem(`ttl ${h.ttl}`);
+    if (h.urgency !== "high") problem(`urgency ${h.urgency}`);
+    if (!/^[A-Za-z0-9_-]{22}$/.test(h.topic ?? "")) problem(`topic ${h.topic}`);
+    const auth = /^vapid t=([^,\s]+), k=([A-Za-z0-9_-]+)$/.exec(h.authorization ?? "");
+    if (!auth) return void problem(`authorization ${h.authorization}`);
+    const [header, claims, signature] = auth[1]!.split(".");
+    if (!header || !claims || !signature) return void problem("a token without three parts");
+    if (b64url(header).toString("utf8") !== '{"typ":"JWT","alg":"ES256"}') problem(`token header ${b64url(header).toString("utf8")}`);
+    const c = JSON.parse(b64url(claims).toString("utf8")) as { aud?: string; exp?: number; sub?: string };
+    const sub = this.subscriptions.get(push.path);
+    if (sub && c.aud !== new URL(sub.endpoint).origin) problem(`aud ${c.aud}`);
+    const now = Date.now() / 1000;
+    if (typeof c.exp !== "number" || c.exp <= now || c.exp > now + 24 * 3600) problem(`exp ${c.exp}`);
+    if (this.sub !== null && c.sub !== this.sub) problem(`sub ${c.sub}`);
+    const sig = b64url(signature);
+    if (sig.length !== 64) problem(`a ${sig.length}-byte signature`);
+    const key = await webcrypto.subtle.importKey("raw", b64url(auth[2]!), { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
+    const ok = await webcrypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, key, sig, Buffer.from(`${header}.${claims}`));
+    if (!ok) problem("a token whose signature does not verify");
+  }
+
+  close(): Promise<void> {
+    return new Promise((resolve) => this.server.close(() => resolve()));
+  }
 }

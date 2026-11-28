@@ -7806,7 +7806,22 @@ export function panelGroupTests(): void {
     withinSnapshotBudget("pg-a");
   });
 
-  test(`pg-b. the DM panel with a join request over its folded groups and every group open, This device folded and open, its Features page folded and open and its Weather section holding its way back, dark and light, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, within ${LIMIT_PX} px`, async () => {
+  /**
+   * The server's answer as one with turn alerts on (docs/design/design-v1-turn-alerts.md 1), so This device holds its Turn alerts
+   * group (D-261128-232) whatever the sweep's server runs with. Its key is never used: a DM's device stores no row.
+   */
+  const offeringTurnAlerts = new WeakSet<Page>();
+  async function offerTurnAlerts(page: Page): Promise<void> {
+    if (offeringTurnAlerts.has(page)) return;
+    offeringTurnAlerts.add(page);
+    await page.route("**/api/config", async (route) => {
+      const res = await route.fetch();
+      const config = (await res.json()) as Record<string, unknown>;
+      await route.fulfill({ response: res, json: { ...config, turnAlerts: config.turnAlerts ?? { key: `B${"A".repeat(86)}` } } });
+    });
+  }
+
+  test(`pg-b. the DM panel with a join request over its folded groups and every group open, This device folded and open, its Turn alerts group with the DM's help and then blocked, its Features page folded and open and its Weather section holding its way back, dark and light, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, within ${LIMIT_PX} px`, async () => {
     await newDmSession();
     const lines: string[] = [];
     const headers = { Origin: server.origin };
@@ -7822,6 +7837,7 @@ export function panelGroupTests(): void {
         const sweep = new Sweep(`pg-${atName(at)}`);
         const page = await dmPageFor(at.size);
         page.setDefaultTimeout(10_000);
+        await offerTurnAlerts(page);
         await forgetFolds(page);
         await openAt(page, at.size, at.scale, { "rvtt.theme": "dark" });
         await waitFor("the DM's snapshot", () => dmSocket.state);
@@ -7849,7 +7865,21 @@ export function panelGroupTests(): void {
           // Rolls opens with the rest: its dice set's tiles share one border and padding, the die in the flow (docs/design/design-v1-polish-pass.md 3.6).
           await setFolds(menu, true);
           await menu.locator("[data-dice-set]").first().waitFor();
+          await menu.getByText("As the DM you get no alerts here. They come in rooms where you play.", { exact: false }).waitFor();
           await groups(sweep, page, "pg-device-open", menu);
+          // ta-a: Turn alerts with notifications blocked for the site, the longest line under its switch, in the warning color, and its folded word (section 1).
+          await page.evaluate(() => {
+            const win = globalThis as unknown as { Notification: object; document: { dispatchEvent(e: unknown): void }; Event: new (type: string) => unknown };
+            Object.defineProperty(win.Notification, "permission", { configurable: true, get: () => "denied" });
+            win.document.dispatchEvent(new win.Event("visibilitychange"));
+          });
+          await menu.locator("[data-turn-alerts-line]").waitFor();
+          await groups(sweep, page, "pg-device-turn-alerts-blocked", menu);
+          await shots.take(page, `alignment-${sweep.at}-pg-device-turn-alerts-blocked`);
+          await setFolds(menu, false);
+          await menu.locator("[data-group-fold]").filter({ hasText: "Turn alerts" }).getByText("Blocked", { exact: true }).waitFor();
+          await groups(sweep, page, "pg-device-turn-alerts-folded", menu);
+          await setFolds(menu, true);
           // ft-1: This device's Features page (docs/design/design-v1-features.md 5), folded as a size starts and every group open, then Weather's section holding its way back.
           await menu.getByRole("button", { name: /^Features/ }).click();
           await menu.getByText("Find a part", { exact: true }).waitFor();
