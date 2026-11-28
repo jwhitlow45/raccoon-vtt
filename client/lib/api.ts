@@ -116,6 +116,10 @@ export type AssetRow = {
  * (docs/design/design-v1-music.md 1): off, the server takes and serves no
  * sound file, and only the built-in effects play. `local` is null on a
  * hosted server, and set by the desktop app (`LocalServerConfig`).
+ * `turnAlerts` is the TURN_ALERTS switch (docs/design/design-v1-turn-alerts.md
+ * 4.3): the push key, unpadded base64url, while the server sends turn
+ * alerts, and null while it sends none. A server older than turn alerts
+ * leaves it out, which is neither: only null means off.
  */
 export type ServerConfig = {
   turnstileSiteKey: string | null;
@@ -123,7 +127,15 @@ export type ServerConfig = {
   animatedMaps: boolean;
   roomSound: boolean;
   local: LocalServerConfig | null;
+  turnAlerts?: { key: string } | null;
 };
+/**
+ * A browser's push subscription as the turn alert routes take it
+ * (docs/design/design-v1-turn-alerts.md 4.3): its endpoint and keys, each
+ * key unpadded base64url, and `replaces`, the endpoint this device used
+ * before, whose rows in every room it enrolled take the new one.
+ */
+export type TurnAlertSubscription = { endpoint: string; keys: { p256dh: string; auth: string }; replaces?: string };
 /**
  * The desktop app's part of GET /api/config, answered per request
  * (docs/design/design-v1-local-app.md 4 and 5).
@@ -642,6 +654,15 @@ export type PlayerSceneView = { scene: Scene; buildChunks: Record<string, BuildC
 export const api = {
   /** Public server settings: the Turnstile site key when Turnstile is on, whether image search is, and whether the server owner turned animated maps on. */
   getConfig: () => request<ServerConfig>("GET", "/api/config"),
+
+  /** A player only: this device's push subscription for the room, so its turns alert it. 404 `turn_alerts_off` while the server sends none. */
+  putTurnAlerts: (roomId: string, subscription: TurnAlertSubscription) => request<void>("PUT", `${room(roomId)}/turn-alerts`, { json: subscription }),
+
+  /** Moves every row of this session holding `replaces` to the new subscription, in whichever rooms, and makes none. The worker calls it from public/sw.js too. */
+  renewTurnAlerts: (subscription: TurnAlertSubscription & { replaces: string }) => request<void>("PUT", "/api/turn-alerts", { json: subscription }),
+
+  /** Drops this device's subscription for the room. 204 whether or not it had one. */
+  deleteTurnAlerts: (roomId: string) => request<void>("DELETE", `${room(roomId)}/turn-alerts`),
 
   createRoom: (input: { name: string; playerPassword: string; dmName: string; turnstileToken?: string }) =>
     request<{ roomId: string; dmLink: string }>("POST", "/api/rooms", { json: input }),
