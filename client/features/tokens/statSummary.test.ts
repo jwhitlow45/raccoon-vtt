@@ -2,6 +2,7 @@
 import "../../components/testing/register.ts";
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import { ddbCharacterId } from "#core/rules/dnd5e/ddbLink.ts";
 import type { Actor, Token } from "#shared/model.ts";
 import { projectState } from "#shared/project.ts";
 import type { SrdMonster } from "#shared/srd/monsters.ts";
@@ -414,5 +415,21 @@ describe("the sheet link", () => {
     assert.equal(validSheetUrl("http://example.com"), null);
     assert.equal(validSheetUrl("javascript:alert(1)"), null);
     assert.equal(validSheetUrl(`https://example.com/${"a".repeat(500)}`), null);
+  });
+
+  test("every form the D&D Beyond step reads is accepted and saved as the character's page (LP69-DDB-2)", () => {
+    const page = "https://www.dndbeyond.com/characters/12345678";
+    for (const form of ["www.dndbeyond.com/characters/12345678", "dndbeyond.com/characters/12345678/", "ddb.ac/characters/12345678/abc", "12345678"]) {
+      assert.equal(validSheetUrl(form), page, form);
+      assert.equal(ddbCharacterId(form), "12345678", "the step reads it too");
+    }
+    assert.equal(validSheetUrl("https://ddb.ac/characters/12345678/abc"), "https://ddb.ac/characters/12345678/abc", "an https link stays as typed");
+  });
+
+  test("a form the step refuses stays refused, and no scheme-less link to another host gets in", () => {
+    for (const form of ["http://www.dndbeyond.com/characters/12345678", "www.dndbeyond.com:8080/characters/1", "example.com/characters/12345678", "www.dndbeyond.com/campaigns/12345678", "javascript:alert(1)", "1234567890123"]) {
+      assert.equal(validSheetUrl(form), null, form);
+      assert.equal(ddbCharacterId(form), null);
+    }
   });
 });

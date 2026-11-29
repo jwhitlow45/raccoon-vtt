@@ -1,4 +1,5 @@
 import type { AbilityKey, Actor, CompanionBlock, CustomMonster, HpVisibility, LifeState, StatBlock, TokenKind } from "#shared/model.ts";
+import { ddbCharacterId, ddbSheetUrl } from "#core/rules/dnd5e/ddbLink.ts";
 import { ABILITY_KEYS } from "#shared/model.ts";
 import { hpLess } from "#shared/rules/hp.ts";
 import type { SrdMonster } from "#shared/srd/monsters.ts";
@@ -17,16 +18,23 @@ import { tokenStatBlock } from "../monsters/statBlockLink.ts";
  * stat block, where this viewer may read it.
  */
 
-/** https only and at most 500 characters, as the protocol and design 10.7 require. */
+/**
+ * https only and at most 500 characters, as the protocol and design 10.7
+ * require. What the D&D Beyond step accepts is accepted here too, a link
+ * without its scheme or a bare character number, and saved as that
+ * character's page, since the protocol takes only https.
+ */
 export function validSheetUrl(raw: string): string | null {
   const text = raw.trim();
   if (text.length > 500) return null;
   try {
     const url = new URL(text);
-    return url.protocol === "https:" ? url.href : null;
+    if (url.protocol === "https:") return url.href;
   } catch {
-    return null;
+    // Not a whole link: it may still be one D&D Beyond form the step reads.
   }
+  const id = ddbCharacterId(text);
+  return id ? ddbSheetUrl(id) : null;
 }
 
 /**

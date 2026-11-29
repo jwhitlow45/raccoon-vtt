@@ -271,7 +271,7 @@ export function SheetUrlField(props: { value: string; onPatch(patch: ActorPatch)
           if (url) props.onPatch({ sheetUrl: url });
         }}
       />
-      {error ? <Note tone="error">The link must start with https:// and be at most 500 characters.</Note> : null}
+      {error ? <Note tone="error">The link must start with https:// and be at most 500 characters. A D&D Beyond link or character number works without it.</Note> : null}
     </>
   );
 }
