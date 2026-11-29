@@ -150,7 +150,9 @@ export function sceneLoadFailureText(failure: SceneLoadFailure, name: string | u
     : `${subject} could not be opened. It may have been deleted.`;
 }
 
-export function mapFailureText(name: string | undefined): string {
+/** `slowDown`: the server's rate limit refused the image twice, which a connection check would not fix. */
+export function mapFailureText(name: string | undefined, slowDown = false): string {
   const scene = sceneLabel(name);
-  return scene === "the scene" ? "The map image did not load. Check your connection." : `The map image for ${scene} did not load. Check your connection.`;
+  const subject = scene === "the scene" ? "The map image" : `The map image for ${scene}`;
+  return slowDown ? `${subject} did not load. The server asked this device to slow down. Reload in a minute.` : `${subject} did not load. Check your connection.`;
 }

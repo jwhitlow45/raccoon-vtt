@@ -1,14 +1,34 @@
 import { useEffect, useState } from "react";
+import { ImageRateLimited, rateLimitOf, retryOnceOnRateLimit } from "./imageRetry.ts";
 
 async function loadDecoded(src: string): Promise<HTMLImageElement> {
   const img = new Image();
   img.decoding = "async";
   img.src = src;
-  // decode() finishes the work off the main thread before the first draw.
-  // Without it, the first drawImage of a large map stalls the frame (WebKit
-  // bug 241402), and Konva would draw a half-loaded image.
-  await img.decode();
+  try {
+    // decode() finishes the work off the main thread before the first draw.
+    // Without it, the first drawImage of a large map stalls the frame (WebKit
+    // bug 241402), and Konva would draw a half-loaded image.
+    await img.decode();
+  } catch (err) {
+    throw (await rateLimitBehind(src)) ?? err;
+  }
   return img;
+}
+
+/**
+ * An <img> that fails says nothing about why, so a failure asks the route
+ * once more, only to read whether it was a 429 and for how long. The body
+ * is not read.
+ */
+async function rateLimitBehind(src: string): Promise<ImageRateLimited | null> {
+  try {
+    const res = await fetch(src, { credentials: "same-origin" });
+    void res.body?.cancel();
+    return rateLimitOf(res);
+  } catch {
+    return null;
+  }
 }
 
 /** What a canvas can draw a map from: a bitmap where the browser makes them, an image element elsewhere. */
@@ -27,6 +47,8 @@ export type MapSource = ImageBitmap | HTMLImageElement;
 async function loadMap(src: string, signal: AbortSignal): Promise<MapSource> {
   if (typeof createImageBitmap !== "function") return loadDecoded(src);
   const res = await fetch(src, { signal, credentials: "same-origin" });
+  const limited = rateLimitOf(res);
+  if (limited) throw limited;
   if (!res.ok) throw new Error(`The map image answered ${res.status}`);
   return createImageBitmap(await res.blob());
 }
@@ -41,7 +63,12 @@ export function release(image: MapSource | null | undefined): void {
   image.close();
 }
 
-export type MapImageState = { image: MapSource | null; status: "loading" | "ready" | "failed" };
+export type MapImageState = {
+  image: MapSource | null;
+  status: "loading" | "ready" | "failed";
+  /** A failed map that the server's rate limit refused twice, so its words say to wait and not to check the connection. */
+  slowDown?: true;
+};
 
 /**
  * The map image, decoded, or null until it is ready. A map is large (up to
@@ -50,7 +77,7 @@ export type MapImageState = { image: MapSource | null; status: "loading" | "read
  * fails, `fallbackUrl` is tried once.
  */
 export function useMapImage(url: string | null, fallbackUrl: string | null): MapImageState {
-  const [loaded, setLoaded] = useState<{ url: string; image: MapSource | null } | null>(null);
+  const [loaded, setLoaded] = useState<{ url: string; image: MapSource | null; slowDown?: true } | null>(null);
   useEffect(() => {
     if (!url) {
       // No map now, so nothing draws the last one: let it go rather than hold it until the next map. The cleanup below frees it after this commit.
@@ -59,22 +86,27 @@ export function useMapImage(url: string | null, fallbackUrl: string | null): Map
     }
     let cancelled = false;
     const controller = new AbortController();
-    loadMap(url, controller.signal)
-      .catch((err: unknown) => {
-        if (fallbackUrl && fallbackUrl !== url && !cancelled) return loadMap(fallbackUrl, controller.signal);
+    // A refusal by the rate limit outranks the fallback's own failure, so the retry still happens.
+    const attempt = () =>
+      loadMap(url, controller.signal).catch((err: unknown) => {
+        if (fallbackUrl && fallbackUrl !== url && !cancelled) {
+          return loadMap(fallbackUrl, controller.signal).catch((second: unknown) => {
+            throw err instanceof ImageRateLimited ? err : second;
+          });
+        }
         throw err;
-      })
-      .then(
-        (image) => {
-          if (cancelled) release(image);
-          else setLoaded({ url, image });
-        },
-        () => {
-          // A map that will not load leaves the background and grid, which
-          // still work for play. The fog never depends on the image.
-          if (!cancelled) setLoaded({ url, image: null });
-        },
-      );
+      });
+    retryOnceOnRateLimit(attempt, controller.signal).then(
+      (image) => {
+        if (cancelled) release(image);
+        else setLoaded({ url, image });
+      },
+      (err: unknown) => {
+        // A map that will not load leaves the background and grid, which
+        // still work for play. The fog never depends on the image.
+        if (!cancelled) setLoaded(err instanceof ImageRateLimited ? { url, image: null, slowDown: true } : { url, image: null });
+      },
+    );
     return () => {
       cancelled = true;
       controller.abort();
@@ -84,7 +116,8 @@ export function useMapImage(url: string | null, fallbackUrl: string | null): Map
   // closed bitmap is never handed to Konva.
   useEffect(() => () => release(loaded?.image), [loaded]);
   if (!loaded || loaded.url !== url) return { image: null, status: "loading" };
-  return loaded.image ? { image: loaded.image, status: "ready" } : { image: null, status: "failed" };
+  if (loaded.image) return { image: loaded.image, status: "ready" };
+  return loaded.slowDown ? { image: null, status: "failed", slowDown: true } : { image: null, status: "failed" };
 }
 
 /**
@@ -116,7 +149,7 @@ const TOKEN_IMAGE_CACHE = 300;
 function tokenImage(url: string): Promise<HTMLImageElement> {
   let pending = tokenImages.get(url);
   if (!pending) {
-    pending = loadDecoded(url);
+    pending = retryOnceOnRateLimit(() => loadDecoded(url));
     pending.catch(() => tokenImages.delete(url));
     tokenImages.set(url, pending);
     if (tokenImages.size > TOKEN_IMAGE_CACHE) {

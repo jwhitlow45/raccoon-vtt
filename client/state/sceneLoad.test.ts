@@ -171,4 +171,9 @@ describe("failure sentences", () => {
     assert.equal(mapFailureText("Crypt"), "The map image for Crypt did not load. Check your connection.");
     assert.equal(mapFailureText(" "), "The map image did not load. Check your connection.");
   });
+
+  test("a map the server's rate limit refused twice says to wait, not to check the connection", () => {
+    assert.equal(mapFailureText("Crypt", true), "The map image for Crypt did not load. The server asked this device to slow down. Reload in a minute.");
+    assert.equal(mapFailureText(" ", true), "The map image did not load. The server asked this device to slow down. Reload in a minute.");
+  });
 });

@@ -74,9 +74,9 @@ export function SharedMapImage(props: { scene: Scene; variant: AssetVariant; chi
   const assets = useAssets();
   const map = props.scene.map;
   const source = map ? mapSource(assets, map, props.variant) : { url: null, fallback: null };
-  const { image, status } = useMapImage(source.url, source.fallback);
+  const { image, status, slowDown } = useMapImage(source.url, source.fallback);
   // The same object until the image or its status changes, so a camera render reaches no map layer.
-  const shared = useMemo(() => ({ url: source.url, state: { image, status } }), [source.url, image, status]);
+  const shared = useMemo(() => ({ url: source.url, state: slowDown ? { image, status, slowDown } : { image, status } }), [source.url, image, status, slowDown]);
   return <SharedMapContext.Provider value={shared}>{props.children}</SharedMapContext.Provider>;
 }
 
@@ -139,7 +139,7 @@ function MapImage(props: {
   const shared = useContext(SharedMapContext);
   const own = useMapImage(shared ? null : source.url, source.fallback);
   const { state, keepsLast } = treeMap(shared, source.url, own);
-  const { image, status } = state;
+  const { image, status, slowDown } = state;
 
   // The image last drawn stays up while a new one for the same scene loads
   // (features/phases/swap.ts). The hook frees an image only once a new one
@@ -178,14 +178,14 @@ function MapImage(props: {
     if (status === "loading") return report("loading");
     if (status === "failed") {
       report("failed");
-      ui.notify(mapFailureText(nameRef.current), "error");
+      ui.notify(mapFailureText(nameRef.current, slowDown), "error");
       return;
     }
     // Konva draws on the next animation frame. This callback was queued
     // after Konva's, so by the time it runs the map is on the canvas.
     const frame = requestAnimationFrame(() => report("drawn"));
     return () => cancelAnimationFrame(frame);
-  }, [reports, assetId, placeable, status, swapping, progress, ui]);
+  }, [reports, assetId, placeable, status, slowDown, swapping, progress, ui]);
 
   const drawn = swap.draw;
   const onDrawn = props.onDrawn;
