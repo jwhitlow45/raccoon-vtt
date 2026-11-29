@@ -272,16 +272,17 @@ signs or uploads, and keeps the installers and their checksum list as the
 run's artifacts for 7 days. The macOS installers are built only by release
 and dry runs, so do a dry run from the work's `ci/` branch before a release
 that changes the desktop app. A push to a `ci/` branch that changes
-`desktop/`, `server/`, `shared/`, `db/` or the package files runs the
-checks and the Windows x64 and Linux x64 installers on its own.
+`desktop/`, `server/`, `shared/`, `core/`, `db/` or the package files runs
+the checks and the Windows x64 and Linux x64 installers on its own.
 
-The checks run what CI on Ubuntu cannot: the desktop packages' typecheck,
-the shared, server and client unit tests, the server's integration tests
-against the bundled PostgreSQL, and the desktop app's own tests. A release
-run and a dry run check on Windows and macOS, and a branch run on Windows
-and Ubuntu. A failure fails the run, except in the shared, server and
-client unit tests and the server's integration tests on Windows, which
-only report. The desktop app's own tests are a gate on every system.
+The checks run what CI on Ubuntu cannot: the desktop packages'
+typecheck, the shared, core, server and client unit tests, the server's
+integration tests against the bundled PostgreSQL, and the desktop app's
+own tests. A release run and a dry run check on Windows and macOS, and a
+branch run on Windows and Ubuntu. A failure fails the run, except in the
+shared, core, server and client unit tests and the server's integration
+tests on Windows, which only report. The desktop app's own tests are a
+gate on every system.
 Before the first desktop release, check on a real Mac what CI cannot:
 download the arm64 DMG from a dry run in Safari, open the app, approve it
 with **Open Anyway**, and see the database start with no further prompt.
