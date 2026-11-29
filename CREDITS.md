@@ -2,7 +2,7 @@
 
 Apart from the raccoon icon, every image RaccoonVTT ships is existing art published under an open license, and none of it is AI generated. Changes to these files are mechanical only: format conversion, resizing, cropping, reducing a line-art map to four gray levels, upscaling pixel art by nearest neighbor, rendering a 3D model from above, and removing a background so an icon can be tinted.
 
-RaccoonVTT's own code is under the GNU Affero General Public License v3.0 (see the README's License section). Everything listed here keeps its own license, named with it.
+RaccoonVTT's own code is under the GNU Affero General Public License v3.0 (see the README's License section). Everything listed here keeps its own license, named with it. The code in `core/` carries its own license and credits, in `core/LICENSE` and `core/CREDITS.md`.
 
 `shared/credits.ts` holds the same list for the in-app About page. A test (`shared/credits.test.ts`) fails if a file in `public/textures/`, `public/icons/`, `public/stamps/`, `public/starter/` or `public/fonts/` is missing from either one. The token icons are credited by author instead of by file, and the same test fails if a file in `public/game-icons/` is missing from its index or an author in the index is missing from either list.
 

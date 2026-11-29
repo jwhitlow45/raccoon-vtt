@@ -32,6 +32,12 @@ Code follows the [coding standards](docs/development.md#coding-standards)
 in docs/development.md. The typecheck, the tests and CodeQL enforce many
 of them.
 
+The `core/` folder is a copy of raccoon-core, a separate repository that
+is private for now, so contributors outside the project cannot reach it. A
+test checks the copy against a hash of its files, so a pull request that
+edits `core/` fails. To change something in `core/`, open an issue that
+describes the change instead.
+
 Docs follow [Writing the docs](docs/writing.md). Update FEATURES.md in the
 same change that adds, changes or removes a feature, and the
 [DM guide](docs/dm-guide.md) too when a change alters a step it describes.
