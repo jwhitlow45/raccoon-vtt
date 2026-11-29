@@ -82,6 +82,9 @@ export function DockRow(props: {
     <div
       ref={props.ref}
       data-rvtt-dock=""
+      // Over an open sheet, outside its dialog, so what it holds needs a landmark of its own, named by what it holds.
+      role={bar || summary ? "region" : undefined}
+      aria-label={bar || summary ? (bar && summary ? "Token bar and alerts" : bar ? "Token bar" : "Alerts") : undefined}
       {...smallUi(props.zoom)}
       style={{
         ...chromeZoom(props.zoom),
