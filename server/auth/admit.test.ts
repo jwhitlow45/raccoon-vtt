@@ -530,4 +530,88 @@ describe("admitPlayer", () => {
     await admissions.followUp();
     assert.equal(gateway.room(ROOM).has("q1"), false);
   });
+
+  test("a device already in has its member read with no connection or room lock held, so other joins go on meanwhile", async () => {
+    const { db, gateway, admissions, plan } = setup({ memberMs: 2_000, answerMs: 2_000 });
+    gateway.room(ROOM).set("me", member("me"));
+    gateway.room(ROOM).set("pip", member("pip"));
+    db.tables.grants.set(`${SESSION}|${ROOM}`, { session_id: SESSION, room_id: ROOM, member_id: "me", role: "player", epoch: 3 });
+    let open = 0;
+    db.before = (sql) => {
+      if (sql === "begin") open++;
+      if (sql === "commit" || sql === "rollback") open--;
+    };
+    const read = gate();
+    const reads: Array<{ memberId: string; open: number }> = [];
+    const getMember = gateway.getMember.bind(gateway);
+    gateway.getMember = async (roomId, memberId) => {
+      reads.push({ memberId, open });
+      if (memberId === "me") await read.wait;
+      return getMember(roomId, memberId);
+    };
+    const mine = admissions.admit(plan({ kind: "member", memberId: "pip" }));
+    while (reads.length === 0) await sleep(1);
+    // While this device's member is being read, another device's join takes the room lock and gets in.
+    const other = await admissions.admit(plan({ kind: "member", memberId: "pip" }, { sessionId: "22222222-2222-4222-8222-222222222222" }));
+    assert.equal(other.kind, "in", "NO-NESTED-CHECKOUT: the room lock is free while a member is read");
+    read.open();
+    assert.equal(codeOf(await mine), "already_in");
+    assert.deepEqual(reads.filter((r) => r.open > 0), [], "no member is read inside a transaction");
+    assert.equal(db.grant(SESSION, ROOM)?.member_id, "me", "the grant already there stays");
+
+    // The member gone, the grant stands for nothing, and the join replaces it.
+    gateway.room(ROOM).delete("me");
+    assert.equal((await admissions.admit(plan({ kind: "member", memberId: "pip" }))).kind, "in");
+    assert.equal(db.grant(SESSION, ROOM)?.member_id, "pip");
+    assert.deepEqual(reads.filter((r) => r.open > 0), []);
+  });
+
+  test("already in is judged by the grant under the lock: one that changed since its member was read is read in turn, and one that keeps changing is busy", async () => {
+    const { db, gateway, admissions, plan } = setup();
+    gateway.room(ROOM).set("me", member("me"));
+    gateway.room(ROOM).set("pip", member("pip"));
+    const grantOn = (memberId: string) => db.tables.grants.set(`${SESSION}|${ROOM}`, { session_id: SESSION, room_id: ROOM, member_id: memberId, role: "player", epoch: 3 });
+    grantOn("gone");
+    const reads: string[] = [];
+    const getMember = gateway.getMember.bind(gateway);
+    // Another tab of the device gets in as "me" while this attempt reads the member it found first.
+    gateway.getMember = async (roomId, memberId) => {
+      reads.push(memberId);
+      if (memberId === "gone") grantOn("me");
+      return getMember(roomId, memberId);
+    };
+    assert.equal(codeOf(await admissions.admit(plan({ kind: "member", memberId: "pip" }))), "already_in");
+    assert.deepEqual(reads, ["gone", "me"]);
+
+    // A grant that names someone new under every run: each read is of a member gone, and the attempt stops at its bound.
+    let n = 0;
+    grantOn("gone-0");
+    reads.length = 0;
+    gateway.getMember = async (roomId, memberId) => {
+      reads.push(memberId);
+      grantOn(`gone-${++n}`);
+      return getMember(roomId, memberId);
+    };
+    assert.equal(codeOf(await admissions.admit(plan({ kind: "member", memberId: "pip" }))), "busy");
+    assert.deepEqual(reads, ["gone-0", "gone-1", "gone-2"]);
+    assert.notEqual(db.grant(SESSION, ROOM)?.member_id, "pip", "no grant written");
+
+    // A stale grant is no device in: nothing is read and the join goes on.
+    reads.length = 0;
+    db.tables.grants.set(`${SESSION}|${ROOM}`, { session_id: SESSION, room_id: ROOM, member_id: "me", role: "player", epoch: 2 });
+    assert.equal((await admissions.admit(plan({ kind: "member", memberId: "pip" }))).kind, "in");
+    assert.deepEqual(reads, ["pip"], "only the read-back after the commit");
+  });
+
+  test("a member read that never answers is busy within its bound, and the new member comes back off", async () => {
+    const { db, gateway, admissions, plan } = setup({ memberMs: 40, answerMs: 500 });
+    gateway.room(ROOM).set("me", member("me"));
+    db.tables.grants.set(`${SESSION}|${ROOM}`, { session_id: SESSION, room_id: ROOM, member_id: "me", role: "player", epoch: 3 });
+    gateway.getMember = () => new Promise(() => undefined);
+    const answer = await admissions.admit(plan({ kind: "new", member: member("q1") }));
+    assert.equal(codeOf(answer), "busy");
+    await admissions.followUp();
+    assert.equal(gateway.room(ROOM).has("q1"), false);
+    assert.equal(db.grant(SESSION, ROOM)?.member_id, "me");
+  });
 });

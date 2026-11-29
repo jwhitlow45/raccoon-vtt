@@ -83,7 +83,10 @@ export type AdmitPlan = {
   /**
    * The caller's checks and writes under the room row lock, in the grant's
    * transaction, before the grant: the mode, a stale ticket, promoting an
-   * ask token, the let-in's accounting. Throw an HttpError to refuse.
+   * ask token, the let-in's accounting. Throw an HttpError to refuse. It
+   * may run more than once, as the transaction can roll back to read a
+   * member and run again (`Admissions.#grant`), so it writes only through
+   * `tx`.
    */
   locked(tx: pg.PoolClient, room: LockedRoom): Promise<void>;
   /**
@@ -111,6 +114,19 @@ type Reconciled = "committed" | "not" | "unreachable";
 
 /** What an attempt returns when its outcome waits on the sweep: the caller hears pending at once, and the follow-up settles it. */
 const FOLLOWING = Symbol("following");
+
+/** How many members one grant transaction rolls back to read (`Admissions.#grant`) before it answers busy. */
+const MEMBER_READS = 3;
+
+/** The grant under the lock names a member this attempt has not read: roll back, read it, run again. */
+class MemberUnread extends Error {
+  readonly memberId: string;
+  constructor(memberId: string) {
+    super("a member to read outside the transaction");
+    this.name = "MemberUnread";
+    this.memberId = memberId;
+  }
+}
 
 export class Admissions {
   #pool: pg.Pool;
@@ -308,27 +324,7 @@ export class Admissions {
 
     const attempt = { playerEpoch: 0 };
     try {
-      await withTx(
-        this.#pool,
-        async (tx) => {
-          await tx.query("set local lock_timeout = '2s'; set local statement_timeout = '5s'");
-          const { rows } = await tx.query<LockedRoom>("select join_mode, player_epoch, dm_epoch from rooms where id = $1 for update", [roomId]);
-          const room = rows[0];
-          if (!room) throw new HttpError(404, "room_not_found");
-          attempt.playerEpoch = room.player_epoch;
-          await plan.locked(tx, room);
-          await this.#notInAlready(tx, plan.sessionId, roomId, room);
-          // Under the room lock, which a DM claim also takes, so a member
-          // that became a DM a moment ago cannot slip through.
-          if (who.kind === "member" && (await formerDms(tx, roomId)).has(memberId)) throw new HttpError(403, "not_a_player");
-          // Last, with nothing awaited before the write: a kick from after
-          // this check waits on the room lock held here, and deletes the
-          // grant once it commits.
-          this.#mayGrant(roomId, memberId, begun);
-          await putGrant(tx, { sessionId: plan.sessionId, roomId, memberId, role: "player", epoch: room.player_epoch });
-        },
-        { checkoutMs: this.#checkoutMs },
-      );
+      await this.#grant(plan, begun, attempt);
     } catch (err) {
       if (err instanceof CommitOutcomeUnknown) return this.#unknownCommit(plan, memberId, attempt.playerEpoch, settle);
       // Nothing was committed: the failure came before COMMIT was sent. The
@@ -340,8 +336,61 @@ export class Admissions {
     return this.#committed(plan, memberId, attempt.playerEpoch);
   }
 
-  /** A current grant here whose member exists means this device is in already. */
-  async #notInAlready(tx: pg.PoolClient, sessionId: string, roomId: string, room: LockedRoom): Promise<void> {
+  /**
+   * The grant's transaction, under the room row lock. Nothing in it waits
+   * on the pool or the room's actor: reading a member can load the room or
+   * wait for a batch's commit, which need connections of their own and
+   * this row too, so it never runs while this transaction holds both. A
+   * device already in is judged by the grant the lock sees, and when that
+   * grant names a member not read yet, the transaction rolls back, the
+   * member is read with nothing held, and the transaction runs again. Each
+   * run reads one more member, up to `MEMBER_READS`.
+   */
+  async #grant(plan: AdmitPlan, begun: Begun, attempt: { playerEpoch: number }): Promise<void> {
+    const { roomId, who } = plan;
+    const memberId = memberOf(who);
+    const present = new Map<string, boolean>();
+    for (;;) {
+      try {
+        await withTx(
+          this.#pool,
+          async (tx) => {
+            await tx.query("set local lock_timeout = '2s'; set local statement_timeout = '5s'");
+            const { rows } = await tx.query<LockedRoom>("select join_mode, player_epoch, dm_epoch from rooms where id = $1 for update", [roomId]);
+            const room = rows[0];
+            if (!room) throw new HttpError(404, "room_not_found");
+            attempt.playerEpoch = room.player_epoch;
+            await plan.locked(tx, room);
+            await this.#notInAlready(tx, plan.sessionId, roomId, room, present);
+            // Under the room lock, which a DM claim also takes, so a member
+            // that became a DM a moment ago cannot slip through.
+            if (who.kind === "member" && (await formerDms(tx, roomId)).has(memberId)) throw new HttpError(403, "not_a_player");
+            // Last, with nothing awaited before the write: a kick from after
+            // this check waits on the room lock held here, and deletes the
+            // grant once it commits.
+            this.#mayGrant(roomId, memberId, begun);
+            await putGrant(tx, { sessionId: plan.sessionId, roomId, memberId, role: "player", epoch: room.player_epoch });
+          },
+          { checkoutMs: this.#checkoutMs },
+        );
+        return;
+      } catch (err) {
+        if (!(err instanceof MemberUnread)) throw err;
+        // The grant changed under every run: another tab of the device is still settling.
+        if (present.size >= MEMBER_READS) throw new HttpError(503, "busy", { retryAfter: 1 });
+        present.set(err.memberId, (await bounded(this.#gateway.getMember(roomId, err.memberId), this.#memberMs)) !== null);
+      }
+    }
+  }
+
+  /**
+   * A current grant here whose member exists means this device is in
+   * already. The member was read before this transaction began, never
+   * under its lock (#grant). A member once gone never comes back, and
+   * Remove revokes the member's grants under this lock before it takes the
+   * member off, so the read still answers for the grant seen here.
+   */
+  async #notInAlready(tx: pg.PoolClient, sessionId: string, roomId: string, room: LockedRoom, present: ReadonlyMap<string, boolean>): Promise<void> {
     const { rows } = await tx.query<{ role: string; member_id: string; epoch: number }>(
       "select role, member_id, epoch from grants where session_id = $1 and room_id = $2 and role in ('dm', 'player')",
       [sessionId, roomId],
@@ -349,7 +398,10 @@ export class Admissions {
     const grant = rows[0];
     if (!grant) return;
     const current = grant.role === "dm" ? room.dm_epoch : room.player_epoch;
-    if (grant.epoch === current && (await this.#gateway.getMember(roomId, grant.member_id))) throw new HttpError(409, "already_in");
+    if (grant.epoch !== current) return;
+    const there = present.get(grant.member_id);
+    if (there === undefined) throw new MemberUnread(grant.member_id);
+    if (there) throw new HttpError(409, "already_in");
   }
 
   async #committed(plan: AdmitPlan, memberId: string, playerEpoch: number): Promise<AdmitOutcome> {
