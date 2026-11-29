@@ -2,6 +2,10 @@
 # review in progress and never belong in history.
 .claude/review-*/
 
+# What a core:sync killed partway can leave beside core/ (core/sync.ts).
+.core-sync-*/
+.core-old-*/
+
 # dependencies
 node_modules/
 .pnpm-store/
