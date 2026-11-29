@@ -450,6 +450,8 @@ async function play(s: fc.Scheduler, run: Run): Promise<void> {
   });
 
   let clock = 1_000_000;
+  /** The latest the clock has read. */
+  let peak = clock;
   /** How many more actions the clock stands still for. */
   let still = 0;
   let clockOps = 0;
@@ -544,6 +546,7 @@ async function play(s: fc.Scheduler, run: Run): Promise<void> {
     if (o.k === "clock") {
       // A moment no record has yet, or one some already passed, which the next few actions share, as a coarse clock gives (a privacy mode rounds it to 100 ms).
       clock += o.by === 0 ? 1_000 : o.by;
+      peak = Math.max(peak, clock);
       still = o.still;
       clockOps++;
       if (o.by < 0) reached.backSteps++;
@@ -588,6 +591,7 @@ async function play(s: fc.Scheduler, run: Run): Promise<void> {
     // The person acts one step at a time, and the device's clock moves with them, unless it stands still.
     if (still > 0) still--;
     else clock += 1_000;
+    peak = Math.max(peak, clock);
     const page = pages[o.tab]!;
     if (o.k === "close") {
       if (closed.filter((c) => !c).length < 2) continue;
@@ -652,14 +656,18 @@ async function play(s: fc.Scheduler, run: Run): Promise<void> {
   await settle();
   /*
    * A tab that closed during its work may leave what no storage event
-   * reports, as its tap on with the switch off, or a subscription it dropped
-   * before it could write so, so the person goes on in another tab, whose
-   * next room open finds it. Only then, so that the follow of a storage
-   * event, and no extra room open, is what every other run relies on.
+   * reports, as its tap on with the switch off, a subscription it dropped
+   * before it could write so, or a PUT that reaches the server after
+   * another tab's DELETE, so the person goes on in another tab, a minute
+   * later, whose room open finds it. Only then, so that the follow of a
+   * storage event, and no extra room open, is what every other run relies
+   * on.
    */
   if (closed.some((c) => c) && (abandoned || (readStorage(shared).wantsOn === true && shared.get(SWITCH_KEY) !== "on"))) {
     const t = closed.findIndex((c) => !c);
     const room = PLAYER_ROOMS[0];
+    // A minute past every moment the clock has read, a step back since included.
+    clock = peak + 61_000;
     listed.add(room);
     left.delete(room);
     call(t, pages[t]!.alerts.sync(room));

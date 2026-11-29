@@ -258,18 +258,20 @@ function setup(opts: { alerts?: ServerAlerts; on?: boolean; locks?: boolean } = 
   /** The device's clock, one tick for each reading, so taps made one after another order by it. */
   let clock = 0;
   const now = () => ++clock;
+  /** The device's clock moves on by `ms`, as time passes between the person's actions. */
+  const advance = (ms: number) => void (clock += ms);
   const alerts = createTurnAlerts({ platform: browser, server, keep, now, setting: { get: () => state.on, set: (on) => void (state.on = on), fresh: () => state.on }, ...locks, ...tapLocks });
   /**
    * Another tab of the same browser: the same subscription, storage and
    * server, with its own page's reading of the switch, made as the page
    * loads and changed only by its own taps, or by a fresh read.
    */
-  const tab = (view: Keep = keep, clockOf: () => number = now) => {
+  const tab = (view: Keep = keep, clockOf: () => number = now, serverOf: typeof server = server) => {
     const page = { on: state.on };
     const id = ++tabsMade;
     const controller = createTurnAlerts({
       platform: browser,
-      server,
+      server: serverOf,
       keep: view,
       now: clockOf,
       setting: {
@@ -297,7 +299,7 @@ function setup(opts: { alerts?: ServerAlerts; on?: boolean; locks?: boolean } = 
   const dropped = () => records().dropped().map((d) => d.value);
   const taps = () => records().taps();
   const endpoint = () => records().endpoint();
-  return { browser, calls, puts, failing, state, stored, alerts, cleanup, tab, rows, renewals, writes, staleKeep, lateKeep, closeTab, tapHolders, server, keep, listed, dropped, taps, records, endpoint };
+  return { browser, calls, puts, failing, state, stored, alerts, cleanup, tab, rows, renewals, writes, staleKeep, lateKeep, closeTab, tapHolders, server, keep, listed, dropped, taps, records, endpoint, advance };
 }
 
 describe("turning on", () => {
@@ -1516,6 +1518,95 @@ describe("room opens, stamps, rooms left long ago, and requests still on the wir
     const open = s.records().roomRecords().find((r) => r.room === "ROOMOLD0" && r.value)!;
     assert.ok(leave.seq > open.seq && leave.at > open.at, "the Leave dominates the Open");
     assert.ok(!s.listed().includes("ROOMOLD0"));
+  });
+
+  const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+  const held = () => {
+    let release!: () => void;
+    const promise = new Promise<void>((resolve) => (release = resolve));
+    return { promise, release };
+  };
+  /** Another tab, whose writes stop once it closes, and whose requests still out reach the server with their answers lost, as a closed page does nothing more. */
+  const closable = (s: ReturnType<typeof setup>) => {
+    const life = { closed: false };
+    const view: Keep = { get: s.keep.get, keys: s.keep.keys, set: (key, value) => life.closed || s.keep.set(key, value) };
+    const lost = new Promise<never>(() => undefined);
+    const answer = <T,>(p: Promise<T>): Promise<T> => (life.closed ? lost : p.then((v) => (life.closed ? lost : v), (err: unknown) => (life.closed ? lost : Promise.reject(err))));
+    const server = {
+      config: () => answer(s.server.config()),
+      put: (roomId: string, body: TurnAlertSubscription) => answer(s.server.put(roomId, body)),
+      remove: (roomId: string) => answer(s.server.remove(roomId)),
+      renew: (body: TurnAlertSubscription & { replaces: string }) => answer(s.server.renew(body)),
+    };
+    const t = s.tab(view, undefined, server);
+    return {
+      ...t,
+      close: () => {
+        life.closed = true;
+        s.closeTab(t.id);
+      },
+    };
+  };
+  const until = async (done: () => boolean) => {
+    for (let i = 0; i < 50 && !done(); i++) await tick();
+    assert.ok(done());
+  };
+  const rowRecordsOf = (s: ReturnType<typeof setup>, room: string) => s.records().rowRecords().filter((r) => r.room === room);
+
+  test("a closed tab's PUT that reaches the server after a Forget in another tab is deleted by the first DELETE answered a minute after its mark, those before it leaving the row unknown (TURNALERTB-SOL-09)", async () => {
+    const s = setup({ locks: true });
+    assert.deepEqual(await s.alerts.turnOn("ROOM0001", "player"), { kind: "on" });
+    const a = closable(s);
+    const wire = held();
+    s.state.holdPutIn.set("ROOM0002", wire.promise);
+    void a.alerts.sync("ROOM0002");
+    await until(() => s.calls.includes("put ROOM0002"));
+    a.close();
+    const deletes = () => s.calls.filter((c) => c === "delete ROOM0002").length;
+    await s.alerts.forget("ROOM0002");
+    assert.equal(deletes(), 1);
+    assert.equal(s.records().rows().get("ROOM0002"), undefined, "the closed tab's PUT may still land");
+    await s.alerts.sync("ROOM0001");
+    assert.equal(deletes(), 2, "each room open deletes again");
+    assert.equal(s.records().rows().get("ROOM0002"), undefined);
+    wire.release();
+    await tick();
+    assert.equal(s.rows.has("ROOM0002"), true, "the PUT landed after both DELETEs");
+    s.advance(61_000);
+    await s.alerts.sync("ROOM0001");
+    assert.equal(deletes(), 3);
+    assert.equal(s.rows.has("ROOM0002"), false);
+    assert.deepEqual(
+      rowRecordsOf(s, "ROOM0002").map((r) => r.value),
+      [null],
+      "the mark is gone, and the row reads as none",
+    );
+  });
+
+  test("a closed tab's PUT under an old endpoint that reaches the server after another tab's PUT is replaced by the first PUT answered a minute after its mark", async () => {
+    const s = setup({ locks: true });
+    assert.deepEqual(await s.alerts.turnOn("ROOM0001", "player"), { kind: "on" });
+    const a = closable(s);
+    const wire = held();
+    s.state.holdPutIn.set("ROOM0002", wire.promise);
+    void a.alerts.sync("ROOM0002");
+    await until(() => s.calls.includes("put ROOM0002"));
+    const old = s.browser.sub!.endpoint;
+    a.close();
+    // The server's key changes, so the next room open subscribes again and PUTs every listed room under the new endpoint.
+    s.state.alerts = { kind: "on", key: KEY_B };
+    await s.alerts.sync("ROOM0001");
+    const now = s.browser.sub!.endpoint;
+    assert.notEqual(now, old);
+    assert.equal(s.rows.get("ROOM0002"), now);
+    assert.equal(s.records().rows().get("ROOM0002"), undefined, "the closed tab's PUT may still land");
+    wire.release();
+    await tick();
+    assert.equal(s.rows.get("ROOM0002"), old, "the old PUT landed last");
+    s.advance(61_000);
+    await s.alerts.sync("ROOM0001");
+    assert.equal(s.rows.get("ROOM0002"), now);
+    assert.equal(s.records().rows().get("ROOM0002"), now);
   });
 });
 

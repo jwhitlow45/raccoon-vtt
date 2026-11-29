@@ -52,7 +52,9 @@ export const ROOM_PREFIX = "raccoon.turnAlerts.room.";
  * `raccoon.turnAlerts.row.K7QH1MX0.k3x9q2` holding
  * `{"seq":9,"at":1764360000000,"endpoint":"https://..."}`: null once its
  * DELETE lands, and "" where a request failed and a row may be there or not.
- * These are not ordered by their stamps (D-261128-415): the tab that writes
+ * A PUT or DELETE is marked before it goes, `"endpoint":"","sent":true`,
+ * until its answer comes (D-261128-422). These are not ordered by their stamps
+ * (D-261128-415): the tab that writes
  * an answer drops every record of that room it had seen, so a record it had
  * not seen, from another tab, stays beside it, and the row is known only
  * where all of the room's records agree.
@@ -81,6 +83,8 @@ const ROOMS_MAX = 100;
 const LEFT_MAX = 1_000;
 /** How far each record's `at` stands above every record its maker saw, in milliseconds. */
 const AT_STEP = 0.001;
+/** How long a request whose answer never came may still reach the server, in milliseconds: past the routes' worst case. */
+const REQUEST_LANDS_MS = 60_000;
 
 /**
  * Whether another tab's change to this key is one the tab that hears of it
@@ -448,7 +452,8 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
   };
 
   // ---- rows and the endpoints the server's rows may hold
-  const rowOf = (roomId: string) => records.rowIn(records.rowRecords().filter((r) => r.room === roomId));
+  const rowRecordsOf = (roomId: string) => records.rowRecords().filter((r) => r.room === roomId);
+  const rowOf = (roomId: string) => records.rowIn(rowRecordsOf(roomId));
   /**
    * A new answer, and the records this page had seen for the same thing go,
    * since the answer came after them whatever the clock says. A record from
@@ -468,9 +473,45 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
    */
   const setRow = (roomId: string, endpoint: string | null | undefined) => {
     if (endpoint === undefined && rowOf(roomId) === undefined) return;
-    const seen = records.rowRecords().filter((r) => r.room === roomId);
-    answered(`${ROW_PREFIX}${roomId}.${recordId()}`, seen, endpoint === undefined ? "" : endpoint);
+    answered(`${ROW_PREFIX}${roomId}.${recordId()}`, rowRecordsOf(roomId), endpoint === undefined ? "" : endpoint);
   };
+  /** A request's mark: sent, its answer not yet come. */
+  const marked = (r: Rec<string | null>): boolean => {
+    try {
+      return r.value === "" && (JSON.parse(store.get(r.key) ?? "null") as { sent?: unknown } | null)?.sent === true;
+    } catch {
+      return false;
+    }
+  };
+  /** The mark, where still there, as a plain unknown, once its request has failed. */
+  const unmark = (mark: Stamp & { key: string }) => {
+    if (store.get(mark.key) !== null) store.set(mark.key, JSON.stringify({ seq: mark.seq, at: mark.at, endpoint: "" }));
+  };
+  /**
+   * One PUT or DELETE of a room's row (TURNALERTB-SOL-09, D-261128-422). It
+   * is marked before it goes, since a tab that closes before the answer
+   * leaves its request on its way to the server, where it can land after
+   * another tab's. The mark only adds a record, so the row reads unknown
+   * while it stands. The answer replaces the records this page had seen but
+   * another tab's mark less than a minute old, since that tab's request may
+   * still land after it: the row reads unknown while the mark stays, so each
+   * room open sends the room's request again, until an answer more than a
+   * minute after the mark replaces it, or the mark's own tab answers it. A
+   * failure leaves the mark as a plain unknown.
+   */
+  async function rowRequest(roomId: string, send: () => Promise<void>, answer: string | null): Promise<void> {
+    const key = `${ROW_PREFIX}${roomId}.${recordId()}`;
+    const mark = { key, ...write(key, { endpoint: "", sent: true }) };
+    try {
+      await send();
+    } catch (err) {
+      unmark(mark);
+      throw err;
+    }
+    const at = now();
+    const seen = rowRecordsOf(roomId).filter((r) => r.key === key || !marked(r) || at - r.at > REQUEST_LANDS_MS);
+    answered(`${ROW_PREFIX}${roomId}.${recordId()}`, seen, answer);
+  }
   /** The rooms whose row this device keeps a record of but no longer wants: left, or every room while the switch is wanted off. */
   const unwanted = (wantOn: boolean) => [...records.rows()].filter(([room, endpoint]) => endpoint !== null && !(wantOn && listed(room))).map(([room]) => room);
   const addDropped = (endpoint: string) => {
@@ -522,19 +563,20 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
     });
   };
 
-  /** One DELETE, kept for the next room open when it fails. A server that sends no alerts holds no rows, so its 404 is done too. */
+  /** One DELETE, kept for the next room open when it fails. A server that sends no alerts holds no rows and stores none, so its 404 is done too. */
   async function remove(roomId: string): Promise<boolean> {
     try {
-      await server.remove(roomId);
+      await rowRequest(roomId, () => server.remove(roomId), null);
+      return true;
     } catch (err) {
       if (!(err instanceof RouteError && err.why === "off")) {
         // Tried again at each room open, as a row this device may hold.
         if (rowOf(roomId) === null) setRow(roomId, undefined);
         return false;
       }
+      setRow(roomId, null);
+      return true;
     }
-    setRow(roomId, null);
-    return true;
   }
 
   /**
@@ -690,13 +732,12 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
    */
   async function putRoom(roomId: string, subscription: TurnAlertSubscription): Promise<void> {
     try {
-      await server.put(roomId, subscription);
+      await rowRequest(roomId, () => server.put(roomId, subscription), subscription.endpoint);
     } catch (err) {
       if (err instanceof RouteError && err.why === "gone") leaveRoom(roomId, false);
       setRow(roomId, undefined);
       throw err;
     }
-    setRow(roomId, subscription.endpoint);
   }
 
   /*
