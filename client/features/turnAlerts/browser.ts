@@ -1,8 +1,20 @@
 import { api, ApiError, type TurnAlertSubscription } from "../../lib/api.ts";
 import { setTurnAlertsOn } from "../device/settings.ts";
 import { readServerAlerts } from "./server.ts";
-import { indexedDbStore, memoryStore, type IntentStore } from "./store.ts";
-import { bytesToBase64Url, createTurnAlerts, RouteError, type TapLocks, type PushPlatform, type PushRegistration, type PushSub, type RouteFailure, type TurnAlerts } from "./subscription.ts";
+import { blockedStore, indexedDbStore, type IntentStore } from "./store.ts";
+import {
+  bytesToBase64Url,
+  createTurnAlerts,
+  type Journal,
+  type JournalEntry,
+  RouteError,
+  type TapLocks,
+  type PushPlatform,
+  type PushRegistration,
+  type PushSub,
+  type RouteFailure,
+  type TurnAlerts,
+} from "./subscription.ts";
 
 /*
  * The real browser and server behind subscription.ts. Every API is looked
@@ -117,9 +129,72 @@ const rethrow = (err: unknown): never => {
   throw routeError(err);
 };
 
-/** The store in IndexedDB, opened as the page loads, or this page's memory where there is none (D-261129-430). */
+/** The store in IndexedDB, opened as the page loads (D-261129-430), or a blocked one where the browser has none (D-261129-450). */
 function intentStore(): IntentStore {
-  return typeof indexedDB === "undefined" ? memoryStore() : indexedDbStore(indexedDB);
+  return typeof indexedDB === "undefined" ? blockedStore() : indexedDbStore(indexedDB);
+}
+
+const JOURNAL_KEY = "raccoon.turnAlerts.journal";
+
+function isEntry(value: unknown): value is JournalEntry {
+  const e = value as { id?: unknown; kind?: unknown; roomId?: unknown } | null;
+  return typeof e?.id === "string" && (e.kind === "off" || (e.kind === "leave" && typeof e.roomId === "string"));
+}
+
+/**
+ * The journal in localStorage, which every tab shares and which outlives
+ * the page (TA-B-OPUS-17), so a Leave made in a page whose store failed
+ * commits at the next page load that has one, Home included. Only an entry
+ * localStorage refused stays in this page's memory: one it took is read
+ * from there alone, so once another tab commits and removes it, it never
+ * comes back from a copy here to undo a newer On. Each entry has its id, so
+ * a tab removes only what it committed.
+ */
+export function storageJournal(storage: Pick<Storage, "getItem" | "setItem" | "removeItem"> | null): Journal {
+  let unstored: JournalEntry[] = [];
+  /** What localStorage holds, or null where it cannot be read. */
+  const stored = (): JournalEntry[] | null => {
+    if (!storage) return null;
+    try {
+      const parsed = JSON.parse(storage.getItem(JOURNAL_KEY) ?? "[]") as unknown;
+      return Array.isArray(parsed) ? parsed.filter(isEntry) : [];
+    } catch {
+      return null;
+    }
+  };
+  const write = (entries: JournalEntry[]): boolean => {
+    if (!storage) return false;
+    try {
+      if (entries.length === 0) storage.removeItem(JOURNAL_KEY);
+      else storage.setItem(JOURNAL_KEY, JSON.stringify(entries));
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  return {
+    load() {
+      const shared = stored() ?? [];
+      return [...shared, ...unstored.filter((e) => !shared.some((s) => s.id === e.id))];
+    },
+    add(entry) {
+      const shared = stored();
+      if (shared === null || !write([...shared, entry])) unstored = [...unstored, entry];
+    },
+    remove(ids) {
+      unstored = unstored.filter((e) => !ids.includes(e.id));
+      const shared = stored();
+      if (shared && shared.some((e) => ids.includes(e.id))) write(shared.filter((e) => !ids.includes(e.id)));
+    },
+  };
+}
+
+function localStorageOrNull(): Storage | null {
+  try {
+    return typeof localStorage === "undefined" ? null : localStorage;
+  } catch {
+    return null;
+  }
 }
 
 /** The channel every tab of this browser hears the store's changes on, which only a later commit can send. */
@@ -158,6 +233,13 @@ export function turnAlerts(): TurnAlerts {
     },
     store: intentStore(),
     setting: { set: setTurnAlertsOn },
+    journal: storageJournal(localStorageOrNull()),
+    every: (ms, tick) => {
+      const timer = setInterval(tick, ms);
+      // Node, where the unit tests load this file, keeps a process alive while a timer runs. A page has nothing to keep alive.
+      (timer as { unref?: () => void }).unref?.();
+      return () => clearInterval(timer);
+    },
     wake: () => channel?.postMessage("changed"),
     ...(typeof navigator !== "undefined" && "locks" in navigator ? { exclusive: (work) => navigator.locks.request("raccoon.turnAlerts", () => work()), tapLocks } : {}),
   });

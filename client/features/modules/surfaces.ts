@@ -310,7 +310,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/features/admin/StorageCard.tsx", sites: 2, ...APP },
   { file: "client/main.tsx", sites: 1, ...APP },
   { file: "client/pages/Admin.tsx", sites: 7, ...APP },
-  { file: "client/pages/Home.tsx", sites: 30, ...APP },
+  { file: "client/pages/Home.tsx", sites: 31, ...APP },
   { file: "client/pages/Join.tsx", sites: 13, ...APP },
   // Development pages
   { file: "client/dev/DevRoom.tsx", sites: 4, ...DEV },

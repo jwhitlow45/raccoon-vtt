@@ -5,6 +5,7 @@ import { useRowFacts, useSortedEntries } from "../encounter/hooks.ts";
 import { turnAlert, turnMark, turnStatus, type TurnMark } from "../encounter/logic.ts";
 import { readServerAlerts } from "./server.ts";
 import { syncTurnAlerts } from "./status.ts";
+import type { RoomPage } from "./subscription.ts";
 
 /** The turn a page names in its turnSeen: the round and the acting row, the mark the server keys its seen state by (D-261128-278). */
 export type SeenTurn = { round: number; entry: string };
@@ -72,6 +73,47 @@ export function isShownMessage(data: unknown, roomId: string): boolean {
 
 const visible = () => typeof document !== "undefined" && document.visibilityState === "visible";
 
+/** What a room page's guard reads the page's visibility from, so the unit test can drive it. */
+export type PageVisibility = Pick<Document, "visibilityState" | "addEventListener" | "removeEventListener">;
+
+/**
+ * The guard a room open's sync carries (subscription.ts RoomPage): an Open
+ * that waits for the store is written only while this page still shows the
+ * room, and once the page is visible, so a page the person has gone from
+ * never lists the room after another tab's Leave. `close` is the sync
+ * effect's cleanup, on unmount or a change of room. Closed, the page is no
+ * longer shown, and `visible` never resolves, so a waiting Open is dropped
+ * and leaves no listener behind.
+ */
+export function roomPageGuard(doc: PageVisibility): RoomPage & { close(): void } {
+  let open = true;
+  const waiting = new Set<() => void>();
+  return {
+    shown: () => open,
+    visible: () => {
+      if (!open) return new Promise<void>(() => {});
+      if (doc.visibilityState === "visible") return Promise.resolve();
+      return new Promise<void>((resolve) => {
+        const onChange = () => {
+          if (doc.visibilityState !== "visible") return;
+          stop();
+          resolve();
+        };
+        const stop = () => {
+          doc.removeEventListener("visibilitychange", onChange);
+          waiting.delete(stop);
+        };
+        waiting.add(stop);
+        doc.addEventListener("visibilitychange", onChange);
+      });
+    },
+    close: () => {
+      open = false;
+      for (const stop of [...waiting]) stop();
+    },
+  };
+}
+
 /** Closes the room's turn alert, which the worker tags by room. Each API is looked for first. */
 async function closeRoomAlerts(roomId: string): Promise<void> {
   if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
@@ -102,7 +144,10 @@ export function useTurnAlerts(enabled: boolean): void {
   const loaded = useRoomView((s) => s.view !== null);
 
   useEffect(() => {
-    if (enabled) void syncTurnAlerts(roomId);
+    if (!enabled) return;
+    const guard = roomPageGuard(document);
+    void syncTurnAlerts(roomId, guard);
+    return guard.close;
   }, [enabled, roomId]);
 
   const page = useMemo(

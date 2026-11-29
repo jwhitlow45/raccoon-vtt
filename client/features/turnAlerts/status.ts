@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { turnAlerts } from "./browser.ts";
-import type { Outcome, Role, TurnAlerts } from "./subscription.ts";
+import type { StoreStatus } from "./store.ts";
+import type { LeaveOutcome, Outcome, Role, RoomPage, TurnAlerts } from "./subscription.ts";
 import { browserSupport, type TurnAlertSupport } from "./support.ts";
 import { TURN_ALERTS_ANNOUNCE, TURN_ALERTS_FAILURE_WORDS, type TurnAlertsFailure } from "./words.ts";
 
@@ -21,11 +22,18 @@ export type TurnAlertsStatus = {
   said: { text: string; n: number } | null;
   /** What the browser allows, read again after each tap and as the page shows. */
   support: TurnAlertSupport;
+  /** The store the switch's choice is kept in (store.ts), as the page's one controller reports it. */
+  storage: StoreStatus;
+  /** A Leave room or Forget the store could not take yet, for Home to say (pages/Home.tsx). */
+  leavePending: boolean;
 };
 
+const START: TurnAlertsStatus = { busy: false, failure: null, said: null, support: "none", storage: "loading", leavePending: false };
+
 const listeners = new Set<() => void>();
-let status: TurnAlertsStatus = { busy: false, failure: null, said: null, support: "none" };
+let status: TurnAlertsStatus = START;
 let supportRead = false;
+let storageWatched = false;
 
 function update(patch: Partial<TurnAlertsStatus>): void {
   status = { ...status, ...patch };
@@ -34,6 +42,27 @@ function update(patch: Partial<TurnAlertsStatus>): void {
 
 function say(text: string): Partial<TurnAlertsStatus> {
   return { said: { text, n: (status.said?.n ?? 0) + 1 } };
+}
+
+/**
+ * The first read in a browser takes what the browser allows and the
+ * store's status without telling anyone, as it happens while React reads
+ * the snapshot. The store's later changes come through its watch.
+ */
+function readFirst(): void {
+  if (typeof window === "undefined") return;
+  if (!supportRead) {
+    supportRead = true;
+    status = { ...status, support: browserSupport() };
+  }
+  if (!storageWatched) {
+    storageWatched = true;
+    const controller = turnAlerts();
+    status = { ...status, storage: controller.storage() };
+    controller.watchStorage((storage) => {
+      if (storage !== status.storage) update({ storage });
+    });
+  }
 }
 
 /** Reads the browser's support again, as a permission changed in its settings shows when the page comes back. */
@@ -57,18 +86,27 @@ function subscribe(listener: () => void): () => void {
 }
 
 const get = () => {
-  if (!supportRead && typeof window !== "undefined") {
-    supportRead = true;
-    status = { ...status, support: browserSupport() };
-  }
+  readFirst();
   return status;
 };
 
-/** The status now, outside React. */
-export const turnAlertsStatusNow = (): TurnAlertsStatus => status;
+/** The status now, outside React, such as the search's value for the switch. */
+export const turnAlertsStatusNow = (): TurnAlertsStatus => get();
 
 export function useTurnAlertsStatus(): TurnAlertsStatus {
   return useSyncExternalStore(subscribe, get, get);
+}
+
+const leavePendingNow = () => get().leavePending;
+
+/** Whether a Leave room or Forget is waiting for the browser to save, apart from the rest so Home renders only for it. */
+export function useTurnAlertsLeavePending(): boolean {
+  return useSyncExternalStore(subscribe, leavePendingNow, leavePendingNow);
+}
+
+/** Home took the notice: it keeps showing it while open, and a later visit says nothing unless another Leave waits. */
+export function takeTurnAlertsLeavePending(): void {
+  if (status.leavePending) update({ leavePending: false });
 }
 
 /** What a call's outcome shows. */
@@ -83,6 +121,7 @@ export function shownAfter(outcome: Outcome): Partial<TurnAlertsStatus> {
       return { failure: outcome.failure, ...say(TURN_ALERTS_FAILURE_WORDS[outcome.failure]) };
     case "synced":
     case "superseded":
+    case "unready":
       return {};
   }
 }
@@ -90,10 +129,12 @@ export function shownAfter(outcome: Outcome): Partial<TurnAlertsStatus> {
 /**
  * The switch's tap. Turning on shows busy until it ends, on or with its
  * refusal. Turning off reads off at once and says so, whatever the cleanup
- * behind it meets (D-261128-268).
+ * behind it meets (D-261128-268). While the store opens the page takes no
+ * tap at all, since a tap held until then could commit after a later one
+ * in another tab (TURNALERTB-SOL-14).
  */
 export async function flipTurnAlerts(on: boolean, roomId: string, role: Role, controller: TurnAlerts = turnAlerts()): Promise<void> {
-  if (status.busy) return;
+  if (status.busy || controller.storage() === "loading") return;
   if (!on) {
     const done = controller.turnOff(roomId, role);
     update({ failure: null, ...say(TURN_ALERTS_ANNOUNCE.off) });
@@ -112,11 +153,11 @@ export async function flipTurnAlerts(on: boolean, roomId: string, role: Role, co
   update({ busy: false, ...shownAfter(outcome) });
 }
 
-/** A player's room open. A stop shows its words under the switch. */
-export async function syncTurnAlerts(roomId: string, controller: TurnAlerts = turnAlerts()): Promise<void> {
+/** A player's room open, with the page's guard for an Open that waits for the store (useTurnAlerts.ts). A stop shows its words under the switch. */
+export async function syncTurnAlerts(roomId: string, page?: RoomPage, controller: TurnAlerts = turnAlerts()): Promise<void> {
   let outcome: Outcome;
   try {
-    outcome = await controller.sync(roomId);
+    outcome = await controller.sync(roomId, page);
   } catch {
     return;
   }
@@ -130,14 +171,25 @@ export function dropTurnAlertsIfOff(): void {
     .catch(() => undefined);
 }
 
-/** Leave room and Forget (panels/MenuPanel.tsx, pages/Home.tsx). Never rejects. */
-export function forgetTurnAlerts(roomId: string): void {
-  void turnAlerts()
-    .forget(roomId)
-    .catch(() => undefined);
+/**
+ * Leave room and Forget (panels/MenuPanel.tsx, pages/Home.tsx). One the
+ * store could not take yet is kept in the page's journal, and Home says
+ * so, since alerts for the room still come until it is saved. A rejection
+ * reads the same, as nothing says the store took it. Never rejects.
+ */
+export async function forgetTurnAlerts(roomId: string, controller: TurnAlerts = turnAlerts()): Promise<LeaveOutcome> {
+  let outcome: LeaveOutcome;
+  try {
+    outcome = await controller.forget(roomId);
+  } catch {
+    outcome = "pending";
+  }
+  if (outcome === "pending") update({ leavePending: true });
+  return outcome;
 }
 
-export function resetTurnAlertsStatusForTests(): void {
-  status = { busy: false, failure: null, said: null, support: "none" };
+/** A fresh status, as a page load starts with, plus what the test sets. The store's watch is left alone. */
+export function resetTurnAlertsStatusForTests(patch: Partial<TurnAlertsStatus> = {}): void {
+  status = { ...START, ...patch };
   supportRead = false;
 }

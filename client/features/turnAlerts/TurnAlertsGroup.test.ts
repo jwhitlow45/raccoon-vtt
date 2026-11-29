@@ -1,24 +1,28 @@
 import "../../components/testing/register.ts";
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import type { Outcome, TurnAlerts } from "./subscription.ts";
-import { TURN_ALERTS_FAILURE_WORDS, TURN_ALERTS_HOME_SCREEN } from "./words.ts";
+import type { StoreStatus } from "./store.ts";
+import type { LeaveOutcome, Outcome, TurnAlerts } from "./subscription.ts";
+import { TURN_ALERTS_FAILURE_WORDS, TURN_ALERTS_HOME_SCREEN, TURN_ALERTS_STATE_WORDS, TURN_ALERTS_STORAGE_WORDS, turnAlertsState } from "./words.ts";
 
 /*
  * Menu, This device, Turn alerts (docs/design/design-v1-turn-alerts.md 1
  * and 6): the line under the switch in each state, the group as a player
  * and a DM see it, hidden while the server sends no alerts, and the
  * switch's tap: busy while it turns on with no second tap, off at once,
- * and what the live region says.
+ * none while the store opens, and what the live region says. Then the
+ * store's states as the group draws them, and a Leave the store could not
+ * take yet, which Home says.
  */
 
 const { turnAlertsLine, TurnAlertsGroup } = await import("./TurnAlertsGroup.tsx");
-const { flipTurnAlerts, resetTurnAlertsStatusForTests, turnAlertsStatusNow: status } = await import("./status.ts");
+const { flipTurnAlerts, forgetTurnAlerts, resetTurnAlertsStatusForTests, takeTurnAlertsLeavePending, turnAlertsStatusNow: status } = await import("./status.ts");
 const { askServerTurnAlerts, resetServerTurnAlertsForTests } = await import("./server.ts");
 const { api } = await import("../../lib/api.ts");
 
 describe("the line under the switch", () => {
-  const line = (support: "ready" | "blocked" | "homeScreen" | "none", on: boolean, failure: keyof typeof TURN_ALERTS_FAILURE_WORDS | null = null, computer = false) => turnAlertsLine({ support, on, failure, computer });
+  const line = (support: "ready" | "blocked" | "homeScreen" | "none", on: boolean, failure: keyof typeof TURN_ALERTS_FAILURE_WORDS | null = null, computer = false, storage: StoreStatus = "ready") =>
+    turnAlertsLine({ support, on, failure, computer, storage });
 
   test("off says nothing, and on says where it works, with the computer's line on a computer", () => {
     assert.equal(line("ready", false), null);
@@ -27,7 +31,8 @@ describe("the line under the switch", () => {
   });
 
   test("each refusal in the warning color, and the blocked words for a site already blocked", () => {
-    for (const failure of ["blocked", "none", "service", "failed", "network", "keyChanged"] as const) assert.deepEqual(line("ready", false, failure), { text: TURN_ALERTS_FAILURE_WORDS[failure], warning: true });
+    for (const failure of ["blocked", "none", "service", "failed", "network", "keyChanged", "unsaved"] as const) assert.deepEqual(line("ready", false, failure), { text: TURN_ALERTS_FAILURE_WORDS[failure], warning: true });
+    assert.equal(TURN_ALERTS_FAILURE_WORDS.unsaved, "This browser didn't save the change. Try again.");
     assert.deepEqual(line("blocked", true), { text: TURN_ALERTS_FAILURE_WORDS.blocked, warning: true });
     assert.equal(TURN_ALERTS_FAILURE_WORDS.blocked, "Notifications are blocked for RaccoonVTT on this device. Allow them in the browser's settings for this site, or on an iPhone in Settings, Notifications, RaccoonVTT. Then turn this on.");
   });
@@ -35,6 +40,42 @@ describe("the line under the switch", () => {
   test("an iPhone in Safari gets the Home Screen steps, and a browser with no push its words, whatever else holds", () => {
     assert.deepEqual(line("homeScreen", true, "failed"), { text: TURN_ALERTS_HOME_SCREEN, warning: false });
     assert.deepEqual(line("none", true, "failed"), { text: "This browser can't show alerts while RaccoonVTT is in the background. A private window can't either.", warning: true });
+    for (const storage of ["loading", "failed", "blocked"] as const) {
+      assert.deepEqual(line("homeScreen", false, null, false, storage), { text: TURN_ALERTS_HOME_SCREEN, warning: false }, storage);
+      assert.equal(line("none", false, null, false, storage)?.text, TURN_ALERTS_FAILURE_WORDS.none, storage);
+    }
+  });
+
+  test("a store that failed or is blocked says so in the warning color, ahead of a refusal and the On line", () => {
+    const failed = { text: "This page can't reach this browser's site data, so alerts stay as they were. Reload the page to turn them on.", warning: true };
+    const blocked = { text: "Turn alerts need this browser to keep site data for RaccoonVTT, which some private windows don't. Allow site data in the browser's settings, then reload the page.", warning: true };
+    assert.deepEqual(TURN_ALERTS_STORAGE_WORDS, { failed: failed.text, blocked: blocked.text });
+    for (const [storage, words] of [["failed", failed], ["blocked", blocked]] as const) {
+      assert.deepEqual(line("ready", false, null, false, storage), words, `${storage}, off`);
+      assert.deepEqual(line("ready", true, null, true, storage), words, `${storage}, on`);
+      assert.deepEqual(line("ready", false, "unsaved", false, storage), words, `${storage}, after a refusal`);
+      assert.deepEqual(line("blocked", false, null, false, storage), words, `${storage}, with notifications blocked`);
+    }
+  });
+
+  test("while the store opens there is no line, as the group says Loading past 200 ms instead", () => {
+    assert.equal(line("ready", true, null, true, "loading"), null);
+    assert.equal(line("ready", false, "failed", false, "loading"), null);
+    assert.equal(line("blocked", false, null, false, "loading"), null);
+  });
+});
+
+describe("the folded line", () => {
+  test("a blocked store with the switch off reads Needs site data, and anything else as the switch and the browser say", () => {
+    assert.equal(TURN_ALERTS_STATE_WORDS[turnAlertsState("ready", false, "blocked")], "Needs site data");
+    assert.equal(turnAlertsState("ready", true, "blocked"), "on", "a subscription made before still alerts");
+    for (const storage of ["loading", "ready", "failed"] as const) {
+      assert.equal(turnAlertsState("ready", false, storage), "off", storage);
+      assert.equal(turnAlertsState("ready", true, storage), "on", storage);
+    }
+    assert.equal(turnAlertsState("none", false, "blocked"), "none", "what the browser cannot do comes first");
+    assert.equal(turnAlertsState("blocked", false, "blocked"), "blocked");
+    assert.equal(turnAlertsState("ready", false), "off", "a store not named reads as ready");
   });
 });
 
@@ -90,10 +131,11 @@ describe("the group", async () => {
 });
 
 describe("the switch's tap", () => {
-  /** A controller whose calls the test answers. */
-  function controller() {
+  /** A controller whose calls the test answers, its store as `storage` says. */
+  function controller(storage: StoreStatus = "ready") {
     const calls: string[] = [];
     let finish: (outcome: Outcome) => void = () => {};
+    const store = { now: storage };
     const c: TurnAlerts = {
       turnOn: (roomId, role) => {
         calls.push(`on ${roomId} ${role}`);
@@ -105,10 +147,12 @@ describe("the switch's tap", () => {
       },
       sync: async () => ({ kind: "synced" }),
       dropIfOff: async () => ({ kind: "synced" }),
-      forget: async () => undefined,
+      forget: async () => "saved",
       reconcile: async () => ({ kind: "synced" }),
+      storage: () => store.now,
+      watchStorage: () => () => {},
     };
-    return { c, calls, finish: (o: Outcome) => finish(o) };
+    return { c, calls, store, finish: (o: Outcome) => finish(o) };
   }
   test("turning on shows busy until it ends, takes no second tap, and says Turn alerts on.", async () => {
     resetTurnAlertsStatusForTests();
@@ -159,5 +203,133 @@ describe("the switch's tap", () => {
       said.push(status().said!.n);
     }
     assert.notEqual(said[0], said[1]);
+  });
+
+  test("while the store opens a tap is not taken, on or off, and says nothing (TURNALERTB-SOL-14)", async () => {
+    resetTurnAlertsStatusForTests();
+    const k = controller("loading");
+    await flipTurnAlerts(true, "R1", "player", k.c);
+    await flipTurnAlerts(false, "R1", "player", k.c);
+    assert.deepEqual(k.calls, []);
+    assert.equal(status().busy, false);
+    assert.equal(status().said, null);
+    k.store.now = "ready";
+    const done = flipTurnAlerts(true, "R1", "player", k.c);
+    assert.deepEqual(k.calls, ["on R1 player"], "taken once the store is ready");
+    k.finish({ kind: "on" });
+    await done;
+  });
+
+  test("a tap the controller did not take shows nothing, and one that did not save says to try again", async () => {
+    resetTurnAlertsStatusForTests();
+    const k = controller("failed");
+    const unready = flipTurnAlerts(true, "R1", "player", k.c);
+    k.finish({ kind: "unready" });
+    await unready;
+    assert.deepEqual({ busy: status().busy, failure: status().failure, said: status().said }, { busy: false, failure: null, said: null });
+    k.store.now = "ready";
+    const unsaved = flipTurnAlerts(true, "R1", "player", k.c);
+    k.finish({ kind: "refused", failure: "unsaved" });
+    await unsaved;
+    assert.equal(status().failure, "unsaved");
+    assert.equal(status().said?.text, "This browser didn't save the change. Try again.");
+  });
+
+  test("a failed store still takes a tap off, which needs no store (TA-B-OPUS-18)", async () => {
+    resetTurnAlertsStatusForTests();
+    const k = controller("failed");
+    const off = flipTurnAlerts(false, "R1", "player", k.c);
+    assert.deepEqual(k.calls, ["off R1 player"]);
+    assert.equal(status().said?.text, "Turn alerts off.");
+    k.finish({ kind: "off" });
+    await off;
+  });
+});
+
+describe("a Leave room or Forget the store could not take yet", () => {
+  function controller() {
+    const answers: ((outcome: LeaveOutcome | Error) => void)[] = [];
+    const c = {
+      forget: () =>
+        new Promise<LeaveOutcome>((resolve, reject) => {
+          answers.push((answer) => (answer instanceof Error ? reject(answer) : resolve(answer)));
+        }),
+    } as unknown as TurnAlerts;
+    return { c, answer: (outcome: LeaveOutcome | Error) => answers.shift()!(outcome) };
+  }
+
+  test("a saved Leave says nothing, and one kept for later or refused is Home's to say, until Home takes it", async () => {
+    resetTurnAlertsStatusForTests();
+    const k = controller();
+    const saved = forgetTurnAlerts("R1", k.c);
+    k.answer("saved");
+    assert.equal(await saved, "saved");
+    assert.equal(status().leavePending, false);
+
+    const pending = forgetTurnAlerts("R1", k.c);
+    k.answer("pending");
+    assert.equal(await pending, "pending");
+    assert.equal(status().leavePending, true);
+    takeTurnAlertsLeavePending();
+    assert.equal(status().leavePending, false, "Home took it");
+
+    const refused = forgetTurnAlerts("R2", k.c);
+    k.answer(new Error("the store went"));
+    assert.equal(await refused, "pending", "never rejects, and nothing says the store took it");
+    assert.equal(status().leavePending, true);
+  });
+});
+
+describe("the group's store states", async () => {
+  const { createElement } = await import("react");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const { createStore } = await import("zustand/vanilla");
+  const { room } = await import("#shared/testutil.ts");
+  const { RoomProvider } = await import("../../state/view.ts");
+  const { askServerTurnAlerts, resetServerTurnAlertsForTests } = await import("./server.ts");
+  const { setTurnAlertsOn } = await import("../device/settings.ts");
+  const noop = () => {};
+
+  const draw = () => {
+    const store = createStore(() => ({ view: room(), you: { memberId: "p1", role: "player" }, roomId: "R1", sceneId: "s1", serverOffset: 0, connection: "open", pending: [], online: [], displays: 0, local: { selectedIds: [], multi: false } }));
+    return renderToStaticMarkup(createElement(RoomProvider, { store: store as never, actions: { dispatch: () => 1, newId: () => "x", sendEph: noop } as never, ui: { notify: noop, openPanel: noop } as never, display: false, children: createElement(TurnAlertsGroup, { fold: { open: true, onToggle: noop } }) }));
+  };
+  const at = (storage: StoreStatus, on: boolean) => {
+    resetTurnAlertsStatusForTests({ support: "ready", storage });
+    setTurnAlertsOn(on);
+    const html = draw();
+    const sw = /<button[^>]*role="switch"[^>]*>/.exec(html)?.[0] ?? "";
+    return { html, sw, disabled: / disabled=""/.test(sw), checked: sw.includes('aria-checked="true"') };
+  };
+
+  test("each state names the store's status on the switch's row, and loading shows the switch as last read, never disabled", async () => {
+    resetServerTurnAlertsForTests();
+    const real = api.getConfig;
+    api.getConfig = (async () => ({ turnAlerts: { key: "BKEY" } })) as unknown as typeof api.getConfig;
+    try {
+      await askServerTurnAlerts();
+    } finally {
+      api.getConfig = real;
+    }
+    for (const storage of ["loading", "ready", "failed", "blocked"] as const) assert.ok(at(storage, false).html.includes(`data-turn-alerts-storage="${storage}"`), storage);
+    for (const on of [false, true]) {
+      const loading = at("loading", on);
+      assert.equal(loading.checked, on, "the switch as the page last read it");
+      assert.equal(loading.disabled, false, "it never disables, so focus stays");
+      assert.ok(!loading.html.includes("data-turn-alerts-line"), "no line until the store opens");
+    }
+  });
+
+  test("failed or blocked: the store's words ahead of the On line, disabled while off, and on it can still be tapped off", () => {
+    for (const storage of ["failed", "blocked"] as const) {
+      const off = at(storage, false);
+      assert.equal(off.disabled, true, `${storage}, off`);
+      assert.ok(off.html.includes(TURN_ALERTS_STORAGE_WORDS[storage].replaceAll("'", "&#x27;")), storage);
+      const on = at(storage, true);
+      assert.deepEqual({ checked: on.checked, disabled: on.disabled }, { checked: true, disabled: false }, `${storage}, on`);
+      assert.ok(on.html.includes(TURN_ALERTS_STORAGE_WORDS[storage].replaceAll("'", "&#x27;")), `${storage}, on`);
+      assert.ok(!on.html.includes("On for every room"), storage);
+    }
+    setTurnAlertsOn(false);
   });
 });

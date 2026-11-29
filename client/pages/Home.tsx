@@ -25,7 +25,8 @@ import { formatRoomId, roomPath } from "../lib/roomId.ts";
 import { theme } from "../lib/theme.ts";
 import { DmLinkEntry } from "./DmLinkEntry.tsx";
 import { TableDisplayCard } from "../features/display/HomeCard.tsx";
-import { forgetTurnAlerts } from "../features/turnAlerts/status.ts";
+import { forgetTurnAlerts, takeTurnAlertsLeavePending, useTurnAlertsLeavePending } from "../features/turnAlerts/status.ts";
+import { TURN_ALERTS_LEAVE_PENDING } from "../features/turnAlerts/words.ts";
 
 const MIN_PASSWORD = 8;
 
@@ -38,6 +39,7 @@ export function Home() {
   const [created, setCreated] = useState<{ roomId: string; dmLink: string; password: string } | null>(null);
   // Taken once per visit, so it is not shown again after a reload or a return.
   const [notice] = useState(takeHomeNotice);
+  const leavePending = useLeavePendingNotice();
   // Until /api/config answers the cards show, since a hosted server is the common case and a flash of the other state is worse.
   const { local } = useLocalConfig();
   if (created) return <DmLinkReveal {...created} />;
@@ -45,6 +47,11 @@ export function Home() {
     <Page>
       <HomeHeader tagline="A virtual tabletop for your group." />
       {notice ? <Notice role="status">{notice}</Notice> : null}
+      {leavePending ? (
+        <Notice tone="warning" role="status">
+          {TURN_ALERTS_LEAVE_PENDING}
+        </Notice>
+      ) : null}
       <YourRooms />
       <JoinCard />
       {local?.createHere === false ? (
@@ -137,6 +144,24 @@ export function HomeHeader(props: { title?: string; tagline?: string; actions?: 
 }
 
 /**
+ * A Leave room or Forget whose turn alerts the browser could not save yet
+ * (features/turnAlerts/status.ts). Leave room's save can end after Home
+ * has opened, so the notice is watched for, not read once as Home's other
+ * notice is. Home takes it as it shows, so it stays while Home is open and
+ * a later visit says nothing unless another Leave waits.
+ */
+function useLeavePendingNotice(): boolean {
+  const pending = useTurnAlertsLeavePending();
+  const [shown, setShown] = useState(pending);
+  useEffect(() => {
+    if (!pending) return;
+    setShown(true);
+    takeTurnAlertsLeavePending();
+  }, [pending]);
+  return shown;
+}
+
+/**
  * The rooms this device remembers (client/lib/knownRooms.ts), each checked
  * with the server when the page opens: whether this device is still signed
  * in there, and as whom. A deleted room leaves the list.
@@ -178,7 +203,7 @@ function YourRooms() {
             onForget={() => {
               forgetRoom(room.roomId);
               // Forgotten here, the room no longer buzzes this device (docs/design/design-v1-turn-alerts.md 4.9).
-              if (room.role !== "dm") forgetTurnAlerts(room.roomId);
+              if (room.role !== "dm") void forgetTurnAlerts(room.roomId);
               setRooms((list) => list.filter((r) => r.roomId !== room.roomId));
             }}
           />

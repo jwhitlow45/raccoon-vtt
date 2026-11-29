@@ -9,6 +9,7 @@ import { serverSound } from "../sound/engine/store.ts";
 import { volumeNote } from "../sound/panel/words.ts";
 import { moduleShown } from "../modules/gate.ts";
 import { serverTurnAlertsNow } from "../turnAlerts/server.ts";
+import { turnAlertsStatusNow } from "../turnAlerts/status.ts";
 import { browserSupport } from "../turnAlerts/support.ts";
 import { TURN_ALERTS_LABEL, TURN_ALERTS_STATE_WORDS, TURN_ALERTS_SWITCH, turnAlertsState } from "../turnAlerts/words.ts";
 import { lowPower, roomSoundChoice, roomSoundOnFor, soundMix, themeChoice, THEME_CHOICE_WORDS, turnAlertsOn, uiScale, uiScaleLabel } from "./settings.ts";
@@ -75,7 +76,7 @@ export const DEVICE_ENTRIES: readonly CatalogEntry[] = [
   setting(TURN_ALERTS, "menu.this-device.turn-alerts.switch", TURN_ALERTS_SWITCH, {
     names: TURN_ALERTS_NAMES,
     when: turnAlertsOffered,
-    valueNow: () => TURN_ALERTS_STATE_WORDS[turnAlertsState(browserSupport(), turnAlertsOn())],
+    valueNow: () => TURN_ALERTS_STATE_WORDS[turnAlertsState(browserSupport(), turnAlertsOn(), turnAlertsStatusNow().storage)],
   }),
   section(at(ROLLS), "menu.this-device.rolls", "Rolls"),
   setting(ROLLS, "menu.this-device.rolls.toasts", "Show others' rolls as they happen", { names: ["roll notes"] }),

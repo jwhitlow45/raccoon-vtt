@@ -89,7 +89,7 @@ export default function MenuPanel(props: PanelProps) {
   const share = joinLinkToShare({ roomId, origin: shareOrigin, playerLink });
   // A player who left the table is not buzzed for it (docs/design/design-v1-turn-alerts.md 4.9). Opening the room again with alerts on adds it back.
   const leave = () => {
-    if (role === "player") forgetTurnAlerts(roomId);
+    if (role === "player") void forgetTurnAlerts(roomId);
     navigate("/");
   };
   return (

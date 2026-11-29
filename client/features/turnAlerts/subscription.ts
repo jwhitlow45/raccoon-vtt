@@ -1,6 +1,6 @@
 import type { TurnAlertSubscription } from "../../lib/api.ts";
 import type { ServerAlerts } from "./server.ts";
-import { draw, newEpoch, type IntentState, type IntentStore, type Order, type RoomRecord } from "./store.ts";
+import { draw, newEpoch, type IntentState, type IntentStore, type Order, type RoomRecord, type StoreStatus, StoreUnavailable } from "./store.ts";
 import type { TurnAlertsFailure } from "./words.ts";
 
 /*
@@ -15,7 +15,10 @@ import type { TurnAlertsFailure } from "./words.ts";
  * the order the browser received it. Each room PUT and DELETE carries the
  * seq of the intent it serves as its `order`, and the server applies only
  * what is newer than what it holds (D-261129-431), so a request that
- * reaches it late, from a tab long closed, undoes nothing.
+ * reaches it late, from a tab long closed, undoes nothing. A page without
+ * the store changes no intent and sends nothing (D-261129-450): its Leaves
+ * and Offs wait in a journal until the store works again (D-261129-451),
+ * and an Off still drops the subscription at once (D-261129-452).
  *
  * The browser, the server and the store are passed in (`TurnAlertsDeps`),
  * so the unit tests drive every path. browser.ts binds the real ones.
@@ -70,6 +73,31 @@ export class RouteError extends Error {
   }
 }
 
+/**
+ * The store no longer wants a subscription: a newer tap off, or a store the
+ * browser replaced while the call ran, which holds no tap at all. The call
+ * makes nothing more and drops what the browser holds, since nothing wants
+ * it (D-261129-457).
+ */
+class NotWanted extends Error {
+  constructor() {
+    super("turn alerts not wanted");
+  }
+}
+
+/**
+ * The store a call began on is gone, as when the browser evicted it while
+ * the call ran, so the call writes nothing more: what it read no longer
+ * holds, and a write of it would make the lost store's endpoint, rows or
+ * subscription the new store's own (D-261129-457). The next call, on the
+ * new store, revokes what that store does not know.
+ */
+class StoreLost extends Error {
+  constructor() {
+    super("turn alerts store replaced");
+  }
+}
+
 export type AlertsServer = {
   config(): Promise<ServerAlerts>;
   /** `order` is the intent the PUT serves and `gen` the endpoint's, both as the server compares them (D-261129-431). Rejects with a RouteError. */
@@ -112,14 +140,65 @@ export type TurnAlertsDeps = {
   tapLocks?: TapLocks;
   /** A tap's id, random enough that two tabs never make the same one. */
   tapId?: () => string;
+  /** Where a page without the store keeps the person's Leaves and Offs, shared by the browser's tabs as localStorage is. Without it, the page's memory. */
+  journal?: Journal;
+  /** Runs `tick` every `ms` until the returned function is called, as setInterval does. Without it, the journal commits only at the next action or store change. */
+  every?: (ms: number, tick: () => void) => () => void;
 };
+
+/**
+ * A Leave, Forget or Off the store could not take, kept until it can
+ * (D-261129-451). An On or an Open is never kept: one that did not save is
+ * tapped or opened again, so it never lands after a newer action of
+ * another tab.
+ */
+export type JournalEntry = { id: string; kind: "leave"; roomId: string } | { id: string; kind: "off" };
+
+export type Journal = {
+  load(): JournalEntry[];
+  add(entry: JournalEntry): void;
+  remove(ids: readonly string[]): void;
+};
+
+/** A journal in this page's memory alone. */
+export function memoryJournal(): Journal {
+  let entries: JournalEntry[] = [];
+  return {
+    load: () => [...entries],
+    add: (entry) => void (entries = [...entries, entry]),
+    remove: (ids) => void (entries = entries.filter((e) => !ids.includes(e.id))),
+  };
+}
+
+/** How often a page with journal entries tries the store again. */
+export const JOURNAL_RETRY_MS = 5_000;
 
 /**
  * What a call ended in. `refused` leaves the switch off and says why.
  * `stopped` is a sync that found it could not renew and turned the switch
  * off. `superseded` is a tap that a newer one, in any tab, decided after.
+ * `unready` is a tap the page did not take, while the store loads, or an On
+ * while it is failed or blocked: nothing was written or sent.
  */
-export type Outcome = { kind: "on" } | { kind: "off" } | { kind: "refused"; failure: TurnAlertsFailure } | { kind: "stopped"; failure: TurnAlertsFailure } | { kind: "synced" } | { kind: "superseded" };
+export type Outcome =
+  | { kind: "on" }
+  | { kind: "off" }
+  | { kind: "refused"; failure: TurnAlertsFailure }
+  | { kind: "stopped"; failure: TurnAlertsFailure }
+  | { kind: "synced" }
+  | { kind: "superseded" }
+  | { kind: "unready" };
+
+/** What a Leave or Forget came to: saved in the store, or kept in the journal until the browser saves again. */
+export type LeaveOutcome = "saved" | "pending";
+
+/** A room page's guard for an Open that waits for the store (useTurnAlerts.ts). */
+export type RoomPage = {
+  /** False once the page unmounts or shows another room. */
+  shown(): boolean;
+  /** Resolves when the page is visible, at once when it is. */
+  visible(): Promise<void>;
+};
 
 export type Role = "dm" | "player";
 
@@ -128,12 +207,16 @@ export type TurnAlerts = {
   turnOn(roomId: string, role: Role): Promise<Outcome>;
   /** The switch reads off at once, whatever the cleanup after it meets. */
   turnOff(roomId: string, role: Role): Promise<Outcome>;
-  /** At a player's room open. */
-  sync(roomId: string): Promise<Outcome>;
+  /**
+   * At a player's room open. Where the store is still opening, the Open is
+   * written once it is ready, only while `page` still shows the room and
+   * is visible (D-261129-454).
+   */
+  sync(roomId: string, page?: RoomPage): Promise<Outcome>;
   /** At every page load, Home and a DM's pages included: a browser with the worker drops it and its subscription while the server sends no alerts (LP65-OFF-3). */
   dropIfOff(): Promise<Outcome>;
   /** Leave room and Forget: drops this device's row for the room, so a player who left the table is not buzzed. */
-  forget(roomId: string): Promise<void>;
+  forget(roomId: string): Promise<LeaveOutcome>;
   /**
    * Another tab changed the store (browser.ts hears it on its
    * BroadcastChannel): this page follows what the store now says, with the
@@ -141,6 +224,10 @@ export type TurnAlerts = {
    * waits share it.
    */
   reconcile(): Promise<Outcome>;
+  /** The store's status now. */
+  storage(): StoreStatus;
+  /** Called at each change of the store's status. */
+  watchStorage(listener: (status: StoreStatus) => void): () => void;
 };
 
 export function base64UrlToBytes(text: string): Uint8Array<ArrayBuffer> {
@@ -227,8 +314,9 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
   const exclusive = deps.exclusive ?? (<T>(work: () => Promise<T>) => work());
   const tapId = deps.tapId ?? (() => Math.random().toString(36).slice(2, 12));
   const wake = deps.wake ?? (() => undefined);
+  const journal = deps.journal ?? memoryJournal();
 
-  /** The store as committed now, which the switch then shows too. */
+  /** The store as committed now, which the switch then shows too. A page whose store fails keeps showing what it last read. */
   const read = async (): Promise<IntentState> => {
     const s = await store.read();
     setting.set(shownOn(s));
@@ -241,10 +329,15 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
    * room's while this device has ever tapped the switch or holds an
    * endpoint. A row's answer wakes nobody, as each tab reads rows afresh.
    */
-  const act = async <T>(change: (s: IntentState) => T, wakes: "switch" | "room" | null): Promise<T> => {
+  const act = async <T>(change: (s: IntentState) => T, wakes: "switch" | "room" | null, intent = false): Promise<T> => {
     let shown = false;
     let woken = false;
     const result = await store.update((s) => {
+      // The person's own actions go into whatever store is current. A call's writes go only into the store it began on.
+      if (!intent && callStore !== null) {
+        if (callStore !== "" && s.id !== callStore) throw new StoreLost();
+        callStore = s.id;
+      }
       const r = change(s);
       shown = shownOn(s);
       woken = wakes === "switch" || (wakes === "room" && (s.switch !== null || s.endpoint.adopted !== null || s.endpoint.stored !== null));
@@ -254,6 +347,14 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
     if (woken) wake();
     return result;
   };
+
+  /**
+   * The id of the store the running call began on: one call runs at a
+   * time in a page. null outside a call. "none" for a call begun with no
+   * store, which may write nothing. "" for a store with no meta record,
+   * which takes the id its first write gives it.
+   */
+  let callStore: string | null = null;
 
   // ---- taps
   type Tap = { id: string; on: boolean };
@@ -365,6 +466,8 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
         await sub.unsubscribe();
       } else if (sub) await sub.unsubscribe();
       try {
+        // Read again first: the store a call began on may be gone, or turned off, by the time it subscribes.
+        if (!wantsOn(await store.read())) throw new NotWanted();
         const fresh = await reg.subscribe(key);
         made.made = true;
         return fresh;
@@ -406,9 +509,12 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
     const { subscription, more } = enrollment;
     const { endpoint, keys, replaces: first } = subscription;
     // An endpoint new to this device, or one a subscribe just made, draws its gen before any PUT names it, so a row moves to it only from a PUT made after.
-    await act((s) => {
+    const wanted = await act((s) => {
+      if (!wantsOn(s)) return false;
       if (s.endpoint.adopted !== endpoint || enrollment.made || s.endpoint.gen === 0) s.endpoint = { ...s.endpoint, adopted: endpoint, gen: draw(s) };
+      return true;
     }, null);
+    if (!wanted) throw new NotWanted();
     // Renew from the oldest endpoint and send the room's PUT, which names the newest, last. The worker moves rows from an older endpoint to a newer one, so a move it lands meanwhile is caught by a later request.
     const older = roomId === null && first !== undefined ? [first, ...more] : more;
     let renewed = true;
@@ -544,22 +650,165 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
    * is when their turn comes.
    */
   let chain: Promise<unknown> = Promise.resolve();
-  function serial(work: () => Promise<Outcome>): Promise<Outcome> {
-    const run = chain.then(() => exclusive(work));
+  /**
+   * `sends` says whether the work may send a request. A revoke or journal
+   * commit that fails stops such work, since no request may go before the
+   * revoke, and lets work that sends nothing, as an Off with no store, go on.
+   */
+  function serial(work: () => Promise<Outcome>, sends: () => boolean | Promise<boolean> = () => true, start?: () => void): Promise<Outcome> {
+    const run = chain.then(() =>
+      exclusive(async () => {
+        start?.();
+        callStore = "none";
+        try {
+          try {
+            await revokeUnknown();
+            await commitJournal();
+          } catch (err) {
+            if (err instanceof StoreLost || (await sends())) throw err;
+          }
+          return await work();
+        } catch (err) {
+          if (err instanceof StoreLost) return { kind: "superseded" } as const;
+          throw err;
+        } finally {
+          callStore = null;
+        }
+      }),
+    );
     chain = run.catch(() => undefined);
     return run;
+  }
+
+  /**
+   * A store IndexedDB made empty knows no subscription, so one the browser
+   * holds is the lost store's. It goes before this store's first request of
+   * any kind (TURNALERTB-SOL-13, D-261129-455), so a row a late request of
+   * the lost store brings back is under a dead endpoint, which alerts
+   * nobody. Under the lock, so it never takes a subscription a sibling tab
+   * just made, which that tab's own call stored first. A failed unsubscribe
+   * stops the call, and the next one tries again.
+   */
+  async function revokeUnknown(): Promise<void> {
+    if (store.status() !== "ready") return;
+    const s = await store.read();
+    callStore = s.id;
+    if (!s.fresh) return;
+    const reg = await registration();
+    const knows = (endpoint: string) => s.endpoint.stored === endpoint || s.endpoint.adopted === endpoint || s.dropped.includes(endpoint);
+    // The worker can renew the subscription while the page drops it, so the page looks again after each, a few times at most.
+    let revoked = false;
+    for (let tries = 0; ; tries++) {
+      const held = (await reg?.subscription().catch(() => null)) ?? null;
+      if (!held || knows(held.endpoint)) break;
+      // Still there after three: the store stays fresh, and the call sends nothing, so the next call tries again.
+      if (tries >= 3) throw new Error("turn alerts revoke did not take");
+      await held.unsubscribe();
+      revoked = true;
+    }
+    // Other tabs still show the switch the lost store had, so a revoke wakes them to read the new one, even where the store went again before its flag cleared.
+    try {
+      await act(
+        (t) => {
+          t.fresh = false;
+        },
+        revoked ? "switch" : null,
+      );
+    } catch (err) {
+      if (revoked) wake();
+      throw err;
+    }
+  }
+
+  /**
+   * Each journaled Leave and Off becomes a new record the moment the store
+   * works (TA-B-OPUS-17), so it is newer than anything committed before it,
+   * the privacy direction. Then the left rooms' DELETEs go.
+   */
+  async function commitJournal(): Promise<void> {
+    const entries = journal.load();
+    if (entries.length === 0 || store.status() !== "ready") return;
+    try {
+      await act(
+        (s) => {
+          for (const entry of entries) {
+            if (entry.kind === "leave") leaveRoom(s, entry.roomId);
+            else s.switch = { on: false, seq: draw(s), tap: entry.id, done: true };
+          }
+        },
+        entries.some((e) => e.kind === "off") ? "switch" : "room",
+      );
+    } catch {
+      // Kept for the next try.
+      return;
+    }
+    journal.remove(entries.map((e) => e.id));
+    if (entries.some((e) => e.kind === "off")) await unsubscribe(await registration());
+    for (const entry of entries) {
+      if (entry.kind !== "leave") continue;
+      const s = await store.read();
+      if (!isListed(s, entry.roomId) && (await mayHoldRow(s, entry.roomId))) await remove(entry.roomId);
+    }
+  }
+
+  /** While the journal holds entries, the store is tried again every JOURNAL_RETRY_MS, so they commit without waiting for an action. */
+  let ticking: (() => void) | null = null;
+  function keepTrying(): void {
+    if (ticking || !deps.every || journal.load().length === 0) return;
+    ticking = deps.every(JOURNAL_RETRY_MS, () => {
+      if (journal.load().length === 0) {
+        ticking?.();
+        ticking = null;
+        return;
+      }
+      store.retry();
+      void store.settled().then((now) => (now === "ready" ? serial(async () => ({ kind: "synced" })) : undefined)).catch(() => undefined);
+    });
+  }
+
+  /** A journaled entry wakes the other tabs too, so one whose store works commits it at once rather than at its next action. */
+  function journalLeave(roomId: string): LeaveOutcome {
+    journal.add({ id: tapId(), kind: "leave", roomId });
+    keepTrying();
+    wake();
+    return "pending";
+  }
+
+  /**
+   * An Off with no store (TA-B-OPUS-18): the subscription goes with no
+   * request, so every row dies at the push service's 410, and the Off waits
+   * in the journal to become the store's record. The switch reads off.
+   */
+  async function offWithoutStore(id: string): Promise<Outcome> {
+    journal.add({ id, kind: "off" });
+    keepTrying();
+    wake();
+    setting.set(false);
+    const reg = await registration();
+    for (let tries = 0; reg && tries < 3; tries++) {
+      const sub = await reg.subscription().catch(() => null);
+      if (!sub) break;
+      if (!(await sub.unsubscribe().catch(() => false))) break;
+    }
+    return { kind: "off" };
   }
 
   async function on(roomId: string, role: Role, granted: "default" | "granted" | "denied", tap: Tap): Promise<Outcome> {
     try {
       if (!standing(await read(), tap)) return { kind: "superseded" };
-      /** The switch ends off, so the subscription an older turning on left behind goes too. */
+      /** The switch ends off, so the subscription an older turning on left behind goes too, and so does one under a store that lost every tap. */
       const refuse = async (failure: TurnAlertsFailure): Promise<Outcome> => {
-        if (standing(await read(), tap)) {
+        const s = await read();
+        if (standing(s, tap)) {
           await tapEnded(tap.id);
           await unsubscribe(await registration());
-        }
+        } else if (s.switch === null) await unsubscribe(await registration());
         return { kind: "refused", failure };
+      };
+      /** Nothing wants a subscription now, so the browser's goes, and the newer tap, if any, decides the switch. */
+      const dropUnwanted = async (): Promise<Outcome> => {
+        await unsubscribe(await registration());
+        return { kind: "superseded" };
       };
       if (granted !== "granted") return await refuse("blocked");
       const alerts = await server.config();
@@ -572,6 +821,10 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
         reg = await platform.register();
         sub = await subscribed(reg, base64UrlToBytes(alerts.key), made);
       } catch (err) {
+        if (err instanceof NotWanted) return await dropUnwanted();
+        // The store failed, not the browser: the turning on did not save past its tap.
+        if (err instanceof StoreUnavailable) return { kind: "refused", failure: "unsaved" };
+        if (err instanceof StoreLost) throw err;
         // Brave with Google's push off, and a browser whose push service is down, fail here with an AbortError.
         return await refuse(notAllowed(err) ? "blocked" : "none");
       }
@@ -586,6 +839,7 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
         await enroll(own, enrollment);
         await caughtUp(reg, own, enrollment);
       } catch (err) {
+        if (err instanceof NotWanted) return await dropUnwanted();
         const why = err instanceof RouteError ? err.why : "other";
         // Left subscribed, the switch would read off over a live subscription. The next sync would drop it, but the browser should not wait for one.
         await sub.unsubscribe().then(forgetEndpoint, () => undefined);
@@ -597,7 +851,10 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
         s.switch = { ...s.switch, done: true };
         return true;
       }, "switch");
-      return ended ? { kind: "on" } : { kind: "superseded" };
+      if (ended) return { kind: "on" };
+      // The store lost its taps, as when the browser evicted it while this ran: no newer tap will drop what this made, so it goes now.
+      if ((await store.read()).switch === null) await unsubscribe(await registration());
+      return { kind: "superseded" };
     } finally {
       letGo(tap.id);
     }
@@ -637,26 +894,12 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
   }
 
   /**
-   * A subscription the store says nothing of, as after the browser evicted
-   * the store, is dropped as the device's own tap off would drop it, with
-   * that tap off written first so its DELETE has an order.
-   */
-  async function dropUnknown(roomId: string | null): Promise<void> {
-    const reg = await registration();
-    const held = (await reg?.subscription().catch(() => null)) ?? null;
-    if (!held) return;
-    await act((s) => {
-      if (s.switch === null) s.switch = { on: false, seq: draw(s), tap: tapId(), done: true };
-    }, "switch");
-    if ((await unsubscribe(reg)) && roomId !== null) await remove(roomId);
-  }
-
-  /**
    * A room open's work, and with no room the work of following another
    * tab's change: the switch, the subscription and the rows are made to
    * follow what the store says.
    */
   async function sync(roomId: string | null): Promise<Outcome> {
+    if (store.status() !== "ready") return { kind: "synced" };
     const alerts = await server.config();
     if (alerts.kind === "unknown") return { kind: "synced" };
     if (alerts.kind === "off") {
@@ -667,8 +910,8 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
     // A room listed again since its DELETE failed gets its PUT instead.
     for (const id of unwanted(s)) await remove(id);
     if (!s.switch?.on) {
-      if (s.switch === null) await dropUnknown(roomId);
-      else if ((await unsubscribe(await registration())) && roomId !== null) await remove(roomId);
+      // With no tap ever there is nothing to drop: a fresh store's unknown subscription went before this call (revokeUnknown).
+      if (s.switch !== null && (await unsubscribe(await registration())) && roomId !== null) await remove(roomId);
       return { kind: "synced" };
     }
     if (!s.switch.done) {
@@ -698,7 +941,13 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
     let sub: PushSub;
     try {
       sub = await subscribed(reg, base64UrlToBytes(alerts.key), made);
-    } catch {
+    } catch (err) {
+      if (err instanceof NotWanted) {
+        await unsubscribe(await registration());
+        return { kind: "synced" };
+      }
+      // The store failed, not the browser: nothing was refused, so nothing turns off, and the next room open tries again (TA-B-OPUS-15).
+      if (err instanceof StoreUnavailable || err instanceof StoreLost) throw err;
       // Without a tap a browser may refuse a new subscription, and after a key change the old one is gone already, so only a tap mends it. The device's own tap off says so to every tab.
       await deviceOff();
       return { kind: "stopped", failure: made.old !== null ? "keyChanged" : "failed" };
@@ -710,8 +959,9 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
       const own = roomId !== null && isListed(await store.read(), roomId) ? roomId : null;
       await enroll(own, enrollment);
       await caughtUp(reg, own, enrollment);
-    } catch {
-      // Tried again at the next room open.
+    } catch (err) {
+      if (err instanceof NotWanted) await unsubscribe(await registration());
+      // Anything else is tried again at the next room open.
     }
     return { kind: "synced" };
   }
@@ -719,40 +969,133 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
   /** A follow that has not started yet, which another change joins. */
   let following: Promise<Outcome> | null = null;
 
-  // The switch shows what the store says from the first read.
-  void read().catch(() => undefined);
+  /*
+   * The first time the store is ready, as at a page load, the switch shows
+   * what it says and the journal commits. Each time after, as when the
+   * connection comes back after a failure or the browser's eviction, the
+   * page follows the store as for another tab's change, which revokes a
+   * fresh store's unknown subscription and shows the switch it now holds.
+   */
+  let readOnce = false;
+  const firstRead = () => {
+    readOnce = true;
+    void read().catch(() => undefined);
+    if (journal.load().length > 0) void serial(async () => ({ kind: "synced" })).catch(() => undefined);
+  };
+  store.watch((now) => {
+    if (now !== "ready") return;
+    if (readOnce) void controller.reconcile().catch(() => undefined);
+    else firstRead();
+  });
+  // A store already open, as one shared with an earlier controller, has no change of status to wait for.
+  if (store.status() === "ready") queueMicrotask(firstRead);
+  void store
+    .settled()
+    .then(async (now) => {
+      // Nothing to read: the switch is on only over a subscription the browser still holds, so the person can still turn it off.
+      if (now === "blocked") setting.set((await (await registration())?.subscription().catch(() => null)) != null);
+      keepTrying();
+    })
+    .catch(() => undefined);
 
-  return {
+  const controller: TurnAlerts = {
     turnOn(roomId, role) {
+      // No tap is taken without an open store, so none waits for one and lands after a newer action (TURNALERTB-SOL-14).
+      if (store.status() !== "ready") {
+        store.retry();
+        return Promise.resolve({ kind: "unready" });
+      }
       // Before anything waits, so the browser still counts the tap (Safari asks for one).
       const permission = platform.requestPermission();
       const id = tapId();
-      const tapped = act((s) => {
-        s.switch = { on: true, seq: draw(s), tap: id, done: false };
-        if (role === "player") openRoom(s, roomId);
-      }, "switch");
-      letGo();
-      if (deps.tapLocks) heldTap = { id, release: deps.tapLocks.hold(id) };
+      // Whether it saved, settled at once so a failed write is never an unhandled rejection while the prompt and the lock wait.
+      // Held from the tap, and the older tap's let go only once this one saved, since an unsaved tap leaves the older one the newest.
+      const hold = deps.tapLocks ? { id, release: deps.tapLocks.hold(id) } : null;
+      const tapped = act(
+        (s) => {
+          s.switch = { on: true, seq: draw(s), tap: id, done: false };
+          if (role === "player") openRoom(s, roomId);
+        },
+        "switch",
+        true,
+      ).then(
+        () => {
+          letGo();
+          heldTap = hold;
+          return true;
+        },
+        () => {
+          hold?.release();
+          return false;
+        },
+      );
       const tap = { id, on: true };
+      /** A tap whose write failed is never written again on its own: the person taps again (D-261129-453). */
+      const go = (granted: "default" | "granted" | "denied") => () =>
+        tapped.then((saved): Promise<Outcome> | Outcome => {
+          if (saved) return on(roomId, role, granted, tap);
+          return { kind: "refused", failure: "unsaved" };
+        });
       // The prompt is answered before the lock is taken, so other tabs do not wait on it (TA-B-OPUS-07).
       return permission.then(
-        (granted) => serial(() => tapped.then(() => on(roomId, role, granted, tap))),
-        () => serial(() => tapped.then(() => on(roomId, role, "denied", tap))),
+        (granted) => serial(go(granted)),
+        () => serial(go("denied")),
       );
     },
     turnOff(roomId, role) {
-      setting.set(false);
+      const now = store.status();
+      if (now === "loading") return Promise.resolve({ kind: "unready" });
       const id = tapId();
       letGo();
-      const tapped = act((s) => {
-        s.switch = { on: false, seq: draw(s), tap: id, done: true };
-      }, "switch");
-      return serial(() => tapped.then(() => off(roomId, role, { id, on: false })));
+      setting.set(false);
+      if (now !== "ready") {
+        store.retry();
+        return serial(
+          () => offWithoutStore(id),
+          () => false,
+        );
+      }
+      const tapped = act(
+        (s) => {
+          s.switch = { on: false, seq: draw(s), tap: id, done: true };
+        },
+        "switch",
+        true,
+      ).then(
+        () => true,
+        () => false,
+      );
+      return serial(
+        () => tapped.then((saved) => (saved ? off(roomId, role, { id, on: false }) : offWithoutStore(id))),
+        () => tapped,
+      );
     },
-    sync(roomId) {
+    sync(roomId, page) {
+      store.retry();
       // Listed as the person opens it, whatever the switch says, so turning on later, from any page, stores it, and a Leave after this, in any tab, takes it off again (TURNALERTB-SOL-10).
-      const opened = act((s) => openRoom(s, roomId), "room");
-      return serial(() => opened.then(() => sync(roomId)));
+      const listed = () => {
+        const opened = act((s) => openRoom(s, roomId), "room", true).then(
+          () => true,
+          () => false,
+        );
+        return serial(() => opened.then((saved): Promise<Outcome> | Outcome => (saved ? sync(roomId) : { kind: "synced" })));
+      };
+      if (store.status() === "ready") return listed();
+      /*
+       * Written once the store is ready, as the person having the room on
+       * screen then, and only while this page still shows it and is
+       * visible (D-261129-454). The wait is outside the lock, so a page
+       * hidden for good never holds it.
+       */
+      return (async (): Promise<Outcome> => {
+        if ((await store.settled()) !== "ready" || (page && !page.shown())) return { kind: "synced" };
+        if (page) {
+          await page.visible();
+          if (!page.shown()) return { kind: "synced" };
+        }
+        if (store.status() !== "ready") return { kind: "synced" };
+        return listed();
+      })();
     },
     dropIfOff() {
       return serial(dropIfOff);
@@ -763,22 +1106,42 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
        * (TURNALERTB-SOL-02, 04), so its DELETE follows a PUT under way rather
        * than lose to it, whatever the switch says. A room opened again since
        * keeps its row. A device that never enrolled sends nothing, since on a
-       * server without turn alerts the DELETE is a 404 (D-261128-372).
+       * server without turn alerts the DELETE is a 404 (D-261128-372). Where
+       * the store cannot take the Leave, the journal keeps it.
        */
-      const left = act((s) => leaveRoom(s, roomId), "room");
+      store.retry();
+      if (store.status() === "loading" && (await store.settled()) !== "ready") return journalLeave(roomId);
+      if (store.status() !== "ready") return journalLeave(roomId);
+      const left = act((s) => leaveRoom(s, roomId), "room", true);
+      if (!(await left.then(() => true, () => false))) return journalLeave(roomId);
       await serial(async () => {
-        await left;
         const s = await store.read();
         if (!isListed(s, roomId) && (await mayHoldRow(s, roomId))) await remove(roomId);
         return { kind: "off" };
-      });
+      }).catch(() => undefined);
+      return "saved";
     },
     reconcile() {
-      following ??= serial(() => {
-        following = null;
-        return sync(null);
-      });
-      return following;
+      if (following) return following;
+      // No longer joined once it takes the lock, since its revoke then reads, and binds it to, the store as it is.
+      const joined = serial(
+        () => sync(null),
+        undefined,
+        () => {
+          if (following === joined) following = null;
+        },
+      );
+      following = joined;
+      // A call that ends before its work starts, as one whose store was replaced under its revoke, must not leave every later follow joining it.
+      void joined
+        .finally(() => {
+          if (following === joined) following = null;
+        })
+        .catch(() => undefined);
+      return joined;
     },
+    storage: () => store.status(),
+    watchStorage: (listener) => store.watch(listener),
   };
+  return controller;
 }

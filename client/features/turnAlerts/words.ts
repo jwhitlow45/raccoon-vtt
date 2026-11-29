@@ -1,3 +1,4 @@
+import type { StoreStatus } from "./store.ts";
 import type { TurnAlertSupport } from "./support.ts";
 
 /*
@@ -15,11 +16,13 @@ export const TURN_ALERTS_DM_HELP = "As the DM you get no alerts here. They come 
 export const TURN_ALERTS_ON_LINE = "On for every room you play in on this device.";
 export const TURN_ALERTS_COMPUTER_LINE = "On a computer, alerts come while the browser is running.";
 export const TURN_ALERTS_TURNING_ON = "Turning on…";
+/** Past 200 ms while the page opens the store the switch's choice is kept in. */
+export const TURN_ALERTS_LOADING = "Loading…";
 export const TURN_ALERTS_HOME_SCREEN =
   "On an iPhone or iPad, alerts come only to the RaccoonVTT app on your Home Screen. In Safari, tap Share, then Add to Home Screen. Open the app, join the room there, and turn this on.";
 
 /** Why turn alerts did not turn on, or stopped, each said on the line under the switch in the warning color. */
-export type TurnAlertsFailure = "blocked" | "none" | "service" | "failed" | "network" | "keyChanged";
+export type TurnAlertsFailure = "blocked" | "none" | "service" | "failed" | "network" | "keyChanged" | "unsaved";
 
 export const TURN_ALERTS_FAILURE_WORDS: Readonly<Record<TurnAlertsFailure, string>> = {
   blocked: "Notifications are blocked for RaccoonVTT on this device. Allow them in the browser's settings for this site, or on an iPhone in Settings, Notifications, RaccoonVTT. Then turn this on.",
@@ -28,13 +31,23 @@ export const TURN_ALERTS_FAILURE_WORDS: Readonly<Record<TurnAlertsFailure, strin
   failed: "Turn alerts didn't turn on. Try again.",
   network: "The server didn't answer. Try again.",
   keyChanged: "Turn alerts stopped after a server change. Turn them on again.",
+  unsaved: "This browser didn't save the change. Try again.",
 };
+
+/** The line under the switch while the store is not usable (store.ts), in the warning color, ahead of the On line. */
+export const TURN_ALERTS_STORAGE_WORDS: Readonly<Record<Exclude<StoreStatus, "loading" | "ready">, string>> = {
+  failed: "This page can't reach this browser's site data, so alerts stay as they were. Reload the page to turn them on.",
+  blocked: "Turn alerts need this browser to keep site data for RaccoonVTT, which some private windows don't. Allow site data in the browser's settings, then reload the page.",
+};
+
+/** Home's notice after a Leave room or Forget the store could not take yet, which the page saves once the browser saves again. */
+export const TURN_ALERTS_LEAVE_PENDING = "Turn alerts for that room haven't stopped yet, because this browser couldn't save the change. They stop when the browser saves again.";
 
 /** What the switch's state changes say in the polite live region. A refusal says its own words. */
 export const TURN_ALERTS_ANNOUNCE = { on: "Turn alerts on.", off: "Turn alerts off." } as const;
 
 /** The group's folded line. */
-export type TurnAlertsState = "off" | "on" | Exclude<TurnAlertSupport, "ready">;
+export type TurnAlertsState = "off" | "on" | Exclude<TurnAlertSupport, "ready"> | "siteData";
 
 export const TURN_ALERTS_STATE_WORDS: Readonly<Record<TurnAlertsState, string>> = {
   off: "Off",
@@ -42,10 +55,13 @@ export const TURN_ALERTS_STATE_WORDS: Readonly<Record<TurnAlertsState, string>> 
   blocked: "Blocked",
   homeScreen: "Home Screen app only",
   none: "Not in this browser",
+  siteData: "Needs site data",
 };
 
-/** The group's state from what the browser allows and this device's switch. */
-export function turnAlertsState(support: TurnAlertSupport, on: boolean): TurnAlertsState {
+/** The group's state from what the browser allows, this device's switch and the store it is kept in. */
+export function turnAlertsState(support: TurnAlertSupport, on: boolean, storage: StoreStatus = "ready"): TurnAlertsState {
   if (support !== "ready") return support;
+  // A blocked store turns nothing on. The switch reads on there only for a subscription made before, which still alerts, so that reads On.
+  if (storage === "blocked" && !on) return "siteData";
   return on ? "on" : "off";
 }

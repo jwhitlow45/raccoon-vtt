@@ -176,6 +176,12 @@ async function openDevice(page: Page): Promise<Locator> {
 
 const turnSwitch = (menu: Locator) => menu.getByRole("switch", { name: "Alert me on my turn" });
 
+/** The switch once the page's store is open. While it opens the switch is enabled but takes no tap, so Playwright's wait for enabled is not enough. */
+async function readySwitch(menu: Locator): Promise<Locator> {
+  await menu.locator('[data-turn-alerts-storage="ready"]').waitFor({ state: "attached" });
+  return turnSwitch(menu);
+}
+
 async function openRoom(page: Page, watch: SocketWatch): Promise<void> {
   await page.goto(`${server.origin}/r/${run.roomId}`);
   await page.getByRole("status", { name: "Connected" }).first().waitFor();
@@ -316,7 +322,7 @@ describe("raccoon-vtt: turn alerts", { timeout: 600_000 }, () => {
 
   test("ta-3. with notifications refused, the tap shows the blocked words and stores nothing", async () => {
     const menu = await openDevice(pat);
-    const sw = turnSwitch(menu);
+    const sw = await readySwitch(menu);
     // A headless page with no grant answers its permission prompt with a refusal, as a person tapping Block would.
     await patContext.clearPermissions();
     await sw.click();
@@ -332,7 +338,7 @@ describe("raccoon-vtt: turn alerts", { timeout: 600_000 }, () => {
     await setHidden(pat, true);
     await setHidden(pat, false);
     const menu = await openDevice(pat);
-    const sw = turnSwitch(menu);
+    const sw = await readySwitch(menu);
     await sw.click();
     await waitFor("the switch on", async () => ((await sw.getAttribute("aria-checked")) === "true" ? true : null), 20_000);
     await menu.locator("[data-turn-alerts-line]").filter({ hasText: ON_LINE }).waitFor();

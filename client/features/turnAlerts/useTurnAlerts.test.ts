@@ -7,14 +7,17 @@ import { turnMark, type TurnStatus } from "../encounter/logic.ts";
 import { createRoomSocket, turnSeenLink, type SocketLike } from "../../state/socket.ts";
 import { createRoomStore } from "../../state/store.ts";
 import { FakeClock } from "../../state/testing.ts";
-import { isShownMessage, TurnSeenPage, type SeenTurn } from "./useTurnAlerts.ts";
+import { syncTurnAlerts } from "./status.ts";
+import type { Outcome, RoomPage, TurnAlerts } from "./subscription.ts";
+import { isShownMessage, roomPageGuard, TurnSeenPage, type PageVisibility, type SeenTurn } from "./useTurnAlerts.ts";
 
 /*
  * A page's part in turn alerts (docs/design/design-v1-turn-alerts.md 4.1
  * and 4.5 step 4, D-261128-265, 274): what it sends of its own turns and
- * when it closes its room's notification, and the socket's rule that a
+ * when it closes its room's notification, the socket's rule that a
  * turnSeen goes only after a config read begun after that socket opened
- * said turn alerts are on.
+ * said turn alerts are on, and the room page's guard on an Open that waits
+ * for the store.
  */
 
 function page(opts: { visible?: boolean; accepts?: boolean } = {}) {
@@ -381,5 +384,114 @@ describe("a socket's turnSeen waits for its own config read (D-261128-265)", () 
     assert.equal(s.link.send({ round: 1, entry: "e1" }), false);
     s.socket.dispose();
     assert.equal(turnSeenLink(s.store.store), null, "a disposed socket leaves no link");
+  });
+});
+
+// ---------------------------------------------------------------- an Open that waits for the store
+
+/** A document whose visibility the test sets, counting the listeners it holds. */
+class FakeDocument extends EventTarget implements PageVisibility {
+  visibilityState: DocumentVisibilityState;
+  listening = 0;
+  constructor(state: DocumentVisibilityState) {
+    super();
+    this.visibilityState = state;
+  }
+  override addEventListener(...args: Parameters<EventTarget["addEventListener"]>): void {
+    this.listening++;
+    super.addEventListener(...args);
+  }
+  override removeEventListener(...args: Parameters<EventTarget["removeEventListener"]>): void {
+    this.listening--;
+    super.removeEventListener(...args);
+  }
+  set(state: DocumentVisibilityState): void {
+    this.visibilityState = state;
+    this.dispatchEvent(new Event("visibilitychange"));
+  }
+}
+
+/**
+ * A controller whose store opens when the test says, and whose sync writes
+ * the room's Open at readiness as subscription.ts does: only while the
+ * page shows the room, once the page is visible.
+ */
+function waitingStore() {
+  let open!: () => void;
+  const opened = new Promise<void>((resolve) => (open = resolve));
+  const written: string[] = [];
+  const sync = async (roomId: string, page?: RoomPage): Promise<Outcome> => {
+    await opened;
+    if (!page?.shown()) return { kind: "synced" };
+    await page.visible();
+    if (page.shown()) written.push(roomId);
+    return { kind: "synced" };
+  };
+  const unused = async (): Promise<Outcome> => ({ kind: "synced" });
+  const c: TurnAlerts = { sync, turnOn: unused, turnOff: unused, dropIfOff: unused, reconcile: unused, forget: async () => "saved", storage: () => "loading", watchStorage: () => () => {} };
+  return { c, written, open: () => open() };
+}
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+describe("a room open's Open that waits for the store (TURNALERTB-SOL-14)", () => {
+  test("a page that went elsewhere before the store opened writes nothing, and the room it shows now is written", async () => {
+    const doc = new FakeDocument("visible");
+    const k = waitingStore();
+    const left = roomPageGuard(doc);
+    const leftSync = syncTurnAlerts("R1", left, k.c);
+    left.close();
+    const next = roomPageGuard(doc);
+    const nextSync = syncTurnAlerts("R2", next, k.c);
+    k.open();
+    await Promise.all([leftSync, nextSync]);
+    assert.equal(left.shown(), false);
+    assert.equal(next.shown(), true);
+    assert.deepEqual(k.written, ["R2"]);
+  });
+
+  test("a hidden page's Open waits for the page to show, and a closed page's never comes", async () => {
+    const doc = new FakeDocument("hidden");
+    const k = waitingStore();
+    const page = roomPageGuard(doc);
+    const done = syncTurnAlerts("R1", page, k.c);
+    k.open();
+    await settle();
+    assert.deepEqual(k.written, [], "hidden: nothing yet");
+    doc.set("hidden");
+    await settle();
+    assert.deepEqual(k.written, [], "another hidden change is not visible");
+    doc.set("visible");
+    await done;
+    assert.deepEqual(k.written, ["R1"]);
+    assert.equal(doc.listening, 0, "no listener left");
+
+    const hidden = new FakeDocument("hidden");
+    const gone = roomPageGuard(hidden);
+    const waits = syncTurnAlerts("R3", gone, k.c);
+    await settle();
+    gone.close();
+    hidden.set("visible");
+    let ended = false;
+    void waits.then(() => (ended = true));
+    await settle();
+    assert.equal(ended, false, "a closed page's wait for visible never ends");
+    assert.deepEqual(k.written, ["R1"]);
+    assert.equal(hidden.listening, 0, "closing let go of its listener");
+  });
+
+  test("visible resolves at once on a visible page, and never once the page is closed", async () => {
+    const doc = new FakeDocument("visible");
+    const page = roomPageGuard(doc);
+    let now = false;
+    void page.visible().then(() => (now = true));
+    await settle();
+    assert.equal(now, true);
+    page.close();
+    let after = false;
+    void page.visible().then(() => (after = true));
+    await settle();
+    assert.equal(after, false);
+    assert.equal(doc.listening, 0);
   });
 });

@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import { after, describe, test } from "node:test";
 import type { TurnAlertSubscription } from "../../lib/api.ts";
 import type { ServerAlerts } from "./server.ts";
-import { draw, newEpoch, type IntentState, type Order } from "./store.ts";
+import { draw, newEpoch, type IntentState, type IntentStore, type Order } from "./store.ts";
+import { storageJournal } from "./browser.ts";
 import { sharedStore } from "./storeTesting.ts";
-import { base64UrlToBytes, bytesToBase64Url, createTurnAlerts, RouteError, type AlertsServer, type PushPlatform, type PushRegistration, type PushSub, type RouteFailure, type TapLocks, type TurnAlerts } from "./subscription.ts";
+import { base64UrlToBytes, bytesToBase64Url, createTurnAlerts, memoryJournal, RouteError, type AlertsServer, type Outcome, type RoomPage, type PushPlatform, type PushRegistration, type PushSub, type RouteFailure, type TapLocks, type TurnAlerts } from "./subscription.ts";
 
 /*
  * This browser's push subscription (docs/design/design-v1-turn-alerts.md
@@ -130,7 +131,7 @@ after(() => {
 });
 
 const never = <T>(): Promise<T> => new Promise<T>(() => undefined);
-const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 const held = () => {
   let release!: () => void;
   const promise = new Promise<void>((resolve) => (release = resolve));
@@ -314,19 +315,27 @@ class FakeServer {
   }
 }
 
-type Tab = { alerts: TurnAlerts; page: { on: boolean | null }; id: number; close(): void };
+type Tab = { alerts: TurnAlerts; raw: TurnAlerts; page: { on: boolean | null }; id: number; store: IntentStore; close(): void };
 
-function setup(opts: { alerts?: ServerAlerts; locks?: boolean; on?: boolean; stored?: string; blocked?: boolean; step?: () => Promise<void> } = {}) {
+function setup(opts: { alerts?: ServerAlerts; locks?: boolean; on?: boolean; stored?: string; blocked?: boolean; step?: () => Promise<void>; storageJournals?: boolean } = {}) {
   const browser = new FakeBrowser();
   const db = sharedStore(opts.step);
   const server = new FakeServer(opts.alerts ?? { kind: "on", key: KEY_A });
-  // What an earlier page load left in the store, begun before any tab's first read.
-  if (opts.on || opts.stored !== undefined) {
-    void db.tab().update((s) => {
-      if (opts.on) s.switch = { on: true, seq: draw(s), tap: "before", done: true };
-      if (opts.stored !== undefined) s.endpoint = { stored: opts.stored, adopted: opts.stored, gen: draw(s) };
-    });
-  }
+  /** A change written by a tab of its own once its store opens, as an earlier page load left the store. */
+  const seed = async (change: (s: IntentState) => void) => {
+    const t = db.tab();
+    await t.settled();
+    await t.update(change);
+    t.close();
+  };
+  // Begun before any tab of the test, so its store opens first and the seed commits before their first reads.
+  const seeded =
+    opts.on || opts.stored !== undefined
+      ? seed((s) => {
+          if (opts.on) s.switch = { on: true, seq: draw(s), tap: "before", done: true };
+          if (opts.stored !== undefined) s.endpoint = { stored: opts.stored, adopted: opts.stored, gen: draw(s) };
+        })
+      : Promise.resolve();
   /**
    * The browser's one lock for every tab, granted in the order asked, as
    * Web Locks grants an exclusive lock, and let go when the tab holding it
@@ -343,6 +352,21 @@ function setup(opts: { alerts?: ServerAlerts; locks?: boolean; on?: boolean; sto
    * another tab's action at that exact point.
    */
   const hooks = { afterSet: null as (() => void) | null };
+  /** The journal every tab shares, as localStorage is shared by a browser's tabs. */
+  const journal = memoryJournal();
+  /** With `storageJournals`, each tab keeps its own journal over one Storage, as browser.ts binds one per page over localStorage. */
+  const items = new Map<string, string>();
+  const storage = { getItem: (key: string) => items.get(key) ?? null, setItem: (key: string, value: string) => void items.set(key, value), removeItem: (key: string) => void items.delete(key) };
+  /** Each `every` a tab asked for, which a test runs with `fireTimers`, as an interval's tick. */
+  const timers: { ms: number; tick: () => void; stopped: boolean }[] = [];
+  const every = (ms: number, tick: () => void) => {
+    const timer = { ms, tick, stopped: false };
+    timers.push(timer);
+    return () => void (timer.stopped = true);
+  };
+  const fireTimers = () => {
+    for (const timer of [...timers]) if (!timer.stopped) timer.tick();
+  };
   let made = 0;
   /**
    * A tab of the same browser: the same subscription, IndexedDB and server,
@@ -350,7 +374,7 @@ function setup(opts: { alerts?: ServerAlerts; locks?: boolean; on?: boolean; sto
    * Closing it drops its lock holds and its store transactions not yet run,
    * and its requests still out reach the server with their answers lost.
    */
-  const tab = (options: { blocked?: boolean } = {}): Tab => {
+  const tab = (options: { blocked?: boolean; opened?: Promise<void>; openTimeoutMs?: number } = {}): Tab => {
     const id = ++made;
     const life = { closed: false };
     let shut!: () => void;
@@ -377,7 +401,7 @@ function setup(opts: { alerts?: ServerAlerts; locks?: boolean; on?: boolean; sto
       },
       free: async (tap) => !tapHolders.has(tap),
     };
-    const alerts = createTurnAlerts({
+    const raw = createTurnAlerts({
       platform: browser,
       server: server.view(life),
       store,
@@ -389,12 +413,22 @@ function setup(opts: { alerts?: ServerAlerts; locks?: boolean; on?: boolean; sto
         },
       },
       wake: () => void (life.closed || wakes.push(id)),
+      journal: opts.storageJournals ? storageJournal(storage) : journal,
+      every,
       ...(opts.locks ? { exclusive, tapLocks } : {}),
     });
+    /** The person taps once the switch is ready, as the group takes no tap before, and at the call where it is. `raw` taps at once. */
+    const ready =
+      <A extends unknown[], R>(call: (...args: A) => Promise<R>) =>
+      (...args: A): Promise<R> =>
+        store.status() === "loading" ? store.settled().then(() => call(...args)) : call(...args);
+    const alerts: TurnAlerts = { ...raw, turnOn: ready(raw.turnOn), turnOff: ready(raw.turnOff) };
     return {
       alerts,
+      raw,
       page,
       id,
+      store,
       close() {
         life.closed = true;
         store.close();
@@ -421,12 +455,38 @@ function setup(opts: { alerts?: ServerAlerts; locks?: boolean; on?: boolean; sto
   };
   /** The endpoint of each live row the server holds. */
   const endpoints = () => Object.fromEntries([...server.rows].map(([room, row]) => [room, row.endpoint]));
-  const seed = (change: (s: IntentState) => void) => db.tab().update(change);
   const order = (seq: number): Order => ({ epoch: db.now().epoch, seq });
-  return { browser, db, server, calls: server.calls, puts: server.puts, rows: server.rows, renewals: server.renewals, failing: server.failing, tab, first, alerts: first.alerts, page: first.page, wakes, hooks, tapHolders, listed, cleanup, endpoints, seed, order };
+  /** The seed committed and the first tab's store opened, as a page that has loaded. */
+  const ready = Promise.all([seeded, first.store.settled()]).then(() => undefined);
+  return { ready, journal, timers, fireTimers, browser, db, server, calls: server.calls, puts: server.puts, rows: server.rows, renewals: server.renewals, failing: server.failing, tab, first, alerts: first.alerts, page: first.page, wakes, hooks, tapHolders, listed, cleanup, endpoints, seed, order };
 }
 
 type Setup = ReturnType<typeof setup>;
+
+const DAY = 86_400_000;
+
+/** The browser evicts the store, and the first tab's store opens a new one, as the next transaction of any open page does. */
+async function evict(s: Setup): Promise<void> {
+  s.db.evict();
+  assert.equal(await s.first.store.settled(), "ready");
+}
+
+/** A room page that shows its room and is visible, until the test says otherwise. */
+function roomPage(): RoomPage & { hide(): void; show(): void; leave(): void } {
+  let shown = true;
+  let visible = true;
+  let seen: (() => void)[] = [];
+  return {
+    shown: () => shown,
+    visible: () => (visible ? Promise.resolve() : new Promise<void>((resolve) => seen.push(resolve))),
+    hide: () => void (visible = false),
+    show() {
+      visible = true;
+      for (const resolve of seen.splice(0)) resolve();
+    },
+    leave: () => void (shown = false),
+  };
+}
 
 /** The worker's pushsubscriptionchange: a new endpoint under the same key, and this session's rows moved to it by PUT /api/turn-alerts, which the page never hears of. */
 const workerRenews = (s: Setup, endpoint: string) => {
@@ -438,7 +498,8 @@ const workerRenews = (s: Setup, endpoint: string) => {
 describe("turning on", () => {
   test("asks the browser before anything waits, registers, subscribes under the server's key and stores the row", async () => {
     const s = setup();
-    const done = s.alerts.turnOn("ROOM0001", "player");
+    await s.ready;
+    const done = s.first.raw.turnOn("ROOM0001", "player");
     assert.equal(s.browser.asked, 1, "asked within the tap");
     assert.deepEqual(await done, { kind: "on" });
     assert.deepEqual(s.browser.log, ["ask", "register", `subscribe ${KEY_A.slice(0, 4)}`]);
@@ -525,6 +586,7 @@ describe("turning on", () => {
 
   test("a subscription under another key is unsubscribed first, and the new one replaces its endpoint", async () => {
     const s = setup({ stored: `${FCM}old` });
+    await s.ready;
     s.browser.sub = new FakeSub(s.browser, `${FCM}old`, base64UrlToBytes(KEY_B));
     assert.deepEqual(await s.alerts.turnOn("ROOM0001", "player"), { kind: "on" });
     assert.deepEqual(s.browser.log.slice(2), [`unsubscribe ${FCM}old`, `subscribe ${KEY_A.slice(0, 4)}`]);
@@ -604,6 +666,7 @@ describe("turning off", () => {
 describe("a room open's sync", () => {
   test("with alerts on, updates the worker, renews a missing subscription and PUTs, with replaces the endpoint stored before", async () => {
     const s = setup({ on: true, stored: `${FCM}gone` });
+    await s.ready;
     s.browser.registered = true;
     assert.deepEqual(await s.alerts.sync("ROOM0002"), { kind: "synced" });
     assert.ok(s.browser.log.includes("update"));
@@ -656,6 +719,7 @@ describe("a room open's sync", () => {
 
   test("a missing subscription the browser will not renew turns the switch off with the plain failure", async () => {
     const s = setup({ on: true });
+    await s.ready;
     s.browser.registered = true;
     s.browser.subscribeError = new Error("refused");
     assert.deepEqual(await s.alerts.sync("ROOM0001"), { kind: "stopped", failure: "failed" });
@@ -697,6 +761,7 @@ describe("a room open's sync", () => {
 
   test("a PUT that fails at a room open is tried again at the next", async () => {
     const s = setup({ on: true });
+    await s.ready;
     s.browser.registered = true;
     s.failing.set("put ROOM0001", "network");
     await s.alerts.sync("ROOM0001");
@@ -1648,7 +1713,8 @@ describe("one store in IndexedDB, and the server's order guard (D-261129-430 to 
   test("after the browser evicts the store, the new epoch's orders outrank the old epoch's rows at the server, and a request still on the wire from the old epoch is refused when it lands (D-261129-432)", async () => {
     const s = setup({ locks: true });
     await s.alerts.turnOn("ROOM0001", "player");
-    for (const room of ["ROOM0002", "ROOM0003", "ROOM0004"]) await s.alerts.sync(room);
+    // ROOM0002 opened last, so its row's order is above the seqs the new store draws first.
+    for (const room of ["ROOM0006", "ROOM0007", "ROOM0003", "ROOM0004", "ROOM0002"]) await s.alerts.sync(room);
     const old = s.db.now();
     const a = s.tab();
     const wire = held();
@@ -1656,20 +1722,24 @@ describe("one store in IndexedDB, and the server's order guard (D-261129-430 to 
     void a.alerts.sync("ROOM0005");
     await until(() => s.calls.includes("put ROOM0005"));
     a.close();
-    s.db.evict();
+    const oldRow = s.rows.get("ROOM0002")!.order;
+    await evict(s);
     const fresh = s.db.now().epoch;
-    assert.notEqual(fresh, old.epoch);
-    // The new store's counter starts over, below every seq the old one drew.
-    await s.alerts.forget("ROOM0002");
-    const leave = s.server.deletes.at(-1)!;
-    assert.equal(leave.order.epoch, fresh);
-    assert.ok(leave.order.seq < s.rows.get("ROOM0003")!.order.seq);
-    assert.equal(leave.result, "removed");
-    assert.ok(!s.rows.has("ROOM0002"));
+    assert.ok(fresh > old.epoch);
+    // The new store's first call revokes the subscription it does not know, so the one it enrolls is its own.
     assert.deepEqual(await s.alerts.turnOn("ROOM0003", "player"), { kind: "on" });
+    assert.ok(s.browser.log.includes(`unsubscribe ${E1}`));
+    const now = s.browser.sub!.endpoint;
+    assert.notEqual(now, E1);
     const put = s.puts.at(-1)!;
     assert.deepEqual([put.roomId, put.order.epoch, put.result], ["ROOM0003", fresh, "stored"]);
-    assert.deepEqual(s.rows.get("ROOM0003")!.order, put.order, "the row takes the new epoch's order");
+    assert.deepEqual(s.rows.get("ROOM0003"), { endpoint: now, order: put.order, gen: put.gen, key: KEY_A }, "the row takes the new epoch's order and endpoint");
+    // The new store's counter started over, so its Leave's seq is below the old row's, and its epoch still outranks it.
+    await s.alerts.forget("ROOM0002");
+    const leave = s.server.deletes.at(-1)!;
+    assert.deepEqual([leave.roomId, leave.order.epoch, leave.result], ["ROOM0002", fresh, "removed"]);
+    assert.ok(leave.order.seq < oldRow.seq);
+    assert.ok(!s.rows.has("ROOM0002"));
     wire.release();
     await tick();
     const late = s.puts.find((p) => p.roomId === "ROOM0005")!;
@@ -1677,42 +1747,81 @@ describe("one store in IndexedDB, and the server's order guard (D-261129-430 to 
     assert.ok(!s.rows.has("ROOM0005"));
   });
 
-  test("a room open after the browser evicts the store drops the subscription the store says nothing of, by a tap off of the device's own under the new epoch, and deletes the room's row", async () => {
+  test("a store the browser made empty after an eviction revokes the subscription it does not know before its first request, with no tap off and no DELETE (TURNALERTB-SOL-13)", async () => {
     const s = setup();
     await s.alerts.turnOn("ROOM0001", "player");
-    s.db.evict();
-    const fresh = s.db.now().epoch;
-    await s.alerts.sync("ROOM0001");
+    await evict(s);
+    assert.equal(s.db.now().fresh, true);
+    const sent = s.calls.length;
+    assert.deepEqual(await s.alerts.sync("ROOM0001"), { kind: "synced" });
     assert.equal(s.browser.sub, null);
-    assert.equal(s.page.on, false);
+    assert.ok(s.browser.log.includes(`unsubscribe ${E1}`));
     const now = s.db.now();
-    assert.equal(now.switch?.on, false);
-    assert.deepEqual(s.server.deletes.at(-1), { roomId: "ROOM0001", order: { epoch: fresh, seq: now.switch!.seq }, result: "removed" });
-    assert.deepEqual(s.endpoints(), {});
+    assert.equal(now.fresh, false, "cleared once its revoke ran");
+    assert.equal(now.switch, null, "no tap off of the device's own");
+    assert.equal(s.calls.length, sent, "no DELETE: the old rows are under a dead endpoint and go at the 410");
+    assert.equal(s.page.on, false);
   });
 
-  test("a tab whose IndexedDB is blocked turns on and off with its own memory, and sends its orders under its own epoch", async () => {
-    const s = setup({ blocked: true });
-    assert.deepEqual(await s.alerts.turnOn("ROOM0001", "player"), { kind: "on" });
-    assert.equal(s.page.on, true);
+  test("a tab whose IndexedDB is blocked takes no On and sends nothing, its Off drops the subscription with no request, and the healthy tab's reconcile sends no On after it (TURNALERTB-SOL-01, TA-B-OPUS-18)", async () => {
+    const s = setup({ locks: true });
+    await s.alerts.turnOn("ROOM0001", "player");
     await s.alerts.sync("ROOM0002");
-    const shared = s.db.now();
-    assert.equal(shared.switch, null, "nothing reached the shared store");
-    assert.equal(shared.counter, 0);
-    const epoch = s.puts[0]!.order.epoch;
-    assert.notEqual(epoch, shared.epoch);
-    assert.deepEqual(s.endpoints(), { ROOM0001: E1, ROOM0002: E1 });
-    assert.deepEqual(await s.alerts.turnOff("ROOM0001", "player"), { kind: "off" });
-    assert.equal(s.page.on, false);
+    const m = s.tab({ blocked: true });
+    assert.equal(await m.store.settled(), "blocked");
+    assert.equal(m.raw.storage(), "blocked");
+    await tick();
+    assert.equal(m.page.on, true, "on while the browser holds a subscription, so the person can turn it off");
+    const sent = s.calls.length;
+    const epoch = s.server.epoch;
+    assert.deepEqual(await m.alerts.turnOn("ROOM0003", "player"), { kind: "unready" });
+    assert.deepEqual(await m.alerts.sync("ROOM0003"), { kind: "synced" });
+    assert.equal(await m.alerts.forget("ROOM0004"), "pending");
+    assert.deepEqual(await m.alerts.reconcile(), { kind: "synced" });
+    assert.equal(s.calls.length, sent, "the blocked tab sends nothing");
+    assert.equal(s.browser.asked, 1, "nor asks the browser's permission");
+    assert.deepEqual(await m.alerts.turnOff("ROOM0002", "player"), { kind: "off" });
     assert.equal(s.browser.sub, null);
-    await s.alerts.sync("ROOM0003");
-    assert.deepEqual(s.endpoints(), {}, "the room left on the list is cleaned up at the next room open");
-    const orders = [...s.puts.map((p) => p.order), ...s.puts.map((p) => p.gen), ...s.server.deletes.map((d) => d.order)];
-    assert.ok(orders.length >= 5);
-    assert.ok(orders.every((o) => o.epoch === epoch));
-    assert.ok(s.server.deletes.every((d) => d.result === "removed"));
+    assert.equal(m.page.on, false);
+    assert.equal(s.calls.length, sent, "its Off sends no request: every row dies at the 410");
+    assert.equal(s.server.epoch, epoch, "and promotes no epoch");
+    // The healthy tab commits the journaled Off first, so its reconcile subscribes nothing again.
+    await s.alerts.reconcile();
+    assert.equal(s.browser.sub, null);
+    assert.equal(s.db.now().switch?.on, false);
+    assert.ok(!s.calls.slice(sent).some((c) => c.startsWith("put")), "no On after the Off");
+    assert.equal(s.page.on, false);
   });
 });
+
+/**
+ * A store made while the clock read a day ahead sends its first PUT, and its
+ * tab closes with it on the wire. The clock is set back and the browser
+ * evicts the store, so the new store's epoch is below the old one's. The new
+ * store turns on in `rooms[0]` and opens the rest, and then the old PUT
+ * lands, taking the session's epoch above the new store's.
+ */
+async function behindAnOldStore(opts: Parameters<typeof setup>[0], rooms: readonly string[]) {
+  clock += DAY;
+  const s = setup(opts);
+  await s.ready;
+  const a = s.tab();
+  const wire = held();
+  s.server.arrivals.set("put ROOM0001", wire.promise);
+  void a.alerts.turnOn("ROOM0001", "player");
+  await until(() => s.calls.includes("put ROOM0001"));
+  const old = s.db.now().epoch;
+  a.close();
+  clock -= DAY;
+  await evict(s);
+  assert.ok(s.db.now().epoch < old);
+  assert.deepEqual(await s.alerts.turnOn(rooms[0]!, "player"), { kind: "on" });
+  for (const room of rooms.slice(1)) await s.alerts.sync(room);
+  wire.release();
+  await tick();
+  assert.equal(s.server.epoch, old, "the old PUT took the session's epoch");
+  return { s, old };
+}
 
 describe("the server keeps the session's highest epoch, and its 409 is never done (D-261129-432)", () => {
   test("a PUT under an evicted store's epoch that lands after the new store's PUT under a new endpoint is refused, the row stays under the new endpoint, and the new store's later requests apply (model seed -888738481)", async () => {
@@ -1724,7 +1833,7 @@ describe("the server keeps the session's highest epoch, and its 409 is never don
     await until(() => s.calls.includes("put ROOM0001"));
     const e0 = s.db.now().epoch;
     a.close();
-    s.db.evict();
+    await evict(s);
     const e1 = s.db.now().epoch;
     assert.ok(e1 > e0);
     s.server.alerts = { kind: "on", key: KEY_B };
@@ -1753,8 +1862,9 @@ describe("the server keeps the session's highest epoch, and its 409 is never don
     const s = setup();
     await s.alerts.turnOn("ROOM0001", "player");
     const e0 = s.db.now().epoch;
-    clock -= 86_400_000;
-    s.db.evict();
+    clock -= DAY;
+    await evict(s);
+    clock += DAY;
     const behind = s.db.now().epoch;
     assert.ok(behind < e0, "the new store's epoch is below the server's");
     assert.deepEqual(await s.alerts.turnOn("ROOM0001", "player"), { kind: "on" });
@@ -1774,15 +1884,8 @@ describe("the server keeps the session's highest epoch, and its 409 is never don
     assert.deepEqual(s.endpoints(), { ROOM0002: s.browser.sub!.endpoint });
   });
 
-  test("a Forget after a memory-store tab's request made the server's epoch newer gets the 409, moves the store above it, and resends, so no live row is left for the room left", async () => {
-    const s = setup({ locks: true });
-    await s.alerts.turnOn("ROOM0001", "player");
-    await s.alerts.sync("ROOM0002");
-    const e0 = s.db.now().epoch;
-    const m = s.tab({ blocked: true });
-    await m.alerts.forget("ROOM0009");
-    const memory = s.server.epoch!;
-    assert.ok(memory > e0, "the memory tab's epoch is newer");
+  test("a Forget refused for its epoch, after an evicted store's late PUT took the session's epoch above the new store's, moves the store above and resends, so no live row is left for the room left", async () => {
+    const { s, old } = await behindAnOldStore({ locks: true }, ["ROOM0002", "ROOM0003"]);
     await s.alerts.forget("ROOM0002");
     const tries = s.server.deletes.filter((d) => d.roomId === "ROOM0002");
     assert.deepEqual(
@@ -1790,78 +1893,50 @@ describe("the server keeps the session's highest epoch, and its 409 is never don
       ["epoch", "removed"],
     );
     assert.equal(tries[0]!.order.seq, tries[1]!.order.seq, "the same Leave, under the moved epoch");
-    assert.ok(s.db.now().epoch > memory);
+    assert.ok(s.db.now().epoch > old);
     assert.ok(!s.rows.has("ROOM0002"));
     assert.equal(s.db.now().rooms.get("ROOM0002")?.row, null);
-    assert.deepEqual(s.endpoints(), { ROOM0001: E1 });
+    const now = s.browser.sub!.endpoint;
+    assert.equal(s.rows.get("ROOM0003")?.endpoint, now);
+    assert.notEqual(s.rows.get("ROOM0001")?.endpoint, now, "the old store's row is under the endpoint the new store revoked");
   });
 
   test("two tabs of one store that each get the 409 move the store's epoch once: the second to handle it finds the store above the server's and resends under it", async () => {
-    // Every epoch the store holds before each transaction, so a second move shows even where both resends read the last one.
+    // Every epoch the store holds before each transaction, from the point the test watches, so a second move shows even where both resends read the last one.
     const epochs = new Set<string>();
-    const box: { s?: Setup } = {};
-    const s = setup({ step: async () => void (box.s && epochs.add(box.s.db.now().epoch)) });
+    const box: { s?: Setup; watching: boolean } = { watching: false };
+    const { s } = await behindAnOldStore({ step: async () => void (box.s && box.watching && epochs.add(box.s.db.now().epoch)) }, ["ROOM0002", "ROOM0003"]);
     box.s = s;
-    await s.alerts.turnOn("ROOM0001", "player");
-    await s.alerts.sync("ROOM0002");
-    const e0 = s.db.now().epoch;
-    await s.tab({ blocked: true }).alerts.forget("ROOM0009");
+    const e1 = s.db.now().epoch;
+    box.watching = true;
     const a = s.tab();
     const b = s.tab();
+    await a.store.settled();
+    await b.store.settled();
     const wireA = held();
     const wireB = held();
-    s.server.arrivals.set("delete ROOM0001", wireA.promise);
-    s.server.arrivals.set("delete ROOM0002", wireB.promise);
-    const left = [a.alerts.forget("ROOM0001"), b.alerts.forget("ROOM0002")];
-    await until(() => s.calls.includes("delete ROOM0001") && s.calls.includes("delete ROOM0002"));
+    s.server.arrivals.set("delete ROOM0002", wireA.promise);
+    s.server.arrivals.set("delete ROOM0003", wireB.promise);
+    const left = [a.alerts.forget("ROOM0002"), b.alerts.forget("ROOM0003")];
+    await until(() => s.calls.includes("delete ROOM0002") && s.calls.includes("delete ROOM0003"));
     wireA.release();
     wireB.release();
     await Promise.all(left);
     const moved = s.db.now().epoch;
-    assert.ok(moved > s.server.deletes[0]!.order.epoch);
-    for (const room of ["ROOM0001", "ROOM0002"]) {
+    assert.ok(moved > s.server.puts[0]!.order.epoch, "above the old store's epoch");
+    for (const room of ["ROOM0002", "ROOM0003"]) {
       assert.deepEqual(
         s.server.deletes.filter((d) => d.roomId === room).map((d) => [d.order.epoch, d.result]),
         [
-          [e0, "epoch"],
+          [e1, "epoch"],
           [moved, "removed"],
         ],
         room,
       );
     }
     epochs.add(s.db.now().epoch);
-    assert.deepEqual([...epochs], [e0, moved], "the store's epoch changed once");
-    assert.deepEqual(s.endpoints(), {});
-  });
-
-  test("two stores taking turns is the stated limit: a memory tab and an IndexedDB tab each win in turn, the last to send wins, and the memory tab can relist a room the other store left", async () => {
-    const s = setup({ locks: true });
-    await s.alerts.turnOn("ROOM0001", "player");
-    const m = s.tab({ blocked: true });
-    assert.deepEqual(await m.alerts.turnOn("ROOM0002", "player"), { kind: "on" });
-    const memory = s.server.epoch!;
-    assert.ok(memory > s.db.now().epoch);
-    assert.equal(s.rows.get("ROOM0002")?.endpoint, s.browser.sub!.endpoint);
-    // The IndexedDB tab's Forget is refused, moves its store above, and wins.
-    await s.alerts.forget("ROOM0002");
-    assert.ok(!s.rows.has("ROOM0002"));
-    assert.ok(s.server.epoch! > memory);
-    // After a key change the memory tab's room open is refused in turn, moves above, and PUTs every room its own store lists.
-    s.server.alerts = { kind: "on", key: KEY_B };
-    await m.alerts.sync("ROOM0003");
-    const now = s.browser.sub!.endpoint;
-    assert.equal(s.rows.get("ROOM0002")?.endpoint, now, "relisted, though the person left it in the other tab");
-    assert.equal(s.db.now().rooms.get("ROOM0002")?.open, false, "the IndexedDB store still has it left");
-    // The IndexedDB tab's next room open is refused, moves above, and stores its own room, and leaves the relisted one.
-    await s.alerts.sync("ROOM0001");
-    assert.deepEqual(
-      s.puts.filter((p) => p.roomId === "ROOM0001").map((p) => p.result).slice(-2),
-      ["epoch", "stored"],
-    );
-    assert.deepEqual(s.endpoints(), { ROOM0001: now, ROOM0002: now, ROOM0003: now });
-    // The last to send wins: a Forget there again takes the room off.
-    await s.alerts.forget("ROOM0002");
-    assert.deepEqual(s.endpoints(), { ROOM0001: now, ROOM0003: now });
+    assert.deepEqual([...epochs], [e1, moved], "the store's epoch changed once");
+    assert.ok(!s.rows.has("ROOM0002") && !s.rows.has("ROOM0003"));
   });
 
   test("a request the server refuses for its epoch twice is sent exactly twice, and the room's row is kept unknown for the next room open", async () => {
@@ -1943,6 +2018,551 @@ describe("the server keeps the session's highest epoch, and its 409 is never don
   });
 });
 
+describe("a page without a working store changes no intent and sends nothing (D-261129-450 to 455)", () => {
+  test("one transaction that fails mid-session reopens the store, and the subscription and the switch stay on, with no DELETE (TA-B-OPUS-15)", async () => {
+    const s = setup({ locks: true });
+    await s.alerts.turnOn("ROOM0001", "player");
+    await s.alerts.sync("ROOM0002");
+    const seen: string[] = [];
+    s.first.raw.watchStorage((now) => void seen.push(now));
+    s.db.failNext(1);
+    assert.deepEqual(await s.alerts.sync("ROOM0003"), { kind: "synced" });
+    assert.equal(await s.first.store.settled(), "ready");
+    assert.deepEqual(seen, ["loading", "ready"]);
+    assert.ok(s.browser.sub);
+    assert.equal(s.page.on, true);
+    assert.equal(s.db.now().switch?.on, true);
+    assert.deepEqual(s.server.deletes, []);
+    // The room whose Open did not save is stored at its next room open.
+    await s.alerts.sync("ROOM0003");
+    await s.alerts.reconcile();
+    assert.deepEqual(s.endpoints(), { ROOM0001: E1, ROOM0002: E1, ROOM0003: E1 });
+    assert.deepEqual(s.server.deletes, []);
+  });
+
+  test("a store that fails for good keeps showing the last state read, takes no On, and sends no request and promotes no epoch through a tap, a wake's reconcile, a room open and a Forget (TURNALERTB-SOL-01, TA-B-OPUS-15)", async () => {
+    const s = setup({ locks: true });
+    await s.alerts.turnOn("ROOM0001", "player");
+    s.db.breakAll();
+    // Its Open aborts, and opening the store again errors.
+    await s.alerts.sync("ROOM0002");
+    assert.equal(await s.first.store.settled(), "failed");
+    const before = s.db.now();
+    const sent = s.calls.length;
+    const epoch = s.server.epoch;
+    const asked = s.browser.asked;
+    assert.deepEqual(await s.first.raw.turnOn("ROOM0001", "player"), { kind: "unready" });
+    assert.equal(await s.first.store.settled(), "failed");
+    assert.deepEqual(await s.alerts.reconcile(), { kind: "synced" });
+    assert.deepEqual(await s.alerts.sync("ROOM0003"), { kind: "synced" });
+    assert.equal(await s.alerts.forget("ROOM0001"), "pending");
+    s.fireTimers();
+    await s.first.store.settled();
+    assert.deepEqual(s.db.now(), before, "nothing written");
+    assert.equal(s.calls.length, sent, "no request");
+    assert.equal(s.server.epoch, epoch, "no epoch promoted");
+    assert.equal(s.browser.asked, asked, "no permission asked for a tap not taken");
+    assert.equal(s.page.on, true, "the display keeps the last state read");
+    assert.ok(s.browser.sub, "the subscription the device has is left as it is");
+  });
+
+  test("no tap is taken while the store loads, at the page's load or after a lost connection until it opens again: each returns unready, writes nothing and asks nothing (TURNALERTB-SOL-14)", async () => {
+    const s = setup();
+    assert.equal(s.first.raw.storage(), "loading");
+    assert.deepEqual(await s.first.raw.turnOn("ROOM0001", "player"), { kind: "unready" });
+    assert.deepEqual(await s.first.raw.turnOff("ROOM0001", "player"), { kind: "unready" });
+    await s.ready;
+    assert.deepEqual([s.db.now().counter, s.db.now().switch, s.browser.asked, s.calls.length], [0, null, 0, 0]);
+    await s.alerts.turnOn("ROOM0001", "player");
+    const counter = s.db.now().counter;
+    // A transaction aborts as the browser drops the connection: taps made while it opens again are not taken.
+    const taps: Promise<Outcome>[] = [];
+    const stop = s.first.raw.watchStorage((now) => {
+      if (now === "loading") taps.push(s.first.raw.turnOff("ROOM0001", "player"), s.first.raw.turnOn("ROOM0001", "player"));
+    });
+    s.db.failNext(1);
+    await s.alerts.sync("ROOM0002");
+    stop();
+    assert.deepEqual(await Promise.all(taps), [{ kind: "unready" }, { kind: "unready" }]);
+    assert.equal(await s.first.store.settled(), "ready");
+    assert.deepEqual([s.db.now().counter, s.db.now().switch?.on, s.browser.asked], [counter, true, 1]);
+    // An eviction closes the connection too.
+    s.db.evict();
+    assert.deepEqual(await s.first.raw.turnOff("ROOM0001", "player"), { kind: "unready" });
+    assert.equal(await s.first.store.settled(), "ready");
+    assert.equal(s.db.now().switch, null, "the new store took no tap");
+    assert.deepEqual(await s.first.raw.turnOff("ROOM0001", "player"), { kind: "off" }, "taken once it opens");
+  });
+
+  test("a Leave committed in one tab while another tab still loads that room's page ends with the room listed only because that page shows it, and unlisted with nothing written by a page that no longer shows it (TURNALERTB-SOL-14, D-261129-454)", async () => {
+    for (const shows of [true, false]) {
+      const s = setup({ locks: true });
+      await s.alerts.turnOn("ROOM0001", "player");
+      await s.alerts.sync("ROOM0002");
+      const opening = held();
+      const b = s.tab({ opened: opening.promise });
+      const page = roomPage();
+      const opened = b.alerts.sync("ROOM0002", page);
+      assert.equal(await s.alerts.forget("ROOM0002"), "saved");
+      assert.ok(!s.rows.has("ROOM0002"), String(shows));
+      const before = s.db.now();
+      if (!shows) page.leave();
+      opening.release();
+      assert.deepEqual(await opened, { kind: "synced" });
+      if (shows) {
+        assert.deepEqual(s.listed(), ["ROOM0001", "ROOM0002"]);
+        assert.ok(s.db.now().rooms.get("ROOM0002")!.seq > before.rooms.get("ROOM0002")!.seq, "an Open newer than the Leave");
+        assert.equal(s.rows.get("ROOM0002")?.endpoint, E1);
+      } else {
+        await tick();
+        assert.deepEqual(s.db.now(), before, "nothing written");
+        assert.deepEqual(s.listed(), ["ROOM0001"]);
+        assert.ok(!s.rows.has("ROOM0002"));
+      }
+    }
+  });
+
+  test("a hidden page's Open that waited for the store is written once the page is visible, while it still shows the room, and not at all once it shows another (D-261129-454)", async () => {
+    const s = setup({ locks: true });
+    await s.alerts.turnOn("ROOM0001", "player");
+    for (const leaves of [false, true]) {
+      const room = leaves ? "ROOM0004" : "ROOM0003";
+      const opening = held();
+      const b = s.tab({ opened: opening.promise });
+      const page = roomPage();
+      page.hide();
+      const opened = b.alerts.sync(room, page);
+      opening.release();
+      assert.equal(await b.store.settled(), "ready");
+      await tick();
+      assert.ok(!s.listed().includes(room), "not while hidden");
+      if (leaves) page.leave();
+      page.show();
+      assert.deepEqual(await opened, { kind: "synced" });
+      assert.equal(s.listed().includes(room), !leaves, room);
+      assert.equal(s.rows.has(room), !leaves, room);
+    }
+  });
+
+  test("a lost store's PUT pending as its tab closes, the clock stepped back and the store evicted, the new store's Forget revoking the unknown subscription first, then the old PUT landing: no live subscription and no live row, with no later On or room open (TURNALERTB-SOL-13, sol's order)", async () => {
+    const s = setup({ locks: true });
+    const a = s.tab();
+    const wire = held();
+    s.server.arrivals.set("put ROOM0001", wire.promise);
+    void a.alerts.turnOn("ROOM0001", "player");
+    await until(() => s.calls.includes("put ROOM0001"));
+    const lost = s.browser.sub!.endpoint;
+    a.close();
+    clock -= DAY;
+    await evict(s);
+    clock += DAY;
+    assert.equal(await s.alerts.forget("ROOM0001"), "saved");
+    assert.equal(s.browser.sub, null, "revoked before the Forget's own work");
+    assert.deepEqual(s.server.deletes, [], "the new store knew no row to delete");
+    wire.release();
+    await tick();
+    assert.equal(s.puts.at(-1)?.result, "stored", "the old PUT lands and takes the session's epoch");
+    assert.equal(s.browser.sub, null, "no live subscription");
+    // The one row is under the endpoint the browser no longer holds, which alerts nobody and goes at the push service's 410.
+    assert.deepEqual(s.endpoints(), { ROOM0001: lost });
+  });
+
+  test("a tap on whose write aborts is refused as unsaved and never written again, so an Off committed in another tab while the store reopened stands, with no On and no PUT after it (TURNALERTB-SOL-14, D-261129-453)", async () => {
+    const s = setup({ locks: true });
+    await s.ready;
+    const b = s.tab();
+    assert.equal(await b.store.settled(), "ready");
+    await tick();
+    const offs: Promise<Outcome>[] = [];
+    const stop = s.first.raw.watchStorage((now) => {
+      if (now === "loading") offs.push(b.raw.turnOff("ROOM0001", "player"));
+    });
+    s.db.failNext(1);
+    assert.deepEqual(await s.first.raw.turnOn("ROOM0001", "player"), { kind: "refused", failure: "unsaved" });
+    stop();
+    assert.deepEqual(await Promise.all(offs), [{ kind: "off" }]);
+    assert.equal(await s.first.store.settled(), "ready");
+    await s.alerts.reconcile();
+    await s.alerts.sync("ROOM0002");
+    await b.alerts.reconcile();
+    assert.equal(s.db.now().switch?.on, false);
+    assert.ok(!s.calls.some((c) => c.startsWith("put")), "no PUT after the Off");
+    assert.equal(s.browser.sub, null);
+    assert.equal(s.page.on, false);
+  });
+
+  test("a tap or a room open whose write aborts while the prompt and the lock still wait is heard at its turn, never as an unhandled rejection", async () => {
+    const unhandled: unknown[] = [];
+    const record = (err: unknown) => void unhandled.push(err);
+    process.on("unhandledRejection", record);
+    try {
+      for (const [call, outcome] of [
+        ["turnOn", { kind: "refused", failure: "unsaved" }],
+        ["turnOff", { kind: "off" }],
+        ["sync", { kind: "synced" }],
+      ] as const) {
+        const s = setup({ locks: true });
+        await s.alerts.turnOn("ROOM0001", "player");
+        // Another tab holds the lock, its follow waiting on the server, so this tab's work waits for its turn.
+        const b = s.tab();
+        assert.equal(await b.store.settled(), "ready");
+        const config = held();
+        s.server.holdConfig = config.promise;
+        const reads = s.server.configReads;
+        const holding = b.alerts.reconcile();
+        await until(() => s.server.configReads > reads);
+        const prompt = held();
+        s.browser.holdPermission = prompt.promise;
+        const seen: string[] = [];
+        const stop = s.first.raw.watchStorage((now) => void seen.push(now));
+        s.db.failNext(1);
+        const out = call === "turnOn" ? s.first.raw.turnOn("ROOM0001", "player") : call === "turnOff" ? s.first.raw.turnOff("ROOM0001", "player") : s.first.raw.sync("ROOM0002");
+        // Past the microtasks in which an unhandled rejection is reported.
+        await tick();
+        await tick();
+        stop();
+        assert.deepEqual(seen, ["loading", "ready"], `${call}: the write aborted and the store opened again, the work still waiting`);
+        prompt.release();
+        config.release();
+        await holding;
+        assert.deepEqual(await out, outcome, call);
+        assert.deepEqual(unhandled, [], `${call}: no unhandled rejection`);
+      }
+    } finally {
+      process.off("unhandledRejection", record);
+    }
+  });
+
+  test("a read begun beside a write that aborts is read again once the store opens again, though the open ended before the read's turn", async () => {
+    // Each transaction waits for a macrotask, so the store has opened again before the read on the lost connection runs.
+    const s = setup({ step: tick });
+    await s.ready;
+    // The page's own first read runs first, so the failure falls on the write.
+    await until(() => s.db.pending() === 0);
+    s.db.failNext(1);
+    const write = s.first.store.update(() => undefined).then(
+      () => "saved",
+      (err: unknown) => String(err),
+    );
+    const read = s.first.store.read().then(
+      () => "read",
+      (err: unknown) => String(err),
+    );
+    assert.equal(await write, "Error: turn alerts store loading");
+    assert.equal(await read, "read");
+    assert.equal(s.first.store.status(), "ready");
+  });
+
+  test("an Off whose write aborts, its turn's first read on the lost connection, still unsubscribes with no request, and its journaled Off becomes the store's record (TA-B-OPUS-18)", async () => {
+    const s = setup({ locks: true, step: tick });
+    await s.alerts.turnOn("ROOM0001", "player");
+    const sent = s.calls.length;
+    s.db.failNext(1);
+    assert.deepEqual(await s.first.raw.turnOff("ROOM0001", "player"), { kind: "off" });
+    assert.equal(s.browser.sub, null, "unsubscribed");
+    assert.equal(s.page.on, false);
+    await until(() => s.db.now().switch?.on === false);
+    await until(() => s.journal.load().length === 0);
+    assert.equal(s.calls.slice(sent).filter((c) => c.startsWith("put")).length, 0, "no PUT after the Off");
+  });
+
+  test("an Off whose write aborts still unsubscribes and journals when its call's revoke cannot read the store either, since the Off sends nothing (TA-B-OPUS-18)", async () => {
+    const s = setup({ step: tick });
+    await s.alerts.turnOn("ROOM0001", "player");
+    await until(() => s.db.pending() === 0);
+    // The Off's write, then the revoke's read and its one retry.
+    s.db.failNext(2);
+    assert.deepEqual(await s.first.raw.turnOff("ROOM0001", "player"), { kind: "off" });
+    assert.equal(s.browser.sub, null, "unsubscribed");
+    assert.equal(s.page.on, false);
+    await until(() => s.db.now().switch?.on === false);
+    await until(() => s.journal.load().length === 0);
+  });
+
+  test("a turning on that the browser's eviction overtakes leaves no subscription under the fresh store, whose switch nobody tapped", async () => {
+    const s = setup({ locks: true });
+    await s.ready;
+    // The turning on waits on the server's config while the browser evicts the store.
+    const config = held();
+    s.server.holdConfig = config.promise;
+    const reads = s.server.configReads;
+    const turning = s.alerts.turnOn("ROOM0001", "player");
+    await until(() => s.server.configReads > reads);
+    s.db.evict();
+    assert.equal(await s.first.store.settled(), "ready");
+    config.release();
+    assert.deepEqual(await turning, { kind: "superseded" });
+    await until(() => s.browser.sub === null);
+    assert.equal(s.db.now().switch, null);
+    assert.equal(s.page.on, false);
+  });
+
+  test("a follow that read the old store and renews after the browser evicted it makes no subscription under the fresh store, which wants none", async () => {
+    const s = setup({ locks: true });
+    await s.alerts.turnOn("ROOM0001", "player");
+    s.server.alerts = { kind: "on", key: KEY_B };
+    const b = s.tab();
+    assert.equal(await b.store.settled(), "ready");
+    // b's follow has read the switch on, and waits for the worker's registration while the browser evicts the store.
+    const registered = held();
+    s.browser.holdRegistration = registered.promise;
+    const following = b.alerts.reconcile();
+    await until(() => s.browser.holdRegistration === null);
+    s.db.evict();
+    assert.equal(await b.store.settled(), "ready");
+    registered.release();
+    await following;
+    await until(() => s.db.pending() === 0);
+    assert.equal(s.browser.sub, null, "no subscription under a store with no tap");
+    assert.equal(s.db.now().endpoint.adopted, null);
+  });
+
+  test("a newer tap on whose write fails keeps the older tap on's lock held, so no other tab ends that tap as abandoned while it still turns on", async () => {
+    const s = setup({ locks: true });
+    await s.ready;
+    // Another tab holds the browser's lock on a held config read, so the first tap's turning on waits.
+    const b = s.tab();
+    assert.equal(await b.store.settled(), "ready");
+    const config = held();
+    s.server.holdConfig = config.promise;
+    const reads = s.server.configReads;
+    const holding = b.alerts.reconcile();
+    await until(() => s.server.configReads > reads);
+    const first = s.alerts.turnOn("ROOM0001", "player");
+    await until(() => s.db.now().switch?.on === true);
+    const tap = s.db.now().switch!.tap;
+    await until(() => s.db.pending() === 0);
+    s.db.failNext(1);
+    const second = s.first.raw.turnOn("ROOM0001", "player");
+    await until(() => s.first.store.status() === "ready" && s.db.pending() === 0);
+    assert.equal(s.tapHolders.has(tap), true, "the older tap's lock is still held");
+    config.release();
+    await holding;
+    assert.deepEqual(await second, { kind: "refused", failure: "unsaved" });
+    assert.deepEqual(await first, { kind: "on" });
+  });
+
+  test("a room open whose PUT is on the wire as the browser evicts the store writes nothing of the lost store into the new one, so the new store revokes the lost store's subscription", async () => {
+    const s = setup({ locks: true });
+    await s.alerts.turnOn("ROOM0001", "player");
+    const wire = held();
+    s.server.arrivals.set("put ROOM0002", wire.promise);
+    const opening = s.alerts.sync("ROOM0002");
+    await until(() => s.calls.includes("put ROOM0002"));
+    s.db.evict();
+    assert.equal(await s.first.store.settled(), "ready");
+    wire.release();
+    await opening;
+    await until(() => s.browser.sub === null);
+    assert.equal(s.db.now().endpoint.stored, null, "the lost store's endpoint never became the new store's");
+    assert.equal(s.db.now().fresh, false);
+  });
+
+  test("a follow whose store read fails as it checks the subscription leaves the switch on and sends no DELETE, since the browser refused nothing (TA-B-OPUS-15)", async () => {
+    const s = setup({ locks: true });
+    await s.alerts.turnOn("ROOM0001", "player");
+    const b = s.tab();
+    assert.equal(await b.store.settled(), "ready");
+    await until(() => s.db.pending() === 0);
+    // b's follow waits for the worker's registration, then its read of the store and that read's one retry fail.
+    const registered = held();
+    s.browser.holdRegistration = registered.promise;
+    const following = b.alerts.reconcile();
+    await until(() => s.browser.holdRegistration === null);
+    await until(() => s.db.pending() === 0);
+    s.db.failNext(2);
+    const sent = s.calls.length;
+    registered.release();
+    await following.catch(() => undefined);
+    await until(() => s.db.pending() === 0 && b.store.status() === "ready");
+    assert.equal(s.db.now().switch?.on, true, "still on");
+    assert.notEqual(s.browser.sub, null, "still subscribed");
+    assert.deepEqual(
+      s.calls.slice(sent).filter((c) => c.startsWith("delete")),
+      [],
+      "no DELETE",
+    );
+  });
+
+  test("a follow that ends before its work, its store replaced again under its revoke, never leaves the page's later follows joining it", async () => {
+    const s = setup();
+    await s.alerts.turnOn("ROOM0001", "player");
+    // The follow at the store's reopen revokes the lost store's subscription, and the browser evicts again while it unsubscribes.
+    const unsubscribing = held();
+    s.browser.holdUnsubscribe = unsubscribing.promise;
+    s.db.evict();
+    await until(() => s.browser.holdUnsubscribe === null);
+    s.db.evict();
+    assert.equal(await s.first.store.settled(), "ready");
+    unsubscribing.release();
+    await until(() => s.db.pending() === 0);
+    // The follow begun before the release may still be running, and joining it is right. Once it ends, a later follow reads the store, which holds no tap, so the switch shows off.
+    await s.alerts.reconcile();
+    await s.alerts.reconcile();
+    assert.equal(s.page.on, false);
+  });
+
+  test("a store that opens again while a follow is in its revoke on the old store starts a follow of its own, so the page reads the new store", async () => {
+    const s = setup();
+    await s.alerts.turnOn("ROOM0001", "player");
+    const unsubscribing = held();
+    s.browser.holdUnsubscribe = unsubscribing.promise;
+    s.db.evict();
+    await until(() => s.browser.holdUnsubscribe === null);
+    s.db.evict();
+    assert.equal(await s.first.store.settled(), "ready");
+    unsubscribing.release();
+    // No action of the person's: the reopen's own follow shows the new store's switch.
+    await until(() => s.page.on === false);
+    assert.equal(s.page.on, false);
+  });
+
+  test("a fresh store's revoke looks again after it unsubscribes, so a subscription the worker renewed meanwhile goes too (TURNALERTB-SOL-13)", async () => {
+    const s = setup();
+    await s.alerts.turnOn("ROOM0001", "player");
+    // The follow at the store's reopen revokes, and the worker renews the subscription while the page unsubscribes the old one.
+    const unsubscribing = held();
+    s.browser.holdUnsubscribe = unsubscribing.promise;
+    s.db.evict();
+    await until(() => s.browser.holdUnsubscribe === null);
+    s.browser.sub = new FakeSub(s.browser, `${FCM}renewed`, base64UrlToBytes(KEY_A));
+    unsubscribing.release();
+    await until(() => s.browser.sub === null);
+    assert.equal(s.browser.sub, null, "the renewed subscription went too");
+  });
+
+  test("after an eviction, a tab that does not act shows the switch off once a sibling revokes the subscription the new store does not know (TURNALERTB-SOL-13)", async () => {
+    const s = setup({ locks: true });
+    await s.alerts.turnOn("ROOM0001", "player");
+    const b = s.tab();
+    assert.equal(await b.store.settled(), "ready");
+    await until(() => b.page.on === true);
+    s.db.evict();
+    assert.equal(await s.first.store.settled(), "ready");
+    assert.equal(await b.store.settled(), "ready");
+    await s.alerts.sync("ROOM0002");
+    assert.equal(s.browser.sub, null, "revoked");
+    // Only the sibling acted.
+    await until(() => b.page.on === false);
+    assert.equal(s.page.on, false);
+  });
+
+  test("a Leave in a page whose store failed is pending in the journal, and once the store works again it is committed and its DELETE lands, by a later action, the store's reopen, or the journal's timer (TA-B-OPUS-17)", async () => {
+    for (const how of ["action", "reopen", "timer"] as const) {
+      const s = setup({ locks: true });
+      await s.alerts.turnOn("ROOM0001", "player");
+      await s.alerts.sync("ROOM0002");
+      s.db.breakAll();
+      await s.alerts.sync("ROOM0003");
+      assert.equal(await s.first.store.settled(), "failed", how);
+      assert.equal(await s.alerts.forget("ROOM0002"), "pending", how);
+      assert.deepEqual(
+        s.journal.load().map((e) => (e.kind === "leave" ? e.roomId : e.kind)),
+        ["ROOM0002"],
+        how,
+      );
+      assert.ok(s.listed().includes("ROOM0002") && s.rows.has("ROOM0002"), how);
+      s.db.heal();
+      if (how === "action") await s.alerts.sync("ROOM0001");
+      else if (how === "reopen") s.first.store.retry();
+      else s.fireTimers();
+      await until(() => !s.rows.has("ROOM0002"));
+      assert.deepEqual(s.journal.load(), [], how);
+      assert.ok(!s.listed().includes("ROOM0002"), how);
+      assert.deepEqual(
+        s.server.deletes.map((d) => [d.roomId, d.result]),
+        [["ROOM0002", "removed"]],
+        how,
+      );
+      assert.ok(s.browser.sub && s.rows.has("ROOM0001"), how);
+    }
+  });
+
+  test("a journaled Leave committed after a later Open of that room in a healthy tab ends with the room left, the privacy direction (TA-B-OPUS-17)", async () => {
+    const s = setup({ locks: true });
+    await s.alerts.turnOn("ROOM0001", "player");
+    const failed = s.tab({ opened: never(), openTimeoutMs: 20 });
+    assert.equal(await failed.store.settled(), "failed");
+    assert.equal(await failed.alerts.forget("ROOM0002"), "pending");
+    // The person opens the room in a healthy tab, whose call commits the journal after that Open.
+    assert.deepEqual(await s.alerts.sync("ROOM0002"), { kind: "synced" });
+    assert.equal(s.db.now().rooms.get("ROOM0002")?.open, false);
+    assert.ok(!s.calls.includes("put ROOM0002"));
+    assert.ok(!s.rows.has("ROOM0002"));
+    assert.deepEqual(s.journal.load(), []);
+  });
+
+  test("an Off journaled in a failed tab and committed by a healthy tab is not committed again when the failed tab recovers, so an On made since stands (TA-B-OPUS-17)", async () => {
+    const s = setup({ locks: true, storageJournals: true });
+    await s.alerts.turnOn("ROOM0001", "player");
+    const opening = held();
+    const failed = s.tab({ opened: opening.promise, openTimeoutMs: 20 });
+    assert.equal(await failed.store.settled(), "failed");
+    assert.deepEqual(await failed.raw.turnOff("ROOM0001", "player"), { kind: "off" });
+    await s.alerts.reconcile();
+    assert.equal(s.db.now().switch?.on, false, "the healthy tab committed the Off");
+    assert.deepEqual(await s.alerts.turnOn("ROOM0001", "player"), { kind: "on" });
+    const now = s.browser.sub!.endpoint;
+    opening.release();
+    s.fireTimers();
+    await until(() => failed.store.status() === "ready");
+    await failed.alerts.reconcile();
+    await s.alerts.reconcile();
+    assert.equal(s.db.now().switch?.on, true, "the person's newest tap stands");
+    assert.equal(s.browser.sub?.endpoint, now);
+    assert.equal(s.rows.get("ROOM0001")?.endpoint, now);
+  });
+
+  test("an open that takes too long counts as failed: the switch takes no On, and an Off still drops the subscription with no request and is committed by a healthy tab later (TA-B-OPUS-18)", async () => {
+    const s = setup();
+    await s.alerts.turnOn("ROOM0001", "player");
+    const slow = s.tab({ opened: never(), openTimeoutMs: 20 });
+    assert.equal(await slow.store.settled(), "failed");
+    assert.equal(slow.raw.storage(), "failed");
+    const sent = s.calls.length;
+    assert.deepEqual(await slow.raw.turnOn("ROOM0002", "player"), { kind: "unready" });
+    assert.equal(await slow.store.settled(), "failed");
+    assert.deepEqual(await slow.raw.turnOff("ROOM0001", "player"), { kind: "off" });
+    assert.equal(s.browser.sub, null);
+    assert.equal(slow.page.on, false);
+    assert.equal(s.calls.length, sent);
+    assert.deepEqual(
+      s.journal.load().map((e) => e.kind),
+      ["off"],
+    );
+    await s.alerts.reconcile();
+    assert.equal(s.db.now().switch?.on, false);
+    assert.deepEqual(s.journal.load(), []);
+    assert.ok(!s.calls.slice(sent).some((c) => c.startsWith("put")));
+    assert.equal(s.browser.sub, null);
+  });
+
+  test("a fresh store's revoke runs under the lock, so it never takes the subscription a sibling tab makes while it waits: the switch ends on with a live row (D-261129-455)", async () => {
+    const s = setup({ locks: true });
+    await s.ready;
+    assert.equal(s.db.now().fresh, true);
+    const a = s.tab();
+    const b = s.tab();
+    assert.equal(await a.store.settled(), "ready");
+    assert.equal(await b.store.settled(), "ready");
+    await tick();
+    // The sibling's revoke waits at its look for the browser's subscription.
+    const lookup = held();
+    s.browser.holdRegistration = lookup.promise;
+    const synced = b.alerts.sync("ROOM0002");
+    await tick();
+    const on = a.alerts.turnOn("ROOM0001", "player");
+    await tick();
+    lookup.release();
+    assert.deepEqual(await on, { kind: "on" });
+    await synced;
+    assert.ok(!s.browser.log.some((l) => l.startsWith("unsubscribe")), s.browser.log.join(", "));
+    const now = s.browser.sub!.endpoint;
+    assert.equal(s.rows.get("ROOM0001")?.endpoint, now);
+    assert.equal(s.db.now().switch?.on, true);
+  });
+});
+
 describe("what wakes other tabs, and what the switch shows (TA-B-OPUS-14)", () => {
   test("a player's room open wakes no other tab on a device that never tapped and holds no endpoint, one after a tap does, and a row answer never does (TA-B-OPUS-14)", async () => {
     const s = setup();
@@ -1964,6 +2584,7 @@ describe("what wakes other tabs, and what the switch shows (TA-B-OPUS-14)", () =
     assert.deepEqual(s.wakes, [], "and its answer wakes nobody");
     // A device that holds an endpoint, though it never tapped here.
     const enrolled = setup({ stored: `${FCM}earlier` });
+    await enrolled.ready;
     await enrolled.alerts.sync("ROOM0001");
     assert.deepEqual(enrolled.wakes, [enrolled.first.id]);
   });
