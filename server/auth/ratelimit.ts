@@ -4,6 +4,7 @@ import type pg from "pg";
 import { LIMITS } from "#shared/limits.ts";
 import type { Config } from "../config.ts";
 import { clientIp } from "./clientIp.ts";
+import { HttpError } from "./http.ts";
 import { ipKey } from "./ipKey.ts";
 import type { SessionStore } from "./sessions.ts";
 import { withTx, type Queryable } from "./tx.ts";
@@ -96,6 +97,9 @@ export async function registerRequestLimits(
       return isAssetRead(req) ? `a:${session.id}` : `s:${session.id}`;
     },
     allowList: (_req, key) => key === "static",
+    // Typed, so the app's error handler answers it as a refusal. The plugin's default is a plain Error with a
+    // statusCode, which that handler rightly treats as an unknown failure. The plugin has set Retry-After already.
+    errorResponseBuilder: (_req, context) => new HttpError(context.statusCode, "rate_limited"),
   });
 }
 

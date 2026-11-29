@@ -1,11 +1,12 @@
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import Fastify, { type FastifyError, type FastifyInstance } from "fastify";
+import Fastify, { type FastifyError, type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
 import pg from "pg";
 import type { ApiErrorCode } from "#shared/apiErrors.ts";
 import { registerCleanup, type CleanupOptions } from "./assets/cleanup.ts";
 import { AssetError } from "./assets/errors.ts";
 import { uploadedAssetIds } from "./assets/store.ts";
+import { accessErrors, HttpError } from "./auth/http.ts";
 import type { PasswordHasher } from "./auth/passwords.ts";
 import { setupAuth, type AccessOptions } from "./auth/plugin.ts";
 import { animatedMapsOn, roomSoundOn, turnAlertsOn, type Config } from "./config.ts";
@@ -24,7 +25,7 @@ import { ReceiptLines, type ReceiptLinesOptions } from "./rooms/logHistory.ts";
 import { LogHistoryMigration, type MigrationOptions } from "./rooms/logHistoryMigration.ts";
 import { registerMemberRoutes } from "./http/members.ts";
 import { registerRoomRoutes } from "./http/rooms.ts";
-import { registerSecurity } from "./http/security.ts";
+import { registerSecurity, securityHeaders } from "./http/security.ts";
 import { registerStatic } from "./http/static.ts";
 import { registerTurnAlertRoutes } from "./http/turnAlerts.ts";
 import { registerXCardRoutes } from "./http/xcard.ts";
@@ -86,6 +87,34 @@ const LOG_METADATA_APP = "raccoon-log-metadata";
 const LOG_METADATA_CONNECT_MS = 5_000;
 
 /**
+ * The status of a 4xx that Fastify itself raised, or null for any other
+ * error, a thrown `null` or a plain object included. Its own errors carry an
+ * `FST_` code, and a body that fails to parse is a SyntaxError with status 400
+ * and no code. Anything else with a status below 500 comes from a library or
+ * from our own code, and nothing promises its message is safe to send.
+ */
+function fastifyClientStatus(err: unknown): number | null {
+  if (typeof err !== "object" || err === null) return null;
+  const { statusCode, code } = err as { statusCode?: unknown; code?: unknown };
+  if (typeof statusCode !== "number" || !Number.isInteger(statusCode) || statusCode < 400 || statusCode > 499) return null;
+  if (typeof code === "string" && code.startsWith("FST_")) return statusCode;
+  return err instanceof SyntaxError && statusCode === 400 && code === undefined ? statusCode : null;
+}
+
+/** A bare code for Fastify's own client errors, and a logged, bare 500 for everything else, whatever was thrown. */
+function answerError(err: unknown, req: FastifyRequest, reply: FastifyReply): FastifyReply {
+  const status = fastifyClientStatus(err);
+  if (status !== null) return reply.code(status).send({ error: clientErrorCode(status) });
+  req.log.error({ err }, "request failed");
+  return reply.code(500).send({ error: "internal" satisfies ApiErrorCode });
+}
+
+/** The bare code for a Fastify client error, worded as the asset routes word theirs (server/http/assets.ts). */
+function clientErrorCode(status: number): ApiErrorCode {
+  return status === 413 ? "too_large" : status === 415 ? "unsupported_type" : status === 404 ? "not_found" : "bad_request";
+}
+
+/**
  * Builds the HTTP and WebSocket server without listening, so integration
  * tests can drive it with `app.inject` and a real WebSocket client.
  *
@@ -106,6 +135,12 @@ export async function buildApp({ config, pool, gateway, hasher, access, rooms, w
     // keep-alive, and the rooms save their snapshots only once the server has closed (LP44-OPS-1).
     forceCloseConnections: true,
     bodyLimit: 64 * 1024,
+    // A URL that does not decode (`/%zz`) fails in the router, before any hook or route runs. Fastify's own answer
+    // would echo the path and skip the security headers, which the onRequest hook adds.
+    frameworkErrors: (err, req, reply) => {
+      reply.headers(securityHeaders(config));
+      return answerError(err, req, reply);
+    },
   });
   app.server.headersTimeout = 96_000;
   // Before any scope registers, so every route's JSON reply inherits it.
@@ -125,13 +160,12 @@ export async function buildApp({ config, pool, gateway, hasher, access, rooms, w
   // rest up to here. An unexpected failure is logged in full and answered
   // with a bare code: Fastify's default would send the error's own message
   // and code, such as a database address, to anyone who can trigger it.
-  // Client errors from Fastify itself (a malformed body, a wrong content
-  // type) keep their default answers.
+  // Only Fastify's own client errors keep their 4xx, and they too answer a
+  // bare code, since their messages can echo what the client sent.
   app.setErrorHandler((err: FastifyError, req, reply) => {
-    const status = err.statusCode ?? 500;
-    if (status < 500) throw err;
-    req.log.error({ err }, "request failed");
-    return reply.code(status).send({ error: "internal" satisfies ApiErrorCode });
+    // The limiter's refusal and the like, typed so no scope has to know them.
+    if (err instanceof HttpError) return accessErrors(err, req, reply);
+    return answerError(err, req, reply);
   });
 
   const policy = originPolicy(config, localNet);

@@ -37,7 +37,11 @@ describe("request limits", () => {
     // An invented cookie is no session, so it is counted against the IP too.
     const forger = t.client(table);
     forger.token = "C".repeat(43);
-    assert.equal((await forger.get(`/api/rooms/${roomId}`)).statusCode, 429);
+    const refused = await forger.get(`/api/rooms/${roomId}`);
+    assert.equal(refused.statusCode, 429);
+    // A bare code, and the plugin's Retry-After kept, since the app's handler answers any other plain error as a failure.
+    assert.deepEqual(refused.json(), { error: "rate_limited" });
+    assert.match(String(refused.headers["retry-after"]), /^\d+$/);
     // The sessions at that IP are unaffected.
     assert.equal((await dm.get(`/api/rooms/${roomId}/me`)).statusCode, 200);
     assert.equal((await player.get(`/api/rooms/${roomId}/me`)).statusCode, 200);
