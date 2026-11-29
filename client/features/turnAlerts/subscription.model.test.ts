@@ -39,9 +39,11 @@ import { bytesToBase64Url, createTurnAlerts, RouteError, type Keep, type PushPla
  *   been heard and all work drained, the subscription, the stored switch,
  *   every tab's switch and the records agree, the live rows are the listed
  *   rooms while on, and no room left keeps a row record. Half these runs
- *   keep the clock moving on, and there the records never say on where the
- *   person's newest tap was off, nor list a room the person left last, and
- *   where every two taps are ordered they say what the person did.
+ *   keep the clock moving on, by a second or by a millisecond at each of
+ *   the person's actions, and there the records never say on where the
+ *   person's newest tap was off, nor list a room the person left last,
+ *   from a tab however far behind, and where every two taps are ordered
+ *   they say what the person did.
  * - failing storage: one tab whose storage refuses writes at random. Its
  *   own choices must still hold: the subscription follows the newest tap,
  *   and while on the live rows are the rooms enrolled.
@@ -49,6 +51,11 @@ import { bytesToBase64Url, createTurnAlerts, RouteError, type Keep, type PushPla
  *   where this device is no longer a player, a 429, a subscribe refused. A
  *   newest tap off still means no subscription, a subscription means the
  *   switch reads on, and the stored switch agrees with the records.
+ * In plain and late runs, whatever the clock does, the person's newest tap,
+ * and the newest Open or Leave of each room, decides where its tab had
+ * received every earlier write. A tab can close as it sends a PUT, and a
+ * closed tab's requests reach the server only as the run settles, after
+ * what the open tabs sent (TURNALERTB-SOL-09).
  * In every run: no tab ends the newest tap of a page still open, no row for
  * a room this device is the DM in, a device that never turned alerts on
  * sends the server no request, and every call of a tab still open ends.
@@ -77,6 +84,7 @@ type Op =
   | { k: "forget"; tab: number; room: string }
   | { k: "close"; tab: number }
   | { k: "both"; tab: number; other: number }
+  | { k: "behind"; tab: number; other: number; room: string; leave: boolean }
   | { k: "land"; tab: number; count: number }
   | { k: "renew" }
   | { k: "key" }
@@ -84,38 +92,61 @@ type Op =
   | { k: "run"; steps: number }
   | { k: "settle" };
 
-const op = (tabs: number, mode: Mode, coarse: boolean): fc.Arbitrary<Op> => {
+const op = (tabs: number, mode: Mode, clock: Clock): fc.Arbitrary<Op> => {
+  const coarse = clock === "coarse";
+  // With the clock a millisecond a step, writes stay on their way longer, so the person acts more often in a tab behind the others.
+  const tight = clock === "tight";
   const tab = fc.integer({ min: 0, max: tabs - 1 });
   const choices: fc.WeightedArbitrary<Op>[] = [
     { weight: 3, arbitrary: fc.record({ k: fc.constant("open" as const), tab, room: fc.constantFrom(...PLAYER_ROOMS, DM_ROOM) }) },
     { weight: 1, arbitrary: fc.record({ k: fc.constant("home" as const), tab }) },
-    { weight: 4, arbitrary: fc.record({ k: fc.constant("tap" as const), tab }) },
+    { weight: tight ? 10 : 4, arbitrary: fc.record({ k: fc.constant("tap" as const), tab }) },
     { weight: 1, arbitrary: fc.record({ k: fc.constant("leave" as const), tab }) },
     { weight: 1, arbitrary: fc.record({ k: fc.constant("forget" as const), tab, room: fc.constantFrom(...PLAYER_ROOMS) }) },
     { weight: 1, arbitrary: fc.constant({ k: "renew" as const }) },
     { weight: 1, arbitrary: fc.constant({ k: "key" as const }) },
     // The clock moves on or steps back, and stands still for the next few actions: more often where writes land late, where two tabs can then make records at one moment unseen by each other.
     { weight: !coarse ? 0 : mode === "late" ? 5 : 2, arbitrary: fc.record({ k: fc.constant("clock" as const), by: fc.oneof(fc.constant(0), fc.integer({ min: -3000, max: -1 })), still: fc.integer({ min: 1, max: mode === "late" ? 8 : 3 }) }) },
-    { weight: 4, arbitrary: fc.record({ k: fc.constant("run" as const), steps: fc.integer({ min: 1, max: 12 }) }) },
-    { weight: 2, arbitrary: fc.constant({ k: "settle" as const }) },
+    { weight: tight ? 8 : 4, arbitrary: fc.record({ k: fc.constant("run" as const), steps: fc.integer({ min: 1, max: 12 }) }) },
+    { weight: tight ? 1 : 2, arbitrary: fc.constant({ k: "settle" as const }) },
   ];
   if (tabs > 1) choices.push({ weight: 1, arbitrary: fc.record({ k: fc.constant("close" as const), tab }) });
   // Taps in two tabs at one moment of a coarse clock, before either tab has seen the other's.
   if (tabs > 1 && mode === "late" && coarse) choices.push({ weight: 2, arbitrary: fc.record({ k: fc.constant("both" as const), tab, other: tab }).filter((o) => o.tab !== o.other) });
+  /*
+   * The person acts in a tab behind another: alerts turned on in one tab and
+   * heard everywhere, then off and on again in another, whose writes are
+   * still on their way when the first taps off. Or a room opened in one tab
+   * and heard everywhere, then opened in another after other work there, its
+   * writes on their way when the first leaves it.
+   */
+  if (tabs > 1 && tight) choices.push({ weight: 5, arbitrary: fc.record({ k: fc.constant("behind" as const), tab, other: tab, room: fc.constantFrom(...PLAYER_ROOMS), leave: fc.boolean() }).filter((o) => o.tab !== o.other) });
   // A tab's oldest writes on their way reach storage and the other tabs.
-  if (mode === "late") choices.push({ weight: 4, arbitrary: fc.record({ k: fc.constant("land" as const), tab, count: fc.integer({ min: 1, max: 3 }) }) });
+  if (mode === "late") choices.push({ weight: tight ? 1 : 4, arbitrary: fc.record({ k: fc.constant("land" as const), tab, count: fc.integer({ min: 1, max: 3 }) }) });
   return fc.oneof(...choices.filter((c) => c.weight > 0));
 };
 
-/** Half the late runs keep the clock moving on, so the person's order can be asked for there. */
+/**
+ * How the device's clock moves: a second at each of the person's actions,
+ * a millisecond (the least a clock that moves on gives between two of them,
+ * the work's writes between them sharing it), or coarse, standing still
+ * and stepping back. Half the late runs move on, a quarter each way, so
+ * the person's order can be asked for there.
+ */
+type Clock = "moving" | "tight" | "coarse";
+const clockOf = (mode: Mode): fc.Arbitrary<Clock> =>
+  mode === "late" ? fc.oneof({ weight: 1, arbitrary: fc.constant<Clock>("moving") }, { weight: 1, arbitrary: fc.constant<Clock>("tight") }, { weight: 2, arbitrary: fc.constant<Clock>("coarse") }) : fc.constant<Clock>("coarse");
 const scenario = (mode: Mode) =>
-  fc.tuple(mode === "failing" ? fc.constant(1) : fc.integer({ min: 2, max: 3 }), mode === "late" ? fc.boolean() : fc.constant(true)).chain(([tabs, coarse]) =>
+  fc.tuple(mode === "failing" ? fc.constant(1) : fc.integer({ min: 2, max: 3 }), clockOf(mode)).chain(([tabs, clock]) =>
     fc.record({
       mode: fc.constant(mode),
       tabs: fc.constant(tabs),
-      ops: fc.array(op(tabs, mode, coarse), { minLength: 8, maxLength: 50 }),
+      clock: fc.constant(clock),
+      ops: fc.array(op(tabs, mode, clock), { minLength: 8, maxLength: 50 }),
       // Answers drawn in turn: a coin per write or prompt, a die per config read or PUT.
       coins: fc.array(fc.boolean(), { minLength: 1, maxLength: 40 }),
+      // The tab that sends the run's nth PUT closes as it goes, its PUT still on the wire (TURNALERTB-SOL-09).
+      closeAtPut: tabs > 1 ? fc.option(fc.integer({ min: 1, max: 6 }), { nil: null }) : fc.constant(null),
       dice: fc.array(fc.integer({ min: 0, max: 5 }), { minLength: 1, maxLength: 40 }),
     }),
   );
@@ -139,11 +170,21 @@ const reached = {
   closes: 0,
   /** A tap ended by another tab, its lock found free. */
   endedByFreeLock: 0,
+  /** The person's newest tap an off, made in a tab that had not yet received every earlier write, with the clock moving on by a millisecond a step. */
+  staleLaterOffs: 0,
+  /** The same for a Leave or Forget, the person's newest action in its room. */
+  staleLaterLeaves: 0,
+  /** The person's newest tap made in a tab that had received every earlier write, in a run whose clock stood still or stepped back. */
+  freshWithCoarseClock: 0,
+  /** A DELETE sent while a PUT's mark for its room stood, which keeps the row unknown for a minute. */
+  deletesBesideMarks: 0,
+  /** A PUT that reached the server after a DELETE of its room sent after it (TURNALERTB-SOL-09). */
+  putsAfterDeletes: 0,
 };
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-type Run = { mode: Mode; tabs: number; ops: readonly Op[]; coins: readonly boolean[]; dice: readonly number[] };
+type Run = { mode: Mode; tabs: number; clock: Clock; ops: readonly Op[]; coins: readonly boolean[]; dice: readonly number[]; closeAtPut: number | null };
 type Stamped = { seq: number; at: number; yes: boolean };
 const dominates = (r: { seq: number; at: number }, o: { seq: number; at: number }) => r.seq > o.seq && r.at > o.at;
 /** The model's own reading of records, apart from the controller's: yes exactly when one yes dominates every no. */
@@ -389,11 +430,33 @@ async function play(s: fc.Scheduler, run: Run): Promise<void> {
   let key = 0;
   const rows = new Map<string, string>();
   let requests = 0;
+  /** Each request's place in the order sent, and the newest DELETE of each room to reach the server. */
+  let sends = 0;
+  const deleted = new Map<string, number>();
   const move = (from: string | undefined, to: string) => {
     for (const [room, endpoint] of rows) if (from !== undefined && endpoint === from) rows.set(room, to);
   };
+  /**
+   * A request reaches the server at its step, but one whose tab closed
+   * before then reaches it only as the run settles, after what the open
+   * tabs sent meanwhile, as a dying tab's request can still be on the wire
+   * (TURNALERTB-SOL-09).
+   */
+  const strays: (() => void)[] = [];
+  let putsSent = 0;
+  /** A tab's closing, set with the person's actions below. */
+  let closeTab: (tab: number) => void = () => undefined;
+  const reach =
+    (tab: number) =>
+    <T>(effect: () => T): Promise<T> =>
+      later(() => {
+        if (!closed[tab]) return effect();
+        strays.push(effect);
+        return undefined as T;
+      });
   const serverFor = (tab: number) => {
     const answer = answerTo(tab);
+    const arrive = reach(tab);
     return {
       config: () =>
         answer(
@@ -408,12 +471,15 @@ async function play(s: fc.Scheduler, run: Run): Promise<void> {
         ),
       put: (roomId: string, body: TurnAlertSubscription) => {
         requests++;
+        const sent = ++sends;
+        if (++putsSent === run.closeAtPut) closeTab(tab);
         return answer(
-          later(() => {
+          arrive(() => {
             if (mode === "refusals" && (roomId === GONE_ROOM || roll() === 0)) {
               refused++;
               throw new RouteError(roomId === GONE_ROOM ? "gone" : "other");
             }
+            if ((deleted.get(roomId) ?? 0) > sent) reached.putsAfterDeletes++;
             move(body.replaces, body.endpoint);
             rows.set(roomId, body.endpoint);
           }),
@@ -421,11 +487,18 @@ async function play(s: fc.Scheduler, run: Run): Promise<void> {
       },
       remove: (roomId: string) => {
         requests++;
-        return answer(later(() => void rows.delete(roomId)));
+        const sent = ++sends;
+        if ([...views[tab]!].some(([k, raw]) => k.startsWith(`${ROW_PREFIX}${roomId}.`) && raw.includes('"sent":true'))) reached.deletesBesideMarks++;
+        return answer(
+          arrive(() => {
+            deleted.set(roomId, sent);
+            rows.delete(roomId);
+          }),
+        );
       },
       renew: (body: TurnAlertSubscription & { replaces: string }) => {
         requests++;
-        return answer(later(() => move(body.replaces, body.endpoint)));
+        return answer(arrive(() => move(body.replaces, body.endpoint)));
       },
     };
   };
@@ -509,10 +582,33 @@ async function play(s: fc.Scheduler, run: Run): Promise<void> {
   const acted = () => {
     if (open > 0) reached.actedDuringWork++;
   };
+  /** Whether the tab had received every write made before now, which only the late runs hold back. */
+  const fresh = (tab: number) => pending.every((p, t) => t === tab || p.length === 0);
+  /** The person's newest tap, and in each room the person's newest action there, with whether its tab had received every earlier write. */
+  let newestTap: { on: boolean; fresh: boolean } | null = null;
+  const newestInRoom = new Map<string, { open: boolean; fresh: boolean }>();
+  const actOnRoom = (tab: number, room: string, open: boolean) => {
+    newestInRoom.set(room, { open, fresh: fresh(tab) });
+    if (open) {
+      listed.add(room);
+      left.delete(room);
+    } else {
+      listed.delete(room);
+      left.add(room);
+    }
+  };
 
   /** How many landings of each tab's writes are waiting their step. */
   const landing = Array.from({ length: tabs }, () => 0);
-  /** Lands every write on its way, each tab's in order and the tabs' in any order, and answers every await, until nothing is left waiting. */
+  /** Steps answered while settling, which a run that never settles, as tabs that wake each other for ever, runs past (TURNALERTB-SOL-11). */
+  let settleSteps = 0;
+  /**
+   * Lands every write on its way, each tab's in order and the tabs' in any
+   * order, and answers every await, until nothing is left waiting. It fails
+   * past its budget of steps, so a run that would never settle fails with
+   * its seed and lets the process go, where fast-check's own timeout leaves
+   * it running.
+   */
   const settle = async () => {
     for (;;) {
       for (let t = 0; t < tabs; t++)
@@ -523,17 +619,57 @@ async function play(s: fc.Scheduler, run: Run): Promise<void> {
             publishNext(t);
           });
         }
-      await s.waitAll();
+      while (s.count() > 0) {
+        if (++settleSteps > SETTLE_STEPS) throw new Error(`the run did not settle within ${SETTLE_STEPS} steps`);
+        await s.waitOne();
+      }
       await flush();
-      if (s.count() === 0 && pending.every((p) => p.length === 0)) return;
+      if (s.count() > 0 || pending.some((p) => p.length > 0)) continue;
+      if (strays.length === 0) return;
+      for (const effect of strays.splice(0)) {
+        try {
+          effect();
+        } catch {
+          // A refusal no tab hears.
+        }
+      }
     }
   };
 
   let newestOn: { tab: number; done: boolean } | null = null;
   /** A tab closed with calls of its own still under way. */
   let abandoned = false;
+  closeTab = (tab) => {
+    if (closed[tab] || closed.filter((c) => !c).length < 2) return;
+    reached.closes++;
+    closed[tab] = true;
+    for (const [id, holder] of tapHolders) if (holder === tab) tapHolders.delete(id);
+    closing[tab]!();
+    if (newestOn?.tab === tab && !newestOn.done) unsure = true;
+    if (settledCalls[tab]! < calls[tab]!) abandoned = true;
+  };
   const expanded = ops.flatMap((o): Op[] =>
-    o.k === "both"
+    o.k === "behind"
+      ? o.leave
+        ? [
+            { k: "open", tab: o.tab, room: o.room },
+            { k: "settle" },
+            { k: "open", tab: o.other, room: PLAYER_ROOMS.find((r) => r !== o.room)! },
+            { k: "run", steps: 12 },
+            { k: "open", tab: o.other, room: o.room },
+            { k: "leave", tab: o.tab },
+          ]
+        : [
+            { k: "open", tab: o.tab, room: o.room },
+            { k: "open", tab: o.other, room: o.room },
+            { k: "tap", tab: o.tab },
+            { k: "settle" },
+            { k: "tap", tab: o.other },
+            { k: "run", steps: 12 },
+            { k: "tap", tab: o.other },
+            { k: "tap", tab: o.tab },
+          ]
+      : o.k === "both"
       ? [
           { k: "clock", by: 0, still: 2 },
           { k: "tap", tab: o.tab },
@@ -542,7 +678,7 @@ async function play(s: fc.Scheduler, run: Run): Promise<void> {
       : [o],
   );
   for (const o of expanded) {
-    if (o.k === "both") continue;
+    if (o.k === "both" || o.k === "behind") continue;
     if (o.k === "clock") {
       // A moment no record has yet, or one some already passed, which the next few actions share, as a coarse clock gives (a privacy mode rounds it to 100 ms).
       clock += o.by === 0 ? 1_000 : o.by;
@@ -590,17 +726,11 @@ async function play(s: fc.Scheduler, run: Run): Promise<void> {
     if (closed[o.tab]) continue;
     // The person acts one step at a time, and the device's clock moves with them, unless it stands still.
     if (still > 0) still--;
-    else clock += 1_000;
+    else clock += run.clock === "tight" ? 1 : 1_000;
     peak = Math.max(peak, clock);
     const page = pages[o.tab]!;
     if (o.k === "close") {
-      if (closed.filter((c) => !c).length < 2) continue;
-      reached.closes++;
-      closed[o.tab] = true;
-      for (const [id, holder] of tapHolders) if (holder === o.tab) tapHolders.delete(id);
-      closing[o.tab]!();
-      if (newestOn?.tab === o.tab && !newestOn.done) unsure = true;
-      if (settledCalls[o.tab]! < calls[o.tab]!) abandoned = true;
+      closeTab(o.tab);
       continue;
     }
     if (o.k === "open") {
@@ -609,8 +739,7 @@ async function play(s: fc.Scheduler, run: Run): Promise<void> {
       call(o.tab, page.alerts.dropIfOff());
       if (ROLE_OF(o.room) === "player") {
         // Listed whatever the switch says (TURNALERTB-SOL-10).
-        listed.add(o.room);
-        left.delete(o.room);
+        actOnRoom(o.tab, o.room, true);
         call(o.tab, page.alerts.sync(o.room));
       }
     } else if (o.k === "home") {
@@ -622,6 +751,7 @@ async function play(s: fc.Scheduler, run: Run): Promise<void> {
       acted();
       const role = ROLE_OF(page.room);
       unsure = false;
+      newestTap = { on: !page.on, fresh: fresh(o.tab) };
       if (page.on) {
         reached.turnOffs++;
         wantOn = false;
@@ -630,10 +760,7 @@ async function play(s: fc.Scheduler, run: Run): Promise<void> {
       } else {
         wantOn = true;
         tappedOn = true;
-        if (role === "player") {
-          listed.add(page.room);
-          left.delete(page.room);
-        }
+        if (role === "player") actOnRoom(o.tab, page.room, true);
         const mine = { tab: o.tab, done: false };
         newestOn = mine;
         void call(o.tab, page.alerts.turnOn(page.room, role)).then(() => (mine.done = true));
@@ -641,15 +768,13 @@ async function play(s: fc.Scheduler, run: Run): Promise<void> {
     } else if (o.k === "leave") {
       if (page.room === null || ROLE_OF(page.room) !== "player") continue;
       acted();
-      listed.delete(page.room);
-      left.add(page.room);
+      actOnRoom(o.tab, page.room, false);
       call(o.tab, page.alerts.forget(page.room));
       page.room = null;
     } else {
       if (page.room !== null) continue;
       acted();
-      listed.delete(o.room);
-      left.add(o.room);
+      actOnRoom(o.tab, o.room, false);
       call(o.tab, page.alerts.forget(o.room));
     }
   }
@@ -666,10 +791,10 @@ async function play(s: fc.Scheduler, run: Run): Promise<void> {
   if (closed.some((c) => c) && (abandoned || (readStorage(shared).wantsOn === true && shared.get(SWITCH_KEY) !== "on"))) {
     const t = closed.findIndex((c) => !c);
     const room = PLAYER_ROOMS[0];
-    // A minute past every moment the clock has read, a step back since included.
+    // A minute past every moment the clock has read, a step back since included, and the server answering well by then.
     clock = peak + 61_000;
-    listed.add(room);
-    left.delete(room);
+    die = run.dice.length;
+    actOnRoom(t, room, true);
     call(t, pages[t]!.alerts.sync(room));
     await settle();
   }
@@ -717,8 +842,11 @@ async function play(s: fc.Scheduler, run: Run): Promise<void> {
     if (intent) assert.deepEqual(live(), stored.listed, "while on, the live rows are the listed rooms");
     assert.deepEqual(stored.leftRows, [], "with every request answered, no room left keeps a row record");
     if (clockOps === 0) {
+      // A later tap off or Leave prevails, from a tab however far behind, once the clock moves on by a millisecond or more between the person's actions (D-261128-420).
       if (intent && !unsure) assert.equal(wantOn, true, "with the clock moving on, the records never say on where the newest tap was off");
       for (const room of left) assert.ok(!stored.listed.includes(room), "with the clock moving on, a room the person left last is not listed");
+      if (run.clock === "tight" && newestTap && !newestTap.on && !newestTap.fresh) reached.staleLaterOffs++;
+      if (run.clock === "tight" && [...newestInRoom.values()].some((a) => !a.open && !a.fresh)) reached.staleLaterLeaves++;
       const made = groups.get("tap") ?? [];
       const ordered = made.every((a) => made.every((b) => a === b || dominates(a, b) || dominates(b, a)));
       if (ordered && !unsure && stopped === 0 && endedByFreeLock === 0) assert.equal(intent, wantOn, "where every two taps are ordered, the records say the newest tap");
@@ -733,6 +861,14 @@ async function play(s: fc.Scheduler, run: Run): Promise<void> {
     if (browser.sub !== null) assert.equal(switchOn, true, "a subscription means the switch reads on");
     if (refused === 0 && wantOn && !unsure) assert.ok(browser.sub, "with nothing refused, the newest tap on holds a subscription");
   }
+  if (mode === "plain" || mode === "late") {
+    // Whatever the clock does, an action made after its tab received every earlier write outranks each of them.
+    if (newestTap?.fresh && !unsure && stopped === 0 && endedByFreeLock === 0) {
+      assert.equal(intent, newestTap.on, "a tap made after its tab received every earlier write decides, whatever the clock");
+      if (run.clock === "coarse" && clockOps > 0) reached.freshWithCoarseClock++;
+    }
+    for (const [room, a] of newestInRoom) if (a.fresh) assert.equal(stored.listed.includes(room), a.open, "an Open or Leave made after its tab received every earlier write decides its room, whatever the clock");
+  }
   assert.equal(openTapEnded, 0, "no tab ends the newest tap of a page still open");
   assert.equal(rows.has(DM_ROOM), false, "no row for the DM's room");
   if (!tappedOn) assert.equal(requests, 0, "a device that never turned alerts on sends no request");
@@ -740,6 +876,8 @@ async function play(s: fc.Scheduler, run: Run): Promise<void> {
 
 /** Runs of each kind. */
 const RUNS = Number(process.env.TURN_ALERTS_MODEL_RUNS ?? 300);
+/** Over ten times the most steps a run that settles has taken (343 in 4,000 runs). */
+const SETTLE_STEPS = 5_000;
 /** TURN_ALERTS_MODEL_MODE runs one kind alone, for a look at one failure. */
 const MODES: Mode[] = process.env.TURN_ALERTS_MODEL_MODE ? [process.env.TURN_ALERTS_MODEL_MODE as Mode] : ["plain", "late", "failing", "refusals"];
 const replay = process.env.TURN_ALERTS_MODEL_SEED ? { seed: Number(process.env.TURN_ALERTS_MODEL_SEED), path: process.env.TURN_ALERTS_MODEL_PATH, endOnFailure: true } : {};
