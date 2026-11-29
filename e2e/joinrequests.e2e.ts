@@ -785,6 +785,27 @@ describe("raccoon-vtt join requests", { timeout: 600_000 }, () => {
     await juno.context.close();
   });
 
+  test("lp69-join-1. a newcomer with the right password at a full room is told it is full, stays on the name step, and Join does not send them back", async () => {
+    // The room is still full from jf-2. The 409 is on join/complete, which Chrome logs.
+    const vera = await device("vera");
+    vera.watch.allow = [ME_403, /status of 409 .*\/join\/complete\)$/];
+    await vera.page.goto(roomUrl());
+    await vera.page.getByLabel("Player password").fill(run.password);
+    await vera.page.getByRole("button", { name: "Next" }).click();
+    const name = vera.page.getByLabel("Your name");
+    await name.fill("Vera");
+    const words = vera.page.getByText("This room is full. Ask the DM to remove a player who left, then try again.", { exact: true });
+    for (let press = 1; press <= 2; press++) {
+      await vera.page.getByRole("button", { name: "Join", exact: true }).click();
+      await words.waitFor();
+      assert.equal(await name.isVisible(), true, `press ${press}: still on the name step`);
+      assert.equal(await vera.page.getByLabel("Player password").count(), 0, `press ${press}: not sent back to the password`);
+      assert.equal(await vera.page.getByText("That took a while", { exact: false }).count(), 0, `press ${press}: not read as a stale ticket`);
+    }
+    await shots.take(vera.page, "lp69-join-room-full");
+    await vera.context.close();
+  });
+
   test("lp30fix-2. a newcomer left on Requests are off is offered Ask again once requests are on again, with no reload: at the page's next read of the room, and when it gets focus", async () => {
     const olive = await device("olive");
     // The page's own clock, so its 15 s read of the room comes when the test says.
