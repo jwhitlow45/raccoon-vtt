@@ -14,6 +14,8 @@ export const DDB_WORDS = {
   private: "D&D Beyond would not share that character. Set its privacy to Public in D&D Beyond, then try again, or paste its JSON.",
   notFound: "D&D Beyond has no character with that number.",
   failed: "D&D Beyond did not answer. Try again later, or paste the character's JSON.",
+  server: "This server hit a problem. Try again in a moment, or paste the character's JSON.",
+  signedOut: "This device is signed out of the room. Sign in again, then try again, or paste the character's JSON.",
   unreadable: "That did not read as a D&D Beyond character. Its format may have changed. Paste its JSON or type the numbers.",
   busy: "Another import is running. Try again in a moment, or paste the character's JSON.",
   tooBig: "That is more than 5 MiB. Copy the character's JSON alone and paste it again.",
@@ -25,7 +27,13 @@ export function quotaWords(retryAfterMs: number | null): string {
   return `Too many imports this hour. Try again in ${minutes} ${minutes === 1 ? "minute" : "minutes"}, or paste the character's JSON.`;
 }
 
-/** A failed Get it in the step's words. No answer at all, the device's own time limit included, reads as D&D Beyond not answering. */
+/**
+ * A failed Get it in the step's words. Only D&D Beyond's own failures
+ * (`fetch_failed`) and no answer at all, the device's own time limit
+ * included, read as D&D Beyond not answering. A 500 `internal`, or a 5xx
+ * with no code from the proxy in front of the app, is this server's. A
+ * refused grant is a lost session, which pasting the JSON does not need.
+ */
 export function importErrorText(err: unknown): string {
   if (!(err instanceof ApiError)) return DDB_WORDS.failed;
   switch (err.code) {
@@ -37,12 +45,19 @@ export function importErrorText(err: unknown): string {
       return DDB_WORDS.unreadable;
     case "busy":
       return DDB_WORDS.busy;
+    case "no_access":
+    case "no_session":
+      return DDB_WORDS.signedOut;
+    case "internal":
+      return DDB_WORDS.server;
     case "quota_member":
     case "quota_ip":
     case "quota_global":
       return quotaWords(err.retryAfterMs);
-    default:
+    case "fetch_failed":
       return DDB_WORDS.failed;
+    default:
+      return err.status >= 500 ? DDB_WORDS.server : DDB_WORDS.failed;
   }
 }
 

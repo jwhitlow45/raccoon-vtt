@@ -16,7 +16,28 @@ describe("the import's words", () => {
     assert.equal(importErrorText(err("unreadable")), DDB_WORDS.unreadable);
     assert.equal(importErrorText(err("busy")), DDB_WORDS.busy);
     assert.equal(importErrorText(err("quota_member", 12 * 60_000 - 500)), "Too many imports this hour. Try again in 12 minutes, or paste the character's JSON.");
+    assert.equal(importErrorText(err("internal")), DDB_WORDS.server);
+    assert.equal(importErrorText(err("no_access")), DDB_WORDS.signedOut);
+    assert.equal(importErrorText(err("no_session")), DDB_WORDS.signedOut);
     assert.equal(quotaWords(30_000), "Too many imports this hour. Try again in 1 minute, or paste the character's JSON.");
+  });
+});
+
+describe("who failed", () => {
+  const at = (status: number, code: ConstructorParameters<typeof ApiError>[2]) => importErrorText(new ApiError(status, "x", code, null));
+
+  test("this server's 500, and a proxy's 502 or 504 with no code, say the server failed, while D&D Beyond's own failure keeps its words", () => {
+    assert.equal(at(500, "internal"), DDB_WORDS.server);
+    assert.equal(at(502, undefined), DDB_WORDS.server);
+    assert.equal(at(504, undefined), DDB_WORDS.server);
+    assert.equal(at(502, "fetch_failed"), DDB_WORDS.failed);
+    assert.equal(at(0, "fetch_failed"), DDB_WORDS.failed, "the device's own time limit");
+  });
+
+  test("a lost session says to sign in, and each of the three says what to do and none blames D&D Beyond", () => {
+    assert.equal(at(403, "no_access"), DDB_WORDS.signedOut);
+    for (const words of [DDB_WORDS.server, DDB_WORDS.signedOut]) assert.doesNotMatch(words, /D&D Beyond/);
+    assert.match(DDB_WORDS.signedOut, /Sign in again/);
   });
 });
 
