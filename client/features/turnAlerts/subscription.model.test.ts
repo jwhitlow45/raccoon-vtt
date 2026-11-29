@@ -3,7 +3,7 @@ import { test } from "node:test";
 import fc from "fast-check";
 import type { TurnAlertSubscription } from "../../lib/api.ts";
 import type { ServerAlerts } from "./server.ts";
-import { bytesToBase64Url, createTurnAlerts, ROOMS_KEY, type PushPlatform, type PushRegistration, type PushSub, type Role, type TurnAlerts } from "./subscription.ts";
+import { bytesToBase64Url, createTurnAlerts, ROOM_PREFIX, type Keep, type PushPlatform, type PushRegistration, type PushSub, type Role, type TurnAlerts } from "./subscription.ts";
 
 /*
  * A model of this browser's turn alerts across its tabs (TURNALERTB round 3,
@@ -65,7 +65,11 @@ async function play(s: fc.Scheduler, tabs: number, ops: readonly Op[]): Promise<
 
   // ---- the browser: storage, its one push subscription and the worker's registration
   const storage = new Map<string, string>();
-  const keep = { get: (key: string) => storage.get(key) ?? null, set: (key: string, value: string | null) => void (value === null ? storage.delete(key) : storage.set(key, value)) };
+  const keep: Keep = {
+    get: (key) => storage.get(key) ?? null,
+    set: (key, value) => (value === null ? storage.delete(key) : storage.set(key, value), true),
+    keys: (prefix) => [...storage.keys()].filter((key) => key.startsWith(prefix)),
+  };
   let next = 1;
   const browser = { registered: false, sub: null as Sub | null };
   class Sub implements PushSub {
@@ -242,7 +246,7 @@ async function play(s: fc.Scheduler, tabs: number, ops: readonly Op[]): Promise<
 
   assert.equal(browser.sub !== null, wantOn, "the subscription exists exactly when the newest tap was on");
   assert.equal(keep.get(SWITCH_KEY) === "on", wantOn, "the stored switch is the newest tap");
-  const saved = JSON.parse(keep.get(ROOMS_KEY) ?? "[]") as string[];
+  const saved = keep.keys(ROOM_PREFIX).map((key) => key.slice(ROOM_PREFIX.length));
   assert.deepEqual([...saved].sort(), [...listed].sort(), "the saved room list is the rooms enrolled and not left since");
   if (wantOn) {
     const live = [...rows].filter(([, endpoint]) => endpoint === browser.sub!.endpoint).map(([room]) => room);

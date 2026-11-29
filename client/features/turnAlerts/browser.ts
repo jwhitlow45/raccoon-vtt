@@ -1,7 +1,7 @@
 import { api, ApiError, type TurnAlertSubscription } from "../../lib/api.ts";
 import { setTurnAlertsOn, turnAlertsOn, turnAlertsStored } from "../device/settings.ts";
 import { readServerAlerts } from "./server.ts";
-import { bytesToBase64Url, createTurnAlerts, RouteError, type Keep, type PushPlatform, type PushRegistration, type PushSub, type RouteFailure, type TurnAlerts } from "./subscription.ts";
+import { bytesToBase64Url, createTurnAlerts, RouteError, type Keep, type TapLocks, type PushPlatform, type PushRegistration, type PushSub, type RouteFailure, type TurnAlerts } from "./subscription.ts";
 
 /*
  * The real browser and server behind subscription.ts. Every API is looked
@@ -120,10 +120,35 @@ const keep: Keep = {
     try {
       if (value === null) localStorage.removeItem(key);
       else localStorage.setItem(key, value);
+      return true;
     } catch {
-      // Private mode or storage full: renewal and cleanup wait for a device that keeps them.
+      // Private mode or storage full: the controller keeps this page's own choices in memory instead.
+      return false;
     }
   },
+  keys(prefix) {
+    const found: string[] = [];
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (key?.startsWith(prefix)) found.push(key);
+      }
+    } catch {
+      // Storage that cannot be read lists nothing.
+    }
+    return found;
+  },
+};
+
+/** Each tap's own Web Lock, held from the tap until its turning on ends, so another tab can tell when the tapping tab has closed. */
+const tapLocks: TapLocks = {
+  hold(id) {
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    void navigator.locks.request(`raccoon.turnAlerts.tap.${id}`, () => held).catch(() => undefined);
+    return release;
+  },
+  free: (id) => navigator.locks.request(`raccoon.turnAlerts.tap.${id}`, { ifAvailable: true }, async (lock) => lock !== null),
 };
 
 let shared: TurnAlerts | null = null;
@@ -140,7 +165,7 @@ export function turnAlerts(): TurnAlerts {
     },
     keep,
     setting: { get: turnAlertsOn, set: setTurnAlertsOn, fresh: turnAlertsStored },
-    ...(typeof navigator !== "undefined" && "locks" in navigator ? { exclusive: (work) => navigator.locks.request("raccoon.turnAlerts", () => work()) } : {}),
+    ...(typeof navigator !== "undefined" && "locks" in navigator ? { exclusive: (work) => navigator.locks.request("raccoon.turnAlerts", () => work()), tapLocks } : {}),
   });
   return shared;
 }
