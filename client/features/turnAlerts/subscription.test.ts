@@ -3089,6 +3089,40 @@ describe("a Leave whose DELETE fails is tried again until it lands, and Home say
   });
 });
 
+describe("a failed store tries its open again with the failed line kept (LP67-FAILED-3)", () => {
+  test("a Leave while the open is tried again is journaled at once, so Home says so at once, and the store never reads loading", async () => {
+    const s = setup();
+    await s.alerts.turnOn("ROOM0001", "player");
+    const opening = held();
+    const a = s.tab({ opened: opening.promise, openTimeoutMs: 300 });
+    assert.equal(await a.store.settled(), "failed");
+    const seen: string[] = [];
+    a.store.watch((now) => void seen.push(now));
+    const left = a.alerts.forget("ROOM0001");
+    const first = await Promise.race([left, new Promise((resolve) => setTimeout(() => resolve("waited"), 100))]);
+    assert.equal(first, "pending", "at once, not after the open's timeout");
+    assert.equal(a.store.status(), "failed", "the failed line stays");
+    assert.deepEqual(a.raw.waiting().rooms, ["ROOM0001"]);
+    opening.release();
+    await until(() => a.store.status() === "ready");
+    assert.deepEqual(seen, ["ready"]);
+    await until(() => s.db.now().rooms.get("ROOM0001")?.open === false && !s.rows.has("ROOM0001"));
+  });
+
+  test("a room open while the open is tried again writes its Open once that open works, as the page still shows the room", async () => {
+    const s = setup();
+    await s.alerts.turnOn("ROOM0001", "player");
+    const opening = held();
+    const a = s.tab({ opened: opening.promise, openTimeoutMs: 100 });
+    assert.equal(await a.store.settled(), "failed");
+    const opened = a.alerts.sync("ROOM0002", roomPage());
+    opening.release();
+    await opened;
+    assert.equal(s.db.now().rooms.get("ROOM0002")?.open, true);
+    assert.ok(s.rows.has("ROOM0002"), "and stored");
+  });
+});
+
 test("base64url round trips 65 bytes without padding", () => {
   const bytes = new Uint8Array(65).map((_, i) => (i * 37) & 255);
   const text = bytesToBase64Url(bytes);

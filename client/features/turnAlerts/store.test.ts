@@ -126,20 +126,24 @@ test("a store with no IndexedDB at all refuses every transaction and is blocked"
   await assert.rejects(store.read(), unavailable("blocked"));
 });
 
-test("an open that takes too long is failed, retry opens it again, and retry does nothing to a store that is not failed", async () => {
+test("an open that takes too long is failed, retry opens it again with the status left failed, and retry does nothing to a store that is not failed (LP67-FAILED-3)", async () => {
   const db = sharedStore();
   const opening = held();
   const store = db.tab({ opened: opening.promise, openTimeoutMs: 20 });
   assert.equal(await store.settled(), "failed");
   await assert.rejects(store.update(tapOn), unavailable("failed"));
+  const seen: StoreStatus[] = [];
+  store.watch((now) => void seen.push(now));
+  const retried = store.retry();
+  assert.equal(store.status(), "failed", "the failed line stays while it opens");
+  assert.equal(await store.settled(), "failed", "nothing waits on the open to read the status");
+  assert.equal(store.retry(), retried, "a second retry joins the open under way");
   opening.release();
-  store.retry();
-  assert.equal(store.status(), "loading");
-  assert.equal(await store.settled(), "ready");
+  assert.equal(await retried, "ready");
+  assert.deepEqual(seen, ["ready"], "never loading");
   await store.update(tapOn);
   assert.equal(db.now().switch?.on, true);
-  store.retry();
-  assert.equal(store.status(), "ready");
+  assert.equal(await store.retry(), "ready");
 });
 
 test("a write whose transaction fails is refused and never replayed, and the store opens again, loading then ready", async () => {
@@ -216,7 +220,6 @@ test("a storage that stops answering after the store opened leaves it failed rat
   await assert.rejects(store.update(tapOn), (err: unknown) => err instanceof StoreUnavailable);
   assert.equal(await store.settled(), "failed");
   db.heal();
-  store.retry();
-  assert.equal(await store.settled(), "ready");
+  assert.equal(await store.retry(), "ready");
   assert.equal(db.now().switch, null);
 });

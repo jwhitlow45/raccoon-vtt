@@ -960,9 +960,8 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
     });
   }
   function tryAgain(): void {
-    store.retry();
     void store
-      .settled()
+      .retry()
       .then((now) => (now === "ready" ? serial(settleOwed, () => false) : undefined))
       .catch(() => undefined);
   }
@@ -1310,7 +1309,8 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
       );
     },
     sync(roomId, page) {
-      store.retry();
+      // A failed store's open, tried again, stays failed until it opens, so this Open waits on that open rather than on the status (LP67-FAILED-3).
+      const reopened = store.retry();
       // Listed as the person opens it, whatever the switch says, so turning on later, from any page, stores it, and a Leave after this, in any tab, takes it off again (TURNALERTB-SOL-10).
       const listed = () => {
         const opened = act((s) => openRoom(s, roomId), "room", true).then(
@@ -1327,7 +1327,7 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
        * hidden for good never holds it.
        */
       return (async (): Promise<Outcome> => {
-        if ((await store.settled()) !== "ready" || (page && !page.shown())) return { kind: "synced" };
+        if ((await reopened) !== "ready" || (page && !page.shown())) return { kind: "synced" };
         if (page) {
           await page.visible();
           if (!page.shown()) return { kind: "synced" };

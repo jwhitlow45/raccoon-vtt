@@ -102,8 +102,12 @@ export type IntentStore = {
   status(): StoreStatus;
   /** The status once the store is no longer loading. */
   settled(): Promise<StoreStatus>;
-  /** Opens IndexedDB again where it failed, as at the next room open. */
-  retry(): void;
+  /**
+   * Opens IndexedDB again where it failed, as at the next room open, with
+   * the status left failed until it opens. The status once this open, or
+   * one already under way, is done.
+   */
+  retry(): Promise<StoreStatus>;
   /** Called at each change of the status. */
   watch(listener: (status: StoreStatus) => void): () => void;
 };
@@ -208,7 +212,11 @@ export const OPEN_TIMEOUT_MS = 5_000;
  * (TURNALERTB-SOL-14). A transaction that fails, or a connection the
  * browser closes, has the page open IndexedDB again, loading meanwhile. An
  * open that errors is tried once more, and one that takes longer than
- * OPEN_TIMEOUT_MS fails. Where the first open errors twice, IndexedDB is
+ * OPEN_TIMEOUT_MS fails. A failed store's open is tried again with the
+ * status left failed, so the page keeps the failed line, and a Leave or Off
+ * made meanwhile goes to the journal at once, rather than reading as
+ * loading for as long as the open may take (LP67-FAILED-3). Where the first
+ * open errors twice, IndexedDB is
  * blocked here. There is no second store in the page's memory: a page
  * without the shared store changes no intent and sends nothing
  * (TA-B-OPUS-15, TURNALERTB-SOL-01).
@@ -283,6 +291,8 @@ export function indexedDbStore(idb: IDBFactory, options: { openTimeoutMs?: numbe
     return status;
   };
   let settling = connect(true);
+  /** A failed store's open under way, which a second retry joins. */
+  let retrying: Promise<StoreStatus> | null = null;
 
   /** The connection failed under a transaction or closed: no tap is taken until it opens again. */
   const lost = (conn: IDBDatabase) => {
@@ -352,9 +362,10 @@ export function indexedDbStore(idb: IDBFactory, options: { openTimeoutMs?: numbe
     status: () => status,
     settled: () => (status === "loading" ? settling : Promise.resolve(status)),
     retry() {
-      if (status !== "failed") return;
-      become("loading");
-      settling = connect(false);
+      if (status === "loading") return settling;
+      if (status !== "failed") return Promise.resolve(status);
+      retrying ??= connect(false).finally(() => (retrying = null));
+      return retrying;
     },
     watch(listener) {
       listeners.add(listener);
@@ -371,7 +382,7 @@ export function blockedStore(): IntentStore {
     read: refuse,
     status: () => "blocked",
     settled: () => Promise.resolve("blocked"),
-    retry: () => undefined,
+    retry: () => Promise.resolve("blocked" as const),
     watch: () => () => undefined,
   };
 }
