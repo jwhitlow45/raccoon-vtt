@@ -62,6 +62,7 @@ const SWITCH_KEY = "raccoon.turnAlerts";
 const TAP_PREFIX = "raccoon.turnAlerts.tap.";
 const ROOM_PREFIX = "raccoon.turnAlerts.room.";
 const ROW_PREFIX = "raccoon.turnAlerts.row.";
+const ENDPOINT_PREFIX = "raccoon.turnAlerts.endpoint.";
 /** The single keys the controller kept before round 5, read so the model runs against that controller too. */
 const OLD_TAP_KEY = "raccoon.turnAlerts.tap";
 const OLD_CLEANUP_KEY = "raccoon.turnAlerts.cleanup";
@@ -192,12 +193,11 @@ function readStorage(map: ReadonlyMap<string, string>) {
     .filter(([, records]) => decides(records) === true)
     .map(([room]) => room)
     .sort();
-  /** A room's row as the records say: null for none, or anything else. */
+  /** A room's row as the records say: null for none, the one value all of them hold, or unknown where they disagree. */
   const rowOf = (room: string) => {
-    const records = rowRecords.get(room) ?? [];
-    if (records.length === 0) return null;
-    const top = new Set(records.filter((r) => !records.some((o) => dominates(o, r))).map((r) => r.endpoint));
-    return top.size === 1 ? [...top][0] : "unknown";
+    const values = new Set((rowRecords.get(room) ?? []).map((r) => r.endpoint));
+    if (values.size === 0) return null;
+    return values.size === 1 ? [...values][0] : "unknown";
   };
   return { wantsOn: decides(taps), listed, leftRows: [...rowRecords.keys()].filter((room) => rowOf(room) !== null && !listed.includes(room)).sort() };
 }
@@ -207,7 +207,8 @@ async function play(s: fc.Scheduler, run: Run): Promise<void> {
   let coin = 0;
   const flip = () => run.coins[coin++ % run.coins.length]!;
   let die = 0;
-  const roll = () => run.dice[die++ % run.dice.length]!;
+  /** A die for each config read, PUT or subscribe. Once they run out every answer is a good one, since tabs that each hear a server's flapping config follow it, and one another, for as long as it flaps. */
+  const roll = () => (die < run.dice.length ? run.dice[die++]! : 5);
   const later = <T>(effect: () => T): Promise<T> => s.schedule(Promise.resolve()).then(effect);
   let refused = 0;
   let stopped = 0;
@@ -247,7 +248,7 @@ async function play(s: fc.Scheduler, run: Run): Promise<void> {
       page.saved = true;
     }
     const follow = (page.alerts as { reconcile?: () => Promise<unknown> }).reconcile;
-    if (follow && (key === SWITCH_KEY || key.startsWith(TAP_PREFIX) || key.startsWith(ROOM_PREFIX))) call(tab, follow.call(page.alerts));
+    if (follow && (key === SWITCH_KEY || (value !== null && (key.startsWith(TAP_PREFIX) || key.startsWith(ROOM_PREFIX) || key.startsWith(ENDPOINT_PREFIX))))) call(tab, follow.call(page.alerts));
   };
   const land = (from: number, key: string, value: string | null) => {
     if ((shared.get(key) ?? null) === value) return;
@@ -529,6 +530,8 @@ async function play(s: fc.Scheduler, run: Run): Promise<void> {
   };
 
   let newestOn: { tab: number; done: boolean } | null = null;
+  /** A tab closed with calls of its own still under way. */
+  let abandoned = false;
   const expanded = ops.flatMap((o): Op[] =>
     o.k === "both"
       ? [
@@ -595,6 +598,7 @@ async function play(s: fc.Scheduler, run: Run): Promise<void> {
       for (const [id, holder] of tapHolders) if (holder === o.tab) tapHolders.delete(id);
       closing[o.tab]!();
       if (newestOn?.tab === o.tab && !newestOn.done) unsure = true;
+      if (settledCalls[o.tab]! < calls[o.tab]!) abandoned = true;
       continue;
     }
     if (o.k === "open") {
@@ -656,12 +660,13 @@ async function play(s: fc.Scheduler, run: Run): Promise<void> {
   }
   await settle();
   /*
-   * A tab that closed during its turning on leaves its tap on and the switch
-   * off, which no storage event reports, so the person goes on in another
-   * tab, whose next room open finds it. Only then, so that the follow of a
-   * storage event, and no extra room open, is what every other run relies on.
+   * A tab that closed during its work may leave what no storage event
+   * reports, as its tap on with the switch off, or a subscription it dropped
+   * before it could write so, so the person goes on in another tab, whose
+   * next room open finds it. Only then, so that the follow of a storage
+   * event, and no extra room open, is what every other run relies on.
    */
-  if (closed.some((c) => c) && readStorage(shared).wantsOn === true && shared.get(SWITCH_KEY) !== "on") {
+  if (closed.some((c) => c) && (abandoned || (readStorage(shared).wantsOn === true && shared.get(SWITCH_KEY) !== "on"))) {
     const t = closed.findIndex((c) => !c);
     const room = PLAYER_ROOMS[0];
     if (wantOn) {

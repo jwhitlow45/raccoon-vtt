@@ -13,8 +13,6 @@ import type { TurnAlertsFailure } from "./words.ts";
  * tests drive every path. browser.ts binds the real ones.
  */
 
-/** The endpoint this device last stored on the server, sent as `replaces` once the browser's endpoint changes. */
-export const ENDPOINT_KEY = "raccoon.turnAlerts.endpoint";
 
 /*
  * What the person wants, and what the server holds, are kept as records
@@ -49,8 +47,21 @@ export const ROOM_PREFIX = "raccoon.turnAlerts.room.";
  * `raccoon.turnAlerts.row.K7QH1MX0.k3x9q2` holding
  * `{"seq":9,"at":1764360000000,"endpoint":"https://..."}`: null once its
  * DELETE lands, and "" where a request failed and a row may be there or not.
+ * These are not ordered by their stamps (D-261128-415): the tab that writes
+ * an answer drops every record of that room it had seen, so a record it had
+ * not seen, from another tab, stays beside it, and the row is known only
+ * where all of the room's records agree.
  */
 export const ROW_PREFIX = "raccoon.turnAlerts.row.";
+/**
+ * The endpoint this device last stored on the server, sent as `replaces`
+ * once the browser's endpoint changes, one record each time it changes,
+ * `raccoon.turnAlerts.endpoint.k3x9q2` holding
+ * `{"seq":9,"at":1764360000000,"endpoint":"https://..."}`, null once
+ * unsubscribed. Where the records disagree it is unknown, and named in no
+ * `replaces`, so each listed room is PUT instead.
+ */
+export const ENDPOINT_PREFIX = "raccoon.turnAlerts.endpoint.";
 /**
  * Each endpoint a key change unsubscribed, until the server's rows have
  * moved from it, `raccoon.turnAlerts.dropped.k3x9q2` holding
@@ -62,9 +73,14 @@ export const DROPPED_PREFIX = "raccoon.turnAlerts.dropped.";
 /** At most this many rooms are listed. */
 const ROOMS_MAX = 100;
 
-/** Whether a change to this key in another tab may change what this device wants, so the tab that hears of it follows (browser.ts). */
+/**
+ * Whether another tab's change to this key is one the tab that hears of it
+ * follows (browser.ts): a tap, an Open or Leave, or the endpoint stored,
+ * which changes as a tab subscribes or unsubscribes the browser's one
+ * subscription, as a tab whose records lag may do against the taps.
+ */
 export function wantKey(key: string): boolean {
-  return key.startsWith(TAP_PREFIX) || key.startsWith(ROOM_PREFIX);
+  return key.startsWith(TAP_PREFIX) || key.startsWith(ROOM_PREFIX) || key.startsWith(ENDPOINT_PREFIX);
 }
 
 export type Stamp = { seq: number; at: number };
@@ -140,6 +156,7 @@ export function recordsIn(store: Read) {
   const roomRecords = () => recordsOf(store, ROOM_PREFIX, true, (json) => (typeof json.open === "boolean" ? json.open : undefined));
   const rowRecords = () => recordsOf(store, ROW_PREFIX, true, (json) => (json.endpoint === null || typeof json.endpoint === "string" ? json.endpoint : undefined));
   const dropped = () => recordsOf(store, DROPPED_PREFIX, false, (json) => (typeof json.endpoint === "string" && json.endpoint !== "" ? json.endpoint : undefined));
+  const endpoints = () => recordsOf(store, ENDPOINT_PREFIX, false, (json) => (json.endpoint === null || typeof json.endpoint === "string" ? json.endpoint : undefined));
   /** Whether the taps say on, or null where no tap was ever kept. */
   const wantsOn = () => decides(taps().map(yesNo));
   const listedIn = (records: readonly Rec<boolean>[]) => decides(records.map(yesNo)) === true;
@@ -150,16 +167,18 @@ export function recordsIn(store: Read) {
       .map(([room]) => room)
       .sort()
       .slice(0, ROOMS_MAX);
-  /** The endpoint of the room's row: null for none, undefined where a row may be there or not, or the records no other outranks disagree. */
+  /** The endpoint of the room's row: null for none, undefined where a row may be there or not, or the records disagree. */
   const rowIn = (records: readonly Rec<string | null>[]): string | null | undefined => {
     if (records.length === 0) return null;
-    const top = new Set(records.filter((r) => !records.some((o) => dominates(o, r))).map((r) => r.value));
-    if (top.size !== 1) return undefined;
-    const [endpoint] = top;
+    const values = new Set(records.map((r) => r.value));
+    if (values.size !== 1) return undefined;
+    const [endpoint] = values;
     return endpoint === "" ? undefined : endpoint;
   };
   const rows = () => new Map([...byRoom(rowRecords())].map(([room, records]) => [room, rowIn(records)] as const));
-  return { taps, roomRecords, rowRecords, dropped, wantsOn, listedIn, listed, rowIn, rows };
+  /** The endpoint stored, read and written as a row is: null for none, undefined where the records disagree. */
+  const endpoint = () => rowIn(endpoints());
+  return { taps, roomRecords, rowRecords, dropped, endpoints, wantsOn, listedIn, listed, rowIn, rows, endpoint };
 }
 
 export type PushSub = {
@@ -337,7 +356,7 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
   let last: Stamp = { seq: 0, at: -Infinity };
   const stamp = (): Stamp => {
     let { seq, at } = last;
-    for (const r of [...records.taps(), ...records.roomRecords(), ...records.rowRecords()]) {
+    for (const r of [...records.taps(), ...records.roomRecords(), ...records.rowRecords(), ...records.endpoints(), ...records.dropped()]) {
       seq = Math.max(seq, r.seq);
       at = Math.max(at, r.at);
     }
@@ -398,9 +417,14 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
   const roomRecords = (roomId: string) => records.roomRecords().filter((r) => r.room === roomId);
   /** Whether this device wants alerts in the room now. */
   const listed = (roomId: string) => records.listedIn(roomRecords(roomId));
-  /** An Open, unless the room is listed already or 100 rooms are. */
+  /**
+   * An Open, written whatever this page reads, as the person's Leave is,
+   * since a Leave in another tab that this page has not yet seen may be
+   * older, and the Open must then outrank it where it can. None past 100
+   * rooms listed.
+   */
   const openRoom = (roomId: string) => {
-    if (listed(roomId) || records.listed().length >= ROOMS_MAX) return;
+    if (!listed(roomId) && records.listed().length >= ROOMS_MAX) return;
     write(`${ROOM_PREFIX}${roomId}.${recordId()}`, { open: true });
   };
   /**
@@ -416,14 +440,27 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
 
   // ---- rows and the endpoints the server's rows may hold
   const rowOf = (roomId: string) => records.rowIn(records.rowRecords().filter((r) => r.room === roomId));
-  /** A row's endpoint as the server just said: null for none, undefined where a request failed and a row may be there or not. */
-  const setRow = (roomId: string, endpoint: string | null | undefined) => {
-    if (rowOf(roomId) === endpoint) return;
-    write(`${ROW_PREFIX}${roomId}.${recordId()}`, { endpoint: endpoint === undefined ? "" : endpoint });
+  /**
+   * A new answer, and the records this page had seen for the same thing go,
+   * since the answer came after them whatever the clock says. A record from
+   * a tab this page had not yet heard from stays, and where it says another
+   * value the row is unknown until the next request answers.
+   */
+  const answered = (key: string, seen: readonly Rec<unknown>[], endpoint: string | null) => {
+    write(key, { endpoint });
+    for (const r of seen) store.set(r.key, null);
   };
-  /** The server moved every row of this session's that held `from` to `to`, as a `replaces` does. */
-  const rowsMoved = (from: string, to: string) => {
-    for (const [room, endpoint] of records.rows()) if (endpoint === from) setRow(room, to);
+  /**
+   * A row's endpoint as the server just said: null for none, undefined where
+   * a request failed and a row may be there or not. The server's answer is
+   * written even where this page's records already say the same, since a
+   * record another tab wrote before it may still be on its way here. A
+   * failure is written only where it changes what the records say.
+   */
+  const setRow = (roomId: string, endpoint: string | null | undefined) => {
+    if (endpoint === undefined && rowOf(roomId) === undefined) return;
+    const seen = records.rowRecords().filter((r) => r.room === roomId);
+    answered(`${ROW_PREFIX}${roomId}.${recordId()}`, seen, endpoint === undefined ? "" : endpoint);
   };
   /** The rooms whose row this device keeps a record of but no longer wants: left, or every room while the switch is wanted off. */
   const unwanted = (wantOn: boolean) => [...records.rows()].filter(([room, endpoint]) => endpoint !== null && !(wantOn && listed(room))).map(([room]) => room);
@@ -434,16 +471,18 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
   const clearDropped = () => {
     for (const d of records.dropped()) store.set(d.key, null);
   };
+  /** The endpoint the server's rows are under as this page just learned it, written as a server's answer for a row is. */
+  const setEndpoint = (endpoint: string | null) => answered(`${ENDPOINT_PREFIX}${recordId()}`, records.endpoints(), endpoint);
 
   /**
-   * Drops the records that no longer decide anything (`outranked`), and the
-   * rooms left longest ago once more than 100 rooms are left with no row.
+   * Drops the taps and room records that no longer decide anything
+   * (`outranked`), and the rooms left longest ago once more than 100 rooms
+   * are left with no row. Row and endpoint records go as new answers come.
    */
   const prune = () => {
     const keyed = (recs: readonly Rec<boolean>[]) => outranked(recs.map((r) => ({ ...yesNo(r), key: r.key }))).map((r) => r.key);
     const gone = keyed(records.taps());
     for (const recs of byRoom(records.roomRecords()).values()) gone.push(...keyed(recs));
-    for (const recs of byRoom(records.rowRecords()).values()) for (const r of recs) if (recs.some((o) => dominates(o, r))) gone.push(r.key);
     for (const key of gone) store.set(key, null);
     const rows = records.rows();
     const idle = [...byRoom(records.roomRecords())]
@@ -488,7 +527,7 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
       found = true;
       try {
         await sub.unsubscribe();
-        store.set(ENDPOINT_KEY, null);
+        setEndpoint(null);
         clearDropped();
       } catch {
         // Found again at the next room open, while the switch is off.
@@ -554,7 +593,7 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
       .dropped()
       .sort((a, b) => b.at - a.at)
       .map((d) => d.value);
-    const previous = [...new Set([old, ...dropped, store.get(ENDPOINT_KEY)])].filter((e): e is string => typeof e === "string" && e !== "" && e !== json.endpoint);
+    const previous = [...new Set([old, ...dropped, records.endpoint()])].filter((e): e is string => typeof e === "string" && e !== "" && e !== json.endpoint);
     const [replaces, ...more] = previous;
     return { subscription: { endpoint: json.endpoint, keys: { p256dh: json.keys.p256dh, auth: json.keys.auth }, ...(replaces ? { replaces } : {}) }, more };
   }
@@ -564,9 +603,12 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
    * that the room's PUT does not name, all of them from a DM's page, then
    * the room's PUT. A renewal that fails leaves the stored endpoint as it
    * was, so the next room open names it again. Each listed room whose row
-   * is not under this subscription is then stored too, as after the switch
-   * went off and on, since no `replaces` reaches its row (LP65-ROWS-2,
-   * TURNALERTB-SOL-06, SOL-08).
+   * record is not under this subscription is then PUT too (LP65-ROWS-2,
+   * TURNALERTB-SOL-06, SOL-08). The renewals move the server's rows, but
+   * which rows they moved is not taken from them (D-261128-414): the worker
+   * may have moved the rows to an endpoint no page stored, and a tab whose
+   * records lag another's may name an endpoint already dropped, so a room's
+   * row record changes only with that room's own answer.
    */
   async function enroll(roomId: string | null, enrollment: Enrollment): Promise<void> {
     const { subscription, more } = enrollment;
@@ -581,13 +623,12 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
         renewed = false;
         break;
       }
-      rowsMoved(replaces, endpoint);
     }
     if (roomId !== null) await putRoom(roomId, subscription);
     if (!renewed) return;
-    // Every request named an endpoint the rows may hold, so none holds them now.
+    // Every request named an endpoint the rows may hold, so none holds them now. Where none went, nothing was learned.
     clearDropped();
-    store.set(ENDPOINT_KEY, endpoint);
+    if (older.length > 0 || roomId !== null || records.endpoint() !== endpoint) setEndpoint(endpoint);
     for (const other of records.listed()) {
       // Read again before each, so a room left meanwhile is not stored. One that fails is tried again at the next room open.
       if (other !== roomId && listed(other) && rowOf(other) !== endpoint) await putRoom(other, { endpoint, keys }).catch(() => undefined);
@@ -625,7 +666,6 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
       setRow(roomId, undefined);
       throw err;
     }
-    if (subscription.replaces !== undefined) rowsMoved(subscription.replaces, subscription.endpoint);
     setRow(roomId, subscription.endpoint);
   }
 
@@ -638,10 +678,11 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
    */
   let chain: Promise<unknown> = Promise.resolve();
   function serial(work: () => Promise<Outcome>): Promise<Outcome> {
+    // Pruned before the work reads the records, and after it, so the next follow of a change finds nothing left to prune.
     const run = chain.then(() =>
       exclusive(() => {
         prune();
-        return work();
+        return work().finally(prune);
       }),
     );
     chain = run.catch(() => undefined);
@@ -691,7 +732,7 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
     } catch (err) {
       const why = err instanceof RouteError ? err.why : "other";
       // Left subscribed, the switch would read off over a live subscription. The next sync would drop it, but the browser should not wait for one.
-      await sub.unsubscribe().then(() => store.set(ENDPOINT_KEY, null), () => undefined);
+      await sub.unsubscribe().then(() => setEndpoint(null), () => undefined);
       return await refuse(why === "network" ? "network" : why === "service" ? "service" : "failed");
     }
     // A newer tap, in any tab, decides the switch: a turning off after this one cleans up after it.
@@ -716,7 +757,7 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
    * so it holds no row.
    */
   async function mayHoldRow(roomId: string): Promise<boolean> {
-    if (store.get(ENDPOINT_KEY) !== null || rowOf(roomId) !== null) return true;
+    if (records.endpoint() !== null || rowOf(roomId) !== null) return true;
     return (await (await registration())?.subscription()) != null;
   }
 

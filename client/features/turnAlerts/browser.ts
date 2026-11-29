@@ -169,14 +169,15 @@ export function turnAlerts(): TurnAlerts {
   });
   const controller = shared;
   /*
-   * Another tab's tap, Open or Leave, or its switch, reaches this page as a
-   * `storage` event, which never fires in the writing tab, so the page that
-   * made a change follows it in its own work. A null key means storage was
-   * cleared.
+   * Another tab's tap, Open or Leave, stored endpoint, or switch reaches
+   * this page as a `storage` event, which never fires in the writing tab, so
+   * the page that made a change follows it in its own work. A record that
+   * goes is one another outranks or a newer answer replaced, which changes
+   * nothing to follow. A null key means storage was cleared.
    */
   if (typeof window !== "undefined")
     window.addEventListener("storage", (event) => {
-      if (event.key === null || event.key === TURN_ALERTS_KEY || wantKey(event.key)) void controller.reconcile().catch(() => undefined);
+      if (event.key === null || event.key === TURN_ALERTS_KEY || (event.newValue !== null && wantKey(event.key))) void controller.reconcile().catch(() => undefined);
     });
   return shared;
 }

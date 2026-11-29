@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { TurnAlertSubscription } from "../../lib/api.ts";
 import type { ServerAlerts } from "./server.ts";
-import { base64UrlToBytes, bytesToBase64Url, createTurnAlerts, decides, ENDPOINT_KEY, outranked, recordsIn, RouteError, type Keep, type PushPlatform, type PushRegistration, type PushSub, type RouteFailure } from "./subscription.ts";
+import { base64UrlToBytes, bytesToBase64Url, createTurnAlerts, decides, ENDPOINT_PREFIX, outranked, recordsIn, RouteError, wantKey, type Keep, type PushPlatform, type PushRegistration, type PushSub, type RouteFailure } from "./subscription.ts";
 
 /*
  * This browser's push subscription (docs/design/design-v1-turn-alerts.md
@@ -294,7 +294,8 @@ function setup(opts: { alerts?: ServerAlerts; on?: boolean; locks?: boolean } = 
   const listed = () => records().listed();
   const dropped = () => records().dropped().map((d) => d.value);
   const taps = () => records().taps();
-  return { browser, calls, puts, failing, state, stored, alerts, cleanup, tab, rows, renewals, writes, staleKeep, lateKeep, closeTab, tapHolders, server, keep, listed, dropped, taps, records };
+  const endpoint = () => records().endpoint();
+  return { browser, calls, puts, failing, state, stored, alerts, cleanup, tab, rows, renewals, writes, staleKeep, lateKeep, closeTab, tapHolders, server, keep, listed, dropped, taps, records, endpoint };
 }
 
 describe("turning on", () => {
@@ -305,7 +306,7 @@ describe("turning on", () => {
     assert.deepEqual(await done, { kind: "on" });
     assert.deepEqual(s.browser.log, ["ask", "register", `subscribe ${KEY_A.slice(0, 4)}`]);
     assert.deepEqual(s.puts, [{ roomId: "ROOM0001", body: { endpoint: "https://fcm.googleapis.com/fcm/send/e1", keys: { p256dh: "P256DH", auth: "AUTH" } } }]);
-    assert.equal(s.stored.get(ENDPOINT_KEY), "https://fcm.googleapis.com/fcm/send/e1");
+    assert.equal(s.endpoint(), "https://fcm.googleapis.com/fcm/send/e1");
     assert.equal(s.state.on, true);
   });
 
@@ -348,7 +349,7 @@ describe("turning on", () => {
       assert.deepEqual(await s.alerts.turnOn("ROOM0001", "player"), { kind: "refused", failure }, why);
       assert.equal(s.browser.sub, null, why);
       assert.equal(s.state.on, false);
-      assert.equal(s.stored.get(ENDPOINT_KEY), undefined);
+      assert.equal(s.endpoint(), null);
     }
   });
 
@@ -385,7 +386,7 @@ describe("turning off", () => {
     assert.deepEqual(await done, { kind: "off" });
     assert.equal(s.browser.sub, null);
     assert.deepEqual(s.calls, ["put ROOM0001", "delete ROOM0001"]);
-    assert.equal(s.stored.get(ENDPOINT_KEY), undefined);
+    assert.equal(s.endpoint(), null);
     assert.deepEqual(s.cleanup(), []);
   });
 
@@ -428,11 +429,11 @@ describe("a room open's sync", () => {
   test("with alerts on, updates the worker, renews a missing subscription and PUTs, with replaces the endpoint stored before", async () => {
     const s = setup({ on: true });
     s.browser.registered = true;
-    s.stored.set(ENDPOINT_KEY, "https://fcm.googleapis.com/fcm/send/gone");
+    s.stored.set(`${ENDPOINT_PREFIX}old`, JSON.stringify({ seq: 1, at: 1, endpoint: "https://fcm.googleapis.com/fcm/send/gone" }));
     assert.deepEqual(await s.alerts.sync("ROOM0002"), { kind: "synced" });
     assert.ok(s.browser.log.includes("update"));
     assert.deepEqual(s.puts, [{ roomId: "ROOM0002", body: { endpoint: "https://fcm.googleapis.com/fcm/send/e1", keys: { p256dh: "P256DH", auth: "AUTH" }, replaces: "https://fcm.googleapis.com/fcm/send/gone" } }]);
-    assert.equal(s.stored.get(ENDPOINT_KEY), "https://fcm.googleapis.com/fcm/send/e1");
+    assert.equal(s.endpoint(), "https://fcm.googleapis.com/fcm/send/e1");
   });
 
   test("two rooms enrolled and a renewed endpoint: the next room open's one PUT names the old endpoint, which the server rewrites in both", async () => {
@@ -565,7 +566,7 @@ describe("Leave room and Forget", () => {
     // Another tab enrolled on a device whose storage did not keep the endpoint.
     const held = setup();
     await held.alerts.turnOn("ROOM0001", "player");
-    held.stored.delete(ENDPOINT_KEY);
+    for (const key of [...held.stored.keys()]) if (key.startsWith(ENDPOINT_PREFIX)) held.stored.delete(key);
     held.state.on = false;
     await held.tab().alerts.forget("ROOM0001");
     assert.deepEqual(held.calls, ["put ROOM0001", "delete ROOM0001"]);
@@ -647,14 +648,14 @@ describe("renewal names every endpoint the rows may hold (TURNALERTB-SOL-03)", (
     await s.alerts.turnOn("ROOM0001", "player");
     await s.alerts.sync("ROOM0002");
     workerRenews(s, "https://fcm.googleapis.com/fcm/send/worker");
-    assert.equal(s.stored.get(ENDPOINT_KEY), "https://fcm.googleapis.com/fcm/send/e1", "the page still stores the endpoint before the worker's");
+    assert.equal(s.endpoint(), "https://fcm.googleapis.com/fcm/send/e1", "the page still stores the endpoint before the worker's");
     s.state.alerts = { kind: "on", key: KEY_B };
     await s.alerts.sync("ROOM0001");
     const now = s.browser.sub!.endpoint;
     assert.deepEqual(Object.fromEntries(s.rows), { ROOM0001: now, ROOM0002: now }, "both rooms alert under the new key");
-    assert.equal(s.puts.at(-1)!.body.replaces, "https://fcm.googleapis.com/fcm/send/worker", "the PUT names the endpoint just dropped");
+    assert.equal(s.puts.find((p) => p.roomId === "ROOM0001" && p.body.endpoint === now)!.body.replaces, "https://fcm.googleapis.com/fcm/send/worker", "the room's PUT names the endpoint just dropped");
     assert.deepEqual(s.renewals.map((r) => r.replaces), ["https://fcm.googleapis.com/fcm/send/e1"], "and a renewal the one stored before");
-    assert.equal(s.stored.get(ENDPOINT_KEY), now);
+    assert.equal(s.endpoint(), now);
     assert.deepEqual(s.dropped(), []);
   });
 
@@ -683,14 +684,14 @@ describe("renewal names every endpoint the rows may hold (TURNALERTB-SOL-03)", (
     s.state.alerts = { kind: "on", key: KEY_B };
     s.failing.set("renew", "network");
     await s.alerts.sync("ROOM0001");
-    assert.equal(s.stored.get(ENDPOINT_KEY), "https://fcm.googleapis.com/fcm/send/e1");
+    assert.equal(s.endpoint(), "https://fcm.googleapis.com/fcm/send/e1");
     s.failing.delete("renew");
     await s.alerts.sync("ROOM0001");
     const now = s.browser.sub!.endpoint;
     assert.deepEqual(Object.fromEntries(s.rows), { ROOM0001: now, ROOM0002: now, ROOM0003: now });
   });
 
-  test("after a key change one room open moves every room's row by its replaces, with no PUT for the others, then or at the next open", async () => {
+  test("after a key change one room open stores every room's row, each other listed room by a PUT of its own, once (D-261128-414)", async () => {
     const s = setup();
     await s.alerts.turnOn("ROOM0001", "player");
     await s.alerts.sync("ROOM0002");
@@ -698,7 +699,7 @@ describe("renewal names every endpoint the rows may hold (TURNALERTB-SOL-03)", (
     s.calls.length = 0;
     await s.alerts.sync("ROOM0001");
     await s.alerts.sync("ROOM0001");
-    assert.deepEqual(s.calls, ["put ROOM0001", "put ROOM0001"]);
+    assert.deepEqual(s.calls, ["put ROOM0001", "put ROOM0002", "put ROOM0001"]);
     const now = s.browser.sub!.endpoint;
     assert.deepEqual(Object.fromEntries(s.rows), { ROOM0001: now, ROOM0002: now });
   });
@@ -1206,6 +1207,8 @@ describe("records every tab reads alike, whatever order their writes land in (D-
   test("following a change that leaves nothing to do writes nothing and sends no request, so the round of events ends", async () => {
     const s = setup({ locks: true });
     await s.alerts.turnOn("ROOM0001", "player");
+    await s.alerts.turnOff("ROOM0001", "player");
+    await s.alerts.turnOn("ROOM0001", "player");
     await s.alerts.sync("ROOM0002");
     s.calls.length = 0;
     let writes = 0;
@@ -1218,6 +1221,12 @@ describe("records every tab reads alike, whatever order their writes land in (D-
     assert.deepEqual(await s.tab().alerts.reconcile(), { kind: "synced" });
     assert.equal(writes, 0);
     assert.deepEqual(s.calls, []);
+    // A refused turning on rewrites its tap as off, outranking the older tap off, which its own work then prunes.
+    s.browser.answer = "denied";
+    s.browser.permit = "default";
+    await s.alerts.turnOff("ROOM0001", "player");
+    assert.deepEqual(await s.alerts.turnOn("ROOM0001", "player"), { kind: "refused", failure: "blocked" });
+    assert.deepEqual(outranked(s.taps().map((t) => ({ seq: t.seq, at: t.at, yes: t.value }))), [], "nothing is left to prune");
   });
 
   test("DELETEs that fail in two tabs at once are both tried again, since no single list holds them", async () => {
@@ -1249,6 +1258,122 @@ describe("records every tab reads alike, whatever order their writes land in (D-
     assert.equal(s.state.on, true);
   });
 
+  test("a DELETE that lands while this tab has not yet seen another tab's row record still outranks that record, so the room is PUT again once the switch reads on", async () => {
+    const s = setup({ locks: true });
+    const late = s.lateKeep();
+    const a = s.tab(late);
+    assert.deepEqual(await a.alerts.turnOn("ROOM0001", "player"), { kind: "on" });
+    // This tab has seen none of that: its switch reads off, so its room open drops the subscription and the row.
+    s.state.on = false;
+    await s.alerts.sync("ROOM0001");
+    assert.equal(s.browser.sub, null);
+    assert.equal(s.rows.has("ROOM0001"), false);
+    // The other tab's records land, its row record among them, and this tab follows.
+    late.publish();
+    s.state.on = true;
+    await s.alerts.reconcile();
+    const renewed = s.browser.sub as FakeSub | null;
+    assert.ok(renewed);
+    assert.equal(s.rows.get("ROOM0001"), renewed.endpoint);
+  });
+
+  test("a renewal through an endpoint the worker had already left, named from records another tab has since outdated, moves no row record: each listed room is PUT (D-261128-414)", async () => {
+    const s = setup({ locks: true });
+    await s.alerts.turnOn("ROOM0001", "player");
+    const late = s.lateKeep();
+    const b = s.tab(late);
+    // The worker renews, moving the row to an endpoint no page stored, and another tab's turning off drops that subscription, its records still on their way here.
+    const worker = "https://fcm.googleapis.com/fcm/send/worker";
+    s.browser.sub = new FakeSub(s.browser, worker, s.browser.sub!.made);
+    s.rows.set("ROOM0001", worker);
+    assert.deepEqual(await b.alerts.turnOff("ROOMDM01", "dm"), { kind: "off" });
+    assert.equal(s.browser.sub, null);
+    // Here the stored endpoint still reads as the first one, which the turning on names.
+    assert.deepEqual(await s.alerts.turnOn("ROOM0002", "player"), { kind: "on" });
+    const now = (s.browser.sub as FakeSub | null)!.endpoint;
+    assert.equal(s.puts.find((p) => p.roomId === "ROOM0002")!.body.replaces, "https://fcm.googleapis.com/fcm/send/e1");
+    assert.deepEqual(Object.fromEntries(s.rows), { ROOM0001: now, ROOM0002: now });
+  });
+
+  test("a room whose row another tab deleted, its record still on its way, is PUT again after a key change, and that tab's record, landing after, does not outrank the PUT's", async () => {
+    const s = setup({ locks: true });
+    await s.alerts.turnOn("ROOM0001", "player");
+    await s.alerts.sync("ROOM0002");
+    // Another tab's DELETE of the first room's row lands at the server, and its record is still on its way here.
+    const seen = s.records();
+    const seq = Math.max(...[...seen.taps(), ...seen.roomRecords(), ...seen.rowRecords(), ...seen.endpoints()].map((r) => r.seq)) + 1;
+    const at = Math.max(...[...seen.taps(), ...seen.roomRecords(), ...seen.rowRecords(), ...seen.endpoints()].map((r) => r.at)) + 0.5;
+    const late = s.lateKeep();
+    late.set("raccoon.turnAlerts.row.ROOM0001.other", JSON.stringify({ seq, at, endpoint: null }));
+    s.rows.delete("ROOM0001");
+    // This tab goes on, its records numbering past that one, and the key changes.
+    await s.alerts.sync("ROOM0003");
+    s.state.alerts = { kind: "on", key: KEY_B };
+    await s.alerts.sync("ROOM0002");
+    late.publish();
+    await s.alerts.sync("ROOM0002");
+    const now = s.browser.sub!.endpoint;
+    assert.deepEqual(Object.fromEntries(s.rows), { ROOM0001: now, ROOM0002: now, ROOM0003: now });
+  });
+
+  test("an unsubscribe in a tab that has not yet seen another tab's stored endpoint still outranks it, so a renewal never names that endpoint and the rooms are PUT", async () => {
+    const s = setup({ locks: true });
+    const late = s.lateKeep();
+    const a = s.tab(late);
+    assert.deepEqual(await a.alerts.turnOn("ROOM0001", "player"), { kind: "on" });
+    await a.alerts.sync("ROOM0002");
+    // The worker renews, moving the rows to an endpoint no page stored.
+    const worker = "https://fcm.googleapis.com/fcm/send/worker";
+    s.browser.sub = new FakeSub(s.browser, worker, s.browser.sub!.made);
+    for (const room of s.rows.keys()) s.rows.set(room, worker);
+    // This tab has seen none of it, and its switch reads off, so its room open drops the subscription.
+    s.state.on = false;
+    await s.alerts.sync("ROOM0003");
+    assert.equal(s.browser.sub, null);
+    late.publish();
+    s.state.on = true;
+    await s.alerts.reconcile();
+    const renewed = s.browser.sub as FakeSub | null;
+    assert.ok(renewed);
+    assert.deepEqual(s.renewals, [], "no renewal names the endpoint the records no longer agree on");
+    assert.deepEqual(Object.fromEntries(s.rows), { ROOM0001: renewed.endpoint, ROOM0002: renewed.endpoint });
+  });
+
+  test("a DELETE answered in a tab whose clock reads earlier does not lose to an older PUT's record: the row reads unknown, and the room is PUT again (D-261128-415)", async () => {
+    const s = setup({ locks: true });
+    const late = s.lateKeep();
+    let moment = 10_000;
+    const a = s.tab(late, () => ++moment);
+    assert.deepEqual(await a.alerts.turnOn("ROOM0001", "player"), { kind: "on" });
+    // This tab, its clock behind, has seen none of that, and the person forgets the room here after turning alerts on there.
+    await s.alerts.forget("ROOM0001");
+    assert.equal(s.rows.has("ROOM0001"), false);
+    late.publish();
+    // Of the Open and the Leave the clock makes the Open the newer, so the room stays listed (D-261128-410's known limit), but its row is not taken as there.
+    assert.deepEqual(s.listed(), ["ROOM0001"]);
+    assert.equal(s.records().rows().get("ROOM0001"), undefined);
+    await s.alerts.sync("ROOM0002");
+    assert.equal(s.rows.get("ROOM0001"), s.browser.sub!.endpoint);
+  });
+
+  test("a tab follows another's taps, Opens and Leaves, and stored endpoint, which changes as a tab subscribes or unsubscribes, but not its row answers", () => {
+    for (const key of ["raccoon.turnAlerts.tap.k3", "raccoon.turnAlerts.room.ROOM0001.k3", "raccoon.turnAlerts.endpoint.k3"]) assert.equal(wantKey(key), true, key);
+    for (const key of ["raccoon.turnAlerts.row.ROOM0001.k3", "raccoon.turnAlerts.dropped.k3", "raccoon.turnAlerts.tap"]) assert.equal(wantKey(key), false, key);
+  });
+
+  test("a room open of a room this tab reads as listed still writes its Open, which outranks a Leave in another tab made before it and not yet seen here", async () => {
+    const s = setup({ locks: true });
+    await s.alerts.turnOn("ROOM0001", "player");
+    const late = s.lateKeep();
+    const a = s.tab(late);
+    await a.alerts.forget("ROOM0001");
+    // This tab has not seen that Leave, and goes on: another room, then the first one again.
+    await s.alerts.sync("ROOM0002");
+    await s.alerts.sync("ROOM0001");
+    late.publish();
+    assert.deepEqual(s.listed(), ["ROOM0001", "ROOM0002"]);
+  });
+
   test("a newer tap on refused in a tab whose page read off puts the switch off that an older turning on put on", async () => {
     const s = setup({ locks: true });
     const b = s.tab();
@@ -1262,7 +1387,7 @@ describe("records every tab reads alike, whatever order their writes land in (D-
     assert.equal(s.browser.sub, null);
   });
 
-  test("row records no other outranks read as their one value where they agree, and as unknown where they do not, and outranked taps are pruned", async () => {
+  test("row records read as their one value where all agree, and as unknown where they do not, and outranked taps are pruned", async () => {
     const at = (endpoint: string | null, id: string) => [`raccoon.turnAlerts.row.ROOM0001.${id}`, JSON.stringify({ seq: 4, at: 9, endpoint })] as const;
     const read = (entries: (readonly [string, string])[]) => {
       const map = new Map(entries);
