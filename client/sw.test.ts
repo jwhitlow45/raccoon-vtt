@@ -273,17 +273,19 @@ describe("a tap on the notification", () => {
     assert.deepEqual([moved.asked, reached.asked], [1, 1]);
   });
 
-  test("a window that does not answer in time is read by the URL it loaded at", async () => {
+  test("a window that does not answer in time, or answers something else, is no match, so the tap opens a window of the room (TURNALERTB-SOL-05)", async () => {
+    // Loaded at the room, it may show another room now, and cannot say.
     const silent = window("/r/K7QH-1MX0", false, null);
     const sw = load({ windows: [silent] });
     const started = Date.now();
     await sw.click({ room: ROOM }).done;
-    assert.equal(silent.focused, 1);
+    assert.equal(silent.focused, 0);
+    assert.deepEqual(sw.opened, ["/r/K7QH-1MX0"]);
     assert.ok(Date.now() - started >= 200, "it waited for the answer first");
-    const home = window("/", false, null);
-    const other = load({ windows: [home] });
+    const odd = { ...window("/r/K7QH-1MX0"), shows: 7 as unknown as string };
+    const other = load({ windows: [odd] });
     await other.click({ room: ROOM }).done;
-    assert.equal(home.focused, 0);
+    assert.equal(odd.focused, 0);
     assert.deepEqual(other.opened, ["/r/K7QH-1MX0"]);
   });
 

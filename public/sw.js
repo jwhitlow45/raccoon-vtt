@@ -30,23 +30,19 @@ function roomOfPath(pathname) {
   return ROOM_ID.test(id) ? id : null;
 }
 
-/** How long a window has to say its path before its URL stands in, well inside the time a tap may still focus a window. */
+/** How long a window has to say its path, well inside the time a tap may still focus a window. */
 const ASK_MS = 250;
 
 /**
- * The path a window shows now. Chrome's `client.url` keeps the URL the page
- * loaded at, and the app enters and leaves rooms with history.pushState
- * (client/lib/navigation.ts), so each page answers the question itself
- * (client/features/turnAlerts/pathAnswer.ts). A window that does not
- * answer in time, as a page older than the answer, is read by its URL.
+ * The path a window shows now, or null. Chrome's `client.url` keeps the URL
+ * the page loaded at, and the app enters and leaves rooms with
+ * history.pushState (client/lib/navigation.ts), so each page answers the
+ * question itself (client/features/turnAlerts/pathAnswer.ts). A window that
+ * does not answer in time, or answers something else, is no match, so the
+ * tap opens a window of the room rather than focus one that may show
+ * another (D-261128-262).
  */
 function pathOf(client) {
-  let url = null;
-  try {
-    url = new URL(client.url).pathname;
-  } catch {
-    // No URL to fall back on.
-  }
   return new Promise((resolve) => {
     const channel = new MessageChannel();
     let timer = null;
@@ -55,12 +51,12 @@ function pathOf(client) {
       channel.port1.close();
       resolve(path);
     };
-    timer = setTimeout(() => done(url), ASK_MS);
-    channel.port1.onmessage = (event) => done(event.data && typeof event.data.path === "string" ? event.data.path : url);
+    timer = setTimeout(() => done(null), ASK_MS);
+    channel.port1.onmessage = (event) => done(event.data && typeof event.data.path === "string" ? event.data.path : null);
     try {
       client.postMessage({ t: "whichPath" }, [channel.port2]);
     } catch {
-      done(url);
+      done(null);
     }
   });
 }
