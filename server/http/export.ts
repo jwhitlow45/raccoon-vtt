@@ -8,7 +8,7 @@ import { isAssetError } from "../assets/errors.ts";
 import { WindowLimiter } from "../assets/limits.ts";
 import { receiveToFile, tempFile } from "../assets/upload.ts";
 import { formerDmsOfLiveRoom, putGrant } from "../auth/grants.ts";
-import { accessErrors, type AuthKit, DM_COLOR, enforce, HttpError, Name, parseBody, Password, requireGrant, roomParam } from "../auth/http.ts";
+import { accessErrors, asError, type AuthKit, DM_COLOR, enforce, HttpError, Name, parseBody, Password, requireGrant, roomParam } from "../auth/http.ts";
 import { passwordProblem } from "../auth/passwords.ts";
 import { storePlayerPassword } from "../auth/playerSecret.ts";
 import { dmLink, formatRoomId } from "../auth/roomId.ts";
@@ -161,6 +161,7 @@ export async function registerExportRoutes(app: FastifyInstance, kit: AuthKit, d
     scope.removeAllContentTypeParsers();
     scope.addContentTypeParser("application/zip", (_req, _payload, done) => done(null));
     scope.setErrorHandler<Error>((err, _req, reply) => {
+      if (!(err instanceof Error)) throw asError(err);
       if (err instanceof HttpError) {
         if (err.retryAfter !== undefined) reply.header("retry-after", String(err.retryAfter));
         return reply.code(err.status).send({ error: err.code, ...err.extra });

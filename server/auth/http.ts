@@ -66,9 +66,20 @@ export function enforce(verdict: Verdict): void {
 }
 
 /**
+ * What a scope's handler hands on to the app's handler. Fastify takes a
+ * rethrown value that is not an Error for the route's own reply and sends
+ * it as a 200 payload, so a thrown `null` or object is wrapped first, its
+ * original kept as the cause.
+ */
+export function asError(err: unknown): Error {
+  return err instanceof Error ? err : new Error("non-error thrown", { cause: err });
+}
+
+/**
  * The error handler of the access routes' scopes: it turns the typed errors
- * above into responses. Anything else goes on to the app's default handler
- * unchanged, so the other areas' routes keep Fastify's usual errors.
+ * above into responses. Anything else goes on to the app's handler
+ * (server/app.ts), which logs it and answers a bare 500, or a bare code for
+ * Fastify's own client errors.
  *
  * Each route module opens its own scope with `app.register` and sets this
  * handler there, rather than handing its routes to a shared helper as a
@@ -78,6 +89,7 @@ export function enforce(verdict: Verdict): void {
  * (ratelimit.ts) covers them all.
  */
 export function accessErrors(err: Error, _req: FastifyRequest, reply: FastifyReply): FastifyReply {
+  if (!(err instanceof Error)) throw asError(err);
   if (err instanceof HttpError) {
     if (err.retryAfter !== undefined) reply.header("retry-after", String(err.retryAfter));
     return reply.code(err.status).send({ error: err.code, ...err.extra });

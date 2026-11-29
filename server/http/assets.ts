@@ -20,6 +20,7 @@ import { receiveToFile, tempFile } from "../assets/upload.ts";
 import type { GrantContext } from "../auth/types.ts";
 import { clientIp } from "../auth/clientIp.ts";
 import { ipKey } from "../auth/ipKey.ts";
+import { asError, HttpError } from "../auth/http.ts";
 import { registerSearchRoutes } from "./search.ts";
 import { isThumbnailUrl } from "#shared/searchThumbnails.ts";
 
@@ -418,9 +419,13 @@ function lastPathSegment(url: URL): string | undefined {
 /**
  * Asset refusals become `{error: code}` with their status and headers.
  * Fastify's own client errors (415 for a wrong body type, 400 for bad JSON)
- * keep their status. Anything else is logged and answered as a bare 500.
+ * keep their status. A typed refusal such as the request limiter's goes up
+ * to the app's handler, which answers it, since it carries `status` and not
+ * `statusCode`. Anything else is logged and answered as a bare 500.
  */
 export function errorHandler(err: FastifyError | AssetError, req: FastifyRequest, reply: FastifyReply): FastifyReply {
+  if (!(err instanceof Error)) throw asError(err);
+  if (err instanceof HttpError) throw err;
   if (isAssetError(err)) {
     if (err.retryAfter !== undefined) reply.header("retry-after", String(err.retryAfter));
     if (err.closeConnection) reply.header("connection", "close");

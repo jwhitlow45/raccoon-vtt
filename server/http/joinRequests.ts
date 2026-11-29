@@ -5,7 +5,7 @@ import { JOIN_MODES, type JoinMode } from "#shared/protocol.ts";
 import type { AdmitOutcome, AdmitWho } from "../auth/admit.ts";
 import type { AskToken } from "../auth/askSessions.ts";
 import { checkGrant } from "../auth/grants.ts";
-import { accessErrors, type AuthKit, Color, HttpError, Name, parseBody, requireGrant, roomParam, Token } from "../auth/http.ts";
+import { accessErrors, asError, type AuthKit, Color, HttpError, Name, parseBody, requireGrant, roomParam, Token } from "../auth/http.ts";
 import { ADMISSION_DEADLINE_MS, isEnding, type JoinRequest, type Refusal } from "../auth/joinRequests.ts";
 import { ASK_CHALLENGE_PER_ROOM_HOUR, type AskCounts } from "../auth/ratelimit.ts";
 import { continuable, newMember } from "../auth/roomRecords.ts";
@@ -61,11 +61,13 @@ returning prev.join_mode`;
 /**
  * The errors of these routes: the access routes' typed ones as they are,
  * and Fastify's own refusals of a request (a body too big, a wrong content
- * type) with their codes. Anything else, a database error, a stalled pool
- * or a room that will not load, wrote nothing a retry would repeat, so it
- * answers 503 busy, which every page here words as the server being busy.
+ * type), which the app's handler answers with a bare code. Anything else,
+ * a database error, a stalled pool or a room that will not load, wrote
+ * nothing a retry would repeat, so it answers 503 busy, which every page
+ * here words as the server being busy.
  */
 function joinRequestErrors(err: Error, req: FastifyRequest, reply: FastifyReply): FastifyReply {
+  if (!(err instanceof Error)) throw asError(err);
   const status = (err as { statusCode?: unknown }).statusCode;
   if (err instanceof HttpError || (typeof status === "number" && status < 500)) return accessErrors(err, req, reply);
   try {
