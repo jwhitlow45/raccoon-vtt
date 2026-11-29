@@ -349,7 +349,7 @@ jobs:
           if [ "$RUNNER_OS" = Linux ]; then
             pnpm -s test
           else
-            node --test "shared/**/*.test.ts" "server/**/*.test.ts" "client/**/*.test.ts"
+            node --test "shared/**/*.test.ts" "core/**/*.test.ts" "server/**/*.test.ts" "client/**/*.test.ts"
           fi
       - name: Desktop unit tests
         if: ${{ !cancelled() && steps.install.outcome == 'success' && runner.os != 'Linux' }}

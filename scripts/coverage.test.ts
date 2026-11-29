@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import type { SourceMapPayload } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -44,7 +44,7 @@ test("scripts are reported but left out of the shipped figure", () => {
   const lcov = record("server/a.ts", { 1: 1, 2: 1 }) + record("scripts/b.ts", { 1: 0, 2: 0 }) + record("e2e/c.ts", { 1: 0 });
   const report = formatReport(sumByArea(mergeLcov([lcov], "/repo")));
   assert.match(report, /scripts\s+0\.0%\s+\(0\/2 lines\)/);
-  assert.match(report, /Shipped code \(server, shared, client\): 100\.0%\s+\(2\/2 lines\)/);
+  assert.match(report, /Shipped code \(server, shared, core, client\): 100\.0%\s+\(2\/2 lines\)/);
 });
 
 test("a shipped file no test loaded counts every line at zero, as Node counts a loaded one", () => {
@@ -77,7 +77,7 @@ test("only source in the shipped areas is listed", () => {
 });
 
 test("test helpers are found by name, and shipped files with similar names are not", () => {
-  for (const file of ["shared/testutil.ts", "shared/perPlayerTestutil.ts", "server/rooms/undoTesting.ts", "client/features/dice/abilityMenu.testing.ts", "shared/rules/hexWalls.testkit.ts", "client/features/new/testing.ts", "client/components/testing/x.ts", "shared/differential.ts", "client/dev/DevRoom.tsx"]) {
+  for (const file of ["shared/testutil.ts", "shared/perPlayerTestutil.ts", "server/rooms/undoTesting.ts", "client/features/dice/abilityMenu.testing.ts", "shared/rules/hexWalls.testkit.ts", "client/features/new/testing.ts", "client/components/testing/x.ts", "shared/differential.ts", "client/dev/DevRoom.tsx", "core/testing/property.ts"]) {
     assert.equal(isTestSupport(file), true, file);
   }
   for (const file of ["client/canvas/relief/isoTest.ts", "server/rooms/actor.ts", "shared/rules/testing-ground.ts", "client/pages/Room.tsx"]) {
@@ -93,6 +93,20 @@ test("every hand-listed test helper still exists", () => {
 
 // process.exit skips a finally block, and in a test it would end the run as a pass, so it throws.
 const forbidExit = (t: TestContext) => t.mock.method(process, "exit", () => assert.fail("main must return its status, not call process.exit"));
+
+test("the unit suite is the files pnpm test runs, so a folder added there, such as core/, is measured too", (t) => {
+  forbidExit(t);
+  const runs: string[][] = [];
+  const capture = (lcovFile: string, _concurrency: string[], globs: string[]) => {
+    runs.push(globs);
+    writeFileSync(lcovFile, "");
+    return 0;
+  };
+  main({ runSuite: capture, listTracked: () => [], readText: () => "", cwd: "/repo", log: () => {} });
+  const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { scripts: { test: string } };
+  assert.equal(`node --test ${runs[0]!.map((g) => `"${g}"`).join(" ")}`, pkg.scripts.test.replaceAll('\\"', '"'));
+  assert.ok(runs[0]!.includes("core/**/*.test.ts"));
+});
 
 test("the temporary directory is removed after a finished run", (t) => {
   forbidExit(t);

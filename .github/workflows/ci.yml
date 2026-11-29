@@ -239,7 +239,7 @@ jobs:
           cache-dependency-path: pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
       - name: Unit tests, shard ${{ matrix.shard }} of ${{ strategy.job-total }}
-        run: node --test --test-timeout=180000 --test-force-exit --test-shard=${{ matrix.shard }}/${{ strategy.job-total }} "shared/**/*.test.ts" "server/**/*.test.ts" "client/**/*.test.ts" "scripts/**/*.test.ts" "e2e/**/*.test.ts" "desktop/**/*.test.ts"
+        run: node --test --test-timeout=180000 --test-force-exit --test-shard=${{ matrix.shard }}/${{ strategy.job-total }} "shared/**/*.test.ts" "core/**/*.test.ts" "server/**/*.test.ts" "client/**/*.test.ts" "scripts/**/*.test.ts" "e2e/**/*.test.ts" "desktop/**/*.test.ts"
 
   e2e:
     needs: build

@@ -17,7 +17,7 @@ test("desktop/ is a coverage area of its own, outside the shipped figure", () =>
   const lcov = record("server/a.ts", { 1: 1 }) + record("desktop/runtime/settings.ts", { 1: 1, 2: 0 });
   const report = formatReport(sumByArea(mergeLcov([lcov], "/repo")));
   assert.match(report, /desktop\s+50\.0%\s+\(1\/2 lines\)/);
-  assert.match(report, /Shipped code \(server, shared, client\): 100\.0%\s+\(1\/1 lines\)/);
+  assert.match(report, /Shipped code \(server, shared, core, client\): 100\.0%\s+\(1\/1 lines\)/);
 });
 
 test("the supervisor's fakes and the shell's fixtures are test support, and the code they test counts", () => {

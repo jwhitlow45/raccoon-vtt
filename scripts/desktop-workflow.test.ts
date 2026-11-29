@@ -245,6 +245,11 @@ describe("the targets", () => {
     for (const s of lenient) assert.match(s, /\n {8}continue-on-error: \$\{\{ runner\.os == 'Windows' \}\}\n/);
     // Off Linux the app's units leave desktop/ out, and the desktop units run in a step of their own.
     assert.doesNotMatch(stepScript("Unit tests").split("else")[1]!, /desktop/);
+    // Off Linux the step runs pnpm test's patterns but the Linux-only ones, so a folder added there, such as core/, is not missed here.
+    const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { scripts: { test: string } };
+    const patterns = pkg.scripts.test.replaceAll('\\"', '"').match(/"[^"]*"/g)!.filter((p) => !/^"(?:scripts|e2e|desktop)\//.test(p));
+    assert.ok(patterns.includes('"core/**/*.test.ts"'), "core/'s tests run on Windows and macOS too");
+    assert.equal(stepScript("Unit tests").split("else")[1]!.split("\n")[1]!.trim(), `node --test ${patterns.join(" ")}`);
     assert.equal(stepScript("Desktop unit tests"), 'node --test "desktop/**/*.test.ts"');
     assert.match(steps("checks").find((s) => s.includes("- name: Desktop unit tests"))!, /runner\.os != 'Linux'/, "Linux runs them in pnpm test");
     assert.deepEqual(plan("branch").checks, [{ runner: "windows-2025-vs2026" }, { runner: "ubuntu-24.04" }]);

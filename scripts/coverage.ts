@@ -12,7 +12,7 @@ import { dirname, join, relative, resolve, sep } from "node:path";
 // its own too: the desktop app's Electron code and window run outside these suites, and its
 // itests need the fetched runtime (pnpm test:desktop), so its figure covers what the unit
 // tests load.
-export const SHIPPED = ["server", "shared", "client"];
+export const SHIPPED = ["server", "shared", "core", "client"];
 export const AREAS = [...SHIPPED, "scripts", "desktop"];
 
 export type Totals = { found: number; hit: number };
@@ -27,6 +27,8 @@ export const TEST_SUPPORT_DIRS: readonly string[] = [
   "client/dev/",
   // Fakes and child processes for the supervisor's tests.
   "desktop/runtime/testing/",
+  // core/'s property test settings, which only its tests load.
+  "core/testing/",
 ];
 // What the name rule cannot see. A stale entry fails scripts/coverage.test.ts.
 export const TEST_SUPPORT_FILES: readonly string[] = [
@@ -350,6 +352,7 @@ function runSuite(lcovFile: string, concurrency: string[], globs: string[]): num
     "--experimental-test-coverage",
     "--test-coverage-include=server/**",
     "--test-coverage-include=shared/**",
+    "--test-coverage-include=core/**",
     "--test-coverage-include=client/**",
     "--test-coverage-include=scripts/**",
     "--test-coverage-include=desktop/**",
@@ -387,7 +390,7 @@ export function main(deps: Deps = defaults): number {
   try {
     const unit = join(dir, "unit.lcov");
     const int = join(dir, "int.lcov");
-    const unitStatus = deps.runSuite(unit, [], ["shared/**/*.test.ts", "server/**/*.test.ts", "client/**/*.test.ts", "scripts/**/*.test.ts", "e2e/**/*.test.ts", "desktop/**/*.test.ts"]);
+    const unitStatus = deps.runSuite(unit, [], ["shared/**/*.test.ts", "core/**/*.test.ts", "server/**/*.test.ts", "client/**/*.test.ts", "scripts/**/*.test.ts", "e2e/**/*.test.ts", "desktop/**/*.test.ts"]);
     // The integration tests share one database, so they run one file at a time.
     const intStatus = deps.runSuite(int, ["--test-concurrency=1"], ["server/**/*.itest.ts"]);
     const merged = mergeLcov([readFileSync(unit, "utf8"), readFileSync(int, "utf8")], deps.cwd);
