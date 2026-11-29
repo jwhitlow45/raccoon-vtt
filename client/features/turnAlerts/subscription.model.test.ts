@@ -755,7 +755,8 @@ for (const mode of MODES)
   test(`${mode}: two or three tabs of one browser, every await paused and resumed in any order, end where the records and the person's order of actions say`, async () => {
     await fc.assert(
       fc.asyncProperty(fc.scheduler(), scenario(mode), (s, run) => play(s, run)),
-      { numRuns: RUNS, ...replay },
+      // A run that does not settle within the limit fails with its seed, rather than hold the suite.
+      { numRuns: RUNS, timeout: 20_000, ...replay },
     );
   });
 
