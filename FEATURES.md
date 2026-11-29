@@ -52,6 +52,8 @@ The app's Docs page (/docs) lists every written doc. To learn the tools as a DM,
 - The DM can kick a player, change the player password and delete the room. A new password signs every player out and stops old player links. On Members, Manage on a member's row holds Kick and Remove. In a room set to Only by asking, a kicked player stays out, even one whose let-in was still finishing when the kick came.
 - Creating rooms is limited: a few per address a day, 20 a day across the site, and a storage limit per room. The server owner can turn on a free, usually invisible human check (Cloudflare Turnstile) on the create form.
 - Wrong passwords meet growing delays. Guessing cannot lock a room's players out. After many wrong passwords in an hour, joining that room with the password needs the human check, if the server owner turned it on.
+  - A join that is refused for too many tries from one address reads "Too many tries from here. Wait 30 minutes and try again.", the wait coming from the server, since the same refusal also meets a right password after 30 joins from one address in an hour.
+  - A newcomer with the right password at a room of 50 members reads "This room is full. Ask the DM to remove a player who left, then try again." on the name step, which stays so Join works once a place is free.
 
 ### DM devices and co-DMs
 
@@ -258,6 +260,7 @@ The app's Docs page (/docs) lists every written doc. To learn the tools as a DM,
 - Phones load a smaller copy of each map, and the map redraws only when something changes.
 - A page reloads itself once when the server's change format is newer than the page's. The server sends its version as the room opens, and a page on a lower one shows "RaccoonVTT was updated. Reloading…", waits until its changes are saved and no new creature is still waiting on the server's answer, and reloads. A page that cannot keep a record for the tab does not reload. If the reload brings the same old code back, as a cached page does, it does not reload again for that version. An update that changes only the page's code reloads nothing.
 - A panel that cannot load, offline or after the site was updated, says so inside itself, and the rest of the room keeps running. Its Reload waits until your changes are saved and the connection is back, and opens the panel again. The SRD monster list and stat blocks offer the same Reload when they did not load.
+- A map or token image the server refused for reading too many images in a minute is asked for once more after the server's wait, so a device that opened the room cold gets its images back without a reload. A map that is refused twice says "The server asked this device to slow down. Reload in a minute." in its toast, where any other failure still says to check the connection.
 
 ## Scenes and maps
 
@@ -756,6 +759,7 @@ The Builder tool is the DM's. Its mode picker shows every mode as an even tile w
 - Range rings around a token, such as 30, 60 and 120 ft: preset circles to tap on and off, and a "Custom ft" field for any other distance, up to 4 rings. With 4 on, a line says so, and the other presets and the field stay reachable by keyboard and screen reader, which hear why they do nothing.
 - A token can carry a light (Candle, Torch, Lamp, Hooded Lantern, Light, or a custom one), set by the DM and its owners. A scene lights up to 20 token lights. Past that the DM cannot light another, while a player's torch is never refused: the party's own lights light first, and the scene's Light and weather settings tell the DM how many light nothing.
 - A character's token can link to its owner's D&D Beyond sheet.
+  - The Sheet link field takes every form the D&D Beyond step takes: a link without https:// such as `www.dndbeyond.com/characters/12345678`, or the character's number alone, and saves it as that character's page. Any other link must start with https://.
 
 ### Several tokens at once
 
@@ -1576,6 +1580,7 @@ The DM asks players for a saving throw or an ability check, and each player roll
 - A player character can have a stat block: level, ability scores, saving throw and skill proficiencies with expertise, Jack of All Trades, Alert, a spellcasting ability, resistances, immunities and vulnerabilities, a critical range for Improved Critical, Evasion, and its weapons, spells and other rolls, with riders such as Sneak Attack or Hunter's Mark on an attack. Modifiers, saves, skills, Initiative, Passive Perception, spell save DC and spell attack follow the scores and the level. Type a total to keep a difference, such as a Cloak of Protection's.
 - The DM and the character's players read and edit it. Only they get Add a stat block, Edit, Take a shape and End the shape, so a player lent a token of another character rolls for it but never changes its block. Its numbers stay theirs too: the lent token's player rolls its saves, checks, skills and Initiative as a d20 with a bonus they type, and its row's Roll in the tracker opens the Dice panel for that. Other players and the table display never see it.
 - Fill it from pasted text, read as a stat block, or from D&D Beyond with a public character's share link or its JSON.
+  - The import step names who failed. "D&D Beyond did not answer." is D&D Beyond's own failure or no answer in 15 seconds, "This server hit a problem." is this server's own, and "This device is signed out of the room." says to sign in again, which pasted JSON does not need.
   - It reads numbers, proficiencies, weapons, spells, class resources and the classes with their levels, never their text, and lists what to check before anything is saved.
   - Each class D&D Beyond sends becomes one of the character's classes, a Fighter or Rogue whose subclass casts spells ticked so. A class that is not in SRD 5.2.1 comes in as an Other class with its Hit Point Die, and the review names it and says it counts toward the level and the dice, never spell slots ("Artificer 3 (Other class, d8)"). Classes whose levels pass 20 are not read, and the review says so. The spell slots and dice spent there are not read, so a fill starts with every slot and die there.
   - Jack of All Trades comes in as its flag when the bard has reached the feature, whatever condition text D&D Beyond gives it, or when any other source gives it with no condition. Class modifiers of features not yet reached are ignored. When the classes are not read whole the flag stays as synced, and a re-sync that turns it on or off says so. Other half proficiencies, such as the Champion's Remarkable Athlete, are not read.
