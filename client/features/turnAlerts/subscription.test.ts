@@ -51,6 +51,8 @@ class FakeBrowser implements PushPlatform {
   holdSubscribe: Promise<void> | null = null;
   /** Holds the one registration lookup that finds it. */
   holdRegistration: Promise<void> | null = null;
+  /** Holds the one permission prompt that finds it, as a person who has not answered yet. */
+  holdPermission: Promise<void> | null = null;
   next = 1;
   log: string[] = [];
   asked = 0;
@@ -60,8 +62,13 @@ class FakeBrowser implements PushPlatform {
   requestPermission() {
     this.asked++;
     this.log.push("ask");
-    this.permit = this.answer;
-    return Promise.resolve(this.answer);
+    const hold = this.holdPermission;
+    this.holdPermission = null;
+    const answer = this.answer;
+    return (hold ?? Promise.resolve()).then(() => {
+      this.permit = answer;
+      return answer;
+    });
   }
   async registration(): Promise<PushRegistration | null> {
     const hold = this.holdRegistration;
@@ -110,7 +117,7 @@ function setup(opts: { alerts?: ServerAlerts; on?: boolean; locks?: boolean } = 
   const puts: { roomId: string; body: TurnAlertSubscription }[] = [];
   const failing = new Map<string, RouteFailure>();
   /** `on` is the switch as storage holds it, which the first tab's page reads straight. */
-  const state = { alerts: opts.alerts ?? ({ kind: "on", key: KEY_A } as ServerAlerts), on: opts.on ?? false, configFails: false, holdPut: null as Promise<void> | null, holdConfig: null as Promise<void> | null, configReads: 0 };
+  const state = { alerts: opts.alerts ?? ({ kind: "on", key: KEY_A } as ServerAlerts), on: opts.on ?? false, configFails: false, holdPut: null as Promise<void> | null, holdConfig: null as Promise<void> | null, configReads: 0, holdPutIn: new Map<string, Promise<void>>() };
   const stored = new Map<string, string>();
   /** The endpoint of this device's row in each room, as each PUT, renewal and DELETE lands, `replaces` moving every row that holds it. */
   const rows = new Map<string, string>();
@@ -130,8 +137,9 @@ function setup(opts: { alerts?: ServerAlerts; on?: boolean; locks?: boolean } = 
       put: async (roomId: string, body: TurnAlertSubscription) => {
         calls.push(`put ${roomId}`);
         // Held for the one PUT that finds it, as a slow answer would be.
-        const hold = state.holdPut;
+        const hold = state.holdPut ?? state.holdPutIn.get(roomId) ?? null;
         state.holdPut = null;
+        state.holdPutIn.delete(roomId);
         if (hold) await hold;
         const why = failing.get(`put ${roomId}`);
         if (why) throw new RouteError(why);
@@ -486,7 +494,6 @@ describe("two tabs of one browser share its subscription (TURNALERTB-SOL-01)", (
     assert.equal(s.browser.sub, null);
     assert.deepEqual(s.browser.log.filter((l) => l.startsWith("subscribe")), []);
     assert.ok(!s.calls.includes("put ROOM0002"));
-    assert.equal(b.page.on, false);
   });
 
   test("Leave room in a tab that read off before another turned alerts on still drops the room's row", async () => {
@@ -677,6 +684,124 @@ describe("every page drops the worker once the server sends no alerts (LP65-OFF-
   });
 });
 
+describe("the races review round 3 and the model found (D-261128-390)", () => {
+  const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+  const held = () => {
+    let release!: () => void;
+    const promise = new Promise<void>((resolve) => (release = resolve));
+    return { promise, release };
+  };
+
+  test("an older turning on in one tab that ends after a newer turning off in another yields, and the switch ends off (TURNALERTB-SOL-01)", async () => {
+    const s = setup({ locks: true });
+    const a = s.tab();
+    const prompt = held();
+    s.browser.holdPermission = prompt.promise;
+    const older = s.alerts.turnOn("ROOM0001", "player");
+    assert.deepEqual(await a.alerts.turnOn("ROOM0002", "player"), { kind: "on" });
+    const off = a.alerts.turnOff("ROOM0002", "player");
+    prompt.release();
+    assert.deepEqual(await older, { kind: "superseded" });
+    assert.deepEqual(await off, { kind: "off" });
+    assert.equal(s.browser.sub, null);
+    assert.equal(s.state.on, false);
+  });
+
+  test("Leave room while turning on again stores that room: its late PUT never puts it back on the list, and a room left before its turn gets no PUT (TURNALERTB-SOL-04)", async () => {
+    const s = setup({ locks: true });
+    await s.alerts.turnOn("ROOM0001", "player");
+    await s.alerts.sync("ROOM0002");
+    await s.alerts.sync("ROOM0003");
+    await s.alerts.turnOff("ROOM0001", "player");
+    const late = held();
+    s.state.holdPutIn.set("ROOM0002", late.promise);
+    s.calls.length = 0;
+    const on = s.alerts.turnOn("ROOM0001", "player");
+    await tick();
+    assert.equal(s.calls.at(-1), "put ROOM0002", "its PUT is out");
+    const b = s.tab();
+    const left = b.alerts.forget("ROOM0002");
+    const leftToo = b.alerts.forget("ROOM0003");
+    late.release();
+    await Promise.all([on, left, leftToo]);
+    assert.deepEqual(JSON.parse(s.stored.get(ROOMS_KEY) ?? "[]"), ["ROOM0001"]);
+    assert.equal(s.rows.has("ROOM0002"), false);
+    assert.ok(!s.calls.includes("put ROOM0003"), "the room left before its turn in the loop");
+    await s.alerts.turnOff("ROOM0001", "player");
+    s.calls.length = 0;
+    await s.alerts.turnOn("ROOM0001", "player");
+    assert.deepEqual(s.calls, ["put ROOM0001"], "turning on again stores nothing for the room left");
+  });
+
+  test("off and on from a DM's page stores the new subscription in every room this device plays in, and none for the DM's room (TURNALERTB-SOL-06)", async () => {
+    const s = setup();
+    await s.alerts.turnOn("ROOM0001", "player");
+    await s.alerts.sync("ROOM0002");
+    await s.alerts.turnOff("ROOMDM01", "dm");
+    await s.alerts.turnOn("ROOMDM01", "dm");
+    const now = s.browser.sub!.endpoint;
+    assert.notEqual(now, "https://fcm.googleapis.com/fcm/send/e1");
+    assert.deepEqual(Object.fromEntries(s.rows), { ROOM0001: now, ROOM0002: now });
+  });
+
+  test("a permission prompt left open in one tab holds no other tab's room open (TA-B-OPUS-07)", async () => {
+    const s = setup({ locks: true });
+    const prompt = held();
+    s.browser.holdPermission = prompt.promise;
+    const on = s.alerts.turnOn("ROOM0001", "player");
+    const opened = s.tab().alerts.sync("ROOM0002");
+    const first = await Promise.race([opened.then(() => "room open"), new Promise((resolve) => setTimeout(() => resolve("waiting"), 20))]);
+    assert.equal(first, "room open");
+    prompt.release();
+    assert.deepEqual(await on, { kind: "on" });
+  });
+
+  test("Leave room right after the tap on: the switch still turns on, with no row for the room left", async () => {
+    const s = setup();
+    const on = s.alerts.turnOn("ROOM0001", "player");
+    const left = s.alerts.forget("ROOM0001");
+    assert.deepEqual(await on, { kind: "on" });
+    await left;
+    assert.ok(s.browser.sub);
+    assert.equal(s.state.on, true);
+    assert.equal(s.rows.has("ROOM0001"), false);
+  });
+
+  test("Leave in one tab, then the room opened again in another whose room open gets the lock first: the row stays", async () => {
+    const s = setup({ locks: true });
+    await s.alerts.turnOn("ROOM0001", "player");
+    await s.alerts.sync("ROOM0002");
+    const b = s.tab();
+    const busy = held();
+    s.browser.holdRegistration = busy.promise;
+    // This tab's room open holds the lock, so its Leave waits behind the other tab's room open.
+    const opened = s.alerts.sync("ROOM0001");
+    await tick();
+    const left = s.alerts.forget("ROOM0002");
+    const back = b.alerts.sync("ROOM0002");
+    busy.release();
+    await Promise.all([opened, left, back]);
+    assert.ok(s.rows.has("ROOM0002"), "opened after the Leave, so it keeps its row");
+    assert.ok(JSON.parse(s.stored.get(ROOMS_KEY) ?? "[]").includes("ROOM0002"));
+  });
+
+  test("a turning on that is refused leaves the newest tap off, so a room opened after it is not listed", async () => {
+    const s = setup();
+    s.browser.answer = "denied";
+    assert.deepEqual(await s.alerts.turnOn("ROOM0001", "player"), { kind: "refused", failure: "blocked" });
+    await s.alerts.sync("ROOM0002");
+    assert.ok(!JSON.parse(s.stored.get(ROOMS_KEY) ?? "[]").includes("ROOM0002"));
+  });
+
+  test("Forget, then a room open, on a device that never turned alerts on sends no request", async () => {
+    const s = setup();
+    const forgot = s.alerts.forget("ROOM0001");
+    const opened = s.alerts.sync("ROOM0001");
+    await Promise.all([forgot, opened]);
+    assert.deepEqual(s.calls, []);
+  });
+});
+
 describe("tabs take turns through the browser's lock (TURNALERTB-SOL-01)", () => {
   const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -698,7 +823,7 @@ describe("tabs take turns through the browser's lock (TURNALERTB-SOL-01)", () =>
     assert.equal(s.state.on, false);
   });
 
-  test("a call waiting for another tab that its own page follows with a newer one does not run", async () => {
+  test("room opens that wait for another tab each run once it lets go, so each room opened while on is stored", async () => {
     const s = setup({ locks: true });
     await s.alerts.turnOn("ROOM0001", "player");
     const b = s.tab();
@@ -707,14 +832,10 @@ describe("tabs take turns through the browser's lock (TURNALERTB-SOL-01)", () =>
     const other = b.alerts.sync("ROOM0001");
     await tick();
     const older = s.alerts.sync("ROOM0002");
-    await tick();
-    // The older one has had its page's turn and waits for the other tab's lock.
     const newer = s.alerts.sync("ROOM0003");
     release();
-    assert.deepEqual(await older, { kind: "superseded" });
-    assert.deepEqual(await newer, { kind: "synced" });
-    await other;
-    assert.ok(!s.calls.includes("put ROOM0002"));
+    assert.deepEqual(await Promise.all([older, newer, other]), [{ kind: "synced" }, { kind: "synced" }, { kind: "synced" }]);
+    assert.deepEqual([...s.rows.keys()].sort(), ["ROOM0001", "ROOM0002", "ROOM0003"]);
   });
 });
 
@@ -808,16 +929,16 @@ describe("Leave room and Forget take their turn with the room opens (TURNALERTB-
   });
 });
 
-describe("one call at a time, the newest winning (D-261128-268)", () => {
-  test("calls made together: only the newest runs", async () => {
+describe("one call at a time, the newest tap deciding (D-261128-268, D-261128-390)", () => {
+  test("calls made together: each runs, an older tap yields to the newest, and the room open stores nothing before the switch is on", async () => {
     const s = setup();
     const results = await Promise.all([s.alerts.sync("ROOM0001"), s.alerts.turnOff("ROOM0001", "player"), s.alerts.turnOn("ROOM0001", "player")]);
-    assert.deepEqual(results, [{ kind: "superseded" }, { kind: "superseded" }, { kind: "on" }]);
+    assert.deepEqual(results, [{ kind: "synced" }, { kind: "superseded" }, { kind: "on" }]);
     assert.equal(s.state.on, true);
     assert.ok(s.browser.sub);
   });
 
-  test("off while turning on waits for it, then wins: the switch ends off and the subscription gone", async () => {
+  test("off while turning on: the turning on yields to the newer tap, and the off cleans up after it", async () => {
     const s = setup();
     let release!: () => void;
     s.browser.holdSubscribe = new Promise((resolve) => (release = resolve));
@@ -825,7 +946,7 @@ describe("one call at a time, the newest winning (D-261128-268)", () => {
     await new Promise((resolve) => setTimeout(resolve, 5));
     const off = s.alerts.turnOff("ROOM0001", "player");
     release();
-    assert.deepEqual(await on, { kind: "on" });
+    assert.deepEqual(await on, { kind: "superseded" });
     assert.deepEqual(await off, { kind: "off" });
     assert.equal(s.state.on, false);
     assert.equal(s.browser.sub, null);

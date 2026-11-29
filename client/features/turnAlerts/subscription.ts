@@ -25,11 +25,20 @@ export const DROPPED_KEY = "raccoon.turnAlerts.dropped";
 /** The rooms whose DELETE failed, as a JSON list, retried at each room open (D-261128-268). */
 export const CLEANUP_KEY = "raccoon.turnAlerts.cleanup";
 /**
- * The rooms this device stored a row in, as a JSON list, so a new
- * subscription that no old endpoint leads to, as after the switch went off
- * and on, is stored in each of them again (LP65-ROWS-2).
+ * The rooms this device wants alerts in, as a JSON list: each room it
+ * turned alerts on in as a player, or opened as a player while the newest
+ * tap was on, and has not left or forgotten since. It changes as the person
+ * acts, not as requests land, so a late answer never brings a room back.
+ * A new subscription that no old endpoint leads to, as after the switch
+ * went off and on, is stored in each of them (LP65-ROWS-2).
  */
 export const ROOMS_KEY = "raccoon.turnAlerts.rooms";
+/**
+ * The newest tap of the switch in any tab, `{"seq":7,"on":true}`, numbered
+ * as it is made, so work that finishes late can tell whether a newer tap
+ * has decided since (TURNALERTB-SOL-01).
+ */
+export const TAP_KEY = "raccoon.turnAlerts.tap";
 
 export type PushSub = {
   readonly endpoint: string;
@@ -102,7 +111,7 @@ export type TurnAlertsDeps = {
 /**
  * What a call ended in. `refused` leaves the switch off and says why.
  * `stopped` is a sync that found it could not renew and turned the switch
- * off. `superseded` is a call a newer one took the place of before it ran.
+ * off. `superseded` is a tap that a newer one, in any tab, decided after.
  */
 export type Outcome = { kind: "on" } | { kind: "off" } | { kind: "refused"; failure: TurnAlertsFailure } | { kind: "stopped"; failure: TurnAlertsFailure } | { kind: "synced" } | { kind: "superseded" };
 
@@ -253,39 +262,64 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
     return { subscription: { endpoint: json.endpoint, keys: { p256dh: json.keys.p256dh, auth: json.keys.auth }, ...(replaces ? { replaces } : {}) }, more };
   }
 
+  /** Whether this device wants alerts in the room now, as the saved list says. */
+  const listed = (roomId: string) => enrolled.read().includes(roomId);
+
+  type Tap = { seq: number; on: boolean };
+  const readTap = (): Tap | null => {
+    try {
+      const tap: unknown = JSON.parse(keep.get(TAP_KEY) ?? "null");
+      return typeof tap === "object" && tap !== null && typeof (tap as Tap).seq === "number" && typeof (tap as Tap).on === "boolean" ? (tap as Tap) : null;
+    } catch {
+      return null;
+    }
+  };
+  /** A tap as it is made, numbered after every tap of every tab before it. */
+  const newTap = (on: boolean): Tap => {
+    const tap = { seq: (readTap()?.seq ?? 0) + 1, on };
+    keep.set(TAP_KEY, JSON.stringify(tap));
+    return tap;
+  };
+  const newestTap = (tap: Tap) => readTap()?.seq === tap.seq;
+  /** The switch as the newest tap left it, or as stored where no tap was ever numbered, as on a device that turned alerts on before taps were. */
+  const wanted = () => readTap()?.on ?? setting.fresh();
+  /** A turning on that did not end on leaves the newest tap off, so a room open does not wait for it. */
+  const tapEnded = (tap: Tap) => {
+    if (newestTap(tap)) keep.set(TAP_KEY, JSON.stringify({ seq: tap.seq, on: false }));
+  };
+
   /**
-   * The room's PUT, which moves the rows holding its `replaces`, then a
-   * renewal for each other endpoint the rows may hold. A renewal that fails
-   * leaves the stored endpoint as it was, so the next room open names it
-   * again, while the room's own row stands. A subscription that no old
-   * endpoint leads to, as after the switch went off and on, is stored in
-   * each room this device enrolled before, since no `replaces` reaches
-   * their rows (LP65-ROWS-2).
+   * Stores the subscription: the room's PUT when there is a room, which
+   * moves the rows holding its `replaces`, then a renewal for each other
+   * endpoint the rows may hold, all of them from a DM's page. A renewal that
+   * fails leaves the stored endpoint as it was, so the next room open names
+   * it again. A subscription that no old endpoint leads to, as after the
+   * switch went off and on, is then stored in each listed room, since no
+   * `replaces` reaches their rows (LP65-ROWS-2, TURNALERTB-SOL-06).
    */
-  async function put(roomId: string, enrollment: Enrollment): Promise<void> {
+  async function enroll(roomId: string | null, enrollment: Enrollment): Promise<void> {
     const { subscription, more } = enrollment;
-    const unreached = subscription.replaces === undefined && keep.get(ENDPOINT_KEY) !== subscription.endpoint;
-    await putRoom(roomId, subscription);
-    dropCleanup(roomId);
-    // The PUT named the dropped endpoint first, so no row holds it now.
-    keep.set(DROPPED_KEY, null);
-    const { endpoint, keys } = subscription;
-    for (const replaces of more) {
+    const { endpoint, keys, replaces: first } = subscription;
+    const unreached = first === undefined && keep.get(ENDPOINT_KEY) !== endpoint;
+    if (roomId !== null) await putRoom(roomId, subscription);
+    for (const replaces of roomId === null && first !== undefined ? [first, ...more] : more) {
       try {
         await server.renew({ endpoint, keys, replaces });
       } catch {
         return;
       }
     }
+    // The first request named the dropped endpoint, so no row holds it now.
+    keep.set(DROPPED_KEY, null);
     keep.set(ENDPOINT_KEY, endpoint);
     if (!unreached) return;
     for (const other of enrolled.read()) {
-      // One that fails stays listed, and its own room open stores it again.
-      if (other !== roomId) await putRoom(other, subscription).catch(() => undefined);
+      // Read again before each, so a room left meanwhile is not stored. One that fails stays listed, and its own room open stores it again.
+      if (other !== roomId && listed(other)) await putRoom(other, { endpoint, keys }).catch(() => undefined);
     }
   }
 
-  /** One room's PUT, which lists the room as enrolled, or takes it off where this device holds no player's grant now. */
+  /** One room's PUT. A room where this device holds no player's grant now leaves the list. */
   async function putRoom(roomId: string, subscription: TurnAlertSubscription): Promise<void> {
     putRooms.add(roomId);
     try {
@@ -294,88 +328,68 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
       if (err instanceof RouteError && err.why === "gone") enrolled.drop(roomId);
       throw err;
     }
-    enrolled.add(roomId);
+    dropCleanup(roomId);
   }
 
   /*
-   * Each call one at a time, the newest winning (D-261128-268): a call
-   * waits for the one before it, then for other tabs' calls, and a call
-   * that a newer one followed before its turn came does not run, since the
-   * newer one decides. Each reads the switch inside its turn.
+   * Each call one at a time, in this page's order and then under the lock
+   * every tab takes (D-261128-268, TURNALERTB-SOL-01). Every call runs: a
+   * tap that a newer one decided after yields by the tap's number, and the
+   * rest read the newest tap and the room list as they are when their turn
+   * comes, so the end follows the order the person acted in, whatever order
+   * the work finishes in.
    */
   let chain: Promise<unknown> = Promise.resolve();
-  let newest = 0;
-  /**
-   * The number of the newest Leave room or Forget of each room, so a room
-   * open or a turning on that began before it never stores that room's row
-   * again after its DELETE (TURNALERTB-SOL-02).
-   */
-  const forgotten = new Map<string, number>();
-  const forgottenSince = (roomId: string, n: number) => (forgotten.get(roomId) ?? 0) > n;
   /** The rooms this page sent a PUT for, which may hold a row though the PUT seemed to fail. */
   const putRooms = new Set<string>();
-  /** How many of this page's own turnings on ended on, so a turning off knows whether one ended after its tap. */
-  let ownOn = 0;
-  function serial(work: (n: number) => Promise<Outcome>): Promise<Outcome> {
-    const n = ++newest;
-    const run = chain.then(() => exclusive(async (): Promise<Outcome> => (n === newest ? work(n) : { kind: "superseded" })));
+  function serial(work: () => Promise<Outcome>): Promise<Outcome> {
+    const run = chain.then(() => exclusive(work));
     chain = run.catch(() => undefined);
     return run;
   }
 
-  async function on(roomId: string, role: Role, permission: Promise<"default" | "granted" | "denied">, n: number): Promise<Outcome> {
-    let granted: "default" | "granted" | "denied";
-    try {
-      granted = await permission;
-    } catch {
-      granted = "denied";
-    }
-    if (granted !== "granted") return { kind: "refused", failure: "blocked" };
+  async function on(roomId: string, role: Role, granted: "default" | "granted" | "denied", tap: Tap): Promise<Outcome> {
+    if (!newestTap(tap)) return { kind: "superseded" };
+    const refuse = (failure: TurnAlertsFailure): Outcome => {
+      tapEnded(tap);
+      return { kind: "refused", failure };
+    };
+    if (granted !== "granted") return refuse("blocked");
     const alerts = await server.config();
-    if (alerts.kind === "off") return { kind: "refused", failure: "failed" };
-    if (alerts.kind === "unknown") return { kind: "refused", failure: "network" };
+    if (alerts.kind === "off") return refuse("failed");
+    if (alerts.kind === "unknown") return refuse("network");
     const dropped = { old: null as string | null };
     let sub: PushSub;
     try {
       sub = await subscribed(await platform.register(), base64UrlToBytes(alerts.key), dropped);
     } catch (err) {
       // Brave with Google's push off, and a browser whose push service is down, fail here with an AbortError.
-      return { kind: "refused", failure: notAllowed(err) ? "blocked" : "none" };
+      return refuse(notAllowed(err) ? "blocked" : "none");
     }
     const enrollment = body(sub, dropped.old);
     if (!enrollment) {
       await sub.unsubscribe().catch(() => false);
-      return { kind: "refused", failure: "none" };
+      return refuse("none");
     }
-    // A DM gets no alerts (D-261128-233), so a DM's room stores nothing. The rooms this device plays in store their row as each opens.
-    if (role === "player" && !forgottenSince(roomId, n)) {
-      try {
-        await put(roomId, enrollment);
-      } catch (err) {
-        const why = err instanceof RouteError ? err.why : "other";
-        // Left subscribed, the switch would read off over a live subscription. The next sync would drop it, but the browser should not wait for one.
-        await sub.unsubscribe().then(() => keep.set(ENDPOINT_KEY, null), () => undefined);
-        return { kind: "refused", failure: why === "network" ? "network" : why === "service" ? "service" : "failed" };
-      }
+    try {
+      // A DM gets no alerts (D-261128-233), so a DM's room stores nothing, and a room left since the tap neither.
+      await enroll(role === "player" && listed(roomId) ? roomId : null, enrollment);
+    } catch (err) {
+      const why = err instanceof RouteError ? err.why : "other";
+      // Left subscribed, the switch would read off over a live subscription. The next sync would drop it, but the browser should not wait for one.
+      await sub.unsubscribe().then(() => keep.set(ENDPOINT_KEY, null), () => undefined);
+      return refuse(why === "network" ? "network" : why === "service" ? "service" : "failed");
     }
+    // A newer tap, in any tab, decides the switch: a turning off after this one cleans up after it.
+    if (!newestTap(tap)) return { kind: "superseded" };
     setting.set(true);
-    ownOn++;
     return { kind: "on" };
   }
 
-  /**
-   * Turning off after the tap at `since`. A turning on of this page's that
-   * the tap waited for, and that ended on, is older than the tap, so the
-   * switch goes off again. One that another tab made since the tap is newer,
-   * and holds the browser's one subscription now, so it stays
-   * (TURNALERTB-SOL-01).
-   */
-  async function off(roomId: string, role: Role, since: number): Promise<Outcome> {
-    if (ownOn !== since) setting.set(false);
-    else if (setting.fresh()) {
-      dropCleanup(roomId);
-      return { kind: "superseded" };
-    }
+  /** Turning off, unless a newer tap in any tab has decided since. */
+  async function off(roomId: string, role: Role, tap: Tap): Promise<Outcome> {
+    if (!newestTap(tap)) return { kind: "superseded" };
+    setting.set(false);
     await unsubscribe(await registration());
     if (role === "player") await remove(roomId);
     return { kind: "off" };
@@ -406,20 +420,23 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
     return { kind: "synced" };
   }
 
-  async function sync(roomId: string, n: number): Promise<Outcome> {
+  async function sync(roomId: string): Promise<Outcome> {
     const alerts = await server.config();
     if (alerts.kind === "unknown") return { kind: "synced" };
     if (alerts.kind === "off") {
       await dropWorker(await registration());
       return { kind: "synced" };
     }
-    // Another tab may have turned the switch on or off since this page read it, and the subscription is the browser's, not the page's.
-    const on = setting.fresh();
-    for (const id of cleanup()) if (!(on && id === roomId)) await remove(id);
-    if (!on) {
+    // Another tab may have tapped since this page read the switch, and the subscription is the browser's, not the page's.
+    const wantOn = wanted();
+    // A room listed again since its DELETE failed gets its PUT instead.
+    for (const id of cleanup()) if (!(wantOn && listed(id))) await remove(id);
+    if (!wantOn) {
       if (await unsubscribe(await registration())) await remove(roomId);
       return { kind: "synced" };
     }
+    // The newest tap is on, but its turning on has not ended: it stores every listed room once it does.
+    if (!setting.fresh()) return { kind: "synced" };
     // Blocked since it was turned on: the group says so, and nothing can renew until it is allowed again.
     if (platform.permission() !== "granted") return { kind: "synced" };
     let reg: PushRegistration;
@@ -440,10 +457,10 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
       return { kind: "stopped", failure: dropped.old !== null ? "keyChanged" : "failed" };
     }
     const enrollment = body(sub, dropped.old);
-    // Left while this room open was under way: its DELETE comes after this, and the row must not come back.
-    if (!enrollment || forgottenSince(roomId, n)) return { kind: "synced" };
+    // Left since it opened, or opened while the switch was off: no row for it.
+    if (!enrollment || !listed(roomId)) return { kind: "synced" };
     try {
-      await put(roomId, enrollment);
+      await enroll(roomId, enrollment);
     } catch {
       // Tried again at the next room open.
     }
@@ -454,38 +471,39 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
     turnOn(roomId, role) {
       // Before anything waits, so the browser still counts the tap (Safari asks for one).
       const permission = platform.requestPermission();
-      return serial((n) => on(roomId, role, permission, n));
+      const tap = newTap(true);
+      if (role === "player") enrolled.add(roomId);
+      // The prompt is answered before the lock is taken, so other tabs do not wait on it (TA-B-OPUS-07).
+      return permission.then(
+        (granted) => serial(() => on(roomId, role, granted, tap)),
+        () => serial(() => on(roomId, role, "denied", tap)),
+      );
     },
     turnOff(roomId, role) {
       setting.set(false);
-      const since = ownOn;
-      // Kept until its DELETE goes, so a newer call that takes this one's place still cleans up after it.
-      if (role === "player") addCleanup(roomId);
-      return serial(() => off(roomId, role, since));
+      const tap = newTap(false);
+      return serial(() => off(roomId, role, tap));
     },
     sync(roomId) {
-      return serial((n) => sync(roomId, n));
+      // Listed as the person opens it, so a Leave after this, in any tab, takes it off again.
+      if (wanted()) enrolled.add(roomId);
+      return serial(() => sync(roomId));
     },
     dropIfOff() {
       return serial(dropIfOff);
     },
     async forget(roomId) {
       /*
-       * In turn with the room opens and taps (TURNALERTB-SOL-02), so its
-       * DELETE follows a PUT under way rather than lose to it, whatever the
-       * switch says: a first turning on still under way reads off until its
-       * PUT lands. Kept for the next room open until it goes, as turning off
-       * keeps its room, so a newer call that takes its place still deletes
-       * the row. A device that never enrolled sends nothing, since on a
+       * Off the list at once, then in turn with the room opens and taps
+       * (TURNALERTB-SOL-02, 04), so its DELETE follows a PUT under way rather
+       * than lose to it, whatever the switch says: a first turning on still
+       * under way reads off until its PUT lands. A room opened again since
+       * keeps its row. A device that never enrolled sends nothing, since on a
        * server without turn alerts the DELETE is a 404 (D-261128-372).
        */
-      addCleanup(roomId);
-      // Left, so turning on again does not store it.
       enrolled.drop(roomId);
-      forgotten.set(roomId, newest + 1);
       await serial(async () => {
-        if (await mayHoldRow(roomId)) await remove(roomId);
-        else dropCleanup(roomId);
+        if (!listed(roomId) && (await mayHoldRow(roomId))) await remove(roomId);
         return { kind: "off" };
       });
     },
