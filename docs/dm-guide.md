@@ -48,6 +48,7 @@ You don't need most of the app on day one. Read the [Quick start](#quick-start),
   - [Outliner](#outliner)
   - [DM panel](#dm-panel)
   - [Letting players in by request](#letting-players-in-by-request)
+  - [Turn alerts](#turn-alerts)
   - [Room limits](#room-limits)
   - [Characters and their stat blocks](#characters-and-their-stat-blocks)
   - [Companions](#companions)
@@ -172,7 +173,7 @@ These steps run a first session with one map, a few monsters and one fight, and 
 2. The app now shows your DM link. Save it somewhere safe, because it is your way back into the room as the DM from a new device. Tick **I saved my DM link** and press **Continue to the room**.
 3. Open **Scenes** to add your map. Under **New scene**, pick **Map image**, then **Choose a map image**, then **Upload and create**. A file name that includes the map's size, such as `crypt_30x20.jpg`, sets its scale. Without that size, the app opens the **Line up grid** tool (`G`) so you can match its grid to the one on the map (see [Lining up the grid](#lining-up-the-grid)). No map of your own yet? Press **From starter packs** instead and pick one of the maps that come with the app (see [Starter art](#starter-art)).
 4. Open **Monsters** and search for a monster, such as `goblin`. Tap it, set **How many**, and tick **Hidden from players** if the monsters are lying in wait. Press **Place on the map**, then tap the map where they go.
-5. Send your players the link: open the **Menu** and choose **Copy player link**. The link carries the password, so players join without typing it. Players can make their own characters in the **Characters** panel (new rooms allow this), or you can make them yourself with **New character** there.
+5. Send your players the link: open the **Menu** and choose **Copy player link**. The link carries the password, so players join without typing it. Players can make their own characters in the **Characters** panel (new rooms allow this), or you can make them yourself with **New character** there. If your server sends turn alerts, each player can also turn them on for their own phone (see [Turn alerts](#turn-alerts)).
 
 ### At the table
 
@@ -201,6 +202,7 @@ The most important rule at any table is that everyone has fun, you included. If 
 - **Encounters.** Placing monsters straight from the Monsters panel works fine. Encounters let you prepare fights ahead of time and check them against the XP budget.
 - **Roll requests, the group save and roll options.** Your players can roll their own dice and tell you the total.
 - **Uses and class resources.** You can count a dragon's Legendary Actions or a barbarian's Rage on paper, as you always have. The cards that come up at the start of a turn only ask: nothing happens unless someone answers them.
+- **Turn alerts.** Players who keep their eyes on the table need no notification, and each player turns them on or leaves them off for their own phone (see [Turn alerts](#turn-alerts)).
 - **Areas.** Areas first come up when someone casts Fireball, and you can leave reminders, height and the group save until you need them.
 - **Traps.** A hidden monster or a line in your notes can stand in for a trap. The Trap tool is for a pressure plate that goes off by itself when a token walks onto it.
 - **Attach.** Until someone rides into battle, you can move a horse and its rider one after the other. Attaching them saves the second drag, and the app then runs the mount's turn by the mounted combat rules.
@@ -2211,6 +2213,30 @@ You can also ignore a request entirely: it ends by itself after 10 minutes, and 
 Asking has limits so that a stranger who knows your room's ID can't flood you with requests. At most 8 requests wait at once from one address and 50 in a room, and one address can ask 30 times an hour in your room (asks you let in don't count). After 20 asks in an hour, every newcomer has to pass a human check, if the server owner turned it on, and your devices stop toasting each request and tell you so once.
 
 If asking ever stops working for your table, switch Joining to **With the password, or by asking** and share the player link. A room you bring in from a backup file starts With the password, as a new room does, because the file doesn't carry the Joining setting.
+
+## Turn alerts
+
+A turn can pass while a player is looking at something else. The app's own "Your turn" pill, buzz and chime work only while its page is open, so a player whose phone is locked, or showing another app, hears nothing, and the table waits. Turn alerts close that gap. When the turn passes to a creature a player plays, their phone shows a notification, even with the screen locked. These are notifications on the player's phone, not the cards that ask for your answers during a fight (see [Alerts during a fight](#alerts-during-a-fight)).
+
+Turn alerts are optional for every player and off until that player turns them on. They also need your server's owner to have switched them on, which [Turn alerts in the self-hosting guide](self-hosting.md#turn-alerts) covers. To see whether yours has, open **This device** yourself: the **Turn alerts** section is there only when the server sends them. The desktop app never does, since a phone's browser offers no notifications over a plain network address (see [Hosting from your computer](#hosting-from-your-computer)). As the DM you get no alerts, and the section's help says so in your own room.
+
+![A player's phone with This device open: the Turn alerts section under Sounds, with its help line, the switch Alert me on my turn turned on, and the line "On for every room you play in on this device."](dm-guide/turn-alerts.webp)
+
+**Turning them on.** Each player does this once, on the phone or computer they play on. They open **Menu**, then **This device**, open **Turn alerts**, which sits under **Sounds**, and press **Alert me on my turn**. The browser asks whether RaccoonVTT may show notifications, and once the player agrees, the line under the switch reads "On for every room you play in on this device." The switch covers every room the player is in, so there is nothing to set up for each campaign. If the browser says no, the line under the switch says why and what to change, such as allowing notifications for the site in the browser's settings. A private window can't show alerts at all.
+
+**What arrives.** The notification is titled "Your turn" and carries the room's name under it, such as "Curse of Strahd". It holds nothing else from the room: no creature, no round and no map, so a glance at a phone lying on the table gives away nothing about the game. The browser's push service, which Google, Mozilla, Apple or Microsoft runs, learns roughly when a player's turns come but never what is in the room.
+
+**When it arrives.** The turn must pass to a creature the player plays: their character, a companion, or a creature you lent them. The alert waits 5 seconds first. If the player has the room open and in front of them in that time, on this phone or on another device, they already see their turn, and no device of theirs is alerted. So a player who is watching the table is never buzzed, and one who looked away is. The alert comes only for turns the player's own Initiative strip would call "Your turn". A creature you hid from the players never alerts them, nor does any turn during a blackout, nor a creature on a scene the party isn't on.
+
+Suppose Bree's owl acts right after Bree, and both are Pat's. Pat gets the alert for Bree. A second alert for the room within 15 seconds is dropped, so the owl's turn doesn't buzz the phone twice in a row. Outside that window, a newer alert replaces the older one on the lock screen and buzzes again.
+
+The server never holds an alert back for later, since a late "Your turn" does more harm than none. One it can't send within about half a minute after the wait, or whose turn has already moved on, is dropped. A phone gets at most 40 alerts an hour and a room at most 300, so a player in an unusually long, fast fight may stop hearing from the app until the hour's count falls again.
+
+Tapping the notification brings the phone's page of the room forward, or opens the room if no page is open. It never takes over a window that shows another room or a table display. The notification goes away by itself when the player opens the room, and also when the turn leaves them while the room is still running in the background.
+
+**On an iPhone or iPad,** only the app added to the Home Screen gets alerts, and only on iOS 16.4 or later. In Safari the switch stays off and the section explains why. Players with iPhones will ask, so tell them before the first session: tap Share, then **Add to Home Screen**, and open RaccoonVTT from the new icon. The Home Screen app keeps its own sign-in, so the player joins the room there again with the player link, picks themselves under **Who are you?** to carry on as the same player, and then turns the switch on. The phone's Focus modes and its notification settings for RaccoonVTT still apply, as they do for any app. On Android, the browser alerts from a tab, installed or not. On a computer, alerts come while the browser is running.
+
+**Turning them off.** The switch stops alerts in every room. **Leave room** in the Menu and **Forget** on Home stop them for that room alone, and opening the room again with the switch on starts them again. If the phone is offline when a player leaves, Home says "Turn alerts for that room haven't stopped yet. RaccoonVTT keeps trying while it's open and stops them as soon as it can." The app finishes the job on its own, and the player has nothing to do.
 
 ## Room limits
 
