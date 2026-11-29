@@ -21,8 +21,13 @@ export type Order = { epoch: string; seq: number };
 /** The endpoint a room's row is under, as the server last answered: null for none, "" where a request may have stored one or not. */
 export type RowState = string | null;
 
-/** A room's newest Open or Leave, and its row. */
-export type RoomRecord = { open: boolean; seq: number; row: RowState };
+/**
+ * A room's newest Open or Leave, and its row. `gen` and `at` are the
+ * endpoint gen the row's PUT carried and when its answer came, kept only
+ * while `row` is that PUT's endpoint, so a room open soon after skips the
+ * same PUT (LP67-BUCKET-2).
+ */
+export type RoomRecord = { open: boolean; seq: number; row: RowState; gen?: number; at?: number };
 
 /**
  * The switch's newest tap. `done` says its work ended: a tap on whose
@@ -194,7 +199,10 @@ export function stateOf(records: readonly Stored[], epoch: () => string): Intent
   for (const [key, value] of by) {
     if (!key.startsWith(ROOM)) continue;
     const r = value as RoomRecord;
-    if (typeof r?.open === "boolean" && typeof r.seq === "number") state.rooms.set(key.slice(ROOM.length), { open: r.open, seq: r.seq, row: typeof r.row === "string" ? r.row : null });
+    if (typeof r?.open !== "boolean" || typeof r.seq !== "number") continue;
+    const room: RoomRecord = { open: r.open, seq: r.seq, row: typeof r.row === "string" ? r.row : null };
+    if (room.row && typeof r.gen === "number" && typeof r.at === "number") Object.assign(room, { gen: r.gen, at: r.at });
+    state.rooms.set(key.slice(ROOM.length), room);
   }
   return state;
 }

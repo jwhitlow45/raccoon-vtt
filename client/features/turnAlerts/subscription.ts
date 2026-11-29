@@ -237,6 +237,8 @@ export type Outcome =
 /** What a Leave or Forget came to: done, or not yet, as one kept in the journal, waiting on a revoke, or whose DELETE has not landed. */
 export type LeaveOutcome = "saved" | "pending";
 
+/** How long a row's PUT answer stands for a room open, which skips the same PUT meanwhile (LP67-BUCKET-2, D-261129-501). */
+export const ROW_CONFIRMED_MS = 10 * 60_000;
 /** How long the timer waits after a 429 that names no Retry-After. */
 const BUSY_WAIT_MS = 60_000;
 
@@ -338,6 +340,12 @@ const unwanted = (s: IntentState): string[] => [...s.rooms].filter(([, r]) => r.
 const owed = (s: IntentState): string[] => [...s.rooms].filter(([, r]) => r.row !== null && (!r.open || (r.row === "" && !wantsOn(s)))).map(([id]) => id);
 /** The rooms left whose DELETE has not landed, for Home's notice. */
 const leftOwed = (s: IntentState): string[] => [...s.rooms].filter(([, r]) => !r.open && r.row !== null).map(([id]) => id);
+/** A row this device's PUT stored under this endpoint and gen, whose answer came under ROW_CONFIRMED_MS ago. A clock that stepped back reads as not lately. */
+function confirmedLately(room: RoomRecord, endpoint: string, gen: number): boolean {
+  if (room.row !== endpoint || room.gen !== gen || room.at === undefined) return false;
+  const age = Date.now() - room.at;
+  return age >= 0 && age < ROW_CONFIRMED_MS;
+}
 const orderOf = (s: IntentState, seq: number): Order => ({ epoch: s.epoch, seq });
 /** A PUT's order: the newer of the room's Open and the switch's tap on, the intent it serves (D-261129-431). */
 const putOrder = (s: IntentState, room: RoomRecord): Order => orderOf(s, Math.max(room.seq, s.switch?.seq ?? 0));
@@ -487,10 +495,15 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
     }, "switch");
 
   // ---- rows and the endpoints the server's rows may hold
-  const setRow = (roomId: string, row: string | null, when: (now: string | null) => boolean = () => true) =>
+  /** `confirmed` is the gen a PUT that stored `row` carried, kept with the time its answer came. Any other change forgets them. */
+  const setRow = (roomId: string, row: string | null, when: (now: string | null) => boolean = () => true, confirmed?: number) =>
     act((s) => {
       const room = s.rooms.get(roomId);
-      if (room && when(room.row)) room.row = row;
+      if (!room || !when(room.row)) return;
+      room.row = row;
+      delete room.gen;
+      delete room.at;
+      if (confirmed !== undefined) Object.assign(room, { gen: confirmed, at: Date.now() });
     }, null);
   const forgetEndpoint = () =>
     act((s) => {
@@ -686,7 +699,9 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
       // Read again before each, so a room left meanwhile is not stored. One that fails is tried again at the next room open.
       const s = await store.read();
       // A route failure is that room's alone, but a store that failed or was replaced stops every PUT after it.
-      if (other !== roomId && isListed(s, other) && s.rooms.get(other)?.row !== endpoint)
+      const room = s.rooms.get(other);
+      // A gen of its own makes the row take the new keys even where the endpoint came back the same.
+      if (other !== roomId && room?.open && wantsOn(s) && !(room.row === endpoint && room.gen === s.endpoint.gen))
         await putRoom(other, { endpoint, keys }).catch((err: unknown) => {
           if (err instanceof StoreUnavailable || err instanceof StoreLost) throw err;
         });
@@ -742,16 +757,28 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
     const first = await store.read();
     const room = first.rooms.get(roomId);
     if (!room?.open || !wantsOn(first)) return;
+    /*
+     * The same PUT answered lately is not sent again, so room opens and
+     * reloads do not spend the session's 30 calls an hour (LP67-BUCKET-2,
+     * D-261129-501). Only lately: the server can lose the row while this
+     * store keeps it, as after a new session, a kick and rejoin, or a fifth
+     * device of the member, and the next room open past ROW_CONFIRMED_MS
+     * PUTs it again. A renewal or a new endpoint draws a new gen, so it
+     * mends at once.
+     */
+    if (confirmedLately(room, subscription.endpoint, first.endpoint.gen)) return;
     if (room.row === null) await setRow(roomId, "", (row) => row === null);
     /** Under the store's epoch as it is now, which a resend reads again. A room no longer wanted by then is not sent, and its row is not taken as stored. */
     let sent = false;
+    let gen = 0;
     const send = async () => {
       sent = false;
       const s = await store.read();
       const now = s.rooms.get(roomId);
       if (!now?.open || !wantsOn(s)) return;
       sent = true;
-      await server.put(roomId, subscription, putOrder(s, now), orderOf(s, s.endpoint.gen));
+      gen = s.endpoint.gen;
+      await server.put(roomId, subscription, putOrder(s, now), orderOf(s, gen));
     };
     try {
       await send().catch((err: unknown) => againAbove(err, send));
@@ -761,7 +788,7 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
       throw err;
     }
     // Left as may be there where nothing went: the next enrollment or cleanup reads it so.
-    if (sent) await setRow(roomId, subscription.endpoint);
+    if (sent) await setRow(roomId, subscription.endpoint, undefined, gen);
   }
 
   /**
@@ -1062,7 +1089,7 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
         const why = err instanceof RouteError ? err.why : "other";
         // Left subscribed, the switch would read off over a live subscription. The next sync would drop it, but the browser should not wait for one.
         await sub.unsubscribe().then(forgetEndpoint, () => undefined);
-        return await refuse(why === "network" ? "network" : why === "service" ? "service" : "failed");
+        return await refuse(why === "network" ? "network" : why === "service" ? "service" : why === "busy" ? "busy" : "failed");
       }
       // A newer tap, in any tab, decides the switch: a turning off after this one cleans up after it.
       const ended = await act((s) => {

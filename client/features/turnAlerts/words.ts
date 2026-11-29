@@ -22,7 +22,7 @@ export const TURN_ALERTS_HOME_SCREEN =
   "On an iPhone or iPad, alerts come only to the RaccoonVTT app on your Home Screen. In Safari, tap Share, then Add to Home Screen. Open the app, join the room there, and turn this on.";
 
 /** Why turn alerts did not turn on, or stopped, each said on the line under the switch in the warning color. */
-export type TurnAlertsFailure = "blocked" | "none" | "service" | "failed" | "network" | "keyChanged" | "unsaved";
+export type TurnAlertsFailure = "blocked" | "none" | "service" | "failed" | "network" | "busy" | "keyChanged" | "unsaved";
 
 export const TURN_ALERTS_FAILURE_WORDS: Readonly<Record<TurnAlertsFailure, string>> = {
   blocked: "Notifications are blocked for RaccoonVTT on this device. Allow them in the browser's settings for this site, or on an iPhone in Settings, Notifications, RaccoonVTT. Then turn this on.",
@@ -30,6 +30,8 @@ export const TURN_ALERTS_FAILURE_WORDS: Readonly<Record<TurnAlertsFailure, strin
   service: "This browser's alert service isn't one this server reaches.",
   failed: "Turn alerts didn't turn on. Try again.",
   network: "The server didn't answer. Try again.",
+  /** The server's 429, past the session's calls for the hour (LP67-BUCKET-2). */
+  busy: "The server is busy. Try again in a few minutes.",
   keyChanged: "Turn alerts stopped after a server change. Turn them on again.",
   unsaved: "This browser didn't save the change. Try again.",
 };
