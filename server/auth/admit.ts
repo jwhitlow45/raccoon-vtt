@@ -388,7 +388,11 @@ export class Admissions {
    * already. The member was read before this transaction began, never
    * under its lock (#grant). A member once gone never comes back, and
    * Remove revokes the member's grants under this lock before it takes the
-   * member off, so the read still answers for the grant seen here.
+   * member off, so the read still answers for the grant seen here. A grant
+   * written between Remove's two revokes can still answer already_in,
+   * since its member is there until the removal lands. Remove's second
+   * revoke then deletes that grant, so that answer is short-lived and the
+   * device's next try joins.
    */
   async #notInAlready(tx: pg.PoolClient, sessionId: string, roomId: string, room: LockedRoom, present: ReadonlyMap<string, boolean>): Promise<void> {
     const { rows } = await tx.query<{ role: string; member_id: string; epoch: number }>(
