@@ -3,7 +3,7 @@ import { z } from "zod";
 import { pushEndpointProblem } from "#shared/pushServices.ts";
 import { accessErrors, type AuthKit, HttpError, parseBody, requireGrant, requireSession, roomParam } from "../auth/http.ts";
 import { turnAlertsOn } from "../config.ts";
-import { deleteSubscription, endpointHash, putSubscription, renewSubscription, TURN_ALERT_CAPS, type NewerEpoch, type Subscription, type TurnAlertCaps } from "../push/store.ts";
+import { deleteSubscription, endpointHash, putSubscription, renewSubscription, TURN_ALERT_CAPS, type NewerEpoch, type PutKind, type Subscription, type TurnAlertCaps } from "../push/store.ts";
 import { vapidKeys } from "../push/vapid.ts";
 import { subscriptionKeys } from "../push/webPush.ts";
 
@@ -29,7 +29,9 @@ import { subscriptionKeys } from "../push/webPush.ts";
  *
  * Each takes the room cookie (a table display's session is no session
  * here), the CSRF rule and JSON bodies as every route does, and a bucket of
- * 30 an hour per session. While the server's switch is off each answers
+ * 30 an hour per session for every call that changes something. A room PUT
+ * that changes nothing, as each room open and reload sends, takes a bucket
+ * of its own (D-261129-510). While the server's switch is off each answers
  * 404 turn_alerts_off.
  */
 
@@ -42,8 +44,15 @@ const RoomBody = z.object({ endpoint: EndpointText, keys: Keys, replaces: Endpoi
 const SessionBody = z.object({ endpoint: EndpointText, keys: Keys, replaces: EndpointText });
 const DeleteBody = z.object({ order: Order });
 
-/** Each session's calls to these routes an hour. A device makes one at each room open. */
+/** Each session's calls to these routes an hour that change something: a DELETE, a renewal, a refused call, and a room PUT that stores something new. */
 export const TURN_ALERT_CALLS_PER_HOUR = 30;
+/**
+ * Each session's room PUTs an hour that change nothing, which a device
+ * sends at each room open and reload (D-261129-510). One every 12 s for an
+ * hour is past any person's room opens, and it stays bounded, since each
+ * still takes a transaction under the turn alerts lock.
+ */
+export const TURN_ALERT_REPEATS_PER_HOUR = 300;
 
 export type TurnAlertRouteOptions = { caps?: TurnAlertCaps };
 
@@ -85,18 +94,20 @@ export async function registerTurnAlertRoutes(app: FastifyInstance, kit: AuthKit
   };
 
   /**
-   * Charged before the body is read, so a call its body then fails counts too. A call the bucket refuses is not
-   * charged, so it never pushes the wait further out. Kept in the limits' table, on the database's clock.
+   * A DELETE and a renewal are charged before the body is read, so a call its body then fails counts too, and a room
+   * PUT once it is known what it does, a body it refuses as a change. A call the bucket refuses is not charged, so it
+   * never pushes the wait further out. Kept in the limits' table, on the database's clock.
    */
-  const charge = async (sessionId: string): Promise<void> => {
-    const key = `talert:${sessionId}`;
+  const charge = async (sessionId: string, kind: PutKind = "change"): Promise<void> => {
+    const key = kind === "change" ? `talert:${sessionId}` : `talert-same:${sessionId}`;
+    const max = kind === "change" ? TURN_ALERT_CALLS_PER_HOUR : TURN_ALERT_REPEATS_PER_HOUR;
     const { rows } = await kit.pool.query<{ n: number; wait: number | null }>(
       `select count(*)::int as n, extract(epoch from min(at) + interval '1 hour' - now())::float8 as wait
        from rate_events where key = $1 and at > now() - interval '1 hour'`,
       [key],
     );
     const row = rows[0];
-    if (row && row.n >= TURN_ALERT_CALLS_PER_HOUR) throw new HttpError(429, "rate_limited", { retryAfter: Math.max(1, Math.ceil(row.wait ?? 1)) });
+    if (row && row.n >= max) throw new HttpError(429, "rate_limited", { retryAfter: Math.max(1, Math.ceil(row.wait ?? 1)) });
     await kit.pool.query("insert into rate_events (key, at) values ($1, now())", [key]);
   };
 
@@ -108,11 +119,17 @@ export async function registerTurnAlertRoutes(app: FastifyInstance, kit: AuthKit
       const roomId = roomParam(req);
       const grant = await requireGrant(kit, req, reply, roomId);
       if (grant.role !== "player") throw new HttpError(403, "not_a_player");
-      await charge(grant.sessionId);
-      const body = parseBody(RoomBody, req.body);
-      const sub = subscriptionOf(body);
-      const replaces = body.replaces === undefined ? null : replacedHash(body.replaces);
-      const result = await putSubscription(kit.pool, { sessionId: grant.sessionId, roomId, sub, vapidKey: offered(), replaces, order: body.order, gen: body.gen }, caps);
+      let parsed: { body: z.infer<typeof RoomBody>; sub: Subscription; replaces: Buffer | null };
+      try {
+        const body = parseBody(RoomBody, req.body);
+        parsed = { body, sub: subscriptionOf(body), replaces: body.replaces === undefined ? null : replacedHash(body.replaces) };
+      } catch (err) {
+        await charge(grant.sessionId);
+        throw err;
+      }
+      const { body, sub, replaces } = parsed;
+      // The bucket follows what the PUT does, so a room open's repeat never spends the calls that turning alerts on needs.
+      const result = await putSubscription(kit.pool, { sessionId: grant.sessionId, roomId, sub, vapidKey: offered(), replaces, order: body.order, gen: body.gen }, caps, (kind) => charge(grant.sessionId, kind));
       if (result === "no_grant") throw new HttpError(403, "no_access");
       if (result === "room_full") throw new HttpError(409, "turn_alerts_full");
       if (result === "server_full") throw new HttpError(507, "turn_alerts_full");

@@ -65,6 +65,15 @@ export type NewerEpoch = { newerEpoch: string };
 /** `stale`: the order guard refused it, and it answers as `stored` does. */
 export type PutResult = "stored" | "stale" | "no_grant" | "room_full" | "server_full" | NewerEpoch;
 
+/**
+ * What a room PUT does, for the route's buckets (D-261129-510): `change`
+ * stores something new, a row, an endpoint, keys or a key, moves the
+ * endpoint from another session, renews across rooms, or starts a new store
+ * epoch, and `same` changes nothing past raising the row's order or gen, as
+ * each room open and reload repeats.
+ */
+export type PutKind = "change" | "same";
+
 export function endpointHash(endpoint: string): Buffer {
   return createHash("sha256").update(endpoint, "utf8").digest();
 }
@@ -117,11 +126,13 @@ function above(next: Order, stored: Order): boolean {
   return next.epoch > stored.epoch || (next.epoch === stored.epoch && next.seq > stored.seq);
 }
 
-/** What the session holds for the room: a row with its order and gen, a tombstone's order, or neither. */
-async function heldFor(tx: Queryable, sessionId: string, roomId: string): Promise<{ row: { order: Order; gen: Order } | null; tombstone: Order | null }> {
+type HeldRow = { order: Order; gen: Order; endpointHash: Buffer; p256dh: Buffer; auth: Buffer; vapidKey: Buffer };
+
+/** What the session holds for the room: a row with its order, gen and what it sends with, a tombstone's order, or neither. */
+async function heldFor(tx: Queryable, sessionId: string, roomId: string): Promise<{ row: HeldRow | null; tombstone: Order | null }> {
   // Each seq is a safe integer, so the bigint's text reads back exactly.
-  const rows = await tx.query<{ order_epoch: string; order_seq: string; gen_epoch: string; gen_seq: string }>(
-    "select order_epoch, order_seq, gen_epoch, gen_seq from turn_alert_subscriptions where session_id = $1 and room_id = $2",
+  const rows = await tx.query<{ order_epoch: string; order_seq: string; gen_epoch: string; gen_seq: string; endpoint_hash: Buffer; p256dh: Buffer; auth: Buffer; vapid_key: Buffer }>(
+    "select order_epoch, order_seq, gen_epoch, gen_seq, endpoint_hash, p256dh, auth, vapid_key from turn_alert_subscriptions where session_id = $1 and room_id = $2",
     [sessionId, roomId],
   );
   const tombstones = await tx.query<{ order_epoch: string; order_seq: string }>(
@@ -131,7 +142,9 @@ async function heldFor(tx: Queryable, sessionId: string, roomId: string): Promis
   const r = rows.rows[0];
   const t = tombstones.rows[0];
   return {
-    row: r ? { order: { epoch: r.order_epoch, seq: Number(r.order_seq) }, gen: { epoch: r.gen_epoch, seq: Number(r.gen_seq) } } : null,
+    row: r
+      ? { order: { epoch: r.order_epoch, seq: Number(r.order_seq) }, gen: { epoch: r.gen_epoch, seq: Number(r.gen_seq) }, endpointHash: r.endpoint_hash, p256dh: r.p256dh, auth: r.auth, vapidKey: r.vapid_key }
+      : null,
     tombstone: t ? { epoch: t.order_epoch, seq: Number(t.order_seq) } : null,
   };
 }
@@ -164,18 +177,37 @@ async function rewrite(tx: Queryable, sessionId: string, replaces: Buffer, sub: 
 }
 
 /**
+ * Whether a PUT whose gen the row takes stores anything new: a row, an
+ * endpoint, keys or a key, the move of its endpoint from another session in
+ * the room, or a renewal of this session's rows under `replaces`. One that
+ * repeats the row only raises its gen (D-261129-510).
+ */
+async function changes(tx: Queryable, put: { sessionId: string; roomId: string; sub: Subscription; vapidKey: Buffer; replaces: Buffer | null }, row: HeldRow | null): Promise<boolean> {
+  const { sub } = put;
+  if (row === null || !row.endpointHash.equals(sub.endpointHash) || !row.p256dh.equals(sub.p256dh) || !row.auth.equals(sub.auth) || !row.vapidKey.equals(put.vapidKey)) return true;
+  const moved = await tx.query("select 1 from turn_alert_subscriptions where room_id = $1 and endpoint_hash = $2 and session_id <> $3 limit 1", [put.roomId, sub.endpointHash, put.sessionId]);
+  if ((moved.rowCount ?? 0) > 0) return true;
+  if (put.replaces === null) return false;
+  const renews = await tx.query("select 1 from turn_alert_subscriptions where session_id = $1 and endpoint_hash = $2 limit 1", [put.sessionId, put.replaces]);
+  return (renews.rowCount ?? 0) > 0;
+}
+
+/**
  * A device's PUT for one room. Only a current player grant may hold a row.
  * Past the order guard (D-261129-431), the row's order rises to the PUT's
  * and any tombstone goes. The row takes the PUT's endpoint only when the
  * PUT's gen is above its own, and only then do the renewal across rooms and
  * the move from another session run. A new row past the member's four
  * replaces that member's oldest, and the room's and the server's caps refuse
- * it. A refusal rolls back the whole PUT.
+ * it. A refusal rolls back the whole PUT. `charge` is told what the PUT does
+ * before it writes anything of its own, and a refusal it throws rolls the
+ * PUT back too.
  */
 export async function putSubscription(
   pool: pg.Pool,
   put: { sessionId: string; roomId: string; sub: Subscription; vapidKey: Buffer; replaces: Buffer | null; order: Order; gen: Order },
   caps: TurnAlertCaps = TURN_ALERT_CAPS,
+  charge: (kind: PutKind) => Promise<void> = async () => undefined,
 ): Promise<PutResult> {
   const { sessionId, roomId, sub, vapidKey } = put;
   try {
@@ -187,14 +219,28 @@ export async function putSubscription(
         [sessionId, roomId],
       );
       const memberId = grant.rows[0]?.member_id;
-      if (memberId === undefined) throw new Refused("no_grant");
+      if (memberId === undefined) {
+        // Charged as a change, so a refusal is never free.
+        await charge("change");
+        throw new Refused("no_grant");
+      }
+      const epochs = await tx.query<{ epoch: string }>("select epoch from turn_alert_epochs where session_id = $1", [sessionId]);
+      const epochMoves = epochs.rows[0]?.epoch !== put.order.epoch;
       const newer = await newerEpoch(tx, sessionId, put.order.epoch);
-      if (newer !== null) return { newerEpoch: newer };
+      if (newer !== null) {
+        await charge("same");
+        return { newerEpoch: newer };
+      }
       const { row, tombstone } = await heldFor(tx, sessionId, roomId);
-      if (tombstone && !above(put.order, tombstone)) return "stale" as const;
+      if (tombstone && !above(put.order, tombstone)) {
+        await charge("same");
+        return "stale" as const;
+      }
       const order = row === null || above(put.order, row.order) ? put.order : row.order;
       // Only the order's epoch moves the session's, so a gen is compared with the row's alone.
       const takes = row === null || above(put.gen, row.gen);
+      // A new store epoch is a change whatever the row does. A PUT whose gen the row refuses only raises its order.
+      await charge(epochMoves || (takes && (await changes(tx, put, row))) ? "change" : "same");
       if (!takes) {
         await tx.query("update turn_alert_subscriptions set order_epoch = $3, order_seq = $4 where session_id = $1 and room_id = $2", [
           sessionId,

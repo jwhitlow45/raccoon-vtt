@@ -13,6 +13,7 @@ import type { Config } from "../config.ts";
 import { applySchema } from "../db.ts";
 import { formatDisplayCode } from "../auth/displaySessions.ts";
 import { endpointHash, PgTurnAlertRows, putSubscription, type Order } from "../push/store.ts";
+import { TURN_ALERT_REPEATS_PER_HOUR } from "./turnAlerts.ts";
 import type { TurnAlert } from "../push/types.ts";
 import { vapidKeys } from "../push/vapid.ts";
 
@@ -483,15 +484,62 @@ describe("turn alerts", () => {
       assert.equal(await roomRows(v.roomId), 0);
     });
 
-    test("each session gets 30 calls an hour across the three routes", async () => {
+    test("each session gets 30 calls an hour across the three routes that change something", async () => {
       const t = await table(k);
       const sub = fake.subscribe("bucket");
-      for (let i = 0; i < 15; i++) assert.equal((await put(t.bree, t.roomId, sub)).statusCode, 204, String(i));
-      for (let i = 0; i < 15; i++) assert.equal((await del(t.bree, t.roomId)).statusCode, 204, String(i));
+      // Each PUT after a DELETE stores a new row.
+      for (let i = 0; i < 15; i++) {
+        assert.equal((await put(t.bree, t.roomId, sub)).statusCode, 204, String(i));
+        assert.equal((await del(t.bree, t.roomId)).statusCode, 204, String(i));
+      }
       const res = await put(t.bree, t.roomId, sub);
       assert.equal(res.statusCode, 429);
       assert.deepEqual(res.json(), { error: "rate_limited" });
       assert.ok(Number(res.headers["retry-after"]) > 3000);
+      assert.equal(await row(t.breeSession, t.roomId), null, "the refused PUT stored nothing");
+    });
+
+    test("room opens and reloads past 30 PUTs in an hour still get answers, while the 31st PUT that changes something gets a 429, and the repeats have a bound of their own (TURNALERTB-SEC-08, D-261129-510)", async () => {
+      const t = await table(k);
+      const first = fake.subscribe("reloads");
+      assert.equal((await put(t.bree, t.roomId, first)).statusCode, 204, "a new row: the first change");
+      // A room open repeats the row: the same endpoint, keys and key, the order and gen raised at most.
+      const repeat = () => put(t.bree, t.roomId, first);
+      for (let i = 0; i < 40; i++) assert.equal((await repeat()).statusCode, 204, `repeat ${i}`);
+      const order = draw();
+      for (let i = 0; i < 5; i++) assert.equal((await t.bree.request("PUT", `/api/rooms/${t.roomId}/turn-alerts`, { ...first, order, gen: order })).statusCode, 204, "the same order and gen again");
+      // Each new endpoint is a change: 29 more make 30.
+      let last = first;
+      for (let i = 0; i < 29; i++) {
+        last = fake.subscribe(`change-${i}`);
+        assert.equal((await put(t.bree, t.roomId, last)).statusCode, 204, `change ${i + 2}`);
+      }
+      const refused = await put(t.bree, t.roomId, fake.subscribe("change-31"));
+      assert.equal(refused.statusCode, 429, "the 31st change");
+      assert.equal((await row(t.breeSession, t.roomId))?.endpoint, last.endpoint, "and it stored nothing");
+      const still = await t.bree.request("PUT", `/api/rooms/${t.roomId}/turn-alerts`, { ...last, order: draw(), gen: { ...order, seq: 1 } });
+      assert.equal(still.statusCode, 204, "a repeat still answers with the changing calls spent");
+      // 40 + 5 + 1 repeats so far, then the bound.
+      for (let i = 46; i < TURN_ALERT_REPEATS_PER_HOUR; i++) assert.equal((await t.bree.request("PUT", `/api/rooms/${t.roomId}/turn-alerts`, { ...last, order: draw(), gen: { ...order, seq: 1 } })).statusCode, 204, `repeat ${i}`);
+      const bounded = await t.bree.request("PUT", `/api/rooms/${t.roomId}/turn-alerts`, { ...last, order: draw(), gen: { ...order, seq: 1 } });
+      assert.equal(bounded.statusCode, 429, "repeats past their own bound");
+    });
+
+    test("two live sessions sharing one browser subscription, then a Leave, leave no row for either session (TURNALERTB-SEC-08)", async () => {
+      const t = await table(k);
+      const sub = fake.subscribe("two-sessions");
+      assert.equal((await put(t.bree, t.roomId, sub)).statusCode, 204);
+      // The same browser signs in to the room again: a new session, the same subscription, and the room open's PUT under it.
+      const again = k.client();
+      await again.join(t.roomId, "Bree again");
+      const againSession = await k.sessionOf(again);
+      assert.equal((await put(again, t.roomId, sub)).statusCode, 204);
+      assert.equal((await put(again, t.roomId, sub)).statusCode, 204, "a reload's repeat");
+      assert.equal(await row(t.breeSession, t.roomId), null, "the endpoint moved off the old session");
+      assert.equal((await del(again, t.roomId)).statusCode, 204, "Leave room");
+      assert.equal(await row(t.breeSession, t.roomId), null);
+      assert.equal(await row(againSession, t.roomId), null);
+      assert.equal(await roomRows(t.roomId), 0);
     });
   });
 
