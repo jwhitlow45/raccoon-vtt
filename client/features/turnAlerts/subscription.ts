@@ -237,8 +237,6 @@ export type Outcome =
 /** What a Leave or Forget came to: done, or not yet, as one kept in the journal, waiting on a revoke, or whose DELETE has not landed. */
 export type LeaveOutcome = "saved" | "pending";
 
-/** How long a row's PUT answer stands for a room open, which skips the same PUT meanwhile (LP67-BUCKET-2, D-261129-501). */
-export const ROW_CONFIRMED_MS = 10 * 60_000;
 /** How long the timer waits after a 429 that names no Retry-After. */
 const BUSY_WAIT_MS = 60_000;
 
@@ -340,12 +338,6 @@ const unwanted = (s: IntentState): string[] => [...s.rooms].filter(([, r]) => r.
 const owed = (s: IntentState): string[] => [...s.rooms].filter(([, r]) => r.row !== null && (!r.open || (r.row === "" && !wantsOn(s)))).map(([id]) => id);
 /** The rooms left whose DELETE has not landed, for Home's notice. */
 const leftOwed = (s: IntentState): string[] => [...s.rooms].filter(([, r]) => !r.open && r.row !== null).map(([id]) => id);
-/** A row this device's PUT stored under this endpoint and gen, whose answer came under ROW_CONFIRMED_MS ago. A clock that stepped back reads as not lately. */
-function confirmedLately(room: RoomRecord, endpoint: string, gen: number): boolean {
-  if (room.row !== endpoint || room.gen !== gen || room.at === undefined) return false;
-  const age = Date.now() - room.at;
-  return age >= 0 && age < ROW_CONFIRMED_MS;
-}
 const orderOf = (s: IntentState, seq: number): Order => ({ epoch: s.epoch, seq });
 /** A PUT's order: the newer of the room's Open and the switch's tap on, the intent it serves (D-261129-431). */
 const putOrder = (s: IntentState, room: RoomRecord): Order => orderOf(s, Math.max(room.seq, s.switch?.seq ?? 0));
@@ -495,15 +487,14 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
     }, "switch");
 
   // ---- rows and the endpoints the server's rows may hold
-  /** `confirmed` is the gen a PUT that stored `row` carried, kept with the time its answer came. Any other change forgets them. */
-  const setRow = (roomId: string, row: string | null, when: (now: string | null) => boolean = () => true, confirmed?: number) =>
+  /** `gen` is the gen a PUT that stored `row` carried. Any other change forgets it. */
+  const setRow = (roomId: string, row: string | null, when: (now: string | null) => boolean = () => true, gen?: number) =>
     act((s) => {
       const room = s.rooms.get(roomId);
       if (!room || !when(room.row)) return;
       room.row = row;
       delete room.gen;
-      delete room.at;
-      if (confirmed !== undefined) Object.assign(room, { gen: confirmed, at: Date.now() });
+      if (gen !== undefined) room.gen = gen;
     }, null);
   const forgetEndpoint = () =>
     act((s) => {
@@ -758,15 +749,11 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
     const room = first.rooms.get(roomId);
     if (!room?.open || !wantsOn(first)) return;
     /*
-     * The same PUT answered lately is not sent again, so room opens and
-     * reloads do not spend the session's 30 calls an hour (LP67-BUCKET-2,
-     * D-261129-501). Only lately: the server can lose the row while this
-     * store keeps it, as after a new session, a kick and rejoin, or a fifth
-     * device of the member, and the next room open past ROW_CONFIRMED_MS
-     * PUTs it again. A renewal or a new endpoint draws a new gen, so it
-     * mends at once.
+     * Sent at every room open, whatever this store says the row holds: the
+     * row is the session's, which the page cannot see, and only a PUT moves
+     * the endpoint off another session's row (TURNALERTB-SEC-08,
+     * D-261129-511). The server charges a PUT that changes nothing apart.
      */
-    if (confirmedLately(room, subscription.endpoint, first.endpoint.gen)) return;
     if (room.row === null) await setRow(roomId, "", (row) => row === null);
     /** Under the store's epoch as it is now, which a resend reads again. A room no longer wanted by then is not sent, and its row is not taken as stored. */
     let sent = false;

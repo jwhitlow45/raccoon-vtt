@@ -22,12 +22,12 @@ export type Order = { epoch: string; seq: number };
 export type RowState = string | null;
 
 /**
- * A room's newest Open or Leave, and its row. `gen` and `at` are the
- * endpoint gen the row's PUT carried and when its answer came, kept only
- * while `row` is that PUT's endpoint, so a room open soon after skips the
- * same PUT (LP67-BUCKET-2).
+ * A room's newest Open or Leave, and its row. `gen` is the endpoint gen the
+ * row's PUT carried, kept only while `row` is that PUT's endpoint, so an
+ * enrollment under a new gen PUTs the room again even where the endpoint
+ * came back the same.
  */
-export type RoomRecord = { open: boolean; seq: number; row: RowState; gen?: number; at?: number };
+export type RoomRecord = { open: boolean; seq: number; row: RowState; gen?: number };
 
 /**
  * The switch's newest tap. `done` says its work ended: a tap on whose
@@ -201,7 +201,7 @@ export function stateOf(records: readonly Stored[], epoch: () => string): Intent
     const r = value as RoomRecord;
     if (typeof r?.open !== "boolean" || typeof r.seq !== "number") continue;
     const room: RoomRecord = { open: r.open, seq: r.seq, row: typeof r.row === "string" ? r.row : null };
-    if (room.row && typeof r.gen === "number" && typeof r.at === "number") Object.assign(room, { gen: r.gen, at: r.at });
+    if (room.row && typeof r.gen === "number") room.gen = r.gen;
     state.rooms.set(key.slice(ROOM.length), room);
   }
   return state;

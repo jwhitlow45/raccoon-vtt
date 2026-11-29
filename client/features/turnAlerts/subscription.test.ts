@@ -5,7 +5,7 @@ import type { ServerAlerts } from "./server.ts";
 import { draw, newEpoch, type IntentState, type IntentStore, type Order } from "./store.ts";
 import { storageJournal, storageWaits } from "./browser.ts";
 import { sharedStore } from "./storeTesting.ts";
-import { base64UrlToBytes, bytesToBase64Url, createTurnAlerts, JOURNAL_RETRY_MS, memoryJournal, memoryWaits, ROW_CONFIRMED_MS, RouteError, type AlertsServer, type Outcome, type RoomPage, type PushPlatform, type PushRegistration, type PushSub, type RouteFailure, type TapLocks, type TurnAlerts } from "./subscription.ts";
+import { base64UrlToBytes, bytesToBase64Url, createTurnAlerts, JOURNAL_RETRY_MS, memoryJournal, memoryWaits, RouteError, type AlertsServer, type Outcome, type RoomPage, type PushPlatform, type PushRegistration, type PushSub, type RouteFailure, type TapLocks, type TurnAlerts } from "./subscription.ts";
 
 /*
  * This browser's push subscription (docs/design/design-v1-turn-alerts.md
@@ -1025,8 +1025,7 @@ describe("renewal names every endpoint the rows may hold (TURNALERTB-SOL-03)", (
     s.calls.length = 0;
     await s.alerts.sync("ROOM0001");
     await s.alerts.sync("ROOM0001");
-    // The second open finds the row its PUT just stored under this gen (LP67-BUCKET-2).
-    assert.deepEqual(s.calls, ["put ROOM0001", "put ROOM0002"]);
+    assert.deepEqual(s.calls, ["put ROOM0001", "put ROOM0002", "put ROOM0001"]);
     const now = s.browser.sub!.endpoint;
     assert.deepEqual(s.endpoints(), { ROOM0001: now, ROOM0002: now });
   });
@@ -1125,14 +1124,11 @@ describe("every room this device enrolled alerts again after the switch goes off
     assert.deepEqual(s.calls, ["put ROOM0001"]);
   });
 
-  test("a room open under the same subscription stores only its own row, and none while its last PUT stands (LP67-BUCKET-2)", async () => {
+  test("a room open under the same subscription stores only its own row", async () => {
     const s = setup();
     await s.alerts.turnOn("ROOM0001", "player");
     await s.alerts.sync("ROOM0002");
     s.calls.length = 0;
-    await s.alerts.sync("ROOM0002");
-    assert.deepEqual(s.calls, [], "answered under ten minutes ago");
-    clock += ROW_CONFIRMED_MS;
     await s.alerts.sync("ROOM0002");
     assert.deepEqual(s.calls, ["put ROOM0002"]);
   });
@@ -3093,40 +3089,20 @@ describe("a Leave whose DELETE fails is tried again until it lands, and Home say
   });
 });
 
-describe("a room open's PUT stands for ten minutes (LP67-BUCKET-2)", () => {
-  test("reloads within ten minutes send one PUT per room", async () => {
+describe("every room open PUTs its row, and the server says when it is busy (TURNALERTB-SEC-08, LP67-BUCKET-2)", () => {
+  test("every room open and every reload PUTs the room's row again, whatever the store says the row holds, since only a PUT moves the endpoint off another session's row", async () => {
     const s = setup({ locks: true });
     await s.alerts.turnOn("ROOM0001", "player");
     await s.alerts.sync("ROOM0002");
-    assert.deepEqual(s.calls, ["put ROOM0001", "put ROOM0002"]);
-    for (let reload = 0; reload < 5; reload++) {
+    s.calls.length = 0;
+    for (let reload = 0; reload < 3; reload++) {
       const page = s.tab();
       await page.alerts.sync("ROOM0001");
       await page.alerts.sync("ROOM0002");
       page.close();
     }
-    assert.deepEqual(s.calls, ["put ROOM0001", "put ROOM0002"]);
-  });
-
-  test("a row the server lost while this store kept it is PUT again at a room open ten minutes later", async () => {
-    const s = setup();
-    await s.alerts.turnOn("ROOM0001", "player");
-    // A new session, or a kick and rejoin, drops the row with its grant, and the store never hears of it.
-    s.rows.delete("ROOM0001");
-    await s.alerts.sync("ROOM0001");
-    assert.ok(!s.rows.has("ROOM0001"), "under ten minutes, the store's word stands");
-    clock += ROW_CONFIRMED_MS;
-    await s.alerts.sync("ROOM0001");
-    assert.ok(s.rows.has("ROOM0001"), "mended");
-  });
-
-  test("a clock that stepped back reads the PUT as not lately, so the room open sends it", async () => {
-    const s = setup();
-    await s.alerts.turnOn("ROOM0001", "player");
-    s.calls.length = 0;
-    clock -= 1_000;
-    await s.alerts.sync("ROOM0001");
-    assert.deepEqual(s.calls, ["put ROOM0001"]);
+    await s.alerts.sync("ROOM0002");
+    assert.deepEqual(s.calls, ["put ROOM0001", "put ROOM0002", "put ROOM0001", "put ROOM0002", "put ROOM0001", "put ROOM0002", "put ROOM0002"]);
   });
 
   test("the worker's renewal and a key change mend at once, as they change the endpoint or gen", async () => {
