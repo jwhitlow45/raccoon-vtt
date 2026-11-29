@@ -174,30 +174,45 @@ describe("the request's headers (design 4.3, D-261128-237, D-261128-263)", () =>
   });
 });
 
-describe("sending", () => {
+/*
+ * Bounded throughout, so a loopback server that stalls under load fails the
+ * suite with a message rather than holding it: each test, the hooks, and a
+ * close that ends every connection rather than waiting on one.
+ */
+describe("sending", { timeout: 30_000 }, () => {
   let server: Server;
   let origin: string;
   const agent = new Agent();
   let answer: (res: import("node:http").ServerResponse) => void = (res) => res.writeHead(201).end();
   const seen: Array<{ url: string; headers: import("node:http").IncomingHttpHeaders; body: Buffer }> = [];
 
-  before(async () => {
-    server = createServer((req, res) => {
-      const chunks: Buffer[] = [];
-      req.on("data", (c: Buffer) => chunks.push(c));
-      req.on("end", () => {
-        seen.push({ url: req.url ?? "", headers: req.headers, body: Buffer.concat(chunks) });
-        answer(res);
+  before(
+    async () => {
+      server = createServer((req, res) => {
+        const chunks: Buffer[] = [];
+        req.on("data", (c: Buffer) => chunks.push(c));
+        req.on("end", () => {
+          seen.push({ url: req.url ?? "", headers: req.headers, body: Buffer.concat(chunks) });
+          answer(res);
+        });
       });
-    });
-    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-    origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  });
-  after(async () => {
-    await agent.close();
-    server.closeAllConnections();
-    await new Promise<void>((resolve) => server.close(() => resolve()));
-  });
+      await new Promise<void>((resolve, reject) => {
+        server.once("error", reject);
+        server.listen(0, "127.0.0.1", resolve);
+      });
+      origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    },
+    { timeout: 5_000 },
+  );
+  after(
+    async () => {
+      // Destroyed rather than closed: a close waits on every request still out, as one the server never answered.
+      await agent.destroy();
+      server.closeAllConnections();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    },
+    { timeout: 5_000 },
+  );
 
   test("a POST with the headers and body, answered with its status and Retry-After", async () => {
     answer = (res) => res.writeHead(429, { "retry-after": "30" }).end("slow down");
@@ -232,6 +247,7 @@ describe("sending", () => {
     const pending = sendPush(agent, `${origin}/slow`, {}, Buffer.alloc(1), stop.signal, 10_000);
     setTimeout(() => stop.abort(), 50);
     assert.deepEqual(await pending, { kind: "aborted" });
+    answer = (res) => res.writeHead(201).end();
     server.closeAllConnections();
   });
 });
