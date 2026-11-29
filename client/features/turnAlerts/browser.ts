@@ -134,7 +134,8 @@ function intentStore(): IntentStore {
   return typeof indexedDB === "undefined" ? blockedStore() : indexedDbStore(indexedDB);
 }
 
-const JOURNAL_KEY = "raccoon.turnAlerts.journal";
+/** Each journal entry's own localStorage key is this, then its id. */
+const JOURNAL_PREFIX = "raccoon.turnAlerts.journal.";
 
 function isEntry(value: unknown): value is JournalEntry {
   const e = value as { id?: unknown; kind?: unknown; roomId?: unknown } | null;
@@ -144,56 +145,87 @@ function isEntry(value: unknown): value is JournalEntry {
 /**
  * The journal in localStorage, which every tab shares and which outlives
  * the page (TA-B-OPUS-17), so a Leave made in a page whose store failed
- * commits at the next page load that has one, Home included. Only an entry
- * localStorage refused stays in this page's memory: one it took is read
- * from there alone, so once another tab commits and removes it, it never
- * comes back from a copy here to undo a newer On. Each entry has its id, so
- * a tab removes only what it committed.
+ * commits at the next page load that has one, Home included. Each entry
+ * has a key of its own (TURNALERTB-SOL-15, SEC-05): adding is one write and
+ * removing deletes only the committed entries' own keys, so no tab's write
+ * can drop another tab's entry, as a shared list rewritten from a stale
+ * read would. Only an entry localStorage refused stays in this page's
+ * memory, so one another tab committed never comes back from a copy here.
  */
-export function storageJournal(storage: Pick<Storage, "getItem" | "setItem" | "removeItem"> | null): Journal {
+export function storageJournal(storage: Pick<Storage, "getItem" | "setItem" | "removeItem" | "key" | "length"> | null): Journal {
   let unstored: JournalEntry[] = [];
   /** What localStorage holds, or null where it cannot be read. */
   const stored = (): JournalEntry[] | null => {
     if (!storage) return null;
     try {
-      const parsed = JSON.parse(storage.getItem(JOURNAL_KEY) ?? "[]") as unknown;
-      return Array.isArray(parsed) ? parsed.filter(isEntry) : [];
+      const keys: string[] = [];
+      for (let i = 0; i < storage.length; i++) {
+        const key = storage.key(i);
+        if (key?.startsWith(JOURNAL_PREFIX)) keys.push(key);
+      }
+      const entries: JournalEntry[] = [];
+      for (const key of keys) {
+        try {
+          const entry = JSON.parse(storage.getItem(key) ?? "null") as unknown;
+          if (isEntry(entry) && key === JOURNAL_PREFIX + entry.id) entries.push(entry);
+        } catch {
+          // An entry that does not parse is no Leave or Off of the person's.
+        }
+      }
+      return entries;
     } catch {
       return null;
     }
   };
-  const write = (entries: JournalEntry[]): boolean => {
-    if (!storage) return false;
-    try {
-      if (entries.length === 0) storage.removeItem(JOURNAL_KEY);
-      else storage.setItem(JOURNAL_KEY, JSON.stringify(entries));
-      return true;
-    } catch {
-      return false;
-    }
-  };
   return {
     load() {
-      const shared = stored() ?? [];
+      const shared = storage ? stored() : [];
+      // Unreadable is not empty: another tab's Off may be there, so the caller stops what would add alerts (TURNALERTB-SOL-16).
+      if (shared === null) throw new Error("turn alerts journal unreadable");
       return [...shared, ...unstored.filter((e) => !shared.some((s) => s.id === e.id))];
     },
     add(entry) {
-      const shared = stored();
-      if (shared === null || !write([...shared, entry])) unstored = [...unstored, entry];
+      try {
+        if (!storage) throw new Error("no localStorage");
+        storage.setItem(JOURNAL_PREFIX + entry.id, JSON.stringify(entry));
+      } catch {
+        unstored = [...unstored, entry];
+      }
     },
     remove(ids) {
       unstored = unstored.filter((e) => !ids.includes(e.id));
-      const shared = stored();
-      if (shared && shared.some((e) => ids.includes(e.id))) write(shared.filter((e) => !ids.includes(e.id)));
+      for (const id of ids) {
+        try {
+          storage?.removeItem(JOURNAL_PREFIX + id);
+        } catch {
+          // Committed already, so a copy left here only becomes a second record, which is harmless.
+        }
+      }
     },
   };
 }
 
-function localStorageOrNull(): Storage | null {
+/**
+ * The page's localStorage, or null where the page has none at all, as in
+ * Node. One whose access throws, as where the browser blocks site data, is
+ * a storage that cannot be read rather than none, so the journal says so.
+ */
+function localStorageOrNull(): Pick<Storage, "getItem" | "setItem" | "removeItem" | "key" | "length"> | null {
   try {
     return typeof localStorage === "undefined" ? null : localStorage;
   } catch {
-    return null;
+    const refused = (): never => {
+      throw new DOMException("localStorage is not available", "SecurityError");
+    };
+    return {
+      getItem: refused,
+      setItem: refused,
+      removeItem: refused,
+      key: refused,
+      get length(): number {
+        return refused();
+      },
+    };
   }
 }
 

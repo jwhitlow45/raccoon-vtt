@@ -57,6 +57,10 @@ class FakeBrowser implements PushPlatform {
   saysKey = true;
   keys = true;
   failUnsubscribe = false;
+  /** The worker's registration lookup rejects, as a browser's service worker container can. */
+  registrationFails = false;
+  /** The push subscription lookup rejects. */
+  lookupFails = false;
   subscribeError: Error | null = null;
   /** Holds each subscribe until the test lets it go. */
   holdSubscribe: Promise<void> | null = null;
@@ -89,6 +93,7 @@ class FakeBrowser implements PushPlatform {
     const hold = this.holdRegistration;
     this.holdRegistration = null;
     if (hold) await hold;
+    if (this.registrationFails) throw new Error("registration lookup failed");
     return this.registered ? this.reg() : null;
   }
   async register(): Promise<PushRegistration> {
@@ -98,7 +103,10 @@ class FakeBrowser implements PushPlatform {
   }
   reg(): PushRegistration {
     return {
-      subscription: async () => this.sub,
+      subscription: async () => {
+        if (this.lookupFails) throw new Error("subscription lookup failed");
+        return this.sub;
+      },
       subscribe: async (key) => {
         this.log.push(`subscribe ${bytesToBase64Url(key).slice(0, 4)}`);
         if (this.holdSubscribe) await this.holdSubscribe;
@@ -356,7 +364,31 @@ function setup(opts: { alerts?: ServerAlerts; locks?: boolean; on?: boolean; sto
   const journal = memoryJournal();
   /** With `storageJournals`, each tab keeps its own journal over one Storage, as browser.ts binds one per page over localStorage. */
   const items = new Map<string, string>();
-  const storage = { getItem: (key: string) => items.get(key) ?? null, setItem: (key: string, value: string) => void items.set(key, value), removeItem: (key: string) => void items.delete(key) };
+  /**
+   * `beforeWrite` runs once, at the next write, before it lands, as another
+   * tab's write that lands between this tab's read and its own write.
+   */
+  const storage = {
+    beforeWrite: null as (() => void) | null,
+    interleave() {
+      const run = storage.beforeWrite;
+      storage.beforeWrite = null;
+      run?.();
+    },
+    getItem: (key: string) => items.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      storage.interleave();
+      items.set(key, value);
+    },
+    removeItem: (key: string) => {
+      storage.interleave();
+      items.delete(key);
+    },
+    key: (i: number) => [...items.keys()][i] ?? null,
+    get length() {
+      return items.size;
+    },
+  };
   /** Each `every` a tab asked for, which a test runs with `fireTimers`, as an interval's tick. */
   const timers: { ms: number; tick: () => void; stopped: boolean }[] = [];
   const every = (ms: number, tick: () => void) => {
@@ -374,7 +406,8 @@ function setup(opts: { alerts?: ServerAlerts; locks?: boolean; on?: boolean; sto
    * Closing it drops its lock holds and its store transactions not yet run,
    * and its requests still out reach the server with their answers lost.
    */
-  const tab = (options: { blocked?: boolean; opened?: Promise<void>; openTimeoutMs?: number } = {}): Tab => {
+  /** `journalStorage` is this tab's own view of localStorage, as one whose reads throw. */
+  const tab = (options: { blocked?: boolean; opened?: Promise<void>; openTimeoutMs?: number; journalStorage?: Parameters<typeof storageJournal>[0] } = {}): Tab => {
     const id = ++made;
     const life = { closed: false };
     let shut!: () => void;
@@ -413,7 +446,7 @@ function setup(opts: { alerts?: ServerAlerts; locks?: boolean; on?: boolean; sto
         },
       },
       wake: () => void (life.closed || wakes.push(id)),
-      journal: opts.storageJournals ? storageJournal(storage) : journal,
+      journal: opts.storageJournals ? storageJournal(options.journalStorage ?? storage) : journal,
       every,
       ...(opts.locks ? { exclusive, tapLocks } : {}),
     });
@@ -458,7 +491,7 @@ function setup(opts: { alerts?: ServerAlerts; locks?: boolean; on?: boolean; sto
   const order = (seq: number): Order => ({ epoch: db.now().epoch, seq });
   /** The seed committed and the first tab's store opened, as a page that has loaded. */
   const ready = Promise.all([seeded, first.store.settled()]).then(() => undefined);
-  return { ready, journal, timers, fireTimers, browser, db, server, calls: server.calls, puts: server.puts, rows: server.rows, renewals: server.renewals, failing: server.failing, tab, first, alerts: first.alerts, page: first.page, wakes, hooks, tapHolders, listed, cleanup, endpoints, seed, order };
+  return { ready, journal, storage, timers, fireTimers, browser, db, server, calls: server.calls, puts: server.puts, rows: server.rows, renewals: server.renewals, failing: server.failing, tab, first, alerts: first.alerts, page: first.page, wakes, hooks, tapHolders, listed, cleanup, endpoints, seed, order };
 }
 
 type Setup = ReturnType<typeof setup>;
@@ -1777,7 +1810,8 @@ describe("one store in IndexedDB, and the server's order guard (D-261129-430 to 
     assert.deepEqual(await m.alerts.turnOn("ROOM0003", "player"), { kind: "unready" });
     assert.deepEqual(await m.alerts.sync("ROOM0003"), { kind: "synced" });
     assert.equal(await m.alerts.forget("ROOM0004"), "pending");
-    assert.deepEqual(await m.alerts.reconcile(), { kind: "synced" });
+    // Its journal cannot commit, so a follow stops before anything that sends (TURNALERTB-SEC-06).
+    await assert.rejects(m.alerts.reconcile());
     assert.equal(s.calls.length, sent, "the blocked tab sends nothing");
     assert.equal(s.browser.asked, 1, "nor asks the browser's permission");
     assert.deepEqual(await m.alerts.turnOff("ROOM0002", "player"), { kind: "off" });
@@ -2429,6 +2463,113 @@ describe("a page without a working store changes no intent and sends nothing (D-
     unsubscribing.release();
     await until(() => s.browser.sub === null);
     assert.equal(s.browser.sub, null, "the renewed subscription went too");
+  });
+
+  test("a Leave another tab journals while this tab removes the entries it committed is kept and committed next, so its DELETE lands (TURNALERTB-SOL-15, sol's probe)", async () => {
+    const s = setup({ locks: true, storageJournals: true });
+    await s.alerts.turnOn("ROOM0001", "player");
+    await s.alerts.sync("ROOM0002");
+    assert.ok(s.rows.has("ROOM0002"));
+    // A failed tab's journal over the same localStorage.
+    const failed = storageJournal(s.storage);
+    failed.add({ id: "l1", kind: "leave", roomId: "ROOM0003" });
+    // The failed tab journals a Forget of ROOM0002 between this tab's read of the journal and its removal of what it committed.
+    s.storage.beforeWrite = () => failed.add({ id: "l2", kind: "leave", roomId: "ROOM0002" });
+    await s.alerts.reconcile();
+    await s.alerts.reconcile();
+    assert.equal(s.db.now().rooms.get("ROOM0002")?.open, false, "the Forget became the store's record");
+    assert.ok(!s.rows.has("ROOM0002"), "and its DELETE landed");
+    assert.deepEqual(storageJournal(s.storage).load(), []);
+  });
+
+  test("a journaled Off whose commit fails stops the call before it subscribes or PUTs, keeps the Off, and drops the subscription here (TURNALERTB-SEC-06, sec's probe)", async () => {
+    const s = setup({ locks: true });
+    await s.alerts.turnOn("ROOM0001", "player");
+    const blocked = s.tab({ blocked: true });
+    assert.equal(await blocked.store.settled(), "blocked");
+    assert.deepEqual(await blocked.alerts.turnOff("ROOM0001", "player"), { kind: "off" });
+    assert.equal(s.browser.sub, null);
+    await until(() => s.db.pending() === 0);
+    const sent = s.calls.length;
+    // The healthy tab's follow reads the store for its revoke, then cannot write the Off, and would find the switch still on and the subscription gone.
+    s.db.failNext(1, 1);
+    await assert.rejects(s.alerts.reconcile());
+    assert.equal(s.browser.sub, null, "nothing subscribed while the Off waits");
+    assert.deepEqual(s.calls.slice(sent).filter((c) => c.startsWith("put") || c === "renew"), [], "and nothing PUT");
+    assert.deepEqual(
+      s.journal.load().map((e) => e.kind),
+      ["off"],
+      "the Off is kept",
+    );
+    await until(() => s.first.store.status() === "ready");
+    await s.alerts.reconcile();
+    assert.equal(s.db.now().switch?.on, false, "and committed once the store works");
+  });
+
+  test("a fresh store whose subscription lookup fails stays fresh and sends nothing, so the revoke runs once the lookup works (TURNALERTB-SOL-13, sec's probe)", async () => {
+    const s = setup({ locks: true });
+    await s.alerts.turnOn("ROOM0001", "player");
+    s.browser.lookupFails = true;
+    const sent = s.calls.length;
+    s.db.evict();
+    assert.equal(await s.first.store.settled(), "ready");
+    await s.alerts.sync("ROOM0002").catch(() => undefined);
+    await until(() => s.db.pending() === 0);
+    assert.equal(s.db.now().fresh, true, "a failed lookup is not absence");
+    assert.deepEqual(s.calls.slice(sent), [], "nothing sent");
+    assert.notEqual(s.browser.sub, null);
+    s.browser.lookupFails = false;
+    await s.alerts.reconcile();
+    assert.equal(s.browser.sub, null, "revoked once the lookup works");
+    assert.equal(s.db.now().fresh, false);
+  });
+
+  test("a switch off whose registration lookup fails still sends the room's DELETE, since the subscription may be there (TA-B-OPUS-23)", async () => {
+    const s = setup();
+    await s.alerts.turnOn("ROOM0001", "player");
+    s.browser.failUnsubscribe = true;
+    assert.deepEqual(await s.alerts.turnOff("ROOM0001", "player"), { kind: "off" });
+    s.browser.failUnsubscribe = false;
+    s.browser.registrationFails = true;
+    const sent = s.calls.length;
+    await s.alerts.sync("ROOM0003");
+    assert.ok(s.calls.slice(sent).includes("delete ROOM0003"), "the DELETE went");
+  });
+
+  test("a Forget whose subscription lookup fails still sends the DELETE, since the device may hold a row (TA-B-OPUS-23, sec's Forget probe)", async () => {
+    const s = setup();
+    await s.ready;
+    await s.alerts.reconcile();
+    assert.equal(s.db.now().fresh, false);
+    // A subscription the store knows nothing of, and a lookup that fails.
+    s.browser.registered = true;
+    s.browser.sub = new FakeSub(s.browser, `${FCM}unknown`, base64UrlToBytes(KEY_A));
+    await s.alerts.sync("ROOM0001");
+    s.browser.lookupFails = true;
+    const sent = s.calls.length;
+    assert.equal(await s.alerts.forget("ROOM0001"), "saved");
+    assert.ok(s.calls.slice(sent).includes("delete ROOM0001"), "the DELETE went");
+  });
+
+  test("a tab whose localStorage cannot be read takes no part of the journal as empty, so it neither subscribes nor PUTs past another tab's journaled Off (TURNALERTB-SOL-16)", async () => {
+    const s = setup({ locks: true, storageJournals: true });
+    await s.alerts.turnOn("ROOM0001", "player");
+    const refused = (): never => {
+      throw new DOMException("localStorage is not available", "SecurityError");
+    };
+    const unreadable = { getItem: refused, setItem: refused, removeItem: refused, key: refused, length: 0 };
+    Object.defineProperty(unreadable, "length", { get: refused });
+    const a = s.tab({ journalStorage: unreadable });
+    assert.equal(await a.store.settled(), "ready");
+    const b = s.tab({ blocked: true });
+    assert.equal(await b.store.settled(), "blocked");
+    assert.deepEqual(await b.alerts.turnOff("ROOM0001", "player"), { kind: "off" });
+    assert.equal(s.browser.sub, null);
+    const sent = s.calls.length;
+    await a.alerts.reconcile().catch(() => undefined);
+    assert.deepEqual(await a.alerts.turnOn("ROOM0001", "player"), { kind: "refused", failure: "unsaved" });
+    assert.equal(s.browser.sub, null, "nothing subscribed");
+    assert.deepEqual(s.calls.slice(sent).filter((c) => c.startsWith("put") || c === "renew"), [], "and nothing PUT");
   });
 
   test("after an eviction, a tab that does not act shows the switch off once a sibling revokes the subscription the new store does not know (TURNALERTB-SOL-13)", async () => {

@@ -16,7 +16,7 @@ import { TURN_ALERTS_FAILURE_WORDS, TURN_ALERTS_HOME_SCREEN, TURN_ALERTS_STATE_W
  */
 
 const { turnAlertsLine, TurnAlertsGroup } = await import("./TurnAlertsGroup.tsx");
-const { flipTurnAlerts, forgetTurnAlerts, resetTurnAlertsStatusForTests, takeTurnAlertsLeavePending, turnAlertsStatusNow: status } = await import("./status.ts");
+const { flipTurnAlerts, forgetTurnAlerts, resetTurnAlertsStatusForTests, syncTurnAlerts, takeTurnAlertsLeavePending, turnAlertsStatusNow: status } = await import("./status.ts");
 const { askServerTurnAlerts, resetServerTurnAlertsForTests } = await import("./server.ts");
 const { api } = await import("../../lib/api.ts");
 
@@ -47,12 +47,13 @@ describe("the line under the switch", () => {
   });
 
   test("a store that failed or is blocked says so in the warning color, ahead of a refusal and the On line", () => {
-    const failed = { text: "This page can't reach this browser's site data, so alerts stay as they were. Reload the page to turn them on.", warning: true };
+    const failed = { text: "This page can't reach this browser's site data. Reload the page to turn alerts on.", warning: true };
+    const failedOn = { text: "This page can't reach this browser's site data. You can still turn alerts off. Reload the page to change anything else.", warning: true };
     const blocked = { text: "Turn alerts need this browser to keep site data for RaccoonVTT, which some private windows don't. Allow site data in the browser's settings, then reload the page.", warning: true };
-    assert.deepEqual(TURN_ALERTS_STORAGE_WORDS, { failed: failed.text, blocked: blocked.text });
-    for (const [storage, words] of [["failed", failed], ["blocked", blocked]] as const) {
+    assert.deepEqual(TURN_ALERTS_STORAGE_WORDS, { failed: failed.text, failedOn: failedOn.text, blocked: blocked.text });
+    for (const [storage, words, whileOn] of [["failed", failed, failedOn], ["blocked", blocked, blocked]] as const) {
       assert.deepEqual(line("ready", false, null, false, storage), words, `${storage}, off`);
-      assert.deepEqual(line("ready", true, null, true, storage), words, `${storage}, on`);
+      assert.deepEqual(line("ready", true, null, true, storage), whileOn, `${storage}, on (TA-B-OPUS-22)`);
       assert.deepEqual(line("ready", false, "unsaved", false, storage), words, `${storage}, after a refusal`);
       assert.deepEqual(line("blocked", false, null, false, storage), words, `${storage}, with notifications blocked`);
     }
@@ -235,6 +236,14 @@ describe("the switch's tap", () => {
     assert.equal(status().said?.text, "This browser didn't save the change. Try again.");
   });
 
+  test("a room open whose sync could not run says it did not save, never nothing (TA-B-OPUS-23)", async () => {
+    resetTurnAlertsStatusForTests();
+    const k = controller();
+    const stopped: TurnAlerts = { ...k.c, sync: () => Promise.reject(new Error("turn alerts journal unreadable")) };
+    await syncTurnAlerts("R1", undefined, stopped);
+    assert.equal(status().failure, "unsaved");
+  });
+
   test("a failed store still takes a tap off, which needs no store (TA-B-OPUS-18)", async () => {
     resetTurnAlertsStatusForTests();
     const k = controller("failed");
@@ -299,7 +308,7 @@ describe("the group's store states", async () => {
     setTurnAlertsOn(on);
     const html = draw();
     const sw = /<button[^>]*role="switch"[^>]*>/.exec(html)?.[0] ?? "";
-    return { html, sw, disabled: / disabled=""/.test(sw), checked: sw.includes('aria-checked="true"') };
+    return { html, sw, disabled: / disabled=""/.test(sw), ariaDisabled: sw.includes('aria-disabled="true"'), checked: sw.includes('aria-checked="true"') };
   };
 
   test("each state names the store's status on the switch's row, and loading shows the switch as last read, never disabled", async () => {
@@ -320,14 +329,15 @@ describe("the group's store states", async () => {
     }
   });
 
-  test("failed or blocked: the store's words ahead of the On line, disabled while off, and on it can still be tapped off", () => {
+  test("failed or blocked: the store's words ahead of the On line, disabled to the eye and to a screen reader while off yet focusable, and on it can still be tapped off", () => {
     for (const storage of ["failed", "blocked"] as const) {
       const off = at(storage, false);
-      assert.equal(off.disabled, true, `${storage}, off`);
+      // Never natively disabled, which would drop focus from the switch the person just turned off with (TA-B-OPUS-19).
+      assert.deepEqual({ disabled: off.disabled, ariaDisabled: off.ariaDisabled }, { disabled: false, ariaDisabled: true }, `${storage}, off`);
       assert.ok(off.html.includes(TURN_ALERTS_STORAGE_WORDS[storage].replaceAll("'", "&#x27;")), storage);
       const on = at(storage, true);
-      assert.deepEqual({ checked: on.checked, disabled: on.disabled }, { checked: true, disabled: false }, `${storage}, on`);
-      assert.ok(on.html.includes(TURN_ALERTS_STORAGE_WORDS[storage].replaceAll("'", "&#x27;")), `${storage}, on`);
+      assert.deepEqual({ checked: on.checked, disabled: on.disabled, ariaDisabled: on.ariaDisabled }, { checked: true, disabled: false, ariaDisabled: false }, `${storage}, on`);
+      assert.ok(on.html.includes(TURN_ALERTS_STORAGE_WORDS[storage === "failed" ? "failedOn" : storage].replaceAll("'", "&#x27;")), `${storage}, on`);
       assert.ok(!on.html.includes("On for every room"), storage);
     }
     setTurnAlertsOn(false);

@@ -153,12 +153,19 @@ export async function flipTurnAlerts(on: boolean, roomId: string, role: Role, co
   update({ busy: false, ...shownAfter(outcome) });
 }
 
-/** A player's room open, with the page's guard for an Open that waits for the store (useTurnAlerts.ts). A stop shows its words under the switch. */
+/**
+ * A player's room open, with the page's guard for an Open that waits for
+ * the store (useTurnAlerts.ts). A stop shows its words under the switch,
+ * and so does a call that could not run, as one stopped by a journal or a
+ * subscription it could not read, so a failure that keeps alerts from
+ * being stored never passes in silence (TA-B-OPUS-23).
+ */
 export async function syncTurnAlerts(roomId: string, page?: RoomPage, controller: TurnAlerts = turnAlerts()): Promise<void> {
   let outcome: Outcome;
   try {
     outcome = await controller.sync(roomId, page);
   } catch {
+    update({ failure: "unsaved" });
     return;
   }
   if (outcome.kind === "stopped") update({ failure: outcome.failure });

@@ -52,7 +52,7 @@ export function turnAlertsLine(input: { support: TurnAlertSupport; on: boolean; 
   if (support === "homeScreen") return { text: TURN_ALERTS_HOME_SCREEN, warning: false };
   if (support === "none") return { text: TURN_ALERTS_FAILURE_WORDS.none, warning: true };
   if (storage === "loading") return null;
-  if (storage !== "ready") return { text: TURN_ALERTS_STORAGE_WORDS[storage], warning: true };
+  if (storage !== "ready") return { text: TURN_ALERTS_STORAGE_WORDS[storage === "failed" && on ? "failedOn" : storage], warning: true };
   if (failure) return { text: TURN_ALERTS_FAILURE_WORDS[failure], warning: true };
   // Blocked since it was turned on, or before any tap: the same words a refused tap gets.
   if (support === "blocked") return { text: TURN_ALERTS_FAILURE_WORDS.blocked, warning: true };
@@ -70,9 +70,10 @@ export function turnAlertsLine(input: { support: TurnAlertSupport; on: boolean; 
  * past 200 ms (TURNALERTB-SOL-14). Focus stays on the switch throughout,
  * since it never unmounts or disables while busy or loading.
  *
- * A failed or blocked store turns nothing on, so the switch is disabled
- * while off. While on it still turns off, which needs no store
- * (TA-B-OPUS-18). `data-turn-alerts-storage` names the store's status for
+ * A failed or blocked store turns nothing on, so the switch reads as
+ * disabled while off, yet keeps focus, since the Off that put it there
+ * came from the switch itself (TA-B-OPUS-19). While on it still turns off,
+ * which needs no store (TA-B-OPUS-18). `data-turn-alerts-storage` names the store's status for
  * the e2e, which taps only once it is ready.
  */
 export function TurnAlertsGroup(props: { fold: GroupFold }) {
@@ -107,7 +108,9 @@ export function TurnAlertsGroup(props: { fold: GroupFold }) {
             </>
           }
           checked={checked}
-          disabled={!alerts || ((storage === "failed" || storage === "blocked") && !checked)}
+          disabled={!alerts}
+          // A store that cannot take an On: the switch keeps focus after the Off it can still take (TA-B-OPUS-19).
+          ariaDisabled={(storage === "failed" || storage === "blocked") && !checked}
           busy={slow}
           onChange={(next) => void flipTurnAlerts(next, roomId, role)}
         />

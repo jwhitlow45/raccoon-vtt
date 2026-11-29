@@ -26,8 +26,8 @@ export type SharedStore = {
   evict(): void;
   /** Transactions begun and not yet run. */
   pending(): number;
-  /** The next `count` transactions to run, in any tab, abort as WebKit's lost connection does. */
-  failNext(count?: number): void;
+  /** The next `count` transactions to run, in any tab, after `skip` that run as usual, abort as WebKit's lost connection does. */
+  failNext(count?: number, skip?: number): void;
   /** Every transaction aborts and every open errors until `heal()`, as a browser whose storage stopped answering. */
   breakAll(): void;
   heal(): void;
@@ -45,6 +45,7 @@ export function sharedStore(step: () => Promise<void> = () => Promise.resolve())
   const queue: Job[] = [];
   const connections = new Set<{ fire(): void }>();
   let failing = 0;
+  let skipping = 0;
   let broken = false;
   let running = false;
   const pump = async () => {
@@ -103,7 +104,8 @@ export function sharedStore(step: () => Promise<void> = () => Promise.resolve())
         queue.push({
           life,
           run: () => {
-            if (handle.closed || broken || failing > 0) {
+            if (!handle.closed && !broken && failing > 0 && skipping > 0) skipping -= 1;
+            else if (handle.closed || broken || failing > 0) {
               if (!handle.closed && !broken) failing -= 1;
               tx.error = lostConnection();
               tx.onabort?.call(tx, {});
@@ -166,8 +168,9 @@ export function sharedStore(step: () => Promise<void> = () => Promise.resolve())
       }
     },
     pending: () => queue.length,
-    failNext(count = 1) {
+    failNext(count = 1, skip = 0) {
       failing += count;
+      skipping = skip;
     },
     breakAll() {
       broken = true;

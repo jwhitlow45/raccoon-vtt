@@ -484,6 +484,46 @@ describe("raccoon-vtt: turn alerts", { timeout: 600_000 }, () => {
     }
   });
 
+  test("ta-9b. with IndexedDB refused in a page, the switch reads on over the subscription made before, a tap turns it off with no request, and focus stays on the switch, which then takes no tap (TA-B-OPUS-18, 19)", async () => {
+    const page = await patContext.newPage();
+    const watch = new ConsoleWatch("pat page with no IndexedDB");
+    watch.attach(page);
+    try {
+      // Every open errors in this page, as in a browser that keeps no site data, so the store is blocked.
+      await page.addInitScript(() => {
+        const idb = (globalThis as unknown as { indexedDB: { open: (...args: unknown[]) => unknown } }).indexedDB;
+        idb.open = () => {
+          const req: { onerror?: () => void } = {};
+          setTimeout(() => req.onerror?.(), 0);
+          return req;
+        };
+      });
+      const requests: string[] = [];
+      page.on("request", (req) => {
+        if (req.url().includes("/turn-alerts")) requests.push(`${req.method()} ${req.url()}`);
+      });
+      await page.goto(`${server.origin}/r/${run.roomId}`);
+      await page.getByRole("status", { name: "Connected" }).first().waitFor();
+      const menu = await openDevice(page);
+      await menu.locator('[data-turn-alerts-storage="blocked"]').waitFor({ state: "attached" });
+      const sw = turnSwitch(menu);
+      await waitFor("the switch on over the subscription the browser holds", async () => ((await sw.getAttribute("aria-checked")) === "true" ? true : null));
+      await sw.focus();
+      await page.keyboard.press("Space");
+      await waitFor("the switch off", async () => ((await sw.getAttribute("aria-checked")) === "false" ? true : null));
+      await waitFor("unsubscribed", async () => ((await page.evaluate(() => localStorage.getItem("e2e.pushSub"))) === null ? true : null));
+      assert.equal(await sw.getAttribute("aria-disabled"), "true");
+      assert.equal(await sw.evaluate((el) => el === (el as unknown as { ownerDocument: { activeElement: unknown } }).ownerDocument.activeElement), true, "focus stays on the switch");
+      await page.keyboard.press("Space");
+      assert.equal(await sw.getAttribute("aria-checked"), "false", "an aria-disabled switch takes no tap");
+      assert.deepEqual(requests, [], "the Off sends nothing: every row dies at its 410");
+      await shots.take(page, "ta-9b-no-indexeddb-off");
+      assert.deepEqual(watch.errors, []);
+    } finally {
+      await page.close();
+    }
+  });
+
   test("ta-10. the server's switch off: the group hides, the routes answer 404, and Pat's next page, Home here, drops the subscription and the worker (LP65-OFF-3)", async () => {
     // Both pages lose their sockets while the server restarts.
     dmConsole.expectSocketFailures = true;

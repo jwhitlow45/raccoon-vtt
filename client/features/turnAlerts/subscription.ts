@@ -155,6 +155,7 @@ export type TurnAlertsDeps = {
 export type JournalEntry = { id: string; kind: "leave"; roomId: string } | { id: string; kind: "off" };
 
 export type Journal = {
+  /** Throws where the journal cannot be read: an entry another tab added may be there, which is not the same as none (TURNALERTB-SOL-16). */
   load(): JournalEntry[];
   add(entry: JournalEntry): void;
   remove(ids: readonly string[]): void;
@@ -398,7 +399,9 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
    * Unsubscribes what the browser holds, forgetting the endpoint once it is
    * gone. A failure leaves it for the next sync, which finds it again. The
    * worker can renew the subscription while the page drops the old one, so
-   * it looks again after each.
+   * it looks again after each. True where one was there, or may be: a
+   * lookup that failed counts as one, so the caller's DELETE goes anyway,
+   * which the server's order makes safe (D-261129-462).
    */
   async function unsubscribe(reg: PushRegistration | null): Promise<boolean> {
     if (!reg) return false;
@@ -408,7 +411,7 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
       try {
         sub = await reg.subscription();
       } catch {
-        return found;
+        return true;
       }
       if (!sub) return found;
       found = true;
@@ -429,6 +432,17 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
     } catch {
       return null;
     }
+  }
+
+  /** Unsubscribes, as `unsubscribe` does, with a registration lookup that failed counted as a subscription that may be there. */
+  async function dropSubscription(): Promise<boolean> {
+    let reg: PushRegistration | null;
+    try {
+      reg = await platform.registration();
+    } catch {
+      return true;
+    }
+    return unsubscribe(reg);
   }
 
   /** What a subscribe left: the endpoint a key change dropped, and whether a subscribe made the one returned. */
@@ -536,7 +550,11 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
     for (const other of listedRooms(await store.read())) {
       // Read again before each, so a room left meanwhile is not stored. One that fails is tried again at the next room open.
       const s = await store.read();
-      if (other !== roomId && isListed(s, other) && s.rooms.get(other)?.row !== endpoint) await putRoom(other, { endpoint, keys }).catch(() => undefined);
+      // A route failure is that room's alone, but a store that failed or was replaced stops every PUT after it.
+      if (other !== roomId && isListed(s, other) && s.rooms.get(other)?.row !== endpoint)
+        await putRoom(other, { endpoint, keys }).catch((err: unknown) => {
+          if (err instanceof StoreUnavailable || err instanceof StoreLost) throw err;
+        });
     }
   }
 
@@ -651,11 +669,14 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
    */
   let chain: Promise<unknown> = Promise.resolve();
   /**
-   * `sends` says whether the work may send a request. A revoke or journal
-   * commit that fails stops such work, since no request may go before the
-   * revoke, and lets work that sends nothing, as an Off with no store, go on.
+   * `adds` says whether the work may add alerts: a subscribe, a PUT, or a
+   * guard such as `fresh` cleared. A revoke or journal commit that fails
+   * stops such work before it sends (D-261129-461). Work that only removes
+   * alerts, an Off, a Leave or the drop at a server's switch off, goes on,
+   * since its DELETEs are safe under the server's order and a removal must
+   * not wait on a failure.
    */
-  function serial(work: () => Promise<Outcome>, sends: () => boolean | Promise<boolean> = () => true, start?: () => void): Promise<Outcome> {
+  function serial(work: () => Promise<Outcome>, adds: () => boolean | Promise<boolean> = () => true, start?: () => void): Promise<Outcome> {
     const run = chain.then(() =>
       exclusive(async () => {
         start?.();
@@ -665,7 +686,7 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
             await revokeUnknown();
             await commitJournal();
           } catch (err) {
-            if (err instanceof StoreLost || (await sends())) throw err;
+            if (err instanceof StoreLost || (await adds())) throw err;
           }
           return await work();
         } catch (err) {
@@ -694,12 +715,13 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
     const s = await store.read();
     callStore = s.id;
     if (!s.fresh) return;
-    const reg = await registration();
+    // A lookup that fails is not absence: it stops the call with the store still fresh, so nothing is sent until the revoke can look (TURNALERTB-SOL-13).
+    const reg = await platform.registration();
     const knows = (endpoint: string) => s.endpoint.stored === endpoint || s.endpoint.adopted === endpoint || s.dropped.includes(endpoint);
     // The worker can renew the subscription while the page drops it, so the page looks again after each, a few times at most.
     let revoked = false;
     for (let tries = 0; ; tries++) {
-      const held = (await reg?.subscription().catch(() => null)) ?? null;
+      const held = (await reg?.subscription()) ?? null;
       if (!held || knows(held.endpoint)) break;
       // Still there after three: the store stays fresh, and the call sends nothing, so the next call tries again.
       if (tries >= 3) throw new Error("turn alerts revoke did not take");
@@ -723,11 +745,21 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
   /**
    * Each journaled Leave and Off becomes a new record the moment the store
    * works (TA-B-OPUS-17), so it is newer than anything committed before it,
-   * the privacy direction. Then the left rooms' DELETEs go.
+   * the privacy direction. Then the left rooms' DELETEs go. Where it cannot
+   * commit, the entries stay, a journaled Off still drops the subscription
+   * here, and the call stops before anything that adds alerts, since a
+   * subscribe or PUT would undo the Off or Leave still waiting
+   * (TURNALERTB-SEC-06).
    */
   async function commitJournal(): Promise<void> {
+    // A journal that cannot be read may hold another tab's Off: the call stops before it adds alerts, and removing work goes on.
     const entries = journal.load();
-    if (entries.length === 0 || store.status() !== "ready") return;
+    if (entries.length === 0) return;
+    const pending = async (err: unknown): Promise<never> => {
+      if (entries.some((e) => e.kind === "off")) await dropWithoutStore();
+      throw err;
+    };
+    if (store.status() !== "ready") return pending(new StoreUnavailable(store.status()));
     try {
       await act(
         (s) => {
@@ -738,12 +770,11 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
         },
         entries.some((e) => e.kind === "off") ? "switch" : "room",
       );
-    } catch {
-      // Kept for the next try.
-      return;
+    } catch (err) {
+      return pending(err);
     }
     journal.remove(entries.map((e) => e.id));
-    if (entries.some((e) => e.kind === "off")) await unsubscribe(await registration());
+    if (entries.some((e) => e.kind === "off")) await dropSubscription();
     for (const entry of entries) {
       if (entry.kind !== "leave") continue;
       const s = await store.read();
@@ -751,12 +782,21 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
     }
   }
 
+  /** Whether the journal holds entries, or may: one that cannot be read counts, so the page keeps trying to commit it. */
+  function journalPending(): boolean {
+    try {
+      return journal.load().length > 0;
+    } catch {
+      return true;
+    }
+  }
+
   /** While the journal holds entries, the store is tried again every JOURNAL_RETRY_MS, so they commit without waiting for an action. */
   let ticking: (() => void) | null = null;
   function keepTrying(): void {
-    if (ticking || !deps.every || journal.load().length === 0) return;
+    if (ticking || !deps.every || !journalPending()) return;
     ticking = deps.every(JOURNAL_RETRY_MS, () => {
-      if (journal.load().length === 0) {
+      if (!journalPending()) {
         ticking?.();
         ticking = null;
         return;
@@ -784,13 +824,18 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
     keepTrying();
     wake();
     setting.set(false);
+    await dropWithoutStore();
+    return { kind: "off" };
+  }
+
+  /** The browser's subscription goes with no store and no request. One that will not go is tried again at the next call, while the Off waits in the journal. */
+  async function dropWithoutStore(): Promise<void> {
     const reg = await registration();
     for (let tries = 0; reg && tries < 3; tries++) {
       const sub = await reg.subscription().catch(() => null);
       if (!sub) break;
       if (!(await sub.unsubscribe().catch(() => false))) break;
     }
-    return { kind: "off" };
   }
 
   async function on(roomId: string, role: Role, granted: "default" | "granted" | "denied", tap: Tap): Promise<Outcome> {
@@ -876,7 +921,12 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
    */
   async function mayHoldRow(s: IntentState, roomId: string): Promise<boolean> {
     if (s.endpoint.stored !== null || s.endpoint.adopted !== null || (s.rooms.get(roomId)?.row ?? null) !== null) return true;
-    return (await (await registration())?.subscription()) != null;
+    // A lookup that failed is not absence: the device may hold a row, so the DELETE goes (D-261129-462).
+    try {
+      return (await (await platform.registration())?.subscription()) != null;
+    } catch {
+      return true;
+    }
   }
 
   /** The server owner turned the switch off: each device drops its subscription and the worker at its next visit (4.8). */
@@ -911,7 +961,7 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
     for (const id of unwanted(s)) await remove(id);
     if (!s.switch?.on) {
       // With no tap ever there is nothing to drop: a fresh store's unknown subscription went before this call (revokeUnknown).
-      if (s.switch !== null && (await unsubscribe(await registration())) && roomId !== null) await remove(roomId);
+      if (s.switch !== null && (await dropSubscription()) && roomId !== null) await remove(roomId);
       return { kind: "synced" };
     }
     if (!s.switch.done) {
@@ -924,7 +974,7 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
       const tap = s.switch.tap;
       if (!deps.tapLocks || !(await deps.tapLocks.free(tap))) return { kind: "synced" };
       await tapEnded(tap);
-      if ((await unsubscribe(await registration())) && roomId !== null) await remove(roomId);
+      if ((await dropSubscription()) && roomId !== null) await remove(roomId);
       return { kind: "synced" };
     }
     // Blocked since it was turned on: the group says so, and nothing can renew until it is allowed again.
@@ -980,7 +1030,7 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
   const firstRead = () => {
     readOnce = true;
     void read().catch(() => undefined);
-    if (journal.load().length > 0) void serial(async () => ({ kind: "synced" })).catch(() => undefined);
+    if (journalPending()) void serial(async () => ({ kind: "synced" })).catch(() => undefined);
   };
   store.watch((now) => {
     if (now !== "ready") return;
@@ -1037,9 +1087,15 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
           return { kind: "refused", failure: "unsaved" };
         });
       // The prompt is answered before the lock is taken, so other tabs do not wait on it (TA-B-OPUS-07).
+      /** A call stopped before its work, as by a journal that cannot commit or a revoke that cannot look, says so on the switch rather than in silence. */
+      const shown = (run: Promise<Outcome>) =>
+        run.catch((): Outcome => {
+          letGo(id);
+          return { kind: "refused", failure: "unsaved" };
+        });
       return permission.then(
-        (granted) => serial(go(granted)),
-        () => serial(go("denied")),
+        (granted) => shown(serial(go(granted))),
+        () => shown(serial(go("denied"))),
       );
     },
     turnOff(roomId, role) {
@@ -1067,7 +1123,7 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
       );
       return serial(
         () => tapped.then((saved) => (saved ? off(roomId, role, { id, on: false }) : offWithoutStore(id))),
-        () => tapped,
+        () => false,
       );
     },
     sync(roomId, page) {
@@ -1098,7 +1154,8 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
       })();
     },
     dropIfOff() {
-      return serial(dropIfOff);
+      // Only drops, so a journal or revoke that cannot run never stops it.
+      return serial(dropIfOff, () => false);
     },
     async forget(roomId) {
       /*
@@ -1114,11 +1171,14 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
       if (store.status() !== "ready") return journalLeave(roomId);
       const left = act((s) => leaveRoom(s, roomId), "room", true);
       if (!(await left.then(() => true, () => false))) return journalLeave(roomId);
-      await serial(async () => {
-        const s = await store.read();
-        if (!isListed(s, roomId) && (await mayHoldRow(s, roomId))) await remove(roomId);
-        return { kind: "off" };
-      }).catch(() => undefined);
+      await serial(
+        async () => {
+          const s = await store.read();
+          if (!isListed(s, roomId) && (await mayHoldRow(s, roomId))) await remove(roomId);
+          return { kind: "off" };
+        },
+        () => false,
+      ).catch(() => undefined);
       return "saved";
     },
     reconcile() {

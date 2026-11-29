@@ -34,9 +34,14 @@ export const TURN_ALERTS_FAILURE_WORDS: Readonly<Record<TurnAlertsFailure, strin
   unsaved: "This browser didn't save the change. Try again.",
 };
 
-/** The line under the switch while the store is not usable (store.ts), in the warning color, ahead of the On line. */
-export const TURN_ALERTS_STORAGE_WORDS: Readonly<Record<Exclude<StoreStatus, "loading" | "ready">, string>> = {
-  failed: "This page can't reach this browser's site data, so alerts stay as they were. Reload the page to turn them on.",
+/**
+ * The line under the switch while the store is not usable (store.ts), in
+ * the warning color, ahead of the On line. A failed store's line says, while
+ * the switch reads on, that the Off still works (TA-B-OPUS-22).
+ */
+export const TURN_ALERTS_STORAGE_WORDS: Readonly<Record<Exclude<StoreStatus, "loading" | "ready"> | "failedOn", string>> = {
+  failed: "This page can't reach this browser's site data. Reload the page to turn alerts on.",
+  failedOn: "This page can't reach this browser's site data. You can still turn alerts off. Reload the page to change anything else.",
   blocked: "Turn alerts need this browser to keep site data for RaccoonVTT, which some private windows don't. Allow site data in the browser's settings, then reload the page.",
 };
 

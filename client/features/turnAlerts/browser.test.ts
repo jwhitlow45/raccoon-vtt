@@ -57,16 +57,27 @@ test("the server's 409 for an older store epoch answers epoch, carrying the sess
 /** localStorage as the journal uses it, which a test can make throw, as a private mode's full or refused storage does. */
 function fakeStorage() {
   const items = new Map<string, string>();
-  const state = { throws: false };
+  /** `between` runs once, at the next write, before it lands, as another tab's write landing between this tab's read and its write. */
+  const state = { throws: false, between: null as (() => void) | null };
   const guard = () => {
     if (state.throws) throw new DOMException("The quota has been exceeded.", "QuotaExceededError");
+  };
+  const interleave = () => {
+    const run = state.between;
+    state.between = null;
+    run?.();
   };
   return {
     items,
     state,
     getItem: (key: string) => (guard(), items.get(key) ?? null),
-    setItem: (key: string, value: string) => (guard(), void items.set(key, value)),
-    removeItem: (key: string) => (guard(), void items.delete(key)),
+    setItem: (key: string, value: string) => (guard(), interleave(), void items.set(key, value)),
+    removeItem: (key: string) => (guard(), interleave(), void items.delete(key)),
+    key: (i: number) => (guard(), [...items.keys()][i] ?? null),
+    get length() {
+      guard();
+      return items.size;
+    },
   };
 }
 
@@ -86,9 +97,37 @@ test("the journal's entries round-trip through storage, so another tab's journal
   assert.deepEqual(storageJournal(storage).load(), [leave("l1", "ROOM0001"), leave("l2", "ROOM0002")]);
   b.remove(["l1", "l2"]);
   assert.equal(storage.items.size, 0, "an empty journal leaves nothing in storage");
-  // What another tab wrote and what does not parse are both read safely.
-  storage.items.set("raccoon.turnAlerts.journal", "not json");
+  // What does not parse, and a key that is not the entry's own, are both read safely.
+  storage.items.set("raccoon.turnAlerts.journal.bad", "not json");
+  storage.items.set("raccoon.turnAlerts.journal.x", JSON.stringify(leave("y", "ROOM0003")));
   assert.deepEqual(storageJournal(storage).load(), []);
+});
+
+/*
+ * Two tabs' journals over one localStorage, where another tab's write lands
+ * between this tab's read and its own write (TURNALERTB-SOL-15, SEC-05): no
+ * write may drop an entry it did not commit.
+ */
+test("two tabs' journals adding at once keep both entries", async () => {
+  const { storageJournal } = await import("./browser.ts");
+  const storage = fakeStorage();
+  const a = storageJournal(storage);
+  const b = storageJournal(storage);
+  storage.state.between = () => b.add(leave("l2", "ROOM0002"));
+  a.add(leave("l1", "ROOM0001"));
+  const fresh = storageJournal(storage).load().map((e) => e.id).sort();
+  assert.deepEqual(fresh, ["l1", "l2"]);
+});
+
+test("an entry another tab adds while this tab removes what it committed is kept", async () => {
+  const { storageJournal } = await import("./browser.ts");
+  const storage = fakeStorage();
+  const a = storageJournal(storage);
+  const b = storageJournal(storage);
+  a.add(leave("l1", "ROOM0001"));
+  storage.state.between = () => b.add(leave("l2", "ROOM0002"));
+  a.remove(["l1"]);
+  assert.deepEqual(storageJournal(storage).load(), [leave("l2", "ROOM0002")]);
 });
 
 test("an entry another tab's journal committed and removed does not come back from this tab's own copy, so it is never committed twice", async () => {
@@ -102,13 +141,16 @@ test("an entry another tab's journal committed and removed does not come back fr
   assert.deepEqual(failedTab.load(), [], "the Off was committed by the healthy tab, and a second commit would undo an On made since");
 });
 
-test("a storage that throws keeps the journal's entries in this page's memory, and remove still takes them", async () => {
+test("a storage that throws keeps the journal's entries in this page's memory and says the journal cannot be read, and remove still takes them", async () => {
   const { storageJournal } = await import("./browser.ts");
   const storage = fakeStorage();
   storage.state.throws = true;
   const journal = storageJournal(storage);
   journal.add(leave("l1", "ROOM0001"));
   journal.add({ id: "o1", kind: "off" });
+  // Another tab's entries may be there, so unreadable is never read as none (TURNALERTB-SOL-16).
+  assert.throws(() => journal.load());
+  storage.state.throws = false;
   assert.deepEqual(journal.load(), [leave("l1", "ROOM0001"), { id: "o1", kind: "off" }]);
   journal.remove(["l1"]);
   assert.deepEqual(journal.load(), [{ id: "o1", kind: "off" }]);
