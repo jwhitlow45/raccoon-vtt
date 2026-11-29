@@ -55,10 +55,11 @@ export function joinRefusal(err: unknown, fromLink = false): JoinRefusal {
   if (err.status === 401 || err.status === 403) {
     return { ...refused(fromLink ? LINK_REFUSED : "That password is not right."), wrongPassword: true };
   }
-  // The same code answers the wrong-password limit, the 30 joins an hour
-  // limit and the route's own request limit, so the words must be true for
-  // all three. A right password can land here too.
-  if (err.status === 429) return refused(`Too many tries from here. Wait ${minutes(err.retryAfterMs)} and try again.`);
+  // The same code answers four limits: wrong passwords, 30 joins an hour
+  // from one address, 60 joins an hour in the room from any address, and the
+  // route's own request limit. The words must be true for all four, so they
+  // name no address and no password, which a right one can meet too.
+  if (err.status === 429) return refused(`Too many tries. Wait ${minutes(err.retryAfterMs)} and try again.`);
   return refused(err.message);
 }
 

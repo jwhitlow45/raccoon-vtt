@@ -51,7 +51,7 @@ describe("a refused password step", () => {
   test("the per-IP backoff says how long to wait, and a full hash queue is not blamed on the password", () => {
     assert.equal(
       joinRefusal(new ApiError(429, "Limited.", "rate_limited", 90_000)).error,
-      "Too many tries from here. Wait 2 minutes and try again.",
+      "Too many tries. Wait 2 minutes and try again.",
     );
     assert.equal(joinRefusal(new ApiError(429, "Busy.", "busy", 2_000)).error, "The server is busy. Try again in a moment.");
   });
@@ -59,7 +59,7 @@ describe("a refused password step", () => {
   test("a 429 does not blame the password, since the join limit and the route limit send it too", () => {
     const text = joinRefusal(new ApiError(429, "Limited.", "rate_limited", null)).error ?? "";
     assert.ok(!/wrong|password/i.test(text), text);
-    assert.equal(text, "Too many tries from here. Wait a few minutes and try again.");
+    assert.equal(text, "Too many tries. Wait a few minutes and try again.");
   });
 
   test("a network failure passes its own message through", () => {
