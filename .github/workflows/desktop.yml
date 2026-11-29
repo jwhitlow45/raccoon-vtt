@@ -341,7 +341,9 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm exec tsc --noEmit -p desktop/tsconfig.electron.json
       # The whole suite on Linux. Elsewhere scripts/ and e2e/ are left out:
-      # their unit tests check Linux CI tooling and start sh, docker or git.
+      # their unit tests check Linux CI tooling and start sh or docker.
+      # core/'s tests stay in, as core/sync.test.ts needs only git, which
+      # every runner has.
       # The app's own suites only report on Windows (D-261114-034).
       - name: Unit tests
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
