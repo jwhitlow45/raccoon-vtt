@@ -403,6 +403,22 @@ test("turn alerts are off until a tap turns them on, kept as on or off, and anyt
   assert.equal(stored.get("raccoon.turnAlerts"), "off");
 });
 
+test("a storage event for turn alerts that reaches a page after its own later write lands on what storage holds now, not the event's older value", async () => {
+  reset({ writes: true, reads: true });
+  const events = new EventTarget();
+  Object.assign(globalThis, { window: events });
+  try {
+    const a = await loadPage();
+    a.setTurnAlertsOn(false);
+    assert.equal(a.turnAlertsOn(), false);
+    // Another tab wrote on before this page wrote off, and its event arrives only now.
+    events.dispatchEvent(Object.assign(new Event("storage"), { key: "raccoon.turnAlerts", newValue: "on" }));
+    assert.equal(a.turnAlertsOn(), false);
+  } finally {
+    delete (globalThis as { window?: unknown }).window;
+  }
+});
+
 /*
  * The switch is the device's, so a page follows another tab's change of it,
  * and the work that changes the browser's one subscription reads it from

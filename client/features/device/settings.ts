@@ -465,7 +465,8 @@ function followOtherWindows(): void {
   window.addEventListener("storage", (event) => {
     if (event.key === ROOM_SOUND_KEY || event.key === null) roomSoundSetting.adopt(event.key === null ? null : event.newValue);
     if (event.key === SOUND_MIX_KEY || event.key === null) soundMixSetting.adopt(event.key === null ? null : event.newValue);
-    if (event.key === TURN_ALERTS_KEY || event.key === null) turnAlertsSetting.adopt(event.key === null ? null : event.newValue);
+    // What storage holds now, not the event's value: an event queued before this page's own write would bring back the older display.
+    if (event.key === TURN_ALERTS_KEY || event.key === null) turnAlertsSetting.adopt(event.key === null ? null : read(TURN_ALERTS_KEY));
   });
 }
 
