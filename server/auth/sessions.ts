@@ -247,9 +247,13 @@ export class SessionStore {
     return { id: found.askId, token, slide: false, touch: false, noUserAgent: false, adopted: true };
   }
 
-  /** The request's session, or a new one inserted with `q`. */
+  /**
+   * The request's session, or a new one inserted with `q`. The lookup goes
+   * through `q` too: inside a transaction, a lookup on the pool would wait
+   * for a second connection while this one is held.
+   */
   async ensure(q: Queryable, req: FastifyRequest): Promise<{ row: SessionRow; created: boolean }> {
-    const row = await this.lookup(req);
+    const row = await this.lookup(req, q);
     return row ? { row, created: false } : { row: await this.create(q, req), created: true };
   }
 

@@ -92,6 +92,27 @@ describe("session lookups", () => {
     assert.equal(await store.lookup(request("nope")), null);
     assert.equal(queries, 3);
   });
+
+  test("ensure looks the session up on the transaction it is given, never on the pool", async () => {
+    const pool = {
+      query: async () => {
+        throw new Error("the pool was asked while a transaction held its connection");
+      },
+    };
+    const store = new SessionStore(pool as never, { name: "rvtt", secure: false }, () => 0);
+    const looked: string[] = [];
+    const tx = {
+      query: async (text: string) => {
+        looked.push(text);
+        return { rows: [{ id: "s1", slide: false, touch: false, no_ua: false }] };
+      },
+    };
+    const request = { cookies: { rvtt: randomToken() } } as unknown as FastifyRequest;
+    const ensured = await store.ensure(tx as never, request);
+    assert.deepEqual({ id: ensured.row.id, created: ensured.created }, { id: "s1", created: false });
+    assert.equal(looked.length, 1);
+    assert.match(looked[0] ?? "", /from sessions where token_hash = \$1/);
+  });
 });
 
 
