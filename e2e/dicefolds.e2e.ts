@@ -434,7 +434,7 @@ describe("raccoon-vtt dice folds", { timeout: 300_000 }, () => {
     assert.equal(await fold(options, "Saves and checks").getAttribute("aria-expanded"), "false");
     await ask(uuidv7(), { characterId: run.thornChar }, "dex");
     await waitFor("Saves and checks opened by the ask", async () => ((await fold(options, "Saves and checks").getAttribute("aria-expanded")) === "true" ? true : null));
-    await options.getByRole("button", { name: /^Dexterity save, answers the DM's request/ }).waitFor();
+    await options.getByRole("button", { name: /^DEX [^,]*, Dexterity save, answers the DM's request/ }).waitFor();
     await shots.take(pat, "df-5-pat-390-ask-opens");
     const before = await storedFolds(pat);
     assert.equal(before["pc.saves"], undefined, "an opening by the app is never stored");
@@ -451,7 +451,7 @@ describe("raccoon-vtt dice folds", { timeout: 300_000 }, () => {
     await ask(uuidv7(), { tokenId: run.sildar.id }, "wis");
     await pick(options, "Sildar");
     assert.equal(await fold(options, "Saves and checks").getAttribute("aria-expanded"), "true", "the NPC's Saves and checks opened");
-    await options.getByRole("button", { name: /^Wisdom save, answers the DM's request/ }).waitFor();
+    await options.getByRole("button", { name: /^WIS [^,]*, Wisdom save, answers the DM's request/ }).waitFor();
     await pick(options, "Wolf");
     assert.equal(await fold(options, "Saves and checks").getAttribute("aria-expanded"), "false", "the wolf's, a companion's, did not");
     assert.deepEqual(await storedFolds(pat), { "pc.skills": false, "pc.saves": false }, "only Pat's own taps are stored");
@@ -463,8 +463,8 @@ describe("raccoon-vtt dice folds", { timeout: 300_000 }, () => {
     const options = dice.locator("[data-roll-options]");
     // A roll first, so the sticky line shows, then the sheet scrolled to its foot and closed.
     await fold(options, "Actions").waitFor();
-    await options.getByRole("button", { name: /^Longsword/ }).first().tap();
-    await dice.locator("[data-dice-last]").getByRole("button", { name: "Show this roll in Recent rolls" }).waitFor();
+    await options.getByRole("button", { name: /^Attack, Longsword/ }).first().tap();
+    await dice.locator("[data-dice-last] [data-dice-open]").waitFor();
     await toFoot(dice.locator("[data-roll-options]"));
     await closeDiceSheet(pat);
     await tapCell(pat, patSocket.state!.scenes[run.sceneId]!.bounds, run.thorn);
@@ -482,8 +482,8 @@ describe("raccoon-vtt dice folds", { timeout: 300_000 }, () => {
     const options = panel.locator("[data-roll-options]");
     await options.getByRole("region", { name: "Rolls for Goblin" }).waitFor();
     // A roll first, so the sticky line shows, then the panel scrolled to its foot, still open.
-    await options.getByRole("button", { name: /^Scimitar/ }).first().click();
-    await panel.locator("[data-dice-last]").getByRole("button", { name: "Show this roll in Recent rolls" }).waitFor();
+    await options.getByRole("button", { name: /^Attack, Scimitar/ }).first().click();
+    await panel.locator("[data-dice-last] [data-dice-open]").waitFor();
     await toFoot(options);
     const bar = dm.getByRole("dialog", { name: "Goblin actions" });
     if (!(await bar.isVisible())) await tapCell(dm, dmSocket.state!.scenes[run.sceneId]!.bounds, run.goblin);
@@ -685,7 +685,7 @@ describe("raccoon-vtt dice folds", { timeout: 300_000 }, () => {
     const options = dice.locator("[data-roll-options]");
     await pick(options, "Thorn");
     if ((await fold(options, "Saves and checks").getAttribute("aria-expanded")) === "false") await fold(options, "Saves and checks").tap();
-    const save = options.getByRole("button", { name: /^Wisdom save/ });
+    const save = options.getByRole("button", { name: /^WIS [^,]*, Wisdom save/ });
     const menu = await keyMenu(pat, save, /^Roll options for Wisdom save, proficient$/);
     const sent = patDiceCount();
     const id = uuidv7();
@@ -693,7 +693,7 @@ describe("raccoon-vtt dice folds", { timeout: 300_000 }, () => {
     await menu.waitFor({ state: "detached" });
     await sleep(600);
     assert.equal(patDiceCount(), sent, "the route change sent no roll");
-    assert.match(await focusedOn(pat), /^button Wisdom save, proficient, answers the DM's request.* \(in Dice\)$/, "focus stays on the save");
+    assert.match(await focusedOn(pat), /^button WIS [^,]*, Wisdom save, proficient, answers the DM's request.* \(in Dice\)$/, "focus stays on the save");
     const answer = await keyMenu(pat, save, /^Roll options for Wisdom save, proficient, answers the DM's request/);
     assert.equal(await answer.getByRole("menuitem", { name: "Roll secretly" }).getAttribute("aria-disabled"), "true");
     await answer.getByRole("menuitem", { name: "Roll with Advantage" }).tap();
@@ -702,7 +702,7 @@ describe("raccoon-vtt dice folds", { timeout: 300_000 }, () => {
 
   test("dpf1-f2. an attack's menu closes with nothing sent as the DM changes its bonus, and the next one sends the new bonus", async () => {
     const options = (await openDiceSheet(pat)).locator("[data-roll-options]");
-    const attack = options.getByRole("button", { name: "Longsword", exact: true });
+    const attack = options.getByRole("button", { name: /^Attack, Longsword$/ });
     const menu = await keyMenu(pat, attack, /^Roll options for Longsword$/);
     const sent = patDiceCount();
     const rolls = THORN_STATS.rolls.map((r) => (r.id === "ls" ? { ...r, attack: { prof: true, bonus: 2 } } : r));
@@ -725,7 +725,7 @@ describe("raccoon-vtt dice folds", { timeout: 300_000 }, () => {
     const skills = fold(options, "Skills");
     const was = await skills.getAttribute("aria-expanded");
     if (was === "false") await skills.tap();
-    const athletics = options.getByRole("button", { name: /^Athletics check/ });
+    const athletics = options.getByRole("button", { name: /^Athletics [^,]*, Athletics check/ });
     await athletics.evaluate((el) => (el as unknown as { scrollIntoView(o: object): void }).scrollIntoView({ block: "center" }));
     await sleep(300);
     await athletics.click({ button: "right" });

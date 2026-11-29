@@ -4,6 +4,7 @@ import { Button, type ButtonVariant } from "../../components/Button.tsx";
 import { Chip } from "../../components/Chip.tsx";
 import { Input } from "../../components/Field.tsx";
 import { theme } from "../../lib/theme.ts";
+import { ADV_NAME, DIS_NAME } from "../dice/modeNames.ts";
 import { useRoomActions, useRoomStore } from "../../state/view.ts";
 import { logSeq, remembered, useOptionStore } from "../dice/optionState.ts";
 import { sendRoll, useRollSender, type TaggedOp } from "../dice/send.ts";
@@ -102,10 +103,10 @@ export function useTypedRoll(typing: boolean, waits: string | null, blocked: str
 export function CardChips(props: { chip: CardChip; onChange(chip: CardChip): void; name: string; bonus?: ReactNode }) {
   return (
     <div role="group" aria-label={`For ${props.name}'s roll`} style={{ display: "flex", gap: theme.space(1), flexWrap: "wrap" }}>
-      <Chip pressed={props.chip === "adv"} aria-label="Advantage" onClick={() => props.onChange(pressChip(props.chip, "adv"))}>
+      <Chip pressed={props.chip === "adv"} aria-label={ADV_NAME} onClick={() => props.onChange(pressChip(props.chip, "adv"))}>
         Adv
       </Chip>
-      <Chip pressed={props.chip === "dis"} aria-label="Disadvantage" onClick={() => props.onChange(pressChip(props.chip, "dis"))}>
+      <Chip pressed={props.chip === "dis"} aria-label={DIS_NAME} onClick={() => props.onChange(pressChip(props.chip, "dis"))}>
         Dis
       </Chip>
       {props.bonus}

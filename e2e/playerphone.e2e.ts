@@ -1948,7 +1948,7 @@ describe("raccoon-vtt player on a phone after the design pass", { timeout: 240_0
         return line.data?.type === "dice" ? line.data.rolls.reduce((n, r) => n + r.total, 0) : 0;
       };
       await card.getByRole("button", { name: "Show Thorn's turn" }).tap();
-      const hit = await roll(/^Longsword$/);
+      const hit = await roll(/^Attack, Longsword$/);
       const hurt = await roll(/^Longsword damage/);
       const result = attacks.locator("[data-card-result]");
       await result.filter({ hasText: new RegExp(`${hurt} ?Slashing damage`) }).waitFor();

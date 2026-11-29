@@ -66,7 +66,8 @@ export const SEARCH_WORDS = {
   results: "Results",
   noMatch: (typed: string) => `No match for “${typed}”.`,
   cancel: "Cancel",
-  close: "Close search",
+  /** The close button shows the Esc key alone, so its name starts with it. */
+  close: "Esc, close search",
   loadingDm: "Loading the DM's results…",
   loadingMonsters: "Loading monsters…",
   failed: "Some results could not load.",
@@ -1145,7 +1146,9 @@ export function SearchButton(props: { form: "field" | "icon" }) {
   const tip = withKey(SEARCH_WORDS.name, hint);
   const tooltip = useTooltip(tip, { describes: addsWords(tip, SEARCH_WORDS.name) });
   const [apple] = useState(isAppleDevice);
-  const common = { type: "button" as const, "aria-label": SEARCH_WORDS.name, "aria-keyshortcuts": hint?.aria, "data-search-open": "bar", "data-search-form": props.form, onClick: () => open() };
+  // The field shows "Search" and the key, so its name does too. The icon form shows neither.
+  const label = props.form === "field" && hint ? `${SEARCH_WORDS.name} ${SEARCH_WORDS.keycap(apple)}` : SEARCH_WORDS.name;
+  const common = { type: "button" as const, "aria-label": label, "aria-keyshortcuts": hint?.aria, "data-search-open": "bar", "data-search-form": props.form, onClick: () => open() };
   if (props.form === "icon") {
     return (
       <>
@@ -1177,6 +1180,8 @@ export function SearchButton(props: { form: "field" | "icon" }) {
         >
           <Icon name="search" size="sm" />
           <span style={{ flex: "1 1 auto", minWidth: 0, textAlign: "start", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{SEARCH_WORDS.name}</span>
+          {/* A space a flex row does not draw, so the words and the key are words to a reader of the page's text. */}
+          {hint ? " " : null}
           {hint ? <Keycap>{SEARCH_WORDS.keycap(apple)}</Keycap> : null}
         </span>
       </button>

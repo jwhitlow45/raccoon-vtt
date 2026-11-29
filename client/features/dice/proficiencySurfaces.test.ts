@@ -77,12 +77,12 @@ test("fl7: each save and skill button marks only its name, keeps its words and g
   const saves = html.slice(html.indexOf('aria-label="Saves"'), html.indexOf('aria-label="Checks"'));
   assert.match(saves, /grid-template-columns:repeat\(3, minmax\(0, 1fr\)\)/, "three save columns, as before FL-7");
   assert.deepEqual(marks(saves), ["none:STR", "prof:DEX", "none:CON", "none:INT", "none:WIS", "none:CHA"]);
-  assert.match(saves, /aria-label="Dexterity save, proficient/);
+  assert.match(saves, /aria-label="DEX \+3, Dexterity save, proficient/);
   assert.match(text(saves), /DEX \+3/);
   const all = marks(html);
   assert.ok(all.includes("expert:Stealth") && all.includes("prof:Perception") && all.includes("none:Acrobatics"));
   assert.equal(all.length, 6 + 18, "plain checks take no mark");
-  assert.match(html, /aria-label="Stealth check, expertise/);
+  assert.match(html, /aria-label="Stealth \+\d+, Stealth check, expertise/);
   assert.doesNotMatch(html, /padding:0 6px/, "the cells keep their 12 px sides");
 });
 

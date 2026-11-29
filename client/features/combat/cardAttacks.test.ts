@@ -204,7 +204,7 @@ describe("AttackRows", () => {
     assert.match(html, /aria-label="Cave Lurker&#x27;s attacks"/);
     assert.match(html, />Bite</);
     assert.match(html, /\+4 to hit/);
-    assert.match(html, /aria-label="Bite"[^>]*><span[^>]*>Attack</, "Attack, named as in the panel");
+    assert.match(html, /aria-label="Attack, Bite"[^>]*><span[^>]*>Attack</, "Attack, named as in the panel");
     assert.match(html, /aria-label="Bite damage"/);
     assert.doesNotMatch(html, /data-card-result/, "nothing rolled this turn");
   });

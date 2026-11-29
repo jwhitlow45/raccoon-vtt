@@ -233,7 +233,7 @@ export function PlayerPassword() {
                 setPassword(next);
                 restart(next);
               }}
-              aria-label="Suggest another password"
+              aria-label="New, suggest another password"
             >
               New
             </Button>

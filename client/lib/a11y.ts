@@ -16,6 +16,42 @@ export function accessibleName(label: unknown, title: string | undefined): strin
   return title.toLowerCase().includes(label.trim().toLowerCase()) ? title : undefined;
 }
 
+/** Words as speech input and the label-in-name rule read them: letters and digits, lowercase, with punctuation, symbols and parentheses dropped. */
+function spokenWords(text: string): string[] {
+  return text
+    .normalize("NFKD")
+    .replace(/\([^()]*\)/g, " ")
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean);
+}
+
+/**
+ * A control's accessible name that holds the words it shows, so a speech
+ * input user can say what they see ("click Adv") and WCAG 2.5.3 (label in
+ * name) holds. A name that has them in a row already is kept. A name that
+ * starts with the first of them and goes on at a comma or a stop, as
+ * "Initiative, sets its row" under "Initiative +2", takes the rest in
+ * place. Any other gets them first, then a comma and the name, which says
+ * what they stand for.
+ */
+export function nameShowing(shown: string, name: string): string {
+  const want = spokenWords(shown);
+  if (want.length === 0) return name;
+  const have = spokenWords(name);
+  for (let at = 0; at + want.length <= have.length; at++) if (want.every((w, i) => have[at + i] === w)) return name;
+  const tokens = [...name.matchAll(/[\p{L}\p{N}]+/gu)];
+  const lead = Math.min(have.length, want.length, tokens.length);
+  let shared = 0;
+  while (shared < lead && have[shared] === want[shared]) shared++;
+  const last = tokens[shared - 1];
+  if (shared > 0 && last?.index !== undefined) {
+    const rest = name.slice(last.index + last[0].length);
+    if (rest === "" || /^[,.:;]/.test(rest)) return `${shown.trim()}${rest}`;
+  }
+  return `${shown.trim()}, ${name}`;
+}
+
 /**
  * Hides text from sight but not from screen readers: the start of a name
  * the screen shows only in part, a count a badge shows as a number, a

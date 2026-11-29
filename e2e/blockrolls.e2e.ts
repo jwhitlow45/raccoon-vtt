@@ -334,12 +334,12 @@ async function choiceTitles(menu: Locator): Promise<{ title: string; disabled: b
 async function modes(scope: Locator): Promise<{ adv: boolean; dis: boolean; secret: boolean }> {
   const group = scope.getByRole("group", { name: "For the next roll" });
   const pressed = async (name: RegExp) => (await group.getByRole("button", { name }).getAttribute("aria-pressed")) === "true";
-  return { adv: await pressed(/^Advantage$/), dis: await pressed(/^Disadvantage$/), secret: await pressed(/^(Hide from players|Only the DM sees it)$/) };
+  return { adv: await pressed(/^Adv, Advantage$/), dis: await pressed(/^Dis, Disadvantage$/), secret: await pressed(/^Secret, (Hide from players|Only the DM sees it)$/) };
 }
 
 async function pressMode(scope: Locator, name: "Advantage" | "Disadvantage" | "Secret"): Promise<void> {
   const group = scope.getByRole("group", { name: "For the next roll" });
-  const button = name === "Secret" ? group.getByRole("button", { name: /^(Hide from players|Only the DM sees it)$/ }) : group.getByRole("button", { name, exact: true });
+  const button = name === "Secret" ? group.getByRole("button", { name: /^Secret, (Hide from players|Only the DM sees it)$/ }) : group.getByRole("button", { name: `${name.slice(0, 3)}, ${name}`, exact: true });
   const was = await button.getAttribute("aria-pressed");
   await button.click();
   await waitFor(`${name} switched`, async () => ((await button.getAttribute("aria-pressed")) !== was ? true : null));
@@ -1231,7 +1231,7 @@ describe("raccoon-vtt rolling from a stat block", { timeout: 900_000 }, () => {
       await save.tap({ force: true, timeout: 2_000 }).catch(() => undefined);
       await closeSheets(pat);
       const dice = await openDiceSheet(pat);
-      const cell = dice.getByRole("button", { name: /^Wisdom save/ });
+      const cell = dice.getByRole("button", { name: /^WIS [^,]*, Wisdom save/ });
       assert.equal(await cell.getAttribute("aria-busy"), "true", "the Dice panel's same save is busy too");
     } finally {
       patWire.release();

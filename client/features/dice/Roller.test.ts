@@ -59,17 +59,17 @@ describe("the roll modes: Next roll, Adv and Dis joined, Secret apart (4)", () =
 
   test("three toggles by their names, in reading order Adv, Dis, Secret, each with aria-pressed", () => {
     const named = buttons(modes({ dm: true }));
-    assert.deepEqual([...named.keys()], ["Advantage", "Disadvantage", "Hide from players"]);
+    assert.deepEqual([...named.keys()], ["Adv, Advantage", "Dis, Disadvantage", "Secret, Hide from players"]);
     for (const tag of named.values()) assert.match(tag, /aria-pressed="false"/);
-    assert.deepEqual([...buttons(modes({ dm: false })).keys()], ["Advantage", "Disadvantage", "Only the DM sees it"]);
+    assert.deepEqual([...buttons(modes({ dm: false })).keys()], ["Adv, Advantage", "Dis, Disadvantage", "Secret, Only the DM sees it"]);
     const markup = modes();
     assert.ok(markup.indexOf(">Adv<") < markup.indexOf(">Dis<") && markup.indexOf(">Dis<") < markup.indexOf("Secret<"));
   });
 
   test("Adv and Dis are one pill split by one line: their outer corners round, the end half over the start half's edge", () => {
     const named = buttons(modes());
-    const adv = named.get("Advantage")!;
-    const dis = named.get("Disadvantage")!;
+    const adv = named.get("Adv, Advantage")!;
+    const dis = named.get("Dis, Disadvantage")!;
     assert.match(adv, new RegExp(`border-radius:${theme.radius.pill}px 0 0 ${theme.radius.pill}px`));
     assert.match(dis, new RegExp(`border-radius:0 ${theme.radius.pill}px ${theme.radius.pill}px 0`));
     assert.match(dis, /margin-inline-start:-1px/);
@@ -93,16 +93,16 @@ describe("the roll modes: Next roll, Adv and Dis joined, Secret apart (4)", () =
 
   test("the pressed half takes the app's pressed look and stands over the other, so the split line shows in its accent", () => {
     const named = buttons(modes({ adv: true }));
-    const adv = named.get("Advantage")!;
-    const dis = named.get("Disadvantage")!;
+    const adv = named.get("Adv, Advantage")!;
+    const dis = named.get("Dis, Disadvantage")!;
     assert.match(adv, /aria-pressed="true"/);
     assert.ok(adv.includes(`background:${theme.color.accentTint};border:1px solid ${theme.color.accent}`), "the accent's tint inside an accent outline");
     assert.match(adv, /z-index:1/);
     assert.match(dis, /aria-pressed="false"/);
     assert.ok(dis.includes(`border:1px solid ${theme.color.border}`));
     assert.match(dis, /z-index:0/);
-    assert.match(buttons(modes({ dis: true })).get("Disadvantage")!, /z-index:1/);
-    assert.match(buttons(modes({ secret: true })).get("Hide from players")!, /aria-pressed="true"/);
+    assert.match(buttons(modes({ dis: true })).get("Dis, Disadvantage")!, /z-index:1/);
+    assert.match(buttons(modes({ secret: true })).get("Secret, Hide from players")!, /aria-pressed="true"/);
   });
 });
 
@@ -135,7 +135,7 @@ describe("the roller's frame (7.4, 7.7, 7.9)", () => {
   test("the roll modes sit last in the roller, after the quick dice", () => {
     const markup = inRoom(P1, [createElement(Roller, { key: "roller" })]);
     assert.ok(markup.indexOf("Quick dice") < markup.indexOf("data-dice-modes"));
-    assert.match(markup, /aria-label="Only the DM sees it"/);
+    assert.match(markup, /aria-label="Secret, Only the DM sees it"/);
   });
 });
 

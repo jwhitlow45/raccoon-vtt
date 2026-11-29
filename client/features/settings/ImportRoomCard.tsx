@@ -153,7 +153,7 @@ export function ImportRoomCard(props: { onImported(created: Created): void }) {
           hint="Players type this to join the new room. At least 8 characters."
           error={pwProblem}
           trailing={
-            <Button onClick={() => setPassword(generatePassphrase())} aria-label="Suggest another password">
+            <Button onClick={() => setPassword(generatePassphrase())} aria-label="New, suggest another password">
               New
             </Button>
           }

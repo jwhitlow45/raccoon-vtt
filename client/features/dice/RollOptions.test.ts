@@ -279,7 +279,7 @@ describe("the creature's card and groups", () => {
     const request: RollRequest = { id: "q1", rev: 0, test: { kind: "save", choices: [{ ability: "dex" }] }, dcShown: false, resultShown: true, at: "2026-10-23T20:00:00.000Z", targets: [{ characterId: "thorn" }] };
     const scope = new RoomScope();
     const first = draw({ scope, state: room2({ q1: request }, false), body: "list" });
-    assert.match(first, /DEX \+7[^<]*<\/span><span[^>]*>Asked/, "Saves and checks opened on the render that first saw the ask");
+    assert.match(first, /DEX \+7[^<]*<\/span> <span[^>]*>Asked/, "Saves and checks opened on the render that first saw the ask");
     // The viewer folds it, and the options draw again, as after a tab pick.
     scope.get(diceFoldsSlot).tap("pc.saves", false, false);
     const again = draw({ scope, state: room2({ q1: request }, false), body: "list" });
@@ -496,20 +496,20 @@ test("actual single-creature rolls register menus without changing proficiency n
     { id: "plain", name: "Bardic Inspiration", kind: "other", dice: [{ formula: "1d8" }] },
   ]);
   const buttons = [...html.matchAll(/<button[^>]*>/g)].map((m) => m[0]);
-  for (const name of ["Dexterity save, proficient", "Strength check", "Perception", "Rapier", "Rapier damage", "Initiative", "Healing Light healing", "Bardic Inspiration, 1d8"]) {
+  for (const name of ["DEX +7, Dexterity save, proficient", "STR +0, Strength check", "Perception +1, Perception check", "Attack, Rapier", "Rapier damage", "Initiative +2", "Heal, Healing Light healing", "Roll, Bardic Inspiration, 1d8"]) {
     const button = buttons.find((b) => b.includes(`aria-label="${name}`));
     assert.ok(button, name);
     assert.match(button, /aria-haspopup="menu"/);
     assert.match(button, /aria-keyshortcuts="ContextMenu Shift\+F10"/);
   }
   assert.match(html, /Hold, right-click or Shift\+F10 for Secret\./);
-  const ask = /<button[^>]*aria-label="Dexterity save[^>]*>/.exec(render(DM, false))?.[0];
+  const ask = /<button[^>]*aria-label="DEX [^"]*Dexterity save[^>]*>/.exec(render(DM, false))?.[0];
   assert.ok(ask); assert.doesNotMatch(ask, /aria-haspopup|aria-keyshortcuts/);
   const unknown = render(P1, false, false, {}, true, "");
-  const unknownSave = /<button[^>]*aria-label="Dexterity save[^>]*>/.exec(unknown)?.[0];
+  const unknownSave = /<button[^>]*aria-label="DEX [^"]*Dexterity save[^>]*>/.exec(unknown)?.[0];
   assert.ok(unknownSave); assert.doesNotMatch(unknownSave, /aria-haspopup/);
   const busy = render(P1, true, true);
-  const pending = /<button[^>]*aria-label="Dexterity save[^>]*>/.exec(busy)?.[0];
+  const pending = /<button[^>]*aria-label="DEX [^"]*Dexterity save[^>]*>/.exec(busy)?.[0];
   assert.ok(pending); assert.doesNotMatch(pending, /aria-haspopup/);
 });
 
@@ -521,9 +521,9 @@ describe("what weather and conditions remind a roll of, on the Dice panel (docs/
 
   test("in strong wind a bow shows its own Disadvantage, a thrown weapon names the note, and the attacks' line says both once", () => {
     const html = render(P1, false, false, {}, true, undefined, [bow, javelin], { kind: "clear", wind: "strong" });
-    const longbow = buttonOf(html, /^Longbow/);
+    const longbow = buttonOf(html, /^Attack Dis, Longbow/);
     assert.ok(longbow, "the Longbow's attack");
-    assert.equal(longbow[1], "Longbow, Dis: Strong wind");
+    assert.equal(longbow[1], "Attack Dis, Longbow, Dis: Strong wind");
     assert.match(longbow[2]!, />Dis</, "its tag shows the Disadvantage its own weapon brings");
     const jav = buttonOf(html, /^Javelin(?! damage)/);
     assert.ok(jav);
@@ -537,10 +537,10 @@ describe("what weather and conditions remind a roll of, on the Dice panel (docs/
 
   test("patchy fog's reminder joins Perception's name, and a condition's reminders join every roll they bear on", () => {
     const fog = render(P1, false, false, {}, true, undefined, [], { kind: "fog" });
-    assert.equal(buttonOf(fog, /^Perception/)?.[1], "Perception check, Patchy fog: Lightly Obscured. Disadvantage on Perception checks that rely on sight.");
-    assert.equal(buttonOf(fog, /^Stealth/)?.[1], "Stealth check");
+    assert.equal(buttonOf(fog, /^Perception/)?.[1], "Perception +1, Perception check, Patchy fog: Lightly Obscured. Disadvantage on Perception checks that rely on sight.");
+    assert.equal(buttonOf(fog, /^Stealth/)?.[1], "Stealth +4, Stealth check");
     const scared = render(P1, false, false, {}, true, undefined, [], undefined, [{ id: "e1", key: "frightened" }]);
-    assert.equal(buttonOf(scared, /^Stealth/)?.[1], "Stealth check, Frightened: Disadvantage on ability checks while the source of fear is within line of sight.");
+    assert.equal(buttonOf(scared, /^Stealth/)?.[1], "Stealth +4, Stealth check, Frightened: Disadvantage on ability checks while the source of fear is within line of sight.");
     assert.equal(buttonOf(scared, /^Rapier(?! damage)/)?.[1], "Rapier, Frightened: Disadvantage on attack rolls while the source of fear is within line of sight.");
     assert.match(scared, /<p[^>]*>Frightened: Disadvantage on attack rolls while the source of fear is within line of sight\.<\/p>/, "the attacks' line says it once");
     assert.match(buttonOf(scared, /^Initiative/)?.[1] ?? "", /Frightened: Disadvantage on Initiative/, "and Initiative's name");

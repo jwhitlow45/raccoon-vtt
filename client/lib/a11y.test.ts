@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { accessibleName, tabKeyIndex } from "./a11y.ts";
+import { accessibleName, nameShowing, tabKeyIndex } from "./a11y.ts";
 
 describe("button names", () => {
   test("a button with words on it is named by them, not by its title", () => {
@@ -36,5 +36,38 @@ describe("keys on a row of tabs", () => {
   test("other keys are left to the tab", () => {
     for (const key of ["ArrowUp", "ArrowDown", "PageDown", "Enter", " "]) assert.equal(tabKeyIndex(key, 1, 4), null, key);
     assert.equal(tabKeyIndex("ArrowRight", 0, 0), null, "no tabs");
+  });
+});
+
+describe("a name that holds the words shown", () => {
+  test("words a name lacks go first, then the name", () => {
+    assert.equal(nameShowing("Adv", "Advantage"), "Adv, Advantage");
+    assert.equal(nameShowing("STR d20", "Strength save"), "STR d20, Strength save");
+    assert.equal(nameShowing("Secret", "Hide from players"), "Secret, Hide from players");
+  });
+
+  test("a name that starts with the first words and goes on at a comma takes the rest in place", () => {
+    assert.equal(nameShowing("Initiative +2", "Initiative, sets its row"), "Initiative +2, sets its row");
+    assert.equal(nameShowing("Spell attack +2", "Spell attack"), "Spell attack +2");
+    assert.equal(nameShowing("Spell attack +2", "Spell attack, with Advantage"), "Spell attack +2, with Advantage");
+    assert.equal(nameShowing("Show map", "Show the map"), "Show map, Show the map");
+    assert.equal(nameShowing("Thorn 24", "Thornton, 24 hit points"), "Thorn 24, Thornton, 24 hit points");
+  });
+
+  test("a name that has the words in a row is kept, whatever the case and the marks between them", () => {
+    assert.equal(nameShowing("Initiative +2", "Initiative +2, sets its row"), "Initiative +2, sets its row");
+    assert.equal(nameShowing("Search", "Search ⌘K"), "Search ⌘K");
+    assert.equal(nameShowing("Floors", "floors, one floor"), "floors, one floor");
+  });
+
+  test("words apart or out of order do not count, and a whole word is needed", () => {
+    assert.equal(nameShowing("Show map", "Show the map"), "Show map, Show the map");
+    assert.equal(nameShowing("Adv", "Advantage"), "Adv, Advantage");
+    assert.equal(nameShowing("map show", "Show map"), "map show, Show map");
+  });
+
+  test("words with no letters or digits leave the name alone", () => {
+    assert.equal(nameShowing("⌘", "Search"), "Search");
+    assert.equal(nameShowing("", "Search"), "Search");
   });
 });

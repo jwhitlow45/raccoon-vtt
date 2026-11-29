@@ -2292,7 +2292,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     await page.getByRole("status", { name: "Connected" }).first().waitFor();
 
     const attacks = page.getByRole("group", { name: "Goblin Warrior's turn" }).getByRole("group", { name: "Goblin Warrior's attacks" });
-    for (const name of ["Scimitar", "Shortbow"]) await attacks.getByRole("button", { name, exact: true }).waitFor();
+    for (const name of ["Scimitar", "Shortbow"]) await attacks.getByRole("button", { name: `Attack, ${name}`, exact: true }).waitFor();
     // The Dice panel's own rows: the name, the bonus and the damage, then Attack, Damage and Critical.
     const text = (await attacks.innerText()).replace(/\s+/g, " ");
     assert.match(text, /Scimitar ?\+4 to hit/);
@@ -2313,7 +2313,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     const result = attacks.locator("[data-card-result]");
     const anaLines = (anaSocket.state?.log ?? []).length;
     const anaFrames = anaSocket.received.length;
-    await attacks.getByRole("button", { name: "Scimitar", exact: true }).click();
+    await attacks.getByRole("button", { name: "Attack, Scimitar", exact: true }).click();
     await result.getByText(/to hit/).waitFor();
     // A natural 20 names the damage a Critical Hit.
     await attacks.getByRole("button", { name: /^Scimitar damage/ }).click();
@@ -2505,7 +2505,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
       const warrior = dmSocket.state!.tokens[qe.warrior]!.actor;
       assert.ok("inline" in warrior && !warrior.inline.turnRecord, "the case under test: the warrior's turn stamped no record");
       const attacks = page.getByRole("group", { name: "Goblin Warrior's turn" }).getByRole("group", { name: "Goblin Warrior's attacks" });
-      for (const name of ["Scimitar", "Shortbow"]) await attacks.getByRole("button", { name, exact: true }).waitFor();
+      for (const name of ["Scimitar", "Shortbow"]) await attacks.getByRole("button", { name: `Attack, ${name}`, exact: true }).waitFor();
       // A result would draw with the rows, so a moment more settles it.
       await page.waitForTimeout(300);
       assert.equal(await attacks.locator("[data-card-result]").count(), 0, "last turn's Scimitar results under the row");

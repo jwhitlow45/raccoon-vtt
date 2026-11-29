@@ -26,6 +26,7 @@ import { revealAndFocus } from "../../lib/reveal.ts";
 import { useStore } from "zustand";
 import { barDockSlot, placedChrome, type CardAt } from "../../canvas/barDock.ts";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
+import { ADV_NAME, DIS_NAME } from "../dice/modeNames.ts";
 import { useScoped } from "../../state/scope.ts";
 import { sheetOpen, type OpAnswer, type OpRefusal } from "../../state/types.ts";
 import { playersTypeTotals } from "#shared/permissions.ts";
@@ -1111,10 +1112,10 @@ function CreatureAnswer(props: {
                   </Button>
                   {rollMenu.menu}
                   <span style={{ display: "inline-flex", gap: theme.space(1) }}>
-                    <Chip pressed={inputs.pressed === "adv"} aria-label="Advantage" disabled={busy !== null} onClick={() => setInput({ pressed: inputs.pressed === "adv" ? null : "adv" })}>
+                    <Chip pressed={inputs.pressed === "adv"} aria-label={ADV_NAME} disabled={busy !== null} onClick={() => setInput({ pressed: inputs.pressed === "adv" ? null : "adv" })}>
                       Adv
                     </Chip>
-                    <Chip pressed={inputs.pressed === "dis"} aria-label="Disadvantage" disabled={busy !== null} onClick={() => setInput({ pressed: inputs.pressed === "dis" ? null : "dis" })}>
+                    <Chip pressed={inputs.pressed === "dis"} aria-label={DIS_NAME} disabled={busy !== null} onClick={() => setInput({ pressed: inputs.pressed === "dis" ? null : "dis" })}>
                       Dis
                     </Chip>
                   </span>

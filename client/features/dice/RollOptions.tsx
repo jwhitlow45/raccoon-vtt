@@ -21,7 +21,7 @@ import { markedBy, ProficiencyLabel, proficiencyBox, spokenProficiency } from ".
 import { ScrollStrip } from "../../components/ScrollStrip.tsx";
 import { Switch } from "../../components/Switch.tsx";
 import { WholeParts } from "../../components/WholeParts.tsx";
-import { tabKeyIndex, VISUALLY_HIDDEN } from "../../lib/a11y.ts";
+import { nameShowing, tabKeyIndex, VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { scrollBox, startInScrollBox } from "../../lib/reveal.ts";
 import { displayName } from "../../lib/scene.ts";
 import { theme } from "../../lib/theme.ts";
@@ -829,7 +829,7 @@ function OptionCell(props: { text: string; level?: Proficiency | undefined; tag?
     <button
       {...events}
       type="button"
-      aria-label={props.name}
+      aria-label={nameShowing(props.tag ? `${props.text} ${props.tag}` : props.text, props.name)}
       aria-busy={waiting ? true : undefined}
       {...markedBy(props.level, "box")}
       disabled={props.disabled !== null}
@@ -867,6 +867,8 @@ function OptionCell(props: { text: string; level?: Proficiency | undefined; tag?
         <MarkedName text={props.text} level={props.level} />
         {marked ? "…" : null}
       </span>
+      {/* A space between the two, which a flex row does not draw, so the words stay words to a reader of the page's text. */}
+      {props.tag ? " " : null}
       {props.tag ? <span style={{ flex: "none", fontSize: theme.font.tiny, fontWeight: theme.weight.strong, color: theme.color.textMuted, whiteSpace: "nowrap" }}>{props.tag}</span> : null}
     </button>
     {menu.menu}
@@ -989,6 +991,7 @@ function InitiativeCell(props: { ctx: Ctx; bonus: number; bonusText: string }) {
   const scored = score !== null && entry !== undefined;
   const does = scored ? "replaces the score" : entry ? (entry.value === null ? "sets its row" : `replaces ${entry.value}`) : "";
   const tag = initiativeTag(scored ? null : (entry ?? null), preset);
+  const text = scored ? "Roll instead" : `Initiative ${bonus}`;
   return (
     <div style={{ display: "grid", gap: theme.space(1) }}>
       <div style={{ display: "grid", gridTemplateColumns: scored ? "repeat(2, minmax(0, 1fr))" : "minmax(0, 1fr)", gap: theme.space(1) }}>
@@ -1002,9 +1005,9 @@ function InitiativeCell(props: { ctx: Ctx; bonus: number; bonusText: string }) {
             creature={ctx.creature}
             mode={{ d20: true, visibility: "selectable" }}
             source={JSON.stringify([row, entry, props.bonus, preset])}
-            text={scored ? "Roll instead" : `Initiative ${bonus}`}
+            text={text}
             tag={tag || undefined}
-            name={["Initiative", does, presetWords(preset)].filter(Boolean).join(", ")}
+            name={[scored ? "Initiative" : text, does, presetWords(preset)].filter(Boolean).join(", ")}
             row={row}
             disabled={ctx.blocked}
             onTap={roll}

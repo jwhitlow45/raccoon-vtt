@@ -310,7 +310,7 @@ function watchThrow(page: Page): Promise<void> {
     const known = new Set(rows());
     const w = { canvasAt: null, totalAtCanvas: null, totalAt: null, downAt: null, newRowAt: null, cleared: false };
     globalThis.__raWatch?.stop();
-    const total = () => document.querySelector('[data-dice-last] [aria-label="Show this roll in Recent rolls"]') !== null;
+    const total = () => document.querySelector('[data-dice-last] [data-dice-open]') !== null;
     const look = () => {
       const now = performance.now();
       const t = total();
@@ -377,7 +377,7 @@ async function settled(page: Page): Promise<void> {
       page,
       `
       const lines = [...document.querySelectorAll("[data-dice-last]")];
-      const landed = lines.every((l) => l.querySelector('[aria-label="Show this roll in Recent rolls"]') !== null);
+      const landed = lines.every((l) => l.querySelector("[data-dice-open]") !== null);
       const gone = [...document.querySelectorAll("[data-dice-tray]")].every((t) => t.childElementCount === 1) && [...document.querySelectorAll("[data-dice-stage]")].every((c) => c.style.display !== "block");
       return (landed && gone) || null;
       `,
@@ -453,14 +453,14 @@ async function menuRoll(page: Page, watch: SocketWatch, button: Locator, menu: R
 async function panelModes(page: Page): Promise<{ adv: boolean; dis: boolean; secret: boolean }> {
   const group = page.getByRole("group", { name: "For the next roll" }).filter({ visible: true });
   const pressed = async (name: RegExp) => (await group.getByRole("button", { name }).getAttribute("aria-pressed")) === "true";
-  return { adv: await pressed(/^Advantage$/), dis: await pressed(/^Disadvantage$/), secret: await pressed(/^(Hide from players|Only the DM sees it)$/) };
+  return { adv: await pressed(/^Adv, Advantage$/), dis: await pressed(/^Dis, Disadvantage$/), secret: await pressed(/^Secret, (Hide from players|Only the DM sees it)$/) };
 }
 
 async function setPanelModes(page: Page, want: { adv: boolean; secret: boolean }): Promise<void> {
   const group = page.getByRole("group", { name: "For the next roll" }).filter({ visible: true });
   const now = await panelModes(page);
-  if (now.adv !== want.adv) await group.getByRole("button", { name: "Advantage", exact: true }).click();
-  if (now.secret !== want.secret) await group.getByRole("button", { name: /^(Hide from players|Only the DM sees it)$/ }).click();
+  if (now.adv !== want.adv) await group.getByRole("button", { name: "Adv, Advantage", exact: true }).click();
+  if (now.secret !== want.secret) await group.getByRole("button", { name: /^Secret, (Hide from players|Only the DM sees it)$/ }).click();
   await waitFor("the panel's modes", async () => {
     const m = await panelModes(page);
     return m.adv === want.adv && m.secret === want.secret ? true : null;
@@ -469,7 +469,7 @@ async function setPanelModes(page: Page, want: { adv: boolean; secret: boolean }
 
 /** What the sticky line's result says beside its total: the mode the server rolled, and Secret (rollMode.ts effectiveRollMode). */
 async function resultWords(page: Page): Promise<string | null> {
-  const result = page.locator('[data-dice-last] [aria-label="Show this roll in Recent rolls"]').filter({ visible: true });
+  const result = page.locator('[data-dice-last] [data-dice-open]').filter({ visible: true });
   await result.waitFor();
   return result.getAttribute("aria-description");
 }
@@ -967,7 +967,7 @@ describe("raccoon-vtt dice", { timeout: 300_000 }, () => {
   });
 
   test("5. Advantage goes with the one roll that took it, and a press made before that roll lands stays for the next", async () => {
-    const adv = player.getByRole("button", { name: "Advantage", exact: true });
+    const adv = player.getByRole("button", { name: "Adv, Advantage", exact: true });
     await adv.tap();
     assert.equal(await adv.getAttribute("aria-pressed"), "true");
     const before = diceLines(playerSocket.state?.log).length;
@@ -995,17 +995,17 @@ describe("raccoon-vtt dice", { timeout: 300_000 }, () => {
       await rollWithEnter(player, playerSocket, "1d20+3");
       await settled(player);
       const modes = '[role="group"][aria-label="For the next roll"]';
-      const secret = `${modes} button[aria-label="Only the DM sees it"]`;
+      const secret = `${modes} button[aria-label="Secret, Only the DM sees it"]`;
       const sheetView = await player.locator('dialog[data-rvtt-sheet][aria-label="Dice"] [data-pane-body]').boundingBox();
       assert.ok(sheetView, "the Dice sheet's body");
-      for (const selector of ["[data-dice-last]", 'input[aria-label="Dice formula"]', 'button:has-text("Roll")', '[aria-label="Quick dice"]', 'button[aria-label="Add a d20"]', `${modes} button[aria-label="Advantage"]`, `${modes} button[aria-label="Disadvantage"]`, secret]) {
+      for (const selector of ["[data-dice-last]", 'input[aria-label="Dice formula"]', 'button:has-text("Roll")', '[aria-label="Quick dice"]', 'button[aria-label="Add a d20"]', `${modes} button[aria-label="Adv, Advantage"]`, `${modes} button[aria-label="Dis, Disadvantage"]`, secret]) {
         assert.ok(await inView(player, selector), `${selector} in view at ${Math.round(scale * 100)}%`);
         // Inside the sheet's first screen too, where nothing covers it. At 130% the row has no room for Secret beside the pair, so it wraps under them, one short scroll down (docs/design/design-v1-dice-pass.md 4).
         if (scale !== 1 && selector === secret) continue;
         const box = (await player.locator(selector).first().boundingBox())!;
         assert.ok(box.y >= sheetView.y - 1 && box.y + box.height <= sheetView.y + sheetView.height + 1, `${selector} inside the sheet's view at ${Math.round(scale * 100)}%: ${box.y}-${box.y + box.height} in ${sheetView.y}-${sheetView.y + sheetView.height}`);
       }
-      const pair = (await player.locator(`${modes} button[aria-label="Advantage"]`).boundingBox())!;
+      const pair = (await player.locator(`${modes} button[aria-label="Adv, Advantage"]`).boundingBox())!;
       const own = (await player.locator(secret).boundingBox())!;
       const row = (await player.locator(modes).boundingBox())!;
       if (scale === 1) assert.ok(Math.abs(own.y - pair.y) <= 1, "at 100% Secret shares the pair's line");
@@ -1075,7 +1075,7 @@ describe("raccoon-vtt dice", { timeout: 300_000 }, () => {
 
   test("9. a tap on the sticky line opens its roll in Recent rolls with the row's head in sight below the line (LP7-DICE-5)", async () => {
     const sticky = player.locator("[data-dice-last]");
-    await sticky.getByRole("button", { name: "Show this roll in Recent rolls" }).tap();
+    await sticky.locator("[data-dice-open]").tap();
     const row = player.getByRole("region", { name: "Dice" }).locator("[data-roll-row]").first();
     // The row of 100 dice is taller than the sheet, so it scrolls to its head.
     await waitFor("the row's head below the sticky line", async () => {
@@ -1098,7 +1098,7 @@ describe("raccoon-vtt dice", { timeout: 300_000 }, () => {
       assert.equal(await sheet.locator("[data-roll-row]").count(), 0, "folded, no row is drawn");
       assert.equal(await stored(), false, "Pat's own fold is stored");
       await sheet.locator("[data-pane-body]").evaluate((el) => (el.scrollTop = 0));
-      await sticky.getByRole("button", { name: "Show this roll in Recent rolls" }).tap();
+      await sticky.locator("[data-dice-open]").tap();
       await waitFor(`Recent rolls open again (${round})`, async () => ((await fold.getAttribute("aria-expanded")) === "true" ? true : null));
       const row = sheet.locator("[data-roll-row]").first();
       // Its head under the sticky line and in sight, or the whole row in view where it fits.
@@ -1149,7 +1149,7 @@ describe("raccoon-vtt dice", { timeout: 300_000 }, () => {
     await player.setViewportSize({ width: 390, height: 844 });
     await openDicePhone(player);
     const rolls = thornRolls(player);
-    const attack = rolls.getByRole("button", { name: "Longsword", exact: true });
+    const attack = rolls.getByRole("button", { name: /^Attack, Longsword$/ });
     await attack.scrollIntoViewIfNeeded();
     // By their middles, since a chip and a button may differ in height on one line.
     const middles = await Promise.all(
@@ -1167,7 +1167,7 @@ describe("raccoon-vtt dice", { timeout: 300_000 }, () => {
 
   test("12. Attack's result lands in the header line, and its row neither grows nor shows it", async () => {
     const rolls = thornRolls(player);
-    const attack = rolls.getByRole("button", { name: "Longsword", exact: true });
+    const attack = rolls.getByRole("button", { name: /^Attack, Longsword$/ });
     const row = namedRow(attack);
     const before = { box: (await row.boundingBox())!, text: await row.innerText() };
     const count = diceLines(playerSocket.state?.log).length;
@@ -1221,7 +1221,7 @@ describe("raccoon-vtt dice", { timeout: 300_000 }, () => {
   test("15. an answer sent from the panel shows in the header line with its label and no Again (LP7-DICE-10)", async () => {
     await ops!.send({ t: "roll.ask", request: { id: uuidv7(), test: { kind: "save", choices: [{ ability: "dex" }] }, dcShown: true, resultShown: true, targets: [{ characterId: run.thornId }] } });
     await openDicePhone(player);
-    const cell = thornRolls(player).getByRole("button", { name: /^Dexterity save, answers the DM's request/ });
+    const cell = thornRolls(player).getByRole("button", { name: /^DEX [^,]*, Dexterity save, answers the DM's request/ });
     await cell.scrollIntoViewIfNeeded();
     await cell.tap();
     const sticky = player.locator("[data-dice-last]");
@@ -1278,7 +1278,7 @@ describe("raccoon-vtt dice", { timeout: 300_000 }, () => {
       const rolls = thornRolls(player);
       const name = LONG_WEAPON.name;
       // Longsword has a Divine Smite of its own, so the chips are found in this weapon's row.
-      const row = namedRow(rolls.getByRole("button", { name, exact: true }));
+      const row = namedRow(rolls.getByRole("button", { name: `Attack, ${name}`, exact: true }));
       for (const rider of ["Flame Tongue", "Divine Smite", "Hunter's Mark"]) {
         const chip = row.getByRole("button", { name: new RegExp(`^${rider}: add \\d+d\\d+ to the next damage`) });
         await chip.scrollIntoViewIfNeeded();
@@ -1595,7 +1595,7 @@ describe("raccoon-vtt dice", { timeout: 300_000 }, () => {
     // The DM's Dice panel off screen, so Pat's roll toasts.
     await openSideTab(dm, "DM");
     await openDicePhone(player);
-    const attack = thornRolls(player).getByRole("button", { name: "Longsword", exact: true });
+    const attack = thornRolls(player).getByRole("button", { name: /^Attack, Longsword$/ });
     await attack.scrollIntoViewIfNeeded();
     const count = diceLines(playerSocket.state?.log).length;
     await attack.tap();
@@ -1764,7 +1764,7 @@ describe("raccoon-vtt dice", { timeout: 300_000 }, () => {
       const effectId = uuidv7();
       await ops!.send({ t: "actor.effect.add", target: { characterId: run.thornId }, effect: { id: effectId, key: "restrained" } });
       try {
-        const save = thornRolls(player).getByRole("button", { name: /^Dexterity save/ });
+        const save = thornRolls(player).getByRole("button", { name: /^DEX [^,]*, Dexterity save/ });
         await waitFor("Restrained on Pat's Thorn", () => playerSocket.state?.characters[run.thornId]?.actor.effects.some((e) => e.id === effectId) || null);
         await sleep(300);
         line = await menuRoll(player, playerSocket, save, /^Roll options for Dexterity save/, "Roll with Advantage");
@@ -1796,8 +1796,8 @@ describe("raccoon-vtt dice", { timeout: 300_000 }, () => {
       await openDicePhone(player);
       const rolls = thornRolls(player);
       const perception = rolls.getByRole("button", { name: /^Perception/ });
-      const bow = rolls.getByRole("button", { name: /^Longbow(?! damage)/ });
-      const sword = rolls.getByRole("button", { name: /^Longsword(?! damage)/ });
+      const bow = rolls.getByRole("button", { name: /^(Attack[^,]*, )?Longbow(?! damage)/ });
+      const sword = rolls.getByRole("button", { name: /^(Attack[^,]*, )?Longsword(?! damage)/ });
       await ops!.send({ t: "scene.update", sceneId, patch: { weather: { kind: "rain", heavy: true, wind: "strong" } } });
       await waitFor("the weather on Pat's phone", () => weatherOn(sceneId)?.kind === "rain" || null);
       await sleep(300);
@@ -1989,7 +1989,7 @@ describe("raccoon-vtt dice", { timeout: 300_000 }, () => {
       const rolls = thornRolls(player);
       const critical = rolls.getByRole("button", { name: "Critical Hit for Longsword's next damage", exact: true });
       // The Longsword's own rider: the long weapon of step 17 has one of the same name.
-      const smite = namedRow(rolls.getByRole("button", { name: "Longsword", exact: true })).getByRole("button", { name: "Divine Smite: add 2d8 to the next damage", exact: true });
+      const smite = namedRow(rolls.getByRole("button", { name: /^Attack, Longsword$/ })).getByRole("button", { name: "Divine Smite: add 2d8 to the next damage", exact: true });
       await critical.click();
       await smite.click();
       assert.equal(await critical.getAttribute("aria-pressed"), "true");
@@ -2744,7 +2744,7 @@ describe("raccoon-vtt dice", { timeout: 300_000 }, () => {
       // No Escape first: a key in the panel would end the throw itself. The Sprite's panel goes, and the Dice panel stays mounted beside.
       const bramble = await tokenPanel(dm, "Bramble", trh.bramble.at, false);
       assert.equal(await headerOf(bramble).count(), 0, "the new token's panel has no line");
-      const result = dice.locator('[data-dice-last] [aria-label="Show this roll in Recent rolls"]');
+      const result = dice.locator('[data-dice-last] [data-dice-open]');
       await result.filter({ hasText: /Intelligence check/ }).waitFor();
       await sleep(600);
       assert.equal(await toasts(), quiet, "the Dice panel's line shows it, so no toast");
@@ -2818,7 +2818,7 @@ describe("raccoon-vtt dice", { timeout: 300_000 }, () => {
       await pickRow(dm, panel, "Charisma", /^Charisma save/, "click");
       await headerSeen(dm, "the dice in the air", midThrow);
       await tokenPanel(dm, "Bramble", trh.bramble.at, false);
-      await dice.locator('[data-dice-last] [aria-label="Show this roll in Recent rolls"]').filter({ hasText: /Charisma save/ }).waitFor();
+      await dice.locator('[data-dice-last] [data-dice-open]').filter({ hasText: /Charisma save/ }).waitFor();
       await sleep(600);
       once(await heardOf(dm, /Charisma save/), "the Dice panel beside");
     } finally {

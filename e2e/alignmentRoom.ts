@@ -2216,7 +2216,7 @@ async function patDiceScreens(sweep: Sweep, page: Page): Promise<void> {
     await skillLabelScreen(sweep, page, host, "wolf");
     // The one-roll menus over the wolf's options, its save's with its proficiency border, and its damage's with no d20 choice.
     const groups = host.locator("[data-roll-options] [data-panel-group]");
-    await rollMenuScreen(sweep, page, "dpf1-menu-save", host.getByRole("button", { name: /^Dexterity save/ }).first(), /^Roll options for Dexterity save/, groups);
+    await rollMenuScreen(sweep, page, "dpf1-menu-save", host.getByRole("button", { name: /^DEX [^,]*, Dexterity save/ }).first(), /^Roll options for Dexterity save/, groups);
     await rollMenuScreen(sweep, page, "dpf1-menu-damage", host.getByRole("button", { name: /^Bite damage/ }).first(), /^Roll options for Bite damage/, groups);
     // The formula's Roll, and the sticky line's Again with its fixed visibility and the repeat's longer help.
     const field = host.getByLabel("Dice formula", { exact: true });
@@ -2276,7 +2276,7 @@ async function dmDiceScreens(sweep: Sweep, page: Page): Promise<void> {
     const field = host.getByLabel("Dice formula", { exact: true });
     await field.fill("1d20+5 Stealth");
     await field.press("Enter");
-    await host.locator('[data-dice-last] [aria-label="Show this roll in Recent rolls"]').waitFor();
+    await host.locator('[data-dice-last] [data-dice-open]').waitFor();
     await sweep.measure(page, "dp-last", host.locator("[data-dice-last]"));
     // The one-roll menus on the DM's side: the dragon's attack, and Recent rolls' Again of the roll just made.
     await rollMenuScreen(sweep, page, "dpf1-menu-dragon-attack", host.getByRole("button", { name: /^Rend/ }).first(), /^Roll options for Rend/, host.locator("[data-roll-options] [data-panel-group]"));
@@ -5296,8 +5296,8 @@ async function proficiencyOptions(sweep: Sweep, page: Page, host: Locator, kind:
   assert.equal(await options.locator("[data-proficiency-label]").count(), 24, "fl7: six saves and eighteen skills, no plain check");
   const saves = options.getByRole("group", { name: "Saves", exact: true }).locator(":scope > div").last();
   assert.equal(await gridColumns(saves), 3, `fl7: ${sweep.at} the saves stay three across`);
-  const dexterity = options.getByRole("button", { name: /^Dexterity save/ }).first();
-  assert.match((await dexterity.getAttribute("aria-label")) ?? "", kind === "pc" ? /^Dexterity save, proficient/ : /^Dexterity save(?!, proficient)/, "fl7: the button's name says its level");
+  const dexterity = options.getByRole("button", { name: /^DEX [^,]*, Dexterity save/ }).first();
+  assert.match((await dexterity.getAttribute("aria-label")) ?? "", kind === "pc" ? /^DEX [^,]*, Dexterity save, proficient/ : /^DEX [^,]*, Dexterity save(?!, proficient)/, "fl7: the button's name says its level");
   await proficiencyScreen(sweep, page, `${kind}-dice`, options);
   if (kind !== "companion") {
     await options.getByRole("button", { name: "Saves and checks", exact: true }).evaluate((node) => (node as unknown as { scrollIntoView(o: object): void }).scrollIntoView({ block: "start" }));
@@ -5332,7 +5332,7 @@ async function proficiencyOptions(sweep: Sweep, page: Page, host: Locator, kind:
     await fold.click();
   }
   if (kind === "pc") {
-    const skill = options.getByRole("button", { name: /^Sleight of Hand check, expertise/ }).first();
+    const skill = options.getByRole("button", { name: /^Sleight of Hand [^,]*, Sleight of Hand check, expertise/ }).first();
     await skill.click();
     const last = host.locator("[data-dice-last]");
     await proficiencyLevel(last, /^Sleight of Hand check$/, "expert");
@@ -11864,7 +11864,7 @@ async function qolAuditScreens(sweep: Sweep, page: Page, at: { size: Size; scale
     const attacks = card.locator("[data-card-attacks]");
     if (await shows(attacks)) {
       if ((await card.locator("[data-apply-to]").count()) === 0) {
-        await attacks.getByRole("button", { name: "Scimitar", exact: true }).click();
+        await attacks.getByRole("button", { name: "Attack, Scimitar", exact: true }).click();
         await attacks.getByRole("button", { name: /^Scimitar damage/ }).click();
       }
       await card.locator("[data-card-result]").first().waitFor();

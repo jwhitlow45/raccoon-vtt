@@ -293,12 +293,12 @@ function describedBy(button: Locator): Promise<string> {
 async function modes(scope: Locator): Promise<{ adv: boolean; dis: boolean; secret: boolean }> {
   const group = scope.getByRole("group", { name: "For the next roll" });
   const pressed = async (name: RegExp) => (await group.getByRole("button", { name }).getAttribute("aria-pressed")) === "true";
-  return { adv: await pressed(/^Advantage$/), dis: await pressed(/^Disadvantage$/), secret: await pressed(/^(Hide from players|Only the DM sees it)$/) };
+  return { adv: await pressed(/^Adv, Advantage$/), dis: await pressed(/^Dis, Disadvantage$/), secret: await pressed(/^Secret, (Hide from players|Only the DM sees it)$/) };
 }
 
 async function pressMode(scope: Locator, name: "Advantage" | "Disadvantage" | "Secret"): Promise<void> {
   const group = scope.getByRole("group", { name: "For the next roll" });
-  const button = name === "Secret" ? group.getByRole("button", { name: /^(Hide from players|Only the DM sees it)$/ }) : group.getByRole("button", { name, exact: true });
+  const button = name === "Secret" ? group.getByRole("button", { name: /^Secret, (Hide from players|Only the DM sees it)$/ }) : group.getByRole("button", { name: `${name.slice(0, 3)}, ${name}`, exact: true });
   const was = await button.getAttribute("aria-pressed");
   await button.click();
   await waitFor(`${name} switched`, async () => ((await button.getAttribute("aria-pressed")) !== was ? true : null));
@@ -431,16 +431,16 @@ type Family = {
 function patFamilies(): Family[] {
   const player = ["Roll secretly: you and the DM see the result."];
   return [
-    { what: "a save", button: (s) => s.getByRole("button", { name: /^Wisdom save/ }), menu: /^Roll options for Wisdom save/, items: D20, hint: HINT.d20, help: player, pick: "Roll with Disadvantage", sends: { t: "dice.roll", mode: "dis", to: "all" } },
-    { what: "an ability check", button: (s) => s.getByRole("button", { name: /^Strength check/ }), menu: /^Roll options for Strength check/, items: D20, hint: HINT.d20, pick: "Roll secretly", sends: { t: "dice.roll", mode: null, to: "dm" } },
-    { what: "a skill", button: (s) => s.getByRole("button", { name: /^Athletics check/ }), menu: /^Roll options for Athletics check, proficient/, items: D20, hint: HINT.d20, press: "Advantage", pick: "Roll normally", sends: { t: "dice.roll", mode: null, to: "all" } },
+    { what: "a save", button: (s) => s.getByRole("button", { name: /^WIS [^,]*, Wisdom save/ }), menu: /^Roll options for Wisdom save/, items: D20, hint: HINT.d20, help: player, pick: "Roll with Disadvantage", sends: { t: "dice.roll", mode: "dis", to: "all" } },
+    { what: "an ability check", button: (s) => s.getByRole("button", { name: /^STR [^,]*, Strength check/ }), menu: /^Roll options for Strength check/, items: D20, hint: HINT.d20, pick: "Roll secretly", sends: { t: "dice.roll", mode: null, to: "dm" } },
+    { what: "a skill", button: (s) => s.getByRole("button", { name: /^Athletics [^,]*, Athletics check/ }), menu: /^Roll options for Athletics check, proficient/, items: D20, hint: HINT.d20, press: "Advantage", pick: "Roll normally", sends: { t: "dice.roll", mode: null, to: "all" } },
     { what: "Initiative", button: (s) => s.getByRole("button", { name: /^Initiative/ }), menu: /^Roll options for Initiative/, items: D20, hint: HINT.d20, pick: "Roll with Advantage", sends: { t: "dice.roll", mode: "adv", to: "all" } },
-    { what: "an attack", button: (s) => s.getByRole("button", { name: "Longsword", exact: true }), menu: /^Roll options for Longsword$/, items: D20, hint: HINT.d20, pick: "Roll with Advantage", sends: { t: "dice.roll", mode: "adv", to: "all" } },
+    { what: "an attack", button: (s) => s.getByRole("button", { name: /^Attack, Longsword$/ }), menu: /^Roll options for Longsword$/, items: D20, hint: HINT.d20, pick: "Roll with Advantage", sends: { t: "dice.roll", mode: "adv", to: "all" } },
     // A natural 20 on the attack before it presses Critical Hit, which the damage's name then carries.
     { what: "its damage", button: (s) => s.getByRole("button", { name: /^Longsword damage(, .+)?$/ }), menu: /^Roll options for Longsword damage(, .+)?$/, items: PLAIN, hint: HINT.plain, pick: "Roll secretly", sends: { t: "dice.roll", mode: null, to: "dm" } },
-    { what: "a heal", button: (s) => s.getByRole("button", { name: "Cure Wounds healing", exact: true }), menu: /^Roll options for Cure Wounds healing$/, items: PLAIN, hint: HINT.plain, press: "Secret", pick: "Roll normally", sends: { t: "dice.roll", mode: null, to: "all" } },
-    { what: "a plain d20", button: (s) => s.getByRole("button", { name: "Luck, 1d20", exact: true }), menu: /^Roll options for Luck, 1d20$/, items: D20, hint: HINT.d20, pick: "Roll with Disadvantage", sends: { t: "dice.roll", mode: "dis", to: "all" } },
-    { what: "a plain d8", button: (s) => s.getByRole("button", { name: "Bardic Inspiration, 1d8", exact: true }), menu: /^Roll options for Bardic Inspiration, 1d8$/, items: PLAIN, hint: HINT.plain, pick: "Roll secretly", sends: { t: "dice.roll", mode: null, to: "dm" } },
+    { what: "a heal", button: (s) => s.getByRole("button", { name: "Heal, Cure Wounds healing", exact: true }), menu: /^Roll options for Cure Wounds healing$/, items: PLAIN, hint: HINT.plain, press: "Secret", pick: "Roll normally", sends: { t: "dice.roll", mode: null, to: "all" } },
+    { what: "a plain d20", button: (s) => s.getByRole("button", { name: "Roll, Luck, 1d20", exact: true }), menu: /^Roll options for Luck, 1d20$/, items: D20, hint: HINT.d20, pick: "Roll with Disadvantage", sends: { t: "dice.roll", mode: "dis", to: "all" } },
+    { what: "a plain d8", button: (s) => s.getByRole("button", { name: "Roll, Bardic Inspiration, 1d8", exact: true }), menu: /^Roll options for Bardic Inspiration, 1d8$/, items: PLAIN, hint: HINT.plain, pick: "Roll secretly", sends: { t: "dice.roll", mode: null, to: "dm" } },
   ];
 }
 
@@ -963,7 +963,7 @@ describe("raccoon-vtt one-roll mode menu", { timeout: 600_000 }, () => {
 
   test("dpf1-4. a fired hold owns its still-down finger: its drift scrolls nothing and keeps the menu, a duplicate touch context menu leaves the one menu, the lift's click picks nothing, and a new tap picks", async () => {
     const sheet = await patDice();
-    const save = sheet.getByRole("button", { name: /^Wisdom save/ });
+    const save = sheet.getByRole("button", { name: /^WIS [^,]*, Wisdom save/ });
     const at = await middle(save);
     const scrolled = await scrollTopAround(save);
     await watchContextMenus(pat);
@@ -1122,7 +1122,7 @@ describe("raccoon-vtt one-roll mode menu", { timeout: 600_000 }, () => {
     const sheet = await patDice();
     const family: Family = {
       what: "the request's answer",
-      button: (s) => s.getByRole("button", { name: /^Dexterity save, answers the DM's request/ }),
+      button: (s) => s.getByRole("button", { name: /^DEX [^,]*, Dexterity save, answers the DM's request/ }),
       menu: /^Roll options for Dexterity save, answers the DM's request/,
       items: D20_FIXED,
       hint: HINT.fixed,
@@ -1151,7 +1151,7 @@ describe("raccoon-vtt one-roll mode menu", { timeout: 600_000 }, () => {
     await watchContextMenus(dm);
     const ask = panel.getByRole("switch", { name: "Ask Thorn to roll saves and checks" });
     assert.equal(await ask.getAttribute("aria-checked"), "true");
-    const asked = panel.getByRole("button", { name: /^Wisdom save, .*asks the player/ });
+    const asked = panel.getByRole("button", { name: /^WIS [^,]*, Wisdom save, .*asks the player/ });
     assert.equal(await asked.getAttribute("aria-haspopup"), null, "an ask has no menu");
     assert.equal(await asked.getAttribute("aria-keyshortcuts"), null);
     let from = dmSent.ops.length;
@@ -1279,7 +1279,7 @@ describe("raccoon-vtt one-roll mode menu", { timeout: 600_000 }, () => {
     assert.equal(await secret.getAttribute("aria-pressed"), "true", "a monster's roll starts secret");
     await secret.click();
     assert.equal(await secret.getAttribute("aria-pressed"), "false");
-    const save = panel.getByRole("button", { name: /^Dexterity save/ });
+    const save = panel.getByRole("button", { name: /^DEX [^,]*, Dexterity save/ });
     let from = dmSent.ops.length;
     await save.click({ button: "right" });
     const menu = rollMenu(dm, /^Roll options for Dexterity save/);
@@ -1291,7 +1291,7 @@ describe("raccoon-vtt one-roll mode menu", { timeout: 600_000 }, () => {
     await save.click();
     assert.deepEqual(sentMode(await oneRoll(dmSent, from, "the ordinary save")), { t: "dice.roll", mode: null, cancelled: false, to: "all" }, "the ordinary tap still takes the panel's public choice");
 
-    const instead = panel.getByRole("button", { name: /^Initiative/ }).filter({ hasText: "Roll instead" });
+    const instead = panel.getByRole("button", { name: /^Roll instead, Initiative/ });
     await instead.waitFor();
     from = dmSent.ops.length;
     await instead.focus();
@@ -1629,7 +1629,7 @@ describe("raccoon-vtt one-roll mode menu", { timeout: 600_000 }, () => {
 
     // Rolled secretly from the menu with the panel's Secret off, so each result names Secret, then the panel's Secret turned on,
     // which makes the word no news: the results stay in view, now without it (DPF1BUILD-ASTRA-01).
-    const secret = dmDice().getByRole("group", { name: "For the next roll" }).getByRole("button", { name: /^(Hide from players|Only the DM sees it)$/ });
+    const secret = dmDice().getByRole("group", { name: "For the next roll" }).getByRole("button", { name: /^Secret, (Hide from players|Only the DM sees it)$/ });
     const setSecret = async (on: boolean) => {
       if (((await secret.getAttribute("aria-pressed")) === "true") !== on) await secret.click();
       await waitFor(`the panel's Secret ${on ? "on" : "off"}`, async () => (((await secret.getAttribute("aria-pressed")) === "true") === on ? true : null));
@@ -2113,7 +2113,7 @@ describe("raccoon-vtt one-roll mode menu", { timeout: 600_000 }, () => {
           const sheet = await openDiceSheet(pat);
           await sheet.getByRole("tab", { name: /Thorn$/ }).first().click();
           await sheet.getByRole("region", { name: "Rolls for Thorn" }).waitFor();
-          button = sheet.getByRole("button", { name: /^Dexterity save, answers the DM's request/ });
+          button = sheet.getByRole("button", { name: /^DEX [^,]*, Dexterity save, answers the DM's request/ });
           family = { what: "Pat's answer in Dice", button: () => button, menu: /^Roll options for Dexterity save, answers the DM's request/, items: D20_FIXED, hint: HINT.fixed, help, pick: "Roll with Advantage", sends: { t: "roll.dice", mode: "adv", to: null } };
         } else {
           await closeMenus(pat);
@@ -2302,7 +2302,7 @@ describe("raccoon-vtt one-roll mode menu", { timeout: 600_000 }, () => {
           await load();
           const sheet = await openDiceSheet(page);
           await sheet.getByRole("region", { name: "Rolls for Thorn" }).waitFor();
-          const luck = sheet.getByRole("button", { name: "Luck, 1d20", exact: true });
+          const luck = sheet.getByRole("button", { name: "Roll, Luck, 1d20", exact: true });
           await luck.waitFor();
           await roomToScroll(luck, "top");
           await openOn("dice", luck, "top", "Luck 1d20");

@@ -332,7 +332,7 @@ describe("raccoon-vtt group save", { timeout: 300_000 }, () => {
     assert.ok(top && top.y >= view.top - 1 && top.y < view.bottom, `the options start at ${top?.y}, outside the sheet's view ${view.top}-${view.bottom}`);
     await shots.take(dm, "groupsave-options-130");
 
-    const save = options.getByRole("button", { name: /^Charisma save/ });
+    const save = options.getByRole("button", { name: /^CHA [^,]*, Charisma save/ });
     await save.evaluate((el) => (el as unknown as { scrollIntoView(o: { block: string }): void }).scrollIntoView({ block: "end" }));
     const before = diceLines(dmSocket.state?.log).length;
     await save.tap();

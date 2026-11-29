@@ -741,7 +741,7 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
       const bonus = check.getByRole("textbox", { name: "Bonus for Hag", exact: true });
       await bonus.waitFor();
       assert.equal(await bonus.evaluate((el) => el === (el.ownerDocument as unknown as { activeElement: unknown }).activeElement), true, `${label}: the bonus field did not take focus`);
-      await check.getByRole("button", { name: "Advantage", exact: true }).waitFor();
+      await check.getByRole("button", { name: "Adv, Advantage", exact: true }).waitFor();
       const before = (dmSocket.state?.log ?? []).length;
       await bonus.fill("3");
       await shots.take(dm, "dmphone-check-bonus-typed");

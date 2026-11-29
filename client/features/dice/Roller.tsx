@@ -15,7 +15,9 @@ import { sectionLabelLook } from "../../components/Panel.tsx";
 import { markedBy, ProficiencyLabel, proficiencyFrame, spokenProficiency } from "../../components/ProficiencyMark.tsx";
 import { ScrollStrip } from "../../components/ScrollStrip.tsx";
 import { useUnsavedInput } from "../../lib/sheetSwipe.ts";
+import { nameShowing, VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { theme } from "../../lib/theme.ts";
+import { ADV_NAME, DIS_NAME } from "./modeNames.ts";
 import { useScoped } from "../../state/scope.ts";
 import { useRoomView } from "../../state/view.ts";
 import { diceFillSlot, takeDiceFill } from "./fill.ts";
@@ -202,12 +204,14 @@ export function LastResult(props: { onOpen(lineId: string): void }) {
       <button
         type="button"
         onClick={() => firstLine && props.onOpen(firstLine)}
-        aria-label={`Show this roll in Recent rolls`}
+        data-dice-open=""
+        // Named by what it shows, the total and its dice, then what a tap does.
         aria-description={effectiveRollMode(first, data?.type === "dice" && data.to === "dm") || undefined}
         style={{ all: "unset", cursor: "pointer", display: "flex", alignItems: "center", gap: theme.space(2), minWidth: 0, flex: 1, minHeight: LAST_LINE_PX, overflow: "hidden", whiteSpace: "nowrap" }}
       >
         <ResultTotal total={head.total} />
         <ResultRest sum={head.sums} label={label} level={level} dice={head.dice} more={head.more} verdict={verdict} />
+        <span style={VISUALLY_HIDDEN}>{OPEN_ROLL}</span>
       </button>
     );
   }
@@ -248,6 +252,9 @@ export function LastResult(props: { onOpen(lineId: string): void }) {
     </div>
   );
 }
+
+/** What a tap on the newest roll's line does, said after what it shows. */
+const OPEN_ROLL = "Show this roll in Recent rolls";
 
 /** The height of the header line's text and dice, a die's chip. */
 const REST_PX = 24;
@@ -687,16 +694,16 @@ export function RollModes(props: { adv: boolean; dis: boolean; secret: boolean; 
         Next roll
       </span>
       <div ref={pair} style={{ display: "flex", flex: "none" }}>
-        <ModeHalf shape="start" pressed={props.adv} label="Advantage" search="dice.next.adv" focused={focused === "adv"} onFocus={focus("adv")} onPress={() => props.onPress("adv")}>
+        <ModeHalf shape="start" pressed={props.adv} label={ADV_NAME} search="dice.next.adv" focused={focused === "adv"} onFocus={focus("adv")} onPress={() => props.onPress("adv")}>
           Adv
         </ModeHalf>
-        <ModeHalf shape="end" pressed={props.dis} label="Disadvantage" search="dice.next.dis" focused={focused === "dis"} onFocus={focus("dis")} onPress={() => props.onPress("dis")}>
+        <ModeHalf shape="end" pressed={props.dis} label={DIS_NAME} search="dice.next.dis" focused={focused === "dis"} onFocus={focus("dis")} onPress={() => props.onPress("dis")}>
           Dis
         </ModeHalf>
       </div>
       {/* A grid stretches the chip to the span's width, so the chip fills the line once the span grows. */}
       <span ref={secret} data-dice-secret="" style={{ display: "grid", flex: wrapped ? "1 1 auto" : "none" }}>
-        <Chip pressed={props.secret} data-search="dice.next.secret" aria-label={props.dm ? "Hide from players" : "Only the DM sees it"} onClick={() => props.onPress("secret")}>
+        <Chip pressed={props.secret} data-search="dice.next.secret" aria-label={nameShowing("Secret", props.dm ? "Hide from players" : "Only the DM sees it")} onClick={() => props.onPress("secret")}>
           <span style={{ display: "inline-flex", alignItems: "center", gap: theme.space(1) }}>
             <Icon name="hidden" size="sm" />
             Secret
