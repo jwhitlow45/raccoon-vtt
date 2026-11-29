@@ -15,6 +15,7 @@ export const DDB_WORDS = {
   notFound: "D&D Beyond has no character with that number.",
   failed: "D&D Beyond did not answer. Try again later, or paste the character's JSON.",
   server: "This server hit a problem. Try again in a moment, or paste the character's JSON.",
+  rateLimited: "This server is getting too many requests. Try again in a moment, or paste the character's JSON.",
   signedOut: "This device is signed out of the room. Sign in again, then try again, or paste the character's JSON.",
   unreadable: "That did not read as a D&D Beyond character. Its format may have changed. Paste its JSON or type the numbers.",
   busy: "Another import is running. Try again in a moment, or paste the character's JSON.",
@@ -31,7 +32,9 @@ export function quotaWords(retryAfterMs: number | null): string {
  * A failed Get it in the step's words. Only D&D Beyond's own failures
  * (`fetch_failed`) and no answer at all, the device's own time limit
  * included, read as D&D Beyond not answering. A 500 `internal`, or a 5xx
- * with no code from the proxy in front of the app, is this server's. A
+ * with no code from the proxy in front of the app, is this server's, and so
+ * is a `rate_limited` 429 (the route's own request limit, which names no
+ * hourly count the way the import's quotas do). A
  * refused grant is a lost session, which pasting the JSON does not need.
  */
 export function importErrorText(err: unknown): string {
@@ -50,6 +53,8 @@ export function importErrorText(err: unknown): string {
       return DDB_WORDS.signedOut;
     case "internal":
       return DDB_WORDS.server;
+    case "rate_limited":
+      return DDB_WORDS.rateLimited;
     case "quota_member":
     case "quota_ip":
     case "quota_global":
@@ -59,6 +64,11 @@ export function importErrorText(err: unknown): string {
     default:
       return err.status >= 500 ? DDB_WORDS.server : DDB_WORDS.failed;
   }
+}
+
+/** Whether the step's error is one a second Get it may clear, so its button reads "Try again". */
+export function retryable(error: string | null): boolean {
+  return error === DDB_WORDS.failed || error === DDB_WORDS.server || error === DDB_WORDS.rateLimited;
 }
 
 /** How long this device waits for the server's answer before it says D&D Beyond did not answer. */

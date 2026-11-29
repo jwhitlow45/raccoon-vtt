@@ -15,7 +15,7 @@ import { theme } from "../../lib/theme.ts";
 import type { OpAnswer, OpRefusal, UnknownCause } from "../../state/types.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
 import { editsPcStats } from "../tokens/access.ts";
-import { DDB_WORDS, getDdbFill, importErrorText, readPastedJson } from "./ddb.ts";
+import { DDB_WORDS, getDdbFill, importErrorText, readPastedJson, retryable } from "./ddb.ts";
 import { DdbStep } from "./PcStatsEditor.tsx";
 import { blockTooBigText, doneLine, lateApplyText, lateUndoText, recordTooBigText, refusalText, RESYNC_WORDS, resyncNumber } from "./resync.ts";
 import { openResync, stepResync, type ResyncEffect, type ResyncEvent, type ResyncState, type SyncAnswer, type SyncOp } from "./resyncFlow.ts";
@@ -274,7 +274,7 @@ export function ResyncDialog(props: { characterId: string; onClose(): void }) {
   const statusLine = status ? <span role="status">{status}</span> : null;
 
   if (flow.step === "ddb") {
-    const failed = flow.error === DDB_WORDS.failed;
+    const failed = retryable(flow.error);
     const waiting = flow.get !== null;
     return (
       <Dialog

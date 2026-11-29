@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { ApiError } from "../../lib/api.ts";
-import { DDB_WORDS, importErrorText, PASTE_LIMIT, quotaWords, readPastedJson } from "./ddb.ts";
+import { DDB_WORDS, importErrorText, PASTE_LIMIT, quotaWords, readPastedJson, retryable } from "./ddb.ts";
 import { uuidv7 } from "../../../shared/ids.ts";
 
 /** The D&D Beyond step's words and pasted JSON (docs/design/design-v1-pc-stats.md 6.3 and Appendix D). */
@@ -32,6 +32,17 @@ describe("who failed", () => {
     assert.equal(at(504, undefined), DDB_WORDS.server);
     assert.equal(at(502, "fetch_failed"), DDB_WORDS.failed);
     assert.equal(at(0, "fetch_failed"), DDB_WORDS.failed, "the device's own time limit");
+  });
+
+  test("the route's own 429 gets this server's words, never D&D Beyond's and never an hourly count", () => {
+    assert.equal(at(429, "rate_limited"), DDB_WORDS.rateLimited);
+    assert.doesNotMatch(DDB_WORDS.rateLimited, /D&D Beyond|hour/);
+    assert.match(at(429, "quota_ip"), /this hour/, "the import's own quotas keep theirs");
+  });
+
+  test("Try again is offered for the failures a second try may clear, and not for the rest", () => {
+    for (const words of [DDB_WORDS.failed, DDB_WORDS.server, DDB_WORDS.rateLimited]) assert.equal(retryable(words), true, words);
+    for (const words of [DDB_WORDS.private, DDB_WORDS.notFound, DDB_WORDS.signedOut, DDB_WORDS.unreadable, DDB_WORDS.busy, null]) assert.equal(retryable(words), false, String(words));
   });
 
   test("a lost session says to sign in, and each of the three says what to do and none blames D&D Beyond", () => {
