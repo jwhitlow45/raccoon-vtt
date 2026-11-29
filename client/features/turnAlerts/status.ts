@@ -44,6 +44,12 @@ function say(text: string): Partial<TurnAlertsStatus> {
   return { said: { text, n: (status.said?.n ?? 0) + 1 } };
 }
 
+/** Whether a room's Leave may wait on a fresh store's revoke: waits that cannot be read may hold one (D-261129-481). */
+export function leaveWaits(controller: Pick<TurnAlerts, "waiting">): boolean {
+  const { rooms, readable } = controller.waiting();
+  return !readable || rooms.length > 0;
+}
+
 /**
  * The first read in a browser takes what the browser allows and the
  * store's status without telling anyone, as it happens while React reads
@@ -59,12 +65,12 @@ function readFirst(): void {
     storageWatched = true;
     const controller = turnAlerts();
     // Rooms whose cancellation waits on a fresh store's revoke say so too, from the state kept in localStorage, so Home after a reload still says it (TA-B-OPUS-26).
-    status = { ...status, storage: controller.storage(), leavePending: status.leavePending || controller.waiting().length > 0 };
+    status = { ...status, storage: controller.storage(), leavePending: status.leavePending || leaveWaits(controller) };
     controller.watchStorage((storage) => {
       if (storage !== status.storage) update({ storage });
     });
     controller.watchWaiting(() => {
-      if (controller.waiting().length > 0 && !status.leavePending) update({ leavePending: true });
+      if (leaveWaits(controller) && !status.leavePending) update({ leavePending: true });
     });
   }
 }

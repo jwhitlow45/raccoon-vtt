@@ -152,7 +152,7 @@ describe("the switch's tap", () => {
       reconcile: async () => ({ kind: "synced" }),
       storage: () => store.now,
       watchStorage: () => () => {},
-      waiting: () => [],
+      waiting: () => ({ rooms: [], readable: true }),
       watchWaiting: () => () => {},
     };
     return { c, calls, store, finish: (o: Outcome) => finish(o) };

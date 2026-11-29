@@ -223,24 +223,32 @@ const WAIT_PREFIX = "raccoon.turnAlerts.revokeWait.";
  * (TA-B-OPUS-26), in localStorage, so Home's notice after a Leave room
  * reports them and a later page load retries the revoke. A key per room,
  * as the journal keeps, so no tab's write drops another's. One localStorage
- * refused stays in this page's memory.
+ * refused stays in this page's memory. Waits localStorage cannot read come
+ * back as this page's own, marked unreadable, so the page counts more as
+ * possibly waiting (TURNALERTB-SOL-17, D-261129-481).
  */
 export function storageWaits(storage: Pick<Storage, "getItem" | "setItem" | "removeItem" | "key" | "length"> | null): RevokeWaits {
   let unstored: string[] = [];
-  const keys = (): string[] => {
+  /** The rooms localStorage holds, or null where it cannot be read. */
+  const stored = (): string[] | null => {
     if (!storage) return [];
-    const found: string[] = [];
-    for (let i = 0; i < storage.length; i++) {
-      const key = storage.key(i);
-      if (key?.startsWith(WAIT_PREFIX)) found.push(key);
+    try {
+      const found: string[] = [];
+      for (let i = 0; i < storage.length; i++) {
+        const key = storage.key(i);
+        if (key?.startsWith(WAIT_PREFIX)) found.push(key.slice(WAIT_PREFIX.length));
+      }
+      return found;
+    } catch {
+      return null;
     }
-    return found;
   };
   return {
     load() {
-      const rooms = keys().map((key) => key.slice(WAIT_PREFIX.length));
-      for (const room of unstored) if (!rooms.includes(room)) rooms.push(room);
-      return rooms;
+      const rooms = stored();
+      const all = [...(rooms ?? [])];
+      for (const room of unstored) if (!all.includes(room)) all.push(room);
+      return { rooms: all, readable: rooms !== null };
     },
     add(roomId) {
       try {
@@ -252,7 +260,13 @@ export function storageWaits(storage: Pick<Storage, "getItem" | "setItem" | "rem
     },
     remove(roomIds) {
       unstored = unstored.filter((r) => !roomIds.includes(r));
-      for (const room of roomIds) storage?.removeItem(WAIT_PREFIX + room);
+      for (const room of roomIds) {
+        try {
+          storage?.removeItem(WAIT_PREFIX + room);
+        } catch {
+          // Each on its own, so one key that will not delete keeps no other (TA-B-OPUS-27). It stays, and the notice with it.
+        }
+      }
     },
   };
 }

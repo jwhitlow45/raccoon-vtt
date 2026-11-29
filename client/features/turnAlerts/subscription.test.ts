@@ -3,7 +3,7 @@ import { after, describe, test } from "node:test";
 import type { TurnAlertSubscription } from "../../lib/api.ts";
 import type { ServerAlerts } from "./server.ts";
 import { draw, newEpoch, type IntentState, type IntentStore, type Order } from "./store.ts";
-import { storageJournal } from "./browser.ts";
+import { storageJournal, storageWaits } from "./browser.ts";
 import { sharedStore } from "./storeTesting.ts";
 import { base64UrlToBytes, bytesToBase64Url, createTurnAlerts, memoryJournal, memoryWaits, RouteError, type AlertsServer, type Outcome, type RoomPage, type PushPlatform, type PushRegistration, type PushSub, type RouteFailure, type TapLocks, type TurnAlerts } from "./subscription.ts";
 
@@ -59,6 +59,8 @@ class FakeBrowser implements PushPlatform {
   failUnsubscribe = false;
   /** The worker's registration lookup rejects, as a browser's service worker container can. */
   registrationFails = false;
+  /** The next this many registration lookups reject, and those after find it again. */
+  registrationFailures = 0;
   /** The push subscription lookup rejects. */
   lookupFails = false;
   subscribeError: Error | null = null;
@@ -93,6 +95,10 @@ class FakeBrowser implements PushPlatform {
     const hold = this.holdRegistration;
     this.holdRegistration = null;
     if (hold) await hold;
+    if (this.registrationFailures > 0) {
+      this.registrationFailures--;
+      throw new Error("registration lookup failed");
+    }
     if (this.registrationFails) throw new Error("registration lookup failed");
     return this.registered ? this.reg() : null;
   }
@@ -325,7 +331,7 @@ class FakeServer {
 
 type Tab = { alerts: TurnAlerts; raw: TurnAlerts; page: { on: boolean | null }; id: number; store: IntentStore; close(): void };
 
-function setup(opts: { alerts?: ServerAlerts; locks?: boolean; on?: boolean; stored?: string; blocked?: boolean; step?: () => Promise<void>; storageJournals?: boolean } = {}) {
+function setup(opts: { alerts?: ServerAlerts; locks?: boolean; on?: boolean; stored?: string; blocked?: boolean; step?: () => Promise<void>; storageJournals?: boolean; storageWaits?: boolean } = {}) {
   const browser = new FakeBrowser();
   const db = sharedStore(opts.step);
   const server = new FakeServer(opts.alerts ?? { kind: "on", key: KEY_A });
@@ -364,7 +370,7 @@ function setup(opts: { alerts?: ServerAlerts; locks?: boolean; on?: boolean; sto
   const journal = memoryJournal();
   /** The rooms whose cancellation waits on a fresh store's revoke, shared by the tabs too. */
   const waits = memoryWaits();
-  /** With `storageJournals`, each tab keeps its own journal over one Storage, as browser.ts binds one per page over localStorage. */
+  /** With `storageJournals` and `storageWaits`, each tab keeps its own journal and waits over one Storage, as browser.ts binds them per page over localStorage. */
   const items = new Map<string, string>();
   /**
    * `beforeWrite` runs once, at the next write, before it lands, as another
@@ -372,12 +378,17 @@ function setup(opts: { alerts?: ServerAlerts; locks?: boolean; on?: boolean; sto
    */
   const storage = {
     beforeWrite: null as (() => void) | null,
+    /** Every read throws, as a browser's can once it stops letting the page read site data, while writes still land. */
+    unreadable: false,
     interleave() {
       const run = storage.beforeWrite;
       storage.beforeWrite = null;
       run?.();
     },
-    getItem: (key: string) => items.get(key) ?? null,
+    read() {
+      if (storage.unreadable) throw new DOMException("The operation is insecure.", "SecurityError");
+    },
+    getItem: (key: string) => (storage.read(), items.get(key) ?? null),
     setItem: (key: string, value: string) => {
       storage.interleave();
       items.set(key, value);
@@ -386,8 +397,9 @@ function setup(opts: { alerts?: ServerAlerts; locks?: boolean; on?: boolean; sto
       storage.interleave();
       items.delete(key);
     },
-    key: (i: number) => [...items.keys()][i] ?? null,
+    key: (i: number) => (storage.read(), [...items.keys()][i] ?? null),
     get length() {
+      storage.read();
       return items.size;
     },
   };
@@ -449,7 +461,7 @@ function setup(opts: { alerts?: ServerAlerts; locks?: boolean; on?: boolean; sto
       },
       wake: () => void (life.closed || wakes.push(id)),
       journal: opts.storageJournals ? storageJournal(options.journalStorage ?? storage) : journal,
-      waits,
+      waits: opts.storageWaits ? storageWaits(storage) : waits,
       every,
       ...(opts.locks ? { exclusive, tapLocks } : {}),
     });
@@ -523,6 +535,18 @@ function roomPage(): RoomPage & { hide(): void; show(): void; leave(): void } {
     leave: () => void (shown = false),
   };
 }
+
+/**
+ * One alert to a room, as the sender makes it: the push service answers 410
+ * for an endpoint the browser no longer holds, and the sender deletes the row.
+ */
+const sendTo = (s: Setup, roomId: string): "delivered" | 410 | "no row" => {
+  const row = s.rows.get(roomId);
+  if (!row) return "no row";
+  if (row.endpoint === s.browser.sub?.endpoint) return "delivered";
+  s.rows.delete(roomId);
+  return 410;
+};
 
 /** The worker's pushsubscriptionchange: a new endpoint under the same key, and this session's rows moved to it by PUT /api/turn-alerts, which the page never hears of. */
 const workerRenews = (s: Setup, endpoint: string) => {
@@ -2624,16 +2648,16 @@ describe("a page without a working store changes no intent and sends nothing (D-
     await evict(s);
     clock += DAY;
     assert.equal(await s.alerts.forget("ROOM0001"), "pending", `${failing}: not done before the revoke`);
-    assert.deepEqual(s.first.raw.waiting(), ["ROOM0001"]);
+    assert.deepEqual(s.first.raw.waiting().rooms, ["ROOM0001"]);
     assert.ok(s.calls.includes("delete ROOM0001"), `${failing}: the DELETE still went`);
     assert.equal(s.db.now().fresh, true);
     const recover = async () => {
       s.browser.registrationFails = false;
       s.browser.lookupFails = false;
       s.fireTimers();
-      await until(() => s.browser.sub === null && s.first.raw.waiting().length === 0);
+      await until(() => s.browser.sub === null && s.first.raw.waiting().rooms.length === 0);
       assert.equal(s.browser.sub, null, `${failing}: revoked by the timer`);
-      assert.deepEqual(s.first.raw.waiting(), [], `${failing}: the Forget done only now`);
+      assert.deepEqual(s.first.raw.waiting().rooms, [], `${failing}: the Forget done only now`);
     };
     return { s, wire, lost, recover };
   }
@@ -2686,6 +2710,45 @@ describe("a page without a working store changes no intent and sends nothing (D-
     await until(() => s.browser.sub === null);
     assert.equal(s.browser.sub, null, "dropped at the retry");
   });
+
+  /*
+   * Sol's and sec's sequence, over the page's own journal and waits on one
+   * localStorage: two rooms on, an Off saved whose registration lookup
+   * fails, then localStorage unreadable. The cleanup reads no wait list, so
+   * the subscription goes at the next tick all the same, and with it every
+   * row's endpoint (TURNALERTB-SOL-17, SEC-07).
+   */
+  for (const order of ["sol", "sec"] as const) {
+    test(`an Off whose registration lookup fails drops the subscription at the next tick though localStorage turns unreadable, so no room alerts (TURNALERTB-SOL-17, ${order}'s order)`, async () => {
+      const s = setup({ locks: true, storageJournals: true, storageWaits: true });
+      await s.ready;
+      assert.deepEqual(await s.alerts.turnOn("ROOM0001", "player"), { kind: "on" });
+      await s.alerts.sync("ROOM0002");
+      assert.deepEqual(Object.keys(s.endpoints()).sort(), ["ROOM0001", "ROOM0002"]);
+      if (order === "sol") s.browser.registrationFails = true;
+      else {
+        // Fails once, and localStorage turns unreadable as the cleanup's record lands.
+        s.browser.registrationFailures = 1;
+        s.storage.beforeWrite = () => void (s.storage.unreadable = true);
+      }
+      assert.deepEqual(await s.alerts.turnOff("ROOM0001", "player"), { kind: "off" });
+      assert.equal(s.db.now().switch?.on, false, "the Off saved");
+      if (order === "sol") {
+        assert.notEqual(s.browser.sub, null, "the lookup failed, so it may be there");
+        s.browser.registrationFails = false;
+        s.storage.unreadable = true;
+      }
+      assert.equal(s.storage.unreadable, true);
+      s.fireTimers();
+      await until(() => s.browser.sub === null);
+      assert.equal(s.browser.sub, null, `${order}: gone after the next tick`);
+      await s.alerts.reconcile().catch(() => undefined);
+      assert.equal(s.browser.sub, null);
+      assert.equal(sendTo(s, "ROOM0002"), 410, "the other room's row is under a dead endpoint");
+      assert.equal(s.rows.has("ROOM0002"), false, "and goes at its one send");
+      assert.equal(s.rows.has("ROOM0001"), false, "the Off's room went by its DELETE");
+    });
+  }
 
   test("after an eviction, a tab that does not act shows the switch off once a sibling revokes the subscription the new store does not know (TURNALERTB-SOL-13)", async () => {
     const s = setup({ locks: true });

@@ -168,19 +168,24 @@ export type Journal = {
  * waits on a fresh store's revoke (TA-B-OPUS-26): their DELETE went, but
  * the lost store's subscription may still be live, so Home says they have
  * not stopped yet. Shared by the browser's tabs as localStorage is. Only
- * the revoke clears it, and it writes nothing to the store.
+ * the revoke clears it, and it writes nothing to the store. No call throws.
  */
 export type RevokeWaits = {
-  /** Throws where it cannot be read. */
-  load(): string[];
+  load(): WaitList;
+  /** An entry localStorage refuses stays in this page's memory. */
   add(roomId: string): void;
+  /** A key that will not delete stays, and Home's notice with it. */
   remove(roomIds: readonly string[]): void;
 };
 
+/** The waits, and whether they could be read: where they could not, only this page's own come back, and more may wait. */
+export type WaitList = { rooms: string[]; readable: boolean };
+
 /**
  * The entry in the waits that is no room: a subscription a removing step
- * could not confirm gone, as where its lookup failed, dropped again at
- * every call and on the timer until it is (TA-B-OPUS-24).
+ * could not confirm gone, as where its lookup failed (TA-B-OPUS-24). It
+ * keeps the timer going, and so the cleanup after each tick, until one
+ * confirms it gone. The cleanup itself reads no wait list (D-261129-480).
  */
 export const CLEANUP_WAIT = "*";
 
@@ -188,7 +193,7 @@ export const CLEANUP_WAIT = "*";
 export function memoryWaits(): RevokeWaits {
   let rooms: string[] = [];
   return {
-    load: () => [...rooms],
+    load: () => ({ rooms: [...rooms], readable: true }),
     add: (roomId) => void (rooms = rooms.includes(roomId) ? rooms : [...rooms, roomId]),
     remove: (roomIds) => void (rooms = rooms.filter((r) => !roomIds.includes(r))),
   };
@@ -262,8 +267,8 @@ export type TurnAlerts = {
   storage(): StoreStatus;
   /** Called at each change of the store's status. */
   watchStorage(listener: (status: StoreStatus) => void): () => void;
-  /** The rooms whose cancellation waits on a fresh store's revoke, for Home's notice. Empty where they cannot be read. */
-  waiting(): readonly string[];
+  /** The rooms whose cancellation waits on a fresh store's revoke, for Home's notice, and whether the waits could be read. */
+  waiting(): { rooms: readonly string[]; readable: boolean };
   /** Called when this page adds a room to the waits or a revoke clears them. */
   watchWaiting(listener: () => void): () => void;
 };
@@ -358,34 +363,27 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
   const waitsChanged = () => {
     for (const listener of [...waitListeners]) listener();
   };
-  /** Whether a cancellation waits on the revoke, or may: waits that cannot be read count, so the page keeps trying. */
+  /** Whether a cancellation or a cleanup waits, or may: waits that cannot be read count, so the page keeps trying. */
   const waitsPending = (): boolean => {
-    try {
-      return waits.load().length > 0;
-    } catch {
-      return true;
-    }
+    const { rooms, readable } = waits.load();
+    return !readable || rooms.length > 0;
   };
   /** The revoke ran, here or in another tab: every cancellation that waited on it is done. A subscription cleanup still waiting stays. */
   const revokeDone = () => {
-    try {
-      const rooms = waits.load().filter((r) => r !== CLEANUP_WAIT);
-      if (rooms.length === 0) return;
-      waits.remove(rooms);
-    } catch {
-      // Cleared at the next revoke.
-      return;
-    }
+    const rooms = waits.load().rooms.filter((r) => r !== CLEANUP_WAIT);
+    if (rooms.length === 0) return;
+    waits.remove(rooms);
     waitsChanged();
   };
   const cleanupWaits = (pending: boolean) => {
-    try {
-      if (pending) waits.add(CLEANUP_WAIT);
-      else if (waits.load().includes(CLEANUP_WAIT)) waits.remove([CLEANUP_WAIT]);
-    } catch {
-      // Tried again at the next removing step.
+    if (pending) {
+      waits.add(CLEANUP_WAIT);
+      keepTrying();
+      return;
     }
-    if (pending) keepTrying();
+    // Waits that cannot be read may hold it all the same.
+    const { rooms, readable } = waits.load();
+    if (!readable || rooms.includes(CLEANUP_WAIT)) waits.remove([CLEANUP_WAIT]);
   };
 
   /** The store as committed now, which the switch then shows too. A page whose store fails keeps showing what it last read. */
@@ -514,8 +512,9 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
   /**
    * Unsubscribes, as `unsubscribe` does, with a registration lookup that
    * failed counted as a subscription that may be there. One that may be
-   * there is recorded in the waits, so every call and the timer drop it
-   * again until it is gone (TA-B-OPUS-24, D-261129-473).
+   * there is recorded in the waits, which keeps the timer going, so the
+   * cleanup after each call and tick drops it while the switch is not
+   * wanted on (TA-B-OPUS-24, D-261129-473, 480).
    */
   async function dropSubscription(): Promise<boolean> {
     let out: "none" | "gone" | "unknown";
@@ -528,16 +527,20 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
     return out !== "none";
   }
 
-  /** A subscription cleanup still waiting is tried again, unless the switch wants on again, as then the subscription is the On's. */
-  async function retryCleanup(): Promise<void> {
-    let pending: boolean;
-    try {
-      pending = waits.load().includes(CLEANUP_WAIT);
-    } catch {
-      pending = false;
-    }
-    if (!pending || store.status() !== "ready") return;
+  /**
+   * Derived, not recorded: after every call and at every tick, while the
+   * store is ready and the switch is not wanted on, whatever subscription
+   * the browser holds goes. It reads no wait list, so waits localStorage
+   * cannot read never pass for nothing to clean up (TURNALERTB-SOL-17,
+   * D-261129-480). A lookup that fails is tried again at the next call and
+   * tick. A fresh store's subscription is left to its revoke, which wakes
+   * the tabs that still show the lost store's switch.
+   */
+  async function cleanUp(): Promise<void> {
+    if (store.status() !== "ready") return;
     const s = await store.read();
+    if (s.fresh) return;
+    // Wanted on, the subscription is the On's, so no cleanup waits.
     if (wantsOn(s)) cleanupWaits(false);
     else await dropSubscription();
   }
@@ -791,7 +794,8 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
           throw err;
         } finally {
           // After the work, so a sync's own Off still finds the subscription it drops and sends its DELETE, and after a call stopped early too.
-          await retryCleanup().catch(() => undefined);
+          // A store that cannot be read counts as a cleanup that may be needed, so the timer tries again.
+          await cleanUp().catch(() => cleanupWaits(true));
           callStore = null;
         }
       }),
@@ -1292,11 +1296,7 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
        */
       if ((await store.read().catch(() => null))?.fresh === false) return "saved";
       // The store already holds the Leave, so it is not journaled again, which would unlist the room should the person open it before the revoke (TA-B-OPUS-26).
-      try {
-        waits.add(roomId);
-      } catch {
-        // The notice below still says it, and the revoke still runs at every call.
-      }
+      waits.add(roomId);
       waitsChanged();
       keepTrying();
       return "pending";
@@ -1323,11 +1323,8 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
     storage: () => store.status(),
     watchStorage: (listener) => store.watch(listener),
     waiting: () => {
-      try {
-        return waits.load().filter((r) => r !== CLEANUP_WAIT);
-      } catch {
-        return [];
-      }
+      const { rooms, readable } = waits.load();
+      return { rooms: rooms.filter((r) => r !== CLEANUP_WAIT), readable };
     },
     watchWaiting(listener) {
       waitListeners.add(listener);

@@ -194,7 +194,41 @@ test("the revoke waits keep a key per room, which every tab reads, and remove ta
   a.add("ROOM0001");
   storage.state.between = () => storageWaits(storage).add("ROOM0002");
   a.add("ROOM0003");
-  assert.deepEqual(storageWaits(storage).load().sort(), ["ROOM0001", "ROOM0002", "ROOM0003"]);
+  assert.deepEqual(storageWaits(storage).load().rooms.sort(), ["ROOM0001", "ROOM0002", "ROOM0003"]);
   a.remove(["ROOM0001", "ROOM0003"]);
-  assert.deepEqual(storageWaits(storage).load(), ["ROOM0002"]);
+  assert.deepEqual(storageWaits(storage).load(), { rooms: ["ROOM0002"], readable: true });
+});
+
+test("revoke waits localStorage cannot read come back as this page's own, marked unreadable, so the page counts more as possibly waiting (TURNALERTB-SOL-17)", async () => {
+  const { storageWaits } = await import("./browser.ts");
+  const storage = fakeStorage();
+  storageWaits(storage).add("ROOM0001");
+  const page = storageWaits(storage);
+  storage.state.throws = true;
+  page.add("ROOM0002");
+  assert.deepEqual(page.load(), { rooms: ["ROOM0002"], readable: false }, "never a throw, and never read as all there is");
+  storage.state.throws = false;
+  assert.deepEqual(page.load().rooms.sort(), ["ROOM0001", "ROOM0002"]);
+});
+
+test("a revoke wait whose key will not delete keeps no other room's wait (TA-B-OPUS-27)", async () => {
+  const { storageWaits } = await import("./browser.ts");
+  const storage = fakeStorage();
+  const stuck = "raccoon.turnAlerts.revokeWait.ROOM0001";
+  const page = storageWaits({
+    getItem: (key) => storage.getItem(key),
+    setItem: (key, value) => storage.setItem(key, value),
+    removeItem: (key) => {
+      if (key === stuck) throw new DOMException("The operation is insecure.", "SecurityError");
+      storage.removeItem(key);
+    },
+    key: (i) => storage.key(i),
+    get length() {
+      return storage.length;
+    },
+  });
+  page.add("ROOM0001");
+  page.add("ROOM0002");
+  page.remove(["ROOM0001", "ROOM0002"]);
+  assert.deepEqual(page.load(), { rooms: ["ROOM0001"], readable: true }, "the stuck key stays, and the notice with it");
 });

@@ -7,7 +7,7 @@ import { turnMark, type TurnStatus } from "../encounter/logic.ts";
 import { createRoomSocket, turnSeenLink, type SocketLike } from "../../state/socket.ts";
 import { createRoomStore } from "../../state/store.ts";
 import { FakeClock } from "../../state/testing.ts";
-import { syncTurnAlerts } from "./status.ts";
+import { leaveWaits, syncTurnAlerts } from "./status.ts";
 import type { Outcome, RoomPage, TurnAlerts } from "./subscription.ts";
 import { isShownMessage, roomPageGuard, TurnSeenPage, type PageVisibility, type SeenTurn } from "./useTurnAlerts.ts";
 
@@ -428,7 +428,7 @@ function waitingStore() {
     return { kind: "synced" };
   };
   const unused = async (): Promise<Outcome> => ({ kind: "synced" });
-  const c: TurnAlerts = { sync, turnOn: unused, turnOff: unused, dropIfOff: unused, reconcile: unused, forget: async () => "saved", storage: () => "loading", watchStorage: () => () => {}, waiting: () => [], watchWaiting: () => () => {} };
+  const c: TurnAlerts = { sync, turnOn: unused, turnOff: unused, dropIfOff: unused, reconcile: unused, forget: async () => "saved", storage: () => "loading", watchStorage: () => () => {}, waiting: () => ({ rooms: [], readable: true }), watchWaiting: () => () => {} };
   return { c, written, open: () => open() };
 }
 
@@ -494,4 +494,10 @@ describe("a room open's Open that waits for the store (TURNALERTB-SOL-14)", () =
     assert.equal(after, false);
     assert.equal(doc.listening, 0);
   });
+});
+
+test("Home's Leave notice counts waits that cannot be read as possibly pending (TURNALERTB-SOL-17)", () => {
+  assert.equal(leaveWaits({ waiting: () => ({ rooms: [], readable: false }) }), true, "unreadable may hold another tab's");
+  assert.equal(leaveWaits({ waiting: () => ({ rooms: ["ROOM0001"], readable: true }) }), true);
+  assert.equal(leaveWaits({ waiting: () => ({ rooms: [], readable: true }) }), false);
 });
