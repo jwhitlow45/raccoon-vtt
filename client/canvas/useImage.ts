@@ -1,34 +1,27 @@
 import { useEffect, useState } from "react";
-import { ImageRateLimited, rateLimitOf, retryOnceOnRateLimit } from "./imageRetry.ts";
+import { decodeOrExplain, ImageCache, ImageRateLimited, loadWithFallback, rateLimitOf, retryOnceOnRateLimit } from "./imageRetry.ts";
 
 async function loadDecoded(src: string): Promise<HTMLImageElement> {
   const img = new Image();
   img.decoding = "async";
   img.src = src;
-  try {
-    // decode() finishes the work off the main thread before the first draw.
-    // Without it, the first drawImage of a large map stalls the frame (WebKit
-    // bug 241402), and Konva would draw a half-loaded image.
-    await img.decode();
-  } catch (err) {
-    throw (await rateLimitBehind(src)) ?? err;
-  }
+  // decode() finishes the work off the main thread before the first draw.
+  // Without it, the first drawImage of a large map stalls the frame (WebKit
+  // bug 241402), and Konva would draw a half-loaded image.
+  await decodeOrExplain(() => img.decode(), () => probe(src));
   return img;
 }
 
 /**
  * An <img> that fails says nothing about why, so a failure asks the route
- * once more, only to read whether it was a 429 and for how long. The body
- * is not read.
+ * once more to read its status and Retry-After, the body unread. That costs
+ * one more GET per failed image, which counts against the image limit. It is
+ * accepted because it runs only after a failure and at most twice per image.
  */
-async function rateLimitBehind(src: string): Promise<ImageRateLimited | null> {
-  try {
-    const res = await fetch(src, { credentials: "same-origin" });
-    void res.body?.cancel();
-    return rateLimitOf(res);
-  } catch {
-    return null;
-  }
+async function probe(src: string): Promise<Response> {
+  const res = await fetch(src, { credentials: "same-origin", signal: AbortSignal.timeout(10_000) });
+  void res.body?.cancel();
+  return res;
 }
 
 /** What a canvas can draw a map from: a bitmap where the browser makes them, an image element elsewhere. */
@@ -86,12 +79,7 @@ export function useMapImage(url: string | null, fallbackUrl: string | null): Map
     }
     let cancelled = false;
     const controller = new AbortController();
-    // A 429 says nothing about this variant, and the fallback would meet the same limit, so only another failure tries the fallback.
-    const attempt = () =>
-      loadMap(url, controller.signal).catch((err: unknown) => {
-        if (fallbackUrl && fallbackUrl !== url && !cancelled && !(err instanceof ImageRateLimited)) return loadMap(fallbackUrl, controller.signal);
-        throw err;
-      });
+    const attempt = () => loadWithFallback((u) => loadMap(u, controller.signal), url, fallbackUrl, () => cancelled);
     retryOnceOnRateLimit(attempt, controller.signal).then(
       (image) => {
         if (cancelled) release(image);
@@ -134,34 +122,16 @@ export function mapReadable(image: MapSource, loader: { url: string | null; stat
   return loader.state.status === "loading" || loader.state.image === image;
 }
 
-/**
- * Token images are small (at most 512 px) and repeat (ten goblins share one
- * image), so they share one decoded element per URL. The cache is bounded,
- * oldest first, and forgets failures so a later render can try again.
- */
-const tokenImages = new Map<string, Promise<HTMLImageElement>>();
-const TOKEN_IMAGE_CACHE = 300;
-
-function tokenImage(url: string): Promise<HTMLImageElement> {
-  let pending = tokenImages.get(url);
-  if (!pending) {
-    pending = retryOnceOnRateLimit(() => loadDecoded(url));
-    pending.catch(() => tokenImages.delete(url));
-    tokenImages.set(url, pending);
-    if (tokenImages.size > TOKEN_IMAGE_CACHE) {
-      const oldest = tokenImages.keys().next().value;
-      if (oldest !== undefined) tokenImages.delete(oldest);
-    }
-  }
-  return pending;
-}
+/** Token images are small (at most 512 px) and repeat, so they share one decoded element per URL (ImageCache). */
+const tokenImages = new ImageCache<HTMLImageElement>(loadDecoded, 300);
 
 export function useTokenImage(url: string | null): HTMLImageElement | null {
   const [loaded, setLoaded] = useState<{ url: string; image: HTMLImageElement } | null>(null);
   useEffect(() => {
     if (!url) return;
     let cancelled = false;
-    tokenImage(url).then(
+    const held = tokenImages.acquire(url);
+    held.promise.then(
       (image) => {
         if (!cancelled) setLoaded({ url, image });
       },
@@ -169,6 +139,7 @@ export function useTokenImage(url: string | null): HTMLImageElement | null {
     );
     return () => {
       cancelled = true;
+      held.release();
     };
   }, [url]);
   return loaded && loaded.url === url ? loaded.image : null;
