@@ -428,7 +428,7 @@ function waitingStore() {
     return { kind: "synced" };
   };
   const unused = async (): Promise<Outcome> => ({ kind: "synced" });
-  const c: TurnAlerts = { sync, turnOn: unused, turnOff: unused, dropIfOff: unused, reconcile: unused, forget: async () => "saved", storage: () => "loading", watchStorage: () => () => {} };
+  const c: TurnAlerts = { sync, turnOn: unused, turnOff: unused, dropIfOff: unused, reconcile: unused, forget: async () => "saved", storage: () => "loading", watchStorage: () => () => {}, waiting: () => [], watchWaiting: () => () => {} };
   return { c, written, open: () => open() };
 }
 

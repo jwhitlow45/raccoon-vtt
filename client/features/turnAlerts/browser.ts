@@ -7,6 +7,7 @@ import {
   createTurnAlerts,
   type Journal,
   type JournalEntry,
+  type RevokeWaits,
   RouteError,
   type TapLocks,
   type PushPlatform,
@@ -150,10 +151,14 @@ function isEntry(value: unknown): value is JournalEntry {
  * removing deletes only the committed entries' own keys, so no tab's write
  * can drop another tab's entry, as a shared list rewritten from a stale
  * read would. Only an entry localStorage refused stays in this page's
- * memory, so one another tab committed never comes back from a copy here.
+ * memory, so one another tab committed never comes back from a copy here,
+ * and an entry this page removed is skipped here even where its key would
+ * not delete.
  */
 export function storageJournal(storage: Pick<Storage, "getItem" | "setItem" | "removeItem" | "key" | "length"> | null): Journal {
   let unstored: JournalEntry[] = [];
+  /** The ids this page committed and removed, skipped in every later load, so one whose key would not delete is never committed again (TA-B-OPUS-25). */
+  const removed = new Set<string>();
   /** What localStorage holds, or null where it cannot be read. */
   const stored = (): JournalEntry[] | null => {
     if (!storage) return null;
@@ -165,12 +170,16 @@ export function storageJournal(storage: Pick<Storage, "getItem" | "setItem" | "r
       }
       const entries: JournalEntry[] = [];
       for (const key of keys) {
+        // Outside the parse's catch: a read that throws makes the whole journal unreadable, never one entry fewer (TURNALERTB-SOL-16).
+        const raw = storage.getItem(key);
+        let entry: unknown;
         try {
-          const entry = JSON.parse(storage.getItem(key) ?? "null") as unknown;
-          if (isEntry(entry) && key === JOURNAL_PREFIX + entry.id) entries.push(entry);
+          entry = JSON.parse(raw ?? "null") as unknown;
         } catch {
-          // An entry that does not parse is no Leave or Off of the person's.
+          // A value that does not parse is no Leave or Off of the person's.
+          continue;
         }
+        if (isEntry(entry) && key === JOURNAL_PREFIX + entry.id && !removed.has(entry.id)) entries.push(entry);
       }
       return entries;
     } catch {
@@ -195,12 +204,55 @@ export function storageJournal(storage: Pick<Storage, "getItem" | "setItem" | "r
     remove(ids) {
       unstored = unstored.filter((e) => !ids.includes(e.id));
       for (const id of ids) {
+        removed.add(id);
         try {
           storage?.removeItem(JOURNAL_PREFIX + id);
         } catch {
-          // Committed already, so a copy left here only becomes a second record, which is harmless.
+          // The key stays for other tabs and later pages, which would commit it again with a higher seq, and could so undo a later On or reopen: this page at least skips it (D-261129-472).
         }
       }
+    },
+  };
+}
+
+/** Each room whose cancellation waits on a fresh store's revoke has a localStorage key of its own: this, then the room's id. */
+const WAIT_PREFIX = "raccoon.turnAlerts.revokeWait.";
+
+/**
+ * The rooms whose cancellation waits on a fresh store's revoke
+ * (TA-B-OPUS-26), in localStorage, so Home's notice after a Leave room
+ * reports them and a later page load retries the revoke. A key per room,
+ * as the journal keeps, so no tab's write drops another's. One localStorage
+ * refused stays in this page's memory.
+ */
+export function storageWaits(storage: Pick<Storage, "getItem" | "setItem" | "removeItem" | "key" | "length"> | null): RevokeWaits {
+  let unstored: string[] = [];
+  const keys = (): string[] => {
+    if (!storage) return [];
+    const found: string[] = [];
+    for (let i = 0; i < storage.length; i++) {
+      const key = storage.key(i);
+      if (key?.startsWith(WAIT_PREFIX)) found.push(key);
+    }
+    return found;
+  };
+  return {
+    load() {
+      const rooms = keys().map((key) => key.slice(WAIT_PREFIX.length));
+      for (const room of unstored) if (!rooms.includes(room)) rooms.push(room);
+      return rooms;
+    },
+    add(roomId) {
+      try {
+        if (!storage) throw new Error("no localStorage");
+        storage.setItem(WAIT_PREFIX + roomId, "1");
+      } catch {
+        if (!unstored.includes(roomId)) unstored = [...unstored, roomId];
+      }
+    },
+    remove(roomIds) {
+      unstored = unstored.filter((r) => !roomIds.includes(r));
+      for (const room of roomIds) storage?.removeItem(WAIT_PREFIX + room);
     },
   };
 }
@@ -266,6 +318,7 @@ export function turnAlerts(): TurnAlerts {
     store: intentStore(),
     setting: { set: setTurnAlertsOn },
     journal: storageJournal(localStorageOrNull()),
+    waits: storageWaits(localStorageOrNull()),
     every: (ms, tick) => {
       const timer = setInterval(tick, ms);
       // Node, where the unit tests load this file, keeps a process alive while a timer runs. A page has nothing to keep alive.

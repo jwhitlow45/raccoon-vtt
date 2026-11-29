@@ -58,9 +58,13 @@ function readFirst(): void {
   if (!storageWatched) {
     storageWatched = true;
     const controller = turnAlerts();
-    status = { ...status, storage: controller.storage() };
+    // Rooms whose cancellation waits on a fresh store's revoke say so too, from the state kept in localStorage, so Home after a reload still says it (TA-B-OPUS-26).
+    status = { ...status, storage: controller.storage(), leavePending: status.leavePending || controller.waiting().length > 0 };
     controller.watchStorage((storage) => {
       if (storage !== status.storage) update({ storage });
+    });
+    controller.watchWaiting(() => {
+      if (controller.waiting().length > 0 && !status.leavePending) update({ leavePending: true });
     });
   }
 }

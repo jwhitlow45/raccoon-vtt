@@ -159,3 +159,42 @@ test("a storage that throws keeps the journal's entries in this page's memory an
   none.add({ id: "o2", kind: "off" });
   assert.deepEqual(none.load(), [{ id: "o2", kind: "off" }]);
 });
+
+test("a journal whose keys list but whose entry reads throw is unreadable, never one entry fewer (TURNALERTB-SOL-16)", async () => {
+  const { storageJournal } = await import("./browser.ts");
+  const storage = fakeStorage();
+  storageJournal(storage).add({ id: "o1", kind: "off" });
+  const reads = { ...storage, getItem: () => {
+    throw new DOMException("The operation is insecure.", "SecurityError");
+  } };
+  Object.defineProperty(reads, "length", { get: () => storage.items.size });
+  assert.throws(() => storageJournal(reads).load());
+});
+
+test("an entry this page removed is skipped in its later loads, though its key would not delete (TA-B-OPUS-25)", async () => {
+  const { storageJournal } = await import("./browser.ts");
+  const storage = fakeStorage();
+  const journal = storageJournal(storage);
+  journal.add({ id: "o1", kind: "off" });
+  const stuck = { ...storage, removeItem: () => {
+    throw new DOMException("The quota has been exceeded.", "QuotaExceededError");
+  } };
+  Object.defineProperty(stuck, "length", { get: () => storage.items.size });
+  const page = storageJournal(stuck);
+  assert.deepEqual(page.load(), [{ id: "o1", kind: "off" }]);
+  page.remove(["o1"]);
+  assert.deepEqual(page.load(), [], "never committed twice by this page");
+  assert.equal(storage.items.size, 1, "the key stays for other pages: the stated limit");
+});
+
+test("the revoke waits keep a key per room, which every tab reads, and remove takes only the rooms given (TA-B-OPUS-26)", async () => {
+  const { storageWaits } = await import("./browser.ts");
+  const storage = fakeStorage();
+  const a = storageWaits(storage);
+  a.add("ROOM0001");
+  storage.state.between = () => storageWaits(storage).add("ROOM0002");
+  a.add("ROOM0003");
+  assert.deepEqual(storageWaits(storage).load().sort(), ["ROOM0001", "ROOM0002", "ROOM0003"]);
+  a.remove(["ROOM0001", "ROOM0003"]);
+  assert.deepEqual(storageWaits(storage).load(), ["ROOM0002"]);
+});

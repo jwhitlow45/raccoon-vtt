@@ -142,6 +142,8 @@ export type TurnAlertsDeps = {
   tapId?: () => string;
   /** Where a page without the store keeps the person's Leaves and Offs, shared by the browser's tabs as localStorage is. Without it, the page's memory. */
   journal?: Journal;
+  /** The rooms whose cancellation waits on a fresh store's revoke. Without it, the page's memory. */
+  waits?: RevokeWaits;
   /** Runs `tick` every `ms` until the returned function is called, as setInterval does. Without it, the journal commits only at the next action or store change. */
   every?: (ms: number, tick: () => void) => () => void;
 };
@@ -160,6 +162,37 @@ export type Journal = {
   add(entry: JournalEntry): void;
   remove(ids: readonly string[]): void;
 };
+
+/**
+ * The rooms whose Leave or Forget the store holds but whose cancellation
+ * waits on a fresh store's revoke (TA-B-OPUS-26): their DELETE went, but
+ * the lost store's subscription may still be live, so Home says they have
+ * not stopped yet. Shared by the browser's tabs as localStorage is. Only
+ * the revoke clears it, and it writes nothing to the store.
+ */
+export type RevokeWaits = {
+  /** Throws where it cannot be read. */
+  load(): string[];
+  add(roomId: string): void;
+  remove(roomIds: readonly string[]): void;
+};
+
+/**
+ * The entry in the waits that is no room: a subscription a removing step
+ * could not confirm gone, as where its lookup failed, dropped again at
+ * every call and on the timer until it is (TA-B-OPUS-24).
+ */
+export const CLEANUP_WAIT = "*";
+
+/** Revoke waits in this page's memory alone. */
+export function memoryWaits(): RevokeWaits {
+  let rooms: string[] = [];
+  return {
+    load: () => [...rooms],
+    add: (roomId) => void (rooms = rooms.includes(roomId) ? rooms : [...rooms, roomId]),
+    remove: (roomIds) => void (rooms = rooms.filter((r) => !roomIds.includes(r))),
+  };
+}
 
 /** A journal in this page's memory alone. */
 export function memoryJournal(): Journal {
@@ -229,6 +262,10 @@ export type TurnAlerts = {
   storage(): StoreStatus;
   /** Called at each change of the store's status. */
   watchStorage(listener: (status: StoreStatus) => void): () => void;
+  /** The rooms whose cancellation waits on a fresh store's revoke, for Home's notice. Empty where they cannot be read. */
+  waiting(): readonly string[];
+  /** Called when this page adds a room to the waits or a revoke clears them. */
+  watchWaiting(listener: () => void): () => void;
 };
 
 export function base64UrlToBytes(text: string): Uint8Array<ArrayBuffer> {
@@ -316,6 +353,40 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
   const tapId = deps.tapId ?? (() => Math.random().toString(36).slice(2, 12));
   const wake = deps.wake ?? (() => undefined);
   const journal = deps.journal ?? memoryJournal();
+  const waits = deps.waits ?? memoryWaits();
+  const waitListeners = new Set<() => void>();
+  const waitsChanged = () => {
+    for (const listener of [...waitListeners]) listener();
+  };
+  /** Whether a cancellation waits on the revoke, or may: waits that cannot be read count, so the page keeps trying. */
+  const waitsPending = (): boolean => {
+    try {
+      return waits.load().length > 0;
+    } catch {
+      return true;
+    }
+  };
+  /** The revoke ran, here or in another tab: every cancellation that waited on it is done. A subscription cleanup still waiting stays. */
+  const revokeDone = () => {
+    try {
+      const rooms = waits.load().filter((r) => r !== CLEANUP_WAIT);
+      if (rooms.length === 0) return;
+      waits.remove(rooms);
+    } catch {
+      // Cleared at the next revoke.
+      return;
+    }
+    waitsChanged();
+  };
+  const cleanupWaits = (pending: boolean) => {
+    try {
+      if (pending) waits.add(CLEANUP_WAIT);
+      else if (waits.load().includes(CLEANUP_WAIT)) waits.remove([CLEANUP_WAIT]);
+    } catch {
+      // Tried again at the next removing step.
+    }
+    if (pending) keepTrying();
+  };
 
   /** The store as committed now, which the switch then shows too. A page whose store fails keeps showing what it last read. */
   const read = async (): Promise<IntentState> => {
@@ -404,26 +475,32 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
    * which the server's order makes safe (D-261129-462).
    */
   async function unsubscribe(reg: PushRegistration | null): Promise<boolean> {
-    if (!reg) return false;
+    return (await unsubscribed(reg)) !== "none";
+  }
+
+  /** What an unsubscribe came to: nothing was there, what was there is gone, or the browser would not say, so it may be there still. */
+  async function unsubscribed(reg: PushRegistration | null): Promise<"none" | "gone" | "unknown"> {
+    if (!reg) return "none";
     let found = false;
     for (let tries = 0; tries < 3; tries++) {
       let sub: PushSub | null;
       try {
         sub = await reg.subscription();
       } catch {
-        return true;
+        return "unknown";
       }
-      if (!sub) return found;
+      if (!sub) return found ? "gone" : "none";
       found = true;
       try {
         await sub.unsubscribe();
       } catch {
         // Found again at the next room open, while the switch is off.
-        return found;
+        return "unknown";
       }
       await forgetEndpoint();
     }
-    return found;
+    // The worker renewed it each time: it may be there still.
+    return "unknown";
   }
 
   async function registration(): Promise<PushRegistration | null> {
@@ -434,15 +511,35 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
     }
   }
 
-  /** Unsubscribes, as `unsubscribe` does, with a registration lookup that failed counted as a subscription that may be there. */
+  /**
+   * Unsubscribes, as `unsubscribe` does, with a registration lookup that
+   * failed counted as a subscription that may be there. One that may be
+   * there is recorded in the waits, so every call and the timer drop it
+   * again until it is gone (TA-B-OPUS-24, D-261129-473).
+   */
   async function dropSubscription(): Promise<boolean> {
-    let reg: PushRegistration | null;
+    let out: "none" | "gone" | "unknown";
     try {
-      reg = await platform.registration();
+      out = await unsubscribed(await platform.registration());
     } catch {
-      return true;
+      out = "unknown";
     }
-    return unsubscribe(reg);
+    cleanupWaits(out === "unknown");
+    return out !== "none";
+  }
+
+  /** A subscription cleanup still waiting is tried again, unless the switch wants on again, as then the subscription is the On's. */
+  async function retryCleanup(): Promise<void> {
+    let pending: boolean;
+    try {
+      pending = waits.load().includes(CLEANUP_WAIT);
+    } catch {
+      pending = false;
+    }
+    if (!pending || store.status() !== "ready") return;
+    const s = await store.read();
+    if (wantsOn(s)) cleanupWaits(false);
+    else await dropSubscription();
   }
 
   /** What a subscribe left: the endpoint a key change dropped, and whether a subscribe made the one returned. */
@@ -693,6 +790,8 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
           if (err instanceof StoreLost) return { kind: "superseded" } as const;
           throw err;
         } finally {
+          // After the work, so a sync's own Off still finds the subscription it drops and sends its DELETE, and after a call stopped early too.
+          await retryCleanup().catch(() => undefined);
           callStore = null;
         }
       }),
@@ -714,7 +813,10 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
     if (store.status() !== "ready") return;
     const s = await store.read();
     callStore = s.id;
-    if (!s.fresh) return;
+    if (!s.fresh) {
+      revokeDone();
+      return;
+    }
     // A lookup that fails is not absence: it stops the call with the store still fresh, so nothing is sent until the revoke can look (TURNALERTB-SOL-13).
     const reg = await platform.registration();
     const knows = (endpoint: string) => s.endpoint.stored === endpoint || s.endpoint.adopted === endpoint || s.dropped.includes(endpoint);
@@ -740,6 +842,7 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
       if (revoked) wake();
       throw err;
     }
+    revokeDone();
   }
 
   /**
@@ -794,9 +897,9 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
   /** While the journal holds entries, the store is tried again every JOURNAL_RETRY_MS, so they commit without waiting for an action. */
   let ticking: (() => void) | null = null;
   function keepTrying(): void {
-    if (ticking || !deps.every || !journalPending()) return;
+    if (ticking || !deps.every || !(journalPending() || waitsPending())) return;
     ticking = deps.every(JOURNAL_RETRY_MS, () => {
-      if (!journalPending()) {
+      if (!journalPending() && !waitsPending()) {
         ticking?.();
         ticking = null;
         return;
@@ -846,13 +949,13 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
         const s = await read();
         if (standing(s, tap)) {
           await tapEnded(tap.id);
-          await unsubscribe(await registration());
-        } else if (s.switch === null) await unsubscribe(await registration());
+          await dropSubscription();
+        } else if (s.switch === null) await dropSubscription();
         return { kind: "refused", failure };
       };
       /** Nothing wants a subscription now, so the browser's goes, and the newer tap, if any, decides the switch. */
       const dropUnwanted = async (): Promise<Outcome> => {
-        await unsubscribe(await registration());
+        await dropSubscription();
         return { kind: "superseded" };
       };
       if (granted !== "granted") return await refuse("blocked");
@@ -898,7 +1001,7 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
       }, "switch");
       if (ended) return { kind: "on" };
       // The store lost its taps, as when the browser evicted it while this ran: no newer tap will drop what this made, so it goes now.
-      if ((await store.read()).switch === null) await unsubscribe(await registration());
+      if ((await store.read()).switch === null) await dropSubscription();
       return { kind: "superseded" };
     } finally {
       letGo(tap.id);
@@ -908,7 +1011,7 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
   /** Turning off, unless a newer tap outranks it. */
   async function off(roomId: string, role: Role, tap: Tap): Promise<Outcome> {
     if (!standing(await read(), tap)) return { kind: "superseded" };
-    await unsubscribe(await registration());
+    await dropSubscription();
     if (role === "player") await remove(roomId);
     return { kind: "off" };
   }
@@ -993,7 +1096,7 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
       sub = await subscribed(reg, base64UrlToBytes(alerts.key), made);
     } catch (err) {
       if (err instanceof NotWanted) {
-        await unsubscribe(await registration());
+        await dropSubscription();
         return { kind: "synced" };
       }
       // The store failed, not the browser: nothing was refused, so nothing turns off, and the next room open tries again (TA-B-OPUS-15).
@@ -1010,7 +1113,7 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
       await enroll(own, enrollment);
       await caughtUp(reg, own, enrollment);
     } catch (err) {
-      if (err instanceof NotWanted) await unsubscribe(await registration());
+      if (err instanceof NotWanted) await dropSubscription();
       // Anything else is tried again at the next room open.
     }
     return { kind: "synced" };
@@ -1030,7 +1133,7 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
   const firstRead = () => {
     readOnce = true;
     void read().catch(() => undefined);
-    if (journalPending()) void serial(async () => ({ kind: "synced" })).catch(() => undefined);
+    if (journalPending() || waitsPending()) void serial(async () => ({ kind: "synced" })).catch(() => undefined);
   };
   store.watch((now) => {
     if (now !== "ready") return;
@@ -1179,7 +1282,24 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
         },
         () => false,
       ).catch(() => undefined);
-      return "saved";
+      /*
+       * The DELETE goes even where a fresh store's revoke failed first, since
+       * a DELETE only removes a row. The guard against the lost store's late
+       * PUT is the revoke, so until it has run the Leave is not done: the
+       * room waits on the revoke, Home says so, and every call and the
+       * journal's timer try the revoke again (TURNALERTB-SOL-13,
+       * D-261129-471).
+       */
+      if ((await store.read().catch(() => null))?.fresh === false) return "saved";
+      // The store already holds the Leave, so it is not journaled again, which would unlist the room should the person open it before the revoke (TA-B-OPUS-26).
+      try {
+        waits.add(roomId);
+      } catch {
+        // The notice below still says it, and the revoke still runs at every call.
+      }
+      waitsChanged();
+      keepTrying();
+      return "pending";
     },
     reconcile() {
       if (following) return following;
@@ -1202,6 +1322,17 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
     },
     storage: () => store.status(),
     watchStorage: (listener) => store.watch(listener),
+    waiting: () => {
+      try {
+        return waits.load().filter((r) => r !== CLEANUP_WAIT);
+      } catch {
+        return [];
+      }
+    },
+    watchWaiting(listener) {
+      waitListeners.add(listener);
+      return () => void waitListeners.delete(listener);
+    },
   };
   return controller;
 }
