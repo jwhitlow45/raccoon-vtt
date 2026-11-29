@@ -86,14 +86,10 @@ export function useMapImage(url: string | null, fallbackUrl: string | null): Map
     }
     let cancelled = false;
     const controller = new AbortController();
-    // A refusal by the rate limit outranks the fallback's own failure, so the retry still happens.
+    // A 429 says nothing about this variant, and the fallback would meet the same limit, so only another failure tries the fallback.
     const attempt = () =>
       loadMap(url, controller.signal).catch((err: unknown) => {
-        if (fallbackUrl && fallbackUrl !== url && !cancelled) {
-          return loadMap(fallbackUrl, controller.signal).catch((second: unknown) => {
-            throw err instanceof ImageRateLimited ? err : second;
-          });
-        }
+        if (fallbackUrl && fallbackUrl !== url && !cancelled && !(err instanceof ImageRateLimited)) return loadMap(fallbackUrl, controller.signal);
         throw err;
       });
     retryOnceOnRateLimit(attempt, controller.signal).then(
