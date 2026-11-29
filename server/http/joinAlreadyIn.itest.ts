@@ -24,10 +24,13 @@ async function until(what: string, check: () => Promise<boolean> | boolean, ms =
 
 /** The backend process ids of every connection in the pool, read by holding them all at once. */
 async function poolPids(pool: pg.Pool): Promise<number[]> {
-  const clients = await Promise.all(Array.from({ length: POOL_MAX }, () => pool.connect()));
+  // Settled, not all-or-nothing, so a checkout that fails still leaves the ones that came to be released.
+  const settled = await Promise.allSettled(Array.from({ length: POOL_MAX }, () => pool.connect()));
+  const clients = settled.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
   try {
-    const pids = await Promise.all(clients.map(async (c) => (await c.query<{ pid: number }>("select pg_backend_pid() as pid")).rows[0]!.pid));
-    return pids;
+    const failed = settled.find((r) => r.status === "rejected");
+    if (failed) throw failed.reason;
+    return await Promise.all(clients.map(async (c) => (await c.query<{ pid: number }>("select pg_backend_pid() as pid")).rows[0]!.pid));
   } finally {
     for (const c of clients) c.release();
   }
