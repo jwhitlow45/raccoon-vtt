@@ -25,7 +25,7 @@ describe("the app's plumbing for core/", () => {
   test("core/ holds the VERSION its hash test needs, so deleting that file cannot turn the test off", () => {
     // core/integrity.test.ts skips without VERSION, as raccoon-core's own source has none, so the app checks the file is there.
     const version = readVersion(`${ROOT}core`);
-    assert.ok(version, "core/VERSION is missing. Run pnpm core:sync to replace core/ from a raccoon-core tag");
+    assert.ok(version, "core/VERSION is missing. Restore it with `git checkout -- core/VERSION`, or move core/ away and run `node <path-to-raccoon-core>/core/sync.ts <path-to-raccoon-core> <tag>` here, since core:sync runs the copy's own script and refuses a core/ without VERSION");
     assert.match(version.tag, /^v\d+\.\d+\.\d+$/);
     assert.match(version.commit, /^[0-9a-f]{40}$/);
     assert.match(version.sha256, /^[0-9a-f]{64}$/);
