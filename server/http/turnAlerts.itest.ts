@@ -13,7 +13,7 @@ import type { Config } from "../config.ts";
 import { applySchema } from "../db.ts";
 import { formatDisplayCode } from "../auth/displaySessions.ts";
 import { endpointHash, PgTurnAlertRows, putSubscription, type Order } from "../push/store.ts";
-import { TURN_ALERT_REPEATS_PER_HOUR } from "./turnAlerts.ts";
+import { TURN_ALERT_CALLS_PER_HOUR, TURN_ALERT_REPEATS_PER_HOUR } from "./turnAlerts.ts";
 import type { TurnAlert } from "../push/types.ts";
 import { vapidKeys } from "../push/vapid.ts";
 
@@ -212,6 +212,12 @@ async function tombstone(sessionId: string, roomId: string): Promise<Order | nul
     [sessionId, roomId],
   );
   return rows[0]?.order ?? null;
+}
+
+/** The changing calls charged to a session's bucket this hour. */
+async function charged(sessionId: string): Promise<number> {
+  const { rows } = await pool.query<{ n: number }>("select count(*)::int as n from rate_events where key = $1", [`talert:${sessionId}`]);
+  return rows[0]!.n;
 }
 
 async function roomRows(roomId: string): Promise<number> {
@@ -448,9 +454,12 @@ describe("turn alerts", () => {
         assert.equal((await put(cara, c.roomId, fake.subscribe("c2"))).statusCode, 204);
         const dan = capped.client();
         await dan.join(c.roomId, "Dan");
+        const danSession = await capped.sessionOf(dan);
         const full = await put(dan, c.roomId, fake.subscribe("c3"));
         assert.equal(full.statusCode, 409);
         assert.deepEqual(full.json(), { error: "turn_alerts_full" });
+        assert.equal(await charged(danSession), 1, "the refusal keeps its charge while its writes roll back (D-261129-520)");
+        assert.equal(await row(danSession, c.roomId), null);
         assert.equal((await put(cara, c.roomId, fake.subscribe("c2b"))).statusCode, 204, "a device's own row may still change");
       } finally {
         await capped.close();
@@ -523,6 +532,83 @@ describe("turn alerts", () => {
       for (let i = 46; i < TURN_ALERT_REPEATS_PER_HOUR; i++) assert.equal((await t.bree.request("PUT", `/api/rooms/${t.roomId}/turn-alerts`, { ...last, order: draw(), gen: { ...order, seq: 1 } })).statusCode, 204, `repeat ${i}`);
       const bounded = await t.bree.request("PUT", `/api/rooms/${t.roomId}/turn-alerts`, { ...last, order: draw(), gen: { ...order, seq: 1 } });
       assert.equal(bounded.statusCode, 429, "repeats past their own bound");
+    });
+
+    test("a PUT with no current grant keeps its charge, which runs on the PUT's own transaction, and a 429 rolls the PUT back with nothing charged (TA-B-OPUS-28)", async () => {
+      const t = await table(k);
+      const sub = fake.subscribe("stale-grant");
+      const dmSession = await k.sessionOf(t.dm);
+      const kinds: string[] = [];
+      const offer = (sessionId: string, refuse = false) =>
+        putSubscription(
+          pool,
+          {
+            sessionId,
+            roomId: t.roomId,
+            sub: { endpoint: sub.endpoint, endpointHash: endpointHash(sub.endpoint), p256dh: Buffer.from(sub.keys.p256dh, "base64url"), auth: Buffer.from(sub.keys.auth, "base64url") },
+            vapidKey: vapidKeys(k.config.roomSecretKey).fingerprint,
+            replaces: null,
+            order: draw(),
+            gen: draw(),
+          },
+          undefined,
+          async (tx, kind) => {
+            kinds.push(kind);
+            await tx.query("insert into rate_events (key, at) values ($1, now())", [`talert:${sessionId}`]);
+            if (refuse) throw new Error("the bucket's 429");
+          },
+        );
+      assert.equal(await offer(dmSession), "no_grant");
+      assert.equal(await charged(dmSession), 1, "the commit kept it");
+      await assert.rejects(offer(t.breeSession, true), /429/);
+      assert.equal(await charged(t.breeSession), 0, "rolled back with the PUT");
+      assert.equal(await row(t.breeSession, t.roomId), null, "which stored nothing");
+      assert.deepEqual(kinds, ["change", "change"]);
+    });
+
+    test("twelve room PUTs at once against a pool of four each answer within a few seconds, since none checks out a second connection while it holds one and the lock (TA-B-OPUS-28)", async () => {
+      // A pool of its own, so one that stalls holds no other test, and its connections can be ended by name.
+      const name = `turnalerts-itest-burst-${randomBytes(4).toString("hex")}`;
+      const small = new pg.Pool({ connectionString: testConfig().DATABASE_URL, max: 4, application_name: name });
+      // Connections a stall leaves are ended below, and the pool reports each as an error.
+      small.on("error", () => undefined);
+      const burst = await kit(fake, {}, { pool: small });
+      let stalled = false;
+      const within = <T>(work: Promise<T>, ms: number): Promise<T> =>
+        Promise.race([
+          work,
+          new Promise<never>((_, reject) =>
+            setTimeout(() => {
+              stalled = true;
+              reject(new Error(`no answer within ${ms} ms`));
+            }, ms).unref(),
+          ),
+        ]);
+      try {
+        const t = await table(burst);
+        const answers = await Promise.all(
+          Array.from({ length: 12 }, async (_, i) => {
+            const began = Date.now();
+            const res = await within(put(t.bree, t.roomId, fake.subscribe(`burst-${i}`)), 5_000);
+            return { status: res.statusCode, ms: Date.now() - began };
+          }),
+        );
+        for (const [i, a] of answers.entries()) {
+          assert.equal(a.status, 204, String(i));
+          assert.ok(a.ms < 5_000, `${i}: ${a.ms} ms`);
+        }
+        assert.equal(await roomRows(t.roomId), 1, "the last endpoint holds the one row");
+      } finally {
+        // A pool that stalled holds the lock and queues more PUTs behind it: its connections are ended until none is left, so the lock frees for the tests after.
+        const closing = within(burst.close(), 3_000).catch(() => undefined);
+        for (let i = 0; stalled && i < 30; i++) {
+          const { rows } = await pool.query<{ n: number }>("select count(pg_terminate_backend(pid))::int as n from pg_stat_activity where application_name = $1", [name]);
+          if (rows[0]!.n === 0) break;
+          await new Promise((resolve) => setTimeout(resolve, 100));
+        }
+        await closing;
+        await within(small.end(), 2_000).catch(() => undefined);
+      }
     });
 
     test("two live sessions sharing one browser subscription, then a Leave, leave no row for either session (TURNALERTB-SEC-08)", async () => {

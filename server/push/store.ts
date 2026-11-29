@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type pg from "pg";
 import type { Queryable } from "../auth/tx.ts";
-import { withTx } from "../auth/tx.ts";
+import { type TxOptions, withTx } from "../auth/tx.ts";
 
 /**
  * The turn alert rows (db/schema.sql turn_alert_subscriptions,
@@ -83,6 +83,13 @@ export function endpointHash(endpoint: string): Buffer {
  * race, and a room's PUTs and DELETEs and a session's epochs are read and written in one order.
  */
 const WRITE_LOCK = "select pg_advisory_xact_lock(hashtext('raccoon:turn-alerts'))";
+/**
+ * Every transaction here waits this long at most for its connection, so a
+ * stalled pool refuses a request at once rather than holding it, and none
+ * checks out a second connection while it holds one and the lock
+ * (TA-B-OPUS-28, D-261129-520).
+ */
+const TX: TxOptions = { checkoutMs: 2_000 };
 
 /** A refusal raised inside the transaction, so what it already rewrote rolls back. */
 class Refused extends Error {
@@ -199,15 +206,17 @@ async function changes(tx: Queryable, put: { sessionId: string; roomId: string; 
  * PUT's gen is above its own, and only then do the renewal across rooms and
  * the move from another session run. A new row past the member's four
  * replaces that member's oldest, and the room's and the server's caps refuse
- * it. A refusal rolls back the whole PUT. `charge` is told what the PUT does
- * before it writes anything of its own, and a refusal it throws rolls the
- * PUT back too.
+ * it. A refusal rolls back the PUT's writes and keeps its charge. `charge`
+ * is told what the PUT does before it writes anything of its own, on the
+ * PUT's own transaction, so a bucket's 429 it throws rolls the PUT back
+ * whole, and it never needs a second connection while this one holds the
+ * lock (TA-B-OPUS-28).
  */
 export async function putSubscription(
   pool: pg.Pool,
   put: { sessionId: string; roomId: string; sub: Subscription; vapidKey: Buffer; replaces: Buffer | null; order: Order; gen: Order },
   caps: TurnAlertCaps = TURN_ALERT_CAPS,
-  charge: (kind: PutKind) => Promise<void> = async () => undefined,
+  charge: (tx: Queryable, kind: PutKind) => Promise<void> = async () => undefined,
 ): Promise<PutResult> {
   const { sessionId, roomId, sub, vapidKey } = put;
   try {
@@ -220,79 +229,99 @@ export async function putSubscription(
       );
       const memberId = grant.rows[0]?.member_id;
       if (memberId === undefined) {
-        // Charged as a change, so a refusal is never free.
-        await charge("change");
-        throw new Refused("no_grant");
+        // Charged as a change, so a refusal is never free, and answered rather than thrown, so the commit keeps the charge.
+        await charge(tx, "change");
+        return "no_grant" as const;
       }
       const epochs = await tx.query<{ epoch: string }>("select epoch from turn_alert_epochs where session_id = $1", [sessionId]);
       const epochMoves = epochs.rows[0]?.epoch !== put.order.epoch;
       const newer = await newerEpoch(tx, sessionId, put.order.epoch);
       if (newer !== null) {
-        await charge("same");
+        await charge(tx, "same");
         return { newerEpoch: newer };
       }
       const { row, tombstone } = await heldFor(tx, sessionId, roomId);
       if (tombstone && !above(put.order, tombstone)) {
-        await charge("same");
+        await charge(tx, "same");
         return "stale" as const;
       }
       const order = row === null || above(put.order, row.order) ? put.order : row.order;
       // Only the order's epoch moves the session's, so a gen is compared with the row's alone.
       const takes = row === null || above(put.gen, row.gen);
       // A new store epoch is a change whatever the row does. A PUT whose gen the row refuses only raises its order.
-      await charge(epochMoves || (takes && (await changes(tx, put, row))) ? "change" : "same");
-      if (!takes) {
-        await tx.query("update turn_alert_subscriptions set order_epoch = $3, order_seq = $4 where session_id = $1 and room_id = $2", [
-          sessionId,
-          roomId,
-          order.epoch,
-          order.seq,
-        ]);
-        return "stored" as const;
+      await charge(tx, epochMoves || (takes && (await changes(tx, put, row))) ? "change" : "same");
+      // A refusal from here on undoes the PUT's writes alone, so the commit keeps the charge, and the caps' refusals are never free either.
+      await tx.query("savepoint put_writes");
+      try {
+        return await writePut(tx, put, caps, { row, tombstone, order, takes, memberId });
+      } catch (err) {
+        const refused = err instanceof Refused ? err.result : (err as { code?: unknown }).code === "23503" ? "no_grant" : null;
+        if (refused === null) throw err;
+        await tx.query("rollback to savepoint put_writes");
+        return refused;
       }
-      if (put.replaces) await rewrite(tx, sessionId, put.replaces, sub, vapidKey);
-      // A known endpoint under another session moves to this one, so a phone that rejoined as someone else never
-      // gets the old member's alerts.
-      await tx.query("delete from turn_alert_subscriptions where room_id = $1 and endpoint_hash = $2 and session_id <> $3", [roomId, sub.endpointHash, sessionId]);
-      if (row === null) {
-        await tx.query(
-          `delete from turn_alert_subscriptions where (session_id, room_id) in (
-             select t.session_id, t.room_id from turn_alert_subscriptions t
-             join grants g on g.session_id = t.session_id and g.room_id = t.room_id
-             where t.room_id = $1 and g.member_id = $2
-             order by t.created_at desc, t.session_id desc offset $3)`,
-          [roomId, memberId, caps.member - 1],
-        );
-        const counts = await tx.query<{ room: number; server: number }>(
-          "select count(*) filter (where room_id = $1)::int as room, count(*)::int as server from turn_alert_subscriptions",
-          [roomId],
-        );
-        const { room = 0, server = 0 } = counts.rows[0] ?? {};
-        if (room >= caps.room) throw new Refused("room_full");
-        if (server >= caps.server) throw new Refused("server_full");
-      }
-      await tx.query(
-        `insert into turn_alert_subscriptions as t (session_id, room_id, endpoint, endpoint_hash, p256dh, auth, vapid_key, order_epoch, order_seq, gen_epoch, gen_seq)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-         on conflict (session_id, room_id) do update set
-           endpoint = excluded.endpoint, p256dh = excluded.p256dh, auth = excluded.auth,
-           ok_at = case when t.endpoint_hash = excluded.endpoint_hash and t.vapid_key = excluded.vapid_key then t.ok_at end,
-           denials = case when t.endpoint_hash = excluded.endpoint_hash and t.vapid_key = excluded.vapid_key then t.denials else 0 end,
-           denied_until = case when t.endpoint_hash = excluded.endpoint_hash and t.vapid_key = excluded.vapid_key then t.denied_until end,
-           failures = case when t.endpoint_hash = excluded.endpoint_hash and t.vapid_key = excluded.vapid_key then t.failures else 0 end,
-           endpoint_hash = excluded.endpoint_hash, vapid_key = excluded.vapid_key,
-           order_epoch = excluded.order_epoch, order_seq = excluded.order_seq, gen_epoch = excluded.gen_epoch, gen_seq = excluded.gen_seq`,
-        [sessionId, roomId, sub.endpoint, sub.endpointHash, sub.p256dh, sub.auth, vapidKey, order.epoch, order.seq, put.gen.epoch, put.gen.seq],
-      );
-      if (tombstone) await tx.query("delete from turn_alert_tombstones where session_id = $1 and room_id = $2", [sessionId, roomId]);
-      return "stored" as const;
-    });
+    }, TX);
   } catch (err) {
-    if (err instanceof Refused) return err.result;
     // The grant went between the check and the insert.
     if ((err as { code?: unknown }).code === "23503") return "no_grant";
     throw err;
   }
+}
+
+/** A PUT's writes past the order guard and its charge. A refusal throws Refused, which its caller rolls back to before them. */
+async function writePut(
+  tx: Queryable,
+  put: { sessionId: string; roomId: string; sub: Subscription; vapidKey: Buffer; replaces: Buffer | null; order: Order; gen: Order },
+  caps: TurnAlertCaps,
+  held: { row: HeldRow | null; tombstone: Order | null; order: Order; takes: boolean; memberId: string },
+): Promise<"stored"> {
+  const { sessionId, roomId, sub, vapidKey } = put;
+  const { row, tombstone, order, takes, memberId } = held;
+  if (!takes) {
+    await tx.query("update turn_alert_subscriptions set order_epoch = $3, order_seq = $4 where session_id = $1 and room_id = $2", [
+      sessionId,
+      roomId,
+      order.epoch,
+      order.seq,
+    ]);
+    return "stored" as const;
+  }
+  if (put.replaces) await rewrite(tx, sessionId, put.replaces, sub, vapidKey);
+  // A known endpoint under another session moves to this one, so a phone that rejoined as someone else never
+  // gets the old member's alerts.
+  await tx.query("delete from turn_alert_subscriptions where room_id = $1 and endpoint_hash = $2 and session_id <> $3", [roomId, sub.endpointHash, sessionId]);
+  if (row === null) {
+    await tx.query(
+      `delete from turn_alert_subscriptions where (session_id, room_id) in (
+         select t.session_id, t.room_id from turn_alert_subscriptions t
+         join grants g on g.session_id = t.session_id and g.room_id = t.room_id
+         where t.room_id = $1 and g.member_id = $2
+         order by t.created_at desc, t.session_id desc offset $3)`,
+      [roomId, memberId, caps.member - 1],
+    );
+    const counts = await tx.query<{ room: number; server: number }>(
+      "select count(*) filter (where room_id = $1)::int as room, count(*)::int as server from turn_alert_subscriptions",
+      [roomId],
+    );
+    const { room = 0, server = 0 } = counts.rows[0] ?? {};
+    if (room >= caps.room) throw new Refused("room_full");
+    if (server >= caps.server) throw new Refused("server_full");
+  }
+  await tx.query(
+    `insert into turn_alert_subscriptions as t (session_id, room_id, endpoint, endpoint_hash, p256dh, auth, vapid_key, order_epoch, order_seq, gen_epoch, gen_seq)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+     on conflict (session_id, room_id) do update set
+       endpoint = excluded.endpoint, p256dh = excluded.p256dh, auth = excluded.auth,
+       ok_at = case when t.endpoint_hash = excluded.endpoint_hash and t.vapid_key = excluded.vapid_key then t.ok_at end,
+       denials = case when t.endpoint_hash = excluded.endpoint_hash and t.vapid_key = excluded.vapid_key then t.denials else 0 end,
+       denied_until = case when t.endpoint_hash = excluded.endpoint_hash and t.vapid_key = excluded.vapid_key then t.denied_until end,
+       failures = case when t.endpoint_hash = excluded.endpoint_hash and t.vapid_key = excluded.vapid_key then t.failures else 0 end,
+       endpoint_hash = excluded.endpoint_hash, vapid_key = excluded.vapid_key,
+       order_epoch = excluded.order_epoch, order_seq = excluded.order_seq, gen_epoch = excluded.gen_epoch, gen_seq = excluded.gen_seq`,
+    [sessionId, roomId, sub.endpoint, sub.endpointHash, sub.p256dh, sub.auth, vapidKey, order.epoch, order.seq, put.gen.epoch, put.gen.seq],
+  );
+  if (tombstone) await tx.query("delete from turn_alert_tombstones where session_id = $1 and room_id = $2", [sessionId, roomId]);
+  return "stored" as const;
 }
 
 /**
@@ -301,10 +330,14 @@ export async function putSubscription(
  * never brought back.
  */
 export async function renewSubscription(pool: pg.Pool, put: { sessionId: string; sub: Subscription; vapidKey: Buffer; replaces: Buffer }): Promise<number> {
-  return withTx(pool, async (tx) => {
-    await tx.query(WRITE_LOCK);
-    return rewrite(tx, put.sessionId, put.replaces, put.sub, put.vapidKey);
-  });
+  return withTx(
+    pool,
+    async (tx) => {
+      await tx.query(WRITE_LOCK);
+      return rewrite(tx, put.sessionId, put.replaces, put.sub, put.vapidKey);
+    },
+    TX,
+  );
 }
 
 /** `stale`: the order guard refused it, and it answers as `removed` does. */
@@ -335,7 +368,7 @@ export async function deleteSubscription(pool: pg.Pool, del: { sessionId: string
         [sessionId, roomId, order.epoch, order.seq],
       );
       return "removed" as const;
-    });
+    }, TX);
   } catch (err) {
     // The grant or the session went during the DELETE, and the row went with it.
     if ((err as { code?: unknown }).code === "23503") return "removed";

@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { pushEndpointProblem } from "#shared/pushServices.ts";
 import { accessErrors, type AuthKit, HttpError, parseBody, requireGrant, requireSession, roomParam } from "../auth/http.ts";
+import { CheckoutTimeout, type Queryable } from "../auth/tx.ts";
 import { turnAlertsOn } from "../config.ts";
 import { deleteSubscription, endpointHash, putSubscription, renewSubscription, TURN_ALERT_CAPS, type NewerEpoch, type PutKind, type Subscription, type TurnAlertCaps } from "../push/store.ts";
 import { vapidKeys } from "../push/vapid.ts";
@@ -96,19 +97,30 @@ export async function registerTurnAlertRoutes(app: FastifyInstance, kit: AuthKit
   /**
    * A DELETE and a renewal are charged before the body is read, so a call its body then fails counts too, and a room
    * PUT once it is known what it does, a body it refuses as a change. A call the bucket refuses is not charged, so it
-   * never pushes the wait further out. Kept in the limits' table, on the database's clock.
+   * never pushes the wait further out. Kept in the limits' table, on the database's clock. `q` is the PUT's own
+   * transaction inside it, never the pool, since a second checkout while the PUT holds its connection and the lock
+   * would leave every PUT waiting on the pool (TA-B-OPUS-28, D-261129-520).
    */
-  const charge = async (sessionId: string, kind: PutKind = "change"): Promise<void> => {
+  const charge = async (q: Queryable, sessionId: string, kind: PutKind = "change"): Promise<void> => {
     const key = kind === "change" ? `talert:${sessionId}` : `talert-same:${sessionId}`;
     const max = kind === "change" ? TURN_ALERT_CALLS_PER_HOUR : TURN_ALERT_REPEATS_PER_HOUR;
-    const { rows } = await kit.pool.query<{ n: number; wait: number | null }>(
+    const { rows } = await q.query<{ n: number; wait: number | null }>(
       `select count(*)::int as n, extract(epoch from min(at) + interval '1 hour' - now())::float8 as wait
        from rate_events where key = $1 and at > now() - interval '1 hour'`,
       [key],
     );
     const row = rows[0];
     if (row && row.n >= max) throw new HttpError(429, "rate_limited", { retryAfter: Math.max(1, Math.ceil(row.wait ?? 1)) });
-    await kit.pool.query("insert into rate_events (key, at) values ($1, now())", [key]);
+    await q.query("insert into rate_events (key, at) values ($1, now())", [key]);
+  };
+  /** A store transaction that got no connection in time is a busy server, which the page tries again. */
+  const unstalled = async <T>(work: () => Promise<T>): Promise<T> => {
+    try {
+      return await work();
+    } catch (err) {
+      if (err instanceof CheckoutTimeout) throw new HttpError(503, "busy", { retryAfter: 2 });
+      throw err;
+    }
   };
 
   await app.register(async (r) => {
@@ -124,12 +136,14 @@ export async function registerTurnAlertRoutes(app: FastifyInstance, kit: AuthKit
         const body = parseBody(RoomBody, req.body);
         parsed = { body, sub: subscriptionOf(body), replaces: body.replaces === undefined ? null : replacedHash(body.replaces) };
       } catch (err) {
-        await charge(grant.sessionId);
+        await charge(kit.pool, grant.sessionId);
         throw err;
       }
       const { body, sub, replaces } = parsed;
       // The bucket follows what the PUT does, so a room open's repeat never spends the calls that turning alerts on needs.
-      const result = await putSubscription(kit.pool, { sessionId: grant.sessionId, roomId, sub, vapidKey: offered(), replaces, order: body.order, gen: body.gen }, caps, (kind) => charge(grant.sessionId, kind));
+      const result = await unstalled(() =>
+        putSubscription(kit.pool, { sessionId: grant.sessionId, roomId, sub, vapidKey: offered(), replaces, order: body.order, gen: body.gen }, caps, (tx, kind) => charge(tx, grant.sessionId, kind)),
+      );
       if (result === "no_grant") throw new HttpError(403, "no_access");
       if (result === "room_full") throw new HttpError(409, "turn_alerts_full");
       if (result === "server_full") throw new HttpError(507, "turn_alerts_full");
@@ -140,10 +154,10 @@ export async function registerTurnAlertRoutes(app: FastifyInstance, kit: AuthKit
     r.put("/api/turn-alerts", async (req, reply) => {
       off();
       const session = await requireSession(kit, req, reply);
-      await charge(session.sessionId);
+      await charge(kit.pool, session.sessionId);
       const body = parseBody(SessionBody, req.body);
       const sub = subscriptionOf(body);
-      await renewSubscription(kit.pool, { sessionId: session.sessionId, sub, vapidKey: offered(), replaces: replacedHash(body.replaces) });
+      await unstalled(() => renewSubscription(kit.pool, { sessionId: session.sessionId, sub, vapidKey: offered(), replaces: replacedHash(body.replaces) }));
       return reply.code(204).send();
     });
 
@@ -153,9 +167,9 @@ export async function registerTurnAlertRoutes(app: FastifyInstance, kit: AuthKit
       // A device with no session has no row anywhere, so there is nothing to refuse.
       const session = await kit.auth.session(req, reply);
       if (session) {
-        await charge(session.sessionId);
+        await charge(kit.pool, session.sessionId);
         const body = parseBody(DeleteBody, req.body);
-        const result = await deleteSubscription(kit.pool, { sessionId: session.sessionId, roomId, order: body.order });
+        const result = await unstalled(() => deleteSubscription(kit.pool, { sessionId: session.sessionId, roomId, order: body.order }));
         if (typeof result === "object") throw olderEpoch(result);
       }
       return reply.code(204).send();
