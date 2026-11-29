@@ -3,7 +3,7 @@ import { after, test } from "node:test";
 import fc from "fast-check";
 import type { TurnAlertSubscription } from "../../lib/api.ts";
 import type { ServerAlerts } from "./server.ts";
-import { bytesToBase64Url, createTurnAlerts, RouteError, type Keep, type PushPlatform, type PushRegistration, type PushSub, type Role, type TurnAlerts } from "./subscription.ts";
+import { bytesToBase64Url, createTurnAlerts, recordsIn, RouteError, type Keep, type PushPlatform, type PushRegistration, type PushSub, type Role, type TurnAlerts } from "./subscription.ts";
 
 /*
  * A model of this browser's turn alerts across its tabs (TURNALERTB rounds
@@ -46,11 +46,6 @@ const DM_ROOM = "ROOMDM01";
 const GONE_ROOM = "ROOM0003";
 const ROLE_OF = (room: string): Role => (room === DM_ROOM ? "dm" : "player");
 const SWITCH_KEY = "raccoon.turnAlerts";
-const TAP_KEY = "raccoon.turnAlerts.tap";
-const ROOM_PREFIX = "raccoon.turnAlerts.room.";
-/** The one list of rooms the controller kept before round 4, read so the model runs against that controller too. */
-const LIST_KEY = "raccoon.turnAlerts.rooms";
-const CLEANUP_KEY = "raccoon.turnAlerts.cleanup";
 const KEYS = [bytesToBase64Url(new Uint8Array(65).fill(4)), bytesToBase64Url(new Uint8Array(65).fill(9))];
 
 type Mode = "plain" | "stale" | "failing" | "refusals";
@@ -387,11 +382,10 @@ async function play(s: fc.Scheduler, run: Run): Promise<void> {
   assert.equal(settled.all, true, "every call ends once every await has been answered");
   if (mode === "stale") reached.staleRuns++;
 
-  const saved = (): string[] => {
-    const old = shared.get(LIST_KEY);
-    if (old !== undefined) return JSON.parse(old) as string[];
-    return [...shared.keys()].filter((k) => k.startsWith(ROOM_PREFIX)).map((k) => k.slice(ROOM_PREFIX.length));
-  };
+  const stored = recordsIn({ get: (key) => shared.get(key) ?? null, keys: (prefix) => [...shared.keys()].filter((key) => key.startsWith(prefix)) });
+  const saved = (): string[] => stored.listed();
+  /** Rooms left whose row a record says may still be there. */
+  const leftRows = () => [...stored.rows()].filter(([room, endpoint]) => endpoint !== null && !saved().includes(room)).map(([room]) => room);
   const sorted = (rooms: Iterable<string>) => [...rooms].sort();
   const live = () => sorted([...rows].filter(([, endpoint]) => endpoint === browser.sub?.endpoint).map(([room]) => room));
   const switchOn = shared.get(SWITCH_KEY) === "on";
@@ -401,14 +395,13 @@ async function play(s: fc.Scheduler, run: Run): Promise<void> {
     assert.equal(switchOn, wantOn, "the stored switch is the newest tap");
     assert.deepEqual(sorted(saved()), sorted(listed), "the saved rooms are the rooms enrolled and not left since");
     if (wantOn) assert.deepEqual(live(), sorted(listed), "while on, every listed room has a row under the live subscription, and no other room does");
-    assert.deepEqual(JSON.parse(shared.get(CLEANUP_KEY) ?? "[]"), [], "with every request answered, nothing is left to clean up");
+    assert.deepEqual(leftRows(), [], "with every request answered, nothing is left to clean up");
   } else if (mode === "stale") {
-    const tap = JSON.parse(shared.get(TAP_KEY) ?? "null") as { on: boolean } | null;
-    const tapOn = tap?.on ?? false;
+    const tapOn = stored.wantsOn() ?? false;
     assert.equal(browser.sub !== null, tapOn, "the subscription agrees with the tap storage kept");
     assert.equal(switchOn, tapOn, "the stored switch agrees with the tap storage kept");
     if (tapOn) assert.deepEqual(live(), sorted(saved()), "while on, the live rows are the saved rooms");
-    assert.deepEqual(JSON.parse(shared.get(CLEANUP_KEY) ?? "[]"), [], "with every request answered, nothing is left to clean up");
+    assert.deepEqual(leftRows(), [], "with every request answered, nothing is left to clean up");
   } else if (mode === "failing") {
     assert.equal(browser.sub !== null, wantOn, "with storage refusing writes, the subscription still follows the newest tap");
     if (wantOn) assert.deepEqual(live(), sorted(listed), "with storage refusing writes, the live rows are still the rooms enrolled");

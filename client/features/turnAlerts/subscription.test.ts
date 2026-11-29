@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { TurnAlertSubscription } from "../../lib/api.ts";
 import type { ServerAlerts } from "./server.ts";
-import { base64UrlToBytes, bytesToBase64Url, CLEANUP_KEY, createTurnAlerts, DROPPED_KEY, ENDPOINT_KEY, RouteError, ROOM_PREFIX, TAP_KEY, type Keep, type PushPlatform, type PushRegistration, type PushSub, type RouteFailure } from "./subscription.ts";
+import { base64UrlToBytes, bytesToBase64Url, createTurnAlerts, decides, ENDPOINT_KEY, outranked, recordsIn, RouteError, type Keep, type PushPlatform, type PushRegistration, type PushSub, type RouteFailure } from "./subscription.ts";
 
 /*
  * This browser's push subscription (docs/design/design-v1-turn-alerts.md
@@ -210,6 +210,33 @@ function setup(opts: { alerts?: ServerAlerts; on?: boolean; locks?: boolean } = 
     };
     return view;
   };
+  /**
+   * Another tab's view whose writes reach storage late: each lands in its
+   * own view at once and in storage only at `publish()`, as Web Storage
+   * gives another tab a write some time after it was made. `look()` takes
+   * in what storage holds now, its own writes still on their way kept.
+   */
+  const lateKeep = () => {
+    let seen = new Map(stored);
+    const pending: [string, string | null][] = [];
+    const put = (map: Map<string, string>, key: string, value: string | null) => void (value === null ? map.delete(key) : map.set(key, value));
+    return {
+      get: (key: string) => seen.get(key) ?? null,
+      set(key: string, value: string | null) {
+        put(seen, key, value);
+        pending.push([key, value]);
+        return true;
+      },
+      keys: (prefix: string) => [...seen.keys()].filter((key) => key.startsWith(prefix)),
+      look() {
+        seen = new Map(stored);
+        for (const [key, value] of pending) put(seen, key, value);
+      },
+      publish() {
+        for (const [key, value] of pending.splice(0)) keep.set(key, value);
+      },
+    } satisfies Keep & { look(): void; publish(): void };
+  };
   /** Each tap's lock, shared by the tabs, and which tab holds it, so a tab that closes lets its locks go. */
   const tapHolders = new Map<string, number>();
   let tabsMade = 0;
@@ -252,14 +279,22 @@ function setup(opts: { alerts?: ServerAlerts; on?: boolean; locks?: boolean } = 
     });
     return { alerts: controller, page, id };
   };
-  const cleanup = () => JSON.parse(stored.get(CLEANUP_KEY) ?? "[]") as string[];
-  /** The rooms storage lists, one key each. */
-  const listed = () =>
-    [...stored.keys()]
-      .filter((key) => key.startsWith(ROOM_PREFIX))
-      .map((key) => key.slice(ROOM_PREFIX.length))
+  /** What storage's records say, as every tab reads them. */
+  const records = () => recordsIn(keep);
+  /** The rooms whose row a record says may be there, and that the switch and the rooms no longer want. */
+  const cleanup = () => {
+    const now = records();
+    const on = now.wantsOn() ?? state.on;
+    const listed = new Set(now.listed());
+    return [...now.rows()]
+      .filter(([room, endpoint]) => endpoint !== null && !(on && listed.has(room)))
+      .map(([room]) => room)
       .sort();
-  return { browser, calls, puts, failing, state, stored, alerts, cleanup, tab, rows, renewals, writes, staleKeep, closeTab, tapHolders, server, keep, listed };
+  };
+  const listed = () => records().listed();
+  const dropped = () => records().dropped().map((d) => d.value);
+  const taps = () => records().taps();
+  return { browser, calls, puts, failing, state, stored, alerts, cleanup, tab, rows, renewals, writes, staleKeep, lateKeep, closeTab, tapHolders, server, keep, listed, dropped, taps, records };
 }
 
 describe("turning on", () => {
@@ -429,6 +464,7 @@ describe("a room open's sync", () => {
     s.browser.subscribeError = Object.assign(new Error("gesture"), { name: "NotAllowedError" });
     assert.deepEqual(await s.alerts.sync("ROOM0001"), { kind: "stopped", failure: "keyChanged" });
     assert.equal(s.state.on, false);
+    assert.equal(s.records().wantsOn(), false, "a tap off of the device's own tells every tab, so none waits on the tap on");
   });
 
   test("a missing subscription the browser will not renew turns the switch off with the plain failure", async () => {
@@ -619,7 +655,7 @@ describe("renewal names every endpoint the rows may hold (TURNALERTB-SOL-03)", (
     assert.equal(s.puts.at(-1)!.body.replaces, "https://fcm.googleapis.com/fcm/send/worker", "the PUT names the endpoint just dropped");
     assert.deepEqual(s.renewals.map((r) => r.replaces), ["https://fcm.googleapis.com/fcm/send/e1"], "and a renewal the one stored before");
     assert.equal(s.stored.get(ENDPOINT_KEY), now);
-    assert.equal(s.stored.get(DROPPED_KEY), undefined);
+    assert.deepEqual(s.dropped(), []);
   });
 
   test("a PUT that fails after the key change keeps the dropped endpoint, and the next room open moves both rooms", async () => {
@@ -630,7 +666,7 @@ describe("renewal names every endpoint the rows may hold (TURNALERTB-SOL-03)", (
     s.state.alerts = { kind: "on", key: KEY_B };
     s.failing.set("put ROOM0001", "network");
     await s.alerts.sync("ROOM0001");
-    assert.equal(s.stored.get(DROPPED_KEY), "https://fcm.googleapis.com/fcm/send/worker");
+    assert.deepEqual(s.dropped(), ["https://fcm.googleapis.com/fcm/send/worker"]);
     s.failing.delete("put ROOM0001");
     await s.alerts.sync("ROOM0001");
     const now = s.browser.sub!.endpoint;
@@ -908,10 +944,10 @@ describe("storage that refuses writes or straddles another tab's write (D-261128
     assert.deepEqual(s.calls.filter((c) => c.startsWith("put")), []);
   });
 
-  test("two tabs that number the same tap resolve to the one storage kept: the other yields, and switch, subscription and tap agree", async () => {
+  test("two tabs that number their taps alike at the same moment: neither outranks the other, so the off decides, and switch, subscription and taps agree", async () => {
     const s = setup({ locks: true });
     await s.alerts.turnOn("ROOM0001", "player");
-    // Both tabs last read the first tap, so both number theirs 2 at the same moment, and storage keeps the later write.
+    // Both tabs last read the first tap, so both number theirs alike at the same moment.
     const aView = s.staleKeep();
     const bView = s.staleKeep();
     const moment = () => 1_000;
@@ -919,26 +955,31 @@ describe("storage that refuses writes or straddles another tab's write (D-261128
     const b = s.tab(bView, moment);
     const on = a.alerts.turnOn("ROOM0001", "player");
     const off = b.alerts.turnOff("ROOM0001", "player");
-    assert.equal(JSON.parse(s.stored.get(TAP_KEY)!).seq, 2);
+    const [newOn, newOff] = [s.taps().find((t) => t.value && t.at === 1_000)!, s.taps().find((t) => !t.value)!];
+    assert.deepEqual([newOn.seq, newOn.at], [newOff.seq, newOff.at]);
     // Their work, under the lock, reads storage as it is.
     aView.look();
     bView.look();
     assert.deepEqual(await Promise.all([on, off]), [{ kind: "superseded" }, { kind: "off" }]);
-    assert.equal(JSON.parse(s.stored.get(TAP_KEY)!).on, false);
+    assert.equal(s.records().wantsOn(), false);
     assert.equal(s.browser.sub, null);
     assert.equal(s.state.on, false);
   });
 
-  test("a tap from a tab that read storage long before another tab's taps numbers itself too low, but is newer, and decides", async () => {
+  test("a tap from a tab that read storage long before another tab's taps neither outranks nor is outranked by the off made since, so the off decides until one more tap", async () => {
     const s = setup({ locks: true });
     const view = s.staleKeep();
     const a = s.tab(view);
     await s.alerts.turnOn("ROOM0001", "player");
     await s.alerts.turnOff("ROOM0001", "player");
     const on = a.alerts.turnOn("ROOM0001", "player");
-    assert.equal(JSON.parse(s.stored.get(TAP_KEY)!).seq, 1, "numbered from what it last read");
+    assert.equal(s.taps().find((t) => t.value && t.seq === 1 && t.at > 1) !== undefined, true, "numbered from what it last read, timed now");
     view.look();
-    assert.deepEqual(await on, { kind: "on" });
+    assert.deepEqual(await on, { kind: "superseded" });
+    assert.equal(s.browser.sub, null);
+    assert.equal(s.records().wantsOn(), false);
+    // Now it has read every tap, so its next one outranks them all.
+    assert.deepEqual(await a.alerts.turnOn("ROOM0001", "player"), { kind: "on" });
     assert.ok(s.browser.sub);
     await s.alerts.sync("ROOM0002");
     assert.ok(s.browser.sub, "the first tab's own older turning off does not outrank it");
@@ -968,7 +1009,7 @@ describe("storage that refuses writes or straddles another tab's write (D-261128
     s.closeTab(a.id);
     await s.tab().alerts.sync("ROOM0002");
     assert.equal(s.browser.sub, null);
-    assert.equal(JSON.parse(s.stored.get(TAP_KEY)!).on, false, "the tap is ended");
+    assert.deepEqual(s.taps().map((t) => t.value), [false], "the tap is ended");
   });
 
   test("a tab still waiting on its permission prompt holds its tap, so a room open elsewhere leaves it be", async () => {
@@ -978,7 +1019,7 @@ describe("storage that refuses writes or straddles another tab's write (D-261128
     s.browser.holdPermission = prompt.promise;
     const on = a.alerts.turnOn("ROOM0001", "player");
     await s.tab().alerts.sync("ROOM0002");
-    assert.equal(JSON.parse(s.stored.get(TAP_KEY)!).on, true);
+    assert.ok(s.taps().some((t) => t.value));
     prompt.release();
     assert.deepEqual(await on, { kind: "on" });
     assert.ok(s.browser.sub);
@@ -1002,6 +1043,257 @@ describe("storage that refuses writes or straddles another tab's write (D-261128
     assert.deepEqual(await newer, { kind: "on" });
     const now = s.browser.sub!.endpoint;
     assert.deepEqual(Object.fromEntries(s.rows), { ROOM0001: now, ROOM0002: now });
+  });
+});
+
+describe("records every tab reads alike, whatever order their writes land in (D-261128-410)", () => {
+  const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+  const held = () => {
+    let release!: () => void;
+    const promise = new Promise<void>((resolve) => (release = resolve));
+    return { promise, release };
+  };
+
+  test("the same records say the same in any order, a cycle of a pairwise order included, and pruning what they outrank changes nothing (TA-B-OPUS-12)", () => {
+    const x = { seq: 1, at: 3, yes: true };
+    const y = { seq: 2, at: 1, yes: false };
+    const z = { seq: 3, at: 2, yes: true };
+    for (const order of [
+      [x, y, z],
+      [x, z, y],
+      [y, x, z],
+      [y, z, x],
+      [z, x, y],
+      [z, y, x],
+    ]) {
+      assert.equal(decides(order), true, "z dominates the one off");
+      const gone = outranked(order);
+      assert.equal(decides(order.filter((r) => !gone.includes(r))), true);
+    }
+    // An off dominated only by an on stays, so were that on ended the off would decide again.
+    const off = { seq: 1, at: 1, yes: false };
+    const on = { seq: 2, at: 2, yes: true };
+    assert.deepEqual(outranked([off, on]), []);
+    assert.deepEqual(outranked([on, { seq: 3, at: 3, yes: false }]), [on]);
+    assert.equal(decides([{ seq: 5, at: 9, yes: true }, { seq: 6, at: 9, yes: false }]), false, "made at the same moment: neither dominates, so the off decides");
+    assert.equal(decides([]), null);
+  });
+
+  test("an older tap on whose write reaches storage after a newer tap off in another tab does not undo the off (TURNALERTB-SOL-01)", async () => {
+    const s = setup({ locks: true });
+    const late = s.lateKeep();
+    const b = s.tab(late);
+    const prompt = held();
+    s.browser.holdPermission = prompt.promise;
+    const older = b.alerts.turnOn("ROOM0001", "player");
+    // This tab never saw that tap: alerts go on and off again here.
+    assert.deepEqual(await s.alerts.turnOn("ROOM0001", "player"), { kind: "on" });
+    assert.deepEqual(await s.alerts.turnOff("ROOM0001", "player"), { kind: "off" });
+    // The older tap's write lands now, after the off.
+    late.publish();
+    late.look();
+    prompt.release();
+    assert.deepEqual(await older, { kind: "superseded" });
+    assert.equal(s.records().wantsOn(), false);
+    assert.equal(s.browser.sub, null);
+    assert.equal(s.state.on, false);
+    assert.equal(s.rows.has("ROOM0001"), false);
+  });
+
+  test("an Open whose write reaches storage after a Forget of that room in another tab does not list it again (TURNALERTB-SEC-01)", async () => {
+    const s = setup({ locks: true });
+    await s.alerts.turnOn("ROOM0001", "player");
+    const late = s.lateKeep();
+    const b = s.tab(late);
+    const read = held();
+    s.state.holdConfig = read.promise;
+    const opened = b.alerts.sync("ROOM0002");
+    await tick();
+    // This tab never saw that Open, and the person forgets the room here after opening it there.
+    const left = s.alerts.forget("ROOM0002");
+    late.publish();
+    late.look();
+    read.release();
+    await Promise.all([opened, left]);
+    assert.deepEqual(s.listed(), ["ROOM0001"]);
+    assert.equal(s.rows.has("ROOM0002"), false);
+    assert.ok(!s.calls.includes("put ROOM0002"));
+  });
+
+  /** A pending tap on numbered high, and a tap off made after it in a tab that had seen nothing, numbered 1 (TURNALERTB-SOL-01, sec's order). */
+  const pendingOnAndStaleOff = async (offAt: number) => {
+    const s = setup({ locks: true });
+    let moment = 0;
+    let offMoment = 0;
+    const bView = s.staleKeep();
+    const a = s.tab(s.keep, () => moment);
+    const b = s.tab(bView, () => offMoment);
+    for (let i = 0; i < 3; i++) {
+      moment += 10;
+      await a.alerts.turnOn("ROOM0001", "player");
+      moment += 10;
+      await a.alerts.turnOff("ROOM0001", "player");
+    }
+    moment = 1_000;
+    offMoment = offAt;
+    const prompt = held();
+    s.browser.holdPermission = prompt.promise;
+    const on = a.alerts.turnOn("ROOM0001", "player");
+    const off = b.alerts.turnOff("ROOM0001", "player");
+    const pending = s.taps().find((t) => t.value && t.at === 1_000)!;
+    const stale = s.taps().find((t) => !t.value && t.seq === 1)!;
+    assert.ok(pending.seq > stale.seq);
+    assert.equal(stale.at, offAt);
+    assert.deepEqual(await off, { kind: "off" });
+    bView.look();
+    prompt.release();
+    return { s, a, b, bView, on: await on };
+  };
+
+  test("a tap off made at the same moment as a pending tap on numbered higher: neither outranks the other, so the off decides in every tab", async () => {
+    const { s, on } = await pendingOnAndStaleOff(1_000);
+    assert.deepEqual(on, { kind: "superseded" });
+    assert.equal(s.records().wantsOn(), false);
+    assert.equal(s.browser.sub, null);
+    assert.equal(s.state.on, false);
+    assert.equal(s.rows.has("ROOM0001"), false);
+  });
+
+  test("the same with the clock stepped back for the tap off: the pending on is newer on both counts, so it decides, every tab, the switch and the subscription agree, and one more tap off decides off", async () => {
+    const { s, b, bView, on } = await pendingOnAndStaleOff(900);
+    assert.deepEqual(on, { kind: "on" });
+    assert.equal(s.records().wantsOn(), true);
+    assert.ok(s.browser.sub);
+    assert.equal(s.state.on, true);
+    bView.look();
+    assert.deepEqual(await b.alerts.turnOff("ROOM0001", "player"), { kind: "off" });
+    assert.equal(s.records().wantsOn(), false);
+    assert.equal(s.browser.sub, null);
+  });
+
+  test("a clock stepped back between taps in one tab: each tap still outranks every record its tab had seen", async () => {
+    const s = setup();
+    let moment = 5_000;
+    const a = s.tab(s.keep, () => moment);
+    assert.deepEqual(await a.alerts.turnOn("ROOM0001", "player"), { kind: "on" });
+    moment = 1_000;
+    assert.deepEqual(await a.alerts.turnOff("ROOM0001", "player"), { kind: "off" });
+    moment = 500;
+    assert.deepEqual(await a.alerts.turnOn("ROOM0001", "player"), { kind: "on" });
+    assert.equal(s.records().wantsOn(), true);
+    assert.ok(s.browser.sub);
+  });
+
+  test("a tap off that reaches a tab after that tab's work renewed the subscription is followed there: the subscription and the row go", async () => {
+    const s = setup({ locks: true });
+    await s.alerts.turnOn("ROOM0001", "player");
+    const late = s.lateKeep();
+    const a = s.tab(late);
+    assert.deepEqual(await a.alerts.turnOff("ROOM0001", "player"), { kind: "off" });
+    // This tab has not yet seen that tap, so its room open renews the subscription it finds gone.
+    s.state.on = true;
+    await s.alerts.sync("ROOM0001");
+    assert.ok(s.browser.sub);
+    // The tap off lands, and this tab hears of it.
+    late.publish();
+    assert.deepEqual(await s.alerts.reconcile(), { kind: "synced" });
+    assert.equal(s.browser.sub, null);
+    assert.equal(s.state.on, false);
+    assert.equal(s.rows.has("ROOM0001"), false);
+    assert.deepEqual(s.cleanup(), []);
+  });
+
+  test("following a change that leaves nothing to do writes nothing and sends no request, so the round of events ends", async () => {
+    const s = setup({ locks: true });
+    await s.alerts.turnOn("ROOM0001", "player");
+    await s.alerts.sync("ROOM0002");
+    s.calls.length = 0;
+    let writes = 0;
+    const set = s.keep.set;
+    s.keep.set = (key, value) => {
+      writes++;
+      return set(key, value);
+    };
+    assert.deepEqual(await s.alerts.reconcile(), { kind: "synced" });
+    assert.deepEqual(await s.tab().alerts.reconcile(), { kind: "synced" });
+    assert.equal(writes, 0);
+    assert.deepEqual(s.calls, []);
+  });
+
+  test("DELETEs that fail in two tabs at once are both tried again, since no single list holds them", async () => {
+    const s = setup({ locks: true });
+    await s.alerts.turnOn("ROOM0001", "player");
+    await s.alerts.sync("ROOM0002");
+    s.failing.set("delete ROOM0001", "network");
+    s.failing.set("delete ROOM0002", "network");
+    const a = s.tab(s.staleKeep());
+    const b = s.tab(s.staleKeep());
+    await Promise.all([a.alerts.forget("ROOM0001"), b.alerts.forget("ROOM0002")]);
+    assert.deepEqual(s.cleanup(), ["ROOM0001", "ROOM0002"]);
+    s.failing.clear();
+    await s.alerts.sync("ROOM0003");
+    assert.deepEqual(s.cleanup(), []);
+    assert.equal(s.rows.has("ROOM0001") || s.rows.has("ROOM0002"), false);
+  });
+
+  test("a turning on that ended on keeps its tap's lock while its page is open, so another tab that reads the switch off leaves it be, and the page puts the switch back", async () => {
+    const s = setup({ locks: true });
+    const a = s.tab();
+    assert.deepEqual(await a.alerts.turnOn("ROOM0001", "player"), { kind: "on" });
+    // Another tab's write of the switch, made before it saw the tap, lands last.
+    s.state.on = false;
+    await s.tab().alerts.sync("ROOM0002");
+    assert.ok(s.browser.sub, "the tap is not ended");
+    assert.equal(s.records().wantsOn(), true);
+    await a.alerts.reconcile();
+    assert.equal(s.state.on, true);
+  });
+
+  test("a newer tap on refused in a tab whose page read off puts the switch off that an older turning on put on", async () => {
+    const s = setup({ locks: true });
+    const b = s.tab();
+    assert.deepEqual(await s.alerts.turnOn("ROOM0001", "player"), { kind: "on" });
+    assert.equal(b.page.on, false, "this page read the switch before it went on");
+    s.browser.answer = "denied";
+    s.browser.permit = "default";
+    assert.deepEqual(await b.alerts.turnOn("ROOM0001", "player"), { kind: "refused", failure: "blocked" });
+    assert.equal(s.records().wantsOn(), false);
+    assert.equal(s.state.on, false);
+    assert.equal(s.browser.sub, null);
+  });
+
+  test("row records no other outranks read as their one value where they agree, and as unknown where they do not, and outranked taps are pruned", async () => {
+    const at = (endpoint: string | null, id: string) => [`raccoon.turnAlerts.row.ROOM0001.${id}`, JSON.stringify({ seq: 4, at: 9, endpoint })] as const;
+    const read = (entries: (readonly [string, string])[]) => {
+      const map = new Map(entries);
+      return recordsIn({ get: (key) => map.get(key) ?? null, keys: (prefix) => [...map.keys()].filter((key) => key.startsWith(prefix)) }).rows().get("ROOM0001");
+    };
+    assert.equal(read([at(null, "a"), at(null, "b")]), null, "two tabs' DELETEs at one moment");
+    assert.equal(read([at("https://e1", "a"), at("https://e1", "b")]), "https://e1");
+    assert.equal(read([at("https://e1", "a"), at(null, "b")]), undefined);
+    const s = setup();
+    for (let i = 0; i < 3; i++) {
+      await s.alerts.turnOn("ROOM0001", "player");
+      await s.alerts.turnOff("ROOM0001", "player");
+    }
+    await s.alerts.sync("ROOM0002");
+    assert.deepEqual(
+      s.taps().map((t) => t.value),
+      [false],
+      "only the newest tap is kept",
+    );
+  });
+
+  test("rooms left with no row are forgotten oldest first past 100, and no more than 100 rooms are listed", async () => {
+    const s = setup();
+    const room = (prefix: string, i: number) => `${prefix}${String(i).padStart(7, "0")}`;
+    for (let i = 0; i < 102; i++) await s.alerts.forget(room("F", i));
+    const kept = new Set(s.records().roomRecords().map((r) => r.room));
+    assert.equal(kept.size, 100);
+    assert.ok(!kept.has(room("F", 0)) && !kept.has(room("F", 1)) && kept.has(room("F", 101)));
+    await s.alerts.turnOn(room("L", 0), "player");
+    for (let i = 1; i < 102; i++) await s.alerts.sync(room("L", i));
+    assert.equal(new Set(s.records().roomRecords().filter((r) => r.value).map((r) => r.room)).size, 100);
   });
 });
 

@@ -1,7 +1,7 @@
 import { api, ApiError, type TurnAlertSubscription } from "../../lib/api.ts";
-import { setTurnAlertsOn, turnAlertsOn, turnAlertsStored } from "../device/settings.ts";
+import { setTurnAlertsOn, TURN_ALERTS_KEY, turnAlertsOn, turnAlertsStored } from "../device/settings.ts";
 import { readServerAlerts } from "./server.ts";
-import { bytesToBase64Url, createTurnAlerts, RouteError, type Keep, type TapLocks, type PushPlatform, type PushRegistration, type PushSub, type RouteFailure, type TurnAlerts } from "./subscription.ts";
+import { bytesToBase64Url, createTurnAlerts, RouteError, wantKey, type Keep, type TapLocks, type PushPlatform, type PushRegistration, type PushSub, type RouteFailure, type TurnAlerts } from "./subscription.ts";
 
 /*
  * The real browser and server behind subscription.ts. Every API is looked
@@ -140,7 +140,7 @@ const keep: Keep = {
   },
 };
 
-/** Each tap's own Web Lock, held from the tap until its turning on ends, so another tab can tell when the tapping tab has closed. */
+/** Each tap on's own Web Lock, held from the tap until the page's next tap or the tap's ending, and let go by the browser as the page closes, so another tab can tell when the tapping tab has gone. */
 const tapLocks: TapLocks = {
   hold(id) {
     let release!: () => void;
@@ -167,5 +167,16 @@ export function turnAlerts(): TurnAlerts {
     setting: { get: turnAlertsOn, set: setTurnAlertsOn, fresh: turnAlertsStored },
     ...(typeof navigator !== "undefined" && "locks" in navigator ? { exclusive: (work) => navigator.locks.request("raccoon.turnAlerts", () => work()), tapLocks } : {}),
   });
+  const controller = shared;
+  /*
+   * Another tab's tap, Open or Leave, or its switch, reaches this page as a
+   * `storage` event, which never fires in the writing tab, so the page that
+   * made a change follows it in its own work. A null key means storage was
+   * cleared.
+   */
+  if (typeof window !== "undefined")
+    window.addEventListener("storage", (event) => {
+      if (event.key === null || event.key === TURN_ALERTS_KEY || wantKey(event.key)) void controller.reconcile().catch(() => undefined);
+    });
   return shared;
 }
