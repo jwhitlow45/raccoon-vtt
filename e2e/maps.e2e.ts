@@ -479,6 +479,9 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
       await drawn;
       await once.page.getByRole("status", { name: "Connected" }).first().waitFor();
       assert.ok(once.asked.size > 0, "the player's scene asked for an image");
+      // Each image's own retry comes a second after its refusal, so the first answer is not the last.
+      await waitFor("every refused image asked for once more", () => ([...once.asked.values()].every((n) => n >= 2) ? true : null), 15_000);
+      await once.page.waitForTimeout(2_000);
       for (const [url, n] of once.asked) assert.equal(n, 2, `${url} asked once more, not more`);
       assert.equal(await once.page.getByText("did not load", { exact: false }).count(), 0, "no failure toast");
     } finally {
