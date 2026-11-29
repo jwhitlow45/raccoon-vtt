@@ -1257,10 +1257,11 @@ describe("raccoon-vtt: two panels in the side panel", { timeout: 1_200_000 }, ()
       // The header stands before the pane's body (pages/Room.tsx SidePane).
       const headerOf = (pane: Locator) =>
         pane.evaluate((el) => {
-          type E = { matches(s: string): boolean; querySelector(s: string): E | null; previousElementSibling: E | null; textContent: string | null };
+          type E = { matches(s: string): boolean; querySelector(s: string): E | null; previousElementSibling: E | null; textContent: string | null; getAttribute(n: string): string | null };
           const e = el as unknown as E;
           const body = e.matches("[data-pane-body]") ? e : e.querySelector("[data-pane-body]");
-          const header = body?.previousElementSibling ?? null;
+          const above = body?.previousElementSibling ?? null;
+          const header = above?.getAttribute("data-pane-title") === null ? above : null;
           return header ? (header.textContent ?? "").trim() : null;
         });
       assert.equal(await headerOf(topPane(page, "Initiative")), "Initiative", "the top pane's icon tab is named above it");

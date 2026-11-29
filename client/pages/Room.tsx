@@ -3306,6 +3306,7 @@ function SidePanel(props: {
     <SidePane
       key={top.id}
       panelId={top.id}
+      title={top.title}
       subject={props.scrollSubject(top.id)}
       rootId={topPaneId}
       style={two ? { flex: "none", height: drawn.top } : { flex: "1 1 0" }}
@@ -3346,6 +3347,7 @@ function SidePanel(props: {
         <SidePane
           key={below.id}
           panelId={below.id}
+          title={below.title}
           subject={props.scrollSubject(below.id)}
           hidden={!two}
           style={{ flex: "1 1 0" }}
@@ -3431,6 +3433,8 @@ function SidePanel(props: {
 function SidePane(props: {
   /** The panel it shows, whose scroll it keeps as the panel leaves and puts back as it shows again. */
   panelId: string;
+  /** The panel's name, a heading no one sees where no header shows, so the panel's own h3 sections never follow the room's h1 directly. */
+  title: string;
   /** What the panel is about: a place about another subject is not put back. */
   subject: string | null;
   rootId?: string;
@@ -3457,7 +3461,7 @@ function SidePane(props: {
   ) : null;
   return (
     <div ref={rootRef} id={props.rootId} hidden={props.hidden} {...props.root} data-pane-panel={props.panelId} style={{ display: "flex", flexDirection: "column", minHeight: 0, ...props.style }}>
-      {header ? <div style={{ flex: "none", borderBottom: `${theme.line.border}px solid ${theme.color.border}` }}>{header}</div> : null}
+      {header ? <div style={{ flex: "none", borderBottom: `${theme.line.border}px solid ${theme.color.border}` }}>{header}</div> : <h2 data-pane-title="" style={VISUALLY_HIDDEN}>{props.title}</h2>}
       <div
         ref={bodyRef}
         {...props.body}

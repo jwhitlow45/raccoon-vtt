@@ -162,7 +162,9 @@ function headerOver(page: Page, tab: Locator): Promise<{ words: string; height: 
   return tab.evaluate((el) => {
     const e = el as unknown as DomEl;
     const body = e.ownerDocument.getElementById(e.getAttribute("aria-controls") ?? "") ?? (e as unknown as { closest(s: string): DomEl | null }).closest("aside")?.querySelector('[role="tabpanel"]') ?? null;
-    const header = body?.previousElementSibling ?? null;
+    // The hidden h2 every pane carries for heading order is no header.
+    const above = body?.previousElementSibling ?? null;
+    const header = above?.getAttribute("data-pane-title") === null ? above : null;
     if (!header) return null;
     return { words: (header.textContent ?? "").trim(), height: header.getBoundingClientRect().height };
   });
@@ -182,7 +184,8 @@ function pickAndReadHeader(tab: Locator): Promise<string | null> {
         const g = globalThis as unknown as { requestAnimationFrame(f: () => void): void };
         g.requestAnimationFrame(() => {
           const body = e.ownerDocument.getElementById(e.getAttribute("aria-controls") ?? "");
-          const header = body?.previousElementSibling ?? null;
+          const above = body?.previousElementSibling ?? null;
+          const header = above?.getAttribute("data-pane-title") === null ? above : null;
           resolve(header ? (header.textContent ?? "").trim() : null);
         });
       }),
@@ -728,7 +731,8 @@ describe("raccoon-vtt: the side panel's tabs in one row with a grouped More menu
       assert.ok((await rowBoxes(page)).every((b, i) => sameBox(b, before[i]!)), "Encounters moved a tab");
       await openSideTab(page, "Journal");
       assert.equal(await moreTitleDrawn(page), true, "More draws the Journal's whole name");
-      assert.equal(await sidePanel(page).getByRole("heading", { name: "Journal", exact: true }).count(), 0, "a whole name gets no header");
+      // The hidden h2 every pane carries for heading order is no header: it has no box to see.
+      assert.equal(await sidePanel(page).locator("h2:not([data-pane-title])").filter({ hasText: /^Journal$/ }).count(), 0, "a whole name gets no header");
       assert.ok((await rowBoxes(page)).every((b, i) => sameBox(b, before[i]!)), "Journal moved a tab");
       await openSideTab(page, "Initiative");
       assert.deepEqual(watch.errors, [], "the page logged errors");
