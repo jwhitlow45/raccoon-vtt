@@ -24,9 +24,9 @@ import { bytesToBase64Url, createTurnAlerts, RouteError, type Keep, type PushPla
  *   each other tab. Once all has settled, the result must follow from the
  *   order the person acted in. The subscription exists exactly when the
  *   newest tap was on, and the stored switch, the records and every tab's
- *   switch say the same. The listed rooms are those enrolled (a tap on as a
- *   player there, or a room open while the newest tap was on) and not left
- *   or forgotten since. While on, the rooms whose row holds the live
+ *   switch say the same. The listed rooms are those opened as a player, or
+ *   tapped on in as one, whatever the switch said, and not left or
+ *   forgotten since. While on, the rooms whose row holds the live
  *   subscription are exactly those (a row under a dropped endpoint alerts
  *   nobody, and dies at the push service's 410). No room left keeps a row
  *   record. A tap on whose tab closed before its turning on ended may end
@@ -484,8 +484,6 @@ async function play(s: fc.Scheduler, run: Run): Promise<void> {
   let tappedOn = false;
   /** The newest tap was a tap on whose tab closed before its turning on ended, which may then end either way. */
   let unsure = false;
-  /** Rooms opened while unsure, which may be listed or not until the person acts on them again. */
-  const maybe = new Set<string>();
   const listed = new Set<string>();
   /** The rooms the person left or forgot last, whatever was listed. */
   const left = new Set<string>();
@@ -606,12 +604,8 @@ async function play(s: fc.Scheduler, run: Run): Promise<void> {
       page.room = o.room;
       call(o.tab, page.alerts.dropIfOff());
       if (ROLE_OF(o.room) === "player") {
-        if (wantOn) {
-          listed.add(o.room);
-          if (unsure) maybe.add(o.room);
-          else maybe.delete(o.room);
-        }
-        // Opened last, so not left last, whether or not this open lists it.
+        // Listed whatever the switch says (TURNALERTB-SOL-10).
+        listed.add(o.room);
         left.delete(o.room);
         call(o.tab, page.alerts.sync(o.room));
       }
@@ -634,7 +628,6 @@ async function play(s: fc.Scheduler, run: Run): Promise<void> {
         tappedOn = true;
         if (role === "player") {
           listed.add(page.room);
-          maybe.delete(page.room);
           left.delete(page.room);
         }
         const mine = { tab: o.tab, done: false };
@@ -645,7 +638,6 @@ async function play(s: fc.Scheduler, run: Run): Promise<void> {
       if (page.room === null || ROLE_OF(page.room) !== "player") continue;
       acted();
       listed.delete(page.room);
-      maybe.delete(page.room);
       left.add(page.room);
       call(o.tab, page.alerts.forget(page.room));
       page.room = null;
@@ -653,7 +645,6 @@ async function play(s: fc.Scheduler, run: Run): Promise<void> {
       if (page.room !== null) continue;
       acted();
       listed.delete(o.room);
-      maybe.delete(o.room);
       left.add(o.room);
       call(o.tab, page.alerts.forget(o.room));
     }
@@ -669,11 +660,7 @@ async function play(s: fc.Scheduler, run: Run): Promise<void> {
   if (closed.some((c) => c) && (abandoned || (readStorage(shared).wantsOn === true && shared.get(SWITCH_KEY) !== "on"))) {
     const t = closed.findIndex((c) => !c);
     const room = PLAYER_ROOMS[0];
-    if (wantOn) {
-      listed.add(room);
-      if (unsure) maybe.add(room);
-      else maybe.delete(room);
-    }
+    listed.add(room);
     left.delete(room);
     call(t, pages[t]!.alerts.sync(room));
     await settle();
@@ -710,9 +697,7 @@ async function play(s: fc.Scheduler, run: Run): Promise<void> {
     assert.equal(browser.sub !== null, intent, "the subscription agrees with the records");
     assert.equal(switchOn, intent, "the stored switch agrees with the records");
     for (const p of openPages) assert.equal(p.on, switchOn, "every tab's switch reads as stored");
-    // A room opened while a closed tab's tap on was not yet ended may be listed or not.
-    const sure = (rooms: Iterable<string>) => sorted([...rooms].filter((room) => !maybe.has(room)));
-    assert.deepEqual(sure(stored.listed), sure(listed), "the listed rooms are the rooms enrolled and not left since");
+    assert.deepEqual(stored.listed, sorted(listed), "the listed rooms are the rooms opened as a player, or tapped on in, and not left since");
     for (const room of left) assert.ok(!stored.listed.includes(room), "a room the person left last is not listed");
     if (intent) assert.deepEqual(live(), stored.listed, "while on, every listed room has a row under the live subscription, and no other room does");
     assert.deepEqual(stored.leftRows, [], "with every request answered, no room left keeps a row record");

@@ -39,7 +39,8 @@ export const TAP_PREFIX = "raccoon.turnAlerts.tap.";
 /**
  * Each Open and Leave of a room, `raccoon.turnAlerts.room.K7QH1MX0.k3x9q2`
  * holding `{"seq":8,"at":1764360000000,"open":true}`: a tap on as a player
- * there, a room open while the switch is wanted on, Leave room and Forget.
+ * there, a player's room open whatever the switch says, Leave room and
+ * Forget.
  */
 export const ROOM_PREFIX = "raccoon.turnAlerts.room.";
 /**
@@ -868,8 +869,8 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
       return serial(() => off(roomId, role, tap));
     },
     sync(roomId) {
-      // Listed as the person opens it, so a Leave after this, in any tab, takes it off again.
-      if (wanted()) openRoom(roomId);
+      // Listed as the person opens it, whatever the switch says, so turning on later, from any page, stores it, and a Leave after this, in any tab, takes it off again (TURNALERTB-SOL-10).
+      openRoom(roomId);
       return serial(() => sync(roomId));
     },
     dropIfOff() {

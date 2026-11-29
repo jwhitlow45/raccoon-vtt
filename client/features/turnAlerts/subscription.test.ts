@@ -907,12 +907,13 @@ describe("the races review round 3 and the model found (D-261128-390)", () => {
     assert.ok(s.listed().includes("ROOM0002"));
   });
 
-  test("a turning on that is refused leaves the newest tap off, so a room opened after it is not listed", async () => {
+  test("a turning on that is refused leaves the newest tap off, so a room opened after it is listed but stores nothing", async () => {
     const s = setup();
     s.browser.answer = "denied";
     assert.deepEqual(await s.alerts.turnOn("ROOM0001", "player"), { kind: "refused", failure: "blocked" });
     await s.alerts.sync("ROOM0002");
-    assert.ok(!s.listed().includes("ROOM0002"));
+    assert.ok(s.listed().includes("ROOM0002"));
+    assert.deepEqual(s.calls, []);
   });
 
   test("Forget, then a room open, on a device that never turned alerts on sends no request", async () => {
@@ -1336,7 +1337,8 @@ describe("records every tab reads alike, whatever order their writes land in (D-
     const renewed = s.browser.sub as FakeSub | null;
     assert.ok(renewed);
     assert.deepEqual(s.renewals, [], "no renewal names the endpoint the records no longer agree on");
-    assert.deepEqual(Object.fromEntries(s.rows), { ROOM0001: renewed.endpoint, ROOM0002: renewed.endpoint });
+    // The room opened here while its switch read off is listed too (TURNALERTB-SOL-10).
+    assert.deepEqual(Object.fromEntries(s.rows), { ROOM0001: renewed.endpoint, ROOM0002: renewed.endpoint, ROOM0003: renewed.endpoint });
   });
 
   test("a DELETE answered in a tab whose clock reads earlier does not lose to an older PUT's record: the row reads unknown, and the room is PUT again (D-261128-415)", async () => {
@@ -1422,6 +1424,18 @@ describe("records every tab reads alike, whatever order their writes land in (D-
   });
 });
 
+describe("room opens, stamps, rooms left long ago, and requests still on the wire (D-261128-420 to 423)", () => {
+  test("a player's room open while the switch is off lists the room, so turning on from a DM's page stores its row (TURNALERTB-SOL-10)", async () => {
+    const s = setup();
+    await s.alerts.sync("ROOM0001");
+    assert.deepEqual(s.calls, [], "a device that never turned alerts on sends nothing");
+    assert.deepEqual(s.listed(), ["ROOM0001"]);
+    assert.deepEqual(await s.alerts.turnOn("ROOMDM01", "dm"), { kind: "on" });
+    assert.equal(s.rows.get("ROOM0001"), s.browser.sub!.endpoint);
+    assert.equal(s.rows.has("ROOMDM01"), false);
+  });
+});
+
 describe("what the model found next (D-261128-402)", () => {
   const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
   const held = () => {
@@ -1445,9 +1459,9 @@ describe("what the model found next (D-261128-402)", () => {
     assert.equal(s.state.on, false);
   });
 
-  test("a room open that renews the subscription after a key change moves the listed rooms' rows, though its own room is not listed", async () => {
+  test("a room open that renews the subscription after a key change moves the listed rooms' rows, its own room, opened while the switch was off, among them", async () => {
     const s = setup();
-    // Opened while the switch was off, so the room is not listed, its room open waiting on its config read.
+    // Opened while the switch was off, which lists the room (TURNALERTB-SOL-10), its room open waiting on its config read.
     const read = held();
     s.state.holdConfig = read.promise;
     const opened = s.tab().alerts.sync("ROOM0002");
@@ -1457,7 +1471,7 @@ describe("what the model found next (D-261128-402)", () => {
     read.release();
     await opened;
     assert.notEqual(s.browser.sub!.endpoint, "https://fcm.googleapis.com/fcm/send/e1");
-    assert.deepEqual(Object.fromEntries(s.rows), { ROOM0001: s.browser.sub!.endpoint });
+    assert.deepEqual(Object.fromEntries(s.rows), { ROOM0001: s.browser.sub!.endpoint, ROOM0002: s.browser.sub!.endpoint });
   });
 
   test("the worker renewing while a turning on's PUT is out: the new subscription is stored once the PUT lands", async () => {
