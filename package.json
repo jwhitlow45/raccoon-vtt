@@ -14,6 +14,7 @@
   "type": "module",
   "imports": {
     "#shared/*": "./shared/*",
+    "#core/*": "./core/*",
     "#server/*": "./server/*"
   },
   "engines": {
@@ -40,7 +41,8 @@
     "admin": "node scripts/admin.ts",
     "selfhost": "node scripts/selfhost-compose.ts",
     "readme-button": "node scripts/readme-button.ts",
-    "desktop:fetch": "node desktop/scripts/fetch-runtime.ts"
+    "desktop:fetch": "node desktop/scripts/fetch-runtime.ts",
+    "core:sync": "node core/sync.ts"
   },
   "dependencies": {
     "@breezystack/lamejs": "1.2.7",
