@@ -520,7 +520,7 @@ describe("the light theme", { concurrency: false }, () => {
         }, on);
       const canvas = await mapCanvasBox(dm);
       const clip = { x: Math.round(canvas.x), y: Math.round(canvas.y), width: Math.floor(canvas.width), height: Math.floor(canvas.height) };
-      const mapColumn = dm.locator('[role="img"][aria-label="Map"][data-rvtt-ring]').locator("..");
+      const mapColumn = dm.locator('[role="img"][aria-label="Map"][data-rvtt-ring]').locator("xpath=ancestor::main[1]/..");
       await mapColumn.evaluate((el) => (el as unknown as { setAttribute(n: string, v: string): void }).setAttribute("data-lt2-ground", ""));
       const shot = async () => (await pixels(dm, clip)).data;
 
@@ -1141,7 +1141,7 @@ async function ringsByKeys(page: Page, at: string, found: { failures: string[]; 
   if (byKeys.outline === "none" || !byKeys.shadow.includes("inset")) found.failures.push(`${at}: under keys the map's focus target draws outline ${byKeys.outline}, shadow ${byKeys.shadow}`);
   const mapRing = await sweepRing(page, `${at} map ring`);
   keep(mapRing, found, "map ring");
-  const column = map.locator("..");
+  const column = map.locator("xpath=ancestor::main[1]/..");
   const roots = await Promise.all(open.map((l) => l.first().elementHandle()));
   const seen = new Set<string>();
   for (let i = 0; i < 60; i++) {

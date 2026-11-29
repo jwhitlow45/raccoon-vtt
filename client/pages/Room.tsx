@@ -1193,9 +1193,12 @@ function RoomPage() {
       <BarWidthProbe zoom={zoom} />
       {/* The map's chrome pads for the right safe area only where the map reaches that edge: not beside the side panel, which holds it (theme.safe.mapRight). */}
       <div style={{ position: "relative", flex: 1, minWidth: 0, background: MAP_GROUND, ["--rvtt-map-safe-right" as string]: sideShown ? "0px" : theme.safe.right }}>
-        <MapArea gate={gate} role={role} actionBar={actionBar} insets={insets} paneInsets={paneInsets} gateClear={gateClear} onSelect={select} onOpenDetails={openDetails} tokenPanelShown={tokenPanelShown} onHideBar={hideBar} />
-        {/* The map's focus target (mapFocus.ts): after the map, so its ring draws over it, and before the bars, so Tab from it goes on to them. Taps pass through it. Unlike other places focus lands, it keeps its ring under keys (data-rvtt-ring, globals.css), and after a pointer it draws neither ring nor halo, as the rest do (D-261102-538). */}
-        <div ref={mapFocusRef} tabIndex={-1} role="img" aria-label="Map" {...MAP_FOCUS_ATTRS} style={MAP_FOCUS_STYLE} />
+        {/* The room's one main landmark, around the map and its focus target, so a screen reader's landmark list reaches the map. Everything in it is positioned out of the flow, so it has no size and nothing moves. The top bar stays the banner, and stays between this and the tool options in the page's order, where Tab goes from the map to the bar first, so the options cannot join the main. They get a region of their own below. */}
+        <main>
+          <MapArea gate={gate} role={role} actionBar={actionBar} insets={insets} paneInsets={paneInsets} gateClear={gateClear} onSelect={select} onOpenDetails={openDetails} tokenPanelShown={tokenPanelShown} onHideBar={hideBar} />
+          {/* The map's focus target (mapFocus.ts): after the map, so its ring draws over it, and before the bars, so Tab from it goes on to them. Taps pass through it. Unlike other places focus lands, it keeps its ring under keys (data-rvtt-ring, globals.css), and after a pointer it draws neither ring nor halo, as the rest do (D-261102-538). */}
+          <div ref={mapFocusRef} tabIndex={-1} role="img" aria-label="Map" {...MAP_FOCUS_ATTRS} style={MAP_FOCUS_STYLE} />
+        </main>
         <TopBar
           ref={topBarRef}
           zoom={zoom}
@@ -1344,27 +1347,30 @@ function RoomPage() {
         {/* After the sheet, so a test's or a screen reader's first "Close" in the page is still the sheet's (docs/design/design-v1-visual.md 5.4). */}
         {docked && !dockInHeader ? <DockRow ref={setDockEl} zoom={zoom} sheetHeight={sheetHeight} summary={summary} actions={dockActions} showRef={showRef} summaryRef={summaryRef} /> : null}
         {/* One element in every arrangement, so a rotation never remounts the tool's options. */}
+        {/* The tool options float on the map, so a landmark of their own keeps them from standing outside every one (the page has one main, and the top bar's banner stands between). */}
         {optionsDrawn ? (
-          <ToolOptions
-            ref={optionsRef}
-            id={optionsId}
-            edges={optionsEdges}
-            tucked={tucked}
-            covered={toolbarMenu || lineCramped}
-            onShow={showOptions}
-            tool={tool}
-            role={role}
-            zoom={zoom}
-            place={optionsPlaceNow}
-            wide={wide}
-            mapWidth={mapWidth}
-            // Beside the side panel the map never touches the right edge.
-            safe={{ top: safe.top, right: sideShown ? 0 : safe.right, bottom: safe.bottom, left: safe.left }}
-            overNotice={overNotice}
-            popover={popoverInputs}
-            toolbar={toolbarEl}
-            keyboard={keyboard ? keyboard.inset / zoom : null}
-          />
+          <section aria-label="Tool options">
+            <ToolOptions
+              ref={optionsRef}
+              id={optionsId}
+              edges={optionsEdges}
+              tucked={tucked}
+              covered={toolbarMenu || lineCramped}
+              onShow={showOptions}
+              tool={tool}
+              role={role}
+              zoom={zoom}
+              place={optionsPlaceNow}
+              wide={wide}
+              mapWidth={mapWidth}
+              // Beside the side panel the map never touches the right edge.
+              safe={{ top: safe.top, right: sideShown ? 0 : safe.right, bottom: safe.bottom, left: safe.left }}
+              overNotice={overNotice}
+              popover={popoverInputs}
+              toolbar={toolbarEl}
+              keyboard={keyboard ? keyboard.inset / zoom : null}
+            />
+          </section>
         ) : null}
         {/* The toolbar's fill and top edge, under the options, so a row in the toolbar's own row is never painted under them (10.1). */}
         {wide ? null : <ToolbarBackdrop zoom={zoom} />}
