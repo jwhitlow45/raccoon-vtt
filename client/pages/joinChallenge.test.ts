@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { ApiError, type ApiErrorCodeOrNetwork } from "../lib/api.ts";
-import { askRefusal, joinRefusal, joinSend, LINK_REFUSED, minutes, resumesWaiting } from "./joinChallenge.ts";
+import { askRefusal, completeRefusal, joinRefusal, joinSend, LINK_REFUSED, minutes, resumesWaiting, ROOM_FULL } from "./joinChallenge.ts";
 
 describe("a refused password step", () => {
   test("turnstile_required shows the check and sends again once it is solved, with no error", () => {
@@ -51,9 +51,15 @@ describe("a refused password step", () => {
   test("the per-IP backoff says how long to wait, and a full hash queue is not blamed on the password", () => {
     assert.equal(
       joinRefusal(new ApiError(429, "Limited.", "rate_limited", 90_000)).error,
-      "Too many wrong tries. Wait 2 minutes and try again.",
+      "Too many tries from here. Wait 2 minutes and try again.",
     );
     assert.equal(joinRefusal(new ApiError(429, "Busy.", "busy", 2_000)).error, "The server is busy. Try again in a moment.");
+  });
+
+  test("a 429 does not blame the password, since the join limit and the route limit send it too", () => {
+    const text = joinRefusal(new ApiError(429, "Limited.", "rate_limited", null)).error ?? "";
+    assert.ok(!/wrong|password/i.test(text), text);
+    assert.equal(text, "Too many tries from here. Wait a few minutes and try again.");
   });
 
   test("a network failure passes its own message through", () => {
@@ -138,5 +144,21 @@ describe("a refused ask", () => {
     assert.equal(refuse(403, "asks_off").error, null);
     assert.equal(refuse(409, "already_in").alreadyHere, "in");
     assert.equal(refuse(409, "request_deciding").alreadyHere, "deciding");
+  });
+});
+
+describe("a refused join/complete", () => {
+  test("a full room says so and stays on the step, so Next does not loop", () => {
+    assert.deepEqual(completeRefusal(new ApiError(409, "Full.", "room_full", null)), { expired: false, error: ROOM_FULL });
+    assert.match(ROOM_FULL, /full/);
+  });
+
+  test("a refused ticket sends the player back, and a 400, a 429 or a network failure stays", () => {
+    assert.equal(completeRefusal(new ApiError(403, "Gone.", "bad_ticket", null)).expired, true);
+    assert.equal(completeRefusal(new ApiError(403, "Gone.", "stale_ticket", null)).expired, true);
+    assert.equal(completeRefusal(new ApiError(400, "Name.", "invalid_body", null)).expired, false);
+    assert.equal(completeRefusal(new ApiError(429, "Slow.", "rate_limited", 1000)).expired, false);
+    assert.equal(completeRefusal(new ApiError(0, "Offline.", "network", null)).expired, false);
+    assert.equal(completeRefusal(new Error("x")).error, "x");
   });
 });

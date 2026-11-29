@@ -55,8 +55,26 @@ export function joinRefusal(err: unknown, fromLink = false): JoinRefusal {
   if (err.status === 401 || err.status === 403) {
     return { ...refused(fromLink ? LINK_REFUSED : "That password is not right."), wrongPassword: true };
   }
-  if (err.status === 429) return refused(`Too many wrong tries. Wait ${minutes(err.retryAfterMs)} and try again.`);
+  // The same code answers the wrong-password limit, the 30 joins an hour
+  // limit and the route's own request limit, so the words must be true for
+  // all three. A right password can land here too.
+  if (err.status === 429) return refused(`Too many tries from here. Wait ${minutes(err.retryAfterMs)} and try again.`);
   return refused(err.message);
+}
+
+/** A full room (50 members) refuses the join at its last step. A new ticket changes nothing, so the page must not send the player back. */
+export const ROOM_FULL = "This room is full. Ask the DM to remove a player who left, then try again.";
+
+/**
+ * What a refused join/complete does. A refused ticket sends the player back
+ * a step: it lives 5 minutes, is single use, and a password change voids it.
+ * A 400 is about the input and a 429 about the rate, so both stay. A full
+ * room stays too, with its own words, or Next would loop to the same refusal.
+ */
+export function completeRefusal(err: unknown): { expired: boolean; error: string } {
+  if (err instanceof ApiError && err.code === "room_full") return { expired: false, error: ROOM_FULL };
+  const expired = err instanceof ApiError && err.status > 400 && err.status < 500 && err.status !== 429;
+  return { expired, error: err instanceof Error ? err.message : "Something went wrong." };
 }
 
 export type JoinSend =

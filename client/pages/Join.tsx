@@ -20,6 +20,7 @@ import { askView, joinCards, startClosedPoll } from "./joinCards.ts";
 import {
   CHALLENGE_NOTICE,
   CHALLENGE_UNAVAILABLE,
+  completeRefusal,
   joinRefusal,
   joinSend,
   LINK_CUT_OFF,
@@ -410,12 +411,9 @@ function PickPlayer(props: {
         props.onModeChanged();
         return;
       }
-      // The ticket lives 5 minutes and is single use, and a password change
-      // voids it. A refused ticket sends the player back a step. A 400 is
-      // about the input instead, so it stays on this step.
-      const ticketRefused = err instanceof ApiError && err.status > 400 && err.status < 500 && err.status !== 429;
-      if (ticketRefused) props.onExpired();
-      else setError(err instanceof Error ? err.message : "Something went wrong.");
+      const refusal = completeRefusal(err);
+      if (refusal.expired) props.onExpired();
+      else setError(refusal.error);
     } finally {
       setBusy(false);
     }
