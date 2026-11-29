@@ -454,6 +454,52 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
     assert.deepEqual(Object.keys(playerSocket.state?.scenes ?? {}), [run.sceneId]);
   });
 
+  test("lp69-assets-1. a map image the server's rate limit refuses is asked for once more after its Retry-After, and a second refusal says to slow down, not to check the connection", async () => {
+    const assetPath = /\/api\/assets\/[^/]+\/(full|mobile)$/;
+    /** A new phone of the player's, whose image requests meet 429 `refusals` times each before the server answers. */
+    const phoneMeeting = async (refusals: number) => {
+      const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, storageState: await playerContext.storageState() });
+      const page = await context.newPage();
+      const asked = new Map<string, number>();
+      await page.route(assetPath, async (route) => {
+        const url = route.request().url();
+        const n = (asked.get(url) ?? 0) + 1;
+        asked.set(url, n);
+        if (n <= refusals) await route.fulfill({ status: 429, headers: { "retry-after": "1" }, json: { error: "rate_limited" } });
+        else await route.continue();
+      });
+      return { context, page, asked };
+    };
+
+    // One refusal: the image comes on the second ask, and nothing says it failed.
+    const once = await phoneMeeting(1);
+    try {
+      const drawn = once.page.waitForResponse((r) => assetPath.test(r.url()) && r.ok(), { timeout: 30_000 });
+      await once.page.goto(`${server.origin}/r/${run.roomId}`);
+      await drawn;
+      await once.page.getByRole("status", { name: "Connected" }).first().waitFor();
+      assert.ok(once.asked.size > 0, "the player's scene asked for an image");
+      for (const [url, n] of once.asked) assert.equal(n, 2, `${url} asked once more, not more`);
+      assert.equal(await once.page.getByText("did not load", { exact: false }).count(), 0, "no failure toast");
+    } finally {
+      await once.context.close();
+    }
+
+    // Two refusals: one retry and no loop, and the toast names the cause.
+    const twice = await phoneMeeting(99);
+    try {
+      await twice.page.goto(`${server.origin}/r/${run.roomId}`);
+      await twice.page.getByText("The server asked this device to slow down. Reload in a minute.", { exact: false }).first().waitFor({ timeout: 30_000 });
+      await twice.page.waitForTimeout(3_000);
+      assert.ok(twice.asked.size > 0);
+      for (const [url, n] of twice.asked) assert.equal(n, 2, `${url} asked twice and no third time`);
+      assert.equal(await twice.page.getByText("Check your connection", { exact: false }).count(), 0);
+      await shots.take(twice.page, "lp69-assets-slow-down");
+    } finally {
+      await twice.context.close();
+    }
+  });
+
   test("gd-a. a drawn grid is found on upload, Use default and Undo setup take it back, Find the grid finds it again, a map without one keeps the guess, and a Universal VTT scene is only offered the box", async () => {
     // Both maps are drawn here by code (client/features/grid/synthetic.ts), never art: noise, and on one
     // of them 70 px squares whose lines cross at (20, 35). Neither name gives a size.
