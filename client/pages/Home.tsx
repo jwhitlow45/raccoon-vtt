@@ -25,7 +25,7 @@ import { formatRoomId, roomPath } from "../lib/roomId.ts";
 import { theme } from "../lib/theme.ts";
 import { DmLinkEntry } from "./DmLinkEntry.tsx";
 import { TableDisplayCard } from "../features/display/HomeCard.tsx";
-import { forgetTurnAlerts, takeTurnAlertsLeavePending, useTurnAlertsLeavePending } from "../features/turnAlerts/status.ts";
+import { forgetTurnAlerts, useTurnAlertsLeavePending } from "../features/turnAlerts/status.ts";
 import { TURN_ALERTS_LEAVE_PENDING } from "../features/turnAlerts/words.ts";
 
 const MIN_PASSWORD = 8;
@@ -39,7 +39,7 @@ export function Home() {
   const [created, setCreated] = useState<{ roomId: string; dmLink: string; password: string } | null>(null);
   // Taken once per visit, so it is not shown again after a reload or a return.
   const [notice] = useState(takeHomeNotice);
-  const leavePending = useLeavePendingNotice();
+  const leavePending = useTurnAlertsLeavePending();
   // Until /api/config answers the cards show, since a hosted server is the common case and a flash of the other state is worse.
   const { local } = useLocalConfig();
   if (created) return <DmLinkReveal {...created} />;
@@ -141,24 +141,6 @@ export function HomeHeader(props: { title?: string; tagline?: string; actions?: 
       {props.actions ? <div style={{ display: "flex", flex: "1 0 auto", justifyContent: "flex-end", gap: theme.space(2), flexWrap: "wrap" }}>{props.actions}</div> : null}
     </header>
   );
-}
-
-/**
- * A Leave room or Forget whose turn alerts the browser could not save yet
- * (features/turnAlerts/status.ts). Leave room's save can end after Home
- * has opened, so the notice is watched for, not read once as Home's other
- * notice is. Home takes it as it shows, so it stays while Home is open and
- * a later visit says nothing unless another Leave waits.
- */
-function useLeavePendingNotice(): boolean {
-  const pending = useTurnAlertsLeavePending();
-  const [shown, setShown] = useState(pending);
-  useEffect(() => {
-    if (!pending) return;
-    setShown(true);
-    takeTurnAlertsLeavePending();
-  }, [pending]);
-  return shown;
 }
 
 /**

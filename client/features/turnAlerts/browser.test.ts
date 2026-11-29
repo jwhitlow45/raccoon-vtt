@@ -39,7 +39,7 @@ test("a room where this device is signed out, has no grant or is the DM answers 
   ] as const) {
     assert.equal(routeFailure(new ApiError(status, "", code, null)), "gone", code);
   }
-  assert.equal(routeFailure(new ApiError(429, "", "rate_limited", null)), "other");
+  assert.equal(routeFailure(new ApiError(429, "", "rate_limited", null)), "busy");
   assert.equal(routeFailure(new ApiError(404, "", "turn_alerts_off", null)), "off");
 });
 
@@ -52,6 +52,15 @@ test("the server's 409 for an older store epoch answers epoch, carrying the sess
   const other = routeError(new ApiError(409, "", undefined, null, { error: "conflict", epoch: "00000000aabcdefgh" }));
   assert.equal(other.why, "other");
   assert.equal(other.epoch, undefined);
+});
+
+test("the server's 429 answers busy, carrying its Retry-After for the timer (LP67-LEAVE-1, BUCKET-2)", async () => {
+  const { routeError } = await import("./browser.ts");
+  const { ApiError } = await import("../../lib/api.ts");
+  const busy = routeError(new ApiError(429, "", "rate_limited", 120_000));
+  assert.equal(busy.why, "busy");
+  assert.equal(busy.retryAfterMs, 120_000);
+  assert.equal(routeError(new ApiError(503, "", undefined, 30_000)).retryAfterMs, null, "only a 429's wait is the timer's");
 });
 
 /** localStorage as the journal uses it, which a test can make throw, as a private mode's full or refused storage does. */

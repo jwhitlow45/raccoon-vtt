@@ -16,7 +16,7 @@ import { TURN_ALERTS_FAILURE_WORDS, TURN_ALERTS_HOME_SCREEN, TURN_ALERTS_STATE_W
  */
 
 const { turnAlertsLine, TurnAlertsGroup } = await import("./TurnAlertsGroup.tsx");
-const { flipTurnAlerts, forgetTurnAlerts, resetTurnAlertsStatusForTests, syncTurnAlerts, takeTurnAlertsLeavePending, turnAlertsStatusNow: status } = await import("./status.ts");
+const { flipTurnAlerts, forgetTurnAlerts, resetTurnAlertsStatusForTests, syncTurnAlerts, turnAlertsStatusNow: status } = await import("./status.ts");
 const { askServerTurnAlerts, resetServerTurnAlertsForTests } = await import("./server.ts");
 const { api } = await import("../../lib/api.ts");
 
@@ -257,19 +257,31 @@ describe("the switch's tap", () => {
   });
 });
 
-describe("a Leave room or Forget the store could not take yet", () => {
+describe("a Leave room or Forget not done yet", () => {
   function controller() {
     const answers: ((outcome: LeaveOutcome | Error) => void)[] = [];
+    let rooms: string[] = [];
+    const listeners = new Set<() => void>();
     const c = {
       forget: () =>
         new Promise<LeaveOutcome>((resolve, reject) => {
           answers.push((answer) => (answer instanceof Error ? reject(answer) : resolve(answer)));
         }),
+      waiting: () => ({ rooms, readable: true }),
+      watchWaiting: (listener: () => void) => {
+        listeners.add(listener);
+        return () => void listeners.delete(listener);
+      },
     } as unknown as TurnAlerts;
-    return { c, answer: (outcome: LeaveOutcome | Error) => answers.shift()!(outcome) };
+    /** What the controller says waits, and its word that it changed. */
+    const waits = (now: string[]) => {
+      rooms = now;
+      for (const listener of listeners) listener();
+    };
+    return { c, waits, answer: (outcome: LeaveOutcome | Error) => answers.shift()!(outcome) };
   }
 
-  test("a saved Leave says nothing, and one kept for later or refused is Home's to say, until Home takes it", async () => {
+  test("a saved Leave says nothing, and one not done or refused is Home's to say until the controller says nothing waits (LP67-LEAVE-1)", async () => {
     resetTurnAlertsStatusForTests();
     const k = controller();
     const saved = forgetTurnAlerts("R1", k.c);
@@ -278,15 +290,16 @@ describe("a Leave room or Forget the store could not take yet", () => {
     assert.equal(status().leavePending, false);
 
     const pending = forgetTurnAlerts("R1", k.c);
+    k.waits(["R1"]);
     k.answer("pending");
     assert.equal(await pending, "pending");
     assert.equal(status().leavePending, true);
-    takeTurnAlertsLeavePending();
-    assert.equal(status().leavePending, false, "Home took it");
+    k.waits([]);
+    assert.equal(status().leavePending, false, "gone once the Leave is done, Home still open");
 
     const refused = forgetTurnAlerts("R2", k.c);
     k.answer(new Error("the store went"));
-    assert.equal(await refused, "pending", "never rejects, and nothing says the store took it");
+    assert.equal(await refused, "pending", "never rejects, and nothing says it is done");
     assert.equal(status().leavePending, true);
   });
 });

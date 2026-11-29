@@ -45,8 +45,12 @@ export const TURN_ALERTS_STORAGE_WORDS: Readonly<Record<Exclude<StoreStatus, "lo
   blocked: "Turn alerts need this browser to keep site data for RaccoonVTT, which some private windows don't. Allow site data in the browser's settings, then reload the page.",
 };
 
-/** Home's notice after a Leave room or Forget the store could not take yet, which the page saves once the browser saves again. */
-export const TURN_ALERTS_LEAVE_PENDING = "Turn alerts for that room haven't stopped yet, because this browser couldn't save the change. They stop when the browser saves again.";
+/**
+ * Home's notice while a Leave room or Forget is not done: the browser could
+ * not save it yet, a fresh store's check of an old subscription has not run,
+ * or its DELETE has not reached the server (D-261129-500). Shown until it is.
+ */
+export const TURN_ALERTS_LEAVE_PENDING = "Turn alerts for that room haven't stopped yet. RaccoonVTT keeps trying while it's open and stops them as soon as it can.";
 
 /** What the switch's state changes say in the polite live region. A refusal says its own words. */
 export const TURN_ALERTS_ANNOUNCE = { on: "Turn alerts on.", off: "Turn alerts off." } as const;

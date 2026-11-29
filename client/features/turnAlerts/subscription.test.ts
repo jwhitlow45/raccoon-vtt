@@ -5,7 +5,7 @@ import type { ServerAlerts } from "./server.ts";
 import { draw, newEpoch, type IntentState, type IntentStore, type Order } from "./store.ts";
 import { storageJournal, storageWaits } from "./browser.ts";
 import { sharedStore } from "./storeTesting.ts";
-import { base64UrlToBytes, bytesToBase64Url, createTurnAlerts, memoryJournal, memoryWaits, RouteError, type AlertsServer, type Outcome, type RoomPage, type PushPlatform, type PushRegistration, type PushSub, type RouteFailure, type TapLocks, type TurnAlerts } from "./subscription.ts";
+import { base64UrlToBytes, bytesToBase64Url, createTurnAlerts, JOURNAL_RETRY_MS, memoryJournal, memoryWaits, RouteError, type AlertsServer, type Outcome, type RoomPage, type PushPlatform, type PushRegistration, type PushSub, type RouteFailure, type TapLocks, type TurnAlerts } from "./subscription.ts";
 
 /*
  * This browser's push subscription (docs/design/design-v1-turn-alerts.md
@@ -194,6 +194,8 @@ class FakeServer {
   readonly renewals: (TurnAlertSubscription & { replaces: string })[] = [];
   /** Requests refused before they reach the server, by call. */
   readonly failing = new Map<string, RouteFailure>();
+  /** The Retry-After a refusal carries, by call. */
+  readonly retryAfter = new Map<string, number>();
   /** Rooms whose PUT lands with its answer lost on the way back. */
   readonly lostAnswers = new Set<string>();
   /** Calls whose one next request is answered as a network failure at once, while the request itself goes on to the server. */
@@ -242,7 +244,7 @@ class FakeServer {
   async send(call: string, apply: () => RouteError | null): Promise<void> {
     this.calls.push(call);
     const why = this.failing.get(call);
-    if (why) throw new RouteError(why);
+    if (why) throw new RouteError(why, undefined, this.retryAfter.get(call) ?? null);
     const arrival = this.arrivals.get(call);
     this.arrivals.delete(call);
     const landed = (arrival ?? Promise.resolve()).then(() => {
@@ -413,6 +415,11 @@ function setup(opts: { alerts?: ServerAlerts; locks?: boolean; on?: boolean; sto
   const fireTimers = () => {
     for (const timer of [...timers]) if (!timer.stopped) timer.tick();
   };
+  /** Each tab's word that the browser came back online, which `goOnline` gives. */
+  const onlines: (() => void)[] = [];
+  const goOnline = () => {
+    for (const back of onlines) back();
+  };
   let made = 0;
   /**
    * A tab of the same browser: the same subscription, IndexedDB and server,
@@ -463,6 +470,7 @@ function setup(opts: { alerts?: ServerAlerts; locks?: boolean; on?: boolean; sto
       journal: opts.storageJournals ? storageJournal(options.journalStorage ?? storage) : journal,
       waits: opts.storageWaits ? storageWaits(storage) : waits,
       every,
+      online: (back) => void onlines.push(back),
       ...(opts.locks ? { exclusive, tapLocks } : {}),
     });
     /** The person taps once the switch is ready, as the group takes no tap before, and at the call where it is. `raw` taps at once. */
@@ -506,7 +514,7 @@ function setup(opts: { alerts?: ServerAlerts; locks?: boolean; on?: boolean; sto
   const order = (seq: number): Order => ({ epoch: db.now().epoch, seq });
   /** The seed committed and the first tab's store opened, as a page that has loaded. */
   const ready = Promise.all([seeded, first.store.settled()]).then(() => undefined);
-  return { ready, journal, waits, storage, timers, fireTimers, browser, db, server, calls: server.calls, puts: server.puts, rows: server.rows, renewals: server.renewals, failing: server.failing, tab, first, alerts: first.alerts, page: first.page, wakes, hooks, tapHolders, listed, cleanup, endpoints, seed, order };
+  return { ready, journal, waits, storage, timers, fireTimers, goOnline, browser, db, server, calls: server.calls, puts: server.puts, rows: server.rows, renewals: server.renewals, failing: server.failing, tab, first, alerts: first.alerts, page: first.page, wakes, hooks, tapHolders, listed, cleanup, endpoints, seed, order };
 }
 
 type Setup = ReturnType<typeof setup>;
@@ -2983,6 +2991,101 @@ describe("rooms kept and listed (TURNALERTB-SEC-04)", () => {
     assert.equal(many.listed().length, 100);
     assert.ok(!many.listed().includes(listed(100)));
     assert.deepEqual(many.calls, []);
+  });
+});
+
+describe("a Leave whose DELETE fails is tried again until it lands, and Home says so meanwhile (LP67-LEAVE-1)", () => {
+  /** Pat with alerts on in two rooms, then Leave room in the second while its DELETE fails. */
+  async function leftOffline(why: RouteFailure = "network", retryAfterMs?: number) {
+    const s = setup({ locks: true });
+    await s.alerts.turnOn("ROOM0001", "player");
+    await s.alerts.sync("ROOM0002");
+    s.failing.set("delete ROOM0002", why);
+    if (retryAfterMs !== undefined) s.server.retryAfter.set("delete ROOM0002", retryAfterMs);
+    assert.equal(await s.alerts.forget("ROOM0002"), "pending", "not done while its DELETE has not landed");
+    assert.ok(s.rows.has("ROOM0002"), "the row is still live");
+    assert.deepEqual(s.first.raw.waiting().rooms, ["ROOM0002"], "Home says so");
+    return s;
+  }
+  const deletes = (s: Setup) => s.calls.filter((c) => c === "delete ROOM0002").length;
+
+  test("the timer sends the DELETE again every few seconds with no action of the person's, and Home's notice goes once it lands", async () => {
+    const s = await leftOffline();
+    const waited: number[] = [];
+    s.first.raw.watchWaiting(() => void waited.push(s.first.raw.waiting().rooms.length));
+    assert.deepEqual([...new Set(s.timers.map((t) => t.ms))], [JOURNAL_RETRY_MS]);
+    s.fireTimers();
+    await until(() => deletes(s) === 2);
+    assert.ok(s.rows.has("ROOM0002"), "still failing");
+    s.failing.delete("delete ROOM0002");
+    s.fireTimers();
+    await until(() => !s.rows.has("ROOM0002"));
+    await until(() => s.first.raw.waiting().rooms.length === 0);
+    assert.equal(s.db.now().rooms.get("ROOM0002")?.row, null);
+    assert.ok(waited.includes(0), "the notice heard it");
+    const sent = s.calls.length;
+    s.fireTimers();
+    await tick();
+    assert.equal(s.calls.length, sent, "nothing owed, nothing sent");
+  });
+
+  test("the browser coming back online sends it at once", async () => {
+    const s = await leftOffline();
+    s.failing.delete("delete ROOM0002");
+    s.goOnline();
+    await until(() => !s.rows.has("ROOM0002"));
+    await until(() => s.first.raw.waiting().rooms.length === 0);
+  });
+
+  test("the next page load sends it, and its Home says so until it lands", async () => {
+    const s = await leftOffline();
+    s.first.close();
+    s.failing.delete("delete ROOM0002");
+    const held2 = held();
+    s.server.arrivals.set("delete ROOM0002", held2.promise);
+    const next = s.tab();
+    await until(() => next.raw.waiting().rooms.length === 1);
+    assert.deepEqual(next.raw.waiting().rooms, ["ROOM0002"], "said from the store at its first read");
+    held2.release();
+    await until(() => !s.rows.has("ROOM0002"));
+    await until(() => next.raw.waiting().rooms.length === 0);
+  });
+
+  test("a 429 holds the timer's DELETE until its Retry-After has passed", async () => {
+    const s = await leftOffline("busy", 120_000);
+    s.failing.delete("delete ROOM0002");
+    s.fireTimers();
+    s.goOnline();
+    for (let i = 0; i < 5; i++) await tick();
+    assert.equal(deletes(s), 1, "the server asked to wait");
+    assert.ok(s.rows.has("ROOM0002"));
+    clock += 120_000;
+    s.fireTimers();
+    await until(() => !s.rows.has("ROOM0002"));
+  });
+
+  test("an Off whose DELETE fails is tried again too, while Home says nothing, as the switch shows the Off", async () => {
+    const s = setup({ locks: true });
+    await s.alerts.turnOn("ROOM0001", "player");
+    s.failing.set("delete ROOM0001", "network");
+    assert.deepEqual(await s.alerts.turnOff("ROOM0001", "player"), { kind: "off" });
+    assert.deepEqual(s.first.raw.waiting().rooms, []);
+    s.failing.delete("delete ROOM0001");
+    s.fireTimers();
+    await until(() => !s.rows.has("ROOM0001"));
+    assert.equal(s.db.now().rooms.get("ROOM0001")?.row, null);
+  });
+
+  test("a room opened again before the DELETE lands keeps its row, and nothing more is owed", async () => {
+    const s = await leftOffline();
+    s.failing.delete("delete ROOM0002");
+    await s.alerts.sync("ROOM0002");
+    assert.ok(s.rows.has("ROOM0002"));
+    assert.deepEqual(s.first.raw.waiting().rooms, []);
+    const sent = deletes(s);
+    s.fireTimers();
+    await tick();
+    assert.equal(deletes(s), sent);
   });
 });
 

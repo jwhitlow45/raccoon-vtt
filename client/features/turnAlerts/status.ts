@@ -24,7 +24,7 @@ export type TurnAlertsStatus = {
   support: TurnAlertSupport;
   /** The store the switch's choice is kept in (store.ts), as the page's one controller reports it. */
   storage: StoreStatus;
-  /** A Leave room or Forget the store could not take yet, for Home to say (pages/Home.tsx). */
+  /** A Leave room or Forget not done yet, for Home to say while it lasts (pages/Home.tsx). */
   leavePending: boolean;
 };
 
@@ -44,10 +44,22 @@ function say(text: string): Partial<TurnAlertsStatus> {
   return { said: { text, n: (status.said?.n ?? 0) + 1 } };
 }
 
-/** Whether a room's Leave may wait on a fresh store's revoke: waits that cannot be read may hold one (D-261129-481). */
+/** Whether a room's Leave may not be done: a journal or waits that cannot be read may hold one (D-261129-481). */
 export function leaveWaits(controller: Pick<TurnAlerts, "waiting">): boolean {
   const { rooms, readable } = controller.waiting();
   return !readable || rooms.length > 0;
+}
+
+/** The controllers whose Leaves the notice follows. */
+const followed = new WeakSet<Pick<TurnAlerts, "waiting" | "watchWaiting">>();
+/** Home's notice from what the controller says waits, at each change, so it shows while a Leave is not done and goes once it is (LP67-LEAVE-1, D-261129-500). */
+function followLeaves(controller: Pick<TurnAlerts, "waiting" | "watchWaiting">): void {
+  if (followed.has(controller)) return;
+  followed.add(controller);
+  controller.watchWaiting(() => {
+    const now = leaveWaits(controller);
+    if (now !== status.leavePending) update({ leavePending: now });
+  });
 }
 
 /**
@@ -64,14 +76,12 @@ function readFirst(): void {
   if (!storageWatched) {
     storageWatched = true;
     const controller = turnAlerts();
-    // Rooms whose cancellation waits on a fresh store's revoke say so too, from the state kept in localStorage, so Home after a reload still says it (TA-B-OPUS-26).
-    status = { ...status, storage: controller.storage(), leavePending: status.leavePending || leaveWaits(controller) };
+    // What waits already says so at once, and a DELETE owed once the controller has read the store, so Home after a reload still says it (TA-B-OPUS-26, LP67-LEAVE-1).
+    status = { ...status, storage: controller.storage(), leavePending: leaveWaits(controller) };
     controller.watchStorage((storage) => {
       if (storage !== status.storage) update({ storage });
     });
-    controller.watchWaiting(() => {
-      if (leaveWaits(controller) && !status.leavePending) update({ leavePending: true });
-    });
+    followLeaves(controller);
   }
 }
 
@@ -109,14 +119,9 @@ export function useTurnAlertsStatus(): TurnAlertsStatus {
 
 const leavePendingNow = () => get().leavePending;
 
-/** Whether a Leave room or Forget is waiting for the browser to save, apart from the rest so Home renders only for it. */
+/** Whether a Leave room or Forget is not done yet, apart from the rest so Home renders only for it. */
 export function useTurnAlertsLeavePending(): boolean {
   return useSyncExternalStore(subscribe, leavePendingNow, leavePendingNow);
-}
-
-/** Home took the notice: it keeps showing it while open, and a later visit says nothing unless another Leave waits. */
-export function takeTurnAlertsLeavePending(): void {
-  if (status.leavePending) update({ leavePending: false });
 }
 
 /** What a call's outcome shows. */
@@ -189,19 +194,22 @@ export function dropTurnAlertsIfOff(): void {
 }
 
 /**
- * Leave room and Forget (panels/MenuPanel.tsx, pages/Home.tsx). One the
- * store could not take yet is kept in the page's journal, and Home says
- * so, since alerts for the room still come until it is saved. A rejection
- * reads the same, as nothing says the store took it. Never rejects.
+ * Leave room and Forget (panels/MenuPanel.tsx, pages/Home.tsx). One not
+ * done yet, kept in the page's journal, waiting on a revoke, or with its
+ * DELETE not landed, is said on Home until it is, since alerts for the room
+ * still come meanwhile. A rejection reads the same, as nothing says it is
+ * done, until the controller next says what waits. Never rejects.
  */
 export async function forgetTurnAlerts(roomId: string, controller: TurnAlerts = turnAlerts()): Promise<LeaveOutcome> {
+  followLeaves(controller);
   let outcome: LeaveOutcome;
   try {
     outcome = await controller.forget(roomId);
   } catch {
     outcome = "pending";
   }
-  if (outcome === "pending") update({ leavePending: true });
+  const now = outcome === "pending" || leaveWaits(controller);
+  if (now !== status.leavePending) update({ leavePending: now });
   return outcome;
 }
 

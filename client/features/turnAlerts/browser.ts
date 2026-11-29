@@ -114,16 +114,17 @@ export function routeFailure(err: unknown): RouteFailure {
   if (code === "push_service_unknown") return "service";
   if (code === "turn_alerts_off") return "off";
   if (code === "turn_alerts_epoch") return "epoch";
+  if (err.status === 429) return "busy";
   // Signed out, removed, or made the DM: no row of this device's belongs in the room.
   if (code === "no_session" || code === "no_access" || code === "not_a_player") return "gone";
   return "other";
 }
 
-/** Exported for the unit test. A refused epoch carries the session's, which the resend moves above. */
+/** Exported for the unit test. A refused epoch carries the session's, which the resend moves above, and a 429 its Retry-After. */
 export function routeError(err: unknown): RouteError {
   const why = routeFailure(err);
   const epoch = err instanceof ApiError && typeof err.detail.epoch === "string" ? err.detail.epoch : undefined;
-  return new RouteError(why, why === "epoch" ? epoch : undefined);
+  return new RouteError(why, why === "epoch" ? epoch : undefined, why === "busy" && err instanceof ApiError ? err.retryAfterMs : null);
 }
 
 const rethrow = (err: unknown): never => {
@@ -340,6 +341,9 @@ export function turnAlerts(): TurnAlerts {
       return () => clearInterval(timer);
     },
     wake: () => channel?.postMessage("changed"),
+    online: (back) => {
+      if (typeof window !== "undefined") window.addEventListener("online", back);
+    },
     ...(typeof navigator !== "undefined" && "locks" in navigator ? { exclusive: (work) => navigator.locks.request("raccoon.turnAlerts", () => work()), tapLocks } : {}),
   });
   if (channel) {

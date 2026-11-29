@@ -58,18 +58,22 @@ export type PushPlatform = {
  * Why a route call failed, as the server's answer says. `gone` is a room
  * where this device holds no player's grant now. `epoch` is an order under
  * an epoch below the session's highest, which the server names in
- * `RouteError.epoch` (D-261129-432).
+ * `RouteError.epoch` (D-261129-432). `busy` is the server's 429, past the
+ * session's calls for the hour.
  */
-export type RouteFailure = "network" | "service" | "off" | "gone" | "epoch" | "other";
+export type RouteFailure = "network" | "service" | "off" | "gone" | "epoch" | "busy" | "other";
 
 export class RouteError extends Error {
   readonly why: RouteFailure;
   /** With `epoch`: the server's epoch, which this store's must pass. */
   readonly epoch: string | undefined;
-  constructor(why: RouteFailure, epoch?: string) {
+  /** With `busy`: how long the server asked to wait, from its Retry-After, or null where it did not say. */
+  readonly retryAfterMs: number | null;
+  constructor(why: RouteFailure, epoch?: string, retryAfterMs: number | null = null) {
     super(`turn alerts route failed: ${why}`);
     this.why = why;
     this.epoch = epoch;
+    this.retryAfterMs = retryAfterMs;
   }
 }
 
@@ -146,6 +150,8 @@ export type TurnAlertsDeps = {
   waits?: RevokeWaits;
   /** Runs `tick` every `ms` until the returned function is called, as setInterval does. Without it, the journal commits only at the next action or store change. */
   every?: (ms: number, tick: () => void) => () => void;
+  /** Calls `back` each time the browser comes back online, as browser.ts does from the window's online event. */
+  online?: (back: () => void) => void;
 };
 
 /**
@@ -228,8 +234,11 @@ export type Outcome =
   | { kind: "superseded" }
   | { kind: "unready" };
 
-/** What a Leave or Forget came to: saved in the store, or kept in the journal until the browser saves again. */
+/** What a Leave or Forget came to: done, or not yet, as one kept in the journal, waiting on a revoke, or whose DELETE has not landed. */
 export type LeaveOutcome = "saved" | "pending";
+
+/** How long the timer waits after a 429 that names no Retry-After. */
+const BUSY_WAIT_MS = 60_000;
 
 /** A room page's guard for an Open that waits for the store (useTurnAlerts.ts). */
 export type RoomPage = {
@@ -267,9 +276,14 @@ export type TurnAlerts = {
   storage(): StoreStatus;
   /** Called at each change of the store's status. */
   watchStorage(listener: (status: StoreStatus) => void): () => void;
-  /** The rooms whose cancellation waits on a fresh store's revoke, for Home's notice, and whether the waits could be read. */
+  /**
+   * The rooms whose Leave is not done, for Home's notice: kept in the
+   * journal, waiting on a fresh store's revoke, or with a DELETE owed at
+   * this page's last read of the store. `readable` is false where the
+   * journal or the waits could not be read, so more may wait.
+   */
   waiting(): { rooms: readonly string[]; readable: boolean };
-  /** Called when this page adds a room to the waits or a revoke clears them. */
+  /** Called at each change those may have had: a call's end, a Leave journaled or waiting on a revoke, a revoke run. */
   watchWaiting(listener: () => void): () => void;
 };
 
@@ -315,6 +329,15 @@ const listedRooms = (s: IntentState): string[] =>
 const shownOn = (s: IntentState): boolean => s.switch?.on === true && s.switch.done;
 /** The rooms whose row may be there but that this device no longer wants: left, or every room while the switch is wanted off. */
 const unwanted = (s: IntentState): string[] => [...s.rooms].filter(([, r]) => r.row !== null && !(wantsOn(s) && r.open)).map(([id]) => id);
+/**
+ * The rooms whose DELETE is owed (LP67-LEAVE-1, D-261129-500): a room left
+ * whose row may be there, or with the switch wanted off, a row a request
+ * left unsure. A row stored under an endpoint while the switch is off owes
+ * nothing, as it goes with the subscription at the push service's 410.
+ */
+const owed = (s: IntentState): string[] => [...s.rooms].filter(([, r]) => r.row !== null && (!r.open || (r.row === "" && !wantsOn(s)))).map(([id]) => id);
+/** The rooms left whose DELETE has not landed, for Home's notice. */
+const leftOwed = (s: IntentState): string[] => [...s.rooms].filter(([, r]) => !r.open && r.row !== null).map(([id]) => id);
 const orderOf = (s: IntentState, seq: number): Order => ({ epoch: s.epoch, seq });
 /** A PUT's order: the newer of the room's Open and the switch's tap on, the intent it serves (D-261129-431). */
 const putOrder = (s: IntentState, room: RoomRecord): Order => orderOf(s, Math.max(room.seq, s.switch?.seq ?? 0));
@@ -374,6 +397,17 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
     if (rooms.length === 0) return;
     waits.remove(rooms);
     waitsChanged();
+  };
+  /** Whether a DELETE was owed at this page's last read of the store, which keeps the timer going. */
+  let owing = false;
+  /** The rooms left whose DELETE was owed at that read, for Home's notice. */
+  let unsent: string[] = [];
+  /** The time before which the timer sends no DELETE, from a 429's Retry-After. */
+  let busyUntil = 0;
+  const noteOwed = (s: IntentState) => {
+    owing = owed(s).length > 0;
+    unsent = leftOwed(s);
+    if (owing) keepTrying();
   };
   const cleanupWaits = (pending: boolean) => {
     if (pending) {
@@ -539,6 +573,7 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
   async function cleanUp(): Promise<void> {
     if (store.status() !== "ready") return;
     const s = await store.read();
+    noteOwed(s);
     if (s.fresh) return;
     // Wanted on, the subscription is the On's, so no cleanup waits.
     if (wantsOn(s)) cleanupWaits(false);
@@ -731,8 +766,10 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
 
   /**
    * One DELETE, with the order of the newest record that makes the room
-   * unwanted, kept for the next room open when it fails. A server that
-   * sends no alerts holds no rows, so its 404 is done too.
+   * unwanted. One that fails leaves the row unsure, so the room stays owed
+   * and the timer, the online event and the next page load send it again
+   * (LP67-LEAVE-1). A server that sends no alerts holds no rows, so its 404
+   * is done too.
    */
   async function remove(roomId: string): Promise<boolean> {
     if (deleteOrder(await store.read(), roomId) === null) return false;
@@ -751,7 +788,8 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
       await send().catch((err: unknown) => againAbove(err, send));
     } catch (err) {
       if (!(err instanceof RouteError && err.why === "off")) {
-        // Tried again at each room open, as a row this device may hold.
+        if (err instanceof RouteError && err.why === "busy") busyUntil = Date.now() + (err.retryAfterMs ?? BUSY_WAIT_MS);
+        // Owed, as a row this device may hold.
         await setRow(roomId, "", (row) => row === null);
         return false;
       }
@@ -797,6 +835,8 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
           // A store that cannot be read counts as a cleanup that may be needed, so the timer tries again.
           await cleanUp().catch(() => cleanupWaits(true));
           callStore = null;
+          // Home's notice follows each call's end: a journal committed, a revoke run, or a DELETE landed.
+          waitsChanged();
         }
       }),
     );
@@ -898,19 +938,46 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
     }
   }
 
-  /** While the journal holds entries, the store is tried again every JOURNAL_RETRY_MS, so they commit without waiting for an action. */
+  /** Whether the timer has work: entries to commit, a wait on a revoke or a cleanup, or a DELETE owed. */
+  const hasWork = (): boolean => journalPending() || waitsPending() || owing;
+
+  /**
+   * While anything is pending, the store is tried again every
+   * JOURNAL_RETRY_MS, so the journal commits and the owed DELETEs go
+   * without waiting for an action. The same runs as the browser comes back
+   * online.
+   */
   let ticking: (() => void) | null = null;
   function keepTrying(): void {
-    if (ticking || !deps.every || !(journalPending() || waitsPending())) return;
+    if (ticking || !deps.every || !hasWork()) return;
     ticking = deps.every(JOURNAL_RETRY_MS, () => {
-      if (!journalPending() && !waitsPending()) {
+      if (!hasWork()) {
         ticking?.();
         ticking = null;
         return;
       }
-      store.retry();
-      void store.settled().then((now) => (now === "ready" ? serial(async () => ({ kind: "synced" })) : undefined)).catch(() => undefined);
+      tryAgain();
     });
+  }
+  function tryAgain(): void {
+    store.retry();
+    void store
+      .settled()
+      .then((now) => (now === "ready" ? serial(settleOwed, () => false) : undefined))
+      .catch(() => undefined);
+  }
+  deps.online?.(() => {
+    if (hasWork()) tryAgain();
+  });
+
+  /** Each owed DELETE sent again, unless the server asked to wait. A failed one stays owed for the next try (LP67-LEAVE-1, D-261129-500). */
+  async function settleOwed(): Promise<Outcome> {
+    if (store.status() !== "ready") return { kind: "synced" };
+    for (const roomId of owed(await store.read())) {
+      if (Date.now() < busyUntil) break;
+      await remove(roomId);
+    }
+    return { kind: "synced" };
   }
 
   /** A journaled entry wakes the other tabs too, so one whose store works commits it at once rather than at its next action. */
@@ -918,6 +985,7 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
     journal.add({ id: tapId(), kind: "leave", roomId });
     keepTrying();
     wake();
+    waitsChanged();
     return "pending";
   }
 
@@ -1136,8 +1204,16 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
   let readOnce = false;
   const firstRead = () => {
     readOnce = true;
-    void read().catch(() => undefined);
-    if (journalPending() || waitsPending()) void serial(async () => ({ kind: "synced" })).catch(() => undefined);
+    void read()
+      .then((s) => {
+        // Home's notice and the timer from the store as it is, so a page load sends a DELETE an earlier page could not (LP67-LEAVE-1).
+        noteOwed(s);
+        waitsChanged();
+        if (hasWork()) void serial(settleOwed, () => false).catch(() => undefined);
+      })
+      .catch(() => {
+        if (journalPending() || waitsPending()) void serial(settleOwed, () => false).catch(() => undefined);
+      });
   };
   store.watch((now) => {
     if (now !== "ready") return;
@@ -1294,7 +1370,9 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
        * journal's timer try the revoke again (TURNALERTB-SOL-13,
        * D-261129-471).
        */
-      if ((await store.read().catch(() => null))?.fresh === false) return "saved";
+      const s = await store.read().catch(() => null);
+      // A DELETE that has not landed is tried again until it does, and Home says so meanwhile (LP67-LEAVE-1).
+      if (s?.fresh === false) return leftOwed(s).includes(roomId) ? "pending" : "saved";
       // The store already holds the Leave, so it is not journaled again, which would unlist the room should the person open it before the revoke (TA-B-OPUS-26).
       waits.add(roomId);
       waitsChanged();
@@ -1324,7 +1402,15 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
     watchStorage: (listener) => store.watch(listener),
     waiting: () => {
       const { rooms, readable } = waits.load();
-      return { rooms: rooms.filter((r) => r !== CLEANUP_WAIT), readable };
+      let journaled: string[] = [];
+      let journalReadable = true;
+      try {
+        journaled = journal.load().flatMap((e) => (e.kind === "leave" ? [e.roomId] : []));
+      } catch {
+        // A journal that cannot be read may hold a Leave, as waits that cannot be read may.
+        journalReadable = false;
+      }
+      return { rooms: [...new Set([...journaled, ...rooms.filter((r) => r !== CLEANUP_WAIT), ...unsent])], readable: readable && journalReadable };
     },
     watchWaiting(listener) {
       waitListeners.add(listener);

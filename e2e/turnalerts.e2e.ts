@@ -19,7 +19,7 @@ import { ConsoleWatch, decryptPush, FakePush, OpSocket, openSideTab, Shots, side
  * switch with the permission refused and granted, the row it stores, the
  * DM's Next with Pat's page visible (no push) and hidden (one push), a push
  * dispatched in the worker shown and closed as the page shows, Leave room,
- * the worker finding a room page Home opened in place, a missing chunk with
+ * Leave room offline, the worker finding a room page Home opened in place, a missing chunk with
  * the worker installed, and the server's switch off.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus forty-seven, and the fake
@@ -39,6 +39,8 @@ const DESKTOP = { width: 1440, height: 900 };
 /** The words a step reads, from section 1. */
 const ON_LINE = "On for every room you play in on this device. On a computer, alerts come while the browser is running.";
 const BLOCKED = "Notifications are blocked for RaccoonVTT on this device. Allow them in the browser's settings for this site, or on an iPhone in Settings, Notifications, RaccoonVTT. Then turn this on.";
+/** Home's notice while a Leave is not done (client/features/turnAlerts/words.ts). */
+const LEAVE_PENDING = "Turn alerts for that room haven't stopped yet. RaccoonVTT keeps trying while it's open and stops them as soon as it can.";
 /** Long enough past the server's 5 s grace for a push that was going to go. */
 const PAST_GRACE_MS = 9_000;
 
@@ -438,6 +440,31 @@ describe("raccoon-vtt: turn alerts", { timeout: 600_000 }, () => {
     await waitFor("the row gone after Forget", async () => ((await rows()).length === 0 ? true : null));
     await openRoom(pat, patSocket);
     await waitFor("the row back again", async () => ((await rows()).length === 1 ? true : null));
+  });
+
+  test("ta-8a. Leave room offline: Home says alerts for the room haven't stopped, and back online its DELETE lands with Pat still on Home, and the notice goes (LP67-LEAVE-1)", async () => {
+    await waitFor("the row", async () => ((await rows()).length === 1 ? true : null));
+    await openSideTab(pat, "Menu");
+    const menu = pat.getByRole("tabpanel", { name: sideTabName("Menu") });
+    const back = pat.getByRole("button", { name: /^Back to Menu/ });
+    if (await back.isVisible()) await back.click();
+    // The room's socket and the DELETE fail while offline, as they would on a phone that lost its signal.
+    patConsole.expectSocketFailures = true;
+    const notice = pat.getByRole("status").filter({ hasText: LEAVE_PENDING });
+    try {
+      await patContext.setOffline(true);
+      await menu.getByRole("button", { name: /^Leave room/ }).click();
+      await pat.waitForURL(`${server.origin}/`);
+      await notice.waitFor();
+      await shots.take(pat, "ta-8a-leave-offline");
+      assert.equal((await rows()).length, 1, "the row stays while the DELETE cannot go");
+    } finally {
+      await patContext.setOffline(false);
+    }
+    await waitFor("the row gone, Pat still on Home", async () => ((await rows()).length === 0 ? true : null));
+    assert.equal(new URL(pat.url()).pathname, "/");
+    await notice.waitFor({ state: "detached" });
+    patConsole.expectSocketFailures = false;
   });
 
   test("ta-8b. the room opened from Home's list, a move in place: the real worker finds that window by asking it, though the window loaded at Home (LP65-CLICK-1)", async () => {
