@@ -136,6 +136,8 @@ export type ServerConfig = {
  * before, whose rows in every room it enrolled take the new one.
  */
 export type TurnAlertSubscription = { endpoint: string; keys: { p256dh: string; auth: string }; replaces?: string };
+/** An order the server compares for a room's PUT and DELETE (docs/design/design-v1-turn-alerts.md 4.2): the browser store's epoch, then its seq. */
+export type TurnAlertOrder = { epoch: string; seq: number };
 /**
  * The desktop app's part of GET /api/config, answered per request
  * (docs/design/design-v1-local-app.md 4 and 5).
@@ -656,13 +658,13 @@ export const api = {
   getConfig: () => request<ServerConfig>("GET", "/api/config"),
 
   /** A player only: this device's push subscription for the room, so its turns alert it. 404 `turn_alerts_off` while the server sends none. */
-  putTurnAlerts: (roomId: string, subscription: TurnAlertSubscription) => request<void>("PUT", `${room(roomId)}/turn-alerts`, { json: subscription }),
+  putTurnAlerts: (roomId: string, body: TurnAlertSubscription & { order: TurnAlertOrder; gen: TurnAlertOrder }) => request<void>("PUT", `${room(roomId)}/turn-alerts`, { json: body }),
 
   /** Moves every row of this session holding `replaces` to the new subscription, in whichever rooms, and makes none. The worker calls it from public/sw.js too. */
   renewTurnAlerts: (subscription: TurnAlertSubscription & { replaces: string }) => request<void>("PUT", "/api/turn-alerts", { json: subscription }),
 
-  /** Drops this device's subscription for the room. 204 whether or not it had one. */
-  deleteTurnAlerts: (roomId: string) => request<void>("DELETE", `${room(roomId)}/turn-alerts`),
+  /** Drops this device's subscription for the room, unless the server holds a newer order for it. 204 whether or not it had one. */
+  deleteTurnAlerts: (roomId: string, order: TurnAlertOrder) => request<void>("DELETE", `${room(roomId)}/turn-alerts`, { json: { order } }),
 
   createRoom: (input: { name: string; playerPassword: string; dmName: string; turnstileToken?: string }) =>
     request<{ roomId: string; dmLink: string }>("POST", "/api/rooms", { json: input }),

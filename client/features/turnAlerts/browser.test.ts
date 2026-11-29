@@ -40,3 +40,14 @@ test("a room where this device is signed out, has no grant or is the DM answers 
   assert.equal(routeFailure(new ApiError(429, "", "rate_limited", null)), "other");
   assert.equal(routeFailure(new ApiError(404, "", "turn_alerts_off", null)), "off");
 });
+
+test("the server's 409 for an older store epoch answers epoch, carrying the session's epoch for the resend", async () => {
+  const { routeError } = await import("./browser.ts");
+  const { ApiError } = await import("../../lib/api.ts");
+  const refused = routeError(new ApiError(409, "", "turn_alerts_epoch", null, { epoch: "00000000aabcdefgh" }));
+  assert.equal(refused.why, "epoch");
+  assert.equal(refused.epoch, "00000000aabcdefgh");
+  const other = routeError(new ApiError(409, "", undefined, null, { error: "conflict", epoch: "00000000aabcdefgh" }));
+  assert.equal(other.why, "other");
+  assert.equal(other.epoch, undefined);
+});

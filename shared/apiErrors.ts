@@ -88,6 +88,7 @@ export const API_ERROR_CODES = [
   "too_many_invites",
   "too_many_sockets",
   "too_slow",
+  "turn_alerts_epoch",
   "turn_alerts_full",
   "turn_alerts_off",
   "turnstile_failed",

@@ -1,7 +1,8 @@
 import { api, ApiError, type TurnAlertSubscription } from "../../lib/api.ts";
-import { setTurnAlertsOn, TURN_ALERTS_KEY, turnAlertsOn, turnAlertsStored } from "../device/settings.ts";
+import { setTurnAlertsOn } from "../device/settings.ts";
 import { readServerAlerts } from "./server.ts";
-import { bytesToBase64Url, createTurnAlerts, RouteError, wantKey, type Keep, type TapLocks, type PushPlatform, type PushRegistration, type PushSub, type RouteFailure, type TurnAlerts } from "./subscription.ts";
+import { indexedDbStore, memoryStore, type IntentStore } from "./store.ts";
+import { bytesToBase64Url, createTurnAlerts, RouteError, type TapLocks, type PushPlatform, type PushRegistration, type PushSub, type RouteFailure, type TurnAlerts } from "./subscription.ts";
 
 /*
  * The real browser and server behind subscription.ts. Every API is looked
@@ -99,48 +100,32 @@ export function routeFailure(err: unknown): RouteFailure {
   const code = codeOf(err);
   if (code === "push_service_unknown") return "service";
   if (code === "turn_alerts_off") return "off";
+  if (code === "turn_alerts_epoch") return "epoch";
   // Signed out, removed, or made the DM: no row of this device's belongs in the room.
   if (code === "no_session" || code === "no_access" || code === "not_a_player") return "gone";
   return "other";
 }
 
+/** Exported for the unit test. A refused epoch carries the session's, which the resend moves above. */
+export function routeError(err: unknown): RouteError {
+  const why = routeFailure(err);
+  const epoch = err instanceof ApiError && typeof err.detail.epoch === "string" ? err.detail.epoch : undefined;
+  return new RouteError(why, why === "epoch" ? epoch : undefined);
+}
+
 const rethrow = (err: unknown): never => {
-  throw new RouteError(routeFailure(err));
+  throw routeError(err);
 };
 
-const keep: Keep = {
-  get(key) {
-    try {
-      return localStorage.getItem(key);
-    } catch {
-      return null;
-    }
-  },
-  set(key, value) {
-    try {
-      if (value === null) localStorage.removeItem(key);
-      else localStorage.setItem(key, value);
-      return true;
-    } catch {
-      // Private mode or storage full: the controller keeps this page's own choices in memory instead.
-      return false;
-    }
-  },
-  keys(prefix) {
-    const found: string[] = [];
-    try {
-      for (let i = 0; i < localStorage.length; i++) {
-        const key = localStorage.key(i);
-        if (key?.startsWith(prefix)) found.push(key);
-      }
-    } catch {
-      // Storage that cannot be read lists nothing.
-    }
-    return found;
-  },
-};
+/** The store in IndexedDB, opened as the page loads, or this page's memory where there is none (D-261129-430). */
+function intentStore(): IntentStore {
+  return typeof indexedDB === "undefined" ? memoryStore() : indexedDbStore(indexedDB);
+}
 
-/** Each tap on's own Web Lock, held from the tap until the page's next tap or the tap's ending, and let go by the browser as the page closes, so another tab can tell when the tapping tab has gone. */
+/** The channel every tab of this browser hears the store's changes on, which only a later commit can send. */
+const CHANNEL = "raccoon.turnAlerts";
+
+/** Each tap on's own Web Lock, held from the tap until its turning on ends, and let go by the browser as the page closes, so another tab can tell when the tapping tab has gone. */
 const tapLocks: TapLocks = {
   hold(id) {
     let release!: () => void;
@@ -155,29 +140,32 @@ let shared: TurnAlerts | null = null;
 
 /** The page's one controller, so the switch's tap and a room open's sync take turns. */
 export function turnAlerts(): TurnAlerts {
-  shared ??= createTurnAlerts({
+  if (shared) return shared;
+  /*
+   * Another tab's change to the store reaches this page on the channel,
+   * posted after its commit, so the page reads it from the store under the
+   * lock, as a room open does. A message never reaches the tab that posted
+   * it, which follows its own change in its own work.
+   */
+  const channel = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(CHANNEL);
+  const controller = createTurnAlerts({
     platform: browserPlatform,
     server: {
       config: readServerAlerts,
-      put: (roomId, subscription) => api.putTurnAlerts(roomId, subscription).catch(rethrow),
-      remove: (roomId) => api.deleteTurnAlerts(roomId).catch(rethrow),
+      put: (roomId, subscription, order, gen) => api.putTurnAlerts(roomId, { ...subscription, order, gen }).catch(rethrow),
+      remove: (roomId, order) => api.deleteTurnAlerts(roomId, order).catch(rethrow),
       renew: (subscription) => api.renewTurnAlerts(subscription).catch(rethrow),
     },
-    keep,
-    setting: { get: turnAlertsOn, set: setTurnAlertsOn, fresh: turnAlertsStored },
+    store: intentStore(),
+    setting: { set: setTurnAlertsOn },
+    wake: () => channel?.postMessage("changed"),
     ...(typeof navigator !== "undefined" && "locks" in navigator ? { exclusive: (work) => navigator.locks.request("raccoon.turnAlerts", () => work()), tapLocks } : {}),
   });
-  const controller = shared;
-  /*
-   * Another tab's tap, Open or Leave, stored endpoint, or switch reaches
-   * this page as a `storage` event, which never fires in the writing tab, so
-   * the page that made a change follows it in its own work. A record that
-   * goes is one another outranks or a newer answer replaced, which changes
-   * nothing to follow. A null key means storage was cleared.
-   */
-  if (typeof window !== "undefined")
-    window.addEventListener("storage", (event) => {
-      if (event.key === null || event.key === TURN_ALERTS_KEY || (event.newValue !== null && wantKey(event.key))) void controller.reconcile().catch(() => undefined);
-    });
+  if (channel) {
+    channel.onmessage = () => void controller.reconcile().catch(() => undefined);
+    // Node, where the unit tests load this file, keeps a process alive while a channel is open. A page has nothing to keep alive.
+    (channel as { unref?: () => void }).unref?.();
+  }
+  shared = controller;
   return shared;
 }
