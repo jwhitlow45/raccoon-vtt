@@ -52,7 +52,7 @@ The app's Docs page (/docs) lists every written doc. To learn the tools as a DM,
 - The DM can kick a player, change the player password and delete the room. A new password signs every player out and stops old player links. On Members, Manage on a member's row holds Kick and Remove. In a room set to Only by asking, a kicked player stays out, even one whose let-in was still finishing when the kick came.
 - Creating rooms is limited: a few per address a day, 20 a day across the site, and a storage limit per room. The server owner can turn on a free, usually invisible human check (Cloudflare Turnstile) on the create form.
 - Wrong passwords meet growing delays. Guessing cannot lock a room's players out. After many wrong passwords in an hour, joining that room with the password needs the human check, if the server owner turned it on.
-  - A join that is refused for too many tries from one address reads "Too many tries from here. Wait 30 minutes and try again.", the wait coming from the server, since the same refusal also meets a right password after 30 joins from one address in an hour.
+  - A join that the server refuses for too many tries reads "Too many tries. Wait 30 minutes and try again.", the wait coming from the server, since the same refusal also meets a right password after 30 joins from one address in an hour or 60 joins in the room in an hour.
   - A newcomer with the right password at a room of 50 members reads "This room is full. Ask the DM to remove a player who left, then try again." on the name step, which stays so Join works once a place is free.
 
 ### DM devices and co-DMs
@@ -260,7 +260,7 @@ The app's Docs page (/docs) lists every written doc. To learn the tools as a DM,
 - Phones load a smaller copy of each map, and the map redraws only when something changes.
 - A page reloads itself once when the server's change format is newer than the page's. The server sends its version as the room opens, and a page on a lower one shows "RaccoonVTT was updated. Reloading…", waits until its changes are saved and no new creature is still waiting on the server's answer, and reloads. A page that cannot keep a record for the tab does not reload. If the reload brings the same old code back, as a cached page does, it does not reload again for that version. An update that changes only the page's code reloads nothing.
 - A panel that cannot load, offline or after the site was updated, says so inside itself, and the rest of the room keeps running. Its Reload waits until your changes are saved and the connection is back, and opens the panel again. The SRD monster list and stat blocks offer the same Reload when they did not load.
-- A map or token image the server refused for reading too many images in a minute is asked for once more after the server's wait, so a device that opened the room cold gets its images back without a reload. A map that is refused twice says "The server asked this device to slow down. Reload in a minute." in its toast, where any other failure still says to check the connection.
+- A map or token image the server refused for reading too many images in a minute is asked for once more after the server's wait (or a second after a failure the server then answers fine), so a device that opened the room cold gets its images back without a reload. A map that is refused twice says "The server asked this device to slow down. Reload in a minute." in its toast, where any other failure still says to check the connection.
 
 ## Scenes and maps
 
