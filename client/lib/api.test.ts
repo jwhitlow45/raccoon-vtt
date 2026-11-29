@@ -6,6 +6,7 @@ describe("toApiError", () => {
   test("keeps a code from the server's list and leaves any other out, status and body kept", async () => {
     const removed = await toApiError(new Response(JSON.stringify({ error: "member_removed" }), { status: 409 }));
     assert.equal(removed.code, "member_removed");
+    // The server answers a bare code now. A body shaped like Fastify's own default can still come from a proxy or an older build.
     const fastify = await toApiError(
       new Response(JSON.stringify({ statusCode: 415, code: "FST_ERR_CTP_INVALID_MEDIA_TYPE", error: "Unsupported Media Type", message: "Unsupported Media Type" }), { status: 415 }),
     );

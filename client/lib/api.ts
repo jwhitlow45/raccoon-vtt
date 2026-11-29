@@ -314,9 +314,11 @@ export async function toApiError(res: Response): Promise<ApiError> {
     if (body && typeof body === "object") {
       const b = body as Record<string, unknown>;
       detail = b;
-      // The access routes answer `{error: code, ...extra}` (server/auth/http.ts).
-      // Anything else, such as Fastify's own `FST_` codes, is left out:
-      // nothing on this side knows it, and the status still applies.
+      // The server answers `{error: code, ...extra}` (server/auth/http.ts), also
+      // for Fastify's own client errors (server/app.ts). A body of any other
+      // shape, such as a proxy's or an older build's Fastify default with its
+      // `FST_` code, is left out: nothing on this side knows it, and the status
+      // still applies.
       const raw = typeof b.code === "string" ? b.code : b.error;
       if (isApiErrorCode(raw)) code = raw;
       // `message` is meant for people. `error` is often a terse technical
