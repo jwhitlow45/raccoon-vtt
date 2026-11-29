@@ -24,10 +24,14 @@ import type { TurnAlertsFailure } from "./words.ts";
  * reads the same answer from it.
  *
  * Each record carries a stamp: `seq`, one above every record its maker had
- * seen, and `at`, the device's clock, but never below one above any record
- * its maker had seen. A record dominates another when both are greater, so
- * a record made after its maker saw another always dominates it, and two
- * records made in tabs that had not seen each other may neither dominate.
+ * seen, and `at`, the device's clock, but never below a thousandth of a
+ * millisecond above any record its maker had seen. A record dominates
+ * another when both are greater, so a record made after its maker saw
+ * another always dominates it, and two records made in tabs that had not
+ * seen each other may neither dominate. The step is that small so a burst
+ * of writes runs ahead of the clock by well under a millisecond, and an
+ * action a millisecond or more later, in a tab that has not yet received
+ * those writes, is not dominated by them (D-261128-420).
  */
 
 /**
@@ -73,6 +77,8 @@ export const ENDPOINT_PREFIX = "raccoon.turnAlerts.endpoint.";
 export const DROPPED_PREFIX = "raccoon.turnAlerts.dropped.";
 /** At most this many rooms are listed. */
 const ROOMS_MAX = 100;
+/** How far each record's `at` stands above every record its maker saw, in milliseconds. */
+const AT_STEP = 0.001;
 
 /**
  * Whether another tab's change to this key is one the tab that hears of it
@@ -361,7 +367,7 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
       seq = Math.max(seq, r.seq);
       at = Math.max(at, r.at);
     }
-    last = { seq: seq + 1, at: Math.max(now(), at + 1) };
+    last = { seq: seq + 1, at: Math.max(now(), at + AT_STEP) };
     return last;
   };
   const write = (key: string, fields: Record<string, unknown>): Stamp => {

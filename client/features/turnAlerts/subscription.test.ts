@@ -1434,6 +1434,43 @@ describe("room opens, stamps, rooms left long ago, and requests still on the wir
     assert.equal(s.rows.get("ROOM0001"), s.browser.sub!.endpoint);
     assert.equal(s.rows.has("ROOMDM01"), false);
   });
+
+  /** Alerts on, off and on in one tab at moments `at`, then off in a tab that has received none of it, at `offAt`, as sec's order has it. */
+  const offBehind = async (at: readonly [number, number, number], offAt: number) => {
+    const s = setup({ locks: true });
+    let moment = 0;
+    const bView = s.staleKeep();
+    const a = s.tab(s.keep, () => moment);
+    const b = s.tab(bView, () => moment);
+    moment = at[0];
+    assert.deepEqual(await a.alerts.turnOn("ROOM0001", "player"), { kind: "on" });
+    moment = at[1];
+    assert.deepEqual(await a.alerts.turnOff("ROOM0001", "player"), { kind: "off" });
+    moment = at[2];
+    assert.deepEqual(await a.alerts.turnOn("ROOM0001", "player"), { kind: "on" });
+    moment = offAt;
+    await b.alerts.turnOff("ROOM0001", "player");
+    bView.look();
+    await a.alerts.reconcile();
+    await b.alerts.reconcile();
+    return s;
+  };
+
+  test("with a clock that moves on a millisecond between the person's actions, a later tap off from a tab that has received none of the earlier taps decides, though the work between them wrote many records in each millisecond (D-261128-420)", async () => {
+    const s = await offBehind([1_000, 1_001, 1_002], 1_003);
+    assert.equal(s.records().wantsOn(), false);
+    assert.equal(s.browser.sub, null);
+    assert.equal(s.state.on, false);
+    assert.equal(s.rows.has("ROOM0001"), false);
+  });
+
+  test("with the clock standing still, a later tap off from a tab that has received none of the earlier taps loses to them, as taps neither tab saw the other make do, and every tab agrees on on (the limit D-261128-420 states)", async () => {
+    const s = await offBehind([1_000, 1_000, 1_000], 1_000);
+    assert.equal(s.records().wantsOn(), true);
+    assert.ok(s.browser.sub);
+    assert.equal(s.state.on, true);
+    assert.equal(s.rows.get("ROOM0001"), s.browser.sub.endpoint);
+  });
 });
 
 describe("what the model found next (D-261128-402)", () => {
