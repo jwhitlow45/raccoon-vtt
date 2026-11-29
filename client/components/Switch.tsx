@@ -14,6 +14,12 @@ import { useHeld } from "./Held.tsx";
  *
  * `busy` is a change waiting for the server: the row takes no second tap
  * and shows a spinner beside the track, at full strength so it reads.
+ *
+ * `ariaDisabled` is a switch that cannot act now but must keep focus, as
+ * one that just turned itself off into a state that takes no tap: it reads
+ * as disabled to a screen reader and to the eye, ignores taps and keys, and
+ * stays focusable, since a natively disabled button drops focus to the page
+ * (TA-B-OPUS-19).
  */
 export function Switch(props: {
   ref?: Ref<HTMLButtonElement>;
@@ -21,6 +27,8 @@ export function Switch(props: {
   help?: ReactNode;
   checked: boolean;
   disabled?: boolean;
+  /** Disabled in look and to assistive tech, but focusable, so focus never drops when the switch stops taking taps. */
+  ariaDisabled?: boolean;
   busy?: boolean;
   /** The room search's anchor id (features/search/entry.ts), set as `data-search` on the switch's own button. */
   search?: string;
@@ -30,7 +38,9 @@ export function Switch(props: {
   const helpId = useId();
   const { checked, busy } = props;
   const disabled = useHeld(props.disabled);
-  const nameColor = disabled ? theme.color.textDisabled : theme.color.text;
+  const inert = !disabled && props.ariaDisabled === true;
+  const looksDisabled = disabled || inert;
+  const nameColor = looksDisabled ? theme.color.textDisabled : theme.color.text;
   return (
     <button
       ref={props.ref}
@@ -40,10 +50,11 @@ export function Switch(props: {
       aria-labelledby={nameId}
       aria-describedby={props.help ? helpId : undefined}
       aria-busy={busy ? true : undefined}
+      aria-disabled={inert ? true : undefined}
       data-search={props.search}
       disabled={disabled}
       onClick={(e: MouseEvent<HTMLButtonElement>) => {
-        if (busy) {
+        if (busy || inert) {
           e.preventDefault();
           return;
         }
@@ -61,7 +72,7 @@ export function Switch(props: {
         color: nameColor,
         textAlign: "left",
         fontFamily: theme.font.body,
-        cursor: disabled || busy ? "default" : "pointer",
+        cursor: looksDisabled || busy ? "default" : "pointer",
       }}
     >
       <span style={{ flex: 1, minWidth: 0, display: "grid", gap: theme.space(0.5) }}>
@@ -69,13 +80,13 @@ export function Switch(props: {
           {props.label}
         </span>
         {props.help ? (
-          <span id={helpId} style={{ fontSize: theme.font.small, lineHeight: theme.leading.body, color: disabled ? theme.color.textDisabled : theme.color.textMuted }}>
+          <span id={helpId} style={{ fontSize: theme.font.small, lineHeight: theme.leading.body, color: looksDisabled ? theme.color.textDisabled : theme.color.textMuted }}>
             {props.help}
           </span>
         ) : null}
       </span>
       {busy ? <Spinner size={theme.icon.sm} /> : null}
-      <SwitchTrack on={checked} disabled={disabled} />
+      <SwitchTrack on={checked} disabled={looksDisabled} />
     </button>
   );
 }

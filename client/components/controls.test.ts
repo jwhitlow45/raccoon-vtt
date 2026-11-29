@@ -211,6 +211,17 @@ describe("Switch", () => {
     assert.match(markup, new RegExp(`id="${describedBy}"[^>]*>Players see only what you reveal\\.<`));
   });
 
+  test("ariaDisabled reads as disabled to a screen reader and to the eye, as disabled does, and keeps the button focusable (TA-B-OPUS-19)", () => {
+    const inert = html(createElement(Switch, { label: "Fog", help: "Players see only what you reveal.", checked: false, ariaDisabled: true, onChange() {} }));
+    const disabled = html(createElement(Switch, { label: "Fog", help: "Players see only what you reveal.", checked: false, disabled: true, onChange() {} }));
+    assert.match(inert, /aria-disabled="true"/);
+    assert.doesNotMatch(inert, / disabled=""/);
+    // The same look: drop the attributes that differ, and the markup is the disabled switch's.
+    const look = (markup: string) => markup.replace(/ aria-disabled="true"| disabled=""/g, "").replace(/ id="[^"]*"| aria-(labelledby|describedby)="[^"]*"/g, "");
+    assert.equal(look(inert), look(disabled));
+    assert.doesNotMatch(html(createElement(Switch, { label: "Fog", checked: false, onChange() {} })), /aria-disabled/);
+  });
+
   test("busy keeps the switch enabled and says so", () => {
     const markup = html(createElement(Switch, { label: "Fog", checked: true, busy: true, onChange() {} }));
     assert.match(markup, /aria-busy="true"/);
