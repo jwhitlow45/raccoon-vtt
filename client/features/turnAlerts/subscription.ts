@@ -75,8 +75,10 @@ export const ENDPOINT_PREFIX = "raccoon.turnAlerts.endpoint.";
  * a key change the rows may hold this one (TURNALERTB-SOL-03).
  */
 export const DROPPED_PREFIX = "raccoon.turnAlerts.dropped.";
-/** At most this many rooms are listed. */
+/** At most this many rooms are listed, and at most this many left with no row keep their row records. */
 const ROOMS_MAX = 100;
+/** At most this many rooms left with no row keep the Leave that decides them (TA-B-OPUS-13). */
+const LEFT_MAX = 1_000;
 /** How far each record's `at` stands above every record its maker saw, in milliseconds. */
 const AT_STEP = 0.001;
 
@@ -483,20 +485,41 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
 
   /**
    * Drops the taps and room records that no longer decide anything
-   * (`outranked`), and the rooms left longest ago once more than 100 rooms
-   * are left with no row. Row and endpoint records go as new answers come.
+   * (`outranked`), and trims the rooms left with no row (D-261128-421). Row
+   * and endpoint records go as new answers come.
    */
   const prune = () => {
     const keyed = (recs: readonly Rec<boolean>[]) => outranked(recs.map((r) => ({ ...yesNo(r), key: r.key }))).map((r) => r.key);
     const gone = keyed(records.taps());
     for (const recs of byRoom(records.roomRecords()).values()) gone.push(...keyed(recs));
     for (const key of gone) store.set(key, null);
-    const rows = records.rows();
-    const idle = [...byRoom(records.roomRecords())]
-      .filter(([room, recs]) => !records.listedIn(recs) && (rows.get(room) ?? null) === null)
-      .map(([room, recs]) => ({ room, at: Math.max(...recs.map((r) => r.at)) }))
-      .sort((a, b) => b.at - a.at);
-    for (const { room } of idle.slice(ROOMS_MAX)) for (const r of [...roomRecords(room), ...records.rowRecords().filter((r) => r.room === room)]) store.set(r.key, null);
+    /*
+     * A room left with no row keeps one Leave that dominates each of its
+     * Opens, so an older Open that lands late still loses to it. Every tab
+     * keeps the same one of the room's Leaves (the highest `seq`, then `at`,
+     * then key), so two tabs never drop each other's. The 100 rooms left
+     * last keep their row records too, which say none, so a late PUT's
+     * record still reads unknown beside them. Past 1,000 such rooms, the
+     * rooms left longest ago go whole, so storage stays bounded. A room
+     * whose row may be there is kept until a DELETE answers
+     * (TURNALERTB-SEC-04), and one with an Open no Leave dominates is still
+     * decided only by the tie, so it is kept too.
+     */
+    const rowsOf = byRoom(records.rowRecords());
+    const idle: { recs: Rec<boolean>[]; rows: Rec<string | null>[]; leave: Rec<boolean> }[] = [];
+    for (const [room, recs] of byRoom(records.roomRecords())) {
+      const rows = rowsOf.get(room) ?? [];
+      if (records.rowIn(rows) !== null) continue;
+      const leave = recs
+        .filter((r) => !r.value)
+        .sort((a, b) => b.seq - a.seq || b.at - a.at || (a.key < b.key ? 1 : -1))[0];
+      if (leave && recs.every((r) => !r.value || dominates(leave, r))) idle.push({ recs, rows, leave });
+    }
+    idle.sort((a, b) => b.leave.at - a.leave.at);
+    idle.forEach(({ recs, rows, leave }, i) => {
+      for (const r of recs) if (i >= LEFT_MAX || r.key !== leave.key) store.set(r.key, null);
+      if (i >= ROOMS_MAX) for (const r of rows) store.set(r.key, null);
+    });
   };
 
   /** One DELETE, kept for the next room open when it fails. A server that sends no alerts holds no rows, so its 404 is done too. */

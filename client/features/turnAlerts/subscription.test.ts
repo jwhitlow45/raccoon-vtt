@@ -135,7 +135,7 @@ function setup(opts: { alerts?: ServerAlerts; on?: boolean; locks?: boolean } = 
   const puts: { roomId: string; body: TurnAlertSubscription }[] = [];
   const failing = new Map<string, RouteFailure>();
   /** `on` is the switch as storage holds it, which the first tab's page reads straight. */
-  const state = { alerts: opts.alerts ?? ({ kind: "on", key: KEY_A } as ServerAlerts), on: opts.on ?? false, configFails: false, holdPut: null as Promise<void> | null, holdConfig: null as Promise<void> | null, configReads: 0, holdPutIn: new Map<string, Promise<void>>() };
+  const state = { alerts: opts.alerts ?? ({ kind: "on", key: KEY_A } as ServerAlerts), on: opts.on ?? false, configFails: false, holdPut: null as Promise<void> | null, holdConfig: null as Promise<void> | null, configReads: 0, holdPutIn: new Map<string, Promise<void>>(), lostAnswers: new Set<string>() };
   const stored = new Map<string, string>();
   /** The endpoint of this device's row in each room, as each PUT, renewal and DELETE lands, `replaces` moving every row that holds it. */
   const rows = new Map<string, string>();
@@ -164,6 +164,8 @@ function setup(opts: { alerts?: ServerAlerts; on?: boolean; locks?: boolean } = 
         puts.push({ roomId, body });
         move(body.replaces, body.endpoint);
         rows.set(roomId, body.endpoint);
+        // Landed, its answer lost on the way back.
+        if (state.lostAnswers.has(roomId)) throw new RouteError("network");
       },
       remove: async (roomId: string) => {
         calls.push(`delete ${roomId}`);
@@ -1411,13 +1413,22 @@ describe("records every tab reads alike, whatever order their writes land in (D-
     );
   });
 
-  test("rooms left with no row are forgotten oldest first past 100, and no more than 100 rooms are listed", async () => {
+  test("rooms left with no row keep the Leave that decides them up to 1,000, their row records up to 100, oldest first, and no more than 100 rooms are listed (TA-B-OPUS-13)", async () => {
     const s = setup();
     const room = (prefix: string, i: number) => `${prefix}${String(i).padStart(7, "0")}`;
-    for (let i = 0; i < 102; i++) await s.alerts.forget(room("F", i));
+    // Enrolled once, so each Forget sends its DELETE and keeps its answer.
+    await s.alerts.turnOn("ROOM0001", "player");
+    await s.alerts.forget("ROOM0001");
+    for (let i = 0; i < 1_002; i++) await s.alerts.forget(room("F", i));
     const kept = new Set(s.records().roomRecords().map((r) => r.room));
-    assert.equal(kept.size, 100);
-    assert.ok(!kept.has(room("F", 0)) && !kept.has(room("F", 1)) && kept.has(room("F", 101)));
+    assert.equal(kept.size, 1_000);
+    assert.ok(!kept.has("ROOM0001") && !kept.has(room("F", 0)) && !kept.has(room("F", 1)) && kept.has(room("F", 2)) && kept.has(room("F", 1_001)));
+    assert.equal(s.records().roomRecords().length, 1_000, "one Leave each");
+    const rowsKept = new Set(s.records().rowRecords().map((r) => r.room));
+    assert.equal(rowsKept.size, 100);
+    assert.ok(!rowsKept.has(room("F", 901)) && rowsKept.has(room("F", 902)) && rowsKept.has(room("F", 1_001)));
+    for (let i = 0; i < 1_002; i++) await s.alerts.forget(room("G", i));
+    assert.equal(new Set(s.records().roomRecords().map((r) => r.room)).size, 1_000);
     await s.alerts.turnOn(room("L", 0), "player");
     for (let i = 1; i < 102; i++) await s.alerts.sync(room("L", i));
     assert.equal(new Set(s.records().roomRecords().filter((r) => r.value).map((r) => r.room)).size, 100);
@@ -1470,6 +1481,41 @@ describe("room opens, stamps, rooms left long ago, and requests still on the wir
     assert.ok(s.browser.sub);
     assert.equal(s.state.on, true);
     assert.equal(s.rows.get("ROOM0001"), s.browser.sub.endpoint);
+  });
+
+  test("a room whose row may be there keeps its records past 100 rooms left, so its DELETE is tried again once the server answers (TURNALERTB-SEC-04)", async () => {
+    const s = setup();
+    await s.alerts.turnOn("ROOM0001", "player");
+    s.state.lostAnswers.add("ROOMLOST");
+    await s.alerts.sync("ROOMLOST");
+    assert.equal(s.rows.has("ROOMLOST"), true, "the PUT landed");
+    assert.equal(s.records().rows().get("ROOMLOST"), undefined, "its answer was lost, so the row may be there");
+    s.failing.set("delete ROOMLOST", "network");
+    await s.alerts.forget("ROOMLOST");
+    for (let i = 0; i < 101; i++) await s.alerts.forget(`F${String(i).padStart(7, "0")}`);
+    s.failing.delete("delete ROOMLOST");
+    await s.alerts.sync("ROOM0001");
+    assert.equal(s.rows.has("ROOMLOST"), false, "the DELETE was tried again and landed");
+    assert.equal(s.records().rows().get("ROOMLOST") ?? null, null);
+  });
+
+  test("a room left past 100 rooms keeps the Leave that decides it, so an Open made before the Leave that lands after it does not list the room again (TA-B-OPUS-13)", async () => {
+    const s = setup();
+    const late = s.lateKeep();
+    const a = s.tab(late, () => 1);
+    // A turning on the browser refuses, so its Open is written and nothing is sent.
+    s.browser.answer = "denied";
+    assert.deepEqual(await a.alerts.turnOn("ROOMOLD0", "player"), { kind: "refused", failure: "blocked" });
+    // This tab has seen none of it, and its Leave, made after more records of its own, dominates the Open.
+    await s.alerts.forget("X0000000");
+    await s.alerts.forget("X0000001");
+    await s.alerts.forget("ROOMOLD0");
+    for (let i = 0; i < 100; i++) await s.alerts.forget(`F${String(i).padStart(7, "0")}`);
+    const leave = s.records().roomRecords().find((r) => r.room === "ROOMOLD0")!;
+    late.publish();
+    const open = s.records().roomRecords().find((r) => r.room === "ROOMOLD0" && r.value)!;
+    assert.ok(leave.seq > open.seq && leave.at > open.at, "the Leave dominates the Open");
+    assert.ok(!s.listed().includes("ROOMOLD0"));
   });
 });
 
