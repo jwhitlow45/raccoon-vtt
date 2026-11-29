@@ -5,6 +5,7 @@ import { ADMISSION_ROUTE_MS, Admissions, KICK_MEMORY_MS, revokeMember, type Admi
 import { revokeGrants } from "./grants.ts";
 import { HttpError } from "./http.ts";
 import { FakeAccessDb, FakeRoomGateway } from "./testing.ts";
+import { afterCommit } from "./tx.ts";
 
 const ROOM = "ROOMAAAA";
 const SESSION = "11111111-1111-4111-8111-111111111111";
@@ -601,6 +602,33 @@ describe("admitPlayer", () => {
     db.tables.grants.set(`${SESSION}|${ROOM}`, { session_id: SESSION, room_id: ROOM, member_id: "me", role: "player", epoch: 2 });
     assert.equal((await admissions.admit(plan({ kind: "member", memberId: "pip" }))).kind, "in");
     assert.deepEqual(reads, ["pip"], "only the read-back after the commit");
+  });
+
+  test("a locked that writes runs again after the rollback that reads a member, and its after-commit callback runs once, after the final commit", async () => {
+    const { db, gateway, admissions, plan } = setup();
+    gateway.room(ROOM).set("pip", member("pip"));
+    // A grant naming a member this attempt has not read: the first run rolls back to read it, which finds nobody.
+    db.tables.grants.set(`${SESSION}|${ROOM}`, { session_id: SESSION, room_id: ROOM, member_id: "gone", role: "player", epoch: 3 });
+    const runs: Array<{ commits: number; rollbacks: number }> = [];
+    const fired: Array<{ commits: number; rollbacks: number; grantedTo: string | undefined }> = [];
+    const count = (sql: string) => db.statements.filter((s) => s === sql).length;
+    const answer = await admissions.admit(
+      plan(
+        { kind: "member", memberId: "pip" },
+        {
+          locked: async (tx) => {
+            runs.push({ commits: count("commit"), rollbacks: count("rollback") });
+            await tx.query("insert into room_dm_members (room_id, member_id) select $1, unnest($2::text[])", [ROOM, ["marker"]]);
+            afterCommit(tx, () => fired.push({ commits: count("commit"), rollbacks: count("rollback"), grantedTo: db.grant(SESSION, ROOM)?.member_id }));
+          },
+        },
+      ),
+    );
+    assert.equal(answer.kind, "in");
+    assert.deepEqual(runs, [{ commits: 0, rollbacks: 0 }, { commits: 0, rollbacks: 1 }], "locked runs again once the rollback has been sent");
+    // The first run's callback died with its transaction. The second's ran as the COMMIT resolved, with the grant in place.
+    assert.deepEqual(fired, [{ commits: 1, rollbacks: 1, grantedTo: "pip" }]);
+    assert.equal(db.tables.dmMembers.has(`${ROOM}|marker`), true, "the committed run's write stands");
   });
 
   test("a member read that never answers is busy within its bound, and the new member comes back off", async () => {

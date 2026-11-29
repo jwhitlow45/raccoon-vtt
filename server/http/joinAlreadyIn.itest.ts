@@ -22,6 +22,17 @@ async function until(what: string, check: () => Promise<boolean> | boolean, ms =
   }
 }
 
+/** The backend process ids of every connection in the pool, read by holding them all at once. */
+async function poolPids(pool: pg.Pool): Promise<number[]> {
+  const clients = await Promise.all(Array.from({ length: POOL_MAX }, () => pool.connect()));
+  try {
+    const pids = await Promise.all(clients.map(async (c) => (await c.query<{ pid: number }>("select pg_backend_pid() as pid")).rows[0]!.pid));
+    return pids;
+  } finally {
+    for (const c of clients) c.release();
+  }
+}
+
 /**
  * Devices already in a room send join/complete, more at once than the pool
  * has connections, so every connection is held by a grant transaction
@@ -60,9 +71,14 @@ describe("join/complete from devices already in, more at once than the pool hold
   /**
    * Sends every device's join/complete while the room row is locked, runs
    * `meanwhile` once every pool connection waits on the lock, then writes
-   * the devices' grants and lets go.
+   * the devices' grants and lets go. The lock must be let go within the
+   * grant's 2 s lock_timeout (server/auth/admit.ts), counted from the first
+   * waiter. A slower `meanwhile` makes the waiters give up with busy, and
+   * the test then fails on that answer rather than on what it checks.
    */
   async function storm(room: Awaited<ReturnType<typeof crowd>>, meanwhile: () => Promise<void>): Promise<Array<{ error: string; ms: number }>> {
+    // This engine's own connections, since other test runs on the same database wait on rooms too.
+    const pids = await poolPids(t.pool);
     const lock = new pg.Client({ connectionString: TEST_DATABASE_URL });
     await lock.connect();
     try {
@@ -78,7 +94,8 @@ describe("join/complete from devices already in, more at once than the pool hold
         // activity view is read once per transaction unless its snapshot is cleared.
         await lock.query("select pg_stat_clear_snapshot()");
         const { rows } = await lock.query<{ n: number }>(
-          "select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock' and query like 'select join_mode, player_epoch, dm_epoch from rooms where id = $1 for update'",
+          "select count(*)::int as n from pg_stat_activity where datname = current_database() and pid = any($1::int[]) and wait_event_type = 'Lock' and query like 'select join_mode, player_epoch, dm_epoch from rooms where id = $1 for update'",
+          [pids],
         );
         return rows[0]?.n === POOL_MAX;
       });
