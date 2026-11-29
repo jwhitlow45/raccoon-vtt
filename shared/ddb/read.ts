@@ -7,7 +7,7 @@ import type { PcFill, PcFillStats } from "../rules/pcFill.ts";
 import { cantripTier, srdOnPass } from "../rules/pcStats.ts";
 import { classesFit, MAX_LEVEL, THIRD_CLASSES } from "../rules/spellSlots.ts";
 import { abilityMod } from "../statBlock.ts";
-import { ddbSheetUrl } from "./link.ts";
+import { ddbSheetUrl } from "#core/rules/dnd5e/ddbLink.ts";
 import { actionsWhole, readResources } from "./resources.ts";
 
 /**

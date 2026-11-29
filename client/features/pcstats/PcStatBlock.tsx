@@ -18,7 +18,7 @@ import { Note, SmallButton } from "../tokens/ui.tsx";
 import { useOpenPcStats, useOpenResync } from "./open.ts";
 import { lastSyncedLine, resyncNumber } from "./resync.ts";
 import type { BlockRoller } from "../dice/blockRolls.ts";
-import { ddbCharacterId } from "#shared/ddb/link.ts";
+import { ddbCharacterId } from "#core/rules/dnd5e/ddbLink.ts";
 import { PcStatsView } from "./PcStatsView.tsx";
 import { END_SHAPE, shapeNote } from "./shape.ts";
 import { useCharacterRollNumbers } from "./useRollNumbers.ts";

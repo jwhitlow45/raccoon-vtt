@@ -9,7 +9,7 @@ import { after, before, describe, test } from "node:test";
 import sharp from "sharp";
 import { build } from "vite";
 import { chromium, request as playwrightRequest, type APIRequestContext, type Browser, type BrowserContext, type ElementHandle, type Locator, type Page, type Route, type WebSocketRoute } from "playwright-core";
-import { ddbSheetUrl } from "../shared/ddb/link.ts";
+import { ddbSheetUrl } from "#core/rules/dnd5e/ddbLink.ts";
 import { binaryStl, figure, zUp } from "../client/features/models/fixtures.testutil.ts";
 import { uuidv7 } from "../shared/ids.ts";
 import { boardLabel, numberScope, previewNumbers } from "../shared/numbering.ts";

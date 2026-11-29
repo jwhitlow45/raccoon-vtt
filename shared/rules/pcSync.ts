@@ -1,4 +1,4 @@
-import { ddbCharacterId } from "../ddb/link.ts";
+import { ddbCharacterId } from "#core/rules/dnd5e/ddbLink.ts";
 import { ABILITY_KEYS, SKILL_KEYS, type AbilityKey, type Actor, type Character, type ClassLevel, type ClassResource, type DdbBase, type DdbSync, type PcRoll, type PcStats, type SkillKey } from "../model.ts";
 import { expectOf } from "../permissions.ts";
 import { hash128, stableStringify } from "../project.ts";

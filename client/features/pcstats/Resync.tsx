@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { DDB_LINK_ERROR, ddbCharacterId, ddbSheetUrl } from "#shared/ddb/link.ts";
+import { DDB_LINK_ERROR, ddbCharacterId, ddbSheetUrl } from "#core/rules/dnd5e/ddbLink.ts";
 import { BLOCK_SAVES_TOO_FAST, CHARACTER_CHANGED, LIMITS, serializedBytes } from "#shared/limits.ts";
 import type { Character } from "#shared/model.ts";
 import { expectOf } from "#shared/permissions.ts";

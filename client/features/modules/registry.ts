@@ -16,7 +16,7 @@
  * the room, the socket or the protocol, so every registry may read it.
  */
 
-import { ddbCharacterId } from "#shared/ddb/link.ts";
+import { ddbCharacterId } from "#core/rules/dnd5e/ddbLink.ts";
 
 export type ModuleId =
   | "spellSlots"

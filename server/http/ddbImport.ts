@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { request, type Dispatcher } from "undici";
 import { z } from "zod";
-import { ddbCharacterId, ddbCharacterUrl } from "#shared/ddb/link.ts";
+import { ddbCharacterId, ddbCharacterUrl } from "#core/rules/dnd5e/ddbLink.ts";
 import { readDdbCharacter } from "#shared/ddb/read.ts";
 import { sealedId } from "#shared/ids.ts";
 import { checkedFill } from "#shared/rules/pcFill.ts";

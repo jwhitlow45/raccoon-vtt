@@ -33,7 +33,7 @@ import {
   unlinkedLine,
   type ReadingBlocks,
 } from "./resync.ts";
-import { ddbCharacterId } from "#shared/ddb/link.ts";
+import { ddbCharacterId } from "#core/rules/dnd5e/ddbLink.ts";
 import { uuidv7 } from "../../../shared/ids.ts";
 
 /** A re-sync's words (docs/design/design-v1-resync.md 3), over the merge's own items. */
