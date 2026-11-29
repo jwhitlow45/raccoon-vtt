@@ -481,3 +481,38 @@ create table if not exists turn_alert_subscriptions (
   foreign key (session_id, room_id) references grants (session_id, room_id) on delete cascade
 );
 create index if not exists turn_alert_subscriptions_session_endpoint on turn_alert_subscriptions (session_id, endpoint_hash);
+-- The order guard (server/push/store.ts, D-261129-431). Each room PUT and
+-- DELETE carries an order, an epoch and a number its browser drew from a
+-- counter in its own store, and the server applies only what is newer, so a
+-- closed tab's PUT that lands after another tab's Forget never brings the
+-- row back. `order_*` is the newest intent the row serves. `gen_*` is the
+-- browser's record of the endpoint the row holds, so an older endpoint never
+-- replaces a newer one. A row from before the guard holds epoch '', older
+-- than any order a browser sends.
+alter table turn_alert_subscriptions add column if not exists order_epoch text not null default '';
+alter table turn_alert_subscriptions add column if not exists order_seq bigint not null default 0;
+alter table turn_alert_subscriptions add column if not exists gen_epoch text not null default '';
+alter table turn_alert_subscriptions add column if not exists gen_seq bigint not null default 0;
+-- A DELETE's order, kept once its row is gone, so an older PUT that lands
+-- later stores nothing. A session and room has a row or a tombstone, never
+-- both. Kept apart from the rows, so no send, cap, row sweep, renewal or
+-- endpoint move ever sees one. It goes with its grant as a row does, and
+-- the hourly sweep takes one whose grant is no longer a current player's.
+create table if not exists turn_alert_tombstones (
+  session_id uuid not null,
+  room_id text not null,
+  order_epoch text not null,
+  order_seq bigint not null,
+  primary key (session_id, room_id),
+  foreign key (session_id, room_id) references grants (session_id, room_id) on delete cascade
+);
+-- Each session's highest store epoch for the order guard (D-261129-432). A
+-- browser that lost its store starts a new epoch, which begins with the time
+-- it was made, so epochs compare as text in the order their stores began. A
+-- new store's counter starting over never reads as older, and a request
+-- still on the wire from a store the browser lost is refused rather than
+-- taken as newer.
+create table if not exists turn_alert_epochs (
+  session_id uuid primary key references sessions on delete cascade,
+  epoch text not null
+);

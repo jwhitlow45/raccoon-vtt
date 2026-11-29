@@ -12,7 +12,7 @@ import { sha256 } from "../auth/tokens.ts";
 import type { Config } from "../config.ts";
 import { applySchema } from "../db.ts";
 import { formatDisplayCode } from "../auth/displaySessions.ts";
-import { endpointHash, putSubscription } from "../push/store.ts";
+import { endpointHash, PgTurnAlertRows, putSubscription, type Order } from "../push/store.ts";
 import type { TurnAlert } from "../push/types.ts";
 import { vapidKeys } from "../push/vapid.ts";
 
@@ -159,14 +159,58 @@ async function kit(fake: FakePush, env: Record<string, string> = {}, deps: Parti
   };
 }
 
-const put = (c: TestClient, roomId: string, body: Record<string, unknown>) => c.request("PUT", `/api/rooms/${roomId}/turn-alerts`, body);
+/** An epoch as a page makes one: 9 base36 digits of its store's creation time, then random characters. */
+let storeMade = Date.now();
+const newEpoch = (): string => `${(++storeMade).toString(36).padStart(9, "0")}${randomBytes(6).toString("hex")}`;
+
+/** One store's orders, as a page draws them: each call without its own order takes the next, so the latest call wins. */
+const EPOCH = newEpoch();
+let drawn = 0;
+const draw = (): Order => ({ epoch: EPOCH, seq: ++drawn });
+
+/** A store of its own, made after every one before it, and its orders by number, for the order guard's cases. */
+function store(): (seq: number) => Order {
+  const epoch = newEpoch();
+  return (seq) => ({ epoch, seq });
+}
+
+const put = (c: TestClient, roomId: string, body: Record<string, unknown>) => {
+  const order = draw();
+  return c.request("PUT", `/api/rooms/${roomId}/turn-alerts`, { order, gen: order, ...body });
+};
+const del = (c: TestClient, roomId: string, body: Record<string, unknown> = { order: draw() }) => c.delete(`/api/rooms/${roomId}/turn-alerts`, body);
 
 async function row(sessionId: string, roomId: string) {
-  const { rows } = await pool.query<{ endpoint: string; endpoint_hash: Buffer; vapid_key: Buffer; ok_at: Date | null; denials: number; denied_until: Date | null; failures: number }>(
-    "select endpoint, endpoint_hash, vapid_key, ok_at, denials, denied_until, failures from turn_alert_subscriptions where session_id = $1 and room_id = $2",
+  const { rows } = await pool.query<{
+    endpoint: string;
+    endpoint_hash: Buffer;
+    vapid_key: Buffer;
+    ok_at: Date | null;
+    denials: number;
+    denied_until: Date | null;
+    failures: number;
+    order: Order;
+    gen: Order;
+  }>(
+    `select endpoint, endpoint_hash, vapid_key, ok_at, denials, denied_until, failures,
+       json_build_object('epoch', order_epoch, 'seq', order_seq) as order, json_build_object('epoch', gen_epoch, 'seq', gen_seq) as gen
+     from turn_alert_subscriptions where session_id = $1 and room_id = $2`,
     [sessionId, roomId],
   );
   return rows[0] ?? null;
+}
+
+async function sessionEpoch(sessionId: string): Promise<string | null> {
+  const { rows } = await pool.query<{ epoch: string }>("select epoch from turn_alert_epochs where session_id = $1", [sessionId]);
+  return rows[0]?.epoch ?? null;
+}
+
+async function tombstone(sessionId: string, roomId: string): Promise<Order | null> {
+  const { rows } = await pool.query<{ order: Order }>(
+    "select json_build_object('epoch', order_epoch, 'seq', order_seq) as order from turn_alert_tombstones where session_id = $1 and room_id = $2",
+    [sessionId, roomId],
+  );
+  return rows[0]?.order ?? null;
 }
 
 async function roomRows(roomId: string): Promise<number> {
@@ -216,7 +260,14 @@ describe("turn alerts", () => {
         const c = new TestClient(off, randomIp(), userAgent, (roomId) => rooms.add(roomId));
         const { roomId } = await c.createRoom("Off");
         const sub = fake.subscribe("off");
-        for (const res of [await put(c, roomId, sub), await c.request("PUT", "/api/turn-alerts", { ...sub, replaces: sub.endpoint }), await c.delete(`/api/rooms/${roomId}/turn-alerts`)]) {
+        // Bodies with no order too: the switch is read before the body.
+        for (const res of [
+          await put(c, roomId, sub),
+          await c.request("PUT", `/api/rooms/${roomId}/turn-alerts`, sub),
+          await c.request("PUT", "/api/turn-alerts", { ...sub, replaces: sub.endpoint }),
+          await del(c, roomId),
+          await c.delete(`/api/rooms/${roomId}/turn-alerts`),
+        ]) {
           assert.equal(res.statusCode, 404);
           assert.deepEqual(res.json(), { error: "turn_alerts_off" });
         }
@@ -272,6 +323,8 @@ describe("turn alerts", () => {
           sub: { endpoint: sub.endpoint, endpointHash: endpointHash(sub.endpoint), p256dh: Buffer.from(sub.keys.p256dh, "base64url"), auth: Buffer.from(sub.keys.auth, "base64url") },
           vapidKey: vapidKeys(k.config.roomSecretKey).fingerprint,
           replaces: null,
+          order: draw(),
+          gen: draw(),
         });
       assert.equal(await offer(await k.sessionOf(t.dm)), "no_grant", "a DM's grant");
       await pool.query("update rooms set player_epoch = player_epoch + 1 where id = $1", [t.roomId]);
@@ -306,10 +359,10 @@ describe("turn alerts", () => {
     test("DELETE removes the device's row and answers 204 whether or not one was there", async () => {
       const t = await table(k);
       assert.equal((await put(t.bree, t.roomId, fake.subscribe("leave"))).statusCode, 204);
-      assert.equal((await t.bree.delete(`/api/rooms/${t.roomId}/turn-alerts`)).statusCode, 204);
+      assert.equal((await del(t.bree, t.roomId)).statusCode, 204);
       assert.equal(await row(t.breeSession, t.roomId), null);
-      assert.equal((await t.bree.delete(`/api/rooms/${t.roomId}/turn-alerts`)).statusCode, 204);
-      assert.equal((await k.client().delete(`/api/rooms/${t.roomId}/turn-alerts`)).statusCode, 204, "no session, nothing to remove");
+      assert.equal((await del(t.bree, t.roomId)).statusCode, 204);
+      assert.equal((await k.client().delete(`/api/rooms/${t.roomId}/turn-alerts`)).statusCode, 204, "no session, nothing to remove, and no body read");
     });
 
     test("`replaces` rewrites every room the device enrolled, and the worker's route rewrites and creates nothing", async () => {
@@ -434,11 +487,366 @@ describe("turn alerts", () => {
       const t = await table(k);
       const sub = fake.subscribe("bucket");
       for (let i = 0; i < 15; i++) assert.equal((await put(t.bree, t.roomId, sub)).statusCode, 204, String(i));
-      for (let i = 0; i < 15; i++) assert.equal((await t.bree.delete(`/api/rooms/${t.roomId}/turn-alerts`)).statusCode, 204, String(i));
+      for (let i = 0; i < 15; i++) assert.equal((await del(t.bree, t.roomId)).statusCode, 204, String(i));
       const res = await put(t.bree, t.roomId, sub);
       assert.equal(res.statusCode, 429);
       assert.deepEqual(res.json(), { error: "rate_limited" });
       assert.ok(Number(res.headers["retry-after"]) > 3000);
+    });
+  });
+
+  describe("the order guard (D-261129-431, 432)", () => {
+    test("a PUT for an old intent that lands after a higher DELETE changes nothing", async () => {
+      // The Open's PUT lost its answer, and its work was still pending when the Forget's DELETE landed.
+      const t = await table(k);
+      const at = store();
+      assert.equal((await del(t.bree, t.roomId, { order: at(2) })).statusCode, 204);
+      assert.deepEqual(await tombstone(t.breeSession, t.roomId), at(2), "a DELETE with no row still leaves its order");
+      assert.equal((await put(t.bree, t.roomId, { ...fake.subscribe("pending"), order: at(1), gen: at(1) })).statusCode, 204, "answers as done");
+      assert.equal(await row(t.breeSession, t.roomId), null);
+      assert.deepEqual(await tombstone(t.breeSession, t.roomId), at(2));
+    });
+
+    test("a closed tab's PUT that lands long after another tab's Forget, past the hourly sweep, still changes nothing", async () => {
+      // Tab A stored the row at 1 and drew 2 for its next PUT, then closed. Tab B's Forget drew 3. No clock is read.
+      const t = await table(k);
+      const at = store();
+      const sub = fake.subscribe("closed-tab");
+      assert.equal((await put(t.bree, t.roomId, { ...sub, order: at(1), gen: at(1) })).statusCode, 204);
+      assert.equal((await del(t.bree, t.roomId, { order: at(3) })).statusCode, 204);
+      assert.equal(await row(t.breeSession, t.roomId), null);
+      await k.app.turnAlerts!.sweep();
+      assert.deepEqual(await tombstone(t.breeSession, t.roomId), at(3), "a live grant's tombstone stays through the sweep");
+      assert.equal((await put(t.bree, t.roomId, { ...sub, order: at(2), gen: at(1) })).statusCode, 204);
+      assert.equal(await row(t.breeSession, t.roomId), null);
+    });
+
+    test("a newer Open's PUT above the tombstone stores the row and removes the tombstone", async () => {
+      const t = await table(k);
+      const at = store();
+      const sub = fake.subscribe("reopen");
+      await put(t.bree, t.roomId, { ...sub, order: at(1), gen: at(1) });
+      await del(t.bree, t.roomId, { order: at(2) });
+      assert.equal((await put(t.bree, t.roomId, { ...sub, order: at(3), gen: at(1) })).statusCode, 204);
+      const stored = await row(t.breeSession, t.roomId);
+      assert.equal(stored?.endpoint, sub.endpoint);
+      assert.deepEqual([stored.order, stored.gen], [at(3), at(1)], "a new row takes the PUT's gen whatever it is");
+      assert.equal(await tombstone(t.breeSession, t.roomId), null);
+    });
+
+    test("a stale PUT under e1 at the same order, landing after the re-PUT under e2 with a higher gen, leaves the row on e2", async () => {
+      const t = await table(k);
+      const at = store();
+      const e1 = fake.subscribe("e1");
+      const e2 = fake.subscribe("e2");
+      // The page adopted e1 at 1 and drew 2 for an Open. Before that PUT landed it adopted e2 at 3 and sent the Open again.
+      assert.equal((await put(t.bree, t.roomId, { ...e2, order: at(2), gen: at(3) })).statusCode, 204);
+      await prove(t.breeSession, t.roomId);
+      assert.equal((await put(t.bree, t.roomId, { ...e1, order: at(2), gen: at(1) })).statusCode, 204);
+      const kept = await row(t.breeSession, t.roomId);
+      assert.equal(kept?.endpoint, e2.endpoint);
+      assert.deepEqual([kept.order, kept.gen], [at(2), at(3)]);
+      assert.ok(kept.ok_at, "the stale PUT cleared nothing");
+      assert.equal((await put(t.bree, t.roomId, { ...e2, order: at(2), gen: at(3) })).statusCode, 204);
+      assert.ok((await row(t.breeSession, t.roomId))?.ok_at, "an equal gen with the same endpoint is a retry");
+    });
+
+    test("a newer-order PUT under an older gen raises the order and keeps the endpoint", async () => {
+      const t = await table(k);
+      const at = store();
+      const e1 = fake.subscribe("older-gen");
+      const e2 = fake.subscribe("newer-gen");
+      await put(t.bree, t.roomId, { ...e2, order: at(2), gen: at(3) });
+      assert.equal((await put(t.bree, t.roomId, { ...e1, order: at(5), gen: at(1) })).statusCode, 204);
+      const raised = await row(t.breeSession, t.roomId);
+      assert.equal(raised?.endpoint, e2.endpoint);
+      assert.deepEqual([raised.order, raised.gen], [at(5), at(3)]);
+      assert.equal((await del(t.bree, t.roomId, { order: at(4) })).statusCode, 204);
+      assert.ok(await row(t.breeSession, t.roomId), "a DELETE below the raised order changes nothing");
+      assert.equal((await put(t.bree, t.roomId, { ...e1, order: at(3), gen: at(4) })).statusCode, 204);
+      const moved = await row(t.breeSession, t.roomId);
+      assert.equal(moved?.endpoint, e1.endpoint, "a higher gen takes the endpoint under a lower order");
+      assert.deepEqual([moved.order, moved.gen], [at(5), at(4)], "and the order stays at its highest");
+    });
+
+    test("after the worker moves the row from e1 to e2, a stale room PUT under e1 at the row's gen leaves it on e2", async () => {
+      const t = await table(k);
+      const at = store();
+      const e1 = fake.subscribe("worker-e1");
+      const e2 = fake.subscribe("worker-e2");
+      await put(t.bree, t.roomId, { ...e1, order: at(1), gen: at(1) });
+      assert.equal((await t.bree.request("PUT", "/api/turn-alerts", { ...e2, replaces: e1.endpoint })).statusCode, 204);
+      const moved = await row(t.breeSession, t.roomId);
+      assert.equal(moved?.endpoint, e2.endpoint);
+      assert.deepEqual([moved.order, moved.gen], [at(1), at(1)], "the worker's move keeps the order and the gen");
+      assert.equal((await put(t.bree, t.roomId, { ...e1, order: at(2), gen: at(1) })).statusCode, 204);
+      const kept = await row(t.breeSession, t.roomId);
+      assert.equal(kept?.endpoint, e2.endpoint);
+      assert.deepEqual([kept.order, kept.gen], [at(2), at(1)]);
+    });
+
+    test("a PUT whose gen is not above the row's runs neither the renewal across rooms nor the move from another session", async () => {
+      const t = await table(k);
+      const at = store();
+      const second = await t.dm.createRoom("Second");
+      await t.bree.join(second.roomId, "Bree");
+      // The page went from e0 at gen 1 to e1 at 2 to e2 at 3, and its PUT naming e1 lands last.
+      const [e0, e1, e2] = [fake.subscribe("held-e0"), fake.subscribe("held-e1"), fake.subscribe("held-e2")];
+      await put(t.bree, second.roomId, { ...e0, order: at(1), gen: at(1) });
+      await put(t.bree, t.roomId, { ...e2, order: at(2), gen: at(3) });
+      const cara = k.client();
+      await cara.join(t.roomId, "Cara");
+      await put(cara, t.roomId, e1);
+      assert.equal((await put(t.bree, t.roomId, { ...e1, replaces: e0.endpoint, order: at(4), gen: at(2) })).statusCode, 204);
+      const kept = await row(t.breeSession, t.roomId);
+      assert.equal(kept?.endpoint, e2.endpoint);
+      assert.deepEqual(kept.order, at(4));
+      assert.equal((await row(t.breeSession, second.roomId))?.endpoint, e0.endpoint, "no renewal across rooms");
+      assert.equal((await row(await k.sessionOf(cara), t.roomId))?.endpoint, e1.endpoint, "no move from Cara's session");
+    });
+
+    test("a DELETE at the row's or the tombstone's order is a replay, and a lower one changes nothing", async () => {
+      const t = await table(k);
+      const at = store();
+      await put(t.bree, t.roomId, { ...fake.subscribe("replay"), order: at(5), gen: at(5) });
+      for (const seq of [5, 4]) {
+        assert.equal((await del(t.bree, t.roomId, { order: at(seq) })).statusCode, 204, String(seq));
+        assert.ok(await row(t.breeSession, t.roomId), String(seq));
+        assert.equal(await tombstone(t.breeSession, t.roomId), null, String(seq));
+      }
+      await del(t.bree, t.roomId, { order: at(6) });
+      assert.equal(await row(t.breeSession, t.roomId), null);
+      assert.deepEqual(await tombstone(t.breeSession, t.roomId), at(6));
+      for (const seq of [6, 2]) {
+        assert.equal((await del(t.bree, t.roomId, { order: at(seq) })).statusCode, 204, String(seq));
+        assert.deepEqual(await tombstone(t.breeSession, t.roomId), at(6), String(seq));
+      }
+      await del(t.bree, t.roomId, { order: at(7) });
+      assert.deepEqual(await tombstone(t.breeSession, t.roomId), at(7), "a higher DELETE raises the tombstone");
+    });
+
+    test("a lower epoch's PUT and DELETE get 409 with the session's epoch and change nothing", async () => {
+      const t = await table(k);
+      const old = store();
+      const live = store();
+      const sub = fake.subscribe("epoch-live");
+      await put(t.bree, t.roomId, { ...sub, order: live(1), gen: live(1) });
+      const answers = [
+        await put(t.bree, t.roomId, { ...fake.subscribe("epoch-old"), order: old(50), gen: old(50) }),
+        await del(t.bree, t.roomId, { order: old(99) }),
+      ];
+      for (const res of answers) {
+        assert.equal(res.statusCode, 409);
+        assert.deepEqual(res.json(), { error: "turn_alerts_epoch", epoch: live(1).epoch });
+      }
+      const kept = await row(t.breeSession, t.roomId);
+      assert.equal(kept?.endpoint, sub.endpoint);
+      assert.deepEqual([kept.order, kept.gen], [live(1), live(1)]);
+      assert.equal(await tombstone(t.breeSession, t.roomId), null);
+      assert.equal(await sessionEpoch(t.breeSession), live(1).epoch);
+    });
+
+    test("a higher epoch outranks the lower one's rows, tombstones and gens even with a lower seq, and a lower gen epoch is not above", async () => {
+      const t = await table(k);
+      const second = await t.dm.createRoom("Second");
+      await t.bree.join(second.roomId, "Bree");
+      const third = await t.dm.createRoom("Third");
+      await t.bree.join(third.roomId, "Bree");
+      const old = store();
+      const fresh = store();
+      const e1 = fake.subscribe("outrank-e1");
+      const e2 = fake.subscribe("outrank-e2");
+      await put(t.bree, t.roomId, { ...e1, order: old(50), gen: old(50) });
+      await del(t.bree, second.roomId, { order: old(60) });
+      await put(t.bree, third.roomId, { ...e1, order: old(70), gen: old(70) });
+      // The browser lost its store, so its counter started over under a newer epoch.
+      assert.equal((await put(t.bree, t.roomId, { ...e2, order: fresh(1), gen: fresh(1) })).statusCode, 204);
+      const renewed = await row(t.breeSession, t.roomId);
+      assert.equal(renewed?.endpoint, e2.endpoint, "a gen under a newer epoch takes the endpoint");
+      assert.deepEqual([renewed.order, renewed.gen], [fresh(1), fresh(1)]);
+      assert.equal((await put(t.bree, second.roomId, { ...e2, order: fresh(2), gen: fresh(1) })).statusCode, 204);
+      assert.equal((await row(t.breeSession, second.roomId))?.endpoint, e2.endpoint);
+      assert.equal(await tombstone(t.breeSession, second.roomId), null, "above the older epoch's tombstone");
+      assert.equal((await del(t.bree, third.roomId, { order: fresh(3) })).statusCode, 204);
+      assert.equal(await row(t.breeSession, third.roomId), null, "above the older epoch's row");
+      assert.deepEqual(await tombstone(t.breeSession, third.roomId), fresh(3));
+      // The client sends both under one epoch, but the gen is compared on its own.
+      assert.equal((await put(t.bree, t.roomId, { ...e1, order: fresh(4), gen: old(99) })).statusCode, 204);
+      const kept = await row(t.breeSession, t.roomId);
+      assert.equal(kept?.endpoint, e2.endpoint, "a gen under a lower epoch is not above");
+      assert.deepEqual([kept.order, kept.gen], [fresh(4), fresh(1)]);
+      const newest = store();
+      assert.equal((await put(t.bree, t.roomId, { ...e1, order: fresh(5), gen: newest(1) })).statusCode, 204);
+      const moved = await row(t.breeSession, t.roomId);
+      assert.equal(moved?.endpoint, e1.endpoint, "a gen under a higher epoch is above");
+      assert.deepEqual([moved.order, moved.gen], [fresh(5), newest(1)]);
+      assert.equal(await sessionEpoch(t.breeSession), fresh(1).epoch, "only the order's epoch moves the session's");
+    });
+
+    test("a request still on the wire from a store the browser lost gets 409 and leaves the newer store's row", async () => {
+      // E0's first PUT is on the wire, the store is evicted, and E1's PUT under a new endpoint lands first.
+      const t = await table(k);
+      const e0 = store();
+      const e1 = store();
+      const lost = fake.subscribe("evicted-e0");
+      const live = fake.subscribe("evicted-e1");
+      assert.equal((await put(t.bree, t.roomId, { ...live, order: e1(1), gen: e1(1) })).statusCode, 204);
+      const late = await put(t.bree, t.roomId, { ...lost, order: e0(1), gen: e0(1) });
+      assert.equal(late.statusCode, 409);
+      assert.deepEqual(late.json(), { error: "turn_alerts_epoch", epoch: e1(1).epoch });
+      assert.equal((await row(t.breeSession, t.roomId))?.endpoint, live.endpoint);
+      assert.equal(await sessionEpoch(t.breeSession), e1(1).epoch, "the late request never took the session's epoch");
+      assert.equal((await del(t.bree, t.roomId, { order: e1(2) })).statusCode, 204);
+      assert.equal(await row(t.breeSession, t.roomId), null, "E1's later DELETE applies");
+      assert.equal((await put(t.bree, t.roomId, { ...live, order: e1(3), gen: e1(1) })).statusCode, 204);
+      assert.equal((await row(t.breeSession, t.roomId))?.endpoint, live.endpoint, "and so does its later PUT");
+    });
+
+    test("a tombstoned room sends nothing, and no cap counts a tombstone", async () => {
+      const t = await table(k);
+      const sub = fake.subscribe("tombstoned");
+      await put(t.bree, t.roomId, sub);
+      await del(t.bree, t.roomId);
+      assert.ok(await tombstone(t.breeSession, t.roomId));
+      assert.deepEqual(await new PgTurnAlertRows(pool).liveRows(t.roomId, t.breeId), []);
+      k.alert(t.roomId, t.breeId);
+      await k.drained();
+      assert.equal(fake.to(sub.path).length, 0);
+
+      // One member's four devices with one tombstoned: a new device's row evicts none of the three left.
+      const member = await table(k);
+      const devices: TestClient[] = [];
+      const sessions: string[] = [];
+      for (let i = 0; i < 4; i++) {
+        const device = k.client();
+        await device.join(member.roomId, `Bree ${i}`);
+        devices.push(device);
+        sessions.push(await k.sessionOf(device));
+      }
+      const { rows: first } = await pool.query<{ member_id: string }>("select member_id from grants where session_id = $1 and room_id = $2", [sessions[0], member.roomId]);
+      await pool.query("update grants set member_id = $1 where room_id = $2 and session_id = any($3::uuid[])", [first[0]!.member_id, member.roomId, sessions]);
+      for (let i = 0; i < 3; i++) await put(devices[i]!, member.roomId, fake.subscribe(`m${i}`));
+      await del(devices[0]!, member.roomId);
+      assert.equal((await put(devices[3]!, member.roomId, fake.subscribe("m3"))).statusCode, 204);
+      for (const s of sessions.slice(1)) assert.ok(await row(s, member.roomId), s);
+      assert.ok(await tombstone(sessions[0]!, member.roomId), "the member cap leaves the tombstone");
+
+      const capped = await kit(fake, {}, { turnAlerts: { caps: { member: 4, room: 2, server: 50_000 } } });
+      try {
+        const c = await table(capped);
+        await put(c.bree, c.roomId, fake.subscribe("r1"));
+        const cara = capped.client();
+        await cara.join(c.roomId, "Cara");
+        await put(cara, c.roomId, fake.subscribe("r2"));
+        await del(cara, c.roomId);
+        const dan = capped.client();
+        await dan.join(c.roomId, "Dan");
+        assert.equal((await put(dan, c.roomId, fake.subscribe("r3"))).statusCode, 204, "the room cap counts one row and no tombstone");
+        const erin = capped.client();
+        await erin.join(c.roomId, "Erin");
+        assert.equal((await put(erin, c.roomId, fake.subscribe("r4"))).statusCode, 409);
+      } finally {
+        await capped.close();
+      }
+      const { rows: count } = await pool.query<{ rows: number; tombstones: number }>(
+        "select (select count(*)::int from turn_alert_subscriptions) as rows, (select count(*)::int from turn_alert_tombstones) as tombstones",
+      );
+      assert.ok(count[0]!.tombstones > 0);
+      const serverCapped = await kit(fake, {}, { turnAlerts: { caps: { member: 4, room: 100, server: count[0]!.rows + 1 } } });
+      try {
+        const c = await table(serverCapped);
+        assert.equal((await put(c.bree, c.roomId, fake.subscribe("s1"))).statusCode, 204, "the server cap counts rows only");
+        const cara = serverCapped.client();
+        await cara.join(c.roomId, "Cara");
+        assert.equal((await put(cara, c.roomId, fake.subscribe("s2"))).statusCode, 507);
+      } finally {
+        await serverCapped.close();
+      }
+    });
+
+    test("the sweep takes a tombstone whose grant is stale and keeps a live one", async () => {
+      const live = await table(k);
+      const stale = await table(k);
+      for (const t of [live, stale]) {
+        await put(t.bree, t.roomId, fake.subscribe("swept"));
+        await del(t.bree, t.roomId);
+      }
+      await pool.query("update rooms set player_epoch = player_epoch + 1 where id = $1", [stale.roomId]);
+      await k.app.turnAlerts!.sweep();
+      assert.equal(await tombstone(stale.breeSession, stale.roomId), null);
+      assert.ok(await tombstone(live.breeSession, live.roomId));
+    });
+
+    test("the renewal rewrite and the move from another session leave tombstones alone", async () => {
+      const t = await table(k);
+      const second = await t.dm.createRoom("Second");
+      await t.bree.join(second.roomId, "Bree");
+      const e1 = fake.subscribe("renew-e1");
+      await put(t.bree, t.roomId, e1);
+      await put(t.bree, second.roomId, e1);
+      await del(t.bree, second.roomId);
+      const left = await tombstone(t.breeSession, second.roomId);
+      assert.ok(left);
+      const e2 = fake.subscribe("renew-e2");
+      assert.equal((await t.bree.request("PUT", "/api/turn-alerts", { ...e2, replaces: e1.endpoint })).statusCode, 204);
+      const e3 = fake.subscribe("renew-e3");
+      assert.equal((await put(t.bree, t.roomId, { ...e3, replaces: e2.endpoint })).statusCode, 204);
+      assert.equal((await row(t.breeSession, t.roomId))?.endpoint, e3.endpoint);
+      assert.equal(await row(t.breeSession, second.roomId), null, "neither renewal brought the room back");
+      assert.deepEqual(await tombstone(t.breeSession, second.roomId), left);
+      const cara = k.client();
+      await cara.join(second.roomId, "Cara");
+      assert.equal((await put(cara, second.roomId, e1)).statusCode, 204);
+      assert.deepEqual(await tombstone(t.breeSession, second.roomId), left, "another session taking the endpoint leaves it");
+    });
+
+    test("a DELETE with no grant to hold a tombstone answers 204 and stores nothing", async () => {
+      const t = await table(k);
+      const elsewhere = k.client();
+      await elsewhere.createRoom("Elsewhere");
+      assert.equal((await del(elsewhere, t.roomId)).statusCode, 204);
+      const kicked = await table(k);
+      await put(kicked.bree, kicked.roomId, fake.subscribe("kicked-delete"));
+      await del(kicked.bree, kicked.roomId);
+      assert.ok(await tombstone(kicked.breeSession, kicked.roomId));
+      assert.equal((await kicked.dm.delete(`/api/rooms/${kicked.roomId}/members/${kicked.breeId}/grants`)).statusCode, 204);
+      assert.equal(await tombstone(kicked.breeSession, kicked.roomId), null, "the kick took the tombstone with the grant");
+      assert.equal((await del(kicked.bree, kicked.roomId)).statusCode, 204);
+      const { rows } = await pool.query<{ n: number }>("select count(*)::int as n from turn_alert_tombstones where session_id = any($1::uuid[])", [
+        [await k.sessionOf(elsewhere), kicked.breeSession],
+      ]);
+      assert.equal(rows[0]!.n, 0);
+    });
+
+    test("a PUT without its order or gen, a DELETE without its order, and a bad epoch or seq are 400 invalid_body", async () => {
+      const t = await table(k);
+      const sub = fake.subscribe("schema");
+      const ok = draw();
+      const bad: unknown[] = [
+        { epoch: "", seq: 1 },
+        { epoch: "a".repeat(65), seq: 1 },
+        { epoch: "a b", seq: 1 },
+        { epoch: "é", seq: 1 },
+        { seq: 1 },
+        { epoch: "a", seq: 0 },
+        { epoch: "a", seq: -1 },
+        { epoch: "a", seq: 1.5 },
+        { epoch: "a", seq: 2 ** 53 },
+        { epoch: "a", seq: "1" },
+      ];
+      const puts: unknown[] = [{ ...sub, gen: ok }, { ...sub, order: ok }, ...bad.map((order) => ({ ...sub, order, gen: ok })), { ...sub, order: ok, gen: bad[0] }];
+      const dels: Array<unknown> = [undefined, {}, ...bad.map((order) => ({ order }))];
+      const answers = [
+        ...(await Promise.all(puts.map((body) => t.bree.request("PUT", `/api/rooms/${t.roomId}/turn-alerts`, body as Record<string, unknown>)))),
+        ...(await Promise.all(dels.map((body) => t.bree.delete(`/api/rooms/${t.roomId}/turn-alerts`, body as Record<string, unknown> | undefined)))),
+      ];
+      for (const [i, res] of answers.entries()) {
+        assert.equal(res.statusCode, 400, String(i));
+        assert.equal(res.json<{ error: string }>().error, "invalid_body", String(i));
+      }
+      const widest = { epoch: `${"A".repeat(31)}_z-${"9".repeat(30)}`, seq: Number.MAX_SAFE_INTEGER };
+      assert.equal((await put(t.bree, t.roomId, { ...sub, order: widest, gen: widest })).statusCode, 204, "the widest good order");
+      assert.deepEqual((await row(t.breeSession, t.roomId))?.order, widest);
     });
   });
 

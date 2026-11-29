@@ -3,7 +3,7 @@ import { z } from "zod";
 import { pushEndpointProblem } from "#shared/pushServices.ts";
 import { accessErrors, type AuthKit, HttpError, parseBody, requireGrant, requireSession, roomParam } from "../auth/http.ts";
 import { turnAlertsOn } from "../config.ts";
-import { deleteSubscription, endpointHash, putSubscription, renewSubscription, TURN_ALERT_CAPS, type Subscription, type TurnAlertCaps } from "../push/store.ts";
+import { deleteSubscription, endpointHash, putSubscription, renewSubscription, TURN_ALERT_CAPS, type NewerEpoch, type Subscription, type TurnAlertCaps } from "../push/store.ts";
 import { vapidKeys } from "../push/vapid.ts";
 import { subscriptionKeys } from "../push/webPush.ts";
 
@@ -19,6 +19,14 @@ import { subscriptionKeys } from "../push/webPush.ts";
  *   endpoint and creates none.
  * - DELETE /api/rooms/:id/turn-alerts removes this device's row in a room.
  *
+ * The room PUT and the DELETE each carry the order of the intent they serve,
+ * and the PUT the gen of its endpoint, which server/push/store.ts guards
+ * (D-261129-431). A request the guard refuses answers 204 as one it applied,
+ * since the browser's newer request already holds. One under an epoch below
+ * the session's answers 409 turn_alerts_epoch with that epoch instead
+ * (D-261129-432), so a page whose store was replaced learns the epoch it
+ * must start above.
+ *
  * Each takes the room cookie (a table display's session is no session
  * here), the CSRF rule and JSON bodies as every route does, and a bucket of
  * 30 an hour per session. While the server's switch is off each answers
@@ -28,8 +36,11 @@ import { subscriptionKeys } from "../push/webPush.ts";
 /** Wide enough that a long endpoint reaches pushEndpointProblem and its own refusal, rather than reading as a malformed body. */
 const EndpointText = z.string().max(4096);
 const Keys = z.object({ p256dh: z.string().max(200), auth: z.string().max(100) });
-const RoomBody = z.object({ endpoint: EndpointText, keys: Keys, replaces: EndpointText.optional() });
+/** An order or a gen: zod's `int()` takes only safe integers, so a seq is exact as a number and as a bigint. */
+const Order = z.object({ epoch: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/), seq: z.number().int().min(1) });
+const RoomBody = z.object({ endpoint: EndpointText, keys: Keys, replaces: EndpointText.optional(), order: Order, gen: Order });
 const SessionBody = z.object({ endpoint: EndpointText, keys: Keys, replaces: EndpointText });
+const DeleteBody = z.object({ order: Order });
 
 /** Each session's calls to these routes an hour. A device makes one at each room open. */
 export const TURN_ALERT_CALLS_PER_HOUR = 30;
@@ -44,6 +55,10 @@ function subscriptionOf(body: { endpoint: string; keys: { p256dh: string; auth: 
   if (!keys) throw new HttpError(400, "push_keys_bad");
   const endpoint = new URL(body.endpoint).href;
   return { endpoint, endpointHash: endpointHash(endpoint), ...keys };
+}
+
+function olderEpoch(refused: NewerEpoch): HttpError {
+  return new HttpError(409, "turn_alerts_epoch", { extra: { epoch: refused.newerEpoch } });
 }
 
 /**
@@ -97,10 +112,11 @@ export async function registerTurnAlertRoutes(app: FastifyInstance, kit: AuthKit
       const body = parseBody(RoomBody, req.body);
       const sub = subscriptionOf(body);
       const replaces = body.replaces === undefined ? null : replacedHash(body.replaces);
-      const result = await putSubscription(kit.pool, { sessionId: grant.sessionId, roomId, sub, vapidKey: offered(), replaces }, caps);
+      const result = await putSubscription(kit.pool, { sessionId: grant.sessionId, roomId, sub, vapidKey: offered(), replaces, order: body.order, gen: body.gen }, caps);
       if (result === "no_grant") throw new HttpError(403, "no_access");
       if (result === "room_full") throw new HttpError(409, "turn_alerts_full");
       if (result === "server_full") throw new HttpError(507, "turn_alerts_full");
+      if (typeof result === "object") throw olderEpoch(result);
       return reply.code(204).send();
     });
 
@@ -121,7 +137,9 @@ export async function registerTurnAlertRoutes(app: FastifyInstance, kit: AuthKit
       const session = await kit.auth.session(req, reply);
       if (session) {
         await charge(session.sessionId);
-        await deleteSubscription(kit.pool, session.sessionId, roomId);
+        const body = parseBody(DeleteBody, req.body);
+        const result = await deleteSubscription(kit.pool, { sessionId: session.sessionId, roomId, order: body.order });
+        if (typeof result === "object") throw olderEpoch(result);
       }
       return reply.code(204).send();
     });
