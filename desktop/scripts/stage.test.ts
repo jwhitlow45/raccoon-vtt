@@ -24,7 +24,7 @@ describe("what the stage leaves out", () => {
   }
 
   test("copies what the image's runtime holds, the lockfile and workspace file for a frozen install, and the supervisor", () => {
-    assert.deepEqual([...STAGED], ["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "server", "shared", "scripts", "db", "dist", "desktop/runtime", "desktop/contract.ts"]);
+    assert.deepEqual([...STAGED], ["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "server", "shared", "core", "scripts", "db", "dist", "desktop/runtime", "desktop/contract.ts"]);
   });
 
   test("copies a tree without its tests or the bundle's maps", () => {

@@ -91,6 +91,7 @@ on:
       - .github/pnpm/**
       - server/**
       - shared/**
+      - core/**
       - db/**
       - package.json
       - pnpm-lock.yaml

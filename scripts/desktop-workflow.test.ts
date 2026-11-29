@@ -576,7 +576,7 @@ describe("the branch run", () => {
     const push = on.split("\n  push:\n")[1]!;
     assert.match(push, /^ {4}branches: \["ci\/\*\*"\]\n {4}paths:\n/);
     assert.doesNotMatch(push, /tags:/);
-    assert.deepEqual([...push.matchAll(/^ {6}- (.+)$/gm)].map((m) => m[1]), ["desktop/**", ".github/workflows/desktop.yml", ".github/pnpm/**", "server/**", "shared/**", "db/**", "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml"]);
+    assert.deepEqual([...push.matchAll(/^ {6}- (.+)$/gm)].map((m) => m[1]), ["desktop/**", ".github/workflows/desktop.yml", ".github/pnpm/**", "server/**", "shared/**", "core/**", "db/**", "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml"]);
   });
 
   test("a run by hand takes a tag or a ref, and a call from another workflow a tag", () => {

@@ -48,6 +48,7 @@ FROM deps AS build
 COPY vite.config.ts ./
 COPY client ./client
 COPY shared ./shared
+COPY core ./core
 COPY public ./public
 # The DM guide and its screenshots, which the build bundles into the app's
 # /docs/dm-guide page (client/pages/DmGuide.tsx).
@@ -117,6 +118,7 @@ COPY --from=prod-deps /app/node_modules ./node_modules
 COPY package.json ./
 COPY server ./server
 COPY shared ./shared
+COPY core ./core
 COPY scripts ./scripts
 COPY db ./db
 COPY --from=build /app/dist ./dist

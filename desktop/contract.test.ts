@@ -115,7 +115,7 @@ test("the import check tells type imports from value imports", () => {
 
 test("code the image or the browser bundle ships imports desktop/ only as types", () => {
   const offenders: string[] = [];
-  for (const area of ["server", "shared", "scripts", "db", "client"]) {
+  for (const area of ["server", "shared", "core", "scripts", "db", "client"]) {
     for (const file of readdirSync(new URL(`${area}/`, root), { recursive: true }) as string[]) {
       // Tests never ship: .dockerignore leaves them out, and Vite bundles only what the app imports.
       if (!/\.tsx?$/.test(file) || /\.(?:test|itest|e2e)\.tsx?$/.test(file) || file.split(/[\\/]/).includes("node_modules")) continue;

@@ -20,7 +20,7 @@ import { RESOURCES, SUPERVISOR_ENTRY } from "../contract.ts";
  *
  * It holds what the image's runtime stage holds (Dockerfile): package.json,
  * the lockfile and pnpm-workspace.yaml (whose overrides a frozen install
- * needs), server/, shared/, scripts/, db/ and dist/, plus the supervisor
+ * needs), server/, shared/, core/, scripts/, db/ and dist/, plus the supervisor
  * (desktop/runtime/ and desktop/contract.ts). Tests, source maps and what
  * .dockerignore keeps out of the image stay out. Then `pnpm install --prod`
  * there with the hoisted linker: a plain node_modules tree, with no
@@ -31,7 +31,7 @@ import { RESOURCES, SUPERVISOR_ENTRY } from "../contract.ts";
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 
 /** What is copied, from the repository's root. */
-export const STAGED = ["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "server", "shared", "scripts", "db", "dist", "desktop/runtime", "desktop/contract.ts"] as const;
+export const STAGED = ["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "server", "shared", "core", "scripts", "db", "dist", "desktop/runtime", "desktop/contract.ts"] as const;
 
 /** Written into the folder it makes, so a later run only ever empties a folder this script made. */
 export const MARKER = ".raccoonvtt-stage";

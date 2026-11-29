@@ -35,8 +35,9 @@ dist
 # desktop/contract.ts, which Node erases before it runs.
 desktop
 
-# Tests never run in the image, and the runtime stage copies server/ and
-# shared/ whole, so leaving them out here keeps them out of production.
+# Tests never run in the image, and the runtime stage copies server/,
+# shared/ and core/ whole, so leaving them out here keeps them out of
+# production.
 **/*.test.ts
 **/*.itest.ts
 e2e
