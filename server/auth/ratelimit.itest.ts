@@ -47,6 +47,30 @@ describe("request limits", () => {
     assert.equal((await player.get(`/api/rooms/${roomId}/me`)).statusCode, 200);
   });
 
+  test("the limiter's refusal is a 429 with a bare code and Retry-After on every scope, the asset routes' and the display's included", async () => {
+    const asset = "11111111-1111-4111-8111-111111111111";
+    const routes: Array<{ name: string; method: "GET" | "PUT"; url: string; headers: Record<string, string> }> = [
+      { name: "an asset read", method: "GET", url: `/api/assets/${asset}/full`, headers: {} },
+      { name: "an upload", method: "PUT", url: "/api/rooms/ABCD-EFGH/assets?kind=token", headers: { "content-type": "image/png" } },
+      { name: "the display's media", method: "GET", url: `/api/rooms/ABCD-EFGH/display/assets/${asset}/full`, headers: {} },
+      { name: "a room read", method: "GET", url: "/api/rooms/ABCD-EFGH", headers: {} },
+    ];
+    const problems: string[] = [];
+    for (const route of routes) {
+      // One address with no session, so the IP's 120 a minute is what runs out.
+      const remoteAddress = randomIp();
+      let refused: Awaited<ReturnType<typeof t.app.inject>> | undefined;
+      for (let i = 0; i < 125 && !refused; i++) {
+        const res = await t.app.inject({ method: route.method, url: route.url, remoteAddress, headers: { "sec-fetch-site": "same-origin", ...route.headers }, ...(route.method === "PUT" ? { payload: "x" } : {}) });
+        if (res.statusCode === 429) refused = res;
+      }
+      if (!refused) problems.push(`${route.name} is not limited within 125 requests`);
+      else if (refused.body !== JSON.stringify({ error: "rate_limited" }) || !/^\d+$/.test(String(refused.headers["retry-after"]))) problems.push(`${route.name}: ${refused.statusCode} ${refused.body}`);
+    }
+    // Every route is checked before any fails, so one broken scope does not hide another.
+    assert.deepEqual(problems, []);
+  });
+
   test("a percent-encoded path is limited like the route it reaches", async () => {
     const anonymous = t.client();
     let ok = 0;

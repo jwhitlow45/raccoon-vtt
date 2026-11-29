@@ -6,7 +6,8 @@ import { after, before, describe, test } from "node:test";
 import pg from "pg";
 import type { FastifyInstance } from "fastify";
 import { buildApp } from "./app.ts";
-import { HttpError } from "./auth/http.ts";
+import { accessErrors, HttpError } from "./auth/http.ts";
+import { errorHandler as assetErrors } from "./http/assets.ts";
 import { loadConfig } from "./config.ts";
 
 describe("unexpected errors", () => {
@@ -60,6 +61,25 @@ describe("the error handler's answers", () => {
     throws("syntax-no-status", () => new SyntaxError("Unexpected token in the secret"));
     throws("syntax-coded", () => Object.assign(new SyntaxError("Unexpected token in the secret"), { statusCode: 400, code: "ERR_X" }));
     throws("http-error", () => new HttpError(409, "room_full"));
+    throws("fst-404", () => Object.assign(new Error("a route the secret way"), { statusCode: 404, code: "FST_ERR_NOT_FOUND" }));
+    // The scopes' own handlers hand what they do not answer to the app's, so a thrown value that is no Error must not slip out as a 200 payload.
+    for (const [name, handler] of [["access", accessErrors], ["asset", assetErrors]] as const) {
+      void app.register(async (scope) => {
+        scope.setErrorHandler(handler as typeof accessErrors);
+        scope.get(`/scoped/${name}/null`, async () => {
+          throw null;
+        });
+        scope.get(`/scoped/${name}/object`, async () => {
+          throw { statusCode: 404, message: "the secret in a thrown object" };
+        });
+        scope.get(`/scoped/${name}/limit`, async () => {
+          throw new HttpError(429, "rate_limited", { retryAfter: 7 });
+        });
+        scope.get(`/scoped/${name}/error`, async () => {
+          throw new Error("the secret in an error");
+        });
+      });
+    }
     app.get("/throws/fst-413", async () => {
       throw Object.assign(new Error("a body of the secret size"), { statusCode: 413, code: "FST_ERR_CTP_BODY_TOO_LARGE" });
     });
@@ -112,6 +132,36 @@ describe("the error handler's answers", () => {
     assert.equal(big.statusCode, 413);
     assert.deepEqual(big.json(), { error: "too_large" });
     assert.doesNotMatch(big.body, /secret/);
+  });
+
+  test("a client error Fastify raised for a missing route is a 404 with its own bare code", async () => {
+    const res = await get("/throws/fst-404");
+    assert.equal(res.statusCode, 404);
+    assert.deepEqual(res.json(), { error: "not_found" });
+    assert.doesNotMatch(res.body, /secret/);
+  });
+
+  test("a path parameter past Fastify's length limit is a 414 with a bare code and the security headers", async () => {
+    const res = await get(`/api/rooms/${"a".repeat(300)}`);
+    assert.equal(res.statusCode, 414);
+    assert.deepEqual(res.json(), { error: "bad_request" });
+    assert.match(String(res.headers["content-security-policy"]), /default-src 'self'/);
+    assert.doesNotMatch(res.body, /aaaa/);
+  });
+
+  test("a scope's handler passes on what it does not answer: null and objects are a 500, a typed refusal keeps its answer", async () => {
+    for (const name of ["access", "asset"]) {
+      for (const kind of ["null", "object", "error"]) {
+        const res = await get(`/scoped/${name}/${kind}`);
+        assert.equal(res.statusCode, 500, `${name} ${kind}`);
+        assert.deepEqual(res.json(), { error: "internal" }, `${name} ${kind}`);
+        assert.doesNotMatch(res.body, /secret/, `${name} ${kind}`);
+      }
+      const limited = await get(`/scoped/${name}/limit`);
+      assert.equal(limited.statusCode, 429, name);
+      assert.deepEqual(limited.json(), { error: "rate_limited" }, name);
+      assert.equal(limited.headers["retry-after"], "7", name);
+    }
   });
 
   test("a bad JSON body is a 400 with a bare code, not the parser's words", async () => {
