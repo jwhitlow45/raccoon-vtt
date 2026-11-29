@@ -528,6 +528,11 @@ Where the build went its own way, by lane, with the decision that settled each, 
 - **Every room open PUTs** (D-261129-511). The skip and its time are gone. The row's gen stays in the room's record, so an enrollment under a new gen PUTs every listed room.
 - **The server charges by what a PUT does** (D-261129-510). Inside its transaction, a room PUT that stores a new row, endpoint, keys or key, moves the endpoint from another session, renews this session's rows under `replaces`, or starts a new store epoch takes the bucket of 30 an hour, as DELETEs, renewals and refused calls do. One that changes nothing past raising the row's order or gen takes a bucket of 300 an hour of its own, so reloads never spend the calls that turning alerts on needs, and repeats stay bounded. The 429 still reads "The server is busy. Try again in a few minutes." on the switch.
 
+**Review round 14.** Round 13's charge checked out a second pooled connection while the PUT's transaction held one and the turn alerts lock, so ten PUTs at once could hold every connection of the pool, each waiting on the lock or the pool (TA-B-OPUS-28, TURNALERTB-SOL-18, SEC-09).
+
+- **The charge runs on the PUT's own transaction** (D-261129-520). A 429 rolls the PUT back whole, with nothing charged. A refusal after the charge, no current grant or a full room or server, keeps its charge: the PUT's writes go back to a savepoint, and the commit keeps the charge. The DELETE and the renewal charge on the pool before their transactions begin.
+- **Every transaction in server/push/store.ts waits 2 s at most for its connection.** One that gets none answers `503 busy` with a Retry-After of 2 s, which the page tries again as any failed PUT or DELETE.
+
 **Lane D, operations and docs.**
 
 - **Squid.** `push_hosts` is its own `dstdomain` ACL with its own `http_access allow strict_port push_hosts` line after the strict hosts line, so removing the push services never touches the searches' list. docker/squid.conf parses under the pinned squid image (`squid -k parse` reports no error).
