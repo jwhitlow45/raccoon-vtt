@@ -1,6 +1,7 @@
 {
   "defaultSeconds": 60,
   "seconds": {
+    "a11y": 200,
     "alignment": 562,
     "alignment-confirms": 58,
     "alignment-followups": 418,

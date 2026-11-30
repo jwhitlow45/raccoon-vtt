@@ -248,6 +248,12 @@ These jobs run on Ubuntu:
 - **e2e**, 14 shards at once: each shard installs, downloads the build,
   gets a postgres service container of its own and runs its share of
   `e2e/*.e2e.ts`, one file at a time, in Google Chrome.
+  One of them, `e2e/a11y.e2e.ts`, is the accessibility sweep: axe-core over
+  the room's surfaces as the DM and as a player, on a computer and a phone
+  and in the light theme and at 130%, with Tab walks. A violation its
+  `KNOWN` list does not excuse with a reason fails the shard, and
+  `a11y-violations.json` in the screenshot folder lists what it saw.
+  `A11Y_REPORT=1` lists without failing, on a laptop only.
 - **CI passed**: every other job's result, as one check (above).
 
 A push to a `ci/` branch whose merge base is `main`'s tip, and that

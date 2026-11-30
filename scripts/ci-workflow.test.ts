@@ -289,3 +289,22 @@ describe("the browser the e2e jobs run", () => {
     assert.equal(fonts(nightly), fonts(workflow), "the fonts step of the e2e job, word for word");
   });
 });
+
+describe("the accessibility sweep", () => {
+  const sweep = readFileSync(new URL("../e2e/a11y.e2e.ts", import.meta.url), "utf8");
+  const durations = JSON.parse(readFileSync(new URL("../e2e/durations.json", import.meta.url), "utf8")) as { seconds: Record<string, number> };
+
+  test("runs in the e2e shards, which take every e2e file, unless the push changes only docs", () => {
+    const run = jobBlock("e2e").split("\n").find((l) => l.includes("run: node scripts/e2e-shard.ts"));
+    assert.ok(run, "the e2e job runs the shard script");
+    assert.match(run, /needs\.build\.outputs\.docs-only == 'true' && '--only guide' \|\| ''/, "only a docs-only push narrows the files");
+    assert.equal(run.includes("--only a11y"), false);
+  });
+
+  test("is skipped nowhere and fails in CI, and has a time in the shard plan", () => {
+    assert.equal(/skip:/.test(sweep), false, "no skip option");
+    assert.equal(/process\.env\.CI\s*\?/.test(sweep), false, "no choice made by CI");
+    assert.match(sweep, /const REPORT_ONLY = process\.env\.A11Y_REPORT === "1" && !process\.env\.CI;/, "report-only never holds in CI");
+    assert.ok(Number.isFinite(durations.seconds.a11y), "e2e/durations.json holds the file's time");
+  });
+});

@@ -24,17 +24,15 @@ import { barControl, ConsoleWatch, openSideTab, OpSocket, pagePoint, Shots, Sock
  * and saved, with each walk's stops, as a11y-violations.json in the
  * screenshot directory. The run fails on any violation KNOWN does not name
  * with its reason, so a fixed rule stays fixed, and a drawn page first
- * proves each check finds what it looks for. As opportunity-bench is, it
- * is skipped when CI is set, so a lane runs it on demand and a local full
- * run (`pnpm test:e2e`) runs it too. `A11Y_REPORT=1` lists every
- * violation without failing, for a sweep of new surfaces.
+ * proves each check finds what it looks for. It runs in the CI shards
+ * with the other e2e files. `A11Y_REPORT=1` lists every violation without
+ * failing, for a sweep of new surfaces, and does nothing when CI is set.
  */
 
 const PORT = Number(process.env.E2E_PORT ?? 3100);
 const DATABASE_URL = process.env.DATABASE_URL ?? "postgres://raccoon:raccoon@localhost:5434/raccoon";
 const SHOT_DIR = process.env.E2E_SCREENSHOT_DIR ?? "test-results/e2e-screenshots";
-const SKIP = process.env.CI ? "the accessibility sweep is skipped when CI is set" : false;
-const REPORT_ONLY = process.env.A11Y_REPORT === "1";
+const REPORT_ONLY = process.env.A11Y_REPORT === "1" && !process.env.CI;
 /** While fixing one: `A11Y_ONLY=<pattern>` opens and scans only the surfaces whose names match. */
 const ONLY = process.env.A11Y_ONLY ? new RegExp(process.env.A11Y_ONLY) : null;
 
@@ -50,65 +48,46 @@ type Size = (typeof SIZES)[number];
 
 /**
  * Violations left in place, each with why: a false positive says what axe
- * misreads, a choice says where it was made, and the rest wait for a
- * follow-up of their own. `surface` narrows an entry to the surfaces it
- * was seen on, and `node` to the nodes whose selector or words match.
+ * misreads, and a choice says where it was made. `surface` narrows an
+ * entry to the surfaces it was seen on, and `node` to the nodes whose
+ * selector or words match. Every other violation, of any impact, fails
+ * the run, in CI too: the serious and critical ones, and the rules fixed
+ * once (label in name, one main landmark, heading order, no repeated
+ * landmark) have no entry but the few below that say why.
  */
-const KNOWN: { rule: string; surface?: RegExp; node?: RegExp; reason: string }[] = [
+const KNOWN: { rule: string; surface?: RegExp; node?: RegExp; kind: "false positive" | "choice"; reason: string }[] = [
   {
     rule: "meta-viewport",
     surface: /^(dm|player) /,
+    kind: "choice",
     reason: "A choice (docs/design/design.md, pointer events): the room stops the page's own zoom, since a pinch zooms the map, and This device's Interface size scales the rest up to 130%. Home and the join page still zoom.",
   },
   {
-    rule: "region",
+    rule: "label-content-name-mismatch",
     surface: /^(dm|player) /,
-    node: /touch-action: none|role=img> named "Map"|role=toolbar> named "[A-Za-z ]+ options"/,
-    reason: "Follow-up: the map, its focus target and the tool options that float on it stand outside every landmark, since the room has no main. The top bar must stay the banner, so the fix is a main around the map's own layers.",
-  },
-  {
-    rule: "heading-order",
-    surface: /^(dm|player) 1440x900: /,
-    reason: "Follow-up: the side panel names a panel by its tab, not a heading, so the panel's h3 sections follow the room's h1. A phone's sheet header is the h2 there.",
+    node: /named "(?<who>[A-Z][a-z]+)[:,.][^"]*Show it on the map[^"]*" showing "[A-Z][a-z]?\k<who>/,
+    kind: "false positive",
+    reason: "axe's strict reading: a party or tracker row shows the portrait's initials, the name and its numbers in cells, and axe wants all of that, run together, in its name. The name starts with the character's name, which is what a speaker says, and then gives HP, AC and what a tap does.",
   },
   {
     rule: "label-content-name-mismatch",
     surface: /^(dm|player) /,
-    node: new RegExp(
-      [
-        // The Dice panel's modes: Adv, Dis and Secret, which is Hide from players for the DM and Only the DM sees it for a player.
-        'named "(Advantage|Disadvantage|Hide from players|Only the DM sees it)" showing "(Adv|Dis|Secret)"',
-        // A roll's button by its ability's abbreviation: STR d20 for Strength save, and Initiative +2.
-        'named "(Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) (save|check)" showing "(STR|DEX|CON|INT|WIS|CHA) ',
-        'named "Initiative" showing "Initiative [+−-]?\\d',
-        // A fold named by its group's name, which shows its summary after it.
-        'named "by [^:"]+: (?<fold>[^"]+)" showing "\\k<fold>[^"]',
-        // A key hint after the words, or alone: Search ⌘K, and Esc for Close search.
-        'named "Search" showing "Search(⌘K|Ctrl ?K)"|named "Close search" showing "Esc"',
-        // A party or tracker row, which shows the portrait's initials before the name.
-        'named "(?<who>[A-Z][a-z]+)[:,.][^"]*Show it on the map[^"]*" showing "[A-Z][a-z]?\\k<who>',
-        // A tray's roll line, which shows the dice and the total.
-        'named "Show this roll in Recent rolls" showing "[0-9]',
-      ].join("|"),
-    ),
-    reason: "Follow-up F1, one class: a name that does not start with the words shown, which speech input users say to press it. Adv, Dis and Secret, STR d20 for Strength save, Initiative +2, a fold's summary after its name, a key hint, a row's portrait initials and a roll line's dice.",
-  },
-  {
-    rule: "label-content-name-mismatch",
-    surface: /^(visitor|dm) [0-9x]+: home( with a room)?$/,
-    node: /named "Suggest another password" showing "New"/,
-    reason: "Follow-up F1 too: Home's New beside the player password is named Suggest another password, which a speech input user cannot say as New. The name is held in three places and controls.golden.json, so it moves with the class.",
+    node: /named "by [^:"]+: (?<fold>[^"]+)" showing "\k<fold>[^"]/,
+    kind: "choice",
+    reason: "A fold's name is its group's name and never changes as it folds (components/Panel.tsx Group), so a name the tests, a screen reader and a speech input user all know stays the one to say. The summary it shows folded (All shown, One floor) describes it, as aria-describedby, and is not a label.",
   },
   {
     rule: "label-title-only",
     surface: /: Room settings$/,
     node: /Feet per square/,
+    kind: "false positive",
     reason: "False positive: Room settings scrolls this row below its panel's edge, and axe reads a label cut off by a scroll box as not shown. The field is named by its setting's words, which show once it is scrolled to.",
   },
   {
     rule: "scrollable-region-focusable",
     surface: /: search$/,
     node: /holding a listbox its combobox drives/,
+    kind: "false positive",
     reason: "False positive: the results are a listbox the search field drives as a combobox with aria-activedescendant, so the arrow keys move through them and scroll the active row into view.",
   },
 ];
@@ -641,7 +620,7 @@ async function sweepRoom(page: Page, role: "dm" | "player", size: Size): Promise
     await press(page.getByRole("button", { name: /^Volume on this device/ }).first(), phone);
     await page.getByRole("dialog", { name: "Volume" }).or(page.getByRole("slider")).filter({ visible: true }).first().waitFor();
   }, reset);
-  for (const [tool, options] of [["Ruler", "Ruler options"], ["Area", "Area options"], ...(role === "dm" ? [["Fog", "Fog options"]] : [])] as const) {
+  for (const [tool, options] of [["Ruler", "Ruler options"], ["Area", "Area options"], ...(role === "dm" ? [["Fog", "Fog options"]] : []), ...(role === "dm" && !phone ? [["Trap", "Trap options"]] : [])] as const) {
     await surface(page, at(`${tool} options`), async () => {
       await press(page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: tool, exact: true }).first(), phone);
       await page.getByRole("toolbar", { name: options }).waitFor();
@@ -701,7 +680,36 @@ async function sweepRoom(page: Page, role: "dm" | "player", size: Size): Promise
   await endFight();
 }
 
-describe("the accessibility sweep", { skip: SKIP, timeout: 1_400_000 }, () => {
+/** The looks the room takes besides its first: the light theme, and the interface at 130%, the largest size a room allows. */
+const LOOKS = {
+  light: { key: "rvtt.theme", value: "light" },
+  "130%": { key: "rvtt.uiScale", value: "1.3" },
+} as const;
+
+/**
+ * The room again in another look, over what a look can break: colors that
+ * must still read (axe's color-contrast) and names and landmarks that
+ * hold as the layout moves. The board, the panels most used, a token's
+ * bar and This device, each a few seconds, since the full sweep above
+ * already walked every surface in the first look.
+ */
+async function sweepLook(context: BrowserContext, page: Page, role: "dm" | "player", size: Size, look: keyof typeof LOOKS): Promise<void> {
+  const phone = size.phone;
+  const at = (s: string) => `${role} ${size.name} ${look}: ${s}`;
+  const reset = () => (async () => {
+    await escapeAll(page);
+    await closeSheets(page, phone);
+  })();
+  await context.addInitScript(([key, value]) => localStorage.setItem(key!, value!), [LOOKS[look].key, LOOKS[look].value]);
+  await openRoom(page);
+  await surface(page, at("board"), async () => undefined, undefined, "page");
+  for (const title of ["Dice", "Initiative", "Characters", "Log"]) await surface(page, at(`${title} panel`), () => openPanel(page, title, phone), reset);
+  if (role === "dm") await surface(page, at("Scenes panel, every group open"), async () => unfoldAll(await openPanel(page, "Scenes", phone), phone), reset);
+  await surface(page, at("Thorn's bar"), () => selectToken(page, "Thorn", run.thorn, phone));
+  await surface(page, at("This device"), async () => unfoldAll(await menuPage(page, "This device", phone), phone), reset);
+}
+
+describe("the accessibility sweep", { timeout: 1_400_000 }, () => {
   let dmHome: { context: BrowserContext; page: Page };
 
   before(async () => {
@@ -764,7 +772,7 @@ describe("the accessibility sweep", { skip: SKIP, timeout: 1_400_000 }, () => {
 
       // Two nodes at one selector, the first exempt by its words: the second is judged by its own and stays unknown.
       seen = new Map();
-      const exempt = [{ rule: "drawn-rule", node: /named "Exempt"/, reason: "the drawn exemption" }];
+      const exempt = [{ rule: "drawn-rule", node: /named "Exempt"/, kind: "choice" as const, reason: "the drawn exemption" }];
       record("drawn-rule", "minor", "drawn", { target: "div > button", html: '<button> named "Exempt"' }, "drawn: page");
       record("drawn-rule", "minor", "drawn", { target: "div > button", html: '<button> named "Other"' }, "drawn: page");
       const judged = [...(seen.get("drawn-rule")?.nodes.values() ?? [])].map((n) => [n.html, knownFor("drawn-rule", n, exempt) !== undefined]);
@@ -772,20 +780,19 @@ describe("the accessibility sweep", { skip: SKIP, timeout: 1_400_000 }, () => {
 
       // Each KNOWN entry holds only on the surfaces and nodes its reason names: what the sweep sees there stays known, and the same rule elsewhere does not.
       const cases: [rule: string, surface: string, html: string, known: boolean][] = [
-        ["heading-order", "dm 1440x900: Initiative panel", '<h3> showing "New fight"', true],
-        ["heading-order", "visitor 1440x900: DM guide", '<h3> showing "Quick start"', false],
-        ["label-content-name-mismatch", "dm 1440x900: Dice panel", '<button> named "Advantage" showing "Adv"', true],
-        ["label-content-name-mismatch", "player 1440x900: Dice panel", '<button> named "Strength save" showing "STR d20"', true],
-        ["label-content-name-mismatch", "player 390x844: dice tray", '<button> named "Only the DM sees it" showing "Secret"', true],
+        // The fixed rules have no entry, so what they flag again is unknown, and only a row's initials and numbers are excused.
+        ["heading-order", "dm 1440x900: Initiative panel", '<h3> showing "New fight"', false],
+        ["region", "player 390x844: board", '<div role=img> named "Map" showing ""', false],
+        ["label-content-name-mismatch", "dm 1440x900: Dice panel", '<button> named "Advantage" showing "Adv"', false],
+        ["label-content-name-mismatch", "player 1440x900: Dice panel", '<button> named "Strength save" showing "STR d20"', false],
         ["label-content-name-mismatch", "dm 390x844: This device", '<button> named "by _r_1a_: Theme" showing "ThemeDark"', true],
-        ["label-content-name-mismatch", "dm 1440x900: board", '<button> named "Search" showing "Search⌘K"', true],
-        ["label-content-name-mismatch", "dm 1440x900: Initiative in a fight", '<button> named "Snag, acting now. Show it on the map with its actions" showing "SnSnag15, HP 7/7"', true],
-        ["label-content-name-mismatch", "visitor 390x844: home", '<button> named "Suggest another password" showing "New"', true],
-        ["label-content-name-mismatch", "dm 1440x900: Dice panel", '<button> named "Roll" showing "Throw"', false],
         ["label-content-name-mismatch", "dm 390x844: This device", '<button> named "by _r_1a_: Theme" showing "Sound"', false],
-        ["label-content-name-mismatch", "visitor 390x844: Docs", '<button> named "Advantage" showing "Adv"', false],
-        ["region", "player 390x844: board", '<div role=img> named "Map" showing ""', true],
-        ["region", "visitor 390x844: home", '<div> showing "" <div style="touch-action: none;">', false],
+        ["label-content-name-mismatch", "visitor 390x844: home", '<button> named "Suggest another password" showing "New"', false],
+        ["label-content-name-mismatch", "dm 1440x900: Initiative in a fight", '<button> named "Snag, acting now. Show it on the map with its actions" showing "SnSnag15, HP 7/7"', true],
+        ["label-content-name-mismatch", "player 390x844: Initiative in a fight", '<button> named "Thorn, acting now. Show it on the map with its actions" showing "ThThorn15, HP 24/24"', true],
+        ["label-content-name-mismatch", "dm 1440x900: Initiative in a fight", '<button> named "Snag, acting now. Show it on the map with its actions" showing "Snag"', false],
+        ["label-content-name-mismatch", "visitor 390x844: Docs", '<button> named "Thorn. Show it on the map" showing "ThThorn"', false],
+        ["label-content-name-mismatch", "dm 1440x900: Dice panel", '<button> named "Roll" showing "Throw"', false],
         ["scrollable-region-focusable", "dm 1440x900: search", '<div> showing "Dice" holding a listbox its combobox drives', true],
         ["scrollable-region-focusable", "dm 1440x900: search", '<div> showing "Dice" <div style="overflow-y: auto">', false],
         ["label-title-only", "dm 1440x900: Room settings", '<input> named "by _r_5e_: Feet per square" showing ""', true],
@@ -910,7 +917,18 @@ describe("the accessibility sweep", { skip: SKIP, timeout: 1_400_000 }, () => {
     }
   });
 
-  test("5. every violation is known, with its reason, every surface was reached, and no page logged an error", () => {
+  for (const [role, size, look] of [["dm", SIZES[0], "light"], ["dm", SIZES[1], "130%"], ["player", SIZES[1], "light"], ["player", SIZES[0], "130%"]] as const) {
+    test(`5. the ${role === "dm" ? "DM's" : "player's"} room at ${size.name} in the ${look === "light" ? "light theme" : "130% interface size"}`, async () => {
+      const { context, page } = await newPage(size, role === "dm" ? run.dmState : run.patState, role === "dm" ? undefined : patSocket);
+      try {
+        await sweepLook(context, page, role, size, look);
+      } finally {
+        await context.close();
+      }
+    });
+  }
+
+  test("6. every violation is known, with its reason, every surface was reached, and no page logged an error", () => {
     const out: Record<string, unknown> = {};
     const unknown: string[] = [];
     const used = new Set<(typeof KNOWN)[number]>();
