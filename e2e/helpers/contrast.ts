@@ -186,14 +186,16 @@ type Win = { innerWidth: number; innerHeight: number; getComputedStyle(el: El): 
 /**
  * The page side. A plain function given to evaluate, so it names nothing
  * from this module: the board is the map's canvas or the map's column,
- * the parent of the map's focus target (pages/Room.tsx).
+ * the parent of the main that holds the map's focus target (pages/Room.tsx).
  */
 function readSamples(rootArg: unknown, opts: { halo: string; ringOnly: boolean }): { samples: Sample[]; excluded: Record<string, number>; page: string } {
   const root = rootArg as El;
   const doc = root.ownerDocument;
   const win = doc.defaultView!;
   const css = (el: El) => win.getComputedStyle(el);
-  const mapColumn = doc.querySelector('[role="img"][aria-label="Map"][data-rvtt-ring]')?.parentElement ?? null;
+  // The focus target stands in the room's main, which has no box: the map's column is the main's parent.
+  const focusTarget = doc.querySelector('[role="img"][aria-label="Map"][data-rvtt-ring]');
+  const mapColumn = (focusTarget?.closest("main") ?? focusTarget)?.parentElement ?? null;
   const excluded: Record<string, number> = {};
   const exclude = (why: string) => (excluded[why] = (excluded[why] ?? 0) + 1);
   const samples: Sample[] = [];
