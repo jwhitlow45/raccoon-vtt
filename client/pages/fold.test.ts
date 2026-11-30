@@ -2,7 +2,7 @@ import "../lib/testing/touchDevice.ts";
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { DEFAULT_CHROME } from "../canvas/barDock.ts";
-import { alertsSummary, dockFits, drawsPaneRow, foldsUnderSheet, paneDockFits, rollsLineSays, sideSheetRoom, summaryFor, type ColumnAlert } from "./fold.ts";
+import { alertsSummary, dockRegionName, dockFits, drawsPaneRow, foldsUnderSheet, paneDockFits, rollsLineSays, sideSheetRoom, summaryFor, type ColumnAlert } from "./fold.ts";
 
 describe("foldsUnderSheet", () => {
   test("a phone in portrait folds while a sheet is open", () => {
@@ -280,5 +280,14 @@ describe("drawsPaneRow, the flag Room reads (docs/design/design-v1-look-pass-2.m
     assert.equal(drawsPaneRow({ ...base, waiting: false }), false);
     assert.equal(drawsPaneRow({ ...base, paneLane: "beside" }), false);
     assert.equal(drawsPaneRow({ ...base, paneLane: null, barLane: "summary" }), false, "the window's row is not the pane's");
+  });
+});
+
+describe("dockRegionName", () => {
+  test("names what the dock row holds, and nothing for an empty row", () => {
+    assert.equal(dockRegionName(true, true), "Token bar and alerts");
+    assert.equal(dockRegionName(true, false), "Token bar");
+    assert.equal(dockRegionName(false, true), "Alerts");
+    assert.equal(dockRegionName(false, false), null);
   });
 });

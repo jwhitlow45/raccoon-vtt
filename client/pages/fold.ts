@@ -444,3 +444,14 @@ function focusTarget(el: HTMLElement): HTMLElement | null {
   if (el.tabIndex >= 0 || el.hasAttribute("tabindex") || el instanceof HTMLButtonElement) return el;
   return el.querySelector<HTMLElement>("button:not([disabled]), [tabindex], input, select, textarea, a[href]");
 }
+
+/**
+ * The name of the dock row's region: what the row holds, the token's bar, the
+ * fight's alerts or both. Null for an empty row, which is no landmark. The row
+ * stands over an open sheet, outside its dialog, so it needs a landmark of its
+ * own.
+ */
+export function dockRegionName(hasBar: boolean, hasAlerts: boolean): string | null {
+  if (hasBar && hasAlerts) return "Token bar and alerts";
+  return hasBar ? "Token bar" : hasAlerts ? "Alerts" : null;
+}

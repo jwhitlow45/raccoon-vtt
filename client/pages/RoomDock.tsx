@@ -11,7 +11,7 @@ import { useKeyboardView } from "../lib/keyboardInset.ts";
 import { GRAB_ATTR, GRAB_STYLE, SWIPE_REST_EVENT, SWIPING_ATTR } from "../lib/sheetSwipe.ts";
 import { theme } from "../lib/theme.ts";
 import { useScoped } from "../state/scope.ts";
-import { alertsSummary, DOCK_PX, dockSlot, rollsLineSays, useFoldUnderPane, type AlertsSummary, type SummaryHides } from "./fold.ts";
+import { alertsSummary, DOCK_PX, dockRegionName, dockSlot, rollsLineSays, useFoldUnderPane, type AlertsSummary, type SummaryHides } from "./fold.ts";
 import { inModal, useModalSlot } from "./modalSlot.tsx";
 
 /*
@@ -78,13 +78,14 @@ export function DockRow(props: {
   const bar = useStore(useScoped(dockSlot), (s) => s.bar);
   const keyboard = sheetKeyboard(useKeyboardView(), props.zoom);
   const { summary, actions } = props;
+  const region = dockRegionName(bar !== null, summary !== null);
   return (
     <div
       ref={props.ref}
       data-rvtt-dock=""
-      // Over an open sheet, outside its dialog, so what it holds needs a landmark of its own, named by what it holds.
-      role={bar || summary ? "region" : undefined}
-      aria-label={bar || summary ? (bar && summary ? "Token bar and alerts" : bar ? "Token bar" : "Alerts") : undefined}
+      // Over an open sheet, outside its dialog, so what it holds needs a landmark of its own.
+      role={region ? "region" : undefined}
+      aria-label={region ?? undefined}
       {...smallUi(props.zoom)}
       style={{
         ...chromeZoom(props.zoom),
