@@ -147,6 +147,7 @@ export function askRefusal(err: unknown): AskRefusal {
     case "asked_recently":
       return refused(`The DM said no a few minutes ago. Ask again in ${minutes(err.retryAfterMs)}.`);
     case "rate_limited":
+      // "From here" is true: the ask's limits count this address in the room and this address everywhere (SlowLimits.asks), never the room's total.
       return refused(`Too many requests from here. Try again in ${minutes(err.retryAfterMs)}.`);
     case "busy":
       return refused("The server is busy. Try again in a moment.");

@@ -4,6 +4,16 @@ import { ApiError } from "../lib/api.ts";
 import { theme } from "../lib/theme.ts";
 import { claimRefusal, dmChoices } from "./claimRefusal.ts";
 
+describe("the words for a limit on claims", () => {
+  test("a 429 names no address, since the room's hourly count of joins and claims refuses it too", () => {
+    for (const kind of ["dm", "invite"] as const) {
+      const phase = claimRefusal(kind, new ApiError(429, "x", "rate_limited", null)).phase;
+      assert.ok(phase.kind === "error");
+      assert.equal(phase.message, "Too many tries. Wait a few minutes and open the link again.");
+    }
+  });
+});
+
 describe("a refused DM link or invite", () => {
   const removed = new ApiError(409, "That member was removed.", "member_removed", null);
 

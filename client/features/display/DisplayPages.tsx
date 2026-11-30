@@ -34,6 +34,7 @@ export function codeErrorText(err: unknown): string {
   if (!(err instanceof ApiError)) return "Something went wrong. Try again.";
   if (err.code === "displays_full") return "This room has 4 table displays. Sign one out first.";
   if (err.code === "bad_code") return "That code did not work. It may be mistyped, used already, or more than 10 minutes old. Ask the DM for a new one.";
+  // "From here" is true: the code limit counts wrong codes per address only (SlowLimits.displayCodeFailures).
   if (err.status === 429) return "Too many wrong codes from here. Wait a few minutes and try again.";
   return err.message;
 }

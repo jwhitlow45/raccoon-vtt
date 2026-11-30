@@ -2,11 +2,12 @@ import "../components/testing/register.ts";
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { CSSProperties, ReactElement, ReactNode } from "react";
+import { ApiError } from "../lib/api.ts";
 import { forgetRoom, readKnownRooms, type KnownRoom, type RoomStanding } from "../lib/knownRooms.ts";
 
 const { Children, createElement, isValidElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
-const { ForgetRoomDialog, KnownRoomRow, knownRoomFacts } = await import("./Home.tsx");
+const { ForgetRoomDialog, KnownRoomRow, createErrorMessage, knownRoomFacts } = await import("./Home.tsx");
 const { Button } = await import("../components/Button.tsx");
 const { Dialog } = await import("../components/Dialog.tsx");
 
@@ -95,4 +96,12 @@ test("dialog bodies reserve classic scrollbar space only when requested", () => 
     if (elementBefore) Object.defineProperty(globalThis, "HTMLElement", elementBefore);
     else Reflect.deleteProperty(globalThis, "HTMLElement");
   }
+});
+
+describe("the words for a refused room creation", () => {
+  test("a 429 names no address, since the site's daily room count refuses it too", () => {
+    const words = createErrorMessage(new ApiError(429, "x", "rate_limited", null));
+    assert.equal(words, "Too many rooms were created today. Try again tomorrow.");
+    assert.doesNotMatch(words, /from here/);
+  });
 });

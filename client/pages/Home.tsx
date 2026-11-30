@@ -329,9 +329,9 @@ function JoinCard() {
   );
 }
 
-function createErrorMessage(err: unknown): string {
+export function createErrorMessage(err: unknown): string {
   if (!(err instanceof ApiError)) return "Something went wrong. Try again.";
-  if (err.status === 429) return "Too many rooms were created from here today. Try again tomorrow.";
+  if (err.status === 429) return "Too many rooms were created today. Try again tomorrow.";
   if (err.code === "weak_password") return weakPasswordText(err.detail.reason);
   if (err.code === "turnstile_failed") return "The human check did not pass. Try again.";
   if (err.code === "turnstile_unavailable") return "The human check is not answering. Try again in a minute.";
