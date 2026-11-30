@@ -2417,6 +2417,10 @@ While this sheet has focus, outside text fields. Separate key presses wait for t
   - In a fight, the tracker's and the party bar's condition chips show the same pictures as the map's chips, where a chip shows no number: exhaustion keeps its level, as "E2", and a counted effect such as Hex its letters and count. The turn timer wears a stopwatch, the turn card folds by the chevron before its title and closes by its x, and the time-up line and the line for an effect that ended start with the stopwatch or the effect's picture.
   - A token's panel reads "Hidden" with the eye struck through, its full words "Hidden from players" as the tag's tooltip and for a screen reader, and "Locked" with its padlock. New page, New encounter, New character and Add a companion start with a plus, and a character page's Delete with a trash can. The interface icons come from Lucide, credited on the About page.
   - Layout: The name sits just above or below its icon at every interface size, never wider than the screen.
+- A screen reader's landmark list reaches the room's map, as the page's main landmark, and the options of the tool in hand, as a region named "Tool options".
+- In the side panel on a computer, each panel opens with its name as a heading that only a screen reader reads, so the panel's sections follow it in heading order.
+- Buttons that show only a short label start their names with it, so speech input can say what is on screen: "Adv, Advantage", "Dis, Disadvantage", "Secret, Hide from players", the roll buttons ("STR +6, Strength save, proficient", "Initiative +2"), the top bar's "Search ⌘K" and "Esc, close search", and Home's "New, suggest another password".
+- The newest roll's line in the Dice panel is named by its total and dice, and a tap on it opens that roll in Recent rolls.
 - Respects the system's reduced-motion setting.
 - In a room, the browser tab reads `RaccoonVTT · <room name>`.
 - A click or tap outside a dialog closes it, except a handout or a picture from the Library.
