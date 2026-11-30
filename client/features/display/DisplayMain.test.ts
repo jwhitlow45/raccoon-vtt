@@ -17,6 +17,6 @@ describe("the table display's main landmark", () => {
     assert.equal(source.match(/<DisplayMain>/g)?.length, 1, "one landmark");
     assert.equal(source.includes("<main"), false, "no other main in the file");
     const inside = source.slice(source.indexOf("<DisplayMain>"), source.indexOf("</DisplayMain>"));
-    assert.ok(inside.includes("<MapStage") && inside.includes("<TopPills>"), "the map and the pills over it");
+    assert.ok(inside.includes("<MapStage") && inside.includes("<TopPills>") && inside.includes("<DisplayMenu"), "the map, the pills over it and the menu");
   });
 });

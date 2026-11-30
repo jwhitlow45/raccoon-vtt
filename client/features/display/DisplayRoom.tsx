@@ -309,42 +309,42 @@ function DisplayTable(props: { roomId: string; followDm(on: boolean): void }) {
             {showDate ? <DatePill /> : null}
           </TopPills>
         ) : null}
+        <DisplayBanner state={connection} />
+        <DisplaySoundCard />
+        {handout.current ? (
+          paging.state ? (
+            <HandoutPagesView key={showing} handout={handout.current} paging={paging} onTap={() => press(null)} onClose={handout.close} />
+          ) : (
+            <HandoutView handout={handout.current} onClose={handout.close} />
+          )
+        ) : null}
+        <XCardHost tapCloses card={xcard} />
+        {isoOffered ? <ViewVoice /> : null}
+        {menu.open ? (
+          <DisplayMenu
+            roomId={props.roomId}
+            menuRef={menu.ref}
+            mode={mode}
+            view={viewChoice}
+            showTurn={showTurn}
+            showDate={showDate}
+            onMode={(m) => {
+              setMode(m);
+              menu.touch();
+            }}
+            onTurn={(on) => {
+              setShowTurn(on);
+              menu.touch();
+            }}
+            onDate={(on) => {
+              setShowDate(on);
+              menu.touch();
+            }}
+            onTouch={menu.touch}
+            onClose={menu.hide}
+          />
+        ) : null}
       </DisplayMain>
-      <DisplayBanner state={connection} />
-      <DisplaySoundCard />
-      {handout.current ? (
-        paging.state ? (
-          <HandoutPagesView key={showing} handout={handout.current} paging={paging} onTap={() => press(null)} onClose={handout.close} />
-        ) : (
-          <HandoutView handout={handout.current} onClose={handout.close} />
-        )
-      ) : null}
-      <XCardHost tapCloses card={xcard} />
-      {isoOffered ? <ViewVoice /> : null}
-      {menu.open ? (
-        <DisplayMenu
-          roomId={props.roomId}
-          menuRef={menu.ref}
-          mode={mode}
-          view={viewChoice}
-          showTurn={showTurn}
-          showDate={showDate}
-          onMode={(m) => {
-            setMode(m);
-            menu.touch();
-          }}
-          onTurn={(on) => {
-            setShowTurn(on);
-            menu.touch();
-          }}
-          onDate={(on) => {
-            setShowDate(on);
-            menu.touch();
-          }}
-          onTouch={menu.touch}
-          onClose={menu.hide}
-        />
-      ) : null}
     </div>
   );
 }
