@@ -1,6 +1,7 @@
 import { ApiError, type MemberSummary } from "../lib/api.ts";
 import type { FragmentSecret } from "../lib/links.ts";
 import { theme } from "../lib/theme.ts";
+import { minutes } from "./joinChallenge.ts";
 
 /**
  * What the claim page shows once a DM link or a device invite was refused,
@@ -80,7 +81,7 @@ export function dmChoices(raw: unknown): MemberSummary[] {
 }
 
 function refusalMessage(kind: FragmentSecret["kind"], err: unknown): string {
-  if (err instanceof ApiError && err.status === 429) return "Too many tries. Wait a few minutes and open the link again.";
+  if (err instanceof ApiError && err.status === 429) return `Too many tries. Wait ${minutes(err.retryAfterMs)} and open the link again.`;
   if (err instanceof ApiError && err.status === 503) return err.message;
   return kind === "dm"
     ? "This DM link does not work anymore. The DM may have replaced it."
