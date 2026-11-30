@@ -87,6 +87,7 @@ import {
   useDisplayVolume,
   useDisplayWeather,
 } from "./remember.ts";
+import { DisplayMain } from "./DisplayMain.tsx";
 import { TV_BUTTON_HEIGHT, TV_HANDOUT_SCRIM, TV_TEXT } from "./tvType.ts";
 import { labelsOf } from "../../state/labels.ts";
 
@@ -266,47 +267,49 @@ function DisplayTable(props: { roomId: string; followDm(on: boolean): void }) {
 
   return (
     <div style={{ position: "fixed", inset: 0, height: "100dvh", overflow: "hidden", background: theme.color.stage, color: theme.color.text, fontFamily: theme.font.body }}>
-      {gate.kind === "ready" ? (
-        <>
-          <MapStage
-            scene={gate.scene}
-            fog={gate.fog}
-            role="player"
-            actionBar={false}
-            insets={NO_INSETS}
-            onSelect={noop}
-            onOpenDetails={noop}
-            controlledCamera={camera}
-            ignoreFocus={mode !== "follow"}
-            view={viewChoice.shown}
-          />
-          <SceneLoadingOverlay insets={NO_INSETS} />
-        </>
-      ) : (
-        <Centered>
-          {gate.kind === "blackout" ? (
-            "The DM has paused the game."
-          ) : gate.kind === "noScene" ? (
-            "Waiting for the DM to choose a scene."
-          ) : (
-            <Loading text="Loading the scene…" />
-          )}
-        </Centered>
-      )}
-      {/* Every tap lands here first: a display takes no input on the map. */}
-      <div
-        aria-hidden
-        onPointerUp={(e) => {
-          if (e.button === 0) press(null);
-        }}
-        style={{ position: "absolute", inset: 0, zIndex: 10, touchAction: "none", cursor: cursorHidden ? "none" : "default" }}
-      />
-      {gate.kind === "ready" ? (
-        <TopPills>
-          {turn ? <Pill text={turn} /> : null}
-          {showDate ? <DatePill /> : null}
-        </TopPills>
-      ) : null}
+      <DisplayMain>
+        {gate.kind === "ready" ? (
+          <>
+            <MapStage
+              scene={gate.scene}
+              fog={gate.fog}
+              role="player"
+              actionBar={false}
+              insets={NO_INSETS}
+              onSelect={noop}
+              onOpenDetails={noop}
+              controlledCamera={camera}
+              ignoreFocus={mode !== "follow"}
+              view={viewChoice.shown}
+            />
+            <SceneLoadingOverlay insets={NO_INSETS} />
+          </>
+        ) : (
+          <Centered>
+            {gate.kind === "blackout" ? (
+              "The DM has paused the game."
+            ) : gate.kind === "noScene" ? (
+              "Waiting for the DM to choose a scene."
+            ) : (
+              <Loading text="Loading the scene…" />
+            )}
+          </Centered>
+        )}
+        {/* Every tap lands here first: a display takes no input on the map. */}
+        <div
+          aria-hidden
+          onPointerUp={(e) => {
+            if (e.button === 0) press(null);
+          }}
+          style={{ position: "absolute", inset: 0, zIndex: 10, touchAction: "none", cursor: cursorHidden ? "none" : "default" }}
+        />
+        {gate.kind === "ready" ? (
+          <TopPills>
+            {turn ? <Pill text={turn} /> : null}
+            {showDate ? <DatePill /> : null}
+          </TopPills>
+        ) : null}
+      </DisplayMain>
       <DisplayBanner state={connection} />
       <DisplaySoundCard />
       {handout.current ? (
