@@ -205,7 +205,7 @@ export function LastResult(props: { onOpen(lineId: string): void }) {
         type="button"
         onClick={() => firstLine && props.onOpen(firstLine)}
         data-dice-open=""
-        // Named by what it shows, the total and its dice, then what a tap does.
+        // Named by what it shows to a reader: the total, the label and the verdict. The dice and the "+N" are aria-hidden at every width, so the name never changes with the room the line has. What a tap does follows.
         aria-description={effectiveRollMode(first, data?.type === "dice" && data.to === "dm") || undefined}
         style={{ all: "unset", cursor: "pointer", display: "flex", alignItems: "center", gap: theme.space(2), minWidth: 0, flex: 1, minHeight: LAST_LINE_PX, overflow: "hidden", whiteSpace: "nowrap" }}
       >

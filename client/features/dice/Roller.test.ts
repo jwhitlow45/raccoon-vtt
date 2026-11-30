@@ -20,7 +20,7 @@ const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { RoomProvider } = await import("../../state/view.ts");
 const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
-const { LastResult, RollModes, Roller, settleDropped, wrappedOut } = await import("./Roller.tsx");
+const { LastResult, ResultRest, RollModes, Roller, settleDropped, wrappedOut } = await import("./Roller.tsx");
 const { PanelHere } = await import("../panels.ts");
 
 function modes(props: Partial<Parameters<typeof RollModes>[0]> = {}): string {
@@ -318,5 +318,39 @@ describe("the \"+2\" for the chips a result line drops ends on one count (ROLLER
       assert.equal(tried[tried.length - 1], said, `run ${run}: the "+2" drawn last is the count said`);
       assert.ok(said === 0 || said === table[tried[tried.length - 2]!], `run ${run}: the count said was measured`);
     }
+  });
+});
+
+describe("the newest roll line's name", () => {
+  /** What a screen reader reads of a line's markup: its text outside every aria-hidden box. */
+  function read(markup: string): string {
+    let out = "";
+    let depth = 0;
+    let hiddenAt = -1;
+    for (const m of markup.matchAll(/<(\/?)([a-z0-9]+)([^>]*)>|([^<]+)/g)) {
+      if (m[4] !== undefined) {
+        if (hiddenAt < 0) out += m[4];
+        continue;
+      }
+      const [, closing, , attrs] = m;
+      if (/\/>$/.test(attrs ?? "") || /^(br|img|input|hr|svg)$/.test(m[2]!)) continue;
+      if (closing) {
+        depth--;
+        if (depth < hiddenAt) hiddenAt = -1;
+      } else {
+        depth++;
+        if (hiddenAt < 0 && /aria-hidden="true"/.test(attrs ?? "")) hiddenAt = depth;
+      }
+    }
+    return out.replace(/\s+/g, " ").trim();
+  }
+  const dice = [{ formula: "2d20kh1+5", faces: [14, 6], total: 19 }];
+  const draw = (more: number) => renderToStaticMarkup(createElement(ResultRest, { sum: null, label: "Dexterity save", dice, more, verdict: "Pass" }));
+
+  test("is the label and the verdict, never a die, however many dice the line has room for", () => {
+    const narrow = read(draw(3));
+    const wide = read(draw(0));
+    assert.equal(wide, "PassDexterity save", "the verdict stands first in the row, laid out from the right");
+    assert.equal(narrow, wide, "dice dropped for width change no word of the name");
   });
 });
