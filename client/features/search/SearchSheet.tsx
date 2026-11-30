@@ -42,6 +42,7 @@ import { loadRecentPicks, recentPicksSlot, rememberPick } from "./recent.ts";
 import { openAt } from "./route.ts";
 import { floorChoices, sendMoveToFloor } from "../tokens/moveToFloor.ts";
 import { KIND_LABEL, ROW_WORDS } from "./words.ts";
+import { searchButtonName } from "./searchName.ts";
 
 /*
  * The room search's sheet (docs/design/design-v1-qol.md 5 and 7): the field
@@ -1144,10 +1145,10 @@ export function SearchButton(props: { form: "field" | "icon" }) {
   const open = useOpenSearch();
   const hint = useKeyHint("search");
   const tip = withKey(SEARCH_WORDS.name, hint);
-  const tooltip = useTooltip(tip, { describes: addsWords(tip, SEARCH_WORDS.name) });
   const [apple] = useState(isAppleDevice);
-  // The field shows "Search" and the key, so its name does too. The icon form shows neither.
-  const label = props.form === "field" && hint ? `${SEARCH_WORDS.name} ${SEARCH_WORDS.keycap(apple)}` : SEARCH_WORDS.name;
+  const label = searchButtonName(SEARCH_WORDS.name, props.form, hint ? SEARCH_WORDS.keycap(apple) : null);
+  // The key is in the field's name already, so the tooltip adds it to the description only where the name lacks it.
+  const tooltip = useTooltip(tip, { describes: addsWords(tip, label) });
   const common = { type: "button" as const, "aria-label": label, "aria-keyshortcuts": hint?.aria, "data-search-open": "bar", "data-search-form": props.form, onClick: () => open() };
   if (props.form === "icon") {
     return (
