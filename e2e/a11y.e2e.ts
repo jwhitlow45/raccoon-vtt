@@ -74,7 +74,7 @@ const KNOWN: { rule: string; surface?: RegExp; node?: RegExp; kind: "false posit
     surface: /^(dm|player) /,
     node: /named "by [^:"]+: (?<fold>[^"]+)" showing "\k<fold>[^"]/,
     kind: "choice",
-    reason: "A fold's name is its group's name and never changes as it folds (components/Panel.tsx Group), so a name the tests, a screen reader and a speech input user all know stays the one to say. The summary it shows folded (All shown, One floor) describes it, as aria-describedby, and is not a label.",
+    reason: "A fold's name is its group's name and never changes as it folds (components/Panel.tsx Group). Putting the summary in the name renames the control about 100 locators and the controls golden look up, and speech input still matches the start of the name, which is what a speaker says. The summary it shows folded (All shown, One floor) describes it, as aria-describedby, and is not a label.",
   },
   {
     rule: "label-title-only",
@@ -296,6 +296,22 @@ async function surface(page: Page, name: string, open: () => Promise<unknown>, c
   }
 }
 
+/**
+ * How many main landmarks a screen reader reaches, read from Chrome's
+ * accessibility tree, which leaves out what a modal dialog covers though
+ * the page behind it carries no `inert` or `aria-hidden` attribute.
+ */
+async function mains(page: Page): Promise<number> {
+  const cdp = await page.context().newCDPSession(page);
+  try {
+    await cdp.send("Accessibility.enable");
+    const { nodes } = await cdp.send("Accessibility.getFullAXTree");
+    return nodes.filter((n) => n.role?.value === "main" && n.ignored !== true).length;
+  } finally {
+    await cdp.detach().catch(() => undefined);
+  }
+}
+
 async function visible(l: Locator): Promise<boolean> {
   return (await l.count()) > 0 && (await l.first().isVisible());
 }
@@ -477,7 +493,7 @@ async function sweepRoom(page: Page, role: "dm" | "player", size: Size): Promise
     await closeSheets(page, phone);
   })();
   await openRoom(page);
-  await surface(page, at("board"), async () => undefined, undefined, "page");
+  await surface(page, at("board"), async () => assert.equal(await mains(page), 1, "the room has one main"), undefined, "page");
 
   for (const title of role === "dm" ? DM_PANELS : PLAYER_PANELS) {
     await surface(page, at(`${title} panel`), () => openPanel(page, title, phone), reset);
@@ -616,6 +632,17 @@ async function sweepRoom(page: Page, role: "dm" | "player", size: Size): Promise
     await press(page.getByRole("button", { name: /^View: / }).first(), phone);
     await page.getByRole("dialog", { name: "View" }).or(page.getByRole("menu")).filter({ visible: true }).first().waitFor();
   }, reset);
+  if (role === "dm") {
+    // A whole Room page again, in a modal dialog over the DM's, which is inert behind it: still the one main.
+    await surface(page, at("View as a player"), async () => {
+      const panel = await openPanel(page, "DM", phone);
+      await unfoldAll(panel, phone);
+      await panel.getByRole("combobox", { name: "View as a player" }).selectOption({ label: "Pat" });
+      await press(panel.getByRole("button", { name: "View", exact: true }), phone);
+      await page.locator('dialog[aria-label="Viewing as Pat"]').getByRole("status", { name: "Connected" }).waitFor();
+      assert.equal(await mains(page), 1, "the preview and the DM's room behind it hold one main between them");
+    }, reset, "dialog");
+  }
   await surface(page, at("Volume"), async () => {
     await press(page.getByRole("button", { name: /^Volume on this device/ }).first(), phone);
     await page.getByRole("dialog", { name: "Volume" }).or(page.getByRole("slider")).filter({ visible: true }).first().waitFor();
@@ -879,6 +906,36 @@ describe("the accessibility sweep", { timeout: 1_400_000 }, () => {
     await scan(dm, "dm 1440x900: home with a room");
   });
 
+  test("1b. the paired table display: its map, its menu, and one main", async () => {
+    // A TV pairs with the code the DM panel shows. The display draws its map outside the Room page.
+    const dm = dmHome.page;
+    await dm.goto(`${server.origin}/r/${run.roomId}`);
+    await dm.getByRole("status", { name: "Connected" }).first().waitFor();
+    await openSideTab(dm, "DM");
+    await dm.getByRole("button", { name: "Add a TV" }).click();
+    const code = (await dm.locator('[aria-label^="Display code "]').textContent()) ?? "";
+    await dm.getByRole("button", { name: "Done" }).click();
+    {
+      const tv = await newPage(SIZES[0], null);
+      try {
+        await tv.page.goto(`${server.origin}/display`);
+        await tv.page.getByLabel("Code from the DM's screen").fill(code);
+        await tv.page.getByRole("button", { name: "Connect" }).click();
+        await tv.page.locator(".konvajs-content").first().waitFor();
+        await tv.page.waitForTimeout(500);
+        await surface(tv.page, "display 1440x900: map", async () => {
+          assert.equal(await mains(tv.page), 1, "the display has one main");
+        }, undefined, "page");
+        await surface(tv.page, "display 1440x900: menu", async () => {
+          await tv.page.keyboard.press("Enter");
+          await tv.page.getByRole("menu").waitFor();
+        });
+      } finally {
+        await tv.context.close();
+      }
+    }
+  });
+
   for (const size of SIZES) {
     test(`2. the DM's room at ${size.name}`, async () => {
       const { context, page } = await newPage(size, run.dmState);
@@ -940,7 +997,7 @@ describe("the accessibility sweep", { timeout: 1_400_000 }, () => {
         const target = n.target;
         const known = knownFor(rule, n);
         if (known) used.add(known);
-        lines.push(`  ${known ? "known" : "NEW  "} ${target}  [${[...n.surfaces].slice(0, 4).join("; ")}${n.surfaces.size > 4 ? `; +${n.surfaces.size - 4}` : ""}]\n        ${n.html.replace(/\s+/g, " ").slice(0, 200)}`);
+        lines.push(`  ${known ? `known, ${known.kind}` : "NEW  "} ${target}  [${[...n.surfaces].slice(0, 4).join("; ")}${n.surfaces.size > 4 ? `; +${n.surfaces.size - 4}` : ""}]\n        ${n.html.replace(/\s+/g, " ").slice(0, 200)}`);
         if (!known) unknown.push(`${rule} at ${target} on ${[...n.surfaces][0]}`);
       }
     }
