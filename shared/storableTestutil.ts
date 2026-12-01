@@ -1,4 +1,5 @@
 import fc from "fast-check";
+import type { z } from "zod";
 import type { Viewer } from "./model.ts";
 import { clientMessageSchema, clientOpSchema } from "./protocol.ts";
 import { DM, P1, P2, randomOp, randomState, rng } from "./testutil.ts";
@@ -77,4 +78,100 @@ export function accepted(raw: unknown): unknown {
   if (frame.data.t !== "op") return frame.data;
   const op = clientOpSchema.safeParse(frame.data.op);
   return op.success ? { ...frame.data, op: op.data } : null;
+}
+
+/**
+ * The control characters JSON writes as a 6-character `\u00XX` escape. The
+ * rest of 0x01 to 0x1F (backspace, tab, line feed, form feed, carriage
+ * return) are written in 2 (`\b`, `\t`, `\n`, `\f`, `\r`).
+ */
+export const SIX_BYTE_CODES: readonly number[] = [1, 2, 3, 4, 5, 6, 7, 11, ...Array.from({ length: 18 }, (_, i) => 14 + i)];
+
+/**
+ * An id of 64 UTF-16 units that each write as a 6-byte escape, so its JSON
+ * is 386 bytes with quotes, the widest an id is: `i` in base 26 over
+ * SIX_BYTE_CODES in its first units, so each `i` below 26^64 gives its own
+ * id. An id refuses half a surrogate pair, so these are control characters.
+ */
+export function widestEscapedId(i: number): string {
+  const units: number[] = [];
+  for (let rest = i; units.length < 64; rest = Math.floor(rest / SIX_BYTE_CODES.length)) units.push(SIX_BYTE_CODES[rest % SIX_BYTE_CODES.length]!);
+  const id = String.fromCharCode(...units);
+  const bytes = new TextEncoder().encode(JSON.stringify(id)).length;
+  if (bytes !== 386) throw new Error(`id ${i} is ${bytes} bytes as JSON, not 386`);
+  return id;
+}
+
+/*
+ * A walk of zod's own definitions, for the tests that every string schema
+ * a client sends or a room stores refuses what jsonb cannot store.
+ */
+
+type Def = { type: string; [k: string]: unknown };
+const defOf = (s: unknown): Def => (s as { _zod: { def: Def } })._zod.def;
+
+/** Every string schema inside `root`, with the path of object keys that reaches it. */
+export function stringSchemas(root: z.ZodType): Array<{ path: string; schema: z.ZodType }> {
+  const out: Array<{ path: string; schema: z.ZodType }> = [];
+  const seen = new Set<unknown>();
+  const visit = (s: unknown, path: string): void => {
+    if (seen.has(s)) return;
+    seen.add(s);
+    const d = defOf(s);
+    const child = (c: unknown, p = path): void => {
+      if (c) visit(c, p);
+    };
+    switch (d.type) {
+      case "string":
+        out.push({ path, schema: s as z.ZodType });
+        return;
+      case "object":
+        for (const [k, v] of Object.entries(d.shape as Record<string, unknown>)) child(v, `${path}.${k}`);
+        child(d.catchall);
+        return;
+      case "array":
+        return child(d.element, `${path}[]`);
+      case "union":
+        for (const o of d.options as unknown[]) child(o);
+        return;
+      case "intersection":
+        child(d.left);
+        child(d.right);
+        return;
+      case "tuple":
+        for (const i of d.items as unknown[]) child(i, `${path}[]`);
+        child(d.rest, `${path}[]`);
+        return;
+      case "record":
+        child(d.keyType, `${path}{key}`);
+        child(d.valueType, `${path}{}`);
+        return;
+      case "pipe":
+        child(d.in);
+        child(d.out);
+        return;
+      case "lazy":
+        return child((d.getter as () => unknown)());
+      case "optional":
+      case "nullable":
+      case "default":
+      case "prefault":
+      case "catch":
+      case "readonly":
+      case "nonoptional":
+        return child(d.innerType);
+      default:
+        return;
+    }
+  };
+  visit(root, "");
+  return out;
+}
+
+/** Strings of the lengths an id, a key or a bounded text takes, each ending in a character jsonb cannot store. */
+const probes = [1, 2, 3, 8, 12, 16, 24, 32, 40, 43, 64, 80, 120, 200].flatMap((n) => ["\ud800", "\udc00", "\u0000"].map((bad) => "a".repeat(n - 1) + bad));
+
+/** The paths of the string schemas inside `root` that take a probe: each should be none. */
+export function taking(root: z.ZodType): string[] {
+  return [...new Set(stringSchemas(root).filter(({ schema }) => probes.some((p) => schema.safeParse(p).success)).map(({ path }) => path))];
 }

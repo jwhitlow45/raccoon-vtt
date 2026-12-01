@@ -5,6 +5,7 @@ import { runInNewContext } from "node:vm";
 import { uuidv7 } from "#shared/ids.ts";
 import { clientMessageSchema, type EphEvent, type GroupFrame } from "#shared/protocol.ts";
 import { member, token } from "#shared/testutil.ts";
+import { widestEscapedId } from "#shared/storableTestutil.ts";
 import { MAX_HELD_BYTES, MAX_HELD_BYTES_OFF, MAX_HELD_FRAMES, MAX_ROOM_HELD_SENDS, RoomActor } from "./actor.ts";
 import { FULL_ALLOWANCE_BYTES, OFF_ALLOWANCE_BYTES, PreviewPool, SnapshotBudget } from "./budgets.ts";
 import { Connection } from "./connection.ts";
@@ -50,8 +51,8 @@ function used(): number {
 /** An id of 64 two-byte units, the widest a string keeps, apart for each `i`. */
 const wide = (i: number) => String.fromCharCode(0x4e00 + (i % 20_000), 0x4e00 + Math.floor(i / 20_000)) + "一".repeat(62);
 const N = -1.2345678901234567e-100;
-/** An id of 64 units JSON escapes to 6 characters each, the widest a message sends, apart for each `i`: control characters, since an id refuses half a surrogate pair. */
-const escaped = (i: number) => String.fromCharCode(1 + (i % 31), 1 + (Math.floor(i / 31) % 31), 1 + Math.floor(i / 961)) + "\u0001".repeat(61);
+/** An id of 64 units JSON escapes to 6 characters each, 386 bytes with quotes, the widest a message sends, apart for each `i` (it throws on any other width). */
+const escaped = widestEscapedId;
 /** The widest a coordinate and a cost are as JSON, at 25 and 24 characters. */
 const WIDEST_COORD = -0.0000012345678901234567;
 const WIDEST_FT = 0.0000012345678901234567;

@@ -3,6 +3,7 @@ import { describe, test } from "node:test";
 import type { z } from "zod";
 import * as protocol from "./protocol.ts";
 import { clientMessageSchema, clientOpSchema, opSchema } from "./protocol.ts";
+import { stringSchemas, taking } from "./storableTestutil.ts";
 
 /*
  * Each string schema inside the client and stored schemas, found by walking
@@ -10,70 +11,6 @@ import { clientMessageSchema, clientOpSchema, opSchema } from "./protocol.ts";
  * (shared/storable.ts). A field added later without a text rule fails here
  * by its path, before any room meets it.
  */
-
-type Def = { type: string; [k: string]: unknown };
-const defOf = (s: unknown): Def => (s as { _zod: { def: Def } })._zod.def;
-
-/** Every string schema inside `root`, with the path of object keys that reaches it. */
-function strings(root: z.ZodType): Array<{ path: string; schema: z.ZodType }> {
-  const out: Array<{ path: string; schema: z.ZodType }> = [];
-  const seen = new Set<unknown>();
-  const visit = (s: unknown, path: string): void => {
-    if (seen.has(s)) return;
-    seen.add(s);
-    const d = defOf(s);
-    const child = (c: unknown, p = path): void => {
-      if (c) visit(c, p);
-    };
-    switch (d.type) {
-      case "string":
-        out.push({ path, schema: s as z.ZodType });
-        return;
-      case "object":
-        for (const [k, v] of Object.entries(d.shape as Record<string, unknown>)) child(v, `${path}.${k}`);
-        child(d.catchall);
-        return;
-      case "array":
-        return child(d.element, `${path}[]`);
-      case "union":
-        for (const o of d.options as unknown[]) child(o);
-        return;
-      case "intersection":
-        child(d.left);
-        child(d.right);
-        return;
-      case "tuple":
-        for (const i of d.items as unknown[]) child(i, `${path}[]`);
-        child(d.rest, `${path}[]`);
-        return;
-      case "record":
-        child(d.keyType, `${path}{key}`);
-        child(d.valueType, `${path}{}`);
-        return;
-      case "pipe":
-        child(d.in);
-        child(d.out);
-        return;
-      case "lazy":
-        return child((d.getter as () => unknown)());
-      case "optional":
-      case "nullable":
-      case "default":
-      case "prefault":
-      case "catch":
-      case "readonly":
-      case "nonoptional":
-        return child(d.innerType);
-      default:
-        return;
-    }
-  };
-  visit(root, "");
-  return out;
-}
-
-/** Strings of the lengths an id, a key or a bounded text takes, each ending in a character jsonb cannot store. */
-const probes = [1, 2, 3, 8, 12, 16, 24, 32, 40, 43, 64, 80, 120, 200].flatMap((n) => ["\ud800", "\udc00", "\u0000"].map((bad) => "a".repeat(n - 1) + bad));
 
 /** The pieces the stored-state schema checks an import with (server/rooms/stateSchema.ts), as protocol.ts hands them out. */
 const STORED_PIECES = [
@@ -97,10 +34,9 @@ function storedPieces(): Array<[string, z.ZodType]> {
 }
 
 describe("every string a client sends or the room stores refuses what jsonb cannot store", () => {
-  const taking = (root: z.ZodType): string[] => [...new Set(strings(root).filter(({ schema }) => probes.some((p) => schema.safeParse(p).success)).map(({ path }) => path))];
   for (const [name, root] of [["clientMessageSchema", clientMessageSchema], ["clientOpSchema", clientOpSchema], ["opSchema", opSchema]] as const) {
     test(name, () => {
-      assert.ok(strings(root).length > 1, "the walk finds the strings");
+      assert.ok(stringSchemas(root).length > 1, "the walk finds the strings");
       assert.deepEqual(taking(root), []);
     });
   }

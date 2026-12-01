@@ -17,6 +17,7 @@ import {
   type GroupFrame,
 } from "./protocol.ts";
 import { serializedBytes } from "./limits.ts";
+import { widestEscapedId } from "./storableTestutil.ts";
 
 type Schema = { safeParse: (v: unknown) => { success: boolean } };
 const ok = (schema: Schema, value: unknown) => assert.ok(schema.safeParse(value).success, JSON.stringify(value));
@@ -165,8 +166,8 @@ describe("group drag frames", () => {
 
   test("the widest frames the grammar takes fit their caps and a socket frame", () => {
     // 64 UTF-16 units that each write as a 6-byte escape, distinct for each token.
-    const widestId = (i: number) => String.fromCharCode(1 + (i % 31), 1 + Math.floor(i / 31)) + "\u0001".repeat(62);
-    assert.equal(serializedBytes(widestId(0)), ephCaps.idBytes);
+    const widestId = widestEscapedId;
+    for (let i = 0; i <= MAX_GROUP_MEMBERS; i++) assert.equal(serializedBytes(widestId(i)), ephCaps.idBytes, `id ${i} is the widest`);
     const n = -1.2345678901234567e-100;
     assert.equal(JSON.stringify(n).length, 24);
     const nums = (count: number) => new Array<number>(count).fill(n);

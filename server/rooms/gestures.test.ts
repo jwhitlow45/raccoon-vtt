@@ -5,6 +5,7 @@ import { runInNewContext } from "node:vm";
 import { uuidv7 } from "#shared/ids.ts";
 import { clientMessageSchema, ephCaps, ephEventOutSchema, expandGroup, loneEphSchema, MAX_EPH_BYTES, outboundEph, rosterOf, type EphEvent, type GroupFrame } from "#shared/protocol.ts";
 import { serializedBytes } from "#shared/limits.ts";
+import { widestEscapedId } from "#shared/storableTestutil.ts";
 import { MAX_HELD_BYTES, MAX_HELD_BYTES_OFF, MAX_HELD_FRAMES, MAX_ROOM_HELD_SENDS, MEMBER_HELD_SHARE } from "./actor.ts";
 import { FULL_ALLOWANCE_BYTES, OFF_ALLOWANCE_BYTES } from "./budgets.ts";
 import { CANCEL_SENDS, GESTURE_STALE_MS, GestureVersions, heldCharge, heldForm, heldSends, holdFrame, HONEST_MEMBER_SENDS, MAX_VERSION_BYTES, MAX_VERSIONS, NEED_EVERY_MS, routedForm, versionCharge, WIDEST_EVENTS, type HeldFrame } from "./gestures.ts";
@@ -257,12 +258,13 @@ describe("what the server keeps, measured against its charges", () => {
 });
 
 describe("what a held frame may send one receiver, at its widest (D-261126-265)", () => {
-  /** An id of 64 units JSON escapes to 6 characters each, apart for each `i`: control characters, since an id refuses half a surrogate pair. */
-  const escaped = (i: number) => String.fromCharCode(1 + (i % 31), 1 + Math.floor(i / 31)) + "\u0001".repeat(62);
+  /** An id of 64 units JSON escapes to 6 characters each, 386 bytes with quotes, apart for each `i`. */
+  const escaped = widestEscapedId;
   const scene = "\u0002".repeat(64);
   const C = -0.0000012345678901234567;
   const FT = 0.0000012345678901234567;
   const ids = Array.from({ length: 100 }, (_, i) => escaped(i));
+  for (const id of ids) assert.equal(Buffer.byteLength(JSON.stringify(id)), ephCaps.idBytes, "every id is the widest");
   const roster = { with: ids.slice(1).map((tokenId) => ({ tokenId, x: C, y: C })), from: { x: C, y: C } };
   const route = Array.from({ length: 200 }, () => C);
 
