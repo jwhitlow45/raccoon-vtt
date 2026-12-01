@@ -737,7 +737,7 @@ describe("raccoon-vtt group save", { timeout: 300_000 }, () => {
     await sheet.waitFor();
     const options = sheet.locator("[data-roll-options]");
     await sheet.getByRole("region", { name: `Rolls for ${run.wolf.name}` }).waitFor();
-    await options.getByRole("button", { name: /^Bite/ }).first().waitFor();
+    await options.getByRole("button", { name: /^(Attack|Damage), Bite/ }).first().waitFor();
     await shots.take(player, "groupsave-player-wolf-options");
     await sheet.getByRole("button", { name: "Close Dice" }).tap();
   });

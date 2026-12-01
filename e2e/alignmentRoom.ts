@@ -12142,7 +12142,7 @@ export function fu52Tests(): void {
         const attacks = card.getByRole("group", { name: "Thorn's attacks" });
         for (const weapon of ["Handaxe", "Longsword"]) {
           const before = (dmSocket.state?.log ?? []).length;
-          await attacks.getByRole("button", { name: new RegExp(`^${weapon} damage`) }).tap();
+          await attacks.getByRole("button", { name: new RegExp(`^Damage, ${weapon}`) }).tap();
           await waitFor(`${weapon} damage in the log`, () => ((dmSocket.state?.log ?? []).slice(before).some((l) => l.data?.type === "dice" && l.data.by === run.patId) ? true : null));
           await pat.waitForTimeout(400);
           // The row's own result: the one under the weapon's damage press, then its Apply to chips, whole where a tap lands (LP32-POLISH f).

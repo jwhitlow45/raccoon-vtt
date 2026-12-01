@@ -1286,7 +1286,7 @@ describe("raccoon-vtt dice", { timeout: 300_000 }, () => {
       }
       await rolls.getByRole("button", { name: `Critical Hit for ${name}'s next damage` }).tap();
       const count = diceLines(playerSocket.state?.log).length;
-      await rolls.getByRole("button", { name: new RegExp(`^${name} damage, Critical: max plus a roll`) }).tap();
+      await rolls.getByRole("button", { name: new RegExp(`^Damage, ${name}, Critical: max plus a roll`) }).tap();
       const line = await waitFor("the critical damage's line", () => diceLines(playerSocket.state?.log).slice(count).find((l) => l.data.rolls[0]?.crit !== undefined)?.data ?? null);
       const sticky = player.locator("[data-dice-last]");
       await sticky.getByText(String(line.rolls[0]!.total), { exact: true }).waitFor();
@@ -1796,8 +1796,8 @@ describe("raccoon-vtt dice", { timeout: 300_000 }, () => {
       await openDicePhone(player);
       const rolls = thornRolls(player);
       const perception = rolls.getByRole("button", { name: /^Perception/ });
-      const bow = rolls.getByRole("button", { name: /^(Attack[^,]*, )?Longbow(?! damage)/ });
-      const sword = rolls.getByRole("button", { name: /^(Attack[^,]*, )?Longsword(?! damage)/ });
+      const bow = rolls.getByRole("button", { name: /^Attack[^,]*, Longbow/ });
+      const sword = rolls.getByRole("button", { name: /^Attack[^,]*, Longsword/ });
       await ops!.send({ t: "scene.update", sceneId, patch: { weather: { kind: "rain", heavy: true, wind: "strong" } } });
       await waitFor("the weather on Pat's phone", () => weatherOn(sceneId)?.kind === "rain" || null);
       await sleep(300);
@@ -1816,8 +1816,8 @@ describe("raccoon-vtt dice", { timeout: 300_000 }, () => {
       assert.match(await names(bow), /Dis: Strong wind/, "a ranged weapon takes strong wind's Disadvantage");
       assert.match(await bow.innerText(), /Dis/, "and shows it on its button");
       assert.doesNotMatch(await names(sword), /Dis: Strong wind/, "a melee weapon does not");
-      const jav = rolls.getByRole("button", { name: /^Javelin(?! damage)/ });
-      assert.equal(await names(jav), `Javelin, ${WIND_NOTE}`, "a thrown weapon names the reminder, with no preset");
+      const jav = rolls.getByRole("button", { name: /^Attack[^,]*, Javelin/ });
+      assert.equal(await names(jav), `Attack, Javelin, ${WIND_NOTE}`, "a thrown weapon names the reminder, with no preset");
       await rolls.getByText(`Longbow Dis: Strong wind. ${WIND_NOTE}`, { exact: true }).waitFor();
       // The weapons' line and the bow's tag in line on a phone, at 100% and 130%.
       const lines: string[] = [];

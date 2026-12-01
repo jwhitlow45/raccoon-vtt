@@ -1868,7 +1868,7 @@ describe("raccoon-vtt player on a phone after the design pass", { timeout: 240_0
         const attacks = card.getByRole("group", { name: "Thorn's attacks" });
         for (const weapon of ["Handaxe", "Longsword"]) {
           const lines = (playerSocket.state?.log ?? []).length;
-          await attacks.getByRole("button", { name: new RegExp(`^${weapon} damage`) }).tap();
+          await attacks.getByRole("button", { name: new RegExp(`^Damage, ${weapon}`) }).tap();
           await waitFor(`${weapon} damage in the log`, () => ((playerSocket.state?.log ?? []).slice(lines).some((l) => l.data?.type === "dice" && l.data.by === run.patId) ? true : null));
         }
         const chip = attacks.getByRole("button", { name: /^Fill \d+ Slashing damage for Goblin Warrior$/ }).first();
@@ -1907,7 +1907,7 @@ describe("raccoon-vtt player on a phone after the design pass", { timeout: 240_0
       await card.getByRole("button", { name: "Show Goblin Warrior's turn" }).tap();
       const attacks = card.getByRole("group", { name: "Goblin Warrior's attacks" });
       for (const weapon of ["Scimitar", "Shortbow"]) {
-        await attacks.getByRole("button", { name: new RegExp(`^${weapon} damage`) }).tap();
+        await attacks.getByRole("button", { name: new RegExp(`^Damage, ${weapon}`) }).tap();
         await attacks.locator("[data-card-result]").nth(weapon === "Scimitar" ? 0 : 1).waitFor();
       }
       await bar.waitFor();
