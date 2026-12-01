@@ -6,17 +6,15 @@ import yauzl from "yauzl";
 import yazl from "yazl";
 import { uuidv7 } from "#shared/ids.ts";
 import { clientMessageSchema, clientOpSchema, type Op } from "#shared/protocol.ts";
+import { historyMessageSchema } from "#shared/undoContract.ts";
 import { BROKEN_CHARACTER, UNSTORABLE_TEXT } from "#shared/storable.ts";
 import { accepted, plantedFrame } from "#shared/storableTestutil.ts";
 import { startEngine, type Engine, type Socket } from "./testing.ts";
 
 /*
  * Text that jsonb cannot store (shared/storable.ts): half of a surrogate
- * pair alone, and U+0000. Both arrive as plain ASCII escapes and pass the
- * socket's UTF-8 check. An op holding either once failed every commit of
- * its room, each time the commit was tried, so one player could stop a room
- * for everyone. Each case here shows the op refused to its sender alone and
- * the room still committing, on a real database.
+ * pair alone, and U+0000. Each case here shows such text refused to its
+ * sender alone and the room's commits still working, on a real database.
  */
 
 const LONE = "a\ud800b";
@@ -159,6 +157,32 @@ describe("text the database cannot store is refused, and the room keeps committi
     }
   });
 
+  test("a DM step whose label cuts a name inside an emoji is recorded and undone", async () => {
+    const r = await table("Whole undo labels");
+    // A step's label cuts a name at 39 units, here inside the emoji. The player names their own token so, as a player may.
+    const named = `${"x".repeat(38)}\ud83d\ude00tail`;
+    assert.equal(await outcome(r.pSocket, { t: "token.update", tokenId: r.tid, patch: { name: named } }), "taken", "the player's rename");
+    const steps: Array<[string, Op, (t: { name: string; locked?: boolean }) => boolean]> = [
+      ["the DM's rename", { t: "token.update", tokenId: r.tid, patch: { name: "Hero" } } as Op, (t) => t.name === named],
+      ["the DM's lock", { t: "token.update", tokenId: r.tid, patch: { locked: true } } as Op, (t) => t.locked !== true],
+    ];
+    for (const [what, op, undoneWell] of steps) {
+      assert.equal(await outcome(r.dmSocket, op), "taken", what);
+      // Read in place, since step() reads the same summaries for the head it names.
+      const covered = () => r.dmSocket.received.find((m) => m.t === "history" && m.watermark >= r.dmSocket.n);
+      for (const until = Date.now() + 5_000; !covered() && Date.now() < until; ) await delay(50);
+      const history = covered();
+      assert.equal(historyMessageSchema.safeParse(history).success, true, `${what}: the history frame reads`);
+      const scope = history?.t === "history" && history.setup?.undo.head?.label.includes("x".repeat(38)) ? "setup" : "play";
+      const label = history?.t === "history" ? (scope === "setup" ? history.setup?.undo.head?.label : history.play.undo.head?.label) : undefined;
+      assert.equal(label?.includes(`${"x".repeat(38)}…`), true, `${what}: the label cuts before the emoji: ${label}`);
+      const undone = await r.dmSocket.step("undo", scope);
+      assert.equal(undone.rejects?.length ?? 0, 0, `${what}: undo is taken ${JSON.stringify(undone.rejects)}`);
+      assert.equal(undoneWell(r.state().tokens[r.tid]!), true, `${what}: undone`);
+    }
+    await keepsCommitting(r, "the undone steps");
+  });
+
   test("a join name, an ask name, a co-DM name and a new room's names with half a character are refused before any write", async () => {
     const dm = t.client();
     const { roomId, dmKey } = await dm.createRoom("Whole names");
@@ -219,7 +243,7 @@ describe("text the database cannot store is refused, and the room keeps committi
     assert.deepEqual(imported.json(), { error: "bad_zip", entry: "room.json" });
   });
 
-  test("the socket: raw half-character bytes close it as bad UTF-8, the escaped form is refused as an op", async () => {
+  test("a half character in a socket frame is refused, as raw bytes or as an escape", async () => {
     const r = await table("Whole frames");
     // CESU-8 bytes of U+D800 (ED A0 80) inside a JSON string, sent as a text frame.
     const raw = Buffer.concat([Buffer.from('{"t":"op","n":99,"op":{"t":"log.chat","text":"'), Buffer.from([0xed, 0xa0, 0x80]), Buffer.from('"}}')]);
