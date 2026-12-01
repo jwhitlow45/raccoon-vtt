@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Button } from "../../components/Button.tsx";
+import { useHeld } from "../../components/Held.tsx";
 import { buttonLook } from "../../components/looks.ts";
 import { copyText, SELECTED_NOTE, type CopyResult } from "../../lib/clipboard.ts";
 import { theme } from "../../lib/theme.ts";
@@ -91,12 +92,19 @@ export function ConfirmAction(props: {
  * inside its label, which is the tap target. Inside the label, it lets
  * the focus ring show on the label (`.rvtt-choice` in globals.css), where
  * a keyboard user can see it.
+ *
+ * It reads a `Held` group around it as Button does, so a held form's
+ * picker looks locked and refuses picks. `busy` marks work its pick
+ * started without disabling it, which would drop its focus: the caller
+ * ignores a second pick meanwhile.
  */
-export function FileButton(props: { label: string; accept: string; disabled?: boolean; size?: "md" | "sm"; onFile(file: File): void }) {
+export function FileButton(props: { label: string; accept: string; disabled?: boolean; busy?: boolean; size?: "md" | "sm"; style?: CSSProperties; onFile(file: File): void }) {
   const sm = props.size === "sm";
+  const disabled = useHeld(props.disabled);
   return (
     <label
       className="rvtt-choice"
+      aria-busy={props.busy ? true : undefined}
       style={{
         position: "relative",
         display: "inline-flex",
@@ -110,15 +118,16 @@ export function FileButton(props: { label: string; accept: string; disabled?: bo
         fontSize: sm ? theme.font.body14 : theme.font.input,
         fontWeight: theme.weight.strong,
         fontFamily: theme.font.body,
-        cursor: props.disabled ? "default" : "pointer",
-        ...buttonLook("secondary", { disabled: props.disabled }),
+        cursor: disabled || props.busy ? "default" : "pointer",
+        ...buttonLook("secondary", { disabled }),
+        ...props.style,
       }}
     >
       {props.label}
       <input
         type="file"
         accept={props.accept}
-        disabled={props.disabled}
+        disabled={disabled}
         onChange={(e) => {
           const file = e.target.files?.[0];
           // Cleared, so picking the same file again still fires a change.
