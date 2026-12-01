@@ -32,7 +32,7 @@ export class ActorGateway implements RoomGateway {
   async addMember(roomId: string, member: Member): Promise<void> {
     const { rev: _rev, ...plain } = member;
     try {
-      await this.#manager.withRoom(roomId, (actor) => actor.sys({ t: "sys.memberJoin", member: plain }));
+      await this.#manager.withRoom(roomId, (actor) => actor.sys({ t: "sys.memberJoin", member: plain }, "gateway"));
     } catch (err) {
       if (err instanceof RoomReplayFailed) throw new HttpError(409, "read_only");
       if (err instanceof SysOpRefused && err.code === "quota") throw new RoomFullError();
@@ -42,7 +42,7 @@ export class ActorGateway implements RoomGateway {
 
   async setMemberKind(roomId: string, memberId: MemberId, kind: Member["kind"]): Promise<void> {
     try {
-      await this.#manager.withRoom(roomId, (actor) => actor.sys({ t: "sys.memberSetKind", memberId, kind }));
+      await this.#manager.withRoom(roomId, (actor) => actor.sys({ t: "sys.memberSetKind", memberId, kind }, "gateway"));
     } catch (err) {
       // The room may be gone, or the member: nothing is left to relabel either way.
       if (err instanceof RoomNotFoundError || err instanceof SysOpRefused) return;
@@ -52,7 +52,7 @@ export class ActorGateway implements RoomGateway {
 
   async removeMember(roomId: string, memberId: MemberId): Promise<void> {
     try {
-      await this.#manager.withRoom(roomId, (actor) => actor.sys({ t: "sys.memberRemove", memberId }));
+      await this.#manager.withRoom(roomId, (actor) => actor.sys({ t: "sys.memberRemove", memberId }, "gateway"));
     } catch (err) {
       if (err instanceof RoomReplayFailed) throw new HttpError(409, "read_only");
       throw busyAsHttp(err);

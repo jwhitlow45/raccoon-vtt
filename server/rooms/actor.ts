@@ -474,7 +474,7 @@ type Command = (
   | { t: "op"; conn: Connection; n: number; raw: unknown; group: string | undefined; groupScope: "setup" | undefined; facts: Map<string, AssetFact>; lookup: Lookup | null; admitted?: Admitted | null; requeued?: boolean; lookupRefused?: true }
   | { t: "hello"; conn: Connection; clientId: string; resumeFrom: number; sceneId: string | undefined; ackDetails: boolean; sealIds: boolean; stored: number; admission: Admission }
   | { t: "snapshot"; conn: Connection; key: ClientKey; admission: Admission }
-  | { t: "sys"; op: ServerOnlyOp; resolve: () => void; reject: (err: Error) => void }
+  | { t: "sys"; op: ServerOnlyOp; from: SysFrom; resolve: () => void; reject: (err: Error) => void }
   | { t: "step"; run: DeletionRun<unknown>; resolve: (value: unknown) => void; reject: (err: Error) => void }
   /** The server's music tick (docs/design/design-v1-music.md 6.4): its step is worked out when the queue reaches it, never before. */
   | { t: "soundTick" }
@@ -490,6 +490,27 @@ type Command = (
 };
 
 type StepCommand = Extract<Command, { t: "step" }>;
+
+/**
+ * Who submitted a server-only op (RoomActor.sys): `gateway` for a roster
+ * change an HTTP request made, which can be refused for what it holds
+ * (docs/design/design.md 7.2), and `server` for the room's own keeping, a
+ * step, such as a kind the grants no longer hold or an image cleanup.
+ */
+export type SysFrom = "gateway" | "server";
+
+/**
+ * The command a piece of a batch came from (docs/design/design.md 7.2, the
+ * probe): a member's op by its client key and `n`, or a roster change an
+ * HTTP request made. Steps have none: the close's and a walk's server ops,
+ * the server's own `sys` commands, the music's tick and a scene's share.
+ * `order` is the order the room handled the commands in, and `kind` the
+ * op's type as sent.
+ */
+type Origin = { readonly order: number; readonly kind: string | undefined } & (
+  | { readonly sender: "member"; readonly key: ClientKey; readonly n: number; readonly memberId: string; readonly player: boolean }
+  | { readonly sender: "gateway"; readonly cmd: Extract<Command, { t: "sys" }> }
+);
 
 /** The server's clock and the number clock, read together, once for each command (#moment). */
 type Moment = { now: number; number: number };
@@ -549,6 +570,8 @@ type StepCursor = { before: RoomState; touched: number; doors: number; answered:
 type Batch = {
   /** Its map step measured every memory layer, so its commit settles a measure the room owed (#capsPending). */
   measured?: true;
+  /** The last command whose reduce changed the room's name, null for a step, absent while none did: the name is probed with it. */
+  nameFrom?: Origin | null;
   /** The tick on the number clock whose commands the batch holds (#tickOf). */
   tick: number;
   history?: Map<string, HistoryMessage>;
@@ -780,6 +803,12 @@ export class RoomActor {
   readonly #standingClock: boolean;
   /** The clocks the command being handled was queued with, which its number, its lines' times and `lastOpAt` come from. */
   #moment: Moment | null = null;
+  /** Who sent the command being handled (#originOf), null for a step, set by the drain as #moment is. */
+  #origin: Origin | null = null;
+  /** The command each op record, receipt, take and id row came from, by the piece itself (#tag): one with none is a step's. */
+  #origins = new WeakMap<object, Origin>();
+  /** How many commands the room has handled, which orders their origins. */
+  #handled = 0;
   /** The published views readers answer from (#keepView), oldest first, the load's first until it ages out. */
   #views: Array<{ view: RoomView; load: boolean; link: ViewLink }>;
   /** Readers waiting for their tick to be covered (asOf), at most MAX_WAITING_READERS. */
@@ -1685,14 +1714,18 @@ export class RoomActor {
 
   // Server-side commands.
 
-  /** Applies a roster op through the queue and resolves once it is durable. */
-  sys(op: ServerOnlyOp): Promise<void> {
+  /**
+   * Applies a roster op through the queue and resolves once it is durable.
+   * Only the HTTP gateway passes `gateway` (SysFrom): every other caller's
+   * op is a step of the room's own.
+   */
+  sys(op: ServerOnlyOp, from: SysFrom = "server"): Promise<void> {
     return new Promise<void>((resolve, reject) => {
       if (this.#closed) {
         reject(new ActorClosedError(this.roomId));
         return;
       }
-      this.#enqueue({ t: "sys", op, resolve, reject });
+      this.#enqueue({ t: "sys", op, from, resolve, reject });
     });
   }
 
@@ -2047,12 +2080,14 @@ export class RoomActor {
         const batch = this.#batch;
         const records = batch?.ops.length ?? 0;
         this.#moment = moment;
+        this.#origin = this.#originOf(cmd);
         try {
           this.#handle(cmd);
         } catch (err) {
           this.#commandFailed(cmd, err, batch, records);
         } finally {
           this.#moment = null;
+          this.#origin = null;
         }
       }
     } finally {
@@ -2186,6 +2221,25 @@ export class RoomActor {
     if (wm.staged < cmd.n) wm.staged = cmd.n;
     batch.watermarks.set(key, Math.max(batch.watermarks.get(key) ?? 0, cmd.n));
     return true;
+  }
+
+  /**
+   * Who sent a command (Origin): a member's op once its socket said hello,
+   * and a roster change from the HTTP gateway. Everything else is a step.
+   */
+  #originOf(cmd: Command): Origin | null {
+    const order = ++this.#handled;
+    if (cmd.t === "op") {
+      const key = cmd.conn.key;
+      return key === null ? null : { order, kind: opKind(cmd.raw), sender: "member", key, n: cmd.n, memberId: cmd.conn.memberId, player: cmd.conn.viewer.role === "player" };
+    }
+    if (cmd.t === "sys" && cmd.from === "gateway") return { order, kind: cmd.op.t, sender: "gateway", cmd };
+    return null;
+  }
+
+  /** Records the command being handled as where a piece of the batch came from (#origins). */
+  #tag(piece: object): void {
+    if (this.#origin !== null) this.#origins.set(piece, this.#origin);
   }
 
   /**
@@ -2914,6 +2968,7 @@ export class RoomActor {
     const receipt: Receipt = { memberId: admitted.memberId, tag: admitted.tag, part: admitted.part, player: admitted.player, at: this.#time(), ...outcome };
     this.#receipts.stage(receipt);
     batch.receipts.push(receipt);
+    this.#tag(receipt);
   }
 
   /**
@@ -3228,6 +3283,8 @@ export class RoomActor {
     const record: OpRecord = { seq, pub: number, at, actor: viewer, op, log: result.log };
     // The install. The op's ids and the roll its ask took join the batch with it, so no op is stored without them.
     batch.ops.push(record);
+    this.#tag(record);
+    if (result.state.meta.name !== before.meta.name) batch.nameFrom = this.#origin;
     this.#staged = { state: result.state, seq };
     this.#sizes.accept(result.state);
     // Ids recorded without the gate are the server's rows, outside every budget and every device's ask. Only a version 7
@@ -3244,8 +3301,13 @@ export class RoomActor {
     if (rows.length > 0) {
       this.#ids.stage(rows);
       batch.ids.push(...rows);
+      for (const row of rows) this.#tag(row);
     }
-    if (op.t === "cast.ask" && op.cast.damage) batch.takes.push(this.#receipts.take(viewer.memberId, op.cast.damage.tag, op.cast.id));
+    if (op.t === "cast.ask" && op.cast.damage) {
+      const take = this.#receipts.take(viewer.memberId, op.cast.damage.tag, op.cast.id);
+      batch.takes.push(take);
+      this.#tag(take);
+    }
     if (counts) {
       this.#pub = this.#handed = number;
       batch.answered++;
@@ -4211,6 +4273,7 @@ export class RoomActor {
     }
     const grew = growthBound(state, result.state, result.touched);
     batch.ops.push({ seq, pub: this.#pub, at, actor: SERVER_ACTOR, op: checked.op, log: result.log });
+    if (result.state.meta.name !== state.meta.name) batch.nameFrom = null;
     this.#staged = { state: result.state, seq };
     this.#sizes.accept(result.state);
     for (const key of result.touched) batch.touched.push(key);
