@@ -1,10 +1,10 @@
 {
   "defaultSeconds": 60,
   "seconds": {
-    "a11y": 200,
+    "a11y": 260,
     "alignment": 562,
     "alignment-confirms": 58,
-    "alignment-followups": 418,
+    "alignment-followups": 680,
     "alignment-icons": 229,
     "alignment-settings": 453,
     "alignment-wide": 563,
