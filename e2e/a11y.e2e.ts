@@ -252,13 +252,15 @@ async function tabWalk(page: Page, surface: string, kind: "page" | "dialog", ste
         body.removeAttribute("tabindex");
       });
     const keys: string[] = [];
+    // Only a modal dialog holds Tab. A card such as the DM's roll request is a dialog beside the page (no aria-modal), so Tab goes on past it to the page, and past the page's last stop to the browser: Chrome on Linux then leaves focus on the body where Chrome on a Mac wraps to the first stop.
+    const modal = await page.evaluate(() => (globalThis as unknown as { document: { querySelector(s: string): unknown } }).document.querySelector('[aria-modal="true"], dialog:modal') !== null);
     // The walk's first stop, by the node itself: two controls can share a role and a name, as a dialog's Next and one behind it do.
     let first: number | null = null;
     for (let i = 0; i < steps; i++) {
       await page.keyboard.press("Tab");
       const f = await focusNow(page, cdp);
       if (!f || f.body) {
-        if (kind === "dialog") record("tab-leaves-dialog", TAB_RULES["tab-leaves-dialog"].impact, TAB_RULES["tab-leaves-dialog"].help, { target: "the page itself", html: `after ${keys.at(-1) ?? "the start"}` }, surface);
+        if (kind === "dialog" && modal) record("tab-leaves-dialog", TAB_RULES["tab-leaves-dialog"].impact, TAB_RULES["tab-leaves-dialog"].help, { target: "the page itself", html: `after ${keys.at(-1) ?? "the start"}` }, surface);
         break;
       }
       // Every stop is filed before the walk can end on it.
@@ -787,6 +789,13 @@ describe("the accessibility sweep", { timeout: 1_400_000 }, () => {
       </main></body></html>`);
       await page.getByRole("button", { name: "Back" }).focus();
       await tabWalk(page, "drawn: same names", "dialog");
+      // A dialog beside the page, as the DM's roll request is, holds no Tab: going on past it is no fault, whatever Chrome does past the page's last stop.
+      await page.setContent(`<!doctype html><html lang="en"><head><title>Drawn</title></head><body><main>
+        <div role="dialog" aria-label="Card" tabindex="-1"><button>Inside</button></div>
+        <button>Outside</button>
+      </main></body></html>`);
+      await page.getByRole("button", { name: "Inside" }).focus();
+      await tabWalk(page, "drawn: modeless", "dialog");
       const found = (rule: string) => [...new Set([...(seen.get(rule)?.nodes.values() ?? [])].map((n) => n.target))];
       assert.equal(found("button-name").length, 1, "axe found the button with no name");
       assert.deepEqual(found("tab-no-name"), ['button ""']);
@@ -795,6 +804,7 @@ describe("the accessibility sweep", { timeout: 1_400_000 }, () => {
       // Past the last control Chrome may wrap to the first or leave the page, which files "the page itself" too, so each walk's own stop is read.
       const leftFrom = (walk: string) => [...(seen.get("tab-leaves-dialog")?.nodes.values() ?? [])].filter((n) => n.surfaces.has(walk)).map((n) => n.target);
       assert.ok(leftFrom("drawn: dialog").includes('button "Outside"'), "the walk filed Outside, behind the dialog");
+      assert.deepEqual(leftFrom("drawn: modeless"), [], "a dialog with no aria-modal is walked past without a fault");
       assert.ok(leftFrom("drawn: same names").includes('button "Next"'), "the walk filed the Next behind the dialog, though one inside shares its name");
 
       // Two nodes at one selector, the first exempt by its words: the second is judged by its own and stays unknown.
