@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { LIMITS, serializedBytes } from "./limits.ts";
+import { BROKEN_CHARACTER, storable, whole } from "./storable.ts";
 import type { ActorTarget } from "./protocol.ts";
 
 export const SAVE_OUTCOME_OP_VERSION = 35;
@@ -65,7 +66,7 @@ export type SaveOutcomeRestoreFields = {
   saveOutcome?: SaveOutcomeTransition;
 };
 
-const id = z.string().min(1).max(64);
+const id = z.string().min(1).max(64).refine(storable, { message: "not an id the room can store" });
 const outcomeId = z.uuidv7();
 const counter = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
 const state = z.enum(["applied", "undone"]);
@@ -122,7 +123,7 @@ export const saveRechargeSpendSchema = z.strictObject({
   use: z.strictObject({
     kind: z.literal("ability"),
     key: z.string().max(LIMITS.useKeyChars).regex(/^[a-z][A-Za-z]*:[a-z0-9]+(?:-[a-z0-9]+)*$/, "not an ability key"),
-    name: z.string().max(LIMITS.useNameChars).regex(/^[^\p{Cc}\u2028\u2029]*$/u, "control characters are not allowed").min(1),
+    name: z.string().max(LIMITS.useNameChars).regex(/^[^\p{Cc}\u2028\u2029]*$/u, "control characters are not allowed").refine(whole, { message: BROKEN_CHARACTER }).min(1),
     limit: z.literal("recharge"),
     max: z.literal(1),
     min: z.literal([2, 3, 4, 5, 6]),

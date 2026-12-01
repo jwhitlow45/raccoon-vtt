@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { BROKEN_CHARACTER, storable, whole } from "./storable.ts";
 import { historyCommandSchema, historyMessageSchema, opAcknowledgmentSchema, restoreHistoryFieldsSchema } from "./undoContract.ts";
 import { saveOutcomePageSchema, saveOutcomeTransitionSchema, savePageAskFieldsSchema, savePageCloseFieldsSchema, saveRechargeSpendSchema } from "./saveOutcomeContract.ts";
 import { LIMITS, MARKED_SHARE_MOST, MODEL_LIMITS, MOST_SIGHT_HOLDERS, SOUND_LIMITS, VIDEO_LIMITS, serializedBytes, videoGeometryProblem } from "./limits.ts";
@@ -115,15 +116,27 @@ export const MAX_PARTY_GROUPS = 10;
  * an escape sequence would run, and a log line must stay one line. Names
  * also refuse bidi controls, which could make one roster name pass for
  * another, and need at least one character. Notes, chat and drawing text keep
- * tabs and line breaks and refuse every other control character.
+ * tabs and line breaks and refuse every other control character. Every
+ * text rule also refuses half of a surrogate pair alone, which jsonb cannot
+ * store (shared/storable.ts), so the room could never commit it.
  */
 const SINGLE_LINE = /^[^\p{Cc}\u2028\u2029]*$/u;
 const NAME_CHARS = /^[^\p{Cc}\u2028\u2029\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]*$/u;
 const MULTI_LINE = /^[^\x00-\x08\x0B\x0C\x0E-\x1F\x7F-\x9F]*$/u;
 
-const line = (max: number) => z.string().max(max).regex(SINGLE_LINE, "control characters are not allowed");
+const wholeText = { message: BROKEN_CHARACTER };
+/** For text no person types, such as a formula a device copies: the same two characters jsonb cannot store. */
+const storableText = { message: "not text the room can store" };
+const line = (max: number) => z.string().max(max).regex(SINGLE_LINE, "control characters are not allowed").refine(whole, wholeText);
 
-const id = z.string().min(1).max(64);
+/**
+ * An id refuses exactly what jsonb cannot store, half a surrogate pair and
+ * U+0000, and no other character. Replay checks every stored op against
+ * today's schema, and a stored op may hold an id with another control
+ * character in it, so a wider rule could stop a stored room from loading.
+ * jsonb never held either of these two, so refusing them changes no stored room.
+ */
+const id = z.string().min(1).max(64).refine(storable, { message: "not an id the room can store" });
 /**
  * The id form of a converted automatic Unconscious (shared/rules/effects.ts
  * convertedEffectId): 81 characters, longer than any other id, so no id
@@ -135,10 +148,10 @@ export const CONVERTED_EFFECT_ID = /^auto-unconscious:[0-9a-f]{64}$/;
 const effectId = z.union([id, z.string().regex(CONVERTED_EFFECT_ID)]);
 /** A log entry's id, `"<seq>:<index>"` (shared/reducer/tx.ts). */
 const logId = z.string().regex(/^\d{1,18}:\d{1,6}$/);
-const name = z.string().min(1).max(MAX_NAME).regex(NAME_CHARS, "names cannot hold control or text direction characters");
+const name = z.string().min(1).max(MAX_NAME).regex(NAME_CHARS, "names cannot hold control or text direction characters").refine(whole, wholeText);
 const shortText = line(MAX_NAME);
-const notes = z.string().max(MAX_NOTES).regex(MULTI_LINE, "control characters are not allowed");
-const longText = z.string().max(MAX_CHAT).regex(MULTI_LINE, "control characters are not allowed");
+const notes = z.string().max(MAX_NOTES).regex(MULTI_LINE, "control characters are not allowed").refine(whole, wholeText);
+const longText = z.string().max(MAX_CHAT).regex(MULTI_LINE, "control characters are not allowed").refine(whole, wholeText);
 const color = z.string().regex(/^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/);
 /** A world coordinate in cells. Scenes are at most 200 cells wide, with some room to park things outside. */
 const coord = z.number().min(-1_000).max(1_000);
@@ -172,10 +185,6 @@ const memberIds = z.array(id).max(MAX_OWNERS);
  * (docs/design/design-v1-traps.md 6.1).
  */
 const plainId = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/, "not a plain id");
-/** Half of a surrogate pair alone, which JSON escapes to six bytes: trap text refuses it, so it costs at most 3 bytes a unit (6.1). */
-const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
-const wholeText = { message: "text cannot hold half a character" };
-const whole = (s: string) => !LONE_SURROGATE.test(s);
 
 /** An edge of a model frame's drawn box, in whole hundredths of the frame. */
 const boxEdge = z.number().int().min(0).max(MODEL_LIMITS.boxMax);
@@ -607,9 +616,9 @@ const lightInput = z.strictObject(lightFields);
 
 const autoWalls = z.enum(["all", "floor", "off"]);
 /** A Scenes panel folder: a single line that cannot pass for another name, as member names cannot. */
-const folderName = z.string().min(1).max(LIMITS.folderNameChars).regex(NAME_CHARS, "folder names cannot hold control or text direction characters");
+const folderName = z.string().min(1).max(LIMITS.folderNameChars).regex(NAME_CHARS, "folder names cannot hold control or text direction characters").refine(whole, wholeText);
 /** A floor's own name (Scene.floor.name, docs/design/design-v1-floors.md 9): unique among its scene's floors, which permissions check. */
-const floorName = z.string().min(1).max(LIMITS.floorNameChars).regex(NAME_CHARS, "floor names cannot hold control or text direction characters");
+const floorName = z.string().min(1).max(LIMITS.floorNameChars).regex(NAME_CHARS, "floor names cannot hold control or text direction characters").refine(whole, wholeText);
 /** Feet above the floor below (Scene.floor.height), 5 to 50 in 5 ft steps. */
 export const FLOOR_HEIGHT = { min: 5, max: 50, step: 5, initial: 10 } as const;
 const floorHeight = z.number().int().min(FLOOR_HEIGHT.min).max(FLOOR_HEIGHT.max).multipleOf(FLOOR_HEIGHT.step);
@@ -781,7 +790,7 @@ export const MAX_PC_ROLLS = 40;
 export const MAX_PC_DICE_PARTS = 4;
 const PC_FORMULA = /^[0-9dkhl%+\-− ]+$/i;
 const pcFormula = (max: number) => z.string().min(1).max(max).regex(PC_FORMULA, "a formula holds dice and numbers only");
-const pcName = (max: number) => z.string().min(1).max(max).regex(NAME_CHARS, "names cannot hold control or text direction characters");
+const pcName = (max: number) => z.string().min(1).max(max).regex(NAME_CHARS, "names cannot hold control or text direction characters").refine(whole, wholeText);
 const pcAbility = z.enum(ABILITY_KEYS);
 const pcScore = z.number().int().min(1).max(30);
 const pcAdjustValue = z.number().int().min(-20).max(20);
@@ -1628,7 +1637,7 @@ const damageParts = z.array(z.strictObject({ amount: z.number().int().min(0).max
 const outcomeDamage = z.strictObject({
   parts: damageParts,
   save: z.strictObject({ result: z.enum(["pass", "fail"]), onPass: z.enum(["half", "none"]), dex: z.boolean(), evasion: z.boolean() }).optional(),
-  qualifiedOn: z.array(z.string().min(1).max(2000)).max(100).optional(),
+  qualifiedOn: z.array(z.string().min(1).max(2000).refine(storable, storableText)).max(100).optional(),
 }).refine((d) => d.parts.reduce((sum, part) => sum + part.amount, 0) <= 100_000, { message: "Damage is at most 100,000." });
 export type OutcomeDamage = z.infer<typeof outcomeDamage>;
 
@@ -1650,7 +1659,7 @@ const hpChange = z.discriminatedUnion("kind", [
  * Both replay as they were applied.
  */
 const restoreEntry = z.strictObject({
-  key: z.string().min(1).max(200).refine((key) => !key.startsWith("saveOutcome:"), { message: "a save outcome requires a lifecycle transition" }),
+  key: z.string().min(1).max(200).refine(storable, storableText).refine((key) => !key.startsWith("saveOutcome:"), { message: "a save outcome requires a lifecycle transition" }),
   value: z.unknown(),
   expectRev: z.number().int().min(0).nullable().optional(),
   expectHash: z.string().regex(/^[0-9a-f]{32}$/).optional(),
@@ -1747,7 +1756,7 @@ const castInput = z
   })
   .refine((c) => (c.area === undefined) !== (c.targets === undefined), { message: "an ask names an area or its targets, one of the two" });
 const castEnd = z.enum(["done", "dismissed", "withdrawn"]);
-const castRolled = z.strictObject({ formula: z.string().min(1).max(LIMITS.diceFormulaChars), total: z.number().int().min(-100_000).max(100_000), type: z.enum(DAMAGE_TYPES).optional() });
+const castRolled = z.strictObject({ formula: z.string().min(1).max(LIMITS.diceFormulaChars).refine(storable, storableText), total: z.number().int().min(-100_000).max(100_000), type: z.enum(DAMAGE_TYPES).optional() });
 /**
  * A player's ask to change an answer (docs/design/design-v1-roll-request.md 1.1):
  * its own id, the `tag` of the answer it would change, the reason, and a
@@ -1948,8 +1957,9 @@ const manyTokenIds = z
 
 // Traps (docs/design/design-v1-traps.md 6.1 and 6.2).
 
-const trapName = name.refine(whole, wholeText);
-const trapLine = (max: number) => line(max).min(1).refine(whole, wholeText);
+/** Trap text, as all text, refuses half a surrogate pair alone, which JSON would escape to six bytes. So it costs at most 3 bytes a unit (6.1). */
+const trapName = name;
+const trapLine = (max: number) => line(max).min(1);
 const trapNote = z.string().max(LIMITS.trapNoteChars).regex(MULTI_LINE, "control characters are not allowed").refine(whole, wholeText);
 /** A cell's key index, up to a hex scene's last row or column (grid.ts cellIndexMost). The reducer keeps a rectangle inside its scene's own keys. */
 const sceneCell = z.number().int().min(0).max(cellIndexMost(MAX_SCENE_CELLS));
@@ -2206,7 +2216,7 @@ const op = <T extends string, S extends z.ZodRawShape>(t: T, shape: S) => z.stri
  * years. The reducer refuses a time whose stored baseline would pass the
  * bound during a fight (6.2).
  */
-const calendarName = z.string().min(1).max(LIMITS.calendarNameChars).regex(NAME_CHARS, "names cannot hold control or text direction characters");
+const calendarName = z.string().min(1).max(LIMITS.calendarNameChars).regex(NAME_CHARS, "names cannot hold control or text direction characters").refine(whole, wholeText);
 const calendarMonth = z.strictObject({ name: calendarName, days: z.number().int().min(1).max(LIMITS.calendarMonthDays) });
 const calendar = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("days") }),
@@ -2215,14 +2225,14 @@ const calendar = z.discriminatedUnion("kind", [
       kind: z.literal("months"),
       months: z.array(calendarMonth).min(1).max(LIMITS.calendarMonths),
       week: z.array(calendarName).min(1).max(LIMITS.calendarWeekDays).optional(),
-      era: z.string().min(1).max(LIMITS.calendarEraChars).regex(NAME_CHARS, "names cannot hold control or text direction characters").optional(),
+      era: z.string().min(1).max(LIMITS.calendarEraChars).regex(NAME_CHARS, "names cannot hold control or text direction characters").refine(whole, wholeText).optional(),
     })
     .refine((c) => yearDays(c.months) <= LIMITS.calendarYearDays, { message: `a year holds at most ${LIMITS.calendarYearDays.toLocaleString("en-US")} days` }),
 ]);
 const clockTime = z.number().int().min(-LIMITS.clockSecondsMax).max(LIMITS.clockSecondsMax);
 const clockStep = z.number().int().min(1).max(LIMITS.clockStepMax);
 /** A clock line's stored date (shared/calendar.ts lineDate), made of the calendar's names and numbers alone. */
-const clockDate = z.string().min(1).max(LIMITS.clockDateChars).regex(NAME_CHARS, "names cannot hold control or text direction characters");
+const clockDate = z.string().min(1).max(LIMITS.clockDateChars).regex(NAME_CHARS, "names cannot hold control or text direction characters").refine(whole, wholeText);
 /** Dawn and dusk (docs/design/design-v1-calendar-c2c3.md 6.2), whole minutes within DAYLIGHT_BOUNDS. */
 const daylight = z.strictObject({
   dawn: z.number().int().min(DAYLIGHT_BOUNDS.dawn.min).max(DAYLIGHT_BOUNDS.dawn.max).multipleOf(60),
@@ -3173,7 +3183,7 @@ export const SHED_STEPS_MOST = 19;
 
 export const serverOnlyOps = [
   op("sys.memberJoin", {
-    member: z.strictObject({ id, name, color, kind: z.enum(["dm", "player"]), createdAt: z.string().max(40) }),
+    member: z.strictObject({ id, name, color, kind: z.enum(["dm", "player"]), createdAt: z.string().max(40).refine(storable, storableText) }),
   }),
   op("sys.memberSetKind", { memberId: id, kind: z.enum(["dm", "player"]) }),
   /** Takes a member with no grants left off the roster (S-15), with everything it owned let go. */
@@ -4010,7 +4020,7 @@ export const MAX_IDS_ASKED = 500;
 export const clientMessageSchema = z.discriminatedUnion("t", [
   z.strictObject({
     t: z.literal("hello"),
-    clientId: z.string().min(1).max(64),
+    clientId: z.string().min(1).max(64).refine(storable, storableText),
     resumeFrom: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
     sceneId: id.optional(),
     /** Older clients strictly validate events, so acknowledgment details require an explicit opt-in. */

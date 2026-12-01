@@ -199,12 +199,12 @@ test("capacity evicts enough oldest records to honor serialized bytes including 
   before.saveOutcomes = fullLedger(AT, 199);
   // JSON-escaped member ids reach the aggregate cap before the 200-record cap.
   for (const record of Object.values(before.saveOutcomes)) {
-    record.memberId = "\ud800".repeat(50);
+    record.memberId = "\u0001".repeat(50);
     record.revision = Number.MAX_SAFE_INTEGER;
     record.seq = Number.MAX_SAFE_INTEGER;
   }
   assert.ok(serializedBytes(before.saveOutcomes) <= SAVE_OUTCOME_LEDGER_BYTES);
-  const who = { memberId: "\ud800".repeat(56), role: "dm" as const };
+  const who = { memberId: "\u0001".repeat(56), role: "dm" as const };
   before.members[who.memberId] = member(who.memberId, "dm");
   const id = uuidv7(time);
   const applied = accepted(before, outcome(id), Number.MAX_SAFE_INTEGER, who);

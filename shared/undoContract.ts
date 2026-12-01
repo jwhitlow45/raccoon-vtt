@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { storable } from "./storable.ts";
 
 export type UndoScope = "play" | "setup" | "none";
 export type HistoryScope = Exclude<UndoScope, "none">;
@@ -115,7 +116,8 @@ export type CorrectionLogEvent = {
 
 const historyScope = z.enum(["play", "setup"]);
 const historyDirection = z.enum(["undo", "redo"]);
-const historyText = z.string().max(200);
+/** A step's label, which a restore stores: never what jsonb cannot store (shared/storable.ts). */
+const historyText = z.string().max(200).refine(storable, { message: "not text the room can store" });
 const counter = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
 const commandNumber = z.number().int().min(1).max(Number.MAX_SAFE_INTEGER);
 

@@ -52,7 +52,7 @@ test("stored lifecycle records reject generic rev, invalid counters and non-enve
   const tooLarge = { ...record, memberId: "界".repeat(64) };
   assert.ok(serializedBytes(tooLarge) <= SAVE_OUTCOME_RECORD_BYTES);
   assert.ok(saveOutcomeRecordSchema.safeParse(tooLarge).success);
-  const escaped = { ...record, memberId: "\ud800".repeat(64), revision: Number.MAX_SAFE_INTEGER, seq: Number.MAX_SAFE_INTEGER };
+  const escaped = { ...record, memberId: "\u0001".repeat(64), revision: Number.MAX_SAFE_INTEGER, seq: Number.MAX_SAFE_INTEGER };
   assert.ok(serializedBytes(escaped) > SAVE_OUTCOME_RECORD_BYTES);
   assert.equal(saveOutcomeRecordSchema.safeParse(escaped).success, false, "JSON escapes count toward stored bytes");
 });
@@ -70,7 +70,7 @@ test("ledger validates map keys, records and the record-count cap", () => {
   const wide = Object.fromEntries(Array.from({ length: 200 }, () => [uuidv7(), wideRecord]));
   assert.ok(saveOutcomeRecordSchema.safeParse(wideRecord).success);
   assert.ok(serializedBytes(wide) <= SAVE_OUTCOME_LEDGER_BYTES);
-  const escapedRecord = { ...record, memberId: "\ud800".repeat(50), revision: Number.MAX_SAFE_INTEGER, seq: Number.MAX_SAFE_INTEGER };
+  const escapedRecord = { ...record, memberId: "\u0001".repeat(50), revision: Number.MAX_SAFE_INTEGER, seq: Number.MAX_SAFE_INTEGER };
   assert.ok(saveOutcomeRecordSchema.safeParse(escapedRecord).success);
   const overBytes = Object.fromEntries(Array.from({ length: 200 }, () => [uuidv7(), escapedRecord]));
   assert.ok(serializedBytes(overBytes) > SAVE_OUTCOME_LEDGER_BYTES);

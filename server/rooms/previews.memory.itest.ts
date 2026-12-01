@@ -50,8 +50,8 @@ function used(): number {
 /** An id of 64 two-byte units, the widest a string keeps, apart for each `i`. */
 const wide = (i: number) => String.fromCharCode(0x4e00 + (i % 20_000), 0x4e00 + Math.floor(i / 20_000)) + "一".repeat(62);
 const N = -1.2345678901234567e-100;
-/** An id of 64 units JSON escapes to 6 characters each, the widest a message sends, apart for each `i`: unpaired surrogates and a control character. */
-const escaped = (i: number) => String.fromCharCode(0xdc00 + (i % 1024), 0xdc00 + Math.floor(i / 1024)) + "\u0001".repeat(62);
+/** An id of 64 units JSON escapes to 6 characters each, the widest a message sends, apart for each `i`: control characters, since an id refuses half a surrogate pair. */
+const escaped = (i: number) => String.fromCharCode(1 + (i % 31), 1 + (Math.floor(i / 31) % 31), 1 + Math.floor(i / 961)) + "\u0001".repeat(61);
 /** The widest a coordinate and a cost are as JSON, at 25 and 24 characters. */
 const WIDEST_COORD = -0.0000012345678901234567;
 const WIDEST_FT = 0.0000012345678901234567;

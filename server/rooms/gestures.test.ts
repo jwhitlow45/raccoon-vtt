@@ -257,8 +257,8 @@ describe("what the server keeps, measured against its charges", () => {
 });
 
 describe("what a held frame may send one receiver, at its widest (D-261126-265)", () => {
-  /** An id of 64 units JSON escapes to 6 characters each, apart for each `i`: unpaired surrogates and a control character. */
-  const escaped = (i: number) => String.fromCharCode(0xdc00 + (i % 1024), 0xdc00 + Math.floor(i / 1024)) + "\u0001".repeat(62);
+  /** An id of 64 units JSON escapes to 6 characters each, apart for each `i`: control characters, since an id refuses half a surrogate pair. */
+  const escaped = (i: number) => String.fromCharCode(1 + (i % 31), 1 + Math.floor(i / 31)) + "\u0001".repeat(62);
   const scene = "\u0002".repeat(64);
   const C = -0.0000012345678901234567;
   const FT = 0.0000012345678901234567;
