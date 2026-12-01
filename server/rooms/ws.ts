@@ -5,6 +5,7 @@ import type { ApiErrorCode } from "#shared/apiErrors.ts";
 import { HARD } from "#shared/limits.ts";
 import { OP_VERSION } from "#shared/migrate.ts";
 import { clientMessageSchema, type ClientMessage } from "#shared/protocol.ts";
+import { unstorableAt } from "#shared/storable.ts";
 import { clientIp } from "../auth/clientIp.ts";
 import { renewClosedDisplay } from "../auth/displaySessions.ts";
 import { ipKey } from "../auth/ipKey.ts";
@@ -240,7 +241,10 @@ export async function registerWebSocket(app: FastifyInstance, deps: { manager: R
           return;
         }
         const parsed = clientMessageSchema.safeParse(json);
-        if (!parsed.success) {
+        // Text that jsonb cannot store would fail the room's commits every time they were tried (shared/storable.ts). The
+        // schema's text rules refuse it, and this walk backs them up for a field they miss. An op's own fields are walked
+        // where the room parses the op (actor.ts), which refuses it to its sender alone, in its turn.
+        if (!parsed.success || (parsed.data.t !== "op" && unstorableAt(parsed.data) !== null)) {
           // An oversized or malformed ephemeral event is dropped like an over-budget frame. Anything else is a broken client.
           // A table display and a preview send none at all, so one from them closes them as a valid one would (dispatch below).
           if (!conn.display && conn.previewBy === null && json !== null && typeof json === "object" && (json as { t?: unknown }).t === "eph") return;

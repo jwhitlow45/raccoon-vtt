@@ -8,7 +8,7 @@ import { isAssetError } from "../assets/errors.ts";
 import { WindowLimiter } from "../assets/limits.ts";
 import { receiveToFile, tempFile } from "../assets/upload.ts";
 import { formerDmsOfLiveRoom, putGrant } from "../auth/grants.ts";
-import { accessErrors, asError, type AuthKit, DM_COLOR, enforce, HttpError, Name, parseBody, Password, requireGrant, roomParam } from "../auth/http.ts";
+import { accessErrors, asError, type AuthKit, DM_COLOR, enforce, HttpError, Name, parseStoredBody, Password, requireGrant, roomParam } from "../auth/http.ts";
 import { passwordProblem } from "../auth/passwords.ts";
 import { storePlayerPassword } from "../auth/playerSecret.ts";
 import { dmLink, formatRoomId } from "../auth/roomId.ts";
@@ -261,7 +261,7 @@ function parseForm(req: FastifyRequest): z.infer<typeof ImportForm> {
   } catch {
     throw new HttpError(400, "invalid_form");
   }
-  return parseBody(ImportForm, json);
+  return parseStoredBody(ImportForm, json);
 }
 
 function bump(map: Map<string, number>, key: string, delta: number): void {

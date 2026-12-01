@@ -90,6 +90,7 @@ import { isPlayingRefusal } from "#shared/reducer/sound.ts";
 import { isStairsRefusal, restoredLinkWords, restoreStairsWords } from "#shared/rules/floorLinks.ts";
 import { ownEntry } from "#shared/records.ts";
 import { SAVE_CANNOT_REOPEN, type SaveOutcomeTransition } from "#shared/saveOutcomeContract.ts";
+import { UNSTORABLE_TEXT, unstorableAt } from "#shared/storable.ts";
 
 /**
  * The single writer of one loaded room (design sections 7.2, 7.3, 7.6, 7.7,
@@ -2406,6 +2407,12 @@ export class RoomActor {
     const parsed = clientOpSchema.safeParse(cmd.raw);
     if (!parsed.success) {
       this.#refuse(key, wm, n, "invalid", parsed.error.issues[0]?.message ?? "invalid op");
+      return;
+    }
+    // Backs up the text rules: a string or key that jsonb cannot store would fail this batch's commit, and every later
+    // one, each time it was tried (shared/storable.ts). The frame's size bounds the walk.
+    if (unstorableAt(parsed.data) !== null) {
+      this.#refuse(key, wm, n, "invalid", UNSTORABLE_TEXT);
       return;
     }
     // A page left open across the dragon turtle's rename still names the old id, which nothing would rename once stored.

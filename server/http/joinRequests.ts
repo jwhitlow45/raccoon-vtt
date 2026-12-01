@@ -5,7 +5,7 @@ import { JOIN_MODES, type JoinMode } from "#shared/protocol.ts";
 import type { AdmitOutcome, AdmitWho } from "../auth/admit.ts";
 import type { AskToken } from "../auth/askSessions.ts";
 import { checkGrant } from "../auth/grants.ts";
-import { accessErrors, asError, type AuthKit, Color, HttpError, Name, parseBody, requireGrant, roomParam, Token } from "../auth/http.ts";
+import { accessErrors, asError, type AuthKit, Color, HttpError, Name, parseBody, parseStoredBody, requireGrant, roomParam, Token } from "../auth/http.ts";
 import { ADMISSION_DEADLINE_MS, isEnding, type JoinRequest, type Refusal } from "../auth/joinRequests.ts";
 import { ASK_CHALLENGE_PER_ROOM_HOUR, type AskCounts } from "../auth/ratelimit.ts";
 import { continuable, newMember } from "../auth/roomRecords.ts";
@@ -175,7 +175,7 @@ export async function registerJoinRequestRoutes(app: FastifyInstance, kit: AuthK
     r.post("/api/rooms/:id/join-requests", async (req, reply) => {
       const startedAt = store.now();
       const roomId = roomParam(req);
-      const body = parseBody(AskBody, req.body);
+      const body = parseStoredBody(AskBody, req.body);
 
       // (1) The generation before the mode, so a switch to With the
       // password or a delete that lands after this read moves it.

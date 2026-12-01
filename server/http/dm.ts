@@ -11,7 +11,7 @@ import {
   enforce,
   HttpError,
   Name,
-  parseBody,
+  parseStoredBody,
   requireGrant,
   roomParam,
   Token,
@@ -181,7 +181,7 @@ export async function registerDmRoutes(app: FastifyInstance, kit: AuthKit): Prom
     r.setErrorHandler(accessErrors);
     r.post("/api/rooms/:id/dm", async (req, reply) => {
       const roomId = roomParam(req);
-      const body = parseBody(ClaimBody, req.body);
+      const body = parseStoredBody(ClaimBody, req.body);
       const { rows } = await kit.pool.query<{ dm_key_hash: Buffer }>("select dm_key_hash from rooms where id = $1", [
         roomId,
       ]);
@@ -224,14 +224,14 @@ export async function registerDmRoutes(app: FastifyInstance, kit: AuthKit): Prom
 
     r.post("/api/rooms/:id/dm/redeem", async (req, reply) => {
       const roomId = roomParam(req);
-      const body = parseBody(RedeemBody, req.body);
+      const body = parseStoredBody(RedeemBody, req.body);
       return redeem(kit, req, reply, roomId, body);
     });
 
     // A bare token, typed without its link, names no room. The invite's
     // primary key finds it, then the same redemption runs.
     r.post("/api/dm/redeem", async (req, reply) => {
-      const body = parseBody(RedeemBody, req.body);
+      const body = parseStoredBody(RedeemBody, req.body);
       const { rows } = await kit.pool.query<{ room_id: string }>("select room_id from dm_invites where token_hash = $1", [
         sha256(body.token),
       ]);

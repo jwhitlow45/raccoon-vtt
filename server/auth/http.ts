@@ -3,6 +3,7 @@ import type pg from "pg";
 import { z } from "zod";
 import type { ApiErrorCode } from "#shared/apiErrors.ts";
 import { textSchemas } from "#shared/protocol.ts";
+import { unstorableAt } from "#shared/storable.ts";
 import type { Config } from "../config.ts";
 import { RoomFullError, RoomNotFoundError, type RoomGateway } from "../rooms/gateway.ts";
 import type { Admissions } from "./admit.ts";
@@ -114,6 +115,20 @@ export function parseBody<T>(schema: z.ZodType<T>, body: unknown): T {
     throw new HttpError(400, "invalid_body", { extra: { field: first?.path.join(".") ?? "" } });
   }
   return parsed.data;
+}
+
+/**
+ * parseBody for a body whose text reaches jsonb, as a name in an op or a
+ * snapshot does: it also refuses any string or key that jsonb cannot store
+ * (shared/storable.ts). The schema's text rules refuse those already, and
+ * this catches a field they miss, since one such string would fail the
+ * room's commit every time it was tried.
+ */
+export function parseStoredBody<T>(schema: z.ZodType<T>, body: unknown): T {
+  const data = parseBody(schema, body);
+  const at = unstorableAt(data);
+  if (at !== null) throw new HttpError(400, "invalid_body", { extra: { field: at } });
+  return data;
 }
 
 export async function requireSession(kit: AuthKit, req: FastifyRequest, reply: FastifyReply): Promise<SessionContext> {

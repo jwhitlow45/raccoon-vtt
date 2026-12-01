@@ -18,6 +18,7 @@ import { STARTER_KEY, type FoundWork, type StarterKind } from "#shared/starter.t
 import type { Member, RoomState, SoundFacts, VideoFacts } from "#shared/model.ts";
 import { withPitsCounted } from "#shared/rules/pitCount.ts";
 import { splitCheck } from "#shared/rules/walls.ts";
+import { unstorableAt } from "#shared/storable.ts";
 import { animatedMapsOn, roomSoundOn } from "../config.ts";
 import { isAssetError } from "../assets/errors.ts";
 import { KINDS, isAssetKind, type AssetKind } from "../assets/kinds.ts";
@@ -409,12 +410,20 @@ export function withNumberingUpgrade(state: RoomState, schemaVersion: number): R
   return needsNumberingUpgrade(schemaVersion) ? numberingUpgrade(state) : state;
 }
 
+/**
+ * An entry's JSON, refused whole when it holds a string or key that jsonb
+ * cannot store (shared/storable.ts), since the room's snapshot and asset
+ * rows are jsonb. The entry's byte limit bounds the walk.
+ */
 function parseJson(buffer: Buffer, name: string): unknown {
+  let value: unknown;
   try {
-    return JSON.parse(buffer.toString("utf8"));
+    value = JSON.parse(buffer.toString("utf8"));
   } catch {
     throw new HttpError(400, "bad_zip", { extra: { entry: name } });
   }
+  if (unstorableAt(value) !== null) throw new HttpError(400, "bad_zip", { extra: { entry: name } });
+  return value;
 }
 
 /** The refusal of a file whose players' memory of a scene is larger than the room keeps it (docs/design/design-v1-map-discovery.md 5.5). */

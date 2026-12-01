@@ -14,6 +14,7 @@ import {
   HttpError,
   Name,
   parseBody,
+  parseStoredBody,
   Password,
   requireGrant,
   roomParam,
@@ -97,7 +98,7 @@ export async function registerRoomRoutes(app: FastifyInstance, kit: AuthKit): Pr
     // Only the host computer makes rooms in local mode, refused before the
     // body is read (docs/design/design-v1-local-app.md 6, D-261113-081).
     r.post("/api/rooms", { onRequest: async (req) => requireHostComputer(kit.config, req) }, async (req, reply) => {
-      const body = parseBody(CreateBody, req.body);
+      const body = parseStoredBody(CreateBody, req.body);
       const problem = passwordProblem(body.playerPassword);
       if (problem) throw new HttpError(400, "weak_password", { extra: { reason: problem } });
 

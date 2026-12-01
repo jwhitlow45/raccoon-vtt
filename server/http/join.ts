@@ -11,6 +11,7 @@ import {
   HttpError,
   Name,
   parseBody,
+  parseStoredBody,
   Password,
   requireSession,
   roomParam,
@@ -102,7 +103,7 @@ export async function registerJoinRoutes(app: FastifyInstance, kit: AuthKit): Pr
       // Before the roster is read: a kick of the picked member from here on refuses this join's grant.
       const begun = kit.admissions.begin();
       const roomId = roomParam(req);
-      const body = parseBody(CompleteBody, req.body);
+      const body = parseStoredBody(CompleteBody, req.body);
       const { sessionId } = await requireSession(kit, req, reply);
 
       // A ticket from another room or another device is refused without
