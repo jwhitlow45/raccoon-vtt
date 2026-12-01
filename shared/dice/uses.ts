@@ -3,6 +3,7 @@ import type { UseKey } from "../model.ts";
 import { DAMAGE_TYPES, type DamageType } from "../rules/damage.ts";
 import { tokenUses, type StatBlockMonster } from "../srd/monsters.ts";
 import { blockEntries, entryKeys, nameParts, type SectionKey } from "./named.ts";
+import { cutText } from "../storable.ts";
 
 /**
  * A stat block's limited uses (docs/design/design-v1-combat-controls.md 2.1):
@@ -46,7 +47,7 @@ const DAMAGE_WORDS = new Set<string>(DAMAGE_TYPES);
 /** The ability's name as an op carries it: without its brackets, one line, at most `LIMITS.useNameChars`. */
 function useName(printed: string, cleaned: string): string {
   const name = (cleaned || printed).replace(/\s+/g, " ").trim();
-  return name.length <= LIMITS.useNameChars ? name : `${name.slice(0, LIMITS.useNameChars - 1).trimEnd()}…`;
+  return name.length <= LIMITS.useNameChars ? name : `${cutText(name, LIMITS.useNameChars - 1).trimEnd()}…`;
 }
 
 function regeneration(base: Base, text: string): RegenerationUse | null {

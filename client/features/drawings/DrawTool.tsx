@@ -19,6 +19,7 @@ import { eraseTarget, estimateEm, fillable, fillFor, simplifyStroke } from "./ge
 import { accessOf, DRAW_MODES, drawSlot, pickDrawMode, type DrawMode, type DrawToolState } from "./store.ts";
 import { drawCycle } from "../toolChoices.ts";
 import { TOOL_ORDER } from "../toolbarOrder.ts";
+import { cutText } from "#shared/storable.ts";
 
 /**
  * The drawing tool (features section 12, design 6 and 7.7): freehand, line,
@@ -229,7 +230,7 @@ function addText(ctx: ToolContext): void {
   const { textAt, text } = drawStore.getState();
   const words = text.trim();
   drawStore.setState({ textAt: null, text: "" });
-  if (textAt && words) create(ctx, "text", [textAt.x, textAt.y], words.slice(0, 1000));
+  if (textAt && words) create(ctx, "text", [textAt.x, textAt.y], cutText(words, 1000));
 }
 
 /** The tiles' glyphs where a plain one shows the thing itself (docs/design/design-v1-tool-options.md 17.2). Pen, Text and Eraser have none, so the chip keeps its words. */

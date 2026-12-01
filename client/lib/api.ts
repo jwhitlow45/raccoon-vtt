@@ -1,6 +1,7 @@
 import { isApiErrorCode, type ApiErrorCode } from "#shared/apiErrors.ts";
 import type { AssetId, BuildChunk, FogTile, Label, LogEntry, Member, MemberId, Scene, SoundFacts, Stamp, VideoFacts } from "#shared/model.ts";
 import type { AssetCredit, JoinMode, SearchResult, SearchSource } from "#shared/protocol.ts";
+import { wellFormedDeep } from "#shared/storable.ts";
 
 /**
  * Typed helpers for the HTTP routes in design section 10.8.
@@ -344,7 +345,8 @@ async function request<T>(method: string, path: string, options: RequestOptions 
   let body: BodyInit | undefined;
   if (options.json !== undefined) {
     headers["content-type"] = "application/json";
-    body = JSON.stringify(options.json);
+    // Text a person typed or pasted may hold half a character, which the server refuses where it would reach the database.
+    body = JSON.stringify(wellFormedDeep(options.json));
   } else if (options.body) {
     headers["content-type"] = options.contentType ?? options.body.type;
     body = options.body;

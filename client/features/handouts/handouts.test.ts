@@ -122,6 +122,7 @@ describe("showing a handout", () => {
 
   test("a title from a file name", () => {
     assert.equal(titleFromFileName("old-map_v2.jpg"), "old map v2");
+    assert.equal(titleFromFileName(`${"x".repeat(79)}\ud83d\ude00.png`), "x".repeat(79), "a cut never leaves half an emoji");
     assert.equal(titleFromFileName("Letter.PNG"), "Letter");
   });
 });

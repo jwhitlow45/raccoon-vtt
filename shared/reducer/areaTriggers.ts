@@ -14,6 +14,7 @@ import { sceneWalls } from "../rules/walls.ts";
 import type { Tx } from "./tx.ts";
 import { isHex, sceneGrid, type Grid } from "../rules/grid.ts";
 import { ownEntry } from "../records.ts";
+import { cutText } from "../storable.ts";
 
 /**
  * Reminders that an area hits a creature again (features section 9): the
@@ -106,7 +107,7 @@ function remindedInLog(log: readonly LogEntry[], template: AreaTemplate, tokenId
 
 /** "Spirit Guardians", or "20 ft sphere" for an area with no name, as the area tool titles it. */
 function areaName(t: AreaTemplate): string {
-  return (t.spell || t.label || `${t.size} ft ${t.shape}`).slice(0, MAX_NAME);
+  return cutText(t.spell || t.label || `${t.size} ft ${t.shape}`, MAX_NAME);
 }
 
 /**

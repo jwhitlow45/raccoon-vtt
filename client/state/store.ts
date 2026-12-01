@@ -32,6 +32,7 @@ import type { ConnectionState } from "../lib/connection.ts";
 import { pointerWords } from "../lib/pointerWords.ts";
 import { freshIds, idTimeRefused, mintedOf, newIdsIn, newIdsOfOp, ownIdTime, renamed, sentIdDead, unsentIdStale } from "./ids.ts";
 import { rekeySync } from "#shared/rules/pcSync.ts";
+import { wellFormedDeep } from "#shared/storable.ts";
 import { applyEph, clearTokens, floorEph, keepFloors, keepLocal, keepMembers, nextFloorExpiry, NO_FLOOR_EPHEMERAL, onEveryFloor, onFloor, sweepEph, type FloorEphemeral } from "./ephemeral.ts";
 import { SCENE_LOAD_IDLE, sceneLoadFailureText, stepSceneLoad, type SceneLoad, type SceneLoadEvent } from "./sceneLoad.ts";
 import { floorViewOf } from "./floorView.ts";
@@ -1403,6 +1404,9 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
     // Hiding or editing the automatic Unconscious makes it an ordinary condition under a fresh id, which the room asks of
     // the device (docs/design/design-v1-player-limits.md 6.1). One rule here covers every control that edits a condition.
     if (op.t === "actor.effect.update" && op.effectId === ZERO_HP_UNCONSCIOUS_ID && op.as === undefined) op = { ...op, as: newId() };
+    // Text a person typed or pasted, or a cut of it, may hold half a character, which the text rules refuse because the
+    // room's database cannot store it. It goes as U+FFFD instead, so the person never meets that refusal.
+    op = wellFormedDeep(op);
     const parsed = op.t === "undo" || op.t === "redo" ? historyCommandSchema.safeParse(op) : clientOpSchema.safeParse(op);
     if (!parsed.success) {
       console.error("raccoon: refusing to send a malformed op", op, parsed.error);

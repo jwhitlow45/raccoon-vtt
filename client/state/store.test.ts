@@ -138,6 +138,16 @@ describe("snapshot and acknowledgment", () => {
     s.room.dispose();
   });
 
+  test("text with half a character goes as U+FFFD, so the room takes it", () => {
+    const s = setup(room());
+    s.connect();
+    s.room.dispatch({ t: "log.chat", text: "broken \ud83d" });
+    const sent = s.outbox.sent.find((m) => m.t === "op");
+    assert.deepEqual(sent?.t === "op" && sent.op, { t: "log.chat", text: "broken \ufffd" });
+    s.deliver();
+    assert.equal(s.state().pending.length, 0, "the room took it");
+  });
+
   test("relative ops count once: before their ev only in pending, after it only in confirmed", () => {
     const s = setup(room({ tokens: { g1: token("g1", { actor: { inline: actor({ hp: { cur: 30, max: 30, temp: 0 } }) } }) } }));
     s.connect();

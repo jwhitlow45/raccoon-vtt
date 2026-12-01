@@ -5,6 +5,7 @@ import { gridOfShape } from "#shared/rules/grid.ts";
 import { fitBounds, MAX_CELL_PX, MIN_CELL_PX, type KeptGrid } from "../grid/calibrate.ts";
 import { groundAtMiddle, type Live } from "../../lib/view.ts";
 import { lightOf } from "../vision/settings.ts";
+import { cutText } from "#shared/storable.ts";
 
 /**
  * Building the scene ops the Scenes panel sends (design sections 5, 6 and
@@ -38,7 +39,7 @@ export function clampCells(n: number): number {
 }
 
 export function cleanName(name: string, fallback: string): string {
-  const trimmed = name.trim().slice(0, MAX_NAME);
+  const trimmed = cutText(name.trim(), MAX_NAME);
   return trimmed.length > 0 ? trimmed : fallback;
 }
 

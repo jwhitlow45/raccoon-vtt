@@ -3,6 +3,7 @@ import type { MapPhase, MapVideo, PhaseGrid, Scene } from "#shared/model.ts";
 import { MAX_NAME } from "#shared/protocol.ts";
 import { NOT_SAME_SHAPE, phaseProblem, TOO_SMALL } from "#shared/reducer/phases.ts";
 import { pointerWords } from "../../lib/pointerWords.ts";
+import { cutText } from "#shared/storable.ts";
 
 /**
  * The phase list the Scenes panel edits (docs/design/design-v1-maps-vision.md
@@ -55,7 +56,7 @@ export function canAddPhase(phases: readonly MapPhase[]): boolean {
 export function cleanPhaseName(name: string, fallback: string): string {
   // Control and text direction characters are refused by the protocol, so they go before trimming.
   const line = name.replace(/[\p{Cc}\u2028\u2029\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu, " ").trim();
-  const cut = line.slice(0, MAX_NAME).trim();
+  const cut = cutText(line, MAX_NAME).trim();
   return cut.length > 0 ? cut : fallback;
 }
 

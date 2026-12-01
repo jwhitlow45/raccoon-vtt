@@ -22,6 +22,7 @@ import { askedTest } from "./proficiencyPresentation.ts";
 import { CREATURE_GROUPS, foldKey, type CreatureGroup, type DiceFoldsStore, type FoldKind } from "./diceFolds.ts";
 import { d20Text, parseBonus, TYPE_BONUS } from "../rolls/card.ts";
 import { ownsCharacter, ownsToken } from "../tokens/access.ts";
+import { cutText } from "#shared/storable.ts";
 
 /**
  * The rules of the Dice panel's roll options (docs/design/design-v1-roll-options.md
@@ -34,7 +35,7 @@ import { ownsCharacter, ownsToken } from "../tokens/access.ts";
 /** A label cut to fit a roll's 60 characters (doc 1 3.3), whole words kept where they fit. */
 export function cutLabel(text: string): string {
   if (text.length <= LIMITS.diceLabelChars) return text;
-  const cut = text.slice(0, LIMITS.diceLabelChars - 1);
+  const cut = cutText(text, LIMITS.diceLabelChars - 1);
   const space = cut.lastIndexOf(" ");
   return `${(space > 40 ? cut.slice(0, space) : cut).trimEnd()}…`;
 }

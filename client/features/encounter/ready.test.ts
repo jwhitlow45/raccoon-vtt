@@ -34,6 +34,8 @@ describe("Hold and Ready markers", () => {
     assert.ok(canApply(op, P1, state, deps).ok, "the owner readies their own action");
     state = apply(state, op, P1, 3);
     assert.deepEqual(readiedEffect(thornActor(state).effects)?.label, "if the door opens");
+    const long = readyOp({ target: { tokenId: "pc" }, answer: { kind: "row", entryId: "n1" }, trigger: `${"x".repeat(79)}\ud83d\ude00`, id: "r2" });
+    assert.equal(long.t === "actor.effect.add" && long.effect.label, "x".repeat(79), "a cut never leaves half an emoji");
     // The goblin's turn: the marker holds through it.
     state = apply(state, { t: "encounter.next" }, DM, 4);
     assert.ok(readiedEffect(thornActor(state).effects));

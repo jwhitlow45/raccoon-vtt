@@ -3,6 +3,7 @@ import { MAX_NAME, type ActorTarget, type ClientOp } from "#shared/protocol.ts";
 import { entryIsSelf, type SelfRef } from "../tokens/durations.ts";
 import { rowCharacter } from "#shared/rules/initiative.ts";
 import { sortedEntries, type TrackerView } from "./logic.ts";
+import { cutText } from "#shared/storable.ts";
 
 /**
  * Hold and Ready markers (features section 10). In the 2024 rules a
@@ -59,7 +60,7 @@ export function reactionTarget(view: Pick<RoomState, "tokens" | "characters" | "
 
 /** Marks the creature as holding a Ready action until the start of its next turn, which is its row's or its character's. */
 export function readyOp(input: { target: ActorTarget; answer: ReactionTarget; trigger: string; id: string }): ClientOp {
-  const trigger = input.trigger.trim().slice(0, MAX_TRIGGER);
+  const trigger = cutText(input.trigger.trim(), MAX_TRIGGER).trim();
   const effect = { id: input.id, key: "readied" as const, duration: { mode: "turnStart" as const, of: { entryId: input.answer.entryId } } };
   return { t: "actor.effect.add", target: input.target, effect: trigger ? { ...effect, label: trigger } : effect };
 }

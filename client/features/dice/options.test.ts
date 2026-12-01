@@ -178,6 +178,8 @@ describe("a roll's words", () => {
     assert.equal(testLabel({ kind: "check", ability: "dex", skill: "stealth" }), "Stealth check");
     assert.equal(testLabel({ kind: "deathSave" }), "Death Save");
     assert.equal(cutLabel("x".repeat(80)).length, 60);
+    // An emoji across the cut goes whole, never as half a character the room refuses.
+    assert.equal(cutLabel(`${"x".repeat(58)}\ud83d\ude00${"y".repeat(10)}`), `${"x".repeat(58)}…`);
   });
 
   test("a preset's few words and its extra after the bonus", () => {

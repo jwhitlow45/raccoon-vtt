@@ -15,6 +15,7 @@ import { listenHere, stopListening, useListening } from "./engine.ts";
 import { send } from "./ops.ts";
 import { deleteRefusal, nameOf, playlistsOf, serverNow, soundsOf, useLeaves, useRefusal } from "./state.ts";
 import { deleteSoundAsk, lengthText, LISTEN_HELP, USE_NAMES, useLeavesLine } from "./words.ts";
+import { cutText } from "#shared/storable.ts";
 
 /** Why each use is off for this length, in the words of 4.1, or null when it fits. */
 export function useReasons(ms: number): Record<SoundUse, string | null> {
@@ -30,7 +31,7 @@ function NameField(props: { name: string; onSave(name: string): void }) {
   const save = () => {
     const name = value.trim();
     setDraft(null);
-    if (name !== "" && name !== props.name) props.onSave(name.slice(0, MAX_NAME));
+    if (name !== "" && name !== props.name) props.onSave(cutText(name, MAX_NAME));
   };
   return (
     <Field

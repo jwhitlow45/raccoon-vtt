@@ -1,6 +1,7 @@
 import type { Handout, HandoutPage, Member } from "#shared/model.ts";
 import { MAX_NAME, textSchemas, type ClientOp } from "#shared/protocol.ts";
 import type { ViewerPage } from "./HandoutViewer.tsx";
+import { cutText } from "#shared/storable.ts";
 
 /**
  * Handouts (features section 16): the DM shows an image to everyone or to
@@ -172,5 +173,5 @@ export function pageCountText(count: number): string {
 /** A starting title from an uploaded file's name: "old-map_v2.jpg" becomes "old map v2". */
 export function titleFromFileName(name: string): string {
   const base = name.replace(/\.[a-z0-9]{2,5}$/i, "").replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim();
-  return base.slice(0, MAX_NAME);
+  return cutText(base, MAX_NAME);
 }

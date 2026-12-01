@@ -1,5 +1,6 @@
 import type { PcFill } from "#shared/rules/pcFill.ts";
 import { checkedFill } from "#shared/rules/pcFill.ts";
+import { wellFormedDeep } from "#shared/storable.ts";
 import { ApiError, api } from "../../lib/api.ts";
 
 /**
@@ -54,7 +55,8 @@ export async function getDdbFill(roomId: string, link: string, signal: AbortSign
   const both = AbortSignal.any([signal, timeout]);
   try {
     const res = await api.ddbImport(roomId, link, both);
-    const fill = checkedFill(res?.fill);
+    // A server from before the reader made its text well formed may still send half a character.
+    const fill = checkedFill(wellFormedDeep(res?.fill));
     if (!fill) throw new ApiError(422, DDB_WORDS.unreadable, "unreadable", null);
     return fill;
   } catch (err) {

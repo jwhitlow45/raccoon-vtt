@@ -24,6 +24,7 @@ import { heightsGrid, hexesGround, rangeGround } from "#shared/rules/heights.ts"
 import { isHex, type Grid } from "#shared/rules/grid.ts";
 import { cornerAt, HEX_R, hexAt, hexCenter, hexCorners, hexDistance, hexKey, hexNeighbors, snapAnchor, type Hex, type HexGrid } from "#shared/rules/hex.ts";
 import { hexBallOutline } from "../../lib/scene.ts";
+import { cutText } from "#shared/storable.ts";
 
 /**
  * Placing and aiming areas of effect (design section 9.3), as pure functions
@@ -470,8 +471,8 @@ export function templateInput(
   }
   if (t.slows) input.slows = t.slows;
   if (t.casterId !== undefined) input.casterId = t.casterId;
-  if (extra.spell) input.spell = extra.spell.slice(0, 80);
-  if (extra.label) input.label = extra.label.slice(0, 80);
+  if (extra.spell) input.spell = cutText(extra.spell, 80);
+  if (extra.label) input.label = cutText(extra.label, 80);
   return input;
 }
 

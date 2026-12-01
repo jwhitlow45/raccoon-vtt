@@ -9,6 +9,7 @@ import { classesFit, MAX_LEVEL, THIRD_CLASSES } from "../rules/spellSlots.ts";
 import { abilityMod } from "../statBlock.ts";
 import { ddbSheetUrl } from "#core/rules/dnd5e/ddbLink.ts";
 import { actionsWhole, readResources } from "./resources.ts";
+import { cutText, wellFormedDeep } from "../storable.ts";
 
 /**
  * A D&D Beyond character's JSON read into a fill (docs/design/design-v1-pc-stats.md
@@ -66,7 +67,7 @@ function name(v: unknown, max: number): string | null {
   if (typeof v !== "string") return null;
   const clean = v.replace(/[\p{Cc}\u2028\u2029\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/gu, " ").replace(/\s+/g, " ").trim();
   if (clean === "") return null;
-  return clean.length <= max ? clean : `${clean.slice(0, max - 1).trimEnd()}…`;
+  return clean.length <= max ? clean : `${cutText(clean, max - 1).trimEnd()}…`;
 }
 
 const ABILITY_BY_ID: Record<number, AbilityKey> = { 1: "str", 2: "dex", 3: "con", 4: "int", 5: "wis", 6: "cha" };
@@ -732,7 +733,8 @@ function cutWarning(over: number, who: string): string {
  */
 export function readDdbCharacter(json: unknown, newId: () => string): PcFill | null {
   try {
-    return read(json, newId);
+    // Its text becomes a character.update, whose text rules refuse half a character, so a broken one reads as U+FFFD.
+    return read(wellFormedDeep(json), newId);
   } catch {
     return null;
   }

@@ -143,6 +143,7 @@ describe("editing the list", () => {
 
   test("names lose control and text direction characters, are cut to the protocol's length, and are never empty", () => {
     assert.equal(cleanPhaseName("  On\u0007 fire\u202e ", "x"), "On  fire");
+    assert.equal(cleanPhaseName(`${"x".repeat(79)}\ud83d\ude00`, "x"), "x".repeat(79), "a cut never leaves half an emoji");
     assert.equal(cleanPhaseName("   ", "Phase 2"), "Phase 2");
     assert.equal(cleanPhaseName("a".repeat(100), "x").length, 80);
     const renamed = renamePhase(phased([DAY, NIGHT]), NIGHT.id, "Night\u2028two", ids("n"));
