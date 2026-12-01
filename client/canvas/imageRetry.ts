@@ -138,7 +138,7 @@ export async function retryOnceOnRateLimit<T>(
  * room that is gone sends nothing.
  */
 export class ImageCache<T> {
-  readonly #entries = new Map<string, { promise: Promise<T>; users: number; stop: AbortController }>();
+  readonly #entries = new Map<string, { promise: Promise<T>; users: number; stop: AbortController | null }>();
   readonly #load: (url: string) => Promise<T>;
   readonly #capacity: number;
   readonly #wait: typeof sleep;
@@ -156,8 +156,17 @@ export class ImageCache<T> {
   acquire(url: string): { promise: Promise<T>; release(): void } {
     let entry = this.#entries.get(url);
     if (!entry) {
-      const made: { promise: Promise<T>; users: number; stop: AbortController } = { promise: undefined as never, users: 0, stop: new AbortController() };
-      made.promise = retryOnceOnRateLimit(() => this.#load(url), made.stop.signal, this.#wait, () => made.users > 0);
+      const made: { promise: Promise<T>; users: number; stop: AbortController | null } = { promise: undefined as never, users: 0, stop: null };
+      // One controller per wait, so a release before any wait has started aborts nothing: the entry stays usable and `wanted` decides about the retry.
+      const wait: typeof sleep = async (ms) => {
+        const own = (made.stop = new AbortController());
+        try {
+          await this.#wait(ms, own.signal);
+        } finally {
+          if (made.stop === own) made.stop = null;
+        }
+      };
+      made.promise = retryOnceOnRateLimit(() => this.#load(url), undefined, wait, () => made.users > 0);
       // Only this entry's own failure removes it: an evicted one's url may hold a newer entry by then.
       made.promise.catch(() => {
         if (this.#entries.get(url) === made) this.#entries.delete(url);
@@ -181,7 +190,7 @@ export class ImageCache<T> {
         // Ends a retry wait nobody wants, so its timer does not outlive the last user. Deferred a tick so a remount (release, then acquire in one commit) keeps the entry.
         if (held.users === 0)
           setTimeout(() => {
-            if (held.users === 0) held.stop.abort();
+            if (held.users === 0) held.stop?.abort();
           }, 0);
       },
     };

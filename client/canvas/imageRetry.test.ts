@@ -260,6 +260,27 @@ describe("the token image cache (LP69 review SOL-1)", () => {
     small.acquire("a");
     assert.deepEqual(calls, ["a", "b", "a"], "the newer entry is still cached, so a is not loaded a third time");
   });
+  test("a release before any wait leaves the entry usable: a remount then gets the retry", async () => {
+    let n = 0;
+    let rejectFirst!: () => void;
+    const load = (): Promise<string> => {
+      if (++n === 1) return new Promise((_, reject) => (rejectFirst = () => reject(new ImageRateLimited(1000))));
+      return Promise.resolve("image");
+    };
+    const wait = (_ms: number, signal?: AbortSignal) =>
+      new Promise<void>((resolve, reject) => {
+        if (signal?.aborted) return reject(signal.reason);
+        setTimeout(resolve, 1);
+      });
+    const c = new ImageCache<string>(load, 4, wait);
+    c.acquire("a").release();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    const again = c.acquire("a");
+    rejectFirst();
+    assert.equal(await again.promise, "image");
+    assert.equal(n, 2);
+  });
+
   test("the last user leaving ends the retry wait, and a remount in the same tick keeps it", async () => {
     const aborted: boolean[] = [];
     const wait = (_ms: number, signal?: AbortSignal) =>
