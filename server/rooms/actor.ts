@@ -4393,10 +4393,10 @@ export class RoomActor {
     // and fail on their keys forever. So the read is retried with the same
     // backoff until it answers.
     let outcomeUnknown = false;
-    // The archive the last probe that read the batch was given, which its answer holds for (#probe), and whether the batch
-    // was counted and logged as refused.
+    // The archive the last probe that read the batch was given, which its answer holds for (#probe), and what of the batch
+    // was logged once: as refused, which counts it too, and a probe that ended.
     let probed: boolean | undefined | null = null;
-    let refused = false;
+    const told = { refused: false, ended: false };
     while (stores) {
       try {
         if (outcomeUnknown) {
@@ -4419,7 +4419,7 @@ export class RoomActor {
         }
         this.retrying = true;
         if (!outcomeUnknown && this.#refusals !== null && refusesContent(err) && write.archive !== probed) {
-          const read = await this.#probe(batch, write, err, refused, release);
+          const read = await this.#probe(batch, write, err, told, release);
           if (read === "closed") {
             release?.();
             this.#abandon(batch, err);
@@ -4427,7 +4427,6 @@ export class RoomActor {
           }
           if (read === "dropped") return;
           if (read !== "ended") probed = write.archive;
-          if (read === "kept") refused = true;
         }
         this.#log.warn({ err, roomId: this.roomId, attempt, outcomeUnknown }, outcomeUnknown ? "batch outcome unknown, reading it back" : "batch commit failed, retrying");
         // A failure read as other that keeps on, as an unknown permanent code would, is named once in the error log.
@@ -4634,17 +4633,23 @@ export class RoomActor {
    * is a step's, or reads as the build's or past a bound, so the batch keeps
    * retrying with one error line. `closed`: the room began to close
    * meanwhile. `dropped`: the culprits are refused, the batch and every one
-   * after it dropped, and the room reloads.
+   * after it dropped, and the room reloads. `told` is what of the batch was
+   * logged, each once.
    */
-  async #probe(batch: Batch, write: BatchWrite, err: unknown, counted: boolean, release: (() => void) | null): Promise<"ended" | "cleared" | "kept" | "closed" | "dropped"> {
+  async #probe(batch: Batch, write: BatchWrite, err: unknown, told: { refused: boolean; ended: boolean }, release: (() => void) | null): Promise<"ended" | "cleared" | "kept" | "closed" | "dropped"> {
     const refusals = this.#refusals!;
     const answer = await probeBatch(this.#pool, this.roomId, write, this.#pieceOrigins(batch, write));
     if (this.#closed) return "closed";
-    if (answer.ended) return "ended";
+    if (answer.ended) {
+      // The probe's own error, which the commit's retry line does not show.
+      if (!told.ended) this.#log.warn({ err: answer.err, roomId: this.roomId }, "batch refused by the database, probe ended");
+      told.ended = true;
+      return "ended";
+    }
     if (answer.failures.length === 0) return "cleared";
     const culprits = answer.failures.filter((f): f is ProbeFailure<Origin> & { origin: Origin } => f.origin !== null);
     const named = culprits.length > 0 ? culprits : answer.failures;
-    const count = counted ? refusals.refused : refusals.count();
+    const count = told.refused ? refusals.refused : refusals.count();
     const line = {
       roomId: this.roomId,
       ...dbFields(named[0]!.err),
@@ -4653,7 +4658,8 @@ export class RoomActor {
       memberIds: [...new Set(culprits.flatMap((f) => (f.origin.sender === "member" ? [f.origin.memberId] : [])))],
     };
     const kept = (reason: string): "kept" => {
-      if (!counted) this.#log.error({ ...line, dropped: { batches: 0, ops: 0 }, count }, `batch refused by the database, retrying: ${reason}`);
+      if (!told.refused) this.#log.error({ ...line, dropped: { batches: 0, ops: 0 }, count }, `batch refused by the database, retrying: ${reason}`);
+      told.refused = true;
       return "kept";
     };
     // Only a server bug fails a step alone: the reload would build the same step again.
