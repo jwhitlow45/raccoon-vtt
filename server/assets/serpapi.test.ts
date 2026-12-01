@@ -41,6 +41,12 @@ describe("sanitizeResults", () => {
     assert.equal(result?.title, "x".repeat(199));
   });
 
+  test("a title or source holding half a character or U+0000 is cleaned, so the cache stores it", () => {
+    const [result] = sanitizeResults({ images_results: [{ ...good, title: "Goblin\ud800 archer", source: "art\u0000example" }] });
+    assert.equal(result?.title, "Goblin\ufffd archer");
+    assert.equal(result?.source, "art example");
+  });
+
   test("keeps at most 40", () => {
     const many = Array.from({ length: 100 }, (_, i) => ({ ...good, original: `https://art.example/${i}.png` }));
     assert.equal(sanitizeResults({ images_results: many }).length, MAX_RESULTS);

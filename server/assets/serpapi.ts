@@ -5,7 +5,7 @@ import type { SearchResult } from "#shared/protocol.ts";
 import { untilAborted } from "./egress.ts";
 import { AssetError } from "./errors.ts";
 import { isThumbnailUrl } from "#shared/searchThumbnails.ts";
-import { cutText } from "#shared/storable.ts";
+import { cutText, wellFormed } from "#shared/storable.ts";
 
 /**
  * Image search through SerpApi's Google Images engine (design section 11.3).
@@ -92,8 +92,13 @@ function httpUrl(value: unknown): string | undefined {
   }
 }
 
+/**
+ * One line the cache can store as jsonb: control and line separator
+ * characters become spaces, half a character becomes U+FFFD, and the cut
+ * falls between whole characters.
+ */
 function text(value: unknown, max: number): string {
-  return typeof value === "string" ? cutText(value, max) : "";
+  return typeof value === "string" ? cutText(wellFormed(value).replace(/[\p{Cc}\u2028\u2029]+/gu, " ").trim(), max) : "";
 }
 
 function dimension(value: unknown): number | undefined {
