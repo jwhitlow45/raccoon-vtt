@@ -97,6 +97,40 @@ The egress log lists every outbound destination the app asked for, allowed
 are its health check. Containers use Docker's `local` log driver, which
 rotates on its own.
 
+### Refused batches
+
+Postgres can refuse a batch of changes for what it holds, such as text it
+cannot store. The `raccoon` log names such a refusal by its SQLSTATE `code`
+and where it failed (`table`, `column` and `constraint`, the parts of the
+batch in `pieces`, and the change types in `kinds`), never by the text that
+was refused, so its lines are safe to paste into a bug report. `count` is the
+room's refused batches since the server started, which `/api/admin/rooms`
+gives as `refusedBatches`.
+
+- **`batch refused by the database, reloading the room`.** The room recovered
+  by itself. The change Postgres refused was turned down for the member who
+  sent it (`memberIds`), every device reconnected once, and everyone else's
+  changes landed. `dropped` counts the batches and changes sent again.
+  Nothing needs doing, though a line that keeps coming back points at a bug
+  worth reporting.
+- **`batch refused by the database, retrying: <reason>`.** The room waits,
+  with its changes pending on the devices, `/healthz` reading `degraded` and
+  nothing lost. The reason says why it did not reload: `no member's change to
+  refuse` (only the server's own steps failed), `the same refusal from two
+  senders` (it looks like a bug in the build rather than one member's
+  change), `reload bound reached` (the room already reloaded 5 times in 10
+  minutes) or `refusal list full`. A fixed build ends the wait, and a restart
+  also ends the last two. Report it with the line's `code`, `table` and
+  `kinds`.
+- **`batch commit keeps failing`.** A batch's commit failed 10 times in a
+  row, about 28 seconds, for a reason other than what it holds, such as a lost
+  database connection. `code` names the error. Check that the database is up
+  and has free disk.
+- **`player's ops refused for 10 minutes: 3 reloads`.** One player's changes
+  caused 3 reloads in 10 minutes, so the room refuses all of theirs for 10
+  minutes. A warning, `op refused: the database refused it before`, is logged
+  each time a device sends a refused change again after the reload.
+
 ### Turn alerts
 
 With `TURN_ALERTS=1`, the `raccoon` log has a line for each push it sends,
