@@ -105,6 +105,15 @@ describe("pasted stat blocks", () => {
     assert.equal(monsterInputSchema.safeParse({ id: "m1", ...parsed.block }).success, true);
   });
 
+  test("an entry's text cut at 4,000 with an emoji across the cut keeps whole characters, and the block saves", () => {
+    const text = `${"x".repeat(3_999)}\ud83d\ude00`;
+    const parsed = parseStatBlockText(`Poker\nMedium Fey, Chaotic Neutral\nAC 12\nHP 9 (2d8)\nActions\nPoke. ${text}`);
+    const poke = parsed.block.actions[0];
+    assert.equal(poke?.text, "x".repeat(3_999), "the emoji goes whole");
+    assert.ok(parsed.warnings.includes("The text of Poke was cut to 4,000 characters."), parsed.warnings.join(" | "));
+    assert.equal(monsterInputSchema.safeParse({ id: "m1", ...parsed.block }).success, true);
+  });
+
   test("whatever is pasted, it never throws and always gives a block the editor can save once named", () => {
     const inputs = [
       "",

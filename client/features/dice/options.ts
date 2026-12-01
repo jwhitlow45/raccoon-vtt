@@ -734,7 +734,7 @@ export function riderToggleName(part: DamagePart): string {
 /** A rider's name, or a block's clause cut short: "Divine Smite", "with Advantage". */
 function shortRider(name: string): string {
   if (/^if the attack roll (had|has) advantage$/i.test(name)) return "with Advantage";
-  return name.length > 22 ? `${name.slice(0, 21).trimEnd()}…` : name;
+  return name.length > 22 ? `${cutText(name, 21).trimEnd()}…` : name;
 }
 
 // ------------------------------------------------------------ the folds (docs/design/design-v1-dice-pass.md 6)

@@ -467,7 +467,7 @@ function readBody(lines: Line[], block: StatBlock, warnings: string[]): void {
     for (const e of block[key]) {
       if (e.text.length <= 4_000) continue;
       warnings.push(`The text of ${e.name || "an entry"} was cut to 4,000 characters.`);
-      e.text = e.text.slice(0, 4_000);
+      e.text = cutText(e.text, 4_000);
     }
   }
 }

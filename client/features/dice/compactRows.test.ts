@@ -26,6 +26,7 @@ describe("the compact rows' words (docs/design/design-v1-dice-ui.md 4)", () => {
     assert.equal(riderText({ formula: "1d4", optional: true, name: "if the attack roll had Advantage" }), "With Advantage");
     assert.equal(riderText({ formula: "1d6", optional: true, name: "when the target is in dim light or darkness" }), "When the target is in…");
     assert.equal(riderText({ formula: "1d6", optional: true }), "+1d6");
+    assert.equal(riderText({ formula: "1d6", optional: true, name: `${"x".repeat(20)}\ud83d\ude00 in the dark` }), `X${"x".repeat(19)}…`, "a cut never splits an emoji");
   });
 
   test("a rider toggle's name starts with the words it shows, a clause cut short on it read whole", () => {
