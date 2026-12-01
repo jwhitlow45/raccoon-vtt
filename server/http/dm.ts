@@ -120,7 +120,6 @@ async function becomeDm(
     // DM claim does.
     if (row.adopted) row = await kit.sessions.rotate(tx, req, row.id);
     await putGrant(tx, { sessionId: row.id, roomId, memberId, role: "dm", epoch: room.dm_epoch });
-    await kit.limits.recordSuccess(tx, ip, roomId);
     return row;
   });
   // The old token died with the commit, so the new cookie goes out whatever
@@ -148,6 +147,10 @@ async function becomeDm(
       throw new HttpError(409, "member_removed");
     }
   }
+  // Counted only once the member is in. A claim refused for a full room or a
+  // removed member is not a join, and counting it would let a few refused
+  // claims lock the room's joins for an hour.
+  await kit.limits.recordSuccess(kit.pool, ip, roomId);
   // A new DM device, and maybe an invite used: the DM devices list and an
   // invite card waiting for its device change on every DM's screen. Its
   // member may already be online on another device, so presence alone does

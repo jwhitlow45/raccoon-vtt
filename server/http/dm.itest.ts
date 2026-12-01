@@ -66,6 +66,28 @@ describe("DM access", () => {
     assert.equal((await secondDevice.me(roomId)).role, "player");
   });
 
+  test("a DM claim refused for a full room leaves the room's join budget untouched", async () => {
+    const owner = t.client();
+    const { roomId, dmKey } = await owner.createRoom();
+    const count = async () =>
+      (await t.pool.query<{ n: number }>("select count(*)::int as n from rate_events where key like 'ok:%' and key like $1", [`%${roomId}%`])).rows[0]!.n;
+    const before = await count();
+    const { rows } = await t.pool.query<{ state: RoomState }>("select state from room_snapshots where room_id = $1", [roomId]);
+    const state = rows[0]!.state;
+    // 49 fillers beside the DM: the room holds its 50.
+    for (let i = 0; i < 49; i++) {
+      const id = `filler-${i}`;
+      state.members[id] = { id, name: `Filler ${i}`, color: "#30a46c", kind: "player" } as Member;
+    }
+    await t.pool.query("update room_snapshots set state = $2::jsonb where room_id = $1", [roomId, JSON.stringify(state)]);
+    for (let i = 0; i < 10; i++) {
+      const res = await t.client().post(`/api/rooms/${roomId}/dm`, { key: dmKey, name: `Co-DM ${i}` });
+      assert.equal(res.statusCode, 409, res.body);
+      assert.equal(res.json<{ error: string }>().error, "room_full");
+    }
+    assert.equal(await count(), before, "ten refused claims spent no join");
+  });
+
   test("a device with no grant is shown the DM members, then becomes someone new with a name", async () => {
     const owner = t.client();
     const { roomId, dmKey } = await owner.createRoom();
