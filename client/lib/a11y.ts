@@ -29,7 +29,9 @@ function spokenWords(text: string): string[] {
 /**
  * A control's accessible name that holds the words it shows, so a speech
  * input user can say what they see ("click Adv") and WCAG 2.5.3 (label in
- * name) holds. A name that has them in a row already is kept. A name that
+ * name) holds. A name that starts with them is kept, whatever the case and
+ * the marks between them. Words further in do not count: speech input
+ * matches the start of a name, and a screen reader says the start first. A name that
  * starts with the first of them and goes on at a comma or a stop, as
  * "Initiative, sets its row" under "Initiative +2", takes the rest in
  * place. Any other gets them first, then a comma and the name, which says
@@ -39,7 +41,7 @@ export function nameShowing(shown: string, name: string): string {
   const want = spokenWords(shown);
   if (want.length === 0) return name;
   const have = spokenWords(name);
-  for (let at = 0; at + want.length <= have.length; at++) if (want.every((w, i) => have[at + i] === w)) return name;
+  if (want.length <= have.length && want.every((w, i) => have[i] === w)) return name;
   const tokens = [...name.matchAll(/[\p{L}\p{N}]+/gu)];
   const lead = Math.min(have.length, want.length, tokens.length);
   let shared = 0;

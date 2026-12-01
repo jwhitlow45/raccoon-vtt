@@ -54,7 +54,13 @@ describe("a name that holds the words shown", () => {
     assert.equal(nameShowing("Thorn 24", "Thornton, 24 hit points"), "Thorn 24, Thornton, 24 hit points");
   });
 
-  test("a name that has the words in a row is kept, whatever the case and the marks between them", () => {
+  test("words further into a name than its start do not count", () => {
+    assert.equal(nameShowing("Guide", "Initiative in the DM guide (opens in a new tab)"), "Guide, Initiative in the DM guide (opens in a new tab)");
+    assert.equal(nameShowing("Pat", "You are Pat. Your options"), "Pat, You are Pat. Your options");
+    assert.equal(nameShowing("Pat", "Pat, your options"), "Pat, your options");
+  });
+
+  test("a name that starts with the words is kept, whatever the case and the marks between them", () => {
     assert.equal(nameShowing("Initiative +2", "Initiative +2, sets its row"), "Initiative +2, sets its row");
     assert.equal(nameShowing("Search", "Search ⌘K"), "Search ⌘K");
     assert.equal(nameShowing("Floors", "floors, one floor"), "floors, one floor");

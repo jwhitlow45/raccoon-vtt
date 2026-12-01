@@ -940,7 +940,7 @@ describe("The top bar's chips and their menus", { concurrency: false }, () => {
   test("qc-12. Pat's chip opens his You menu: Thorn's sheet and the X-card, never Ana's Wren; the sheet opens his character and the X-card sheet opens on its words", async () => {
     const you = chip(pat, "you");
     await you.waitFor();
-    assert.equal(await you.getAttribute("aria-label"), "You are Pat. Your options");
+    assert.equal(await you.getAttribute("aria-label"), "Pat, your options");
     await you.focus();
     await pat.keyboard.press("Enter");
     const menu = menuOf(pat, "you");

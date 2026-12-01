@@ -113,7 +113,7 @@ export const moveRefused = (reason: string) => `Players not moved. ${reason}`;
 /** Why a move whose answer was lost did not move the players, where its snapshot has them instead. */
 export const playersOn = (scene: string) => `They are on ${scene}.`;
 export const viewAs = (player: string) => `View as ${player}`;
-export const youChipName = (name: string) => `You are ${name}. Your options`;
+export const youChipName = (name: string) => `${name}, your options`;
 export const sheetOf = (character: string) => `${character}'s sheet`;
 
 /** Names in a sentence: "Pat", "Pat and Ana", "Pat, Ana and Bree" (handouts.ts audienceText). */

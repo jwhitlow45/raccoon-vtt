@@ -39,7 +39,7 @@ export function QuickStartLink() {
 export function PanelGuideLink(props: { section: string; panel: string }) {
   return (
     <p style={{ margin: `${theme.space(4)}px 0 0`, lineHeight: theme.leading.body }}>
-      <GuideLink section={props.section} name={`${props.panel} in the DM guide`}>
+      <GuideLink section={props.section} name={`Guide, ${props.panel} in the DM guide`}>
         Guide
       </GuideLink>
     </p>

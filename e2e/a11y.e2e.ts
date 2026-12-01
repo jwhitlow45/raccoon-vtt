@@ -628,7 +628,7 @@ async function sweepRoom(page: Page, role: "dm" | "player", size: Size): Promise
 
   // The top bar's menus and the tools' options rows.
   await surface(page, at(role === "dm" ? "DM options menu" : "your options menu"), async () => {
-    await press(page.getByRole("button", { name: role === "dm" ? "DM options" : /^You are Pat/ }).first(), phone);
+    await press(page.getByRole("button", { name: role === "dm" ? "DM options" : /^Pat, your options/ }).first(), phone);
     await page.getByRole("menu").filter({ visible: true }).first().waitFor();
   }, reset);
   await surface(page, at("View menu"), async () => {
