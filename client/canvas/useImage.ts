@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { decodeOrExplain, ImageCache, ImageRateLimited, loadWithFallback, rateLimitOf, retryOnceOnRateLimit } from "./imageRetry.ts";
+import { decodeAnswered, decodeOrExplain, ImageCache, ImageRateLimited, loadWithFallback, rateLimitOf, retryOnceOnRateLimit } from "./imageRetry.ts";
 
 async function loadDecoded(src: string): Promise<HTMLImageElement> {
   const img = new Image();
@@ -43,7 +43,8 @@ async function loadMap(src: string, signal: AbortSignal): Promise<MapSource> {
   const limited = rateLimitOf(res);
   if (limited) throw limited;
   if (!res.ok) throw new Error(`The map image answered ${res.status}`);
-  return createImageBitmap(await res.blob());
+  const blob = await res.blob();
+  return decodeAnswered(() => createImageBitmap(blob));
 }
 
 /** The bitmaps freed so far, so a reader still holding one can tell before it draws it. */

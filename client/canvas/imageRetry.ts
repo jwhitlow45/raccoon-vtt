@@ -55,6 +55,19 @@ export class ImageProbeOk extends Error {
   }
 }
 
+/**
+ * A body the server answered with 2xx that will not decode (the fetch path of
+ * a map): the same case as a failed <img> with a 2xx probe, so it gets the
+ * same one retry. No probe is needed, the answer is already in hand.
+ */
+export async function decodeAnswered<T>(decode: () => Promise<T>): Promise<T> {
+  try {
+    return await decode();
+  } catch {
+    throw new ImageProbeOk();
+  }
+}
+
 type Probed = Pick<Response, "status" | "ok" | "headers">;
 
 /**
@@ -125,7 +138,7 @@ export async function retryOnceOnRateLimit<T>(
  * room that is gone sends nothing.
  */
 export class ImageCache<T> {
-  readonly #entries = new Map<string, { promise: Promise<T>; users: number }>();
+  readonly #entries = new Map<string, { promise: Promise<T>; users: number; stop: AbortController }>();
   readonly #load: (url: string) => Promise<T>;
   readonly #capacity: number;
   readonly #wait: typeof sleep;
@@ -143,8 +156,8 @@ export class ImageCache<T> {
   acquire(url: string): { promise: Promise<T>; release(): void } {
     let entry = this.#entries.get(url);
     if (!entry) {
-      const made: { promise: Promise<T>; users: number } = { promise: undefined as never, users: 0 };
-      made.promise = retryOnceOnRateLimit(() => this.#load(url), undefined, this.#wait, () => made.users > 0);
+      const made: { promise: Promise<T>; users: number; stop: AbortController } = { promise: undefined as never, users: 0, stop: new AbortController() };
+      made.promise = retryOnceOnRateLimit(() => this.#load(url), made.stop.signal, this.#wait, () => made.users > 0);
       // Only this entry's own failure removes it: an evicted one's url may hold a newer entry by then.
       made.promise.catch(() => {
         if (this.#entries.get(url) === made) this.#entries.delete(url);
@@ -165,6 +178,11 @@ export class ImageCache<T> {
         if (released) return;
         released = true;
         held.users--;
+        // Ends a retry wait nobody wants, so its timer does not outlive the last user. Deferred a tick so a remount (release, then acquire in one commit) keeps the entry.
+        if (held.users === 0)
+          setTimeout(() => {
+            if (held.users === 0) held.stop.abort();
+          }, 0);
       },
     };
   }

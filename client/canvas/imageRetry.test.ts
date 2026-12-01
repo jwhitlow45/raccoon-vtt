@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { decodeOrExplain, ImageCache, ImageProbeOk, ImageRateLimited, loadWithFallback, MAX_RETRY_MS, MIN_RETRY_MS, rateLimitOf, retryOnceOnRateLimit } from "./imageRetry.ts";
+import { decodeAnswered, decodeOrExplain, ImageCache, ImageProbeOk, ImageRateLimited, loadWithFallback, MAX_RETRY_MS, MIN_RETRY_MS, rateLimitOf, retryOnceOnRateLimit } from "./imageRetry.ts";
 
 const headers = (value: string | null) => new Headers(value === null ? {} : { "retry-after": value });
 
@@ -259,5 +259,59 @@ describe("the token image cache (LP69 review SOL-1)", () => {
     assert.equal(await newer.promise, "image:a");
     small.acquire("a");
     assert.deepEqual(calls, ["a", "b", "a"], "the newer entry is still cached, so a is not loaded a third time");
+  });
+  test("the last user leaving ends the retry wait, and a remount in the same tick keeps it", async () => {
+    const aborted: boolean[] = [];
+    const wait = (_ms: number, signal?: AbortSignal) =>
+      new Promise<void>((_resolve, reject) => {
+        signal?.addEventListener("abort", () => {
+          aborted.push(true);
+          reject(signal.reason);
+        });
+      });
+    let n = 0;
+    const load = async () => {
+      n++;
+      throw new ImageRateLimited(1000);
+    };
+    const c = new ImageCache<string>(load, 4, wait);
+    const first = c.acquire("a");
+    await settle();
+    first.release();
+    const again = c.acquire("a");
+    await settle();
+    assert.deepEqual(aborted, [], "a remount keeps the wait");
+    again.release();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    assert.deepEqual(aborted, [true], "no user left, so the wait ends");
+    await again.promise.catch(() => {});
+    await settle();
+    assert.equal(n, 1, "no retry was sent");
+    assert.equal(c.size, 0);
+  });
+});
+
+describe("a map body that will not decode", () => {
+  test("is retried once like a failed image the server answered", async () => {
+    let tries = 0;
+    const waits: number[] = [];
+    const attempt = () =>
+      decodeAnswered(async () => {
+        if (++tries === 1) throw new Error("bad bitmap");
+        return "bitmap";
+      });
+    assert.equal(await retryOnceOnRateLimit(attempt, undefined, async (ms) => void waits.push(ms)), "bitmap");
+    assert.deepEqual(waits, [MIN_RETRY_MS]);
+  });
+
+  test("fails plainly after a second bad body", async () => {
+    let tries = 0;
+    const attempt = () =>
+      decodeAnswered(async () => {
+        tries++;
+        throw new Error("bad bitmap");
+      });
+    await assert.rejects(retryOnceOnRateLimit(attempt, undefined, async () => {}), ImageProbeOk);
+    assert.equal(tries, 2);
   });
 });
