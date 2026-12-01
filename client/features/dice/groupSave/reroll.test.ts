@@ -226,3 +226,18 @@ test("randomized answer and replacement ordering preserves copied choices until 
     assert.equal(settleAskAgain(page, op.request.id, { ok: true }), page, `seed step ${i}: duplicate settlement is inert`);
   }
 });
+
+test("a reroll label cuts a long name before an emoji it would split, never inside it", () => {
+  const page = base();
+  const long = `${"a".repeat(47)}😀`;
+  page.fill = { name: long, publicName: long, from: "A trap" };
+  page.rows = [row("alice", "server")];
+  page.states = { "token:alice": { way: "server", rolled: { formula: "1d20+2", faces: [19], total: 21 } } };
+  const step = rerollSaves(page, { holders: ["token:alice"], server: [server("alice")], tag: "again" });
+  const command = step.send[0];
+  assert.ok(command?.kind === "dice");
+  const label = command.rolls[0]!.label!;
+  assert.equal(label, `${"a".repeat(47)}: save again`);
+  assert.ok(label.isWellFormed());
+  assert.ok(label.length <= 60);
+});

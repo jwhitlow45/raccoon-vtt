@@ -5,6 +5,7 @@ import { LIMITS } from "#shared/limits.ts";
 import type { RollRequest, RollTarget } from "#shared/model.ts";
 import type { ActorTarget, OpOf } from "#shared/protocol.ts";
 import { guardHash } from "#shared/reducer/tx.ts";
+import { cutText } from "#shared/storable.ts";
 import type { SavePageAskFields } from "#shared/saveOutcomeContract.ts";
 import { askOp, targetKey, targetRef } from "../../rolls/logic.ts";
 import { asSave, withExtra } from "../options.ts";
@@ -22,7 +23,7 @@ const editable = (page: Page) => page.phase === "rolled" && page.test.kind !== "
 function againLabel(page: Page, limit: number): string {
   const name = (page.fill?.publicName ?? page.fill?.name ?? "").replace(/\s+/g, " ").trim();
   const suffix = page.test.kind === "check" ? "check again" : "save again";
-  return name ? `${name.slice(0, limit - suffix.length - 2).trimEnd()}: ${suffix}` : suffix;
+  return name ? `${cutText(name, limit - suffix.length - 2).trimEnd()}: ${suffix}` : suffix;
 }
 
 function withoutResult(state: RowState): RowState {

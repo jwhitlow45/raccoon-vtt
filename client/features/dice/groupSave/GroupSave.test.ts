@@ -195,6 +195,17 @@ test("one-roll group damage uses safe public labels and preserves the fixed cast
   assert.doesNotMatch(html, /type="submit"/);
 });
 
+test("a group damage label cuts at 60 units without splitting an emoji across the cut", () => {
+  const name = `${"a".repeat(59)}😀${"b".repeat(19)}`;
+  assert.equal(name.length, 80);
+  const page = { ...damagePage("1d6 fire"), fill: { name, publicName: name, from: "Trap" } };
+  for (const override of ["normal", "secret"] as const) {
+    const label = groupSave.groupDamageInvocation(page, VIEW, override).rolls[0]!.label!;
+    assert.equal(label, "a".repeat(59));
+    assert.ok(label.isWellFormed());
+  }
+});
+
 function captureRolls(page: Page, view = VIEW, reopen: SaveReopen | null = null, room: Record<string, unknown> = {}) {
   const scope = new RoomScope();
   const saves = scope.get(groupSaveSlot);
