@@ -10,6 +10,9 @@ import sharp from "sharp";
 import { build } from "vite";
 import { chromium, request as playwrightRequest, type APIRequestContext, type Browser, type BrowserContext, type ElementHandle, type Locator, type Page, type Route, type WebSocketRoute } from "playwright-core";
 import { ddbSheetUrl } from "#core/rules/dnd5e/ddbLink.ts";
+import { STAT_BLOCK_SCHEMA_VERSION } from "#core/rules/dnd5e/statBlock.ts";
+import { STAT_BLOCK_FILE_FORMAT, STAT_BLOCK_FILE_VERSION, writeStatBlockFile, type StatBlockFile } from "#core/rules/dnd5e/statBlockFile.ts";
+import { sampleStatBlock } from "#core/testing/statBlock.ts";
 import { binaryStl, figure, zUp } from "../client/features/models/fixtures.testutil.ts";
 import { uuidv7 } from "../shared/ids.ts";
 import { boardLabel, numberScope, previewNumbers } from "../shared/numbering.ts";
@@ -287,6 +290,10 @@ const SOME_SIZES: Record<string, Record<SizesFile, number>> = {
   // Scene settings' Export with Export as VTT file, at the sweep's export sizes (VTT_EXPORT_AT).
   "export-buttons": { phones: 4, wide: 2 },
   "vtt-export": { phones: 4, wide: 2 },
+  // The monster editor's top box with a stat block file read, refused and dragged over, at STAT_BLOCK_FILE_AT.
+  "sbf-read": { phones: 4, wide: 2 },
+  "sbf-refused": { phones: 4, wide: 2 },
+  "sbf-drop": { phones: 4, wide: 2 },
   // Setup on the phone layout (the upright phones, the tablet and 844 x 390 at 100%), Tools in the pair (844 x 390 at 130%).
   "setup-menu": { phones: 6, wide: 3 },
   "tools-menu": { phones: 0, wide: 1 },
@@ -1335,6 +1342,61 @@ async function vttExportScreens(sweep: Sweep, page: Page): Promise<void> {
   await shots.take(page, `alignment-${sweep.at}-vtt-export`);
   await section.getByRole("button", { name: "Close", exact: true }).click();
   await escapeAll(page);
+}
+
+/**
+ * SB2: the monster editor's top box (docs/design/design-v1-stat-block-file.md
+ * 2) with a stat block file's read-back, with a refusal's lines, and with
+ * the outline files dragged over it show, at the upright phones and the
+ * computer. The files are core's sample block through core's own writer.
+ */
+const STAT_BLOCK_FILE_AT = new Set([...PHONE_ROOTS, "1440x900"]);
+
+function statBlockFilePayload(block: Record<string, unknown>, over: Record<string, unknown> = {}): { name: string; mimeType: string; buffer: Buffer } {
+  const file = { format: STAT_BLOCK_FILE_FORMAT, version: STAT_BLOCK_FILE_VERSION, system: "dnd5e", schemaVersion: STAT_BLOCK_SCHEMA_VERSION, statBlock: { ...sampleStatBlock(), ...block }, ...over };
+  const written = writeStatBlockFile(file as StatBlockFile);
+  return { name: "hedge-raccoon.statblock.json", mimeType: "application/json", buffer: Buffer.from(written.ok ? written.text : JSON.stringify(file)) };
+}
+
+async function statBlockFileScreens(sweep: Sweep, page: Page): Promise<void> {
+  await escapeAll(page);
+  const panel = await openPanelOf(page, "Monsters");
+  // An earlier screen may have left the panel on a monster's page.
+  const back = panel.getByRole("button", { name: "Back to Monsters", exact: true });
+  if (await visible(back)) await back.click();
+  const open = panel.getByRole("button", { name: "New monster", exact: true });
+  if (!(await shows(open))) {
+    await sweep.missing(page, "sbf-read", "the Monsters panel showed no New monster");
+    await escapeAll(page);
+    return;
+  }
+  await open.click();
+  const editor = page.getByRole("dialog", { name: "New monster" });
+  await editor.waitFor();
+  const box = editor.locator("section").filter({ has: page.getByText("Paste a stat block", { exact: true }) }).last();
+  const input = editor.getByLabel("Open a stat block file", { exact: true });
+  await input.setInputFiles(statBlockFilePayload({}, { srd: { version: "5.2.1", id: "goblin-warrior" } }));
+  await box.getByRole("status").getByText(/^Read Hedge Raccoon from the file\./).waitFor();
+  await sweep.measure(page, "sbf-read", box);
+  await input.setInputFiles(statBlockFilePayload({ type: 7, size: "colossal" }));
+  await box.getByRole("alert").getByText("This file could not be read.", { exact: true }).waitFor();
+  await sweep.measure(page, "sbf-refused", box);
+  // Files dragged over the editor, as a drag from the desktop's arrives: an event that holds a file, aimed at the box.
+  const dragged = (type: string) =>
+    box.evaluate((el, eventType) => {
+      const g = globalThis as unknown as { DataTransfer: new () => { items: { add(f: unknown): void } }; File: new (parts: string[], name: string) => unknown; DragEvent: new (type: string, init: { dataTransfer: unknown; bubbles: boolean; cancelable: boolean; relatedTarget: null }) => unknown };
+      const dt = new g.DataTransfer();
+      dt.items.add(new g.File(["{}"], "hedge-raccoon.statblock.json"));
+      (el as unknown as { dispatchEvent(e: unknown): boolean }).dispatchEvent(new g.DragEvent(eventType, { dataTransfer: dt, bubbles: true, cancelable: true, relatedTarget: null }));
+    }, type);
+  await dragged("dragenter");
+  await box.getByText("Drop the file to read it", { exact: true }).waitFor();
+  await sweep.measure(page, "sbf-drop", box);
+  await dragged("dragleave");
+  await box.getByText("Drop the file to read it", { exact: true }).waitFor({ state: "detached" });
+  // The draft holds the read block: the first Escape asks to discard, the second discards, and the third closes a phone's Monsters sheet.
+  await escapeAll(page);
+  await editor.waitFor({ state: "detached" });
 }
 
 async function visionScreens(sweep: Sweep, page: Page, size: Size): Promise<void> {
@@ -6093,6 +6155,7 @@ export function sizeTests(names: readonly string[]): void {
           await dmScreens(sweep, page, size);
           await visionScreens(sweep, page, size);
           if (VTT_EXPORT_AT.has(size.name)) await vttExportScreens(sweep, page);
+          if (STAT_BLOCK_FILE_AT.has(size.name)) await statBlockFileScreens(sweep, page);
           await dungeonScreens(sweep, page, size, scale);
           if (ANIMMAP_AT.has(size.name)) await animatedMapScreens(sweep, page);
           if (SOUND_AT.has(size.name)) await soundScreens(sweep, page, size, scale);
