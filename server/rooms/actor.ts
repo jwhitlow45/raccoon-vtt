@@ -562,7 +562,7 @@ export type SysFrom = "gateway" | "server";
  */
 type Origin = { readonly order: number; readonly kind: string | undefined } & (
   | { readonly sender: "member"; readonly key: ClientKey; readonly n: number; readonly memberId: string; readonly player: boolean }
-  | { readonly sender: "gateway"; readonly cmd: Extract<Command, { t: "sys" }> }
+  | { readonly sender: "gateway"; readonly id: number; readonly cmd: Extract<Command, { t: "sys" }> }
 );
 
 /** The server's clock and the number clock, read together, once for each command (#moment). */
@@ -2294,7 +2294,7 @@ export class RoomActor {
       const key = cmd.conn.key;
       return key === null ? null : { order, kind: opKind(cmd.raw), sender: "member", key, n: cmd.n, memberId: cmd.conn.memberId, player: cmd.conn.viewer.role === "player" };
     }
-    if (cmd.t === "sys" && cmd.from === "gateway") return { order, kind: cmd.op.t, sender: "gateway", cmd };
+    if (cmd.t === "sys" && cmd.from === "gateway") return { order, kind: cmd.op.t, sender: "gateway", id: ++gatewaySenders, cmd };
     return null;
   }
 
@@ -4666,7 +4666,7 @@ export class RoomActor {
     if (culprits.length === 0) return kept("no member's change to refuse");
     const judged = refusals.judge(
       culprits.map((f) => ({
-        sender: f.origin.sender === "member" ? `member:${f.origin.memberId}` : `gateway:${f.origin.order}`,
+        sender: f.origin.sender === "member" ? `member:${f.origin.memberId}` : `gateway:${f.origin.id}`,
         member: f.origin.sender === "member" ? { key: f.origin.key, n: f.origin.n, memberId: f.origin.memberId, player: f.origin.player } : null,
         signature: JSON.stringify([...Object.values(dbFields(f.err)), f.piece, f.origin.kind ?? null]),
       })),
@@ -5315,6 +5315,13 @@ function checkServerOp(op: ServerOnlyOp): { ok: true; op: ServerOnlyOp } | { ok:
 }
 
 /** An op's kind for the log, read from the op as its client sent it, so only a word shaped like a kind is kept. */
+/**
+ * The ids of HTTP roster changes as senders of refused batches (#probe), one
+ * for each command and unique for the process, since the room's record of
+ * refusals outlives every load and a load's handling order starts again.
+ */
+let gatewaySenders = 0;
+
 function opKind(raw: unknown): string | undefined {
   const t = raw !== null && typeof raw === "object" ? (raw as { t?: unknown }).t : undefined;
   return typeof t === "string" && /^[a-z][A-Za-z]{0,30}(\.[a-z][A-Za-z]{0,30}){0,2}$/.test(t) ? t : undefined;
