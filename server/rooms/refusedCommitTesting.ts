@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import pg from "pg";
 import type { Op, ServerMessage } from "#shared/protocol.ts";
 import { CLOSE } from "./connection.ts";
@@ -82,6 +83,11 @@ export async function ownDatabase(): Promise<{ url: string; drop: () => Promise<
   await admin.end();
   const url = new URL(TEST_DATABASE_URL);
   url.pathname = `/${name}`;
+  // Here and not by the engine: applySchema runs once a process, for whichever database came first.
+  const own = new pg.Client({ connectionString: url.toString() });
+  await own.connect();
+  await own.query(await readFile(new URL("../../db/schema.sql", import.meta.url), "utf8"));
+  await own.end();
   return {
     url: url.toString(),
     drop: async () => {
@@ -114,12 +120,13 @@ export type Rig = {
  * share a batch however the clock reads, and a batch closes `batchMs`
  * after it opens.
  */
-export async function rig(db: { url: string }, opts: { rooms?: EngineOptions["rooms"]; knobs?: Knobs; lines?: string[] } = {}): Promise<Rig> {
+export async function rig(db: { url: string }, opts: { rooms?: EngineOptions["rooms"]; access?: EngineOptions["access"]; knobs?: Knobs; lines?: string[] } = {}): Promise<Rig> {
   const knobs = opts.knobs ?? { skew: 0, refuseArchive: 0 };
   const lines = opts.lines ?? [];
   const t = await startEngine({
     env: { DATABASE_URL: db.url },
     logStream: { write: (line) => void lines.push(line) },
+    ...(opts.access ? { access: opts.access } : {}),
     rooms: {
       idleUnloadMs: 60_000,
       ...opts.rooms,

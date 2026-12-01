@@ -35,6 +35,8 @@ export type EngineOptions = {
   log?: AppDeps["log"];
   /** Where the server's log lines go, as production writes them (server/app.ts loggerOptions). None, and the engine logs nothing. */
   logStream?: AppDeps["logStream"];
+  /** The join paths' bounds, as a test needs an admission to answer pending sooner. */
+  access?: AppDeps["access"];
 };
 
 export type Engine = {
@@ -126,6 +128,7 @@ export async function startEngine(opts: EngineOptions = {}): Promise<Engine> {
       assets: opts.assets,
       log: opts.log,
       logStream: opts.logStream,
+      access: opts.access,
     });
     await app.listen({ port: 0, host: "127.0.0.1" });
     return app;

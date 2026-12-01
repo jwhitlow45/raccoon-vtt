@@ -326,6 +326,12 @@ describe("a batch the database refuses never stalls its room", () => {
     const done = await joiner.post(`/api/rooms/${x.roomId}/join/complete`, { ticket: first.json<{ ticket: string }>().ticket, name: `Rex ${marker}`, color: "#3e8ef7" });
     assert.equal(done.statusCode, 500, done.body);
     assert.equal(r.logged(x.roomId, RELOADED).length, 1, "one reload, the join not tried again");
+    // The same join again by hand, a new member id: refused before it reaches the database, with no reload and no stall.
+    const again = await joiner.post(`/api/rooms/${x.roomId}/join`, { password: "owlbear-druid-wand" });
+    const retried = await joiner.post(`/api/rooms/${x.roomId}/join/complete`, { ticket: again.json<{ ticket: string }>().ticket, name: `Rex ${marker}`, color: "#3e8ef7" });
+    assert.equal(retried.statusCode, 500, retried.body);
+    assert.equal(r.logged(x.roomId, RELOADED).length, 1, "the retry reloads nothing");
+    assert.equal(r.logged(x.roomId, RETRYING("the same refusal from two senders")).length, 0, "nor stalls the room");
     await r.lift(marker);
     await t().client().join(x.roomId, "Rex");
     await x.dmDevice.settled();
@@ -419,6 +425,7 @@ describe("a batch the database refuses never stalls its room", () => {
     const b = x.pat.send(chat(`slow ${slow}`));
     await x.pat.settled(20_000);
     assert.deepEqual(x.pat.only(b), { ack: true });
+    assert.equal(r.logged(x.roomId, "batch refused by the database, probe ended").length, 1, "the probe past its deadline is told once");
     await r.lift(slow);
     assert.equal(count(x.roomId).refused, 0);
     assert.equal(r.logged(x.roomId, RELOADED).length, 0);
@@ -474,6 +481,107 @@ describe("a batch the database refuses never stalls its room", () => {
     assert.deepEqual(x.pat.only(culprit), FAULT);
     assert.deepEqual(r.logged(x.roomId, RELOADED).map((l) => l.pieces), [["log"]]);
     await r.lift(marker);
+  });
+});
+
+describe("a join the database refused, sent again", () => {
+  let db: { url: string; drop: () => Promise<void> };
+  let r: Rig;
+  before(async () => {
+    db = await ownDatabase();
+    // The admission answers pending before a batch could close, so the page hears busy first and tries again, as it does.
+    r = await rig(db, { access: { admissions: { answerMs: 140 } } });
+  });
+  after(async () => {
+    await r?.close();
+    await db?.drop();
+  });
+
+  /** A room with no socket open, loaded once already, so each load after starts the same. */
+  async function quietRoom(name: string): Promise<{ dm: ReturnType<Engine["client"]>; roomId: string; dmKey: string }> {
+    const dm = r.t.client();
+    const { roomId, dmKey } = await dm.createRoom(name);
+    await r.t.manager.acquire(roomId);
+    await r.t.manager.unload(roomId);
+    return { dm, roomId, dmKey };
+  }
+
+  const ticket = async (c: ReturnType<Engine["client"]>, roomId: string): Promise<string> => (await c.post(`/api/rooms/${roomId}/join`, { password: "owlbear-druid-wand" })).json<{ ticket: string }>().ticket;
+
+  test("16: the page's own retry after a late refusal answers 500, with one reload and no stall", async () => {
+    const { roomId } = await quietRoom("Pending join");
+    const marker = await r.mark({ target: "room_ops", opType: "sys.memberJoin" });
+    try {
+      const joiner = r.t.client();
+      const held = await ticket(joiner, roomId);
+      const first = await joiner.post(`/api/rooms/${roomId}/join/complete`, { ticket: held, name: `Rex ${marker}`, color: "#3e8ef7" });
+      assert.equal(first.statusCode, 503, `the first try is still settling: ${first.body}`);
+      await until(() => r.logged(roomId, RELOADED).length === 1, "the refused join reloads the room");
+      await until(() => !r.t.manager.loadedRoomIds.includes(roomId), "the reload unloads the room");
+      // The page asks where it stands, then sends the same join with the same ticket, by then to the room loaded afresh.
+      assert.notEqual((await joiner.me(roomId)).status, 200, "the first try did not get in");
+      await r.t.manager.acquire(roomId);
+      const second = await joiner.post(`/api/rooms/${roomId}/join/complete`, { ticket: held, name: `Rex ${marker}`, color: "#3e8ef7" });
+      assert.equal(second.statusCode, 500, second.body);
+      assert.equal(r.logged(roomId, RELOADED).length, 1, "one reload in all");
+      assert.equal(r.logged(roomId, RETRYING("the same refusal from two senders")).length, 0, "no stall");
+      assert.equal(r.t.manager.get(roomId)?.retrying ?? false, false);
+    } finally {
+      await r.lift(marker);
+    }
+  });
+
+  test("17: a DM claim and a let-in the database refused are refused again with no reload", async () => {
+    const { roomId: claimed, dmKey } = await quietRoom("Claims");
+    const marker = await r.mark({ target: "room_ops", opType: "sys.memberJoin" });
+    try {
+      const claim = (c: ReturnType<Engine["client"]>) => c.post(`/api/rooms/${claimed}/dm`, { key: dmKey, name: `Co ${marker}` });
+      assert.equal((await claim(r.t.client())).statusCode, 500);
+      await until(() => r.logged(claimed, RELOADED).length === 1, "the claim reloads once");
+      assert.equal((await claim(r.t.client())).statusCode, 500, "a second claim with the same name");
+      assert.equal(r.logged(claimed, RELOADED).length, 1, "with no reload");
+      // A let-in in a room of its own, since another join meeting the same refusal there would read as the build's.
+      const { dm, roomId } = await quietRoom("Let in");
+      assert.equal((await dm.post(`/api/rooms/${roomId}/join-mode`, { mode: "ask" })).statusCode, 200);
+      const letIn = async (): Promise<number> => {
+        const phone = r.t.client();
+        const asked = await phone.post(`/api/rooms/${roomId}/join-requests`, { name: `Ida ${marker}`, color: "#3e8ef7" });
+        assert.equal(asked.statusCode, 201, asked.body);
+        const res = await dm.post(`/api/rooms/${roomId}/join-requests/${asked.json<{ requestId: string }>().requestId}/let-in`, { as: { kind: "new" } });
+        return res.statusCode;
+      };
+      const first = await letIn();
+      assert.ok(first === 500 || first === 202, `the first let-in fails or is still settling: ${first}`);
+      await until(() => r.logged(roomId, RELOADED).length === 1, "the let-in reloads once");
+      await until(async () => (await r.t.manager.acquire(roomId)).retrying === false, "the room is back");
+      assert.equal(await letIn(), 500, "the same person let in again");
+      assert.equal(r.logged(roomId, RELOADED).length, 1, "with no reload");
+      assert.equal(r.logged(roomId, RETRYING("the same refusal from two senders")).length, 0);
+    } finally {
+      await r.lift(marker);
+    }
+  });
+
+  test("18: two joins on successive loads are two senders, so the second reads as the build's", async () => {
+    const { roomId } = await quietRoom("Two loads");
+    const marker = await r.mark({ target: "room_ops", opType: "sys.memberJoin" });
+    try {
+      // Each join is the first command its load handles, so their places in handling order are the same.
+      const ann = r.t.client();
+      const first = await ann.post(`/api/rooms/${roomId}/join/complete`, { ticket: await ticket(ann, roomId), name: `Ann ${marker}`, color: "#3e8ef7" });
+      assert.ok(first.statusCode === 500 || first.statusCode === 503, first.body);
+      await until(() => r.logged(roomId, RELOADED).length === 1, "the first join reloads the room");
+      await until(() => !r.t.manager.loadedRoomIds.includes(roomId), "the reload unloads the room");
+      const bea = r.t.client();
+      const second = bea.post(`/api/rooms/${roomId}/join/complete`, { ticket: await ticket(bea, roomId), name: `Bea ${marker}`, color: "#e3a33e" });
+      await until(() => r.logged(roomId, RETRYING("the same refusal from two senders")).length === 1, "the second join stalls");
+      assert.equal(r.logged(roomId, RELOADED).length, 1, "with no second reload");
+      await r.lift(marker);
+      assert.ok([200, 503].includes((await second).statusCode));
+      await until(async () => Object.values((await r.t.manager.acquire(roomId)).committed.state.members).some((m) => m.name === `Bea ${marker}`), "the stalled join lands once lifted");
+    } finally {
+      await r.lift(marker);
+    }
   });
 });
 
