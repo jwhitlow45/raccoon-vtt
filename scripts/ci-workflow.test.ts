@@ -219,7 +219,11 @@ describe("the lan-webkit job", () => {
 
   test("installs WebKit with its system packages before the run, and sets fonts as the e2e shards do", () => {
     const block = jobBlock("lan-webkit");
-    assert.equal(stepIn("lan-webkit", "WebKit and its system packages"), "pnpm exec playwright-core install --with-deps webkit");
+    const install = stepIn("lan-webkit", "WebKit and its system packages");
+    assert.ok(install.includes("timeout --kill-after=20s 6m pnpm exec playwright-core install --with-deps webkit && exit 0"), "each try has its own limit");
+    assert.match(install, /for attempt in 1 2; do/, "and one retry");
+    assert.ok(install.trimEnd().endsWith("exit 1"), "a second failure fails the step");
+    assert.match(block, /- name: WebKit and its system packages\n {8}timeout-minutes: 13\n/, "a hung step is stopped by its own limit");
     assert.ok(block.indexOf("- run: pnpm install --frozen-lockfile") < block.indexOf("- name: WebKit and its system packages"));
     assert.ok(block.indexOf("- name: WebKit and its system packages") < block.indexOf("- name: e2e/local-lan.e2e.ts in Chromium and WebKit"));
     assert.equal(stepIn("lan-webkit", "Roboto as the system font"), stepIn("e2e", "Roboto as the system font"));

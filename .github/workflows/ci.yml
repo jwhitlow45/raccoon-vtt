@@ -487,8 +487,20 @@ jobs:
           "$RUNNER_TEMP/chrome/chrome-linux64/chrome" --version
       # WebKit is Playwright's own build for the lockfile's playwright-core,
       # with the system packages it needs.
+      # A slow apt mirror once held this step for 29 minutes of the job's 30
+      # (twice). Each try gets 6 minutes, with one retry, and the step's own
+      # limit stops a hung one: a crawling mirror fails the job in about 13
+      # minutes, and a passing install takes 1 to 2. The group is killed with the try, and dpkg is put right
+      # before the retry in case the kill landed mid-install.
       - name: WebKit and its system packages
-        run: pnpm exec playwright-core install --with-deps webkit
+        timeout-minutes: 13
+        run: |
+          for attempt in 1 2; do
+            timeout --kill-after=20s 6m pnpm exec playwright-core install --with-deps webkit && exit 0
+            echo "::warning::WebKit install try $attempt failed or took over 6 minutes."
+            sudo dpkg --configure -a || true
+          done
+          exit 1
       - name: e2e/local-lan.e2e.ts in Chromium and WebKit
         id: shard
         run: node scripts/e2e-shard.ts 1 1 --only local-lan --deadline "$E2E_DEADLINE"
