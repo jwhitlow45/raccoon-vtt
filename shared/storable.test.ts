@@ -42,6 +42,10 @@ describe("text jsonb can store", () => {
     assert.equal(unstorableAt({ cells: { ["1,\udfff"]: true } }), "cells.1,�");
     assert.equal(unstorableAt("\ud800"), "");
     assert.equal(unstorableAt("😀"), null);
+    // The first in written order, siblings and keys alike.
+    assert.equal(unstorableAt({ a: "\ud800", b: "\u0000" }), "a");
+    assert.equal(unstorableAt({ a: ["ok", { c: "\udc00" }], ["b\u0000"]: 1 }), "a.1.c");
+    assert.equal(unstorableAt({ ok: 1, ["k\ud800"]: "\u0000", z: "\u0000" }), "k\ufffd");
   });
 
   test("unstorableAt walks a deep value without recursion", () => {

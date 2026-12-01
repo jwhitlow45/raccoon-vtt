@@ -1,11 +1,9 @@
 /**
  * Text that Postgres can store as jsonb, where a room keeps its snapshot,
- * its ops and its log (db/schema.sql). JSON.stringify writes half of a
- * surrogate pair as a `\ud800` escape and U+0000 as `\u0000`, and jsonb
- * refuses both. A commit holding either fails each time it is tried, and
- * every later commit waits behind it, so neither may enter an op. Both
- * arrive as plain ASCII escapes, which the socket's UTF-8 check lets
- * through, and JSON.parse turns into the string jsonb refuses.
+ * its ops and its log (db/schema.sql). jsonb refuses two things a
+ * JavaScript string can hold: half of a surrogate pair alone, and U+0000.
+ * The rules here keep both out of what a room stores, so its commits keep
+ * working.
  */
 
 /** Half of a surrogate pair alone: a high half with no low half after it, or a low half with no high half before it. */
@@ -79,13 +77,14 @@ export function wellFormedDeep<T>(value: T): T {
 
 /**
  * Where in a parsed value the first string or key jsonb cannot store sits,
- * as a dotted path, or null when every one can be stored. The walk visits
+ * in the order the value is written, as a dotted path, or null when every
+ * one can be stored. The walk visits
  * each value once, without recursion, so its cost follows the size of the
  * message, which its own limit already bounds (a socket frame's
  * MAX_FRAME_BYTES, a request body's limit).
  */
 export function unstorableAt(value: unknown): string | null {
-  type Node = { value: unknown; key: string | number | null; up: Node | null };
+  type Node = { value: unknown; key: string | number | null; up: Node | null; badKey?: true };
   const path = (node: Node | null): string => {
     const keys: Array<string | number> = [];
     for (let n = node; n !== null; n = n.up) if (n.key !== null) keys.push(n.key);
@@ -93,15 +92,19 @@ export function unstorableAt(value: unknown): string | null {
   };
   const stack: Node[] = [{ value, key: null, up: null }];
   for (let node = stack.pop(); node !== undefined; node = stack.pop()) {
+    if (node.badKey) return path(node);
     const v = node.value;
     if (typeof v === "string") {
       if (!storable(v)) return path(node);
     } else if (Array.isArray(v)) {
       for (let i = v.length - 1; i >= 0; i--) stack.push({ value: v[i], key: i, up: node });
     } else if (v !== null && typeof v === "object") {
-      for (const [key, item] of Object.entries(v)) {
-        if (!storable(key)) return path({ value: item, key: wellFormed(key), up: node });
+      // Pushed last to first, so they are read in their written order: each key just before its value.
+      const entries = Object.entries(v);
+      for (let i = entries.length - 1; i >= 0; i--) {
+        const [key, item] = entries[i]!;
         stack.push({ value: item, key, up: node });
+        if (!storable(key)) stack.push({ value: undefined, key: wellFormed(key), up: node, badKey: true });
       }
     }
   }
