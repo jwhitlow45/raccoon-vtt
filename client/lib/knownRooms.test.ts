@@ -70,6 +70,13 @@ describe("the rooms this device remembers", () => {
     assert.deepEqual(readKnownRooms(storage).map((r) => r.roomId), ["K7QH2MXA"]);
   });
 
+  test("a stored name is cut to 80 units without splitting an emoji", () => {
+    const name = `${"a".repeat(79)}😀`;
+    const [room] = parseKnownRooms(JSON.stringify([{ roomId: "K7QH2MXA", name, role: "dm", memberName: name, openedAt: 1 }]));
+    assert.equal(room!.name, "a".repeat(79));
+    assert.equal(room!.memberName, "a".repeat(79));
+  });
+
   test("anything malformed in storage is left out, and broken storage reads as empty", () => {
     assert.deepEqual(parseKnownRooms("not json"), []);
     assert.deepEqual(parseKnownRooms('{"roomId":"K7QH2MXA"}'), []);

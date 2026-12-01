@@ -1,4 +1,5 @@
 import type { Actor, Effect, HpVisibility, Token } from "#shared/model.ts";
+import { cutText } from "#shared/storable.ts";
 import { badgeNumber, isPreview, type Label } from "./labels.ts";
 import { boardTheme, theme } from "./theme.ts";
 
@@ -167,7 +168,7 @@ export function effectChip(effect: Pick<Effect, "key" | "label" | "glyph" | "col
   const counted = (chip: Chip): Chip => (count === null ? chip : { ...chip, label: `${chip.label} (${count})` });
   if (effect.key === "custom") {
     const label = effect.label?.trim() || "Custom";
-    return counted({ glyph: effect.glyph?.trim() || label.slice(0, 2), color: effect.color ?? OTHER_CHIP_COLOR, label });
+    return counted({ glyph: effect.glyph?.trim() || cutText(label, 2), color: effect.color ?? OTHER_CHIP_COLOR, label });
   }
   const base = CHIPS[effect.key] ?? { glyph: "?", color: OTHER_CHIP_COLOR, label: effect.key };
   if (effect.key === "exhaustion" && effect.level) {
@@ -293,9 +294,10 @@ export function initials(name: string): string {
   const words = name.trim().split(/\s+/).filter(Boolean);
   if (words.length === 0) return "?";
   const last = words[words.length - 1]!;
-  if (words.length >= 2 && /^\d+$/.test(last)) return `${words[0]![0]!.toUpperCase()}${last}`;
-  if (words.length >= 2) return (words[0]![0]! + words[1]![0]!).toUpperCase();
-  return words[0]!.slice(0, 2);
+  const first = (word: string) => [...word][0]!;
+  if (words.length >= 2 && /^\d+$/.test(last)) return `${first(words[0]!).toUpperCase()}${last}`;
+  if (words.length >= 2) return (first(words[0]!) + first(words[1]!)).toUpperCase();
+  return cutText(words[0]!, 2);
 }
 
 /**

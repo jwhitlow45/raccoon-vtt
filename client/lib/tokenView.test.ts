@@ -128,6 +128,14 @@ describe("telling numbered monsters apart", () => {
     assert.equal(initials(""), "?");
   });
 
+  test("initials and a custom chip's glyph never split an emoji", () => {
+    assert.equal(initials("😀 Warrior"), "😀W");
+    assert.equal(initials("😀😀"), "😀");
+    assert.equal(initials("A😀"), "A");
+    assert.equal(effectChip({ key: "custom", label: "😀 mood", level: 0 }).glyph, "😀");
+    assert.equal(effectChip({ key: "custom", label: "a😀", level: 0 }).glyph, "a");
+  });
+
   test("a token's initials show what the table reads, and a DM's preview outlined", () => {
     assert.deepEqual(initialsOf({ name: "Goblin", number: 2 }), { text: "G2", preview: false });
     assert.deepEqual(initialsOf({ name: "Goblin", preview: 3 }), { text: "G3", preview: true });

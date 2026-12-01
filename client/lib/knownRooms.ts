@@ -1,4 +1,5 @@
 import { ApiError, type Me } from "./api.ts";
+import { cutText } from "#shared/storable.ts";
 import { parseRoomId } from "./roomId.ts";
 
 /**
@@ -60,9 +61,9 @@ export function parseKnownRooms(raw: string | null): KnownRoom[] {
     seen.add(roomId);
     rooms.push({
       roomId,
-      name: typeof r.name === "string" ? r.name.slice(0, MAX_TEXT) : "",
+      name: typeof r.name === "string" ? cutText(r.name, MAX_TEXT) : "",
       role: r.role,
-      memberName: typeof r.memberName === "string" ? r.memberName.slice(0, MAX_TEXT) : "",
+      memberName: typeof r.memberName === "string" ? cutText(r.memberName, MAX_TEXT) : "",
       openedAt: typeof r.openedAt === "number" && Number.isFinite(r.openedAt) ? r.openedAt : 0,
     });
   }

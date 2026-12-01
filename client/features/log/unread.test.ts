@@ -32,6 +32,13 @@ describe("unread messages in the Log", () => {
     assert.equal(whisperToastText(long, members).length, "Dana whispers: ".length + 80);
   });
 
+  test("a cut preview never ends inside an emoji", () => {
+    const text = `${"x".repeat(78)}😀tail`;
+    const shown = whisperToastText({ ...log[3]!, text }, members);
+    assert.equal(shown, `Dana whispers: ${"x".repeat(78)}…`);
+    assert.ok(shown.isWellFormed());
+  });
+
   test("the badge is a small count", () => {
     assert.equal(badgeText(0), null);
     assert.equal(badgeText(3), "3");
