@@ -88,10 +88,12 @@ export function ConfirmAction(props: {
 /**
  * A file picker that looks and sizes like a secondary Button. The
  * browser's own file input is a small, unstyled target on phones, so it
- * stays in the page for keyboard and screen reader use, visually hidden
- * inside its label, which is the tap target. Inside the label, it lets
- * the focus ring show on the label (`.rvtt-choice` in globals.css), where
- * a keyboard user can see it.
+ * lies see-through over its label, the whole of the tap target, and stays
+ * in the page for keyboard and screen reader use. Inside the label, it
+ * lets the focus ring show on the label (`.rvtt-choice` in globals.css),
+ * where a keyboard user can see it. It covers the label rather than
+ * shrinking to a pixel, so focus never lands on something that does not
+ * show, which the accessibility sweep counts as a fault.
  *
  * It reads a `Held` group around it as Button does, so a held form's
  * picker looks locked and refuses picks. `busy` marks work its pick
@@ -134,7 +136,7 @@ export function FileButton(props: { label: string; accept: string; disabled?: bo
           e.target.value = "";
           if (file) props.onFile(file);
         }}
-        style={{ position: "absolute", inset: 0, width: 1, height: 1, opacity: 0, overflow: "hidden", clipPath: "inset(50%)" }}
+        style={{ position: "absolute", inset: 0, width: "100%", height: "100%", margin: 0, opacity: 0, cursor: "inherit" }}
       />
     </label>
   );
