@@ -139,7 +139,7 @@ const FIELD_NAMES: Record<string, string> = {
 type Issue = { code: string; path: PropertyKey[]; message: string; origin?: string; maximum?: unknown; minimum?: unknown };
 
 /** Where a refusal points, in the editor's words: "Actions, entry 2, name". */
-function placeOf(path: PropertyKey[]): string {
+export function placeOf(path: PropertyKey[]): string {
   const [field, ...rest] = path;
   const parts = [FIELD_NAMES[String(field)] ?? "The stat block"];
   for (const part of rest) {
