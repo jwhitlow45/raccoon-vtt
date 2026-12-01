@@ -58,6 +58,7 @@ import {
   loadAssetFacts,
   loadReceipts,
   loadRoom,
+  probeBatch,
   readWatermark,
   setReadOnly,
   snapshotJson,
@@ -68,7 +69,9 @@ import {
   type BatchWrite,
   type LoadedRoom,
   type OpRecord,
+  type PieceOrigins,
   type Pool,
+  type ProbeFailure,
   type ReceiptRow,
   type RoomInfo,
 } from "./persistence.ts";
@@ -91,6 +94,7 @@ import { isStairsRefusal, restoredLinkWords, restoreStairsWords } from "#shared/
 import { ownEntry } from "#shared/records.ts";
 import { SAVE_CANNOT_REOPEN, type SaveOutcomeTransition } from "#shared/saveOutcomeContract.ts";
 import { cutText, UNSTORABLE_TEXT, unstorableAt } from "#shared/storable.ts";
+import { dbFields, errorCode, refusesContent } from "../dbErrors.ts";
 
 /**
  * The single writer of one loaded room (design sections 7.2, 7.3, 7.6, 7.7,
@@ -280,7 +284,41 @@ export type ActorDeps = {
   onIdle?: (actor: RoomActor) => void;
   /** The manager's, so shutdown can wait for a closing socket's last-seen stamp. An actor of its own otherwise. */
   closeWrites?: CloseWrites;
+  /** What the room keeps of the batches the database refused, the manager's (RefusalRecord). Without one a refused batch only retries. */
+  refusals?: RefusalRecord;
 };
+
+/**
+ * A culprit of a refused batch (docs/design/design.md 7.2): its sender, a
+ * member or one HTTP roster change, the op it names when a member sent
+ * it, and its signature, what failed and where.
+ */
+export type Culprit = { sender: string; member: { key: ClientKey; n: number; memberId: string; player: boolean } | null; signature: string };
+
+/** A probe's culprits as read by the room's record (RefusalRecord.judge): reload, or keep retrying for `reason`. */
+export type Judgment = { reload: true } | { reload: false; reason: string };
+
+/**
+ * What a room keeps across its loads of the batches the database refused
+ * for what they hold (docs/design/design.md 7.2), held by its manager: the
+ * refused ops not settled yet, each player's strikes, the room's reloads,
+ * the last refused batch's signature, and a count since the server
+ * started.
+ */
+export interface RefusalRecord {
+  /** Whether a member's op is refused at the gate: `listed` while it is a culprit not settled, `struck` while its player is struck. */
+  gate(key: ClientKey, n: number, memberId: string, player: boolean, now: number): "listed" | "struck" | null;
+  /** A stored watermark of `key` at `n`: every refusal of the client's at or below it is settled. */
+  settle(key: ClientKey, n: number): void;
+  /** Reads a probe's culprits by the systematic rule and the bounds, and for a reload lists them and notes the reload and any strike. */
+  judge(culprits: readonly Culprit[], now: number): Judgment;
+  /** Counts one more refused batch, and answers the count since the server started. */
+  count(): number;
+  /** The count since the server started. */
+  readonly refused: number;
+  /** Has the manager unload the room once its shutdown ends, so the next socket loads it afresh. */
+  reload(): void;
+}
 
 /** The actor stamped on roster ops the server applies on its own (design 8.1: roster changes come over HTTP). */
 export const SERVER_ACTOR: Viewer = { memberId: "server", role: "dm" };
@@ -291,6 +329,18 @@ export class SysOpRefused extends Error {
     super(message);
     this.name = "SysOpRefused";
     this.code = code;
+  }
+}
+
+/**
+ * A roster change the database refused for what it holds (#probe): the
+ * room refused it and reloaded, and trying it again would meet the same
+ * refusal, so its request is answered as failed rather than busy.
+ */
+export class SysOpUnstorable extends SysOpRefused {
+  constructor() {
+    super("invalid", OP_FAULT_WORDS);
+    this.name = "SysOpUnstorable";
   }
 }
 
@@ -450,8 +500,11 @@ const AT_LEAD_MS = 1_000;
 /** A room that loads with numbers this far ahead of the clock warns the operator once. */
 const NUMBERS_AHEAD_WARN_MS = 5 * 60_000;
 
-/** What a device is told when its op threw before it was staged (#commandFailed). */
-const OP_FAULT_WORDS = "That change could not be made: something went wrong on the server.";
+/** The failed attempt from which a batch's commit logs one error line with its code, about 28 s in (#runCommit). */
+const COMMIT_FAILING_ATTEMPT = 10;
+
+/** What a device is told when its op threw before it was staged (#commandFailed), or the database refused it (#probe). */
+export const OP_FAULT_WORDS = "That change could not be made: something went wrong on the server.";
 /** The third fault refusal within this window closes the device's socket (#faultsPastLimit). */
 const FAULT_REFUSALS_WINDOW_MS = 60_000;
 const FAULT_REFUSALS_BEFORE_CLOSE = 3;
@@ -775,6 +828,7 @@ export class RoomActor {
   #opts: ActorOptions;
   #onIdle: ((actor: RoomActor) => void) | undefined;
   #closeWrites: CloseWrites;
+  #refusals: RefusalRecord | null;
   #committed: { state: RoomState; seq: number; pub: number; through: number };
   /** The stored room number the last commit wrote, which an abandoned batch's answers go back to. */
   #committedStored: number;
@@ -1004,6 +1058,7 @@ export class RoomActor {
     this.#pool = deps.pool;
     this.#log = deps.log;
     this.#closeWrites = deps.closeWrites ?? new CloseWrites();
+    this.#refusals = deps.refusals ?? null;
     this.#budget = deps.budget;
     this.#previews = deps.previews ?? new PreviewPool(DEFAULT_PREVIEW_POOL_MB, deps.log);
     this.#gateway = deps.gateway;
@@ -1960,9 +2015,11 @@ export class RoomActor {
    * Stops the room (design 15.4 and 16.2): sockets close with `code`, queued
    * work is dropped (clients keep those ops pending and resend them), the
    * accumulating batch commits, the in-flight commit finishes its current
-   * attempt, and the committed state is written as the snapshot.
+   * attempt, and the committed state is written as the snapshot. `settle`
+   * writes none but waits for one already being written, as a reload needs
+   * (#probe).
    */
-  shutdown(opts: { code: number; snapshot: boolean; flush?: boolean }): Promise<void> {
+  shutdown(opts: { code: number; snapshot: boolean; flush?: boolean; settle?: boolean }): Promise<void> {
     this.#closing ??= (async () => {
       this.#closed = true;
       if (this.#drainTurn) clearImmediate(this.#drainTurn);
@@ -2010,6 +2067,10 @@ export class RoomActor {
         // once it ends, the newest is written if the stored one is still behind (LP44-OPS-1).
         if (this.#snapshotting) await this.#snapshotting;
         await this.#writeNow();
+      } else if (opts.settle) {
+        // The next load reads the snapshot and then the rows after it, so a write landing between the two could leave it a
+        // gap its prune made, or the snapshot moved back. It ends first.
+        while (this.#snapshotting) await this.#snapshotting;
       }
     })().finally(() => this.#sizes.release());
     return this.#closing;
@@ -2160,11 +2221,11 @@ export class RoomActor {
    * so the refusal the batch carries for it arrives first, in its place
    * among the client's other answers. Meanwhile it reads nothing
    * (Connection.closing), so a client cannot fault again while it waits.
-   * A batch can only be abandoned at shutdown, which closes every socket
-   * first, and a socket that goes first needs nothing more. A socket that
-   * holds no snapshot then, as a scene resync leaves one or as one waiting on
-   * a delayed snapshot is, is sent what it kept for that snapshot just ahead
-   * of the close (#closeWithKept).
+   * A batch is dropped only as the room shuts down, at a stop or a reload
+   * (#abandon), which closes every socket, and a socket that goes first
+   * needs nothing more. A socket that holds no snapshot then, as a scene
+   * resync leaves one or as one waiting on a delayed snapshot is, is sent
+   * what it kept for that snapshot just ahead of the close (#closeWithKept).
    */
   #closeOnPublish(conn: Connection, batch: Batch): void {
     if (conn.closed) return;
@@ -2455,6 +2516,14 @@ export class RoomActor {
     }
     if (!conn.opRate.allow(1, arrived) || !this.#rateOf(conn).take()) {
       conn.send({ t: "retry", n, code: "busy" });
+      return;
+    }
+    // An op the database refused before, resent after the reload, and every op of a player struck for the reloads theirs
+    // caused, is refused before anything reads it (docs/design/design.md 7.2), outside the fault limit.
+    const gated = this.#refusals?.gate(key, n, conn.memberId, conn.viewer.role === "player", this.#time()) ?? null;
+    if (gated !== null) {
+      if (gated === "listed") this.#log.warn({ roomId: this.roomId, memberId: conn.memberId, kind: opKind(cmd.raw) }, "op refused: the database refused it before");
+      this.#refuse(key, wm, n, "invalid", OP_FAULT_WORDS);
       return;
     }
     const viewer = conn.viewer;
@@ -3540,6 +3609,8 @@ export class RoomActor {
     if (!wm) {
       wm = { sessionId: conn.sessionId, clientId: cmd.clientId, staged: cmd.stored, closed: cmd.stored, committed: cmd.stored };
       this.#watermarks.set(key, wm);
+      // The stored watermark answers every op at or below it, a refused one included.
+      if (cmd.stored > 0) this.#refusals?.settle(key, cmd.stored);
     }
     const settled = cmd.resumeFrom - 1;
     if (settled > wm.closed) {
@@ -4322,6 +4393,10 @@ export class RoomActor {
     // and fail on their keys forever. So the read is retried with the same
     // backoff until it answers.
     let outcomeUnknown = false;
+    // The archive the last probe that read the batch was given, which its answer holds for (#probe), and whether the batch
+    // was counted and logged as refused.
+    let probed: boolean | undefined | null = null;
+    let refused = false;
     while (stores) {
       try {
         if (outcomeUnknown) {
@@ -4343,7 +4418,20 @@ export class RoomActor {
           return;
         }
         this.retrying = true;
+        if (!outcomeUnknown && this.#refusals !== null && refusesContent(err) && write.archive !== probed) {
+          const read = await this.#probe(batch, write, err, refused, release);
+          if (read === "closed") {
+            release?.();
+            this.#abandon(batch, err);
+            return;
+          }
+          if (read === "dropped") return;
+          if (read !== "ended") probed = write.archive;
+          if (read === "kept") refused = true;
+        }
         this.#log.warn({ err, roomId: this.roomId, attempt, outcomeUnknown }, outcomeUnknown ? "batch outcome unknown, reading it back" : "batch commit failed, retrying");
+        // A failure read as other that keeps on, as an unknown permanent code would, is named once in the error log.
+        if (attempt === COMMIT_FAILING_ATTEMPT - 1) this.#log.error({ roomId: this.roomId, code: errorCode(err), attempt: attempt + 1 }, "batch commit keeps failing");
         await sleep(Math.min(this.#opts.retryMaxMs, this.#opts.retryBaseMs * 2 ** attempt));
         attempt++;
       }
@@ -4362,6 +4450,7 @@ export class RoomActor {
     for (const [key, n] of batch.watermarks) {
       const wm = this.#watermarks.get(key);
       if (wm && wm.committed < n) wm.committed = n;
+      this.#refusals?.settle(key, n);
     }
     if (batch.ops.length > 0) this.#opsSinceSnapshot += batch.ops.length;
     // Its quota check runs without holding the queue, as a deletion step's does.
@@ -4531,17 +4620,83 @@ export class RoomActor {
     return pub;
   }
 
+  /** The batches dropped with `batch` (#abandon): it and every batch after it, closed or open. */
+  #droppedWith(batch: Batch): Batch[] {
+    const from = this.#pending.indexOf(batch);
+    return [...(from < 0 ? [batch] : this.#pending.slice(from)), ...(this.#batch ? [this.#batch] : [])];
+  }
+
   /**
-   * A batch that could not commit while the room was shutting down, and
-   * every batch after it, closed or open, since each was built on it. Their
+   * Probes a batch Postgres refused for what it holds, and reads the answer
+   * (docs/design/design.md 7.2, "The database refuses what the batch
+   * holds"). `ended`: the probe met another error or its deadline, and the
+   * batch retries as before. `cleared`: no piece failed. `kept`: what failed
+   * is a step's, or reads as the build's or past a bound, so the batch keeps
+   * retrying with one error line. `closed`: the room began to close
+   * meanwhile. `dropped`: the culprits are refused, the batch and every one
+   * after it dropped, and the room reloads.
+   */
+  async #probe(batch: Batch, write: BatchWrite, err: unknown, counted: boolean, release: (() => void) | null): Promise<"ended" | "cleared" | "kept" | "closed" | "dropped"> {
+    const refusals = this.#refusals!;
+    const answer = await probeBatch(this.#pool, this.roomId, write, this.#pieceOrigins(batch, write));
+    if (this.#closed) return "closed";
+    if (answer.ended) return "ended";
+    if (answer.failures.length === 0) return "cleared";
+    const culprits = answer.failures.filter((f): f is ProbeFailure<Origin> & { origin: Origin } => f.origin !== null);
+    const named = culprits.length > 0 ? culprits : answer.failures;
+    const count = counted ? refusals.refused : refusals.count();
+    const line = {
+      roomId: this.roomId,
+      ...dbFields(named[0]!.err),
+      pieces: [...new Set(named.map((f) => f.piece))],
+      kinds: [...new Set(named.map((f) => f.origin?.kind ?? f.record?.op.t).filter((k) => k !== undefined))],
+      memberIds: [...new Set(culprits.flatMap((f) => (f.origin.sender === "member" ? [f.origin.memberId] : [])))],
+    };
+    const kept = (reason: string): "kept" => {
+      if (!counted) this.#log.error({ ...line, dropped: { batches: 0, ops: 0 }, count }, `batch refused by the database, retrying: ${reason}`);
+      return "kept";
+    };
+    // Only a server bug fails a step alone: the reload would build the same step again.
+    if (culprits.length === 0) return kept("no member's change to refuse");
+    const judged = refusals.judge(
+      culprits.map((f) => ({
+        sender: f.origin.sender === "member" ? `member:${f.origin.memberId}` : `gateway:${f.origin.order}`,
+        member: f.origin.sender === "member" ? { key: f.origin.key, n: f.origin.n, memberId: f.origin.memberId, player: f.origin.player } : null,
+        signature: JSON.stringify([...Object.values(dbFields(f.err)), f.piece, f.origin.kind ?? null]),
+      })),
+      this.#opts.now(),
+    );
+    if (!judged.reload) return kept(judged.reason);
+    const dropped = this.#droppedWith(batch);
+    this.#log.error({ ...line, dropped: { batches: dropped.length, ops: dropped.reduce((sum, b) => sum + b.ops.length, 0) }, count }, "batch refused by the database, reloading the room");
+    release?.();
+    // A refused roster change answers its request with the refusal, so the gateway does not try it again.
+    for (const f of culprits) if (f.origin.sender === "gateway") f.origin.cmd.reject(new SysOpUnstorable());
+    this.#abandon(batch, err);
+    // Never awaited here: a stop that began before may be waiting for this very commit. The manager's unload awaits it and
+    // logs a failure. Every socket closes with 1012 and reconnects at once to the room loaded afresh.
+    this.shutdown({ code: CLOSE.restarting, snapshot: false, flush: false, settle: true }).catch(() => undefined);
+    refusals.reload();
+    return "dropped";
+  }
+
+  /** Which command each piece of a batch's write came from (#origins), for the probe. */
+  #pieceOrigins(batch: Batch, write: BatchWrite): PieceOrigins<Origin> {
+    const of = (piece: object): Origin | null => this.#origins.get(piece) ?? null;
+    return { ops: write.ops.map(of), receipts: batch.receipts.map(of), takes: batch.takes.map(of), ids: batch.ids.map(of), name: write.name === undefined ? null : (batch.nameFrom ?? null) };
+  }
+
+  /**
+   * Drops a batch that could not commit while the room was shutting down,
+   * or that the database refused for what it holds (#probe), and every
+   * batch after it, closed or open, since each was built on it. Their
    * clients still hold those ops and resend them. The room takes no command
    * after it, so watermarks stay: the next load reads them from the table.
    */
   #abandon(batch: Batch, err: unknown): void {
     this.retrying = false;
-    const from = this.#pending.indexOf(batch);
-    const dropped = [...(from < 0 ? [batch] : this.#pending.slice(from)), ...(this.#batch ? [this.#batch] : [])];
-    this.#log.error({ err, roomId: this.roomId, ops: dropped.reduce((sum, b) => sum + b.ops.length, 0), batches: dropped.length }, "batch abandoned at shutdown");
+    const dropped = this.#droppedWith(batch);
+    this.#log.error({ err, roomId: this.roomId, ops: dropped.reduce((sum, b) => sum + b.ops.length, 0), batches: dropped.length }, "batches dropped");
     this.#staged = this.#committed;
     this.#sizes.accept(this.#committed.state);
     // The numbers it handed out stay handed out: only the stored one goes back.

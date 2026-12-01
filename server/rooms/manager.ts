@@ -1,10 +1,11 @@
 import type pg from "pg";
 import { LIMITS } from "#shared/limits.ts";
-import { ActorClosedError, DEFAULT_ACTOR_OPTIONS, RoomActor, type ActorOptions, type DeletionRun, type Logger } from "./actor.ts";
+import { MAX_OP_AGE_MS } from "#shared/pendingOps.ts";
+import { ActorClosedError, DEFAULT_ACTOR_OPTIONS, RoomActor, type ActorOptions, type Culprit, type DeletionRun, type Judgment, type Logger, type RefusalRecord } from "./actor.ts";
 import { ActorGateway } from "./actorGateway.ts";
 import { DEFAULT_PREVIEW_POOL_MB, PreviewPool, SnapshotBudget, type Clock, type SnapshotBudgetLimits } from "./budgets.ts";
 import { CloseWrites } from "./closeWrites.ts";
-import { CLOSE } from "./connection.ts";
+import { CLOSE, type ClientKey } from "./connection.ts";
 import { TooBusyError } from "./errors.ts";
 import { RoomNotFoundError } from "./gateway.ts";
 
@@ -39,6 +40,8 @@ export type ManagerOptions = {
   previewPoolMb: number;
   actor: Partial<ActorOptions>;
   now: Clock;
+  /** The most ops a room's refusal list holds unsettled (RoomRefusals), lowered only by tests. */
+  refusalCap: number;
 };
 
 export const DEFAULT_MANAGER_OPTIONS: ManagerOptions = {
@@ -53,6 +56,7 @@ export const DEFAULT_MANAGER_OPTIONS: ManagerOptions = {
   previewPoolMb: DEFAULT_PREVIEW_POOL_MB,
   actor: {},
   now: Date.now,
+  refusalCap: 128,
 };
 
 type Entry = {
@@ -118,6 +122,8 @@ export class RoomManager {
   #deletions = new Map<string, Promise<void>>();
   #pruneTimer: NodeJS.Timeout;
   #deleteListeners: Array<(roomId: string) => void> = [];
+  /** What each room this process loaded keeps of the batches the database refused, across its loads (RoomRefusals). */
+  #refusals = new Map<string, RoomRefusals>();
 
   constructor(deps: { pool: pg.Pool; log: Logger; options?: Partial<ManagerOptions> }) {
     this.#pool = deps.pool;
@@ -329,6 +335,32 @@ export class RoomManager {
     await (entry.unloading ?? this.#unload(entry, { code: CLOSE.roomClosed, snapshot: true }));
   }
 
+  /**
+   * Unloads a room whose actor dropped batches the database refused and
+   * began its own shutdown (docs/design/design.md 7.2). Its entry is marked
+   * unloading at once, so no acquire hands out the closing actor, and goes
+   * once that shutdown ends, so the next socket loads the room afresh.
+   */
+  reload(roomId: string): void {
+    const entry = this.#entries.get(roomId);
+    if (entry) void this.#unload(entry, { code: CLOSE.restarting, snapshot: false, flush: false });
+  }
+
+  /** How many batches the database refused in a room since the server started, and how many refused ops its list holds unsettled. */
+  refusalCounts(roomId: string): { refused: number; listed: number } {
+    const record = this.#refusals.get(roomId);
+    return { refused: record?.refused ?? 0, listed: record?.listed ?? 0 };
+  }
+
+  #refusalsOf(roomId: string): RoomRefusals {
+    let record = this.#refusals.get(roomId);
+    if (!record) {
+      record = new RoomRefusals(roomId, this.options.refusalCap, this.#log, () => this.reload(roomId));
+      this.#refusals.set(roomId, record);
+    }
+    return record;
+  }
+
   /** Unloads one room on request (tests and the admin tools). Without the snapshot it behaves like a crash. */
   async unload(roomId: string, code: number = CLOSE.evicted, snapshot = true): Promise<void> {
     const entry = this.#entries.get(roomId);
@@ -423,6 +455,7 @@ export class RoomManager {
       options: this.options.actor,
       onIdle: (actor) => this.#onIdle(entry, actor),
       closeWrites: this.closeWrites,
+      refusals: this.#refusalsOf(info.roomId),
     })
       .then((actor) => {
         if (!actor) throw new RoomNotFoundError(info.roomId);
@@ -507,6 +540,133 @@ export class RoomManager {
       if (n > 0) this.#log.info({ rows: n }, "pruned old roll receipts");
     } catch (err) {
       this.#log.warn({ err }, "receipt prune failed");
+    }
+  }
+}
+
+/** How far back the systematic rule, a strike and a room's bound look (RoomRefusals), and how long a strike lasts. */
+const REFUSAL_WINDOW_MS = 10 * 60_000;
+/** The reloads a room makes for refused batches within the window, past which a refused batch keeps retrying instead. */
+const ROOM_RELOADS = 5;
+/** The reloads one player's ops cause within the window that strike them. */
+const STRIKE_RELOADS = 3;
+
+/**
+ * What one room keeps of the batches the database refused for what they
+ * held (docs/design/design.md 7.2), for the life of the process, across
+ * the room's loads, which each read it.
+ *
+ * The list holds the refused ops by client key and `n`, which name one op,
+ * since a client id lives one page load and never uses an `n` twice. An
+ * entry leaves only once its refusal settles, as a stored watermark at or
+ * past its `n` says, or once no device can still hold its op
+ * (MAX_OP_AGE_MS), so a culprit never meets the room again unrefused. A
+ * restart loses it, which costs one more reload when the op comes back.
+ * The room's reloads, each player's share of them and the last refused
+ * batch's signature bound how often the room reloads: past a bound, a
+ * refused batch keeps retrying, as every failed commit did before.
+ */
+class RoomRefusals implements RefusalRecord {
+  readonly #roomId: string;
+  readonly #cap: number;
+  readonly #log: Logger;
+  readonly #onReload: () => void;
+  /** Each client's refused ops not settled yet, by `n`, with when each was listed. */
+  #listed = new Map<ClientKey, Map<number, number>>();
+  #size = 0;
+  /** When the room reloaded for a refused batch. */
+  #reloads: number[] = [];
+  /** When each player's ops caused a reload, and until when each struck player stays struck. */
+  #caused = new Map<string, number[]>();
+  #struck = new Map<string, number>();
+  /** The last refused batch with culprits: its first culprit's signature and its senders. */
+  #last: { at: number; signature: string; senders: ReadonlySet<string> } | null = null;
+  refused = 0;
+
+  constructor(roomId: string, cap: number, log: Logger, onReload: () => void) {
+    this.#roomId = roomId;
+    this.#cap = cap;
+    this.#log = log;
+    this.#onReload = onReload;
+  }
+
+  get listed(): number {
+    return this.#size;
+  }
+
+  gate(key: ClientKey, n: number, memberId: string, player: boolean, now: number): "listed" | "struck" | null {
+    const until = player ? this.#struck.get(memberId) : undefined;
+    if (until !== undefined) {
+      if (now < until) return "struck";
+      this.#struck.delete(memberId);
+    }
+    if (this.#size === 0) return null;
+    this.#expire(now);
+    return this.#listed.get(key)?.has(n) === true ? "listed" : null;
+  }
+
+  settle(key: ClientKey, n: number): void {
+    const ops = this.#listed.get(key);
+    if (!ops) return;
+    for (const listed of ops.keys()) {
+      if (listed > n) continue;
+      ops.delete(listed);
+      this.#size--;
+    }
+    if (ops.size === 0) this.#listed.delete(key);
+  }
+
+  judge(culprits: readonly Culprit[], now: number): Judgment {
+    const senders = new Set(culprits.map((c) => c.sender));
+    const signature = culprits[0]!.signature;
+    const last = this.#last;
+    this.#last = { at: now, signature, senders };
+    // A refusal two senders meet alike, together or one after the other, reads as the build's: refusing them would refuse every member.
+    const repeated = last !== null && now - last.at <= REFUSAL_WINDOW_MS && last.signature === signature && ![...senders].some((s) => last.senders.has(s));
+    if (senders.size >= 2 || repeated) return { reload: false, reason: "the same refusal from two senders" };
+    this.#reloads = this.#reloads.filter((at) => now - at < REFUSAL_WINDOW_MS);
+    if (this.#reloads.length >= ROOM_RELOADS) return { reload: false, reason: "reload bound reached" };
+    if (this.#size > 0) this.#expire(now);
+    const fresh = culprits.flatMap((c) => (c.member !== null && this.#listed.get(c.member.key)?.has(c.member.n) !== true ? [c.member] : []));
+    if (this.#size + fresh.length > this.#cap) return { reload: false, reason: "refusal list full" };
+    for (const member of fresh) {
+      let ops = this.#listed.get(member.key);
+      if (!ops) this.#listed.set(member.key, (ops = new Map()));
+      ops.set(member.n, now);
+      this.#size++;
+    }
+    this.#reloads.push(now);
+    // One sender, by the rule above. A DM is never struck: the room's bound alone holds a DM.
+    const member = culprits[0]!.member;
+    if (member?.player) {
+      const caused = [...(this.#caused.get(member.memberId) ?? []).filter((at) => now - at < REFUSAL_WINDOW_MS), now];
+      this.#caused.set(member.memberId, caused);
+      if (caused.length >= STRIKE_RELOADS) {
+        this.#caused.delete(member.memberId);
+        this.#struck.set(member.memberId, now + REFUSAL_WINDOW_MS);
+        this.#log.error({ roomId: this.#roomId, memberId: member.memberId }, "player's ops refused for 10 minutes: 3 reloads");
+      }
+    }
+    return { reload: true };
+  }
+
+  count(): number {
+    return ++this.refused;
+  }
+
+  reload(): void {
+    this.#onReload();
+  }
+
+  /** Lets go of the refusals no device can still resend. */
+  #expire(now: number): void {
+    for (const [key, ops] of this.#listed) {
+      for (const [n, at] of ops) {
+        if (now - at < MAX_OP_AGE_MS) continue;
+        ops.delete(n);
+        this.#size--;
+      }
+      if (ops.size === 0) this.#listed.delete(key);
     }
   }
 }

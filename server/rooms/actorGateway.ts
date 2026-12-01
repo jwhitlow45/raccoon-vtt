@@ -2,7 +2,7 @@ import type pg from "pg";
 import type { Member, MemberId, RoomState } from "#shared/model.ts";
 import { HttpError } from "../auth/http.ts";
 import type { Queryable } from "../auth/tx.ts";
-import { ActorClosedError, RoomReplayFailed, SysOpRefused, ViewBusyError } from "./actor.ts";
+import { ActorClosedError, RoomReplayFailed, SysOpRefused, SysOpUnstorable, ViewBusyError } from "./actor.ts";
 import { RoomFullError, RoomNotFoundError, rosterOf, SNAPSHOT_SCHEMA_VERSION, type RoomGateway, type RosterEntry, type SocketFilter } from "./gateway.ts";
 import { TooBusyError } from "./errors.ts";
 import type { RoomManager } from "./manager.ts";
@@ -36,6 +36,8 @@ export class ActorGateway implements RoomGateway {
     } catch (err) {
       if (err instanceof RoomReplayFailed) throw new HttpError(409, "read_only");
       if (err instanceof SysOpRefused && err.code === "quota") throw new RoomFullError();
+      // A failure the join page shows rather than tries again: the same member would meet the same refusal, and reload the room again.
+      if (err instanceof SysOpUnstorable) throw new HttpError(500, "internal");
       throw busyAsHttp(err);
     }
   }
