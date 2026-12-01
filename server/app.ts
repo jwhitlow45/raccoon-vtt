@@ -7,6 +7,7 @@ import { registerCleanup, type CleanupOptions } from "./assets/cleanup.ts";
 import { AssetError } from "./assets/errors.ts";
 import { uploadedAssetIds } from "./assets/store.ts";
 import { accessErrors, HttpError } from "./auth/http.ts";
+import { narrowErr } from "./dbErrors.ts";
 import type { PasswordHasher } from "./auth/passwords.ts";
 import { setupAuth, type AccessOptions } from "./auth/plugin.ts";
 import { animatedMapsOn, roomSoundOn, turnAlertsOn, type Config } from "./config.ts";
@@ -70,7 +71,28 @@ export type AppDeps = {
   network?: LocalNetwork;
   /** The turn alert sender's limits and the rows' caps, for tests (docs/design/design-v1-turn-alerts.md 4.6). */
   turnAlerts?: { limits?: Partial<SenderLimits>; caps?: TurnAlertCaps };
+  /** Tests only: where the server's log lines go, as production writes them (loggerOptions), even under NODE_ENV test. */
+  logStream?: LogStream;
 };
+
+/** A destination for log lines, one JSON line per write. */
+export type LogStream = { write(line: string): void };
+
+/**
+ * The server's one logger configuration: off under NODE_ENV test unless a
+ * test gives a stream, and every error logged through `err` goes through
+ * narrowErr, so no log line holds what Postgres quoted of a refused row
+ * (docs/design/design.md 7.2). Local mode writes to stdout through Node's
+ * own stream, which a dead supervisor can never stall (server/local/logOutput.ts).
+ */
+export function loggerOptions(config: Config, stream?: LogStream): false | { level: string; stream?: LogStream; serializers: { err: (err: FastifyError) => SerializedErr } } {
+  if (config.NODE_ENV === "test" && stream === undefined) return false;
+  const out = stream ?? (config.local ? localLogOutput() : undefined);
+  // Fastify types the serializer's answer as pino's, with a message and a stack, which a narrowed error leaves out on purpose.
+  return { level: config.production ? "info" : "debug", ...(out ? { stream: out } : {}), serializers: { err: narrowErr as (err: FastifyError) => SerializedErr } };
+}
+
+type SerializedErr = { [key: string]: unknown; type: string; message: string; stack: string };
 
 /**
  * The log archive's scans take their connections from a pool of their own,
@@ -122,10 +144,9 @@ function clientErrorCode(status: number): ApiErrorCode {
  * server/rooms/*). Add the registration here, one line per module, after
  * setupAuth: the rate limiter only covers routes registered after it.
  */
-export async function buildApp({ config, pool, gateway, hasher, access, rooms, ws, export: exportOptions, cleanup, ddb, assets, log, network: localNet = network, turnAlerts }: AppDeps): Promise<FastifyInstance> {
+export async function buildApp({ config, pool, gateway, hasher, access, rooms, ws, export: exportOptions, cleanup, ddb, assets, log, network: localNet = network, turnAlerts, logStream }: AppDeps): Promise<FastifyInstance> {
   const app = Fastify({
-    // Local mode writes to stdout through Node's own stream, which a dead supervisor can never stall (server/local/logOutput.ts).
-    logger: config.NODE_ENV === "test" ? false : { level: config.production ? "info" : "debug", ...(config.local ? { stream: localLogOutput() } : {}) },
+    logger: loggerOptions(config, logStream),
     // cloudflared keeps idle origin connections for 90 s. A shorter Node
     // keep-alive makes it reuse sockets Node already closed, which shows up
     // as sporadic 502s on uploads (design section 10.7).
