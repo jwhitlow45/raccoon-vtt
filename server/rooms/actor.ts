@@ -291,9 +291,10 @@ export type ActorDeps = {
 /**
  * A culprit of a refused batch (docs/design/design.md 7.2): its sender, a
  * member or one HTTP roster change, the op it names when a member sent
- * it, and its signature, what failed and where.
+ * it, its signature, what failed and where, and for a join the member it
+ * would add (joinKey).
  */
-export type Culprit = { sender: string; member: { key: ClientKey; n: number; memberId: string; player: boolean } | null; signature: string };
+export type Culprit = { sender: string; member: { key: ClientKey; n: number; memberId: string; player: boolean } | null; signature: string; join: string | null };
 
 /** A probe's culprits as read by the room's record (RefusalRecord.judge): reload, or keep retrying for `reason`. */
 export type Judgment = { reload: true } | { reload: false; reason: string };
@@ -312,6 +313,8 @@ export interface RefusalRecord {
   settle(key: ClientKey, n: number): void;
   /** Reads a probe's culprits by the systematic rule and the bounds, and for a reload lists them and notes the reload and any strike. */
   judge(culprits: readonly Culprit[], now: number): Judgment;
+  /** Whether a join with this key (joinKey) was refused for the room within the last 10 minutes. */
+  joinRefused(key: string, now: number): boolean;
   /** Counts one more refused batch, and answers the count since the server started. */
   count(): number;
   /** The count since the server started. */
@@ -3538,6 +3541,13 @@ export class RoomActor {
       cmd.resolve();
       return;
     }
+    // A join the database refused, sent again with a new id, as the join page does after a late answer and a person does by
+    // hand, is refused before it reaches the database, so it neither reloads the room nor reads as a second sender.
+    if (cmd.from === "gateway" && op.t === "sys.memberJoin" && this.#refusals?.joinRefused(joinKey(op.member), this.#time())) {
+      this.#log.warn({ roomId: this.roomId, kind: op.t }, "op refused: the database refused it before");
+      cmd.reject(new SysOpUnstorable());
+      return;
+    }
     if (op.t === "sys.memberSetKind") {
       const member = this.#staged.state.members[op.memberId];
       if (!member) {
@@ -4669,6 +4679,7 @@ export class RoomActor {
         sender: f.origin.sender === "member" ? `member:${f.origin.memberId}` : `gateway:${f.origin.id}`,
         member: f.origin.sender === "member" ? { key: f.origin.key, n: f.origin.n, memberId: f.origin.memberId, player: f.origin.player } : null,
         signature: JSON.stringify([...Object.values(dbFields(f.err)), f.piece, f.origin.kind ?? null]),
+        join: f.origin.sender === "gateway" && f.origin.cmd.op.t === "sys.memberJoin" ? joinKey(f.origin.cmd.op.member) : null,
       })),
       this.#opts.now(),
     );
@@ -5321,6 +5332,15 @@ function checkServerOp(op: ServerOnlyOp): { ok: true; op: ServerOnlyOp } | { ok:
  * refusals outlives every load and a load's handling order starts again.
  */
 let gatewaySenders = 0;
+
+/**
+ * A join as the database refused it, for the room's record (D-261201-186):
+ * the member's name, color and kind, never its id or times, which every
+ * attempt makes new.
+ */
+function joinKey(member: { name: string; color: string; kind: string }): string {
+  return JSON.stringify([member.name, member.color, member.kind]);
+}
 
 function opKind(raw: unknown): string | undefined {
   const t = raw !== null && typeof raw === "object" ? (raw as { t?: unknown }).t : undefined;

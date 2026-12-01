@@ -564,7 +564,9 @@ const STRIKE_RELOADS = 3;
  * restart loses it, which costs one more reload when the op comes back.
  * The room's reloads, each player's share of them and the last refused
  * batch's signature bound how often the room reloads: past a bound, a
- * refused batch keeps retrying, as every failed commit did before.
+ * refused batch keeps retrying, as every failed commit did before. A join
+ * the database refused is kept for 10 minutes by the member it would add,
+ * since every attempt at it is a new command with a new member id.
  */
 class RoomRefusals implements RefusalRecord {
   readonly #roomId: string;
@@ -581,6 +583,8 @@ class RoomRefusals implements RefusalRecord {
   #struck = new Map<string, number>();
   /** The last refused batch with culprits: its first culprit's signature and its senders. */
   #last: { at: number; signature: string; senders: ReadonlySet<string> } | null = null;
+  /** The joins refused with a reload, by the member they would add (actor.ts joinKey), and when. */
+  #joins = new Map<string, number>();
   refused = 0;
 
   constructor(roomId: string, cap: number, log: Logger, onReload: () => void) {
@@ -629,6 +633,9 @@ class RoomRefusals implements RefusalRecord {
     if (this.#size > 0) this.#expire(now);
     const fresh = culprits.flatMap((c) => (c.member !== null && this.#listed.get(c.member.key)?.has(c.member.n) !== true ? [c.member] : []));
     if (this.#size + fresh.length > this.#cap) return { reload: false, reason: "refusal list full" };
+    // A join comes back as a new command with a new member id, so it is kept by the member it would add.
+    for (const [key, at] of this.#joins) if (now - at >= REFUSAL_WINDOW_MS) this.#joins.delete(key);
+    for (const c of culprits) if (c.join !== null) this.#joins.set(c.join, now);
     for (const member of fresh) {
       let ops = this.#listed.get(member.key);
       if (!ops) this.#listed.set(member.key, (ops = new Map()));
@@ -648,6 +655,14 @@ class RoomRefusals implements RefusalRecord {
       }
     }
     return { reload: true };
+  }
+
+  joinRefused(key: string, now: number): boolean {
+    const at = this.#joins.get(key);
+    if (at === undefined) return false;
+    if (now - at < REFUSAL_WINDOW_MS) return true;
+    this.#joins.delete(key);
+    return false;
   }
 
   count(): number {
