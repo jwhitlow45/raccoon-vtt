@@ -682,7 +682,7 @@ export type ProbeFailure<C> = { piece: ProbePiece; origin: C | null; err: pg.Dat
  * the probe met any other error or its deadline, which says nothing about
  * the batch.
  */
-export type ProbeAnswer<C> = { ended: false; failures: ProbeFailure<C>[]; commandFailed: boolean } | { ended: true; err: unknown };
+export type ProbeAnswer<C> = { ended: false; failures: ProbeFailure<C>[] } | { ended: true; err: unknown };
 
 /**
  * Finds which pieces of a batch Postgres refuses for what they hold
@@ -799,7 +799,7 @@ export async function probeBatch<C extends { readonly order: number }>(pool: Poo
         if (snapshot) await attempt([["snapshot", () => storeSnapshot(bounded, roomId, snapshot.seq, snapshot.json, snapshot.capsPending)]], null);
         await attempt([["watermarks", () => writeWatermarks(bounded, roomId, write.watermarks)]], null);
       }
-      return { ended: false, failures, commandFailed };
+      return { ended: false, failures };
     } finally {
       // Nothing a probe wrote is ever kept.
       await client.query("rollback").catch(() => (broken = true));
