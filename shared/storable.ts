@@ -1,3 +1,5 @@
+import { LONE_SURROGATE, storable, whole } from "#core/rules/text.ts";
+
 /**
  * Text that Postgres can store as jsonb, where a room keeps its snapshot,
  * its ops and its log (db/schema.sql). jsonb refuses two things a
@@ -6,12 +8,10 @@
  * working.
  */
 
-/** Half of a surrogate pair alone: a high half with no low half after it, or a low half with no high half before it. */
-const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
-const LONE_SURROGATES = new RegExp(LONE_SURROGATE.source, "g");
+// The half-character rule and its words are core's, beside the text rules built on them, so each exists once.
+export { BROKEN_CHARACTER, storable, whole } from "#core/rules/text.ts";
 
-/** The words for text that holds half a character. A person meets them only from a page that missed wellFormed. */
-export const BROKEN_CHARACTER = "the text holds a broken character, such as half an emoji. Type it again";
+const LONE_SURROGATES = new RegExp(LONE_SURROGATE.source, "g");
 
 /**
  * The words of the server's own walk (unstorableAt), which refuses what the
@@ -19,16 +19,6 @@ export const BROKEN_CHARACTER = "the text holds a broken character, such as half
  * tells which of the two refused.
  */
 export const UNSTORABLE_TEXT = "the change holds text the room cannot store, such as half an emoji. Type it again";
-
-/** Whether `text` holds no half of a surrogate pair alone. */
-export function whole(text: string): boolean {
-  return !LONE_SURROGATE.test(text);
-}
-
-/** Whether jsonb can store `text`: whole, with no U+0000. */
-export function storable(text: string): boolean {
-  return !text.includes("\u0000") && whole(text);
-}
 
 /**
  * `text` with each half character replaced by U+FFFD, as

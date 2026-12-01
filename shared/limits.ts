@@ -1,3 +1,4 @@
+import { MODEL_SHAPE } from "#core/rules/imageBounds.ts";
 import { roomHandoutPages } from "./handouts.ts";
 import { isWritable } from "./writable.ts";
 import { ABSENT, keptPart, type Part } from "./accepted.ts";
@@ -758,7 +759,8 @@ export const MODEL_LIMITS = {
   framePx: 512,
   sheetColumns: 4,
   sheetRows: 2,
-  frames: 8,
+  /** The stored shape of a model frame, which modelRef checks: core's, so the schema and these limits agree. */
+  frames: MODEL_SHAPE.frames,
   /** Each frame's clear edge at full size. The outline stays inside it, and the mobile copy and the thumbnail keep 4 and 2 px of it. */
   gutterPx: 8,
   /**
@@ -769,11 +771,10 @@ export const MODEL_LIMITS = {
   sheetWidthsPx: [512, 1024, 2048],
   sheetBytes: 10 * MiB,
   sheetUploadMs: 60_000,
-  /** A frame's side in footprint sides (ModelRef.side). Past 4 a frame's pixels spread too thin to stay sharp. */
-  minSide: 0.25,
-  maxSide: 4,
-  /** A drawn box's edges, in whole hundredths of its frame. */
-  boxMax: 100,
+  /** A frame's side in footprint sides (ModelRef.side), and a drawn box's edges in whole hundredths of its frame: core's, as `frames` is. */
+  minSide: MODEL_SHAPE.minSide,
+  maxSide: MODEL_SHAPE.maxSide,
+  boxMax: MODEL_SHAPE.boxMax,
   /** Size: from 50% in 10% steps, up to the largest whose frame side stays at most `maxSide`. */
   minSizePercent: 50,
   sizeStepPercent: 10,

@@ -13,11 +13,7 @@ import type { AssetImage, IconImage, ImageRef, ModelRef } from "./model.ts";
  * `withoutModel`.
  */
 
-/**
- * An icon's key, `"<author>/<name>"`: the folder and file name of its SVG
- * under public/game-icons/, as slugs, never a path that could climb out.
- */
-export const ICON_KEY_RE = /^[a-z0-9-]{1,40}\/[a-z0-9-]{1,60}$/;
+export { ICON_KEY_RE } from "#core/rules/imageBounds.ts";
 
 export function isIconImage(image: ImageRef): image is IconImage {
   return "icon" in image;

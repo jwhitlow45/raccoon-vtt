@@ -1,13 +1,27 @@
 import { z } from "zod";
-import { BROKEN_CHARACTER, storable, whole } from "./storable.ts";
+import { MAX_NAME, MULTI_LINE, NAME_CHARS, line, name, notes, storable, whole, wholeText } from "#core/rules/text.ts";
+import { iconKey, imageRef } from "#core/rules/image.ts";
+import {
+  abilities,
+  crValue,
+  hpValue,
+  monsterAc,
+  monsterHp,
+  monsterInitiative,
+  monsterSize,
+  passive,
+  statBlockFields,
+  statEntries,
+  statLine,
+  xpValue,
+} from "#core/rules/dnd5e/statBlock.ts";
 import { historyCommandSchema, historyMessageSchema, opAcknowledgmentSchema, restoreHistoryFieldsSchema } from "./undoContract.ts";
 import { saveOutcomePageSchema, saveOutcomeTransitionSchema, savePageAskFieldsSchema, savePageCloseFieldsSchema, saveRechargeSpendSchema } from "./saveOutcomeContract.ts";
-import { LIMITS, MARKED_SHARE_MOST, MODEL_LIMITS, MOST_SIGHT_HOLDERS, SOUND_LIMITS, VIDEO_LIMITS, serializedBytes, videoGeometryProblem } from "./limits.ts";
+import { LIMITS, MARKED_SHARE_MOST, MOST_SIGHT_HOLDERS, SOUND_LIMITS, VIDEO_LIMITS, serializedBytes, videoGeometryProblem } from "./limits.ts";
 import { FADES, LEVEL_MAX, LEVEL_MIN, REPEATS, SOUND_USES, type QueueEdit } from "./sound.ts";
 import { ATTACH_KINDS } from "./rules/attach.ts";
 import { critBound } from "./dice/crit.ts";
 import { applyMode, diceCount, doubleDice, parseExtra, parseFormula, type Formula } from "./dice/formula.ts";
-import { ICON_KEY_RE } from "./imageRef.ts";
 import { sceneWeatherSchema } from "./weather.ts";
 import { CLASS_IDS, type ClassId } from "./rules/classResources.ts";
 import { MAX_CLASSES, MAX_LEVEL, SLOT_LEVELS, THIRD_CLASSES } from "./rules/spellSlots.ts";
@@ -20,7 +34,6 @@ import {
   ABILITY_KEYS,
   CHUNK_CELLS,
   CONDITION_KEYS,
-  CR_VALUES,
   CRIT_RULES,
   FALL_RIDERS_MOST,
   FREE_WALL_ID_LENGTH,
@@ -48,9 +61,8 @@ import {
  */
 
 // Bounds shared by several schemas.
-export const MAX_NAME = 80;
+export { MAX_NAME, MAX_NOTES } from "#core/rules/text.ts";
 export const MAX_CHAT = 1_000;
-export const MAX_NOTES = 4_000;
 export const MAX_OWNERS = 16;
 export const MAX_EFFECTS = 32;
 /** The most conditions a creature stores: 32 shown, 32 hidden and the automatic Unconscious (shared/rules/effects.ts). A create's actor still brings at most MAX_EFFECTS. */
@@ -94,8 +106,7 @@ export const MAX_RANGE_RING_FT = 1_000;
 export const MAX_RESTORE_ENTRIES = 5_000;
 /** Images a token keeps besides the one it wears, for one-tap swaps. */
 export const MAX_ALT_IMAGES = 6;
-/** Entries per stat block section. The longest SRD section has 9. */
-export const MAX_STAT_BLOCK_ENTRIES = 40;
+export { MAX_STAT_BLOCK_ENTRIES } from "#core/rules/dnd5e/statBlock.ts";
 /** The longest turn timer the DM can set: ten minutes. */
 export const MAX_TURN_TIMER_SEC = 600;
 /** The most legendary actions or Legendary Resistance uses one actor holds. */
@@ -110,24 +121,14 @@ export const MAX_ENCOUNTER_CREATURES = 50;
 /** Levels in one saved encounter's party. */
 export const MAX_PARTY_GROUPS = 10;
 
-/**
- * Text rules. Single-line text refuses control characters and line or
- * paragraph separators: a room name reaches the admin CLI's terminal, where
- * an escape sequence would run, and a log line must stay one line. Names
- * also refuse bidi controls, which could make one roster name pass for
- * another, and need at least one character. Notes, chat and drawing text keep
- * tabs and line breaks and refuse every other control character. Every
- * text rule also refuses half of a surrogate pair alone, which jsonb cannot
- * store (shared/storable.ts), so the room's commits keep working.
+/*
+ * The text rules (`line`, `name`, `notes` and the character classes under
+ * them) are core's (core/rules/text.ts), shared with the stat block shape
+ * core checks, so every name and note here follows one copy. An edit there
+ * reaches stored rooms only through shared/migrate.statBlockShape.test.ts.
  */
-const SINGLE_LINE = /^[^\p{Cc}\u2028\u2029]*$/u;
-const NAME_CHARS = /^[^\p{Cc}\u2028\u2029\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]*$/u;
-const MULTI_LINE = /^[^\x00-\x08\x0B\x0C\x0E-\x1F\x7F-\x9F]*$/u;
-
-const wholeText = { message: BROKEN_CHARACTER };
 /** For text no person types, such as a formula a device copies: the same two characters jsonb cannot store. */
 const storableText = { message: "not text the room can store" };
-const line = (max: number) => z.string().max(max).regex(SINGLE_LINE, "control characters are not allowed").refine(whole, wholeText);
 
 /**
  * An id refuses exactly what jsonb cannot store, half a surrogate pair and
@@ -148,9 +149,7 @@ export const CONVERTED_EFFECT_ID = /^auto-unconscious:[0-9a-f]{64}$/;
 const effectId = z.union([id, z.string().regex(CONVERTED_EFFECT_ID)]);
 /** A log entry's id, `"<seq>:<index>"` (shared/reducer/tx.ts). */
 const logId = z.string().regex(/^\d{1,18}:\d{1,6}$/);
-const name = z.string().min(1).max(MAX_NAME).regex(NAME_CHARS, "names cannot hold control or text direction characters").refine(whole, wholeText);
 const shortText = line(MAX_NAME);
-const notes = z.string().max(MAX_NOTES).regex(MULTI_LINE, "control characters are not allowed").refine(whole, wholeText);
 const longText = z.string().max(MAX_CHAT).regex(MULTI_LINE, "control characters are not allowed").refine(whole, wholeText);
 const color = z.string().regex(/^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/);
 /** A world coordinate in cells. Scenes are at most 200 cells wide, with some room to park things outside. */
@@ -186,37 +185,6 @@ const memberIds = z.array(id).max(MAX_OWNERS);
  */
 const plainId = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/, "not a plain id");
 
-/** An edge of a model frame's drawn box, in whole hundredths of the frame. */
-const boxEdge = z.number().int().min(0).max(MODEL_LIMITS.boxMax);
-/**
- * A 3D model on a picture (docs/design/design-v1-token-models.md 4.1 and
- * 4.2): its sheet, which the permissions hold to an asset of kind `model`,
- * a frame's side in footprint sides, the anchor down the frame, and each of
- * the 8 frames' drawn box with its corners in order. Strict, as the image it
- * rides on is, so a build from before models refuses it by its op version.
- */
-const modelRef = z.strictObject({
-  assetId: id,
-  side: z.number().min(MODEL_LIMITS.minSide).max(MODEL_LIMITS.maxSide),
-  anchorY: z.number().min(0).max(1),
-  boxes: z
-    .array(z.tuple([boxEdge, boxEdge, boxEdge, boxEdge]).refine(([x0, y0, x1, y1]) => x0 < x1 && y0 < y1, { message: "a drawn box has its corners in order" }))
-    .length(MODEL_LIMITS.frames),
-});
-const assetImage = z.strictObject({
-  assetId: id,
-  crop: z.strictObject({ cx: z.number().min(-1).max(1), cy: z.number().min(-1).max(1), zoom: z.number().min(0.1).max(10) }),
-  model: modelRef.optional(),
-});
-/**
- * A shipped game-icons.net icon on a disk of `color` (docs/design/design-v1-dm-tools.md
- * 3.12). Only the key's shape is checked: a key the client does not know
- * draws as initials, as an unknown stamp key draws as a dashed box.
- */
-const iconKey = z.string().regex(ICON_KEY_RE, "not an icon key");
-const iconImage = z.strictObject({ icon: iconKey, color: z.string().regex(/^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/), model: modelRef.optional() });
-/** A token's, a portrait's or a monster's image: an upload from the room's library, or a shipped icon. */
-const imageRef = z.union([assetImage, iconImage]);
 /**
  * An SRD monster's slug, as shared/srd/monsters.ts writes them. The reducer
  * never loads the SRD list, which lives in a chunk of its own on the client,
@@ -252,8 +220,6 @@ const legendary = z.strictObject({
   resistMax: legendaryCount,
   resistUsed: legendaryCount,
 });
-
-const hpValue = z.number().int().min(0).max(100_000);
 
 const durationAnchor = z.union([
   z.strictObject({ entryId: id }),
@@ -1216,54 +1182,6 @@ const characterPatch = z.strictObject({
    */
   spent: spentSchema.optional(),
 });
-
-/** A stat block line the DM reads as text, such as the skills or the languages. */
-const statLine = line(500);
-const monsterSize = z.enum(["tiny", "small", "medium", "large", "huge", "gargantuan"]);
-const monsterAc = z.number().int().min(0).max(100);
-const monsterInitiative = z.number().int().min(-20).max(40);
-const monsterHp = z.strictObject({ average: hpValue, formula: line(40) });
-const abilityRow = z.strictObject({ score: z.number().int().min(0).max(99), save: z.number().int().min(-20).max(40) });
-const abilities = z.strictObject({ str: abilityRow, dex: abilityRow, con: abilityRow, int: abilityRow, wis: abilityRow, cha: abilityRow });
-const passive = z.number().int().min(0).max(60);
-const crValue = line(4).refine((v) => (CR_VALUES as readonly string[]).includes(v), { message: "not a challenge rating" });
-const xpValue = z.number().int().min(0).max(1_000_000);
-const statEntries = z.array(z.strictObject({ name: line(120), text: notes })).max(MAX_STAT_BLOCK_ENTRIES);
-
-/**
- * A custom monster's stat block (design section 6). Every text field is
- * bounded on its own, and the whole monster by the room limits' size for
- * one monster, so a create op stays far under the 64 KiB frame.
- */
-const statBlockFields = {
-  name,
-  size: monsterSize,
-  sizeAlt: monsterSize.optional(),
-  type: line(120),
-  alignment: line(120),
-  ac: monsterAc,
-  initiative: monsterInitiative,
-  hp: monsterHp,
-  speed: line(200),
-  abilities,
-  skills: statLine,
-  vulnerabilities: statLine,
-  resistances: statLine,
-  immunities: statLine,
-  gear: statLine,
-  senses: statLine,
-  passivePerception: passive,
-  languages: statLine,
-  cr: crValue,
-  xp: xpValue,
-  xpInLair: xpValue.optional(),
-  traits: statEntries,
-  actions: statEntries,
-  bonusActions: statEntries,
-  reactions: statEntries,
-  legendaryActions: statEntries,
-  defaultImage: imageRef.optional(),
-};
 
 const withinMonsterBytes = { message: `a monster is at most ${LIMITS.monsterBytes / 1024} KiB` };
 
@@ -3540,8 +3458,6 @@ export const actorSchemaForImport = actorSchema.extend({
 });
 /** The stored shapes of combat uses, so the stored-state schema checks imports by the same bounds (docs/design/design-v1-combat-controls.md 3.6). */
 export const combatUseSchemas = { useKey, useName, useMark, uses, turnRecord, damageTypes, resourceName, resourceStored, turnRecordId, classLevels, spentSchema, hitDieSize };
-/** The stat block's fields, so the stored-state schema checks imported monsters by the same bounds. */
-export const statBlockFieldsForImport = statBlockFields;
 /** A custom monster as a create op carries it, for the editor to check a draft before it saves. */
 export const monsterInputSchema = monsterInput;
 /** A companion's stat block as a create op carries it, for the editor to check a draft before it saves. */

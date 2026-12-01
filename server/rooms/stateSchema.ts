@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { statBlockFields } from "#core/rules/dnd5e/statBlock.ts";
 import { correctionLogEventSchema } from "#shared/undoContract.ts";
 import { saveOutcomeLedgerSchema } from "#shared/saveOutcomeContract.ts";
 import { ABILITY_KEYS, CONDITION_KEYS, CRIT_RULES, HEIGHTS_CHARS, MAX_HEIGHT_FT, MIN_HEIGHT_FT, ORDER_REVEALS, ROUGH_CHARS, STAIRS_CHARS, STATUS_KEYS, TURN_FLAGS, type MapPhase, type MapVideo, type PhaseGrid, type RoomState, type SceneMap } from "#shared/model.ts";
@@ -58,7 +59,6 @@ import {
   soundSchemas,
   savedEncounterFieldsForImport,
   srdIdSchema,
-  statBlockFieldsForImport,
   textSchemas,
 } from "#shared/protocol.ts";
 import { MAX_LOG_LINES } from "#shared/logRings.ts";
@@ -811,10 +811,10 @@ const handout = z.strictObject({
 const handoutDoc = z.strictObject({ id, rev, title: name, pages: handoutSchemas.handoutPages, createdAt: iso });
 
 /** The create op's bounds. The byte limits for one monster and for all of them are `checkLimits`'s. */
-const monster = z.strictObject({ id, rev, ...statBlockFieldsForImport });
+const monster = z.strictObject({ id, rev, ...statBlockFields });
 
 /** A companion's stat block, with its create op's bounds. Its size and the character's and room's totals are `checkLimits`'s. */
-const companionBlock = z.strictObject({ id, rev, characterId: id, fromSrd: srdIdSchema.optional(), ...statBlockFieldsForImport });
+const companionBlock = z.strictObject({ id, rev, characterId: id, fromSrd: srdIdSchema.optional(), ...statBlockFields });
 
 /** An SRD monster's default image, keyed by its SRD id. The count is `checkLimits`'s. */
 const srdImage = z.strictObject({ id: srdIdSchema, rev, image: imageRef });

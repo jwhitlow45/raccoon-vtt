@@ -1,3 +1,4 @@
+import { NAME_CHARS } from "#core/rules/text.ts";
 import { yearDays, type ComposedDate } from "#shared/calendar.ts";
 import { LIMITS } from "#shared/limits.ts";
 import type { Calendar } from "#shared/model.ts";
@@ -11,9 +12,6 @@ import { composeDraft, firstDay, reconcileDate, type DateDraft } from "./words.t
 
 export type MonthRow = { key: number; name: string; days: string };
 export type CalendarDraft = { kind: "days" | "months"; rows: MonthRow[]; week: string; era: string };
-
-/** The same rule as the op's names (shared/protocol.ts NAME_CHARS): no control or text direction characters. */
-const NAME_CHARS = /^[^\p{Cc}\u2028\u2029\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]*$/u;
 
 /** New Months calendars start with 12 months of 30 days. */
 export function startingRows(nextKey: () => number): MonthRow[] {

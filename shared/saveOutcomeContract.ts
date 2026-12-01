@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { SINGLE_LINE } from "#core/rules/text.ts";
 import { LIMITS, serializedBytes } from "./limits.ts";
 import { BROKEN_CHARACTER, storable, whole } from "./storable.ts";
 import type { ActorTarget } from "./protocol.ts";
@@ -123,7 +124,7 @@ export const saveRechargeSpendSchema = z.strictObject({
   use: z.strictObject({
     kind: z.literal("ability"),
     key: z.string().max(LIMITS.useKeyChars).regex(/^[a-z][A-Za-z]*:[a-z0-9]+(?:-[a-z0-9]+)*$/, "not an ability key"),
-    name: z.string().max(LIMITS.useNameChars).regex(/^[^\p{Cc}\u2028\u2029]*$/u, "control characters are not allowed").refine(whole, { message: BROKEN_CHARACTER }).min(1),
+    name: z.string().max(LIMITS.useNameChars).regex(SINGLE_LINE, "control characters are not allowed").refine(whole, { message: BROKEN_CHARACTER }).min(1),
     limit: z.literal("recharge"),
     max: z.literal(1),
     min: z.literal([2, 3, 4, 5, 6]),

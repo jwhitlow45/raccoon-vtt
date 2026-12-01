@@ -2021,8 +2021,8 @@ export type MonsterSize = Exclude<CreatureSize, "custom">;
 export const ABILITY_KEYS = ["str", "dex", "con", "int", "wis", "cha"] as const;
 export type AbilityKey = (typeof ABILITY_KEYS)[number];
 
-/** Every challenge rating a stat block can print. */
-export const CR_VALUES = ["0", "1/8", "1/4", "1/2", ...Array.from({ length: 30 }, (_, i) => String(i + 1))] as const;
+// Relative, not #core: the determinism closures (shared/rules/heights.test.ts) reach this file and follow only relative imports.
+export { CR_VALUES } from "../core/rules/dnd5e/cr.ts";
 
 /**
  * One trait, action, bonus action, reaction or legendary action, as the
