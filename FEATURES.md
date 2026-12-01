@@ -2422,7 +2422,7 @@ While this sheet has focus, outside text fields. Separate key presses wait for t
   - A paired table display has one main landmark, around its map, its pills and its menu.
 - In the side panel on a computer, each panel opens with its name as a heading that only a screen reader reads, so the panel's sections follow it in heading order.
 - Buttons that show only a short label start their names with it, so speech input can say what is on screen: "Adv, Advantage", "Dis, Disadvantage", "Secret, Hide from players", the roll buttons ("STR +6, Strength save, proficient", "Initiative +2"), the top bar's "Search ⌘K" and "Esc, close search", and Home's "New, suggest another password".
-- The newest roll's line in the Dice panel is named by its total, its label and its verdict, then "Show this roll in Recent rolls". Its dice are drawn for the eye only, so the name is the same however many fit the line.
+- The newest roll's line in the Dice panel is named by its total, then its verdict and its label, in the order the page holds them, then "Show this roll in Recent rolls". Its dice are drawn for the eye only, so the name is the same however many fit the line.
 - Respects the system's reduced-motion setting.
 - In a room, the browser tab reads `RaccoonVTT · <room name>`.
 - A click or tap outside a dialog closes it, except a handout or a picture from the Library.
