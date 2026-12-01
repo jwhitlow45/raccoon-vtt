@@ -392,7 +392,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/features/images/PasteImage.tsx", sites: 4, ...CHARACTERS_CORE },
   { file: "client/features/monsters/AbilityGrid.tsx", sites: 3, ...CHARACTERS_CORE },
   { file: "client/features/monsters/EditorHost.tsx", sites: 1, ...CHARACTERS_CORE },
-  { file: "client/features/monsters/MonsterEditor.tsx", sites: 63, ...CHARACTERS_CORE },
+  { file: "client/features/monsters/MonsterEditor.tsx", sites: 66, ...CHARACTERS_CORE },
   { file: "client/features/monsters/MonsterList.tsx", sites: 2, ...CHARACTERS_CORE },
   { file: "client/features/monsters/MonsterPicker.tsx", sites: 14, ...CHARACTERS_CORE },
   { file: "client/features/monsters/SrdLoadFailed.tsx", sites: 3, ...CHARACTERS_CORE },

@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { ABILITY_KEYS, CR_VALUES, type Actor, type Character, type CompanionBlock, type CustomMonster, type MonsterSize, type StatBlock, type StatBlockEntry } from "#shared/model.ts";
 import { LIMITS, serializedBytes } from "#shared/limits.ts";
 import { companionBlockInputSchema, MAX_LEGENDARY_USES, MAX_NAME, monsterInputSchema, type ClientOp } from "#shared/protocol.ts";
@@ -23,20 +23,46 @@ import { Held } from "../../components/Held.tsx";
 import { Input, Select, TextArea } from "../../components/Field.tsx";
 import { Markdown } from "../../components/Markdown.tsx";
 import { Notice } from "../../components/Notice.tsx";
+import { Loading } from "../../components/Loading.tsx";
 import { Help, Section } from "../../components/Panel.tsx";
 import { theme } from "../../lib/theme.ts";
 import type { OpAnswer, OpRefusal, UnknownCause } from "../../state/types.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
+import { FileButton } from "../dm/controls.tsx";
 import { ownsCharacter } from "../tokens/access.ts";
+import { thisDevice } from "../uvtt/limits.ts";
 import { answerSave, markSent, openSave, planSave, saveGone, saveHeld, settleSave, type BlockLive, type BlockSave, type SaveResult } from "./blockSave.ts";
 import { blockLines, isDirty, issueText, lateBlockSaveText, monsterPatch, tidy, withCr, withImage, withScore } from "./draft.ts";
 import { MonsterImageField } from "./MonsterImage.tsx";
 import { parseStatBlockText } from "./parse.ts";
+import {
+  DROP_TEXT,
+  dropRead,
+  FILE_ACCEPT,
+  FILE_LABEL,
+  FILE_REPLACE_LABEL,
+  finishRead,
+  guardDrops,
+  NO_READS,
+  noticeOf,
+  readable,
+  readFile,
+  READING_TEXT,
+  REFUSED_TEXT,
+  saveWaits,
+  startRead,
+  type DropWindow,
+  type FileNotice,
+  type FileOutcome,
+  type ReadGate,
+} from "./statBlockFile.ts";
 
 /**
  * The custom monster editor (features section 15): every line of a 2024
  * stat block, for a monster the DM enters from a book the group owns. A
- * pasted stat block fills every field at once, for the DM to check and fix.
+ * pasted stat block fills every field at once, for the DM to check and fix,
+ * and so does a stat block file, picked or dropped on the editor
+ * (docs/design/design-v1-stat-block-file.md 2).
  *
  * The whole block is one draft in this dialog and one op on Save, so an
  * edit is one undo step and one change for any other DM's device. A new
@@ -96,6 +122,14 @@ export function MonsterEditor(props: {
   const [leaving, setLeaving] = useState(false);
   // While the image picker or crop dialog is open over this one, Escape is theirs to close.
   const [imageOpen, setImageOpen] = useState(false);
+  // A stat block file's read (statBlockFile.ts). Its answer and the drop guard arrive between renders, so the read in progress lives in a ref.
+  const [fileNotice, setFileNotice] = useState<FileNotice | null>(null);
+  const reads = useRef(NO_READS);
+  const [reading, setReading] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const draggingNow = useRef(false);
+  const topBox = useRef<HTMLElement>(null);
+  const [accept] = useState(() => (thisDevice() === "computer" ? FILE_ACCEPT : ""));
   const problems = useRef<HTMLDivElement>(null);
   // Past the saves budget, Save stays off until this moment (docs/design/design-v1-companion-stat-blocks.md 3.5).
   const [retryAt, setRetryAt] = useState<number | null>(null);
@@ -137,6 +171,61 @@ export function MonsterEditor(props: {
     const timer = setTimeout(() => setRetryAt(null), Math.max(0, retryAt - Date.now()));
     return () => clearTimeout(timer);
   }, [retryAt]);
+
+  // What decides whether a file may be read now, as of the last render, for the answers and drops that arrive between renders.
+  const gate = useRef<ReadGate>({ open: true, held, leaving, gone, preview });
+  gate.current = { open: true, held, leaving, gone, preview };
+  const gateNow = (): ReadGate => ({ ...gate.current, open: open.current });
+  const dropReading = () => {
+    reads.current = dropRead(reads.current);
+    setReading(false);
+  };
+  // A read in progress as the editor is held, asks to discard, goes or shows its preview is thrown away, even if the editor comes back before it answers.
+  useEffect(() => {
+    if (!readable(gateNow())) dropReading();
+  }, [held, leaving, gone, preview]);
+
+  const showFile = (outcome: FileOutcome) => {
+    if (outcome.kind === "read") {
+      // A file's block holds no image, so a read keeps the one already chosen, as a paste does.
+      setDraft((d) => withImage(outcome.block, d.defaultImage ?? null));
+      setReadBack(null);
+      setErrors([]);
+    }
+    setFileNotice(noticeOf(outcome));
+  };
+  const pick = (file: File) => {
+    const started = startRead(reads.current, gateNow());
+    if (!started) return;
+    reads.current = started.reads;
+    setReading(true);
+    void readFile(file).then((outcome) => {
+      const done = finishRead(reads.current, started.ticket, gateNow());
+      reads.current = done.reads;
+      if (!open.current) return;
+      setReading(done.reads.reading !== null);
+      if (done.fill) showFile(outcome);
+    });
+  };
+  // Reads only refs and state setters, so the listeners added once see the editor as it is now.
+  useEffect(
+    () =>
+      guardDrops(window as unknown as DropWindow, {
+        inside: (target) => {
+          const dialog = topBox.current?.closest("dialog");
+          return dialog != null && target instanceof Node && dialog.contains(target);
+        },
+        takes: () => reads.current.reading === null && readable(gateNow()),
+        dragging: (over) => {
+          if (draggingNow.current === over) return;
+          draggingNow.current = over;
+          setDragging(over);
+        },
+        pick,
+        refuse: showFile,
+      }),
+    [],
+  );
 
   const tidied = useMemo(() => tidy(draft), [draft]);
   // The draft as answers read it: they arrive between renders.
@@ -189,19 +278,26 @@ export function MonsterEditor(props: {
   }, [snapshots]);
 
   const close = () => {
-    if (dirty && !leaving) setLeaving(true);
-    else props.onClose();
+    if (dirty && !leaving) {
+      dropReading();
+      setLeaving(true);
+    } else props.onClose();
   };
 
   const read = () => {
     const parsed = parseStatBlockText(pasted);
+    // The paste is the later choice, so a file still being read never replaces it.
+    dropReading();
     // A stat block's text has no image, so a paste keeps the one already chosen.
     setDraft((d) => withImage(parsed.block, d.defaultImage ?? null));
     setReadBack(parsed.warnings);
+    setFileNotice(null);
     setErrors([]);
   };
 
   const save = () => {
+    // A file being read would replace the fields this would send.
+    if (saveWaits(reads.current)) return;
     if (target) {
       saveBlock(target);
       return;
@@ -279,12 +375,18 @@ export function MonsterEditor(props: {
     </>
   ) : (
     <>
-      <Button pressed={preview} onClick={() => setPreview((p) => !p)}>
+      <Button
+        pressed={preview}
+        onClick={() => {
+          if (!preview) dropReading();
+          setPreview((p) => !p);
+        }}
+      >
         {preview ? "Edit" : "Preview"}
       </Button>
       <span style={{ flex: 1 }} />
       <Button onClick={close}>Cancel</Button>
-      <Button variant="primary" busy={held} disabled={gone || retryAt !== null} onClick={save}>
+      <Button variant="primary" busy={held || reading} disabled={gone || retryAt !== null} onClick={save}>
         {held ? "Saving…" : "Save"}
       </Button>
     </>
@@ -322,6 +424,7 @@ export function MonsterEditor(props: {
         ) : (
           <>
             <PasteBox
+              boxRef={topBox}
               open={pasteOpen}
               onToggle={() => setPasteOpen((o) => !o)}
               text={pasted}
@@ -330,6 +433,7 @@ export function MonsterEditor(props: {
               readBack={readBack}
               replacing={(target ? target.existing : opened.monster) !== null}
               focus={props.paste ?? false}
+              file={{ accept, reading, locked: leaving || gone, dragging, notice: fileNotice, onFile: pick }}
             />
             <Section label={target ? "Picture" : "Token image"} divider={false} style={STACKED}>
               <MonsterImageField value={draft.defaultImage} onChange={(image) => setDraft((d) => withImage(d, image))} name={draft.name} onOpen={setImageOpen} />
@@ -359,7 +463,14 @@ export function MonsterEditor(props: {
   );
 }
 
+/**
+ * The editor's top box: "Paste a stat block" and "Open a stat block file"
+ * side by side, the file's notice under them whether the paste box is open
+ * or not, then the paste box. While files are dragged over the editor it
+ * takes the accent outline and says so.
+ */
 function PasteBox(props: {
+  boxRef: RefObject<HTMLElement | null>;
   open: boolean;
   onToggle(): void;
   text: string;
@@ -369,22 +480,47 @@ function PasteBox(props: {
   replacing: boolean;
   /** Opened with "Paste a stat block", so the text goes straight in. */
   focus: boolean;
+  /** The stat block file's control: `locked` while the editor asks to discard or can no longer save. */
+  file: { accept: string; reading: boolean; locked: boolean; dragging: boolean; notice: FileNotice | null; onFile(file: File): void };
 }) {
   const id = useId();
+  const { file } = props;
   return (
     <section
+      ref={props.boxRef}
       style={{
         display: "grid",
         gap: theme.space(2),
         padding: theme.space(3),
         borderRadius: theme.radius.md,
-        background: theme.color.surfaceRaised,
-        border: `${theme.line.border}px solid ${theme.color.border}`,
+        background: file.dragging ? theme.color.accentTint : theme.color.surfaceRaised,
+        border: `${theme.line.border}px solid ${file.dragging ? theme.color.accent : theme.color.border}`,
       }}
     >
-      <Button size="sm" onClick={props.onToggle} pressed={props.open}>
-        {props.open ? "Hide the paste box" : "Paste a stat block"}
-      </Button>
+      {/* Each grows into the row, so the pair fills it side by side and each fills its own line once they wrap. */}
+      <div style={{ display: "flex", flexWrap: "wrap", gap: theme.space(2) }}>
+        <Button onClick={props.onToggle} pressed={props.open} style={GROW}>
+          {props.open ? "Hide the paste box" : "Paste a stat block"}
+        </Button>
+        <FileButton label={props.replacing ? FILE_REPLACE_LABEL : FILE_LABEL} accept={file.accept} busy={file.reading} disabled={file.locked} onFile={file.onFile} style={GROW} />
+      </div>
+      {file.dragging ? <Help>{DROP_TEXT}</Help> : null}
+      <Loading text={READING_TEXT} active={file.reading} />
+      {file.notice?.kind === "read" ? (
+        <div role="status" style={{ display: "grid", gap: theme.space(1) }}>
+          <Notice>{file.notice.text}</Notice>
+          {file.notice.srd ? <Help>{file.notice.srd}</Help> : null}
+        </div>
+      ) : file.notice ? (
+        <Notice tone="danger" role="alert">
+          <strong>{REFUSED_TEXT}</strong>
+          {file.notice.lines.map((line) => (
+            <p key={line} style={{ margin: `${theme.space(1)}px 0 0` }}>
+              {line}
+            </p>
+          ))}
+        </Notice>
+      ) : null}
       {props.open ? (
         <>
           <label htmlFor={id} style={{ color: theme.color.textMuted, lineHeight: theme.leading.body }}>
@@ -400,7 +536,7 @@ function PasteBox(props: {
             placeholder={"Cave Lurker\nLarge Monstrosity, Unaligned\nAC 14  Initiative +2 (12)\nHP 22 (4d10)\n…"}
             style={{ width: "100%", fontFamily: theme.font.mono }}
           />
-          <Button variant="primary" size="sm" onClick={props.onRead} disabled={props.text.trim() === ""}>
+          <Button variant="primary" onClick={props.onRead} disabled={props.text.trim() === ""}>
             {props.replacing ? "Read it and replace every field" : "Read the stat block"}
           </Button>
           {props.readBack ? (
@@ -416,6 +552,8 @@ function PasteBox(props: {
     </section>
   );
 }
+
+const GROW: CSSProperties = { flex: "1 1 auto" };
 
 /** The editor's parts are sections with no line between, spaced by the form's own gap, so none adds the space a panel's section leaves under it. */
 const STACKED: CSSProperties = { paddingBottom: 0 };
