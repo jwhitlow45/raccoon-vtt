@@ -41,7 +41,7 @@ describe("room import", () => {
     assert.match(importErrorText(err(400, "bad_room_json", { field: "state.log" })), /not a room export/);
     assert.equal(importErrorText(err(400, "bad_room_json", { field: "state.log", reason: "ahead" })), "This backup's log is dated after this server's clock. Check the clock, then import again.");
     assert.match(importErrorText(err(400, "weak_password", { reason: "too_common" })), /too common/);
-    assert.equal(importErrorText(err(429, "rate_limited")), "Too many rooms have been asked for recently. Try again later.", "no address: the site's daily count refuses it too");
+    assert.equal(importErrorText(err(429, "rate_limited")), "Too many requests. Try again later.", "no address: the request limit across routes and the daily room counts send one code");
     assert.equal(importErrorText(err(500, "internal")), "raw");
   });
 

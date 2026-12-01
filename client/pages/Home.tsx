@@ -331,8 +331,8 @@ function JoinCard() {
 
 export function createErrorMessage(err: unknown): string {
   if (!(err instanceof ApiError)) return "Something went wrong. Try again.";
-  // Both causes send this one code: the route's limit on create requests per minute, and the room counts per address and per site per day. The words say rooms were asked for, which holds for both: the route counts requests, and the daily counts count rooms asked for and made. They name no address.
-  if (err.status === 429) return "Too many rooms have been asked for recently. Try again later.";
+  // Both causes send this one code: the address's request limit across every API route per minute (server/auth/ratelimit.ts), which unrelated requests can trip before a room is asked for, and the daily room counts. The words name neither and no address.
+  if (err.status === 429) return "Too many requests. Try again later.";
   if (err.code === "weak_password") return weakPasswordText(err.detail.reason);
   if (err.code === "turnstile_failed") return "The human check did not pass. Try again.";
   if (err.code === "turnstile_unavailable") return "The human check is not answering. Try again in a minute.";
