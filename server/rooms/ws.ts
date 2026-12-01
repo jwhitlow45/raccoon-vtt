@@ -241,9 +241,9 @@ export async function registerWebSocket(app: FastifyInstance, deps: { manager: R
           return;
         }
         const parsed = clientMessageSchema.safeParse(json);
-        // Text that jsonb cannot store would fail the room's commits every time they were tried (shared/storable.ts). The
-        // schema's text rules refuse it, and this walk backs them up for a field they miss. An op's own fields are walked
-        // where the room parses the op (actor.ts), which refuses it to its sender alone, in its turn.
+        // The schema's text rules refuse what jsonb cannot store, so the room's commits keep working (shared/storable.ts).
+        // This walk backs them up for a field they miss. An op's own fields are walked where the room parses the op
+        // (actor.ts), which refuses it to its sender alone, in its turn.
         if (!parsed.success || (parsed.data.t !== "op" && unstorableAt(parsed.data) !== null)) {
           // An oversized or malformed ephemeral event is dropped like an over-budget frame. Anything else is a broken client.
           // A table display and a preview send none at all, so one from them closes them as a valid one would (dispatch below).

@@ -118,7 +118,7 @@ export const MAX_PARTY_GROUPS = 10;
  * another, and need at least one character. Notes, chat and drawing text keep
  * tabs and line breaks and refuse every other control character. Every
  * text rule also refuses half of a surrogate pair alone, which jsonb cannot
- * store (shared/storable.ts), so the room could never commit it.
+ * store (shared/storable.ts), so the room's commits keep working.
  */
 const SINGLE_LINE = /^[^\p{Cc}\u2028\u2029]*$/u;
 const NAME_CHARS = /^[^\p{Cc}\u2028\u2029\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]*$/u;

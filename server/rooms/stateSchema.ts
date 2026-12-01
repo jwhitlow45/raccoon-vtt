@@ -76,6 +76,8 @@ import "#shared/rules/floorLinks.ts";
  * Counts per collection are left to `checkLimits`, which already knows the
  * room limits. Only the shapes and the per-entity bounds live here.
  */
+// Ids, record keys and a few plain strings here take any text. What jsonb cannot store never reaches them: a stored
+// room never held it, and importRoom.ts (parseJson) refuses an imported file that holds it before this schema reads it.
 const id = z.string().min(1).max(64);
 const { name, shortText, longText, notes } = textSchemas;
 const color = z.string().regex(/^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/);

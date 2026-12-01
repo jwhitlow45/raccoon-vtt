@@ -230,8 +230,10 @@ let registerBound: number | undefined;
 /**
  * The most bytes one scene's numbers can add to its stored record,
  * `,"numbers":` included: NUMBER_NAMES_MOST names of the longest a name
- * can be, each character a lone surrogate JSON writes as six bytes, each
- * with the widest group id and the most numbers. Worked out once, from a
+ * can be, each with the widest group id and the most numbers. Each unit is
+ * counted at six bytes, as JSON writes half a surrogate pair. A name can no
+ * longer hold one, nor a control character, so this is more than any name
+ * writes, and it is kept so no room's limits move. Worked out once, from a
  * register built at the caps.
  */
 export function registerBytesMost(): number {

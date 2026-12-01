@@ -120,9 +120,8 @@ export function parseBody<T>(schema: z.ZodType<T>, body: unknown): T {
 /**
  * parseBody for a body whose text reaches jsonb, as a name in an op or a
  * snapshot does: it also refuses any string or key that jsonb cannot store
- * (shared/storable.ts). The schema's text rules refuse those already, and
- * this catches a field they miss, since one such string would fail the
- * room's commit every time it was tried.
+ * (shared/storable.ts), so the room's commits keep working. The schema's
+ * text rules refuse those already, and this catches a field they miss.
  */
 export function parseStoredBody<T>(schema: z.ZodType<T>, body: unknown): T {
   const data = parseBody(schema, body);

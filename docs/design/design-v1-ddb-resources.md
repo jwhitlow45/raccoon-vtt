@@ -129,7 +129,7 @@ type FillResource = {
 
 `pcFillSchema` takes each resource as a strict object of exactly these fields (OP-4): `name` (`resourceName`), `max` (whole, 1 to 200, with `countFits`), `reset` (the three words), `pool` (`true`), `preset` (the preset id pattern), `level` (`characterLevel`), `classId` (an enum of `CLASS_IDS`) and `used` (whole, 0 to `max`), all but the first three optional, at most 12. `read.resource` absent while `resources` is there reads as false, so such a fill never removes. Each resource is checked against this before it joins the fill, so one bad name is left out with a warning and never makes the whole fill `unreadable`.
 
-The cleaned name is cut on a whole character: today's `name()` (read.ts:50) cuts by code unit and can split a surrogate pair, which the resource name schema refuses, so the new file cuts by code point. Rolls keep today's cut: their name schema (`pcName`, protocol.ts:577) takes a lone surrogate, and a new cut would change their hashes.
+The cleaned name is cut on a whole character, since the resource name schema refuses half of a surrogate pair. Rolls' names (`pcName`) refuse it too, as every text rule does (design.md, Text rules). The reader takes the character's JSON with each half character made U+FFFD, and `name()` cuts with `cutText`, so it never splits a pair. No stored roll's name held half a pair, since the room's jsonb never stores one, so no stored hash changes.
 
 ### 3.2 Read whole
 
