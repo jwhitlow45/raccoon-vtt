@@ -18,7 +18,7 @@ import { STARTER_KEY, type FoundWork, type StarterKind } from "#shared/starter.t
 import type { Member, RoomState, SoundFacts, VideoFacts } from "#shared/model.ts";
 import { withPitsCounted } from "#shared/rules/pitCount.ts";
 import { splitCheck } from "#shared/rules/walls.ts";
-import { unstorableAt } from "#shared/storable.ts";
+import { cutText, unstorableAt } from "#shared/storable.ts";
 import { animatedMapsOn, roomSoundOn } from "../config.ts";
 import { isAssetError } from "../assets/errors.ts";
 import { KINDS, isAssetKind, type AssetKind } from "../assets/kinds.ts";
@@ -270,7 +270,7 @@ export async function importRoom(deps: ImportDeps, zipPath: string, form: Import
       throw new HttpError(400, "unsupported_schema_version");
     }
     const parsed = parseRoomState(migrated);
-    if (!parsed.ok) throw new HttpError(400, "bad_room_json", { extra: { field: parsed.message.slice(0, 200) } });
+    if (!parsed.ok) throw new HttpError(400, "bad_room_json", { extra: { field: cutText(parsed.message, 200) } });
     const dmMember = newMember(form.dmName, form.dmColor, "dm");
     const roomName = form.name ?? parsed.state.meta.name;
     // The importer joins as one more member, so the limits are checked on the
@@ -342,7 +342,7 @@ export async function importRoom(deps: ImportDeps, zipPath: string, form: Import
       // What is stored is checked as it is stored, not only as it arrived:
       // the remap and the importer's member change it.
       const final = parseRoomState(state);
-      if (!final.ok) throw new HttpError(400, "bad_room_json", { extra: { field: final.message.slice(0, 200) } });
+      if (!final.ok) throw new HttpError(400, "bad_room_json", { extra: { field: cutText(final.message, 200) } });
       assertWithinLimits(state);
       const room: ImportedRoom = { roomId, dmKey, dmMember, soundsLeftOut: soundsLeftOut(parsed.state, state) };
       // Every imported member arrives as a player, the old DMs too, and
