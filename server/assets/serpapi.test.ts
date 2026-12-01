@@ -36,6 +36,11 @@ describe("sanitizeResults", () => {
     ]);
   });
 
+  test("a title cut at 200 never ends in half a character, so the cache stores it", () => {
+    const [result] = sanitizeResults({ images_results: [{ ...good, title: `${"x".repeat(199)}\ud83d\ude00` }] });
+    assert.equal(result?.title, "x".repeat(199));
+  });
+
   test("keeps at most 40", () => {
     const many = Array.from({ length: 100 }, (_, i) => ({ ...good, original: `https://art.example/${i}.png` }));
     assert.equal(sanitizeResults({ images_results: many }).length, MAX_RESULTS);

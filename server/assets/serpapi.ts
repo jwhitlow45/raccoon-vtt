@@ -5,6 +5,7 @@ import type { SearchResult } from "#shared/protocol.ts";
 import { untilAborted } from "./egress.ts";
 import { AssetError } from "./errors.ts";
 import { isThumbnailUrl } from "#shared/searchThumbnails.ts";
+import { cutText } from "#shared/storable.ts";
 
 /**
  * Image search through SerpApi's Google Images engine (design section 11.3).
@@ -92,7 +93,7 @@ function httpUrl(value: unknown): string | undefined {
 }
 
 function text(value: unknown, max: number): string {
-  return typeof value === "string" ? value.slice(0, max) : "";
+  return typeof value === "string" ? cutText(value, max) : "";
 }
 
 function dimension(value: unknown): number | undefined {

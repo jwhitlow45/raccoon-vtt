@@ -10,6 +10,7 @@ import { testText } from "#shared/rules/skills.ts";
 import { LINK_LABELS, climbLabel, linkDir } from "#shared/rules/floorLinks.ts";
 import { sizeCategory } from "#shared/rules/footprint.ts";
 import { cellWord, SQUARES, type Grid } from "#shared/rules/grid.ts";
+import { cutText } from "#shared/storable.ts";
 
 /**
  * What an undo step did, as a short phrase for the toast that says what an
@@ -683,7 +684,7 @@ const MAX_NAME = 40;
 function quoted(name: string | undefined, fallback: string): string {
   const trimmed = name?.trim();
   if (!trimmed) return fallback;
-  return trimmed.length > MAX_NAME ? `${trimmed.slice(0, MAX_NAME - 1)}…` : trimmed;
+  return trimmed.length > MAX_NAME ? `${cutText(trimmed, MAX_NAME - 1)}…` : trimmed;
 }
 
 /** What an erase took from its scene, counted. */

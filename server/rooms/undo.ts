@@ -19,6 +19,7 @@ import type { HistoryBlocker, HistoryDirection, HistoryMessage, HistoryScope, Sc
 import { undoScope } from "#shared/undoScope.ts";
 import { areasAcross, attributesConflict, historyConflicts, mergeDmHistory, type DmHistoryValues } from "./undoDm.ts";
 import type { SaveOutcomeIdentity } from "#shared/saveOutcomeContract.ts";
+import { cutText } from "#shared/storable.ts";
 
 /**
  * Per-member undo and redo stacks (design 7.7). They hold the inverses the
@@ -230,7 +231,7 @@ export class UndoStacks {
     // The lifecycle remains one Play step even when damage rounds to zero or
     // a caller supplies a surrounding gesture's group and setup scope.
     if (saveOutcome) group = undefined;
-    label = label.slice(0, 200);
+    label = cutText(label, 200);
     const member = this.#member(memberId);
     const s = member[saveOutcome ? "play" : history.scope ?? "play"];
     member.serial++;
@@ -254,7 +255,7 @@ export class UndoStacks {
         if (whole) top.tally = whole;
         else delete top.tally;
         const named = whole && describeTally(whole);
-        if (named) top.label = named.slice(0, 200);
+        if (named) top.label = cutText(named, 200);
         else if (!whole && top.opLabel !== undefined) top.label = top.opLabel;
         // A walk merged into a teleport's step is tested again on redo.
         if (!teleport) delete top.teleport;
@@ -271,7 +272,7 @@ export class UndoStacks {
       }
     }
     const named = group !== undefined && tally ? describeTally(tally) : undefined;
-    const entry: UndoEntry = group === undefined ? { entries: inverse, label } : { entries: inverse, label: (named ?? label).slice(0, 200), group };
+    const entry: UndoEntry = group === undefined ? { entries: inverse, label } : { entries: inverse, label: cutText(named ?? label, 200), group };
     if (named !== undefined && named !== label) entry.opLabel = label;
     if (teleport) entry.teleport = true;
     if (walk) {
@@ -326,7 +327,7 @@ export class UndoStacks {
    */
   pushRestored(memberId: string, from: "undo" | "redo", inverse: RestoreEntry[], label: string, poses?: Record<string, Pose>, origin?: Origin, teleport = false, walked?: Pick<UndoEntry, "routes" | "routed" | "rides" | "gesture" | "saveOutcome" | "climb">, history: RecordHistory = {}): void {
     const saveOutcome = walked?.saveOutcome ?? history.saveOutcome;
-    label = label.slice(0, 200);
+    label = cutText(label, 200);
     const member = this.#member(memberId);
     const s = member[saveOutcome ? "play" : history.scope ?? "play"];
     member.serial++;

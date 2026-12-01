@@ -67,6 +67,15 @@ describe("UndoStacks", () => {
     assert.equal(s.popUndo("other"), null);
   });
 
+  test("a step's label is cut to 200 without ending in half a character, pushed or restored", () => {
+    const s = new UndoStacks();
+    const long = `${"x".repeat(199)}\ud83d\ude00`;
+    s.push("dm", inverse(1), long);
+    assert.equal(s.popUndo("dm")?.label, "x".repeat(199));
+    s.pushRestored("dm", "undo", inverse(2), long);
+    assert.equal(s.popRedo("dm")?.label, "x".repeat(199));
+  });
+
   test("an op too large to undo empties the stack instead of letting undo skip back past it", () => {
     const s = new UndoStacks();
     s.push("dm", inverse(1), "edit 1");

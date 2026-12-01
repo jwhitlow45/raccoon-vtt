@@ -6,6 +6,7 @@ import type { Env } from "./reducer/tx.ts";
 import { unknownOnPass } from "./rules/pcStats.ts";
 import type { CorrectionLogEvent, HistoryDirection, HistoryScope } from "./undoContract.ts";
 import { ownEntry } from "./records.ts";
+import { cutText } from "./storable.ts";
 
 const ACTOR_FIELDS = ["hp", "hpLabel", "hpBar", "life", "ac", "speeds", "initBonus", "initScore", "passivePerception", "senses", "creatureType", "cr", "xp", "srdId", "blockId", "wildShape", "effects", "deathSaves", "legendary", "uses", "hurt"];
 const POSE_FIELDS = ["sceneId", "x", "y", "elevation", "rotation", "size", "w", "h", "squeeze", "nudge", "path", "attached"];
@@ -98,7 +99,7 @@ export function correctionViews(before: RoomState, after: RoomState, touched: re
       }
       if (stableStringify(a) === stableStringify(b)) continue;
       const fields = ACTOR_FIELDS.filter((field) => stableStringify(object(a.actor)[field] ?? null) !== stableStringify(object(b.actor)[field] ?? null));
-      const name = owner && typeof object(now ?? was).name === "string" ? (object(now ?? was).name as string).slice(0, 200) : undefined;
+      const name = owner && typeof object(now ?? was).name === "string" ? cutText(object(now ?? was).name as string, 200) : undefined;
       witnesses.push({ key, owner, ...(characterId ? { characterId } : {}), ...(!owner ? { fields } : {}), ...(name ? { name } : {}) });
     }
     if (witnesses.length === 0) continue;

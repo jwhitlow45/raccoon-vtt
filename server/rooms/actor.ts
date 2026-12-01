@@ -90,7 +90,7 @@ import { isPlayingRefusal } from "#shared/reducer/sound.ts";
 import { isStairsRefusal, restoredLinkWords, restoreStairsWords } from "#shared/rules/floorLinks.ts";
 import { ownEntry } from "#shared/records.ts";
 import { SAVE_CANNOT_REOPEN, type SaveOutcomeTransition } from "#shared/saveOutcomeContract.ts";
-import { UNSTORABLE_TEXT, unstorableAt } from "#shared/storable.ts";
+import { cutText, UNSTORABLE_TEXT, unstorableAt } from "#shared/storable.ts";
 
 /**
  * The single writer of one loaded room (design sections 7.2, 7.3, 7.6, 7.7,
@@ -2409,8 +2409,8 @@ export class RoomActor {
       this.#refuse(key, wm, n, "invalid", parsed.error.issues[0]?.message ?? "invalid op");
       return;
     }
-    // Backs up the text rules: a string or key that jsonb cannot store would fail this batch's commit, and every later
-    // one, each time it was tried (shared/storable.ts). The frame's size bounds the walk.
+    // Backs up the text rules, which refuse what jsonb cannot store so the room's commits keep working (shared/storable.ts).
+    // The frame's size bounds the walk.
     if (unstorableAt(parsed.data) !== null) {
       this.#refuse(key, wm, n, "invalid", UNSTORABLE_TEXT);
       return;
@@ -2784,7 +2784,7 @@ export class RoomActor {
     if (admitted) this.#stageReceipt(batch, admitted, { state: "committed", seq: reduced.number });
     if (cmd.group !== undefined && actionScope !== "none" && !trackedOutcome) this.#groupScopes.set(key, { group: cmd.group, scope: actionScope, declared: cmd.groupScope === "setup" || (sameGroup && priorGroup.declared) });
     if (restoredFrom && step) {
-      push(batch.restored, key, { n, what: saveOutcomeMissing ? step.label.slice(0, 200 - SAVE_CANNOT_REOPEN.length) + SAVE_CANNOT_REOPEN : step.label });
+      push(batch.restored, key, { n, what: saveOutcomeMissing ? cutText(step.label, 200 - SAVE_CANNOT_REOPEN.length) + SAVE_CANNOT_REOPEN : step.label });
       const all = reduced.inverse ?? (op.t === "sys.restore" && op.saveOutcome ? [] : null);
       const inverse = all && viewer.role === "player" ? withoutDroppedWalks(all, reduced.walksDropped, this.#staged.state) : all;
       // A change taken back from the log goes on no stack. Redone, it would come back with no line to say so, and its own line
@@ -2902,7 +2902,7 @@ export class RoomActor {
     wm.staged = n;
     const batch = this.#ensureBatch();
     this.#countAnswer(batch);
-    const words = message.slice(0, 200);
+    const words = cutText(message, 200);
     push(batch.rejects, key, ids && ids.length > 0 ? { n, code, message: words, ids: [...ids.slice(0, MAX_REFUSED_IDS)] } : { n, code, message: words });
     batch.watermarks.set(key, n);
     if (admitted) this.#stageReceipt(batch, admitted, { state: "refused", code, message: words });

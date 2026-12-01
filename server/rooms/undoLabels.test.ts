@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { clientOps } from "#shared/protocol.ts";
 import { actor, apply, character, companionBlock, numbered, room, scene, token, trap } from "#shared/testutil.ts";
+import { storable } from "#shared/storable.ts";
 import { UndoStacks } from "./undo.ts";
 import { addTally, describeOp, describeTally, tallyOf } from "./undoLabels.ts";
 
@@ -83,6 +84,18 @@ describe("undo step labels", () => {
     const label = describeOp({ t: "token.move", tokenId: "long", x: 1, y: 1 }, state());
     assert.ok(label.length < 60, label);
     assert.ok(label.endsWith("…"));
+  });
+
+  test("a cut name never ends in half a character, so the step's label is one the room stores", () => {
+    const s = state();
+    // An emoji across the cut at 39 units: the name keeps 38 letters and drops the emoji whole.
+    const named = `${"x".repeat(38)}\ud83d\ude00tail`;
+    const withEmoji = { ...s, tokens: { ...s.tokens, e1: token("e1", { name: named }) } };
+    const changed = describeOp({ t: "token.update", tokenId: "e1", patch: { locked: true } }, withEmoji);
+    assert.equal(changed, `changing ${"x".repeat(38)}…`);
+    const renamed = describeOp({ t: "token.update", tokenId: "g2", patch: { name: named } }, s);
+    assert.equal(renamed, `renaming Goblin 2 to ${"x".repeat(38)}…`);
+    for (const label of [changed, renamed]) assert.equal(storable(label), true, label);
   });
 
   test("every client op has one, short enough for the ev's 200 characters", () => {
