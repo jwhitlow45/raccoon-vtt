@@ -25,6 +25,14 @@ describe("the editor's draft", () => {
     assert.deepEqual(out.traits, [{ name: "Swamp Stride", text: "It moves freely.\nEven in mud." }]);
   });
 
+  test("a block with half a character in its text saves, as U+FFFD", () => {
+    const block = { ...statBlockOf(customMonster("m1")), name: "Bog \ud800Hag", traits: [{ name: "Stride\udc00", text: "It moves\ud83d" }] };
+    const out = tidy(block);
+    assert.equal(out.name, "Bog \ufffdHag");
+    assert.deepEqual(out.traits, [{ name: "Stride\ufffd", text: "It moves\ufffd" }]);
+    assert.ok(monsterInputSchema.safeParse({ id: "m1", ...out }).success);
+  });
+
   test("an edit sends only the lines it changed, and null for an optional line it cleared", () => {
     const before = customMonster("m1", { sizeAlt: "medium", xpInLair: 700 });
     assert.deepEqual(monsterPatch(before, statBlockOf(before)), {});

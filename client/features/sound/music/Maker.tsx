@@ -22,6 +22,7 @@ import { matches } from "./Library.tsx";
 import { draftOf, type MakerDraft, type MakerFields, type MakerTab } from "./open.ts";
 import { dragRowStyle, Handle, HandleHelp, ListHead, MoveStatus, useRowDrag } from "./parts.tsx";
 import { HANDLE_KEYS, OrderedList, OrderRow, TrackLine } from "./UpNext.tsx";
+import { cutText } from "#shared/storable.ts";
 import {
   ADD_TRACKS,
   addName,
@@ -65,7 +66,7 @@ import {
 
 /** The name a save sends: an empty one saves as "New playlist" (5). */
 export function savedName(draft: Pick<MakerFields, "name">): string {
-  return draft.name.trim().slice(0, MAX_NAME) || NEW_PLAYLIST_NAME;
+  return cutText(draft.name.trim(), MAX_NAME) || NEW_PLAYLIST_NAME;
 }
 
 function sameList(a: readonly SoundId[], b: readonly SoundId[]): boolean {

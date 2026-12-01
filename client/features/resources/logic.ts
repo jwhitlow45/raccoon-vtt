@@ -20,6 +20,7 @@ import {
 import { ABILITY_NAMES } from "#shared/rules/skills.ts";
 import type { ModuleId } from "../modules/registry.ts";
 import { pickStart, spentCounts } from "../slots/logic.ts";
+import { wellFormed } from "#shared/storable.ts";
 
 /**
  * The words and the drafts of a character's class resources
@@ -391,7 +392,7 @@ export function editDraft(r: ClassResource): OwnDraft {
 
 /** A draft's name and count as the schema takes them, or what is wrong with them. */
 function ownFields(draft: OwnDraft): { name: string; max: number } | string {
-  const name = draft.name.trim();
+  const name = wellFormed(draft.name).trim();
   if (name === "") return "Give it a name.";
   if (name.length > LIMITS.resourceNameChars) return `A name is at most ${LIMITS.resourceNameChars} characters.`;
   if (!combatUseSchemas.resourceName.safeParse(name).success) return "A name holds letters, numbers and punctuation only.";

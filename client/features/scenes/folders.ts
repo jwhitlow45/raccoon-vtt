@@ -2,6 +2,7 @@ import type { Scene } from "#shared/model.ts";
 import { mapSchemas, type ClientOp } from "#shared/protocol.ts";
 import { dispatchGesture } from "../../state/actions.ts";
 import type { RoomActions } from "../../state/types.ts";
+import { wellFormed } from "#shared/storable.ts";
 
 /**
  * Scene folders in the Scenes panel (docs/design/design-v1-maps-vision.md section
@@ -82,7 +83,7 @@ export function moveFolder(groups: readonly SceneGroup[], folder: string, delta:
 
 /** A name typed for a folder, or null when the protocol would refuse it (empty, too long, or with control characters). */
 export function cleanFolderName(text: string): string | null {
-  const name = text.trim().replace(/\s+/g, " ");
+  const name = wellFormed(text).trim().replace(/\s+/g, " ");
   return mapSchemas.folderName.safeParse(name).success ? name : null;
 }
 

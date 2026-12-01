@@ -63,6 +63,7 @@ describe("scene folders", () => {
 
   test("a folder name is one trimmed line of at most 40 characters", () => {
     assert.equal(cleanFolderName("  Act   one  "), "Act one");
+    assert.equal(cleanFolderName("Act \ud800"), "Act \ufffd", "half a character is kept as U+FFFD");
     assert.equal(cleanFolderName("   "), null);
     assert.equal(cleanFolderName("x".repeat(41)), null);
     assert.equal(cleanFolderName("x".repeat(40)), "x".repeat(40));

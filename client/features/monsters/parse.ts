@@ -1,6 +1,7 @@
 import { ABILITY_KEYS, CR_VALUES, type AbilityKey, type MonsterSize, type StatBlock, type StatBlockEntry } from "#shared/model.ts";
 import { MAX_STAT_BLOCK_ENTRIES } from "#shared/protocol.ts";
 import { abilityMod, emptyStatBlock, hpAverage, parseSigned, SECTIONS, XP_BY_CR, type SectionKey } from "#shared/statBlock.ts";
+import { cutText } from "#shared/storable.ts";
 
 /**
  * Reads a stat block pasted as plain text into the editor's fields (features
@@ -253,7 +254,7 @@ function normalizeSenses(text: string): string {
 function truncate(text: string, max: number, what: string, warnings: string[]): string {
   if (text.length <= max) return text;
   warnings.push(`${what} was cut to ${max} characters.`);
-  return text.slice(0, max);
+  return cutText(text, max);
 }
 
 /** Two warnings about what only a monster's block holds, which a character's fill leaves out (pcstats/fromBlock.ts). */
@@ -415,7 +416,7 @@ function readBody(lines: Line[], block: StatBlock, warnings: string[]): void {
   };
   const start = (name: string, first: string) => {
     finish();
-    entry = { name: name.slice(0, 120), text: "" };
+    entry = { name: cutText(name, 120), text: "" };
     texts = [first];
     if (block[section].length < MAX_STAT_BLOCK_ENTRIES) block[section].push(entry);
     else if (!warnings.includes(TOO_MANY)) warnings.push(TOO_MANY);

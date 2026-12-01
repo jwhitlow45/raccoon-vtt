@@ -54,6 +54,7 @@ describe("encounter draft", () => {
     const d = { ...draftOf(saved), name: "  Ambush at dusk " };
     assert.deepEqual(encounterInput("e9", d), { id: "e9", name: "Ambush at dusk", monsters: saved.monsters, party: saved.party });
     assert.deepEqual(encounterInput("e9", { ...d, party: null }), { id: "e9", name: "Ambush at dusk", monsters: saved.monsters });
+    assert.ok(savedEncounterInputSchema.safeParse(encounterInput("e9", { ...d, name: "Ambush \ud800" })).success, "half a character saves, as U+FFFD");
     assert.equal(encounterPatch(saved, draftOf(saved)), null);
     assert.deepEqual(encounterPatch(saved, d), { name: "Ambush at dusk" });
     assert.deepEqual(encounterPatch(saved, { ...draftOf(saved), party: null }), { party: null });

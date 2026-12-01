@@ -1,7 +1,7 @@
 import type { Handout, HandoutPage, Member } from "#shared/model.ts";
 import { MAX_NAME, textSchemas, type ClientOp } from "#shared/protocol.ts";
 import type { ViewerPage } from "./HandoutViewer.tsx";
-import { cutText } from "#shared/storable.ts";
+import { cutText, wellFormed } from "#shared/storable.ts";
 
 /**
  * Handouts (features section 16): the DM shows an image to everyone or to
@@ -115,7 +115,7 @@ export type ShowInput = { id: string; title: string; audience: "all" | string[] 
  */
 export function titleProblem(title: string): string | null {
   if (title.trim() === "") return "Give the handout a title.";
-  const parsed = textSchemas.name.safeParse(title.trim());
+  const parsed = textSchemas.name.safeParse(wellFormed(title.trim()));
   if (parsed.success) return null;
   if (parsed.error.issues.some((issue) => issue.code === "too_big")) return `A title is at most ${MAX_NAME} characters.`;
   return "A title cannot hold line breaks, control or text direction characters.";

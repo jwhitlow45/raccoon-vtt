@@ -39,6 +39,14 @@ describe("journal drafts", () => {
     });
   });
 
+  test("text with half a character saves, as U+FFFD", () => {
+    const draft: PageDraft = { title: "Notes \ud800", folder: "Lore \udc00", access: "dm", blocks: [{ id: "dddddddddddd", text: "a\ud800", secret: false }] };
+    assert.deepEqual(saveDraft(null, draft, "pg2"), {
+      kind: "op",
+      op: { t: "journal.create", page: { id: "pg2", title: "Notes \ufffd", folder: "Lore \ufffd", access: "dm", blocks: [{ id: "dddddddddddd", text: "a\ufffd" }] } },
+    });
+  });
+
   test("an edit sends only what changed, and nothing when nothing did", () => {
     assert.deepEqual(saveDraft(PAGE, draftOf(PAGE), "pg1"), { kind: "unchanged" });
     const retitled = { ...draftOf(PAGE), title: "Older map" };

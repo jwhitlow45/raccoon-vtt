@@ -4,6 +4,7 @@ import { MAX_ENCOUNTER_CREATURES, MAX_ENCOUNTER_KINDS, MAX_PARTY_GROUPS, type Sa
 import type { SrdMonster, StatBlockMonster } from "#shared/srd/monsters.ts";
 import { viewOf } from "../monsters/draft.ts";
 import type { MonsterXp } from "./budget.ts";
+import { wellFormed } from "#shared/storable.ts";
 
 /**
  * The encounter builder's draft (features section 10), kept free of React
@@ -98,9 +99,9 @@ export function addGroup(party: readonly PartyGroup[]): PartyGroup[] {
   return [...party, { count: 1, level: party[party.length - 1]?.level ?? 1 }];
 }
 
-/** The draft as a create op carries it, with its name tidied. */
+/** The draft as a create op carries it, with its name tidied and a half character in it as U+FFFD, which the schema takes. */
 export function encounterInput(id: string, draft: Draft): SavedEncounterInput {
-  const input: SavedEncounterInput = { id, name: draft.name.trim(), monsters: draft.monsters };
+  const input: SavedEncounterInput = { id, name: wellFormed(draft.name).trim(), monsters: draft.monsters };
   if (draft.party) input.party = draft.party;
   return input;
 }

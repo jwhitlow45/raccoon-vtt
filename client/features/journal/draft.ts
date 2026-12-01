@@ -3,6 +3,7 @@ import { LIMITS, serializedBytes } from "#shared/limits.ts";
 import { clientOpSchema, MAX_NAME, type ClientOp } from "#shared/protocol.ts";
 import type { OpAnswer, OpRefusal } from "../../state/types.ts";
 import { cleanFolderName } from "../scenes/folders.ts";
+import { wellFormedDeep } from "#shared/storable.ts";
 
 /**
  * The journal's rules on this side (docs/design/design-v1-dm-tools.md 3.7): the
@@ -112,7 +113,9 @@ export function storedPage(current: JournalPage | null, draft: PageDraft, pageId
  * page will be stored (storedPage, from `current`, the page as it stands
  * now), so the editor refuses before sending what the server would refuse.
  */
-export function saveDraft(page: JournalPage | null, draft: PageDraft, pageId: string, current: JournalPage | null = page): SaveResult {
+export function saveDraft(page: JournalPage | null, typed: PageDraft, pageId: string, current: JournalPage | null = page): SaveResult {
+  // Typed or pasted text may hold half a character, which the protocol refuses: it goes as U+FFFD, before any check here.
+  const draft = wellFormedDeep(typed);
   const problems: string[] = [];
   const title = cleanTitle(draft.title);
   if (title === "") problems.push("The page needs a title.");

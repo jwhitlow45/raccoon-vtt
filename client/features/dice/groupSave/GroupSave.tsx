@@ -97,6 +97,7 @@ import { noticeWords, prepareSave, reconcileSave, resumeSaveEdits, saveEditable,
 import { authorityOf, knownSaveHistory, serverTime } from "./lifecycle.ts";
 import { askAgain, rerollSaves } from "./reroll.ts";
 import { useLabels } from "../../../state/labels.ts";
+import { cutText } from "#shared/storable.ts";
 
 export function RowDamageField(props: { name: string; value: number | string | undefined; computed: number | null; summary?: DamageSummaryLines; onChange(value: string | null): void }) {
   const errorId = useId();
@@ -1353,5 +1354,5 @@ export function groupDamageInvocation(page: Page, view: RoomState, override?: Ro
   const to = selectable ? rollModeTo(baseline, baseline, override) : baseline;
   const parsed = parseParts(page.outcome.damage, page.fill?.damageType);
   const named = page.fill ? (to === "dm" ? page.fill.name : publicName(page.fill)) : "Group save";
-  return { to, rolls: parsed.ok ? parsed.parts.flatMap((p) => "formula" in p ? [{ formula: p.formula, modeEligible: false, label: `${named} damage${p.type ? `, ${damageTypeName(p.type)}` : ""}`.slice(0, 60), ...(p.type ? { type: p.type } : {}) }] : []) : [] };
+  return { to, rolls: parsed.ok ? parsed.parts.flatMap((p) => "formula" in p ? [{ formula: p.formula, modeEligible: false, label: cutText(`${named} damage${p.type ? `, ${damageTypeName(p.type)}` : ""}`, 60), ...(p.type ? { type: p.type } : {}) }] : []) : [] };
 }

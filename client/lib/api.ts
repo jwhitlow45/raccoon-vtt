@@ -1,7 +1,7 @@
 import { isApiErrorCode, type ApiErrorCode } from "#shared/apiErrors.ts";
 import type { AssetId, BuildChunk, FogTile, Label, LogEntry, Member, MemberId, Scene, SoundFacts, Stamp, VideoFacts } from "#shared/model.ts";
 import type { AssetCredit, JoinMode, SearchResult, SearchSource } from "#shared/protocol.ts";
-import { wellFormedDeep } from "#shared/storable.ts";
+import { cutText, wellFormed, wellFormedDeep } from "#shared/storable.ts";
 
 /**
  * Typed helpers for the HTTP routes in design section 10.8.
@@ -642,7 +642,7 @@ function sendWithProgress<T>(path: string, body: Blob, contentType: string, sign
 }
 
 function assetPutPath(roomId: string, kind: AssetKind, name: string | undefined): string {
-  return `${room(roomId)}/assets?kind=${kind}${name ? `&name=${encodeURIComponent(name.slice(0, 255))}` : ""}`;
+  return `${room(roomId)}/assets?kind=${kind}${name ? `&name=${encodeURIComponent(cutText(wellFormed(name), 255))}` : ""}`;
 }
 
 const room = (roomId: string) => `/api/rooms/${encodeURIComponent(roomId)}`;

@@ -104,6 +104,7 @@ describe("showing a handout", () => {
     const pages = [{ assetId: "p1", width: 1583, height: 2048 }];
     const dragons = "\u{1F409}".repeat(41);
     assert.equal(titleProblem(dragons), null, "the upload saves it");
+    assert.equal(titleProblem("Map \ud800"), null, "half a character goes as U+FFFD");
     const shown = showHandoutOp({ id: "h", pages, title: dragons, audience: "all" });
     assert.ok(shown.ok, "Show it takes it");
     assert.ok(shown.ok && clientOpSchema.safeParse(shown.op).success, "and so does the server");

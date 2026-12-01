@@ -168,5 +168,6 @@ describe("light rules", () => {
     assert.equal(cleanLabel("  Brazier \n by the door "), "Brazier   by the door");
     assert.equal(cleanLabel("   "), undefined);
     assert.equal(cleanLabel("a\u202eb"), "a b");
+    assert.equal(cleanLabel(`${"x".repeat(79)}\ud83d\ude00`), "x".repeat(79), "a cut never leaves half an emoji");
   });
 });

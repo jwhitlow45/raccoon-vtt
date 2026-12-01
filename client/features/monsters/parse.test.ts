@@ -97,6 +97,14 @@ describe("pasted stat blocks", () => {
     assert.deepEqual(parsed.warnings, []);
   });
 
+  test("a pasted name cut at 80 with an emoji across the cut keeps whole characters, and the block saves", () => {
+    const name = `${"X".repeat(79)}\ud83d\ude00`;
+    const parsed = parseStatBlockText(`${name}\nMedium Fey, Chaotic Neutral\nAC 12\nHP 9 (2d8)\nActions\nPoke. It pokes.`);
+    assert.equal(parsed.block.name.toLowerCase(), "x".repeat(79), "the emoji goes whole");
+    assert.ok(parsed.warnings.includes("The name was cut to 80 characters."), parsed.warnings.join(" | "));
+    assert.equal(monsterInputSchema.safeParse({ id: "m1", ...parsed.block }).success, true);
+  });
+
   test("whatever is pasted, it never throws and always gives a block the editor can save once named", () => {
     const inputs = [
       "",

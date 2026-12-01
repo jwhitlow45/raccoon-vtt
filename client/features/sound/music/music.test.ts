@@ -125,6 +125,7 @@ describe("the maker's draft", () => {
     const draft = { ...newDraft("new-id", "a"), sounds: ["a", "loop", "gone", "c"] };
     assert.deepEqual(savedTracks(draft, sounds), ["a", "c"]);
     assert.equal(savedName(draft), "New playlist");
+    assert.equal(savedName({ name: `${"x".repeat(79)}\ud83d\ude00` }), "x".repeat(79), "a cut never leaves half an emoji");
     assert.deepEqual(changedFields(draft, sounds), { name: "New playlist", sounds: ["a", "c"], shuffle: false, repeat: "all", fade: 5 });
     assert.equal(draftDirty(newDraft("n"), sounds), false, "an untouched new playlist has nothing to lose");
     assert.equal(draftDirty(newDraft("n", "a"), sounds), true, "one started from a track has");

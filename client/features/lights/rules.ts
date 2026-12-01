@@ -3,6 +3,7 @@ import { FREE_WALL_LATTICE, type Light } from "#shared/model.ts";
 import { MAX_NAME, type LightInput } from "#shared/protocol.ts";
 import type { Point } from "../../lib/camera.ts";
 import type { LightPreset } from "../vision/presets.ts";
+import { cutText } from "#shared/storable.ts";
 
 /**
  * The rules of the builder's Light mode (docs/design/design-v1-maps-vision.md
@@ -47,7 +48,7 @@ export function placeRefusal(count: number): string | null {
 /** A light's label as the protocol takes it: one trimmed line, or none. */
 export function cleanLabel(text: string): string | undefined {
   const line = text.replace(/[\p{Cc}\u2028\u2029\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu, " ").trim();
-  const cut = line.slice(0, MAX_NAME).trim();
+  const cut = cutText(line, MAX_NAME).trim();
   return cut.length > 0 ? cut : undefined;
 }
 

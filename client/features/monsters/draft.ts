@@ -6,6 +6,7 @@ import type { OpAnswer, OpRefusal } from "../../state/types.ts";
 import { stableStringify } from "#shared/project.ts";
 import { abilityMod, monsterView, SECTIONS, XP_BY_CR } from "#shared/statBlock.ts";
 import type { StatBlockMonster } from "#shared/srd/monsters.ts";
+import { wellFormedDeep } from "#shared/storable.ts";
 
 /**
  * The editor's draft of a stat block, kept free of React so its rules run
@@ -14,8 +15,13 @@ import type { StatBlockMonster } from "#shared/srd/monsters.ts";
  * refuses.
  */
 
-/** Spaces trimmed, blank lines and empty entries dropped, and an ASCII minus in the hit dice. */
-export function tidy(block: StatBlock): StatBlock {
+/**
+ * Spaces trimmed, blank lines and empty entries dropped, an ASCII minus in
+ * the hit dice, and each half character as U+FFFD, since typed or pasted
+ * text may hold one and the protocol refuses it.
+ */
+export function tidy(typed: StatBlock): StatBlock {
+  const block = wellFormedDeep(typed);
   const entries = (list: StatBlockEntry[]) =>
     list
       .map((e) => ({

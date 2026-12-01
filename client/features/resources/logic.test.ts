@@ -328,6 +328,9 @@ describe("one of the player's own, and an edit (7.1)", () => {
     assert.ok(pool.ok);
     assert.deepEqual(pool.resources[0], { id: "id-1", name: "Ki", max: 150, reset: "short", pool: true });
     sendable(pool.resources);
+    const broken = ownOutcome({ name: "Ki \ud800", count: "3", reset: "short", pool: false }, { resources: [], newId: ids() });
+    assert.ok(broken.ok, "half a character saves, as U+FFFD");
+    assert.equal(broken.resources[0]?.name, "Ki \ufffd");
   });
 
   test("its name and count must fit", () => {
@@ -336,7 +339,7 @@ describe("one of the player's own, and an edit (7.1)", () => {
     assert.deepEqual(own({ name: "x".repeat(41) }), { ok: false, error: "A name is at most 40 characters." });
     assert.ok(own({ name: "x".repeat(40) }).ok);
     assert.deepEqual(own({ name: "Luck\u202e" }), { ok: false, error: "A name holds letters, numbers and punctuation only." });
-    assert.deepEqual(own({ name: "Luck\ud800" }), { ok: false, error: "A name holds letters, numbers and punctuation only." });
+    assert.ok(own({ name: "Luck\ud800" }).ok, "half a character goes as U+FFFD, as the page sends it");
     assert.deepEqual(own({ count: "" }), { ok: false, error: "A count is 1 to 99." });
     assert.deepEqual(own({ count: "100" }), { ok: false, error: "A count is 1 to 99." });
     assert.deepEqual(own({ count: "0" }), { ok: false, error: "A count is 1 to 99." });
