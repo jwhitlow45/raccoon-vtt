@@ -59,7 +59,7 @@ export function importErrorText(err: unknown): string {
     case "invalid_body":
       return "Check the room name, your name and the player password.";
     case "rate_limited":
-      return "Too many rooms were created recently. Try again later.";
+      return "Too many rooms have been asked for recently. Try again later.";
     case "disk_full":
     case "storage_full":
       return "The server is out of disk space. Ask the server owner.";

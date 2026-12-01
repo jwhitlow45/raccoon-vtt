@@ -101,7 +101,7 @@ test("dialog bodies reserve classic scrollbar space only when requested", () => 
 describe("the words for a refused room creation", () => {
   test("a 429 reads the same for the route's per-minute limit and the daily room counts, and names no address", () => {
     const words = createErrorMessage(new ApiError(429, "x", "rate_limited", null));
-    assert.equal(words, "Too many rooms were created recently. Try again later.");
+    assert.equal(words, "Too many rooms have been asked for recently. Try again later.");
     assert.doesNotMatch(words, /from here/);
   });
 });
