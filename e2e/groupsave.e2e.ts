@@ -375,7 +375,7 @@ describe("raccoon-vtt group save", { timeout: 300_000 }, () => {
     const atRest = await sideways();
     await options.getByRole("button", { name: "Critical Hit for Scimitar's next damage" }).tap();
     // The Damage cell names the room's rule, which the server rolls it by.
-    const damage = options.getByRole("button", { name: "Scimitar damage, Critical: max plus a roll" });
+    const damage = options.getByRole("button", { name: "Damage, Scimitar, Critical: max plus a roll" });
     await damage.evaluate((el) => (el as unknown as { scrollIntoView(o: { block: string }): void }).scrollIntoView({ block: "center" }));
     const before = diceLines(dmSocket.state?.log).length;
     await damage.tap();
@@ -387,7 +387,7 @@ describe("raccoon-vtt group save", { timeout: 300_000 }, () => {
     assert.equal(roll.total, 6 + roll.faces[0]! + 2);
     assert.match(roll.label ?? "", /^Scimitar critical damage/);
     // The tap that rolls lets Critical go, so the cell's name loses the rule's words.
-    await options.getByRole("button", { name: "Scimitar damage", exact: true }).waitFor();
+    await options.getByRole("button", { name: "Damage, Scimitar", exact: true }).waitFor();
     await sheet.locator("[data-dice-last]").getByText(String(roll.total), { exact: true }).waitFor();
     await shots.take(dm, "groupsave-crit-max-plus-roll-130");
     const after = await sideways();

@@ -437,7 +437,7 @@ function patFamilies(): Family[] {
     { what: "Initiative", button: (s) => s.getByRole("button", { name: /^Initiative/ }), menu: /^Roll options for Initiative/, items: D20, hint: HINT.d20, pick: "Roll with Advantage", sends: { t: "dice.roll", mode: "adv", to: "all" } },
     { what: "an attack", button: (s) => s.getByRole("button", { name: /^Attack, Longsword$/ }), menu: /^Roll options for Longsword$/, items: D20, hint: HINT.d20, pick: "Roll with Advantage", sends: { t: "dice.roll", mode: "adv", to: "all" } },
     // A natural 20 on the attack before it presses Critical Hit, which the damage's name then carries.
-    { what: "its damage", button: (s) => s.getByRole("button", { name: /^Longsword damage(, .+)?$/ }), menu: /^Roll options for Longsword damage(, .+)?$/, items: PLAIN, hint: HINT.plain, pick: "Roll secretly", sends: { t: "dice.roll", mode: null, to: "dm" } },
+    { what: "its damage", button: (s) => s.getByRole("button", { name: /^Damage, Longsword(, .+)?$/ }), menu: /^Roll options for Damage, Longsword(, .+)?$/, items: PLAIN, hint: HINT.plain, pick: "Roll secretly", sends: { t: "dice.roll", mode: null, to: "dm" } },
     { what: "a heal", button: (s) => s.getByRole("button", { name: "Heal, Cure Wounds healing", exact: true }), menu: /^Roll options for Cure Wounds healing$/, items: PLAIN, hint: HINT.plain, press: "Secret", pick: "Roll normally", sends: { t: "dice.roll", mode: null, to: "all" } },
     { what: "a plain d20", button: (s) => s.getByRole("button", { name: "Roll, Luck, 1d20", exact: true }), menu: /^Roll options for Luck, 1d20$/, items: D20, hint: HINT.d20, pick: "Roll with Disadvantage", sends: { t: "dice.roll", mode: "dis", to: "all" } },
     { what: "a plain d8", button: (s) => s.getByRole("button", { name: "Roll, Bardic Inspiration, 1d8", exact: true }), menu: /^Roll options for Bardic Inspiration, 1d8$/, items: PLAIN, hint: HINT.plain, pick: "Roll secretly", sends: { t: "dice.roll", mode: null, to: "dm" } },
@@ -1318,7 +1318,7 @@ describe("raccoon-vtt one-roll mode menu", { timeout: 600_000 }, () => {
   test("dpf1-12. no menu on what is not a roll of one creature: a recharge, a group save, the quick dice and the bar's Roll", async () => {
     const panel = await dmDiceFor(run.dragon, "Dragon");
     await watchContextMenus(dm);
-    const recharge = panel.getByRole("button", { name: /recharge, 1d6$/ }).first();
+    const recharge = panel.getByRole("button", { name: /^Recharge, .+, 1d6$/ }).first();
     const group = panel.getByRole("button", { name: /^Group save, DC/ }).first();
     const quick = panel.getByRole("button", { name: "Add a d20", exact: true });
     for (const [what, control] of [["a recharge", recharge], ["a group save", group], ["a quick die", quick]] as const) {

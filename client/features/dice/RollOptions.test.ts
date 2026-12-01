@@ -402,7 +402,7 @@ describe("a row's recharge and X/Day uses, read from the room", () => {
   test("Used is pressed only while the room holds the breath's mark", () => {
     const html = draw(DM);
     assert.match(chip(html, "Mark Fire Breath used") ?? "", /aria-pressed="false"/);
-    const recharge = chip(html, "Fire Breath recharge, 1d6");
+    const recharge = chip(html, "Recharge, Fire Breath, 1d6");
     assert.ok(recharge);
     assert.doesNotMatch(recharge, /aria-haspopup|aria-keyshortcuts/);
     const used = draw(DM, { "actions:fire-breath": { kind: "recharge", name: "Fire Breath", used: 1, max: 1, min: 5 } });
@@ -427,7 +427,7 @@ describe("a row's recharge and X/Day uses, read from the room", () => {
   test("while a turn change waits for its answer, the breath's recharge is busy, and Used and Use are not", () => {
     const next = [{ n: 1, op: { t: "encounter.next" } as ClientOp, at: 0 }];
     const waiting = draw(DM, undefined, next);
-    assert.match(chip(waiting, "Fire Breath recharge, 1d6") ?? "", /aria-busy="true"/);
+    assert.match(chip(waiting, "Recharge, Fire Breath, 1d6") ?? "", /aria-busy="true"/);
     assert.doesNotMatch(chip(waiting, "Mark Fire Breath used") ?? "", /aria-busy/);
     assert.doesNotMatch(chip(waiting, "Use Dominate Mind, 2 of 2 left") ?? "", /aria-busy/);
     assert.doesNotMatch(chip(draw(DM), "Fire Breath recharge, 1d6") ?? "", /aria-busy/);
@@ -496,7 +496,7 @@ test("actual single-creature rolls register menus without changing proficiency n
     { id: "plain", name: "Bardic Inspiration", kind: "other", dice: [{ formula: "1d8" }] },
   ]);
   const buttons = [...html.matchAll(/<button[^>]*>/g)].map((m) => m[0]);
-  for (const name of ["DEX +7, Dexterity save, proficient", "STR +0, Strength check", "Perception +1, Perception check", "Attack, Rapier", "Rapier damage", "Initiative +2", "Heal, Healing Light healing", "Roll, Bardic Inspiration, 1d8"]) {
+  for (const name of ["DEX +7, Dexterity save, proficient", "STR +0, Strength check", "Perception +1, Perception check", "Attack, Rapier", "Damage, Rapier", "Initiative +2", "Heal, Healing Light healing", "Roll, Bardic Inspiration, 1d8"]) {
     const button = buttons.find((b) => b.includes(`aria-label="${name}`));
     assert.ok(button, name);
     assert.match(button, /aria-haspopup="menu"/);
@@ -525,12 +525,12 @@ describe("what weather and conditions remind a roll of, on the Dice panel (docs/
     assert.ok(longbow, "the Longbow's attack");
     assert.equal(longbow[1], "Attack Dis, Longbow, Dis: Strong wind");
     assert.match(longbow[2]!, />Dis</, "its tag shows the Disadvantage its own weapon brings");
-    const jav = buttonOf(html, /^Javelin(?! damage)/);
+    const jav = buttonOf(html, /^Attack, Javelin/);
     assert.ok(jav);
-    assert.equal(jav[1], `Javelin, ${WIND_NOTE}`, "the note in the thrown weapon's name");
+    assert.equal(jav[1], `Attack, Javelin, ${WIND_NOTE}`, "the note in the thrown weapon's name");
     assert.doesNotMatch(jav[2]!, />Dis</, "and no preset");
     // A character's weapon names no way it was used unless its name is one of the SRD's (2.1), so the Rapier reminds too.
-    assert.equal(buttonOf(html, /^Rapier(?! damage)/)?.[1], `Rapier, ${WIND_NOTE}`);
+    assert.equal(buttonOf(html, /^Attack, Rapier/)?.[1], `Attack, Rapier, ${WIND_NOTE}`);
     const line = /<p[^>]*>(Longbow Dis: Strong wind[^<]*)<\/p>/.exec(html)?.[1];
     assert.equal(line, `Longbow Dis: Strong wind. ${WIND_NOTE}`, "the attacks' line");
   });
@@ -541,7 +541,7 @@ describe("what weather and conditions remind a roll of, on the Dice panel (docs/
     assert.equal(buttonOf(fog, /^Stealth/)?.[1], "Stealth +4, Stealth check");
     const scared = render(P1, false, false, {}, true, undefined, [], undefined, [{ id: "e1", key: "frightened" }]);
     assert.equal(buttonOf(scared, /^Stealth/)?.[1], "Stealth +4, Stealth check, Frightened: Disadvantage on ability checks while the source of fear is within line of sight.");
-    assert.equal(buttonOf(scared, /^Rapier(?! damage)/)?.[1], "Rapier, Frightened: Disadvantage on attack rolls while the source of fear is within line of sight.");
+    assert.equal(buttonOf(scared, /^Attack, Rapier/)?.[1], "Attack, Rapier, Frightened: Disadvantage on attack rolls while the source of fear is within line of sight.");
     assert.match(scared, /<p[^>]*>Frightened: Disadvantage on attack rolls while the source of fear is within line of sight\.<\/p>/, "the attacks' line says it once");
     assert.match(buttonOf(scared, /^Initiative/)?.[1] ?? "", /Frightened: Disadvantage on Initiative/, "and Initiative's name");
     const dying = render(P1, false, false, {}, true, undefined, [], undefined, [{ id: "e1", key: "unconscious" }, { id: "e2", key: "heroic-inspiration" }]);

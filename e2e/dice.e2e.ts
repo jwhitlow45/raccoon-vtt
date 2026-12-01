@@ -546,7 +546,7 @@ async function patDamage(): Promise<number> {
   await openDicePhone(player);
   const count = diceLines(playerSocket.state?.log).length;
   // A natural 20 on an earlier Attack names the damage a Critical Hit.
-  await thornRolls(player).getByRole("button", { name: /^Longsword damage/ }).tap();
+  await thornRolls(player).getByRole("button", { name: /^Damage, Longsword/ }).tap();
   const line = await waitFor("Pat's Longsword damage", () => diceLines(playerSocket.state?.log).slice(count).find((l) => l.data.by === run.patId && l.data.rolls.length > 0)?.data ?? null);
   return line.rolls.reduce((n, r) => n + r.total, 0);
 }
@@ -1153,7 +1153,7 @@ describe("raccoon-vtt dice", { timeout: 300_000 }, () => {
     await attack.scrollIntoViewIfNeeded();
     // By their middles, since a chip and a button may differ in height on one line.
     const middles = await Promise.all(
-      [attack, rolls.getByRole("button", { name: "Longsword damage", exact: true }), rolls.getByRole("button", { name: "Critical Hit for Longsword's next damage", exact: true })].map(async (l) => {
+      [attack, rolls.getByRole("button", { name: "Damage, Longsword", exact: true }), rolls.getByRole("button", { name: "Critical Hit for Longsword's next damage", exact: true })].map(async (l) => {
         const box = (await l.boundingBox())!;
         return box.y + box.height / 2;
       }),
@@ -1994,10 +1994,10 @@ describe("raccoon-vtt dice", { timeout: 300_000 }, () => {
       await smite.click();
       assert.equal(await critical.getAttribute("aria-pressed"), "true");
       assert.equal(await smite.getAttribute("aria-pressed"), "true");
-      const damage = rolls.getByRole("button", { name: /^Longsword damage/ });
+      const damage = rolls.getByRole("button", { name: /^Damage, Longsword/ });
       await focusStill(damage);
       await player.keyboard.press("ContextMenu");
-      const menu = rollMenu(player, /^Roll options for Longsword damage/);
+      const menu = rollMenu(player, /^Roll options for Damage, Longsword/);
       // No Roll normally either, with nothing pressed in the panel: a tap already rolls it so (D-261031-078).
       assert.deepEqual(await menu.getByRole("menuitem").allInnerTexts(), ["Roll secretly"], "no d20 choice for damage");
       const before = diceLines(playerSocket.state?.log).length;

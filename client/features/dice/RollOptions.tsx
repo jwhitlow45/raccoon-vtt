@@ -1207,7 +1207,7 @@ function NamedRow(props: { ctx: Ctx; named: NamedRoll }) {
             text="Damage"
             mode={{ d20: false, damage: true, visibility: "selectable" }}
             source={JSON.stringify([damageRow, ctx.creature, named, crit, [...on]])}
-            name={`${named.name} damage${canCrit && crit ? `, ${CRIT_WORDS[critRule]}` : ""}`}
+            name={`Damage, ${named.name}${canCrit && crit ? `, ${CRIT_WORDS[critRule]}` : ""}`}
             row={damageRow}
             disabled={ctx.blocked}
             fill
@@ -1256,7 +1256,7 @@ function NamedRow(props: { ctx: Ctx; named: NamedRoll }) {
         {rechargeUse ? (
           <OptionCell
             text="Recharge"
-            name={`${named.name} recharge, 1d6`}
+            name={`Recharge, ${named.name}, 1d6`}
             row={rechargeRow}
             disabled={ctx.blocked}
             fill

@@ -2217,7 +2217,7 @@ async function patDiceScreens(sweep: Sweep, page: Page): Promise<void> {
     // The one-roll menus over the wolf's options, its save's with its proficiency border, and its damage's with no d20 choice.
     const groups = host.locator("[data-roll-options] [data-panel-group]");
     await rollMenuScreen(sweep, page, "dpf1-menu-save", host.getByRole("button", { name: /^DEX [^,]*, Dexterity save/ }).first(), /^Roll options for Dexterity save/, groups);
-    await rollMenuScreen(sweep, page, "dpf1-menu-damage", host.getByRole("button", { name: /^Bite damage/ }).first(), /^Roll options for Bite damage/, groups);
+    await rollMenuScreen(sweep, page, "dpf1-menu-damage", host.getByRole("button", { name: /^Damage, Bite/ }).first(), /^Roll options for Damage, Bite/, groups);
     // The formula's Roll, and the sticky line's Again with its fixed visibility and the repeat's longer help.
     const field = host.getByLabel("Dice formula", { exact: true });
     await field.fill("1d20+3");
@@ -11865,7 +11865,7 @@ async function qolAuditScreens(sweep: Sweep, page: Page, at: { size: Size; scale
     if (await shows(attacks)) {
       if ((await card.locator("[data-apply-to]").count()) === 0) {
         await attacks.getByRole("button", { name: "Attack, Scimitar", exact: true }).click();
-        await attacks.getByRole("button", { name: /^Scimitar damage/ }).click();
+        await attacks.getByRole("button", { name: /^Damage, Scimitar/ }).click();
       }
       await card.locator("[data-card-result]").first().waitFor();
       await card.locator("[data-apply-to]").first().waitFor();

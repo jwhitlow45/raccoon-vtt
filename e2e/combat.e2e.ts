@@ -2297,7 +2297,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     const text = (await attacks.innerText()).replace(/\s+/g, " ");
     assert.match(text, /Scimitar ?\+4 to hit/);
     assert.match(text, /Shortbow ?\+4 to hit/);
-    for (const name of ["Scimitar damage", "Shortbow damage", "Critical Hit for Scimitar's next damage"]) await attacks.getByRole("button", { name, exact: true }).waitFor();
+    for (const name of ["Damage, Scimitar", "Damage, Shortbow", "Critical Hit for Scimitar's next damage"]) await attacks.getByRole("button", { name, exact: true }).waitFor();
     assert.equal(await attacks.locator("[data-card-result], [data-apply-to]").count(), 0, "a result under a row before anything was rolled this turn");
     await dm.getByRole("group", { name: "Goblin Warrior's attacks" }).waitFor();
     // A monster's turn card is the DM's: Ana's computer, in the same fight, draws none.
@@ -2316,7 +2316,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     await attacks.getByRole("button", { name: "Attack, Scimitar", exact: true }).click();
     await result.getByText(/to hit/).waitFor();
     // A natural 20 names the damage a Critical Hit.
-    await attacks.getByRole("button", { name: /^Scimitar damage/ }).click();
+    await attacks.getByRole("button", { name: /^Damage, Scimitar/ }).click();
     await result.getByText(/Slashing damage/).waitFor();
     // A monster's rolls start secret, as the Dice panel's do. A natural 20 or 1 adds its words before Secret (dice/options.ts).
     const line = (await result.innerText()).replace(/\s+/g, " ");
