@@ -13,6 +13,7 @@ import { applyOp } from "#shared/reducer.ts";
 import { saveOutcomeLedgerSchema } from "#shared/saveOutcomeContract.ts";
 import { soundFactsOfRow, type AssetMedia } from "../assets/store.ts";
 import { CommitOutcomeUnknown, type Queryable } from "../auth/tx.ts";
+import { refusesContent } from "../dbErrors.ts";
 import { counted } from "./counted.ts";
 import { recordIds, type IdRow } from "./createIds.ts";
 
@@ -529,86 +530,15 @@ export async function commitBatch(pool: Pool, roomId: string, batch: BatchWrite)
   try {
     await client.query("begin");
     if (batch.ops.length > 0) {
-      const seqs: number[] = [];
-      const ats: string[] = [];
-      const members: string[] = [];
-      const roles: string[] = [];
-      const ops: string[] = [];
-      const pubs: number[] = [];
-      for (const r of batch.ops) {
-        seqs.push(r.seq);
-        ats.push(r.at);
-        members.push(r.actor.memberId);
-        roles.push(r.actor.role);
-        ops.push(JSON.stringify(r.op));
-        pubs.push(r.pub);
-      }
-      await client.query(
-        `insert into room_ops (room_id, seq, at, actor_member_id, actor_role, op, op_version, pub)
-         select $1, s, a::timestamptz, m, r, o::jsonb, $7, p
-         from unnest($2::bigint[], $3::text[], $4::text[], $5::text[], $6::text[], $8::bigint[]) as t(s, a, m, r, o, p)`,
-        [roomId, seqs, ats, members, roles, ops, OP_VERSION, pubs],
-      );
+      await writeOps(client, roomId, batch.ops);
       if (batch.archive !== false) await archiveLines(client, roomId, batch.ops.flatMap((r) => r.log));
-      const pub = batch.pub ?? null;
-      if (batch.name === undefined) await client.query("update rooms set last_active_at = now(), pub = coalesce($2, pub) where id = $1", [roomId, pub]);
-      else await client.query("update rooms set last_active_at = now(), name = $2, pub = coalesce($3, pub) where id = $1", [roomId, batch.name, pub]);
-    } else if (batch.watermarks.length > 0 && batch.pub !== undefined) {
-      await client.query("update rooms set pub = $2 where id = $1", [roomId, batch.pub]);
     }
+    await writeRoomRow(client, roomId, { ops: batch.ops.length, watermarks: batch.watermarks.length, name: batch.name, pub: batch.pub });
     if (batch.snapshot) await storeSnapshot(client, roomId, batch.snapshot.seq, batch.snapshot.json, batch.snapshot.capsPending);
-    const receipts = batch.receipts ?? [];
-    if (receipts.length > 0) {
-      // A tag used again after its 24 hours of memory replaces its old row, which keeps the newest outcome. The row it
-      // replaces is copied out first, in this transaction, so each receipt stays readable by its own time
-      // (readReceipts). Only a row older than its replacement is copied, so a batch written again adds nothing.
-      await client.query(
-        `insert into roll_receipts_retired (room_id, member_id, tag, part, state, seq, code, message, at)
-         select r.room_id, r.member_id, r.tag, r.part, r.state, r.seq, r.code, r.message, r.at
-         from unnest($2::text[], $3::text[], $4::int[], $5::text[]) as x(m, t, p, a)
-         join roll_receipts r on r.room_id = $1 and r.member_id = x.m and r.tag = x.t and r.part = x.p
-         where r.at < x.a::timestamptz
-         on conflict do nothing`,
-        [roomId, receipts.map((r) => r.memberId), receipts.map((r) => r.tag), receipts.map((r) => r.part), receipts.map((r) => r.at)],
-      );
-      await client.query(
-        `insert into roll_receipts (room_id, member_id, tag, part, state, seq, code, message, at)
-         select $1, m, t, p, s, q, c, g, a::timestamptz
-         from unnest($2::text[], $3::text[], $4::int[], $5::text[], $6::bigint[], $7::text[], $8::text[], $9::text[]) as x(m, t, p, s, q, c, g, a)
-         on conflict (room_id, member_id, tag, part) do update
-           set state = excluded.state, seq = excluded.seq, code = excluded.code, message = excluded.message, at = excluded.at, ask = null`,
-        [
-          roomId,
-          receipts.map((r) => r.memberId),
-          receipts.map((r) => r.tag),
-          receipts.map((r) => r.part),
-          receipts.map((r) => r.state),
-          receipts.map((r) => r.seq),
-          receipts.map((r) => r.code),
-          receipts.map((r) => r.message),
-          receipts.map((r) => r.at),
-        ],
-      );
-    }
-    const takes = batch.takes ?? [];
-    if (takes.length > 0) {
-      await client.query(
-        `update roll_receipts r set ask = x.a
-         from unnest($2::text[], $3::text[], $4::int[], $5::text[]) as x(m, t, p, a)
-         where r.room_id = $1 and r.member_id = x.m and r.tag = x.t and r.part = x.p`,
-        [roomId, takes.map((t) => t.memberId), takes.map((t) => t.tag), takes.map((t) => t.part), takes.map((t) => t.ask)],
-      );
-    }
+    await writeReceipts(client, roomId, batch.receipts ?? []);
+    await writeTakes(client, roomId, batch.takes ?? []);
     if (batch.ids && batch.ids.length > 0) await recordIds(client, roomId, batch.ids);
-    if (batch.watermarks.length > 0) {
-      await client.query(
-        `insert into client_watermarks (room_id, session_id, client_id, n, updated_at)
-         select $1, s::uuid, c, n, now() from unnest($2::text[], $3::text[], $4::bigint[]) as t(s, c, n)
-         on conflict (room_id, session_id, client_id) do update
-           set n = greatest(client_watermarks.n, excluded.n), updated_at = now()`,
-        [roomId, batch.watermarks.map((w) => w.sessionId), batch.watermarks.map((w) => w.clientId), batch.watermarks.map((w) => w.n)],
-      );
-    }
+    await writeWatermarks(client, roomId, batch.watermarks);
     committing = true;
     await client.query("commit");
   } catch (err) {
@@ -623,6 +553,276 @@ export async function commitBatch(pool: Pool, roomId: string, batch: BatchWrite)
     throw err;
   } finally {
     client.release(broken);
+  }
+}
+
+/*
+ * The pieces of a batch's write, each with its statements as commitBatch
+ * has always sent them: commitBatch runs them in order in one transaction,
+ * and probeBatch runs them piece by piece to find which one Postgres
+ * refuses.
+ */
+
+async function writeOps(q: Queryable, roomId: string, records: readonly OpRecord[]): Promise<void> {
+  if (records.length === 0) return;
+  const seqs: number[] = [];
+  const ats: string[] = [];
+  const members: string[] = [];
+  const roles: string[] = [];
+  const ops: string[] = [];
+  const pubs: number[] = [];
+  for (const r of records) {
+    seqs.push(r.seq);
+    ats.push(r.at);
+    members.push(r.actor.memberId);
+    roles.push(r.actor.role);
+    ops.push(JSON.stringify(r.op));
+    pubs.push(r.pub);
+  }
+  await q.query(
+    `insert into room_ops (room_id, seq, at, actor_member_id, actor_role, op, op_version, pub)
+     select $1, s, a::timestamptz, m, r, o::jsonb, $7, p
+     from unnest($2::bigint[], $3::text[], $4::text[], $5::text[], $6::text[], $8::bigint[]) as t(s, a, m, r, o, p)`,
+    [roomId, seqs, ats, members, roles, ops, OP_VERSION, pubs],
+  );
+}
+
+/**
+ * The room row: `last_active_at`, the name and the stored number with ops,
+ * the number alone with watermarks and no ops, and nothing with neither.
+ * A name with no number keeps the stored one (`coalesce`).
+ */
+async function writeRoomRow(q: Queryable, roomId: string, write: { ops: number; watermarks: number; name?: string | undefined; pub?: number | undefined }): Promise<void> {
+  if (write.ops > 0) {
+    const pub = write.pub ?? null;
+    if (write.name === undefined) await q.query("update rooms set last_active_at = now(), pub = coalesce($2, pub) where id = $1", [roomId, pub]);
+    else await q.query("update rooms set last_active_at = now(), name = $2, pub = coalesce($3, pub) where id = $1", [roomId, write.name, pub]);
+  } else if (write.watermarks > 0 && write.pub !== undefined) {
+    await q.query("update rooms set pub = $2 where id = $1", [roomId, write.pub]);
+  }
+}
+
+async function writeReceipts(q: Queryable, roomId: string, receipts: readonly ReceiptRow[]): Promise<void> {
+  if (receipts.length === 0) return;
+  // A tag used again after its 24 hours of memory replaces its old row, which keeps the newest outcome. The row it
+  // replaces is copied out first, in this transaction, so each receipt stays readable by its own time
+  // (readReceipts). Only a row older than its replacement is copied, so a batch written again adds nothing.
+  await q.query(
+    `insert into roll_receipts_retired (room_id, member_id, tag, part, state, seq, code, message, at)
+     select r.room_id, r.member_id, r.tag, r.part, r.state, r.seq, r.code, r.message, r.at
+     from unnest($2::text[], $3::text[], $4::int[], $5::text[]) as x(m, t, p, a)
+     join roll_receipts r on r.room_id = $1 and r.member_id = x.m and r.tag = x.t and r.part = x.p
+     where r.at < x.a::timestamptz
+     on conflict do nothing`,
+    [roomId, receipts.map((r) => r.memberId), receipts.map((r) => r.tag), receipts.map((r) => r.part), receipts.map((r) => r.at)],
+  );
+  await q.query(
+    `insert into roll_receipts (room_id, member_id, tag, part, state, seq, code, message, at)
+     select $1, m, t, p, s, q, c, g, a::timestamptz
+     from unnest($2::text[], $3::text[], $4::int[], $5::text[], $6::bigint[], $7::text[], $8::text[], $9::text[]) as x(m, t, p, s, q, c, g, a)
+     on conflict (room_id, member_id, tag, part) do update
+       set state = excluded.state, seq = excluded.seq, code = excluded.code, message = excluded.message, at = excluded.at, ask = null`,
+    [
+      roomId,
+      receipts.map((r) => r.memberId),
+      receipts.map((r) => r.tag),
+      receipts.map((r) => r.part),
+      receipts.map((r) => r.state),
+      receipts.map((r) => r.seq),
+      receipts.map((r) => r.code),
+      receipts.map((r) => r.message),
+      receipts.map((r) => r.at),
+    ],
+  );
+}
+
+async function writeTakes(q: Queryable, roomId: string, takes: readonly ReceiptTake[]): Promise<void> {
+  if (takes.length === 0) return;
+  await q.query(
+    `update roll_receipts r set ask = x.a
+     from unnest($2::text[], $3::text[], $4::int[], $5::text[]) as x(m, t, p, a)
+     where r.room_id = $1 and r.member_id = x.m and r.tag = x.t and r.part = x.p`,
+    [roomId, takes.map((t) => t.memberId), takes.map((t) => t.tag), takes.map((t) => t.part), takes.map((t) => t.ask)],
+  );
+}
+
+async function writeWatermarks(q: Queryable, roomId: string, watermarks: BatchWrite["watermarks"]): Promise<void> {
+  if (watermarks.length === 0) return;
+  await q.query(
+    `insert into client_watermarks (room_id, session_id, client_id, n, updated_at)
+     select $1, s::uuid, c, n, now() from unnest($2::text[], $3::text[], $4::bigint[]) as t(s, c, n)
+     on conflict (room_id, session_id, client_id) do update
+       set n = greatest(client_watermarks.n, excluded.n), updated_at = now()`,
+    [roomId, watermarks.map((w) => w.sessionId), watermarks.map((w) => w.clientId), watermarks.map((w) => w.n)],
+  );
+}
+
+/** A piece of a batch's write a probe tries on its own (probeBatch). */
+export type ProbePiece = "op" | "log" | "name" | "receipt" | "take" | "id" | "number" | "snapshot" | "watermarks";
+
+/**
+ * Which command each piece of a write came from, in the write's own order,
+ * null for a server step: each op record, receipt, take and id row, and
+ * the room's name. Commands are tried in the order of `order`, the order
+ * the room handled them in.
+ */
+export type PieceOrigins<C extends { readonly order: number }> = {
+  ops: ReadonlyArray<C | null>;
+  receipts: ReadonlyArray<C | null>;
+  takes: ReadonlyArray<C | null>;
+  ids: ReadonlyArray<C | null>;
+  name: C | null;
+};
+
+/** A piece Postgres refused with a content code (dbErrors.ts refusesContent): its command, null for a step, and the error. */
+export type ProbeFailure<C> = { piece: ProbePiece; origin: C | null; err: pg.DatabaseError; record?: OpRecord };
+
+/**
+ * A probe's answer: the pieces refused for what they hold, or `ended` when
+ * the probe met any other error or its deadline, which says nothing about
+ * the batch.
+ */
+export type ProbeAnswer<C> = { ended: false; failures: ProbeFailure<C>[]; commandFailed: boolean } | { ended: true; err: unknown };
+
+/**
+ * Finds which pieces of a batch Postgres refuses for what they hold
+ * (docs/design/design.md 7.2): one connection, one transaction that is
+ * always rolled back, under the deadline a snapshot write has. Each
+ * command's pieces go in under a savepoint of their own, in the order the
+ * room handled the commands, the room's name with the command that set
+ * it, then each step's record under its own, and the number, the snapshot
+ * and the watermarks only when no command failed. A savepoint that holds
+ * is released, so a later piece finds what an earlier one wrote, as in the
+ * commit, and one that fails is rolled back, so the next piece runs in a
+ * live transaction. It follows `write.archive` as the failed attempt had
+ * it: log rows the free-disk guard refused are not tried. Only a content
+ * refusal (dbErrors.ts refusesContent) fails a piece: any other error, or
+ * the deadline, ends the probe.
+ */
+export async function probeBatch<C extends { readonly order: number }>(pool: Pool, roomId: string, write: BatchWrite, origins: PieceOrigins<C>, deadlineMs = SNAPSHOT_WRITE_MS): Promise<ProbeAnswer<C>> {
+  const started = performance.now();
+  const left = () => deadlineMs - (performance.now() - started);
+  let timer: NodeJS.Timeout | undefined;
+  const expired = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => reject(new ProbeTimeout(roomId, deadlineMs)), deadlineMs);
+  });
+  expired.catch(() => undefined);
+  const checkout = pool.connect();
+  let client: pg.PoolClient;
+  try {
+    client = await Promise.race([checkout, expired]);
+  } catch (err) {
+    clearTimeout(timer);
+    checkout.then((late) => late.release(), () => undefined);
+    return { ended: true, err };
+  }
+  let broken = false;
+  const bounded: Queryable = {
+    query: async <R extends pg.QueryResultRow = pg.QueryResultRow>(text: string, values?: unknown[]): Promise<pg.QueryResult<R>> => {
+      const ms = Math.floor(left());
+      if (ms < 1) throw new ProbeTimeout(roomId, deadlineMs);
+      await client.query("select set_config('statement_timeout', $1, true)", [String(ms)]);
+      return client.query<R>(text, values);
+    },
+  };
+  const failures: ProbeFailure<C>[] = [];
+  /** Runs one piece's statements under a savepoint: true when they held, false when refused for content. Any other error ends the probe. */
+  const attempt = async (pieces: ReadonlyArray<[ProbePiece, () => Promise<void>]>, origin: C | null, record?: OpRecord): Promise<boolean> => {
+    if (pieces.length === 0) return true;
+    await bounded.query("savepoint probe");
+    for (const [piece, run] of pieces) {
+      try {
+        await run();
+      } catch (err) {
+        if (!refusesContent(err)) throw err;
+        // Straight to the connection: the transaction is failed until the rollback, so no timeout can be set first.
+        await client.query("rollback to savepoint probe");
+        await bounded.query("release savepoint probe");
+        failures.push({ piece, origin, err, ...(record ? { record } : {}) });
+        return false;
+      }
+    }
+    await bounded.query("release savepoint probe");
+    return true;
+  };
+  const probe = (async (): Promise<ProbeAnswer<C>> => {
+    await client.query("begin");
+    try {
+      const commands = new Map<C, { records: OpRecord[]; receipts: ReceiptRow[]; takes: ReceiptTake[]; ids: IdRow[] }>();
+      const steps: Array<{ pieces: Array<[ProbePiece, () => Promise<void>]>; record?: OpRecord }> = [];
+      const of = (origin: C) => {
+        let held = commands.get(origin);
+        if (!held) commands.set(origin, (held = { records: [], receipts: [], takes: [], ids: [] }));
+        return held;
+      };
+      const logs = write.archive !== false;
+      write.ops.forEach((r, i) => {
+        const origin = origins.ops[i] ?? null;
+        if (origin) of(origin).records.push(r);
+        else steps.push({ pieces: [["op", () => writeOps(bounded, roomId, [r])], ...(logs && r.log.length > 0 ? [["log", () => archiveLines(bounded, roomId, r.log)] as [ProbePiece, () => Promise<void>]] : [])], record: r });
+      });
+      (write.receipts ?? []).forEach((r, i) => {
+        const origin = origins.receipts[i] ?? null;
+        if (origin) of(origin).receipts.push(r);
+        else steps.push({ pieces: [["receipt", () => writeReceipts(bounded, roomId, [r])]] });
+      });
+      (write.takes ?? []).forEach((t, i) => {
+        const origin = origins.takes[i] ?? null;
+        if (origin) of(origin).takes.push(t);
+        else steps.push({ pieces: [["take", () => writeTakes(bounded, roomId, [t])]] });
+      });
+      (write.ids ?? []).forEach((row, i) => {
+        const origin = origins.ids[i] ?? null;
+        if (origin) of(origin).ids.push(row);
+        else steps.push({ pieces: [["id", () => recordIds(bounded, roomId, [row])]] });
+      });
+      const name = write.name;
+      if (name !== undefined && origins.name !== null) of(origins.name);
+      else if (name !== undefined) steps.push({ pieces: [["name", () => writeRoomRow(bounded, roomId, { ops: 1, watermarks: 0, name })]] });
+      let commandFailed = false;
+      for (const [origin, held] of [...commands].sort(([a], [b]) => a.order - b.order)) {
+        const pieces: Array<[ProbePiece, () => Promise<void>]> = [];
+        if (held.records.length > 0) pieces.push(["op", () => writeOps(bounded, roomId, held.records)]);
+        const lines = logs ? held.records.flatMap((r) => r.log) : [];
+        if (lines.length > 0) pieces.push(["log", () => archiveLines(bounded, roomId, lines)]);
+        if (name !== undefined && origins.name === origin) pieces.push(["name", () => writeRoomRow(bounded, roomId, { ops: 1, watermarks: 0, name })]);
+        if (held.receipts.length > 0) pieces.push(["receipt", () => writeReceipts(bounded, roomId, held.receipts)]);
+        if (held.takes.length > 0) pieces.push(["take", () => writeTakes(bounded, roomId, held.takes)]);
+        if (held.ids.length > 0) pieces.push(["id", () => recordIds(bounded, roomId, held.ids)]);
+        if (!(await attempt(pieces, origin, held.records[0]))) commandFailed = true;
+      }
+      for (const step of steps) await attempt(step.pieces, null, step.record);
+      if (!commandFailed) {
+        const pub = write.pub;
+        await attempt([["number", () => writeRoomRow(bounded, roomId, { ops: write.ops.length, watermarks: write.watermarks.length, pub })]], null);
+        const snapshot = write.snapshot;
+        if (snapshot) await attempt([["snapshot", () => storeSnapshot(bounded, roomId, snapshot.seq, snapshot.json, snapshot.capsPending)]], null);
+        await attempt([["watermarks", () => writeWatermarks(bounded, roomId, write.watermarks)]], null);
+      }
+      return { ended: false, failures, commandFailed };
+    } finally {
+      // Nothing a probe wrote is ever kept.
+      await client.query("rollback").catch(() => (broken = true));
+    }
+  })();
+  probe.catch(() => undefined);
+  try {
+    return await Promise.race([probe, expired]);
+  } catch (err) {
+    if (err instanceof ProbeTimeout) broken = true;
+    return { ended: true, err };
+  } finally {
+    clearTimeout(timer);
+    // A probe past its deadline may still hold its statement: its connection goes, which ends the transaction.
+    client.release(broken);
+  }
+}
+
+/** A probe that ran past its deadline: it says nothing about the batch. */
+export class ProbeTimeout extends Error {
+  constructor(roomId: string, ms: number) {
+    super(`room ${roomId}'s commit probe passed its ${ms} ms`);
+    this.name = "ProbeTimeout";
   }
 }
 
