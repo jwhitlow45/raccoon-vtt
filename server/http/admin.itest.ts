@@ -214,7 +214,8 @@ describe("the admin page", () => {
     const res = await admin.request("GET", "/api/admin/rooms");
     const room = res.json<{ rooms: AdminRoom[] }>().rooms.find((r) => r.id === roomId);
     assert.ok(room);
-    assert.deepEqual(Object.keys(room).sort(), ["bytes", "createdAt", "id", "images", "lastActiveAt", "loaded", "name", "pinned", "readOnly", "sockets"]);
+    assert.deepEqual(Object.keys(room).sort(), ["bytes", "createdAt", "id", "images", "lastActiveAt", "loaded", "name", "pinned", "readOnly", "refusedBatches", "sockets"]);
+    assert.equal(room.refusedBatches, 0, "no batch of the room was refused");
     assert.equal(room.bytes, await roomPhysicalBytes(t.pool, roomId));
     // The log archive (the chat above) and its access rows are on disk but outside the quota.
     const { rows } = await t.pool.query<{ bytes: number }>("select coalesce(sum(pg_column_size(l.*)), 0)::int as bytes from room_log l where room_id = $1", [roomId]);

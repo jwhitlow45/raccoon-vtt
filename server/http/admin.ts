@@ -50,6 +50,8 @@ export type AdminRoom = {
   sockets: number;
   pinned: boolean;
   readOnly: boolean;
+  /** Batches the database refused in the room since the server started, whether they reloaded it or kept retrying (docs/design/design.md 7.2). */
+  refusedBatches: number;
 };
 
 export type BackupRun = {
@@ -87,7 +89,7 @@ export type LargestArchive = { id: string; name: string; bytes: number };
  * agree. The image count counts starter picks, since they are the room's
  * images all the same.
  */
-export async function listRoomsForAdmin(pool: pg.Pool): Promise<Array<Omit<AdminRoom, "loaded" | "sockets">>> {
+export async function listRoomsForAdmin(pool: pg.Pool): Promise<Array<Omit<AdminRoom, "loaded" | "sockets" | "refusedBatches">>> {
   const { rows } = await pool.query<{
     id: string;
     name: string;
@@ -326,7 +328,7 @@ export async function registerAdminRoutes(app: FastifyInstance, kit: AuthKit): P
       return {
         rooms: rooms.map((room): AdminRoom => {
           const actor = app.rooms.get(room.id);
-          return { ...room, loaded: actor !== null, sockets: actor?.connectionCount ?? 0 };
+          return { ...room, loaded: actor !== null, sockets: actor?.connectionCount ?? 0, refusedBatches: app.rooms.refusalCounts(room.id).refused };
         }),
       };
     });
