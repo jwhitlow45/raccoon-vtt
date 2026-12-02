@@ -501,6 +501,42 @@ describe("listing and serving", () => {
     assert.equal((await get(stranger, map.id, "full")).statusCode, 404);
   });
 
+  test("an asset id nobody holds, one in another room and one the asker may not see answer alike, and the unknown id runs the same grant check", async () => {
+    const roomId = await room();
+    const dm = auth.allow(roomId, "dm");
+    const alice = auth.allow(roomId, "player");
+    const map = (await upload(app, roomId, dm, "map", await solid(800, 600, "#123").png().toBuffer())).json();
+    const otherRoom = await room();
+    const stranger = auth.allow(otherRoom, "dm");
+    const checked: string[] = [];
+    const grant = auth.grant.bind(auth);
+    auth.grant = async (req, reply, id) => {
+      checked.push(id);
+      return grant(req, reply, id);
+    };
+    try {
+      const seen = async (who: { headers: Record<string, string> }, id: string) => {
+        checked.length = 0;
+        const res = await app.inject({ url: `/api/assets/${id}/full`, headers: who.headers });
+        return { status: res.statusCode, headers: res.headers, body: res.body, checked: checked.length };
+      };
+      const unknown = await seen(stranger, randomUUID());
+      const elsewhere = await seen(stranger, map.id);
+      const hidden = await seen(alice, map.id);
+      assert.equal(unknown.status, 404);
+      for (const other of [elsewhere, hidden]) {
+        assert.equal(other.status, unknown.status);
+        assert.equal(other.body, unknown.body);
+        // The date and the length are the only headers a request's own time or body could move.
+        assert.deepEqual({ ...other.headers, date: "" }, { ...unknown.headers, date: "" });
+      }
+      assert.equal(unknown.checked, 1, "an unknown id is checked against a grant once, as an id in another room is");
+      assert.equal(elsewhere.checked, unknown.checked);
+    } finally {
+      auth.grant = grant;
+    }
+  });
+
   test("an injected visibility function replaces the default", async () => {
     const roomId = await room();
     const dm = auth.allow(roomId, "dm");
