@@ -2163,6 +2163,78 @@ describe("a page without a working store changes no intent and sends nothing (D-
     assert.deepEqual(await s.first.raw.turnOff("ROOM0001", "player"), { kind: "off" }, "taken once it opens");
   });
 
+  test("a tap on whose call takes the lock while its store opens again after a lost connection waits for it and ends on, rather than stop at its first write and leave its tap to end as abandoned", async () => {
+    const s = setup({ locks: true });
+    await s.ready;
+    // The person has not answered the prompt yet: the tap has saved, and its call has not begun.
+    const prompt = held();
+    s.browser.holdPermission = prompt.promise;
+    const tapped = s.alerts.turnOn("ROOM0001", "player");
+    await until(() => s.db.now().switch?.on === true);
+    // A room open's write aborts, and the store's open after it takes its time.
+    const reopen = s.db.holdOpens();
+    s.db.failNext(1);
+    const opened = s.alerts.sync("ROOM0002");
+    await until(() => s.first.raw.storage() === "loading");
+    prompt.release();
+    await tick();
+    reopen();
+    assert.deepEqual(await tapped, { kind: "on" });
+    assert.deepEqual(await opened, { kind: "synced" });
+    assert.equal(s.page.on, true);
+    assert.equal(s.db.now().switch?.done, true);
+    assert.deepEqual(s.endpoints(), { ROOM0001: E1 });
+    // The next room open keeps the tap's subscription and stores its own row.
+    await s.alerts.sync("ROOM0002");
+    assert.equal(s.browser.sub?.endpoint, E1);
+    assert.deepEqual(s.endpoints(), { ROOM0001: E1, ROOM0002: E1 });
+  });
+
+  test("a tap off whose call takes the lock while its store opens again after a lost connection waits for it and sends its DELETE at once", async () => {
+    const s = setup({ locks: true });
+    await s.alerts.turnOn("ROOM0001", "player");
+    // A drop at a page load holds the lock while the browser looks up the worker.
+    const lookup = held();
+    s.browser.holdRegistration = lookup.promise;
+    const dropping = s.alerts.dropIfOff();
+    const tapped = s.alerts.turnOff("ROOM0001", "player");
+    await until(() => s.db.now().switch?.on === false);
+    const reopen = s.db.holdOpens();
+    s.db.failNext(1);
+    const opened = s.alerts.sync("ROOM0002");
+    await until(() => s.first.raw.storage() === "loading");
+    lookup.release();
+    await dropping;
+    await tick();
+    reopen();
+    assert.deepEqual(await tapped, { kind: "off" });
+    await opened;
+    assert.equal(s.browser.sub, null);
+    assert.deepEqual(
+      s.server.deletes.map((d) => [d.roomId, d.result]),
+      [["ROOM0001", "removed"]],
+    );
+    assert.deepEqual(s.endpoints(), {});
+  });
+
+  test("a page whose store is still at its first open holds no other tab's tap behind the lock", async () => {
+    const s = setup({ locks: true });
+    await s.ready;
+    const opening = held();
+    // A call that waited on this open would hold the lock until it timed out and failed.
+    const b = s.tab({ opened: opening.promise, openTimeoutMs: 5_000 });
+    // A page load's drop and a follow of another tab's change take the lock before the page's store has opened.
+    const dropping = b.raw.dropIfOff();
+    const following = b.raw.reconcile();
+    assert.deepEqual(await s.alerts.turnOn("ROOM0001", "player"), { kind: "on" });
+    assert.deepEqual(await dropping, { kind: "synced" });
+    assert.deepEqual(await following, { kind: "synced" });
+    assert.equal(b.raw.storage(), "loading");
+    opening.release();
+    assert.equal(await b.store.settled(), "ready");
+    await until(() => b.page.on === true);
+  });
+
   test("a Leave committed in one tab while another tab still loads that room's page ends with the room listed only because that page shows it, and unlisted with nothing written by a page that no longer shows it (TURNALERTB-SOL-14, D-261129-454)", async () => {
     for (const shows of [true, false]) {
       const s = setup({ locks: true });

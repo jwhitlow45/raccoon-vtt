@@ -31,6 +31,8 @@ export type SharedStore = {
   /** Every transaction aborts and every open errors until `heal()`, as a browser whose storage stopped answering. */
   breakAll(): void;
   heal(): void;
+  /** Every open begun from now waits until the returned function is called, as an open that takes its time after a lost connection. */
+  holdOpens(): () => void;
 };
 
 type Life = { closed: boolean };
@@ -47,6 +49,8 @@ export function sharedStore(step: () => Promise<void> = () => Promise.resolve())
   let failing = 0;
   let skipping = 0;
   let broken = false;
+  /** What opens begun now wait for, from `holdOpens`. */
+  let opening: Promise<void> | null = null;
   let running = false;
   const pump = async () => {
     if (running) return;
@@ -132,7 +136,9 @@ export function sharedStore(step: () => Promise<void> = () => Promise.resolve())
   const factory = (life: Life, blocked: boolean, opened: Promise<void>): IDBFactory => {
     const open = () => {
       const req = { result: null as unknown, error: null as unknown, onupgradeneeded: null as Handler, onsuccess: null as Handler, onerror: null as Handler, onblocked: null as Handler };
-      void opened.then(() => {
+      // Only a held open takes the extra step, so every other open answers at the same point as before, and recorded runs replay alike.
+      const hold = opening;
+      void (hold ? opened.then(() => hold) : opened).then(() => {
         if (life.closed) return;
         if (blocked || broken) {
           req.error = new DOMException("The operation failed for reasons unrelated to the database itself", "UnknownError");
@@ -177,6 +183,14 @@ export function sharedStore(step: () => Promise<void> = () => Promise.resolve())
     },
     heal() {
       broken = false;
+    },
+    holdOpens() {
+      let release!: () => void;
+      opening = new Promise<void>((resolve) => (release = resolve));
+      return () => {
+        opening = null;
+        release();
+      };
     },
   };
 }
