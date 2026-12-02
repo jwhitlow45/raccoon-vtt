@@ -3041,4 +3041,29 @@ describe("raccoon-vtt dice", { timeout: 300_000 }, () => {
       await page.close();
     }
   });
+  test("fu72-1. a public roll for a hidden creature reaches no player, and the DM's Recent rolls marks it Hidden from players, centered at phone and desktop width (LP72-ROLL-1)", async () => {
+    const sceneId = dmSocket.state!.meta.playerSceneId!;
+    const id = uuidv7();
+    await ops!.send({ t: "token.create", token: { id, sceneId, kind: "monster", name: "Fu72 lurker", size: "medium", x: 2, y: 2, visibility: "dm", disposition: "hostile", actor: { inline: { ...THORN_ACTOR, srdId: "goblin-warrior" } } } });
+    const tag = uuidv7();
+    await ops!.send({ t: "dice.roll", tag, to: "all", rolls: [{ formula: "1d20+2", label: "Fu72 Dexterity save", creature: { tokenId: id } }] });
+    await waitFor("the DM's line", () => diceLines(dmSocket.state?.log).find((l) => l.data.tag === tag) ?? null);
+    assert.equal(diceLines(playerSocket.state?.log).some((l) => l.data.tag === tag), false, "no player got the roll");
+    const original = dm.viewportSize()!;
+    try {
+      for (const size of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+        await dm.setViewportSize(size);
+        await openSideTab(dm, "Dice");
+        const row = dm.locator("[data-roll-row]").filter({ hasText: "Fu72 Dexterity save" });
+        await row.waitFor();
+        const mark = row.getByText("Hidden from players", { exact: true });
+        await mark.waitFor();
+        assert.equal(await mark.count(), 1);
+        assert.deepEqual(alignmentLines(await measureAlignment(row), `fu72-1 ${size.width}x${size.height}`), [], "the row is aligned");
+        await shots.take(dm, `fu72-1-hidden-roll-${size.width}`);
+      }
+    } finally {
+      await dm.setViewportSize(original);
+    }
+  });
 });
