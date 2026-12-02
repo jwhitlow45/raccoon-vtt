@@ -1491,13 +1491,19 @@ export class RoomActor {
 
   /** A DM's op as the room names its things now, through the ids its load gave anew (#renamed) while they last. */
   #named(conn: Connection, raw: unknown): unknown {
+    const renamed = this.#renamesFor(conn);
+    return renamed === null ? raw : renamedOp(raw, renamed);
+  }
+
+  /** The ids this load gave anew, by their old ones, as far as a connection reads through them: a DM's, while they last (#renamed). */
+  #renamesFor(conn: Connection): ReadonlyMap<string, string> | null {
     const renamed = this.#renamed;
-    if (renamed === null || conn.role !== "dm" || conn.previewBy !== null) return raw;
+    if (renamed === null || conn.role !== "dm" || conn.previewBy !== null) return null;
     if (this.#opts.now() > renamed.until) {
       this.#renamed = null;
-      return raw;
+      return null;
     }
-    return renamedOp(raw, renamed.ids);
+    return renamed.ids;
   }
 
   /**
@@ -2373,7 +2379,7 @@ export class RoomActor {
    * the ask's arrival, and the device's old socket still open, since an op
    * from a closed socket is dropped and one from an open socket may still
    * come. A failed read answers `pending` too. Only the sender's own ids and
-   * rows are read.
+   * rows are read, and a DM's ask reads an id the load gave anew as held.
    */
   #processIds(cmd: Extract<Command, { t: "ids" }>): void {
     const conn = cmd.conn;
@@ -2392,8 +2398,14 @@ export class RoomActor {
   /** An `ids` ask's answer, read once its batch committed (#processIds). */
   #answerIds(conn: Connection, ask: { k: number; memberId: string; ids: string[] }): void {
     const pending = () => conn.send({ t: "ids", k: ask.k, held: [], notHeld: [], pending: ask.ids });
+    // A DM's old id the load gave anew was in the room, so it landed, whether or not its row has expired since: the
+    // resend of its create would otherwise be read through the same map (#named) and make a second copy.
+    const renamed = this.#renamesFor(conn);
     heldIds(this.#pool, this.roomId, ask.memberId, ask.ids).then(
-      (held) => conn.send({ t: "ids", k: ask.k, held: ask.ids.filter((id) => held.has(id)), notHeld: ask.ids.filter((id) => !held.has(id)), pending: [] }),
+      (rows) => {
+        const held = (id: string) => rows.has(id) || renamed?.has(id) === true;
+        conn.send({ t: "ids", k: ask.k, held: ask.ids.filter(held), notHeld: ask.ids.filter((id) => !held(id)), pending: [] });
+      },
       (err: unknown) => {
         this.#log.warn({ err, roomId: this.roomId }, "ids ask failed, answered pending");
         pending();
