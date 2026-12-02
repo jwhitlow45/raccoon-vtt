@@ -4055,7 +4055,7 @@ function creatureReach(state: RoomState, data: { tokenId?: string; characterId?:
  * event about its token when it names one, and when marked `hidden`, an
  * initiative roll for a creature whose place in the order players did not
  * know then, only the creature's players (docs/design/design-v1-combat-flow.md
- * 11.3).
+ * 11.3). `unseen` changes no reach: such a roll reaches no one already, since nobody plays its creature and no sight holder saw it.
  */
 function diceRollReach(state: RoomState, roll: DiceRoll): Reach {
   // A Hit Point Die's roll tells the heal's size, so only the character's own players read it (docs/design/design-v1-slots.md 7).
@@ -4474,8 +4474,8 @@ function projectDiceCtx(ctx: Ctx, data: Extract<LogEvent, { type: "dice" }>): Lo
   const rolls = keptRolls(ctx, data).map((i): DiceRoll => {
     const roll = data.rolls[i]!;
     // The mark is the DM's, so the DM's log alone says the roll was kept from players, and so is a roll's list of who saw it (6.5).
-    if (!roll.hidden && roll.seenBy === undefined) return roll;
-    const { hidden: _hidden, seenBy, ...rest } = roll;
+    if (!roll.hidden && !roll.unseen && roll.seenBy === undefined) return roll;
+    const { hidden: _hidden, unseen: _unseen, seenBy, ...rest } = roll;
     return seenBy?.includes(ctx.viewer.memberId) ? { ...rest, seen: true } : rest;
   });
   if (rolls.length === 0) return null;

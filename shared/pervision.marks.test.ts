@@ -155,6 +155,8 @@ describe("what the marks reach (6.5, security rules 3 and 4)", () => {
     const copy = (id: string) => log.find((l) => l.data?.type === "dice" && l.to?.[0] === id)!.data as Extract<LogEvent, { type: "dice" }>;
     assert.deepEqual(copy("p1").rolls.map((r) => [r.tokenId, r.seen]), [["gob", true], ["ogre", true]]);
     assert.deepEqual(copy("p2").rolls.map((r) => r.tokenId), ["ogre"], "Bree's player gets only the roll she saw");
+    const dmRolls = (log.find((l) => l.data?.type === "dice" && l.to === undefined)!.data as Extract<LogEvent, { type: "dice" }>).rolls;
+    assert.deepEqual(dmRolls.map((r) => r.unseen ?? r.hidden), [undefined, undefined], "a roll a player saw carries no mark of being kept");
     const reach = lineReach(s, { kind: "event", data: { type: "dice", by: "dm1", to: "all", rolls: [{ ...results[0]!, tokenId: "gob", seenBy: ["p1"] }] } });
     assert.equal(reach.audience, "party");
     assert.deepEqual(reach.audience === "party" ? reach.views.map(([id]) => id) : [], ["p1"]);

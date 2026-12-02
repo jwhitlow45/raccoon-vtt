@@ -12,7 +12,7 @@ import { ownEntry } from "./records.ts";
  * no old ops at all. The op pipeline is here for the crash case.
  */
 export const SNAPSHOT_VERSION = 53;
-export const OP_VERSION = 70;
+export const OP_VERSION = 71;
 
 export type MigrationStep = {
   from: number;
@@ -1626,6 +1626,16 @@ export const opMigrations: MigrationStep[] = [
     to: 70,
     apply: (op) => op,
   },
+  {
+    // An open roll no player could see is written `unseen` (KEPT_ROLL_OP_VERSION), so the DM's Recent rolls and Log
+    // mark it from what was written, not from the scene as it is later. No op changes shape, so the step is the
+    // identity, and ops stored before replay as they ran, their rolls unmarked.
+    // Deploy: back up the database just before, and reload DM pages first, then every other open page. Rollback needs
+    // the backup for any room with changes at this version after its last snapshot, which an older build refuses.
+    from: 70,
+    to: 71,
+    apply: (op) => op,
+  },
 ];
 
 /**
@@ -2892,3 +2902,20 @@ export const OPPORTUNITY_OP_VERSION = 70;
 
 /** The room format of Opportunity Attack notices: the settings' `opportunityNotices` is new and optional, so a v52 room is a v53 room as it is. */
 export const OPPORTUNITY_SNAPSHOT_VERSION = 53;
+
+/**
+ * The op version of the mark on an open roll no player could see
+ * (docs/design/design-v1-combat-flow.md 11.4): the roll is written
+ * `unseen`, a field of its own, since `hidden` means a hidden initiative and an older build repeats such a roll as one.
+ * An identity step.
+ */
+export const KEPT_ROLL_OP_VERSION = 71;
+
+/**
+ * Whether a roll for a creature that reached no player is written `unseen`.
+ * Ops stored before version 71 wrote none, so they replay unmarked. Live ops
+ * carry no stored version and take today's rule.
+ */
+export function keptRollsMarked(opVersion: number | undefined): boolean {
+  return !(opVersion !== undefined && opVersion < KEPT_ROLL_OP_VERSION);
+}

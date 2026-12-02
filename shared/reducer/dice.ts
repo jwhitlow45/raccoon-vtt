@@ -1,9 +1,10 @@
 import { naturalOf } from "../dice/roll.ts";
 import { startsSecret } from "../dice/secret.ts";
-import { healRevivesDead, usesStamped } from "../migrate.ts";
+import { healRevivesDead, keptRollsMarked, usesStamped } from "../migrate.ts";
 import type { DiceRoll, LogEvent } from "../model.ts";
 import { ANSWERED_MEANWHILE, SETTLED_MEANWHILE } from "../permissions.ts";
-import { initiativeHidden, seenMark } from "../project.ts";
+import { playersToken } from "../players.ts";
+import { initiativeHidden, perPlayerScene, seenMark } from "../project.ts";
 import type { ActorTarget, OpOf } from "../protocol.ts";
 import { applyDeathSaves, applyHeal } from "../rules/hp.ts";
 import { resultOf } from "../rules/rolls.ts";
@@ -11,7 +12,7 @@ import { hpRevertOf } from "./hpUndo.ts";
 import { answerOf, creatureOf, creatureRef, sameCreature, writeTarget } from "./rolls.ts";
 import { gone, invalid, type Tx } from "./tx.ts";
 import { checkPrompt, markOf, NO_SLOTS_HERE, rechargeLabel, spendDie, stamped, withSettled, withUses } from "./uses.ts";
-import { keys } from "../keys.ts";
+import { keys, sightOf } from "../keys.ts";
 import { ownEntry } from "../records.ts";
 
 /**
@@ -68,6 +69,18 @@ function rollCreature(tx: Tx, creature: ActorTarget): Pick<DiceRoll, "tokenId" |
 }
 
 /**
+ * An open roll no player could read, when no player plays its creature either (players.ts playersToken, so a DM's or a
+ * co-DM's creature counts), is marked `unseen` when it is written. A player's own creature keeps its roll unmarked: the
+ * mark is bytes in the line that its player's copy lacks, which the player's op may not add (server/rooms/sizeGuard.ts).
+ * No device predicts a roll (shared/reads.ts). The guard keeps a projected state, which holds no seenBy list, from stamping one.
+ */
+function reachedNoPlayer(tx: Tx, roll: DiceRoll): boolean {
+  const token = tx.token(roll.tokenId!);
+  if (roll.seen || roll.seenBy?.length || playersToken(tx.state, token)) return false;
+  return !(perPlayerScene(ownEntry(tx.state.scenes, token.sceneId)) && sightOf(tx.state) !== undefined);
+}
+
+/**
  * A free roll: one `dice` line with each roll's result, its label, its
  * creature, its critical range and a creature's save, and a creature's
  * initiative marked as the DM's while players may not know its place in
@@ -84,6 +97,7 @@ function diceLine(tx: Tx, op: Sys, asked: Asked<"dice.roll">): void {
       out.initiative = true;
       if (initiativeHidden(tx.state, roll.creature)) out.hidden = true;
     }
+    if (out.hidden === undefined && asked.to === "all" && out.tokenId !== undefined && keptRollsMarked(tx.env.opVersion) && reachedNoPlayer(tx, out)) out.unseen = true;
     if (roll.save !== undefined && roll.creature) out.save = roll.save;
     // A damage roll's type as its roller asked it, which an HP entry filled from the roll sends on (docs/design/design-v1-combat-controls.md 3.4).
     if (roll.type !== undefined) out.type = roll.type;

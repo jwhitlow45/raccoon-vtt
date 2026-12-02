@@ -1,7 +1,7 @@
 import { pointerWords } from "../../lib/pointerWords.ts";
 import { Fragment, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { naturalOf, rolledTerms } from "#shared/dice/roll.ts";
-import { creatureName, describeEvent, diceText, keptFrom, labelText, memberName, rolledFormula, type LogNames } from "#shared/logText.ts";
+import { creatureName, describeEvent, diceText, keptWords, labelText, memberName, rolledFormula, type LogNames } from "#shared/logText.ts";
 import type { DiceResult, DiceRoll, LogEntry } from "#shared/model.ts";
 import type { DiceRollInput } from "#shared/protocol.ts";
 import { Button } from "../../components/Button.tsx";
@@ -212,10 +212,10 @@ function RollLine(props: { roll: DiceRoll; row: { dc?: number; ac?: number }; na
             {/* Cancellation stays readable without widening the dice line. */}
             {roll.cancelled ? <span style={visuallyHidden}>{effectiveRollMode(roll)}</span> : null}
           </span>
-          {/* Only the DM's copy keeps the mark of an initiative roll kept from players (docs/design/design-v1-combat-flow.md 11.3). */}
-          {roll.hidden ? (
+          {/* Only the DM's copy keeps the mark of a roll kept from players: an initiative roll (docs/design/design-v1-combat-flow.md 11.3) or an open roll no player could read (11.4). */}
+          {roll.hidden || roll.unseen ? (
             <span style={{ fontSize: theme.font.small, fontWeight: theme.weight.strong, color: theme.color.textMuted }}>
-              Hidden from {keptFrom(roll, props.names)}
+              Hidden from {keptWords(roll, props.names)}
             </span>
           ) : null}
           {verdict ? (

@@ -15,6 +15,8 @@ import {
   MODELS_OP_VERSION,
   MODELS_SNAPSHOT_VERSION,
   OPPORTUNITY_OP_VERSION,
+  KEPT_ROLL_OP_VERSION,
+  keptRollsMarked,
   OPPORTUNITY_SNAPSHOT_VERSION,
   usesStamped,
   edgePinches,
@@ -2403,7 +2405,7 @@ describe("op version 70 and snapshot 53, Opportunity Attack notices (docs/design
 
   test("are identity steps at 70 and 53", () => {
     assert.equal(OPPORTUNITY_OP_VERSION, 70);
-    assert.equal(OP_VERSION, OPPORTUNITY_OP_VERSION);
+    assert.ok(OP_VERSION >= OPPORTUNITY_OP_VERSION);
     assert.equal(OPPORTUNITY_SNAPSHOT_VERSION, 53);
     assert.equal(SNAPSHOT_VERSION, OPPORTUNITY_SNAPSHOT_VERSION);
     for (const op of [update, named, restore]) {
@@ -2420,5 +2422,27 @@ describe("op version 70 and snapshot 53, Opportunity Attack notices (docs/design
   test("a build at 69 refuses an op from this one by number, and a build at 52 a v53 snapshot", () => {
     assert.throws(() => runMigrations(update, 70, 69, opMigrations), /cannot migrate from version 70 down to 69/);
     assert.throws(() => runMigrations(room(), 53, 52, snapshotMigrations), /down/);
+  });
+});
+
+describe("op version 71, an open roll no player could see is written hidden (KEPT_ROLL_OP_VERSION)", () => {
+  const dice = { t: "dice.roll", tag: "0192f0a8-6c1e-7a4b-9c3d-2e1f0a9b8c7d", to: "all", rolls: [{ formula: "1d20" }] };
+
+  test("is an identity step at 71, with the snapshot format unchanged", () => {
+    assert.equal(KEPT_ROLL_OP_VERSION, 71);
+    assert.equal(OP_VERSION, KEPT_ROLL_OP_VERSION);
+    assert.equal(SNAPSHOT_VERSION, 53);
+    assert.equal(runMigrations(dice, 70, 71, opMigrations), dice);
+    assert.equal(migrateOp(dice, 70), dice);
+  });
+
+  test("only ops at 71 and live ops write the mark", () => {
+    assert.equal(keptRollsMarked(70), false);
+    assert.equal(keptRollsMarked(71), true);
+    assert.equal(keptRollsMarked(undefined), true);
+  });
+
+  test("a build at 70 refuses an op from this one by number", () => {
+    assert.throws(() => runMigrations(dice, 71, 70, opMigrations), /cannot migrate from version 71 down to 70/);
   });
 });

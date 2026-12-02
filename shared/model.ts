@@ -3293,11 +3293,14 @@ export type ClockLogEvent = {
  * roller asked it (docs/design/design-v1-combat-controls.md 3.4), since a label is
  * cut to fit or typed by hand and so names no type for certain. `seenBy`
  * is the token's list on a per-player scene, as other token events carry it.
+ * `unseen` marks an open roll for a token that no player could read when it was written, which nobody plays and whose
+ * `seen` and `seenBy` named no one (docs/design/design-v1-combat-flow.md 11.4): the DM's Recent rolls and Log say it was
+ * hidden from players, and no player's copy keeps it.
  * `hitDie` marks a Short Rest's Hit Point Die roll (docs/design/design-v1-slots.md
  * 7), which reaches only the DM and the character's own players and is
  * never made again.
  */
-export type DiceRoll = DiceResult & { label?: string; tokenId?: TokenId; characterId?: CharacterId; seen?: true; seenBy?: MemberId[]; critOn?: 18 | 19 | 20; initiative?: true; save?: AbilityKey; hidden?: true; type?: DamageType; hitDie?: HitDieSize };
+export type DiceRoll = DiceResult & { label?: string; tokenId?: TokenId; characterId?: CharacterId; seen?: true; seenBy?: MemberId[]; critOn?: 18 | 19 | 20; initiative?: true; save?: AbilityKey; hidden?: true; unseen?: true; type?: DamageType; hitDie?: HitDieSize };
 
 export type LogEntry = {
   /** `"<seq>:<index>"`, so a replay can never insert the same entry twice. */

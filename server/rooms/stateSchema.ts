@@ -966,6 +966,7 @@ const logEvent = z.discriminatedUnion("type", [
           initiative: z.literal(true).optional(),
           save: z.enum(ABILITY_KEYS).optional(),
           hidden: z.literal(true).optional(),
+          unseen: z.literal(true).optional(),
           type: z.enum(DAMAGE_TYPES).optional(),
           hitDie: combatUseSchemas.hitDieSize.optional(),
         }),

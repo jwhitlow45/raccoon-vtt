@@ -3,7 +3,9 @@ import { describe, test } from "node:test";
 import { keys } from "./keys.ts";
 import type { DiceResult, LogEntry, LogEvent, RoomState, Viewer } from "./model.ts";
 import { dependents, projectEntity } from "./project.ts";
+import { diceLineText } from "./logText.ts";
 import type { Op, OpOf } from "./protocol.ts";
+import { applyOp } from "./reducer.ts";
 import { DM, P1, P2, apply, character, member, reveal, room, scene, token } from "./testutil.ts";
 
 /**
@@ -153,5 +155,122 @@ describe("who receives a dice line (docs/design/design-v1-dice.md 5.2)", () => {
     assert.ok(dependents(state, [keys.token("g3")]).includes(keys.log(entry.id)));
     assert.ok(dependents(state, [keys.character("bree")]).includes(keys.log(entry.id)));
     assert.ok(!dependents(state, [keys.token("g1")]).includes(keys.log(entry.id)));
+  });
+});
+
+describe("an open roll no player could see is written unseen (KEPT_ROLL_OP_VERSION)", () => {
+  const OPEN: Roll[] = [{ formula: "1d20+2", creature: { tokenId: "g4" } }];
+  const marked = (entry: LogEntry) => (entry.data?.type === "dice" ? entry.data.rolls.map((r) => r.unseen === true) : []);
+
+  test("the DM's line marks a roll for a hidden or unseen creature and leaves a seen one's alone", () => {
+    for (const id of ["g3", "g4"]) assert.deepEqual(marked(roll(DM, table(), "all", [{ formula: "1d20", creature: { tokenId: id } }]).entry), [true], id);
+    assert.deepEqual(marked(roll(DM, table(), "all", [{ formula: "1d20", creature: { tokenId: "g1" } }]).entry), [false]);
+    assert.deepEqual(marked(roll(DM, table(), "dm", OPEN).entry), [false], "a secret roll has its own mark");
+    assert.deepEqual(marked(roll(DM, table(), "all", [FREE]).entry), [false], "a roll with no creature has none");
+  });
+
+  test("the mark is written with the roll, so a later scene change leaves it as it was", () => {
+    const { state, entry } = roll(DM, table(), "all", OPEN);
+    for (const vision of [{ on: true, light: "bright" as const, perPlayer: true as const }, { on: false, light: "bright" as const }, undefined]) {
+      const changed = { ...state, scenes: { ...state.scenes, s1: { ...state.scenes.s1!, vision } } } as RoomState;
+      assert.deepEqual(marked(changed.log.find((l) => l.id === entry.id)!), [true]);
+    }
+    delete state.tokens.g4;
+    assert.deepEqual(marked(state.log.find((l) => l.id === entry.id)!), [true], "a deleted creature's roll keeps it");
+  });
+
+  test("players never receive the mark, and the owner of the creature still reads the roll", () => {
+    const { state, entry } = roll(DM, table(), "all", [{ formula: "1d20", creature: { tokenId: "g1" } }, ...OPEN]);
+    assert.equal(JSON.stringify(seen(state, entry, P1)).match(/hidden|unseen/) !== null, false);
+    assert.equal(JSON.stringify(seen(state, entry, P2)).match(/hidden|unseen/) !== null, false);
+    const lent = table();
+    lent.tokens.g4 = { ...lent.tokens.g4!, ownerIds: ["p2"] };
+    const own = roll(DM, lent, "all", OPEN);
+    assert.deepEqual(marked(own.entry), [false], "a creature someone plays keeps its roll unmarked, since it reaches its player");
+    // Who reads it does not change with the mark: the same roll written at version 70 reaches the same players.
+    const op: Op = { t: "sys.dice", asked: { t: "dice.roll", tag: TAG, to: "all", rolls: OPEN }, batch: BATCH, results: [{ formula: "1d20+2", faces: [11], total: 13 }] };
+    const before = applyOp(lent, op, DM, { seq: 1, at: "2026-10-17T20:00:00.000Z", opVersion: 70 });
+    assert.ok(before.ok);
+    for (const v of [P1, P2]) {
+      assert.deepEqual(seen(own.state, own.entry, v), seen(before.state, before.state.log.at(-1)!, v), v.memberId);
+      assert.equal(JSON.stringify(seen(own.state, own.entry, v)).match(/hidden|unseen/) !== null, false);
+    }
+  });
+
+  test("ops stored before version 71 replay unmarked", () => {
+    const op: Op = { t: "sys.dice", asked: { t: "dice.roll", tag: TAG, to: "all", rolls: OPEN }, batch: BATCH, results: [{ formula: "1d20+2", faces: [11], total: 13 }] };
+    const old = applyOp(table(), op, DM, { seq: 1, at: "2026-10-17T20:00:00.000Z", opVersion: 70 });
+    assert.ok(old.ok);
+    assert.deepEqual(marked(old.state.log.at(-1)!), [false]);
+    const now = applyOp(table(), op, DM, { seq: 1, at: "2026-10-17T20:00:00.000Z", opVersion: 71 });
+    assert.ok(now.ok);
+    assert.deepEqual(marked(now.state.log.at(-1)!), [true]);
+  });
+
+  test("showing the creature later does not make the roll readable, as before the mark", () => {
+    const op: Op = { t: "sys.dice", asked: { t: "dice.roll", tag: TAG, to: "all", rolls: OPEN }, batch: BATCH, results: [{ formula: "1d20+2", faces: [11], total: 13 }] };
+    const at = (opVersion: number) => {
+      const out = applyOp(table(), op, DM, { seq: 1, at: "2026-10-17T20:00:00.000Z", opVersion });
+      assert.ok(out.ok);
+      out.state.tokens.g4 = { ...out.state.tokens.g4!, visibility: "all" };
+      return out.state;
+    };
+    for (const v of [70, 71]) {
+      const state = at(v);
+      for (const viewer of [P1, P2]) assert.equal(seen(state, state.log.at(-1)!, viewer), null, `v${v} ${viewer.memberId}`);
+    }
+  });
+
+  test("a projected state, which holds no list of who saw, never stamps a roll, where the server does", () => {
+    const state = table();
+    state.scenes.s1 = { ...state.scenes.s1!, vision: { on: true, light: "bright", perPlayer: true } };
+    const op: Op = { t: "sys.dice", asked: { t: "dice.roll", tag: TAG, to: "all", rolls: OPEN }, batch: BATCH, results: [{ formula: "1d20+2", faces: [11], total: 13 }] };
+    const device = { ...state, sight: {} } as RoomState;
+    const predicted = applyOp(device, op, DM, { seq: 1, at: "2026-10-17T20:00:00.000Z" });
+    assert.ok(predicted.ok);
+    assert.deepEqual(marked(predicted.state.log.at(-1)!), [false]);
+    const served = applyOp(state, op, DM, { seq: 1, at: "2026-10-17T20:00:00.000Z" });
+    assert.ok(served.ok);
+    assert.deepEqual(marked(served.state.log.at(-1)!), [true], "nobody holds sight of it, so the server marks it");
+  });
+
+  test("a creature only a DM plays is stamped, a promoted co-DM's too, and a player's is not", () => {
+    for (const owner of ["dm2", "dm1"]) {
+      const state = table();
+      state.tokens.g4 = { ...state.tokens.g4!, ownerIds: [owner] };
+      assert.deepEqual(marked(roll(DM, state, "all", OPEN).entry), [true], owner);
+    }
+    const promoted = table();
+    promoted.members.p2 = { ...promoted.members.p2!, kind: "dm" };
+    promoted.tokens.g4 = { ...promoted.tokens.g4!, ownerIds: ["p2"] };
+    assert.deepEqual(marked(roll(DM, promoted, "all", OPEN).entry), [true], "a player made co-DM");
+    const lent = table();
+    lent.tokens.g4 = { ...lent.tokens.g4!, ownerIds: ["p2"] };
+    assert.deepEqual(marked(roll(DM, lent, "all", OPEN).entry), [false]);
+  });
+
+  test("lending the creature afterward changes neither the mark nor its words, and the new owner still cannot read the line", () => {
+    const { state, entry } = roll(DM, table(), "all", OPEN);
+    state.tokens.g4 = { ...state.tokens.g4!, ownerIds: ["p2"] };
+    const line = state.log.find((l) => l.id === entry.id)!;
+    assert.deepEqual(marked(line), [true]);
+    const names = { members: state.members, tokens: state.tokens, characters: state.characters, handouts: state.handouts, encounter: state.encounter };
+    assert.match(diceLineText(line.data as Extract<LogEvent, { type: "dice" }>, names), /hidden from players\)/);
+    assert.equal(seen(state, line, P2), null);
+  });
+
+  test("the Log text says hidden from players for an unseen roll", () => {
+    const { state, entry } = roll(DM, table(), "all", OPEN);
+    const names = { members: state.members, tokens: state.tokens, characters: state.characters, handouts: state.handouts, encounter: state.encounter };
+    assert.match(diceLineText(entry.data as Extract<LogEvent, { type: "dice" }>, names), /\(hidden from players\)\.$/);
+  });
+
+  test("a copy for a player never carries the mark, even on a line a player reads", () => {
+    const state = table();
+    const entry: LogEntry = { id: "900:0", at: "2026-10-17T20:00:00.000Z", kind: "event", data: { type: "dice", by: "dm1", to: "all", rolls: [{ formula: "1d20", faces: [4], total: 4, tokenId: "g1", seen: true, unseen: true }] } };
+    state.log = [entry];
+    const copy = seen(state, entry, P1);
+    assert.equal(copy?.rolls.length, 1, "the player reads the roll");
+    assert.equal(JSON.stringify(copy).includes("unseen"), false);
   });
 });

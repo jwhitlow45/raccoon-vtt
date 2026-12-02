@@ -287,6 +287,16 @@ export function keptFrom(roll: Pick<DiceRoll, "tokenId" | "characterId">, names:
 }
 
 /**
+ * Whom a roll was kept from, as the DM's line says it: an initiative roll by its creature's players now (keptFrom), an
+ * `unseen` roll always "players", since its words are fixed when it is written and nobody played its creature then.
+ * Null for a roll nothing was kept from.
+ */
+export function keptWords(roll: Pick<DiceRoll, "tokenId" | "characterId" | "hidden" | "unseen">, names: LogNames): "players" | "other players" | null {
+  if (roll.hidden) return keptFrom(roll, names);
+  return roll.unseen ? "players" : null;
+}
+
+/**
  * A `dice` line (5.5): "Bree rolled Longsword: 2d6+3 (4, 6) = 13.", for a
  * creature "Bree rolled for Thorn, Stealth: ...", several rolls one line
  * each under "Mara rolled 6 times:", and the bare line of someone else's
@@ -297,10 +307,10 @@ export function diceLineText(data: DiceEvent, names: LogNames): string {
   if (data.rolls.length === 0) return `${who} rolled in secret.`;
   const secret = data.to === "dm" ? " (secret)" : "";
   const one = (roll: DiceRoll) => `${rollSubject(roll, names)}${diceText(roll)}${rollVerdict(roll, data)}`;
-  // Only the DM's copy keeps the mark of an initiative roll kept from players (docs/design/design-v1-combat-flow.md 11.3).
-  const kept = (roll: DiceRoll) => (roll.hidden ? ` (hidden from ${keptFrom(roll, names)})` : "");
+  // Only the DM's copy keeps the mark of a roll kept from players: an initiative roll (docs/design/design-v1-combat-flow.md 11.3) or an open roll no player could read (11.4).
+  const kept = (roll: DiceRoll) => (keptWords(roll, names) ? ` (hidden from ${keptWords(roll, names)})` : "");
   const only = data.rolls.length === 1 ? data.rolls[0]! : null;
-  if (only) return `${who} rolled ${one(only)}${only.hidden ? ` (${data.to === "dm" ? "secret, " : ""}hidden from ${keptFrom(only, names)})` : secret}.`;
+  if (only) return `${who} rolled ${one(only)}${keptWords(only, names) ? ` (${data.to === "dm" ? "secret, " : ""}hidden from ${keptWords(only, names)})` : secret}.`;
   return [`${who} rolled ${data.rolls.length} times${secret}:`, ...data.rolls.map((roll) => `${one(roll)}${kept(roll)}.`)].join("\n");
 }
 

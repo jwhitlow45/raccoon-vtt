@@ -5,11 +5,11 @@ import { createStore } from "zustand/vanilla";
 import type { LogNames } from "#shared/logText.ts";
 import type { DiceRoll, LogEntry, LogEvent, RoomState, Viewer } from "#shared/model.ts";
 import { projectState } from "#shared/project.ts";
-import { character, member, P1, room, token } from "#shared/testutil.ts";
+import { character, DM, member, P1, room, token } from "#shared/testutil.ts";
 import { memberInk } from "../../lib/accent.ts";
 import { theme } from "../../lib/theme.ts";
 import { diceFoldsSlot } from "./diceFolds.ts";
-import { recentRolls } from "./logic.ts";
+import { againInput, recentRolls } from "./logic.ts";
 
 /*
  * Recent rolls as a fold of the Dice panel (docs/design/design-v1-dice-pass.md 6.1
@@ -256,4 +256,25 @@ test("plain and cancelled d20 rows keep the same visible words without another m
   const cancelled = draw({ ...LONGSWORD, cancelled: true });
   assert.equal(words(cancelled), words(plain), "cancellation adds no words that can wrap into another line");
   assert.match(cancelled, /<span style="position:absolute;[^"]*">Normal: Advantage and Disadvantage cancelled<\/span>/);
+});
+
+describe("an open roll no player could see (LP72-ROLL-1)", () => {
+  const GOBLIN: DiceRoll = { ...FREE, label: "Dexterity save", tokenId: "gob", unseen: true };
+  const line = (roll: DiceRoll) => [entry({ type: "dice", by: "dm1", to: "all", rolls: [roll] })];
+  const marks = (html: string) => html.match(/Hidden from players/g)?.length ?? 0;
+
+  test("the DM's Recent rolls says Hidden from players from the roll's own mark, as for an Initiative roll kept back", () => {
+    assert.equal(marks(render(line(GOBLIN), { viewer: DM })), 1);
+    assert.equal(marks(render(line({ ...GOBLIN, unseen: undefined, initiative: true, hidden: true }), { viewer: DM })), 1);
+  });
+
+  test("a roll stored without the mark shows none, and a player's list never does", () => {
+    const { unseen: _unseen, ...plain } = GOBLIN;
+    assert.equal(marks(render(line(plain), { viewer: DM })), 0);
+    assert.equal(marks(render(line(GOBLIN), { viewer: P1 })), 0);
+  });
+
+  test("a deleted token's roll keeps its mark", () => {
+    assert.equal(marks(render(line({ ...GOBLIN, tokenId: "gone" }), { viewer: DM })), 1);
+  });
 });
