@@ -868,6 +868,18 @@ export function createTurnAlerts(deps: TurnAlertsDeps): TurnAlerts {
    * stops the call, and the next one tries again.
    */
   async function revokeUnknown(): Promise<void> {
+    /*
+     * A store that opens again after a lost connection as the call takes the
+     * lock is the store the call begins on, so the call waits for it. Begun
+     * on no store, a call writes nothing, and a turning on that read the
+     * store once it opened would subscribe, stop at its first write as if
+     * the browser had replaced the store, and leave its tap to be ended as
+     * abandoned. The open is bounded by the store's timeout. The page's first
+     * open is not waited for, so a page still loading holds no other tab's
+     * call: no tap is taken until it is ready, and the page reads the store
+     * once it is.
+     */
+    if (store.status() === "loading" && readOnce) await store.settled();
     if (store.status() !== "ready") return;
     const s = await store.read();
     callStore = s.id;
