@@ -1373,6 +1373,54 @@ describe("dungeon generator", { concurrency: false }, () => {
     }
   });
 
+  /*
+   * DMFIX-1: past what fits, the rows' words count the rooms the dungeon on
+   * screen has, as the foot does, not the Rooms asked. Medium asked for its
+   * cap of 27 fits fewer, as its fit line says.
+   */
+  test("DMFIX-1. with fewer rooms fitting than asked, Monsters, Heights and Lit rooms count the rooms the foot counts", async () => {
+    await ops.send({ t: "character.update", characterId: run.thornChar, patch: { level: 3 } });
+    await waitFor("Thorn at level 3", () => (state(dmSocket)?.characters[run.thornChar]?.level === 3 ? true : null));
+    try {
+      const form = await newSceneForm(await scenesPanel(dm));
+      if ((await form.getByRole("button", { name: "Generate a dungeon", exact: true }).count()) === 0) await form.getByRole("radio", { name: "Builder", exact: true }).click();
+      await form.getByRole("radiogroup", { name: "Grid", exact: true }).getByRole("radio", { name: "Squares", exact: true }).check();
+      const dialog = await openDialog(dm);
+      await dialog.getByRole("radio", { name: "Medium", exact: true }).check();
+      const rooms = dialog.getByRole("textbox", { name: "Rooms", exact: true });
+      const was = await rooms.inputValue();
+      await rooms.fill("27");
+      await rooms.press("Enter");
+      await mark(dialog, "Heights", "Some").click();
+      await mark(dialog, "Lit rooms", "Few").click();
+      await (await seedField(dialog)).fill(SEED);
+      await mark(dialog, "Monsters", "Half").click();
+      const fit = dialog.getByText(/^Fit \d+ of 27 rooms\./);
+      // The foot and the fit line of one dungeon: the stocked one Rooms 27 drew.
+      const made = await waitFor("the stocked dungeon's foot and fit line", async () => {
+        const line = await statusText(dialog);
+        const n = /^(\d+) rooms?\b/.exec(line)?.[1];
+        if (!n || !/monsters? in \d+ rooms?\.$/.test(line) || (await fit.count()) === 0) return null;
+        return (await fit.innerText()).startsWith(`Fit ${n} of 27 rooms.`) ? Number(n) : null;
+      }, 30_000);
+      assert.ok(made < 27, `fewer fit than asked: ${made}`);
+      const words = async (name: string) => (await dialog.getByRole("slider", { name, exact: true }).getAttribute("aria-valuetext")) ?? "";
+      assert.match(await words("Monsters"), new RegExp(`^About \\d+ rooms? of ${made} gets? monsters$`));
+      assert.match(await words("Heights"), new RegExp(`^About \\d+ rooms? of ${made} off flat ground$`));
+      assert.match(await words("Lit rooms"), new RegExp(`^About \\d+ of ${made} rooms lit$`));
+      assert.equal(await rooms.inputValue(), "27", "Rooms keeps the count asked");
+      await shots.take(dm, "DMFIX-1-made-count");
+      // Back to the choices the file found, so a step after this one opens on them.
+      await rooms.fill(was);
+      await rooms.press("Enter");
+      await mark(dialog, "Monsters", "None").click();
+      await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+      await dialog.waitFor({ state: "detached" });
+    } finally {
+      await ops.send({ t: "character.update", characterId: run.thornChar, patch: { level: null } });
+    }
+  });
+
   test("DG-10. no page logged an error", () => {
     assert.deepEqual(consoles.dm.errors, []);
     assert.deepEqual(consoles.pat.errors, []);
