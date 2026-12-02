@@ -2398,8 +2398,8 @@ export class RoomActor {
   /** An `ids` ask's answer, read once its batch committed (#processIds). */
   #answerIds(conn: Connection, ask: { k: number; memberId: string; ids: string[] }): void {
     const pending = () => conn.send({ t: "ids", k: ask.k, held: [], notHeld: [], pending: ask.ids });
-    // A DM's old id the load gave anew was in the room, so it landed, whether or not its row has expired since: the
-    // resend of its create would otherwise be read through the same map (#named) and make a second copy.
+    // A DM's old id the load gave anew was in the room, so it landed, whether or not its row has expired since. Read as
+    // not held, the device would make the create again under a fresh id (receiveIds remints), a second copy.
     const renamed = this.#renamesFor(conn);
     heldIds(this.#pool, this.roomId, ask.memberId, ask.ids).then(
       (rows) => {

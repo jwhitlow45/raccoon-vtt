@@ -11,8 +11,8 @@ import { startEngine, type Engine } from "./testing.ts";
  * A device's ids ask after the room's first load on this build gave ids anew
  * (reid.ts): a DM's old id reads as held through the rename map, as the DM's
  * ops read through it (actor.ts #named), even once its gate row expired. A
- * player's ask never reads the map, since nothing a player could name is
- * renamed.
+ * player's ask reads only their own rows. The map holds what no player's copy
+ * holds, so it never answers a player.
  */
 describe("an ids ask over ids a load gave anew", () => {
   let t: Engine;
@@ -37,7 +37,8 @@ describe("an ids ask over ids a load gave anew", () => {
     dm.close();
     await dm.waitClosed();
     await t.manager.unload(roomId);
-    // The row of an uncertain create expires 12 hours after it, as the load's rename map outlasts it.
+    // Staged: the row is gone, as it is 12 hours after the create while the rename map lasts 12 hours from the load.
+    // Narrow in play, since a pending op older than 12 hours is dropped at hello and a create settles within 2 minutes.
     assert.equal((await t.pool.query("delete from room_ids where room_id = $1 and id = $2", [roomId, old])).rowCount, 1);
     await t.pool.query("update room_snapshots set schema_version = $2 where room_id = $1", [roomId, SEALED_IDS_SNAPSHOT_VERSION - 1]);
     const actor = await t.manager.acquire(roomId);
