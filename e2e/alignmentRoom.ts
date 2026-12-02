@@ -2271,7 +2271,7 @@ async function patDiceScreens(sweep: Sweep, page: Page): Promise<void> {
     await bonus.fill(before);
     await tabs.getByRole("tab", { name: "Wolf", exact: true }).click();
     await host.getByRole("region", { name: "Rolls for Wolf" }).waitFor();
-    await host.getByRole("button", { name: /^Bite/ }).first().waitFor();
+    await host.getByRole("button", { name: /^(Attack[^,]*|Damage), Bite/ }).first().waitFor();
     await unfoldAll(host.locator("[data-roll-options]"));
     await sweep.measure(page, "dp-card-wolf", host.locator("[data-dice-card]"));
     await sweep.measure(page, "dp-groups-wolf", host.locator("[data-roll-options] [data-panel-group]"));
@@ -2327,7 +2327,7 @@ async function dmDiceScreens(sweep: Sweep, page: Page): Promise<void> {
     await (await barControl(bar, "Roll")).click();
     const host = await openDice(page);
     await host.getByRole("region", { name: `Rolls for ${dmName(run.ids.dragon)}` }).waitFor();
-    await host.getByRole("button", { name: /^Rend/ }).first().waitFor();
+    await host.getByRole("button", { name: /^Attack[^,]*, Rend/ }).first().waitFor();
     await unfoldAll(host.locator("[data-roll-options]"));
     await unfoldAll(host.locator("[data-dice-recent]"));
     await sweep.measure(page, "dp-modes", host.locator("[data-dice-modes]"));
@@ -2341,7 +2341,7 @@ async function dmDiceScreens(sweep: Sweep, page: Page): Promise<void> {
     await host.locator('[data-dice-last] [data-dice-open]').waitFor();
     await sweep.measure(page, "dp-last", host.locator("[data-dice-last]"));
     // The one-roll menus on the DM's side: the dragon's attack, and Recent rolls' Again of the roll just made.
-    await rollMenuScreen(sweep, page, "dpf1-menu-dragon-attack", host.getByRole("button", { name: /^Rend/ }).first(), /^Roll options for Rend/, host.locator("[data-roll-options] [data-panel-group]"));
+    await rollMenuScreen(sweep, page, "dpf1-menu-dragon-attack", host.getByRole("button", { name: /^Attack[^,]*, Rend/ }).first(), /^Roll options for (Attack[^,]*, )?Rend/, host.locator("[data-roll-options] [data-panel-group]"));
     await rollMenuScreen(sweep, page, "dpf1-menu-recent", host.locator("[data-dice-recent]").getByRole("button", { name: /^Roll again: 1d20\+5 Stealth/ }).first(), /^Roll options for Again$/, host.locator("[data-dice-recent]"));
 
     // Three selected: the dragon, still selected with its window open, the goblin and the kobold. A second tap on the dragon would let it go.
