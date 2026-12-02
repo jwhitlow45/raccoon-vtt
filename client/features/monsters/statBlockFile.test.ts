@@ -101,6 +101,18 @@ describe("a stat block file's words (docs/design/design-v1-stat-block-file.md 2.
     assert.deepEqual(lines(await readFile(lost)), ["The file could not be opened. Try again."]);
   });
 
+  test("a read that throws after the browser handed the bytes over asks to try again too, and never rejects", async () => {
+    const bytes = encoder.encode(JSON.stringify(envelope())).slice().buffer;
+    // Bytes whose length cannot be read, standing in for anything that throws past the browser's read.
+    Object.defineProperty(bytes, "byteLength", {
+      get() {
+        throw new Error("detached");
+      },
+    });
+    const odd: FileLike = { size: 10, arrayBuffer: async () => bytes };
+    assert.deepEqual(lines(await readFile(odd)), ["The file could not be opened. Try again."]);
+  });
+
   test("a file's size in KiB rounded up, and in MiB past 1,024 KiB", () => {
     assert.equal(sizeText(66_560), "65 KiB");
     assert.equal(sizeText(65_537), "65 KiB");

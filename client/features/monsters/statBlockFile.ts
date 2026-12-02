@@ -126,17 +126,18 @@ export type FileLike = { readonly size: number; arrayBuffer(): Promise<ArrayBuff
 
 /**
  * Reads a picked or dropped file. Its size is checked before a byte is
- * read, so a file of any size costs nothing to refuse. It never rejects.
+ * read, so a file of any size costs nothing to refuse. It never rejects,
+ * so the editor's read always ends: whatever throws, in the browser's read
+ * or after it, is a file that could not be opened.
  */
 export async function readFile(file: FileLike): Promise<FileOutcome> {
   if (file.size > STAT_BLOCK_FILE_BYTES) return tooBig(file.size);
-  let bytes: ArrayBuffer;
   try {
-    bytes = await file.arrayBuffer();
+    const bytes = await file.arrayBuffer();
+    return outcomeOf(readStatBlockFile(new Uint8Array(bytes)), bytes.byteLength);
   } catch {
     return NOT_OPENED;
   }
-  return outcomeOf(readStatBlockFile(new Uint8Array(bytes)), bytes.byteLength);
 }
 
 /** The outcome as the editor shows it, its block gone into the fields. */
