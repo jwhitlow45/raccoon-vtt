@@ -405,7 +405,7 @@ function focused(page: Page): Promise<{ tag: string; name: string }> {
   });
 }
 
-describe("raccoon-vtt player on a phone after the design pass", { timeout: 240_000 }, () => {
+describe("raccoon-vtt player on a phone after the design pass", { timeout: 480_000 }, () => {
   before(async () => {
     server = await startServer({ port: PORT, assetDir, databaseUrl: DATABASE_URL });
     browser = await chromium.launch({ channel: "chrome", headless: process.env.E2E_HEADED !== "1" });

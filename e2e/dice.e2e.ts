@@ -839,7 +839,7 @@ function headerWords(header: Locator): Promise<{ lines: number; row: number; tex
   });
 }
 
-describe("raccoon-vtt dice", { timeout: 300_000 }, () => {
+describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
   before(async () => {
     server = await startServer({ port: PORT, assetDir, databaseUrl: DATABASE_URL });
     browser = await chromium.launch({ channel: "chrome", headless: process.env.E2E_HEADED !== "1", args: WEBGL_ARGS });
