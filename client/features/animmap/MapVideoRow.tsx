@@ -129,6 +129,8 @@ export function StillPick(props: { pending: PendingStill; busy: boolean; onStill
             type="file"
             accept="image/*"
             disabled={props.busy}
+            // An empty title, or Chrome shows "No file chosen" on hover over the whole button.
+            title=""
             style={{ position: "absolute", inset: 0, opacity: 0, width: "100%", cursor: props.busy ? "default" : "pointer" }}
             onChange={(e) => {
               const f = e.target.files?.[0];

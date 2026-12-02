@@ -129,6 +129,8 @@ export function FileButton(props: { label: string; accept: string; disabled?: bo
       <input
         type="file"
         accept={props.accept}
+        // An empty title, or Chrome shows "No file chosen" on hover over the whole button.
+        title=""
         disabled={disabled}
         onChange={(e) => {
           const file = e.target.files?.[0];

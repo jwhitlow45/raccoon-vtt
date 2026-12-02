@@ -672,6 +672,8 @@ export function FilePicker(props: { label: string; device: Device; disabled?: bo
         type="file"
         accept={props.device === "computer" ? EXTENSIONS.join(",") : undefined}
         aria-label={props.label}
+        // An empty title, or Chrome shows "No file chosen" on hover over the whole button.
+        title=""
         disabled={props.disabled}
         multiple={props.onFiles !== undefined}
         style={{ position: "absolute", inset: 0, width: "100%", opacity: 0, cursor: props.disabled ? "default" : "pointer" }}

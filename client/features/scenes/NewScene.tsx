@@ -458,6 +458,8 @@ export function NewScene(props: { sceneCount: number; close: PanelClose }) {
                   type="file"
                   accept={mapAccept(videos)}
                   disabled={fileOff}
+                  // An empty title, or Chrome shows "No file chosen" on hover over the whole button.
+                  title=""
                   style={{ position: "absolute", inset: 0, width: "100%", opacity: 0, cursor: fileOff ? "default" : "pointer" }}
                   onChange={(e) => pickFile(e.target.files?.[0] ?? null)}
                 />

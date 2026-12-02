@@ -675,6 +675,8 @@ function MapImageRow(props: { scene: Scene; close: PanelClose }) {
         accept={mapAccept(videos)}
         disabled={upload.busy}
         aria-describedby={playersHere ? warningId : undefined}
+        // An empty title, or Chrome shows "No file chosen" on hover over the whole button.
+        title=""
         style={{ position: "absolute", inset: 0, opacity: 0, width: "100%", cursor: "pointer" }}
         onChange={(e) => {
           const f = e.target.files?.[0];
