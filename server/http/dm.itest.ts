@@ -3,6 +3,7 @@ import { after, before, describe, test } from "node:test";
 import type { Member, RoomState } from "#shared/model.ts";
 import { startTestApp, type TestApp, type TestClient } from "../auth/testing.ts";
 import { ipKey } from "../auth/ipKey.ts";
+import { SlowLimits } from "../auth/ratelimit.ts";
 import { sha256 } from "../auth/tokens.ts";
 
 describe("DM access", () => {
@@ -86,6 +87,25 @@ describe("DM access", () => {
       assert.equal(res.json<{ error: string }>().error, "room_full");
     }
     assert.equal(await count(), before, "ten refused claims spent no join");
+  });
+
+  test("a claim that worked still answers success when its join count cannot be recorded", async () => {
+    const owner = t.client();
+    const { roomId, dmKey } = await owner.createRoom();
+    const player = t.client();
+    const memberId = await player.join(roomId, "Co-DM");
+    const original = SlowLimits.prototype.recordSuccess;
+    SlowLimits.prototype.recordSuccess = async () => {
+      throw new Error("count failed");
+    };
+    try {
+      const res = await player.post(`/api/rooms/${roomId}/dm`, { key: dmKey });
+      assert.equal(res.statusCode, 200, res.body);
+      assert.deepEqual(res.json(), { roomId, memberId, role: "dm" });
+    } finally {
+      SlowLimits.prototype.recordSuccess = original;
+    }
+    assert.equal((await player.me(roomId)).role, "dm");
   });
 
   test("a device with no grant is shown the DM members, then becomes someone new with a name", async () => {

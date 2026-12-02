@@ -150,7 +150,8 @@ async function becomeDm(
   // Counted only once the member is in. A claim refused for a full room or a
   // removed member is not a join, and counting it would let a few refused
   // claims lock the room's joins for an hour.
-  await kit.limits.recordSuccess(kit.pool, ip, roomId);
+  // Best effort: the claim has worked by now, so a failed count must not turn it into a 500 or skip the access change below.
+  await kit.limits.recordSuccess(kit.pool, ip, roomId).catch((err: unknown) => req.log.warn({ err, roomId }, "a DM claim's join count could not be recorded"));
   // A new DM device, and maybe an invite used: the DM devices list and an
   // invite card waiting for its device change on every DM's screen. Its
   // member may already be online on another device, so presence alone does
