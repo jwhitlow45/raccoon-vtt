@@ -1,9 +1,364 @@
 # Changelog
 
-## v0.5.0 (2026-11-23)
+## v0.6.0 (2026-12-02)
 
 ### Features
 
+- **monsters**: open a stat block file in the monster editor, picked or dropped, to fill every field
+- **admin**: count the batches the database refused in each room since start
+- **rooms**: refuse what the database will not store to its sender and reload the room
+- **rooms**: tag each piece of a batch with the command that sent it
+- **rooms**: split a batch's write into pieces and probe them one by one
+- **server**: log database errors by code and place, never the text a row held
+- **turnalerts**: one indexeddb store holds the switch, each room's open or leave and the endpoint, each change one ordered transaction
+- **ops**: pass turn alerts through the compose files and env examples
+- **egress**: turn alert push hosts on the strict proxy port
+- **room**: a player's room says when its turn shows, closes its alert, and drops its row on leave room and forget
+- **device**: turn alerts in this device after sounds, with its folded words and search
+- **turnalerts**: this device's push subscription, turned on, off and renewed at each room open
+- **socket**: turnseen goes only after a config read begun on that socket says turn alerts are on
+- **api**: the turn alert routes and the push key in the client's server config
+- **sw**: a service worker that shows a turn alert and brings its room forward on a tap
+- **push**: the room feeds its turn watch each live commit and takes turnseen from its sockets
+- **push**: the room's turn watch with its grace, turn generation and seen state
+- **push**: whose turn a commit alerts and whether each owner's strip shows it
+- **push**: the sender logs each alert it drops as late, over the queue or over a rate limit
+- **push**: the server builds the turn alert sender, hands it to every room, and closes it on stop
+- **api**: turn alert routes for a device's subscription, and the key in /api/config
+- **http**: the service worker served no-cache
+- **push**: the turn alert sender, its queue, deadline, retries, rate limits and back-offs
+- **push**: the turn alert rows, written by revision, renewed across rooms, capped and swept
+- **db**: turn alert subscriptions, one row a device and room, going with the grant
+- **push**: rfc 8291 encryption of a turn alert padded to 512 bytes, its topic and headers, and the post to a push service
+- **push**: the vapid key and topic key derived from the room secret key, and es256 tokens per push service
+- **config**: the turn alerts switch, refusing the development key, an origin push services refuse, and local mode
+- **push**: the push services an endpoint may name, checked as the server stores it, and the turn alert error codes
+- **push**: the turn alert contract between the room's watch and the sender, and the turnseen message
+- **encounter**: one initiative row a creature, offered once and refused a second row
+- **traps**: the dm's trap and fall cards name creatures on another scene or floor, after a reload too
+- **encounter**: the dm's initiative rows carry the creature each stands for
+- **rules**: the squares wholly inside a footprint, which a squeezing walk reads between its ends
+- **settings**: opportunity attack notices as the last combat setting, on by default and found by its other names
+- **combat**: the turn card's opportunity attacks block, with reaction used on each row
+- **combat**: the dm's toast when a player's creature leaves an enemy's reach
+- **combat**: leg jobs scan each leg of the turn once, on the room as it arrived
+- **movement**: dashed amber rings round the creatures a drag's walk leaves the reach of
+- **movement**: a drag's label names the enemies whose reach the walk leaves, or says the drop checks it
+- **features**: opportunity attacks part in tools for both roles, kept by simple
+- **server**: stored rooms keep the opportunity attack notices switch, with its undo labels
+- **room**: opportunity attack notices room switch, on by default, off stored as false
+- **rules**: opportunity attack scan, distance first with cover and sight at the departure spot
+- **dice**: the srd's reach weapons by name, checked against the weapons table on import
+- **dice**: a stat block's distinct melee reaches in its roll numbers and rolls.json
+- **rules**: opportunity attack scan contract with its types and signatures
+- **migrate**: op version 70 and room format 53 as identity steps for opportunity attack notices
+- **models**: 3d models are isometric view's part on a device, their way back under a picture's buttons and the library's 3d models
+- **images**: the library lists 3d model sheets by their front view, with delete for one not in use
+- **tokens**: a group's image changes go to each token on its own picture, so each keeps its own model
+- **models**: a 3d model button beside each picture reads an stl, obj or glb, shows its 8 views and saves them onto the picture
+- **models**: a new picture, crop, icon or paste keeps the 3d model the old picture carried
+- **models**: a placed monster, a duplicate and apply keep a picture's 3d model
+- **iso**: creatures stand as their 3d models at the frame their facing shows, and a press lands only where one draws
+- **models**: one predicate for standing as a model, and a shared sheet cache that admits the nearest sheets first
+- **models**: the frame a creature shows at each view turn and facing, and where its art and drawn boxes stand
+- **slots**: spell slots and hit point dice hide on a device
+- **menus**: the dm menu's time item carries its part, so the markup test sees it hide
+- **characters**: the party's long rest leaves class resources out of its words while they hide
+- **view**: the board draws top-down while isometric view hides on this device
+- **weather**: the weather draws off and loads nothing while it hides on this device
+- **modules**: every part's surfaces check the registry
+- **device**: the features page and its ways back
+- **modules**: one registry of parts a device may hide
+- **models**: change format 69 and room format 52, identity steps for models on pictures
+- **import**: an imported room's models follow their sheets to new ids, and one whose sheet is missing leaves its picture
+- **assets**: a model kind for 3d model sheets, refused as bad_model_sheet unless 2:1 and 512, 1024 or 2048 wide as drawn
+- **models**: a model's sheet reaches a viewer only with the image it rides on, and must be a model asset the actor may use
+- **models**: images carry an optional 3d model, held to a strict shape, with copy helpers that keep it
+- **builder**: the wing pane stocks its own monsters and the ghost rings each creature
+- **dungeon**: generate a dungeon stocks rooms from the party, keeps edits through stock changes and holds make past the creature limit
+- **dungeon**: hostile red rings on each stocked creature in the preview and look closer
+- **dungeon**: the room panel's monsters row with its fight and other monsters
+- **dungeon**: monsters, difficulty and party rows after dressing, and party level held while it follows the party
+- **dungeon**: the stock request, its preview key and the creature limit's claim check
+- **dungeon**: the monsters rows' words and the remembered stock with the band that follows the party
+- **dungeon**: make lands the stocked creatures after the traps, within 140 ops, and the key names each room's fight
+- **dungeon**: each picked room's fight drawn within its claim and the party's budget, placed hidden on its free floor
+- **dungeon**: each theme's monster pool from the srd list
+- **dungeon**: the stock contract: monster choices, claims, a request's stock and each room's standable cells
+- **models**: the page's side of the model worker, one request at a time
+- **models**: draw a model's 8 views in a worker that loads nothing
+- **models**: stand a model on its footprint and lay out its 8 frames
+- **models**: stl and obj read in slices, and the format told from the bytes
+- **models**: the app's own glb reader, every count checked before its output exists
+- **models**: the glb json pre-scan and texture sizes read from headers
+- **models**: bounded vertex clustering for stl and obj, with the shared mesh types
+- **models**: the 3d model reference and the reader's limits
+- **mapexport**: export as vtt file beside export as image in a scene's settings
+- **uvtt**: files every floor's vtt export names come back as the scene and its floors, as written
+- **mapexport**: a universal vtt file's dm view art is drawn as players see it with the fog off
+- **mapexport**: universal vtt file names keep the scene's and floor's names as written, under 200 bytes
+- **mapexport**: a universal vtt file's image keeps within 8,192 px a side, every floor included
+- **uvtt**: an exported file's image written as base64 in slices into one blob
+- **uvtt**: the export's import check runs on a worker of its own
+- **uvtt**: an exported file's walls checked against what this app's import would make of them
+- **uvtt**: a scene's walls, doors, windows and lights written as a universal vtt file's keys
+- **search**: classes, spell slots and hit point dice on a character's page
+- **slots**: the short rest card rolls hit point dice one at a time, and the rests name slots and dice
+- **slots**: the classes sheet and line in uses, and add a class resource starts at the classes' class
+- **slots**: a sent ask for saves offers its casting level's slot, and pact magic alone starts a spell at its level
+- **slots**: spell slot rows wherever class resources show, folded on the turn card and an upright phone's uses drawer
+- **slots**: a lent player's rest counts spent counts and the use stamp at their widest in their exact part
+- **pcstats**: the review's classes line, an other class by its d&d beyond name, and overwrite with d&d beyond's classes
+- **ddb**: a re-sync treats the classes as one field, and its undo puts back the classes with the exact spent counts, guarded by the use stamp
+- **slots**: an import carries classes, spent counts in their normal form and the use stamp
+- **ddb**: a fill reads the classes whole, an unknown class as an other class with its hit point die, and no spent counts
+- **slots**: a classes change is a setup step named for the character, and owners' undo corrections carry classes and spent
+- **slots**: classes and spent are owner fields, a lent token spends no slot or die, and class resource updates read each class's own level
+- **slots**: a hit point die rolled on the server heals by its total, its roll reaching only the character's players
+- **ddb**: a fill and a sync record carry the classes D&D Beyond sent
+- **slots**: spell slot, pact magic and hit point die uses, rests give them back, and every rest and use moves the use stamp from change format 68
+- **slots**: a classes change clamps the spent counts, and an empty list removes both
+- **slots**: classes, spent counts and the use stamp in the model and protocol, at change format 68 and room format 51
+
+### Fixes
+
+- **claim**: a full room keeps the link and allows another try, with the full-room words
+- **dm**: a co-dm claim at a full room is refused before its invite is spent
+- **ui**: file inputs laid over their buttons carry an empty title, so chrome shows no "no file chosen" tooltip
+- **ui**: the file picker button's input covers its label, so keyboard focus lands on something that shows
+- **rooms**: refuse a join the database refused before it reaches the database again
+- **rooms**: give each gateway sender an id unique for the process, so loads never share one
+- **rooms**: log once when a batch's probe ends, with the probe's own error
+- **canvas**: a 429 landing after a token image's last user left starts no retry wait
+- **auth**: a dm claim that worked answers success when its join count cannot be recorded
+- **home**: the create and import 429 words say too many requests, which the address's request limit makes true
+- **canvas**: a token image's release aborts only a retry wait in progress
+- **home**: the room create 429 words are true for the route limit and the daily counts
+- **dice**: the damage and recharge buttons name their shown word first
+- **server**: an import's refusal detail keeps whole characters when cut
+- **client**: a whisper preview, a stored room name, a custom chip glyph and initials keep whole characters when cut
+- **dice**: a reroll label cuts a long name by whole characters
+- **a11y**: a name showing words starts with them, and the guide link and own-name chip do
+- **auth**: a dm claim refused for a full room no longer counts as a join
+- **canvas**: a map body that will not decode gets one retry, and a token retry wait ends with its last user
+- **room**: the dock region is named once, by what the dock holds
+- **search**: the top bar field's name holds its key, so the tooltip no longer repeats it
+- **display**: the display's menu sits in its main landmark too
+- **display**: the table display's map and pills sit in a main landmark
+- **room**: the docked token bar and alerts sit in a region of their own
+- **a11y**: names start with the words a control shows, so speech input can say them
+- **panels**: a hidden h2 names each side pane so its sections no longer skip a heading level
+- **room**: the map sits in a main landmark and the tool options in a region of their own
+- **client**: room create and claim rate limit words fit every limit that sends them, and features name the import step's 429
+- **client**: rate limit words say from here only where just the address is counted
+- **pcstats**: the import step gives its own 429 this server's words and offers try again for them
+- **join**: the rate limit words name no address, since a room-wide limit sends them too
+- **canvas**: an image whose decode failed gets one retry when the server then answers it, and a token retry nobody waits for is not sent
+- **canvas**: a map image refused with 429 does not try its fallback variant, which meets the same limit
+- **tokens**: the sheet link field accepts every link form the d&d beyond step accepts
+- **pcstats**: the import step blames this server for a 500 and says to sign in again for a lost session
+- **canvas**: a map or token image refused with 429 is asked for once more after its retry-after, and the toast names the cause
+- **join**: a full room says so on the name step and a 429 at the password step does not blame the password
+- **assets**: cached search titles and sources are made storable before they are cut
+- **client**: pasted entry text and rider toggle words are cut between whole characters
+- **protocol**: the storable walk names the first text in written order
+- **client**: drafts are made well formed before their checks, and every cut keeps whole characters
+- **server**: step labels, refusal words and cached search titles are cut between whole characters
+- **text**: typed text is sent whole and every cut keeps whole characters
+- **server**: messages and bodies holding text the database cannot store are refused after their parse
+- **protocol**: text fields and ids refuse characters the database cannot store
+- **server**: scoped error handlers pass the limiter's refusal and non-error values up to the app handler
+- **server**: answer client errors with a bare code and any unknown error as internal
+- **markdown**: cap emphasis nesting at 16 and read inline text without recursion
+- **auth**: session ensure looks the session up on the transaction it is given
+- **auth**: a join reads the member its grant check finds outside the grant transaction, then runs it again
+- **turnalerts**: the bucket charge runs on the put's own transaction, so puts at once never wait on the pool
+- **turnalerts**: every room open puts its row again, since only a put moves the endpoint off another session's row
+- **turnalerts**: the server charges a room put that changes nothing to a bucket of its own, so reloads never use up the calls an hour
+- **turnalerts**: a room open skips the put its row's answer stood for in the last ten minutes, and a 429 says the server is busy
+- **turnalerts**: a failed store opens again with its failed line kept, so a leave there is told on home at once
+- **turnalerts**: a leave whose delete fails is sent again until it lands, and home says so while it waits
+- **turnalerts**: the subscription cleanup reads the store rather than a record, so waits localStorage cannot read never stop it
+- **turnalerts**: a leave behind a failed revoke waits on it, an unconfirmed unsubscribe is retried, and a journal read that throws stops adding
+- **turnalerts**: a failure never adds alerts or stops a removal, and each journal entry has a localStorage key of its own
+- **turnalerts**: the shared switch has an aria-disabled mode that reads as disabled and keeps focus
+- **turnalerts**: a page without a working shared store changes and sends nothing, keeps its leaves and offs in a journal, and takes a tap only once the store is open
+- **turnalerts**: the switch's display follows another tab from what storage holds when its event arrives, never an older value the event carried
+- **turnalerts**: the server applies a room's put or delete only above the order it holds, and refuses an older store epoch
+- **turnalerts**: tabs act on the shared store, and every room put and delete carries the order of the intent it serves
+- **turnalerts**: each put and delete is marked before it goes, so a closed tab's request that lands late leaves the row unknown until an answer a minute on
+- **turnalerts**: a room whose row may be there is never pruned, and a room left keeps the leave that decides it up to 1,000 rooms
+- **turnalerts**: a record's time rises a thousandth of a millisecond past what its maker saw, so a later off from a tab behind decides once the clock moves on
+- **turnalerts**: a player's room open lists the room whatever the switch says, so turning on from a DM's page stores its row too
+- **turnalerts**: a row or endpoint answer drops the records its tab had seen rather than outrank them by stamp, a renewal moves no row record, and each tab follows another's stored endpoint
+- **turnalerts**: taps, opens, leaves and row answers are records every tab reads alike, so a write landing after a newer one undoes nothing, and each tab follows another's change
+- **turnalerts**: a failed storage write no longer undoes this page's newest tap, taps compare by id and time, each room keeps its own key and the endpoint its row is under, and a closed tab's tap ends by its lock
+- **sw**: a window that does not say its path is no match, so the tap opens the room rather than focus a window that may show another
+- **turnalerts**: the newest tap in any tab decides the switch, and rooms are listed as the person acts, so late answers never undo a newer choice
+- **turnalerts**: every page load drops the worker and subscription while the server sends no alerts, home and a dm's pages included
+- **turnalerts**: after the switch goes off and on, the new subscription is stored in every room this device enrolled, not only the next one opened
+- **sw**: the worker asks each window which path it shows, so a tap finds a room page the app entered from home rather than opening a second
+- **turnalerts**: leave room and forget send their delete only from a device that may hold a row, so one that never enrolled sends nothing
+- **turnalerts**: the tabs of a browser take turns with its subscription through one web lock, so a turn-off never lands inside another tab's room open
+- **turnalerts**: leave room and forget send their delete while the switch still reads off, so a first turning on under way stores no row for the room left
+- **turnalerts**: a socket whose config read says on names the visible page's own turn whose turnseen it dropped while the read was out
+- **turnalerts**: a room open after the server's key changed moves the rows from both endpoints they may hold, the one dropped and the one stored
+- **turnalerts**: leave room and forget wait for a room open under way, so its put never brings back the row they delete
+- **turnalerts**: the switch follows other tabs, and a room open, Leave room or a turning off reads it from storage before touching the shared subscription
+- **party**: the phone's party panel is no second party region inside its sheet
+- **movement**: a kept drag line goes when its drop sent no move
+- **movement**: a kept drag line goes when its drop never reached the send
+- **combat**: the dm's toast names a character once a turn, whichever of its tokens the walk left
+- **traps**: the dm's toast for a fall on another scene names the creature as the fall card does
+- **movement**: a drop's kept drag line goes when the server refuses its move
+- **combat**: a character shown by two tokens is named once in the drag line, the card and the toast
+- **encounter**: a player's add is refused once their own creature has a row on any scene or floor the dm has not hidden
+- **combat**: the dm's toasts keep to the turn the leg jobs published, so previous, a reload or a late join repeats no toast
+- **traps**: the dm's cards name an away creature by the table's number, so a stale stored number never shows
+- **rules**: the cover gate tries only the squares that face within reach and yields and stops inside its pairs, so big custom creatures keep the slice, drag and leg caps
+- **combat**: a creature with no attacks or uses gets its turn card while its walk is checked past the shared delay, so checking the walk shows
+- **combat**: a drop's line skips only the leg it landed this turn, at its own square and height, so a later turn's toast is not silenced
+- **combat**: the dm's toast waits until the server holds that very leg, so a repeated walk is not toasted early and a joined leg is not lost
+- **combat**: a part of a joined leg past 50 stops provokes by its own mark, so a teleport or a leg that doesn't count brings back no row
+- **traps**: from change format 70 a walk that starts or ends squeezed reads only the squares its space wholly covers between its ends
+- **combat**: an opportunity attack row leaves once the server takes the change, so its reaction used shows busy until then
+- **rules**: a leg provokes by its stored marks alone, and tests pin the restart, the cap and lines along walls
+- **rules**: a gate line meets a hex corner where it passes the corner's true vertex
+- **rules**: legs reconciled by the match that keeps the most occurrences, so loops, joins and undos keep their ids
+- **iso**: a dragged model's decor reads the still layout's frame top, so starting a drag never moves a low model's name and hp bar
+- **images**: a picture's buttons wrap in pairs, so none wraps alone under two in the token panel, a page or a monster's, shown or hidden
+- **models**: a binary stl cut short reads as a damaged model, not as a file the app does not read
+- **iso**: a model lower than its footprint keeps a picture's decor frame on its foot, so its name and hp bar never hang under its ring
+- **models**: a drawing keeps the color it was drawn in, and save draws again for any color the pictures need once another device changes them
+- **models**: each board that asks has a share of the sheet budget, so a second one joining a full cache gets sheets
+- **models**: a sheet that fails hands its room to the next sheet admitted at once, without trying it again
+- **models**: or use one from this room stands 8 px under its label, with no gap under its front views
+- **images**: the 3d model button carries its part's mark itself, crop and remove wrap as one while isometric view hides, and a show finds the button again
+- **models**: the 3d model preview's lit floor squares lay the theme's light over its stone, as isometric lights a side
+- **models**: the 3d model sheet stays open when react's strict mode mounts it a second time in development
+- **models**: the 3d model preview stays drawn while its views draw again, and takes the first focus
+- **iso**: a view switch or a turn asks for sheets a frame later, by the camera held still rather than the one before
+- **iso**: names and floor-link pills keep off a 3D model's figure, which reaches past its decor frame
+- **iso**: another member's ghost asks for its model's sheet where it stands, so one dragged on screen from far off stands as its model
+- **iso**: a standee's bounds hold everything it paints, so a flat model's ring repaints and culls at a close zoom
+- **models**: a sheet that goes weighs on the budget until it is closed, and a failed one keeps its place but weighs nothing
+- **pdf**: build the decoders with imports and match pdf.js 6.5's decoder warnings
+- **device**: the dice set picker passes on that dice animation hid before its tiles go
+- **modules**: a classless long rest, an empty uses list and a linked stat block word their hidden parts
+- **device**: the dice set previews draw again once roll animation comes back
+- **areas**: a trap's borrowed area tool ends at select once traps hides
+- **modules**: a home's show buttons wrap as one row, never one alone under the rest
+- **uses**: the uses section's add and help stand as its own boxes, so its spacing reads them
+- **search**: hit point dice lands on the rest's count line, which takes focus from script, rather than leaving focus where it was
+- **iso**: the short-piece lookahead stops half a thickness past a slab's end, so long runs of tiny free walls stay linear
+- **iso**: a wall's outline gap carries past short free-wall pieces, and only a square crossing stops one wall
+- **iso**: wall slabs meet as one mass of stone, every face in the stone and tops in lighter stone
+- **builder**: a wing base read again keeps its hash only while the scene's tokens stand on the same cells, so a token in an edited room drops the edits
+- **dungeon**: focus moves to monsters when use the room's characters hides the party row
+- **builder**: the wing pane reads the scene's tokens again as its room for creatures moves, and says when a wing found no room for them
+- **dungeon**: the journal hold reads the last answered preview, so dm key stays held while the request without it draws
+- **dungeon**: a fight lists its leader before its followers, and the key and room panel write fights with one helper
+- **dungeon**: an edited party keeps its rows at none, focus on its first stepper and back on edit the party when it closes
+- **dungeon**: the journal check measures the key with the fights and monsters line make sends
+- **builder**: a wing whose creatures pass the scene's tokens lands again without them, keeping its ghost and room panel with add off
+- **dungeon**: a key room names the fight of its own room when routing dropped rooms before it
+- **encounters**: a party level and its remove wrap together, so remove never stands alone on a narrow column
+- **encounters**: the party editor's lines stand in one block above edit the party, so its notice meets the column by its fill
+- **dungeon**: a stocked creature the dm drags or shows during the check still reads as made
+- **models**: an antialiased edge pixel draws over the outline, so no floor shows between figure and ring
+- **models**: an avif may end in a few bytes after its last box, while every box inside stays exact
+- **models**: skin checks read only drawn corners, the node stack holds to the visits left, and an undrawn texture keeps no place
+- **models**: stl and obj models draw from both sides
+- **models**: the line cap holds for a line whole inside one slice
+- **models**: masks keep their alpha, blends write no depth, groups share textures and the outline stays outside
+- **models**: another file ends the worker even when idle, and the kept mesh lets the file go
+- **models**: an image header walk that stops before its end gives no size
+- **uvtt**: an exported tower's names split at every number marker, overlapping ones too, so a scene ending in - 03 comes back whole
+- **mapexport**: every floor of a long scene exports as a vtt file at one shared lowered scale, which a line names
+- **mapexport**: the export's change note names a door near a wall only when a door's cut changed a wall
+- **uvtt**: a dm view secret door past the scene's edge counts as cut, not as a plain door too
+- **uvtt**: an exported tower's scene part is the one prefix every file shares with its own number, so ordinal-like names come back whole
+- **mapexport**: export as vtt file's first row stands its section label's gap under export
+- **slots**: the constitution error stands on its own line under the field's row, with the card's own id
+- **slots**: a hit point die roll frees its card's guard from its own receipt, whichever surface rolled the row since or hid the pane
+- **rests**: a player lent only a character's token gets the short rest note without its classes, since they hold no classes control
+- **search**: the dm finds spell slots and hit point dice on every character's page, and classes stays with its players
+- **slots**: focus goes to the classes line's control when the classes sheet's save takes its opener
+- **slots**: a constitution modifier out of range holds roll with its range, and one guard keeps a second hit point die from going before the first answer
+- **slots**: the short rest card's constitution field and die rows stand a row's gap apart
+- **slots**: a class row's level and remove share a line under its class, so a phone never leaves remove alone
+- **floors**: a dm's view follows a selected creature to another floor whoever moves it again, until a restored step can name its floor moves
+- **tokens**: a follower that lands nowhere after a drop stays where this copy holds it now, as the pressed token does
+- **floors**: a batch holding this device's undo follows only the creatures that undo moves, not another device's move in the same batch
+- **floors**: a dm's view follows a selected creature to another floor only for this device's own move or undo
+- **tokens**: a rider's drag moves its mount by their offset as the drag began, and ends as a cancel once another device takes the rider off
+- **traps**: a name in isometric keeps off the stroke of a large or bigger creature's ring
+- **floors**: on hexes an end's pills in isometric keep off a creature where it draws and off its hexes
+- **tokens**: a dragged token another device takes off the board mid-drag ends the drag as a cancel and sends no move
+- **history**: an undo or redo tapped while a resync waits for its snapshot waits for it, never doing nothing
+
+### Performance
+
+- **combat**: the notice jobs walk every token for skips only when a creature left
+- **server**: the build's hashed files under assets are cached for good
+- **rules**: a hex box is found only where the walk comes near its creature, at 500 units, and the walk on hexes starts its own slice
+- **rules**: a hex box counts its real cost in the scan's work, and the creatures' read yields like the walk
+- **models**: each sheet draws a corner on a small canvas as it arrives, so the repaint that first shows it does not wait for it
+- **models**: held sheets keep their place while asked, and a burst of arrivals reaches the board in one news
+- **iso**: a model draws only its frame's drawn box from the sheet, so a pan costs less than with pictures
+- **iso**: a face's light bakes into its tinted pattern, one fill a face
+- **iso**: relay out the relief every 256 px of a pan, not 128, so a steady pan drops half as many frames
+- **mapexport**: the vtt export's short wall check reruns when its floors change, not on every op
+
+## v0.5.0 (2026-11-27)
+
+### Features
+
+- **floors**: an op's result names the card that took each drop and fall, a full card's left-off tokens among them
+- **floors**: change format 67, where a creature falls once a step and a player's undo keeps the card for one it leaves below
+- **rooms**: a member's share and the room's count cover two floor changes a second apart through a stall
+- **rooms**: each member's held frames take at most a share of the room's count, and a gesture whose start and end both wait leaves the queue whole
+- **rooms**: a held frame counts what it may send at its kind's widest, escaped ids and every field, with the cancels its routing may send
+- **rooms**: a held move, ruler or area frame takes the place of its slot's older one, and a room's held frames send each receiver at most 2 MiB
+- **protocol**: expandAt gives one token's frame of a group frame, and expandGroup is built on it
+- **canvas**: a drag sends one frame per step for every token it moves, and a drag of more than 100 tokens is refused
+- **socket**: a drag goes as one frame per step for all its tokens to a server that takes them, each preview paced on its own
+- **rooms**: group drag frames expand into each token's own frame for every receiver, a socket takes its preview pace at hello, and a client's newer socket closes its older one
+- **config**: the preview pool takes PREVIEW_POOL_MB, 128 unless set
+- **rooms**: gesture roster versions, pinned while frames wait, and the compact forms held frames wait in
+- **rooms**: a frame pays its count and raw bytes before parsing and its bytes after unless it is eph, eph pays its own rate, and a preview pool hands out shares
+- **protocol**: a held ruler or area is charged 4.25 KiB, its wire cap and header
+- **protocol**: group drag frames with a roster, takes and need, and expandGroup into each token's own frame
+- **movement**: the map's edge pinches a squeeze on square maps from change format 66
+- **traps**: a trap card names a creature on another scene and offers save and damage only while one is here
+- **traps**: from change format 66 a whole apply on an occurrence that names creatures is refused
+- **traps**: a trap page's apply names the creatures it reached, their other tokens too
+- **traps**: an outcome that names a trap's creatures reads every creature the occurrence names
+- **traps**: apply settles a trap's occurrence per creature it names, keeping one on another scene
+- **traps**: a trap outcome may name the creatures it settles, at most 50
+- **migrate**: op version 66 for per-creature trap cards and edge squeezes
+- **rooms**: a snapshot write runs in one transaction within one deadline from its checkout
+- **rooms**: roster reads answer as of the request's arrival or the gateway call
+- **http**: image reads pass the room their arrival and answer busy when it cannot give that view
+- **http**: log pages, session lists and log exports read the room as of their arrival
+- **rooms**: a receipt lookup reads the room and both receipt tables as of its arrival tick
+- **http**: each request carries its arrival on the rooms' clock
+- **rooms**: receipts are swept by their own time alone, an hour past it, and at start
+- **db**: a reused receipt tag keeps the row it replaces in a table of its own
+- **rooms**: snapshots on a fixed schedule
+- **rooms**: readers and live frames answer as of their arrival tick
+- **rooms**: each tick's commands form one batch
+- **ids**: from an hour after a server first runs this build, a socket without an id key meets the reload words for a version 7 id of a new thing
+- **rooms**: an import gives rolls, class resources and the clock new ids too, seals every id it makes under the new room's server key, and records each at its time
+- **rooms**: a room's first load on this build gives version 8 ids to the version 7 ids no player's copy or readable line names, and stores it at snapshot version 50
+- **ui**: view collections keep id order, and drawings, creatures, kept rulers and a new companion's spot follow the board
+- **ids**: devices make version 8 ids from a per-member key, make a new thing's version 7 ids again by field before they send, and retry once with the ids the room named
+- **fog**: a gesture's ops are one edit under a version 8 id too
+- **ids**: rooms read version 8 ids under the sender's key, send each member's socket its key, and refuse a keyed socket's version 7 ids of new things
+- **protocol**: the fields that hold a new thing's id, a hello that asks for an id key, and refusals that name ids
+- **ids**: every maker of roll, resource and import ids is passed in, and a d&d beyond fetch seals its ids with the server key
+- **ids**: each member of a room and its server get an id key from the room secret
+- **ids**: a shared hmac-sha-256 and version 8 ids sealed under a key
 - **desktop**: each part of a start is logged and bounded, and one that overruns stops the start with words
 - **desktop**: the shell's main process, window, tray, updater and preload
 - **desktop**: the shell's rules for closing, quitting, sleep, updates and the window's calls, tested without electron
@@ -30,6 +385,111 @@
 
 ### Fixes
 
+- **log**: a trap line names a character with two tokens once
+- **traps**: a trapdoor drops a creature squeezed along the east or south edge, judged by the space it squeezes into
+- **ui**: a mouse drag that starts on the group bar selects none of its words
+- **tokens**: a floor or scene switch mid-drag ends the drag as a cancel, putting the tokens back
+- **traps**: a trap card names a character with two tokens here once
+- **floors**: a creature squeezed along the map's edge keeps its squeeze through stairs, an opening or a trapdoor where its full space would leave the floor
+- **floors**: isometric stairs and ladder pills keep off creatures on a floor with no opening
+- **floors**: isometric stairs and hole pills cover nothing, moving to a clear corner or hiding in a crowd
+- **traps**: isometric trap names on a crowded floor keep off each other, other traps, link pills and creatures, cut short or hidden where none fits
+- **floors**: a redo writes no fall card back for a part whose tokens have all left the room
+- **movement**: a squeezed large token dropped past the edge of a corridor lands where a drop on its last square does
+- **dice**: a fall card's outcome names a creature's other token by id, not the server's order
+- **iso**: a map still at its isometric fit refits on the way back to top-down
+- **rooms**: what a pass sends waits as a 4-byte record a message and is built as it goes, so a release goes out as one pass
+- **rooms**: a tick's release of held frames sends what it holds once that passes 16 MiB, and the memory test runs through a release
+- **canvas**: every dropped drag still finding its route ends its previews when the board goes
+- **socket**: a preview's end on the floor it left goes before its frame on the new one, and a drag's frame names the roster it was made with
+- **rooms**: a table display's sockets never replace one another, and an older socket's hello leaves its client's newer request alone
+- **rooms**: each receiver's preview messages from one routing or judging pass go together once the pass ends
+- **rooms**: a drag entry's new roster or pressed token ends the tokens it no longer names and gives them up
+- **socket**: a snapshot the server holds keeps an open socket open, and a held first load says still loading
+- **movement**: teleport here help names no wall under an unnamed stop
+- **dice**: a group save counts creatures, not tokens, in its title, notice and card
+- **traps**: a trap card names a creature with a token here once, not again among those away
+- **permissions**: a squeezed teleport along the map's edge stands by its squeezed box
+- **dice**: a group save takes every source's creatures in id order, live, saved or reloaded
+- **dice**: a group save takes the creatures an area, a trap or a fall found in id order
+- **log**: a receipt lookup counts a line as read by the projection its answer reads by
+- **dice**: a group save lists the creatures it sends by id, whatever order its rows show
+- **state**: a create the room never recorded counts as settling until it is queued again
+- **log**: a receipt lookup reads memory or the archive by the lines its caller reads alone
+- **rooms**: the snapshot abuse rule starts a new clock for a session that stopped asking for longer than its window
+- **rooms**: a stop that lands while the log metadata worker sets a statement's timeout sends no statement after it
+- **rooms**: a kept view whose field the next view lacks holds that field itself, so a later view's value never reads back in its place
+- **rooms**: a dm's edit queued before the room's first load on this build names a renamed thing by its new id
+- **rooms**: a stop stores the room when a batch with no stored op cleared its owed measure
+- **rooms**: a map step measures every layer only once each of its ops, or its forgetting, went in
+- **rooms**: the log metadata worker's statements end on the server at their own bound, though a cancel request is lost
+- **floors**: a hole's lower end moves its name off a creature standing under it
+- **ui**: an isometric trap name hangs over its own squares where no spot on its edges is clear of the floor link frames
+- **ui**: an isometric hole's pills keep off the trap name where it stands before the nudge off creature text
+- **ui**: a trap's name is judged where the screen's edge slides it, so it takes a clear spot the slide would not cover
+- **ui**: drawings alike in box and points order by kind, width, opacity, dash and text before id, with a points key found once
+- **ui**: an isometric trap name leans to a side where every spot on its edges meets a floor link frame
+- **ui**: an isometric trap name keeps off the frames of floor links beside it where a clear spot exists
+- **ui**: drawings that share a corner order by size, points and color, and by id only when they look the same
+- **permissions**: a teleport or placement is judged at full size, whatever squeeze the stored token carries
+- **ruler**: the walking ruler holds at a ledge's foot as the drag does
+- **movement**: a walk a ledge holds stops at the spot of the flat way nearest the drop
+- **ui**: the teleport help names the ledge or creature a walk met, not always the wall
+- **iso**: the view switch refits through a tested helper that Stage now passes
+- **fog**: the shape choice tiles stand at one height, and the armed confirm sweep measures Fog's more pop-up at every size
+- **iso**: a map still at its fit stays a fit when switching to isometric would cut its corners
+- **shortcuts**: the delete toast says Ctrl+Z brings tokens back while the room has space
+- **sound**: the sound panel reads the server's sound switch again after a reconnect
+- **numbering**: creatures met together take numbers top to bottom, then left to right, where the party shares its sight
+- **rooms**: a room that fails to take a delayed snapshot's due time is logged, and the budget settles the other requests and keeps its timer
+- **rooms**: the snapshot budget's timer settles every request due by the time it fires, and sets the next one from then
+- **rooms**: a session and an address may have twice as many snapshot requests waiting as sockets, since a request can outlive its socket
+- **rooms**: the snapshot budget holds each delayed request and runs its due time itself, so a late timer, a closed socket or a room that unloads changes nothing it counts
+- **rooms**: a session and an address may have as many snapshot requests waiting at once as they may hold sockets, counted from arrival to due time
+- **rooms**: a socket's requests from before a resync go unanswered, found by the socket even before its hello is handled
+- **rooms**: a hello asks the snapshot budget and takes its client's delayed request's place before its watermark read
+- **rooms**: a socket its client closes drops its delayed request by the socket, even before its hello is handled
+- **rooms**: a delayed request's timer is the room's, so one whose socket the room closes still comes due, and only its client's close drops it
+- **rooms**: a hello past the abuse rule closes the session's sockets in its room as it arrives, never one that came after it
+- **rooms**: a delayed request that comes due asks the budget at its due time, whatever the room's queue has taken by then
+- **rooms**: a waiting reader takes its tick's view however long the commits before it took, and its age is judged as it asks
+- **rooms**: a snapshot request's place in the shared budget is decided as it arrives, and a delayed one comes due on the clock from then
+- **log**: only the request's own deadline or abort turns a cancelled statement into busy, the timeout's setting and reset included
+- **log**: each receipt lookup and log scan statement carries its deadline as a statement timeout, so one whose cancel request is lost still stops
+- **log**: a player's log names their own creature on another scene by the name the device last read off it
+- **floors**: a trap's name keeps off a floor link's frame beside it, and a link's pills off a trap's squares
+- **ui**: drawings of one kind draw in board order, not by id
+- **rooms**: an import of an export from before sealed ids drops a trap's cut creature lists and sorts its lists by their new ids, as the first load does
+- **rooms**: a reader before a load that ends mid-tick takes the load's view aged from the load's end
+- **rooms**: the quota check after a deletion runs one at a time with the check after a write
+- **rooms**: a snapshot request counts only the spends in the window up to its own time, and spends stay a window longer
+- **rooms**: a landing batch answers the readers and routes the frames it covers once it leaves the pending list
+- **rooms**: a batch's view takes no tick below the newest view's, and a reader waits on every committing batch through its tick
+- **rooms**: a copy read through the room waits as a reader does and answers busy at a stop
+- **rooms**: a reader after the load ages from its own tick
+- **rooms**: a view a newer one follows keeps a copy of its state, so the published state and what was worked out for it can go
+- **rooms**: the drains of one turn of the event loop share its budget, and a command or a commit that comes once it is spent waits for the next turn
+- **rooms**: only a batch closed under a test's standing clock takes the earlier view tick, and a clock set back keeps the batch's own
+- **rooms**: a batch closed before the clock reached its tick is viewed at the tick the clock read
+- **rooms**: a mark's snapshot write runs in one transaction under its deadline, and an export and a player view read as of their arrival
+- **http**: an export and a scene's player view answer busy when the room cannot give its state as of the request
+- **rooms**: a live frame under a test's own number clock routes as it arrives
+- **rooms**: steps put back before a walk also put back the batch's measured mark
+- **rooms**: a device's ids ask is read with the batch it joins
+- **rooms**: the steps before a walk run only for one players see leave its spot, and go if it changes nothing they see
+- **rooms**: admission reads each command's arrival
+- **rooms**: a batch's frames and close ops carry its tick
+- **rooms**: a live frame given no moment reads its socket's clock
+- **rooms**: every snapshot is stored at today's format, and a room that owes its memory measure carries a mark on its snapshot row until one commits
+- **traps**: a springing that counts the creatures it hits and names none takes the dm's selection, and apply settles it with them
+- **rooms**: every load whose new ids are due measures memory layers first, and one whose measure fails gives the ids and stores below their version
+- **ids**: an ask to change an answer and a scene's map phases are new-id fields, and clock claims and shuffle seeds are random tags
+- **rooms**: the first load's new ids count a trap occurrence's creature lists cut at their cap and drop a full list of fall riders
+- **rooms**: a first load whose memory measure fails gives no new ids and stores below their version, and the ids kept are read before the measure
+- **rooms**: a room from before player limits has its memory layers kept within their caps by the first load that stores it
+- **ids**: a batch's later ops name the ids its earlier ops went under anew, and each sender is told those its op used
+- **rooms**: the first load's new ids sort a trap occurrence's creatures and a fall card's riders by the ids they hold now
+- **ids**: a page makes its ids at the whole millisecond its clock reads, new or made again
 - **floors**: a hole's pills keep off a trap's name where it is placed before the isometric nudge, so no layer chases another
 - **xcard**: the card reads someone used the x-card on every device
 - **floors**: a hole's depth chip and name keep off a trap's name pill
@@ -128,6 +588,18 @@
 
 ### Performance
 
+- **rooms**: a routing pass keeps each creature's hex sub-cells while it runs
+- **rooms**: a pass keeps each group frame it sends once and makes each token's frame from it as it sends
+- **rooms**: each preview message is made once for every receiver that gets it as it is, and an outbox counts what it holds
+- **rooms**: the views ring keeps each older view as the fields and entries it differs by from the next one
+- **rooms**: a mark builds the snapshot in pieces across turns of the event loop, so a large room never holds the loop for the whole build
+- **rooms**: the snapshot budget settles due requests from a heap by due time instead of scanning every request
+- **ruler**: the walking ruler builds the flat ground for a ledge only where the scene has heights
+- **drawings**: a drawing's sort key is found once per points array and the layer sorts only when its drawings change
+- **bench**: the queue rows' receipts carry plain tags
+- **bench**: the queue's rows, sustained play, bursts, held commits and loaded rooms, with one op per batch no longer forced
+- **rooms**: a load replays its stored rows by pages, in turns of the event loop
+- **rooms**: the next batch builds while the last commits
 - **project**: snapshots list collections in id order and keep whole-build chunks sorted
 - **floors**: a floor with no hole reads no token spots for its pills
 - **fanout**: a player's projection is never copied for stamp ranks, the stamps at another rank go to the diff as an overlay
