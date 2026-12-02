@@ -14,6 +14,7 @@ import {
   fieldLines,
   finishRead,
   guardDrops,
+  LEAVE_MS,
   NO_READS,
   ONE_FILE,
   outcomeOf,
@@ -23,6 +24,7 @@ import {
   sizeText,
   startRead,
   type DragLike,
+  type DropClock,
   type DropWindow,
   type FileLike,
   type FileOutcome,
@@ -345,6 +347,32 @@ class FakeWindow implements DropWindow {
   }
 }
 
+/** Timers the test runs by hand. */
+class FakeClock implements DropClock {
+  private now = 0;
+  private next = 1;
+  private readonly timers = new Map<number, { at: number; run: () => void }>();
+  setTimeout(run: () => void, ms: number): unknown {
+    const id = this.next++;
+    this.timers.set(id, { at: this.now + ms, run });
+    return id;
+  }
+  clearTimeout(timer: unknown): void {
+    this.timers.delete(timer as number);
+  }
+  pending(): number {
+    return this.timers.size;
+  }
+  advance(ms: number): void {
+    this.now += ms;
+    for (const [id, t] of [...this.timers].sort((a, b) => a[1].at - b[1].at)) {
+      if (t.at > this.now || !this.timers.has(id)) continue;
+      this.timers.delete(id);
+      t.run();
+    }
+  }
+}
+
 const inDialog = { where: "dialog" };
 const elsewhere = { where: "another dialog" };
 
@@ -358,8 +386,9 @@ describe("drops on an open editor", () => {
   function editor(takes = () => true) {
     const seen = { dragging: [] as boolean[], picked: [] as string[], refused: [] as FileOutcome[] };
     const win = new FakeWindow();
-    const remove = guardDrops(win, { inside: (t) => t === inDialog, takes, dragging: (over) => seen.dragging.push(over), pick: (f) => seen.picked.push(f.name), refuse: (o) => seen.refused.push(o) });
-    return { win, seen, remove };
+    const clock = new FakeClock();
+    const remove = guardDrops(win, { inside: (t) => t === inDialog, takes, dragging: (over) => seen.dragging.push(over), pick: (f) => seen.picked.push(f.name), refuse: (o) => seen.refused.push(o) }, clock);
+    return { win, seen, remove, clock };
   }
   const goblin = () => new File(["{}"], "goblin.statblock.json");
 
@@ -397,21 +426,64 @@ describe("drops on an open editor", () => {
     assert.deepEqual([seen.picked, seen.dragging], [[], []]);
   });
 
-  test("the outline clears on dragend and on leaving the window, not on moving between the editor's parts", () => {
-    const { win, seen } = editor();
+  test("the outline clears on dragend at once, and on leaving the window once no drag event follows for 100 ms", () => {
+    const { win, seen, clock } = editor();
     win.fire(dragEvent("dragenter", []));
     win.fire(dragEvent("dragleave", [], inDialog, { where: "a field" }));
-    assert.deepEqual(seen.dragging, [true]);
+    clock.advance(LEAVE_MS * 2);
+    assert.deepEqual(seen.dragging, [true], "a leave into another part of the page keeps it");
     win.fire(dragEvent("dragleave", [], inDialog, null));
+    clock.advance(LEAVE_MS - 1);
+    assert.deepEqual(seen.dragging, [true], "not yet");
+    clock.advance(1);
+    assert.deepEqual(seen.dragging, [true, false], "nothing followed the leave: the drag left the window");
     win.fire(dragEvent("dragenter", []));
+    win.fire(dragEvent("dragleave", [], inDialog, null));
     win.fire(dragEvent("dragend", []));
-    assert.deepEqual(seen.dragging, [true, false, true, false]);
+    assert.deepEqual(seen.dragging, [true, false, true, false], "dragend clears it at once");
+    clock.advance(LEAVE_MS);
+    assert.deepEqual(seen.dragging, [true, false, true, false], "and the leave before it clears nothing more");
   });
 
-  test("closing the editor leaves no listener on the window", () => {
-    const { win, remove } = editor();
+  test("a leave with no related target that a drag event follows within 100 ms, as Safari sends between the editor's parts, keeps the outline", () => {
+    const { win, seen, clock } = editor();
+    win.fire(dragEvent("dragenter", []));
+    for (const next of ["dragenter", "dragover"]) {
+      win.fire(dragEvent("dragleave", [], inDialog, null));
+      clock.advance(LEAVE_MS - 10);
+      win.fire(dragEvent(next, []));
+      clock.advance(LEAVE_MS * 3);
+    }
+    assert.deepEqual(seen.dragging, [true, true, true], "the outline never cleared");
+    // Two leaves in a row: the outline clears 100 ms after the last.
+    win.fire(dragEvent("dragleave", [], inDialog, null));
+    clock.advance(LEAVE_MS - 10);
+    win.fire(dragEvent("dragleave", [], inDialog, null));
+    clock.advance(LEAVE_MS - 10);
+    assert.deepEqual(seen.dragging, [true, true, true]);
+    clock.advance(10);
+    assert.deepEqual(seen.dragging, [true, true, true, false]);
+  });
+
+  test("a drop within 100 ms of a leave reads, and the leave clears nothing after it", () => {
+    const { win, seen, clock } = editor();
+    win.fire(dragEvent("dragenter", []));
+    win.fire(dragEvent("dragleave", [], inDialog, null));
+    win.fire(dropEvent([goblin()]));
+    assert.deepEqual(seen.picked, ["goblin.statblock.json"]);
+    assert.deepEqual(seen.dragging, [true, false]);
+    assert.equal(clock.pending(), 0);
+  });
+
+  test("closing the editor leaves no listener on the window, and no leave waiting to clear the outline", () => {
+    const { win, remove, seen, clock } = editor();
     assert.equal(win.count(), DRAG_EVENTS.length);
+    win.fire(dragEvent("dragenter", []));
+    win.fire(dragEvent("dragleave", [], inDialog, null));
     remove();
     assert.equal(win.count(), 0);
+    assert.equal(clock.pending(), 0);
+    clock.advance(LEAVE_MS);
+    assert.deepEqual(seen.dragging, [true], "an editor gone sets nothing");
   });
 });

@@ -228,16 +228,46 @@ export type DropEditor = {
 
 export const DRAG_EVENTS = ["dragenter", "dragover", "dragleave", "drop", "dragend"] as const;
 
+/** The timers the guard waits with, the page's own by default, so a test can run them by hand. */
+export type DropClock = { setTimeout(run: () => void, ms: number): unknown; clearTimeout(timer: unknown): void };
+
+const PAGE_CLOCK: DropClock = {
+  setTimeout: (run, ms) => globalThis.setTimeout(run, ms),
+  clearTimeout: (timer) => globalThis.clearTimeout(timer as ReturnType<typeof globalThis.setTimeout>),
+};
+
+/**
+ * How long a dragleave with no related target waits before it clears the
+ * outline. Safari sends every dragleave so, even between the editor's own
+ * parts, and the dragenter or dragover on the next part comes within a
+ * frame, so only a leave nothing follows is a drag leaving the window.
+ */
+export const LEAVE_MS = 100;
+
 function holdsFiles(event: DragLike): boolean {
   return event.dataTransfer !== null && Array.from(event.dataTransfer.types).includes("Files");
 }
 
-/** Adds the guard's listeners to `win`, and answers the function that removes them all. */
-export function guardDrops(win: DropWindow, editor: DropEditor): () => void {
+/** Adds the guard's listeners to `win`, and answers the function that removes them all, with a leave still waiting. */
+export function guardDrops(win: DropWindow, editor: DropEditor, clock: DropClock = PAGE_CLOCK): () => void {
+  let leaving: unknown = null;
+  const stay = () => {
+    if (leaving === null) return;
+    clock.clearTimeout(leaving);
+    leaving = null;
+  };
   const listener = (event: DragLike) => {
+    if (event.type === "dragleave") {
+      if (event.relatedTarget != null) return;
+      stay();
+      leaving = clock.setTimeout(() => {
+        leaving = null;
+        editor.dragging(false);
+      }, LEAVE_MS);
+      return;
+    }
+    stay();
     if (event.type === "dragend") return editor.dragging(false);
-    // Leaving the window, where nothing of the page is under the pointer.
-    if (event.type === "dragleave") return event.relatedTarget == null ? editor.dragging(false) : undefined;
     if (!holdsFiles(event)) return;
     event.preventDefault();
     const takes = editor.inside(event.target) && editor.takes();
@@ -255,6 +285,7 @@ export function guardDrops(win: DropWindow, editor: DropEditor): () => void {
   };
   for (const type of DRAG_EVENTS) win.addEventListener(type, listener);
   return () => {
+    stay();
     for (const type of DRAG_EVENTS) win.removeEventListener(type, listener);
   };
 }
