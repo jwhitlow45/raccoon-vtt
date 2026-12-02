@@ -280,7 +280,11 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.checks) }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 75
+    # The slowest full runs so far took 71 minutes (macOS) and 66 (Windows),
+    # most of it the unit tests (up to 42) and the integration tests (up to
+    # 19). 110 is about 1.5 times the slowest. A limit of 75 cut a release
+    # run's Windows job off with no failing test.
+    timeout-minutes: 110
     permissions:
       contents: read
     defaults:
@@ -414,7 +418,10 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.targets) }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 90
+    # The slowest build so far took 12 minutes. A Linux job on a crawling
+    # apt mirror adds up to 62 minutes of system packages and 18 of browsers
+    # (the two steps below), so 120 holds the worst case with room.
+    timeout-minutes: 120
     permissions:
       contents: read
     defaults:
@@ -511,18 +518,44 @@ jobs:
             echo "$file: $(wc -c < "$RUNNER_TEMP/assets/$file" | tr -d ' ') bytes, sha256 $sum."
           done
           echo "sha256-$TARGET=${pairs[*]}" >> "$GITHUB_OUTPUT"
-      # On Linux the install pulls system packages from apt, which a slow
-      # mirror can stall for most of the job's time (as in ci.yml's lan-webkit
-      # job). Each try gets 8 minutes with one retry, at most 16 minutes 40
-      # seconds with the kill delays, inside the step's 18.
+      # On Linux the system packages come from apt, which a slow mirror can
+      # stall for most of the job's time (as in ci.yml's lan-webkit job). They
+      # install apart from the browsers, as root, so the timeout runs as root
+      # too and its kill reaches the apt-get that playwright-core started.
+      # Under the runner's own user the kill left that apt-get holding dpkg's
+      # lock, and the retry failed at once on it. The chromium and webkit
+      # packages are 138 MB. A mirror at 3 minutes per 10 MB (3.3 MB a minute)
+      # moves 79 MB in a try's 28 minutes after its 14 MB package list, and
+      # apt keeps what it fetched, so two tries bring in the 138 MB. The tries
+      # take at most 56 minutes 40 seconds with the kill delays, the waits for
+      # dpkg's lock at most 2 minutes and its repair a minute or two, inside
+      # the step's 62. A passing
+      # install takes 1 to 2 minutes. Before each try the step waits for the
+      # lock to free, and before the retry dpkg is put right in case the kill
+      # landed mid-install.
+      - name: System packages for the browsers
+        if: runner.os == 'Linux'
+        timeout-minutes: 62
+        run: |
+          dpkg_busy() { sudo fuser /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock /var/lib/apt/lists/lock /var/cache/apt/archives/lock >/dev/null 2>&1; }
+          for attempt in 1 2; do
+            waited=0
+            while dpkg_busy && [ "$waited" -lt 60 ]; do sleep 5; waited=$((waited + 5)); done
+            if [ "$attempt" -gt 1 ]; then sudo dpkg --configure -a || true; fi
+            sudo env "PATH=$PATH" timeout --kill-after=20s 28m node_modules/.bin/playwright-core install-deps chromium webkit && exit 0
+            echo "::warning::The system packages' install try $attempt failed or took over 28 minutes."
+          done
+          exit 1
+      # The browsers come from Playwright's own host, as the runner's user.
+      # Each try gets 8 minutes with one retry, at most 16 minutes 40 seconds
+      # with the kill delays, inside the step's 18.
       - name: Browsers for the smoke tests
         timeout-minutes: 18
         run: |
           if [ "$RUNNER_OS" = Linux ]; then
             for attempt in 1 2; do
-              timeout --kill-after=20s 8m pnpm exec playwright-core install --with-deps chromium webkit && exit 0
+              timeout --kill-after=20s 8m pnpm exec playwright-core install chromium webkit && exit 0
               echo "::warning::The browser install try $attempt failed or took over 8 minutes."
-              sudo dpkg --configure -a || true
             done
             exit 1
           else

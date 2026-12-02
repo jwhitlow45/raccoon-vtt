@@ -814,10 +814,24 @@ describe("image.yml's call", () => {
 });
 
 describe("the browsers for the smoke tests", () => {
-  test("the Linux install has its own limit per try and one retry, and the step its own limit", () => {
+  test("the Linux system packages install as root with their own limit per try and one retry, and the step its own limit", () => {
+    const script = stepScript("System packages for the browsers");
+    assert.match(script, /for attempt in 1 2; do\n[\s\S]*sudo env "PATH=\$PATH" timeout --kill-after=20s 28m node_modules\/\.bin\/playwright-core install-deps chromium webkit && exit 0/);
+    assert.match(script, /while dpkg_busy && \[ "\$waited" -lt 60 \]/, "waiting for dpkg's lock first");
+    assert.match(workflow, /- name: System packages for the browsers\n {8}if: runner\.os == 'Linux'\n {8}timeout-minutes: 62\n/);
+  });
+
+  test("the browsers install without root, each try with its own limit, and the step its own limit", () => {
     const script = stepScript("Browsers for the smoke tests");
-    assert.match(script, /for attempt in 1 2; do\n\s+timeout --kill-after=20s 8m pnpm exec playwright-core install --with-deps chromium webkit && exit 0/);
+    assert.match(script, /for attempt in 1 2; do\n\s+timeout --kill-after=20s 8m pnpm exec playwright-core install chromium webkit && exit 0/);
+    assert.ok(!script.includes("--with-deps"));
     assert.match(script, /exit 1\n\s*else\n\s+pnpm exec playwright-core install chromium webkit/);
     assert.match(workflow, /- name: Browsers for the smoke tests\n {8}timeout-minutes: 18\n/);
+  });
+
+  test("the build job's limit holds both steps at their worst, and the checks job's has room over the slowest run", () => {
+    const limit = (job: string) => Number(new RegExp(`\\n {2}${job}:\\n[\\s\\S]*?\\n {4}timeout-minutes: (\\d+)\\n`).exec(workflow)?.[1]);
+    assert.ok(limit("build") >= 62 + 18 + 20, `build ${limit("build")} minutes`);
+    assert.ok(limit("checks") >= 106, `checks ${limit("checks")} minutes, 1.5 times the slowest run's 71`);
   });
 });
