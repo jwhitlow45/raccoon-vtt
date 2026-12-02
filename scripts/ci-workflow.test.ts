@@ -217,17 +217,29 @@ describe("the lan-webkit job", () => {
     assert.equal(stepIn("lan-webkit", "e2e/local-lan.e2e.ts in Chromium and WebKit"), 'node scripts/e2e-shard.ts 1 1 --only local-lan --deadline "$E2E_DEADLINE"');
   });
 
-  test("installs WebKit with its system packages before the run, and sets fonts as the e2e shards do", () => {
+  test("installs WebKit's system packages as root, then WebKit, before the run, and sets fonts as the e2e shards do", () => {
     const block = jobBlock("lan-webkit");
-    const install = stepIn("lan-webkit", "WebKit and its system packages");
-    assert.ok(install.includes("timeout --kill-after=20s 6m pnpm exec playwright-core install --with-deps webkit && exit 0"), "each try has its own limit");
-    assert.match(install, /for attempt in 1 2; do/, "and one retry");
-    assert.ok(install.trimEnd().endsWith("exit 1"), "a second failure fails the step");
-    assert.match(block, /- name: WebKit and its system packages\n {8}timeout-minutes: 13\n/, "a hung step is stopped by its own limit");
-    assert.ok(block.indexOf("- run: pnpm install --frozen-lockfile") < block.indexOf("- name: WebKit and its system packages"));
-    assert.ok(block.indexOf("- name: WebKit and its system packages") < block.indexOf("- name: e2e/local-lan.e2e.ts in Chromium and WebKit"));
+    const packages = stepIn("lan-webkit", "WebKit's system packages");
+    assert.ok(packages.includes('sudo env "PATH=$PATH" timeout --kill-after=20s 28m node_modules/.bin/playwright-core install-deps webkit && exit 0'), "each try has its own limit, from root so the kill reaches apt");
+    assert.match(packages, /for attempt in 1 2; do/, "and one retry");
+    assert.match(packages, /while dpkg_busy && \[ "\$waited" -lt 60 \]/, "that waits for dpkg's lock first");
+    assert.ok(packages.trimEnd().endsWith("exit 1"), "a second failure fails the step");
+    assert.match(block, /- name: WebKit's system packages\n {8}timeout-minutes: 62\n/, "a hung step is stopped by its own limit");
+    const browser = stepIn("lan-webkit", "WebKit");
+    assert.ok(browser.includes("timeout --kill-after=20s 6m pnpm exec playwright-core install webkit && exit 0"), "the browser has its own limit per try");
+    assert.ok(!browser.includes("--with-deps"), "and no root");
+    assert.match(block, /- name: WebKit\n {8}timeout-minutes: 13\n/);
+    assert.ok(block.indexOf("- run: pnpm install --frozen-lockfile") < block.indexOf("- name: WebKit's system packages"));
+    assert.ok(block.indexOf("- name: WebKit's system packages") < block.indexOf("- name: WebKit\n"));
+    assert.ok(block.indexOf("- name: WebKit\n") < block.indexOf("- name: e2e/local-lan.e2e.ts in Chromium and WebKit"));
     assert.equal(stepIn("lan-webkit", "Roboto as the system font"), stepIn("e2e", "Roboto as the system font"));
     assert.ok(block.includes("name: dist\n          path: dist\n"), "the job runs the build's bundle");
+  });
+
+  test("its limit holds both install steps at their worst, and the run", () => {
+    const block = jobBlock("lan-webkit");
+    const limit = Number(/\n {4}timeout-minutes: (\d+)\n/.exec(`\n${block}`)?.[1]);
+    assert.ok(limit >= 62 + 13 + 20, `${limit} minutes`);
   });
 
   test("reports inside its own limit, as the e2e shards do", () => {

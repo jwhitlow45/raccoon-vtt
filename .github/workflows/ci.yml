@@ -424,7 +424,10 @@ jobs:
     needs: build
     if: ${{ needs.build.outputs.docs-only != 'true' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    # A passing job takes about 4 minutes. The limit holds the worst case of
+    # a crawling apt mirror, the WebKit steps below (62 and 13 minutes) and
+    # the run, as the install steps' comment says.
+    timeout-minutes: 100
     services:
       # The same database as the e2e shards'.
       postgres:
@@ -447,7 +450,7 @@ jobs:
     steps:
       # As in the e2e job: 5 minutes inside the job's limit.
       - name: Deadline for the shard
-        run: echo "E2E_DEADLINE=$(( $(date +%s) + (30 - 5) * 60 ))" >> "$GITHUB_ENV"
+        run: echo "E2E_DEADLINE=$(( $(date +%s) + (100 - 5) * 60 ))" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -488,18 +491,39 @@ jobs:
       # WebKit is Playwright's own build for the lockfile's playwright-core,
       # with the system packages it needs.
       # A slow apt mirror once held this step for 29 minutes of the job's 30
-      # (twice). Each try gets 6 minutes, with one retry. The tries take at
-      # most 12 minutes 40 seconds with their kill delays, inside the step's
-      # own 13-minute limit, so a crawling mirror fails the job early. A
-      # passing install takes 1 to 2 minutes. Before the retry, dpkg is put
-      # right in case the kill landed mid-install.
-      - name: WebKit and its system packages
+      # (twice). The system packages install apart from the browser, as root,
+      # so the timeout runs as root too and its kill reaches the apt-get that
+      # playwright-core started. Under the runner's own user the kill left
+      # that apt-get holding dpkg's lock, and the retry failed at once on it.
+      # WebKit's packages are 137 MB. A mirror at 3 minutes per 10 MB (3.3 MB
+      # a minute) moves 79 MB in a try's 28 minutes after its 14 MB package
+      # list, and apt keeps what it fetched, so two tries bring in the 137 MB.
+      # The tries take at most 56 minutes 40 seconds with the kill delays, the
+      # waits for dpkg's lock at most 2 minutes and its repair a minute or
+      # two, inside the step's 62. A passing install takes 1 to 2 minutes.
+      # Before each try the step waits for the lock to free, and before the
+      # retry dpkg is put right in case the kill landed mid-install.
+      - name: WebKit's system packages
+        timeout-minutes: 62
+        run: |
+          dpkg_busy() { sudo fuser /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock /var/lib/apt/lists/lock /var/cache/apt/archives/lock >/dev/null 2>&1; }
+          for attempt in 1 2; do
+            waited=0
+            while dpkg_busy && [ "$waited" -lt 60 ]; do sleep 5; waited=$((waited + 5)); done
+            if [ "$attempt" -gt 1 ]; then sudo dpkg --configure -a || true; fi
+            sudo env "PATH=$PATH" timeout --kill-after=20s 28m node_modules/.bin/playwright-core install-deps webkit && exit 0
+            echo "::warning::WebKit's system packages install try $attempt failed or took over 28 minutes."
+          done
+          exit 1
+      # The browser comes from Playwright's own host, as the runner's user.
+      # Each try gets 6 minutes with one retry, at most 12 minutes 40 seconds
+      # with the kill delays, inside the step's 13.
+      - name: WebKit
         timeout-minutes: 13
         run: |
           for attempt in 1 2; do
-            timeout --kill-after=20s 6m pnpm exec playwright-core install --with-deps webkit && exit 0
+            timeout --kill-after=20s 6m pnpm exec playwright-core install webkit && exit 0
             echo "::warning::WebKit install try $attempt failed or took over 6 minutes."
-            sudo dpkg --configure -a || true
           done
           exit 1
       - name: e2e/local-lan.e2e.ts in Chromium and WebKit
