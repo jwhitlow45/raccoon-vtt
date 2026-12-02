@@ -159,6 +159,8 @@ export class ImageCache<T> {
       const made: { promise: Promise<T>; users: number; stop: AbortController | null } = { promise: undefined as never, users: 0, stop: null };
       // One controller per wait, so a release before any wait has started aborts nothing: the entry stays usable and `wanted` decides about the retry.
       const wait: typeof sleep = async (ms) => {
+        // Nobody is left to want the retry, so no timer starts: `wanted` then ends the attempt with its own error.
+        if (made.users === 0) return;
         const own = (made.stop = new AbortController());
         try {
           await this.#wait(ms, own.signal);

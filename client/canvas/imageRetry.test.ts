@@ -260,6 +260,25 @@ describe("the token image cache (LP69 review SOL-1)", () => {
     small.acquire("a");
     assert.deepEqual(calls, ["a", "b", "a"], "the newer entry is still cached, so a is not loaded a third time");
   });
+  test("a 429 that lands after the last user left starts no wait, drops the entry and rejects with its own error", async () => {
+    let rejectFirst!: () => void;
+    let n = 0;
+    let waits = 0;
+    const load = (): Promise<string> => {
+      n++;
+      return new Promise((_, reject) => (rejectFirst = () => reject(new ImageRateLimited(1000))));
+    };
+    const c = new ImageCache<string>(load, 4, async () => void waits++);
+    const held = c.acquire("a");
+    held.release();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    rejectFirst();
+    await assert.rejects(held.promise, ImageRateLimited);
+    assert.equal(waits, 0, "no wait, so no timer");
+    assert.equal(n, 1);
+    assert.equal(c.size, 0);
+  });
+
   test("a release before any wait leaves the entry usable: a remount then gets the retry", async () => {
     let n = 0;
     let rejectFirst!: () => void;
