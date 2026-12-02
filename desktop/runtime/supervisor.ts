@@ -231,6 +231,7 @@ export class Supervisor {
   private jobKind: "backup" | "restore" | null = null;
   private queue: Promise<void> = Promise.resolve();
   private stopping: Promise<void> | null = null;
+  private settingsWrites: Promise<void> = Promise.resolve();
   /**
    * The switch's value from before a change that restarts the server, shown
    * until the restart steps in. The setting is saved at once, but the old
@@ -503,8 +504,7 @@ export class Supervisor {
       const first = await this.part("port", () => this.d.ports.firstFree(DEFAULT_PORT));
       if (first === null) this.fail({ kind: "databaseFailed", logLine: "no free port from 3170 up" });
       port = first;
-      this.settings = { ...settings, port };
-      await this.part("saveSettings", () => this.d.settings.save(this.settings as Settings));
+      await this.part("saveSettings", () => this.writeSettings((current) => ({ ...current, port })));
     }
     const wanted = port;
     if (!(await this.part("port", () => this.waitPortFree(wanted)))) {
@@ -647,6 +647,30 @@ export class Supervisor {
   }
 
   /** False when it did nothing because a stop or a restore has the server. */
+  /**
+   * Every change to the settings goes through here, one at a time. Each builds
+   * its next settings from the current ones, saves them, and only then
+   * assigns them. Two writers that each copied the settings before the other's
+   * save finished would drop one change, in memory and in the file, and a
+   * dropped switch would be undone by the next address poll. The chain covers
+   * the read, the change and the save only, so setSettings never waits out a
+   * restore or a boot.
+   */
+  private writeSettings(change: (current: Settings) => Settings, saved?: () => void): Promise<void> {
+    const run = this.settingsWrites.then(async () => {
+      if (!this.settings) this.settings = await this.d.settings.load();
+      const next = change(this.settings);
+      await this.d.settings.save(next);
+      this.settings = next;
+      saved?.();
+    });
+    this.settingsWrites = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    return run;
+  }
+
   private async restartServer(step: StatusStep): Promise<boolean> {
     if (this.stopping || this.restoring) return false;
     await this.stopServer();
@@ -777,10 +801,7 @@ export class Supervisor {
     if (this.stopping) return refuse({ error: "notRunning" });
     switch (cmd.type) {
       case "setSettings": {
-        if (!this.settings) this.settings = await this.d.settings.load();
-        const next = { ...this.settings, ...cmd.patch };
-        await this.d.settings.save(next);
-        this.settings = next;
+        await this.writeSettings((current) => ({ ...current, ...cmd.patch }));
         this.emit();
         return ok();
       }
@@ -794,10 +815,7 @@ export class Supervisor {
           let deferred = false;
           try {
             // The setting changes in memory only once it is saved, or a failed save would still apply at the next address poll.
-            const next = { ...this.settings, networkPlay: cmd.on };
-            await this.d.settings.save(next);
-            this.settings = next;
-            delete this.d.overrides.networkPlay;
+            await this.writeSettings((current) => ({ ...current, networkPlay: cmd.on }), () => void delete this.d.overrides.networkPlay);
             // A restore that began meanwhile will stop the server. Until it does the old bind is what players get.
             deferred = (await this.networkChanged()) === "refused" && this.server !== null;
           } finally {
@@ -811,11 +829,7 @@ export class Supervisor {
           if (this.restoring) return refuse({ error: "restoring" });
           const current = this.server ? this.port : null;
           if (cmd.port !== current && !(await this.d.ports.free(cmd.port))) return refuse({ error: "failed", reason: `port ${cmd.port} is in use by another program` });
-          if (!this.settings) this.settings = await this.d.settings.load();
-          const next = { ...this.settings, port: cmd.port };
-          await this.d.settings.save(next);
-          this.settings = next;
-          delete this.d.overrides.port;
+          await this.writeSettings((current) => ({ ...current, port: cmd.port }), () => void delete this.d.overrides.port);
           if (this.server) {
             if (cmd.port !== current) await this.restartServer("changePort");
           } else if (this.state === "error") await this.boot();

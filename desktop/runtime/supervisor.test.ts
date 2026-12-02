@@ -250,6 +250,35 @@ test("a slow start of the server never shows the new network beside the old swit
   assert.equal(inst.latest()?.network, "open");
 });
 
+test("settings written at the same time all land, in either order", async () => {
+  for (const toggleFirst of [true, false]) {
+    const world = new World();
+    world.seed();
+    const inst = await started(world);
+    await run(world, 5_000);
+    const starts = world.serverStarts.length;
+    world.settingsSaveDelays = [1_000, 1_000];
+    const toggle = { type: "setNetworkPlay", on: false } as const;
+    const patch = { type: "setSettings", patch: { openBrowser: false } } as const;
+    const first = inst.issue(toggleFirst ? toggle : patch);
+    await world.clock.advance(100);
+    const second = inst.issue(toggleFirst ? patch : toggle);
+    for (let t = 0; t < 20_000 && !(inst.answers.has(first) && inst.answers.has(second)); t += 50) await world.clock.advance(50);
+    assert.equal(inst.answers.get(first)?.[0]?.ok, true);
+    assert.equal(inst.answers.get(second)?.[0]?.ok, true);
+    const label = toggleFirst ? "switch then setting" : "setting then switch";
+    assert.equal(world.settings.networkPlay, false, `${label}: saved switch`);
+    assert.equal(world.settings.openBrowser, false, `${label}: saved setting`);
+    assert.equal(inst.latest()?.settings.networkPlay, false, `${label}: shown switch`);
+    assert.equal(inst.latest()?.settings.openBrowser, false, `${label}: shown setting`);
+    // The next address poll reads the settings in memory, and must keep the switch.
+    world.setProfile("open");
+    await run(world, 5_000);
+    assert.equal(inst.latest()?.host, "127.0.0.1", label);
+    assert.equal(world.serverStarts.length, starts + 1, `${label}: one restart`);
+  }
+});
+
 test("a saved port taken at a later start offers the next one, and taking it starts the server there", async () => {
   const world = new World();
   world.seed();

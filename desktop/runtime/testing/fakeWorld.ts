@@ -119,6 +119,8 @@ export class World {
   crashAfterMs: number | null = null;
   /** The settings file cannot be written. */
   settingsSaveFails = false;
+  /** How long each next save takes, in order, so writers can overlap. */
+  settingsSaveDelays: number[] = [];
   backupFails = false;
   portTaken = new Set<number>();
   /** Calls, by their name in SupervisorDeps ("pg.start"), that never settle, as a wait on Windows that never ends. */
@@ -434,7 +436,9 @@ function depsFor(world: World, inst: Instance, build: Omit<Build, "pgMajor">, ov
     settings: {
       load: () => c(() => world.settings),
       save: (s) =>
-        c(() => {
+        c(async () => {
+          const ms = world.settingsSaveDelays.shift();
+          if (ms) await clock.sleep(ms);
           if (world.settingsSaveFails) throw new Error("the settings file is read-only");
           world.settings = s;
         }),
