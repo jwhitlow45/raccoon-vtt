@@ -88,7 +88,9 @@ import { bytesToBase64Url, createTurnAlerts, RouteError, type Journal, type Jour
  * failure or a refusals run, the person has opened a room in a tab still
  * open whose store is not blocked (and in each tab whose store failed) with
  * the server answering well, and again where a failure an earlier op left
- * took that room open's work:
+ * took that room open's work. Where every tab still open was blocked by
+ * storage that failed as it loaded, the person first reloads one, as its
+ * line asks, and opens the room there. Then:
  * - The subscription exists exactly when the person's newest tap was on,
  *   but where that tap on's tab closed before its turning on ended, or its
  *   turning on failed with no tab whose store works left open to end it,
@@ -272,6 +274,8 @@ const reached = {
   /** An Open made while the store loaded, never written, the page no longer showing the room or the store not ready. */
   pendingOpensDropped: 0,
   blockedRuns: 0,
+  /** Every tab still open blocked by storage that failed as it loaded, so the person reloads one before the checks. */
+  blockedReloads: 0,
 };
 
 const flush = () => new Promise((resolve) => setImmediate(resolve));
@@ -1265,6 +1269,19 @@ async function playing(s: fc.Scheduler, run: Run, trace: string[], time: { ms: n
     const room = PLAYER_ROOMS[0];
     // A tab loaded while storage was broken is blocked for good, as one where IndexedDB will not open.
     const blocked = (p: Page) => p.intents.status() === "blocked";
+    /*
+     * Such a tab sends nothing, so with no other tab left whose store can
+     * work, a turning on cut off before its PUTs leaves the switch on over a
+     * subscription with no rows. The tab's line asks for a reload, so the
+     * person reloads it, now that storage works, and goes on there.
+     */
+    const reloadable = openPages().every(blocked) ? openPages().find((p) => !p.blocked) : undefined;
+    if (reloadable) {
+      reached.blockedReloads++;
+      note(`the person reloads t${reloadable.n}, blocked by storage that failed as it loaded`);
+      shut(reloadable, true);
+      await settle();
+    }
     // A failure an earlier op left for the next transaction can take this room open's own work, and the person opens the room again.
     for (let round = 0; round < 4; round++) {
       const failures = reached.transientFailures + reached.permanentFailures;
