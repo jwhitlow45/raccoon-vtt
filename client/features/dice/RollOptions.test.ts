@@ -428,9 +428,11 @@ describe("a row's recharge and X/Day uses, read from the room", () => {
     const next = [{ n: 1, op: { t: "encounter.next" } as ClientOp, at: 0 }];
     const waiting = draw(DM, undefined, next);
     assert.match(chip(waiting, "Recharge, Fire Breath, 1d6") ?? "", /aria-busy="true"/);
-    assert.doesNotMatch(chip(waiting, "Mark Fire Breath used") ?? "", /aria-busy/);
-    assert.doesNotMatch(chip(waiting, "Use Dominate Mind, 2 of 2 left") ?? "", /aria-busy/);
-    assert.doesNotMatch(chip(draw(DM), "Fire Breath recharge, 1d6") ?? "", /aria-busy/);
+    for (const [markup, name] of [[waiting, "Mark Fire Breath used"], [waiting, "Use Dominate Mind, 2 of 2 left"], [draw(DM), "Recharge, Fire Breath, 1d6"]] as const) {
+      const found = chip(markup, name);
+      assert.ok(found, `${name} is drawn`);
+      assert.doesNotMatch(found, /aria-busy/);
+    }
   });
 
   test("the breath's mark is not the X/Day ability's, and a mark of another kind under a key counts for neither", () => {
