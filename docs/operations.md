@@ -130,8 +130,10 @@ gives as `refusedBatches`.
   row, about 28 seconds, whatever the reason, and `code` names the error.
   When a `batch refused by the database, retrying` line for the room came
   first, this is the same batch still waiting, so its reason says what to do.
-  Otherwise the commit fails for something other than what it holds, such as
-  a lost database connection: check that the database is up and has free
+  Otherwise check the line's `code` and any probe warning above. A content
+  failure whose probes ended or found no culprit also reaches this line, so
+  a missing retry line does not clear the batch. A `code` for a lost
+  database connection means to check that the database is up and has free
   disk.
 - **`player's ops refused for 10 minutes: 3 reloads`.** One player's changes
   caused 3 reloads in 10 minutes, so the room refuses all of theirs for 10
