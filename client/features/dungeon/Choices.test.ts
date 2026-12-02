@@ -148,3 +148,42 @@ test("DSTOCK-C: an edited party keeps its rows at None, so Edit the party never 
   assert.ok(!words.includes("Difficulty"));
   assert.ok(!text(stocked({ monsters: 0 })).includes("PARTY-SLOT"), "the room's party at None shows no rows");
 });
+
+/*
+ * The rows' words once a plan stands (LP56-STOCK-1): the generator shares
+ * heights, traps, secret doors, lights and fights among the rooms it made,
+ * so the words count those, as the foot does, while Rooms keeps the count
+ * the DM asked for. A plan drawn for other Rooms, as while a new size
+ * draws, leaves them counting the Rooms asked.
+ */
+
+function planned(made: { rooms: number; asked: number } | undefined): string {
+  return renderToStaticMarkup(
+    h(Choices, {
+      value: { ...DEFAULT_SETTINGS, rooms: 12, secrets: 6 },
+      onChange: nothing,
+      held: false,
+      grid: "squares",
+      wing: false,
+      stock: { value: { monsters: 50, difficulty: "moderate" }, onChange: nothing, held: false, edited: false, groups: [{ count: 4, level: 3 }], party: null },
+      ...(made === undefined ? {} : { made }),
+    }),
+  );
+}
+
+const ASKED_WORDS = ["About 3 rooms of 12 off flat ground", "About 2 traps", "About 6 secret doors", "About 3 of 12 rooms lit", "About 6 rooms of 12 get monsters"];
+
+test("once a plan stands, the rows count the rooms it made, as the foot does, and Rooms keeps the count asked", () => {
+  const asked = text(planned(undefined));
+  for (const words of ASKED_WORDS) assert.ok(asked.includes(words), `before a plan: ${words}`);
+  const html = planned({ rooms: 5, asked: 12 });
+  const made = text(html);
+  for (const words of ["About 1 room of 5 off flat ground", "About 1 trap", "About 2 secret doors", "About 1 of 5 rooms lit", "About 2 rooms of 5 get monsters"]) assert.ok(made.includes(words), `with 5 made: ${words}`);
+  assert.ok(!/of 12\b/.test(made), "no row still counts the 12 asked");
+  assert.match(html, /<input[^>]*aria-label="Rooms"[^>]*value="12"|<input[^>]*value="12"[^>]*aria-label="Rooms"/, "Rooms still shows the 12 asked");
+});
+
+test("a plan drawn for other Rooms, as while a new size draws, leaves the rows counting the Rooms asked", () => {
+  const stale = text(planned({ rooms: 5, asked: 10 }));
+  for (const words of ASKED_WORDS) assert.ok(stale.includes(words), `a plan for 10: ${words}`);
+});

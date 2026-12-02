@@ -75,7 +75,7 @@ test("DG2C: Theme offers every theme, and a theme change touches no other choice
 test("DG2C: Cave holds Secret doors at None for display and keeps the DM's pick in the choices", () => {
   assert.match(rows, /<Held held=\{cave\}/);
   assert.match(rows, /value=\{cave \? 0 : value\.secrets\}/);
-  assert.match(rows, /words=\{secretsWords\(cave \? 0 : value\.secrets, rooms\)\}/);
+  assert.match(rows, /words=\{secretsWords\(cave \? 0 : value\.secrets, counted\)\}/);
   assert.doesNotMatch(rows, /set\(\{ secrets: 0 \}\)/);
 });
 

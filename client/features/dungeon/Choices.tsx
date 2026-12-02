@@ -15,6 +15,7 @@ import { theme } from "../../lib/theme.ts";
 import { NumberInput } from "../scenes/controls.tsx";
 import { BAND_NAMES } from "../traps/rules.ts";
 import { PresetSlider, type Preset } from "./PresetSlider.tsx";
+import type { Summary } from "./client.ts";
 import { formatSeed, parseSeed, type Seed } from "./seed.ts";
 import {
   CHOICE_NAMES,
@@ -139,6 +140,13 @@ export type ChoicesProps = {
   stock?: StockRow;
   /** The Party level row's hold while it follows the party. */
   band?: BandRow;
+  /**
+   * The dungeon on screen, once a plan stands: the rooms it made, as the foot counts them, and the Rooms it
+   * asked for. The generator shares heights, traps, secret doors, lights and fights among the rooms it made,
+   * so the rows' words count these, and Monsters never reads "of 4" beside a foot of 2 rooms. Left out, or
+   * drawn for other Rooms, as while a new size draws, they count the Rooms asked.
+   */
+  made?: Pick<Summary, "rooms" | "asked">;
 };
 
 /** The most rooms the rows offer: the size's cap, and on hexes at most MAX_HEX_ROOMS (2.5). */
@@ -153,6 +161,7 @@ export function Choices(props: ChoicesProps) {
   const cave = value.theme === "cave";
   const limit = roomsLimit(value, grid);
   const rooms = clampRooms(value.rooms, value.w, value.h, grid);
+  const counted = props.made?.asked === rooms ? props.made.rooms : rooms;
   const flat = props.flat === true;
   const keyHeld = props.keyHeld === true;
   return (
@@ -220,7 +229,7 @@ export function Choices(props: ChoicesProps) {
             max={HEIGHTS_MAX}
             step={HEIGHTS_STEP}
             presets={HEIGHT_MARKS}
-            words={heightsWords(flat ? 0 : value.heights, rooms)}
+            words={heightsWords(flat ? 0 : value.heights, counted)}
             help={flat ? WING_FLAT : HEIGHTS_HELP}
             onChange={(heights) => set({ heights })}
           />
@@ -232,7 +241,7 @@ export function Choices(props: ChoicesProps) {
           max={TRAPS_MAX}
           step={1}
           presets={TRAP_MARKS}
-          words={trapsWords(value.traps, rooms)}
+          words={trapsWords(value.traps, counted)}
           help={value.traps === 0 ? undefined : TRAPS_HELP}
           onChange={(traps) => set({ traps })}
         />
@@ -259,7 +268,7 @@ export function Choices(props: ChoicesProps) {
             max={SECRETS_MAX}
             step={1}
             presets={SECRET_MARKS}
-            words={secretsWords(cave ? 0 : value.secrets, rooms)}
+            words={secretsWords(cave ? 0 : value.secrets, counted)}
             help={cave ? SECRETS_CAVE : value.secrets === 0 ? undefined : SECRETS_HELP}
             onChange={(secrets) => set({ secrets })}
           />
@@ -271,7 +280,7 @@ export function Choices(props: ChoicesProps) {
           max={LIT_MAX}
           step={LIT_STEP}
           presets={LIT_MARKS}
-          words={litWords(value.lit, rooms)}
+          words={litWords(value.lit, counted)}
           help={LIT_HELP[value.theme]}
           onChange={(lit) => set({ lit })}
         />
@@ -283,7 +292,7 @@ export function Choices(props: ChoicesProps) {
           options={DRESSINGS.map((v) => ({ value: v, label: CHOICE_NAMES.dressing[v] }))}
           help={DRESSING_HELP}
         />
-        {props.stock ? <StockRows row={props.stock} theme={value.theme} rooms={rooms} /> : null}
+        {props.stock ? <StockRows row={props.stock} theme={value.theme} rooms={counted} /> : null}
         <Switch label="DM key" help={keyHeld ? KEY_FULL : KEY_HELP} checked={value.key && !keyHeld} disabled={keyHeld} onChange={(key) => set({ key })} />
       </Held>
       {props.seed ? <SeedField row={props.seed} disabled={props.held} stocked={props.stock !== undefined && !props.stock.held && props.stock.value.monsters > 0} /> : null}

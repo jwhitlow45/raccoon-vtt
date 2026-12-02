@@ -540,6 +540,7 @@ export function GenerateDialog(props: {
         grid={grid}
         wing={false}
         keyHeld={keyHeld}
+        made={counts}
         size={
           <Choice<SizeChoice>
             name="Size"

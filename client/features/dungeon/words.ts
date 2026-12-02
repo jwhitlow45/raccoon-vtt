@@ -87,13 +87,13 @@ export function startScene(scene: SceneInput, pick: NewScenePick, dark: boolean)
   return dark ? withPlayersSee(scene, { preset: "explore" }, "dark") : withPlayersSee(scene, pick);
 }
 
-/** Secret doors in words, for the Rooms asked: "No secret doors", or "About 2 secret doors". */
+/** Secret doors in words, for the dungeon's rooms (Choices.tsx `made`): "No secret doors", or "About 2 secret doors". */
 export function secretsWords(twelfths: number, rooms: number): string {
   const n = secretCount(twelfths, rooms);
   return n === 0 ? "No secret doors" : `About ${n} secret ${n === 1 ? "door" : "doors"}`;
 }
 
-/** Lit rooms in words, for the Rooms asked: "No lights", or "About 3 of 12 rooms lit". */
+/** Lit rooms in words, for the dungeon's rooms (Choices.tsx `made`): "No lights", or "About 3 of 12 rooms lit". */
 export function litWords(share: number, rooms: number): string {
   const n = litCount(share, rooms);
   return n === 0 ? "No lights" : `About ${n} of ${rooms} rooms lit`;
@@ -115,7 +115,7 @@ export const MONSTERS_THEME: Readonly<Record<Theme, string>> = {
   sewer: "Rats, snakes, crocodiles, swarms, oozes, otyughs and wererats.",
 };
 
-/** Monsters in words, for the Rooms asked, as Heights rounds: "No monsters", or "About 3 rooms of 12 get monsters". */
+/** Monsters in words, for the dungeon's rooms (Choices.tsx `made`), as Heights rounds: "No monsters", or "About 3 rooms of 12 get monsters". */
 export function monstersWords(share: number, rooms: number): string {
   const n = raisedCount(share, rooms);
   return n === 0 ? "No monsters" : `About ${n} ${n === 1 ? "room" : "rooms"} of ${rooms} ${n === 1 ? "gets" : "get"} monsters`;
@@ -202,13 +202,13 @@ export function roomsHint(max: number, wing = false): string {
   return `2 to ${max} ${wing ? "in this area" : "on this size"}. Fewer fit when the layout is tight.`;
 }
 
-/** Heights' value in words, for the Rooms asked: "Flat", or "About 3 rooms of 12 off flat ground". */
+/** Heights' value in words, for the dungeon's rooms (Choices.tsx `made`): "Flat", or "About 3 rooms of 12 off flat ground". */
 export function heightsWords(share: number, rooms: number): string {
   const n = raisedCount(share, rooms);
   return share <= 0 ? "Flat" : `About ${n} ${n === 1 ? "room" : "rooms"} of ${rooms} off flat ground`;
 }
 
-/** Traps' value in words, for the Rooms asked: "No traps", or "About 4 traps". */
+/** Traps' value in words, for the dungeon's rooms (Choices.tsx `made`): "No traps", or "About 4 traps". */
 export function trapsWords(twelfths: number, rooms: number): string {
   const n = trapCount(twelfths, rooms);
   return n === 0 ? "No traps" : `About ${n} ${n === 1 ? "trap" : "traps"}`;

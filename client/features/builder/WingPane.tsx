@@ -58,7 +58,7 @@ import { pointerWords } from "../../lib/pointerWords.ts";
  */
 
 /** The shared choice rows' props (dungeon/Choices.tsx), `wing` set so they speak of a wing. */
-export type WingChoicesProps = { value: DungeonSettings; onChange(next: DungeonSettings): void; held: boolean; grid: GridKind; wing: boolean; flat?: boolean; stock?: StockRow; band?: BandRow };
+export type WingChoicesProps = { value: DungeonSettings; onChange(next: DungeonSettings): void; held: boolean; grid: GridKind; wing: boolean; flat?: boolean; stock?: StockRow; band?: BandRow; made?: Pick<Summary, "rooms" | "asked"> };
 
 /** What the wing would land, as a send takes it: its ops and the scratch room they landed in. */
 export type WingMade = { ops: ClientOp[]; room: RoomState; ids: ReadonlyMap<string, string> };
@@ -647,6 +647,7 @@ export default function WingPane(props: {
                   grid={gridKind(grid)}
                   wing
                   flat={flat}
+                  made={plan?.ok ? plan.summary : undefined}
                   stock={{
                     value: stockChoices,
                     onChange: (next) => restock(next, groups, false),
