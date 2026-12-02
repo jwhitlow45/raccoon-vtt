@@ -556,6 +556,7 @@ All of this is the DM's.
     - A trap in a corridor belongs to no room, so a closing part, "In the corridors", names each one by the two rooms its corridor joins ("Collapsing Roof between 5 and 6"), the way in's corridor by the stairs at the map's edge, and a dead end's by that.
     - When the Journal has no room for the page, the switch is off with "The journal is full, so there is no room for a key."
   - A seed makes the same dungeon again on the same version of the app at the same feet per square, and with Monsters on, for the same party.
+  - The sliders' words count the rooms of the dungeon on screen, as the foot does, so where fewer rooms fit than **Rooms** asks for, Monsters reads "About 9 rooms of 19 get monsters" beside a foot of 19 rooms. Until a dungeon drawn for that many Rooms stands, as while a new size draws, they count the Rooms asked.
   - A slider steps with the arrow keys, goes to its ends with Home and End, and jumps to its next or previous mark with Page Up and Page Down. A tap on a mark's name sets it.
 - **A dungeon on hexes**, on Hex rows or Hex columns, draws its rooms with wall lines: one wall or door on each hex side between a room, a corridor, a flight of stairs and the rock, and toward the scene's edge, with no painted floor. Under Theme the dialog says "On hexes rooms are drawn with wall lines: no painted floors, and rubble and water are difficult ground."
   - Rubble and water are difficult ground, pits and a Mine's shafts are hexes 10 ft below the room's floor, and a Crypt's pillars and a Cave's rock columns are walled hexes. Heights, daises and their stairs work as on squares.
@@ -888,6 +889,7 @@ The Builder tool is the DM's. Its mode picker shows every mode as an even tile w
 - The DM's library shows a PDF handout as one item with its page count. A tap opens it with every page, and Delete removes it with its pages.
 - A monster's default image: set it once, and every token of that monster placed afterwards starts with it. "Apply to N tokens on this scene" puts it on the ones already there.
 - Every SRD monster comes with a default token: a game-icons.net icon on a disk colored by its creature type (a wolf's head on brown for a beast, a skeleton on black for the undead), and dragons in their own color. It applies in existing rooms too, and nothing is stored until the DM changes it. A monster's page shows the default with its credit. "Change image" sets the room's own image for that monster, and "Use the default icon" goes back to it.
+  - Layout: a monster's picture buttons, on its page and in the monster editor, stand beside the picture where the widest fits and under it at full width elsewhere, as on a 320 px phone at 130%, each label on one line.
 - Every piece of art that ships with the app, the starter packs included, is openly licensed and credited on the About page and in CREDITS.md. Each starter pack was checked for signs of AI generation: its page and its dates, and every work in it by eye.
 
 ### 3D models ([design](docs/design/design-v1-token-models.md))
