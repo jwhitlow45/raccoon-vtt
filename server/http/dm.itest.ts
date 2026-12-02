@@ -78,7 +78,7 @@ describe("DM access", () => {
     // 49 fillers beside the DM: the room holds its 50.
     for (let i = 0; i < 49; i++) {
       const id = `filler-${i}`;
-      state.members[id] = { id, name: `Filler ${i}`, color: "#30a46c", kind: "player" } as Member;
+      state.members[id] = { id, name: `Filler ${i}`, color: "#30a46c", kind: "player", createdAt: new Date(0).toISOString() } as Member;
     }
     await t.pool.query("update room_snapshots set state = $2::jsonb where room_id = $1", [roomId, JSON.stringify(state)]);
     for (let i = 0; i < 10; i++) {
@@ -247,6 +247,30 @@ describe("DM access", () => {
     const reuse = await t.client().post(`/api/rooms/${roomId}/dm/redeem`, { token, name: "Again" });
     assert.equal(reuse.statusCode, 403);
     assert.deepEqual(reuse.json(), { error: "bad_invite" });
+  });
+
+  test("an invite redeemed at a full room is refused first and not spent, and works once a seat frees", async () => {
+    const owner = t.client();
+    const { roomId } = await owner.createRoom();
+    const token = await invite(owner, roomId);
+    const { rows } = await t.pool.query<{ state: RoomState }>("select state from room_snapshots where room_id = $1", [roomId]);
+    const state = rows[0]!.state;
+    for (let i = 0; i < 49; i++) {
+      const id = `filler-${i}`;
+      state.members[id] = { id, name: `Filler ${i}`, color: "#30a46c", kind: "player", createdAt: new Date(0).toISOString() } as Member;
+    }
+    await t.pool.query("update room_snapshots set state = $2::jsonb where room_id = $1", [roomId, JSON.stringify(state)]);
+    const refused = await t.client().post(`/api/rooms/${roomId}/dm/redeem`, { token, name: "Tablet" });
+    assert.equal(refused.statusCode, 409, refused.body);
+    assert.equal(refused.json<{ error: string }>().error, "room_full");
+    const row = await t.pool.query<{ used_at: Date | null }>("select used_at from dm_invites where token_hash = $1", [sha256(token)]);
+    assert.equal(row.rows[0]?.used_at, null, "the refusal left the invite row untouched");
+    delete state.members["filler-0"];
+    await t.pool.query("update room_snapshots set state = $2::jsonb where room_id = $1", [roomId, JSON.stringify(state)]);
+    const tablet = t.client();
+    const ok = await tablet.post(`/api/rooms/${roomId}/dm/redeem`, { token, name: "Tablet" });
+    assert.equal(ok.statusCode, 200, ok.body);
+    assert.equal((await tablet.me(roomId)).role, "dm");
   });
 
   test("redeeming as a player upgrades that member and rotates the session", async () => {
