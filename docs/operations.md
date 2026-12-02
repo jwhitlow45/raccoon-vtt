@@ -122,10 +122,17 @@ gives as `refusedBatches`.
   minutes) or `refusal list full`. A fixed build ends the wait, and a restart
   also ends the last two. Report it with the line's `code`, `table` and
   `kinds`.
+- **`batch refused by the database, probe ended`.** A warning: the probe that
+  looks for the refused change met another error or its 5 second limit, which
+  `err` names, so the batch retries and is probed again when it is refused
+  again.
 - **`batch commit keeps failing`.** A batch's commit failed 10 times in a
-  row, about 28 seconds, for a reason other than what it holds, such as a lost
-  database connection. `code` names the error. Check that the database is up
-  and has free disk.
+  row, about 28 seconds, whatever the reason, and `code` names the error.
+  When a `batch refused by the database, retrying` line for the room came
+  first, this is the same batch still waiting, so its reason says what to do.
+  Otherwise the commit fails for something other than what it holds, such as
+  a lost database connection: check that the database is up and has free
+  disk.
 - **`player's ops refused for 10 minutes: 3 reloads`.** One player's changes
   caused 3 reloads in 10 minutes, so the room refuses all of theirs for 10
   minutes. A warning, `op refused: the database refused it before`, is logged
