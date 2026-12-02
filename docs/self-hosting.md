@@ -772,6 +772,23 @@ newest first.
 
 **Since v0.6.0**
 
+- **Rolls no player could see, marked for the DM**: change format 71, room
+  format unchanged. The DM's Recent rolls and Log now say "Hidden from
+  players" on an open roll for a creature no player could see, from what
+  was written when the roll was made, so a later change to the scene does
+  not move the mark. Rolls made before the update carry no mark and show
+  none. Back up the database just before the update, and reload DM pages
+  first, then every other open page, since the change format rises and a
+  page from before works by the older one until it reloads. Stored changes
+  replay as they were made. After a clean stop an older build opens every
+  room this version saved, as [Going back to an older
+  build](#going-back-to-an-older-build) says for the change format, and
+  shows these rolls without the mark. After a crash or a forced stop, an
+  older build serves a room with changes at format 71 after its last
+  snapshot read-only, as it stood before the first of them, so going back
+  then needs the backup taken just before the update. An older build
+  refuses to import an export from this version that holds a marked roll.
+
 **v0.6.0**
 
 - **Security fix: text the database cannot store** ([design](design/design.md)):

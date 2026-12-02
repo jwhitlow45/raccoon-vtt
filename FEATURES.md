@@ -59,7 +59,7 @@ The app's Docs page (/docs) lists every written doc. To learn the tools as a DM,
 
 - Opening the DM link on a device makes it a DM device. A new device asks who it is: "This is me" carries on as the same DM, with the same whispers and undo, and a new name joins as a co-DM. A player can never be picked there.
 - A DM device can show a one-time QR code, good for 10 minutes, to add another device.
-- A DM link or co-DM invite opened at a full room, to join as a new DM member, is refused before the invite is spent. The claim page says the room is full, keeps the link in the address bar and offers Retry, so the same link works once a seat frees, until an invite expires.
+- A DM link or co-DM invite opened at a full room, to join as a new DM member, is refused before the invite is spent. The claim page says the room is full, keeps the link in the address bar and offers Try again, so the same link works once a seat frees, until an invite expires. Try again sends the name the co-DM typed, or the member they picked, again, so they do not type it twice.
 - The DM devices list under Members shows every DM device and table display, which are online, and Sign out for each. The DM can also take DM away from a co-DM.
 - Replacing the DM link signs out every other DM device.
 - "Enter a DM link or invite" on Home works in the installed iPhone app, which cannot open links itself.
@@ -1442,6 +1442,7 @@ Every roll happens on the server, with a secure random source, so everyone sees 
   - A tap on it opens the roll in Recent rolls.
   - It is the one place a roll's result shows in the panel: no row repeats it, so the panel never grows under a button as rolls land.
 - Recent rolls lists every roll in the log, newest first, a roll of several dice groups as one row, with Again on your own.
+  - The DM's Recent rolls mark an open roll that no player could read, such as one for a hidden creature that no player plays (a DM's or co-DM's creature counts as none), with "Hidden from players" after the roll, and the DM's Log says "(hidden from players)" on it. The mark is written when the roll is made, so lending the creature, changing the scene or deleting the creature afterward leaves it and its words as they were, and rolls from before the mark existed show none.
   - Again rolls it as it went, so a creature's save rolled again is that save again and a condition that fails it, such as Stunned on a Dexterity save, still records the fail.
   - A row of one line is one touch target tall, its words level with Again.
   - Older rolls are in the Log.
