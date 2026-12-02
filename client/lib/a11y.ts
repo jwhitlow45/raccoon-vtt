@@ -31,10 +31,10 @@ function spokenWords(text: string): string[] {
  * input user can say what they see ("click Adv") and WCAG 2.5.3 (label in
  * name) holds. A name that starts with them is kept, whatever the case and
  * the marks between them. Words further in do not count: speech input
- * matches the start of a name, and a screen reader says the start first. A name that
- * starts with the first of them and goes on at a comma or a stop, as
- * "Initiative, sets its row" under "Initiative +2", takes the rest in
- * place. Any other gets them first, then a comma and the name, which says
+ * matches the start of a name, and a screen reader says the start first.
+ * A name that starts with the first of them and goes on at a comma or a
+ * stop, as "Initiative, sets its row" under "Initiative +2", takes the rest
+ * in place. Any other gets them first, then a comma and the name, which says
  * what they stand for.
  */
 export function nameShowing(shown: string, name: string): string {
