@@ -56,6 +56,10 @@ const SOUND_TYPE = "audio/mpeg";
 function mediaType(req: FastifyRequest): string {
   return (req.headers["content-type"] ?? "").split(";")[0]!.trim().toLowerCase();
 }
+
+/** A room id no room is given (newRoomId would make it with chance 2^-40), the stand-in an unknown asset's grant check runs against. */
+const NO_ROOM = "00000000";
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 const UploadQuery = z.object({
@@ -199,12 +203,14 @@ export async function registerAssetRoutes(app: FastifyInstance, opts: AssetRoute
       const { assetId, variant } = req.params;
       // Every refusal below is the same 404, so an asset id from another
       // room, or one the caller may not see, is indistinguishable from one
-      // that never existed.
+      // that never existed. The answer's time is too: an id nobody holds runs
+      // the same grant check as one in another room (on a stand-in room that
+      // no session holds), so the lookup does not tell a guesser that an id
+      // exists.
       if (!UUID.test(assetId) || !isVariant(variant)) throw new AssetError(404, "not_found");
       const row = await getAsset(app.pool, assetId);
-      if (!row) throw new AssetError(404, "not_found");
-      const grant = await app.auth.grant(req, reply, row.room_id);
-      if (!grant) throw new AssetError(404, "not_found");
+      const grant = await app.auth.grant(req, reply, row?.room_id ?? NO_ROOM);
+      if (!row || !grant) throw new AssetError(404, "not_found");
       if (grant.role !== "dm") {
         if (!KINDS[row.kind].playersRead) throw new AssetError(404, "not_found");
         const visible = await service.visibleAssets(row.room_id, grant.memberId, req.arrivedAt);
