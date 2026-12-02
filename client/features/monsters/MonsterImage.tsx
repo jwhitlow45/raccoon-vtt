@@ -31,6 +31,8 @@ import { isAssetImage, keepModel } from "#shared/imageRef.ts";
 
 type Step = { kind: "pick" } | { kind: "crop"; assetId: string; initial: Crop } | { kind: "model" };
 
+const ONE_LINE = { whiteSpace: "nowrap" } as const;
+
 /**
  * The image's preview with Set, Crop and Remove. Picking runs the image
  * picker (upload, paste, link, web search, the room's library), then the
@@ -66,9 +68,15 @@ export function MonsterImageField(props: {
   // The image the monster shows now, the shipped icon included, which a 3D model added here turns into the room's own.
   const wearers = useMemo(() => [shown], [shown]);
   const modelShown = useModule("isometric");
-  const row = { display: "flex", flexWrap: "wrap", gap: theme.space(1) } as const;
+  /*
+   * The buttons go beside the picture while the widest fits there, and under it at full width elsewhere, as
+   * on a 320 px phone at 130%. Each label keeps one line, as Remove both's two-tap button always does, so the
+   * row is never narrower than its widest button: labels that wrapped let the row squeeze beside the picture,
+   * and the two-tap button, which never wraps, then pushed the page past the sheet's edge (MONSTER-IMG-320).
+   */
+  const row = { display: "flex", flexWrap: "wrap", gap: theme.space(1), flex: "1 1 0" } as const;
   const crop = value ? (
-    <Button size="sm" onClick={() => setStep({ kind: "crop", assetId: value.assetId, initial: value.crop })}>
+    <Button size="sm" style={ONE_LINE} onClick={() => setStep({ kind: "crop", assetId: value.assetId, initial: value.crop })}>
       Crop
     </Button>
   ) : null;
@@ -77,28 +85,28 @@ export function MonsterImageField(props: {
       {props.fallback ? "Use the default icon" : "Remove image"}
     </ConfirmButton>
   ) : set && props.fallback ? (
-    <Button size="sm" onClick={() => props.onChange(null)}>
+    <Button size="sm" style={ONE_LINE} onClick={() => props.onChange(null)}>
       Use the default icon
     </Button>
   ) : set ? (
-    <Button variant="danger" size="sm" onClick={() => props.onChange(null)}>
+    <Button variant="danger" size="sm" style={ONE_LINE} onClick={() => props.onChange(null)}>
       Remove image
     </Button>
   ) : null;
 
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: theme.space(3) }}>
+    <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(3) }}>
       <ImagePreview image={shown} shape="circle" aspect={1} width={64} ring={theme.color.hostile} initials={initials(props.name)} />
       <div style={row}>
         {/* In pairs as beside a token's picture, so no button wraps alone under two (ImageField.tsx inPairs). */}
         {inPairs([
-          <Button size="sm" onClick={() => setStep({ kind: "pick" })}>
+          <Button size="sm" style={ONE_LINE} onClick={() => setStep({ kind: "pick" })}>
             {shown ? "Change image" : "Set image"}
           </Button>,
           crop,
           // Isometric view's, marked on the button itself as beside a token's picture, with the way back at the row's end (D-261127-692).
           modelShown ? (
-            <Button ref={modelButton} size="sm" icon="viewIsometric" {...partMark("isometric")} onClick={() => setStep({ kind: "model" })}>
+            <Button ref={modelButton} size="sm" icon="viewIsometric" {...partMark("isometric")} style={ONE_LINE} onClick={() => setStep({ kind: "model" })}>
               3D model
             </Button>
           ) : null,
