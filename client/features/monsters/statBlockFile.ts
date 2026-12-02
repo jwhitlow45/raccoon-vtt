@@ -239,8 +239,8 @@ const PAGE_CLOCK: DropClock = {
 
 /**
  * How long a dragleave with no related target waits before it clears the
- * outline. Safari sends every dragleave so, even between the editor's own
- * parts, and the dragenter or dragover on the next part comes within a
+ * outline. Older Safari versions send every dragleave so, even between the
+ * editor's own parts, and the dragenter or dragover on the next part comes within a
  * frame, so only a leave nothing follows is a drag leaving the window.
  */
 export const LEAVE_MS = 100;
