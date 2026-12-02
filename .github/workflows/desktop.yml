@@ -419,7 +419,7 @@ jobs:
         include: ${{ fromJSON(needs.plan.outputs.targets) }}
     runs-on: ${{ matrix.runner }}
     # The slowest build so far took 12 minutes. A Linux job on a crawling
-    # apt mirror adds up to 62 minutes of system packages and 18 of browsers
+    # apt mirror adds up to 72 minutes of system packages and 18 of browsers
     # (the two steps below), so 120 holds the worst case with room.
     timeout-minutes: 120
     permissions:
@@ -523,24 +523,42 @@ jobs:
       # install apart from the browsers, as root, so the timeout runs as root
       # too and its kill reaches the apt-get that playwright-core started.
       # Under the runner's own user the kill left that apt-get holding dpkg's
-      # lock, and the retry failed at once on it. The chromium and webkit
-      # packages are 138 MB. A mirror at 3 minutes per 10 MB (3.3 MB a minute)
-      # moves 79 MB in a try's 28 minutes after its 14 MB package list, and
-      # apt keeps what it fetched, so two tries bring in the 138 MB. The tries
-      # take at most 56 minutes 40 seconds with the kill delays, the waits for
-      # dpkg's lock at most 2 minutes and its repair a minute or two, inside
-      # the step's 62. A passing
-      # install takes 1 to 2 minutes. Before each try the step waits for the
-      # lock to free, and before the retry dpkg is put right in case the kill
-      # landed mid-install.
+      # lock, and the retry failed at once on it.
+      # The chromium and webkit packages are 138 MB. A mirror at 3 minutes per
+      # 10 MB (3.3 MB a minute) moves 79 MB in a try's 28 minutes after its
+      # 14 MB package list, and apt keeps what it fetched, so two tries bring
+      # in the 138 MB. The tries take at most 56 minutes 40 seconds with the
+      # kill delays.
+      # Before each try the step waits up to 5 minutes for dpkg's lock to
+      # free, and prints what holds it once, so a recurrence leaves evidence.
+      # It never kills the holder, which may be another package run. Before
+      # the retry dpkg is put right in case the kill landed mid-install. The
+      # two waits add 10 minutes and the repair a minute or two, so the step's
+      # limit is 72. A passing install takes 1 to 2 minutes.
       - name: System packages for the browsers
         if: runner.os == 'Linux'
-        timeout-minutes: 62
+        timeout-minutes: 72
         run: |
-          dpkg_busy() { sudo fuser /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock /var/lib/apt/lists/lock /var/cache/apt/archives/lock >/dev/null 2>&1; }
-          for attempt in 1 2; do
+          dpkg_locks="/var/lib/dpkg/lock-frontend /var/lib/dpkg/lock /var/lib/apt/lists/lock /var/cache/apt/archives/lock"
+          have_fuser=$(command -v fuser || true)
+          if [ -z "$have_fuser" ]; then echo "::notice::fuser is missing, so the wait for dpkg's lock is skipped."; fi
+          dpkg_busy() { [ -n "$have_fuser" ] && sudo fuser $dpkg_locks >/dev/null 2>&1; }
+          wait_for_dpkg() {
             waited=0
-            while dpkg_busy && [ "$waited" -lt 60 ]; do sleep 5; waited=$((waited + 5)); done
+            shown=
+            while dpkg_busy && [ "$waited" -lt 300 ]; do
+              if [ -z "$shown" ]; then
+                shown=1
+                echo "::warning::dpkg's lock is held. Waiting up to 5 minutes for the holder:"
+                ps -o pid,ppid,etime,args -p "$(sudo fuser $dpkg_locks 2>/dev/null | tr -s ' \n' ',' | sed 's/^,//; s/,$//')" || true
+              fi
+              sleep 5
+              waited=$((waited + 5))
+            done
+            if dpkg_busy; then echo "::warning::dpkg's lock is still held after 5 minutes. Trying anyway."; fi
+          }
+          for attempt in 1 2; do
+            wait_for_dpkg
             if [ "$attempt" -gt 1 ]; then sudo dpkg --configure -a || true; fi
             sudo env "PATH=$PATH" timeout --kill-after=20s 28m node_modules/.bin/playwright-core install-deps chromium webkit && exit 0
             echo "::warning::The system packages' install try $attempt failed or took over 28 minutes."

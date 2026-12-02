@@ -425,9 +425,9 @@ jobs:
     if: ${{ needs.build.outputs.docs-only != 'true' }}
     runs-on: ubuntu-24.04
     # A passing job takes about 4 minutes. The limit holds the worst case of
-    # a crawling apt mirror, the WebKit steps below (62 and 13 minutes) and
+    # a crawling apt mirror, the WebKit steps below (72 and 13 minutes) and
     # the run, as the install steps' comment says.
-    timeout-minutes: 100
+    timeout-minutes: 110
     services:
       # The same database as the e2e shards'.
       postgres:
@@ -450,7 +450,7 @@ jobs:
     steps:
       # As in the e2e job: 5 minutes inside the job's limit.
       - name: Deadline for the shard
-        run: echo "E2E_DEADLINE=$(( $(date +%s) + (100 - 5) * 60 ))" >> "$GITHUB_ENV"
+        run: echo "E2E_DEADLINE=$(( $(date +%s) + (110 - 5) * 60 ))" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -490,26 +490,45 @@ jobs:
           "$RUNNER_TEMP/chrome/chrome-linux64/chrome" --version
       # WebKit is Playwright's own build for the lockfile's playwright-core,
       # with the system packages it needs.
-      # A slow apt mirror once held this step for 29 minutes of the job's 30
-      # (twice). The system packages install apart from the browser, as root,
-      # so the timeout runs as root too and its kill reaches the apt-get that
-      # playwright-core started. Under the runner's own user the kill left
-      # that apt-get holding dpkg's lock, and the retry failed at once on it.
+      # A slow apt mirror once held this step for 29 minutes of the job's old
+      # 30 (twice). The system packages install apart from the browser, as
+      # root, so the timeout runs as root too and its kill reaches the apt-get
+      # that playwright-core started. Under the runner's own user the kill
+      # left that apt-get holding dpkg's lock, and the retry failed at once on
+      # it.
       # WebKit's packages are 137 MB. A mirror at 3 minutes per 10 MB (3.3 MB
       # a minute) moves 79 MB in a try's 28 minutes after its 14 MB package
       # list, and apt keeps what it fetched, so two tries bring in the 137 MB.
-      # The tries take at most 56 minutes 40 seconds with the kill delays, the
-      # waits for dpkg's lock at most 2 minutes and its repair a minute or
-      # two, inside the step's 62. A passing install takes 1 to 2 minutes.
-      # Before each try the step waits for the lock to free, and before the
-      # retry dpkg is put right in case the kill landed mid-install.
+      # The tries take at most 56 minutes 40 seconds with the kill delays.
+      # Before each try the step waits up to 5 minutes for dpkg's lock to
+      # free, and prints what holds it once, so a recurrence leaves evidence.
+      # It never kills the holder, which may be another package run. Before
+      # the retry dpkg is put right in case the kill landed mid-install. The
+      # two waits add 10 minutes and the repair a minute or two, so the step's
+      # limit is 72. A passing install takes 1 to 2 minutes.
       - name: WebKit's system packages
-        timeout-minutes: 62
+        timeout-minutes: 72
         run: |
-          dpkg_busy() { sudo fuser /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock /var/lib/apt/lists/lock /var/cache/apt/archives/lock >/dev/null 2>&1; }
-          for attempt in 1 2; do
+          dpkg_locks="/var/lib/dpkg/lock-frontend /var/lib/dpkg/lock /var/lib/apt/lists/lock /var/cache/apt/archives/lock"
+          have_fuser=$(command -v fuser || true)
+          if [ -z "$have_fuser" ]; then echo "::notice::fuser is missing, so the wait for dpkg's lock is skipped."; fi
+          dpkg_busy() { [ -n "$have_fuser" ] && sudo fuser $dpkg_locks >/dev/null 2>&1; }
+          wait_for_dpkg() {
             waited=0
-            while dpkg_busy && [ "$waited" -lt 60 ]; do sleep 5; waited=$((waited + 5)); done
+            shown=
+            while dpkg_busy && [ "$waited" -lt 300 ]; do
+              if [ -z "$shown" ]; then
+                shown=1
+                echo "::warning::dpkg's lock is held. Waiting up to 5 minutes for the holder:"
+                ps -o pid,ppid,etime,args -p "$(sudo fuser $dpkg_locks 2>/dev/null | tr -s ' \n' ',' | sed 's/^,//; s/,$//')" || true
+              fi
+              sleep 5
+              waited=$((waited + 5))
+            done
+            if dpkg_busy; then echo "::warning::dpkg's lock is still held after 5 minutes. Trying anyway."; fi
+          }
+          for attempt in 1 2; do
+            wait_for_dpkg
             if [ "$attempt" -gt 1 ]; then sudo dpkg --configure -a || true; fi
             sudo env "PATH=$PATH" timeout --kill-after=20s 28m node_modules/.bin/playwright-core install-deps webkit && exit 0
             echo "::warning::WebKit's system packages install try $attempt failed or took over 28 minutes."

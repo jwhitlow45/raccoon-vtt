@@ -222,9 +222,9 @@ describe("the lan-webkit job", () => {
     const packages = stepIn("lan-webkit", "WebKit's system packages");
     assert.ok(packages.includes('sudo env "PATH=$PATH" timeout --kill-after=20s 28m node_modules/.bin/playwright-core install-deps webkit && exit 0'), "each try has its own limit, from root so the kill reaches apt");
     assert.match(packages, /for attempt in 1 2; do/, "and one retry");
-    assert.match(packages, /while dpkg_busy && \[ "\$waited" -lt 60 \]/, "that waits for dpkg's lock first");
+    assert.match(packages, /while dpkg_busy && \[ "\$waited" -lt 300 \]/, "that waits for dpkg's lock first");
     assert.ok(packages.trimEnd().endsWith("exit 1"), "a second failure fails the step");
-    assert.match(block, /- name: WebKit's system packages\n {8}timeout-minutes: 62\n/, "a hung step is stopped by its own limit");
+    assert.match(block, /- name: WebKit's system packages\n {8}timeout-minutes: 72\n/, "a hung step is stopped by its own limit");
     const browser = stepIn("lan-webkit", "WebKit");
     assert.ok(browser.includes("timeout --kill-after=20s 6m pnpm exec playwright-core install webkit && exit 0"), "the browser has its own limit per try");
     assert.ok(!browser.includes("--with-deps"), "and no root");
@@ -239,7 +239,7 @@ describe("the lan-webkit job", () => {
   test("its limit holds both install steps at their worst, and the run", () => {
     const block = jobBlock("lan-webkit");
     const limit = Number(/\n {4}timeout-minutes: (\d+)\n/.exec(`\n${block}`)?.[1]);
-    assert.ok(limit >= 62 + 13 + 20, `${limit} minutes`);
+    assert.ok(limit >= 72 + 13 + 20, `${limit} minutes`);
   });
 
   test("reports inside its own limit, as the e2e shards do", () => {
