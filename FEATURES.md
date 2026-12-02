@@ -1670,7 +1670,8 @@ The DM asks players for a saving throw or an ability check, and each player roll
 - The Monsters panel (DM) holds all 330 SRD 5.2.1 stat blocks. Search, then drop one on the map with average HP (or a typed number), AC, Speed, size, Initiative and senses. Its place card offers In its lair for a monster whose stat block has a lair (lair counts, lair XP or lair actions).
 - Filters like D&D Beyond's: challenge rating, creature type, legendary, has a lair (lair counts, lair XP or lair actions), size, condition and damage immunities, resistances, vulnerabilities, movement, senses and alignment. Or type it in the search: "cr 5", "cr 1-5", "cr 1/2-3", "cr 10-".
 - Custom monsters: the DM enters a full stat block from a book the group owns, or uses "Paste a stat block" to read pasted text into the editor. They stay in that room only.
-  - "Open a stat block file" reads a `.statblock.json` file into the editor and fills every field, for the DM to check before Save. On a saved monster it reads "Open a file and replace every field".
+  - "Open a stat block file" reads a `.statblock.json` file into the editor and fills every field, for the DM to check before Save.
+  - On a saved monster the button reads "Open a file and replace every field".
   - The file is read on the device, and the token image already chosen stays.
   - On a computer a stat block file can also be dropped on the open editor.
   - A file the app cannot read leaves the fields as they were and says why.

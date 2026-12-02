@@ -44,7 +44,7 @@ follows `PORT`.
 | `pnpm admin <command>` | the [admin commands](operations.md#admin-commands), against the dev database |
 | `pnpm test:desktop` | the desktop app's integration tests (`desktop/**/*.itest.ts`) one file at a time, on the real Node and PostgreSQL it ships: the lock, backups, restore, upgrade and the app server under the supervisor. Run `pnpm desktop:fetch` first. They use ports 30402 to 30459 |
 | `pnpm desktop:fetch` | `desktop/scripts/fetch-runtime.ts`: fills `desktop/.runtime/` with the Node and PostgreSQL the app bundles. See [The desktop app](#the-desktop-app) |
-| `pnpm core:sync <path-to-raccoon-core> <tag>` | replaces `core/` with raccoon-core's `core/` folder at that tag, from a local clone, and writes `core/VERSION` with the tag, the commit and the files' hash. It refuses a copy edited since its last sync unless `--force` is given |
+| `pnpm core:sync <path-to-raccoon-core> <tag>` | replaces `core/` with raccoon-core's `core/` folder at that tag, from a local clone, and writes `core/VERSION` with the tag, the commit and the files' hash. It refuses a copy edited since its last sync unless `--force` is given. A tag that changes core's stat block shape needs the version steps `shared/migrate.statBlockShape.test.ts` asks for (docs/design/design-v1-stat-block-file.md 5.3) |
 | `pnpm test:backup` | the backup check (`scripts/backup-check.ts`): `docker/backup.sh` through its compose services, in a compose project and postgres of its own (port 5235). Needs Docker, takes about 5 minutes. Run it before a release that touches backups |
 
 `docker compose up --build raccoon` builds the production image from this

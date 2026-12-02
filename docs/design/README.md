@@ -104,9 +104,11 @@ and for how to use it, the [DM guide](../dm-guide.md).
   characters.
 - [design-v1-companion-stat-blocks.md](design-v1-companion-stat-blocks.md):
   full stat blocks for companions.
-- [design-v1-stat-block-file.md](design-v1-stat-block-file.md): Open a
-  stat block file in the monster editor, a `.statblock.json` file picked
-  or dropped that fills every field, read on the device by core's reader.
+- [design-v1-stat-block-file.md](design-v1-stat-block-file.md): the stat
+  block's shape and text rules read from core, with the test beside
+  OP_VERSION that holds them, and Open a stat block file in the monster
+  editor, a `.statblock.json` file picked or dropped that fills every
+  field, read on the device by core's reader.
 - [design-v1-creature-numbers.md](design-v1-creature-numbers.md): creature
   numbers the table gives as the party sees creatures, and the bracketed
   numbers on the DM's board.
