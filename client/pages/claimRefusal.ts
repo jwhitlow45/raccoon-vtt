@@ -1,7 +1,7 @@
 import { ApiError, type MemberSummary } from "../lib/api.ts";
 import type { FragmentSecret } from "../lib/links.ts";
 import { theme } from "../lib/theme.ts";
-import { minutes } from "./joinChallenge.ts";
+import { minutes, ROOM_FULL } from "./joinChallenge.ts";
 
 /**
  * What the claim page shows once a DM link or a device invite was refused,
@@ -53,6 +53,11 @@ export function claimRefusal(kind: FragmentSecret["kind"], err: unknown, picked 
       },
       dropSecret: true,
     };
+  }
+  // The server refuses a full room before it spends an invite, so the
+  // same link works once a seat frees.
+  if (err instanceof ApiError && err.code === "room_full") {
+    return { phase: { kind: "error", message: ROOM_FULL, retry: true }, dropSecret: false };
   }
   // A refused secret is useless, so it leaves the address bar now. A
   // network failure keeps it, so Retry can send it again.

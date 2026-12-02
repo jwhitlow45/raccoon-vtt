@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { ApiError } from "../lib/api.ts";
 import { theme } from "../lib/theme.ts";
+import { ROOM_FULL } from "./joinChallenge.ts";
 import { claimRefusal, dmChoices } from "./claimRefusal.ts";
 
 describe("the words for a limit on claims", () => {
@@ -10,6 +11,16 @@ describe("the words for a limit on claims", () => {
       const phase = claimRefusal(kind, new ApiError(429, "x", "rate_limited", null)).phase;
       assert.ok(phase.kind === "error");
       assert.equal(phase.message, "Too many tries. Wait a few minutes and open the link again.");
+    }
+  });
+});
+
+describe("a full room", () => {
+  test("keeps the secret in the address and allows another try, with the full-room words", () => {
+    for (const kind of ["dm", "invite"] as const) {
+      const refusal = claimRefusal(kind, new ApiError(409, "x", "room_full", null));
+      assert.equal(refusal.dropSecret, false);
+      assert.deepEqual(refusal.phase, { kind: "error", message: ROOM_FULL, retry: true });
     }
   });
 });
