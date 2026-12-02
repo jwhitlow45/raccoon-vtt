@@ -1353,6 +1353,56 @@ for (const kind of KINDS)
   });
 
 /**
+ * A failures run the property found (seed -1769126619), kept as it ran: a
+ * tap on whose turning on has subscribed when storage stops answering, its
+ * tab reloaded before any PUT, then the other tab reloaded too while
+ * storage is broken. Each new tab is blocked for good, so the switch reads
+ * on over a subscription with no rows until the person reloads one, as its
+ * line asks, and the reloaded tab ends the cut-off tap off. The awaits
+ * answer in the order the run printed, then in the order asked.
+ */
+const CUT_ON_BLOCKED: Run = {
+  kind: "failures",
+  tabs: 2,
+  blocked: false,
+  ops: [
+    { k: "settle" },
+    { k: "open", tab: 0, room: "ROOM0001" },
+    { k: "tap", tab: 0 },
+    { k: "run", steps: 27 },
+    { k: "break" },
+    { k: "tap", tab: 0 },
+    { k: "release" },
+    { k: "run", steps: 1 },
+    { k: "reload", tab: 0, back: false, held: false },
+    { k: "tap", tab: 0 },
+    { k: "fail" },
+    { k: "open", tab: 0, room: "ROOM0001" },
+    { k: "reload", tab: 0, back: false, held: false },
+  ],
+  coins: [false],
+  dice: [0],
+  answers: [0],
+  closeAtPuts: [],
+  closeAtDeletes: [],
+  lateness: [0],
+  atEnd: "none",
+};
+const CUT_ON_BLOCKED_ORDER = [1, 2, 4, 3, 5, 7, 6, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 31, 30, 32, 33, 35, 34, 36, 37, 38];
+if (KINDS.includes("failures"))
+  test("failures: a tap on cut off before its first PUT, then every tab reloaded while storage is broken, ends off once the person reloads a blocked tab", async () => {
+    const before = { ...reached };
+    try {
+      const after = Array.from({ length: SETTLE_STEPS }, (_, i) => CUT_ON_BLOCKED_ORDER.length + 1 + i);
+      await play(fc.schedulerFor([...CUT_ON_BLOCKED_ORDER, ...after]), CUT_ON_BLOCKED);
+      assert.equal(reached.blockedReloads, before.blockedReloads + 1, "the replay still blocks every tab, so the person reloads one");
+    } finally {
+      // Only the random runs count toward what the model reached.
+      Object.assign(reached, before);
+    }
+  });
+
+/**
  * Eviction runs that start with a tap on, then the clock stepping back as
  * the store goes, then a tap on in the next store. In half of them the
  * first store's first PUT goes out as its tab closes and lands only at the
