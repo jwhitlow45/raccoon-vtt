@@ -756,6 +756,7 @@ Each release's formats, from `shared/migrate.ts` at its tag:
 
 | Release | Room format | Change format |
 | --- | --- | --- |
+| v0.6.0 | 53 | 70 |
 | v0.5.0 | 49 | 65 |
 | v0.4.0 | 49 | 65 |
 | v0.3.1 | 31 | 40 |
@@ -769,8 +770,21 @@ formats at the top of `shared/migrate.ts`, as `SNAPSHOT_VERSION` and
 `OP_VERSION`. Each note sits under the first release that has its update,
 newest first.
 
-**Since v0.5.0**
+**Since v0.6.0**
 
+**v0.6.0**
+
+- **Security fix: text the database cannot store** ([design](design/design.md)):
+  no format step. **Every self-hoster should update to this release.** The
+  server now refuses text its database cannot store, in messages, request
+  bodies and imports, and the apps make their own text storable before they
+  send it. If the database still refuses a batch of changes, the room finds
+  the change at fault, turns it down for the member who sent it, reloads the
+  room's devices once and keeps every other change. The admin room list
+  gains `refusedBatches`, and [Refused
+  batches](operations.md#refused-batches) names the new log lines. Nothing
+  needs setting. An older build handles such text as it did before, so going
+  back is not advised.
 - **Turn alerts** ([design](design/design-v1-turn-alerts.md)): no format
   step. The update adds the `turn_alert_subscriptions` table, which an older
   build ignores, and four push hosts to docker/squid.conf, which the recipe's
