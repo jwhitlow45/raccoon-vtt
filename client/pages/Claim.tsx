@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button } from "../components/Button.tsx";
 import { Card, ErrorText, Field, Page } from "../components/Field.tsx";
 import { Icon } from "../components/Icon.tsx";
@@ -10,7 +10,7 @@ import { navigate, replaceUrl } from "../lib/navigation.ts";
 import { once } from "../lib/once.ts";
 import { roomPath } from "../lib/roomId.ts";
 import { theme } from "../lib/theme.ts";
-import { claimRefusal } from "./claimRefusal.ts";
+import { claimRefusal, tryAgain } from "./claimRefusal.ts";
 import { HomeHeader } from "./Home.tsx";
 
 type Phase =
@@ -38,6 +38,8 @@ function noGrant(err: unknown): boolean {
 export function Claim(props: { roomId: string; fragment: FragmentSecret; onDone(): void }) {
   const { roomId, fragment, onDone } = props;
   const [phase, setPhase] = useState<Phase>({ kind: "checking" });
+  // The last pick or typed name, so Try again after a full room sends it again rather than asking who this is a second time.
+  const lastChoice = useRef<DmClaimChoice | null>(null);
 
   function finish() {
     replaceUrl(roomPath(roomId));
@@ -46,6 +48,7 @@ export function Claim(props: { roomId: string; fragment: FragmentSecret; onDone(
 
   async function claim(choice: DmClaimChoice = {}, notice: string | null = null) {
     setPhase({ kind: "claiming" });
+    lastChoice.current = choice;
     try {
       // Each choice has its own key. Asking (no choice) is answered with a
       // refusal, which `once` forgets, and one pick must never be handed the
@@ -102,7 +105,7 @@ export function Claim(props: { roomId: string; fragment: FragmentSecret; onDone(
           <ErrorText>{phase.message}</ErrorText>
           <div style={{ display: "flex", gap: theme.space(2), flexWrap: "wrap" }}>
             {phase.retry ? (
-              <Button icon="retry" variant="primary" onClick={start}>
+              <Button icon="retry" variant="primary" onClick={() => tryAgain(lastChoice.current, { start, claim: (choice) => void claim(choice) })}>
                 Try again
               </Button>
             ) : (

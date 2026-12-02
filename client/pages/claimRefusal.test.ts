@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 import { ApiError } from "../lib/api.ts";
 import { theme } from "../lib/theme.ts";
 import { ROOM_FULL } from "./joinChallenge.ts";
-import { claimRefusal, dmChoices } from "./claimRefusal.ts";
+import { claimRefusal, dmChoices, tryAgain } from "./claimRefusal.ts";
 
 describe("the words for a limit on claims", () => {
   test("a 429 names no address, since the room's hourly count of joins and claims refuses it too", () => {
@@ -81,5 +81,24 @@ describe("a refused DM link or invite", () => {
     const dead = claimRefusal("dm", new ApiError(403, "Refused.", "bad_key", null));
     assert.equal(dead.dropSecret, true);
     assert.equal(dead.phase.kind === "error" && dead.phase.retry, false);
+  });
+});
+
+describe("Try again (LP72-CLAIM-1)", () => {
+  const run = () => {
+    const calls: string[] = [];
+    return { calls, start: () => calls.push("start"), claim: (c: { name?: string; memberId?: string }) => calls.push(`claim ${c.name ?? c.memberId}`) };
+  };
+  test("sends a typed name or a picked member again as it was", () => {
+    const a = run();
+    tryAgain({ name: "Cora" }, a);
+    tryAgain({ memberId: "m1" }, a);
+    assert.deepEqual(a.calls, ["claim Cora", "claim m1"]);
+  });
+  test("with no choice yet, starts the check over", () => {
+    const a = run();
+    tryAgain(null, a);
+    tryAgain({}, a);
+    assert.deepEqual(a.calls, ["start", "start"]);
   });
 });

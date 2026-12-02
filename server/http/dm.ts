@@ -100,11 +100,10 @@ async function becomeDm(
     if (member.kind !== "dm") throw new HttpError(403, "not_a_dm");
     memberId = member.id;
   } else if (who.name) {
-    // A pre-check, not a refund of the invite after addMember refuses: a
-    // refund would have to undo a spend that may meanwhile have been
-    // revoked with its issuer, and would race the issuer's invite card.
-    // Another join that fills the room between this read and the add still
-    // ends in room_full with the invite spent, as before.
+    // A pre-check, because refunding the invite after addMember refuses
+    // would race its issuer's invite card. A join that fills the room
+    // between this read and the add still ends in room_full with the invite
+    // spent.
     const [players, dms] = await Promise.all([kit.gateway.playerRoster(roomId), kit.gateway.dmRoster(roomId)]);
     if (!players || !dms) throw new HttpError(404, "room_not_found");
     if (players.length + dms.length >= MAX_MEMBERS) throw new HttpError(409, "room_full");

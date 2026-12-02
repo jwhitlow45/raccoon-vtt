@@ -1,4 +1,4 @@
-import { ApiError, type MemberSummary } from "../lib/api.ts";
+import { ApiError, type DmClaimChoice, type MemberSummary } from "../lib/api.ts";
 import type { FragmentSecret } from "../lib/links.ts";
 import { theme } from "../lib/theme.ts";
 import { minutes, ROOM_FULL } from "./joinChallenge.ts";
@@ -18,7 +18,7 @@ export type ClaimRefusal = {
     | { kind: "choose"; dmMembers: MemberSummary[]; notice: string | null }
     /** Ask the server for the DM members again, then show `notice` with them. */
     | { kind: "reask"; notice: string }
-    /** `retry` is set when the request never reached the server, so the same link can be tried again. */
+    /** `retry` allows another try with the kept link: after a network failure, or a full room that frees a seat. */
     | { kind: "error"; message: string; retry: boolean };
   dropSecret: boolean;
 };
@@ -60,12 +60,23 @@ export function claimRefusal(kind: FragmentSecret["kind"], err: unknown, picked 
     return { phase: { kind: "error", message: ROOM_FULL, retry: true }, dropSecret: false };
   }
   // A refused secret is useless, so it leaves the address bar now. A
-  // network failure keeps it, so Retry can send it again.
+  // network failure keeps it, so Try again can send it again.
   const network = err instanceof ApiError && err.status === 0;
   return {
     phase: { kind: "error", message: network ? (err as Error).message : refusalMessage(kind, err), retry: network },
     dropSecret: !network,
   };
+}
+
+/**
+ * Try again on the error card. A claim the person already chose for (a typed
+ * name or a picked member) is sent again as it was, so a refusal such as a
+ * full room does not cost them the name. With no choice yet, the whole check
+ * starts over.
+ */
+export function tryAgain(last: DmClaimChoice | null, run: { start(): void; claim(choice: DmClaimChoice): void }): void {
+  if (last && (last.name || last.memberId !== undefined)) run.claim(last);
+  else run.start();
 }
 
 const COLOR = /^#[0-9a-fA-F]{6}$/;
