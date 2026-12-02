@@ -812,3 +812,12 @@ describe("image.yml's call", () => {
     assert.match(caller, /\n {4}uses: \.\/\.github\/workflows\/desktop\.yml\n {4}with:\n {6}tag: \$\{\{ github\.ref_name \}\}\n?$/);
   });
 });
+
+describe("the browsers for the smoke tests", () => {
+  test("the Linux install has its own limit per try and one retry, and the step its own limit", () => {
+    const script = stepScript("Browsers for the smoke tests");
+    assert.match(script, /for attempt in 1 2; do\n\s+timeout --kill-after=20s 8m pnpm exec playwright-core install --with-deps chromium webkit && exit 0/);
+    assert.match(script, /exit 1\n\s*else\n\s+pnpm exec playwright-core install chromium webkit/);
+    assert.match(workflow, /- name: Browsers for the smoke tests\n {8}timeout-minutes: 18\n/);
+  });
+});

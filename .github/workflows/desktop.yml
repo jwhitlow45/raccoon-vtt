@@ -511,10 +511,20 @@ jobs:
             echo "$file: $(wc -c < "$RUNNER_TEMP/assets/$file" | tr -d ' ') bytes, sha256 $sum."
           done
           echo "sha256-$TARGET=${pairs[*]}" >> "$GITHUB_OUTPUT"
+      # On Linux the install pulls system packages from apt, which a slow
+      # mirror can stall for most of the job's time (as in ci.yml's lan-webkit
+      # job). Each try gets 8 minutes with one retry, at most 16 minutes 40
+      # seconds with the kill delays, inside the step's 18.
       - name: Browsers for the smoke tests
+        timeout-minutes: 18
         run: |
           if [ "$RUNNER_OS" = Linux ]; then
-            pnpm exec playwright-core install --with-deps chromium webkit
+            for attempt in 1 2; do
+              timeout --kill-after=20s 8m pnpm exec playwright-core install --with-deps chromium webkit && exit 0
+              echo "::warning::The browser install try $attempt failed or took over 8 minutes."
+              sudo dpkg --configure -a || true
+            done
+            exit 1
           else
             pnpm exec playwright-core install chromium webkit
           fi
