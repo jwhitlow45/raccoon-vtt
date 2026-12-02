@@ -7,6 +7,7 @@ import { after, before, describe, test } from "node:test";
 import type { FastifyInstance } from "fastify";
 import type pg from "pg";
 import { Dispatcher, MockAgent } from "undici";
+import { AssetError } from "../assets/errors.ts";
 import { PIPELINE } from "../assets/kinds.ts";
 import { deleteUnreferencedFiles, roomFileKeys, variantPath } from "../assets/store.ts";
 import { FakeAuth, buildAssetApp, dropRooms, makeRoom, testConfig, testPool } from "../assets/testApp.ts";
@@ -534,6 +535,33 @@ describe("listing and serving", () => {
       assert.equal(elsewhere.checked, unknown.checked);
     } finally {
       auth.grant = grant;
+    }
+  });
+
+  test("a player's busy visibility read answers the unknown id's 404, whichever busy error the room raised", async () => {
+    const roomId = await room();
+    const dm = auth.allow(roomId, "dm");
+    const alice = auth.allow(roomId, "player");
+    const map = (await upload(app, roomId, dm, "map", await solid(800, 600, "#123").png().toBuffer())).json();
+    const token = (await upload(app, roomId, alice, "token", await solid(64, 64, "#456").png().toBuffer())).json();
+    const get = async (id: string) => {
+      const res = await app.inject({ url: `/api/assets/${id}/full`, headers: alice.headers });
+      return { status: res.statusCode, headers: { ...res.headers, date: "" }, body: res.body };
+    };
+    const unknown = await get(randomUUID());
+    assert.equal(unknown.status, 404);
+    const previous = app.assets.visibleAssets.bind(app.assets);
+    // The two busy answers app.ts makes: a room too busy to load (30 s) and a view too busy to read (its own retry time).
+    for (const retryAfter of [30, 7]) {
+      app.assets.setVisibleAssets(async () => {
+        throw new AssetError(503, "busy", { retryAfter });
+      });
+      try {
+        assert.deepEqual(await get(token.id), unknown, `own upload, retry ${retryAfter}`);
+        assert.deepEqual(await get(map.id), unknown, `hidden map, retry ${retryAfter}`);
+      } finally {
+        app.assets.setVisibleAssets(previous);
+      }
     }
   });
 

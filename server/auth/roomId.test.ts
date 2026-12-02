@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { dmLink, formatRoomId, inviteLink, newRoomId, parseRoomId } from "./roomId.ts";
+import { dmLink, formatRoomId, inviteLink, NO_ROOM, newRoomId, parseRoomId } from "./roomId.ts";
 
 describe("room ids", () => {
   test("new ids are 8 Crockford base32 characters", () => {
@@ -12,6 +12,15 @@ describe("room ids", () => {
   test("new ids do not repeat", () => {
     const ids = new Set(Array.from({ length: 1000 }, newRoomId));
     assert.equal(ids.size, 1000);
+  });
+
+  test("the stand-in room parses as itself, so its grant check does its full work, and no new room takes it", () => {
+    assert.equal(parseRoomId(NO_ROOM), NO_ROOM);
+    const draws = [Buffer.alloc(5), Buffer.from([1, 2, 3, 4, 5])];
+    let drawn = 0;
+    const id = newRoomId(() => draws[drawn++]!);
+    assert.equal(drawn, 2, "it drew again");
+    assert.notEqual(id, NO_ROOM);
   });
 
   test("parsing accepts the shown form, any case, and Crockford's look-alikes", () => {

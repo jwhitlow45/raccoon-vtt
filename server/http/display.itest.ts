@@ -12,6 +12,7 @@ import { variantPath } from "../assets/store.ts";
 import { formatDisplayCode } from "../auth/displaySessions.ts";
 import { ipKey } from "../auth/ipKey.ts";
 import { ViewBusyError } from "../rooms/actor.ts";
+import { TooBusyError } from "../rooms/errors.ts";
 import { startEngine, type Engine, type TestClient } from "../rooms/testing.ts";
 
 /**
@@ -698,15 +699,31 @@ describe("the display image route", () => {
       actor.asOf = own;
     }
     assert.equal((await tv.get(`/api/rooms/${roomId}/display/assets/${late}/full`)).statusCode, 200, "the room as it stands now shows it");
-    // A room that cannot give a reader its view answers busy, to the display and the player alike.
+    // A room that cannot give a reader its view answers busy to a display. A player's read answers the 404 of an id that
+    // is not there, so a busy room does not tell a hidden asset from a deleted one.
+    const unknown = await player.get(`/api/assets/${uuidv7()}/full`);
+    assert.equal(unknown.statusCode, 404);
+    const sameAsUnknown = (res: typeof unknown, what: string) => {
+      assert.equal(res.statusCode, 404, `${what}: ${res.body}`);
+      assert.equal(res.body, unknown.body, what);
+      assert.equal(res.headers["retry-after"], undefined, what);
+      assert.deepEqual({ ...res.headers, date: "", "x-ratelimit-remaining": "" }, { ...unknown.headers, date: "", "x-ratelimit-remaining": "" }, what);
+    };
     actor.asOf = () => Promise.reject(new ViewBusyError("too old"));
     try {
-      for (const res of [await tv.get(`/api/rooms/${roomId}/display/assets/${late}/full`), await player.get(`/api/assets/${late}/full`)]) {
-        assert.equal(res.statusCode, 503, res.body);
-        assert.equal(res.headers["retry-after"], "1");
-      }
+      const shown = await tv.get(`/api/rooms/${roomId}/display/assets/${late}/full`);
+      assert.equal(shown.statusCode, 503, shown.body);
+      assert.equal(shown.headers["retry-after"], "1");
+      sameAsUnknown(await player.get(`/api/assets/${late}/full`), "a view too busy to read");
     } finally {
       actor.asOf = own;
+    }
+    const acquire = t.manager.acquire.bind(t.manager);
+    t.manager.acquire = () => Promise.reject(new TooBusyError());
+    try {
+      sameAsUnknown(await player.get(`/api/assets/${late}/full`), "a room too busy to load");
+    } finally {
+      t.manager.acquire = acquire;
     }
     dmSocket.close();
   });

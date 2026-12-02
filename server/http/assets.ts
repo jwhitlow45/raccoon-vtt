@@ -8,6 +8,7 @@ import { animatedMapsOn, roomSoundOn, type Config } from "../config.ts";
 import { MAX_FETCH_BYTES, fetchPublicImage, type Fetched } from "../assets/fetchPublic.ts";
 import { withInUse } from "../assets/cleanup.ts";
 import { AssetError, isAssetError } from "../assets/errors.ts";
+import { NO_ROOM } from "../auth/roomId.ts";
 import { creditForImport } from "../assets/openverse.ts";
 import { ASSET_KINDS, KINDS, isVariant, type Variant } from "../assets/kinds.ts";
 import type { Reservation } from "../assets/quota.ts";
@@ -56,9 +57,6 @@ const SOUND_TYPE = "audio/mpeg";
 function mediaType(req: FastifyRequest): string {
   return (req.headers["content-type"] ?? "").split(";")[0]!.trim().toLowerCase();
 }
-
-/** A room id no room is given (newRoomId would make it with chance 2^-40), the stand-in an unknown asset's grant check runs against. */
-const NO_ROOM = "00000000";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -203,17 +201,23 @@ export async function registerAssetRoutes(app: FastifyInstance, opts: AssetRoute
       const { assetId, variant } = req.params;
       // Every refusal below is the same 404, so an asset id from another
       // room, or one the caller may not see, is indistinguishable from one
-      // that never existed. The answer's time is too: an id nobody holds runs
-      // the same grant check as one in another room (on a stand-in room that
-      // no session holds), so the lookup does not tell a guesser that an id
-      // exists.
+      // that never existed. The answer's time is too, as far as it can be: an
+      // id nobody holds runs the same grant check as one in another room (on
+      // NO_ROOM, which newRoomId never gives and no session holds), so the
+      // lookup does not tell a guesser that an id exists. A player in the
+      // asset's room also waits for the visibility read, which an unknown id
+      // never runs, so that time remains.
       if (!UUID.test(assetId) || !isVariant(variant)) throw new AssetError(404, "not_found");
       const row = await getAsset(app.pool, assetId);
       const grant = await app.auth.grant(req, reply, row?.room_id ?? NO_ROOM);
       if (!row || !grant) throw new AssetError(404, "not_found");
       if (grant.role !== "dm") {
         if (!KINDS[row.kind].playersRead) throw new AssetError(404, "not_found");
-        const visible = await service.visibleAssets(row.room_id, grant.memberId, req.arrivedAt);
+        // A busy room would answer 503 with Retry-After for an asset the player may not see and 404 for a deleted one,
+        // telling the two apart. Asset readers retry only on 429, so the 404 costs no player anything.
+        const visible = await service.visibleAssets(row.room_id, grant.memberId, req.arrivedAt).catch((err: unknown) => {
+          throw isAssetError(err) && err.status === 503 ? new AssetError(404, "not_found") : err;
+        });
         if (!visible.has(row.id)) throw new AssetError(404, "not_found");
       }
       // The variant must be one this row has before any path is built.

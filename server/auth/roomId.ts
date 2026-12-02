@@ -13,13 +13,22 @@ import { randomBytes } from "node:crypto";
 const ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 const CANONICAL = /^[0-9A-HJKMNP-TV-Z]{8}$/;
 
-export function newRoomId(): string {
-  // 5 bytes are exactly 40 bits, 8 groups of 5.
-  let bits = 0n;
-  for (const byte of randomBytes(5)) bits = (bits << 8n) | BigInt(byte);
-  let id = "";
-  for (let i = 7; i >= 0; i--) id += ALPHABET[Number((bits >> BigInt(i * 5)) & 31n)];
-  return id;
+/**
+ * The room id no room is given: the stand-in an unknown asset's grant check
+ * runs against (server/http/assets.ts), which must never be a real room.
+ * parseRoomId accepts it, so that check does its full work.
+ */
+export const NO_ROOM = "00000000";
+
+export function newRoomId(random: (size: number) => Buffer = randomBytes): string {
+  for (;;) {
+    // 5 bytes are exactly 40 bits, 8 groups of 5.
+    let bits = 0n;
+    for (const byte of random(5)) bits = (bits << 8n) | BigInt(byte);
+    let id = "";
+    for (let i = 7; i >= 0; i--) id += ALPHABET[Number((bits >> BigInt(i * 5)) & 31n)];
+    if (id !== NO_ROOM) return id;
+  }
 }
 
 /** The canonical 8-character ID, or null when the input cannot be one. */
