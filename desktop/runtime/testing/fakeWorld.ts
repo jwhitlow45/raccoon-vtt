@@ -87,6 +87,8 @@ type FakeServer = {
   alive: boolean;
   exit: (e: ServerExit) => void;
   exited: Promise<ServerExit>;
+  /** What the supervisor listens on for the server's player counts. */
+  report: (status: { type: "status"; sockets: number; remoteDevices: number }) => void;
 };
 
 export const BUILD = { app: "0.5.0", snapshotVersion: 46, opVersion: 60 };
@@ -541,14 +543,14 @@ function depsFor(world: World, inst: Instance, build: Omit<Build, "pgMajor">, ov
         if (world.serving().length > 0) world.violate("a second app server started");
         let exit!: (e: ServerExit) => void;
         const exited = new Promise<ServerExit>((resolve) => (exit = resolve));
-        const s: FakeServer = { owner: inst, port, host, epoch: world.pg.epoch, alive: true, exit, exited };
+        const s: FakeServer = { owner: inst, port, host, epoch: world.pg.epoch, alive: true, exit, exited, report: () => undefined };
         world.servers.push(s);
         world.serverStarts.push(world.clock.now());
         if (world.crashAfterMs !== null) world.exitServer(s, { code: 1, signal: null }, world.crashAfterMs);
         return {
           pid: world.servers.length,
           exited,
-          onStatus: () => undefined,
+          onStatus: (listener) => void (s.report = listener),
           stop: () => {
             world.exitServer(s, { code: 0, signal: null }, 100);
             return exited;

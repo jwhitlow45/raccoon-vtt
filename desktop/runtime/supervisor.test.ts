@@ -99,6 +99,31 @@ test("the switch restarts the server on the other address and saves the setting"
   assert.equal(world.settings.networkPlay, false);
 });
 
+test("the switch reads as changed only once the server is on the new address", async () => {
+  const world = new World();
+  world.seed();
+  const inst = await started(world);
+  const before = inst.statuses.length;
+  // A slow network reading (Windows asks PowerShell) leaves the setting saved and the old bind up for a while,
+  // and a player joining then reports the status again.
+  world.delays.set("network.read", [500]);
+  const turnedOff = inst.issue({ type: "setNetworkPlay", on: false });
+  await world.clock.advance(100);
+  world.serving()[0]?.report({ type: "status", sockets: 1, remoteDevices: 1 });
+  for (let t = 0; t < 10_000 && !inst.answers.has(turnedOff); t += 50) await world.clock.advance(50);
+  assert.equal(inst.answers.get(turnedOff)?.[0]?.ok, true);
+  assert.equal((await answer(world, inst, { type: "setNetworkPlay", on: true })).ok, true);
+  const seen = inst.statuses.slice(before);
+  assert.ok(seen.some((s) => s.step === "closeToNetwork") && seen.some((s) => s.step === "openToNetwork"), "both restarts show");
+  // A bound server must match the switch it shows: loopback when off, every address when on.
+  for (const s of seen.filter((s) => s.state === "running" && s.host !== null)) {
+    assert.equal(s.host, s.settings.networkPlay ? "0.0.0.0" : "127.0.0.1", `running, players ${s.settings.networkPlay ? "on" : "off"}, host ${s.host}`);
+    assert.equal(s.network, s.settings.networkPlay ? "open" : "off", `running on ${s.host}, network ${s.network}`);
+  }
+  assert.equal(inst.latest()?.settings.networkPlay, true);
+  assert.equal(inst.latest()?.host, "0.0.0.0");
+});
+
 test("a saved port taken at a later start offers the next one, and taking it starts the server there", async () => {
   const world = new World();
   world.seed();

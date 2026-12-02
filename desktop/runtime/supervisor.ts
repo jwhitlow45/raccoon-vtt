@@ -231,6 +231,13 @@ export class Supervisor {
   private jobKind: "backup" | "restore" | null = null;
   private queue: Promise<void> = Promise.resolve();
   private stopping: Promise<void> | null = null;
+  /**
+   * The switch's value from before a change that restarts the server, shown
+   * until the restart steps in. The setting is saved at once, but the old
+   * bind stays up until the server stops, and a status that said players
+   * were off meanwhile would be wrong while they can still join.
+   */
+  private shownNetworkPlay: boolean | null = null;
 
   constructor(deps: SupervisorDeps) {
     this.d = deps;
@@ -246,7 +253,7 @@ export class Supervisor {
       state: unconfirmed ? "error" : this.state,
       step: unconfirmed ? null : this.step,
       appVersion: this.d.build.app,
-      settings: { ...(this.settings ?? DEFAULT_SETTINGS), networkPlay: this.networkPlay(), ...(this.d.overrides.port ? { port: this.d.overrides.port } : {}) },
+      settings: { ...(this.settings ?? DEFAULT_SETTINGS), networkPlay: this.shownNetworkPlay ?? this.networkPlay(), ...(this.d.overrides.port ? { port: this.d.overrides.port } : {}) },
       port: this.port,
       host: this.host,
       network: this.net.reach,
@@ -289,6 +296,7 @@ export class Supervisor {
     if (state !== this.state || step !== this.step) this.d.log(`status: ${state}${step ? `, ${step}` : ""}`);
     this.state = state;
     this.step = step;
+    if (state !== "running") this.shownNetworkPlay = null;
     if (state !== "error") this.error = null;
     this.emit();
   }
@@ -620,9 +628,14 @@ export class Supervisor {
   /** A new address, a new Windows profile or a silent watcher: the status follows, and the bind when it must. */
   private async networkChanged(): Promise<void> {
     if (this.stopping || !this.settings) return;
-    this.net = await this.d.network.read(this.networkPlay());
+    const net = await this.d.network.read(this.networkPlay());
+    if (this.server && this.state === "running" && net.host !== this.host) {
+      // The restart reads the network again itself. Showing this reading first
+      // would put the new reach beside the old bind.
+      await this.restartServer(net.host === "0.0.0.0" ? "openToNetwork" : "closeToNetwork");
+      if (!this.server) this.net = net;
+    } else this.net = net;
     this.emit();
-    if (this.server && this.state === "running" && this.net.host !== this.host) await this.restartServer(this.net.host === "0.0.0.0" ? "openToNetwork" : "closeToNetwork");
   }
 
   private async restartServer(step: StatusStep): Promise<void> {
@@ -762,10 +775,16 @@ export class Supervisor {
       case "setNetworkPlay":
         return this.enqueue(async () => {
           if (!this.settings) this.settings = await this.d.settings.load();
-          this.settings = { ...this.settings, networkPlay: cmd.on };
-          delete this.d.overrides.networkPlay;
-          await this.d.settings.save(this.settings);
-          await this.networkChanged();
+          if (this.server && this.state === "running") this.shownNetworkPlay = this.networkPlay();
+          try {
+            this.settings = { ...this.settings, networkPlay: cmd.on };
+            delete this.d.overrides.networkPlay;
+            await this.d.settings.save(this.settings);
+            await this.networkChanged();
+          } finally {
+            this.shownNetworkPlay = null;
+            this.emit();
+          }
           return ok();
         });
       case "setPort":
