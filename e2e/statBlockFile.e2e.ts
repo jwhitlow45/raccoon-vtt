@@ -13,7 +13,7 @@ import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 
 /**
  * Opening a stat block file in the monster editor
- * (docs/design/design-v1-stat-block-file.md 2, its cases in 5). A file
+ * (docs/design/design-v1-stat-block-file.md 2, its cases in 6). A file
  * picked or dropped fills every field and keeps the chosen image, with
  * nothing sent until Save, on a new monster, a saved one and a player's
  * companion block. Drops on the editor's dialog and its backdrop read,
@@ -22,7 +22,9 @@ import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
  * the top box is measured on a computer and a phone. The DM is at a
  * computer, and Ana, who plays Bree, on a phone.
  *
- * It runs with `pnpm test:e2e` on its own port: E2E_PORT plus forty-six.
+ * It runs with `pnpm test:e2e` on E2E_PORT plus forty-six, which
+ * snapoff.e2e.ts uses too. A shard runs its files one after another, so
+ * the two never hold the port at once.
  */
 
 const PORT = Number(process.env.E2E_PORT ?? 3100) + 46;
@@ -141,7 +143,7 @@ function topBox(editor: Locator): Locator {
   return editor.locator("section").filter({ has: editor.page().getByText(/^(Paste a stat block|Hide the paste box)$/) }).last();
 }
 
-/** The file control: its hidden input, named by the label around it. */
+/** The file control: its input, which lies see-through over the label that names it. */
 function fileInput(editor: Locator, label = FILE_LABEL): Locator {
   return editor.getByLabel(label, { exact: true });
 }
