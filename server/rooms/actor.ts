@@ -5325,7 +5325,6 @@ function checkServerOp(op: ServerOnlyOp): { ok: true; op: ServerOnlyOp } | { ok:
   return { ok: false, message: `server op ${op.t} does not validate: ${parsed.error.issues[0]?.message ?? "invalid"}` };
 }
 
-/** An op's kind for the log, read from the op as its client sent it, so only a word shaped like a kind is kept. */
 /**
  * The ids of HTTP roster changes as senders of refused batches (#probe), one
  * for each command and unique for the process, since the room's record of
@@ -5342,6 +5341,7 @@ function joinKey(member: { name: string; color: string; kind: string }): string 
   return JSON.stringify([member.name, member.color, member.kind]);
 }
 
+/** An op's kind for the log, read from the op as its client sent it, so only a word shaped like a kind is kept. */
 function opKind(raw: unknown): string | undefined {
   const t = raw !== null && typeof raw === "object" ? (raw as { t?: unknown }).t : undefined;
   return typeof t === "string" && /^[a-z][A-Za-z]{0,30}(\.[a-z][A-Za-z]{0,30}){0,2}$/.test(t) ? t : undefined;
