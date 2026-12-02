@@ -364,6 +364,7 @@ export class Supervisor {
     this.state = "error";
     this.step = null;
     this.error = error;
+    this.shownNetworkPlay = null;
     this.emit();
   }
 
@@ -511,16 +512,19 @@ export class Supervisor {
       this.port = null;
       this.fail({ kind: "portInUse", port: wanted, next });
     }
-    this.net = await this.part("network", () => this.d.network.read(this.networkPlay()));
+    // Held in a local until the status steps into the start: parts emit as they run,
+    // and the new reach must not show beside the old switch and no server.
+    let net = await this.part("network", () => this.d.network.read(this.networkPlay()));
     if (this.d.platform === "win32" && !this.firstSampleWaited) {
       this.firstSampleWaited = true;
       await this.part("networkSample", () => this.d.network.firstSample());
-      this.net = await this.part("network", () => this.d.network.read(this.networkPlay()));
+      net = await this.part("network", () => this.d.network.read(this.networkPlay()));
     }
     // Every server start writes this build's stamp first, in its own commit:
     // a running server may move rooms to its formats as they load (design 8.4).
     await this.part("stamp", () => this.d.db.writeStamp(build));
     if (this.stopping) throw new Halt("stopping");
+    this.net = net;
     this.set(step === "startServer" ? "starting" : "restarting", step);
     this.port = port;
     const handle = this.d.server.start(this.net.host, port);
@@ -626,26 +630,32 @@ export class Supervisor {
   }
 
   /** A new address, a new Windows profile or a silent watcher: the status follows, and the bind when it must. */
-  private async networkChanged(): Promise<void> {
-    if (this.stopping || !this.settings) return;
+  private async networkChanged(): Promise<"restarted" | "refused" | "same"> {
+    if (this.stopping || !this.settings) return "same";
     const net = await this.d.network.read(this.networkPlay());
     if (this.server && this.state === "running" && net.host !== this.host) {
       // The restart reads the network again itself. Showing this reading first
       // would put the new reach beside the old bind.
-      await this.restartServer(net.host === "0.0.0.0" ? "openToNetwork" : "closeToNetwork");
+      const ran = await this.restartServer(net.host === "0.0.0.0" ? "openToNetwork" : "closeToNetwork");
       if (!this.server) this.net = net;
-    } else this.net = net;
+      this.emit();
+      return ran ? "restarted" : "refused";
+    }
+    this.net = net;
     this.emit();
+    return "same";
   }
 
-  private async restartServer(step: StatusStep): Promise<void> {
-    if (this.stopping || this.restoring) return;
+  /** False when it did nothing because a stop or a restore has the server. */
+  private async restartServer(step: StatusStep): Promise<boolean> {
+    if (this.stopping || this.restoring) return false;
     await this.stopServer();
     try {
       await this.startServer(step);
     } catch (err) {
       if (!(err instanceof Halt)) throw err;
     }
+    return true;
   }
 
   // -------------------------------------------------------------------------
@@ -709,6 +719,7 @@ export class Supervisor {
     // A stop that came in while the backup was being checked runs first, and a restore after it has nothing to run on.
     if (this.stopping) {
       this.restoring = false;
+      this.shownNetworkPlay = null;
       return;
     }
     const build = this.build as Build;
@@ -767,22 +778,30 @@ export class Supervisor {
     switch (cmd.type) {
       case "setSettings": {
         if (!this.settings) this.settings = await this.d.settings.load();
-        this.settings = { ...this.settings, ...cmd.patch };
-        await this.d.settings.save(this.settings);
+        const next = { ...this.settings, ...cmd.patch };
+        await this.d.settings.save(next);
+        this.settings = next;
         this.emit();
         return ok();
       }
       case "setNetworkPlay":
+        // Refused on arrival too: a toggle queued behind a restore would otherwise wait out the whole restore.
+        if (this.restoring || this.jobKind === "restore") return refuse({ error: "restoring" });
         return this.enqueue(async () => {
+          if (this.restoring || this.jobKind === "restore") return refuse({ error: "restoring" });
           if (!this.settings) this.settings = await this.d.settings.load();
           if (this.server && this.state === "running") this.shownNetworkPlay = this.networkPlay();
+          let deferred = false;
           try {
-            this.settings = { ...this.settings, networkPlay: cmd.on };
+            // The setting changes in memory only once it is saved, or a failed save would still apply at the next address poll.
+            const next = { ...this.settings, networkPlay: cmd.on };
+            await this.d.settings.save(next);
+            this.settings = next;
             delete this.d.overrides.networkPlay;
-            await this.d.settings.save(this.settings);
-            await this.networkChanged();
+            // A restore that began meanwhile will stop the server. Until it does the old bind is what players get.
+            deferred = (await this.networkChanged()) === "refused" && this.server !== null;
           } finally {
-            this.shownNetworkPlay = null;
+            if (!deferred) this.shownNetworkPlay = null;
             this.emit();
           }
           return ok();
@@ -793,9 +812,10 @@ export class Supervisor {
           const current = this.server ? this.port : null;
           if (cmd.port !== current && !(await this.d.ports.free(cmd.port))) return refuse({ error: "failed", reason: `port ${cmd.port} is in use by another program` });
           if (!this.settings) this.settings = await this.d.settings.load();
-          this.settings = { ...this.settings, port: cmd.port };
+          const next = { ...this.settings, port: cmd.port };
+          await this.d.settings.save(next);
+          this.settings = next;
           delete this.d.overrides.port;
-          await this.d.settings.save(this.settings);
           if (this.server) {
             if (cmd.port !== current) await this.restartServer("changePort");
           } else if (this.state === "error") await this.boot();

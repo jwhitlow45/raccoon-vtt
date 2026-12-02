@@ -117,6 +117,8 @@ export class World {
   serverStarts: number[] = [];
   /** A server that crashes this long after it starts, when set. */
   crashAfterMs: number | null = null;
+  /** The settings file cannot be written. */
+  settingsSaveFails = false;
   backupFails = false;
   portTaken = new Set<number>();
   /** Calls, by their name in SupervisorDeps ("pg.start"), that never settle, as a wait on Windows that never ends. */
@@ -429,7 +431,14 @@ function depsFor(world: World, inst: Instance, build: Omit<Build, "pgMajor">, ov
       release: () => c(() => void (world.lockOwner === inst && (world.lockOwner = null))),
       deleteGuard: () => c(() => undefined),
     },
-    settings: { load: () => c(() => world.settings), save: (s) => c(() => void (world.settings = s)) },
+    settings: {
+      load: () => c(() => world.settings),
+      save: (s) =>
+        c(() => {
+          if (world.settingsSaveFails) throw new Error("the settings file is read-only");
+          world.settings = s;
+        }),
+    },
     pg: {
       bundledMajor: () => c(() => 17),
       dataMajor: () => c(() => (world.pg.inited ? 17 : null)),

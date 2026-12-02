@@ -124,6 +124,132 @@ test("the switch reads as changed only once the server is on the new address", a
   assert.equal(inst.latest()?.host, "0.0.0.0");
 });
 
+/** A bound server must match the switch the status shows. */
+function assertHonest(statuses: readonly { state: string; host: string | null; network: string; settings: { networkPlay: boolean } }[]): void {
+  for (const s of statuses.filter((s) => s.state === "running" && s.host !== null)) {
+    assert.equal(s.host, s.settings.networkPlay ? "0.0.0.0" : "127.0.0.1", `running, players ${s.settings.networkPlay ? "on" : "off"}, host ${s.host}`);
+    assert.equal(s.network, s.settings.networkPlay ? "open" : "off", `running on ${s.host}, network ${s.network}`);
+  }
+}
+
+test("a restore asked for while the switch's network reading is slow keeps the switch at the open bind until the restore stops the server", async () => {
+  const world = new World();
+  world.seed();
+  const inst = await started(world);
+  await run(world, 5_000);
+  const name = world.backups.at(-1)?.name;
+  assert.ok(name);
+  const before = inst.statuses.length;
+  const backup = inst.issue({ type: "backupNow" });
+  await world.clock.advance(100);
+  world.delays.set("network.read", [500]);
+  const toggle = inst.issue({ type: "setNetworkPlay", on: false });
+  await world.clock.advance(100);
+  const restore = inst.issue({ type: "restore", backup: name });
+  for (let t = 0; t < 1_000; t += 50) await world.clock.advance(50);
+  // The backup still runs and the server still listens on every address, so the switch still reads on.
+  assert.equal(inst.latest()?.state, "running");
+  assert.equal(inst.latest()?.host, "0.0.0.0");
+  assert.equal(inst.latest()?.settings.networkPlay, true);
+  await run(world, 20_000);
+  for (const id of [backup, toggle, restore]) assert.equal(inst.answers.get(id)?.[0]?.ok, true);
+  assertHonest(inst.statuses.slice(before));
+  assert.equal(inst.latest()?.settings.networkPlay, false);
+  assert.equal(inst.latest()?.host, "127.0.0.1");
+  assert.deepEqual(world.violations, []);
+});
+
+test("the switch is refused while a restore runs, and nothing is saved", async () => {
+  const world = new World();
+  world.seed();
+  const inst = await started(world);
+  await run(world, 5_000);
+  const name = world.backups.at(-1)?.name;
+  assert.ok(name);
+  inst.issue({ type: "restore", backup: name });
+  for (let t = 0; t < 2_000 && inst.latest()?.state !== "restoring"; t += 10) await world.clock.advance(10);
+  assert.equal(inst.latest()?.state, "restoring");
+  assert.deepEqual(await answer(world, inst, { type: "setNetworkPlay", on: false }), { ok: false, failure: { error: "restoring" } });
+  await run(world, 20_000);
+  assert.equal(inst.latest()?.settings.networkPlay, true);
+  assert.equal(inst.latest()?.host, "0.0.0.0");
+});
+
+test("a settings file that cannot be written leaves the switch, the port, the settings and the override as they were", async () => {
+  const world = new World();
+  world.seed();
+  const inst = await started(world, new Instance(world, BUILD, { networkPlay: false }));
+  assert.equal(inst.latest()?.host, "127.0.0.1");
+  const saved = { ...world.settings };
+  const starts = world.serverStarts.length;
+  world.settingsSaveFails = true;
+  for (const command of [{ type: "setNetworkPlay", on: true }, { type: "setPort", port: 3180 }, { type: "setSettings", patch: { openBrowser: false } }] as const) {
+    assert.equal((await answer(world, inst, command)).ok, false, command.type);
+  }
+  // An address change reads the settings again, and must not find the unsaved values.
+  world.setProfile("open");
+  await run(world, 5_000);
+  assert.deepEqual(world.settings, saved);
+  assert.equal(inst.latest()?.settings.networkPlay, false, "the override stands");
+  assert.equal(inst.latest()?.settings.openBrowser, saved.openBrowser);
+  assert.equal(inst.latest()?.port, 3170);
+  assert.equal(inst.latest()?.settings.port, saved.port, "the unsaved port is not shown");
+  assert.equal(inst.latest()?.host, "127.0.0.1");
+  assert.equal(world.serverStarts.length, starts, "no restart");
+  world.settingsSaveFails = false;
+  assert.equal((await answer(world, inst, { type: "setNetworkPlay", on: true })).ok, true);
+  assert.equal(inst.latest()?.host, "0.0.0.0");
+});
+
+test("a restart that fails ends on the saved switch, and a second toggle in flight lands last", async () => {
+  const world = new World();
+  world.seed();
+  const inst = await started(world);
+  await run(world, 5_000);
+  const before = inst.statuses.length;
+  world.portTaken.add(3170);
+  world.portTaken.add(3171);
+  const off = inst.issue({ type: "setNetworkPlay", on: false });
+  const on = inst.issue({ type: "setNetworkPlay", on: true });
+  await run(world, 40_000);
+  assert.equal(inst.answers.get(off)?.[0]?.ok, true);
+  assert.equal(inst.answers.get(on)?.[0]?.ok, true);
+  assert.equal(world.settings.networkPlay, true);
+  assert.equal(inst.latest()?.settings.networkPlay, true);
+  assertHonest(inst.statuses.slice(before));
+  // Failing the first restart alone: the error status already shows the saved value.
+  const single = new World();
+  single.seed();
+  const one = await started(single);
+  await run(single, 5_000);
+  const mark = one.statuses.length;
+  single.portTaken.add(3170);
+  assert.equal((await answer(single, one, { type: "setNetworkPlay", on: false })).ok, true);
+  const errors = one.statuses.slice(mark).filter((s) => s.state === "error");
+  assert.ok(errors.length > 0, "the restart failed");
+  for (const e of errors) assert.equal(e.settings.networkPlay, false, "an error status shows the saved switch");
+});
+
+test("a slow start of the server never shows the new network beside the old switch", async () => {
+  const world = new World();
+  world.seed();
+  const inst = await started(world, new Instance(world, BUILD, { networkPlay: false }));
+  await run(world, 5_000);
+  assert.equal(inst.latest()?.network, "off");
+  const before = inst.statuses.length;
+  // The stamp write is the part between the network reading and the step showing, and a part that runs long emits as it does.
+  world.delays.set("db.writeStamp", [90_000]);
+  const on = inst.issue({ type: "setNetworkPlay", on: true });
+  for (let t = 0; t < 200_000 && !inst.answers.has(on); t += 250) await world.clock.advance(250);
+  assert.equal(inst.answers.get(on)?.[0]?.ok, true);
+  const seen = inst.statuses.slice(before);
+  const stepIn = seen.findIndex((s) => s.step === "openToNetwork");
+  assert.ok(stepIn > 0, "the restart shows its step");
+  assert.ok(seen.length > 2, "statuses were emitted while it waited");
+  for (const s of seen.slice(0, stepIn)) assert.equal(s.network, "off", `${s.state}/${s.step} showed network ${s.network}`);
+  assert.equal(inst.latest()?.network, "open");
+});
+
 test("a saved port taken at a later start offers the next one, and taking it starts the server there", async () => {
   const world = new World();
   world.seed();
