@@ -1,5 +1,24 @@
 # Changelog
 
+## v0.6.1 (2026-12-03)
+
+### Features
+
+- **dice**: an open roll no player could read is written unseen, at change format 71
+
+### Fixes
+
+- **alerts**: a call that takes the lock while its store opens again after a lost connection waits for it
+- **assets**: a player's busy visibility read answers the missing id's 404, and no room is given the stand-in id
+- **ids**: a DM's ids ask reads an id the load gave anew as held
+- **assets**: an asset id nobody holds runs the same grant check as one in another room
+- **dungeon**: the choices' Monsters, Heights, Lit rooms, Traps and Secret doors words count the rooms the dungeon made, as the foot does
+- **monsters**: a monster's picture buttons go under the picture where the widest does not fit beside it, each label on one line
+- **desktop**: every settings write runs in one chain, so overlapping writes keep each other's changes
+- **desktop**: a failed save changes nothing, a toggle during a restore is refused or kept honest, and the new reach waits for the restart step
+- **desktop**: the switch reads as changed only once the server is on the new address
+- **claim**: try again after a full room sends the last name or pick again
+
 ## v0.6.0 (2026-12-02)
 
 ### Features
