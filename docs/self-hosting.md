@@ -756,6 +756,7 @@ Each release's formats, from `shared/migrate.ts` at its tag:
 
 | Release | Room format | Change format |
 | --- | --- | --- |
+| v0.6.1 | 53 | 71 |
 | v0.6.0 | 53 | 70 |
 | v0.5.0 | 49 | 65 |
 | v0.4.0 | 49 | 65 |
@@ -770,7 +771,9 @@ formats at the top of `shared/migrate.ts`, as `SNAPSHOT_VERSION` and
 `OP_VERSION`. Each note sits under the first release that has its update,
 newest first.
 
-**Since v0.6.0**
+**Since v0.6.1**
+
+**v0.6.1**
 
 - **Rolls no player could see, marked for the DM**: change format 71, room
   format unchanged. The DM's Recent rolls and Log now say "Hidden from
