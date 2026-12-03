@@ -105,7 +105,14 @@ ENV NODE_ENV=production \
 # named volume from the image's directory at that path, ownership included.
 # Without it the volume would come up owned by root and every upload would
 # fail with EACCES.
-RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+#
+# The same RUN refuses a base image whose Node cannot offer the post-quantum
+# key exchange X25519MLKEM768 on TLS. Node's default curve list ("auto") puts
+# it first, so no setting in the app is needed, and this fails the build if a
+# base image bump ever takes it away. createSecureContext throws on a group
+# the TLS library does not know.
+RUN node -e 'const t=require("node:tls");if(t.DEFAULT_ECDH_CURVE!=="auto")throw new Error("default curve is "+t.DEFAULT_ECDH_CURVE);t.createSecureContext({ecdhCurve:"X25519MLKEM768"})' \
+ && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
            /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
            /opt/yarn-v* /usr/local/bin/yarn /usr/local/bin/yarnpkg \
  && mkdir -p /data/assets \
