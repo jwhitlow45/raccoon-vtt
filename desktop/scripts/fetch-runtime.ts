@@ -601,6 +601,15 @@ function run(cmd: string, args: readonly string[], env?: NodeJS.ProcessEnv): str
   return result.stdout;
 }
 
+/**
+ * Run by the bundled Node itself: the build fails unless its TLS library
+ * knows the post-quantum group X25519MLKEM768 and the default curve list is
+ * still "auto", which puts that group first. createSecureContext throws on a
+ * group it does not know. The Dockerfile runs the same check on its Node.
+ */
+export const POST_QUANTUM_CHECK = (group = "X25519MLKEM768"): string =>
+  `const t=require("node:tls");if(t.DEFAULT_ECDH_CURVE!=="auto")throw new Error("default curve is "+t.DEFAULT_ECDH_CURVE);t.createSecureContext({ecdhCurve:${JSON.stringify(group)}})`;
+
 /** Windows' own tar (bsdtar), which reads zip too. Git's tar earlier on PATH reads neither zip nor drive paths. */
 function tarCommand(): string {
   return process.platform === "win32" ? join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe") : "tar";
@@ -764,6 +773,12 @@ export async function fetchRuntime(opts: FetchOptions): Promise<void> {
   if (!pgVersion.endsWith(`(PostgreSQL) ${wantPg}`)) throw new Error(`postgres --version says "${pgVersion}", not PostgreSQL ${wantPg}.`);
   const nodeVersion = run(binary, ["--version"]).trim();
   if (nodeVersion !== `v${pins.node.version}`) throw new Error(`The bundled Node says ${nodeVersion}, not v${pins.node.version}.`);
+
+  try {
+    run(binary, ["-e", POST_QUANTUM_CHECK()]);
+  } catch (err) {
+    throw new Error(`The bundled Node cannot offer post-quantum TLS key exchange (X25519MLKEM768): ${err instanceof Error ? err.message : err}`);
+  }
 
   const notices = await writeLicenses(out, { root: ROOT, nodeLicense: join(nodeOut, "LICENSE"), postgres: pgOut, ...(vcRuntime ? { vcRuntime } : {}) });
   console.log(`Wrote ${notices.length} license notices to ${LICENSES_DIR}/`);

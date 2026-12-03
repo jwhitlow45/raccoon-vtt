@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
@@ -10,6 +11,7 @@ import {
   LICENSES_DIR,
   NODE_DIR,
   POSTGRES_DIR,
+  POST_QUANTUM_CHECK,
   RUNTIME_DIR,
   checkGlibcFloor,
   checkImports,
@@ -312,6 +314,16 @@ describe("downloads", () => {
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("post-quantum TLS check", () => {
+  const node = (group?: string) => spawnSync(process.execPath, ["-e", POST_QUANTUM_CHECK(group)], { encoding: "utf8" });
+  test("passes on the Node running the tests", () => {
+    assert.equal(node().status, 0, node().stderr);
+  });
+  test("fails on a group the TLS library does not know", () => {
+    assert.notEqual(node("NOT_A_GROUP").status, 0);
   });
 });
 
