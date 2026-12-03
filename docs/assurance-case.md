@@ -84,7 +84,10 @@ you rely on the app.
 - **HTTPS is the front end's job.** The app speaks plain HTTP on a private
   Docker network and relies on the reverse proxy or tunnel in front of it
   for TLS. A production server refuses to start with an origin that is not
-  `https://`.
+  `https://`. The TLS the app itself opens, such as the calls to push
+  services, offers the post-quantum hybrid key exchange X25519MLKEM768, and
+  the image build fails if its Node cannot. The desktop app's fetch step
+  holds its bundled Node to the same check.
 - **A DM link is the DM.** Anyone holding a room's DM link or an unused
   invite has the DM's full power in that room until the DM replaces the
   link. Room IDs, on the other hand, are not secrets at all.

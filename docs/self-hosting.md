@@ -221,6 +221,10 @@ header against it exactly. Whatever serves the site must:
   DM to let them in holds a request open for up to 25 seconds. Cloudflare
   allows 125 seconds, and nginx 60 by default.
 
+The image's Node and the `https` profile's Caddy both offer the post-quantum
+hybrid key exchange X25519MLKEM768 by default, and the image build fails if
+its Node cannot. A proxy or tunnel you supply must offer it itself.
+
 Run the proxy or tunnel as a container that joins `raccoon-edge`. A proxy
 installed on the host itself cannot reach the app: it publishes no port,
 and its networks have no address on the host. `raccoon-edge` is created by
