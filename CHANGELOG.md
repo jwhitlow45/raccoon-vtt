@@ -4,6 +4,7 @@
 
 ### Fixes
 
+- **desktop**: electron 45.4.1
 - **deps**: desktop minimatch override to 11.0.8
 - **deps**: minimatch 11.0.8 and glob 14.0.6 overrides
 
@@ -268,6 +269,7 @@
 - **iso**: another member's ghost asks for its model's sheet where it stands, so one dragged on screen from far off stands as its model
 - **iso**: a standee's bounds hold everything it paints, so a flat model's ring repaints and culls at a close zoom
 - **models**: a sheet that goes weighs on the budget until it is closed, and a failed one keeps its place but weighs nothing
+- **deps**: bump electron to 45.2.3 in desktop
 - **pdf**: build the decoders with imports and match pdf.js 6.5's decoder warnings
 - **device**: the dice set picker passes on that dice animation hid before its tiles go
 - **modules**: a classless long rest, an empty uses list and a linked stat block word their hidden parts
