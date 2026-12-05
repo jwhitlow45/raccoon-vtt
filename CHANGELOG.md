@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.6.2 (2026-12-05)
+
+### Fixes
+
+- **deps**: desktop minimatch override to 11.0.8
+- **deps**: minimatch 11.0.8 and glob 14.0.6 overrides
+
 ## v0.6.1 (2026-12-03)
 
 ### Features
