@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawn, type ChildProcess } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
@@ -24,13 +24,17 @@ function killGroup(pid: number | undefined): void {
   }
 }
 
+type Run = { seconds: number; env?: Record<string, string>; during?: (watcher: ChildProcess) => Promise<void> };
+
 /**
  * The watcher run on `step` as the step's script, with the deadline `seconds` from now: its exit code and all it
- * printed. It runs in a group of its own, killed whole once it ends, whatever happened, so a watcher that failed
- * before ending the step leaves nothing running.
+ * printed. It runs in a group of its own and the step in another, as the watcher makes it, both killed whole once it
+ * ends, whatever happened, so a watcher that failed before ending the step leaves nothing running.
  */
-async function watch(dir: string, step: string, seconds: number, env: Record<string, string> = {}): Promise<{ code: number | null; output: string }> {
-  writeFileSync(path.join(dir, "step.sh"), `${step}\n`);
+async function watch(dir: string, step: string, { seconds, env = {}, during }: Run): Promise<{ code: number | null; output: string }> {
+  const stepPid = path.join(dir, "step.pid");
+  rmSync(stepPid, { force: true });
+  writeFileSync(path.join(dir, "step.sh"), `echo $$ > step.pid\n${step}\n`);
   // No NODE_TEST_CONTEXT, which would tell the step's runner it runs inside this one.
   const child = spawn(process.execPath, [WATCH, path.join(dir, "step.sh")], {
     cwd: dir,
@@ -42,17 +46,32 @@ async function watch(dir: string, step: string, seconds: number, env: Record<str
   child.stdout.on("data", (c: Buffer) => (output += c.toString()));
   child.stderr.on("data", (c: Buffer) => (output += c.toString()));
   try {
-    return await new Promise((resolve) => {
+    const closed = new Promise<{ code: number | null; output: string }>((resolve) => {
       const timer = setTimeout(() => resolve({ code: null, output }), (seconds + 60) * 1000);
       child.once("close", (code) => {
         clearTimeout(timer);
         resolve({ code, output });
       });
     });
+    await during?.(child);
+    return await closed;
   } finally {
     killGroup(child.pid);
+    if (existsSync(stepPid)) killGroup(Number(readFileSync(stepPid, "utf8")));
   }
 }
+
+/** The pid a step wrote to `file`, once it has: a step's own start, which no deadline here waits on. */
+async function written(dir: string, file: string): Promise<number> {
+  for (const until = Date.now() + 30_000; Date.now() < until; await new Promise((resolve) => setTimeout(resolve, 50))) {
+    const text = existsSync(path.join(dir, file)) ? readFileSync(path.join(dir, file), "utf8").trim() : "";
+    if (text !== "") return Number(text);
+  }
+  throw new Error(`${file} was never written`);
+}
+
+/** A step that runs `sleep 300` in the foreground, which writes its pid to sleeping.pid first. */
+const SLEEP = "bash -c 'echo $$ > sleeping.pid; exec sleep 300'";
 
 /** Whether the process is gone within a few seconds, which its reaping by the system may take once it is killed. */
 async function ended(pid: number): Promise<boolean> {
@@ -93,7 +112,7 @@ describe("the unit job's watcher", () => {
 
   test("a file stuck in a synchronous wait at the deadline is named alone with its pid and how long it ran, it and what it started are ended, and the step fails", async () => {
     // Far longer than the runner takes to start both files and finish one, even on a loaded machine.
-    const { code, output } = await watch(dir, "node --test --test-timeout=180000 --test-force-exit quick.test.ts stuck.test.ts", 20);
+    const { code, output } = await watch(dir, "node --test --test-timeout=180000 --test-force-exit quick.test.ts stuck.test.ts", { seconds: 20, env: { GITHUB_ACTIONS: "true" } });
     const named = output.match(/^ {2}pid .*$/gm) ?? [];
     assert.equal(named.length, 1, `the stuck file alone, not a finished file or a process the file started: ${output}`);
     const file = /^ {2}pid (\d+), running (?:\d+:)?\d\d:\d\d, stuck\.test\.ts$/.exec(named[0]!);
@@ -101,10 +120,43 @@ describe("the unit job's watcher", () => {
     for (const pid of [file[1]!, readFileSync(path.join(dir, "helper.pid"), "utf8"), readFileSync(path.join(dir, "sleep.pid"), "utf8")]) assert.equal(await ended(Number(pid)), true, `process ${pid} was ended`);
     assert.equal(code, 1, output);
     assert.match(output, /^The step is still running at its deadline\. Test files still running:$/m);
+    // The run's error annotation names the file too, its lines kept to one.
+    assert.match(output, /^::error title=Unit shard stalled::The step is still running at its deadline\. Test files still running:%0A {2}pid \d+, running [\d:]+, stuck\.test\.ts$/m);
+  });
+
+  test("when ps cannot list the step's processes, the watcher says so and still kills them all at the deadline", async () => {
+    // A PATH with bash and sleep but no ps.
+    const bin = path.join(dir, "bin");
+    mkdirSync(bin, { recursive: true });
+    for (const name of ["bash", "sleep"]) {
+      const from = (process.env.PATH ?? "").split(path.delimiter).map((d) => path.join(d, name)).find((f) => existsSync(f));
+      assert.ok(from, `${name} is on PATH`);
+      if (!existsSync(path.join(bin, name))) symlinkSync(from, path.join(bin, name));
+    }
+    rmSync(path.join(dir, "sleeping.pid"), { force: true });
+    // The step's start, a shell and a sleep, takes milliseconds.
+    const { code, output } = await watch(dir, SLEEP, { seconds: 10, env: { PATH: bin } });
+    assert.equal(code, 1, output);
+    assert.match(output, /^The step is still running at its deadline\. Listing its processes failed: /m);
+    assert.equal(await ended(await written(dir, "sleeping.pid")), true, "the step's sleep was ended");
+  });
+
+  test("a stop signal reaches the step's processes, and the watcher exits as the step does", async () => {
+    rmSync(path.join(dir, "sleeping.pid"), { force: true });
+    let sleeping = 0;
+    const { code, output } = await watch(dir, SLEEP, {
+      seconds: 60,
+      during: async (watcher) => {
+        sleeping = await written(dir, "sleeping.pid");
+        watcher.kill("SIGTERM");
+      },
+    });
+    assert.equal(code, 143, output);
+    assert.equal(await ended(sleeping), true, "the step's sleep was ended");
   });
 
   test("a step that ends before its deadline ends the watcher with its own exit code", async () => {
-    assert.equal((await watch(dir, "node --test quick.test.ts", 60)).code, 0);
-    assert.equal((await watch(dir, "exit 3", 60)).code, 3);
+    assert.equal((await watch(dir, "node --test quick.test.ts", { seconds: 60 })).code, 0);
+    assert.equal((await watch(dir, "exit 3", { seconds: 60 })).code, 3);
   });
 });

@@ -1,17 +1,19 @@
 import { execFileSync, spawn } from "node:child_process";
+import { constants } from "node:os";
 
 /**
  * The unit job's step shell (.github/workflows/ci.yml):
  *
  *   shell: node scripts/unit-watch.ts {0}
  *
- * It runs the step's script as GitHub's own bash shell does. If the script
- * still runs at UNIT_DEADLINE, in unix seconds, it prints each test file
- * process still running, with its pid, how long it has run and its path,
- * then ends the step's processes and fails. Node's --test-timeout and
- * --test-force-exit cannot end a file stuck in a synchronous loop, and the
- * runner reports files in order, so a stalled shard would otherwise run to
- * the job's limit and be cancelled naming no file.
+ * It runs the step's script as `shell: bash` does (bash --noprofile --norc
+ * -eo pipefail), in a process group of its own. If the script still runs
+ * at UNIT_DEADLINE, in unix seconds, it prints each test file process still
+ * running, with its pid, how long it has run and its path, then kills the
+ * group and fails. Node's --test-timeout and --test-force-exit cannot end a
+ * file stuck in a synchronous loop, and the runner reports files in order,
+ * so a stalled shard would otherwise run to the job's limit and be
+ * cancelled naming no file.
  */
 
 const USAGE = "Usage: UNIT_DEADLINE=<unix seconds> node scripts/unit-watch.ts <script>";
@@ -19,9 +21,9 @@ const ACTIONS = process.env.GITHUB_ACTIONS === "true";
 
 type Proc = { pid: number; ppid: number; elapsed: string; args: string };
 
-/** Every process, in columns that read the same from Linux's ps and macOS's. */
+/** Every process, in columns that read the same from Linux's ps and macOS's, each command line whole however long. */
 function processes(): Proc[] {
-  return execFileSync("ps", ["-A", "-o", "pid=,ppid=,etime=,args="], { encoding: "utf8" })
+  return execFileSync("ps", ["-ww", "-A", "-o", "pid=,ppid=,etime=,args="], { encoding: "utf8" })
     .split("\n")
     .flatMap((line) => {
       const m = /^\s*(\d+)\s+(\d+)\s+(\S+)\s+(.*)$/.exec(line);
@@ -39,22 +41,41 @@ function treeOf(root: number, all: readonly Proc[]): Proc[] {
   return all.filter((p) => pids.has(p.pid));
 }
 
-function stalled(step: number): void {
-  const tree = treeOf(step, processes());
+/** What the step runs at its deadline: the lines to print, and the processes ps listed under it, none when it could not. */
+function report(step: number): { lines: string[]; tree: Proc[] } {
+  let tree: Proc[];
+  try {
+    tree = treeOf(step, processes());
+  } catch (err) {
+    return { lines: [`The step is still running at its deadline. Listing its processes failed: ${(err as Error).message}`], tree: [] };
+  }
   // The runner alone: Node 24 starts each file's process with --test-concurrency and the like, which `\b` would match too.
   // Each of the runner's children runs one test file, which its command line names last.
   const runners = new Set(tree.filter((p) => /^(\S*\/)?node --test(\s|$)/.test(p.args)).map((p) => p.pid));
   const files = tree.filter((p) => runners.has(p.ppid));
-  const heading = `The step is still running at its deadline. ${files.length > 0 ? "Test files still running:" : "No test file is running. The step's processes:"}`;
-  console.log(ACTIONS ? `::error title=Unit shard stalled::${heading}` : heading);
-  for (const p of files.length > 0 ? files : tree) console.log(`  pid ${p.pid}, running ${p.elapsed}, ${files.length > 0 ? p.args.split(/\s+/).at(-1) : p.args}`);
-  for (const p of tree) {
-    try {
-      process.kill(p.pid, "SIGKILL");
-    } catch {
-      // It ended since ps listed it.
-    }
+  if (files.length > 0) return { lines: ["The step is still running at its deadline. Test files still running:", ...files.map((p) => `  pid ${p.pid}, running ${p.elapsed}, ${p.args.split(/\s+/).at(-1)}`)], tree };
+  return { lines: ["The step is still running at its deadline. No test file is running. The step's processes:", ...tree.map((p) => `  pid ${p.pid}, running ${p.elapsed}, ${p.args}`)], tree };
+}
+
+/** Sends a signal to a process, or to a group by its negative id, and ignores one already gone. */
+function signal(pid: number, sig: NodeJS.Signals): void {
+  try {
+    process.kill(pid, sig);
+  } catch {
+    // It ended first.
   }
+}
+
+/** A workflow command's message, kept to one line however many it holds (GitHub's escaping). */
+const escaped = (text: string) => text.replaceAll("%", "%25").replaceAll("\r", "%0D").replaceAll("\n", "%0A");
+
+function stalled(step: number): void {
+  const { lines, tree } = report(step);
+  for (const line of lines) console.log(line);
+  if (ACTIONS) console.log(`::error title=Unit shard stalled::${escaped(lines.join("\n"))}`);
+  // The group holds the whole tree, but a test may start a session of its own, which only the listed pids reach.
+  for (const p of tree) signal(p.pid, "SIGKILL");
+  signal(-step, "SIGKILL");
   process.exit(1);
 }
 
@@ -64,9 +85,13 @@ if (script === undefined || !(deadline > 0)) {
   console.error(USAGE);
   process.exit(2);
 }
-const child = spawn("bash", ["--noprofile", "--norc", "-eo", "pipefail", script], { stdio: "inherit" });
-const timer = setTimeout(() => stalled(child.pid!), Math.max(0, deadline * 1000 - Date.now()));
-child.on("exit", (code) => {
+// A group of its own, so the deadline's kill and a stop signal reach every process the step started, even when ps fails.
+const child = spawn("bash", ["--noprofile", "--norc", "-eo", "pipefail", script], { stdio: "inherit", detached: true });
+const step = child.pid!;
+const timer = setTimeout(() => stalled(step), Math.max(0, deadline * 1000 - Date.now()));
+// A cancelled job stops this process, and the step's group, apart from it, would not hear of it.
+for (const sig of ["SIGTERM", "SIGINT"] as const) process.on(sig, () => signal(-step, sig));
+child.on("exit", (code, sig) => {
   clearTimeout(timer);
-  process.exit(code ?? 1);
+  process.exit(code ?? 128 + (sig === null ? 0 : constants.signals[sig]));
 });
