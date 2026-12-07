@@ -99,11 +99,14 @@ function owed(s: Seat, what: string, has: (m: ServerMessage) => boolean, from = 
 
 let pinged = 0;
 
-/** Waits until the seat holds every frame the server sent it so far: the pong of a ping comes behind each of them. */
-async function drained(s: Seat): Promise<void> {
+/**
+ * Waits until the socket holds every frame the server sent it so far, and the server has taken every message the
+ * socket sent before: the pong of a ping comes behind each of them.
+ */
+async function drained(socket: Socket): Promise<void> {
   const k = ++pinged;
-  s.socket.send({ t: "ping", k });
-  await s.socket.next("pong", (m) => m.k === k, OWED_MS);
+  socket.send({ t: "ping", k });
+  await socket.next("pong", (m) => m.k === k, OWED_MS);
 }
 
 /**
@@ -804,7 +807,7 @@ function leaks(x: Compared, when: string): void {
 
 /** Waits until every seat of the rooms holds each frame the server sent it so far, so a history line that trails its `ev` is in before frames are compared. */
 async function quiet(...rooms: Compared[]): Promise<void> {
-  await Promise.all(rooms.flatMap((x) => [x.seats.ana, x.seats.bree, x.seats.tv]).map(drained));
+  await Promise.all(rooms.flatMap((x) => [x.seats.ana, x.seats.bree, x.seats.tv]).map((s) => drained(s.socket)));
 }
 
 /** Every seat of both rooms was sent nothing hidden, holds the same room and was sent the same frames, whole (FL2-SOL-04). */
@@ -1143,7 +1146,17 @@ describe("floors phase 3 over the wire: the privacy twins (phase 3, 6)", () => {
 
   /** Every `eph` the seat was sent, as its device parses it. */
   const ephs = (s: Seat): Eph[] => s.frames.filter((f) => f.includes('"t":"eph"')).map((f) => serverMessageSchema.parse(JSON.parse(f)) as Eph);
-  const send = (socket: Socket, sceneId: string, e: EphEvent) => socket.send({ t: "eph", sceneId, e });
+  /**
+   * Sends a live frame and waits until the room has taken it. The room holds a frame only until every batch up to
+   * its arrival has published, and an op sent after it lands in a later batch, so the frame reaches each seat it goes
+   * to before that op's `ev`, the marker's included. Without the wait, a frame from a socket other than the marker's
+   * races the sync's move: a check after the sync could read a seat before a frame it is owed arrives, and a check
+   * that a seat got nothing could pass before a wrong frame arrives.
+   */
+  const send = async (socket: Socket, sceneId: string, e: EphEvent) => {
+    socket.send({ t: "eph", sceneId, e });
+    await drained(socket);
+  };
   /** The climb's height on a seat's copy of an end, which only a player's copy carries (phase 3, 4.3). */
   const riseOf = (s: Seat, linkId: string) => (s.view.floorLinks?.[linkId] as { rise?: number } | undefined)?.rise;
   /** No frame names a carried ruler's provenance: the server forwards it without both arrays. */
@@ -1356,7 +1369,7 @@ describe("floors phase 3 over the wire: the privacy twins (phase 3, 6)", () => {
     const b = await loftRoom(30);
     const ruler: EphEvent = { k: "ruler", id: "attic-ruler", points: [{ x: 2.5, y: 2.5 }, { x: 6.5, y: 2.5 }] };
     for (const x of [a, b]) {
-      send(x.seats.bree.socket, x.attic, ruler);
+      await send(x.seats.bree.socket, x.attic, ruler);
       await owed(x.seats.ana, "Bree's ruler", (m) => m.t === "eph" && m.e.k === "ruler" && m.e.id === "attic-ruler");
       await x.sync("Bree measures on Attic");
       assert.deepEqual(ephs(x.seats.ana).at(-1)?.e, ruler, "Ana shows Bree's ruler");
@@ -1398,7 +1411,7 @@ describe("floors phase 3 over the wire: the privacy twins (phase 3, 6)", () => {
     const a = await riseRoom(10, false);
     const b = await riseRoom(30, false);
     for (const x of [a, b]) {
-      send(x.seats.ana.socket, x.ground, { k: "dragMove", tokenId: x.thorn, x: 5, y: 5 });
+      await send(x.seats.ana.socket, x.ground, { k: "dragMove", tokenId: x.thorn, x: 5, y: 5 });
       await owed(x.seats.bree, "Ana's drag", (m) => m.t === "eph" && m.e.k === "dragMove");
       await x.sync("Ana drags Thorn");
       assert.deepEqual(ephs(x.seats.bree).at(-1)?.e, { k: "dragMove", tokenId: x.thorn, x: 5, y: 5 }, "Bree shows the drag");
@@ -1441,7 +1454,7 @@ describe("floors phase 3 over the wire: the privacy twins (phase 3, 6)", () => {
       prior: { ft: x === a ? 25 : 45, diag: { h: x === a ? 0 : 2, v: 0 }, walker: { size: x === a ? "medium" : "large" }, anchors: [x.shade], ends: [x.down] },
     });
     for (const x of [a, b]) {
-      send(x.seats.ana.socket, x.ground, carry(x, 0));
+      await send(x.seats.ana.socket, x.ground, carry(x, 0));
       await x.sync("Ana's carried ruler");
     }
     await alike(a, b, "Ana's carried ruler");
@@ -1452,13 +1465,13 @@ describe("floors phase 3 over the wire: the privacy twins (phase 3, 6)", () => {
     for (const x of [a, b]) co.set(x, await coDm(x));
     await both(a, b, (x) => ({ t: "token.update", tokenId: (x as typeof a).shade, patch: { name: "Umbra" } }) as Op, "a co-DM renames Shade", (x) => co.get(x)!);
     for (const x of [a, b]) {
-      send(x.seats.ana.socket, x.ground, carry(x, 1));
+      await send(x.seats.ana.socket, x.ground, carry(x, 1));
       await x.sync("the next frame");
     }
     await alike(a, b, "the next frame");
     await reconnectBoth(t, a, b, "Ana back");
     for (const x of [a, b]) {
-      send(x.seats.ana.socket, x.ground, carry(x, 2));
+      await send(x.seats.ana.socket, x.ground, carry(x, 2));
       await x.sync("a frame from her new socket");
     }
     await alike(a, b, "a frame from her new socket");
@@ -1483,9 +1496,9 @@ describe("floors phase 3 over the wire: the privacy twins (phase 3, 6)", () => {
     x.forbidden.push(gob, ogre, "Lurker", "Brute");
     await x.sync("creatures placed");
     const co = await coDm(x);
-    send(x.seats.ana.socket, x.ground, { k: "ruler", id: "walk-two", walk: true, points: [{ x: 2.5, y: 2.5 }, { x: 6.5, y: 2.5 }], prior: { ft: 30, diag: { h: 0, v: 0 }, walker: { size: "medium" }, anchors: [thorn, gob], ends: [x.down] } });
+    await send(x.seats.ana.socket, x.ground, { k: "ruler", id: "walk-two", walk: true, points: [{ x: 2.5, y: 2.5 }, { x: 6.5, y: 2.5 }], prior: { ft: 30, diag: { h: 0, v: 0 }, walker: { size: "medium" }, anchors: [thorn, gob], ends: [x.down] } });
     const dmCarry: EphEvent = { k: "ruler", id: "dm-walk", walk: true, shared: true, points: [{ x: 2.5, y: 2.5 }, { x: 4.5, y: 4.5 }], prior: { ft: 15, diag: { h: 1, v: 0 }, walker: { size: "large" }, anchors: [ogre], ends: [x.down] } };
-    send(x.dmSocket, x.ground, dmCarry);
+    await send(x.dmSocket, x.ground, dmCarry);
     await x.sync("the two carried rulers");
     leaks(x, "the two carried rulers");
     for (const s of [x.seats.bree, x.seats.tv]) assert.deepEqual(ephs(s), [], `${s.name} gets neither`);
@@ -1494,7 +1507,7 @@ describe("floors phase 3 over the wire: the privacy twins (phase 3, 6)", () => {
     // The DM shows the brute: the next frame reaches every player, and hiding it again ends it on their screens in that batch.
     await ok(x.dmSocket, { t: "token.update", tokenId: ogre, patch: { visibility: "all" } } as Op);
     x.forbidden = x.forbidden.filter((secret) => secret !== ogre && secret !== "Brute");
-    send(x.dmSocket, x.ground, dmCarry);
+    await send(x.dmSocket, x.ground, dmCarry);
     await x.sync("the brute shown");
     for (const s of [x.seats.ana, x.seats.bree, x.seats.tv]) assert.deepEqual(ephs(s).map((m) => m.e), [{ ...dmCarry, prior: { ft: 15, diag: { h: 1, v: 0 }, walker: { size: "large" } } }], `${s.name} gets it once the brute shows`);
     await ok(x.dmSocket, { t: "token.update", tokenId: ogre, patch: { visibility: "dm" } } as Op);
@@ -1524,7 +1537,7 @@ describe("floors phase 3 over the wire: the privacy twins (phase 3, 6)", () => {
     const carry = (x: typeof a): EphEvent => ({ k: "ruler", id: "dm-up", walk: true, shared: true, points: [{ x: 3.5, y: 3.5 }, { x: 7.5, y: 3.5 }], prior: { ft: x === a ? 10 : 60, diag: { h: 0, v: 0 }, walker: { size: "medium" }, anchors: [x.thorn], ends: [x.link] } });
     const frame = async (when: string) => {
       for (const x of [a, b]) {
-        send(x.dmSocket, x.attic, carry(x));
+        await send(x.dmSocket, x.attic, carry(x));
         await x.sync(when);
       }
       await alike(a, b, when);
@@ -1543,7 +1556,7 @@ describe("floors phase 3 over the wire: the privacy twins (phase 3, 6)", () => {
     // Revealed over the end: both get the next frame, without the ids, and the end with its height.
     for (const x of [a, b]) {
       await ok(x.dmSocket, { t: "fog.live", sceneId: x.ground, ops: [{ id: uuidv7(), mode: "reveal", shape: { kind: "rect", x: 2, y: 2, w: 3, h: 3 } }] } as Op);
-      send(x.dmSocket, x.attic, carry(x));
+      await send(x.dmSocket, x.attic, carry(x));
       await x.sync("the end revealed");
       for (const s of [x.seats.ana, x.seats.tv]) {
         assert.deepEqual(ephs(s).map((m) => m.e), [{ ...carry(x), prior: { ft: x === a ? 10 : 60, diag: { h: 0, v: 0 }, walker: { size: "medium" } } }], `${s.name} gets the frame once the end shows`);
@@ -1609,7 +1622,7 @@ describe("floors phase 3 over the wire: the privacy twins (phase 3, 6)", () => {
     /** Sends the preview's frame and checks every watching screen shows it, as its device parses it, without the ids it named. */
     const shown = async (p: Preview, id: string, when: string) => {
       const from = new Map(watching.map((x) => [x, x.frames.length]));
-      send(p.from, p.sceneId, p.frame(id));
+      await send(p.from, p.sceneId, p.frame(id));
       for (const x of watching) await owed(x, `${when}: the frame`, (msg) => msg.t === "eph", from.get(x));
       await m.sync(when);
       for (const x of watching) {
@@ -1653,7 +1666,7 @@ describe("floors phase 3 over the wire: the privacy twins (phase 3, 6)", () => {
     // An inbound carried frame without its provenance never parses, so it reaches nobody.
     const before = watching.map((x) => ephs(x).length);
     const { prior, ...bare } = carried.frame("bare") as Extract<EphEvent, { k: "ruler" }>;
-    send(s.ana.socket, cellar, { ...bare, prior: { ft: prior!.ft, diag: prior!.diag, walker: prior!.walker } } as EphEvent);
+    await send(s.ana.socket, cellar, { ...bare, prior: { ft: prior!.ft, diag: prior!.diag, walker: prior!.walker } } as EphEvent);
     await m.sync("a carried frame without anchors and ends");
     assert.deepEqual(watching.map((x) => ephs(x).length), before, "refused inbound");
     for (const x of [s.ana, s.bree, s.tv]) assert.deepEqual(naming(x, PROVENANCE), [], `${x.name} was never sent a carried frame's ids`);
