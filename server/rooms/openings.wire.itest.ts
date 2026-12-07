@@ -44,9 +44,19 @@ const inline = (senses = "") => ({
 /** The hole: 2 by 2 on the floor above, over the same squares on the floor below. */
 const HOLE = { x: 6, y: 6, w: 2, h: 2 };
 
+/**
+ * The longest a seat waits for a frame it is owed. Long, since a CI runner can stall for seconds and a late frame is
+ * not a wrong one.
+ */
+const OWED_MS = 30_000;
+
+/** Every frame the socket receives from now on, as the text that crossed the wire, but the pongs of the test's own pings (`drained`). */
 function wire(socket: Socket): string[] {
   const frames: string[] = [];
-  socket.ws.on("message", (data) => frames.push(data.toString()));
+  socket.ws.on("message", (data) => {
+    const text = data.toString();
+    if (!text.startsWith('{"t":"pong"')) frames.push(text);
+  });
   return frames;
 }
 
@@ -68,9 +78,22 @@ async function catchUp(s: Seat, markerId: string, x: number): Promise<void> {
   }
 }
 
-/** Folds whatever the seat holds now, after a wait long enough for one batch, for a seat the marker cannot reach. */
+let pinged = 0;
+
+/** Waits until the seat holds every frame the server sent it so far: the pong of a ping comes behind each of them. */
+async function drained(s: Seat): Promise<void> {
+  const k = ++pinged;
+  s.socket.send({ t: "ping", k });
+  await s.socket.next("pong", (m) => m.k === k, OWED_MS);
+}
+
+/**
+ * Folds every frame the seat was sent, for a seat the marker cannot reach. A batch goes to every socket at once, so
+ * once the DM's answer to the marker's move came, every frame that batch or one before it sent the seat comes before
+ * the pong of a ping sent then.
+ */
 async function settle(s: Seat): Promise<void> {
-  await new Promise((resolve) => setTimeout(resolve, 150));
+  await drained(s);
   for (let msg = s.socket.received.shift(); msg; msg = s.socket.received.shift()) if (msg.t === "ev") s.view = applyChanges(s.view, msg.changes as Change[]);
 }
 
@@ -249,9 +272,9 @@ function leaks(x: Compared, when: string): void {
   }
 }
 
+/** Waits until every seat of the rooms holds each frame the server sent it so far, so a history line that trails its `ev` is in before frames are compared. */
 async function quiet(...rooms: Compared[]): Promise<void> {
-  const count = () => rooms.reduce((n, x) => n + seatsOf(x).reduce((m, s) => m + s.frames.length, 0), 0);
-  for (let last = -1, now = count(); now !== last; last = now, now = count()) await new Promise((resolve) => setTimeout(resolve, 120));
+  await Promise.all(rooms.flatMap(seatsOf).map(drained));
 }
 
 /** Every seat of both rooms was sent nothing hidden, holds the same room and was sent the same frames, whole, as many and as long once normalized. */
