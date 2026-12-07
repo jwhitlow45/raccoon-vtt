@@ -5,6 +5,7 @@
 <h1 align="center">raccoon-vtt</h1>
 
 <p align="center">
+  <a href="#run-it-on-your-computer"><img src="docs/images/desktop-button.png" width="217" alt="Download for desktop"></a>
   <a href="https://hub.docker.com/r/jwhitlow45/raccoon-vtt"><img src="docs/images/docker-hub-button.png" width="240" alt="Get it on Docker Hub"></a>
 </p>
 
@@ -79,7 +80,10 @@ guide is also in the app, on the Docs page (`/docs`) linked from Home.
 
 ## Quick start
 
-To try it on one computer with Docker, run the published image from
+Without Docker, the desktop app installs RaccoonVTT on one computer from a
+single download and needs no terminal
+([Run it on your computer](#run-it-on-your-computer)). To try it on one
+computer with Docker, run the published image from
 [Docker Hub](https://hub.docker.com/r/jwhitlow45/raccoon-vtt) beside a
 Postgres container:
 
