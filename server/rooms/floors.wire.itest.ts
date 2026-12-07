@@ -108,8 +108,8 @@ async function drained(s: Seat): Promise<void> {
 
 /**
  * Holds the room's queue with a deletion step that deletes nothing, until the call it returns. Commands sent
- * meanwhile wait in the queue, which then takes them in one turn, so ops sent together join one batch whatever
- * the batch clock reads when they land.
+ * meanwhile wait in the queue, which then takes them in one turn. Each keeps the moment it arrived at, so they join
+ * one batch only when they arrived in one tick.
  */
 async function holdQueue(actor: RoomActor): Promise<() => Promise<void>> {
   let running!: () => void;
@@ -1078,8 +1078,14 @@ describe("a climb's undo and redo over the wire with passengers and areas player
  */
 describe("floors phase 3 over the wire: the privacy twins (phase 3, 6)", () => {
   let t: Engine;
+  /**
+   * The rooms' clock, which a test may hold still. A command joins the batch of the tick it arrived in, read from
+   * this clock under the real number clock, so two ops that arrive either side of a tick's edge go in two batches
+   * even when a held queue hands them over together. Held while they arrive, they share one moment.
+   */
+  const clock = { held: null as number | null };
   before(async () => {
-    t = await startEngine({ rooms: { idleUnloadMs: 60_000 } });
+    t = await startEngine({ rooms: { idleUnloadMs: 60_000, actor: { now: () => clock.held ?? Date.now() } } });
   });
   after(() => t.close());
 
@@ -1360,12 +1366,15 @@ describe("floors phase 3 over the wire: the privacy twins (phase 3, 6)", () => {
     for (const x of [a, b]) {
       const room = await t.manager.acquire(x.roomId);
       const release = await holdQueue(room);
-      // A batch holds one tick's commands: both go together at a tick's start, so they land in the same tick under the
-      // real number clock too.
-      while (Date.now() % 20 > 4) await new Promise((resolve) => setTimeout(resolve, 1));
+      // Both arrive at one held moment, so they belong to one tick, and the queue's release hands them to one batch.
+      clock.held = Date.now();
       const height = x.dmSocket.op({ t: "scene.update", sceneId: x.loft, patch: { floor: { height: 30 } } } as Op);
       const hide = x.dmSocket.op({ t: "floor.open", sceneId: x.attic, open: false } as Op);
-      await queued(room, 2);
+      try {
+        await queued(room, 2);
+      } finally {
+        clock.held = null;
+      }
       await release();
       const ev = await x.dmSocket.next("ev", (m) => (m.acks ?? []).includes(hide), OWED_MS);
       assert.deepEqual([ev.acks?.includes(height), ev.rejects ?? []], [true, []], "both ops in one batch");
