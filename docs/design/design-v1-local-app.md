@@ -8,7 +8,7 @@ On 2026-11-13 the owner took the answers draft 1 suggested to its five open ques
 
 ## 1. What the DM gets
 
-1. One download from the GitHub Release (11.5). Installing needs no Docker, Postgres, Node or terminal. It runs on Windows 10 or 11 (x64), macOS 15 or later (Apple silicon or Intel), and Linux with glibc 2.36 or later (Ubuntu 24.04, Debian 12, Fedora 37 and up) [074].
+1. One download from the GitHub Release (11.5). Installing needs no Docker, Postgres or Node. It runs on Windows 10 or 11 (x64), macOS 15 or later (Apple silicon or Intel), and Linux with glibc 2.36 or later (Ubuntu 24.04, Debian 12, Fedora 37 and up) [074].
 2. Opening it shows a small window and opens the DM's default browser at `http://localhost:3170` (3170, or the next free port on first run, then kept).
 3. The window shows the address players type, its QR code, and the switch **Players on this network can join**, on by default. Players on the same network open that address in their own browser and play as on a hosted server.
 4. On Windows and macOS, closing the window keeps RaccoonVTT running in the notification area or menu bar. On Linux, closing minimizes the window, because GNOME shows no tray icon without an extension and a hidden window would leave no way to quit [063]. **Quit** stops everything cleanly. Opening the app again while it runs brings the window back and opens the browser.

@@ -81,9 +81,8 @@ guide is also in the app, on the Docs page (`/docs`) linked from Home.
 ## Quick start
 
 Without Docker, the desktop app installs RaccoonVTT on one computer from a
-single download and needs no terminal
-([Run it on your computer](#run-it-on-your-computer)). To try it on one
-computer with Docker, run the published image from
+single download ([Run it on your computer](#run-it-on-your-computer)). To
+try it on one computer with Docker, run the published image from
 [Docker Hub](https://hub.docker.com/r/jwhitlow45/raccoon-vtt) beside a
 Postgres container:
 
@@ -140,7 +139,7 @@ and `ROOM_SECRET_KEY`. `docker compose down` stops it and keeps your rooms.
 
 The desktop app runs RaccoonVTT on one computer, with a database of its own,
 and players on the same network join from their browsers. Installing it
-needs no Docker, Postgres, Node or terminal. It runs on Windows 10 or 11
+needs no Docker, Postgres or Node. It runs on Windows 10 or 11
 (x64), macOS 15 or later (Apple silicon and Intel), and Linux with glibc
 2.36 or later (x64 and arm64), which covers Ubuntu 24.04, Debian 12 and
 Fedora 37 and up. From v0.5.0 on, each
