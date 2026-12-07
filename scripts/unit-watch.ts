@@ -41,8 +41,9 @@ function treeOf(root: number, all: readonly Proc[]): Proc[] {
 
 function stalled(step: number): void {
   const tree = treeOf(step, processes());
-  // Node's runner starts one process per test file, which names the file last.
-  const runners = new Set(tree.filter((p) => /^(\S*\/)?node --test\b/.test(p.args)).map((p) => p.pid));
+  // The runner alone: Node 24 starts each file's process with --test-concurrency and the like, which `\b` would match too.
+  // Each of the runner's children runs one test file, which its command line names last.
+  const runners = new Set(tree.filter((p) => /^(\S*\/)?node --test(\s|$)/.test(p.args)).map((p) => p.pid));
   const files = tree.filter((p) => runners.has(p.ppid));
   const heading = `The step is still running at its deadline. ${files.length > 0 ? "Test files still running:" : "No test file is running. The step's processes:"}`;
   console.log(ACTIONS ? `::error title=Unit shard stalled::${heading}` : heading);
