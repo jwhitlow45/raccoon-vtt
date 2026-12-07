@@ -2,7 +2,7 @@ import { crc32 } from "node:zlib";
 
 /**
  * PNG tEXt chunks, so a rendered image can carry the value it was made from
- * (the README's Docker Hub button carries its release version) and a test can
+ * (the README's buttons carry their release version) and a test can
  * check it against the source without reading pixels.
  */
 

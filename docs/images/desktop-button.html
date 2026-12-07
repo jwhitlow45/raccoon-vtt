@@ -1,0 +1,22 @@
+<!doctype html>
+<!-- The README's desktop app button, the Docker Hub button's twin. `pnpm readme-button` renders it to desktop-button.png
+     beside this file, with the release version from package.json in the chip. The icon is the project's own
+     public/icon.svg, and the background is the app's theme color from public/manifest.webmanifest,
+     with a faint rim so the button keeps its edge on a dark page. -->
+<meta charset="utf-8">
+<style>
+  @font-face { font-family: Inter; src: url("../../public/fonts/InterVariable-8a540aa8.woff2") format("woff2"); font-weight: 100 900; }
+  html, body { margin: 0; background: transparent; }
+  .button { display: inline-flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 16px; background: #16161a;
+    box-shadow: inset 0 0 0 1px #3a3a42; font-family: Inter, sans-serif; white-space: nowrap; }
+  .icon { width: 58px; height: 58px; }
+  .words { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.05; color: #fff; }
+  .lead { font-size: 15px; font-weight: 700; letter-spacing: 0.06em; }
+  .name { font-size: 30px; font-weight: 800; letter-spacing: 0.01em; }
+  .version { margin-left: 6px; padding: 6px 10px; border-radius: 10px; background: #f38400; color: #16161a; font-size: 17px; font-weight: 800; }
+</style>
+<div class="button" id="button">
+  <img class="icon" src="../../public/icon.svg" alt="">
+  <span class="words"><span class="lead">DOWNLOAD FOR</span><span class="name">Desktop</span></span>
+  <span class="version" id="version">v0.0.0</span>
+</div>

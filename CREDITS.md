@@ -1016,7 +1016,7 @@ Public domain dedication. Source: https://www.drivethrurpg.com/product/114894/Sc
 
 ## README button
 
-The whale in the README's Docker Hub button (`docs/images/docker-hub-button.html`, drawn to `docker-hub-button.png`) is the Docker icon from [Simple Icons](https://simpleicons.org) 16.33.0, used under [CC0 1.0](https://github.com/simple-icons/simple-icons/blob/develop/LICENSE.md). Docker and the Docker logo are trademarks of Docker, Inc. The button links to the project's image on Docker Hub and implies no endorsement.
+The whale in the README's Docker Hub button (`docs/images/docker-hub-button.html`, drawn to `docker-hub-button.png`) is the Docker icon from [Simple Icons](https://simpleicons.org) 16.33.0, used under [CC0 1.0](https://github.com/simple-icons/simple-icons/blob/develop/LICENSE.md). Docker and the Docker logo are trademarks of Docker, Inc. The button links to the project's image on Docker Hub and implies no endorsement. The desktop button beside it (`docs/images/desktop-button.html`, drawn to `desktop-button.png`) shows the project's own `public/icon.svg`.
 
 ## README screenshots
 

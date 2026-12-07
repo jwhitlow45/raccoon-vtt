@@ -6,11 +6,13 @@ import { readPngText, writePngText } from "./pngText.ts";
 
 const root = new URL("../", import.meta.url);
 
-test("the README's Docker Hub button shows the version package.json releases (run pnpm readme-button after a bump)", () => {
-  const version = (JSON.parse(readFileSync(new URL("package.json", root), "utf8")) as { version: string }).version;
-  const png = readFileSync(new URL("docs/images/docker-hub-button.png", root));
-  assert.equal(readPngText(png, "Version"), version);
-});
+for (const name of ["docker-hub-button", "desktop-button"]) {
+  test(`the README's ${name} shows the version package.json releases (run pnpm readme-button after a bump)`, () => {
+    const version = (JSON.parse(readFileSync(new URL("package.json", root), "utf8")) as { version: string }).version;
+    const png = readFileSync(new URL(`docs/images/${name}.png`, root));
+    assert.equal(readPngText(png, "Version"), version);
+  });
+}
 
 test("a PNG's text chunk is written once before IEND and read back", () => {
   // A 1 x 1 PNG built by hand: IHDR, one IDAT and IEND.
