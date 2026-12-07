@@ -216,9 +216,11 @@ jobs:
   # further, not given more time. --test-timeout fails a test that never ends
   # by name after 3 minutes, and --test-force-exit ends a file whose test hung
   # on a live handle, since the timeout alone leaves that process running to
-  # the job's limit. Neither ends a file stuck in a synchronous loop. CI
-  # passed reads this job's one result, which is a failure when any shard
-  # failed. They need no database.
+  # the job's limit. Neither ends a file stuck in a synchronous loop, so the
+  # step runs under scripts/unit-watch.ts, which a minute inside the limit
+  # prints each test file still running, with its pid and how long it has
+  # run, and fails the shard. CI passed reads this job's one result, which
+  # is a failure when any shard failed. They need no database.
   unit:
     if: ${{ !(startsWith(github.head_ref, 'ci/') && github.event.pull_request.head.repo.full_name == github.repository) }}
     runs-on: ubuntu-24.04
@@ -228,6 +230,9 @@ jobs:
       matrix:
         shard: [1, 2, 3]
     steps:
+      # First, so the deadline counts from the job's start.
+      - name: Deadline for the shard
+        run: echo "UNIT_DEADLINE=$(( $(date +%s) + (20 - 1) * 60 ))" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -239,6 +244,7 @@ jobs:
           cache-dependency-path: pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
       - name: Unit tests, shard ${{ matrix.shard }} of ${{ strategy.job-total }}
+        shell: node scripts/unit-watch.ts {0}
         run: node --test --test-timeout=180000 --test-force-exit --test-shard=${{ matrix.shard }}/${{ strategy.job-total }} "shared/**/*.test.ts" "core/**/*.test.ts" "server/**/*.test.ts" "client/**/*.test.ts" "scripts/**/*.test.ts" "e2e/**/*.test.ts" "desktop/**/*.test.ts"
 
   e2e:
