@@ -63,16 +63,22 @@ function wire(socket: Socket): string[] {
 type Who = { memberId: string; role: Viewer["role"]; display?: true; previewOf?: string; sceneId?: string };
 type Seat = { name: string; socket: Socket; who: Who; view: ProjectedState; you: { sceneId: string | null }; frames: string[] };
 
+/** The socket's hello and the snapshot it is owed. */
+async function snapshot(socket: Socket, clientId: string, sceneId?: string): Promise<Extract<ServerMessage, { t: "snapshot" }>> {
+  socket.hello(clientId, undefined, sceneId);
+  return socket.next("snapshot", () => true, OWED_MS);
+}
+
 async function seat(name: string, socket: Socket, who: Who, clientId = name): Promise<Seat> {
   const frames = wire(socket);
-  const snap = await socket.snapshot(clientId, undefined, who.sceneId);
+  const snap = await snapshot(socket, clientId, who.sceneId);
   return { name, socket, who, view: snap.state as ProjectedState, you: snap.you, frames };
 }
 
 async function catchUp(s: Seat, markerId: string, x: number): Promise<void> {
   const moved = (m: ServerMessage) => m.t === "ev" && m.changes.some((c) => c.key === `token:${markerId}` && "value" in c && (c.value as { x?: number } | null)?.x === x);
   for (;;) {
-    const msg = s.socket.received.shift() ?? (await s.socket.next("ev"));
+    const msg = s.socket.received.shift() ?? (await s.socket.next("ev", () => true, OWED_MS));
     if (msg.t === "ev") s.view = applyChanges(s.view, msg.changes as Change[]);
     if (moved(msg)) return;
   }
@@ -129,7 +135,7 @@ async function newRoom(t: Engine, name: string): Promise<Room> {
   const bree = t.client();
   const breeId = await bree.join(roomId, "Bree");
   const dmSocket = await t.connect(roomId, dm);
-  const snap = await dmSocket.snapshot("dm-main");
+  const snap = await snapshot(dmSocket, "dm-main");
   const view = snap.state as ProjectedState;
   const tv = t.client();
   const code = await dm.post(`/api/rooms/${roomId}/display/code`);
@@ -138,7 +144,8 @@ async function newRoom(t: Engine, name: string): Promise<Room> {
 }
 
 async function ok(socket: Socket, op: Op): Promise<Extract<ServerMessage, { t: "ev" }>> {
-  const ev = await socket.apply(op);
+  const n = socket.op(op);
+  const ev = await socket.next("ev", (m) => (m.acks?.includes(n) ?? false) || (m.rejects?.some((r) => r.n === n) ?? false), OWED_MS);
   assert.deepEqual(ev.rejects ?? [], [], `${op.t} was refused`);
   return ev;
 }
@@ -301,7 +308,7 @@ async function alike(a: Compared, b: Compared, when: string): Promise<void> {
 }
 
 async function answered(s: Seat, n: number, from: number): Promise<string> {
-  for (let i = 0; i < 100; i++) {
+  for (const until = Date.now() + OWED_MS; Date.now() < until; ) {
     for (const frame of s.frames.slice(from)) {
       const m = JSON.parse(frame) as ServerMessage;
       if (m.t !== "ev") continue;
@@ -391,7 +398,7 @@ describe("openings over the wire: the privacy twins (phase 4, 10.5)", () => {
     const memberId = await client.claimDm(x.roomId, x.dmKey);
     x.roles.push([memberId, "co-dm"]);
     const socket = await t.connect(x.roomId, client);
-    await socket.snapshot("co-dm");
+    await snapshot(socket, "co-dm");
     return socket;
   }
 
