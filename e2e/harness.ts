@@ -12,6 +12,7 @@ import WebSocket from "ws";
 import type { RoomState } from "#shared/model.ts";
 import { applyChanges, type ProjectedState } from "#shared/project.ts";
 import type { HistoryMessage } from "#shared/undoContract.ts";
+import { theme } from "../client/lib/theme.ts";
 import { coverBrowser, coverContext } from "./coverage.ts";
 
 /**
@@ -742,8 +743,14 @@ export function sideTabName(title: string): RegExp {
  * new fit can move the panel between the row and More's menu, or move the
  * menu, under a click that then waits for an item no longer there. So each
  * try reads the row again, and a click that lost its target is one try.
+ *
+ * A page narrower than SIDE_PANEL_MIN_WINDOW is refused at once. Just made
+ * that narrow, it still shows the side panel it had until it lays itself
+ * out again, and a try that found the tab there passed only by luck.
  */
 export async function openSideTab(page: Page | Locator, title: string): Promise<void> {
+  const size = "viewportSize" in page ? page.viewportSize() : null;
+  if (size !== null && size.width < SIDE_PANEL_MIN_WINDOW) throw new Error(`openSideTab: a ${size.width} px page shows no side panel, so open ${title} as a phone does`);
   const name = sideTabName(title);
   const list = page.getByRole("tablist", { name: "Panels" });
   const tab = list.getByRole("tab", { name });
@@ -777,6 +784,9 @@ export async function openSideTab(page: Page | Locator, title: string): Promise<
 
 /** One try of openSideTab's: long enough for a click on a loaded machine, short enough to read the row again within its wait. */
 const SIDE_TAB_TRY_MS = 5_000;
+
+/** The narrowest page that can show the side panel: 900 px of layout at the smallest interface size, 85% (features/device/settings.ts UI_SCALES). */
+const SIDE_PANEL_MIN_WINDOW = Math.ceil(theme.layout.wideMinWidth * 0.85);
 
 /** A group of the scene settings page, its header's fold (docs/design/design-v1-scenes-reorg.md 3): one of SCENE_GROUP_NAMES (helpers/sceneGroups.ts), or New scene. */
 export function sceneGroupFold(panel: Locator, name: string): Locator {
