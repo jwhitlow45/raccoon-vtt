@@ -157,10 +157,17 @@ function opsSent(socket: SocketWatch, from: number): string[] {
     .map((m) => m.op!.t);
 }
 
-/** Every request a page makes, so a step can show it made none. */
+/**
+ * Every fetch and XHR a page makes, so a step can show it made none. Those are
+ * the only kinds a read of a file could use to call the server's API. Images,
+ * fonts and scripts are left out because the page loads them by itself, and on
+ * a slow runner the icon grid's images land late, inside the counted window.
+ */
 function requests(page: Page): { count: number } {
   const seen = { count: 0 };
-  page.on("request", () => void seen.count++);
+  page.on("request", (req) => {
+    if (req.resourceType() === "fetch" || req.resourceType() === "xhr") seen.count++;
+  });
   return seen;
 }
 let dmRequests: { count: number };
