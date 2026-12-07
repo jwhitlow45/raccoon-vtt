@@ -561,7 +561,7 @@ async function patCrosses(): Promise<void> {
 /** A fresh fight on Thorn's turn, so his walked path starts empty. */
 /** Ends the fight and starts it again on Thorn's turn. It returns the new fight's first entry, for a caller that reads the DM's socket after it (fightSeen). */
 async function restartFight(): Promise<string> {
-  if (dmSocket.state?.encounter) await ops.send({ t: "encounter.end" });
+  await ops.endFight();
   const first = uuidv7();
   await ops.send({
     t: "encounter.start",
@@ -2434,7 +2434,7 @@ async function turnTo(entryId: string): Promise<void> {
  */
 async function combatStart(): Promise<void> {
   await settleTraps();
-  if (dmSocket.state?.encounter) await ops.send({ t: "encounter.end" });
+  await ops.endFight();
   await ops.send({ t: "room.update", settings: { monstersDieAtZero: false } });
   const monster = (id: string, extra: Record<string, unknown>) => ops.send({ t: "token.create", token: { id, sceneId: run.sceneId, visibility: "all", kind: "monster", disposition: "hostile", ...extra } });
   run.ids.redDragon = uuidv7();
@@ -2462,7 +2462,7 @@ async function combatStart(): Promise<void> {
 async function combatEnd(): Promise<void> {
   consoles.dm.expectSocketFailures = false;
   await dmContext.setOffline(false);
-  if (dmSocket.state?.encounter) await ops.send({ t: "encounter.end" });
+  await ops.endFight();
   for (const id of [run.ids.redDragon, run.ids.troll]) await ops.send({ t: "token.delete", tokenId: id }).catch(() => {});
   await ops.send({ t: "character.update", characterId: run.ids.thornChar, patch: { resources: [], classes: [], level: null } });
   await ops.send({ t: "actor.hp", target: { characterId: run.ids.thornChar }, change: { kind: "heal", amount: 30 } });
@@ -3345,7 +3345,7 @@ const WREN_AT = { x: 2, y: 2 };
  */
 async function ic2Start(): Promise<void> {
   await settleTraps();
-  if (dmSocket.state?.encounter) await ops.send({ t: "encounter.end" });
+  await ops.endFight();
   await resetThorn();
   const stats = (wis: number) => ({ abilities: { str: 16, dex: 12, con: 14, int: 10, wis, cha: 10 }, saves: ["str", "con"], skills: { athletics: "prof" }, spellAbility: "wis", rolls: [] });
   await ops.send({ t: "character.update", characterId: run.ids.thornChar, patch: { level: 7, stats: stats(12) } });
@@ -6071,7 +6071,7 @@ export function blockRollTests(): void {
         const shot = (on: Page, what: string) => shots.take(on, `sbr-${size.name}-${Math.round(scale * 100)}-${what}`);
         await resetThorn();
         // A fight's turn cards would cover the Tools row on the smallest screens, and nothing here needs a fight.
-        if (dmSocket.state?.encounter) await ops.send({ t: "encounter.end" });
+        await ops.endFight();
         const page = await dmPageFor(size);
         page.setDefaultTimeout(10_000);
         await openAt(page, size, scale, NO_THROW);
@@ -6468,7 +6468,7 @@ export function restScrollsTest(): void {
     const sweep = new Sweep("rest-scrolls");
     try {
       // No fight, whose turn band would leave these windows too short for the strip.
-      if (dmSocket.state?.encounter) await ops.send({ t: "encounter.end" });
+      await ops.endFight();
       await resetThorn();
       for (const [size, scale, card] of [
         [{ name: "375x667", width: 375, height: 667, touch: true }, 1, true],
@@ -6679,7 +6679,7 @@ export function fu30Tests(): void {
   });
 
   test(`fu30-b. the token window's summary lines leave no unit alone: the saves three and three, and Speed, Passive Perception and the sheet link together, for an adult red dragon, a mage, a panther and Thorn as the DM and Pat see him, expanded on phones and in More stats where the bar is short, and beside a sideways phone's sheet with the elevation badge, within ${LIMIT_PX} px (LP21-BAR-3, D-261024-42, FU30-OPUS-3)`, async () => {
-    if (dmSocket.state?.encounter) await ops.send({ t: "encounter.end" });
+    await ops.endFight();
     const made = { dragon: uuidv7(), mage: uuidv7(), panther: uuidv7(), scout: uuidv7() };
     const creatures = [
       { id: made.dragon, name: "Summary Dragon", size: "huge", at: { x: 16, y: 8 }, tap: { x: 17, y: 9 }, actor: srdActor("adult-red-dragon"), saves: true },
@@ -7306,7 +7306,7 @@ async function wingScreens(sweep: Sweep, page: Page): Promise<void> {
  * one by op and stops it after.
  */
 async function clockScreens(sweep: Sweep, page: Page, desk: boolean): Promise<void> {
-  if (dmSocket.state?.clock) await ops.send({ t: "clock.stop" });
+  await ops.stopClock();
   await closeSheets(page);
   await escapeAll(page);
   const start = await openPanel(page, "Time");
@@ -7386,7 +7386,7 @@ export function clockTests(): void {
         lines.push(...sweep.lines);
       }
     } finally {
-      if (dmSocket.state?.clock) await ops.send({ t: "clock.stop" }).catch(() => {});
+      await ops.stopClock().catch(() => {});
     }
     assert.deepEqual(lines, [], "Time or its dialogs out of line");
   });
@@ -7430,7 +7430,7 @@ export function clockTests(): void {
       }
     } finally {
       await pat.goto("about:blank").catch(() => {});
-      if (dmSocket.state?.clock) await ops.send({ t: "clock.stop" }).catch(() => {});
+      await ops.stopClock().catch(() => {});
     }
     assert.deepEqual(lines, [], "Pat's Time, Sound or the chip out of line");
   });
@@ -7462,8 +7462,8 @@ export function clockTests(): void {
       }
     } finally {
       await pat.goto("about:blank").catch(() => {});
-      if (dmSocket.state?.encounter) await ops.send({ t: "encounter.end" }).catch(() => {});
-      if (dmSocket.state?.clock) await ops.send({ t: "clock.stop" }).catch(() => {});
+      await ops.endFight().catch(() => {});
+      await ops.stopClock().catch(() => {});
     }
     assert.deepEqual(lines, [], "A time span's screen out of line");
   });
@@ -7499,7 +7499,7 @@ export function clockTests(): void {
         lines.push(...sweep.lines);
       }
     } finally {
-      if (dmSocket.state?.clock) await ops.send({ t: "clock.stop" }).catch(() => {});
+      await ops.stopClock().catch(() => {});
     }
     assert.deepEqual(lines, [], "The clock popover and the expiry notice overlap");
   });
@@ -7519,7 +7519,7 @@ export function clockTests(): void {
       }
     } finally {
       await ops.send({ t: "scene.update", sceneId: run.sceneId, patch: { vision: { on: before?.on === true, light: before?.light ?? "bright", byClock: false } } }).catch(() => {});
-      if (dmSocket.state?.clock) await ops.send({ t: "clock.stop" }).catch(() => {});
+      await ops.stopClock().catch(() => {});
     }
     assert.deepEqual(lines, [], "Time of day's or Dawn and dusk's screen out of line");
   });
@@ -7534,7 +7534,7 @@ export function clockTests(): void {
 async function daylightScreens(sweep: Sweep, page: Page): Promise<void> {
   await closeSheets(page);
   await escapeAll(page);
-  if (dmSocket.state?.clock) await ops.send({ t: "clock.stop" });
+  await ops.stopClock();
   await ops.send({ t: "scene.update", sceneId: run.sceneId, patch: { vision: { on: true, light: "bright", byClock: true } } });
   await ops.send({ t: "clock.start", id: uuidv7(), at: 8 * 3_600, shown: true, calendar: { kind: "days" } });
   const scenes = await openDmPanel(page, "Scenes");
@@ -7800,7 +7800,7 @@ export function panelGroupTests(): void {
         const page = await dmPageFor(at.size);
         page.setDefaultTimeout(10_000);
         await forgetFolds(page);
-        if (dmSocket.state?.clock) await ops.send({ t: "clock.stop" });
+        await ops.stopClock();
         await ops.send({ t: "sound.stopAll" });
         await openAt(page, at.size, at.scale, { "rvtt.theme": "dark" });
         await waitFor("the DM's snapshot", () => dmSocket.state);
@@ -8106,7 +8106,7 @@ export function panelGroupTests(): void {
 /** Follow-up batch 32's roots, which the sizes' sweep never reaches. */
 export function fu32Tests(): void {
   test(`fu32-a. a short label stands beside its Stepper or choices wherever both fit: the Monsters place card's How many, an area's group save's Slot level, and a companion's It is in Add a companion and its token's Companion group, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, within ${LIMIT_PX} px (FU31-STEPPER-ROWS)`, async () => {
-    if (dmSocket.state?.encounter) await ops.send({ t: "encounter.end" });
+    await ops.endFight();
     const hound = uuidv7();
     const fireball = uuidv7();
     const lines: string[] = [];
@@ -8934,7 +8934,7 @@ function floorMarkerTests(): void {
     try {
       await ops.send({ t: "floorLink.put", link: { id: uuidv7(), pairId: uuidv7(), sceneId: tower, to: upper, rect: { x: 6, y: 6, w: 2, h: 1 }, kind: "stairs" } });
       await ops.send({ t: "token.create", token: { id: goblin, sceneId: tower, kind: "monster", name: "Goblin Warrior", size: "medium", x: 6, y: 5, visibility: "all", disposition: "hostile", actor: { inline: srdActor("goblin-warrior") } } });
-      if (dmSocket.state?.encounter) await ops.send({ t: "encounter.end" });
+      await ops.endFight();
       await ops.send({ t: "encounter.start", entries: [{ id: uuidv7(), tokenId: goblin, value: 20 }, { id: uuidv7(), tokenId: run.ids.thorn, value: 10 }] });
       await ops.send({ t: "encounter.next" });
       await ops.send({ t: "token.move", tokenId: goblin, x: 9, y: 5 });
@@ -9201,7 +9201,7 @@ async function viewNameWhole(root: Locator, at: string): Promise<string[]> {
 export function isoChoiceTests(): void {
   test(`iso5-a. the top bar with the View button, for the DM and for Pat, or the room menu's View row where the bar folds it, the View menu in Top-down and in Isometric, and Scene settings' Suggested view, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, within ${LIMIT_PX} px (docs/design/design-v1-isometric-view.md 8)`, async () => {
     await newDmSession();
-    if (dmSocket.state?.encounter) await ops.send({ t: "encounter.end" });
+    await ops.endFight();
     const lines: string[] = [];
     for (const at of FU30_AT) {
       const sweep = new Sweep(`iso5-${atName(at)}`);
@@ -9296,7 +9296,7 @@ async function dmOnScene(page: Page, sceneId: string): Promise<void> {
 export function md4Tests(): void {
   test(`md4-a. the Map builder's row with its note that the party sees where the DM builds, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, within ${LIMIT_PX} px (docs/design/design-v1-map-discovery.md 9)`, async () => {
     await newDmSession();
-    if (dmSocket.state?.encounter) await ops.send({ t: "encounter.end" });
+    await ops.endFight();
     const cave = uuidv7();
     const scout = uuidv7();
     const lines: string[] = [];
@@ -9353,7 +9353,7 @@ export function md4Tests(): void {
 
   test(`md4-b. the forget question, asked before Clear build clears a cavern the party saw past what players' remembered map can keep, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, within ${LIMIT_PX} px, Escape answering no and the build left whole (docs/design/design-v1-map-discovery.md 9)`, async () => {
     await newDmSession();
-    if (dmSocket.state?.encounter) await ops.send({ t: "encounter.end" });
+    await ops.endFight();
     const cavern = uuidv7();
     const scout = uuidv7();
     const bounds = { w: 80, h: 64 };
@@ -9451,7 +9451,7 @@ async function armedConfirmLines(page: Page, sweep: Sweep, tool: string, label: 
 export function confirmMoreTests(): void {
   test(`fu11-a. an armed confirm in a tool's ⋯ pop-up reads whole on a phone, a mouse in a narrow window and a wide one, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, within ${LIMIT_PX} px`, async () => {
     await newDmSession();
-    if (dmSocket.state?.encounter) await ops.send({ t: "encounter.end" });
+    await ops.endFight();
     const lines: string[] = [];
     // Fog all and Reveal all are offered only where the scene has fog.
     const fogged = uuidv7();
@@ -9570,7 +9570,7 @@ export function opportunityAlignmentTests(names: readonly string[]): void {
           await closeSheets(page);
         } finally {
           sweep.tally();
-          if (dmSocket.state?.encounter) await ops.send({ t: "encounter.end" }).catch(() => {});
+          await ops.endFight().catch(() => {});
         }
         assert.deepEqual(sweep.lines, [], `Opportunity Attacks out of line at ${sweep.at}`);
       });
@@ -11712,7 +11712,7 @@ const QOL_WORST: { size: Size; scale: number }[] = [
 export function qolBarTests(): void {
   test(`qe-a. the DM's top bar at rest: the row, the DM chip, Search on the bar, the DM menu, Show a handout…'s dialog, the clock chip and its steps or the menu's Time, the search empty and full, the Panels list's field and Members' Your color, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, within ${LIMIT_PX} px`, async () => {
     await freshDm();
-    if (dmSocket.state?.encounter) await ops.send({ t: "encounter.end" });
+    await ops.endFight();
     await playersHome();
     await ops.send({ t: "clock.start", id: uuidv7(), at: 20 * 3_600, shown: true, calendar: { kind: "days" } });
     const lines: string[] = [];
@@ -12156,7 +12156,7 @@ export function fu52Tests(): void {
     const twins = [uuidv7(), uuidv7()];
     for (const [i, id] of twins.entries()) await ops.send({ t: "token.create", token: { id, sceneId: run.sceneId, kind: "monster", name: "Goblin Warrior", size: "medium", x: 8 + i, y: 6, visibility: "all", disposition: "hostile", actor: { inline: srdActor("goblin-warrior") } } });
     try {
-      if (dmSocket.state?.encounter) await ops.send({ t: "encounter.end" });
+      await ops.endFight();
       await ops.send({ t: "encounter.start", entries: [{ id: uuidv7(), tokenId: run.ids.thorn, value: 12 }, ...twins.map((id) => ({ id: uuidv7(), tokenId: id, value: 7 }))] });
       for (const at of FU30_AT) {
         const sweep = new Sweep(`fu52-${atName(at)}`);
@@ -12325,7 +12325,7 @@ export function qolPanelTests(): void {
     const fightId = uuidv7();
     const lines: string[] = [];
     try {
-      if (dmSocket.state?.encounter) await ops.send({ t: "encounter.end" });
+      await ops.endFight();
       for (const w of QOL_WARRIORS) w.id = uuidv7();
       for (const w of QOL_WARRIORS) await ops.send({ t: "token.create", token: { id: w.id, sceneId: run.sceneId, kind: "monster", name: "Goblin Warrior", size: "medium", ...w.at, visibility: "all", disposition: "hostile", actor: { inline: srdActor("goblin-warrior") } } });
       await ops.send({ t: "encounter.start", entries: [{ id: fightId, tokenId: QOL_WARRIORS[0].id, value: 20 }, { id: uuidv7(), tokenId: run.ids.thorn, value: 10 }, { id: uuidv7(), tokenId: QOL_WARRIORS[1].id, value: 5 }] });
@@ -12343,7 +12343,7 @@ export function qolPanelTests(): void {
         lines.push(...sweep.lines);
       }
     } finally {
-      if (dmSocket.state?.encounter) await ops.send({ t: "encounter.end" }).catch(() => {});
+      await ops.endFight().catch(() => {});
       for (const w of QOL_WARRIORS) await ops.send({ t: "token.delete", tokenId: w.id }).catch(() => {});
       await restartFight();
     }
@@ -12358,7 +12358,7 @@ export function qolPanelTests(): void {
     await freshDm();
     const lines: string[] = [];
     try {
-      if (dmSocket.state?.encounter) await ops.send({ t: "encounter.end" });
+      await ops.endFight();
       await waitFor("no fight", () => (dmSocket.state?.encounter ? null : true));
       for (const at of FU30_AT) {
         const sweep = new Sweep(`qe-${atName(at)}`);

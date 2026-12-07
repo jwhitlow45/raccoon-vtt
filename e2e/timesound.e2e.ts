@@ -229,7 +229,7 @@ async function startClock(shown = true): Promise<void> {
 }
 
 async function stopClock(): Promise<void> {
-  if (dmSocket.state?.clock) await ops.send({ t: "clock.stop" });
+  await ops.stopClock();
   await waitFor("no clock", () => (dmSocket.state?.clock == null ? true : null));
 }
 

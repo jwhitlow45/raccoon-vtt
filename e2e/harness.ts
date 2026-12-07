@@ -1120,6 +1120,30 @@ export class OpSocket {
     });
   }
 
+  /**
+   * Ends the fight if one runs. The server decides, since it applies this
+   * socket's ops in order: a page's socket can still lack an earlier start
+   * or end this socket sent, so a test that asks its page's copy whether a
+   * fight runs can skip an end it needs. Only the refusal that says there
+   * is no fight is taken, so any other failure still stops the test.
+   */
+  endFight(): Promise<void> {
+    return this.sendUnlessGone({ t: "encounter.end" }, "encounter");
+  }
+
+  /** Stops the room clock if one runs, decided by the server for the reason endFight gives. */
+  stopClock(): Promise<void> {
+    return this.sendUnlessGone({ t: "clock.stop" }, "the clock");
+  }
+
+  private async sendUnlessGone(op: Record<string, unknown>, what: string): Promise<void> {
+    try {
+      await this.send(op);
+    } catch (err) {
+      if (!(err instanceof Error) || !err.message.includes(`refused: gone: ${what} is not here`)) throw err;
+    }
+  }
+
   close(): void {
     this.end("the op socket closed locally");
     this.ws.close(1000);
