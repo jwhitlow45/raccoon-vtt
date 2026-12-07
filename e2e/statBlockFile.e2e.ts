@@ -158,19 +158,20 @@ function opsSent(socket: SocketWatch, from: number): string[] {
 }
 
 /**
- * Every request a page makes to the server's own API (/api/ and the /ws
- * socket), so a step can show it made none. The server answers only those two
- * paths with room data, so a read that asks the server for anything has to
- * use one of them, by fetch, XHR, beacon or a form. Static files are left out
- * because the page loads them by itself and a slow runner lands them late: the
- * game icons (fetched one by one as the icon grid draws, plus its index), the
- * built scripts and styles under /assets/, and fonts.
+ * Every HTTP request a page makes to the server's API (/api/), so a step can
+ * show it made none. The server answers room data over HTTP only there, so a
+ * read that asks the server for anything over HTTP lands here, by fetch, XHR,
+ * beacon or a form. The socket is not an HTTP request to Playwright, so the
+ * steps check its frames apart (`dmSocket.sent`). Static files are left out
+ * because the page loads them by itself, at times a step does not set: the
+ * panels' code it preloads a little after it connects (pages/RoomChrome.tsx),
+ * the game icons the icon grid fetches, and fonts.
  */
 function requests(page: Page): { count: number } {
   const seen = { count: 0 };
   page.on("request", (req) => {
     const at = new URL(req.url());
-    if (at.origin === server.origin && (at.pathname.startsWith("/api/") || at.pathname === "/ws")) seen.count++;
+    if (at.origin === server.origin && at.pathname.startsWith("/api/")) seen.count++;
   });
   return seen;
 }
