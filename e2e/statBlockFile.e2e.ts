@@ -158,15 +158,19 @@ function opsSent(socket: SocketWatch, from: number): string[] {
 }
 
 /**
- * Every fetch and XHR a page makes, so a step can show it made none. Those are
- * the only kinds a read of a file could use to call the server's API. Images,
- * fonts and scripts are left out because the page loads them by itself, and on
- * a slow runner the icon grid's images land late, inside the counted window.
+ * Every request a page makes to the server's own API (/api/ and the /ws
+ * socket), so a step can show it made none. The server answers only those two
+ * paths with room data, so a read that asks the server for anything has to
+ * use one of them, by fetch, XHR, beacon or a form. Static files are left out
+ * because the page loads them by itself and a slow runner lands them late: the
+ * game icons (fetched one by one as the icon grid draws, plus its index), the
+ * built scripts and styles under /assets/, and fonts.
  */
 function requests(page: Page): { count: number } {
   const seen = { count: 0 };
   page.on("request", (req) => {
-    if (req.resourceType() === "fetch" || req.resourceType() === "xhr") seen.count++;
+    const at = new URL(req.url());
+    if (at.origin === server.origin && (at.pathname.startsWith("/api/") || at.pathname === "/ws")) seen.count++;
   });
   return seen;
 }
