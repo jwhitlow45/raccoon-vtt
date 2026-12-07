@@ -1032,7 +1032,7 @@ describe("raccoon-vtt attached tokens", { timeout: 600_000 }, () => {
    * mount's box at the finger's offset lay across the corridor's wall.
    */
   test("fu36a-1. Pat drags Brom from a seat of the warhorse other than its first into a corridor one square wide, then one hex wide on hex rows: the warhorse squeezes in on the square or hex under his finger (LP25-A-RIDE-2)", async () => {
-    if (dmSocket.state?.encounter) await ops.send({ t: "encounter.end" });
+    await ops.endFight();
     const G: HexGrid = { shape: "hex", orient: "rows" };
     const field = { w: 20, h: 12 };
     for (const shape of ["squares", "hexRows"] as const) {
@@ -1083,7 +1083,7 @@ describe("raccoon-vtt attached tokens", { timeout: 600_000 }, () => {
    * server took a player's move there.
    */
   test("fu45b-1. Pat drags Brom on the warhorse, which drags a goblin, into a corridor one square wide: the goblin follows it in single file, right behind the squeezed warhorse, Brom on its square (D-261101-250)", async () => {
-    if (dmSocket.state?.encounter) await ops.send({ t: "encounter.end" });
+    await ops.endFight();
     const field = { w: 20, h: 12 };
     const keep = { scene: uuidv7(), horse: uuidv7(), brom: uuidv7(), gob: uuidv7() };
     await ops.send({ t: "scene.create", scene: { id: keep.scene, name: "FU45B squares", bounds: field, fogEnabled: false } });
@@ -1132,7 +1132,7 @@ describe("raccoon-vtt attached tokens", { timeout: 600_000 }, () => {
    * walks down onto the warhorse's line and in behind it.
    */
   test("rulesa-1. Pat drags the warhorse, which drags a goblin beside it, into a corridor one hex wide on hex rows: the goblin follows it in single file, on the hex right behind the squeezed warhorse (D-261107-172)", async () => {
-    if (dmSocket.state?.encounter) await ops.send({ t: "encounter.end" });
+    await ops.endFight();
     const G: HexGrid = { shape: "hex", orient: "rows" };
     const field = { w: 20, h: 12 };
     const keep = { scene: uuidv7(), horse: uuidv7(), gob: uuidv7() };
@@ -1180,7 +1180,7 @@ describe("raccoon-vtt attached tokens", { timeout: 600_000 }, () => {
    * at its start on hexes, and the ruler read 0 ft (LP33-B-HEX-1).
    */
   test("lp33fix-1. Pat drags the warhorse, which drags a goblin and a hobgoblin, into a corridor one hex wide on hex rows: one cannot follow, so the warhorse moves to the corridor's mouth, off its start and clear of the rock, the note names a follower (LP33-B-HEX-1)", async () => {
-    if (dmSocket.state?.encounter) await ops.send({ t: "encounter.end" });
+    await ops.endFight();
     const G: HexGrid = { shape: "hex", orient: "rows" };
     const field = { w: 20, h: 12 };
     const keep = { scene: uuidv7(), horse: uuidv7(), gob: uuidv7(), hob: uuidv7() };
@@ -1224,7 +1224,7 @@ describe("raccoon-vtt attached tokens", { timeout: 600_000 }, () => {
   });
 
   test("fu48m-1. Pat drags Brom on the warhorse, which drags a goblin, toward a corridor one square wide over a net at its mouth: the net stops the warhorse squeezed at the mouth, and the goblin stops on the square behind it, not on the warhorse's (TRAP-STOP-STACK)", async () => {
-    if (dmSocket.state?.encounter) await ops.send({ t: "encounter.end" });
+    await ops.endFight();
     const field = { w: 20, h: 12 };
     const keep = { scene: uuidv7(), horse: uuidv7(), brom: uuidv7(), gob: uuidv7(), net: uuidv7() };
     await ops.send({ t: "scene.create", scene: { id: keep.scene, name: "FU48M squares", bounds: field, fogEnabled: false } });
@@ -1267,7 +1267,7 @@ describe("raccoon-vtt attached tokens", { timeout: 600_000 }, () => {
   });
 
   test("fu44b-1. Pat drags Brom on the warhorse, which drags a goblin that cannot fall in behind it, into a corridor one square wide: the warhorse stops at 4, 5 clear of the rock, the note names the goblin, and the server refuses Pat's move to 4.5, 5 across the wall (LP28-B-RIDE-1)", async () => {
-    if (dmSocket.state?.encounter) await ops.send({ t: "encounter.end" });
+    await ops.endFight();
     const field = { w: 20, h: 12 };
     const keep = { scene: uuidv7(), horse: uuidv7(), brom: uuidv7(), gob: uuidv7() };
     await ops.send({ t: "scene.create", scene: { id: keep.scene, name: "FU44B squares", bounds: field, fogEnabled: false } });
@@ -1337,7 +1337,7 @@ describe("raccoon-vtt attached tokens", { timeout: 600_000 }, () => {
    * difficult terrain on plain stone (RULER-DIFFICULT-WORDS, D-261101-471).
    */
   test("drag46-1. the DM drags Brom, riding the warhorse, so its box lies across the edge of a rise 10 ft up: it lands there, 10 ft up, as a drag of the warhorse does, and Pat's same drag holds at the ledge and says so", async () => {
-    if (dmSocket.state?.encounter) await ops.send({ t: "encounter.end" });
+    await ops.endFight();
     const field = { w: 20, h: 12 };
     const keep = { scene: uuidv7(), horse: uuidv7(), brom: uuidv7() };
     await ops.send({ t: "scene.create", scene: { id: keep.scene, name: "Drag46 rise", bounds: field, fogEnabled: false } });
@@ -1389,7 +1389,7 @@ describe("raccoon-vtt attached tokens", { timeout: 600_000 }, () => {
   });
 
   test("drag46-2. the DM's walking ruler from the warhorse, which drags a goblin, into a corridor one square wide of plain stone takes the way in the goblin follows in single file and names only squeezing", async () => {
-    if (dmSocket.state?.encounter) await ops.send({ t: "encounter.end" });
+    await ops.endFight();
     const field = { w: 28, h: 14 };
     const keep = { scene: uuidv7(), horse: uuidv7(), thorn: uuidv7(), gob: uuidv7() };
     await ops.send({ t: "scene.create", scene: { id: keep.scene, name: "Drag46 narrow way", bounds: field, fogEnabled: false, blockMovement: true } });
@@ -1441,7 +1441,7 @@ describe("raccoon-vtt attached tokens", { timeout: 600_000 }, () => {
    * it can.
    */
   test("lp39fix-1. Pat's finger drags Bree, on the warhorse squeezed in a corridor's mouth and dragging a Grappled goblin, onto the square below and right of the mouth, lifting a little down and right of its middle: the warhorse comes out full size as a mouse drop takes it, the goblin follows, and a second drag lands Bree under the finger (LP39B-MOVE-1)", async () => {
-    if (dmSocket.state?.encounter) await ops.send({ t: "encounter.end" });
+    await ops.endFight();
     const field = { w: 24, h: 14 };
     const keep = { scene: uuidv7(), horse: uuidv7(), bree: uuidv7(), gob: uuidv7() };
     await ops.send({ t: "scene.create", scene: { id: keep.scene, name: "LP39 keep", bounds: field, fogEnabled: false } });
@@ -1493,7 +1493,7 @@ describe("raccoon-vtt attached tokens", { timeout: 600_000 }, () => {
    * note (LP40-MOVE-2), where it named a wall that is not there.
    */
   test("lp40fix-1. Pat's finger drags Bree, on the warhorse squeezed in the keep's corridor and dragging a Grappled goblin, onto open floor at 5, 5: she lands under the finger, the goblin in tow; then Wren's drag into room B past an orc standing in the corridor says the orc is in the way (LP40-RIDER-1, LP40-MOVE-2)", async () => {
-    if (dmSocket.state?.encounter) await ops.send({ t: "encounter.end" });
+    await ops.endFight();
     const field = { w: 24, h: 14 };
     const keep = { scene: uuidv7(), horse: uuidv7(), bree: uuidv7(), gob: uuidv7(), wren: uuidv7(), orc: uuidv7() };
     await ops.send({ t: "scene.create", scene: { id: keep.scene, name: "LP40 keep", bounds: field, fogEnabled: false } });
@@ -1548,7 +1548,7 @@ describe("raccoon-vtt attached tokens", { timeout: 600_000 }, () => {
    * names (LP41-MOVE-2), where it went on through it.
    */
   test("lp41fix-1. Pat's finger drags Bree, on the warhorse squeezed in the corridor's mouth, onto the floor beside a rise 10 ft high: the warhorse stands a square left of it and she sits under the finger; then Wren's drag past a goblin in room A names the orc in the corridor, and her drag along the corridor holds before the goblin there (LP41-RIDER-1, LP41-MOVE-1, LP41-MOVE-2, LP40-HEX-SEAT)", async () => {
-    if (dmSocket.state?.encounter) await ops.send({ t: "encounter.end" });
+    await ops.endFight();
     const field = { w: 24, h: 14 };
     const keep = { scene: uuidv7(), horse: uuidv7(), bree: uuidv7(), wren: uuidv7(), gob: uuidv7(), orc: uuidv7() };
     await ops.send({ t: "scene.create", scene: { id: keep.scene, name: "LP41 keep", bounds: field, fogEnabled: false } });
@@ -1606,7 +1606,7 @@ describe("raccoon-vtt attached tokens", { timeout: 600_000 }, () => {
    * she held in the corridor under the wall's words.
    */
   test("lp42fix-1. Wren's drag along the row past a goblin in room A holds before the orc in the corridor that the note names; then Bree, on the warhorse squeezed in the corridor's mouth, dropped on top of a rise no stairs reach, holds at its foot under the ledge's note (LP42-MOVE-1, D-261114-035)", async () => {
-    if (dmSocket.state?.encounter) await ops.send({ t: "encounter.end" });
+    await ops.endFight();
     const field = { w: 24, h: 14 };
     const keep = { scene: uuidv7(), horse: uuidv7(), bree: uuidv7(), wren: uuidv7(), gob: uuidv7(), orc: uuidv7() };
     await ops.send({ t: "scene.create", scene: { id: keep.scene, name: "LP42 keep", bounds: field, fogEnabled: false } });
@@ -1656,7 +1656,7 @@ describe("raccoon-vtt attached tokens", { timeout: 600_000 }, () => {
    * drop lands the mount under the finger.
    */
   test("lp55fix-1. a second DM device moves Thorn off the warhorse while the DM drags him: the drag ends as a cancel, sends no move and the horse stays; one that moves the horse instead leaves the drop under the finger", async () => {
-    if (dmSocket.state?.encounter) await ops.send({ t: "encounter.end" });
+    await ops.endFight();
     const field = { w: 24, h: 16 };
     const keep = { scene: uuidv7(), horse: uuidv7(), thorn: uuidv7() };
     const seat = { x: 8, y: 11 };

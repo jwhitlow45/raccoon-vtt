@@ -1705,7 +1705,7 @@ describe("raccoon-vtt one-roll mode menu", { timeout: 600_000 }, () => {
       await dm.keyboard.press("Escape");
       await deathMenu.waitFor({ state: "detached" });
     } finally {
-      if (dmSocket.state?.encounter) await ops.send({ t: "encounter.end" });
+      await ops.endFight();
       if (dmSocket.state?.characters[run.thornChar]?.actor.life === "dying") await setDying(false);
     }
   });
@@ -1867,7 +1867,7 @@ describe("raccoon-vtt one-roll mode menu", { timeout: 600_000 }, () => {
             if (size.width === 320 && scale === 1.3) await shots.take(page, "dpf1-26-hp-320-130");
           } finally {
             await context.close();
-            if (dmSocket.state?.encounter) await ops.send({ t: "encounter.end" });
+            await ops.endFight();
           }
         }
       }
@@ -1893,7 +1893,7 @@ describe("raccoon-vtt one-roll mode menu", { timeout: 600_000 }, () => {
       return ids;
     };
     const endFight = async () => {
-      if (dmSocket.state?.encounter) await ops.send({ t: "encounter.end" });
+      await ops.endFight();
       await waitFor("the fight over", () => (dmSocket.state?.encounter ? null : true));
     };
     const turnTo = async (entryId: string) => {
@@ -2143,7 +2143,7 @@ describe("raccoon-vtt one-roll mode menu", { timeout: 600_000 }, () => {
   });
 
   test("fu41-b-escape. Escape closes a focused or pointer-opened menu before an expanded toast", async () => {
-    if (dmSocket.state?.encounter) await ops.send({ t: "encounter.end" });
+    await ops.endFight();
     await ops.send({ t: "encounter.start", entries: [{ id: uuidv7(), tokenId: run.thorn.id, value: 20 }, { id: uuidv7(), tokenId: run.goblin.id, value: 5 }] });
     await ops.send({ t: "encounter.next" });
     let whisperer: OpSocket | null = null;
@@ -2346,7 +2346,7 @@ describe("raccoon-vtt one-roll mode menu", { timeout: 600_000 }, () => {
     } finally {
       const target = { characterId: run.thornChar };
       // A fight a failed step left running, which the server may have ended already.
-      if (dmSocket.state?.encounter) await ops.send({ t: "encounter.end" }).catch((err: Error) => {
+      await ops.endFight().catch((err: Error) => {
         if (!/gone/.test(err.message)) throw err;
       });
       if (dmSocket.state?.characters[run.thornChar]?.actor.life !== "alive") await ops.send({ t: "actor.life", target, life: "alive" });

@@ -1928,7 +1928,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     await ops.send(token(limb, "Troll Limb", 9, { ...block("troll-limb"), hp: { cur: 1, max: block("troll-limb").hp.max, temp: 0 } }, "small"));
     await ops.send(token(old, "Old Goblin", 13, block("goblin-warrior"), "small"));
     await ops.send({ t: "actor.use", target: { tokenId: old }, use: { kind: "ability", key: "actions:old-breath", name: "Old Breath", limit: "recharge", min: 5, max: 1 } });
-    if (dmSocket.state?.encounter) await ops.send({ t: "encounter.end" });
+    await ops.endFight();
     await ops.send({ t: "encounter.start", entries: [{ id: namedId("e-wolf"), tokenId: wolf, value: 20 }, { id: namedId("e-limb"), tokenId: limb, value: 10 }, { id: namedId("e-old"), tokenId: old, value: 5 }] });
     await ops.send({ t: "encounter.next" });
     await waitFor("the wolf's turn", () => (dmSocket.state?.encounter?.activeEntryId === namedId("e-wolf") ? true : null));
@@ -2013,7 +2013,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
       await shots.take(dm, "13j-reopened");
     } finally {
       await dm.keyboard.press("Escape");
-      if (dmSocket.state?.encounter) await ops.send({ t: "encounter.end" });
+      await ops.endFight();
       for (const id of [wolf, limb, old]) await ops.send({ t: "token.delete", tokenId: id });
     }
   });
@@ -2024,7 +2024,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     await ops.send({ t: "token.create", token: { id: boss, sceneId: run.sceneId, kind: "monster", name: "Goblin Boss", size: "medium", x: 17, y: 15, visibility: "all", disposition: "hostile", actor: { inline: { ...actor(21), legendary: { actionsMax: 10, actionsUsed: 3, resistMax: 10, resistUsed: 1 } } } } });
     await ops.send({ t: "token.create", token: { id: skitter, sceneId: run.sceneId, kind: "monster", name: "Skitter", size: "small", x: 19, y: 15, visibility: "all", disposition: "ally", companion: { of: run.bree.characterId, turn: "shared" }, actor: { inline: actor(11) } } });
     await ops.send({ t: "actor.use", target: { tokenId: skitter }, use: { kind: "ability", key: "actions:web", name: "Web", limit: "recharge", min: 5, max: 1 } });
-    if (dmSocket.state?.encounter) await ops.send({ t: "encounter.end" });
+    await ops.endFight();
     await ops.send({ t: "encounter.start", entries: [{ id: namedId("s1-boss"), tokenId: boss, value: 18 }, { id: namedId("s1-bree"), tokenId: run.bree.id, value: 12 }] });
     await ops.send({ t: "encounter.next" });
     await waitFor("the boss's turn", () => (dmSocket.state?.encounter?.activeEntryId === namedId("s1-boss") ? true : null));
@@ -2111,7 +2111,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
       }
     } finally {
       await dm.keyboard.press("Escape");
-      if (dmSocket.state?.encounter) await ops.send({ t: "encounter.end" });
+      await ops.endFight();
       for (const id of [boss, skitter]) await ops.send({ t: "token.delete", tokenId: id });
       await setUp(dm, dmCdp, { ...DESK, scale: 1 });
     }
@@ -2136,7 +2136,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
       await ops.send({ t: "token.create", token: { id: b.id, sceneId: run.sceneId, kind: "monster", name: b.name, size: "medium", x: 17 + 2 * i, y: 15, visibility: "all", disposition: "hostile", actor: { inline: { ...actor(21), legendary: { actionsMax: 10, actionsUsed: 3, resistMax: 10, resistUsed: 1 } } } } });
     }
     await ops.send({ t: "token.create", token: { id: hound.id, sceneId: run.sceneId, kind: "monster", name: hound.name, size: "medium", x: 15, y: 15, visibility: "dm", disposition: "ally", companion: { of: run.bree.characterId, turn: "shared" }, actor: { inline: actor(11) } } });
-    if (dmSocket.state?.encounter) await ops.send({ t: "encounter.end" });
+    await ops.endFight();
     await ops.send({ t: "encounter.start", entries: [...bosses.map((b, i) => ({ id: b.entryId, tokenId: b.id, value: 18 - i })), { id: namedId("fu31-bree"), tokenId: run.bree.id, value: 12 }] });
     for (const b of bosses) {
       await ops.send({ t: "encounter.update", entryId: b.entryId, patch: { reactionUsed: true, inLair: true, ...(b.hidden ? { hidden: true } : null) } });
@@ -2181,7 +2181,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
         await shots.take(dm, `fu31-row-tags-${view.width}-${Math.round(view.scale * 100)}`);
       }
     } finally {
-      if (dmSocket.state?.encounter) await ops.send({ t: "encounter.end" });
+      await ops.endFight();
       for (const id of [...bosses.map((b) => b.id), hound.id]) await ops.send({ t: "token.delete", tokenId: id });
       await setUp(dm, dmCdp, { ...DESK, scale: 1 });
     }

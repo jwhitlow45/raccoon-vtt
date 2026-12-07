@@ -2352,7 +2352,7 @@ describe("raccoon-vtt isometric view: the choice", { timeout: 600_000 }, () => {
   });
 
   test("HXREL-1. raised hexes stand in Isometric on hex rows and hex columns: a terrace, a stair, a wall on its ground, a connected pit showing each floor's own pixels with one shade, an area at a ledge, fogged hexes flat and remembered ground past a scout's darkvision, every turn, phone and desktop at 100% and 130%", async () => {
-    if (dmSocket.state?.encounter) await ops.send({ t: "encounter.end" });
+    await ops.endFight();
     const dmId = dmSocket.you!.memberId;
     const bounds = { w: 16, h: 16 };
     const map = await uploadStripes(bounds);
@@ -2480,7 +2480,7 @@ describe("raccoon-vtt isometric view: the choice", { timeout: 600_000 }, () => {
   });
 
   test("HXPERF2-1. a pan keeps the relief's picture: by touch, Space with the left button and the middle button, on hex rows, hex columns and squares at a pixel ratio of 2 and hex rows at 1.5, across cull steps, over deep ground by the screen's top, through a height edit, a fog reveal and a turn, equal to a whole repaint while the gesture holds, with a height readout on its cell at 100% and 130%", async () => {
-    if (dmSocket.state?.encounter) await ops.send({ t: "encounter.end" });
+    await ops.endFight();
     const bounds = { w: 30, h: 30 };
     const map = await uploadStripes(bounds);
     const patState = await patContext.storageState();
@@ -3225,7 +3225,7 @@ describe("raccoon-vtt isometric view: the choice", { timeout: 600_000 }, () => {
   });
 
   test("ISOD-1. stairs climb in steps in Isometric: a raised run and a sunk run as the generator lays them carry their spans, a tread's top and its riser show apart, a creature stands on its tread, and below 24 px a cell they lie plain again", async () => {
-    if (dmSocket.state?.encounter) await ops.send({ t: "encounter.end" });
+    await ops.endFight();
     const sceneId = uuidv7();
     const climber = uuidv7();
     const cells = (x0: number, y0: number, x1: number, y1: number) => {
@@ -3291,7 +3291,7 @@ describe("raccoon-vtt isometric view: the choice", { timeout: 600_000 }, () => {
   });
 
   test("ISOD-2. doors stand in frames, and an open door's leaf stands upright on its hinge: wood above the hinge, no flat leaf or arc on the ground under it, a tap on the leaf opens the door's pill over the frame, and its Close closes the door", async () => {
-    if (dmSocket.state?.encounter) await ops.send({ t: "encounter.end" });
+    await ops.endFight();
     const sceneId = uuidv7();
     const cells: string[] = [];
     for (let y = 0; y < 10; y++) for (let x = 0; x < 12; x++) cells.push(`${x},${y}`);
@@ -3397,7 +3397,7 @@ describe("raccoon-vtt isometric view: the choice", { timeout: 600_000 }, () => {
   });
 
   test("ISOD-3. a long wall's slabs and a long raised side show no line where one square meets the next, a side keeps its line where its foot changes, and below 24 px a cell the wall's planes show theirs again", async () => {
-    if (dmSocket.state?.encounter) await ops.send({ t: "encounter.end" });
+    await ops.endFight();
     const sceneId = uuidv7();
     const cells = (x0: number, y0: number, x1: number, y1: number) => {
       const out: string[] = [];
@@ -3466,7 +3466,7 @@ describe("raccoon-vtt isometric view: the choice", { timeout: 600_000 }, () => {
   });
 
   test("DG2M-ISO. a generated secret door stands on Pat's board as the automatic wall it reads as, level with the room's walls, then from the higher ground once the DM raises its room, not at all with only the raised side held, and on the DM's as the hidden door it is, which stands as a wall until found", async () => {
-    if (dmSocket.state?.encounter) await ops.send({ t: "encounter.end" });
+    await ops.endFight();
     const d = SECRETS_DUNGEON;
     const sceneId = uuidv7();
     const door = d.ops.flatMap((op) => (op.t === "build.edge" ? op.edges : [])).find((e) => e.feature?.kind === "door" && e.feature.secret)!.key;

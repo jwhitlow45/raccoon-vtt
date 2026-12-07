@@ -2358,7 +2358,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
       await sheet.getByRole("button", { name: "Hide", exact: true }).waitFor();
       await sheet.getByRole("button", { name: "Close Journal" }).click();
       const entries = Array.from({ length: LIMITS.encounterRows }, (_, i) => ({ id: uuidv7(), label: `FU43C row ${i + 1}`, value: 10 }));
-      if (dmSocket.state?.encounter) await ops.send({ t: "encounter.end" });
+      await ops.endFight();
       await ops.send({ t: "encounter.start", entries: entries.slice(0, 100) });
       for (let i = 100; i < entries.length; i += 100) await ops.send({ t: "encounter.add", entries: entries.slice(i, i + 100) });
       await waitFor("the full Initiative list", () => dmSocket.state?.encounter?.entries.length === LIMITS.encounterRows || null);
@@ -2373,7 +2373,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
       await sheet.getByRole("button", { name: "Close Initiative" }).click();
     } finally {
       await dmCdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
-      if (dmSocket.state?.encounter) await ops.send({ t: "encounter.end" });
+      await ops.endFight();
       if (created) await ops.send({ t: "journal.delete", pageId });
     }
   });
