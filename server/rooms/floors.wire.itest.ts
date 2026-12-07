@@ -1380,10 +1380,12 @@ describe("floors phase 3 over the wire: the privacy twins (phase 3, 6)", () => {
       const room = await t.manager.acquire(x.roomId);
       const release = await holdQueue(room);
       // Both arrive at one held moment, so they belong to one tick, and the queue's release hands them to one batch.
-      clock.held = Date.now();
-      const height = x.dmSocket.op({ t: "scene.update", sceneId: x.loft, patch: { floor: { height: 30 } } } as Op);
-      const hide = x.dmSocket.op({ t: "floor.open", sceneId: x.attic, open: false } as Op);
+      let height: number;
+      let hide: number;
       try {
+        clock.held = Date.now();
+        height = x.dmSocket.op({ t: "scene.update", sceneId: x.loft, patch: { floor: { height: 30 } } } as Op);
+        hide = x.dmSocket.op({ t: "floor.open", sceneId: x.attic, open: false } as Op);
         await queued(room, 2);
       } finally {
         clock.held = null;
