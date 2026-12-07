@@ -191,11 +191,12 @@ describe("the unit job", () => {
     assert.ok(jobBlock("ci-passed").includes("UNIT: ${{ needs.unit.result }}"));
   });
 
-  test("a shard still running a minute inside the job's limit names each test file still running and fails (scripts/unit-watch.ts)", () => {
+  test("a shard still running 3 minutes inside the job's limit names each test file still running and fails (scripts/unit-watch.ts)", () => {
     const block = jobBlock("unit");
     const limit = Number(/timeout-minutes: (\d+)/.exec(block)?.[1]);
-    // The first step, so the minute counts from the job's start.
-    assert.ok(block.includes(`\n    steps:\n      # First, so the deadline counts from the job's start.\n      - name: Deadline for the shard\n        run: echo "UNIT_DEADLINE=$(( $(date +%s) + (${limit} - 1) * 60 ))" >> "$GITHUB_ENV"\n`), block);
+    // The first step, so the minutes count from near the job's start.
+    const deadline = `\n      - name: Deadline for the shard\n        run: echo "UNIT_DEADLINE=$(( $(date +%s) + (${limit} - 3) * 60 ))" >> "$GITHUB_ENV"\n`;
+    assert.match(block.split(deadline)[0]!, /\n {4}steps:(\n {6}#.*)*$/, "the deadline is the first step");
     assert.match(block, /\n {6}- name: Unit tests, shard .+\n {8}shell: node scripts\/unit-watch\.ts \{0\}\n {8}run: node --test /);
   });
 });

@@ -217,7 +217,7 @@ jobs:
   # by name after 3 minutes, and --test-force-exit ends a file whose test hung
   # on a live handle, since the timeout alone leaves that process running to
   # the job's limit. Neither ends a file stuck in a synchronous loop, so the
-  # step runs under scripts/unit-watch.ts, which a minute inside the limit
+  # step runs under scripts/unit-watch.ts, which 3 minutes inside the limit
   # prints each test file still running, with its pid and how long it has
   # run, and fails the shard. CI passed reads this job's one result, which
   # is a failure when any shard failed. They need no database.
@@ -230,9 +230,10 @@ jobs:
       matrix:
         shard: [1, 2, 3]
     steps:
-      # First, so the deadline counts from the job's start.
+      # First, so the deadline counts from near the job's start. The 3 minutes
+      # cover "Set up job" before it (up to about 35 s), the kill and the post steps.
       - name: Deadline for the shard
-        run: echo "UNIT_DEADLINE=$(( $(date +%s) + (20 - 1) * 60 ))" >> "$GITHUB_ENV"
+        run: echo "UNIT_DEADLINE=$(( $(date +%s) + (20 - 3) * 60 ))" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
