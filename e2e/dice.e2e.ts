@@ -120,12 +120,13 @@ function diceLines(log: readonly LogEntry[] | undefined): { id: string; data: Di
   return (log ?? []).flatMap((e) => (e.data?.type === "dice" ? [{ id: e.id, data: e.data }] : []));
 }
 
-/** Opens the Dice panel on a phone: the Panels button, then Dice. */
-async function openDicePhone(page: Page): Promise<void> {
+/** Opens the Dice panel on a phone: the Panels button, then Dice, tapped, or clicked on a computer's page made narrow. */
+async function openDicePhone(page: Page, how: "tap" | "click" = "tap"): Promise<void> {
   const sheet = page.locator('dialog[data-rvtt-sheet][aria-label="Dice"]');
   if (await sheet.isVisible()) return;
-  await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Panels/ }).tap();
-  await page.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Dice/ }).tap();
+  const press = (target: Locator) => (how === "tap" ? target.tap() : target.click());
+  await press(page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Panels/ }));
+  await press(page.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Dice/ }));
   await sheet.waitFor();
 }
 
@@ -3052,8 +3053,13 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
     const original = dm.viewportSize()!;
     try {
       for (const size of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+        // Each size gets a page loaded at it, at 100%, so the step reads only what it set. A page just made narrow still shows its side panel until it lays itself out again.
         await dm.setViewportSize(size);
-        await openSideTab(dm, "Dice");
+        await dm.evaluate(() => localStorage.setItem("rvtt.uiScale", "1"));
+        await reopenRoom(dm);
+        await dm.getByRole("status", { name: "Connected" }).first().waitFor();
+        if (size.width >= 900) await openSideTab(dm, "Dice");
+        else await openDicePhone(dm, "click");
         const row = dm.locator("[data-roll-row]").filter({ hasText: "Fu72 Dexterity save" });
         await row.waitFor();
         const mark = row.getByText("Hidden from players", { exact: true });
