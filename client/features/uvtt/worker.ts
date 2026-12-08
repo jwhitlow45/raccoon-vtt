@@ -1,5 +1,7 @@
 import { pixelsFit } from "#shared/imagePixels.ts";
 import { readImageHeader } from "#shared/imageHeader.ts";
+import type { ImageHeader } from "#shared/imagePixels.ts";
+import { mayHaveAlpha } from "../images/sizing.ts";
 import type { ImportOptions, ImportPlan } from "./convert.ts";
 import { decodeImageBase64, planImage, sniffImage, type ImagePlan } from "./image.ts";
 import { fileSizeProblem, MAX_MAP_UPLOAD_BYTES, NOT_UVTT, RESIZE_QUALITY, type Device } from "./limits.ts";
@@ -22,7 +24,7 @@ const scope = self as unknown as {
 };
 
 let map: UvttMap | null = null;
-let original: { blob: Blob; width: number; height: number; plan: ImagePlan } | null = null;
+let original: { blob: Blob; width: number; height: number; plan: ImagePlan; header: ImageHeader | null } | null = null;
 
 function post(message: FromWorker): void {
   scope.postMessage(message);
@@ -97,7 +99,7 @@ async function read(file: File, device: Device, target: ReadTarget, options: Imp
   const plan = planImage({ width: info.width, height: info.height, bytes: bytes.byteLength, fits: header ? pixelsFit(header) : true }, device);
   if (plan.kind === "refuse") throw new Refusal(plan.error);
   const blob = new Blob([bytes as Uint8Array<ArrayBuffer>], { type: info.type });
-  original = { blob, width: info.width, height: info.height, plan };
+  original = { blob, width: info.width, height: info.height, plan, header };
   map = checked.map;
 
   // A phase takes only the image, so its walls are never worked out.
@@ -119,12 +121,13 @@ async function read(file: File, device: Device, target: ReadTarget, options: Imp
 /**
  * The bytes to upload: the file's own image when it fits a map upload, or
  * the image drawn down to 8,192 px and encoded again. WebP where the
- * browser can encode it, JPEG on Safari, which cannot encode WebP from a
- * canvas and hands back a PNG when asked to.
+ * browser can encode it. Safari cannot encode WebP from a canvas and hands
+ * back a PNG when asked to: there it is a PNG when the map may have
+ * transparency, as the map upload keeps it (scenes/upload.ts), else a JPEG.
  */
 async function prepareImage(): Promise<PreparedImage> {
   if (!original) throw new Refusal("Choose the file again.");
-  const { blob, width, height, plan } = original;
+  const { blob, width, height, plan, header } = original;
   if (plan.kind !== "resize") return { blob, width, height, resized: false };
   if (typeof OffscreenCanvas === "undefined" || typeof createImageBitmap !== "function") {
     throw new Refusal("This browser cannot resize the map image. Import it in a current Chrome, Firefox or Safari.");
@@ -144,7 +147,7 @@ async function prepareImage(): Promise<PreparedImage> {
     ctx.imageSmoothingQuality = "high";
     ctx.drawImage(bitmap, 0, 0, plan.width, plan.height);
     let out = await canvas.convertToBlob({ type: "image/webp", quality: RESIZE_QUALITY });
-    if (out.type !== "image/webp") out = await canvas.convertToBlob({ type: "image/jpeg", quality: RESIZE_QUALITY });
+    if (out.type !== "image/webp") out = await canvas.convertToBlob({ type: mayHaveAlpha(header) ? "image/png" : "image/jpeg", quality: RESIZE_QUALITY });
     if (out.size > MAX_MAP_UPLOAD_BYTES) throw new Refusal("The map image is still over 32 MB after resizing. Export it smaller.");
     return { blob: out, width: plan.width, height: plan.height, resized: true };
   } finally {

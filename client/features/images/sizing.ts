@@ -63,6 +63,14 @@ export function keepsReencoded<T extends { size: number; type: string }>(origina
 }
 
 /**
+ * Whether an image may have transparency, which a JPEG would lose. A
+ * header that does not say, or no header, counts as yes.
+ */
+export function mayHaveAlpha(header: ImageHeader | null): boolean {
+  return !header || (header.format !== "jpeg" && (header.channels === undefined || header.channels === 2 || header.channels === 4));
+}
+
+/**
  * Whether a map is drawn again before it uploads because the server would
  * refuse its pixels in its format (shared/imagePixels.ts), such as a large
  * AVIF or an interlaced PNG: drawn at its own size, or the server's 8,192

@@ -1,8 +1,7 @@
 import { HEADER_BYTES, readImageHeader } from "#shared/imageHeader.ts";
-import type { ImageHeader } from "#shared/imagePixels.ts";
 import { api, ApiError, type AssetRow } from "../../lib/api.ts";
 import { IMAGE_LAYOUT_MESSAGE, imageSizeMessage } from "../images/errors.ts";
-import { fitWithin, keepsReencoded, redrawsForPixels, reencodesPastedMap } from "../images/sizing.ts";
+import { fitWithin, keepsReencoded, mayHaveAlpha, redrawsForPixels, reencodesPastedMap } from "../images/sizing.ts";
 import { MAX_MAP_SIDE, MAX_MAP_UPLOAD_BYTES, RESIZE_QUALITY, thisDevice } from "../uvtt/limits.ts";
 import type { MapAsset } from "./create.ts";
 
@@ -48,11 +47,6 @@ async function shrinkPastedMap(file: File): Promise<Blob> {
 
 function encodeCanvas(canvas: HTMLCanvasElement, type: string): Promise<Blob | null> {
   return new Promise((resolve) => canvas.toBlob(resolve, type, RESIZE_QUALITY));
-}
-
-/** Whether the map may have transparency, which a JPEG would lose. A header that does not say counts as yes. */
-function mayHaveAlpha(header: ImageHeader): boolean {
-  return header.format !== "jpeg" && (header.channels === undefined || header.channels === 2 || header.channels === 4);
 }
 
 /**
