@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import zlib from "node:zlib";
 import { after, before, describe, test } from "node:test";
 import sharp from "sharp";
+import { readFile } from "node:fs/promises";
+import { readImageHeader } from "#shared/imageHeader.ts";
 import { PIXEL_LIMITS, lowestPixelLimit, pixelLimit, pixelsFit, type ImageHeader } from "#shared/imagePixels.ts";
 import { AssetError } from "./errors.ts";
-import { checkPixels, configureSharp, processImage } from "./process.ts";
+import { checkPixels, configureSharp, headerOf, processImage } from "./process.ts";
 import { pngChunk, solid, tempDir, writeImage } from "./testImages.ts";
 
 /**
@@ -213,4 +215,46 @@ describe("pixelLimit", () => {
       assert.equal(pixelsFit({ format: "webp", width: width!, height: height! }), false);
     }
   });
+});
+
+describe("the client's header reader (shared/imageHeader.ts) against the server's", () => {
+  const rgba = () => sharp({ create: { width: 48, height: 32, channels: 4, background: { r: 10, g: 200, b: 30, alpha: 0.5 } } });
+  const twoFrames = () => sharp({ create: { width: 48, height: 64, channels: 4, background: { r: 10, g: 200, b: 30, alpha: 0.5 }, pageHeight: 32 } });
+  const SAMPLES: Array<[string, string, () => Promise<Buffer>]> = [
+    ["baseline JPEG", "jpg", () => solid(48, 32).jpeg().toBuffer()],
+    ["progressive JPEG", "jpg", () => solid(48, 32).jpeg({ progressive: true }).toBuffer()],
+    ["progressive grey JPEG", "jpg", () => solid(48, 32).toColourspace("b-w").jpeg({ progressive: true }).toBuffer()],
+    ["progressive CMYK JPEG", "jpg", () => solid(48, 32).toColourspace("cmyk").jpeg({ progressive: true }).toBuffer()],
+    ["PNG", "png", () => solid(48, 32).png().toBuffer()],
+    ["interlaced PNG", "png", () => solid(48, 32).png({ progressive: true }).toBuffer()],
+    ["interlaced RGBA PNG", "png", () => rgba().png({ progressive: true }).toBuffer()],
+    ["interlaced grey PNG", "png", () => solid(48, 32).toColourspace("b-w").png({ progressive: true }).toBuffer()],
+    ["interlaced 16-bit PNG", "png", () => solid(48, 32).toColourspace("rgb16").png({ progressive: true }).toBuffer()],
+    ["interlaced 16-bit RGBA PNG", "png", () => rgba().toColourspace("rgb16").png({ progressive: true }).toBuffer()],
+    ["interlaced palette PNG", "png", () => solid(48, 32).png({ progressive: true, palette: true }).toBuffer()],
+    ["interlaced palette PNG with transparency", "png", () => rgba().png({ progressive: true, palette: true }).toBuffer()],
+    ["lossy WebP", "webp", () => solid(48, 32).webp().toBuffer()],
+    ["lossless WebP", "webp", () => solid(48, 32).webp({ lossless: true }).toBuffer()],
+    ["WebP with alpha", "webp", () => rgba().webp().toBuffer()],
+    ["animated WebP", "webp", () => twoFrames().webp().toBuffer()],
+    ["GIF", "gif", () => solid(48, 32).gif().toBuffer()],
+    ["animated GIF", "gif", () => twoFrames().gif().toBuffer()],
+    ["8-bit AVIF", "avif", () => solid(48, 32).avif({ effort: 0 }).toBuffer()],
+    ["8-bit AVIF with alpha", "avif", () => rgba().avif({ effort: 0 }).toBuffer()],
+    ["10-bit AVIF", "avif", () => solid(48, 32).avif({ effort: 0, bitdepth: 10 }).toBuffer()],
+    ["12-bit AVIF with alpha", "avif", () => rgba().avif({ effort: 0, bitdepth: 12 }).toBuffer()],
+  ];
+
+  for (const [name, ext, make] of SAMPLES) {
+    test(`${name}: the same size, and the same limit or a lower one`, async () => {
+      const path = await writeImage(dir, `sample-${name}.${ext}`, await make());
+      const server = headerOf(await sharp(path).metadata());
+      const client = readImageHeader(new Uint8Array(await readFile(path)));
+      assert.ok(server && client, `${JSON.stringify(server)} ${JSON.stringify(client)}`);
+      assert.deepEqual([client.format, client.width, client.height], [server.format, server.width, server.height]);
+      assert.ok(pixelLimit(client) <= pixelLimit(server), `${pixelLimit(client)} over ${pixelLimit(server)}`);
+      // The client may be stricter only where its header says less: never for a JPEG or a PNG, whose facts it reads in full.
+      if (ext === "jpg" || ext === "png") assert.equal(pixelLimit(client), pixelLimit(server));
+    });
+  }
 });

@@ -108,6 +108,13 @@ describe("whether the image goes up as it is", () => {
     assert.deepEqual(planImage({ width: 6000, height: 6000, bytes: 33 * MiB }, "computer"), { kind: "resize", width: 6000, height: 6000 });
   });
 
+  test("an image over the server's pixel limit for its format is encoded again, at its size up to 8,192 px", () => {
+    assert.deepEqual(planImage({ width: 7000, height: 7000, bytes: 4 * MiB, fits: false }, "computer"), { kind: "resize", width: 7000, height: 7000 });
+    assert.deepEqual(planImage({ width: 9000, height: 6000, bytes: 4 * MiB, fits: false }, "computer"), { kind: "resize", width: 8192, height: 5461 });
+    assert.deepEqual(planImage({ width: 7000, height: 7000, bytes: 4 * MiB, fits: true }, "computer"), { kind: "as-is" });
+    assert.equal(planImage({ width: 7000, height: 7000, bytes: 4 * MiB, fits: false }, "phone").kind, "refuse");
+  });
+
   test("a phone cannot resize past its canvas limit, and says so", () => {
     assert.deepEqual(planImage({ width: 12_800, height: 12_800, bytes: 30 * MiB }, "phone"), {
       kind: "refuse",

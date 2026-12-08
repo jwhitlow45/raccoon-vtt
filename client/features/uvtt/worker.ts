@@ -1,3 +1,5 @@
+import { pixelsFit } from "#shared/imagePixels.ts";
+import { readImageHeader } from "#shared/imageHeader.ts";
 import type { ImportOptions, ImportPlan } from "./convert.ts";
 import { decodeImageBase64, planImage, sniffImage, type ImagePlan } from "./image.ts";
 import { fileSizeProblem, MAX_MAP_UPLOAD_BYTES, NOT_UVTT, RESIZE_QUALITY, type Device } from "./limits.ts";
@@ -91,7 +93,8 @@ async function read(file: File, device: Device, target: ReadTarget, options: Imp
   if (!bytes) throw new Refusal("This file's map image could not be read. It may be damaged.");
   const info = sniffImage(bytes);
   if (!info) throw new Refusal("This file's map image is not a PNG, WebP or JPEG image.");
-  const plan = planImage({ width: info.width, height: info.height, bytes: bytes.byteLength }, device);
+  const header = readImageHeader(bytes);
+  const plan = planImage({ width: info.width, height: info.height, bytes: bytes.byteLength, fits: header ? pixelsFit(header) : true }, device);
   if (plan.kind === "refuse") throw new Refusal(plan.error);
   const blob = new Blob([bytes as Uint8Array<ArrayBuffer>], { type: info.type });
   original = { blob, width: info.width, height: info.height, plan };

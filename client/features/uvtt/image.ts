@@ -211,18 +211,19 @@ export type ImagePlan =
 
 /**
  * Whether the bytes can go up as they are. At most 8,192 px on the long
- * side and 32 MiB, they do. Otherwise the device draws them down to 8,192
- * px and encodes them again, which a phone or an iPad can do only while
- * both images fit the iOS canvas limit.
+ * side and 32 MiB, and within the server's pixel limit for their format
+ * (`fits`, shared/imagePixels.ts), they do. Otherwise the device draws
+ * them down to 8,192 px, or at their size, and encodes them again, which a
+ * phone or an iPad can do only while both images fit the iOS canvas limit.
  */
-export function planImage(info: { width: number; height: number; bytes: number }, device: Device): ImagePlan {
+export function planImage(info: { width: number; height: number; bytes: number; fits?: boolean }, device: Device): ImagePlan {
   const { width, height } = info;
   const size = `${count(width)} by ${count(height)} pixels`;
   if (width > MAX_SOURCE_SIDE || height > MAX_SOURCE_SIDE || width * height > MAX_SOURCE_PIXELS) {
     return { kind: "refuse", error: `This map's image is ${size}, more than a browser can resize. Export it smaller.` };
   }
   const long = Math.max(width, height);
-  if (long <= MAX_MAP_SIDE && info.bytes <= MAX_MAP_UPLOAD_BYTES) return { kind: "as-is" };
+  if (long <= MAX_MAP_SIDE && info.bytes <= MAX_MAP_UPLOAD_BYTES && info.fits !== false) return { kind: "as-is" };
   const k = Math.min(1, MAX_MAP_SIDE / long);
   const target = { width: Math.max(1, Math.round(width * k)), height: Math.max(1, Math.round(height * k)) };
   if (device !== "computer" && (width * height > PHONE_CANVAS_PIXELS || target.width * target.height > PHONE_CANVAS_PIXELS)) {

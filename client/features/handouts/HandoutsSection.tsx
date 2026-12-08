@@ -20,6 +20,7 @@ import { useAssets, useRoomActions, useRoomUi, useRoomView } from "../../state/v
 import { FileButton } from "../dm/controls.tsx";
 import { dmBadgeLabel } from "../dm/joinRequests.ts";
 import { handoutsSummary } from "../dm/summaries.ts";
+import { imageSizeMessage } from "../images/errors.ts";
 import { honorsImageOrientation } from "../images/orientation.ts";
 import { PasteButton, PasteStatus, usePasteTarget } from "../images/PasteImage.tsx";
 import { useEntryBusy, useHandoff } from "../images/roomPaste.ts";
@@ -542,7 +543,7 @@ export function ShowHandoutForm(props: {
       const now = draftStore.getState();
       draftStore.setState(withPick(now, { kind: "image", asset: row }, titleFromFileName(file.name)));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "The upload failed.");
+      setError(err instanceof ApiError && err.code === "image_size" ? imageSizeMessage(err.detail) : err instanceof Error ? err.message : "The upload failed.");
     } finally {
       setStatus(null);
     }

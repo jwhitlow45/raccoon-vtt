@@ -1,4 +1,5 @@
-import type { Device } from "../uvtt/limits.ts";
+import { pixelsFit, type ImageHeader } from "#shared/imagePixels.ts";
+import { MAX_MAP_SIDE, MAX_SOURCE_PIXELS, MAX_SOURCE_SIDE, PHONE_CANVAS_PIXELS, type Device } from "../uvtt/limits.ts";
 
 /**
  * Size math for the client-side downscale before an upload (design section
@@ -59,4 +60,21 @@ export function reencodesPastedMap(bytes: number, device: Device): boolean {
  */
 export function keepsReencoded<T extends { size: number; type: string }>(original: T, encoded: T | null): T {
   return encoded && encoded.type === "image/webp" ? smaller(original, encoded) : original;
+}
+
+/**
+ * Whether a map is drawn again before it uploads because the server would
+ * refuse its pixels in its format (shared/imagePixels.ts), such as a large
+ * AVIF or an interlaced PNG: drawn at its own size, or the server's 8,192
+ * px if smaller, as a WebP, whose limit any such size is within. A map
+ * this device cannot draw goes up as it is, and the server's refusal says
+ * what to do: a phone or an iPad draws no canvas past PHONE_CANVAS_PIXELS,
+ * and no browser past MAX_SOURCE_PIXELS.
+ */
+export function redrawsForPixels(header: ImageHeader | null, device: Device): boolean {
+  if (!header || pixelsFit(header)) return false;
+  const { width, height } = header;
+  if (width > MAX_SOURCE_SIDE || height > MAX_SOURCE_SIDE || width * height > MAX_SOURCE_PIXELS) return false;
+  const target = fitWithin(width, height, MAX_MAP_SIDE) ?? { width, height };
+  return device === "computer" || (width * height <= PHONE_CANVAS_PIXELS && target.width * target.height <= PHONE_CANVAS_PIXELS);
 }

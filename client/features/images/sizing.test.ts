@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
 import { api } from "../../lib/api.ts";
 import { imageErrorMessage, isQuotaError } from "./errors.ts";
-import { PASTED_MAP_REENCODE_BYTES, TOKEN_UPLOAD_MAX_PX, fitWithin, keepsReencoded, outputType, reencodesPastedMap, smaller } from "./sizing.ts";
+import { PIXEL_LIMITS } from "#shared/imagePixels.ts";
+import { PASTED_MAP_REENCODE_BYTES, TOKEN_UPLOAD_MAX_PX, fitWithin, keepsReencoded, outputType, redrawsForPixels, reencodesPastedMap, smaller } from "./sizing.ts";
 import { isThumbnailUrl } from "#shared/searchThumbnails.ts";
 import { checkImageFile, checkImageUrl, PickError } from "./upload.ts";
 
@@ -41,6 +42,31 @@ describe("downscale size math", () => {
     assert.equal(smaller({ size: 10 }, { size: 50 }).size, 10);
     assert.equal(smaller({ size: 10 }, null).size, 10);
     assert.equal(smaller({ size: 10 }, { size: 0 }).size, 10);
+  });
+});
+
+describe("a map the server would refuse for its pixels", () => {
+  test("is drawn again when it is over its format's limit, and only then", () => {
+    assert.equal(redrawsForPixels({ format: "avif", width: 5000, height: 4000, bits: 8 }, "computer"), true);
+    assert.equal(redrawsForPixels({ format: "avif", width: 4000, height: 3000, bits: 8 }, "computer"), false);
+    assert.equal(redrawsForPixels({ format: "png", width: 9000, height: 9000, progressive: true, channels: 4, bits: 8 }, "computer"), true);
+    assert.equal(redrawsForPixels({ format: "png", width: 9000, height: 9000, progressive: false, channels: 4, bits: 16 }, "computer"), false);
+    assert.equal(redrawsForPixels({ format: "jpeg", width: 8064, height: 6048, progressive: false, channels: 3, bits: 8 }, "computer"), false);
+    assert.equal(redrawsForPixels(null, "computer"), false);
+  });
+
+  test("a Dungeondraft-style PNG or WebP export up to the server's 100 megapixels goes up as it is", () => {
+    for (const format of ["png", "webp"] as const) {
+      assert.equal(redrawsForPixels({ format, width: 10_000, height: 10_000, progressive: false, channels: 4, bits: 8 }, "computer"), false);
+    }
+    assert.equal(PIXEL_LIMITS.png, 100_000_000);
+    assert.equal(PIXEL_LIMITS.webp, 100_000_000);
+  });
+
+  test("a phone or an iPad draws again only within the iOS canvas limit, and a browser only within its own", () => {
+    assert.equal(redrawsForPixels({ format: "avif", width: 4000, height: 4000, bits: 10 }, "phone"), true);
+    assert.equal(redrawsForPixels({ format: "avif", width: 5000, height: 5000, bits: 10 }, "iPad"), false);
+    assert.equal(redrawsForPixels({ format: "gif", width: 40_000, height: 2000 }, "computer"), false);
   });
 });
 

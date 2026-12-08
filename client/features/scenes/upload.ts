@@ -1,5 +1,8 @@
+import { HEADER_BYTES, readImageHeader } from "#shared/imageHeader.ts";
+import type { ImageHeader } from "#shared/imagePixels.ts";
 import { api, ApiError, type AssetRow } from "../../lib/api.ts";
-import { fitWithin, keepsReencoded, reencodesPastedMap } from "../images/sizing.ts";
+import { imageSizeMessage } from "../images/errors.ts";
+import { fitWithin, keepsReencoded, redrawsForPixels, reencodesPastedMap } from "../images/sizing.ts";
 import { MAX_MAP_SIDE, MAX_MAP_UPLOAD_BYTES, RESIZE_QUALITY, thisDevice } from "../uvtt/limits.ts";
 import type { MapAsset } from "./create.ts";
 
@@ -43,13 +46,62 @@ async function shrinkPastedMap(file: File): Promise<Blob> {
   }
 }
 
+function encodeCanvas(canvas: HTMLCanvasElement, type: string): Promise<Blob | null> {
+  return new Promise((resolve) => canvas.toBlob(resolve, type, RESIZE_QUALITY));
+}
+
+/** Whether the map may have transparency, which a JPEG would lose. A header that does not say counts as yes. */
+function mayHaveAlpha(header: ImageHeader): boolean {
+  return header.format !== "jpeg" && (header.channels === undefined || header.channels === 2 || header.channels === 4);
+}
+
+/**
+ * A map the server would refuse for its pixels in its format, such as a
+ * large AVIF, a large progressive JPEG or an interlaced PNG
+ * (shared/imagePixels.ts), drawn again before it uploads (redrawsForPixels)
+ * as a WebP at its own size, or the server's full size if that is smaller,
+ * so a map the browser can decode always goes up. Safari encodes no WebP:
+ * there it is a PNG when the map may have transparency, else a JPEG. A map
+ * the browser cannot decode, or that comes out over the upload limit, goes
+ * up as it is, and the server's answer says what to do.
+ */
+async function fitPixels(file: Blob): Promise<Blob> {
+  const header = readImageHeader(new Uint8Array(await file.slice(0, HEADER_BYTES).arrayBuffer()));
+  if (!header || !redrawsForPixels(header, thisDevice())) return file;
+  let bitmap: ImageBitmap;
+  try {
+    bitmap = await createImageBitmap(file);
+  } catch {
+    return file;
+  }
+  try {
+    const size = fitWithin(bitmap.width, bitmap.height, MAX_MAP_SIDE) ?? { width: bitmap.width, height: bitmap.height };
+    const canvas = document.createElement("canvas");
+    canvas.width = size.width;
+    canvas.height = size.height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return file;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(bitmap, 0, 0, size.width, size.height);
+    let encoded = await encodeCanvas(canvas, "image/webp");
+    if (encoded?.type !== "image/webp") encoded = await encodeCanvas(canvas, mayHaveAlpha(header) ? "image/png" : "image/jpeg");
+    canvas.width = 0;
+    canvas.height = 0;
+    return encoded && encoded.size > 0 && encoded.size <= MAX_MAP_UPLOAD_BYTES ? encoded : file;
+  } finally {
+    bitmap.close();
+  }
+}
+
 /**
  * Uploads a map image as it is. Maps are never downscaled on the device,
  * because their resolution matters (design 11.1). The server makes the
  * phone-sized copy. The file name goes along only so a name like
  * `crypt_30x20.jpg` can suggest the grid's scale. A pasted map may be
  * re-encoded first (`pasted`), since a paste's PNG can be several times
- * the size of the map's own file, and once named it no longer says so.
+ * the size of the map's own file, and once named it no longer says so. A
+ * map whose pixels the server would refuse in its format is drawn again
+ * first (fitPixels).
  */
 export async function uploadMap(
   roomId: string,
@@ -57,7 +109,7 @@ export async function uploadMap(
   options: { onWaiting?: (waiting: boolean) => void; signal?: AbortSignal; pasted?: boolean } = {},
 ): Promise<MapAsset> {
   const { pasted, ...rest } = options;
-  const prepared = pasted ? await shrinkPastedMap(file) : file;
+  const prepared = await fitPixels(pasted ? await shrinkPastedMap(file) : file);
   if (prepared.size > MAX_MAP_UPLOAD_BYTES) throw new MapTooLarge();
   // Some browsers report no type for a file picked from cloud storage. The
   // server checks the bytes themselves, so any image type gets it in the door.
@@ -69,6 +121,7 @@ export async function uploadMap(
 export function uploadErrorText(err: unknown): string {
   if (err instanceof MapTooLarge) return err.message;
   if (err instanceof ApiError) {
+    if (err.code === "image_size") return imageSizeMessage(err.detail);
     if (err.status === 415) return "That file is not an image the server accepts. Use JPEG, PNG, WebP, GIF or AVIF.";
     if (err.status === 413) return "That image is too large. Maps can be up to 32 MB.";
     if (err.status === 422) return "That image could not be read. It may be damaged.";
