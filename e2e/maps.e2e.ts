@@ -1423,6 +1423,39 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
     }
   });
 
+  test("imghard-1. a long map uploads: one within its format's longest side as it is, one past it drawn again as a WebP first", async () => {
+    // An 8-bit PNG may be 65,535 px long and goes up as it is. A 16-bit one with alpha may be 20,480 px, so this one is drawn again at the 8,192 px the server keeps.
+    const within = path.join(work, "Long map.png");
+    await sharp({ create: { width: 30_000, height: 1_500, channels: 3, background: { r: 60, g: 90, b: 70 } } }).png().toFile(within);
+    const past = path.join(work, "Long deep map.png");
+    await sharp({ create: { width: 24_000, height: 1_000, channels: 4, background: { r: 60, g: 90, b: 70, alpha: 0.5 } } }).toColourspace("rgb16").png().toFile(past);
+    const sent: string[] = [];
+    const onRequest = (r: { method(): string; url(): string; headers(): Record<string, string> }) => {
+      if (r.method() === "PUT" && /\/assets\?kind=map/.test(r.url())) sent.push(r.headers()["content-type"] ?? "");
+    };
+    dm.on("request", onRequest);
+    try {
+      const sizes: Array<[number | undefined, number | undefined]> = [];
+      for (const file of [within, past]) {
+        const known = new Set(Object.keys(dmSocket.state?.scenes ?? {}));
+        await openSideTab(dm, "Scenes");
+        await dm.getByRole("radio", { name: "Map image", exact: true }).click();
+        await dm.getByRole("button", { name: "Choose a map image" }).setInputFiles(file);
+        await dm.getByRole("button", { name: "Upload and create" }).click();
+        const scene = await waitFor(`the new map scene from ${path.basename(file)}`, () => Object.values(dmSocket.state?.scenes ?? {}).find((s) => s?.map && !known.has(s.id)), 120_000);
+        sizes.push([scene.map?.widthPx, scene.map?.heightPx]);
+      }
+      assert.deepEqual(sent, ["image/png", "image/webp"]);
+      // The server keeps both at 8,192 px.
+      assert.deepEqual(sizes, [
+        [8_192, 410],
+        [8_192, 341],
+      ]);
+    } finally {
+      dm.off("request", onRequest);
+    }
+  });
+
   test("8. no page logged an error or a warning", () => {
     for (const c of [dmConsole, playerConsole]) {
       assert.deepEqual(c.errors, [], `${c.label} logged errors`);
