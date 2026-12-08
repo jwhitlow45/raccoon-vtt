@@ -133,19 +133,26 @@ function clearWire(): void {
   wire.answer = null;
 }
 
-/** The ops of type `t` the DM page tried to send since `from`. */
+/**
+ * The ops of type `t` the DM page tried to send since `from`, each once by
+ * its number. A held frame lets the page's later ops reach the server
+ * first, which a socket never does on its own: the server answers the
+ * next one `retry` for the gap, and the page sends every op it has no
+ * answer for again under the same numbers. A resend is not a new op, and
+ * a second press would be one, under a new number.
+ */
 function sentOps(from: number, t: string): Record<string, unknown>[] {
-  const found: Record<string, unknown>[] = [];
+  const found = new Map<number, Record<string, unknown>>();
   for (const frame of wire.out.slice(from)) {
-    let msg: { t?: string; op?: { t?: string } };
+    let msg: { t?: string; n?: number; op?: { t?: string } };
     try {
       msg = JSON.parse(frame) as typeof msg;
     } catch {
       continue;
     }
-    if (msg.t === "op" && msg.op?.t === t) found.push(msg.op as Record<string, unknown>);
+    if (msg.t === "op" && msg.op?.t === t && typeof msg.n === "number" && !found.has(msg.n)) found.set(msg.n, msg.op as Record<string, unknown>);
   }
-  return found;
+  return [...found.values()];
 }
 
 /** Each state Pat's socket held from frame `from` on, as the players' scene and whether the blackout is on, replayed from `start`. */
@@ -560,6 +567,7 @@ describe("The top bar's chips and their menus", { concurrency: false }, () => {
       await move.click();
       await dm.waitForTimeout(200);
       assert.equal(sentOps(from, "room.setPlayerScene").length, 1, "a second press sent nothing");
+      assert.equal(await move.getAttribute("aria-busy"), "true", "the move stays busy after the second press");
       assert.equal(await menu.isVisible(), true, "the menu stays open while the move is out");
     } finally {
       release();
