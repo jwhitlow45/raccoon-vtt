@@ -1,19 +1,25 @@
 /**
- * How many pixels the server decodes in one image, by format and by what the
- * image's header says about how its decoder holds it. The server reads the
- * header and refuses an image over its limit before anything decodes it
- * (server/assets/process.ts). A map's picker reads the same header and draws
- * the map down to fit before it uploads (client/features/scenes/upload.ts).
+ * How many pixels the server decodes in one image, and how long its longest
+ * side may be, by format and by what the image's header says about how its
+ * decoder holds it. The server reads the header and refuses an image over
+ * either limit before anything decodes it (server/assets/process.ts). A
+ * map's picker reads the same header and draws the map down to fit before
+ * it uploads (client/features/scenes/upload.ts).
  *
- * Decoders differ by a hundred times in memory per pixel. Each limit keeps
+ * Decoders differ by a hundred times in memory per pixel, and one that
+ * reads rows costs more the wider the image. Together the two limits keep
  * one decode's peak, over the decoder process's idle size, within
  * DECODE_BUDGET_MIB with a tenth to spare, as measured on Linux with the
- * server's own libvips build (Node 24, sharp 0.35.5, libvips 8.18.7). The
- * bytes per pixel below are those peaks over the pixels, for a token or a
- * handout, whose small outputs leave the decode alone. A map's own WebP
- * encode of its 8192 px variant adds its own share, which depends only on
- * that output's size: up to about 310 MiB opaque and 930 MiB with
- * transparency.
+ * server's own libvips build (Node 24, sharp 0.35.5, libvips 8.18.7), at
+ * each pixel limit from square to the widest and tallest each format
+ * allows, for every variant size the server makes. The bytes per pixel
+ * below are those peaks over the pixels, for a token or a handout, whose
+ * small outputs leave the decode alone. A map's 8192 px variant adds a
+ * share that depends only on that output's size, its WebP encode and, when
+ * the image's EXIF says to turn it, the turn: at 8192 by 8192, up to about
+ * 510 MiB opaque and 1,220 MiB with transparency. The decode reads a copy
+ * of the image that holds only its pixels, colours and orientation
+ * (server/assets/decodeCopy.ts), so other metadata costs it nothing.
  *
  * A limit holds only where the header's size is the size the decoder
  * makes, and for these four formats it is: a JPEG's frame, a PNG's IHDR, a
