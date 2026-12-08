@@ -154,12 +154,16 @@ services:
     deploy:
       resources:
         limits:
-          # One Node process. Image processing runs one sharp job at a time
-          # and argon2 two hashes at a time, so more than this would sit idle.
+          # One Node process, and the image decoder's while it works. Image
+          # processing runs one job at a time and argon2 two hashes at a
+          # time, so more than this would sit idle.
           cpus: "1.5"
-          # A 100 megapixel map upload, the largest the app accepts, peaked
-          # at about 750 MiB for the whole container when measured. The rest
-          # is room state (at most 8 MiB per loaded room) and sockets.
+          # The server itself held about 215 MiB when measured. Each image is
+          # decoded in a process of its own, which the kernel ends first
+          # should the container run out: a 100 megapixel map with
+          # transparency, the costliest the app accepts, peaked at about
+          # 1,230 MiB for the whole container. The rest is room state (at
+          # most 8 MiB per loaded room) and sockets.
           memory: 1536m
           # About 16 in use at rest: the init shim, Node's threads and the
           # libuv pool. The cap stops a runaway, nothing more.
