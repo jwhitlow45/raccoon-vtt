@@ -37,7 +37,10 @@ the code meets each one, and section 10 of the design has the detail.
    address for image imports.
 6. **Uploaded and imported files are treated as hostile.** Images are
    checked by their contents, decoded only by a short list of image
-   loaders, re-encoded and stripped of metadata. An animated map's video,
+   loaders, re-encoded and stripped of metadata. Each format has its own
+   pixel limit, read from the header before anything decodes, and every
+   decode runs in a child process of its own, which the server ends at a
+   time limit and the kernel ends before the server when memory runs out. An animated map's video,
    where the server's owner allows them, is never re-encoded. The server
    reads only its headers, keeps what an allowlist names and zeroes the rest
    in place, padding included. Each value it keeps is read and checked,
