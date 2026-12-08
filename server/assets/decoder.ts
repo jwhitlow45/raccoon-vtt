@@ -104,6 +104,14 @@ const ENTRY = new URL("./decoder.child.ts", import.meta.url);
  * What the child inherits: what Windows needs to start a process, and
  * PATH. None of the server's secrets, which a decoder has no use for, and
  * no NODE_OPTIONS. Its temporary directory is its job's own.
+ *
+ * glibc's allocator is held to one pool (MALLOC_ARENA_MAX). With a pool
+ * for each thread, memory libvips freed after one variant often stayed in
+ * another thread's pool, so the next variant took more, and one job's
+ * peak varied from run to run: measured on Linux, a wide PNG made as a map
+ * peaked anywhere from 490 to 680 MiB, and at 300 MiB every time with one
+ * pool. The decoder runs one libvips thread, so the pool costs it no
+ * speed worth measuring. Other platforms ignore the variable.
  */
 const KEPT_ENV = ["PATH", "SystemRoot", "windir"];
 
@@ -111,7 +119,7 @@ export function decoderEnv(scratch: string, from: NodeJS.ProcessEnv = process.en
   const env: NodeJS.ProcessEnv = {};
   for (const name of KEPT_ENV) if (from[name] !== undefined) env[name] = from[name];
   // TMPDIR on Linux and macOS, TMP and TEMP on Windows.
-  return { ...env, TMPDIR: scratch, TMP: scratch, TEMP: scratch };
+  return { ...env, TMPDIR: scratch, TMP: scratch, TEMP: scratch, MALLOC_ARENA_MAX: "1" };
 }
 
 function forkChild(entryPath: string, env: NodeJS.ProcessEnv): DecoderChild {

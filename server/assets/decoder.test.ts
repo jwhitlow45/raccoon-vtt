@@ -205,7 +205,14 @@ describe("the image decoder's child", () => {
       const decoder = new ImageDecoder({ entry: STUB });
       const names = (await decoder.run({ op: "size", src: "env" })) as string[];
       assert.ok(!names.includes("DATABASE_URL") && !names.includes("NODE_OPTIONS"), names.join(" "));
-      assert.deepEqual(decoderEnv("/job", { DATABASE_URL: "x", ROOM_SECRET_KEY: "y", PATH: "/bin", TMPDIR: "/t" }), { PATH: "/bin", TMPDIR: "/job", TMP: "/job", TEMP: "/job" });
+      assert.deepEqual(decoderEnv("/job", { DATABASE_URL: "x", ROOM_SECRET_KEY: "y", PATH: "/bin", TMPDIR: "/t", MALLOC_ARENA_MAX: "8" }), {
+        PATH: "/bin",
+        TMPDIR: "/job",
+        TMP: "/job",
+        TEMP: "/job",
+        MALLOC_ARENA_MAX: "1",
+      });
+      assert.ok(names.includes("MALLOC_ARENA_MAX"), names.join(" "));
     } finally {
       delete process.env.DATABASE_URL;
       delete process.env.NODE_OPTIONS;
