@@ -3,6 +3,7 @@ import { test, type TestContext } from "node:test";
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 import { uuidv7 } from "#shared/ids.ts";
+import { DECODE_BUDGET_MIB } from "#shared/imagePixels.ts";
 import { clientMessageSchema, type EphEvent, type GroupFrame } from "#shared/protocol.ts";
 import { member, token } from "#shared/testutil.ts";
 import { widestEscapedId } from "#shared/storableTestutil.ts";
@@ -19,16 +20,26 @@ import { scopeFixture, StoredRoomDb, turnsUntil } from "./undoScopeTesting.ts";
  * The preview pool at its worst at once (design 7.6, a build measurement):
  * 154 sockets at full pace and the rest of 400 off, every one at its caps
  * through an uncovered tick, beside every receiver's preview state, measured
- * in the process. A container of 1,536 MiB holds that with the loaded rooms,
- * a map upload's peak and what a tick's release holds to send, or the
- * default pool comes down. That release is measured apart (release below):
- * the frames of 10 sockets dragging 100 tokens each to a full room.
+ * in the process. A container of 1,536 MiB holds that with the loaded rooms
+ * and what a tick's release holds to send, and leaves the image decoder
+ * room for a decode, or the default pool comes down. That release is
+ * measured apart (release below): the frames of 10 sockets dragging 100
+ * tokens each to a full room.
  */
 
 const MiB = 1024 * 1024;
 const T0 = Date.parse("2026-11-26T20:00:00.000Z");
-/** A 100 megapixel map upload's peak for the whole container, as measured (docker-compose.server.yml). */
-const UPLOAD_PEAK_MIB = 750;
+/**
+ * What the server leaves the image decoder. An upload's decode runs in a
+ * process of its own (server/assets/decoder.ts), which the kernel ends
+ * first when the container runs short, so an upload's peak is that
+ * process's, not the server's. It needs its idle size with libvips loaded,
+ * about 117 MiB measured, and a decode within the pixel limits' budget
+ * (shared/imagePixels.ts). A map's own encode can need more than this:
+ * with every room full the kernel may end that decode, which refuses the
+ * map and leaves the server and its rooms.
+ */
+const DECODER_MIB = 120 + DECODE_BUDGET_MIB;
 const CONTAINER_MIB = 1_536;
 /** The fewest rooms 400 sockets fill, at 64 a room (budgets.ts DEFAULT_SOCKET_CAPS). */
 const ROOMS = Math.ceil(400 / 64);
@@ -136,14 +147,14 @@ test("154 full sockets and 246 off, each at its caps, its member's share or the 
   const rooms = Array.from({ length: ROOMS }, () => structuredClone(room));
   const perRoom = (used() - r0) / ROOMS;
   assert.equal(rooms.length, ROOMS);
-  // A tick's release holds what it sends in the same process, at most RELEASE_MOST.
-  const total = process.memoryUsage().rss / MiB + (ROOMS * perRoom) / MiB + UPLOAD_PEAK_MIB + RELEASE_MOST / MiB;
+  // A tick's release holds what it sends in the same process, at most RELEASE_MOST. This is the server's share, the decoder's apart.
+  const server = process.memoryUsage().rss / MiB + (ROOMS * perRoom) / MiB + RELEASE_MOST / MiB;
   t.diagnostic(`held previews and rosters: ${(held / MiB).toFixed(1)} MiB, charged ${(charged / MiB).toFixed(1)} MiB`);
   t.diagnostic(`receivers' preview state: ${(receivers / MiB).toFixed(1)} MiB`);
   t.diagnostic(`a full room's state: ${(perRoom / MiB).toFixed(1)} MiB, ${ROOMS} rooms`);
-  t.diagnostic(`process ${(process.memoryUsage().rss / MiB).toFixed(0)} MiB, with ${ROOMS} full rooms, an upload's peak and a release's staging: ${total.toFixed(0)} MiB of ${CONTAINER_MIB}`);
+  t.diagnostic(`process ${(process.memoryUsage().rss / MiB).toFixed(0)} MiB, with ${ROOMS} full rooms and a release's staging: ${server.toFixed(0)} MiB, leaving ${(CONTAINER_MIB - server).toFixed(0)} of ${CONTAINER_MIB} for the decoder's ${DECODER_MIB}`);
   assert.ok(held <= charged, `held ${held} against ${charged} charged`);
-  assert.ok(total < CONTAINER_MIB, `${total} MiB`);
+  assert.ok(server + DECODER_MIB < CONTAINER_MIB, `the server's ${server} MiB leaves less than ${DECODER_MIB} MiB for the decoder`);
 });
 
 /**
