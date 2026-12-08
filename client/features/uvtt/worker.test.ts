@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import type { FromWorker, ToWorker } from "./messages.ts";
+import { MAX_MAP_UPLOAD_BYTES } from "./limits.ts";
 import { base64, pngHeader, uvttFile } from "./synthetic.ts";
 import { summaryLight } from "./summary.ts";
 
@@ -53,8 +54,9 @@ function interlacedPng(width: number, height: number, colourType: 2 | 6): Uint8A
   return bytes;
 }
 
-test("a map drawn again where the browser encodes no WebP keeps PNG when it may have transparency, else JPEG", async () => {
+test("a map drawn again where the browser encodes no WebP keeps PNG when it may have transparency and the PNG fits, else JPEG", async () => {
   const asked: string[] = [];
+  let pngBytes = 16;
   // Safari: asked for WebP, a canvas hands back a PNG.
   class SafariCanvas {
     getContext() {
@@ -62,7 +64,8 @@ test("a map drawn again where the browser encodes no WebP keeps PNG when it may 
     }
     convertToBlob({ type }: { type: string }): Promise<Blob> {
       asked.push(type);
-      return Promise.resolve(new Blob([new Uint8Array(16)], { type: type === "image/webp" ? "image/png" : type }));
+      const png = type === "image/webp" || type === "image/png";
+      return Promise.resolve(new Blob([new Uint8Array(png ? pngBytes : 16)], { type: png ? "image/png" : type }));
     }
   }
   const globals = globalThis as Record<string, unknown>;
@@ -71,8 +74,14 @@ test("a map drawn again where the browser encodes no WebP keeps PNG when it may 
   globals.createImageBitmap = () => Promise.resolve({ close() {} });
   try {
     // Each is interlaced and over its limit, so it is drawn again: RGBA at 60 MP over 55, RGB at 81 MP over 80.
-    for (const [colourType, side, expected] of [[6, { x: 80, y: 75 }, "image/png"], [2, { x: 90, y: 90 }, "image/jpeg"]] as const) {
+    // The RGBA map's PNG is the one Safari handed back for WebP, so no second encode. Over the upload limit, it gives way to JPEG.
+    for (const [colourType, side, png, expected, encodes] of [
+      [6, { x: 80, y: 75 }, 16, "image/png", ["image/webp"]],
+      [2, { x: 90, y: 90 }, 16, "image/jpeg", ["image/webp", "image/jpeg"]],
+      [6, { x: 80, y: 75 }, MAX_MAP_UPLOAD_BYTES + 1, "image/jpeg", ["image/webp", "image/jpeg"]],
+    ] as const) {
       asked.length = 0;
+      pngBytes = png;
       const raw = uvttFile({ size: side, ppg: 100, image: base64(interlacedPng(side.x * 100, side.y * 100, colourType)) });
       const read = await ask({ t: "read", file: new File([JSON.stringify(raw)], "map.dd2vtt"), device: "computer", target: "scene", options: { objects: true, portals: "window", feetPerCell: 5 } });
       assert.equal(read.t, "read", JSON.stringify(read));
@@ -80,7 +89,7 @@ test("a map drawn again where the browser encodes no WebP keeps PNG when it may 
       const image = await ask({ t: "image" });
       assert.equal(image.t, "image", JSON.stringify(image));
       if (image.t === "image") assert.equal(image.image.blob.type, expected);
-      assert.deepEqual(asked, ["image/webp", expected]);
+      assert.deepEqual(asked, encodes);
     }
   } finally {
     globals.OffscreenCanvas = prior.OffscreenCanvas;

@@ -1,7 +1,7 @@
 import { pixelsFit } from "#shared/imagePixels.ts";
 import { readImageHeader } from "#shared/imageHeader.ts";
 import type { ImageHeader } from "#shared/imagePixels.ts";
-import { mayHaveAlpha } from "../images/sizing.ts";
+import { encodeRedrawn, mayHaveAlpha } from "../images/sizing.ts";
 import type { ImportOptions, ImportPlan } from "./convert.ts";
 import { decodeImageBase64, planImage, sniffImage, type ImagePlan } from "./image.ts";
 import { fileSizeProblem, MAX_MAP_UPLOAD_BYTES, NOT_UVTT, RESIZE_QUALITY, type Device } from "./limits.ts";
@@ -122,8 +122,9 @@ async function read(file: File, device: Device, target: ReadTarget, options: Imp
  * The bytes to upload: the file's own image when it fits a map upload, or
  * the image drawn down to 8,192 px and encoded again. WebP where the
  * browser can encode it. Safari cannot encode WebP from a canvas and hands
- * back a PNG when asked to: there it is a PNG when the map may have
- * transparency, as the map upload keeps it (scenes/upload.ts), else a JPEG.
+ * back a PNG when asked to: there it is that PNG when the map may have
+ * transparency and the PNG fits the upload, as the map upload keeps it
+ * (scenes/upload.ts), else a JPEG (encodeRedrawn).
  */
 async function prepareImage(): Promise<PreparedImage> {
   if (!original) throw new Refusal("Choose the file again.");
@@ -146,9 +147,8 @@ async function prepareImage(): Promise<PreparedImage> {
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = "high";
     ctx.drawImage(bitmap, 0, 0, plan.width, plan.height);
-    let out = await canvas.convertToBlob({ type: "image/webp", quality: RESIZE_QUALITY });
-    if (out.type !== "image/webp") out = await canvas.convertToBlob({ type: mayHaveAlpha(header) ? "image/png" : "image/jpeg", quality: RESIZE_QUALITY });
-    if (out.size > MAX_MAP_UPLOAD_BYTES) throw new Refusal("The map image is still over 32 MB after resizing. Export it smaller.");
+    const out = await encodeRedrawn((type) => canvas.convertToBlob({ type, quality: RESIZE_QUALITY }), mayHaveAlpha(header), MAX_MAP_UPLOAD_BYTES);
+    if (!out) throw new Refusal("The map image is still over 32 MB after resizing. Export it smaller.");
     return { blob: out, width: plan.width, height: plan.height, resized: true };
   } finally {
     bitmap.close();
