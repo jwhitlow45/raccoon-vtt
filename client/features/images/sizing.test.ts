@@ -3,7 +3,18 @@ import { afterEach, describe, test } from "node:test";
 import { api } from "../../lib/api.ts";
 import { imageErrorMessage, isQuotaError } from "./errors.ts";
 import { PIXEL_LIMITS } from "#shared/imagePixels.ts";
-import { PASTED_MAP_REENCODE_BYTES, TOKEN_UPLOAD_MAX_PX, fitWithin, keepsReencoded, outputType, redrawsForPixels, reencodesPastedMap, smaller } from "./sizing.ts";
+import {
+  PASTED_MAP_REENCODE_BYTES,
+  TOKEN_UPLOAD_MAX_PX,
+  canRedrawMap,
+  encodeRedrawn,
+  fitWithin,
+  keepsReencoded,
+  outputType,
+  redrawsForPixels,
+  reencodesPastedMap,
+  smaller,
+} from "./sizing.ts";
 import { isThumbnailUrl } from "#shared/searchThumbnails.ts";
 import { checkImageFile, checkImageUrl, PickError } from "./upload.ts";
 
@@ -47,9 +58,8 @@ describe("downscale size math", () => {
 
 describe("a map the server would refuse for its pixels", () => {
   test("is drawn again when it is over its format's limit, and only then", () => {
-    assert.equal(redrawsForPixels({ format: "avif", width: 4000, height: 3000, coded: true }, "computer"), true);
-    assert.equal(redrawsForPixels({ format: "avif", width: 4000, height: 2000, coded: true }, "computer"), false);
-    assert.equal(redrawsForPixels({ format: "avif", width: 1000, height: 1000, coded: false }, "computer"), true);
+    assert.equal(redrawsForPixels({ format: "gif", width: 8000, height: 7000 }, "computer"), true);
+    assert.equal(redrawsForPixels({ format: "gif", width: 7000, height: 7000 }, "computer"), false);
     assert.equal(redrawsForPixels({ format: "png", width: 9000, height: 9000, progressive: true, channels: 4, bits: 8 }, "computer"), true);
     assert.equal(redrawsForPixels({ format: "png", width: 9000, height: 9000, progressive: false, channels: 4, bits: 16 }, "computer"), false);
     assert.equal(redrawsForPixels({ format: "jpeg", width: 8064, height: 6048, progressive: false, channels: 3, bits: 8 }, "computer"), false);
@@ -65,9 +75,50 @@ describe("a map the server would refuse for its pixels", () => {
   });
 
   test("a phone or an iPad draws again only within the iOS canvas limit, and a browser only within its own", () => {
-    assert.equal(redrawsForPixels({ format: "avif", width: 4000, height: 4000, coded: true }, "phone"), true);
-    assert.equal(redrawsForPixels({ format: "avif", width: 5000, height: 5000, coded: true }, "iPad"), false);
-    assert.equal(redrawsForPixels({ format: "gif", width: 40_000, height: 2000 }, "computer"), false);
+    assert.equal(canRedrawMap(4000, 4000, "phone"), true);
+    assert.equal(canRedrawMap(5000, 5000, "iPad"), false);
+    assert.equal(canRedrawMap(40_000, 2000, "computer"), false);
+    // Every limit under 100 MP is over the iOS canvas limit, so a phone draws no map again for its pixels.
+    const deep = { format: "png", width: 6000, height: 5000, progressive: true, channels: 4, bits: 16 } as const;
+    assert.equal(redrawsForPixels(deep, "computer"), true);
+    assert.equal(redrawsForPixels(deep, "phone"), false);
+  });
+});
+
+describe("an image drawn again for upload", () => {
+  /** A browser's encoder: `gives` maps a requested type to what comes back, Safari's PNG for WebP among them. */
+  function encoder(gives: Record<string, { type: string; size: number } | null>) {
+    const asked: string[] = [];
+    const encode = (type: string) => {
+      asked.push(type);
+      const out = gives[type];
+      return Promise.resolve(out ? new Blob([new Uint8Array(out.size)], { type: out.type }) : null);
+    };
+    return { asked, encode };
+  }
+
+  test("is WebP where the browser encodes it", async () => {
+    const { asked, encode } = encoder({ "image/webp": { type: "image/webp", size: 10 } });
+    assert.equal((await encodeRedrawn(encode, true, 100))?.type, "image/webp");
+    assert.deepEqual(asked, ["image/webp"]);
+  });
+
+  test("on Safari, the PNG it hands back when it may have transparency and fits, else JPEG", async () => {
+    const safari = { "image/webp": { type: "image/png", size: 50 }, "image/png": { type: "image/png", size: 50 }, "image/jpeg": { type: "image/jpeg", size: 20 } };
+    let e = encoder(safari);
+    assert.equal((await encodeRedrawn(e.encode, true, 100))?.type, "image/png");
+    assert.deepEqual(e.asked, ["image/webp"]);
+    e = encoder(safari);
+    assert.equal((await encodeRedrawn(e.encode, false, 100))?.type, "image/jpeg");
+    assert.deepEqual(e.asked, ["image/webp", "image/jpeg"]);
+  });
+
+  test("a PNG over the limit gives way to JPEG, and nothing within it gives null", async () => {
+    const e = encoder({ "image/webp": { type: "image/png", size: 500 }, "image/jpeg": { type: "image/jpeg", size: 60 } });
+    assert.equal((await encodeRedrawn(e.encode, true, 100))?.type, "image/jpeg");
+    assert.deepEqual(e.asked, ["image/webp", "image/jpeg"]);
+    assert.equal(await encodeRedrawn(encoder({ "image/webp": { type: "image/png", size: 500 }, "image/jpeg": { type: "image/jpeg", size: 200 } }).encode, true, 100), null);
+    assert.equal(await encodeRedrawn(encoder({}).encode, true, 100), null);
   });
 });
 

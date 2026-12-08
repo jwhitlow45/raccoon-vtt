@@ -16,17 +16,18 @@
  * transparency.
  *
  * A limit holds only where the header's size is the size the decoder
- * makes. libvips refuses an image whose decoded size differs from the
- * header's, but only after the decode, so the size that counts has to be
- * one the decode is held to: a JPEG's frame, a PNG's IHDR, a WebP's
- * canvas, a GIF's screen grown to its first frame, and each coded AVIF
- * item's `ispe`, which libheif checks before decoding. An AVIF item drawn
- * from other items is decoded at a size its own payload sets, so the
- * server decodes no such AVIF (shared/imageHeader.ts readAvifItems).
+ * makes, and for these four formats it is: a JPEG's frame, a PNG's IHDR, a
+ * WebP's canvas, and a GIF's screen grown to its first frame, each of
+ * which its decoder is held to. Under the limits, each decode runs in a
+ * process of its own, which the kernel ends before the server when the
+ * container runs out of memory (server/assets/decoder.ts). The server
+ * decodes no AVIF: its size is set by boxes that its decoder and a header
+ * check can read differently, so the app draws one again before it
+ * uploads (shared/imageHeader.ts isAvif).
  */
 
 /** The formats the server decodes, as their headers name them. */
-export type ImageFormat = "jpeg" | "png" | "webp" | "gif" | "avif";
+export type ImageFormat = "jpeg" | "png" | "webp" | "gif";
 
 /** What a header says that sets the limit. A fact the reader could not tell counts as its costliest value. */
 export type ImageHeader = {
@@ -39,8 +40,6 @@ export type ImageHeader = {
   channels?: number;
   /** Bits a sample: 8, or 16 for a deep PNG. */
   bits?: number;
-  /** An AVIF whose every image item is coded and states its size (readAvifItems), the only AVIF the server decodes. */
-  coded?: boolean;
 };
 
 /** One decode's peak, in MiB over the decoder process's idle size, that every limit keeps within. */
@@ -75,13 +74,6 @@ export const PIXEL_LIMITS = {
   webp: 100 * MP,
   /** The first frame is decoded whole, the only one a variant reads: 6.5 B/px. */
   gif: 50 * MP,
-  /**
-   * The AV1 decoder and the conversion to RGB hold several copies: 25 B/px
-   * at 8 bits, 39.5 B/px at 10 or 12 bits, alpha included. The decoder
-   * follows the depth the AV1 stream codes, which the header's own depth
-   * need not match, so every AVIF has the deeper stream's limit.
-   */
-  avif: 8 * MP,
 } as const;
 
 /** The most pixels an image with this header may have. */
@@ -101,8 +93,6 @@ export function pixelLimit(header: Omit<ImageHeader, "width" | "height">): numbe
       return L.webp;
     case "gif":
       return L.gif;
-    case "avif":
-      return header.coded === true ? L.avif : 0;
   }
 }
 

@@ -1400,10 +1400,10 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
     }
   });
 
-  test("imgmem-1. a map over its format's pixel limit is drawn again as a WebP before it uploads, at its own size, so it uploads", async () => {
-    // A 14.5 megapixel AVIF, over the 8 an AVIF may have (shared/imagePixels.ts), and far inside the 8,192 px the server keeps.
-    const file = path.join(work, "Big avif map.avif");
-    await sharp({ create: { width: 4400, height: 3300, channels: 3, background: { r: 60, g: 90, b: 70 } } }).avif({ effort: 0 }).toFile(file);
+  test("imgmem-1. an AVIF map, which the server does not read, is drawn again as a WebP before it uploads, at its own size, so it uploads", async () => {
+    // A 1.2 megapixel AVIF, far under every pixel limit and the 8,192 px the server keeps: an AVIF is drawn again whatever its size.
+    const file = path.join(work, "Small avif map.avif");
+    await sharp({ create: { width: 1200, height: 900, channels: 3, background: { r: 60, g: 90, b: 70 } } }).avif({ effort: 0 }).toFile(file);
     const sent: string[] = [];
     const onRequest = (r: { method(): string; url(): string; headers(): Record<string, string> }) => {
       if (r.method() === "PUT" && /\/assets\?kind=map/.test(r.url())) sent.push(r.headers()["content-type"] ?? "");
@@ -1416,7 +1416,7 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
       await dm.getByRole("button", { name: "Choose a map image" }).setInputFiles(file);
       await dm.getByRole("button", { name: "Upload and create" }).click();
       const scene = await waitFor("the new map scene", () => Object.values(dmSocket.state?.scenes ?? {}).find((s) => s?.map && !known.has(s.id)), 60_000);
-      assert.deepEqual([scene.map?.widthPx, scene.map?.heightPx], [4400, 3300]);
+      assert.deepEqual([scene.map?.widthPx, scene.map?.heightPx], [1200, 900]);
       assert.deepEqual(sent, ["image/webp"]);
     } finally {
       dm.off("request", onRequest);

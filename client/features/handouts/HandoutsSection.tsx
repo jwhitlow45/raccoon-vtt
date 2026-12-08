@@ -532,7 +532,7 @@ export function ShowHandoutForm(props: {
     try {
       checkImageFile(file);
       // A phone photo shrinks to a few hundred KB before it crosses the remote player's link (design 11.1).
-      const blob = await prepareImageUpload(file, HANDOUT_MAX_SIDE);
+      const blob = await prepareImageUpload(file, HANDOUT_MAX_SIDE, HANDOUT_MAX_BYTES);
       if (blob.size > HANDOUT_MAX_BYTES) throw new Error("That image is larger than 10 MB, even after shrinking it.");
       setStatus("Uploading…");
       const row = await api.uploadAsset(roomId, "handout", blob, {

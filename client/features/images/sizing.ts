@@ -71,18 +71,45 @@ export function mayHaveAlpha(header: ImageHeader | null): boolean {
 }
 
 /**
- * Whether a map is drawn again before it uploads because the server would
- * refuse its pixels in its format (shared/imagePixels.ts), such as a large
- * AVIF or an interlaced PNG: drawn at its own size, or the server's 8,192
- * px if smaller, as a WebP, whose limit any such size is within. A map
- * this device cannot draw goes up as it is, and the server's refusal says
- * what to do: a phone or an iPad draws no canvas past PHONE_CANVAS_PIXELS,
- * and no browser past MAX_SOURCE_PIXELS.
+ * Whether this device can draw a map of this size again, at its own size
+ * or the server's 8,192 px if smaller: a phone or an iPad draws no canvas
+ * past PHONE_CANVAS_PIXELS, and no browser past MAX_SOURCE_PIXELS.
  */
-export function redrawsForPixels(header: ImageHeader | null, device: Device): boolean {
-  if (!header || pixelsFit(header)) return false;
-  const { width, height } = header;
-  if (width > MAX_SOURCE_SIDE || height > MAX_SOURCE_SIDE || width * height > MAX_SOURCE_PIXELS) return false;
+export function canRedrawMap(width: number, height: number, device: Device): boolean {
+  if (!(width > 0) || !(height > 0) || width > MAX_SOURCE_SIDE || height > MAX_SOURCE_SIDE || width * height > MAX_SOURCE_PIXELS) return false;
   const target = fitWithin(width, height, MAX_MAP_SIDE) ?? { width, height };
   return device === "computer" || (width * height <= PHONE_CANVAS_PIXELS && target.width * target.height <= PHONE_CANVAS_PIXELS);
+}
+
+/**
+ * Whether a map is drawn again before it uploads because the server would
+ * refuse its pixels in its format (shared/imagePixels.ts), such as a large
+ * interlaced PNG or progressive JPEG: drawn at its own size, or the
+ * server's 8,192 px if smaller, as a WebP, whose limit any such size is
+ * within. A map this device cannot draw goes up as it is, and the server's
+ * refusal says what to do. An AVIF is always drawn again, apart from this
+ * (scenes/upload.ts).
+ */
+export function redrawsForPixels(header: ImageHeader | null, device: Device): boolean {
+  return header !== null && !pixelsFit(header) && canRedrawMap(header.width, header.height, device);
+}
+
+/**
+ * Encodes an image drawn again for upload, given a way to encode the
+ * canvas as a type: WebP where the browser can, which keeps alpha. Safari
+ * hands back PNG when asked for WebP. That PNG is kept when the image may
+ * have transparency and it is within `maxBytes`, and otherwise JPEG is
+ * tried, which loses the alpha but keeps the upload. Null when nothing
+ * came out within `maxBytes`.
+ */
+export async function encodeRedrawn(encode: (type: string) => Promise<Blob | null>, alpha: boolean, maxBytes: number): Promise<Blob | null> {
+  const fits = (blob: Blob | null, type: string): boolean => blob !== null && blob.type === type && blob.size > 0 && blob.size <= maxBytes;
+  const first = await encode("image/webp");
+  if (fits(first, "image/webp")) return first;
+  if (alpha) {
+    const png = first?.type === "image/png" ? first : await encode("image/png");
+    if (fits(png, "image/png")) return png;
+  }
+  const jpeg = await encode("image/jpeg");
+  return fits(jpeg, "image/jpeg") ? jpeg : null;
 }

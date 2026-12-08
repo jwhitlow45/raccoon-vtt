@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
-import { MapTooLarge, uploadErrorText, uploadMap } from "./upload.ts";
+import { AvifNotConverted, MapTooLarge, uploadErrorText, uploadMap } from "./upload.ts";
 import { ApiError } from "../../lib/api.ts";
 
 const realFetch = globalThis.fetch;
@@ -69,5 +69,65 @@ describe("map upload", () => {
     assert.match(uploadErrorText(new ApiError(415, "x", "unsupported_type", null)), /not an image/);
     assert.match(uploadErrorText(new ApiError(413, "x", "too_large", null)), /32 MB/);
     assert.equal(uploadErrorText(new ApiError(403, "You do not have access to that.", undefined, null)), "You do not have access to that.");
+  });
+});
+
+describe("an AVIF map, which the server does not read", () => {
+  const globals = globalThis as Record<string, unknown>;
+  const prior = { createImageBitmap: globals.createImageBitmap, document: globals.document };
+  afterEach(() => {
+    globals.createImageBitmap = prior.createImageBitmap;
+    globals.document = prior.document;
+  });
+
+  /** The first bytes of an AVIF: its ftyp box, all the upload reads before it draws the map. */
+  const avifFile = () =>
+    new File([new Uint8Array([0, 0, 0, 0x18, ...new TextEncoder().encode("ftypavif"), 0, 0, 0, 0, ...new TextEncoder().encode("mif1miaf"), 0, 0, 0, 8, ...new TextEncoder().encode("mdat")])], "small.avif", { type: "image/avif" });
+
+  /** A browser that decodes the map at this size and encodes a canvas as asked, recording what it drew. */
+  function browser(width: number, height: number) {
+    const drawn: Array<{ width: number; height: number; type: string }> = [];
+    globals.createImageBitmap = () => Promise.resolve({ width, height, close() {} });
+    globals.document = {
+      createElement: () => {
+        const canvas = {
+          width: 0,
+          height: 0,
+          getContext: () => ({ drawImage() {}, imageSmoothingQuality: "low" }),
+          toBlob(done: (blob: Blob | null) => void, type: string) {
+            drawn.push({ width: canvas.width, height: canvas.height, type });
+            done(new Blob([new Uint8Array(64)], { type }));
+          },
+        };
+        return canvas;
+      },
+    };
+    return drawn;
+  }
+
+  test("is drawn again at its own size and goes up as WebP, though it is far under every pixel limit", async () => {
+    const drawn = browser(1200, 800);
+    let sent: Blob | undefined;
+    globalThis.fetch = (async (_url: string, init: RequestInit) => {
+      sent = init.body as Blob;
+      return new Response(JSON.stringify({ id: "a3", kind: "map", width: 1200, height: 800, variants: ["full"] }), { status: 200, headers: { "content-type": "application/json" } });
+    }) as typeof fetch;
+    await uploadMap("ROOM1234", avifFile());
+    assert.deepEqual(drawn, [{ width: 1200, height: 800, type: "image/webp" }]);
+    assert.equal(sent?.type, "image/webp");
+  });
+
+  test("one this browser cannot draw again is refused before a byte goes up, with words that say what to do", async () => {
+    globals.createImageBitmap = () => Promise.reject(new Error("cannot decode"));
+    let calls = 0;
+    globalThis.fetch = (async () => {
+      calls++;
+      return new Response("{}", { status: 200 });
+    }) as typeof fetch;
+    const err = await uploadMap("ROOM1234", avifFile()).catch((e: unknown) => e);
+    assert.ok(err instanceof AvifNotConverted);
+    assert.equal(uploadErrorText(err), "This browser could not convert that AVIF for upload. Save it as a JPEG, PNG or WebP and try again.");
+    assert.equal(uploadErrorText(new ApiError(415, "x", "unsupported_avif", null)), uploadErrorText(err));
+    assert.equal(calls, 0);
   });
 });

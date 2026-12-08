@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { avifWithItems, box, ftyp, gridPayload, infe, meta, type TestItem } from "./avifItems.testutil.ts";
-import { readAvifItems, readImageHeader } from "./imageHeader.ts";
+import { isAvif, readImageHeader } from "./imageHeader.ts";
 import { PIXEL_LIMITS, pixelLimit, pixelsFit } from "./imagePixels.ts";
 
 /** The header reader on hand-made bytes: what libvips agrees with is checked against it in server/assets/pixels.test.ts. */
@@ -55,63 +54,25 @@ describe("readImageHeader", () => {
   });
 });
 
-describe("readAvifItems", () => {
-  const coded: TestItem[] = [{ id: 1, type: "av01", size: [2000, 1500] }];
-  const withAlpha: TestItem[] = [...coded, { id: 2, type: "av01", size: [2000, 1500], alphaOf: 1 }];
+describe("isAvif", () => {
+  /** An ftyp box with this major brand and these compatible ones, then an empty mdat. */
+  const ftyp = (major: string, ...compatible: string[]) => {
+    const brands = [major, "\0\0\0\0", ...compatible].join("");
+    const size = 8 + brands.length;
+    return new Uint8Array([0, 0, 0, size, ...new TextEncoder().encode(`ftyp${brands}`), 0, 0, 0, 8, ...new TextEncoder().encode("mdat")]);
+  };
 
-  test("coded items, with alpha, Exif and XMP, are read, and priced by the largest", () => {
-    assert.deepEqual(readAvifItems(avifWithItems(coded)), { coded: true, width: 2000, height: 1500 });
-    assert.deepEqual(readAvifItems(avifWithItems(withAlpha)), { coded: true, width: 2000, height: 1500 });
-    const metadata: TestItem[] = [...coded, { id: 2, type: "Exif" }, { id: 3, type: "mime" }];
-    assert.deepEqual(readAvifItems(avifWithItems(metadata)), { coded: true, width: 2000, height: 1500 });
-    const largerAlpha: TestItem[] = [coded[0]!, { id: 2, type: "av01", size: [4000, 3000], alphaOf: 1 }];
-    assert.deepEqual(readAvifItems(avifWithItems(largerAlpha)), { coded: true, width: 4000, height: 3000 });
-    const header = readImageHeader(avifWithItems(coded));
-    assert.deepEqual(header, { format: "avif", width: 2000, height: 1500, coded: true });
-    assert.equal(pixelsFit(header!), true);
+  test("an AVIF or an AVIF sequence, by its brand or a compatible one, is one; a HEIC, an MP4 or a PNG is not", () => {
+    assert.equal(isAvif(ftyp("avif", "mif1", "miaf")), true);
+    assert.equal(isAvif(ftyp("avis", "msf1")), true);
+    assert.equal(isAvif(ftyp("mif1", "avif")), true);
+    assert.equal(isAvif(ftyp("heic", "mif1")), false);
+    assert.equal(isAvif(ftyp("isom", "mp41")), false);
+    assert.equal(isAvif(pngWith(6, ["IDAT", 4])), false);
+    assert.equal(isAvif(ftyp("avif").subarray(0, 12)), false);
   });
 
-  test("a grid or an overlay whose ispe says 1000 by 1000 over a 16,384 px canvas is not coded, and fits no limit", () => {
-    const tile: TestItem = { id: 2, type: "av01", size: [1024, 1024] };
-    for (const type of ["grid", "iovl"]) {
-      const bytes = avifWithItems([{ id: 1, type, size: [1000, 1000], from: Array<number>(256).fill(2) }, tile], gridPayload(16, 16, 16_384, 16_384));
-      assert.deepEqual(readAvifItems(bytes), { coded: false, width: 1024, height: 1024 }, type);
-      assert.equal(pixelsFit(readImageHeader(bytes)!), false, type);
-    }
-  });
-
-  test("an alpha drawn from other items, or any other derived or unknown item, is not coded", () => {
-    const alphaGrid: TestItem[] = [coded[0]!, { id: 2, type: "grid", size: [2000, 1500], from: [3, 3], alphaOf: 1 }, { id: 3, type: "av01", size: [1000, 1500] }];
-    assert.equal(readAvifItems(avifWithItems(alphaGrid))?.coded, false);
-    for (const type of ["iden", "tmap", "unci", "hvc1", "uri "]) {
-      assert.equal(readAvifItems(avifWithItems([...coded, { id: 2, type, size: [10, 10] }]))?.coded, false, type);
-    }
-    assert.equal(readAvifItems(avifWithItems([{ id: 1, type: "av01" }]))?.coded, false, "no ispe");
-    assert.equal(readAvifItems(avifWithItems([{ id: 1, type: "Exif" }]))?.coded, false, "no image");
-  });
-
-  test("a meta box not read whole, or not read in full, is null", () => {
-    const whole = avifWithItems(withAlpha);
-    const metaEnd = ftyp().length + meta(withAlpha).length;
-    for (const cut of [ftyp().length + 4, ftyp().length + 40, metaEnd - 1]) {
-      assert.equal(readAvifItems(whole.subarray(0, cut)), null, `cut at ${cut}`);
-      assert.equal(readImageHeader(whole.subarray(0, cut)), null, `cut at ${cut}`);
-    }
-    assert.notEqual(readAvifItems(whole.subarray(0, metaEnd)), null);
-    // An mdat before the meta box, larger than the bytes read.
-    const late = Uint8Array.from([...ftyp(), 0, 0x30, 0, 0, ...new TextEncoder().encode("mdat"), ...new Uint8Array(64), ...meta(coded)]);
-    assert.equal(readAvifItems(late), null);
-    // Entries that do not say their type, or fewer than the count says.
-    assert.equal(readAvifItems(Uint8Array.from([...ftyp(), ...meta(coded, [infe(1, "av01", 1)])])), null);
-    const short = Uint8Array.from([...ftyp(), ...meta(coded)]);
-    const iinf = Buffer.from(short).indexOf("iinf");
-    short[iinf + 9] = 2;
-    assert.equal(readAvifItems(short), null);
-    // Another brand, and a box whose size runs past its parent's.
-    assert.equal(readAvifItems(Uint8Array.from([...ftyp("heic"), ...meta(coded)])), null);
-    const broken = Uint8Array.from([...ftyp(), ...meta(coded)]);
-    broken[ftyp().length + 12 + 3] = 0xff;
-    assert.equal(readAvifItems(broken), null);
-    assert.equal(readAvifItems(box("ftyp")), null);
+  test("the header reader gives no header for an AVIF, which is drawn again whatever its size", () => {
+    assert.equal(readImageHeader(ftyp("avif", "mif1")), null);
   });
 });

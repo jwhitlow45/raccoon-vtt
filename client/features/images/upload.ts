@@ -1,6 +1,8 @@
+import { isAvif } from "#shared/imageHeader.ts";
 import { api, type AssetRow, type RetryOptions } from "../../lib/api.ts";
+import { AVIF_NOT_CONVERTED_MESSAGE } from "./errors.ts";
 import { honorsImageOrientation } from "./orientation.ts";
-import { TOKEN_UPLOAD_MAX_BYTES, TOKEN_UPLOAD_MAX_PX, fitWithin, outputType, smaller } from "./sizing.ts";
+import { TOKEN_UPLOAD_MAX_BYTES, TOKEN_UPLOAD_MAX_PX, encodeRedrawn, fitWithin, outputType, smaller } from "./sizing.ts";
 
 /**
  * Getting a token image to the server (design section 11.1). A phone photo
@@ -22,23 +24,33 @@ function encode(canvas: HTMLCanvasElement, type: string): Promise<Blob | null> {
   return new Promise((resolve) => canvas.toBlob(resolve, type, 0.9));
 }
 
+/** Enough of a file for its `ftyp` box, which says whether it is an AVIF. */
+const BRAND_BYTES = 1024;
+
 /**
  * The bytes to upload: a copy drawn down to `maxPx` on the long side when
  * the browser keeps phone photos upright while drawing them, otherwise the
  * original, which the server's `autoOrient()` turns the right way up.
  * Token images and handouts both come through here.
+ *
+ * An AVIF is always drawn again, at any size and in any browser that can
+ * decode it, since the server reads none, and never goes up as it is. One
+ * the browser cannot draw again within `maxBytes` is refused here, with
+ * words that say to save it in another format.
  */
-export async function prepareImageUpload(file: Blob, maxPx: number): Promise<Blob> {
-  if (!(await honorsImageOrientation())) return file;
+export async function prepareImageUpload(file: Blob, maxPx: number, maxBytes: number): Promise<Blob> {
+  const avif = isAvif(new Uint8Array(await file.slice(0, BRAND_BYTES).arrayBuffer()));
+  if (!avif && !(await honorsImageOrientation())) return file;
   let bitmap: ImageBitmap;
   try {
     bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
   } catch {
-    // A format the browser cannot decode (HEIC on some browsers): the server decides.
+    // A format the browser cannot decode (HEIC on some browsers): the server decides, but it reads no AVIF.
+    if (avif) throw new PickError(AVIF_NOT_CONVERTED_MESSAGE);
     return file;
   }
   try {
-    const size = fitWithin(bitmap.width, bitmap.height, maxPx);
+    const size = fitWithin(bitmap.width, bitmap.height, maxPx) ?? (avif ? { width: bitmap.width, height: bitmap.height } : null);
     if (!size) return file;
     const canvas = document.createElement("canvas");
     canvas.width = size.width;
@@ -48,11 +60,15 @@ export async function prepareImageUpload(file: Blob, maxPx: number): Promise<Blo
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = "high";
     ctx.drawImage(bitmap, 0, 0, size.width, size.height);
-    const encoded = await encode(canvas, outputType(file.type));
+    const encoded = avif ? await encodeRedrawn((type) => encode(canvas, type), true, maxBytes) : await encode(canvas, outputType(file.type));
     // Free the canvas's pixels now rather than at the next collection: a
     // phone may be holding a decoded 12 MP photo as well.
     canvas.width = 0;
     canvas.height = 0;
+    if (avif) {
+      if (!encoded) throw new PickError(AVIF_NOT_CONVERTED_MESSAGE);
+      return encoded;
+    }
     return smaller(file, encoded);
   } finally {
     bitmap.close();
@@ -61,7 +77,7 @@ export async function prepareImageUpload(file: Blob, maxPx: number): Promise<Blo
 
 export async function uploadTokenImage(roomId: string, file: Blob, options: RetryOptions = {}): Promise<AssetRow> {
   checkImageFile(file);
-  const prepared = await prepareImageUpload(file, TOKEN_UPLOAD_MAX_PX);
+  const prepared = await prepareImageUpload(file, TOKEN_UPLOAD_MAX_PX, TOKEN_UPLOAD_MAX_BYTES);
   if (prepared.size > TOKEN_UPLOAD_MAX_BYTES) throw new PickError("That image is too large. Token images can be up to 10 MB.");
   return api.uploadAsset(roomId, "token", prepared, options);
 }

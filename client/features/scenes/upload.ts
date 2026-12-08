@@ -1,7 +1,7 @@
-import { HEADER_BYTES, readImageHeader } from "#shared/imageHeader.ts";
+import { HEADER_BYTES, isAvif, readImageHeader } from "#shared/imageHeader.ts";
 import { api, ApiError, type AssetRow } from "../../lib/api.ts";
-import { imageSizeMessage } from "../images/errors.ts";
-import { fitWithin, keepsReencoded, mayHaveAlpha, redrawsForPixels, reencodesPastedMap } from "../images/sizing.ts";
+import { AVIF_NOT_CONVERTED_MESSAGE, imageSizeMessage } from "../images/errors.ts";
+import { canRedrawMap, encodeRedrawn, fitWithin, keepsReencoded, mayHaveAlpha, redrawsForPixels, reencodesPastedMap } from "../images/sizing.ts";
 import { MAX_MAP_SIDE, MAX_MAP_UPLOAD_BYTES, RESIZE_QUALITY, thisDevice } from "../uvtt/limits.ts";
 import type { MapAsset } from "./create.ts";
 
@@ -9,6 +9,13 @@ import type { MapAsset } from "./create.ts";
 export class MapTooLarge extends Error {
   constructor() {
     super("That image is too large. Maps can be up to 32 MB.");
+  }
+}
+
+/** An AVIF map this device could not draw again, which the server needs, since it reads no AVIF. */
+export class AvifNotConverted extends Error {
+  constructor() {
+    super(AVIF_NOT_CONVERTED_MESSAGE);
   }
 }
 
@@ -50,38 +57,46 @@ function encodeCanvas(canvas: HTMLCanvasElement, type: string): Promise<Blob | n
 }
 
 /**
- * A map the server would refuse for its pixels in its format, such as a
- * large AVIF, a large progressive JPEG or an interlaced PNG
- * (shared/imagePixels.ts), drawn again before it uploads (redrawsForPixels)
- * as a WebP at its own size, or the server's full size if that is smaller,
- * so a map the browser can decode always goes up. Safari encodes no WebP:
- * there it is a PNG when the map may have transparency, else a JPEG. A map
- * the browser cannot decode, or that comes out over the upload limit, goes
- * up as it is, and the server's answer says what to do.
+ * A map drawn again before it uploads, at its own size, or the server's
+ * full size if that is smaller: every AVIF, which the server does not
+ * read, and a map the server would refuse for its pixels in its format,
+ * such as a large progressive JPEG or interlaced PNG (shared/imagePixels.ts,
+ * redrawsForPixels). It is a WebP where the browser can encode one, and on
+ * Safari a PNG when it may have transparency and fits the upload limit,
+ * else a JPEG (encodeRedrawn). Any other map the browser cannot decode or
+ * fit goes up as it is, and the server's answer says what to do. An AVIF
+ * this device cannot draw again is refused here instead, as the server
+ * would refuse it.
  */
 async function fitPixels(file: Blob): Promise<Blob> {
-  const header = readImageHeader(new Uint8Array(await file.slice(0, HEADER_BYTES).arrayBuffer()));
-  if (!header || !redrawsForPixels(header, thisDevice())) return file;
+  const head = new Uint8Array(await file.slice(0, HEADER_BYTES).arrayBuffer());
+  const avif = isAvif(head);
+  const header = avif ? null : readImageHeader(head);
+  if (!avif && !redrawsForPixels(header, thisDevice())) return file;
+  const keep = (): Blob => {
+    if (avif) throw new AvifNotConverted();
+    return file;
+  };
   let bitmap: ImageBitmap;
   try {
     bitmap = await createImageBitmap(file);
   } catch {
-    return file;
+    return keep();
   }
   try {
+    if (avif && !canRedrawMap(bitmap.width, bitmap.height, thisDevice())) return keep();
     const size = fitWithin(bitmap.width, bitmap.height, MAX_MAP_SIDE) ?? { width: bitmap.width, height: bitmap.height };
     const canvas = document.createElement("canvas");
     canvas.width = size.width;
     canvas.height = size.height;
     const ctx = canvas.getContext("2d");
-    if (!ctx) return file;
+    if (!ctx) return keep();
     ctx.imageSmoothingQuality = "high";
     ctx.drawImage(bitmap, 0, 0, size.width, size.height);
-    let encoded = await encodeCanvas(canvas, "image/webp");
-    if (encoded?.type !== "image/webp") encoded = await encodeCanvas(canvas, mayHaveAlpha(header) ? "image/png" : "image/jpeg");
+    const encoded = await encodeRedrawn((type) => encodeCanvas(canvas, type), avif || mayHaveAlpha(header), MAX_MAP_UPLOAD_BYTES);
     canvas.width = 0;
     canvas.height = 0;
-    return encoded && encoded.size > 0 && encoded.size <= MAX_MAP_UPLOAD_BYTES ? encoded : file;
+    return encoded ?? keep();
   } finally {
     bitmap.close();
   }
@@ -113,9 +128,10 @@ export async function uploadMap(
 }
 
 export function uploadErrorText(err: unknown): string {
-  if (err instanceof MapTooLarge) return err.message;
+  if (err instanceof MapTooLarge || err instanceof AvifNotConverted) return err.message;
   if (err instanceof ApiError) {
     if (err.code === "image_size") return imageSizeMessage(err.detail);
+    if (err.code === "unsupported_avif") return AVIF_NOT_CONVERTED_MESSAGE;
     if (err.status === 415) return "That file is not an image the server accepts. Use JPEG, PNG, WebP, GIF or AVIF.";
     if (err.status === 413) return "That image is too large. Maps can be up to 32 MB.";
     if (err.status === 422) return "That image could not be read. It may be damaged.";

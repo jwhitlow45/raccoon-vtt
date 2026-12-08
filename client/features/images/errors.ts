@@ -15,6 +15,9 @@ import { ApiError, type ApiErrorCodeOrNetwork } from "../../lib/api.ts";
 
 const OTHER_WAYS = "You can still pick an icon, upload, paste or use an image link.";
 
+/** An AVIF picked on this device that its browser could not draw again for upload, which the server needs, since it reads no AVIF. */
+export const AVIF_NOT_CONVERTED_MESSAGE = "This browser could not convert that AVIF for upload. Save it as a JPEG, PNG or WebP and try again.";
+
 /**
  * An AVIF the server fetched from a link or an image search
  * (`unsupported_avif`). The server reads no AVIF, and the app draws one
@@ -51,7 +54,7 @@ const MESSAGES: Partial<Record<ApiErrorCodeOrNetwork, string>> = {
   state_unknown: "The room's images can't be checked right now.",
 };
 
-const FORMAT_NAMES: Readonly<Record<string, string>> = { jpeg: "JPEG", png: "PNG", webp: "WebP", gif: "GIF", avif: "AVIF" };
+const FORMAT_NAMES: Readonly<Record<string, string>> = { jpeg: "JPEG", png: "PNG", webp: "WebP", gif: "GIF" };
 
 /**
  * The words for an image over its format's pixel limit (`image_size`,
