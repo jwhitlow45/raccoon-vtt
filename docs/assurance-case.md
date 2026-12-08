@@ -38,9 +38,8 @@ the code meets each one, and section 10 of the design has the detail.
 6. **Uploaded and imported files are treated as hostile.** Images are
    checked by their contents, decoded only by a short list of image
    loaders, re-encoded and stripped of metadata. Each format has its own
-   pixel limit, read from the header before anything decodes, an AVIF is
-   decoded only when each of its images is coded rather than drawn from
-   other images, and every
+   pixel limit, read from the header before anything decodes. The server
+   decodes no AVIF, which the app converts on the device first, and every
    decode runs in a child process of its own, which the server ends at a
    time limit and the kernel ends before the server when memory runs out. An animated map's video,
    where the server's owner allows them, is never re-encoded. The server
