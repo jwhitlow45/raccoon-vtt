@@ -257,6 +257,35 @@ describe("pixelLimit", () => {
   });
 });
 
+/** A PNG with a tRNS chunk put in before its first IDAT, as an encoder writes one for a single transparent colour. */
+async function withTrns(png: Buffer, trns: Buffer): Promise<Buffer> {
+  const idat = png.indexOf("IDAT") - 4;
+  return Buffer.concat([png.subarray(0, idat), pngChunk("tRNS", trns), png.subarray(idat)]);
+}
+
+/**
+ * A 16 by 16 sequential (SOF0) JPEG of three flat components, its scans
+ * one for all components, or one for each. Each block is coded as a DC of
+ * zero and an end of block, one bit each, by tables of one code apiece.
+ */
+function sequentialJpeg(scans: "one" | "each"): Buffer {
+  const segment = (marker: number, body: number[]) => [0xff, marker, (body.length + 2) >> 8, (body.length + 2) & 0xff, ...body];
+  const table = (classAndId: number) => [classAndId, 1, ...new Array<number>(15).fill(0), 0];
+  const scan = (components: number[]) => [
+    ...segment(0xda, [components.length, ...components.flatMap((id) => [id, 0x00]), 0, 63, 0]),
+    // Four blocks a component, two bits each.
+    ...new Array<number>(components.length).fill(0),
+  ];
+  return Buffer.from([
+    0xff, 0xd8,
+    ...segment(0xdb, [0, ...new Array<number>(64).fill(1)]),
+    ...segment(0xc0, [8, 0, 16, 0, 16, 3, 1, 0x11, 0, 2, 0x11, 0, 3, 0x11, 0]),
+    ...segment(0xc4, [...table(0x00), ...table(0x10)]),
+    ...(scans === "one" ? scan([1, 2, 3]) : [...scan([1]), ...scan([2]), ...scan([3])]),
+    0xff, 0xd9,
+  ]);
+}
+
 describe("the client's header reader (shared/imageHeader.ts) against the server's", () => {
   const rgba = () => sharp({ create: { width: 48, height: 32, channels: 4, background: { r: 10, g: 200, b: 30, alpha: 0.5 } } });
   const twoFrames = () => sharp({ create: { width: 48, height: 64, channels: 4, background: { r: 10, g: 200, b: 30, alpha: 0.5 }, pageHeight: 32 } });
@@ -273,6 +302,10 @@ describe("the client's header reader (shared/imageHeader.ts) against the server'
     ["interlaced 16-bit RGBA PNG", "png", () => rgba().toColourspace("rgb16").png({ progressive: true }).toBuffer()],
     ["interlaced palette PNG", "png", () => solid(48, 32).png({ progressive: true, palette: true }).toBuffer()],
     ["interlaced palette PNG with transparency", "png", () => rgba().png({ progressive: true, palette: true }).toBuffer()],
+    ["interlaced RGB PNG with tRNS", "png", async () => withTrns(await solid(48, 32).png({ progressive: true }).toBuffer(), Buffer.alloc(6))],
+    ["interlaced grey PNG with tRNS", "png", async () => withTrns(await solid(48, 32).toColourspace("b-w").png({ progressive: true }).toBuffer(), Buffer.alloc(2))],
+    ["sequential JPEG in one scan", "jpg", async () => sequentialJpeg("one")],
+    ["sequential JPEG with a scan for each component", "jpg", async () => sequentialJpeg("each")],
     ["lossy WebP", "webp", () => solid(48, 32).webp().toBuffer()],
     ["lossless WebP", "webp", () => solid(48, 32).webp({ lossless: true }).toBuffer()],
     ["WebP with alpha", "webp", () => rgba().webp().toBuffer()],
@@ -294,8 +327,8 @@ describe("the client's header reader (shared/imageHeader.ts) against the server'
       assert.ok(server && client, `${JSON.stringify(server)} ${JSON.stringify(client)}`);
       assert.deepEqual([client.format, client.width, client.height], [server.format, server.width, server.height]);
       assert.ok(pixelLimit(client) <= pixelLimit(server), `${pixelLimit(client)} over ${pixelLimit(server)}`);
-      // The client may be stricter only where its header says less: never for a JPEG or a PNG, whose facts it reads in full.
-      if (ext === "jpg" || ext === "png") assert.equal(pixelLimit(client), pixelLimit(server));
+      // The client is stricter only where the bytes it reads end before a fact. Every sample's facts lie within them.
+      assert.equal(pixelLimit(client), pixelLimit(server));
     });
   }
 });

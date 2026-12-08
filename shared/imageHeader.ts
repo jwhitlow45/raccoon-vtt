@@ -31,19 +31,27 @@ function ascii(b: Uint8Array, i: number, text: string): boolean {
 }
 
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
-/** Channels each PNG colour type decodes to: grey, RGB, palette (RGB, or RGBA with tRNS), grey with alpha, RGBA. */
+/** Channels each PNG colour type decodes to: grey, RGB, palette (RGB), grey with alpha, RGBA. */
 const PNG_CHANNELS: Record<number, number> = { 0: 1, 2: 3, 3: 3, 4: 2, 6: 4 };
 
+/**
+ * A grey, RGB or palette PNG with a tRNS chunk decodes with an alpha
+ * channel, as libvips reads it: grey to 2 channels, RGB and palette to 4.
+ * tRNS comes before the first IDAT, so channels are known once the chunks
+ * up to it are read, and left out when the bytes end first.
+ */
 function png(b: Uint8Array): ImageHeader | null {
   if (b.length < 33 || !PNG_SIGNATURE.every((v, i) => b[i] === v) || !ascii(b, 12, "IHDR")) return null;
   const colourType = b[25]!;
-  let channels = PNG_CHANNELS[colourType];
-  // A palette with transparency decodes to RGBA. tRNS comes before the first IDAT.
-  for (let at = 33; colourType === 3 && at + 8 <= b.length; at += 12 + u32be(b, at)) {
-    if (ascii(b, at + 4, "IDAT")) break;
-    if (ascii(b, at + 4, "tRNS")) channels = 4;
+  let channels: number | undefined;
+  for (let at = 33; at + 8 <= b.length; at += 12 + u32be(b, at)) {
+    if (ascii(b, at + 4, "IDAT")) {
+      channels ??= PNG_CHANNELS[colourType];
+      break;
+    }
+    if (ascii(b, at + 4, "tRNS")) channels = colourType === 0 ? 2 : colourType === 2 || colourType === 3 ? 4 : PNG_CHANNELS[colourType];
   }
-  return { format: "png", width: u32be(b, 16), height: u32be(b, 20), progressive: b[28] === 1, channels, bits: b[24] === 16 ? 16 : 8 };
+  return { format: "png", width: u32be(b, 16), height: u32be(b, 20), progressive: b[28] === 1, ...(channels === undefined ? {} : { channels }), bits: b[24] === 16 ? 16 : 8 };
 }
 
 function webp(b: Uint8Array): ImageHeader | null {
@@ -65,17 +73,30 @@ function isFrame(marker: number): boolean {
 /** Progressive frames: C2, C6, CA and CE. */
 const PROGRESSIVE = new Set([0xc2, 0xc6, 0xca, 0xce]);
 
+/**
+ * A JPEG's frame header, and whether its decoder holds the whole image.
+ * libvips counts a JPEG as progressive when it has more than one scan,
+ * which a sequential frame has when its first scan (SOS) carries fewer
+ * components than the frame: such a file decodes at a progressive one's
+ * cost. For a sequential frame that fact waits for the first scan, and is
+ * left out when the bytes end first.
+ */
 function jpeg(b: Uint8Array): ImageHeader | null {
   if (b.length < 4 || b[0] !== 0xff || b[1] !== 0xd8 || b[2] !== 0xff) return null;
+  let frame: ImageHeader | null = null;
   let i = 2;
   while (i + 9 < b.length) {
-    if (b[i] !== 0xff) return null;
+    if (b[i] !== 0xff) break;
     const marker = b[i + 1]!;
     if (marker === 0xff) {
       i += 1;
       continue;
     }
-    if (isFrame(marker)) return { format: "jpeg", width: u16be(b, i + 7), height: u16be(b, i + 5), progressive: PROGRESSIVE.has(marker), channels: b[i + 9], bits: 8 };
+    if (!frame && isFrame(marker)) {
+      frame = { format: "jpeg", width: u16be(b, i + 7), height: u16be(b, i + 5), channels: b[i + 9], bits: 8 };
+      if (PROGRESSIVE.has(marker)) return { ...frame, progressive: true };
+    }
+    if (marker === 0xda) return frame ? { ...frame, progressive: b[i + 4]! < frame.channels! } : null;
     if (marker === 0xd8 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) {
       i += 2;
       continue;
@@ -83,7 +104,7 @@ function jpeg(b: Uint8Array): ImageHeader | null {
     // Every other segment says its own length, which counts its two length bytes.
     i += 2 + u16be(b, i + 2);
   }
-  return null;
+  return frame;
 }
 
 function gif(b: Uint8Array): ImageHeader | null {
