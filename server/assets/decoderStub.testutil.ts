@@ -1,0 +1,23 @@
+import type { DecoderMessage, DecoderRequest } from "./decoder.ts";
+
+/**
+ * A stand-in for the decoder's child (decoder.test.ts) that does what its
+ * job's `src` names: dies at once, exits, loops until it is ended, answers
+ * with its own environment's names, or answers with the `src` itself.
+ */
+const send = process.send!.bind(process);
+process.on("disconnect", () => process.exit(0));
+process.once("message", ({ job }: DecoderRequest) => {
+  const answer = (message: DecoderMessage) => send(message, () => process.exit(0));
+  if (job.src === "crash") process.kill(process.pid, "SIGKILL");
+  else if (job.src === "exit") process.exit(3);
+  else if (job.src === "hang") {
+    for (;;) {
+      // Spins on purpose: a decoder stuck in a loop never reads a message or a timer.
+    }
+  } else if (job.src === "env") answer({ t: "done", value: Object.keys(process.env) });
+  else if (job.src === "refuse") answer({ t: "failed", failure: { kind: "refusal", status: 422, code: "image_size", extra: { format: "gif", maxPixels: 7 } } });
+  else answer({ t: "done", value: job.src });
+});
+// Reports what a real child reports on this platform, so the decoder logs no OOM warning for a stand-in.
+send({ t: "ready", oomScoreRaised: process.platform === "linux" } satisfies DecoderMessage);

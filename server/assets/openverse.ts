@@ -1,5 +1,4 @@
 import type pg from "pg";
-import sharp from "sharp";
 import { request, type Dispatcher } from "undici";
 import type { ApiErrorCode } from "#shared/apiErrors.ts";
 import { LIMITS } from "#shared/limits.ts";
@@ -8,7 +7,6 @@ import { isOpenverseThumbnail } from "#shared/searchThumbnails.ts";
 import { untilAborted } from "./egress.ts";
 import { AssetError } from "./errors.ts";
 import { WindowLimiter } from "./limits.ts";
-import { configureSharp } from "./process.ts";
 import { MAX_QUERY_LENGTH, normalizeQuery } from "./serpapi.ts";
 
 /**
@@ -418,6 +416,7 @@ export async function creditForImport(
   pool: pg.Pool,
   fetched: { original: string } | { thumbnail: string },
   path: string,
+  uprightSize: (path: string) => Promise<{ width: number; height: number }>,
 ): Promise<AssetCredit | undefined> {
   const { rows } = await pool.query<{ results: unknown }>(
     `select results from search_cache
@@ -439,23 +438,9 @@ export async function creditForImport(
     if (credit) break;
   }
   if (!credit) return undefined;
-  const size = await originalSize(path);
+  const size = await uprightSize(path);
   const full = assetCreditSchema.safeParse({ ...credit, originalWidth: size.width, originalHeight: size.height });
   return full.success ? full.data : undefined;
-}
-
-/** The fetched file's size, read from its header only, turned upright as `autoOrient()` turns it. */
-async function originalSize(path: string): Promise<{ width: number; height: number }> {
-  configureSharp();
-  const meta = await sharp(path)
-    .metadata()
-    .catch((err: unknown) => {
-      throw new AssetError(422, "bad_image", { cause: err });
-    });
-  const width = meta.autoOrient?.width ?? meta.width;
-  const height = meta.autoOrient?.height ?? meta.height;
-  if (!width || !height) throw new AssetError(422, "bad_image");
-  return { width, height };
 }
 
 /**

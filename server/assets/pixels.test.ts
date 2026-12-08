@@ -20,7 +20,7 @@ let cleanup: () => Promise<void>;
 
 before(async () => {
   ({ dir, cleanup } = await tempDir("rvtt-pixels-"));
-  configureSharp();
+  await configureSharp();
 });
 after(() => cleanup());
 

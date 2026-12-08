@@ -9,11 +9,12 @@ import { isPlainGeometry, videoGeometryOf, type VideoGeometry } from "#shared/vi
 import { starterAssetCredit, type FoundWork, type StarterKind } from "#shared/starter.ts";
 import { animatedMapsOn, roomSoundOn, type Config } from "../config.ts";
 import { checkSound, type SoundCheckOptions } from "./audio/check.ts";
+import { ImageDecoder, type DecoderOptions } from "./decoder.ts";
 import { createEgress, type Egress } from "./egress.ts";
 import { AssetError } from "./errors.ts";
 import { KINDS, PIPELINE, SOUND_PIPELINE, VIDEO_PIPELINE, nameGrid, type AssetKind, type UploadResult } from "./kinds.ts";
 import { WindowLimiter, hourlyChecks, starterHourlyChecks } from "./limits.ts";
-import { ProcessingQueue, configureSharp, processImage, removeFiles, sniffImage } from "./process.ts";
+import { ProcessingQueue, removeFiles, sniffImage } from "./process.ts";
 import { ROOM_QUOTA_BYTES_SQL, RoomQuota, assertFreeDisk, hasFreeDisk, roomStoredBytes, type Reservation } from "./quota.ts";
 import { OpenverseSearch, openverseHttp, type OpenverseHttp } from "./openverse.ts";
 import { ImageSearch, httpJson, type HttpJson } from "./serpapi.ts";
@@ -66,6 +67,8 @@ export type AssetServiceOptions = {
   pickClock?: FloorClock;
   /** The sound check's budget, deadline and worker, for tests (audio/check.ts). */
   soundCheck?: SoundCheckOptions;
+  /** The image decoder's child and time limits, for tests (decoder.ts). */
+  decoder?: DecoderOptions;
   now?: () => number;
 };
 
@@ -118,6 +121,8 @@ export class AssetService {
   readonly slots: IntakeSlots;
   readonly outbound: Semaphore;
   readonly queue: ProcessingQueue;
+  /** Where every image decode runs, one job at a time from the queue (decoder.ts). */
+  readonly decoder: ImageDecoder;
   readonly hourly: WindowLimiter;
   readonly egress: Egress;
   readonly search: ImageSearch | null;
@@ -143,6 +148,7 @@ export class AssetService {
     this.slots = new IntakeSlots(opts.slotLimits);
     this.outbound = new Semaphore(opts.maxOutboundFetches ?? 4);
     this.queue = new ProcessingQueue(opts.maxQueuedJobs ?? 8);
+    this.decoder = new ImageDecoder(opts.decoder);
     this.hourly = new WindowLimiter(3600_000, opts.now);
     this.egress = opts.egress ?? createEgress(opts.config);
     this.bodyTiming = opts.bodyTiming;
@@ -170,7 +176,6 @@ export class AssetService {
    * tmp (a retained room import, say) is left alone.
    */
   async init(): Promise<void> {
-    configureSharp();
     await mkdir(this.tmpDir, { recursive: true });
     for (const name of await readdir(this.tmpDir)) {
       if (/^(intake|fetch|variant)-/.test(name)) await unlink(join(this.tmpDir, name)).catch(() => undefined);
@@ -178,6 +183,7 @@ export class AssetService {
   }
 
   async close(): Promise<void> {
+    await this.decoder.close();
     await this.egress.close();
   }
 
@@ -233,6 +239,11 @@ export class AssetService {
 
   assertFreeDisk(): Promise<void> {
     return assertFreeDisk(this.assetDir, this.minFreeBytes);
+  }
+
+  /** A fetched image's size as drawn, read from its header by the decoder, in its turn in the queue. */
+  uprightSize(path: string): Promise<{ width: number; height: number }> {
+    return this.queue.run(() => this.decoder.uprightSize(path));
   }
 
   /** The log archive's guard (persistence.ts ArchiveGuard): the uploads' floor, on the database's disk. */
@@ -303,7 +314,7 @@ export class AssetService {
 
     await sniffImage(input.tempPath);
     await this.assertFreeDisk();
-    const variants = await this.queue.run(() => processImage(input.tempPath, input.kind, this.tmpDir), {
+    const variants = await this.queue.run(() => this.decoder.processImage(input.tempPath, input.kind, this.tmpDir), {
       background: input.background,
     });
     try {

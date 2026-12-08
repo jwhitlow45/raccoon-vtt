@@ -292,7 +292,7 @@ export async function registerAssetRoutes(app: FastifyInstance, opts: AssetRoute
         // An image from an Openverse result keeps that result's credit, read
         // from the server's own cache by what was fetched. A credit in the
         // request body is never read (docs/design/design-v1-dm-tools.md 3.13).
-        const credit = await creditForImport(app.pool, fetchedFrom, path);
+        const credit = await creditForImport(app.pool, fetchedFrom, path, (p) => service.uprightSize(p));
         const result = await service.ingest({
           roomId,
           uploaderIds: [grant.memberId],

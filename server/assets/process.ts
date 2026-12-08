@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import { unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { fileTypeFromFile } from "file-type";
-import sharp, { type Metadata, type SharpOptions } from "sharp";
+import type SharpModule from "sharp";
+import type { Metadata, SharpOptions } from "sharp";
 import { pixelLimit, type ImageFormat, type ImageHeader } from "#shared/imagePixels.ts";
 import { MODEL_LIMITS } from "#shared/limits.ts";
 import { AssetError } from "./errors.ts";
@@ -32,19 +33,32 @@ const ALLOWED_LOADERS = [
   "VipsForeignLoadHeifFile",
 ];
 
-let configured = false;
+let loaded: Promise<typeof SharpModule> | undefined;
+
+/**
+ * sharp, configured, loaded on first use rather than when this module is
+ * imported. The server's process imports this module for the queue and the
+ * sniff, and never loads libvips: only the decoder's child decodes
+ * (decoder.ts).
+ */
+function loadSharp(): Promise<typeof SharpModule> {
+  loaded ??= import("sharp").then(({ default: sharp }) => {
+    sharp.block({ operation: ["VipsForeignLoad"] });
+    sharp.unblock({ operation: ALLOWED_LOADERS });
+    // One libvips thread per image and no operation cache: the queue runs
+    // one job at a time, and the pixel limits were measured so
+    // (shared/imagePixels.ts). More threads would each hold buffers of
+    // their own.
+    sharp.concurrency(1);
+    sharp.cache(false);
+    return sharp;
+  });
+  return loaded;
+}
 
 /** Process-wide sharp settings. Safe to call more than once. */
-export function configureSharp(): void {
-  if (configured) return;
-  configured = true;
-  sharp.block({ operation: ["VipsForeignLoad"] });
-  sharp.unblock({ operation: ALLOWED_LOADERS });
-  // One libvips thread per image and no operation cache: the queue already
-  // runs one job at a time, and libuv's small thread pool is shared with
-  // argon2, so a large map must not take every thread.
-  sharp.concurrency(1);
-  sharp.cache(false);
+export async function configureSharp(): Promise<void> {
+  await loadSharp();
 }
 
 /** `file-type` extensions the app accepts. APNG is a PNG that the PNG loader reads as its first frame. */
@@ -97,7 +111,7 @@ export function headerOf(meta: Metadata): ImageHeader | null {
  * the only one a variant decodes.
  */
 export async function checkPixels(srcPath: string): Promise<SharpOptions> {
-  configureSharp();
+  const sharp = await loadSharp();
   const header = headerOf(await sharp(srcPath, { limitInputPixels: false, failOn: FAIL_ON }).metadata());
   if (!header) throw new AssetError(422, "bad_image");
   const limit = pixelLimit(header);
@@ -105,6 +119,15 @@ export async function checkPixels(srcPath: string): Promise<SharpOptions> {
     throw new AssetError(422, "image_size", { extra: { format: header.format, maxPixels: limit } });
   }
   return { limitInputPixels: limit, failOn: FAIL_ON };
+}
+
+/**
+ * Where a job's variant is made before it moves into place. One token a
+ * job, so the server can remove what a decoder that died mid-job left
+ * behind (decoder.ts).
+ */
+export function variantTempPath(tmpDir: string, token: string, name: Variant): string {
+  return join(tmpDir, `variant-${token}-${name}.webp`);
 }
 
 /**
@@ -121,14 +144,14 @@ export async function checkPixels(srcPath: string): Promise<SharpOptions> {
  * decodes the image. A model's sheet is checked for its shape next, and
  * keeps its alpha as every image does.
  */
-export async function processImage(srcPath: string, kind: AssetKind, tmpDir: string): Promise<ProcessedVariant[]> {
-  configureSharp();
+export async function processImage(srcPath: string, kind: AssetKind, tmpDir: string, token: string = randomUUID()): Promise<ProcessedVariant[]> {
+  const sharp = await loadSharp();
   const out: ProcessedVariant[] = [];
   try {
     const input = await checkPixels(srcPath);
     if (kind === "model") await checkModelSheet(srcPath, input);
     for (const { name, maxSide } of KINDS[kind].variants) {
-      const path = join(tmpDir, `variant-${randomUUID()}-${name}.webp`);
+      const path = variantTempPath(tmpDir, token, name);
       out.push({ name, path, width: 0, height: 0, bytes: 0 });
       const info = await sharp(srcPath, input)
         .autoOrient()
@@ -165,8 +188,26 @@ export function modelSheetFits(width: number, height: number): boolean {
  * stored as frames the board would cut wrong.
  */
 async function checkModelSheet(srcPath: string, input: SharpOptions): Promise<void> {
+  const sharp = await loadSharp();
   const { autoOrient } = await sharp(srcPath, input).metadata();
   if (!modelSheetFits(autoOrient.width, autoOrient.height)) throw new AssetError(422, "bad_model_sheet");
+}
+
+/**
+ * An image's size as drawn, turned upright as `autoOrient()` turns it, from
+ * its header alone, for an imported image's credit (openverse.ts).
+ */
+export async function uprightSize(srcPath: string): Promise<{ width: number; height: number }> {
+  const sharp = await loadSharp();
+  const meta = await sharp(srcPath, { limitInputPixels: false })
+    .metadata()
+    .catch((err: unknown) => {
+      throw new AssetError(422, "bad_image", { cause: err });
+    });
+  const width = meta.autoOrient?.width ?? meta.width;
+  const height = meta.autoOrient?.height ?? meta.height;
+  if (!width || !height) throw new AssetError(422, "bad_image");
+  return { width, height };
 }
 
 export async function removeFiles(paths: string[]): Promise<void> {

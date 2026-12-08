@@ -11,7 +11,7 @@ let cleanup: () => Promise<void>;
 
 before(async () => {
   ({ dir, cleanup } = await tempDir());
-  configureSharp();
+  await configureSharp();
 });
 after(() => cleanup());
 
