@@ -40,6 +40,7 @@ export const API_ERROR_CODES = [
   "fetch_failed",
   "forbidden",
   "host_only",
+  "image_size",
   "import_entry_too_large",
   "import_too_large",
   "internal",

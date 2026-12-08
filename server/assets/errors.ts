@@ -19,14 +19,17 @@ export class AssetError extends Error {
    * just to keep the socket alive.
    */
   readonly closeConnection: boolean;
+  /** More fields of the answer, beside `error`, that the client words the refusal from, such as an image format's pixel limit. */
+  readonly extra: Readonly<Record<string, unknown>> | undefined;
 
-  constructor(status: number, code: ApiErrorCode, opts: { retryAfter?: number; closeConnection?: boolean; cause?: unknown } = {}) {
+  constructor(status: number, code: ApiErrorCode, opts: { retryAfter?: number; closeConnection?: boolean; cause?: unknown; extra?: Record<string, unknown> } = {}) {
     super(code, { cause: opts.cause });
     this.name = "AssetError";
     this.status = status;
     this.code = code;
     this.retryAfter = opts.retryAfter;
     this.closeConnection = opts.closeConnection ?? false;
+    this.extra = opts.extra;
   }
 }
 

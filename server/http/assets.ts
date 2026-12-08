@@ -439,7 +439,7 @@ export function errorHandler(err: FastifyError | AssetError, req: FastifyRequest
   if (isAssetError(err)) {
     if (err.retryAfter !== undefined) reply.header("retry-after", String(err.retryAfter));
     if (err.closeConnection) reply.header("connection", "close");
-    return reply.code(err.status).send({ error: err.code });
+    return reply.code(err.status).send({ ...err.extra, error: err.code });
   }
   const status = (err as FastifyError).statusCode;
   if (status !== undefined && status >= 400 && status < 500) {

@@ -200,10 +200,10 @@ describe("refusals", () => {
     await assert.rejects(processImage(src, "token", dir), rejectsWith(422, "bad_image"));
   });
 
-  test("an image over 100 million pixels is refused before decoding", async () => {
+  test("an image over 100 million pixels is refused before decoding, with its format's limit", async () => {
     const src = await writeImage(dir, "bomb.png", hugeHeaderPng(20_000, 20_000));
     await assert.rejects(processImage(src, "map", dir), (err: unknown) => {
-      return rejectsWith(422, "bad_image")(err) && /pixel limit/.test(String((err as Error).cause));
+      return rejectsWith(422, "image_size")(err) && (err as AssetError).extra?.maxPixels === 100_000_000 && (err as AssetError).extra?.format === "png";
     });
   });
 

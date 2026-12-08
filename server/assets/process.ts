@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import { unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { fileTypeFromFile } from "file-type";
-import sharp from "sharp";
+import sharp, { type Metadata, type SharpOptions } from "sharp";
+import { pixelLimit, type ImageFormat, type ImageHeader } from "#shared/imagePixels.ts";
 import { MODEL_LIMITS } from "#shared/limits.ts";
 import { AssetError } from "./errors.ts";
 import { KINDS, type AssetKind, type Variant } from "./kinds.ts";
@@ -70,13 +71,41 @@ export type ProcessedVariant = {
   bytes: number;
 };
 
-const INPUT_OPTIONS = {
-  // About a 10,000 x 10,000 image. Bigger is refused before decoding, so a
-  // small "decompression bomb" file cannot allocate gigabytes.
-  limitInputPixels: 100_000_000,
-  // Truncated or damaged files are refused instead of half-decoded.
-  failOn: "warning",
-} as const;
+/** Truncated or damaged files are refused instead of half-decoded. */
+const FAIL_ON = "warning";
+
+const FORMATS: Readonly<Record<string, ImageFormat>> = { jpeg: "jpeg", png: "png", webp: "webp", gif: "gif", heif: "avif" };
+
+/**
+ * What the header says, in the terms the limits use. A JPEG is 8 bits a
+ * sample. A fact libvips leaves out counts as its costliest value.
+ */
+export function headerOf(meta: Metadata): ImageHeader | null {
+  const format = meta.format ? FORMATS[meta.format] : undefined;
+  if (!format || !(meta.width > 0) || !(meta.height > 0)) return null;
+  const bits = format === "avif" ? meta.bitsPerSample : format === "jpeg" ? 8 : meta.depth === "uchar" ? 8 : 16;
+  return { format, width: meta.width, height: meta.height, progressive: meta.isProgressive, channels: meta.channels, bits };
+}
+
+/**
+ * Reads the header and refuses an image over its format's pixel limit
+ * (shared/imagePixels.ts) before anything decodes it. `metadata()` reads
+ * the header alone: measured on every input of the limits' table, it never
+ * took more than 11 MiB, and it reads a header with no pixel data behind
+ * it. Answers the input options every decode of the image then uses, which
+ * hold libvips to the same limit. The size it checks is the first frame's,
+ * the only one a variant decodes.
+ */
+export async function checkPixels(srcPath: string): Promise<SharpOptions> {
+  configureSharp();
+  const header = headerOf(await sharp(srcPath, { limitInputPixels: false, failOn: FAIL_ON }).metadata());
+  if (!header) throw new AssetError(422, "bad_image");
+  const limit = pixelLimit(header);
+  if (header.width * header.height > limit) {
+    throw new AssetError(422, "image_size", { extra: { format: header.format, maxPixels: limit } });
+  }
+  return { limitInputPixels: limit, failOn: FAIL_ON };
+}
 
 /**
  * Makes every variant of one image as WebP in `tmpDir`. Re-encoding is what
@@ -88,18 +117,20 @@ const INPUT_OPTIONS = {
  * rotation keeps its orientation even when the client skipped its own
  * downscale. Variants are made from the original rather than from each
  * other, because JPEG shrink-on-load makes that both sharper and cheap.
- * A model's sheet is checked for its shape first, and keeps its alpha as
- * every image does.
+ * The header is checked against its format's pixel limit before anything
+ * decodes the image. A model's sheet is checked for its shape next, and
+ * keeps its alpha as every image does.
  */
 export async function processImage(srcPath: string, kind: AssetKind, tmpDir: string): Promise<ProcessedVariant[]> {
   configureSharp();
   const out: ProcessedVariant[] = [];
   try {
-    if (kind === "model") await checkModelSheet(srcPath);
+    const input = await checkPixels(srcPath);
+    if (kind === "model") await checkModelSheet(srcPath, input);
     for (const { name, maxSide } of KINDS[kind].variants) {
       const path = join(tmpDir, `variant-${randomUUID()}-${name}.webp`);
       out.push({ name, path, width: 0, height: 0, bytes: 0 });
-      const info = await sharp(srcPath, INPUT_OPTIONS)
+      const info = await sharp(srcPath, input)
         .autoOrient()
         .resize({ width: maxSide, height: maxSide, fit: "inside", withoutEnlargement: true })
         .webp({ quality: 82 })
@@ -133,8 +164,8 @@ export function modelSheetFits(width: number, height: number): boolean {
  * so a tag that would turn a sheet on its side is refused rather than
  * stored as frames the board would cut wrong.
  */
-async function checkModelSheet(srcPath: string): Promise<void> {
-  const { autoOrient } = await sharp(srcPath, INPUT_OPTIONS).metadata();
+async function checkModelSheet(srcPath: string, input: SharpOptions): Promise<void> {
+  const { autoOrient } = await sharp(srcPath, input).metadata();
   if (!modelSheetFits(autoOrient.width, autoOrient.height)) throw new AssetError(422, "bad_model_sheet");
 }
 
