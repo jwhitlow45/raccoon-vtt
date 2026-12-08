@@ -361,6 +361,12 @@ jobs:
       - name: Desktop unit tests
         if: ${{ !cancelled() && steps.install.outcome == 'success' && runner.os != 'Linux' }}
         run: node --test "desktop/**/*.test.ts"
+      # Real image decodes in the decoder's own process, through fork and
+      # IPC, as a gate on Windows too, where the unit tests above only
+      # report. Linux and macOS gate on them there already.
+      - name: Image decoding in a process of its own
+        if: ${{ runner.os == 'Windows' && !cancelled() && steps.install.outcome == 'success' }}
+        run: node --test server/assets/decoder.test.ts
       - name: Integration tests on a throwaway cluster
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         continue-on-error: ${{ runner.os == 'Windows' }}
