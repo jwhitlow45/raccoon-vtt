@@ -91,20 +91,14 @@ function gif(b: Uint8Array): ImageHeader | null {
   return { format: "gif", width: u16le(b, 6), height: u16le(b, 8) };
 }
 
-/**
- * An AVIF's size from its first `ispe` property, and its bit depth from its
- * first `pixi`, read by their four-letter names in the boxes of its header.
- */
+/** An AVIF's size from its first `ispe` property, read by its four-letter name in the boxes of its header. */
 function avif(b: Uint8Array): ImageHeader | null {
   if (b.length < 16 || !ascii(b, 4, "ftyp") || !(ascii(b, 8, "avif") || ascii(b, 8, "avis"))) return null;
   const end = Math.min(b.length, 64 * 1024);
-  let size: { width: number; height: number } | null = null;
-  let bits: number | undefined;
   for (let at = 0; at + 16 <= end; at++) {
-    if (!size && ascii(b, at, "ispe")) size = { width: u32be(b, at + 8), height: u32be(b, at + 12) };
-    if (bits === undefined && ascii(b, at, "pixi") && b[at + 8]! > 0) bits = b[at + 9];
+    if (ascii(b, at, "ispe")) return { format: "avif", width: u32be(b, at + 8), height: u32be(b, at + 12) };
   }
-  return size ? { format: "avif", ...size, ...(bits === undefined ? {} : { bits }) } : null;
+  return null;
 }
 
 /** The header of a JPEG, PNG, WebP, GIF or AVIF, or null for anything else or a size of zero. */

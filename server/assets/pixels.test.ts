@@ -120,10 +120,10 @@ const CASES: Case[] = [
   { name: "interlaced 16-bit RGBA PNG", limit: L.pngInterlaced[8], ext: "png", make: (w, h) => pngHeader(w, h, { bitDepth: 16, colorType: 6, interlace: 1 }) },
   { name: "WebP", limit: L.webp, ext: "webp", make: (w, h) => webpSized(w, h) },
   { name: "GIF", limit: L.gif, ext: "gif", make: (w, h) => gifSized(w, h) },
-  { name: "8-bit AVIF", limit: L.avif[8], ext: "avif", make: (w, h) => avifSized(w, h, { bitdepth: 8, alpha: false }) },
-  { name: "8-bit AVIF with alpha", limit: L.avif[8], ext: "avif", make: (w, h) => avifSized(w, h, { bitdepth: 8, alpha: true }) },
-  { name: "10-bit AVIF", limit: L.avif.deep, ext: "avif", make: (w, h) => avifSized(w, h, { bitdepth: 10, alpha: false }) },
-  { name: "12-bit AVIF with alpha", limit: L.avif.deep, ext: "avif", make: (w, h) => avifSized(w, h, { bitdepth: 12, alpha: true }) },
+  { name: "8-bit AVIF", limit: L.avif, ext: "avif", make: (w, h) => avifSized(w, h, { bitdepth: 8, alpha: false }) },
+  { name: "8-bit AVIF with alpha", limit: L.avif, ext: "avif", make: (w, h) => avifSized(w, h, { bitdepth: 8, alpha: true }) },
+  { name: "10-bit AVIF", limit: L.avif, ext: "avif", make: (w, h) => avifSized(w, h, { bitdepth: 10, alpha: false }) },
+  { name: "12-bit AVIF with alpha", limit: L.avif, ext: "avif", make: (w, h) => avifSized(w, h, { bitdepth: 12, alpha: true }) },
 ];
 
 describe("each format's pixel limit, read from the header before any decode", () => {
@@ -147,7 +147,7 @@ describe("each format's pixel limit, read from the header before any decode", ()
   }
 
   test("a header at the limit goes on to the decode, which the missing data then fails as bad_image", async () => {
-    const src = await writeImage(dir, "decoded.avif", await avifSized(...sides(L.avif[8]).at, { bitdepth: 8, alpha: false }));
+    const src = await writeImage(dir, "decoded.avif", await avifSized(...sides(L.avif).at, { bitdepth: 8, alpha: false }));
     await assert.rejects(processImage(src, "token", dir), (err: unknown) => err instanceof AssetError && err.code === "bad_image");
   });
 
@@ -167,8 +167,7 @@ describe("pixelLimit", () => {
       { format: "png", progressive: true, channels: 4, bits: 16 },
       { format: "webp" },
       { format: "gif" },
-      { format: "avif", bits: 8 },
-      { format: "avif", bits: 10 },
+      { format: "avif" },
     ] as const) {
       const limit = pixelLimit(header);
       assert.equal(at(header, limit), true, `${JSON.stringify(header)} at ${limit}`);
@@ -181,14 +180,13 @@ describe("pixelLimit", () => {
     assert.equal(pixelLimit({ format: "jpeg", progressive: true }), L.jpegProgressive[4]);
     assert.equal(pixelLimit({ format: "png" }), L.pngInterlaced[8]);
     assert.equal(pixelLimit({ format: "png", progressive: true, channels: 3 }), L.pngInterlaced[6]);
-    assert.equal(pixelLimit({ format: "avif" }), L.avif.deep);
-    assert.equal(pixelLimit({ format: "avif", bits: 12 }), L.avif.deep);
+    assert.equal(pixelLimit({ format: "png", progressive: true, channels: 3, bits: 8 }), L.pngInterlaced[3]);
   });
 
   test("the lowest limit of each format is its costliest variant's", () => {
     assert.deepEqual(
       (["jpeg", "png", "webp", "gif", "avif"] as const).map(lowestPixelLimit),
-      [L.jpegProgressive[4], L.pngInterlaced[8], L.webp, L.gif, L.avif.deep],
+      [L.jpegProgressive[4], L.pngInterlaced[8], L.webp, L.gif, L.avif],
     );
   });
 

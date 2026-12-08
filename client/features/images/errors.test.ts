@@ -39,8 +39,8 @@ describe("an image over its format's pixel limit", () => {
 
   test("names the format and its limit, with a size to save at and another format that keeps it larger", () => {
     assert.equal(
-      imageErrorMessage(refused({ format: "avif", maxPixels: 12_000_000 })),
-      "That image has more pixels than the server can read: AVIF images can be up to 12 megapixels, such as 3,464 by 3,464. Save it smaller, or as a JPEG or PNG, and try again.",
+      imageErrorMessage(refused({ format: "avif", maxPixels: 8_000_000 })),
+      "That image has more pixels than the server can read: AVIF images can be up to 8 megapixels, such as 2,828 by 2,828. Save it smaller, or as a JPEG or PNG, and try again.",
     );
     assert.match(imageSizeMessage({ format: "png", maxPixels: 26_000_000 }), /PNG images can be up to 26 megapixels, such as 5,099 by 5,099\. Save it smaller, or as a JPEG, and try again\.$/);
     assert.match(imageSizeMessage({ format: "jpeg", maxPixels: 45_000_000 }), /Save it smaller, or as a PNG, and try again\.$/);

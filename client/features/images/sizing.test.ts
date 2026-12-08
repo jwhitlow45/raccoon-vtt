@@ -47,8 +47,8 @@ describe("downscale size math", () => {
 
 describe("a map the server would refuse for its pixels", () => {
   test("is drawn again when it is over its format's limit, and only then", () => {
-    assert.equal(redrawsForPixels({ format: "avif", width: 5000, height: 4000, bits: 8 }, "computer"), true);
-    assert.equal(redrawsForPixels({ format: "avif", width: 4000, height: 3000, bits: 8 }, "computer"), false);
+    assert.equal(redrawsForPixels({ format: "avif", width: 4000, height: 3000 }, "computer"), true);
+    assert.equal(redrawsForPixels({ format: "avif", width: 4000, height: 2000 }, "computer"), false);
     assert.equal(redrawsForPixels({ format: "png", width: 9000, height: 9000, progressive: true, channels: 4, bits: 8 }, "computer"), true);
     assert.equal(redrawsForPixels({ format: "png", width: 9000, height: 9000, progressive: false, channels: 4, bits: 16 }, "computer"), false);
     assert.equal(redrawsForPixels({ format: "jpeg", width: 8064, height: 6048, progressive: false, channels: 3, bits: 8 }, "computer"), false);
@@ -64,8 +64,8 @@ describe("a map the server would refuse for its pixels", () => {
   });
 
   test("a phone or an iPad draws again only within the iOS canvas limit, and a browser only within its own", () => {
-    assert.equal(redrawsForPixels({ format: "avif", width: 4000, height: 4000, bits: 10 }, "phone"), true);
-    assert.equal(redrawsForPixels({ format: "avif", width: 5000, height: 5000, bits: 10 }, "iPad"), false);
+    assert.equal(redrawsForPixels({ format: "avif", width: 4000, height: 4000 }, "phone"), true);
+    assert.equal(redrawsForPixels({ format: "avif", width: 5000, height: 5000 }, "iPad"), false);
     assert.equal(redrawsForPixels({ format: "gif", width: 40_000, height: 2000 }, "computer"), false);
   });
 });

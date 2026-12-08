@@ -28,7 +28,7 @@ export type ImageHeader = {
   progressive?: boolean;
   /** Channels as decoded, 1 to 4: a palette PNG decodes to 3 or 4. */
   channels?: number;
-  /** Bits a sample: 8, 16 for a deep PNG, 10 or 12 for a deep AVIF. */
+  /** Bits a sample: 8, or 16 for a deep PNG. */
   bits?: number;
 };
 
@@ -66,9 +66,11 @@ export const PIXEL_LIMITS = {
   gif: 50 * MP,
   /**
    * The AV1 decoder and the conversion to RGB hold several copies: 25 B/px
-   * at 8 bits (12 MP), 39.5 B/px at 10 or 12 bits (8 MP), alpha included.
+   * at 8 bits, 39.5 B/px at 10 or 12 bits, alpha included. The decoder
+   * follows the depth the AV1 stream codes, which the header's own depth
+   * need not match, so every AVIF has the deeper stream's limit.
    */
-  avif: { 8: 12 * MP, deep: 8 * MP },
+  avif: 8 * MP,
 } as const;
 
 /** The most pixels an image with this header may have. */
@@ -89,7 +91,7 @@ export function pixelLimit(header: Omit<ImageHeader, "width" | "height">): numbe
     case "gif":
       return L.gif;
     case "avif":
-      return header.bits === 8 ? L.avif[8] : L.avif.deep;
+      return L.avif;
   }
 }
 

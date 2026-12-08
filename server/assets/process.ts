@@ -97,7 +97,7 @@ const FORMATS: Readonly<Record<string, ImageFormat>> = { jpeg: "jpeg", png: "png
 export function headerOf(meta: Metadata): ImageHeader | null {
   const format = meta.format ? FORMATS[meta.format] : undefined;
   if (!format || !(meta.width > 0) || !(meta.height > 0)) return null;
-  const bits = format === "avif" ? meta.bitsPerSample : format === "jpeg" ? 8 : meta.depth === "uchar" ? 8 : 16;
+  const bits = format === "jpeg" || meta.depth === "uchar" ? 8 : 16;
   return { format, width: meta.width, height: meta.height, progressive: meta.isProgressive, channels: meta.channels, bits };
 }
 
