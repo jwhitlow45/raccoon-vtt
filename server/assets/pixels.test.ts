@@ -3,8 +3,9 @@ import zlib from "node:zlib";
 import { after, before, describe, test } from "node:test";
 import sharp from "sharp";
 import { readFile } from "node:fs/promises";
-import { readImageHeader } from "#shared/imageHeader.ts";
-import { PIXEL_LIMITS, lowestPixelLimit, pixelLimit, pixelsFit, type ImageHeader } from "#shared/imagePixels.ts";
+import { avifWithItems, box, gridPayload, type TestItem } from "#shared/avifItems.testutil.ts";
+import { HEADER_BYTES, readAvifItems, readImageHeader } from "#shared/imageHeader.ts";
+import { PIXEL_LIMITS, pixelLimit, pixelsFit, type ImageHeader } from "#shared/imagePixels.ts";
 import { AssetError } from "./errors.ts";
 import { checkPixels, configureSharp, headerOf, processImage } from "./process.ts";
 import { pngChunk, solid, tempDir, writeImage } from "./testImages.ts";
@@ -157,6 +158,48 @@ describe("each format's pixel limit, read from the header before any decode", ()
   });
 });
 
+describe("an AVIF, decoded only when every image item is coded and states its size", () => {
+  /** The refusal before any decode: a decode of these files, whose media is zeros, would fail as bad_image. */
+  async function refusedBeforeDecode(name: string, bytes: Uint8Array): Promise<void> {
+    const src = await writeImage(dir, `${name}.avif`, Buffer.from(bytes));
+    await assert.rejects(checkPixels(src), (err: unknown) => err instanceof AssetError && err.status === 422 && err.code === "image_layout");
+    for (const kind of ["token", "map"] as const) {
+      await assert.rejects(processImage(src, kind, dir), (err: unknown) => err instanceof AssetError && err.code === "image_layout", `${name} as ${kind}`);
+    }
+  }
+
+  test("a grid or an overlay whose ispe says 1000 by 1000 over a 16,384 px canvas is refused as image_layout", async () => {
+    const tile: TestItem = { id: 2, type: "av01", size: [1024, 1024] };
+    for (const type of ["grid", "iovl"]) {
+      await refusedBeforeDecode(type, avifWithItems([{ id: 1, type, size: [1000, 1000], from: Array<number>(256).fill(2) }, tile], gridPayload(16, 16, 16_384, 16_384)));
+    }
+  });
+
+  test("so is an image whose alpha is a grid", async () => {
+    await refusedBeforeDecode("alpha-grid", avifWithItems([
+      { id: 1, type: "av01", size: [2000, 1500] },
+      { id: 2, type: "grid", size: [2000, 1500], from: [3, 3], alphaOf: 1 },
+      { id: 3, type: "av01", size: [1000, 1500] },
+    ]));
+  });
+
+  test("so is one whose meta box is cut short, or lies past the first bytes read", async () => {
+    const real = Buffer.from(await solid(48, 32).avif({ effort: 0 }).toBuffer());
+    const metaAt = real.indexOf("meta") - 4;
+    await refusedBeforeDecode("cut-meta", real.subarray(0, metaAt + real.readUInt32BE(metaAt) - 1));
+    const ftyp = real.subarray(0, real.readUInt32BE(0));
+    await refusedBeforeDecode("late-meta", Buffer.concat([ftyp, box("free", new Uint8Array(HEADER_BYTES)), real.subarray(ftyp.length)]));
+  });
+
+  test("a coded AVIF is priced by its largest item, which can be its alpha, not by libvips' primary size", async () => {
+    const real = Buffer.from(await sharp({ create: { width: 16, height: 16, channels: 4, background: { r: 10, g: 200, b: 30, alpha: 0.5 } } }).avif({ effort: 0 }).toBuffer());
+    const meta = await sharp(await writeImage(dir, "alpha.avif", real)).metadata();
+    assert.deepEqual(headerOf(meta, readAvifItems(real)!), { format: "avif", width: 16, height: 16, coded: true });
+    assert.deepEqual(headerOf(meta, { coded: true, width: 4000, height: 3000 }), { format: "avif", width: 4000, height: 3000, coded: true });
+    assert.equal(headerOf(meta), null, "an AVIF without its items read");
+  });
+});
+
 describe("pixelLimit", () => {
   const at = (header: Omit<ImageHeader, "width" | "height">, pixels: number) => pixelsFit({ ...header, width: pixels, height: 1 });
 
@@ -167,7 +210,7 @@ describe("pixelLimit", () => {
       { format: "png", progressive: true, channels: 4, bits: 16 },
       { format: "webp" },
       { format: "gif" },
-      { format: "avif" },
+      { format: "avif", coded: true },
     ] as const) {
       const limit = pixelLimit(header);
       assert.equal(at(header, limit), true, `${JSON.stringify(header)} at ${limit}`);
@@ -183,11 +226,10 @@ describe("pixelLimit", () => {
     assert.equal(pixelLimit({ format: "png", progressive: true, channels: 3, bits: 8 }), L.pngInterlaced[3]);
   });
 
-  test("the lowest limit of each format is its costliest variant's", () => {
-    assert.deepEqual(
-      (["jpeg", "png", "webp", "gif", "avif"] as const).map(lowestPixelLimit),
-      [L.jpegProgressive[4], L.pngInterlaced[8], L.webp, L.gif, L.avif],
-    );
+  test("an AVIF not known to be coded fits no limit", () => {
+    assert.equal(pixelLimit({ format: "avif" }), 0);
+    assert.equal(pixelLimit({ format: "avif", coded: false }), 0);
+    assert.equal(pixelsFit({ format: "avif", width: 1, height: 1 }), false);
   });
 
   test("no limit is over the 100 MP the server has always taken, and none is zero", () => {
@@ -195,7 +237,7 @@ describe("pixelLimit", () => {
       for (const progressive of [false, true]) {
         for (const channels of [1, 2, 3, 4]) {
           for (const bits of [8, 10, 12, 16]) {
-            const limit = pixelLimit({ format, progressive, channels, bits });
+            const limit = pixelLimit({ format, progressive, channels, bits, coded: true });
             assert.ok(limit > 0 && limit <= 100 * MP, `${format} ${progressive} ${channels} ${bits}: ${limit}`);
           }
         }
@@ -246,8 +288,9 @@ describe("the client's header reader (shared/imageHeader.ts) against the server'
   for (const [name, ext, make] of SAMPLES) {
     test(`${name}: the same size, and the same limit or a lower one`, async () => {
       const path = await writeImage(dir, `sample-${name}.${ext}`, await make());
-      const server = headerOf(await sharp(path).metadata());
-      const client = readImageHeader(new Uint8Array(await readFile(path)));
+      const bytes = new Uint8Array(await readFile(path));
+      const server = headerOf(await sharp(path).metadata(), readAvifItems(bytes) ?? undefined);
+      const client = readImageHeader(bytes);
       assert.ok(server && client, `${JSON.stringify(server)} ${JSON.stringify(client)}`);
       assert.deepEqual([client.format, client.width, client.height], [server.format, server.width, server.height]);
       assert.ok(pixelLimit(client) <= pixelLimit(server), `${pixelLimit(client)} over ${pixelLimit(server)}`);

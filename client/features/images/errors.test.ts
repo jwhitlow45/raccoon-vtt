@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { ApiError } from "../../lib/api.ts";
+import { uploadErrorText } from "../scenes/upload.ts";
 import { imageErrorMessage, imageSizeMessage, isQuotaError, isShortWait } from "./errors.ts";
 
 const refusal = (code: ConstructorParameters<typeof ApiError>[2], retryAfterMs: number | null = null) => new ApiError(429, "raw", code, retryAfterMs);
@@ -51,6 +52,12 @@ describe("an image over its format's pixel limit", () => {
       imageSizeMessage({ format: "webp", maxPixels: 100_000_000 }),
       "That image has more pixels than the server can read: WebP images can be up to 100 megapixels, such as 10,000 by 10,000. Save it smaller and try again.",
     );
+  });
+
+  test("an AVIF built from tiles or layers says to save it in another format, for an image link and for a map", () => {
+    const refused = new ApiError(422, "raw", "image_layout", null);
+    assert.equal(imageErrorMessage(refused), "That AVIF is built in a way the server does not read, such as from tiles or layers. Save it as a JPEG, PNG or WebP and try again.");
+    assert.equal(uploadErrorText(refused), imageErrorMessage(refused));
   });
 
   test("an answer without the format or the limit still says what to do", () => {

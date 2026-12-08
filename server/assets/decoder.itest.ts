@@ -6,6 +6,7 @@ import zlib from "node:zlib";
 import { after, before, describe, test } from "node:test";
 import type { FastifyInstance } from "fastify";
 import type pg from "pg";
+import { avifWithItems, gridPayload } from "#shared/avifItems.testutil.ts";
 import { FakeAuth, buildAssetApp, dropRooms, makeRoom, testConfig, testPool } from "./testApp.ts";
 
 /**
@@ -121,6 +122,15 @@ describe("the decoder's child behind the upload route", () => {
     const res = await upload(roomId, dm, "map", greyPng(20_000, 20_000, 1));
     assert.equal(res.statusCode, 422, res.body);
     assert.deepEqual(res.json(), { error: "image_size", format: "png", maxPixels: 100_000_000 });
+  });
+
+  test("an AVIF drawn from other items answers 422 image_layout", async () => {
+    const roomId = await room();
+    const dm = auth.allow(roomId, "dm");
+    const grid = avifWithItems([{ id: 1, type: "grid", size: [1000, 1000], from: [2, 2, 2, 2] }, { id: 2, type: "av01", size: [512, 512] }], gridPayload(2, 2, 16_384, 16_384));
+    const res = await upload(roomId, dm, "map", Buffer.from(grid));
+    assert.equal(res.statusCode, 422, res.body);
+    assert.deepEqual(res.json(), { error: "image_layout" });
   });
 
   test("the uploads, the killed one's included, left no temporary file behind", async () => {

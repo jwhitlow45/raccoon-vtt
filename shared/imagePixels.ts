@@ -14,6 +14,15 @@
  * encode of its 8192 px variant adds its own share, which depends only on
  * that output's size: up to about 310 MiB opaque and 930 MiB with
  * transparency.
+ *
+ * A limit holds only where the header's size is the size the decoder
+ * makes. libvips refuses an image whose decoded size differs from the
+ * header's, but only after the decode, so the size that counts has to be
+ * one the decode is held to: a JPEG's frame, a PNG's IHDR, a WebP's
+ * canvas, a GIF's screen grown to its first frame, and each coded AVIF
+ * item's `ispe`, which libheif checks before decoding. An AVIF item drawn
+ * from other items is decoded at a size its own payload sets, so the
+ * server decodes no such AVIF (shared/imageHeader.ts readAvifItems).
  */
 
 /** The formats the server decodes, as their headers name them. */
@@ -30,6 +39,8 @@ export type ImageHeader = {
   channels?: number;
   /** Bits a sample: 8, or 16 for a deep PNG. */
   bits?: number;
+  /** An AVIF whose every image item is coded and states its size (readAvifItems), the only AVIF the server decodes. */
+  coded?: boolean;
 };
 
 /** One decode's peak, in MiB over the decoder process's idle size, that every limit keeps within. */
@@ -91,16 +102,11 @@ export function pixelLimit(header: Omit<ImageHeader, "width" | "height">): numbe
     case "gif":
       return L.gif;
     case "avif":
-      return L.avif;
+      return header.coded === true ? L.avif : 0;
   }
 }
 
 /** Whether the server decodes an image with this header. */
 export function pixelsFit(header: ImageHeader): boolean {
   return header.width > 0 && header.height > 0 && header.width * header.height <= pixelLimit(header);
-}
-
-/** The lowest limit of any variant of a format, for a header the reader could not read. */
-export function lowestPixelLimit(format: ImageFormat): number {
-  return pixelLimit({ format });
 }

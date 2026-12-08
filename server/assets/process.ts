@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { unlink } from "node:fs/promises";
+import { open, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { fileTypeFromFile } from "file-type";
 import type SharpModule from "sharp";
 import type { Metadata, SharpOptions } from "sharp";
+import { HEADER_BYTES, readAvifItems, startsAsIsoMedia, type AvifItems } from "#shared/imageHeader.ts";
 import { pixelLimit, type ImageFormat, type ImageHeader } from "#shared/imagePixels.ts";
 import { MODEL_LIMITS } from "#shared/limits.ts";
 import { AssetError } from "./errors.ts";
@@ -92,13 +93,29 @@ const FORMATS: Readonly<Record<string, ImageFormat>> = { jpeg: "jpeg", png: "png
 
 /**
  * What the header says, in the terms the limits use. A JPEG is 8 bits a
- * sample. A fact libvips leaves out counts as its costliest value.
+ * sample. A fact libvips leaves out counts as its costliest value. An
+ * AVIF's size is its largest item's, alpha included, from its items as
+ * readAvifItems read them, which libvips' size, the primary item's, is
+ * one of.
  */
-export function headerOf(meta: Metadata): ImageHeader | null {
+export function headerOf(meta: Metadata, avif?: AvifItems): ImageHeader | null {
   const format = meta.format ? FORMATS[meta.format] : undefined;
   if (!format || !(meta.width > 0) || !(meta.height > 0)) return null;
+  if (format === "avif") return avif ? { format, width: avif.width, height: avif.height, coded: avif.coded } : null;
   const bits = format === "jpeg" || meta.depth === "uchar" ? 8 : 16;
   return { format, width: meta.width, height: meta.height, progressive: meta.isProgressive, channels: meta.channels, bits };
+}
+
+/** The file's first HEADER_BYTES, or all of a smaller file. */
+async function readHead(srcPath: string): Promise<Uint8Array> {
+  const file = await open(srcPath, "r");
+  try {
+    const buffer = Buffer.alloc(HEADER_BYTES);
+    const { bytesRead } = await file.read(buffer, 0, HEADER_BYTES, 0);
+    return buffer.subarray(0, bytesRead);
+  } finally {
+    await file.close();
+  }
 }
 
 /**
@@ -109,10 +126,18 @@ export function headerOf(meta: Metadata): ImageHeader | null {
  * it. Answers the input options every decode of the image then uses, which
  * hold libvips to the same limit. The size it checks is the first frame's,
  * the only one a variant decodes.
+ *
+ * An AVIF's items are read from its own boxes first, before libheif reads
+ * them, and one with an item drawn from others, or whose items cannot be
+ * read in full from the file's first HEADER_BYTES, is refused as
+ * `image_layout`.
  */
 export async function checkPixels(srcPath: string): Promise<SharpOptions> {
   const sharp = await loadSharp();
-  const header = headerOf(await sharp(srcPath, { limitInputPixels: false, failOn: FAIL_ON }).metadata());
+  const head = await readHead(srcPath);
+  const avif = startsAsIsoMedia(head) ? readAvifItems(head) : undefined;
+  if (avif === null || avif?.coded === false) throw new AssetError(422, "image_layout");
+  const header = headerOf(await sharp(srcPath, { limitInputPixels: false, failOn: FAIL_ON }).metadata(), avif);
   if (!header) throw new AssetError(422, "bad_image");
   const limit = pixelLimit(header);
   if (header.width * header.height > limit) {
