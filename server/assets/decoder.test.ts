@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { fork } from "node:child_process";
-import { existsSync, readdirSync } from "node:fs";
+import { readdirSync } from "node:fs";
 import { mkdir, readdir, readFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { after, before, describe, test } from "node:test";
@@ -101,21 +101,26 @@ describe("the image decoder's child", () => {
     assert.equal((await decoder.processImage(small, "token", dir)).length, 2);
   });
 
-  test("a child killed while libvips holds a temporary file leaves nothing behind: its job's directory goes with it", async () => {
+  test("a child killed while it holds a temporary file leaves nothing behind: its job's directory goes with it", async () => {
     const scratchDir = join(dir, "scratch");
     await mkdir(scratchDir);
+    let held: string[] = [];
     const decoder = new ImageDecoder({
+      entry: STUB,
       scratchDir,
       log: () => undefined,
-      // libvips keeps an image over this size on disk while it works, so a small map makes a temporary file.
-      spawn: (entryPath, env) => fork(entryPath, [], { execArgv: [], env: { ...env, VIPS_DISC_THRESHOLD: "1m" }, stdio: ["ignore", "inherit", "inherit", "ipc"] }),
+      // Ended once the stand-in says it holds its file, which it keeps open until then, as libvips keeps one while it works.
+      spawn: (entryPath, env) => {
+        const child = fork(entryPath, [], { execArgv: [], env, stdio: ["ignore", "pipe", "inherit", "ipc"] });
+        child.stdout!.once("data", () => {
+          held = readdirSync(env.TMPDIR!);
+          child.kill("SIGKILL");
+        });
+        return child;
+      },
     });
-    const src = await writeImage(dir, "disc.webp", await solid(2000, 2000).webp({ effort: 0 }).toBuffer());
-    const job = decoder.processImage(src, "map", dir);
-    const holdsTempFile = () => readdirSync(scratchDir).some((d) => existsSync(join(scratchDir, d)) && readdirSync(join(scratchDir, d)).some((name) => name.startsWith("vips-")));
-    await until(() => decoder.workingPid !== undefined && holdsTempFile());
-    process.kill(decoder.workingPid!, "SIGKILL");
-    await assert.rejects(job, refusedAs(422, "bad_image"));
+    await assert.rejects(decoder.run({ op: "size", src: "hold" }), refusedAs(422, "bad_image"));
+    assert.deepEqual(held, ["vips-held.v"]);
     assert.deepEqual(await readdir(scratchDir), []);
   });
 
