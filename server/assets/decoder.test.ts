@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { fork } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { after, before, describe, test } from "node:test";
 import { ImageDecoder, decoderEnv, type DecoderLog } from "./decoder.ts";
@@ -130,6 +131,23 @@ describe("the image decoder's child", () => {
     await assert.rejects(job, refusedAs(503, "busy"));
     assert.equal(alive(pid), false);
     assert.deepEqual(lines, ["error: the image decoder did not start in time"]);
+  });
+
+  test("a fork that throws makes its job busy, logged, and the next job runs", async () => {
+    const { log, lines } = capture();
+    let fail = true;
+    const decoder = new ImageDecoder({
+      entry: STUB,
+      log,
+      spawn: (entryPath) => {
+        if (fail) throw Object.assign(new Error("spawn ENOMEM"), { code: "ENOMEM" });
+        return fork(entryPath, [], { execArgv: [], stdio: ["ignore", "inherit", "inherit", "ipc"] });
+      },
+    });
+    await assert.rejects(decoder.run({ op: "size", src: "x" }), refusedAs(503, "busy"));
+    assert.deepEqual(lines, ["error: the image decoder could not be started"]);
+    fail = false;
+    assert.equal(await decoder.run({ op: "size", src: "next" }), "next");
   });
 
   test("a child that exits before it is ready makes its job busy", async () => {

@@ -174,13 +174,21 @@ export class ImageDecoder {
    * two children ever hold memory at once. The ProcessingQueue sends one
    * job at a time. A child that dies or runs past the limit fails its job
    * as an image the server could not read. One that never starts fails it
-   * as busy, since the image was never looked at.
+   * as busy, since the image was never looked at. That includes a fork
+   * that throws, as Node's does for most errors starting a process, such
+   * as ENOMEM when memory runs short.
    */
   async run(job: DecodeJob): Promise<unknown> {
     if (this.#closed) throw busy();
     if (this.#current) throw new Error("the image decoder runs one job at a time");
     this.started++;
-    const child = this.#spawn(this.#entryPath);
+    let child: DecoderChild;
+    try {
+      child = this.#spawn(this.#entryPath);
+    } catch (err) {
+      this.#log("error", "the image decoder could not be started", { err: err instanceof Error ? err.message : String(err) });
+      throw busy();
+    }
     let exited = false;
     const gone = new Promise<void>((resolve) => {
       child.once("exit", () => {
