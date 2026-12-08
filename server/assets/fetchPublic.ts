@@ -84,7 +84,8 @@ export async function fetchPublicImage(rawUrl: string, opts: FetchOptions): Prom
         dispatcher: opts.dispatcher,
         method: "GET",
         headers: {
-          accept: "image/avif,image/webp,image/png,image/jpeg,image/gif",
+          // No AVIF, which the server does not read: a host that chooses by this sends one of these instead.
+          accept: "image/webp,image/png,image/jpeg,image/gif",
           "accept-encoding": "identity",
           "user-agent": "raccoon-vtt image import",
         },

@@ -53,13 +53,10 @@ describe("processImage variants", () => {
     assert.deepEqual(dims(await processImage(src, "thumb", dir)), { full: [320, 200] });
   });
 
-  test("GIF and AVIF are accepted", async () => {
+  test("GIF is accepted", async () => {
     const gif = await writeImage(dir, "a.gif", await solid(64, 32).gif().toBuffer());
-    const avif = await writeImage(dir, "a.avif", await solid(64, 32).avif().toBuffer());
     assert.equal(await sniffImage(gif), "gif");
-    assert.equal(await sniffImage(avif), "avif");
     assert.deepEqual(dims(await processImage(gif, "token", dir)), { full: [64, 32], thumb: [64, 32] });
-    assert.deepEqual(dims(await processImage(avif, "token", dir)), { full: [64, 32], thumb: [64, 32] });
   });
 
   test("EXIF orientation is applied before resizing", async () => {
@@ -180,7 +177,14 @@ describe("refusals", () => {
     await assert.rejects(processImage(src, "token", dir), rejectsWith(422, "bad_image"));
   });
 
-  test("a format outside the five, such as TIFF, is refused by both layers", async () => {
+  test("an AVIF is refused by the magic-byte check with words of its own, and libheif's loader stays blocked", async () => {
+    const src = await writeImage(dir, "x.avif", await solid(64, 32).avif({ effort: 0 }).toBuffer());
+    await assert.rejects(sniffImage(src), rejectsWith(415, "unsupported_avif"));
+    await assert.rejects(sharp(src).metadata(), /unsupported image format|blocked/i);
+    await assert.rejects(processImage(src, "token", dir), rejectsWith(422, "bad_image"));
+  });
+
+  test("a format outside the four, such as TIFF, is refused by both layers", async () => {
     const src = await writeImage(dir, "x.tiff", await solid(32, 32).tiff().toBuffer());
     await assert.rejects(sniffImage(src), rejectsWith(415, "unsupported_type"));
     await assert.rejects(processImage(src, "token", dir), rejectsWith(422, "bad_image"));

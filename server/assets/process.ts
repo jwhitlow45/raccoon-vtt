@@ -1,10 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { open, unlink } from "node:fs/promises";
+import { unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { fileTypeFromFile } from "file-type";
 import type SharpModule from "sharp";
 import type { Metadata, SharpOptions } from "sharp";
-import { HEADER_BYTES, readAvifItems, startsAsIsoMedia, type AvifItems } from "#shared/imageHeader.ts";
 import { pixelLimit, type ImageFormat, type ImageHeader } from "#shared/imagePixels.ts";
 import { MODEL_LIMITS } from "#shared/limits.ts";
 import { AssetError } from "./errors.ts";
@@ -16,23 +15,20 @@ import { KINDS, type AssetKind, type Variant } from "./kinds.ts";
  *
  * libvips can decode dozens of formats, several of them (SVG, PDF, TIFF with
  * exotic codecs, raw camera files) with a long history of parser bugs. Every
- * loader is blocked at boot and only the five formats the app accepts are let
- * back in. The pipeline always reads from a file on disk, so only the `File`
- * flavour of each loader is unblocked. A buffer or stream input is refused
- * outright, which keeps a future caller from bypassing the temp-file path
- * (and its size and hash accounting) by accident.
+ * loader is blocked at boot and only the four formats the server reads are
+ * let back in. The pipeline always reads from a file on disk, so only the
+ * `File` flavour of each loader is unblocked. A buffer or stream input is
+ * refused outright, which keeps a future caller from bypassing the
+ * temp-file path (and its size and hash accounting) by accident.
  *
- * GIF is `Nsgif` (libnsgif, the small decoder libvips prefers). AVIF comes
- * through the HEIF loader. The prebuilt libvips in sharp has no HEVC decoder,
- * so HEIC still fails there, and the magic-byte check refuses it first anyway.
+ * GIF is `Nsgif` (libnsgif, the small decoder libvips prefers). The HEIF
+ * loader stays blocked, so the server decodes no AVIF or HEIC: an AVIF's
+ * size is set by boxes that its decoder and any header check can read
+ * differently, so no limit read before the decode could hold it. The
+ * client draws an AVIF again as WebP before it uploads, and the magic-byte
+ * check refuses one that arrives anyway.
  */
-const ALLOWED_LOADERS = [
-  "VipsForeignLoadJpegFile",
-  "VipsForeignLoadPngFile",
-  "VipsForeignLoadWebpFile",
-  "VipsForeignLoadNsgifFile",
-  "VipsForeignLoadHeifFile",
-];
+const ALLOWED_LOADERS = ["VipsForeignLoadJpegFile", "VipsForeignLoadPngFile", "VipsForeignLoadWebpFile", "VipsForeignLoadNsgifFile"];
 
 let loaded: Promise<typeof SharpModule> | undefined;
 
@@ -62,15 +58,19 @@ export async function configureSharp(): Promise<void> {
   await loadSharp();
 }
 
-/** `file-type` extensions the app accepts. APNG is a PNG that the PNG loader reads as its first frame. */
-const ALLOWED_TYPES = new Set(["jpg", "png", "apng", "webp", "gif", "avif"]);
+/** `file-type` extensions the server reads. APNG is a PNG that the PNG loader reads as its first frame. */
+const ALLOWED_TYPES = new Set(["jpg", "png", "apng", "webp", "gif"]);
 
 /**
  * Checks the first bytes of the file, never the Content-Type the sender
  * claimed. SVG has no magic bytes (it is XML text), so it can never match.
+ * An AVIF has a refusal of its own, whose words say to upload it from the
+ * device, which draws it again: it reaches here from a link, an image
+ * search or a room import, never from the app's own upload.
  */
 export async function sniffImage(path: string): Promise<string> {
   const type = await fileTypeFromFile(path);
+  if (type?.ext === "avif") throw new AssetError(415, "unsupported_avif");
   if (!type || !ALLOWED_TYPES.has(type.ext)) {
     throw new AssetError(415, "unsupported_type");
   }
@@ -89,33 +89,17 @@ export type ProcessedVariant = {
 /** Truncated or damaged files are refused instead of half-decoded. */
 const FAIL_ON = "warning";
 
-const FORMATS: Readonly<Record<string, ImageFormat>> = { jpeg: "jpeg", png: "png", webp: "webp", gif: "gif", heif: "avif" };
+const FORMATS: Readonly<Record<string, ImageFormat>> = { jpeg: "jpeg", png: "png", webp: "webp", gif: "gif" };
 
 /**
  * What the header says, in the terms the limits use. A JPEG is 8 bits a
- * sample. A fact libvips leaves out counts as its costliest value. An
- * AVIF's size is its largest item's, alpha included, from its items as
- * readAvifItems read them, which libvips' size, the primary item's, is
- * one of.
+ * sample. A fact libvips leaves out counts as its costliest value.
  */
-export function headerOf(meta: Metadata, avif?: AvifItems): ImageHeader | null {
+export function headerOf(meta: Metadata): ImageHeader | null {
   const format = meta.format ? FORMATS[meta.format] : undefined;
   if (!format || !(meta.width > 0) || !(meta.height > 0)) return null;
-  if (format === "avif") return avif ? { format, width: avif.width, height: avif.height, coded: avif.coded } : null;
   const bits = format === "jpeg" || meta.depth === "uchar" ? 8 : 16;
   return { format, width: meta.width, height: meta.height, progressive: meta.isProgressive, channels: meta.channels, bits };
-}
-
-/** The file's first HEADER_BYTES, or all of a smaller file. */
-async function readHead(srcPath: string): Promise<Uint8Array> {
-  const file = await open(srcPath, "r");
-  try {
-    const buffer = Buffer.alloc(HEADER_BYTES);
-    const { bytesRead } = await file.read(buffer, 0, HEADER_BYTES, 0);
-    return buffer.subarray(0, bytesRead);
-  } finally {
-    await file.close();
-  }
 }
 
 /**
@@ -126,18 +110,10 @@ async function readHead(srcPath: string): Promise<Uint8Array> {
  * it. Answers the input options every decode of the image then uses, which
  * hold libvips to the same limit. The size it checks is the first frame's,
  * the only one a variant decodes.
- *
- * An AVIF's items are read from its own boxes first, before libheif reads
- * them, and one with an item drawn from others, or whose items cannot be
- * read in full from the file's first HEADER_BYTES, is refused as
- * `image_layout`.
  */
 export async function checkPixels(srcPath: string): Promise<SharpOptions> {
   const sharp = await loadSharp();
-  const head = await readHead(srcPath);
-  const avif = startsAsIsoMedia(head) ? readAvifItems(head) : undefined;
-  if (avif === null || avif?.coded === false) throw new AssetError(422, "image_layout");
-  const header = headerOf(await sharp(srcPath, { limitInputPixels: false, failOn: FAIL_ON }).metadata(), avif);
+  const header = headerOf(await sharp(srcPath, { limitInputPixels: false, failOn: FAIL_ON }).metadata());
   if (!header) throw new AssetError(422, "bad_image");
   const limit = pixelLimit(header);
   if (header.width * header.height > limit) {

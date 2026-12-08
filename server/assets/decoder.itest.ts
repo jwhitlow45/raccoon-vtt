@@ -6,7 +6,6 @@ import zlib from "node:zlib";
 import { after, before, describe, test } from "node:test";
 import type { FastifyInstance } from "fastify";
 import type pg from "pg";
-import { avifWithItems, gridPayload } from "#shared/avifItems.testutil.ts";
 import { FakeAuth, buildAssetApp, dropRooms, makeRoom, testConfig, testPool } from "./testApp.ts";
 
 /**
@@ -124,13 +123,16 @@ describe("the decoder's child behind the upload route", () => {
     assert.deepEqual(res.json(), { error: "image_size", format: "png", maxPixels: 100_000_000 });
   });
 
-  test("an AVIF drawn from other items answers 422 image_layout", async () => {
+  test("an AVIF answers 415 unsupported_avif from its first bytes, and no decoder starts", async () => {
     const roomId = await room();
     const dm = auth.allow(roomId, "dm");
-    const grid = avifWithItems([{ id: 1, type: "grid", size: [1000, 1000], from: [2, 2, 2, 2] }, { id: 2, type: "av01", size: [512, 512] }], gridPayload(2, 2, 16_384, 16_384));
-    const res = await upload(roomId, dm, "map", Buffer.from(grid));
-    assert.equal(res.statusCode, 422, res.body);
-    assert.deepEqual(res.json(), { error: "image_layout" });
+    // An ftyp box naming AVIF, which is all the magic-byte check reads.
+    const ftyp = Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from("ftypavif"), Buffer.alloc(4), Buffer.from("mif1miaf")]);
+    const started = app.assets.decoder.started;
+    const res = await upload(roomId, dm, "map", Buffer.concat([ftyp, Buffer.from([0, 0, 0, 0x10]), Buffer.from("mdat"), Buffer.alloc(8)]));
+    assert.equal(res.statusCode, 415, res.body);
+    assert.deepEqual(res.json(), { error: "unsupported_avif" });
+    assert.equal(app.assets.decoder.started, started);
   });
 
   test("a decode's directory left by a server that stopped mid-job is removed at the next start, and nothing else is", async () => {

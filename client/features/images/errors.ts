@@ -15,8 +15,12 @@ import { ApiError, type ApiErrorCodeOrNetwork } from "../../lib/api.ts";
 
 const OTHER_WAYS = "You can still pick an icon, upload, paste or use an image link.";
 
-/** An AVIF the server does not decode for how it is built (`image_layout`, shared/imageHeader.ts readAvifItems). */
-export const IMAGE_LAYOUT_MESSAGE = "That AVIF is built in a way the server does not read, such as from tiles or layers. Save it as a JPEG, PNG or WebP and try again.";
+/**
+ * An AVIF the server fetched from a link or an image search
+ * (`unsupported_avif`). The server reads no AVIF, and the app draws one
+ * picked on the device again before it uploads, so that is the way in.
+ */
+export const AVIF_LINK_MESSAGE = "That image is an AVIF, which the server cannot read from a link. Save it, then upload it from your device, where the app converts it.";
 
 /** A refusal that clears within this is Openverse's per-minute budget, worth waiting out. Longer is the day's. */
 const SHORT_WAIT_MS = 2 * 60_000;
@@ -31,7 +35,7 @@ const MESSAGES: Partial<Record<ApiErrorCodeOrNetwork, string>> = {
   too_large: "That image is too large. Token images can be up to 10 MB.",
   unsupported_type: "That file type is not supported. Use a JPEG, PNG, WebP, GIF or AVIF image.",
   bad_image: "That file could not be read as an image.",
-  image_layout: IMAGE_LAYOUT_MESSAGE,
+  unsupported_avif: AVIF_LINK_MESSAGE,
   quota_exceeded: "This room is out of storage space. The DM can free some up.",
   storage_full: "The server is out of storage space. Try again later.",
   rate_limited: "Too many images in a short time. Wait a little and try again.",

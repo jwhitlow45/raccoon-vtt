@@ -1,6 +1,6 @@
 import { HEADER_BYTES, readImageHeader } from "#shared/imageHeader.ts";
 import { api, ApiError, type AssetRow } from "../../lib/api.ts";
-import { IMAGE_LAYOUT_MESSAGE, imageSizeMessage } from "../images/errors.ts";
+import { imageSizeMessage } from "../images/errors.ts";
 import { fitWithin, keepsReencoded, mayHaveAlpha, redrawsForPixels, reencodesPastedMap } from "../images/sizing.ts";
 import { MAX_MAP_SIDE, MAX_MAP_UPLOAD_BYTES, RESIZE_QUALITY, thisDevice } from "../uvtt/limits.ts";
 import type { MapAsset } from "./create.ts";
@@ -116,7 +116,6 @@ export function uploadErrorText(err: unknown): string {
   if (err instanceof MapTooLarge) return err.message;
   if (err instanceof ApiError) {
     if (err.code === "image_size") return imageSizeMessage(err.detail);
-    if (err.code === "image_layout") return IMAGE_LAYOUT_MESSAGE;
     if (err.status === 415) return "That file is not an image the server accepts. Use JPEG, PNG, WebP, GIF or AVIF.";
     if (err.status === 413) return "That image is too large. Maps can be up to 32 MB.";
     if (err.status === 422) return "That image could not be read. It may be damaged.";
