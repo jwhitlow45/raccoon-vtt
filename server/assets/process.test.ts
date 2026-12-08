@@ -184,6 +184,18 @@ describe("refusals", () => {
     await assert.rejects(processImage(src, "token", dir), rejectsWith(422, "bad_image"));
   });
 
+  test("a HEIF that names AVIF only among its compatible brands is refused as an AVIF, and a HEIC is not", async () => {
+    /** An ftyp box with this major brand and these compatible ones, then an empty mdat. */
+    const ftyp = (major: string, ...compatible: string[]) => {
+      const brands = Buffer.from([major, "\0\0\0\0", ...compatible].join(""), "latin1");
+      return Buffer.concat([Buffer.from([0, 0, 0, 8 + brands.length]), Buffer.from("ftyp"), brands, Buffer.from([0, 0, 0, 8]), Buffer.from("mdat")]);
+    };
+    const avif = await writeImage(dir, "compatible.avif", ftyp("mif1", "mif1", "avif", "miaf"));
+    await assert.rejects(sniffImage(avif), rejectsWith(415, "unsupported_avif"));
+    const heic = await writeImage(dir, "photo.heic", ftyp("heic", "mif1", "heic"));
+    await assert.rejects(sniffImage(heic), rejectsWith(415, "unsupported_type"));
+  });
+
   test("a format outside the four, such as TIFF, is refused by both layers", async () => {
     const src = await writeImage(dir, "x.tiff", await solid(32, 32).tiff().toBuffer());
     await assert.rejects(sniffImage(src), rejectsWith(415, "unsupported_type"));

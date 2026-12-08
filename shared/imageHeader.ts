@@ -112,6 +112,9 @@ function gif(b: Uint8Array): ImageHeader | null {
   return { format: "gif", width: u16le(b, 6), height: u16le(b, 8) };
 }
 
+/** Enough of a file for its `ftyp` box, which says whether it is an AVIF (isAvif). */
+export const BRAND_BYTES = 1024;
+
 /**
  * Whether the bytes are an AVIF: an ISO base media file whose `ftyp` box
  * names AVIF (`avif`, or `avis` for a sequence) as its brand or as one it

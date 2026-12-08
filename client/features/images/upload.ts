@@ -1,4 +1,4 @@
-import { isAvif } from "#shared/imageHeader.ts";
+import { BRAND_BYTES, isAvif } from "#shared/imageHeader.ts";
 import { api, type AssetRow, type RetryOptions } from "../../lib/api.ts";
 import { AVIF_NOT_CONVERTED_MESSAGE } from "./errors.ts";
 import { honorsImageOrientation } from "./orientation.ts";
@@ -23,9 +23,6 @@ export function checkImageFile(file: Blob): void {
 function encode(canvas: HTMLCanvasElement, type: string): Promise<Blob | null> {
   return new Promise((resolve) => canvas.toBlob(resolve, type, 0.9));
 }
-
-/** Enough of a file for its `ftyp` box, which says whether it is an AVIF. */
-const BRAND_BYTES = 1024;
 
 /**
  * The bytes to upload: a copy drawn down to `maxPx` on the long side when

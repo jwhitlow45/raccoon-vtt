@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { unlink } from "node:fs/promises";
+import { open, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { fileTypeFromFile } from "file-type";
 import type SharpModule from "sharp";
 import type { Metadata, SharpOptions } from "sharp";
+import { BRAND_BYTES, isAvif } from "#shared/imageHeader.ts";
 import { pixelLimit, type ImageFormat, type ImageHeader } from "#shared/imagePixels.ts";
 import { MODEL_LIMITS } from "#shared/limits.ts";
 import { AssetError } from "./errors.ts";
@@ -61,20 +62,31 @@ export async function configureSharp(): Promise<void> {
 /** `file-type` extensions the server reads. APNG is a PNG that the PNG loader reads as its first frame. */
 const ALLOWED_TYPES = new Set(["jpg", "png", "apng", "webp", "gif"]);
 
+/** The first `bytes` of a file, or all of a shorter one. */
+async function readStart(path: string, bytes: number): Promise<Uint8Array> {
+  const file = await open(path, "r");
+  try {
+    const buffer = Buffer.alloc(bytes);
+    const { bytesRead } = await file.read(buffer, 0, bytes, 0);
+    return buffer.subarray(0, bytesRead);
+  } finally {
+    await file.close();
+  }
+}
+
 /**
  * Checks the first bytes of the file, never the Content-Type the sender
  * claimed. SVG has no magic bytes (it is XML text), so it can never match.
  * An AVIF has a refusal of its own, whose words say to upload it from the
  * device, which draws it again: it reaches here from a link, an image
- * search or a room import, never from the app's own upload.
+ * search or a room import, never from the app's own upload. It is told by
+ * the client's own rule (isAvif), since `file-type` names a HEIF that is
+ * AVIF only by its compatible brands a HEIC.
  */
 export async function sniffImage(path: string): Promise<string> {
   const type = await fileTypeFromFile(path);
-  if (type?.ext === "avif") throw new AssetError(415, "unsupported_avif");
-  if (!type || !ALLOWED_TYPES.has(type.ext)) {
-    throw new AssetError(415, "unsupported_type");
-  }
-  return type.ext;
+  if (type && ALLOWED_TYPES.has(type.ext)) return type.ext;
+  throw new AssetError(415, isAvif(await readStart(path, BRAND_BYTES)) ? "unsupported_avif" : "unsupported_type");
 }
 
 export type ProcessedVariant = {
