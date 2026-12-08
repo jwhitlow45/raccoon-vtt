@@ -53,6 +53,17 @@ describe("an image over its format's pixel limit", () => {
     );
   });
 
+  test("past its side limit, names the format and its longest side, and another format that keeps it wider", () => {
+    assert.equal(
+      imageSizeMessage({ format: "png", maxSide: 16_384 }),
+      "That image is wider or taller than the server can read: PNG images like it can be up to 16,384 pixels on their longest side. Save it smaller, or as a JPEG, and try again.",
+    );
+    assert.equal(
+      imageSizeMessage({ format: "jpeg", maxSide: 65_500 }),
+      "That image is wider or taller than the server can read: JPEG images like it can be up to 65,500 pixels on their longest side. Save it smaller and try again.",
+    );
+  });
+
   test("an AVIF from a link says to save it and upload it from the device, which converts it", () => {
     const refused = new ApiError(415, "raw", "unsupported_avif", null);
     assert.equal(imageErrorMessage(refused), "That image is an AVIF, which the server cannot read from a link. Save it, then upload it from your device, where the app converts it.");

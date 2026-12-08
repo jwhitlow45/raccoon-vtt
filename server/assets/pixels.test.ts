@@ -4,17 +4,18 @@ import { after, before, describe, test } from "node:test";
 import sharp from "sharp";
 import { readFile } from "node:fs/promises";
 import { readImageHeader } from "#shared/imageHeader.ts";
-import { PIXEL_LIMITS, pixelLimit, pixelsFit, type ImageHeader } from "#shared/imagePixels.ts";
+import { PIXEL_LIMITS, SIDE_LIMITS, pixelLimit, pixelsFit, sideLimit, type ImageHeader } from "#shared/imagePixels.ts";
 import { AssetError } from "./errors.ts";
 import { checkPixels, configureSharp, headerOf, processImage } from "./process.ts";
 import { pngChunk, solid, tempDir, writeImage } from "./testImages.ts";
 
 /**
- * Each format's pixel limit (shared/imagePixels.ts), on files whose
- * headers claim a size their data does not hold. A header at the limit
- * passes the check. One a row over is refused as `image_size` by
- * processImage: had anything decoded it, the missing data would have made
- * it `bad_image`, so the refusal came from the header alone.
+ * Each format's pixel and side limits (shared/imagePixels.ts), on files
+ * whose headers claim a size their data does not hold. A header at the
+ * limit passes the check. One a row or a pixel over is refused as
+ * `image_size` by processImage: had anything decoded it, the missing data
+ * would have made it `bad_image`, so the refusal came from the header
+ * alone.
  */
 
 let dir: string;
@@ -80,55 +81,96 @@ async function gifSized(width: number, height: number): Promise<Buffer> {
   return bytes;
 }
 
-type Case = { name: string; limit: number; ext: string; make: (width: number, height: number) => Buffer | Promise<Buffer> };
+type Case = {
+  name: string;
+  limit: number;
+  /** The longest side, and whether its decoder reads one more. */
+  side: number;
+  sayable: boolean;
+  ext: string;
+  make: (width: number, height: number) => Buffer | Promise<Buffer>;
+};
 
-/** A size of exactly `limit` pixels whose sides each format can hold, and the same with one row more. */
-function sides(limit: number): { at: [number, number]; over: [number, number] } {
-  const width = limit % 10_000 === 0 && limit / 10_000 <= 10_000 ? 10_000 : limit / 4_000;
+/** A size of exactly `limit` pixels within the side limit, and the same with one row more. */
+function sides(limit: number, side: number): { at: [number, number]; over: [number, number] } {
+  const width = [10_000, 8_000].find((w) => w <= side && limit % w === 0 && limit / w <= side)!;
   const height = limit / width;
   return { at: [width, height], over: [width, height + 1] };
 }
 
 const L = PIXEL_LIMITS;
+const S = SIDE_LIMITS;
 const CASES: Case[] = [
-  { name: "baseline JPEG", limit: L.jpeg, ext: "jpg", make: (w, h) => jpegSized(w, h, { progressive: false, space: "srgb" }) },
-  { name: "baseline CMYK JPEG", limit: L.jpeg, ext: "jpg", make: (w, h) => jpegSized(w, h, { progressive: false, space: "cmyk" }) },
-  { name: "progressive grey JPEG", limit: L.jpegProgressive[1], ext: "jpg", make: (w, h) => jpegSized(w, h, { progressive: true, space: "b-w" }) },
-  { name: "progressive JPEG", limit: L.jpegProgressive[3], ext: "jpg", make: (w, h) => jpegSized(w, h, { progressive: true, space: "srgb" }) },
-  { name: "progressive CMYK JPEG", limit: L.jpegProgressive[4], ext: "jpg", make: (w, h) => jpegSized(w, h, { progressive: true, space: "cmyk" }) },
-  { name: "PNG at 16 bits with alpha", limit: L.png, ext: "png", make: (w, h) => pngHeader(w, h, { bitDepth: 16, colorType: 6, interlace: 0 }) },
-  { name: "interlaced grey PNG", limit: L.pngInterlaced[3], ext: "png", make: (w, h) => pngHeader(w, h, { bitDepth: 8, colorType: 0, interlace: 1 }) },
-  { name: "interlaced RGB PNG", limit: L.pngInterlaced[3], ext: "png", make: (w, h) => pngHeader(w, h, { bitDepth: 8, colorType: 2, interlace: 1 }) },
-  { name: "interlaced RGBA PNG", limit: L.pngInterlaced[4], ext: "png", make: (w, h) => pngHeader(w, h, { bitDepth: 8, colorType: 6, interlace: 1 }) },
-  { name: "interlaced 16-bit grey with alpha PNG", limit: L.pngInterlaced[4], ext: "png", make: (w, h) => pngHeader(w, h, { bitDepth: 16, colorType: 4, interlace: 1 }) },
-  { name: "interlaced 16-bit RGB PNG", limit: L.pngInterlaced[6], ext: "png", make: (w, h) => pngHeader(w, h, { bitDepth: 16, colorType: 2, interlace: 1 }) },
-  { name: "interlaced 16-bit RGBA PNG", limit: L.pngInterlaced[8], ext: "png", make: (w, h) => pngHeader(w, h, { bitDepth: 16, colorType: 6, interlace: 1 }) },
-  { name: "WebP", limit: L.webp, ext: "webp", make: (w, h) => webpSized(w, h) },
-  { name: "GIF", limit: L.gif, ext: "gif", make: (w, h) => gifSized(w, h) },
+  { name: "baseline JPEG", limit: L.jpeg, side: S.jpeg, sayable: false, ext: "jpg", make: (w, h) => jpegSized(w, h, { progressive: false, space: "srgb" }) },
+  { name: "baseline CMYK JPEG", limit: L.jpeg, side: S.jpeg, sayable: false, ext: "jpg", make: (w, h) => jpegSized(w, h, { progressive: false, space: "cmyk" }) },
+  { name: "progressive grey JPEG", limit: L.jpegProgressive[1], side: S.jpegProgressive[1], sayable: false, ext: "jpg", make: (w, h) => jpegSized(w, h, { progressive: true, space: "b-w" }) },
+  { name: "progressive JPEG", limit: L.jpegProgressive[3], side: S.jpegProgressive[3], sayable: true, ext: "jpg", make: (w, h) => jpegSized(w, h, { progressive: true, space: "srgb" }) },
+  { name: "progressive CMYK JPEG", limit: L.jpegProgressive[4], side: S.jpegProgressive[4], sayable: true, ext: "jpg", make: (w, h) => jpegSized(w, h, { progressive: true, space: "cmyk" }) },
+  { name: "grey PNG", limit: L.png, side: S.png[2], sayable: true, ext: "png", make: (w, h) => pngHeader(w, h, { bitDepth: 8, colorType: 0, interlace: 0 }) },
+  { name: "RGB PNG", limit: L.png, side: S.png[3], sayable: true, ext: "png", make: (w, h) => pngHeader(w, h, { bitDepth: 8, colorType: 2, interlace: 0 }) },
+  { name: "RGBA PNG", limit: L.png, side: S.png[4], sayable: true, ext: "png", make: (w, h) => pngHeader(w, h, { bitDepth: 8, colorType: 6, interlace: 0 }) },
+  { name: "PNG at 16 bits", limit: L.png, side: S.png[6], sayable: true, ext: "png", make: (w, h) => pngHeader(w, h, { bitDepth: 16, colorType: 2, interlace: 0 }) },
+  { name: "PNG at 16 bits with alpha", limit: L.png, side: S.png[8], sayable: true, ext: "png", make: (w, h) => pngHeader(w, h, { bitDepth: 16, colorType: 6, interlace: 0 }) },
+  { name: "interlaced grey PNG", limit: L.pngInterlaced[3], side: S.pngInterlaced[3], sayable: true, ext: "png", make: (w, h) => pngHeader(w, h, { bitDepth: 8, colorType: 0, interlace: 1 }) },
+  { name: "interlaced RGB PNG", limit: L.pngInterlaced[3], side: S.pngInterlaced[3], sayable: true, ext: "png", make: (w, h) => pngHeader(w, h, { bitDepth: 8, colorType: 2, interlace: 1 }) },
+  { name: "interlaced RGBA PNG", limit: L.pngInterlaced[4], side: S.pngInterlaced[4], sayable: true, ext: "png", make: (w, h) => pngHeader(w, h, { bitDepth: 8, colorType: 6, interlace: 1 }) },
+  { name: "interlaced 16-bit grey with alpha PNG", limit: L.pngInterlaced[4], side: S.pngInterlaced[4], sayable: true, ext: "png", make: (w, h) => pngHeader(w, h, { bitDepth: 16, colorType: 4, interlace: 1 }) },
+  { name: "interlaced 16-bit RGB PNG", limit: L.pngInterlaced[6], side: S.pngInterlaced[6], sayable: true, ext: "png", make: (w, h) => pngHeader(w, h, { bitDepth: 16, colorType: 2, interlace: 1 }) },
+  { name: "interlaced 16-bit RGBA PNG", limit: L.pngInterlaced[8], side: S.pngInterlaced[8], sayable: true, ext: "png", make: (w, h) => pngHeader(w, h, { bitDepth: 16, colorType: 6, interlace: 1 }) },
+  { name: "WebP", limit: L.webp, side: S.webp, sayable: false, ext: "webp", make: (w, h) => webpSized(w, h) },
+  { name: "GIF", limit: L.gif, side: S.gif, sayable: true, ext: "gif", make: (w, h) => gifSized(w, h) },
 ];
+
+/** Asserts processImage refuses `src` from its header as image_size, with `extra`, for a token and a map. */
+async function refusedForSize(src: string, extra: Record<string, unknown>): Promise<void> {
+  for (const kind of ["token", "map"] as const) {
+    await assert.rejects(processImage(src, kind, dir), (err: unknown) => {
+      assert.ok(err instanceof AssetError, String(err));
+      assert.equal(err.status, 422);
+      assert.equal(err.code, "image_size", `${kind}: ${String(err.cause)}`);
+      assert.deepEqual(err.extra, extra);
+      return true;
+    });
+  }
+}
+
+describe("each format's side limit, read from the header before any decode", () => {
+  for (const c of CASES) {
+    const format = c.ext === "jpg" ? "jpeg" : c.ext;
+    if (!c.sayable) {
+      test(`${c.name}: ${c.side.toLocaleString("en-US")} px, the most its decoder reads, passes the check`, async () => {
+        const height = Math.floor(c.limit / c.side);
+        const src = await writeImage(dir, `${c.name}-side.${c.ext}`, await c.make(c.side, height));
+        assert.deepEqual(await checkPixels(src), { limitInputPixels: c.limit, failOn: "warning" });
+      });
+      continue;
+    }
+    test(`${c.name}: ${c.side.toLocaleString("en-US")} px wide or tall passes the check, a pixel more is refused as image_size`, async () => {
+      const height = Math.floor(c.limit / (c.side + 1));
+      for (const [width, tall] of [[c.side, false], [c.side, true]] as const) {
+        const atSide = await writeImage(dir, `${c.name}-side-${tall}.${c.ext}`, await (tall ? c.make(height, width) : c.make(width, height)));
+        assert.deepEqual(await checkPixels(atSide), { limitInputPixels: c.limit, failOn: "warning" });
+        const over = await writeImage(dir, `${c.name}-side-over-${tall}.${c.ext}`, await (tall ? c.make(height, width + 1) : c.make(width + 1, height)));
+        await refusedForSize(over, { format, maxSide: c.side });
+      }
+    });
+  }
+});
 
 describe("each format's pixel limit, read from the header before any decode", () => {
   for (const c of CASES) {
     test(`${c.name}: ${c.limit / MP} MP passes the check, a row more is refused as image_size`, async () => {
-      const { at, over } = sides(c.limit);
+      const { at, over } = sides(c.limit, c.side);
       assert.equal(at[0] * at[1], c.limit);
       const atLimit = await writeImage(dir, `${c.name}-at.${c.ext}`, await c.make(...at));
       assert.deepEqual(await checkPixels(atLimit), { limitInputPixels: c.limit, failOn: "warning" });
       const overLimit = await writeImage(dir, `${c.name}-over.${c.ext}`, await c.make(...over));
-      for (const kind of ["token", "map"] as const) {
-        await assert.rejects(processImage(overLimit, kind, dir), (err: unknown) => {
-          assert.ok(err instanceof AssetError, String(err));
-          assert.equal(err.status, 422);
-          assert.equal(err.code, "image_size", `${kind}: ${String(err.cause)}`);
-          assert.deepEqual(err.extra, { format: c.ext === "jpg" ? "jpeg" : c.ext, maxPixels: c.limit });
-          return true;
-        });
-      }
+      await refusedForSize(overLimit, { format: c.ext === "jpg" ? "jpeg" : c.ext, maxPixels: c.limit });
     });
   }
 
   test("a header at the limit goes on to the decode, which the missing data then fails as bad_image", async () => {
-    const src = await writeImage(dir, "decoded.jpg", await jpegSized(...sides(L.jpeg).at, { progressive: false, space: "srgb" }));
+    const src = await writeImage(dir, "decoded.jpg", await jpegSized(...sides(L.jpeg, S.jpeg).at, { progressive: false, space: "srgb" }));
     await assert.rejects(processImage(src, "token", dir), (err: unknown) => err instanceof AssetError && err.code === "bad_image");
   });
 
@@ -138,20 +180,50 @@ describe("each format's pixel limit, read from the header before any decode", ()
   });
 });
 
-describe("pixelLimit", () => {
-  const at = (header: Omit<ImageHeader, "width" | "height">, pixels: number) => pixelsFit({ ...header, width: pixels, height: 1 });
+describe("pixelLimit and sideLimit", () => {
+  const HEADERS = [
+    { format: "jpeg", progressive: false, channels: 3 },
+    { format: "jpeg", progressive: true, channels: 3 },
+    { format: "png", progressive: false, channels: 3, bits: 8 },
+    { format: "png", progressive: true, channels: 4, bits: 16 },
+    { format: "webp" },
+    { format: "gif" },
+  ] as const;
 
-  test("each limit holds to the pixel", () => {
-    for (const header of [
-      { format: "jpeg", progressive: false, channels: 3 },
-      { format: "jpeg", progressive: true, channels: 3 },
-      { format: "png", progressive: true, channels: 4, bits: 16 },
-      { format: "webp" },
-      { format: "gif" },
-    ] as const) {
+  test("each pixel limit holds to the row, within the side limit", () => {
+    for (const header of HEADERS) {
       const limit = pixelLimit(header);
-      assert.equal(at(header, limit), true, `${JSON.stringify(header)} at ${limit}`);
-      assert.equal(at(header, limit + 1), false, `${JSON.stringify(header)} at ${limit + 1}`);
+      const width = 8_000;
+      const fits = (height: number) => pixelsFit({ ...header, width, height });
+      assert.equal(fits(limit / width), true, `${JSON.stringify(header)} at ${limit}`);
+      assert.equal(fits(limit / width + 1), false, `${JSON.stringify(header)} a row over ${limit}`);
+    }
+  });
+
+  test("each side limit holds to the pixel, wide or tall", () => {
+    for (const header of HEADERS) {
+      const side = sideLimit(header);
+      assert.equal(pixelsFit({ ...header, width: side, height: 1 }), true, `${JSON.stringify(header)} at ${side}`);
+      assert.equal(pixelsFit({ ...header, width: side + 1, height: 1 }), false, `${JSON.stringify(header)} at ${side + 1} wide`);
+      assert.equal(pixelsFit({ ...header, width: 1, height: side + 1 }), false, `${JSON.stringify(header)} at ${side + 1} tall`);
+    }
+  });
+
+  test("a side fact the header did not give counts as its costliest value", () => {
+    assert.equal(sideLimit({ format: "jpeg" }), S.jpegProgressive[4]);
+    assert.equal(sideLimit({ format: "png" }), S.pngInterlaced[8]);
+    assert.equal(sideLimit({ format: "png", progressive: false }), S.png[8]);
+    assert.equal(sideLimit({ format: "png", progressive: false, channels: 3 }), S.png[6]);
+    assert.equal(sideLimit({ format: "png", progressive: false, channels: 2, bits: 8 }), S.png[2]);
+  });
+
+  test("no side limit is under the 8,192 px a map's redraw makes, so a redrawn map always fits", () => {
+    for (const format of ["jpeg", "png", "webp", "gif"] as const) {
+      for (const progressive of [false, true]) {
+        for (const channels of [1, 2, 3, 4]) {
+          for (const bits of [8, 16]) assert.ok(sideLimit({ format, progressive, channels, bits }) >= 8_192, `${format} ${progressive} ${channels} ${bits}`);
+        }
+      }
     }
   });
 

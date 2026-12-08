@@ -96,7 +96,53 @@ export function pixelLimit(header: Omit<ImageHeader, "width" | "height">): numbe
   }
 }
 
-/** Whether the server decodes an image with this header. */
+/**
+ * The longest side each format may have, by the same facts as its pixels.
+ * A decoder reads rows, or a band of them, at a time, and the resize
+ * gathers whole rows, so a decode's peak follows the image's width as well
+ * as its pixels: an image within its pixel limit but wider than this needs
+ * more than the budget. Measured the same way, at each pixel limit, from
+ * square to the widest and tallest each format allows. A tall image costs
+ * far less than a wide one, but the limit holds the longest side all the
+ * same, as a map's redraw goes by its longest side. A format whose peak
+ * stayed flat at its widest keeps the most its decoder reads.
+ */
+export const SIDE_LIMITS = {
+  /** Read in strips and shrunk on load: a token or handout under 50 MiB at 65,500 px wide, the most the decoder reads. */
+  jpeg: 65_500,
+  /** The coefficients are held whole whatever the shape, and a wide one adds its rows: at most 268 MiB for 3 channels at 12,288 px, 256 for 4 at 10,240, and grey 196 at 65,500. */
+  jpegProgressive: { 1: 65_500, 3: 12_288, 4: 10_240 },
+  /** Read in strips, whose rows cost the bytes a pixel decodes to: at most 248 MiB for 2 at 131,072 px, 189 for 3 at 65,535, 213 for 4 at 32,768, 236 for 6 at 24,576, 302 for 8 at 20,480. */
+  png: { 2: 131_072, 3: 65_535, 4: 32_768, 6: 24_576, 8: 20_480 },
+  /** Adam7 holds the whole image, and a wide one adds its rows: at most 311 MiB for 3 at 24,576 px, 307 for 4 at 16,384, 315 for 6 at 10,240, 304 for 8 at 8,192. */
+  pngInterlaced: { 3: 24_576, 4: 16_384, 6: 10_240, 8: 8_192 },
+  /** Decoded at the output's scale, so no wider shape cost more than the square: the most a WebP can be. */
+  webp: 16_383,
+  /** The first frame is decoded whole, and a wide one adds its rows: at most 306 MiB at 14,336 px. */
+  gif: 14_336,
+} as const;
+
+/** The longest side an image with this header may have. */
+export function sideLimit(header: Omit<ImageHeader, "width" | "height">): number {
+  const S = SIDE_LIMITS;
+  const channels = header.channels ?? 4;
+  switch (header.format) {
+    case "jpeg":
+      if (header.progressive === false) return S.jpeg;
+      return channels <= 1 ? S.jpegProgressive[1] : channels === 3 || channels === 2 ? S.jpegProgressive[3] : S.jpegProgressive[4];
+    case "png": {
+      const bytes = channels * ((header.bits ?? 16) > 8 ? 2 : 1);
+      if (header.progressive === false) return bytes <= 2 ? S.png[2] : bytes <= 3 ? S.png[3] : bytes <= 4 ? S.png[4] : bytes <= 6 ? S.png[6] : S.png[8];
+      return bytes <= 3 ? S.pngInterlaced[3] : bytes <= 4 ? S.pngInterlaced[4] : bytes <= 6 ? S.pngInterlaced[6] : S.pngInterlaced[8];
+    }
+    case "webp":
+      return S.webp;
+    case "gif":
+      return S.gif;
+  }
+}
+
+/** Whether the server decodes an image with this header: within its pixel limit and its side limit. */
 export function pixelsFit(header: ImageHeader): boolean {
-  return header.width > 0 && header.height > 0 && header.width * header.height <= pixelLimit(header);
+  return header.width > 0 && header.height > 0 && header.width * header.height <= pixelLimit(header) && Math.max(header.width, header.height) <= sideLimit(header);
 }

@@ -66,6 +66,17 @@ describe("a map the server would refuse for its pixels", () => {
     assert.equal(redrawsForPixels(null, "computer"), false);
   });
 
+  test("is drawn again when it is wider or taller than its format's side limit, and only then", () => {
+    const deepWide = { format: "png", width: 24_000, height: 1_000, progressive: false, channels: 4, bits: 16 } as const;
+    assert.equal(redrawsForPixels(deepWide, "computer"), true);
+    assert.equal(redrawsForPixels({ ...deepWide, width: 1_000, height: 24_000 }, "computer"), true);
+    assert.equal(redrawsForPixels({ ...deepWide, width: 20_480 }, "computer"), false);
+    // A long 8-bit map within its side goes up as it is.
+    assert.equal(redrawsForPixels({ format: "png", width: 30_000, height: 3_000, progressive: false, channels: 3, bits: 8 }, "computer"), false);
+    assert.equal(redrawsForPixels({ format: "jpeg", width: 30_000, height: 3_000, progressive: false, channels: 3, bits: 8 }, "computer"), false);
+    assert.equal(redrawsForPixels({ format: "gif", width: 14_337, height: 100 }, "computer"), true);
+  });
+
   test("a Dungeondraft-style PNG or WebP export up to the server's 100 megapixels goes up as it is", () => {
     for (const format of ["png", "webp"] as const) {
       assert.equal(redrawsForPixels({ format, width: 10_000, height: 10_000, progressive: false, channels: 4, bits: 8 }, "computer"), false);

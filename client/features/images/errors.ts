@@ -1,4 +1,4 @@
-import { PIXEL_LIMITS } from "#shared/imagePixels.ts";
+import { PIXEL_LIMITS, SIDE_LIMITS } from "#shared/imagePixels.ts";
 import { LIMITS } from "#shared/limits.ts";
 import { ApiError, type ApiErrorCodeOrNetwork } from "../../lib/api.ts";
 
@@ -57,20 +57,26 @@ const MESSAGES: Partial<Record<ApiErrorCodeOrNetwork, string>> = {
 const FORMAT_NAMES: Readonly<Record<string, string>> = { jpeg: "JPEG", png: "PNG", webp: "WebP", gif: "GIF" };
 
 /**
- * The words for an image over its format's pixel limit (`image_size`,
- * shared/imagePixels.ts), from the format and the limit the server answered
- * with. Below the 100 megapixels a JPEG or PNG may have, saving it in
- * another format lets it keep its size.
+ * The words for an image over its format's pixel limit or side limit
+ * (`image_size`, shared/imagePixels.ts), from the format and the limit the
+ * server answered with. Below the 100 megapixels a JPEG or PNG may have,
+ * or the longest side a plain JPEG may have, saving it in another format
+ * lets it keep its size.
  */
 export function imageSizeMessage(detail: Readonly<Record<string, unknown>>): string {
   const name = typeof detail.format === "string" ? FORMAT_NAMES[detail.format] : undefined;
   const max = typeof detail.maxPixels === "number" && detail.maxPixels > 0 ? detail.maxPixels : undefined;
+  const maxSide = typeof detail.maxSide === "number" && detail.maxSide > 0 ? detail.maxSide : undefined;
+  const other = detail.format === "png" ? "a JPEG" : detail.format === "jpeg" ? "a PNG" : "a JPEG or PNG";
+  const remedy = (canKeep: boolean) => (canKeep ? `Save it smaller, or as ${other}, and try again.` : "Save it smaller and try again.");
+  if (name && maxSide) {
+    const limit = `${name} images like it can be up to ${maxSide.toLocaleString("en-US")} pixels on their longest side`;
+    return `That image is wider or taller than the server can read: ${limit}. ${remedy(maxSide < SIDE_LIMITS.jpeg)}`;
+  }
   if (!name || !max) return "That image has more pixels than the server can read. Save it smaller and try again.";
   const side = Math.floor(Math.sqrt(max)).toLocaleString("en-US");
   const limit = `${name} images can be up to ${Math.floor(max / 1_000_000)} megapixels, such as ${side} by ${side}`;
-  const other = detail.format === "png" ? "a JPEG" : detail.format === "jpeg" ? "a PNG" : "a JPEG or PNG";
-  const remedy = max < PIXEL_LIMITS.png ? `Save it smaller, or as ${other}, and try again.` : "Save it smaller and try again.";
-  return `That image has more pixels than the server can read: ${limit}. ${remedy}`;
+  return `That image has more pixels than the server can read: ${limit}. ${remedy(max < PIXEL_LIMITS.png)}`;
 }
 
 export function imageErrorMessage(err: unknown): string {

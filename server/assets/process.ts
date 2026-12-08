@@ -6,7 +6,7 @@ import { fileTypeFromFile } from "file-type";
 import type SharpModule from "sharp";
 import type { Metadata, SharpOptions } from "sharp";
 import { BRAND_BYTES, isAvif } from "#shared/imageHeader.ts";
-import { pixelLimit, type ImageFormat, type ImageHeader } from "#shared/imagePixels.ts";
+import { pixelLimit, sideLimit, type ImageFormat, type ImageHeader } from "#shared/imagePixels.ts";
 import { MODEL_LIMITS } from "#shared/limits.ts";
 import { writeDecodeCopy } from "./decodeCopy.ts";
 import { AssetError } from "./errors.ts";
@@ -117,8 +117,8 @@ export function headerOf(meta: Metadata): ImageHeader | null {
 }
 
 /**
- * Reads the header and refuses an image over its format's pixel limit
- * (shared/imagePixels.ts) before anything decodes it. Its path
+ * Reads the header and refuses an image over its format's pixel limit or
+ * side limit (shared/imagePixels.ts) before anything decodes it. Its path
  * is the decode's copy (withDecodeCopy), which holds no metadata for a
  * loader to read, so `metadata()` reads the header alone: measured on
  * every input of the limits' table, it never took more than 11 MiB, and it
@@ -134,6 +134,10 @@ export async function checkPixels(srcPath: string): Promise<SharpOptions> {
   const limit = pixelLimit(header);
   if (header.width * header.height > limit) {
     throw new AssetError(422, "image_size", { extra: { format: header.format, maxPixels: limit } });
+  }
+  const side = sideLimit(header);
+  if (Math.max(header.width, header.height) > side) {
+    throw new AssetError(422, "image_size", { extra: { format: header.format, maxSide: side } });
   }
   return { limitInputPixels: limit, failOn: FAIL_ON };
 }
