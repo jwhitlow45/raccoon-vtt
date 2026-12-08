@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import sharp from "sharp";
 import { AssetError } from "./errors.ts";
-import { ProcessingQueue, configureSharp, modelSheetFits, processImage, sniffImage } from "./process.ts";
+import { ProcessingQueue, configureSharp, modelSheetFits, processImage, sniffImage, uprightSize } from "./process.ts";
 import { SVG, checkerboardPng, hugeHeaderPng, solid, tempDir, withPngChunk, writeImage } from "./testImages.ts";
 
 let dir: string;
@@ -231,6 +232,33 @@ describe("refusals", () => {
   test("an HTML page is not an image", async () => {
     const src = await writeImage(dir, "page.png", Buffer.from("<!doctype html><script>alert(1)</script>"));
     await assert.rejects(sniffImage(src), rejectsWith(415, "unsupported_type"));
+  });
+});
+
+describe("the decode's copy", () => {
+  test("every libvips read goes through it, so a PNG whose chunks do not hold together is refused before libvips reads it", async () => {
+    // libvips itself reads this one: it stops at the last row and never looks for the end chunk.
+    const png = await solid(64, 32).png().toBuffer();
+    const src = await writeImage(dir, "no-end.png", png.subarray(0, png.length - 12));
+    for (const kind of ["token", "map", "model"] as const) await assert.rejects(processImage(src, kind, dir), rejectsWith(422, "bad_image"), kind);
+    await assert.rejects(uprightSize(src), rejectsWith(422, "bad_image"));
+  });
+
+  test("is made in the temporary directory, which in the decoder's child is its job's own, and leaves nothing there", async () => {
+    const scratch = await mkdtemp(join(dir, "scratch-"));
+    const prior = process.env.TMPDIR;
+    process.env.TMPDIR = scratch;
+    try {
+      const src = await writeImage(dir, "copied.png", await solid(64, 32).png().toBuffer());
+      await processImage(src, "token", dir);
+      assert.deepEqual(await uprightSize(src), { width: 64, height: 32 });
+      const bad = await writeImage(dir, "copied-bad.png", Buffer.from(await solid(8, 8).png().toBuffer()).subarray(0, 40));
+      await assert.rejects(processImage(bad, "token", dir), rejectsWith(422, "bad_image"));
+    } finally {
+      if (prior === undefined) delete process.env.TMPDIR;
+      else process.env.TMPDIR = prior;
+    }
+    assert.deepEqual(await readdir(scratch), []);
   });
 });
 

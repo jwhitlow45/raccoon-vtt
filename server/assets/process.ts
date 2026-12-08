@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { open, unlink } from "node:fs/promises";
+import { open, rm, unlink } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileTypeFromFile } from "file-type";
 import type SharpModule from "sharp";
@@ -7,6 +8,7 @@ import type { Metadata, SharpOptions } from "sharp";
 import { BRAND_BYTES, isAvif } from "#shared/imageHeader.ts";
 import { pixelLimit, type ImageFormat, type ImageHeader } from "#shared/imagePixels.ts";
 import { MODEL_LIMITS } from "#shared/limits.ts";
+import { writeDecodeCopy } from "./decodeCopy.ts";
 import { AssetError } from "./errors.ts";
 import { KINDS, type AssetKind, type Variant } from "./kinds.ts";
 
@@ -116,12 +118,14 @@ export function headerOf(meta: Metadata): ImageHeader | null {
 
 /**
  * Reads the header and refuses an image over its format's pixel limit
- * (shared/imagePixels.ts) before anything decodes it. `metadata()` reads
- * the header alone: measured on every input of the limits' table, it never
- * took more than 11 MiB, and it reads a header with no pixel data behind
- * it. Answers the input options every decode of the image then uses, which
- * hold libvips to the same limit. The size it checks is the first frame's,
- * the only one a variant decodes.
+ * (shared/imagePixels.ts) before anything decodes it. Its path
+ * is the decode's copy (withDecodeCopy), which holds no metadata for a
+ * loader to read, so `metadata()` reads the header alone: measured on
+ * every input of the limits' table, it never took more than 11 MiB, and it
+ * reads a header with no pixel data behind it. Answers the input options
+ * every decode of the image then uses, which hold libvips to the same
+ * pixel limit. The size it checks is the first frame's, the only one a
+ * variant decodes.
  */
 export async function checkPixels(srcPath: string): Promise<SharpOptions> {
   const sharp = await loadSharp();
@@ -132,6 +136,23 @@ export async function checkPixels(srcPath: string): Promise<SharpOptions> {
     throw new AssetError(422, "image_size", { extra: { format: header.format, maxPixels: limit } });
   }
   return { limitInputPixels: limit, failOn: FAIL_ON };
+}
+
+/**
+ * Runs `use` on a copy of the image that holds only what its decode reads
+ * (decodeCopy.ts), and removes the copy after. Every libvips read of an
+ * upload goes through one. The copy is made in the system's temporary
+ * directory, which in the decoder's child is its job's own, so a child
+ * that dies leaves nothing behind (decoder.ts).
+ */
+async function withDecodeCopy<T>(srcPath: string, use: (path: string) => Promise<T>): Promise<T> {
+  const path = join(tmpdir(), `source-${randomUUID()}`);
+  try {
+    await writeDecodeCopy(srcPath, path);
+    return await use(path);
+  } finally {
+    await rm(path, { force: true });
+  }
 }
 
 /**
@@ -161,22 +182,24 @@ export async function processImage(srcPath: string, kind: AssetKind, tmpDir: str
   const sharp = await loadSharp();
   const out: ProcessedVariant[] = [];
   try {
-    const input = await checkPixels(srcPath);
-    if (kind === "model") await checkModelSheet(srcPath, input);
-    for (const { name, maxSide } of KINDS[kind].variants) {
-      const path = variantTempPath(tmpDir, token, name);
-      out.push({ name, path, width: 0, height: 0, bytes: 0 });
-      const info = await sharp(srcPath, input)
-        .autoOrient()
-        .resize({ width: maxSide, height: maxSide, fit: "inside", withoutEnlargement: true })
-        .webp({ quality: 82 })
-        .toFile(path);
-      const last = out[out.length - 1]!;
-      last.width = info.width;
-      last.height = info.height;
-      last.bytes = info.size;
-    }
-    return out;
+    return await withDecodeCopy(srcPath, async (copy) => {
+      const input = await checkPixels(copy);
+      if (kind === "model") await checkModelSheet(copy, input);
+      for (const { name, maxSide } of KINDS[kind].variants) {
+        const path = variantTempPath(tmpDir, token, name);
+        out.push({ name, path, width: 0, height: 0, bytes: 0 });
+        const info = await sharp(copy, input)
+          .autoOrient()
+          .resize({ width: maxSide, height: maxSide, fit: "inside", withoutEnlargement: true })
+          .webp({ quality: 82 })
+          .toFile(path);
+        const last = out[out.length - 1]!;
+        last.width = info.width;
+        last.height = info.height;
+        last.bytes = info.size;
+      }
+      return out;
+    });
   } catch (err) {
     await removeFiles(out.map((v) => v.path));
     if (err instanceof AssetError) throw err;
@@ -212,11 +235,9 @@ async function checkModelSheet(srcPath: string, input: SharpOptions): Promise<vo
  */
 export async function uprightSize(srcPath: string): Promise<{ width: number; height: number }> {
   const sharp = await loadSharp();
-  const meta = await sharp(srcPath, { limitInputPixels: false })
-    .metadata()
-    .catch((err: unknown) => {
-      throw new AssetError(422, "bad_image", { cause: err });
-    });
+  const meta = await withDecodeCopy(srcPath, (copy) => sharp(copy, { limitInputPixels: false }).metadata()).catch((err: unknown) => {
+    throw err instanceof AssetError ? err : new AssetError(422, "bad_image", { cause: err });
+  });
   const width = meta.autoOrient?.width ?? meta.width;
   const height = meta.autoOrient?.height ?? meta.height;
   if (!width || !height) throw new AssetError(422, "bad_image");
