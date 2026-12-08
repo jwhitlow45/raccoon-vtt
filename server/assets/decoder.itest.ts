@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import zlib from "node:zlib";
@@ -133,8 +133,20 @@ describe("the decoder's child behind the upload route", () => {
     assert.deepEqual(res.json(), { error: "image_layout" });
   });
 
+  test("a decode's directory left by a server that stopped mid-job is removed at the next start, and nothing else is", async () => {
+    const tmp = join(dir, "tmp");
+    await mkdir(join(tmp, "decode-stale"));
+    await writeFile(join(tmp, "decode-stale", "vips-0-1.v"), "x");
+    await writeFile(join(tmp, "kept-by-another"), "x");
+    await app.assets.init();
+    const names = await readdir(tmp);
+    assert.ok(!names.includes("decode-stale"));
+    assert.ok(names.includes("kept-by-another"));
+    await rm(join(tmp, "kept-by-another"));
+  });
+
   test("the uploads, the killed one's included, left no temporary file behind", async () => {
-    const left = (await readdir(join(dir, "tmp"))).filter((name) => /^(intake|variant)-/.test(name));
+    const left = (await readdir(join(dir, "tmp"))).filter((name) => /^(intake|variant|decode)-/.test(name));
     assert.deepEqual(left, []);
   });
 });

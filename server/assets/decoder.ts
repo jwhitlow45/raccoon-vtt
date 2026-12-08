@@ -1,5 +1,9 @@
 import { fork } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ApiErrorCode } from "#shared/apiErrors.ts";
 import { AssetError } from "./errors.ts";
@@ -26,6 +30,13 @@ import { removeFiles, variantTempPath, type ProcessedVariant } from "./process.t
  * held memory raised the next large job's peak by about 300 MiB over the
  * same job in a fresh process. A start costs 75 to 100 ms on 1.5 cores, a
  * small part of any job.
+ *
+ * Each job has a temporary directory of its own, which the child's libvips
+ * writes its temporary files to, such as an image too large to hold in
+ * memory while a map is made. libvips removes them only when it ends
+ * cleanly, so the directory is removed once the child is gone, whatever
+ * ended it, and any left by a server that stopped mid-job are removed at
+ * its next start (service.ts init).
  */
 
 export type DecodeJob = { op: "process"; src: string; kind: AssetKind; tmpDir: string; token: string } | { op: "size"; src: string };
@@ -77,8 +88,10 @@ export type DecoderLog = (level: "warn" | "error", msg: string, extra?: Record<s
 export type DecoderOptions = {
   /** The child's module, for tests that need one that crashes or hangs. */
   entry?: URL;
-  /** Starts a child, for tests that drive its events by hand. */
-  spawn?: (entryPath: string) => DecoderChild;
+  /** Starts a child with its environment, for tests that drive its events by hand. */
+  spawn?: (entryPath: string, env: NodeJS.ProcessEnv) => DecoderChild;
+  /** Where each job's temporary directory is made: the system's by default. */
+  scratchDir?: string;
   jobMs?: number;
   startMs?: number;
   exitMs?: number;
@@ -88,23 +101,24 @@ export type DecoderOptions = {
 const ENTRY = new URL("./decoder.child.ts", import.meta.url);
 
 /**
- * What the child inherits: where temporary files go, and what Windows needs
- * to start a process. None of the server's secrets, which a decoder has no
- * use for, and no NODE_OPTIONS.
+ * What the child inherits: what Windows needs to start a process, and
+ * PATH. None of the server's secrets, which a decoder has no use for, and
+ * no NODE_OPTIONS. Its temporary directory is its job's own.
  */
-const KEPT_ENV = ["PATH", "TMPDIR", "TMP", "TEMP", "SystemRoot", "windir"];
+const KEPT_ENV = ["PATH", "SystemRoot", "windir"];
 
-export function decoderEnv(from: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+export function decoderEnv(scratch: string, from: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
   for (const name of KEPT_ENV) if (from[name] !== undefined) env[name] = from[name];
-  return env;
+  // TMPDIR on Linux and macOS, TMP and TEMP on Windows.
+  return { ...env, TMPDIR: scratch, TMP: scratch, TEMP: scratch };
 }
 
-function forkChild(entryPath: string): DecoderChild {
+function forkChild(entryPath: string, env: NodeJS.ProcessEnv): DecoderChild {
   return fork(entryPath, [], {
     // None of the server's own flags: --watch in development, a test runner's.
     execArgv: [],
-    env: decoderEnv(),
+    env,
     stdio: ["ignore", "inherit", "inherit", "ipc"],
     windowsHide: true,
   });
@@ -123,8 +137,9 @@ export class ImageDecoder {
   readonly jobMs: number;
   readonly startMs: number;
   readonly exitMs: number;
+  readonly scratchDir: string;
   #entryPath: string;
-  #spawn: (entryPath: string) => DecoderChild;
+  #spawn: (entryPath: string, env: NodeJS.ProcessEnv) => DecoderChild;
   #log: DecoderLog;
   #current: { child: DecoderChild; gone: Promise<void>; end: (err: Error) => void; working: boolean } | null = null;
   #closed = false;
@@ -138,6 +153,7 @@ export class ImageDecoder {
     this.jobMs = opts.jobMs ?? DECODER.jobMs;
     this.startMs = opts.startMs ?? DECODER.startMs;
     this.exitMs = opts.exitMs ?? DECODER.exitMs;
+    this.scratchDir = opts.scratchDir ?? tmpdir();
     this.#entryPath = fileURLToPath(opts.entry ?? ENTRY);
     this.#spawn = opts.spawn ?? forkChild;
     this.#log = opts.log ?? consoleLog;
@@ -181,10 +197,34 @@ export class ImageDecoder {
   async run(job: DecodeJob): Promise<unknown> {
     if (this.#closed) throw busy();
     if (this.#current) throw new Error("the image decoder runs one job at a time");
+    // Made and removed at once, so the child starts in the turn its job is asked for and the job answers with its directory gone.
+    // libvips leaves the directory empty unless its child was ended, so each is a call or two.
+    let scratch: string;
+    try {
+      scratch = mkdtempSync(join(this.scratchDir, "decode-"));
+    } catch (err) {
+      this.#log("error", "the image decoder's temporary directory could not be made", { err: err instanceof Error ? err.message : String(err) });
+      throw busy();
+    }
+    try {
+      return await this.#runIn(job, scratch);
+    } finally {
+      try {
+        rmSync(scratch, { recursive: true, force: true });
+      } catch {
+        // Windows can hold an ended process's file open for a moment, so the removal is tried again, off the event loop.
+        await rm(scratch, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch((err: unknown) => {
+          this.#log("warn", "the image decoder's temporary directory could not be removed", { err: err instanceof Error ? err.message : String(err) });
+        });
+      }
+    }
+  }
+
+  async #runIn(job: DecodeJob, scratch: string): Promise<unknown> {
     this.started++;
     let child: DecoderChild;
     try {
-      child = this.#spawn(this.#entryPath);
+      child = this.#spawn(this.#entryPath, decoderEnv(scratch));
     } catch (err) {
       this.#log("error", "the image decoder could not be started", { err: err instanceof Error ? err.message : String(err) });
       throw busy();

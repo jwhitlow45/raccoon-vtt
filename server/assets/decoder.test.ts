@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { fork } from "node:child_process";
-import { readFile } from "node:fs/promises";
+import { existsSync, readdirSync } from "node:fs";
+import { mkdir, readdir, readFile } from "node:fs/promises";
+import { basename, dirname, join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { ImageDecoder, decoderEnv, type DecoderLog } from "./decoder.ts";
 import { AssetError } from "./errors.ts";
@@ -99,6 +101,35 @@ describe("the image decoder's child", () => {
     assert.equal((await decoder.processImage(small, "token", dir)).length, 2);
   });
 
+  test("a child killed while libvips holds a temporary file leaves nothing behind: its job's directory goes with it", async () => {
+    const scratchDir = join(dir, "scratch");
+    await mkdir(scratchDir);
+    const decoder = new ImageDecoder({
+      scratchDir,
+      log: () => undefined,
+      // libvips keeps an image over this size on disk while it works, so a small map makes a temporary file.
+      spawn: (entryPath, env) => fork(entryPath, [], { execArgv: [], env: { ...env, VIPS_DISC_THRESHOLD: "1m" }, stdio: ["ignore", "inherit", "inherit", "ipc"] }),
+    });
+    const src = await writeImage(dir, "disc.webp", await solid(2000, 2000).webp({ effort: 0 }).toBuffer());
+    const job = decoder.processImage(src, "map", dir);
+    const holdsTempFile = () => readdirSync(scratchDir).some((d) => existsSync(join(scratchDir, d)) && readdirSync(join(scratchDir, d)).some((name) => name.startsWith("vips-")));
+    await until(() => decoder.workingPid !== undefined && holdsTempFile());
+    process.kill(decoder.workingPid!, "SIGKILL");
+    await assert.rejects(job, refusedAs(422, "bad_image"));
+    assert.deepEqual(await readdir(scratchDir), []);
+  });
+
+  test("each job's temporary directory is its own, and is gone once the job answers", async () => {
+    const scratchDir = join(dir, "scratch-env");
+    await mkdir(scratchDir);
+    const decoder = new ImageDecoder({ entry: STUB, scratchDir });
+    const env = (await decoder.run({ op: "size", src: "tmp" })) as Record<string, string>;
+    assert.equal(dirname(env.TMPDIR!), scratchDir);
+    assert.match(basename(env.TMPDIR!), /^decode-/);
+    assert.deepEqual([env.TMP, env.TEMP], [env.TMPDIR, env.TMPDIR]);
+    assert.deepEqual(await readdir(scratchDir), []);
+  });
+
   test("a child that dies, or exits, fails only its own job", async () => {
     const decoder = new ImageDecoder({ entry: STUB, log: () => undefined });
     await assert.rejects(decoder.run({ op: "size", src: "crash" }), refusedAs(422, "bad_image"));
@@ -139,9 +170,9 @@ describe("the image decoder's child", () => {
     const decoder = new ImageDecoder({
       entry: STUB,
       log,
-      spawn: (entryPath) => {
+      spawn: (entryPath, env) => {
         if (fail) throw Object.assign(new Error("spawn ENOMEM"), { code: "ENOMEM" });
-        return fork(entryPath, [], { execArgv: [], stdio: ["ignore", "inherit", "inherit", "ipc"] });
+        return fork(entryPath, [], { execArgv: [], env, stdio: ["ignore", "inherit", "inherit", "ipc"] });
       },
     });
     await assert.rejects(decoder.run({ op: "size", src: "x" }), refusedAs(503, "busy"));
@@ -169,7 +200,7 @@ describe("the image decoder's child", () => {
       const decoder = new ImageDecoder({ entry: STUB });
       const names = (await decoder.run({ op: "size", src: "env" })) as string[];
       assert.ok(!names.includes("DATABASE_URL") && !names.includes("NODE_OPTIONS"), names.join(" "));
-      assert.deepEqual(Object.keys(decoderEnv({ DATABASE_URL: "x", ROOM_SECRET_KEY: "y", PATH: "/bin", TMPDIR: "/t" })), ["PATH", "TMPDIR"]);
+      assert.deepEqual(decoderEnv("/job", { DATABASE_URL: "x", ROOM_SECRET_KEY: "y", PATH: "/bin", TMPDIR: "/t" }), { PATH: "/bin", TMPDIR: "/job", TMP: "/job", TEMP: "/job" });
     } finally {
       delete process.env.DATABASE_URL;
       delete process.env.NODE_OPTIONS;

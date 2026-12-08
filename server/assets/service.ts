@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdir, readdir, stat, unlink } from "node:fs/promises";
+import { mkdir, readdir, rm, stat, unlink } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import type pg from "pg";
 import { SOUND_LIMITS, videoGeometryProblem } from "#shared/limits.ts";
@@ -148,7 +148,8 @@ export class AssetService {
     this.slots = new IntakeSlots(opts.slotLimits);
     this.outbound = new Semaphore(opts.maxOutboundFetches ?? 4);
     this.queue = new ProcessingQueue(opts.maxQueuedJobs ?? 8);
-    this.decoder = new ImageDecoder(opts.decoder);
+    // Each decode's temporary files go on the image volume, beside the variants, not in a /tmp that may be held in memory.
+    this.decoder = new ImageDecoder({ scratchDir: this.tmpDir, ...opts.decoder });
     this.hourly = new WindowLimiter(3600_000, opts.now);
     this.egress = opts.egress ?? createEgress(opts.config);
     this.bodyTiming = opts.bodyTiming;
@@ -171,14 +172,16 @@ export class AssetService {
   }
 
   /**
-   * Creates the directories and clears temporary files a crash left behind.
-   * Only names this module creates are removed, so anything else kept in
-   * tmp (a retained room import, say) is left alone.
+   * Creates the directories and clears temporary files a crash left behind,
+   * a decode job's directory among them (decoder.ts). Only names this
+   * module creates are removed, so anything else kept in tmp (a retained
+   * room import, say) is left alone.
    */
   async init(): Promise<void> {
     await mkdir(this.tmpDir, { recursive: true });
     for (const name of await readdir(this.tmpDir)) {
       if (/^(intake|fetch|variant)-/.test(name)) await unlink(join(this.tmpDir, name)).catch(() => undefined);
+      else if (/^decode-/.test(name)) await rm(join(this.tmpDir, name), { recursive: true, force: true }).catch(() => undefined);
     }
   }
 
