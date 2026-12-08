@@ -82,7 +82,7 @@ describe("the image decoder's child", () => {
 
   test("a refusal comes back as the same refusal, with what the client words it from", async () => {
     const decoder = new ImageDecoder();
-    const src = await writeImage(dir, "bomb.png", hugeHeaderPng(20_000, 20_000));
+    const src = await writeImage(dir, "huge.png", hugeHeaderPng(20_000, 20_000));
     await assert.rejects(decoder.processImage(src, "map", dir), (err: unknown) => {
       return refusedAs(422, "image_size")(err) && JSON.stringify((err as AssetError).extra) === JSON.stringify({ format: "png", maxPixels: 100_000_000 });
     });

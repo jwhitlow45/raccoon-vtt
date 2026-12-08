@@ -21,9 +21,9 @@
  * which its decoder is held to. Under the limits, each decode runs in a
  * process of its own, which the kernel ends before the server when the
  * container runs out of memory (server/assets/decoder.ts). The server
- * decodes no AVIF: its size is set by boxes that its decoder and a header
- * check can read differently, so the app draws one again before it
- * uploads (shared/imageHeader.ts isAvif).
+ * decodes no AVIF, whose decoded size depends on parts of the file that a
+ * check made before the decode cannot reliably read, so the app draws one
+ * again before it uploads (shared/imageHeader.ts isAvif).
  */
 
 /** The formats the server decodes, as their headers name them. */

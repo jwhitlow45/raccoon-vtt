@@ -24,10 +24,10 @@ import { KINDS, type AssetKind, type Variant } from "./kinds.ts";
  *
  * GIF is `Nsgif` (libnsgif, the small decoder libvips prefers). The HEIF
  * loader stays blocked, so the server decodes no AVIF or HEIC: an AVIF's
- * size is set by boxes that its decoder and any header check can read
- * differently, so no limit read before the decode could hold it. The
- * client draws an AVIF again as WebP before it uploads, and the magic-byte
- * check refuses one that arrives anyway.
+ * decoded size depends on parts of the file that a check made before the
+ * decode cannot reliably read. The client draws an AVIF again as WebP
+ * before it uploads, and the magic-byte check refuses one that arrives
+ * anyway.
  */
 const ALLOWED_LOADERS = ["VipsForeignLoadJpegFile", "VipsForeignLoadPngFile", "VipsForeignLoadWebpFile", "VipsForeignLoadNsgifFile"];
 
