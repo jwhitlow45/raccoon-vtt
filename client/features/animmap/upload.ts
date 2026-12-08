@@ -3,7 +3,7 @@ import type { MapVideo } from "#shared/model.ts";
 import { drawnSize, isPlainGeometry } from "#shared/videoGeometry.ts";
 import { api, ApiError, assetUrl, type AssetRow, type ProgressUploadOptions } from "../../lib/api.ts";
 import type { MapAsset } from "../scenes/create.ts";
-import { uploadErrorText } from "../scenes/upload.ts";
+import { fitPixels, uploadErrorText } from "../scenes/upload.ts";
 import { FirstFrameError, readFirstFrame, readStoredFrame, stillFileName, videoContainer, type FirstFrame } from "./firstFrame.ts";
 import { videoRefusalText } from "./words.ts";
 
@@ -30,6 +30,9 @@ import { videoRefusalText } from "./words.ts";
 export type UploadStep = { t: "frame" } | { t: "video"; percent: number } | { t: "still"; percent: number } | { t: "grid" };
 
 export const READING_FRAME = "Reading the first frame…";
+
+/** The extension of an image drawn again for upload, by its type. */
+const IMAGE_EXTENSIONS: Readonly<Record<string, string>> = { "image/webp": "webp", "image/png": "png", "image/jpeg": "jpg" };
 export const FINDING_GRID = "Looking for a grid…";
 
 export function stepText(step: UploadStep): string {
@@ -199,10 +202,18 @@ export async function uploadAnimatedMap(input: {
     let stillFile: File;
     if (input.still) {
       const picked = input.still;
-      const size = await imageSize(picked);
+      // A picked still is a map image, prepared as any map is (scenes/upload.ts fitPixels): an AVIF, which the server
+      // does not read, is drawn again, and one this device cannot draw keeps the video for the next pick.
+      let prepared: Blob;
+      try {
+        prepared = await fitPixels(picked);
+      } catch (err) {
+        throw new AnimatedUploadError("still", err, held);
+      }
+      const size = await imageSize(prepared);
       // No size read means the server judges it, as for any map image, and the reducer's shape rule still holds.
       if (size && !stillFitsVideo(size, held.video)) throw new AnimatedUploadError("shape", shapeRefusalText(held.video), held);
-      stillFile = picked;
+      stillFile = prepared === picked ? picked : new File([prepared], `${picked.name.replace(/\.[a-z0-9]{2,5}$/i, "") || "map"}.${IMAGE_EXTENSIONS[prepared.type] ?? "img"}`, { type: prepared.type });
     } else {
       // The local frame shows the file as this browser turned it, which differs by engine, so only a plain video's is the still.
       const still = frame && isPlainGeometry(held.video) ? frame : await storedFrame(deps, held, { host: input.host, signal, onStep: input.onStep });

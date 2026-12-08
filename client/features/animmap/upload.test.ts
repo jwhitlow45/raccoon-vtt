@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
+import { afterEach, describe, test } from "node:test";
 import type { MapVideo, VideoFacts } from "#shared/model.ts";
 import { drawnSize } from "#shared/videoGeometry.ts";
 import { ApiError, type AssetRow } from "../../lib/api.ts";
@@ -297,5 +297,45 @@ describe("an animated map's upload (docs/design/design-v1-animated-maps.md 4.1, 
     hold.release();
     await Promise.resolve();
     assert.deepEqual(removed, [["v1"]], "a video the room already held stays");
+  });
+});
+
+describe("a picked still that is an AVIF, which the server does not read", () => {
+  const globals = globalThis as Record<string, unknown>;
+  const prior = { createImageBitmap: globals.createImageBitmap, document: globals.document };
+  afterEach(() => {
+    globals.createImageBitmap = prior.createImageBitmap;
+    globals.document = prior.document;
+  });
+
+  const avifStill = () =>
+    new File([new Uint8Array([0, 0, 0, 0x18, ...new TextEncoder().encode("ftypavif"), 0, 0, 0, 0, ...new TextEncoder().encode("mif1miaf"), 0, 0, 0, 8, ...new TextEncoder().encode("mdat")])], "crypt-still.avif", { type: "image/avif" });
+
+  test("is drawn again as any map image is and goes up as WebP, checked for its shape at its drawn size", async () => {
+    globals.createImageBitmap = () => Promise.resolve({ width: 1280, height: 720, close() {} });
+    globals.document = {
+      createElement: () => ({
+        width: 0,
+        height: 0,
+        getContext: () => ({ drawImage() {}, imageSmoothingQuality: "low" }),
+        toBlob: (done: (blob: Blob | null) => void, type: string) => done(new Blob([new Uint8Array(64)], { type })),
+      }),
+    };
+    const w = world({ still: async () => stillRow({ width: 1280, height: 720 }) });
+    const { result } = await run(w, { still: avifStill() });
+    assert.deepEqual(w.calls.map((c) => [c.kind, c.type]), [["video", "video/webm"], ["map", "image/webp"]]);
+    assert.equal(result.stillFile.type, "image/webp");
+    assert.equal(result.stillFile.name, "crypt-still.webp");
+  });
+
+  test("one this browser cannot draw again is refused before it goes up, with the words that say so, and the video is kept for the next pick", async () => {
+    globals.createImageBitmap = () => Promise.reject(new Error("cannot decode"));
+    const w = world();
+    const err = await run(w, { still: avifStill() }).catch((e: unknown) => e);
+    assert.ok(err instanceof AnimatedUploadError && err.step === "still");
+    assert.equal(animatedUploadText(err), "This browser could not convert that AVIF for upload. Save it as a JPEG, PNG or WebP and try again.");
+    assert.deepEqual(w.order, ["video"], "the still never went up");
+    assert.equal(err.held?.video.assetId, "v1");
+    assert.deepEqual(w.removed, []);
   });
 });

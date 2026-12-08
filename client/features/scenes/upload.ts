@@ -68,7 +68,7 @@ function encodeCanvas(canvas: HTMLCanvasElement, type: string): Promise<Blob | n
  * this device cannot draw again is refused here instead, as the server
  * would refuse it.
  */
-async function fitPixels(file: Blob): Promise<Blob> {
+export async function fitPixels(file: Blob): Promise<Blob> {
   const head = new Uint8Array(await file.slice(0, HEADER_BYTES).arrayBuffer());
   const avif = isAvif(head);
   const header = avif ? null : readImageHeader(head);
