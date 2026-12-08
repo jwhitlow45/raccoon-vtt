@@ -53,7 +53,7 @@ export function stillOnly(map: SceneMap): SceneMap {
   return still;
 }
 
-/** A video waiting for a still the DM picks, after the first frame could not be read. `problem` is a still that did not fit. */
+/** A video waiting for a still the DM picks, after the first frame could not be read. `problem` is why the last picked still was not used. */
 export type PendingStill = { file: File; lowPower: boolean; problem: string | null };
 
 /**

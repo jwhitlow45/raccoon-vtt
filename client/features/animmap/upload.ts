@@ -340,7 +340,8 @@ export class VideoHold {
       if (err instanceof AnimatedUploadError && err.held) {
         this.hold(input.file, err.held);
         const lowPower = err.step === "frame" && err.cause instanceof FirstFrameError && err.cause.failure.kind === "lowPower";
-        return { t: "ask", lowPower, problem: err.step === "shape" ? err.message : null };
+        // A still that did not fit, or that this browser could not convert, says why. A frame that could not be read has the form's own words.
+        return { t: "ask", lowPower, problem: err.step === "frame" ? null : animatedUploadText(err) };
       }
       // The steps already let go of a video they made, so the form has nothing to hold.
       this.hold(input.file, null);

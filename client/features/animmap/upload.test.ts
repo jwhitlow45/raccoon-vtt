@@ -338,4 +338,14 @@ describe("a picked still that is an AVIF, which the server does not read", () =>
     assert.equal(err.held?.video.assetId, "v1");
     assert.deepEqual(w.removed, []);
   });
+  test("the form's run asks for another still with those words, and keeps the video", async () => {
+    globals.createImageBitmap = () => Promise.reject(new Error("cannot decode"));
+    const w = world();
+    const hold = new VideoHold(() => "r1", { remove: async (_r, ids) => void w.removed.push(ids) });
+    const outcome = await hold.run({ roomId: "r1", file, still: avifStill(), host: null, signal: new AbortController().signal, onStep: () => {}, deps: w.deps });
+    assert.deepEqual(outcome, { t: "ask", lowPower: false, problem: "This browser could not convert that AVIF for upload. Save it as a JPEG, PNG or WebP and try again." });
+    assert.equal(hold.held?.video.assetId, "v1");
+    assert.deepEqual(w.order, ["video"], "the still never went up");
+    assert.deepEqual(w.removed, []);
+  });
 });
