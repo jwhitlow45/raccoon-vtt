@@ -53,7 +53,10 @@ export async function prepareImageUpload(file: Blob, maxPx: number, maxBytes: nu
     canvas.width = size.width;
     canvas.height = size.height;
     const ctx = canvas.getContext("2d");
-    if (!ctx) return file;
+    if (!ctx) {
+      if (avif) throw new PickError(AVIF_NOT_CONVERTED_MESSAGE);
+      return file;
+    }
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = "high";
     ctx.drawImage(bitmap, 0, 0, size.width, size.height);

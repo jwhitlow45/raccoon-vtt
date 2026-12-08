@@ -57,6 +57,16 @@ describe("an AVIF token or handout", () => {
     assert.equal((await prepareImageUpload(avif(), TOKEN_UPLOAD_MAX_PX, TOKEN_UPLOAD_MAX_BYTES)).type, "image/png");
   });
 
+  test("one the browser decodes but has no canvas to draw on is refused the same way, never sent as it is", async () => {
+    browser(300, 200);
+    const document = globals.document as { createElement: () => Record<string, unknown> };
+    const canvas = document.createElement;
+    globals.document = { createElement: () => ({ ...canvas(), getContext: () => null }) };
+    await assert.rejects(prepareImageUpload(avif(), TOKEN_UPLOAD_MAX_PX, TOKEN_UPLOAD_MAX_BYTES), (err: unknown) => {
+      return err instanceof PickError && err.message === "This browser could not convert that AVIF for upload. Save it as a JPEG, PNG or WebP and try again.";
+    });
+  });
+
   test("one the browser cannot decode is refused with words that say what to do, never sent as it is", async () => {
     globals.createImageBitmap = () => Promise.reject(new Error("cannot decode"));
     await assert.rejects(prepareImageUpload(avif(), TOKEN_UPLOAD_MAX_PX, TOKEN_UPLOAD_MAX_BYTES), (err: unknown) => {
