@@ -162,7 +162,7 @@ services:
           # decoded in a process of its own, which the kernel ends first
           # should the container run out: a 100 megapixel map with
           # transparency, the costliest the app accepts, peaked at about
-          # 1,230 MiB for the whole container. The rest is room state (at
+          # 1,430 MiB for the whole container. The rest is room state (at
           # most 8 MiB per loaded room) and sockets.
           memory: 1536m
           # About 16 in use at rest: the init shim, Node's threads and the
