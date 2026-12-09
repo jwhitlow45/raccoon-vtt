@@ -313,10 +313,10 @@ lands, rewrite the list from a few green runs with
 `node scripts/e2e-durations.ts <run id> ...`, which reads those times
 through `gh`. The list holds CI seconds, the largest of the runs given, and
 the longest of the 14 shards plans about 16 minutes. A 15th shard would save
-about one minute of that, so the count stays. A run is 22 jobs and peaks at 20
-at once, of the account's 20 Linux jobs, so a second run that overlaps it
-queues part of its shards, and so do the jobs of other workflows while a run
-is at its peak.
+about one minute of that, so the count stays. A run is 23 jobs and peaks at 21
+at once, of the account's 20 Linux jobs, so one job waits for a runner, and a
+second run that overlaps it queues part of its shards, and so do the jobs of
+other workflows while a run is at its peak.
 
 A file that takes much over 5 minutes in CI holds its shard up, so a long
 one is split into files that each build their own room from a module they
