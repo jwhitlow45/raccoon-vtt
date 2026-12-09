@@ -513,3 +513,62 @@ describe("a GIF's copy, its control block", () => {
     await samePixels(gif, path);
   });
 });
+
+describe("a copy, more of each format", () => {
+  test("of a JPEG keeps a colour profile spread over several segments", async () => {
+    const profile = await profileOf(200_000);
+    const count = Math.ceil(profile.length / 65_519);
+    assert.ok(count > 1);
+    const segments = Array.from({ length: count }, (_, i) =>
+      segment(0xe2, Buffer.concat([Buffer.from("ICC_PROFILE\0"), Buffer.from([i + 1, count]), profile.subarray(i * 65_519, (i + 1) * 65_519)])),
+    );
+    const { path, bytes } = await copyOf(withSegments(await rawImage(32, 32, 3).jpeg().toBuffer(), segments));
+    assert.equal(jpegMarkers(bytes).filter((m) => m === 0xe2).length, count);
+    assert.ok((await sharp(path).metadata()).icc?.equals(profile));
+  });
+
+  test("of an APNG keeps its default image and leaves out the animation", async () => {
+    const png = await rawImage(16, 8, 4).png().toBuffer();
+    const frame = await rawImage(16, 8, 4).png().toBuffer();
+    const frameData = frame.subarray(frame.indexOf("IDAT", 8, "latin1") + 4, frame.indexOf("IEND", 8, "latin1") - 8);
+    const be = (...values: number[]) => Buffer.concat(values.map((v) => Buffer.from([v >>> 24, (v >>> 16) & 255, (v >>> 8) & 255, v & 255])));
+    const fctl = (sequence: number) => pngChunk("fcTL", Buffer.concat([be(sequence, 16, 8, 0, 0), Buffer.from([0, 1, 0, 10, 0, 0])]));
+    const animation = [pngChunk("acTL", be(2, 0)), fctl(0)];
+    const later = [fctl(1), pngChunk("fdAT", Buffer.concat([be(2), frameData]))];
+    const data = pngWith(pngWith(png, animation), later, "after");
+    const { path, bytes } = await copyOf(data, "apng");
+    assert.deepEqual([...new Set(pngChunks(bytes))], ["IHDR", "IDAT", "IEND"]);
+    await samePixels(data, path);
+  });
+
+  test("of a lossy WebP with transparency keeps its alpha chunk", async () => {
+    const data = await rawImage(40, 30, 4).webp({ quality: 80 }).toBuffer();
+    const { path, bytes } = await copyOf(data, "lossy-alpha");
+    assert.deepEqual(riffChunks(bytes), ["VP8X", "ALPH", "VP8 "]);
+    await samePixels(data, path);
+  });
+
+  test("of an interlaced GIF, and of one whose first frame has a palette of its own", async () => {
+    const interlaced = await rawImage(40, 30, 3).gif({ progressive: true }).toBuffer();
+    await samePixels(interlaced, (await copyOf(interlaced, "interlaced")).path);
+    // The second frame of an animation sharp writes has its own palette: made the first, after the screen and its global one.
+    const anim = await rawImage(8, 18, 4, 6).gif({ loop: 0, reuse: false }).toBuffer();
+    const table = (flags: number) => (flags & 0x80 ? 3 * 2 ** ((flags & 7) + 1) : 0);
+    const starts: number[] = [];
+    let at = 13 + table(anim[10]!);
+    while (anim[at] !== 0x3b) {
+      starts.push(at);
+      const image = anim[at] === 0x2c;
+      at = image ? at + 10 + table(anim[at + 9]!) + 1 : at + 2;
+      while (anim[at] !== 0) at += 1 + anim[at]!;
+      at++;
+    }
+    const second = starts.filter((s) => anim[s] === 0x2c)[1]!;
+    const control = starts[starts.indexOf(second) - 1]!;
+    assert.ok(anim[second + 9]! & 0x80, "the frame has its own palette");
+    const local = Buffer.concat([anim.subarray(0, 13 + table(anim[10]!)), anim.subarray(control, starts[starts.indexOf(second) + 1] ?? anim.length - 1), Buffer.from([0x3b])]);
+    const { path, bytes } = await copyOf(local, "local-palette");
+    assert.deepEqual(gifBlocks(bytes), ["ext f9", "image", "end"]);
+    await samePixels(local, path);
+  });
+});
