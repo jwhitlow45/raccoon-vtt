@@ -35,6 +35,9 @@ commit_preprocessors = [
   { pattern = 'hold the alert lane so', replace = 'keep clear of the alert so' },
 ]
 commit_parsers = [
+  # These two describe server AVIF decoding that no release ships: the server refuses every AVIF.
+  { message = '^fix\(assets\): an avif is decoded only when every image item in it is coded, priced by its largest item$', skip = true },
+  { message = '^fix\(assets\): one avif pixel limit whatever bit depth its header declares$', skip = true },
   { message = '^feat(\([^)]*\))?!?:', group = "Features" },
   { message = '^fix(\([^)]*\))?!?:', group = "Fixes" },
   { message = '^perf(\([^)]*\))?!?:', group = "Performance" },

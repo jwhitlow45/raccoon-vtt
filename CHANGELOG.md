@@ -14,8 +14,6 @@
 - **assets**: a decoder process that cannot be started answers busy
 - **uvtt**: a map drawn again without webp keeps png when it may have transparency
 - **images**: the header reader counts png transparency and a jpeg's first scan as the server does
-- **assets**: an avif is decoded only when every image item in it is coded, priced by its largest item
-- **assets**: one avif pixel limit whatever bit depth its header declares
 - **images**: a map over its format's pixel limit is drawn again as webp before it uploads
 - **assets**: decode images in a child process of their own, ended on a time limit
 - **assets**: each image format has its own pixel limit, read from its header before decoding
