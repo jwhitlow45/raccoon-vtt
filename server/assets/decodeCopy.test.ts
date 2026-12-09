@@ -443,3 +443,59 @@ describe("a copy of a file over a block", () => {
     }
   });
 });
+
+/**
+ * A 16 by 16 sequential JPEG of three flat components with a restart after
+ * every MCU, as a camera writes one. Each block is coded as a DC of zero and
+ * an end of block, one bit each, so an MCU is six bits, padded with ones.
+ * `fill` puts that many fill bytes before each restart marker and before
+ * the end, and `between` puts a TEM marker and a restart marker, neither of
+ * which has a length, between the segments before the scan.
+ */
+function restartJpeg(fill = 0, between = false): Buffer {
+  const segment = (marker: number, body: number[]) => [0xff, marker, (body.length + 2) >> 8, (body.length + 2) & 0xff, ...body];
+  const table = (classAndId: number) => [classAndId, 1, ...new Array<number>(15).fill(0), 0];
+  const fills = new Array<number>(fill).fill(0xff);
+  const mcus = [0, 1, 2, 3].flatMap((i) => [0x03, ...(i < 3 ? [...fills, 0xff, 0xd0 + i] : [])]);
+  return Buffer.from([
+    0xff, 0xd8,
+    ...segment(0xdb, [0, ...new Array<number>(64).fill(1)]),
+    ...segment(0xc0, [8, 0, 16, 0, 16, 3, 1, 0x11, 0, 2, 0x11, 0, 3, 0x11, 0]),
+    ...segment(0xc4, [...table(0x00), ...table(0x10)]),
+    ...segment(0xdd, [0, 1]),
+    ...(between ? [0xff, 0x01, 0xff, 0xd7] : []),
+    ...segment(0xda, [3, 1, 0x00, 2, 0x00, 3, 0x00, 0, 63, 0]),
+    ...mcus,
+    ...fills,
+    0xff, 0xd9,
+  ]);
+}
+
+describe("a JPEG's copy, restart markers", () => {
+  test("keeps restart markers in the coded data, with fill bytes before them or none, and TEM and restart markers between segments", async () => {
+    for (const [fill, between] of [[0, false], [1, false], [3, true]] as const) {
+      const data = restartJpeg(fill, between);
+      const src = await writeImage(dir, `restart-${fill}.jpg`, data);
+      // libvips reads each as it is, warning of nothing.
+      const original = await sharp(src, { failOn: "warning" }).raw().toBuffer();
+      const { path, bytes } = await copyOf(data, `restart-${fill}`);
+      assert.ok((await sharp(path, { failOn: "warning" }).raw().toBuffer()).equals(original), `fill ${fill}`);
+      for (const rst of [0xd0, 0xd1, 0xd2]) assert.ok(bytes.includes(Buffer.from([0xff, rst])), `fill ${fill}: RST${rst - 0xd0}`);
+      assert.equal(bytes.includes(Buffer.from([0xff, 0x01])), between);
+      assert.equal(bytes.includes(Buffer.from([0xff, 0xd7])), between);
+    }
+  });
+});
+
+describe("a JPEG's copy, fill bytes at a block's edge", () => {
+  test("is the same wherever the edge falls in a run of fill bytes, before a restart marker or the end", async () => {
+    const data = restartJpeg(3);
+    const { bytes } = await copyOf(data, "fill");
+    for (const run of [data.indexOf(Buffer.from([0xff, 0xff, 0xff, 0xff, 0xd0])), data.length - 5]) {
+      assert.ok(run > 0);
+      for (const before of [1, 2, 3, 4]) {
+        assert.ok((await copiedOnce(moved(data, run, BLOCK - before), "fill")).bytes.equals(bytes), `run at ${run}, ${before} before the edge`);
+      }
+    }
+  });
+});

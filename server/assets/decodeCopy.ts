@@ -259,7 +259,13 @@ async function copyJpeg(walk: Walk): Promise<void> {
       await walk.write(Buffer.from([0xff, EOI]));
       return;
     }
-    if (marker === 0x00 || marker === 0xd8 || (marker >= 0xd0 && marker <= 0xd7)) throw bad();
+    if (marker === 0x00 || marker === 0xd8) throw bad();
+    if (standalone(marker)) {
+      // A restart or TEM marker has no length. Outside a scan the decoder passes over it.
+      await walk.write(Buffer.from([0xff, marker]));
+      at += 2;
+      continue;
+    }
     const length = (await walk.bytes(at + 2, 2)).readUInt16BE(0);
     if (length < 2) throw bad();
     const end = at + 2 + length;
@@ -305,16 +311,22 @@ async function lastFill(walk: Walk, at: number): Promise<number> {
   }
 }
 
+/** A marker with no length after it: a restart marker, or TEM. */
+function standalone(marker: number): boolean {
+  return (marker >= 0xd0 && marker <= 0xd7) || marker === 0x01;
+}
+
 /**
- * Copies a scan's coded data, which runs to the next marker: a 0xFF
- * followed by anything but a zero (a coded 0xFF) or a restart marker, both
- * of which belong to the data. Answers where that marker starts. Read,
- * searched and written a window at a time, as coded data holds a 0xFF
- * every few hundred bytes.
+ * Copies a scan's coded data, which runs to the next marker: a 0xFF, any
+ * fill 0xFF bytes after it, then anything but a zero (a coded 0xFF) or a
+ * restart marker, both of which belong to the data. Answers where that
+ * marker's last 0xFF is, as fill bytes before a marker are left out of the
+ * copy. Read, searched and written a window at a time, as coded data holds
+ * a 0xFF every few hundred bytes.
  */
 async function copyScanData(walk: Walk, start: number): Promise<number> {
   let at = start;
-  // Where a 0xFF began that the last window ended on, or -1. It is written once the byte after it shows it is data.
+  // Where a run of 0xFF began that the last window ended in, or -1. The run is written once the byte after it shows it is data.
   let run = -1;
   for (;;) {
     const window = await walk.window(at);
@@ -322,6 +334,7 @@ async function copyScanData(walk: Walk, start: number): Promise<number> {
     let i = run < 0 ? window.indexOf(0xff) : 0;
     while (i >= 0 && i < window.length) {
       if (run < 0) run = at + i++;
+      while (i < window.length && window[i] === 0xff) i++;
       if (i === window.length) break;
       const code = window[i]!;
       if (code !== 0x00 && !(code >= 0xd0 && code <= 0xd7)) {
