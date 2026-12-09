@@ -1,5 +1,26 @@
 # Changelog
 
+## v0.6.3 (2026-12-09)
+
+### Fixes
+
+- **images**: an avif token or handout with no canvas to draw on is refused on the device
+- **animmap**: a picked still is prepared as any map image, so an avif is drawn again before it uploads
+- **assets**: a file that is an avif by a compatible brand is refused with the avif words
+- **uvtt**: a redrawn map whose png is over the upload limit goes up as jpeg
+- **images**: every avif is drawn again on the device before it uploads, whatever its size
+- **assets**: the server reads no avif, and one from a link is refused with words to upload it from the device
+- **assets**: each decode job has a temporary directory of its own on the image volume, removed once its process is gone
+- **assets**: a decoder process that cannot be started answers busy
+- **uvtt**: a map drawn again without webp keeps png when it may have transparency
+- **images**: the header reader counts png transparency and a jpeg's first scan as the server does
+- **assets**: an avif is decoded only when every image item in it is coded, priced by its largest item
+- **assets**: one avif pixel limit whatever bit depth its header declares
+- **images**: a map over its format's pixel limit is drawn again as webp before it uploads
+- **assets**: decode images in a child process of their own, ended on a time limit
+- **assets**: each image format has its own pixel limit, read from its header before decoding
+- **ci**: the unit watcher names the runner's file processes alone, not what node 24's file processes start
+
 ## v0.6.2 (2026-12-05)
 
 ### Fixes
