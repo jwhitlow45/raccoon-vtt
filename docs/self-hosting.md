@@ -783,9 +783,10 @@ newest first.
 
 - **AVIF images**: no setting or format change. The server no longer reads
   AVIF images. The app converts an AVIF picked from the device before it
-  uploads, so that works as before. An AVIF from a link, an image search
-  pick or an imported room is refused, and the message says to save it and
-  upload it from the device.
+  uploads, so that works as before. An AVIF from a link or an image search
+  pick is refused, and the message says to save it and upload it from the
+  device. A room import skips an AVIF image and logs it, as it does any
+  image the server refuses: upload such an image again from the device.
 
 **v0.6.2**
 
