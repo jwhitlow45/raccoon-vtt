@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { mkdtemp, readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { after, before, describe, test } from "node:test";
+import { createRequire, syncBuiltinESMExports } from "node:module";
+import { after, before, describe, mock, test } from "node:test";
 import sharp from "sharp";
 import { AssetError } from "./errors.ts";
 import { ProcessingQueue, configureSharp, modelSheetFits, processImage, sniffImage, uprightSize } from "./process.ts";
@@ -259,6 +260,26 @@ describe("the decode's copy", () => {
       else process.env.TMPDIR = prior;
     }
     assert.deepEqual(await readdir(scratch), []);
+  });
+});
+
+describe("the decode's copy, removed", () => {
+  test("a copy that cannot be removed at once leaves a finished decode standing", async () => {
+    // As Windows can hold a file a moment after it is closed. The job's own directory goes after it.
+    const fsPromises = createRequire(import.meta.url)("node:fs/promises") as typeof import("node:fs/promises");
+    const busy = mock.method(fsPromises, "rm", async () => {
+      throw Object.assign(new Error("resource busy or locked"), { code: "EBUSY" });
+    });
+    syncBuiltinESMExports();
+    try {
+      const src = await writeImage(dir, "busy.png", await solid(64, 32).png().toBuffer());
+      assert.equal((await processImage(src, "token", dir)).length, 2);
+      assert.deepEqual(await uprightSize(src), { width: 64, height: 32 });
+      assert.ok(busy.mock.callCount() >= 2, "the removal was tried");
+    } finally {
+      busy.mock.restore();
+      syncBuiltinESMExports();
+    }
   });
 });
 

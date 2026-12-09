@@ -155,7 +155,8 @@ async function withDecodeCopy<T>(srcPath: string, use: (path: string) => Promise
     await writeDecodeCopy(srcPath, path);
     return await use(path);
   } finally {
-    await rm(path, { force: true });
+    // Windows can hold the file a moment after libvips closes it. A copy left here goes with the job's directory (decoder.ts), so a finished decode stands.
+    await rm(path, { force: true }).catch(() => undefined);
   }
 }
 
