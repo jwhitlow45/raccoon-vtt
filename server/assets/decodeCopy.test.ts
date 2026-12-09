@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { open, readFile, type FileHandle } from "node:fs/promises";
 import { join } from "node:path";
-import { after, before, describe, test } from "node:test";
+import { after, before, describe, mock, test } from "node:test";
 import zlib from "node:zlib";
 import sharp from "sharp";
 import { EXIF_MAX_BYTES, ICC_MAX_BYTES, MAX_PARTS, writeDecodeCopy } from "./decodeCopy.ts";
@@ -43,7 +43,7 @@ function noise(width: number, height: number, channels: 3 | 4, seed = 1): Buffer
   const out = Buffer.alloc(width * height * channels);
   let x = seed;
   for (let i = 0; i < out.length; i++) {
-    x = (x * 1103515245 + 12345) >>> 0;
+    x = (Math.imul(x, 1103515245) + 12345) >>> 0;
     out[i] = x >>> 24;
   }
   return out;
@@ -316,5 +316,130 @@ describe("a GIF's copy", () => {
     await refusesCopy(gif.subarray(0, gif.length - 6)); // the image's data runs past the end
     const screen = 13 + (gif[10]! & 0x80 ? 3 * 2 ** ((gif[10]! & 7) + 1) : 0);
     await refusesCopy(Buffer.concat([gif.subarray(0, screen), Buffer.from([0x99]), gif.subarray(screen)])); // a block of no known kind
+  });
+});
+
+const BLOCK = 1 << 20;
+
+/** Runs `work` counting the reads and writes of every open file, which here are the copy's source and the copy. */
+async function counting(work: () => Promise<unknown>): Promise<{ reads: number; writes: number }> {
+  const probe = await open(join(dir, "probe"), "w");
+  const proto = Object.getPrototypeOf(probe) as FileHandle;
+  await probe.close();
+  const read = mock.method(proto, "read");
+  const write = mock.method(proto, "write");
+  try {
+    await work();
+    return { reads: read.mock.callCount(), writes: write.mock.callCount() };
+  } finally {
+    read.mock.restore();
+    write.mock.restore();
+  }
+}
+
+/** Copies `data`, checking the copy reads and writes each block about once, and answers it. */
+async function copiedOnce(data: Buffer, name: string): Promise<{ path: string; bytes: Buffer }> {
+  let copy!: { path: string; bytes: Buffer };
+  const { reads, writes } = await counting(async () => {
+    copy = await copyOf(data, name);
+  });
+  const blocks = Math.ceil(data.length / BLOCK);
+  assert.ok(reads <= blocks + 6, `${name}: ${reads} reads of ${data.length} bytes`);
+  assert.ok(writes <= blocks + 6, `${name}: ${writes} writes of ${data.length} bytes`);
+  return copy;
+}
+
+/** `jpeg` with comments after its start, so that its byte at `from` sits at `to`. The copy leaves comments out. */
+function moved(jpeg: Buffer, from: number, to: number): Buffer {
+  const comments: Buffer[] = [];
+  for (let left = to - from; left > 0; ) {
+    let size = Math.min(left, 65_537);
+    if (left - size > 0 && left - size < 4) size -= 4;
+    comments.push(segment(0xfe, Buffer.alloc(size - 4)));
+    left -= size;
+  }
+  const out = Buffer.concat([jpeg.subarray(0, 2), ...comments, jpeg.subarray(2)]);
+  assert.equal(out.length, jpeg.length + to - from);
+  return out;
+}
+
+describe("a copy of a file over a block", () => {
+  test("of each format reads and writes each block about once, across the blocks' edges, and keeps its pixels", async () => {
+    const files: Array<[string, Buffer]> = [
+      ["jpeg", await rawImage(2000, 1600, 3).jpeg({ quality: 95 }).toBuffer()],
+      ["progressive jpeg", await rawImage(2000, 1600, 3).jpeg({ quality: 95, progressive: true }).toBuffer()],
+      ["png", await rawImage(900, 900, 4).png({ compressionLevel: 1 }).toBuffer()],
+      ["webp", await rawImage(800, 800, 4).webp({ lossless: true, effort: 0 }).toBuffer()],
+      ["gif", await rawImage(1500, 1500, 3).gif({ effort: 1 }).toBuffer()],
+    ];
+    for (const [name, data] of files) {
+      assert.ok(data.length > 2 * BLOCK, `${name} is ${data.length} bytes`);
+      const { path } = await copiedOnce(data, name);
+      await samePixels(data, path);
+    }
+  });
+
+  test("keeps a 0xFF that ends a block once, whether a marker or a coded 0xFF follows it", async () => {
+    const jpeg = await rawImage(64, 64, 3).jpeg().toBuffer();
+    const { bytes } = await copyOf(jpeg, "edge");
+    const sos = jpeg.indexOf(Buffer.from([0xff, 0xda]));
+    const data = sos + 2 + jpeg.readUInt16BE(sos + 2);
+    for (const at of [jpeg.indexOf(Buffer.from([0xff, 0x00]), data), jpeg.length - 2]) {
+      assert.ok(at >= data);
+      // The file's first block ends where the 0xFF is moved to.
+      assert.ok((await copiedOnce(moved(jpeg, at, BLOCK - 1), "edge")).bytes.equals(bytes), `0xFF at ${at}`);
+    }
+  });
+
+  test("whose parts are many and small still finishes far within the decoder's time limit", { timeout: 60_000 }, async () => {
+    const started = Date.now();
+    // Coded data that is all coded 0xFF bytes, for a scan to search through.
+    const sos = Buffer.from([0xff, 0xda, 0, 8, 1, 1, 0, 0, 63, 0]);
+    const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8]), sos, Buffer.alloc(8 * BLOCK, Buffer.from([0xff, 0x00])), Buffer.from([0xff, 0xd9])]);
+    assert.ok((await copiedOnce(jpeg, "coded 0xFF")).bytes.equals(jpeg));
+    // A GIF of a million empty comment blocks before its image.
+    const gif = await rawImage(4, 4, 3).gif().toBuffer();
+    const screen = 13 + (gif[10]! & 0x80 ? 3 * 2 ** ((gif[10]! & 7) + 1) : 0);
+    const comments = Buffer.alloc(3 * 1_000_000, Buffer.from([0x21, 0xfe, 0]));
+    await copiedOnce(Buffer.concat([gif.subarray(0, screen), comments, gif.subarray(screen)]), "gif comments");
+    // A PNG of a million empty IDAT chunks, each kept.
+    const png = await rawImage(4, 4, 3).png().toBuffer();
+    const idat = png.indexOf("IDAT", 8, "latin1") - 4;
+    const empties = Buffer.alloc(12 * 1_000_000, pngChunk("IDAT", Buffer.alloc(0)));
+    await copiedOnce(Buffer.concat([png.subarray(0, idat), empties, png.subarray(idat)]), "png empty chunks");
+    assert.ok(Date.now() - started < 20_000, `${Date.now() - started} ms`);
+  });
+
+  test("whose fill bytes run for megabytes takes about as long as a copy of as many coded bytes", { timeout: 60_000 }, async () => {
+    const sos = Buffer.from([0xff, 0xda, 0, 8, 1, 1, 0, 0, 63, 0]);
+    const fill = Buffer.alloc(16 * BLOCK, 0xff);
+    const timed = async (data: Buffer, name: string) => {
+      const started = performance.now();
+      await copiedOnce(data, name);
+      return performance.now() - started;
+    };
+    const coded = await timed(Buffer.concat([Buffer.from([0xff, 0xd8]), sos, Buffer.alloc(32 * BLOCK, 1), Buffer.from([0xff, 0xd9])]), "coded");
+    // Fill between two segments, and in a scan before the end.
+    const filled = await timed(Buffer.concat([Buffer.from([0xff, 0xd8]), fill, sos, Buffer.from([1]), fill, Buffer.from([0xff, 0xd9])]), "fill");
+    assert.ok(filled < 4 * coded + 500, `${Math.round(filled)} ms, and ${Math.round(coded)} ms for as many coded bytes`);
+  });
+
+  test("is refused when the file reads short of what its parts say", async () => {
+    // A profile chunk over a block is read whole, not through the window.
+    const png = await rawImage(8, 8, 3).png().toBuffer();
+    const iccp = pngChunk("iCCP", Buffer.concat([Buffer.from("icc\0\0"), noise(BLOCK + 1000, 1, 3).subarray(0, BLOCK + 1000)]));
+    const src = await writeImage(dir, "short-read.png", pngWith(png, [iccp]));
+    const probe = await open(join(dir, "probe"), "w");
+    const proto = Object.getPrototypeOf(probe) as FileHandle & { read: (...args: unknown[]) => Promise<{ bytesRead: number }> };
+    await probe.close();
+    const original = proto.read;
+    const short = mock.method(proto, "read", function (this: FileHandle, buffer: Buffer, offset: number, length: number, position: number) {
+      return original.call(this, buffer, offset, Math.min(length, BLOCK), position);
+    });
+    try {
+      await assert.rejects(writeDecodeCopy(src, join(dir, "short-read-copy")), refused);
+    } finally {
+      short.mock.restore();
+    }
   });
 });

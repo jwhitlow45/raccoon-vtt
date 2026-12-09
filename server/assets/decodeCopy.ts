@@ -40,10 +40,11 @@ const BLOCK = 1 << 20;
 const bad = () => new AssetError(422, "bad_image");
 
 /**
- * Reads a file through a one-block window, and writes the copy as it goes.
- * The window's buffer is reused, so the walk holds one block however long
- * the file: what `bytes` answers is good until the next read, and a caller
- * that keeps it copies it.
+ * Reads a file through a one-block window, and writes the copy through a
+ * one-block buffer, so the walk holds two blocks however long the file,
+ * and reads each byte about once however many parts it has. What `bytes`
+ * and `window` answer is good until the next read, and a caller that keeps
+ * it copies it.
  */
 class Walk {
   #in: FileHandle;
@@ -53,6 +54,8 @@ class Walk {
   #block: Buffer = Buffer.alloc(0);
   #blockStart = 0;
   #parts = 0;
+  #pending: Buffer = Buffer.alloc(BLOCK);
+  #pendingLength = 0;
 
   constructor(input: FileHandle, output: FileHandle, size: number) {
     this.#in = input;
@@ -74,7 +77,8 @@ class Walk {
     }
     if (length > BLOCK) {
       const buffer = Buffer.alloc(length);
-      await this.#in.read(buffer, 0, length, position);
+      const { bytesRead } = await this.#in.read(buffer, 0, length, position);
+      if (bytesRead < length) throw bad();
       return buffer;
     }
     const want = Math.min(BLOCK, this.size - position);
@@ -89,34 +93,48 @@ class Walk {
     return (await this.bytes(position, 1))[0]!;
   }
 
+  /**
+   * The file's bytes from `position` to the end of the window, read anew
+   * only when `position` is outside it, so a search that goes on from where
+   * it stopped never reads the same block twice. Empty at the end of the
+   * file.
+   */
+  async window(position: number): Promise<Buffer> {
+    if (position >= this.#blockStart && position < this.#blockStart + this.#block.length) return this.#block.subarray(position - this.#blockStart);
+    return position >= this.size ? Buffer.alloc(0) : this.bytes(position, Math.min(BLOCK, this.size - position));
+  }
+
   /** How many bytes the copy holds so far. */
   written = 0;
 
+  /** Adds `data` to the copy. Small writes are gathered, as a file may have a million parts. */
   async write(data: Buffer): Promise<void> {
     if (data.length === 0) return;
-    await this.#out.write(data);
+    if (this.#pendingLength + data.length > this.#pending.length) await this.flush();
+    if (data.length >= this.#pending.length) await this.#out.write(data);
+    else {
+      data.copy(this.#pending, this.#pendingLength);
+      this.#pendingLength += data.length;
+    }
     this.written += data.length;
+  }
+
+  /** Writes what has been gathered. */
+  async flush(): Promise<void> {
+    if (this.#pendingLength === 0) return;
+    await this.#out.write(this.#pending, 0, this.#pendingLength);
+    this.#pendingLength = 0;
   }
 
   /** Writes over bytes the copy already holds, at `position`. */
   async patch(position: number, data: Buffer): Promise<void> {
+    await this.flush();
     await this.#out.write(data, 0, data.length, position);
   }
 
   /** Copies the file's bytes from `start` to `end` into the copy. */
   async copy(start: number, end: number): Promise<void> {
     for (let at = start; at < end; at += BLOCK) await this.write(await this.bytes(at, Math.min(BLOCK, end - at)));
-  }
-
-  /** The first position at or after `from` holding `value`, or -1 at the end of the file. */
-  async indexOf(value: number, from: number): Promise<number> {
-    for (let at = from; at < this.size; ) {
-      const piece = await this.bytes(at, Math.min(BLOCK, this.size - at));
-      const found = piece.indexOf(value);
-      if (found >= 0) return at + found;
-      at += piece.length;
-    }
-    return -1;
   }
 }
 
@@ -136,6 +154,7 @@ export async function writeDecodeCopy(srcPath: string, destPath: string): Promis
       else if (magic.toString("latin1", 0, 4) === "RIFF" && magic.toString("latin1", 8, 12) === "WEBP") await copyWebp(walk);
       else if (magic.toString("latin1", 0, 6) === "GIF87a" || magic.toString("latin1", 0, 6) === "GIF89a") await copyGif(walk);
       else throw bad();
+      await walk.flush();
     } finally {
       await output.close();
     }
@@ -234,7 +253,7 @@ async function copyJpeg(walk: Walk): Promise<void> {
   for (;;) {
     walk.part();
     if ((await walk.byte(at)) !== 0xff) throw bad();
-    while ((await walk.byte(at + 1)) === 0xff) at++;
+    at = await lastFill(walk, at);
     const marker = await walk.byte(at + 1);
     if (marker === EOI) {
       await walk.write(Buffer.from([0xff, EOI]));
@@ -274,24 +293,55 @@ async function copyJpeg(walk: Walk): Promise<void> {
   }
 }
 
+/** Where the run of 0xFF that starts at `at` ends. The run is fill bytes before a marker, searched a window at a time. */
+async function lastFill(walk: Walk, at: number): Promise<number> {
+  for (;;) {
+    const window = await walk.window(at + 1);
+    if (window.length === 0) throw bad();
+    let i = 0;
+    while (i < window.length && window[i] === 0xff) i++;
+    at += i;
+    if (i < window.length) return at;
+  }
+}
+
 /**
  * Copies a scan's coded data, which runs to the next marker: a 0xFF
- * followed by anything but a zero (a coded 0xFF) or a restart marker.
- * Answers where that marker starts.
+ * followed by anything but a zero (a coded 0xFF) or a restart marker, both
+ * of which belong to the data. Answers where that marker starts. Read,
+ * searched and written a window at a time, as coded data holds a 0xFF
+ * every few hundred bytes.
  */
 async function copyScanData(walk: Walk, start: number): Promise<number> {
   let at = start;
+  // Where a 0xFF began that the last window ended on, or -1. It is written once the byte after it shows it is data.
+  let run = -1;
   for (;;) {
-    const ff = await walk.indexOf(0xff, at);
-    if (ff < 0 || ff + 1 >= walk.size) throw bad();
-    const next = await walk.byte(ff + 1);
-    if (next === 0x00 || (next >= 0xd0 && next <= 0xd7)) {
-      at = ff + 2;
-      continue;
+    const window = await walk.window(at);
+    if (window.length === 0) throw bad();
+    let i = run < 0 ? window.indexOf(0xff) : 0;
+    while (i >= 0 && i < window.length) {
+      if (run < 0) run = at + i++;
+      if (i === window.length) break;
+      const code = window[i]!;
+      if (code !== 0x00 && !(code >= 0xd0 && code <= 0xd7)) {
+        await walk.write(window.subarray(0, Math.max(0, run - at)));
+        return at + i - 1;
+      }
+      if (run < at) await writeFill(walk, at - run);
+      run = -1;
+      i = window.indexOf(0xff, i + 1);
     }
-    await walk.copy(start, ff);
-    return ff;
+    await walk.write(window.subarray(0, run < 0 ? window.length : Math.max(0, run - at)));
+    at += window.length;
   }
+}
+
+const FILL = Buffer.alloc(4096, 0xff);
+
+/** Writes `count` 0xFF bytes: a run of them from windows already gone. */
+async function writeFill(walk: Walk, count: number): Promise<void> {
+  for (let left = count; left > 0; left -= FILL.length) await walk.write(FILL.subarray(0, Math.min(left, FILL.length)));
 }
 
 // --------------------------------------------------------------- WebP
@@ -401,18 +451,18 @@ function paletteBytes(flags: number): number {
   return flags & 0x80 ? 3 * 2 ** ((flags & 0x07) + 1) : 0;
 }
 
-/** Where a run of data sub-blocks starting at `start` ends, past its zero terminator. Read a block at a time, since a run may hold millions. */
+/** Where a run of data sub-blocks starting at `start` ends, past its zero terminator. Read a window at a time, since a run may hold millions. */
 async function skipSubBlocks(walk: Walk, start: number): Promise<number> {
   let at = start;
   for (;;) {
-    const block = await walk.bytes(at, Math.min(BLOCK, walk.size - at));
+    const window = await walk.window(at);
+    if (window.length === 0) throw bad();
     let i = 0;
-    while (i < block.length) {
-      const size = block[i]!;
+    while (i < window.length) {
+      const size = window[i]!;
       if (size === 0) return at + i + 1;
       i += 1 + size;
     }
     at += i;
-    if (at >= walk.size) throw bad();
   }
 }
