@@ -243,7 +243,7 @@ These jobs run on Ubuntu:
   (`E2E_BROWSERS=chromium,webkit`), on a postgres container of its own, once
   the build has said the push is not docs only. It covers the desktop app's
   web side over plain HTTP, where WebKit differs from Chrome.
-- **unit**, 3 shards at once: `pnpm test --test-shard=<i>/3`, Node's own split of the
+- **unit**, 4 shards at once: `pnpm test --test-shard=<i>/4`, Node's own split of the
   files `pnpm test` runs, so each file runs in one shard. It needs no database.
   The step runs under `scripts/unit-watch.ts`, which fails a shard still running
   3 minutes before the job's limit and names each test file it was still running.

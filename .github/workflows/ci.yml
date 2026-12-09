@@ -1,11 +1,11 @@
 # Every check on pushes to main or ci/ branches, and on pull requests to
 # main: typecheck, integration tests (twice, the second on the real clock),
-# unit tests in 3 shards, e2e files in 14 shards, and the desktop app's LAN file in
-# Chromium and WebKit. That is 22 jobs with the build and the CI passed job,
-# and e2e-macos when it has files. One run peaks at 20
-# Linux jobs of the account's 20, so a run that overlaps it queues part of
-# its shards: a single run's speed was chosen over two runs at full speed at
-# once.
+# unit tests in 4 shards, e2e files in 14 shards, and the desktop app's LAN file in
+# Chromium and WebKit. That is 23 jobs with the build and the CI passed job,
+# and e2e-macos when it has files. One run peaks at 21
+# Linux jobs of the account's 20, so one of its jobs waits for a runner, and a
+# run that overlaps it queues part of its shards: a single run's speed was
+# chosen over two runs at full speed at once.
 #
 # A pull request from one of this repository's own ci/ branches skips every
 # job, since the push run on the same commit already runs them all. A pull
@@ -206,8 +206,10 @@ jobs:
       - name: Integration tests on the real clock
         run: pnpm -s test:int:clock
 
-  # The unit tests in 3 shards of about 12 minutes each, 22 to 26 alone,
-  # which ran against a 30 minute limit and was cancelled on a slow runner.
+  # The unit tests in 4 shards of about 10 minutes each. One job ran 22 to 26
+  # minutes against a 30 minute limit and was cancelled on a slow runner, and
+  # 3 shards later reached 13 to 17 minutes, past the limit below on a slow
+  # runner.
   # Node's own --test-shard splits the same file list `pnpm test` runs (a
   # test pins the patterns to package.json), so every file runs in exactly
   # one shard. The flag comes before the patterns, since Node 24 reads an
@@ -228,7 +230,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     steps:
       # First, so the deadline counts from near the job's start. The 3 minutes
       # cover "Set up job" before it (up to about 35 s), the kill and the post steps.

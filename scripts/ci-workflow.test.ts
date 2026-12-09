@@ -172,7 +172,7 @@ describe("the unit job", () => {
   test("runs Node's own shards of the files pnpm test runs, one per matrix entry, under a limit below the old 30 minutes", () => {
     const block = jobBlock("unit");
     const shards = /\n {8}shard: \[(.+)\]\n/.exec(block)?.[1]?.split(", ");
-    assert.deepEqual(shards, ["1", "2", "3"]);
+    assert.deepEqual(shards, ["1", "2", "3", "4"]);
     // Node 24 reads an option after the patterns as one more pattern, so every shard would run the whole suite.
     const run = /\n {8}run: (node --test .+)\n/.exec(block)?.[1];
     assert.ok(run, block);
