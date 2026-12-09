@@ -444,7 +444,8 @@ async function copyGif(walk: Walk): Promise<void> {
     if (introducer === 0x21) {
       const label = await walk.byte(at + 1);
       const end = await skipSubBlocks(walk, at + 2);
-      control = label === 0xf9 ? Buffer.from(await walk.bytes(at, end - at)) : control;
+      // A graphic control block is 4 bytes of data. Only those are kept, however many sub-blocks the file puts after them.
+      if (label === 0xf9) control = (await walk.byte(at + 2)) >= 4 ? Buffer.concat([Buffer.from([0x21, 0xf9, 4]), await walk.bytes(at + 3, 4), Buffer.from([0])]) : null;
       at = end;
     } else if (introducer === 0x2c) {
       const descriptor = await walk.bytes(at, 10);

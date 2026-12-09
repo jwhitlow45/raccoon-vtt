@@ -499,3 +499,17 @@ describe("a JPEG's copy, fill bytes at a block's edge", () => {
     }
   });
 });
+
+describe("a GIF's copy, its control block", () => {
+  test("of a GIF keeps only the four bytes of its graphic control block, however many sub-blocks follow them", async () => {
+    const gif = await rawImage(8, 8, 4).gif().toBuffer();
+    const control = gif.indexOf(Buffer.from([0x21, 0xf9, 4]));
+    assert.ok(control > 0);
+    const padded = Buffer.concat([gif.subarray(0, control + 7), Buffer.from([200]), Buffer.alloc(200, 7), gif.subarray(control + 7)]);
+    const { path, bytes } = await copyOf(padded, "control");
+    const at = bytes.indexOf(Buffer.from([0x21, 0xf9]));
+    assert.ok(bytes.subarray(at, at + 8).equals(gif.subarray(control, control + 8)), "the block, its four bytes and its end");
+    assert.equal(bytes[at + 8], 0x2c);
+    await samePixels(gif, path);
+  });
+});
