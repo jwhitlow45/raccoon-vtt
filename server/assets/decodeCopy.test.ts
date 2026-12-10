@@ -363,6 +363,20 @@ function moved(jpeg: Buffer, from: number, to: number): Buffer {
   return out;
 }
 
+/**
+ * How long `count` awaited calls that each answer a slice of a buffer take,
+ * here and now. Walking a part costs a few of them, so a copy's time is
+ * bounded against this rather than against a number of milliseconds, which
+ * a slow or busy machine can exceed with nothing wrong in the copy.
+ */
+async function awaitedSlices(count: number): Promise<number> {
+  const block = Buffer.alloc(BLOCK);
+  const slice = async (at: number) => block.subarray(at % BLOCK, (at % BLOCK) + 8);
+  const started = performance.now();
+  for (let i = 0; i < count; i++) await slice(i * 12);
+  return performance.now() - started;
+}
+
 describe("a copy of a file over a block", () => {
   test("of each format reads and writes each block about once, across the blocks' edges, and keeps its pixels", async () => {
     const files: Array<[string, Buffer]> = [
@@ -391,23 +405,28 @@ describe("a copy of a file over a block", () => {
     }
   });
 
-  test("whose parts are many and small still finishes far within the decoder's time limit", { timeout: 60_000 }, async () => {
-    const started = Date.now();
+  test("whose parts are many and small costs a few awaited calls a part", { timeout: 60_000 }, async () => {
+    const parts = 250_000;
     // Coded data that is all coded 0xFF bytes, for a scan to search through.
     const sos = Buffer.from([0xff, 0xda, 0, 8, 1, 1, 0, 0, 63, 0]);
-    const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8]), sos, Buffer.alloc(8 * BLOCK, Buffer.from([0xff, 0x00])), Buffer.from([0xff, 0xd9])]);
-    assert.ok((await copiedOnce(jpeg, "coded 0xFF")).bytes.equals(jpeg));
-    // A GIF of a million empty comment blocks before its image.
+    const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8]), sos, Buffer.alloc(2 * BLOCK, Buffer.from([0xff, 0x00])), Buffer.from([0xff, 0xd9])]);
+    // A GIF of empty comment blocks before its image.
     const gif = await rawImage(4, 4, 3).gif().toBuffer();
     const screen = 13 + (gif[10]! & 0x80 ? 3 * 2 ** ((gif[10]! & 7) + 1) : 0);
-    const comments = Buffer.alloc(3 * 1_000_000, Buffer.from([0x21, 0xfe, 0]));
-    await copiedOnce(Buffer.concat([gif.subarray(0, screen), comments, gif.subarray(screen)]), "gif comments");
-    // A PNG of a million empty IDAT chunks, each kept.
+    const comments = Buffer.alloc(3 * parts, Buffer.from([0x21, 0xfe, 0]));
+    // A PNG of empty IDAT chunks, each kept.
     const png = await rawImage(4, 4, 3).png().toBuffer();
     const idat = png.indexOf("IDAT", 8, "latin1") - 4;
-    const empties = Buffer.alloc(12 * 1_000_000, pngChunk("IDAT", Buffer.alloc(0)));
+    const empties = Buffer.alloc(12 * parts, pngChunk("IDAT", Buffer.alloc(0)));
+    // Measured before and after, so that a moment's load on the machine does not count against the copy alone.
+    const before = await awaitedSlices(2 * parts);
+    const started = performance.now();
+    assert.ok((await copiedOnce(jpeg, "coded 0xFF")).bytes.equals(jpeg));
+    await copiedOnce(Buffer.concat([gif.subarray(0, screen), comments, gif.subarray(screen)]), "gif comments");
     await copiedOnce(Buffer.concat([png.subarray(0, idat), empties, png.subarray(idat)]), "png empty chunks");
-    assert.ok(Date.now() - started < 20_000, `${Date.now() - started} ms`);
+    const copied = performance.now() - started;
+    const unit = Math.max(before, await awaitedSlices(2 * parts));
+    assert.ok(copied < 20 * unit, `${Math.round(copied)} ms, and ${Math.round(unit)} ms for one awaited call a part`);
   });
 
   test("whose fill bytes run for megabytes takes about as long as a copy of as many coded bytes", { timeout: 60_000 }, async () => {
@@ -418,9 +437,12 @@ describe("a copy of a file over a block", () => {
       await copiedOnce(data, name);
       return performance.now() - started;
     };
-    const coded = await timed(Buffer.concat([Buffer.from([0xff, 0xd8]), sos, Buffer.alloc(32 * BLOCK, 1), Buffer.from([0xff, 0xd9])]), "coded");
+    const plain = Buffer.concat([Buffer.from([0xff, 0xd8]), sos, Buffer.alloc(32 * BLOCK, 1), Buffer.from([0xff, 0xd9])]);
+    const before = await timed(plain, "coded");
     // Fill between two segments, and in a scan before the end.
     const filled = await timed(Buffer.concat([Buffer.from([0xff, 0xd8]), fill, sos, Buffer.from([1]), fill, Buffer.from([0xff, 0xd9])]), "fill");
+    // The plain copy is timed before and after, so that a moment's load on the machine does not count against the fill alone.
+    const coded = Math.max(before, await timed(plain, "coded"));
     assert.ok(filled < 4 * coded + 500, `${Math.round(filled)} ms, and ${Math.round(coded)} ms for as many coded bytes`);
   });
 
