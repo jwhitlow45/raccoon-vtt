@@ -22,7 +22,8 @@ import { AssetError } from "./errors.ts";
  * most a JPEG's EXIF segment can hold.
  *
  * The walk reads each part's header and copies or skips its bytes through
- * one buffer, so it costs little memory whatever the file holds. It reads
+ * one read window and one write buffer, so it costs little memory whatever
+ * the file holds. It reads
  * no further than the file, which the upload limits already bound, and
  * refuses a file of more than MAX_PARTS parts. A file whose structure does
  * not hold together (a part that runs past the end, a missing end marker,
