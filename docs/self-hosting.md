@@ -783,13 +783,14 @@ newest first.
 **v0.6.4**
 
 - **Longest side of an image**: no setting or format change, and the memory
-  limit in the compose files is as before. The server now also holds each
-  image format to a longest side, besides its pixel limit. A map from a
-  file is drawn again on the device when it is over, so it uploads as
-  before. An image from a link or an image search pick that is over is
-  refused, and the message says to save it smaller. A room import skips
-  such an image and logs it, as it does any image the server refuses:
-  upload it again from the device.
+  limit in the compose files is as before. Each image format now also has a
+  longest side, so an image within its pixel limit but with one very long
+  side, such as a strip map, can be over it. When the browser can, the app
+  draws a token, handout or map picked from the device again at a smaller
+  size before it uploads. An image that is still over, or one from a link
+  or an image search pick, is refused, and the message says to save it
+  smaller. A room import skips such an image and logs it, as it does other
+  refused images: save it smaller and upload it again.
 
 **v0.6.3**
 
