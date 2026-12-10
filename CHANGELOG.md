@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.6.4 (2026-12-10)
+
+### Features
+
+- **assets**: a longest side per image format, so a wide image cannot outgrow the decode budget
+- **assets**: decode a copy of each image that holds only what the pipeline reads
+
+### Fixes
+
+- **handouts**: a refused handout image upload reads as words, not a status
+- **assets**: a decode copy that cannot be removed at once leaves a finished decode standing
+- **assets**: a GIF's copy keeps only the four bytes of its graphic control block
+- **assets**: a JPEG's copy keeps fill bytes before a restart marker, and restart and TEM markers between segments
+- **assets**: the decode copy reads and writes each block about once, fill runs included
+- **assets**: hold the image decoder to one malloc pool, so one job's variants reuse the memory each frees
+- **animmap**: say why a picked still was not used when it could not be converted
+
 ## v0.6.3 (2026-12-09)
 
 ### Fixes
