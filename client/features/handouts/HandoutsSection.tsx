@@ -20,7 +20,6 @@ import { useAssets, useRoomActions, useRoomUi, useRoomView } from "../../state/v
 import { FileButton } from "../dm/controls.tsx";
 import { dmBadgeLabel } from "../dm/joinRequests.ts";
 import { handoutsSummary } from "../dm/summaries.ts";
-import { imageSizeMessage } from "../images/errors.ts";
 import { honorsImageOrientation } from "../images/orientation.ts";
 import { PasteButton, PasteStatus, usePasteTarget } from "../images/PasteImage.tsx";
 import { useEntryBusy, useHandoff } from "../images/roomPaste.ts";
@@ -28,7 +27,7 @@ import { apartFromStarter, docShowing, rememberAsset, rememberListing, useLibrar
 import { checkImageFile, prepareImageUpload } from "../images/upload.ts";
 import { EMPTY_DRAFT, handoutDraftSlot, withPick, withTypedTitle, type HandoutDraft } from "./draft.ts";
 import { HANDOUT_MAX_BYTES, HANDOUT_MAX_SIDE } from "./downscale.ts";
-import { audienceText, pageCountText, showHandoutOp, showingKey, TITLE_FIELD_MAX, titleFromFileName, viewerPagesOf } from "./handouts.ts";
+import { audienceText, handoutUploadError, pageCountText, showHandoutOp, showingKey, TITLE_FIELD_MAX, titleFromFileName, viewerPagesOf } from "./handouts.ts";
 import { HandoutViewer, type ViewerPage } from "./HandoutViewer.tsx";
 import { loadRecent, offerable, recentHandoutsSlot, rememberedTitle, rememberShow, reshowInput, type RecentHandout, type RecentPick } from "./recent.ts";
 import { entryKey, recentRoomOf, recentRowWords, reshowProblem, shownOf } from "./recentList.ts";
@@ -543,7 +542,7 @@ export function ShowHandoutForm(props: {
       const now = draftStore.getState();
       draftStore.setState(withPick(now, { kind: "image", asset: row }, titleFromFileName(file.name)));
     } catch (err) {
-      setError(err instanceof ApiError && err.code === "image_size" ? imageSizeMessage(err.detail) : err instanceof Error ? err.message : "The upload failed.");
+      setError(handoutUploadError(err));
     } finally {
       setStatus(null);
     }

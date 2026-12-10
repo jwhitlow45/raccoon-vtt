@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Handout, Member } from "#shared/model.ts";
 import { clientOpSchema } from "#shared/protocol.ts";
-import { audienceText, decodeDismissed, encodeDismissed, keepShowing, nextPopup, pageCountText, pageName, popupShows, seenOnLoad, showHandoutOp, showingKey, TITLE_FIELD_MAX, titleFromFileName, titleProblem } from "./handouts.ts";
+import { ApiError } from "../../lib/api.ts";
+import { audienceText, decodeDismissed, encodeDismissed, handoutUploadError, keepShowing, nextPopup, pageCountText, pageName, popupShows, seenOnLoad, showHandoutOp, showingKey, TITLE_FIELD_MAX, titleFromFileName, titleProblem } from "./handouts.ts";
 
 const handout = (id: string, shownAt: string, to: Handout["to"] = "all"): Handout => ({ id, rev: 0, assetId: "a", title: id, to, shownAt });
 
@@ -134,5 +135,22 @@ describe("a handout's pages", () => {
     assert.equal(pageName("Strange letter", 0, 1), "Strange letter");
     assert.equal(pageCountText(12), "12 pages");
     assert.equal(pageCountText(1), "1 page");
+  });
+});
+
+describe("a refused handout image upload", () => {
+  test("each refusal reads as words, never a status", () => {
+    const unsupported = handoutUploadError(new ApiError(415, "Something went wrong (415).", "unsupported_type", null));
+    assert.match(unsupported, /not supported/);
+    const unreadable = handoutUploadError(new ApiError(422, "Something went wrong (422).", "bad_image", null));
+    assert.match(unreadable, /could not be read/);
+    const size = handoutUploadError(new ApiError(422, "raw", "image_size", null, { format: "png", maxPixels: 100_000_000 }));
+    assert.match(size, /more pixels than the server can read/);
+    for (const text of [unsupported, unreadable, size]) assert.doesNotMatch(text, /\(\d{3}\)/);
+  });
+
+  test("the client's own checks keep their words", () => {
+    assert.equal(handoutUploadError(new Error("That image is larger than 10 MB, even after shrinking it.")), "That image is larger than 10 MB, even after shrinking it.");
+    assert.equal(handoutUploadError("odd"), "The upload failed.");
   });
 });

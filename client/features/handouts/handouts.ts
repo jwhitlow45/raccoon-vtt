@@ -2,6 +2,8 @@ import type { Handout, HandoutPage, Member } from "#shared/model.ts";
 import { MAX_NAME, textSchemas, type ClientOp } from "#shared/protocol.ts";
 import type { ViewerPage } from "./HandoutViewer.tsx";
 import { cutText, wellFormed } from "#shared/storable.ts";
+import { ApiError } from "../../lib/api.ts";
+import { imageErrorMessage } from "../images/errors.ts";
 
 /**
  * Handouts (features section 16): the DM shows an image to everyone or to
@@ -174,4 +176,15 @@ export function pageCountText(count: number): string {
 export function titleFromFileName(name: string): string {
   const base = name.replace(/\.[a-z0-9]{2,5}$/i, "").replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim();
   return cutText(base, MAX_NAME);
+}
+
+/**
+ * The words for a refused or failed handout image upload. A server refusal goes
+ * through the picture words the map and token pickers use, so a 415 or 422 never
+ * shows as a bare status. The client's own checks throw plain errors that already
+ * read as words.
+ */
+export function handoutUploadError(err: unknown): string {
+  if (err instanceof ApiError) return imageErrorMessage(err);
+  return err instanceof Error ? err.message : "The upload failed.";
 }
