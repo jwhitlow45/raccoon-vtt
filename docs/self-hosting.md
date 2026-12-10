@@ -760,6 +760,7 @@ Each release's formats, from `shared/migrate.ts` at its tag:
 
 | Release | Room format | Change format |
 | --- | --- | --- |
+| v0.6.4 | 53 | 71 |
 | v0.6.3 | 53 | 71 |
 | v0.6.2 | 53 | 71 |
 | v0.6.1 | 53 | 71 |
@@ -777,7 +778,18 @@ formats at the top of `shared/migrate.ts`, as `SNAPSHOT_VERSION` and
 `OP_VERSION`. Each note sits under the first release that has its update,
 newest first.
 
-**Since v0.6.3**
+**Since v0.6.4**
+
+**v0.6.4**
+
+- **Longest side of an image**: no setting or format change, and the memory
+  limit in the compose files is as before. The server now also holds each
+  image format to a longest side, besides its pixel limit. A map from a
+  file is drawn again on the device when it is over, so it uploads as
+  before. An image from a link or an image search pick that is over is
+  refused, and the message says to save it smaller. A room import skips
+  such an image and logs it, as it does any image the server refuses:
+  upload it again from the device.
 
 **v0.6.3**
 
