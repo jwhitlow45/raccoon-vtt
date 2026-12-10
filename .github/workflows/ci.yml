@@ -336,7 +336,7 @@ jobs:
         id: shard
         run: node scripts/e2e-shard.ts ${{ matrix.shard }} ${{ strategy.job-total }} ${{ needs.build.outputs.docs-only == 'true' && '--only guide' || '' }} --deadline "$E2E_DEADLINE"
       # A shard that failed, was cancelled or passed only through a rerun
-      # keeps its logs and screenshots for two weeks.
+      # keeps its logs and screenshots for five days.
       - name: Keep logs and screenshots
         if: ${{ always() && (steps.shard.outcome != 'success' || steps.shard.outputs.reran == 'true') }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -344,7 +344,7 @@ jobs:
           name: e2e-shard-${{ matrix.shard }}
           path: test-results/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 5
 
   # The files of e2e/macos-only.json, on a Mac. Skipped while the list is
   # empty, and for a docs-only push.
@@ -419,7 +419,7 @@ jobs:
           name: e2e-macos
           path: test-results/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 5
 
   # e2e/local-lan.e2e.ts, the desktop app's local mode at this runner's LAN
   # address over plain HTTP, in Chromium and again in WebKit
@@ -564,7 +564,7 @@ jobs:
           name: lan-webkit
           path: test-results/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 5
 
   # The one check main's ruleset requires, by the name CI passed. It runs
   # however the other jobs ended, cancelled included, since a required job

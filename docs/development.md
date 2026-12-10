@@ -297,7 +297,7 @@ push to `main` runs to the end, so each commit there is tested. A failing
 e2e file runs once more, and its shard fails only if the rerun fails too. A
 file that passed only on its rerun shows as a warning on the run. A shard
 that failed, was cancelled or reran keeps its logs and screenshots as an
-artifact for two weeks.
+artifact for five days.
 
 Each shard has a deadline 5 minutes inside its job's time limit
 (`--deadline`). A run's limit leaves time for a rerun and for the files

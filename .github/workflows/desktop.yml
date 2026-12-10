@@ -410,7 +410,7 @@ jobs:
           name: desktop-e2e-${{ matrix.runner }}
           path: test-results/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 5
 
   # One installer build per target, each on a native runner of its own
   # system and CPU, so pnpm installs that machine's prebuilt sharp and
@@ -614,7 +614,7 @@ jobs:
           name: smoke-logs-${{ matrix.target }}
           path: ${{ runner.temp }}/smoke-logs/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 5
       # A branch run keeps nothing. A dry run keeps its installers for a
       # week, for a try on a real computer, and a release run for the jobs
       # that sign and upload them.
