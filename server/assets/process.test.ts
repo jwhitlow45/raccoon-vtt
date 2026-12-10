@@ -271,12 +271,17 @@ describe("the decode's copy, removed", () => {
       throw Object.assign(new Error("resource busy or locked"), { code: "EBUSY" });
     });
     syncBuiltinESMExports();
+    // The mocked removal leaves each copy behind, so they go in the test's own directory, not the machine's.
+    const prior = process.env.TMPDIR;
+    process.env.TMPDIR = await mkdtemp(join(dir, "scratch-"));
     try {
       const src = await writeImage(dir, "busy.png", await solid(64, 32).png().toBuffer());
       assert.equal((await processImage(src, "token", dir)).length, 2);
       assert.deepEqual(await uprightSize(src), { width: 64, height: 32 });
       assert.ok(busy.mock.callCount() >= 2, "the removal was tried");
     } finally {
+      if (prior === undefined) delete process.env.TMPDIR;
+      else process.env.TMPDIR = prior;
       busy.mock.restore();
       syncBuiltinESMExports();
     }
