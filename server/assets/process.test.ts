@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
+import { watch } from "node:fs";
 import { mkdtemp, readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createRequire, syncBuiltinESMExports } from "node:module";
 import { after, before, describe, mock, test } from "node:test";
-import sharp from "sharp";
+import sharp, { type Sharp } from "sharp";
 import { AssetError } from "./errors.ts";
+import { KINDS } from "./kinds.ts";
 import { ProcessingQueue, configureSharp, modelSheetFits, processImage, sniffImage, uprightSize } from "./process.ts";
 import { SVG, checkerboardPng, hugeHeaderPng, solid, tempDir, withPngChunk, writeImage } from "./testImages.ts";
 
@@ -77,6 +79,173 @@ describe("processImage variants", () => {
     for (const v of await processImage(src, "token", dir)) {
       assert.ok(!(await readFile(v.path)).includes("SECRET-EXIF-MARKER"));
     }
+  });
+});
+
+/** Raw RGBA pixels with no symmetry, alpha included, so any wrong turn or mirror shows. */
+function lopsided(width: number, height: number): Buffer {
+  const raw = Buffer.alloc(width * height * 4);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = (y * width + x) * 4;
+      raw[i] = (x * 255) / width;
+      raw[i + 1] = (y * 255) / height;
+      raw[i + 2] = ((x >> 4) + 3 * (y >> 4)) % 5 === 0 ? 220 : 30;
+      raw[i + 3] = x < width / 8 ? 0 : 255 - ((y * 128) / height + (x % 7) * 9);
+    }
+  }
+  return raw;
+}
+
+/**
+ * Stores upright pixels as an image whose EXIF orientation draws them
+ * upright again, by the EXIF rules written out here rather than by sharp:
+ * the drawn pixel (x, y) is the stored pixel `source` answers.
+ */
+function storedFor(upright: Buffer, width: number, height: number, orientation: number): { raw: Buffer; width: number; height: number } {
+  const [sw, sh] = orientation >= 5 ? [height, width] : [width, height];
+  const source = (x: number, y: number): [number, number] => {
+    switch (orientation) {
+      case 2:
+        return [sw - 1 - x, y];
+      case 3:
+        return [sw - 1 - x, sh - 1 - y];
+      case 4:
+        return [x, sh - 1 - y];
+      case 5:
+        return [y, x];
+      case 6:
+        return [y, sh - 1 - x];
+      case 7:
+        return [sw - 1 - y, sh - 1 - x];
+      case 8:
+        return [sw - 1 - y, x];
+      default:
+        return [x, y];
+    }
+  };
+  const raw = Buffer.alloc(upright.length);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const [sx, sy] = source(x, y);
+      upright.copy(raw, (sy * sw + sx) * 4, (y * width + x) * 4, (y * width + x) * 4 + 4);
+    }
+  }
+  return { raw, width: sw, height: sh };
+}
+
+const ORIENTATIONS = [1, 2, 3, 4, 5, 6, 7, 8] as const;
+const IMAGE_KINDS = ["map", "token", "handout", "thumb"] as const;
+
+/** What one pass of autoOrient, resize and encode makes of `src` in a box `side` square. */
+function onePass(src: string, side: number) {
+  return sharp(src, { limitInputPixels: 100_000_000, failOn: "warning" })
+    .autoOrient()
+    .resize({ width: side, height: side, fit: "inside", withoutEnlargement: true })
+    .webp({ quality: 82 })
+    .toBuffer({ resolveWithObject: true });
+}
+
+describe("an image its EXIF turns", () => {
+  test("is drawn as the same picture stored upright, for each orientation, as PNG and as WebP, in every kind", async () => {
+    // 120 x 80 fits every variant of these kinds, so nothing is resized and the pixels must match exactly.
+    const [width, height] = [120, 80];
+    const upright = lopsided(width, height);
+    // `exact` keeps the colour under clear pixels, which the encoder would otherwise change by where they lie.
+    const encoders = { png: (img: Sharp) => img.png(), webp: (img: Sharp) => img.webp({ lossless: true, exact: true }) };
+    for (const [format, encode] of Object.entries(encoders)) {
+      const reference = await writeImage(dir, `upright.${format}`, await encode(sharp(upright, { raw: { width, height, channels: 4 } })).toBuffer());
+      for (const kind of IMAGE_KINDS) {
+        const expected = await processImage(reference, kind, dir);
+        for (const orientation of ORIENTATIONS) {
+          const stored = storedFor(upright, width, height, orientation);
+          const image = encode(sharp(stored.raw, { raw: { width: stored.width, height: stored.height, channels: 4 } }).withMetadata({ orientation }));
+          const src = await writeImage(dir, `turned-${orientation}.${format}`, await image.toBuffer());
+          const variants = await processImage(src, kind, dir);
+          const label = `${format} ${kind} orientation ${orientation}`;
+          assert.deepEqual(dims(variants), dims(expected), label);
+          for (const [i, v] of variants.entries()) {
+            const pixels = await sharp(v.path).raw().toBuffer();
+            assert.ok(pixels.equals(await sharp(expected[i]!.path).raw().toBuffer()), `${label} ${v.name}: the same pixels`);
+          }
+        }
+      }
+    }
+  });
+
+  test("resized or not, each variant of a map is the WebP one pass makes, byte for byte, for each orientation and format", async () => {
+    // A map's full and mobile variants keep 600 x 340, and its thumbnail is resized.
+    const [width, height] = [600, 340];
+    const sides = Object.fromEntries(KINDS.map.variants.map((v) => [v.name, v.maxSide]));
+    const pixels = () => sharp(lopsided(width, height), { raw: { width, height, channels: 4 } });
+    const formats = {
+      "8-bit png": (img: Sharp) => img.png(),
+      "16-bit png": (img: Sharp) => img.toColourspace("rgb16").png(),
+      "lossy webp": (img: Sharp) => img.webp({ quality: 90 }),
+      jpeg: (img: Sharp) => img.jpeg({ quality: 90 }),
+    };
+    for (const [format, encode] of Object.entries(formats)) {
+      for (const orientation of ORIENTATIONS) {
+        const src = await writeImage(dir, `resized-${orientation}`, await encode(pixels().withMetadata({ orientation })).toBuffer());
+        for (const v of await processImage(src, "map", dir)) {
+          const expected = await onePass(src, sides[v.name]!);
+          const label = `${format} ${v.name} orientation ${orientation}`;
+          assert.deepEqual([v.width, v.height], [expected.info.width, expected.info.height], label);
+          assert.ok((await readFile(v.path)).equals(expected.data), `${label}: the same WebP`);
+        }
+      }
+    }
+  });
+
+  test("a turned square image that fills its box is read back whole", async () => {
+    // The upright file is held to the variant's own box, so a token's 512 x 512 full is exactly at that bound.
+    const square = sharp(lopsided(600, 600), { raw: { width: 600, height: 600, channels: 4 } }).withMetadata({ orientation: 6 });
+    const src = await writeImage(dir, "square-turned.png", await square.png().toBuffer());
+    const variants = await processImage(src, "token", dir);
+    assert.deepEqual(dims(variants), { full: [512, 512], thumb: [128, 128] });
+    for (const v of variants) assert.ok((await readFile(v.path)).equals((await onePass(src, v.width)).data), v.name);
+  });
+
+  test("a model's sheet turned upright by its EXIF is the WebP one pass makes", async () => {
+    for (const orientation of [5, 6, 7, 8]) {
+      const { data, info } = await modelSheet(1024).raw().toBuffer({ resolveWithObject: true });
+      const stored = sharp(data, { raw: { width: info.width, height: info.height, channels: info.channels } }).rotate(90);
+      const src = await writeImage(dir, `sheet-turned-${orientation}.png`, await stored.withMetadata({ orientation }).png().toBuffer());
+      const variants = await processImage(src, "model", dir);
+      assert.deepEqual(dims(variants), { full: [1024, 512], mobile: [1024, 512], thumb: [512, 256] }, `orientation ${orientation}`);
+      for (const v of variants) {
+        assert.ok((await readFile(v.path)).equals((await onePass(src, v.width)).data), `orientation ${orientation} ${v.name}`);
+      }
+    }
+  });
+
+  test("a turn is made upright in a file of its own, removed after, and a mirror alone or no turn takes one pass", async () => {
+    // What the job's temporary directory held while a map was made: the decode's copy, and for a turned image an upright file for each variant.
+    const seen = async (orientation?: number) => {
+      const scratch = await mkdtemp(join(dir, `watch-${orientation ?? "none"}-`));
+      const prior = process.env.TMPDIR;
+      process.env.TMPDIR = scratch;
+      const names = new Set<string>();
+      // Some platforms also report the watched directory itself.
+      const watcher = watch(scratch, (_event, name) => {
+        if (name && !scratch.endsWith(name)) names.add(name.replace(/-[0-9a-f-]{36}/, ""));
+      });
+      try {
+        const pixels = sharp(lopsided(700, 400), { raw: { width: 700, height: 400, channels: 4 } });
+        const image = orientation === undefined ? pixels : pixels.withMetadata({ orientation });
+        await processImage(await writeImage(dir, `watched-${orientation ?? "none"}.png`, await image.png().toBuffer()), "map", dir);
+        // A watcher's events can arrive a moment after the change.
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      } finally {
+        watcher.close();
+        if (prior === undefined) delete process.env.TMPDIR;
+        else process.env.TMPDIR = prior;
+      }
+      assert.deepEqual(await readdir(scratch), [], `orientation ${orientation}: nothing left`);
+      return [...names].sort();
+    };
+    for (const orientation of [undefined, 1, 2]) assert.deepEqual(await seen(orientation), ["source"], `orientation ${orientation ?? "none"}`);
+    for (const orientation of [3, 4, 5, 6, 7, 8]) assert.deepEqual(await seen(orientation), ["source", "upright.png"], `orientation ${orientation}`);
   });
 });
 

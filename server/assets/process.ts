@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileTypeFromFile } from "file-type";
 import type SharpModule from "sharp";
-import type { Metadata, SharpOptions } from "sharp";
+import type { Metadata, OutputInfo, SharpOptions } from "sharp";
 import { BRAND_BYTES, isAvif } from "#shared/imageHeader.ts";
 import { pixelLimit, sideLimit, type ImageFormat, type ImageHeader } from "#shared/imagePixels.ts";
 import { MODEL_LIMITS } from "#shared/limits.ts";
@@ -103,6 +103,9 @@ export type ProcessedVariant = {
 /** Truncated or damaged files are refused instead of half-decoded. */
 const FAIL_ON = "warning";
 
+/** The variants' WebP settings, the same however a variant is made. A change to them bumps PIPELINE (kinds.ts). */
+const WEBP = { quality: 82 } as const;
+
 const FORMATS: Readonly<Record<string, ImageFormat>> = { jpeg: "jpeg", png: "png", webp: "webp", gif: "gif" };
 
 /**
@@ -190,14 +193,11 @@ export async function processImage(srcPath: string, kind: AssetKind, tmpDir: str
     return await withDecodeCopy(srcPath, async (copy) => {
       const input = await checkPixels(copy);
       if (kind === "model") await checkModelSheet(copy, input);
+      const { orientation } = await sharp(copy, input).metadata();
       for (const { name, maxSide } of KINDS[kind].variants) {
         const path = variantTempPath(tmpDir, token, name);
         out.push({ name, path, width: 0, height: 0, bytes: 0 });
-        const info = await sharp(copy, input)
-          .autoOrient()
-          .resize({ width: maxSide, height: maxSide, fit: "inside", withoutEnlargement: true })
-          .webp({ quality: 82 })
-          .toFile(path);
+        const info = await makeVariant(sharp, copy, input, orientation, maxSide, path);
         const last = out[out.length - 1]!;
         last.width = info.width;
         last.height = info.height;
@@ -209,6 +209,45 @@ export async function processImage(srcPath: string, kind: AssetKind, tmpDir: str
     await removeFiles(out.map((v) => v.path));
     if (err instanceof AssetError) throw err;
     throw new AssetError(422, "bad_image", { cause: err });
+  }
+}
+
+/** The EXIF orientations that turn an image by 90, 180 or 270 degrees, mirrored or not. */
+const TURNS: ReadonlySet<number> = new Set([3, 4, 5, 6, 7, 8]);
+
+/**
+ * One variant, upright and within `maxSide`, as WebP at `path`.
+ *
+ * sharp turns an image after it resizes it, and since a turn reads its
+ * source out of order, it first copies the whole resized image into memory
+ * and holds that copy until the encode ends. The WebP encoder holds the
+ * whole output too, so in one pass a map's 8,192 px variant cost one more
+ * copy of itself turned than upright: about 250 MiB more with transparency.
+ * So a turned image is made upright at the variant's size first, as a PNG
+ * in the job's temporary directory, and the WebP is encoded from that file
+ * once the copy is gone. The encoder reads the same pixels as in one pass, so
+ * the WebP is the same. A mirror alone is drawn in order with no copy, so it
+ * keeps one pass.
+ */
+async function makeVariant(
+  sharp: typeof SharpModule,
+  copy: string,
+  input: SharpOptions,
+  orientation: number | undefined,
+  maxSide: number,
+  path: string,
+): Promise<OutputInfo> {
+  const upright = sharp(copy, input).autoOrient().resize({ width: maxSide, height: maxSide, fit: "inside", withoutEnlargement: true });
+  if (!TURNS.has(orientation ?? 1)) return upright.webp(WEBP).toFile(path);
+  const between = join(tmpdir(), `upright-${randomUUID()}.png`);
+  try {
+    // The file lasts one variant, so a fast deflate matters more than its size.
+    await upright.png({ compressionLevel: 1 }).toFile(between);
+    // The pipeline's own file, at most maxSide square, so it needs no decode copy of its own.
+    return await sharp(between, { limitInputPixels: maxSide * maxSide, failOn: FAIL_ON }).webp(WEBP).toFile(path);
+  } finally {
+    // As with the decode's copy, a file that cannot be removed at once goes with the job's directory.
+    await rm(between, { force: true }).catch(() => undefined);
   }
 }
 
