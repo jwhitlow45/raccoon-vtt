@@ -1,5 +1,5 @@
 // guidepass6: Walls/doors on the Hex keep, a Wall line begun across the chamber with its points, before Done.
-const W = new URL("../..", import.meta.url).pathname.replace(/\/$/, "");
+const W = new URL("../..", import.meta.url).href.replace(/\/$/, "");
 export default async (c: any) => {
   const dm = c.state.dm;
   const { hexCorners, cornerAt } = await import(`${W}/shared/rules/hex.ts`);

@@ -119,7 +119,7 @@ const CPU_SLOWDOWN = 4;
 async function runChrome(state: RoomState): Promise<string> {
   const vite = await import("vite");
   const { chromium } = await import("playwright-core");
-  const here = new URL(import.meta.url).pathname;
+  const here = import.meta.filename;
   const entry = "\0bench-attach-entry";
   const out = await vite.build({
     configFile: false,

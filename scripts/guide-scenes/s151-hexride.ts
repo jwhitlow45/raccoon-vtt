@@ -1,6 +1,6 @@
 // guidepass6: the DM drags the warhorse, Thorn in the saddle, through the open door into the corridor one hex wide.
 // The horse squeezes onto one hex there, and Thorn sits on that hex with it.
-const W = new URL("../..", import.meta.url).pathname.replace(/\/$/, "");
+const W = new URL("../..", import.meta.url).href.replace(/\/$/, "");
 export default async (c: any) => {
   const dm = c.state.dm;
   const { hexCenter } = await import(`${W}/shared/rules/hex.ts`);

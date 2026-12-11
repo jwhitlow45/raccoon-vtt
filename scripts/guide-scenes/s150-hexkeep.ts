@@ -2,7 +2,7 @@ import { uuidv7 as randomUUID } from "../../shared/ids.ts";
 // guidepass6: the Hex keep, a battle mat on hex rows built with wall lines: a hall with a 10 ft terrace and a stair,
 // a corridor one hex wide behind a door, and a chamber. Thorn rides a warhorse in the hall, Bree and Mara beside him,
 // a goblin waits in the chamber. Everything is the app's own: walls, heights and tokens laid out by ops.
-const W = new URL("../..", import.meta.url).pathname.replace(/\/$/, "");
+const W = new URL("../..", import.meta.url).href.replace(/\/$/, "");
 export default async (c: any) => {
   const { placedOnHex } = await import(`${W}/shared/rules/footprint.ts`);
   const { hexCorners, cornerAt, hexNeighbors, sceneHexes } = await import(`${W}/shared/rules/hex.ts`);

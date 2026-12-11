@@ -1,6 +1,6 @@
 // guidepass6: Heights/stairs on the Hex keep, closer in on the terrace and its stair, Mark stairs picked, and Stairs
 // point's Auto and six arrows laid out in the row.
-const W = new URL("../..", import.meta.url).pathname.replace(/\/$/, "");
+const W = new URL("../..", import.meta.url).href.replace(/\/$/, "");
 export default async (c: any) => {
   const dm = c.state.dm;
   const { hexCenter } = await import(`${W}/shared/rules/hex.ts`);
