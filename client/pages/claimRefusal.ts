@@ -54,8 +54,8 @@ export function claimRefusal(kind: FragmentSecret["kind"], err: unknown, picked 
       dropSecret: true,
     };
   }
-  // The server refuses a full room before it spends an invite, so the
-  // same link works once a seat frees.
+  // A full room leaves the invite unspent, also when it filled while the
+  // claim ran (server/http/dm.ts), so the same link works once a seat frees.
   if (err instanceof ApiError && err.code === "room_full") {
     return { phase: { kind: "error", message: ROOM_FULL, retry: true }, dropSecret: false };
   }

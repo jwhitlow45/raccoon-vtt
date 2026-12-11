@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import type { Member, RoomState } from "#shared/model.ts";
+import { setTimeout as delay } from "node:timers/promises";
 import { startTestApp, type TestApp, type TestClient } from "../auth/testing.ts";
 import { ipKey } from "../auth/ipKey.ts";
 import { SlowLimits } from "../auth/ratelimit.ts";
 import { sha256 } from "../auth/tokens.ts";
+import { DirectGateway } from "../rooms/gateway.ts";
 
 describe("DM access", () => {
   let t: TestApp;
@@ -25,6 +27,41 @@ describe("DM access", () => {
     const id = rows[0]?.id;
     assert.ok(id, "the client's token names a session");
     return id;
+  }
+
+  /** Player members written straight into the room's snapshot, as joins would add them. */
+  async function fill(roomId: string, n: number): Promise<void> {
+    const { rows } = await t.pool.query<{ state: RoomState }>("select state from room_snapshots where room_id = $1", [roomId]);
+    const state = rows[0]!.state;
+    for (let i = 0; i < n; i++) {
+      const id = `filler-${i}`;
+      state.members[id] = { id, name: `Filler ${i}`, color: "#30a46c", kind: "player", createdAt: new Date(0).toISOString() } as Member;
+    }
+    await t.pool.query("update room_snapshots set state = $2::jsonb where room_id = $1", [roomId, JSON.stringify(state)]);
+  }
+
+  async function inviteUsedAt(token: string): Promise<Date | null | undefined> {
+    const { rows } = await t.pool.query<{ used_at: Date | null }>("select used_at from dm_invites where token_hash = $1", [sha256(token)]);
+    return rows[0]?.used_at;
+  }
+
+  /** The room's joins this hour, as the success limit counts them. */
+  async function joinCount(roomId: string): Promise<number> {
+    const { rows } = await t.pool.query<{ n: number }>("select count(*)::int as n from rate_events where key like 'ok:%' and key like $1", [`%${roomId}%`]);
+    return rows[0]!.n;
+  }
+
+  /** Runs `beforeAdd` once, at the claim's member add, after its pre-check read a room with a seat free. */
+  function raceTheAdd(beforeAdd: () => Promise<void>): { restore(): void; raced(): boolean } {
+    let raced = false;
+    t.gateway.addMember = async (roomId, member) => {
+      if (!raced) {
+        raced = true;
+        await beforeAdd();
+      }
+      return DirectGateway.prototype.addMember.call(t.gateway, roomId, member);
+    };
+    return { restore: () => Reflect.deleteProperty(t.gateway, "addMember"), raced: () => raced };
   }
 
   async function invite(dm: TestClient, roomId: string): Promise<string> {
@@ -271,6 +308,98 @@ describe("DM access", () => {
     const ok = await tablet.post(`/api/rooms/${roomId}/dm/redeem`, { token, name: "Tablet" });
     assert.equal(ok.statusCode, 200, ok.body);
     assert.equal((await tablet.me(roomId)).role, "dm");
+  });
+
+  test("an invite whose room fills between the claim's check and its add is given back, spends no join, and works once a seat frees", async () => {
+    const owner = t.client();
+    const { roomId } = await owner.createRoom();
+    const token = await invite(owner, roomId);
+    const joins = await joinCount(roomId);
+    // 49 fillers beside the DM: the room holds its 50 by the time the add runs.
+    const race = raceTheAdd(() => fill(roomId, 49));
+    const tablet = t.client();
+    try {
+      const refused = await tablet.post(`/api/rooms/${roomId}/dm/redeem`, { token, name: "Tablet" });
+      assert.equal(refused.statusCode, 409, refused.body);
+      assert.equal(refused.json<{ error: string }>().error, "room_full");
+    } finally {
+      race.restore();
+    }
+    assert.equal(race.raced(), true, "the claim passed its check and met the full room at the add");
+    assert.equal(await inviteUsedAt(token), null, "the invite was given back");
+    assert.equal(await joinCount(roomId), joins, "the refused claim spent no join");
+    assert.equal((await tablet.me(roomId)).status, 403, "and left no grant behind");
+    assert.equal((await owner.delete(`/api/rooms/${roomId}/members/filler-0`)).statusCode, 204);
+    const ok = await tablet.post(`/api/rooms/${roomId}/dm/redeem`, { token, name: "Tablet" });
+    assert.equal(ok.statusCode, 200, ok.body);
+    assert.equal((await tablet.me(roomId)).role, "dm");
+    assert.ok(await inviteUsedAt(token), "spent by the claim that got in");
+    assert.equal(await joinCount(roomId), joins + 1);
+  });
+
+  test("an invite whose issuer is signed out while a race-filled claim gives it back stays spent, the give-back waiting for that sign-out", async () => {
+    const owner = t.client();
+    const { roomId, dmKey } = await owner.createRoom();
+    const coDm = t.client();
+    assert.equal((await coDm.post(`/api/rooms/${roomId}/dm`, { key: dmKey, name: "Co-DM" })).statusCode, 200);
+    const token = await invite(coDm, roomId);
+    const coSession = await sessionIdOf(coDm);
+    const signOut = await t.pool.connect();
+    let waitedFor = false;
+    let committed: Promise<void> = Promise.resolve();
+    // The co-DM's sign-out as revokeGrants runs it, held open: its grant and
+    // its unused invites are deleted (this one is spent by now), and the
+    // commit comes only once the give-back waits on that grant.
+    const race = raceTheAdd(async () => {
+      await signOut.query("begin");
+      await signOut.query("delete from grants where room_id = $1 and session_id = $2", [roomId, coSession]);
+      await signOut.query("delete from dm_invites where room_id = $1 and used_at is null and created_by_session = $2", [roomId, coSession]);
+      const pid = (await signOut.query<{ pid: number }>("select pg_backend_pid() as pid")).rows[0]!.pid;
+      await fill(roomId, 48);
+      committed = (async () => {
+        for (let i = 0; i < 60 && !waitedFor; i++) {
+          const { rows } = await t.pool.query<{ n: number }>(
+            "select count(*)::int as n from pg_stat_activity where $1 = any(pg_blocking_pids(pid)) and query like '%for share of g%'",
+            [pid],
+          );
+          if (rows[0]!.n > 0) waitedFor = true;
+          else await delay(50);
+        }
+        await signOut.query("commit");
+      })();
+    });
+    try {
+      const refused = await t.client().post(`/api/rooms/${roomId}/dm/redeem`, { token, name: "Tablet" });
+      assert.equal(refused.statusCode, 409, refused.body);
+      assert.equal(refused.json<{ error: string }>().error, "room_full");
+    } finally {
+      race.restore();
+      await committed;
+      await signOut.query("rollback").catch(() => {});
+      signOut.release();
+    }
+    assert.equal(waitedFor, true, "the give-back waited for the sign-out's commit");
+    assert.ok(await inviteUsedAt(token), "the signed-out device's invite stays spent");
+    assert.equal((await owner.delete(`/api/rooms/${roomId}/members/filler-0`)).statusCode, 204);
+    const late = await t.client().post(`/api/rooms/${roomId}/dm/redeem`, { token, name: "Tablet" });
+    assert.equal(late.statusCode, 403, late.body);
+    assert.deepEqual(late.json(), { error: "bad_invite" });
+  });
+
+  test("an invite whose claim fails at the add for another reason stays spent, since the member may have landed", async () => {
+    const owner = t.client();
+    const { roomId } = await owner.createRoom();
+    const token = await invite(owner, roomId);
+    const race = raceTheAdd(async () => {
+      throw new Error("the room's actor did not answer");
+    });
+    try {
+      const failed = await t.client().post(`/api/rooms/${roomId}/dm/redeem`, { token, name: "Tablet" });
+      assert.equal(failed.statusCode, 500, failed.body);
+    } finally {
+      race.restore();
+    }
+    assert.ok(await inviteUsedAt(token), "the invite stays spent");
   });
 
   test("redeeming as a player upgrades that member and rotates the session", async () => {

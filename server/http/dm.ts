@@ -20,7 +20,7 @@ import { dmLink, inviteLink } from "../auth/roomId.ts";
 import { newMember, replaceDmKey } from "../auth/roomRecords.ts";
 import { randomToken, sha256, tokenMatches } from "../auth/tokens.ts";
 import { withTx } from "../auth/tx.ts";
-import { MAX_MEMBERS } from "../rooms/gateway.ts";
+import { MAX_MEMBERS, RoomFullError } from "../rooms/gateway.ts";
 
 /**
  * DM access (design section 10.2): claiming DM with the key, device invites,
@@ -56,6 +56,13 @@ const INVITE_VALID = `select 1 from dm_invites
   where token_hash = $1 and room_id = $2 and used_at is null and expires_at > now()
     and dm_epoch = (select dm_epoch from rooms where id = $2)`;
 
+/** The invite's issuer still holds a current DM grant, locked so a sign-out of that device in flight is waited out and then seen. */
+const ISSUER_HOLDS = `select 1 from dm_invites i
+  join rooms r on r.id = i.room_id and r.dm_epoch = i.dm_epoch
+  join grants g on g.session_id = i.created_by_session and g.room_id = i.room_id and g.role = 'dm' and g.epoch = r.dm_epoch
+  where i.token_hash = $1 and i.room_id = $2
+  for share of g`;
+
 type LockedRoom = { dm_epoch: number; dm_key_hash: Buffer };
 
 /**
@@ -65,6 +72,8 @@ type LockedRoom = { dm_epoch: number; dm_key_hash: Buffer };
  *
  * `consume` re-checks the secret inside the transaction, under the room row
  * lock, so a link replaced or an invite spent a moment ago is refused.
+ * `giveBack` undoes what `consume` spent, for a room that fills after the
+ * pre-check.
  */
 async function becomeDm(
   kit: AuthKit,
@@ -73,6 +82,7 @@ async function becomeDm(
   roomId: string,
   who: { name?: string | undefined; color?: string | undefined; memberId?: string | undefined },
   consume: (tx: pg.PoolClient, room: LockedRoom) => Promise<void>,
+  giveBack?: (tx: pg.PoolClient) => Promise<void>,
 ): Promise<{ roomId: string; memberId: string; role: "dm" }> {
   const ip = kit.ip(req);
   const current = await kit.sessions.lookup(req);
@@ -100,10 +110,8 @@ async function becomeDm(
     if (member.kind !== "dm") throw new HttpError(403, "not_a_dm");
     memberId = member.id;
   } else if (who.name) {
-    // A pre-check, because refunding the invite after addMember refuses
-    // would race its issuer's invite card. A join that fills the room
-    // between this read and the add still ends in room_full with the invite
-    // spent.
+    // Refused here, a full room spends nothing. A join that fills the room
+    // between this read and the add is met at the add below.
     const [players, dms] = await Promise.all([kit.gateway.playerRoster(roomId), kit.gateway.dmRoster(roomId)]);
     if (!players || !dms) throw new HttpError(404, "room_not_found");
     if (players.length + dms.length >= MAX_MEMBERS) throw new HttpError(409, "room_full");
@@ -142,8 +150,12 @@ async function becomeDm(
       await kit.gateway.addMember(roomId, created);
     } catch (err) {
       // Even this rollback of a grant written a moment ago goes through the
-      // one cleanup every DM grant removal uses.
-      await revokeGrants(kit, roomId, { by: "session", sessionId: session.id, role: "dm" });
+      // one cleanup every DM grant removal uses. A room that filled since the
+      // pre-check added nothing, so the invite comes back with the grant's
+      // removal, before the access signal that has its issuer's invite card
+      // read it again. Any other failure may have added the member, and a
+      // second claim with the same invite would add another.
+      await revokeGrants(kit, roomId, { by: "session", sessionId: session.id, role: "dm" }, err instanceof RoomFullError ? giveBack : undefined);
       throw err;
     }
   } else {
@@ -182,10 +194,26 @@ async function redeem(
   // asking for a name it will never use.
   const valid = await kit.pool.query(INVITE_VALID, [hash, roomId]);
   if (valid.rowCount !== 1) throw new HttpError(403, "bad_invite");
-  return becomeDm(kit, req, reply, roomId, body, async (tx) => {
-    const spent = await tx.query(REDEEM, [hash, roomId]);
-    if (spent.rowCount !== 1) throw new HttpError(403, "bad_invite");
-  });
+  return becomeDm(
+    kit,
+    req,
+    reply,
+    roomId,
+    body,
+    async (tx) => {
+      const spent = await tx.query(REDEEM, [hash, roomId]);
+      if (spent.rowCount !== 1) throw new HttpError(403, "bad_invite");
+    },
+    async (tx) => {
+      // The room row first, as a link replacement locks it before the
+      // grants, so the two never wait on each other. Only while the issuer
+      // is still a DM device: signing it out deletes its unused invites,
+      // and giving this one back after that would revive it.
+      await tx.query("select 1 from rooms where id = $1 for update", [roomId]);
+      const issuer = await tx.query(ISSUER_HOLDS, [hash, roomId]);
+      if (issuer.rowCount === 1) await tx.query("update dm_invites set used_at = null where token_hash = $1 and room_id = $2", [hash, roomId]);
+    },
+  );
 }
 
 export async function registerDmRoutes(app: FastifyInstance, kit: AuthKit): Promise<void> {
