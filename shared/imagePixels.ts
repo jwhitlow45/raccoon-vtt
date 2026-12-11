@@ -15,11 +15,15 @@
  * allows, for every variant size the server makes. The bytes per pixel
  * below are those peaks over the pixels, for a token or a handout, whose
  * small outputs leave the decode alone. A map's 8192 px variant adds a
- * share that depends only on that output's size, its WebP encode and, when
- * the image's EXIF says to turn it, the turn: at 8192 by 8192, up to about
- * 510 MiB opaque and 1,220 MiB with transparency. The decode reads a copy
- * of the image that holds only its pixels, colours and orientation
- * (server/assets/decodeCopy.ts), so other metadata costs it nothing.
+ * share for that output, which its WebP encode holds whole, and the
+ * encoder's working memory grows with fine detail and with how the alpha
+ * varies: at 8192 by 8192, from about 330 MiB opaque, or 935 MiB with
+ * transparency, up to about 2,000 MiB, the most measured. An image its EXIF
+ * turns is made upright at that size in a step of its own before the
+ * encode (server/assets/process.ts), which held at most about 630 MiB. The
+ * decode reads a copy of the image that holds only its pixels, colours and
+ * orientation (server/assets/decodeCopy.ts), so other metadata costs it
+ * nothing.
  *
  * A limit holds only where the header's size is the size the decoder
  * makes, and for these four formats it is: a JPEG's frame, a PNG's IHDR, a
