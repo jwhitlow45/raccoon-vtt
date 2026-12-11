@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { describe, test } from "node:test";
+import { fileURLToPath } from "node:url";
 import type { HpVisibility, ImageRef, LifeState, ModelRef, Token } from "#shared/model.ts";
 import { projectState } from "#shared/project.ts";
 import { actor, character, DM, P1, room, token } from "#shared/testutil.ts";
@@ -104,13 +105,13 @@ describe("modelDragsKey", () => {
 
 describe("only the isometric board stands a model", () => {
   test("Top-down, the tracker, the party bar and every panel keep the picture: no part of the client but the board reads modelShown or draws a sheet", () => {
-    const root = new URL("../../", import.meta.url).pathname;
+    const root = fileURLToPath(new URL("../../", import.meta.url));
     const readers: string[] = [];
     const walk = (dir: string) => {
       for (const name of readdirSync(dir)) {
         const p = path.join(dir, name);
         if (statSync(p).isDirectory()) walk(p);
-        else if (/\.tsx?$/.test(name) && !/\.test\.ts$/.test(name) && /\bmodelShown\(|<ModelArt\b|\buseSheets\(/.test(readFileSync(p, "utf8"))) readers.push(path.relative(root, p));
+        else if (/\.tsx?$/.test(name) && !/\.test\.ts$/.test(name) && /\bmodelShown\(|<ModelArt\b|\buseSheets\(/.test(readFileSync(p, "utf8"))) readers.push(path.relative(root, p).split(path.sep).join("/"));
       }
     };
     walk(root);

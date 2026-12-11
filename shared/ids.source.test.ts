@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 
 /**
  * The source scan (C36): every place in client/, shared/, server/ and
@@ -87,7 +88,7 @@ const LISTED: Record<string, Uses> = {
   "scripts/guide-timed.ts": TOOL,
 };
 
-const ROOT = new URL("..", import.meta.url).pathname;
+const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const LEFT_OUT = /(\.test\.ts|\.itest\.ts|Testing\.ts|[tT]estutil\.ts|\.testkit\.ts)$/;
 
 /** Each file's uses, for every file with one. */
