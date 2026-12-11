@@ -11,6 +11,11 @@ import sharp from "sharp";
  */
 
 export async function tempDir(prefix = "rvtt-assets-"): Promise<{ dir: string; cleanup: () => Promise<void> }> {
+  // libvips's operation cache keeps the files sharp has read open, and
+  // Windows refuses to delete an open file (EBUSY), so a folder of images
+  // read in this process could not be removed there. Production runs
+  // without the cache too (process.ts).
+  sharp.cache(false);
   const dir = await mkdtemp(join(tmpdir(), prefix));
   return { dir, cleanup: () => rm(dir, { recursive: true, force: true }) };
 }

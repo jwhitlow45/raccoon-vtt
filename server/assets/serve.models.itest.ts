@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import sharp from "sharp";
@@ -14,7 +13,7 @@ import { customMonster } from "#shared/testutil.ts";
 import { formatDisplayCode } from "../auth/displaySessions.ts";
 import type { ExportManifest } from "../rooms/exportRoom.ts";
 import { startEngine, type Engine, type Socket, type TestClient } from "../rooms/testing.ts";
-import { solid } from "./testImages.ts";
+import { solid, tempDir } from "./testImages.ts";
 
 /**
  * 3D model sheets on the server (docs/design/design-v1-token-models.md 4.3
@@ -143,11 +142,11 @@ describe("3D model sheets on the server", () => {
     assert.equal(res.statusCode, 200);
     assert.equal(res.headers["content-type"], "image/webp");
     // The server blocks sharp's buffer loaders, so the answer is read back from a file, as the pipeline reads.
-    const scratch = await mkdtemp(join(tmpdir(), "rvtt-models-"));
-    const served = join(scratch, "served.webp");
+    const scratch = await tempDir("rvtt-models-");
+    const served = join(scratch.dir, "served.webp");
     await writeFile(served, res.rawPayload);
     const meta = await sharp(served).metadata();
-    await rm(scratch, { recursive: true, force: true });
+    await scratch.cleanup();
     assert.deepEqual([meta.width, meta.height, meta.hasAlpha], [1024, 512, true]);
     assert.equal((await player.request("GET", `/api/assets/${theirs.id}/full`)).statusCode, 200, "a player's own upload");
   });
