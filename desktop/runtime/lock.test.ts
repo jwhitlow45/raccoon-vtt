@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { GUARD_READS, guardPath, lockLocation, readGuard, type GuardIo, type LocationDeps } from "./lock.ts";
+import { GUARD_READS, guardPath, lockLocation, ownSocketName, readGuard, type GuardIo, type LocationDeps } from "./lock.ts";
 
 /**
  * Where the lock lives (docs/design/design-v1-local-app.md 8.1,
@@ -79,6 +79,18 @@ test("Windows uses a named pipe, which Windows removes with its owner", () => {
 
 test("the guard sits beside the socket", () => {
   assert.equal(guardPath("/run/user/1000/raccoonvtt-0123456789abcdef.sock"), "/run/user/1000/raccoonvtt-0123456789abcdef.sock.recover");
+});
+
+test("a contender's own socket sits beside the lock's, as long as its name, never its name, guard or a staging folder", () => {
+  const socket = "/run/user/1000/raccoonvtt-0123456789abcdef.sock";
+  const seen = new Set<string>();
+  for (let i = 0; i < 2000; i++) {
+    const own = ownSocketName(socket);
+    assert.match(own, /^\/run\/user\/1000\/raccoonvtt-0123456789abcdef\.[0-9a-hjkmnp-tv-z]{4}$/);
+    assert.equal(Buffer.byteLength(own), Buffer.byteLength(socket));
+    seen.add(own);
+  }
+  assert.ok(seen.size > 1900, `names of their own repeat too often (${seen.size} of 2000)`);
 });
 
 const RECORD = { pid: 41, start: 7, boot: "boot-1" };

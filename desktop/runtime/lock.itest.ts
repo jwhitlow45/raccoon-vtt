@@ -17,7 +17,8 @@ import { TEST_PORTS } from "./testing/testPorts.ts";
  * One supervisor per data folder, with real processes
  * (docs/design/design-v1-local-app.md 8.1 and 10, D-261113-092, 101, 105,
  * 106). Each contender is testing/lockChild.ts, which takes the lock as the
- * supervisor does and can pause at a point of the stale-socket recovery.
+ * supervisor does and can pause at a point of the taking or the stale-socket
+ * recovery.
  * The last case runs two whole supervisors on one folder while the first
  * one's database answers queries.
  */
@@ -119,12 +120,16 @@ function lockPathOf(data: string): string {
   return at.path;
 }
 
-/** Removes the socket, its guard and any staging folder a test left in the shared runtime folder. */
+/** The socket, its guard, staging folders and contenders' own sockets: every name beside the socket that starts as its name does. */
+async function lockFiles(path: string): Promise<string[]> {
+  const stem = basename(path).replace(/sock$/, "");
+  return (await readdir(dirname(path)).catch(() => [] as string[])).filter((name) => name.startsWith(stem));
+}
+
+/** Removes what a test left of the lock in the shared runtime folder. */
 async function clearLock(path: string): Promise<void> {
   if (!unix) return;
-  for (const name of await readdir(dirname(path)).catch(() => [] as string[])) {
-    if (name.startsWith(basename(path))) await rm(join(dirname(path), name), { recursive: true, force: true });
-  }
+  for (const name of await lockFiles(path)) await rm(join(dirname(path), name), { recursive: true, force: true });
 }
 
 const temps: string[] = [];
@@ -170,6 +175,28 @@ describe("the lock, with real processes", { skip: !unix && "Windows uses a named
       assert.equal(owners(outcomes).length, 1, JSON.stringify(outcomes));
       for (const o of outcomes.filter((o) => !o.ok)) assert.deepEqual(o.error, { kind: "alreadyRunning" });
       await Promise.all(all.map((c) => c.release()));
+      assert.deepEqual(await lockFiles(path), [], "the owner's let-go and the others' ends leave no file");
+    } finally {
+      await clearLock(path);
+    }
+  });
+
+  test("a contender paused once it listens at its own name, while another takes the folder, ends as already running", async () => {
+    const data = await dataDir();
+    const path = lockPathOf(data);
+    try {
+      const slow = contender(data, { pauses: ["bound=3000"] });
+      await slow.waitEvent((e) => e.event === "paused");
+      // Its socket listens at a name of its own. The lock's path names nothing until a socket that listens takes it.
+      assert.equal(existsSync(path), false);
+      assert.equal((await lockFiles(path)).length, 1);
+      const quick = contender(data);
+      assert.equal((await quick.result()).ok, true);
+      assert.deepEqual((await slow.result()).error, { kind: "alreadyRunning" });
+      const probe = contender(data);
+      assert.deepEqual((await probe.result()).error, { kind: "alreadyRunning" }, "the owner still answers at the path");
+      await quick.release();
+      assert.deepEqual(await lockFiles(path), [], "the owner's let-go and the others' ends leave no file");
     } finally {
       await clearLock(path);
     }
