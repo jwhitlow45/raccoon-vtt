@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { ApiError } from "../lib/api.ts";
+import { ApiError, toApiError } from "../lib/api.ts";
 import { theme } from "../lib/theme.ts";
 import { ROOM_FULL } from "./joinChallenge.ts";
 import { claimRefusal, dmChoices, tryAgain } from "./claimRefusal.ts";
@@ -12,6 +12,17 @@ describe("the words for a limit on claims", () => {
       assert.ok(phase.kind === "error");
       assert.equal(phase.message, "Too many tries. Wait a few minutes and open the link again.");
     }
+  });
+
+  test("a 429 with a Retry-After names that wait, read from the server's answer as the page reads it (R3-1)", async () => {
+    const words = async (retryAfter: string) => {
+      const answer = new Response(JSON.stringify({ error: "rate_limited" }), { status: 429, headers: { "content-type": "application/json", "retry-after": retryAfter } });
+      const phase = claimRefusal("invite", await toApiError(answer)).phase;
+      return phase.kind === "error" ? phase.message : phase.kind;
+    };
+    // The 15 minute hold after wrong DM keys, and the route limit's next minute.
+    assert.equal(await words("900"), "Too many tries. Wait 15 minutes and open the link again.");
+    assert.equal(await words("30"), "Too many tries. Wait a minute and open the link again.");
   });
 });
 
