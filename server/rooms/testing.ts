@@ -11,7 +11,7 @@ import type { HistoryDirection, HistoryScope } from "#shared/undoContract.ts";
 import { buildApp, type AppDeps } from "../app.ts";
 import { ipKey } from "../auth/ipKey.ts";
 import { TEST_DATABASE_URL, testConfig } from "../auth/testing.ts";
-import { applySchema } from "../db.ts";
+import { applySchema, watchPoolErrors } from "../db.ts";
 import type { Config } from "../config.ts";
 import type { RoomManager } from "./manager.ts";
 import { STANDING_CLOCK } from "./undoScopeTesting.ts";
@@ -109,6 +109,10 @@ export async function startEngine(opts: EngineOptions = {}): Promise<Engine> {
   const assetDir = await mkdtemp(join(tmpdir(), "rvtt-engine-"));
   const config = testConfig({ TRUST_CF_CONNECTING_IP: "1", ASSET_DIR: assetDir, ...opts.env });
   const pool = new pg.Pool({ connectionString: config.DATABASE_URL, max: 10 });
+  // As server/main.ts's pool: a connection that drops while idle, or while
+  // it is still closing after close() ended the pool, is reported, not
+  // thrown as an error with no listener.
+  watchPoolErrors(pool, (err, where) => process.stderr.write(`engine pool: database connection failed (${where}): ${err.message}\n`));
   await applySchema(pool);
   // The tests' sockets make version 7 ids, as a page from before version 8 ids does, so the cutover after which a room
   // takes none (createIds.ts idsSince) is set far ahead, as the e2e harness sets it. A test of the cutover moves it.

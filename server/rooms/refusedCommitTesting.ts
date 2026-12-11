@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import { setTimeout as delay } from "node:timers/promises";
 import pg from "pg";
 import type { Op, ServerMessage } from "#shared/protocol.ts";
 import { CLOSE } from "./connection.ts";
@@ -93,8 +94,23 @@ export async function ownDatabase(): Promise<{ url: string; drop: () => Promise<
     drop: async () => {
       const c = new pg.Client({ connectionString: TEST_DATABASE_URL });
       await c.connect();
-      await c.query(`drop database if exists ${name} with (force)`);
-      await c.end();
+      try {
+        // pg-pool's end() resolves once it has told each connection to
+        // close, before their backends have read it. A drop with force
+        // ends such a backend with a fatal error, which its client, already
+        // ended, then raises after the test is over. So the drop waits for
+        // the backends to leave, and forces only past the bound.
+        const backends = async () => (await c.query<{ n: number }>("select count(*)::int as n from pg_stat_activity where datname = $1", [name])).rows[0]?.n ?? 0;
+        const deadline = Date.now() + 5_000;
+        let open = await backends();
+        while (open > 0 && Date.now() < deadline) {
+          await delay(20);
+          open = await backends();
+        }
+        await c.query(`drop database if exists ${name}${open > 0 ? " with (force)" : ""}`);
+      } finally {
+        await c.end();
+      }
     },
   };
 }
