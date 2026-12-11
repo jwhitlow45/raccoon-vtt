@@ -41,10 +41,10 @@
 # (only desktop/electron/ imports Electron), typechecks the shell, and runs
 # the unit tests, the server's integration tests against a throwaway
 # PostgreSQL cluster made from the bundled binaries, the desktop
-# integration tests and the desktop e2e files. Every desktop check is a
-# gate, on Windows as everywhere. On Windows the app's own unit and
-# integration suites only report, since their CPU-time backstops can
-# overrun on a loaded runner (D-261114-034).
+# integration tests and the desktop e2e files. Every desktop check and the
+# app's own unit tests are a gate, on Windows as everywhere (D-261211-010).
+# On Windows the server's integration suite only reports, since no run
+# there has passed it whole yet (D-261114-034, D-261211-011).
 #
 # Each job holds only what it needs. The plan, checks and build jobs only
 # read, and no step that runs pnpm or a package script holds a token:
@@ -347,11 +347,10 @@ jobs:
       # The whole suite on Linux. Elsewhere scripts/ and e2e/ are left out:
       # their unit tests check Linux CI tooling and start sh or docker.
       # core/'s tests stay in, as core/sync.test.ts needs only git, which
-      # every runner has.
-      # The app's own suites only report on Windows (D-261114-034).
+      # every runner has. On Windows that covers the image decoder's real
+      # decodes through its own process, by fork and IPC (D-261207-071).
       - name: Unit tests
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        continue-on-error: ${{ runner.os == 'Windows' }}
         run: |
           if [ "$RUNNER_OS" = Linux ]; then
             pnpm -s test
@@ -361,12 +360,8 @@ jobs:
       - name: Desktop unit tests
         if: ${{ !cancelled() && steps.install.outcome == 'success' && runner.os != 'Linux' }}
         run: node --test "desktop/**/*.test.ts"
-      # Real image decodes in the decoder's own process, through fork and
-      # IPC, as a gate on Windows too, where the unit tests above only
-      # report. Linux and macOS gate on them there already.
-      - name: Image decoding in a process of its own
-        if: ${{ runner.os == 'Windows' && !cancelled() && steps.install.outcome == 'success' }}
-        run: node --test server/assets/decoder.test.ts
+      # The server's integration tests only report on Windows: no run there
+      # has passed them whole yet (D-261114-034, D-261211-011).
       - name: Integration tests on a throwaway cluster
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         continue-on-error: ${{ runner.os == 'Windows' }}

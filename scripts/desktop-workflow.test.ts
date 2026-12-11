@@ -236,12 +236,12 @@ describe("the targets", () => {
     assert.match(jobBlock("build"), /\n {8}include: \$\{\{ fromJSON\(needs\.plan\.outputs\.targets\) \}\}\n/);
   });
 
-  test("every desktop check is a gate, on Windows too, where only the app's own unit and integration suites report", () => {
+  test("every desktop check and the app's unit tests are a gate, on Windows too, where only the server's integration suite reports", () => {
     assert.doesNotMatch(jobBlock("build"), /continue-on-error/);
     const [head] = jobBlock("checks").split("\n    steps:\n");
     assert.doesNotMatch(head!, /continue-on-error/, "never the whole job");
     const lenient = steps("checks").filter((s) => s.includes("continue-on-error"));
-    assert.deepEqual(lenient.map((s) => s.match(/- name: (.+)/)?.[1]), ["Unit tests", "Integration tests on a throwaway cluster"]);
+    assert.deepEqual(lenient.map((s) => s.match(/- name: (.+)/)?.[1]), ["Integration tests on a throwaway cluster"]);
     for (const s of lenient) assert.match(s, /\n {8}continue-on-error: \$\{\{ runner\.os == 'Windows' \}\}\n/);
     // Off Linux the app's units leave desktop/ out, and the desktop units run in a step of their own.
     assert.doesNotMatch(stepScript("Unit tests").split("else")[1]!, /desktop/);

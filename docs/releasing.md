@@ -280,8 +280,8 @@ typecheck, the shared, core, server and client unit tests, the server's
 integration tests against the bundled PostgreSQL, and the desktop app's
 own tests. A release run and a dry run check on Windows and macOS, and a
 branch run on Windows and Ubuntu. A failure fails the run, except in the
-shared, core, server and client unit tests and the server's integration
-tests on Windows, which only report. The desktop app's own tests are a
+server's integration tests on Windows, which only report. The desktop
+app's own tests and the shared, core, server and client unit tests are a
 gate on every system.
 Before the first desktop release, check on a real Mac what CI cannot:
 download the arm64 DMG from a dry run in Safari, open the app, approve it
