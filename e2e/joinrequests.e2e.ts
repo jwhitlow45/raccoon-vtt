@@ -23,7 +23,9 @@ import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
  * Back leaves, "Requests are off" once requests are on again, the carry-on
  * list after a password join, a let-in held up in the database, and a room
  * that is really full. lp30fix-2: a page left on "Requests are off" offers
- * Ask again once requests are on again, with no reload.
+ * Ask again once requests are on again, with no reload. dmjoin-1: a co-DM's
+ * invite opened at the full room keeps the invite, and Try again sends the
+ * typed name again.
  *
  * Every ask comes from 127.0.0.1, so the file stays well under one
  * address's 30 asks an hour in a room and a room's 20 asks before it
@@ -804,6 +806,40 @@ describe("raccoon-vtt join requests", { timeout: 600_000 }, () => {
     }
     await shots.take(vera.page, "lp69-join-room-full");
     await vera.context.close();
+  });
+
+  test("dmjoin-1. a co-DM's invite opened at a full room says so and stays unspent, and Try again once a seat frees sends the typed name again and gets in (LP72-CLAIM-1, DMCLAIM-INVITE-SPENT)", async () => {
+    // The room is still full from jf-2.
+    const minted = await call(dmContext, "POST", `/api/rooms/${run.roomId}/dm/invite`);
+    assert.equal(minted.status, 201);
+    const { link, expiresAt } = minted.body as { link: string; expiresAt: string };
+    const wren = await device("wren");
+    // The page asks GET /me first. A claim with no choice is answered 409 with the DM members, and so is the full room.
+    wren.watch.allow = [ME_403, /status of 409 .*\/api\/rooms\/[0-9A-Z]{8}\/dm\/redeem\)$/];
+    const names: Array<string | null> = [];
+    wren.page.on("request", (req) => {
+      if (req.method() === "POST" && new URL(req.url()).pathname.endsWith("/dm/redeem")) names.push((JSON.parse(req.postData() ?? "{}") as { name?: string }).name ?? null);
+    });
+    await wren.page.goto(`${server.origin}${link}`);
+    await wren.page.getByText("Is this you?", { exact: true }).waitFor();
+    await wren.page.getByLabel("Your name").fill("Wren");
+    await wren.page.getByRole("button", { name: "Join as a new DM" }).click();
+    await wren.page.getByText("This room is full. Ask the DM to remove a player who left, then try again.", { exact: true }).waitFor();
+    await shots.take(wren.page, "dmjoin-room-full");
+    const invites = (await call(dmContext, "GET", `/api/rooms/${run.roomId}/dm/devices`)).body.invites as Array<{ expiresAt: string; used: boolean }>;
+    assert.equal(invites.find((i) => i.expiresAt === expiresAt)?.used, false, "the refusal left the invite unspent");
+
+    const filler = Object.values(dmSocket.state?.members ?? {}).find((m) => m?.name === "Filler 1");
+    assert.ok(filler, "Filler 1 is in the room");
+    assert.equal((await call(dmContext, "DELETE", `/api/rooms/${run.roomId}/members/${filler.id}`)).status, 204);
+    await waitFor("Filler 1 off the DM's roster", () => (membersNamed("Filler 1") === 0 ? true : null));
+    await wren.page.getByRole("button", { name: "Try again" }).click();
+    await wren.page.getByRole("status", { name: "Connected" }).first().waitFor();
+    assert.deepEqual(names, [null, "Wren", "Wren"], "Try again sent the typed name again, with no second Is this you?");
+    await waitFor("Wren on the DM's roster", () => (membersNamed("Wren") === 1 ? true : null));
+    const wrenMember = Object.values(dmSocket.state?.members ?? {}).find((m) => m?.name === "Wren");
+    assert.equal(wrenMember?.kind, "dm", "Wren joined as a DM member");
+    await wren.context.close();
   });
 
   test("lp30fix-2. a newcomer left on Requests are off is offered Ask again once requests are on again, with no reload: at the page's next read of the room, and when it gets focus", async () => {
