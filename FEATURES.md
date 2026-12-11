@@ -59,7 +59,7 @@ The app's Docs page (/docs) lists every written doc. To learn the tools as a DM,
 
 - Opening the DM link on a device makes it a DM device. A new device asks who it is: "This is me" carries on as the same DM, with the same whispers and undo, and a new name joins as a co-DM. A player can never be picked there.
 - A DM device can show a one-time QR code, good for 10 minutes, to add another device.
-- A DM link or co-DM invite opened at a full room, to join as a new DM member, is refused before the invite is spent. The claim page says the room is full, keeps the link in the address bar and offers Try again, so the same link works once a seat frees, until an invite expires. Try again sends the name the co-DM typed, or the member they picked, again, so they do not type it twice.
+- A DM link or co-DM invite opened at a full room, to join as a new DM member, is refused without spending the invite, also when the room fills while the claim runs. The claim page says the room is full, keeps the link in the address bar and offers Try again, so the same link works once a seat frees, until an invite expires. Try again sends the name the co-DM typed, or the member they picked, again, so they do not type it twice.
 - The DM devices list under Members shows every DM device and table display, which are online, and Sign out for each. The DM can also take DM away from a co-DM.
 - Replacing the DM link signs out every other DM device.
 - "Enter a DM link or invite" on Home works in the installed iPhone app, which cannot open links itself.
