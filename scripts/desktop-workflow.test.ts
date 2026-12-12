@@ -831,11 +831,78 @@ describe("image.yml's call", () => {
 });
 
 describe("the browsers for the smoke tests", () => {
+  const packagesLimit = () => Number(/- name: System packages for the browsers\n {8}if: runner\.os == 'Linux'\n {8}timeout-minutes: (\d+)\n/.exec(workflow)?.[1]);
+
   test("the Linux system packages install as root with their own limit per try and one retry, and the step its own limit", () => {
     const script = stepScript("System packages for the browsers");
-    assert.match(script, /for attempt in 1 2; do\n[\s\S]*sudo env "PATH=\$PATH" timeout --kill-after=20s 28m node_modules\/\.bin\/playwright-core install-deps chromium webkit && exit 0/);
+    assert.match(script, /for attempt in 1 2; do\n[\s\S]*sudo env "PATH=\$PATH" timeout --kill-after=20s "\$limit" node_modules\/\.bin\/playwright-core install-deps chromium webkit && exit 0/);
     assert.match(script, /while dpkg_busy && \[ "\$waited" -lt 300 \]/, "waiting for dpkg's lock first");
-    assert.match(workflow, /- name: System packages for the browsers\n {8}if: runner\.os == 'Linux'\n {8}timeout-minutes: 72\n/);
+    assert.match(workflow, /- name: System packages for the browsers\n {8}if: runner\.os == 'Linux'\n {8}timeout-minutes: \d+\n/);
+  });
+
+  test("the first try fails fast, and the step's limit holds both tries, their kill delays, the two waits for dpkg's lock and the repair", () => {
+    const tries = [...stepScript("System packages for the browsers").matchAll(/limit=(\d+)m\n/g)].map((m) => Number(m[1]));
+    assert.deepEqual(tries, [8, 43]);
+    // The slowest crawl seen moved 3.3 MB a minute, and each try fetches a 14 MB package list before the 138 MB of packages.
+    assert.ok((tries[0]! + tries[1]!) * 3.3 - 2 * 14 >= 138, "the two tries bring the packages in at the slowest crawl seen");
+    assert.ok(packagesLimit() >= tries[0]! + tries[1]! + 2 * (20 / 60) + 2 * 5 + 2, `${packagesLimit()} minutes`);
+  });
+
+  /**
+   * The system packages' step run with stand-ins: sudo runs what it is given, fuser finds dpkg's lock free, dpkg logs
+   * its calls, and timeout logs its own and ends try N with the Nth code of TRIES (124 for a limit run out). The mirror
+   * list is the test's own file, or none, as on the arm64 runners.
+   */
+  function systemPackages(tries: string, mirrors: string | null) {
+    const list = path.join(scratch(), "apt-mirrors.txt");
+    if (mirrors !== null) writeFileSync(list, mirrors);
+    const script = stepScript("System packages for the browsers");
+    assert.ok(script.includes("mirrors=/etc/apt/apt-mirrors.txt\n"));
+    const r = runStep(script.replace("mirrors=/etc/apt/apt-mirrors.txt\n", `mirrors=${list}\n`), { TRIES: tries }, {
+      sudo: 'exec "$@"',
+      fuser: "exit 1",
+      dpkg: 'printf \'dpkg %s\\n\' "$*" >> "$CALLS"',
+      timeout: 'printf \'timeout %s\\n\' "$*" >> "$CALLS"\nset -- $TRIES\nshift $(($(grep -c "^timeout " "$CALLS") - 1))\nexit "$1"',
+    });
+    return { ...r, mirrors: mirrors === null ? null : readFileSync(list, "utf8") };
+  }
+  const RUNNER_MIRRORS = "http://us-west-2.ec2.archive.ubuntu.com/ubuntu/\tpriority:1\nhttps://archive.ubuntu.com/ubuntu/\tpriority:2\nhttps://security.ubuntu.com/ubuntu/\tpriority:3\n";
+  const TRY = (limit: string) => `timeout --kill-after=20s ${limit} node_modules/.bin/playwright-core install-deps chromium webkit`;
+
+  test("a first try that passes leaves the mirrors and dpkg as they are", () => {
+    const r = systemPackages("0", RUNNER_MIRRORS);
+    assert.equal(r.status, 0, r.out);
+    assert.deepEqual(r.calls, [TRY("8m")]);
+    assert.equal(r.mirrors, RUNNER_MIRRORS);
+    assert.deepEqual(commands(r.out), []);
+  });
+
+  test("a first try that runs out repairs dpkg and retries for longer without the runner's own mirror", () => {
+    for (const first of ["124", "100"]) {
+      const r = systemPackages(`${first} 0`, RUNNER_MIRRORS);
+      assert.equal(r.status, 0, r.out);
+      assert.deepEqual(r.calls, [TRY("8m"), "dpkg --configure -a", TRY("43m")]);
+      assert.equal(r.mirrors, "https://archive.ubuntu.com/ubuntu/\tpriority:2\nhttps://security.ubuntu.com/ubuntu/\tpriority:3\n");
+      assert.deepEqual(commands(r.out), ["::warning::The system packages' install try 1 failed or took over 8m.", "::notice::The retry leaves out the mirror http://us-west-2.ec2.archive.ubuntu.com/ubuntu/."]);
+    }
+  });
+
+  test("a second failure fails the step, after both tries", () => {
+    const r = systemPackages("124 124", RUNNER_MIRRORS);
+    assert.equal(r.status, 1, r.out);
+    assert.deepEqual(r.calls, [TRY("8m"), "dpkg --configure -a", TRY("43m")]);
+    assert.equal(commands(r.out).at(-1), "::warning::The system packages' install try 2 failed or took over 43m.");
+  });
+
+  test("the retry keeps a mirror list of one, and runs on a runner with none", () => {
+    const one = systemPackages("124 0", "https://archive.ubuntu.com/ubuntu/\tpriority:1\n");
+    assert.equal(one.status, 0, one.out);
+    assert.equal(one.mirrors, "https://archive.ubuntu.com/ubuntu/\tpriority:1\n");
+    const none = systemPackages("124 0", null);
+    assert.equal(none.status, 0, none.out);
+    assert.deepEqual(none.calls, [TRY("8m"), "dpkg --configure -a", TRY("43m")]);
+    assert.ok(!commands(none.out).some((c) => c.startsWith("::notice::")), none.out);
+    assert.doesNotMatch(none.out, /No such file|expression expected/, "and reads no list that is not there");
   });
 
   test("the browsers install without root, each try with its own limit, and the step its own limit", () => {
@@ -848,7 +915,7 @@ describe("the browsers for the smoke tests", () => {
 
   test("the build job's limit holds both steps at their worst, and the checks job's has room over the slower part's slowest run", () => {
     const limit = (job: string) => Number(new RegExp(`\\n {2}${job}:\\n[\\s\\S]*?\\n {4}timeout-minutes: (\\d+)\\n`).exec(workflow)?.[1]);
-    assert.ok(limit("build") >= 72 + 18 + 20, `build ${limit("build")} minutes`);
+    assert.ok(limit("build") >= packagesLimit() + 18 + 20, `build ${limit("build")} minutes`);
     assert.ok(limit("checks") >= 1.5 * 49, `checks ${limit("checks")} minutes, 1.5 times the unit part's slowest, 49`);
   });
 });

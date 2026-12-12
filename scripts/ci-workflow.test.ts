@@ -21,8 +21,8 @@ const PUSH_TESTED = "startsWith(github.head_ref, 'ci/') && github.event.pull_req
 const jobs = [...workflow.split("\njobs:\n")[1]!.matchAll(/^ {2}([\w-]+):$/gm)].map((m) => m[1]!);
 
 /** A job's YAML block, so a check cannot match another job. */
-function jobBlock(name: string): string {
-  const block = workflow.split(`\n  ${name}:\n`)[1];
+function jobBlock(name: string, text = workflow): string {
+  const block = text.split(`\n  ${name}:\n`)[1];
   assert.ok(block, `no job named ${name}`);
   return block.split(/\n {2}[\w-]+:\n/)[0]!;
 }
@@ -202,9 +202,12 @@ describe("the unit job", () => {
 });
 
 describe("the lan-webkit job", () => {
-  /** A step's `run:` script within one job, as GitHub hands it to bash. */
-  function stepIn(job: string, name: string): string {
-    const lines = jobBlock(job).split("\n");
+  /** The limit of the step that installs WebKit's system packages. */
+  const packagesLimit = () => Number(/- name: WebKit's system packages\n {8}timeout-minutes: (\d+)\n/.exec(jobBlock("lan-webkit"))?.[1]);
+
+  /** A step's `run:` script within one job of ci.yml, or of `text`, as GitHub hands it to bash. */
+  function stepIn(job: string, name: string, text = workflow): string {
+    const lines = jobBlock(job, text).split("\n");
     const at = lines.findIndex((l) => l.trim() === `- name: ${name}`);
     assert.ok(at >= 0, `${job} has no step named "${name}"`);
     const run = lines.findIndex((l, i) => i > at && /^ +run: /.test(l));
@@ -229,11 +232,15 @@ describe("the lan-webkit job", () => {
   test("installs WebKit's system packages as root, then WebKit, before the run, and sets fonts as the e2e shards do", () => {
     const block = jobBlock("lan-webkit");
     const packages = stepIn("lan-webkit", "WebKit's system packages");
-    assert.ok(packages.includes('sudo env "PATH=$PATH" timeout --kill-after=20s 28m node_modules/.bin/playwright-core install-deps webkit && exit 0'), "each try has its own limit, from root so the kill reaches apt");
+    assert.ok(packages.includes('sudo env "PATH=$PATH" timeout --kill-after=20s "$limit" node_modules/.bin/playwright-core install-deps webkit && exit 0'), "each try has its own limit, from root so the kill reaches apt");
+    // desktop.yml's step for its browsers, whose tests run it: a first try that fails fast, then a retry without the runner's own mirror.
+    const desktop = readFileSync(new URL("../.github/workflows/desktop.yml", import.meta.url), "utf8");
+    assert.equal(packages, stepIn("build", "System packages for the browsers", desktop).replace("install-deps chromium webkit", "install-deps webkit"));
+    assert.equal(packagesLimit(), Number(/- name: System packages for the browsers\n {8}if: runner\.os == 'Linux'\n {8}timeout-minutes: (\d+)\n/.exec(desktop)?.[1]), "and its limit");
     assert.match(packages, /for attempt in 1 2; do/, "and one retry");
     assert.match(packages, /while dpkg_busy && \[ "\$waited" -lt 300 \]/, "that waits for dpkg's lock first");
     assert.ok(packages.trimEnd().endsWith("exit 1"), "a second failure fails the step");
-    assert.match(block, /- name: WebKit's system packages\n {8}timeout-minutes: 72\n/, "a hung step is stopped by its own limit");
+    assert.ok(packagesLimit() > 0, "a hung step is stopped by its own limit");
     const browser = stepIn("lan-webkit", "WebKit");
     assert.ok(browser.includes("timeout --kill-after=20s 6m pnpm exec playwright-core install webkit && exit 0"), "the browser has its own limit per try");
     assert.ok(!browser.includes("--with-deps"), "and no root");
@@ -248,7 +255,7 @@ describe("the lan-webkit job", () => {
   test("its limit holds both install steps at their worst, and the run", () => {
     const block = jobBlock("lan-webkit");
     const limit = Number(/\n {4}timeout-minutes: (\d+)\n/.exec(`\n${block}`)?.[1]);
-    assert.ok(limit >= 72 + 13 + 20, `${limit} minutes`);
+    assert.ok(limit >= packagesLimit() + 13 + 20, `${limit} minutes`);
   });
 
   test("reports inside its own limit, as the e2e shards do", () => {
