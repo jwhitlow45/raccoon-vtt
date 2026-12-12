@@ -14,9 +14,12 @@ import { fileURLToPath } from "node:url";
 
 const WATCH = fileURLToPath(new URL("./unit-watch.ts", import.meta.url));
 
-/** Sends SIGKILL to a process group by its leader's pid, and ignores one already gone. */
+/**
+ * Sends SIGKILL to a process group by its leader's pid, and ignores one already gone. A pid file read before the step
+ * wrote it gives 0 (NaN when garbled), and kill(-0) is this runner's own group, kill(-1) every process it may signal.
+ */
 function killGroup(pid: number | undefined): void {
-  if (pid === undefined) return;
+  if (pid === undefined || !(pid > 1)) return;
   try {
     process.kill(-pid, "SIGKILL");
   } catch {
