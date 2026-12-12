@@ -95,10 +95,28 @@ export async function failureAfter(err: unknown, capped: boolean, readable: () =
   return failure;
 }
 
-function errorOf(failure: DecodeFailure): Error {
+/** The memory a job had, and the limit and source it was read from. */
+export type JobMemory = { memoryBytes: number; limitBytes: number; source: MemoryReading["source"] };
+
+/**
+ * A job refused for want of memory, answered as an image the server cannot
+ * read, in words that say to save it smaller (image_size with no format or
+ * limit), which is what lets it through. It keeps the memory the job had
+ * for the server's own use, such as an import's choice to stop or skip
+ * (refusedForLoad). The answer carries only the status and code. Without a
+ * reading, off Linux, the job had no memory set.
+ */
+export class MemoryRefusal extends AssetError {
+  readonly job: JobMemory | undefined;
+  constructor(job: JobMemory | undefined) {
+    super(422, "image_size");
+    this.job = job;
+  }
+}
+
+function errorOf(failure: DecodeFailure, job: JobMemory | undefined): Error {
   if (failure.kind === "refusal") return new AssetError(failure.status, failure.code, failure.extra ? { extra: failure.extra } : {});
-  // Words that say to make the image smaller, which is what lets it through: image_size with no format or limit.
-  if (failure.kind === "memory") return new AssetError(422, "image_size");
+  if (failure.kind === "memory") return new MemoryRefusal(job);
   return new Error(`the image decoder failed: ${failure.message}`);
 }
 
@@ -156,6 +174,18 @@ export const DECODER = {
    * too large to read.
    */
   minimumJobBytes: 64 * MiB,
+  /**
+   * The most a server at rest holds in its container beside a job: the
+   * server with no room loaded, measured at 148 to 151 MiB of what the
+   * kernel could not reclaim in the 1,536 MiB container, and an admin
+   * import's own Node process beside it, about 50 MiB as the decoder's
+   * child is once loaded, rounded up. A job refused for memory with at
+   * least what such a server leaves (restingJobBytes) would be refused
+   * again however quiet the server was. Rounded up, a refusal counts as
+   * one a quieter server could pass less often, so an import that stops for
+   * it always goes through, or skips the image, on a server at rest.
+   */
+  restingBytes: 256 * MiB,
 } as const;
 
 export type ReadText = (path: string) => string;
@@ -306,6 +336,23 @@ export function memoryReader(read: ReadText = readText, platform: NodeJS.Platfor
  */
 export function jobMemoryBytes(reading: MemoryReading, headroomBytes: number = DECODER.headroomBytes): number {
   return Math.max(0, Math.floor(reading.limitBytes - reading.usedBytes - headroomBytes));
+}
+
+/** A job's memory on a server at rest under this limit (DECODER.restingBytes). */
+export function restingJobBytes(limitBytes: number): number {
+  return jobMemoryBytes({ limitBytes, usedBytes: DECODER.restingBytes, source: "cgroup" });
+}
+
+/**
+ * Whether a refusal is for want of memory a quieter server could give: a
+ * job held under a cgroup's limit with less than a server at rest gives
+ * one. A job refused with as much, or one under the machine's memory,
+ * which other programs share and whose rest the server cannot know, or
+ * with no limit read at all, would be refused again, so it is the image's.
+ */
+export function refusedForLoad(err: unknown): boolean {
+  if (!(err instanceof MemoryRefusal) || err.job?.source !== "cgroup") return false;
+  return err.job.memoryBytes < restingJobBytes(err.job.limitBytes);
 }
 
 /** How often a job asks again for the decode slot another process holds. */
@@ -692,7 +739,7 @@ export class ImageDecoder {
               ...(vmDataBytes === undefined ? {} : { vmDataMiB: Math.round(vmDataBytes / MiB) }),
             });
           }
-          settle(() => reject(errorOf(message.failure)));
+          settle(() => reject(errorOf(message.failure, reading && memoryBytes !== undefined ? { memoryBytes, limitBytes: reading.limitBytes, source: reading.source } : undefined)));
         }
       });
       void gone.then(() => {

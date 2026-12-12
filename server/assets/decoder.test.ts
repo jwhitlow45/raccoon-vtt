@@ -7,7 +7,7 @@ import { readdirSync } from "node:fs";
 import { mkdir, readdir, readFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { after, before, describe, test } from "node:test";
-import { DECODE_MEMORY_ENV, DECODER, ImageDecoder, cgroupUsedBytes, decodeSlot, decodeSlotName, decoderEnv, failureAfter, failureOf, jobMemoryBytes, memoryCgroups, memoryReader, type DecoderChild, type DecoderLog, type DecoderMessage, type DecoderRequest } from "./decoder.ts";
+import { DECODE_MEMORY_ENV, DECODER, ImageDecoder, MemoryRefusal, cgroupUsedBytes, decodeSlot, decodeSlotName, decoderEnv, failureAfter, failureOf, jobMemoryBytes, memoryCgroups, memoryReader, refusedForLoad, restingJobBytes, type DecoderChild, type DecoderLog, type DecoderMessage, type DecoderRequest } from "./decoder.ts";
 import type pg from "pg";
 import sharp from "sharp";
 import { loadConfig } from "../config.ts";
@@ -460,6 +460,54 @@ describe("the image decoder's child", () => {
       "/sys/fs/cgroup/kubepods/pod1/memory.current",
       "/sys/fs/cgroup/kubepods/pod1/memory.stat",
     ]);
+  });
+
+  test("a job refused for memory keeps the memory it had for the server, and answers only image_size", async () => {
+    // A child that says it is ready and answers its job as out of memory.
+    const outOfMemory = (): DecoderChild => {
+      const child = Object.assign(new EventEmitter(), {
+        pid: 1,
+        send(_request: DecoderRequest, callback: (err: Error | null) => void) {
+          queueMicrotask(() => callback(null));
+          queueMicrotask(() => {
+            child.emit("message", { t: "failed", failure: { kind: "memory" } } satisfies DecoderMessage);
+            child.emit("exit", 0, null);
+          });
+          return true;
+        },
+        kill: () => true,
+      });
+      queueMicrotask(() => child.emit("message", { t: "ready", oomScoreRaised: true, memoryCapped: true } satisfies DecoderMessage));
+      return child as unknown as DecoderChild;
+    };
+    const reading = { limitBytes: 1536 * MiB, usedBytes: 400 * MiB, source: "cgroup" as const };
+    const held = new ImageDecoder({ log: () => undefined, memory: () => reading, spawn: outOfMemory });
+    const err = await held.run({ op: "size", src: "a" }).then(
+      () => assert.fail("refused"),
+      (e: unknown) => e,
+    );
+    assert.ok(err instanceof MemoryRefusal);
+    assert.deepEqual(err.job, { memoryBytes: jobMemoryBytes(reading), limitBytes: 1536 * MiB, source: "cgroup" });
+    assert.ok(refusedAs(422, "image_size")(err) && err.extra === undefined, "the answer says only to save it smaller");
+    const unheld = new ImageDecoder({ log: () => undefined, memory: noReading, spawn: outOfMemory });
+    const bare = await unheld.run({ op: "size", src: "b" }).then(
+      () => assert.fail("refused"),
+      (e: unknown) => e,
+    );
+    assert.ok(bare instanceof MemoryRefusal && bare.job === undefined, "with no reading, no memory was set");
+  });
+
+  test("a memory refusal is the server's load only under a cgroup, with less than a server at rest gives a job", () => {
+    const limitBytes = 1536 * MiB;
+    // 1,536 less the 256 MiB a server at rest holds, less the 200 MiB headroom.
+    assert.equal(restingJobBytes(limitBytes), 1080 * MiB);
+    const refusal = (memoryBytes: number, source: "cgroup" | "machine" = "cgroup") => new MemoryRefusal({ memoryBytes, limitBytes, source });
+    assert.equal(refusedForLoad(refusal(1080 * MiB - 1)), true, "a quieter server gives more");
+    assert.equal(refusedForLoad(refusal(1080 * MiB)), false, "at rest it had as much, so it would be refused again");
+    assert.equal(refusedForLoad(refusal(500 * MiB, "machine")), false, "a machine's rest is not the server's to know");
+    assert.equal(refusedForLoad(new MemoryRefusal(undefined)), false, "no limit was read");
+    assert.equal(refusedForLoad(new AssetError(422, "image_size")), false, "only the decoder's own refusal carries its memory");
+    assert.equal(refusedForLoad(new AssetError(422, "image_size", { extra: { format: "png", maxPixels: 100_000_000 } })), false);
   });
 
   test("a decode that ran out of memory is told by what libvips says, through the refusal that wraps it", () => {
