@@ -5,7 +5,7 @@ import { readdirSync } from "node:fs";
 import { mkdir, readdir, readFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { after, before, describe, test } from "node:test";
-import { DECODE_MEMORY_ENV, DECODER, ImageDecoder, cgroupUsedBytes, decodeSlot, decodeSlotName, decoderEnv, failureAfter, failureOf, jobMemoryBytes, memoryCgroup, memoryReader, type DecoderChild, type DecoderLog, type DecoderMessage, type DecoderRequest } from "./decoder.ts";
+import { DECODE_MEMORY_ENV, DECODER, ImageDecoder, cgroupUsedBytes, decodeSlot, decodeSlotName, decoderEnv, failureAfter, failureOf, jobMemoryBytes, memoryCgroups, memoryReader, type DecoderChild, type DecoderLog, type DecoderMessage, type DecoderRequest } from "./decoder.ts";
 import type pg from "pg";
 import sharp from "sharp";
 import { loadConfig } from "../config.ts";
@@ -317,28 +317,31 @@ describe("the image decoder's child", () => {
     assert.equal(reads, 1, "read once, as the job started");
   });
 
-  test("the binding cgroup is the smallest limit on the process's own cgroup and the ancestors its mount shows, v2 then v1, and none where none is set", () => {
+  test("the cgroups that hold the process are its own and each ancestor its mount shows that sets a limit, v2 then v1, and none where none is set", () => {
     const files = (entries: Record<string, string>) => (path: string) => {
       const text = entries[path];
       if (text === undefined) throw Object.assign(new Error(`ENOENT: ${path}`), { code: "ENOENT" });
       return text;
     };
     // Its own cgroup namespace: the process's cgroup is the mount's root.
-    assert.deepEqual(memoryCgroup(files({ "/proc/self/cgroup": "0::/\n", "/sys/fs/cgroup/memory.max": "1610612736\n" })), { dir: "/sys/fs/cgroup", version: 2, limitBytes: 1610612736 });
-    // The host's namespace: a unit's limit above the container's binds.
+    assert.deepEqual(memoryCgroups(files({ "/proc/self/cgroup": "0::/\n", "/sys/fs/cgroup/memory.max": "1610612736\n" })), [{ dir: "/sys/fs/cgroup", version: 2, limitBytes: 1610612736 }]);
+    // The host's namespace: a unit's limit above the container's holds it too.
     const host = {
       "/proc/self/cgroup": "0::/system.slice/docker-abc.scope\n",
       "/sys/fs/cgroup/system.slice/docker-abc.scope/memory.max": "1610612736\n",
       "/sys/fs/cgroup/system.slice/memory.max": "1073741824\n",
     };
-    assert.deepEqual(memoryCgroup(files(host)), { dir: "/sys/fs/cgroup/system.slice", version: 2, limitBytes: 1073741824 });
-    assert.deepEqual(memoryCgroup(files({ ...host, "/sys/fs/cgroup/system.slice/memory.max": "max\n" })), { dir: "/sys/fs/cgroup/system.slice/docker-abc.scope", version: 2, limitBytes: 1610612736 });
+    assert.deepEqual(memoryCgroups(files(host)), [
+      { dir: "/sys/fs/cgroup/system.slice/docker-abc.scope", version: 2, limitBytes: 1610612736 },
+      { dir: "/sys/fs/cgroup/system.slice", version: 2, limitBytes: 1073741824 },
+    ]);
+    assert.deepEqual(memoryCgroups(files({ ...host, "/sys/fs/cgroup/system.slice/memory.max": "max\n" })), [{ dir: "/sys/fs/cgroup/system.slice/docker-abc.scope", version: 2, limitBytes: 1610612736 }]);
     // cgroup v1's memory controller, and its number for no limit.
     const v1 = { "/proc/self/cgroup": "12:cpu,cpuacct:/docker/abc\n9:memory:/docker/abc\n0::/\n", "/sys/fs/cgroup/memory/memory.limit_in_bytes": "1610612736\n" };
-    assert.deepEqual(memoryCgroup(files(v1)), { dir: "/sys/fs/cgroup/memory", version: 1, limitBytes: 1610612736 });
-    assert.equal(memoryCgroup(files({ ...v1, "/sys/fs/cgroup/memory/memory.limit_in_bytes": "9223372036854771712\n" })), null);
-    assert.equal(memoryCgroup(files({ "/proc/self/cgroup": "0::/\n", "/sys/fs/cgroup/memory.max": "max\n" })), null);
-    assert.equal(memoryCgroup(files({})), null);
+    assert.deepEqual(memoryCgroups(files(v1)), [{ dir: "/sys/fs/cgroup/memory", version: 1, limitBytes: 1610612736 }]);
+    assert.deepEqual(memoryCgroups(files({ ...v1, "/sys/fs/cgroup/memory/memory.limit_in_bytes": "9223372036854771712\n" })), []);
+    assert.deepEqual(memoryCgroups(files({ "/proc/self/cgroup": "0::/\n", "/sys/fs/cgroup/memory.max": "max\n" })), []);
+    assert.deepEqual(memoryCgroups(files({})), []);
   });
 
   test("what the kernel could not reclaim is all it charges less the file pages it can drop, and one it cannot read is full", () => {
@@ -376,6 +379,40 @@ describe("the image decoder's child", () => {
     entries["/sys/fs/cgroup/memory.max"] = `${16 * 1024 * MiB}\n`;
     assert.equal(memoryReader(read, "linux")()?.source, "machine", "a limit past the machine's memory binds nothing");
     assert.equal(memoryReader(read, "darwin")(), null);
+  });
+
+  test("of several cgroups that hold the process, each reading goes by the one with the least room left, which can be the larger limit", () => {
+    const entries: Record<string, string> = {
+      "/proc/self/cgroup": "0::/kubepods/pod1/abc\n",
+      "/proc/meminfo": "MemTotal:        8000000 kB\nMemAvailable:    6000000 kB\n",
+      "/sys/fs/cgroup/kubepods/pod1/abc/memory.max": `${1536 * MiB}\n`,
+      "/sys/fs/cgroup/kubepods/pod1/abc/memory.current": `${400 * MiB}\n`,
+      "/sys/fs/cgroup/kubepods/pod1/abc/memory.stat": "file 0\n",
+      "/sys/fs/cgroup/kubepods/pod1/memory.max": `${2048 * MiB}\n`,
+      "/sys/fs/cgroup/kubepods/pod1/memory.current": `${1800 * MiB}\n`,
+      "/sys/fs/cgroup/kubepods/pod1/memory.stat": "file 0\n",
+    };
+    const paths: string[] = [];
+    const read = (path: string) => {
+      paths.push(path);
+      const text = entries[path];
+      if (text === undefined) throw new Error(`ENOENT: ${path}`);
+      return text;
+    };
+    const reader = memoryReader(read, "linux");
+    // The pod's siblings fill its larger limit: 248 MiB left there, 1,136 in the container's own.
+    assert.deepEqual(reader(), { limitBytes: 2048 * MiB, usedBytes: 1800 * MiB, source: "cgroup" });
+    // Read again each time: the siblings gone, the container's own is the nearer to full.
+    entries["/sys/fs/cgroup/kubepods/pod1/memory.current"] = `${500 * MiB}\n`;
+    assert.deepEqual(reader(), { limitBytes: 1536 * MiB, usedBytes: 400 * MiB, source: "cgroup" });
+    // The cgroups and their limits are found once, its own and its three ancestors', and each reading reads only what the kernel charges.
+    assert.equal(paths.filter((path) => path === "/proc/self/cgroup" || path.endsWith("/memory.max")).length, 1 + 4);
+    assert.deepEqual(paths.slice(-4), [
+      "/sys/fs/cgroup/kubepods/pod1/abc/memory.current",
+      "/sys/fs/cgroup/kubepods/pod1/abc/memory.stat",
+      "/sys/fs/cgroup/kubepods/pod1/memory.current",
+      "/sys/fs/cgroup/kubepods/pod1/memory.stat",
+    ]);
   });
 
   test("a decode that ran out of memory is told by what libvips says, through the refusal that wraps it", () => {

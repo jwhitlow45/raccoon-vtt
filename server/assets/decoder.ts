@@ -184,19 +184,22 @@ function limitIn(read: ReadText, path: string): number | null {
 }
 
 /**
- * The cgroup whose memory limit binds this process: the smallest limit on
- * its own cgroup or any ancestor the mount shows, from the path
+ * The cgroups whose memory limits hold this process: its own cgroup and
+ * each ancestor the mount shows that sets one, from the path
  * /proc/self/cgroup names. A container with a cgroup namespace of its own
  * sees its cgroup as the root, but one run in the host's, a systemd unit's
  * MemoryMax or a pod's limit set it on a cgroup above the process's own.
- * cgroup v2 first, then v1's memory controller. Null where none sets one.
+ * Which binds is the one with the least room left, which a reading finds
+ * (memoryReader): a larger limit shared with siblings can be the nearer to
+ * full. cgroup v2 first, then v1's memory controller. Empty where none
+ * sets one.
  */
-export function memoryCgroup(read: ReadText = readText): MemoryCgroup | null {
+export function memoryCgroups(read: ReadText = readText): MemoryCgroup[] {
   let lines: string[];
   try {
     lines = read("/proc/self/cgroup").split("\n");
   } catch {
-    return null;
+    return [];
   }
   const hierarchies: { version: 1 | 2; root: string; file: string; path: string }[] = [];
   for (const line of lines) {
@@ -208,15 +211,15 @@ export function memoryCgroup(read: ReadText = readText): MemoryCgroup | null {
   hierarchies.sort((a, b) => b.version - a.version);
   for (const { version, root, file, path } of hierarchies) {
     const parts = path.split("/").filter((part) => part !== "" && part !== "..");
-    let binding: MemoryCgroup | null = null;
+    const limited: MemoryCgroup[] = [];
     for (let depth = parts.length; depth >= 0; depth--) {
       const dir = [root, ...parts.slice(0, depth)].join("/");
       const limitBytes = limitIn(read, `${dir}/${file}`);
-      if (limitBytes !== null && (binding === null || limitBytes < binding.limitBytes)) binding = { dir, version, limitBytes };
+      if (limitBytes !== null) limited.push({ dir, version, limitBytes });
     }
-    if (binding) return binding;
+    if (limited.length > 0) return limited;
   }
-  return null;
+  return [];
 }
 
 function statOf(text: string): (key: string) => number {
@@ -263,22 +266,27 @@ function machineReading(read: ReadText): MemoryReading | null {
 }
 
 /**
- * Reads the memory a job's limit and its watchdog go by, on Linux: the
- * binding cgroup's, found once, or the machine's where none sets a limit
- * below the machine's memory. Null on other systems, whose decoder holds
- * no limit.
+ * Reads the memory a job's limit and its watchdog go by, on Linux: of the
+ * cgroups that hold this process (memoryCgroups, found once), the one with
+ * the least room left as it is read, or the machine's where none sets a
+ * limit below the machine's memory. Null on other systems, whose decoder
+ * holds no limit.
  */
 export function memoryReader(read: ReadText = readText, platform: NodeJS.Platform = process.platform): () => MemoryReading | null {
   if (platform !== "linux") return () => null;
-  let binding: MemoryCgroup | null | undefined;
+  let limited: MemoryCgroup[] | undefined;
   return () => {
-    if (binding === undefined) {
-      const cgroup = memoryCgroup(read);
+    if (limited === undefined) {
       const machine = machineReading(read);
       // A cgroup's limit past the machine's memory binds nothing: the machine's does.
-      binding = cgroup && (machine === null || cgroup.limitBytes < machine.limitBytes) ? cgroup : null;
+      limited = memoryCgroups(read).filter((cgroup) => machine === null || cgroup.limitBytes < machine.limitBytes);
     }
-    return binding ? { limitBytes: binding.limitBytes, usedBytes: cgroupUsedBytes(binding, read), source: "cgroup" } : machineReading(read);
+    let least: MemoryReading | null = null;
+    for (const cgroup of limited) {
+      const reading: MemoryReading = { limitBytes: cgroup.limitBytes, usedBytes: cgroupUsedBytes(cgroup, read), source: "cgroup" };
+      if (least === null || reading.limitBytes - reading.usedBytes < least.limitBytes - least.usedBytes) least = reading;
+    }
+    return least ?? machineReading(read);
   };
 }
 
