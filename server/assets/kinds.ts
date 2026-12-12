@@ -11,8 +11,12 @@ import { HEX_R, HEX_S } from "#shared/rules/hex.ts";
  * (sizes, quality, encoder settings) must bump it, so a file made by an old
  * recipe is never served under a new one. Rows keep the pipeline they were
  * made with, so old files stay reachable until they are cleaned up.
+ *
+ * 2: a transparent map's largest variant holds at most 6,144 by 6,144
+ * pixels' worth and is encoded at effort 3, so its encode fits the
+ * decoder's memory (process.ts makeVariant).
  */
-export const PIPELINE = 1;
+export const PIPELINE = 2;
 
 /**
  * A video's pipeline, apart from the images': its one file is the upload
@@ -35,13 +39,29 @@ export type AssetKind = (typeof ASSET_KINDS)[number];
 export const VARIANTS = ["full", "mobile", "thumb"] as const;
 export type Variant = (typeof VARIANTS)[number];
 
+/**
+ * One variant: its longest side, and for a variant large enough that the
+ * WebP encode of a transparent image outgrows the decoder's memory
+ * (process.ts), what such an image's variant is held to instead.
+ */
+export type VariantSpec = {
+  name: Variant;
+  maxSide: number;
+  transparent?: {
+    /** The most pixels it may have, whatever its shape, within maxSide. */
+    maxPixels: number;
+    /** The encoder's effort, below the default 4, whose alpha encode holds far less. */
+    effort: number;
+  };
+};
+
 export type KindSpec = {
   /** Largest accepted upload body. */
   maxUploadBytes: number;
   /** How long the whole upload body may take to arrive. */
   deadlineMs: number;
   /** Longest side of each variant, in pixels. Order matters: `full` first, it is the canonical size. */
-  variants: ReadonlyArray<{ name: Variant; maxSide: number }>;
+  variants: ReadonlyArray<VariantSpec>;
   /**
    * Only DMs may add this kind. So only a DM can be its uploader, and a
    * player's own uploads never grant a player this kind (`uploadedAssetIds`).
@@ -64,7 +84,7 @@ export const KINDS: Record<AssetKind, KindSpec> = {
     maxUploadBytes: 32 * MiB,
     deadlineMs: 180_000,
     variants: [
-      { name: "full", maxSide: 8192 },
+      { name: "full", maxSide: 8192, transparent: { maxPixels: 6144 * 6144, effort: 3 } },
       { name: "mobile", maxSide: 4096 },
       { name: "thumb", maxSide: 512 },
     ],

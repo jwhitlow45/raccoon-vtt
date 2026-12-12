@@ -4,13 +4,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileTypeFromFile } from "file-type";
 import type SharpModule from "sharp";
-import type { Metadata, OutputInfo, SharpOptions } from "sharp";
+import type { Metadata, OutputInfo, SharpOptions, WebpOptions } from "sharp";
 import { BRAND_BYTES, isAvif } from "#shared/imageHeader.ts";
 import { pixelLimit, sideLimit, type ImageFormat, type ImageHeader } from "#shared/imagePixels.ts";
 import { MODEL_LIMITS } from "#shared/limits.ts";
 import { writeDecodeCopy } from "./decodeCopy.ts";
 import { AssetError } from "./errors.ts";
-import { KINDS, type AssetKind, type Variant } from "./kinds.ts";
+import { KINDS, type AssetKind, type Variant, type VariantSpec } from "./kinds.ts";
 
 /**
  * The image pipeline: magic-byte sniffing, then sharp, one job at a time
@@ -103,7 +103,7 @@ export type ProcessedVariant = {
 /** Truncated or damaged files are refused instead of half-decoded. */
 const FAIL_ON = "warning";
 
-/** The variants' WebP settings, the same however a variant is made. A change to them bumps PIPELINE (kinds.ts). */
+/** The variants' WebP settings, the same however a variant is made, but for a transparent image's effort where its variant says (kinds.ts). A change to them bumps PIPELINE. */
 const WEBP = { quality: 82 } as const;
 
 const FORMATS: Readonly<Record<string, ImageFormat>> = { jpeg: "jpeg", png: "png", webp: "webp", gif: "gif" };
@@ -185,23 +185,35 @@ export function variantTempPath(tmpDir: string, token: string, name: Variant): s
  * The header is checked against its format's pixel limit before anything
  * decodes the image. A model's sheet is checked for its shape next, and
  * keeps its alpha as every image does.
+ *
+ * A variant with a rule for transparent images (kinds.ts) is made last,
+ * once the others have shown whether the image is: libwebp writes alpha
+ * only when a pixel is less than opaque, so an image is transparent when a
+ * variant already made came out with alpha. That reads no more of the image
+ * than the variants do, and an image stored with an alpha channel that is
+ * opaque throughout keeps the larger size. The answer lists the variants in
+ * the table's order all the same.
  */
 export async function processImage(srcPath: string, kind: AssetKind, tmpDir: string, token: string = randomUUID()): Promise<ProcessedVariant[]> {
   const sharp = await loadSharp();
-  const out: ProcessedVariant[] = [];
+  const specs = KINDS[kind].variants;
+  const out: ProcessedVariant[] = specs.map(({ name }) => ({ name, path: variantTempPath(tmpDir, token, name), width: 0, height: 0, bytes: 0 }));
   try {
     return await withDecodeCopy(srcPath, async (copy) => {
       const input = await checkPixels(copy);
       if (kind === "model") await checkModelSheet(copy, input);
-      const { orientation } = await sharp(copy, input).metadata();
-      for (const { name, maxSide } of KINDS[kind].variants) {
-        const path = variantTempPath(tmpDir, token, name);
-        out.push({ name, path, width: 0, height: 0, bytes: 0 });
-        const info = await makeVariant(sharp, copy, input, orientation, maxSide, path);
-        const last = out[out.length - 1]!;
-        last.width = info.width;
-        last.height = info.height;
-        last.bytes = info.size;
+      const meta = await sharp(copy, input).metadata();
+      const made: number[] = [];
+      const order = [...specs.keys()].sort((a, b) => Number(specs[a]!.transparent !== undefined) - Number(specs[b]!.transparent !== undefined));
+      for (const i of order) {
+        const spec = specs[i]!;
+        const variant = out[i]!;
+        const recipe = spec.transparent && (await isTransparent(sharp, made.map((j) => out[j]!.path), meta)) ? transparentRecipe(spec, spec.transparent, meta) : { maxSide: spec.maxSide, webp: WEBP };
+        const info = await makeVariant(sharp, copy, input, meta.orientation, recipe.maxSide, variant.path, recipe.webp);
+        variant.width = info.width;
+        variant.height = info.height;
+        variant.bytes = info.size;
+        made.push(i);
       }
       return out;
     });
@@ -210,6 +222,37 @@ export async function processImage(srcPath: string, kind: AssetKind, tmpDir: str
     if (err instanceof AssetError) throw err;
     throw new AssetError(422, "bad_image", { cause: err });
   }
+}
+
+/** Whether the image is transparent: a variant already made has alpha, or, with none made yet, its header says it has an alpha channel. */
+async function isTransparent(sharp: typeof SharpModule, madePaths: string[], meta: Metadata): Promise<boolean> {
+  if (madePaths.length === 0) return meta.hasAlpha;
+  for (const path of madePaths) if ((await sharp(path).metadata()).hasAlpha) return true;
+  return false;
+}
+
+/**
+ * A transparent image's variant: within maxSide and within the rule's
+ * pixels, whatever its shape, so a long map keeps its length, at the rule's
+ * effort.
+ *
+ * The WebP encoder holds the whole picture, and it encodes the alpha as an
+ * image of its own, holding that plane again several times over with the
+ * tables its compression searches, more the more the alpha varies.
+ * Measured on Linux, a transparent 8,192 px square took 930 to about 2,900
+ * MiB over the decoder's idle size, against a job's memory of about 1,000
+ * MiB in a 1,536 MiB container (decoder.ts decodeMemoryBytes). At 6,144 by
+ * 6,144 pixels and effort 3, every drawn or painted map measured took 750
+ * to 810 MiB, with sizes and quality within a tenth of effort 4's. Effort 3
+ * is the highest whose alpha encode skips the search that costs effort 4
+ * about 320 MiB more at this size. Lower efforts saved nothing more for the
+ * alpha and made larger files, and at effort 1 libwebp refused a detailed
+ * 8,192 px map outright.
+ */
+function transparentRecipe(spec: VariantSpec, rule: NonNullable<VariantSpec["transparent"]>, meta: Metadata): { maxSide: number; webp: WebpOptions } {
+  const long = Math.max(meta.width, meta.height);
+  const short = Math.min(meta.width, meta.height);
+  return { maxSide: Math.min(spec.maxSide, Math.floor(Math.sqrt((rule.maxPixels * long) / short))), webp: { ...WEBP, effort: rule.effort } };
 }
 
 /** The EXIF orientations that turn an image by 90, 180 or 270 degrees, mirrored or not. */
@@ -236,15 +279,16 @@ async function makeVariant(
   orientation: number | undefined,
   maxSide: number,
   path: string,
+  webp: WebpOptions,
 ): Promise<OutputInfo> {
   const upright = sharp(copy, input).autoOrient().resize({ width: maxSide, height: maxSide, fit: "inside", withoutEnlargement: true });
-  if (!TURNS.has(orientation ?? 1)) return upright.webp(WEBP).toFile(path);
+  if (!TURNS.has(orientation ?? 1)) return upright.webp(webp).toFile(path);
   const between = join(tmpdir(), `upright-${randomUUID()}.png`);
   try {
     // The file lasts one variant, so a fast deflate matters more than its size.
     await upright.png({ compressionLevel: 1 }).toFile(between);
     // The pipeline's own file, at most maxSide square, so it needs no decode copy of its own.
-    return await sharp(between, { limitInputPixels: maxSide * maxSide, failOn: FAIL_ON }).webp(WEBP).toFile(path);
+    return await sharp(between, { limitInputPixels: maxSide * maxSide, failOn: FAIL_ON }).webp(webp).toFile(path);
   } finally {
     // As with the decode's copy, a file that cannot be removed at once goes with the job's directory.
     await rm(between, { force: true }).catch(() => undefined);

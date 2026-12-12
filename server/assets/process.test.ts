@@ -40,6 +40,43 @@ describe("processImage variants", () => {
     }
   });
 
+  test("a transparent map's full variant holds at most 6144 by 6144 pixels' worth at effort 3, whatever its shape, and the answer keeps the table's order", async () => {
+    const rule = KINDS.map.variants[0]!.transparent!;
+    assert.deepEqual(rule, { maxPixels: 6144 * 6144, effort: 3 });
+    const seeThrough = (width: number, height: number) => sharp({ create: { width, height, channels: 4, background: { r: 60, g: 90, b: 70, alpha: 0.5 } } }).png().toBuffer();
+    const cases: Array<[number, number, Record<string, [number, number]>]> = [
+      [6200, 6200, { full: [6144, 6144], mobile: [4096, 4096], thumb: [512, 512] }],
+      // As many pixels as 6144 square, at the 8192 px longest side.
+      [9600, 5400, { full: [8192, 4608], mobile: [4096, 2304], thumb: [512, 288] }],
+      // A long map keeps its length: its pixels are far under the rule.
+      [12000, 1000, { full: [8192, 683], mobile: [4096, 341], thumb: [512, 43] }],
+    ];
+    for (const [width, height, expected] of cases) {
+      const src = await writeImage(dir, `see-through-${width}x${height}.png`, await seeThrough(width, height));
+      const variants = await processImage(src, "map", dir);
+      assert.deepEqual(variants.map((v) => v.name), ["full", "mobile", "thumb"]);
+      assert.deepEqual(dims(variants), expected, `${width} x ${height}`);
+      assert.ok(variants[0]!.width * variants[0]!.height <= rule.maxPixels);
+      const full = await onePass(src, Math.max(...expected.full!), rule.effort);
+      assert.ok((await readFile(variants[0]!.path)).equals(full.data), `${width} x ${height}: the WebP one pass makes at effort ${rule.effort}`);
+      for (const v of variants.slice(1)) assert.ok((await readFile(v.path)).equals((await onePass(src, Math.max(v.width, v.height))).data), `${width} x ${height} ${v.name}: the default effort`);
+    }
+  });
+
+  test("an opaque map keeps 8192 at the default effort, and so does one whose alpha channel is opaque throughout", async () => {
+    const opaque = { r: 60, g: 90, b: 70 };
+    const images = {
+      rgb: sharp({ create: { width: 6200, height: 6200, channels: 3, background: opaque } }).png(),
+      "alpha, opaque throughout": sharp({ create: { width: 6200, height: 6200, channels: 4, background: { ...opaque, alpha: 1 } } }).png(),
+    };
+    for (const [label, image] of Object.entries(images)) {
+      const src = await writeImage(dir, `opaque-${label.length}.png`, await image.toBuffer());
+      const variants = await processImage(src, "map", dir);
+      assert.deepEqual(dims(variants), { full: [6200, 6200], mobile: [4096, 4096], thumb: [512, 512] }, label);
+      assert.ok((await readFile(variants[0]!.path)).equals((await onePass(src, 8192)).data), `${label}: the WebP one pass makes at the default effort`);
+    }
+  });
+
   test("a token gets full within 512 and thumb within 128", async () => {
     const src = await writeImage(dir, "token.png", await solid(1000, 500).png().toBuffer());
     assert.deepEqual(dims(await processImage(src, "token", dir)), { full: [512, 256], thumb: [128, 64] });
@@ -137,12 +174,12 @@ function storedFor(upright: Buffer, width: number, height: number, orientation: 
 const ORIENTATIONS = [1, 2, 3, 4, 5, 6, 7, 8] as const;
 const IMAGE_KINDS = ["map", "token", "handout", "thumb"] as const;
 
-/** What one pass of autoOrient, resize and encode makes of `src` in a box `side` square. */
-function onePass(src: string, side: number) {
+/** What one pass of autoOrient, resize and encode makes of `src` in a box `side` square, at the default effort or the one given. */
+function onePass(src: string, side: number, effort?: number) {
   return sharp(src, { limitInputPixels: 100_000_000, failOn: "warning" })
     .autoOrient()
     .resize({ width: side, height: side, fit: "inside", withoutEnlargement: true })
-    .webp({ quality: 82 })
+    .webp({ quality: 82, ...(effort === undefined ? {} : { effort }) })
     .toBuffer({ resolveWithObject: true });
 }
 
@@ -174,9 +211,10 @@ describe("an image its EXIF turns", () => {
   });
 
   test("resized or not, each variant of a map is the WebP one pass makes, byte for byte, for each orientation and format", async () => {
-    // A map's full and mobile variants keep 600 x 340, and its thumbnail is resized.
+    // A map's full and mobile variants keep 600 x 340, and its thumbnail is resized. Every format but JPEG keeps the clear strip, so its full variant takes the transparent rule's effort.
     const [width, height] = [600, 340];
     const sides = Object.fromEntries(KINDS.map.variants.map((v) => [v.name, v.maxSide]));
+    const transparentEffort = KINDS.map.variants[0]!.transparent!.effort;
     const pixels = () => sharp(lopsided(width, height), { raw: { width, height, channels: 4 } });
     const formats = {
       "8-bit png": (img: Sharp) => img.png(),
@@ -188,7 +226,7 @@ describe("an image its EXIF turns", () => {
       for (const orientation of ORIENTATIONS) {
         const src = await writeImage(dir, `resized-${orientation}`, await encode(pixels().withMetadata({ orientation })).toBuffer());
         for (const v of await processImage(src, "map", dir)) {
-          const expected = await onePass(src, sides[v.name]!);
+          const expected = await onePass(src, sides[v.name]!, v.name === "full" && format !== "jpeg" ? transparentEffort : undefined);
           const label = `${format} ${v.name} orientation ${orientation}`;
           assert.deepEqual([v.width, v.height], [expected.info.width, expected.info.height], label);
           assert.ok((await readFile(v.path)).equals(expected.data), `${label}: the same WebP`);
