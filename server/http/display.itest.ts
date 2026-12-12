@@ -689,14 +689,27 @@ describe("the display image route", () => {
         ["player's list", "grants", () => player.get(`/api/rooms/${roomId}/assets`)],
       ] as const) {
         const holder = await t.pool.connect();
-        await holder.query("begin");
-        await holder.query(`lock table ${table} in access exclusive mode`);
-        const sent = Date.now();
-        const answer = read();
-        await until(`${who}: the read waiting on ${table}`, async () => ((await t.pool.query("select 1 from pg_locks where relation = $1::regclass and not granted", [table])).rowCount ?? 0) > 0);
-        const before = Date.now();
-        await holder.query("rollback");
-        holder.release();
+        let open = false;
+        let sent: number;
+        let before: number;
+        let answer: ReturnType<typeof read>;
+        try {
+          await holder.query("begin");
+          open = true;
+          await holder.query(`lock table ${table} in access exclusive mode`);
+          sent = Date.now();
+          answer = read();
+          // A read still held when the wait fails is never awaited, and must not fail later as an unhandled rejection.
+          answer.catch(() => {});
+          await until(`${who}: the read waiting on ${table}`, async () => ((await t.pool.query("select 1 from pg_locks where relation = $1::regclass and not granted", [table])).rowCount ?? 0) > 0);
+          before = Date.now();
+          open = false;
+          await holder.query("rollback");
+        } finally {
+          // A wait that failed would otherwise keep the table locked for the tests after it and for teardown.
+          if (open) await holder.query("rollback").catch(() => {});
+          holder.release();
+        }
         const res = await answer;
         const at = asked.pop()!;
         assert.ok(at >= sent && at < before, `${who}: the arrival ${at} is before the row read let go at ${before}`);
