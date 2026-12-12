@@ -90,6 +90,15 @@ async function expiresIn(t: Engine, sessionId: string): Promise<number> {
 
 const DAY = 24 * 3600;
 
+/** Polls `cond` until it holds, and fails naming `what` after `ms`. A fixed pause before a check fails on a loaded runner. */
+async function until(what: string, cond: () => Promise<boolean>, ms = 10_000): Promise<void> {
+  const end = Date.now() + ms;
+  while (!(await cond())) {
+    if (Date.now() > end) throw new Error(`timed out waiting for ${what}`);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+}
+
 /**
  * Holds the first transaction statement that matches `pattern` until
  * released, so a test can run another request at exactly that point.
@@ -514,8 +523,8 @@ describe("display sockets", () => {
     assert.ok(Math.abs((await expiresIn(t, sessionId)) - 29.5 * DAY) < 60);
     // Under 29 days away, the recheck renews it to 30, and stamps when the TV was last seen.
     await t.pool.query("update sessions set expires_at = now() + interval '2 days', last_seen_at = now() - interval '3 days' where id = $1", [sessionId]);
-    await new Promise((r) => setTimeout(r, 500));
-    assert.ok(Math.abs((await expiresIn(t, sessionId)) - 30 * DAY) < 60);
+    const thirtyDays = async () => Math.abs((await expiresIn(t, sessionId)) - 30 * DAY) < 60;
+    await until("the recheck's renewal to 30 days", thirtyDays);
     const devices = (await dm.get(`/api/rooms/${roomId}/dm/devices`)).json<{ devices: { sessionId: string; lastSeenAt: string }[] }>().devices;
     const seen = devices.find((d) => d.sessionId === sessionId)!.lastSeenAt;
     assert.ok(Date.now() - Date.parse(seen) < 60_000, `last seen ${seen}`);
@@ -528,8 +537,7 @@ describe("display sockets", () => {
     assert.ok(Math.abs((await expiresIn(t, sessionId)) - 29.5 * DAY) < 60);
     b.close();
     await b.waitClosed();
-    await new Promise((r) => setTimeout(r, 200));
-    assert.ok(Math.abs((await expiresIn(t, sessionId)) - 30 * DAY) < 60);
+    await until("the last close's 30 days", thirtyDays);
   });
 
   test("a display whose session expired or was deleted closes with 4001, and stays expired", async () => {
@@ -685,7 +693,7 @@ describe("the display image route", () => {
         await holder.query(`lock table ${table} in access exclusive mode`);
         const sent = Date.now();
         const answer = read();
-        await new Promise((r) => setTimeout(r, 50));
+        await until(`${who}: the read waiting on ${table}`, async () => ((await t.pool.query("select 1 from pg_locks where relation = $1::regclass and not granted", [table])).rowCount ?? 0) > 0);
         const before = Date.now();
         await holder.query("rollback");
         holder.release();
