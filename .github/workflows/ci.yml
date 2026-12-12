@@ -539,9 +539,13 @@ jobs:
               limit=43m
               sudo dpkg --configure -a || true
               if [ -f "$mirrors" ] && [ "$(grep -c . "$mirrors")" -gt 1 ]; then
-                echo "::notice::The retry leaves out the mirror $(head -n 1 "$mirrors" | cut -f 1)."
-                tail -n +2 "$mirrors" | sudo tee "$mirrors.next" >/dev/null
-                sudo mv "$mirrors.next" "$mirrors"
+                first=$(head -n 1 "$mirrors" | cut -f 1)
+                if tail -n +2 "$mirrors" | sudo tee "$mirrors.next" >/dev/null && sudo mv "$mirrors.next" "$mirrors"; then
+                  echo "::notice::The retry leaves out the mirror $first."
+                else
+                  sudo rm -f "$mirrors.next" || true
+                  echo "::warning::The mirror list could not be changed, so the retry keeps $first."
+                fi
               fi
             fi
             sudo env "PATH=$PATH" timeout --kill-after=20s "$limit" node_modules/.bin/playwright-core install-deps webkit && exit 0

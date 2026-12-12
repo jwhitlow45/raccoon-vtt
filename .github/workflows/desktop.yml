@@ -535,10 +535,11 @@ jobs:
       # the slowest that passed 5 and a half, and the crawls took 16 to 20,
       # each on the runner's own mirror, the first in /etc/apt/apt-mirrors.txt,
       # whose package lists came in seconds. The retry leaves that mirror out,
-      # so apt takes the image's next one, and gets 43 minutes: at the slowest
-      # crawl seen, 3.3 MB a minute, the two tries bring in the 138 MB of
-      # packages after a 14 MB package list each, as apt keeps what it
-      # fetched. With the kill delays they take at most 51 minutes 40 seconds.
+      # so apt takes the image's next one (a list it cannot change it keeps,
+      # with a warning), and gets 43 minutes: at the slowest crawl seen, 3.3 MB
+      # a minute, the two tries bring in the 138 MB of packages after a 14 MB
+      # package list each, as apt keeps what it fetched. With the kill delays
+      # they take at most 51 minutes 40 seconds.
       # Before each try the step waits up to 5 minutes for dpkg's lock to
       # free, and prints what holds it once, so a recurrence leaves evidence.
       # It never kills the holder, which may be another package run. Before
@@ -575,9 +576,13 @@ jobs:
               limit=43m
               sudo dpkg --configure -a || true
               if [ -f "$mirrors" ] && [ "$(grep -c . "$mirrors")" -gt 1 ]; then
-                echo "::notice::The retry leaves out the mirror $(head -n 1 "$mirrors" | cut -f 1)."
-                tail -n +2 "$mirrors" | sudo tee "$mirrors.next" >/dev/null
-                sudo mv "$mirrors.next" "$mirrors"
+                first=$(head -n 1 "$mirrors" | cut -f 1)
+                if tail -n +2 "$mirrors" | sudo tee "$mirrors.next" >/dev/null && sudo mv "$mirrors.next" "$mirrors"; then
+                  echo "::notice::The retry leaves out the mirror $first."
+                else
+                  sudo rm -f "$mirrors.next" || true
+                  echo "::warning::The mirror list could not be changed, so the retry keeps $first."
+                fi
               fi
             fi
             sudo env "PATH=$PATH" timeout --kill-after=20s "$limit" node_modules/.bin/playwright-core install-deps chromium webkit && exit 0

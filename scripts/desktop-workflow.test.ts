@@ -851,20 +851,20 @@ describe("the browsers for the smoke tests", () => {
   /**
    * The system packages' step run with stand-ins: sudo runs what it is given, fuser finds dpkg's lock free, dpkg logs
    * its calls, and timeout logs its own and ends try N with the Nth code of TRIES (124 for a limit run out). The mirror
-   * list is the test's own file, or none, as on the arm64 runners.
+   * list is the test's own file, or none, as on the arm64 runners. `refuse` names a command sudo fails on.
    */
-  function systemPackages(tries: string, mirrors: string | null) {
+  function systemPackages(tries: string, mirrors: string | null, refuse = "") {
     const list = path.join(scratch(), "apt-mirrors.txt");
     if (mirrors !== null) writeFileSync(list, mirrors);
     const script = stepScript("System packages for the browsers");
     assert.ok(script.includes("mirrors=/etc/apt/apt-mirrors.txt\n"));
-    const r = runStep(script.replace("mirrors=/etc/apt/apt-mirrors.txt\n", `mirrors=${list}\n`), { TRIES: tries }, {
-      sudo: 'exec "$@"',
+    const r = runStep(script.replace("mirrors=/etc/apt/apt-mirrors.txt\n", `mirrors=${list}\n`), { TRIES: tries, REFUSE: refuse }, {
+      sudo: 'if [ "$1" = "$REFUSE" ]; then echo "sudo: $1 refused" >&2; exit 1; fi\nexec "$@"',
       fuser: "exit 1",
       dpkg: 'printf \'dpkg %s\\n\' "$*" >> "$CALLS"',
       timeout: 'printf \'timeout %s\\n\' "$*" >> "$CALLS"\nset -- $TRIES\nshift $(($(grep -c "^timeout " "$CALLS") - 1))\nexit "$1"',
     });
-    return { ...r, mirrors: mirrors === null ? null : readFileSync(list, "utf8") };
+    return { ...r, mirrors: mirrors === null ? null : readFileSync(list, "utf8"), left: readdirSync(path.dirname(list)) };
   }
   const RUNNER_MIRRORS = "http://us-west-2.ec2.archive.ubuntu.com/ubuntu/\tpriority:1\nhttps://archive.ubuntu.com/ubuntu/\tpriority:2\nhttps://security.ubuntu.com/ubuntu/\tpriority:3\n";
   const TRY = (limit: string) => `timeout --kill-after=20s ${limit} node_modules/.bin/playwright-core install-deps chromium webkit`;
@@ -892,6 +892,15 @@ describe("the browsers for the smoke tests", () => {
     assert.equal(r.status, 1, r.out);
     assert.deepEqual(r.calls, [TRY("8m"), "dpkg --configure -a", TRY("43m")]);
     assert.equal(commands(r.out).at(-1), "::warning::The system packages' install try 2 failed or took over 43m.");
+  });
+
+  test("a mirror list that cannot be changed is kept with a warning, and the retry still runs", () => {
+    const r = systemPackages("124 0", RUNNER_MIRRORS, "mv");
+    assert.equal(r.status, 0, r.out);
+    assert.deepEqual(r.calls, [TRY("8m"), "dpkg --configure -a", TRY("43m")]);
+    assert.equal(r.mirrors, RUNNER_MIRRORS);
+    assert.deepEqual(r.left, ["apt-mirrors.txt"], "and no half-made list is left beside it");
+    assert.deepEqual(commands(r.out), ["::warning::The system packages' install try 1 failed or took over 8m.", "::warning::The mirror list could not be changed, so the retry keeps http://us-west-2.ec2.archive.ubuntu.com/ubuntu/."]);
   });
 
   test("the retry keeps a mirror list of one, and runs on a runner with none", () => {
