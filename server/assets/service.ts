@@ -9,7 +9,7 @@ import { isPlainGeometry, videoGeometryOf, type VideoGeometry } from "#shared/vi
 import { starterAssetCredit, type FoundWork, type StarterKind } from "#shared/starter.ts";
 import { animatedMapsOn, roomSoundOn, type Config } from "../config.ts";
 import { checkSound, type SoundCheckOptions } from "./audio/check.ts";
-import { ImageDecoder, type DecoderOptions } from "./decoder.ts";
+import { ImageDecoder, decodeSlotName, type DecoderOptions } from "./decoder.ts";
 import { createEgress, type Egress } from "./egress.ts";
 import { AssetError } from "./errors.ts";
 import { KINDS, PIPELINE, SOUND_PIPELINE, VIDEO_PIPELINE, nameGrid, type AssetKind, type UploadResult } from "./kinds.ts";
@@ -149,7 +149,8 @@ export class AssetService {
     this.outbound = new Semaphore(opts.maxOutboundFetches ?? 4);
     this.queue = new ProcessingQueue(opts.maxQueuedJobs ?? 8);
     // Each decode's temporary files go on the image volume, beside the variants, not in a /tmp that may be held in memory.
-    this.decoder = new ImageDecoder({ scratchDir: this.tmpDir, ...opts.decoder });
+    // One decode at a time for this asset folder, among the server and an admin import beside it, which has a tmpDir of its own.
+    this.decoder = new ImageDecoder({ scratchDir: this.tmpDir, slotName: decodeSlotName(this.assetDir), ...opts.decoder });
     this.hourly = new WindowLimiter(3600_000, opts.now);
     this.egress = opts.egress ?? createEgress(opts.config);
     this.bodyTiming = opts.bodyTiming;

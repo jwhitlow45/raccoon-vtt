@@ -111,7 +111,12 @@ ENV NODE_ENV=production \
 # it first, so no setting in the app is needed, and this fails the build if a
 # base image bump ever takes it away. createSecureContext throws on a group
 # the TLS library does not know.
+#
+# It refuses one without util-linux's prlimit too: the image decoder sets its
+# own memory limit with it, and the server runs no decode without one
+# (server/assets/decoder.ts).
 RUN node -e 'const t=require("node:tls");if(t.DEFAULT_ECDH_CURVE!=="auto")throw new Error("default curve is "+t.DEFAULT_ECDH_CURVE);t.createSecureContext({ecdhCurve:"X25519MLKEM768"})' \
+ && prlimit --version \
  && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
            /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
            /opt/yarn-v* /usr/local/bin/yarn /usr/local/bin/yarnpkg \

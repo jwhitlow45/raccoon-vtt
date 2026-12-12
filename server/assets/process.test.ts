@@ -7,7 +7,7 @@ import { after, before, describe, mock, test } from "node:test";
 import sharp, { type Sharp } from "sharp";
 import { AssetError } from "./errors.ts";
 import { KINDS } from "./kinds.ts";
-import { ProcessingQueue, configureSharp, modelSheetFits, processImage, sniffImage, uprightSize } from "./process.ts";
+import { ProcessingQueue, configureSharp, decodesAtAll, modelSheetFits, processImage, sniffImage, uprightSize } from "./process.ts";
 import { SVG, checkerboardPng, hugeHeaderPng, solid, tempDir, withPngChunk, writeImage } from "./testImages.ts";
 
 let dir: string;
@@ -101,6 +101,18 @@ describe("processImage variants", () => {
     const cut = await processImage(kept, "map", dir);
     assert.deepEqual(await Promise.all(cut.map((v) => hasAlpha(v.path))), [true, true, false]);
     assert.ok((await readFile(cut[0]!.path)).equals((await onePass(kept, 8192, 3)).data), "transparent: the WebP one pass makes at effort 3");
+  });
+
+  test("an image's pixels read at all at the smallest size, and a damaged or headless file's do not", async () => {
+    const good = await solid(3000, 2000).webp().toBuffer();
+    assert.equal(await decodesAtAll(await writeImage(dir, "reads.webp", good)), true);
+    const png = await solid(600, 400).png().toBuffer();
+    assert.equal(await decodesAtAll(await writeImage(dir, "cut.png", png.subarray(0, Math.floor(png.length / 2)))), false, "cut off halfway");
+    const damaged = Buffer.from(png);
+    for (let i = Math.floor(png.length * 0.4); i < Math.floor(png.length * 0.6); i++) damaged[i]! ^= 0x5a;
+    assert.equal(await decodesAtAll(await writeImage(dir, "damaged.png", damaged)), false, "its pixel data damaged, its chunks in place");
+    assert.equal(await decodesAtAll(await writeImage(dir, "cut.webp", good.subarray(0, Math.floor(good.length * 0.6)))), false);
+    assert.equal(await decodesAtAll(await writeImage(dir, "not.png", Buffer.from("not an image at all"))), false);
   });
 
   test("a token gets full within 512 and thumb within 128", async () => {

@@ -1,8 +1,9 @@
 import { fork } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { createServer } from "node:net";
+import { createHash, randomUUID } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { rm } from "node:fs/promises";
-import { tmpdir, totalmem } from "node:os";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ApiErrorCode } from "#shared/apiErrors.ts";
@@ -20,20 +21,19 @@ import { removeFiles, variantTempPath, type ProcessedVariant } from "./process.t
  * The per-format pixel limits (shared/imagePixels.ts) keep every decode
  * the server accepts within its budget. This is the layer under them, for
  * whatever a decoder does that the limits did not foresee: on Linux the
- * child holds its own memory to what the container has left beside the
- * server (decodeMemoryBytes), so an allocation past that fails in the child
- * and refuses the image, and the server ends it at a time limit. Either way
- * that image alone is refused, and the next job has a child of its own.
+ * child holds its own memory to what the container has left beside
+ * everything else in it (jobMemoryBytes), so an allocation past that fails
+ * in the child and refuses the image, and the server ends it at a time
+ * limit. Either way that image alone is refused, and the next job has a
+ * child of its own.
  *
  * The container itself must never run out of memory because of a decode.
- * The child raises its own OOM score, so the kernel ends it first, but that
- * alone does not keep the server alive: libvips runs threads, and once the
- * last thread of a killed child is exiting, the kernel no longer counts
- * that process as a victim still freeing its memory, though the memory is
- * not yet free. A page any other process in the container needs in that
- * moment has the kernel choose again, and the largest process left is the
- * server. Measured on Linux 6.8 in a 1,536 MiB container, some kills of
- * the child ended the server too, and with it every room's socket.
+ * The child raises its own OOM score, so the kernel would end it first,
+ * but which process the kernel ends after an out-of-memory kill cannot be
+ * relied on. So the child's memory is held below what the container has
+ * left, and while a job runs the server reads the container's memory and
+ * ends the job before the container reaches its limit for any other
+ * reason, such as a second decoder or the server's own growth.
  *
  * A child starts for each job and exits once it answers. Measured on
  * Linux, a child kept between jobs held the memory its largest job had
@@ -57,7 +57,8 @@ export type DecoderRequest = { job: DecodeJob };
 /** A refusal, a decode that ran out of the memory it may have, or an error, as it crosses from the child. */
 export type DecodeFailure = { kind: "refusal"; status: number; code: ApiErrorCode; extra?: Record<string, unknown> } | { kind: "memory" } | { kind: "bug"; message: string };
 
-export type DecoderMessage = { t: "ready"; oomScoreRaised: boolean; memoryCapped: boolean } | { t: "done"; value: unknown } | { t: "failed"; failure: DecodeFailure };
+/** `vmDataBytes` is the child's private writable memory as its limit was set, which the limit counts from. */
+export type DecoderMessage = { t: "ready"; oomScoreRaised: boolean; memoryCapped: boolean; vmDataBytes?: number } | { t: "done"; value: unknown } | { t: "failed"; failure: DecodeFailure };
 
 /**
  * What libvips and its loaders say when an allocation fails: libvips's own
@@ -81,12 +82,27 @@ export function failureOf(err: unknown): DecodeFailure {
   return { kind: "bug", message: err instanceof Error ? (err.stack ?? err.message) : String(err) };
 }
 
+/**
+ * A failed job's failure, read once more where the child held its memory:
+ * a refusal as unreadable of an image whose pixels can be read at all
+ * (`readable`, process.ts decodesAtAll) is memory running out, which a
+ * loader, libwebp's for one, can word as data it could not read. The
+ * second read runs only on that failure, after the job's memory is freed.
+ */
+export async function failureAfter(err: unknown, capped: boolean, readable: () => Promise<boolean>): Promise<DecodeFailure> {
+  const failure = failureOf(err);
+  if (capped && failure.kind === "refusal" && failure.code === "bad_image" && (await readable())) return { kind: "memory" };
+  return failure;
+}
+
 function errorOf(failure: DecodeFailure): Error {
   if (failure.kind === "refusal") return new AssetError(failure.status, failure.code, failure.extra ? { extra: failure.extra } : {});
   // Words that say to make the image smaller, which is what lets it through: image_size with no format or limit.
   if (failure.kind === "memory") return new AssetError(422, "image_size");
   return new Error(`the image decoder failed: ${failure.message}`);
 }
+
+const MiB = 1024 * 1024;
 
 export const DECODER = {
   /**
@@ -102,48 +118,228 @@ export const DECODER = {
   /** How long a child that answered may take to exit on its own before it is ended. */
   exitMs: 2_000,
   /**
-   * What a job's memory leaves the rest of the container, beside the server
-   * as it is when the job starts. The job's limit counts the child's
-   * writable memory, which the kernel cannot reclaim, so this covers what
-   * else it cannot: the child's own before its job (46 MiB measured with
-   * libvips loaded), the image's health check, a Node process of about 30
-   * MiB every 30 s, the kernel's own memory for them, and about 100 MiB for
-   * the server to grow while the job runs. Code and other file pages, about
-   * 150 MiB across the processes, the kernel reclaims when it must.
+   * What a job's memory leaves the rest of the container, beside what the
+   * kernel could not reclaim in it as the job starts (readMemory). The
+   * child's limit counts its private writable memory from what it holds
+   * once libvips is loaded (decoder.child.ts), so this covers what is
+   * charged beside the job's own growth: the child's resident memory then
+   * (about 47 MiB, measured with libvips loaded), the image's health
+   * check, a Node process of about 30 MiB every 30 s, the kernel's memory
+   * for them, and the server's and the kernel's growth while the job runs,
+   * which the watchdog below holds clear of the limit.
    */
-  headroomBytes: 200 * 1024 * 1024,
+  headroomBytes: 200 * MiB,
+  /**
+   * How often the container's memory is read while a job runs, and how
+   * close to the limit it may come. Past the margin the job's child is
+   * ended and the upload is answered busy, to be asked again: the server or
+   * something else beside the job grew into the headroom, which the image is
+   * not to blame for. Measured on Linux in the 1,536 MiB container, the
+   * fastest rise beside a decode was the health check's Node process
+   * starting, 48 MiB within 50 ms, and a burst of 40 sockets taking a large
+   * room's snapshot without reading it added 72 MiB over seconds. A child
+   * holding 1.3 GiB gave it back 16 ms after it was killed. So a rise seen
+   * at one reading is answered before the next could add the margin. Each
+   * reading is two small files, a fraction of a millisecond.
+   */
+  watchMs: 50,
+  watchMarginBytes: 64 * MiB,
+  /**
+   * How long a job waits for the container's decode slot while another
+   * process holds it (decodeSlot), before it is answered busy.
+   */
+  slotWaitMs: 30_000,
+  /**
+   * The least memory a job starts with. With less the container is too
+   * full for the server's own work, and the upload is answered busy rather
+   * than refused as an image too large to read.
+   */
+  minimumJobBytes: 64 * MiB,
 } as const;
 
+export type ReadText = (path: string) => string;
+const readText: ReadText = (path) => readFileSync(path, "utf8");
+
 /**
- * The memory the server's container may use: its cgroup's limit, v2 or v1,
- * or the machine's memory where none is set.
+ * The memory limit that binds this process, and what the kernel could not
+ * reclaim under it: all it charges there less the file pages it can drop
+ * when it must. Shared memory and pages still being written are not among
+ * those, since without swap they have nowhere to go.
  */
-export function memoryLimitBytes(read: (path: string) => string = (path) => readFileSync(path, "utf8")): number {
-  const machine = totalmem();
-  for (const path of ["/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes"]) {
-    let text: string;
-    try {
-      text = read(path).trim();
-    } catch {
-      continue;
-    }
-    // v2 writes "max" for no limit, and v1 a number past any machine's memory.
-    return /^\d+$/.test(text) ? Math.min(Number(text), machine) : machine;
+export type MemoryReading = { limitBytes: number; usedBytes: number; source: "cgroup" | "machine" };
+
+/** A cgroup's memory files, and the limit set there. */
+export type MemoryCgroup = { dir: string; version: 1 | 2; limitBytes: number };
+
+/** v1 writes a number past any machine's memory for no limit, v2 writes "max". */
+const NO_LIMIT = 2 ** 60;
+
+function limitIn(read: ReadText, path: string): number | null {
+  try {
+    const text = read(path).trim();
+    return /^\d+$/.test(text) && Number(text) < NO_LIMIT ? Number(text) : null;
+  } catch {
+    return null;
   }
-  return machine;
 }
 
 /**
- * A job's memory: what the container has left beside the server's own
- * process as it is now, less the headroom. The child holds its private
- * writable memory to this over what it holds before its job, which is
- * more than its resident memory can grow, so the container cannot run out
- * because of a decode. With the server at the size measured with every
- * room full (server/rooms/previews.memory.itest.ts), this still leaves the
- * decode its budget (shared/imagePixels.ts).
+ * The cgroup whose memory limit binds this process: the smallest limit on
+ * its own cgroup or any ancestor the mount shows, from the path
+ * /proc/self/cgroup names. A container with a cgroup namespace of its own
+ * sees its cgroup as the root, but one run in the host's, a systemd unit's
+ * MemoryMax or a pod's limit set it on a cgroup above the process's own.
+ * cgroup v2 first, then v1's memory controller. Null where none sets one.
  */
-export function decodeMemoryBytes(limitBytes: number, serverBytes: number, headroomBytes: number = DECODER.headroomBytes): number {
-  return Math.max(0, Math.floor(limitBytes - serverBytes - headroomBytes));
+export function memoryCgroup(read: ReadText = readText): MemoryCgroup | null {
+  let lines: string[];
+  try {
+    lines = read("/proc/self/cgroup").split("\n");
+  } catch {
+    return null;
+  }
+  const hierarchies: { version: 1 | 2; root: string; file: string; path: string }[] = [];
+  for (const line of lines) {
+    const m = /^\d+:([^:]*):(\/.*)$/.exec(line.trim());
+    if (!m) continue;
+    if (m[1] === "") hierarchies.push({ version: 2, root: "/sys/fs/cgroup", file: "memory.max", path: m[2]! });
+    else if (m[1]!.split(",").includes("memory")) hierarchies.push({ version: 1, root: "/sys/fs/cgroup/memory", file: "memory.limit_in_bytes", path: m[2]! });
+  }
+  hierarchies.sort((a, b) => b.version - a.version);
+  for (const { version, root, file, path } of hierarchies) {
+    const parts = path.split("/").filter((part) => part !== "" && part !== "..");
+    let binding: MemoryCgroup | null = null;
+    for (let depth = parts.length; depth >= 0; depth--) {
+      const dir = [root, ...parts.slice(0, depth)].join("/");
+      const limitBytes = limitIn(read, `${dir}/${file}`);
+      if (limitBytes !== null && (binding === null || limitBytes < binding.limitBytes)) binding = { dir, version, limitBytes };
+    }
+    if (binding) return binding;
+  }
+  return null;
+}
+
+function statOf(text: string): (key: string) => number {
+  const values = new Map<string, number>();
+  for (const line of text.split("\n")) {
+    const [key, value] = line.split(" ");
+    if (key && value !== undefined) values.set(key, Number(value));
+  }
+  return (key) => values.get(key) ?? 0;
+}
+
+/** What the kernel could not reclaim in the cgroup now. One it cannot read counts as full, so nothing starts or runs on a guess. */
+export function cgroupUsedBytes(cgroup: MemoryCgroup, read: ReadText = readText): number {
+  try {
+    if (cgroup.version === 2) {
+      const current = Number(read(`${cgroup.dir}/memory.current`).trim());
+      const stat = statOf(read(`${cgroup.dir}/memory.stat`));
+      const droppable = stat("file") - stat("shmem") - stat("file_dirty") - stat("file_writeback");
+      if (!Number.isFinite(current)) return cgroup.limitBytes;
+      return current - Math.max(0, droppable);
+    }
+    const usage = Number(read(`${cgroup.dir}/memory.usage_in_bytes`).trim());
+    const stat = statOf(read(`${cgroup.dir}/memory.stat`));
+    const droppable = stat("total_cache") - stat("total_shmem") - stat("total_dirty") - stat("total_writeback");
+    if (!Number.isFinite(usage)) return cgroup.limitBytes;
+    return usage - Math.max(0, droppable);
+  } catch {
+    return cgroup.limitBytes;
+  }
+}
+
+/** The machine's memory, where no cgroup sets a limit: all of it, and what is not available. */
+function machineReading(read: ReadText): MemoryReading | null {
+  try {
+    const info = read("/proc/meminfo");
+    const kib = (key: string) => Number(new RegExp(`^${key}:\\s+(\\d+) kB`, "m").exec(info)?.[1]);
+    const total = kib("MemTotal");
+    const available = kib("MemAvailable");
+    if (!(total > 0) || !(available >= 0)) return null;
+    return { limitBytes: total * 1024, usedBytes: Math.max(0, total - available) * 1024, source: "machine" };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Reads the memory a job's limit and its watchdog go by, on Linux: the
+ * binding cgroup's, found once, or the machine's where none sets a limit
+ * below the machine's memory. Null on other systems, whose decoder holds
+ * no limit.
+ */
+export function memoryReader(read: ReadText = readText, platform: NodeJS.Platform = process.platform): () => MemoryReading | null {
+  if (platform !== "linux") return () => null;
+  let binding: MemoryCgroup | null | undefined;
+  return () => {
+    if (binding === undefined) {
+      const cgroup = memoryCgroup(read);
+      const machine = machineReading(read);
+      // A cgroup's limit past the machine's memory binds nothing: the machine's does.
+      binding = cgroup && (machine === null || cgroup.limitBytes < machine.limitBytes) ? cgroup : null;
+    }
+    return binding ? { limitBytes: binding.limitBytes, usedBytes: cgroupUsedBytes(binding, read), source: "cgroup" } : machineReading(read);
+  };
+}
+
+/**
+ * A job's memory: what the binding limit leaves beside what the kernel
+ * could not reclaim as the job starts, less the headroom. The child holds
+ * its private writable memory to this over what it holds once libvips is
+ * loaded (decoder.child.ts), about 410 MiB measured, of which about 47 is
+ * resident: the rest is V8's reserved code range (255 MiB) and 8 MiB of
+ * stack for each thread, address space that holds compiled code and stack
+ * frames, which the decoder's few lines of JavaScript and libvips's
+ * threads keep to a few MiB whatever the image. So its resident memory can
+ * grow by this and no more, and the container keeps the headroom for the
+ * rest. With every room full (server/rooms/previews.memory.itest.ts), this
+ * still leaves a decode its budget (shared/imagePixels.ts).
+ */
+export function jobMemoryBytes(reading: MemoryReading, headroomBytes: number = DECODER.headroomBytes): number {
+  return Math.max(0, Math.floor(reading.limitBytes - reading.usedBytes - headroomBytes));
+}
+
+/** How often a job asks again for the decode slot another process holds. */
+const SLOT_POLL_MS = 100;
+
+/**
+ * Holds a decode slot until the answer is called, or answers null while
+ * another process holds it. Every process that decodes for one asset
+ * folder takes that folder's slot first (decodeSlotName): the server, and
+ * an admin import run beside it in its container (scripts/admin.ts), which
+ * share the folder and the container's memory. A job's memory is what the container has
+ * left as it starts (jobMemoryBytes), which counts a decode already running
+ * only as far as it has grown so far, and a decode's memory rose by up to
+ * 300 MiB within a tenth of a second, measured on Linux, faster than the
+ * watchdog reads. So two decodes never run at once.
+ *
+ * The slot is an abstract Unix socket's name. The kernel frees it when its
+ * holder ends, however it ends, so no lock is ever left behind, and each
+ * container has names of its own, in its own network namespace. Linux
+ * only: elsewhere the decoder holds no memory limit, and each server's
+ * queue alone holds one job at a time. A socket that cannot be made for any
+ * other reason leaves the decode unguarded rather than stopped.
+ */
+export function decodeSlot(name: string): Promise<(() => void) | null> {
+  if (process.platform !== "linux") return Promise.resolve(() => undefined);
+  return new Promise((resolve) => {
+    const holder = createServer();
+    holder.once("error", (err: NodeJS.ErrnoException) => resolve(err.code === "EADDRINUSE" ? null : () => undefined));
+    holder.listen({ path: `\0${name}` }, () => {
+      holder.unref();
+      resolve(() => holder.close());
+    });
+  });
+}
+
+/**
+ * The decode slot's name for an asset folder: the processes that share one
+ * share a container, and test runs, each with a folder of its own, never
+ * wait on each other. An abstract socket's name holds at most 107 bytes,
+ * so the folder goes in as a hash.
+ */
+export function decodeSlotName(assetDir: string): string {
+  return `raccoon-vtt-decode-${createHash("sha256").update(assetDir).digest("hex").slice(0, 32)}`;
 }
 
 /** The child's environment variable that carries its job's memory, in bytes. */
@@ -171,8 +367,15 @@ export type DecoderOptions = {
   jobMs?: number;
   startMs?: number;
   exitMs?: number;
-  /** Each job's memory in bytes, asked as the job starts: decodeMemoryBytes by default. */
-  memoryBytes?: () => number;
+  /** The container's memory, read as each job starts and through it: memoryReader by default. */
+  memory?: () => MemoryReading | null;
+  /** The watchdog's interval, for tests that drive it. */
+  watchMs?: number;
+  /** The decode slot every process decoding for the same asset folder shares (decodeSlotName). None: this decoder's queue alone. */
+  slotName?: string;
+  /** Takes the decode slot, or answers null while another process holds it, for tests that drive it: decodeSlot(slotName) by default. */
+  slot?: () => Promise<(() => void) | null>;
+  slotWaitMs?: number;
   log?: DecoderLog;
 };
 
@@ -220,6 +423,8 @@ function consoleLog(level: "warn" | "error", msg: string, extra: Record<string, 
 
 const busy = () => new AssetError(503, "busy", { retryAfter: 5 });
 
+const memoryLog = (reading: MemoryReading) => ({ usedMiB: Math.round(reading.usedBytes / MiB), limitMiB: Math.round(reading.limitBytes / MiB) });
+
 export class ImageDecoder {
   readonly jobMs: number;
   readonly startMs: number;
@@ -228,11 +433,18 @@ export class ImageDecoder {
   #entryPath: string;
   #spawn: (entryPath: string, env: NodeJS.ProcessEnv) => DecoderChild;
   #log: DecoderLog;
-  #memoryBytes: () => number;
+  #memory: () => MemoryReading | null;
+  readonly watchMs: number;
   #current: { child: DecoderChild; gone: Promise<void>; end: (err: Error) => void; working: boolean } | null = null;
   #closed = false;
+  #running = false;
+  #slot: () => Promise<(() => void) | null>;
+  readonly slotWaitMs: number;
+  /** The decode slot's name (decodeSlotName), shared by every decoder for one asset folder, or none for a decoder alone. */
+  readonly slotName: string | undefined;
   #warnedOom = false;
   #warnedMemory = false;
+  #warnedNoLimit = false;
   /** Children started so far. */
   started = 0;
   /** Whether the last child to start raised its OOM score, as it said when it was ready. */
@@ -248,7 +460,12 @@ export class ImageDecoder {
     this.#entryPath = fileURLToPath(opts.entry ?? ENTRY);
     this.#spawn = opts.spawn ?? forkChild;
     this.#log = opts.log ?? consoleLog;
-    this.#memoryBytes = opts.memoryBytes ?? (() => decodeMemoryBytes(memoryLimitBytes(), process.memoryUsage().rss));
+    this.#memory = opts.memory ?? memoryReader();
+    this.watchMs = opts.watchMs ?? DECODER.watchMs;
+    this.slotName = opts.slotName;
+    const slotName = opts.slotName;
+    this.#slot = opts.slot ?? (slotName === undefined ? async () => () => undefined : () => decodeSlot(slotName));
+    this.slotWaitMs = opts.slotWaitMs ?? DECODER.slotWaitMs;
   }
 
   /** The pid of the child of the job in flight, from its start, or undefined between jobs. */
@@ -288,7 +505,35 @@ export class ImageDecoder {
    */
   async run(job: DecodeJob): Promise<unknown> {
     if (this.#closed) throw busy();
-    if (this.#current) throw new Error("the image decoder runs one job at a time");
+    if (this.#running) throw new Error("the image decoder runs one job at a time");
+    this.#running = true;
+    try {
+      const release = await this.#takeSlot();
+      try {
+        return await this.#runInScratch(job);
+      } finally {
+        release();
+      }
+    } finally {
+      this.#running = false;
+    }
+  }
+
+  /** Waits for the container's decode slot (decodeSlot), and answers busy if another process holds it past slotWaitMs. */
+  async #takeSlot(): Promise<() => void> {
+    const deadline = Date.now() + this.slotWaitMs;
+    for (;;) {
+      const release = await this.#slot();
+      if (release) return release;
+      if (this.#closed || Date.now() >= deadline) {
+        this.#log("warn", "another process in the container was decoding an image, so the upload was asked to try again");
+        throw busy();
+      }
+      await new Promise((resolve) => setTimeout(resolve, SLOT_POLL_MS));
+    }
+  }
+
+  async #runInScratch(job: DecodeJob): Promise<unknown> {
     // Made and removed at once, so the child starts in the turn its job is asked for and the job answers with its directory gone.
     // libvips leaves the directory empty unless its child was ended, so each is a call or two.
     let scratch: string;
@@ -314,7 +559,16 @@ export class ImageDecoder {
 
   async #runIn(job: DecodeJob, scratch: string): Promise<unknown> {
     this.started++;
-    const memoryBytes = this.#memoryBytes();
+    const reading = this.#memory();
+    const memoryBytes = reading ? jobMemoryBytes(reading) : undefined;
+    if (reading?.source === "machine" && !this.#warnedNoLimit) {
+      this.#warnedNoLimit = true;
+      this.#log("warn", "no cgroup sets a memory limit for the server, so the image decoder holds its memory to what the machine has available");
+    }
+    if (reading?.source === "cgroup" && memoryBytes !== undefined && memoryBytes < DECODER.minimumJobBytes) {
+      this.#log("warn", "the container had too little memory left to start an image's decode, so the upload was asked to try again", memoryLog(reading));
+      throw busy();
+    }
     let child: DecoderChild;
     try {
       child = this.#spawn(this.#entryPath, decoderEnv(scratch, process.env, memoryBytes));
@@ -342,10 +596,25 @@ export class ImageDecoder {
       let settled = false;
       let ready = false;
       let timer: NodeJS.Timeout | undefined;
+      let vmDataBytes: number | undefined;
+      // Under a cgroup's limit, the container's memory is read through the job, from the child's start. Past the
+      // margin, the job ends as busy: what grew is the server or something beside it, not this image.
+      const watch =
+        reading?.source === "cgroup"
+          ? setInterval(() => {
+              const now = this.#memory();
+              if (now && now.usedBytes >= now.limitBytes - DECODER.watchMarginBytes) {
+                this.#log("warn", "the container's memory came near its limit while an image was decoded, so the decode was ended and the upload asked to try again", memoryLog(now));
+                end(busy());
+              }
+            }, this.watchMs)
+          : undefined;
+      watch?.unref();
       const settle = (finish: () => void) => {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
+        clearInterval(watch);
         finish();
       };
       // Whatever ends a job early ends its child too: one that hangs, or never said it was ready, holds no memory after.
@@ -364,13 +633,23 @@ export class ImageDecoder {
           ready = true;
           this.oomScoreRaised = message.oomScoreRaised;
           this.memoryCapped = message.memoryCapped;
-          if (process.platform === "linux" && !message.oomScoreRaised && !this.#warnedOom) {
+          vmDataBytes = message.vmDataBytes;
+          // Every reading is Linux's: elsewhere the child holds no limit, and nothing is said.
+          if (reading && !message.oomScoreRaised && !this.#warnedOom) {
             this.#warnedOom = true;
             this.#log("warn", "the image decoder could not raise its OOM score, so the kernel may end the server first when memory runs out");
           }
-          if (process.platform === "linux" && !message.memoryCapped && !this.#warnedMemory) {
-            this.#warnedMemory = true;
-            this.#log("warn", "the image decoder could not hold its memory to its budget (is prlimit installed?), so a decode may run the container out of memory");
+          if (reading && !message.memoryCapped) {
+            // Under a cgroup's limit an unheld decode could take the container to it, so no job runs without one.
+            if (reading.source === "cgroup") {
+              this.#log("error", "the image decoder could not hold its memory to its job's (is prlimit installed?), so the decode was ended and the upload asked to try again");
+              end(busy());
+              return;
+            }
+            if (!this.#warnedMemory) {
+              this.#warnedMemory = true;
+              this.#log("warn", "the image decoder could not hold its memory to its job's (is prlimit installed?), so a decode may run the machine out of memory");
+            }
           }
           clearTimeout(timer);
           timer = setTimeout(() => {
@@ -387,7 +666,10 @@ export class ImageDecoder {
           settle(() => resolve(message.value));
         } else {
           if (message.failure.kind === "memory") {
-            this.#log("warn", "the image decoder ran out of the memory its job may have, which refused the image", { memoryMiB: Math.round(memoryBytes / 1048576) });
+            this.#log("warn", "the image decoder ran out of the memory its job may have, which refused the image", {
+              ...(memoryBytes === undefined ? {} : { memoryMiB: Math.round(memoryBytes / MiB) }),
+              ...(vmDataBytes === undefined ? {} : { vmDataMiB: Math.round(vmDataBytes / MiB) }),
+            });
           }
           settle(() => reject(errorOf(message.failure)));
         }

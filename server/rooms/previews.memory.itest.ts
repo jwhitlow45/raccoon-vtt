@@ -33,12 +33,14 @@ const T0 = Date.parse("2026-11-26T20:00:00.000Z");
 /**
  * What the server leaves the image decoder. An upload's decode runs in a
  * process of its own (server/assets/decoder.ts), held to what the
- * container has left beside the server less a headroom, which covers the
- * child's idle size with libvips loaded, about 117 MiB measured, among
- * others. With every room full that must still hold a decode within the
- * pixel limits' budget (shared/imagePixels.ts). A map's own encode can need
- * more: with every room full such a map is refused, and the server and its
- * rooms keep their memory.
+ * container has left beside everything else in it less a headroom, which
+ * covers the child's resident memory with libvips loaded (about 47 MiB of
+ * its own, and about 110 with the code it shares, which the kernel can
+ * reclaim), the health check and the server's growth during a decode. With
+ * every room full that must still hold a decode within the pixel limits'
+ * budget (shared/imagePixels.ts). A map's own encode can need more: with
+ * every room full such a map is refused, and the server and its rooms keep
+ * their memory.
  */
 const DECODER_MIB = DECODER.headroomBytes / MiB + DECODE_BUDGET_MIB;
 const CONTAINER_MIB = 1_536;

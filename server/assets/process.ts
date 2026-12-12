@@ -231,6 +231,29 @@ export async function processImage(srcPath: string, kind: AssetKind, tmpDir: str
   }
 }
 
+/**
+ * Whether the image's pixels can be read at all: a decode of the whole file
+ * at its smallest size, through the same copy and limits as a job's. Asked
+ * after a job failed in a decoder held to its memory (decoder.ts
+ * failureAfter), since a loader can word an allocation it could not make
+ * the same as data it could not read: libwebp's "unable to read pixels" is
+ * either. Every loader still reads all of a file's pixel data to make a
+ * small copy, so a file that failed for its data fails here too, and one
+ * read here failed for want of memory.
+ */
+export async function decodesAtAll(srcPath: string): Promise<boolean> {
+  const sharp = await loadSharp();
+  try {
+    return await withDecodeCopy(srcPath, async (copy) => {
+      const input = await checkPixels(copy);
+      await sharp(copy, input).resize({ width: 64, height: 64, fit: "inside" }).raw().toBuffer();
+      return true;
+    });
+  } catch {
+    return false;
+  }
+}
+
 /** Whether the image is transparent: a variant already made has alpha, or, with none made yet, its header says it has an alpha channel. */
 async function isTransparent(sharp: typeof SharpModule, madePaths: string[], meta: Metadata): Promise<boolean> {
   if (madePaths.length === 0) return meta.hasAlpha;
