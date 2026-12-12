@@ -147,7 +147,7 @@ test("random orders of a child's and the clock's events keep every invariant", a
       for (let step = 0; step < 6 && !expected; step++) {
         const event = pick(["ready", "ready", "done", "failed", "exit", "error", "tick", "tick", "close", "twice"] as const);
         if (event === "ready") {
-          child.say({ t: "ready", oomScoreRaised: rand() < 0.5 });
+          child.say({ t: "ready", oomScoreRaised: rand() < 0.5, memoryCapped: rand() < 0.5 });
           if (!ready) {
             ready = true;
             deadline = elapsed + JOB_MS;
@@ -156,7 +156,8 @@ test("random orders of a child's and the clock's events keep every invariant", a
           child.say({ t: "done", value: `answer ${jobIndex}` });
           expected = ready ? { kind: "value", value: `answer ${jobIndex}` } : { kind: "error" };
         } else if (event === "failed") {
-          child.say({ t: "failed", failure: { kind: "refusal", status: 422, code: "image_size" } });
+          // A decode out of its memory is refused in the same words as an image over its pixel limit.
+          child.say({ t: "failed", failure: rand() < 0.5 ? { kind: "memory" } : { kind: "refusal", status: 422, code: "image_size" } });
           expected = ready ? { kind: "refused", status: 422, code: "image_size" } : { kind: "error" };
         } else if (event === "exit") {
           child.exit(pick([0, 1, null]), pick([null, "SIGKILL"] as const));
@@ -174,7 +175,7 @@ test("random orders of a child's and the clock's events keep every invariant", a
           void decoder.close();
           expected = BUSY;
         } else {
-          child.say({ t: "ready", oomScoreRaised: true });
+          child.say({ t: "ready", oomScoreRaised: true, memoryCapped: true });
           if (!ready) {
             ready = true;
             deadline = elapsed + JOB_MS;

@@ -1,8 +1,8 @@
 import { fork } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { tmpdir, totalmem } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ApiErrorCode } from "#shared/apiErrors.ts";
@@ -20,9 +20,20 @@ import { removeFiles, variantTempPath, type ProcessedVariant } from "./process.t
  * The per-format pixel limits (shared/imagePixels.ts) keep every decode
  * the server accepts within its budget. This is the layer under them, for
  * whatever a decoder does that the limits did not foresee: on Linux the
- * child raises its own OOM score so the kernel ends it first, and the
- * server ends it at a time limit. Either way that image alone is refused,
- * and the next job has a child of its own.
+ * child holds its own memory to what the container has left beside the
+ * server (decodeMemoryBytes), so an allocation past that fails in the child
+ * and refuses the image, and the server ends it at a time limit. Either way
+ * that image alone is refused, and the next job has a child of its own.
+ *
+ * The container itself must never run out of memory because of a decode.
+ * The child raises its own OOM score, so the kernel ends it first, but that
+ * alone does not keep the server alive: libvips runs threads, and once the
+ * last thread of a killed child is exiting, the kernel no longer counts
+ * that process as a victim still freeing its memory, though the memory is
+ * not yet free. A page any other process in the container needs in that
+ * moment has the kernel choose again, and the largest process left is the
+ * server. Measured on Linux 6.8 in a 1,536 MiB container, some kills of
+ * the child ended the server too, and with it every room's socket.
  *
  * A child starts for each job and exits once it answers. Measured on
  * Linux, a child kept between jobs held the memory its largest job had
@@ -43,18 +54,37 @@ export type DecodeJob = { op: "process"; src: string; kind: AssetKind; tmpDir: s
 
 export type DecoderRequest = { job: DecodeJob };
 
-/** A refusal or an error, as it crosses from the child. */
-export type DecodeFailure = { kind: "refusal"; status: number; code: ApiErrorCode; extra?: Record<string, unknown> } | { kind: "bug"; message: string };
+/** A refusal, a decode that ran out of the memory it may have, or an error, as it crosses from the child. */
+export type DecodeFailure = { kind: "refusal"; status: number; code: ApiErrorCode; extra?: Record<string, unknown> } | { kind: "memory" } | { kind: "bug"; message: string };
 
-export type DecoderMessage = { t: "ready"; oomScoreRaised: boolean } | { t: "done"; value: unknown } | { t: "failed"; failure: DecodeFailure };
+export type DecoderMessage = { t: "ready"; oomScoreRaised: boolean; memoryCapped: boolean } | { t: "done"; value: unknown } | { t: "failed"; failure: DecodeFailure };
+
+/**
+ * What libvips and its loaders say when an allocation fails: libvips's own
+ * buffers, the WebP saver's frame and picture, a JPEG or PNG decoder's, and
+ * libwebp's encode, whose failure libvips words the same whatever its
+ * cause. The server never encodes an image past libwebp's other limits, so
+ * for it that is memory too.
+ */
+const OUT_OF_MEMORY = /out of memory|memory error|failed to allocate|unable to allocate|cannot allocate|insufficient memory|unable to encode/i;
+
+function outOfMemory(err: unknown): boolean {
+  for (let e = err, depth = 0; e instanceof Error && depth < 8; e = e.cause, depth++) {
+    if (OUT_OF_MEMORY.test(e.message)) return true;
+  }
+  return false;
+}
 
 export function failureOf(err: unknown): DecodeFailure {
+  if (outOfMemory(err)) return { kind: "memory" };
   if (err instanceof AssetError) return { kind: "refusal", status: err.status, code: err.code, ...(err.extra ? { extra: err.extra } : {}) };
   return { kind: "bug", message: err instanceof Error ? (err.stack ?? err.message) : String(err) };
 }
 
 function errorOf(failure: DecodeFailure): Error {
   if (failure.kind === "refusal") return new AssetError(failure.status, failure.code, failure.extra ? { extra: failure.extra } : {});
+  // Words that say to make the image smaller, which is what lets it through: image_size with no format or limit.
+  if (failure.kind === "memory") return new AssetError(422, "image_size");
   return new Error(`the image decoder failed: ${failure.message}`);
 }
 
@@ -71,7 +101,53 @@ export const DECODER = {
   startMs: 15_000,
   /** How long a child that answered may take to exit on its own before it is ended. */
   exitMs: 2_000,
+  /**
+   * What a job's memory leaves the rest of the container, beside the server
+   * as it is when the job starts. The job's limit counts the child's
+   * writable memory, which the kernel cannot reclaim, so this covers what
+   * else it cannot: the child's own before its job (46 MiB measured with
+   * libvips loaded), the image's health check, a Node process of about 30
+   * MiB every 30 s, the kernel's own memory for them, and about 100 MiB for
+   * the server to grow while the job runs. Code and other file pages, about
+   * 150 MiB across the processes, the kernel reclaims when it must.
+   */
+  headroomBytes: 200 * 1024 * 1024,
 } as const;
+
+/**
+ * The memory the server's container may use: its cgroup's limit, v2 or v1,
+ * or the machine's memory where none is set.
+ */
+export function memoryLimitBytes(read: (path: string) => string = (path) => readFileSync(path, "utf8")): number {
+  const machine = totalmem();
+  for (const path of ["/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes"]) {
+    let text: string;
+    try {
+      text = read(path).trim();
+    } catch {
+      continue;
+    }
+    // v2 writes "max" for no limit, and v1 a number past any machine's memory.
+    return /^\d+$/.test(text) ? Math.min(Number(text), machine) : machine;
+  }
+  return machine;
+}
+
+/**
+ * A job's memory: what the container has left beside the server's own
+ * process as it is now, less the headroom. The child holds its private
+ * writable memory to this over what it holds before its job, which is
+ * more than its resident memory can grow, so the container cannot run out
+ * because of a decode. With the server at the size measured with every
+ * room full (server/rooms/previews.memory.itest.ts), this still leaves the
+ * decode its budget (shared/imagePixels.ts).
+ */
+export function decodeMemoryBytes(limitBytes: number, serverBytes: number, headroomBytes: number = DECODER.headroomBytes): number {
+  return Math.max(0, Math.floor(limitBytes - serverBytes - headroomBytes));
+}
+
+/** The child's environment variable that carries its job's memory, in bytes. */
+export const DECODE_MEMORY_ENV = "DECODE_MEMORY_BYTES";
 
 /** The part of a ChildProcess the decoder uses, so a test can stand in for one. */
 export type DecoderChild = {
@@ -95,6 +171,8 @@ export type DecoderOptions = {
   jobMs?: number;
   startMs?: number;
   exitMs?: number;
+  /** Each job's memory in bytes, asked as the job starts: decodeMemoryBytes by default. */
+  memoryBytes?: () => number;
   log?: DecoderLog;
 };
 
@@ -115,9 +193,10 @@ const ENTRY = new URL("./decoder.child.ts", import.meta.url);
  */
 const KEPT_ENV = ["PATH", "SystemRoot", "windir"];
 
-export function decoderEnv(scratch: string, from: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+export function decoderEnv(scratch: string, from: NodeJS.ProcessEnv = process.env, memoryBytes?: number): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
   for (const name of KEPT_ENV) if (from[name] !== undefined) env[name] = from[name];
+  if (memoryBytes !== undefined) env[DECODE_MEMORY_ENV] = String(memoryBytes);
   // TMPDIR on Linux and macOS, TMP and TEMP on Windows.
   return { ...env, TMPDIR: scratch, TMP: scratch, TEMP: scratch, MALLOC_ARENA_MAX: "1" };
 }
@@ -149,13 +228,17 @@ export class ImageDecoder {
   #entryPath: string;
   #spawn: (entryPath: string, env: NodeJS.ProcessEnv) => DecoderChild;
   #log: DecoderLog;
+  #memoryBytes: () => number;
   #current: { child: DecoderChild; gone: Promise<void>; end: (err: Error) => void; working: boolean } | null = null;
   #closed = false;
   #warnedOom = false;
+  #warnedMemory = false;
   /** Children started so far. */
   started = 0;
   /** Whether the last child to start raised its OOM score, as it said when it was ready. */
   oomScoreRaised: boolean | undefined;
+  /** Whether the last child to start held its memory to its job's, as it said when it was ready. */
+  memoryCapped: boolean | undefined;
 
   constructor(opts: DecoderOptions = {}) {
     this.jobMs = opts.jobMs ?? DECODER.jobMs;
@@ -165,6 +248,7 @@ export class ImageDecoder {
     this.#entryPath = fileURLToPath(opts.entry ?? ENTRY);
     this.#spawn = opts.spawn ?? forkChild;
     this.#log = opts.log ?? consoleLog;
+    this.#memoryBytes = opts.memoryBytes ?? (() => decodeMemoryBytes(memoryLimitBytes(), process.memoryUsage().rss));
   }
 
   /** The pid of the child of the job in flight, from its start, or undefined between jobs. */
@@ -230,9 +314,10 @@ export class ImageDecoder {
 
   async #runIn(job: DecodeJob, scratch: string): Promise<unknown> {
     this.started++;
+    const memoryBytes = this.#memoryBytes();
     let child: DecoderChild;
     try {
-      child = this.#spawn(this.#entryPath, decoderEnv(scratch));
+      child = this.#spawn(this.#entryPath, decoderEnv(scratch, process.env, memoryBytes));
     } catch (err) {
       this.#log("error", "the image decoder could not be started", { err: err instanceof Error ? err.message : String(err) });
       throw busy();
@@ -278,9 +363,14 @@ export class ImageDecoder {
           if (ready) return;
           ready = true;
           this.oomScoreRaised = message.oomScoreRaised;
+          this.memoryCapped = message.memoryCapped;
           if (process.platform === "linux" && !message.oomScoreRaised && !this.#warnedOom) {
             this.#warnedOom = true;
             this.#log("warn", "the image decoder could not raise its OOM score, so the kernel may end the server first when memory runs out");
+          }
+          if (process.platform === "linux" && !message.memoryCapped && !this.#warnedMemory) {
+            this.#warnedMemory = true;
+            this.#log("warn", "the image decoder could not hold its memory to its budget (is prlimit installed?), so a decode may run the container out of memory");
           }
           clearTimeout(timer);
           timer = setTimeout(() => {
@@ -296,6 +386,9 @@ export class ImageDecoder {
         } else if (message.t === "done") {
           settle(() => resolve(message.value));
         } else {
+          if (message.failure.kind === "memory") {
+            this.#log("warn", "the image decoder ran out of the memory its job may have, which refused the image", { memoryMiB: Math.round(memoryBytes / 1048576) });
+          }
           settle(() => reject(errorOf(message.failure)));
         }
       });

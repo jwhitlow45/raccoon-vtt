@@ -7,6 +7,7 @@ import { DECODE_BUDGET_MIB } from "#shared/imagePixels.ts";
 import { clientMessageSchema, type EphEvent, type GroupFrame } from "#shared/protocol.ts";
 import { member, token } from "#shared/testutil.ts";
 import { widestEscapedId } from "#shared/storableTestutil.ts";
+import { DECODER } from "../assets/decoder.ts";
 import { MAX_HELD_BYTES, MAX_HELD_BYTES_OFF, MAX_HELD_FRAMES, MAX_ROOM_HELD_SENDS, RoomActor } from "./actor.ts";
 import { FULL_ALLOWANCE_BYTES, OFF_ALLOWANCE_BYTES, PreviewPool, SnapshotBudget } from "./budgets.ts";
 import { Connection } from "./connection.ts";
@@ -31,15 +32,15 @@ const MiB = 1024 * 1024;
 const T0 = Date.parse("2026-11-26T20:00:00.000Z");
 /**
  * What the server leaves the image decoder. An upload's decode runs in a
- * process of its own (server/assets/decoder.ts), which the kernel ends
- * first when the container runs short, so an upload's peak is that
- * process's, not the server's. It needs its idle size with libvips loaded,
- * about 117 MiB measured, and a decode within the pixel limits' budget
- * (shared/imagePixels.ts). A map's own encode can need more than this:
- * with every room full the kernel may end that decode, which refuses the
- * map and leaves the server and its rooms.
+ * process of its own (server/assets/decoder.ts), held to what the
+ * container has left beside the server less a headroom, which covers the
+ * child's idle size with libvips loaded, about 117 MiB measured, among
+ * others. With every room full that must still hold a decode within the
+ * pixel limits' budget (shared/imagePixels.ts). A map's own encode can need
+ * more: with every room full such a map is refused, and the server and its
+ * rooms keep their memory.
  */
-const DECODER_MIB = 120 + DECODE_BUDGET_MIB;
+const DECODER_MIB = DECODER.headroomBytes / MiB + DECODE_BUDGET_MIB;
 const CONTAINER_MIB = 1_536;
 /** The fewest rooms 400 sockets fill, at 64 a room (budgets.ts DEFAULT_SOCKET_CAPS). */
 const ROOMS = Math.ceil(400 / 64);

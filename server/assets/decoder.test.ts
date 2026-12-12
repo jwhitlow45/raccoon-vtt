@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { fork } from "node:child_process";
+import { EventEmitter } from "node:events";
 import { readdirSync } from "node:fs";
 import { mkdir, readdir, readFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { after, before, describe, test } from "node:test";
-import { ImageDecoder, decoderEnv, type DecoderLog } from "./decoder.ts";
+import { totalmem } from "node:os";
+import { DECODER, ImageDecoder, decodeMemoryBytes, decoderEnv, failureOf, memoryLimitBytes, type DecoderChild, type DecoderLog, type DecoderMessage, type DecoderRequest } from "./decoder.ts";
 import { AssetError } from "./errors.ts";
 import { hugeHeaderPng, solid, tempDir, writeImage } from "./testImages.ts";
 
@@ -73,11 +75,98 @@ describe("the image decoder's child", () => {
     assert.equal(decoder.started, 2);
   });
 
-  test("on Linux the child raises its own OOM score, so the kernel ends it before the server", async () => {
+  test("on Linux the child raises its own OOM score, so the kernel ends it before the server, and holds its memory to its job's", async () => {
     const decoder = new ImageDecoder();
     const src = await writeImage(dir, "size.jpg", await solid(40, 20).jpeg().withMetadata({ orientation: 6 }).toBuffer());
     assert.deepEqual(await decoder.uprightSize(src), { width: 20, height: 40 });
     assert.equal(decoder.oomScoreRaised, process.platform === "linux");
+    assert.equal(decoder.memoryCapped, process.platform === "linux");
+  });
+
+  test("on Linux a decode past its job's memory fails in the child alone, refused in words that say to make the image smaller, and the next job with more succeeds", { skip: process.platform !== "linux" }, async () => {
+    const { log, lines } = capture();
+    // Enough for the decode and the threads libvips starts for it, each of whose stacks counts whole, and short of the encode.
+    let memory = 128 * 1024 * 1024;
+    const decoder = new ImageDecoder({ log, memoryBytes: () => memory });
+    // Its map variant alone holds 192 MB as it is encoded.
+    const big = await writeImage(dir, "capped.png", await solid(8000, 8000).png({ compressionLevel: 1 }).toBuffer());
+    const job = decoder.processImage(big, "map", dir);
+    await until(() => decoder.workingPid !== undefined);
+    const limits = await readFile(`/proc/${decoder.workingPid}/limits`, "utf8");
+    const data = /^Max data size\s+(\d+)\s+(\d+)/m.exec(limits);
+    assert.ok(data && data[1] === data[2], `soft and hard data limits are one: ${limits}`);
+    assert.match(limits, /^Max core file size\s+0\s+0/m);
+    await assert.rejects(job, (err: unknown) => refusedAs(422, "image_size")(err) && (err as AssetError).extra === undefined);
+    assert.deepEqual(lines, ["warn: the image decoder ran out of the memory its job may have, which refused the image"]);
+    memory = 1024 * 1024 * 1024;
+    assert.equal((await decoder.processImage(big, "map", dir)).length, 3);
+  });
+
+  test("on Linux a child that could not raise its OOM score or hold its memory is logged once each, and its jobs still run", async () => {
+    const { log, lines } = capture();
+    const decoder = new ImageDecoder({
+      log,
+      spawn: () => {
+        // Says it is ready with neither, then answers its job and exits.
+        const child = Object.assign(new EventEmitter(), {
+          pid: 1,
+          send(request: DecoderRequest, callback: (err: Error | null) => void) {
+            queueMicrotask(() => callback(null));
+            queueMicrotask(() => child.emit("message", { t: "done", value: request.job.src } satisfies DecoderMessage));
+            queueMicrotask(() => child.emit("exit", 0, null));
+            return true;
+          },
+          kill: () => true,
+        });
+        queueMicrotask(() => child.emit("message", { t: "ready", oomScoreRaised: false, memoryCapped: false } satisfies DecoderMessage));
+        return child as unknown as DecoderChild;
+      },
+    });
+    assert.equal(await decoder.run({ op: "size", src: "a" }), "a");
+    assert.equal(await decoder.run({ op: "size", src: "b" }), "b");
+    const linux = [
+      "warn: the image decoder could not raise its OOM score, so the kernel may end the server first when memory runs out",
+      "warn: the image decoder could not hold its memory to its budget (is prlimit installed?), so a decode may run the container out of memory",
+    ];
+    assert.deepEqual(lines, process.platform === "linux" ? linux : []);
+  });
+
+  test("a job's memory is what the container has left beside the server, less the headroom, and never below nothing", () => {
+    const MiB = 1024 * 1024;
+    assert.equal(decodeMemoryBytes(1536 * MiB, 250 * MiB), (1536 - 250) * MiB - DECODER.headroomBytes);
+    assert.equal(decodeMemoryBytes(1536 * MiB, 1500 * MiB), 0);
+    assert.equal(decodeMemoryBytes(1536 * MiB, 250 * MiB, 100 * MiB), 1186 * MiB);
+  });
+
+  test("the container's limit comes from its cgroup, v2 or v1, and the machine's memory where none is set or it is larger", () => {
+    const files = (entries: Record<string, string>) => (path: string) => {
+      const text = entries[path];
+      if (text === undefined) throw Object.assign(new Error(`ENOENT: ${path}`), { code: "ENOENT" });
+      return text;
+    };
+    const machine = totalmem();
+    assert.equal(memoryLimitBytes(files({ "/sys/fs/cgroup/memory.max": "1610612736\n" })), Math.min(1610612736, machine));
+    assert.equal(memoryLimitBytes(files({ "/sys/fs/cgroup/memory.max": "max\n", "/sys/fs/cgroup/memory/memory.limit_in_bytes": "1610612736\n" })), machine);
+    assert.equal(memoryLimitBytes(files({ "/sys/fs/cgroup/memory/memory.limit_in_bytes": "1610612736\n" })), Math.min(1610612736, machine));
+    assert.equal(memoryLimitBytes(files({ "/sys/fs/cgroup/memory/memory.limit_in_bytes": "9223372036854771712\n" })), machine);
+    assert.equal(memoryLimitBytes(files({})), machine);
+    assert.equal(memoryLimitBytes(files({ "/sys/fs/cgroup/memory.max": `${machine * 4}` })), machine);
+  });
+
+  test("a decode that ran out of memory is told by what libvips says, through the refusal that wraps it", () => {
+    const wrapped = (message: string) => new AssetError(422, "bad_image", { cause: new Error(message) });
+    const messages = [
+      "vips_tracked: out of memory -- size == 512MB",
+      "webpsave: failed to allocate 108000000 bytes",
+      "webpsave: picture memory error\nwbuffer_write: write failed",
+      "webpsave: unable to encode\nwbuffer_write: write failed",
+      "VipsJpeg: Insufficient memory (case 4)",
+    ];
+    for (const message of messages) {
+      assert.deepEqual(failureOf(wrapped(message)), { kind: "memory" }, message);
+    }
+    assert.deepEqual(failureOf(wrapped("VipsJpeg: Premature end of input file")), { kind: "refusal", status: 422, code: "bad_image" });
+    assert.deepEqual(failureOf(new AssetError(422, "image_size", { extra: { format: "png", maxPixels: 7 } })), { kind: "refusal", status: 422, code: "image_size", extra: { format: "png", maxPixels: 7 } });
   });
 
   test("a refusal comes back as the same refusal, with what the client words it from", async () => {
@@ -205,13 +294,14 @@ describe("the image decoder's child", () => {
       const decoder = new ImageDecoder({ entry: STUB });
       const names = (await decoder.run({ op: "size", src: "env" })) as string[];
       assert.ok(!names.includes("DATABASE_URL") && !names.includes("NODE_OPTIONS"), names.join(" "));
-      assert.deepEqual(decoderEnv("/job", { DATABASE_URL: "x", ROOM_SECRET_KEY: "y", PATH: "/bin", TMPDIR: "/t", MALLOC_ARENA_MAX: "8" }), {
+      assert.deepEqual(decoderEnv("/job", { DATABASE_URL: "x", ROOM_SECRET_KEY: "y", PATH: "/bin", TMPDIR: "/t", MALLOC_ARENA_MAX: "8", DECODE_MEMORY_BYTES: "1" }), {
         PATH: "/bin",
         TMPDIR: "/job",
         TMP: "/job",
         TEMP: "/job",
         MALLOC_ARENA_MAX: "1",
       });
+      assert.equal(decoderEnv("/job", { PATH: "/bin" }, 123_456).DECODE_MEMORY_BYTES, "123456");
       assert.ok(names.includes("MALLOC_ARENA_MAX"), names.join(" "));
     } finally {
       delete process.env.DATABASE_URL;
@@ -239,6 +329,8 @@ describe("the image decoder's child", () => {
   });
 
   test("the child's entry ships beside this module, as the image and the desktop app copy server/ whole", async () => {
-    assert.match(await readFile(new URL("./decoder.child.ts", import.meta.url), "utf8"), /oom_score_adj/);
+    const child = await readFile(new URL("./decoder.child.ts", import.meta.url), "utf8");
+    assert.match(child, /oom_score_adj/);
+    assert.match(child, /prlimit/);
   });
 });

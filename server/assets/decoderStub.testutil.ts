@@ -31,5 +31,5 @@ process.once("message", ({ job }: DecoderRequest) => {
   else if (job.src === "refuse") answer({ t: "failed", failure: { kind: "refusal", status: 422, code: "image_size", extra: { format: "gif", maxPixels: 7 } } });
   else answer({ t: "done", value: job.src });
 });
-// Reports what a real child reports on this platform, so the decoder logs no OOM warning for a stand-in.
-send({ t: "ready", oomScoreRaised: process.platform === "linux" } satisfies DecoderMessage);
+// Reports what a real child reports on this platform, so the decoder logs no OOM or memory warning for a stand-in.
+send({ t: "ready", oomScoreRaised: process.platform === "linux", memoryCapped: process.platform === "linux" } satisfies DecoderMessage);
