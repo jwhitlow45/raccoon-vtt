@@ -201,6 +201,22 @@ describe("the image decoder's child", () => {
     assert.equal(await enough.run({ op: "size", src: "b" }), "b");
   });
 
+  test("on a machine of its own, with too little of the machine's memory available, a job is answered busy without a child too", async () => {
+    const { log, lines } = capture();
+    const spawned: FakeChild[] = [];
+    const total = 8 * 1024 * MiB;
+    const used = total - DECODER.headroomBytes - DECODER.minimumJobBytes + 1;
+    const decoder = new ImageDecoder({ log, memory: () => ({ limitBytes: total, usedBytes: used, source: "machine" }), spawn: answering({ oomScoreRaised: true, memoryCapped: true }, spawned) });
+    await assert.rejects(decoder.run({ op: "size", src: "a" }), refusedAs(503, "busy"));
+    assert.equal(spawned.length, 0);
+    assert.deepEqual(lines, [
+      "warn: no cgroup sets a memory limit for the server, so the image decoder holds its memory to what the machine has available",
+      "warn: the machine had too little memory left to start an image's decode, so the upload was asked to try again",
+    ]);
+    const enough = new ImageDecoder({ log: () => undefined, memory: () => ({ limitBytes: total, usedBytes: used - 1, source: "machine" }), spawn: answering({ oomScoreRaised: true, memoryCapped: true }, spawned) });
+    assert.equal(await enough.run({ op: "size", src: "b" }), "b");
+  });
+
   test("the child is given what the container leaves beside what the kernel could not reclaim, less the headroom", async () => {
     const seen: (string | undefined)[] = [];
     const child = answering({ oomScoreRaised: true, memoryCapped: true });
@@ -341,7 +357,7 @@ describe("the image decoder's child", () => {
     const spawned: FakeChild[] = [];
     const decoder = new ImageDecoder({
       watchMs: 5,
-      memory: () => (reads++, { limitBytes: 8 * 1024 * MiB, usedBytes: 8 * 1024 * MiB, source: "machine" }),
+      memory: () => (reads++, { limitBytes: 8 * 1024 * MiB, usedBytes: 2 * 1024 * MiB, source: "machine" }),
       spawn: answering({ oomScoreRaised: true, memoryCapped: true }, spawned, "late"),
     });
     await decoder.run({ op: "size", src: "a" });

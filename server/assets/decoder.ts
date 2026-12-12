@@ -150,9 +150,10 @@ export const DECODER = {
    */
   slotWaitMs: 30_000,
   /**
-   * The least memory a job starts with. With less the container is too
-   * full for the server's own work, and the upload is answered busy rather
-   * than refused as an image too large to read.
+   * The least memory a job starts with. With less the container, or the
+   * machine where no cgroup sets a limit, is too full for the server's own
+   * work, and the upload is answered busy rather than refused as an image
+   * too large to read.
    */
   minimumJobBytes: 64 * MiB,
 } as const;
@@ -584,8 +585,9 @@ export class ImageDecoder {
       this.#warnedNoLimit = true;
       this.#log("warn", "no cgroup sets a memory limit for the server, so the image decoder holds its memory to what the machine has available");
     }
-    if (reading?.source === "cgroup" && memoryBytes !== undefined && memoryBytes < DECODER.minimumJobBytes) {
-      this.#log("warn", "the container had too little memory left to start an image's decode, so the upload was asked to try again", memoryLog(reading));
+    if (reading && memoryBytes !== undefined && memoryBytes < DECODER.minimumJobBytes) {
+      const short = reading.source === "cgroup" ? "the container" : "the machine";
+      this.#log("warn", `${short} had too little memory left to start an image's decode, so the upload was asked to try again`, memoryLog(reading));
       throw busy();
     }
     let child: DecoderChild;
