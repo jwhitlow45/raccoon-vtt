@@ -20,6 +20,8 @@ import { withPitsCounted } from "#shared/rules/pitCount.ts";
 import { splitCheck } from "#shared/rules/walls.ts";
 import { cutText, unstorableAt } from "#shared/storable.ts";
 import { animatedMapsOn, roomSoundOn } from "../config.ts";
+import { MemoryRefusal, refusedForLoad } from "../assets/decoder.ts";
+import { printable } from "../printable.ts";
 import { AssetError, isAssetError } from "../assets/errors.ts";
 import { KINDS, isAssetKind, type AssetKind } from "../assets/kinds.ts";
 import type { AssetService } from "../assets/service.ts";
@@ -642,21 +644,30 @@ export function manifestGeometry(value: unknown): VideoGeometry | undefined {
  * than its reservation and no longer fit (quota.ts commitReservation):
  * skipping that image would make a room whose scenes lost their art.
  *
- * So does an image the decoder had too little memory for: `image_size`
- * with no format or limit (decoder.ts errorOf), where one past its
- * format's limits names them and is skipped. How much memory a decode
- * gets follows what else the server holds at the time, so the image is
- * no fault of its own, and the import is answered busy, to be run again
- * when the server is quieter, rather than make a room without that art.
+ * So does an image the decoder had too little memory for, when a quieter
+ * server would give it more (decoder.ts refusedForLoad): how much memory a
+ * decode gets follows what else the server holds at the time, so the
+ * import is answered busy, to be run again when the server is quieter,
+ * rather than make a room without that art. One refused with as much as a
+ * server at rest gives would be refused at any load, so it is skipped, as
+ * one past its format's limits is, and the room can still be restored. A
+ * busy answer, such as a decode slot that stayed taken, stops the import
+ * the same way (ImportBusy), naming the image for the command line.
  */
 async function skippingRefusals<T extends ImportedAsset>(deps: ImportDeps, roomId: string, name: string, run: () => Promise<T | null>): Promise<T | null> {
   try {
     return await run();
   } catch (err) {
     if (isAssetError(err) && err.code === "quota_exceeded") throw err;
-    if (isAssetError(err) && err.code === "image_size" && err.extra === undefined) {
-      deps.log.warn({ roomId, entry: name }, "import stopped: the server had too little memory to read an image");
-      throw new AssetError(503, "busy", { retryAfter: 10, cause: err });
+    if (refusedForLoad(err)) {
+      deps.log.warn({ roomId, entry: name }, "import stopped: the server had too little memory free to read an image");
+      throw new ImportBusy(name, err);
+    }
+    if (isAssetError(err) && err.status === 503) throw new ImportBusy(name, err);
+    if (err instanceof MemoryRefusal) {
+      const memory = err.job ? { memoryMiB: Math.round(err.job.memoryBytes / 2 ** 20) } : {};
+      deps.log.warn({ roomId, entry: name, ...memory }, "import skipped an image that needs more memory than the server gives a decode at rest");
+      return null;
     }
     if (err instanceof Error && "status" in err && typeof (err as { status: unknown }).status === "number" && (err as { status: number }).status < 500) {
       deps.log.warn({ roomId, entry: name, err: err.message }, "import skipped an image");
@@ -664,6 +675,25 @@ async function skippingRefusals<T extends ImportedAsset>(deps: ImportDeps, roomI
     }
     throw err;
   }
+}
+
+/**
+ * An import stopped at an image, answered busy so it is run again when the
+ * server is quieter. `entry` is the image's name in the zip, untrusted
+ * text, which only the command line shows (importStoppedText), made
+ * printable. The site's answer is `busy` alone.
+ */
+export class ImportBusy extends AssetError {
+  readonly entry: string;
+  constructor(entry: string, cause: unknown) {
+    super(503, "busy", { retryAfter: (isAssetError(cause) ? cause.retryAfter : undefined) ?? 10, cause });
+    this.entry = entry;
+  }
+}
+
+/** What the command line says when an import stops at an image (scripts/admin.ts), the image's name made printable. */
+export function importStoppedText(err: ImportBusy): string {
+  return `Import stopped at ${printable(JSON.stringify(err.entry))}: the server is short of memory, or was reading another image for too long. Run the import again when the server is quieter.`;
 }
 
 /**

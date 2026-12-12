@@ -15,7 +15,7 @@ import type { FreeWall, RoomState } from "#shared/model.ts";
 import { apply, AT, room, scene, token, trap } from "#shared/testutil.ts";
 import { sightPieces, tooManySightPieces } from "#shared/visionLimits.ts";
 import { MANIFEST_VERSION, type ExportManifest, type ManifestAsset } from "./exportRoom.ts";
-import { assertLinesNotAhead, assertWithinLimits, entryToFile, IMPORT_LIMITS, InflatedCounter, inflatedLimit, manifestGeometry, silenced, soundsLeftOut } from "./importRoom.ts";
+import { assertLinesNotAhead, assertWithinLimits, entryToFile, IMPORT_LIMITS, ImportBusy, importStoppedText, InflatedCounter, inflatedLimit, manifestGeometry, silenced, soundsLeftOut } from "./importRoom.ts";
 import { MEMORY_CAP } from "./memorySize.ts";
 import { lastLineSeq } from "./remap.ts";
 import { numberingAdjust, projectionNumbering, SizeGuard } from "./sizeGuard.ts";
@@ -320,5 +320,16 @@ describe("a backup's video geometry before its entry is read (docs/design/design
     for (const bad of [null, [], "turn 90", { turn: 45 }, { turn: 0 }, { turn: "90" }, { mirror: false }, { mirror: 1 }, { displayWidthPx: 0 }, { displayWidthPx: 255 }, { displayWidthPx: 4097 }, { displayWidthPx: 853.5 }, { turn: 90, note: "x" }]) {
       assert.equal(manifestGeometry(bad), undefined, JSON.stringify(bad));
     }
+  });
+});
+
+describe("an import stopped at an image", () => {
+  test("is busy to the site, and names the image on the command line in printable text, since the name comes from the file: JSON escapes a control character, and a bidi control is escaped after", () => {
+    const stopped = new ImportBusy("assets/map\u0007\u202e.png", null);
+    assert.deepEqual([stopped.status, stopped.code, stopped.retryAfter, stopped.extra], [503, "busy", 10, undefined]);
+    assert.equal(
+      importStoppedText(stopped),
+      'Import stopped at "assets/map\\u0007\\u{202e}.png": the server is short of memory, or was reading another image for too long. Run the import again when the server is quieter.',
+    );
   });
 });

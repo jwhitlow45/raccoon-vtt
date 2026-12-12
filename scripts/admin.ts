@@ -16,7 +16,7 @@ import { listRoomsForAdmin } from "../server/http/admin.ts";
 import { printable } from "../server/printable.ts";
 import { applySchema, closePool, getPool } from "../server/db.ts";
 import { DirectGateway, RoomNotFoundError } from "../server/rooms/gateway.ts";
-import { importRoom } from "../server/rooms/importRoom.ts";
+import { ImportBusy, importRoom, importStoppedText } from "../server/rooms/importRoom.ts";
 import { playerLink } from "../shared/playerLink.ts";
 
 /**
@@ -310,6 +310,9 @@ try {
   } else if (err instanceof HttpError) {
     // The detail can quote the file being imported, which nobody vetted.
     console.error(`Import refused: ${err.code}${err.extra ? ` ${printable(JSON.stringify(err.extra))}` : ""}`);
+    process.exitCode = 2;
+  } else if (err instanceof ImportBusy) {
+    console.error(importStoppedText(err));
     process.exitCode = 2;
   } else if (err instanceof AssetError && err.code === "busy") {
     console.error("Import stopped: the server is short of memory, or was reading another image for too long. Run the import again when the server is quieter.");
