@@ -41,7 +41,10 @@ docker compose -f docker-compose.server.yml exec raccoon rm /data/assets/import/
 
 The import makes a new room with a new ID, a new player password and a new
 DM link, and prints them with the player link. It uses a temporary folder of
-its own, so it is safe to run while the site is in use.
+its own, and it decodes its images one at a time with the site's own
+uploads, never beside one, so it is safe to run while the site is in use.
+While the site decodes an upload, the import waits for it, and if it waits
+too long it stops and says the server is busy: run it again.
 
 ## Admin page
 

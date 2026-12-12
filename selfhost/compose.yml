@@ -158,13 +158,16 @@ services:
           # processing runs one job at a time and argon2 two hashes at a
           # time, so more than this would sit idle.
           cpus: "1.5"
-          # The server itself held about 215 MiB when measured. Each image is
-          # decoded in a process of its own, which holds its memory to what
-          # this limit leaves beside the server, less 200 MiB
-          # (server/assets/decoder.ts), and an image that would need more
-          # is refused. The largest maps measured needed up to about 1,070
-          # MiB of that, so this limit takes every drawn or painted map. The
-          # rest is room state (at most 8 MiB per loaded room) and sockets.
+          # Each image is decoded in a process of its own, which holds its
+          # memory to what this limit leaves beside everything else in the
+          # container, less 200 MiB (server/assets/decoder.ts), and an image
+          # that would need more is refused. With 13 rooms loaded and three
+          # players in each, that left a decode about 1,110 MiB, and the
+          # largest drawn or painted map measured needs about 850, so this
+          # limit takes every such map. While a decode runs, the server ends
+          # it and asks the upload again if the container comes within 64 MiB
+          # of this limit. The rest is room state (at most 8 MiB per loaded
+          # room) and sockets.
           memory: 1536m
           # About 16 in use at rest: the init shim, Node's threads and the
           # libuv pool. The cap stops a runaway, nothing more.

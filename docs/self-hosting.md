@@ -142,9 +142,9 @@ Then open `.env` in an editor and fill in:
   106 MiB the pool no longer holds the 50 DM shares and 78 others that
   sizing counts on. Raise it only if the container's memory limit has room
   for it beside the loaded rooms and an image upload. The image decoder
-  takes what the limit leaves beside the server, less 200 MiB, and the
-  largest maps need up to about 1,070 MiB of that, so a larger pool leaves
-  less for them.
+  takes what the limit leaves beside everything else in the container,
+  less 200 MiB, and the largest maps need about 850 MiB of that, so a
+  larger pool leaves less for them.
 
 To get the Turnstile keys, open the Cloudflare dashboard, then Turnstile,
 then Add widget:
@@ -784,13 +784,19 @@ newest first.
 
 - **Map memory**: no setting or format change, and the memory limit in the
   compose files is as before. The image decoder now holds its own memory
-  to what the container's limit leaves beside the server, and an image
-  that would need more is refused with words that say to save it smaller.
-  It sets that limit with `prlimit` from util-linux, which the image has. A
-  server run from source without it logs a warning once and decodes as
-  before. A map with transparency is now kept at up to 37.7 megapixels,
-  such as 6,144 by 6,144, within the 8,192 pixels a side every map is kept
-  at. Maps already uploaded keep the copies they have.
+  to what the container's limit leaves beside everything else in it, and
+  an image that would need more is refused with words that say to save it
+  smaller. While a decode runs, the server ends it and asks the upload
+  again if the container comes near its limit, and two decodes never run
+  at once in one container, so `admin.ts import` stays safe beside the
+  site. The decoder sets its limit with `prlimit` from util-linux, which
+  the image has. A server run from source in a container with a memory
+  limit needs it too, or it decodes nothing and logs why each time. One on
+  a machine with no memory limit logs that once and decodes as before. A
+  map with transparency is now kept at up to 37.7 megapixels, such as 6,144
+  by 6,144, within the 8,192 pixels a side every map is kept at, and the
+  app draws a WebP map with transparency down to that before it uploads it.
+  Maps already uploaded keep the copies they have.
 
 **v0.6.4**
 
