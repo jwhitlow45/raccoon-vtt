@@ -792,7 +792,9 @@ newest first.
   site. The decoder sets its limit with `prlimit` from util-linux, which
   the image has. A server run from source in a container with a memory
   limit needs it too, or it decodes nothing and logs why each time. One on
-  a machine with no memory limit logs that once and decodes as before. A
+  a machine with no memory limit logs that once, holds each decode to the
+  memory the machine has available, and answers an upload busy when too
+  little is. A
   map with transparency is now kept at up to 37.7 megapixels, such as 6,144
   by 6,144, within the 8,192 pixels a side every map is kept at, and the
   app draws a WebP map with transparency down to that before it uploads it.

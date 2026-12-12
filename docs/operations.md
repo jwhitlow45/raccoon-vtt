@@ -44,7 +44,10 @@ DM link, and prints them with the player link. It uses a temporary folder of
 its own, and it decodes its images one at a time with the site's own
 uploads, never beside one, so it is safe to run while the site is in use.
 While the site decodes an upload, the import waits for it, and if it waits
-too long it stops and says the server is busy: run it again.
+too long it stops and says the server is busy: run it again. It stops the
+same way, making no room, when the server has too little memory free to
+read one of its images at the time, rather than restore the room without
+that image.
 
 ## Admin page
 
