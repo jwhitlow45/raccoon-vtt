@@ -45,7 +45,8 @@
 # e2e files. Every desktop check and the app's own unit tests are a gate,
 # on Windows as everywhere (D-261211-010).
 # On Windows the server's integration suite only reports: it has passed
-# whole there in only a few runs so far (D-261114-034, D-261211-011).
+# whole there in each of the 6 runs from December 12, 2026 on, too few yet
+# to gate on (D-261114-034, D-261211-011, D-261211-157).
 #
 # Each job holds only what it needs. The plan, checks and build jobs only
 # read, and no step that runs pnpm or a package script holds a token:
@@ -366,8 +367,8 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' && matrix.part == 'unit' && runner.os != 'Linux' }}
         run: node --test "desktop/**/*.test.ts"
       # The server's integration tests only report on Windows: they have
-      # passed whole there in only a few runs so far (D-261114-034,
-      # D-261211-011).
+      # passed whole there in each of the 6 runs from December 12, 2026 on,
+      # too few yet to gate on (D-261114-034, D-261211-011, D-261211-157).
       - name: Integration tests on a throwaway cluster
         if: ${{ !cancelled() && steps.install.outcome == 'success' && matrix.part == 'integration' }}
         continue-on-error: ${{ runner.os == 'Windows' }}
