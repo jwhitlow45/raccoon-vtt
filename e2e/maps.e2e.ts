@@ -72,6 +72,7 @@ const run = {
   stampId: "",
   hiddenStampId: "",
   copyId: "",
+  dmLink: "",
 };
 
 /** Flagstones drawn here in one tint, so no art is downloaded and the two phases look different. */
@@ -227,6 +228,7 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
     const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
     assert.ok(match, `DM link looks wrong: ${link}`);
     run.roomId = match[1]!.replace("-", "");
+    run.dmLink = link;
     await dm.getByLabel("I saved my DM link").check();
     await dm.getByRole("button", { name: "Continue to the room" }).click();
     await waitFor("the DM's snapshot", () => dmSocket.state);
@@ -1453,6 +1455,60 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
       ]);
     } finally {
       dm.off("request", onRequest);
+    }
+  });
+
+  test("encmem-1. a WebP map with transparency past what the server keeps is drawn down to it before it uploads, and an opaque one goes up as it is", async () => {
+    // 6,200 by 6,200 is past the 37.7 megapixels the server keeps a transparent map at, so the picker draws it at 6,144 by 6,144.
+    const transparent = path.join(work, "Cut-out map.webp");
+    await sharp({ create: { width: 6200, height: 6200, channels: 4, background: { r: 60, g: 90, b: 70, alpha: 0.5 } } }).webp().toFile(transparent);
+    const opaque = path.join(work, "Opaque map.webp");
+    await sharp({ create: { width: 6200, height: 6200, channels: 3, background: { r: 60, g: 90, b: 70 } } }).webp().toFile(opaque);
+    // A DM session of its own: the run's DM session has spent the 30 uploads an hour a session may make.
+    const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    // The size of each map the page sends, read from the upload's own Blob, since Chrome gives the test no request body this large.
+    await context.addInitScript(() => {
+      type Init = { method?: string; body?: unknown };
+      const page = globalThis as unknown as { fetch(input: unknown, init?: Init): Promise<unknown>; createImageBitmap(blob: Blob): Promise<{ width: number; height: number }>; mapUploads: Array<Promise<[number, number]>> };
+      page.mapUploads = [];
+      const send = page.fetch.bind(globalThis);
+      page.fetch = (input: unknown, init?: Init) => {
+        if (init?.method === "PUT" && /\/assets\?kind=map/.test(String(input)) && init.body instanceof Blob) page.mapUploads.push(page.createImageBitmap(init.body).then((b) => [b.width, b.height]));
+        return send(input, init);
+      };
+    });
+    const watch = new ConsoleWatch("encmem-1 DM");
+    // Signing in by the DM link first asks who this is, which the server answers with these two.
+    watch.allow = [/status of 403 .*\/api\/rooms\/[0-9A-Z]{8}\/me\)$/, /status of 409 .*\/api\/rooms\/[0-9A-Z]{8}\/dm\)$/];
+    try {
+      const page = await context.newPage();
+      watch.attach(page);
+      await page.goto(run.dmLink);
+      await page.getByRole("button", { name: /Dana the DM/ }).click();
+      await page.getByRole("status", { name: "Connected" }).first().waitFor();
+      const sizes: Array<[number | undefined, number | undefined]> = [];
+      for (const file of [transparent, opaque]) {
+        const known = new Set(Object.keys(dmSocket.state?.scenes ?? {}));
+        await openSideTab(page, "Scenes");
+        await page.getByRole("radio", { name: "Map image", exact: true }).click();
+        await page.getByRole("button", { name: "Choose a map image" }).setInputFiles(file);
+        await page.getByRole("button", { name: "Upload and create" }).click();
+        const scene = await waitFor(`the new map scene from ${path.basename(file)}`, () => Object.values(dmSocket.state?.scenes ?? {}).find((s) => s?.map && !known.has(s.id)), 120_000);
+        sizes.push([scene.map?.widthPx, scene.map?.heightPx]);
+      }
+      const sent = await page.evaluate(() => Promise.all((globalThis as unknown as { mapUploads: Array<Promise<[number, number]>> }).mapUploads));
+      assert.deepEqual(sent, [
+        [6144, 6144],
+        [6200, 6200],
+      ]);
+      assert.deepEqual(sizes, [
+        [6144, 6144],
+        [6200, 6200],
+      ]);
+      assert.deepEqual(watch.errors, [], "the DM page logged errors");
+      assert.deepEqual(watch.warnings, [], "the DM page logged warnings");
+    } finally {
+      await context.close();
     }
   });
 

@@ -1,7 +1,7 @@
 import { HEADER_BYTES, isAvif, readImageHeader } from "#shared/imageHeader.ts";
 import { api, ApiError, type AssetRow } from "../../lib/api.ts";
 import { AVIF_NOT_CONVERTED_MESSAGE, imageSizeMessage } from "../images/errors.ts";
-import { canRedrawMap, encodeRedrawn, fitWithin, keepsReencoded, mayHaveAlpha, redrawsForPixels, reencodesPastedMap } from "../images/sizing.ts";
+import { canRedrawMap, encodeRedrawn, fitWithin, keepsReencoded, mayHaveAlpha, redrawsForPixels, redrawsForTransparency, reencodesPastedMap, transparentMapSize } from "../images/sizing.ts";
 import { MAX_MAP_SIDE, MAX_MAP_UPLOAD_BYTES, RESIZE_QUALITY, thisDevice } from "../uvtt/limits.ts";
 import type { MapAsset } from "./create.ts";
 
@@ -61,18 +61,21 @@ function encodeCanvas(canvas: HTMLCanvasElement, type: string): Promise<Blob | n
  * full size if that is smaller: every AVIF, which the server does not
  * read, and a map the server would refuse for its pixels in its format,
  * such as a large progressive JPEG or interlaced PNG (shared/imagePixels.ts,
- * redrawsForPixels). It is a WebP where the browser can encode one, and on
- * Safari a PNG when it may have transparency and fits the upload limit,
- * else a JPEG (encodeRedrawn). Any other map the browser cannot decode or
- * fit goes up as it is, and the server's answer says what to do. An AVIF
- * this device cannot draw again is refused here instead, as the server
- * would refuse it.
+ * redrawsForPixels). A WebP with transparency past the pixels the server
+ * keeps such a map at is drawn down to them (redrawsForTransparency). It is
+ * a WebP where the browser can encode one, and on Safari a PNG when it may
+ * have transparency and fits the upload limit, else a JPEG
+ * (encodeRedrawn). Any other map the browser cannot decode or fit goes up
+ * as it is, and the server's answer says what to do. An AVIF this device
+ * cannot draw again is refused here instead, as the server would refuse
+ * it.
  */
 export async function fitPixels(file: Blob): Promise<Blob> {
   const head = new Uint8Array(await file.slice(0, HEADER_BYTES).arrayBuffer());
   const avif = isAvif(head);
   const header = avif ? null : readImageHeader(head);
-  if (!avif && !redrawsForPixels(header, thisDevice())) return file;
+  const transparent = !avif && redrawsForTransparency(header, thisDevice());
+  if (!avif && !transparent && !redrawsForPixels(header, thisDevice())) return file;
   const keep = (): Blob => {
     if (avif) throw new AvifNotConverted();
     return file;
@@ -85,7 +88,7 @@ export async function fitPixels(file: Blob): Promise<Blob> {
   }
   try {
     if (avif && !canRedrawMap(bitmap.width, bitmap.height, thisDevice())) return keep();
-    const size = fitWithin(bitmap.width, bitmap.height, MAX_MAP_SIDE) ?? { width: bitmap.width, height: bitmap.height };
+    const size = transparent ? transparentMapSize(bitmap.width, bitmap.height) : (fitWithin(bitmap.width, bitmap.height, MAX_MAP_SIDE) ?? { width: bitmap.width, height: bitmap.height });
     const canvas = document.createElement("canvas");
     canvas.width = size.width;
     canvas.height = size.height;

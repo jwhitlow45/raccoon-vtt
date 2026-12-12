@@ -1,3 +1,4 @@
+import { TRANSPARENT_MAP_PIXELS } from "#shared/imagePixels.ts";
 import { LIMITS, MODEL_LIMITS, SOUND_LIMITS, VIDEO_LIMITS } from "#shared/limits.ts";
 import type { SoundFacts, VideoFacts } from "#shared/model.ts";
 import type { AssetCredit } from "#shared/protocol.ts";
@@ -84,7 +85,7 @@ export const KINDS: Record<AssetKind, KindSpec> = {
     maxUploadBytes: 32 * MiB,
     deadlineMs: 180_000,
     variants: [
-      { name: "full", maxSide: 8192, transparent: { maxPixels: 6144 * 6144, effort: 3 } },
+      { name: "full", maxSide: 8192, transparent: { maxPixels: TRANSPARENT_MAP_PIXELS, effort: 3 } },
       { name: "mobile", maxSide: 4096 },
       { name: "thumb", maxSide: 512 },
     ],

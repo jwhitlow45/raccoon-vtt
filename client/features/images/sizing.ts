@@ -1,4 +1,4 @@
-import { pixelsFit, type ImageHeader } from "#shared/imagePixels.ts";
+import { pixelsFit, TRANSPARENT_MAP_PIXELS, type ImageHeader } from "#shared/imagePixels.ts";
 import { MAX_MAP_SIDE, MAX_SOURCE_PIXELS, MAX_SOURCE_SIDE, PHONE_CANVAS_PIXELS, type Device } from "../uvtt/limits.ts";
 
 /**
@@ -92,6 +92,44 @@ export function canRedrawMap(width: number, height: number, device: Device): boo
  */
 export function redrawsForPixels(header: ImageHeader | null, device: Device): boolean {
   return header !== null && !pixelsFit(header) && canRedrawMap(header.width, header.height, device);
+}
+
+/**
+ * Whether a map is drawn down before it uploads to the most pixels the
+ * server keeps a map with transparency at (TRANSPARENT_MAP_PIXELS): a WebP
+ * whose header says it has alpha, past those pixels. The server keeps no
+ * more of such a map, and a WebP's decoder holds the whole picture and
+ * more while it reads one: measured on Linux, the server's job for a 100
+ * megapixel WebP map with soft-edged transparency needed about 1,070 MiB by
+ * the measure its decoder's memory limit counts, and about 850 for the
+ * same map drawn down here first, which a busy server still has. A PNG or
+ * GIF is read in strips or held to fewer pixels, and goes up as it is. A
+ * map this device cannot draw goes up as it is too.
+ */
+export function redrawsForTransparency(header: ImageHeader | null, device: Device): boolean {
+  return (
+    header !== null &&
+    header.format === "webp" &&
+    header.channels === 4 &&
+    header.width * header.height > TRANSPARENT_MAP_PIXELS &&
+    canRedrawMap(header.width, header.height, device)
+  );
+}
+
+/**
+ * The size a map drawn down for its transparency is drawn at: within the
+ * pixels the server keeps such a map at, and within its 8,192 px a side,
+ * shaped as the server shapes it (server/assets/process.ts
+ * transparentRecipe), with both sides rounded down, so the server keeps
+ * the upload at the size it arrives and draws nothing again.
+ */
+export function transparentMapSize(width: number, height: number): { width: number; height: number } {
+  const long = Math.max(width, height);
+  const short = Math.min(width, height);
+  if (width * height <= TRANSPARENT_MAP_PIXELS && long <= MAX_MAP_SIDE) return { width, height };
+  const side = Math.min(MAX_MAP_SIDE, Math.floor(Math.sqrt((TRANSPARENT_MAP_PIXELS * long) / short)));
+  const other = Math.max(1, Math.floor((short * side) / long));
+  return width >= height ? { width: side, height: other } : { width: other, height: side };
 }
 
 /**

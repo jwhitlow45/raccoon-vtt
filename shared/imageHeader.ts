@@ -54,14 +54,20 @@ function png(b: Uint8Array): ImageHeader | null {
   return { format: "png", width: u32be(b, 16), height: u32be(b, 20), progressive: b[28] === 1, ...(channels === undefined ? {} : { channels }), bits: b[24] === 16 ? 16 : 8 };
 }
 
+/**
+ * A WebP's size, and its channels: a lossy picture alone has none of
+ * alpha, a lossless one says whether it uses alpha, and an extended one
+ * carries a flag that its encoder sets when the picture has an alpha
+ * channel (bit 4 of its flags).
+ */
 function webp(b: Uint8Array): ImageHeader | null {
   if (b.length < 30 || !ascii(b, 0, "RIFF") || !ascii(b, 8, "WEBP")) return null;
-  if (ascii(b, 12, "VP8 ")) return { format: "webp", width: u16le(b, 26) & 0x3fff, height: u16le(b, 28) & 0x3fff };
+  if (ascii(b, 12, "VP8 ")) return { format: "webp", width: u16le(b, 26) & 0x3fff, height: u16le(b, 28) & 0x3fff, channels: 3 };
   if (ascii(b, 12, "VP8L")) {
-    const bits = b[21]! | (b[22]! << 8) | (b[23]! << 16) | (b[24]! << 24);
-    return { format: "webp", width: (bits & 0x3fff) + 1, height: ((bits >>> 14) & 0x3fff) + 1 };
+    const bits = (b[21]! | (b[22]! << 8) | (b[23]! << 16) | (b[24]! << 24)) >>> 0;
+    return { format: "webp", width: (bits & 0x3fff) + 1, height: ((bits >>> 14) & 0x3fff) + 1, channels: (bits >>> 28) & 1 ? 4 : 3 };
   }
-  if (ascii(b, 12, "VP8X")) return { format: "webp", width: u24le(b, 24) + 1, height: u24le(b, 27) + 1 };
+  if (ascii(b, 12, "VP8X")) return { format: "webp", width: u24le(b, 24) + 1, height: u24le(b, 27) + 1, channels: b[20]! & 0x10 ? 4 : 3 };
   return null;
 }
 

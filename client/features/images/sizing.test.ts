@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
 import { api } from "../../lib/api.ts";
 import { imageErrorMessage, isQuotaError } from "./errors.ts";
-import { PIXEL_LIMITS } from "#shared/imagePixels.ts";
+import { PIXEL_LIMITS, TRANSPARENT_MAP_PIXELS } from "#shared/imagePixels.ts";
 import {
   PASTED_MAP_REENCODE_BYTES,
   TOKEN_UPLOAD_MAX_PX,
@@ -12,8 +12,10 @@ import {
   keepsReencoded,
   outputType,
   redrawsForPixels,
+  redrawsForTransparency,
   reencodesPastedMap,
   smaller,
+  transparentMapSize,
 } from "./sizing.ts";
 import { isThumbnailUrl } from "#shared/searchThumbnails.ts";
 import { checkImageFile, checkImageUrl, PickError } from "./upload.ts";
@@ -93,6 +95,36 @@ describe("a map the server would refuse for its pixels", () => {
     const deep = { format: "png", width: 6000, height: 5000, progressive: true, channels: 4, bits: 16 } as const;
     assert.equal(redrawsForPixels(deep, "computer"), true);
     assert.equal(redrawsForPixels(deep, "phone"), false);
+  });
+});
+
+describe("a WebP map with transparency past what the server keeps", () => {
+  test("is drawn down when its header says it has alpha and it has more pixels than the server keeps such a map at, and only then", () => {
+    const webp = { format: "webp", width: 10_000, height: 10_000, channels: 4 } as const;
+    assert.equal(redrawsForTransparency(webp, "computer"), true);
+    assert.equal(redrawsForTransparency({ ...webp, channels: 3 }, "computer"), false, "an opaque WebP keeps its pixels");
+    assert.equal(redrawsForTransparency({ ...webp, format: "png", progressive: false, bits: 8 }, "computer"), false, "a PNG is read in strips");
+    assert.equal(redrawsForTransparency({ ...webp, width: 6144, height: 6144 }, "computer"), false);
+    assert.equal(redrawsForTransparency({ ...webp, width: 6145, height: 6144 }, "computer"), true);
+    assert.equal(redrawsForTransparency(webp, "phone"), false, "a phone cannot draw it, so it goes up as it is");
+    assert.equal(redrawsForTransparency(null, "computer"), false);
+  });
+
+  test("is drawn at the size the server would keep it at, which the server then keeps as it arrives", () => {
+    assert.deepEqual(transparentMapSize(10_000, 10_000), { width: 6144, height: 6144 });
+    assert.deepEqual(transparentMapSize(9600, 5400), { width: 8192, height: 4608 });
+    assert.deepEqual(transparentMapSize(5400, 9600), { width: 4608, height: 8192 });
+    assert.deepEqual(transparentMapSize(6000, 6000), { width: 6000, height: 6000 });
+    for (const [w, h] of [[10_000, 10_000], [9600, 5400], [12_000, 1000], [7001, 6999], [16_383, 6103], [8000, 8000], [6281, 6144]] as const) {
+      const size = transparentMapSize(w, h);
+      const long = Math.max(size.width, size.height);
+      assert.ok(size.width * size.height <= TRANSPARENT_MAP_PIXELS && long <= 8192, `${w}x${h}: ${JSON.stringify(size)}`);
+      // The server's own box for it (server/assets/process.ts transparentRecipe) holds it, so nothing is drawn again there.
+      const box = Math.min(8192, Math.floor(Math.sqrt((TRANSPARENT_MAP_PIXELS * long) / Math.min(size.width, size.height))));
+      assert.ok(long <= box, `${w}x${h}: ${long} over the server's ${box}`);
+      // Its shape kept to within the pixel each side is rounded down by.
+      assert.ok(Math.abs(Math.min(size.width, size.height) - (Math.min(w, h) * long) / Math.max(w, h)) < 1, `${w}x${h} keeps its shape`);
+    }
   });
 });
 

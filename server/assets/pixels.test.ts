@@ -312,6 +312,7 @@ describe("the client's header reader (shared/imageHeader.ts) against the server'
     ["lossy WebP", "webp", () => solid(48, 32).webp().toBuffer()],
     ["lossless WebP", "webp", () => solid(48, 32).webp({ lossless: true }).toBuffer()],
     ["WebP with alpha", "webp", () => rgba().webp().toBuffer()],
+    ["lossless WebP with alpha", "webp", () => rgba().webp({ lossless: true }).toBuffer()],
     ["animated WebP", "webp", () => twoFrames().webp().toBuffer()],
     ["GIF", "gif", () => solid(48, 32).gif().toBuffer()],
     ["animated GIF", "gif", () => twoFrames().gif().toBuffer()],
@@ -327,6 +328,8 @@ describe("the client's header reader (shared/imageHeader.ts) against the server'
       assert.ok(pixelLimit(client) <= pixelLimit(server), `${pixelLimit(client)} over ${pixelLimit(server)}`);
       // The client is stricter only where the bytes it reads end before a fact. Every sample's facts lie within them.
       assert.equal(pixelLimit(client), pixelLimit(server));
+      // A WebP's alpha decides whether a map's picker draws it down first (client/features/images/sizing.ts redrawsForTransparency).
+      if (client.format === "webp") assert.equal(client.channels, server.channels);
     });
   }
 });

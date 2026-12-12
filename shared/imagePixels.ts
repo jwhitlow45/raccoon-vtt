@@ -17,14 +17,17 @@
  * small outputs leave the decode alone. A map's largest variant adds a
  * share for that output, which its WebP encode holds whole, and the
  * encoder's working memory grows with fine detail and with how the alpha
- * varies. At 8192 by 8192 an opaque map took 330 to 1,370 MiB, and one
- * with transparency, whose alpha is encoded as an image of its own, 930 to
- * about 2,900. So a transparent map's variant is held to 6144 by 6144
- * pixels' worth and encoded at effort 3 (server/assets/kinds.ts), where a
- * whole job for every drawn or painted map measured took at most about 830
- * MiB, and up to about 1,070 by the measure the decoder's memory limit
- * counts. An image its EXIF turns, or whose decoder holds it whole, is made
- * upright at that size in a step of its own before the encode
+ * varies. At 8192 by 8192 an opaque map took 330 to 1,370 MiB, and a
+ * whole job for a photograph with film grain or fine texture 400 to 730.
+ * One with transparency, whose alpha is encoded as an image of its own,
+ * took 930 to about 2,900. So a transparent map's variant is held to 6144 by 6144 pixels' worth and
+ * encoded at effort 3 (server/assets/kinds.ts), where a whole job for
+ * every drawn or painted map measured took at most about 830 MiB, and up
+ * to about 850 by the measure the decoder's memory limit counts once a
+ * map's picker draws a WebP with transparency down to that size first
+ * (TRANSPARENT_MAP_PIXELS), against about 1,070 for a 100 megapixel one
+ * sent as it is. An image its EXIF turns, or whose decoder holds it whole,
+ * is made upright at that size in a step of its own before the encode
  * (server/assets/process.ts), which held at most about 630 MiB. The decode
  * reads a copy of the image that holds only its pixels, colours and
  * orientation (server/assets/decodeCopy.ts), so other metadata costs it
@@ -35,8 +38,9 @@
  * WebP's canvas, and a GIF's screen grown to its first frame, each of
  * which its decoder is held to. Under the limits, each decode runs in a
  * process of its own, which holds its memory to what the container has
- * left beside the server, so an image that needs more is refused and the
- * container never runs out of memory (server/assets/decoder.ts). The
+ * left beside everything else in it, so an image that needs more is
+ * refused and the container never runs out of memory
+ * (server/assets/decoder.ts). The
  * server decodes no AVIF, whose decoded size depends on parts of the file
  * that a check made before the decode cannot reliably read, so the app
  * draws one again before it uploads (shared/imageHeader.ts isAvif).
@@ -60,6 +64,14 @@ export type ImageHeader = {
 
 /** One decode's peak, in MiB over the decoder process's idle size, that every limit keeps within. */
 export const DECODE_BUDGET_MIB = 350;
+
+/**
+ * The most pixels the server keeps a map with transparency at, whatever
+ * its shape (server/assets/kinds.ts): 6,144 by 6,144. A map's picker draws
+ * a WebP with transparency down to it before it uploads
+ * (client/features/images/sizing.ts redrawsForTransparency).
+ */
+export const TRANSPARENT_MAP_PIXELS = 6144 * 6144;
 
 const MP = 1_000_000;
 
