@@ -352,13 +352,12 @@ export async function acquireLock(path: string, opts: LockOptions): Promise<Lock
   const alreadyRunning: LockOutcome = { ok: false, error: { kind: "alreadyRunning" } };
 
   // With the path ours: the socket must answer with our own nonce, then the
-  // owner record decides, and only then does the guard go.
-  const own = async (lock: HeldLock, holdingGuard: boolean): Promise<LockOutcome> => {
+  // owner record decides. A guard holder lets the guard go only after this.
+  const own = async (lock: HeldLock): Promise<LockOutcome> => {
     await pause("listening");
     const answer = await io.probe(path);
     const ours = typeof answer === "object" && answer.answer === nonce;
     const claimed = ours && (await claim());
-    if (holdingGuard) await io.releaseGuard(guardPath(path));
     return claimed ? { ok: true, lock } : alreadyRunning;
   };
 
@@ -378,7 +377,7 @@ export async function acquireLock(path: string, opts: LockOptions): Promise<Lock
     const pipe = await io.listen(path, nonce);
     if (!pipe) return alreadyRunning;
     const lock = new HeldLock(path, () => pipe.close());
-    return settle(lock, () => own(lock, false));
+    return settle(lock, () => own(lock));
   }
 
   let listener: Listener | null = null;
@@ -397,31 +396,47 @@ export async function acquireLock(path: string, opts: LockOptions): Promise<Lock
   return settle(lock, async () => {
     await pause("bound");
     for (;;) {
-      if (await io.link(mine, path)) return own(lock, false);
+      if (await io.link(mine, path)) return own(lock);
       const first = await io.probe(path);
       if (first === "gone") continue;
       if (first !== "refused") return alreadyRunning;
       await pause("refused");
 
       if (await io.takeGuard(guard, opts.self)) {
-        await pause("guardTaken");
-        const again = await io.probe(path);
-        if (typeof again === "object") {
+        let outcome: LockOutcome | "again";
+        try {
+          await pause("guardTaken");
+          const again = await io.probe(path);
+          if (typeof again === "object") outcome = alreadyRunning;
+          else {
+            // Only a socket that refuses is stale, and it stays until a guard holder
+            // unlinks it. A path that was gone may name a new owner's socket by now.
+            if (again === "refused") await io.unlink(path);
+            // A failed link means a contender linked first. It owns the lock now.
+            outcome = (await io.link(mine, path)) ? await own(lock) : "again";
+          }
+        } finally {
+          // The guard goes on every way out, a thrown one included. One its holder
+          // never let go of stops every later start once that holder exits.
           await io.releaseGuard(guard);
-          return alreadyRunning;
         }
-        await io.unlink(path);
-        if (await io.link(mine, path)) return own(lock, true);
-        // A contender that found no file linked first. It owns the lock now.
-        await io.releaseGuard(guard);
-        continue;
+        if (outcome === "again") continue;
+        return outcome;
       }
 
       const record = await io.readGuard(guard);
       await pause("guardRead");
       if (record === "gone") continue;
       if (record === "unreadable") return { ok: false, error: { kind: "guardUnreadable", path: guard } };
-      if (!(await io.stillRunning(record, opts.platform))) return { ok: false, error: { kind: "guardLeft", path: guard } };
+      if (!(await io.stillRunning(record, opts.platform))) {
+        // The record may be one its owner let go of before it exited. Only the
+        // same record, still there after its owner is known gone, stays for good.
+        const now = await io.readGuard(guard);
+        if (typeof now === "object" && now.pid === record.pid && now.start === record.start && now.boot === record.boot) {
+          return { ok: false, error: { kind: "guardLeft", path: guard } };
+        }
+        continue;
+      }
       if (io.now() > deadline) return alreadyRunning;
       // Its owner is recovering the socket. Age never frees a guard, so wait for it.
       await io.sleep(100 + Math.floor(Math.random() * 200));

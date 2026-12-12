@@ -13,15 +13,17 @@ import { acquireLock, type HeldLock, type Listener, type LockIo, type LockOutcom
  * refuses connections, as a dead one does. A close is Node's: whatever the
  * bound name names is unlinked, then the socket stops. Contenders are also
  * killed at random steps, leaving their files, and owners let go at random
- * steps. The rules, checked after every step and at the end:
+ * steps. A contender that ends without the lock, or lets it go, exits, as
+ * the app does, so a guard record it left behind names a process that is
+ * gone. The rules, checked after every step and at the end:
  *
- * - one owner: never two contenders holding the lock at once;
- * - an owner answers at the path: while a contender holds the lock, the path names its listening socket;
- * - a guard goes only by its owner's hand;
+ * - one owner: never two contenders holding the lock at once
+ * - an owner answers at the path: while a contender holds the lock, the path names its listening socket
+ * - a guard goes only by its owner's hand
  * - every contender ends, with the lock, as already running, or with
- *   guardLeft only once a guard's owner was killed;
- * - a free folder is taken: with nobody killed and nobody letting go, one contender holds it at the end;
- * - a clean end leaves nothing: once every owner lets go, only killed contenders' files remain.
+ *   guardLeft only once a guard's owner was killed
+ * - a free folder is taken: with nobody killed and nobody letting go, one contender holds it at the end
+ * - a clean end leaves nothing: once every owner lets go, only killed contenders' files remain
  */
 
 const PATH = "/run/user/1000/raccoonvtt-0123456789abcdef.sock";
@@ -37,7 +39,11 @@ type Contender = {
   error: unknown;
   /** Set once it starts to let the lock go: from then on it no longer holds it. */
   letGo: boolean;
+  /** Set once it ends without the lock or has let it go: its process is gone, as a killed one's is. */
+  exited: boolean;
 };
+
+type StartOptions = { claim?: () => Promise<boolean>; mayThrow?: boolean };
 
 class World {
   readonly files = new Map<string, Sock>();
@@ -130,7 +136,11 @@ class World {
           this.guard = null;
         }),
       readGuard: () => step("readGuard", () => (this.guard ? { pid: this.guard.owner, start: 1, boot: "boot" } : ("gone" as const))),
-      stillRunning: (record) => step("stillRunning", () => this.contenders.get(record.pid)?.alive ?? false),
+      stillRunning: (record) =>
+        step("stillRunning", () => {
+          const holder = this.contenders.get(record.pid);
+          return holder !== undefined && holder.alive && !holder.exited;
+        }),
       sleep: () =>
         step("sleep", () => {
           this.clock += 200;
@@ -139,16 +149,19 @@ class World {
     };
   }
 
-  start(id: number): Contender {
-    const c: Contender = { id, alive: true, outcome: null, error: null, letGo: false };
+  start(id: number, opts: StartOptions = {}): Contender {
+    const c: Contender = { id, alive: true, outcome: null, error: null, letGo: false, exited: false };
     this.contenders.set(id, c);
-    acquireLock(PATH, { platform: "linux", self: { pid: id, start: 1, boot: "boot" }, io: this.ioFor(c) }).then(
+    const self = { pid: id, start: 1, boot: "boot" };
+    acquireLock(PATH, { platform: "linux", self, io: this.ioFor(c), ...(opts.claim ? { claim: opts.claim } : {}) }).then(
       (outcome) => {
         c.outcome = outcome;
+        if (!outcome.ok) c.exited = true;
       },
       (err: unknown) => {
         c.error = err;
-        this.violations.push(`contender ${id} threw: ${String(err)}`);
+        c.exited = true;
+        if (!opts.mayThrow) this.violations.push(`contender ${id} threw: ${String(err)}`);
       },
     );
     return c;
@@ -166,7 +179,9 @@ class World {
     const outcome = c.outcome;
     if (!outcome?.ok) throw new Error("only an owner lets go");
     c.letGo = true;
-    void (outcome.lock as HeldLock).close();
+    void (outcome.lock as HeldLock).close().then(() => {
+      c.exited = true;
+    });
   }
 
   owners(): Contender[] {
@@ -326,6 +341,76 @@ test("a contender paused between its bind and its listen, whose rival stops befo
   await world.drive(2);
   await world.drive(3);
   assert.equal(world.owners().length, 1, world.violations.join("; "));
+  await world.endRules();
+  assert.deepEqual(world.violations, []);
+});
+
+/** A folder whose owner, contender 1, was killed holding it: its socket refuses at the path. */
+async function staleWorld(): Promise<World> {
+  const world = new World();
+  const first = world.start(1);
+  await world.drive(1);
+  assert.equal(first.outcome?.ok, true);
+  world.kill(first);
+  return world;
+}
+
+test("a guard holder whose second look finds the path gone never unlinks the socket a new owner linked there", async () => {
+  // Review round 1's order: 2 saw the stale socket and stalls before the guard. 3 recovers it and lets
+  // go. 2 takes the guard and finds the path gone, then stalls. 4 links its socket there and owns the lock.
+  const world = await staleWorld();
+  world.start(2);
+  world.start(3);
+  const last = world.start(4);
+  await world.drive(2, { before: "takeGuard" });
+  await world.drive(3);
+  world.letGo(world.contenders.get(3) as Contender);
+  await world.drive(3);
+  await world.drive(2, { after: "takeGuard" });
+  await world.drive(2, { after: "connect" });
+  await world.drive(4);
+  assert.equal(last.outcome?.ok, true);
+  await world.drive(2);
+  assert.deepEqual(
+    world.owners().map((o) => o.id),
+    [4],
+    world.violations.join("; "),
+  );
+  await world.endRules();
+  assert.deepEqual(world.violations, []);
+});
+
+test("a contender that read a guard whose holder then let it go and exited goes on, and never ends as guardLeft", async () => {
+  // 2 holds the guard. 3 reads its record and stalls. 2 recovers the socket, lets the guard go, then lets
+  // the lock go and exits. 3 finds 2 gone, but the guard it read is no longer there.
+  const world = await staleWorld();
+  world.start(2);
+  const reader = world.start(3);
+  await world.drive(2, { after: "takeGuard" });
+  await world.drive(3, { after: "readGuard" });
+  await world.drive(2);
+  world.letGo(world.contenders.get(2) as Contender);
+  await world.drive(2);
+  await world.drive(3);
+  assert.equal(reader.outcome?.ok, true, JSON.stringify(reader.outcome));
+  await world.endRules();
+  assert.deepEqual(world.violations, []);
+});
+
+test("a guard holder whose owner record throws lets the guard go, so the next start takes the folder", async () => {
+  const world = await staleWorld();
+  const failing = world.start(2, {
+    claim: async () => {
+      throw new Error("supervisor.json could not be written");
+    },
+    mayThrow: true,
+  });
+  await world.drive(2);
+  assert.match(String(failing.error), /could not be written/);
+  assert.equal(world.guard, null, "the guard is gone");
+  const next = world.start(3);
+  await world.drive(3);
+  assert.equal(next.outcome?.ok, true, JSON.stringify(next.outcome));
   await world.endRules();
   assert.deepEqual(world.violations, []);
 });
