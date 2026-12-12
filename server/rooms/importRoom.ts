@@ -20,7 +20,7 @@ import { withPitsCounted } from "#shared/rules/pitCount.ts";
 import { splitCheck } from "#shared/rules/walls.ts";
 import { cutText, unstorableAt } from "#shared/storable.ts";
 import { animatedMapsOn, roomSoundOn } from "../config.ts";
-import { isAssetError } from "../assets/errors.ts";
+import { AssetError, isAssetError } from "../assets/errors.ts";
 import { KINDS, isAssetKind, type AssetKind } from "../assets/kinds.ts";
 import type { AssetService } from "../assets/service.ts";
 import { StarterWorkError, isStarterKind, workForKind, type StarterCatalog } from "../assets/starter.ts";
@@ -641,12 +641,23 @@ export function manifestGeometry(value: unknown): VideoGeometry | undefined {
  * quota's second look at commit, when an image's variants came out bigger
  * than its reservation and no longer fit (quota.ts commitReservation):
  * skipping that image would make a room whose scenes lost their art.
+ *
+ * So does an image the decoder had too little memory for: `image_size`
+ * with no format or limit (decoder.ts errorOf), where one past its
+ * format's limits names them and is skipped. How much memory a decode
+ * gets follows what else the server holds at the time, so the image is
+ * no fault of its own, and the import is answered busy, to be run again
+ * when the server is quieter, rather than make a room without that art.
  */
 async function skippingRefusals<T extends ImportedAsset>(deps: ImportDeps, roomId: string, name: string, run: () => Promise<T | null>): Promise<T | null> {
   try {
     return await run();
   } catch (err) {
     if (isAssetError(err) && err.code === "quota_exceeded") throw err;
+    if (isAssetError(err) && err.code === "image_size" && err.extra === undefined) {
+      deps.log.warn({ roomId, entry: name }, "import stopped: the server had too little memory to read an image");
+      throw new AssetError(503, "busy", { retryAfter: 10, cause: err });
+    }
     if (err instanceof Error && "status" in err && typeof (err as { status: unknown }).status === "number" && (err as { status: number }).status < 500) {
       deps.log.warn({ roomId, entry: name, err: err.message }, "import skipped an image");
       return null;

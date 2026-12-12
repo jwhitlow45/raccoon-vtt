@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { Writable } from "node:stream";
+import { AssetError } from "../server/assets/errors.ts";
 import { AssetService } from "../server/assets/service.ts";
 import { revokeGrants } from "../server/auth/grants.ts";
 import { DM_COLOR, HttpError, Name } from "../server/auth/http.ts";
@@ -309,6 +310,9 @@ try {
   } else if (err instanceof HttpError) {
     // The detail can quote the file being imported, which nobody vetted.
     console.error(`Import refused: ${err.code}${err.extra ? ` ${printable(JSON.stringify(err.extra))}` : ""}`);
+    process.exitCode = 2;
+  } else if (err instanceof AssetError && err.code === "busy") {
+    console.error("Import stopped: the server is short of memory, or was reading another image for too long. Run the import again when the server is quieter.");
     process.exitCode = 2;
   } else {
     console.error(err);
