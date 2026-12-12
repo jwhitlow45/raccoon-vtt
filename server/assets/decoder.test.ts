@@ -288,7 +288,7 @@ describe("the image decoder's child", () => {
       assert.equal(server.decoder.slotName, decodeSlotName(join(dir, "assets"), server.config.roomSecretKey));
       assert.equal(admin.decoder.slotName, server.decoder.slotName);
       assert.notEqual(other.decoder.slotName, server.decoder.slotName);
-      assert.notEqual(otherKey.decoder.slotName, server.decoder.slotName, "a process without the key cannot work out the name");
+      assert.notEqual(otherKey.decoder.slotName, server.decoder.slotName, "another key gives another slot");
       assert.notEqual(decodeSlotName(join(dir, "assets"), Buffer.alloc(32)), decodeSlotName(join(dir, "assets"), Buffer.alloc(32, 1)));
       assert.ok(Buffer.byteLength(`\0${server.decoder.slotName}`) <= 107, "an abstract socket's name holds at most 107 bytes");
     } finally {

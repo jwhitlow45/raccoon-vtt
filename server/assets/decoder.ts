@@ -371,7 +371,8 @@ const SLOT_POLL_MS = 100;
  *
  * The slot is an abstract Unix socket's name. The kernel frees it when its
  * holder ends, however it ends, so no lock is ever left behind, and each
- * container has names of its own, in its own network namespace. Linux
+ * container has names of its own, in its own network namespace, which is
+ * what keeps other programs from the slot (decodeSlotName). Linux
  * only: elsewhere the decoder holds no memory limit, and each server's
  * queue alone holds one job at a time. A socket that cannot be made for any
  * other reason leaves the decode unguarded rather than stopped.
@@ -399,11 +400,14 @@ export function decodeSlot(name: string): Promise<(() => void) | null> {
  * The decode slot's name for an asset folder, under the server's secret
  * key: the processes that share a folder share a container and its key
  * (the server, and scripts/admin.ts, which loads the same configuration),
- * and test runs, each with a folder of its own, never wait on each other.
- * An abstract socket has no owner or permissions, so a name another
- * process could work out is one it could hold, and every decode would
- * wait for it. Keyed, only a process that holds the key can. An abstract
- * socket's name holds at most 107 bytes, so the folder goes in as a hash.
+ * so they share one slot, while servers with another folder or key, and
+ * test runs, each with a folder of its own, never wait on each other. The
+ * key keeps slots apart, not hidden: any process in the same network
+ * namespace can read a bound abstract socket's name (/proc/net/unix), and
+ * an abstract socket has no owner or permissions, so such a process could
+ * hold the slot and make every decode wait. The container's own network
+ * namespace is what keeps other programs out. An abstract socket's name
+ * holds at most 107 bytes, so the folder goes in as a hash.
  */
 export function decodeSlotName(assetDir: string, secretKey: Buffer): string {
   return `raccoon-vtt-decode-${createHmac("sha256", secretKey).update(assetDir).digest("hex").slice(0, 32)}`;
