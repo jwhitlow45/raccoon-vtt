@@ -209,7 +209,7 @@ export async function processImage(srcPath: string, kind: AssetKind, tmpDir: str
         const spec = specs[i]!;
         const variant = out[i]!;
         const recipe = spec.transparent && (await isTransparent(sharp, made.map((j) => out[j]!.path), meta)) ? transparentRecipe(spec, spec.transparent, meta) : { maxSide: spec.maxSide, webp: WEBP };
-        const info = await makeVariant(sharp, copy, input, meta.orientation, recipe.maxSide, variant.path, recipe.webp);
+        const info = await makeVariant(sharp, copy, input, twoSteps(meta), recipe.maxSide, variant.path, recipe.webp);
         variant.width = info.width;
         variant.height = info.height;
         variant.bytes = info.size;
@@ -259,30 +259,44 @@ function transparentRecipe(spec: VariantSpec, rule: NonNullable<VariantSpec["tra
 const TURNS: ReadonlySet<number> = new Set([3, 4, 5, 6, 7, 8]);
 
 /**
+ * Whether the image's variants are made in two steps (makeVariant): it is
+ * turned, or its decoder holds the whole image rather than reading it in
+ * strips, as the WebP and GIF decoders always do and the JPEG and PNG ones
+ * do for a progressive or interlaced image (shared/imagePixels.ts).
+ */
+function twoSteps(meta: Metadata): boolean {
+  return TURNS.has(meta.orientation ?? 1) || meta.format === "webp" || meta.format === "gif" || meta.isProgressive === true;
+}
+
+/**
  * One variant, upright and within `maxSide`, as WebP at `path`.
  *
- * sharp turns an image after it resizes it, and since a turn reads its
- * source out of order, it first copies the whole resized image into memory
- * and holds that copy until the encode ends. The WebP encoder holds the
- * whole output too, so in one pass a map's 8,192 px variant cost one more
- * copy of itself turned than upright: about 250 MiB more with transparency.
- * So a turned image is made upright at the variant's size first, as a PNG
- * in the job's temporary directory, and the WebP is encoded from that file
- * once the copy is gone. The encoder reads the same pixels as in one pass, so
- * the WebP is the same. A mirror alone is drawn in order with no copy, so it
- * keeps one pass.
+ * In one pass, memory that the reading side holds lasts until the encode
+ * ends, and the WebP encoder holds the whole output too. sharp turns an
+ * image after it resizes it, and since a turn reads its source out of
+ * order, it first copies the whole resized image into memory: a turned
+ * map's 8,192 px variant cost one more copy of itself, about 250 MiB with
+ * transparency. A decoder that holds the whole image holds it the same way,
+ * and a WebP's decoder also holds address space it never fills, which the
+ * decoder's memory limit counts all the same (decoder.ts): measured on
+ * Linux, a 100 megapixel WebP map took 150 to 200 MiB more in one pass
+ * than in two. So such an image is made upright at the variant's size
+ * first, as a PNG in the job's temporary directory, and the WebP is encoded
+ * from that file once the reading side is gone. The encoder reads the same
+ * pixels as in one pass, so the WebP is the same. An image read in strips,
+ * unturned or mirrored alone, keeps one pass.
  */
 async function makeVariant(
   sharp: typeof SharpModule,
   copy: string,
   input: SharpOptions,
-  orientation: number | undefined,
+  inTwoSteps: boolean,
   maxSide: number,
   path: string,
   webp: WebpOptions,
 ): Promise<OutputInfo> {
   const upright = sharp(copy, input).autoOrient().resize({ width: maxSide, height: maxSide, fit: "inside", withoutEnlargement: true });
-  if (!TURNS.has(orientation ?? 1)) return upright.webp(webp).toFile(path);
+  if (!inTwoSteps) return upright.webp(webp).toFile(path);
   const between = join(tmpdir(), `upright-${randomUUID()}.png`);
   try {
     // The file lasts one variant, so a fast deflate matters more than its size.

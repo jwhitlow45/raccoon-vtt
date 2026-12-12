@@ -219,14 +219,17 @@ describe("an image its EXIF turns", () => {
     const formats = {
       "8-bit png": (img: Sharp) => img.png(),
       "16-bit png": (img: Sharp) => img.toColourspace("rgb16").png(),
+      "interlaced png": (img: Sharp) => img.png({ progressive: true }),
       "lossy webp": (img: Sharp) => img.webp({ quality: 90 }),
       jpeg: (img: Sharp) => img.jpeg({ quality: 90 }),
+      "progressive jpeg": (img: Sharp) => img.jpeg({ quality: 90, progressive: true }),
+      gif: (img: Sharp) => img.gif(),
     };
     for (const [format, encode] of Object.entries(formats)) {
       for (const orientation of ORIENTATIONS) {
         const src = await writeImage(dir, `resized-${orientation}`, await encode(pixels().withMetadata({ orientation })).toBuffer());
         for (const v of await processImage(src, "map", dir)) {
-          const expected = await onePass(src, sides[v.name]!, v.name === "full" && format !== "jpeg" ? transparentEffort : undefined);
+          const expected = await onePass(src, sides[v.name]!, v.name === "full" && !format.endsWith("jpeg") ? transparentEffort : undefined);
           const label = `${format} ${v.name} orientation ${orientation}`;
           assert.deepEqual([v.width, v.height], [expected.info.width, expected.info.height], label);
           assert.ok((await readFile(v.path)).equals(expected.data), `${label}: the same WebP`);
@@ -257,9 +260,9 @@ describe("an image its EXIF turns", () => {
     }
   });
 
-  test("a turn is made upright in a file of its own, removed after, and a mirror alone or no turn takes one pass", async () => {
-    // What the job's temporary directory held while a map was made: the decode's copy, and for a turned image an upright file for each variant.
-    const seen = async (orientation?: number) => {
+  test("a turn, or a decoder that holds the whole image, makes it upright in a file of its own, removed after, and an image read in strips takes one pass", async () => {
+    // What the job's temporary directory held while a map was made: the decode's copy, and for a turned image or one its decoder holds whole an upright file for each variant.
+    const seen = async (orientation?: number, encode: (img: Sharp) => Sharp = (img) => img.png()) => {
       const scratch = await mkdtemp(join(dir, `watch-${orientation ?? "none"}-`));
       const prior = process.env.TMPDIR;
       process.env.TMPDIR = scratch;
@@ -271,7 +274,7 @@ describe("an image its EXIF turns", () => {
       try {
         const pixels = sharp(lopsided(700, 400), { raw: { width: 700, height: 400, channels: 4 } });
         const image = orientation === undefined ? pixels : pixels.withMetadata({ orientation });
-        await processImage(await writeImage(dir, `watched-${orientation ?? "none"}.png`, await image.png().toBuffer()), "map", dir);
+        await processImage(await writeImage(dir, `watched-${orientation ?? "none"}`, await encode(image).toBuffer()), "map", dir);
         // A watcher's events can arrive a moment after the change.
         await new Promise((resolve) => setTimeout(resolve, 50));
       } finally {
@@ -284,6 +287,14 @@ describe("an image its EXIF turns", () => {
     };
     for (const orientation of [undefined, 1, 2]) assert.deepEqual(await seen(orientation), ["source"], `orientation ${orientation ?? "none"}`);
     for (const orientation of [3, 4, 5, 6, 7, 8]) assert.deepEqual(await seen(orientation), ["source", "upright.png"], `orientation ${orientation}`);
+    assert.deepEqual(await seen(undefined, (img) => img.jpeg()), ["source"], "baseline jpeg");
+    const whole = {
+      webp: (img: Sharp) => img.webp(),
+      gif: (img: Sharp) => img.gif(),
+      "progressive jpeg": (img: Sharp) => img.jpeg({ progressive: true }),
+      "interlaced png": (img: Sharp) => img.png({ progressive: true }),
+    };
+    for (const [format, encode] of Object.entries(whole)) assert.deepEqual(await seen(undefined, encode), ["source", "upright.png"], format);
   });
 });
 
