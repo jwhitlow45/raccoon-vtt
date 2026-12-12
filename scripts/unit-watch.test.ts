@@ -76,8 +76,12 @@ async function written(dir: string, file: string): Promise<number> {
 /** A step that runs `sleep 300` in the foreground, which writes its pid to sleeping.pid first. */
 const SLEEP = "bash -c 'echo $$ > sleeping.pid; exec sleep 300'";
 
-/** Whether the process is gone within a few seconds, which its reaping by the system may take once it is killed. */
+/**
+ * Whether the process is gone within a few seconds, which its reaping by the system may take once it is killed. A pid
+ * that names no process (NaN from a garbled file, 0 or 1) would read as ended, or as this runner's group, so it fails.
+ */
 async function ended(pid: number): Promise<boolean> {
+  assert.ok(pid > 1, `${pid} names no process to watch`);
   for (const until = Date.now() + 5_000; Date.now() < until; await new Promise((resolve) => setTimeout(resolve, 50))) {
     try {
       process.kill(pid, 0);
@@ -120,7 +124,7 @@ describe("the unit job's watcher", () => {
     assert.equal(named.length, 1, `the stuck file alone, not a finished file or a process the file started: ${output}`);
     const file = /^ {2}pid (\d+), running (?:\d+:)?\d\d:\d\d, stuck\.test\.ts$/.exec(named[0]!);
     assert.ok(file, output);
-    for (const pid of [file[1]!, readFileSync(path.join(dir, "helper.pid"), "utf8"), readFileSync(path.join(dir, "sleep.pid"), "utf8")]) assert.equal(await ended(Number(pid)), true, `process ${pid} was ended`);
+    for (const pid of [Number(file[1]), await written(dir, "helper.pid"), await written(dir, "sleep.pid")]) assert.equal(await ended(pid), true, `process ${pid} was ended`);
     assert.equal(code, 1, output);
     assert.match(output, /^The step is still running at its deadline\. Test files still running:$/m);
     // The run's error annotation names the file too, its lines kept to one.
@@ -172,5 +176,11 @@ describe("the cleanup's group kill", () => {
     assert.deepEqual(kill.mock.calls.map((c) => c.arguments), []);
     killGroup(12345);
     assert.deepEqual(kill.mock.calls.map((c) => c.arguments), [[-12345, "SIGKILL"]]);
+  });
+});
+
+describe("the check that a process ended", () => {
+  test("refuses a pid that names none, which would read as ended or as this runner's group", async () => {
+    for (const pid of [Number(""), Number.NaN, 0, 1]) await assert.rejects(ended(pid), /names no process to watch/, String(pid));
   });
 });
