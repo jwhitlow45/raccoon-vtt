@@ -38,11 +38,12 @@
 #   fewer.
 #
 # The checks job installs the desktop packages, which ci.yml never does
-# (only desktop/electron/ imports Electron), typechecks the shell, and runs
-# the unit tests, the server's integration tests against a throwaway
-# PostgreSQL cluster made from the bundled binaries, the desktop
-# integration tests and the desktop e2e files. Every desktop check and the
-# app's own unit tests are a gate, on Windows as everywhere (D-261211-010).
+# (only desktop/electron/ imports Electron), in two jobs on each system.
+# One runs the unit tests. The other typechecks the shell and runs the
+# server's integration tests against a throwaway PostgreSQL cluster made
+# from the bundled binaries, the desktop integration tests and the desktop
+# e2e files. Every desktop check and the app's own unit tests are a gate,
+# on Windows as everywhere (D-261211-010).
 # On Windows the server's integration suite only reports: it has passed
 # whole there in only a few runs so far (D-261114-034, D-261211-011).
 #
@@ -220,11 +221,13 @@ jobs:
           ]')
           if [ "$MODE" = branch ]; then
             targets=$(jq -c 'map(select(.target == "windows-x64" or .target == "linux-x64"))' <<< "$all")
-            checks='[{"runner":"windows-2025-vs2026"},{"runner":"ubuntu-24.04"}]'
+            runners='["windows-2025-vs2026","ubuntu-24.04"]'
           else
             targets=$all
-            checks='[{"runner":"windows-2025-vs2026"},{"runner":"macos-15"}]'
+            runners='["windows-2025-vs2026","macos-15"]'
           fi
+          # Each system checks in two jobs, the unit tests and the rest (the checks job's limit).
+          checks=$(jq -c '[.[] as $runner | {runner: $runner, part: "unit"}, {runner: $runner, part: "integration"}]' <<< "$runners")
           files=$(jq -r --arg v "$VERSION" '[.[].files[]] + ["raccoon-vtt-\($v)-desktop.sha256"] | join(" ")' <<< "$all")
           assets="$files $(for f in $files; do printf '%s.sigstore.json ' "$f"; done)raccoon-vtt-$VERSION-desktop.intoto.jsonl"
           {
@@ -232,7 +235,7 @@ jobs:
             echo "checks=$checks"
             echo "assets=$assets"
           } >> "$GITHUB_OUTPUT"
-          echo "Builds $(jq -r 'map(.target) | join(", ")' <<< "$targets"). Checks on $(jq -r 'map(.runner) | join(", ")' <<< "$checks")."
+          echo "Builds $(jq -r 'map(.target) | join(", ")' <<< "$targets"). Checks on $(jq -r 'join(", ")' <<< "$runners")."
       - name: What the release holds
         id: release
         env:
@@ -274,17 +277,19 @@ jobs:
   checks:
     needs: plan
     if: needs.plan.outputs.needed == 'true'
-    name: checks (${{ matrix.runner }})
+    name: checks (${{ matrix.runner }}, ${{ matrix.part }})
     strategy:
       fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.checks) }}
     runs-on: ${{ matrix.runner }}
-    # The slowest full runs so far took 71 minutes (macOS) and 66 (Windows),
-    # most of it the unit tests (up to 42) and the integration tests (up to
-    # 19). 110 is about 1.5 times the slowest. A limit of 75 cut a release
-    # run's Windows job off with no failing test.
-    timeout-minutes: 110
+    # Each system's checks are split in two parts, the unit tests and the
+    # rest, each a job of its own. Whole, they grew to 85 minutes on Windows
+    # against a limit of 110, and a limit of 75 once cut a release run's
+    # Windows job off with no failing test. From December 2 to 11 the unit
+    # part took up to 49 minutes (Windows) and the rest up to 36, so 75 is
+    # about 1.5 times the slower part with its setup.
+    timeout-minutes: 75
     permissions:
       contents: read
     defaults:
@@ -342,7 +347,7 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm --dir desktop install --frozen-lockfile
       - name: Typecheck the shell
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && matrix.part == 'integration' }}
         run: pnpm exec tsc --noEmit -p desktop/tsconfig.electron.json
       # The whole suite on Linux. Elsewhere scripts/ and e2e/ are left out:
       # their unit tests check Linux CI tooling and start sh or docker.
@@ -350,7 +355,7 @@ jobs:
       # every runner has. On Windows that covers the image decoder's real
       # decodes through its own process, by fork and IPC (D-261207-071).
       - name: Unit tests
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && matrix.part == 'unit' }}
         run: |
           if [ "$RUNNER_OS" = Linux ]; then
             pnpm -s test
@@ -358,27 +363,27 @@ jobs:
             node --test "shared/**/*.test.ts" "core/**/*.test.ts" "server/**/*.test.ts" "client/**/*.test.ts"
           fi
       - name: Desktop unit tests
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && runner.os != 'Linux' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && matrix.part == 'unit' && runner.os != 'Linux' }}
         run: node --test "desktop/**/*.test.ts"
       # The server's integration tests only report on Windows: they have
       # passed whole there in only a few runs so far (D-261114-034,
       # D-261211-011).
       - name: Integration tests on a throwaway cluster
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && matrix.part == 'integration' }}
         continue-on-error: ${{ runner.os == 'Windows' }}
         run: node desktop/scripts/test-db.ts pnpm -s test:int
       # RaccoonVTT's folder in ProgramData as the installer makes it, for
       # postgres.itest.ts's junction. Windows PowerShell 5.1 by name: its
       # .NET Framework makes a folder with its ACL in one call.
       - name: RaccoonVTT's folder in ProgramData
-        if: ${{ runner.os == 'Windows' && !cancelled() && steps.install.outcome == 'success' }}
+        if: ${{ runner.os == 'Windows' && !cancelled() && steps.install.outcome == 'success' && matrix.part == 'integration' }}
         run: powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File desktop/build/programdata.ps1
       - name: Desktop integration tests
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && matrix.part == 'integration' }}
         run: pnpm -s test:desktop
       - name: The app the desktop e2e files open
         id: app
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && matrix.part == 'integration' }}
         run: |
           pnpm build
           node desktop/scripts/stage.ts

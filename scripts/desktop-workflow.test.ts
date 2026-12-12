@@ -103,7 +103,7 @@ const FILES = [
 const ASSETS = [...FILES, ...FILES.map((f) => `${f}.sigstore.json`), "raccoon-vtt-1.2.3-desktop.intoto.jsonl"];
 
 type Target = { target: string; runner: string; files: string };
-type Check = { runner: string };
+type Check = { runner: string; part: string };
 
 function plan(mode: string) {
   const r = runStep(stepScript("The targets and the assets"), { MODE: mode, VERSION: "1.2.3" });
@@ -218,7 +218,7 @@ describe("the targets", () => {
         ["linux-x64", "ubuntu-24.04"],
         ["linux-arm64", "ubuntu-24.04-arm"],
       ]);
-      assert.deepEqual(p.checks, [{ runner: "windows-2025-vs2026" }, { runner: "macos-15" }]);
+      assert.deepEqual([...new Set(p.checks.map((c) => c.runner))], ["windows-2025-vs2026", "macos-15"]);
     }
   });
 
@@ -226,7 +226,7 @@ describe("the targets", () => {
     const p = plan("branch");
     assert.deepEqual(p.targets.map((t) => t.target), ["windows-x64", "linux-x64"]);
     assert.ok(p.targets.every((t) => !t.runner.startsWith("macos")));
-    assert.deepEqual(p.checks.map((c) => c.runner), ["windows-2025-vs2026", "ubuntu-24.04"]);
+    assert.deepEqual([...new Set(p.checks.map((c) => c.runner))], ["windows-2025-vs2026", "ubuntu-24.04"]);
   });
 
   test("no job names a macOS runner but through the plan", () => {
@@ -252,7 +252,24 @@ describe("the targets", () => {
     assert.equal(stepScript("Unit tests").split("else")[1]!.split("\n")[1]!.trim(), `node --test ${patterns.join(" ")}`);
     assert.equal(stepScript("Desktop unit tests"), 'node --test "desktop/**/*.test.ts"');
     assert.match(steps("checks").find((s) => s.includes("- name: Desktop unit tests"))!, /runner\.os != 'Linux'/, "Linux runs them in pnpm test");
-    assert.deepEqual(plan("branch").checks, [{ runner: "windows-2025-vs2026" }, { runner: "ubuntu-24.04" }]);
+    assert.deepEqual([...new Set(plan("branch").checks.map((c) => c.runner))], ["windows-2025-vs2026", "ubuntu-24.04"]);
+  });
+
+  test("each system checks in two jobs, the unit tests and the rest, and every test step runs in exactly one of them", () => {
+    for (const mode of ["release", "dry", "branch"]) {
+      const p = plan(mode);
+      const runners = [...new Set(p.checks.map((c) => c.runner))];
+      assert.deepEqual(p.checks, runners.flatMap((runner) => [{ runner, part: "unit" }, { runner, part: "integration" }]), mode);
+    }
+    assert.match(jobBlock("checks"), /\n {4}name: checks \(\$\{\{ matrix\.runner \}\}, \$\{\{ matrix\.part \}\}\)\n/);
+    const list = steps("checks");
+    const after = list.slice(list.findIndex((s) => s.startsWith("      - name: Install\n")) + 1);
+    const named = (s: string) => /- name: (.+)/.exec(s)?.[1];
+    const inPart = (part: string) => after.filter((s) => s.includes(`matrix.part == '${part}'`)).map(named);
+    assert.deepEqual(inPart("unit"), ["Unit tests", "Desktop unit tests"]);
+    assert.deepEqual(inPart("integration"), ["Typecheck the shell", "Integration tests on a throwaway cluster", "RaccoonVTT's folder in ProgramData", "Desktop integration tests", "The app the desktop e2e files open"]);
+    // The rest follow the app only the integration part builds.
+    for (const s of after.filter((s) => !s.includes("matrix.part == "))) assert.match(s, /if: \$\{\{ [^}]*steps\.(app|e2e)\.outcome == /, named(s));
   });
 
   test("the assets are design 11.5's names, with a signature for each file and one provenance", () => {
@@ -829,9 +846,9 @@ describe("the browsers for the smoke tests", () => {
     assert.match(workflow, /- name: Browsers for the smoke tests\n {8}timeout-minutes: 18\n/);
   });
 
-  test("the build job's limit holds both steps at their worst, and the checks job's has room over the slowest run", () => {
+  test("the build job's limit holds both steps at their worst, and the checks job's has room over the slower part's slowest run", () => {
     const limit = (job: string) => Number(new RegExp(`\\n {2}${job}:\\n[\\s\\S]*?\\n {4}timeout-minutes: (\\d+)\\n`).exec(workflow)?.[1]);
     assert.ok(limit("build") >= 72 + 18 + 20, `build ${limit("build")} minutes`);
-    assert.ok(limit("checks") >= 106, `checks ${limit("checks")} minutes, 1.5 times the slowest run's 71`);
+    assert.ok(limit("checks") >= 1.5 * 49, `checks ${limit("checks")} minutes, 1.5 times the unit part's slowest, 49`);
   });
 });

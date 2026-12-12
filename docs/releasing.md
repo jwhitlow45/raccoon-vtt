@@ -279,7 +279,8 @@ The checks run what CI on Ubuntu cannot: the desktop packages'
 typecheck, the shared, core, server and client unit tests, the server's
 integration tests against the bundled PostgreSQL, and the desktop app's
 own tests. A release run and a dry run check on Windows and macOS, and a
-branch run on Windows and Ubuntu. A failure fails the run, except in the
+branch run on Windows and Ubuntu, each system in two jobs: the unit tests
+in one, the rest in the other. A failure fails the run, except in the
 server's integration tests on Windows, which only report. The desktop
 app's own tests and the shared, core, server and client unit tests are a
 gate on every system.
