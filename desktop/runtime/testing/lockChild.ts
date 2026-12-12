@@ -8,12 +8,14 @@ import { selfIdentity } from "../processInfo.ts";
 /**
  * One contender for a data folder's lock, for lock.itest.ts: a real
  * process, so a test can start ten at once, pause one at a point in the
- * recovery, or kill it while it holds the guard.
+ * taking or the recovery, or kill it while it holds the guard.
  *
- *   node lockChild.ts --data <dir> [--home <dir>] [--runtime-dir <dir>] [--pause <point>=<ms>]... [--wait-ms <n>]
+ *   node lockChild.ts --data <dir> [--home <dir>] [--runtime-dir <dir>] [--pause <point>]... [--wait-ms <n>]
  *
  * It prints one JSON line per event: `paused` and `resumed` around a pause,
- * then `result` with the outcome. An owner holds the lock until its stdin
+ * then `result` with the outcome. A pause lasts until a `resume` line comes
+ * on stdin, so the test decides when the other contenders have moved, never
+ * a timer a slow machine can outrun. An owner holds the lock until its stdin
  * closes or it is killed. Any other outcome exits at once.
  */
 
@@ -34,12 +36,33 @@ const say = (event: Record<string, unknown>): void => {
   process.stdout.write(`${JSON.stringify({ pid: process.pid, ...event })}\n`);
 };
 
-const pauses = new Map<string, number>();
-for (const item of values.pause) {
-  const [point, ms] = item.split("=");
-  if (!point || !ms) throw new Error(`--pause takes <point>=<ms>, not ${item}`);
-  pauses.set(point, Number(ms));
-}
+const pauses = new Set<string>(values.pause);
+
+// Each `resume` line ends the current pause, or the next one when it comes first.
+let resumes = 0;
+let waiting: (() => void) | null = null;
+let lines = "";
+process.stdin.setEncoding("utf8");
+process.stdin.on("data", (chunk: string) => {
+  lines += chunk;
+  let nl: number;
+  while ((nl = lines.indexOf("\n")) >= 0) {
+    if (lines.slice(0, nl).trim() === "resume") {
+      if (waiting) {
+        waiting();
+        waiting = null;
+      } else resumes++;
+    }
+    lines = lines.slice(nl + 1);
+  }
+});
+const resumed = (): Promise<void> => {
+  if (resumes > 0) {
+    resumes--;
+    return Promise.resolve();
+  }
+  return new Promise((resolve) => (waiting = resolve));
+};
 
 const runtimeDir = values["runtime-dir"];
 const location = lockLocation(dataIdentity(values.data, platform).hash, {
@@ -58,10 +81,10 @@ const outcome = await acquireLock(location.path, {
   self: await selfIdentity(platform),
   ...(values["wait-ms"] ? { waitMs: Number(values["wait-ms"]) } : {}),
   async pause(point: LockPausePoint) {
-    const ms = pauses.get(point);
-    if (ms === undefined) return;
+    if (!pauses.has(point)) return;
+    const resume = resumed();
     say({ event: "paused", point });
-    await new Promise((resolve) => setTimeout(resolve, ms));
+    await resume;
     say({ event: "resumed", point });
   },
 });
@@ -71,7 +94,6 @@ if (!outcome.ok) {
   process.exit(0);
 }
 say({ event: "result", ok: true, path: location.path });
-process.stdin.resume();
 process.stdin.on("end", () => {
   void outcome.lock.close().then(() => process.exit(0));
 });

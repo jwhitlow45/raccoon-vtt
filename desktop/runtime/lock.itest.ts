@@ -36,6 +36,8 @@ type Contender = {
   waitEvent(test: (e: Event) => boolean, timeoutMs?: number): Promise<Event>;
   result(timeoutMs?: number): Promise<Outcome>;
   alive(): boolean;
+  /** Ends the pause it is in, or its next one. */
+  resume(): void;
   /** An owner lets go: its stdin closes and it closes the lock. */
   release(): Promise<void>;
   kill(): Promise<void>;
@@ -102,6 +104,9 @@ function contender(data: string, opts: { pauses?: string[]; home?: string; runti
     waitEvent,
     result: async (timeoutMs) => (await waitEvent((e) => e.event === "result", timeoutMs)) as Outcome,
     alive: () => alive,
+    resume() {
+      proc.stdin?.write("resume\n");
+    },
     async release() {
       proc.stdin?.end();
       await exited;
@@ -185,13 +190,14 @@ describe("the lock, with real processes", { skip: !unix && "Windows uses a named
     const data = await dataDir();
     const path = lockPathOf(data);
     try {
-      const slow = contender(data, { pauses: ["bound=3000"] });
+      const slow = contender(data, { pauses: ["bound"] });
       await slow.waitEvent((e) => e.event === "paused");
       // Its socket listens at a name of its own. The lock's path names nothing until a socket that listens takes it.
       assert.equal(existsSync(path), false);
       assert.equal((await lockFiles(path)).length, 1);
       const quick = contender(data);
       assert.equal((await quick.result()).ok, true);
+      slow.resume();
       assert.deepEqual((await slow.result()).error, { kind: "alreadyRunning" });
       const probe = contender(data);
       assert.deepEqual((await probe.result()).error, { kind: "alreadyRunning" }, "the owner still answers at the path");
@@ -227,10 +233,11 @@ describe("the lock, with real processes", { skip: !unix && "Windows uses a named
     try {
       await staleSocket(data);
       // It saw "refused", then waits while another contender recovers the socket and lets the guard go.
-      const late = contender(data, { pauses: ["refused=3000"] });
+      const late = contender(data, { pauses: ["refused"] });
       await late.waitEvent((e) => e.event === "paused");
       const quick = contender(data);
       assert.equal((await quick.result()).ok, true);
+      late.resume();
       const outcome = await late.result();
       assert.deepEqual(outcome.error, { kind: "alreadyRunning" }, "the guard's second look found the new owner");
       const probe = contender(data);
@@ -246,7 +253,7 @@ describe("the lock, with real processes", { skip: !unix && "Windows uses a named
     const path = lockPathOf(data);
     try {
       await staleSocket(data);
-      const holder = contender(data, { pauses: ["guardTaken=30000"] });
+      const holder = contender(data, { pauses: ["guardTaken"] });
       await holder.waitEvent((e) => e.event === "paused");
       const guard = JSON.parse(await readFile(join(guardPath(path), "owner.json"), "utf8")) as { pid: number };
       assert.equal(guard.pid, holder.proc.pid);
@@ -259,7 +266,8 @@ describe("the lock, with real processes", { skip: !unix && "Windows uses a named
         assert.equal(still.pid, holder.proc.pid, "no contender took the guard");
         await new Promise((r) => setTimeout(r, 5_000));
       }
-      const outcome = await holder.result(40_000);
+      holder.resume();
+      const outcome = await holder.result();
       assert.equal(outcome.ok, true, JSON.stringify(outcome));
       assert.equal(existsSync(guardPath(path)), false);
       const late = contender(data);
@@ -276,7 +284,7 @@ describe("the lock, with real processes", { skip: !unix && "Windows uses a named
     const guard = guardPath(path);
     try {
       await staleSocket(data);
-      const holder = contender(data, { pauses: ["guardTaken=600000"] });
+      const holder = contender(data, { pauses: ["guardTaken"] });
       await holder.waitEvent((e) => e.event === "paused");
       await holder.kill();
       const record = await readFile(join(guard, "owner.json"), "utf8");
@@ -285,12 +293,13 @@ describe("the lock, with real processes", { skip: !unix && "Windows uses a named
       for (const o of await Promise.all(ten.map((c) => c.result()))) assert.deepEqual(o.error, { kind: "guardLeft", path: guard });
       assert.equal(await readFile(join(guard, "owner.json"), "utf8"), record, "the guard is untouched");
 
-      // One contender paused 30 s after reading the dead owner's record while another reads it too.
-      const slow = contender(data, { pauses: ["guardRead=30000"] });
+      // One contender paused after reading the dead owner's record until another has read it too and ended.
+      const slow = contender(data, { pauses: ["guardRead"] });
       await slow.waitEvent((e) => e.event === "paused");
       const quick = contender(data);
       assert.deepEqual((await quick.result()).error, { kind: "guardLeft", path: guard });
-      assert.deepEqual((await slow.result(40_000)).error, { kind: "guardLeft", path: guard });
+      slow.resume();
+      assert.deepEqual((await slow.result()).error, { kind: "guardLeft", path: guard });
       assert.equal(await readFile(join(guard, "owner.json"), "utf8"), record, "the guard is untouched");
 
       // The DM deletes the folder, and the next start takes the lock.
