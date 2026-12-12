@@ -14,14 +14,19 @@
  * each pixel limit from square to the widest and tallest each format
  * allows, for every variant size the server makes. The bytes per pixel
  * below are those peaks over the pixels, for a token or a handout, whose
- * small outputs leave the decode alone. A map's 8192 px variant adds a
+ * small outputs leave the decode alone. A map's largest variant adds a
  * share for that output, which its WebP encode holds whole, and the
  * encoder's working memory grows with fine detail and with how the alpha
- * varies: at 8192 by 8192, from about 330 MiB opaque, or 935 MiB with
- * transparency, up to about 2,000 MiB, the most measured. An image its EXIF
- * turns is made upright at that size in a step of its own before the
- * encode (server/assets/process.ts), which held at most about 630 MiB. The
- * decode reads a copy of the image that holds only its pixels, colours and
+ * varies. At 8192 by 8192 an opaque map took 330 to 1,370 MiB, and one
+ * with transparency, whose alpha is encoded as an image of its own, 930 to
+ * about 2,900. So a transparent map's variant is held to 6144 by 6144
+ * pixels' worth and encoded at effort 3 (server/assets/kinds.ts), where a
+ * whole job for every drawn or painted map measured took at most about 830
+ * MiB, and up to about 1,070 by the measure the decoder's memory limit
+ * counts. An image its EXIF turns, or whose decoder holds it whole, is made
+ * upright at that size in a step of its own before the encode
+ * (server/assets/process.ts), which held at most about 630 MiB. The decode
+ * reads a copy of the image that holds only its pixels, colours and
  * orientation (server/assets/decodeCopy.ts), so other metadata costs it
  * nothing.
  *
@@ -29,11 +34,12 @@
  * makes, and for these four formats it is: a JPEG's frame, a PNG's IHDR, a
  * WebP's canvas, and a GIF's screen grown to its first frame, each of
  * which its decoder is held to. Under the limits, each decode runs in a
- * process of its own, which the kernel ends before the server when the
- * container runs out of memory (server/assets/decoder.ts). The server
- * decodes no AVIF, whose decoded size depends on parts of the file that a
- * check made before the decode cannot reliably read, so the app draws one
- * again before it uploads (shared/imageHeader.ts isAvif).
+ * process of its own, which holds its memory to what the container has
+ * left beside the server, so an image that needs more is refused and the
+ * container never runs out of memory (server/assets/decoder.ts). The
+ * server decodes no AVIF, whose decoded size depends on parts of the file
+ * that a check made before the decode cannot reliably read, so the app
+ * draws one again before it uploads (shared/imageHeader.ts isAvif).
  */
 
 /** The formats the server decodes, as their headers name them. */

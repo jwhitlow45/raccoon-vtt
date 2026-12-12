@@ -40,8 +40,9 @@ the code meets each one, and section 10 of the design has the detail.
    loaders, re-encoded and stripped of metadata. Each format has its own
    pixel limit, read from the header before anything decodes. The server
    decodes no AVIF, which the app converts on the device first, and every
-   decode runs in a child process of its own, which the server ends at a
-   time limit and the kernel ends before the server when memory runs out. An animated map's video,
+   decode runs in a child process of its own, which holds its memory to
+   what the container leaves beside the server and which the server ends at
+   a time limit. An animated map's video,
    where the server's owner allows them, is never re-encoded. The server
    reads only its headers, keeps what an allowlist names and zeroes the rest
    in place, padding included. Each value it keeps is read and checked,

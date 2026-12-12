@@ -141,8 +141,10 @@ Then open `.env` in an editor and fill in:
   and a DM take 91 shares, 75 MiB, and 128 MiB is 1.7 times that. Below
   106 MiB the pool no longer holds the 50 DM shares and 78 others that
   sizing counts on. Raise it only if the container's memory limit has room
-  for it beside the loaded rooms and an image upload, which peaks near 750
-  MiB.
+  for it beside the loaded rooms and an image upload. The image decoder
+  takes what the limit leaves beside the server, less 200 MiB, and the
+  largest maps need up to about 1,070 MiB of that, so a larger pool leaves
+  less for them.
 
 To get the Turnstile keys, open the Cloudflare dashboard, then Turnstile,
 then Add widget:
@@ -779,6 +781,16 @@ formats at the top of `shared/migrate.ts`, as `SNAPSHOT_VERSION` and
 newest first.
 
 **Since v0.6.4**
+
+- **Map memory**: no setting or format change, and the memory limit in the
+  compose files is as before. The image decoder now holds its own memory
+  to what the container's limit leaves beside the server, and an image
+  that would need more is refused with words that say to save it smaller.
+  It sets that limit with `prlimit` from util-linux, which the image has. A
+  server run from source without it logs a warning once and decodes as
+  before. A map with transparency is now kept at up to 37.7 megapixels,
+  such as 6,144 by 6,144, within the 8,192 pixels a side every map is kept
+  at. Maps already uploaded keep the copies they have.
 
 **v0.6.4**
 

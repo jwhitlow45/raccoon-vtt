@@ -31,7 +31,10 @@ export function checkFile(raw: unknown, target: ReadTarget): ReadResult {
  * Steps 3 to 7, then the grid as the upload will place it. The server
  * keeps a map at the size it is sent when that is at most 8,192 px, and
  * the import sends nothing larger, so the canonical width is known now:
- * the resize's, or the file's own. A `pixels_per_grid` that puts a cell
+ * the resize's, or the file's own. A map with transparency over 37.7
+ * megapixels is the one exception: the server keeps it up to a quarter
+ * smaller a side (server/assets/kinds.ts), and the dialog places the grid
+ * by the size the upload answers. A `pixels_per_grid` that puts a cell
  * outside what a map may store is refused here, on the summary sheet,
  * rather than after a full upload that would leave its image unused.
  */
