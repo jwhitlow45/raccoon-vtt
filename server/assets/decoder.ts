@@ -1,6 +1,6 @@
 import { fork } from "node:child_process";
 import { createServer } from "node:net";
-import { createHash, randomUUID } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -327,13 +327,20 @@ const SLOT_POLL_MS = 100;
  * only: elsewhere the decoder holds no memory limit, and each server's
  * queue alone holds one job at a time. A socket that cannot be made for any
  * other reason leaves the decode unguarded rather than stopped.
+ *
+ * The socket is only a name: it takes no connection, and closes any that
+ * reaches it, so nothing keeps a holder's file descriptors or keeps an
+ * admin import running once it is done. An error after it listens, such as
+ * a refused connection, is the socket's own and never the decode's.
  */
 export function decodeSlot(name: string): Promise<(() => void) | null> {
   if (process.platform !== "linux") return Promise.resolve(() => undefined);
   return new Promise((resolve) => {
-    const holder = createServer();
+    const holder = createServer((socket) => socket.destroy());
+    holder.maxConnections = 0;
     holder.once("error", (err: NodeJS.ErrnoException) => resolve(err.code === "EADDRINUSE" ? null : () => undefined));
     holder.listen({ path: `\0${name}` }, () => {
+      holder.on("error", () => undefined);
       holder.unref();
       resolve(() => holder.close());
     });
@@ -341,13 +348,17 @@ export function decodeSlot(name: string): Promise<(() => void) | null> {
 }
 
 /**
- * The decode slot's name for an asset folder: the processes that share one
- * share a container, and test runs, each with a folder of its own, never
- * wait on each other. An abstract socket's name holds at most 107 bytes,
- * so the folder goes in as a hash.
+ * The decode slot's name for an asset folder, under the server's secret
+ * key: the processes that share a folder share a container and its key
+ * (the server, and scripts/admin.ts, which loads the same configuration),
+ * and test runs, each with a folder of its own, never wait on each other.
+ * An abstract socket has no owner or permissions, so a name another
+ * process could work out is one it could hold, and every decode would
+ * wait for it. Keyed, only a process that holds the key can. An abstract
+ * socket's name holds at most 107 bytes, so the folder goes in as a hash.
  */
-export function decodeSlotName(assetDir: string): string {
-  return `raccoon-vtt-decode-${createHash("sha256").update(assetDir).digest("hex").slice(0, 32)}`;
+export function decodeSlotName(assetDir: string, secretKey: Buffer): string {
+  return `raccoon-vtt-decode-${createHmac("sha256", secretKey).update(assetDir).digest("hex").slice(0, 32)}`;
 }
 
 /** The child's environment variable that carries its job's memory, in bytes. */

@@ -150,7 +150,7 @@ export class AssetService {
     this.queue = new ProcessingQueue(opts.maxQueuedJobs ?? 8);
     // Each decode's temporary files go on the image volume, beside the variants, not in a /tmp that may be held in memory.
     // One decode at a time for this asset folder, among the server and an admin import beside it, which has a tmpDir of its own.
-    this.decoder = new ImageDecoder({ scratchDir: this.tmpDir, slotName: decodeSlotName(this.assetDir), ...opts.decoder });
+    this.decoder = new ImageDecoder({ scratchDir: this.tmpDir, slotName: decodeSlotName(this.assetDir, opts.config.roomSecretKey), ...opts.decoder });
     this.hourly = new WindowLimiter(3600_000, opts.now);
     this.egress = opts.egress ?? createEgress(opts.config);
     this.bodyTiming = opts.bodyTiming;

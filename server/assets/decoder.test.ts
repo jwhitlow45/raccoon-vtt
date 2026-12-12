@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { fork, spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { createConnection } from "node:net";
 import { EventEmitter } from "node:events";
 import { readdirSync } from "node:fs";
 import { mkdir, readdir, readFile } from "node:fs/promises";
@@ -258,19 +260,48 @@ describe("the image decoder's child", () => {
     assert.deepEqual([asks, events], [3, ["spawned", "released"]]);
   });
 
-  test("every asset service for one asset folder shares its decode slot, whatever its temporary folder, and another folder has its own", async () => {
-    const config = (assetDir: string) => loadConfig({ DATABASE_URL: "postgres://unused", ASSET_DIR: assetDir });
+  test("every asset service for one asset folder and key shares its decode slot, whatever its temporary folder, and another folder or key has its own", async () => {
+    const key = randomBytes(32).toString("base64");
+    const config = (assetDir: string, secret = key) => loadConfig({ DATABASE_URL: "postgres://unused", ASSET_DIR: assetDir, ROOM_SECRET_KEY: secret });
     const server = new AssetService({ pool: {} as pg.Pool, config: config(join(dir, "assets")) });
-    // As scripts/admin.ts makes it for an import: the same folder, a temporary folder of its own.
+    // As scripts/admin.ts makes it for an import: the same folder and configuration, a temporary folder of its own.
     const admin = new AssetService({ pool: {} as pg.Pool, config: config(join(dir, "assets")), tmpDir: join(dir, "assets", "tmp", "cli-1") });
     const other = new AssetService({ pool: {} as pg.Pool, config: config(join(dir, "other")) });
+    const otherKey = new AssetService({ pool: {} as pg.Pool, config: config(join(dir, "assets"), randomBytes(32).toString("base64")) });
     try {
-      assert.equal(server.decoder.slotName, decodeSlotName(join(dir, "assets")));
+      assert.equal(server.decoder.slotName, decodeSlotName(join(dir, "assets"), server.config.roomSecretKey));
       assert.equal(admin.decoder.slotName, server.decoder.slotName);
       assert.notEqual(other.decoder.slotName, server.decoder.slotName);
+      assert.notEqual(otherKey.decoder.slotName, server.decoder.slotName, "a process without the key cannot work out the name");
+      assert.notEqual(decodeSlotName(join(dir, "assets"), Buffer.alloc(32)), decodeSlotName(join(dir, "assets"), Buffer.alloc(32, 1)));
       assert.ok(Buffer.byteLength(`\0${server.decoder.slotName}`) <= 107, "an abstract socket's name holds at most 107 bytes");
     } finally {
-      await Promise.all([server, admin, other].map((s) => s.close()));
+      await Promise.all([server, admin, other, otherKey].map((s) => s.close()));
+    }
+  });
+
+  test("on Linux the decode slot takes no connection: one is closed at once, and its holder's process ends on its own once it lets the slot go", { skip: process.platform !== "linux" }, async () => {
+    const name = `raccoon-vtt-test-connect-${process.pid}`;
+    const within = <T>(ms: number, what: string, promise: Promise<T>) =>
+      Promise.race([promise, new Promise<never>((_, reject) => setTimeout(() => reject(new Error(`${what} after ${ms} ms`)), ms))]);
+    // As an admin import holds it: a process of its own, which ends once its work is done and nothing else holds it open.
+    const script = [
+      `import { decodeSlot } from ${JSON.stringify(new URL("./decoder.ts", import.meta.url).href)};`,
+      `const release = await decodeSlot(${JSON.stringify(name)});`,
+      `process.send("held");`,
+      `process.once("message", () => { release(); process.disconnect(); });`,
+    ].join("\n");
+    const holder = spawn(process.execPath, ["--input-type=module", "-e", script], { stdio: ["ignore", "ignore", "inherit", "ipc"] });
+    const exited = new Promise((resolve) => holder.once("exit", (code) => resolve(code)));
+    try {
+      await within(10_000, "the slot was not held", new Promise((resolve) => holder.once("message", resolve)));
+      const client = createConnection({ path: `\0${name}` });
+      client.on("error", () => undefined);
+      await within(2_000, "the connection was still open", new Promise((resolve) => client.once("close", resolve)));
+      holder.send("release");
+      assert.equal(await within(3_000, "the holder was still running", exited), 0);
+    } finally {
+      holder.kill("SIGKILL");
     }
   });
 
