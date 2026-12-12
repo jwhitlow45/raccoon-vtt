@@ -46,8 +46,10 @@ uploads, never beside one, so it is safe to run while the site is in use.
 While the site decodes an upload, the import waits for it, and if it waits
 too long it stops and says the server is busy: run it again. It stops the
 same way, making no room, when the server has too little memory free to
-read one of its images at the time, rather than restore the room without
-that image.
+read one of its images at the time and a quieter server would have more,
+rather than restore the room without that image. It names the image it
+stopped at. An image too large for what the server gives a decode even at
+rest is left out instead, and the room is restored without it.
 
 ## Admin page
 
