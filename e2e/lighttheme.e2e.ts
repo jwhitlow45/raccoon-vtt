@@ -1344,6 +1344,14 @@ async function whiteArtHalo(): Promise<string[]> {
   await map.focus();
   const ruler = dm.locator('nav[aria-label="Tools"]').getByRole("button", { name: "Ruler", exact: true });
   await tabTo(dm, ruler);
+  // Keyboard focus shows the tool's name 150 ms later (Tooltip.tsx FOCUS_MS), just above the halo, and a slow runner
+  // read its fill, 233,231,225, as the white art there (LT3-HALO-FLAKE). So the name is waited for and put away with
+  // Escape, as a keyboard user would, and the tool keeps its focus and ring.
+  const name = dm.locator('[role="tooltip"]:popover-open', { hasText: "Ruler" });
+  await name.waitFor();
+  await dm.keyboard.press("Escape");
+  await name.waitFor({ state: "hidden" });
+  assert.ok(await ruler.evaluate((el) => el === (globalThis as unknown as { document: { activeElement: unknown } }).document.activeElement), "the ruler keeps its focus after Escape");
   const r = (await ruler.boundingBox())!;
   const around = await pixels(dm, { x: Math.round(r.x) - 14, y: Math.round(r.y) - 14, width: Math.round(r.width) + 28, height: Math.round(r.height) + 28 });
   // 5 px out from the button's edge is halo, under no outline; 12 px out is the art.
