@@ -417,7 +417,8 @@ export async function acquireLock(path: string, opts: LockOptions): Promise<Lock
           }
         } finally {
           // The guard goes on every way out, a thrown one included. One its holder
-          // never let go of stops every later start once that holder exits.
+          // never let go of can block later stale-socket recovery after that
+          // holder exits.
           await io.releaseGuard(guard);
         }
         if (outcome === "again") continue;
