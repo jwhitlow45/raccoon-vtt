@@ -77,6 +77,32 @@ describe("processImage variants", () => {
     }
   });
 
+  test("alpha just short of opaque that the smaller variants average away leaves the full variant opaque at 8192, and alpha they keep makes it transparent", async () => {
+    // Every tenth pixel of one row at 254: the mobile and thumb downscales round it back to opaque, and 8192 of 10,000 would keep it.
+    const sparse = (width: number, height: number, at: (x: number, y: number) => boolean) => {
+      const px = Buffer.alloc(width * height * 4, 255);
+      for (let i = 0; i < width * height; i++) {
+        px[i * 4] = (i * 7) & 255;
+        px[i * 4 + 1] = 90;
+        px[i * 4 + 2] = 128;
+        if (at(i % width, Math.floor(i / width))) px[i * 4 + 3] = 254;
+      }
+      return sharp(px, { raw: { width, height, channels: 4 } }).png().toBuffer();
+    };
+    const hasAlpha = async (path: string) => (await sharp(path).metadata()).hasAlpha;
+    const averaged = await writeImage(dir, "sparse-254.png", await sparse(10_000, 20, (x, y) => y === 10 && x % 10 === 0));
+    const flat = await processImage(averaged, "map", dir);
+    assert.deepEqual(dims(flat), { full: [8192, 16], mobile: [4096, 8], thumb: [512, 1] });
+    assert.deepEqual(await Promise.all(flat.map((v) => hasAlpha(v.path))), [false, false, false]);
+    // The reviewer's case: a tenth of a 2,048 px map's pixels at 254. Its mobile copy is not shrunk and keeps them, so it is transparent.
+    let seed = 42;
+    const random = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+    const kept = await writeImage(dir, "sparse-254-kept.png", await sparse(2048, 2048, () => random() < 0.1));
+    const cut = await processImage(kept, "map", dir);
+    assert.deepEqual(await Promise.all(cut.map((v) => hasAlpha(v.path))), [true, true, false]);
+    assert.ok((await readFile(cut[0]!.path)).equals((await onePass(kept, 8192, 3)).data), "transparent: the WebP one pass makes at effort 3");
+  });
+
   test("a token gets full within 512 and thumb within 128", async () => {
     const src = await writeImage(dir, "token.png", await solid(1000, 500).png().toBuffer());
     assert.deepEqual(dims(await processImage(src, "token", dir)), { full: [512, 256], thumb: [128, 64] });

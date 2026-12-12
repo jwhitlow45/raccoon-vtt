@@ -191,7 +191,10 @@ export function variantTempPath(tmpDir: string, token: string, name: Variant): s
  * only when a pixel is less than opaque, so an image is transparent when a
  * variant already made came out with alpha. That reads no more of the image
  * than the variants do, and an image stored with an alpha channel that is
- * opaque throughout keeps the larger size. The answer lists the variants in
+ * opaque throughout keeps the larger size. Such a variant is made without
+ * the alpha channel: alpha that the smaller variants averaged away, such as
+ * a few pixels just short of opaque, would otherwise make libwebp encode a
+ * transparent picture at the larger size. The answer lists the variants in
  * the table's order all the same.
  */
 export async function processImage(srcPath: string, kind: AssetKind, tmpDir: string, token: string = randomUUID()): Promise<ProcessedVariant[]> {
@@ -208,8 +211,12 @@ export async function processImage(srcPath: string, kind: AssetKind, tmpDir: str
       for (const i of order) {
         const spec = specs[i]!;
         const variant = out[i]!;
-        const recipe = spec.transparent && (await isTransparent(sharp, made.map((j) => out[j]!.path), meta)) ? transparentRecipe(spec, spec.transparent, meta) : { maxSide: spec.maxSide, webp: WEBP };
-        const info = await makeVariant(sharp, copy, input, twoSteps(meta), recipe.maxSide, variant.path, recipe.webp);
+        const rule = spec.transparent;
+        const transparent = rule !== undefined && (await isTransparent(sharp, made.map((j) => out[j]!.path), meta));
+        const recipe = rule && transparent ? transparentRecipe(spec, rule, meta) : { maxSide: spec.maxSide, webp: WEBP };
+        // Opaque in the variants already made, so made opaque: alpha that only this larger variant would keep goes with the channel.
+        const dropAlpha = rule !== undefined && !transparent && meta.hasAlpha;
+        const info = await makeVariant(sharp, copy, input, twoSteps(meta), recipe.maxSide, variant.path, recipe.webp, dropAlpha);
         variant.width = info.width;
         variant.height = info.height;
         variant.bytes = info.size;
@@ -240,8 +247,7 @@ async function isTransparent(sharp: typeof SharpModule, madePaths: string[], met
  * image of its own, holding that plane again several times over with the
  * tables its compression searches, more the more the alpha varies.
  * Measured on Linux, a transparent 8,192 px square took 930 to about 2,900
- * MiB over the decoder's idle size, against a job's memory of about 1,000
- * MiB in a 1,536 MiB container (decoder.ts decodeMemoryBytes). At 6,144 by
+ * MiB over the decoder's idle size. At 6,144 by
  * 6,144 pixels and effort 3, every drawn or painted map measured took 750
  * to 810 MiB, with sizes and quality within a tenth of effort 4's. Effort 3
  * is the highest whose alpha encode skips the search that costs effort 4
@@ -294,8 +300,10 @@ async function makeVariant(
   maxSide: number,
   path: string,
   webp: WebpOptions,
+  dropAlpha = false,
 ): Promise<OutputInfo> {
-  const upright = sharp(copy, input).autoOrient().resize({ width: maxSide, height: maxSide, fit: "inside", withoutEnlargement: true });
+  const resized = sharp(copy, input).autoOrient().resize({ width: maxSide, height: maxSide, fit: "inside", withoutEnlargement: true });
+  const upright = dropAlpha ? resized.removeAlpha() : resized;
   if (!inTwoSteps) return upright.webp(webp).toFile(path);
   const between = join(tmpdir(), `upright-${randomUUID()}.png`);
   try {
