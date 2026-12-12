@@ -133,14 +133,32 @@ export function transparentMapSize(width: number, height: number): { width: numb
 }
 
 /**
+ * Whether a map is drawn again before it uploads (scenes/upload.ts
+ * fitPixels), and how: `transparent` for one drawn down to the pixels the
+ * server keeps a map with transparency at (redrawsForTransparency), and
+ * `jpeg` false for one drawn down for that alone, which goes up as it was
+ * rather than as a JPEG that would lose its transparency. Every AVIF is
+ * drawn again, since the server reads none. Null for a map that goes up as
+ * it is.
+ */
+export function mapRedraw(header: ImageHeader | null, device: Device, avif: boolean): { transparent: boolean; jpeg: boolean } | null {
+  if (avif) return { transparent: false, jpeg: true };
+  const transparent = redrawsForTransparency(header, device);
+  const forPixels = redrawsForPixels(header, device);
+  if (!transparent && !forPixels) return null;
+  return { transparent, jpeg: forPixels };
+}
+
+/**
  * Encodes an image drawn again for upload, given a way to encode the
  * canvas as a type: WebP where the browser can, which keeps alpha. Safari
  * hands back PNG when asked for WebP. That PNG is kept when the image may
  * have transparency and it is within `maxBytes`, and otherwise JPEG is
- * tried, which loses the alpha but keeps the upload. Null when nothing
- * came out within `maxBytes`.
+ * tried, which loses the alpha but keeps the upload, unless `jpeg` is
+ * false. Null when nothing came out within `maxBytes`, or only a JPEG
+ * would have.
  */
-export async function encodeRedrawn(encode: (type: string) => Promise<Blob | null>, alpha: boolean, maxBytes: number): Promise<Blob | null> {
+export async function encodeRedrawn(encode: (type: string) => Promise<Blob | null>, alpha: boolean, maxBytes: number, jpeg = true): Promise<Blob | null> {
   const fits = (blob: Blob | null, type: string): boolean => blob !== null && blob.type === type && blob.size > 0 && blob.size <= maxBytes;
   const first = await encode("image/webp");
   if (fits(first, "image/webp")) return first;
@@ -148,6 +166,7 @@ export async function encodeRedrawn(encode: (type: string) => Promise<Blob | nul
     const png = first?.type === "image/png" ? first : await encode("image/png");
     if (fits(png, "image/png")) return png;
   }
-  const jpeg = await encode("image/jpeg");
-  return fits(jpeg, "image/jpeg") ? jpeg : null;
+  if (!jpeg) return null;
+  const jpg = await encode("image/jpeg");
+  return fits(jpg, "image/jpeg") ? jpg : null;
 }

@@ -10,6 +10,7 @@ import {
   encodeRedrawn,
   fitWithin,
   keepsReencoded,
+  mapRedraw,
   outputType,
   redrawsForPixels,
   redrawsForTransparency,
@@ -110,6 +111,18 @@ describe("a WebP map with transparency past what the server keeps", () => {
     assert.equal(redrawsForTransparency(null, "computer"), false);
   });
 
+  test("drawn down for its transparency alone, it is never made a JPEG, which would lose that transparency", () => {
+    const webp = { format: "webp", width: 10_000, height: 10_000, channels: 4 } as const;
+    assert.deepEqual(mapRedraw(webp, "computer", false), { transparent: true, jpeg: false });
+    // Past what the server reads in its format as well, it is drawn again whatever comes of it, so a JPEG is better than a refusal.
+    assert.deepEqual(mapRedraw({ ...webp, width: 16_000, height: 9_000 }, "computer", false), { transparent: true, jpeg: true });
+    const deep = { format: "png", width: 6000, height: 5000, progressive: true, channels: 4, bits: 16 } as const;
+    assert.deepEqual(mapRedraw(deep, "computer", false), { transparent: false, jpeg: true });
+    assert.deepEqual(mapRedraw(null, "phone", true), { transparent: false, jpeg: true }, "every AVIF");
+    assert.equal(mapRedraw({ ...webp, channels: 3 }, "computer", false), null);
+    assert.equal(mapRedraw(webp, "phone", false), null);
+  });
+
   test("is drawn at the size the server would keep it at, which the server then keeps as it arrives", () => {
     assert.deepEqual(transparentMapSize(10_000, 10_000), { width: 6144, height: 6144 });
     assert.deepEqual(transparentMapSize(9600, 5400), { width: 8192, height: 4608 });
@@ -162,6 +175,16 @@ describe("an image drawn again for upload", () => {
     assert.deepEqual(e.asked, ["image/webp", "image/jpeg"]);
     assert.equal(await encodeRedrawn(encoder({ "image/webp": { type: "image/png", size: 500 }, "image/jpeg": { type: "image/jpeg", size: 200 } }).encode, true, 100), null);
     assert.equal(await encodeRedrawn(encoder({}).encode, true, 100), null);
+  });
+
+  test("with JPEG ruled out, a PNG over the limit gives null, and JPEG is never asked for", async () => {
+    const e = encoder({ "image/webp": { type: "image/png", size: 500 }, "image/png": { type: "image/png", size: 500 }, "image/jpeg": { type: "image/jpeg", size: 60 } });
+    assert.equal(await encodeRedrawn(e.encode, true, 100, false), null);
+    assert.deepEqual(e.asked, ["image/webp"]);
+    const fits = encoder({ "image/webp": { type: "image/png", size: 50 } });
+    assert.equal((await encodeRedrawn(fits.encode, true, 100, false))?.type, "image/png");
+    const webp = encoder({ "image/webp": { type: "image/webp", size: 50 } });
+    assert.equal((await encodeRedrawn(webp.encode, true, 100, false))?.type, "image/webp");
   });
 });
 

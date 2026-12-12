@@ -1464,47 +1464,40 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
     await sharp({ create: { width: 6200, height: 6200, channels: 4, background: { r: 60, g: 90, b: 70, alpha: 0.5 } } }).webp().toFile(transparent);
     const opaque = path.join(work, "Opaque map.webp");
     await sharp({ create: { width: 6200, height: 6200, channels: 3, background: { r: 60, g: 90, b: 70 } } }).webp().toFile(opaque);
-    // A DM session of its own: the run's DM session has spent the 30 uploads an hour a session may make.
-    const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
-    // The size of each map the page sends, read from the upload's own Blob, since Chrome gives the test no request body this large.
-    await context.addInitScript(() => {
-      type Init = { method?: string; body?: unknown };
-      const page = globalThis as unknown as { fetch(input: unknown, init?: Init): Promise<unknown>; createImageBitmap(blob: Blob): Promise<{ width: number; height: number }>; mapUploads: Array<Promise<[number, number]>> };
-      page.mapUploads = [];
-      const send = page.fetch.bind(globalThis);
-      page.fetch = (input: unknown, init?: Init) => {
-        if (init?.method === "PUT" && /\/assets\?kind=map/.test(String(input)) && init.body instanceof Blob) page.mapUploads.push(page.createImageBitmap(init.body).then((b) => [b.width, b.height]));
-        return send(input, init);
+    const { context, page, watch } = await ownDmPage("encmem-1 DM");
+    try {
+      assert.deepEqual(await uploadMaps(page, [transparent, opaque]), [
+        [6144, 6144],
+        [6200, 6200],
+      ]);
+      assert.deepEqual(await sentMaps(page), [
+        { type: "image/webp", width: 6144, height: 6144 },
+        { type: "image/webp", width: 6200, height: 6200 },
+      ]);
+      assert.deepEqual(watch.errors, [], "the DM page logged errors");
+      assert.deepEqual(watch.warnings, [], "the DM page logged warnings");
+    } finally {
+      await context.close();
+    }
+  });
+
+  test("encmem-2. where the browser encodes no WebP and the map's PNG is over the upload limit, a map drawn down for its transparency goes up as it was, never as a JPEG", async () => {
+    const transparent = path.join(work, "Cut-out map, Safari.webp");
+    await sharp({ create: { width: 6200, height: 6200, channels: 4, background: { r: 90, g: 60, b: 70, alpha: 0.5 } } }).webp().toFile(transparent);
+    const { context, page, watch } = await ownDmPage("encmem-2 DM", () => {
+      // As Safari: no WebP from a canvas, a PNG in its place, here over the upload limit as a detailed 37.7 megapixel map's PNG is.
+      type Canvas = { toBlob(done: (blob: Blob | null) => void, type?: string, quality?: number): void };
+      const canvas = (globalThis as unknown as { HTMLCanvasElement: { prototype: Canvas } }).HTMLCanvasElement.prototype;
+      const toBlob = canvas.toBlob;
+      canvas.toBlob = function (this: Canvas, done: (blob: Blob | null) => void, type?: string, quality?: number) {
+        if (type !== "image/webp" && type !== "image/png") return toBlob.call(this, done, type, quality);
+        toBlob.call(this, (png) => done(png && new Blob([png, new Uint8Array(33 * 1024 * 1024)], { type: "image/png" })), "image/png", quality);
       };
     });
-    const watch = new ConsoleWatch("encmem-1 DM");
-    // Signing in by the DM link first asks who this is, which the server answers with these two.
-    watch.allow = [/status of 403 .*\/api\/rooms\/[0-9A-Z]{8}\/me\)$/, /status of 409 .*\/api\/rooms\/[0-9A-Z]{8}\/dm\)$/];
     try {
-      const page = await context.newPage();
-      watch.attach(page);
-      await page.goto(run.dmLink);
-      await page.getByRole("button", { name: /Dana the DM/ }).click();
-      await page.getByRole("status", { name: "Connected" }).first().waitFor();
-      const sizes: Array<[number | undefined, number | undefined]> = [];
-      for (const file of [transparent, opaque]) {
-        const known = new Set(Object.keys(dmSocket.state?.scenes ?? {}));
-        await openSideTab(page, "Scenes");
-        await page.getByRole("radio", { name: "Map image", exact: true }).click();
-        await page.getByRole("button", { name: "Choose a map image" }).setInputFiles(file);
-        await page.getByRole("button", { name: "Upload and create" }).click();
-        const scene = await waitFor(`the new map scene from ${path.basename(file)}`, () => Object.values(dmSocket.state?.scenes ?? {}).find((s) => s?.map && !known.has(s.id)), 120_000);
-        sizes.push([scene.map?.widthPx, scene.map?.heightPx]);
-      }
-      const sent = await page.evaluate(() => Promise.all((globalThis as unknown as { mapUploads: Array<Promise<[number, number]>> }).mapUploads));
-      assert.deepEqual(sent, [
-        [6144, 6144],
-        [6200, 6200],
-      ]);
-      assert.deepEqual(sizes, [
-        [6144, 6144],
-        [6200, 6200],
-      ]);
+      // The server draws it down itself, as it did before the picker did.
+      assert.deepEqual(await uploadMaps(page, [transparent]), [[6144, 6144]]);
+      assert.deepEqual(await sentMaps(page), [{ type: "image/webp", width: 6200, height: 6200 }]);
       assert.deepEqual(watch.errors, [], "the DM page logged errors");
       assert.deepEqual(watch.warnings, [], "the DM page logged warnings");
     } finally {
@@ -1519,3 +1512,54 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
     }
   });
 });
+
+/**
+ * A DM page on a session of its own, signed in by the DM link, for a test that uploads maps: the run's DM session has
+ * spent the 30 uploads an hour a session may make. Each map the page sends is kept for sentMaps, and `script` runs in the
+ * page before the app does.
+ */
+async function ownDmPage(label: string, script?: () => void): Promise<{ context: BrowserContext; page: Page; watch: ConsoleWatch }> {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  await context.addInitScript(() => {
+    type Init = { method?: string; body?: unknown };
+    type Sent = { type: string; width: number; height: number };
+    const page = globalThis as unknown as { fetch(input: unknown, init?: Init): Promise<unknown>; createImageBitmap(blob: Blob): Promise<{ width: number; height: number }>; mapUploads: Array<Promise<Sent>> };
+    page.mapUploads = [];
+    const send = page.fetch.bind(globalThis);
+    page.fetch = (input: unknown, init?: Init) => {
+      const body = init?.body;
+      if (init?.method === "PUT" && /\/assets\?kind=map/.test(String(input)) && body instanceof Blob) page.mapUploads.push(page.createImageBitmap(body).then((b) => ({ type: body.type, width: b.width, height: b.height })));
+      return send(input, init);
+    };
+  });
+  if (script) await context.addInitScript(script);
+  const watch = new ConsoleWatch(label);
+  // Signing in by the DM link first asks who this is, which the server answers with these two.
+  watch.allow = [/status of 403 .*\/api\/rooms\/[0-9A-Z]{8}\/me\)$/, /status of 409 .*\/api\/rooms\/[0-9A-Z]{8}\/dm\)$/];
+  const page = await context.newPage();
+  watch.attach(page);
+  await page.goto(run.dmLink);
+  await page.getByRole("button", { name: /Dana the DM/ }).click();
+  await page.getByRole("status", { name: "Connected" }).first().waitFor();
+  return { context, page, watch };
+}
+
+/** Each map as the page sent it, read from the upload's own Blob, since Chrome gives a test no request body this large. */
+function sentMaps(page: Page): Promise<Array<{ type: string; width: number; height: number }>> {
+  return page.evaluate(() => Promise.all((globalThis as unknown as { mapUploads: Array<Promise<{ type: string; width: number; height: number }>> }).mapUploads));
+}
+
+/** Uploads each map file as a new Map image scene, one after another, and gives the size the server kept each at. */
+async function uploadMaps(page: Page, files: string[]): Promise<Array<[number | undefined, number | undefined]>> {
+  const sizes: Array<[number | undefined, number | undefined]> = [];
+  for (const file of files) {
+    const known = new Set(Object.keys(dmSocket.state?.scenes ?? {}));
+    await openSideTab(page, "Scenes");
+    await page.getByRole("radio", { name: "Map image", exact: true }).click();
+    await page.getByRole("button", { name: "Choose a map image" }).setInputFiles(file);
+    await page.getByRole("button", { name: "Upload and create" }).click();
+    const scene = await waitFor(`the new map scene from ${path.basename(file)}`, () => Object.values(dmSocket.state?.scenes ?? {}).find((s) => s?.map && !known.has(s.id)), 120_000);
+    sizes.push([scene.map?.widthPx, scene.map?.heightPx]);
+  }
+  return sizes;
+}
