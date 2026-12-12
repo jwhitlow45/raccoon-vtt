@@ -163,3 +163,14 @@ describe("the unit job's watcher", () => {
     assert.equal((await watch(dir, "exit 3", { seconds: 60 })).code, 3);
   });
 });
+
+describe("the cleanup's group kill", () => {
+  test("signals a group only by a pid that names one: never 0, 1, a negative or NaN, as an empty or garbled pid file gives", (t) => {
+    // Mocked, so a guard that lets one through records it rather than killing this runner's group.
+    const kill = t.mock.method(process, "kill", () => true);
+    for (const pid of [undefined, 0, Number.NaN, 1, -5, Number("")]) killGroup(pid);
+    assert.deepEqual(kill.mock.calls.map((c) => c.arguments), []);
+    killGroup(12345);
+    assert.deepEqual(kill.mock.calls.map((c) => c.arguments), [[-12345, "SIGKILL"]]);
+  });
+});
