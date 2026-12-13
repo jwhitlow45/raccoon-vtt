@@ -1,5 +1,25 @@
 # Changelog
 
+## v0.6.5 (2026-12-13)
+
+### Fixes
+
+- **rooms**: an import stops for memory only where a quieter server would give more, else skips the image, and the command line names it
+- **assets**: a memory refusal keeps the job's memory for the server, and a job refused with what a server at rest gives counts as the image's
+- **assets**: with too little of the machine's memory left an upload is answered busy, as in a container
+- **assets**: the image decoder goes by whichever cgroup that holds the server has the least memory left
+- **maps**: a map drawn down for its transparency alone goes up as it was where only a jpeg would fit
+- **maps**: the map picker draws a webp with transparency down to what the server keeps before it uploads
+- **assets**: the image decoder's memory follows its container's cgroup, and a watchdog and one decode at a time keep the container under its limit
+- **assets**: a map whose smaller copies came out opaque is made without its alpha channel at full size
+- **assets**: an image its decoder holds whole is made in two steps, as a turned one is
+- **assets**: a transparent map's largest variant holds at most 37.7 megapixels and is encoded at effort 3
+- **assets**: the image decoder holds its memory to what the container leaves beside the server
+- **assets**: make a turned image upright in a file of its own before its webp encode, so the turn's copy is gone before the encoder holds the output
+- **desktop**: the lock unlinks only a socket that refuses, reads a guard again before calling it left, and lets the guard go on every way out
+- **dm**: a co-dm invite whose room fills while its claim runs is given back
+- **desktop**: each lock contender listens at a name of its own and links the lock's path to it, so one paused between bind and listen never leaves two owners
+
 ## v0.6.4 (2026-12-11)
 
 ### Features

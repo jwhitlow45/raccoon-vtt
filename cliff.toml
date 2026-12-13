@@ -38,6 +38,10 @@ commit_parsers = [
   # These two describe server AVIF decoding that no release ships: the server refuses every AVIF.
   { message = '^fix\(assets\): an avif is decoded only when every image item in it is coded, priced by its largest item$', skip = true },
   { message = '^fix\(assets\): one avif pixel limit whatever bit depth its header declares$', skip = true },
+  # This one is replaced by a later fix in the same release: an import stops whole only where a quieter server would give more.
+  { message = '^fix\(rooms\): an import whose image the server had too little memory to read fails whole and is answered busy$', skip = true },
+  # This one describes how the decode slot is named, an internal detail of the server.
+  { message = '^fix\(assets\): the decode slot takes no connection and its name is keyed by the server.s secret$', skip = true },
   { message = '^feat(\([^)]*\))?!?:', group = "Features" },
   { message = '^fix(\([^)]*\))?!?:', group = "Fixes" },
   { message = '^perf(\([^)]*\))?!?:', group = "Performance" },
