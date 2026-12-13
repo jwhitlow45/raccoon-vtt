@@ -11,6 +11,21 @@ import { ProcessingQueue, configureSharp, decodesAtAll, modelSheetFits, processI
 import { SVG, checkerboardPng, hugeHeaderPng, solid, tempDir, withPngChunk, writeImage } from "./testImages.ts";
 
 let dir: string;
+
+/** Runs `run` with the process's temporary directory at `scratch`: os.tmpdir() reads TMPDIR on Linux and macOS, and TMP and TEMP on Windows. */
+async function inTempDir<T>(scratch: string, run: () => Promise<T>): Promise<T> {
+  const names = ["TMPDIR", "TMP", "TEMP"] as const;
+  const prior = names.map((name) => process.env[name]);
+  for (const name of names) process.env[name] = scratch;
+  try {
+    return await run();
+  } finally {
+    names.forEach((name, i) => {
+      if (prior[i] === undefined) delete process.env[name];
+      else process.env[name] = prior[i];
+    });
+  }
+}
 let cleanup: () => Promise<void>;
 
 before(async () => {
@@ -302,23 +317,21 @@ describe("an image its EXIF turns", () => {
     // What the job's temporary directory held while a map was made: the decode's copy, and for a turned image or one its decoder holds whole an upright file for each variant.
     const seen = async (orientation?: number, encode: (img: Sharp) => Sharp = (img) => img.png()) => {
       const scratch = await mkdtemp(join(dir, `watch-${orientation ?? "none"}-`));
-      const prior = process.env.TMPDIR;
-      process.env.TMPDIR = scratch;
       const names = new Set<string>();
       // Some platforms also report the watched directory itself.
       const watcher = watch(scratch, (_event, name) => {
         if (name && !scratch.endsWith(name)) names.add(name.replace(/-[0-9a-f-]{36}/, ""));
       });
       try {
-        const pixels = sharp(lopsided(700, 400), { raw: { width: 700, height: 400, channels: 4 } });
-        const image = orientation === undefined ? pixels : pixels.withMetadata({ orientation });
-        await processImage(await writeImage(dir, `watched-${orientation ?? "none"}`, await encode(image).toBuffer()), "map", dir);
-        // A watcher's events can arrive a moment after the change.
-        await new Promise((resolve) => setTimeout(resolve, 50));
+        await inTempDir(scratch, async () => {
+          const pixels = sharp(lopsided(700, 400), { raw: { width: 700, height: 400, channels: 4 } });
+          const image = orientation === undefined ? pixels : pixels.withMetadata({ orientation });
+          await processImage(await writeImage(dir, `watched-${orientation ?? "none"}`, await encode(image).toBuffer()), "map", dir);
+          // A watcher's events can arrive a moment after the change.
+          await new Promise((resolve) => setTimeout(resolve, 50));
+        });
       } finally {
         watcher.close();
-        if (prior === undefined) delete process.env.TMPDIR;
-        else process.env.TMPDIR = prior;
       }
       assert.deepEqual(await readdir(scratch), [], `orientation ${orientation}: nothing left`);
       return [...names].sort();
@@ -503,18 +516,13 @@ describe("the decode's copy", () => {
 
   test("is made in the temporary directory, which in the decoder's child is its job's own, and leaves nothing there", async () => {
     const scratch = await mkdtemp(join(dir, "scratch-"));
-    const prior = process.env.TMPDIR;
-    process.env.TMPDIR = scratch;
-    try {
+    await inTempDir(scratch, async () => {
       const src = await writeImage(dir, "copied.png", await solid(64, 32).png().toBuffer());
       await processImage(src, "token", dir);
       assert.deepEqual(await uprightSize(src), { width: 64, height: 32 });
       const bad = await writeImage(dir, "copied-bad.png", Buffer.from(await solid(8, 8).png().toBuffer()).subarray(0, 40));
       await assert.rejects(processImage(bad, "token", dir), rejectsWith(422, "bad_image"));
-    } finally {
-      if (prior === undefined) delete process.env.TMPDIR;
-      else process.env.TMPDIR = prior;
-    }
+    });
     assert.deepEqual(await readdir(scratch), []);
   });
 });
@@ -528,16 +536,14 @@ describe("the decode's copy, removed", () => {
     });
     syncBuiltinESMExports();
     // The mocked removal leaves each copy behind, so they go in the test's own directory, not the machine's.
-    const prior = process.env.TMPDIR;
-    process.env.TMPDIR = await mkdtemp(join(dir, "scratch-"));
     try {
-      const src = await writeImage(dir, "busy.png", await solid(64, 32).png().toBuffer());
-      assert.equal((await processImage(src, "token", dir)).length, 2);
-      assert.deepEqual(await uprightSize(src), { width: 64, height: 32 });
-      assert.ok(busy.mock.callCount() >= 2, "the removal was tried");
+      await inTempDir(await mkdtemp(join(dir, "scratch-")), async () => {
+        const src = await writeImage(dir, "busy.png", await solid(64, 32).png().toBuffer());
+        assert.equal((await processImage(src, "token", dir)).length, 2);
+        assert.deepEqual(await uprightSize(src), { width: 64, height: 32 });
+        assert.ok(busy.mock.callCount() >= 2, "the removal was tried");
+      });
     } finally {
-      if (prior === undefined) delete process.env.TMPDIR;
-      else process.env.TMPDIR = prior;
       busy.mock.restore();
       syncBuiltinESMExports();
     }
