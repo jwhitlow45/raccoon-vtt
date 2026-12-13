@@ -182,8 +182,10 @@ export const DECODER = {
    * child is once loaded, rounded up. A job refused for memory with at
    * least what such a server leaves (restingJobBytes) would be refused
    * again however quiet the server was. Rounded up, a refusal counts as
-   * one a quieter server could pass less often, so an import that stops for
-   * it always goes through, or skips the image, on a server at rest.
+   * one a quieter server could pass less often. This is an estimate: a
+   * bigger import's own process, a server that has grown, or other programs
+   * under a shared limit can leave a job less than it assumes, and then an
+   * image no quiet server could read still stops the import.
    */
   restingBytes: 256 * MiB,
 } as const;
