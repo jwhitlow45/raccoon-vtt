@@ -762,6 +762,7 @@ Each release's formats, from `shared/migrate.ts` at its tag:
 
 | Release | Room format | Change format |
 | --- | --- | --- |
+| v0.6.5 | 53 | 71 |
 | v0.6.4 | 53 | 71 |
 | v0.6.3 | 53 | 71 |
 | v0.6.2 | 53 | 71 |
@@ -780,7 +781,9 @@ formats at the top of `shared/migrate.ts`, as `SNAPSHOT_VERSION` and
 `OP_VERSION`. Each note sits under the first release that has its update,
 newest first.
 
-**Since v0.6.4**
+**Since v0.6.5**
+
+**v0.6.5**
 
 - **Map memory**: no setting or format change, and the memory limit in the
   compose files is as before. The image decoder now holds its own memory
@@ -789,8 +792,10 @@ newest first.
   smaller. While a decode runs, the server ends it and asks the upload
   again if the container comes near its limit, and two decodes never run
   at once in one container, so `admin.ts import` stays safe beside the
-  site. The decoder sets its limit with `prlimit` from util-linux, which
-  the image has. A server run from source in a container with a memory
+  site. A room import that meets the memory limit stops whole and says to
+  run it again when the server is quieter, when a quieter server could read
+  the image, and leaves the image out otherwise. The decoder sets its
+  limit with `prlimit` from util-linux, which the image has. A server run from source in a container with a memory
   limit needs it too, or it decodes nothing and logs why each time. One on
   a machine with no memory limit logs that once, holds each decode to the
   memory the machine has available, and answers an upload busy when too
