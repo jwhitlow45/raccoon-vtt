@@ -712,7 +712,8 @@ describe("the display image route", () => {
         }
         const res = await answer;
         const at = asked.pop()!;
-        assert.ok(at >= sent && at < before, `${who}: the arrival ${at} is before the row read let go at ${before}`);
+        // Both clocks read whole milliseconds, and a read already waiting on the lock can have arrived in the millisecond the wait was seen.
+        assert.ok(at >= sent && at <= before, `${who}: the arrival ${at} is no later than the row read let go at ${before}`);
         if (who === "player's list") assert.ok(!res.json<{ assets: { id: string }[] }>().assets.some((a) => a.id === late), who);
         else assert.equal(res.statusCode, 404, `${who}: answered from the view the room gave`);
       }
