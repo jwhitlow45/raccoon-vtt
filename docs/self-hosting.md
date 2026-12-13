@@ -792,18 +792,20 @@ newest first.
   smaller. While a decode runs, the server ends it and asks the upload
   again if the container comes near its limit, and two decodes never run
   at once in one container, so `admin.ts import` stays safe beside the
-  site. A room import that meets the memory limit stops whole and says to
-  run it again when the server is quieter, when a quieter server could read
-  the image, and leaves the image out otherwise. The decoder sets its
-  limit with `prlimit` from util-linux, which the image has. A server run from source in a container with a memory
-  limit needs it too, or it decodes nothing and logs why each time. One on
-  a machine with no memory limit logs that once, holds each decode to the
-  memory the machine has available, and answers an upload busy when too
-  little is. A
-  map with transparency is now kept at up to 37.7 megapixels, such as 6,144
-  by 6,144, within the 8,192 pixels a side every map is kept at, and the
-  app draws a WebP map with transparency down to that before it uploads it.
-  Maps already uploaded keep the copies they have.
+  site. A room import stops whole and says to run it again when the server
+  is quieter if it meets the memory limit where, by the server's estimate,
+  a quieter server could read the image, or if the decode slot stays taken.
+  Otherwise it leaves that image out. The estimate can be off, so an import
+  can stop at the same image again. The decoder sets its limit with
+  `prlimit` from util-linux, which the image has. A server run from source
+  in a container with a memory limit needs it too, or it decodes nothing
+  and logs why each time. One on a machine with no memory limit logs that
+  once, holds each decode to the memory the machine has available, and
+  answers an upload busy when too little is. A map with transparency is
+  now kept at up to 37.7 megapixels, such as 6,144 by 6,144, within the
+  8,192 pixels a side every map is kept at, and the app draws a WebP map
+  with transparency down to that before it uploads it. Maps already
+  uploaded keep the copies they have.
 
 **v0.6.4**
 
