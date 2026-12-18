@@ -48,8 +48,20 @@ too long it stops and says the server is busy: run it again. It stops the
 same way, making no room, when the server has too little memory free to
 read one of its images at the time and a quieter server would have more,
 rather than restore the room without that image. It names the image it
-stopped at. An image too large for what the server gives a decode even at
-rest is left out instead, and the room is restored without it.
+stopped at. An image too large for what the server would give a decode at
+rest, beside the import's own process and whatever else shares the server's
+memory limit, is left out instead, and the room is restored without it. A
+server that has run a long time can hold more memory than one at rest, and
+then the import stops at such an image every time. If it names the same
+image on every run, restart the server when no one is playing and run the
+import again soon after:
+
+```bash
+docker compose -f docker-compose.server.yml restart raccoon
+docker compose -f docker-compose.server.yml exec raccoon node scripts/admin.ts import /data/assets/import/room-export.zip "Dana"
+```
+
+The import then reads the image or leaves it out.
 
 ## Admin page
 
