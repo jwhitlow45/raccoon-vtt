@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { open, readFile, type FileHandle } from "node:fs/promises";
 import { join } from "node:path";
 import { after, before, describe, mock, test } from "node:test";
+import { promiseHooks } from "node:v8";
 import zlib from "node:zlib";
 import sharp from "sharp";
 import { EXIF_MAX_BYTES, ICC_MAX_BYTES, MAX_PARTS, writeDecodeCopy } from "./decodeCopy.ts";
@@ -364,17 +365,30 @@ function moved(jpeg: Buffer, from: number, to: number): Buffer {
 }
 
 /**
- * How long `count` awaited calls that each answer a slice of a buffer take,
- * here and now. Walking a part costs a few of them, so a copy's time is
- * bounded against this rather than against a number of milliseconds, which
- * a slow or busy machine can exceed with nothing wrong in the copy.
+ * How many calls `work` awaits, counted by the promises it makes against
+ * those one awaited call makes here, which the engine decides. Walking a
+ * part costs a few awaited calls, so a copy's cost is the count of them: a
+ * number of milliseconds, even one measured beside it, can be exceeded on a
+ * slow or busy machine with nothing wrong in the copy.
  */
-async function awaitedSlices(count: number): Promise<number> {
+async function awaitedCalls(work: () => Promise<unknown>): Promise<number> {
+  const promisesOf = async (body: () => Promise<unknown>) => {
+    let made = 0;
+    const stop = promiseHooks.onInit(() => void made++);
+    try {
+      await body();
+    } finally {
+      stop();
+    }
+    return made;
+  };
   const block = Buffer.alloc(BLOCK);
   const slice = async (at: number) => block.subarray(at % BLOCK, (at % BLOCK) + 8);
-  const started = performance.now();
-  for (let i = 0; i < count; i++) await slice(i * 12);
-  return performance.now() - started;
+  const calls = 1000;
+  const perCall = (await promisesOf(async () => {
+    for (let i = 0; i < calls; i++) await slice(i * 12);
+  })) / calls;
+  return (await promisesOf(work)) / perCall;
 }
 
 describe("a copy of a file over a block", () => {
@@ -418,32 +432,26 @@ describe("a copy of a file over a block", () => {
     const png = await rawImage(4, 4, 3).png().toBuffer();
     const idat = png.indexOf("IDAT", 8, "latin1") - 4;
     const empties = Buffer.alloc(12 * parts, pngChunk("IDAT", Buffer.alloc(0)));
-    // Measured before and after, so that a moment's load on the machine does not count against the copy alone.
-    const before = await awaitedSlices(2 * parts);
-    const started = performance.now();
-    assert.ok((await copiedOnce(jpeg, "coded 0xFF")).bytes.equals(jpeg));
-    await copiedOnce(Buffer.concat([gif.subarray(0, screen), comments, gif.subarray(screen)]), "gif comments");
-    await copiedOnce(Buffer.concat([png.subarray(0, idat), empties, png.subarray(idat)]), "png empty chunks");
-    const copied = performance.now() - started;
-    const unit = Math.max(before, await awaitedSlices(2 * parts));
-    assert.ok(copied < 20 * unit, `${Math.round(copied)} ms, and ${Math.round(unit)} ms for one awaited call a part`);
+    // Coded data is searched a window at a time, never a coded 0xFF at a time: its million cost about a hundred awaited calls.
+    const scanned = await awaitedCalls(async () => assert.ok((await copiedOnce(jpeg, "coded 0xFF")).bytes.equals(jpeg)));
+    assert.ok(scanned < BLOCK / 1000, `${Math.round(scanned)} awaited calls for ${BLOCK} coded 0xFF bytes`);
+    for (const [name, data] of [
+      ["gif comments", Buffer.concat([gif.subarray(0, screen), comments, gif.subarray(screen)])],
+      ["png empty chunks", Buffer.concat([png.subarray(0, idat), empties, png.subarray(idat)])],
+    ] as const) {
+      const calls = await awaitedCalls(() => copiedOnce(data, name));
+      assert.ok(calls < 8 * parts, `${name}: ${Math.round(calls)} awaited calls for ${parts} parts`);
+    }
   });
 
-  test("whose fill bytes run for megabytes takes about as long as a copy of as many coded bytes", { timeout: 60_000 }, async () => {
+  test("whose fill bytes run for megabytes awaits about as many calls as a copy of as many coded bytes", { timeout: 60_000 }, async () => {
     const sos = Buffer.from([0xff, 0xda, 0, 8, 1, 1, 0, 0, 63, 0]);
     const fill = Buffer.alloc(16 * BLOCK, 0xff);
-    const timed = async (data: Buffer, name: string) => {
-      const started = performance.now();
-      await copiedOnce(data, name);
-      return performance.now() - started;
-    };
     const plain = Buffer.concat([Buffer.from([0xff, 0xd8]), sos, Buffer.alloc(32 * BLOCK, 1), Buffer.from([0xff, 0xd9])]);
-    const before = await timed(plain, "coded");
+    const coded = await awaitedCalls(() => copiedOnce(plain, "coded"));
     // Fill between two segments, and in a scan before the end.
-    const filled = await timed(Buffer.concat([Buffer.from([0xff, 0xd8]), fill, sos, Buffer.from([1]), fill, Buffer.from([0xff, 0xd9])]), "fill");
-    // The plain copy is timed before and after, so that a moment's load on the machine does not count against the fill alone.
-    const coded = Math.max(before, await timed(plain, "coded"));
-    assert.ok(filled < 4 * coded + 500, `${Math.round(filled)} ms, and ${Math.round(coded)} ms for as many coded bytes`);
+    const filled = await awaitedCalls(() => copiedOnce(Buffer.concat([Buffer.from([0xff, 0xd8]), fill, sos, Buffer.from([1]), fill, Buffer.from([0xff, 0xd9])]), "fill"));
+    assert.ok(filled < 2 * coded, `${Math.round(filled)} awaited calls, and ${Math.round(coded)} for as many coded bytes`);
   });
 
   test("is refused when the file reads short of what its parts say", async () => {
