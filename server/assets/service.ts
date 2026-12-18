@@ -67,7 +67,7 @@ export type AssetServiceOptions = {
   pickClock?: FloorClock;
   /** The sound check's budget, deadline and worker, for tests (audio/check.ts). */
   soundCheck?: SoundCheckOptions;
-  /** The image decoder's child and time limits, for tests (decoder.ts). */
+  /** The image decoder's child and time limits, for tests, and its process's own memory beside the server, for an admin import (decoder.ts). */
   decoder?: DecoderOptions;
   now?: () => number;
 };

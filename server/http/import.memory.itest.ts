@@ -74,7 +74,7 @@ describe("an import's image the decoder could not read", () => {
 
   test("one refused for memory a quieter server would give fails the import whole, answered busy to be asked again, and makes no room", async () => {
     const before = await roomCount();
-    const answer = await refusing(new MemoryRefusal({ memoryBytes: restingJobBytes(limitBytes) - 1, limitBytes, source: "cgroup" }), importAnswer);
+    const answer = await refusing(new MemoryRefusal({ memoryBytes: restingJobBytes({ limitBytes }) - 1, limitBytes, source: "cgroup" }), importAnswer);
     assert.equal(answer.status, 503, answer.body);
     assert.deepEqual(JSON.parse(answer.body), { error: "busy" }, "nothing of the job's memory reaches the answer");
     assert.equal(answer.retryAfter, "10");
@@ -82,7 +82,14 @@ describe("an import's image the decoder could not read", () => {
   });
 
   test("one refused with as much as a server at rest gives a job is left out, since it would be refused at any load, and the room comes back", async () => {
-    const answer = await refusing(new MemoryRefusal({ memoryBytes: restingJobBytes(limitBytes), limitBytes, source: "cgroup" }), importAnswer);
+    const answer = await refusing(new MemoryRefusal({ memoryBytes: restingJobBytes({ limitBytes }), limitBytes, source: "cgroup" }), importAnswer);
+    assert.equal(answer.status, 201, answer.body);
+    assert.equal(await imagesOf(answer.roomId), 0, "the image was left out");
+  });
+
+  test("one refused under a pod's limit with as much as a server at rest gets beside what the pod's other containers use is left out", async () => {
+    // 848 MiB under a pod's 2,048 with 800 held by its other containers, less than the pod's whole limit would give a server at rest.
+    const answer = await refusing(new MemoryRefusal({ memoryBytes: 848 * MiB, limitBytes: 2048 * MiB, capacityBytes: 1248 * MiB, source: "cgroup" }), importAnswer);
     assert.equal(answer.status, 201, answer.body);
     assert.equal(await imagesOf(answer.roomId), 0, "the image was left out");
   });
@@ -130,13 +137,26 @@ describe("an import's image the decoder could not read", () => {
     assert.equal(await roomCount(), before, "the command line made no room either");
   });
 
+  test("from the command line, one refused with as much as a server at rest gives beside the import's own process as measured is left out", async () => {
+    const path = join(t.assetDir, "restored-beside.zip");
+    await writeFile(path, backup);
+    const log = { info: () => undefined, debug: () => undefined, warn: () => undefined, error: () => undefined };
+    const form = { playerPwHash: "unused", dmName: "Restorer", dmColor: "#cc3333", createdIp: null };
+    const deps = { pool: t.pool, assets: t.app.assets, gateway: new DirectGateway(t.pool), log } as unknown as Parameters<typeof importRoom>[0];
+    // Its process grown to 150 MiB: 1,000 MiB is under the line a 56 MiB import would leave, and over this one's.
+    const refusal = new MemoryRefusal({ memoryBytes: 1000 * MiB, limitBytes, source: "cgroup", processBytes: 150 * MiB });
+    const room = await refusing(refusal, () => importRoom(deps, path, form));
+    t.track(room.roomId);
+    assert.equal(await imagesOf(room.roomId), 0, "the image was left out");
+  });
+
   test("with nothing refused, the room comes back with its map, so the refusals above are what left it out", async () => {
     const answer = await importAnswer();
     assert.equal(answer.status, 201, answer.body);
     assert.equal(await imagesOf(answer.roomId), 1);
   });
 
-  test("the line between them is what a server at rest leaves a job under the limit", () => {
-    assert.equal(restingJobBytes(limitBytes), limitBytes - DECODER.restingBytes - DECODER.headroomBytes);
+  test("the line between them is what a server at rest leaves a job under the limit beside the import", () => {
+    assert.equal(restingJobBytes({ limitBytes }), limitBytes - DECODER.restingBytes - DECODER.importBytes - DECODER.headroomBytes);
   });
 });

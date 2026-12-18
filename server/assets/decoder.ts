@@ -95,8 +95,14 @@ export async function failureAfter(err: unknown, capped: boolean, readable: () =
   return failure;
 }
 
-/** The memory a job had, and the limit and source it was read from. */
-export type JobMemory = { memoryBytes: number; limitBytes: number; source: MemoryReading["source"] };
+/**
+ * The memory a job had, and the limit and source it was read from, with
+ * what a server at rest would leave it (restingJobBytes): the room every
+ * limit leaves beside what others under it use (`capacityBytes`, the
+ * limit's own where none is set), and, where the decoder runs beside the
+ * server, its process's own memory as the job was refused (`processBytes`).
+ */
+export type JobMemory = { memoryBytes: number; limitBytes: number; source: MemoryReading["source"]; capacityBytes?: number; processBytes?: number };
 
 /**
  * A job refused for want of memory, answered as an image the server cannot
@@ -177,17 +183,25 @@ export const DECODER = {
   /**
    * The most a server at rest holds in its container beside a job: the
    * server with no room loaded, measured at 148 to 151 MiB of what the
-   * kernel could not reclaim in the 1,536 MiB container, and an admin
-   * import's own Node process beside it, about 50 MiB as the decoder's
-   * child is once loaded, rounded up. A job refused for memory with at
-   * least what such a server leaves (restingJobBytes) would be refused
-   * again however quiet the server was. Rounded up, a refusal counts as
-   * one a quieter server could pass less often. This is an estimate: a
-   * bigger import's own process, a server that has grown, or other programs
-   * under a shared limit can leave a job less than it assumes, and then an
-   * image no quiet server could read still stops the import.
+   * kernel could not reclaim in the 1,536 MiB container, rounded up. A job
+   * refused for memory with at least what such a server leaves, beside the
+   * import and what others under a shared limit use (restingJobBytes),
+   * would be refused again however quiet the server was. Rounded up, a
+   * refusal counts as one a quieter server could pass less often. The
+   * server's own share is an estimate: one that has grown since it started
+   * can leave a job less than it assumes, and then an image no quiet server
+   * could read still stops the import until the server restarts.
    */
-  restingBytes: 256 * MiB,
+  restingBytes: 200 * MiB,
+  /**
+   * The least an import holds beside a server at rest: an admin import's
+   * own Node process, about 50 MiB as the decoder's child is once loaded,
+   * rounded up. The site's import runs in the server, whose own memory
+   * cannot be told from its rooms', so this is its share too. An admin
+   * import's process is measured as an image is refused (processBytes), and
+   * counts for more when it has grown with a large backup.
+   */
+  importBytes: 56 * MiB,
 } as const;
 
 export type ReadText = (path: string) => string;
@@ -198,8 +212,14 @@ const readText: ReadText = (path) => readFileSync(path, "utf8");
  * reclaim under it: all it charges there less the file pages it can drop
  * when it must. Shared memory and pages still being written are not among
  * those, since without swap they have nowhere to go.
+ *
+ * Under cgroups, `capacityBytes` is the most the process's own cgroup could
+ * hold under every limit that holds it, each limit less what others under
+ * it use now, such as a pod's other containers under the pod's limit. Their
+ * use is kept when a server at rest is reckoned (restingJobBytes), since
+ * the server cannot know their rest, as it cannot know the machine's.
  */
-export type MemoryReading = { limitBytes: number; usedBytes: number; source: "cgroup" | "machine" };
+export type MemoryReading = { limitBytes: number; usedBytes: number; source: "cgroup" | "machine"; capacityBytes?: number };
 
 /** A cgroup's memory files, and the limit set there. */
 export type MemoryCgroup = { dir: string; version: 1 | 2; limitBytes: number };
@@ -228,11 +248,18 @@ function limitIn(read: ReadText, path: string): number | null {
  * sets one.
  */
 export function memoryCgroups(read: ReadText = readText): MemoryCgroup[] {
+  return cgroupChain(read)?.limited ?? [];
+}
+
+/** The cgroups that set limits on this process (memoryCgroups), and its own cgroup in the same hierarchy, which may set none. */
+type CgroupChain = { own: { dir: string; version: 1 | 2 }; limited: MemoryCgroup[] };
+
+function cgroupChain(read: ReadText): CgroupChain | null {
   let lines: string[];
   try {
     lines = read("/proc/self/cgroup").split("\n");
   } catch {
-    return [];
+    return null;
   }
   const hierarchies: { version: 1 | 2; root: string; file: string; path: string }[] = [];
   for (const line of lines) {
@@ -250,9 +277,9 @@ export function memoryCgroups(read: ReadText = readText): MemoryCgroup[] {
       const limitBytes = limitIn(read, `${dir}/${file}`);
       if (limitBytes !== null) limited.push({ dir, version, limitBytes });
     }
-    if (limited.length > 0) return limited;
+    if (limited.length > 0) return { own: { dir: [root, ...parts].join("/"), version }, limited };
   }
-  return [];
+  return null;
 }
 
 function statOf(text: string): (key: string) => number {
@@ -307,20 +334,42 @@ function machineReading(read: ReadText): MemoryReading | null {
  */
 export function memoryReader(read: ReadText = readText, platform: NodeJS.Platform = process.platform): () => MemoryReading | null {
   if (platform !== "linux") return () => null;
-  let limited: MemoryCgroup[] | undefined;
+  let chain: CgroupChain | null | undefined;
   return () => {
-    if (limited === undefined) {
+    if (chain === undefined) {
       const machine = machineReading(read);
+      const found = cgroupChain(read);
       // A cgroup's limit past the machine's memory binds nothing: the machine's does.
-      limited = memoryCgroups(read).filter((cgroup) => machine === null || cgroup.limitBytes < machine.limitBytes);
+      const limited = found?.limited.filter((cgroup) => machine === null || cgroup.limitBytes < machine.limitBytes) ?? [];
+      chain = found && limited.length > 0 ? { own: found.own, limited } : null;
     }
-    let least: MemoryReading | null = null;
-    for (const cgroup of limited) {
-      const reading: MemoryReading = { limitBytes: cgroup.limitBytes, usedBytes: cgroupUsedBytes(cgroup, read), source: "cgroup" };
-      if (least === null || reading.limitBytes - reading.usedBytes < least.limitBytes - least.usedBytes) least = reading;
+    if (chain === null) return machineReading(read);
+    const { own } = chain;
+    const readings = chain.limited.map((cgroup) => ({ cgroup, usedBytes: cgroupUsedBytes(cgroup, read) }));
+    let least = readings[0]!;
+    for (const reading of readings) {
+      if (reading.cgroup.limitBytes - reading.usedBytes < least.cgroup.limitBytes - least.usedBytes) least = reading;
     }
-    return least ?? machineReading(read);
+    // A limit of 0 makes an own cgroup that cannot be read count as holding nothing, so all an ancestor holds counts
+    // as others', and a refusal under it as the image's, as one under the machine's memory is.
+    const ownUsed = readings.find(({ cgroup }) => cgroup.dir === own.dir)?.usedBytes ?? cgroupUsedBytes({ ...own, limitBytes: 0 }, read);
+    const others = (cgroup: MemoryCgroup, usedBytes: number) => (cgroup.dir === own.dir ? 0 : Math.max(0, usedBytes - ownUsed));
+    const capacityBytes = Math.min(...readings.map(({ cgroup, usedBytes }) => cgroup.limitBytes - others(cgroup, usedBytes)));
+    return { limitBytes: least.cgroup.limitBytes, usedBytes: least.usedBytes, source: "cgroup", capacityBytes };
   };
+}
+
+/**
+ * This process's own anonymous resident memory, on Linux, or null: what
+ * stays charged to its cgroup while it lives, whatever the kernel reclaims.
+ */
+export function processMemoryBytes(read: ReadText = readText): number | null {
+  try {
+    const kib = /^RssAnon:\s+(\d+) kB$/m.exec(read("/proc/self/status"))?.[1];
+    return kib === undefined ? null : Number(kib) * 1024;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -340,9 +389,14 @@ export function jobMemoryBytes(reading: MemoryReading, headroomBytes: number = D
   return Math.max(0, Math.floor(reading.limitBytes - reading.usedBytes - headroomBytes));
 }
 
-/** A job's memory on a server at rest under this limit (DECODER.restingBytes). */
-export function restingJobBytes(limitBytes: number): number {
-  return jobMemoryBytes({ limitBytes, usedBytes: DECODER.restingBytes, source: "cgroup" });
+/**
+ * A job's memory on a server at rest (DECODER.restingBytes) beside the
+ * import, the larger of its least share (DECODER.importBytes) and its
+ * process as measured, under every limit less what others under it use.
+ */
+export function restingJobBytes(job: Pick<JobMemory, "limitBytes" | "capacityBytes" | "processBytes">): number {
+  const usedBytes = DECODER.restingBytes + Math.max(DECODER.importBytes, job.processBytes ?? 0);
+  return jobMemoryBytes({ limitBytes: job.capacityBytes ?? job.limitBytes, usedBytes, source: "cgroup" });
 }
 
 /**
@@ -354,7 +408,7 @@ export function restingJobBytes(limitBytes: number): number {
  */
 export function refusedForLoad(err: unknown): boolean {
   if (!(err instanceof MemoryRefusal) || err.job?.source !== "cgroup") return false;
-  return err.job.memoryBytes < restingJobBytes(err.job.limitBytes);
+  return err.job.memoryBytes < restingJobBytes(err.job);
 }
 
 /** How often a job asks again for the decode slot another process holds. */
@@ -442,6 +496,13 @@ export type DecoderOptions = {
   exitMs?: number;
   /** The container's memory, read as each job starts and through it: memoryReader by default. */
   memory?: () => MemoryReading | null;
+  /**
+   * This process's own memory (processMemoryBytes), read as a job is
+   * refused for memory, where the process runs beside the server, as an
+   * admin import does: a server at rest still holds it beside the next job
+   * (restingJobBytes). None in the server, whose own memory holds its rooms.
+   */
+  processMemory?: () => number | null;
   /** The watchdog's interval, for tests that drive it. */
   watchMs?: number;
   /** The decode slot every process decoding for the same asset folder shares (decodeSlotName). None: this decoder's queue alone. */
@@ -507,6 +568,7 @@ export class ImageDecoder {
   #spawn: (entryPath: string, env: NodeJS.ProcessEnv) => DecoderChild;
   #log: DecoderLog;
   #memory: () => MemoryReading | null;
+  #processMemory: (() => number | null) | undefined;
   readonly watchMs: number;
   #current: { child: DecoderChild; gone: Promise<void>; end: (err: Error) => void; working: boolean } | null = null;
   #closed = false;
@@ -534,6 +596,7 @@ export class ImageDecoder {
     this.#spawn = opts.spawn ?? forkChild;
     this.#log = opts.log ?? consoleLog;
     this.#memory = opts.memory ?? memoryReader();
+    this.#processMemory = opts.processMemory;
     this.watchMs = opts.watchMs ?? DECODER.watchMs;
     this.slotName = opts.slotName;
     const slotName = opts.slotName;
@@ -745,7 +808,7 @@ export class ImageDecoder {
               ...(vmDataBytes === undefined ? {} : { vmDataMiB: Math.round(vmDataBytes / MiB) }),
             });
           }
-          settle(() => reject(errorOf(message.failure, reading && memoryBytes !== undefined ? { memoryBytes, limitBytes: reading.limitBytes, source: reading.source } : undefined)));
+          settle(() => reject(errorOf(message.failure, message.failure.kind === "memory" && reading && memoryBytes !== undefined ? this.#jobMemory(reading, memoryBytes) : undefined)));
         }
       });
       void gone.then(() => {
@@ -762,6 +825,18 @@ export class ImageDecoder {
       if (!exited) await this.#ended(child, gone);
       this.#current = null;
     }
+  }
+
+  /** A refused job's memory, with this process's own read now, as the job is refused, since an import grows as it reads its backup. */
+  #jobMemory(reading: MemoryReading, memoryBytes: number): JobMemory {
+    const processBytes = this.#processMemory?.() ?? undefined;
+    return {
+      memoryBytes,
+      limitBytes: reading.limitBytes,
+      source: reading.source,
+      ...(reading.capacityBytes === undefined ? {} : { capacityBytes: reading.capacityBytes }),
+      ...(processBytes === undefined ? {} : { processBytes }),
+    };
   }
 
   /** Ends a job in flight as busy, as the server is stopping, and refuses every job after. */

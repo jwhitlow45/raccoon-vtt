@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { Writable } from "node:stream";
+import { processMemoryBytes } from "../server/assets/decoder.ts";
 import { AssetError } from "../server/assets/errors.ts";
 import { AssetService } from "../server/assets/service.ts";
 import { revokeGrants } from "../server/auth/grants.ts";
@@ -263,7 +264,9 @@ async function main(argv: string[]): Promise<void> {
         const tmpRoot = join(resolve(config.ASSET_DIR), "tmp");
         await mkdir(tmpRoot, { recursive: true });
         const tmpDir = await mkdtemp(join(tmpRoot, "cli-"));
-        const assets = new AssetService({ pool, config, tmpDir });
+        // This process holds memory beside the server's, so a memory refusal carries it, for the import to tell
+        // an image too large to read from a server too busy to read it (decoder.ts refusedForLoad).
+        const assets = new AssetService({ pool, config, tmpDir, decoder: { processMemory: processMemoryBytes } });
         await assets.init();
         try {
           const password = generatedPassword();

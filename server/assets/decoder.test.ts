@@ -7,7 +7,7 @@ import { readdirSync } from "node:fs";
 import { mkdir, readdir, readFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { after, before, describe, test } from "node:test";
-import { DECODE_MEMORY_ENV, DECODER, ImageDecoder, MemoryRefusal, cgroupUsedBytes, decodeSlot, decodeSlotName, decoderEnv, failureAfter, failureOf, jobMemoryBytes, memoryCgroups, memoryReader, refusedForLoad, restingJobBytes, type DecoderChild, type DecoderLog, type DecoderMessage, type DecoderRequest } from "./decoder.ts";
+import { DECODE_MEMORY_ENV, DECODER, ImageDecoder, MemoryRefusal, cgroupUsedBytes, decodeSlot, decodeSlotName, decoderEnv, failureAfter, failureOf, jobMemoryBytes, memoryCgroups, memoryReader, processMemoryBytes, refusedForLoad, restingJobBytes, type DecoderChild, type DecoderLog, type DecoderMessage, type DecoderRequest, type JobMemory } from "./decoder.ts";
 import type pg from "pg";
 import sharp from "sharp";
 import { loadConfig } from "../config.ts";
@@ -420,7 +420,7 @@ describe("the image decoder's child", () => {
       if (text === undefined) throw new Error(`ENOENT: ${path}`);
       return text;
     };
-    assert.deepEqual(memoryReader(read, "linux")(), { limitBytes: 1536 * MiB, usedBytes: 300 * MiB, source: "cgroup" });
+    assert.deepEqual(memoryReader(read, "linux")(), { limitBytes: 1536 * MiB, usedBytes: 300 * MiB, source: "cgroup", capacityBytes: 1536 * MiB });
     entries["/sys/fs/cgroup/memory.max"] = "max\n";
     assert.deepEqual(memoryReader(read, "linux")(), { limitBytes: 8000000 * 1024, usedBytes: 2000000 * 1024, source: "machine" });
     entries["/sys/fs/cgroup/memory.max"] = `${16 * 1024 * MiB}\n`;
@@ -447,11 +447,12 @@ describe("the image decoder's child", () => {
       return text;
     };
     const reader = memoryReader(read, "linux");
-    // The pod's siblings fill its larger limit: 248 MiB left there, 1,136 in the container's own.
-    assert.deepEqual(reader(), { limitBytes: 2048 * MiB, usedBytes: 1800 * MiB, source: "cgroup" });
-    // Read again each time: the siblings gone, the container's own is the nearer to full.
+    // The pod's siblings fill its larger limit: 248 MiB left there, 1,136 in the container's own. Beside the siblings'
+    // 1,400 MiB, the container could hold at most 648.
+    assert.deepEqual(reader(), { limitBytes: 2048 * MiB, usedBytes: 1800 * MiB, source: "cgroup", capacityBytes: 648 * MiB });
+    // Read again each time: the siblings gone, the container's own is the nearer to full, and its whole limit is its own.
     entries["/sys/fs/cgroup/kubepods/pod1/memory.current"] = `${500 * MiB}\n`;
-    assert.deepEqual(reader(), { limitBytes: 1536 * MiB, usedBytes: 400 * MiB, source: "cgroup" });
+    assert.deepEqual(reader(), { limitBytes: 1536 * MiB, usedBytes: 400 * MiB, source: "cgroup", capacityBytes: 1536 * MiB });
     // The cgroups and their limits are found once, its own and its three ancestors', and each reading reads only what the kernel charges.
     assert.equal(paths.filter((path) => path === "/proc/self/cgroup" || path.endsWith("/memory.max")).length, 1 + 4);
     assert.deepEqual(paths.slice(-4), [
@@ -460,6 +461,43 @@ describe("the image decoder's child", () => {
       "/sys/fs/cgroup/kubepods/pod1/memory.current",
       "/sys/fs/cgroup/kubepods/pod1/memory.stat",
     ]);
+  });
+
+  test("under an ancestor's limit alone, what others there use is kept from the most the process's own cgroup could hold", () => {
+    const entries: Record<string, string> = {
+      "/proc/self/cgroup": "0::/kubepods/pod1/abc\n",
+      "/proc/meminfo": "MemTotal:        8000000 kB\nMemAvailable:    6000000 kB\n",
+      "/sys/fs/cgroup/kubepods/pod1/abc/memory.max": "max\n",
+      "/sys/fs/cgroup/kubepods/pod1/abc/memory.current": `${200 * MiB}\n`,
+      "/sys/fs/cgroup/kubepods/pod1/abc/memory.stat": "file 0\n",
+      "/sys/fs/cgroup/kubepods/pod1/memory.max": `${2048 * MiB}\n`,
+      "/sys/fs/cgroup/kubepods/pod1/memory.current": `${1000 * MiB}\n`,
+      "/sys/fs/cgroup/kubepods/pod1/memory.stat": "file 0\n",
+    };
+    const read = (path: string) => {
+      const text = entries[path];
+      if (text === undefined) throw new Error(`ENOENT: ${path}`);
+      return text;
+    };
+    // An idle server's 200 MiB, and 800 of the pod's other containers under its 2,048.
+    assert.deepEqual(memoryReader(read, "linux")(), { limitBytes: 2048 * MiB, usedBytes: 1000 * MiB, source: "cgroup", capacityBytes: 1248 * MiB });
+    // Its own cgroup unread, all the pod holds counts as others'.
+    delete entries["/sys/fs/cgroup/kubepods/pod1/abc/memory.current"];
+    assert.equal(memoryReader(read, "linux")()?.capacityBytes, 1048 * MiB);
+  });
+
+  test("a process reads its own anonymous memory, which its cgroup is charged while it lives, or nothing", () => {
+    const status = (text: string) => () => text;
+    assert.equal(processMemoryBytes(status("Name:\tnode\nVmRSS:\t  120000 kB\nRssAnon:\t   90112 kB\nRssFile:\t   29888 kB\n")), 90112 * 1024);
+    assert.equal(processMemoryBytes(status("Name:\tnode\n")), null);
+    assert.equal(
+      processMemoryBytes(() => {
+        throw new Error("ENOENT");
+      }),
+      null,
+    );
+    if (process.platform === "linux") assert.ok(processMemoryBytes()! > 10 * MiB, "this process's own, read from the kernel");
+    else assert.equal(processMemoryBytes(), null);
   });
 
   test("a job refused for memory keeps the memory it had for the server, and answers only image_size", async () => {
@@ -495,19 +533,55 @@ describe("the image decoder's child", () => {
       (e: unknown) => e,
     );
     assert.ok(bare instanceof MemoryRefusal && bare.job === undefined, "with no reading, no memory was set");
+    // Beside the server, the process's own memory is read as the job is refused, after the child started, and kept
+    // with the most the limits leave the process's cgroup.
+    let own = 100 * MiB;
+    let ownReads = 0;
+    const processMemory = () => (ownReads++, own);
+    const beside = new ImageDecoder({
+      log: () => undefined,
+      memory: () => ({ ...reading, capacityBytes: 1248 * MiB }),
+      processMemory,
+      spawn: () => {
+        own = 150 * MiB;
+        return outOfMemory();
+      },
+    });
+    const measured = await beside.run({ op: "size", src: "c" }).then(
+      () => assert.fail("refused"),
+      (e: unknown) => e,
+    );
+    assert.ok(measured instanceof MemoryRefusal);
+    assert.deepEqual(measured.job, { memoryBytes: jobMemoryBytes(reading), limitBytes: 1536 * MiB, source: "cgroup", capacityBytes: 1248 * MiB, processBytes: 150 * MiB });
+    assert.ok(refusedAs(422, "image_size")(measured) && measured.extra === undefined, "the answer carries none of it");
+    await new ImageDecoder({ log: () => undefined, memory: () => reading, processMemory, spawn: answering({ oomScoreRaised: true, memoryCapped: true }) }).run({ op: "size", src: "d" });
+    assert.equal(ownReads, 1, "a job that answers reads nothing of the process");
   });
 
-  test("a memory refusal is the server's load only under a cgroup, with less than a server at rest gives a job", () => {
+  test("a memory refusal is the server's load only under a cgroup, with less than a server at rest gives a job beside the import and others under its limits", () => {
     const limitBytes = 1536 * MiB;
-    // 1,536 less the 256 MiB a server at rest holds, less the 200 MiB headroom.
-    assert.equal(restingJobBytes(limitBytes), 1080 * MiB);
-    const refusal = (memoryBytes: number, source: "cgroup" | "machine" = "cgroup") => new MemoryRefusal({ memoryBytes, limitBytes, source });
+    // 1,536 less the 200 MiB a server at rest holds, the 56 an import holds at least, and the 200 MiB headroom.
+    assert.equal(restingJobBytes({ limitBytes }), 1080 * MiB);
+    const refusal = (memoryBytes: number, source: "cgroup" | "machine" = "cgroup", more: Partial<JobMemory> = {}) => new MemoryRefusal({ memoryBytes, limitBytes, source, ...more });
     assert.equal(refusedForLoad(refusal(1080 * MiB - 1)), true, "a quieter server gives more");
     assert.equal(refusedForLoad(refusal(1080 * MiB)), false, "at rest it had as much, so it would be refused again");
     assert.equal(refusedForLoad(refusal(500 * MiB, "machine")), false, "a machine's rest is not the server's to know");
     assert.equal(refusedForLoad(new MemoryRefusal(undefined)), false, "no limit was read");
     assert.equal(refusedForLoad(new AssetError(422, "image_size")), false, "only the decoder's own refusal carries its memory");
     assert.equal(refusedForLoad(new AssetError(422, "image_size", { extra: { format: "png", maxPixels: 100_000_000 } })), false);
+    // An admin import's process grown to 150 MiB with its backup leaves a server at rest's job that much less, while
+    // one under its least share leaves the line where it was.
+    const grown = { processBytes: 150 * MiB };
+    assert.equal(restingJobBytes({ limitBytes, ...grown }), 986 * MiB);
+    assert.equal(refusedForLoad(refusal(986 * MiB - 1, "cgroup", grown)), true);
+    assert.equal(refusedForLoad(refusal(986 * MiB, "cgroup", grown)), false, "at rest beside this import it had as much");
+    assert.equal(restingJobBytes({ limitBytes, processBytes: 40 * MiB }), 1080 * MiB);
+    // Under a pod's 2,048 MiB with 800 held by its other containers, an idle server's job had 848 MiB. The others'
+    // use stays at rest, so a server at rest gives 792, and the image would be refused again.
+    const ancestor = { limitBytes: 2048 * MiB, capacityBytes: 1248 * MiB };
+    assert.equal(restingJobBytes(ancestor), 792 * MiB);
+    assert.equal(refusedForLoad(new MemoryRefusal({ memoryBytes: 848 * MiB, source: "cgroup", ...ancestor })), false);
+    assert.equal(refusedForLoad(new MemoryRefusal({ memoryBytes: 792 * MiB - 1, source: "cgroup", ...ancestor })), true);
   });
 
   test("a decode that ran out of memory is told by what libvips says, through the refusal that wraps it", () => {
