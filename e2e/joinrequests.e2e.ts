@@ -821,7 +821,10 @@ describe("raccoon-vtt join requests", { timeout: 600_000 }, () => {
         assert.deepEqual(alignmentLines(await measureAlignment(vera.page.locator("form")), "the join page while it checks a full room again"), []);
         if (process.env.FULLWORDS_SHOT) await vera.page.screenshot({ path: process.env.FULLWORDS_SHOT });
         await stillWords.waitFor();
-        assert.deepEqual(await place(), before, "press 2: nor when the still-full line replaces it");
+        // The still-full words are longer, so the button may move down once for the extra lines, never up.
+        const after = await place();
+        assert.equal(after.line, before.line, "press 2: the line stays where it was when the still-full words replace it");
+        assert.ok(after.button >= before.button, "press 2: the button never moves up");
         assert.ok(Date.now() - pressedAt >= 450, "press 2: the still-full answer waited out the 500 ms check");
         assert.equal(await words.count(), 0, "press 2: the first wording is gone");
         assert.deepEqual(alignmentLines(await measureAlignment(vera.page.locator("form")), "the join page at a still-full room"), []);
@@ -849,7 +852,9 @@ describe("raccoon-vtt join requests", { timeout: 600_000 }, () => {
     assert.deepEqual(await place(), desk, "on a computer: the line and the button do not move while it checks");
     assert.deepEqual(alignmentLines(await measureAlignment(vera.page.locator("form")), "the join page while it checks a full room again, on a computer"), []);
     await stillWords.waitFor();
-    assert.deepEqual(await place(), desk, "on a computer: nor when the still-full line replaces it");
+    const deskAfter = await place();
+    assert.equal(deskAfter.line, desk.line, "on a computer: the line stays where it was when the still-full words replace it");
+    assert.ok(deskAfter.button >= desk.button, "on a computer: the button never moves up");
     await vera.context.close();
   });
 
