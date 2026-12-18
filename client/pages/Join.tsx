@@ -20,7 +20,7 @@ import { askView, joinCards, startClosedPoll } from "./joinCards.ts";
 import {
   CHALLENGE_NOTICE,
   CHALLENGE_UNAVAILABLE,
-  checkShown,
+  holdRetry,
   completeRefusal,
   joinRefusal,
   joinSend,
@@ -422,7 +422,7 @@ function PickPlayer(props: {
       else {
         wasFull.current = err instanceof ApiError && err.code === "room_full";
         // The checking button must outlast a fast answer, or the same line looks like it never ran.
-        if (again && wasFull.current) await checkShown(startedAt);
+        await holdRetry(startedAt, again && wasFull.current);
         setError(refusal.error);
       }
     } finally {

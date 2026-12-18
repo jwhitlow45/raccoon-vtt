@@ -800,6 +800,7 @@ describe("raccoon-vtt join requests", { timeout: 600_000 }, () => {
     const stillWords = vera.page.getByText("This room is still full. Checked again just now. Ask the DM to remove a player who left, then try again.", { exact: true });
     const join = vera.page.getByRole("button", { name: "Join", exact: true });
     for (let press = 1; press <= 2; press++) {
+      const pressedAt = Date.now();
       await join.click();
       // CLAIMRETRY: the second press is a second look, so it shows the button checking and then says it looked again.
       if (press === 2) {
@@ -808,6 +809,7 @@ describe("raccoon-vtt join requests", { timeout: 600_000 }, () => {
         assert.equal(await checking.getAttribute("aria-busy"), "true", "press 2: the button shows it is checking");
         await shots.take(vera.page, "claimretry-join-checking");
         await stillWords.waitFor();
+        assert.ok(Date.now() - pressedAt >= 450, "press 2: the still-full answer waited out the 500 ms check");
         assert.equal(await words.count(), 0, "press 2: the first wording is gone");
         assert.deepEqual(alignmentLines(await measureAlignment(vera.page.locator("form")), "the join page at a still-full room"), []);
       } else {
@@ -840,6 +842,7 @@ describe("raccoon-vtt join requests", { timeout: 600_000 }, () => {
     await wren.page.getByText("This room is full. Ask the DM to remove a player who left, then try again.", { exact: true }).waitFor();
     await shots.take(wren.page, "dmjoin-room-full");
     // CLAIMRETRY: Try again at the still-full room shows the retry ran: the button checks, then the line says it was checked again.
+    const retriedAt = Date.now();
     await wren.page.getByRole("button", { name: "Try again" }).click();
     const checking = wren.page.getByRole("button", { name: "Checking…" });
     await checking.waitFor({ timeout: 2_000 });
@@ -847,6 +850,7 @@ describe("raccoon-vtt join requests", { timeout: 600_000 }, () => {
     await shots.take(wren.page, "claimretry-claim-checking");
     const stillFull = wren.page.getByText("This room is still full. Checked again just now. Ask the DM to remove a player who left, then try again.", { exact: true });
     await stillFull.waitFor();
+    assert.ok(Date.now() - retriedAt >= 450, "the still-full answer waited out the 500 ms check");
     assert.deepEqual(names, [null, "Wren", "Wren"], "the retry sent the typed name again");
     await shots.take(wren.page, "claimretry-claim-still-full");
     assert.deepEqual(alignmentLines(await measureAlignment(wren.page.locator("main")), "the claim page at a still-full room"), []);

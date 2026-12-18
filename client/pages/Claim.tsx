@@ -11,7 +11,7 @@ import { once } from "../lib/once.ts";
 import { roomPath } from "../lib/roomId.ts";
 import { theme } from "../lib/theme.ts";
 import { claimRefusal, tryAgain } from "./claimRefusal.ts";
-import { checkShown } from "./joinChallenge.ts";
+import { holdRetry, ROOM_STILL_FULL } from "./joinChallenge.ts";
 import { HomeHeader } from "./Home.tsx";
 
 type Phase =
@@ -69,7 +69,7 @@ export function Claim(props: { roomId: string; fragment: FragmentSecret; onDone(
     } catch (err) {
       const refusal = claimRefusal(fragment.kind, err, choice.memberId !== undefined, again);
       // A fast answer would redraw the card before anyone saw the button check.
-      if (again) await checkShown(startedAt);
+      await holdRetry(startedAt, again && refusal.phase.kind === "error" && refusal.phase.message === ROOM_STILL_FULL);
       if (refusal.dropSecret) replaceUrl(roomPath(roomId));
       if (refusal.phase.kind === "reask") void claim({}, refusal.phase.notice);
       else if (refusal.phase.kind === "choose") setPhase({ ...refusal.phase, notice });

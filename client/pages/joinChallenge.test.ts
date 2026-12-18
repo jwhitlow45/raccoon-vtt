@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
+import { describe, mock, test } from "node:test";
 import { ApiError, type ApiErrorCodeOrNetwork } from "../lib/api.ts";
-import { askRefusal, completeRefusal, joinRefusal, joinSend, LINK_REFUSED, minutes, resumesWaiting, ROOM_FULL } from "./joinChallenge.ts";
+import { askRefusal, completeRefusal, joinRefusal, joinSend, checkShown, holdRetry, LINK_REFUSED, minutes, resumesWaiting, ROOM_FULL, ROOM_STILL_FULL } from "./joinChallenge.ts";
 
 describe("a refused password step", () => {
   test("turnstile_required shows the check and sends again once it is solved, with no error", () => {
@@ -160,5 +160,55 @@ describe("a refused join/complete", () => {
     assert.equal(completeRefusal(new ApiError(429, "Slow.", "rate_limited", 1000)).expired, false);
     assert.equal(completeRefusal(new ApiError(0, "Offline.", "network", null)).expired, false);
     assert.equal(completeRefusal(new Error("x")).error, "x");
+  });
+});
+
+describe("a retry at a full room", () => {
+  const full = new ApiError(409, "x", "room_full", null);
+
+  test("completeRefusal words the first answer and a repeat differently", () => {
+    assert.deepEqual(completeRefusal(full, false), { expired: false, error: ROOM_FULL });
+    assert.deepEqual(completeRefusal(full, true), { expired: false, error: ROOM_STILL_FULL });
+  });
+
+  test("checkShown waits out the 500 ms from the retry's start, and not at all once past it", async () => {
+    mock.timers.enable({ apis: ["setTimeout", "Date"], now: 10_000 });
+    try {
+      let done = false;
+      void checkShown(Date.now()).then(() => (done = true));
+      mock.timers.tick(499);
+      await Promise.resolve();
+      assert.equal(done, false, "pending at 499 ms");
+      mock.timers.tick(1);
+      await Promise.resolve();
+      assert.equal(done, true, "resolved at 500 ms");
+      let late = false;
+      void checkShown(Date.now() - 800).then(() => (late = true));
+      mock.timers.tick(0);
+      await Promise.resolve();
+      assert.equal(late, true, "a slow retry is not held longer");
+    } finally {
+      mock.timers.reset();
+    }
+  });
+
+  test("holdRetry holds a still-full retry for 500 ms and lets one that got in go at once", async () => {
+    mock.timers.enable({ apis: ["setTimeout", "Date"], now: 10_000 });
+    try {
+      let held = false;
+      void holdRetry(Date.now(), true).then(() => (held = true));
+      mock.timers.tick(499);
+      await Promise.resolve();
+      assert.equal(held, false, "a still-full retry is held at 499 ms");
+      mock.timers.tick(1);
+      await Promise.resolve();
+      assert.equal(held, true);
+      let free = false;
+      void holdRetry(Date.now(), false).then(() => (free = true));
+      await Promise.resolve();
+      assert.equal(free, true, "a retry that gets in is not held");
+    } finally {
+      mock.timers.reset();
+    }
   });
 });

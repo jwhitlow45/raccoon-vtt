@@ -77,6 +77,11 @@ export function checkShown(startedAt: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, Math.max(0, startedAt + CHECK_SHOWN_MS - Date.now())));
 }
 
+/** The hold both pages apply to a retry: only one that is still full waits, so a retry that gets in is never slowed. */
+export function holdRetry(startedAt: number, stillFull: boolean): Promise<void> {
+  return stillFull ? checkShown(startedAt) : Promise.resolve();
+}
+
 /**
  * What a refused join/complete does. A refused ticket sends the player back
  * a step: it lives 5 minutes, is single use, and a password change voids it.
