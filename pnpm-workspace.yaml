@@ -2,10 +2,10 @@
 # this file beside the lockfile, since a frozen install fails when the
 # overrides it records are missing.
 overrides:
-  # GHSA-3g3m-2fjr-6pw4, GHSA-g3hv-75wg-m249 and GHSA-qxr8-q827-836c (glob) and
-  # GHSA-cf2h-pxjq-68xw, GHSA-hqmv-qgp3-jx75, GHSA-c859-jr93-m5j4 and
-  # GHSA-3924-r96c-gp9w (minimatch) are fixed only in these majors and patch
-  # levels.
+  # GHSA-3g3m-2fjr-6pw4 and GHSA-qxr8-q827-836c (glob) and
+  # GHSA-g3hv-75wg-m249, GHSA-cf2h-pxjq-68xw, GHSA-hqmv-qgp3-jx75,
+  # GHSA-c859-jr93-m5j4 and GHSA-3924-r96c-gp9w (minimatch) are fixed only in
+  # these majors and patch levels.
   # @fastify/static still asks for glob ^13. Drop both lines once it allows 14.
   glob: 14.0.6
   minimatch: 11.0.10
