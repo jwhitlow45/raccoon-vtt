@@ -762,6 +762,7 @@ Each release's formats, from `shared/migrate.ts` at its tag:
 
 | Release | Room format | Change format |
 | --- | --- | --- |
+| v0.6.6 | 53 | 71 |
 | v0.6.5 | 53 | 71 |
 | v0.6.4 | 53 | 71 |
 | v0.6.3 | 53 | 71 |
@@ -781,7 +782,19 @@ formats at the top of `shared/migrate.ts`, as `SNAPSHOT_VERSION` and
 `OP_VERSION`. Each note sits under the first release that has its update,
 newest first.
 
-**Since v0.6.5**
+**Since v0.6.6**
+
+**v0.6.6**
+
+- **Room import memory**: no setting or format change, and the memory limit
+  in the compose files is as before. The line a room import draws between an
+  image too big for the server at rest and one that needs a quieter server
+  now counts the import's own process and what other users take under a
+  shared memory limit, so a backup no longer stops at the same image on
+  every run when the image fits. A server that has run a long time can still
+  stop at an image on every run. Then restart the server when no one is
+  playing and run the import again soon after, as
+  [Admin commands](operations.md#admin-commands) show.
 
 **v0.6.5**
 
