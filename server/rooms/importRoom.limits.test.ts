@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { HttpError } from "../auth/http.ts";
-import { FAR, LIMITS, serializedBytes } from "#shared/limits.ts";
+import { FAR, IMPORT_MEMBERS_FULL, LIMITS, serializedBytes } from "#shared/limits.ts";
 import type { RoomState } from "#shared/model.ts";
 import { castAsk, character, companionBlock, drawing, entry, member, room, scene, token } from "#shared/testutil.ts";
 import { assertWithinLimits } from "./importRoom.ts";
@@ -61,7 +61,7 @@ describe("an import by today's checks or the far lines", () => {
     refusedWith(characters, /at most 50 characters/);
     const members = rows(LIMITS.encounterRows + 1);
     for (let i = 0; i < LIMITS.membersPerRoom; i++) members.members[`m${i}`] = member(`m${i}`);
-    refusedWith(members, /at most 50 members/);
+    refusedWith(members, IMPORT_MEMBERS_FULL);
     const blocks = rows(LIMITS.encounterRows + 1);
     blocks.characters.c1 = character("c1", { name: "Thorn" });
     for (let i = 0; i <= LIMITS.companionBlocksPerCharacter; i++) blocks.companionBlocks[`b${i}`] = companionBlock(`b${i}`, "c1");
