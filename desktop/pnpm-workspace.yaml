@@ -7,9 +7,20 @@
 # which this app does not make (it ships NSIS), so its script stays off.
 allowBuilds:
   electron-winstaller: false
-# GHSA-g3hv-75wg-m249, GHSA-cf2h-pxjq-68xw and GHSA-c859-jr93-m5j4 are fixed
-# only in minimatch 11.0.8 and later, and the lockfile held 9.0.9 and 10.2.6
-# before it. The 3.x and 5.x copies are outside the affected range, and their
-# callers use the old CommonJS function export that 11 dropped, so they stay.
+# minimatch 11.0.10 fixes all four of GHSA-g3hv-75wg-m249,
+# GHSA-cf2h-pxjq-68xw, GHSA-c859-jr93-m5j4 and GHSA-3924-r96c-gp9w. The
+# lockfile held 9.0.9 and 10.2.6 before the first override. The 3.x and 5.x
+# copies are outside the affected ranges, and their callers use the old
+# CommonJS function export that 11 dropped, so they stay.
+#
+# cross-spawn 7.1.1 fixes GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh and
+# GHSA-w3gc-668g-rf8f, and 7.1.2 also runs batch files by their resolved path
+# on Windows.
+#
+# glob 7.2.3 stays. GHSA-c6wh-w8c3-cv3g lists every glob up to 14.0.5, but
+# the code it fixes arrived in glob 14.0.0. Its callers here, @electron/asar
+# 3 and rimraf 2, call glob 7's callback and function exports, which later
+# majors dropped.
 overrides:
-  "minimatch@>=7.0.0 <11.0.8": 11.0.8
+  "minimatch@>=7.0.0 <11.0.10": 11.0.10
+  "cross-spawn@>=7.0.0 <7.1.2": 7.1.2
