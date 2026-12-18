@@ -3,11 +3,12 @@
 # overrides it records are missing.
 overrides:
   # GHSA-3g3m-2fjr-6pw4, GHSA-g3hv-75wg-m249 and GHSA-qxr8-q827-836c (glob) and
-  # GHSA-cf2h-pxjq-68xw, GHSA-hqmv-qgp3-jx75 and GHSA-c859-jr93-m5j4 (minimatch)
-  # are fixed only in these majors and patch levels.
+  # GHSA-cf2h-pxjq-68xw, GHSA-hqmv-qgp3-jx75, GHSA-c859-jr93-m5j4 and
+  # GHSA-3924-r96c-gp9w (minimatch) are fixed only in these majors and patch
+  # levels.
   # @fastify/static still asks for glob ^13. Drop both lines once it allows 14.
   glob: 14.0.6
-  minimatch: 11.0.8
+  minimatch: 11.0.10
   # Held at the newest release that is two weeks old, since the bumped
   # pdfjs-dist and file-type pulled in newer ones. Drop these lines once the
   # releases are old enough for the lockfile to take them unforced.
