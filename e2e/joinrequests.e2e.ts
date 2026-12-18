@@ -799,8 +799,16 @@ describe("raccoon-vtt join requests", { timeout: 600_000 }, () => {
     const words = vera.page.getByText("This room is full. Ask the DM to remove a player who left, then try again.", { exact: true });
     const stillWords = vera.page.getByText("This room is still full. Checked again just now. Ask the DM to remove a player who left, then try again.", { exact: true });
     const join = vera.page.getByRole("button", { name: "Join", exact: true });
+    // FULLWORDS: the line and the button keep their places through the retry, and the page stays vertically centered.
+    const place = async () => {
+      const [line, button] = await Promise.all([words.or(stillWords).boundingBox(), join.or(vera.page.getByRole("button", { name: "Joining…" })).boundingBox()]);
+      assert.ok(line && button, "the line and the button are on the page");
+      return { line: Math.round(line.y), button: Math.round(button.y) };
+    };
+    let before = { line: 0, button: 0 };
     for (let press = 1; press <= 2; press++) {
       const pressedAt = Date.now();
+      if (press === 2) before = await place();
       await join.click();
       // CLAIMRETRY: the second press is a second look, so it shows the button checking and then says it looked again.
       if (press === 2) {
@@ -808,7 +816,12 @@ describe("raccoon-vtt join requests", { timeout: 600_000 }, () => {
         await checking.waitFor({ timeout: 2_000 });
         assert.equal(await checking.getAttribute("aria-busy"), "true", "press 2: the button shows it is checking");
         await shots.take(vera.page, "claimretry-join-checking");
+        assert.equal(await words.count(), 1, "press 2: the first full line stays under the busy button");
+        assert.deepEqual(await place(), before, "press 2: the line and the button do not move while it checks");
+        assert.deepEqual(alignmentLines(await measureAlignment(vera.page.locator("form")), "the join page while it checks a full room again"), []);
+        if (process.env.FULLWORDS_SHOT) await vera.page.screenshot({ path: process.env.FULLWORDS_SHOT });
         await stillWords.waitFor();
+        assert.deepEqual(await place(), before, "press 2: nor when the still-full line replaces it");
         assert.ok(Date.now() - pressedAt >= 450, "press 2: the still-full answer waited out the 500 ms check");
         assert.equal(await words.count(), 0, "press 2: the first wording is gone");
         assert.deepEqual(alignmentLines(await measureAlignment(vera.page.locator("form")), "the join page at a still-full room"), []);
@@ -820,6 +833,23 @@ describe("raccoon-vtt join requests", { timeout: 600_000 }, () => {
       assert.equal(await vera.page.getByText("That took a while", { exact: false }).count(), 0, `press ${press}: not read as a stale ticket`);
     }
     await shots.take(vera.page, "lp69-join-room-full");
+    // FULLWORDS: a dropped connection is no answer, so the next press at the same full room still says it looked again.
+    await vera.page.route(/\/join\/complete$/, (route) => route.abort("connectionfailed"));
+    vera.watch.allow = [...vera.watch.allow, /ERR_CONNECTION_FAILED|Failed to load resource/];
+    await join.click();
+    await vera.page.getByText("Could not reach the server. Check your connection.", { exact: true }).waitFor();
+    await vera.page.unroute(/\/join\/complete$/);
+    await join.click();
+    await stillWords.waitFor();
+    // And on a computer's width the same retry moves nothing.
+    await vera.page.setViewportSize(DESKTOP.viewport);
+    const desk = await place();
+    await join.click();
+    await vera.page.getByRole("button", { name: "Joining…" }).waitFor({ timeout: 2_000 });
+    assert.deepEqual(await place(), desk, "on a computer: the line and the button do not move while it checks");
+    assert.deepEqual(alignmentLines(await measureAlignment(vera.page.locator("form")), "the join page while it checks a full room again, on a computer"), []);
+    await stillWords.waitFor();
+    assert.deepEqual(await place(), desk, "on a computer: nor when the still-full line replaces it");
     await vera.context.close();
   });
 

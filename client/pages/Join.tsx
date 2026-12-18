@@ -364,7 +364,10 @@ function PickPlayer(props: {
   const [color, setColor] = useState<string>(() => freeColor(props.players.map((p) => p.color), props.dmColors));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  /** The last answer was a full room, so the next one is a second look at it and says so (joinChallenge.ts ROOM_STILL_FULL). */
+  /**
+   * The last real answer was a full room, so the next one is a second look at it and says so (joinChallenge.ts ROOM_STILL_FULL).
+   * A dropped connection is no answer, so it leaves this as it was, as the claim page's Try again does.
+   */
   const wasFull = useRef(false);
   /** Players removed from the roster while this list was open. */
   const [gone, setGone] = useState<readonly string[]>([]);
@@ -386,10 +389,10 @@ function PickPlayer(props: {
 
   async function complete(input: { memberId: string } | { name: string; color: string }, remembered: string) {
     setBusy(true);
-    setError(null);
     const startedAt = Date.now();
     const again = wasFull.current;
-    wasFull.current = false;
+    // A retry at a full room keeps its line under the checking button. Clearing it moved the button up and back down a moment later.
+    if (!again) setError(null);
     try {
       // The server may still be settling this join (busy, or another tab finished it first), so a refusal of that kind asks where the device stands before it gives up.
       const me = await completeWithRecovery({
@@ -404,25 +407,29 @@ function PickPlayer(props: {
       // The DM removed that player from the roster as this device picked it.
       // The rest of the list still stands, so the player stays on this step.
       if (err instanceof ApiError && err.code === "member_removed") {
+        wasFull.current = false;
         if ("memberId" in input) setGone((g) => [...g, input.memberId]);
         setError("That member was just removed from the room. Join as someone new.");
         return;
       }
       if (settling(err)) {
+        wasFull.current = false;
         setError("Something went wrong. Try again.");
         return;
       }
       // Only by asking was switched on while this page was open: nothing here lets anyone in now.
       if (err instanceof ApiError && err.code === "asks_only") {
+        wasFull.current = false;
         props.onModeChanged();
         return;
       }
       const refusal = completeRefusal(err, again);
       if (refusal.expired) props.onExpired();
       else {
-        wasFull.current = err instanceof ApiError && err.code === "room_full";
+        const full = err instanceof ApiError && err.code === "room_full";
+        if (full || !(err instanceof ApiError && err.status === 0)) wasFull.current = full;
         // The checking button must outlast a fast answer, or the same line looks like it never ran.
-        await holdRetry(startedAt, again && wasFull.current);
+        await holdRetry(startedAt, again && full);
         setError(refusal.error);
       }
     } finally {
