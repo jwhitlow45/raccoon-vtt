@@ -427,7 +427,7 @@ function PickPlayer(props: {
       if (refusal.expired) props.onExpired();
       else {
         const full = err instanceof ApiError && err.code === "room_full";
-        if (full || !(err instanceof ApiError && err.status === 0)) wasFull.current = full;
+        if (full || !(err instanceof ApiError && err.code === "network")) wasFull.current = full;
         // The checking button must outlast a fast answer, or the same line looks like it never ran.
         await holdRetry(startedAt, again && full);
         setError(refusal.error);
