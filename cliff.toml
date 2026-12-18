@@ -42,6 +42,8 @@ commit_parsers = [
   { message = '^fix\(rooms\): an import whose image the server had too little memory to read fails whole and is answered busy$', skip = true },
   # This one describes how the decode slot is named, an internal detail of the server.
   { message = '^fix\(assets\): the decode slot takes no connection and its name is keyed by the server.s secret$', skip = true },
+  # This one describes how a retry's wait is built, an internal detail the other claim line already covers.
+  { message = '^fix\(claim\): the still-full hold is one tested helper that never slows a retry that gets in$', skip = true },
   { message = '^feat(\([^)]*\))?!?:', group = "Features" },
   { message = '^fix(\([^)]*\))?!?:', group = "Fixes" },
   { message = '^perf(\([^)]*\))?!?:', group = "Performance" },

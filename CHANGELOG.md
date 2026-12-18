@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.6.6 (2026-12-18)
+
+### Fixes
+
+- **assets**: an import's line between an image too big at rest and a busy server counts the admin import's own memory and what others use under a shared limit
+- **claim**: try again at a room that is still full shows the check ran and says it looked again
+- **deps**: desktop tar override to 8.1.0
+- **deps**: desktop minimatch override to 11.0.10 and cross-spawn to 7.1.2
+- **deps**: minimatch override to 11.0.10
+
 ## v0.6.5 (2026-12-13)
 
 ### Fixes
