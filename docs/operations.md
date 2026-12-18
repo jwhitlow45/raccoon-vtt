@@ -58,7 +58,9 @@ import again soon after:
 
 ```bash
 docker compose -f docker-compose.server.yml restart raccoon
+docker compose -f docker-compose.server.yml cp ./room-export.zip raccoon:/data/assets/import/room-export.zip
 docker compose -f docker-compose.server.yml exec raccoon node scripts/admin.ts import /data/assets/import/room-export.zip "Dana"
+docker compose -f docker-compose.server.yml exec raccoon rm /data/assets/import/room-export.zip
 ```
 
 The import then reads the image or leaves it out.
