@@ -797,9 +797,22 @@ describe("raccoon-vtt join requests", { timeout: 600_000 }, () => {
     const name = vera.page.getByLabel("Your name");
     await name.fill("Vera");
     const words = vera.page.getByText("This room is full. Ask the DM to remove a player who left, then try again.", { exact: true });
+    const stillWords = vera.page.getByText("This room is still full. Checked again just now. Ask the DM to remove a player who left, then try again.", { exact: true });
+    const join = vera.page.getByRole("button", { name: "Join", exact: true });
     for (let press = 1; press <= 2; press++) {
-      await vera.page.getByRole("button", { name: "Join", exact: true }).click();
-      await words.waitFor();
+      await join.click();
+      // CLAIMRETRY: the second press is a second look, so it shows the button checking and then says it looked again.
+      if (press === 2) {
+        const checking = vera.page.getByRole("button", { name: "Checking…" }).or(vera.page.getByRole("button", { name: "Joining…" }));
+        await checking.waitFor({ timeout: 2_000 });
+        assert.equal(await checking.getAttribute("aria-busy"), "true", "press 2: the button shows it is checking");
+        await shots.take(vera.page, "claimretry-join-checking");
+        await stillWords.waitFor();
+        assert.equal(await words.count(), 0, "press 2: the first wording is gone");
+        assert.deepEqual(alignmentLines(await measureAlignment(vera.page.locator("form")), "the join page at a still-full room"), []);
+      } else {
+        await words.waitFor();
+      }
       assert.equal(await name.isVisible(), true, `press ${press}: still on the name step`);
       assert.equal(await vera.page.getByLabel("Player password").count(), 0, `press ${press}: not sent back to the password`);
       assert.equal(await vera.page.getByText("That took a while", { exact: false }).count(), 0, `press ${press}: not read as a stale ticket`);
@@ -826,6 +839,17 @@ describe("raccoon-vtt join requests", { timeout: 600_000 }, () => {
     await wren.page.getByRole("button", { name: "Join as a new DM" }).click();
     await wren.page.getByText("This room is full. Ask the DM to remove a player who left, then try again.", { exact: true }).waitFor();
     await shots.take(wren.page, "dmjoin-room-full");
+    // CLAIMRETRY: Try again at the still-full room shows the retry ran: the button checks, then the line says it was checked again.
+    await wren.page.getByRole("button", { name: "Try again" }).click();
+    const checking = wren.page.getByRole("button", { name: "Checking…" });
+    await checking.waitFor({ timeout: 2_000 });
+    assert.equal(await checking.getAttribute("aria-busy"), "true", "the button shows it is checking");
+    await shots.take(wren.page, "claimretry-claim-checking");
+    const stillFull = wren.page.getByText("This room is still full. Checked again just now. Ask the DM to remove a player who left, then try again.", { exact: true });
+    await stillFull.waitFor();
+    assert.deepEqual(names, [null, "Wren", "Wren"], "the retry sent the typed name again");
+    await shots.take(wren.page, "claimretry-claim-still-full");
+    assert.deepEqual(alignmentLines(await measureAlignment(wren.page.locator("main")), "the claim page at a still-full room"), []);
     const invites = (await call(dmContext, "GET", `/api/rooms/${run.roomId}/dm/devices`)).body.invites as Array<{ expiresAt: string; used: boolean }>;
     assert.equal(invites.find((i) => i.expiresAt === expiresAt)?.used, false, "the refusal left the invite unspent");
 
@@ -835,7 +859,7 @@ describe("raccoon-vtt join requests", { timeout: 600_000 }, () => {
     await waitFor("Filler 1 off the DM's roster", () => (membersNamed("Filler 1") === 0 ? true : null));
     await wren.page.getByRole("button", { name: "Try again" }).click();
     await wren.page.getByRole("status", { name: "Connected" }).first().waitFor();
-    assert.deepEqual(names, [null, "Wren", "Wren"], "Try again sent the typed name again, with no second Is this you?");
+    assert.deepEqual(names, [null, "Wren", "Wren", "Wren"], "Try again sent the typed name again, with no second Is this you?");
     await waitFor("Wren on the DM's roster", () => (membersNamed("Wren") === 1 ? true : null));
     const wrenMember = Object.values(dmSocket.state?.members ?? {}).find((m) => m?.name === "Wren");
     assert.equal(wrenMember?.kind, "dm", "Wren joined as a DM member");

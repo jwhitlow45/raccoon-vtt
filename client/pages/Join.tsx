@@ -20,6 +20,7 @@ import { askView, joinCards, startClosedPoll } from "./joinCards.ts";
 import {
   CHALLENGE_NOTICE,
   CHALLENGE_UNAVAILABLE,
+  checkShown,
   completeRefusal,
   joinRefusal,
   joinSend,
@@ -363,6 +364,8 @@ function PickPlayer(props: {
   const [color, setColor] = useState<string>(() => freeColor(props.players.map((p) => p.color), props.dmColors));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  /** The last answer was a full room, so the next one is a second look at it and says so (joinChallenge.ts ROOM_STILL_FULL). */
+  const wasFull = useRef(false);
   /** Players removed from the roster while this list was open. */
   const [gone, setGone] = useState<readonly string[]>([]);
   const players = props.players.filter((p) => !gone.includes(p.id));
@@ -384,6 +387,9 @@ function PickPlayer(props: {
   async function complete(input: { memberId: string } | { name: string; color: string }, remembered: string) {
     setBusy(true);
     setError(null);
+    const startedAt = Date.now();
+    const again = wasFull.current;
+    wasFull.current = false;
     try {
       // The server may still be settling this join (busy, or another tab finished it first), so a refusal of that kind asks where the device stands before it gives up.
       const me = await completeWithRecovery({
@@ -411,9 +417,14 @@ function PickPlayer(props: {
         props.onModeChanged();
         return;
       }
-      const refusal = completeRefusal(err);
+      const refusal = completeRefusal(err, again);
       if (refusal.expired) props.onExpired();
-      else setError(refusal.error);
+      else {
+        wasFull.current = err instanceof ApiError && err.code === "room_full";
+        // The checking button must outlast a fast answer, or the same line looks like it never ran.
+        if (again && wasFull.current) await checkShown(startedAt);
+        setError(refusal.error);
+      }
     } finally {
       setBusy(false);
     }

@@ -1,7 +1,7 @@
 import { ApiError, type DmClaimChoice, type MemberSummary } from "../lib/api.ts";
 import type { FragmentSecret } from "../lib/links.ts";
 import { theme } from "../lib/theme.ts";
-import { minutes, ROOM_FULL } from "./joinChallenge.ts";
+import { minutes, ROOM_FULL, ROOM_STILL_FULL } from "./joinChallenge.ts";
 
 /**
  * What the claim page shows once a DM link or a device invite was refused,
@@ -26,9 +26,10 @@ export type ClaimRefusal = {
 /**
  * `picked` says the claim named a DM member. The server refuses a pick
  * before it spends anything, an invite included, so the same link can
- * simply ask again.
+ * simply ask again. `again`: the person pressed Try again, so a room that is
+ * still full says it was checked again.
  */
-export function claimRefusal(kind: FragmentSecret["kind"], err: unknown, picked = false): ClaimRefusal {
+export function claimRefusal(kind: FragmentSecret["kind"], err: unknown, picked = false, again = false): ClaimRefusal {
   if (err instanceof ApiError && err.code === "choose_member") {
     return { phase: { kind: "choose", dmMembers: dmChoices(err.detail.dmMembers), notice: null }, dropSecret: false };
   }
@@ -57,7 +58,7 @@ export function claimRefusal(kind: FragmentSecret["kind"], err: unknown, picked 
   // A full room leaves the invite unspent, also when it filled while the
   // claim ran (server/http/dm.ts), so the same link works once a seat frees.
   if (err instanceof ApiError && err.code === "room_full") {
-    return { phase: { kind: "error", message: ROOM_FULL, retry: true }, dropSecret: false };
+    return { phase: { kind: "error", message: again ? ROOM_STILL_FULL : ROOM_FULL, retry: true }, dropSecret: false };
   }
   // A refused secret is useless, so it leaves the address bar now. A
   // network failure keeps it, so Try again can send it again.

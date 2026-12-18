@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { ApiError, toApiError } from "../lib/api.ts";
 import { theme } from "../lib/theme.ts";
-import { ROOM_FULL } from "./joinChallenge.ts";
+import { ROOM_FULL, ROOM_STILL_FULL } from "./joinChallenge.ts";
 import { claimRefusal, dmChoices, tryAgain } from "./claimRefusal.ts";
 
 describe("the words for a limit on claims", () => {
@@ -33,6 +33,11 @@ describe("a full room", () => {
       assert.equal(refusal.dropSecret, false);
       assert.deepEqual(refusal.phase, { kind: "error", message: ROOM_FULL, retry: true });
     }
+  });
+
+  test("pressed again, says it was checked again", () => {
+    const refusal = claimRefusal("invite", new ApiError(409, "x", "room_full", null), false, true);
+    assert.deepEqual(refusal.phase, { kind: "error", message: ROOM_STILL_FULL, retry: true });
   });
 });
 

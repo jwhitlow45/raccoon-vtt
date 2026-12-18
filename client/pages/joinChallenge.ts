@@ -66,14 +66,25 @@ export function joinRefusal(err: unknown, fromLink = false): JoinRefusal {
 /** A full room (50 members) refuses the join at its last step. A new ticket changes nothing, so the page must not send the player back. */
 export const ROOM_FULL = "This room is full. Ask the DM to remove a player who left, then try again.";
 
+/** The same refusal after the person pressed the button again, worded so a second answer cannot be mistaken for a page that did nothing. */
+export const ROOM_STILL_FULL = "This room is still full. Checked again just now. Ask the DM to remove a player who left, then try again.";
+
+/** A check that finishes in a few milliseconds still shows as checking for this long, or the retry is over before anyone sees it ran. */
+export const CHECK_SHOWN_MS = 500;
+
+/** Resolves once a retry that began at `startedAt` has shown its checking state for CHECK_SHOWN_MS. */
+export function checkShown(startedAt: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, Math.max(0, startedAt + CHECK_SHOWN_MS - Date.now())));
+}
+
 /**
  * What a refused join/complete does. A refused ticket sends the player back
  * a step: it lives 5 minutes, is single use, and a password change voids it.
  * A 400 is about the input and a 429 about the rate, so both stay. A full
  * room stays too, with its own words, or Next would loop to the same refusal.
  */
-export function completeRefusal(err: unknown): { expired: boolean; error: string } {
-  if (err instanceof ApiError && err.code === "room_full") return { expired: false, error: ROOM_FULL };
+export function completeRefusal(err: unknown, again = false): { expired: boolean; error: string } {
+  if (err instanceof ApiError && err.code === "room_full") return { expired: false, error: again ? ROOM_STILL_FULL : ROOM_FULL };
   const expired = err instanceof ApiError && err.status > 400 && err.status < 500 && err.status !== 429;
   return { expired, error: err instanceof Error ? err.message : "Something went wrong." };
 }

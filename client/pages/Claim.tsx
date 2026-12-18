@@ -11,6 +11,7 @@ import { once } from "../lib/once.ts";
 import { roomPath } from "../lib/roomId.ts";
 import { theme } from "../lib/theme.ts";
 import { claimRefusal, tryAgain } from "./claimRefusal.ts";
+import { checkShown } from "./joinChallenge.ts";
 import { HomeHeader } from "./Home.tsx";
 
 type Phase =
@@ -40,14 +41,18 @@ export function Claim(props: { roomId: string; fragment: FragmentSecret; onDone(
   const [phase, setPhase] = useState<Phase>({ kind: "checking" });
   // The last pick or typed name, so Try again after a full room sends it again rather than asking who this is a second time.
   const lastChoice = useRef<DmClaimChoice | null>(null);
+  // Try again sent the kept choice again. The error card stays up with its button checking, so a room that is still full visibly answered again.
+  const [rechecking, setRechecking] = useState(false);
 
   function finish() {
     replaceUrl(roomPath(roomId));
     onDone();
   }
 
-  async function claim(choice: DmClaimChoice = {}, notice: string | null = null) {
-    setPhase({ kind: "claiming" });
+  async function claim(choice: DmClaimChoice = {}, notice: string | null = null, again = false) {
+    const startedAt = Date.now();
+    if (again) setRechecking(true);
+    else setPhase({ kind: "claiming" });
     lastChoice.current = choice;
     try {
       // Each choice has its own key. Asking (no choice) is answered with a
@@ -62,11 +67,15 @@ export function Claim(props: { roomId: string; fragment: FragmentSecret; onDone(
       if (choice.name) rememberName(choice.name);
       finish();
     } catch (err) {
-      const refusal = claimRefusal(fragment.kind, err, choice.memberId !== undefined);
+      const refusal = claimRefusal(fragment.kind, err, choice.memberId !== undefined, again);
+      // A fast answer would redraw the card before anyone saw the button check.
+      if (again) await checkShown(startedAt);
       if (refusal.dropSecret) replaceUrl(roomPath(roomId));
       if (refusal.phase.kind === "reask") void claim({}, refusal.phase.notice);
       else if (refusal.phase.kind === "choose") setPhase({ ...refusal.phase, notice });
       else setPhase(refusal.phase);
+    } finally {
+      if (again) setRechecking(false);
     }
   }
 
@@ -105,8 +114,13 @@ export function Claim(props: { roomId: string; fragment: FragmentSecret; onDone(
           <ErrorText>{phase.message}</ErrorText>
           <div style={{ display: "flex", gap: theme.space(2), flexWrap: "wrap" }}>
             {phase.retry ? (
-              <Button icon="retry" variant="primary" onClick={() => tryAgain(lastChoice.current, { start, claim: (choice) => void claim(choice) })}>
-                Try again
+              <Button
+                icon="retry"
+                variant="primary"
+                busy={rechecking}
+                onClick={() => tryAgain(lastChoice.current, { start, claim: (choice) => void claim(choice, null, true) })}
+              >
+                {rechecking ? "Checking…" : "Try again"}
               </Button>
             ) : (
               <Button variant="primary" onClick={onDone}>
