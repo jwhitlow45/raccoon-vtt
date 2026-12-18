@@ -18,6 +18,7 @@ import { printable } from "../server/printable.ts";
 import { applySchema, closePool, getPool } from "../server/db.ts";
 import { DirectGateway, RoomNotFoundError } from "../server/rooms/gateway.ts";
 import { ImportBusy, importRoom, importStoppedText } from "../server/rooms/importRoom.ts";
+import { IMPORT_MEMBERS_FULL } from "../shared/limits.ts";
 import { playerLink } from "../shared/playerLink.ts";
 
 /**
@@ -309,6 +310,9 @@ try {
 } catch (err) {
   if (err instanceof UsageError || err instanceof RoomNotFoundError) {
     console.error(err.message);
+    process.exitCode = 2;
+  } else if (err instanceof HttpError && err.code === "over_room_limits" && err.extra?.field === "members") {
+    console.error(`Import refused: ${IMPORT_MEMBERS_FULL}`);
     process.exitCode = 2;
   } else if (err instanceof HttpError) {
     // The detail can quote the file being imported, which nobody vetted.

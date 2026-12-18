@@ -1,4 +1,5 @@
 import { ApiError, MAX_IMPORT_BYTES } from "../../lib/api.ts";
+import { IMPORT_MEMBERS_FULL } from "#shared/limits.ts";
 import { weakPasswordText } from "../dm/invite.ts";
 
 /**
@@ -43,6 +44,7 @@ export function importErrorText(err: unknown): string {
     case "too_many_entries":
       return "This export holds more than 2,000 files, more than one room may hold.";
     case "over_room_limits":
+      if (err.detail.field === "members") return IMPORT_MEMBERS_FULL;
       return "This room is bigger than the room limits allow, so it cannot be imported.";
     case "bad_room_json":
       if (err.detail.reason === "ahead") return "This backup's log is dated after this server's clock. Check the clock, then import again.";

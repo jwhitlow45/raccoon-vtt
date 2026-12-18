@@ -7,7 +7,7 @@ import type pg from "pg";
 import yauzl from "yauzl";
 import { z } from "zod";
 import { sealedId, uuidv7 } from "#shared/ids.ts";
-import { checkLimits, exploredReserve, FAR, farLimits, HARD, LIMITS, NO_ROOM_TO_EXPLORE, serializedBytes, VIDEO_LIMITS } from "#shared/limits.ts";
+import { checkLimits, exploredReserve, FAR, farLimits, HARD, IMPORT_MEMBERS_FULL, LIMITS, NO_ROOM_TO_EXPLORE, serializedBytes, VIDEO_LIMITS } from "#shared/limits.ts";
 import { parseVideoGeometry, type VideoGeometry } from "#shared/videoGeometry.ts";
 import { ringed } from "#shared/logRings.ts";
 import { sightPiecesCheck } from "#shared/visionLimits.ts";
@@ -442,6 +442,10 @@ export const MEMORY_TOO_LARGE = "Players' remembered map of a scene in this file
  * have to meet.
  */
 export function assertWithinLimits(state: RoomState): void {
+  // Named apart from the other limits: the importer is the member over the line, and the generic words never said so.
+  if (Object.keys(state.members).length > LIMITS.membersPerRoom) {
+    throw new HttpError(413, "over_room_limits", { extra: { reason: IMPORT_MEMBERS_FULL, field: "members" } });
+  }
   if (limitsProblem(state, NEAR) === null) return;
   const far = limitsProblem(state, FAR_LINES);
   if (far !== null) throw new HttpError(413, "over_room_limits", { extra: { reason: far } });

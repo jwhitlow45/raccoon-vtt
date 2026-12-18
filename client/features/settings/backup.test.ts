@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { ApiError, importFormHeader, MAX_IMPORT_BYTES, type ApiErrorCodeOrNetwork } from "../../lib/api.ts";
+import { IMPORT_MEMBERS_FULL } from "#shared/limits.ts";
 import { exportErrorText, formatBytes, importErrorText, importFileProblem, soundsLeftOutText } from "./backup.ts";
 
 const zip = (size: number) => ({ name: "raccoon-room-K7QH-2MXA.zip", size, type: "application/zip" });
@@ -35,6 +36,8 @@ describe("room import", () => {
     assert.match(importErrorText(err(413, "too_large")), /up to 95 MB/);
     assert.match(importErrorText(err(413, "import_too_large")), /1 GB/);
     assert.match(importErrorText(err(413, undefined)), /too big/);
+    assert.equal(importErrorText(err(413, "over_room_limits", { field: "members" })), IMPORT_MEMBERS_FULL);
+    assert.match(importErrorText(err(413, "over_room_limits", { reason: "the room state is over 17 MiB" })), /bigger than the room limits/);
     assert.match(importErrorText(err(413, "quota_exceeded")), /more than a room may store/);
     assert.match(importErrorText(err(507, "storage_full")), /out of disk space/);
     assert.match(importErrorText(err(400, "bad_zip")), /not a room export/);

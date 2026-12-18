@@ -3,6 +3,7 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { after, before, describe, test } from "node:test";
 import yauzl from "yauzl";
 import yazl from "yazl";
+import { IMPORT_MEMBERS_FULL } from "#shared/limits.ts";
 import { uuidv7 } from "#shared/ids.ts";
 import { SNAPSHOT_VERSION } from "#shared/migrate.ts";
 import type { CustomMonster, LogEntry, RoomState, SrdImage, Trap } from "#shared/model.ts";
@@ -821,6 +822,10 @@ describe("room export and import", () => {
     const full = await importZip(importer, await zipOf({ "room.json": JSON.stringify(room) }));
     assert.equal(full.statusCode, 413, full.body);
     assert.equal(full.json<{ error: string }>().error, "over_room_limits");
+    // The refusal says the importer is the member over the line, for the site (field) and the command line (reason).
+    assert.equal(full.json<{ field?: string }>().field, "members");
+    assert.equal(full.json<{ reason?: string }>().reason, IMPORT_MEMBERS_FULL);
+    assert.match(IMPORT_MEMBERS_FULL, /50 members.*joins you to it as one more.*51/);
     delete room.state.members[Object.keys(room.state.members).at(-1)!];
     const fits = await importZip(importer, await zipOf({ "room.json": JSON.stringify(room) }));
     assert.equal(fits.statusCode, 201, fits.body);

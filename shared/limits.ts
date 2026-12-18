@@ -842,6 +842,14 @@ function n(value: number): string {
   return value.toLocaleString("en-US");
 }
 
+/**
+ * What an import says when the room's members, with the importer who joins
+ * as one more, pass the member limit. The site and the command line share
+ * it, since the generic room-limits wording hid that the importer is the
+ * member over the line.
+ */
+export const IMPORT_MEMBERS_FULL = `This backup's room has ${LIMITS.membersPerRoom} members, the most a room holds, and the import joins you to it as one more, which would make ${LIMITS.membersPerRoom + 1}. Remove a member from the room, back it up again, and import that.`;
+
 /*
  * Refusals say what is full. A room-wide limit says the room is full, a
  * per-scene one speaks of the scene, since the room may have room to
