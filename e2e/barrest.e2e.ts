@@ -1902,8 +1902,8 @@ restFile(null, () => {
       }
     });
 
-    /** Picks an interface size live, from Menu's This device, as a viewer does, and closes the menu again. */
-    async function interfaceSize(page: Page, label: "100%" | "130%"): Promise<void> {
+    /** Picks an interface size live, from Menu's This device, as a viewer does, and closes the menu again. Any of the six by its label, though this file keeps to 100% and 130%. */
+    async function interfaceSize(page: Page, label: `${number}%`): Promise<void> {
       await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Panels/ }).tap();
       await page.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Menu/ }).tap();
       await page.getByRole("button", { name: /^This device/ }).tap();

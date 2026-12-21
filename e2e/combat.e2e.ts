@@ -2457,8 +2457,8 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
       await waitFor(`the turn moved at ${at}`, () => (dmSocket.state?.encounter?.activeEntryId !== was ? true : null));
       await waitFor(`the header live again at ${at}`, async () => ((await row.locator('[aria-busy="true"]').count()) === 0 ? true : null), 3_000);
     };
-    /** Picks an interface size live, in the side panel's Menu at the widest size, as a DM does there. */
-    const sizeTo = async (label: "100%" | "130%"): Promise<void> => {
+    /** Picks an interface size live, in the side panel's Menu at the widest size, as a DM does there. Any of the six by its label, though this file keeps to 100% and 130%. */
+    const sizeTo = async (label: `${number}%`): Promise<void> => {
       await page.setViewportSize({ width: 1440, height: 900 });
       await openSideTab(page, "Menu");
       const menu = page.getByRole("tabpanel", { name: sideTabName("Menu") });
