@@ -160,6 +160,16 @@ const SIZES: Size[] = [
   { name: "1440x900", width: 1440, height: 900, touch: false },
 ];
 const SCALES = [1, 1.3];
+/** One of SIZES by its name, failing at once for a name the sweep does not have. */
+function sizeNamed(name: string): Size {
+  const size = SIZES.find((s) => s.name === name);
+  assert.ok(size, `${name} is not one of the sweep's sizes`);
+  return size;
+}
+/** A window at an interface size, the unit every step of the sweep runs at. */
+type Pair = { size: Size; scale: number };
+/** A pair's name in step ids, lines and shots: the size's, and past 100% the interface size, as "390x844-150". */
+const atName = (at: Pair) => `${at.size.name}${at.scale === 1 ? "" : `-${Math.round(at.scale * 100)}`}`;
 /** The sizes where the sweep also measures the older screens a trap's flows open (live play 17): Pat's ask card and Request a roll on phones, and the group save page there and on a computer. */
 const PHONE_ROOTS = new Set(["390x844", "320x568"]);
 const GROUP_SAVE_AT = new Set([...PHONE_ROOTS, "1440x900"]);
@@ -6135,65 +6145,77 @@ const SIZE_STEPS = SIZES.length * SCALES.length;
  * whichever file runs it.
  */
 export function sizeTests(names: readonly string[]): void {
-  for (const name of names) assert.ok(SIZES.some((s) => s.name === name), `${name} is not one of the sweep's sizes`);
+  for (const name of names) sizeNamed(name);
   let index = 0;
   for (const size of SIZES) {
     for (const scale of SCALES) {
-      const at = `${size.name}${scale === 1 ? "" : "-130"}`;
       index++;
       if (!names.includes(size.name)) continue;
-      test(`pl3-b${index}. at ${size.width} x ${size.height} at ${scale * 100}%, on ${size.touch ? "touch" : "a mouse"}: every screen of the sweep within ${LIMIT_PX} px`, async () => {
-        const sweep = new Sweep(at);
-        try {
-          await resetThorn();
-          await restartFight();
-          pat.setDefaultTimeout(10_000);
-          await openAt(pat, size, scale);
-          await patScreens(sweep, pat, size);
-          if (DICE_AT.has(size.name)) await patDiceScreens(sweep, pat);
-          if (SOUND_AT.has(size.name)) await patSoundScreens(sweep, pat);
-          await pat.goto("about:blank");
-          const page = await dmPageFor(size);
-          page.setDefaultTimeout(10_000);
-          await openAt(page, size, scale);
-          await waitFor("the DM's snapshot", () => dmSocket.state);
-          await dmScreens(sweep, page, size);
-          await visionScreens(sweep, page, size);
-          if (VTT_EXPORT_AT.has(size.name)) await vttExportScreens(sweep, page);
-          if (STAT_BLOCK_FILE_AT.has(size.name)) await statBlockFileScreens(sweep, page);
-          await dungeonScreens(sweep, page, size, scale);
-          if (ANIMMAP_AT.has(size.name)) await animatedMapScreens(sweep, page);
-          if (SOUND_AT.has(size.name)) await soundScreens(sweep, page, size, scale);
-          await previewWaitScreens(sweep, page, scale);
-          if (DICE_AT.has(size.name)) await dmDiceScreens(sweep, page);
-          if (COMBAT_AT.has(size.name)) await combatScreens(sweep, page, size, scale);
-          console.log(`${at}: measured ${[...sweep.seen].join(", ")}`);
-        } finally {
-          sweep.tally();
-        }
-        assert.equal(sweep.lines.length, 0, `${sweep.lines.length} lines out of line at ${at}:\n${sweep.lines.join("\n")}`);
-      });
-      moreMenuTest(size, scale, at);
+      sweepTest(`pl3-b${index}`, size, scale);
+      moreMenuTest(size, scale, atName({ size, scale }));
     }
   }
   for (const size of SIZES.filter((s) => names.includes(s.name) && DICE_AT.has(s.name))) {
-    for (const scale of SCALES) {
-      test(`fl6-${size.name}-${scale}. stable shape picker width and confirmation before forgetting a saved room at ${scale * 100}%`, async () => {
-        const sweep = new Sweep(`${size.name}-${scale * 100}`);
-        const page = await dmPageFor(size);
-        page.setDefaultTimeout(10_000);
-        await openAt(page, size, scale);
-        await shapeScrollbarScreen(sweep, page, size, scale);
-        try {
-          await forgetRoomScreen(sweep, page);
-          assert.deepEqual(sweep.lines, [], "FL-6 screens out of line");
-        } finally {
-          // Later steps observe room ops through this page's socket, which Home closes.
-          await openAt(page, size, scale);
-        }
-      });
-    }
+    for (const scale of SCALES) shapePickerTest(size, scale);
   }
+}
+
+/**
+ * The sweep at one pair, as step `id`: Pat's screens, then the DM's, and
+ * the screens of each per-size set that names the size. Its lines are
+ * named by the pair (atName), so a pair past 130% never reads as another.
+ */
+export function sweepTest(id: string, size: Size, scale: number): void {
+  const at = atName({ size, scale });
+  test(`${id}. at ${size.width} x ${size.height} at ${Math.round(scale * 100)}%, on ${size.touch ? "touch" : "a mouse"}: every screen of the sweep within ${LIMIT_PX} px`, async () => {
+    const sweep = new Sweep(at);
+    try {
+      await resetThorn();
+      await restartFight();
+      pat.setDefaultTimeout(10_000);
+      await openAt(pat, size, scale);
+      await patScreens(sweep, pat, size);
+      if (DICE_AT.has(size.name)) await patDiceScreens(sweep, pat);
+      if (SOUND_AT.has(size.name)) await patSoundScreens(sweep, pat);
+      await pat.goto("about:blank");
+      const page = await dmPageFor(size);
+      page.setDefaultTimeout(10_000);
+      await openAt(page, size, scale);
+      await waitFor("the DM's snapshot", () => dmSocket.state);
+      await dmScreens(sweep, page, size);
+      await visionScreens(sweep, page, size);
+      if (VTT_EXPORT_AT.has(size.name)) await vttExportScreens(sweep, page);
+      if (STAT_BLOCK_FILE_AT.has(size.name)) await statBlockFileScreens(sweep, page);
+      await dungeonScreens(sweep, page, size, scale);
+      if (ANIMMAP_AT.has(size.name)) await animatedMapScreens(sweep, page);
+      if (SOUND_AT.has(size.name)) await soundScreens(sweep, page, size, scale);
+      await previewWaitScreens(sweep, page, scale);
+      if (DICE_AT.has(size.name)) await dmDiceScreens(sweep, page);
+      if (COMBAT_AT.has(size.name)) await combatScreens(sweep, page, size, scale);
+      console.log(`${at}: measured ${[...sweep.seen].join(", ")}`);
+    } finally {
+      sweep.tally();
+    }
+    assert.equal(sweep.lines.length, 0, `${sweep.lines.length} lines out of line at ${at}:\n${sweep.lines.join("\n")}`);
+  });
+}
+
+/** fl6 at one pair: the shape picker's width with and without a scrollbar, and the question before forgetting a saved room. */
+function shapePickerTest(size: Size, scale: number): void {
+  test(`fl6-${size.name}-${scale}. stable shape picker width and confirmation before forgetting a saved room at ${Math.round(scale * 100)}%`, async () => {
+    const sweep = new Sweep(`${size.name}-${Math.round(scale * 100)}`);
+    const page = await dmPageFor(size);
+    page.setDefaultTimeout(10_000);
+    await openAt(page, size, scale);
+    await shapeScrollbarScreen(sweep, page, size, scale);
+    try {
+      await forgetRoomScreen(sweep, page);
+      assert.deepEqual(sweep.lines, [], "FL-6 screens out of line");
+    } finally {
+      // Later steps observe room ops through this page's socket, which Home closes.
+      await openAt(page, size, scale);
+    }
+  });
 }
 
 /** Exercise the real filter with classic scrollbars, including on hosts that normally draw overlay scrollbars. */
@@ -6480,7 +6502,7 @@ export function restScrollsTest(): void {
         [{ name: "320x440", width: 320, height: 440, touch: true }, 1.3, false],
         [{ name: "320x360", width: 320, height: 360, touch: true }, 1.3, false],
       ] as const) {
-        const at = `${size.name}${scale === 1 ? "" : "-130"}`;
+        const at = atName({ size, scale });
         await openAt(pat, size, scale);
         const id = uuidv7();
         if (card) {
@@ -6581,17 +6603,15 @@ export function noErrorsTest(): void {
  * (ICONS2B-OPUS-06), the token window's summary lines (LP21-BAR-3) and
  * the D&D Beyond review (DDBRES-ALIGN).
  */
-const FU30_AT: { size: Size; scale: number }[] = [390, 320].flatMap((w) => [1, 1.3].map((scale) => ({ size: SIZES.find((s) => s.width === w)!, scale })));
-FU30_AT.push(...[1, 1.3].map((scale) => ({ size: SIZES.find((s) => s.width === 1440)!, scale })));
+const FU30_AT: Pair[] = ["390x844", "320x568", "1440x900"].flatMap((name) => SCALES.map((scale) => ({ size: sizeNamed(name), scale })));
 /** The summary's sizes: FU30_AT's, and live play 21's others, where its lines left a unit alone, touch ones first. */
-const SUMMARY_AT: { size: Size; scale: number }[] = [
+const SUMMARY_AT: Pair[] = [
   ...FU30_AT.filter((at) => at.size.touch),
   ...[1, 1.3].map((scale) => ({ size: { name: "430x932", width: 430, height: 932, touch: true }, scale })),
   ...[1, 1.3].map((scale) => ({ size: { name: "1180x820", width: 1180, height: 820, touch: true }, scale })),
   ...FU30_AT.filter((at) => !at.size.touch),
   { size: IC2_DESK, scale: 1 },
 ];
-const atName = (at: { size: Size; scale: number }) => `${at.size.name}${at.scale === 1 ? "" : `-${Math.round(at.scale * 100)}`}`;
 
 /** fu30-a to fu30-d, in the icon pass's fight, and the app icon's places, appicon-a. */
 export function fu30Tests(): void {
@@ -9512,7 +9532,7 @@ export function opportunityAlignmentTests(names: readonly string[]): void {
     const size = SIZES.find((candidate) => candidate.name === name);
     assert.ok(size, `unknown Opportunity Attacks alignment size ${name}`);
     for (const scale of SCALES) {
-      const at = `${name}${scale === 1 ? "" : "-130"}`;
+      const at = atName({ size, scale });
       test(`oa-align-${at}. the turn card's Opportunity Attacks, Pat's without Reaction used and the DM's with it, and Room settings' Combat group with the room's switch, within ${LIMIT_PX} px`, async () => {
         const sweep = new Sweep(`oa-${at}`);
         try {
@@ -10086,7 +10106,7 @@ export function toastsOverSheetTests(): void {
     const dmId = await waitFor("the DM's member id", () => dmSocket.you?.memberId ?? null);
     const lines: string[] = [];
     for (const size of SHEET_TOAST_AT) {
-      const sweep = new Sweep(`${size.name}-130`);
+      const sweep = new Sweep(atName({ size, scale: 1.3 }));
       const page = await dmPageFor(size);
       page.setDefaultTimeout(10_000);
       await openAt(page, size, 1.3);
@@ -10363,7 +10383,7 @@ export function logHistoryTests(): void {
   });
   for (const size of SIZES.filter((s) => LOG_AT.has(s.name))) {
     for (const scale of SCALES) {
-      const at = `${size.name}${scale === 1 ? "" : "-130"}`;
+      const at = atName({ size, scale });
       test(`logc-${at}. the Log's history, its export sheet and the admin Rooms card within ${LIMIT_PX} px`, async () => {
         const sweep = new Sweep(`logc-${at}`);
         const page = await dmPageFor(size);
@@ -10643,7 +10663,7 @@ export function panelSizeAlignmentTests(): void {
               await up.click();
               await waitFor("the sheet full and at rest", async () => ((await sheet.getAttribute("aria-modal")) === "true" && (await sheet.evaluate((el) => (el as unknown as { style: { transform: string } }).style.transform)) === "" ? true : null), SHOWS_MS);
             }
-            const sweep = new Sweep(`ps-${SHEET_MOUSE.name}${scale === 1 ? "" : "-130"}-${stand}-${choice}`);
+            const sweep = new Sweep(`ps-${atName({ size: SHEET_MOUSE, scale })}-${stand}-${choice}`);
             const before = sweep.lines.length;
             await sweep.measure(page, "ps-sheet-header", header);
             if (choice === "light") dropLightDisabled(sweep, before);
