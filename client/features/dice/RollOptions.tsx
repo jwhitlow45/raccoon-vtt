@@ -1145,8 +1145,12 @@ function NamedRow(props: { ctx: Ctx; named: NamedRoll }) {
   return (
     <div style={{ ...ROW, display: "grid", gap: theme.space(1) }}>
       <div style={{ display: "flex", alignItems: "center", gap: theme.space(2) }}>
-        {/* One run of text: the name, then its uses and numbers after it on the same line, wrapping as words where the name is long. */}
-        <div style={{ flex: 1, minWidth: 0, lineHeight: theme.leading.tight, overflowWrap: "anywhere" }}>
+        {/*
+         * One run of text: the name, then its uses and numbers after it on the same line, wrapping as words where the name is long.
+         * Its own type is the numbers' smaller size, so a wrapped line of numbers alone is as tall as its words. At the panel's 16 px
+         * that line stood taller than its words, which sat high in the box the Used chip is centered on, 1.1 px off at 200%.
+         */}
+        <div style={{ flex: 1, minWidth: 0, fontSize: theme.font.small, lineHeight: theme.leading.tight, overflowWrap: "anywhere" }}>
           <span style={{ fontSize: theme.font.input, fontWeight: theme.weight.strong, marginRight: theme.space(2) }}>{named.name}</span>
           {meta || summary ? <span style={{ fontSize: theme.font.small, color: theme.color.textMuted }}>{[meta, summary].filter(Boolean).join(" · ")}</span> : null}
         </div>
