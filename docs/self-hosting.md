@@ -762,6 +762,7 @@ Each release's formats, from `shared/migrate.ts` at its tag:
 
 | Release | Room format | Change format |
 | --- | --- | --- |
+| v0.6.7 | 53 | 71 |
 | v0.6.6 | 53 | 71 |
 | v0.6.5 | 53 | 71 |
 | v0.6.4 | 53 | 71 |
@@ -782,7 +783,9 @@ formats at the top of `shared/migrate.ts`, as `SNAPSHOT_VERSION` and
 `OP_VERSION`. Each note sits under the first release that has its update,
 newest first.
 
-**Since v0.6.6**
+**Since v0.6.7**
+
+**v0.6.7**
 
 **v0.6.6**
 
