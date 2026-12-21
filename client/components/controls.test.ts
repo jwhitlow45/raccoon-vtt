@@ -160,20 +160,26 @@ describe("Checkbox", () => {
 
   /*
    * With help under its label, the box marks the label's first line: it
-   * stands centered in a slot as tall as that line, where a 2 px margin
-   * set it 3.5 px under the line's middle (docs/design/design-v1-polish.md R1).
+   * stands centered in a slot, where a 2 px margin set it 3.5 px under the
+   * line's middle (docs/design/design-v1-polish.md R1). The box is taller
+   * than the line, so the slot is a band as tall as the box, and the label
+   * stands down by half what the band adds to its line. Centered on the
+   * line alone, the box rose 1.2 px over the row's padding, which 200%
+   * drew 2.4 px over (docs/design/design-v1-interface-sizes.md).
    */
-  test("with help, the box stands centered in a slot as tall as its label's first line, with no margin of its own", () => {
+  test("with help, the box stands centered in a band as tall as itself or its label's first line, and the label's first line shares the band's middle", () => {
     const markup = html(createElement(Checkbox, { label: "A creature steps onto it", help: "A trap on squares goes off at least one way.", checked: true, onChange() {} }));
     const slot = /<span style="([^"]*)"><input[^>]*><\/span>/.exec(markup)?.[1];
     assert.ok(slot, "the box has no slot of its own");
-    const line = theme.font.body14 * theme.leading.body;
-    assert.match(slot, new RegExp(`(^|;)height:${String(line).replace(".", "\\.")}px(;|$)`));
+    assert.match(slot, /(^|;)height:max\(22px, 1lh\)(;|$)/);
     assert.match(slot, /align-items:center/);
     assert.match(slot, /flex:none/);
     assert.match(/<input[^>]*>/.exec(markup)?.[0] ?? "", /margin:0[;"]/);
-    // The slot's height is the label's own line: its 14 px text at body leading.
-    assert.match(markup, new RegExp(`font-size:${theme.font.body14}px;line-height:${theme.leading.body}">A creature steps onto it<`));
+    assert.match(/<input[^>]*>/.exec(markup)?.[0] ?? "", /width:22px;height:22px/);
+    // The band's `lh` is the label's own line: its 14 px text at body leading, which the slot takes too.
+    const type = `font-size:${theme.font.body14}px;line-height:${theme.leading.body}`;
+    assert.ok(slot.includes(type), `the slot's type is not the label's: ${slot}`);
+    assert.match(markup, new RegExp(`${type};padding-top:calc\\(\\(max\\(22px, 1lh\\) - 1lh\\) / 2\\)">A creature steps onto it<`));
   });
 
   test("with no help, the box sits on the row's middle in a slot of its own height", () => {

@@ -84,7 +84,7 @@ export function Checkbox(props: {
           el.indeterminate = latest.current;
         });
       }}
-      style={{ width: 22, height: 22, margin: 0, flex: "none", accentColor: theme.color.accent }}
+      style={{ width: BOX, height: BOX, margin: 0, flex: "none", accentColor: theme.color.accent }}
     />
   );
   return (
@@ -103,16 +103,21 @@ export function Checkbox(props: {
     >
       {/*
        * With help under it, the box marks the label's first line, not the
-       * middle of the label and help together. It stands centered in a slot
-       * as tall as that line, so the two share a middle with no offset of
-       * its own to keep in step with the line's height. With no help the
-       * slot takes the box's own height and the row centers it. The slot
-       * stays either way, so help that comes or goes, as when another
-       * device leaves this the last tick, keeps the same input and its focus.
+       * middle of the label and help together. The box is taller than that
+       * line, so centered on the line alone it rose above the row's padding
+       * while the help met the padding below, and the row's content stood
+       * 0.6 px high, which 200% doubled past a pixel. So the first line takes
+       * a band as tall as the box: the box's slot is the band, and the label
+       * stands centered in it by its top padding. Both read the label's own
+       * line through `lh`, so no length is kept in step with it at any zoom.
+       * With no help the slot takes the box's own height and the row centers
+       * it. The slot stays either way, so help that comes or goes, as when
+       * another device leaves this the last tick, keeps the same input and
+       * its focus.
        */}
-      <span style={{ flex: "none", display: "flex", alignItems: "center", height: props.help ? FIRST_LINE : undefined }}>{input}</span>
+      <span style={{ flex: "none", display: "flex", alignItems: "center", ...(props.help ? { height: BAND, ...LABEL_TYPE } : null) }}>{input}</span>
       <span style={{ flex: 1, minWidth: 0, display: "grid", gap: theme.space(0.5) }}>
-        <span id={labelId} style={{ fontSize: theme.font.body14, lineHeight: theme.leading.body }}>
+        <span id={labelId} style={{ ...LABEL_TYPE, paddingTop: props.help ? BAND_INSET : undefined }}>
           {props.label}
         </span>
         {props.help ? (
@@ -125,5 +130,14 @@ export function Checkbox(props: {
   );
 }
 
-/** The label's first line: its 14 px text at body leading. */
-const FIRST_LINE = theme.font.body14 * theme.leading.body;
+/** The box's side. */
+const BOX = 22;
+
+/** The label's type, which the band's slot takes too, so `1lh` there is the label's line. */
+const LABEL_TYPE = { fontSize: theme.font.body14, lineHeight: theme.leading.body } as const;
+
+/** The first line's band with help under it: the box or the label's line, whichever is taller. */
+const BAND = `max(${BOX}px, 1lh)`;
+
+/** What the label's first line stands down from the band's top, to share the band's middle with the box. */
+const BAND_INSET = `calc((${BAND} - 1lh) / 2)`;
