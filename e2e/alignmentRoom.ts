@@ -6834,13 +6834,24 @@ export function noErrorsTest(): void {
   });
 }
 
+/**
+ * The pairs past 130% that the follow-up and settings files add to a size
+ * (D-261220-023): a 390 px phone at 150%, the size it shows, and the desk
+ * at 200%. The icon and confirms files keep today's pairs (FU30_BASE).
+ */
+const FOLLOWUP_LARGE: Readonly<Record<string, readonly number[]>> = { "390x844": [1.5], "1440x900": [2] };
+/** A size's interface sizes in the follow-up and settings files: 100% and 130%, and its pair from FOLLOWUP_LARGE. */
+const followupScales = (name: string): number[] => [...SCALES, ...(FOLLOWUP_LARGE[name] ?? [])];
+/** Follow-up batch 30's pairs before the large sizes: 390 x 844, 320 x 568 and 1440 x 900 at 100% and 130%, touch ones first. */
+const FU30_BASE: Pair[] = ["390x844", "320x568", "1440x900"].flatMap((name) => SCALES.map((scale) => ({ size: sizeNamed(name), scale })));
+
 /*
  * Follow-up batch 30's roots, run after the second icon pass, whose fight
  * the round header needs: the round header's words clear of its buttons
  * (ICONS2B-OPUS-06), the token window's summary lines (LP21-BAR-3) and
  * the D&D Beyond review (DDBRES-ALIGN).
  */
-const FU30_AT: Pair[] = ["390x844", "320x568", "1440x900"].flatMap((name) => SCALES.map((scale) => ({ size: sizeNamed(name), scale })));
+const FU30_AT: Pair[] = ["390x844", "320x568", "1440x900"].flatMap((name) => followupScales(name).map((scale) => ({ size: sizeNamed(name), scale })));
 /** The summary's sizes: FU30_AT's, and live play 21's others, where its lines left a unit alone, touch ones first. */
 const SUMMARY_AT: Pair[] = [
   ...FU30_AT.filter((at) => at.size.touch),
@@ -6896,7 +6907,7 @@ export function fu30Tests(): void {
     }
   });
 
-  test(`fu30-a. the round header's words and number, and its clock, never sit under Previous or Next, nor are cut, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, and with an overtime turn's clock at 390 x 844 at 130%, within ${LIMIT_PX} px (ICONS2B-OPUS-06, FU30-OPUS-1)`, async () => {
+  test(`fu30-a. the round header's words and number, and its clock, never sit under Previous or Next, nor are cut, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, 390 x 844 at 150% and 1440 x 900 at 200%, and with an overtime turn's clock at 390 x 844 at 130%, within ${LIMIT_PX} px (ICONS2B-OPUS-06, FU30-OPUS-1)`, async () => {
     const lines: string[] = [];
     for (const at of FU30_AT) {
       const sweep = new Sweep(atName(at));
@@ -7005,7 +7016,7 @@ export function fu30Tests(): void {
     assert.deepEqual(lines, [], "the summary lines out of line");
   });
 
-  test(`fu30-c. the D&D Beyond review with class resources, 14 read and 12 kept, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, its Class resources group folded and open, within ${LIMIT_PX} px (docs/design/design-v1-ddb-resources.md 6.3, DDBRES-ALIGN)`, async () => {
+  test(`fu30-c. the D&D Beyond review with class resources, 14 read and 12 kept, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, 390 x 844 at 150% and 1440 x 900 at 200%, its Class resources group folded and open, within ${LIMIT_PX} px (docs/design/design-v1-ddb-resources.md 6.3, DDBRES-ALIGN)`, async () => {
     // Thorn linked to D&D Beyond, whose answer Pat's page gets from here: no request leaves the machine.
     await ops.send({ t: "character.update", characterId: run.ids.thornChar, patch: { actor: { sheetUrl: ddbSheetUrl(DDB_THORN) } } });
     await pat.route("**/api/rooms/*/ddb-import", (route) => route.fulfill({ status: 200, json: { fill: readDdbCharacter(ddbThorn(), () => uuidv7()) } }));
@@ -7646,7 +7657,7 @@ async function clockChipScreen(sweep: Sweep, page: Page, at: Pair, screen: strin
 
 /** The calendar build's roots, in the Time panel, which the sizes' sweep never reaches (docs/design/design-v1-calendar.md 9, 11). */
 export function clockTests(): void {
-  test(`ck-a. Time with and without a clock, Set the date and time and the Calendar dialog with 12 months, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, within ${LIMIT_PX} px`, async () => {
+  test(`ck-a. Time with and without a clock, Set the date and time and the Calendar dialog with 12 months, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, 390 x 844 at 150% and 1440 x 900 at 200%, within ${LIMIT_PX} px`, async () => {
     const lines: string[] = [];
     try {
       for (const at of FU30_AT) {
@@ -7664,7 +7675,7 @@ export function clockTests(): void {
     assert.deepEqual(lines, [], "Time or its dialogs out of line");
   });
 
-  test(`ck-b. Pat's Time, his top bar's chip, and his Time and Sound with nothing to show, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, within ${LIMIT_PX} px`, async () => {
+  test(`ck-b. Pat's Time, his top bar's chip, and his Time and Sound with nothing to show, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, 390 x 844 at 150% and 1440 x 900 at 200%, within ${LIMIT_PX} px`, async () => {
     const lines: string[] = [];
     // Time or Sound asked for by a reload with nothing shared and nothing playing (docs/design/design-v1-sound-layout.md 3.2): each panel keeps its own line.
     const kept = {
@@ -7708,7 +7719,7 @@ export function clockTests(): void {
     assert.deepEqual(lines, [], "Pat's Time, Sound or the chip out of line");
   });
 
-  test(`ck-c. time spans: the add form with its Duration choices and the Other row refused, an effect row reading its end in and out of a fight for the DM and for Pat, the display's date and time chip, and a step that ends an effect with the notice showing, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, within ${LIMIT_PX} px`, async () => {
+  test(`ck-c. time spans: the add form with its Duration choices and the Other row refused, an effect row reading its end in and out of a fight for the DM and for Pat, the display's date and time chip, and a step that ends an effect with the notice showing, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, 390 x 844 at 150% and 1440 x 900 at 200%, within ${LIMIT_PX} px`, async () => {
     const lines: string[] = [];
     try {
       await ops.send({ t: "clock.start", id: uuidv7(), at: 8 * 3_600, shown: true, calendar: { kind: "days" } });
@@ -7778,7 +7789,7 @@ export function clockTests(): void {
     assert.deepEqual(lines, [], "The clock popover and the expiry notice overlap");
   });
 
-  test(`ck-e. daylight: the Light group with Time of day and its help with the clock shown, hidden and stopped, and the Time panel's Dawn and dusk row open and refused, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, within ${LIMIT_PX} px`, async () => {
+  test(`ck-e. daylight: the Light group with Time of day and its help with the clock shown, hidden and stopped, and the Time panel's Dawn and dusk row open and refused, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, 390 x 844 at 150% and 1440 x 900 at 200%, within ${LIMIT_PX} px`, async () => {
     const lines: string[] = [];
     const before = dmSocket.state?.scenes[run.sceneId]?.vision;
     try {
@@ -8064,7 +8075,7 @@ export function panelGroupTests(): void {
     await theme(page, "dark");
   }
 
-  test(`pg-a. Time with no clock, with a clock and Other amount open, and Sound playing, paused, with nothing playing and its Library link, Up next folded and open, and with the server's switch off, dark and light, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, within ${LIMIT_PX} px`, async () => {
+  test(`pg-a. Time with no clock, with a clock and Other amount open, and Sound playing, paused, with nothing playing and its Library link, Up next folded and open, and with the server's switch off, dark and light, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, 390 x 844 at 150% and 1440 x 900 at 200%, within ${LIMIT_PX} px`, async () => {
     await newDmSession();
     await soundsReady();
     const lines: string[] = [];
@@ -8158,7 +8169,7 @@ export function panelGroupTests(): void {
     });
   }
 
-  test(`pg-b. the DM panel with a join request over its folded groups and every group open, This device folded and open, its Turn alerts group with the DM's help and then blocked, its Features page folded and open and its Weather section holding its way back, dark and light, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, within ${LIMIT_PX} px`, async () => {
+  test(`pg-b. the DM panel with a join request over its folded groups and every group open, This device folded and open, its Turn alerts group with the DM's help and then blocked, its Features page folded and open and its Weather section holding its way back, dark and light, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, 390 x 844 at 150% and 1440 x 900 at 200%, within ${LIMIT_PX} px`, async () => {
     await newDmSession();
     const lines: string[] = [];
     const headers = { Origin: server.origin };
@@ -8250,7 +8261,7 @@ export function panelGroupTests(): void {
     withinSnapshotBudget("pg-b");
   });
 
-  test(`pg-c. Scenes with nothing stored, New scene folded on a phone, and Fog and vision folded with its No walls tag, dark and light, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, within ${LIMIT_PX} px`, async () => {
+  test(`pg-c. Scenes with nothing stored, New scene folded on a phone, and Fog and vision folded with its No walls tag, dark and light, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, 390 x 844 at 150% and 1440 x 900 at 200%, within ${LIMIT_PX} px`, async () => {
     await newDmSession();
     const cave = await caveScene();
     const lines: string[] = [];
@@ -8323,7 +8334,7 @@ export function panelGroupTests(): void {
    * away after each size. The picker opens from New character's Add image,
    * which makes nothing until it is saved.
    */
-  test(`pg-d. the pin pane and the image picker's Icons tab, their swatches on the column's edge, dark and light, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, within ${LIMIT_PX} px`, async () => {
+  test(`pg-d. the pin pane and the image picker's Icons tab, their swatches on the column's edge, dark and light, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, 390 x 844 at 150% and 1440 x 900 at 200%, within ${LIMIT_PX} px`, async () => {
     await newDmSession();
     const lines: string[] = [];
     for (const at of FU30_AT) {
@@ -8379,7 +8390,7 @@ export function panelGroupTests(): void {
 
 /** Follow-up batch 32's roots, which the sizes' sweep never reaches. */
 export function fu32Tests(): void {
-  test(`fu32-a. a short label stands beside its Stepper or choices wherever both fit: the Monsters place card's How many, an area's group save's Slot level, and a companion's It is in Add a companion and its token's Companion group, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, within ${LIMIT_PX} px (FU31-STEPPER-ROWS)`, async () => {
+  test(`fu32-a. a short label stands beside its Stepper or choices wherever both fit: the Monsters place card's How many, an area's group save's Slot level, and a companion's It is in Add a companion and its token's Companion group, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, 390 x 844 at 150% and 1440 x 900 at 200%, within ${LIMIT_PX} px (FU31-STEPPER-ROWS)`, async () => {
     await ops.endFight();
     const hound = uuidv7();
     const fireball = uuidv7();
@@ -8405,7 +8416,7 @@ export function fu32Tests(): void {
     assert.deepEqual(lines, [], "a short label's row out of line");
   });
 
-  test(`fu32-b. the Map builder's row, its mode picker's tiles with an icon on each, even and none of their names cut, and Brush size from 1 to 10 squares, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, within ${LIMIT_PX} px (D-261026-3, D-261026-4)`, async () => {
+  test(`fu32-b. the Map builder's row, its mode picker's tiles with an icon on each, even and none of their names cut, and Brush size from 1 to 10 squares, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, 390 x 844 at 150% and 1440 x 900 at 200%, within ${LIMIT_PX} px (D-261026-3, D-261026-4)`, async () => {
     const lines: string[] = [];
     for (const at of FU30_AT) {
       const sweep = new Sweep(atName(at));
@@ -8430,7 +8441,7 @@ export function fu32Tests(): void {
  * step once more in the light theme, since its colors are its own.
  */
 export function grabberTests(): void {
-  test(`grab-e. the Menu's This device row, its detail whole with no word alone on its last line, This device's Theme section, its help and three options, and its Sheet handle section, its help, select and preview, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, dark then light, within ${LIMIT_PX} px (docs/design/design-v1-sheet-swipe.md 4.8, design-v1-light-theme.md 4.1)`, async () => {
+  test(`grab-e. the Menu's This device row, its detail whole with no word alone on its last line, This device's Theme section, its help and three options, and its Sheet handle section, its help, select and preview, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, 390 x 844 at 150% and 1440 x 900 at 200%, dark then light, within ${LIMIT_PX} px (docs/design/design-v1-sheet-swipe.md 4.8, design-v1-light-theme.md 4.1)`, async () => {
     const lines: string[] = [];
     try {
       for (const scheme of ["dark", "light"] as const) {
@@ -8586,7 +8597,7 @@ function mapDrawn(page: Page, ratio: number): Promise<true | null> {
  * folded a group.
  */
 export function sceneSettingsTests(): void {
-  test(`ms2-a. the scene settings page as it opens, every group folded and every group open, the map image's question, a map scene's phases with one in edit, Room settings, This device's Map detail and Show a handout, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, within ${LIMIT_PX} px (docs/design/design-v1-map-discovery.md 8.4 and 9)`, async () => {
+  test(`ms2-a. the scene settings page as it opens, every group folded and every group open, the map image's question, a map scene's phases with one in edit, Room settings, This device's Map detail and Show a handout, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, 390 x 844 at 150% and 1440 x 900 at 200%, within ${LIMIT_PX} px (docs/design/design-v1-map-discovery.md 8.4 and 9)`, async () => {
     await newDmSession();
     const crypt = await cryptScene();
     const lines: string[] = [];
@@ -8767,7 +8778,7 @@ export function sceneSettingsTests(): void {
    * once the room holds a hex scene. A session of its own, since ms2-a's
    * scene switches fill one session's snapshot budget.
    */
-  test(`hx4-a. a hex scene's settings, every group open, and Room settings in a room with hexes, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, within ${LIMIT_PX} px (docs/design/design-v1-hex-grids.md section 8)`, async () => {
+  test(`hx4-a. a hex scene's settings, every group open, and Room settings in a room with hexes, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, 390 x 844 at 150% and 1440 x 900 at 200%, within ${LIMIT_PX} px (docs/design/design-v1-hex-grids.md section 8)`, async () => {
     await newDmSession();
     const hexCrypt = await hexCryptScene(await cryptScene());
     const lines: string[] = [];
@@ -8819,7 +8830,7 @@ export function sceneSettingsTests(): void {
 }
 
 /** A computer and the two upright phones, each at 100% and 130% (docs/design/design-v1-features.md 12). */
-const HOMES_AT: { size: Size; scale: number }[] = ["1440x900", "390x844", "320x568"].flatMap((name) => SCALES.map((scale) => ({ size: SIZES.find((s) => s.name === name)!, scale })));
+const HOMES_AT: Pair[] = ["1440x900", "390x844", "320x568"].flatMap((name) => followupScales(name).map((scale) => ({ size: sizeNamed(name), scale })));
 
 /** The DM's parts whose ways back stand in the homes FT-C placed, hidden on this device. */
 const HOMES_HIDDEN = { floors: false, weather: false, builder: false, dungeon: false, tableDisplay: false, companions: false, ddb: false };
@@ -8843,7 +8854,7 @@ async function setDmParts(page: Page, hidden: Record<string, boolean> | null): P
  * D&D Beyond, so its line names it.
  */
 function hiddenHomesTests(): void {
-  test(`ftc-a. the homes with their Hidden on this device line: the scene settings, New scene, the DM panel, and Thorn's Companions and stat block, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, within ${LIMIT_PX} px (docs/design/design-v1-features.md 12)`, async () => {
+  test(`ftc-a. the homes with their Hidden on this device line: the scene settings, New scene, the DM panel, and Thorn's Companions and stat block, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, 390 x 844 at 150% and 1440 x 900 at 200%, within ${LIMIT_PX} px (docs/design/design-v1-features.md 12)`, async () => {
     await newDmSession();
     const lines: string[] = [];
     let before: NonNullable<typeof dmSocket.state>["characters"][string] | null = null;
@@ -8921,7 +8932,7 @@ function hiddenHomesTests(): void {
  * file sees the Floor button.
  */
 function floorsRootTests(): void {
-  test(`flr-a. the Floors group folded and open, a floor's page, Floor and its menu or the Menu row, and Move to floor's list, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, within ${LIMIT_PX} px`, async () => {
+  test(`flr-a. the Floors group folded and open, a floor's page, Floor and its menu or the Menu row, and Move to floor's list, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, 390 x 844 at 150% and 1440 x 900 at 200%, within ${LIMIT_PX} px`, async () => {
     await newDmSession();
     const tower = uuidv7();
     const upper = uuidv7();
@@ -9057,7 +9068,7 @@ function floorsRootTests(): void {
  * stairs' reasons. Tower is a scene of its own, deleted at the end.
  */
 function floorLinkBuildTests(): void {
-  test(`flrk-a. the Map builder's row in Between floors with Kind and To, an end's pane, and the floors group and page where stairs turn the adds and moves off, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, within ${LIMIT_PX} px`, async () => {
+  test(`flrk-a. the Map builder's row in Between floors with Kind and To, an end's pane, and the floors group and page where stairs turn the adds and moves off, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, 390 x 844 at 150% and 1440 x 900 at 200%, within ${LIMIT_PX} px`, async () => {
     await newDmSession();
     const tower = uuidv7();
     const upper = uuidv7();
@@ -9196,7 +9207,7 @@ async function boardPillBoxes(page: Page): Promise<{ text: string; l: number; t:
  * stairs' top edge, where the end's name hangs. The name goes under the end instead, so no two pills meet.
  */
 function floorMarkerTests(): void {
-  test("fu53-marker. a stairs end's name keeps clear of the turn marker beside it at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%", async () => {
+  test("fu53-marker. a stairs end's name keeps clear of the turn marker beside it at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, 390 x 844 at 150% and 1440 x 900 at 200%", async () => {
     await newDmSession();
     const tower = uuidv7();
     const upper = uuidv7();
@@ -9473,7 +9484,7 @@ async function viewNameWhole(root: Locator, at: string): Promise<string[]> {
 
 /** iso5-a, the last screen check in alignment-settings.e2e.ts, before its console check. */
 export function isoChoiceTests(): void {
-  test(`iso5-a. the top bar with the View button, for the DM and for Pat, or the room menu's View row where the bar folds it, the View menu in Top-down and in Isometric, and Scene settings' Suggested view, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, within ${LIMIT_PX} px (docs/design/design-v1-isometric-view.md 8)`, async () => {
+  test(`iso5-a. the top bar with the View button, for the DM and for Pat, or the room menu's View row where the bar folds it, the View menu in Top-down and in Isometric, and Scene settings' Suggested view, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, 390 x 844 at 150% and 1440 x 900 at 200%, within ${LIMIT_PX} px (docs/design/design-v1-isometric-view.md 8)`, async () => {
     await newDmSession();
     await ops.endFight();
     const lines: string[] = [];
@@ -9568,7 +9579,7 @@ async function dmOnScene(page: Page, sceneId: string): Promise<void> {
 }
 
 export function md4Tests(): void {
-  test(`md4-a. the Map builder's row with its note that the party sees where the DM builds, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, within ${LIMIT_PX} px (docs/design/design-v1-map-discovery.md 9)`, async () => {
+  test(`md4-a. the Map builder's row with its note that the party sees where the DM builds, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, 390 x 844 at 150% and 1440 x 900 at 200%, within ${LIMIT_PX} px (docs/design/design-v1-map-discovery.md 9)`, async () => {
     await newDmSession();
     await ops.endFight();
     const cave = uuidv7();
@@ -9625,7 +9636,7 @@ export function md4Tests(): void {
     withinSnapshotBudget("md4-a");
   });
 
-  test(`md4-b. the forget question, asked before Clear build clears a cavern the party saw past what players' remembered map can keep, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, within ${LIMIT_PX} px, Escape answering no and the build left whole (docs/design/design-v1-map-discovery.md 9)`, async () => {
+  test(`md4-b. the forget question, asked before Clear build clears a cavern the party saw past what players' remembered map can keep, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, 390 x 844 at 150% and 1440 x 900 at 200%, within ${LIMIT_PX} px, Escape answering no and the build left whole (docs/design/design-v1-map-discovery.md 9)`, async () => {
     await newDmSession();
     await ops.endFight();
     const cavern = uuidv7();
@@ -10946,8 +10957,8 @@ export function panelSizeAlignmentTests(): void {
 
 /** The Library view's and the maker's sizes (docs/design/design-v1-sound-layout.md 10.4), touch ones first: the sweep's two phones and its computer, and 1280 x 720, each at 100% and 130%. */
 const MUSIC_AT: { size: Size; scale: number }[] = [
-  ...FU30_AT.filter((at) => at.size.touch),
-  ...FU30_AT.filter((at) => !at.size.touch),
+  ...FU30_BASE.filter((at) => at.size.touch),
+  ...FU30_BASE.filter((at) => !at.size.touch),
   ...SCALES.map((scale) => ({ size: { name: "1280x720", width: 1280, height: 720, touch: false }, scale })),
 ];
 
@@ -11986,7 +11997,7 @@ const QOL_WORST: { size: Size; scale: number }[] = [
 ];
 
 export function qolBarTests(): void {
-  test(`qe-a. the DM's top bar at rest: the row, the DM chip, Search on the bar, the DM menu, Show a handout…'s dialog, the clock chip and its steps or the menu's Time, the search empty and full, the Panels list's field and Members' Your color, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, within ${LIMIT_PX} px`, async () => {
+  test(`qe-a. the DM's top bar at rest: the row, the DM chip, Search on the bar, the DM menu, Show a handout…'s dialog, the clock chip and its steps or the menu's Time, the search empty and full, the Panels list's field and Members' Your color, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, 390 x 844 at 150% and 1440 x 900 at 200%, within ${LIMIT_PX} px`, async () => {
     await freshDm();
     await ops.endFight();
     await playersHome();
@@ -12011,7 +12022,7 @@ export function qolBarTests(): void {
     withinSnapshotBudget("qe-a");
   });
 
-  test(`qe-b. the DM menu on another scene with Follow me's note, a move waiting, refused and asking first, the search's row asking, and the blackout's chip and menu or the crossed eye, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, within ${LIMIT_PX} px`, async () => {
+  test(`qe-b. the DM menu on another scene with Follow me's note, a move waiting, refused and asking first, the search's row asking, and the blackout's chip and menu or the crossed eye, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, 390 x 844 at 150% and 1440 x 900 at 200%, within ${LIMIT_PX} px`, async () => {
     const scenes = { crypt: await cryptScene(), field: await openFieldScene() };
     await playersHome();
     const lines: string[] = [];
@@ -12045,7 +12056,7 @@ export function qolBarTests(): void {
     assert.deepEqual(lines, [], "the DM menu elsewhere, a move's states or the blackout out of line");
   });
 
-  test(`qe-c. the DM's bar in a fight on Thorn's turn: the turn chip with its next faces and Next in the row, or the band with Next at its end, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, within ${LIMIT_PX} px`, async () => {
+  test(`qe-c. the DM's bar in a fight on Thorn's turn: the turn chip with its next faces and Next in the row, or the band with Next at its end, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, 390 x 844 at 150% and 1440 x 900 at 200%, within ${LIMIT_PX} px`, async () => {
     await freshDm();
     await playersHome();
     await restartFight();
@@ -12067,7 +12078,7 @@ export function qolBarTests(): void {
     withinSnapshotBudget("qe-c");
   });
 
-  test(`qe-d. Pat's page on his turn: his bar's row and chip, the You menu, the X-card's sheet, his search, and Thorn's bar from Find my token with End turn at its end on a phone and in the expanded bar, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, within ${LIMIT_PX} px`, async () => {
+  test(`qe-d. Pat's page on his turn: his bar's row and chip, the You menu, the X-card's sheet, his search, and Thorn's bar from Find my token with End turn at its end on a phone and in the expanded bar, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, 390 x 844 at 150% and 1440 x 900 at 200%, within ${LIMIT_PX} px`, async () => {
     await restartFight();
     const lines: string[] = [];
     try {
@@ -12426,7 +12437,7 @@ const FU52_WEAPONS = {
  * stand whole where a tap lands, not under the card's fold.
  */
 export function fu52Tests(): void {
-  test(`fu52-values. Type several values in the Initiative panel, its rows with a portrait, Split, the sign and the box, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, within ${LIMIT_PX} px`, async () => {
+  test(`fu52-values. Type several values in the Initiative panel, its rows with a portrait, Split, the sign and the box, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, 390 x 844 at 150% and 1440 x 900 at 200%, within ${LIMIT_PX} px`, async () => {
     const lines: string[] = [];
     await freshDm();
     const twins = [uuidv7(), uuidv7()];
@@ -12533,7 +12544,7 @@ const NUMC1_CREATURES = [
 ] as const;
 
 function creatureNumberTests(): void {
-  test(`numc1-a. the token panel's header for a creature the party has not seen and for a disguise, on the DM's page, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, within ${LIMIT_PX} px`, async () => {
+  test(`numc1-a. the token panel's header for a creature the party has not seen and for a disguise, on the DM's page, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, 390 x 844 at 150% and 1440 x 900 at 200%, within ${LIMIT_PX} px`, async () => {
     const lines: string[] = [];
     await freshDm();
     // Ids in order, so the brackets count the Goblins first and the disguise last, as the board ranks them.
@@ -12594,7 +12605,7 @@ function creatureNumberTests(): void {
 export function qolPanelTests(): void {
   fu52Tests();
   creatureNumberTests();
-  test(`qe-f. the audit's surfaces on the DM's page in a fight on a Goblin Warrior's turn: its turn card's attacks with results and Apply to, the Dice panel's newest roll and Pat's damage toast with their chips, All of a kind, Conditions' Recent, the group bar's Save, its Recent DCs and its ask, Request a roll's Recent DCs, Handouts' Recent and the Tab row, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, within ${LIMIT_PX} px`, async () => {
+  test(`qe-f. the audit's surfaces on the DM's page in a fight on a Goblin Warrior's turn: its turn card's attacks with results and Apply to, the Dice panel's newest roll and Pat's damage toast with their chips, All of a kind, Conditions' Recent, the group bar's Save, its Recent DCs and its ask, Request a roll's Recent DCs, Handouts' Recent and the Tab row, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, 390 x 844 at 150% and 1440 x 900 at 200%, within ${LIMIT_PX} px`, async () => {
     await freshDm();
     await playersHome();
     const pictures = await qolHandoutPictures();
@@ -12630,7 +12641,7 @@ export function qolPanelTests(): void {
     withinSnapshotBudget("qe-f");
   });
 
-  test(`qe-g. Start a fight with Roll monsters' Initiative, with no fight, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, within ${LIMIT_PX} px`, async () => {
+  test(`qe-g. Start a fight with Roll monsters' Initiative, with no fight, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, 390 x 844 at 150% and 1440 x 900 at 200%, within ${LIMIT_PX} px`, async () => {
     await freshDm();
     const lines: string[] = [];
     try {
@@ -12668,7 +12679,7 @@ export function qolPanelTests(): void {
  * measured, so the wait shows however fast the worker would answer.
  */
 export function modelSheetTests(): void {
-  test(`md-a. the 3D model sheet empty, reading a file, with its preview and with Remove model armed, the picture's buttons on Thorn's page, a token's panel and a monster's, and with Isometric view hidden those with the line in place of 3D model and the Library's 3D models with theirs, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, within ${LIMIT_PX} px`, async () => {
+  test(`md-a. the 3D model sheet empty, reading a file, with its preview and with Remove model armed, the picture's buttons on Thorn's page, a token's panel and a monster's, and with Isometric view hidden those with the line in place of 3D model and the Library's 3D models with theirs, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, 390 x 844 at 150% and 1440 x 900 at 200%, within ${LIMIT_PX} px`, async () => {
     await freshDm();
     const was = dmSocket.state!.characters[run.ids.thornChar]!.defaultImage;
     const stl = Buffer.from(binaryStl(zUp(figure(24))));
@@ -12940,7 +12951,7 @@ export function monsterPageTests(): void {
     ];
     const lines: string[] = [];
     try {
-      for (const at of FU30_AT) {
+      for (const at of FU30_BASE) {
         const sweep = new Sweep(`mi-${atName(at)}`);
         const page = await dmPageFor(at.size);
         page.setDefaultTimeout(15_000);
