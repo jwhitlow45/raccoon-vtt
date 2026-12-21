@@ -32,6 +32,11 @@ import { SCENE_GROUP_NAMES } from "./helpers/sceneGroups.ts";
  *    the room's notices inside it.
  * 8. The handout viewer and the Library's tiles, which open it.
  * 9. The hierarchy moves.
+ * 10. Past 130% the size shown follows the window, This device says when
+ *    it is smaller than the one chosen, and a change of size or of window
+ *    that moves the layout across 900 px keeps This device open with focus
+ *    on the checked size (docs/design/design-v1-interface-sizes.md 4.1, f4-a
+ *    and f4-b).
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus eleven: plus eight is the
  * reach sweep's. The other environment variables are the smoke run's
@@ -1668,6 +1673,307 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
     const described = () => more.evaluate((el) => el.ownerDocument.getElementById(el.getAttribute("aria-describedby") ?? "")?.textContent ?? "");
     await waitFor("the page read once it shows", async () => (!(await described()).includes("unread") ? true : null));
     await player.getByRole("button", { name: "Back to Journal" }).click();
+  });
+
+  // ------------------------------------------------------------ interface sizes past 130% (docs/design/design-v1-interface-sizes.md 4.1, 9)
+
+  /** The interface size the room shows, read from the zoom the top bar's chrome takes. */
+  function shownZoom(page: Page): Promise<number> {
+    return page
+      .locator("header[data-rvtt-topbar]")
+      .first()
+      .evaluate((el) => Math.round(((el as unknown as { currentCSSZoom?: number }).currentCSSZoom ?? 1) * 100) / 100);
+  }
+
+  /** Waits for the room to show `zoom` and for the map's canvas to be drawn again on the page. */
+  async function showsAt(page: Page, zoom: number, where: string): Promise<void> {
+    await waitFor(`the room at ${Math.round(zoom * 100)}% ${where}`, async () => ((await shownZoom(page)) === zoom ? true : null));
+    const map = await mapCanvasBox(page, { visible: true });
+    assert.ok(map.width > 0 && map.height > 0, `the map is drawn ${where}`);
+  }
+
+  /** The Menu sheet, where the layout is under 900 px. */
+  function menuSheet(page: Page): Locator {
+    return page.locator('dialog[data-rvtt-sheet][aria-label="Menu"]');
+  }
+
+  /** The Menu wherever the layout puts it: the side panel's tab from 900 px, shown again where it was hidden, else the sheet from the Panels list. */
+  async function menuOf(page: Page): Promise<Locator> {
+    if (await menuSheet(page).isVisible()) return menuSheet(page);
+    const tabs = page.getByRole("tablist", { name: "Panels" });
+    if (!(await tabs.isVisible())) {
+      await toolbar(page).getByRole("button", { name: /^Panels/ }).click();
+      await waitFor("the side panel or the Panels list", async () => ((await tabs.isVisible()) || (await page.getByRole("region", { name: "Panels" }).isVisible()) ? true : null));
+    }
+    if (await tabs.isVisible()) {
+      await openSideTab(page, "Menu");
+      return page.getByRole("tabpanel", { name: sideTabName("Menu") });
+    }
+    await page.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Menu/ }).click();
+    await menuSheet(page).waitFor();
+    return menuSheet(page);
+  }
+
+  /** This device's Interface size group in `menu`, its page opened from the Menu's root where it is not open, and the group unfolded. */
+  async function sizeGroup(menu: Locator): Promise<{ radios: Locator; status: Locator; fold: Locator }> {
+    const radios = menu.getByRole("radiogroup", { name: "Interface size" });
+    if (!(await radios.isVisible())) {
+      const back = backToMenu(menu.page());
+      if (await back.isVisible()) await back.click();
+      await menu.getByRole("button", { name: /^This device/ }).click();
+      await openGroup(menu, "Interface size");
+    }
+    const fold = menu.getByRole("button", { name: "Interface size", exact: true });
+    const group = fold.locator("xpath=ancestor::*[@data-panel-group][1]");
+    return { radios, status: group.locator('[role="status"]'), fold };
+  }
+
+  /** The Menu's way back from a page to its root: in the sheet's header, or the side panel's above its tab panel. */
+  function backToMenu(page: Page): Locator {
+    return page.getByRole("button", { name: /^Back to Menu/ }).filter({ visible: true });
+  }
+
+  /** What a folded group says in its fold, the summary its button's description names (components/Panel.tsx Group). */
+  function foldSummary(fold: Locator): Promise<string> {
+    return fold.evaluate((el) => {
+      const e = el as unknown as DomEl & { ownerDocument: { getElementById(id: string): DomEl | null } };
+      return (e.getAttribute("aria-describedby") ?? "").split(" ").map((id) => (id ? (e.ownerDocument.getElementById(id)?.textContent ?? "") : "")).join(" ").trim();
+    });
+  }
+
+  /** The radio that holds focus, as a viewer's keyboard finds it: its words and whether it is checked, or null where focus is on no radio. */
+  function focusedRadio(page: Page): Promise<{ words: string; checked: boolean; group: string | null } | null> {
+    return page.evaluate(() => {
+      type Radio = DomEl & { type?: string; checked?: boolean };
+      const el = (globalThis as unknown as Dom).document.activeElement as Radio | null;
+      if (!el || el.type !== "radio") return null;
+      const words = el.getAttribute("aria-label") ?? el.labels?.[0]?.textContent ?? el.closest("label")?.textContent ?? "";
+      return { words: words.trim(), checked: el.checked === true, group: el.closest('[role="radiogroup"]')?.getAttribute("aria-label") ?? null };
+    });
+  }
+
+  /** Waits for focus on the Interface size radio that reads `words`, checked. */
+  async function focusOnSize(page: Page, words: string, where: string): Promise<void> {
+    let last: Awaited<ReturnType<typeof focusedRadio>> = null;
+    try {
+      await waitFor(`focus on ${words} ${where}`, async () => {
+        last = await focusedRadio(page);
+        return last?.words === words && last.checked && last.group === "Interface size" ? true : null;
+      }, 5_000);
+    } catch (err) {
+      throw new Error(`${(err as Error).message}: focus is on ${JSON.stringify(last ?? (await focused(page)))}`);
+    }
+  }
+
+  /** The status line under the sizes: its words, and whether the radio group's description names it. */
+  async function fitLine(radios: Locator, status: Locator): Promise<{ words: string; named: boolean }> {
+    const words = ((await status.textContent()) ?? "").trim();
+    const ids = ((await radios.getAttribute("aria-describedby")) ?? "").split(" ").filter(Boolean);
+    let named = false;
+    for (const id of ids) if ((await status.locator(`[id="${id}"]`).count()) === 1) named = true;
+    return { words, named };
+  }
+
+  /** Each row of the six radios' tops, by how many radios stand on it. */
+  async function radioRows(radios: Locator): Promise<number[]> {
+    const tops = await radios.getByRole("radio").evaluateAll((els) => els.map((el) => {
+      const box = ((el as unknown as DomEl).closest("label") ?? (el as unknown as DomEl)).getBoundingClientRect();
+      return Math.round(box.top);
+    }));
+    const rows = new Map<number, number>();
+    for (const t of tops) rows.set(t, (rows.get(t) ?? 0) + 1);
+    return [...rows.values()];
+  }
+
+  const TOO_SMALL = (chosen: string, shown: string) => `This screen is too small for ${chosen}, so the room shows at ${shown}.`;
+
+  /** The room at `scale` from storage and a reload, its side panel shown where the layout has one, as a step before may have hidden it. */
+  async function sizedAt(page: Page, scale: number): Promise<void> {
+    await page.evaluate(() => localStorage.removeItem("rvtt.sidePanel"));
+    await reloadAt(page, scale);
+  }
+
+  /** The Interface size group open in the Menu, in the side panel or the sheet, as a crossing of 900 px left it: never opened again here, so a page lost on the way fails. */
+  async function sizesKept(page: Page, where: string): Promise<{ radios: Locator; status: Locator; fold: Locator }> {
+    const hosts = [menuSheet(page), page.getByRole("tabpanel", { name: sideTabName("Menu") })];
+    const host = await waitFor(`This device still open ${where}`, async () => {
+      for (const h of hosts) if (await h.getByRole("radiogroup", { name: "Interface size" }).isVisible()) return h;
+      return null;
+    });
+    return sizeGroup(host);
+  }
+
+  /** The stored sizes a radio's arrow steps through, and their words. */
+  const STORED = ["1", "1.15", "1.3", "1.5", "2"];
+  const WORDS: Record<string, string> = { "1": "100%", "1.15": "115%", "1.3": "130%", "1.5": "150%", "2": "200%" };
+
+  /** One arrow press in the focused sizes: the size it chooses stored, and focus on that size's radio, wherever the Menu stands after it. */
+  async function arrowTo(page: Page, key: "ArrowRight" | "ArrowLeft", stored: string, where: string): Promise<void> {
+    await page.keyboard.press(key);
+    await waitFor(`${WORDS[stored]} chosen ${where}`, async () => ((await page.evaluate(() => localStorage.getItem("rvtt.uiScale"))) === stored ? true : null));
+    await focusOnSize(page, WORDS[stored]!, where);
+  }
+
+  test("f4-a. This device on a phone: its status line mounted empty before any choice, 200% says the room shows at 150% and the folded group says so, three by three, then 150% quiets both, and a page opened again after a choice takes no focus", async () => {
+    await view(phone, phoneCdp, { width: 390, height: 844 }, { top: 47, bottom: 34 });
+    await sizedAt(phone, 1);
+    try {
+      const menu = await menuOf(phone);
+      const { radios, status, fold } = await sizeGroup(menu);
+      // Mounted, empty, before any choice: a status inserted with its words is often not announced (D-261220-039).
+      assert.equal(await status.count(), 1, "the size group holds one status element");
+      assert.equal(((await status.textContent()) ?? "").trim(), "", "the status line is empty before a choice");
+      assert.equal((await fitLine(radios, status)).named, false, "the group's description names no empty line");
+      assert.deepEqual(await radios.getByRole("radio").evaluateAll((els) => els.map((el) => ((el as unknown as DomEl).closest("label")?.textContent ?? "").trim())), ["85%", "100%", "115%", "130%", "150%", "200%"]);
+      assert.deepEqual(await radioRows(radios), [6], "six even options stand in one row in a phone's sheet at 100%");
+
+      await radios.getByRole("radio", { name: "200%" }).check({ force: true });
+      await showsAt(phone, 1.5, "for 200% on a 390 px phone");
+      await waitFor("the status line for 200% shown at 150%", async () => ((await fitLine(radios, status)).words === TOO_SMALL("200%", "150%") ? true : null));
+      assert.equal((await fitLine(radios, status)).named, true, "the group's description names the line while it holds words");
+      assert.equal(await radios.getByRole("radio", { name: "200%" }).isChecked(), true, "the chosen size stays checked where the room shows another");
+      assert.deepEqual(await radioRows(radios), [3, 3], "six even options stand three by three in a phone's sheet at 150%, under 284 px of row");
+      await shots.take(phone, "f4-a-phone-200-shown-150");
+      // Folded, the group says both sizes.
+      await menu.getByRole("button", { name: "Interface size", exact: true }).click();
+      await waitFor("the folded group's summary", async () => ((await foldSummary(fold)) === "200%, shown at 150%" ? true : null), 5_000);
+      await openGroup(menu, "Interface size");
+
+      await radios.getByRole("radio", { name: "150%" }).check({ force: true });
+      await waitFor("the status line empty again", async () => ((await fitLine(radios, status)).words === "" ? true : null));
+      assert.equal((await fitLine(radios, status)).named, false, "the group's description names no line once it is empty");
+      await menu.getByRole("button", { name: "Interface size", exact: true }).click();
+      await waitFor("the folded group's summary", async () => {
+        return (await foldSummary(fold)) === "150%" ? true : null;
+      }, 5_000);
+
+      // A choice on a phone crosses no 900 px, so it leaves no focus to take: This device opened again keeps focus off the sizes (F4-R18).
+      await openGroup(menu, "Interface size");
+      await radios.getByRole("radio", { name: "200%" }).check({ force: true });
+      await waitFor("the line for 200% again", async () => ((await fitLine(radios, status)).words === TOO_SMALL("200%", "150%") ? true : null));
+      await backToMenu(phone).click();
+      await menu.getByRole("button", { name: /^This device/ }).click();
+      await menu.getByRole("button", { name: "Interface size", exact: true }).waitFor();
+      await phone.waitForTimeout(300);
+      assert.equal(await focusedRadio(phone), null, "This device opened again moved focus to a size radio");
+    } finally {
+      await sizedAt(phone, 1);
+    }
+  });
+
+  test("f4-a. This device on a computer: 200% chosen by keyboard on 1440 x 900 keeps This device open in a sheet with focus on 200%, and 100% back gives the side panel with focus on 100%, the same on 1180 x 820 with 150%, and the Menu closed or left for another tab opens at its root", async () => {
+    try {
+      for (const { size, to, steps } of [
+        { size: { width: 1440, height: 900 }, to: "200%", steps: 4 },
+        { size: { width: 1180, height: 820 }, to: "150%", steps: 3 },
+      ]) {
+        const where = `on ${size.width} x ${size.height}`;
+        await view(desk, deskCdp, size);
+        await sizedAt(desk, 1);
+        const wide = await menuOf(desk);
+        assert.equal(await menuSheet(desk).isVisible(), false, `the Menu is in the side panel at 100% ${where}`);
+        const before = await sizeGroup(wide);
+        await before.radios.getByRole("radio", { name: "100%" }).focus();
+        // Each arrow chooses the next size at once. The last moves the layout under 900 px: the Menu is a sheet then, on This device, with focus back on the checked radio (D-261220-038).
+        for (let i = 1; i <= steps; i++) await arrowTo(desk, "ArrowRight", STORED[i]!, where);
+        await menuSheet(desk).getByRole("radiogroup", { name: "Interface size" }).waitFor();
+        assert.equal(WORDS[STORED[steps]!], to);
+        await shots.take(desk, `f4-a-keyboard-${size.width}x${size.height}-${to.replace("%", "")}`);
+        for (let i = steps - 1; i >= 0; i--) await arrowTo(desk, "ArrowLeft", STORED[i]!, where);
+        await desk.getByRole("tabpanel", { name: sideTabName("Menu") }).getByRole("radiogroup", { name: "Interface size" }).waitFor();
+        assert.equal(await menuSheet(desk).isVisible(), false, `no Menu sheet stays at 100% ${where}`);
+      }
+
+      // Another tab and back: the Menu at its root.
+      await view(desk, deskCdp, { width: 1440, height: 900 });
+      await openSideTab(desk, "Log");
+      await openSideTab(desk, "Menu");
+      const menu = desk.getByRole("tabpanel", { name: sideTabName("Menu") });
+      await menu.getByRole("button", { name: /^This device/ }).waitFor();
+      assert.equal(await backToMenu(desk).count(), 0, "another tab and back leaves the Menu at its root");
+
+      // The Menu's sheet at 200% closed and opened again: its root too.
+      await sizedAt(desk, 2);
+      const sheet = await menuOf(desk);
+      assert.equal(await menuSheet(desk).isVisible(), true, "the Menu is a sheet at 200% on 1440 x 900");
+      await sizeGroup(sheet);
+      await sheet.getByRole("button", { name: "Close Menu" }).click();
+      await menuSheet(desk).waitFor({ state: "detached" });
+      const again = await menuOf(desk);
+      await again.getByRole("button", { name: /^This device/ }).waitFor();
+      assert.equal(await backToMenu(desk).count(), 0, "the Menu closed and opened again stands at its root");
+      await again.getByRole("button", { name: "Close Menu" }).click();
+    } finally {
+      await view(desk, deskCdp, { width: 1280, height: 800 });
+      await sizedAt(desk, 1);
+    }
+  });
+
+  test("f4-b. the size shown follows the window: 1440 x 900 at 200% made 590 and 440 tall shows 150% and 130% and back, the map drawn each time and This device's line following, a phone at 200% turned sideways shows 130% and 150% turned back, and focus in the sizes survives a resize across 900 px both ways and leaves nothing to take after", async () => {
+    try {
+      await view(desk, deskCdp, { width: 1440, height: 900 });
+      await sizedAt(desk, 2);
+      await showsAt(desk, 2, "on 1440 x 900");
+      let menu = await menuOf(desk);
+      let group = await sizeGroup(menu);
+      assert.equal((await fitLine(group.radios, group.status)).words, "", "200% shows as chosen on 1440 x 900");
+      for (const { height, zoom, shown } of [
+        { height: 590, zoom: 1.5, shown: "150%" },
+        { height: 440, zoom: 1.3, shown: "130%" },
+        { height: 900, zoom: 2, shown: null },
+      ]) {
+        const where = `at 1440 x ${height}`;
+        await desk.setViewportSize({ width: 1440, height });
+        await showsAt(desk, zoom, where);
+        // The Menu may have moved between the side panel and the sheet, with This device still open (D-261220-038).
+        group = await sizesKept(desk, where);
+        const want = shown === null ? "" : TOO_SMALL("200%", shown);
+        await waitFor(`This device's line ${where}`, async () => ((await fitLine(group.radios, group.status)).words === want ? true : null));
+        assert.equal(await group.status.getAttribute("role"), "status", "the line is a polite status");
+        await shots.take(desk, `f4-b-1440x${height}-chosen-200`);
+      }
+
+      // SOL-F4-006: 1440 x 900 at 150% lays out 960 px, and 1348 px wide lays out 898.7, a crossing at an unchanged size.
+      await sizedAt(desk, 1.5);
+      menu = await menuOf(desk);
+      group = await sizeGroup(menu);
+      await group.radios.getByRole("radio", { name: "150%" }).focus();
+      await desk.setViewportSize({ width: 1348, height: 900 });
+      // A 898.7 px layout holds the Menu in a sheet, This device still open there. The side panel's copy stands until the resize lays the room out again.
+      await menuSheet(desk).getByRole("radiogroup", { name: "Interface size" }).waitFor();
+      await focusOnSize(desk, "150%", "in the sheet at 1348 x 900");
+      await desk.setViewportSize({ width: 1440, height: 900 });
+      menu = desk.getByRole("tabpanel", { name: sideTabName("Menu") });
+      await menu.getByRole("radiogroup", { name: "Interface size" }).waitFor();
+      await focusOnSize(desk, "150%", "in the side panel at 1440 x 900");
+      // Each crossing's flag went to the remount it caused: This device opened again a frame later takes no focus (F4-R17).
+      await desk.evaluate(() => new Promise<void>((done) => (globalThis as unknown as Dom).requestAnimationFrame(() => (globalThis as unknown as Dom).requestAnimationFrame(() => done()))));
+      await backToMenu(desk).click();
+      await menu.getByRole("button", { name: /^This device/ }).click();
+      await menu.getByRole("button", { name: "Interface size", exact: true }).waitFor();
+      await desk.waitForTimeout(300);
+      assert.equal(await focusedRadio(desk), null, "a crossing left a flag that This device opened again took");
+
+      // A phone at 200%: 150% upright, 130% sideways, 150% again.
+      for (const { size, insets, zoom, shown } of [
+        { size: { width: 390, height: 844 }, insets: { top: 47, bottom: 34 }, zoom: 1.5, shown: "150%" },
+        { size: { width: 844, height: 390 }, insets: { side: 47, bottom: 21 }, zoom: 1.3, shown: "130%" },
+        { size: { width: 390, height: 844 }, insets: { top: 47, bottom: 34 }, zoom: 1.5, shown: "150%" },
+      ]) {
+        const where = `at ${size.width} x ${size.height}`;
+        await view(phone, phoneCdp, size, insets);
+        if ((await phone.evaluate(() => localStorage.getItem("rvtt.uiScale"))) !== "2") await sizedAt(phone, 2);
+        await showsAt(phone, zoom, where);
+        const phoneGroup = (await menuSheet(phone).isVisible()) ? await sizesKept(phone, where) : await sizeGroup(await menuOf(phone));
+        await waitFor(`This device's line ${where}`, async () => ((await fitLine(phoneGroup.radios, phoneGroup.status)).words === TOO_SMALL("200%", shown) ? true : null));
+        await shots.take(phone, `f4-b-phone-${size.width}x${size.height}-chosen-200`);
+      }
+    } finally {
+      await view(desk, deskCdp, { width: 1280, height: 800 });
+      await sizedAt(desk, 1);
+      await view(phone, phoneCdp, { width: 844, height: 390 }, { side: 47, bottom: 21 });
+      await sizedAt(phone, 1);
+    }
   });
 
   test("no page of this run threw", () => {
