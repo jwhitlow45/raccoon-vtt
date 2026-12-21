@@ -686,7 +686,7 @@ Konva reads its pixel ratio when a layer's canvas is made, so switching remounts
 
 The request: "UI scale setting."
 
-**Behavior.** Menu, This device, "Interface size": 85%, 100% (the default), 115% or 130%. It scales the bars, the toolbar, panels, sheets, dialogs, toasts, the token action bar and the label pane, and the text and marks drawn on the board (names, chips, badges and pills, though not a token's ring), on top of the size they take from the map's zoom (docs/design/design.md 14.2, which replaced the fixed size on screen they kept when this was written). The map does not scale: pinch and the wheel do that.
+**Behavior.** Menu, This device, "Interface size": 85%, 100% (the default), 115% or 130%. It scales the bars, the toolbar, panels, sheets, dialogs, toasts, the token action bar and the label pane, and the text and marks drawn on the board (names, chips, badges and pills, though not a token's ring), on top of the size they take from the map's zoom (docs/design/design.md 14.2, which replaced the fixed size on screen they kept when this was written). The map does not scale: pinch and the wheel do that. Two larger sizes, 150% and 200%, and the rule that shows the largest size that fits the window came later, in docs/design/design-v1-interface-sizes.md, which now holds this setting's sizes.
 
 **How.** Every size in the client is an inline pixel number (about 580 spacing calls and 330 font sizes), so a rem-based scale would mean rewriting every style. Instead each piece of chrome gets the CSS `zoom` property, never the stage, so pointer math on the canvas (a client position minus the canvas's rectangle) stays in unscaled pixels. Four things follow, and the build handles each:
 

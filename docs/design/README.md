@@ -208,6 +208,10 @@ and for how to use it, the [DM guide](../dm-guide.md).
 - [design-v1-features.md](design-v1-features.md): Features in This device,
   hiding the parts of the app a device does not use, with the ways back
   where each part lived.
+- [design-v1-interface-sizes.md](design-v1-interface-sizes.md): Interface
+  size past 130%, with 150% and 200%, the largest size that fits a small
+  window, a line in This device that says what the room shows, and the
+  board marks and tracker tag that kept their room at the larger sizes.
 
 ## The look
 
