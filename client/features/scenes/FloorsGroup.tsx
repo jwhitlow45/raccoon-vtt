@@ -6,6 +6,7 @@ import { isHex, sceneGrid } from "#shared/rules/grid.ts";
 import { Button } from "../../components/Button.tsx";
 import { Group, Help, Note } from "../../components/Panel.tsx";
 import { Segmented } from "../../components/Segmented.tsx";
+import { lineAbove } from "../../components/Row.tsx";
 import { SettingRow } from "../../components/SettingRow.tsx";
 import { Tag } from "../../components/Tag.tsx";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
@@ -260,7 +261,7 @@ function FloorRows(props: { sceneId: string; shownId: string | null; onOpen(id: 
         const mark = FLOOR_MARKS[playersAt(view, floor)];
         const name = floor.floor?.name ?? floor.name;
         return (
-          <li key={floor.id} style={{ borderTop: i === 0 ? undefined : `${theme.line.border}px solid ${theme.color.border}` }}>
+          <li key={floor.id} style={lineAbove(i === 0)}>
             <button
               type="button"
               aria-label={floorRowLabel(name, mark, shown)}
