@@ -72,9 +72,9 @@ describe("an end's name beside the turn's marker (FL2-POLISH)", () => {
   test("hangs under the end where the marker would meet it, and stays over it where they are apart", () => {
     // The marker's reading hangs over the same top edge, so the two boxes meet.
     const marker = { x: 10.5, y: 5, value: "Moved 20 ft\n10 ft left", size: "screen" as const, small: true, above: true };
-    assert.deepEqual(clearOfMarkers(pill, bottom, [marker], 40), { ...pill, x: 10, y: 6, above: false, below: true });
-    assert.equal(clearOfMarkers(pill, bottom, [{ ...marker, x: 30, y: 12 }], 40), pill);
-    assert.equal(clearOfMarkers(pill, bottom, [], 40), pill);
+    assert.deepEqual(clearOfMarkers(pill, bottom, [marker], 40, null), { ...pill, x: 10, y: 6, above: false, below: true });
+    assert.equal(clearOfMarkers(pill, bottom, [{ ...marker, x: 30, y: 12 }], 40, null), pill);
+    assert.equal(clearOfMarkers(pill, bottom, [], 40, null), pill);
   });
 });
 
@@ -89,12 +89,12 @@ describe("an end's name and the turn's marker meet where they draw (B53-SOL-02)"
   const flat = (turn: Turn) => ({ turn, ground: () => 0 });
   const TURNS: readonly Turn[] = [0, 1, 2, 3];
   const meet = (a: Box, b: Box) => Math.min(a.x1, b.x1) > Math.max(a.x0, b.x0) && Math.min(a.y1, b.y1) > Math.max(a.y0, b.y0);
-  const onMap = (p: typeof name | typeof marker) => pillReach({ ...p, scale: SCALE });
+  const onMap = (p: typeof name | typeof marker) => pillReach({ ...p, scale: SCALE, boardPx: null });
 
   test("apart on the map, the marker stands over the name in Isometric turn 0, so the name hangs under the stairs, and stays over them in Top-down", () => {
     assert.ok(!meet(onMap(name), onMap(marker)), "apart on the map");
-    assert.equal(clearOfMarkers(name, bottom, [marker], SCALE), name);
-    assert.deepEqual(clearOfMarkers(name, bottom, [marker], SCALE, flat(0)), under);
+    assert.equal(clearOfMarkers(name, bottom, [marker], SCALE, null), name);
+    assert.deepEqual(clearOfMarkers(name, bottom, [marker], SCALE, null, flat(0)), under);
   });
 
   test("at every turn, a marker that stands over the name on screen but lies apart on the map moves the name, and a far one leaves it", () => {
@@ -106,14 +106,14 @@ describe("an end's name and the turn's marker meet where they draw (B53-SOL-02)"
       for (let d = 0.1; d < 4 && !found; d += 0.1) {
         const world = toWorld(view, { x: at.x, y: at.y - d } as ViewPoint);
         const m = { ...marker, ...world };
-        const drawn = (p: typeof name | typeof marker) => pillReach({ ...p, ...viewPointOf(flat(turn), p), scale: SCALE });
+        const drawn = (p: typeof name | typeof marker) => pillReach({ ...p, ...viewPointOf(flat(turn), p), scale: SCALE, boardPx: null });
         if (meet(onMap(name), onMap(m)) || !meet(drawn(name), drawn(m)) || meet(drawn(under), drawn(m))) continue;
         found = true;
-        assert.deepEqual(clearOfMarkers(name, bottom, [m], SCALE, flat(turn)), under, `turn ${turn}`);
+        assert.deepEqual(clearOfMarkers(name, bottom, [m], SCALE, null, flat(turn)), under, `turn ${turn}`);
       }
       assert.ok(found, `turn ${turn} has such a marker`);
       const far = { ...marker, ...toWorld(view, { x: at.x + 20, y: at.y + 20 } as ViewPoint) };
-      assert.equal(clearOfMarkers(name, bottom, [far], SCALE, flat(turn)), name, `turn ${turn}, far`);
+      assert.equal(clearOfMarkers(name, bottom, [far], SCALE, null, flat(turn)), name, `turn ${turn}, far`);
     }
   });
 
@@ -121,14 +121,14 @@ describe("an end's name and the turn's marker meet where they draw (B53-SOL-02)"
     // One marker over the top spot and one over the bottom spot: moving would only trade covers.
     const overTop = marker;
     const overBottom = { ...marker, y: marker.y + 1 };
-    assert.deepEqual(clearOfMarkers(name, bottom, [overTop], SCALE, flat(0)), under, "one marker moves it");
-    assert.equal(clearOfMarkers(name, bottom, [overTop, overBottom], SCALE, flat(0)), name);
+    assert.deepEqual(clearOfMarkers(name, bottom, [overTop], SCALE, null, flat(0)), under, "one marker moves it");
+    assert.equal(clearOfMarkers(name, bottom, [overTop, overBottom], SCALE, null, flat(0)), name);
   });
 
   test("drawn heights count: ground raising the marker's point lifts its reading off the name", () => {
-    assert.deepEqual(clearOfMarkers(name, bottom, [marker], SCALE, flat(0)), under);
+    assert.deepEqual(clearOfMarkers(name, bottom, [marker], SCALE, null, flat(0)), under);
     const raised = { turn: 0 as const, ground: (x: number, y: number) => (Math.abs(x - marker.x) < 0.01 && Math.abs(y - marker.y) < 0.01 ? 3 : 0) };
-    assert.equal(clearOfMarkers(name, bottom, [marker], SCALE, raised), name);
+    assert.equal(clearOfMarkers(name, bottom, [marker], SCALE, null, raised), name);
   });
 
   test("a name lying flat under the fog is judged by the box the ground plane turns it into", () => {
@@ -137,12 +137,12 @@ describe("an end's name and the turn's marker meet where they draw (B53-SOL-02)"
     const reach = onMap(name);
     const corners = [toView(view, { x: reach.x0, y: reach.y0 }), toView(view, { x: reach.x1, y: reach.y0 })];
     const top = Math.min(...corners.map((c) => c.y));
-    const standing = pillReach({ ...name, ...viewPointOf(flat(0), name), scale: SCALE });
+    const standing = pillReach({ ...name, ...viewPointOf(flat(0), name), scale: SCALE, boardPx: null });
     assert.ok(top < standing.y0, "flat reaches higher up the screen");
     // A marker whose reading ends between the two tops meets only the flat name.
     const m = { ...marker, above: true, below: false, ...toWorld(view, { x: toView(view, name).x, y: (top + standing.y0) / 2 } as ViewPoint) };
-    assert.equal(clearOfMarkers(name, bottom, [m], SCALE, flat(0), true), name, "standing, apart");
-    assert.deepEqual(clearOfMarkers(name, bottom, [m], SCALE, flat(0), false), under, "flat, they meet");
+    assert.equal(clearOfMarkers(name, bottom, [m], SCALE, null, flat(0), true), name, "standing, apart");
+    assert.deepEqual(clearOfMarkers(name, bottom, [m], SCALE, null, flat(0), false), under, "flat, they meet");
   });
 });
 
@@ -162,12 +162,12 @@ describe("a hole's pills keep off the other holes and their pills (LP47B-ISO-1)"
       dropPill: { value: "10 ft down", x: o.x + o.w / 2, y: o.y, above: true, size: "map", small: true },
     };
   };
-  const pillBoxes = (iso: DrawSpace, placed: ReturnType<typeof placeEnds>, id: string, scale: number, view: Box | null = null) => [placed.get(id)!.pill!, placed.get(id)!.chip!].map((p) => drawnBox(p, scale, iso, true, true, view));
+  const pillBoxes = (iso: DrawSpace, placed: ReturnType<typeof placeEnds>, id: string, scale: number, view: Box | null = null) => [placed.get(id)!.pill!, placed.get(id)!.chip!].map((p) => drawnBox(p, scale, null, iso, true, true, view));
   /** A pill's body without its pointer, which always meets the rim it points at: what hides its own hole. */
   const bodies = (iso: DrawSpace, placed: ReturnType<typeof placeEnds>, id: string, scale: number, view: Box | null = null) =>
     [placed.get(id)!.pill!, placed.get(id)!.chip!].map((p) => {
-      const b = drawnBox(p, scale, iso, true, true, view);
-      const tip = iso ? pillGeometry({ ...p, scale }).pointer / scale : 0;
+      const b = drawnBox(p, scale, null, iso, true, true, view);
+      const tip = iso ? pillGeometry({ ...p, scale, boardPx: null }).pointer / scale : 0;
       return p.above ? { ...b, y1: b.y1 - tip } : { ...b, y0: b.y0 + tip };
     });
 
@@ -189,14 +189,14 @@ describe("a hole's pills keep off the other holes and their pills (LP47B-ISO-1)"
     // The search's order of costs (D-261122-112): a pill over a pill, then over its own hole, then over another end's squares.
     return { others: pills + squares, own, pills, cost: pills * 100 + own * 10 + squares };
   };
-  const alone = (ends: readonly EndPills[], iso: DrawSpace, scale: number) => new Map(ends.flatMap((e) => [...placeEnds([e], [], scale, iso, () => true)]));
+  const alone = (ends: readonly EndPills[], iso: DrawSpace, scale: number) => new Map(ends.flatMap((e) => [...placeEnds([e], [], scale, null, iso, () => true)]));
 
   test("where the pills can be placed clear, no pill meets another end's squares or pills or covers its own hole, at every turn", () => {
     const scale = 40;
     const ends = [hole("a", { x: 8, y: 4, w: 2, h: 2 }), hole("b", { x: 12, y: 8, w: 1, h: 1 })];
     for (const turn of [0, 1, 2, 3] as const) {
       const iso = flat(turn);
-      assert.equal(coversOf(ends, placeEnds(ends, [], scale, iso, () => true), iso, scale).cost, 0, `turn ${turn}: a pill covers another end's squares or pills, or its own hole`);
+      assert.equal(coversOf(ends, placeEnds(ends, [], scale, null, iso, () => true), iso, scale).cost, 0, `turn ${turn}: a pill covers another end's squares or pills, or its own hole`);
     }
   });
 
@@ -211,7 +211,7 @@ describe("a hole's pills keep off the other holes and their pills (LP47B-ISO-1)"
       for (const scale of [40, 21.375]) {
         for (const turn of [0, 1, 2, 3] as const) {
           const iso = flat(turn);
-          const together = coversOf(ends, placeEnds(ends, [], scale, iso, () => true), iso, scale);
+          const together = coversOf(ends, placeEnds(ends, [], scale, null, iso, () => true), iso, scale);
           const apart = coversOf(ends, alone(ends, iso, scale), iso, scale);
           const at = `${ends[0]!.o.loop ? "hexes" : "squares"} ${ends[0]!.o.x.toFixed(2)},${ends[0]!.o.y.toFixed(2)} at ${scale}, turn ${turn}`;
           assert.ok(together.cost <= apart.cost, `${at}: ${JSON.stringify(together)} together, ${JSON.stringify(apart)} at the default corners`);
@@ -229,12 +229,12 @@ describe("a hole's pills keep off the other holes and their pills (LP47B-ISO-1)"
     for (const iso of [null, flat(0), flat(2)]) {
       const at = viewPointOf(iso, name);
       const view = { x0: at.x - 6, y0: at.y - 20, x1: at.x + 2, y1: at.y + 20 };
-      const free = drawnBox(name, scale, iso, true, true);
-      const slid = drawnBox(name, scale, iso, true, true, view);
+      const free = drawnBox(name, scale, null, iso, true, true);
+      const slid = drawnBox(name, scale, null, iso, true, true, view);
       assert.ok(free.x1 > view.x1, `${iso ? `turn ${iso.turn}` : "Top-down"}: unslid it crosses the edge`);
       assert.ok(slid.x1 <= view.x1 && slid.x0 < free.x0, `${iso ? `turn ${iso.turn}` : "Top-down"}: slid back inside`);
-      assert.deepEqual(slid, pillPlace({ ...name, ...at, scale }, view).box);
-      if (iso) assert.deepEqual(drawnBox(name, scale, iso, false, true, view), drawnBox(name, scale, iso, false, true), `turn ${iso.turn}: flat`);
+      assert.deepEqual(slid, pillPlace({ ...name, ...at, scale, boardPx: null }, view).box);
+      if (iso) assert.deepEqual(drawnBox(name, scale, null, iso, false, true, view), drawnBox(name, scale, null, iso, false, true), `turn ${iso.turn}: flat`);
     }
   });
 
@@ -258,8 +258,8 @@ describe("a hole's pills keep off the other holes and their pills (LP47B-ISO-1)"
           const scale = 21.375;
           const view = phone(iso, scale);
           const stands = () => iso !== null;
-          const slid = coversOf(ends, placeEnds(ends, [], scale, iso, stands, [], { view }), iso, scale, view);
-          const unslid = coversOf(ends, placeEnds(ends, [], scale, iso, stands), iso, scale, view);
+          const slid = coversOf(ends, placeEnds(ends, [], scale, null, iso, stands, [], { view }), iso, scale, view);
+          const unslid = coversOf(ends, placeEnds(ends, [], scale, null, iso, stands), iso, scale, view);
           const at = `${ends[0]!.o.loop ? "hexes" : "squares"} ${ends[0]!.o.x.toFixed(2)}, ${iso ? `turn ${iso.turn}` : "Top-down"}`;
           assert.ok(slid.cost <= unslid.cost, `${at}: ${JSON.stringify(slid)} judged slid, ${JSON.stringify(unslid)} judged unslid`);
           if (slid.cost < unslid.cost) fewer++;
@@ -273,7 +273,7 @@ describe("a hole's pills keep off the other holes and their pills (LP47B-ISO-1)"
     const crypt = (e: EndPills): EndPills => ({ ...e, first: { ...e.first!, name: "Down to Crypt", value: "Not reached yet" } });
     const scale = 21.375;
     // At the fallback widths "Down to Crypt · Not reached yet" is over twice as wide as its two lines.
-    assert.ok(pillGeometry({ ...crypt(hole("x", { x: 0, y: 0, w: 1, h: 1 })).first!, scale }).width > 1.9 * pillGeometry({ ...crypt(hole("x", { x: 0, y: 0, w: 1, h: 1 })).first!, stacked: true, scale }).width);
+    assert.ok(pillGeometry({ ...crypt(hole("x", { x: 0, y: 0, w: 1, h: 1 })).first!, scale, boardPx: null }).width > 1.9 * pillGeometry({ ...crypt(hole("x", { x: 0, y: 0, w: 1, h: 1 })).first!, stacked: true, scale, boardPx: null }).width);
     let stacked = 0;
     for (const g of [grid, sceneGrid({ gridShape: "hexRows" }), sceneGrid({ gridShape: "hexColumns" })]) {
       for (const ends of [
@@ -284,7 +284,7 @@ describe("a hole's pills keep off the other holes and their pills (LP47B-ISO-1)"
           // A screen 320 px wide round the holes.
           const c = viewPointOf(iso, { x: (ends[0]!.o.x + ends[1]!.o.x) / 2 + 1, y: 6 });
           const view = { x0: c.x - 160 / scale, x1: c.x + 160 / scale, y0: c.y - 330 / scale, y1: c.y + 330 / scale };
-          const placed = placeEnds(ends, [], scale, iso, () => iso !== null, [], { view });
+          const placed = placeEnds(ends, [], scale, null, iso, () => iso !== null, [], { view });
           stacked += [...placed.values()].filter((p) => p.pill!.stacked).length;
           const [a, b] = ends.map((e) => pillBoxes(iso, placed, e.id, scale, view));
           for (const x of a!) for (const y of b!) assert.ok(!meet(x, y), `${ends[0]!.o.loop ? "hexes" : "squares"} ${ends[0]!.o.x.toFixed(2)}, ${iso ? `turn ${iso.turn}` : "Top-down"}: two pills meet`);
@@ -294,7 +294,7 @@ describe("a hole's pills keep off the other holes and their pills (LP47B-ISO-1)"
     assert.ok(stacked > 0, "some name takes two lines");
     for (const iso of [null, flat(0)]) {
       const lone = crypt(hole("a", { x: 8, y: 6, w: 2, h: 2 }));
-      assert.equal(placeEnds([lone], [], 40, iso, () => iso !== null).get("a")!.pill!.stacked, undefined, `${iso ? "Isometric" : "Top-down"}: a lone hole's name keeps one line`);
+      assert.equal(placeEnds([lone], [], 40, null, iso, () => iso !== null).get("a")!.pill!.stacked, undefined, `${iso ? "Isometric" : "Top-down"}: a lone hole's name keeps one line`);
     }
   });
 
@@ -303,20 +303,20 @@ describe("a hole's pills keep off the other holes and their pills (LP47B-ISO-1)"
     const one = crypt(hole("a", { x: 8, y: 6, w: 1, h: 1 }));
     const scale = 40;
     const over = (p: PillSpec, r: FloorLink["rect"]) => {
-      const b = drawnBox(p, scale, null, true, true);
+      const b = drawnBox(p, scale, null, null, true, true);
       return Math.max(0, Math.min(b.x1, r.x + r.w) - Math.max(b.x0, r.x)) * Math.max(0, Math.min(b.y1, r.y + r.h) - Math.max(b.y0, r.y));
     };
     // A long, low creature under the hole, which every spot of the name meets, one line over more of it.
     const long = { x: 0, y: 7.2, w: 18, h: 0.3 };
-    const name = placeEnds([one], [], scale, null, () => false, [long]).get("a")!.pill!;
+    const name = placeEnds([one], [], scale, null, null, () => false, [long]).get("a")!.pill!;
     assert.equal(name.stacked, undefined, "one line");
     assert.ok(over({ ...name, stacked: true }, long) < over(name, long), "though two lines would cover less of it");
     // Two creatures beside the hole's bottom edge, which only a two-line name between them clears.
     const mid = one.first!.x;
-    const width = drawnBox({ ...one.first!, stacked: true }, scale, null, true, true);
+    const width = drawnBox({ ...one.first!, stacked: true }, scale, null, null, true, true);
     const half = (width.x1 - width.x0) / 2 + 0.05;
     const sides = [{ x: mid - half - 3, y: 7, w: 3, h: 1 }, { x: mid + half, y: 7, w: 3, h: 1 }];
-    const between = placeEnds([one], [], scale, null, () => false, sides).get("a")!.pill!;
+    const between = placeEnds([one], [], scale, null, null, () => false, sides).get("a")!.pill!;
     assert.equal(between.stacked, true, "two lines clear both creatures");
     assert.ok(sides.every((r) => over(between, r) === 0));
   });
@@ -328,12 +328,12 @@ describe("a hole's pills keep off the other holes and their pills (LP47B-ISO-1)"
     const stairsName: PillSpec = { name: "Up to Upper floor", value: "Not reached yet", x: 15.5, y: 4, above: true, size: "map", small: true, maxLines: 1, stack: true };
     const stairs: EndPills = { id: "s", o: stairsO, hole: false, first: stairsName, dropPill: null };
     const view = { x0: 0, y0: -10, x1: 16, y1: 30 };
-    const unslid = drawnBox(stairsName, scale, null, true, true);
-    const slid = drawnBox(stairsName, scale, null, true, true, view);
+    const unslid = drawnBox(stairsName, scale, null, null, true, true);
+    const slid = drawnBox(stairsName, scale, null, null, true, true, view);
     assert.ok(slid.x0 < unslid.x0, "the name slides left");
     // A 1 by 1 hole whose chip, centered over its top edge, ends just inside the slid name and well clear of the unslid one.
     const chipW = (() => {
-      const b = drawnBox({ value: "10 ft down", x: 0, y: 0, above: true, size: "map", small: true }, scale, null, true, true);
+      const b = drawnBox({ value: "10 ft down", x: 0, y: 0, above: true, size: "map", small: true }, scale, null, null, true, true);
       return b.x1 - b.x0;
     })();
     const mid = slid.x0 + 0.1 - chipW / 2;
@@ -341,11 +341,11 @@ describe("a hole's pills keep off the other holes and their pills (LP47B-ISO-1)"
     const h = hole("a", { x: mid - 0.5, y: 4, w: 1, h: 1 });
     const ends = [h, stairs];
     const chipOf = (placed: ReturnType<typeof placeEnds>) => placed.get("a")!.chip!;
-    assert.deepEqual(chipOf(placeEnds(ends, [], scale, null, () => false)), h.dropPill, "judged unslid, the chip keeps its edge's middle");
-    const moved = chipOf(placeEnds(ends, [], scale, null, () => false, [], { view }));
+    assert.deepEqual(chipOf(placeEnds(ends, [], scale, null, null, () => false)), h.dropPill, "judged unslid, the chip keeps its edge's middle");
+    const moved = chipOf(placeEnds(ends, [], scale, null, null, () => false, [], { view }));
     assert.notDeepEqual(moved, h.dropPill, "judged slid, it moves");
-    assert.ok(!meet(drawnBox(moved, scale, null, true, true, view), slid), "off the name as it draws");
-    assert.deepEqual(placeEnds(ends, [], scale, null, () => false, [], { view }).get("s"), { pill: stairsName, chip: null }, "the stairs keep their own edge");
+    assert.ok(!meet(drawnBox(moved, scale, null, null, true, true, view), slid), "off the name as it draws");
+    assert.deepEqual(placeEnds(ends, [], scale, null, null, () => false, [], { view }).get("s"), { pill: stairsName, chip: null }, "the stairs keep their own edge");
   });
 
   test("a pill over its own hole beats one over another pill, and loses to one over another end's squares (D-261122-112)", () => {
@@ -356,7 +356,7 @@ describe("a hole's pills keep off the other holes and their pills (LP47B-ISO-1)"
     const spot = (p: PillSpec, x: number, y: number) => p.x === x && p.y === y && p.side === undefined;
     // a's name may hang only under its lowest corner (over b) or under its highest (over its own hole), and b's pills only at their own corners.
     const stands = (p: PillSpec) => (p.name !== undefined ? spot(p, 8, 6) || spot(p, 6, 4) || spot(p, 10, 8) : spot(p, 6, 4) || spot(p, 9, 7));
-    const nameOf = (ends: EndPills[]) => placeEnds(ends, [], SCALE, iso, stands).get("a")!.pill!;
+    const nameOf = (ends: EndPills[]) => placeEnds(ends, [], SCALE, null, iso, stands).get("a")!.pill!;
     const bare = { ...b, dropPill: null };
     assert.ok(spot(nameOf([a, bare]), 8, 6), "over another end's squares, not its own hole");
     assert.ok(spot(nameOf([a, b]), 6, 4), "over its own hole, not another pill");
@@ -368,13 +368,13 @@ describe("a hole's pills keep off the other holes and their pills (LP47B-ISO-1)"
     for (const turn of [0, 1, 2, 3] as const) {
       const iso = flat(turn);
       const ys = cornersOf(one.o).map((c) => screenY(iso, c));
-      const placed = placeEnds([one], [], 40, iso, () => true).get("a")!;
+      const placed = placeEnds([one], [], 40, null, iso, () => true).get("a")!;
       assert.equal(placed.pill!.below, true);
       assert.equal(placed.chip!.above, true);
       assert.equal(screenY(iso, placed.pill!), Math.max(...ys), `turn ${turn}: the name's corner is the lowest`);
       assert.equal(screenY(iso, placed.chip!), Math.min(...ys), `turn ${turn}: the chip's corner is the highest`);
       const lowest = placed.pill!;
-      const next = placeEnds([one], [], 40, iso, (p) => p.x !== lowest.x || p.y !== lowest.y).get("a")!;
+      const next = placeEnds([one], [], 40, null, iso, (p) => p.x !== lowest.x || p.y !== lowest.y).get("a")!;
       assert.ok(next.pill!.x !== lowest.x || next.pill!.y !== lowest.y, `turn ${turn}: the name moved off the first corner`);
     }
   });
@@ -390,9 +390,9 @@ describe("a hole's pills keep off the other holes and their pills (LP47B-ISO-1)"
     for (const turn of [0, 1, 2, 3] as const) {
       const iso = flat(turn);
       const started = Date.now();
-      const together = placeEnds(many, [marker], scale, iso, () => true);
+      const together = placeEnds(many, [marker], scale, null, iso, () => true);
       assert.ok(Date.now() - started < 2000, `turn ${turn}: the placement took ${Date.now() - started} ms`);
-      const apart = new Map(many.flatMap((e) => [...placeEnds([e], [marker], scale, iso, () => true)]));
+      const apart = new Map(many.flatMap((e) => [...placeEnds([e], [marker], scale, null, iso, () => true)]));
       const covers = (placed: ReturnType<typeof placeEnds>) => {
         let n = 0;
         const boxes = many.map((e) => pillBoxes(iso, placed, e.id, scale));
@@ -412,7 +412,7 @@ describe("a hole's pills keep off the other holes and their pills (LP47B-ISO-1)"
 
   test("in Top-down the holes' pills are placed together too: a lone hole's hang from its edges' middles, and two holes' pills keep off each other (LP47-POLISH)", () => {
     const one = hole("a", { x: 4, y: 4, w: 2, h: 2 });
-    assert.deepEqual(placeEnds([one], [], 21.375, null, () => false).get("a"), { pill: one.first, chip: one.dropPill }, "a lone hole keeps its edges' middles, standing or not");
+    assert.deepEqual(placeEnds([one], [], 21.375, null, null, () => false).get("a"), { pill: one.first, chip: one.dropPill }, "a lone hole keeps its edges' middles, standing or not");
     const named = (e: EndPills): EndPills => ({ ...e, first: { ...e.first!, name: "Down to Undercroft", value: "Not reached yet" } });
     let fewer = 0;
     for (const ends of [
@@ -421,7 +421,7 @@ describe("a hole's pills keep off the other holes and their pills (LP47B-ISO-1)"
       [named(hole("a", { x: 6, y: 4, w: 2, h: 2 })), named(hole("b", { x: 8, y: 6, w: 1, h: 1 }))],
     ]) {
       for (const scale of [40, 21.375]) {
-        const together = coversOf(ends, placeEnds(ends, [], scale, null, () => false), null, scale);
+        const together = coversOf(ends, placeEnds(ends, [], scale, null, null, () => false), null, scale);
         const apart = coversOf(ends, alone(ends, null, scale), null, scale);
         assert.ok(together.cost <= apart.cost, `${JSON.stringify(together)} together, ${JSON.stringify(apart)} at the edges' middles`);
         if (together.pills < apart.pills) fewer++;
@@ -437,23 +437,23 @@ describe("a hole's pills keep off the other holes and their pills (LP47B-ISO-1)"
     // Top-down on a phone: a creature just under the hole, where its name hangs from the bottom edge's middle.
     const under = { x: 8, y: 7, w: 1, h: 1 };
     const scale = 21.375;
-    assert.deepEqual(name(placeEnds([small], [], scale, null, () => false)), small.first);
-    const moved = placeEnds([small], [], scale, null, () => false, [under]);
+    assert.deepEqual(name(placeEnds([small], [], scale, null, null, () => false)), small.first);
+    const moved = placeEnds([small], [], scale, null, null, () => false, [under]);
     assert.notDeepEqual(name(moved), small.first, "the name moves off the creature");
     assert.equal(coversOf([small], moved, null, scale).own, 0, "and not onto its own hole");
     // At most the sliver a pointer's end reaches past its corner, where every spot off the hole meets the creature.
-    const box = drawnBox(name(moved), scale, null, true, true);
+    const box = drawnBox(name(moved), scale, null, null, true, true);
     const sliver = Math.max(0, Math.min(box.x1, 9) - Math.max(box.x0, 8)) * Math.max(0, Math.min(box.y1, 8) - Math.max(box.y0, 7));
     assert.ok(sliver <= theme.radius.sm / scale + 1e-9, `the name still covers ${sliver} of the creature's square`);
     // Isometric: a creature where the chip stands over the highest corner.
     const iso = flat(0);
-    const lone = chip(placeEnds([small], [], 40, iso, () => true));
+    const lone = chip(placeEnds([small], [], 40, null, iso, () => true));
     const top = { x: 7, y: 5, w: 1, h: 1 };
-    const off = chip(placeEnds([small], [], 40, iso, () => true, [top]));
+    const off = chip(placeEnds([small], [], 40, null, iso, () => true, [top]));
     assert.ok(off.x !== lone.x || off.y !== lone.y || off.side !== lone.side, "the chip moves off the creature");
     const token = outlineBox(cornersOf({ ...top, loop: null }), iso);
     const over = (p: PillSpec) => {
-      const b = drawnBox(p, 40, iso, true, true);
+      const b = drawnBox(p, 40, null, iso, true, true);
       return Math.max(0, Math.min(b.x1, token.x1) - Math.max(b.x0, token.x0)) * Math.max(0, Math.min(b.y1, token.y1) - Math.max(b.y0, token.y0));
     };
     assert.ok(over(off) < over(lone) / 4, `and covers ${over(off)} of it, against ${over(lone)} over the highest corner`);
@@ -461,7 +461,7 @@ describe("a hole's pills keep off the other holes and their pills (LP47B-ISO-1)"
 
   test("on hex rows and hex columns too, a hole's name moves off a creature under it in Top-down and its chip off one over it in Isometric (LP48FIXA-R1)", () => {
     const over = (p: PillSpec, scale: number, iso: DrawSpace, rect: FloorLink["rect"]) => {
-      const b = drawnBox(p, scale, iso, true, true);
+      const b = drawnBox(p, scale, null, iso, true, true);
       const t = outlineBox(cornersOf({ ...rect, loop: null }), iso);
       return Math.max(0, Math.min(b.x1, t.x1) - Math.max(b.x0, t.x0)) * Math.max(0, Math.min(b.y1, t.y1) - Math.max(b.y0, t.y0));
     };
@@ -471,16 +471,16 @@ describe("a hole's pills keep off the other holes and their pills (LP47B-ISO-1)"
       // Top-down on a phone: a Medium creature's box just under the bottom edge's middle, where the name hangs.
       const scale = 21.375;
       const under = { x: small.first!.x - 0.5, y: small.o.y + small.o.h, w: 1, h: 1 };
-      const lone = placeEnds([small], [], scale, null, () => false).get("a")!.pill!;
-      const moved = placeEnds([small], [], scale, null, () => false, [under]).get("a")!.pill!;
+      const lone = placeEnds([small], [], scale, null, null, () => false).get("a")!.pill!;
+      const moved = placeEnds([small], [], scale, null, null, () => false, [under]).get("a")!.pill!;
       assert.ok(over(lone, scale, null, under) > 0, `${shape}: the name alone covers the creature`);
       // A hex's side corner lies inside the creature's width, so the name hung outward from it keeps a strip of the creature.
       assert.ok(over(moved, scale, null, under) < over(lone, scale, null, under) / 2, `${shape}: and moves off most of it, covering ${over(moved, scale, null, under)}`);
       // Isometric turn 0: a creature's box just up the screen from the highest corner, where the chip stands.
       const iso = flat(0);
-      const chip = placeEnds([small], [], 40, iso, () => true).get("a")!.chip!;
+      const chip = placeEnds([small], [], 40, null, iso, () => true).get("a")!.chip!;
       const top = { x: chip.x - 1, y: chip.y - 1, w: 1, h: 1 };
-      const off = placeEnds([small], [], 40, iso, () => true, [top]).get("a")!.chip!;
+      const off = placeEnds([small], [], 40, null, iso, () => true, [top]).get("a")!.chip!;
       assert.ok(over(chip, 40, iso, top) > 0, `${shape}: the chip alone covers the creature`);
       assert.ok(over(off, 40, iso, top) < over(chip, 40, iso, top) / 4, `${shape}: and moves off it, covering ${over(off, 40, iso, top)} against ${over(chip, 40, iso, top)}`);
     }
@@ -500,7 +500,7 @@ describe("a hole's pills keep off the other holes and their pills (LP47B-ISO-1)"
           for (const iso of [null, flat(0), flat(1), flat(2), flat(3)]) {
             for (const tokens of [[], creatures]) {
               const stands = () => iso !== null;
-              assert.deepEqual(placeEnds(ends, [], scale, iso, stands, tokens), placeEnds(ends, [], scale, iso, stands, tokens, { prune: false }), `${ends[0]!.o.loop ? "hexes" : "squares"} at ${scale}, ${iso ? `turn ${iso.turn}` : "Top-down"}`);
+              assert.deepEqual(placeEnds(ends, [], scale, null, iso, stands, tokens), placeEnds(ends, [], scale, null, iso, stands, tokens, { prune: false }), `${ends[0]!.o.loop ? "hexes" : "squares"} at ${scale}, ${iso ? `turn ${iso.turn}` : "Top-down"}`);
               ran++;
             }
           }
@@ -515,14 +515,14 @@ describe("a hole's pills keep off the other holes and their pills (LP47B-ISO-1)"
     const area = (a: Box, b: Box) => Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)) * Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0));
     for (const turn of [0, 1, 2, 3] as const) {
       const iso = flat(turn);
-      const lone = placeEnds([small], [], 40, iso, () => true).get("a")!.chip!;
-      const chipBox = drawnBox(lone, 40, iso, true, true);
+      const lone = placeEnds([small], [], 40, null, iso, () => true).get("a")!.chip!;
+      const chipBox = drawnBox(lone, 40, null, iso, true, true);
       // A creature round the hole whose squares the chip clears but whose standee it covers.
       const spots = [-2, -1, 0, 1, 2].flatMap((dx) => [-2, -1, 0, 1, 2].map((dy) => ({ x: 8 + dx, y: 6 + dy, w: 1, h: 1 }))).filter((r) => !(r.x === 8 && r.y === 6));
       const behind = spots.find((r) => area(chipBox, outlineBox(cornersOf({ ...r, loop: null }), iso)) === 0 && area(chipBox, tokenBox(r, iso)) > 0);
       assert.ok(behind, `turn ${turn}: such a creature`);
-      const moved = placeEnds([small], [], 40, iso, () => true, [behind]).get("a")!.chip!;
-      assert.ok(area(drawnBox(moved, 40, iso, true, true), tokenBox(behind, iso)) < area(chipBox, tokenBox(behind, iso)), `turn ${turn}: the chip moves off the standee`);
+      const moved = placeEnds([small], [], 40, null, iso, () => true, [behind]).get("a")!.chip!;
+      assert.ok(area(drawnBox(moved, 40, null, iso, true, true), tokenBox(behind, iso)) < area(chipBox, tokenBox(behind, iso)), `turn ${turn}: the chip moves off the standee`);
     }
     // Top-down draws no standee: a creature covers its squares.
     assert.deepEqual(tokenBox({ x: 3, y: 4, w: 2, h: 2 }, null), { x0: 3, y0: 4, x1: 5, y1: 6 });
@@ -552,34 +552,34 @@ describe("a hole's pills keep off the other holes and their pills (LP47B-ISO-1)"
     const lower: EndPills = { id: "l", o, hole: false, lower: true, first: { name: "Up to Nave", x: o.x + o.w / 2, y: o.y, above: true, size: "map", small: true, maxLines: 1, stack: true }, dropPill: null };
     const rat = { x: 8, y: 3, w: 1, h: 1 };
     for (const iso of [null, flat(0), flat(1), flat(2), flat(3)] as const) {
-      assert.deepEqual(placeEnds([lower], [], SCALE, iso, () => true).get("l"), { pill: lower.first, chip: null }, "no creature: its edge");
-      const moved = placeEnds([lower], [], SCALE, iso, () => true, [rat]).get("l")!.pill!;
-      const drawn = drawnBox(moved, SCALE, iso, true, true);
+      assert.deepEqual(placeEnds([lower], [], SCALE, null, iso, () => true).get("l"), { pill: lower.first, chip: null }, "no creature: its edge");
+      const moved = placeEnds([lower], [], SCALE, null, iso, () => true, [rat]).get("l")!.pill!;
+      const drawn = drawnBox(moved, SCALE, null, iso, true, true);
       assert.ok(!meet(drawn, tokenBox(rat, iso)), `the name at ${JSON.stringify(moved)} covers the creature`);
       // A creature clear of the name changes nothing.
-      assert.deepEqual(placeEnds([lower], [], SCALE, iso, () => true, [{ x: 0, y: 0, w: 1, h: 1 }]).get("l"), { pill: lower.first, chip: null });
+      assert.deepEqual(placeEnds([lower], [], SCALE, null, iso, () => true, [{ x: 0, y: 0, w: 1, h: 1 }]).get("l"), { pill: lower.first, chip: null });
     }
   });
 
   test("an end whose pills fit no corner keeps its own edge, and Top-down keeps each end's own edge where nothing is covered", () => {
     const ends = [hole("a", { x: 8, y: 4, w: 2, h: 2 }), hole("b", { x: 12, y: 8, w: 1, h: 1 })];
-    const blocked = placeEnds(ends, [], SCALE, flat(0), () => false);
+    const blocked = placeEnds(ends, [], SCALE, null, flat(0), () => false);
     for (const e of ends) assert.deepEqual(blocked.get(e.id), { pill: e.first, chip: e.dropPill });
-    assert.deepEqual(placeEnds(ends, [], SCALE, null, () => true).get("b"), { pill: ends[1]!.first, chip: ends[1]!.dropPill });
+    assert.deepEqual(placeEnds(ends, [], SCALE, null, null, () => true).get("b"), { pill: ends[1]!.first, chip: ends[1]!.dropPill });
   });
 
   test("a trap's name on a hole's chip or name moves that pill clear of it, and a trap's name elsewhere leaves them (LP49-PILLS-1)", () => {
     const ends = [hole("a", { x: 8, y: 4, w: 2, h: 1 })];
     const trap = (at: { x: number; y: number }, below: boolean): PillSpec => ({ name: "Hidden Pit", value: "DC 15", ...at, ...(below ? { below: true } : { above: true }), size: "map", small: true });
     for (const iso of [null, flat(0)] as const) {
-      const apart = placeEnds(ends, [trap({ x: 30, y: 30 }, false)], SCALE, iso, () => true);
-      assert.deepEqual(apart.get("a"), placeEnds(ends, [], SCALE, iso, () => true).get("a"), "a far trap's name changes nothing");
+      const apart = placeEnds(ends, [trap({ x: 30, y: 30 }, false)], SCALE, null, iso, () => true);
+      assert.deepEqual(apart.get("a"), placeEnds(ends, [], SCALE, null, iso, () => true).get("a"), "a far trap's name changes nothing");
       // A trap's name over the chip's default spot, and another under the name's.
       for (const [label, spot] of [["chip", ends[0]!.dropPill!], ["name", ends[0]!.first!]] as const) {
         const marker = trap(spot, spot.below === true);
-        const placed = placeEnds(ends, [marker], SCALE, iso, () => true);
+        const placed = placeEnds(ends, [marker], SCALE, null, iso, () => true);
         const free = pillBoxes(iso, placed, "a", SCALE);
-        const there = drawnBox(marker, SCALE, iso, true, true);
+        const there = drawnBox(marker, SCALE, null, iso, true, true);
         assert.ok(free.every((b) => !meet(b, there)), `${iso ? "Isometric" : "Top-down"}: the hole's ${label} still meets the trap's name`);
       }
     }
@@ -618,14 +618,14 @@ describe("in Isometric, where every pill must cover nothing, a pill that would c
   const coversOf = (f: ReturnType<typeof floors>[number], placed: ReturnType<typeof placeEnds>, iso: DrawSpace, scale: number, view: Box | null, badges: readonly Box[]): string[] => {
     const shown = f.ends.flatMap((e) => {
       const got = placed.get(e.id)!;
-      return [got.pill, got.chip].flatMap((p) => (p ? [{ e, p, box: drawnBox(p, scale, iso, true, true, view) }] : []));
+      return [got.pill, got.chip].flatMap((p) => (p ? [{ e, p, box: drawnBox(p, scale, null, iso, true, true, view) }] : []));
     });
     const out: string[] = [];
     shown.forEach((a, i) => {
-      const tip = pillGeometry({ ...a.p, scale }).pointer / scale;
+      const tip = pillGeometry({ ...a.p, scale, boardPx: null }).pointer / scale;
       const body = a.p.above ? { ...a.box, y1: a.box.y1 - tip } : { ...a.box, y0: a.box.y0 + tip };
       for (const b of shown.slice(i + 1)) if (meet(a.box, b.box)) out.push(`${a.e.id} on ${b.e.id}'s pill`);
-      if (f.markers.some((m) => meet(a.box, drawnBox(m, scale, iso, true, true, view)))) out.push(`${a.e.id} on a marker`);
+      if (f.markers.some((m) => meet(a.box, drawnBox(m, scale, null, iso, true, true, view)))) out.push(`${a.e.id} on a marker`);
       if (badges.some((b) => meet(a.box, b))) out.push(`${a.e.id} on a badge`);
       if (f.traps.some((o) => boxCoversOutline(a.box, cornersOf(o), iso))) out.push(`${a.e.id} on a trap's squares`);
       for (const e of f.ends) if (e !== a.e && boxCoversOutline(a.box, cornersOf(e.o), iso)) out.push(`${a.e.id} on ${e.id}'s squares`);
@@ -650,8 +650,8 @@ describe("in Isometric, where every pill must cover nothing, a pill that would c
           const c = viewPointOf(iso, { x: 4, y: 3 });
           const view = { x0: c.x - 187 / scale, x1: c.x + 187 / scale, y0: c.y - 300 / scale, y1: c.y + 300 / scale };
           const options = { view, traps: f.traps, badges };
-          const searched = placeEnds(f.ends, f.markers, scale, iso, () => true, f.tokens, options);
-          const placed = placeEnds(f.ends, f.markers, scale, iso, () => true, f.tokens, { ...options, clear: true });
+          const searched = placeEnds(f.ends, f.markers, scale, null, iso, () => true, f.tokens, options);
+          const placed = placeEnds(f.ends, f.markers, scale, null, iso, () => true, f.tokens, { ...options, clear: true });
           const at = `floor ${f.k} at ${scale}, turn ${turn}`;
           assert.deepEqual(coversOf(f, placed, iso, scale, view, badges), [], at);
           if (coversOf(f, searched, iso, scale, view, badges).length === 0) {
@@ -676,7 +676,7 @@ describe("in Isometric, where every pill must cover nothing, a pill that would c
     for (const f of floors(20)) {
       const badges = f.traps.map((o) => ({ x0: o.x, y0: o.y, x1: o.x + 0.5, y1: o.y + 0.5 }));
       const options = { traps: f.traps, badges };
-      assert.deepEqual(placeEnds(f.ends, f.markers, 21.375, null, () => false, f.tokens, { ...options, clear: true }), placeEnds(f.ends, f.markers, 21.375, null, () => false, f.tokens, options), `floor ${f.k}`);
+      assert.deepEqual(placeEnds(f.ends, f.markers, 21.375, null, null, () => false, f.tokens, { ...options, clear: true }), placeEnds(f.ends, f.markers, 21.375, null, null, () => false, f.tokens, options), `floor ${f.k}`);
     }
   });
 });
@@ -696,9 +696,9 @@ describe("in Isometric the pills of stairs keep off creatures on a floor with no
     const stairs: EndPills = { id: "l1", o, hole: false, first: { name: "Up to Upper floor", x: o.x + o.w / 2, y: o.y, above: true, size: "map", small: true, maxLines: 1, stack: true }, dropPill: null };
     const creature = tokenBox({ x: 2, y: 0, w: 1, h: 1 }, iso);
     const meets = (tokens: ReturnType<typeof spotsOf>) => {
-      const p = placeEnds([stairs], [], 40, iso, () => true, tokens, { clear: true }).get("l1")!.pill;
+      const p = placeEnds([stairs], [], 40, null, iso, () => true, tokens, { clear: true }).get("l1")!.pill;
       if (!p) return false;
-      const b = drawnBox(p, 40, iso, true, true);
+      const b = drawnBox(p, 40, null, iso, true, true);
       return Math.min(b.x1, creature.x1) > Math.max(b.x0, creature.x0) && Math.min(b.y1, creature.y1) > Math.max(b.y0, creature.y0);
     };
     assert.equal(meets(spotsOf(tokenSpots(state, GROUND))), true, "read as Top-down reads, the name meets the creature");

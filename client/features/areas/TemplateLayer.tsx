@@ -3,7 +3,7 @@ import { Group } from "react-konva";
 import type { AreaTemplate, RoomState, Token } from "#shared/model.ts";
 import type { AreaContext, AreaTemplateInput } from "#shared/rules/aoe.ts";
 import type { LayerProps } from "../layers.ts";
-import { useBoardPillsExcept, usePublishPills, type PillSpec } from "../../canvas/boardView.ts";
+import { useBoardPillsExcept, useBoardPx, usePublishPills, type PillSpec } from "../../canvas/boardView.ts";
 import { useDraggedIds } from "../../canvas/draggedIds.ts";
 import { Lift, MarkPill } from "../../canvas/IsoParts.tsx";
 import { drawsHere } from "../../canvas/isoPlace.ts";
@@ -154,13 +154,14 @@ export function useAreaParts(
   const labels = useLabels();
   const others = useBoardPillsExcept("area:");
   const names = useContext(IsoNamesContext);
+  const boardPx = useBoardPx();
   const avoid = useMemo(
     () => [
       ...(names ? [] : tokenBoxes(Object.values(tokens).filter((t) => !!t && t.sceneId === scene.id), scale, measureLabel, labels)),
       // Each where the view could slide it (Pill.tsx pillReach), so a name never lands on a trap's name slid in from the edge.
-      ...others.map((spec) => pillReach({ ...spec, scale })),
+      ...others.map((spec) => pillReach({ ...spec, scale, boardPx })),
     ],
-    [tokens, scene.id, scale, others, names, labels],
+    [tokens, scene.id, scale, others, names, labels, boardPx],
   );
   // A player's names keep off the opaque fog as well, which would cut them off. The DM sees through it.
   const fogTiles = useTreeShownView((s) => s.floorView?.fogTiles ?? EMPTY_TILES);
@@ -178,11 +179,12 @@ function withoutTokens(tokens: Readonly<Record<string, Token | undefined>>, hide
  * The room an area's name takes for areaLabelSpot: its pill with the
  * pill's pointer, on two lines, and on one where that is shorter. The
  * pointer scales with the interface size as the pill does (pillGeometry),
- * so the spot is picked for the pill as drawn at every size.
+ * and the name is cut to the visible board (`boardPx`), so the spot is
+ * picked for the pill as drawn at every size.
  */
-export function areaNameRoom(scale: number, name: string): { size: { width: number; height: number }; oneLineSize: { width: number; height: number } | undefined } {
-  const pill = pillGeometry({ scale, name, size: "map", small: true });
-  const short = pillGeometry({ scale, name, size: "map", small: true, maxLines: 1 });
+export function areaNameRoom(scale: number, name: string, boardPx: number | null): { size: { width: number; height: number }; oneLineSize: { width: number; height: number } | undefined } {
+  const pill = pillGeometry({ scale, name, size: "map", small: true, boardPx });
+  const short = pillGeometry({ scale, name, size: "map", small: true, maxLines: 1, boardPx });
   return {
     size: { width: pill.width, height: pill.height + pill.pointer },
     oneLineSize: short.height < pill.height ? { width: short.width, height: short.height + short.pointer } : undefined,
@@ -276,7 +278,8 @@ export const PlacedArea = memo(function PlacedArea(props: {
   const hidden = t.visibility === "dm";
   const name = `${areaTitle(t)}${hidden && props.dm ? " (hidden)" : ""}`;
   const origin = liveOrigin(t, ctx);
-  const room = areaNameRoom(scale, name);
+  const boardPx = useBoardPx();
+  const room = areaNameRoom(scale, name, boardPx);
   const spot = areaLabelSpot({
     top: outline ? outlineTop(outline) : origin,
     bottom: outline ? outlineBottom(outline) : origin,
@@ -293,10 +296,10 @@ export const PlacedArea = memo(function PlacedArea(props: {
   const names = useContext(IsoNamesContext);
   const spec = useMemo(() => {
     const original = { x: spot.x, y: spot.y, name, size: "map" as const, small: true, maxLines, above, below: !above };
-    const allowed = (p: PillSpec) => !props.fog || pillStands(props.fog, { ...p, scale });
+    const allowed = (p: PillSpec) => !props.fog || pillStands(props.fog, { ...p, scale, boardPx });
     if (!names || !outline || !allowed(original)) return original;
     return areaNamePill(original, outline, names, scale, allowed, props.otherPills);
-  }, [spot.x, spot.y, name, maxLines, above, names, outline, props.fog, props.otherPills, scale]);
+  }, [spot.x, spot.y, name, maxLines, above, names, outline, props.fog, props.otherPills, scale, boardPx]);
   // Top-down's tokens avoid this pill. Isometric's pill avoids its tokens.
   usePublishPills(`area:${t.id}`, useMemo(() => [spec], [spec]));
   const iso = useIsoGround();
@@ -322,7 +325,7 @@ export const PlacedArea = memo(function PlacedArea(props: {
     );
   }
   // Top-down draws the name under the fog, so it stands only where every sub-cell its box can reach is revealed (5.2).
-  const stands = props.fog ? pillStands(props.fog, { ...spec, scale }) : true;
+  const stands = props.fog ? pillStands(props.fog, { ...spec, scale, boardPx }) : true;
   const pill = <MarkPill {...spec} z={props.moving?.z ?? (iso ? iso.ground(spec.x, spec.y) : 0)} scale={scale} color={t.color} />;
   if (props.mode === "moving") {
     const clip = props.moving?.clip ?? null;

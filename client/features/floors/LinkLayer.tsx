@@ -5,7 +5,7 @@ import type { BuildChunk, FloorLink, Scene, Trap } from "#shared/model.ts";
 import { linkDir } from "#shared/rules/floorLinks.ts";
 import { sceneGrid } from "#shared/rules/grid.ts";
 import { useStore } from "zustand";
-import { boardPillsSlot, usePublishPills, useRestView, type PillSpec } from "../../canvas/boardView.ts";
+import { boardPillsSlot, useBoardPx, usePublishPills, useRestView, type PillSpec } from "../../canvas/boardView.ts";
 import { useScoped } from "../../state/scope.ts";
 import { MarkPill } from "../../canvas/IsoParts.tsx";
 import { drawsHere } from "../../canvas/isoPlace.ts";
@@ -90,10 +90,11 @@ export const LinkLayer = memo(function LinkLayer(props: LayerProps) {
   const frames = useMemo(() => linkFrames(grid, props.scene.id, links), [grid, props.scene.id, links]);
   // Judged by where the screen's edge slides each pill at the camera's rest, read alike by both isometric stages, so a pan lays out nothing until it stops.
   const view = useRestView();
+  const boardPx = useBoardPx();
   // Top-down places a name in cells. Isometric stands it where isoTrapNames places it with no token text (F11-6), and takes the rest view, in view units, by what it draws.
   const trapNames = useMemo(
-    () => (iso ? isoTrapNameMarkers(grid, props.scene.id, traps, chunks, scale, dm, frames, iso, view) : trapNameMarkers(grid, props.scene.id, traps, chunks, scale, dm, frames, view)),
-    [grid, props.scene.id, traps, chunks, scale, dm, frames, iso, view],
+    () => (iso ? isoTrapNameMarkers(grid, props.scene.id, traps, chunks, scale, dm, frames, iso, view) : trapNameMarkers(grid, props.scene.id, traps, chunks, scale, boardPx, dm, frames, view)),
+    [grid, props.scene.id, traps, chunks, scale, boardPx, dm, frames, iso, view],
   );
   const squares = useMemo(() => trapSquares(grid, props.scene.id, traps), [grid, props.scene.id, traps]);
   const badges = useMemo(() => (iso ? isoTrapBadges(grid, props.scene.id, traps, chunks, scale, dm, iso) : []), [iso, grid, props.scene.id, traps, chunks, scale, dm]);
@@ -122,7 +123,7 @@ export const LinkLayer = memo(function LinkLayer(props: LayerProps) {
       }),
     [list, scenes, grid, far, hushed, feet, shown],
   );
-  const placed = useMemo(() => placeEnds(ends, markers, scale, iso, (p) => iso !== null && pillStands(iso.fog, { ...p, scale }), tokens, { view, traps: squares, badges, clear: true }), [ends, markers, scale, iso, tokens, view, squares, badges]);
+  const placed = useMemo(() => placeEnds(ends, markers, scale, boardPx, iso, (p) => iso !== null && pillStands(iso.fog, { ...p, scale, boardPx }), tokens, { view, traps: squares, badges, clear: true }), [ends, markers, scale, boardPx, iso, tokens, view, squares, badges]);
   return (
     <Group listening={false}>
       {list.map((l, i) => {
@@ -183,7 +184,8 @@ function trace(ctx: Konva.Context, loop: readonly number[]): void {
 const LinkMark = memo(function LinkMark(props: { link: FloorLink; o: Outline; dir: "up" | "down" | null; hole: boolean; pill: PillSpec | null; chip: PillSpec | null; scale: number }) {
   const { link, scale, o, dir, hole, pill, chip } = props;
   const iso = useIsoGround();
-  const standing = (p: PillSpec) => iso !== null && pillStands(iso.fog, { ...p, scale });
+  const boardPx = useBoardPx();
+  const standing = (p: PillSpec) => iso !== null && pillStands(iso.fog, { ...p, scale, boardPx });
   // The end lies on the ground: Top-down's board, or the isometric ground stage.
   const flat = iso === null || iso.place === "ground";
   const pills = [pill, chip].filter((p): p is PillSpec => p !== null);
@@ -194,7 +196,7 @@ const LinkMark = memo(function LinkMark(props: { link: FloorLink; o: Outline; di
   const locked = link.locked === true;
   const words = pill ? (pill.value ? `${pill.name} · ${pill.value}` : pill.name!) : "";
   // A hole's pill that cannot stand is not drawn at all: lying flat it runs under the dark of unexplored ground, cut off mid-word, and on a phone covers the hole.
-  const stands = (p: PillSpec) => drawsHere(iso, iso ? pillStands(iso.fog, { ...p, scale }) : true) && (!hole || standing(p) || iso === null);
+  const stands = (p: PillSpec) => drawsHere(iso, iso ? pillStands(iso.fog, { ...p, scale, boardPx }) : true) && (!hole || standing(p) || iso === null);
   return (
     <Group {...{ [FLOOR_LINK_ATTR]: link.id, "data-floor-link-name": words, ...(chip ? { "data-floor-link-chip": chip.value } : {}) }}>
       {flat ? <LinkShape o={o} kind={link.kind} dir={dir} locked={locked} color={color} scale={scale} /> : null}

@@ -18,7 +18,17 @@ import { useTreeShown } from "./relief/context.ts";
  * world's cells. In Isometric it is the turned and squashed picture, so a
  * box here holds what stands upright there, never a stretch of ground.
  */
-export type BoardViews = { clear: Box; canvas: Box };
+export type BoardViews = { clear: Box; canvas: Box; boardPx: number };
+
+/**
+ * The width of the board the bars leave clear, in screen px: what a pill
+ * must fit inside (features/measure/pillPlace.ts pillTextCap). From the
+ * canvas and the bars alone, never the camera, so a pan or a pinch cannot
+ * change it and no pill is cut or laid out again by one.
+ */
+export function boardPxOf(size: Size, insets: Insets): number {
+  return Math.max(0, size.width - insets.left - insets.right);
+}
 
 /** The part of the board in `insets` of the canvas, in view space. */
 export function boardViewOf(cam: Camera, size: Size, insets: Insets): Box {
@@ -28,7 +38,7 @@ export function boardViewOf(cam: Camera, size: Size, insets: Insets): Box {
 }
 
 export function boardViewsOf(cam: Camera, size: Size, insets: Insets): BoardViews {
-  return { clear: boardViewOf(cam, size, insets), canvas: boardViewOf(cam, size, NO_INSETS) };
+  return { clear: boardViewOf(cam, size, insets), canvas: boardViewOf(cam, size, NO_INSETS), boardPx: boardPxOf(size, insets) };
 }
 
 /** Null until the canvas has a size. */
@@ -36,6 +46,11 @@ export const BoardViewContext = createContext<BoardViews | null>(null);
 
 export function useBoardView(): BoardViews | null {
   return useContext(BoardViewContext);
+}
+
+/** The clear board's width in screen px (`boardPxOf`), or null with no board, for a layer that sizes pills without drawing them. */
+export function useBoardPx(): number | null {
+  return useBoardView()?.boardPx ?? null;
 }
 
 /**
@@ -159,7 +174,7 @@ export function useRestView(): Box | null {
  * itself, so a pinch never sends a fresh pill through the store, and the
  * board lays out once a frame.
  */
-export type PillSpec = Omit<PillProps, "scale" | "color">;
+export type PillSpec = Omit<PillProps, "scale" | "color" | "boardPx">;
 
 export const boardPillsSlot = scopeSlot(() => createStore<{ pills: Readonly<Record<string, readonly PillSpec[]>> }>(() => ({ pills: {} })));
 

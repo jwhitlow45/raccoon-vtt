@@ -23,7 +23,7 @@ const px = (b: Box): Box => ({ x0: b.x0 * scale, y0: b.y0 * scale, x1: b.x1 * sc
 /** The name drawn as far as the view can slide it each way: the view's edge just past its point on the other side. */
 function slid(way: "left" | "right"): Box {
   const view = way === "left" ? { x0: -100, y0: -100, x1: trap.x + 0.1, y1: 100 } : { x0: trap.x - 0.1, y0: -100, x1: 100, y1: 100 };
-  return px(pillPlace({ ...trap, scale }, view).box);
+  return px(pillPlace({ ...trap, scale, boardPx: null }, view).box);
 }
 
 /** A token one cell wide at `cell`, its name below it, as useBoardText.ts hands it to the label pass. */
@@ -35,9 +35,9 @@ function token(id: string, cell: { x: number; y: number }): LabelInput {
 
 describe("a pointed pill in the label pass (docs/design/design-v1-polish.md R4)", () => {
   test("keeps the room of every place the view can slide it to, the drawn pill inside it at either end", () => {
-    const [reach] = pillObstacles([trap], scale);
+    const [reach] = pillObstacles([trap], scale, null);
     assert.ok(reach);
-    const centered = px(pillPlace({ ...trap, scale }, null).box);
+    const centered = px(pillPlace({ ...trap, scale, boardPx: null }, null).box);
     for (const box of [centered, slid("left"), slid("right")]) {
       assert.ok(box.x0 >= reach.box.x0 - 1e-9 && box.x1 <= reach.box.x1 + 1e-9 && box.y0 >= reach.box.y0 - 1e-9 && box.y1 <= reach.box.y1 + 1e-9, `${JSON.stringify(box)} leaves ${JSON.stringify(reach.box)}`);
     }
@@ -52,7 +52,7 @@ describe("a pointed pill in the label pass (docs/design/design-v1-polish.md R4)"
       const goblin = token("goblin", cell);
       const below = placeLabels([goblin], [{ box: goblin.box, owner: "goblin", kind: "body" }], measureLabel).get("goblin");
       assert.ok(below && overlaps(below.box, pill), `with nothing to keep off, the label (${JSON.stringify(below?.box)}) does not reach the slid name, so this case tests nothing`);
-      const placed = placeLabels([goblin], [{ box: goblin.box, owner: "goblin", kind: "body" }, ...pillObstacles([trap], scale)], measureLabel).get("goblin");
+      const placed = placeLabels([goblin], [{ box: goblin.box, owner: "goblin", kind: "body" }, ...pillObstacles([trap], scale, null)], measureLabel).get("goblin");
       assert.ok(placed && placed.lines.length > 0, "the goblin's name still shows");
       assert.ok(!overlaps(placed.box, pill), `the label ${JSON.stringify(placed.box)} lands on the name slid ${way}, ${JSON.stringify(pill)}`);
     });

@@ -14,7 +14,7 @@ import type { TokenText } from "../useBoardText.ts";
 import { pillInkReach } from "../../features/measure/pillPlace.ts";
 
 /** Names place after token text in Isometric. Keeping this one way avoids two labels chasing each other. */
-export type IsoNames = { view: View; ground: (x: number, y: number) => number; boxes: readonly Box[] };
+export type IsoNames = { view: View; ground: (x: number, y: number) => number; boxes: readonly Box[]; /** The board's visible width in screen px (boardView.ts boardPxOf), which caps a pill's name. */ boardPx: number | null };
 export const IsoNamesContext = createContext<IsoNames | null>(null);
 
 export function tokenLayoutPills(pills: Readonly<Record<string, readonly PillSpec[]>>): PillSpec[] {
@@ -51,14 +51,14 @@ export function isoTokenBoxes(tokens: readonly ViewToken[], text: ReadonlyMap<st
 
 /** Candidates stay in world cells for the stand rule. Their costs use the upright pill's complete viewport-slide reach. */
 export function isoNamePill(candidates: readonly PillSpec[], layout: IsoNames, scale: number, allowed: (p: PillSpec) => boolean = () => true, others: readonly PillSpec[] = []): PillSpec {
-  const otherBoxes = others.map((p) => pillInkReach({ ...viewPill(p, layout.view, layout.ground), scale }));
+  const otherBoxes = others.map((p) => pillInkReach({ ...viewPill(p, layout.view, layout.ground), scale, boardPx: layout.boardPx }));
   let best = candidates[0]!;
   let tokenCost = Infinity;
   let otherCost = Infinity;
   const overlap = (box: Box, boxes: readonly Box[]) => boxes.reduce((sum, b) => sum + Math.max(0, Math.min(box.x1, b.x1) - Math.max(box.x0, b.x0)) * Math.max(0, Math.min(box.y1, b.y1) - Math.max(box.y0, b.y0)), 0);
   for (const candidate of candidates) {
     if (!allowed(candidate)) continue;
-    const box = pillInkReach({ ...viewPill(candidate, layout.view, layout.ground), scale });
+    const box = pillInkReach({ ...viewPill(candidate, layout.view, layout.ground), scale, boardPx: layout.boardPx });
     const token = overlap(box, layout.boxes);
     const other = overlap(box, otherBoxes);
     // Token text draws over these names. A trap name must not make an area
@@ -79,7 +79,7 @@ export function isoNamePill(candidates: readonly PillSpec[], layout: IsoNames, s
     const below = [...layout.boxes].sort((a, b) => a.y0 - b.y0);
     for (const candidate of candidates) {
       if (!candidate.above && !candidate.below) continue;
-      const box = pillInkReach({ ...viewPill(candidate, layout.view, layout.ground), scale });
+      const box = pillInkReach({ ...viewPill(candidate, layout.view, layout.ground), scale, boardPx: layout.boardPx });
       let shift = 0;
       for (const obstacle of candidate.above ? above : below) {
         if (box.x0 >= obstacle.x1 || box.x1 <= obstacle.x0) continue;
@@ -109,7 +109,7 @@ export function isoNamePill(candidates: readonly PillSpec[], layout: IsoNames, s
     let distance = Infinity;
     for (const candidate of candidates) {
       if (!candidate.above && !candidate.below) continue;
-      const box = pillInkReach({ ...viewPill(candidate, layout.view, layout.ground), scale });
+      const box = pillInkReach({ ...viewPill(candidate, layout.view, layout.ground), scale, boardPx: layout.boardPx });
       let shift = 0;
       for (let round = 0; round < obstacles.length + 1; round++) {
         const hit = obstacles.find((o) => overlap(box, [o]) > 0);

@@ -167,9 +167,9 @@ export type DrawSpace = Pick<IsoGround, "turn" | "ground"> | null;
  * clear part of the screen, slides back inside it as Pill.tsx draws it,
  * while a flat one keeps its point.
  */
-export function drawnBox(p: PillSpec, scale: number, iso: DrawSpace, upright: boolean, tight = false, view: Box | null = null): Box {
+export function drawnBox(p: PillSpec, scale: number, boardPx: number | null, iso: DrawSpace, upright: boolean, tight = false, view: Box | null = null): Box {
   // A pointed pill's reach spans every place it could slide to, about twice its width, which is the safe box beside a marker. `tight` is the body as drawn, which is what two pills cover of each other.
-  const box = (q: PillSpec, slid: Box | null) => (tight ? pillPlace({ ...q, scale }, slid).box : pillReach({ ...q, scale }));
+  const box = (q: PillSpec, slid: Box | null) => (tight ? pillPlace({ ...q, scale, boardPx }, slid).box : pillReach({ ...q, scale, boardPx }));
   if (!iso) return box(p, view);
   if (upright) {
     const v = viewPointOf(iso, p);
@@ -185,10 +185,10 @@ export function drawnBox(p: PillSpec, scale: number, iso: DrawSpace, upright: bo
 }
 
 /** Whether a pill's box, as it draws, meets any of the turn's markers (always upright). */
-export function meetsTurnMarker(pill: PillSpec, markers: readonly PillSpec[], scale: number, iso: DrawSpace, upright: boolean): boolean {
-  const mine = drawnBox(pill, scale, iso, upright);
+export function meetsTurnMarker(pill: PillSpec, markers: readonly PillSpec[], scale: number, boardPx: number | null, iso: DrawSpace, upright: boolean): boolean {
+  const mine = drawnBox(pill, scale, boardPx, iso, upright);
   return markers.some((m) => {
-    const b = drawnBox(m, scale, iso, true);
+    const b = drawnBox(m, scale, boardPx, iso, true);
     return Math.min(mine.x1, b.x1) > Math.max(mine.x0, b.x0) && Math.min(mine.y1, b.y1) > Math.max(mine.y0, b.y0);
   });
 }
@@ -208,10 +208,10 @@ export function meetsTurnMarker(pill: PillSpec, markers: readonly PillSpec[], sc
  * stands too where `upright` (the stand rule) or else lies flat, so two
  * pills apart on the map can cover each other on screen, and the reverse.
  */
-export function clearOfMarkers(pill: PillSpec, bottom: { x: number; y: number }, markers: readonly PillSpec[], scale: number, iso: DrawSpace = null, upright = true, squares: readonly Outline[] = []): PillSpec {
-  const meetsMarker = (p: PillSpec) => meetsTurnMarker(p, markers, scale, iso, upright);
+export function clearOfMarkers(pill: PillSpec, bottom: { x: number; y: number }, markers: readonly PillSpec[], scale: number, boardPx: number | null, iso: DrawSpace = null, upright = true, squares: readonly Outline[] = []): PillSpec {
+  const meetsMarker = (p: PillSpec) => meetsTurnMarker(p, markers, scale, boardPx, iso, upright);
   const onSquares = (p: PillSpec) => {
-    const box = drawnBox(p, scale, iso, upright, true);
+    const box = drawnBox(p, scale, boardPx, iso, upright, true);
     return squares.some((o) => boxCoversOutline(box, cornersOf(o), iso));
   };
   if (!meetsMarker(pill) && !onSquares(pill)) return pill;
@@ -397,6 +397,7 @@ export function placeEnds(
   ends: readonly EndPills[],
   markers: readonly PillSpec[],
   scale: number,
+  boardPx: number | null,
   iso: DrawSpace,
   stands: (p: PillSpec) => boolean,
   tokens: readonly TokenSpot[] = [],
@@ -413,13 +414,13 @@ export function placeEnds(
   type Slot = { end: number; chip: boolean; cands: Cand[]; spare: Cand[] };
   const slots: Slot[] = [];
   // The markers stay put, so a pill over one costs as a pill over a fixed pill does. A name is also kept off them outright, but a chip only pays.
-  const fixed: Box[] = markers.map((m) => drawnBox(m, scale, iso, true, true, view));
+  const fixed: Box[] = markers.map((m) => drawnBox(m, scale, boardPx, iso, true, true, view));
   // In Isometric the traps' badges stand as the markers do, and a pill over one hides it as one over a pill would.
   if (iso) fixed.push(...badges);
   const edges = ends.map((e) => {
     const { o, hole, first } = e;
     // Every stage decides alike, from the first place's stand, so the ground and the overlay publish the same pill.
-    return first ? clearOfMarkers(first, nameAnchor(o, hole ? "top" : "bottom"), markers, scale, iso, iso ? stands(first) : true, hole ? [] : traps) : null;
+    return first ? clearOfMarkers(first, nameAnchor(o, hole ? "top" : "bottom"), markers, scale, boardPx, iso, iso ? stands(first) : true, hole ? [] : traps) : null;
   });
   // Every pill stands in Top-down.
   const fits = (p: PillSpec) => iso === null || stands(p);
@@ -429,7 +430,7 @@ export function placeEnds(
     const lower = (e.lower === true || iso !== null) && !e.hole;
     if (!e.hole && !lower) {
       out.set(e.id, { pill: edge, chip: e.dropPill });
-      for (const p of [edge, e.dropPill]) if (p) fixed.push(drawnBox(p, scale, iso, fits(p), true, view));
+      for (const p of [edge, e.dropPill]) if (p) fixed.push(drawnBox(p, scale, boardPx, iso, fits(p), true, view));
       return;
     }
     out.set(e.id, { pill: edge, chip: e.dropPill });
@@ -451,19 +452,19 @@ export function placeEnds(
           });
           return [...ordered.map(({ c }) => at(c)), ...outward];
         });
-        const specs = around.filter((p) => fits(p) && (chip || !meetsTurnMarker(p, markers, scale, iso, true)));
+        const specs = around.filter((p) => fits(p) && (chip || !meetsTurnMarker(p, markers, scale, boardPx, iso, true)));
         // In Isometric the end's own edge is the last choice, and the only one where no corner serves. In Top-down it is the first, as a lone hole's name and chip hang from its edges' middles. A lower end's is always the first, so it moves only off a cost.
         if (edge && (!iso || lower)) specs.unshift(spec);
         else if (edge && (specs.length === 0 || stands(spec))) specs.push(spec);
         // A name with a value can also take two lines, the value under it: narrower, for a phone at fit, where two names side by side are wider than the screen. After every one-line choice, and charged (stackCharge), so it serves only where it covers fewer things.
-        if (pillGeometry({ ...spec, stacked: true, scale }).width < pillGeometry({ ...spec, scale }).width) {
-          specs.push(...specs.map((p) => ({ ...p, stacked: true })).filter((p) => fits(p) && !meetsTurnMarker(p, markers, scale, iso, true)));
+        if (pillGeometry({ ...spec, stacked: true, scale, boardPx }).width < pillGeometry({ ...spec, scale, boardPx }).width) {
+          specs.push(...specs.map((p) => ({ ...p, stacked: true })).filter((p) => fits(p) && !meetsTurnMarker(p, markers, scale, boardPx, iso, true)));
         }
         return specs.map((s2) => {
           const up = fits(s2);
-          const box = drawnBox(s2, scale, iso, up, true, view);
+          const box = drawnBox(s2, scale, boardPx, iso, up, true, view);
           // The pointer always meets the rim it points at, so only the body can hide the hole.
-          const tip = up ? pillGeometry({ ...s2, scale }).pointer / scale : 0;
+          const tip = up ? pillGeometry({ ...s2, scale, boardPx }).pointer / scale : 0;
           const body = s2.above ? { ...box, y1: box.y1 - tip } : { ...box, y0: box.y0 + tip };
           // A pill over its own hole hides the hole it names, so it costs more than one over another end's squares, but less than one over another pill (D-261122-112).
           return { spec: s2, box, solo: !lower && boxCoversOutline(body, corners, iso) ? covers(body, squares[i]!, PILL_ON_OWN) : 0 };

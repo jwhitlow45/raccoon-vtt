@@ -9,7 +9,7 @@ import { rectHexes } from "#shared/rules/traps.ts";
 import { cutName, MIN_CUT_LETTERS, type Box } from "../../lib/boardText.ts";
 import { measurePill } from "../../canvas/measureText.ts";
 import { hexOutline } from "../../lib/scene.ts";
-import { boardPillsSlot, usePublishPills, useRestView, type PillSpec } from "../../canvas/boardView.ts";
+import { boardPillsSlot, useBoardPx, usePublishPills, useRestView, type PillSpec } from "../../canvas/boardView.ts";
 import { MarkPill } from "../../canvas/IsoParts.tsx";
 import { drawsHere, viewPointOf } from "../../canvas/isoPlace.ts";
 import { markStands, pillStands } from "../../canvas/markStand.ts";
@@ -86,6 +86,8 @@ export const TrapLayer = memo(function TrapLayer(props: LayerProps) {
   const view = useRestView();
   const linkPills = useLinkPills();
   // Isometric places the names together, so none covers another's (isoTrapNames). Top-down's TrapNameLayer places each alone.
+  // Top-down's names keep off the other traps' badges. Isometric's keep off the badges as they stand (isoTrapNames).
+  const badges = useMemo(() => (iso ? NO_BADGES : trapBadgeBoxes(grid, props.scene.id, traps, chunks, props.scale, dm)), [iso, grid, props.scene.id, traps, chunks, props.scale, dm]);
   const standing = useMemo(
     () => (iso && names ? isoTrapNames(grid, props.scene.id, traps, chunks, props.scale, dm, frames, iso, view, names, linkPills) : null),
     [iso, names, grid, props.scene.id, traps, chunks, props.scale, dm, frames, view, linkPills],
@@ -93,7 +95,7 @@ export const TrapLayer = memo(function TrapLayer(props: LayerProps) {
   return (
     <Group listening={false}>
       {list.map((t) => (
-        <TrapMark key={t.id} trap={t} chunks={chunks} scale={props.scale} dm={dm} iso={iso} grid={grid} frames={frames} standing={standing ? (standing.get(t.id) ?? null) : undefined} />
+        <TrapMark key={t.id} trap={t} chunks={chunks} scale={props.scale} dm={dm} iso={iso} grid={grid} frames={frames} badges={badges} standing={standing ? (standing.get(t.id) ?? null) : undefined} />
       ))}
       {ground && open?.rig && settings ? <TrapHits trap={open} rig={open.rig} chunks={chunks} scene={props.scene} settings={settings} grid={grid} /> : null}
       {ground && dm && draft ? <Draft draft={draft} scale={props.scale} grid={grid} /> : null}
@@ -132,11 +134,13 @@ export const TrapNameLayer = memo(function TrapNameLayer(props: LayerProps) {
   const grid = useMemo(() => sceneGrid(props.scene), [props.scene.gridShape]);
   const frames = useMemo(() => linkFrames(grid, props.scene.id, links), [grid, props.scene.id, links]);
   const view = useRestView();
+  const boardPx = useBoardPx();
+  const badges = useMemo(() => trapBadgeBoxes(grid, props.scene.id, traps, chunks, props.scale, dm), [grid, props.scene.id, traps, chunks, props.scale, dm]);
   const list = useMemo(() => Object.values(traps).filter((t) => t.sceneId === props.scene.id), [traps, props.scene.id]);
   return (
     <Group listening={false}>
       {list.map((trap) => {
-        const name = trapNamePill(grid, trap, chunks, props.scale, dm, frames, view);
+        const name = trapNamePill(grid, trap, chunks, props.scale, boardPx, dm, frames, view, badges);
         if (!name) return null;
         return (
           <Group key={trap.id} opacity={dm && trap.state === "sprung" ? 0.8 : 1}>
@@ -169,31 +173,53 @@ function lookOf(trap: SeenTrap, dm: boolean): Look {
  * board draws them), the name leans away from it, else hangs under the
  * bottom edge, centered or leaning, and keeps the first spot that covers
  * no end. An end stays where it is whatever its pills do, so no layer
- * chases another. A wire or a door names it under its badge. Published to
+ * chases another. A wire or a door names it under its badge, or over it
+ * where that meets another trap's badge. A name keeps off the other traps'
+ * badges (`badges`) by its box as drawn at this interface size. Published to
  * the board's label pass (canvas/boardView.ts), which keeps token labels
  * off every place the view can slide it to (canvas/useBoardText.ts
  * pillObstacles).
  */
-export function trapNamePill(g: Grid, trap: Trap, chunks: Readonly<Record<string, BuildChunk>>, scale: number, dm: boolean, ends: readonly Outline[] = [], view: Box | null = null): PillSpec | null {
+export function trapNamePill(g: Grid, trap: Trap, chunks: Readonly<Record<string, BuildChunk>>, scale: number, boardPx: number | null, dm: boolean, ends: readonly Outline[] = [], view: Box | null = null, badges: ReadonlyMap<string, Box> = NO_BADGES): PillSpec | null {
   if (!trapNameShown(scale)) return null;
   const zone = trap.zone;
   const words = !dm && (trap as SeenTrap).disarmed ? "Disarmed" : undefined;
   const pill = { name: trap.name, value: words, size: "map" as const, small: true, maxLines: 1 as const };
+  // Judged where Pill.tsx slides it from the screen's edge (`view`, the camera at rest), since a name near the edge can slide onto a frame or a badge that its spot clears (FUUI-SOL-01). A badge stays 20 px at every interface size while a name grows, so only the box as drawn at this size tells whether they meet.
+  const meetsBadge = (drawn: Box) => [...badges].some(([id, b]) => id !== trap.id && boxesMeet(drawn, b));
+  const drawnBox = (p: PillSpec) => pillPlace({ ...p, scale, boardPx }, view).box;
   if ("cells" in zone) {
     const box = zoneBox(g, trap, chunks)!;
     const over: PillSpec = { ...pill, ...edgeAnchor(g, zone.cells, box, "top"), above: true };
-    if (ends.length === 0) return over;
+    if (ends.length === 0 && badges.size === 0) return over;
     const under: PillSpec = { ...pill, ...edgeAnchor(g, zone.cells, box, "bottom"), below: true };
     const spots = [over, under].flatMap((p) => [p, { ...p, side: "right" as const }, { ...p, side: "left" as const }]);
     const clear = (p: PillSpec) => {
-      // Judged where Pill.tsx slides it from the screen's edge (`view`, the camera at rest), since a name near the edge can slide onto a frame that its spot clears (FUUI-SOL-01).
-      const drawn = pillPlace({ ...p, scale }, view).box;
-      return ends.every((o) => !boxCoversOutline(drawn, cornersOf(o), null));
+      const drawn = drawnBox(p);
+      return ends.every((o) => !boxCoversOutline(drawn, cornersOf(o), null)) && !meetsBadge(drawn);
     };
     return spots.find(clear) ?? over;
   }
   const badge = "wire" in zone ? { x: (zone.wire.a[0] + zone.wire.b[0]) / 2, y: (zone.wire.a[1] + zone.wire.b[1]) / 2 } : findDoor(chunks, trap.sceneId, zone.door)?.mid;
-  return badge ? { ...pill, x: badge.x, y: badge.y, offsetPx: BADGE_PX / 2 + 2, below: true } : null;
+  if (!badge) return null;
+  const under: PillSpec = { ...pill, x: badge.x, y: badge.y, offsetPx: BADGE_PX / 2 + 2, below: true };
+  if (badges.size === 0) return under;
+  // Under its own badge first, then over it, each centered then leaning to a side, off every other trap's badge.
+  const spots = [under, { ...under, below: false, above: true }].flatMap((p) => [p, { ...p, side: "right" as const }, { ...p, side: "left" as const }]);
+  return spots.find((p) => !meetsBadge(drawnBox(p))) ?? under;
+}
+
+const NO_BADGES: ReadonlyMap<string, Box> = new Map();
+
+/** Each trap's badge of a scene as Top-down draws it, in cells, by trap id: what another trap's name keeps off. */
+export function trapBadgeBoxes(g: Grid, sceneId: string, traps: Readonly<Record<string, Trap>>, chunks: Readonly<Record<string, BuildChunk>>, scale: number, dm: boolean): ReadonlyMap<string, Box> {
+  const out = new Map<string, Box>();
+  for (const t of Object.values(traps)) {
+    if (t.sceneId !== sceneId) continue;
+    const at = trapBadgeAt(g, t, chunks, scale);
+    if (at) out.set(t.id, trapBadgeBox(at, scale, dm && t.found));
+  }
+  return out;
 }
 
 /**
@@ -204,11 +230,12 @@ export function trapNamePill(g: Grid, trap: Trap, chunks: Readonly<Record<string
  * nudged spot would let a link pill move token text that moves a trap name
  * that moves the link pill.
  */
-export function trapNameMarkers(g: Grid, sceneId: string, traps: Readonly<Record<string, Trap>>, chunks: Readonly<Record<string, BuildChunk>>, scale: number, dm: boolean, ends: readonly Outline[] = [], view: Box | null = null): PillSpec[] {
+export function trapNameMarkers(g: Grid, sceneId: string, traps: Readonly<Record<string, Trap>>, chunks: Readonly<Record<string, BuildChunk>>, scale: number, boardPx: number | null, dm: boolean, ends: readonly Outline[] = [], view: Box | null = null): PillSpec[] {
+  const badges = trapBadgeBoxes(g, sceneId, traps, chunks, scale, dm);
   return Object.values(traps)
     .filter((t) => t.sceneId === sceneId)
     .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
-    .flatMap((t) => trapNamePill(g, t, chunks, scale, dm, ends, view) ?? []);
+    .flatMap((t) => trapNamePill(g, t, chunks, scale, boardPx, dm, ends, view, badges) ?? []);
 }
 
 /**
@@ -217,7 +244,7 @@ export function trapNameMarkers(g: Grid, sceneId: string, traps: Readonly<Record
  * nudge, which keeps off token text that keeps off the link pills, can still move one (F11-6).
  */
 export function isoTrapNameMarkers(g: Grid, sceneId: string, traps: Readonly<Record<string, Trap>>, chunks: Readonly<Record<string, BuildChunk>>, scale: number, dm: boolean, ends: readonly Outline[], iso: IsoGround, view: Box | null): PillSpec[] {
-  const allowed = (p: PillSpec) => pillStands(iso.fog, { ...p, scale });
+  const allowed = (p: PillSpec) => pillStands(iso.fog, { ...p, scale, boardPx: iso.boardPx });
   return [...isoTrapNames(g, sceneId, traps, chunks, scale, dm, ends, iso, view).values()].flatMap((p) => (p && allowed(p) ? [p] : []));
 }
 
@@ -299,7 +326,7 @@ export function isoTrapNamePill(original: PillSpec, grid: Grid, trap: Trap, chun
   // fogged, keep it rather than choosing an unpermitted first candidate.
   const permitted = candidates.filter(allowed);
   const offFrames = (p: PillSpec) => {
-    const box = drawnBox(p, scale, space, true, true, view);
+    const box = drawnBox(p, scale, names.boardPx, space, true, true, view);
     return frames.every((o) => !boxCoversOutline(box, cornersOf(o), space));
   };
   // Tested on the pushed spots isoNamePill tries too, so a nudge never lands on a frame.
@@ -399,9 +426,9 @@ function trapBadgeAt(g: Grid, trap: Trap, chunks: Readonly<Record<string, BuildC
  * Top-down's spot under the fog. Names with no token text (the default
  * `names`) are the floor link layer's markers (isoTrapNameMarkers).
  */
-export function isoTrapNames(g: Grid, sceneId: string, traps: Readonly<Record<string, Trap>>, chunks: Readonly<Record<string, BuildChunk>>, scale: number, dm: boolean, frames: readonly Outline[], iso: IsoGround, view: Box | null, names: IsoNames = { view: isometric(iso.turn), ground: iso.ground, boxes: [] }, linkPills: readonly PillSpec[] = []): Map<string, PillSpec | null> {
+export function isoTrapNames(g: Grid, sceneId: string, traps: Readonly<Record<string, Trap>>, chunks: Readonly<Record<string, BuildChunk>>, scale: number, dm: boolean, frames: readonly Outline[], iso: IsoGround, view: Box | null, names: IsoNames = { view: isometric(iso.turn), ground: iso.ground, boxes: [], boardPx: iso.boardPx }, linkPills: readonly PillSpec[] = []): Map<string, PillSpec | null> {
   const out = new Map<string, PillSpec | null>();
-  const allowed = (p: PillSpec) => pillStands(iso.fog, { ...p, scale });
+  const allowed = (p: PillSpec) => pillStands(iso.fog, { ...p, scale, boardPx: iso.boardPx });
   const list = Object.values(traps)
     .filter((t) => t.sceneId === sceneId)
     .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
@@ -415,9 +442,9 @@ export function isoTrapNames(g: Grid, sceneId: string, traps: Readonly<Record<st
   // A creature's ring draws its stroke half outside the ellipse its box holds, so a name kept off the box by less still touches it.
   const pad = (boardSizes(scale).ringPx / 2 + 1) / scale;
   const tokens = names.boxes.map((b) => ({ x0: b.x0 - pad, y0: b.y0 - pad, x1: b.x1 + pad, y1: b.y1 + pad }));
-  const placed: Box[] = linkPills.map((p) => drawnBox(p, scale, iso, allowed(p), true, view));
+  const placed: Box[] = linkPills.map((p) => drawnBox(p, scale, iso.boardPx, iso, allowed(p), true, view));
   list.forEach((t, i) => {
-    const original = trapNamePill(g, t, chunks, scale, dm, frames);
+    const original = trapNamePill(g, t, chunks, scale, iso.boardPx, dm, frames);
     if (!original) return;
     if (!allowed(original)) {
       out.set(t.id, original);
@@ -427,10 +454,10 @@ export function isoTrapNames(g: Grid, sceneId: string, traps: Readonly<Record<st
     const others = badges.flatMap((b, j) => (b && j !== i ? [b] : []));
     const clear = (p: PillSpec, creatures: readonly Box[]) => {
       if (!allowed(p)) return false;
-      const box = drawnBox(p, scale, iso, true, true, view);
+      const box = drawnBox(p, scale, iso.boardPx, iso, true, true, view);
       return shapes.every((s) => !boxesMeet(box, s.box) || !boxCoversOutline(box, s.corners, iso)) && others.every((m) => !boxesMeet(box, m)) && creatures.every((m) => !boxesMeet(box, m)) && placed.every((b) => !boxesMeet(box, b));
     };
-    const forms = nameForms(original, scale).map((form) => {
+    const forms = nameForms(original, scale, iso.boardPx).map((form) => {
       const spots = isoNameSpots(form, g, t, chunks);
       const all = spots ? [...spots.candidates, ...spots.candidates.flatMap(leaning), ...spots.within.flatMap((p) => [p, ...leaning(p)])] : [];
       return [isoTrapNamePill(form, g, t, chunks, names, scale, allowed, frames, iso, view), ...all];
@@ -445,7 +472,7 @@ export function isoTrapNames(g: Grid, sceneId: string, traps: Readonly<Record<st
       if (name) break;
     }
     out.set(t.id, name);
-    if (name) placed.push(drawnBox(name, scale, iso, true, true, view));
+    if (name) placed.push(drawnBox(name, scale, iso.boardPx, iso, true, true, view));
   });
   return out;
 }
@@ -469,10 +496,10 @@ function boxesMeet(a: Box, b: Box): boolean {
 }
 
 /** A trap's name whole, then cut shorter and shorter, each once, down to its least cut. */
-function nameForms(p: PillSpec, scale: number): PillSpec[] {
+function nameForms(p: PillSpec, scale: number, boardPx: number | null): PillSpec[] {
   const name = p.name?.trim();
   if (!name) return [p];
-  const px = pillGeometry({ ...p, scale }).fontSize;
+  const px = pillGeometry({ ...p, scale, boardPx }).fontSize;
   const measure = (text: string, at: number) => measurePill(text, at, theme.font.body);
   const whole = measure(name, px);
   const least = measure(`${[...name].slice(0, MIN_CUT_LETTERS).join("")}…`, px);
@@ -484,18 +511,19 @@ const NO_PILLS: readonly PillSpec[] = [];
 
 /** Whether a trap's mark draws its own name: only an isometric tree's does, where the name stands by the stand rule. Top-down, TrapNameLayer draws it. */
 export function nameStands(name: PillSpec, iso: IsoGround | null, scale: number): boolean {
-  return iso !== null && drawsHere(iso, pillStands(iso.fog, { ...name, scale }));
+  return iso !== null && drawsHere(iso, pillStands(iso.fog, { ...name, scale, boardPx: iso.boardPx }));
 }
 
 /** `standing` is the trap's name as the layer places Isometric's together, null where it hides, and undefined where they are not placed so. */
-const TrapMark = memo(function TrapMark(props: { trap: Trap; chunks: Readonly<Record<string, BuildChunk>>; scale: number; dm: boolean; iso: IsoGround | null; grid: Grid; frames: readonly Outline[]; standing: PillSpec | null | undefined }) {
+const TrapMark = memo(function TrapMark(props: { trap: Trap; chunks: Readonly<Record<string, BuildChunk>>; scale: number; dm: boolean; iso: IsoGround | null; grid: Grid; frames: readonly Outline[]; badges: ReadonlyMap<string, Box>; standing: PillSpec | null | undefined }) {
   const { trap, scale, dm, grid } = props;
   const seen = trap as SeenTrap;
   const look = lookOf(seen, dm);
   const zone = trap.zone;
   const view = useRestView();
+  const boardPx = useBoardPx();
   // Top-down's pick is judged in cells, and the rest view is in view units in Isometric, where isoTrapNames reads it by what it draws.
-  const original = trapNamePill(grid, trap, props.chunks, scale, dm, props.frames, props.iso ? null : view);
+  const original = trapNamePill(grid, trap, props.chunks, scale, boardPx, dm, props.frames, props.iso ? null : view, props.badges);
   const name = props.standing === undefined ? original : props.standing;
   const nameKey = name ? JSON.stringify(name) : "";
   // Keyed on what the name says and where, so a pinch that keeps it shown publishes nothing new.

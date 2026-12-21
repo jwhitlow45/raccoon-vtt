@@ -2,7 +2,7 @@ import { memo, useMemo } from "react";
 import { Circle, Ellipse, Group, Line } from "react-konva";
 import { footprintRect } from "#shared/rules/footprint.ts";
 import { halvedAt, speedAreas } from "#shared/rules/walkWorld.ts";
-import { usePublishPills } from "../../canvas/boardView.ts";
+import { useBoardPx, usePublishPills } from "../../canvas/boardView.ts";
 import { MarkPill } from "../../canvas/IsoParts.tsx";
 import { useIsoGround, useTreeShownView } from "../../canvas/relief/context.ts";
 import { measureLabel } from "../../canvas/measureText.ts";
@@ -94,11 +94,12 @@ export const TurnStartLayer = memo(function TurnStartLayer(props: LayerProps) {
     return halvedAt(speedAreas(s.floorView, token, { role }), token) !== null;
   });
   const scale = props.scale;
+  const boardPx = useBoardPx();
   const marker = useMemo(() => {
     if (!trail || !token) return null;
     const moved = movementText(trail.movedFt, speedsLeft(halved ? halvedSpeeds(speeds) : speeds, token.elevation, trail.usedFt), trail.usedFt);
-    return markerPlace({ from: trail.from, token, value: second ? `${moved}\n${second}` : moved, scale, grid, labels });
-  }, [trail, token, speeds, halved, scale, second, grid, labels]);
+    return markerPlace({ from: trail.from, token, value: second ? `${moved}\n${second}` : moved, scale, boardPx, grid, labels });
+  }, [trail, token, speeds, halved, scale, boardPx, second, grid, labels]);
   // Token labels keep off the marker (useBoardText.ts).
   const spec = marker ? { x: marker.x, y: marker.y, value: marker.value, size: "screen" as const, small: true, below: marker.below, above: !marker.below } : null;
   const specKey = spec ? JSON.stringify(spec) : "";
@@ -125,15 +126,15 @@ export const TurnStartLayer = memo(function TurnStartLayer(props: LayerProps) {
  * the token alone, never from where its label went, since the label keeps
  * off the marker (useBoardText.ts).
  */
-function markerPlace(input: { from: { x: number; y: number; w: number; h: number }; token: MovingToken & { name: string; number?: number }; value: string; scale: number; grid: Grid; labels: Labels }) {
-  const { from, token, value, scale } = input;
+function markerPlace(input: { from: { x: number; y: number; w: number; h: number }; token: MovingToken & { name: string; number?: number }; value: string; scale: number; boardPx: number | null; grid: Grid; labels: Labels }) {
+  const { from, token, value, scale, boardPx } = input;
   const fp = footprintRect(input.grid, token);
   const sizes = boardSizes(scale);
   const nameHalf = Math.min(measureLabel(displayName(token, input.labels), sizes.namePx) / 2 + 4, 120) / scale;
   const cx = fp.x + fp.w / 2;
   const band: Box = { x0: Math.min(fp.x, cx - nameHalf), y0: fp.y, x1: Math.max(fp.x + fp.w, cx + nameHalf), y1: fp.y + fp.h + (3 * sizes.namePx * 1.2 + 12) / scale };
   const at = (below: boolean) => {
-    const place = pillPlace({ x: from.x + from.w / 2, y: below ? from.y + from.h : from.y, scale, value, size: "screen", small: true, below, above: !below }, null);
+    const place = pillPlace({ x: from.x + from.w / 2, y: below ? from.y + from.h : from.y, scale, boardPx, value, size: "screen", small: true, below, above: !below }, null);
     return { ...place, below, value };
   };
   const under = at(true);

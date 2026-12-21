@@ -52,17 +52,17 @@ function round(turn: Turn, seed: { trapX: number; trapY: number; textX: number; 
   const view = isometric(turn);
   const ground = () => 0;
   const trap = makeTrap("t", { zone: { cells: [{ x: seed.trapX, y: seed.trapY, w: 2, h: 1 }] } });
-  const original = trapNamePill(SQUARES, trap, {}, SCALE, true, FRAMES)!;
+  const original = trapNamePill(SQUARES, trap, {}, SCALE, null, true, FRAMES)!;
   // Token text starts where its creature puts it and steps over any link pill it meets, as the label layout does.
   const base: Box = { x0: seed.textX, y0: seed.textY, x1: seed.textX + 2.4, y1: seed.textY + 0.5 };
-  const pills = linkPills.map((p) => pillInkReach({ ...viewPill(p, view, ground), scale: SCALE }));
+  const pills = linkPills.map((p) => pillInkReach({ ...viewPill(p, view, ground), scale: SCALE, boardPx: null }));
   const hit = pills.some((b) => meet(b, base));
   const text: Box = hit ? { ...base, y0: base.y0 - 1.2, y1: base.y1 - 1.2 } : base;
-  const nudged = isoTrapNamePill(original, SQUARES, trap, {}, { view, ground, boxes: [text] }, SCALE, () => true, FRAMES);
+  const nudged = isoTrapNamePill(original, SQUARES, trap, {}, { view, ground, boxes: [text], boardPx: null }, SCALE, () => true, FRAMES);
   // What the link layer reads (isoTrapNameMarkers): the pick with no token text to keep off.
-  const iso: IsoGround = { turn, ground, fog: new FogView(null, "s1", { w: 30, h: 20 }), heights: false, uprightLabels: new Set(), place: "upright" };
+  const iso: IsoGround = { turn, ground, fog: new FogView(null, "s1", { w: 30, h: 20 }), heights: false, boardPx: null, uprightLabels: new Set(), place: "upright" };
   const markers = read === "fixed" ? isoTrapNameMarkers(SQUARES, "s1", { t: trap }, {}, SCALE, true, FRAMES, iso, REST_VIEW) : [nudged];
-  const placed = placeEnds([hole()], markers, SCALE, { turn, ground }, () => true);
+  const placed = placeEnds([hole()], markers, SCALE, null, { turn, ground }, () => true);
   return [placed.get("h")!.pill!, placed.get("h")!.chip!];
 }
 

@@ -50,7 +50,7 @@ function standeesOf(tokens: readonly ViewToken[], turn: Turn) {
 
 function layout(tokens: readonly ViewToken[], place?: (t: ViewToken) => { x: number; y: number; ring?: Box }) {
   return layoutBoardText(
-    { tokens, scale: SCALE, characters: undefined, role: "dm", ownsToken: () => true, activeTokenId: null, selectedId: null, pills: [], mapLabels: [], lockShown: () => false, fontEpoch: 0, ...(place ? { place } : {}) },
+    { tokens, scale: SCALE, characters: undefined, role: "dm", ownsToken: () => true, activeTokenId: null, selectedId: null, pills: [], mapLabels: [], lockShown: () => false, fontEpoch: 0, ...(place ? { place } : {}), boardPx: null },
     undefined,
   ).out;
 }
@@ -191,14 +191,14 @@ test("ISO34-LABELS: area and trap names avoid the raised token's actual label at
       const original = { ...point, name, size: "map" as const, small: true, above: true };
       const clearPoint = toWorld(view, toView({ kind: "topDown" }, { x: (ink.x0 + ink.x1) / 2, y: ink.y1 + 2 }));
       const clear = { ...original, ...clearPoint };
-      assert.ok(topDownBoxes([t], SCALE, measureLabel, new Map()).every((b) => !overlaps(b, pillReach({ ...original, scale: SCALE }))), "Top-down's token boxes miss the raised name collision");
-      assert.ok(overlaps(pillReach({ ...viewPill(original, view, () => 0), scale: SCALE }), ink));
-      const chosen = isoNamePill([original, clear], { view, ground: () => 0, boxes }, SCALE);
+      assert.ok(topDownBoxes([t], SCALE, measureLabel, new Map()).every((b) => !overlaps(b, pillReach({ ...original, scale: SCALE, boardPx: null }))), "Top-down's token boxes miss the raised name collision");
+      assert.ok(overlaps(pillReach({ ...viewPill(original, view, () => 0), scale: SCALE, boardPx: null }), ink));
+      const chosen = isoNamePill([original, clear], { view, ground: () => 0, boxes, boardPx: null }, SCALE);
       for (const viewport of [null, { x0: ink.x0, x1: ink.x0 + 5, y0: ink.y0 - 4, y1: ink.y1 + 4 }, { x0: ink.x1 - 5, x1: ink.x1, y0: ink.y0 - 4, y1: ink.y1 + 4 }]) {
-        const box = pillPlace({ ...viewPill(chosen, view, () => 0), scale: SCALE }, viewport).box;
+        const box = pillPlace({ ...viewPill(chosen, view, () => 0), scale: SCALE, boardPx: null }, viewport).box;
         assert.ok(boxes.every((b) => !overlaps(box, b)), `turn ${turn} ${name}: the placed pill overlaps actual token text`);
       }
-      assert.equal(isoNamePill([original, clear], { view, ground: () => 0, boxes }, SCALE, () => false), original, "with no allowed standing candidate, retain the original flat pill");
+      assert.equal(isoNamePill([original, clear], { view, ground: () => 0, boxes, boardPx: null }, SCALE, () => false), original, "with no allowed standing candidate, retain the original flat pill");
     }
   }
 });
@@ -213,15 +213,15 @@ test("ISO34-LABELS: a centered pill must also clear the token label after slidin
   const anchor = toWorld(view, toView({ kind: "topDown" }, { x: 0, y: 0 }));
   const original = { ...anchor, name: "Long name", size: "map" as const, above: true, small: true };
   const projected = viewPill(original, view, () => 0);
-  const centered = pillPlace({ ...projected, scale: SCALE }, null).box;
-  const reach = pillReach({ ...projected, scale: SCALE });
+  const centered = pillPlace({ ...projected, scale: SCALE, boardPx: null }, null).box;
+  const reach = pillReach({ ...projected, scale: SCALE, boardPx: null });
   const obstacle = { x0: centered.x1 + 0.02, x1: reach.x1, y0: centered.y0, y1: centered.y1 };
   const edge = { x0: 0, x1: 5, y0: -5, y1: 5 };
   assert.ok(!overlaps(centered, obstacle));
-  assert.ok(overlaps(pillPlace({ ...projected, scale: SCALE }, edge).box, obstacle));
+  assert.ok(overlaps(pillPlace({ ...projected, scale: SCALE, boardPx: null }, edge).box, obstacle));
   const far = toWorld(view, toView({ kind: "topDown" }, { x: 0, y: 2 }));
-  const chosen = isoNamePill([original, { ...original, ...far }], { view, ground: () => 0, boxes: [obstacle] }, SCALE);
-  assert.ok(!overlaps(pillPlace({ ...viewPill(chosen, view, () => 0), scale: SCALE }, edge).box, obstacle));
+  const chosen = isoNamePill([original, { ...original, ...far }], { view, ground: () => 0, boxes: [obstacle], boardPx: null }, SCALE);
+  assert.ok(!overlaps(pillPlace({ ...viewPill(chosen, view, () => 0), scale: SCALE, boardPx: null }, edge).box, obstacle));
 });
 
 
@@ -234,7 +234,7 @@ test("ISO34-LABELS: real area and trap candidates clear the raised name's halo b
     const view = isometric(turn);
     const ground = (x: number, y: number) => x >= 8 && x < 12 && y >= 4 && y < 8 ? 2 : 0;
     const place = (t: ViewToken) => decorPlace(view, SQUARES, t, standeeShape(turn, { x: t.x, y: t.y, w: t.size === "large" ? 2 : 1, h: t.size === "large" ? 2 : 1 }, t.elevation / 5, ground(t.x, t.y), scale, 900));
-    const laid = layoutBoardText({ tokens, scale, characters: undefined, role: "dm", ownsToken: () => true, activeTokenId: null, selectedId: null, pills: [], mapLabels: [], lockShown: () => false, fontEpoch: 0, place }, kept);
+    const laid = layoutBoardText({ tokens, scale, characters: undefined, role: "dm", ownsToken: () => true, activeTokenId: null, selectedId: null, pills: [], mapLabels: [], lockShown: () => false, fontEpoch: 0, place, boardPx: null }, kept);
     kept = laid.placed;
     const text = laid.out;
     const label = text.get(raised.id)!.label!;
@@ -249,28 +249,28 @@ test("ISO34-LABELS: real area and trap candidates clear the raised name's halo b
     const x = Math.round(point.x);
     const y = Math.round(point.y);
     const trap = makeTrap("wire", { name: "Wire trap", zone: { wire: { a: [x - 1, y], b: [x + 1, y] } } });
-    const originalTrap = trapNamePill(SQUARES, trap, {}, scale, true)!;
-    const chosenTrap = isoTrapNamePill(originalTrap, SQUARES, trap, {}, names, scale, () => true);
+    const originalTrap = trapNamePill(SQUARES, trap, {}, scale, null, true)!;
+    const chosenTrap = isoTrapNamePill(originalTrap, SQUARES, trap, {}, { ...names, boardPx: null }, scale, () => true);
     if (turn === 3) {
       // Match the captured browser rectangles before checking the new placement.
       const captured = { x: 780.5640951736806, y: 297.72020664195173, width: 45.979736328125, height: 15 };
       assert.ok(Math.abs((ink.x1 - ink.x0) * scale - captured.width) < 1e-9);
       assert.ok(Math.abs((ink.y1 - ink.y0) * scale - captured.height) < 1e-9);
       const camera = { x: captured.x - ink.x0 * scale, y: captured.y - ink.y0 * scale };
-      const old = pillPlace({ ...viewPill({ ...originalTrap, x: x - 1, above: true, below: false }, view, ground), scale }, null).box;
+      const old = pillPlace({ ...viewPill({ ...originalTrap, x: x - 1, above: true, below: false }, view, ground), scale, boardPx: null }, null).box;
       const drawn = { x: old.x0 * scale + camera.x - 0.75, y: old.y0 * scale + camera.y - 0.75, width: (old.x1 - old.x0) * scale + 1.5, height: (old.y1 - old.y0) * scale + 1.5 };
       const wanted = { x: 743.5516516239726, y: 299.3814575050762, width: 63.43608093261719, height: 29.3 };
       for (const key of ["x", "y", "width", "height"] as const) assert.ok(Math.abs(drawn[key] - wanted[key]) < 1e-9, `captured trap ${key}: ${drawn[key]}`);
     }
-    const chosen = areaNamePill(original, { kind: "circle", x: point.x, y: point.y + 1, r: 1 }, names, scale, () => true, [chosenTrap]);
+    const chosen = areaNamePill(original, { kind: "circle", x: point.x, y: point.y + 1, r: 1 }, { ...names, boardPx: null }, scale, () => true, [chosenTrap]);
     for (const placed of [chosen, chosenTrap]) {
-      const box = pillPlace({ ...viewPill(placed, view, ground), scale }, null).box;
+      const box = pillPlace({ ...viewPill(placed, view, ground), scale, boardPx: null }, null).box;
       const gap = Math.max(box.x0 - ink.x1, ink.x0 - box.x1, box.y0 - ink.y1, ink.y0 - box.y1) * scale - 0.75;
       // Match the browser assertion's 1 px antialiasing allowance at every turn.
       assert.ok(gap >= -1, `turn ${turn}: ${placed.name} overlaps the raised name by ${-gap} px: ${JSON.stringify({ box, ink, chosen: placed })}`);
     }
-    const a = pillInkReach({ ...viewPill(chosen, view, ground), scale });
-    const t = pillInkReach({ ...viewPill(chosenTrap, view, ground), scale });
+    const a = pillInkReach({ ...viewPill(chosen, view, ground), scale, boardPx: null });
+    const t = pillInkReach({ ...viewPill(chosenTrap, view, ground), scale, boardPx: null });
     assert.ok(!overlaps(a, t), `turn ${turn}: Area name and Wire trap overlap: ${JSON.stringify({ a, t, chosen, chosenTrap })}`);
   }
 });
@@ -280,11 +280,11 @@ test("ISO34-LABELS: the area candidate's outline counts even when its fill clear
   const view = isometric(0);
   const point = toWorld(view, toView({ kind: "topDown" }, { x: 0, y: 0 }));
   const original = { ...point, name: "Area name", size: "map" as const, small: true, above: true };
-  const reach = pillReach({ ...viewPill(original, view, () => 0), scale: SCALE });
+  const reach = pillReach({ ...viewPill(original, view, () => 0), scale: SCALE, boardPx: null });
   const ink = { x0: reach.x1 + 0.25 / SCALE, x1: reach.x1 + 1 / SCALE, y0: reach.y0, y1: reach.y1 };
   const far = { ...original, ...toWorld(view, toView({ kind: "topDown" }, { x: 0, y: 2 })) };
   assert.ok(!overlaps(reach, ink), "the unstroked box misses the collision");
-  assert.equal(isoNamePill([original, far], { view, ground: () => 0, boxes: [ink] }, SCALE), far);
+  assert.equal(isoNamePill([original, far], { view, ground: () => 0, boxes: [ink], boardPx: null }, SCALE), far);
 });
 
 
@@ -294,20 +294,20 @@ test("ISO34-LABELS: crowded names move past successive token boxes only where th
   const point = toWorld(view, toView({ kind: "topDown" }, { x: 0, y: 0 }));
   for (const above of [false, true]) {
     const original = { ...point, name: "Wire trap", size: "map" as const, small: true, above, below: !above, offsetPx: 12 };
-    const first = pillInkReach({ ...viewPill(original, view, () => 0), scale });
+    const first = pillInkReach({ ...viewPill(original, view, () => 0), scale, boardPx: null });
     const near = above ? { ...first, y0: first.y1 - 0.25, y1: first.y1 - 0.1 } : { ...first, y0: first.y0 + 0.1, y1: first.y0 + 0.25 };
     // Clear initially, this box blocks the first move. It comes first in
     // the input to catch a search that never revisits a passed obstacle.
     const next = above ? { ...first, y0: first.y0 - 0.2, y1: first.y0 - 0.1 } : { ...first, y0: first.y1 + 0.1, y1: first.y1 + 0.2 };
     const names = { view, ground: () => 0, boxes: [next, near] };
-    const pushed = isoNamePill([original], names, scale);
+    const pushed = isoNamePill([original], { ...names, boardPx: null }, scale);
     assert.ok(pushed.offsetPx! > original.offsetPx);
     assert.deepEqual({ x: pushed.x, y: pushed.y }, point, "the pointer keeps its shape anchor");
-    const box = pillInkReach({ ...viewPill(pushed, view, () => 0), scale });
+    const box = pillInkReach({ ...viewPill(pushed, view, () => 0), scale, boardPx: null });
     assert.ok(names.boxes.every((b) => !overlaps(box, b)), "the whole outlined pill clears both obstacles");
-    assert.equal(isoNamePill([original], names, scale, (p) => p.offsetPx === original.offsetPx), original, "no pushing the name onto fogged ground");
+    assert.equal(isoNamePill([original], { ...names, boardPx: null }, scale, (p) => p.offsetPx === original.offsetPx), original, "no pushing the name onto fogged ground");
     const far = above ? { ...first, y0: first.y0 - 3 } : { ...first, y1: first.y1 + 3 };
-    assert.equal(isoNamePill([original], { ...names, boxes: [far] }, scale), original, "a name cannot move more than two extra view units from its shape");
+    assert.equal(isoNamePill([original], { ...names, boxes: [far], boardPx: null }, scale), original, "a name cannot move more than two extra view units from its shape");
   }
 });
 
@@ -323,7 +323,7 @@ describe("a nudged token's decor and text lay out where it is drawn (docs/design
 
   test("Top-down lays a nudged token's text out at its drawn spot", () => {
     const laid = layoutBoardText(
-      { tokens: [nudged], scale: SCALE, characters: undefined, role: "dm", ownsToken: () => true, activeTokenId: null, selectedId: null, pills: [], mapLabels: [], lockShown: () => false, fontEpoch: 0 },
+      { tokens: [nudged], scale: SCALE, characters: undefined, role: "dm", ownsToken: () => true, activeTokenId: null, selectedId: null, pills: [], mapLabels: [], lockShown: () => false, fontEpoch: 0, boardPx: null },
       undefined,
     );
     assert.equal(laid.meta.get("n")!.ox, 3.25 * SCALE);

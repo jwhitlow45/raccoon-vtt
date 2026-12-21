@@ -110,6 +110,7 @@ describe("the stand rule for the board's marks", () => {
         const scale = 8 + random() * 80;
         const pointed = random();
         const spec: Omit<PillProps, "color"> = {
+          boardPx: null,
           x: random() * scene.bounds.w,
           y: random() * scene.bounds.h,
           scale,
@@ -269,21 +270,21 @@ describe("the stand rule for the board's marks", () => {
     const scale = 40;
     const name = { scale, name: "Spike Growth", size: "map" as const, small: true, above: true };
     // Slid so its box ends half a pixel short of column 10: the box clears, the outline's outer half does not.
-    const reach = pillReach({ ...name, x: 5, y: 5 });
+    const reach = pillReach({ ...name, x: 5, y: 5, boardPx: null });
     const x = 5 + (10 - 0.5 / scale - reach.x1);
-    assert.ok(pillReach({ ...name, x, y: 5 }).x1 < 10);
-    assert.equal(pillStands(fog, { ...name, x, y: 5 }), false);
-    assert.equal(pillStands(fog, { ...name, x: x - 2 / scale, y: 5 }), true);
+    assert.ok(pillReach({ ...name, x, y: 5, boardPx: null }).x1 < 10);
+    assert.equal(pillStands(fog, { ...name, x, y: 5, boardPx: null }), false);
+    assert.equal(pillStands(fog, { ...name, x: x - 2 / scale, y: 5, boardPx: null }), true);
     const ghost = { size: "medium" as const, w: 1, h: 1 };
-    const tag = pillReach(dragTagPill(ghost, { x: 5, y: 5 }, "Pat", scale));
+    const tag = pillReach({ ...dragTagPill(ghost, { x: 5, y: 5 }, "Pat", scale), boardPx: null });
     const gx = 5 + (10 - 0.5 / scale - tag.x1);
-    assert.equal(ghostTagStands(fog, ghost, { x: gx, y: 5 }, "Pat", scale), false);
-    assert.equal(ghostTagStands(fog, ghost, { x: gx - 2 / scale, y: 5 }, "Pat", scale), true);
+    assert.equal(ghostTagStands(fog, ghost, { x: gx, y: 5 }, "Pat", scale, null), false);
+    assert.equal(ghostTagStands(fog, ghost, { x: gx - 2 / scale, y: 5 }, "Pat", scale, null), true);
   });
 
   test("the DM, or a scene without fog, sees every mark whole", () => {
     const all = new FogView(null, "s1", { w: 16, h: 16 });
-    assert.equal(pillStands(all, { x: 3, y: 3, scale: 40, name: "Pit", size: "map", small: true, above: true }), true);
+    assert.equal(pillStands(all, { x: 3, y: 3, scale: 40, name: "Pit", size: "map", small: true, above: true, boardPx: null }), true);
     assert.deepEqual(tetherShows(all, { x: 1, y: 1 }, { x: 9, y: 4 }, 0.2), { whole: true });
     assert.equal(auraClip(all, { x0: 0, y0: 0, x1: 20, y1: 20 }), null);
   });

@@ -27,13 +27,13 @@ const ground = () => 0;
 for (const turn of [0, 1, 2, 3] as const) {
   for (const kind of ["wire", "L zone"] as const) test(`FU40B-SOL-02: a crowded ${kind} name keeps its anchor on the trap at turn ${turn}`, () => {
     const trap = makeTrap("trap", { zone: kind === "wire" ? { wire: { a: [0, 0], b: [20, 20] } } : { cells: [{ x: 0, y: 0, w: 1, h: 10 }, { x: 1, y: 9, w: 9, h: 1 }] } });
-    const original = trapNamePill(SQUARES, trap, {}, scale, true)!;
+    const original = trapNamePill(SQUARES, trap, {}, scale, null, true)!;
     const view = isometric(turn);
-    const occupied = pillInkReach({ ...viewPill(original, view, ground), scale });
-    const chosen = isoTrapNamePill(original, SQUARES, trap, {}, { view, ground, boxes: [occupied] }, scale, () => true);
+    const occupied = pillInkReach({ ...viewPill(original, view, ground), scale, boardPx: null });
+    const chosen = isoTrapNamePill(original, SQUARES, trap, {}, { view, ground, boxes: [occupied], boardPx: null }, scale, () => true);
     assert.notDeepEqual(chosen, original, "the original name must be obstructed so a fallback is exercised");
     const candidates: PillSpec[] = [];
-    isoTrapNamePill(original, SQUARES, trap, {}, { view, ground, boxes: [] }, scale, (p) => { candidates.push(p); return false; });
+    isoTrapNamePill(original, SQUARES, trap, {}, { view, ground, boxes: [], boardPx: null }, scale, (p) => { candidates.push(p); return false; });
     assert.ok(candidates.length >= 10, "both sides of the shape must offer alternative anchors");
     for (const anchor of [...candidates, chosen]) if (kind === "wire") {
       assert.ok(Math.abs(anchor.x - anchor.y) < 1e-9, `the diagonal wire cannot be named from (${anchor.x},${anchor.y}), ${Math.abs(anchor.x - anchor.y) / Math.sqrt(2)} cells off it`);
@@ -44,7 +44,7 @@ for (const turn of [0, 1, 2, 3] as const) {
       assert.ok(onTop || onBottom, `(${anchor.x},${anchor.y}) must lie on the L's occupied top or bottom edge`);
     }
     const projected = viewPill(chosen, view, ground);
-    const placed = pillPlace({ ...projected, scale }, null);
+    const placed = pillPlace({ ...projected, scale, boardPx: null }, null);
     assert.equal(placed.x, projected.x, "the name stays centered above or below its actual anchor in view space");
     const offset = (chosen.offsetPx ?? 0) / scale;
     assert.ok(Math.abs(placed.y - projected.y - (chosen.above ? -offset : offset)) < 1e-9);
@@ -56,9 +56,9 @@ for (const orient of ["rows", "columns"] as const) for (const turn of [0, 1, 2, 
     const grid: HexGrid = { shape: "hex", orient };
     const cells = [{ x: 0, y: 0, w: 1, h: 5 }, { x: 1, y: 4, w: 4, h: 1 }];
     const trap = makeTrap("hex trap", { zone: { cells } });
-    const original = trapNamePill(grid, trap, {}, scale, true)!;
+    const original = trapNamePill(grid, trap, {}, scale, null, true)!;
     const candidates: PillSpec[] = [];
-    isoTrapNamePill(original, grid, trap, {}, { view: isometric(turn), ground, boxes: [] }, scale, (p) => { candidates.push(p); return false; });
+    isoTrapNamePill(original, grid, trap, {}, { view: isometric(turn), ground, boxes: [], boardPx: null }, scale, (p) => { candidates.push(p); return false; });
     const edges = rectHexes(cells).flatMap((h) => {
       const outline = hexOutline(grid, [h]);
       const points = outline.flatMap((x, i) => i % 2 ? [] : [{ x, y: outline[i + 1]! }]);
@@ -72,9 +72,9 @@ for (const orient of ["rows", "columns"] as const) for (const turn of [0, 1, 2, 
 for (const turn of [0, 1, 2, 3] as const) test(`FU40B-SOL-02: diagonal door candidates also remain on their segment at turn ${turn}`, () => {
   const chunks: Record<string, BuildChunk> = { "s1:0,0": { sceneId: "s1", cx: 0, cy: 0, rev: 0, cells: {}, edges: {}, walls: [{ id: "door", a: [0, 0], b: [2, 2], f: { kind: "door", state: "closed", secret: false, discovered: false } }] } };
   const trap = makeTrap("door trap", { zone: { door: { cx: 0, cy: 0, id: "door" } } });
-  const original = trapNamePill(SQUARES, trap, chunks, scale, true)!;
+  const original = trapNamePill(SQUARES, trap, chunks, scale, null, true)!;
   const candidates: PillSpec[] = [];
-  isoTrapNamePill(original, SQUARES, trap, chunks, { view: isometric(turn), ground, boxes: [] }, scale, (p) => { candidates.push(p); return false; });
+  isoTrapNamePill(original, SQUARES, trap, chunks, { view: isometric(turn), ground, boxes: [], boardPx: null }, scale, (p) => { candidates.push(p); return false; });
   assert.equal(candidates.length, 11);
   for (const p of candidates) assert.ok(segmentDistance(p, { x: 0, y: 0 }, { x: 2, y: 2 }) < 1e-9, `(${p.x},${p.y}) is not on its door`);
 });
@@ -82,8 +82,8 @@ for (const turn of [0, 1, 2, 3] as const) test(`FU40B-SOL-02: diagonal door cand
 test("FU40B-SOL-02: fogged replacement anchors leave the permitted original name alone", () => {
   const grid: HexGrid = { shape: "hex", orient: "rows" };
   const trap = makeTrap("hex trap", { zone: { cells: [{ x: 0, y: 0, w: 1, h: 5 }, { x: 1, y: 4, w: 4, h: 1 }] } });
-  const original = trapNamePill(grid, trap, {}, scale, true)!;
-  const chosen = isoTrapNamePill(original, grid, trap, {}, { view: isometric(0), ground, boxes: [] }, scale, (p) => p.x === original.x && p.y === original.y);
+  const original = trapNamePill(grid, trap, {}, scale, null, true)!;
+  const chosen = isoTrapNamePill(original, grid, trap, {}, { view: isometric(0), ground, boxes: [], boardPx: null }, scale, (p) => p.x === original.x && p.y === original.y);
   assert.deepEqual(chosen, original, "an unavailable boundary cannot move the name into fog");
 });
 
@@ -92,7 +92,7 @@ for (const orient of ["rows", "columns"] as const) {
     const grid: HexGrid = { shape: "hex", orient };
     for (const cells of [[{ x: 0, y: 0, w: 2, h: 1 }], [{ x: 2, y: 3, w: 4, h: 2 }], [{ x: 0, y: 0, w: 1, h: 5 }, { x: 1, y: 4, w: 4, h: 1 }]]) {
       const trap = makeTrap("hex trap", { zone: { cells } });
-      const original = trapNamePill(grid, trap, {}, scale, true)!;
+      const original = trapNamePill(grid, trap, {}, scale, null, true)!;
       const sides = rectHexes(cells).flatMap((h) => {
         const outline = hexOutline(grid, [h]);
         const points = outline.flatMap((x, i) => (i % 2 ? [] : [{ x, y: outline[i + 1]! }]));
@@ -103,7 +103,7 @@ for (const orient of ["rows", "columns"] as const) {
       assert.ok(Math.abs(original.y - top) < 1e-9, "on the zone's top");
       if (orient === "columns") assert.ok(sides.some(({ a, b }) => Math.abs(a.y - b.y) < 1e-9 && Math.abs((a.x + b.x) / 2 - original.x) < 1e-9), "at the middle of a level top side");
       for (const turn of [0, 1, 2, 3] as const) {
-        const chosen = isoTrapNamePill(original, grid, trap, {}, { view: isometric(turn), ground, boxes: [] }, scale, () => true);
+        const chosen = isoTrapNamePill(original, grid, trap, {}, { view: isometric(turn), ground, boxes: [], boardPx: null }, scale, () => true);
         assert.deepEqual(chosen, original, `turn ${turn}`);
       }
     }
@@ -118,11 +118,11 @@ for (const orient of ["rows", "columns"] as const) {
  */
 for (const turn of [0, 1, 2, 3] as const) test(`QF-ASTRA-02: an isometric trap name keeps off the frame of a floor link beside it at turn ${turn}`, () => {
   const trap = makeTrap("Hidden Pit by the stairs", { zone: { cells: [{ x: 6, y: 6, w: 2, h: 1 }] } });
-  const original = trapNamePill(SQUARES, trap, {}, scale, true)!;
+  const original = trapNamePill(SQUARES, trap, {}, scale, null, true)!;
   const view = isometric(turn);
   const space = { turn, ground };
   const names = { view, ground, boxes: [] };
-  const covers = (p: PillSpec, frames: ReturnType<typeof outlineOf>[]) => frames.some((o) => boxCoversOutline(drawnBox(p, scale, space, true, true), cornersOf(o), space));
+  const covers = (p: PillSpec, frames: ReturnType<typeof outlineOf>[]) => frames.some((o) => boxCoversOutline(drawnBox(p, scale, null, space, true, true), cornersOf(o), space));
   let tried = 0;
   let fixed = 0;
   let leant = 0;
@@ -133,12 +133,12 @@ for (const turn of [0, 1, 2, 3] as const) test(`QF-ASTRA-02: an isometric trap n
   for (let a = 3; a <= 5; a++) for (let b = 7; b <= 8; b++) for (let dx = -2; dx <= 1; dx++) cases.push([{ x: 6 + dx, y: a, w: 2, h: 2 }, { x: 6 + dx, y: b, w: 2, h: 2 }]);
   for (const rects of cases) {
     const frames = rects.map((r) => outlineOf(SQUARES, r));
-    const before = isoTrapNamePill(original, SQUARES, trap, {}, names, scale, () => true);
+    const before = isoTrapNamePill(original, SQUARES, trap, {}, { ...names, boardPx: null }, scale, () => true);
     if (!covers(before, frames)) continue;
     tried++;
-    const after = isoTrapNamePill(original, SQUARES, trap, {}, names, scale, () => true, frames, space);
+    const after = isoTrapNamePill(original, SQUARES, trap, {}, { ...names, boardPx: null }, scale, () => true, frames, space);
     const spots: PillSpec[] = [];
-    isoTrapNamePill(original, SQUARES, trap, {}, names, scale, (p) => { spots.push(p); return false; });
+    isoTrapNamePill(original, SQUARES, trap, {}, { ...names, boardPx: null }, scale, (p) => { spots.push(p); return false; });
     const leaning = spots.flatMap((p) => [{ ...p, side: "right" as const }, { ...p, side: "left" as const }]);
     if (spots.some((p) => !covers(p, frames)) || leaning.some((p) => !covers(p, frames))) {
       assert.ok(!covers(after, frames), `frames ${JSON.stringify(rects)}: the name at ${JSON.stringify(after)} covers it though ${spots.length} spots were offered`);

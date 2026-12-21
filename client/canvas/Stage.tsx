@@ -63,7 +63,7 @@ import { CameraGesture, distance, LongPress, mousePans, TAP_SLOP_PX } from "../l
 import { groupFollowers, tokensByCenter, tokensInBox } from "../lib/group.ts";
 import { displayName, drawsAboveFog, dragAim, footprint, type ViewToken } from "../lib/scene.ts";
 import { theme } from "../lib/theme.ts";
-import { BoardViewContext, boardViewsOf, jumpCamera, useBoardPills, useWriteRestView } from "./boardView.ts";
+import { BoardViewContext, boardPxOf, boardViewsOf, jumpCamera, useBoardPills, useWriteRestView } from "./boardView.ts";
 import { useBoardFontEpoch } from "./boardFont.ts";
 import { useBoardText, type TokenText } from "./useBoardText.ts";
 import { ownsToken as memberOwns } from "../features/tokens/access.ts";
@@ -804,7 +804,7 @@ export function MapStage(props: {
   // The lock shows where it is the only thing in the way of a drag.
   const lockShown = useCallback((t: ViewToken) => t.locked && (role === "dm" || ownsToken(t) || movesAny(t)), [role, ownsToken, movesAny]);
   const within = useMemo(() => (cam && size ? { x0: -cam.x, x1: size.width - cam.x } : undefined), [cam?.x, size?.width]);
-  const boardText = useBoardText({ tokens, scale, characters, role, ownsToken, activeTokenId, selectedId, plateIds, pills, mapLabels, lockShown, fontEpoch, ...(within && !isoShown ? { within } : {}) });
+  const boardText = useBoardText({ tokens, scale, characters, role, ownsToken, activeTokenId, selectedId, plateIds, pills, boardPx: size ? boardPxOf(size, insets) : null, mapLabels, lockShown, fontEpoch, ...(within && !isoShown ? { within } : {}) });
   // The isometric board lays the same labels out again in view space (5.4, relief/IsoBoard.tsx), and the chrome under a token reads those there.
   const isoTextInput = useMemo(() => ({ characters, role, ownsToken, activeTokenId, selectedId, plateIds, pills, lockShown, fontEpoch }), [characters, role, ownsToken, activeTokenId, selectedId, plateIds, pills, lockShown, fontEpoch]);
   const [isoText, setIsoText] = useState<ReadonlyMap<string, TokenText>>(NO_TEXT);

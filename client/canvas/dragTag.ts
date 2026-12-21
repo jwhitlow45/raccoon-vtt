@@ -19,6 +19,6 @@ export function dragTag(from: string, members: Readonly<Record<string, Member | 
  * with the map, over the middle of the token's top edge, its pointer down
  * to it. The isometric view's stand rule judges the tag by this same box.
  */
-export function dragTagPill(token: Pick<ViewToken, "size" | "w" | "h">, at: { x: number; y: number }, name: string, scale: number): Omit<PillProps, "color"> {
+export function dragTagPill(token: Pick<ViewToken, "size" | "w" | "h">, at: { x: number; y: number }, name: string, scale: number): Omit<PillProps, "color" | "boardPx"> {
   return { x: at.x + footprint(token).w / 2, y: at.y - 4 / scale, scale, name, size: "map", small: true, above: true };
 }

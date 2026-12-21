@@ -13,23 +13,25 @@ export { pillGeometry, pillPlace, pillReach, pillStackPlace, type PillProps, typ
  * isometric view lays flat on the ground, where the screen's box means
  * nothing (canvas/IsoParts.tsx MarkPill).
  */
-export function Pill(props: PillProps & { slide?: boolean }) {
-  // A readout slides into the part of the map the bars leave clear (canvas/boardView.ts).
-  const clear = useBoardView()?.clear ?? null;
-  const view = props.slide === false ? null : clear;
-  return <PillShape {...props} at={pillPlace(props, view)} />;
+export function Pill(props: Omit<PillProps, "boardPx"> & { slide?: boolean }) {
+  // A readout slides into the part of the map the bars leave clear (canvas/boardView.ts), and its text is cut to fit that part's width, slid or not.
+  const board = useBoardView();
+  const view = props.slide === false ? null : (board?.clear ?? null);
+  const shape = { ...props, boardPx: board?.boardPx ?? null };
+  return <PillShape {...shape} at={pillPlace(shape, view)} />;
 }
 
 /** Readouts that stand together, drawn and slid back into view as one (pillStackPlace). A pill left out (`null` or `false`) takes no room. */
 export function PillStack(props: { x: number; y: number; scale: number; offsetPx?: number; pills: readonly (StackPill | null | false)[]; slide?: boolean }) {
-  const clear = useBoardView()?.clear ?? null;
-  const view = props.slide === false ? null : clear;
+  const board = useBoardView();
+  const view = props.slide === false ? null : (board?.clear ?? null);
+  const boardPx = board?.boardPx ?? null;
   const pills = props.pills.filter((p): p is StackPill => !!p);
-  const place = pillStackPlace({ x: props.x, y: props.y, scale: props.scale, offsetPx: props.offsetPx, pills }, view);
+  const place = pillStackPlace({ x: props.x, y: props.y, scale: props.scale, boardPx, offsetPx: props.offsetPx, pills }, view);
   return (
     <>
       {pills.map((p, i) => (
-        <PillShape key={i} {...p} scale={props.scale} at={{ ...place.places[i]!, lean: 0 }} />
+        <PillShape key={i} {...p} scale={props.scale} boardPx={boardPx} at={{ ...place.places[i]!, lean: 0 }} />
       ))}
     </>
   );

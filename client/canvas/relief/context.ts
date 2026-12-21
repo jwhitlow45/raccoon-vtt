@@ -20,6 +20,8 @@ export type IsoGround = {
   fog: FogView;
   /** Whether walls, columns and pits stand at this zoom. Below the threshold everything lies flat, as Top-down draws it. */
   heights: boolean;
+  /** The board's visible width in screen px (boardView.ts boardPxOf), which caps a pill's name, so the stand rule judges the box Top-down draws. */
+  boardPx: number | null;
   /** The map labels that stand, by id, split once by the board so the ground's build and the overlay never both draw one, or neither. */
   uprightLabels: ReadonlySet<string>;
   /**

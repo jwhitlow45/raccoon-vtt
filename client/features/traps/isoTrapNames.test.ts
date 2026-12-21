@@ -28,7 +28,7 @@ before(() => {
 
 const SCENE = "s1";
 const ground = () => 0;
-const isoAt = (turn: Turn): IsoGround => ({ turn, fog: new FogView(null, SCENE, { w: 16, h: 12 }), heights: false, uprightLabels: new Set(), place: "upright", ground });
+const isoAt = (turn: Turn): IsoGround => ({ turn, fog: new FogView(null, SCENE, { w: 16, h: 12 }), heights: false, uprightLabels: new Set(), place: "upright", ground, boardPx: null });
 const meet = (a: Box, b: Box) => Math.min(a.x1, b.x1) > Math.max(a.x0, b.x0) && Math.min(a.y1, b.y1) > Math.max(a.y0, b.y0);
 
 const rig = makeTrap("x").rig;
@@ -37,7 +37,7 @@ const trapOf = (id: string, name: string, cells: { x: number; y: number; w: numb
 /** What a shown name covers as it draws, by kind: another name, another trap's squares or badge, a frame, a link's pill, or a creature's box. */
 function coversOf(traps: Record<string, Trap>, names: Map<string, PillSpec | null>, frames: readonly Outline[], iso: IsoGround, scale: number, view: Box | null, boxes: readonly Box[], pills: readonly PillSpec[], grid: Grid = SQUARES, chunks: Readonly<Record<string, BuildChunk>> = {}): string[] {
   const out: string[] = [];
-  const shown = [...names].flatMap(([id, p]) => (p ? [{ id, box: drawnBox(p, scale, iso, true, true, view) }] : []));
+  const shown = [...names].flatMap(([id, p]) => (p ? [{ id, box: drawnBox(p, scale, null, iso, true, true, view) }] : []));
   shown.forEach((a, i) => {
     for (const b of shown.slice(i + 1)) if (meet(a.box, b.box)) out.push(`${a.id} on ${b.id}'s name`);
     for (const t of Object.values(traps)) {
@@ -46,7 +46,7 @@ function coversOf(traps: Record<string, Trap>, names: Map<string, PillSpec | nul
       if (isoTrapBadges(grid, SCENE, { [t.id]: t }, chunks, scale, true, iso).some((b) => meet(a.box, b))) out.push(`${a.id} on ${t.id}'s badge`);
     }
     if (frames.some((o) => boxCoversOutline(a.box, cornersOf(o), iso))) out.push(`${a.id} on a frame`);
-    if (pills.some((p) => meet(a.box, drawnBox(p, scale, iso, true, true, view)))) out.push(`${a.id} on a link's pill`);
+    if (pills.some((p) => meet(a.box, drawnBox(p, scale, null, iso, true, true, view)))) out.push(`${a.id} on a link's pill`);
     if (boxes.some((b) => meet(a.box, b))) out.push(`${a.id} on a creature`);
   });
   return out;
@@ -81,11 +81,11 @@ test("in a crowd on a small floor no trap name covers another name, another trap
         const view = isometric(turn);
         // Each creature as the board's boxes hold it: a box a cell across standing from its middle.
         const boxes = c.creatures.map((p) => {
-          const v = drawnBox({ x: p.x + 0.5, y: p.y + 0.5, size: "map" }, scale, iso, true, true);
+          const v = drawnBox({ x: p.x + 0.5, y: p.y + 0.5, size: "map" }, scale, null, iso, true, true);
           return { x0: v.x0 - 0.5, y0: v.y0 - 1, x1: v.x0 + 0.5, y1: v.y0 + 0.2 };
         });
         const rest: Box = { x0: -12, y0: -2, x1: 12, y1: 12 };
-        const names = isoTrapNames(SQUARES, SCENE, c.traps, {}, scale, true, c.frames, iso, rest, { view, ground, boxes }, [c.pill]);
+        const names = isoTrapNames(SQUARES, SCENE, c.traps, {}, scale, true, c.frames, iso, rest, { view, ground, boxes, boardPx: null }, [c.pill]);
         const at = `crowd ${c.k} at ${scale} px, turn ${turn}`;
         assert.deepEqual(coversOf(c.traps, names, c.frames, iso, scale, rest, boxes, [c.pill]), [], at);
         assert.equal(names.size, Object.keys(c.traps).length, `${at}: every trap is placed or hidden`);
@@ -114,7 +114,7 @@ test("a trap name with room keeps isoTrapNamePill's pick, and the link layer's m
     const frames = linkFrames(SQUARES, SCENE, { h: { id: "h", sceneId: SCENE, rect: { x: 4, y: 2, w: 2, h: 1 } } });
     const names = isoTrapNames(SQUARES, SCENE, traps, {}, 40, true, frames, iso, null);
     for (const t of Object.values(traps)) {
-      const alone = isoTrapNamePill(trapNamePill(SQUARES, t, {}, 40, true, frames)!, SQUARES, t, {}, { view, ground, boxes: [] }, 40, () => true, frames, iso, null);
+      const alone = isoTrapNamePill(trapNamePill(SQUARES, t, {}, 40, null, true, frames)!, SQUARES, t, {}, { view, ground, boxes: [], boardPx: null }, 40, () => true, frames, iso, null);
       assert.deepEqual(names.get(t.id), alone, `turn ${turn}: ${t.name}`);
     }
     assert.deepEqual(isoTrapNameMarkers(SQUARES, SCENE, traps, {}, 40, true, frames, iso, null), [...names.values()]);
@@ -133,12 +133,12 @@ test("two traps side by side whose names would meet: the first keeps its spot an
   assert.deepEqual(coversOf(traps, names, [], iso, 26, null, [], []), []);
   assert.ok(names.get("b"), "the second finds a spot");
   // Two creatures either side of the second leave room only for its least cut, and a crowd over it none at all.
-  const mid = drawnBox({ x: 5.5, y: 5.5, size: "map" }, 26, iso, true, true).x0;
+  const mid = drawnBox({ x: 5.5, y: 5.5, size: "map" }, 26, null, iso, true, true).x0;
   const sides: Box[] = [{ x0: mid - 9, y0: -4, x1: mid - 1.1, y1: 12 }, { x0: mid + 1.1, y0: -4, x1: mid + 9, y1: 12 }];
-  const squeezed = isoTrapNames(SQUARES, SCENE, { b: second }, {}, 26, true, [], iso, null, { view, ground, boxes: sides }).get("b");
+  const squeezed = isoTrapNames(SQUARES, SCENE, { b: second }, {}, 26, true, [], iso, null, { view, ground, boxes: sides, boardPx: null }).get("b");
   assert.equal(squeezed?.name, "Fall…", "between two creatures the name is cut to its least");
   assert.deepEqual(coversOf({ b: second }, new Map([["b", squeezed!]]), [], iso, 26, null, sides, []), []);
-  const shut = isoTrapNames(SQUARES, SCENE, { b: second }, {}, 26, true, [], iso, null, { view, ground, boxes: [{ x0: -20, y0: -20, x1: 20, y1: 20 }] }).get("b");
+  const shut = isoTrapNames(SQUARES, SCENE, { b: second }, {}, 26, true, [], iso, null, { view, ground, boxes: [{ x0: -20, y0: -20, x1: 20, y1: 20 }], boardPx: null }).get("b");
   assert.equal(shut, null, "with no room at all the name hides");
 });
 
@@ -154,10 +154,10 @@ test("a wire, a door and squares crowded round two creatures keep off each other
     const iso = isoAt(turn);
     const view = isometric(turn);
     const boxes = [{ x: 2, y: 3 }, { x: 4, y: 2 }].map((p) => {
-      const v = drawnBox({ x: p.x + 0.5, y: p.y + 0.5, size: "map" }, scale, iso, true, true);
+      const v = drawnBox({ x: p.x + 0.5, y: p.y + 0.5, size: "map" }, scale, null, iso, true, true);
       return { x0: v.x0 - 0.5, y0: v.y0 - 1, x1: v.x0 + 0.5, y1: v.y0 + 0.2 };
     });
-    const names = isoTrapNames(SQUARES, SCENE, traps, chunks, scale, true, [], iso, null, { view, ground, boxes });
+    const names = isoTrapNames(SQUARES, SCENE, traps, chunks, scale, true, [], iso, null, { view, ground, boxes, boardPx: null });
     assert.deepEqual(coversOf(traps, names, [], iso, scale, null, boxes, [], SQUARES, chunks), [], `turn ${turn} at ${scale} px`);
     const onLine = (p: PillSpec, a: [number, number], b: [number, number]) => Math.abs((b[0] - a[0]) * (p.y - a[1]) - (b[1] - a[1]) * (p.x - a[0])) < 1e-9 && p.x >= Math.min(a[0], b[0]) - 1e-9 && p.x <= Math.max(a[0], b[0]) + 1e-9;
     const wire = names.get("b");
@@ -193,7 +193,7 @@ test("under the fog a name the stand rule lays flat keeps Top-down's spot and is
     // A viewer who has revealed nothing: no pill stands anywhere.
     const fogged: IsoGround = { ...isoAt(turn), fog: new FogView({}, SCENE, { w: 16, h: 12 }) };
     const names = isoTrapNames(SQUARES, SCENE, traps, {}, 40, false, frames, fogged, null);
-    for (const t of Object.values(traps)) assert.deepEqual(names.get(t.id), trapNamePill(SQUARES, t, {}, 40, false, frames), `turn ${turn}: ${t.name} lies flat where Top-down puts it`);
+    for (const t of Object.values(traps)) assert.deepEqual(names.get(t.id), trapNamePill(SQUARES, t, {}, 40, null, false, frames), `turn ${turn}: ${t.name} lies flat where Top-down puts it`);
     assert.deepEqual(isoTrapNameMarkers(SQUARES, SCENE, traps, {}, 40, false, frames, fogged, null), [], `turn ${turn}: no marker`);
   }
 });

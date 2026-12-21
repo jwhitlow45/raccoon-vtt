@@ -11,7 +11,7 @@ import { pillLines } from "./readout.ts";
  * draws.
  */
 
-/** A pill's text wraps or is cut past this width on screen, so it never runs off a phone. */
+/** A pill's text wraps or is cut past this width on screen, or past what the visible board holds (`pillTextCap`). */
 const PILL_MAX_PX = 240;
 export const LEADING = 1.15;
 const POINTER_PX = 6;
@@ -27,6 +27,15 @@ export type PillProps = {
   y: number;
   scale: number;
   color: string;
+  /**
+   * The board's visible width in screen px (`boardPxOf`, canvas/boardView.ts),
+   * which caps a name so the pill, its padding and its edge room fit
+   * inside it at every interface size. Required so the compiler finds every
+   * place that sizes a pill, and a drawn pill and the box that keeps off it
+   * read one cap. `null` where no board is known (a unit test of another
+   * part): today's cap.
+   */
+  boardPx: number | null;
   /** A reading that is never cut: a distance, or a movement over two lines. */
   value?: string;
   /** A name. Alone it wraps onto two lines, then is cut. Before a value it is cut on its own, or left out. */
@@ -54,6 +63,18 @@ export type PillProps = {
 };
 
 /**
+ * The widest a pill's text runs: `PILL_MAX_PX`, or less where the visible
+ * board cannot hold that and the pill's padding, outline and the room kept
+ * at each edge when it slides (`EDGE_PX`). The least is two text
+ * heights, for a board too narrow to be real.
+ */
+export function pillTextCap(boardPx: number | null, padding: number, fontSize: number): number {
+  const cap = screenPx(PILL_MAX_PX);
+  if (boardPx === null) return cap;
+  return Math.max(2 * fontSize, Math.min(cap, boardPx - 2 * padding - PILL_STROKE_PX - 2 * EDGE_PX));
+}
+
+/**
  * A pill's text and size on screen, which its drawing and its box both use.
  * A screen-size pill's text, padding and pointer scale with the interface
  * size (`screenPx`), so the box token labels keep off
@@ -63,7 +84,7 @@ export function pillGeometry(props: Omit<PillProps, "x" | "y" | "color">): { lin
   const designPx = props.small ? 12 : 15;
   const fontSize = props.size === "screen" ? screenPx(designPx) : props.small ? boardSizes(props.scale).pillPx : Math.max(screenPx(designPx), boardSizes(props.scale).pillPx);
   const padding = Math.round(((props.small ? 4 : 6) * fontSize) / designPx);
-  const lines = pillLines({ value: props.value, name: props.name, px: fontSize, maxWidth: screenPx(PILL_MAX_PX), maxLines: props.maxLines, stack: props.stack, stacked: props.stacked }, (t, px) => measurePill(t, px, theme.font.body));
+  const lines = pillLines({ value: props.value, name: props.name, px: fontSize, maxWidth: pillTextCap(props.boardPx, padding, fontSize), maxLines: props.maxLines, stack: props.stack, stacked: props.stacked }, (t, px) => measurePill(t, px, theme.font.body));
   const width = Math.max(0, ...lines.map((l) => measurePill(l, fontSize, theme.font.body))) + 2 * padding;
   const height = lines.length * fontSize * LEADING + 2 * padding;
   return { lines, fontSize, padding, width, height, pointer: screenPx(POINTER_PX) };
@@ -151,7 +172,7 @@ export function pillInkReach(props: Omit<PillProps, "color">): Box {
 }
 
 /** One pill of a stack: its words and look. The stack places it. */
-export type StackPill = Omit<PillProps, "x" | "y" | "scale" | "offsetPx" | "above" | "below">;
+export type StackPill = Omit<PillProps, "x" | "y" | "scale" | "offsetPx" | "above" | "below" | "boardPx">;
 
 /**
  * Where a stack of readouts sits (docs/design/design-v1-look-pass-2.md 2.11), such
@@ -163,10 +184,10 @@ export type StackPill = Omit<PillProps, "x" | "y" | "scale" | "offsetPx" | "abov
  * on the label. In cells, as pillPlace's: the stack's box, and each pill's
  * top-left corner. A pill with no words takes no room.
  */
-export function pillStackPlace(input: { x: number; y: number; scale: number; offsetPx?: number; pills: readonly StackPill[] }, view: Box | null): { box: Box; places: { x: number; y: number }[] } {
+export function pillStackPlace(input: { x: number; y: number; scale: number; boardPx: number | null; offsetPx?: number; pills: readonly StackPill[] }, view: Box | null): { box: Box; places: { x: number; y: number }[] } {
   const s = 1 / input.scale;
   const gap = screenPx(STACK_GAP_PX) * s;
-  const geometry = input.pills.map((p) => pillGeometry({ ...p, scale: input.scale }));
+  const geometry = input.pills.map((p) => pillGeometry({ ...p, scale: input.scale, boardPx: input.boardPx }));
   const tops: number[] = [];
   let h = 0;
   let any = false;

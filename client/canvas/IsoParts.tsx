@@ -57,7 +57,7 @@ export function Upright(props: { children: ReactNode }) {
  * the screen's edge. Where it draws, by the stand rule, is the caller's
  * (isoPlace.ts drawsHere).
  */
-export function MarkPill(props: PillProps & { z?: number }) {
+export function MarkPill(props: Omit<PillProps, "boardPx"> & { z?: number }) {
   const { z, ...pill } = props;
   const iso = useIsoGround();
   if (!iso) return <Pill {...pill} />;

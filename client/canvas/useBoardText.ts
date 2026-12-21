@@ -40,9 +40,9 @@ export type TokenText = {
  * (Pill.tsx pillReach), so a label never lands on a name slid in from the
  * screen's edge, and a pan never lays the labels out again.
  */
-export function pillObstacles(pills: readonly PillSpec[], scale: number): Obstacle[] {
+export function pillObstacles(pills: readonly PillSpec[], scale: number, boardPx: number | null): Obstacle[] {
   return pills.map((spec) => {
-    const p = pillReach({ ...spec, scale });
+    const p = pillReach({ ...spec, scale, boardPx });
     return { box: { x0: p.x0 * scale, y0: p.y0 * scale, x1: p.x1 * scale, y1: p.y1 * scale }, kind: "pill" };
   });
 }
@@ -77,6 +77,8 @@ export type BoardTextInput = {
   /** The tokens whose plate shows: hovered on a desktop, or selected while no action bar shows its name. */
   plateIds: ReadonlySet<string>;
   pills: readonly PillSpec[];
+  /** The board's visible width in screen px (boardView.ts boardPxOf): the cap those pills' names are cut to, so the boxes labels keep off are the boxes drawn. */
+  boardPx: number | null;
   /** The DM's labels on the map as this viewer has them, in cells. */
   mapLabels: readonly Box[];
   /** Whether a token's padlock shows (Stage.tsx), which shares the bottom left corner with the AC shield. */
@@ -110,17 +112,17 @@ export function useBoardText(input: BoardTextInput): Map<string, TokenText> {
   // The last layout and the font it was measured in, read and written inside the layout on purpose: its shapes steer the next one, never trigger one.
   const previous = useRef<{ fontEpoch: number; placed: Map<string, PlacedLabel> }>({ fontEpoch: input.fontEpoch, placed: new Map() });
   const roomLabels = useLabels();
-  const { tokens, scale, characters, role, ownsToken, activeTokenId, selectedId, plateIds, pills, mapLabels, lockShown, fontEpoch, place } = input;
+  const { tokens, scale, characters, role, ownsToken, activeTokenId, selectedId, plateIds, pills, boardPx, mapLabels, lockShown, fontEpoch, place } = input;
   const left = input.within?.x0;
   const right = input.within?.x1;
   const labels = input.labels ?? roomLabels;
   const layout = useMemo(() => {
     // A new font is a new measure, so labels are laid out afresh, not held to shapes measured in the old one.
     const kept = previous.current.fontEpoch === fontEpoch ? previous.current.placed : undefined;
-    const laid = layoutBoardText({ tokens, scale, characters, role, ownsToken, activeTokenId, selectedId, pills, mapLabels, lockShown, fontEpoch, place, labels }, kept);
+    const laid = layoutBoardText({ tokens, scale, characters, role, ownsToken, activeTokenId, selectedId, pills, boardPx, mapLabels, lockShown, fontEpoch, place, labels }, kept);
     previous.current = { fontEpoch, placed: laid.placed };
     return laid;
-  }, [tokens, scale, characters, role, ownsToken, activeTokenId, selectedId, pills, mapLabels, lockShown, fontEpoch, place, labels]);
+  }, [tokens, scale, characters, role, ownsToken, activeTokenId, selectedId, pills, boardPx, mapLabels, lockShown, fontEpoch, place, labels]);
 
   /*
    * A pan moves the screen's sides over the labels, so it must not lay them
@@ -145,7 +147,7 @@ export function useBoardText(input: BoardTextInput): Map<string, TokenText> {
       const reach = edgeReach(layout.sizes, m.widthPx, scale);
       return m.ox + m.widthPx > left - reach && m.ox < right + reach;
     });
-    const edged = layoutBoardText({ tokens: near, scale, characters, role, ownsToken, activeTokenId, selectedId, pills, mapLabels, lockShown, fontEpoch, place, labels, within: { x0: left, x1: right } }, edge.current);
+    const edged = layoutBoardText({ tokens: near, scale, characters, role, ownsToken, activeTokenId, selectedId, pills, boardPx, mapLabels, lockShown, fontEpoch, place, labels, within: { x0: left, x1: right } }, edge.current);
     edge.current = edged.placed;
     const out = new Map(layout.out);
     for (const [id, text] of edged.out) {
@@ -153,7 +155,7 @@ export function useBoardText(input: BoardTextInput): Map<string, TokenText> {
       if (was) out.set(id, { ...was, label: text.label, numberBadge: text.numberBadge });
     }
     return out;
-  }, [layout, left, right, tokens, scale, characters, role, ownsToken, activeTokenId, selectedId, pills, mapLabels, lockShown, fontEpoch, place, labels]);
+  }, [layout, left, right, tokens, scale, characters, role, ownsToken, activeTokenId, selectedId, pills, boardPx, mapLabels, lockShown, fontEpoch, place, labels]);
 
   return useMemo(() => {
     if (plateIds.size === 0) return shown;
@@ -181,11 +183,11 @@ export function useBoardText(input: BoardTextInput): Map<string, TokenText> {
  * and sides hold while they fit.
  */
 export function layoutBoardText(input: Omit<BoardTextInput, "plateIds">, kept: Map<string, PlacedLabel> | undefined) {
-  const { tokens, scale, characters, role, ownsToken, activeTokenId, selectedId, pills, mapLabels, lockShown, place, within, labels } = input;
+  const { tokens, scale, characters, role, ownsToken, activeTokenId, selectedId, pills, boardPx, mapLabels, lockShown, place, within, labels } = input;
   const sizes = boardSizes(scale);
   const out = new Map<string, TokenText>();
   const labelInputs: LabelInput[] = [];
-  const obstacles = pillObstacles(pills, scale);
+  const obstacles = pillObstacles(pills, scale, boardPx);
   for (const b of mapLabels) obstacles.push({ box: { x0: b.x0 * scale, y0: b.y0 * scale, x1: b.x1 * scale, y1: b.y1 * scale }, kind: "map" });
   const meta = new Map<string, { widthPx: number; ox: number; oy: number; hpLine: string | null; image: boolean; number: number | undefined; preview: boolean; ringBottom: number | null }>();
   for (const t of tokens) {

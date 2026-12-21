@@ -348,16 +348,16 @@ describe("the stand rule", () => {
     // Its body and the two cells over its middle revealed, and nothing higher.
     const near = fogOf([[9, 3, 12, 5]]);
     assert.equal(ghostStands(near, SQUARES, ghost, at), true);
-    const pill = pillReach(dragTagPill(ghost, at, "Dana", 12));
+    const pill = pillReach({ ...dragTagPill(ghost, at, "Dana", 12), boardPx: null });
     assert.ok(pill.y0 < 3 && pill.y1 - pill.y0 > 1, `at 12 px a cell the pill reaches past two cells: ${JSON.stringify(pill)}`);
-    assert.equal(ghostTagStands(near, ghost, at, "Dana", 12), false, "the pill's top lies over fog");
-    assert.equal(ghostTagStands(fogOf([[0, 0, 16, 5]]), ghost, at, "Dana", 12), true, "with every cell it covers revealed");
+    assert.equal(ghostTagStands(near, ghost, at, "Dana", 12, null), false, "the pill's top lies over fog");
+    assert.equal(ghostTagStands(fogOf([[0, 0, 16, 5]]), ghost, at, "Dana", 12, null), true, "with every cell it covers revealed");
     // A long name makes a wider pill, which must be clear across its whole width.
-    const wide = pillReach(dragTagPill(ghost, at, "Bartholomew the Unready", 12));
+    const wide = pillReach({ ...dragTagPill(ghost, at, "Bartholomew the Unready", 12), boardPx: null });
     assert.ok(wide.x1 - wide.x0 > pill.x1 - pill.x0);
-    assert.equal(ghostTagStands(fogOf([[Math.floor(pill.x0), 0, Math.ceil(pill.x1), 5]]), ghost, at, "Bartholomew the Unready", 12), false);
+    assert.equal(ghostTagStands(fogOf([[Math.floor(pill.x0), 0, Math.ceil(pill.x1), 5]]), ghost, at, "Bartholomew the Unready", 12, null), false);
     // At a close zoom the same pill covers less of the map.
-    const close = pillReach(dragTagPill(ghost, at, "Dana", 80));
+    const close = pillReach({ ...dragTagPill(ghost, at, "Dana", 80), boardPx: null });
     assert.ok(close.y1 - close.y0 < pill.y1 - pill.y0);
   });
 

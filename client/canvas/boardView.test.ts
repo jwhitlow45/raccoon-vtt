@@ -93,7 +93,7 @@ for (const key of ["area:a1", "trap:t1"]) for (const order of ["top-first", "iso
   const moving: PillSpec[] = [{ x: 5, y: 8, value: "Moved 20 ft\n10 ft left", size: "screen", small: true, below: true }];
   move.render(true, moving);
   p.commit(move);
-  const others = pillsExcept(p.store.getState().pills, key.split(":")[0]! + ":").map((pill) => pillReach({ ...pill, scale: 30 }));
+  const others = pillsExcept(p.store.getState().pills, key.split(":")[0]! + ":").map((pill) => pillReach({ ...pill, scale: 30, boardPx: null }));
   const topMoving = [areaPill([...boxes, ...others])];
   const isoMoving = [areaPill(others)];
   assert.notDeepEqual(topMoving, topPills, "the drag's move pill must exercise a new placement");

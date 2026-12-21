@@ -273,11 +273,11 @@ export function ghostStands(fog: FogView, g: Grid, token: ViewToken, at: { x: nu
  * zoom that pill covers many cells, all of which must be revealed, since
  * Top-down draws it under the fog.
  */
-export function ghostTagStands(fog: FogView, token: Pick<ViewToken, "size" | "w" | "h">, at: { x: number; y: number }, name: string, scale: number): boolean {
+export function ghostTagStands(fog: FogView, token: Pick<ViewToken, "size" | "w" | "h">, at: { x: number; y: number }, name: string, scale: number, boardPx: number | null): boolean {
   if (fog.all) return true;
   // Its outline, 1.5 px wide, is centered on the pill's edge, so half of it lies outside the box.
   const edge = 1 / scale;
-  const r = pillReach(dragTagPill(token, at, name, scale));
+  const r = pillReach({ ...dragTagPill(token, at, name, scale), boardPx });
   return boxStands(fog, { x0: r.x0 - edge, y0: r.y0 - edge, x1: r.x1 + edge, y1: r.y1 + edge });
 }
 

@@ -21,9 +21,9 @@ describe("the room an area's name takes", () => {
     ] as const) {
       setBoardInterfaceScale(ui);
       try {
-        const pill = pillGeometry({ scale: 40, name, size: "map", small: true });
-        const short = pillGeometry({ scale: 40, name, size: "map", small: true, maxLines: 1 });
-        const room = areaNameRoom(40, name);
+        const pill = pillGeometry({ scale: 40, name, size: "map", small: true, boardPx: null });
+        const short = pillGeometry({ scale: 40, name, size: "map", small: true, maxLines: 1, boardPx: null });
+        const room = areaNameRoom(40, name, null);
         assert.deepEqual(room.size, { width: pill.width, height: pill.height + pointer }, `two lines at ${ui}`);
         assert.ok(short.height < pill.height, "the name wraps, so a one-line pill is smaller");
         assert.deepEqual(room.oneLineSize, { width: short.width, height: short.height + pointer }, `one line at ${ui}`);

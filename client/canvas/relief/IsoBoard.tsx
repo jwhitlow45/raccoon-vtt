@@ -45,7 +45,7 @@ import { RemoteDrags, type EasedDrags, type IsoGhost } from "../RemoteDrags.tsx"
 import { DragMarks } from "../DragMarks.tsx";
 import { useBoardText, type BoardTextInput, type TokenText } from "../useBoardText.ts";
 import { decorPlace, IsoNamesContext, isoTokenBoxes, mapLabelInk, tokenLayoutPills, viewPill } from "./isoText.ts";
-import { BoardViewContext, boardPillsSlot, boardViewsOf, type BoardViews } from "../boardView.ts";
+import { BoardViewContext, boardPillsSlot, boardPxOf, boardViewsOf, type BoardViews } from "../boardView.ts";
 import { useDraggedIds } from "../draggedIds.ts";
 import type { IsoModel, IsoToken } from "../TokenNode.tsx";
 import { groupWalls, meets, ReliefIndex, type DrawPiece, type Item, type StandeeIn } from "./buckets.ts";
@@ -118,7 +118,7 @@ export type IsoBoardProps = {
   /** The tokens that draw decor in the passes over the board, as Top-down's: all but the ones a drag carries. */
   decorTokens: readonly ViewToken[];
   /** What the token labels' layout reads besides where things stand (useBoardText.ts), which the board lays out again in view space (5.4). */
-  text: Omit<BoardTextInput, "tokens" | "scale" | "mapLabels" | "place">;
+  text: Omit<BoardTextInput, "tokens" | "scale" | "mapLabels" | "place" | "boardPx">;
   /** The labels as laid out here, for the chrome that hangs below a token's label (Stage.tsx's action bar). */
   onText: (text: ReadonlyMap<string, TokenText>) => void;
   layerProps: LayerProps;
@@ -330,6 +330,7 @@ function IsoBoardImpl(props: IsoBoardProps) {
   // The canvas's view box, grown and snapped in steps, so a pan lays out again only when it crosses a step.
   const { box: cull, key: cullKey } = cullOf(cam, size);
   const clear = props.insets ?? NO_INSETS;
+  const boardPx = boardPxOf(size, clear);
 
   /*
    * Areas standing as their real shapes (docs/design/design-v1-iso-area-shapes.md):
@@ -706,8 +707,8 @@ function IsoBoardImpl(props: IsoBoardProps) {
     () => labels.map((l) => mapLabelInk(l, isometric(turn), uprightIds.has(l.id), groundAt, measureLabel)),
     [labels, uprightIds, turn, groundAt, fontEpoch],
   );
-  const isoText = useBoardText({ ...props.text, tokens: hidden ? NO_TOKENS : props.tokens, scale: cam.scale, pills: viewPills, mapLabels: labelInk, place: placeOf });
-  const names = useMemo(() => ({ view, ground: groundAt, boxes: isoTokenBoxes(hidden ? NO_TOKENS : props.tokens, isoText, cam.scale, placeOf) }), [view, groundAt, hidden, props.tokens, isoText, cam.scale, placeOf]);
+  const isoText = useBoardText({ ...props.text, tokens: hidden ? NO_TOKENS : props.tokens, scale: cam.scale, pills: viewPills, boardPx, mapLabels: labelInk, place: placeOf });
+  const names = useMemo(() => ({ view, ground: groundAt, boxes: isoTokenBoxes(hidden ? NO_TOKENS : props.tokens, isoText, cam.scale, placeOf), boardPx }), [view, groundAt, hidden, props.tokens, isoText, cam.scale, placeOf, boardPx]);
   const onText = props.onText;
   useLayoutEffect(() => {
     if (!hidden) onText(isoText);
@@ -724,6 +725,7 @@ function IsoBoardImpl(props: IsoBoardProps) {
       turn,
       fog,
       heights: stand,
+      boardPx,
       uprightLabels: uprightIds,
       place: "ground",
       ground: (x: number, y: number) => heights.atPoint({ x, y }),
@@ -734,7 +736,7 @@ function IsoBoardImpl(props: IsoBoardProps) {
       standingLeaves,
       standOn: stepping.size > 0 ? (cells) => standSurface(heights, cells) : undefined,
     }),
-    [turn, fog, stand, uprightIds, heights, grid, detail, stepping, standingLeaves],
+    [turn, fog, stand, boardPx, uprightIds, heights, grid, detail, stepping, standingLeaves],
   );
   const movingCtx: IsoGround = useMemo(() => ({ ...groundCtx, place: "moving" }), [groundCtx]);
   const uprightCtx: IsoGround = useMemo(() => ({ ...groundCtx, place: "upright" }), [groundCtx]);
@@ -769,11 +771,11 @@ function IsoBoardImpl(props: IsoBoardProps) {
         const shape = standeeShape(turn, { x: at.x, y: at.y, w: fp.w, h: fp.h }, base, ground, cam.scale, size.height, ON_GROUND, shown?.shape ?? null);
         const standee: IsoToken = { turn, base, ground, drawn: shape.drawnBase, capped: shape.capped, rise: 0, inset: 1, pits: [], dim: false, pressOnly: false, press: [], model: shown };
         // The tag stands over the drawn art when the pill Top-down draws for it is clear too, and is left out otherwise.
-        return { standee, clip: null, tag: ghostTagStands(fog, t, at, name, cam.scale) ? { x: (shape.drawnBox.x0 + shape.drawnBox.x1) / 2, y: shape.drawnBox.y0 } : null };
+        return { standee, clip: null, tag: ghostTagStands(fog, t, at, name, cam.scale, boardPx) ? { x: (shape.drawnBox.x0 + shape.drawnBox.x1) / 2, y: shape.drawnBox.y0 } : null };
       }
       return { standee: null, clip: fog.revealedRects(tokenBox(grid, t, at)), tag: null };
     },
-    [ghostFooting, grid, fog, turn, cam.scale, size.height, sheets, characterLives],
+    [ghostFooting, grid, fog, turn, cam.scale, size.height, boardPx, sheets, characterLives],
   );
 
   /*
@@ -829,7 +831,7 @@ function IsoBoardImpl(props: IsoBoardProps) {
   useLayoutEffect(() => () => sheetCache.forget(board), [board]);
 
   // The ground stage's layers cull by the layout's box, a step past the view, so a pan between steps finds them drawn. Its pills keep their points (5.8).
-  const groundView = useMemo((): BoardViews => ({ clear: cull, canvas: cull }), [cullKey]);
+  const groundView = useMemo((): BoardViews => ({ clear: cull, canvas: cull, boardPx }), [cullKey, boardPx]);
 
   return (
     <div style={{ position: "absolute", inset: 0, pointerEvents: hidden ? "none" : undefined }} aria-hidden={hidden || undefined}>
