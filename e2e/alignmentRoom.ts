@@ -25,6 +25,7 @@ import { pointerText } from "./helpers/pointerText.ts";
 import { DEFAULT_SNAPSHOT_BUDGET } from "../server/rooms/budgets.ts";
 import { INTER_FILES } from "../client/lib/interFont.ts";
 import { PALETTES, theme } from "../client/lib/theme.ts";
+import { fitScale, parseUiScale, type UiScale } from "../client/features/device/fit.ts";
 import { alignmentLines, badgeCrossLines, badgeGapsInPage, containmentLines, disabledLookLines, headerLines, headerPlaces, leadLines, LIMIT_PX, measureAlignment, menuWordLines, pillLines, popoverScrollbarLines, proficiencyHeightLines, proficiencyLines, rollingGridLines, rollRowLines, saveOutlineLines, toastLaneLines, toastsUnderCards, type HeaderPlace, type PillPoint } from "./helpers/alignment.ts";
 import { measureSpacing, spacingLines, type SpacingFinding } from "./helpers/spacing.ts";
 import { moreMenuFixture } from "./helpers/menuFixture.ts";
@@ -170,6 +171,22 @@ function sizeNamed(name: string): Size {
 type Pair = { size: Size; scale: number };
 /** A pair's name in step ids, lines and shots: the size's, and past 100% the interface size, as "390x844-150". */
 const atName = (at: Pair) => `${at.size.name}${at.scale === 1 ? "" : `-${Math.round(at.scale * 100)}`}`;
+/**
+ * The interface size the room shows at a pair (features/device/fit.ts):
+ * the chosen one, or past 130% the largest that keeps the swept floors on
+ * that window. The sweep runs pairs where the two agree.
+ */
+const shownScale = (at: Pair): UiScale => fitScale(parseUiScale(String(at.scale)), at.size);
+/** The width a pair lays the room out at, in layout px, which every breakpoint reads (features/device/layout.ts). */
+const layoutWidth = (at: Pair): number => at.size.width / shownScale(at);
+/**
+ * From this layout width the top bar keeps every chip of this room at
+ * rest, the clock chip among them (theme.ts chipNameMinWidth). From 900 px
+ * up it gives the clock chip way as it runs short (docs/design/design-v1-qol.md
+ * 4, The give-way), as at 1440 x 900 at 150% (960 px), and under 900 px it
+ * never shows it.
+ */
+const DESK_BAR_PX = theme.layout.chipNameMinWidth;
 /** The sizes where the sweep also measures the older screens a trap's flows open (live play 17): Pat's ask card and Request a roll on phones, and the group save page there and on a computer. */
 const PHONE_ROOTS = new Set(["390x844", "320x568"]);
 const GROUP_SAVE_AT = new Set([...PHONE_ROOTS, "1440x900"]);
@@ -7330,7 +7347,7 @@ async function wingScreens(sweep: Sweep, page: Page): Promise<void> {
  * dialog with 12 months. The sweep's room has no clock, so each size starts
  * one by op and stops it after.
  */
-async function clockScreens(sweep: Sweep, page: Page, desk: boolean): Promise<void> {
+async function clockScreens(sweep: Sweep, page: Page, at: Pair): Promise<void> {
   await ops.stopClock();
   await closeSheets(page);
   await escapeAll(page);
@@ -7346,9 +7363,7 @@ async function clockScreens(sweep: Sweep, page: Page, desk: boolean): Promise<vo
   await panel.getByRole("button", { name: "Move on", exact: true }).click();
   await panel.getByRole("alert").first().waitFor();
   await sweep.measure(page, "ck-time", panel);
-  // The top bar's chip shows from 900 px up and never below (CAL-12). At the desk it must show, so a chip gone missing there fails (CALB-O-10).
-  if (desk) await sweep.measure(page, "ck-chip", page.getByRole("button", { name: /^Time: / }));
-  else if ((await page.getByRole("button", { name: /^Time: / }).count()) > 0) sweep.lines.push(`${sweep.at} ck-chip: the chip shows below 900 px`);
+  await clockChipScreen(sweep, page, at, "ck-chip");
 
   // The party's Long Rest card with its checkbox and, once Thorn has a stamp, its note.
   await ops.send({ t: "actor.rest", target: { characterId: run.ids.thornChar }, kind: "long" });
@@ -7388,12 +7403,25 @@ async function clockScreens(sweep: Sweep, page: Page, desk: boolean): Promise<vo
 }
 
 /** Pat's Time at one size: the date and the part of the day, and nothing of the DM's controls. */
-async function patClockScreens(sweep: Sweep, page: Page, desk: boolean): Promise<void> {
+async function patClockScreens(sweep: Sweep, page: Page, at: Pair): Promise<void> {
   const panel = await openPanel(page, "Time");
   await panel.locator("[data-clock-date]").waitFor();
   await sweep.measure(page, "ck-pat-time", panel);
-  if (desk) await sweep.measure(page, "ck-pat-chip", page.getByRole("button", { name: /^Time: / }));
-  else if ((await page.getByRole("button", { name: /^Time: / }).count()) > 0) sweep.lines.push(`${sweep.at} ck-pat-chip: the chip shows below 900 px`);
+  await clockChipScreen(sweep, page, at, "ck-pat-chip");
+}
+
+/**
+ * The top bar's clock chip, by the width the pair lays the room out at:
+ * never under 900 px (CAL-12), and on a bar as wide as a desk's it must
+ * show, so a chip gone missing there fails (CALB-O-10). Between them the
+ * bar may give it way as it runs short (DESK_BAR_PX), and it is measured
+ * where it shows.
+ */
+async function clockChipScreen(sweep: Sweep, page: Page, at: Pair, screen: string): Promise<void> {
+  const chip = page.getByRole("button", { name: /^Time: / });
+  const bar = layoutWidth(at);
+  if (bar >= DESK_BAR_PX || (bar >= theme.layout.wideMinWidth && (await visible(chip)))) await sweep.measure(page, screen, chip);
+  else if (bar < theme.layout.wideMinWidth && (await chip.count()) > 0) sweep.lines.push(`${sweep.at} ${screen}: the chip shows below 900 px`);
 }
 
 /** The calendar build's roots, in the Time panel, which the sizes' sweep never reaches (docs/design/design-v1-calendar.md 9, 11). */
@@ -7407,7 +7435,7 @@ export function clockTests(): void {
         page.setDefaultTimeout(10_000);
         await openAt(page, at.size, at.scale);
         await waitFor("the DM's snapshot", () => dmSocket.state);
-        await clockScreens(sweep, page, at.size.width === 1440);
+        await clockScreens(sweep, page, at);
         lines.push(...sweep.lines);
       }
     } finally {
@@ -7443,7 +7471,7 @@ export function clockTests(): void {
         const sweep = new Sweep(atName(at));
         pat.setDefaultTimeout(10_000);
         await openAt(pat, at.size, at.scale);
-        await patClockScreens(sweep, pat, at.size.width === 1440);
+        await patClockScreens(sweep, pat, at);
         await emptyPanel(sweep, "sound", at);
         lines.push(...sweep.lines);
       }
@@ -7497,7 +7525,8 @@ export function clockTests(): void {
     const lines: string[] = [];
     try {
       await ops.send({ t: "clock.start", id: uuidv7(), at: 8 * 3_600, shown: true, calendar: { kind: "days" } });
-      for (const at of FU30_AT.filter((x) => x.size.width === 1440)) {
+      // Only where the bar keeps the clock chip at rest: from 900 px it may give the chip way, and under it there is none.
+      for (const at of FU30_AT.filter((x) => layoutWidth(x) >= DESK_BAR_PX)) {
         const sweep = new Sweep(atName(at));
         const page = await dmPageFor(at.size);
         page.setDefaultTimeout(10_000);
@@ -11348,7 +11377,7 @@ async function menuHome(page: Page): Promise<Locator> {
  * phone, and Members' Your color, whose swatches stand flush (PE1).
  */
 async function qolRestScreens(sweep: Sweep, page: Page, at: { size: Size; scale: number }): Promise<void> {
-  const wide = at.size.width / at.scale >= 900;
+  const wide = layoutWidth(at) >= theme.layout.wideMinWidth;
   await closeSheets(page);
   await escapeAll(page);
   await sweep.measure(page, "qe-bar", barRow(page));
@@ -11385,7 +11414,7 @@ async function qolRestScreens(sweep: Sweep, page: Page, at: { size: Size; scale:
     await page.keyboard.press("Escape");
     await popover.waitFor({ state: "detached" });
   } else {
-    if (wide) sweep.lines.push(`${sweep.at} qe-chip-clock: the clock chip gave way on a bar at rest`);
+    if (layoutWidth(at) >= DESK_BAR_PX) sweep.lines.push(`${sweep.at} qe-chip-clock: the clock chip gave way on a bar at rest`);
     menu = await openChipMenu(page, "dm", "dm");
     const time = menu ? chipItem(menu, "time") : null;
     if (menu && time && (await visible(time))) {
@@ -11600,7 +11629,7 @@ async function qolFightScreens(sweep: Sweep, page: Page, at: { size: Size; scale
     // Four in the fight leave three next faces, which a 1440 px bar at 100% has room for (design-v1-qol.md 4, The give-way).
     if (at.size.width === 1440 && at.scale === 1 && !(await visible(page.locator("header[data-rvtt-topbar] [data-turn-faces]")))) sweep.lines.push(`${sweep.at} qe-bar-fight: the turn chip shows no next faces at 1440 px`);
   }
-  if (at.size.width < 900 && !(await visible(band))) sweep.lines.push(`${sweep.at} qe-band: a phone's fight has no band with Next`);
+  if (layoutWidth(at) < theme.layout.wideMinWidth && !(await visible(band))) sweep.lines.push(`${sweep.at} qe-band: a phone's fight has no band with Next`);
 }
 
 /**
