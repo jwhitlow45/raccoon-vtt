@@ -32,6 +32,7 @@ import { FeaturesRow, useDiceAnimationSwitch } from "../modules/FeaturesPage.tsx
 import { HiddenHere, Module, useModule } from "../modules/Gate.tsx";
 import { usePreview } from "../dm/previewContext.ts";
 import { MAP_IMAGE_WORDS, deviceSummaries } from "./summaries.ts";
+import type { MenuPageStore } from "../../panels/menuPage.ts";
 import { fitNote } from "./fit.ts";
 import {
   setAnimatedMaps,
@@ -100,7 +101,6 @@ export default function ThisDevice(props: PanelProps & { onFeatures?(): void; si
   const shownScale = useUiScale();
   const fitLine = useSaidAfterMount(fitNote(scale, shownScale));
   const fitId = useId();
-  const sizeGroup = useSizeFocus(props.sizeFocus);
   const lowPower = useLowPower();
   const variant = useMapVariant();
   const rollToasts = useRollToastsOn();
@@ -128,6 +128,7 @@ export default function ThisDevice(props: PanelProps & { onFeatures?(): void; si
   const fold = useFolds(thisDeviceFoldsSlot);
   // The side panel has its row of tabs from 900 px up only, so a phone never sees a setting with nothing to change. A table display has no side panel.
   const wide = useLayoutSize().width >= theme.layout.wideMinWidth;
+  const sizeGroup = useSizeFocus(props.sizeFocus, wide);
   const room = useRoomRoleIfAny();
   const tabRole: TabRowRole | null = wide && room && !room.display ? room.role : null;
   const tabPanels = tabRole ? panelsFor(tabRole, true, { clock: true, sound: true }) : [];
@@ -328,7 +329,7 @@ function useSaidAfterMount(words: string | null): string | null {
 }
 
 /** The Menu's record of focus in the Interface size group across a crossing of 900 px (panels/menuPage.ts). */
-export type SizeFocus = { watchSizeFocus(focusInGroup: () => boolean): () => void; sizeFocusWanted(): boolean; takeSizeFocus(): boolean };
+export type SizeFocus = Pick<MenuPageStore, "watchSizeFocus" | "sizeFocusMarks" | "settleSizeFocus" | "sizeFocusWanted" | "takeSizeFocus">;
 
 /**
  * Hands focus back to the checked Interface size radio when this page
@@ -337,11 +338,16 @@ export type SizeFocus = { watchSizeFocus(focusInGroup: () => boolean): () => voi
  * records that while this tree still holds focus. The radio takes it a
  * frame later, since the panel's host moves focus to the page's title once
  * the Menu publishes its header, after this mount (features/panels.ts
- * useSubpageFocus). Hands back the ref for the box around the group.
+ * useSubpageFocus). After each of its renders, a group still standing on
+ * the side a newer crossing went to drops that crossing's flag, which no
+ * remount will take (menuPage.ts settleSizeFocus). `wide` is the side this
+ * page stands on. Hands back the ref for the box around the group.
  */
-function useSizeFocus(sizeFocus: SizeFocus | undefined) {
+function useSizeFocus(sizeFocus: SizeFocus | undefined, wide: boolean) {
   const box = useRef<HTMLDivElement>(null);
+  const [mountedAfter] = useState(() => sizeFocus?.sizeFocusMarks() ?? 0);
   useEffect(() => sizeFocus?.watchSizeFocus(() => box.current?.contains(document.activeElement) ?? false), [sizeFocus]);
+  useLayoutEffect(() => sizeFocus?.settleSizeFocus(mountedAfter, wide));
   useLayoutEffect(() => {
     if (!sizeFocus?.sizeFocusWanted()) return;
     const frame = requestAnimationFrame(() => {

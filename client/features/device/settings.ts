@@ -152,7 +152,7 @@ let fitScreen: { width: number; height: number } | null = null;
 let pageOnlyScale = false;
 let shownScale: UiScale = chosenSetting.get();
 const shownListeners = new Set<() => void>();
-const crossingListeners = new Set<() => void>();
+const crossingListeners = new Set<(wide: boolean) => void>();
 // The names, chips and badges drawn on tokens follow the size shown too (lib/boardScale.ts).
 setBoardInterfaceScale(shownScale);
 
@@ -175,7 +175,7 @@ export function fitUiScaleTo(screen: { width: number; height: number } | null): 
   const next = pageOnlyScale || screen === null ? chosen : fitScale(chosen, screen);
   const after = screen && screen.width / next;
   const wide = theme.layout.wideMinWidth;
-  if (before !== null && after !== null && (before >= wide) !== (after >= wide)) for (const listener of [...crossingListeners]) listener();
+  if (before !== null && after !== null && (before >= wide) !== (after >= wide)) for (const listener of [...crossingListeners]) listener(after >= wide);
   if (next === shownScale) return;
   shownScale = next;
   setBoardInterfaceScale(next);
@@ -191,12 +191,13 @@ export function subscribeUiScale(listener: () => void): () => void {
 export const useUiScale = (): UiScale => useSyncExternalStore(subscribeUiScale, uiScale, uiScale);
 
 /**
- * Called when a fit moves the layout across 900 px (fitUiScaleTo), before
- * the size or the layout is published: the Menu records there whether
+ * Called when a fit moves the layout across 900 px (fitUiScaleTo), with
+ * whether it is wide now, before the size or the layout is published: the
+ * Menu records there whether
  * focus was in the Interface size group, which the swap between the side
  * panel and a sheet is about to unmount (panels/menuPage.ts).
  */
-export function subscribeWideCrossing(listener: () => void): () => void {
+export function subscribeWideCrossing(listener: (wide: boolean) => void): () => void {
   crossingListeners.add(listener);
   return () => crossingListeners.delete(listener);
 }

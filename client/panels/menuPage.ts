@@ -26,10 +26,19 @@ export type MenuPageStore = {
   /**
    * Records, at each crossing of 900 px, whether focus was in the
    * Interface size group, while the old tree still holds it, so the group
-   * the crossing remounts can take it back. `focusInGroup` is the mounted
+   * the crossing remounts can take it back. `hasFocus` is the mounted
    * group's own test. Hands back what stops it.
    */
-  watchSizeFocus(focusInGroup: () => boolean): () => void;
+  watchSizeFocus(hasFocus: () => boolean): () => void;
+  /** How many crossings have recorded focus so far: a group reads it as it mounts, for `settleSizeFocus`. */
+  sizeFocusMarks(): number;
+  /**
+   * A mounted group's word after each of its renders: it mounted after
+   * `mountedAfter` crossings recorded focus, and stands on the `wide` side
+   * of 900 px. A flag recorded since it mounted, for the side it still
+   * stands on, has no remount coming to take it, so it goes.
+   */
+  settleSizeFocus(mountedAfter: number, wide: boolean): void;
   /** Whether a crossing left focus for the size group to take back. */
   sizeFocusWanted(): boolean;
   /** Takes that focus once: true at most once for each crossing that recorded it. */
@@ -41,13 +50,19 @@ export function createMenuPage(): MenuPageStore {
   let open = false;
   /*
    * Set only where a crossing of 900 px is computed (settings.ts
-   * fitUiScaleTo), which always remounts the group, so every flag set is
-   * taken. A choice that crosses nothing, as any on a phone, sets none
-   * (F4-R18). A close of the Menu drops one with the page all the same,
-   * since a crossing that closes the Menu, as one that leaves another
-   * panel in the sheet, remounts no group.
+   * fitUiScaleTo), with the side the layout moves to and the crossing's
+   * count, while focus is in the group. A choice that crosses nothing, as
+   * any on a phone, sets none (F4-R18). The group that the crossing mounts
+   * on that side takes it. Two crossings out and back before React lays
+   * the room out again remount nothing, and then the group still standing
+   * drops it at its next render, which sees the flag is newer than itself
+   * and for its own side (settleSizeFocus, A11YF4-OPUS-04). That reads
+   * React's own commit, not a timer: a resize may be laid out after the
+   * next frame. A close of the Menu drops it with the page all the same,
+   * as a crossing that leaves another panel in the sheet remounts no group.
    */
-  let sizeFocus = false;
+  let sizeFocus: { wide: boolean; mark: number } | null = null;
+  let marks = 0;
   const listeners = new Set<() => void>();
   const notify = () => {
     for (const listener of [...listeners]) listener();
@@ -68,20 +83,24 @@ export function createMenuPage(): MenuPageStore {
       const closed = open && !now;
       open = now;
       if (!closed) return;
-      sizeFocus = false;
+      sizeFocus = null;
       if (page === null) return;
       page = null;
       notify();
     },
-    watchSizeFocus(focusInGroup) {
-      return subscribeWideCrossing(() => {
-        if (focusInGroup()) sizeFocus = true;
+    watchSizeFocus(hasFocus) {
+      return subscribeWideCrossing((wide) => {
+        if (hasFocus()) sizeFocus = { wide, mark: ++marks };
       });
     },
-    sizeFocusWanted: () => sizeFocus,
+    sizeFocusMarks: () => marks,
+    settleSizeFocus(mountedAfter, wide) {
+      if (sizeFocus !== null && sizeFocus.mark > mountedAfter && sizeFocus.wide === wide) sizeFocus = null;
+    },
+    sizeFocusWanted: () => sizeFocus !== null,
     takeSizeFocus() {
-      const wanted = sizeFocus;
-      sizeFocus = false;
+      const wanted = sizeFocus !== null;
+      sizeFocus = null;
       return wanted;
     },
   };

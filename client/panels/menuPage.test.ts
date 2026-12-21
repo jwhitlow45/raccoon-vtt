@@ -50,9 +50,42 @@ describe("focus in the Interface size group across a crossing", () => {
     const menu = createMenuPage();
     menu.follow(true);
     menu.setPage("device");
+    const mountedAfter = menu.sizeFocusMarks();
     const stop = menu.watchSizeFocus(() => inGroup.now);
-    return { menu, stop };
+    return { menu, stop, mountedAfter };
   }
+
+  test("two crossings out and back before the room is laid out again remount nothing, and the group still standing drops the flag at its next render (A11YF4-OPUS-04)", () => {
+    fitUiScaleTo({ width: 1440, height: 900 });
+    setUiScale(1.5);
+    const { menu, stop, mountedAfter } = open({ now: true });
+    fitUiScaleTo({ width: 1348, height: 900 });
+    fitUiScaleTo({ width: 1440, height: 900 });
+    assert.equal(menu.sizeFocusWanted(), true, "set by each crossing");
+    // React lays the room out once, back where it was: the same group renders again, wide.
+    menu.settleSizeFocus(mountedAfter, true);
+    assert.equal(menu.sizeFocusWanted(), false, "no remount is coming to take it");
+    // Back from Features later mounts This device again: it finds no flag to take.
+    assert.equal(menu.takeSizeFocus(), false);
+    stop();
+  });
+
+  test("a crossing keeps its flag through the old group's render on its old side and the new group's renders, until the new group takes it", () => {
+    fitUiScaleTo({ width: 1440, height: 900 });
+    setUiScale(1.5);
+    const { menu, stop, mountedAfter } = open({ now: true });
+    fitUiScaleTo({ width: 1348, height: 900 });
+    // A render of the side panel's group before the swap, as the size shown changes ahead of the layout, still on the wide side.
+    menu.settleSizeFocus(mountedAfter, true);
+    assert.equal(menu.sizeFocusWanted(), true);
+    stop();
+    // The sheet's group mounts, narrow, and renders again before its frame.
+    const sheetMountedAfter = menu.sizeFocusMarks();
+    menu.settleSizeFocus(sheetMountedAfter, false);
+    menu.settleSizeFocus(sheetMountedAfter, false);
+    assert.equal(menu.takeSizeFocus(), true, "the new group took focus back");
+    assert.equal(menu.sizeFocusWanted(), false);
+  });
 
   test("a choice on a 390 x 844 phone crosses nothing and leaves no flag, so This device closed and opened again keeps focus where it is (F4-R18)", () => {
     fitUiScaleTo({ width: 390, height: 844 });
