@@ -72,3 +72,16 @@ describe("a tracker row on another floor", () => {
     assert.equal(otherFloorName(state, UPPER, null), null);
   });
 });
+
+describe("a tracker row's secret tag", () => {
+  // In a phone's sheet at 150% the row's line has 226 px of panel, and the tag ran under the initiative box (A11Y-F4).
+  test("is cut inside its column, with its whole words kept in the page as its name", () => {
+    const state = fight();
+    state.meta.settings.playersSeeOrder = "party";
+    const html = rowOf(state, "e-gob", UPPER);
+    const tag = html.match(/<span[^>]*title="Players do not see this row yet[^>]*>(?:(?!<\/span><\/span>)[\s\S])*?Secret until its turn<\/span><\/span>/);
+    assert.ok(tag, "the tag is on the row, its words whole in the page");
+    assert.match(tag[0], /max-width:100%/, "its width is the line's, so the text is cut with an ellipsis");
+    assert.match(tag[0], /text-overflow:ellipsis/);
+  });
+});

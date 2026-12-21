@@ -230,7 +230,7 @@ export function EntryRow(props: {
                       </Tag>
                     ) : null,
                     secret ? (
-                      <Tag tone="muted" dense icon="hidden" title={SECRET_ROW.help}>
+                      <Tag tone="muted" dense icon="hidden" cut="100%" title={SECRET_ROW.help}>
                         {SECRET_ROW.label}
                       </Tag>
                     ) : null,
