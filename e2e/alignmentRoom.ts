@@ -123,11 +123,12 @@ import { framesFor, silentFrames } from "../shared/audio/mp3Testutil.ts";
  * open (docs/design/design-v1-map-discovery.md 9), beside every other page with
  * the shared radio cards: Room settings, This device and Show a handout.
  *
- * The sweep runs as six files, each with its own server, browsers and
+ * The sweep runs as seven files, each with its own server, browsers and
  * room, so the CI shards run them side by side: alignment.e2e.ts has the
  * drawn cases, the upright phones and the scrolling strip,
  * alignment-wide.e2e.ts the sideways phone, the tablet, the desktop and
- * 480 x 320, and alignment-icons.e2e.ts the second icon pass and the
+ * 480 x 320, alignment-large.e2e.ts the interface sizes past 130% at the
+ * pairs that show them (LARGE_AT), and alignment-icons.e2e.ts the second icon pass and the
  * Sound panel's Library view and playlist maker roots
  * (docs/design/design-v1-sound-layout.md 10.4).
  * alignment-followups.e2e.ts has follow-up batches 30 and 32, the app
@@ -203,19 +204,59 @@ const uprightLayout = (at: Pair): boolean => layoutWidth(at) < 600 && at.size.wi
  * never shows it.
  */
 const DESK_BAR_PX = theme.layout.chipNameMinWidth;
+/**
+ * The sweep's computers, with a mouse: the desk, and the 1080p monitor
+ * alignment-large.e2e.ts sweeps at 200% (960 x 540, the side panel's
+ * layout). A per-size set below names a size, and so every pair it is swept
+ * at: 390 x 844 at 150% and the desk at 200% too, and each set that
+ * measures the desk measures the monitor. 1180 x 820 at 200% is in none.
+ */
+const DESKS = ["1440x900", "1920x1080"];
 /** The sizes where the sweep also measures the older screens a trap's flows open (live play 17): Pat's ask card and Request a roll on phones, and the group save page there and on a computer. */
 const PHONE_ROOTS = new Set(["390x844", "320x568"]);
-const GROUP_SAVE_AT = new Set([...PHONE_ROOTS, "1440x900"]);
+const GROUP_SAVE_AT = new Set([...PHONE_ROOTS, ...DESKS]);
 /** The sizes where the sweep measures the Dice panel's pass (docs/design/design-v1-dice-pass.md 11.3). */
-const DICE_AT = new Set([...PHONE_ROOTS, "1440x900"]);
+const DICE_AT = new Set([...PHONE_ROOTS, ...DESKS]);
 /**
  * The sizes where the sweep measures the combat controls, as their own e2e
  * files do, and a phone held sideways, where the token bar docks beside the
  * alerts column and the turn card gives way to it (docs/design/design-v1-combat-controls.md 9).
  */
-const COMBAT_AT = new Set([...PHONE_ROOTS, "844x390", "1440x900"]);
+const COMBAT_AT = new Set([...PHONE_ROOTS, "844x390", ...DESKS]);
 /** The lane rule's smallest screen, measured for the combat controls alone (9): 480 x 320 at 130%. */
 const COMBAT_SMALL: Size = { name: "480x320", width: 480, height: 320, touch: true };
+/**
+ * alignment-large.e2e.ts's pairs, f4-c1 to f4-c4
+ * (docs/design/design-v1-interface-sizes.md 9): a 390 px phone at 150%, the
+ * size it shows there, and at 200% a tablet held sideways (590 x 410 of
+ * layout), the desk (720 x 450) and a 1080p monitor (960 x 540). Each shows
+ * as chosen (features/device/fit.ts). The desk at 150% is left out, since
+ * the monitor at 200% lays out its 960 px side panel, and 820 x 1180 runs
+ * once by hand (D-261221-005). Touch sizes first, as in SIZES.
+ */
+const LARGE_AT: Pair[] = [
+  { size: sizeNamed("390x844"), scale: 1.5 },
+  { size: { name: "1180x820", width: 1180, height: 820, touch: true }, scale: 2 },
+  { size: sizeNamed("1440x900"), scale: 2 },
+  { size: { name: "1920x1080", width: 1920, height: 1080, touch: false }, scale: 2 },
+];
+/** A size the sweep runs, by its name: one of SIZES, the combat controls' smallest, or one of LARGE_AT's. */
+function sweepSize(name: string): Size {
+  const size = [...SIZES, COMBAT_SMALL, ...LARGE_AT.map((at) => at.size)].find((s) => s.name === name);
+  assert.ok(size, `${name} is not a size the sweep runs`);
+  return size;
+}
+/**
+ * A per-size step's sizes, from its file's list, each with the interface
+ * sizes it runs at: a size's name, as "390x844", runs at the step's own
+ * (`scales`), and a pair's name, as "390x844-150" (atName), at that one.
+ */
+function sizesNamed(names: readonly string[], scales: (name: string) => readonly number[]): (readonly [Size, readonly number[]])[] {
+  return names.map((name): readonly [Size, readonly number[]] => {
+    const pair = /^(.+)-(\d+)$/.exec(name);
+    return pair ? [sweepSize(pair[1]!), [Number(pair[2]) / 100]] : [sweepSize(name), scales(name)];
+  });
+}
 
 let server: Server;
 let srd: readonly SrdMonster[] = [];
@@ -289,8 +330,8 @@ function cookieOf(context: BrowserContext): Promise<string> {
 /** How many size steps measured each screen, over the file's run, for pl3-c. */
 const seenAt = new Map<string, number>();
 
-/** The files that sweep sizes, for pl3-c: the upright phones' (alignment.e2e.ts) and the wider windows' (alignment-wide.e2e.ts). */
-export type SizesFile = "phones" | "wide";
+/** The files that sweep sizes, for pl3-c: the upright phones' (alignment.e2e.ts), the wider windows' (alignment-wide.e2e.ts) and the large interface sizes' (alignment-large.e2e.ts). */
+export type SizesFile = "phones" | "wide" | "large";
 
 /**
  * The screens that show only at some sizes, and at how many the sweep
@@ -298,105 +339,107 @@ export type SizesFile = "phones" | "wide";
  * a chip or pop-up the row shows only where it has room, the column's
  * summary row on a short screen, and a trap name's pointer where the zoom
  * shows names. pl3-c fails when one shows at fewer, so a screen that
- * stops showing everywhere is caught.
+ * stops showing everywhere is caught. The large file's counts are its four
+ * pairs' (LARGE_AT), as the prototype of docs/design/design-v1-interface-sizes.md
+ * measured them.
  */
 const SOME_SIZES: Record<string, Record<SizesFile, number>> = {
   // The dungeon dialog at 1280 x 720, from the computer's size at 100% (docs/design/design-v1-polish-pass.md 3.4).
-  "dungeon-dialog-1280x720": { phones: 0, wide: 1 },
-  "trap-start-from": { phones: 6, wide: 6 },
-  "trap-more": { phones: 2, wide: 0 },
-  "trap-pane-header-place": { phones: 0, wide: 6 },
-  "pane-dock": { phones: 6, wide: 0 },
-  "alerts-beside-pane": { phones: 0, wide: 5 },
-  "alerts-column": { phones: 6, wide: 3 },
-  "alerts-column-open": { phones: 6, wide: 3 },
-  "alerts-summary": { phones: 1, wide: 4 },
-  "alerts-overlay": { phones: 1, wide: 4 },
-  "toast-under-card": { phones: 6, wide: 1 },
-  "toast-hint": { phones: 6, wide: 6 },
-  "ruler-measure-chip": { phones: 4, wide: 2 },
-  "board points at Poisoned Needle": { phones: 4, wide: 5 },
-  "board points at Hidden Pit": { phones: 4, wide: 5 },
-  "pat-board points at Poisoned Needle": { phones: 4, wide: 5 },
-  "pat-ask": { phones: 4, wide: 0 },
-  "request-roll": { phones: 4, wide: 0 },
-  "group-save": { phones: 4, wide: 2 },
-  "group-save-row": { phones: 4, wide: 2 },
-  "fl4-hp-bar": { phones: 6, wide: 6 },
-  "fl4-defense-lines": { phones: 6, wide: 6 },
-  "fl4-long-formula": { phones: 4, wide: 2 },
-  "fl4-hp-heal": { phones: 6, wide: 6 },
-  "fl4-hp-temp": { phones: 6, wide: 6 },
-  "fl4-hp-panel": { phones: 4, wide: 2 },
-  "fl4-hp-character": { phones: 4, wide: 2 },
-  "fl4-hp-group": { phones: 6, wide: 6 },
+  "dungeon-dialog-1280x720": { phones: 0, wide: 1, large: 0 },
+  "trap-start-from": { phones: 6, wide: 6, large: 4 },
+  "trap-more": { phones: 2, wide: 0, large: 1 },
+  "trap-pane-header-place": { phones: 0, wide: 6, large: 2 },
+  "pane-dock": { phones: 6, wide: 0, large: 2 },
+  "alerts-beside-pane": { phones: 0, wide: 5, large: 1 },
+  "alerts-column": { phones: 6, wide: 3, large: 4 },
+  "alerts-column-open": { phones: 6, wide: 3, large: 3 },
+  "alerts-summary": { phones: 1, wide: 4, large: 4 },
+  "alerts-overlay": { phones: 1, wide: 4, large: 4 },
+  "toast-under-card": { phones: 6, wide: 1, large: 3 },
+  "toast-hint": { phones: 6, wide: 6, large: 4 },
+  "ruler-measure-chip": { phones: 4, wide: 2, large: 2 },
+  "board points at Poisoned Needle": { phones: 4, wide: 5, large: 4 },
+  "board points at Hidden Pit": { phones: 4, wide: 5, large: 4 },
+  "pat-board points at Poisoned Needle": { phones: 4, wide: 5, large: 4 },
+  "pat-ask": { phones: 4, wide: 0, large: 1 },
+  "request-roll": { phones: 4, wide: 0, large: 1 },
+  "group-save": { phones: 4, wide: 2, large: 3 },
+  "group-save-row": { phones: 4, wide: 2, large: 3 },
+  "fl4-hp-bar": { phones: 6, wide: 6, large: 4 },
+  "fl4-defense-lines": { phones: 6, wide: 6, large: 4 },
+  "fl4-long-formula": { phones: 4, wide: 2, large: 3 },
+  "fl4-hp-heal": { phones: 6, wide: 6, large: 4 },
+  "fl4-hp-temp": { phones: 6, wide: 6, large: 4 },
+  "fl4-hp-panel": { phones: 4, wide: 2, large: 3 },
+  "fl4-hp-character": { phones: 4, wide: 2, large: 3 },
+  "fl4-hp-group": { phones: 6, wide: 6, large: 4 },
   // Scene settings' Export with Export as VTT file, at the sweep's export sizes (VTT_EXPORT_AT).
-  "export-buttons": { phones: 4, wide: 2 },
-  "vtt-export": { phones: 4, wide: 2 },
+  "export-buttons": { phones: 4, wide: 2, large: 3 },
+  "vtt-export": { phones: 4, wide: 2, large: 3 },
   // The monster editor's top box with a stat block file read, refused and dragged over, at STAT_BLOCK_FILE_AT.
-  "sbf-read": { phones: 4, wide: 2 },
-  "sbf-refused": { phones: 4, wide: 2 },
-  "sbf-drop": { phones: 4, wide: 2 },
+  "sbf-read": { phones: 4, wide: 2, large: 3 },
+  "sbf-refused": { phones: 4, wide: 2, large: 3 },
+  "sbf-drop": { phones: 4, wide: 2, large: 3 },
   // Setup on the phone layout (the upright phones, the tablet and 844 x 390 at 100%), Tools in the pair (844 x 390 at 130%).
-  "setup-menu": { phones: 6, wide: 3 },
-  "tools-menu": { phones: 0, wide: 1 },
+  "setup-menu": { phones: 6, wide: 3, large: 1 },
+  "tools-menu": { phones: 0, wide: 1, large: 2 },
   // The token bar expanded from the strip, on the upright phones where Expand is drawn (docs/design/design-v1-bar-compact.md 5.1), and the group's.
-  "window-expanded": { phones: 5, wide: 0 },
-  "group-expanded": { phones: 5, wide: 0 },
+  "window-expanded": { phones: 5, wide: 0, large: 1 },
+  "group-expanded": { phones: 5, wide: 0, large: 1 },
   // The dice pass's roots (docs/design/design-v1-dice-pass.md 11.3), at the three dice sizes at 100% and 130%.
-  "dp-modes": { phones: 4, wide: 2 },
-  "dp-card-dragon": { phones: 4, wide: 2 },
-  "dp-groups-dragon": { phones: 4, wide: 2 },
-  "dp-recent": { phones: 4, wide: 2 },
-  "dp-last": { phones: 4, wide: 2 },
-  "dp-several": { phones: 4, wide: 2 },
-  "dp-open-save": { phones: 4, wide: 2 },
-  "dp-card-tabs": { phones: 4, wide: 2 },
-  "dp-card-wolf": { phones: 4, wide: 2 },
-  "dp-groups-wolf": { phones: 4, wide: 2 },
-  "fl6-skills-wolf": { phones: 4, wide: 2 },
-  "fl6-skills-thorn": { phones: 4, wide: 2 },
-  "fl6-skills-dragon": { phones: 4, wide: 2 },
-  "fl6-skills-several": { phones: 4, wide: 2 },
+  "dp-modes": { phones: 4, wide: 2, large: 3 },
+  "dp-card-dragon": { phones: 4, wide: 2, large: 3 },
+  "dp-groups-dragon": { phones: 4, wide: 2, large: 3 },
+  "dp-recent": { phones: 4, wide: 2, large: 3 },
+  "dp-last": { phones: 4, wide: 2, large: 3 },
+  "dp-several": { phones: 4, wide: 2, large: 3 },
+  "dp-open-save": { phones: 4, wide: 2, large: 3 },
+  "dp-card-tabs": { phones: 4, wide: 2, large: 3 },
+  "dp-card-wolf": { phones: 4, wide: 2, large: 3 },
+  "dp-groups-wolf": { phones: 4, wide: 2, large: 3 },
+  "fl6-skills-wolf": { phones: 4, wide: 2, large: 3 },
+  "fl6-skills-thorn": { phones: 4, wide: 2, large: 3 },
+  "fl6-skills-dragon": { phones: 4, wide: 2, large: 3 },
+  "fl6-skills-several": { phones: 4, wide: 2, large: 3 },
   // The one-roll menus open, and the host of each with its menu open (docs/design/design-v1-roll-mode-menu.md 6), at the three dice sizes at 100% and 130%.
-  "dpf1-menu-formula": { phones: 4, wide: 2 },
-  "dpf1-menu-formula-host": { phones: 4, wide: 2 },
-  "dpf1-menu-again": { phones: 4, wide: 2 },
-  "dpf1-menu-again-host": { phones: 4, wide: 2 },
-  "dpf1-menu-save": { phones: 4, wide: 2 },
-  "dpf1-menu-save-host": { phones: 4, wide: 2 },
-  "dpf1-menu-damage": { phones: 4, wide: 2 },
-  "dpf1-menu-damage-host": { phones: 4, wide: 2 },
-  "dpf1-menu-death": { phones: 4, wide: 2 },
-  "dpf1-menu-death-host": { phones: 4, wide: 2 },
-  "dpf1-menu-dragon-attack": { phones: 4, wide: 2 },
-  "dpf1-menu-dragon-attack-host": { phones: 4, wide: 2 },
-  "dpf1-menu-recent": { phones: 4, wide: 2 },
-  "dpf1-menu-recent-host": { phones: 4, wide: 2 },
+  "dpf1-menu-formula": { phones: 4, wide: 2, large: 3 },
+  "dpf1-menu-formula-host": { phones: 4, wide: 2, large: 3 },
+  "dpf1-menu-again": { phones: 4, wide: 2, large: 3 },
+  "dpf1-menu-again-host": { phones: 4, wide: 2, large: 3 },
+  "dpf1-menu-save": { phones: 4, wide: 2, large: 3 },
+  "dpf1-menu-save-host": { phones: 4, wide: 2, large: 3 },
+  "dpf1-menu-damage": { phones: 4, wide: 2, large: 3 },
+  "dpf1-menu-damage-host": { phones: 4, wide: 2, large: 3 },
+  "dpf1-menu-death": { phones: 4, wide: 2, large: 3 },
+  "dpf1-menu-death-host": { phones: 4, wide: 2, large: 3 },
+  "dpf1-menu-dragon-attack": { phones: 4, wide: 2, large: 3 },
+  "dpf1-menu-dragon-attack-host": { phones: 4, wide: 2, large: 3 },
+  "dpf1-menu-recent": { phones: 4, wide: 2, large: 3 },
+  "dpf1-menu-recent-host": { phones: 4, wide: 2, large: 3 },
   // Lanes B and C: several selected and Pat's ask card at the dice and phone sizes, and the fight's at the combat sizes (COMBAT_AT).
-  "dpf1-menu-several": { phones: 4, wide: 2 },
-  "dpf1-menu-several-host": { phones: 4, wide: 2 },
-  "dpf1-menu-request": { phones: 4, wide: 0 },
-  "dpf1-menu-request-host": { phones: 4, wide: 0 },
-  "dpf1-menu-death-card": { phones: 4, wide: 4 },
-  "dpf1-menu-death-card-host": { phones: 4, wide: 4 },
-  "dpf1-menu-hp-death": { phones: 4, wide: 4 },
-  "dpf1-menu-hp-death-host": { phones: 4, wide: 4 },
-  "dpf1-menu-auto": { phones: 4, wide: 4 },
-  "dpf1-menu-auto-host": { phones: 4, wide: 4 },
-  "dpf1-menu-hp-sheet": { phones: 4, wide: 4 },
-  "dpf1-menu-hp-sheet-host": { phones: 4, wide: 4 },
-  "dpf1-menu-hp-bar": { phones: 4, wide: 4 },
-  "dpf1-menu-hp-bar-host": { phones: 4, wide: 4 },
-  "dpf1-menu-tracker": { phones: 4, wide: 4 },
-  "dpf1-menu-tracker-host": { phones: 4, wide: 4 },
+  "dpf1-menu-several": { phones: 4, wide: 2, large: 3 },
+  "dpf1-menu-several-host": { phones: 4, wide: 2, large: 3 },
+  "dpf1-menu-request": { phones: 4, wide: 0, large: 1 },
+  "dpf1-menu-request-host": { phones: 4, wide: 0, large: 1 },
+  "dpf1-menu-death-card": { phones: 4, wide: 4, large: 3 },
+  "dpf1-menu-death-card-host": { phones: 4, wide: 4, large: 3 },
+  "dpf1-menu-hp-death": { phones: 4, wide: 4, large: 3 },
+  "dpf1-menu-hp-death-host": { phones: 4, wide: 4, large: 3 },
+  "dpf1-menu-auto": { phones: 4, wide: 4, large: 3 },
+  "dpf1-menu-auto-host": { phones: 4, wide: 4, large: 3 },
+  "dpf1-menu-hp-sheet": { phones: 4, wide: 4, large: 3 },
+  "dpf1-menu-hp-sheet-host": { phones: 4, wide: 4, large: 3 },
+  "dpf1-menu-hp-bar": { phones: 4, wide: 4, large: 3 },
+  "dpf1-menu-hp-bar-host": { phones: 4, wide: 4, large: 3 },
+  "dpf1-menu-tracker": { phones: 4, wide: 4, large: 3 },
+  "dpf1-menu-tracker-host": { phones: 4, wide: 4, large: 3 },
   // The DM's turn card folds under 600 px wide, so on the upright phones and at 480 x 320 at 130%.
-  "cu-turn-folded": { phones: 4, wide: 1 },
+  "cu-turn-folded": { phones: 4, wide: 1, large: 1 },
   // With the dragon's bar across the column, the turn card folds to its row, or leaves the column where even its row would meet the bar (4.2).
   // At 844 x 390 the recharge card and the fade's room under it leave the bar too little room to stack, so it docks beside the column (barDock.ts COLUMN_FADE).
-  "cu-turn-fold-bar": { phones: 4, wide: 2 },
+  "cu-turn-fold-bar": { phones: 4, wide: 2, large: 3 },
   // Not on the upright phones, whose bar rests as the strip at the map's foot, clear of the card (docs/design/design-v1-bar-compact.md 3.1).
-  "cu-turn-hidden-bar": { phones: 0, wide: 4 },
+  "cu-turn-hidden-bar": { phones: 0, wide: 4, large: 2 },
 };
 
 /**
@@ -1035,7 +1078,7 @@ async function placementPairLines(row: Locator, at: string, computer: boolean): 
   return out;
 }
 
-async function dmScreens(sweep: Sweep, page: Page, size: Size): Promise<void> {
+async function dmScreens(sweep: Sweep, page: Page, size: Size, scale: number): Promise<void> {
   const headers: HeaderPlace[] = [];
   // Pat's walk left a springing waiting, whose card could cover a trap.
   await settleTraps();
@@ -1222,8 +1265,8 @@ async function dmScreens(sweep: Sweep, page: Page, size: Size): Promise<void> {
     await groupSaveScreen(sweep, page, "group-save", "Poisoned Needle Gauntlet of the Sunless Citadel");
     await spring(run.traps.door);
     await groupSaveScreen(sweep, page, "group-save-row", "Scything Door");
-    // The Hidden Pit has no save, so its page holds Apply in its sticky foot from the start (review LP17-HP-1). On a phone its card is folded among the others.
-    if (size.name === "1440x900") await groupSaveScreen(sweep, page, "group-save-no-save", "Hidden Pit");
+    // The Hidden Pit has no save, so its page holds Apply in its sticky foot from the start (review LP17-HP-1). Under the side panel's 900 px, as on a phone or the desk at 200%, its card is folded among the others.
+    if (layoutWidth({ size, scale }) >= theme.layout.wideMinWidth) await groupSaveScreen(sweep, page, "group-save-no-save", "Hidden Pit");
   }
 
   // The Passive Perception hint as Thorn walks near the needle trap, unfound again.
@@ -1326,7 +1369,7 @@ async function dmScreens(sweep: Sweep, page: Page, size: Size): Promise<void> {
       if ((await place.count()) === 0 || (await snap.count()) === 0) await sweep.missing(page, "snapoff-play-row", "the bar of a placed mule has no Place freely or no Snap to grid");
       else {
         await sweep.measure(page, "snapoff-snap-row", placed.locator('[data-bar-row="play"]'));
-        await sweep.add(page, "snapoff-snap-row", await placementPairLines(placed.locator('[data-bar-row="play"]'), `${sweep.at} snapoff-snap-row`, size.name === "1440x900"));
+        await sweep.add(page, "snapoff-snap-row", await placementPairLines(placed.locator('[data-bar-row="play"]'), `${sweep.at} snapoff-snap-row`, !size.touch));
         await place.click();
         await waitFor("Place freely pressed", async () => ((await place.getAttribute("aria-pressed")) === "true" ? true : null), SHOWS_MS);
         await sweep.measure(page, "snapoff-pressed-row", placed.locator('[data-bar-row="play"]'));
@@ -1398,7 +1441,7 @@ async function openPanelOf(page: Page, title: string): Promise<Locator> {
 }
 
 /** pv-a: the sizes where the sweep measures the whole Fog and vision group on a per-player scene, as docs/design/design-v1-per-player-vision.md 11 asks. */
-const VISION_SECTION_AT = new Set([...PHONE_ROOTS, "1440x900"]);
+const VISION_SECTION_AT = new Set([...PHONE_ROOTS, ...DESKS]);
 
 /**
  * pv4: per-player vision's settings in Fog and vision
@@ -1412,7 +1455,7 @@ const VISION_SECTION_AT = new Set([...PHONE_ROOTS, "1440x900"]);
  * to whole party empties the list.
  */
 /** The sizes where the sweep measures Scene settings' Export with Export as VTT file open (docs/design/design-v1-uvtt-export.md 9). */
-const VTT_EXPORT_AT = new Set(["390x844", "320x568", "1440x900"]);
+const VTT_EXPORT_AT = new Set(["390x844", "320x568", ...DESKS]);
 
 /** Scene settings' Export: its two buttons, which wrap at 320 px, then Export as VTT file's options open. */
 async function vttExportScreens(sweep: Sweep, page: Page): Promise<void> {
@@ -1442,7 +1485,7 @@ async function vttExportScreens(sweep: Sweep, page: Page): Promise<void> {
  * the outline files dragged over it show, at the upright phones and the
  * computer. The files are core's sample block through core's own writer.
  */
-const STAT_BLOCK_FILE_AT = new Set([...PHONE_ROOTS, "1440x900"]);
+const STAT_BLOCK_FILE_AT = new Set([...PHONE_ROOTS, ...DESKS]);
 
 function statBlockFilePayload(block: Record<string, unknown>, over: Record<string, unknown> = {}): { name: string; mimeType: string; buffer: Buffer } {
   const file = { format: STAT_BLOCK_FILE_FORMAT, version: STAT_BLOCK_FILE_VERSION, system: "dnd5e", schemaVersion: STAT_BLOCK_SCHEMA_VERSION, statBlock: { ...sampleStatBlock(), ...block }, ...over };
@@ -1703,7 +1746,7 @@ async function dungeonScreens(sweep: Sweep, page: Page, size: Size, scale: numbe
 }
 
 /** The sizes where the sweep measures animated maps' screens: the phones upright and sideways, the tablet and the computer. */
-const ANIMMAP_AT = new Set([...PHONE_ROOTS, "844x390", "820x1180", "1440x900"]);
+const ANIMMAP_AT = new Set([...PHONE_ROOTS, "844x390", "820x1180", ...DESKS]);
 
 /** The lagoon: a scene whose map is the WebM fixture over its still, made once for the file. */
 let lagoon: { sceneId: string; videoId: string } | null = null;
@@ -1835,7 +1878,7 @@ async function animatedMapScreens(sweep: Sweep, page: Page): Promise<void> {
 }
 
 /** The sizes where the sweep measures the Sound panel (docs/design/design-v1-sound-layout.md 10.4): two phones and a computer. */
-const SOUND_AT = new Set([...PHONE_ROOTS, "1440x900"]);
+const SOUND_AT = new Set([...PHONE_ROOTS, ...DESKS]);
 
 /** The room's sounds for Sound's screens, made once: frames of silence, so nothing needs an encoder. */
 let soundLibrary: { playlist: string; music: string[]; loops: string[]; effect: string } | null = null;
@@ -6264,7 +6307,7 @@ export function sweepTest(id: string, size: Size, scale: number): void {
       page.setDefaultTimeout(10_000);
       await openAt(page, size, scale);
       await waitFor("the DM's snapshot", () => dmSocket.state);
-      await dmScreens(sweep, page, size);
+      await dmScreens(sweep, page, size, scale);
       await visionScreens(sweep, page, size);
       if (VTT_EXPORT_AT.has(size.name)) await vttExportScreens(sweep, page);
       if (STAT_BLOCK_FILE_AT.has(size.name)) await statBlockFileScreens(sweep, page);
@@ -6282,6 +6325,20 @@ export function sweepTest(id: string, size: Size, scale: number): void {
     }
     assert.equal(sweep.lines.length, 0, `${sweep.lines.length} lines out of line at ${at}:\n${sweep.lines.join("\n")}`);
   });
+}
+
+/**
+ * f4-c1 to f4-c4, the sweep at the large interface sizes' pairs
+ * (LARGE_AT), each with More after it and the shape picker where the
+ * size's Dice pass runs, as sizeTests runs them at today's sizes.
+ */
+export function largeSizeTests(): void {
+  for (const [i, at] of LARGE_AT.entries()) {
+    assert.equal(shownScale(at), at.scale, `${atName(at)} would show another size than it chose`);
+    sweepTest(`f4-c${i + 1}`, at.size, at.scale);
+    moreMenuTest(at.size, at.scale, atName(at));
+    if (DICE_AT.has(at.size.name)) shapePickerTest(at.size, at.scale);
+  }
 }
 
 /**
@@ -9720,10 +9777,8 @@ export function confirmMoreTests(): void {
 export function opportunityAlignmentTests(names: readonly string[]): void {
   const snag = uuidv7();
   let placed = false;
-  for (const name of names) {
-    const size = SIZES.find((candidate) => candidate.name === name);
-    assert.ok(size, `unknown Opportunity Attacks alignment size ${name}`);
-    for (const scale of SCALES) {
+  for (const [size, scales] of sizesNamed(names, () => SCALES)) {
+    for (const scale of scales) {
       const at = atName({ size, scale });
       test(`oa-align-${at}. the turn card's Opportunity Attacks, Pat's without Reaction used and the DM's with it, and Room settings' Combat group with the room's switch, within ${LIMIT_PX} px`, async () => {
         const sweep = new Sweep(`oa-${at}`);
@@ -9796,10 +9851,9 @@ export function opportunityAlignmentTests(names: readonly string[]): void {
 }
 
 export function undoScopeAlignmentTests(names: readonly string[]): void {
-  for (const name of names) {
-    const size = [...SIZES, COMBAT_SMALL].find((candidate) => candidate.name === name);
-    assert.ok(size, `unknown Undo alignment size ${name}`);
-    for (const scale of name === "480x320" ? [1.3] : SCALES) {
+  for (const [size, scales] of sizesNamed(names, (name) => (name === "480x320" ? [1.3] : SCALES))) {
+    const name = size.name;
+    for (const scale of scales) {
       test(`undo-scope-alignment-${name}-${scale}: history, retained refusal, confirmation and loading within ${LIMIT_PX} px`, async () => {
         const sweep = new Sweep(`undo-scope-${name}-${scale}`);
         await newDmSession();
@@ -9906,10 +9960,9 @@ function sectionOf(scope: Page | Locator, heading: string): Locator {
 }
 
 export function joinRequestAlignmentTests(names: readonly string[]): void {
-  for (const name of names) {
-    const size = SIZES.find((candidate) => candidate.name === name);
-    assert.ok(size, `unknown join request alignment size ${name}`);
-    for (const scale of SCALES) {
+  for (const [size, scales] of sizesNamed(names, () => SCALES)) {
+    const name = size.name;
+    for (const scale of scales) {
       test(`jd-align-${name}-${scale}: the join request section, Joining, and the newcomer's cards within ${LIMIT_PX} px`, async () => {
         const sweep = new Sweep(`jd-${name}-${scale}`);
         const askers: APIRequestContext[] = [];
@@ -10094,10 +10147,9 @@ let saveSweepSession = false;
  * included, and each state is shot.
  */
 export function undoSaveAlignmentTests(names: readonly string[]): void {
-  for (const name of names) {
-    const size = [...SIZES, COMBAT_SMALL].find((candidate) => candidate.name === name);
-    assert.ok(size, `unknown group save alignment size ${name}`);
-    for (const scale of SAVE_LANDSCAPE.has(name) ? [1.3] : SCALES) {
+  for (const [size, scales] of sizesNamed(names, (name) => (SAVE_LANDSCAPE.has(name) ? [1.3] : SCALES))) {
+    const name = size.name;
+    for (const scale of scales) {
       test(`undo-b-alignment-${name}-${scale}: the group save page offline, checking, reopened, relocked, asking again, refused, stranded and unavailable within ${LIMIT_PX} px, with its controls in reach`, async () => {
         const at = `${name}-${Math.round(scale * 100)}`;
         const sweep = new Sweep(`undo-b-${at}`);
