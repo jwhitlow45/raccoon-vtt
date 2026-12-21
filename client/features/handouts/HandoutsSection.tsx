@@ -9,7 +9,7 @@ import { ErrorText, Field } from "../../components/Field.tsx";
 import { Loading } from "../../components/Loading.tsx";
 import { Group, Help } from "../../components/Panel.tsx";
 import { RadioCards } from "../../components/RadioCards.tsx";
-import { DotLabel, Row, RowList } from "../../components/Row.tsx";
+import { DotLabel, lineAbove, Row, RowList } from "../../components/Row.tsx";
 import { Tag } from "../../components/Tag.tsx";
 import { api, ApiError, type AssetRow } from "../../lib/api.ts";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
@@ -356,7 +356,7 @@ function RecentRows(props: RecentListProps & { library: readonly AssetRow[] | nu
                 gap: theme.space(1),
                 margin: `0 -${theme.space(3)}px`,
                 padding: `${theme.space(2)}px ${theme.space(3)}px`,
-                borderTop: i === 0 ? undefined : `${theme.line.border}px solid ${theme.color.border}`,
+                ...lineAbove(i === 0),
               }}
             >
               {/* The button always goes under the title, so every row is one height for its kind and a long title wraps whole where it once was cut. */}

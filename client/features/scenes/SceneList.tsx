@@ -8,6 +8,7 @@ import { Input } from "../../components/Field.tsx";
 import { Icon } from "../../components/Icon.tsx";
 import { Loading, useDelayed } from "../../components/Loading.tsx";
 import { Section } from "../../components/Panel.tsx";
+import { lineAbove } from "../../components/Row.tsx";
 import { Tag } from "../../components/Tag.tsx";
 import { useUnsavedInput } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
@@ -114,7 +115,7 @@ export function SceneList(props: {
     const loading = scene.id === loadingId;
     const name = scene.name || "Untitled";
     return (
-      <li key={scene.id} data-search-page={recordPage("scene", scene.id)} style={{ padding: `${theme.space(1)}px 0`, borderTop: i === 0 ? undefined : `${theme.line.border}px solid ${theme.color.border}` }}>
+      <li key={scene.id} data-search-page={recordPage("scene", scene.id)} style={{ padding: `${theme.space(1)}px 0`, ...lineAbove(i === 0) }}>
         <div
           style={{
             display: "grid",
