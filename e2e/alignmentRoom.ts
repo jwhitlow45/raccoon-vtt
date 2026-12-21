@@ -22,6 +22,7 @@ import { loadMonsters, monsterActor, type SrdMonster } from "../shared/srd/monst
 import { trapPreset } from "../shared/srd/traps.ts";
 import { assertCanvasAt, barControl, ConsoleWatch, dragCells, expandBar, multiSelect, OpSocket, openSceneGroup, openSideTab, pagePoint, pickOption, pickTool, pressOption, reopenRoom, ROOT, sceneGroup, sceneGroupFold, Shots, sideTabName, SocketWatch, startServer, tapCell, touchSwipe, untilReady, waitFor, wholeInReach, type Server } from "./harness.ts";
 import { pointerText } from "./helpers/pointerText.ts";
+import { endTurnInBar } from "./helpers/endTurn.ts";
 import { DEFAULT_SNAPSHOT_BUDGET } from "../server/rooms/budgets.ts";
 import { INTER_FILES } from "../client/lib/interFont.ts";
 import { PALETTES, theme } from "../client/lib/theme.ts";
@@ -179,6 +180,15 @@ const atName = (at: Pair) => `${at.size.name}${at.scale === 1 ? "" : `-${Math.ro
 const shownScale = (at: Pair): UiScale => fitScale(parseUiScale(String(at.scale)), at.size);
 /** The width a pair lays the room out at, in layout px, which every breakpoint reads (features/device/layout.ts). */
 const layoutWidth = (at: Pair): number => at.size.width / shownScale(at);
+/**
+ * Whether a pair lays the room out as an upright phone, whose token bar
+ * rests as the strip at the map's foot with End turn in reach of the thumb
+ * (canvas/barDock.ts uprightLayout): under 600 layout px wide
+ * (DOCK_MIN_WIDTH, which this file cannot import, as barDock.ts reads the
+ * browser's globals) and no wider than tall. 1440 x 900 at 200% lays out
+ * 720 x 450, a phone held sideways.
+ */
+const uprightLayout = (at: Pair): boolean => layoutWidth(at) < 600 && at.size.width <= at.size.height;
 /**
  * From this layout width the top bar keeps every chip of this room at
  * rest, the clock chip among them (theme.ts chipNameMinWidth). From 900 px
@@ -11704,13 +11714,20 @@ async function qolPatScreens(sweep: Sweep, page: Page, at: { size: Size; scale: 
   const bar = page.getByRole("dialog", { name: "Thorn actions" });
   if (!(await shows(bar))) return sweep.missing(page, "qe-pat-find", "Find my token opened no bar for Thorn");
   await sweep.measure(page, "qe-pat-find", bar);
-  if (at.size.width < 900) {
-    const own = bar.getByRole("button", { name: /End turn$/ });
-    if (!(await visible(own))) sweep.lines.push(`${sweep.at} qe-pat-find: Thorn's own bar has no End turn on his turn`);
-    if ((await bar.getAttribute("data-bar-state")) === "rest" && (await bar.getByRole("button", { name: "Expand", exact: true }).count()) > 0) {
+  // An upright phone's strip holds End turn: in its quick row where it fits, else in its play row (endTurnInBar), where 320 x 568 at 130% and a 390 px phone at 150% have it (D-261221-006).
+  if (uprightLayout(at)) {
+    const expands = (await bar.getAttribute("data-bar-state")) === "rest" && (await bar.getByRole("button", { name: "Expand", exact: true }).count()) > 0;
+    const found = await endTurnInBar(bar, { restore: true });
+    console.log(`${sweep.at} qe-pat-find: End turn in ${found.place ?? "neither row"}`);
+    if (found.place === null) sweep.lines.push(`${sweep.at} qe-pat-find: Thorn's own bar has no End turn on his turn`);
+    else if (!found.reached) sweep.lines.push(`${sweep.at} qe-pat-find: Thorn's End turn in ${found.place} takes no tap once scrolled into view`);
+    if (expands) {
       await expandBar(bar);
       await sweep.measure(page, "qe-pat-bar-expanded", bar);
-      if (!(await visible(bar.getByRole("button", { name: /End turn$/ })))) sweep.lines.push(`${sweep.at} qe-pat-bar-expanded: the expanded bar has no End turn on his turn`);
+      const opened = await endTurnInBar(bar);
+      console.log(`${sweep.at} qe-pat-bar-expanded: End turn in ${opened.place ?? "neither row"}`);
+      if (opened.place === null) sweep.lines.push(`${sweep.at} qe-pat-bar-expanded: the expanded bar has no End turn on his turn`);
+      else if (!opened.reached) sweep.lines.push(`${sweep.at} qe-pat-bar-expanded: the expanded bar's End turn takes no tap once scrolled into view`);
     }
   }
   await closeBar(bar);

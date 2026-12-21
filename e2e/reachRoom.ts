@@ -6,6 +6,7 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page } from "playwright-core";
 import { barControl, OpSocket, pagePoint, Shots, SocketWatch, startServer, waitFor, wholeInReach, type Server } from "./harness.ts";
+import { endTurnInBar } from "./helpers/endTurn.ts";
 
 /**
  * The room, the browsers and the steps of the short-screen reach run,
@@ -201,15 +202,26 @@ export async function expectTool(page: Page, tool: Tool, label: string): Promise
 /** How many times the sweep met the QOL pass's controls and checked them, so a sweep that never meets one fails rather than passes empty. */
 export const met = { next: 0, ownEndTurn: 0 };
 
+/** Where the bar's End turn was found, by the side and pair of each step, so a pair that moves it from one row to the other shows in the log. */
+export const endTurnPlaces = new Map<string, Set<string>>();
+
 export async function expectEndTurn(page: Page, label: string): Promise<void> {
   const endTurn = page.locator("header").getByRole("button", { name: "End turn", exact: true });
   if ((await endTurn.count()) > 0 && (await endTurn.isVisible())) await expectReach(label, "End turn", endTurn);
-  // On an upright phone the player's own bar holds End turn too, at its right end where the thumb just acted (docs/design/design-v1-qol.md 3, Q6).
-  const own = barFrame(page).getByRole("button", { name: /End turn$/ });
-  if ((await own.count()) > 0 && (await own.first().isVisible())) {
-    met.ownEndTurn += 1;
-    await expectReach(label, "the bar's End turn", own.first());
+  // On an upright phone the player's own bar holds End turn too (docs/design/design-v1-qol.md 3, Q6): at its right end where the thumb just
+  // acted, or where the quick row has no room past the HP entry, in its play row, reached by the strip's scroll or by Expand, where it must
+  // take a tap once scrolled into view (D-261221-006). The bar is put back as it stood for the checks that follow.
+  const frame = barFrame(page).first();
+  if ((await frame.count()) === 0 || !(await frame.isVisible()) || (await frame.getByRole("button", { name: /End turn$/ }).count()) === 0) return;
+  const found = await endTurnInBar(frame, { restore: true });
+  const pair = label.split(", ").slice(0, 2).join(", ");
+  endTurnPlaces.set(pair, (endTurnPlaces.get(pair) ?? new Set<string>()).add(found.place ?? "neither row"));
+  if (found.place === null) {
+    await miss(`${label}: the bar offers End turn but draws it in neither its quick row nor its play row`);
+    return;
   }
+  met.ownEndTurn += 1;
+  if (!found.reached) await miss(`${label}: the bar's End turn, in ${found.place}, is cut off or takes no tap`);
 }
 
 /** The DM's Next at the turn chip's or the band's end, in a fight (docs/design/design-v1-qol.md 3, Q4 and 4, C3). The alerts over the screen are modal and may stand over it, as over End turn. */
@@ -554,6 +566,7 @@ export function playerRollTest(scale: (typeof SCALES)[number]): void {
     }
     await setFight("none");
     console.error(`player at ${scale}: ${steps} steps, ${misses.length - before} misses, the bar's End turn checked ${met.ownEndTurn - ownBefore} times`);
+    for (const [pair, places] of endTurnPlaces) if (pair.endsWith(` at ${Math.round(scale * 100)}%`)) console.error(`  ${pair}: the bar's End turn in ${[...places].join(", then ")}`);
     assert.ok(met.ownEndTurn > ownBefore, "no step on Pat's own turn showed End turn on Thorn's bar");
   });
 }

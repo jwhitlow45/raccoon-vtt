@@ -45,7 +45,9 @@ import {
  *   the card itself where it shows;
  * - once tapped, the card's own controls (what to roll, Later, the total
  *   and Send; a check's Passed and Failed);
- * - End turn when it shows, on the strip and on the player's own bar;
+ * - End turn when it shows, on the strip and on the player's own bar,
+ *   whose play row holds it where the quick row has no room, and which
+ *   scrolls or expands to it first (helpers/endTurn.ts);
  * - in a fight, the DM's Next at the band's end;
  * - the tool's controls in its one row and ⋯ (the Ruler's, with its kept
  *   rulers behind their chip, or Multi-select's Actions and Done);
