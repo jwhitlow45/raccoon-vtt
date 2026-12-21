@@ -197,6 +197,18 @@ const layoutWidth = (at: Pair): number => at.size.width / shownScale(at);
  */
 const uprightLayout = (at: Pair): boolean => layoutWidth(at) < 600 && at.size.width <= at.size.height;
 /**
+ * Whether a fight's turn strip can only take the band under the top bar
+ * (features/encounter/band.ts turnPlaces "band"): under 900 layout px and
+ * not a short landscape one, where the strip stays in the bar while it has
+ * room (SHORT_LANDSCAPE_MAX, which this file cannot import, as band.ts
+ * loads the client's stores). 1440 x 900 at 200% lays out 720 x 450, short.
+ */
+const bandOnlyLayout = (at: Pair): boolean => {
+  const width = layoutWidth(at);
+  const height = at.size.height / shownScale(at);
+  return width < theme.layout.wideMinWidth && !(width > height && height < 500);
+};
+/**
  * From this layout width the top bar keeps every chip of this room at
  * rest, the clock chip among them (theme.ts chipNameMinWidth). From 900 px
  * up it gives the clock chip way as it runs short (docs/design/design-v1-qol.md
@@ -11907,7 +11919,7 @@ async function qolFightScreens(sweep: Sweep, page: Page, at: { size: Size; scale
     // Four in the fight leave three next faces, which a 1440 px bar at 100% has room for (design-v1-qol.md 4, The give-way).
     if (at.size.width === 1440 && at.scale === 1 && !(await visible(page.locator("header[data-rvtt-topbar] [data-turn-faces]")))) sweep.lines.push(`${sweep.at} qe-bar-fight: the turn chip shows no next faces at 1440 px`);
   }
-  if (layoutWidth(at) < theme.layout.wideMinWidth && !(await visible(band))) sweep.lines.push(`${sweep.at} qe-band: a phone's fight has no band with Next`);
+  if (bandOnlyLayout(at) && !(await visible(band))) sweep.lines.push(`${sweep.at} qe-band: a phone's fight has no band with Next`);
 }
 
 /**
