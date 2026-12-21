@@ -9664,8 +9664,11 @@ export function md4Tests(): void {
         await page.locator(".konvajs-content").first().waitFor();
         await pickTool(page, "Map builder");
         await pickOption(page, "Map builder", "Builder mode", "Brush");
-        // A stroke across open ground the scout sees, so the row says the party sees it. Each size paints a row of its own: a stroke over floor already painted builds nothing.
-        await dragCells(page, { w: 12, h: 8 }, { x: 5, y: i + 1 }, { x: 7, y: i + 1 });
+        // A stroke across open ground the scout sees, so the row says the party sees it. Each size paints a column of its own, as a stroke over floor already painted builds nothing, and the cave's 12 columns hold more pairs than its 8 rows.
+        // The columns come toward the scout, from the far side: a stroke behind the walls of the floor built before is out of his sight.
+        // Panned clear of the bars first, as a short layout such as 720 x 450 puts the stroke under them.
+        await clearAt(page, { x: 10.5 - i, y: 3.5 });
+        await dragCells(page, { w: 12, h: 8 }, { x: 10 - i, y: 2 }, { x: 10 - i, y: 4 });
         const bar = page.getByRole("toolbar", { name: "Map builder options" });
         if (await shows(bar.getByText(await pointerText(page, BUILD_IN_SIGHT)).first())) {
           await sweep.measure(page, "md4-builder-note", bar);
