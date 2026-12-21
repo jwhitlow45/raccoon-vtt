@@ -8,6 +8,7 @@ import { Checkbox } from "../../components/Checkbox.tsx";
 import { Loading, useDelayed } from "../../components/Loading.tsx";
 import { Help, Note, Section } from "../../components/Panel.tsx";
 import { Segmented } from "../../components/Segmented.tsx";
+import { lineAbove } from "../../components/Row.tsx";
 import { SettingRow } from "../../components/SettingRow.tsx";
 import { Switch } from "../../components/Switch.tsx";
 import { displayName } from "../../lib/scene.ts";
@@ -531,7 +532,7 @@ function Sources(props: { sceneId: string; perPlayer: boolean }) {
                   display: "grid",
                   gap: theme.space(0.5),
                   padding: `${theme.space(2)}px 0`,
-                  borderTop: i === 0 ? undefined : `${theme.line.border}px solid ${theme.color.border}`,
+                  ...lineAbove(i === 0),
                   fontSize: theme.font.small,
                   lineHeight: theme.leading.body,
                 }}
