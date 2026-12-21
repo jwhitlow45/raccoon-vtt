@@ -346,16 +346,26 @@ export function MakerBody(props: {
     </div>
   );
   const leaves = props.stored ? playlistLeavesScenes(scenesNamingPlaylist(props.stored.id, props.scenes)) : null;
+  /*
+   * Play leads, and the row wraps between two pairs, the buttons and the
+   * choices, never inside one where the pair fits. Play last wrapped alone
+   * under the rest on a 720 px layout, and a lone last part can never come
+   * of a pair: its partner was too wide to share its line.
+   */
   const settings = (
-    <div data-music-maker-settings="" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(3), minWidth: 0 }}>
-      <Button size="sm" icon="shuffle" pressed={draft.shuffle} onClick={() => set({ shuffle: !draft.shuffle })}>
-        {SHUFFLE}
-      </Button>
-      <Choice<Repeat> name={REPEAT} value={draft.repeat} options={REPEATS.map((r) => ({ value: r, label: REPEAT_CHOICES[r] }))} onChange={(repeat) => set({ repeat })} />
-      <Choice<Fade> name={CROSSFADE} value={draft.fade} options={FADES.map((f) => ({ value: f, label: FADE_WORDS[f] }))} onChange={(fade) => set({ fade })} />
-      <Button size="sm" variant="primary" icon="play" busy={props.playBusy} disabled={tracks.length === 0} onClick={props.onPlay}>
-        {PLAY}
-      </Button>
+    <div data-music-maker-settings="" style={TRANSPORT_ROW}>
+      <div style={TRANSPORT_ROW}>
+        <Button size="sm" variant="primary" icon="play" busy={props.playBusy} disabled={tracks.length === 0} onClick={props.onPlay}>
+          {PLAY}
+        </Button>
+        <Button size="sm" icon="shuffle" pressed={draft.shuffle} onClick={() => set({ shuffle: !draft.shuffle })}>
+          {SHUFFLE}
+        </Button>
+      </div>
+      <div style={TRANSPORT_ROW}>
+        <Choice<Repeat> name={REPEAT} value={draft.repeat} options={REPEATS.map((r) => ({ value: r, label: REPEAT_CHOICES[r] }))} onChange={(repeat) => set({ repeat })} />
+        <Choice<Fade> name={CROSSFADE} value={draft.fade} options={FADES.map((f) => ({ value: f, label: FADE_WORDS[f] }))} onChange={(fade) => set({ fade })} />
+      </div>
     </div>
   );
   // At the maker's foot in both layouts, under the settings, away from the buttons pressed most (5).
@@ -403,6 +413,9 @@ export function MakerBody(props: {
     </div>
   );
 }
+
+/** The maker's transport row and each of its pairs: one line where it fits, wrapping between its parts. */
+const TRANSPORT_ROW = { display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(3), minWidth: 0 } as const;
 
 /** A named choice of a few in one line: "Repeat All One Off". */
 function Choice<T extends string | number>(props: { name: string; value: T; options: readonly { value: T; label: string }[]; onChange(value: T): void }) {
