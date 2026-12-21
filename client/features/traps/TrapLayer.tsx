@@ -187,11 +187,13 @@ export function trapNamePill(g: Grid, trap: Trap, chunks: Readonly<Record<string
   const pill = { name: trap.name, value: words, size: "map" as const, small: true, maxLines: 1 as const };
   // Judged where Pill.tsx slides it from the screen's edge (`view`, the camera at rest), since a name near the edge can slide onto a frame or a badge that its spot clears (FUUI-SOL-01). A badge stays 20 px at every interface size while a name grows, so only the box as drawn at this size tells whether they meet.
   const meetsBadge = (drawn: Box) => [...badges].some(([id, b]) => id !== trap.id && boxesMeet(drawn, b));
+  // Top-down's badges hold this trap's own, so a lone trap would search its spots on every frame of a pinch for nothing.
+  const otherBadges = [...badges.keys()].some((id) => id !== trap.id);
   const drawnBox = (p: PillSpec) => pillPlace({ ...p, scale, boardPx }, view).box;
   if ("cells" in zone) {
     const box = zoneBox(g, trap, chunks)!;
     const over: PillSpec = { ...pill, ...edgeAnchor(g, zone.cells, box, "top"), above: true };
-    if (ends.length === 0 && badges.size === 0) return over;
+    if (ends.length === 0 && !otherBadges) return over;
     const under: PillSpec = { ...pill, ...edgeAnchor(g, zone.cells, box, "bottom"), below: true };
     const spots = [over, under].flatMap((p) => [p, { ...p, side: "right" as const }, { ...p, side: "left" as const }]);
     const clear = (p: PillSpec) => {
@@ -203,7 +205,7 @@ export function trapNamePill(g: Grid, trap: Trap, chunks: Readonly<Record<string
   const badge = "wire" in zone ? { x: (zone.wire.a[0] + zone.wire.b[0]) / 2, y: (zone.wire.a[1] + zone.wire.b[1]) / 2 } : findDoor(chunks, trap.sceneId, zone.door)?.mid;
   if (!badge) return null;
   const under: PillSpec = { ...pill, x: badge.x, y: badge.y, offsetPx: BADGE_PX / 2 + 2, below: true };
-  if (badges.size === 0) return under;
+  if (!otherBadges) return under;
   // Under its own badge first, then over it, each centered then leaning to a side, off every other trap's badge.
   const spots = [under, { ...under, below: false, above: true }].flatMap((p) => [p, { ...p, side: "right" as const }, { ...p, side: "left" as const }]);
   return spots.find((p) => !meetsBadge(drawnBox(p))) ?? under;
