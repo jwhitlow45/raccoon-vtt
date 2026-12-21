@@ -60,7 +60,7 @@ const KNOWN: { rule: string; surface?: RegExp; node?: RegExp; kind: "false posit
     rule: "meta-viewport",
     surface: /^(dm|player) /,
     kind: "choice",
-    reason: "A choice (docs/design/design.md, pointer events): the room stops the page's own zoom, since a pinch zooms the map, and This device's Interface size scales the rest up to 130%. Home and the join page still zoom.",
+    reason: "A choice (docs/design/design.md, pointer events): the room stops the page's own zoom, since a pinch zooms the map, and This device's Interface size scales the rest up to 150% on a phone held upright and 200% on a tablet or a computer. Home and the join page still zoom.",
   },
   {
     rule: "label-content-name-mismatch",
