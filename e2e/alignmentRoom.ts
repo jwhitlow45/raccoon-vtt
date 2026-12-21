@@ -90,6 +90,12 @@ import { framesFor, silentFrames } from "../shared/audio/mp3Testutil.ts";
  * 20 x 18 box, and the time-up and ended-effect lines as tall and on as
  * many lines with their lead as without it.
  *
+ * At every pair the DM's page also measures each Initiative row's state
+ * line, with the monsters kept from players until their first turn and so
+ * marked "Secret until its turn", and the board's pills with the pit
+ * renamed past a pill's cap (docs/design/design-v1-interface-sizes.md 6.3
+ * and 4.4, f4-tracker-rows and f4-pill-cap).
+ *
  * Each size's step gathers every line the helper reports, shoots the
  * screens that have any, and fails once with all of them. A screen the
  * sweep must reach and did not, a root that matches nothing or only what
@@ -6268,12 +6274,110 @@ export function sweepTest(id: string, size: Size, scale: number): void {
       await previewWaitScreens(sweep, page, scale);
       if (DICE_AT.has(size.name)) await dmDiceScreens(sweep, page);
       if (COMBAT_AT.has(size.name)) await combatScreens(sweep, page, size, scale);
+      await trackerRowScreen(sweep, page);
+      await pillCapScreen(sweep, page);
       console.log(`${at}: measured ${[...sweep.seen].join(", ")}`);
     } finally {
       sweep.tally();
     }
     assert.equal(sweep.lines.length, 0, `${sweep.lines.length} lines out of line at ${at}:\n${sweep.lines.join("\n")}`);
   });
+}
+
+/**
+ * f4-tracker-rows: each Initiative row's state line inside its column
+ * (containmentLines), with the room's order kept from players until a
+ * creature's first turn, so the monsters that have not acted carry
+ * "Secret until its turn". At 390 x 844 at 150% that tag ran under the box
+ * that holds the row's initiative, which the sweep missed, as no check
+ * looked inside a row's line (D-261221-004). The line and each part it
+ * wraps are checked, and the order is put back.
+ */
+async function trackerRowScreen(sweep: Sweep, page: Page): Promise<void> {
+  const order = dmSocket.state?.meta.settings.playersSeeOrder ?? "all";
+  await closeSheets(page);
+  await escapeAll(page);
+  await ops.send({ t: "room.update", settings: { playersSeeOrder: "party" } });
+  try {
+    await fightSeen(await restartFight());
+    const tracker = await openTracker(page);
+    if (!(await shows(tracker.getByText(SECRET_ROW_WORDS, { exact: true }).first()))) return sweep.missing(page, "f4-tracker-rows", "no row said it is secret until its turn");
+    const lines = await tracker.locator("[data-row-button]").evaluateAll((buttons) => {
+      type El = { getAttribute(n: string): string | null; ownerDocument: { getElementById(id: string): { setAttribute(n: string, v: string): void } | null } };
+      let marked = 0;
+      for (const b of buttons as unknown as El[]) {
+        const line = b.ownerDocument.getElementById(b.getAttribute("aria-describedby") ?? "");
+        if (!line) continue;
+        line.setAttribute("data-e2e-state-line", "");
+        marked++;
+      }
+      return marked;
+    });
+    if (lines === 0) return sweep.missing(page, "f4-tracker-rows", "no row's button names its state line");
+    await sweep.add(page, "f4-tracker-rows", await containmentLines(tracker.locator("[data-e2e-state-line], [data-e2e-state-line] > *").filter({ visible: true }), `${sweep.at} f4-tracker-rows`));
+  } finally {
+    await ops.send({ t: "room.update", settings: { playersSeeOrder: order } });
+    await closeSheets(page);
+    await escapeAll(page);
+  }
+}
+
+/** The tracker row's tag for a monster players do not see yet (features/encounter/logic.ts SECRET_ROW). */
+const SECRET_ROW_WORDS = "Secret until its turn";
+
+/** A trap name past the board pill's cap at every size, under the 80 a name may hold. */
+/** The room a board pill keeps from the board's sides as it slides (features/measure/pillPlace.ts EDGE_PX, which it does not export). */
+const PILL_EDGE_PX = 4;
+const CAP_NAME = "Hidden Pit under the Collapsed Stair of the Sunless Citadel's Lowest Vault";
+
+/**
+ * f4-pill-cap: the pit renamed past the cap a board pill's text takes,
+ * its pill checked against the board's visible part as drawn (pillLines),
+ * then its name put back. A pill's text is capped to the board at every
+ * size (D-261221-001), and this is the rendered check a geometry test
+ * cannot make: a cap that placement reads and the drawing does not shows
+ * here. The board names traps from a zoom (traps/rules.ts trapNameShown),
+ * so where the fitted board is too small for names the wheel zooms in at
+ * the pit until its name draws.
+ */
+async function pillCapScreen(sweep: Sweep, page: Page): Promise<void> {
+  await closeSheets(page);
+  await escapeAll(page);
+  const name = dmSocket.state?.traps?.[run.traps.pit]?.name ?? "Hidden Pit";
+  await ops.send({ t: "trap.update", trapId: run.traps.pit, patch: { name: CAP_NAME } });
+  try {
+    await waitFor("the long name on the DM's copy", () => (dmSocket.state?.traps?.[run.traps.pit]?.name === CAP_NAME ? true : null));
+    const pit = () => pagePoint(page, BOUNDS, { x: 11, y: 6 });
+    const drawn = async () => (await pillLines(page, "probe", { points: [{ words: CAP_NAME.slice(0, 16), at: await pit() }] })).matched.length > 0;
+    for (let i = 0; i < 6 && !(await drawn()); i++) {
+      // The pit's top edge can stand under the turn band, which would take the wheel, so the map moves it clear first.
+      await clearAt(page, { x: 11, y: 6.5 });
+      const at = await pit();
+      await page.mouse.move(at.x, at.y + 8);
+      await page.mouse.wheel(0, -240);
+    }
+    await sweep.pills(page, "f4-pill-cap", { points: [{ words: CAP_NAME.slice(0, 16), at: await pit(), required: true }], needPills: true });
+    // A pill slides to keep PILL_EDGE_PX from the board's sides, and a capped name keeps that room too once its cap counts the board. A name that only fits the board does not: at 320 x 568 at 130% the pit's 315 px pill stood 0.8 px from the board's right side, inside it, so pillLines read nothing.
+    const room = await page.evaluate((words) => {
+      type KRect = { x: number; y: number; width: number; height: number };
+      type KLabel = { isVisible(): boolean; getText(): { text(): string } | undefined; getTag(): { getClientRect(o: { skipStroke: boolean }): KRect } | undefined };
+      type KStage = { container(): { getBoundingClientRect(): { left: number; right: number } }; find(s: string): KLabel[] };
+      const g = globalThis as unknown as { Konva?: { stages: KStage[] }; innerWidth: number };
+      const stage = g.Konva?.stages[0];
+      const tag = stage?.find("Label").find((l) => l.isVisible() && (l.getText()?.text() ?? "").startsWith(words))?.getTag();
+      if (!stage || !tag) return null;
+      const host = stage.container().getBoundingClientRect();
+      const r = tag.getClientRect({ skipStroke: true });
+      const round = (n: number) => Math.round(n * 10) / 10;
+      return { width: round(r.width), left: round(host.left + r.x - Math.max(0, host.left)), right: round(Math.min(g.innerWidth, host.right) - (host.left + r.x + r.width)) };
+    }, CAP_NAME.slice(0, 16));
+    if (room) {
+      console.log(`${sweep.at} f4-pill-cap: the pit's pill is ${room.width} px wide, ${room.left} and ${room.right} px in from the board's sides`);
+      if (Math.min(room.left, room.right) < PILL_EDGE_PX - LIMIT_PX) await sweep.add(page, "f4-pill-cap", [`${sweep.at} f4-pill-cap: the pit's capped pill keeps ${room.left} and ${room.right} px from the board's sides, under the ${PILL_EDGE_PX} a pill keeps`]);
+    }
+  } finally {
+    await ops.send({ t: "trap.update", trapId: run.traps.pit, patch: { name } });
+  }
 }
 
 /** fl6 at one pair: the shape picker's width with and without a scrollbar, and the question before forgetting a saved room. */
