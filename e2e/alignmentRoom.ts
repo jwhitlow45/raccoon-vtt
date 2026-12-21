@@ -545,6 +545,7 @@ async function escapeAll(page: Page): Promise<void> {
 
 /** Opens the room at a size and interface scale, from a new navigation, with any other stored settings `store` names. */
 async function openAt(page: Page, size: Size, scale: number, store: Record<string, string> = {}): Promise<void> {
+  if (page === pat) await patPace();
   await page.setViewportSize({ width: size.width, height: size.height });
   if (!page.url().startsWith(server.origin)) await page.goto(`${server.origin}/`);
   await page.evaluate((kv) => {
@@ -610,10 +611,49 @@ async function newDmSession(): Promise<void> {
  * as a minute's delay (MDJ-F-1).
  */
 function withinSnapshotBudget(sweep: string): void {
-  const spent = 1 + dmWatches.reduce((n, w) => n + w.snapshotBytes.length, 0);
+  const spent = dmSnapshotsSpent();
   const most = DEFAULT_SNAPSHOT_BUDGET.sessionCount;
   console.log(`${sweep}: ${spent} DM snapshots on its session`);
   assert.ok(spent <= most, `${sweep} spent ${spent} DM snapshots on one session, past the ${most} a minute it gets without waiting`);
+}
+
+/** The snapshots the DM's session has spent since newDmSession signed it in: the op socket's one and each DM page's (withinSnapshotBudget). */
+function dmSnapshotsSpent(): number {
+  return 1 + dmWatches.reduce((n, w) => n + w.snapshotBytes.length, 0);
+}
+
+/**
+ * Signs the DM in on a new session (newDmSession) when `loads` more
+ * snapshots would take this one past its budget, so a step that opens the
+ * DM's page at more pairs than one session's minute holds goes on with a
+ * whole one. A session held over its budget for the abuse window has every
+ * socket closed, the op socket's too, which fails a later step's op
+ * (design 10.4).
+ */
+async function dmBudgetFor(loads: number): Promise<void> {
+  if (dmSnapshotsSpent() + loads > DEFAULT_SNAPSHOT_BUDGET.sessionCount) await newDmSession();
+}
+
+/**
+ * When each room socket of Pat's page opened, for patPace. Pat keeps one
+ * session for the whole file, so his loads keep to its snapshot budget by
+ * waiting rather than by a new session.
+ */
+const patHellos: number[] = [];
+
+/**
+ * Waits, before a load of Pat's page, until his session's last minute
+ * leaves room for it and a reconnect besides, so a step at many pairs
+ * never has a load held past openAt's wait (design 10.4).
+ */
+async function patPace(): Promise<void> {
+  const { windowMs, sessionCount } = DEFAULT_SNAPSHOT_BUDGET;
+  const recent = patHellos.filter((at) => at > Date.now() - windowMs);
+  const room = sessionCount - 2;
+  if (recent.length < room) return;
+  const wait = recent[recent.length - room]! + windowMs - Date.now() + 250;
+  console.log(`Pat's page waits ${Math.round(wait / 1000)} s for his session's snapshot budget`);
+  await pat.waitForTimeout(wait);
 }
 
 /** Every waiting springing settled and every trap armed again with its uses back, so each size starts from the same alerts. */
@@ -4412,6 +4452,9 @@ export function alignmentFile(title: string, steps: () => void): void {
       dm = await dmContext.newPage();
       await holdPreviews(dm);
       pat = await patContext.newPage();
+      pat.on("websocket", (ws) => {
+        if (ws.url().includes("/ws?room=")) patHellos.push(Date.now());
+      });
       consoles.dm.attach(dm);
       consoles.pat.attach(pat);
       await dmSocket.attach(dmContext, dm);
@@ -6912,6 +6955,7 @@ export function fu30Tests(): void {
     const lines: string[] = [];
     for (const at of FU30_AT) {
       const sweep = new Sweep(atName(at));
+      await dmBudgetFor(1);
       const page = await dmPageFor(at.size);
       page.setDefaultTimeout(10_000);
       await openAt(page, at.size, at.scale);
@@ -6972,6 +7016,7 @@ export function fu30Tests(): void {
       await waitFor("the summary's creatures", () => ([...creatures.map((c) => c.id), made.scout].every((id) => dmSocket.state?.tokens[id]) ? true : null));
       for (const at of SUMMARY_AT) {
         const sweep = new Sweep(atName(at));
+        await dmBudgetFor(1);
         const page = await dmPageFor(at.size);
         page.setDefaultTimeout(10_000);
         await openAt(page, at.size, at.scale);
@@ -7691,6 +7736,7 @@ export function clockTests(): void {
         localStorage.setItem("rvtt.uiScale", scale);
         sessionStorage.setItem("rvtt.reopen", JSON.stringify({ roomId, panel }));
       }, { roomId: run.roomId, panel: which, scale: String(at.scale) });
+      await patPace();
       await reopenRoom(pat);
       await pat.getByRole("status", { name: "Connected" }).first().waitFor();
       if (await shows(pat.getByText(one.line, { exact: true }))) await sweep.measure(pat, one.root, await openPanel(pat, one.title));
@@ -8403,6 +8449,7 @@ export function fu32Tests(): void {
       await waitFor("the hound and the Fireball", () => (dmSocket.state?.tokens[hound] && dmSocket.state.templates[fireball] ? true : null));
       for (const at of FU30_AT) {
         const sweep = new Sweep(atName(at));
+        await dmBudgetFor(1);
         const page = await dmPageFor(at.size);
         page.setDefaultTimeout(10_000);
         await openAt(page, at.size, at.scale);
@@ -8421,6 +8468,7 @@ export function fu32Tests(): void {
     const lines: string[] = [];
     for (const at of FU30_AT) {
       const sweep = new Sweep(atName(at));
+      await dmBudgetFor(1);
       const page = await dmPageFor(at.size);
       page.setDefaultTimeout(10_000);
       await openAt(page, at.size, at.scale);
@@ -8448,6 +8496,7 @@ export function grabberTests(): void {
       for (const scheme of ["dark", "light"] as const) {
         for (const at of FU30_AT) {
           const sweep = new Sweep(`${atName(at)} ${scheme}`);
+          await dmBudgetFor(1);
           const page = await dmPageFor(at.size);
           page.setDefaultTimeout(10_000);
           await openAt(page, at.size, at.scale, { "rvtt.theme": scheme });
@@ -8604,6 +8653,8 @@ export function sceneSettingsTests(): void {
     const lines: string[] = [];
     for (const at of FU30_AT) {
       const sweep = new Sweep(`ms2-${atName(at)}`);
+      // A pair spends three of the session's snapshots, so the eight pairs take two sessions.
+      await dmBudgetFor(3);
       const page = await dmPageFor(at.size);
       page.setDefaultTimeout(10_000);
       const forget = () => page.evaluate(() => localStorage.removeItem("rvtt.sceneSettingsFolds"));
