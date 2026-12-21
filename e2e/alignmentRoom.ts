@@ -791,12 +791,58 @@ async function trapPoints(page: Page, dmView: boolean): Promise<PillPoint[]> {
 
 /** Whether a tap at a cell's middle would land on the map, not on a window or a sheet over it. */
 async function canvasAt(page: Page, cell: { x: number; y: number }): Promise<boolean> {
-  const p = await pagePoint(page, BOUNDS, { x: cell.x + 0.5, y: cell.y + 0.5 });
+  return canvasAtWorld(page, { x: cell.x + 0.5, y: cell.y + 0.5 });
+}
+
+/** Whether a tap at a world point (in cells) would land on the map. */
+async function canvasAtWorld(page: Page, world: { x: number; y: number }): Promise<boolean> {
+  const p = await pagePoint(page, BOUNDS, world);
   return page.evaluate(([x, y]) => (globalThis as unknown as { document: { elementFromPoint(x: number, y: number): { tagName: string } | null } }).document.elementFromPoint(x, y)?.tagName === "CANVAS", [p.x, p.y] as const);
 }
 
-/** Selects a token by a tap on its cell, and returns its window. */
+/**
+ * Moves the map where a bar, a band or a sheet covers a world point (in
+ * cells), so a step's tap there lands on the map, and gives whether it
+ * does. The taller chrome of a larger interface size can cover a cell
+ * that a step taps and today's sizes leave clear
+ * (docs/design/design-v1-interface-sizes.md 6.6). Where the point is
+ * clear it does nothing. Else a middle-button drag, which moves the map
+ * with any tool and on touch pages too (canvas/Stage.tsx), carries the
+ * point to the clear map nearest that map's middle, starting on clear
+ * map. The camera's bounds may stop it short, so it tries again from
+ * where it stopped, and a point still covered is the step's to report.
+ */
+async function clearAt(page: Page, world: { x: number; y: number }): Promise<boolean> {
+  for (let tries = 0; tries < 3; tries++) {
+    if (await canvasAtWorld(page, world)) return true;
+    const from = await pagePoint(page, BOUNDS, world);
+    const clear = await page.evaluate(() => {
+      const g = globalThis as unknown as { innerWidth: number; innerHeight: number; document: { elementFromPoint(x: number, y: number): { tagName: string } | null } };
+      const found: { x: number; y: number }[] = [];
+      for (let y = 8; y < g.innerHeight - 8; y += 12) for (let x = 8; x < g.innerWidth - 8; x += 12) if (g.document.elementFromPoint(x, y)?.tagName === "CANVAS") found.push({ x, y });
+      return found;
+    });
+    if (clear.length === 0) return false;
+    const middle = { x: clear.reduce((n, p) => n + p.x, 0) / clear.length, y: clear.reduce((n, p) => n + p.y, 0) / clear.length };
+    const near = (a: { x: number; y: number }) => Math.hypot(a.x - middle.x, a.y - middle.y);
+    const to = clear.reduce((best, p) => (near(p) < near(best) ? p : best));
+    const by = { x: to.x - from.x, y: to.y - from.y };
+    const size = page.viewportSize()!;
+    // The drag starts on clear map and ends inside the window, nearest the clear map's middle first.
+    const start = [...clear].sort((a, b) => near(a) - near(b)).find((p) => p.x + by.x >= 4 && p.x + by.x <= size.width - 4 && p.y + by.y >= 4 && p.y + by.y <= size.height - 4);
+    if (!start) return false;
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down({ button: "middle" });
+    await page.mouse.move(start.x + by.x / 4, start.y + by.y / 4, { steps: 4 });
+    await page.mouse.move(start.x + by.x, start.y + by.y, { steps: 12 });
+    await page.mouse.up({ button: "middle" });
+  }
+  return canvasAtWorld(page, world);
+}
+
+/** Selects a token by a tap on its cell, clear of the chrome first (clearAt), and returns its window. */
 async function selectToken(page: Page, name: string, cell: { x: number; y: number }): Promise<Locator | null> {
+  await clearAt(page, { x: cell.x + 0.5, y: cell.y + 0.5 });
   await tapCell(page, BOUNDS, cell);
   const bar = page.getByRole("dialog", { name: `${name} actions` });
   return (await shows(bar)) ? bar : null;
@@ -1034,6 +1080,7 @@ async function dmScreens(sweep: Sweep, page: Page, size: Size): Promise<void> {
     ["door", { x: 13, y: 10.5 }],
     ["wire", { x: 16, y: 7 }],
   ] as const) {
+    await clearAt(page, at);
     const p = await pagePoint(page, BOUNDS, at);
     await page.mouse.click(p.x, p.y);
     if (!(await shows(pane))) {
@@ -1063,6 +1110,7 @@ async function dmScreens(sweep: Sweep, page: Page, size: Size): Promise<void> {
   // A toast under the open pane, as a trap goes off on Pat's walk.
   await settleTraps();
   await resetThorn();
+  await clearAt(page, { x: 10.5, y: 6.5 });
   const p = await pagePoint(page, BOUNDS, { x: 10.5, y: 6.5 });
   await page.mouse.click(p.x, p.y);
   await pane.waitFor();
@@ -1231,6 +1279,7 @@ async function dmScreens(sweep: Sweep, page: Page, size: Size): Promise<void> {
     await sweep.add(page, "holder-line", await leadLines(goblin.getByRole("group", { name: "Attached tokens" }), ["Carrying", "Dragging"], `${sweep.at} holder-line`));
     const multi = await barControl(goblin, "Multi-select");
     await multi.click();
+    await clearAt(page, { x: 4.5, y: 4.5 });
     await tapCell(page, BOUNDS, { x: 4, y: 4 });
     // The prisoner too where the window leaves its cell clear, as on a short screen it may not.
     if (await canvasAt(page, { x: 10, y: 3 })) await tapCell(page, BOUNDS, { x: 10, y: 3 });
@@ -12011,7 +12060,7 @@ async function qolAuditScreens(sweep: Sweep, page: Page, at: { size: Size; scale
   await escapeAll(page);
 
   // The Dice panel's newest roll: a formula with the warrior selected offers the selection (audit Q2).
-  if (await canvasAt(page, w2.at)) {
+  if (await clearAt(page, { x: w2.at.x + 0.5, y: w2.at.y + 0.5 })) {
     const bar = await selectToken(page, dmName(w2.id), w2.at);
     if (bar) {
       const dice = await openDice(page);
@@ -12049,7 +12098,7 @@ async function qolAuditScreens(sweep: Sweep, page: Page, at: { size: Size; scale
   await escapeAll(page);
 
   // The warrior's bar: All of a kind and Conditions with Recent first (audit Q7, Q13), then the token panel's picker.
-  if (await canvasAt(page, w1.at)) {
+  if (await clearAt(page, { x: w1.at.x + 0.5, y: w1.at.y + 0.5 })) {
     const bar = await selectToken(page, dmName(w1.id), w1.at);
     if (bar) {
       const all = bar.getByRole("button", { name: "All 2 Goblin Warriors", exact: true });
