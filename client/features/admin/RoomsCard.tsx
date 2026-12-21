@@ -78,10 +78,11 @@ function RoomRow(props: { room: AdminRoom; now: number; onChanged(): void; onSig
   const status = room.loaded ? `Loaded, ${plural(room.sockets, "socket")} open` : "Not loaded";
   return (
     <div style={{ display: "grid", gap: theme.space(2), paddingBottom: theme.space(3) }}>
+      {/* No side padding and no border, so its words start at the card's column, as the help and buttons under it do. This row is never chosen, so it needs no clear border to keep its words still, and that border stood them a pixel in, 2 px at 200%. */}
       <Row
         title={room.name}
         detail={`${formatRoomId(room.id)} · ${formatBytes(room.bytes)}, ${plural(room.images, "image")}`}
-        style={{ padding: `${theme.space(2)}px 0 0` }}
+        style={{ padding: `${theme.space(2)}px 0 0`, border: "none" }}
       />
       <Help>
         {status}. Active {ago(room.lastActiveAt, props.now)}, created {day(room.createdAt)}.
