@@ -51,13 +51,10 @@ commit_parsers = [
   { message = '^fix\(menu\): a size radio.s focus flag that no remount took goes at the next render of the group still standing$', skip = true },
   { message = '^fix\(device\): this device.s fit line comes a frame after its status mounts, so a remount across 900 px still announces it$', skip = true },
   { message = '^perf\(traps\): a trap with no other trap.s badge near skips the search for a clear name spot$', skip = true },
-  # These fix faults seen only at 150% or 200%, sizes this release adds. The one line on rows split by lines covers the row heights.
-  { message = '^fix\(dice\): a recharge row.s used chip stands on its words. middle at 200%$', skip = true },
+  # These apply the fix for rows split by lines to three more lists, which the kept line on rows split by lines covers. At 100% each list's first row changes by 1 px.
   { message = '^fix\(ui\): the scenes list and recent handouts keep one row height at 200%$', skip = true },
   { message = '^fix\(scenes\): the floors list.s rows keep one height at 200%$', skip = true },
   { message = '^fix\(vision\): party sight.s rows keep one height at 200%$', skip = true },
-  { message = '^fix\(ui\): a menu.s group heading starts its words where its items. words start$', skip = true },
-  { message = '^fix\(ui\): the tracker.s secret tag is cut inside its column with its whole words kept$', skip = true },
   { message = '^feat(\([^)]*\))?!?:', group = "Features" },
   { message = '^fix(\([^)]*\))?!?:', group = "Fixes" },
   { message = '^perf(\([^)]*\))?!?:', group = "Performance" },

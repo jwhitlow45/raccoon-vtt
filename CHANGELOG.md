@@ -12,9 +12,12 @@
 
 - **features**: the features row keeps its whole title, its value wrapping under it where both do not fit
 - **sound**: the playlist maker's play leads its row, which wraps between its two groups
+- **dice**: a recharge row's used chip stands on its words' middle at 200%
 - **admin**: a room's name starts at the rooms card's column
 - **ui**: rows split by lines keep one height at every interface size
+- **ui**: a menu's group heading starts its words where its items' words start
 - **ui**: a checkbox with help keeps its row's padding even at every interface size
+- **ui**: the tracker's secret tag is cut inside its column with its whole words kept
 - **ui**: board pill text is capped to the visible board and a trap name keeps off other badges at every size
 - **import**: a backup at the member limit says the importer joins as one more
 - **join**: the full line stays in place while a retry checks, and still full holds after an offline error
