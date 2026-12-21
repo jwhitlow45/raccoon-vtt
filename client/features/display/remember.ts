@@ -97,7 +97,12 @@ export function readDisplayUiScale(): UiScale {
   }
 }
 
-/** The display menu's Text size: kept under the display's own key, and shown on this page only. */
+/**
+ * The display menu's Text size: kept under the display's own key, and shown
+ * on this page only. Any of the six sizes shows as chosen, 200% in a
+ * 390 px window included: the display's chrome never zooms, so its size
+ * takes no fit (device/settings.ts applyUiScale).
+ */
 export function chooseDisplayUiScale(scale: UiScale): void {
   try {
     localStorage.setItem(SCALE_KEY, String(scale));

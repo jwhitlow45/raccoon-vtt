@@ -479,6 +479,19 @@ select:disabled {
   }
 }
 
+/* The table display's Text size (features/display/DisplayRoom.tsx
+   TextSize): six buttons in one row while each keeps the Volume row's
+   least width, 6 x 52 + 5 x 8 = 352 px, else three by three, never five
+   and one. The box around the buttons is the container. */
+.rvtt-display-sizes {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+@container (width < 352px) {
+  .rvtt-display-sizes {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
 /* Three even options whose words wrap (components/Segmented.tsx `wrap`),
    such as Grid shape and Kind of scene (docs/design/design-v1-design-pass.md
    4.2), share one row while a third of it holds their longest word whole:

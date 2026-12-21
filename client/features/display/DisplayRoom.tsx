@@ -1100,26 +1100,38 @@ function DisplayView(props: { choice: ViewChoiceState; onTouch(): void }) {
   );
 }
 
-/** One row: the names, chips and badges on the map at 85% to 130%. */
+/**
+ * One row: the names, chips and badges on the map at 85% to 200%, shown as
+ * chosen on any screen, since the display's chrome never zooms. Six are
+ * wider than the other rows' fit on a small screen, so the row takes the
+ * Volume row's pattern: the name above the sizes where they do not fit
+ * beside it, and the sizes three by three where six cannot keep the
+ * Volume radios' least width (globals.css .rvtt-display-sizes).
+ */
 function TextSize(props: { onTouch(): void }) {
   const scale = useUiScale();
+  const gap = theme.space(2);
   return (
-    <div role="group" aria-label="Text size" style={{ display: "grid", gridTemplateColumns: "auto repeat(4, minmax(0, 1fr))", alignItems: "center", gap: theme.space(2) }}>
-      <span style={{ fontSize: TV_TEXT.small, fontWeight: theme.weight.bold }}>Text size</span>
-      {UI_SCALES.map((s) => (
-        <MenuButton
-          key={s}
-          role="menuitemradio"
-          checked={scale === s}
-          compact
-          onClick={() => {
-            chooseDisplayUiScale(s);
-            props.onTouch();
-          }}
-        >
-          {uiScaleLabel(s)}
-        </MenuButton>
-      ))}
+    <div role="group" aria-label="Text size" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap }}>
+      <span style={{ flex: "none", fontSize: TV_TEXT.small, fontWeight: theme.weight.bold }}>Text size</span>
+      <div style={{ flex: `1 1 ${UI_SCALES.length * VOLUME_RADIO_MIN + (UI_SCALES.length - 1) * gap}px`, minWidth: 0, containerType: "inline-size" }}>
+        <div className="rvtt-display-sizes" style={{ display: "grid", gap }}>
+          {UI_SCALES.map((s) => (
+            <MenuButton
+              key={s}
+              role="menuitemradio"
+              checked={scale === s}
+              compact
+              onClick={() => {
+                chooseDisplayUiScale(s);
+                props.onTouch();
+              }}
+            >
+              {uiScaleLabel(s)}
+            </MenuButton>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }
@@ -1173,7 +1185,7 @@ function AnimatedMapsRow(props: { onTouch(): void }) {
   );
 }
 
-/** The least width of one Volume radio: "100%" in bold 16 px with its padding, and a little over. */
+/** The least width of one Volume radio, and of one Text size button: "100%" in bold 16 px with its padding, and a little over. */
 const VOLUME_RADIO_MIN = 52;
 
 /**
