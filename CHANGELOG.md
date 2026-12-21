@@ -1,5 +1,24 @@
 # Changelog
 
+## v0.6.7 (2026-12-21)
+
+### Features
+
+- **display**: text size offers the six sizes, three by three where six do not fit
+- **device**: this device offers six even sizes, says when the room shows a smaller one, and keeps its page and focus as the layout crosses 900 px
+- **device**: interface size adds 150% and 200%, shown where the window has room for it
+
+### Fixes
+
+- **features**: the features row keeps its whole title, its value wrapping under it where both do not fit
+- **sound**: the playlist maker's play leads its row, which wraps between its two groups
+- **admin**: a room's name starts at the rooms card's column
+- **ui**: rows split by lines keep one height at every interface size
+- **ui**: a checkbox with help keeps its row's padding even at every interface size
+- **ui**: board pill text is capped to the visible board and a trap name keeps off other badges at every size
+- **import**: a backup at the member limit says the importer joins as one more
+- **join**: the full line stays in place while a retry checks, and still full holds after an offline error
+
 ## v0.6.6 (2026-12-18)
 
 ### Fixes

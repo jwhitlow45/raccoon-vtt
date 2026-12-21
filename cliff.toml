@@ -33,6 +33,9 @@ commit_preprocessors = [
   { pattern = 'declared for the qol lanes', replace = 'declared' },
   { pattern = "the landing lane's edits argument", replace = "the landing's edits argument" },
   { pattern = 'hold the alert lane so', replace = 'keep clear of the alert so' },
+  # These two use words from the sweep that checks the layout, which a release's readers do not know.
+  { pattern = 'shown where the window keeps the swept floors', replace = 'shown where the window has room for it' },
+  { pattern = 'which wraps between pairs', replace = 'which wraps between its two groups' },
 ]
 commit_parsers = [
   # These two describe server AVIF decoding that no release ships: the server refuses every AVIF.
@@ -44,6 +47,17 @@ commit_parsers = [
   { message = '^fix\(assets\): the decode slot takes no connection and its name is keyed by the server.s secret$', skip = true },
   # This one describes how a retry's wait is built, an internal detail the other claim line already covers.
   { message = '^fix\(claim\): the still-full hold is one tested helper that never slows a retry that gets in$', skip = true },
+  # These repair parts of the interface size work that ships in this same release, so no reader of an earlier release saw the fault.
+  { message = '^fix\(menu\): a size radio.s focus flag that no remount took goes at the next render of the group still standing$', skip = true },
+  { message = '^fix\(device\): this device.s fit line comes a frame after its status mounts, so a remount across 900 px still announces it$', skip = true },
+  { message = '^perf\(traps\): a trap with no other trap.s badge near skips the search for a clear name spot$', skip = true },
+  # These fix faults seen only at 150% or 200%, sizes this release adds. The one line on rows split by lines covers the row heights.
+  { message = '^fix\(dice\): a recharge row.s used chip stands on its words. middle at 200%$', skip = true },
+  { message = '^fix\(ui\): the scenes list and recent handouts keep one row height at 200%$', skip = true },
+  { message = '^fix\(scenes\): the floors list.s rows keep one height at 200%$', skip = true },
+  { message = '^fix\(vision\): party sight.s rows keep one height at 200%$', skip = true },
+  { message = '^fix\(ui\): a menu.s group heading starts its words where its items. words start$', skip = true },
+  { message = '^fix\(ui\): the tracker.s secret tag is cut inside its column with its whole words kept$', skip = true },
   { message = '^feat(\([^)]*\))?!?:', group = "Features" },
   { message = '^fix(\([^)]*\))?!?:', group = "Fixes" },
   { message = '^perf(\([^)]*\))?!?:', group = "Performance" },
