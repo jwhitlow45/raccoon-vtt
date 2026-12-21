@@ -371,7 +371,7 @@ export function Menu(props: {
     const headingId = `${ids}-${section.key}`;
     return (
       <div role="group" aria-labelledby={headingId} style={{ display: "grid", gridTemplateColumns: tiles ? undefined : "minmax(0, 1fr)" }}>
-        <div id={headingId} aria-hidden style={{ ...sectionLabelLook(), padding: `${theme.space(2)}px ${theme.space(3)}px ${theme.space(1)}px` }}>
+        <div id={headingId} aria-hidden style={{ ...sectionLabelLook(), padding: `${theme.space(2)}px ${theme.space(3)}px ${theme.space(1)}px`, borderInline: HEADING_SIDES }}>
           {section.heading}
         </div>
         {content}
@@ -397,6 +397,14 @@ const TILES_WIDTH = "--rvtt-tiles-width";
 
 /** The measured row width survives renders until the popover places the menu again. */
 const ROWS_WIDTH = "--rvtt-menu-width";
+
+/**
+ * A heading's sides: the border every row draws, clear until it is pressed,
+ * so the heading's words start where the rows' words do. A zoomed border
+ * is rounded down to a whole pixel and padding is not, so a pixel of
+ * padding in its place stood the words 2 px apart at 200%.
+ */
+const HEADING_SIDES = `${theme.line.border}px solid transparent`;
 
 /** A list item: 44 px tall, the menu's full width, its badge at the end, as the phone's list of panels has it. */
 const ROW = {

@@ -393,3 +393,26 @@ describe("a menu that covers its anchor", () => {
     assert.deepEqual(menu.picks, ["adv:pointer"]);
   });
 });
+
+/*
+ * A section's heading starts its words where its rows' words start
+ * (docs/design/design-v1-interface-sizes.md): the same side padding and the
+ * same side border, which a zoomed page rounds down to a whole pixel on
+ * both alike. A pixel of padding in the border's place stood the heading
+ * 2 px left of its rows at 200%.
+ */
+describe("a section's heading", () => {
+  test("takes its rows' side padding and side border, so its words start where theirs do at every zoom", () => {
+    const { html } = draw({ label: "DM", sections: [{ key: "screens", heading: "Players' screens", items: plain }], onPick() {} });
+    const heading = /<div id="[^"]+" aria-hidden="true" style="([^"]*)">Players&#x27; screens<\/div>/.exec(html)?.[1];
+    assert.ok(heading, html);
+    const row = /<div role="menuitem"[^>]*style="([^"]*)"/.exec(html)?.[1];
+    assert.ok(row, html);
+    const side = theme.space(3);
+    const border = `${theme.line.border}px solid transparent`;
+    assert.match(heading, new RegExp(`(^|;)padding:${theme.space(2)}px ${side}px ${theme.space(1)}px(;|$)`));
+    assert.match(row, new RegExp(`(^|;)padding:0 ${side}px(;|$)`));
+    assert.match(row, new RegExp(`(^|;)border:${border}(;|$)`), "a quiet row draws a clear border");
+    assert.match(heading, new RegExp(`(^|;)border-inline:${border}(;|$)`), "the heading's words stand a border's width short of its rows'");
+  });
+});
