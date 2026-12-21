@@ -33,6 +33,19 @@ describe("RowList", () => {
   });
 });
 
+describe("rows split by lines (lineAbove)", () => {
+  /*
+   * A zoomed border is rounded down to a whole pixel, so a first row with
+   * no border stood 2 px shorter than its kin at 200% (docs/design/design-v1-interface-sizes.md).
+   */
+  test("every row draws the line's border, the first one clear, so rows of a kind keep one height at every zoom", () => {
+    const html = renderToStaticMarkup(createElement(RowList, { children: ["a", "b", "c"].map((id) => createElement(Row, { key: id, title: id })) }));
+    const tops = [...html.matchAll(/<li style="([^"]*)">/g)].map((m) => /border-top:([^;"]*)/.exec(m[1]!)?.[1]);
+    const line = `${theme.line.border}px solid`;
+    assert.deepEqual(tops, [`${line} transparent`, `${line} ${theme.color.border}`, `${line} ${theme.color.border}`]);
+  });
+});
+
 describe("a row whose detail is told in full (docs/design/design-v1-resync.md 3.3)", () => {
   const summary = "3: Wisdom 16, D&D Beyond says 18, and 2 more";
   const html = (fullDetail: boolean) => renderToStaticMarkup(createElement(Row, { title: "Ability scores", detail: summary, expanded: false, fullDetail, onClick() {} }));

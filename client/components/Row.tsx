@@ -173,7 +173,17 @@ export function Row(props: {
 }
 
 /**
- * Rows in a list, split by 1 px lines. A card row needs none: give card
+ * The 1 px line over a row of a list, which splits it from the row before.
+ * The first row draws it too, clear, so every row of a kind is as tall as
+ * the next: a zoomed border is rounded down to a whole pixel, so a first
+ * row without one stood a pixel shorter than the rest, and 2 px at 200%.
+ */
+export function lineAbove(first: boolean): CSSProperties {
+  return { borderTop: `${theme.line.border}px solid ${first ? "transparent" : theme.color.border}` };
+}
+
+/**
+ * Rows in a list, split by 1 px lines (lineAbove). A card row needs none: give card
  * rows a gap instead. Each item is keyed by its row's own key, so when the
  * list reorders or grows, a row moves with its item and keeps its focus
  * and state. Keyed by position, a moved row would mount afresh in another
@@ -184,7 +194,7 @@ export function RowList(props: { label?: string; children: ReactNode }) {
   return (
     <ul aria-label={props.label} style={{ listStyle: "none", margin: 0, padding: 0 }}>
       {items.map((child, i) => (
-        <li key={isValidElement(child) && child.key !== null ? child.key : i} style={{ borderTop: i === 0 ? undefined : `${theme.line.border}px solid ${theme.color.border}` }}>
+        <li key={isValidElement(child) && child.key !== null ? child.key : i} style={lineAbove(i === 0)}>
           {child}
         </li>
       ))}
