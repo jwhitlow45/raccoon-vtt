@@ -131,6 +131,12 @@ export function coreMatching(query: string): string | null {
  * Menu, This device's first row (section 5): Features, its help, what its
  * parts are now and a chevron. It opens the Features page, a subpage of
  * This device, whose Back comes back to it.
+ *
+ * What its parts are now ends the title's line, and wraps under the title
+ * at the row's end where both do not fit, as a group's summary does
+ * (components/Panel.tsx Group). Beside the chevron it took the title's
+ * room, which cut "Features" to "Featu…" on a 390 px phone at 150% and on
+ * a 320 px one at 130%.
  */
 export function FeaturesRow(props: { onOpen(): void }) {
   const { role } = useFeaturesHere();
@@ -138,14 +144,14 @@ export function FeaturesRow(props: { onOpen(): void }) {
   return (
     <Row
       leading={<Icon name="hidden" style={{ color: theme.color.textMuted }} />}
-      title="Features"
-      detail={<span style={{ whiteSpace: "normal" }}>{FEATURES_WORDS.rowHelp}</span>}
-      trailing={
-        <>
-          <span style={{ fontSize: theme.font.small, color: theme.color.textMuted, whiteSpace: "nowrap" }}>{featuresValue(role ?? "player", choices)}</span>
-          <Icon name="chevronRight" style={{ color: theme.color.textMuted }} />
-        </>
+      title={
+        <span style={{ display: "flex", flexWrap: "wrap", alignItems: "baseline", columnGap: theme.space(2) }}>
+          <span>Features</span>
+          <span style={{ marginLeft: "auto", fontSize: theme.font.small, fontWeight: theme.weight.regular, color: theme.color.textMuted }}>{featuresValue(role ?? "player", choices)}</span>
+        </span>
       }
+      detail={<span style={{ whiteSpace: "normal" }}>{FEATURES_WORDS.rowHelp}</span>}
+      trailing={<Icon name="chevronRight" style={{ color: theme.color.textMuted }} />}
       opener="menu-features"
       onClick={props.onOpen}
     />
