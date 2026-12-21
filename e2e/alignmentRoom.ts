@@ -1295,7 +1295,7 @@ async function dmScreens(sweep: Sweep, page: Page, size: Size, scale: number): P
   const wireNote = dmSocket.state?.traps?.[run.traps.wire]?.rig?.note ?? null;
   const tallNote = Array.from({ length: 60 }, (_, i) => `Reset step ${i + 1}`).join("\n");
   await ops.send({ t: "trap.update", trapId: run.traps.wire, patch: { rig: { note: tallNote } } });
-  const summary = page.getByRole("button", { name: new RegExp(`${await pointerText(page, "Tap")} to answer\\.$|to see them\\.$|to see it\\.$`) });
+  const summary = page.getByRole("button", { name: SUMMARY_NAME });
   try {
     if (await shows(summary.first())) {
       await sweep.measure(page, "alerts-summary", summary.first());
@@ -2673,7 +2673,7 @@ async function closeSheets(page: Page): Promise<void> {
  */
 async function alertCard(page: Page, name: string | RegExp, opts: { optional?: boolean } = {}): Promise<Locator | null> {
   const inColumn = page.getByRole("group", { name, exact: true }).filter({ visible: true }).first();
-  const summary = page.getByRole("button", { name: new RegExp(`${await pointerText(page, "Tap")} to answer\\.$|to see them\\.$|to see it\\.$`) }).filter({ visible: true }).first();
+  const summary = page.getByRole("button", { name: SUMMARY_NAME }).filter({ visible: true }).first();
   // A card that may have gone is probed briefly. One the sweep must reach is waited for, in whichever place the page draws it first.
   const appears = (l: Locator) => (opts.optional ? showsWithin(l, 3_000) : shows(l));
   if (!(await appears(inColumn.or(summary).first()))) return null;
@@ -3264,7 +3264,7 @@ async function openTrapSave(page: Page, trap: string): Promise<Locator | string>
   // The card in the column, or over the screen where the column's summary row stands in for its cards.
   const findCard = async (): Promise<Locator | null> => {
     const inColumn = page.getByRole("group", { name }).filter({ visible: true }).first();
-    const summary = page.getByRole("button", { name: new RegExp(`${await pointerText(page, "Tap")} to answer\\.$|to see them\\.$|to see it\\.$`) }).filter({ visible: true }).first();
+    const summary = page.getByRole("button", { name: SUMMARY_NAME }).filter({ visible: true }).first();
     if (!(await shows(inColumn.or(summary).first()))) return null;
     if (await visible(inColumn)) return inColumn;
     await summary.click();
@@ -6434,6 +6434,14 @@ async function trackerRowScreen(sweep: Sweep, page: Page): Promise<void> {
     await escapeAll(page);
   }
 }
+
+/**
+ * The alerts' summary row's name, by the advice it ends in, whatever way
+ * it names: a tap, or the sheet, the docked window or the pane to close or
+ * hide first (pages/fold.ts alertsSummary). 820 x 1180 at 200% docks the
+ * token window over trap saves waiting: "Hide the window to answer."
+ */
+const SUMMARY_NAME = /to answer\.$|to see them\.$|to see it\.$/;
 
 /** The tracker row's tag for a monster players do not see yet (features/encounter/logic.ts SECRET_ROW). */
 const SECRET_ROW_WORDS = "Secret until its turn";
