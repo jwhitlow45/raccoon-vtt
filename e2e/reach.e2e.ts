@@ -31,12 +31,14 @@ import {
   type Size,
   sizeLabel,
   sizes,
+  sizesText,
   TOOLS,
   view,
 } from "./reachRoom.ts";
 
 /**
  * Short-screen reach: one sweep over the phone sizes, at 100% and 130%,
+ * and the one phone that shows 150% at 150% (REACH_AT),
  * with and without a fight, a lasting notice, a tool's options and a
  * waiting alert, checking that what a phone must reach takes a tap as it
  * stands, nothing scrolled first:
@@ -86,14 +88,14 @@ describe("raccoon-vtt short-screen reach", { timeout: 1_800_000 }, () => {
 
   // The DM: a concentration check for the Hag, with no notice and then under the Starting view notice.
   for (const scale of SCALES.filter((sc) => !ONLY_SCALES || ONLY_SCALES.includes(sc))) {
-    test(`3. the DM's check, at ${Math.round(scale * 100)}%: every size, fight, notice and tool`, { skip: ONLY === "player" }, async () => {
+    test(`3. the DM's check, at ${Math.round(scale * 100)}%: ${sizesText(scale)}, every fight, notice and tool`, { skip: ONLY === "player" }, async () => {
       await reloadAt(dm, scale);
       setShotPage(dm);
       const before = misses.length;
       const nextBefore = met.next;
       let steps = 0;
       for (const notice of ["none", "Starting view"] as const) {
-        for (const size of sizes()) {
+        for (const size of sizes(scale)) {
           await view(dm, dmCdp, size);
           if (notice === "Starting view" && (await dm.getByRole("group", { name: "Starting view" }).count()) === 0) {
             await dm.locator('nav[aria-label="Tools"] button[title="Panels"]').click();

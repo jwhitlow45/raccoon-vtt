@@ -38,17 +38,29 @@ export const SIZES: Size[] = [
   { width: 480, height: 320, insets: { side: 47, bottom: 21 } },
   { width: 320, height: 480, insets: { top: 44, bottom: 34 } },
 ];
-export const SCALES = [1, 1.3] as const;
+/**
+ * The sweep's pairs of a phone and an interface size: every phone at 100%
+ * and 130%, and 390 x 844 at 150%, the one phone here that 150% shows on
+ * (features/device/fit.ts): held sideways or 375 px tall, a phone shows
+ * 130%, and 200% shows on none of them (docs/design/design-v1-interface-sizes.md 9).
+ */
+export const REACH_AT: readonly { size: Size; scale: number }[] = [
+  ...[1, 1.3].flatMap((scale) => SIZES.map((size) => ({ size, scale }))),
+  { size: SIZES[0]!, scale: 1.5 },
+];
+/** The interface sizes REACH_AT runs, each a step of its own. */
+export const SCALES = [1, 1.3, 1.5] as const;
 /**
  * While fixing a miss: `REACH_ONLY=player` or `dm` runs one side's sweep,
- * `REACH_SIZES=480x320,844x390` and `REACH_SCALES=1.3` narrow it, and
- * `REACH_SHOTS=1` keeps a screenshot of each miss.
+ * `REACH_SIZES=480x320,844x390` and `REACH_SCALES=1.3` narrow REACH_AT,
+ * and `REACH_SHOTS=1` keeps a screenshot of each miss.
  */
 export const ONLY = process.env.REACH_ONLY ?? "";
 export const ONLY_SIZES = process.env.REACH_SIZES?.split(",") ?? null;
 export const ONLY_SCALES = process.env.REACH_SCALES?.split(",").map(Number) ?? null;
 export const MISS_SHOTS = process.env.REACH_SHOTS === "1";
-export const sizes = (): Size[] => (ONLY_SIZES ? SIZES.filter((s) => ONLY_SIZES.includes(`${s.width}x${s.height}`)) : SIZES);
+/** The phones REACH_AT runs at one interface size, after REACH_SIZES. */
+export const sizes = (scale: number): Size[] => REACH_AT.filter((at) => at.scale === scale && (!ONLY_SIZES || ONLY_SIZES.includes(`${at.size.width}x${at.size.height}`))).map((at) => at.size);
 /** Steps skipped because the bars and notices leave no map to select a token on, which a viewer could not do either. */
 export const skipped: string[] = [];
 export const FIGHTS = ["none", "fight", "own turn"] as const;
@@ -139,6 +151,12 @@ export async function reloadAt(page: Page, scale: number): Promise<void> {
 
 export function sizeLabel(size: Size, scale: number): string {
   return `${size.width} x ${size.height} at ${Math.round(scale * 100)}%`;
+}
+
+/** The phones a step runs at one interface size, for its title: every size, or those REACH_AT holds at it. */
+export function sizesText(scale: number): string {
+  const at = sizes(scale);
+  return at.length === SIZES.length ? "every size" : at.map((s) => `${s.width} x ${s.height}`).join(" and ");
 }
 
 /** Whether the map takes a tap at a point. */
@@ -527,7 +545,7 @@ export async function createRoom(): Promise<void> {
  */
 export function playerRollTest(scale: (typeof SCALES)[number]): void {
   if (ONLY_SCALES && !ONLY_SCALES.includes(scale)) return;
-  test(`2. the player's roll, at ${Math.round(scale * 100)}%: every size, fight, notice and tool`, { skip: ONLY === "dm" }, async () => {
+  test(`2. the player's roll, at ${Math.round(scale * 100)}%: ${sizesText(scale)}, every fight, notice and tool`, { skip: ONLY === "dm" }, async () => {
     await reloadAt(player, scale);
     shotPage = player;
     const before = misses.length;
@@ -543,7 +561,7 @@ export function playerRollTest(scale: (typeof SCALES)[number]): void {
           await server.stop();
           await player.getByText(/^Reconnecting…/).first().waitFor({ timeout: 15_000 });
         }
-        for (const size of sizes()) {
+        for (const size of sizes(scale)) {
           await view(player, playerCdp, size);
           for (const tool of TOOLS) {
             const label = `player, ${sizeLabel(size, scale)}, ${fight === "none" ? "no fight" : fight}, ${notice === "none" ? "no notice" : "reconnecting"}, tool ${tool}`;
