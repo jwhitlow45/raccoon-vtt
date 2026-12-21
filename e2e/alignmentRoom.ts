@@ -4243,25 +4243,25 @@ const CASES = `
 </div>
 <div data-case="tick-on-first-line">
   <label style="display: flex; align-items: flex-start; gap: 12px; padding: 4px 0">
-    <span style="display: flex; align-items: center; height: 19.6px; flex: none"><input type="checkbox" style="width: 22px; height: 22px; margin: 0"></span>
-    <span style="display: grid; gap: 2px"><span style="line-height: 1.4">AC 12, now 15</span><span style="font-size: 13px; line-height: 1.4">Worked out from the armor. Check it against the sheet before you apply it.</span></span>
+    <span style="display: flex; align-items: center; height: max(22px, 1lh); font-size: 14px; line-height: 1.4; flex: none"><input type="checkbox" style="width: 22px; height: 22px; margin: 0"></span>
+    <span style="display: grid; gap: 2px"><span style="line-height: 1.4; padding-top: calc((max(22px, 1lh) - 1lh) / 2)">AC 12, now 15</span><span style="font-size: 13px; line-height: 1.4">Worked out from the armor. Check it against the sheet before you apply it.</span></span>
   </label>
 </div>
 <div data-case="tick-zoomed" style="zoom: 1.3; width: 250px">
   <label style="display: flex; align-items: flex-start; gap: 12px; padding: 4px 0">
-    <span style="display: flex; align-items: center; height: 19.6px; flex: none"><input type="checkbox" style="width: 22px; height: 22px; margin: 0"></span>
-    <span style="display: grid; gap: 2px"><span style="line-height: 1.4">A creature steps onto it</span><span style="font-size: 13px; line-height: 1.4">A trap on squares goes off at least one way.</span></span>
+    <span style="display: flex; align-items: center; height: max(22px, 1lh); font-size: 14px; line-height: 1.4; flex: none"><input type="checkbox" style="width: 22px; height: 22px; margin: 0"></span>
+    <span style="display: grid; gap: 2px"><span style="line-height: 1.4; padding-top: calc((max(22px, 1lh) - 1lh) / 2)">A creature steps onto it</span><span style="font-size: 13px; line-height: 1.4">A trap on squares goes off at least one way.</span></span>
   </label>
 </div>
 <div data-case="tick-wrapped" style="width: 250px">
   <label style="display: flex; align-items: flex-start; gap: 12px; padding: 4px 0">
-    <span style="display: flex; align-items: center; height: 19.6px; flex: none"><input type="checkbox" style="width: 22px; height: 22px; margin: 0"></span>
-    <span style="display: grid; gap: 2px"><span style="line-height: 1.4">A Dexterity save at the end of each of its turns ends it</span><span style="font-size: 13px; line-height: 1.4">Rolled for each creature it holds.</span></span>
+    <span style="display: flex; align-items: center; height: max(22px, 1lh); font-size: 14px; line-height: 1.4; flex: none"><input type="checkbox" style="width: 22px; height: 22px; margin: 0"></span>
+    <span style="display: grid; gap: 2px"><span style="line-height: 1.4; padding-top: calc((max(22px, 1lh) - 1lh) / 2)">A Dexterity save at the end of each of its turns ends it</span><span style="font-size: 13px; line-height: 1.4">Rolled for each creature it holds.</span></span>
   </label>
 </div>
 <div data-case="tick-wrapped-middle" style="width: 250px">
   <label style="display: flex; align-items: flex-start; gap: 12px; padding: 4px 0">
-    <span style="display: flex; align-items: center; height: 39.2px; flex: none"><input type="checkbox" style="width: 22px; height: 22px; margin: 0"></span>
+    <span style="display: flex; align-items: center; height: max(22px, 2lh); font-size: 14px; line-height: 1.4; flex: none"><input type="checkbox" style="width: 22px; height: 22px; margin: 0"></span>
     <span style="display: grid; gap: 2px"><span style="line-height: 1.4">A Dexterity save at the end of each of its turns ends it</span><span style="font-size: 13px; line-height: 1.4">Rolled for each creature it holds.</span></span>
   </label>
 </div>
@@ -4715,6 +4715,7 @@ export function helperTest(): void {
         }, zoom);
         assert.deepEqual((await lines("min-width-wrap")).filter((line) => line.startsWith("min-width-wrap: wrap-orphan ")), [], `minimum widths at ${zoom * 100}%`);
       }
+      // The box with help stands in a band as tall as itself or the label's first line, whichever is taller, and the label stands down to share its middle (components/Checkbox.tsx, a band of max(22px, 1lh)).
       await caught("tick-dropped", "row");
       await passes("tick-on-first-line");
       // A label wrapped onto two lines over its help is met at its first line, so a box there passes and a box centered on both lines is caught.
