@@ -4447,10 +4447,13 @@ const CASES = `
 /**
  * One file of the sweep: the server, the DM's and Pat's contexts, and
  * the steps `steps` registers, in order, roomTest first or after
- * helperTest. The room goes when the file ends.
+ * helperTest. The room goes when the file ends. A file may take the 25
+ * minutes the shard plan gives one (scripts/e2e-shard-plan.ts
+ * generousLimit): the follow-up and settings files run their steps at
+ * eight pairs and come near 15.
  */
 export function alignmentFile(title: string, steps: () => void): void {
-  describe(`raccoon-vtt alignment sweep: ${title}`, { timeout: 900_000 }, () => {
+  describe(`raccoon-vtt alignment sweep: ${title}`, { timeout: 1_500_000 }, () => {
     before(async () => {
       srd = await loadMonsters();
       // Animated maps on (docs/design/design-v1-animated-maps.md 1), so the sweep measures the screens the switch shows.
