@@ -6383,9 +6383,9 @@ async function trackerRowScreen(sweep: Sweep, page: Page): Promise<void> {
 /** The tracker row's tag for a monster players do not see yet (features/encounter/logic.ts SECRET_ROW). */
 const SECRET_ROW_WORDS = "Secret until its turn";
 
-/** A trap name past the board pill's cap at every size, under the 80 a name may hold. */
 /** The room a board pill keeps from the board's sides as it slides (features/measure/pillPlace.ts EDGE_PX, which it does not export). */
 const PILL_EDGE_PX = 4;
+/** A trap name past the board pill's cap at every size, under the 80 a name may hold. */
 const CAP_NAME = "Hidden Pit under the Collapsed Stair of the Sunless Citadel's Lowest Vault";
 
 /**
