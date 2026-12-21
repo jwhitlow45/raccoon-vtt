@@ -181,7 +181,7 @@ export default function ThisDevice(props: PanelProps & { onFeatures?(): void; si
             options={UI_SCALES.map((s) => ({ value: s, label: uiScaleLabel(s) }))}
             onChange={setUiScale}
           />
-          {/* Mounted, empty, whenever the group shows, its words a frame later (useSaidAfterMount): a status inserted with its words is often not announced (VoiceOver on iOS). */}
+          {/* Its words come a frame after This device mounts (useSaidAfterMount): a status inserted with its words is often not announced (VoiceOver on iOS). Unfolding the group still inserts it with them, since the person unfolding then reads the line in place. */}
           <div role="status">{fitLine ? <Help id={fitId}>{fitLine}</Help> : null}</div>
         </div>
       </Group>
@@ -312,12 +312,15 @@ export default function ThisDevice(props: PanelProps & { onFeatures?(): void; si
 }
 
 /**
- * A status line's words, held back for one frame after the status mounts,
- * so it is always in the page empty before words arrive (D-261220-039).
- * This device remounts in the other tree when a fit also moves the layout
- * across 900 px, as 1440 x 900 at 200% made 590 px tall does, and there
- * the line would otherwise come in a status inserted with its words
- * (SOL-F4-BUILD-001). After that frame the words follow at once.
+ * Words held back for one frame after This device mounts, so a status
+ * that mounts with the page is in it empty before words arrive
+ * (D-261220-039). This device remounts in the other tree when a fit also
+ * moves the layout across 900 px, as 1440 x 900 at 200% made 590 px tall
+ * does, and there the line would otherwise come in a status inserted with
+ * its words (SOL-F4-BUILD-001). After that frame the words follow at once.
+ * A group folded at mount and unfolded later gets its status with the
+ * words already in it: unfolding is how the person comes to read the
+ * line, so there is nothing to announce then.
  */
 function useSaidAfterMount(words: string | null): string | null {
   const [live, setLive] = useState(false);
