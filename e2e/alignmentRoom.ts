@@ -4049,6 +4049,8 @@ const CASES = `
 <div data-case="group-pad"><div style="padding-left: 12px">Row one</div><div style="padding-left: 12px">Row two</div><div role="group" aria-label="Grouped" style="padding-left: 16px"><span>Grouped</span></div></div>
 <div data-case="group-step"><div>Row one</div><div>Row two</div><div role="group" aria-label="Grouped" style="padding-left: 12px"><span>Grouped</span></div><div>Row four</div></div>
 <div data-case="edge-disclosure"><div>First row</div><div>Second row</div><div><button aria-expanded="true" style="border: none; background: none; padding: 0 0 0 20px">Folded group</button></div><div>Last row</div></div>
+<div data-case="edge-separator" role="menu" style="display: grid"><div role="menuitem" style="display: flex; align-items: center; min-height: 44px; padding: 0 12px">First item</div><div role="menuitem" style="display: flex; align-items: center; min-height: 44px; padding: 0 12px">Second item</div><div role="separator" style="height: 2px; margin: 4px 0; background: #888"></div><div role="menuitem" style="display: flex; align-items: center; min-height: 44px; padding: 0 12px">Third item</div></div>
+<div data-case="edge-separator-bar" role="menu" style="display: grid"><div role="menuitem" style="display: flex; align-items: center; min-height: 44px; padding: 0 12px">First item</div><div role="menuitem" style="display: flex; align-items: center; min-height: 44px; padding: 0 12px">Second item</div><div style="height: 2px; margin: 4px 0; background: #888"></div><div role="menuitem" style="display: flex; align-items: center; min-height: 44px; padding: 0 12px">Third item</div></div>
 <div data-case="shift-outer">
   <div class="box" style="height: 44px; padding: 12px 10px; line-height: 20px"><span style="position: relative; top: 3px"><span>Shifted words</span></span></div>
 </div>
@@ -4712,6 +4714,9 @@ export function helperTest(): void {
       await passes("edge-group");
       await caught("edge-indent", "edge");
       await passes("edge-disclosure");
+      // A menu's separator runs its whole width by design, and from 160% its line is tall enough to read as a row. A painted bar that is no separator still holds the edge.
+      await passes("edge-separator");
+      await caught("edge-separator-bar", "edge");
       // A label, list item or group that draws nothing starts where what it holds starts, so drift inside it is an edge.
       await caught("labels-inner", "edge");
       await caught("li-inner", "edge");

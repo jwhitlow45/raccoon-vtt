@@ -1334,9 +1334,13 @@ function measureInPage(roots: DomElement[], opts: PageOptions): Finding[] {
    * or group whose content starts at its own padding or margin, which the
    * column takes as a column of its own only when it sits an indent step
    * past the column's edge. Null for a disclosure, whose body starts under
-   * its chevron, and for a row with nothing to start.
+   * its chevron, and for a row with nothing to start. Null for a
+   * separator too: every menu draws it across its whole width by design
+   * (components/Menu.tsx), and from 160% its 1 px line is tall enough to
+   * show, where it read as a row 20 px off its items' words.
    */
   function edgeOf(row: DomElement): { words: number | null; box: number | null; notice: boolean; inset: boolean } | null {
+    if (row.matches('[role="separator"], hr')) return null;
     if (row.matches("[aria-expanded]") || row.querySelector(":scope > [aria-expanded], :scope > * > [aria-expanded]")) return null;
     const parts = atomsOf(row).filter((a) => a.start);
     const box = paints(row) ? round(rectOf(row).l) : null;
