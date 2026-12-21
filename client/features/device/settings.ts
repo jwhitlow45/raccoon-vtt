@@ -152,6 +152,7 @@ let fitScreen: { width: number; height: number } | null = null;
 let pageOnlyScale = false;
 let shownScale: UiScale = chosenSetting.get();
 const shownListeners = new Set<() => void>();
+const crossingListeners = new Set<() => void>();
 // The names, chips and badges drawn on tokens follow the size shown too (lib/boardScale.ts).
 setBoardInterfaceScale(shownScale);
 
@@ -160,11 +161,21 @@ setBoardInterfaceScale(shownScale);
  * Only layout.ts's resize listener (and its first fit as it loads) and a
  * change of the chosen size call it, never a render: a render must not
  * change a store other components read.
+ *
+ * Both are where the layout can cross 900 px, the side panel's
+ * breakpoint, by a change of size or by the window alone at the same
+ * size. So here, before anything hears of the new size and while the old
+ * tree still stands, the old and the new layout width are compared, and
+ * the crossing listeners told (subscribeWideCrossing).
  */
 export function fitUiScaleTo(screen: { width: number; height: number } | null): void {
+  const before = fitScreen && fitScreen.width / shownScale;
   fitScreen = screen;
   const chosen = chosenSetting.get();
   const next = pageOnlyScale || screen === null ? chosen : fitScale(chosen, screen);
+  const after = screen && screen.width / next;
+  const wide = theme.layout.wideMinWidth;
+  if (before !== null && after !== null && (before >= wide) !== (after >= wide)) for (const listener of [...crossingListeners]) listener();
   if (next === shownScale) return;
   shownScale = next;
   setBoardInterfaceScale(next);
@@ -178,6 +189,17 @@ export function subscribeUiScale(listener: () => void): () => void {
 }
 // The same value for a render outside the browser, as a component's unit test makes.
 export const useUiScale = (): UiScale => useSyncExternalStore(subscribeUiScale, uiScale, uiScale);
+
+/**
+ * Called when a fit moves the layout across 900 px (fitUiScaleTo), before
+ * the size or the layout is published: the Menu records there whether
+ * focus was in the Interface size group, which the swap between the side
+ * panel and a sheet is about to unmount (panels/menuPage.ts).
+ */
+export function subscribeWideCrossing(listener: () => void): () => void {
+  crossingListeners.add(listener);
+  return () => crossingListeners.delete(listener);
+}
 
 export function setUiScale(scale: UiScale): void {
   pageOnlyScale = false;

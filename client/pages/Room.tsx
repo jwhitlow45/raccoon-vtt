@@ -107,6 +107,7 @@ import { sheetStepping } from "../lib/modalDialog.ts";
 import { roomPath } from "../lib/roomId.ts";
 import { sceneGate, settleSelection, type SelectionOn } from "../lib/scene.ts";
 import { theme } from "../lib/theme.ts";
+import { useMenuPageResetOnClose } from "../panels/menuPage.ts";
 import { PanelBody, RoomLoadNotice } from "../panels/Panels.tsx";
 import { RoomScope, RoomScopeProvider, scopeSlot, useRoomScope, useScoped } from "../state/scope.ts";
 import { toastsLeft } from "../state/store.ts";
@@ -384,6 +385,8 @@ function RoomPage() {
   // This device's parts choices, EVERYTHING in a preview or on a table display (features/modules/Gate.tsx), and the end of what a part did as it hides, here or from another window (docs/design/design-v1-features.md 5, Effect).
   const featureChoices = useFeatureChoicesHere();
   useHiddenGuard(wide);
+  // The Menu keeps its page through a crossing of 900 px, and opens at its root once closed (panels/menuPage.ts).
+  useMenuPageResetOnClose(wide);
   const ended = useRoomView((s) => s.ended);
   const roomId = useRoomView((s) => s.roomId);
   const gate = useRoomView(useShallow((s) => sceneGate({ view: s.view, sceneId: s.sceneId, role })));

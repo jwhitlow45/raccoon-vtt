@@ -12,7 +12,8 @@ import { serverTurnAlertsNow } from "../turnAlerts/server.ts";
 import { turnAlertsStatusNow } from "../turnAlerts/status.ts";
 import { browserSupport } from "../turnAlerts/support.ts";
 import { TURN_ALERTS_LABEL, TURN_ALERTS_STATE_WORDS, TURN_ALERTS_SWITCH, turnAlertsState } from "../turnAlerts/words.ts";
-import { lowPower, roomSoundChoice, roomSoundOnFor, soundMix, themeChoice, THEME_CHOICE_WORDS, turnAlertsOn, uiScale, uiScaleLabel } from "./settings.ts";
+import { fitSummary } from "./fit.ts";
+import { chosenUiScale, lowPower, roomSoundChoice, roomSoundOnFor, soundMix, themeChoice, THEME_CHOICE_WORDS, turnAlertsOn, uiScale } from "./settings.ts";
 
 /*
  * This device's part of the room search (docs/design/design-v1-qol.md 5, What
@@ -53,7 +54,8 @@ const at = (group: Place): Place => ({ ...group, where: DEVICE.where });
 
 export const DEVICE_ENTRIES: readonly CatalogEntry[] = [
   section(at(SIZE), "menu.this-device.size", "Interface size", { names: ["text size", "ui size"] }),
-  setting(SIZE, "menu.this-device.size.scale", "Interface size", { names: ["text size", "ui size"], valueNow: () => uiScaleLabel(uiScale()) }),
+  // The size chosen, as the folded group says it, with the size shown where the window is too small for it.
+  setting(SIZE, "menu.this-device.size.scale", "Interface size", { names: ["text size", "ui size"], valueNow: () => fitSummary(chosenUiScale(), uiScale()) }),
   section(at(THEME), "menu.this-device.theme", "Theme", { names: ["dark mode", "light mode"] }),
   setting(THEME, "menu.this-device.theme.choice", "Theme", { names: ["dark mode", "light mode", "colors"], valueNow: () => THEME_CHOICE_WORDS[themeChoice()] }),
   section(at(SCREEN), "menu.this-device.screen", "Screen", { when: () => fullscreenSupported() }),

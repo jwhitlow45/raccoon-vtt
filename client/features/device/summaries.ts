@@ -3,7 +3,8 @@ import type { ThisDeviceSection } from "../../lib/folds.ts";
 import { ANIMATED_MAPS_WORDS, type AnimatedMapsChoice } from "../animmap/words.ts";
 import { MUTED } from "../sound/panel/words.ts";
 import { TURN_ALERTS_STATE_WORDS, type TurnAlertsState } from "../turnAlerts/words.ts";
-import { THEME_CHOICE_WORDS, uiScaleLabel, WEATHER_MODE_WORDS, type ThemeChoice, type UiScale, type WeatherMode } from "./settings.ts";
+import { fitSummary } from "./fit.ts";
+import { THEME_CHOICE_WORDS, WEATHER_MODE_WORDS, type ThemeChoice, type UiScale, type WeatherMode } from "./settings.ts";
 
 /*
  * What a folded group of This device says it holds
@@ -15,7 +16,10 @@ import { THEME_CHOICE_WORDS, uiScaleLabel, WEATHER_MODE_WORDS, type ThemeChoice,
 export const MAP_IMAGE_WORDS: Readonly<Record<"mobile" | "full", string>> = { mobile: "Phone size", full: "Full size" };
 
 export type DeviceValues = {
+  /** The interface size chosen. */
   scale: UiScale;
+  /** The size the room shows, smaller than the chosen one where the window is too small for it (fit.ts). */
+  shownScale: UiScale;
   theme: ThemeChoice;
   fullscreen: boolean;
   lowPower: boolean;
@@ -49,7 +53,7 @@ const onOff = (name: string, on: boolean): string => `${name} ${on ? "on" : "off
 /** Every group's summary, or undefined for Shortcuts, which holds no setting, for Sounds while Sound hides, and for Turn alerts while hidden. */
 export function deviceSummaries(v: DeviceValues): Readonly<Record<ThisDeviceSection, string | undefined>> {
   return {
-    size: uiScaleLabel(v.scale),
+    size: fitSummary(v.scale, v.shownScale),
     theme: THEME_CHOICE_WORDS[v.theme],
     screen: onOff("Full screen", v.fullscreen),
     battery: onOff("Low power", v.lowPower),

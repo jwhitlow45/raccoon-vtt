@@ -132,3 +132,28 @@ test("a change of the chosen size fits the window it has, and a phone turned ste
   assert.equal(settings.uiScale(), 1.5, "the phone still shows 150%");
   assert.equal(settings.chosenUiScale(), 2);
 });
+
+test("the resize listener tells the crossing listeners when the layout crosses 900 px, at the same size too, before anyone hears of a new size", () => {
+  const heard: string[] = [];
+  const stops = [settings.subscribeWideCrossing(() => heard.push("crossed")), settings.subscribeUiScale(() => heard.push(`size ${settings.uiScale()}`))];
+  try {
+    resize(1440, 900);
+    settings.setUiScale(1.5);
+    heard.length = 0;
+    // SOL-F4-006: 960 px wide, then 898.7, at 150% both times.
+    resize(1348, 900);
+    assert.deepEqual(heard, ["crossed"]);
+    resize(1440, 900);
+    assert.deepEqual(heard, ["crossed", "crossed"]);
+    resize(1400, 900);
+    assert.deepEqual(heard, ["crossed", "crossed"], "933 px, still on its side");
+    // 200% lays the laptop out 720 px wide, and a window made 599 px tall shows 150%, 960 px wide.
+    settings.setUiScale(2);
+    resize(1440, 900);
+    heard.length = 0;
+    resize(1440, 599);
+    assert.deepEqual(heard, ["crossed", "size 1.5"]);
+  } finally {
+    for (const stop of stops) stop();
+  }
+});

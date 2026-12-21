@@ -11,6 +11,7 @@ import { deviceSummaries, type DeviceValues } from "./summaries.ts";
 
 const NEW_DEVICE: DeviceValues = {
   scale: 1,
+  shownScale: 1,
   theme: "dark",
   fullscreen: false,
   lowPower: false,
@@ -65,9 +66,13 @@ describe("This device's folded summaries", () => {
   });
 
   test("each setting's other values", () => {
-    const s = deviceSummaries({ ...NEW_DEVICE, scale: 1.3, theme: "auto", fullscreen: true, lowPower: true, volume: { muted: false, volume: 80 }, diceAnimation: false, handle: "pill", tabsLeftOut: 3 });
+    const s = deviceSummaries({ ...NEW_DEVICE, scale: 1.3, shownScale: 1.3, theme: "auto", fullscreen: true, lowPower: true, volume: { muted: false, volume: 80 }, diceAnimation: false, handle: "pill", tabsLeftOut: 3 });
     assert.equal(s.tabRow, "3 only in More");
     assert.equal(s.size, "130%");
+    // Past 130%, a window too small for the size chosen shows a smaller one (fit.ts), and the summary says both.
+    assert.equal(deviceSummaries({ ...NEW_DEVICE, scale: 2, shownScale: 1.5 }).size, "200%, shown at 150%");
+    assert.equal(deviceSummaries({ ...NEW_DEVICE, scale: 2, shownScale: 2 }).size, "200%");
+    assert.equal(deviceSummaries({ ...NEW_DEVICE, scale: 1.5, shownScale: 1.3 }).size, "150%, shown at 130%");
     assert.equal(s.theme, "Auto");
     assert.equal(deviceSummaries({ ...NEW_DEVICE, theme: "light" }).theme, "Light");
     assert.equal(s.screen, "Full screen on");

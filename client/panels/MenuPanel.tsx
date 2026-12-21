@@ -29,6 +29,7 @@ import { navigate } from "../lib/navigation.ts";
 import { formatRoomId } from "../lib/roomId.ts";
 import { theme } from "../lib/theme.ts";
 import { useScoped } from "../state/scope.ts";
+import { menuPageSlot, useMenuPageShown } from "./menuPage.ts";
 import { useKeyHint, withKey } from "../state/shortcuts.ts";
 import { useRoomUi, useRoomView } from "../state/view.ts";
 import AboutPanel from "./AboutPanel.tsx";
@@ -61,7 +62,10 @@ export default function MenuPanel(props: PanelProps) {
   const roomId = useRoomView((s) => s.roomId);
   const preview = usePreview();
   const ui = useRoomUi();
-  const [page, setPage] = useState<MenuPage | null>(null);
+  // For the Room page rather than this panel, so This device stays open as a change of size moves the Menu between the side panel and a sheet.
+  const pages = useScoped(menuPageSlot);
+  const page = useMenuPageShown(pages);
+  const setPage = pages.setPage;
   const [copied, setCopied] = useState(false);
   // Leave room asks once while a PDF upload is under way on this device (docs/design/design-v1-pdf-handouts.md 4.1.6).
   const uploading = useJobActive();
@@ -80,7 +84,7 @@ export default function MenuPanel(props: PanelProps) {
   const back = page ? PAGES[page].back : undefined;
   usePanelHeader(page ? { title: PAGES[page].title, parent: back ? PAGES[back].title : "Menu", id: page, onBack: () => setPage(back ?? null) } : null);
 
-  if (page === "device") return <ThisDevice {...props} onFeatures={() => setPage("features")} />;
+  if (page === "device") return <ThisDevice {...props} onFeatures={() => setPage("features")} sizeFocus={pages} />;
   if (page) {
     const { Component } = PAGES[page];
     return <Component {...props} />;

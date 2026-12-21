@@ -1,5 +1,5 @@
 import { pointerWords } from "../../lib/pointerWords.ts";
-import { useId, useSyncExternalStore } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import { Button } from "../../components/Button.tsx";
 import { Checkbox } from "../../components/Checkbox.tsx";
 import { Icon } from "../../components/Icon.tsx";
@@ -32,6 +32,7 @@ import { FeaturesRow, useDiceAnimationSwitch } from "../modules/FeaturesPage.tsx
 import { HiddenHere, Module, useModule } from "../modules/Gate.tsx";
 import { usePreview } from "../dm/previewContext.ts";
 import { MAP_IMAGE_WORDS, deviceSummaries } from "./summaries.ts";
+import { fitNote } from "./fit.ts";
 import {
   setAnimatedMaps,
   setLowPower,
@@ -51,6 +52,7 @@ import {
   UI_SCALES,
   uiScaleLabel,
   useAnimatedMaps,
+  useChosenUiScale,
   useLowPower,
   useMapVariant,
   useRollToastsOn,
@@ -92,9 +94,13 @@ export function shortcutsHelp(keys: KeyMap): string {
  * (docs/design/design-v1-features.md 5): a table display has none, and
  * neither has "view as a player", whose parts all show (D-261127-126).
  */
-export default function ThisDevice(props: PanelProps & { onFeatures?(): void }) {
+export default function ThisDevice(props: PanelProps & { onFeatures?(): void; sizeFocus?: SizeFocus }) {
   const scope = useRoomScope();
-  const scale = useUiScale();
+  const scale = useChosenUiScale();
+  const shownScale = useUiScale();
+  const fitLine = fitNote(scale, shownScale);
+  const fitId = useId();
+  const sizeGroup = useSizeFocus(props.sizeFocus);
   const lowPower = useLowPower();
   const variant = useMapVariant();
   const rollToasts = useRollToastsOn();
@@ -128,6 +134,7 @@ export default function ThisDevice(props: PanelProps & { onFeatures?(): void }) 
   const leftOut = useTabRow()[tabRole ?? "player"];
   const summary = deviceSummaries({
     scale,
+    shownScale,
     theme: themeChoice,
     fullscreen,
     lowPower,
@@ -161,7 +168,21 @@ export default function ThisDevice(props: PanelProps & { onFeatures?(): void }) 
       ) : null}
       <Group label="Interface size" {...group("size")} divider={false} search="menu.this-device.size">
         <Help>The bars, panels and the names and marks on tokens. The map keeps its own zoom: pinch or use the wheel.</Help>
-        <Segmented<UiScale> label="Interface size" search="menu.this-device.size.scale" grow value={scale} options={UI_SCALES.map((s) => ({ value: s, label: uiScaleLabel(s) }))} onChange={setUiScale} />
+        {/* Gapped only while the line holds words, so its empty status element takes no room. */}
+        <div ref={sizeGroup} style={{ display: "grid", gap: fitLine ? theme.space(1) : 0, minWidth: 0 }}>
+          {/* The size chosen stays checked where the room shows a smaller one, so a turned phone never moves the choice under its user. */}
+          <Segmented<UiScale>
+            label="Interface size"
+            search="menu.this-device.size.scale"
+            even
+            describedBy={fitLine ? fitId : undefined}
+            value={scale}
+            options={UI_SCALES.map((s) => ({ value: s, label: uiScaleLabel(s) }))}
+            onChange={setUiScale}
+          />
+          {/* Mounted, empty, whenever the group shows: a status inserted with its words is often not announced (VoiceOver on iOS). */}
+          <div role="status">{fitLine ? <Help id={fitId}>{fitLine}</Help> : null}</div>
+        </div>
       </Group>
       <ThemeSection value={themeChoice} helpId={themeHelp} fold={group("theme")} />
       {/* Where the browser can, so not on iPhone Safari (lib/fullscreen.ts). Here too, since a phone's top bar has no room for the button and a touch screen may have no keyboard. */}
@@ -289,6 +310,31 @@ export default function ThisDevice(props: PanelProps & { onFeatures?(): void }) 
   );
 }
 
+/** The Menu's record of focus in the Interface size group across a crossing of 900 px (panels/menuPage.ts). */
+export type SizeFocus = { watchSizeFocus(focusInGroup: () => boolean): () => void; sizeFocusWanted(): boolean; takeSizeFocus(): boolean };
+
+/**
+ * Hands focus back to the checked Interface size radio when this page
+ * mounts in the other tree after a change of size, or a resize, moved the
+ * layout across 900 px with focus in the group (D-261220-038). The Menu
+ * records that while this tree still holds focus. The radio takes it a
+ * frame later, since the panel's host moves focus to the page's title once
+ * the Menu publishes its header, after this mount (features/panels.ts
+ * useSubpageFocus). Hands back the ref for the box around the group.
+ */
+function useSizeFocus(sizeFocus: SizeFocus | undefined) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => sizeFocus?.watchSizeFocus(() => box.current?.contains(document.activeElement) ?? false), [sizeFocus]);
+  useLayoutEffect(() => {
+    if (!sizeFocus?.sizeFocusWanted()) return;
+    const frame = requestAnimationFrame(() => {
+      if (sizeFocus.takeSizeFocus()) box.current?.querySelector<HTMLInputElement>("input[type=radio]:checked")?.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [sizeFocus]);
+  return box;
+}
+
 /** Tab row's help, which is also its description. */
 export const TAB_ROW_HELP = "Pick the panels that may be tabs. The rest stay in More.";
 
@@ -346,7 +392,7 @@ export const THEME_HELP = "Auto follows this device's own light or dark setting.
 /**
  * Theme (docs/design/design-v1-light-theme.md 4.1): Dark, Light or Auto,
  * in the Interface size row's component, so the three share one row as
- * its four do. A pick recolors the page at once (lib/scheme.ts), and
+ * its sizes do. A pick recolors the page at once (lib/scheme.ts), and
  * every other open window of the app follows it.
  */
 export function ThemeSection(props: { value: ThemeChoice; helpId: string; fold?: GroupFold }) {
