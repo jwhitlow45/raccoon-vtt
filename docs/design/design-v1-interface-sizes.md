@@ -184,16 +184,16 @@ Measured by the alignment sweep at 160% and 200% on 390 x 844, 844 x 390, 820 x 
 | Browser zoom 175% on 1440 x 900, 200% chosen | Window 823 x 514 CSS px: 150%, 262.5% in all, under the 300% at browser zoom 150% | fit.test |
 | Browser zoom 200% on 1440 x 900, 200% chosen | Window 720 x 450 CSS px: 150% (480 x 300) | fit.test |
 | A browser that shrinks the page for its keyboard, 390 x 844 to 390 x 400, typing | The held 390 x 844 keeps 150%, and no read notifies | layout.test |
-| Thorn's turn on 390 x 844 at 150% | No End turn in the quick row, the play row's after Expand, the strip's at the top | alignment-large, reach-player-150 |
+| Thorn's turn on 390 x 844 at 150% | No End turn in the quick row, the play row's after Expand, the strip's at the top | alignment-settings (`qe-d`), reach-player-150 |
 | A capped pill name on a 375 px board at 150% | Box and edge room inside the board | Pill.test |
-| Roll waiting, 1440 x 900 at 200% | Why line shown (a 900 px screen) | alignment-large |
+| Roll waiting, 1440 x 900 at 200% | Why line shown (a 900 px screen) | measured once, no step asserts it. alignment-large measures the card |
 | Menu closed and opened again, or another side panel tab and back | The Menu's root, as today | menuPage.test, layout.e2e (`f4-a`) |
 | A capped name drawn on a 320 px board at 130% | Drawn box equals placed box, inside the board | Pill.test, `f4-pill-cap` |
 | Table display in a 390 px window at 200% | 200% marks, buttons three by three | display.e2e (`f4-display`) |
 | `rvtt.uiScale` "2" read by an older build | 100% | settings.test (today's rule) |
 | `rvtt.uiScale` "1.6" or "1.50001" | 100% | settings.test |
 | 200%, then 150% chosen on a 390 px phone | Line goes, summary "150%" | layout.e2e (`f4-a`) |
-| This device open while the window crosses 600 px tall | Line appears or goes, said politely | layout.e2e (`f4-b`) |
+| This device open while the window crosses 600 px tall | Line appears or goes, said politely, and the status that holds the line at 1440 x 900 made 590 tall came into the page empty | layout.e2e (`f4-b`) |
 | Checkbox with help at 200% | Within 1 px of its first line | alignment-large |
 | Playlist maker at 1440 x 900 at 200% | Play leads, no item alone | alignment-large |
 | This device's size radio focused, window 1440 x 900 at 150% made 1348 x 900, then back | This device stays open, focus on the checked radio both ways, no flag left after the next frame | menuPage.test, layout.e2e (`f4-b`) |
@@ -241,6 +241,7 @@ Built in lanes: A (the rule and the setting), B (board marks), C (the tracker ta
   - Top-down trap names had no badge rule at all, though the design assumed one, so one was added. A wire or door name tries under its badge, then over it, each centered then leaning, and a square's name tries its existing spots, keeping the first that meets no other trap's badge (D-261221-040). Rejected: shrinking the name, a bigger fixed offset.
 - **Lane C, the tracker tag.** The secret tag uses `Tag`'s `cut="100%"`, so its whole words stay in the page and in its title (D-261221-041). Rejected: wrapping it under the box (D-261220-035).
 - **Lanes B and C, measuring.** Neither measured alignment in a browser, since no sweep pair at 150% or 200% existed until lane D. Unit tests cover their geometry.
+- **Review fixes (lane A).** The fit line and its gap come a frame after This device's status mounts, so a remount across 900 px still announces it, and `f4-b` marks each status as it enters the page and checks it came in empty. A focus flag no remount took is dropped by the group still standing on its side, after that group's next render, which follows React's commit and not a timer. A lone trap skips the name spot search, since with no other trap's badge the first spot always won. A test keeps a square trap's name over its top edge off another trap's badge at 150%.
 - **Lane F, shared parts at 200%.** One commit for each class. Where the cause was not the design's guess:
   - **Checkbox.** The 22 px box is taller than its 19.6 px first line, so centered on it the box rose 1.2 layout px over the row's top padding while the help met the bottom. The slot is now a band of `max(22px, 1lh)` and the label stands down by half what the band adds, both through `lh` (D-261221-060).
   - **Menu.** Items draw a clear 1 px border and group headings had none. A zoomed border is floored to whole CSS px (1 at 130% and 150%, 2 at 200%), so headings now take the same side border (D-261221-061).
