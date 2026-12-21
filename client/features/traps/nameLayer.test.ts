@@ -61,3 +61,34 @@ for (const ui of [1.5, 2]) {
     }
   });
 }
+
+/*
+ * A square trap names itself over its top edge, and leans or drops under it
+ * where that spot meets another trap's badge, judged by the box as drawn at
+ * the size shown (A11YF4-OPUS-05).
+ */
+test("a square trap's name over its top edge keeps off another trap's badge by its box as drawn at 150%", () => {
+  setBoardInterfaceScale(1.5);
+  try {
+    const scale = 17;
+    const grid = sceneGrid({});
+    const pit = { id: "pit", sceneId: "s", name: "Spiked Pit", zone: { cells: [{ x: 10, y: 10, w: 2, h: 2 }] } } as never;
+    const probe = { id: "wire", sceneId: "s", name: "Trip Wire", zone: { wire: { a: [0, 0], b: [0, 0] } } } as never;
+    const at = (x: number, y: number) => ({ ...(probe as object), zone: { wire: { a: [x, y], b: [x, y] } } }) as never;
+    const over = trapNamePill(grid, pit, {}, scale, null, true)!;
+    assert.equal(over.above, true, "with no badge near, the name stands over the top edge");
+    const box = pillPlace({ ...over, scale, boardPx: null }, null).box;
+    // A wire whose badge's top left corner stands 1 px inside the name's bottom right corner.
+    const home = trapBadgeBoxes(grid, "s", { wire: at(0, 0) }, {}, scale, true).get("wire")!;
+    const wire = at(box.x1 - 1 / scale - home.x0, box.y1 - 1 / scale - home.y0);
+    const badges = trapBadgeBoxes(grid, "s", { pit, wire }, {}, scale, true);
+    const badge = badges.get("wire")!;
+    const meets = (b: { x0: number; y0: number; x1: number; y1: number }, o: typeof b) => Math.min(b.x1, o.x1) > Math.max(b.x0, o.x0) && Math.min(b.y1, o.y1) > Math.max(b.y0, o.y0);
+    assert.ok(meets(box, badge), "the set-up: the spot over the top edge touches the wire's badge");
+    const name = trapNamePill(grid, pit, {}, scale, null, true, [], null, badges)!;
+    assert.ok(!meets(pillPlace({ ...name, scale, boardPx: null }, null).box, badge), "the spot it takes keeps off the badge");
+    for (const [id, b] of badges) if (id !== "pit") assert.ok(!meets(pillPlace({ ...name, scale, boardPx: null }, null).box, b), `clear of ${id}'s badge`);
+  } finally {
+    setBoardInterfaceScale(1);
+  }
+});
