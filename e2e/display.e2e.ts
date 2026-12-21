@@ -746,6 +746,69 @@ describe("raccoon-vtt table display run", { timeout: 180_000 }, () => {
     await ops.send({ t: "music.pause" });
   });
 
+  test("f4-display. Text size offers the six sizes: one row on a 1920 x 1080 TV, three by three in a 390 px window, none cut, and 200% kept in that window, since the display takes no fit (docs/design/design-v1-interface-sizes.md 4.3)", async () => {
+    const menu = tv.getByRole("menu", { name: "Table display" });
+    const sizes = menu.getByRole("group", { name: "Text size" });
+    const openMenu = async () => {
+      const size = tv.viewportSize()!;
+      if (!(await menu.isVisible())) await tv.mouse.click(size.width / 2, size.height / 2);
+      await menu.waitFor();
+    };
+    type Rect = { left: number; right: number; top: number; bottom: number };
+    type El = { getBoundingClientRect(): Rect; scrollWidth: number; clientWidth: number; textContent: string | null; getAttribute(n: string): string | null; querySelectorAll(q: string): El[] };
+    const read = () =>
+      sizes.evaluate((g) => {
+        const group = g as unknown as El;
+        return {
+          group: group.getBoundingClientRect(),
+          buttons: Array.from(group.querySelectorAll('[role="menuitemradio"]')).map((b) => ({ words: (b.textContent ?? "").trim(), box: b.getBoundingClientRect(), cut: b.scrollWidth - b.clientWidth, checked: b.getAttribute("aria-checked") })),
+        };
+      });
+    /** Text size's six buttons whole, inside the row, in `rows` rows of the same count, and the menu within 1 px. */
+    const check = async (rows: number, at: string) => {
+      let last = "";
+      const now = await waitFor(`Text size settled ${at}`, async () => {
+        const r = await read();
+        const same = JSON.stringify(r) === last;
+        last = JSON.stringify(r);
+        return same ? r : null;
+      });
+      assert.deepEqual(now.buttons.map((b) => b.words), ["85%", "100%", "115%", "130%", "150%", "200%"], `Text size's sizes ${at}`);
+      for (const b of now.buttons) {
+        assert.ok(b.cut <= 0, `${b.words} is cut ${at}: ${b.cut} px`);
+        assert.ok(b.box.left >= now.group.left - 0.5 && b.box.right <= now.group.right + 0.5, `${b.words} runs past its row ${at}`);
+      }
+      const tops = [...new Set(now.buttons.map((b) => Math.round(b.box.top)))];
+      assert.equal(tops.length, rows, `Text size's buttons stand on ${tops.length} rows ${at}, not ${rows}`);
+      for (const top of tops) assert.equal(now.buttons.filter((b) => Math.round(b.box.top) === top).length, 6 / rows, `a row of Text size does not hold ${6 / rows} buttons ${at}`);
+      const lines = alignmentLines(await measureAlignment(menu), `display menu ${at}`);
+      assert.deepEqual(lines, [], lines.join("\n"));
+      return now;
+    };
+    try {
+      await openMenu();
+      await check(1, "on the TV");
+      await shots.take(tv, "display-text-size-tv");
+      await tv.setViewportSize({ width: 390, height: 844 });
+      await openMenu();
+      await check(2, "in a 390 px window");
+      // The display's chrome never zooms, so it takes no fit: 200% chosen in a 390 px window is the size its marks take there, after a reload too.
+      await sizes.getByRole("menuitemradio", { name: "200%" }).click();
+      await waitFor("200% stored on the display", async () => ((await tv.evaluate(() => localStorage.getItem("rvtt.displayUiScale"))) === "2" ? true : null));
+      await tv.reload();
+      await tv.locator(".konvajs-content").first().waitFor();
+      await openMenu();
+      const kept = await check(2, "in a 390 px window at 200%");
+      assert.deepEqual(kept.buttons.filter((b) => b.checked === "true").map((b) => b.words), ["200%"], "200% is the size chosen in a 390 px window");
+      await shots.take(tv, "display-text-size-390-200");
+    } finally {
+      await tv.evaluate(() => localStorage.setItem("rvtt.displayUiScale", "1"));
+      await tv.setViewportSize(TV);
+      await tv.reload();
+      await tv.locator(".konvajs-content").first().waitFor();
+    }
+  });
+
   test("8. changing the player password warns that it signs the display out, and does", async () => {
     await openSideTab(dm, "Menu");
     await dm.getByRole("button", { name: /^Members/ }).click();
