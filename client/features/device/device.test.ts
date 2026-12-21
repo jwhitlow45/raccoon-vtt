@@ -7,10 +7,11 @@ import { barInset, cameraInZoomed, chromeZoom, effectiveZoom, insetsInZoomed, in
 import { ephRate, mapVariantFor, parseDiceSet, parseLowPower, parseUiScale, pixelRatioFor, stageMountKey, UI_SCALES, uiScaleLabel } from "./settings.ts";
 
 describe("this device's settings", () => {
-  test("the interface size reads only its four sizes, anything else as 100%", () => {
-    assert.deepEqual(UI_SCALES.map(uiScaleLabel), ["85%", "100%", "115%", "130%"]);
+  test("the interface size reads only its six sizes, anything else as 100%", () => {
+    assert.deepEqual(UI_SCALES.map(uiScaleLabel), ["85%", "100%", "115%", "130%", "150%", "200%"]);
     for (const s of UI_SCALES) assert.equal(parseUiScale(String(s)), s);
-    for (const raw of [null, "", "2", "0.5", "abc", "1.0000001"]) assert.equal(parseUiScale(raw), 1, String(raw));
+    // "1.6" was never shipped (D-261220-032), and "3" is past the largest.
+    for (const raw of [null, "", "1.6", "1.50001", "3", "0.5", "abc", "1.0000001"]) assert.equal(parseUiScale(raw), 1, String(raw));
   });
 
   test("the dice set is a known one's id, else Ivory", () => {
@@ -42,7 +43,7 @@ describe("this device's settings", () => {
   test("the stage remounts when low power or the interface size changes, and only then", () => {
     const keys = new Set<string>();
     for (const low of [false, true]) for (const s of UI_SCALES) keys.add(stageMountKey(low, s));
-    assert.equal(keys.size, 8);
+    assert.equal(keys.size, 12);
     assert.equal(stageMountKey(true, 1), stageMountKey(true, 1));
   });
 

@@ -6,6 +6,7 @@ import { preferredMapVariant, readMapVariantSetting, type MapVariantSetting } fr
 import { formatKeyChanges, parseKeyChanges, type KeyChanges } from "../../state/keyBindings.ts";
 import { parseDiceSet } from "../dice/throw/sets.ts";
 import type { AnimatedMapsChoice } from "../animmap/words.ts";
+import { fitScale, parseUiScale, type UiScale } from "./fit.ts";
 
 /**
  * This device's own settings (docs/design/design-v1-dm-tools.md 2.7): the
@@ -128,35 +129,80 @@ function read(key: string): string | null {
 
 // ---------------------------------------------------------------- interface size
 
-/** "Interface size" (section 3.16): 85%, 100% (the default), 115% or 130%. */
-export const UI_SCALES = [0.85, 1, 1.15, 1.3] as const;
-export type UiScale = (typeof UI_SCALES)[number];
+/*
+ * "Interface size" (section 3.16 and docs/design/design-v1-interface-sizes.md):
+ * 85%, 100% (the default), 115%, 130%, 150% or 200%. The size chosen is the
+ * stored setting. The size shown is the one the room zooms by: the chosen
+ * one, or past 130% the largest that fits the window (fit.ts fitScale).
+ * `uiScale`, `useUiScale` and `subscribeUiScale` give the size shown, which
+ * every reader of the zoom, the layout and the marks on the map wants. Only
+ * This device's row, its summary and the search read the size chosen.
+ */
+export { parseUiScale, UI_SCALES, uiScaleLabel, type UiScale } from "./fit.ts";
 
-export function parseUiScale(raw: string | null): UiScale {
-  const n = Number(raw);
-  return UI_SCALES.find((s) => s === n) ?? 1;
+const chosenSetting = setting("rvtt.uiScale", parseUiScale, String);
+
+export const chosenUiScale = chosenSetting.get;
+export const subscribeChosenUiScale = chosenSetting.subscribe;
+export const useChosenUiScale = chosenSetting.use;
+
+/** The window the fit last read, in CSS px, or null with no window (a server render, a unit test), where the size chosen shows. */
+let fitScreen: { width: number; height: number } | null = null;
+/** Whether a table display holds a size for its page only (applyUiScale), which shows as chosen, with no fit. */
+let pageOnlyScale = false;
+let shownScale: UiScale = chosenSetting.get();
+const shownListeners = new Set<() => void>();
+// The names, chips and badges drawn on tokens follow the size shown too (lib/boardScale.ts).
+setBoardInterfaceScale(shownScale);
+
+/**
+ * Takes the window the room now has and shows the size that fits it.
+ * Only layout.ts's resize listener (and its first fit as it loads) and a
+ * change of the chosen size call it, never a render: a render must not
+ * change a store other components read.
+ */
+export function fitUiScaleTo(screen: { width: number; height: number } | null): void {
+  fitScreen = screen;
+  const chosen = chosenSetting.get();
+  const next = pageOnlyScale || screen === null ? chosen : fitScale(chosen, screen);
+  if (next === shownScale) return;
+  shownScale = next;
+  setBoardInterfaceScale(next);
+  for (const listener of [...shownListeners]) listener();
 }
 
-/** "85%", for the setting's choices. */
-export function uiScaleLabel(scale: UiScale): string {
-  return `${Math.round(scale * 100)}%`;
+export const uiScale = (): UiScale => shownScale;
+export function subscribeUiScale(listener: () => void): () => void {
+  shownListeners.add(listener);
+  return () => shownListeners.delete(listener);
+}
+// The same value for a render outside the browser, as a component's unit test makes.
+export const useUiScale = (): UiScale => useSyncExternalStore(subscribeUiScale, uiScale, uiScale);
+
+export function setUiScale(scale: UiScale): void {
+  pageOnlyScale = false;
+  chosenSetting.set(scale);
+  fitUiScaleTo(fitScreen);
 }
 
-// The names, chips and badges drawn on tokens follow the interface size too (lib/boardScale.ts).
-const uiScaleSetting = setting("rvtt.uiScale", parseUiScale, String, setBoardInterfaceScale);
-
-export const uiScale = uiScaleSetting.get;
-export const setUiScale = uiScaleSetting.set;
 /**
  * A table display keeps a text size of its own (features/display), so the
  * TV window that "Open on this device" opens in the DM's own browser never
  * resizes the DM's room, which reads the stored size. It takes its size for
- * its page only, and gives the stored one back when it closes.
+ * its page only, and gives the stored one back when it closes. Its chrome
+ * never zooms, so its size takes no fit.
  */
-export const applyUiScale = uiScaleSetting.apply;
-export const restoreUiScale = uiScaleSetting.restore;
-export const subscribeUiScale = uiScaleSetting.subscribe;
-export const useUiScale = uiScaleSetting.use;
+export function applyUiScale(scale: UiScale): void {
+  pageOnlyScale = true;
+  chosenSetting.apply(scale);
+  fitUiScaleTo(fitScreen);
+}
+
+export function restoreUiScale(): void {
+  pageOnlyScale = false;
+  chosenSetting.restore();
+  fitUiScaleTo(fitScreen);
+}
 
 // ---------------------------------------------------------------- low power
 

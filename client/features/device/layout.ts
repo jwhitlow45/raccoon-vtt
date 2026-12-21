@@ -2,7 +2,7 @@ import { useEffect, useState, type CSSProperties } from "react";
 import type { Camera, Insets, Point, Size } from "../../lib/camera.ts";
 import { isCoarsePointer } from "../../lib/device.ts";
 import { typingNow } from "../../lib/keyboardField.ts";
-import { subscribeUiScale, uiScale } from "./settings.ts";
+import { fitUiScaleTo, subscribeUiScale, uiScale } from "./settings.ts";
 
 /**
  * The interface size (docs/design/design-v1-dm-tools.md 3.16) without rewriting
@@ -65,20 +65,58 @@ export function steadySize(kept: SteadySize, next: Size, typing: boolean): Stead
   return same && !kept.held ? kept : { size: same ? kept.size : next, held: false };
 }
 
-/** The page's steady size, one for every reader, so the room and the keyboard's view (lib/keyboardInset.ts) agree on whether it is held. */
+/**
+ * The window's steady size in CSS px, one for every reader, so the room,
+ * the fit and the keyboard's view (lib/keyboardInset.ts) agree on whether
+ * it is held. It is kept in the screen's px rather than the layout's, so
+ * the fit reads the held window too and a keyboard never steps the
+ * interface size down mid-word.
+ */
 let steadyNow: SteadySize | null = null;
 
 /**
- * The steady size for the page as it measures now, brought up to date:
+ * The steady window for the page as it measures now, brought up to date:
  * whoever reads first after a resize updates it, and the next reader gets
  * the same answer, so the order of their listeners never matters.
  */
-export function readSteady(): SteadySize {
-  const next = layoutSize(window, uiScale());
+function readSteadyScreen(): SteadySize {
+  const next = { width: window.innerWidth, height: window.innerHeight };
   // A computer opens no on-screen keyboard: its window made shorter is the size to read, field in focus or not.
   const typing = isCoarsePointer() && typingNow();
   steadyNow = steadySize(steadyNow ?? { size: next, held: false }, next, typing);
   return steadyNow;
+}
+
+/** The last layout size handed out, kept with the window and size it came from, so a read that changes neither hands back the same object. */
+let steadyLayout: { screen: SteadySize; scale: number; layout: SteadySize } | null = null;
+
+/**
+ * The steady size as the layout reads it: the held window over the size
+ * shown. A pure read that never notifies, since renders call it
+ * (useLayoutSize, lib/keyboardInset.ts pageHeldShort) and a render must not
+ * change a store other components read. So it never fits: between the
+ * window's change and its resize event a render may divide the new window
+ * by the old size, and the resize listener below then fits and tells every
+ * reader at once.
+ */
+export function readSteady(): SteadySize {
+  const screen = readSteadyScreen();
+  const scale = uiScale();
+  if (steadyLayout?.screen === screen && steadyLayout.scale === scale) return steadyLayout.layout;
+  const layout = { size: layoutSize({ innerWidth: screen.size.width, innerHeight: screen.size.height }, scale), held: screen.held };
+  steadyLayout = { screen, scale, layout };
+  return layout;
+}
+
+/*
+ * The fit (settings.ts fitUiScaleTo) runs here, outside any render: once as
+ * the page loads, and then in one resize listener, added as this module
+ * loads and so before any component's, which then read the size it shows.
+ * The size follows the window with nothing mounted too, as About over Home.
+ */
+if (typeof window !== "undefined") {
+  fitUiScaleTo(readSteadyScreen().size);
+  window.addEventListener("resize", () => fitUiScaleTo(readSteadyScreen().size));
 }
 
 /** Whether the page is shorter than the size the room keeps, as a browser that shrinks the page for its keyboard leaves it while someone types. */

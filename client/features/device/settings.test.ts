@@ -77,6 +77,92 @@ test("with storage working, closing a display gives back the stored size, a choi
 });
 
 /*
+ * The interface size chosen and the size shown (docs/design/design-v1-interface-sizes.md
+ * 3.4). A page here has no window, so nothing fits until a test hands the
+ * fit one, as layout.ts's resize listener does in the browser.
+ */
+
+test("150% and 200% are kept and read back, and anything else stored, an older build's or a size never shipped, reads as 100%", async () => {
+  for (const raw of ["1.5", "2"]) {
+    reset({ uiScale: raw, writes: true, reads: true });
+    const s = await loadPage();
+    assert.equal(s.chosenUiScale(), Number(raw));
+    assert.equal(s.uiScale(), Number(raw), "with no window, the size chosen shows");
+  }
+  for (const raw of ["1.6", "1.50001", "3"]) {
+    reset({ uiScale: raw, writes: true, reads: true });
+    assert.equal((await loadPage()).chosenUiScale(), 1, raw);
+  }
+  reset({ writes: true, reads: true });
+  (await loadPage()).setUiScale(2);
+  assert.equal(stored.get("rvtt.uiScale"), "2");
+});
+
+test("past 130% the room shows what fits the window, and the size chosen stays chosen", async () => {
+  reset({ uiScale: "2", writes: true, reads: true });
+  const s = await loadPage();
+  s.fitUiScaleTo({ width: 390, height: 844 });
+  assert.equal(s.uiScale(), 1.5);
+  assert.equal(s.chosenUiScale(), 2);
+  const { boardSizes, PIN_CELL_PX } = await import("../../lib/boardScale.ts");
+  assert.equal(boardSizes(PIN_CELL_PX).namePx, boardSizes(PIN_CELL_PX, 1.5).namePx, "names on the map follow the size shown");
+  s.fitUiScaleTo({ width: 844, height: 390 });
+  assert.equal(s.uiScale(), 1.3);
+  assert.equal(boardSizes(PIN_CELL_PX).namePx, boardSizes(PIN_CELL_PX, 1.3).namePx);
+  s.setUiScale(1.15);
+  assert.equal(s.uiScale(), 1.15, "130% and under show as chosen");
+  s.fitUiScaleTo(null);
+  s.setUiScale(2);
+  assert.equal(s.uiScale(), 2, "with no window, the size chosen shows");
+});
+
+test("a table display's own size shows as chosen, with no fit, and the device's size fits again once it lets go", async () => {
+  reset({ uiScale: "2", writes: true, reads: true });
+  const s = await loadPage();
+  s.fitUiScaleTo({ width: 390, height: 844 });
+  assert.equal(s.uiScale(), 1.5);
+  s.applyUiScale(2);
+  assert.equal(s.uiScale(), 2, "the display's chrome never zooms, so its marks take 200% in a 390 px window");
+  s.fitUiScaleTo({ width: 390, height: 440 });
+  assert.equal(s.uiScale(), 2, "nor does a resize fit it");
+  s.restoreUiScale();
+  assert.equal(s.uiScale(), 1.3, "the device's 200% fits the window as it is now");
+});
+
+test("a change of the chosen size tells each reader once, and only the readers of what changed", async () => {
+  reset({ uiScale: "1", writes: true, reads: true });
+  const s = await loadPage();
+  s.fitUiScaleTo({ width: 390, height: 844 });
+  /** How many times the chosen and the shown size were announced while `run` ran. */
+  const count = (run: () => void): [number, number] => {
+    let chosen = 0;
+    let shown = 0;
+    const stops = [s.subscribeChosenUiScale(() => chosen++), s.subscribeUiScale(() => shown++)];
+    run();
+    for (const stop of stops) stop();
+    return [chosen, shown];
+  };
+  assert.deepEqual(
+    count(() => s.setUiScale(1.15)),
+    [1, 1],
+  );
+  assert.deepEqual(
+    count(() => s.setUiScale(1.15)),
+    [0, 0],
+    "the same size again",
+  );
+  assert.deepEqual(
+    count(() => s.setUiScale(1.5)),
+    [1, 1],
+  );
+  assert.deepEqual(
+    count(() => s.setUiScale(2)),
+    [1, 0],
+    "200% on this phone still shows 150%",
+  );
+});
+
+/*
  * The shortcut sheet's moved keys (state/keyBindings.ts), kept beside the
  * other settings: only the changes, with the stored form's version.
  */
