@@ -1,5 +1,5 @@
 import { pointerWords } from "../../lib/pointerWords.ts";
-import { useEffect, useId, useLayoutEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "../../components/Button.tsx";
 import { Checkbox } from "../../components/Checkbox.tsx";
 import { Icon } from "../../components/Icon.tsx";
@@ -98,7 +98,7 @@ export default function ThisDevice(props: PanelProps & { onFeatures?(): void; si
   const scope = useRoomScope();
   const scale = useChosenUiScale();
   const shownScale = useUiScale();
-  const fitLine = fitNote(scale, shownScale);
+  const fitLine = useSaidAfterMount(fitNote(scale, shownScale));
   const fitId = useId();
   const sizeGroup = useSizeFocus(props.sizeFocus);
   const lowPower = useLowPower();
@@ -180,7 +180,7 @@ export default function ThisDevice(props: PanelProps & { onFeatures?(): void; si
             options={UI_SCALES.map((s) => ({ value: s, label: uiScaleLabel(s) }))}
             onChange={setUiScale}
           />
-          {/* Mounted, empty, whenever the group shows: a status inserted with its words is often not announced (VoiceOver on iOS). */}
+          {/* Mounted, empty, whenever the group shows, its words a frame later (useSaidAfterMount): a status inserted with its words is often not announced (VoiceOver on iOS). */}
           <div role="status">{fitLine ? <Help id={fitId}>{fitLine}</Help> : null}</div>
         </div>
       </Group>
@@ -308,6 +308,23 @@ export default function ThisDevice(props: PanelProps & { onFeatures?(): void; si
       {tabRole ? <TabRowSection role={tabRole} panels={tabPanels} left={leftOut} fold={group("tabRow")} /> : null}
     </div>
   );
+}
+
+/**
+ * A status line's words, held back for one frame after the status mounts,
+ * so it is always in the page empty before words arrive (D-261220-039).
+ * This device remounts in the other tree when a fit also moves the layout
+ * across 900 px, as 1440 x 900 at 200% made 590 px tall does, and there
+ * the line would otherwise come in a status inserted with its words
+ * (SOL-F4-BUILD-001). After that frame the words follow at once.
+ */
+function useSaidAfterMount(words: string | null): string | null {
+  const [live, setLive] = useState(false);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setLive(true));
+    return () => cancelAnimationFrame(frame);
+  }, []);
+  return live ? words : null;
 }
 
 /** The Menu's record of focus in the Interface size group across a crossing of 900 px (panels/menuPage.ts). */

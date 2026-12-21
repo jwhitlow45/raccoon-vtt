@@ -1917,6 +1917,24 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
       let menu = await menuOf(desk);
       let group = await sizeGroup(menu);
       assert.equal((await fitLine(group.radios, group.status)).words, "", "200% shows as chosen on 1440 x 900");
+      // SOL-F4-BUILD-001: each Interface size status is marked with its words as it enters the page, so the line that comes after a remount shows whether its status was there empty first.
+      await desk.evaluate(() => {
+        type El = { matches(q: string): boolean; querySelectorAll(q: string): ArrayLike<El>; textContent: string | null; parentElement: El | null; querySelector(q: string): El | null; setAttribute(n: string, v: string): void; hasAttribute(n: string): boolean };
+        const win = globalThis as unknown as { document: { body: El; querySelectorAll(q: string): ArrayLike<El> }; MutationObserver: new (cb: (records: { addedNodes: ArrayLike<unknown> }[]) => void) => { observe(target: El, opts: object): void } };
+        const SIZE = '[role="radiogroup"][aria-label="Interface size"]';
+        const mark = (el: El) => {
+          if (!el.hasAttribute("data-f4b-first") && el.parentElement?.querySelector(SIZE)) el.setAttribute("data-f4b-first", (el.textContent ?? "").trim());
+        };
+        for (const el of Array.from(win.document.querySelectorAll('[role="status"]'))) mark(el);
+        new win.MutationObserver((records) => {
+          for (const r of records)
+            for (const node of Array.from(r.addedNodes) as El[]) {
+              if (typeof node.matches !== "function") continue;
+              if (node.matches('[role="status"]')) mark(node);
+              for (const el of Array.from(node.querySelectorAll('[role="status"]'))) mark(el);
+            }
+        }).observe(win.document.body, { childList: true, subtree: true });
+      });
       for (const { height, zoom, shown } of [
         { height: 590, zoom: 1.5, shown: "150%" },
         { height: 440, zoom: 1.3, shown: "130%" },
@@ -1930,6 +1948,8 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
         const want = shown === null ? "" : TOO_SMALL("200%", shown);
         await waitFor(`This device's line ${where}`, async () => ((await fitLine(group.radios, group.status)).words === want ? true : null));
         assert.equal(await group.status.getAttribute("role"), "status", "the line is a polite status");
+        // 590 px tall moves the layout from 720 to 960 px, so This device remounts in the side panel: its status was in the page, empty, before the line came (D-261220-039).
+        assert.equal(await group.status.getAttribute("data-f4b-first"), "", `the status holding the line ${where} came into the page with words in it`);
         await shots.take(desk, `f4-b-1440x${height}-chosen-200`);
       }
 
