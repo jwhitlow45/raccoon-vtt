@@ -12373,7 +12373,7 @@ async function qolAuditScreens(sweep: Sweep, page: Page, at: { size: Size; scale
           await picked.scrollIntoViewIfNeeded();
           await sweep.measure(page, "qe-panel-conditions", picked);
         } else await sweep.missing(page, "qe-panel-conditions", "the Token panel's picker has no Recent row");
-        await token.first().getByRole("button", { name: "Done", exact: true }).first().click();
+        await token.first().getByRole("button", { name: "Close", exact: true }).first().click();
         await closeSheets(page);
         await escapeAll(page);
       } else await sweep.missing(page, "qe-panel-conditions", "the warrior's bar has no Details");

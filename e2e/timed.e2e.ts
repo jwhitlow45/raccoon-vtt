@@ -466,4 +466,25 @@ describe("time spans on effects", () => {
     await ops.send({ t: "clock.update", shown: true });
     await chip.waitFor();
   });
+
+  test("fe1-cond-1. Back from a condition's form returns to the picker, nothing is added, and the form's Add adds it (the picker's button reads Close, never Done)", async () => {
+    const found = () => effectsOf(dmSocket, run.bree).find((e) => e.key === "frightened");
+    const panel = await openCard(dm, run.bree);
+    const section = conditions(panel);
+    await section.getByRole("button", { name: "Add", exact: true }).click();
+    await section.getByRole("button", { name: "Close", exact: true }).waitFor();
+    assert.equal(await section.getByRole("button", { name: "Done", exact: true }).count(), 0, "the picker offers no Done, which adds nothing");
+    await section.getByRole("button", { name: /Frightened/ }).first().click();
+    await section.getByRole("button", { name: "Back", exact: true }).click();
+    // The tiles are back where they were and nothing was added.
+    await section.getByRole("button", { name: "Close", exact: true }).waitFor();
+    await section.getByRole("button", { name: /Frightened/ }).first().waitFor();
+    assert.equal(found(), undefined, "Back adds nothing");
+    await section.getByRole("button", { name: /Frightened/ }).first().click();
+    await section.getByRole("button", { name: "Add", exact: true }).click();
+    await waitFor("Frightened on Bree", () => (found() ? true : null));
+    await section.getByRole("button", { name: "Back", exact: true }).waitFor({ state: "detached" });
+    await ops.send({ t: "actor.effect.remove", target: { characterId: run.bree }, effectId: found()!.id });
+    await waitFor("Frightened off Bree", () => (found() ? null : true));
+  });
 });

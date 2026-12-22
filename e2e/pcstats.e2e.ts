@@ -988,8 +988,11 @@ describe("raccoon-vtt pc stat blocks", { timeout: 600_000 }, () => {
     await conditions.getByRole("button", { name: "Back", exact: true }).waitFor();
     await stays("Poisoned's tile opened its form");
     await tap(conditions.getByRole("button", { name: "Back", exact: true }));
-    await conditions.getByRole("button", { name: "Add", exact: true }).waitFor();
+    // Back from a new condition's form returns to the picker, which Close shuts.
+    await conditions.getByRole("button", { name: "Close", exact: true }).waitFor();
     await stays("Back");
+    await tap(conditions.getByRole("button", { name: "Close", exact: true }));
+    await conditions.getByRole("button", { name: "Add", exact: true }).waitFor();
   });
 
   test("lp22-r1-c. by keyboard in a fight, Save on Readied's form hands focus to its row, and It fired, which takes the row away, to Add (LP22-OPUS-5)", async () => {

@@ -133,6 +133,8 @@ export function EffectsSection(props: {
               setDetail(null);
               setPicking(false);
             }}
+            // Back leaves the picker as it was, so a tap on it, which sits where the picker's own button was, costs nothing: the tiles are still there and nothing reads as added.
+            onBack={() => setDetail(null)}
           />
         </Section>
       </div>
@@ -147,7 +149,7 @@ export function EffectsSection(props: {
         aside={
           props.canEdit ? (
             <SmallButton pressed={picking} onClick={() => setPicking((p) => !p)}>
-              {picking ? "Done" : "Add"}
+              {picking ? "Close" : "Add"}
             </SmallButton>
           ) : null
         }
@@ -317,6 +319,7 @@ function EffectDetail(props: {
   selfLabel: string;
   canEdit: boolean;
   onDone(): void;
+  onBack(): void;
 }) {
   const labels = useLabels();
   const { effectKey: key, existing, target, canEdit } = props;
@@ -434,7 +437,7 @@ function EffectDetail(props: {
           <div style={{ fontSize: theme.font.input, fontWeight: theme.weight.strong, lineHeight: theme.leading.tight }}>{key === "custom" ? chip.label : info.name}</div>
           {info.rules ? <div style={{ fontSize: theme.font.small, color: theme.color.textMuted }}>SRD 5.2.1, {info.rules.source}</div> : null}
         </div>
-        <SmallButton onClick={props.onDone}>Back</SmallButton>
+        <SmallButton onClick={props.onBack}>Back</SmallButton>
       </div>
       <p style={{ margin: 0, fontSize: theme.font.body14 }}>{info.summary}</p>
       {info.rules ? (
