@@ -51,6 +51,7 @@ export default function LabelPane(props: { label: Label; camera: Camera; look?: 
         handled: e.defaultPrevented,
         dialogOpen: document.querySelector('[aria-modal="true"]') !== null,
         editingElsewhere: editing && !paneRef.current?.contains(target),
+        composing: e.isComposing,
       });
       if (!escape) return;
       e.preventDefault();

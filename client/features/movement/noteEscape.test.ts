@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { escapeClosesNote } from "./noteEscape.ts";
 
-const plain = { busy: false, defaultPrevented: false, roomLetGo: false, editing: false, dialogOpen: false };
+const plain = { busy: false, defaultPrevented: false, roomLetGo: false, editing: false, dialogOpen: false, composing: false };
 
 describe("Escape and the stopped walk's note", () => {
   test("an unused Escape closes it", () => {
@@ -21,5 +21,10 @@ describe("Escape and the stopped walk's note", () => {
     assert.equal(escapeClosesNote({ ...plain, busy: true }), false);
     assert.equal(escapeClosesNote({ ...plain, editing: true }), false);
     assert.equal(escapeClosesNote({ ...plain, dialogOpen: true }), false);
+  });
+
+  test("an Escape that ends an input method's composing keeps it, even Room's letting go", () => {
+    assert.equal(escapeClosesNote({ ...plain, composing: true }), false);
+    assert.equal(escapeClosesNote({ ...plain, composing: true, defaultPrevented: true, roomLetGo: true }), false);
   });
 });

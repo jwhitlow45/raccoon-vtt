@@ -58,6 +58,7 @@ export default function PinPane(props: { pin: Pin; camera: Camera; viewport: Siz
         handled: e.defaultPrevented,
         dialogOpen: document.querySelector('[aria-modal="true"]') !== null,
         editingElsewhere: editing && !paneRef.current?.contains(target),
+        composing: e.isComposing,
       });
       if (!escape) return;
       e.preventDefault();

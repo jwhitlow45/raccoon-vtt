@@ -53,6 +53,7 @@ export default function LightPane(props: { light: Light; camera: Camera; viewpor
         handled: e.defaultPrevented,
         dialogOpen: document.querySelector('[aria-modal="true"]') !== null,
         editingElsewhere: editing && !paneRef.current?.contains(target),
+        composing: e.isComposing,
       });
       if (!escape) return;
       e.preventDefault();

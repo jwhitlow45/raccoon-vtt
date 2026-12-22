@@ -13,6 +13,7 @@ import {
 } from "react";
 import type { IconName } from "../components/Icon.tsx";
 import type { HeaderBack } from "../components/SheetHeader.tsx";
+import { findOpener, markedControl, openerOf, type Opener } from "../lib/opener.ts";
 import { retryableLazy } from "../lib/retryableLazy.ts";
 import { claimShown } from "./modules/gate.ts";
 import type { FeatureChoices } from "./modules/store.ts";
@@ -414,59 +415,10 @@ export function subpageBack(header: PanelHeader): HeaderBack {
 }
 
 /**
- * The control that opened a subpage, as it can be found again once its
- * page has mounted anew: its element, the `data-opener` id it or its row
- * carries, and else its tag, its name and its place among the controls
- * with that same tag and name. `top` is how far the page was scrolled
- * when it was pressed, read then, since by the time the subpage mounts
- * in the same scrolling body the browser has already cut the offset down
- * to the subpage's height.
+ * A subpage's opener is kept as lib/opener.ts describes a layer's: found
+ * again by element, mark, or tag, name and place once its page mounted
+ * anew.
  */
-type Opener = { el: HTMLElement; id: string | null; tag: string; name: string; index: number; top: number };
-
-const FOCUSABLE = 'button, a[href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
-
-function nameOf(el: HTMLElement): string {
-  return (el.getAttribute("aria-label") ?? el.textContent ?? "").trim();
-}
-
-function sameNamed(body: HTMLElement, tag: string, name: string): HTMLElement[] {
-  return [...body.querySelectorAll<HTMLElement>(tag)].filter((el) => nameOf(el) === name);
-}
-
-function openerOf(body: HTMLElement, el: HTMLElement): Opener {
-  const marked = el.closest("[data-opener]");
-  const tag = el.tagName.toLowerCase();
-  const name = nameOf(el);
-  return { el, id: marked && body.contains(marked) ? marked.getAttribute("data-opener") : null, tag, name, index: sameNamed(body, tag, name).indexOf(el), top: body.scrollTop };
-}
-
-/**
- * The opener on the page that mounted anew, or null for the title. In
- * order: the same element if it is still there; the control marked with
- * the same `data-opener` id, which finds a row that moved and finds
- * nothing for one that was removed; else the control with the same tag
- * and name at the same place among its namesakes, so the second of two
- * rows named "Notes" comes back to the second.
- */
-function findOpener(body: HTMLElement | null, opener: Opener | null): HTMLElement | null {
-  if (!body || !opener) return null;
-  if (opener.el.isConnected && body.contains(opener.el)) return opener.el;
-  if (opener.id !== null) return markedControl(body, opener.id);
-  return sameNamed(body, opener.tag, opener.name)[opener.index] ?? null;
-}
-
-/**
- * The control marked with this `data-opener` id, or inside what is marked,
- * or null when nothing is. A marked element that takes focus from script
- * alone (`tabindex="-1"`) is one too, such as an empty list's line.
- */
-function markedControl(body: HTMLElement, id: string): HTMLElement | null {
-  const marked = [...body.querySelectorAll<HTMLElement>("[data-opener]")].find((el) => el.getAttribute("data-opener") === id);
-  if (!marked) return null;
-  return marked.matches(`${FOCUSABLE}, [tabindex="-1"]`) ? marked : marked.querySelector<HTMLElement>(FOCUSABLE);
-}
-
 /** The first control a closing subpage's `backTo` names that the page under it holds (PanelHeader). */
 function firstMarked(body: HTMLElement | null, ids: readonly string[] | null): HTMLElement | null {
   if (!body || !ids) return null;

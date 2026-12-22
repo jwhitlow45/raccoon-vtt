@@ -315,7 +315,7 @@ export default function WingPane(props: {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target instanceof HTMLElement ? e.target : null;
       const editing = target !== null && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
-      if (!paneEscape({ key: e.key, handled: e.defaultPrevented, dialogOpen: document.querySelector('[aria-modal="true"]') !== null, editingElsewhere: editing && !paneRef.current?.contains(target) })) return;
+      if (!paneEscape({ key: e.key, handled: e.defaultPrevented, dialogOpen: document.querySelector('[aria-modal="true"]') !== null, editingElsewhere: editing && !paneRef.current?.contains(target), composing: e.isComposing })) return;
       e.preventDefault();
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
       closeRef.current();

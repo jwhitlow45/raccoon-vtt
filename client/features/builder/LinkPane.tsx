@@ -63,6 +63,7 @@ export default function LinkPane(props: { link: FloorLink; camera: Camera; viewp
         handled: e.defaultPrevented,
         dialogOpen: document.querySelector('[aria-modal="true"]') !== null,
         editingElsewhere: editing && !paneRef.current?.contains(target),
+        composing: e.isComposing,
       });
       if (!escape) return;
       e.preventDefault();

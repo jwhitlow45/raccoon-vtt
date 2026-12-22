@@ -117,10 +117,12 @@ export function tapDelete(armedAt: number | null, now: number): { armedAt: numbe
  * and so does a text field outside the pane, which uses Escape to drop its
  * own edit. Inside the pane Escape closes it, dropping the draft. The room
  * marks an Escape it used for something nearer (a phone's sheet) as
- * handled.
+ * handled. An Escape that ends an input method's composing belongs to the
+ * input method, so `composing` is required: a caller that forgets
+ * `e.isComposing` fails the typecheck.
  */
-export function paneEscape(input: { key: string; handled: boolean; dialogOpen: boolean; editingElsewhere: boolean }): boolean {
-  return input.key === "Escape" && !input.handled && !input.dialogOpen && !input.editingElsewhere;
+export function paneEscape(input: { key: string; handled: boolean; dialogOpen: boolean; editingElsewhere: boolean; composing: boolean }): boolean {
+  return input.key === "Escape" && !input.composing && !input.handled && !input.dialogOpen && !input.editingElsewhere;
 }
 
 /**

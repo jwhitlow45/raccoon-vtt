@@ -168,7 +168,7 @@ describe("delete confirm", () => {
 });
 
 describe("paneEscape", () => {
-  const base = { key: "Escape", handled: false, dialogOpen: false, editingElsewhere: false };
+  const base = { key: "Escape", handled: false, dialogOpen: false, editingElsewhere: false, composing: false };
   test("Escape closes the pane, from the map or from inside the pane", () => {
     assert.equal(paneEscape(base), true);
   });
@@ -177,6 +177,9 @@ describe("paneEscape", () => {
     assert.equal(paneEscape({ ...base, editingElsewhere: true }), false);
     assert.equal(paneEscape({ ...base, handled: true }), false);
     assert.equal(paneEscape({ ...base, key: "Enter" }), false);
+  });
+  test("an Escape that ends an input method's composing keeps the pane open", () => {
+    assert.equal(paneEscape({ ...base, composing: true }), false);
   });
 });
 

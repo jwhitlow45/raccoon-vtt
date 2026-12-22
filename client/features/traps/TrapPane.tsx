@@ -109,6 +109,7 @@ export default function TrapPane(props: { trap: Trap; hidden: boolean; camera: C
         handled: e.defaultPrevented,
         dialogOpen: document.querySelector('[aria-modal="true"]') !== null,
         editingElsewhere: editing && !paneRef.current?.contains(target),
+        composing: e.isComposing,
       });
       if (!escape) return;
       e.preventDefault();

@@ -110,6 +110,7 @@ export function StopNoteHost(props: { scene: Scene; chrome: ChromeCamera; viewpo
         roomLetGo: roomLetGo.has(e),
         editing: target !== null && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)),
         dialogOpen: document.querySelector('[aria-modal="true"]') !== null,
+        composing: e.isComposing,
       });
       if (closes) slot.setState({ note: null });
     };
