@@ -13,7 +13,11 @@ import { turnMoverId } from "../attach/turns.ts";
 import { pathNow } from "../measure/movement.ts";
 import { useModule } from "../modules/Gate.tsx";
 import { NO_TURN_LEAVES, reachTurn, turnLeavesSlot, type TurnChunks, type TurnLeaves } from "../movement/store.ts";
+import { usePreview } from "../dm/previewContext.ts";
+import { browserLocks, browserStorage, readShown, SHOWN_KEY, storeShown, type LockLike } from "./dismissals.ts";
 import { answersFor } from "./logic.ts";
+
+export { SHOWN_KEY };
 
 /*
  * The turn's leg jobs (docs/design/design-v1-opportunity-attacks.md 4, Leg
@@ -75,11 +79,12 @@ export type TurnReach = {
 
 const EMPTY: TurnReach = { key: null, turn: null, movers: {}, fresh: { seq: 0, rows: [] } };
 
-/** What the jobs run on: a timer between frames, the SRD's loaders, the tab's storage for the shown set, and the work a slice does (SLICE_WORK). Tests pass their own. */
+/** What the jobs run on: a timer between frames, the SRD's loaders, the device's storage for the shown set and the lock its writes take, and the work a slice does (SLICE_WORK). Tests pass their own. */
 export type LegJobsDeps = {
   later(run: () => void): () => void;
   load: { rolls(): Promise<SrdRolls>; monsters(): Promise<SrdBlocks> };
   storage: Pick<Storage, "getItem" | "setItem"> | null;
+  locks?: LockLike | null;
   slice?: number;
 };
 
@@ -117,9 +122,6 @@ type Mover = {
   path: TokenPath | null;
   held: { records: readonly LegRecord[]; path: TokenPath | null; ids: ReadonlySet<number> | null } | null;
 };
-
-/** Where the shown set lives in the tab's storage: one room's one turn, so a reload announces no old row. */
-export const SHOWN_KEY = "rvtt.opportunityShown";
 
 /** A leg provokes while it counts and its holder did not carry it (a carried leg is always uncounted, docs/design/design-v1-attach.md 7.2). */
 export function provokesAt(stop: PathStop): boolean {
@@ -445,37 +447,26 @@ export class LegJobs {
     return ids;
   }
 
-  /** The shown set for this room's view: the row ids shown this turn, by the turn's seq, empty where storage fails or holds another room's or turn's. */
+  /**
+   * The shown set for this room's view: the row ids shown this turn, by the
+   * turn's seq, from the device's storage (dismissals.ts, D-261222-098) and
+   * this page's memory together, since a write waits for its lock. Empty
+   * where neither holds this room's view.
+   */
   #readShown(): { turn: number | null; ids: ReadonlySet<string> } {
-    try {
-      const raw = this.#deps.storage?.getItem(SHOWN_KEY);
-      const got = raw ? (JSON.parse(raw) as { key?: unknown; turn?: unknown; ids?: unknown }) : null;
-      if (got && got.key === this.#key && typeof got.turn === "number" && Array.isArray(got.ids)) return { turn: got.turn, ids: new Set(got.ids.filter((x): x is string => typeof x === "string")) };
-    } catch {
-      // Storage that fails keeps nothing, so every row is new once.
-    }
-    const kept = this.#memoryShown;
-    return kept && kept.key === this.#key ? kept : { turn: null, ids: new Set() };
+    const stored = readShown(this.#deps.storage, this.#key ?? "");
+    const kept = this.#memoryShown && this.#memoryShown.key === this.#key ? this.#memoryShown : null;
+    const turn = Math.max(stored?.turn ?? -Infinity, kept?.turn ?? -Infinity);
+    if (turn === -Infinity) return { turn: null, ids: new Set() };
+    return { turn, ids: new Set([...(stored?.turn === turn ? stored.ids : []), ...(kept?.turn === turn ? kept.ids : [])]) };
   }
 
-  /** Kept in memory too, so a tab whose storage fails still announces a row once. */
+  /** Kept in memory too, so a page whose storage fails still announces a row once. */
   #memoryShown: { key: string | null; turn: number; ids: ReadonlySet<string> } | null = null;
 
   #writeShown(turn: number, ids: readonly string[]): void {
     this.#memoryShown = { key: this.#key, turn, ids: new Set(ids) };
-    try {
-      this.#deps.storage?.setItem(SHOWN_KEY, JSON.stringify({ key: this.#key, turn, ids }));
-    } catch {
-      // As above: the memory copy holds it.
-    }
-  }
-}
-
-function sessionStore(): Pick<Storage, "getItem" | "setItem"> | null {
-  try {
-    return globalThis.sessionStorage ?? null;
-  } catch {
-    return null;
+    if (this.#key !== null) storeShown(this.#deps.storage, this.#deps.locks ?? null, this.#key, turn, ids);
   }
 }
 
@@ -485,8 +476,12 @@ const PAGE_DEPS: LegJobsDeps = {
     return () => clearTimeout(timer);
   },
   load: { rolls: loadSrdRolls, monsters: loadMonsters },
-  storage: sessionStore(),
+  storage: browserStorage(),
+  locks: browserLocks(),
 };
+
+/** "View as a player" neither reads nor writes the device's shown rows (D-261222-088). */
+const PREVIEW_DEPS: LegJobsDeps = { ...PAGE_DEPS, storage: null, locks: null };
 
 /** The Room page's jobs, one set per page, whichever surfaces read them. */
 export const legJobsSlot = scopeSlot(
@@ -494,10 +489,10 @@ export const legJobsSlot = scopeSlot(
   (slot) => slot.jobs?.dispose(),
 );
 
-/** The page's jobs, made on first use. */
-export function turnJobs(scope: Pick<RoomScope, "get">): LegJobs {
+/** The page's jobs, made on first use. A preview's keep their shown rows in memory. */
+export function turnJobs(scope: Pick<RoomScope, "get">, preview = false): LegJobs {
   const slot = scope.get(legJobsSlot);
-  slot.jobs ??= new LegJobs(PAGE_DEPS, scope.get(turnLeavesSlot));
+  slot.jobs ??= new LegJobs(preview ? PREVIEW_DEPS : PAGE_DEPS, scope.get(turnLeavesSlot));
   return slot.jobs;
 }
 
@@ -514,7 +509,8 @@ export function noticesOn(input: { shown: boolean; room: { display: boolean } | 
  */
 export function useTurnReach(): TurnReach {
   const scope = useRoomScope();
-  const jobs = useMemo(() => turnJobs(scope), [scope]);
+  const preview = usePreview() !== null;
+  const jobs = useMemo(() => turnJobs(scope, preview), [scope, preview]);
   const room = useRoomYouIfAny();
   const view = useRoomView((s) => s.view);
   // The copy `view` is built on, read as the view is (GroupSave.tsx reads it so too).

@@ -12,6 +12,7 @@ import {
   setHomeNotice,
   takeHomeNotice,
 } from "./knownRooms.ts";
+import { DISMISSED_KEY, readDismissals, readShown, SHOWN_KEY } from "../features/combat/dismissals.ts";
 
 function memoryStorage(initial: string | null = null) {
   let value = initial;
@@ -68,6 +69,19 @@ describe("the rooms this device remembers", () => {
     );
     forgetRoom("ABCD2345", storage);
     assert.deepEqual(readKnownRooms(storage).map((r) => r.roomId), ["K7QH2MXA"]);
+  });
+
+  test("Forget clears the room's dismissed cards and shown Opportunity Attacks rows on this device too, and keeps other rooms' (D-261222-089)", () => {
+    const data = new Map<string, string>();
+    const storage = { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v) };
+    rememberRoom({ roomId: "ABCD2345", name: "One-shot", me: me("player", "Pip") }, 1, storage);
+    data.set(DISMISSED_KEY, JSON.stringify({ v: 1, rooms: [{ room: "ABCD2345", member: "m1", at: 1, keys: ["turn|e1|1#turn"] }, { room: "K7QH2MXA", member: "m1", at: 0, keys: ["turn|e2|1#turn"] }] }));
+    data.set(SHOWN_KEY, JSON.stringify({ v: 1, entries: [{ key: "ABCD2345|player|m1", turn: 3, ids: ["a|b"] }, { key: "K7QH2MXA|dm|m1", turn: 3, ids: ["c|d"] }] }));
+    forgetRoom("ABCD2345", storage);
+    assert.equal(readDismissals(storage, "ABCD2345", "m1").size, 0);
+    assert.equal(readDismissals(storage, "K7QH2MXA", "m1").size, 1);
+    assert.equal(readShown(storage, "ABCD2345|player|m1"), null);
+    assert.ok(readShown(storage, "K7QH2MXA|dm|m1"));
   });
 
   test("a stored name is cut to 80 units without splitting an emoji", () => {

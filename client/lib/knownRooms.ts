@@ -1,6 +1,7 @@
 import { ApiError, type Me } from "./api.ts";
 import { cutText } from "#shared/storable.ts";
 import { parseRoomId } from "./roomId.ts";
+import { browserLocks, forgetRoomCards, type LockLike } from "../features/combat/dismissals.ts";
 
 /**
  * The rooms this device has been in, so the Home page can list them and a
@@ -110,8 +111,10 @@ export function rememberRoom(
   write(withRoom(rooms, room), storage);
 }
 
-export function forgetRoom(roomId: string, storage: Storage | null = browserStorage()): void {
+/** Takes the room off the list, with the cards this device dismissed there and the rows it showed (D-261222-089). */
+export function forgetRoom(roomId: string, storage: Storage | null = browserStorage(), locks: LockLike | null = browserLocks()): void {
   write(withoutRoom(readKnownRooms(storage), roomId), storage);
+  forgetRoomCards(roomId, storage, locks);
 }
 
 /** Updates what the list shows, keeping its place in the order. */

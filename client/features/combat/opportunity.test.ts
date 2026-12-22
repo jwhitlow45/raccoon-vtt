@@ -13,6 +13,7 @@ import { pathNow } from "../measure/movement.ts";
 import { onTurn, thorn, world } from "../movement/testing.ts";
 type TurnReach = import("./opportunity.ts").TurnReach;
 const { LegJobs, legsOf, SHOWN_KEY } = await import("./opportunity.ts");
+type LockLike = import("./dismissals.ts").LockLike;
 const { ReachToasts } = await import("./opportunityToasts.ts");
 
 /*
@@ -40,7 +41,7 @@ function deferred<T>(): Deferred<T> {
 
 const settle = () => new Promise<void>((r) => setImmediate(r));
 
-function harness(opts: { slice?: number; storage?: Map<string, string> } = {}) {
+function harness(opts: { slice?: number; storage?: Map<string, string>; locks?: LockLike } = {}) {
   const timers: (() => void)[] = [];
   const loads = { rolls: deferred<SrdRolls>(), monsters: deferred<SrdBlocks>() };
   const asked = { rolls: 0, monsters: 0 };
@@ -59,6 +60,7 @@ function harness(opts: { slice?: number; storage?: Map<string, string> } = {}) {
     },
     storage: { getItem: (k) => storage.get(k) ?? null, setItem: (k, v) => void storage.set(k, v) },
     ...(opts.slice !== undefined ? { slice: opts.slice } : {}),
+    ...(opts.locks ? { locks: opts.locks } : {}),
   });
   const sync = (view: RoomState | null, viewer: Viewer = DM, on = true, key = "room|dm") => jobs.sync({ key, view, viewer, on });
   const tick = () => timers.shift()?.();
@@ -404,6 +406,26 @@ describe("the shown set", () => {
     reload.drain();
     assert.deepEqual(rowsOf(reload.jobs.store.getState()), ["goblin"], "the reload's rows from the stored legs");
     assert.equal(reload.jobs.store.getState().fresh.seq, 0, "none of them new");
+  });
+
+  test("a row is new once though the write still waits for its lock, and a new tab on the device announces it no more once written (D-261222-098)", () => {
+    const storage = new Map<string, string>();
+    const held: (() => void)[] = [];
+    const h = harness({ storage, locks: { request: (_name, run) => (held.push(run), new Promise(() => {})) } });
+    const state = move(beside(), "thorn", 8, 5);
+    h.sync(state);
+    h.drain();
+    const seq = h.jobs.store.getState().fresh.seq;
+    assert.equal(seq, 1);
+    assert.equal(storage.size, 0, "the write waits");
+    h.sync(move(state, "goblin", 6, 6));
+    h.drain();
+    assert.equal(h.jobs.store.getState().fresh.seq, seq, "the page's memory knows the row");
+    for (const run of held) run();
+    const tab = harness({ storage });
+    tab.sync(state);
+    tab.drain();
+    assert.equal(tab.jobs.store.getState().fresh.seq, 0, "the new tab's rows are none of them new");
   });
 
   test("storage that fails keeps the set in memory, so a row is still new once", () => {
