@@ -38,6 +38,7 @@ import {
   type SelfRef,
   type SpanUnit,
 } from "./durations.ts";
+import { effectDirty } from "./effectDirty.ts";
 import { EffectIcon } from "./EffectIcon.tsx";
 import { SaveEndsFields, sameSave, saveEndsForm, saveEndsText, saveOf, type SaveEndsForm } from "./SaveEndsFields.tsx";
 import { FieldRow, Note, NumberField, Section, Select, SmallButton, Stepper } from "./ui.tsx";
@@ -397,21 +398,17 @@ function EffectDetail(props: {
   const [error, setError] = useState<string | null>(null);
   /** Under Other length of time's fields, so a screen reader reads it with them. */
   const [spanError, setSpanError] = useState<string | null>(null);
-  // Only its button sends the effect, so a sheet's swipe springs back once anything in the form changed (docs/design/design-v1-sheet-swipe.md 4.5).
-  // Only what the user changed counts, so another device's change to an untouched field never reads as unsaved input.
-  const mine = (field: string, value: unknown) => (touched.current.has(field) ? value : null);
-  useUnsavedSince({
-    level: mine("level", level),
-    counter: mine("counter", counter),
-    spell: mine("spell", spell),
-    label: mine("label", label),
-    glyph: mine("glyph", glyph),
-    color: mine("color", color),
-    hidden: mine("hidden", hidden),
-    triggerShown: mine("triggerShown", triggerShown),
-    form: edited ? form : null,
-    saveForm: SAVE_FIELDS.some((f) => touched.current.has(`save.${f}`)) ? saveForm : null,
-  });
+  // Only its button sends the effect, so a sheet's swipe springs back while the form holds a change (effectDirty.ts).
+  const values = { level, counter, spell, label, glyph, color, hidden, triggerShown };
+  const start = useRef(values);
+  const startForm = useRef(form);
+  const base: typeof values = existing
+    ? { level: existing.level ?? 1, counter: key === "exhaustion" ? null : (existing.level ?? null), spell: existing.spell ?? "", label: existing.label ?? "", glyph: existing.glyph ?? "", color: existing.color ?? CUSTOM_COLORS[0]!, hidden: existing.hiddenFromPlayers ?? false, triggerShown: existing.triggerShown ?? false }
+    : start.current;
+  const baseSave = existing ? saveEndsForm(existing.save) : saveEndsForm(undefined);
+  const baseForm = existing ? openingForm(existing, view, options) : startForm.current;
+  const dirty = effectDirty({ touched: touched.current, values, base, save: saveForm, baseSave, durationEdited: edited, form, baseForm });
+  useUnsavedSince({ dirty });
 
   const shownLevel = key === "exhaustion" ? level : (counter ?? undefined);
   const chip = effectChip({ key, label: label || undefined, glyph: glyph || undefined, color, level: shownLevel, spell: spell || undefined });
