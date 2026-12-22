@@ -1,5 +1,6 @@
-import { createContext, Fragment, useContext, useMemo, type CSSProperties, type ReactNode } from "react";
+import { createContext, Fragment, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { theme } from "../lib/theme.ts";
+import { Loading } from "./Loading.tsx";
 import { keyChord, parseMarkdown, type Block, type GuideAlert, type Inline } from "./markdown.ts";
 
 /** A bundled image for a guide's relative path, with its size, so the page keeps its layout while images load. */
@@ -98,6 +99,60 @@ const MEASURE = "34em";
 const PORTRAIT_MAX = 300;
 
 /**
+ * A picture that loads only as the reader nears it, in a frame that holds
+ * its place. On a slow connection the frame stood empty for seconds, and
+ * readers took it for a broken page. So while the picture is on screen and
+ * still on its way, the frame shows the shared loading line (after the
+ * shared delay, so a quick picture never flashes it), and a picture that
+ * fails says so in plain words where its broken image would have shown.
+ * The loading line waits until the frame is on screen: a long page holds
+ * many pictures that have not started, and a turning spinner under each
+ * would be work for nothing. The image keeps its box when it fails, so the
+ * page does not shift under the reader.
+ */
+function Picture(props: { image: MarkdownImage; alt: string; frame: CSSProperties; style: CSSProperties }) {
+  const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
+  const [seen, setSeen] = useState(false);
+  const frame = useRef<HTMLDivElement>(null);
+  const waiting = state === "loading";
+  useEffect(() => {
+    const el = frame.current;
+    if (!waiting || !el) return;
+    if (typeof IntersectionObserver === "undefined") {
+      setSeen(true);
+      return;
+    }
+    const observer = new IntersectionObserver(([entry]) => setSeen(entry?.isIntersecting === true));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [waiting]);
+  const over: CSSProperties = { position: "absolute", inset: 0, justifyContent: "center", padding: theme.space(4), textAlign: "center" };
+  return (
+    <div ref={frame} style={{ position: "relative", ...props.frame }}>
+      <img
+        src={props.image.url}
+        alt={props.alt}
+        width={props.image.width}
+        height={props.image.height}
+        loading="lazy"
+        decoding="async"
+        onLoad={() => setState("ready")}
+        onError={() => setState("failed")}
+        // Clear rather than hidden, so a screen reader still reads its alt text.
+        style={{ ...props.style, ...(state === "failed" ? { opacity: 0 } : null) }}
+      />
+      {/* The image's alt text already speaks for the picture, so its wait is not announced. */}
+      <Loading text="Loading the picture…" active={waiting && seen} live={false} style={over} />
+      {state === "failed" ? (
+        <p style={{ ...over, display: "flex", alignItems: "center", margin: 0, color: theme.color.textMuted, fontSize: theme.font.body14, lineHeight: theme.leading.body }}>
+          This picture did not load. Reload the page to try again.
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/**
  * `guide` draws the guide's look. `boxed` is a block inside a callout,
  * which spaces its blocks itself, so they take no margins of their own.
  */
@@ -129,20 +184,16 @@ function BlockView(props: { block: Block; image(src: string): MarkdownImage | nu
       const found = props.image(block.src);
       if (!found) return null;
       return (
-        <img
-          src={found.url}
+        <Picture
+          image={found}
           alt={block.alt}
-          width={found.width}
-          height={found.height}
-          loading="lazy"
-          decoding="async"
+          frame={{ margin: `${theme.space(3)}px 0`, maxWidth: found.width }}
           style={{
             display: "block",
             // The width and height set the ratio, so the page keeps its place while images load: a link to a section lands on it.
             width: "100%",
             maxWidth: found.width,
             height: "auto",
-            margin: `${theme.space(3)}px 0`,
             borderRadius: theme.radius.md,
             border: `${theme.line.border}px solid ${theme.color.border}`,
           }}
@@ -289,32 +340,25 @@ function guideBlock(props: { block: Block; image(src: string): MarkdownImage | n
       const portrait = found.height > found.width;
       return (
         <figure style={{ margin: boxed ? 0 : `${theme.space(6)}px 0 ${theme.space(7)}px` }}>
-          <div
-            style={{
+          <Picture
+            image={found}
+            alt={block.alt}
+            frame={{
               padding: theme.space(portrait ? 4 : 2),
               borderRadius: theme.radius.lg,
               border: `${theme.line.border}px solid ${theme.color.border}`,
               background: theme.color.surface,
             }}
-          >
-            <img
-              src={found.url}
-              alt={block.alt}
-              width={found.width}
-              height={found.height}
-              loading="lazy"
-              decoding="async"
-              style={{
-                display: "block",
-                // The width and height set the ratio, so the page keeps its place while images load: a link to a section lands on it.
-                width: "100%",
-                maxWidth: portrait ? PORTRAIT_MAX : found.width,
-                height: "auto",
-                margin: "0 auto",
-                borderRadius: theme.radius.sm,
-              }}
-            />
-          </div>
+            style={{
+              display: "block",
+              // The width and height set the ratio, so the page keeps its place while images load: a link to a section lands on it.
+              width: "100%",
+              maxWidth: portrait ? PORTRAIT_MAX : found.width,
+              height: "auto",
+              margin: "0 auto",
+              borderRadius: theme.radius.sm,
+            }}
+          />
           {block.alt ? (
             // The image's alt text already says this to a screen reader, so the caption is for the eye alone.
             <figcaption aria-hidden="true" style={{ margin: `${theme.space(2)}px ${theme.space(1)}px 0`, maxWidth: MEASURE, fontSize: theme.font.small, lineHeight: theme.leading.body, color: theme.color.textMuted }}>

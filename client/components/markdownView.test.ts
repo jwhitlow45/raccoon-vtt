@@ -64,6 +64,11 @@ describe("the Markdown renderer", () => {
     assert.match(markup, /<img src="\/assets\/fog-1.webp" alt="The Fog tool." width="1280" height="800" loading="lazy"/);
     assert.match(markup, /<figcaption aria-hidden="true"[^>]*>The Fog tool.<\/figcaption>/);
     assert.ok(!markup.includes("Unknown."), "an image the page does not know is left out");
+    // The loading line waits out the shared delay, so a quick picture never flashes it, and nothing says it failed before it has.
+    assert.ok(!markup.includes("Loading the picture"), "no loading line on the first draw");
+    assert.ok(!markup.includes("did not load"), "no failure line on the first draw");
+    // The frame is what the loading and failure lines are placed over.
+    assert.match(markup, /<figure [^>]*><div style="position:relative;padding:8px;/);
   });
 
   test("a guide's subsection takes the level the page asks for, inside a callout too", () => {

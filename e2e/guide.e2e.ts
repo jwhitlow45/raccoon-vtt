@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type Locator, type Page } from "playwright-core";
+import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { ConsoleWatch, Shots, startServer, type Server } from "./harness.ts";
 
 /**
@@ -342,6 +343,123 @@ describe("raccoon-vtt DM guide page", { timeout: 90_000 }, () => {
       await image.scrollIntoViewIfNeeded();
       await page.waitForFunction((el) => (el as unknown as Img).complete && (el as unknown as Img).naturalWidth > 0, await image.elementHandle());
       assert.equal(await image.evaluate((el) => (el as unknown as Img).naturalWidth), 1280);
+    } finally {
+      await context.close();
+    }
+  });
+
+  for (const device of [
+    { name: "computer", options: { viewport: { width: 1440, height: 900 } } },
+    { name: "phone", options: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true } },
+  ]) {
+    test(`fe1-a: on a ${device.name}, a picture still on its way shows the loading line in its frame, and only on screen`, async () => {
+      const context = await browser.newContext(device.options);
+      const page = await context.newPage();
+      // Every picture is held, as a slow connection holds them, until the test lets the first one through.
+      let release: () => void = () => undefined;
+      const released = new Promise<void>((resolve) => (release = resolve));
+      await page.route("**/assets/*.webp", async (route) => {
+        if (!route.request().url().includes("/assets/home-create-")) return;
+        await released;
+        await route.continue();
+      });
+      try {
+        await page.goto(`${server.origin}/docs/dm-guide#quick-start`);
+        const figure = page.locator("figure").filter({ has: page.locator('img[src*="/assets/home-create-"]') });
+        const line = figure.getByText("Loading the picture…", { exact: true });
+        await line.waitFor();
+        // The line's words sit in the middle of the frame the reader sees.
+        const frame = (await figure.locator(":scope > div").boundingBox())!;
+        const box = (await line.boundingBox())!;
+        assert.ok(Math.abs(frame.y + frame.height / 2 - (box.y + box.height / 2)) <= 1, `the line's middle is ${box.y + box.height / 2}, the frame's ${frame.y + frame.height / 2}`);
+        await shots.take(page, `fe1-a-${device.name}-loading`);
+        // Pictures off screen have not started, so they draw no line.
+        const lines = await page.getByText("Loading the picture…", { exact: true }).count();
+        const onScreen = await page.evaluate(() => {
+          const g = globalThis as unknown as { innerHeight: number; document: { querySelectorAll(s: string): ArrayLike<{ getBoundingClientRect(): { top: number; bottom: number } }> } };
+          return Array.from(g.document.querySelectorAll("figure")).filter((f) => f.getBoundingClientRect().bottom > 0 && f.getBoundingClientRect().top < g.innerHeight).length;
+        });
+        assert.ok(lines >= 1 && lines <= onScreen, `${lines} loading lines with ${onScreen} figures on screen`);
+
+        release();
+        const image = figure.locator("img");
+        await page.waitForFunction((el) => (el as unknown as Img).complete && (el as unknown as Img).naturalWidth > 0, await image.elementHandle());
+        await line.waitFor({ state: "detached" });
+        assert.equal(await image.isVisible(), true);
+      } finally {
+        await context.close();
+      }
+    });
+  }
+
+  test("fe1-c: the loading and failure lines are aligned in their frames at every size", async () => {
+    const lines: string[] = [];
+    // 1440 x 900 at 200% is a 720 x 450 window drawn at twice the pixels. One page per state, as the guide's quick start has one picture.
+    const sizes = [
+      { width: 1440, height: 900, scale: 1 },
+      { width: 390, height: 844, scale: 1, touch: true },
+      { width: 320, height: 568, scale: 1, touch: true },
+      { width: 720, height: 450, scale: 2 },
+    ];
+    for (const size of sizes) {
+      for (const ui of ["1", "1.3"]) {
+        for (const [state, words] of [
+          ["loading", "Loading the picture…"],
+          ["failed", "This picture did not load. Reload the page to try again."],
+        ] as const) {
+          const context = await browser.newContext({ viewport: { width: size.width, height: size.height }, deviceScaleFactor: size.scale, ...(size.touch ? { isMobile: true, hasTouch: true } : {}) });
+          await context.addInitScript((ui) => (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void } }).localStorage.setItem("rvtt.uiScale", ui), ui);
+          const page = await context.newPage();
+          // Held, the picture stays on its way.
+          await page.route("**/assets/home-create-*.webp", (route) => (state === "failed" ? route.abort("failed") : undefined));
+          try {
+            await page.goto(`${server.origin}/docs/dm-guide#quick-start`);
+            const figure = page.locator("figure").filter({ has: page.locator('img[src*="/assets/home-create-"]') });
+            const line = figure.getByText(words, { exact: true });
+            await line.waitFor();
+            const at = `${state} ${size.width}x${size.height}@${size.scale} ui ${ui}`;
+            lines.push(...alignmentLines(await measureAlignment(figure), at));
+            // The helper measures controls and rows, not a line laid over a frame, so the middle is measured here: the spinner and words as one, or the failure's words.
+            const frame = (await figure.locator(":scope > div").boundingBox())!;
+            const box = (await (state === "loading" ? line.locator("xpath=..") : line).evaluate((el) => {
+              // A turning spinner's box grows and shifts with its angle, so it is measured at rest.
+              const spinner = (el as unknown as { querySelector(s: string): { style: { animation: string } } | null }).querySelector("svg");
+              if (spinner) spinner.style.animation = "none";
+              const range = (globalThis as unknown as { document: { createRange(): { selectNodeContents(n: unknown): void; getBoundingClientRect(): { x: number; y: number; width: number; height: number } } } }).document.createRange();
+              range.selectNodeContents(el);
+              const r = range.getBoundingClientRect();
+              return { x: r.x, y: r.y, width: r.width, height: r.height };
+            }))!;
+            const dx = box.x + box.width / 2 - (frame.x + frame.width / 2);
+            const dy = box.y + box.height / 2 - (frame.y + frame.height / 2);
+            if (Math.abs(dx) > 1 || Math.abs(dy) > 1) lines.push(`${at}: the line is ${dx.toFixed(1)} px across and ${dy.toFixed(1)} px down from the frame's middle`);
+            if (ui === "1.3" && size.width === 320) await shots.take(page, `fe1-c-320-ui130-${state}`);
+          } finally {
+            await context.close();
+          }
+        }
+      }
+    }
+    assert.deepEqual(lines, [], lines.join("\n"));
+  });
+
+  test("fe1-b: a picture that fails says so in its frame, which keeps its size", async () => {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+    const page = await context.newPage();
+    await page.route("**/assets/home-create-*.webp", (route) => route.abort("failed"));
+    try {
+      await page.goto(`${server.origin}/docs/dm-guide#quick-start`);
+      const figure = page.locator("figure").filter({ has: page.locator('img[src*="/assets/home-create-"]') });
+      const failed = figure.getByText("This picture did not load. Reload the page to try again.", { exact: true });
+      await failed.waitFor();
+      assert.equal(await figure.getByText("Loading the picture…").count(), 0);
+      // The broken image's own icon and alt text are cleared from sight, not from a screen reader, and its box still holds the page in place.
+      const image = figure.locator("img");
+      assert.equal(await image.evaluate((el) => (globalThis as unknown as { getComputedStyle(e: unknown): { opacity: string } }).getComputedStyle(el).opacity), "0");
+      assert.equal(await page.getByRole("img", { name: "The Home page's form for a new room: Room name, Your name and the suggested Player password." }).count(), 1);
+      const size = (await image.boundingBox())!;
+      assert.ok(size.height > 150, `the failed picture's box is ${size.height} px tall`);
+      await shots.take(page, "fe1-b-phone-failed");
     } finally {
       await context.close();
     }
