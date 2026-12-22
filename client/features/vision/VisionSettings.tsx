@@ -384,7 +384,7 @@ function HolderList(props: { sceneId: string; busy: boolean }) {
   };
   // Escape answers the question no wherever focus is in its row, the box included, where focus stays as it opens.
   const escapeFrom = (memberId: string) => (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.key !== "Escape") return;
+    if (e.key !== "Escape" || e.nativeEvent.isComposing) return;
     e.preventDefault();
     e.stopPropagation();
     backTo(memberId);

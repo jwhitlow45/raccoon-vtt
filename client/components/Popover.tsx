@@ -452,7 +452,8 @@ function OpenPopover(props: PopoverProps) {
     let held: { control: HTMLElement; controls: HTMLElement[] } | null = first instanceof HTMLElement && first !== box && box.contains(first) ? { control: first, controls: controlsIn(box) } : null;
 
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.defaultPrevented) return;
+      // An Escape that picks or cancels an input method's text is not a close.
+      if (e.key !== "Escape" || e.defaultPrevented || e.isComposing) return;
       if (!popoverTakesEscape(e.target, { box, anchor: h.anchor.current })) return;
       // Used, so the room's Escape, the map panes and the shortcuts, which all skip a used key, leave it alone.
       e.preventDefault();

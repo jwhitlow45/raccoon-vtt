@@ -1,10 +1,10 @@
 import { popoverTakesEscape } from "../components/Popover.tsx";
 
-type EscapeKey = Pick<KeyboardEvent, "key" | "defaultPrevented" | "preventDefault">;
+type EscapeKey = Pick<KeyboardEvent, "key" | "defaultPrevented" | "preventDefault"> & Partial<Pick<KeyboardEvent, "isComposing">>;
 
 /** A popover that will consume Escape owns it before the toast, regardless of listener order. */
 export function toastEscape(event: EscapeKey, target: unknown, shrink: () => void): void {
-  if (event.key !== "Escape" || event.defaultPrevented || popoverTakesEscape(target)) return;
+  if (event.key !== "Escape" || event.defaultPrevented || event.isComposing === true || popoverTakesEscape(target)) return;
   event.preventDefault();
   shrink();
 }

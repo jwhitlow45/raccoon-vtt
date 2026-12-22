@@ -182,7 +182,8 @@ export function UsesDrawer(props: { target: ActorTarget; name: string; onClose()
       data-uses-drawer=""
       tabIndex={-1}
       onKeyDown={(e) => {
-        if (e.key !== "Escape") return;
+        if (e.key !== "Escape" || e.nativeEvent.isComposing) return;
+        e.preventDefault();
         e.stopPropagation();
         props.onClose();
       }}

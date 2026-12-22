@@ -42,7 +42,8 @@ function NameField(props: { name: string; onSave(name: string): void }) {
       onBlur={save}
       onKeyDown={(e) => {
         if (e.key === "Enter") save();
-        if (e.key === "Escape" && draft !== null) {
+        if (e.key === "Escape" && draft !== null && !e.nativeEvent.isComposing) {
+          e.preventDefault();
           e.stopPropagation();
           setDraft(null);
         }

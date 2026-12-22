@@ -183,7 +183,7 @@ export function useAsk<T>(): {
       opener.current = null;
     },
     onKeyDown: (e) => {
-      if (!asking || e.key !== "Escape") return;
+      if (!asking || e.key !== "Escape" || e.nativeEvent.isComposing) return;
       e.preventDefault();
       e.stopPropagation();
       cancel();

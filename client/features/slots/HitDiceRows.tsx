@@ -292,8 +292,9 @@ function DieLine(props: {
               value={typing.text}
               onChange={(e) => setTyping({ text: e.target.value, error: null })}
               onKeyDown={(e) => {
-                if (e.key !== "Escape") return;
-                // Only the field closes, never the sheet or panel around it.
+                if (e.key !== "Escape" || e.nativeEvent.isComposing) return;
+                // Only the field closes, never the sheet or panel around it. Used, so a sheet over the whole screen does not close with it.
+                e.preventDefault();
                 e.stopPropagation();
                 closeTyping();
               }}

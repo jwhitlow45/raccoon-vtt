@@ -93,3 +93,7 @@ test("other keys and a consumed Escape leave the toast alone", () => {
     toastEscape({ ...event, preventDefault() { assert.fail("unused key consumed"); } }, null, () => assert.fail("toast shrank"));
   }
 });
+
+test("an Escape that ends an input method's text leaves the toast alone", () => {
+  toastEscape({ key: "Escape", defaultPrevented: false, isComposing: true, preventDefault() { assert.fail("composing key consumed"); } }, null, () => assert.fail("toast shrank"));
+});

@@ -212,8 +212,9 @@ function FoldedRow(props: { characterId: CharacterId; levels: readonly SlotLevel
           role="group"
           aria-label={open === "use" ? "Use a slot" : "Restore a slot"}
           onKeyDown={(e) => {
-            if (e.key !== "Escape") return;
-            // Only the levels close, never the card or drawer around them.
+            if (e.key !== "Escape" || e.nativeEvent.isComposing) return;
+            // Only the levels close, never the card or drawer around them. Used, so a sheet over the whole screen does not close with it.
+            e.preventDefault();
             e.stopPropagation();
             close();
           }}

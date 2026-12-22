@@ -44,7 +44,8 @@ export function DaylightRow(props: { clock: RoomClock }) {
   };
   const bad = (field: "dawn" | "dusk") => (tried && composed && !composed.ok && composed.field === field ? composed.reason : null);
   const onKeyDown = (e: KeyboardEvent) => {
-    if (e.key === "Escape") {
+    if (e.key === "Escape" && !e.nativeEvent.isComposing) {
+      e.preventDefault();
       e.stopPropagation();
       close();
     }
