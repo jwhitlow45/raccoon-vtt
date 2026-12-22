@@ -315,6 +315,28 @@ async function mains(page: Page): Promise<number> {
   }
 }
 
+/**
+ * The room's landmarks in the page's order, as a screen reader's landmark
+ * list and Tab meet them: the top bar's banner, the map's main, then the
+ * toolbar (D-261222-078).
+ */
+async function landmarkOrder(page: Page): Promise<string[]> {
+  return page.locator(":root").evaluate((node) => {
+    type Mark = { compareDocumentPosition(other: Mark): number };
+    const doc = (node as unknown as { ownerDocument: { querySelector(s: string): Mark | null } }).ownerDocument;
+    const marks: { name: string; el: Mark | null }[] = [
+      { name: "banner", el: doc.querySelector("header[data-rvtt-topbar]") },
+      { name: "main", el: doc.querySelector("main") },
+      { name: "Tools", el: doc.querySelector('nav[aria-label="Tools"]') },
+    ];
+    // DOCUMENT_POSITION_FOLLOWING: b comes after a.
+    return marks
+      .flatMap((m) => (m.el ? [{ name: m.name, el: m.el }] : []))
+      .sort((a, b) => ((a.el.compareDocumentPosition(b.el) & 4) !== 0 ? -1 : 1))
+      .map((m) => m.name);
+  });
+}
+
 async function visible(l: Locator): Promise<boolean> {
   return (await l.count()) > 0 && (await l.first().isVisible());
 }
@@ -496,7 +518,16 @@ async function sweepRoom(page: Page, role: "dm" | "player", size: Size): Promise
     await closeSheets(page, phone);
   })();
   await openRoom(page);
-  await surface(page, at("board"), async () => assert.equal(await mains(page), 1, "the room has one main"), undefined, "page");
+  await surface(
+    page,
+    at("board"),
+    async () => {
+      assert.equal(await mains(page), 1, "the room has one main");
+      assert.deepEqual(await landmarkOrder(page), ["banner", "main", "Tools"], "the room's name comes first, then the map, then its tools");
+    },
+    undefined,
+    "page",
+  );
 
   for (const title of role === "dm" ? DM_PANELS : PLAYER_PANELS) {
     await surface(page, at(`${title} panel`), () => openPanel(page, title, phone), reset);
