@@ -1824,6 +1824,7 @@ The DM asks players for a saving throw or an ability check, and each player roll
   - Layout: Dawn and Dusk stand side by side from 360 px of content and stack below it.
 - **Calendars**: **Day count** reads "Day 4" and on.
   - **Months** has up to 24 named months of 1 to 400 days (a year of at most 1,000 days), an optional week of up to 14 named days and words after the year, such as an era's initials. It reads "Tuesday, Deepwinter 3, 1204 AF", and a 1-day month, such as a festival day, reads by its name alone.
+  - A month whose name ends in a digit puts the day first, so the starting months read "Day 1 of Month 1" in the chip, Time and the notes on a character's Long Rest and an effect's end, and never "Month 1 1" or "Month 11". Existing calendars and dates keep their values, and Log lines keep the words they were written with.
   - The app ships no calendar. There are no leap days.
   - Day count names days from 1 ("Pick a day from 1.").
   - Changing the calendar writes no line unless the date changes. The Calendar dialog's Today fields read the clock's moment through the new calendar, and Save moves the clock only when the DM edited Today or changed the kind. Changing the kind starts Today again from the first day.
