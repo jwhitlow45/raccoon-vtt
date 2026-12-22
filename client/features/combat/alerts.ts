@@ -28,12 +28,14 @@ import {
   usesRows,
   type DeathSavePrompt,
   type Participant,
+  type PromptState,
   type RechargePromptState,
   type RegenerationPrompt,
 } from "./logic.ts";
 import { slotCount } from "../slots/logic.ts";
 import { useTurnReach, type MoverOut, type TurnReach } from "./opportunity.ts";
-import { combatLocalSlot, promptId, regenerationIn, turnId, useCreaturesUses, useDismissed } from "./state.ts";
+import { isDismissed, resultMark, TURN_MARK, type Marks } from "./dismissals.ts";
+import { combatLocalSlot, changeDismissals, promptId, rekeyDismissals, regenerationIn, turnId, useCreaturesUses, useDismissed } from "./state.ts";
 import type { Labels } from "../../lib/labels.ts";
 import { useLabels } from "../../state/labels.ts";
 
@@ -43,7 +45,8 @@ import { useLabels } from "../../state/labels.ts";
  * second DM device and a late join show the same cards with the same
  * results: each creature of the turn this viewer answers for, its
  * Regeneration, death save and recharge prompts, and the turn card with
- * its uses. A card this device dismissed stays away for this turn.
+ * its uses. A card this device dismissed stays away for this turn, through
+ * a reload too, while its kept mark covers what it shows (dismissals.ts).
  * A creature with attacks gets the card too, which lists them above its
  * uses (QOL audit Q1), so a goblin with no uses to spend has one.
  */
@@ -53,7 +56,8 @@ export function cardAttacks(named: readonly NamedRoll[]): NamedRoll[] {
   return named.filter((r) => r.attack !== undefined && (r.section === "actions" || r.section === "bonusActions"));
 }
 
-export type PromptCard<P> = { id: string; participant: Participant; record: number; prompt: P };
+/** A prompt's card: `id` names it on this device, and `mark` what it shows, which a dismissal keeps (dismissals.ts resultMark). */
+export type PromptCard<P> = { id: string; mark: string; participant: Participant; record: number; prompt: P };
 
 /**
  * A row of a block's Opportunity Attacks (docs/design/design-v1-opportunity-attacks.md
@@ -110,9 +114,11 @@ export type CombatAlerts = {
   recharges: PromptCard<RechargePromptState>[];
   turn: TurnCardModel | null;
   revives: boolean;
+  /** Every prompt card this viewer would draw, shown or dismissed, with what it shows now, which the kept marks follow (dismissals.ts rekey). */
+  drawn: readonly { id: string; mark: string }[];
 };
 
-const NONE: CombatAlerts = { regenerations: [], deathSaves: [], recharges: [], turn: null, revives: false };
+const NONE: CombatAlerts = { regenerations: [], deathSaves: [], recharges: [], turn: null, revives: false, drawn: [] };
 
 type You = { role: "dm" | "player"; memberId: string };
 
@@ -144,8 +150,7 @@ export function useCombatAlerts(): CombatAlerts {
     [view, confirmed, you, labels, turnReach, moverDice.dice, waited],
   );
   useReachReturns(turnReach, view, you);
-  if (!view || !you || (shown.length === 0 && Object.keys(reach).length === 0)) return NONE;
-  return combatAlerts({
+  const alerts = !view || !you || (shown.length === 0 && Object.keys(reach).length === 0) ? NONE : combatAlerts({
     labels,
     view,
     you,
@@ -157,6 +162,22 @@ export function useCombatAlerts(): CombatAlerts {
     hidden,
     reach,
   });
+  useRekey(alerts.drawn);
+  return alerts;
+}
+
+/**
+ * Keeps the kept marks in step with the cards as drawn. It runs only when a
+ * card's own mark changes, never for a change of the kept marks alone, so
+ * another tab's write heard here is never written back.
+ */
+function useRekey(drawn: CombatAlerts["drawn"]): void {
+  const scope = useRoomScope();
+  const marks = drawn.map((d) => `${d.id}#${d.mark}`).join("\n");
+  useEffect(() => {
+    if (!marks) return;
+    rekeyDismissals(scope, marks.split("\n").map((line) => ({ id: line.slice(0, line.lastIndexOf("#")), mark: line.slice(line.lastIndexOf("#") + 1) })));
+  }, [marks, scope]);
 }
 
 /**
@@ -215,12 +236,12 @@ function moverBlock(
  * A row this device had not shown this turn brings a dismissed turn card
  * back, folded where it folds (D-261128-060): its dismissal and its
  * unfolding on this device go. The jobs' shown set decides what is new, so
- * a reload brings back no old row.
+ * a reload or a new tab brings back no old row.
  */
 /** The turn card's dismissal and unfolding on this device without `id`'s, or null where neither holds it. */
-export function returned(local: { dismissed: ReadonlySet<string>; shown: ReadonlySet<string> }, id: string): { dismissed: ReadonlySet<string>; shown: ReadonlySet<string> } | null {
-  if (!local.dismissed.has(id) && !local.shown.has(id)) return null;
-  return { dismissed: new Set([...local.dismissed].filter((d) => d !== id)), shown: new Set([...local.shown].filter((d) => d !== id)) };
+export function returned(local: { dismissed: Marks; shown: ReadonlySet<string> }, id: string): { dismissed: Marks; shown: ReadonlySet<string> } | null {
+  if (!isDismissed(local.dismissed, id, TURN_MARK) && !local.shown.has(id)) return null;
+  return { dismissed: new Map([...local.dismissed].filter(([d]) => d !== id)), shown: new Set([...local.shown].filter((d) => d !== id)) };
 }
 
 function useReachReturns(reach: TurnReach, view: Pick<RoomState, "encounter" | "tokens" | "characters"> | null, you: You | null): void {
@@ -232,8 +253,11 @@ function useReachReturns(reach: TurnReach, view: Pick<RoomState, "encounter" | "
     // A DM's rows of a player's creature are the DM's toast's, on no card of this device.
     if (seq === 0 || !encounter?.activeEntryId || !you || !view || !creature || !answersFor(view, you, creature)) return;
     const local = scope.get(combatLocalSlot);
-    const back = returned(local.getState(), turnId(encounter.activeEntryId, encounter.round));
-    if (back) local.setState(back);
+    const id = turnId(encounter.activeEntryId, encounter.round);
+    const back = returned(local.getState(), id);
+    if (!back) return;
+    local.setState({ shown: back.shown });
+    if (back.dismissed.size !== local.getState().dismissed.size) changeDismissals(scope, [[id, null]]);
     // Only a new row's publish brings it back, never a later change of the turn's state.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [seq, scope]);
@@ -273,14 +297,16 @@ export function combatAlerts(input: {
   /** Left out, the uses' wait and failure are the card's, and the rolls table never failed. */
   usesLoad?: Load;
   rollsFailed?: boolean;
-  dismissed: ReadonlySet<string>;
+  /** The kept marks of the cards this device dismissed (dismissals.ts). */
+  dismissed: Marks;
   /** The parts hidden on this device, whose uses neither count nor admit a card (docs/design/design-v1-features.md 3). Left out, none. */
   hidden?: ReadonlySet<ModuleId>;
   /** Each mover's Opportunity Attacks, by its token (reachByMover). Left out, none. */
   reach?: Readonly<Record<string, BlockReach>>;
 }): CombatAlerts {
   const { view, you, dismissed } = input;
-  const out: CombatAlerts = { regenerations: [], deathSaves: [], recharges: [], turn: null, revives: healRevivesDead(view.meta.settings) };
+  const drawn: { id: string; mark: string }[] = [];
+  const out: CombatAlerts = { regenerations: [], deathSaves: [], recharges: [], turn: null, revives: healRevivesDead(view.meta.settings), drawn };
   const blocks: TurnCardModel["blocks"] = [];
   const placed = new Set<string>();
   input.participants.forEach((p, i) => {
@@ -290,17 +316,26 @@ export function combatAlerts(input: {
     if (p.record && actor) {
       const record = p.record;
       const prompts = promptsOf({ record, actor: { life: actor.life, hp: actor.hp, uses: actor.uses }, regeneration: regenerationIn(uses), uses });
-      const keep = (what: string, settled: { state: string } | undefined) => settled?.state !== "skipped" && !dismissed.has(promptId(p.holder, record.id, what));
-      const card = <P extends { what: string }>(prompt: P) => ({ id: promptId(p.holder, record.id, prompt.what), participant: p, record: record.id, prompt });
-      const regen = prompts.regeneration;
-      if (answers && regen && keep(regen.what, regen.settled)) out.regenerations.push(card(regen));
-      const death = prompts.deathSave;
+      const card = <P extends PromptState>(prompt: P) => ({ id: promptId(p.holder, record.id, prompt.what), mark: resultMark(prompt.settled), participant: p, record: record.id, prompt });
+      // A skipped prompt is settled for everyone, so no device draws it. Any other this viewer would draw counts for its kept mark, shown or not.
+      const keep = (c: { id: string; mark: string; prompt: PromptState }) => {
+        if (c.prompt.settled?.state === "skipped") return false;
+        drawn.push({ id: c.id, mark: c.mark });
+        return !isDismissed(dismissed, c.id, c.mark);
+      };
+      const regen = prompts.regeneration ? card(prompts.regeneration) : null;
+      if (answers && regen && keep(regen)) out.regenerations.push(regen);
+      const death = prompts.deathSave ? card(prompts.deathSave) : null;
       // A player's character's card reaches the DM too, but a creature the DM plays never reaches a player.
-      if (death && (answers || (you.role === "dm" && playerOwnedEntry(view, p.target))) && keep(death.what, death.settled)) {
-        const waits = regen !== null && regen.settled === undefined && !dismissed.has(promptId(p.holder, record.id, "regeneration"));
-        out.deathSaves.push({ ...card(death), waits });
+      if (death && (answers || (you.role === "dm" && playerOwnedEntry(view, p.target))) && keep(death)) {
+        const waits = regen !== null && regen.prompt.settled === undefined && !isDismissed(dismissed, regen.id, regen.mark);
+        out.deathSaves.push({ ...death, waits });
       }
-      if (answers) for (const r of prompts.recharges) if (keep(r.what, r.settled)) out.recharges.push(card(r));
+      if (answers)
+        for (const r of prompts.recharges) {
+          const c = card(r);
+          if (keep(c)) out.recharges.push(c);
+        }
     }
     if (!answers) return;
     const rows = usesRows({ form: "card", uses, actor, ownTurn: true, record: p.record });
@@ -328,7 +363,7 @@ export function combatAlerts(input: {
   const encounter = view.encounter;
   if (blocks.length > 0 && encounter?.activeEntryId) {
     const id = turnId(encounter.activeEntryId, encounter.round);
-    if (!dismissed.has(id)) {
+    if (!isDismissed(dismissed, id, TURN_MARK)) {
       const landing = input.participants.find((p) => p.landing);
       const entry = encounter.entries.find((e) => e.id === encounter.activeEntryId);
       const name = landing?.name ?? (entry ? entryName(view, entry, input.labels) : "This");

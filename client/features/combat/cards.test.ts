@@ -41,6 +41,7 @@ function deathCard(after: Partial<Actor>, settled: Settled | undefined, pending:
   state.tokens.thorn = token("thorn", { kind: "pc", name: "Thorn", actor: { ref: "thorn" } });
   const card: PromptCard<DeathSavePrompt> = {
     id: "c:thorn|7|deathSave",
+    mark: "open",
     participant: { target: { tokenId: "thorn" }, holder: "c:thorn", name: "Thorn", record: { id: 7, entryId: "et", round: 2, hp: 0, life: "dying" }, landing: true },
     record: 7,
     prompt: { what: "deathSave", settled },
@@ -94,6 +95,7 @@ describe("while a turn change waits for its answer, the cards' record buttons ar
     state.tokens.troll = token("troll", { name: "Troll", actor: { inline: actor({ hp: { cur: 10, max: 84, temp: 0 } }) } });
     const card: PromptCard<RegenerationPrompt> = {
       id: "t:troll|7|regeneration",
+      mark: "open",
       participant: { target: { tokenId: "troll" }, holder: "t:troll", name: "Troll", record: { id: 7, entryId: "et", round: 2, hp: 10, life: "alive" }, landing: true },
       record: 7,
       prompt: { what: "regeneration", use: { kind: "regenerate", amount: 10, stops: [] } } as unknown as RegenerationPrompt,

@@ -68,6 +68,7 @@ import { useCombatAlerts } from "../combat/alerts.ts";
 import { DeathSaveCard, deathSaveAlertId } from "../combat/DeathSaveCard.tsx";
 import { RegenerationCard, regenerationAlertId, regenerationText } from "../combat/RegenerationCard.tsx";
 import { useDismissed } from "../combat/state.ts";
+import { TURN_MARK } from "../combat/dismissals.ts";
 import { TurnCard, turnTitle } from "../combat/TurnCard.tsx";
 import { rechargeWords } from "../combat/logic.ts";
 import { SaveEndsCard, saveAlertId, usePendingSaves } from "./SaveEndsCard.tsx";
@@ -958,6 +959,7 @@ function FightAlerts() {
   }, [overlay, closeOverlay]);
   // Measured again once closed, the cards stand in the column for a moment before the row returns, so focus waits for it.
   const mapFocus = useScoped(mapFocusSlot);
+  const dismissCard = (id: string, mark: string) => local.dismiss(id, mark);
   useLayoutEffect(() => {
     // Once the alerts are gone, and the page behind them is no longer inert.
     if (focusPanelNext.current !== null && !overlay) {
@@ -1265,13 +1267,13 @@ function FightAlerts() {
           <SaveEndsCard key={p.effect.due.id} pending={p} onResult={notify} />
         ))}
         {combat.regenerations.map((c) => (
-          <RegenerationCard key={c.id} card={c} revives={combat.revives} onDismiss={() => local.dismiss(c.id)} />
+          <RegenerationCard key={c.id} card={c} revives={combat.revives} onDismiss={() => dismissCard(c.id, c.mark)} />
         ))}
         {combat.deathSaves.map((c) => (
-          <DeathSaveCard key={c.id} card={c} waits={c.waits} onDismiss={() => local.dismiss(c.id)} />
+          <DeathSaveCard key={c.id} card={c} waits={c.waits} onDismiss={() => dismissCard(c.id, c.mark)} />
         ))}
         {combat.recharges.map((c) => (
-          <RechargeCard key={c.id} card={c} onDismiss={() => local.dismiss(c.id)} />
+          <RechargeCard key={c.id} card={c} onDismiss={() => dismissCard(c.id, c.mark)} />
         ))}
         {/* No box of its own, so the rolls' cards and chips stay items of the column. */}
         <div data-alert="rolls" style={{ display: "contents" }}>
@@ -1289,7 +1291,7 @@ function FightAlerts() {
             folded={turnFolded}
             foldable={!turnHidden && (narrow || turnFit !== "open")}
             onShow={(on) => combat.turn && local.show(combat.turn.id, on)}
-            onDismiss={() => combat.turn && local.dismiss(combat.turn.id)}
+            onDismiss={() => combat.turn && dismissCard(combat.turn.id, TURN_MARK)}
           />
         ) : null}
       </div>

@@ -49,6 +49,7 @@ import {
   type UseRow,
 } from "./logic.ts";
 import { promptId, turnId } from "./state.ts";
+import { applyChanges, rekey, type Marks } from "./dismissals.ts";
 
 // alerts.ts reads the parts gate, a .tsx module, so it loads after the register hooks.
 const { combatAlerts } = await import("./alerts.ts");
@@ -482,7 +483,7 @@ function fight() {
 const dmYou = { role: "dm" as const, memberId: "dm1" };
 const patYou = { role: "player" as const, memberId: "p1" };
 
-function cards(state: RoomState, you: typeof dmYou | typeof patYou, uses: (holder: string) => readonly LimitedUse[] | null = () => [], dismissed: ReadonlySet<string> = new Set()) {
+function cards(state: RoomState, you: typeof dmYou | typeof patYou, uses: (holder: string) => readonly LimitedUse[] | null = () => [], dismissed: ReadonlyMap<string, string> = new Map()) {
   const participants = turnParticipants(state, new Map()).filter((p) => answersFor(state, you, p.target) || (you.role === "dm" && p.record?.life === "dying"));
   return combatAlerts({ labels: new Map(), view: state, you, participants, uses: participants.map((p) => uses(p.holder)), loading: false, failed: false, dismissed });
 }
@@ -507,7 +508,7 @@ describe("the cards of a turn, from what the reducer wrote at its start", () => 
     const pat = cards(f.state, patYou);
     assert.deepEqual([pat.recharges, pat.turn], [[], null], "a player answers for none of it");
     // Dismissed here, the card stays away for this turn, and the DM's other device still shows it.
-    const gone = cards(f.state, dmYou, (h) => (h === "t:dragon" ? dragonUses : []), new Set([dm.recharges[0]!.id, dm.turn.id]));
+    const gone = cards(f.state, dmYou, (h) => (h === "t:dragon" ? dragonUses : []), new Map([[dm.recharges[0]!.id, dm.recharges[0]!.mark], [dm.turn.id, "turn"]]));
     assert.deepEqual([gone.recharges, gone.turn], [[], null]);
   });
 
@@ -600,7 +601,7 @@ describe("the cards of a turn, from what the reducer wrote at its start", () => 
     assert.equal(regenerationNote(card.participant.record?.took, regen.stops), "Recorded Fire damage may stop Regeneration.");
     assert.equal(regenerationWords("Troll", 15, card.participant.record!.life, dm.revives).text, "Troll is at 0 HP and regenerates 15 HP.");
     assert.equal(dm.deathSaves[0]?.waits, true, "the troll's death save waits for its Regeneration");
-    const waitsGone = cards(f.state, dmYou, (h) => (h === "t:troll" ? [regen] : []), new Set([card.id]));
+    const waitsGone = cards(f.state, dmYou, (h) => (h === "t:troll" ? [regen] : []), new Map([[card.id, card.mark]]));
     assert.equal(waitsGone.deathSaves[0]?.waits, false, "dismissed here, the death save no longer waits here");
     f.run(regenerateOp({ tokenId: "troll" }, regen, card.record) as Op);
     assert.equal(f.of("troll").hp.cur, 15);
@@ -624,6 +625,89 @@ describe("the cards of a turn, from what the reducer wrote at its start", () => 
     assert.equal(now(), null, "its record is no longer current");
     assert.deepEqual(list(), []);
     assert.equal(presence(), "no");
+  });
+
+  /** The cards one device draws with what it kept, after the rekey its draw makes (dismissals.ts). */
+  function drawWith(state: RoomState, kept: Marks): { alerts: ReturnType<typeof cards>; kept: Marks } {
+    const uses = (h: string) => (h === "t:dragon" ? dragonUses : h === "t:troll" ? [regen] : []);
+    const next = applyChanges(kept, rekey(kept, cards(state, dmYou, uses, kept).drawn));
+    return { alerts: cards(state, dmYou, uses, next), kept: next };
+  }
+
+  /** The prompt as an undo leaves it: the record without its result. */
+  function undone(state: RoomState, tokenId: string, what: string): RoomState {
+    const next = structuredClone(state);
+    const t = next.tokens[tokenId]!;
+    const a = "inline" in t.actor ? t.actor.inline : next.characters[t.actor.ref]!.actor;
+    delete (a.turnRecord!.settled as Record<string, unknown>)[what];
+    return next;
+  }
+
+  test("dismissed while open, a recharge and Regeneration stay away through their result, and the prompt an undo reopens shows (D-261222-024, D-261222-026)", () => {
+    const f = fight();
+    while (f.active() !== "ed" || !f.of("dragon").turnRecord?.due) f.run({ t: "encounter.next" });
+    let { alerts, kept } = drawWith(f.state, new Map());
+    const card = alerts.recharges[0]!;
+    assert.equal(card.mark, "open");
+    kept = applyChanges(kept, [[card.id, card.mark]]);
+    // A 2 keeps the breath used, so its mark stays for the undo to reopen.
+    f.roll(rechargeRollOp("r1", { tokenId: "dragon" }, breath, card.record), 2);
+    ({ alerts, kept } = drawWith(f.state, kept));
+    assert.deepEqual(alerts.recharges, [], "the result stays away");
+    assert.notEqual(kept.get(card.id), "open", "the key moved on to the result");
+    const reopened = undone(f.state, "dragon", `recharge:${breath.key}`);
+    ({ alerts, kept } = drawWith(reopened, kept));
+    assert.deepEqual(alerts.recharges.map((c) => [c.id, c.mark]), [[card.id, "open"]], "the reopened prompt shows");
+    assert.equal(kept.has(card.id), false);
+
+    const t = fight();
+    t.run({ t: "actor.hp", target: { tokenId: "troll" }, change: { kind: "set", cur: 0 } });
+    while (t.active() !== "er") t.run({ t: "encounter.next" });
+    ({ alerts, kept } = drawWith(t.state, new Map()));
+    const regenCard = alerts.regenerations[0]!;
+    kept = applyChanges(kept, [[regenCard.id, regenCard.mark]]);
+    ({ alerts, kept } = drawWith(t.state, kept));
+    assert.equal(alerts.deathSaves[0]?.waits, false, "a dismissed Regeneration holds no death save");
+    t.run(regenerateOp({ tokenId: "troll" }, regen, regenCard.record) as Op);
+    ({ alerts, kept } = drawWith(t.state, kept));
+    assert.deepEqual(alerts.regenerations, []);
+    ({ alerts, kept } = drawWith(undone(t.state, "troll", "regeneration"), kept));
+    assert.equal(alerts.regenerations.length, 1, "the reopened Regeneration shows");
+  });
+
+  test("a death save: Dismiss while open, then its result shows with Done. Done hides it through Previous and back, and an undo reopens it", () => {
+    const f = fight();
+    while (f.active() !== "et") f.run({ t: "encounter.next" });
+    let { alerts, kept } = drawWith(f.state, new Map());
+    const open = alerts.deathSaves[0]!;
+    kept = applyChanges(kept, [[open.id, open.mark]]);
+    ({ alerts, kept } = drawWith(f.state, kept));
+    assert.deepEqual(alerts.deathSaves, []);
+    const settled = structuredClone(f.state);
+    settled.characters.thorn!.actor.turnRecord!.settled = { deathSave: { state: "done", total: 20, outcome: "regain" } };
+    ({ alerts, kept } = drawWith(settled, kept));
+    const result = alerts.deathSaves[0]!;
+    assert.equal(result.id, open.id, "the same card, so it never remounts");
+    assert.notEqual(result.mark, "open");
+    kept = applyChanges(kept, [[result.id, result.mark]]);
+    ({ alerts, kept } = drawWith(settled, kept));
+    assert.deepEqual(alerts.deathSaves, [], "Done hides it");
+    ({ alerts, kept } = drawWith(undone(settled, "thorn", "deathSave"), kept));
+    assert.equal(alerts.deathSaves.length, 1, "the undo reopens it");
+  });
+
+  test("Previous to an earlier turn keeps its record's id and results, so its dismissed cards stay as they were left", () => {
+    const f = fight();
+    while (f.active() !== "ed" || !f.of("dragon").turnRecord?.due) f.run({ t: "encounter.next" });
+    let { alerts, kept } = drawWith(f.state, new Map());
+    const card = alerts.recharges[0]!;
+    kept = applyChanges(kept, [[card.id, card.mark], [alerts.turn!.id, "turn"]]);
+    f.run({ t: "encounter.next" });
+    ({ kept } = drawWith(f.state, kept));
+    f.run({ t: "encounter.prev" });
+    ({ alerts, kept } = drawWith(f.state, kept));
+    assert.equal(f.of("dragon").turnRecord?.id, card.record);
+    assert.deepEqual([alerts.recharges, alerts.turn], [[], null]);
   });
 
   test("a healthy goblin's turn brings no card", () => {

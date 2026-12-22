@@ -86,16 +86,16 @@ describe("a block's Opportunity Attacks, as the model reads the turn's jobs", ()
     const state = fight();
     const rows: BlockReach = { ...NO_REACH, rows: [{ id: "g1", name: "Goblin 1", fiveFt: false, trait: null, mark: null }] };
     const participant = { target: { tokenId: "bree" }, holder: "t:bree", name: "Bree", record: null, landing: true };
-    const none = combatAlerts({ labels: new Map(), view: state, you: P1, participants: [participant], uses: [[]], loading: false, failed: false, dismissed: new Set() });
+    const none = combatAlerts({ labels: new Map(), view: state, you: P1, participants: [participant], uses: [[]], loading: false, failed: false, dismissed: new Map() });
     assert.equal(none.turn, null, "no uses, attacks or rows: no card");
-    const card = combatAlerts({ labels: new Map(), view: state, you: P1, participants: [participant], uses: [[]], loading: false, failed: false, dismissed: new Set(), reach: { bree: rows } });
+    const card = combatAlerts({ labels: new Map(), view: state, you: P1, participants: [participant], uses: [[]], loading: false, failed: false, dismissed: new Map(), reach: { bree: rows } });
     assert.deepEqual(card.turn?.blocks.map((b) => b.participant.holder), ["t:bree"]);
     assert.deepEqual(card.turn?.left, ["Goblin 1"]);
     assert.equal(turnUsesText(card.turn!), "left Goblin 1's reach");
     state.tokens.horse = token("horse", { name: "Warhorse", kind: "npc", disposition: "ally", x: 4, y: 4 });
-    const mounted = combatAlerts({ labels: new Map(), view: state, you: P1, participants: [participant], uses: [[]], loading: false, failed: false, dismissed: new Set(), reach: { horse: rows } });
+    const mounted = combatAlerts({ labels: new Map(), view: state, you: P1, participants: [participant], uses: [[]], loading: false, failed: false, dismissed: new Map(), reach: { horse: rows } });
     assert.deepEqual(mounted.turn?.blocks.map((b) => b.participant.holder), ["t:horse"], "the mount's rows under the Warhorse, none under the rider");
-    const elsewhere = combatAlerts({ labels: new Map(), view: state, you: { memberId: "p2", role: "player" }, participants: [], uses: [], loading: false, failed: false, dismissed: new Set(), reach: { horse: rows } });
+    const elsewhere = combatAlerts({ labels: new Map(), view: state, you: { memberId: "p2", role: "player" }, participants: [], uses: [], loading: false, failed: false, dismissed: new Map(), reach: { horse: rows } });
     assert.equal(elsewhere.turn, null, "a player who does not answer for the turn reads no mount's block");
   });
 
@@ -104,7 +104,7 @@ describe("a block's Opportunity Attacks, as the model reads the turn's jobs", ()
     state.tokens.horse = token("horse", { name: "Warhorse", kind: "npc", disposition: "ally", x: 4, y: 4 });
     const participant = { target: { tokenId: "bree" }, holder: "t:bree", name: "Bree", record: null, landing: true };
     const alerts = (moverId: string, waited: boolean) =>
-      combatAlerts({ labels: new Map(), view: state, you: P1, participants: [participant], uses: [[]], loading: false, failed: false, dismissed: new Set(), reach: reachByMover(state, P1, new Map(), reachOf(moverId, [], { checking: true }), () => null, null, waited) });
+      combatAlerts({ labels: new Map(), view: state, you: P1, participants: [participant], uses: [[]], loading: false, failed: false, dismissed: new Map(), reach: reachByMover(state, P1, new Map(), reachOf(moverId, [], { checking: true }), () => null, null, waited) });
     const card = alerts("bree", true).turn;
     assert.deepEqual(card?.blocks.map((b) => [b.participant.holder, b.reach.checking]), [["t:bree", true]], "the block holds the check alone");
     assert.equal(turnUsesText(card!), "checking the walk…", "folded, it says so rather than 0 uses");
@@ -121,9 +121,9 @@ describe("a block's Opportunity Attacks, as the model reads the turn's jobs", ()
   });
 
   test("a new row brings a dismissed card back, folded where it folds", () => {
-    const back = returned({ dismissed: new Set(["turn|eb|1", "x"]), shown: new Set(["turn|eb|1"]) }, "turn|eb|1");
-    assert.deepEqual(back && [[...back.dismissed], [...back.shown]], [["x"], []]);
-    assert.equal(returned({ dismissed: new Set(["x"]), shown: new Set() }, "turn|eb|1"), null);
+    const back = returned({ dismissed: new Map([["turn|eb|1", "turn"], ["x", "open"]]), shown: new Set(["turn|eb|1"]) }, "turn|eb|1");
+    assert.deepEqual(back && [[...back.dismissed.keys()], [...back.shown]], [["x"], []]);
+    assert.equal(returned({ dismissed: new Map([["x", "open"]]), shown: new Set() }, "turn|eb|1"), null);
   });
 });
 

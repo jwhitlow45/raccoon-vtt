@@ -25,6 +25,7 @@ const GUARDED: Record<string, string> = {
   "client/lib/wakeLock.ts": "skips without wakeLock in navigator",
   "client/pages/AskToJoin.tsx": "checks locks in navigator",
   "client/features/sound/engine/handoff.ts": "browserLocks returns null without navigator.locks",
+  "client/features/combat/dismissals.ts": "browserLocks returns null without navigator.locks, and each write then runs at once",
   "client/lib/fullscreen.ts": "navigator.keyboard is checked before use",
   "client/features/sound/engine/engine.ts": "checks randomUUID in crypto and has a fallback",
   "shared/ids.ts": "comment only",

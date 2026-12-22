@@ -109,7 +109,7 @@ function thornActor(view: RoomState) {
 }
 
 /** The death save card the DM's device draws for Thorn, by its id, which keys on his record. */
-function thornCards(view: RoomState, dismissed: ReadonlySet<string> = new Set()): string[] {
+function thornCards(view: RoomState, dismissed: ReadonlyMap<string, string> = new Map()): string[] {
   const you = { role: "dm" as const, memberId: "dm1" };
   const participants = turnParticipants(view, new Map()).filter((p) => answersFor(view, you, p.target) || p.record?.life === "dying");
   return combatAlerts({ labels: new Map(), view, you, participants, uses: participants.map(() => []), loading: false, failed: false, dismissed }).deathSaves.map((c) => c.id);
@@ -160,7 +160,8 @@ for (const rows of ["token", "character"] as const) {
       s.deliver();
       const first = thornCards(s.state().view as unknown as RoomState);
       assert.equal(first.length, 1);
-      const dismissed = new Set(first);
+      // An open death save, dismissed while nobody has rolled it.
+      const dismissed = new Map(first.map((id) => [id, "open"]));
       assert.deepEqual(thornCards(s.state().view as unknown as RoomState, dismissed), []);
       s.room.dispatch(turnOp("encounter.prev", s.state()));
       s.deliver();

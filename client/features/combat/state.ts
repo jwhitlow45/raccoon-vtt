@@ -1,17 +1,19 @@
-import { useMemo } from "react";
+import { useEffect, useLayoutEffect, useMemo } from "react";
 import { useStore } from "zustand";
 import { createStore, type StoreApi } from "zustand/vanilla";
 import { hasLair, lairCounts, limitedUses, type LimitedUse, type RegenerationUse } from "#shared/dice/uses.ts";
 import type { Token } from "#shared/model.ts";
 import type { ActorTarget, EntryInput } from "#shared/protocol.ts";
-import { scopeSlot, useScoped } from "../../state/scope.ts";
-import { useRoomView } from "../../state/view.ts";
+import { scopeSlot, useScoped, type RoomScope } from "../../state/scope.ts";
+import { useRoomView, useRoomYouIfAny } from "../../state/view.ts";
+import { usePreview } from "../dm/previewContext.ts";
 import { creatureBlock, srdNeeds, type DiceView } from "../dice/creature.ts";
 import type { ReceiptTracker } from "../dice/useReceipt.ts";
 import { ownResultText } from "../dice/useRollToasts.ts";
 import { useDiceView } from "../dice/useDiceView.ts";
 import { joinEntry } from "../encounters/drop.ts";
 import { blockHasLair } from "../tokens/factory.ts";
+import { browserLocks, browserStorage, DismissalsSync, isDismissed, resultMark, type MarkChange, type Marks } from "./dismissals.ts";
 import { actorOf, actsNow, currentRecord, deathSaveWaits, holderKey, promptsOf, type ListRoll } from "./logic.ts";
 
 /*
@@ -24,10 +26,12 @@ import { actorOf, actsNow, currentRecord, deathSaveWaits, holderKey, promptsOf, 
  * list's later tap silenced and the ones a list showed, so a list opened
  * again never brings them back (logic.ts listRollTrouble). Keys name the
  * turn or the prompt, so a new turn's card or prompt never meets an old
- * dismissal.
+ * dismissal. The dismissals are its page's copy of what this device keeps
+ * (dismissals.ts), for the room and member `owner` names.
  */
 type Local = {
-  dismissed: ReadonlySet<string>;
+  dismissed: Marks;
+  owner: string | null;
   shown: ReadonlySet<string>;
   rolls: Readonly<Record<string, ListRoll>>;
   silenced: ReadonlySet<string>;
@@ -35,7 +39,7 @@ type Local = {
 };
 
 export const combatLocalSlot = scopeSlot(() =>
-  createStore<Local>(() => ({ dismissed: new Set<string>(), shown: new Set<string>(), rolls: {}, silenced: new Set<string>(), seen: new Set<string>() })),
+  createStore<Local>(() => ({ dismissed: new Map<string, string>(), owner: null, shown: new Set<string>(), rolls: {}, silenced: new Set<string>(), seen: new Set<string>() })),
 );
 
 /** A recharge's row in the options' store, which the Dice panel's Recharge 1d6 and the uses lists' Roll recharge share. */
@@ -76,14 +80,77 @@ export function turnId(entryId: string, round: number): string {
   return `turn|${entryId}|${round}`;
 }
 
-export function useDismissed(): { dismissed: ReadonlySet<string>; dismiss(id: string): void; shown: ReadonlySet<string>; show(id: string, on: boolean): void } {
+/** The page's copy of its dismissals, made for one room and member (`key`) and replaced when they change. */
+const dismissSyncSlot = scopeSlot(() => ({ sync: null as DismissalsSync | null, key: null as string | null }));
+
+const NO_MARKS: Marks = new Map();
+
+type Owner = { key: string; room: string; member: string; keeps: boolean };
+
+/**
+ * Whose dismissals this page keeps: the room and this device's member there.
+ * "View as a player" and a table display keep theirs in memory alone, never
+ * reading or writing the device's (D-261222-088), as every page did before.
+ */
+function useDismissOwner(): Owner | null {
+  const room = useRoomYouIfAny();
+  const member = useRoomView((s) => s.you?.memberId ?? null);
+  const preview = usePreview() !== null;
+  if (!room || member === null) return null;
+  const keeps = !preview && !room.display;
+  return { key: `${keeps ? "kept" : "memory"}|${room.roomId}|${member}`, room: room.roomId, member, keeps };
+}
+
+/**
+ * The page's copy for this owner, read from storage the first time it is
+ * asked for, during render, so no card mounts for a commit that has not
+ * read it (D-261222-099).
+ */
+function syncFor(slot: { sync: DismissalsSync | null; key: string | null }, owner: Owner | null, store: StoreApi<Local>): DismissalsSync | null {
+  if (!owner) return null;
+  if (slot.sync && slot.key === owner.key) return slot.sync;
+  slot.key = owner.key;
+  slot.sync = new DismissalsSync({
+    room: owner.room,
+    member: owner.member,
+    storage: owner.keeps ? browserStorage() : null,
+    locks: owner.keeps ? browserLocks() : null,
+    onChange: (marks) => store.setState({ dismissed: marks, owner: owner.key }),
+  });
+  return slot.sync;
+}
+
+/** Changes the page's dismissals from outside render, such as an effect. */
+export function changeDismissals(scope: Pick<RoomScope, "get">, changes: readonly MarkChange[]): void {
+  scope.get(dismissSyncSlot).sync?.change(changes);
+}
+
+/** Moves the kept marks on with the cards as drawn (dismissals.ts rekey). */
+export function rekeyDismissals(scope: Pick<RoomScope, "get">, drawn: readonly { id: string; mark: string }[]): void {
+  scope.get(dismissSyncSlot).sync?.draw(drawn);
+}
+
+export function useDismissed(): { dismissed: Marks; dismiss(id: string, mark: string): void; change(changes: readonly MarkChange[]): void; shown: ReadonlySet<string>; show(id: string, on: boolean): void } {
   const store = useScoped(combatLocalSlot);
-  const dismissed = useStore(store, (s) => s.dismissed);
+  const slot = useScoped(dismissSyncSlot);
+  const owner = useDismissOwner();
+  const sync = syncFor(slot, owner, store);
+  const kept = useStore(store, (s) => s.dismissed);
+  const keptFor = useStore(store, (s) => s.owner);
   const shown = useStore(store, (s) => s.shown);
-  return useMemo(
-    () => ({
+  const key = owner?.key ?? null;
+  // Until the store holds this owner's copy, the copy read during render stands in, so the first commit already hides what is kept.
+  const dismissed = keptFor === key ? kept : (sync?.marks ?? NO_MARKS);
+  useLayoutEffect(() => {
+    if (store.getState().owner !== key) store.setState({ dismissed: sync?.marks ?? new Map(), owner: key });
+  }, [store, sync, key]);
+  useEffect(() => sync?.listen(typeof window === "undefined" ? null : window), [sync]);
+  return useMemo(() => {
+    const change = (changes: readonly MarkChange[]) => sync?.change(changes);
+    return {
       dismissed,
-      dismiss: (id: string) => store.setState((s) => ({ dismissed: new Set([...s.dismissed, id]) })),
+      change,
+      dismiss: (id: string, mark: string) => change([[id, mark]]),
       shown,
       show: (id: string, on: boolean) =>
         store.setState((s) => {
@@ -92,9 +159,8 @@ export function useDismissed(): { dismissed: ReadonlySet<string>; dismiss(id: st
           else next.delete(id);
           return { shown: next };
         }),
-    }),
-    [store, dismissed, shown],
-  );
+    };
+  }, [store, sync, dismissed, shown]);
 }
 
 /**
@@ -147,7 +213,8 @@ export function useDeathSaveWaits(target: ActorTarget | null): boolean {
   const { uses } = useCreatureUses(record && actor?.life === "dying" ? target : null);
   if (!record || !actor) return false;
   const prompts = promptsOf({ record, actor, regeneration: regenerationIn(uses) });
-  return deathSaveWaits(prompts.regeneration, local.dismissed.has(promptId(holder, record.id, "regeneration")));
+  const regeneration = prompts.regeneration;
+  return deathSaveWaits(regeneration, regeneration !== null && isDismissed(local.dismissed, promptId(holder, record.id, "regeneration"), resultMark(regeneration.settled)));
 }
 
 /** Whether a creature acts now (logic.ts actsNow), which every off-turn list of its uses asks. */

@@ -88,7 +88,7 @@ function provide(state: RoomState, child: ReactNode, connection = "open", you = 
 }
 function death(state: RoomState) {
   const record = state.characters.hero!.actor.turnRecord!;
-  const card: PromptCard<DeathSavePrompt> = { id: "hero-death", participant: { target: { characterId: "hero" }, holder: "c:hero", name: "Hero", record, landing: true }, record: record.id, prompt: { what: "deathSave", settled: undefined } };
+  const card: PromptCard<DeathSavePrompt> = { id: "hero-death", mark: "open", participant: { target: { characterId: "hero" }, holder: "c:hero", name: "Hero", record, landing: true }, record: record.id, prompt: { what: "deathSave", settled: undefined } };
   return createElement(DeathSaveCard, { card, waits: false, onDismiss() {} });
 }
 function tracker(state: RoomState) {
@@ -165,7 +165,7 @@ test("recharge card and Uses list retain their plain roll, without any menu or h
   const use = { kind: "recharge", key: "actions:breath", name: "Breath", min: 5, section: "actions" } as const;
   state.characters.hero!.actor.uses = { [use.key]: { kind: "recharge", name: use.name, min: use.min, used: 1, max: 1 } };
   const record = state.characters.hero!.actor.turnRecord!;
-  const card = { id: "recharge", participant: { target: { characterId: "hero" }, holder: "c:hero", name: "Hero", record, landing: true }, record: 7, prompt: { ...use, what: "recharge:actions:breath" as const, settled: undefined } };
+  const card = { id: "recharge", mark: "open", participant: { target: { characterId: "hero" }, holder: "c:hero", name: "Hero", record, landing: true }, record: 7, prompt: { ...use, what: "recharge:actions:breath" as const, settled: undefined } };
   for (const child of [createElement(RechargeCard, { card, onDismiss() {} }), createElement(CombatUses, { target: { characterId: "hero" }, form: "list", uses: [use], loading: false, failed: false, ownTurn: true, name: "Hero" })]) {
     const f = provide(state, child);
     assert.match(f.html, /Roll/);

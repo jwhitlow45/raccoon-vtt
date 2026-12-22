@@ -57,7 +57,7 @@ describe("the turn card's gating", () => {
     view.encounter = { ...view.encounter!, activeEntryId: "e2" };
     const participants = turnParticipants(view, new Map());
     // Thorn's player answers for him, so the card is theirs.
-    const base = { labels: new Map(), view, you: { role: "player" as const, memberId: "p1" }, participants, uses: participants.map(() => []), loading: false, failed: false, dismissed: new Set<string>() };
+    const base = { labels: new Map(), view, you: { role: "player" as const, memberId: "p1" }, participants, uses: participants.map(() => []), loading: false, failed: false, dismissed: new Map<string, string>() };
     assert.equal(combatAlerts(base).turn?.count, 1, "Thorn's Rage admits his card");
     assert.equal(combatAlerts({ ...base, hidden: new Set(["classResources"] as const) }).turn, null, "hidden, Rage counts for nothing");
   });
@@ -65,7 +65,7 @@ describe("the turn card's gating", () => {
   test("a creature with attacks and no uses gets its card, counting them, and one with neither gets none", () => {
     const view = table();
     const participants = turnParticipants(view, new Map());
-    const base = { labels: new Map(), view, you: dmYou, participants, uses: participants.map(() => []), loading: false, failed: false, dismissed: new Set<string>() };
+    const base = { labels: new Map(), view, you: dmYou, participants, uses: participants.map(() => []), loading: false, failed: false, dismissed: new Map<string, string>() };
     assert.equal(combatAlerts(base).turn, null, "no attacks known: as before, no card");
     const withAttacks = combatAlerts({ ...base, attacks: participants.map(() => 1) });
     assert.deepEqual([withAttacks.turn?.attacks, withAttacks.turn?.count, withAttacks.turn?.blocks.length], [1, 0, 1]);
@@ -75,7 +75,7 @@ describe("the turn card's gating", () => {
   test("while its attacks load the card keeps its place, and once loaded with none it goes", () => {
     const view = table();
     const participants = turnParticipants(view, new Map());
-    const base = { labels: new Map(), view, you: dmYou, participants, uses: participants.map(() => []), dismissed: new Set<string>(), failed: false };
+    const base = { labels: new Map(), view, you: dmYou, participants, uses: participants.map(() => []), dismissed: new Map<string, string>(), failed: false };
     assert.ok(combatAlerts({ ...base, attacks: [null], loading: true }).turn, "loading: it stays");
     assert.equal(combatAlerts({ ...base, attacks: [null], loading: false }).turn, null);
   });
@@ -83,7 +83,7 @@ describe("the turn card's gating", () => {
   test("a rolls table that failed keeps the card with its failure while its attacks cannot be known, uses loaded or not", () => {
     const view = table();
     const participants = turnParticipants(view, new Map());
-    const base = { labels: new Map(), view, you: dmYou, participants, dismissed: new Set<string>(), attacks: [null], ...cardLoad({ loading: false, failed: false }, { loading: false, failed: true }) };
+    const base = { labels: new Map(), view, you: dmYou, participants, dismissed: new Map<string, string>(), attacks: [null], ...cardLoad({ loading: false, failed: false }, { loading: false, failed: true }) };
     const card = combatAlerts({ ...base, uses: [[]] }).turn;
     assert.ok(card, "uses loaded with none: it stays");
     assert.deepEqual([card.failed, card.loading, card.blocks.length], [true, false, 1], "failed, for AttackRows' reload");
@@ -103,7 +103,7 @@ describe("the turn card's gating", () => {
   test("each line says its own part's wait or failure: the uses never read as failed for the rolls table's sake", () => {
     const view = table();
     const participants = turnParticipants(view, new Map());
-    const base = { labels: new Map(), view, you: dmYou, participants, dismissed: new Set<string>(), attacks: [null], uses: [null] };
+    const base = { labels: new Map(), view, you: dmYou, participants, dismissed: new Map<string, string>(), attacks: [null], uses: [null] };
     const lines = (uses: { loading: boolean; failed: boolean }, rolls: { loading: boolean; failed: boolean }, known = false) => {
       const card = combatAlerts({ ...base, ...cardLoad(uses, rolls) }).turn;
       assert.ok(card, "the card stays while its parts are unknown");
@@ -127,8 +127,8 @@ describe("the turn card's gating", () => {
   test("dismissed, it stays away for the turn as before", () => {
     const view = table();
     const participants = turnParticipants(view, new Map());
-    const first = combatAlerts({ labels: new Map(), view, you: dmYou, participants, uses: [[]], attacks: [1], loading: false, failed: false, dismissed: new Set() }).turn!;
-    assert.equal(combatAlerts({ labels: new Map(), view, you: dmYou, participants, uses: [[]], attacks: [1], loading: false, failed: false, dismissed: new Set([first.id]) }).turn, null);
+    const first = combatAlerts({ labels: new Map(), view, you: dmYou, participants, uses: [[]], attacks: [1], loading: false, failed: false, dismissed: new Map() }).turn!;
+    assert.equal(combatAlerts({ labels: new Map(), view, you: dmYou, participants, uses: [[]], attacks: [1], loading: false, failed: false, dismissed: new Map([[first.id, "turn"]]) }).turn, null);
   });
 });
 
@@ -137,7 +137,7 @@ describe("the turn card's results count from the turn's start", () => {
   const turnLine = (id: string, data: object): LogEntry => ({ id, at: "2026-11-06T20:00:00.000Z", kind: "event", data: { type: "turn", ...data } as never });
   const since = (view: RoomState) => {
     const participants = turnParticipants(view, new Map());
-    return combatAlerts({ labels: new Map(), view, you: dmYou, participants, uses: participants.map(() => []), attacks: participants.map(() => 1), loading: false, failed: false, dismissed: new Set() }).turn?.since;
+    return combatAlerts({ labels: new Map(), view, you: dmYou, participants, uses: participants.map(() => []), attacks: participants.map(() => 1), loading: false, failed: false, dismissed: new Map() }).turn?.since;
   };
 
   test("a healthy lurker has no turn record, so its turn's start names the turn", () => {
