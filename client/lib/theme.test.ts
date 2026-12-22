@@ -130,5 +130,8 @@ describe("the board's palette", () => {
     assert.equal(BOARD_SCOPE["--rvtt-focus"], "var(--rvtt-board-accent, #f7df00)");
     assert.equal(BOARD_SCOPE.colorScheme, "dark");
     assert.equal(ON_BOARD_STYLE["--rvtt-focus"], BOARD_SCOPE["--rvtt-focus"]);
+    // A control with an accent fill or edge rings in the text color, which on the board is the dark palette's, whatever the page's scheme.
+    assert.equal(BOARD_SCOPE["--rvtt-focus-edge"], PALETTES.dark.text);
+    assert.equal(ON_BOARD_STYLE["--rvtt-focus-edge"], PALETTES.dark.text);
   });
 });

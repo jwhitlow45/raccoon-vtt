@@ -241,6 +241,9 @@ export const boardTheme = { color: { ...PALETTES.dark, ...FIXED } } as const;
  */
 const BOARD_ACCENT = "var(--rvtt-board-accent, #f7df00)";
 
+/** The ring of a control with an accent fill or edge on the board (components/looks.ts FOCUS_ON_ACCENT): the dark palette's text, which reads on the halo. */
+const FOCUS_EDGE_ON_BOARD = PALETTES.dark.text;
+
 /**
  * Spread on a DOM element's style, it makes the element and everything
  * under it read the dark palette and the dark accent, whatever the device's
@@ -259,6 +262,7 @@ export const BOARD_SCOPE: Readonly<Record<string, string>> = {
   "--rvtt-accent-tint": "var(--rvtt-board-accent-tint, rgba(247, 223, 0, 0.14))",
   "--rvtt-selection": "var(--rvtt-board-selection, rgba(247, 223, 0, 0.4))",
   "--rvtt-focus": BOARD_ACCENT,
+  "--rvtt-focus-edge": FOCUS_EDGE_ON_BOARD,
   colorScheme: "dark",
 };
 
@@ -272,7 +276,7 @@ export const BOARD_SCOPE: Readonly<Record<string, string>> = {
  * `ON_BOARD_STYLE` in its style.
  */
 export const ON_BOARD = { "data-rvtt-on-board": "" } as const;
-export const ON_BOARD_STYLE: Readonly<Record<string, string>> = { "--rvtt-focus": BOARD_ACCENT };
+export const ON_BOARD_STYLE: Readonly<Record<string, string>> = { "--rvtt-focus": BOARD_ACCENT, "--rvtt-focus-edge": FOCUS_EDGE_ON_BOARD };
 
 /**
  * The iPhone home-screen app's black strip under its white status bar text

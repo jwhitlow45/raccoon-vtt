@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
+import { ACCENT_EDGE_STYLE } from "../components/looks.ts";
 import { accentFor, contrast, mix } from "../lib/accent.ts";
 import { MARK_RING } from "../lib/memberColor.ts";
 import { BOARD_SCOPE, boardTheme, MEMBER_COLORS, ON_BOARD, ON_BOARD_STYLE, PALETTES, SCHEMES, theme } from "../lib/theme.ts";
@@ -62,9 +63,23 @@ describe("a floating toolbar button", () => {
   test("takes the two-tone ring of chrome on the board, a band's button does not", () => {
     assert.deepEqual(toolOnBoard(true), { attrs: ON_BOARD, style: ON_BOARD_STYLE });
     assert.deepEqual(toolOnBoard(false), { attrs: {}, style: {} });
-    assert.match(room, /const onBoard = toolOnBoard\(props\.floating === true\);/);
+    assert.match(room, /const onBoard = toolOnBoard\(props\.floating === true, chosen\);/);
     assert.match(room, /type="button"\n\s*\{\.\.\.onBoard\.attrs\}/);
     assert.match(room, /\.\.\.sizeStyle\(props\.size\),\n\s*\.\.\.onBoard\.style,/, "after the size, so nothing later drops the ring's accent");
+  });
+});
+
+describe("the chosen tool's ring", () => {
+  test("rings in the text color with the edge's second pixel, floating or on a band, and the board's accent ring does not win over it", () => {
+    for (const floating of [true, false]) {
+      const style = toolOnBoard(floating, true).style;
+      for (const [name, value] of Object.entries(ACCENT_EDGE_STYLE)) assert.equal(style[name], value, `${floating ? "floating" : "band"} ${name}`);
+      assert.equal(style["--rvtt-focus"], `var(--rvtt-focus-edge, ${theme.color.text})`);
+    }
+    assert.equal(toolOnBoard(true, true).style["--rvtt-focus-edge"], boardTheme.color.text, "cream on the board, where the page's own text may be dark");
+    assert.equal(toolOnBoard(false, true).style["--rvtt-focus-edge"], undefined, "a band's chosen tool takes the page's text color");
+    assert.equal(toolOnBoard(true, false).style["--rvtt-edge"], undefined, "an unchosen tool has no edge");
+    assert.equal(toolOnBoard(true, false).style["--rvtt-focus"], ON_BOARD_STYLE["--rvtt-focus"], "and keeps the accent ring");
   });
 });
 

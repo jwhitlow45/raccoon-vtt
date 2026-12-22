@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { ACCENT_EDGE_STYLE } from "../components/looks.ts";
 import { MARK_RING } from "../lib/memberColor.ts";
 import { BOARD_SCOPE, boardTheme, ON_BOARD, ON_BOARD_STYLE, theme } from "../lib/theme.ts";
 
@@ -26,12 +27,16 @@ export function toolGround(chosen: boolean, floating: boolean): string {
 }
 
 /**
- * What a floating toolbar button adds: the two-tone ring of chrome on the
- * board (`ON_BOARD`), since a zoomed or panned map can put white art under
- * its ring. A button on a phone's or tablet's band rings on the band.
+ * What a toolbar button adds. Floating, it takes the two-tone ring of
+ * chrome on the board (`ON_BOARD`), since a zoomed or panned map can put
+ * white art under its ring. A button on a phone's or tablet's band rings on
+ * the band. The chosen tool, either way, has an accent edge, so it rings in
+ * the text color and draws the edge's second pixel (looks.ts), which comes
+ * after the board's accent ring so it wins.
  */
-export function toolOnBoard(floating: boolean): { attrs: Record<string, string>; style: Record<string, string> } {
-  return floating ? { attrs: ON_BOARD, style: ON_BOARD_STYLE } : { attrs: {}, style: {} };
+export function toolOnBoard(floating: boolean, chosen = false): { attrs: Record<string, string>; style: Record<string, string> } {
+  const base = floating ? ON_BOARD_STYLE : {};
+  return { attrs: floating ? ON_BOARD : {}, style: chosen ? { ...base, ...ACCENT_EDGE_STYLE } : { ...base } };
 }
 
 /**

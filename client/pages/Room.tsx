@@ -3085,7 +3085,7 @@ function ToolButton(props: {
   const name = withKey(props.label, props.keys ?? null);
   const tooltip = useTooltip(name, { describes: addsWords(name, props.label) });
   const chosen = props.active || popup?.open === true;
-  const onBoard = toolOnBoard(props.floating === true);
+  const onBoard = toolOnBoard(props.floating === true, chosen);
   return (
     <>
       <button
