@@ -331,16 +331,35 @@ function EffectDetail(props: {
   const info = infoOf(key);
   const options = useMemo(() => anchorOptions(view, props.self, props.selfLabel, labels), [view, props.self, props.selfLabel]);
 
-  const [level, setLevel] = useState(existing?.level ?? 1);
+  /**
+   * The fields this user changed. `existing` is the live effect, so another device's change reaches it while this form is
+   * open: a field left alone follows it, and one the user changed stays, so Save never sends a stale value over the other
+   * device's edit nor drops the user's own.
+   */
+  const touched = useRef(new Set<string>());
+  const touch = <T,>(field: string, set: (value: T) => void) => (value: T) => {
+    touched.current.add(field);
+    set(value);
+  };
+  const [level, setLevelRaw] = useState(existing?.level ?? 1);
   /** Any other effect's counter, or null for none. */
-  const [counter, setCounter] = useState<number | null>(key === "exhaustion" ? null : (existing?.level ?? null));
-  const [spell, setSpell] = useState(existing?.spell ?? "");
-  const [label, setLabel] = useState(existing?.label ?? "");
-  const [glyph, setGlyph] = useState(existing?.glyph ?? "");
-  const [color, setColor] = useState(existing?.color ?? CUSTOM_COLORS[0]!);
-  const [hidden, setHidden] = useState(existing?.hiddenFromPlayers ?? false);
-  const [triggerShown, setTriggerShown] = useState(existing?.triggerShown ?? false);
-  const [saveForm, setSaveForm] = useState(() => saveEndsForm(existing?.save));
+  const [counter, setCounterRaw] = useState<number | null>(key === "exhaustion" ? null : (existing?.level ?? null));
+  const [spell, setSpellRaw] = useState(existing?.spell ?? "");
+  const [label, setLabelRaw] = useState(existing?.label ?? "");
+  const [glyph, setGlyphRaw] = useState(existing?.glyph ?? "");
+  const [color, setColorRaw] = useState(existing?.color ?? CUSTOM_COLORS[0]!);
+  const [hidden, setHiddenRaw] = useState(existing?.hiddenFromPlayers ?? false);
+  const [triggerShown, setTriggerShownRaw] = useState(existing?.triggerShown ?? false);
+  const [saveForm, setSaveFormRaw] = useState(() => saveEndsForm(existing?.save));
+  const setLevel = touch("level", setLevelRaw);
+  const setCounter = touch("counter", setCounterRaw);
+  const setSpell = touch("spell", setSpellRaw);
+  const setLabel = touch("label", setLabelRaw);
+  const setGlyph = touch("glyph", setGlyphRaw);
+  const setColor = touch("color", setColorRaw);
+  const setHidden = touch("hidden", setHiddenRaw);
+  const setTriggerShown = touch("triggerShown", setTriggerShownRaw);
+  const setSaveForm = touch("saveForm", setSaveFormRaw);
   // A Ready action holds until the start of the creature's own next turn (SRD 5.2.1, "Ready").
   const [form, setForm] = useState<DurationForm>(() =>
     key === "readied" && !existing ? { ...emptyForm(view, options), mode: "turnStart", anchorKey: SELF_KEY } : openingForm(existing, view, options),
@@ -348,12 +367,44 @@ function EffectDetail(props: {
   /** An existing duration is only re-resolved once Duration leaves Keep current duration, because resolving restarts its count. */
   const [edited, setEdited] = useState(!existing);
   const durationTouched = edited && form.mode !== "keep";
+  const latest = useRef({ view, options });
+  latest.current = { view, options };
+  const synced = useRef(existing);
+  useEffect(() => {
+    if (!existing || synced.current === existing) return;
+    synced.current = existing;
+    const own = touched.current;
+    if (!own.has("level")) setLevelRaw(existing.level ?? 1);
+    if (!own.has("counter")) setCounterRaw(key === "exhaustion" ? null : (existing.level ?? null));
+    if (!own.has("spell")) setSpellRaw(existing.spell ?? "");
+    if (!own.has("label")) setLabelRaw(existing.label ?? "");
+    if (!own.has("glyph")) setGlyphRaw(existing.glyph ?? "");
+    if (!own.has("color")) setColorRaw(existing.color ?? CUSTOM_COLORS[0]!);
+    if (!own.has("hidden")) setHiddenRaw(existing.hiddenFromPlayers ?? false);
+    if (!own.has("triggerShown")) setTriggerShownRaw(existing.triggerShown ?? false);
+    if (!own.has("saveForm")) setSaveFormRaw(saveEndsForm(existing.save));
+    // An untouched Duration follows too: another device may have added or cleared the count, and Keep current duration only exists while one is there.
+    if (!edited) setForm(openingForm(existing, latest.current.view, latest.current.options));
+  }, [existing, edited, key]);
   const [rulesOpen, setRulesOpen] = useState(!canEdit);
   const [error, setError] = useState<string | null>(null);
   /** Under Other length of time's fields, so a screen reader reads it with them. */
   const [spanError, setSpanError] = useState<string | null>(null);
   // Only its button sends the effect, so a sheet's swipe springs back once anything in the form changed (docs/design/design-v1-sheet-swipe.md 4.5).
-  useUnsavedSince({ level, counter, spell, label, glyph, color, hidden, triggerShown, form, saveForm });
+  // Only what the user changed counts, so another device's change to an untouched field never reads as unsaved input.
+  const mine = (field: string, value: unknown) => (touched.current.has(field) ? value : null);
+  useUnsavedSince({
+    level: mine("level", level),
+    counter: mine("counter", counter),
+    spell: mine("spell", spell),
+    label: mine("label", label),
+    glyph: mine("glyph", glyph),
+    color: mine("color", color),
+    hidden: mine("hidden", hidden),
+    triggerShown: mine("triggerShown", triggerShown),
+    form: edited ? form : null,
+    saveForm: mine("saveForm", saveForm),
+  });
 
   const shownLevel = key === "exhaustion" ? level : (counter ?? undefined);
   const chip = effectChip({ key, label: label || undefined, glyph: glyph || undefined, color, level: shownLevel, spell: spell || undefined });

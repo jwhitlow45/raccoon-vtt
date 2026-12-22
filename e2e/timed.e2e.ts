@@ -487,4 +487,37 @@ describe("time spans on effects", () => {
     await ops.send({ t: "actor.effect.remove", target: { characterId: run.bree }, effectId: found()!.id });
     await waitFor("Frightened off Bree", () => (found() ? null : true));
   });
+
+  test("fe1-cond-2. an open effect's untouched fields follow another device's change and the user's own edits stay", async () => {
+    const bree = { characterId: run.bree };
+    const id = uuidv7();
+    const find = (): Effect | undefined => effectsOf(dmSocket, run.bree).find((e) => e.id === id);
+    await ops.send({ t: "actor.effect.add", target: bree, effect: { id, key: "concentrating", spell: "Bless" } });
+    await waitFor("Concentrating on Bree", () => (find() ? true : null));
+    const panel = await openCard(dm, run.bree);
+    const section = conditions(panel);
+    await section.locator(`[data-effect-row="${id}"]`).click();
+    const spell = section.getByLabel("Spell", { exact: true });
+    const duration = section.getByRole("combobox", { name: "Duration", exact: true });
+    assert.equal(await spell.inputValue(), "Bless");
+    assert.equal(await duration.inputValue(), "none");
+
+    // Untouched fields follow, and the duration a device added shows as the one to keep, not as No duration with a keep hint.
+    await ops.send({ t: "actor.effect.update", target: bree, effectId: id, patch: { spell: "Web", duration: { mode: "span", seconds: HOUR } } });
+    await waitFor("the spell in the open form", async () => ((await spell.inputValue()) === "Web" ? true : null));
+    await waitFor("Keep current duration in the open form", async () => ((await duration.inputValue()) === "keep" ? true : null));
+
+    // A field the user changed stays, while the duration, left alone, follows the next change.
+    await spell.fill("Haste");
+    await ops.send({ t: "actor.effect.update", target: bree, effectId: id, patch: { spell: "Fly", duration: { mode: "rounds", rounds: 3, of: bree } } });
+    await waitFor("the rounds in the effect", () => (find()?.duration?.remaining === 3 ? true : null));
+    await section.getByText("Leave as is to keep the current count.", { exact: true }).waitFor();
+    assert.equal(await spell.inputValue(), "Haste", "the user's edit stays");
+    await section.getByRole("button", { name: "Save", exact: true }).click();
+    await section.getByRole("button", { name: "Back", exact: true }).waitFor({ state: "detached" });
+    await waitFor("the saved spell", () => (find()?.spell === "Haste" ? true : null));
+    assert.equal(find()?.duration?.remaining, 3, "Save leaves the newest count");
+    await ops.send({ t: "actor.effect.remove", target: bree, effectId: id });
+    await waitFor("Concentrating off Bree", () => (find() ? null : true));
+  });
 });
