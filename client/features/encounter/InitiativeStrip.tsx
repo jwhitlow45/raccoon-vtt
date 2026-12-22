@@ -69,6 +69,8 @@ import { DeathSaveCard, deathSaveAlertId } from "../combat/DeathSaveCard.tsx";
 import { RegenerationCard, regenerationAlertId, regenerationText } from "../combat/RegenerationCard.tsx";
 import { useDismissed } from "../combat/state.ts";
 import { TURN_MARK } from "../combat/dismissals.ts";
+import { handFocusTo } from "../../lib/handFocus.ts";
+import { revealAndFocus } from "../../lib/reveal.ts";
 import { TurnCard, turnTitle } from "../combat/TurnCard.tsx";
 import { rechargeWords } from "../combat/logic.ts";
 import { SaveEndsCard, saveAlertId, usePendingSaves } from "./SaveEndsCard.tsx";
@@ -959,7 +961,11 @@ function FightAlerts() {
   }, [overlay, closeOverlay]);
   // Measured again once closed, the cards stand in the column for a moment before the row returns, so focus waits for it.
   const mapFocus = useScoped(mapFocusSlot);
-  const dismissCard = (id: string, mark: string) => local.dismiss(id, mark);
+  // Dismiss and Done take their card away, so a keyboard's focus moves on rather than falling to the page.
+  const dismissCard = (id: string, mark: string) => {
+    handOnFromCard(cardsRef.current, () => focusMap(mapFocus));
+    local.dismiss(id, mark);
+  };
   useLayoutEffect(() => {
     // Once the alerts are gone, and the page behind them is no longer inert.
     if (focusPanelNext.current !== null && !overlay) {
@@ -1410,10 +1416,37 @@ export function columnMeasure(a: {
 /** The cards the column holds on one render, and where its top stands. */
 export type HeldTop = { key: string; top: number | null } | null;
 
-/** Closes the alerts overlay on an Escape no popover has used, and keeps the room's own Escape listener from also seeing it. */
+/**
+ * Where focus goes once a card's Dismiss or Done took the card away
+ * (designs/fe focus 1.8, D-261222-082): the next card the column still
+ * draws, else the column's first, else `fallback`, the map. Only a pressed
+ * control that held focus hands it on (lib/handFocus.ts).
+ */
+export function handOnFromCard(column: HTMLElement | null, fallback: () => void): void {
+  const pressed = document.activeElement;
+  const card = pressed instanceof HTMLElement ? pressed.closest<HTMLElement>("[data-alert]") : null;
+  if (!column || !card || !column.contains(card)) return;
+  const later = [...column.querySelectorAll<HTMLElement>("[data-alert]")].filter((el) => !el.contains(card) && !card.contains(el) && (card.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0);
+  handFocusTo(() => ({
+    focus: () => {
+      const next = later.map(cardFocusTarget).find(drawn);
+      if (next) revealAndFocus(next);
+      else if (!focusAlert(column, null)) fallback();
+    },
+  }));
+}
+
+/** A card itself where it takes focus from script, else its first control. */
+function cardFocusTarget(el: HTMLElement): HTMLElement | null {
+  if (!el.isConnected) return null;
+  if (el.hasAttribute("tabindex")) return el;
+  return el.querySelector<HTMLElement>("button:not([disabled]), [tabindex], input, select, textarea, a[href]");
+}
+
+/** Closes the alerts overlay on an Escape no popover has used, and keeps the room's own Escape listener from also seeing it. An input method's Escape only ends its composing. */
 export function overlayEscape(close: () => void): (e: KeyboardEvent) => void {
   return (e) => {
-    if (e.key !== "Escape" || e.defaultPrevented) return;
+    if (e.key !== "Escape" || e.defaultPrevented || e.isComposing) return;
     e.stopPropagation();
     close();
   };
