@@ -21,6 +21,7 @@ import { useRoomScope } from "../../state/scope.ts";
 import { useRoomActions, useRoomUi, useRoomView } from "../../state/view.ts";
 import { requestPan } from "../encounter/pan.ts";
 import { CONFIRM_MS, paneEscape, panePlacement, sheetPanAnchor, SHEET_BELOW_PX, tapDelete } from "../builder/labelEdit.ts";
+import { useReturnOnClose } from "../../lib/opener.ts";
 import { labelPaneFrame, PANE_HEIGHT_UNMEASURED } from "../builder/labelPaneFrame.ts";
 import { PaneFooter } from "../builder/PaneFooter.tsx";
 import { accessText, groupPages } from "../journal/draft.ts";
@@ -45,6 +46,8 @@ const EMPTY_MEMBERS: Record<string, Member> = {};
 export default function PinPane(props: { pin: Pin; camera: Camera; viewport: Size; insets: Insets; shown?: PinView; onClose(): void }) {
   const { pin } = props;
   const paneRef = useRef<HTMLDivElement>(null);
+  // Closed with focus inside or fallen to the page, focus goes back to what opened the pane, else the map (lib/opener.ts).
+  useReturnOnClose(paneRef);
   // Escape and Android Back close the way × does, through the editor's own close, which knows whether Done is still pending and says so (W5-ASTRA-07).
   const dismissRef = useRef(props.onClose);
   useBackClose(true, () => dismissRef.current());

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState, type RefObject } from "react";
+import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 
 /**
  * The opener of a layer (a sheet, a dialog, the token window, a map pane):
@@ -12,9 +12,10 @@ import { useLayoutEffect, useState, type RefObject } from "react";
  * controls with that same tag and name. `top` is how far `body` was
  * scrolled when it was pressed, read then, since by the time a subpage
  * mounts in the same scrolling body the browser has already cut the offset
- * down to the subpage's height.
+ * down to the subpage's height. `home` is the nearest `data-focus-home`
+ * around it then, for when it is gone (contract 1.2 step 5).
  */
-export type Opener = { el: HTMLElement; id: string | null; tag: string; name: string; index: number; top: number };
+export type Opener = { el: HTMLElement; id: string | null; tag: string; name: string; index: number; top: number; home: Element | null };
 
 /** What a press counts as: the control it hit, never the card or the map around it. */
 export const OPENER_CONTROL = 'button, a[href], [role="button"], [role="tab"], [role="menuitem"]';
@@ -40,7 +41,8 @@ export function openerOf(body: HTMLElement, el: HTMLElement): Opener {
   const marked = el.closest(MARKS);
   const tag = el.tagName.toLowerCase();
   const name = nameOf(el);
-  return { el, id: marked && body.contains(marked) ? markOf(marked) : null, tag, name, index: sameNamed(body, tag, name).indexOf(el), top: body.scrollTop };
+  const home = el.closest("[data-focus-home]");
+  return { el, id: marked && body.contains(marked) ? markOf(marked) : null, tag, name, index: sameNamed(body, tag, name).indexOf(el), top: body.scrollTop, home };
 }
 
 /**
@@ -101,7 +103,7 @@ export type OpenerRecord = {
 export function createOpenerRecord(doc: RecordDoc, schedule: (run: () => void) => void): OpenerRecord {
   let pressed: Opener | null = null;
   let focused: Opener | null = null;
-  const describe = (el: HTMLElement): Opener => (doc.body ? openerOf(doc.body, el) : { el, id: null, tag: el.tagName.toLowerCase(), name: nameOf(el), index: -1, top: 0 });
+  const describe = (el: HTMLElement): Opener => (doc.body ? openerOf(doc.body, el) : { el, id: null, tag: el.tagName.toLowerCase(), name: nameOf(el), index: -1, top: 0, home: null });
   const onFocusIn = (e: Event) => {
     pressed = null;
     const target = e.target as HTMLElement | null;
@@ -134,7 +136,8 @@ let pageRecord: OpenerRecord | null = null;
 
 /** The opener for a layer opening now, from the page's one record, which starts with the first read. */
 export function openerNow(): Opener | null {
-  if (typeof document === "undefined") return null;
+  // No page to listen on: a server render, or a unit test's stand-in document.
+  if (typeof document === "undefined" || typeof document.addEventListener !== "function") return null;
   pageRecord ??= createOpenerRecord(document as unknown as RecordDoc, (run) => setTimeout(run, 0));
   return pageRecord.read();
 }
@@ -144,15 +147,17 @@ export function useOpenerRecord(): void {
   useLayoutEffect(() => void openerNow(), []);
 }
 
-/** Each open layer's opener, by the layer's root, for the chain below. */
-const layerOpeners = new WeakMap<Element, Opener>();
+/**
+ * Each layer's opener, by the layer's root, for the chain below: null for
+ * a layer opened with nothing focused or pressed, such as by Ctrl+K. Kept
+ * past the layer's close, since the chain is followed once the layer that
+ * outlived it closes, and a WeakMap lets a layer gone from the page go.
+ */
+const layerOpeners = new WeakMap<Element, Opener | null>();
 
-/** Keeps `layer`'s opener while it is open, for a layer opened from inside it that outlives it. Returns the function that forgets it. */
-export function rememberLayerOpener(layer: Element, opener: Opener | null): () => void {
-  if (opener) layerOpeners.set(layer, opener);
-  return () => {
-    if (layerOpeners.get(layer) === opener) layerOpeners.delete(layer);
-  };
+/** Keeps `layer`'s opener, for a layer opened from inside it that outlives it. */
+export function rememberLayerOpener(layer: Element, opener: Opener | null): void {
+  layerOpeners.set(layer, opener);
 }
 
 type Node0 = { isConnected: boolean; parentElement: Node0 | null };
@@ -164,20 +169,17 @@ type Node0 = { isConnected: boolean; parentElement: Node0 | null };
  * opener, the search button. An opener that is gone from a layer that
  * stays is kept, for findOpener to find it again by its description.
  */
-export function openerChain<T extends Opener>(opener: T | null, openers: { get(layer: unknown): T | undefined } = layerOpeners as never): T | null {
+export function openerChain<T extends Opener>(opener: T | null, openers: { has(layer: never): boolean; get(layer: never): T | null | undefined } = layerOpeners as never): T | null {
   const seen = new Set<T>();
   let at = opener;
   while (at && !seen.has(at)) {
     seen.add(at);
     if (at.el.isConnected) return at;
     let layer: Node0 | null = at.el as unknown as Node0;
-    let from: T | undefined;
-    for (; layer; layer = layer.parentElement) {
-      from = openers.get(layer);
-      if (from) break;
-    }
-    if (!layer || !from || layer.isConnected) return at;
-    at = from;
+    while (layer && !openers.has(layer as never)) layer = layer.parentElement;
+    if (!layer || layer.isConnected) return at;
+    // A closed layer that had no opener, a search opened by Ctrl+K, leaves none: a namesake of its field is no opener.
+    at = openers.get(layer as never) ?? null;
   }
   return at;
 }
@@ -239,13 +241,14 @@ export function pageHome(from: Element | null = null): HTMLElement | null {
  * opener, followed back and found again, else the home the opener sat in,
  * else the page home. `scope` is where to look for the opener again.
  */
-export function returnTarget(opener: Opener | null, home: Element | null, scope: HTMLElement | null = document.body): HTMLElement | null {
+export function returnTarget(opener: Opener | null, scope: HTMLElement | null = document.body): HTMLElement | null {
   const chained = openerChain(opener);
   const found = findOpener(scope, chained);
   if (canFocus(found)) return found;
-  const fromHome = home?.isConnected ? (homeOf(home) ?? null) : null;
+  const home = chained?.home;
+  const fromHome = home?.isConnected ? homeOf(home) : null;
   if (canFocus(fromHome)) return fromHome;
-  return pageHome(chained?.el ?? null);
+  return pageHome(chained?.el.isConnected ? chained.el : null);
 }
 
 /** Focuses `el` where it is, without scrolling the page under it. Returns whether focus landed. */
@@ -264,33 +267,44 @@ function lost(): boolean {
  * Return on close for a layer that unmounts as it closes, the token window
  * and the map panes (contract 1.2, D-261222-092). The opener is read as
  * the layer is first drawn, before a field inside takes focus. When the
- * layer unmounts with focus inside it, or focus falls to the page in that
- * commit, focus goes to the opener, found again, else its home, else the
- * page home, once the commit is done, so a target that the same commit
- * draws can take it. Every way of closing gets this, a Close button, Escape
+ * layer unmounts with focus inside it or on the page, focus goes to the
+ * opener, found again, else its home, else the page home, once the commit
+ * is done, so a target that the same commit draws can take it. Every way of closing gets this, a Close button, Escape
  * and a selection let go of on the map alike.
  *
- * `active` false stands the hook aside while the layer stays mounted but
- * hidden, and turning it true reads a new opener.
+ * - `active` false, or `given` false, stands the hook aside while the
+ *   layer draws nothing, and turning it true reads a new opener.
+ * - `successor` names a layer that takes this one's place in the same
+ *   commit, such as the token window of the next token selected, which
+ *   then takes focus in place of the opener.
  */
-export function useReturnOnClose(root: RefObject<HTMLElement | null>, active = true): void {
+export function useReturnOnClose(root: RefObject<HTMLElement | null>, given: boolean | { active?: boolean; successor?: () => HTMLElement | null } = {}): void {
+  const options = typeof given === "boolean" ? { active: given } : given;
+  const active = options.active ?? true;
+  const successor = useRef(options.successor);
+  successor.current = options.successor;
   const [first] = useState(() => (active ? openerNow() : null));
+  const firstUsed = useRef(false);
   useLayoutEffect(() => {
-    if (!active) return;
     const el = root.current;
-    const opener = first && el?.contains(first.el) !== true ? first : openerNow();
-    const own = opener && el?.contains(opener.el) ? null : opener;
-    const home = own?.el.closest("[data-focus-home]") ?? null;
-    const forget = el ? rememberLayerOpener(el, own) : () => {};
+    if (!active || !el) return;
+    // The first render's reading counts once: a layer shown again later has a new opener.
+    const early = firstUsed.current ? null : first;
+    firstUsed.current = true;
+    const opener = early && !el.contains(early.el) ? early : openerNow();
+    const own = opener && el.contains(opener.el) ? null : opener;
+    rememberLayerOpener(el, own);
     return () => {
-      const was = root.current ?? el;
-      const inside = was?.contains(document.activeElement) ?? false;
-      forget();
-      if (!inside && !lost()) return;
+      // Focus elsewhere, on a control the viewer chose, stays there. Focus on the page, which a tap on the map leaves, never does (contract 1.2).
+      if (!el.contains(document.activeElement) && !lost()) return;
       queueMicrotask(() => {
+        // Still on the page: React's development double mount, not a close.
+        if (el.isConnected) return;
         // Something else took focus in the same commit, such as a sheet the close opened.
-        if (!lost() && !(was?.contains(document.activeElement) ?? false)) return;
-        focusThere(returnTarget(own, home));
+        if (!lost()) return;
+        const next = successor.current?.();
+        if (canFocus(next) && focusThere(next)) return;
+        focusThere(returnTarget(own));
       });
     };
   }, [root, active, first]);

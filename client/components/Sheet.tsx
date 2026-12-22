@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type Ref, type RefObject } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type Ref, type RefObject } from "react";
 import { chromeZoom, smallUi } from "../features/device/layout.ts";
 import { useUiScale } from "../features/device/settings.ts";
 import { subpageBack, subpageKey, usePanelScroll, useSubpageFocus, type PanelHeader } from "../features/panels.ts";
@@ -133,6 +133,8 @@ export function Sheet(props: {
   const keyboard = sheetKeyboard(view, zoom);
   const ownTitleRef = useRef<HTMLHeadingElement>(null);
   const titleRef = props.titleRef ?? ownTitleRef;
+  // The sheet's home, where Escape from a field in it lands (lib/opener.ts homeOf): its title, a subpage's included.
+  const titleId = useId();
   const bodyRef = useRef<HTMLDivElement>(null);
   const sectionRef = useRef<HTMLElement>(null);
   const pageRef = useRef<HTMLDivElement>(null);
@@ -269,7 +271,7 @@ export function Sheet(props: {
         ...shape,
       }}
     >
-      <section ref={sectionRef} aria-label={props.title} style={{ position: "relative", flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
+      <section ref={sectionRef} aria-label={props.title} data-focus-home={titleId} style={{ position: "relative", flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
         <SheetHeader
           title={subpage?.title ?? props.title}
           back={back}
@@ -282,6 +284,7 @@ export function Sheet(props: {
           backRef={props.backRef}
           closeRef={props.closeRef}
           titleRef={titleRef}
+          titleId={titleId}
           grab={mode === "bottom"}
           fullScreen={mode === "bottom" && onExpand ? { pressed: filled, onPress: () => swipe.expand(!filled) } : undefined}
           controls={swipe.controls}

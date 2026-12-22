@@ -23,6 +23,7 @@ import { stopNoteSlot } from "./store.ts";
 import { escapeClosesNote } from "./noteEscape.ts";
 import { runTeleport } from "./teleport.ts";
 import { roomLetGo } from "../../lib/escape.ts";
+import { useReturnOnClose } from "../../lib/opener.ts";
 
 const NO_CHUNKS: Readonly<Record<string, BuildChunk>> = {};
 const NO_FOG: Readonly<Record<string, FogTile>> = {};
@@ -128,6 +129,8 @@ export function StopNoteHost(props: { scene: Scene; chrome: ChromeCamera; viewpo
   }, [shown]);
   // At the camera the canvas last drew, subscribed only while the note shows (docs/design/design-v1-relief-pan.md 6.3).
   const at = useChromeCamera(props.chrome, shown);
+  // Closed with focus inside or fallen to the page, focus goes back to what opened the note, else the map (lib/opener.ts).
+  useReturnOnClose(ref, { active: shown && note !== null && token !== undefined && at !== null });
 
   if (!shown || !note || !token || !at) return null;
 

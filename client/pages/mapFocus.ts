@@ -6,7 +6,8 @@ import { scopeSlot } from "../state/scope.ts";
  * focus goes away and nothing near it is left to take it, such as the
  * DM's last roll card closing (features/rolls/DmDesk.tsx). Focus that fell
  * to the page left a screen reader nowhere and sent the next Tab back to
- * the page's start. On the map, the next Tab goes on to the top bar.
+ * the page's start. On the map, the next Tab goes on to the tool options
+ * and the toolbar beside it.
  *
  * Per Room page (state/scope.ts), since "view as a player" draws a second
  * map of its own.

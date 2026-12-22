@@ -38,8 +38,8 @@ function ref(el: ReturnType<typeof fakeElement> | null) {
 describe("where focus goes when a sheet closes", () => {
   test("nothing registered leaves focus to the room", () => {
     const r = new SheetFocusRegistry();
-    assert.equal(sheetReturnTarget(r), null);
-    assert.equal(returnFocusAfterSheet(r), false);
+    assert.equal(sheetReturnTarget(r, true), null);
+    assert.equal(returnFocusAfterSheet(r, true), false);
   });
 
   test("a roll card the sheet was hiding outranks the token bar, whatever registered first", () => {
@@ -48,14 +48,14 @@ describe("where focus goes when a sheet closes", () => {
     const bar = fakeElement("bar");
     const offBar = registerSheetReturnFocus(r, ref(bar), RETURN_RANK.tokenBar);
     const offCard = registerSheetReturnFocus(r, ref(card), RETURN_RANK.rollCard);
-    assert.equal(sheetReturnTarget(r), card as unknown as HTMLElement);
-    assert.equal(returnFocusAfterSheet(r), true);
+    assert.equal(sheetReturnTarget(r, true), card as unknown as HTMLElement);
+    assert.equal(returnFocusAfterSheet(r, true), true);
     assert.equal(card.focused, 1);
     assert.equal(bar.focused, 0);
     offCard();
-    assert.equal(sheetReturnTarget(r), bar as unknown as HTMLElement, "once the card goes, the bar is next");
+    assert.equal(sheetReturnTarget(r, true), bar as unknown as HTMLElement, "once the card goes, the bar is next");
     offBar();
-    assert.equal(sheetReturnTarget(r), null);
+    assert.equal(sheetReturnTarget(r, true), null);
   });
 
   test("an element that is not on the page, not yet rendered, not drawn or folded under hidden is passed over", () => {
@@ -68,8 +68,23 @@ describe("where focus goes when a sheet closes", () => {
     ];
     const bar = fakeElement("bar");
     off.push(registerSheetReturnFocus(r, ref(bar), RETURN_RANK.tokenBar));
-    assert.equal(sheetReturnTarget(r), bar as unknown as HTMLElement);
+    assert.equal(sheetReturnTarget(r, true), bar as unknown as HTMLElement);
     for (const f of off) f();
+  });
+
+  test("the token window counts only when the sheet folded it, and a folded roll card still does", () => {
+    const r = new SheetFocusRegistry();
+    const bar = fakeElement("bar");
+    const offBar = registerSheetReturnFocus(r, ref(bar), RETURN_RANK.tokenBar);
+    assert.equal(sheetReturnTarget(r, false), null, "a window beside the sheet, as at 200%, leaves focus to the opener");
+    assert.equal(returnFocusAfterSheet(r, false), false);
+    assert.equal(bar.focused, 0);
+    assert.equal(sheetReturnTarget(r, true), bar as unknown as HTMLElement);
+    const card = fakeElement("card");
+    const offCard = registerSheetReturnFocus(r, ref(card), RETURN_RANK.rollCard);
+    assert.equal(sheetReturnTarget(r, false), card as unknown as HTMLElement);
+    offCard();
+    offBar();
   });
 });
 
@@ -77,7 +92,7 @@ test("focus that does not land on the target reports false, so Room places focus
   const r = new SheetFocusRegistry();
   const stubborn = fakeElement("stubborn", { refuses: true });
   const off = registerSheetReturnFocus(r, ref(stubborn), RETURN_RANK.tokenBar);
-  assert.equal(returnFocusAfterSheet(r), false);
+  assert.equal(returnFocusAfterSheet(r, true), false);
   assert.equal(stubborn.focused, 1);
   off();
 });
@@ -146,10 +161,10 @@ describe("a DM's room and a player preview mounted together", () => {
     const preview = new RoomScope().get(sheetFocusSlot);
     const bar = fakeElement("the DM's bar");
     const off = registerSheetReturnFocus(dm, ref(bar), RETURN_RANK.tokenBar);
-    assert.equal(sheetReturnTarget(preview), null);
-    assert.equal(returnFocusAfterSheet(preview), false);
+    assert.equal(sheetReturnTarget(preview, true), null);
+    assert.equal(returnFocusAfterSheet(preview, true), false);
     assert.equal(bar.focused, 0);
-    assert.equal(sheetReturnTarget(dm), bar as unknown as HTMLElement);
+    assert.equal(sheetReturnTarget(dm, true), bar as unknown as HTMLElement);
     off();
   });
 });

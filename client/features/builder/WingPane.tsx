@@ -40,6 +40,7 @@ import { BUILD_ASKING } from "./ask.ts";
 import { bandLines, BRING_BACK, DROP_EDITS, EDIT_OVER_WALLS, editedLine, EDITS_DROPPED, EDITS_GONE, MONSTERS_LOADING, statusLine } from "../dungeon/words.ts";
 import { requestPan } from "../encounter/pan.ts";
 import { paneEscape } from "./labelEdit.ts";
+import { useReturnOnClose } from "../../lib/opener.ts";
 import { labelPaneFrame } from "./labelPaneFrame.ts";
 import { NO_WING, useBuilderStore, type WingPicks } from "./store.ts";
 import { ghostOf, ghostRooms, type WingGhost } from "./wingGhost.ts";
@@ -290,6 +291,8 @@ export default function WingPane(props: {
 }) {
   const { scene, picks } = props;
   const paneRef = useRef<HTMLDivElement>(null);
+  // Closed with focus inside or fallen to the page, focus goes back to what opened the pane, else the map (lib/opener.ts).
+  useReturnOnClose(paneRef);
   const firstRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const headRef = useRef<HTMLDivElement>(null);

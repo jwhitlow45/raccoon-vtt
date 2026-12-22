@@ -19,6 +19,7 @@ import { useRoomScope } from "../../state/scope.ts";
 import { useRoomActions } from "../../state/view.ts";
 import { requestPan } from "../encounter/pan.ts";
 import { CONFIRM_MS, commitDraft, paneEscape, panePlacement, paneSizes, SHEET_BELOW_PX, sheetPanAnchor, tapDelete, type LabelDraft } from "./labelEdit.ts";
+import { useReturnOnClose } from "../../lib/opener.ts";
 import { labelPaneFrame, labelScreenBox, PANE_HEIGHT_UNMEASURED, type LabelLook } from "./labelPaneFrame.ts";
 import { PaneFooter } from "./PaneFooter.tsx";
 import { useBuilderStore } from "./store.ts";
@@ -36,6 +37,8 @@ import { useBuilderStore } from "./store.ts";
 export default function LabelPane(props: { label: Label; camera: Camera; look?: LabelLook; viewport: Size; insets: Insets; onClose(): void }) {
   const { label, camera } = props;
   const paneRef = useRef<HTMLDivElement>(null);
+  // Closed with focus inside or fallen to the page, focus goes back to what opened the pane, else the map (lib/opener.ts).
+  useReturnOnClose(paneRef);
   const closeRef = useRef(props.onClose);
   closeRef.current = props.onClose;
   useBackClose(true, () => closeRef.current());

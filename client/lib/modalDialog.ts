@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { useUiScale } from "../features/device/settings.ts";
+import { focusThere, openerNow, openerOf, pageHome, rememberLayerOpener } from "./opener.ts";
 
 /**
  * A `<dialog>` opened with showModal(), for anything that declares itself
@@ -53,8 +54,8 @@ export function useModalDialog(
 ): void {
   const latest = useRef(options);
   latest.current = options;
-  // Read during the first render, before React commits the dialog: a field inside it with autoFocus takes focus in the commit (openingFocus).
-  const [beforeCommit] = useState(() => focusedElement());
+  // Read during the first render, before React commits the dialog: a field inside it with autoFocus takes focus in the commit (openingFocus). A press counts where it did not focus, as in Safari (lib/opener.ts).
+  const [beforeCommit] = useState(() => openerNow()?.el ?? focusedElement());
   const opening = useRef<OpeningFocus<HTMLElement> | null>(null);
   const deviceScale = useUiScale();
   const scale = options.zoom === false ? 1 : deviceScale;
@@ -62,8 +63,11 @@ export function useModalDialog(
   useLayoutEffect(() => {
     const el = dialog.current;
     if (!el) return;
-    opening.current = openingFocus(opening.current, focusedElement(), (node) => el.contains(node), beforeCommit);
+    const now = focusedElement();
+    opening.current = openingFocus(opening.current, now === document.body ? beforeCommit : now, (node) => el.contains(node), beforeCommit);
     const { opener, first } = opening.current;
+    // For a layer opened from inside this dialog that outlives it, such as the panel a search result lands on (lib/opener.ts openerChain).
+    rememberLayerOpener(el, opener && opener !== document.body && !el.contains(opener) ? openerOf(document.body, opener) : null);
     if (!el.open) el.showModal();
     (first ?? el).focus({ preventScroll: true });
     const onCancel = (e: Event) => {
@@ -84,7 +88,14 @@ export function useModalDialog(
       // Closed before focus moves: the control to focus is inert while the dialog is modal.
       if (el.open) el.close();
       const target = latest.current.returnFocus?.current ?? opener;
-      if (!target?.isConnected) return;
+      if (!target?.isConnected) {
+        // The opener is gone, or there was none: focus goes to the page home, never the body (contract 1.2), once the commit that closes the dialog is done.
+        queueMicrotask(() => {
+          const now = document.activeElement;
+          if (now === null || now === document.body) focusThere(pageHome());
+        });
+        return;
+      }
       target.focus({ preventScroll: true });
       /*
        * An opener disabled while its dialog is open, such as the file

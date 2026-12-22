@@ -24,6 +24,7 @@ import { playersAt } from "../scenes/floorWords.ts";
 import { trapScreenBox } from "../traps/paneBox.ts";
 import { boxCenter, zoneBox } from "../traps/rules.ts";
 import { paneEscape, panePlacement, sheetPanAnchor, SHEET_BELOW_PX } from "./labelEdit.ts";
+import { useReturnOnClose } from "../../lib/opener.ts";
 import { labelPaneFrame, PANE_HEIGHT_UNMEASURED } from "./labelPaneFrame.ts";
 import { HANDLE_PX, judgeChange, lineUpWords, otherSquaresLine, sameRect } from "./linkTap.ts";
 import { linkPaneSlot } from "./store.ts";
@@ -48,6 +49,8 @@ const KINDS = PANE_KINDS.map((value) => ({ value, label: KIND_NAMES[value] }));
 export default function LinkPane(props: { link: FloorLink; camera: Camera; viewport: Size; insets: Insets; onClose(): void }) {
   const { link, camera } = props;
   const paneRef = useRef<HTMLDivElement>(null);
+  // Closed with focus inside or fallen to the page, focus goes back to what opened the pane, else the map (lib/opener.ts).
+  useReturnOnClose(paneRef);
   const closeRef = useRef(props.onClose);
   closeRef.current = props.onClose;
   useBackClose(true, () => closeRef.current());

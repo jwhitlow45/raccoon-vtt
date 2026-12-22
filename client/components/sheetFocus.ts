@@ -71,10 +71,18 @@ function focusable(el: HTMLElement | null): el is HTMLElement {
   return el !== null && el.isConnected && el.getClientRects().length > 0 && el.closest("[hidden]") === null;
 }
 
-/** The element that should take focus now: the lowest rank whose element is on the page and drawn, and on a tie the one registered last. */
-export function sheetReturnTarget(registry: SheetFocusRegistry): HTMLElement | null {
+/**
+ * The element that should take focus now: the lowest rank whose element is
+ * on the page and drawn, and on a tie the one registered last. The token
+ * window counts only when `barFolded` says the sheet folded it, from Room's
+ * fold state in the render before the close (D-261222-071 r1): where the
+ * window showed beside the sheet all along, as at 200% or in landscape,
+ * focus goes back to what opened the sheet.
+ */
+export function sheetReturnTarget(registry: SheetFocusRegistry, barFolded: boolean): HTMLElement | null {
   let best: { el: HTMLElement; rank: number; order: number } | null = null;
   for (const entry of registry.returnEntries) {
+    if (entry.rank === RETURN_RANK.tokenBar && !barFolded) continue;
     const el = entry.ref.current;
     if (!focusable(el)) continue;
     if (!best || entry.rank < best.rank || (entry.rank === best.rank && entry.order > best.order)) best = { el, rank: entry.rank, order: entry.order };
@@ -90,9 +98,9 @@ export function sheetReturnTarget(registry: SheetFocusRegistry): HTMLElement | n
  * target was found or focus did not land on it, leaves Room to place focus
  * where it went before.
  */
-export function returnFocusAfterSheet(registry: SheetFocusRegistry): boolean {
+export function returnFocusAfterSheet(registry: SheetFocusRegistry, barFolded: boolean): boolean {
   // A roll card in the alerts column, which scrolls as a whole, may have scrolled out of sight.
-  return revealAndFocus(sheetReturnTarget(registry));
+  return revealAndFocus(sheetReturnTarget(registry, barFolded));
 }
 
 /**

@@ -127,6 +127,7 @@ import { DmLinkEntry } from "./DmLinkEntry.tsx";
 import { endedText } from "./endedText.ts";
 import { drawn, dockFits, dockSlot, DOCK_GAP, DOCK_PX, foldsUnderSheet, useSideSheetRoom } from "./fold.ts";
 import { mapFocusSlot, panelFocusSlot } from "./mapFocus.ts";
+import { focusThere, openerNow, returnTarget, useOpenerRecord, type Opener } from "../lib/opener.ts";
 import { firstSidePanel, readSidePanel, writeSidePanel } from "./sidePanel.ts";
 import { drawnWidth, panelCap } from "./panelWidth.ts";
 import { PanelEdge, resetPanelWidth } from "./PanelEdge.tsx";
@@ -340,6 +341,8 @@ function RoomPage() {
   useWakeLock();
   useNoPageZoom();
   useRoomTitle();
+  // Started with the room, so the first press that opens a layer is heard (lib/opener.ts).
+  useOpenerRecord();
   const accentVars = useAccentVars();
   const scope = useRoomScope();
 
@@ -429,7 +432,7 @@ function RoomPage() {
    */
   // A panel's request names it when it may be the bottom of two, whose name takes focus in place of the chosen tab (docs/design/design-v1-split-panel.md 9.2).
   // A route's landing (features/search/route.ts) waits for its panel's page and control, then lands after the panel's own focus placement.
-  const focusNext = useRef<{ kind: "panel"; id?: string } | { kind: "tile"; panelId: string } | { kind: "panels" } | { kind: "anchor"; request: RouteRequest } | null>(null);
+  const focusNext = useRef<{ kind: "panel"; id?: string } | { kind: "list" } | { kind: "tile"; panelId: string } | { kind: "panels" } | { kind: "anchor"; request: RouteRequest } | null>(null);
 
   // The action bar steps aside once the token's panel is open, and focus, which went with the bar's Details, goes to the panel.
   const openDetails = useCallback(
@@ -502,11 +505,17 @@ function RoomPage() {
     if (first !== null) ui.hideSidePanel(first);
   }, [wide, height, ui, store]);
   // Crossing 900 px, a phone's hidden sheet and the side panel hand over to each other (state/types.ts crossWide).
+  // Focus that was in the panel, or fell to the page as its sheet went, goes to the panel's new home: the chosen tab, or the sheet's title (D-261222-093).
   useLayoutEffect(() => {
     if (wasWide.current === wide) return;
     wasWide.current = wide;
+    const active = document.activeElement;
+    const inPanel = active === null || active === document.body || (sheetRef.current?.contains(active) ?? false) || (sidePanelRef.current?.contains(active) ?? false);
     ui.crossWide(wide);
-  }, [wide, ui]);
+    const local = store.getState().local;
+    const shows = wide ? !local.sidePanelHidden : local.panel !== null && !local.sheetHidden;
+    if (inPanel && shows && focusNext.current === null) focusNext.current = { kind: "panel" };
+  }, [wide, ui, store]);
   const panelsRef = useRef<HTMLButtonElement>(null);
   const sidePanelRef = useRef<HTMLElement>(null);
   const sidePanelId = useId();
@@ -597,13 +606,16 @@ function RoomPage() {
   }, [wide, picker, setPicker]);
   const pickerOpen = !wide && picker && !sheet;
   const closeSheets = useCallback(() => ui.closeSheets(), [ui]);
-  // A hidden sheet comes back in one tap, with focus on its title, in place of the list.
-  const togglePanels = () => {
+  // A hidden sheet comes back in one tap, with focus on its title, in place of the list. The list opened by a key starts at its title, so Tab goes on into it (D-261222-077).
+  const togglePanels = (e?: { detail: number }) => {
     if (mounted && !sheet) {
       focusNext.current = { kind: "panel" };
       ui.hideSheet(false);
     } else if (sheet || pickerOpen) closeSheets();
-    else setPicker(true);
+    else {
+      if (e?.detail === 0) focusNext.current = { kind: "list" };
+      setPicker(true);
+    }
   };
   // Android's Back closes the sheet before it leaves the room (lib/backClose.ts).
   const sheetOpen = sheet !== undefined || pickerOpen;
@@ -783,6 +795,7 @@ function RoomPage() {
   const showOptions = useCallback(() => tuckEvent(scope, tool.id, { kind: "show", tool: tool.id }), [scope, tool.id]);
   const [toolbarMenu, setToolbarMenu] = useState(false);
   const optionsId = useId();
+  const activeToolId = useId();
   const sideRoom = useSideSheetRoom();
   const folded = foldsUnderSheet({ width, height, sheetOpen, full, sideRoom });
   const docked = folded && (hasBar || summary !== null);
@@ -835,7 +848,20 @@ function RoomPage() {
       closeSheets();
     },
   };
-  useDockFocus({ folded, sheetOpen, store: dockStore, registry: scope.get(sheetFocusSlot), showing, showRef, summaryRef });
+  /*
+   * What opened the sheet, read in the render that first draws it, before
+   * the sheet takes focus (lib/opener.ts): Panels, a search result, a
+   * chip. One open counts from the first sheet to the last close, so a
+   * tile of the Panels list that becomes its panel leaves Panels as the
+   * opener.
+   */
+  const sheetOpener = useRef<Opener | null>(null);
+  const sheetSeen = useRef(false);
+  if (sheetOpen !== sheetSeen.current) {
+    sheetSeen.current = sheetOpen;
+    if (sheetOpen) sheetOpener.current = openerNow();
+  }
+  useDockFocus({ folded, sheetOpen, store: dockStore, registry: scope.get(sheetFocusSlot), showing, showRef, summaryRef, opener: sheetOpener });
 
   // ------------------------------------------------ the docked token bar (canvas/barDock.ts)
   // The bars as drawn, in the chrome's own pixels, so the token bar keeps to the part of the map they leave free.
@@ -1017,6 +1043,7 @@ function RoomPage() {
    * sheet opening may also move.
    */
   const sheetTitleRef = useRef<HTMLHeadingElement>(null);
+  const pickerTitleRef = useRef<HTMLHeadingElement>(null);
   const sideTabRef = useRef<HTMLButtonElement>(null);
   const belowNameRef = useRef<HTMLButtonElement>(null);
   /*
@@ -1097,6 +1124,7 @@ function RoomPage() {
     // A panel's name takes focus: the chosen tab for the top one, the bar's name for the bottom one (docs/design/design-v1-split-panel.md 9.2).
     if (ask.kind === "panel") (wide ? (ask.id !== undefined && ask.id === belowId && twoShown ? belowNameRef.current : sideTabRef.current) : sheetTitleRef.current)?.focus({ preventScroll: true });
     else if (ask.kind === "panels") panelsRef.current?.focus({ preventScroll: true });
+    else if (ask.kind === "list") pickerTitleRef.current?.focus({ preventScroll: true });
     else sheetRef.current?.querySelector<HTMLElement>(`[data-opener="${panelTile(ask.panelId)}"]`)?.focus();
   };
   useLayoutEffect(placeFocus);
@@ -1196,12 +1224,6 @@ function RoomPage() {
       <BarWidthProbe zoom={zoom} />
       {/* The map's chrome pads for the right safe area only where the map reaches that edge: not beside the side panel, which holds it (theme.safe.mapRight). */}
       <div style={{ position: "relative", flex: 1, minWidth: 0, background: MAP_GROUND, ["--rvtt-map-safe-right" as string]: sideShown ? "0px" : theme.safe.right }}>
-        {/* The room's one main landmark, around the map and its focus target, so a screen reader's landmark list reaches the map. Everything in it is positioned out of the flow, so it has no size and nothing moves. The top bar stays the banner, and stays between this and the tool options in the page's order, where Tab goes from the map to the bar first, so the options cannot join the main. They get a region of their own below. */}
-        <main>
-          <MapArea gate={gate} role={role} actionBar={actionBar} insets={insets} paneInsets={paneInsets} gateClear={gateClear} onSelect={select} onOpenDetails={openDetails} tokenPanelShown={tokenPanelShown} onHideBar={hideBar} />
-          {/* The map's focus target (mapFocus.ts): after the map, so its ring draws over it, and before the bars, so Tab from it goes on to them. Taps pass through it. Unlike other places focus lands, it keeps its ring under keys (data-rvtt-ring, globals.css), and after a pointer it draws neither ring nor halo, as the rest do (D-261102-538). */}
-          <div ref={mapFocusRef} tabIndex={-1} role="img" aria-label="Map" {...MAP_FOCUS_ATTRS} style={MAP_FOCUS_STYLE} />
-        </main>
         <TopBar
           ref={topBarRef}
           zoom={zoom}
@@ -1221,6 +1243,12 @@ function RoomPage() {
             ui.openPanel(TIME_PANEL, { pane: "top" });
           }}
         />
+        {/* The room's one main landmark, around the map and its focus target, so a screen reader's landmark list reaches the map. Everything in it is positioned out of the flow, so it has no size and nothing moves. It follows the top bar, the banner, in the page's order as on screen, so a screen reader hears the room's name first and Tab goes from the map on to the tool options beside it (D-261222-078). The options keep a region of their own below. */}
+        <main>
+          <MapArea gate={gate} role={role} actionBar={actionBar} insets={insets} paneInsets={paneInsets} gateClear={gateClear} onSelect={select} onOpenDetails={openDetails} tokenPanelShown={tokenPanelShown} onHideBar={hideBar} />
+          {/* The map's focus target (mapFocus.ts), the room's page home (lib/opener.ts pageHome): after the map, so its ring draws over it, and before the options and toolbar, so Tab from it goes on to them. Taps pass through it. Unlike other places focus lands, it keeps its ring under keys (data-rvtt-ring, globals.css), and after a pointer it draws neither ring nor halo, as the rest do (D-261102-538). */}
+          <div ref={mapFocusRef} tabIndex={-1} role="img" aria-label="Map" {...MAP_FOCUS_ATTRS} style={MAP_FOCUS_STYLE} data-focus-page="" />
+        </main>
         <div
           {...smallUi(zoom)}
           style={{
@@ -1327,6 +1355,7 @@ function RoomPage() {
             onTall={setSheetTall}
             backRef={backRef}
             closeRef={closeRef}
+            titleRef={pickerTitleRef}
           >
             {/* Always atop the list, whether or not the top bar holds Search (docs/design/design-v1-qol.md 5, Opening, P1). */}
             {preview ? null : <PanelsSearchField onOpen={() => setPicker(false)} />}
@@ -1352,7 +1381,8 @@ function RoomPage() {
         {/* One element in every arrangement, so a rotation never remounts the tool's options. */}
         {/* The tool options float on the map, so a landmark of their own keeps them from standing outside every one (the page has one main, and the top bar's banner stands between). */}
         {optionsDrawn ? (
-          <section aria-label="Tool options">
+          // Its home is the active tool's button, so Escape in Area's spell search lands on Area (D-261222-096).
+          <section aria-label="Tool options" data-focus-home={activeToolId}>
             <ToolOptions
               ref={optionsRef}
               id={optionsId}
@@ -1388,6 +1418,7 @@ function RoomPage() {
           last={lastShown}
           tucked={tucked}
           optionsId={optionsDrawn ? optionsId : undefined}
+          activeId={activeToolId}
           onPress={pressTool}
           onPick={pressTool}
           onMenu={setToolbarMenu}
@@ -1472,9 +1503,10 @@ type DockShowing = { kind: "bar" } | { kind: "alerts" };
  * - Once a sheet has closed by its close button, Escape or Back: a Show
  *   button's tap focuses what it showed. Otherwise, if focus was in the
  *   sheet and went with it, one decision places it (components/sheetFocus.ts):
- *   a roll card the sheet was hiding, else the token bar's frame, else
- *   where it fell, as before. The alerts summary's tap leaves focus to the
- *   alerts column, which moves it to what the tap named once the cards
+ *   a roll card the sheet was hiding, else the token bar's frame where the
+ *   sheet folded it, else what opened the sheet, found again, else its
+ *   home, else the map (lib/opener.ts returnTarget). The alerts summary's
+ *   tap leaves focus to the alerts column, which moves it to what the tap named once the cards
  *   show (pages/fold.ts DockState.showAsk).
  *
  * Both run after the render that folded or unfolded, when the folded
@@ -1488,8 +1520,9 @@ function useDockFocus(input: {
   showing: { current: DockShowing | null };
   showRef: { current: HTMLButtonElement | null };
   summaryRef: { current: HTMLButtonElement | null };
+  opener: { current: Opener | null };
 }): void {
-  const { folded, sheetOpen, store, registry, showing, showRef, summaryRef } = input;
+  const { folded, sheetOpen, store, registry, showing, showRef, summaryRef, opener } = input;
   // What had focus last, kept past a fold that hid it: a browser may drop focus from a hidden element before this reads it.
   const lastFocus = useRef<Element | null>(null);
   useEffect(() => {
@@ -1523,9 +1556,13 @@ function useDockFocus(input: {
   }, [folded, store, showRef, summaryRef]);
 
   const wasOpen = useRef(sheetOpen);
+  // The fold as the render before this one drew it: the closing render has unfolded everything already (D-261222-071 r1).
+  const foldedBefore = useRef(folded);
   useLayoutEffect(() => {
     const was = wasOpen.current;
     wasOpen.current = sheetOpen;
+    const barFolded = foldedBefore.current;
+    foldedBefore.current = folded;
     if (!was || sheetOpen) return;
     const asked = showing.current;
     showing.current = null;
@@ -1541,8 +1578,10 @@ function useDockFocus(input: {
     // Focus stayed somewhere else, such as on the Panels button that closed the sheet: it stays there.
     const active = document.activeElement;
     if (active !== null && active !== document.body) return;
-    returnFocusAfterSheet(registry);
-  }, [sheetOpen, store, registry, showing]);
+    if (returnFocusAfterSheet(registry, barFolded)) return;
+    // Then what opened the sheet, found again, its home, or the map (contract 1.2), never the page.
+    focusThere(returnTarget(opener.current));
+  }, [sheetOpen, folded, store, registry, showing, opener]);
 }
 
 function MapArea(props: {
@@ -1799,7 +1838,9 @@ function TopBar(props: {
         }}
       >
         <ConnectionDot state={connection} />
+        {/* Takes focus from script after Continue to the room (lib/navigation.ts focusHeadingWhenDrawn). */}
         <h1
+          tabIndex={-1}
           style={{
             margin: 0,
             fontSize: theme.font.input,
@@ -2566,6 +2607,8 @@ function Toolbar(props: {
   tucked: boolean;
   /** The options element, which the active tool's button controls, while it is drawn. */
   optionsId: string | undefined;
+  /** The id the active tool's button carries, the tool options row's home. */
+  activeId: string;
   /** A press on a tool's own button: picks it, or on the active tool tucks or shows its options. */
   onPress(id: string): void;
   /** A pick of a tile in Setup or Tools. */
@@ -2693,7 +2736,9 @@ function Toolbar(props: {
           part={partOfTool(t.id)}
           active={active}
           onClick={() => props.onPress(t.id)}
+          id={active ? props.activeId : undefined}
           popup={opensMenu ? all : undefined}
+          keysMenu={second && !active ? all : undefined}
           floating={wide}
           iconOnly
           alone={!props.named}
@@ -2735,6 +2780,7 @@ function Toolbar(props: {
       <ToolButton
         key="setup"
         label={shownTool ? `Setup tools: ${shownTool.label}` : "Setup tools"}
+        id={shownTool ? props.activeId : undefined}
         active={shownTool !== null}
         onClick={() => {}}
         popup={setup}
@@ -2992,6 +3038,13 @@ function ToolButton(props: {
   describedBy?: string;
   /** A menu it opens (Setup, Tools), whose base gives it `aria-haspopup`, `aria-expanded` and its keys, in place of a pressed state. */
   popup?: PopoverHandle;
+  /**
+   * A menu only Down and Up open, while a press picks the button's own
+   * tool: the pair's second button while its tool is not in use, which
+   * draws the menu's caret and so says it has one (D-261222-076).
+   */
+  keysMenu?: PopoverHandle;
+  id?: string;
   size?: ButtonSize;
   /** In its top right corner: a caret for a menu it opens, an up chevron while the options are tucked (5.1, 5.4). */
   mark?: "caret" | "tucked" | null;
@@ -3001,9 +3054,11 @@ function ToolButton(props: {
   part?: ModuleId | null;
   children: ReactNode;
 }) {
-  const popup = props.popup;
+  const popup = props.popup ?? props.keysMenu;
   const { ref: outer } = props;
   const anchorRef = popup?.anchorProps.ref;
+  // A press opens the menu only where it is the button's own action. Open by a key, a press closes it as the anchor's does.
+  const onClick = props.popup || props.keysMenu?.open ? popup?.anchorProps.onClick : props.onClick;
   const ref = useCallback(
     (el: HTMLButtonElement | null) => {
       anchorRef?.(el);
@@ -3022,6 +3077,7 @@ function ToolButton(props: {
     <>
       <button
         ref={ref}
+        id={props.id}
         type="button"
         {...onBoard.attrs}
         data-tool={props.tool}
@@ -3036,7 +3092,7 @@ function ToolButton(props: {
         aria-keyshortcuts={props.keys?.aria}
         title={props.alone ? undefined : name}
         {...(props.alone ? tooltip.anchor({ "aria-describedby": props.describedBy }) : { "aria-describedby": props.describedBy })}
-        onClick={popup ? popup.anchorProps.onClick : props.onClick}
+        onClick={onClick}
         onKeyDown={popup?.anchorProps.onKeyDown}
         style={{
           position: "relative",
@@ -3316,6 +3372,7 @@ function SidePanel(props: {
       subpage={props.subpages[top.id] ?? null}
       cutTitle={cutTitle}
       fallback={tabRef}
+      home={tabId(top.id)}
       body={{ id: panelId, role: "tabpanel", "aria-labelledby": tabId(top.id) }}
     >
       {props.panel(top.id, !props.hidden)}
@@ -3357,6 +3414,7 @@ function SidePanel(props: {
           subpage={props.subpages[below.id] ?? null}
           cutTitle={null}
           fallback={nameRef}
+          home={nameId}
           root={{ role: "group", "aria-labelledby": nameId }}
           body={{}}
         >
@@ -3446,24 +3504,27 @@ function SidePane(props: {
   subpage: PanelHeader | null;
   cutTitle: string | null;
   fallback: RefObject<HTMLElement | null>;
+  /** The id of the pane's name, its home (lib/opener.ts homeOf): the chosen tab for the top pane, the split bar's name for the bottom one. A subpage's header title is the home while it shows. */
+  home: string;
   root?: { role?: string; "aria-labelledby"?: string };
   body: { id?: string; role?: string; "aria-labelledby"?: string };
   children: ReactNode;
 }) {
   const titleRef = useRef<HTMLHeadingElement>(null);
+  const titleId = useId();
   const bodyRef = useRef<HTMLDivElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   // Where Back lands when the row that opened the subpage is gone (a page deleted from inside it): the header goes with the subpage, and the pane's name stays.
   useSubpageFocus(props.subpage, { title: titleRef, body: bodyRef, root: rootRef, fallback: props.fallback });
   usePanelScroll(props.panelId, props.subpage, bodyRef, props.subject);
   const header = props.subpage ? (
-    <SheetHeader compact title={props.subpage.title} back={subpageBack(props.subpage)} titleRef={titleRef} />
+    <SheetHeader compact title={props.subpage.title} back={subpageBack(props.subpage)} titleRef={titleRef} titleId={titleId} />
   ) : props.cutTitle ? (
     // On a touch pointer, a name the tab row does not show, an icon-only tab's or one More cuts, is named in full above the panel (docs/design/design-v1-panel-tabs.md 3.8, docs/design/design-v1-icons-2.md 3.1). A subpage's header names it in its Back instead.
     <SheetHeader compact title={props.cutTitle} />
   ) : null;
   return (
-    <div ref={rootRef} id={props.rootId} hidden={props.hidden} {...props.root} data-pane-panel={props.panelId} style={{ display: "flex", flexDirection: "column", minHeight: 0, ...props.style }}>
+    <div ref={rootRef} id={props.rootId} hidden={props.hidden} {...props.root} data-pane-panel={props.panelId} data-focus-home={props.subpage ? titleId : props.home} style={{ display: "flex", flexDirection: "column", minHeight: 0, ...props.style }}>
       {header ? <div style={{ flex: "none", borderBottom: `${theme.line.border}px solid ${theme.color.border}` }}>{header}</div> : <h2 data-pane-title="" style={VISUALLY_HIDDEN}>{props.title}</h2>}
       <div
         ref={bodyRef}

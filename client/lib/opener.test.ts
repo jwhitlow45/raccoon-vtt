@@ -162,7 +162,7 @@ describe("the chain through a closed layer", () => {
     const search = h("dialog").add(result);
     const body = h("body").add(fit, search);
     const b = asEl(body);
-    const openers = new Map<unknown, Opener>([[search, openerOf(b, asEl(fit))]]);
+    const openers = new Map<unknown, Opener | null>([[search, openerOf(b, asEl(fit))]]);
     const fromResult = openerOf(b, asEl(result));
     assert.equal(openerChain(fromResult, openers)?.el, asEl(result), "while the search shows, its result is the opener");
     search.remove();
@@ -173,17 +173,27 @@ describe("the chain through a closed layer", () => {
     const tile = h("button", {}, "Log");
     const sheet = h("section").add(tile);
     const body = h("body").add(sheet);
-    const openers = new Map<unknown, Opener>([[sheet, openerOf(asEl(body), asEl(h("button", {}, "Panels")))]]);
+    const openers = new Map<unknown, Opener | null>([[sheet, openerOf(asEl(body), asEl(h("button", {}, "Panels")))]]);
     const fromTile = openerOf(asEl(body), asEl(tile));
     tile.remove();
     assert.equal(openerChain(fromTile, openers), fromTile);
+  });
+
+  test("a closed layer opened with no opener, by Ctrl+K, leaves none", () => {
+    const field = h("input", { "aria-label": "Search" });
+    const search = h("dialog").add(field);
+    const body = h("body").add(h("input", { "aria-label": "Search" }), search);
+    const openers = new Map<unknown, Opener | null>([[search, null]]);
+    const fromField = openerOf(asEl(body), asEl(field));
+    search.remove();
+    assert.equal(openerChain(fromField, openers), null);
   });
 
   test("a loop of layers ends", () => {
     const a = h("button", {}, "A");
     const layer = h("div").add(a);
     const opener = openerOf(asEl(h("body")), asEl(a));
-    const openers = new Map<unknown, Opener>([[layer, opener]]);
+    const openers = new Map<unknown, Opener | null>([[layer, opener]]);
     assert.equal(openerChain(opener, openers), opener);
   });
 });

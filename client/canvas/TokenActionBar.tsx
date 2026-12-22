@@ -77,6 +77,7 @@ import { REVIVE_NOTE, ReviveButton, offersRevive } from "../features/tokens/Revi
 import { barTokenIds, lastMoveSlot, offered, offersMarkUndo, offersUndo, undoOf } from "../features/tokens/undoMove.ts";
 import { VISUALLY_HIDDEN } from "../lib/a11y.ts";
 import { handFocusOn } from "../lib/handFocus.ts";
+import { useReturnOnClose } from "../lib/opener.ts";
 import { bodyHoldsField, useTypingWithin } from "../lib/keyboardInset.ts";
 import type { Point, Size } from "../lib/camera.ts";
 import { TAP_SLOP_PX } from "../lib/gestures.ts";
@@ -1349,7 +1350,8 @@ function BarFrame(props: {
   const layout = useLayoutSize();
   const zoom = useUiScale();
   const anySheet = useRoomView((s) => sheetOpen(s.local));
-  const full = useStore(useScoped(dockSlot), (s) => s.sheetFull);
+  const foldDock = useScoped(dockSlot);
+  const full = useStore(foldDock, (s) => s.sheetFull);
   // "View as a player" reads this device's spot and size and keeps its own changes to itself, since nothing done there is saved.
   const preview = usePreview() !== null;
   const dockStore = useScoped(barDockSlot);
@@ -1436,6 +1438,8 @@ function BarFrame(props: {
   const [attachRaised, setAttachRaised] = useState(false);
   const [viewAsRaised, setViewAsRaised] = useState(false);
   useSheetReturnFocus(barRef, RETURN_RANK.tokenBar);
+  // Closed with focus inside, by Close, Escape or a selection let go of, focus goes back to what opened the window, else the map. The next token's window takes it in place of this one (D-261222-092).
+  useReturnOnClose(barRef, { successor: () => foldDock.getState().bar?.frame.current ?? null });
   usePublishBar({ label: props.label, ...props.dock, frame: barRef });
   useHpDigits(barRef, folded);
   /*
@@ -1884,8 +1888,9 @@ function BarFrame(props: {
       hidden={folded}
       data-bar-mode={mode}
       data-bar-state={mode === "span" ? (scrolls ? "scrolls" : restState) : undefined}
-      // Focusable from script, not by Tab: the dock's Show, a closing sheet and Actions move focus here, which announces the bar and opens no keyboard.
+      // Focusable from script, not by Tab: the dock's Show, a closing sheet and Actions move focus here, which announces the bar and opens no keyboard. The home Escape from a field in it goes to (lib/opener.ts homeOf).
       tabIndex={-1}
+      data-focus-home=""
       style={{
         position: "absolute",
         ...where,
