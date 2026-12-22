@@ -314,7 +314,7 @@ jobs:
             echo "::error::The checkout is $have, not $COMMIT, the commit the plan job read."
             exit 1
           fi
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
       - name: Fetch Node and PostgreSQL
@@ -464,7 +464,7 @@ jobs:
             echo "::error::The checkout is $have, not $COMMIT, the commit the plan job read."
             exit 1
           fi
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
       # Each archive checked against desktop/pins.json, PostgreSQL's
