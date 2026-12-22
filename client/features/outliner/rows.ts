@@ -1,8 +1,10 @@
 import { type AreaTemplate, type BuildChunk, type Drawing, type FreeWall, type RoomState, type Token, type Trap, type Viewer } from "#shared/model.ts";
 import { keys } from "#shared/keys.ts";
 import { gridOfScene, projectEntity, projectState, stampCells } from "#shared/project.ts";
+import type { Grid } from "#shared/rules/grid.ts";
 import { labelBox } from "#shared/rules/labels.ts";
 import type { Rect } from "../../lib/camera.ts";
+import { edgeWords, positionWords } from "../../lib/cellWords.ts";
 import { displayName, footprint } from "../../lib/scene.ts";
 import { shippedStamp } from "../builder/stamps/rules.ts";
 import { zoneBox } from "../traps/rules.ts";
@@ -136,6 +138,31 @@ function companionOf(view: RoomState, floors: ReadonlySet<string>, t: Token): { 
   return { detail: `Companion of ${name}`, away: here ? null : `Away from ${name}` };
 }
 
+/** A creature's second line: what it is, then where it stands in the words a screen reader hears ("Monster, D5, 10 ft up"). */
+function tokenDetail(kind: string, view: RoomState, sceneId: string, t: Token): string {
+  const scene = view.scenes[sceneId];
+  return scene ? `${kind}, ${positionWords(gridOfScene(view, sceneId), scene.bounds, t)}` : kind;
+}
+
+/**
+ * What a player's Outliner lists: the creatures and objects their board holds
+ * on the floor shown, each with its kind and place, no marks and no other
+ * group. A player's copy holds only what they may see, so no row needs the
+ * projection the DM's rows read.
+ */
+export function playerRows(view: RoomState, sceneId: string, labels: Labels): OutlineRow[] {
+  const rows: OutlineRow[] = [];
+  for (const t of Object.values(view.tokens)) {
+    if (!t || t.sceneId !== sceneId) continue;
+    const fp = footprint(t);
+    const name = displayName(t, labels);
+    const known = t.companion ? view.characters[t.companion.of]?.name : undefined;
+    const detail = tokenDetail(known !== undefined ? `Companion of ${known}` : (KIND_WORD[t.kind] ?? ""), view, sceneId, t);
+    rows.push({ key: `token:${t.id}`, group: "tokens", kind: "token", id: t.id, name, detail, mark: null, rect: rectOf(t.x, t.y, t.x + fp.w, t.y + fp.h), search: `${name} ${detail}`.toLowerCase() });
+  }
+  return rows.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+}
+
 /**
  * Every row for the scene, in group order, each group sorted by name. `view`
  * is the cut of the floor shown, and `whole` the copy of every floor, which
@@ -169,7 +196,7 @@ export function outlineRows(view: RoomState, sceneId: string, labels: Labels, wh
       kind: "token",
       id: t.id,
       name: displayName(t, labels),
-      detail: companion?.detail ?? KIND_WORD[t.kind] ?? "",
+      detail: tokenDetail(companion?.detail ?? KIND_WORD[t.kind] ?? "", view, sceneId, t),
       mark: companion?.away ?? tokenMark(t),
       rect: rectOf(t.x, t.y, t.x + fp.w, t.y + fp.h),
     });
@@ -230,7 +257,7 @@ export function outlineRows(view: RoomState, sceneId: string, labels: Labels, wh
     add({ group: "drawings", kind: "drawing", id: d.id, name, detail: `${word}, ${memberName(d.ownerId)}`, mark, rect: boundsOf(d.points) });
   }
 
-  for (const door of sceneDoors(view.buildChunks, sceneId)) add(door);
+  for (const door of sceneDoors(view.buildChunks, sceneId, gridOfScene(view, sceneId), scene.bounds)) add(door);
 
   for (const t of Object.values(view.traps ?? {})) {
     if (!t || t.sceneId !== sceneId) continue;
@@ -291,7 +318,7 @@ function pinMark(
 }
 
 /** Every door and window of the scene's build, on grid edges and free walls alike. */
-function sceneDoors(chunks: Readonly<Record<string, BuildChunk | undefined>>, sceneId: string): Omit<OutlineRow, "search" | "key">[] {
+function sceneDoors(chunks: Readonly<Record<string, BuildChunk | undefined>>, sceneId: string, g: Grid, bounds: { w: number; h: number }): Omit<OutlineRow, "search" | "key">[] {
   const out: Omit<OutlineRow, "search" | "key">[] = [];
   for (const chunk of Object.values(chunks)) {
     if (!chunk || chunk.sceneId !== sceneId) continue;
@@ -303,11 +330,11 @@ function sceneDoors(chunks: Readonly<Record<string, BuildChunk | undefined>>, sc
       if (!Number.isInteger(x) || !Number.isInteger(y) || (side !== "n" && side !== "w")) continue;
       const a = { x, y };
       const b = side === "n" ? { x: x + 1, y } : { x, y: y + 1 };
-      out.push(doorRow(`${chunk.cx},${chunk.cy}:${edge}`, feature, a, b));
+      out.push(doorRow(`${chunk.cx},${chunk.cy}:${edge}`, feature, a, b, g, bounds));
     }
     for (const wall of chunk.walls ?? []) {
       if (wall.f.kind !== "door" && wall.f.kind !== "window") continue;
-      out.push(doorRow(`${chunk.cx},${chunk.cy}:${wall.id}`, wall.f, { x: wall.a[0], y: wall.a[1] }, { x: wall.b[0], y: wall.b[1] }));
+      out.push(doorRow(`${chunk.cx},${chunk.cy}:${wall.id}`, wall.f, { x: wall.a[0], y: wall.a[1] }, { x: wall.b[0], y: wall.b[1] }, g, bounds));
     }
   }
   return out;
@@ -315,10 +342,11 @@ function sceneDoors(chunks: Readonly<Record<string, BuildChunk | undefined>>, sc
 
 type Opening = Extract<FreeWall["f"], { kind: "door" | "window" }>;
 
-function doorRow(id: string, f: Opening, a: { x: number; y: number }, b: { x: number; y: number }): Omit<OutlineRow, "search" | "key"> {
-  const where = `at ${Math.round(Math.min(a.x, b.x))}, ${Math.round(Math.min(a.y, b.y))}`;
+function doorRow(id: string, f: Opening, a: { x: number; y: number }, b: { x: number; y: number }, g: Grid, bounds: { w: number; h: number }): Omit<OutlineRow, "search" | "key"> {
+  // Cells, not the corner numbers a wall is stored by: "between D7 and D8", "at the edge of D1", "at D7".
+  const where = edgeWords(g, bounds, a, b);
   const rect = rectOf(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.max(a.x, b.x), Math.max(a.y, b.y));
-  if (f.kind === "window") return { group: "doors", kind: "window", id, name: "Window", detail: where, mark: null, rect, segment: { a, b } };
+  if (f.kind === "window") return { group: "doors", kind: "window", id, name: "Window", detail: `${where[0]!.toUpperCase()}${where.slice(1)}`, mark: null, rect, segment: { a, b } };
   const state = f.state === "open" ? "open" : f.state === "locked" ? "locked" : "closed";
   return {
     group: "doors",

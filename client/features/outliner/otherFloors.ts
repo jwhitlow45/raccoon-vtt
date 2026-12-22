@@ -1,6 +1,8 @@
 import type { RoomState, SceneId } from "#shared/model.ts";
 import { floorsOf } from "#shared/rules/floors.ts";
+import { sceneGrid } from "#shared/rules/grid.ts";
 import type { Labels } from "../../lib/labels.ts";
+import { positionWords } from "../../lib/cellWords.ts";
 import { displayName, footprint } from "../../lib/scene.ts";
 import type { OutlineRow } from "./rows.ts";
 
@@ -36,7 +38,10 @@ export function otherFloorRows(whole: RoomState, sceneId: SceneId, labels: Label
     const floor = floors[at]!;
     const fp = footprint(t);
     const name = displayName(t, labels);
-    const detail = floor.floor?.name ?? floor.name;
+    const floorName = floor.floor?.name ?? floor.name;
+    // Floors line up from the top left, so a creature's cell is named on its own floor's bounds, with the floor it is on.
+    const own = whole.scenes[t.sceneId];
+    const detail = own ? positionWords(sceneGrid(own), own.bounds, t, floorName) : floorName;
     rows.push({
       key: `token:${t.id}`,
       group: "other",

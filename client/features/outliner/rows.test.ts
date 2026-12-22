@@ -5,7 +5,7 @@ import { projectState } from "#shared/project.ts";
 import { character, reveal, room, scene, template, token, trap } from "#shared/testutil.ts";
 import { floorViewOf } from "../../state/floorView.ts";
 import { ATTIC, GROUND, UPPER, thornToken, tower } from "#shared/floorLinksTestutil.ts";
-import { filterRows, frameRect, listItems, outlineRows, ROW_PX, windowRange, type OutlineRow } from "./rows.ts";
+import { filterRows, frameRect, listItems, outlineRows, playerRows, ROW_PX, windowRange, type OutlineRow } from "./rows.ts";
 
 const stamp = (id: string, o: Partial<Stamp> = {}): Stamp => ({ id, rev: 0, sceneId: "s1", art: { key: "chest" }, x: 20, y: 20, w: 1, h: 1, rotation: 0, z: 0, visibility: "all", ...o });
 const pin = (id: string, o: Partial<Pin> = {}): Pin => ({ id, rev: 0, sceneId: "s1", x: 4.5, y: 4.5, color: "#ff0000", visibility: "all", ...o });
@@ -123,10 +123,10 @@ describe("the scene outliner's rows", () => {
     state.tokens.ws = token("ws", { kind: "npc", name: "Wildfire Spirit", sceneId: "s1", ownerIds: ["p1"], companion: { of: "bree", turn: "shared" } });
     state.tokens.left = token("left", { kind: "npc", name: "Owl", sceneId: "s2", ownerIds: ["p1"], companion: { of: "bree", turn: "own" } });
     const here = byKey(outlineRows(state, "s1", new Map())).get("token:ws")!;
-    assert.equal(here.detail, "Companion of Bree");
+    assert.equal(here.detail, "Companion of Bree, D4");
     assert.equal(here.mark, null);
     const away = byKey(outlineRows(state, "s2", new Map())).get("token:left")!;
-    assert.equal(away.detail, "Companion of Bree");
+    assert.equal(away.detail, "Companion of Bree, D4");
     assert.equal(away.mark, "Away from Bree");
     assert.deepEqual(filterRows(outlineRows(state, "s1", new Map()), "companion", null).map((r) => r.id), ["ws"]);
   });
@@ -214,7 +214,7 @@ describe("the scene outliner's rows", () => {
     assert.deepEqual(windowRange({ listTop: -ROW_PX * 4990, viewHeight: ROW_PX * 20, count: 5000, overscan: 8 }), { start: 4982, end: 5000 });
     assert.deepEqual(windowRange({ listTop: ROW_PX * 20, viewHeight: ROW_PX * 10, count: 5000, overscan: 0 }), { start: 0, end: 0 }, "a list below the view");
   });
-  test("Other floors (design-v1-floors.md 9.6): a row for each creature and object on another floor of the scene, the floor's name its detail, lowest floor first, none on a scene of one floor", () => {
+  test("Other floors (design-v1-floors.md 9.6): a row for each creature and object on another floor of the scene, its cell and the floor's name its detail, lowest floor first, none on a scene of one floor", () => {
     const state = tower({
       tokens: {
         thorn: thornToken(),
@@ -230,9 +230,9 @@ describe("the scene outliner's rows", () => {
     assert.deepEqual(
       other.map((r) => [r.id, r.name, r.detail, r.mark, r.floor]),
       [
-        ["imp", "Imp", "Upper floor", null, UPPER],
-        ["urn", "Urn", "Upper floor", "Hidden", UPPER],
-        ["bat", "Bat", "Attic", null, ATTIC],
+        ["imp", "Imp", "E5 on Upper floor", null, UPPER],
+        ["urn", "Urn", "I10 on Upper floor", "Hidden", UPPER],
+        ["bat", "Bat", "C3 on Attic", null, ATTIC],
       ],
       "bottom floor first, then by name, the scene's own floor and other scenes left out",
     );
@@ -258,8 +258,65 @@ describe("the scene outliner's rows", () => {
       },
     });
     const here = outlineRows(floorViewOf(state, GROUND) as typeof state, GROUND, new Map(), state).find((r) => r.id === "ws")!;
-    assert.deepEqual([here.detail, here.mark], ["Companion of Bree", null]);
+    assert.deepEqual([here.detail, here.mark], ["Companion of Bree, D4", null]);
     const own = outlineRows(state, "s2", new Map()).find((r) => r.id === "owl")!;
     assert.equal(own.mark, "Away from Bree", "another scene's character is still away");
+  });
+
+  test("a creature's second line names its kind and cell, and its height and edge", () => {
+    const state = room({
+      tokens: {
+        a: token("a", { name: "Goblin", x: 3, y: 4 }),
+        b: token("b", { name: "Bat", x: 3, y: 4, elevation: 10 }),
+        c: token("c", { name: "Ogre", size: "large", x: 3, y: 4 }),
+        d: token("d", { name: "Lost", x: -2, y: 4 }),
+        e: token("e", { name: "Statue", kind: "object", x: 23, y: 5 }),
+      },
+    });
+    state.scenes.s1!.bounds = { w: 24, h: 16 };
+    const r = byKey(outlineRows(state, "s1", new Map()));
+    assert.equal(r.get("token:a")?.detail, "Monster, D5");
+    assert.equal(r.get("token:b")?.detail, "Monster, D5, 10 ft up");
+    assert.equal(r.get("token:c")?.detail, "Monster, D5 through E6");
+    assert.equal(r.get("token:d")?.detail, "Monster, off the map");
+    assert.equal(r.get("token:e")?.detail, "Object, X6");
+    assert.deepEqual(filterRows([...r.values()], "d5", null).map((x) => x.id).sort(), ["a", "b", "c"], "searchable by cell");
+  });
+
+  test("a door or window reads the cells it lies between, at the edge of, or at (D-175)", () => {
+    const state = room({
+      scenes: { s1: scene("s1", { bounds: { w: 24, h: 16 } }) },
+      buildChunks: {
+        "s1:0,0": chunk(
+          { "3,7,n": { kind: "door", state: "closed", secret: false, discovered: false }, "3,0,n": { kind: "door", state: "open", secret: false, discovered: false }, "6,4,w": { kind: "window" } },
+          [{ id: "fw1", a: [3.2, 6.3], b: [3.8, 6.9], f: { kind: "door", state: "locked", secret: false, discovered: false } }],
+        ),
+      },
+    });
+    const doors = outlineRows(state, "s1", new Map()).filter((x) => x.group === "doors");
+    assert.deepEqual(
+      doors.map((d) => d.detail).sort(),
+      ["Between F5 and G5", "Closed, between D7 and D8", "Locked, at D7", "Open, at the edge of D1"],
+    );
+  });
+
+  test("a player's rows are the creatures and objects of the floor shown, each with kind and cell, no marks and no other group", () => {
+    const state = room({
+      scenes: { s1: scene("s1", { bounds: { w: 24, h: 16 } }) },
+      tokens: {
+        thorn: token("thorn", { name: "Thorn", kind: "pc", x: 2, y: 3, ownerIds: ["p1"] }),
+        gob: token("gob", { name: "Goblin", x: 3, y: 4, hpVisibility: "label" }),
+        far: token("far", { name: "Elsewhere", sceneId: "s2" }),
+      },
+    });
+    const rows = playerRows(state, "s1", new Map());
+    assert.deepEqual(
+      rows.map((r) => [r.name, r.detail, r.mark, r.group]),
+      [
+        ["Goblin", "Monster, D5", null, "tokens"],
+        ["Thorn", "Character, C4", null, "tokens"],
+      ],
+    );
+    assert.deepEqual(listItems(rows, new Set()).map((i) => (i.kind === "header" ? i.title : i.row.id)), ["Creatures and objects", "gob", "thorn"]);
   });
 });

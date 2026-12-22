@@ -57,6 +57,41 @@ export function cellNameAt(g: Grid, bounds: SceneBounds, p: { x: number; y: numb
 
 export const OFF_MAP = "off the map";
 
+/** How far to each side of a segment's middle the two cells are read, in cells: far enough to leave any rounded hex edge. */
+const EDGE_PROBE = 1 / 16;
+const ON_LINE = 1e-9;
+
+/**
+ * Where a wall segment, door or window lies. A segment on a grid line
+ * between two cells in the scene reads "between D7 and D8" (the upper or
+ * left cell first), with one cell outside the scene "at the edge of D1",
+ * and any other segment, such as a free wall or a diagonal, "at D7" by the
+ * cell holding its middle. Hexes read the cells a little to each side of
+ * the middle, along its normal, by the same three rules. A segment wholly
+ * outside the scene reads "off the map".
+ */
+export function edgeWords(g: Grid, bounds: SceneBounds, a: { x: number; y: number }, b: { x: number; y: number }): string {
+  const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const length = Math.hypot(dx, dy);
+  const gridLine = !isHex(g) && ((Math.abs(dy) < ON_LINE && Number.isInteger(a.y)) || (Math.abs(dx) < ON_LINE && Number.isInteger(a.x)));
+  if (length < ON_LINE || (!isHex(g) && !gridLine)) return atCell(g, bounds, mid);
+  // The normal points right and down, so the first cell read is the left or upper one.
+  const n = { x: -dy / length, y: dx / length };
+  const flip = n.x < -ON_LINE || (Math.abs(n.x) <= ON_LINE && n.y < 0) ? -1 : 1;
+  const first = cellNameAt(g, bounds, { x: mid.x - n.x * flip * EDGE_PROBE, y: mid.y - n.y * flip * EDGE_PROBE });
+  const second = cellNameAt(g, bounds, { x: mid.x + n.x * flip * EDGE_PROBE, y: mid.y + n.y * flip * EDGE_PROBE });
+  if (first !== null && second !== null) return first === second ? `at ${first}` : `between ${first} and ${second}`;
+  const inside = first ?? second;
+  return inside === null ? OFF_MAP : `at the edge of ${inside}`;
+}
+
+function atCell(g: Grid, bounds: SceneBounds, p: { x: number; y: number }): string {
+  const name = cellNameAt(g, bounds, p);
+  return name === null ? OFF_MAP : `at ${name}`;
+}
+
 /**
  * The cells a token stands in: "D5", "D5 through E6" for a footprint of
  * several squares (its first and last), or "off the map" when any cell of

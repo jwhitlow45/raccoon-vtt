@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 import { SQUARES, gridOfShape } from "#shared/rules/grid.ts";
 import { hexCenter, sceneHexSpan, type HexGrid } from "#shared/rules/hex.ts";
 import { anchorOfHex, placedOnHex, tokenRefHex } from "#shared/rules/footprint.ts";
-import { cellName, cellNameAt, cellWords, columnIndex, columnLetters, elevationWords, frameWords, OFF_MAP, positionWords } from "./cellWords.ts";
+import { cellName, cellNameAt, cellWords, columnIndex, edgeWords, columnLetters, elevationWords, frameWords, OFF_MAP, positionWords } from "./cellWords.ts";
 
 const ROWS = gridOfShape("hexRows") as HexGrid;
 const COLUMNS = gridOfShape("hexColumns") as HexGrid;
@@ -140,5 +140,40 @@ describe("height, floor and frame", () => {
   test("a square frame names its size and last column, and Isometric adds the turn note", () => {
     assert.equal(frameWords(SQUARES, B), "24 by 16 squares, columns A to X from left to right and rows 1 to 16 from top to bottom.");
     assert.equal(frameWords(SQUARES, B, true), "24 by 16 squares, columns A to X from left to right and rows 1 to 16 from top to bottom. Columns and rows follow the map seen from above, before any turn.");
+  });
+});
+
+describe("where a wall, door or window lies", () => {
+  test("a grid edge between two cells reads both, the upper or left one first", () => {
+    assert.equal(edgeWords(SQUARES, B, { x: 3, y: 7 }, { x: 4, y: 7 }), "between D7 and D8");
+    assert.equal(edgeWords(SQUARES, B, { x: 4, y: 7 }, { x: 3, y: 7 }), "between D7 and D8");
+    assert.equal(edgeWords(SQUARES, B, { x: 4, y: 6 }, { x: 4, y: 7 }), "between D7 and E7");
+  });
+
+  test("a grid edge on the scene's edge reads the one cell in", () => {
+    assert.equal(edgeWords(SQUARES, B, { x: 3, y: 0 }, { x: 4, y: 0 }), "at the edge of D1");
+    assert.equal(edgeWords(SQUARES, B, { x: 0, y: 2 }, { x: 0, y: 3 }), "at the edge of A3");
+    assert.equal(edgeWords(SQUARES, B, { x: 24, y: 2 }, { x: 24, y: 3 }), "at the edge of X3");
+    assert.equal(edgeWords(SQUARES, B, { x: 3, y: 16 }, { x: 4, y: 16 }), "at the edge of D16");
+  });
+
+  test("a free wall or a diagonal reads the cell holding its middle", () => {
+    assert.equal(edgeWords(SQUARES, B, { x: 3.2, y: 6.3 }, { x: 3.8, y: 6.9 }), "at D7");
+    assert.equal(edgeWords(SQUARES, B, { x: 3, y: 6 }, { x: 4, y: 7 }), "at D7");
+    assert.equal(edgeWords(SQUARES, B, { x: 3.5, y: 6.5 }, { x: 3.5, y: 6.9 }), "at D7");
+  });
+
+  test("a segment off the scene reads off the map", () => {
+    assert.equal(edgeWords(SQUARES, B, { x: 30, y: 2.2 }, { x: 30, y: 2.8 }), OFF_MAP);
+  });
+
+  test("a hex edge reads the two hexes it lies between, or its one hex", () => {
+    const b = { w: 30, h: 20 };
+    const left = hexCenter(ROWS, { col: 2, row: 3 });
+    const right = hexCenter(ROWS, { col: 3, row: 3 });
+    // The upright side of two hexes on one row: a vertical segment through the middle of both centers.
+    const x = (left.x + right.x) / 2;
+    assert.equal(edgeWords(ROWS, b, { x, y: left.y - 0.2 }, { x, y: left.y + 0.2 }), "between C4 and D4");
+    assert.equal(edgeWords(ROWS, b, { x: left.x - 0.05, y: left.y }, { x: left.x + 0.05, y: left.y + 0.01 }), "at C4");
   });
 });
