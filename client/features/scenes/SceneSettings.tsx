@@ -15,6 +15,7 @@ import { Segmented } from "../../components/Segmented.tsx";
 import { SettingRow } from "../../components/SettingRow.tsx";
 import { Switch } from "../../components/Switch.tsx";
 import { Tag } from "../../components/Tag.tsx";
+import { useEscapeDiscard } from "../../lib/escape.ts";
 import { useUnsavedInput } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
 import type { ViewKind } from "../../lib/view.ts";
@@ -272,6 +273,7 @@ function NameField(props: { name: string; onSave(name: string): void }) {
       setText(props.name);
     }
   };
+  const drop = useEscapeDiscard(() => setText(props.name));
   return (
     <FieldRow label="Scene name" fill htmlFor={id} search="scenes.name">
       <Input
@@ -279,8 +281,10 @@ function NameField(props: { name: string; onSave(name: string): void }) {
         value={text}
         maxLength={80}
         onChange={(e) => setText(e.target.value)}
-        onBlur={save}
+        onFocus={drop.onFocus}
+        onBlur={() => (drop.blurSaves() ? save() : undefined)}
         onKeyDown={(e) => {
+          drop.onKeyDown(e);
           if (e.key === "Enter") save();
         }}
         style={{ flex: 1, width: "100%" }}

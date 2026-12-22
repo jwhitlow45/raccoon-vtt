@@ -7,6 +7,7 @@ import { Button } from "../../components/Button.tsx";
 import { FieldRow, Input } from "../../components/Field.tsx";
 import { Help, Note } from "../../components/Panel.tsx";
 import { SettingRow } from "../../components/SettingRow.tsx";
+import { useEscapeDiscard } from "../../lib/escape.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomActions, useRoomView } from "../../state/view.ts";
 import { FLOOR_ROOT_ATTR, FLOOR_ROOTS } from "../floors/ids.ts";
@@ -157,6 +158,10 @@ function FloorName(props: { floor: Scene; others: readonly Scene[]; select: bool
     saved.current = trimmed;
     actions.dispatch({ t: "scene.update", sceneId: floor.id, patch: { floor: { name: trimmed } } });
   };
+  const drop = useEscapeDiscard(() => {
+    setText(name);
+    setError(null);
+  });
   return (
     <div style={{ display: "grid", gap: theme.space(1) }}>
       <FieldRow label="Floor name" fill htmlFor={props.inputId} search="scenes.floor.name">
@@ -171,8 +176,10 @@ function FloorName(props: { floor: Scene; others: readonly Scene[]; select: bool
             setText(e.target.value);
             setError(null);
           }}
-          onBlur={save}
+          onFocus={drop.onFocus}
+          onBlur={() => (drop.blurSaves() ? save() : undefined)}
           onKeyDown={(e) => {
+            drop.onKeyDown(e);
             if (e.key === "Enter") save();
           }}
           style={{ flex: 1, width: "100%" }}

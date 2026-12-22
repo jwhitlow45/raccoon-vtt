@@ -8,6 +8,7 @@ import { buttonLook } from "../../components/looks.ts";
 import { Help } from "../../components/Panel.tsx";
 import { Tag } from "../../components/Tag.tsx";
 import { accessibleName } from "../../lib/a11y.ts";
+import { useEscapeDiscard } from "../../lib/escape.ts";
 import { theme } from "../../lib/theme.ts";
 import { useAssets, useRoomActions, useRoomStore, useRoomView } from "../../state/view.ts";
 import { isVideoFile } from "../animmap/firstFrame.ts";
@@ -285,6 +286,7 @@ function PhaseName(props: { name: string; onSave(name: string): void }) {
       setText(props.name);
     }
   };
+  const drop = useEscapeDiscard(() => setText(props.name));
   return (
     <div style={{ flex: "1 1 0", minWidth: 0, display: "flex" }}>
       <Input
@@ -292,8 +294,10 @@ function PhaseName(props: { name: string; onSave(name: string): void }) {
         value={text}
         maxLength={80}
         onChange={(e) => setText(e.target.value)}
-        onBlur={save}
+        onFocus={drop.onFocus}
+        onBlur={() => (drop.blurSaves() ? save() : undefined)}
         onKeyDown={(e) => {
+          drop.onKeyDown(e);
           if (e.key === "Enter") save();
         }}
         style={{ flex: 1, width: "100%", minWidth: 0 }}

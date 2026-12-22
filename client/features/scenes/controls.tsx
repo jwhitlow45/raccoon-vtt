@@ -3,6 +3,7 @@ import { Button } from "../../components/Button.tsx";
 import { fieldStyle } from "../../components/Field.tsx";
 import { useHeld } from "../../components/Held.tsx";
 import { accessibleName } from "../../lib/a11y.ts";
+import { useEscapeDiscard } from "../../lib/escape.ts";
 import { passWords } from "../../lib/pointerWords.ts";
 import { theme } from "../../lib/theme.ts";
 
@@ -57,6 +58,7 @@ export function NumberInput(props: { label: string; value: number; min: number; 
     setText(String(clamped));
     if (clamped !== props.value) props.onChange(clamped);
   };
+  const drop = useEscapeDiscard(() => setText(String(props.value)));
   return (
     <input
       aria-label={props.label}
@@ -64,8 +66,10 @@ export function NumberInput(props: { label: string; value: number; min: number; 
       value={text}
       disabled={disabled}
       onChange={(e) => setText(e.target.value)}
-      onBlur={(e) => commit(e.target.value)}
+      onFocus={drop.onFocus}
+      onBlur={(e) => (drop.blurSaves() ? commit(e.target.value) : undefined)}
       onKeyDown={(e) => {
+        drop.onKeyDown(e);
         if (e.key === "Enter") commit((e.target as HTMLInputElement).value);
       }}
       style={{ ...inputStyle(disabled), width: props.width ?? 64, textAlign: "center" }}
