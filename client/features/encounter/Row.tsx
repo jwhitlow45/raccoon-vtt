@@ -561,6 +561,13 @@ function ValueBox(props: { entry: InitEntry; name: string; editable: boolean; ro
   const { send, waiting } = useSend();
   const [text, setText] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Escape's step (contract 1.4 row 3): the box closes and drops what was typed, and focus returns to the button.
+  const button = useRef<HTMLButtonElement>(null);
+  const dropped = useRef(false);
+  useLayoutEffect(() => {
+    if (text === null && dropped.current) button.current?.focus({ preventScroll: true });
+    dropped.current = false;
+  }, [text]);
 
   const commit = () => {
     if (text === null) return;
@@ -587,6 +594,7 @@ function ValueBox(props: { entry: InitEntry; name: string; editable: boolean; ro
     const label = entry.value === null ? (props.editable ? "Set" : "?") : String(entry.value);
     const box = (
       <button
+        ref={button}
         type="button"
         disabled={!props.editable || waiting}
         onClick={() => {
@@ -646,7 +654,11 @@ function ValueBox(props: { entry: InitEntry; name: string; editable: boolean; ro
         onBlur={commit}
         onKeyDown={(e) => {
           if (e.key === "Enter") commit();
-          if (e.key === "Escape") {
+          if (e.key === "Escape" && !e.nativeEvent.isComposing) {
+            // Used, so the sheet or the token window around it stays.
+            e.preventDefault();
+            e.stopPropagation();
+            dropped.current = true;
             setText(null);
             setError(null);
           }
