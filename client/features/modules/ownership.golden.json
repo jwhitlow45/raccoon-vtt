@@ -162,6 +162,7 @@
     "tapAgain": "isometric",
     "toolKeyShow": "core",
     "toolMenuKeys": "core",
+    "toolPairMenuKeys": "core",
     "viewerArrows": "core",
     "viewerCtrlWheel": "core",
     "viewerEnds": "core",

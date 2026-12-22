@@ -181,6 +181,7 @@ The app's Docs page (/docs) lists every written doc. To learn the tools as a DM,
   - Where a narrow window leaves the top bar no room for the button, it waits until the window is wider, and W and the switch still work.
 - On a Mac, full screen moves the window to a Space of its own, as the window's green button does. In Chrome and Edge, Escape keeps closing what is open, and holding Escape leaves full screen. In other browsers Escape leaves full screen first. The browser's own full screen, from F11 or the green button, is separate: Full screen still hides what the browser shows there, and leaving goes back to it.
 - Android's Back button and the Escape key close an open sheet, handout or action bar before they leave the room. While the token's panel shows that token, they and the bar's Close put the bar away and keep the token in the panel. With the bar away, Escape lets go of the token.
+- Escape in a text field leaves the field for the place it belongs to, and nothing closes with that press. In the token window that is the window's frame, so the next Escape closes the window and a letter key such as N works again. In a phone's sheet it is the sheet's title, and the next Escape closes the sheet. Anywhere else it is the map. A field that saves when you leave it, such as a note, a name or a number, throws away what you typed first, so Escape never saves. An entry that applies only on Enter, such as HP change, keeps the number you typed. A switch or a checkbox is no text field, so Escape on one closes the sheet. An Escape that ends an input method's text, as when you pick a Japanese or Chinese word, closes and drops nothing.
 - On a phone, panels open as sheets from the bottom, and the toolbar names each tool under its icon, as it does on any touch screen.
   - On a tablet held upright, the sheet is no wider than a dialog and stands in the middle of the map, with the token's actions and the fight's alerts on its top edge as on a phone.
   - On a screen 900 px or wider, panels are tabs in a side panel, in one row: the most used first, as many as fit, then More, which lists the rest.
@@ -717,6 +718,7 @@ The Builder tool is the DM's. Its mode picker shows every mode as an even tile w
 - "Find my token" in a player's top bar jumps to their token. The next press goes to their next one. It also selects the token and opens its action bar, so the next thing to do with it is one tap nearer. In Multi-select it adds the token to the group, never takes one out, and opens the bar.
 - HP takes math: `-7`, `+5`, `=20`. Temporary HP is spent first.
 - **Typing a number starts an HP change.** With tokens selected, nothing focused and the bar's HP entry showing, the keys 1 to 9 (the numpad too) open the entry with that digit, in the bar's mode, with the cursor after it. Enter applies, and focus goes back to the page so N, H and the next digit work again. A refused entry keeps focus. 0, + and - keep their own jobs.
+  - Escape in the entry leaves it for the token window's frame and keeps the number, and the next Escape closes the window.
   - It does not start in a field or a dialog, or in View as a player.
   - A key a device moved to a digit keeps it, and that digit leaves the range here. The shortcut sheet then reads "2 to 9" with "1 is Ruler on this device."
 - HP previews use a raised slip with a thin outline and a left stripe: red for damage, green for healing, muted for Temporary HP and set HP.
@@ -2204,7 +2206,7 @@ On any device with a keyboard. They do nothing while you type in a field or a di
 | W | Enter or leave full screen, where the browser can | everyone |
 | U | Mute or unmute this device's sound | everyone |
 | ? | Show the shortcuts | everyone |
-| Escape | Close an open pop-up first, then a sheet, else the token's action bar, else let go of the selection and end Multi-select. With focus in the bar's Conditions, close them first, back on their button. While the token's panel shows one token, the bar closes and keeps it. While the panel is open, a group whose bar is hidden stays until Done. A stopped walk's note closes with the first Escape no other layer used, or with the one that lets go of the selection. A field outside the pop-up keeps its Escape | everyone |
+| Escape | Close a field's open step, such as an amount, first. Then close an open pop-up, dialog or a sheet over the whole screen, then a panel's sheet unless you are typing in it, then a map pane, and stop placing. In a field, leave it: a change that saves on leaving is thrown away, and an amount not yet applied, such as HP change, stays typed. Then close the token's action bar, else let go of the selection and end Multi-select. With focus in the bar's Conditions, close them first, back on their button. While the token's panel shows one token, the bar closes and keeps it. While the panel is open, a group whose bar is hidden stays until Done. A stopped walk's note closes with the first Escape no other layer used, or with the one that lets go of the selection. In View as a player, Escape leaves the preview | everyone |
 | Ctrl+V (Cmd+V on a Mac) | Use a copied image as a new scene, the selected token's picture, a stamp or a handout | DM, with nothing open that takes it |
 | ContextMenu, Shift+F10 | Open the roll's one-roll options, the first choice focused. Enter and Space still roll as before | everyone, on a fight card's focused Roll |
 | Up, Down, Home, End | Move through the choices. Enter or Space rolls once that way, Escape closes them back on the roll button, and Tab closes them and moves on | everyone, in a fight card's roll options |
@@ -2270,6 +2272,7 @@ Each tool key picks its tool, also one behind Setup or the tool menu.
 | --- | --- | --- |
 | The tool's key | Show its hidden options and go to its next main choice, such as Area's next shape. With Shift on a letter key, the one before. It never hides them | everyone, for the tool in use |
 | Arrow keys, Home, End | Move to a tool, as a letter does to one whose name starts with it. Enter or Space picks it, or on the tool in use hides or shows its options. Escape closes the menu, and Tab closes it and moves on | everyone, in Setup or the tool menu |
+| Down or Up | Open every tool, with focus on the tool in use | everyone, on the tool beside Select, where only two tools show |
 
 ### Tool options
 
@@ -2343,7 +2346,7 @@ Where the action bar opens as a window: on a screen 600 px or wider, or a phone 
 | Key | Does | Who |
 | --- | --- | --- |
 | Enter | Save the Initiative you typed | everyone, in a row's Initiative box |
-| Escape | Drop the Initiative you typed | everyone, in a row's Initiative box |
+| Escape | Drop the Initiative you typed and go back to its box | everyone, in a row's Initiative box |
 | Enter | Go to the next box, and save after the last | DM, while typing several values |
 | ContextMenu, Shift+F10 | Open the roll's one-roll options, the first choice focused. Enter and Space still roll as before | everyone, on a focused Roll or Auto Initiative |
 | Up, Down, Home, End | Move through the choices. Enter or Space rolls once that way, Escape closes them back on the roll button, and Tab closes them and moves on | everyone, in roll options |
@@ -2383,7 +2386,7 @@ Where the action bar opens as a window: on a screen 600 px or wider, or a phone 
 | Key | Does | Who |
 | --- | --- | --- |
 | Enter | Save the field and leave it | everyone, in a one-line field |
-| Escape | Drop what you typed and leave the field | everyone, in a one-line field |
+| Escape | Drop what you typed and leave the field | everyone, in a text field that saves when you leave it, such as a note, a name or a number |
 | Enter, Space, Down, ContextMenu, Shift+F10 | Open its rolls, the first one focused | everyone, on a focused ability box |
 | Up | Open its rolls, the last one focused | everyone, on a focused ability box |
 | ContextMenu, Shift+F10 | Show its one-roll options, the first choice focused. Enter and Space still roll as before | everyone, on a roll in an ability's rolls |

@@ -1041,7 +1041,7 @@ export const BEHAVIORS: readonly Behavior[] = [
   {
     id: "escape",
     input: "Escape",
-    does: "Close an open pop-up first, then a sheet, else the token's action bar, else let go of the selection and end Multi-select. With focus in the bar's Conditions, close them first, back on their button. While the token's panel shows one token, the bar closes and keeps it. While the panel is open, a group whose bar is hidden stays until Done. A stopped walk's note closes with the first Escape no other layer used, or with the one that lets go of the selection. A field outside the pop-up keeps its Escape",
+    does: "Close a field's open step, such as an amount, first. Then close an open pop-up, dialog or a sheet over the whole screen, then a panel's sheet unless you are typing in it, then a map pane, and stop placing. In a field, leave it: a change that saves on leaving is thrown away, and an amount not yet applied, such as HP change, stays typed. Then close the token's action bar, else let go of the selection and end Multi-select. With focus in the bar's Conditions, close them first, back on their button. While the token's panel shows one token, the bar closes and keeps it. While the panel is open, a group whose bar is hidden stays until Done. A stopped walk's note closes with the first Escape no other layer used, or with the one that lets go of the selection. In View as a player, Escape leaves the preview",
     roles: EVERYONE,
     device: "keys",
   },
@@ -1209,6 +1209,15 @@ export const BEHAVIORS: readonly Behavior[] = [
     device: "keys",
     surface: "Toolbar",
   },
+  {
+    id: "toolPairMenuKeys",
+    input: "Down or Up",
+    does: "Open every tool, with focus on the tool in use",
+    roles: EVERYONE,
+    when: "on the tool beside Select, where only two tools show",
+    device: "keys",
+    surface: "Toolbar",
+  },
 
   // A tool's options row and its pop-ups: components/Popover.tsx, features/measure/controls.tsx ValueChip and PickCloses.
   {
@@ -1325,7 +1334,7 @@ export const BEHAVIORS: readonly Behavior[] = [
 
   // The initiative tracker: features/encounter/Row.tsx, ValueEntry.tsx.
   { id: "initEnter", input: "Enter", does: "Save the Initiative you typed", roles: EVERYONE, when: "in a row's Initiative box", device: "keys", surface: "Initiative" },
-  { id: "initEscape", input: "Escape", does: "Drop the Initiative you typed", roles: EVERYONE, when: "in a row's Initiative box", device: "keys", surface: "Initiative" },
+  { id: "initEscape", input: "Escape", does: "Drop the Initiative you typed and go back to its box", roles: EVERYONE, when: "in a row's Initiative box", device: "keys", surface: "Initiative" },
   {
     id: "initSeveral",
     input: "Enter",
@@ -1432,7 +1441,7 @@ export const BEHAVIORS: readonly Behavior[] = [
 
   // The token's and characters' one-line fields: features/tokens/ui.tsx TextField and NumberField.
   { id: "fieldEnter", input: "Enter", does: "Save the field and leave it", roles: EVERYONE, when: "in a one-line field", device: "keys", surface: "Token and character fields" },
-  { id: "fieldEscape", input: "Escape", does: "Drop what you typed and leave the field", roles: EVERYONE, when: "in a one-line field", device: "keys", surface: "Token and character fields" },
+  { id: "fieldEscape", input: "Escape", does: "Drop what you typed and leave the field", roles: EVERYONE, when: "in a text field that saves when you leave it, such as a note, a name or a number", device: "keys", surface: "Token and character fields" },
   // A stat block's ability boxes and their rolls: features/dice/useAbilityMenu.tsx, with the shared Menu's keys (components/Menu.tsx).
   {
     id: "abilityBoxKeys",
