@@ -1,12 +1,18 @@
+import { useRef } from "react";
+import { focusThere, nearestHome, pageHome } from "./opener.ts";
+
 /**
- * What Escape closes in the room, nearest first: a phone's panel sheet,
- * then the token action bar, then a Multi-select group whose bar is
+ * What Escape does in the room, nearest first (contract 1.4): a modal
+ * dialog or a sheet over the whole screen closes itself, so nothing here
+ * acts. A map pane's own field belongs to the pane, which closes on it.
+ * Any other text field in a layer that is not modal takes the field step
+ * (row 8): Escape leaves the field for its home, and a phone's sheet then
+ * closes on the next press. With no field, a phone's panel sheet closes
+ * first, then the token action bar, then a Multi-select group whose bar is
  * hidden, which Escape lets go of as Done does, then a selected token
- * whose bar is hidden, which it lets go of (state/selection.ts
- * dismissal). A modal dialog over the room (a handout, the image picker,
- * "view as a player") closes itself on Escape, so nothing under it closes
- * too. In a text field Escape belongs to the field, which uses it to drop
- * an edit.
+ * whose bar is hidden, which it lets go of (state/selection.ts dismissal).
+ * A field that is not for typing, such as a switch, is no field here
+ * (`editing` is `isTextField`).
  */
 export function escapeTarget(input: {
   dialogOpen: boolean;
@@ -15,13 +21,26 @@ export function escapeTarget(input: {
   actionBar: boolean;
   group: boolean;
   token?: boolean;
-}): "sheet" | "actionBar" | "group" | "token" | null {
-  if (input.dialogOpen || input.editing) return null;
+  /** Focus is in a field of a map pane, whose own Escape closes the pane. */
+  paneField?: boolean;
+}): "field" | "sheet" | "actionBar" | "group" | "token" | null {
+  if (input.dialogOpen || input.paneField) return null;
+  if (input.editing) return "field";
   if (input.sheetOpen) return "sheet";
   if (input.actionBar) return "actionBar";
   if (input.group) return "group";
   if (input.token) return "token";
   return null;
+}
+
+/** Where focus goes when Escape leaves `field`: its home, else the page home (contract 1.5). */
+export function fieldHome(field: Element | null): HTMLElement | null {
+  return nearestHome(field) ?? pageHome(field);
+}
+
+/** Leaves `field` for its home. Returns whether focus landed there. */
+export function leaveField(field: Element | null): boolean {
+  return focusThere(fieldHome(field));
 }
 
 /**
@@ -30,3 +49,49 @@ export function escapeTarget(input: {
  * after it, as the stopped walk's note does, tells this one from a pop-up's or a pane's by this set.
  */
 export const roomLetGo = new WeakSet<Event>();
+
+type EscapeKey = { key: string; nativeEvent: { isComposing: boolean } };
+
+export type EscapeDiscard = {
+  onFocus(): void;
+  onKeyDown(e: EscapeKey): void;
+  /** Whether the blur now under way may save. Reads the mark once. */
+  blurSaves(): boolean;
+};
+
+/** The mark itself, apart from React so a test can drive it. `restore` is read at each press. */
+export function createEscapeDiscard(restore: () => () => void): EscapeDiscard {
+  let discarding = false;
+  return {
+    onFocus() {
+      discarding = false;
+    },
+    onKeyDown(e) {
+      if (e.key !== "Escape" || e.nativeEvent.isComposing) return;
+      discarding = true;
+      restore()();
+    },
+    blurSaves() {
+      const keep = !discarding;
+      discarding = false;
+      return keep;
+    },
+  };
+}
+
+/**
+ * The discard mark of a field that saves when it loses focus (contract
+ * 1.6). Escape puts the old value back and sets the mark, so the blur that
+ * follows, from the room moving focus to the field's home or from a full
+ * sheet closing around it, saves nothing. The field's own key handler runs
+ * before either, which is what lets the mark be set in time. A later focus
+ * clears a mark whose blur never came. A composing Escape belongs to the
+ * input method and sets nothing.
+ */
+export function useEscapeDiscard(restore: () => void): EscapeDiscard {
+  const latest = useRef(restore);
+  latest.current = restore;
+  const mark = useRef<EscapeDiscard | null>(null);
+  mark.current ??= createEscapeDiscard(() => latest.current);
+  return mark.current;
+}

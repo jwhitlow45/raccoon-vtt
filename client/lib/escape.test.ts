@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { dismissal, setMultiSelect, showActions, tapToken } from "../state/selection.ts";
 import { INITIAL_LOCAL } from "../state/types.ts";
-import { escapeTarget } from "./escape.ts";
+import { createEscapeDiscard, escapeTarget } from "./escape.ts";
 
 const none = { dialogOpen: false, editing: false, sheetOpen: false, actionBar: false, group: false };
 
@@ -15,10 +15,19 @@ describe("Escape in the room", () => {
     assert.equal(escapeTarget({ ...none, sheetOpen: true, actionBar: true }), "sheet");
   });
 
-  test("leaves dialogs and text fields to handle their own Escape", () => {
+  test("leaves dialogs, and a map pane's own field, to handle their own Escape", () => {
     assert.equal(escapeTarget({ ...none, actionBar: true, dialogOpen: true }), null);
-    assert.equal(escapeTarget({ ...none, sheetOpen: true, editing: true }), null);
+    assert.equal(escapeTarget({ ...none, dialogOpen: true, editing: true }), null);
+    assert.equal(escapeTarget({ ...none, actionBar: true, editing: true, paneField: true }), null);
     assert.equal(escapeTarget(none), null);
+  });
+
+  test("a text field takes the field step before a sheet, the action bar and the selection", () => {
+    assert.equal(escapeTarget({ ...none, sheetOpen: true, editing: true }), "field");
+    assert.equal(escapeTarget({ ...none, actionBar: true, editing: true }), "field");
+    assert.equal(escapeTarget({ ...none, group: true, token: true, editing: true }), "field");
+    // The press after it, with focus out of the field, closes the sheet.
+    assert.equal(escapeTarget({ ...none, sheetOpen: true }), "sheet");
   });
 
   test("lets go of a held group with its bar hidden, after a sheet, a dialog and a text field, and not while the token panel shows it", () => {
@@ -30,7 +39,7 @@ describe("Escape in the room", () => {
     assert.equal(escapeTarget({ ...none, ...keys(false) }), "group");
     assert.equal(escapeTarget({ ...none, ...keys(false), sheetOpen: true }), "sheet");
     assert.equal(escapeTarget({ ...none, ...keys(false), dialogOpen: true }), null);
-    assert.equal(escapeTarget({ ...none, ...keys(false), editing: true }), null);
+    assert.equal(escapeTarget({ ...none, ...keys(false), editing: true }), "field");
     assert.equal(escapeTarget({ ...none, ...keys(true) }), null);
     assert.equal(escapeTarget({ ...none, ...keys(false), actionBar: dismissal(showActions(local, true), false) === "bar" }), "actionBar");
   });
@@ -46,7 +55,7 @@ describe("Escape in the room", () => {
     assert.equal(escapeTarget({ ...none, ...keys(false) }), "token");
     assert.equal(escapeTarget({ ...none, ...keys(false), sheetOpen: true }), "sheet");
     assert.equal(escapeTarget({ ...none, ...keys(false), dialogOpen: true }), null);
-    assert.equal(escapeTarget({ ...none, ...keys(false), editing: true }), null);
+    assert.equal(escapeTarget({ ...none, ...keys(false), editing: true }), "field");
     // A label, pin or light pane closes on Escape itself, and the token stays selected.
     assert.equal(escapeTarget({ ...none, ...keys(false, true) }), null);
     assert.equal(escapeTarget({ ...none, actionBar: true, token: true }), "actionBar");
@@ -60,5 +69,36 @@ describe("Escape in the room", () => {
     assert.equal(dismissal(hidden, false), "token");
     assert.equal(backCloses(dismissal(hidden, false), false), false);
     assert.equal(backCloses(dismissal(tapToken(INITIAL_LOCAL, "a"), false), false), true);
+  });
+});
+
+describe("a field that saves when it loses focus", () => {
+  const press = (key: string, isComposing = false) => ({ key, nativeEvent: { isComposing } });
+
+  test("Escape restores the value and the blur after it saves nothing", () => {
+    let restored = 0;
+    const mark = createEscapeDiscard(() => () => void restored++);
+    mark.onFocus();
+    mark.onKeyDown(press("Escape"));
+    assert.equal(restored, 1);
+    assert.equal(mark.blurSaves(), false);
+    // The mark is read once: the next blur, after typing again, saves.
+    assert.equal(mark.blurSaves(), true);
+  });
+
+  test("another key, and an Escape that ends an input method's text, change nothing", () => {
+    let restored = 0;
+    const mark = createEscapeDiscard(() => () => void restored++);
+    mark.onKeyDown(press("a"));
+    mark.onKeyDown(press("Escape", true));
+    assert.equal(restored, 0);
+    assert.equal(mark.blurSaves(), true);
+  });
+
+  test("a later focus clears a mark whose blur never came", () => {
+    const mark = createEscapeDiscard(() => () => {});
+    mark.onKeyDown(press("Escape"));
+    mark.onFocus();
+    assert.equal(mark.blurSaves(), true);
   });
 });

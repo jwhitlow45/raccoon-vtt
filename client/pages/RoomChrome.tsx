@@ -23,7 +23,8 @@ import { XCardButton } from "../features/xcard/XCardButton.tsx";
 import type { Turn } from "../lib/view.ts";
 import { VISUALLY_HIDDEN } from "../lib/a11y.ts";
 import { accentVars, boardAccentVars, type Accent } from "../lib/accent.ts";
-import { escapeTarget, roomLetGo } from "../lib/escape.ts";
+import { escapeTarget, leaveField, roomLetGo } from "../lib/escape.ts";
+import { focusMap, mapFocusSlot } from "./mapFocus.ts";
 import { toggleFullscreen, useFullscreen } from "../lib/fullscreen.ts";
 import { takeReopen, type Reopen } from "../lib/reopen.ts";
 import { preloadLazies } from "../lib/retryableLazy.ts";
@@ -32,7 +33,7 @@ import { APP_TITLE, roomTitle } from "../lib/title.ts";
 import { useAccent, useSchemeAccent } from "../state/accent.ts";
 import { barDismiss, dismissal } from "../state/selection.ts";
 import { useScoped } from "../state/scope.ts";
-import { useKeyHint, withKey, type KeyHint } from "../state/shortcuts.ts";
+import { isTextField, useKeyHint, withKey, type KeyHint } from "../state/shortcuts.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../state/view.ts";
 
 /*
@@ -128,9 +129,11 @@ export function useNoPageZoom(): void {
 }
 
 /**
- * Escape closes a phone's sheet, then the token action bar, then lets go
- * of a Multi-select group whose bar is hidden, then of a token whose bar
- * is hidden (lib/escape.ts), unless the token's panel shows the selection
+ * Escape leaves a text field for its home, so a phone's sheet closes on the
+ * next press and not with the field's. With no field it closes a phone's
+ * sheet, then the token action bar, then lets go of a Multi-select group
+ * whose bar is hidden, then of a token whose bar is hidden
+ * (lib/escape.ts), unless the token's panel shows the selection
  * (`tokenPanelShown`, state/selection.ts dismissal). While the panel shows
  * the token, the bar hides and keeps it (barDismiss), through `hideBar`,
  * which also sends focus to the panel. A map pane (a label, pin or light
@@ -139,23 +142,31 @@ export function useNoPageZoom(): void {
 export function useEscape(sheetOpen: boolean, closeSheets: () => void, tokenPanelShown: boolean, hideBar: () => void): void {
   const ui = useRoomUi();
   const store = useRoomStore();
+  const map = useScoped(mapFocusSlot);
   const latest = useRef({ sheetOpen, closeSheets, tokenPanelShown, hideBar });
   latest.current = { sheetOpen, closeSheets, tokenPanelShown, hideBar };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.defaultPrevented) return;
+      // A composing Escape ends an input method's text and is not ours to take.
+      if (e.key !== "Escape" || e.defaultPrevented || e.isComposing) return;
       const target = e.target instanceof HTMLElement ? e.target : null;
+      const inField = isTextField(target);
       const local = store.getState().local;
       const away = dismissal(local, latest.current.tokenPanelShown, document.querySelector("[data-map-pane]") !== null);
       const what = escapeTarget({
         dialogOpen: document.querySelector('[aria-modal="true"]') !== null,
-        editing: target !== null && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)),
+        editing: inField,
+        paneField: inField && target?.closest("[data-map-pane]") != null,
         sheetOpen: latest.current.sheetOpen,
         actionBar: away === "bar",
         group: away === "group",
         token: away === "token",
       });
-      if (what === "sheet") latest.current.closeSheets();
+      // A field with no home of its own goes to the map, where focus never ends on the page.
+      if (what === "field") {
+        if (!leaveField(target)) focusMap(map);
+      }
+      else if (what === "sheet") latest.current.closeSheets();
       else if (what === "actionBar") {
         if (barDismiss(local, latest.current.tokenPanelShown) === "hide") latest.current.hideBar();
         else ui.select(null);
@@ -167,7 +178,7 @@ export function useEscape(sheetOpen: boolean, closeSheets: () => void, tokenPane
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [store, ui]);
+  }, [store, ui, map]);
 }
 
 /**
