@@ -1211,6 +1211,9 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     // No AC shield on a dead row.
     await openTracker(dm);
     assert.equal(await dm.locator("[data-round-section] [role=img][aria-label^='Armor Class']").count(), 13);
+    // fe1-names: the struck-through name is all the screen shows of death, so the row's description says it.
+    const dead = await descriptions(dmCdp, /^Goblin 12\./);
+    assert.ok(dead.some((d) => d.startsWith("HP 0/7, Dead")), `the dead goblin row's description: ${JSON.stringify(dead)}`);
     await dm.getByRole("button", { name: "Goblin 12 options" }).click();
     await dm.locator("[data-round-section]").getByRole("button", { name: "Revive" }).waitFor();
     await dm.getByRole("button", { name: "Goblin 12 options" }).click();
@@ -2896,6 +2899,63 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     for (const id of [oa.snag, oa.grub]) await ops.send({ t: "token.delete", tokenId: id });
     await ops.send({ t: "token.update", tokenId: run.bree.id, patch: { x: 5, y: 5 } });
     await ops.send({ t: "token.update", tokenId: run.cyPc.id, patch: { x: 9, y: 5 } });
+  });
+
+  test("fe1-names. the DM's Log names two Bugbears the party has not met by their bracketed numbers, as the tracker does", async () => {
+    const bugbears = [uuidv7(), uuidv7()];
+    for (const [i, id] of bugbears.entries()) {
+      await ops.send({ t: "token.create", token: { id, sceneId: run.sceneId, kind: "monster", name: "Bugbear", size: "medium", x: 20 + 2 * i, y: 14, visibility: "dm", disposition: "hostile", actor: { inline: actor(27) } } });
+    }
+    await ops.send({ t: "actor.hp", target: { tokenId: bugbears[0]! }, change: { kind: "damage", amount: 3 } });
+    await setUp(dm, dmCdp, { ...DESK, scale: 1 });
+    await openSideTab(dm, "Log");
+    await dm.getByText("Bugbear (1) takes 3 damage, 24/27 left.", { exact: true }).waitFor();
+    await shots.take(dm, "fe1-names-log-preview");
+    // The dead row's unseen word and the Log's longer names, measured where they show (fe1-names alignment).
+    await ops.send({ t: "encounter.end" }).catch(() => {});
+    await ops.send({ t: "encounter.start", entries: bugbears.map((tokenId, i) => ({ id: uuidv7(), tokenId, value: 15 - i })) });
+    await ops.send({ t: "actor.hp", target: { tokenId: bugbears[0]! }, change: { kind: "damage", amount: 24 } });
+    await waitFor("the first Bugbear dead", () => {
+      const dead = dmSocket.state?.tokens[bugbears[0]!];
+      return dead && "inline" in dead.actor && dead.actor.inline.life === "dead" ? true : null;
+    });
+    // The side panel's Log where the layout has one, else the sheet from the toolbar's Panels.
+    const openLog = async (): Promise<Locator> => {
+      if (await dm.getByRole("tablist", { name: "Panels" }).isVisible()) {
+        await openSideTab(dm, "Log");
+        return dm.getByRole("tabpanel", { name: sideTabName("Log") });
+      }
+      await dm.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Panels/ }).click();
+      await dm.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Log/ }).click();
+      const sheet = dm.locator('dialog[data-rvtt-sheet][aria-label="Log"]');
+      await sheet.waitFor();
+      return sheet;
+    };
+    const off: string[] = [];
+    try {
+      const views = [1440, 390, 320].flatMap((width) => [1, 1.3].map((scale) => ({ width, height: { 1440: 900, 390: 844, 320: 568 }[width]!, scale })));
+      for (const view of [...views, { width: 1440, height: 900, scale: 2 }]) {
+        const at = `${view.width} x ${view.height} at ${Math.round(view.scale * 100)}%`;
+        // A fresh page for each, since a phone's Panels button closes the tracker's sheet rather than listing the panels.
+        await setUp(dm, dmCdp, view);
+        const logged = (await openLog()).locator("li").filter({ hasText: /Bugbear \(1\) takes 3 damage/ }).first();
+        await logged.scrollIntoViewIfNeeded();
+        off.push(...alignmentLines(await measureAlignment(logged), `the Log's Bugbear line at ${at}`));
+        await shots.take(dm, `fe1-names-log-${view.width}-${Math.round(view.scale * 100)}`);
+        await setUp(dm, dmCdp, view);
+        const tracker = await openTracker(dm);
+        const line = tracker.locator("li[data-entry-row]").filter({ has: dm.getByRole("button", { name: "Bugbear (1) options", exact: true }) }).locator("[data-row-button]");
+        await line.scrollIntoViewIfNeeded();
+        const said = await descriptions(dmCdp, /^Bugbear \(1\)\./);
+        if (!said.some((d) => d.startsWith("HP 0/27, Dead"))) off.push(`${at}: the dead Bugbear's description ${JSON.stringify(said)}`);
+        off.push(...alignmentLines(await measureAlignment(line), `the dead Bugbear's row at ${at}`));
+        await shots.take(dm, `fe1-names-row-${view.width}-${Math.round(view.scale * 100)}`);
+      }
+    } finally {
+      await ops.send({ t: "encounter.end" }).catch(() => {});
+      for (const id of bugbears) await ops.send({ t: "token.delete", tokenId: id });
+    }
+    assert.deepEqual(off, []);
   });
 
   test("14. no page logged an error", () => {
