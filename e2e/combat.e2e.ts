@@ -2836,7 +2836,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     }
   });
 
-  test("oa-3. a push after Snag's walk keeps Bree's row, and a reload, its card dismissed, shows the card again with the row and announces nothing", async () => {
+  test("oa-3. a push after Snag's walk keeps Bree's row, and its card dismissed stays away after a reload and in a new tab, announcing nothing (fe-52 new tab, D-261222-086, D-261222-098)", async () => {
     const block = dm.getByRole("group", { name: "Snag's turn" }).getByRole("group", { name: "Opportunity Attacks" });
     const bree = block.getByRole("button", { name: "Reaction used: Bree", exact: true });
     // Two squares off Snag's start, where a walk scanned now would leave no reach of hers.
@@ -2848,12 +2848,40 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     await waitFor("Bree back", () => (dmSocket.state?.tokens[run.bree.id]?.x === 5 ? true : null));
     await dm.getByRole("button", { name: "Dismiss Snag's turn", exact: true }).click();
     await bree.waitFor({ state: "detached" });
+    // Every row the turn card's live region says on load is kept, since a card that stays away has no region to read after.
+    await dmContext.addInitScript(() => {
+      type El = { nodeType: number; parentElement: El | null; closest(s: string): { textContent: string | null } | null };
+      type Observer = new (see: (records: { target: El }[]) => void) => { observe(target: unknown, options: object): void };
+      const w = globalThis as unknown as { __said: string[]; MutationObserver: Observer; document: unknown };
+      w.__said = [];
+      new w.MutationObserver((records) => {
+        for (const r of records) {
+          const node = r.target;
+          const live = (node.nodeType === 1 ? node : node.parentElement)?.closest('[data-alert="turn"] [aria-live="polite"]');
+          if (live?.textContent) w.__said.push(live.textContent);
+        }
+      }).observe(w.document, { subtree: true, childList: true, characterData: true });
+    });
+    const snag = dm.getByRole("group", { name: "Snag's turn" });
+    const quiet = async (page: Page, where: string) => {
+      await page.getByRole("status", { name: "Connected" }).first().waitFor();
+      // The walk's job and its card's wait both run on load, so the card would be back by now.
+      await page.waitForTimeout(1_500);
+      const stored = await page.evaluate(() => ["rvtt.dismissedCards", "rvtt.opportunityShown"].map((k) => (globalThis as unknown as { localStorage: { getItem(k: string): string | null } }).localStorage.getItem(k)));
+      assert.equal(await page.getByRole("group", { name: "Snag's turn" }).count(), 0, `${where} brought the dismissed card back, with ${JSON.stringify(stored)} stored`);
+      assert.deepEqual(await page.evaluate(() => (globalThis as unknown as { __said: string[] }).__said), [], `${where} announced an old row`);
+    };
     await dm.reload();
-    await dm.getByRole("status", { name: "Connected" }).first().waitFor();
-    await bree.waitFor();
-    assert.equal(await block.getByRole("button", { name: "Reaction used: Cyra", exact: true }).count(), 0, "Cyra's Reaction is used");
-    const live = await block.locator('[aria-live="polite"]').textContent();
-    assert.equal(live, "", "the reload announced an old row");
+    await quiet(dm, "the reload");
+    const tab = await dmContext.newPage();
+    try {
+      await tab.setViewportSize(DESK);
+      await openPage(tab, `${server.origin}/r/${run.roomId}`);
+      await quiet(tab, "a new tab");
+    } finally {
+      await tab.close();
+    }
+    assert.equal(await snag.count(), 0);
   });
 
   test("oa-4. on Bree's turn Ana's drag away from Grub reads Leaves 5 ft of Grub, her card lists Grub with no Reaction used, and the DM gets one toast", async () => {
@@ -2956,6 +2984,152 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
       for (const id of bugbears) await ops.send({ t: "token.delete", tokenId: id });
     }
     assert.deepEqual(off, []);
+  });
+
+  test("fe-52. a troll's Regeneration dismissed frees its death save's Roll in the card, HP and the Dice panel, before and after a reload; Dismiss and Done hand focus to the next card, then the map; a death save's result after Dismiss shows with Done, and Done keeps it away through a reload, never mounting it (FE-52)", async () => {
+    const focused = () =>
+      dm.evaluate(() => {
+        const a = (globalThis as unknown as { document: { activeElement: { tagName: string; getAttribute(n: string): string | null; textContent: string | null } | null } }).document.activeElement;
+        if (!a || a.tagName === "BODY") return "the page";
+        return `${a.tagName.toLowerCase()} ${a.getAttribute("aria-label") ?? (a.textContent ?? "").trim().slice(0, 60)}`;
+      });
+    const lands = async (where: RegExp, label: string) => {
+      try {
+        await waitFor(label, async () => where.test(await focused()), 3_000);
+      } catch {
+        assert.fail(`${label}: focus is on "${await focused()}", not ${where}`);
+      }
+    };
+    const press = async (control: Locator) => {
+      await control.focus();
+      await dm.keyboard.press("Enter");
+    };
+    const srd = await loadMonsters();
+    const block = monsterActor(srd.find((m) => m.srdId === "troll")!);
+    const troll = uuidv7();
+    const goblin = uuidv7();
+    const NAME = "Fe Troll";
+    const trollNow = () => {
+      const a = dmSocket.state?.tokens[troll]?.actor;
+      return a && "inline" in a ? a.inline : undefined;
+    };
+    await ops.send({ t: "room.update", settings: { monstersDieAtZero: false } });
+    await ops.send({ t: "token.create", token: { id: troll, sceneId: run.sceneId, kind: "monster", name: NAME, size: "large", x: 5, y: 15, visibility: "all", disposition: "hostile", actor: { inline: block } } });
+    await ops.send({ t: "token.create", token: { id: goblin, sceneId: run.sceneId, kind: "monster", name: "Fe Goblin", size: "small", x: 12, y: 15, visibility: "all", disposition: "hostile", actor: { inline: monsterActor(srd.find((m) => m.srdId === "goblin-warrior")!) } } });
+    await ops.endFight();
+    await ops.send({ t: "actor.hp", target: { tokenId: troll }, change: { kind: "damage", amount: block.hp.max } });
+    await waitFor("the troll dying", () => (trollNow()?.life === "dying" ? true : null));
+    await ops.send({ t: "encounter.start", entries: [{ id: namedId("fe52-troll"), tokenId: troll, value: 20 }, { id: namedId("fe52-goblin"), tokenId: goblin, value: 5 }] });
+    await ops.send({ t: "encounter.next" });
+    await waitFor("the troll's turn", () => (dmSocket.state?.encounter?.activeEntryId === namedId("fe52-troll") ? true : null));
+    // Every card that mounts on a load, so a card kept dismissed can be shown never to mount, not only to go again.
+    await dmContext.addInitScript(() => {
+      type El = { nodeType: number; querySelectorAll(s: string): ArrayLike<El>; getAttribute(n: string): string | null };
+      type Observer = new (see: (records: { addedNodes: ArrayLike<El> }[]) => void) => { observe(target: unknown, options: object): void };
+      const w = globalThis as unknown as { __mounted: string[]; MutationObserver: Observer; document: unknown };
+      w.__mounted = [];
+      new w.MutationObserver((records) => {
+        for (const r of records)
+          for (const n of Array.from(r.addedNodes)) {
+            if (n.nodeType !== 1) continue;
+            for (const el of [n, ...Array.from(n.querySelectorAll("[data-alert-id]"))]) {
+              const id = el.getAttribute("data-alert-id");
+              if (id) w.__mounted.push(id);
+            }
+          }
+      }).observe(w.document, { subtree: true, childList: true });
+    });
+    const regeneration = dm.getByRole("group", { name: `Regeneration for ${NAME}` });
+    const death = dm.getByRole("group", { name: `Death save for ${NAME}` });
+    const turn = dm.getByRole("group", { name: `${NAME}'s turn` });
+    const select = async () => {
+      if (await bar(dm, NAME).isVisible()) return;
+      await openTracker(dm);
+      await (await rowButton(dm, NAME)).click();
+      await bar(dm, NAME).waitFor();
+    };
+    // The open bar shows the troll's uses, so the turn card steps aside while it shows.
+    const closeBar = async () => {
+      await bar(dm, NAME).getByRole("button", { name: "Close", exact: true }).first().click();
+      await bar(dm, NAME).waitFor({ state: "detached" });
+    };
+    const hpRoll = async () => {
+      await select();
+      return barControl(bar(dm, NAME), "Roll a Death Save");
+    };
+    // The Dice panel's rolls are the selected creature's.
+    const diceRoll = async () => {
+      await select();
+      await openSideTab(dm, "Dice");
+      const cell = dm.getByRole("tabpanel", { name: sideTabName("Dice") }).getByRole("region", { name: `Rolls for ${NAME}` }).getByRole("button", { name: /^Death Save/ });
+      await cell.waitFor();
+      return cell;
+    };
+    const free = async (control: Locator, where: string) => {
+      assert.equal(await control.isDisabled(), false, `${where}'s Roll waits`);
+      assert.equal(await dm.getByText("Waiting for Regeneration", { exact: true }).count(), 0, `${where}: something still says it waits`);
+    };
+    try {
+      await setUp(dm, dmCdp, { ...DESK, scale: 1 });
+      await death.getByText("Waiting for Regeneration", { exact: true }).waitFor();
+      await turn.waitFor();
+
+      // fe-52 regen, and Dismiss by keyboard hands focus to the next card.
+      await press(regeneration.getByRole("button", { name: "Dismiss", exact: true }));
+      await regeneration.waitFor({ state: "detached" });
+      await lands(new RegExp(`^section Death save for ${NAME}$`), "Dismiss handed focus to the next card");
+      await free(death.getByRole("button", { name: "Roll", exact: true }), "the card");
+      await free(await diceRoll(), "the Dice panel");
+      await closeBar();
+
+      // fe-52 new result: Dismiss on the open death save, then HP's Roll settles it, and the card shows its result with Done.
+      await press(death.getByRole("button", { name: "Dismiss", exact: true }));
+      await death.waitFor({ state: "detached" });
+      await lands(new RegExp(`^section ${NAME}'s turn$`), "Dismiss on the death save handed focus to the turn card");
+      const hp = await hpRoll();
+      await free(hp, "HP");
+      await hp.click();
+      const settled = await waitFor("HP's roll settles the death save", () => trollNow()?.turnRecord?.settled?.deathSave);
+      await death.getByRole("status").getByText(new RegExp(`^Rolled ${settled.total}`)).waitFor();
+      await closeBar();
+      await shots.take(dm, "fe-52-result-after-dismiss");
+
+      // fe-52 done: Done by keyboard hands focus on, and a reload never mounts the card.
+      await press(death.getByRole("button", { name: "Done", exact: true }));
+      await death.waitFor({ state: "detached" });
+      await lands(new RegExp(`^section ${NAME}'s turn$`), "Done handed focus to the turn card");
+      await setUp(dm, dmCdp, { ...DESK, scale: 1 });
+      await turn.waitFor();
+      await dm.waitForTimeout(500);
+      const mounted = await dm.evaluate(() => (globalThis as unknown as { __mounted: string[] }).__mounted);
+      assert.deepEqual(mounted.filter((id) => id.startsWith("deathSave:") || id.startsWith("regeneration:")), [], "a dismissed card mounted on the reload");
+      assert.equal(await death.count(), 0);
+      assert.equal(await regeneration.count(), 0);
+      await shots.take(dm, "fe-52-after-reload");
+
+      // After the reload Regeneration still holds no Roll back, and the Dice panel's rolls.
+      // A natural 20 on HP's roll brought the troll back to 1 HP, which takes its death save row away.
+      if (trollNow()?.life !== "dying") {
+        await ops.send({ t: "actor.hp", target: { tokenId: troll }, change: { kind: "damage", amount: 1 } });
+        await waitFor("the troll dying again", () => (trollNow()?.life === "dying" ? true : null));
+      }
+      const before = newestRoll(/death save/i)?.id ?? null;
+      const dice = await diceRoll();
+      await free(dice, "the Dice panel after the reload");
+      await dice.click();
+      await waitFor("the Dice panel's death save rolled", () => ((newestRoll(/death save/i)?.id ?? null) !== before ? true : null));
+      await free(await hpRoll(), "HP after the reload");
+      await closeBar();
+
+      // The turn card's Dismiss, the column's last card: focus goes to the map.
+      await press(turn.getByRole("button", { name: `Dismiss ${NAME}'s turn`, exact: true }));
+      await turn.waitFor({ state: "detached" });
+      await lands(/^div Map$/, "the last card's Dismiss handed focus to the map");
+    } finally {
+      await ops.endFight();
+      await ops.send({ t: "room.update", settings: { monstersDieAtZero: true } });
+      for (const id of [troll, goblin]) await ops.send({ t: "token.delete", tokenId: id });
+    }
   });
 
   test("14. no page logged an error", () => {
