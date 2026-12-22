@@ -220,7 +220,7 @@ export function EntryRow(props: {
             <span id={lineId} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(1), fontSize: theme.font.small, color: theme.color.textMuted, fontVariantNumeric: "tabular-nums" }}>
               <DescribedItems
                 items={[
-                  linePart("numbers", [ac !== null ? <AcBadge ac={ac} size="sm" /> : null, hp.kind !== "none" ? <DescribedHp hp={hp} /> : null]),
+                  linePart("numbers", [ac !== null ? <AcBadge ac={ac} size="sm" /> : null, hp.kind !== "none" ? <DescribedHp hp={hp} dead={dead} /> : null]),
                   reminder ? <RollBadge kind={reminder} /> : null,
                   // The state tags wrap as one part, as AC with HP and LA with LR do, so stacked on a narrow line they start where those parts start (FU30-NOTED).
                   linePart("state", [
@@ -422,7 +422,7 @@ function CompanionRow(props: { token: Token; characterName: string; entryId: str
             <span id={lineId} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(1), fontSize: theme.font.small, color: theme.color.textMuted, fontVariantNumeric: "tabular-nums" }}>
               <DescribedItems
                 items={[
-                  linePart("numbers", [ac !== null ? <AcBadge ac={ac} size="sm" /> : null, hp.kind !== "none" ? <DescribedHp hp={hp} /> : null]),
+                  linePart("numbers", [ac !== null ? <AcBadge ac={ac} size="sm" /> : null, hp.kind !== "none" ? <DescribedHp hp={hp} dead={dead} /> : null]),
                   linePart("state", [
                     dm && token.visibility === "dm" ? (
                       <Tag tone="muted" dense>

@@ -238,13 +238,20 @@ export function linePart(name: string, items: readonly (ReactNode | null | false
   );
 }
 
-/** The HP readout for a row's description: "HP 7/7" to a screen reader, "7/7" on screen. */
-export function DescribedHp(props: { hp: HpView }) {
+/**
+ * The HP readout for a row's description: "HP 7/7" to a screen reader, "7/7"
+ * on screen. A row drawn dead adds an unseen ", Dead", since the line
+ * through its name is all the screen shows of it (the Names contract, N8).
+ * A readout that already is the Dead label says it once.
+ */
+export function DescribedHp(props: { hp: HpView; dead: boolean }) {
   if (props.hp.kind === "none") return null;
+  const saysDead = props.hp.kind === "label" && props.hp.label === "Dead";
   return (
     <span>
       {props.hp.kind === "exact" ? <span style={VISUALLY_HIDDEN}>HP </span> : null}
       <HpReadout hp={props.hp} />
+      {props.dead && !saysDead ? <span style={VISUALLY_HIDDEN}>, Dead</span> : null}
     </span>
   );
 }
