@@ -739,7 +739,7 @@ describe("raccoon-vtt: keys and focus for a DM at a computer", { timeout: 300_00
     const add = panel.getByRole("button", { name: "Add", exact: true }).first();
     await add.click();
     assert.deepEqual(await tileNames(panel.getByRole("group", { name: "Recent", exact: true })), ["Restrained", "Poisoned", "Prone"]);
-    await panel.getByRole("button", { name: "Done", exact: true }).first().click();
+    await panel.getByRole("button", { name: "Close", exact: true }).first().click();
 
     // A group's bar: C opens its grid on the first cell too.
     await clickToken(qe.warriors[1]!, "Goblin Warrior 2");
