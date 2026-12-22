@@ -116,7 +116,9 @@ export function EffectsSection(props: {
     if (!at || !pressed || (active !== null && active !== document.body)) return;
     // An effect's id may hold any character, a quote among them, so it goes into the selector escaped.
     const row = detail === null && was?.mode === "edit" ? at.querySelector<HTMLElement>(`[data-effect-row="${CSS.escape(was.effectId)}"]`) : null;
-    (row ?? at.querySelector<HTMLElement>("button"))?.focus();
+    // Back from a new condition's form leaves the picker open, so focus returns to the tile the form was opened from, not to Close.
+    const tile = detail === null && was?.mode === "add" ? at.querySelector<HTMLElement>(`[data-effect-tile="${CSS.escape(was.key)}"]`) : null;
+    (row ?? tile ?? at.querySelector<HTMLElement>("button"))?.focus();
   }, [detail]);
 
   if (detail && (detail.mode === "add" || editing)) {
@@ -266,6 +268,7 @@ export function EffectPicker(props: { present: Effect[]; onPick(key: EffectKey):
       <button
         key={key}
         type="button"
+        data-effect-tile={key}
         onClick={() => props.onPick(key)}
         disabled={off}
         aria-pressed={on}

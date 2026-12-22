@@ -474,11 +474,19 @@ describe("time spans on effects", () => {
     await section.getByRole("button", { name: "Add", exact: true }).click();
     await section.getByRole("button", { name: "Close", exact: true }).waitFor();
     assert.equal(await section.getByRole("button", { name: "Done", exact: true }).count(), 0, "the picker offers no Done, which adds nothing");
-    await section.getByRole("button", { name: /Frightened/ }).first().click();
-    await section.getByRole("button", { name: "Back", exact: true }).click();
+    // By keyboard, so the hand-off runs: Back leaves focus on the tile the form was opened from, not on Close.
+    await section.getByRole("button", { name: /Frightened/ }).first().focus();
+    await dm.keyboard.press("Enter");
+    const back = section.getByRole("button", { name: "Back", exact: true });
+    await back.focus();
+    await dm.keyboard.press("Enter");
     // The tiles are back where they were and nothing was added.
     await section.getByRole("button", { name: "Close", exact: true }).waitFor();
     await section.getByRole("button", { name: /Frightened/ }).first().waitFor();
+    await waitFor("focus on Frightened's tile", async () => {
+      const at = await dm.evaluate(() => (globalThis as unknown as { document: { activeElement: { getAttribute(name: string): string | null } | null } }).document.activeElement?.getAttribute("data-effect-tile") ?? null);
+      return at === "frightened" ? true : null;
+    });
     assert.equal(found(), undefined, "Back adds nothing");
     await section.getByRole("button", { name: /Frightened/ }).first().click();
     await section.getByRole("button", { name: "Add", exact: true }).click();
