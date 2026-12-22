@@ -2582,7 +2582,13 @@ const stateClientOps = [
   op("token.detach", { tokenId: id, x: coord.optional(), y: coord.optional(), elevation: feet.optional() })
     .refine((o) => (o.x === undefined) === (o.y === undefined), { message: "a place has both x and y" })
     .refine((o) => o.elevation === undefined || o.x !== undefined, { message: "an elevation comes with a place" }),
-  op("actor.hp", { target: actorTarget, change: hpChange }),
+  /**
+   * `roll` is the first line of the roll whose total the change applies
+   * (docs/design/design-v1-damage-source.md 3.2), which the reducer reads for
+   * the HP line's source as far as the sender may read it. Damage and
+   * healing only: Temporary HP and Set cite nothing.
+   */
+  op("actor.hp", { target: actorTarget, change: hpChange, roll: logId.optional() }),
   /**
    * Damage to several creatures in one step, such as everyone a Fireball
    * caught, each with its own amount: full on a failed save, half on a
@@ -2638,6 +2644,8 @@ const stateClientOps = [
       .max(LIMITS.outcomeTargets),
     /** The saves were rolled in secret, so a Legendary Resistance's use line reaches only the DM and the creature's owners (8). */
     quiet: z.literal(true).optional(),
+    /** The creature acting, such as a dragon's Fire Breath or an area's caster, which the HP lines name as their source (docs/design/design-v1-damage-source.md 3.2). */
+    origin: actorTarget.optional(),
   })
     .refine((o) => serializedBytes(o) <= LIMITS.outcomeOpBytes, { message: OUTCOME_TOO_BIG })
     .refine((o) => [o.cast, o.trap, o.fall].filter((settled) => settled !== undefined).length <= 1, { message: "an outcome settles one thing" })

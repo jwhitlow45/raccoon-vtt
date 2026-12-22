@@ -12,7 +12,7 @@ import { ownEntry } from "./records.ts";
  * no old ops at all. The op pipeline is here for the crash case.
  */
 export const SNAPSHOT_VERSION = 53;
-export const OP_VERSION = 71;
+export const OP_VERSION = 72;
 
 export type MigrationStep = {
   from: number;
@@ -1636,6 +1636,17 @@ export const opMigrations: MigrationStep[] = [
     to: 71,
     apply: (op) => op,
   },
+  {
+    // Where an HP change came from (HP_SOURCE_OP_VERSION, docs/design/design-v1-damage-source.md 3.6): `actor.hp`'s
+    // `roll` and `actor.outcome`'s `origin` are new, which an older strict schema refuses, so no stored op changes
+    // shape and the step is the identity. Ops stored before replay as they ran: they write no source, and their clock
+    // lines keep the date words they had (dayApartDates).
+    // Deploy: back up the database just before, and reload DM pages first, then every other open page. Rollback needs
+    // the backup for any room with changes at this version after its last snapshot, which an older build refuses.
+    from: 71,
+    to: 72,
+    apply: (op) => op,
+  },
 ];
 
 /**
@@ -2918,4 +2929,32 @@ export const KEPT_ROLL_OP_VERSION = 71;
  */
 export function keptRollsMarked(opVersion: number | undefined): boolean {
   return !(opVersion !== undefined && opVersion < KEPT_ROLL_OP_VERSION);
+}
+
+/**
+ * The op version of where an HP change came from
+ * (docs/design/design-v1-damage-source.md 3.6): `actor.hp`'s `roll` and
+ * `actor.outcome`'s `origin` are new. The room format is unchanged, since an
+ * older build's HP projection drops `source` and its projection strips every
+ * `parts`.
+ */
+export const HP_SOURCE_OP_VERSION = 72;
+
+/**
+ * Whether an HP change records its source. Ops stored before version 72
+ * wrote none and settled as they did, so they replay to the very lines they
+ * made. Live ops carry no stored version and take today's rule.
+ */
+export function hpSources(opVersion: number | undefined): boolean {
+  return !(opVersion !== undefined && opVersion < HP_SOURCE_OP_VERSION);
+}
+
+/**
+ * Whether a clock line's date reads its day apart from the month
+ * ("Day 1 of Month 1, 0 AF, 8:00 AM"), shared/calendar.ts `lineDate`. Ops
+ * stored before version 72 wrote the old words ("Month 1 1, 0 AF") and
+ * replay with them. Live ops carry no stored version and take today's rule.
+ */
+export function dayApartDates(opVersion: number | undefined): boolean {
+  return !(opVersion !== undefined && opVersion < HP_SOURCE_OP_VERSION);
 }

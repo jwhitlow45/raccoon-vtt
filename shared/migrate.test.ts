@@ -17,6 +17,9 @@ import {
   OPPORTUNITY_OP_VERSION,
   KEPT_ROLL_OP_VERSION,
   keptRollsMarked,
+  HP_SOURCE_OP_VERSION,
+  hpSources,
+  dayApartDates,
   OPPORTUNITY_SNAPSHOT_VERSION,
   usesStamped,
   edgePinches,
@@ -2430,7 +2433,7 @@ describe("op version 71, an open roll no player could see is written hidden (KEP
 
   test("is an identity step at 71, with the snapshot format unchanged", () => {
     assert.equal(KEPT_ROLL_OP_VERSION, 71);
-    assert.equal(OP_VERSION, KEPT_ROLL_OP_VERSION);
+    assert.ok(OP_VERSION >= KEPT_ROLL_OP_VERSION);
     assert.equal(SNAPSHOT_VERSION, 53);
     assert.equal(runMigrations(dice, 70, 71, opMigrations), dice);
     assert.equal(migrateOp(dice, 70), dice);
@@ -2444,5 +2447,31 @@ describe("op version 71, an open roll no player could see is written hidden (KEP
 
   test("a build at 70 refuses an op from this one by number", () => {
     assert.throws(() => runMigrations(dice, 71, 70, opMigrations), /cannot migrate from version 71 down to 70/);
+  });
+});
+
+describe("op version 72, an HP line records where the change came from (HP_SOURCE_OP_VERSION)", () => {
+  const hp = { t: "actor.hp", target: { tokenId: "t1" }, change: { kind: "damage", amount: 9 }, roll: "12:0" };
+  const outcome = { t: "actor.outcome", plan: "p1", origin: { tokenId: "dragon" }, targets: [{ target: { tokenId: "t1" }, amount: 14 }] };
+
+  test("is an identity step at 72, with the snapshot format unchanged", () => {
+    assert.equal(HP_SOURCE_OP_VERSION, 72);
+    assert.equal(OP_VERSION, HP_SOURCE_OP_VERSION);
+    assert.equal(SNAPSHOT_VERSION, 53);
+    assert.equal(runMigrations(hp, 71, 72, opMigrations), hp);
+    assert.equal(migrateOp(outcome, 71), outcome);
+  });
+
+  test("only ops at 72 and live ops record a source and read a day apart from its month", () => {
+    assert.equal(hpSources(71), false);
+    assert.equal(hpSources(72), true);
+    assert.equal(hpSources(undefined), true);
+    assert.equal(dayApartDates(71), false);
+    assert.equal(dayApartDates(72), true);
+    assert.equal(dayApartDates(undefined), true);
+  });
+
+  test("a build at 71 refuses an op from this one by number", () => {
+    assert.throws(() => runMigrations(hp, 72, 71, opMigrations), /cannot migrate from version 72 down to 71/);
   });
 });

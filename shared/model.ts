@@ -3066,6 +3066,38 @@ export type HpRevert = {
   record?: number;
 };
 
+/** A creature an HP line's source names: a token, or a character recorded without one. */
+export type SourceRef = { tokenId: TokenId } | { characterId: CharacterId };
+
+/**
+ * Where an HP change came from (docs/design/design-v1-damage-source.md A8),
+ * on an `hp` line written by `actor.hp`, `actor.outcome` or
+ * `actor.damageMany` from change format 72. Who may read each part (A4):
+ * - `by`, who applied it, and `dm`, that they were a DM then, reach every
+ *   reader of the line.
+ * - `roller`, the member whose open roll naming no creature was applied,
+ *   reaches every reader, who reads it only when no creature is left in
+ *   their view.
+ * - `creatures`, the creatures the applied roll named, or a group save's
+ *   acting creature, in batch order. As stored it is the DM's view (the
+ *   first two recorded) with every reader's own first two merged in, at most
+ *   `2 × (members + 1) + 2` refs. A player's copy holds only their own view:
+ *   at most two, each in their sight when written and when read.
+ * - `rolled`, that the creatures came from a roll rather than an acting
+ *   creature, reaches a player only with a creature or the roller in their
+ *   view.
+ * - `more`, the count of recorded creatures past the first two, at most
+ *   999, is the DM's alone.
+ */
+export type HpSource = {
+  by: MemberId;
+  dm?: true;
+  rolled?: true;
+  roller?: MemberId;
+  creatures?: SourceRef[];
+  more?: number;
+};
+
 export type LogEvent =
   | CorrectionLogEvent
   /**
@@ -3084,6 +3116,8 @@ export type LogEvent =
       revert?: HpRevert;
       back?: true;
       of?: string;
+      /** Where the change came from, from change format 72 (HpSource). Lines before it, rule-made lines and take-backs have none. */
+      source?: HpSource;
     })
   | (AboutCreature & { type: "life"; life: LifeState })
   | (AboutCreature & { type: "effect"; key: Effect["key"]; action: EffectLineAction; spell?: string; hidden?: true })
@@ -3337,6 +3371,15 @@ export type LineParts = {
   label?: MemberId[];
   to?: MemberId[];
   rolls?: (MemberId[] | null)[];
+  /**
+   * An HP line's source by reader (docs/design/design-v1-damage-source.md
+   * A8): indices into the stored `source.creatures`, at most two each. `""`
+   * is the view of a player who owned nothing when the change was made,
+   * which later joiners read, and a player has an entry only when their view
+   * differs from it. Absent when every reader's view was the stored first
+   * two.
+   */
+  source?: Record<MemberId | "", number[]>;
 };
 
 export type CorrectionWitness = {
