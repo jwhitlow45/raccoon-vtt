@@ -541,4 +541,24 @@ describe("time spans on effects", () => {
     await ops.send({ t: "actor.effect.remove", target: bree, effectId: id });
     await waitFor("Concentrating off Bree", () => (find() ? null : true));
   });
+
+  test("fe1-cond-4. a focused Counter nobody typed in follows another device's change and its blur sends nothing", async () => {
+    const bree = { characterId: run.bree };
+    const id = uuidv7();
+    const find = (): Effect | undefined => effectsOf(dmSocket, run.bree).find((e) => e.id === id);
+    await ops.send({ t: "actor.effect.add", target: bree, effect: { id, key: "hasted", level: 1 } });
+    await waitFor("Hasted on Bree", () => (find() ? true : null));
+    const section = conditions(await openCard(dm, run.bree));
+    await section.locator(`[data-effect-row="${id}"]`).click();
+    const counter = section.getByLabel("Counter", { exact: true });
+    await counter.focus();
+    await ops.send({ t: "actor.effect.update", target: bree, effectId: id, patch: { level: 2 } });
+    await waitFor("the Counter in the open form", async () => ((await counter.inputValue()) === "2" ? true : null));
+    await counter.blur();
+    await section.getByRole("button", { name: "Save", exact: true }).click();
+    await section.getByRole("button", { name: "Back", exact: true }).waitFor({ state: "detached" });
+    assert.equal(find()?.level, 2, "Save keeps the other device's count");
+    await ops.send({ t: "actor.effect.remove", target: bree, effectId: id });
+    await waitFor("Hasted off Bree", () => (find() ? null : true));
+  });
 });

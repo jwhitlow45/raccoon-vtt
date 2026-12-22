@@ -45,6 +45,8 @@ export function FieldRow(props: { label: string; children: ReactNode; htmlFor?: 
 
 type DraftFocus = {
   onFocus(): void;
+  /** The user typed: from then on the draft is theirs and no outside value replaces it. */
+  onType(): void;
   /** Ends the edit. False when Escape asked to throw the draft away, so the field must not commit it. */
   onBlur(): boolean;
   /** Escape: puts the outside value back and leaves the field without saving. */
@@ -79,9 +81,12 @@ function useDraft<T>(value: T): [T, (v: T) => void, DraftFocus, { current: () =>
     draft,
     setDraft,
     {
+      // Focus alone is no edit: a focused field nobody typed in goes on following the outside value, so its blur sends nothing stale.
       onFocus: () => {
-        editing.current = true;
         discarding.current = false;
+      },
+      onType: () => {
+        editing.current = true;
       },
       onBlur: () => {
         editing.current = false;
@@ -140,7 +145,10 @@ export function TextField(props: {
       <textarea
         {...common}
         rows={props.rows ?? 3}
-        onChange={(e) => setDraft(e.target.value)}
+        onChange={(e) => {
+          focus.onType();
+          setDraft(e.target.value);
+        }}
         style={{ ...fieldStyle({ disabled }), width: "100%", padding: theme.space(3), resize: "vertical", lineHeight: theme.leading.body, ...props.style }}
       />
     );
@@ -150,7 +158,10 @@ export function TextField(props: {
       {...common}
       type="text"
       enterKeyHint="done"
-      onChange={(e) => setDraft(e.target.value)}
+      onChange={(e) => {
+        focus.onType();
+        setDraft(e.target.value);
+      }}
       onKeyDown={(e) => {
         if (e.key === "Enter") e.currentTarget.blur();
         if (e.key === "Escape") focus.discard(e.currentTarget);
@@ -251,6 +262,7 @@ function DraftNumber(props: NumberFieldProps & { align: "right" | "center" }) {
       aria-describedby={describedBy}
       onFocus={focus.onFocus}
       onChange={(e) => {
+        focus.onType();
         setDraft(e.target.value);
         // Told in the keystroke's own update as well as by the effect above, which reached the form a moment later: a press right after typing saw the form without the number.
         const next = numberCommit(e.target.value, props);
