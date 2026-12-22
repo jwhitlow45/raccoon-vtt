@@ -51,7 +51,7 @@ type DraftFocus = {
   onType(): void;
   /** Ends the edit. False when Escape asked to throw the draft away, so the field must not commit it. */
   onBlur(): boolean;
-  /** Escape: puts the outside value back and leaves the field without saving. */
+  /** Escape: puts the outside value back and blurs the field without saving. The room's Escape then moves focus to the field's home (lib/escape.ts). */
   discard(input: HTMLElement): void;
 };
 
@@ -158,6 +158,10 @@ export function TextField(props: {
           focus.onType();
           setDraft(e.target.value);
         }}
+        // Enter adds a line here, so only Escape is ours. It drops the edit as a one-line field's does, since the blur would save it.
+        onKeyDown={(e) => {
+          if (e.key === "Escape" && !e.nativeEvent.isComposing) focus.discard(e.currentTarget);
+        }}
         style={{ ...fieldStyle({ disabled }), width: "100%", padding: theme.space(3), resize: "vertical", lineHeight: theme.leading.body, ...props.style }}
       />
     );
@@ -173,7 +177,7 @@ export function TextField(props: {
       }}
       onKeyDown={(e) => {
         if (e.key === "Enter") e.currentTarget.blur();
-        if (e.key === "Escape") focus.discard(e.currentTarget);
+        if (e.key === "Escape" && !e.nativeEvent.isComposing) focus.discard(e.currentTarget);
       }}
       style={{ ...fieldStyle({ disabled }), flex: 1, width: "100%", ...props.style }}
     />
@@ -284,7 +288,7 @@ function DraftNumber(props: NumberFieldProps & { align: "right" | "center" }) {
       }}
       onKeyDown={(e) => {
         if (e.key === "Enter") e.currentTarget.blur();
-        if (e.key === "Escape") focus.discard(e.currentTarget);
+        if (e.key === "Escape" && !e.nativeEvent.isComposing) focus.discard(e.currentTarget);
       }}
       style={{ ...fieldStyle({ disabled: disabled || props.unavailable }), width: props.width ?? NUMBER_FIELD_WIDTH, textAlign: props.align, fontVariantNumeric: "tabular-nums" }}
     />
