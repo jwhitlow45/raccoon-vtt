@@ -17,6 +17,7 @@ import { useRoomScope } from "../../state/scope.ts";
 import { useRoomActions, useRoomView } from "../../state/view.ts";
 import { lightCaption, lightSlot } from "../builder/lightTap.ts";
 import { paneEscape, panePlacement, sheetPanAnchor, SHEET_BELOW_PX } from "../builder/labelEdit.ts";
+import { useReturnOnClose } from "../../lib/opener.ts";
 import { labelPaneFrame, PANE_HEIGHT_UNMEASURED } from "../builder/labelPaneFrame.ts";
 import { PaneFooter } from "../builder/PaneFooter.tsx";
 import { requestPan } from "../encounter/pan.ts";
@@ -43,6 +44,7 @@ export default function LightPane(props: { light: Light; camera: Camera; viewpor
   const closeRef = useRef(props.onClose);
   closeRef.current = props.onClose;
   useBackClose(true, () => closeRef.current());
+  useReturnOnClose(paneRef);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

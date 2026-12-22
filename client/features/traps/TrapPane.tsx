@@ -28,6 +28,7 @@ import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../stat
 import { aimTrapArea } from "../areas/AreaTool.tsx";
 import { draftFromTemplate, newDraft, type AreaDraft, type AreaTokens } from "../areas/placement.ts";
 import { paneEscape, panePlacement, sheetPanAnchor, SHEET_BELOW_PX } from "../builder/labelEdit.ts";
+import { useReturnOnClose } from "../../lib/opener.ts";
 import { labelPaneFrame, PANE_HEIGHT_UNMEASURED } from "../builder/labelPaneFrame.ts";
 import { PaneFooter } from "../builder/PaneFooter.tsx";
 import { findDoor } from "../doors/doors.ts";
@@ -98,6 +99,7 @@ export default function TrapPane(props: { trap: Trap; hidden: boolean; camera: C
   const chunks = useRoomView((s) => s.view?.buildChunks ?? NO_CHUNKS);
   const shape = useRoomView((s) => s.view?.scenes[trap.sceneId]?.gridShape);
   const grid = sceneGrid({ gridShape: shape });
+  useReturnOnClose(paneRef, !hidden);
 
   useEffect(() => {
     if (hidden) return;
