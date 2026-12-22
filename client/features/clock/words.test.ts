@@ -92,6 +92,13 @@ describe("the chip and the summary", () => {
     assert.equal(chipText(2 * DAY + 6 * H, MONTHS), "Deepwinter 3, 6:00 AM");
   });
 
+  test("a new room's calendar reads Day 1 of Month 1 in the chip, never Month 11", () => {
+    const fresh: Calendar = { kind: "months", months: Array.from({ length: 12 }, (_, i) => ({ name: `Month ${i + 1}`, days: 30 })), era: "DR" };
+    assert.equal(chipText(9 * H, fresh), "Day 1 of Month 1, 9:00 AM");
+    assert.equal(chipName(9 * H, { calendar: fresh }), "Time: Day 1 of Month 1, 9:00 AM, Morning");
+    assert.equal(chipText(10 * 30 * DAY + 9 * H, fresh), "Day 1 of Month 11, 9:00 AM");
+  });
+
   test("the calendar's value beside its button", () => {
     assert.equal(calendarSummary(DAYS), "Day count");
     assert.equal(calendarSummary(MONTHS), "3 months, 3-day week");

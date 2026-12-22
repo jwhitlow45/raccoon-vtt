@@ -113,12 +113,26 @@ export function lightAt(t: number, daylight: Daylight = DAYLIGHT): LightLevel {
  * The date: "Day 4" for Day count. For Months, "full" is "Tuesday,
  * Deepwinter 3, 1204 AF" and "short" "Deepwinter 3", a month of one day
  * reading by its name alone, as a festival day does ("Midwinter, 1204 AF").
+ * A month whose name ends in a digit reads "Day 1 of Month 1", since
+ * "Month 1 1" can be taken for a month 11 or a day 11. Stored clock lines
+ * keep the old words (`lineDate`).
  */
 export function dateText(t: number, calendar: Calendar, form: "full" | "short"): string {
+  return dateWords(t, calendar, form, true);
+}
+
+/**
+ * `apart` keeps a day from running into a month name that ends in a digit.
+ * Only the display asks for it: `lineDate` stores its text in the Log, where
+ * replay writes every line again, so its words stay as they were until an op
+ * version gate moves them (shared/migrate.ts).
+ */
+function dateWords(t: number, calendar: Calendar, form: "full" | "short", apart: boolean): string {
   const date = dateOf(t, calendar);
   if (calendar.kind === "days") return `Day ${date.day}`;
   const month = calendar.months[date.month!];
-  const monthDay = month === undefined ? `${date.day}` : month.days === 1 ? month.name : `${month.name} ${date.day}`;
+  const digitName = month !== undefined && apart && /\d$/.test(month.name);
+  const monthDay = month === undefined ? `${date.day}` : month.days === 1 ? month.name : digitName ? `Day ${date.day} of ${month.name}` : `${month.name} ${date.day}`;
   if (form === "short") return monthDay;
   const year = calendar.era ? `${date.year} ${calendar.era}` : `${date.year}`;
   const weekday = date.weekday === undefined ? undefined : calendar.week?.[date.weekday];
@@ -134,7 +148,7 @@ export function dateText(t: number, calendar: Calendar, form: "full" | "short"):
  * replayed lines and their ids and needs an op version gate (shared/migrate.ts).
  */
 export function lineDate(t: number, calendar: Calendar): string {
-  const text = `${dateText(t, calendar, "full")}, ${timeText(t)}`;
+  const text = `${dateWords(t, calendar, "full", false)}, ${timeText(t)}`;
   return text.length <= LIMITS.clockDateChars ? text : Array.from(text).slice(0, LIMITS.clockDateChars).join("");
 }
 

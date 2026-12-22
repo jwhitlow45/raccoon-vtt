@@ -312,7 +312,7 @@ describe("the room clock's Time panel", () => {
     await panel.getByRole("button", { name: "Start the clock", exact: true }).click();
     await waitFor("the hidden clock in the DM's copy", () => (dmSocket.state?.clock?.shown === false ? true : null));
     const date = await panel.locator("[data-clock-date]").innerText();
-    assert.match(date, /^(Moonday|Tuesday|Octday), Month 3 7, 1204 AF$/);
+    assert.match(date, /^(Moonday|Tuesday|Octday), Day 7 of Month 3, 1204 AF$/);
     await panel.getByText("Players don't see the date and time.", { exact: true }).waitFor();
     assert.equal(patSocket.state?.clock ?? null, null, "Pat has no clock");
     // The year as the clock writes it, with the calendar's words after it, and the clock's own id: a bare "1204" can sit in any id or timestamp in a frame.

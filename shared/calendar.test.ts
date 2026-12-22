@@ -55,6 +55,21 @@ describe("reading a moment (docs/design/design-v1-calendar.md 5)", () => {
     assert.equal(lineDate(t, MONTHS), `${dateText(t, MONTHS, "full")}, 6:00 AM`);
   });
 
+  test("a month named with a trailing digit reads Day N of it, so no date reads as another", () => {
+    const plain: Calendar = { kind: "months", months: Array.from({ length: 12 }, (_, i) => ({ name: `Month ${i + 1}`, days: 30 })), era: "DR" };
+    assert.equal(dateText(0, plain, "short"), "Day 1 of Month 1");
+    assert.equal(dateText(0, plain, "full"), "Day 1 of Month 1, 0 DR");
+    assert.equal(dateText(10 * 30 * DAY_SECONDS, plain, "short"), "Day 1 of Month 11");
+    assert.equal(dateText(DAY_SECONDS * 30 + 10 * DAY_SECONDS, plain, "short"), "Day 11 of Month 2");
+    // A name that ends in a letter keeps the form it always had.
+    assert.equal(dateText(2 * DAY_SECONDS, MONTHS, "short"), "Deepwinter 3");
+  });
+
+  test("a stored clock line keeps its old words for a name with a digit (replay writes it again)", () => {
+    const plain: Calendar = { kind: "months", months: [{ name: "Month 1", days: 30 }] };
+    assert.equal(lineDate(6 * H, plain), "Month 1 1, 0, 6:00 AM");
+  });
+
   test("a month of one day reads by its name alone, as a festival day does", () => {
     const t = (1204 * 361 + 360) * DAY_SECONDS;
     assert.equal(dateOf(t, MONTHS).month, 12);
