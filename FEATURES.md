@@ -1774,6 +1774,7 @@ The DM asks players for a saving throw or an ability check, and each player roll
 - **DM guide**: the app serves the [DM guide](docs/dm-guide.md) at /docs/dm-guide, for anyone, signed in or not, laid out like a printed guide.
   - Its contents shows Start here cards for the opening sections and a card per numbered part with its numbered sections, and each part opens like a chapter.
   - Procedures read as numbered steps, keys as keycaps, tips and notes as callouts, and screenshots as framed figures with captions.
+  - A screenshot loads as you near it. While one on screen is still on its way, its frame says "Loading the picture…", and one that fails says "This picture did not load. Reload the page to try again." in its place.
   - On a wide screen an outline beside the text marks the section you're reading, and on a phone the Contents button opens the same outline as a sheet.
   - A link such as /docs/dm-guide#areas opens on that section. Menu, DM guide opens it in a new tab for the DM and the players.
   - For the DM, the panels it covers (Token, Initiative, Dice, Areas, DM, Scenes, Sound, Time, Monsters, Encounters, Characters and Outliner) end in a small Guide link to their section, and the empty Token and Initiative panels link to its quick start.
