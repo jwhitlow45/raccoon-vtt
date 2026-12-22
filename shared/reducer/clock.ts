@@ -1,5 +1,6 @@
 import { CLOCK_TOO_FAR, DAYLIGHT, clockNow, fightSeconds, lightAt, lineDate } from "../calendar.ts";
 import { keys, parseKey } from "../keys.ts";
+import { dayApartDates } from "../migrate.ts";
 import { LIMITS } from "../limits.ts";
 import type { ClockLogEvent, Daylight, RoomClock, RoomState, Scene } from "../model.ts";
 import { ownEntry } from "../records.ts";
@@ -37,7 +38,7 @@ function clockOf(tx: Tx): RoomClock {
 
 /** `claim` is the sending device's, so it knows the line for its own (docs/design/design-v1-calendar-c2c3.md 4.6). */
 function line(tx: Tx, clock: RoomClock, data: Omit<ClockLogEvent, "type" | "date" | "claim">, claim: string | undefined): void {
-  tx.addEvent({ type: "clock", date: lineDate(clockNow(clock, tx.state.encounter), clock.calendar), ...data, ...(claim !== undefined ? { claim } : {}) });
+  tx.addEvent({ type: "clock", date: lineDate(clockNow(clock, tx.state.encounter), clock.calendar, dayApartDates(tx.env.opVersion)), ...data, ...(claim !== undefined ? { claim } : {}) });
 }
 
 /** The clock as written, so the line reads the rev and all that Tx gave it. */

@@ -96,7 +96,8 @@ test("a step of N days moves the weekday by N", () => {
 test("a line's date stays within its cap", () => {
   fc.assert(
     fc.property(calendar, moment, (cal, t) => {
-      assert.ok(lineDate(t, cal).length <= LIMITS.clockDateChars);
+      assert.ok(lineDate(t, cal, false).length <= LIMITS.clockDateChars);
+      assert.ok(lineDate(t, cal, true).length <= LIMITS.clockDateChars);
     }),
     { numRuns: 2_000 },
   );

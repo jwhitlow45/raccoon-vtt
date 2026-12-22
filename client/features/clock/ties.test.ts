@@ -26,6 +26,10 @@ describe("dateHeading", () => {
   it("reads the clock now as a heading", () => {
     assert.equal(dateHeading(clock, null), "### Day 4, 6:00 AM");
   });
+  it("reads a day apart from a month name that ends in a digit, as a fresh calendar names its months", () => {
+    const months: RoomClock = { id: "c2", rev: 0, t: 8 * 3_600, shown: true, calendar: { kind: "months", months: [{ name: "Month 1", days: 30 }], era: "AF" } };
+    assert.equal(dateHeading(months, null), "### Day 1 of Month 1, 0 AF, 8:00 AM");
+  });
   it("counts the running fight's rounds", () => {
     const fight = { round: 11, activeEntryId: null, started: true };
     assert.equal(dateHeading(clock, fight), "### Day 4, 6:01 AM");

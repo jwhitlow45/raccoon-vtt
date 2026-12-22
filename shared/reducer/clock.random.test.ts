@@ -152,7 +152,7 @@ test("the clock keeps its invariants over random play, undo and redo", () => {
         restoreLines += lines.length;
         const gated = who.role === "dm" && restoreOf?.gate === true;
         const fightChanged = (before.encounter === null) !== (state.encounter === null);
-        const dateChanged = before.clock && state.clock && before.clock.t !== state.clock.t ? lineDate(clockNow(before.clock, before.encounter), before.clock.calendar) !== lineDate(clockNow(state.clock, state.encounter), state.clock.calendar) : false;
+        const dateChanged = before.clock && state.clock && before.clock.t !== state.clock.t ? lineDate(clockNow(before.clock, before.encounter), before.clock.calendar, true) !== lineDate(clockNow(state.clock, state.encounter), state.clock.calendar, true) : false;
         assert.equal(lines.length, gated && !fightChanged && dateChanged ? 1 : 0, `seed ${seed} step ${i}: restore lines`);
       }
       if (op.t === "encounter.end" && before.clock && fightSeconds(before.encounter, true) > 0) ends++;

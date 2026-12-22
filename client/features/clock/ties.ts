@@ -14,7 +14,10 @@ export function partyRestOps(characterIds: readonly string[], moveClock: boolean
   return moveClock ? [{ t: "clock.advance", by: 8 * HOUR_SECONDS, why: "longRest", claim }, ...rests] : rests;
 }
 
-/** The journal block "Add the date" appends: the clock's date and time now, as a heading. */
+/**
+ * The journal block "Add the date" appends: the clock's date and time now, as a heading. It is written into the page
+ * the DM edits and never replayed, so it reads a day apart from a month name that ends in a digit, as the display does.
+ */
 export function dateHeading(clock: RoomClock, encounter: Pick<Encounter, "round" | "activeEntryId" | "started"> | null | undefined): string {
-  return `### ${lineDate(clockNow(clock, encounter), clock.calendar)}`;
+  return `### ${lineDate(clockNow(clock, encounter), clock.calendar, true)}`;
 }

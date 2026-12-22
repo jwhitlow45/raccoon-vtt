@@ -1,4 +1,5 @@
 import { clockNow, lineDate } from "./calendar.ts";
+import { dayApartDates } from "./migrate.ts";
 import { parseKey, readEntity } from "./keys.ts";
 import type { Character, ClockLogEvent, CorrectionWitness, LineParts, LogEvent, PcRoll, RoomState, Token, Viewer } from "./model.ts";
 import { ownsCharacter, ownsToken, projectEntityForOp, stableStringify } from "./project.ts";
@@ -140,15 +141,17 @@ export function projectCorrection(state: RoomState, viewer: Viewer, data: Correc
  * fight's end, not a clock change. Its audience is the clock's after the
  * restore (project.ts lineReader). `claim` is the head of the history step
  * the DM's command named, so the device that sent it knows the line
- * (docs/design/design-v1-calendar-c2c3.md 4.6).
+ * (docs/design/design-v1-calendar-c2c3.md 4.6). `opVersion` is the op's
+ * stored version, which decides the date's words (dayApartDates).
  */
-export function clockCorrection(before: RoomState, after: RoomState, from: HistoryDirection, claim?: string): ClockLogEvent | null {
+export function clockCorrection(before: RoomState, after: RoomState, from: HistoryDirection, opVersion: number | undefined, claim?: string): ClockLogEvent | null {
   const was = before.clock;
   const now = after.clock;
   if (!was || !now) return null;
   // The stored time is what a clock change moves. A round's Next, Previous or a calendar rename moves only how it reads.
   if (was.t === now.t) return null;
   if ((before.encounter === null) !== (after.encounter === null)) return null;
-  const date = lineDate(clockNow(now, after.encounter), now.calendar);
-  return date === lineDate(clockNow(was, before.encounter), was.calendar) ? null : { type: "clock", date, from, ...(claim !== undefined ? { claim } : {}) };
+  const apart = dayApartDates(opVersion);
+  const date = lineDate(clockNow(now, after.encounter), now.calendar, apart);
+  return date === lineDate(clockNow(was, before.encounter), was.calendar, apart) ? null : { type: "clock", date, from, ...(claim !== undefined ? { claim } : {}) };
 }

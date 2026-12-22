@@ -31,7 +31,7 @@ describe("starting the clock (docs/design/design-v1-calendar.md 4.1)", () => {
     const r = run(base(), { t: "clock.start", id: "c1", at: 8 * H, shown: false, calendar: MONTHS });
     const [line] = clockLines(r.log);
     assert.equal(lineAudience(line!), "dm");
-    assert.equal(clockText(line!.data as ClockLogEvent), "The DM starts the clock: One, Month 1 1, 0 AF, 8:00 AM.");
+    assert.equal(clockText(line!.data as ClockLogEvent), "The DM starts the clock: One, Day 1 of Month 1, 0 AF, 8:00 AM.");
     for (const who of [P1, { memberId: "display:table", role: "player" } as Viewer]) {
       const seen = projectState(r.state, who, { sceneId: "s1" });
       assert.equal(seen.clock, undefined);
@@ -100,7 +100,7 @@ describe("the calendar and sharing (4.3, 4.7)", () => {
   test("a calendar saved with the date changed writes the Set line, one kept or only renamed writes none", () => {
     const state = withClock(3 * DAY_SECONDS + 6 * H);
     const moved = run(state, { t: "clock.update", calendar: MONTHS, at: 361 * DAY_SECONDS + 6 * H });
-    assert.deepEqual(texts(moved.log), ["The DM sets the date and time: Two, Month 1 2, 1 AF, 6:00 AM."]);
+    assert.deepEqual(texts(moved.log), ["The DM sets the date and time: Two, Day 2 of Month 1, 1 AF, 6:00 AM."]);
     const kept = run(state, { t: "clock.update", calendar: MONTHS, at: 3 * DAY_SECONDS + 6 * H });
     assert.deepEqual(texts(kept.log), []);
     assert.deepEqual(kept.state.clock!.calendar, MONTHS);
@@ -176,7 +176,7 @@ describe("Undo and Redo of a clock change (4.7, 6.3)", () => {
   test("an undo of a Next that crosses a minute writes none, since the stored time stays as it was (CALB-O-01)", () => {
     const next = run(withClock(8 * H, {}, { encounter: fight(10, "e2") }), { t: "encounter.next" });
     assert.equal(next.state.encounter!.round, 11);
-    assert.notEqual(lineDate(clockNow(next.state.clock!, next.state.encounter), DAYS), lineDate(8 * H + 54, DAYS), "the round crosses 8:01 AM");
+    assert.notEqual(lineDate(clockNow(next.state.clock!, next.state.encounter), DAYS, true), lineDate(8 * H + 54, DAYS, true), "the round crosses 8:01 AM");
     assert.deepEqual(texts(restore(next.state, next.inverse!, "undo", 3).log), []);
   });
 

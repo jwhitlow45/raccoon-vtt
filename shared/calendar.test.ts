@@ -37,13 +37,13 @@ describe("reading a moment (docs/design/design-v1-calendar.md 5)", () => {
   test("Day count starts at Day 1 at midnight and reads Day N", () => {
     assert.equal(dateText(0, DAY, "full"), "Day 1");
     assert.equal(dateText(3 * DAY_SECONDS + 6 * H, DAY, "short"), "Day 4");
-    assert.equal(lineDate(3 * DAY_SECONDS + 6 * H, DAY), "Day 4, 6:00 AM");
+    assert.equal(lineDate(3 * DAY_SECONDS + 6 * H, DAY, true), "Day 4, 6:00 AM");
     assert.deepEqual(dateOf(8 * H, DAY), { dayIndex: 0, time: 8 * H, day: 1 });
   });
 
   test("days before the first one read by floor, never as negative parts of a day", () => {
     assert.deepEqual(dateOf(-1, DAY), { dayIndex: -1, time: DAY_SECONDS - 1, day: 0 });
-    assert.equal(lineDate(-1, DAY), "Day 0, 11:59 PM");
+    assert.equal(lineDate(-1, DAY, true), "Day 0, 11:59 PM");
     assert.equal(dateText(-DAY_SECONDS - 1, DAY, "full"), "Day -1");
   });
 
@@ -52,7 +52,8 @@ describe("reading a moment (docs/design/design-v1-calendar.md 5)", () => {
     assert.equal(yearDays((MONTHS as Extract<Calendar, { kind: "months" }>).months), 361);
     assert.equal(dateText(t, MONTHS, "full"), `${MONTHS.week![(1204 * 361 + 2) % 7]}, Deepwinter 3, 1204 AF`);
     assert.equal(dateText(t, MONTHS, "short"), "Deepwinter 3");
-    assert.equal(lineDate(t, MONTHS), `${dateText(t, MONTHS, "full")}, 6:00 AM`);
+    assert.equal(lineDate(t, MONTHS, true), `${dateText(t, MONTHS, "full")}, 6:00 AM`);
+    assert.equal(lineDate(t, MONTHS, false), lineDate(t, MONTHS, true), "a name that ends in a letter reads alike either way");
   });
 
   test("a month named with a trailing digit reads Day N of it, so no date reads as another", () => {
@@ -65,9 +66,15 @@ describe("reading a moment (docs/design/design-v1-calendar.md 5)", () => {
     assert.equal(dateText(2 * DAY_SECONDS, MONTHS, "short"), "Deepwinter 3");
   });
 
-  test("a stored clock line keeps its old words for a name with a digit (replay writes it again)", () => {
+  test("a clock line of an op before change format 72 keeps its old words for a name with a digit (replay writes it again)", () => {
     const plain: Calendar = { kind: "months", months: [{ name: "Month 1", days: 30 }] };
-    assert.equal(lineDate(6 * H, plain), "Month 1 1, 0, 6:00 AM");
+    assert.equal(lineDate(6 * H, plain, false), "Month 1 1, 0, 6:00 AM");
+  });
+
+  test("a clock line from change format 72 reads the day apart from a month name that ends in a digit", () => {
+    const plain: Calendar = { kind: "months", months: [{ name: "Month 1", days: 30 }], era: "AF" };
+    assert.equal(lineDate(8 * H, plain, true), "Day 1 of Month 1, 0 AF, 8:00 AM");
+    assert.equal(lineDate(8 * H, plain, true), `${dateText(8 * H, plain, "full")}, 8:00 AM`);
   });
 
   test("a month of one day reads by its name alone, as a festival day does", () => {
@@ -252,12 +259,18 @@ describe("bounds", () => {
       week: Array.from({ length: LIMITS.calendarWeekDays }, () => long),
       era: "E".repeat(LIMITS.calendarEraChars),
     };
+    const digit = `${"W".repeat(LIMITS.calendarNameChars - 1)}9`;
+    const widestDigit: Calendar = { ...widest, months: [{ name: digit, days: 1 }, { name: digit, days: LIMITS.calendarMonthDays }] };
     for (const t of [-LIMITS.clockSecondsMax, LIMITS.clockSecondsMax, -1, 12 * H]) {
-      const text = lineDate(t, widest);
-      assert.ok(text.length <= LIMITS.clockDateChars, text);
-      assert.ok(!text.includes("undefined"), text);
+      for (const cal of [widest, widestDigit]) {
+        for (const apart of [false, true]) {
+          const text = lineDate(t, cal, apart);
+          assert.ok(text.length <= LIMITS.clockDateChars, text);
+          assert.ok(!text.includes("undefined"), text);
+        }
+      }
     }
     const oneDayYear: Calendar = { kind: "months", months: [{ name: long, days: 1 }], week: [long], era: "E".repeat(LIMITS.calendarEraChars) };
-    assert.ok(lineDate(-LIMITS.clockSecondsMax, oneDayYear).length <= LIMITS.clockDateChars);
+    assert.ok(lineDate(-LIMITS.clockSecondsMax, oneDayYear, true).length <= LIMITS.clockDateChars);
   });
 });

@@ -340,7 +340,7 @@ describe("the room clock's Time panel", () => {
     await waitFor("the DM's two new lines", () => (clockLines(dmSocket).length === 10 ? true : null));
     const weekday = "(Moonday|Tuesday|Octday)";
     const [started, set] = clockLines(dmSocket).slice(8);
-    assert.match(started!.date, new RegExp(`^${weekday}, Month 3 7, 1204 AF, 8:00 AM$`));
+    assert.match(started!.date, new RegExp(`^${weekday}, Day 7 of Month 3, 1204 AF, 8:00 AM$`));
     assert.match(set!.date, new RegExp(`^${weekday}, Midwinter, 1204 AF, 8:00 AM$`));
     assert.deepEqual([started!.why, set!.why], ["start", "set"], "the DM's own lines after the eight Pat read: the new start and Set");
 

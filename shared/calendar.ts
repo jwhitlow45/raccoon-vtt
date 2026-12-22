@@ -114,8 +114,8 @@ export function lightAt(t: number, daylight: Daylight = DAYLIGHT): LightLevel {
  * Deepwinter 3, 1204 AF" and "short" "Deepwinter 3", a month of one day
  * reading by its name alone, as a festival day does ("Midwinter, 1204 AF").
  * A month whose name ends in a digit reads "Day 1 of Month 1", since
- * "Month 1 1" can be taken for a month 11 or a day 11. Stored clock lines
- * keep the old words (`lineDate`).
+ * "Month 1 1" can be taken for a month 11 or a day 11. Clock lines of ops
+ * stored before change format 72 keep the old words (`lineDate`).
  */
 export function dateText(t: number, calendar: Calendar, form: "full" | "short"): string {
   return dateWords(t, calendar, form, true);
@@ -123,9 +123,9 @@ export function dateText(t: number, calendar: Calendar, form: "full" | "short"):
 
 /**
  * `apart` keeps a day from running into a month name that ends in a digit.
- * Only the display asks for it: `lineDate` stores its text in the Log, where
- * replay writes every line again, so its words stay as they were until an op
- * version gate moves them (shared/migrate.ts).
+ * `lineDate` stores its text in the Log, where replay writes every line
+ * again, so it asks for it only by the op's version (shared/migrate.ts
+ * dayApartDates).
  */
 function dateWords(t: number, calendar: Calendar, form: "full" | "short", apart: boolean): string {
   const date = dateOf(t, calendar);
@@ -146,9 +146,12 @@ function dateWords(t: number, calendar: Calendar, form: "full" | "short", apart:
  * decides by it whether an undo writes one (undoCorrection.ts), so any
  * change to these words, or to dateText and timeText under them, changes
  * replayed lines and their ids and needs an op version gate (shared/migrate.ts).
+ * `apart` is that gate's answer for the day apart from a month name that
+ * ends in a digit ("Day 1 of Month 1", dayApartDates): ops stored before
+ * change format 72 wrote "Month 1 1" and replay so.
  */
-export function lineDate(t: number, calendar: Calendar): string {
-  const text = `${dateWords(t, calendar, "full", false)}, ${timeText(t)}`;
+export function lineDate(t: number, calendar: Calendar, apart: boolean): string {
+  const text = `${dateWords(t, calendar, "full", apart)}, ${timeText(t)}`;
   return text.length <= LIMITS.clockDateChars ? text : Array.from(text).slice(0, LIMITS.clockDateChars).join("");
 }
 
