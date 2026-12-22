@@ -47,7 +47,7 @@ export type TrapAlert = { text: string; sound?: TrapSound; trapId?: string; due?
  * its sound, since the line keeps them, and Show. On a scene with floors it
  * names the floor (sceneWords).
  */
-export function dmAlerts(lines: readonly LogEntry[], state: RoomState, viewing: string | null): TrapAlert[] {
+export function dmAlerts(lines: readonly LogEntry[], state: RoomState, viewing: string | null, labels?: Labels): TrapAlert[] {
   const out: TrapAlert[] = [];
   for (const e of lines) {
     const data = e.data;
@@ -56,7 +56,7 @@ export function dmAlerts(lines: readonly LogEntry[], state: RoomState, viewing: 
         out.push({ text: `A creature's Passive Perception (${data.passive}) would notice a trap ${sceneWords(state, data.sceneId, viewing)} (DC ${data.dc}).`, trapId: data.trapId, notice: true, ...showOf(state, data.sceneId, e.id) });
         continue;
       }
-      out.push({ text: describeEvent(data, namesOf(state), true), trapId: data.trapId, notice: true });
+      out.push({ text: describeEvent(data, namesOf(state, labels), true), trapId: data.trapId, notice: true });
       continue;
     }
     if (data?.type !== "trap" || data.how === "hand") continue;
@@ -66,7 +66,7 @@ export function dmAlerts(lines: readonly LogEntry[], state: RoomState, viewing: 
       out.push({ text: `${data.name} went off ${sceneWords(state, data.sceneId, viewing)}.${unseen}`, ...sound, trapId: data.trapId, due: e.id, ...showOf(state, data.sceneId, e.id) });
       continue;
     }
-    out.push({ text: `${describeEvent(data, namesOf(state), true)}${unseen}`, ...sound, trapId: data.trapId, due: e.id });
+    out.push({ text: `${describeEvent(data, namesOf(state, labels), true)}${unseen}`, ...sound, trapId: data.trapId, due: e.id });
   }
   return out;
 }
@@ -143,8 +143,8 @@ function eachAlert(cards: readonly ProjectedFall[], state: Pick<RoomState, "scen
 }
 
 /** The toast the DM gets once Show brought them to the trap's scene: the line read again, with the creatures' names. */
-export function shownAlert(line: LogEntry, state: RoomState, viewing: string | null): TrapAlert | null {
-  const alert = dmAlerts([line], state, viewing)[0];
+export function shownAlert(line: LogEntry, state: RoomState, viewing: string | null, labels?: Labels): TrapAlert | null {
+  const alert = dmAlerts([line], state, viewing, labels)[0];
   if (!alert || alert.show !== undefined) return null;
   const { sound: _sound, ...rest } = alert;
   return rest;
@@ -169,7 +169,7 @@ function showOf(state: RoomState, sceneId: string, line: string): Pick<TrapAlert
 }
 
 /** A player's toasts (4.3): each players' line that names a creature they play, with its sound. Everyone else reads it in the log. */
-export function playerAlerts(lines: readonly LogEntry[], state: RoomState, viewer: Viewer): TrapAlert[] {
+export function playerAlerts(lines: readonly LogEntry[], state: RoomState, viewer: Viewer, labels?: Labels): TrapAlert[] {
   const out: TrapAlert[] = [];
   for (const e of lines) {
     const data = e.data;
@@ -180,13 +180,14 @@ export function playerAlerts(lines: readonly LogEntry[], state: RoomState, viewe
       return token !== undefined && ownsToken(state, viewer.memberId, token);
     });
     if (!plays) continue;
-    out.push({ text: describeEvent(data, namesOf(state)), ...(data.sound ? { sound: data.sound } : {}) });
+    out.push({ text: describeEvent(data, namesOf(state, labels)), ...(data.sound ? { sound: data.sound } : {}) });
   }
   return out;
 }
 
-function namesOf(state: RoomState): LogNames {
-  return { members: state.members, tokens: state.tokens, characters: state.characters, handouts: state.handouts, encounter: state.encounter, traps: state.traps };
+/** The names a toast reads: the view's, with the device's label map, so it names a creature as the board does (the Names contract). */
+function namesOf(state: RoomState, tokenLabels: Labels | undefined): LogNames {
+  return { members: state.members, tokens: state.tokens, characters: state.characters, handouts: state.handouts, encounter: state.encounter, traps: state.traps, ...(tokenLabels ? { tokenLabels } : {}) };
 }
 
 /** A move of the player's the bar may offer to take back (4.3), watched until the server answers it. */

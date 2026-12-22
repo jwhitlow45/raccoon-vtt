@@ -67,7 +67,7 @@ export function useTrapAlerts(): void {
     const shown = (to: { sceneId: string; line: string }) => {
       const now = store.getState();
       const line = (now.confirmed ?? now.view)?.trapLog?.find((e) => e.id === to.line);
-      const a = line && now.view ? shownAlert(line, now.view, now.sceneId) : null;
+      const a = line && now.view ? shownAlert(line, now.view, now.sceneId, labelsOf(now)) : null;
       if (a) ui.notify(a.text, "info", undefined, saveAction(a), true);
     };
     const show = (to: { sceneId: string; line: string }) => ({
@@ -108,7 +108,7 @@ export function useTrapAlerts(): void {
       const freshSeen = linesAfter(trapSeen, seenSeen);
       if (freshLog.length > 0) seenLog = newestId(trapLog);
       if (freshSeen.length > 0) seenSeen = newestId(trapSeen);
-      const alerts = you.role === "dm" ? dmAlerts(freshLog, view, now.sceneId) : playerAlerts(freshSeen, view, { memberId: you.memberId, role: you.role });
+      const alerts = you.role === "dm" ? dmAlerts(freshLog, view, now.sceneId, labelsOf(now)) : playerAlerts(freshSeen, view, { memberId: you.memberId, role: you.role }, labelsOf(now));
       for (const a of alerts) {
         const action = you.role !== "dm" ? undefined : a.show ? show(a.show) : saveAction(a);
         // Each is a line of the trap log, the DM's or the players', which the Log shows too.

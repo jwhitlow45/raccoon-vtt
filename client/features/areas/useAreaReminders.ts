@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { labelsOf } from "../../state/labels.ts";
 import { useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
 import { useConfirmedSeq } from "../encounter/hooks.ts";
 import { creatureName } from "../log/format.ts";
@@ -21,11 +22,12 @@ export function useAreaReminders(): void {
     if (!log) return;
     const { seen: next, fresh } = arrivals(seen.current, log, confirmedSeq);
     seen.current = next;
-    const view = store.getState().view;
+    const now = store.getState();
+    const view = now.view;
     if (!view || !you) return;
     for (const entry of fresh) {
       const data = entry.data;
-      if (data?.type === "area" && remindsYou(data, you, view)) ui.notify(areaReminderText(data, creatureName(view, data)), "info");
+      if (data?.type === "area" && remindsYou(data, you, view)) ui.notify(areaReminderText(data, creatureName({ ...view, tokenLabels: labelsOf(now) }, data)), "info");
     }
   }, [log, confirmedSeq, you, ui, store]);
 }

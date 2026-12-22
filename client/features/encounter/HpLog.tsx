@@ -5,6 +5,7 @@ import { Empty } from "../../components/Empty.tsx";
 import { theme } from "../../lib/theme.ts";
 import { useRoomView } from "../../state/view.ts";
 import { describeEvent, type LogNames } from "../log/format.ts";
+import { useLogNames } from "../log/names.ts";
 import { useConfirmedSeq, useSend, useYou } from "./hooks.ts";
 import { canTakeBack, fightHpLines, type HpLine } from "./hpLog.ts";
 
@@ -20,17 +21,9 @@ const FIRST_LINES = 6;
 export function HpLog() {
   const you = useYou();
   const log = useRoomView((s) => s.view?.log ?? EMPTY);
-  const members = useRoomView((s) => s.view?.members);
-  const tokens = useRoomView((s) => s.view?.tokens);
-  const characters = useRoomView((s) => s.view?.characters);
-  const handouts = useRoomView((s) => s.view?.handouts);
-  const encounter = useRoomView((s) => s.view?.encounter ?? null);
   const confirmedSeq = useConfirmedSeq();
   const [all, setAll] = useState(false);
-  const names = useMemo<LogNames>(
-    () => ({ members: members ?? {}, tokens: tokens ?? {}, characters: characters ?? {}, handouts: handouts ?? {}, encounter }),
-    [members, tokens, characters, handouts, encounter],
-  );
+  const names = useLogNames();
   const lines = useMemo(() => fightHpLines(log), [log]);
   if (lines.length === 0) return <Empty>No HP changes yet this fight.</Empty>;
   const shown = all ? lines : lines.slice(0, FIRST_LINES);

@@ -3,6 +3,7 @@ import type { LogEntry } from "#shared/model.ts";
 import { arrivals } from "../areas/reminders.ts";
 import { useConfirmedSeq } from "../encounter/hooks.ts";
 import { describeEvent, type LogNames } from "../log/format.ts";
+import { labelsOf } from "../../state/labels.ts";
 import { useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
 import type { Role } from "./drop.ts";
 
@@ -27,9 +28,10 @@ export function useTeleportToasts(role: Role): void {
     if (!log || role !== "dm") return;
     const { seen: next, fresh } = arrivals(seen.current, log, confirmedSeq);
     seen.current = next;
-    const view = store.getState().floorView;
+    const now = store.getState();
+    const view = now.floorView;
     if (!view) return;
-    for (const text of teleportToasts(fresh, view)) ui.notify(text, "info");
+    for (const text of teleportToasts(fresh, { ...view, tokenLabels: labelsOf(now) })) ui.notify(text, "info");
   }, [log, confirmedSeq, role, ui, store]);
 }
 

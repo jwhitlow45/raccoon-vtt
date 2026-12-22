@@ -9,7 +9,7 @@ import { ABILITY_NAMES, testText } from "./rules/skills.ts";
 import { CONDITIONS } from "./srd/conditions.ts";
 import { STATUSES } from "./srd/statuses.ts";
 import { ownEntry } from "./records.ts";
-import { ownLabel } from "./numbering.ts";
+import { labelText as tokenLabelText, ownLabel, type TokenLabel } from "./numbering.ts";
 
 /**
  * How log entries read, on a device and in the session log export
@@ -28,9 +28,13 @@ import { ownLabel } from "./numbering.ts";
  * The parts of a view that log text reads. A player's projected view and a
  * DM's full view both fit. `known` is the names a device last read off the
  * viewer's own creatures, by token id, for a line naming one the view no
- * longer holds (client/features/log/ownNames.ts).
+ * longer holds (client/features/log/ownNames.ts). `tokenLabels` is the device's
+ * label map for the viewer's role (client/state/labels.ts), so a line names
+ * a creature as the board and the tracker do, a DM's bracketed preview
+ * included. The server has none, since it never makes a preview.
  */
-export type LogNames = Pick<RoomState, "members" | "tokens" | "characters" | "handouts" | "encounter"> & Partial<Pick<RoomState, "traps">> & { known?: ReadonlyMap<string, string> };
+export type LogNames = Pick<RoomState, "members" | "tokens" | "characters" | "handouts" | "encounter"> &
+  Partial<Pick<RoomState, "traps">> & { known?: ReadonlyMap<string, string>; tokenLabels?: ReadonlyMap<string, TokenLabel> };
 
 const SOMEONE = "Someone";
 const A_CREATURE = "A creature";
@@ -63,13 +67,15 @@ export function displayLog(lines: readonly LogEntry[]): LogEntry[] {
 }
 
 /**
- * "Goblin 3" for numbered duplicates, read from a view whose numbers are the
- * table's already (shared/numbering.ts): a player's copy carries the name
- * they read, and the DM's and an owner's the name with the shown name after
- * a disguise's, "Orc (as Goblin 2)".
+ * "Goblin 3" for numbered duplicates: the device's label for the token when
+ * it has one, else one read from a view whose numbers are the table's
+ * already (shared/numbering.ts). A player's copy carries the name they
+ * read, and the DM's and an owner's the name with the shown name after a
+ * disguise's, "Orc (as Goblin 2)".
  */
-function displayName(token: Token): string {
-  return ownLabel(null, token);
+function displayName(names: LogNames, token: Token): string {
+  const label = names.tokenLabels?.get(token.id);
+  return label ? tokenLabelText(label) : ownLabel(null, token);
 }
 
 export type AreaEvent = Extract<LogEvent, { type: "area" }>;
@@ -379,7 +385,7 @@ export function memberName(names: { members: Readonly<Record<string, Member | un
 /** The viewer's own name for the creature an event is about: its token on this view, else its character, else the name the device kept for one of the viewer's own. */
 export function creatureName(names: LogNames, ref: { tokenId?: string; characterId?: string }): string {
   const token = ref.tokenId !== undefined ? ownEntry(names.tokens, ref.tokenId) : undefined;
-  if (token) return displayName(token);
+  if (token) return displayName(names, token);
   const character = ref.characterId !== undefined ? ownEntry(names.characters, ref.characterId) : undefined;
   if (character) return character.name;
   return (ref.tokenId !== undefined ? names.known?.get(ref.tokenId) : undefined) ?? A_CREATURE;

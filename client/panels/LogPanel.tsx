@@ -21,6 +21,7 @@ import { canUndoLogLine } from "../features/encounter/hpLog.ts";
 import { useConfirmedSeq } from "../features/encounter/hooks.ts";
 import { usePreview } from "../features/dm/previewContext.ts";
 import { ExportLog } from "../features/log/ExportLog.tsx";
+import { useLogNames } from "../features/log/names.ts";
 import { useOwnNames } from "../features/log/ownNames.ts";
 import { TakeBack } from "../features/encounter/HpLog.tsx";
 import type { PanelProps } from "../features/panels.ts";
@@ -71,17 +72,10 @@ export default function LogPanel(_props: PanelProps) {
   const trapLog = useRoomView((s) => s.view?.trapLog ?? EMPTY_LOG);
   const trapSeen = useRoomView((s) => s.view?.trapSeen ?? EMPTY_LOG);
   const log = useMemo(() => (trapLog.length + trapSeen.length === 0 ? mainLog : mergeLog(mergeLog(trapLog, trapSeen), mainLog)), [mainLog, trapLog, trapSeen]);
-  const members = useRoomView((s) => s.view?.members);
-  const tokens = useRoomView((s) => s.view?.tokens);
-  const characters = useRoomView((s) => s.view?.characters);
-  const handouts = useRoomView((s) => s.view?.handouts);
-  const encounter = useRoomView((s) => s.view?.encounter ?? null);
+  const viewNames = useLogNames();
   const traps = useRoomView((s) => s.view?.traps);
   const known = useOwnNames();
-  const names = useMemo<LogNames>(
-    () => ({ members: members ?? {}, tokens: tokens ?? {}, characters: characters ?? {}, handouts: handouts ?? {}, encounter, traps: traps ?? {}, known }),
-    [members, tokens, characters, handouts, encounter, traps, known],
-  );
+  const names = useMemo<LogNames>(() => ({ ...viewNames, traps: traps ?? {}, known }), [viewNames, traps, known]);
   const me = you?.memberId ?? "";
   const loaded = useRoomView((s) => s.view != null);
 

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { describeEvent, displayLog, mergeLog, rollText, trimmedOff, type LogNames } from "./logText.ts";
 import type { LogEntry, LogEvent, RollTest } from "./model.ts";
+import type { TokenLabel } from "./numbering.ts";
 import { character, room, token } from "./testutil.ts";
 
 const DEX: RollTest = { kind: "save", choices: [{ ability: "dex" }] };
@@ -124,5 +125,45 @@ describe("spell slot and Hit Point Die lines (docs/design/design-v1-slots.md 7)"
     assert.equal(describeEvent(use({ level: 1, left: 0, max: 2, hidden: true }), names, true), "Bree used a level 1 spell slot (0 of 2 left) (hidden from players).");
     const roll: LogEvent = { type: "dice", tag: "t", batch: "b", by: "kim", to: "all", rolls: [{ formula: "1d10+2", faces: [7], total: 9, label: "Hit Point Die (d10)", characterId: "bree", hitDie: 10 }] };
     assert.equal(describeEvent(roll, names), "Kim rolled for Bree, Hit Point Die (d10): 1d10+2 (7) = 9.");
+  });
+});
+
+describe("creature names follow the device's label map (the Names contract)", () => {
+  // fe-p5's fight: three Goblin Warriors the party has not met, whose board badges and tracker rows read (1), (2) and (3).
+  const warrior = (id: string) => token(id, { name: "Goblin Warrior" });
+  const state = () =>
+    room({
+      tokens: { w1: warrior("w1"), w2: warrior("w2"), orc: token("orc", { name: "Orc", nameHidden: true, publicName: "Goblin" }) },
+      encounter: { id: "e1", round: 1, turn: 1, entries: [{ id: "r1", tokenId: "w1", value: 12, tieOrder: 0 }, { id: "r2", tokenId: "w2", value: 9, tieOrder: 1 }] } as never,
+    });
+  const dmLabels = new Map<string, TokenLabel>([
+    ["w1", { name: "Goblin Warrior", preview: 1 }],
+    ["w2", { name: "Goblin Warrior", preview: 2 }],
+    ["orc", { name: "Orc", preview: 2, as: "Goblin" }],
+  ]);
+  const damage: LogEvent = { type: "hp", tokenId: "w1", change: "damage", amount: 7, left: { cur: 3, max: 10, temp: 0 } };
+
+  test("a DM's line names an unmet creature with its bracketed preview, as its badge and row do", () => {
+    const names: LogNames = { ...state(), tokenLabels: dmLabels };
+    assert.equal(describeEvent(damage, names, true), "Goblin Warrior (1) takes 7 damage, 3/10 left.");
+    assert.equal(describeEvent({ type: "turn", entryId: "r2", round: 1 }, names, true), "Round 1: Goblin Warrior (2)'s turn.");
+    assert.equal(describeEvent({ type: "life", tokenId: "orc", life: "dead" }, names, true), "Orc (as Goblin (2)) is dead.");
+  });
+
+  test("the line takes the label when read, so it reads the table's number once the party meets the creature", () => {
+    const names: LogNames = { ...state(), tokenLabels: new Map([["w1", { name: "Goblin Warrior", number: 1 }]]) };
+    assert.equal(describeEvent(damage, names, true), "Goblin Warrior 1 takes 7 damage, 3/10 left.");
+  });
+
+  test("without a label map, or for a token missing from it, the line reads the table's number alone, as the server writes it", () => {
+    const met = room({ tokens: { w1: token("w1", { name: "Goblin Warrior", number: 2 }) } });
+    assert.equal(describeEvent(damage, met, true), "Goblin Warrior 2 takes 7 damage, 3/10 left.");
+    assert.equal(describeEvent(damage, { ...met, tokenLabels: new Map() }, true), "Goblin Warrior 2 takes 7 damage, 3/10 left.");
+    assert.equal(describeEvent(damage, state(), true), "Goblin Warrior takes 7 damage, 3/10 left.");
+  });
+
+  test("a creature the view does not hold keeps its fallbacks, whatever the map says", () => {
+    const names: LogNames = { ...room(), tokenLabels: dmLabels };
+    assert.equal(describeEvent(damage, names, true), "A creature takes 7 damage, 3/10 left.");
   });
 });

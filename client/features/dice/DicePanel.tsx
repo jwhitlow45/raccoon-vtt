@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import type { LogNames } from "#shared/logText.ts";
+import { useEffect, useRef, useState } from "react";
 import type { LogEntry } from "#shared/model.ts";
 import { usePanelHere, type PanelProps } from "../panels.ts";
+import { useLogNames } from "../log/names.ts";
 import { scrollBox, startInScrollBox } from "../../lib/reveal.ts";
 import { theme } from "../../lib/theme.ts";
 import { panelIsOpen } from "../../lib/folds.ts";
@@ -86,13 +86,8 @@ function AreaGroupSave(props: { onBack(): void }) {
  * roll happens on the server, so the panel only sends and shows.
  */
 export default function DicePanel(props: PanelProps) {
-  const members = useRoomView((s) => s.view?.members);
-  const tokens = useRoomView((s) => s.view?.tokens);
-  const characters = useRoomView((s) => s.view?.characters);
-  const handouts = useRoomView((s) => s.view?.handouts);
-  const encounter = useRoomView((s) => s.view?.encounter ?? null);
   const me = useRoomView((s) => s.you?.memberId ?? "");
-  const names = useMemo<LogNames>(() => ({ members: members ?? {}, tokens: tokens ?? {}, characters: characters ?? {}, handouts: handouts ?? {}, encounter }), [members, tokens, characters, handouts, encounter]);
+  const names = useLogNames();
   const panel = useDicePanel();
   const ui = useRoomUi();
   const here = usePanelHere();
@@ -156,7 +151,7 @@ export default function DicePanel(props: PanelProps) {
         {group && role === "dm" ? (
           <OpenGroupSave
             page={group}
-            tokens={tokens}
+            tokens={names.tokens}
             onOpen={() => {
               // An area's page reads its creatures from the area, which the Areas panel holds. With two panels it opens beside this one (docs/design/design-v1-split-panel.md 5.1). While Areas hides here it opens in place.
               const panel = groupSavePanel(group.source, features.role, features.choices);

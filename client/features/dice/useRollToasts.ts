@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { hitOf, keptD20 } from "#shared/dice/roll.ts";
 import { compareLogIds } from "#shared/keys.ts";
-import { critSums, labelText, rollToastText, type LogNames } from "#shared/logText.ts";
+import { critSums, labelText, rollToastText } from "#shared/logText.ts";
 import type { LogEntry } from "#shared/model.ts";
 import { useRollToastsOn } from "../device/settings.ts";
+import { useLogNames } from "../log/names.ts";
 import type { ToastDie } from "../../state/types.ts";
 import { useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
 import { rollsOf, rollVerdict, type DiceLine } from "./logic.ts";
@@ -97,12 +98,7 @@ export function useRollToasts(diceShown: boolean): void {
   const log = useRoomView((s) => s.view?.log ?? EMPTY_LOG);
   const loaded = useRoomView((s) => s.view !== null);
   const me = useRoomView((s) => s.you?.memberId ?? "");
-  const members = useRoomView((s) => s.view?.members);
-  const tokens = useRoomView((s) => s.view?.tokens);
-  const characters = useRoomView((s) => s.view?.characters);
-  const handouts = useRoomView((s) => s.view?.handouts);
-  const encounter = useRoomView((s) => s.view?.encounter ?? null);
-  const names = useMemo<LogNames>(() => ({ members: members ?? {}, tokens: tokens ?? {}, characters: characters ?? {}, handouts: handouts ?? {}, encounter }), [members, tokens, characters, handouts, encounter]);
+  const names = useLogNames();
   const ui = useRoomUi();
   const room = useRoomStore();
   // A damage roll's toast on the DM's device carries its Apply to chips (QOL audit Q2, ApplyTo.tsx toastChips).
