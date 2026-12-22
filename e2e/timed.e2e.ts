@@ -520,4 +520,25 @@ describe("time spans on effects", () => {
     await ops.send({ t: "actor.effect.remove", target: bree, effectId: id });
     await waitFor("Concentrating off Bree", () => (find() ? null : true));
   });
+
+  test("fe1-cond-3. a save field the user touched keeps its value while a field they left alone follows another device", async () => {
+    const bree = { characterId: run.bree };
+    const id = uuidv7();
+    const find = (): Effect | undefined => effectsOf(dmSocket, run.bree).find((e) => e.id === id);
+    await ops.send({ t: "actor.effect.add", target: bree, effect: { id, key: "concentrating", save: { ability: "wis", dc: 12 } } });
+    await waitFor("Concentrating on Bree", () => (find() ? true : null));
+    const section = conditions(await openCard(dm, run.bree));
+    await section.locator(`[data-effect-row="${id}"]`).click();
+    const dc = section.getByLabel("DC of the save that ends it", { exact: true });
+    await dc.waitFor();
+    await section.getByRole("checkbox", { name: /Against a spell/ }).check();
+    await ops.send({ t: "actor.effect.update", target: bree, effectId: id, patch: { save: { ability: "wis", dc: 18 } } });
+    await waitFor("the DC in the open form", async () => ((await dc.inputValue()) === "18" ? true : null));
+    await section.getByRole("button", { name: "Save", exact: true }).click();
+    await section.getByRole("button", { name: "Back", exact: true }).waitFor({ state: "detached" });
+    await waitFor("the saved spell flag", () => (find()?.save?.spell === true ? true : null));
+    assert.deepEqual(find()?.save, { ability: "wis", dc: 18, spell: true }, "the other device's DC survives Save");
+    await ops.send({ t: "actor.effect.remove", target: bree, effectId: id });
+    await waitFor("Concentrating off Bree", () => (find() ? null : true));
+  });
 });

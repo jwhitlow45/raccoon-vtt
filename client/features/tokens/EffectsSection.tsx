@@ -39,7 +39,7 @@ import {
   type SpanUnit,
 } from "./durations.ts";
 import { EffectIcon } from "./EffectIcon.tsx";
-import { SaveEndsFields, sameSave, saveEndsForm, saveEndsText, saveOf } from "./SaveEndsFields.tsx";
+import { SaveEndsFields, sameSave, saveEndsForm, saveEndsText, saveOf, type SaveEndsForm } from "./SaveEndsFields.tsx";
 import { FieldRow, Note, NumberField, Section, Select, SmallButton, Stepper } from "./ui.tsx";
 import { useHeld } from "../../components/Held.tsx";
 import { usePreview } from "../dm/previewContext.ts";
@@ -66,6 +66,8 @@ function infoOf(key: EffectKey): Info {
   const s = STATUSES[key as StatusKey];
   return { name: s.label, summary: s.summary, ...(s.rules ? { rules: s.rules } : {}) };
 }
+
+const SAVE_FIELDS = ["on", "ability", "dc", "spell"] as const;
 
 const CUSTOM_COLORS = ["#0f766e", "#1d4ed8", "#7e22ce", "#be123c", "#b45309", "#4d7c0f", "#374151", "#0e7490"];
 
@@ -359,7 +361,11 @@ function EffectDetail(props: {
   const setColor = touch("color", setColorRaw);
   const setHidden = touch("hidden", setHiddenRaw);
   const setTriggerShown = touch("triggerShown", setTriggerShownRaw);
-  const setSaveForm = touch("saveForm", setSaveFormRaw);
+  // Each save field is tracked on its own: touching "Against a spell" must not freeze the DC another device changes.
+  const setSaveForm = (next: SaveEndsForm) => {
+    for (const field of SAVE_FIELDS) if (next[field] !== saveForm[field]) touched.current.add(`save.${field}`);
+    setSaveFormRaw(next);
+  };
   // A Ready action holds until the start of the creature's own next turn (SRD 5.2.1, "Ready").
   const [form, setForm] = useState<DurationForm>(() =>
     key === "readied" && !existing ? { ...emptyForm(view, options), mode: "turnStart", anchorKey: SELF_KEY } : openingForm(existing, view, options),
@@ -382,7 +388,8 @@ function EffectDetail(props: {
     if (!own.has("color")) setColorRaw(existing.color ?? CUSTOM_COLORS[0]!);
     if (!own.has("hidden")) setHiddenRaw(existing.hiddenFromPlayers ?? false);
     if (!own.has("triggerShown")) setTriggerShownRaw(existing.triggerShown ?? false);
-    if (!own.has("saveForm")) setSaveFormRaw(saveEndsForm(existing.save));
+    const live = saveEndsForm(existing.save);
+    setSaveFormRaw((now) => ({ on: own.has("save.on") ? now.on : live.on, ability: own.has("save.ability") ? now.ability : live.ability, dc: own.has("save.dc") ? now.dc : live.dc, spell: own.has("save.spell") ? now.spell : live.spell }));
     // An untouched Duration follows too: another device may have added or cleared the count, and Keep current duration only exists while one is there.
     if (!edited) setForm(openingForm(existing, latest.current.view, latest.current.options));
   }, [existing, edited, key]);
@@ -403,7 +410,7 @@ function EffectDetail(props: {
     hidden: mine("hidden", hidden),
     triggerShown: mine("triggerShown", triggerShown),
     form: edited ? form : null,
-    saveForm: mine("saveForm", saveForm),
+    saveForm: SAVE_FIELDS.some((f) => touched.current.has(`save.${f}`)) ? saveForm : null,
   });
 
   const shownLevel = key === "exhaustion" ? level : (counter ?? undefined);
