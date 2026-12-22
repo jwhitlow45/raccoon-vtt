@@ -31,12 +31,17 @@ function warriors(): RoomState {
   return room({
     tokens: { w1: warrior("w1", 1), w2: warrior("w2", 2), w3: warrior("w3", 3) },
     encounter: { rev: 0, round: 1, activeEntryId: "e2", entries: [entry("e1", { tokenId: "w1", value: 14 }), entry("e2", { tokenId: "w2", value: 12 }), entry("e3", { tokenId: "w3", value: 9 })] },
-    log: [line("1:0", { type: "turn", entryId: "e2", round: 1 }), line("2:0", { type: "hp", tokenId: "w1", change: "damage", amount: 7, left: { cur: 3, max: 10, temp: 0 } })],
+    // Seen when written, so a player's projection reads them too.
+    log: [line("1:0", { type: "turn", entryId: "e2", round: 1, seen: true }), line("2:0", { type: "hp", tokenId: "w1", change: "damage", amount: 7, left: { cur: 3, max: 10, temp: 0 }, seen: true })],
   });
 }
 
-function render(state: RoomState, viewer: Viewer, panel: "log" | "hp"): string {
-  const view = projectState(state, viewer, { sceneId: "s1" });
+/**
+ * The panel's text as `viewer` reads it. `copy` is whose copy the store holds: the viewer's own projection, or
+ * the DM's whole room under a player's role, as a DM's "view as" page and a table display may hold before their own arrives.
+ */
+function render(state: RoomState, viewer: Viewer, panel: "log" | "hp", copy: "own" | "dm" = "own"): string {
+  const view = copy === "own" ? projectState(state, viewer, { sceneId: "s1" }) : state;
   const store = createStore(() => ({ roomId: "room", view, floorView: view, you: viewer, sceneId: "s1", local: { selectedIds: [], multi: false } }));
   const child = panel === "log" ? createElement(LogPanel, { selectedTokenId: null, shown: true, close() {} }) : createElement(HpLog);
   const markup = renderToStaticMarkup(
@@ -65,9 +70,20 @@ describe("log text names a creature as its badge and tracker row do", () => {
     assert.match(text, /Goblin Warrior 1 takes 7 damage/);
   });
 
-  test("a player's Log never shows a bracket", () => {
+  test("a player's Log names the same creatures with no bracket", () => {
     const text = render(warriors(), P1, "log");
+    assert.match(text, /Round 1: Goblin Warrior's turn\./);
+    assert.match(text, /Goblin Warrior takes damage/);
     assert.doesNotMatch(text, /\(\d\)/);
+  });
+
+  test("the role decides, not the copy: a player's role over the DM's whole room reads no bracket in the Log or the HP log", () => {
+    const log = render(warriors(), P1, "log", "dm");
+    assert.match(log, /Round 1: Goblin Warrior's turn\./);
+    assert.doesNotMatch(log, /\(\d\)/);
+    const hp = render(warriors(), P1, "hp", "dm");
+    assert.match(hp, /Goblin Warrior takes 7 damage/);
+    assert.doesNotMatch(hp, /\(\d\)/);
   });
 
   test("the DM's trap toast names a creature with its preview", () => {
