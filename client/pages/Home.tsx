@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { generatePassphrase } from "#shared/passphrase.ts";
 import { Button } from "../components/Button.tsx";
 import { Checkbox } from "../components/Checkbox.tsx";
@@ -19,7 +19,7 @@ import { copyText, SELECTED_NOTE, type CopyResult } from "../lib/clipboard.ts";
 import { useLocalConfig, useShareOrigin } from "../lib/shareOrigin.ts";
 import { rememberedName, rememberName } from "../lib/device.ts";
 import { checkStanding, forgetRoom, readKnownRooms, refreshRoom, rememberRoom, takeHomeNotice, type KnownRoom, type RoomStanding } from "../lib/knownRooms.ts";
-import { navigate } from "../lib/navigation.ts";
+import { focusHeadingWhenDrawn, navigate } from "../lib/navigation.ts";
 import { offerLinkPassword, readJoinInput } from "../lib/playerLink.ts";
 import { formatRoomId, roomPath } from "../lib/roomId.ts";
 import { theme } from "../lib/theme.ts";
@@ -134,7 +134,7 @@ export function HomeHeader(props: { title?: string; tagline?: string; actions?: 
        * Join must, and a name with no spaces breaks anywhere.
        */}
       <div style={{ flex: props.actions ? "1 1 auto" : "1 1 0", minWidth: 0 }}>
-        <h1 style={{ margin: 0, fontSize: theme.font.display, fontWeight: theme.weight.bold, lineHeight: theme.leading.tight, overflowWrap: "anywhere" }}>{props.title ?? "RaccoonVTT"}</h1>
+        <h1 tabIndex={-1} style={{ margin: 0, fontSize: theme.font.display, fontWeight: theme.weight.bold, lineHeight: theme.leading.tight, overflowWrap: "anywhere" }}>{props.title ?? "RaccoonVTT"}</h1>
         {props.tagline ? <p style={{ margin: 0, color: theme.color.textMuted, fontSize: theme.font.body14 }}>{props.tagline}</p> : null}
       </div>
       {/* As the docs bar's buttons do (features/guide/DocsHeader.tsx): wrapped under the name, they fill that line and keep to its right. */}
@@ -437,6 +437,8 @@ function DmLinkReveal(props: { roomId: string; dmLink: string; password: string 
   const [qrShown, setQrShown] = useState(false);
   const shown = useRef<HTMLElement>(null);
   const canShare = typeof navigator.share === "function";
+  // This step takes the form's place, and the field or button that created the room went with it: focus starts at the step's name (D-261222-079).
+  useLayoutEffect(() => focusHeadingWhenDrawn(), []);
 
   async function copy() {
     setCopied(await copyText(link, shown.current));
