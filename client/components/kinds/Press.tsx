@@ -1,9 +1,11 @@
 import { useId, type ButtonHTMLAttributes, type CSSProperties, type MouseEvent, type ReactNode, type Ref } from "react";
+import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { KIND_SIZES, type KindName, type KindState } from "../../lib/kindLooks.ts";
 import { theme } from "../../lib/theme.ts";
 import { useHeld } from "../Held.tsx";
 import { Icon, type IconName } from "../Icon.tsx";
 import { Spinner } from "../Loading.tsx";
+import { useMeasuring } from "../measuring.ts";
 import { addsWords, useTooltip } from "../Tooltip.tsx";
 import { LOOKS, lookless, wear } from "./look.ts";
 import { signHang } from "./signs.ts";
@@ -16,9 +18,13 @@ export type OwnProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "style" | "
 };
 
 /**
- * Work this control started that is still under way. The words that say so
- * ("Saving...") come with it from the start, since the control keeps the
- * room of the longer of the two and never changes size.
+ * Work this control started that is still under way. It keeps its words and
+ * its width, and a spinner takes its sign's place, or stands before the words
+ * where it has none, in room held from the start. So `busy` is false, not
+ * left out, on one that may be busy.
+ *
+ * `busyWords` ("Saving") are said once to a screen reader and not shown:
+ * most of them don't tell what `aria-busy` on a button means.
  */
 export type Busy = { busy?: undefined; busyWords?: undefined } | { busy: boolean; busyWords: string };
 
@@ -63,11 +69,13 @@ function Shown(props: { face: Face; hidden?: boolean }) {
  * always as wide and as high as the largest: a tap never moves the control
  * beside it.
  */
-export function Kept(props: { face: Face; others: readonly (Face | null)[]; start?: boolean }) {
+export function Kept(props: { face: Face; others: readonly Face[]; start?: boolean }) {
   return (
     <span style={{ display: "inline-grid", justifyItems: props.start ? "start" : "center", alignItems: "center", minWidth: LEAST_WORDS }}>
       <Shown face={props.face} />
-      {props.others.map((face, i) => (face ? <Shown key={i} face={face} hidden /> : null))}
+      {props.others.map((face, i) => (
+        <Shown key={i} face={face} hidden />
+      ))}
     </span>
   );
 }
@@ -87,7 +95,7 @@ export function Press(
     kind: KindName;
     state?: KindState;
     face: Face;
-    others?: readonly (Face | null)[];
+    others?: readonly Face[];
     /** An icon alone, with this name. */
     alone?: { icon: IconName; name: string };
     busy?: boolean;
@@ -101,12 +109,14 @@ export function Press(
     submit?: boolean;
     /** The sign its words begin or end with, where it stands on an edge as the first or the last in a line. */
     edges?: { start?: IconName; end?: IconName };
-    /** Drawn beside the button, such as an announcement. */
-    besides?: ReactNode;
+    busyWords?: string;
+    /** What a screen reader hears once, as it comes: a question a tap has put. "" while there is nothing to say, so its place is there before it is needed. */
+    says?: string;
   },
 ) {
-  const { kind, state = "rest", face, others = [], alone, busy, why, href, out, shape, start, submit, edges, besides, search, title, disabled: ownDisabled, onClick, onPointerEnter, onPointerLeave, onPointerDown, onPointerUp, onPointerCancel, onClickCapture, onFocus, onBlur, ref, ...rest } = lookless(props);
+  const { kind, state = "rest", face, others = [], alone, busy, busyWords, says, why, href, out, shape, start, submit, edges, search, title, disabled: ownDisabled, onClick, onPointerEnter, onPointerLeave, onPointerDown, onPointerUp, onPointerCancel, onClickCapture, onFocus, onBlur, ref, ...rest } = lookless(props);
   const disabled = useHeld(ownDisabled);
+  const measuring = useMeasuring();
   const inert = !disabled && why !== undefined;
   const isOff = disabled || inert;
   const whyId = useId();
@@ -147,9 +157,13 @@ export function Press(
     ...(alone ? tooltip.anchor({ ...handlers, "aria-describedby": describedBy }) : handlers),
     style: look,
   };
+  // What it can show, now first, and each once more with the spinner where that needs room of its own.
+  const faces = [face, ...others];
+  const drawn = busy ? working(face) : face;
+  const kept = [...faces.slice(busy ? 0 : 1), ...(busy === undefined ? [] : faces.filter((f) => !f.before).map(working))];
   const inside = (
     <>
-      {alone ? busy ? <Spinner size={theme.icon.md} /> : <Icon name={alone.icon} size="md" /> : <Kept face={face} others={others} start={start} />}
+      {alone ? busy ? <Spinner size={theme.icon.md} /> : <Icon name={alone.icon} size="md" /> : <Kept face={drawn} others={kept} start={start} />}
       {/* Hidden, so it is no part of the name, and still its description. */}
       {inert ? (
         <span id={whyId} hidden>
@@ -193,12 +207,18 @@ export function Press(
         {inside}
       </button>
     );
-  if (!alone && !besides) return control;
+  // A copy drawn only to be measured says nothing.
+  const speaks = !measuring && (says !== undefined || busyWords !== undefined);
+  if (!alone && !speaks) return control;
   return (
     <>
       {control}
       {alone ? tooltip.tip : null}
-      {besides}
+      {speaks ? (
+        <span role="status" style={VISUALLY_HIDDEN}>
+          {says || (busy ? busyWords : "")}
+        </span>
+      ) : null}
     </>
   );
 }
@@ -216,9 +236,7 @@ export function Sign(props: { name: IconName }) {
   return <Icon name={props.name} size="sm" />;
 }
 
-/** The faces of a control that can be busy: the spinner takes the sign's place, before the words that say what is happening. */
-export function busyFaces(face: Face, busy: Busy): { face: Face; others: (Face | null)[] } {
-  if (busy.busyWords === undefined) return { face, others: [] };
-  const working: Face = { before: <Spinner size={theme.icon.sm} />, words: busy.busyWords };
-  return busy.busy ? { face: working, others: [face] } : { face, others: [working] };
+/** A face while its work is under way. */
+function working(face: Face): Face {
+  return { ...face, before: <Spinner size={theme.icon.sm} /> };
 }

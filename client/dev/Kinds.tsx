@@ -105,13 +105,13 @@ function LiveBusy(props: { link?: boolean }) {
   }, [busy]);
   if (props.link) {
     return (
-      <Act href="#packed" busy={busy} busyWords={"Packing\u2026"} onClick={() => setBusy(true)}>
+      <Act href="#packed" busy={busy} busyWords="Packing" onClick={() => setBusy(true)}>
         Download
       </Act>
     );
   }
   return (
-    <Main busy={busy} busyWords={"Saving\u2026"} onClick={() => setBusy(true)}>
+    <Main busy={busy} busyWords="Saving" onClick={() => setBusy(true)}>
       Save it
     </Main>
   );
@@ -326,13 +326,13 @@ const KINDS: readonly Parameters<typeof Kind>[0][] = [
       ["Off", <Main disabled>Save</Main>],
       [
         "Busy",
-        <Main busy busyWords={"Saving\u2026"}>
+        <Main busy busyWords="Saving">
           Save
         </Main>,
       ],
       [
         "Rest, may be busy",
-        <Main busy={false} busyWords={"Saving\u2026"}>
+        <Main busy={false} busyWords="Saving">
           Save
         </Main>,
       ],
@@ -350,12 +350,18 @@ const KINDS: readonly Parameters<typeof Kind>[0][] = [
       ["Off", <Act disabled>Duplicate</Act>],
       [
         "Busy",
-        <Act busy busyWords={"Copying\u2026"}>
+        <Act busy busyWords="Copying">
           Duplicate
         </Act>,
       ],
       ["A link that works for a moment", <LiveBusy link />],
       ["With an icon", <Act icon="image">{"Change image\u2026"}</Act>],
+      [
+        "With an icon, busy",
+        <Act icon="image" busy busyWords="Uploading">
+          {"Change image\u2026"}
+        </Act>,
+      ],
       ["Hides from players", <Act players="hide">Hide</Act>],
       [
         "Alone in a bar",
@@ -385,7 +391,7 @@ const KINDS: readonly Parameters<typeof Kind>[0][] = [
       ],
       [
         "Busy",
-        <Remove onRemove={nothing} busy busyWords={"Deleting\u2026"}>
+        <Remove onRemove={nothing} busy busyWords="Deleting">
           Delete
         </Remove>,
       ],

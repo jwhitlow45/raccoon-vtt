@@ -7,7 +7,8 @@ import { theme } from "../lib/theme.ts";
  * SHOW_DELAY_MS, so a quick answer never flashes it. Nothing here animates
  * unless it is on screen, and it is on screen only while something loads.
  * A button that starts slow work says so in its own label instead, at
- * once, and ignores a second tap while it is busy.
+ * once, and ignores a second tap while it is busy. The controls by kind
+ * (kinds/Press.tsx) keep their words and show the spinner alone.
  */
 
 export const SHOW_DELAY_MS = 200;

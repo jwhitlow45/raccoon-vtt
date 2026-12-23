@@ -38,27 +38,31 @@ function heard(markup: string): string {
 const tagOf = (markup: string) => /<(?:button|a|input)[^>]*>/.exec(markup)![0];
 
 describe("a control that can be busy", () => {
-  test("keeps the room of both its words, says only what stands, and stays in reach of the keyboard", () => {
-    const rest = html(h(Main, { busy: false, busyWords: "Saving\u2026", children: "Save" }));
-    const busy = html(h(Main, { busy: true, busyWords: "Saving\u2026", children: "Save" }));
+  test("keeps its words and stays in reach of the keyboard, and what is happening is said beside it and not shown", () => {
+    const rest = html(h(Main, { busy: false, busyWords: "Saving", children: "Save" }));
+    const busy = html(h(Main, { busy: true, busyWords: "Saving", children: "Save" }));
+    const parts = (markup: string) => [heard(markup.slice(0, markup.indexOf("</button>"))), heard(markup.slice(markup.indexOf("</button>") + 9))];
+    assert.deepEqual(parts(rest), ["Save", ""]);
+    assert.deepEqual(parts(busy), ["Save", "Saving"]);
     for (const markup of [rest, busy]) {
-      assert.ok(markup.includes("Saving\u2026") && markup.includes(">Save<"), "both are laid out");
+      assert.match(markup, /<\/button><span role="status" style="position:absolute/, "the place of what is said is there from the start, and unseen");
       assert.ok(!/\sdisabled(=|\s|>)/.test(tagOf(markup)), "never disabled, or it would lose the focus");
     }
-    assert.equal(heard(rest), "Save");
-    assert.equal(heard(busy), "Saving\u2026");
+    assert.ok(!html(h(Main, { children: "Save" })).includes('role="status"'));
     assert.ok(tagOf(busy).includes('aria-busy="true"') && !tagOf(rest).includes("aria-busy"));
     assert.ok(!tagOf(busy).includes("data-taps"), "a mouse changes nothing on it");
   });
 
-  test("keeps the room of every face it is given, and of its busy one, and says only what stands", () => {
+  test("keeps the room of every face it is given, each with a spinner's room if it may be busy, and says only what stands", () => {
     const faces = [{ words: "Save" }, { words: "Saved" }, { words: "Place on the map", players: "show" }] as const;
+    // What is laid out, each as its signs and its words, whichever of them shows.
+    const laid = (markup: string) => [...new Set([...markup.matchAll(/((?:<svg[\s\S]*?<\/svg>)?)<span data-words=""[^>]*>([^<]*)</g)].map((m) => `${m[1] ? "sign " : ""}${m[2]}`))].sort();
     for (const kind of [Main, Act]) {
-      const markup = html(h(kind, { faces, busy: false, busyWords: "Saving\u2026", children: "Save" }));
-      for (const words of ["Save", "Saved", "Place on the map", "Saving\u2026"]) assert.ok(markup.includes(`>${words}<`), words);
-      const eyes = (m: string) => m.match(/<svg/g)?.length ?? 0;
-      assert.equal(eyes(markup) - eyes(html(h(kind, { busy: false, busyWords: "Saving\u2026", children: "Save" }))), 1, "the eye's room too");
+      const markup = html(h(kind, { faces, children: "Save" }));
+      assert.deepEqual(laid(markup), ["Save", "Saved", "sign Place on the map"]);
       assert.equal(heard(markup), "Save");
+      const all = ["Save", "Saved", "sign Place on the map", "sign Save", "sign Saved"];
+      for (const busy of [false, true]) for (const children of ["Save", "Saved"]) assert.deepEqual(laid(html(h(kind, { faces, busy, busyWords: "Saving", children }))), all, "the same room in every state");
     }
   });
 
@@ -76,7 +80,7 @@ describe("a control that can be busy", () => {
   });
 
   test("says as a link that it is off while busy, and is still one the keyboard reaches", () => {
-    const link = (busy: boolean) => tagOf(html(h(Act, { href: "/export", busy, busyWords: "Packing\u2026", children: "Download" })));
+    const link = (busy: boolean) => tagOf(html(h(Act, { href: "/export", busy, busyWords: "Packing", children: "Download" })));
     for (const busy of [false, true]) assert.ok(link(busy).startsWith("<a ") && link(busy).includes('href="/export"'));
     assert.ok(link(true).includes('aria-disabled="true"') && link(true).includes('aria-busy="true"') && !link(false).includes("aria-disabled"));
   });

@@ -1,5 +1,5 @@
 import { useContext, type ReactNode } from "react";
-import { busyFaces, Press, Sign, type Busy, type Face, type OwnProps, type Why } from "./Press.tsx";
+import { Press, Sign, type Busy, type OwnProps, type Why } from "./Press.tsx";
 import { playersSign, SIGNS, type OwnIcon, type Players } from "./signs.ts";
 import { TurnContext } from "./stand.ts";
 
@@ -23,10 +23,8 @@ function leadSign(lead: { icon?: OwnIcon; players?: Players }): ReactNode {
  */
 type Faces = { faces?: readonly (Lead & { words: string })[] };
 
-/** What it shows now over all else it can show: its other faces and its busy one. */
-function allFaces(lead: { icon?: OwnIcon; players?: Players }, words: string, busy: { busy?: boolean; busyWords?: string }, faces: Faces["faces"] = []): { face: Face; others: (Face | null)[] } {
-  const now = busyFaces({ before: leadSign(lead), words }, busy as Busy);
-  return { face: now.face, others: [...now.others, ...faces.map((f) => ({ before: leadSign(f), words: f.words }))] };
+function faceOf(lead: { words: string; icon?: OwnIcon; players?: Players }) {
+  return { before: leadSign(lead), words: lead.words };
 }
 
 /**
@@ -41,9 +39,9 @@ function allFaces(lead: { icon?: OwnIcon; players?: Players }, words: string, bu
  * (`solid={!heal}` and `solid={heal}`). The other has the box of an Act.
  */
 export function Main(props: OwnProps & Lead & Busy & Faces & Why & { children: string; solid?: boolean; submit?: boolean; href?: string }) {
-  const { icon, players, busy, busyWords, faces, children, solid = true, ...rest } = props;
+  const { icon, players, faces, children, solid = true, ...rest } = props;
   const turn = useContext(TurnContext);
-  return <Press {...rest} kind={(turn ?? solid) ? "main" : "act"} {...allFaces({ icon, players }, children, { busy, busyWords }, faces)} busy={busy} />;
+  return <Press {...rest} kind={(turn ?? solid) ? "main" : "act"} face={faceOf({ words: children, icon, players })} others={faces?.map(faceOf)} />;
 }
 
 /**
@@ -56,10 +54,10 @@ export function Main(props: OwnProps & Lead & Busy & Faces & Why & { children: s
  * where a box would crowd.
  */
 export function Act(props: OwnProps & Lead & Busy & Faces & Why & { children: string; menu?: boolean; alone?: "boxed" | "bare"; submit?: boolean; href?: string }) {
-  const { icon, players, busy, busyWords, faces, children, menu, alone, ...rest } = props;
+  const { icon, players, faces, children, menu, alone, ...rest } = props;
   const lone = alone ? leadIcon({ icon, players }) : undefined;
-  if (lone) return <Press {...rest} kind={alone === "boxed" ? "act" : "actIcon"} face={{}} alone={{ icon: lone, name: children }} busy={busy} />;
-  return <Press {...rest} kind={menu ? "actLine" : "act"} {...allFaces({ icon, players }, children, { busy, busyWords }, faces)} busy={busy} start={menu} />;
+  if (lone) return <Press {...rest} kind={alone === "boxed" ? "act" : "actIcon"} face={{}} alone={{ icon: lone, name: children }} />;
+  return <Press {...rest} kind={menu ? "actLine" : "act"} face={faceOf({ words: children, icon, players })} others={faces?.map(faceOf)} start={menu} />;
 }
 
 /**

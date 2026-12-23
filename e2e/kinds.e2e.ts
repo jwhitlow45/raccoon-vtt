@@ -40,8 +40,8 @@ const SCREENS = [
  */
 const SAME_BOX: Readonly<Record<string, readonly (readonly string[])[]>> = {
   Main: [["Live", "Hover", "Pressed", "Focus", "Off", "Off, and keeps the focus", "Its turn not yet"], ["Busy", "Rest, may be busy"]],
-  Act: [["Live", "Hover", "Pressed", "Focus", "Off"]],
-  Remove: [["Live", "Hover", "Pressed", "Focus", "Armed", "Off"], ["Alone in a row", "Alone, armed"]],
+  Act: [["Live", "Hover", "Pressed", "Focus", "Off"], ["With an icon", "With an icon, busy"]],
+  Remove: [["Live", "Hover", "Pressed", "Focus", "Armed", "Off", "Busy"], ["Alone in a row", "Alone, armed"]],
   Leave: [["Live", "Hover", "Pressed", "Focus", "Off"]],
   Add: [["Live", "Hover", "Pressed", "Focus", "Off"]],
   Open: [["Live", "Hover", "Pressed", "Focus", "Open", "Off"], ["Dots of a row", "Dots, open"]],
@@ -535,13 +535,18 @@ describe("the controls by kind, on the kit page", { timeout: 240_000 }, () => {
     assert.equal(await step.count(), 1, "the end of a double tap does not remove");
   });
 
-  test("8. a busy control keeps its box and the focus, and takes no second tap", async () => {
+  test("8. a busy control keeps its words, its box and the focus, says what is happening once, and takes no second tap", async () => {
     await open(1280);
-    const save = figure("Main", "Works for a moment").getByRole("button");
+    const live = figure("Main", "Works for a moment");
+    const save = live.getByRole("button", { name: "Save it", exact: true });
+    const said = () => live.getByRole("status").textContent();
     const rest = await box(save);
+    assert.equal(await said(), "");
     await save.focus();
     await page.keyboard.press("Enter");
     assert.equal(await save.getAttribute("aria-busy"), "true");
+    assert.equal(await said(), "Saving");
+    assert.equal(await save.locator(".rvtt-spin").evaluateAll((els) => els.filter((el) => (globalThis as unknown as Dom).getComputedStyle(el as unknown as El).visibility !== "hidden").length), 1);
     assert.deepEqual(await box(save), rest);
     await page.keyboard.press("Enter");
     assert.equal(await hasFocus(save), true);

@@ -1,12 +1,10 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { useReturnOnClose } from "../../lib/opener.ts";
 import { theme } from "../../lib/theme.ts";
-import { useMeasuring } from "../measuring.ts";
 import { ActionRow } from "./ActionRow.tsx";
 import { Leave } from "./Actions.tsx";
 import { ASK_MS, asked, asQuestion, opensStep, READ_MS, removeTap } from "./asking.ts";
-import { busyFaces, Press, Sign, type Busy, type Face, type OwnProps } from "./Press.tsx";
+import { Press, Sign, type Busy, type Face, type OwnProps } from "./Press.tsx";
 import { SIGNS } from "./signs.ts";
 
 /**
@@ -34,7 +32,6 @@ export type RemoveSign = "bin" | "door" | "flag";
 export function Remove(props: Omit<OwnProps, "onClick" | "ref"> & Busy & { children: string; sign?: RemoveSign; asks?: "again" | "step" | "undo"; menu?: boolean; alone?: boolean; onRemove(): void }) {
   const { children, sign = "bin", asks = "again", menu, alone, busy, busyWords, onRemove, onBlur, onKeyDown, ...rest } = props;
   const again = asks === "again";
-  const measuring = useMeasuring();
   const button = useRef<HTMLButtonElement>(null);
   const askedAt = useRef<number | null>(null);
   const [asking, setAsking] = useState(false);
@@ -66,20 +63,19 @@ export function Remove(props: Omit<OwnProps, "onClick" | "ref"> & Busy & { child
   const name = rest["aria-label"] ?? children;
   const face: Face = { before: <Sign name={SIGNS[sign]} />, words };
   const question: Face = { before: <Sign name={SIGNS[sign]} />, words: asQuestion(children) };
-  const faces = busyFaces(armed ? question : face, { busy, busyWords } as Busy);
-  // The question's room is kept from the start, so the armed button is the same size.
-  const others = again ? [...faces.others, armed ? face : question] : faces.others;
   return (
     <Press
       {...rest}
       ref={button}
       kind={menu ? "removeLine" : alone ? "removeIcon" : "remove"}
       state={armed ? "armed" : "rest"}
-      face={faces.face}
-      others={others}
+      face={armed ? question : face}
+      // The question's room is kept from the start, so the armed button is the same size.
+      others={again ? [armed ? face : question] : undefined}
       alone={alone ? { icon: armed ? SIGNS.check : SIGNS[sign], name: armed ? asQuestion(name) : asks === "step" ? opensStep(name) : name } : undefined}
       aria-label={rest["aria-label"] === undefined ? undefined : armed ? asQuestion(name) : name}
       busy={busy}
+      busyWords={busyWords}
       start={menu}
       onBlur={(e) => {
         if (asking) calm();
@@ -112,13 +108,7 @@ export function Remove(props: Omit<OwnProps, "onClick" | "ref"> & Busy & { child
         askedAt.current = performance.now();
         setAsking(true);
       }}
-      besides={
-        again && !measuring ? (
-          <span role="status" style={VISUALLY_HIDDEN}>
-            {armed ? asked(name) : ""}
-          </span>
-        ) : null
-      }
+      says={again ? (armed ? asked(name) : "") : undefined}
     />
   );
 }
@@ -145,7 +135,6 @@ export function RemoveStep(props: Busy & { children: string; lost: ReactNode; si
     // A microtask later: React's development double mount reads the opener twice, and would find this step to be its own.
     queueMicrotask(() => step.current?.focus({ preventScroll: true }));
   }, []);
-  const faces = busyFaces({ before: <Sign name={SIGNS[sign]} />, words: children }, { busy, busyWords } as Busy);
   return (
     <div
       ref={step}
@@ -172,8 +161,9 @@ export function RemoveStep(props: Busy & { children: string; lost: ReactNode; si
         deed={
           <Press
             kind="remove"
-            {...faces}
+            face={{ before: <Sign name={SIGNS[sign]} />, words: children }}
             busy={busy}
+            busyWords={busyWords}
             onClick={(e) => {
               if (e.timeStamp - openedAt.current >= READ_MS) onRemove();
             }}
