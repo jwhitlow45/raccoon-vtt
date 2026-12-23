@@ -449,6 +449,40 @@ describe("websocket: reconnects and watermarks", () => {
     assert.equal(rows[0].n, 4);
     back.close();
   });
+
+  test("a player who reconnects while Follow me is on, their old socket still open, is sent the DM's last focus on the new one, and nobody else is", async () => {
+    const dm = t.client();
+    const { roomId } = await dm.createRoom("Follow me");
+    const dmSocket = await t.connect(roomId, dm);
+    const sceneId = sceneOf((await dmSocket.snapshot("dm")).state as ProjectedState);
+    await dmSocket.apply({ t: "view.follow", follow: true });
+    const ana = t.client();
+    await ana.join(roomId, "Ana");
+    const bree = t.client();
+    await bree.join(roomId, "Bree");
+    const old = await t.connect(roomId, ana);
+    await old.snapshot("ana");
+    const other = await t.connect(roomId, bree);
+    await other.snapshot("bree");
+    const focus = { k: "focus", x: 5, y: 6, zoom: 2 };
+    dmSocket.send({ t: "eph", sceneId, e: focus });
+    for (const s of [old, other]) assert.deepEqual((await s.next("eph")).e, focus, "live");
+
+    const back = await t.connect(roomId, ana);
+    const kinds: string[] = [];
+    back.ws.on("message", (data) => kinds.push((JSON.parse(data.toString()) as ServerMessage).t));
+    await back.snapshot("ana");
+    const { from: _from, ...frame } = await back.next("eph");
+    assert.deepEqual(frame, { t: "eph", sceneId, e: focus });
+    assert.ok(kinds.indexOf("snapshot") < kinds.indexOf("eph"), kinds.join(","));
+    assert.equal((await old.waitClosed()).code, 4012);
+    // Whatever the arrival sent the others left with it, so it is here once the server has answered a frame of theirs.
+    for (const s of [dmSocket, other]) {
+      await s.reached();
+      assert.ok(!s.received.some((m) => m.t === "eph"));
+    }
+    for (const s of [back, other, dmSocket]) s.close();
+  });
 });
 
 describe("websocket: a stranded refusal at its batch's edge", () => {
