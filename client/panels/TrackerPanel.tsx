@@ -81,13 +81,18 @@ export default function TrackerPanel(props: PanelProps) {
     if (!running) setEditingValues(false);
   }, [running]);
 
-  const box = useFocusAcross(running);
+  const [press, setPress] = useState<FightPress | null>(null);
+  const waits = useAnyPending(press?.ops ?? NO_OPS);
+  const box = useFocusAcross(running, waits && press !== null ? press.by : null);
+  const pressed = (ops: readonly number[] | null) => {
+    if (ops !== null && ops.length > 0) setPress({ by: document.activeElement, ops });
+  };
 
   if (!running) {
     return (
       <Stack box={box}>
         <Empty action={dm ? <QuickStartLink /> : undefined}>No fight is running.</Empty>
-        {dm ? <StartFight selectedTokenId={props.selectedTokenId} /> : null}
+        {dm ? <StartFight selectedTokenId={props.selectedTokenId} onPress={pressed} /> : null}
         <SoundSwitch />
       </Stack>
     );
@@ -96,7 +101,7 @@ export default function TrackerPanel(props: PanelProps) {
   // Ranked by use (docs/design/design-v1-combat-flow.md 3.2): the order under its sticky header, then what sets the order up, then the rest.
   return (
     <Stack box={box}>
-      <RoundSection end={dm ? <EndFight /> : null}>{dm && editingValues ? <ValueEntryFromView onDone={() => setEditingValues(false)} /> : <EntryList close={props.close} />}</RoundSection>
+      <RoundSection end={dm ? <EndFight onPress={pressed} /> : null}>{dm && editingValues ? <ValueEntryFromView onDone={() => setEditingValues(false)} /> : <EntryList close={props.close} />}</RoundSection>
       {dm ? <DmSetup selectedTokenId={props.selectedTokenId} editingValues={editingValues} onEditValues={() => setEditingValues(true)} /> : <JoinFight />}
       {editingValues ? null : <SelectedCreatures />}
       {editingValues ? null : (
@@ -133,32 +138,43 @@ function Wrap(props: { children: ReactNode; starts?: true }) {
 /** What a fight's start and its end leave focus on: the turn button, and the first way to start another. */
 const NEXT_CONTROL = { started: '[data-rvtt-action="turn"]:not(:disabled)', ended: "[data-fight-starts] button:not(:disabled)" } as const;
 
+/** This device's press that ends or starts the fight: the button it was made on, and the ops it sent. */
+type FightPress = { by: Element | null; ops: readonly number[] };
+
 /**
  * Focus as a fight starts or ends, which swaps all the panel holds and so
  * takes the control that has focus with it: focus fell to the page after
  * End the fight and after a way to start one. For a keyboard it goes to the
- * DM's next control, else to the panel's own home, its tab or its sheet's
- * heading. The same holds where another device ended the fight. Focus that
- * stood elsewhere stays, as on the map after an Initiative typed here.
+ * DM's next control, but only from the button whose own press ended or
+ * started the fight: `pressed`, while that press waits for the server. From
+ * anything else, as where another device ended the fight, it goes to the
+ * panel's own home, its tab or its sheet's heading, since the Enter meant
+ * for a number being typed would press that next control and start a fight.
+ * Focus that stood elsewhere stays, as on the map after an Initiative typed
+ * here.
  *
  * After a click or a tap nothing moves: the button would take focus with no
  * ring to show it (lib/inputModality.ts), and the Space that then holds the
  * map for a drag would press it and start another fight.
  */
-export function useFocusAcross(running: boolean): RefObject<HTMLDivElement | null> {
+export function useFocusAcross(running: boolean, pressed: Element | null): RefObject<HTMLDivElement | null> {
   const box = useRef<HTMLDivElement>(null);
   const was = useRef(running);
+  // As last drawn, since the server's answer that flips the fight also ends the press's wait.
+  const waited = useRef(pressed);
   // Read as the change is drawn, while the controls it takes away still stand. By the layout effect focus is on the page, and React sends no blur to tell where it was.
   const active = was.current === running ? null : document.activeElement;
   const lost = active !== null && box.current?.contains(active) ? active : null;
   useLayoutEffect(() => {
+    const own = pressed ?? waited.current;
+    waited.current = pressed;
     if (was.current === running) return;
     was.current = running;
     const at = box.current;
     if (at === null || lost === null || pointerWasLast()) return;
-    if (handFocusNow(at, lost, [running ? NEXT_CONTROL.started : NEXT_CONTROL.ended])) return;
+    if (lost === own && handFocusNow(at, lost, [running ? NEXT_CONTROL.started : NEXT_CONTROL.ended])) return;
     if (!lost.isConnected && pressedControl() === null) nearestHome(at)?.focus();
-  }, [running]);
+  }, [running, pressed]);
   return box;
 }
 
@@ -735,7 +751,7 @@ function useJoinBatches(candidates: Record<AddMode, Token[]>): { batches(tokens:
  * Every floor offers the creatures of every floor of the scene, as the
  * tracker already holds rows on any of them.
  */
-function StartFight(props: { selectedTokenId: string | null }) {
+function StartFight(props: { selectedTokenId: string | null; onPress(ops: readonly number[] | null): void }) {
   const floors = useSceneFloors();
   const [where, setWhere] = useState<FightFloors>("this");
   const every = floors !== null && where === "every";
@@ -747,7 +763,10 @@ function StartFight(props: { selectedTokenId: string | null }) {
   const [sent, setSent] = useState<StartPress<StartFrom | "nobody"> | null>(null);
   const waits = useAnyPending(sent?.ops ?? NO_OPS);
   const pressed = sent !== null && waits ? sent.from : null;
-  const press = (from: StartFrom | "nobody", ops: readonly number[] | null) => setSent(pressAfter(sent, waits, from, ops));
+  const press = (from: StartFrom | "nobody", ops: readonly number[] | null) => {
+    setSent(pressAfter(sent, waits, from, ops));
+    props.onPress(ops);
+  };
   return (
     <Section label="New fight" search="tracker.new-fight" style={COLUMN}>
       {floors ? (
@@ -894,7 +913,7 @@ function DmSettings() {
  * second press. That press is worded for what armed it: a keyboard user
  * told to click again has nothing to click.
  */
-export function EndFight() {
+export function EndFight(props: { onPress(ops: readonly number[] | null): void }) {
   const actions = useRoomActions();
   const [armed, setArmed] = useState<"key" | "pointer" | null>(null);
   const turnWait = useTurnWait();
@@ -919,7 +938,8 @@ export function EndFight() {
           return;
         }
         setArmed(null);
-        actions.dispatch({ t: "encounter.end" });
+        const sent = actions.dispatch({ t: "encounter.end" });
+        props.onPress(sent === null ? null : [sent]);
       }}
     >
       <TurnWords shown={turnWait.shown}>{armed === null ? "End the fight" : armed === "key" ? "Press again to end the fight" : pointerWords("Tap again to end the fight")}</TurnWords>

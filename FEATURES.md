@@ -741,7 +741,7 @@ The Builder tool is the DM's. Its mode picker shows every mode as an even tile w
 - A player's top bar shows their own chip, their name in their color. On a phone the room name gives way to it, down to its first few letters, and before the name itself is cut short, Search moves to the Panels list and the bar's gaps tighten. Where the name would still be cut to less than a letter and its ellipsis, the chip is its dot and caret alone. It opens the You menu, named "Pat, your options": "Thorn's sheet" for each character they own, and "X-card…", which opens the X-card's card in a sheet.
 - "Find my token" in a player's top bar jumps to their token. The next press goes to their next one. It also selects the token and opens its action bar, so the next thing to do with it is one tap nearer. In Multi-select it adds the token to the group, never takes one out, and opens the bar.
 - HP takes math: `-7`, `+5`, `=20`. Temporary HP is spent first.
-- **Typing a number starts an HP change.** With tokens selected, nothing focused and the bar's HP entry showing, the keys 1 to 9 (the numpad too) open the entry with that digit, in the bar's mode, with the cursor after it. Enter applies, and focus goes back to the page, so N, H, the arrows, the next digit and Space work again. A refused entry keeps focus. 0, + and - keep their own jobs.
+- **Typing a number starts an HP change.** With tokens selected, nothing focused and the bar's HP entry showing, the keys 1 to 9 (the numpad too) open the entry with that digit, in the bar's mode, with the cursor after it. Enter applies, and focus goes back to the page, so N, H, the arrows, the next digit and Space work again. A refused entry keeps focus. 0, + and - keep their own jobs. The rest of a number whose field went while you typed it, as when another device ends the fight, starts no HP change.
   - Escape in the entry leaves it for the token window's frame and keeps the number, and the next Escape closes the window.
   - It does not start in a field or a dialog, or in View as a player.
   - A key a device moved to a digit keeps it, and that digit leaves the range here. The shortcut sheet then reads "2 to 9" with "1 is Ruler on this device."
@@ -1444,7 +1444,7 @@ A scene can have weather over its map: rain, snow, fog, falling leaves, ash or s
   - Any other natural 20, HP lines written before change format 72, take-backs and rests read as before. The TV shows no Log.
 - An HP change whose take-back record is very large, such as one that removed many effects at once, can't be taken back.
 - An optional turn timer, from 30 seconds to 10 minutes. It never ends a turn.
-- **End the fight** (DM), under the last row of the order, ends it on a second press: "Tap again to end the fight", or "Press again to end the fight" from a keyboard. For a keyboard, focus then goes to New fight's first button, and as a fight starts from there to Start.
+- **End the fight** (DM), under the last row of the order, ends it on a second press: "Tap again to end the fight", or "Press again to end the fight" from a keyboard. For a keyboard, focus then goes to New fight's first button, and as a fight starts from there to Start. Where another device ends or starts it, focus goes to the panel's tab instead, so an Enter meant for a number starts no fight.
 - When a room has a clock, ending a fight adds 6 seconds to it for each round, the round it ended in counted whole (see Date and time).
 
 ### Encounter builder

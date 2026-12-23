@@ -76,17 +76,18 @@ Object.assign(globalThis, { document: page, HTMLElement: El });
 
 /**
  * One mount of the hook, drawn once for each step: whether a fight runs
- * then, and what happens on the page before that draw. As the fight flips,
+ * then, the button of this device's own press that waits for the server,
+ * and what happens on the page before that draw. As the fight flips,
  * all the box held is off the page by the time the layout effect runs, and
  * a focused control's focus is on the page. Gives back what has focus after.
  */
-function through(box: Box, steps: readonly { running: boolean; before?: () => void }[]): string {
+function through(box: Box, steps: readonly { running: boolean; pressed?: El; before?: () => void }[]): string {
   page.activeElement = body;
   function Mount() {
     const [at, setAt] = useState(0);
     const step = steps[at]!;
     step.before?.();
-    (useFocusAcross(step.running) as { current: unknown }).current = box;
+    (useFocusAcross(step.running, (step.pressed ?? null) as never) as { current: unknown }).current = box;
     if (at > 0 && steps[at - 1]!.running !== step.running) {
       for (const el of box.held) el.isConnected = false;
       if (!page.activeElement.isConnected) page.activeElement = body;
@@ -126,16 +127,42 @@ test("a player who typed their Initiative and then went to the map keeps focus t
   assert.equal(played, "the page");
 });
 
-test("focus that stands in the tracker goes on as the fight ends or starts: to the DM's next control, or a player's Initiative tab", () => {
+test("this device's own press hands focus on as the fight ends or starts: to the DM's next control, or where there is none to the Initiative tab", () => {
   input = "keys";
   for (const running of [true, false]) {
-    for (const dm of [true, false]) {
+    for (const next of [true, false]) {
       const box = new Box("the tracker");
       const pressed = new El("the pressed button");
       box.held = [pressed];
-      box.next = dm ? new El("the next control") : null;
-      assert.equal(through(box, [{ running, before: () => pressed.focus() }, { running: !running }]), dm ? "the next control" : "the Initiative tab", `${dm ? "DM" : "player"}, ${running ? "ends" : "starts"}`);
+      box.next = next ? new El("the next control") : null;
+      const to = next ? "the next control" : "the Initiative tab";
+      const what = `${next ? "a next control" : "none"}, ${running ? "ends" : "starts"}`;
+      const focus = () => pressed.focus();
+      assert.equal(through(box, [{ running, before: focus }, { running, pressed }, { running: !running }]), to, what);
+      assert.equal(through(box, [{ running, before: () => ((pressed.isConnected = true), focus()) }, { running: !running, pressed }]), to, `${what}, at once`);
     }
+  }
+});
+
+test("a fight another device ends or starts sends focus from the tracker to the Initiative tab, where the Enter of a number being typed starts nothing", () => {
+  input = "keys";
+  for (const running of [true, false]) {
+    const box = new Box("the DM's tracker");
+    const field = new El("the Initiative field");
+    const button = new El("End the fight");
+    box.next = new El("the next control");
+    const reset = (el: El) => () => {
+      box.held = [field, button];
+      for (const held of box.held) held.isConnected = true;
+      el.focus();
+    };
+    const what = running ? "ends" : "starts";
+    assert.equal(through(box, [{ running, before: reset(field) }, { running: !running }]), "the Initiative tab", `${what} under a field`);
+    assert.equal(through(box, [{ running, before: reset(button) }, { running: !running }]), "the Initiative tab", `${what} under a button not pressed`);
+    // The server refused this device's press, and later another device's went through.
+    assert.equal(through(box, [{ running, before: reset(button) }, { running, pressed: button }, { running }, { running: !running }]), "the Initiative tab", `${what} after a refused press`);
+    // This device's press, with focus moved on to a field before the answer.
+    assert.equal(through(box, [{ running, before: reset(button) }, { running, pressed: button }, { running, pressed: button, before: () => field.focus() }, { running: !running }]), "the Initiative tab", `${what} with focus on in a field`);
   }
 });
 
@@ -146,6 +173,6 @@ test("after a click on End the fight nothing takes focus, so a held Space moves 
     const end = new El("End the fight");
     box.held = [end];
     box.next = new El("the first way to start");
-    assert.equal(through(box, [{ running: true, before: () => end.focus() }, { running: false }]), to, last);
+    assert.equal(through(box, [{ running: true, before: () => end.focus() }, { running: true, pressed: end }, { running: false }]), to, last);
   }
 });

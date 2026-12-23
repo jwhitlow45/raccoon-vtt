@@ -54,19 +54,20 @@ test("End the fight stands right under the order, for the DM alone, and Turn tim
   assert.doesNotMatch(panel(fight(), P1), /End the fight/);
 });
 
-/** End the fight drawn after `details`, the `detail` of each click on it in turn, and what was sent. */
-function pressed(...details: number[]): { html: string; sent: ClientOp[] } {
+/** End the fight drawn after `details`, the `detail` of each click on it in turn, what was sent, and the op numbers it told the panel of. */
+function pressed(...details: number[]): { html: string; sent: ClientOp[]; told: (readonly number[] | null)[] } {
   const sent: ClientOp[] = [];
+  const told: (readonly number[] | null)[] = [];
   let left = details;
   // A press inside a render draws the component again with the state it set, as a press on the page would.
   function Pressed() {
-    const tree = EndFight() as unknown as { props: { onClick(event: { detail: number }): void } };
+    const tree = EndFight({ onPress: (ops) => told.push(ops) }) as unknown as { props: { onClick(event: { detail: number }): void } };
     const [next, ...rest] = left;
     left = rest;
     if (next !== undefined) tree.props.onClick({ detail: next });
     return tree as never;
   }
-  return { html: around(fight(), DM, createElement(Pressed), sent), sent };
+  return { html: around(fight(), DM, createElement(Pressed), sent), sent, told };
 }
 
 test("End the fight takes a second press, worded for the key or the pointer that armed it", () => {
@@ -74,11 +75,13 @@ test("End the fight takes a second press, worded for the key or the pointer that
   const key = pressed(0);
   assert.match(key.html, />Press again to end the fight</);
   assert.deepEqual(key.sent, []);
+  assert.deepEqual(key.told, [], "a press that only arms ends nothing");
   const pointer = pressed(1);
   assert.match(pointer.html, />(?:Tap|Click) again to end the fight</);
   assert.deepEqual(pointer.sent, []);
   for (const twice of [pressed(0, 0), pressed(1, 1), pressed(0, 1)]) {
     assert.deepEqual(twice.sent, [{ t: "encounter.end" }]);
+    assert.deepEqual(twice.told, [[1]]);
     assert.match(twice.html, />End the fight</, "not armed any more");
   }
 });

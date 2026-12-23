@@ -23,6 +23,7 @@ import { ConsoleWatch, OpSocket, openSideTab, Shots, sideTabName, SocketWatch, s
  * - fe-turns-7b: a held Enter sends one Next, only arms End the fight, and steps a creature's Elevation on.
  * - fe-turns-8: a pointer is told to click again and the keyboard to press again, a second Enter ends the fight, and focus goes on in the tracker there and as the next one starts.
  * - fe-turns-8b: Dana ends the fight by mouse: Pat, who typed an Initiative and went back to the map, keeps moving Morgan by the arrows, and a Space of Dana's starts no fight.
+ * - fe-turns-8c: another device ends the fight as Dana types Thalia's Initiative: the rest of the number, its Enter and a Space start no fight, change no HP and delete nothing.
  * - fe-turns-9: no page logged an error.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus eighty-five, one file
@@ -389,9 +390,9 @@ describe("fe-turns: End the fight, New fight and a turn that is over", { concurr
     await dm.keyboard.press("Enter");
     await waitFor("a fight with Thalia", () => dmSocket.state?.encounter);
     await waitFor("focus on Start", async () => ((await focused()) === "Start" ? true : null));
-    // Another device's end takes the button from under the focus too.
+    // Another device's end takes the button from under the focus too, and hands on to nothing an Enter would press.
     await ops.send({ t: "encounter.end" });
-    await waitFor("focus on in the tracker", async () => ((await focused()) === "Selected: Thalia" ? true : null));
+    await waitFor("focus on the Initiative tab", async () => (sideTabName("Initiative").test(await focused()) ? true : null));
   });
 
   test("fe-turns-8b. Dana ends the fight by mouse: Pat, who typed an Initiative and went back to the map, keeps moving Morgan by the arrows, and a Space of Dana's starts no fight", async () => {
@@ -431,6 +432,48 @@ describe("fe-turns: End the fight, New fight and a turn that is over", { concurr
       assert.equal(dmSocket.state?.encounter ?? null, null, "Space started a fight");
     } finally {
       await context.close();
+    }
+  });
+
+  test("fe-turns-8c. another device ends the fight as Dana types Thalia's Initiative: the rest of the number, its Enter and a Space start no fight, change no HP and delete nothing", async () => {
+    const hp = () => (dmSocket.state?.tokens[run.tokens.thalia]?.actor as { inline: { hp: { cur: number } } } | undefined)?.inline.hp.cur;
+    const label = () => dm.evaluate<string | null>("document.activeElement?.getAttribute('aria-label') ?? null");
+    await openSideTab(dm, "Initiative");
+    // Selected, so a digit outside a field starts Thalia's HP change, and a way to start a fight is one Enter away.
+    await tapCell(dm, BOUNDS, { x: 8, y: 9 });
+    const start = tracker().getByRole("button", { name: "Selected: Thalia", exact: true });
+    await start.waitFor();
+    for (const by of ["keys", "mouse"] as const) {
+      await fight();
+      const value = tracker().getByRole("button", { name: /^Thalia Initiative 5/ });
+      if (by === "mouse") await value.click();
+      else {
+        await value.focus();
+        await dm.keyboard.press("Enter");
+      }
+      const field = tracker().getByRole("textbox", { name: "Thalia Initiative", exact: true });
+      await field.waitFor();
+      await field.selectText();
+      await dm.keyboard.press("1");
+      assert.equal(await field.inputValue(), "1");
+      await ops.send({ t: "encounter.end" });
+      await start.waitFor();
+      if (by === "keys") await waitFor("focus on the Initiative tab", async () => (sideTabName("Initiative").test(await focused()) ? true : null));
+      else assert.equal(await dm.evaluate<boolean>("document.activeElement === document.body"), true, "focus went to a control with no ring");
+
+      for (const key of ["8", "Backspace", "4"]) await dm.keyboard.press(key);
+      assert.notEqual(await label(), "HP change", `${by}: the rest of the number started an HP change`);
+      if (by === "keys") await shots.take(dm, "fe-turns-8c-another-device-ended-it");
+      await dm.keyboard.press("Enter");
+      await dm.keyboard.press("Space");
+      await dm.waitForTimeout(500);
+      assert.equal(dmSocket.state?.encounter ?? null, null, `${by}: a fight started`);
+      assert.equal(hp(), 18, `${by}: Thalia's HP`);
+
+      // The number is over, so the next digit is the HP's again.
+      await dm.keyboard.press("3");
+      await waitFor("an HP change of 3", async () => ((await label()) === "HP change" ? true : null));
+      await dm.keyboard.press("Escape");
     }
   });
 

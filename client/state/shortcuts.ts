@@ -26,6 +26,7 @@ import { toggleMute } from "../features/sound/engine/store.ts";
 import type { Point } from "../lib/camera.ts";
 import { hasKeyboard, isAppleDevice, noteKeyboard, subscribeKeyboard } from "../lib/device.ts";
 import { fullscreenSupported, toggleFullscreen } from "../lib/fullscreen.ts";
+import { numberRest } from "../lib/numberRest.ts";
 import { displayName } from "../lib/scene.ts";
 import { turned } from "../lib/view.ts";
 import { digitHolders, digitRange, hpDigits, keyLabel, keysInEffect, pressKeys, sameKey, UNBOUND, type KeyChanges, type KeyMap } from "./keyBindings.ts";
@@ -1747,8 +1748,16 @@ export function useShortcuts(input: { role: "dm" | "player"; tools: readonly Sho
   latest.current = input;
   useEffect(() => {
     const apple = isAppleDevice();
+    const rest = numberRest();
+    let typedOn = false;
+    // Heard on the way down, since a field may keep its own keys from the window.
+    const onKeyFirst = (e: KeyboardEvent) => {
+      typedOn = rest.key(e);
+    };
+    const onPointer = () => rest.pointer();
     const onKey = (e: KeyboardEvent) => {
       if (!isTextField(e.target)) noteKeyboard(e.key);
+      if (typedOn) return;
       const { role, tools, scope, preview } = latest.current;
       const env: ShortcutEnv = { role, tools, getState: () => store.getState(), actions, ui, scope };
       const dialogOpen = document.querySelector('[aria-modal="true"]') !== null;
@@ -1757,7 +1766,13 @@ export function useShortcuts(input: { role: "dm" | "player"; tools: readonly Sho
       if (!shortcut.typesThrough) e.preventDefault();
       shortcut.run(env, e);
     };
+    window.addEventListener("keydown", onKeyFirst, true);
+    window.addEventListener("pointerdown", onPointer, true);
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKeyFirst, true);
+      window.removeEventListener("pointerdown", onPointer, true);
+      window.removeEventListener("keydown", onKey);
+    };
   }, [store, actions, ui]);
 }
