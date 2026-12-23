@@ -153,6 +153,7 @@ import { SplitBar } from "./SplitBar.tsx";
 import { readSplit, roomForTwo, sameSplit, ScrollKeep, shareOf, splitPanes, swapFocus, writeSplit, type SplitEntry } from "./splitPanes.ts";
 import { clockLinesShown, playerWaits } from "./timeSound.ts";
 import { inModal, ModalSlots, useModalSlot } from "./modalSlot.tsx";
+import { useLasting } from "./lasting.ts";
 import {
   FLOAT_MAX,
   inToolbarRow,
@@ -1989,8 +1990,10 @@ function Banner() {
   const held = useRoomView((s) => s.connection === "connecting" && s.sceneLoad?.requested === null && s.sceneLoad.slow);
   const slot = useModalSlot("connection");
   const compact = useLayoutSize().height < SHORT_LANDSCAPE_MAX;
+  const shows = due && !held;
+  useLasting(shows);
   // Nothing at all while it is not due: an empty box would still take a gap in the stack, 8 px a short screen does not have.
-  if (!due || held) return null;
+  if (!shows) return null;
   return inModal(
     <div style={{ pointerEvents: "auto", width: "100%", maxWidth: theme.layout.notice, minWidth: 0 }}>
       <ReconnectNotice state={connection} compact={compact} />
@@ -3673,6 +3676,7 @@ function SidePane(props: {
 function SoundAskNotice() {
   const ask = useSoundAsk();
   const slot = useModalSlot("quiet");
+  useLasting(ask.asking);
   if (!ask.asking) return null;
   return inModal(
     <Notice float role="status" style={{ pointerEvents: "auto", width: "100%", maxWidth: theme.layout.notice }}>

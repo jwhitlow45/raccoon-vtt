@@ -9,6 +9,7 @@ import { useRoomReload } from "../state/roomReload.ts";
 import { useScoped } from "../state/scope.ts";
 import type { ReloadHeld } from "../state/types.ts";
 import { useRoomView } from "../state/view.ts";
+import { useLasting } from "./lasting.ts";
 import { inModal, useModalSlot } from "./modalSlot.tsx";
 
 /** What the notice says for what holds the page. */
@@ -35,6 +36,7 @@ export function UpdateNotice() {
   const announcer = useScoped(announcerSlot);
   const slot = useModalSlot("quiet");
   const compact = useLayoutSize().height < SHORT_LANDSCAPE_MAX;
+  useLasting(held !== null);
   useEffect(() => {
     if (held) announcer.say([{ key: "update-waits", text: updateWaits(held), channel: "room", kind: "notice" }]);
   }, [announcer, held]);

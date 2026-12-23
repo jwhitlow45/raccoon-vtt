@@ -5,6 +5,7 @@ import { Button } from "../../components/Button.tsx";
 import { Notice } from "../../components/Notice.tsx";
 import { focusThere, nearestHome, pageHome } from "../../lib/opener.ts";
 import { theme } from "../../lib/theme.ts";
+import { useLasting } from "../../pages/lasting.ts";
 import { inModal, useModalSlot } from "../../pages/modalSlot.tsx";
 import { useScoped } from "../../state/scope.ts";
 import { useRoomView } from "../../state/view.ts";
@@ -42,6 +43,8 @@ export function LifeNotice() {
     if (me !== null) acks.load(roomId, me);
   }, [acks, roomId, me]);
   const okRefs = useRef(new Map<string, HTMLButtonElement>());
+  const shown = me === null || confirmed === null ? [] : ownLives(confirmed, me).filter((l) => !acknowledged(keys, lifeCardId(l.characterId, l.life), lifeMark(l.lineId)));
+  useLasting(shown.length > 0);
   /** The character whose OK has focus. A button taken off the page tells React no blur, so it still names one that was lost. */
   const held = useRef<string | null>(null);
   // Moving into or out of a sheet draws the notice anew, and its OK with it.
@@ -50,8 +53,6 @@ export function LifeNotice() {
     const lost = document.activeElement === null || document.activeElement === document.body;
     if (was?.isConnected && lost) focusThere(was);
   }, [slot]);
-  if (me === null || confirmed === null) return null;
-  const shown = ownLives(confirmed, me).filter((l) => !acknowledged(keys, lifeCardId(l.characterId, l.life), lifeMark(l.lineId)));
   if (shown.length === 0) return null;
   const ok = (life: OwnLife, button: HTMLElement) => {
     const at = shown.indexOf(life);

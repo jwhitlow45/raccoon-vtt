@@ -6,6 +6,7 @@ import { theme } from "../lib/theme.ts";
 import { RoomLoadNotice } from "../panels/Panels.tsx";
 import { SHORT_LANDSCAPE_MAX } from "../features/encounter/band.ts";
 import { useLayoutSize } from "../features/device/layout.ts";
+import { useLasting } from "./lasting.ts";
 import { inModal, useModalSlot } from "./modalSlot.tsx";
 
 /**
@@ -22,6 +23,7 @@ export function QuietLoadNotice() {
   const slot = useModalSlot("quiet");
   // One line on a short screen, so it never stands over the tool's buttons or the toolbar (components/Notice.tsx).
   const compact = useLayoutSize().height < SHORT_LANDSCAPE_MAX;
+  useLasting(notice !== null);
   if (!notice) return null;
   return inModal(
     <Notice float compact={compact} style={{ pointerEvents: "auto", width: "100%", maxWidth: theme.layout.notice }}>
