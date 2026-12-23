@@ -136,7 +136,7 @@ What each device may receive, with the mark:
 ## 8. Files
 
 - **The mark and its readers:** shared/model.ts, protocol.ts, permissions.ts, players.ts, project.ts, rules/vision.ts, rules/floors.ts, rules/traps.ts, reducer/tokens.ts, reducer/tx.ts, migrate.ts and perPlayerTestutil.ts, with server/rooms/stateSchema.ts and undoLabels.ts.
-- **The controls:** client/features/party/markOpens.ts (the warnings), PartyHelp.tsx (a switch's help with its warning), party.ts, PartyDock.tsx and PartyBar.tsx. In client/features/tokens: CharacterCard.tsx, CharactersPanel.tsx, factory.ts, placement.ts, placeTool.tsx and dmSearch.ts. In client/features/vision: TokenSight.tsx, VisionSettings.tsx, sources.ts and holders.ts. client/lib/scene.ts, client/features/traps/TrapPane.tsx.
+- **The controls:** client/features/party/markOpens.ts (the warnings), PartyHelp.tsx (a switch's help with its warning), party.ts, PartyDock.tsx and PartyBar.tsx. In client/features/tokens: CharacterCard.tsx, CharactersPanel.tsx, factory.ts, panelDraws.ts, placement.ts, placeTool.tsx and dmSearch.ts. In client/features/vision: TokenSight.tsx, VisionSettings.tsx, settings.ts, sources.ts and holders.ts. client/lib/scene.ts, client/features/settings/form.ts, client/features/traps/TrapPane.tsx.
 - **The second line of a tool's options:** client/features/measure/controls.tsx, client/features/placing/PlaceRow.tsx, PlaceMarker.tsx and placers.ts.
 
 ## 9. UI checklist
@@ -254,6 +254,7 @@ The controls:
 - **Several floors** are named from the top down, as the Floors menu lists them (D-261222-812).
 - **The marker's description** says the warning first, then the keys, so it is heard before Enter (D-261222-813).
 - **Sight sources** shows up to four characters outside the party whole. From five on it shows three and counts the rest, since a line for the fourth alone would take its row's place (D-261222-814). A character a player plays is never offered there, whoever owns its token.
-- **Search** finds "In the party" on the page of a character with no owner alone, since the switch is on no other (D-261222-815).
+- **Search** finds "In the party" wherever the page draws the switch, by the page's own rule (`offersParty`, client/features/tokens/panelDraws.ts): while no player plays the character, a DM who owns it aside (D-261222-815).
+- **Shared sight in words.** Every sentence in Fog and vision about whose sight all players share uses one phrase (`SHARED_EYES`, client/features/vision/settings.ts), which names prepared characters beside the creatures that share sight.
 - **A played character's token** keeps its earlier help for "Shares sight with the party" on a scene where the party sees together (D-261222-816). The words of section 4 are for a scene where each player sees alone.
 - **The New character box** hides by the ticked players the form lists, so a player removed while the form is open brings it back (D-261222-817).

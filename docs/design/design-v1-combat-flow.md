@@ -744,7 +744,7 @@ The project owner asked on 2026-10-17: "the initiative order of monsters should 
 
 | `playersSeeOrder` | Its name | Its help |
 | --- | --- | --- |
-| `party` (new rooms) | Player characters, the rest on their turn | Players see the creatures players play from the start. Every other creature joins their order when its first turn comes, and stays for the fight. |
+| `party` (new rooms) | Player characters, the rest on their turn | Players see the creatures players play and the characters in the party from the start. Every other creature joins their order when its first turn comes, and stays for the fight. |
 | `allies` | Player characters and allies, the rest on their turn | As above, and creatures with the Ally ring show from the start too. |
 | `all` (rooms from before it) | Everyone | Players see the whole order from the start. |
 
