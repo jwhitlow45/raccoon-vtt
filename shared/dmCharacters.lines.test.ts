@@ -326,6 +326,8 @@ describe("rolls", () => {
     assert.deepEqual(named(initiative({ characterId: "korvath" }, [{ id: "row", tokenId: "z", characterId: "korvath" }], two, DM), P2), [["z", undefined]]);
     assert.deepEqual(named(initiative({ tokenId: "z" }, [{ id: "row", characterId: "korvath" }], two, DM), P2), [["z", undefined]], "a row by the page of the DM's own is not theirs to read");
     assert.deepEqual(named(initiative({ tokenId: "z" }, [{ id: "row", tokenId: "a", characterId: "korvath" }], two), P2), [["z", undefined]], "p1 plays z alone");
+    const hiddenRow = [{ id: "row", tokenId: "hooded", characterId: "thorn", hidden: true }];
+    assert.deepEqual([P1, DM].map((by) => named(initiative({ characterId: "thorn" }, hiddenRow, both, by), P2)), [[[undefined, "thorn"]], [["hooded", undefined]]], "a row the DM hides says nothing to the hero's player");
     const lent = table([hero(), hooded("hooded", { ownerIds: ["p2"] })]);
     assert.deepEqual(named(initiative({ tokenId: "hooded" }, byHero, lent, P2), P1), [["hooded", "thorn"]], "p2 plays the token alone, and Thorn's player reads whose it is");
     assert.deepEqual(rolls(initiative({ tokenId: "hooded" }, byPage, both, P1, 73), DM).map((r) => [r.tokenId, r.characterId]), [["hooded", undefined]], "one stored before version 74 stays as rolled");
