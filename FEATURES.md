@@ -725,6 +725,7 @@ The Builder tool is the DM's. Its mode picker shows every mode as an even tile w
   - Cancel places nothing and puts focus back on the button that started it.
   - What waits can be deleted on another device meanwhile. Enter then says so, such as "Thorn was deleted, so nothing was placed.", and the marker stays.
 - Whatever goes in the middle of the map (Place in the middle, Place my token, a companion with no character beside it) goes in the middle of the part the bars, the tool's options and an open sheet leave clear, so it never lands under a sheet.
+  - Where the scene does not reach the middle of that part, as on a phone whose fitted map lies behind the open sheet, it goes in the middle between the bars, and shows once the sheet has closed.
 - Objects and markers draw under creatures, and a larger token under a smaller one, so a Medium creature standing on a Huge one stays in sight.
 - Each token has a name (which the DM can hide from players), an image, a size from Tiny to Gargantuan or a custom one, HP, maximum and Temporary HP, AC, Speeds, elevation, facing and conditions.
 - The DM and a creature's owners change its size on the fly, for Enlarge or Reduce, a Wild Shape or a polymorph: Size in its action bar, below Conditions and Multi-select, steps it one size larger or smaller, and Size in its Stats picks any, with "Back to Medium" where its character or stat block gives its own size.

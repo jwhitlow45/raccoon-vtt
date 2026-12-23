@@ -238,7 +238,7 @@ export const stageKeysSlot = scopeSlot(() => ({
   zoom: null as ((factor: number) => void) | null,
   /** Whether the active tool follows a pointer on the map now, a drag or a press not yet lifted, which a tool's key leaves alone. */
   busy: null as (() => boolean) | null,
-  /** The ground at the middle of the map in view: what the bars, the tool's options and an open sheet leave clear. Null before the canvas has a size. */
+  /** The ground at the middle of the map in view: what the bars, the tool's options and an open sheet leave clear (canvas/sheetCover.ts middleInView). Null before the canvas has a size. */
   middle: null as (() => Point | null) | null,
   /** That clear part of the canvas, in the canvas's own px. */
   clear: null as (() => Box | null) | null,

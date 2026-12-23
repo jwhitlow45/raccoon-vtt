@@ -23,8 +23,9 @@ import { ConsoleWatch, mapCanvasBox, OpSocket, openPage, openSideTab, pickTool, 
  *   200%, and an encounter whose monsters were all deleted meanwhile.
  * - A pin: from a journal page and with the plain Pin tool, a held Enter,
  *   and the scene's pin limit.
- * - The middle of the map above an open sheet, for a player's own token
- *   and for a companion the DM adds.
+ * - The middle of the map above an open sheet, for an encounter and for a
+ *   companion the DM adds, and the middle between the bars where the whole
+ *   fitted map lies behind the sheet, for an encounter and a player's token.
  * - The Pin tool's row with its new button lines up at every size.
  *
  * The marker's own keys, its edges and its shapes are placekeys.e2e.ts's.
@@ -193,20 +194,38 @@ async function selectInUse(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Select", exact: true, pressed: true }).first().waitFor();
 }
 
+/** Zooms in by keys until a cell is `px` wide, so the scene runs under every bar and sheet. */
+async function zoomPast(page: Page, px: number): Promise<void> {
+  for (let i = 0; i < 12 && (await readCamera(page))!.scale < px; i++) {
+    await page.keyboard.press("+");
+    await page.waitForTimeout(100);
+  }
+}
+
 /**
  * The part of the map an open sheet leaves clear, under the top bar and
- * above the sheet, and where a world point stands on the page. Read before
- * the press that closes the sheet.
+ * above the sheet, the part between the bars, which shows once the sheet
+ * has closed, and where a world point stands on the page. Read before the
+ * press that closes the sheet.
  */
 async function clearAbove(page: Page, sheet: Locator) {
   const canvas = await mapCanvasBox(page);
   const cam = await readCamera(page);
   const over = await sheet.boundingBox();
   const bar = await page.locator("[data-rvtt-topbar]").first().boundingBox();
-  assert.ok(cam && over && bar, "a camera, a sheet and a top bar");
+  const tools = await page.locator('nav[aria-label="Tools"]').first().boundingBox();
+  assert.ok(cam && over && bar && tools, "a camera, a sheet and both bars");
   const top = bar.y + bar.height;
   assert.ok(over.y - top > cam.scale, `the sheet at ${over.y} leaves some map under the bar at ${top}`);
-  return { top, bottom: over.y, scale: cam.scale, y: (worldY: number) => canvas.y + cam.y + worldY * cam.scale };
+  return { top, bottom: over.y, toolbar: tools.y, scale: cam.scale, y: (worldY: number) => canvas.y + cam.y + worldY * cam.scale };
+}
+
+/** A sheet over a fitted map, with no part of the scene in the clear above it: the token stands in the middle between the bars. */
+function assertBetweenTheBars(where: Awaited<ReturnType<typeof clearAbove>>, token: { y: number }, what: string): void {
+  assert.ok(where.y(0) > (where.top + where.bottom) / 2, `the scene, from ${Math.round(where.y(0))}, starts under the middle of the clear map`);
+  const y = where.y(token.y + 0.5);
+  const middle = (where.top + where.toolbar) / 2;
+  assert.ok(Math.abs(y - middle) <= 2 * where.scale, `${what} stands at ${Math.round(y)}, more than two cells from the middle between the bars, ${Math.round(middle)}`);
 }
 
 /** A token of one cell whose middle stands within a cell of the clear map's middle. */
@@ -360,7 +379,7 @@ describe("raccoon-vtt: the ways into placing by keys", { timeout: 900_000 }, () 
     assert.equal(tokensNamed(/^Cave Goblin/).length, 2, "a later tap places nothing");
   });
 
-  test("fe3n-6. on a phone's layout the middle button closes its sheet, places above where the sheet stood, and focus goes to the map", async () => {
+  test("fe3n-6. on a phone's layout the middle button closes its sheet, places on the map in view, above where the sheet stood where the scene shows there, and focus goes to the map", async () => {
     await clearMap();
     await reopenAt(dm, PHONE);
     const panel = await openEncounter(dm, "Goblin ambush");
@@ -369,16 +388,23 @@ describe("raccoon-vtt: the ways into placing by keys", { timeout: 900_000 }, () 
     await waitFor("both goblins", () => tokensNamed(/^Cave Goblin/).length === 2 || null);
     await panel.waitFor({ state: "hidden" });
     await focusIs(dm, "Map", "focus once the sheet has closed");
-    assertInTheClear(where, tokensNamed(/^Cave Goblin/)[0]!, "the first goblin");
+    // The whole fitted map lay behind the sheet.
+    assertBetweenTheBars(where, tokensNamed(/^Cave Goblin/)[0]!, "the first goblin");
+    await shots.take(dm, "placeentries-phone-fitted");
+
+    await clearMap();
+    await zoomPast(dm, 40);
+    const again = await openEncounter(dm, "Goblin ambush");
+    const above = await clearAbove(dm, again);
+    await pressByKeys(inTheMiddle(again));
+    await waitFor("both goblins again", () => tokensNamed(/^Cave Goblin/).length === 2 || null);
+    assertInTheClear(above, tokensNamed(/^Cave Goblin/)[0]!, "the first goblin");
   });
 
   test("fe3n-7. an encounter of 20 at 200%, zoomed in past what fits, rings the aim cell inside the clear map and places all 20", async () => {
     await clearMap();
     await reopenAt(dm, WIDE, 2);
-    for (let i = 0; i < 12 && (await readCamera(dm))!.scale < 160; i++) {
-      await dm.keyboard.press("+");
-      await dm.waitForTimeout(100);
-    }
+    await zoomPast(dm, 160);
     const panel = await openEncounter(dm, "Horde");
     await pressByKeys(whereITap(panel));
     const m = await markerWithFocus(dm, "Horde");
@@ -504,6 +530,7 @@ describe("raccoon-vtt: the ways into placing by keys", { timeout: 900_000 }, () 
   test("fe3n-12. a companion the DM adds from a phone's sheet goes in the middle of the map above it", async () => {
     await clearMap();
     await reopenAt(dm, PHONE);
+    await zoomPast(dm, 40);
     const panel = await openCharacter(dm, "Wren");
     await panel.getByRole("button", { name: "Add a companion", exact: true }).click();
     await panel.getByText("Goes in the middle of your view.").waitFor();
@@ -515,7 +542,7 @@ describe("raccoon-vtt: the ways into placing by keys", { timeout: 900_000 }, () 
     assertInTheClear(where, owl, "the owl");
   });
 
-  test("fe3n-13. a player's Place my token on a phone goes in the middle of the map above the sheet", async () => {
+  test("fe3n-13. a player's Place my token on a phone whose fitted map lies behind the sheet goes in the middle between the bars", async () => {
     await clearMap();
     patContext = await browser.newContext({ viewport: PHONE, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
     const headers = { Origin: server.origin, "content-type": "application/json" };
@@ -539,7 +566,7 @@ describe("raccoon-vtt: the ways into placing by keys", { timeout: 900_000 }, () 
     const where = await clearAbove(pat, panel);
     await place.tap();
     const wren = await waitFor("Wren's token", () => tokensNamed("Wren")[0]);
-    assertInTheClear(where, wren, "Wren");
+    assertBetweenTheBars(where, wren, "Wren");
     await shots.take(pat, "placeentries-player-token");
   });
 

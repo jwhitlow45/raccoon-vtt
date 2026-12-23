@@ -54,7 +54,7 @@ import {
   type Rect,
   type Size,
 } from "../lib/camera.ts";
-import { groundAtMiddle, TOP_DOWN, toView, toWorld, viewBox, type Live, type View, type ViewPoint } from "../lib/view.ts";
+import { TOP_DOWN, toView, toWorld, viewBox, type Live, type View, type ViewPoint } from "../lib/view.ts";
 import { ellipseBox } from "./relief/standee.ts";
 import { zoomWhileIdle } from "./dragZoom.ts";
 import { isAppleDevice } from "../lib/device.ts";
@@ -105,7 +105,7 @@ import { emptyTap, putAway } from "./emptyTap.ts";
 import { dragBound, dragGround, dragPlan, gripRel } from "./isoDrag.ts";
 import { canDragToken, movesOthers } from "./dragRights.ts";
 import { fitSlot, openFramed } from "./fitSlot.ts";
-import { openSheetBox, sheetCover } from "./sheetCover.ts";
+import { middleInView, openSheetBox, sheetCover } from "./sheetCover.ts";
 import { FogShape } from "./FogShape.tsx";
 import { MapLayer, SharedMapImage } from "./layers/MapLayer.tsx";
 import { createEasedDrags, RemoteDragClock, RemoteDrags } from "./RemoteDrags.tsx";
@@ -1157,13 +1157,13 @@ export function MapStage(props: {
     };
     // A tool's key moves nothing of the tool's while it follows a pointer (docs/design/design-v1-tool-cycle.md 2.7).
     const busy = () => toolPointerRef.current !== null;
-    // What the bars and an open sheet leave clear, where a placement with no tap lands and its marker stays (D-261222-142).
-    const clearInsets = (s: Size) => largerEach(insetsRef.current, sheetCover(s, insetsRef.current, openSheetBox(wrapRef.current)));
-    const clear = () => (sizeRef.current ? clearBox(sizeRef.current, clearInsets(sizeRef.current)) : null);
+    // With the bars, what an open sheet leaves clear is where a placement with no tap lands and its marker stays (D-261222-142).
+    const covered = (s: Size) => sheetCover(s, insetsRef.current, openSheetBox(wrapRef.current));
+    const clear = () => (sizeRef.current ? clearBox(sizeRef.current, largerEach(insetsRef.current, covered(sizeRef.current))) : null);
     const middle = () => {
       const s = sizeRef.current;
       const c = pendingCamRef.current ?? camRef.current;
-      return s && c ? groundAtMiddle({ camera: c, viewport: s, view: shownRef.current }, clearInsets(s)) : null;
+      return s && c ? middleInView({ camera: c, viewport: s, view: shownRef.current }, insetsRef.current, covered(s), sceneRef.current.bounds) : null;
     };
     const reveal = (box: Box, aim: Box) => {
       const c = pendingCamRef.current ?? camRef.current;
