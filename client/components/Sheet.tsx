@@ -308,7 +308,6 @@ export function Sheet(props: {
   );
 }
 
-/** The body's padding, as its own and as the variables a sticky header or footer inside reads, shared by what a swipe back draws under it so its picture lands where the page it shows will. */
 /**
  * The height of the notices between the header and the body, watched while
  * `on`, as the on-screen keyboard is up. One that comes or grows then moves
@@ -326,6 +325,7 @@ function useNoticesHeight(section: RefObject<HTMLElement | null>, on: boolean): 
   return px;
 }
 
+/** The body's padding, as its own and as the variables a sticky header or footer inside reads, shared by what a swipe back draws under it so its picture lands where the page it shows will. */
 const BODY_PADDING: CSSProperties = { ...paneBodyPadding(theme.space(1), theme.space(4), theme.space(4)), padding: `${theme.space(1)}px ${theme.space(4)}px ${theme.space(4)}px` };
 
 /**
