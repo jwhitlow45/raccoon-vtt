@@ -460,8 +460,8 @@ const WHO_CHOICES: Record<TrapRig["who"], string> = { party: "Party", others: "O
 
 /** What the chosen Who means, the choice's description. */
 const WHO_HELP: Record<TrapRig["who"], string> = {
-  party: "Only creatures a player owns set it off.",
-  others: "Only creatures no player owns set it off.",
+  party: "Creatures a player owns and characters in the party set it off.",
+  others: "Every other creature sets it off.",
   any: "Any creature sets it off.",
 };
 
