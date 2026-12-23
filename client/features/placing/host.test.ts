@@ -4,11 +4,12 @@ import { readFileSync } from "node:fs";
 import { beforeEach, describe, mock, test } from "node:test";
 import { CHUNK_CELLS, type Character, type RoomState } from "#shared/model.ts";
 import type { TokenInput } from "#shared/protocol.ts";
-import { gridOfShape } from "#shared/rules/grid.ts";
+import { gridOfShape, sceneGrid } from "#shared/rules/grid.ts";
 import { encodeHeights } from "#shared/rules/heights.ts";
 import { hexAt, hexCenter, type HexGrid } from "#shared/rules/hex.ts";
 import type { SrdMonster } from "#shared/srd/monsters.ts";
 import { rng, room, scene, token } from "#shared/testutil.ts";
+import { cellNameAt } from "../../lib/cellWords.ts";
 import { TOP_DOWN } from "../../lib/view.ts";
 import { RoomScope } from "../../state/scope.ts";
 import { stageKeysSlot } from "../../state/shortcuts.ts";
@@ -30,6 +31,8 @@ function platform(over: Parameters<typeof scene>[1] = {}): RoomState {
   state.buildChunks["s1:0,0"] = { sceneId: "s1", cx: 0, cy: 0, rev: 0, cells: {}, edges: {}, heights: encodeHeights(feet) };
   return state;
 }
+
+const ARROWS = [[0, -1], [1, 0], [0, 1], [-1, 0]] as const;
 
 type Sent = { t: string; token: TokenInput };
 
@@ -114,6 +117,87 @@ describe("the marker's keys", () => {
     mock.timers.tick(1000);
     assert.equal(said(), "Back where it started, at H10.");
     mock.timers.reset();
+  });
+
+  test("a resting line about a marker that has gone is never said, however it went", () => {
+    const ways: Record<string, (t: ReturnType<typeof setUp>) => void> = {
+      "Escape or Cancel": ({ scope, ctx }) => stopPlacing(scope, ctx.ui, { restore: true }),
+      "Enter": ({ host }) => host.commit(),
+      // As PlaceMarkerHost ends it for another tool, a click that placed, another scene or floor, or a pin's pane.
+      "the map's own end": ({ slot }) => slot.store.setState({ marker: null, opener: null }),
+    };
+    for (const [how, end] of Object.entries(ways)) {
+      mock.timers.enable({ apis: ["setTimeout"] });
+      const t = setUp();
+      t.host.show();
+      t.host.step([0, -1], 1, true);
+      end(t);
+      const after = t.said();
+      mock.timers.tick(1000);
+      assert.equal(t.marker(), null, how);
+      assert.equal(t.said(), after, how);
+      mock.timers.reset();
+    }
+  });
+
+  test("300 random runs of steps, stops, placements and time: a line about the marker's place is only said while it stands there, and a held arrow is heard at rest", () => {
+    const random = rng(23);
+    const int = (lo: number, hi: number) => lo + Math.floor(random() * (hi - lo + 1));
+    const PLACE = /where it started|In the middle of the view|The map ends here/;
+    for (let run = 0; run < 300; run++) {
+      mock.timers.enable({ apis: ["setTimeout"] });
+      const t = setUp();
+      const did: string[] = [];
+      const why = () => `run ${run}: ${did.join(", ")}`;
+      const here = () => {
+        const m = t.marker();
+        return m && cellNameAt(sceneGrid(t.state.scenes.s1!), t.state.scenes.s1!.bounds, m.at);
+      };
+      t.scope.get(toolVoiceSlot).subscribe(({ text }) => {
+        if (!PLACE.test(text)) return;
+        assert.ok(t.marker(), `"${text}" with no marker, ${why()}`);
+        const cell = /, at ([A-Z]+\d+)\./.exec(text)?.[1];
+        if (cell) assert.equal(cell, here(), `"${text}", ${why()}`);
+      });
+      const actions: Record<string, () => void> = {
+        step: () => t.host.step(ARROWS[int(0, 3)]!, random() < 0.2 ? 5 : 1),
+        held: () => t.host.step(ARROWS[int(0, 3)]!, 1, true),
+        time: () => mock.timers.tick(int(1, 900)),
+        stop: () => stopPlacing(t.scope, t.ctx.ui, { restore: true }),
+        place: () => t.host.commit(),
+        // The two ways PlaceMarkerHost ends it, with another tool in use and with this one still in use.
+        tool: () => {
+          t.local.tool = "ruler";
+          t.slot.store.setState({ marker: null, opener: null });
+        },
+        scene: () => t.slot.store.setState({ marker: null, opener: null }),
+        // Another device shrank the scene, and the marker is drawn back inside it (PlaceMarker).
+        inside: () => {
+          const m = t.marker();
+          if (m) t.slot.store.setState({ marker: { ...m, at: { x: 0.5, y: 0.5 } } });
+        },
+        start: () => {
+          t.local.tool = "add-token";
+          t.slot.tool = "add-token";
+          t.host.show();
+        },
+      };
+      const names = Object.keys(actions);
+      for (let i = int(3, 14); i > 0; i--) {
+        // Mostly held arrows and time passing, so the marker often goes or moves while a line waits.
+        const dice = random();
+        const name = dice < 0.4 ? "held" : dice < 0.65 ? "time" : names[int(0, names.length - 1)]!;
+        did.push(name);
+        actions[name]!();
+      }
+      if (!t.marker()) actions.start!();
+      did.push("held", "rest");
+      actions.held!();
+      t.scope.get(toolVoiceSlot).setState({ text: "" });
+      mock.timers.tick(500);
+      assert.match(t.said(), PLACE, why());
+      mock.timers.reset();
+    }
   });
 
   test("on a hex scene it stands on hexes and counts them", () => {

@@ -25,7 +25,12 @@ export type MarkerFocus = {
   loose(): boolean;
 };
 
-export type Voice = { now(text: string): void; atRest(text: string): void; stop(): void };
+export type Voice = {
+  now(text: string): void;
+  /** Says `text` once the keys rest, unless it is no longer `true` by then. */
+  atRest(text: string, stillTrue: () => boolean): void;
+  stop(): void;
+};
 
 /** The tool's polite status, with held keys heard once, when they rest. */
 export function restingVoice(scope: RoomScope): Voice {
@@ -40,11 +45,11 @@ export function restingVoice(scope: RoomScope): Voice {
       stop();
       sayTool(scope, text);
     },
-    atRest(text) {
+    atRest(text, stillTrue) {
       stop();
       timer = setTimeout(() => {
         timer = null;
-        sayTool(scope, text);
+        if (stillTrue()) sayTool(scope, text);
       }, KEYS_REST_MS);
     },
   };
@@ -85,7 +90,8 @@ export function createPlaceHost(scope: RoomScope, read: () => Here, voice: Voice
       slot.store.setState({ marker: next });
       const chunks = ctx.getState().view?.buildChunks ?? {};
       const words = markerWords(next, isHex(grid) ? "hex" : "square", footprintGround(chunks, { sceneId: scene.id, size: "medium", x: next.at.x - 0.5, y: next.at.y - 0.5 }), cellNameAt(grid, scene.bounds, next.at));
-      if (held) voice.atRest(words);
+      // The words are about this marker, here. However it goes or moves meanwhile, by Escape, another tool, a placement or another device's change to the scene, they are not said.
+      if (held) voice.atRest(words, () => slot.store.getState().marker === next);
       else voice.now(words);
     },
     commit() {
