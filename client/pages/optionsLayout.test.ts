@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import { TURN_BAND_PX } from "../features/encounter/band.ts";
 import { TOOL_ORDER } from "../features/toolbarOrder.ts";
 import { theme } from "../lib/theme.ts";
 import { MAP_MIN } from "./panelWidth.ts";
 import {
   fitRow,
   FIRST_LAST_TOOL,
+  FLOAT_ROW,
   heldFit,
   lastToolAfter,
   lastToolIn,
@@ -15,13 +17,16 @@ import {
   mergedEdges,
   mergedRoom,
   MORE_ROOM,
+  OPTIONS_ROW,
   optionsArrangement,
   optionsLift,
   PAIR,
+  PAIR_MAP_FLOOR,
   PART_DIVIDER,
   pinHolds,
   POPOVER_MIN,
   SLOT_GAP,
+  stackedMap,
   toolbarShape,
   toolbarWidth,
   toolPopoverFrame,
@@ -39,7 +44,7 @@ const DM = ["select", "ruler", "area", "fog", "draw", "ping", "add-token", "pin"
 function at(w: number, h: number, scale: number, side: number, tools: readonly { id: string }[], extra: Partial<ArrangementInput> = {}): ArrangementInput {
   const width = w / scale;
   const wide = width >= 900;
-  return { width, height: h / scale, sidePanel: false, safeLeft: side, safeRight: side, toolbar: toolbarShape(tools, wide), named: true, dm: tools.some((t) => t.id === "build"), ...extra };
+  return { width, height: h / scale, sidePanel: false, safeLeft: side, safeRight: side, safeTop: 0, safeBottom: 0, toolbar: toolbarShape(tools, wide), named: true, dm: tools.some((t) => t.id === "build"), ...extra };
 }
 
 function placeOf(input: ArrangementInput): string {
@@ -50,15 +55,15 @@ function placeOf(input: ArrangementInput): string {
 describe("where the options stand (4.1, 4.3)", () => {
   test("every row of the worked rooms", () => {
     const rows: [string, ArrangementInput, string, ArrangementInput, string][] = [
-      ["844 x 390", at(844, 390, 1, 47, PLAYER), "merged, 358", at(844, 390, 1, 47, DM), "pair, 538"],
+      ["844 x 390", at(844, 390, 1, 47, PLAYER), "merged, 358", at(844, 390, 1, 47, DM), "stacked, 734"],
       ["844 x 390 at 130%", at(844, 390, 1.3, 47, PLAYER), "pair, 343", at(844, 390, 1.3, 47, DM), "pair, 343"],
-      ["667 x 375", at(667, 375, 1, 0, PLAYER), "merged, 275", at(667, 375, 1, 0, DM), "pair, 455"],
+      ["667 x 375", at(667, 375, 1, 0, PLAYER), "merged, 275", at(667, 375, 1, 0, DM), "stacked, 651"],
       ["667 x 375 at 130%", at(667, 375, 1.3, 0, PLAYER), "pair, 301", at(667, 375, 1.3, 0, DM), "pair, 301"],
       ["568 x 320", at(568, 320, 1, 0, PLAYER), "pair, 356", at(568, 320, 1, 0, DM), "pair, 356"],
       ["480 x 320", at(480, 320, 1, 47, PLAYER), "stacked, 370", at(480, 320, 1, 47, DM), "stacked, 370"],
       ["480 x 320 at 130%", at(480, 320, 1.3, 47, PLAYER), "stacked, 259", at(480, 320, 1.3, 47, DM), "stacked, 259"],
-      ["932 x 430, side panel hidden", at(932, 430, 1, 59, PLAYER), "merged, 422", at(932, 430, 1, 59, DM), "pair, 602"],
-      ["932 x 430, side panel shown", at(932, 430, 1, 59, PLAYER, { sidePanel: true }), "pair, 366", at(932, 430, 1, 59, DM, { sidePanel: true }), "pair, 366"],
+      ["932 x 430, side panel hidden", at(932, 430, 1, 59, PLAYER), "merged, 422", at(932, 430, 1, 59, DM), "floating, 622"],
+      ["932 x 430, side panel shown", at(932, 430, 1, 59, PLAYER, { sidePanel: true }), "floating, 479", at(932, 430, 1, 59, DM, { sidePanel: true }), "floating, 479"],
       ["932 x 430 at 130%", at(932, 430, 1.3, 59, PLAYER), "pair, 387", at(932, 430, 1.3, 59, DM), "pair, 387"],
       ["1280 x 480, a mouse", at(1280, 480, 1, 0, PLAYER, { named: false }), "merged, 960", at(1280, 480, 1, 0, DM, { named: false }), "merged, 715"],
       ["390 x 844", at(390, 844, 1, 0, PLAYER), "stacked, 374", at(390, 844, 1, 0, DM), "stacked, 374"],
@@ -101,11 +106,11 @@ describe("where the options stand (4.1, 4.3)", () => {
     assert.equal(MERGE_MIN, Math.ceil(set));
   });
 
-  test("the DM's floor is the narrowest pair room a phone gives: under it a DM takes the pair, or the stacked row where the pair has less", () => {
+  test("the DM's floor is the narrowest pair room a phone gives: under it a DM takes a row of its own, or the pair where that row leaves the map too short", () => {
     assert.equal(MERGE_MIN_DM, 301);
     // Sideways Android phones whose whole DM toolbar would leave 283 and 279 px.
-    assert.equal(placeOf(at(800, 360, 1, 0, DM)), "pair, 588");
-    assert.equal(placeOf(at(915, 412, 1.15, 0, DM)), "pair, 584");
+    assert.equal(placeOf(at(800, 360, 1, 0, DM)), "stacked, 784");
+    assert.equal(placeOf(at(915, 412, 1.15, 0, DM)), "stacked, 780");
     assert.equal(placeOf(at(740, 360, 0.85, 0, DM)), "merged, 354");
     assert.equal(placeOf(at(667, 375, 1.3, 0, DM)), "pair, 301", "the narrowest pair room holds");
     // A 568 px phone at 115%: the pair's 282 is under the DM's floor, not a player's.
@@ -121,7 +126,9 @@ describe("where the options stand (4.1, 4.3)", () => {
     assert.equal(optionsArrangement(exact).arrangement, "merged");
     assert.equal(optionsArrangement(exact).room, MERGE_MIN);
     const short = { ...exact, safeLeft: exact.safeLeft + 1 };
-    assert.equal(optionsArrangement(short).arrangement, "pair", "one under the floor falls back to the pair, whose room is larger");
+    assert.equal(optionsArrangement(short).arrangement, "stacked", "one under the floor falls back to a row of its own");
+    // 331 px tall, where that row would leave the map one under PAIR_MAP_FLOOR.
+    assert.equal(optionsArrangement({ ...short, height: 331 }).arrangement, "pair", "or to the pair, whose room is larger");
   });
 
   test("a layout 499 tall merges and 500 does not, and a square one never does", () => {
@@ -203,6 +210,142 @@ function slot(id: string, priority: number, full: number, extra: Partial<FitSlot
 function ids(fit: RowFit): string {
   return fit.row.map((p) => (p.form === "full" ? p.id : `${p.id}:${p.form}`)).join(" ") + (fit.hasMore ? " …" : "");
 }
+
+/** The DM's whole toolbar, every tool there is. */
+const DM_ALL = Object.keys(TOOL_ORDER).map((id) => ({ id }));
+
+describe("the pair only where a row of its own would leave the map too short (PAIR_MAP_FLOOR)", () => {
+  test("the stacked map is the height less the insets, the bars, the row and a fight's band", () => {
+    const phone = { width: 700, height: 400, safeTop: 5, safeBottom: 21 };
+    assert.equal(OPTIONS_ROW, 53);
+    assert.equal(FLOAT_ROW, 60);
+    assert.equal(stackedMap(phone, false), 400 - 5 - 21 - 53 - 60 - OPTIONS_ROW);
+    assert.equal(stackedMap(phone, true), stackedMap(phone, false) - TURN_BAND_PX);
+    assert.equal(stackedMap({ ...phone, width: 899 }, false), stackedMap(phone, false));
+    assert.equal(stackedMap({ ...phone, width: 900 }, false), 400 - 5 - 21 - 53 - 60 - FLOAT_ROW, "a wide layout's row floats, with its gap above the toolbar");
+  });
+
+  test("the floor is the pair's own map at 844 x 390 at 130% with its insets", () => {
+    const phone = at(844, 390, 1.3, 47, DM_ALL, { safeBottom: 21 });
+    assert.equal(optionsArrangement(phone).arrangement, "pair");
+    // The pair takes no row, so its map is the height less the insets and the bars.
+    assert.equal(phone.height - phone.safeTop - phone.safeBottom - 53 - 60, PAIR_MAP_FLOOR);
+  });
+
+  test("a DM's real windows at 200% keep every tool, but for the two that would leave the map under the floor", () => {
+    const rows: [number, number, string, number, number][] = [
+      [1440, 900, "stacked", 284, 236],
+      [1440, 790, "stacked", 229, 181],
+      [1440, 720, "stacked", 194, 146],
+      [1536, 730, "stacked", 199, 151],
+      [1180, 740, "stacked", 204, 156],
+      [1366, 657, "pair", 162.5, 114.5],
+      [1280, 610, "pair", 139, 91],
+    ];
+    for (const [w, h, arrangement, calm, fight] of rows) {
+      const input = at(w, h, 2, 0, DM_ALL);
+      assert.equal(optionsArrangement(input).arrangement, arrangement, `${w} x ${h}`);
+      assert.equal(stackedMap(input, false), calm, `${w} x ${h}, the map`);
+      assert.equal(stackedMap(input, true), fight, `${w} x ${h}, the map in a fight with the band`);
+    }
+    // A 1920 x 1080 monitor's maximized browser shows every tool either way: the options stand in the toolbar's row while the side panel is hidden, and float above it while it shows.
+    const monitor = at(1920, 970, 2, 0, DM_ALL, { named: false });
+    assert.equal(placeOf(monitor), "merged, 347");
+    assert.equal(optionsArrangement({ ...monitor, sidePanel: true }).arrangement, "floating");
+  });
+
+  test("at 150% a 1366 x 768 laptop's window floats every tool, a 1280 x 720 one merges and an iPad's Safari stacks", () => {
+    assert.equal(optionsArrangement(at(1366, 657, 1.5, 0, DM_ALL, { sidePanel: true, named: false })).arrangement, "floating");
+    assert.equal(optionsArrangement(at(1280, 610, 1.5, 0, DM_ALL)).arrangement, "merged");
+    assert.equal(optionsArrangement(at(1180, 740, 1.5, 0, DM_ALL)).arrangement, "stacked");
+  });
+
+  test("the threshold: 332 px stacks and 339 px floats, less the insets", () => {
+    const narrow = (height: number, extra: Partial<ArrangementInput> = {}) => optionsArrangement(at(720, height, 1, 0, DM_ALL, extra)).arrangement;
+    assert.equal(narrow(331), "pair");
+    assert.equal(narrow(332), "stacked");
+    assert.equal(narrow(332, { safeBottom: 1 }), "pair", "the bottom inset counts");
+    assert.equal(narrow(332, { safeTop: 1 }), "pair", "the top inset counts");
+    assert.equal(narrow(353, { safeBottom: 21 }), "stacked");
+    const wide = (height: number) => optionsArrangement(at(960, height, 1, 0, DM_ALL, { named: false, sidePanel: true })).arrangement;
+    assert.equal(wide(338), "pair");
+    assert.equal(wide(339), "floating");
+    assert.equal(wide(332), "pair", "a stacked row's height would leave 166, and the floating row leaves 159");
+  });
+
+  test("sideways phones at 85% to 130%, with their insets, the side panel hidden and shown", () => {
+    // Each phone, then the DM's arrangement, the DM's beside a shown side panel, a player's and a player's beside it. The wide columns are "-" under 900 px.
+    type Row = [w: number, h: number, dm: string, dmPanel: string, player: string, playerPanel: string];
+    const INSETS: Record<string, [side: number, bottom: number]> = { "844x390": [47, 21], "852x393": [59, 21], "896x414": [48, 21], "926x428": [47, 21], "932x430": [59, 21] };
+    const at85: Row[] = [
+      [568, 320, "stacked", "-", "merged", "-"],
+      [667, 375, "stacked", "-", "merged", "-"],
+      [740, 360, "merged", "-", "merged", "-"],
+      [780, 360, "floating", "floating", "merged", "floating"],
+      [800, 360, "floating", "floating", "merged", "floating"],
+      [844, 390, "floating", "floating", "merged", "floating"],
+      [852, 393, "floating", "floating", "merged", "floating"],
+      [869, 412, "floating", "floating", "merged", "merged"],
+      [892, 412, "floating", "floating", "merged", "merged"],
+      [896, 414, "floating", "floating", "merged", "merged"],
+      [915, 412, "merged", "floating", "merged", "merged"],
+      [926, 428, "floating", "floating", "floating", "floating"],
+      [932, 430, "floating", "floating", "floating", "floating"],
+    ];
+    const at100: Row[] = [
+      [568, 320, "pair", "-", "pair", "-"],
+      [667, 375, "stacked", "-", "merged", "-"],
+      [740, 360, "stacked", "-", "merged", "-"],
+      [780, 360, "stacked", "-", "merged", "-"],
+      [800, 360, "stacked", "-", "merged", "-"],
+      [844, 390, "stacked", "-", "merged", "-"],
+      [852, 393, "stacked", "-", "merged", "-"],
+      [869, 412, "merged", "-", "merged", "-"],
+      [892, 412, "merged", "-", "merged", "-"],
+      [896, 414, "stacked", "-", "merged", "-"],
+      [915, 412, "floating", "floating", "merged", "floating"],
+      [926, 428, "floating", "floating", "merged", "floating"],
+      [932, 430, "floating", "floating", "merged", "floating"],
+    ];
+    const at115: Row[] = [
+      [568, 320, "stacked", "-", "pair", "-"],
+      [667, 375, "pair", "-", "pair", "-"],
+      [740, 360, "pair", "-", "pair", "-"],
+      [780, 360, "pair", "-", "merged", "-"],
+      [800, 360, "pair", "-", "merged", "-"],
+      [844, 390, "pair", "-", "pair", "-"],
+      [852, 393, "pair", "-", "pair", "-"],
+      [869, 412, "stacked", "-", "merged", "-"],
+      [892, 412, "stacked", "-", "merged", "-"],
+      [896, 414, "stacked", "-", "merged", "-"],
+      [915, 412, "stacked", "-", "merged", "-"],
+      [926, 428, "stacked", "-", "merged", "-"],
+      [932, 430, "stacked", "-", "merged", "-"],
+    ];
+    const at130: Row[] = [
+      [568, 320, "stacked", "-", "stacked", "-"],
+      [667, 375, "pair", "-", "pair", "-"],
+      [740, 360, "pair", "-", "pair", "-"],
+      [780, 360, "pair", "-", "pair", "-"],
+      [800, 360, "pair", "-", "pair", "-"],
+      [844, 390, "pair", "-", "pair", "-"],
+      [852, 393, "pair", "-", "pair", "-"],
+      [869, 412, "pair", "-", "merged", "-"],
+      [892, 412, "pair", "-", "merged", "-"],
+      [896, 414, "pair", "-", "pair", "-"],
+      [915, 412, "pair", "-", "merged", "-"],
+      [926, 428, "pair", "-", "pair", "-"],
+      [932, 430, "pair", "-", "pair", "-"],
+    ];
+    for (const [scale, rows] of [[0.85, at85], [1, at100], [1.15, at115], [1.3, at130]] as const) {
+      for (const [w, h, ...expected] of rows) {
+        const [side, bottom] = INSETS[`${w}x${h}`] ?? [0, 0];
+        const place = (tools: readonly { id: string }[], sidePanel: boolean) => (sidePanel && w / scale < 900 ? "-" : optionsArrangement(at(w, h, scale, side, tools, { safeBottom: bottom, sidePanel })).arrangement);
+        assert.deepEqual([place(DM_ALL, false), place(DM_ALL, true), place(PLAYER, false), place(PLAYER, true)], expected, `${w} x ${h} at ${scale * 100}%`);
+      }
+    }
+  });
+});
 
 describe("the fit (6.3)", () => {
   test("everything fits in its full form: no ⋯", () => {

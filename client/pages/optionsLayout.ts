@@ -1,5 +1,5 @@
 import type { Rect } from "../components/popoverPlace.ts";
-import { SHORT_LANDSCAPE_MAX } from "../features/encounter/band.ts";
+import { SHORT_LANDSCAPE_MAX, TURN_BAND_PX } from "../features/encounter/band.ts";
 import { toolbarButtons, type HiddenToolCounts } from "../features/toolbarOrder.ts";
 import { theme } from "../lib/theme.ts";
 
@@ -13,7 +13,7 @@ import { theme } from "../lib/theme.ts";
 
 // ------------------------------------------------------------ the arrangement (4)
 
-/** Where the options row stands: on the toolbar of a phone, floating above a computer's, or in the toolbar's own row on a short sideways screen. */
+/** Where the options row stands: on the toolbar of a phone, floating above a computer's, or, on a short sideways screen, in the toolbar's own row: beside every tool (merged), or beside Select and the last tool where a row of its own would leave the map too short (pair). */
 export type Arrangement = "stacked" | "floating" | "merged" | "pair";
 
 /**
@@ -32,8 +32,9 @@ export const MERGE_MIN = 268;
  * narrowest pair room a phone gives, 301 px at 667 x 375 at 130% (13.4),
  * the height stepper aside (9.9). Some sideways Android phones merge a
  * DM's whole toolbar in less (283 px at 800 x 360), where the builder's
- * walls and doors sent its edge chip behind ⋯, so there the DM takes the
- * pair, or the stacked row where the pair has less room still.
+ * walls and doors sent its edge chip behind ⋯, so there the DM takes a row
+ * of its own, or the pair where that row would leave the map too short
+ * (PAIR_MAP_FLOOR).
  */
 export const MERGE_MIN_DM = 301;
 
@@ -84,6 +85,9 @@ export type ArrangementInput = {
   panelWidth?: number;
   safeLeft: number;
   safeRight: number;
+  /** The safe insets above and below, which the bars take on top of their own height. */
+  safeTop: number;
+  safeBottom: number;
   /** The role's whole toolbar as this layout draws it (toolbarShape). */
   toolbar: ToolbarShape;
   /** Each tool's short name under its icon: every touch screen and the phone layout. A mouse from 900 px up shows icons alone. */
@@ -97,6 +101,29 @@ export type OptionsPlace = {
   /** The width the row may use for its controls. */
   room: number;
 };
+
+/**
+ * The least map a row of its own may leave on a short sideways layout,
+ * between the bars with a tool's row showing. It is what the pair leaves
+ * on the shortest phone the sweep measures, 844 x 390 at 130% with its
+ * insets (e2e/optionsRoom.ts MAP_HEIGHT), so no layout trades its tools
+ * for a map shorter than one that is already in use.
+ */
+export const PAIR_MAP_FLOOR = 166;
+/** What a row of its own takes from the map: stacked on a phone's toolbar, and floating above a wide layout's with the gap under it (Room.tsx ToolOptions). */
+export const OPTIONS_ROW = theme.layout.options.row;
+export const FLOAT_ROW = theme.touch + 2 * theme.space(1) + 2 * theme.line.border + theme.layout.popover.gap;
+
+/**
+ * The map's height between the bars with the options in a row of their
+ * own, less the turn band where it stands (`band`). The hint line is left
+ * out: it floats over the map in every arrangement, so it costs each the
+ * same.
+ */
+export function stackedMap(input: Pick<ArrangementInput, "width" | "height" | "safeTop" | "safeBottom">, band: boolean): number {
+  const row = input.width >= theme.layout.wideMinWidth ? FLOAT_ROW : OPTIONS_ROW;
+  return input.height - input.safeTop - input.safeBottom - (theme.layout.topBar + theme.line.border) - theme.layout.toolbar - row - (band ? TURN_BAND_PX : 0);
+}
 
 /** Whether the layout is short and held sideways, where the options share the toolbar's row when they can. */
 export function shortSideways(width: number, height: number): boolean {
@@ -129,12 +156,13 @@ export function mergedRoom(input: ArrangementInput, toolbar: ToolbarShape): numb
 /**
  * Where the options stand (4.1), from the layout alone, never from a
  * measurement. On a short sideways layout the row stands in the toolbar's
- * row beside the whole toolbar, else beside Select and the last tool, the
- * first whose room is at least the role's floor (MERGE_MIN, MERGE_MIN_DM).
- * Otherwise, and where neither leaves that much, it floats above a wide
- * layout's toolbar or stacks on a phone's. Decided by the screen and the
- * role, never by the tool, so picking a tool never moves a button under
- * the finger.
+ * row beside the whole toolbar where that leaves it the role's floor
+ * (MERGE_MIN, MERGE_MIN_DM). Where it does not, and a row of its own would
+ * leave the map under PAIR_MAP_FLOOR, it stands beside Select and the last
+ * tool, if that leaves it the floor. Otherwise it floats above a wide
+ * layout's toolbar or stacks on a phone's, and every tool keeps its
+ * button. Decided by the screen and the role, never by the tool, so
+ * picking a tool never moves a button under the finger.
  */
 export function optionsArrangement(input: ArrangementInput): OptionsPlace {
   if (shortSideways(input.width, input.height)) {
@@ -142,7 +170,7 @@ export function optionsArrangement(input: ArrangementInput): OptionsPlace {
     const merged = mergedRoom(input, input.toolbar);
     if (merged >= floor) return { arrangement: "merged", room: merged };
     const pair = mergedRoom(input, PAIR);
-    if (pair >= floor) return { arrangement: "pair", room: pair };
+    if (pair >= floor && stackedMap(input, false) < PAIR_MAP_FLOOR) return { arrangement: "pair", room: pair };
   }
   const across = mapWidthOf(input) - input.safeLeft - (input.sidePanel ? 0 : input.safeRight);
   if (input.width >= theme.layout.wideMinWidth) return { arrangement: "floating", room: Math.min(FLOAT_MAX, across - STACKED_PADDING) - FLOAT_PADDING };

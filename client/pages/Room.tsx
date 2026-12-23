@@ -789,7 +789,7 @@ function RoomPage() {
   const mapWidth = mapWidthOf({ width, sidePanel: sideShown, panelWidth });
   const optionsDrawn = tool.Options !== undefined && optionsShown && !sheet && !pickerOpen;
   const named = !wide || touchFirst;
-  const arrangementInput = { width, height, sidePanel: sideShown, panelWidth, safeLeft: safe.left, safeRight: safe.right, toolbar: toolbarShape(tools, wide, hiddenToolCounts(hiddenTools)), named, dm: role === "dm" };
+  const arrangementInput = { width, height, sidePanel: sideShown, panelWidth, safeLeft: safe.left, safeRight: safe.right, safeTop: safe.top, safeBottom: safe.bottom, toolbar: toolbarShape(tools, wide, hiddenToolCounts(hiddenTools)), named, dm: role === "dm" };
   const optionsPlaceNow = optionsArrangement(arrangementInput);
   const optionsEdges = mergedEdges(arrangementInput, optionsPlaceNow.arrangement === "pair" ? PAIR : arrangementInput.toolbar);
   /*
