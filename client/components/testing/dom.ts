@@ -555,7 +555,7 @@ function tabFrom(from: PageElement, back: boolean): void {
   else from.blur();
 }
 
-function click(on: PageElement, detail: number, pointerType = "", timeStamp?: number): void {
+function click(on: PageElement, detail: number, pointerType = "", timeStamp = 0): void {
   if (on.disabled) return;
   // A radio or a checkbox has changed by the time the page hears of the click.
   if (on instanceof PageInput && ["radio", "checkbox"].includes(on.type)) on.checked = on.type === "radio" || !on.checked;

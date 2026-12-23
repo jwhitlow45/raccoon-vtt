@@ -15,7 +15,9 @@ type FontLoads = { ready: Promise<unknown>; addEventListener(type: "loadingdone"
  * (FL7-R2-OPUS-01). Returns the cleanup.
  */
 export function refitOn(row: Pick<HTMLElement, "clientWidth">, fit: () => void, env: { Observer?: typeof ResizeObserver; fonts?: FontLoads | undefined } = {}): () => void {
-  const Observer = env.Observer ?? ResizeObserver;
+  // A test page that is never laid out has none, and nothing there changes width.
+  const Observer = env.Observer ?? (globalThis.ResizeObserver as typeof ResizeObserver | undefined);
+  if (!Observer) return () => {};
   const fonts = "fonts" in env ? env.fonts : globalThis.document?.fonts;
   let stopped = false;
   let width = row.clientWidth;
