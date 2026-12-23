@@ -57,8 +57,11 @@ export function atTheEnd(name: IconName): CSSProperties {
   return { flex: "none", marginInlineEnd: -signHang(name, "end", theme.icon.sm) };
 }
 
-/** An icon that says what a control is about. Never a kind's own sign. */
-export type OwnIcon = Exclude<IconName, SignName>;
+/**
+ * An icon that says what a control is about. Never a kind's own sign, and
+ * not `viewAs`, an eye in a frame: "View as Mara" wears `person`.
+ */
+export type OwnIcon = Exclude<IconName, SignName | "viewAs">;
 
 /**
  * A control that shows something to players, or takes it back, wears the
