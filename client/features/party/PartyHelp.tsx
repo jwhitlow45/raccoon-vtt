@@ -10,15 +10,18 @@ export function useMarkWarnings(character: Character): string[] {
   return [names, opens].filter((line) => line !== null);
 }
 
+/** A token a player owns lends its sight to its owners alone there (shared/rules/vision.ts lendsTo), until its Shares sight with the party is on (TokenSight.tsx). */
+const OWNED_APART = "On a Per player scene, a token a player owns shares its sight by its own switch.";
+
 /**
  * What the switch does, naming the DMs who own the character, since it is
  * the party's while they do. Short, so with a short name the row fits a
  * small phone's sheet at a large text size.
  */
 function partyWords(name: string, dms: readonly Pick<Member, "name">[]): string {
-  if (dms.length === 0) return `On, players know ${name} by name, always see it and share its sight. Off, its token reads as any creature. What it showed them stays shown.`;
+  if (dms.length === 0) return `On, players know ${name} by name, always see it and share its sight. ${OWNED_APART} Off, players know only its token, by its own name and picture. What it showed them stays shown.`;
   const own = `${dms.map((m) => `${m.name} (DM)`).join(" and ")} ${dms.length === 1 ? "owns" : "own"} it`;
-  return `Players know ${name} by name while ${own}. On, they also always see it and share its sight. What it shows them stays shown.`;
+  return `Players know ${name} by name while ${own}. On, they also always see it and share its sight. ${OWNED_APART} What it shows them stays shown.`;
 }
 
 /**

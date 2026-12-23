@@ -563,7 +563,7 @@ function NewCharacter(props: { formId: string; since: number; onDone(id: string 
             ))}
           </div>
           {players.some((m) => owners.includes(m.id)) ? null : (
-            <Checkbox label="In the party" help="Players know it by this name, even before a player plays it. Unticked, its token reads as any creature." checked={party} onChange={setParty} />
+            <Checkbox label="In the party" help="Players know it by this name, even before a player plays it. Unticked, players know only its token, which starts with this name and picture." checked={party} onChange={setParty} />
           )}
         </Section>
       )}

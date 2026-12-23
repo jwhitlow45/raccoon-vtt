@@ -38,7 +38,7 @@ describe("In the party on a character's page", () => {
     const view = tower();
     const html = group(view);
     assert.match(words(html), /In the party/);
-    assert.match(words(html), /On, players know Thorn by name, always see it and share its sight\. Off, its token reads as any creature\. What it showed them stays shown\./);
+    assert.match(words(html), /On, players know Thorn by name, always see it and share its sight\. On a Per player scene, a token a player owns shares its sight by its own switch\. Off, players know only its token, by its own name and picture\. What it showed them stays shown\./);
     assert.equal(pageSwitch(view)?.checked, false);
     assert.equal(pageSwitch(tower((s) => (s.characters.thorn!.party = true)))?.checked, true);
   });
@@ -60,7 +60,7 @@ describe("In the party on a character's page", () => {
         ),
         SWITCH,
       );
-    assert.match(owned(["dm2"]), /^Players know Thorn by name while Sam \(DM\) owns it\. On, they also always see it and share its sight\. What it shows them stays shown\.$/);
+    assert.match(owned(["dm2"]), /^Players know Thorn by name while Sam \(DM\) owns it\. On, they also always see it and share its sight\. On a Per player scene, a token a player owns shares its sight by its own switch\. What it shows them stays shown\.$/);
     assert.match(owned(["dm2", "dm3"]), /^Players know Thorn by name while Sam \(DM\) and Kim \(DM\) own it\. /);
     assert.doesNotMatch(owned(["gone"]), /while/, "an owner who left the room keeps nothing in the party");
   });
@@ -136,7 +136,7 @@ describe("a character's row in the Characters list", () => {
 });
 
 describe("In the party on New character", () => {
-  const HELP = /Players know it by this name, even before a player plays it\. Unticked, its token reads as any creature\./;
+  const HELP = /Players know it by this name, even before a player plays it\. Unticked, players know only its token, which starts with this name and picture\./;
 
   /** The form open in the Characters panel, and the ops its Create sends. */
   function form(you: On["you"] = { memberId: "dm1", role: "dm" }) {

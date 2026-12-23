@@ -41,7 +41,7 @@ describe("a token's Sight, for a character no player plays", () => {
     const s = sight(tower(at()));
     assert.deepEqual(s.labels, ["In the party"]);
     assert.equal(s.at("In the party")?.checked, false);
-    assert.match(s.words, /On, players know Thorn by name, always see it and share its sight\. Off, its token reads as any creature\. What it showed them stays shown\./);
+    assert.match(s.words, /On, players know Thorn by name, always see it and share its sight\. On a Per player scene, a token a player owns shares its sight by its own switch\. Off, players know only its token, by its own name and picture\. What it showed them stays shown\./);
     (s.at("In the party")!.onChange as (on: boolean) => void)(true);
     assert.deepEqual([s.ops, s.patches], [[{ t: "character.update", characterId: "thorn", patch: { party: true } }], []], "the mark is the character's, not the token's");
   });
@@ -80,6 +80,21 @@ describe("a token's Sight, for a character no player plays", () => {
     const alone = sight(marked(perPlayer)).words;
     assert.match(alone, /Lends its sight to every player/);
     assert.doesNotMatch(alone, /the party its sight/);
+  });
+
+  test("leaves the sight of a token a player owns to that token's own switch on a scene where each player sees alone", () => {
+    const lent = (partyVision?: true) =>
+      sight(
+        tower((s) => {
+          at({ ownerIds: ["ana"], ...(partyVision ? { partyVision } : {}) })(s);
+          perPlayer(s);
+          s.characters.thorn!.party = true;
+          s.holders = { g: { sceneId: "g", rev: 0, entries: [{ memberId: "ana", on: true }] } } as never;
+        }),
+      );
+    assert.deepEqual(lent().labels, ["Shares sight with the party"]);
+    assert.match(lent().words, /Lends its sight to Ana/);
+    assert.match(lent(true).words, /Lends its sight to every player/);
   });
 
   test("shows on a scene without vision too, where the token has no light", () => {

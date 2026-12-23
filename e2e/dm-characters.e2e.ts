@@ -424,7 +424,7 @@ describe("dm-characters: a character the DM keeps out of the party", { timeout: 
     const { page: dm } = seats.dm;
     const { page: pat } = seats.pat;
     const control = (scope: Locator) => scope.getByRole("switch", { name: /^In the party/ });
-    const SAYS = /^Players then know Harbor master as Korvath the Spy\. On, players know Korvath the Spy by name, .* Off, its token reads as any creature\. /;
+    const SAYS = /^Players then know Harbor master as Korvath the Spy\. On, players know Korvath the Spy by name, .* Off, players know only its token, by its own name and picture\. /;
     assert.match(await descriptionOf(control(await group(await characterPage(dm, SPY), "Players"))), SAYS);
     const token = await tokenPanel(THERE, FACE);
     assert.match(await descriptionOf(control(await group(token, "Position"))), SAYS);
