@@ -52,6 +52,39 @@ class Target {
   }
 }
 
+/** A MutationObserver that says only that something was put on a page or taken off it, once for all of one step. */
+class Watcher {
+  static readonly #on = new Set<Watcher>();
+  readonly #run: (records: never[]) => void;
+  #due = false;
+  constructor(run: (records: never[]) => void) {
+    this.#run = run;
+  }
+  observe(): void {
+    Watcher.#on.add(this);
+  }
+  disconnect(): void {
+    Watcher.#on.delete(this);
+  }
+  static changed(): void {
+    for (const watcher of Watcher.#on) {
+      if (watcher.#due) continue;
+      watcher.#due = true;
+      queueMicrotask(() => {
+        watcher.#due = false;
+        if (Watcher.#on.has(watcher)) watcher.#run([]);
+      });
+    }
+  }
+}
+
+/** What `instanceof KeyboardEvent` asks of an event here. */
+class KeyEvent {
+  static [Symbol.hasInstance](e: { type?: unknown } | null): boolean {
+    return typeof e?.type === "string" && e.type.startsWith("key");
+  }
+}
+
 const HTML = "http://www.w3.org/1999/xhtml";
 
 export class PageNode extends Target {
@@ -99,6 +132,7 @@ export class PageNode extends Target {
     return this.insertBefore(child, null);
   }
   insertBefore(child: PageNode, before: PageNode | null): PageNode {
+    Watcher.changed();
     child.parentNode?.childNodes.splice(child.parentNode.childNodes.indexOf(child), 1);
     this.childNodes.splice(before ? this.childNodes.indexOf(before) : this.childNodes.length, 0, child);
     child.parentNode = this;
@@ -106,6 +140,7 @@ export class PageNode extends Target {
   }
   /** An element taken away while it has focus leaves focus on the page, and no event says so. */
   removeChild(child: PageNode): PageNode {
+    Watcher.changed();
     if (child.contains(page.focused)) page.focused = null;
     this.childNodes.splice(this.childNodes.indexOf(child), 1);
     child.parentNode = null;
@@ -212,8 +247,9 @@ export class PageElement extends PageNode {
   }
 }
 
-/** A tag, an id, `[name]` and `[name="value"]` in one compound. Anything else throws, so no test passes on a rule read wrongly. */
+/** A tag, an id, `[name]` and `[name="value"]` in one compound, or `:focus-visible` alone. Anything else throws, so no test passes on a rule read wrongly. */
 function matchesOne(el: PageElement, selector: string): boolean {
+  if (selector === ":focus-visible") return page.focused === el && (!page.pointed || el instanceof PageInput);
   const parts = selector.match(/^[a-z][a-z0-9]*|\[[a-z-]+(?:="[^"]*")?\]|#[\w-]+/gi) ?? [];
   if (parts.join("") !== selector || selector === "") throw new Error(`the test page reads no selector like ${selector}`);
   return parts.every((part) => {
@@ -274,6 +310,8 @@ export class PageInput extends PageElement {
 
 class FakeDocument extends PageNode {
   focused: PageElement | null = null;
+  /** The last input was a pointer's, not a key's. */
+  pointed = false;
   readonly oninput = null;
   readonly compatMode = "CSS1Compat";
   visibilityState = "visible";
@@ -346,6 +384,8 @@ Object.assign(globalThis, {
   HTMLElement: PageElement,
   Element: PageElement,
   Node: PageNode,
+  MutationObserver: Watcher,
+  KeyboardEvent: KeyEvent,
   requestAnimationFrame: (run: () => void) => frames.push(run),
   cancelAnimationFrame: () => {},
 });
@@ -365,6 +405,7 @@ export async function settled(): Promise<void> {
 
 /** One key, down and up, on whatever has focus: what it types, presses or moves to, unless a handler took it. `held` leaves it down. */
 export async function press(key: string, options: { shiftKey?: boolean; repeat?: boolean; held?: boolean; isComposing?: boolean } = {}): Promise<void> {
+  page.pointed = false;
   const on = page.activeElement;
   const init = { key, code: key, repeat: false, isComposing: false, ...options };
   const went = on.dispatchEvent(new PageEvent("keydown", init));
@@ -405,16 +446,19 @@ function tabFrom(from: PageElement, back: boolean): void {
   else from.blur();
 }
 
-function click(on: PageElement, detail: number): void {
-  if (!on.disabled) on.dispatchEvent(new PageEvent("click", { detail, button: 0 }));
+function click(on: PageElement, detail: number, pointerType = ""): void {
+  if (!on.disabled) on.dispatchEvent(new PageEvent("click", { detail, button: 0, pointerType }));
 }
 
 /**
  * A press of a pointer on `on`: focus goes to it as it goes down, or to the
  * page where it takes none, and the click follows if it is still there.
  * `focuses` false is Safari, which gives no focus to a pressed button.
+ * `lands` gives what the click goes to where the press drew something new
+ * under it, as a phone's tap does.
  */
-export async function pointer(on: PageElement, options: { detail?: number; focuses?: boolean } = {}): Promise<void> {
+export async function pointer(on: PageElement, options: { detail?: number; focuses?: boolean; lands?: () => PageElement | null } = {}): Promise<void> {
+  page.pointed = true;
   const init = { button: 0, isPrimary: true, pointerType: "mouse", detail: options.detail ?? 1 };
   on.dispatchEvent(new PageEvent("pointerdown", init));
   if (on.dispatchEvent(new PageEvent("mousedown", init))) {
@@ -426,7 +470,8 @@ export async function pointer(on: PageElement, options: { detail?: number; focus
   await microtasks();
   on.dispatchEvent(new PageEvent("pointerup", init));
   on.dispatchEvent(new PageEvent("mouseup", init));
-  if (on.isConnected) click(on, init.detail);
+  const under = options.lands?.() ?? on;
+  if (under.isConnected) click(under, init.detail, init.pointerType);
   await settled();
 }
 

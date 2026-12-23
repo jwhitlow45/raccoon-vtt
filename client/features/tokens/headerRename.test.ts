@@ -7,6 +7,7 @@ import type { HeaderRename } from "./CreatureHeader.tsx";
 
 const { createElement } = await import("react");
 const { createRoot } = await import("react-dom/client");
+const { FOCUS_MS } = await import("../../components/Tooltip.tsx");
 const { CreatureHeader } = await import("./CreatureHeader.tsx");
 
 let at = place();
@@ -177,5 +178,45 @@ describe("renaming a creature from its name", () => {
     await type("Snag");
     await draw(null);
     assert.deepEqual(sent, ["Snag"]);
+  });
+});
+
+describe("the name's tooltip goes with the name", () => {
+  const shown = () => at.root.querySelector('[role="tooltip"]')!.style.display === "block";
+  const wait = async (ms: number) => {
+    await new Promise((done) => setTimeout(done, ms));
+    await settled();
+  };
+
+  test("once Enter turned the name into its field, whether it showed or was about to", async () => {
+    for (const first of [FOCUS_MS + 50, 0]) {
+      page.pointed = false;
+      button()!.focus();
+      await wait(first);
+      assert.equal(shown(), first > 0);
+      await press("Enter");
+      assertFocus(field());
+      assert.equal(shown(), false, `${first} ms after focus, with the field open`);
+      await wait(FOCUS_MS + 50);
+      assert.equal(shown(), false, "and none comes late");
+      await press("Escape");
+      field()?.blur();
+      await settled();
+      page.focused?.blur();
+      await wait(FOCUS_MS + 50);
+      assert.equal(shown(), false);
+    }
+  });
+
+  test("and comes back with a name that takes focus from the keyboard", async () => {
+    page.pointed = false;
+    button()!.focus();
+    await wait(FOCUS_MS + 50);
+    await press("Enter");
+    await type("Snag");
+    await press("Enter");
+    assertFocus(button());
+    await wait(FOCUS_MS + 50);
+    assert.equal(shown(), true);
   });
 });

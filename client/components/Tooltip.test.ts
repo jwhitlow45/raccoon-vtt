@@ -331,6 +331,25 @@ describe("one tooltip at a time", () => {
     assert.deepEqual([ruler.shown, fog.shown], [true, false]);
   });
 
+  test("a control gone by the time its name would show shows none, and leaves the one that is up alone", () => {
+    const clock = new FakeClock();
+    const stage = new TipStage();
+    let here = true;
+    const on = { set: (run: () => void, ms: number) => clock.setTimeout(run, ms), clear: (h: unknown) => clock.clearTimeout(h as never) };
+    const up = new TipTimer(on, () => {}, stage);
+    const going = new TipTimer(on, () => {}, stage, () => here);
+    up.send({ t: "enter", pointer: "mouse" });
+    clock.advance(HOVER_MS);
+    going.send({ t: "focus", visible: true });
+    here = false;
+    clock.advance(FOCUS_MS);
+    assert.deepEqual([up.shown, going.shown], [true, false]);
+    here = true;
+    going.send({ t: "focus", visible: true });
+    clock.advance(FOCUS_MS);
+    assert.deepEqual([up.shown, going.shown], [false, true]);
+  });
+
   test("a control that goes while its name shows leaves the page free for the next", () => {
     const { clock, tips } = page(2);
     const [gone, next] = tips as [InstanceType<typeof TipTimer>, InstanceType<typeof TipTimer>];

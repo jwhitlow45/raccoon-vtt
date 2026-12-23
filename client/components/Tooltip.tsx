@@ -73,11 +73,14 @@ export class TipTimer {
   readonly #clock: TipClock;
   readonly #onChange: (shown: boolean) => void;
   readonly #stage: TipStage | undefined;
+  readonly #here: () => boolean;
 
-  constructor(clock: TipClock, onChange: (shown: boolean) => void, stage?: TipStage) {
+  /** `here` says whether the control is still on the page, asked as a wait ends. */
+  constructor(clock: TipClock, onChange: (shown: boolean) => void, stage?: TipStage, here: () => boolean = () => true) {
     this.#clock = clock;
     this.#onChange = onChange;
     this.#stage = stage;
+    this.#here = here;
   }
 
   send(e: TipEvent): void {
@@ -139,7 +142,7 @@ export class TipTimer {
     return click.pointerType === undefined || click.pointerType === "touch" || click.pointerType === "pen";
   }
 
-  /** Another tip showed (TipStage). */
+  /** Another tip showed (TipStage), or the control went. */
   close(): void {
     this.#set(false);
   }
@@ -153,7 +156,7 @@ export class TipTimer {
     this.#cancel();
     this.#pending = this.#clock.set(() => {
       this.#pending = null;
-      this.#set(shown);
+      this.#set(shown && this.#here());
     }, ms);
   }
 
@@ -261,7 +264,7 @@ export function useTooltip(text: string, opts: { describes?: boolean } = {}): { 
   const [at, setAt] = useState<DOMRect | null>(null);
   const anchorEl = useRef<HTMLElement | null>(null);
   const tipRef = useRef<HTMLDivElement>(null);
-  const timer = useMemo(() => new TipTimer(BROWSER_CLOCK, (shown) => setAt(shown && anchorEl.current ? anchorEl.current.getBoundingClientRect() : null), PAGE_TIPS), []);
+  const timer = useMemo(() => new TipTimer(BROWSER_CLOCK, (shown) => setAt(shown && anchorEl.current ? anchorEl.current.getBoundingClientRect() : null), PAGE_TIPS, () => anchorEl.current?.isConnected === true), []);
   useEffect(() => () => timer.dispose(), [timer]);
   // Before paint, so a tip shown again never draws a frame where it last stood.
   useLayoutEffect(() => {
@@ -284,7 +287,13 @@ export function useTooltip(text: string, opts: { describes?: boolean } = {}): { 
     };
     window.addEventListener("keydown", close, true);
     window.addEventListener("scroll", close, true);
+    // A control that goes while this component stays, such as a name that turns into its field, sends no blur or leave, and its name would stay over the page.
+    const removed = new MutationObserver(() => {
+      if (!anchorEl.current?.isConnected) timer.close();
+    });
+    removed.observe(document, { childList: true, subtree: true });
     return () => {
+      removed.disconnect();
       window.removeEventListener("keydown", close, true);
       window.removeEventListener("scroll", close, true);
       tip.style.visibility = "hidden";
