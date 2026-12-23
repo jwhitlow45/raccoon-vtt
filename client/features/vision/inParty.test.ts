@@ -54,6 +54,19 @@ describe("a token's Sight, for a character no player plays", () => {
     assert.match(described(upstairs.html, /<button[^>]*role="switch"[^>]*>/), /if you turn this off\. .*Attic/);
   });
 
+  test("says whose sight it adds to: the party's, or on a scene where each player sees alone, every player's once it is in the party", () => {
+    const marked = (over: (s: State) => void = () => {}) =>
+      tower((s) => {
+        at()(s);
+        s.characters.thorn!.party = true;
+        over(s);
+      });
+    assert.match(sight(marked()).words, /Lends the party its sight/);
+    const alone = sight(marked(perPlayer)).words;
+    assert.match(alone, /Lends its sight to every player/);
+    assert.doesNotMatch(alone, /the party its sight/);
+  });
+
   test("shows on a scene without vision too, where the token has no light", () => {
     const view = tower((s) => {
       s.scenes.camp!.vision = { on: false, light: "dark" };
@@ -104,7 +117,9 @@ describe("a token's Sight, for a character a player plays, and for other creatur
     const view = tower((s) => (at({}, "bree")(s), perPlayer(s)));
     const s = sight(view);
     assert.deepEqual(s.labels, ["Shares sight with the party"]);
-    assert.match(s.words, /Every player and the TV see what Bree sees\. Off, only its players do\./);
+    assert.match(s.words, /Lends its sight to no player.*Every player and the TV see what Bree sees\. Off, only its players do\./);
+    view.holders = { g: { sceneId: "g", rev: 0, entries: [{ memberId: "ana", on: true }] } } as never;
+    assert.match(sight(view).words, /Lends its sight to Ana/, "with a place of Ana's own");
   });
 
   test("where the party sees as one it shows only while on, with the words it had", () => {

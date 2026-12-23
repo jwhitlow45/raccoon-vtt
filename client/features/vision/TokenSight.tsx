@@ -12,6 +12,7 @@ import { theme } from "../../lib/theme.ts";
 import { useRoomActions, useRoomView } from "../../state/view.ts";
 import { PartyHelp } from "../party/PartyHelp.tsx";
 import type { TokenAccess } from "../tokens/access.ts";
+import { lendsText } from "./holders.ts";
 import { LightChoices } from "./LightChip.tsx";
 import { lightText } from "./presets.ts";
 import { parseSenses, sensesLines } from "./senses.ts";
@@ -50,6 +51,7 @@ export function TokenSight(props: { token: Token; actor: Partial<Actor> | undefi
   const row = useMemo(() => report.rows.find((r) => r.token.id === token.id), [report, token.id]);
   const characters = useRoomView((s) => (access.dm ? s.floorView?.characters : undefined));
   const members = useRoomView((s) => (access.dm ? s.floorView?.members : undefined));
+  const holders = useRoomView((s) => (access.dm && perPlayer ? s.floorView?.holders : undefined));
   const character = characters && "ref" in token.actor ? ownEntry(characters, token.actor.ref) : undefined;
   const played = members !== undefined && characters !== undefined && playersToken({ members, characters }, token);
   const shares = token.partyVision === true;
@@ -74,7 +76,7 @@ export function TokenSight(props: { token: Token; actor: Partial<Actor> | undefi
       ) : null}
       {access.dm && row ? (
         <Help style={row.lends ? undefined : { color: theme.color.warning }}>
-          {noSightText(row)}
+          {row.lends && perPlayer && members && characters ? lendsText({ members, holders: holders ?? {}, characters }, token.sceneId, token) : noSightText(row)}
           {row.lends && row.blinded ? ". Blinded, it sees only by Blindsight." : ""}
         </Help>
       ) : null}
