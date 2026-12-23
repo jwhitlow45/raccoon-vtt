@@ -2161,13 +2161,13 @@ The **DM** panel holds the tools that act on your players' screens.
 
 ![The top of the DM panel: Handouts with its Recent list holding one handout and Show to everyone, then Players' screens and Preview.](dm-guide/dm-panel.webp)
 
-- **Handouts**: **Show a handout** shows an image or a PDF as a popup, to **Everyone** or to **Chosen players**. Pick **From the library** or **Upload a file**, or press **From starter packs** to choose one of the pictures that come with the app (see [Starter art](#starter-art)). Give it a **Title** (a starter picture fills in its own name if you haven't typed one), then press **Show**. For a PDF, the app asks which pages to include (up to 100). **Showing now** lists what is up, with **Hide** to take a handout down for everyone. **Recent** lists the last five handouts this device showed in this room, newest first, each with a button that names its audience, such as **Show to Pat**, to show it again with one press.
+- **Handouts**: **Show a handout** shows an image or a PDF as a popup, to **Everyone** or to **Chosen players**. Pick **From the library** or **Upload a file**, or press **From starter packs** to choose one of the pictures that come with the app (see [Starter art](#starter-art)). Give it a **Title** (a starter picture fills in its own name if you haven't typed one), then press **Show**. For a PDF, the app asks which pages to include (up to 100). **Showing now** lists what is up, with **Hide** to take a handout down for everyone. **Recent** lists the last five handouts this device showed in this room, newest first, each with a button that names its audience, such as **Show to Pat**, to show it again with one press. A handout you show again from Recent stays in its place there, with **Hide** beside "Shown to Pat", and moves up to Showing now the next time you open the panel.
 - **Players' screens**:
   - **Follow me**: the players' maps follow yours as you pan and zoom, until you turn it off.
   - **Bring everyone here**: moves every player's map to what you see right now, once.
   - **Black out players' screens**: players see only black and "The DM has paused the game." Use it for a break, or to set up a reveal out of sight. While it is on, your top bar reads "Players see black".
 - **Preview**: **View as a player** and **Party sight**, described just below.
-- **Join requests**: shows at the top of the panel only while someone is asking to join, and stays open while they wait. See [Letting players in by request](#letting-players-in-by-request).
+- **Join requests**: shows at the top of the panel while someone is asking to join, and stays open while they wait. The requests you answer stay there too, with what became of them, until you next open the panel. See [Letting players in by request](#letting-players-in-by-request).
 - **Player link**: **Show the player link** shows the link and its QR code, for players at the table to scan.
 - **Table display**: see [The table display](#the-table-display).
 
@@ -2236,7 +2236,7 @@ A newcomer who asks types a name, picks a color and presses **Ask to join**. The
 
 ### Answering a request
 
-When someone asks, every DM device shows a toast such as "Quinn asks to join." with a **Review** button, and the DM tab (on a phone, the Panels button) shows a count. Review opens the DM panel, where a **Join requests** section sits at the top for as long as anyone is waiting. If you weren't in the room when they asked, a toast tells you who is waiting as soon as you open it.
+When someone asks, every DM device shows a toast such as "Quinn asks to join." with a **Review** button, and the DM tab (on a phone, the Panels button) shows a count. Review opens the DM panel, where a **Join requests** section sits at the top while anyone is waiting, and until you next open the panel after your last answer. If you weren't in the room when they asked, a toast tells you who is waiting as soon as you open it.
 
 ![The Join requests section at the top of the DM panel on a computer: Quinn with a purple dot and "Asked just now", Let in as set to Someone new, and the Let in and Turn away buttons.](dm-guide/join-requests.webp)
 
@@ -2246,6 +2246,8 @@ Each request shows the name and color the newcomer chose and how long ago they a
 - **Let in as** is there for a player you already know who is on a new phone. Pick their name instead of Someone new, and the device carries on as that player. Because this hands over that player's characters, tokens and whispers, the panel spells it out ("Their device becomes Pat, with Pat's characters, tokens and whispers. Pick Pat only if you know it is them.") and says whether Pat is online right now. If the newcomer typed a name that matches a player's, the panel mentions it, but it never picks the player for you, because anyone can type any name. Players who were ever DMs aren't offered.
 - **Turn away** says no. The newcomer's page tells them, and that device can't ask your room again for 15 minutes.
 - **Turn away all** appears when two or more are waiting. It turns away only the requests you can see when you press it, so someone who asks a moment later is never turned away unseen. There is no Let in all on purpose: one careless tap should never let a crowd in.
+
+A request you answer keeps its place in the section, and its row says what happened, such as "Quinn is in." or "Turned away." Nobody else's **Let in** moves up under your finger. The answered rows go the next time you open the DM panel.
 
 While a Let in runs, the request stays in the section with its buttons switched off, on your device and on every other DM device, so two DMs never answer the same person. If it takes longer than usual, the row says "Still letting Quinn in…" and finishes on its own. If it can't happen, the row says why on every DM device, for example that the room already holds its 50 members, and the request goes on waiting so you can answer it again. Once a co-DM's answer is done, the request leaves your list.
 
@@ -2336,7 +2338,7 @@ You can change your mind in three places while no player plays the character:
 
 - **Its page**, in the **Players** group.
 - **Its token's panel**, in the **Sight** section.
-- **Sight sources**, in the scene's **Fog and vision** settings. Below the party's creatures, it names each character standing on the scene that shares no sight yet. Press **Add to the party** beside the name.
+- **Sight sources**, in the scene's **Fog and vision** settings. Below the party's creatures, it names each character standing on the scene that shares no sight yet. Press **Add to the party** beside the name. The row then says "In the party now", and the character joins the list above the next time you open the panel.
 
 Read the line beside the switch before you turn it on, because some of what it does stays done. Ground the character shows the players stays on their map, even after you take the character out of the party. If its token stands on a floor the players haven't reached, that floor opens to them, and the switch warns you: "Players haven't reached Attic. Thorn stands there, so this opens it to them." **Hide from players** closes a floor you opened by mistake, once nobody in the party stands on it.
 
