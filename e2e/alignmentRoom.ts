@@ -32,6 +32,7 @@ import { measureSpacing, spacingLines, type SpacingFinding } from "./helpers/spa
 import { moreMenuFixture } from "./helpers/menuFixture.ts";
 import { openGroup } from "./helpers/groups.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
+import { dismissToasts } from "./helpers/toasts.ts";
 import { SCENE_GROUP_NAMES } from "./helpers/sceneGroups.ts";
 import { floorRoot, LINK_PANE_ATTR } from "../client/features/floors/ids.ts";
 import { framesFor, silentFrames } from "../shared/audio/mp3Testutil.ts";
@@ -749,14 +750,6 @@ function toasts(page: Page, words: RegExp): Locator {
   return page.locator("[data-toast]").filter({ hasText: words }).filter({ visible: true });
 }
 
-async function dismissToasts(page: Page): Promise<void> {
-  for (let i = 0; i < 8; i++) {
-    const t = page.locator("button[data-toast], div[data-toast] > button").filter({ visible: true });
-    if ((await t.count()) === 0) return;
-    await t.first().click({ timeout: 1000 }).catch(() => {});
-  }
-}
-
 /** Answers the lasting notice that Thorn is down with its OK, where one shows, as Pat does before he taps the map: on the smallest screen it stands over Thorn's token. */
 async function okLifeNotice(page: Page): Promise<void> {
   const notice = page.locator("[data-rvtt-life-notices]");
@@ -1296,6 +1289,8 @@ async function dmScreens(sweep: Sweep, page: Page, size: Size, scale: number): P
       // may stand open already, so neither tells this tap's card drew open (R6-01). It may leave the page as the
       // cards go over the screen.
       const tapped = (await fold.elementHandle())!;
+      // The trip wire's card has just come in at the top and moved the others down.
+      await pressSettled();
       await tapped.click();
       await waitFor("the tapped card to draw open", async () => ((await tapped.evaluate((el) => !el.isConnected || el.getAttribute("aria-expanded") === "true")) ? true : null), SHOWS_MS);
       await tapped.dispose();
@@ -3103,6 +3098,8 @@ async function dmCombatScreens(sweep: Sweep, page: Page): Promise<void> {
   await escapeAll(page);
   const rolled = await alertCard(page, `Death save for ${troll()}`);
   if (rolled) {
+    // The skipped Regeneration's card has just left the column.
+    await pressSettled();
     await rolled.getByRole("button", { name: "Roll", exact: true }).click();
     await rolled.getByRole("status").getByText(/^Rolled \d+/).waitFor();
     await rolled.getByRole("button", { name: "Done", exact: true }).waitFor();
@@ -3362,6 +3359,8 @@ async function openTrapSave(page: Page, trap: string): Promise<Locator | string>
   if (card && fold && (await visible(fold))) {
     // Opened, a card on a short phone can leave the column too short for it, and the cards then move over the screen, so it is found again once it holds still or has gone. The element itself is watched: a locator would wait on for another card once it hides.
     const opened = await card.elementHandle();
+    // The trap has just gone off, and its card came in over the others.
+    await pressSettled();
     await fold.first().click();
     let last = "";
     let still = 0;
@@ -5953,10 +5952,9 @@ async function proficiencyResults(sweep: Sweep, page: Page, shot: (page: Page, n
   await rolled.first().waitFor();
   await noMarks(sweep, page, "log", log, rolled);
   await shot(page, "log");
-  // The toasts stand over the map, where the group save's taps go next. A tap on one closes it, a few tries at most so a toast that will not close fails here, not at the test's timeout (as savespell.e2e.ts dismissToasts).
-  const toasts = page.locator("[data-toast]").filter({ visible: true });
-  for (let i = 0; i < 8 && (await toasts.count()) > 0; i++) await toasts.first().click({ timeout: 1000 }).catch(() => {});
-  assert.equal(await toasts.count(), 0, `fl7: ${sweep.at} toasts still over the map after 8 taps`);
+  // The toasts stand over the map, where the group save's taps go next. A toast that will not close fails here, not at the test's timeout.
+  await dismissToasts(page);
+  assert.equal(await page.locator("[data-toast]").filter({ visible: true }).count(), 0, `fl7: ${sweep.at} toasts still over the map`);
 }
 
 async function proficiencyGroup(sweep: Sweep, page: Page, shot: (page: Page, name: string) => Promise<void>): Promise<void> {

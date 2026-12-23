@@ -9,6 +9,7 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page } 
 import type { AreaTemplate, LogEntry, LogEvent } from "../shared/model.ts";
 import { ConsoleWatch, diceFoldsOpen, dragCells, LoadWatch, multiSelect, OpSocket, pagePoint, pickTool, Shots, SocketWatch, startServer, tapCell, waitFor, wholeInReach, type Server } from "./harness.ts";
 import { toastOverlapLines } from "./helpers/alignment.ts";
+import { dismissToasts } from "./helpers/toasts.ts";
 
 /**
  * A player's save spell end to end (docs/design/design-v1-player-save-spell.md 8),
@@ -138,15 +139,6 @@ async function closeSheet(page: Page, name: string): Promise<void> {
   if (!(await s.isVisible())) return;
   await s.getByRole("button", { name: `Close ${name}` }).tap();
   await s.waitFor({ state: "hidden" });
-}
-
-/** Taps away the toasts the steps before left over the map, as groupsave.e2e.ts does, so a tap on a cell under them reaches the map. */
-async function dismissToasts(page: Page): Promise<void> {
-  for (let i = 0; i < 8; i++) {
-    const toast = page.locator("button[data-toast], div[data-toast] > button").filter({ visible: true });
-    if ((await toast.count()) === 0) return;
-    await toast.first().tap({ timeout: 1000 }).catch(() => {});
-  }
 }
 
 /**
