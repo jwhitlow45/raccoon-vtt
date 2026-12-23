@@ -15,7 +15,7 @@ import { ogre } from "./maxHpTestutil.ts";
  */
 
 const typing = fc.record({ do: fc.constant("type" as const), text: fc.constantFrom("3", "5", "12", "24", "30") });
-const leaving = fc.record({ do: fc.constant("leave" as const), by: fc.constantFrom("Enter", "Tab", "tap") });
+const leaving = fc.record({ do: fc.constant("leave" as const), by: fc.constantFrom("Enter", "Tab", "tap", "tap that ends on Fill") });
 const step = fc.oneof(
   { weight: 2, arbitrary: typing },
   { weight: 1, arbitrary: leaving },
@@ -69,7 +69,7 @@ test("no order of typing, answering, leaving and changes from elsewhere changes 
             // A number entered is sent, or asked about, and never both.
             may = typed === null ? 0 : 1;
             if (s.by === "Enter" || s.by === "Tab") await press(s.by);
-            else await pointer(m.elsewhere);
+            else await pointer(m.elsewhere, { lands: () => (s.by === "tap" ? null : m.button("Fill")) });
             if (typed !== null && m.row() !== null && m.sent.length > before.sent) assert.fail(`sent and asked: ${why()}`);
             if (typed !== null && m.row() === null && Number(typed) !== before.now.max) {
               assert.deepEqual(m.sent.at(-1), { kind: "set", max: Number(typed) }, `the number typed was lost: ${why()}`);

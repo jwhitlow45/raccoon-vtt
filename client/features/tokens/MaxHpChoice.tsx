@@ -153,15 +153,26 @@ function MaxHpChoice(props: { raise: MaxRaise; focus: boolean; onAnswer(how: "fi
       });
     };
   }, []);
-  /** The second click of a double click began before the row stood under the pointer, so it answers nothing. */
+  const pressed = useRef(false);
+  /**
+   * The press that left the field may end on a button the row has just drawn
+   * under it, by its own click or by the second of a double click, and
+   * answers nothing. A phone sends a tap's click to whatever is there by
+   * then. A key's click (no `detail`) and a screen reader's (no pointer
+   * named) come with no press, and count.
+   */
   const press = (run: () => void) => (e: MouseEvent) => {
-    if (e.detail < 2) run();
+    const onRow = pressed.current || e.detail === 0 || (e.nativeEvent as PointerEvent).pointerType === "";
+    if (e.detail < 2 && onRow) run();
   };
   return (
     <div
       ref={root}
       role="group"
       aria-label={`Max HP ${raise.to}`}
+      onPointerDown={() => {
+        pressed.current = true;
+      }}
       onKeyDown={(e) => {
         if (e.key === "Escape" && !e.defaultPrevented && !isComposing(e.nativeEvent)) {
           e.preventDefault();

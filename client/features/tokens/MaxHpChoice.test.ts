@@ -317,6 +317,28 @@ describe("how the row is reached", () => {
     assert.equal(m.sent.length, 1);
   });
 
+  test("a press that opened the row and ends on it answers nothing, and the next one does", async () => {
+    for (const name of ["Fill", "Keep", "Cancel"] as const) {
+      await open(7, 10);
+      m.field().focus();
+      await settled();
+      await type("24");
+      await pointer(m.elsewhere, { lands: () => m.button(name) });
+      assert.deepEqual([m.sent, m.row() === null], [[], false], name);
+      await pointer(m.button(name)!);
+      assert.deepEqual([m.sent.length, m.row() === null], [name === "Cancel" ? 0 : 1, true], name);
+      await m.leave();
+    }
+    await open(1, 1);
+  });
+
+  test("a screen reader's click, which comes with no press, answers", async () => {
+    await open(7, 10);
+    await ask(m, 24);
+    m.button("Keep")!.dispatchEvent(new PageEvent("click", { detail: 1, pointerType: "" }));
+    await settled();
+    assert.deepEqual(m.sent, [{ kind: "set", max: 24 }]);
+  });
 });
 
 describe("a number typed is dropped by Cancel and Escape alone", () => {
