@@ -44,23 +44,27 @@ const run = { roomId: "", roomName: `E2E fe contrast ${new Date().toISOString().
 
 type Doc = { activeElement: unknown };
 /** The page's computed style of a node, as the browser reads it (the e2e files have no DOM types). */
-type Computed = { outlineColor: string; outlineWidth: string; outlineOffset: string; boxShadow: string; borderTopWidth: string; borderTopColor: string; backgroundColor: string };
+type Computed = { outlineColor: string; outlineStyle: string; outlineWidth: string; outlineOffset: string; boxShadow: string; borderTopWidth: string; borderTopColor: string; backgroundColor: string };
 
-/** Moves focus to `target` as a key press would, so the page counts it as keyboard focus and draws its ring. */
+/**
+ * Focuses `target` after a Tab press, so the page counts it as keyboard
+ * focus and draws its ring: after a click the ring is off until a key other
+ * than a modifier (client/lib/inputModality.ts).
+ */
 async function focusByKey(page: Page, target: Locator): Promise<void> {
-  await page.keyboard.press("Shift");
+  await page.keyboard.press("Tab");
   await target.focus();
   assert.equal(await target.evaluate((el) => el === (globalThis as unknown as { document: Doc }).document.activeElement), true, "the control has focus");
 }
 
 /** What the browser paints on a control: its ring, edge and shadow, as computed. */
-async function paint(el: Locator): Promise<{ outline: string; outlineWidth: string; outlineOffset: string; shadow: string; border: string; borderColor: string; box: { width: number; height: number } }> {
+async function paint(el: Locator): Promise<{ outline: string; outlineStyle: string; outlineWidth: string; outlineOffset: string; shadow: string; border: string; borderColor: string; box: { width: number; height: number } }> {
   const box = await el.boundingBox();
   assert.ok(box, "the control is drawn");
   return el.evaluate(
     (node, b) => {
       const s = (globalThis as unknown as { getComputedStyle(n: unknown): Computed }).getComputedStyle(node);
-      return { outline: s.outlineColor, outlineWidth: s.outlineWidth, outlineOffset: s.outlineOffset, shadow: s.boxShadow, border: s.borderTopWidth, borderColor: s.borderTopColor, box: b };
+      return { outline: s.outlineColor, outlineStyle: s.outlineStyle, outlineWidth: s.outlineWidth, outlineOffset: s.outlineOffset, shadow: s.boxShadow, border: s.borderTopWidth, borderColor: s.borderTopColor, box: b };
     },
     { width: box.width, height: box.height },
   );
@@ -137,6 +141,7 @@ describe("raccoon-vtt: the focus ring on accent fills and edges", { timeout: 300
       await create.waitFor();
       await focusByKey(dm, create);
       const p = await paint(create);
+      assert.equal(p.outlineStyle, "solid", "a ring is drawn");
       const ring = parseColor(p.outline);
       assert.equal(hex(ring), PALETTES[scheme].text, `${scheme}: the ring is the text color`);
       assert.equal(p.outlineWidth, "2px");
@@ -170,6 +175,7 @@ describe("raccoon-vtt: the focus ring on accent fills and edges", { timeout: 300
       assert.equal(at.box.height, beside.box.height, "same height as its neighbor");
       await focusByKey(dm, group.getByRole("radio", { name: scheme === "dark" ? "Dark" : "Light", exact: true }));
       const ring = await paint(chosen);
+      assert.equal(ring.outlineStyle, "solid", "a ring is drawn");
       assert.equal(hex(parseColor(ring.outline)), PALETTES[scheme].text, `${scheme}: the ring is the text color`);
       assert.notEqual(ring.outline, accent, "not the edge's own color");
       assert.deepEqual(ring.box, at.box, "focus changes no size");
@@ -178,6 +184,7 @@ describe("raccoon-vtt: the focus ring on accent fills and edges", { timeout: 300
       // The unchosen option keeps the accent ring, which no fill or edge of its own can hide.
       await focusByKey(dm, group.getByRole("radio", { name: scheme === "dark" ? "Light" : "Dark", exact: true }));
       const kept = await paint(other);
+      assert.equal(kept.outlineStyle, "solid", "a ring is drawn");
       assert.equal(parseColor(kept.outline).a, 1);
       assert.notEqual(hex(parseColor(kept.outline)), PALETTES[scheme].text, "an option with no accent keeps the accent ring");
     });
@@ -193,6 +200,7 @@ describe("raccoon-vtt: the focus ring on accent fills and edges", { timeout: 300
       assert.ok(rest.shadow.includes(`${rest.borderColor} 0px 0px 0px 1px inset`), `rests with the second pixel: ${rest.shadow}`);
       await focusByKey(dm, tool);
       const on = await paint(tool);
+      assert.equal(on.outlineStyle, "solid", "a ring is drawn");
       assert.equal(hex(parseColor(on.outline)), boardTheme.color.text, `${scheme}: cream on the board, whatever the page's text`);
       assert.ok(on.shadow.includes("rgba(13, 13, 18, 0.9) 0px 0px 0px 6px"), `the halo: ${on.shadow}`);
       assert.ok(on.shadow.includes(`${on.borderColor} 0px 0px 0px 1px inset`), `the edge under the halo: ${on.shadow}`);
@@ -211,6 +219,7 @@ describe("raccoon-vtt: the focus ring on accent fills and edges", { timeout: 300
         await sleep(300);
         await focusByKey(dm, exit);
         const ink = await paint(exit);
+        assert.equal(ink.outlineStyle, "solid", "a ring is drawn");
         assert.equal(hex(parseColor(ink.outline)), theme.color.ink, `${scheme}: ink on the cream notice`);
         await shots.take(dm, `fc-3-exit-focus-${scheme}`);
       } finally {

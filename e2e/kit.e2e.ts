@@ -4,7 +4,7 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type Locator, type Page } from "playwright-core";
 import { accentFor } from "../client/lib/accent.ts";
-import { theme } from "../client/lib/theme.ts";
+import { PALETTES, theme } from "../client/lib/theme.ts";
 import { sweepContrast } from "./helpers/contrast.ts";
 import { ConsoleWatch, ROOT, Shots, sleep } from "./harness.ts";
 
@@ -156,7 +156,7 @@ describe("raccoon-vtt shared components on the kit page", { timeout: 180_000 }, 
     let f = await focused();
     assert.deepEqual([f.role, f.group, f.value, f.checked], ["radio", "Ability", "dex", true], "Tab lands on the chosen option");
     const ring = await outline(page.locator(".rvtt-choice", { has: page.locator('input[value="dex"]') }));
-    assert.deepEqual([ring.style, ring.width, ring.color], ["solid", "2px", rgb("#f7df00")], "the ring goes on the option around the unseen radio");
+    assert.deepEqual([ring.style, ring.width, ring.color], ["solid", "2px", rgb(PALETTES.dark.text)], "the ring goes on the option around the unseen radio, in the text color since its edge is the accent");
 
     await page.keyboard.press("ArrowRight");
     f = await focused();
@@ -211,12 +211,15 @@ describe("raccoon-vtt shared components on the kit page", { timeout: 180_000 }, 
     assert.equal(await busy.getAttribute("aria-checked"), "true", "a busy switch ignores a tap");
   });
 
-  test("5. the focus ring is the accent, and ink on a highlight notice", async () => {
+  test("5. the focus ring is the accent, the text color on an accent fill, and ink on a highlight notice", async () => {
     await focusCard("Buttons");
     await page.keyboard.press("Tab");
     const create = page.getByRole("button", { name: "Create room" });
     assert.equal((await focused()).name, "Create room");
-    assert.deepEqual(await outline(create), { style: "solid", width: "2px", color: rgb("#f7df00") });
+    assert.deepEqual(await outline(create), { style: "solid", width: "2px", color: rgb(PALETTES.dark.text) }, "an accent ring would lie on the accent fill");
+    await page.keyboard.press("Tab");
+    assert.equal((await focused()).name, "Open");
+    assert.deepEqual(await outline(page.locator('section[aria-label="Buttons"]').getByRole("button", { name: "Open", exact: true })), { style: "solid", width: "2px", color: rgb("#f7df00") });
 
     await focusCard("Notices and empty states");
     await page.keyboard.press("Tab");
@@ -499,7 +502,9 @@ describe("raccoon-vtt shared components on the kit page", { timeout: 180_000 }, 
       await focusCard("Buttons");
       await page.keyboard.press("Tab");
       const { accent } = accentFor(hex, "dark");
-      assert.equal((await outline(page.getByRole("button", { name: "Create room" }))).color, rgb(accent));
+      assert.equal((await outline(page.getByRole("button", { name: "Create room" }))).color, rgb(PALETTES.dark.text), `${name}: the filled button keeps the text color`);
+      await page.keyboard.press("Tab");
+      assert.equal((await outline(page.locator('section[aria-label="Buttons"]').getByRole("button", { name: "Open", exact: true }))).color, rgb(accent), name);
       await shots.take(page, `kit-${name.toLowerCase()}`);
     }
     assert.deepEqual(consoleWatch.errors, []);
@@ -518,7 +523,9 @@ describe("raccoon-vtt shared components on the kit page", { timeout: 180_000 }, 
       await page.keyboard.press("Tab");
       const { accent } = accentFor(hex, "light");
       assert.notEqual(accent, accentFor(hex, "dark").accent, `${name} resolves apart on light`);
-      assert.deepEqual(await outline(page.getByRole("button", { name: "Create room" })), { style: "solid", width: "2px", color: rgb(accent) }, name);
+      assert.deepEqual(await outline(page.getByRole("button", { name: "Create room" })), { style: "solid", width: "2px", color: rgb(PALETTES.light.text) }, name);
+      await page.keyboard.press("Tab");
+      assert.deepEqual(await outline(page.locator('section[aria-label="Buttons"]').getByRole("button", { name: "Open", exact: true })), { style: "solid", width: "2px", color: rgb(accent) }, name);
       await shots.take(page, `kit-light-${name.toLowerCase()}`);
     }
     await page.getByRole("radiogroup", { name: "Accent" }).getByRole("radio", { name: "Yellow" }).check();
