@@ -59,7 +59,7 @@ import { NowChip } from "../features/sound/mini/NowChip.tsx";
 import { Speaker } from "../features/sound/device/Speaker.tsx";
 import { ASK_TEXT, useSoundAsk } from "../features/sound/engine/useSoundAsk.ts";
 import { somethingPlays } from "../features/sound/panel/state.ts";
-import { Notice } from "../components/Notice.tsx";
+import { Notice, NOTICE_ROOM } from "../components/Notice.tsx";
 import { useJobWaiting, usePdfJobRoom } from "../features/handouts/pdf/live.ts";
 import { useKeepOwnNames } from "../features/log/ownNames.ts";
 import { useJournalUnread } from "../features/journal/store.ts";
@@ -1287,8 +1287,8 @@ function RoomPage() {
             ...chromeZoom(zoom),
           }}
         >
-          {/* The notices that last, measured together: the alerts column starts below them while they span the map. */}
-          <div ref={lastingRef} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: theme.space(2), width: "100%" }}>
+          {/* The notices that last, measured together: the alerts column starts below them while they span the map. An opened one ends over the toolbar. */}
+          <div ref={lastingRef} style={{ [NOTICE_ROOM as string]: `${Math.max(0, height - safe.top - safe.bottom - topInset - previewPush - TOOLBAR - 2 * EDGE)}px`, display: "flex", flexDirection: "column", alignItems: "center", gap: theme.space(2), width: "100%" }}>
             <Banner />
             <LifeNotice />
             {role === "dm" ? <FrameViewBar /> : null}

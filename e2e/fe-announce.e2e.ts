@@ -24,6 +24,7 @@ import { ConsoleWatch, OpSocket, openSideTab, Shots, sideTabName, SocketWatch, s
  * - fa-4d: a fall behind a blackout speaks and shows once it lifts.
  * - fa-4e: a heal from 0 HP says the HP line and the toast, each read a frame after it came.
  * - fa-4f: on the smallest phone the notice covers no title, Close or first control of an open sheet, and its Close takes a tap.
+ * - fa-4i: beside a sideways sheet in a fight on a small phone the notice's first sentence shows whole, and More keeps OK and Less over the toolbar.
  * - fa-4g: a toast already up, and the DM's roll request on the smallest phone, never cover the notice's OK or the Death save card it pushes down.
  * - fa-4h: focus on the notice's OK stays there as a roll request comes and goes, and as the notice moves into a sheet and out of it.
  * - fa-2b: nothing hidden is spoken while Dana views as Pat, nor after she leaves.
@@ -631,6 +632,46 @@ describe("fe-announce: the room's spoken updates", { concurrency: false }, () =>
       }
       await ops.send({ t: "roll.close", rollIds: [id] } as never);
       await standUp();
+    }
+    await patAt(PHONE, 1);
+  });
+
+  test("fa-4i. beside a sideways sheet in a fight on a small phone, the notice's first sentence shows whole, and More keeps OK and Less over the toolbar (FE4-OPUS-09)", async () => {
+    await ops.send({ t: "encounter.start", entries: [{ id: uuidv7(), tokenId: run.goblin, value: 20 }, { id: uuidv7(), tokenId: run.tMoss, value: 10 }] } as never);
+    try {
+      for (const [size, scale, label] of [
+        [{ width: 667, height: 375 }, 1.3, "667-130"],
+        [{ width: 568, height: 320 }, 1, "568-100"],
+      ] as const) {
+        await patAt(size, scale);
+        await patsPanel(/^Characters/);
+        await fall();
+        await notice().waitFor();
+        await sleep(300);
+        await shots.take(pat, `fa-4i-${label}`);
+        const inSheet = await pat.locator("dialog[data-rvtt-sheet] [data-rvtt-life-notice]").count();
+        assert.equal(inSheet, 0, `${label}: the notice stands in the sheet, not beside it`);
+        const cut = await notice().locator("strong").evaluate((el) => {
+          const e = el as unknown as { scrollWidth: number; clientWidth: number; scrollHeight: number; clientHeight: number };
+          return e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1;
+        });
+        assert.equal(cut, false, `${label}: the first sentence is cut`);
+        assert.deepEqual((await sheetCovered(pat)).covered, [], `${label}: covered`);
+        await notice().getByRole("button", { name: "More" }).click();
+        await sleep(200);
+        await shots.take(pat, `fa-4i-${label}-more`);
+        const foot = (await pat.getByRole("navigation", { name: "Tools" }).boundingBox())!.y;
+        for (const name of ["Less", "OK"]) {
+          const button = notice().getByRole("button", { name });
+          const b = (await button.boundingBox())!;
+          assert.ok(b.y >= 0 && b.y + b.height <= foot + 1, `${label}: ${name} stands from ${b.y} to ${b.y + b.height}, the toolbar at ${foot}`);
+          await button.click({ trial: true, timeout: 3_000 });
+        }
+        assert.deepEqual((await sheetCovered(pat)).covered, [], `${label}: covered once opened`);
+        await standUp();
+      }
+    } finally {
+      await ops.endFight();
     }
     await patAt(PHONE, 1);
   });

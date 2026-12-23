@@ -34,6 +34,12 @@ export type { NoticeTone } from "./tones.ts";
  * fit in the height the row's buttons have already, and the rest shows
  * beside or under it, cut short, only where a line is left for it.
  *
+ * Where a compact row leaves the words under WORDS_MIN, as beside a small
+ * phone's sideways sheet, the buttons go under them. Opened with More, the
+ * words scroll in what the room over the toolbar leaves them (NOTICE_ROOM,
+ * set by whoever places the notice), so Less and the action stay on the
+ * screen.
+ *
  * `wraps` sets the action of a notice that is not compact under its words
  * where the two do not share a line. The action then has one parent in
  * both forms, so a button in it keeps its focus as the form changes.
@@ -58,7 +64,7 @@ export function Notice(props: {
       role={props.role}
       style={{
         display: "flex",
-        flexWrap: props.wraps && !props.compact ? "wrap" : undefined,
+        flexWrap: props.wraps || props.compact ? "wrap" : undefined,
         alignItems: "center",
         gap: theme.space(2),
         padding: props.compact ? `${theme.space(1)}px ${theme.space(2)}px` : `${theme.space(2)}px ${theme.space(3)}px`,
@@ -77,12 +83,12 @@ export function Notice(props: {
       {props.leading}
       {cut && props.lead !== undefined ? (
         // Two lines at most: the rest wraps to a third, out of sight, where the lead fills both.
-        <div style={{ flex: 1, minWidth: 0, display: "flex", flexWrap: "wrap", columnGap: "0.3em", maxHeight: `${2 * theme.leading.body}em`, overflow: "hidden" }}>
+        <div style={{ ...COMPACT_WORDS, display: "flex", flexWrap: "wrap", columnGap: "0.3em", maxHeight: `${2 * theme.leading.body}em`, overflow: "hidden" }}>
           <strong style={{ ...LEAD, maxWidth: "100%" }}>{props.lead}</strong>
           <span style={{ flex: "1 1 6em", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{props.children}</span>
         </div>
       ) : (
-        <div style={{ flex: props.wraps && !props.compact ? "1 1 14em" : 1, minWidth: 0, ...(cut ? { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } : null) }}>
+        <div style={{ ...(props.compact ? COMPACT_WORDS : { flex: props.wraps ? "1 1 14em" : 1, minWidth: 0 }), ...(cut ? { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } : props.compact ? OPENED : null) }}>
           {props.lead !== undefined ? (
             <>
               <strong>{props.lead}</strong>{" "}
@@ -91,14 +97,30 @@ export function Notice(props: {
           {props.children}
         </div>
       )}
-      {props.compact ? (
-        <Button size="sm" variant="quiet" expanded={more} onClick={() => setMore((m) => !m)} style={{ flex: "none", color: "inherit" }}>
-          {more ? "Less" : "More"}
-        </Button>
+      {props.compact || props.action ? (
+        // One group in both forms, so More and the action go under the words together.
+        <div style={{ display: "flex", gap: theme.space(2), ...(props.compact ? { flex: "0 1 auto", maxWidth: "100%", marginLeft: "auto", flexWrap: "wrap", justifyContent: "flex-end" } : { flex: "none" }) }}>
+          {props.compact ? (
+            <Button size="sm" variant="quiet" expanded={more} onClick={() => setMore((m) => !m)} style={{ flex: "none", color: "inherit" }}>
+              {more ? "Less" : "More"}
+            </Button>
+          ) : null}
+          {props.action}
+        </div>
       ) : null}
-      {props.action ? <div style={{ flex: "none", display: "flex", gap: theme.space(2) }}>{props.action}</div> : null}
     </div>
   );
 }
 
 const LEAD: CSSProperties = { display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: 2, overflow: "hidden" };
+
+/** The least width the words of a compact notice keep beside its buttons: "Thistle is" on one line. An upright 320 px sheet at 130% leaves them about 86 px, and its capped box has no room for a second row. */
+const WORDS_MIN = 72;
+const COMPACT_WORDS: CSSProperties = { flex: `1 1 ${WORDS_MIN}px`, minWidth: 0 };
+
+/** The height a lasting notice has where it stands, as a CSS variable of that place. */
+export const NOTICE_ROOM = "--rvtt-notice-room";
+/** What an opened compact notice needs beside its words: its padding and edges, and a row of buttons under them with its gap. */
+const AROUND_WORDS = 2 * theme.space(1) + 2 * theme.line.border + theme.touch + theme.space(2);
+/** Two lines at least, so a place with next to no room still shows words. */
+const OPENED: CSSProperties = { maxHeight: `max(${2 * theme.leading.body}em, calc(var(${NOTICE_ROOM}, 100vh) - ${AROUND_WORDS}px))`, overflowY: "auto", overscrollBehavior: "contain" };
