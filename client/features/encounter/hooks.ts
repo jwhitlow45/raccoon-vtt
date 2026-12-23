@@ -160,23 +160,24 @@ export function useYou(): { memberId: string; role: "dm" | "player" } {
 }
 
 /**
- * Predicates over rows that need the view's tokens and characters. They
- * change whenever a token does, which is fine for the few components that
- * use them.
+ * Predicates over rows that need the view's tokens, characters and roster.
+ * They change whenever a token does, which is fine for the few components
+ * that use them.
  */
 export function useRowFacts() {
   const tokens = useRoomView((s) => s.view?.tokens);
   const characters = useRoomView((s) => s.view?.characters);
+  const members = useRoomView((s) => s.view?.members);
   const skipDefeated = useRoomView((s) => s.view?.meta.settings.skipDefeated ?? true);
   const you = useYou();
   return useMemo(() => {
-    const view = { tokens: tokens ?? {}, characters: characters ?? {} };
+    const view = { tokens: tokens ?? {}, characters: characters ?? {}, members: members ?? {} };
     return {
       view,
       mine: (e: { tokenId?: string; characterId?: string }) => you.role === "player" && ownsEntry(view, you.memberId, e),
       skip: (e: { tokenId?: string; characterId?: string }) => skipDefeated && isDefeated(entryActor(view, e)),
     };
-  }, [tokens, characters, skipDefeated, you]);
+  }, [tokens, characters, members, skipDefeated, you]);
 }
 
 /**

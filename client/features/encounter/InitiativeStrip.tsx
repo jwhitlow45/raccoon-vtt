@@ -46,6 +46,7 @@ import {
   entryName,
   expiryNotice,
   hasStarted,
+  lineTarget,
   playerOwnedEntry,
   stripRows,
   turnAlert,
@@ -686,7 +687,7 @@ function FightAlerts() {
   const combat = useCombatAlerts();
   const local = useDismissed();
   // Keyed on the names, not the view, which changes with every op: the dock and Room read what this publishes.
-  const who = prompts.map((p) => entryName(view, p.target, labels)).join("\n");
+  const who = prompts.map((p) => entryName(view, lineTarget(view, p.about), labels)).join("\n");
   /*
    * The dock's summary has no kind of its own for a save-ends, Regeneration
    * or recharge card (pages/fold.ts ColumnAlert), so they go as notices,
@@ -1869,7 +1870,7 @@ function useLogAlerts() {
       if (prompt && answersPrompt(view, you, prompt)) newPrompts.push(prompt);
       const expiry = expiryNotice(entry);
       if (expiry) {
-        const who = entryName(view, expiry.target, labelsOf(store.getState()));
+        const who = entryName(view, lineTarget(view, expiry.about), labelsOf(store.getState()));
         const what = effectChip({ key: expiry.key, ...(expiry.spell !== undefined ? { spell: expiry.spell } : {}) }).label;
         newNotices.push({ id: entry.id, text: `${what} ended on ${who}.`, key: expiry.key });
       }
@@ -1881,7 +1882,7 @@ function useLogAlerts() {
   // A check is moot once the creature stops concentrating, whoever ended it.
   useEffect(() => {
     setPrompts((list) => {
-      const kept = list.filter((p) => entryActor(facts.view, p.target)?.effects.some((e) => e.key === "concentrating") ?? false);
+      const kept = list.filter((p) => entryActor(facts.view, lineTarget(facts.view, p.about))?.effects.some((e) => e.key === "concentrating") ?? false);
       return kept.length === list.length ? list : kept;
     });
   }, [facts.view]);
@@ -1926,18 +1927,18 @@ export function ConcentrationCard(props: { prompt: ConcentrationPrompt; onDone()
   const room = useRoomStore();
   const facts = useRowFacts();
   const blocked = useRollBlocked();
-  const name = entryName(facts.view, prompt.target, labels);
-  const actor = entryActor(facts.view, prompt.target);
+  const target = lineTarget(facts.view, prompt.about);
+  const name = entryName(facts.view, target, labels);
+  const actor = entryActor(facts.view, target);
   const effects = actor?.effects ?? [];
   const spell = effects.find((e) => e.key === "concentrating")?.spell;
-  const creatures = useMemo(() => [prompt.target], [prompt.target]);
-  const { dice, failed } = useDiceView(creatures);
-  const rolls = dice ? creatureRolls(dice, prompt.target) : null;
+  const { dice, failed } = useDiceView([target]);
+  const rolls = dice ? creatureRolls(dice, target) : null;
   const [bonusText, setBonusText] = useState("");
   const typed = knownOrTyped(rolls?.numbers ? bonusFor(rolls.numbers, CONCENTRATION_TEST) : null, bonusText, rolls !== null);
   const { bonus } = typed;
   const typedRoll = useTypedRoll(typed.typing, typed.waits, blocked);
-  const preset = dice && rolls ? presetFor(dice, prompt.target, CONCENTRATION_TEST, { rolls }) : null;
+  const preset = dice && rolls ? presetFor(dice, target, CONCENTRATION_TEST, { rolls }) : null;
   // Only the DM spends Legendary Resistance (actor.outcome is the DM's).
   const left = dm ? legendaryLeft(actor) : 0;
   const [chip, setChip] = useState<CardChip>(null);
@@ -1948,8 +1949,8 @@ export function ConcentrationCard(props: { prompt: ConcentrationPrompt; onDone()
   const end = () => {
     // Its effects as they stand now: a second tap, or another device, may have ended it already.
     const now = room.getState().view;
-    const current = now ? (entryActor(now, prompt.target)?.effects ?? []) : effects;
-    send.send("fail", endConcentrationOps(prompt.target, current));
+    const current = now ? (entryActor(now, target)?.effects ?? []) : effects;
+    send.send("fail", endConcentrationOps(target, current));
     props.onDone();
   };
   useActOnce(own.tag, own.rolls, (landed) => {
@@ -1967,7 +1968,7 @@ export function ConcentrationCard(props: { prompt: ConcentrationPrompt; onDone()
   const trouble = rollTrouble(own.receipt, own.unsent);
   const valid = () => {
     const state = room.getState();
-    return state.connection === "open" && !!state.view && !!entryActor(state.view, prompt.target)?.effects.some((e) => e.key === "concentrating");
+    return state.connection === "open" && !!state.view && !!entryActor(state.view, target)?.effects.some((e) => e.key === "concentrating");
   };
   const tap = (action: ConcentrationAction, override?: RollModeOverride) => {
     switch (action) {
@@ -1976,7 +1977,7 @@ export function ConcentrationCard(props: { prompt: ConcentrationPrompt; onDone()
         else if (bonus !== null && preset) {
           if (override && (blocked || own.waiting || send.busy || !valid())) return;
           const state = room.getState().view;
-          if (state) own.roll([cardRoll(prompt.target, bonus, preset, CONCENTRATION_TEST, chip)], { ...concentrationRollTo(state, dm, prompt), override });
+          if (state) own.roll([cardRoll(target, bonus, preset, CONCENTRATION_TEST, chip)], { ...concentrationRollTo(state, dm, { target, dc: prompt.dc }), override });
         }
         return;
       case "pass":
@@ -1987,7 +1988,7 @@ export function ConcentrationCard(props: { prompt: ConcentrationPrompt; onDone()
         else end();
         return;
       case "resist":
-        if (send.send("resist", [concentrationResistOp(prompt.target, actions.newId())])) props.onDone();
+        if (send.send("resist", [concentrationResistOp(target, actions.newId())])) props.onDone();
         return;
       case "accept":
         end();
@@ -2007,7 +2008,7 @@ export function ConcentrationCard(props: { prompt: ConcentrationPrompt; onDone()
     >
       <div>
         <div style={{ fontWeight: theme.weight.bold }}>
-          <ProficiencyLabel level={dice ? creatureProficiency(dice, prompt.target, CONCENTRATION_TEST) : "none"}>Concentration save</ProficiencyLabel>
+          <ProficiencyLabel level={dice ? creatureProficiency(dice, target, CONCENTRATION_TEST) : "none"}>Concentration save</ProficiencyLabel>
         </div>
         <div style={{ fontSize: theme.font.body14, color: theme.color.textMuted }}>
           {name}
@@ -2026,7 +2027,7 @@ export function ConcentrationCard(props: { prompt: ConcentrationPrompt; onDone()
         <CardChips chip={chip} onChange={setChip} name={name} bonus={typed.typing ? <CardBonus name={name} value={bonusText} error={typed.error} onChange={setBonusText} /> : null} />
       ) : null}
       <CardButtons buttons={model.buttons} busy={send.busy} rollBusy={own.waiting || model.rollLoading} blocked={typedRoll.blocked} rollOpens={typedRoll.closed} onTap={tap} rollMenu={{
-        source: JSON.stringify([prompt, bonus, bonusText, chip, preset, model, typedRoll.closed, dice ? concentrationRollTo(dice.view, dm, prompt) : null]),
+        source: JSON.stringify([prompt, target, bonus, bonusText, chip, preset, model, typedRoll.closed, dice ? concentrationRollTo(dice.view, dm, { target, dc: prompt.dc }) : null]),
         name: `Concentration save for ${name}`, capability: { d20: !typedRoll.closed, visibility: "creature" }, dm,
         disabled: !!typedRoll.blocked || own.waiting || model.rollLoading,
         valid: () => send.busy === null && valid(), fallbackFocus: () => root.current,

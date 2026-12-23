@@ -10,12 +10,12 @@ import { loadSrdRolls } from "#shared/srd/rolls.ts";
 import { scopeSlot, useRoomScope, type RoomScope } from "../../state/scope.ts";
 import { useRoomView, useRoomYouIfAny } from "../../state/view.ts";
 import { turnMoverId } from "../attach/turns.ts";
+import { ownsEntry } from "../encounter/logic.ts";
 import { pathNow } from "../measure/movement.ts";
 import { useModule } from "../modules/Gate.tsx";
 import { NO_TURN_LEAVES, reachTurn, turnLeavesSlot, type TurnChunks, type TurnLeaves } from "../movement/store.ts";
 import { usePreview } from "../dm/previewContext.ts";
 import { browserLocks, browserStorage, readShown, SHOWN_KEY, storeShown, type LockLike } from "./dismissals.ts";
-import { answersFor } from "./logic.ts";
 
 export { SHOWN_KEY };
 
@@ -146,10 +146,10 @@ export function turnMovers(view: ReachView, viewer: Viewer): { id: string; path:
   if (!encounter || !(encounter.started ?? encounter.activeEntryId !== null)) return [];
   const ids: string[] = [];
   if (encounter.activeEntryId === null) {
-    if (viewer.role === "player") for (const t of Object.values(view.tokens)) if (t.path && answersFor(view, viewer, { tokenId: t.id })) ids.push(t.id);
+    if (viewer.role === "player") for (const t of Object.values(view.tokens)) if (t.path && ownsEntry(view, viewer.memberId, { tokenId: t.id })) ids.push(t.id);
   } else {
     const creature = encounter.entries.find((e) => e.id === encounter.activeEntryId)?.tokenId;
-    if (creature === undefined || (viewer.role !== "dm" && !answersFor(view, viewer, { tokenId: creature }))) return [];
+    if (creature === undefined || (viewer.role !== "dm" && !ownsEntry(view, viewer.memberId, { tokenId: creature }))) return [];
     ids.push(creature);
     const mount = turnMoverId(view);
     if (mount !== undefined && mount !== creature) ids.push(mount);

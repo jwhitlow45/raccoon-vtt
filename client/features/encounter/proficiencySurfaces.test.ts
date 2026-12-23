@@ -58,7 +58,7 @@ test("fl7: a save-ends card keeps its words and marks the creature's save, never
 
 test("fl7: concentration reads Constitution save proficiency, not a skill flag", () => {
   const state = fixture();
-  const card = createElement(ConcentrationCard, { prompt: { logId: "1:0", target: { characterId: "hero" }, dc: 12 }, onDone() {}, onResult() {} });
+  const card = createElement(ConcentrationCard, { prompt: { logId: "1:0", about: { characterId: "hero" }, dc: 12 }, onDone() {}, onResult() {} });
   const markup = render(state, card);
   assert.match(markup, /data-proficiency-level="prof"[^>]*>Concentration save<span/);
   assert.doesNotMatch(markup, /aria-label="Expertise"/);

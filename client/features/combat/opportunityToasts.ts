@@ -29,7 +29,7 @@ import { useTurnReach, type TurnReach } from "./opportunity.ts";
 /** What one read of the toasts takes: the jobs' notices, with which legs the server's copy holds, the room as this device holds it, and what this device's drops showed. */
 export type ToastInput = {
   reach: TurnReach;
-  view: Pick<RoomState, "tokens" | "characters" | "encounter">;
+  view: Pick<RoomState, "tokens" | "characters" | "members" | "encounter">;
   viewer: Viewer;
   previewing: boolean;
   shown: readonly ShownLeaves[];

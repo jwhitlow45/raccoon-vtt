@@ -28,8 +28,10 @@ import {
   ownCandidates,
   ownsEntry,
   parseInitiative,
+  playerOwnedEntry,
   reorderTie,
   keepsDragSlot,
+  lineTarget,
   roundHeaderForm,
   rowAc,
   turnOp,
@@ -483,10 +485,11 @@ describe("log prompts", () => {
   test("a concentration check, but not the notice that concentration ended", () => {
     assert.deepEqual(concentrationPrompt(event("1:0", { type: "concentration", characterId: "c1", dc: 12 })), {
       logId: "1:0",
-      target: { characterId: "c1" },
+      about: { characterId: "c1" },
       dc: 12,
     });
-    assert.deepEqual(concentrationPrompt(event("2:0", { type: "concentration", tokenId: "t1" })), { logId: "2:0", target: { tokenId: "t1" } });
+    assert.deepEqual(concentrationPrompt(event("2:0", { type: "concentration", tokenId: "t1" })), { logId: "2:0", about: { tokenId: "t1" } });
+    assert.deepEqual(concentrationPrompt(event("2:1", { type: "concentration", tokenId: "t1", characterId: "c1", dc: 10 })), { logId: "2:1", about: { tokenId: "t1", characterId: "c1" }, dc: 10 });
     assert.equal(concentrationPrompt(event("3:0", { type: "concentration", characterId: "c1", ended: true, spell: "Bless" })), null);
     assert.equal(concentrationPrompt(event("4:0", { type: "encounter", action: "start" })), null);
   });
@@ -495,8 +498,8 @@ describe("log prompts", () => {
     const s = room();
     s.characters.c1 = character("c1", { ownerIds: ["p1"] });
     s.tokens.gob = token("gob");
-    const pc = { logId: "1", target: { characterId: "c1" } };
-    const monster = { logId: "2", target: { tokenId: "gob" } };
+    const pc = { logId: "1", about: { characterId: "c1" } };
+    const monster = { logId: "2", about: { tokenId: "gob" } };
     assert.equal(answersPrompt(s, { memberId: "p1", role: "player" }, pc), true);
     assert.equal(answersPrompt(s, { memberId: "p2", role: "player" }, pc), false);
     assert.equal(answersPrompt(s, DM, pc), false);
@@ -504,10 +507,42 @@ describe("log prompts", () => {
     assert.equal(answersPrompt(s, { memberId: "p1", role: "player" }, monster), false);
   });
 
+  test("a creature owned by a DM, or by a member who left, is the DM's to answer for", () => {
+    const s = room();
+    s.characters.c1 = character("c1", { ownerIds: [] });
+    s.tokens.hood = token("hood", { kind: "pc", actor: { ref: "c1" }, ownerIds: ["dm1"] });
+    const prompt = { logId: "1", about: { tokenId: "hood", characterId: "c1" } };
+    assert.equal(answersPrompt(s, DM, prompt), true, "a token a DM owns");
+    s.tokens.hood.ownerIds = [];
+    s.characters.c1.ownerIds = ["gone"];
+    assert.equal(answersPrompt(s, DM, prompt), true, "a character of a member who left");
+    s.characters.c1.ownerIds = ["dm1", "p1"];
+    assert.equal(answersPrompt(s, DM, prompt), false, "a player beside the DM");
+    assert.equal(playerOwnedEntry(s, { characterId: "c1" }), true);
+    s.characters.c1.ownerIds = ["dm1"];
+    assert.equal(playerOwnedEntry(s, { characterId: "c1" }), false);
+  });
+
+  test("a line about a token and its character reads by the character where the view lacks the token", () => {
+    const s = room();
+    s.characters.c1 = character("c1", { ownerIds: ["p1"], actor: actor({ effects: [effect("concentrating")] }) });
+    s.tokens.hood = token("hood", { kind: "pc", actor: { ref: "c1" }, nameHidden: true });
+    const about = { tokenId: "hood", characterId: "c1" };
+    assert.deepEqual(lineTarget(s, about), { tokenId: "hood" });
+    const away = { ...s, tokens: {} };
+    assert.deepEqual(lineTarget(away, about), { characterId: "c1" });
+    assert.equal(answersPrompt(away, { memberId: "p1", role: "player" }, { about }), true, "its player, once the token is deleted");
+    assert.equal(answersPrompt(away, { memberId: "p2", role: "player" }, { about }), false);
+    away.characters = { c1: { ...s.characters.c1, ownerIds: [] } };
+    assert.equal(answersPrompt(away, DM, { about }), true, "the DM, on another scene");
+    assert.deepEqual(lineTarget(away, { tokenId: "hood" }), { tokenId: "hood" }, "a token the line gives no character of");
+    assert.deepEqual(lineTarget({ ...away, characters: {} }, about), { tokenId: "hood" }, "a character the view does not hold");
+  });
+
   test("expired effects become notices", () => {
     assert.deepEqual(expiryNotice(event("5:1", { type: "effect", tokenId: "t1", key: "blessed", action: "expire" })), {
       logId: "5:1",
-      target: { tokenId: "t1" },
+      about: { tokenId: "t1" },
       key: "blessed",
     });
     assert.equal(expiryNotice(event("5:2", { type: "effect", tokenId: "t1", key: "blessed", action: "add" })), null);

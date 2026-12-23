@@ -94,7 +94,7 @@ function death(state: RoomState) {
 function tracker(state: RoomState) {
   return createElement(EntryRow, { entry: state.encounter!.entries[0]!, active: true, role: "dm", mine: true, expanded: true, picking: false, selected: false, onExpand() {}, onShow() {}, onShowToken() {}, drag: null, rowRef() {} });
 }
-const concentration = () => createElement(ConcentrationCard, { prompt: { logId: "1:0", target: { characterId: "hero" }, dc: 12 }, onDone() {}, onResult() {} });
+const concentration = () => createElement(ConcentrationCard, { prompt: { logId: "1:0", about: { characterId: "hero" }, dc: 12 }, onDone() {}, onResult() {} });
 const hp = () => createElement(DeathSaves, { saves: { ok: 0, fail: 0 }, canEdit: true, target: { characterId: "hero" }, onChange() {} });
 
 for (const surface of ["player", "dm", "saveEnds", "linkedSave", "concentration", "death", "hp", "tracker"] as const) {

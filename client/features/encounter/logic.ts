@@ -1,7 +1,7 @@
 import type { Effect, Encounter, InitEntry, LogEntry, OrderReveal, RoomState, Token } from "#shared/model.ts";
-import type { ClientOp, EntryInput } from "#shared/protocol.ts";
+import type { ActorTarget, ClientOp, EntryInput } from "#shared/protocol.ts";
 import { MAX_ENTRIES_PER_OP } from "#shared/protocol.ts";
-import { rollsInitiative } from "#shared/players.ts";
+import { anyPlayer, playersToken, rollsInitiative } from "#shared/players.ts";
 import type { ProjectedActor } from "#shared/project.ts";
 import { orderShown } from "#shared/project.ts";
 import { hpLess } from "#shared/rules/hp.ts";
@@ -172,6 +172,9 @@ export function dropIndex(mids: readonly number[], from: number, y: number): num
 /** The view as tracker helpers read it. Players' views are projections, so most fields can be missing. */
 export type TrackerView = Pick<RoomState, "tokens" | "characters">;
 
+/** The view as whoever asks who answers for a creature reads it: with the roster, which tells a player from a DM. */
+export type AnswerView = TrackerView & Pick<RoomState, "members">;
+
 /**
  * Whether the viewer owns the creature behind a row, through its token or
  * its character, the same rule the server applies to End Turn
@@ -189,17 +192,16 @@ export function ownsEntry(view: TrackerView, memberId: string, entry: Pick<InitE
   return false;
 }
 
-/** Whether any player owns the creature, directly or through its character. The DM answers for the rest. */
-export function playerOwnedEntry(view: TrackerView, target: { tokenId?: string; characterId?: string }): boolean {
+/**
+ * Whether any player owns the creature, directly or through its character.
+ * The DM answers for the rest, one a DM owns included (anyPlayer).
+ */
+export function playerOwnedEntry(view: AnswerView, target: { tokenId?: string; characterId?: string }): boolean {
   if (target.tokenId !== undefined) {
     const token = view.tokens[target.tokenId];
-    if (!token) return false;
-    if ((token.ownerIds ?? []).length > 0) return true;
-    const ref = "ref" in token.actor ? token.actor.ref : undefined;
-    return ref !== undefined && (view.characters[ref]?.ownerIds ?? []).length > 0;
+    return token !== undefined && playersToken(view, token);
   }
-  if (target.characterId !== undefined) return (view.characters[target.characterId]?.ownerIds ?? []).length > 0;
-  return false;
+  return target.characterId !== undefined && anyPlayer(view, view.characters[target.characterId]?.ownerIds);
 }
 
 /** The actor behind a row as this viewer received it: owners and the DM get it whole, others a public cut. */
@@ -694,7 +696,7 @@ export function entryBatches(tokens: readonly Token[], newId: () => string): Ent
  * rule `encounter.add` applies (shared/rules/initiative.ts scoredValue), for
  * rows added before the setting was turned on.
  */
-export function scoreFills(view: TrackerView & Pick<RoomState, "members">, entries: readonly InitEntry[]): { entryId: string; value: number }[] {
+export function scoreFills(view: AnswerView, entries: readonly InitEntry[]): { entryId: string; value: number }[] {
   const out: { entryId: string; value: number }[] = [];
   for (const entry of entries) {
     if (entry.value !== null || entry.tokenId === undefined) continue;
@@ -708,9 +710,29 @@ export function scoreFills(view: TrackerView & Pick<RoomState, "members">, entri
 
 // ---------------------------------------------------------------- log events
 
+/** The creature a log line is about, as its event names it: a token, a character, or a token beside the character it plays. */
+export type LineAbout = { tokenId: string; characterId?: string } | { tokenId?: undefined; characterId: string };
+
+/**
+ * The creature a line is about as this view reaches it: by its token while
+ * the view holds it, else by the character the line names beside it, which
+ * outlives the token and reaches a DM on another scene.
+ */
+export function lineTarget(view: TrackerView, about: LineAbout): ActorTarget {
+  if (about.tokenId === undefined) return { characterId: about.characterId };
+  const { tokenId, characterId } = about;
+  return characterId !== undefined && !view.tokens[tokenId] && view.characters[characterId] ? { characterId } : { tokenId };
+}
+
+function aboutOf(data: { tokenId?: string; characterId?: string }): LineAbout | null {
+  const { tokenId, characterId } = data;
+  if (tokenId !== undefined) return { tokenId, ...(characterId !== undefined ? { characterId } : {}) };
+  return characterId !== undefined ? { characterId } : null;
+}
+
 export type ConcentrationPrompt = {
   logId: string;
-  target: { tokenId: string } | { characterId: string };
+  about: LineAbout;
   /** Missing when the viewer may not see the creature's exact HP (design 7.3). */
   dc?: number;
 };
@@ -719,24 +741,22 @@ export type ConcentrationPrompt = {
 export function concentrationPrompt(entry: LogEntry): ConcentrationPrompt | null {
   const data = entry.data;
   if (entry.kind !== "event" || data?.type !== "concentration" || data.ended) return null;
-  const target = data.tokenId !== undefined ? { tokenId: data.tokenId } : data.characterId !== undefined ? { characterId: data.characterId } : null;
-  if (!target) return null;
-  return { logId: entry.id, target, ...(data.dc !== undefined ? { dc: data.dc } : {}) };
+  const about = aboutOf(data);
+  return about ? { logId: entry.id, about, ...(data.dc !== undefined ? { dc: data.dc } : {}) } : null;
 }
 
 /** Who answers a concentration check: the creature's owner, or the DM when no player owns it. */
-export function answersPrompt(view: TrackerView, you: { memberId: string; role: "dm" | "player" }, prompt: ConcentrationPrompt): boolean {
-  if (you.role === "dm") return !playerOwnedEntry(view, prompt.target);
-  return ownsEntry(view, you.memberId, prompt.target);
+export function answersPrompt(view: AnswerView, you: { memberId: string; role: "dm" | "player" }, prompt: Pick<ConcentrationPrompt, "about">): boolean {
+  const target = lineTarget(view, prompt.about);
+  if (you.role === "dm") return !playerOwnedEntry(view, target);
+  return ownsEntry(view, you.memberId, target);
 }
 
-export type ExpiryNotice = { logId: string; target: { tokenId?: string; characterId?: string }; key: Effect["key"]; spell?: string };
+export type ExpiryNotice = { logId: string; about: LineAbout; key: Effect["key"]; spell?: string };
 
 export function expiryNotice(entry: LogEntry): ExpiryNotice | null {
   const data = entry.data;
   if (entry.kind !== "event" || data?.type !== "effect" || data.action !== "expire") return null;
-  const target: ExpiryNotice["target"] = {};
-  if (data.tokenId !== undefined) target.tokenId = data.tokenId;
-  if (data.characterId !== undefined) target.characterId = data.characterId;
-  return { logId: entry.id, target, key: data.key, ...(data.spell !== undefined ? { spell: data.spell } : {}) };
+  const about = aboutOf(data);
+  return about ? { logId: entry.id, about, key: data.key, ...(data.spell !== undefined ? { spell: data.spell } : {}) } : null;
 }

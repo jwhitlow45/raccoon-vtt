@@ -244,7 +244,7 @@ export function returned(local: { dismissed: Marks; shown: ReadonlySet<string> }
   return { dismissed: new Map([...local.dismissed].filter(([d]) => d !== id)), shown: new Set([...local.shown].filter((d) => d !== id)) };
 }
 
-function useReachReturns(reach: TurnReach, view: Pick<RoomState, "encounter" | "tokens" | "characters"> | null, you: You | null): void {
+function useReachReturns(reach: TurnReach, view: Pick<RoomState, "encounter" | "tokens" | "characters" | "members"> | null, you: You | null): void {
   const scope = useRoomScope();
   const seq = reach.fresh.seq;
   const encounter = view?.encounter;
@@ -286,7 +286,7 @@ export function blockLoad(model: Pick<TurnCardModel, "usesLoad" | "rollsFailed">
 /** The cards of the turn now for this viewer, free of React for its tests. */
 export function combatAlerts(input: {
   labels: Labels;
-  view: Pick<RoomState, "tokens" | "characters" | "encounter" | "meta" | "log">;
+  view: Pick<RoomState, "tokens" | "characters" | "members" | "encounter" | "meta" | "log">;
   you: You;
   participants: readonly Participant[];
   uses: readonly (readonly LimitedUse[] | null)[];

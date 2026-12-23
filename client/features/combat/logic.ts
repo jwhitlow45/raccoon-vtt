@@ -5,7 +5,7 @@ import type { ActorTarget, ClientOp } from "#shared/protocol.ts";
 import { actsOnCharacterTurn } from "#shared/reducer/companions.ts";
 import { damageTypeName, type DamageType } from "#shared/rules/damage.ts";
 import { marksTime } from "../attach/tags.ts";
-import { entryName, ownsEntry, playerOwnedEntry } from "../encounter/logic.ts";
+import { entryName, ownsEntry, playerOwnedEntry, type AnswerView } from "../encounter/logic.ts";
 import { rechargeRange } from "../encounter/saveCards.ts";
 import type { ModuleId } from "../modules/registry.ts";
 import type { Labels } from "../../lib/labels.ts";
@@ -201,7 +201,7 @@ export function turnParticipants(view: View, labels: Labels): Participant[] {
  * Whether this viewer answers for a creature's prompts and turn card
  * (4.1): its players for a creature a player plays, the DM for any other.
  */
-export function answersFor(view: Pick<RoomState, "tokens" | "characters">, you: { role: "dm" | "player"; memberId: string }, target: ActorTarget): boolean {
+export function answersFor(view: AnswerView, you: { role: "dm" | "player"; memberId: string }, target: ActorTarget): boolean {
   if (you.role === "dm") return !playerOwnedEntry(view, target);
   return ownsEntry(view, you.memberId, target);
 }
