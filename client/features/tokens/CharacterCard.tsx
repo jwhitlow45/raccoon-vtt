@@ -1,7 +1,7 @@
 import { useId, useMemo, useState, type ReactNode } from "react";
 import { SIZE_CELLS, type Character, type CreatureSize, type Member, type RoomState } from "#shared/model.ts";
 import { playsAlone } from "#shared/permissions.ts";
-import type { ActorPatch, CharacterPatch, TokenInput } from "#shared/protocol.ts";
+import type { ActorPatch, CharacterPatch } from "#shared/protocol.ts";
 import { Button } from "../../components/Button.tsx";
 import { Checkbox } from "../../components/Checkbox.tsx";
 import { FieldRow, Select } from "../../components/Field.tsx";
@@ -11,8 +11,7 @@ import { Switch } from "../../components/Switch.tsx";
 import { DotLabel } from "../../components/Row.tsx";
 import { theme } from "../../lib/theme.ts";
 import { initials } from "../../lib/tokenView.ts";
-import { useRoomScope, type RoomScope } from "../../state/scope.ts";
-import type { RoomUi } from "../../state/store.ts";
+import { useRoomScope } from "../../state/scope.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
 import { UsesSection } from "../combat/UsesSection.tsx";
 import { usePreview } from "../dm/previewContext.ts";
@@ -21,7 +20,6 @@ import { ReactionSection, reactionFor } from "../encounter/ReactionSection.tsx";
 import { ImageField, type ImageRef } from "../images/ImageField.tsx";
 import { useModule } from "../modules/Gate.tsx";
 import { PartyHelp } from "../party/PartyHelp.tsx";
-import { placeOnGround } from "../movement/ground.ts";
 import { BlockHeaderHost } from "../dice/BlockHeader.tsx";
 import { useBlockRoller } from "../monsters/AbilityGrid.tsx";
 import { PcStatBlock } from "../pcstats/PcStatBlock.tsx";
@@ -36,10 +34,10 @@ import { HpSection } from "./HpSection.tsx";
 import { characterPageDraws, offersParty } from "./panelDraws.ts";
 import { usePanelFolds, type FoldKey } from "./panelFolds.ts";
 import { cardCombat, combatSummary, headerActions, playersPlace, reactionSpent, type CardCombatId, type CardPartId } from "./panelOrder.ts";
-import { clearMiddle, howStarted } from "../placing/start.ts";
+import { howStarted } from "../placing/start.ts";
 import { startPlacing } from "./placement.ts";
-import { NO_ROOM, onSceneFloors, placementScene, playerToken } from "./playerCharacters.ts";
-import { noRoomFor } from "./spots.ts";
+import { placeMine } from "./placeMine.ts";
+import { onSceneFloors, placementScene } from "./playerCharacters.ts";
 import { QuickBand, useBandWaits } from "./QuickBand.tsx";
 import { QuickNumbers } from "./QuickNumbers.tsx";
 import { RestSection } from "./RestSection.tsx";
@@ -50,6 +48,8 @@ import { CardNotesField, SheetUrlField, StatsFields } from "./StatsSection.tsx";
 import { ConfirmButton, NumberField, TextField } from "./ui.tsx";
 import { isAssetImage } from "#shared/imageRef.ts";
 import type { PanelClose } from "../panels.ts";
+
+export { myToken } from "./placeMine.ts";
 
 export const SIZE_OPTIONS: { value: CreatureSize; label: string }[] = [
   { value: "tiny", label: "Tiny" },
@@ -366,16 +366,6 @@ function PlaceToken(props: { character: Character; close: PanelClose }) {
   );
 }
 
-/** The token a player puts down for a character of theirs, in the middle of the map they are looking at, or null with nothing to place. No room there is said here, for each way to ask. */
-export function myToken(scope: RoomScope, ui: Pick<RoomUi, "notify">, input: Omit<Parameters<typeof playerToken>[0], "center"> & { view: Pick<RoomState, "buildChunks"> }): TokenInput | null {
-  const token = playerToken({ ...input, center: clearMiddle(scope, input.scene.bounds) });
-  if (token === NO_ROOM) {
-    ui.notify(noRoomFor(input.character.name));
-    return null;
-  }
-  return token && placeOnGround(input.view.buildChunks, token);
-}
-
 /**
  * "Place my token" for a player's own character, in the header's actions
  * row, when the room lets players place them (panelOrder.ts playersPlace).
@@ -397,10 +387,7 @@ function PlaceMine(props: { character: Character; close(): void }) {
     <Button
       size="sm"
       onClick={() => {
-        const token = myToken(scope, ui, { view, scene, character, memberId: you.memberId, id: actions.newId() });
-        if (!token || actions.dispatch({ t: "token.create", token }) === null) return;
-        ui.select(token.id, { opens: true });
-        props.close();
+        if (placeMine(scope, actions, ui, { view, you, shownId, character })) props.close();
       }}
     >
       Place my token

@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 import { shallow } from "zustand/shallow";
 import { DM, P1, character } from "#shared/testutil.ts";
 import { RoomScope } from "../../state/scope.ts";
-import { closeSetupSheet, createCharacterPageStore, formFields, openSetupSheet, setupSheetCharacter, setupSheetShown, setupSheetSlot, openCharacterPage, openForm, pageBackTo, patchForm, shownPage, staleList } from "./characterPage.ts";
+import { characterPageSlot, closeSetupSheet, createCharacterPageStore, formFields, openSetupSheet, setupSheetCharacter, setupSheetShown, setupSheetSlot, openCharacterPage, openForm, openNewCharacter, pageBackTo, patchForm, shownPage, staleList } from "./characterPage.ts";
 
 const BREE = { id: "bree" };
 const CYRA = { id: "cyra" };
@@ -155,5 +155,50 @@ describe("the setup sheet open on the page", () => {
     assert.deepEqual(reads({ hitDice: false }), [true, true]);
     assert.deepEqual(reads({ spellSlots: false, hitDice: false }), [false, true]);
     assert.deepEqual(reads({ classResources: false }), [true, false]);
+  });
+});
+
+describe("New character opened from outside the panel (openNewCharacter)", () => {
+  function page() {
+    const scope = new RoomScope();
+    const opened: string[] = [];
+    return { scope, store: scope.get(characterPageSlot), opened, press: () => openNewCharacter(scope, { openPanel: (id) => void opened.push(id) }) };
+  }
+
+  test("opens the panel at a new form, over no form and over the stat blocks page", () => {
+    const { store, opened, press } = page();
+    press();
+    assert.equal(store.getState().form?.kind, "new");
+    assert.deepEqual(opened, ["characters"]);
+    openForm(store, { kind: "blocks", characterId: "bree" });
+    press();
+    assert.equal(store.getState().form?.kind, "new");
+  });
+
+  test("a New character left open keeps its instance and what was typed, and only the panel opens", () => {
+    const { store, opened, press } = page();
+    press();
+    const first = store.getState().form!;
+    patchForm(store, first.id, (f) => ({ ...f, kept: { typed: { name: "Thistle" }, start: "{}" } }));
+    const typed = store.getState().form;
+    press();
+    assert.equal(store.getState().form, typed);
+    assert.deepEqual(opened, ["characters", "characters"]);
+    assert.equal(store.getState().opened, 0, "it is not an open of a character's page, which the form would leave for");
+  });
+
+  test("a companion form gives way, typed in or with its Add on its way, whose answer then touches nothing", () => {
+    for (const held of [{ kept: { typed: { name: "Fang" }, start: "{}" } }, { sending: true as const }]) {
+      const { store, press } = page();
+      openForm(store, { kind: "companion", characterId: "bree" });
+      const companion = store.getState().form!;
+      patchForm(store, companion.id, (f) => (f.kind === "companion" ? { ...f, ...held } : f));
+      press();
+      const form = store.getState().form!;
+      assert.equal(form.kind, "new");
+      assert.equal(form.kind === "new" && form.kept, undefined, "nothing of the companion's draft is in it");
+      patchForm(store, companion.id, () => null);
+      assert.equal(store.getState().form, form, "the late answer left New character alone");
+    }
   });
 });

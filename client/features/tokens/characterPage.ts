@@ -6,6 +6,7 @@ import type { Character } from "#shared/model.ts";
 import type { HandBack } from "../../lib/handBack.ts";
 import { openerNow } from "../../lib/opener.ts";
 import { scopeSlot, useScoped, type RoomScope } from "../../state/scope.ts";
+import type { RoomUi } from "../../state/store.ts";
 import type { SheetMode } from "../resources/ResourceSheet.tsx";
 import { editsPcStats } from "./access.ts";
 
@@ -57,6 +58,20 @@ type KeptDraft = { typed: unknown; start: string };
 /** Opens a form or the stat blocks page in the panel's place, as a new instance. */
 export function openForm(store: StoreApi<CharacterPageState>, form: { kind: "new" } | { kind: "companion" | "blocks"; characterId: string }): void {
   store.setState((s) => ({ form: { ...form, id: uuidv7(), opened: s.opened } }));
+}
+
+/**
+ * Opens the Characters panel at New character from outside it, as a new
+ * player's **Make your character** does (features/nextStep). A New character
+ * already open keeps its instance and what was typed in it, so a second
+ * press never loses a draft. Any other form gives way unasked: the button
+ * stands only while the player owns no character, so an Add a companion
+ * still open is for a character they lost, whose Add the server refuses.
+ */
+export function openNewCharacter(scope: RoomScope, ui: Pick<RoomUi, "openPanel">): void {
+  const store = scope.get(characterPageSlot);
+  if (store.getState().form?.kind !== "new") openForm(store, { kind: "new" });
+  ui.openPanel("characters");
 }
 
 /** Changes the form instance `id` alone, to null to close it: an instance closed or replaced meanwhile is left as it is. */
