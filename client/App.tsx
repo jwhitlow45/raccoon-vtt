@@ -5,7 +5,7 @@ import { LoadBoundary, LoadFailureNotice } from "./components/LoadBoundary.tsx";
 import { Loading } from "./components/Loading.tsx";
 import { StatusBand } from "./components/StatusBand.tsx";
 import { DisplayHold } from "./features/display/DisplayHold.tsx";
-import { mentionsClaim, parseFragment, type FragmentSecret } from "./lib/links.ts";
+import { heldClaim, mentionsClaim, parseFragment, type ClaimTarget } from "./lib/links.ts";
 import { navigate, useLocation } from "./lib/navigation.ts";
 import { linkState, subscribeLinkState } from "./lib/playerLink.ts";
 import { retryableLazy } from "./lib/retryableLazy.ts";
@@ -29,14 +29,12 @@ const DmGuide = retryableLazy(() => import("./pages/DmGuide.tsx"));
 // The Docs page is a short list, but it sits beside the guide it links to.
 const Docs = retryableLazy(() => import("./pages/Docs.tsx"));
 
-type ClaimTarget = { roomId: string; fragment: FragmentSecret };
-
 /**
  * The router (design section 14.1): `/` is Home, `/r/:roomId` is the join
  * page or the room. A `#dm=` or `#invite=` fragment on a room path is a
  * claim. The claim is kept in state rather than read from the URL on every
  * render, because the claim removes the secret from the URL while its page
- * is still showing.
+ * is still showing. It is held only while its room is the page (heldClaim).
  *
  * A player link's `#pw=` is gone from the URL before this renders
  * (main.tsx), and waits in lib/playerLink.ts for the room's page. Each new
@@ -59,18 +57,16 @@ function Routes() {
   const { pathname, hash } = useLocation();
   const link = useSyncExternalStore(subscribeLinkState, linkState);
   const route = parseRoute(pathname, { dev: import.meta.env.DEV });
-  const fragment = route.name === "room" && route.roomId ? parseFragment(hash) : null;
-  const [claim, setClaim] = useState<ClaimTarget | null>(null);
-  if (fragment && route.name === "room" && route.roomId && claim?.fragment.secret !== fragment.secret) {
-    setClaim({ roomId: route.roomId, fragment });
-  }
+  const [held, setClaim] = useState<ClaimTarget | null>(null);
+  const claim = heldClaim(held, route.name === "room" ? route.roomId : null, parseFragment(hash));
+  if (claim !== held) setClaim(claim);
 
   switch (route.name) {
     case "home":
       return <Home />;
     case "room":
       if (!route.roomId) return <NotFound message="That room ID does not look right. Room IDs look like K7QH-2MXA." />;
-      if (claim && claim.roomId === route.roomId) {
+      if (claim) {
         return (
           <Claim key={claim.fragment.secret} roomId={claim.roomId} fragment={claim.fragment} onDone={() => setClaim(null)} />
         );

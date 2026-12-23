@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { mentionsClaim, parseClaimInput, parseFragment } from "./links.ts";
+import { heldClaim, mentionsClaim, parseClaimInput, parseFragment } from "./links.ts";
 import { readJoinInput } from "./playerLink.ts";
 import { formatRoomId, parseRoomId, parseRoomInput, roomPath } from "./roomId.ts";
 import { parseRoute } from "./router.ts";
@@ -169,5 +169,32 @@ describe("DM sign-in", () => {
     assert.equal(parseClaimInput(""), null);
     assert.equal(parseClaimInput("hello"), null);
     assert.equal(parseClaimInput("https://vtt.example.com/r/K7QH2MXA"), null);
+  });
+});
+
+describe("the claim a page holds", () => {
+  const dm = { kind: "dm", secret: KEY } as const;
+  const invite = { kind: "invite", secret: KEY.toLowerCase() } as const;
+  const held = { roomId: "K7QH2MXA", fragment: dm };
+
+  test("stays while its room shows, once its secret is out of the address too", () => {
+    assert.deepEqual(heldClaim(null, "K7QH2MXA", dm), held);
+    assert.equal(heldClaim(held, "K7QH2MXA", dm), held, "the same link is the same claim, so nothing starts over");
+    assert.equal(heldClaim(held, "K7QH2MXA", null), held);
+  });
+
+  test("goes with any other page, so the room opens without it afterwards", () => {
+    assert.equal(heldClaim(held, null, null), null);
+    assert.equal(heldClaim(held, "ABCD2345", null), null);
+    assert.equal(heldClaim(null, "K7QH2MXA", null), null);
+  });
+
+  test("a new link takes its place, for its own room or another", () => {
+    assert.deepEqual(heldClaim(held, "K7QH2MXA", invite), { roomId: "K7QH2MXA", fragment: invite });
+    assert.deepEqual(heldClaim(held, "ABCD2345", dm), { roomId: "ABCD2345", fragment: dm });
+  });
+
+  test("a fragment on a page that is no room is not a claim", () => {
+    assert.equal(heldClaim(null, null, dm), null);
   });
 });

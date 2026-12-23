@@ -43,6 +43,24 @@ export function parseFragment(hash: string): FragmentSecret | null {
   return null;
 }
 
+/** A DM link or an invite opened here, which its room's claim page holds. */
+export type ClaimTarget = { roomId: string; fragment: FragmentSecret };
+
+/**
+ * The claim to hold at an address: `roomId` is the room it shows, null for
+ * any page that is not a room. A new link takes the place of the one held.
+ * The one held stays while its room shows, since the claim page takes the
+ * secret out of the address and is still open. It goes with any other page,
+ * so after Back the room opens as it would without the link, and the secret
+ * is not sent again. Forward still works: that address has its own fragment.
+ */
+export function heldClaim(held: ClaimTarget | null, roomId: string | null, fragment: FragmentSecret | null): ClaimTarget | null {
+  if (roomId === null) return null;
+  const same = held?.roomId === roomId;
+  if (fragment && !(same && held.fragment.secret === fragment.secret)) return { roomId, fragment };
+  return same ? held : null;
+}
+
 /**
  * What a DM pastes: a full link (from any origin, since only its path and
  * fragment matter), a path with a fragment, or a bare invite token. A link
