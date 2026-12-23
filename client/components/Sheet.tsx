@@ -7,7 +7,8 @@ import { pictureCopy, UNDER_DIM, UNDER_DIM_ATTR, useBackSwipe, usePagePictures, 
 import { useSheetDialog } from "../lib/modalDialog.ts";
 import { DraftScope, useDraftRegistry, useSheetSwipe } from "../lib/sheetSwipe.ts";
 import { statusBand, theme } from "../lib/theme.ts";
-import { headerStacks, SHEET_MAX_WIDTH, sheetFoot, sheetKeyboard, sheetMaxHeight, sheetTop } from "./sheetCap.ts";
+import { askFitsExpand, headerStacks, SHEET_MAX_WIDTH, sheetFoot, sheetKeyboard, sheetRestHeight, sheetTop } from "./sheetCap.ts";
+import { useSheetArrows } from "./SheetGrabber.tsx";
 import { SheetHeader, type HeaderBack } from "./SheetHeader.tsx";
 
 /** Where a sheet stands (docs/design/design-v1-layout-hierarchy.md 4.2): at a phone's foot, on the right of one held sideways, or over the whole screen where that is too short. */
@@ -31,6 +32,10 @@ export type SheetMode = "bottom" | "side" | "full";
  * ("Back to Menu") instead of doing `onBack`. The sheet keeps its own name,
  * the panel's, for its region and its close button. Focus follows: to the
  * title on entry, back to the opener on Back (useSubpageFocus).
+ *
+ * At the foot every panel rests at one height, whatever it holds
+ * (sheetCap.ts sheetRest), so its Close never moves as panels change or as
+ * content loads, comes and goes.
  *
  * `reserveTop` keeps that many pixels free above a bottom sheet for what
  * docks on its edge (docs/design/design-v1-visual.md 3.2.1), in place of the
@@ -62,13 +67,14 @@ export type SheetMode = "bottom" | "side" | "full";
  * `behind` from the panel's first page (the list of panels), else the
  * picture of the page a page inside the panel was opened from.
  *
- * Swiped up from its header, or by the Expand sheet button that Tab
- * reaches in its header, it fills the screen (`expanded`, 4.7): the very
- * short mode's shape, modal, with the upright sheet's rounded top corners,
- * its header still the upright sheet's, with no Hide. A short swipe down
- * brings it back to its normal height. While a drag holds it above its
- * normal top it takes that shape beside the map, drawn over the bars and
- * clipped at the toolbar, so the drag lays out once.
+ * Swiped up from its header, or by the Expand sheet button before Close
+ * (the up arrow beside the grabber, with a mouse), it fills the screen
+ * (`expanded`, 4.7): the very short mode's shape, modal, with the upright
+ * sheet's rounded top corners, its header still the upright sheet's, with
+ * no Hide. A short swipe down, or the button again, brings it back to its
+ * normal height. While a drag holds it above its normal top it takes that
+ * shape beside the map, drawn over the bars and clipped at the toolbar, so
+ * the drag lays out once.
  *
  * While the on-screen keyboard is open (lib/keyboardInset.ts) it rides on
  * the keyboard in every mode: at the foot its bottom edge stands at the
@@ -120,8 +126,8 @@ export function Sheet(props: {
   expanded?: boolean;
   /** Fills the screen or brings the sheet back to its normal height, by a swipe or the Expand sheet button. Without it the sheet never fills the screen. */
   onExpand?(on: boolean): void;
-  /** The sheet's height cap at the foot for the layout now, in layout px (sheetCap.ts), which a long swipe from full screen measures by after a change of layout. */
-  cap?: number;
+  /** Its resting height at the foot for the layout now, in layout px (sheetCap.ts sheetRest), which a long swipe from full screen measures by after a change of layout. */
+  rest?: number;
   /** Whether it took the visible area's whole height to show the field typed in, which leaves the dock no edge to ride. */
   onTall?(tall: boolean): void;
   /** What Back leads to from the panel's first page, drawn dimmed under the body while a swipe right moves it: the list of panels. Never reached by a press, a key or a screen reader. */
@@ -158,7 +164,7 @@ export function Sheet(props: {
   const item = `${props.title}\n${subpage ? subpageKey(subpage) : ""}`;
   const filled = mode === "bottom" && props.expanded === true;
   const { onExpand } = props;
-  const full = onExpand ? { on: filled, set: onExpand, cap: props.cap ?? 0 } : undefined;
+  const full = onExpand ? { on: filled, set: onExpand, cap: props.rest ?? 0 } : undefined;
   const swipe = useSheetSwipe(dialogRef, { enabled: mode === "bottom" && shown, onClose: props.onClose, scroller: bodyRef, riders: props.riders, item, clip: "foot", drafts, full });
   // A drag above the normal top, and a step down from full screen, keep the whole screen's box beside the map until they come to rest.
   // Filled with focus outside it, as after a turn strip's tap, it lands on its title rather than its first control (sheetFocusAfter).
@@ -183,7 +189,11 @@ export function Sheet(props: {
   const picture = usePagePictures(bodyRef, subpage ? subpageKey(subpage) : null);
   useBackSwipe(dialogRef, { enabled: shown && back !== null, onBack: () => back?.onBack(), page: pageRef, item, drafts, onUnder: setUnder });
   const actionCount = props.actions ? (props.actionCount ?? 0) : 0;
-  const stacked = headerStacks({ width: props.headerWidth, buttons: (back ? 1 : 0) + (onHide ? 1 : 0) + 1 + actionCount, actions: actionCount > 0 });
+  // With a mouse the up arrow beside the grabber stands for it. While someone types, filling has no use and its room is the title's and the dock's buttons'.
+  const arrows = useSheetArrows(swipe.controls);
+  const canExpand = mode === "bottom" && onExpand !== undefined && !arrows && view === null;
+  const stacked = headerStacks({ width: props.headerWidth, buttons: (back ? 1 : 0) + (onHide ? 1 : 0) + (canExpand ? 1 : 0) + 1 + actionCount, actions: actionCount > 0 });
+  const expandShown = canExpand && (!back?.armed || askFitsExpand(props.headerWidth));
   const insetTop = sheetTop(inset.top, keyboard);
   const insetBottom = sheetFoot(inset.bottom, keyboard);
   const wholeScreen: CSSProperties = {
@@ -217,9 +227,9 @@ export function Sheet(props: {
           right: 0,
           bottom: insetBottom,
           width: "auto",
-          height: "auto",
+          height: sheetRestHeight(inset, props.reserveTop, keyboard),
           ...bottomWidth,
-          maxHeight: sheetMaxHeight(inset, props.reserveTop, keyboard),
+          maxHeight: "none",
           borderRadius: `${theme.radius.lg}px ${theme.radius.lg}px 0 0`,
           padding: `0 ${theme.safe.right} 0 ${theme.safe.left}`,
           zIndex: theme.z.sheet,
@@ -288,7 +298,7 @@ export function Sheet(props: {
           titleRef={titleRef}
           titleId={titleId}
           grab={mode === "bottom"}
-          fullScreen={mode === "bottom" && onExpand ? { pressed: filled, onPress: () => swipe.expand(!filled) } : undefined}
+          expand={expandShown ? { pressed: filled, onPress: () => swipe.expand(!filled) } : undefined}
           controls={swipe.controls}
         />
         {props.notices}
@@ -379,6 +389,10 @@ export function paneBodyPadding(top: number, x: number, bottom: number): CSSProp
  * as its own padding under `pad`, so its fill reaches the edge. Outside a
  * pane the padding reads as 0 and it sticks at the foot as before.
  *
+ * In a flex column at least as tall as its pane (the Log's and a group
+ * save's root) its top margin takes the room short content leaves, so it
+ * stands at the pane's foot there too.
+ *
  * Shadows of its fill cover the pane's side padding beside it, taking no
  * room and leaving its own edges where every other fill's are, so a
  * proficiency frame drawn 1 px past a line's first word never shows there
@@ -386,5 +400,5 @@ export function paneBodyPadding(top: number, x: number, bottom: number): CSSProp
  */
 export function stickyPaneFoot(pad: number, fill: string): CSSProperties {
   const bottom = "var(--pane-pad-bottom, 0px)";
-  return { position: "sticky", bottom: `calc(-1 * ${bottom})`, marginBottom: `calc(-1 * ${bottom})`, paddingBottom: `calc(${pad}px + ${bottom})`, background: fill, boxShadow: theme.shadow.paneSides(fill) };
+  return { position: "sticky", bottom: `calc(-1 * ${bottom})`, marginTop: "auto", marginBottom: `calc(-1 * ${bottom})`, paddingBottom: `calc(${pad}px + ${bottom})`, background: fill, boxShadow: theme.shadow.paneSides(fill) };
 }

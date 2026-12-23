@@ -15,7 +15,7 @@ const { HideButton, PaneHeader, SheetHeader } = await import("./SheetHeader.tsx"
 const { Icon } = await import("./Icon.tsx");
 
 const svg = (markup: string) => /<svg[\s\S]*?<\/svg>/.exec(markup)?.[0] ?? "";
-const icon = (name: "collapsePanel" | "chevronRight" | "back") => renderToStaticMarkup(createElement(Icon, { name }));
+const icon = (name: "collapsePanel" | "chevronRight" | "chevronUp" | "chevronDown" | "back") => renderToStaticMarkup(createElement(Icon, { name }));
 
 describe("Hide's icon", () => {
   test("is the framed panel, neither a scroll arrow nor Back's mirror", () => {
@@ -29,6 +29,39 @@ describe("Hide's icon", () => {
     const markup = renderToStaticMarkup(createElement(SheetHeader, { title: "Initiative", onClose() {}, onHide() {}, hideLabel: "Hide Initiative" }));
     const button = /<button[^>]*aria-label="Hide Initiative"[^>]*>[\s\S]*?<\/button>/.exec(markup)?.[0] ?? "";
     assert.equal(svg(button), icon("collapsePanel"));
+  });
+});
+
+/*
+ * Expand sheet stands before Close on a touch screen, where no arrow beside
+ * the grabber stands for it (docs/design/design-v1-sheet-swipe.md 4.7).
+ */
+describe("Expand sheet", () => {
+  const back = { label: "All panels", onBack() {} };
+  const header = (more: Record<string, unknown> = {}) => renderToStaticMarkup(createElement(SheetHeader, { title: "Log", onClose() {}, back, grab: true, expand: { pressed: false, onPress() {} }, ...more }));
+  /** The header's buttons in order, each by its name, with its own tag and icon. */
+  const buttons = (markup: string) => [...markup.matchAll(/<button[^>]*>[\s\S]*?<\/button>/g)].map((m) => ({ name: /aria-label="([^"]*)"/.exec(m[0])?.[1] ?? "", tag: /^<button[^>]*>/.exec(m[0])![0], svg: svg(m[0]) }));
+
+  test("is a 44 px button before Close, a chevron up at rest, and a chevron down and pressed while the sheet fills the screen", () => {
+    const rest = buttons(header());
+    assert.deepEqual(rest.map((b) => b.name), ["All panels", "Expand sheet", "Close Log"]);
+    assert.equal(rest[1]!.svg, icon("chevronUp"));
+    assert.match(rest[1]!.tag, /aria-pressed="false"/);
+    assert.match(rest[1]!.tag, /min-width:44px;min-height:44px/);
+    const full = buttons(header({ expand: { pressed: true, onPress() {} } }));
+    assert.equal(full[1]!.svg, icon("chevronDown"));
+    assert.match(full[1]!.tag, /aria-pressed="true"/);
+    assert.equal(full[1]!.name, "Expand sheet", "its name stays, since aria-pressed says the rest");
+  });
+
+  test("while Back asks its question it and Close stay together at the right: the first of the two takes the room", () => {
+    const asking = { ...back, armed: "Discard changes?" };
+    const push = (b: { tag: string }) => /margin-left:auto/.test(b.tag);
+    assert.deepEqual(buttons(header({ back: asking })).map((b) => [b.name, push(b)]), [["Discard changes?", false], ["Expand sheet", true], ["Close Log", false]]);
+    assert.deepEqual(buttons(header({ back: asking, expand: undefined })).map((b) => [b.name, push(b)]), [["Discard changes?", false], ["Close Log", true]]);
+    assert.deepEqual(buttons(header({ back: asking, expand: undefined, onHide() {}, hideLabel: "Hide Log" })).map((b) => [b.name, push(b)]), [["Discard changes?", false], ["Hide Log", true], ["Close Log", false]]);
+    assert.deepEqual(buttons(header()).filter(push), [], "with a title between them nothing is pushed");
+    assert.deepEqual(buttons(header({ back: asking, stacked: true })).filter(push), [], "the stacked row has a spacer of its own");
   });
 });
 

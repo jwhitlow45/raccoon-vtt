@@ -1,6 +1,5 @@
-import { useId, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref } from "react";
+import { useId, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref } from "react";
 import { VISUALLY_HIDDEN } from "../lib/a11y.ts";
-import { keyboardFocus } from "../lib/inputModality.ts";
 import { GRAB_ATTR, GRAB_STYLE, type SheetControls } from "../lib/sheetSwipe.ts";
 import { theme } from "../lib/theme.ts";
 import { Icon } from "./Icon.tsx";
@@ -98,9 +97,15 @@ export function SheetHeader(props: {
   detailId?: string;
   /** The header is the grab area of a sheet that swipes (lib/sheetSwipe.ts): a drag on it always moves the sheet. */
   grab?: boolean;
-  /** "Expand sheet", for a sheet that fills the screen when swiped up (docs/design/design-v1-sheet-swipe.md 4.7): first in the header, hidden until it has focus. */
-  fullScreen?: { pressed: boolean; onPress(): void };
-  /** The swipe's controls (lib/sheetSwipe.ts useSheetSwipe), for the step arrows beside the grabber where there is a mouse. Up is then Expand sheet, so the hidden one is not drawn. */
+  /**
+   * "Expand sheet", for a sheet that fills the screen when swiped up
+   * (docs/design/design-v1-sheet-swipe.md 4.7): a chevron before the close,
+   * up at rest, down and pressed while the sheet fills the screen. Its name
+   * is the sheet's own, so a screen reader never hears it as the room's
+   * Full screen, which fills the screen with the whole page.
+   */
+  expand?: { pressed: boolean; onPress(): void };
+  /** The swipe's controls (lib/sheetSwipe.ts useSheetSwipe), for the step arrows beside the grabber where there is a mouse. Up is then Expand sheet, so the button before the close is not drawn. */
   controls?: SheetControls | null;
   /**
    * A header row of the side panel (docs/design/design-v1-side-headers.md): one
@@ -120,11 +125,15 @@ export function SheetHeader(props: {
   const actions = asking ? null : props.actions;
   const closeLabel = props.closeLabel ?? (typeof props.title === "string" ? `Close ${props.title}` : "Close");
   const backButton = back ? <BackButton back={back} ref={props.backRef} /> : null;
+  const expand = arrows ? undefined : props.expand;
+  // With no title between them, the first of the buttons after Back takes the room, so they stay together at the right.
+  const push: CSSProperties | undefined = asking && !props.stacked ? { marginLeft: "auto" } : undefined;
   const trailing = (
     <>
       {actions}
-      {props.onHide ? <HideButton label={props.hideLabel ?? "Hide"} onClick={props.onHide} style={asking && !props.stacked ? { marginLeft: "auto" } : undefined} /> : null}
-      {props.onClose ? <IconButton ref={props.closeRef} icon="close" label={closeLabel} onClick={props.onClose} style={asking && !props.onHide && !props.stacked ? { marginLeft: "auto" } : undefined} /> : null}
+      {props.onHide ? <HideButton label={props.hideLabel ?? "Hide"} onClick={props.onHide} style={push} /> : null}
+      {expand ? <IconButton icon={expand.pressed ? "chevronDown" : "chevronUp"} label="Expand sheet" pressed={expand.pressed} onClick={expand.onPress} style={props.onHide ? undefined : push} /> : null}
+      {props.onClose ? <IconButton ref={props.closeRef} icon="close" label={closeLabel} onClick={props.onClose} style={props.onHide || expand ? undefined : push} /> : null}
     </>
   );
   const heading = (stacked: boolean) => (
@@ -148,20 +157,12 @@ export function SheetHeader(props: {
   const divider = props.divider ? `${theme.line.border}px solid ${theme.color.border}` : undefined;
   // A grab area's grabber wants more room above the buttons than a row or a stacked header keeps, so it grows its top padding by the difference, which the chosen design sets (SheetGrabber).
   const lift = props.grab ? room - ROW_TOP_SPACE : 0;
-  // Over the title's first 44 px, which it covers while it shows: on the title's line, after Back in one row.
-  const fullScreen = props.fullScreen && !arrows ? (
-    <FullScreenButton
-      {...props.fullScreen}
-      at={props.stacked ? { left: padding, top: lift + STACKED_PAD + theme.touch + (STACKED_TITLE_LINE - theme.touch) / 2 } : { left: padding + (back ? theme.touch + theme.space(1) : 0), top: lift + ROW_TOP_SPACE }}
-    />
-  ) : null;
   const grabber = props.grab ? <SheetGrabber controls={controls} /> : null;
-  const lead = fullScreen || grabber ? { position: "relative" as const } : null;
+  const lead = grabber ? { position: "relative" as const } : null;
   if (props.stacked) {
     return (
       <header {...grab.attrs} style={{ flex: "none", display: "flex", flexDirection: "column", minWidth: 0, padding: `${STACKED_PAD + lift}px ${padding}px ${STACKED_PAD}px`, borderBottom: divider, ...grab.style, ...lead }}>
         {grabber}
-        {fullScreen}
         <div style={{ display: "flex", alignItems: "center", gap: theme.space(1), minWidth: 0, height: theme.touch }}>
           {backButton}
           <span style={{ flex: 1 }} />
@@ -173,7 +174,6 @@ export function SheetHeader(props: {
   }
   const row = (
     <>
-      {fullScreen}
       {backButton}
       {heading(false)}
       {trailing}
@@ -199,23 +199,6 @@ export function SheetHeader(props: {
       {row}
     </header>
   );
-}
-
-/**
- * Full screen without the gesture (4.7): visually hidden until it has
- * keyboard focus, then drawn over the start of the title, so nothing moves
- * and the header's stacking rule never counts it. A screen reader meets it
- * in the header's reading order, and Tab reaches it. Pressed while the
- * sheet fills the screen. Focus a script or the browser gives it, such as
- * a dialog's own pick of its first control, draws nothing, or it would
- * cover the title with no keyboard in sight. Its name is the sheet's own,
- * "Expand sheet", so a screen reader never hears it as the room's Full
- * screen, which fills the screen with the whole page.
- */
-function FullScreenButton(props: { pressed: boolean; onPress(): void; at: { left: number; top: number } }) {
-  const [shown, setShown] = useState(false);
-  const place: CSSProperties = shown ? { position: "absolute", left: props.at.left, top: props.at.top, zIndex: 1, ...(props.pressed ? null : { background: theme.color.surface }) } : { ...VISUALLY_HIDDEN, minWidth: 0, minHeight: 0, border: "none" };
-  return <IconButton icon="expand" label="Expand sheet" pressed={props.pressed} onClick={props.onPress} onFocus={(e) => setShown(keyboardFocus(e.currentTarget))} onBlur={() => setShown(false)} style={place} />;
 }
 
 /** A grab area's mark and style, or nothing. */

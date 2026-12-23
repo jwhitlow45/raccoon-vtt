@@ -886,10 +886,9 @@ function fieldValue(node: FieldNode): string {
  * The normal stand of a sheet that fills the screen, in screen px (4.7):
  * its height when it last stood normal, held at the expand, and its foot
  * where it stood then. After a change of layout size since (a rotation, a
- * resize, an interface size) the height is the sheet's cap for the layout
- * now, since the content's own height there is not known until it stands
- * normal again. `up`, the normal top's distance from the screen's top,
- * comes from the same height.
+ * resize, an interface size) the height is the one a sheet rests at for the
+ * layout now (components/sheetCap.ts sheetRest). `up`, the normal top's
+ * distance from the screen's top, comes from the same height.
  */
 export function normalFromHeld(held: Held | null, now: { scale: number; screen: number; cap: number }): { height: number; normalTop: number; normalBottom: number; up: number } {
   const fresh = held !== null && !held.stale && held.scale === now.scale;
@@ -941,7 +940,7 @@ export type SheetSwipeOptions = {
   item: string;
   /** Where what covers its foot begins: its own foot under the toolbar, or the screen's (4.5). */
   clip: "foot" | "screen";
-  /** The panel sheet's stand and its setter, and its cap for the layout now in layout px, for a long swipe after a change of layout (4.7). */
+  /** The panel sheet's stand and its setter, and the height it rests at for the layout now in layout px, for a long swipe after a change of layout (4.7). */
   full?: { on: boolean; set(on: boolean): void; cap: number };
   drafts?: DraftRegistry | null;
   /** Its close keeps everything, as the roll card's Later does, so unsaved input never holds it. */

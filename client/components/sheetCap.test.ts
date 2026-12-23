@@ -1,19 +1,19 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { headerStacks, SHEET_BODY_MIN, SHEET_HEADER, SHEET_HEADER_STACKED, SHEET_MAX_WIDTH, SHEET_MIN_HEIGHT, sheetCap, sheetMaxHeight, sheetMode, sheetNoticesCap, sheetRoom, sheetWidth, sideSheetWidth } from "./sheetCap.ts";
+import { askFitsExpand, headerStacks, SHEET_HEADER, SHEET_HEADER_STACKED, SHEET_MAX_WIDTH, SHEET_MIN_HEIGHT, sheetCap, sheetMaxHeight, sheetMode, sheetNoticesCap, sheetRest, sheetRestHeight, sheetRoom, sheetWidth, sideSheetWidth, type SheetSpace } from "./sheetCap.ts";
 
 /** A 390 x 844 phone at 100%: the 52 px top bar and the 60 px toolbar, no safe areas. */
 const PHONE = { height: 844, safeTop: 0, safeBottom: 0, insetTop: 52, insetBottom: 60 };
 
 describe("the lasting notices' room in an upright sheet (D-261222-885)", () => {
-  test("they leave the body its least height, and one line always shows", () => {
-    // 320 x 568 in a fight: at 100% two one-line notices fit, and at 130% (437 px tall) one and most of a second.
-    for (const height of [568, 568 / 1.3, 844, 844 / 1.5]) {
-      const cap = sheetCap({ height, safeTop: 0, safeBottom: 0, insetTop: 100, insetBottom: 60 });
-      assert.ok(cap - 2 - 60 - sheetNoticesCap(cap) >= SHEET_BODY_MIN - 0.01, `the body at ${height} px`);
-      assert.ok(sheetNoticesCap(cap) >= 52);
+  test("they leave a resting sheet's body 120 px, and one line always shows", () => {
+    // 320 x 568 in a fight: at 100% two one-line notices fit, and at 130% (437 px tall) one and half of a second.
+    for (const height of [568, 568 / 1.3, 667, 667 / 1.3, 667 / 1.5, 844, 844 / 1.3, 844 / 1.5]) {
+      const rest = sheetRest({ height, safeTop: 0, safeBottom: 0, insetTop: 100, insetBottom: 60 });
+      assert.ok(rest - 2 - 60 - sheetNoticesCap(rest) >= 120 - 0.01, `the body at ${height} px`);
+      assert.ok(sheetNoticesCap(rest) >= 54);
     }
-    assert.equal(sheetNoticesCap(SHEET_MIN_HEIGHT), 52, "the smallest sheet still shows a notice and its OK");
+    assert.equal(sheetNoticesCap(SHEET_MIN_HEIGHT), 54, "the smallest sheet still shows a notice whole, with its OK");
   });
 });
 
@@ -49,6 +49,64 @@ describe("the sheet's height cap", () => {
     assert.match(css, /^max\(120px, min\(calc\(60dvh \/ var\(--rvtt-ui, 1\)\), calc\(100% - var\(--rvtt-safe-top, env\(safe-area-inset-top, 0px\)\) - env\(safe-area-inset-bottom, 0px\) - 136px\)\)\)$/);
     assert.match(sheetMaxHeight({ top: 52, bottom: 60 }, 56), / - 168px\)\)\)$/);
     assert.match(sheetMaxHeight({ top: 52, bottom: 60 }, 8), / - 136px\)\)\)$/);
+  });
+});
+
+/** A bottom sheet's CSS worked out in px for one space at 100%, as the browser does. */
+function cssPx(css: string, space: SheetSpace): number {
+  const js = css
+    .replaceAll("var(--rvtt-safe-top, env(safe-area-inset-top, 0px))", String(space.safeTop))
+    .replaceAll("env(safe-area-inset-bottom, 0px)", String(space.safeBottom))
+    .replaceAll("var(--rvtt-ui, 1)", "1")
+    .replace(/([\d.]+)dvh/g, (_, share: string) => String((Number(share) * space.height) / 100))
+    .replaceAll("100%", String(space.height))
+    .replaceAll("px", "")
+    .replaceAll("calc", "")
+    .replace(/\b(min|max)\(/g, "Math.$1(");
+  return new Function(`return ${js}`)() as number;
+}
+
+describe("the one height every panel rests at (docs/design/design-v1-sheet-swipe.md 3.1)", () => {
+  const at = (width: number, height: number, scale: number, more: Partial<SheetSpace> = {}) => Math.round(sheetRest({ ...PHONE, height: height / scale, ...more }));
+
+  test("half the screen, or 300 px where that is taller, under the cap", () => {
+    assert.equal(at(390, 844, 1), 422);
+    assert.equal(at(390, 844, 1.3), 325);
+    assert.equal(at(390, 844, 1.5), 300, "half is 281");
+    assert.equal(at(375, 667, 1), 334);
+    assert.equal(at(375, 667, 1.3), 300, "half is 257");
+    assert.equal(at(375, 667, 1.5), 267, "the cap, under 300");
+    assert.equal(at(320, 568, 1), 300, "half is 284");
+    assert.equal(at(320, 568, 1.3), 262, "the cap, under 300");
+    assert.equal(at(820, 1180, 1), 590, "an upright tablet");
+  });
+
+  test("a dock row, the turn band and the keyboard bring it down with the cap, never under 120 px", () => {
+    assert.equal(at(320, 568, 1, { insetTop: 100, reserveTop: 56 }), 300, "still room for both");
+    assert.equal(at(320, 568, 1.3, { insetTop: 100, reserveTop: 56 }), 221);
+    assert.equal(at(390, 844, 1, { keyboard: { top: 0, inset: 300 } }), 422, "on the keyboard, as tall as at rest");
+    assert.equal(at(375, 667, 1, { keyboard: { top: 0, inset: 300 } }), 667 - 52 - 24 - 300);
+    assert.equal(at(320, 568, 1.3, { insetTop: 100, reserveTop: 56, keyboard: { top: 0, inset: 200 } }), SHEET_MIN_HEIGHT);
+  });
+
+  test("over every phone and tablet, interface size, bar, dock and keyboard: never over the cap, never under 120 px, never under half where the cap allows it, and the CSS comes to the same", () => {
+    let spaces = 0;
+    for (const screen of [480, 568, 667, 740, 844, 932, 1024, 1180, 1366])
+      for (const scale of [0.85, 1, 1.15, 1.3, 1.5, 2])
+        for (const [safeTop, safeBottom] of [[0, 0], [59, 34]] as const)
+          for (const insetTop of [52, 100])
+            for (const reserveTop of [undefined, 56])
+              for (const keyboard of [null, { top: 0, inset: 216 / scale }, { top: 90 / scale, inset: 210 / scale }]) {
+                const space = { height: screen / scale, safeTop, safeBottom, insetTop, insetBottom: 60, reserveTop, keyboard };
+                const rest = sheetRest(space);
+                const say = JSON.stringify(space);
+                assert.ok(rest <= sheetCap(space), `over the cap: ${say}`);
+                assert.ok(rest >= SHEET_MIN_HEIGHT, `under 120 px: ${say}`);
+                assert.ok(rest >= Math.min(space.height / 2, sheetCap(space)) - 0.01, `under half with room for it: ${say}`);
+                assert.ok(Math.abs(cssPx(sheetRestHeight({ top: insetTop, bottom: 60 }, reserveTop, keyboard), space) - rest) < 0.01, `the CSS differs: ${say}`);
+                spaces++;
+              }
+    assert.equal(spaces, 9 * 6 * 2 * 2 * 2 * 3);
   });
 });
 
@@ -103,6 +161,26 @@ describe("a sideways sheet's header", () => {
     assert.equal(headerStacks({ width, buttons: 3, actions: false }), false);
     assert.equal(headerStacks({ width, buttons: 5, actions: true }), true, "Back, Hide, Close and the dock's two buttons");
     assert.equal(headerStacks({ width, buttons: 4, actions: true }), false, "one dock button still fits");
+  });
+});
+
+describe("an upright sheet's header with Expand sheet (docs/design/design-v1-sheet-swipe.md 4.7)", () => {
+  /** The header's width on a phone `screen` px across at an interface size: the sheet less its 1 px borders. */
+  const width = (screen: number, scale: number) => screen / scale - 2;
+
+  test("Back, Expand sheet and Close keep one row on every phone at every size it shows", () => {
+    for (const [screen, scale] of [[320, 1], [320, 1.3], [375, 1.5], [390, 1.5]] as const) assert.equal(headerStacks({ width: width(screen, scale), buttons: 3, actions: false }), false, `${screen} at ${scale}`);
+  });
+
+  test("with the dock's two buttons in it too, it stacks at 320 px at 130% and at 390 px at 150%, and not at 390 px at 100%", () => {
+    assert.equal(headerStacks({ width: width(320, 1.3), buttons: 5, actions: true }), true);
+    assert.equal(headerStacks({ width: width(390, 1.5), buttons: 5, actions: true }), true);
+    assert.equal(headerStacks({ width: width(390, 1), buttons: 5, actions: true }), false);
+  });
+
+  test("beside Back asking its question it stays where all three fit, and steps aside where Close would leave the sheet", () => {
+    for (const [screen, scale] of [[320, 1], [375, 1], [390, 1], [390, 1.3]] as const) assert.equal(askFitsExpand(width(screen, scale)), true, `${screen} at ${scale}`);
+    for (const [screen, scale] of [[320, 1.3], [375, 1.5], [390, 1.5]] as const) assert.equal(askFitsExpand(width(screen, scale)), false, `${screen} at ${scale}`);
   });
 });
 

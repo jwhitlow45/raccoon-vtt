@@ -49,7 +49,7 @@ import { BlackoutChip, ChipDialogs, chipDialogSlot, DmChip, DmClockChip, useBlac
 import { Loading } from "../components/Loading.tsx";
 import { ScrollStrip } from "../components/ScrollStrip.tsx";
 import { Sheet, paneBodyPadding, type SheetMode } from "../components/Sheet.tsx";
-import { headerStacks, SHEET_HEADER, SHEET_HEADER_STACKED, pageHeightOf, sheetCap, sheetKeyboard, sheetMode, sheetNoticesCap, sheetWidth, sideSheetWidth } from "../components/sheetCap.ts";
+import { headerStacks, SHEET_HEADER, SHEET_HEADER_STACKED, pageHeightOf, sheetKeyboard, sheetMode, sheetNoticesCap, sheetRest, sheetWidth, sideSheetWidth } from "../components/sheetCap.ts";
 import { useFollowJoins } from "../features/encounter/joinAway.ts";
 import { SHORT_LANDSCAPE_MAX, useBandStep, useTopBars, useTurnPlacement, useTurnPlaces, type TurnPlacement } from "../features/encounter/band.ts";
 import { FightWatch, InitiativeStrip, useYourTurnNotice, type StripFit, type TurnFacts } from "../features/encounter/InitiativeStrip.tsx";
@@ -1291,14 +1291,14 @@ function RoomPage() {
   }
 
   const reserveTop = docked && !dockInHeader ? DOCK_PX + DOCK_GAP : undefined;
-  // The cap the sheet takes once it stands at its normal height again, with the dock back on its edge where it fits there, for a long swipe from full screen after a change of layout.
+  // The height the sheet rests at once it stands normal again, with the dock back on its edge where it fits there, for a long swipe from full screen after a change of layout.
   const normalReserve = docked && !landscape && dockFits({ height: pageHeight, safeTop: safe.top, safeBottom: safe.bottom, insetTop: topInset, insetBottom: TOOLBAR, keyboard: sheetKeys }) ? DOCK_PX + DOCK_GAP : undefined;
-  const normalCap = sheetCap({ height, safeTop: safe.top, safeBottom: safe.bottom, insetTop: topInset, insetBottom: TOOLBAR, reserveTop: normalReserve });
+  const normalRest = sheetRest({ height, safeTop: safe.top, safeBottom: safe.bottom, insetTop: topInset, insetBottom: TOOLBAR, reserveTop: normalReserve });
   const expandSheet = (on: boolean) => ui.expandSheet(on);
   const headerActions = dockInHeader ? <DockHeaderActions summary={summary} actions={dockActions} showRef={showRef} summaryRef={summaryRef} /> : undefined;
   const headerActionCount = dockInHeader ? (hasBar ? 1 : 0) + (summary ? 1 : 0) : 0;
-  // Upright, a sheet rises to 24 px under the top bars, where the lasting notices stand, so it holds those too.
-  const noticesCap = sheetNoticesCap(sheetCap({ height: pageHeight, safeTop: safe.top, safeBottom: safe.bottom, insetTop: topInset, insetBottom: TOOLBAR, reserveTop, keyboard: sheetKeys }));
+  // Upright, a sheet on a short phone rises to 24 px under the top bars, where the lasting notices stand, so it holds those too.
+  const noticesCap = sheetNoticesCap(sheetRest({ height: pageHeight, safeTop: safe.top, safeBottom: safe.bottom, insetTop: topInset, insetBottom: TOOLBAR, reserveTop, keyboard: sheetKeys }));
   const notices = full ? <ModalSlots /> : sheetModeNow === "bottom" ? <ModalSlots beside={noticesCap} /> : undefined;
   const page = (
     <div
@@ -1425,7 +1425,7 @@ function RoomPage() {
             riders={riders}
             expanded={sheetExpanded}
             onExpand={expandSheet}
-            cap={normalCap}
+            rest={normalRest}
             onTall={setSheetTall}
             backRef={backRef}
             closeRef={closeRef}
@@ -1456,7 +1456,7 @@ function RoomPage() {
             riders={riders}
             expanded={sheetExpanded}
             onExpand={expandSheet}
-            cap={normalCap}
+            rest={normalRest}
             onTall={setSheetTall}
             backRef={backRef}
             closeRef={closeRef}

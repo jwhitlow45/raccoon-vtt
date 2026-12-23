@@ -3,14 +3,20 @@ import type { KeyboardView } from "../lib/keyboardInset.ts";
 import { theme } from "../lib/theme.ts";
 
 /**
- * How tall a bottom sheet may grow (components/Sheet.tsx), as CSS for the
+ * How tall a bottom sheet stands (components/Sheet.tsx), as CSS for the
  * sheet and in numbers for whoever must know whether something fits
  * above it (docs/design/design-v1-visual.md 2.3 and 3.2.1).
  *
- * A sheet takes at most 60% of the screen, and keeps a gap free between
- * the top bars and its top edge: 24 px, so the map still shows above it,
- * or `reserveTop` when something docks there (the folded token bar and
- * the fight alerts, 3.2.1). It never goes below SHEET_MIN_HEIGHT: the
+ * Every panel rests at one height (sheetRest), whatever it holds, so its
+ * Close stays in one place from panel to panel and as content comes and
+ * goes: half the screen, or SHEET_REST_MIN where that is taller, under
+ * the cap (sheetCap). Short content leaves room below it, and long
+ * content scrolls.
+ *
+ * The cap is 60% of the screen, and keeps a gap free between the top bars
+ * and the sheet's top edge: 24 px, so the map still shows above it, or
+ * `reserveTop` when something docks there (the folded token bar and the
+ * fight alerts, 3.2.1). It never goes below SHEET_MIN_HEIGHT: the
  * 60 px header of a sheet that swipes, one 44 px row and the start of the
  * next, so its body still reads as a list that scrolls. When the bars, the
  * safe areas and the reserve leave less than that, the sheet keeps its
@@ -20,8 +26,8 @@ import { theme } from "../lib/theme.ts";
  * rides on it: its foot stands at the visible area's bottom where the
  * keyboard reaches above the toolbar, and its top stays clear of the bars
  * or, where the browser has panned the page up to show a field, of the
- * visible area's top, the same gap or reserve below that. The 60% share
- * stays the screen's, so a keyboard never makes a sheet taller.
+ * visible area's top, the same gap or reserve below that. Both shares
+ * stay the screen's, so a keyboard never makes a sheet taller.
  */
 
 export const SHEET_MIN_HEIGHT = 120;
@@ -29,6 +35,10 @@ export const SHEET_MIN_HEIGHT = 120;
 export const SHEET_TOP_GAP = 24;
 /** The share of the screen's height a sheet may take. */
 export const SHEET_SCREEN_SHARE = 60;
+/** The share of the screen's height a sheet rests at. */
+export const SHEET_REST_SHARE = 50;
+/** The least a sheet rests at where the cap has room for it: the Dice panel's newest result, field, d20 row, Adv and Dis in one view on a small phone and at a large interface size. */
+export const SHEET_REST_MIN = 300;
 
 export type SheetSpace = {
   /** The layout's height, in the chrome's own pixels (features/device/layout.ts layoutSize). */
@@ -73,25 +83,40 @@ export function sheetCap(space: SheetSpace): number {
   return Math.max(SHEET_MIN_HEIGHT, Math.min((space.height * SHEET_SCREEN_SHARE) / 100, sheetRoom(space)));
 }
 
+/** The one height every panel's sheet rests at, in pixels: the rule sheetRestHeight writes as CSS. */
+export function sheetRest(space: SheetSpace): number {
+  return Math.min(sheetCap(space), Math.max((space.height * SHEET_REST_SHARE) / 100, SHEET_REST_MIN));
+}
+
 /** A header that swipes (SheetHeader.tsx): the row and its grabber. */
 const SHEET_HEADER_GRAB = 60;
-/** One notice on one line, with its gap to the body. */
-const NOTICE_LINE = 52;
+/** One notice as tall as its 44 px button makes it, borders and all. Only the gap to the body goes where the sheet has no room for it. */
+const NOTICE_LINE = 54;
+/** The body the notices leave an upright sheet: two 44 px rows and most of a third, so the panel still reads as a list that scrolls. */
+const BODY_UNDER_NOTICES = 120;
 
 /**
- * The most an upright sheet `cap` px tall gives the room's lasting notices
- * between its header and its body (pages/modalSlot.tsx): what leaves the
- * body SHEET_BODY_MIN, and one notice's line at least.
+ * The most an upright sheet `height` px tall gives the room's lasting
+ * notices between its header and its body (pages/modalSlot.tsx): what
+ * leaves the body BODY_UNDER_NOTICES, and one notice's line at least. The
+ * notices take their room from the body and never from the sheet's height,
+ * so Close stays where it is as one comes and as it goes.
  */
-export function sheetNoticesCap(cap: number): number {
-  return Math.max(NOTICE_LINE, cap - 2 * theme.line.border - SHEET_HEADER_GRAB - SHEET_BODY_MIN);
+export function sheetNoticesCap(height: number): number {
+  return Math.max(NOTICE_LINE, height - 2 * theme.line.border - SHEET_HEADER_GRAB - BODY_UNDER_NOTICES);
+}
+
+/** The bottom sheet's `height`: sheetRest's rule. */
+export function sheetRestHeight(inset: { top: number; bottom: number }, reserveTop = 0, keyboard: SheetKeyboard | null = null): string {
+  return `min(${sheetMaxHeight(inset, reserveTop, keyboard)}, max(${screenHeight(SHEET_REST_SHARE)}, ${SHEET_REST_MIN}px))`;
 }
 
 /**
- * The bottom sheet's `maxHeight`. The safe areas stay CSS (`env()`), and
- * the share of the screen goes through screenHeight, which divides out the
- * interface size's zoom. With the keyboard open it is sheetRoom's rule,
- * with the sheet's top and foot from sheetTop and sheetFoot.
+ * The most a bottom sheet's `height` comes to: sheetCap's rule. The safe
+ * areas stay CSS (`env()`), and the share of the screen goes through
+ * screenHeight, which divides out the interface size's zoom. With the
+ * keyboard open it is sheetRoom's rule, with the sheet's top and foot from
+ * sheetTop and sheetFoot.
  */
 export function sheetMaxHeight(inset: { top: number; bottom: number }, reserveTop = 0, keyboard: SheetKeyboard | null = null): string {
   const gap = Math.max(SHEET_TOP_GAP, reserveTop);
@@ -140,6 +165,13 @@ export const SHEET_BODY_MIN = 88;
 /** A header's title never shrinks below a few letters and the ellipsis (SheetHeader.tsx). */
 const TITLE_MIN = 40;
 const HEADER_GAP = theme.space(1);
+/** Back while it asks "Discard changes?" (SheetHeader.tsx BackButton): its icon, the words and its padding, with a few px for a wider font. */
+const ASKING_BACK = 176;
+
+/** Whether a header `width` px across holds Back asking its question beside Expand sheet and Close. Where it does not, Expand sheet steps aside until the question is answered, as the header's actions do, or Close would run past the sheet's edge. */
+export function askFitsExpand(width: number): boolean {
+  return width >= ASKING_BACK + 2 * (theme.touch + HEADER_GAP) + 2 * theme.space(2);
+}
 
 /**
  * Whether a sheet's header stacks: its buttons at 44 px each, a title of

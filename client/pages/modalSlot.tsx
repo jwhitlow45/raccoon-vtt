@@ -28,9 +28,9 @@ import { scopeSlot, useScoped } from "../state/scope.ts";
  * appears, so one already showing moves with its text and is not spoken
  * again.
  *
- * An upright phone's sheet beside the map is no modal, but it reaches up to
- * the room's lasting notices, which lay over its title, its Close and its
- * first controls. So those that stay until they are dealt with stand in it
+ * An upright phone's sheet beside the map is no modal, but on a short phone
+ * it reaches up to the room's lasting notices, which lay over its title, its
+ * Close and its first controls. So those that stay until they are dealt with stand in it
  * the same way (D-261222-885). What passes in seconds keeps its place
  * over the map, clear of the sheet (toastPlacement.ts phoneToastRoom).
  */

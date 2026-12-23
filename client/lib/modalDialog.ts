@@ -249,9 +249,8 @@ export function sheetDialogSteps(now: SheetDialogState, want: { shown: boolean; 
  *   Room's own decision after a sheet closes. Focus elsewhere stays there.
  * - Made modal with focus outside it or on the page, for a sheet that names
  *   a `title` to land on: its title. The browser's own pick is the dialog's
- *   first control, which for a sheet swiped up to fill the screen was the
- *   Expand sheet button kept hidden until it has keyboard focus
- *   (docs/design/design-v1-sheet-swipe.md 4.7).
+ *   first control, which for a sheet swiped up to fill the screen is its
+ *   Back (docs/design/design-v1-sheet-swipe.md 4.7).
  * Null leaves focus where the browser put it, and "page" blurs it.
  */
 export function sheetFocusAfter(input: { steps: readonly SheetDialogStep[]; before: "inside" | "outside" | "page"; hiding: boolean; title?: boolean }): "before" | "page" | "hide" | "title" | null {

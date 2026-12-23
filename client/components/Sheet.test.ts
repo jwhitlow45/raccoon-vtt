@@ -10,5 +10,7 @@ test("fl12: a sticky foot's fill covers the pane's side padding beside it too, a
   const foot = stickyPaneFoot(theme.space(2), theme.color.surface);
   assert.equal(foot.background, theme.color.surface);
   assert.equal(foot.boxShadow, theme.shadow.paneSides(theme.color.surface));
+  // The room under short content goes above it, in a root as tall as its pane.
+  assert.equal(foot.marginTop, "auto");
   for (const side of ["margin", "marginInline", "marginLeft", "marginRight", "paddingInline", "paddingLeft", "paddingRight", "width"]) assert.ok(!(side in foot), `no ${side}`);
 });

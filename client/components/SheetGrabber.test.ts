@@ -173,8 +173,8 @@ describe("PS-B. the step arrows", () => {
     assert.equal(finePointerNow(), false, "no matchMedia, as on the server");
   });
 
-  test("with a mouse and controls: a 44 px strip, the grabber centered in it, Up and Down around its drag band, and no hidden Expand sheet", () => {
-    const markup = withMedia(["(any-pointer: fine)"], () => renderToStaticMarkup(createElement(SheetHeader, { title: "Log", onClose() {}, grab: true, controls: controls("normal"), fullScreen: { pressed: false, onPress() {} } })));
+  test("with a mouse and controls: a 44 px strip, the grabber centered in it, Up and Down around its drag band, and no Expand sheet before Close", () => {
+    const markup = withMedia(["(any-pointer: fine)"], () => renderToStaticMarkup(createElement(SheetHeader, { title: "Log", onClose() {}, grab: true, controls: controls("normal"), expand: { pressed: false, onPress() {} } })));
     // 44 above the row's 56: 38 of padding and the row's own 6 above its buttons.
     assert.match(styleOf(/^<header[^>]*>/.exec(markup)?.[0] ?? ""), /min-height:94px;padding:38px 8px 0/);
     const [pill = ""] = grabbers(markup);
@@ -194,7 +194,7 @@ describe("PS-B. the step arrows", () => {
     assert.match(styleOf(steps(markup)[0]!.tag), /margin-left:-66px/);
     assert.match(styleOf(steps(markup)[1]!.tag), /margin-left:22px/);
     assert.match(markup, /data-sheet-drag-band=""[^>]*style="[^"]*width:44px;height:44px;cursor:grab;user-select:none/);
-    assert.doesNotMatch(markup, /aria-label="Expand sheet"[^>]*aria-pressed/, "the hidden Expand sheet is not drawn");
+    assert.doesNotMatch(markup, /aria-label="Expand sheet"[^>]*aria-pressed/, "the Expand sheet before Close is not drawn");
     assert.equal((markup.match(/Expand sheet/g) ?? []).length, 2, "Up's name and its tip's words only");
   });
 

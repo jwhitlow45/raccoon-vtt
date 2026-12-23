@@ -122,9 +122,8 @@ export function pointerWasLast(doc: Document = document): boolean {
 
 /**
  * Whether focus on a control came from the keyboard, for a look that, like
- * the ring, shows only then (a tooltip, the sheet's Expand sheet button):
- * never while a pointer was last, else as the browser judges
- * `:focus-visible`.
+ * the ring, shows only then (a tooltip): never while a pointer was last,
+ * else as the browser judges `:focus-visible`.
  */
 export function keyboardFocus(el: Element): boolean {
   if (pointerWasLast(el.ownerDocument)) return false;
