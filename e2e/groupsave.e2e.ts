@@ -157,10 +157,9 @@ function tabTops(page: Page, ms: number): Promise<number[]> {
 /** The sheet's scrolling body as it shows on screen. */
 function sheetView(page: Page): Promise<{ top: number; bottom: number }> {
   return page.evaluate(() => {
-    type El = { getBoundingClientRect(): { top: number; bottom: number }; querySelectorAll(s: string): ArrayLike<El> };
-    const g = globalThis as unknown as { document: { querySelector(s: string): El | null }; getComputedStyle(el: El): { overflowY: string } };
-    const sheet = g.document.querySelector('dialog[data-rvtt-sheet][aria-label="Dice"]');
-    const body = Array.from(sheet?.querySelectorAll("div") ?? []).find((el) => g.getComputedStyle(el).overflowY === "auto");
+    type El = { getBoundingClientRect(): { top: number; bottom: number } };
+    const g = globalThis as unknown as { document: { querySelector(s: string): El | null } };
+    const body = g.document.querySelector('dialog[data-rvtt-sheet][aria-label="Dice"] [data-pane-body]');
     if (!body) throw new Error("The Dice sheet has no scrolling body");
     const r = body.getBoundingClientRect();
     return { top: r.top, bottom: r.bottom };
@@ -365,10 +364,9 @@ describe("raccoon-vtt group save", { timeout: 300_000 }, () => {
     // How far the sheet scrolls sideways, which a long label on the sticky line must not add to.
     const sideways = () =>
       dm.evaluate(() => {
-        type El = { scrollWidth: number; clientWidth: number; querySelectorAll(s: string): ArrayLike<El> };
-        const g = globalThis as unknown as { document: { querySelector(s: string): El | null }; getComputedStyle(el: El): { overflowY: string } };
-        const sheet = g.document.querySelector('dialog[data-rvtt-sheet][aria-label="Dice"]');
-        const body = Array.from(sheet?.querySelectorAll("div") ?? []).find((el) => g.getComputedStyle(el).overflowY === "auto");
+        type El = { scrollWidth: number; clientWidth: number };
+        const g = globalThis as unknown as { document: { querySelector(s: string): El | null } };
+        const body = g.document.querySelector('dialog[data-rvtt-sheet][aria-label="Dice"] [data-pane-body]');
         if (!body) throw new Error("The Dice sheet has no scrolling body");
         return body.scrollWidth - body.clientWidth;
       });

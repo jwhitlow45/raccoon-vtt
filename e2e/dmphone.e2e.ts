@@ -88,7 +88,6 @@ type El = {
 };
 type Win = {
   document: { activeElement: El | null; querySelector(selector: string): El | null };
-  getComputedStyle(el: El): { overflowY: string };
 };
 
 /** The layout px the band's name always keeps (client/features/encounter/band.ts BAND_NAME_MIN_PX). */
@@ -133,8 +132,7 @@ async function openPanel(page: Page, name: string): Promise<Locator> {
 function sheetBody(page: Page, name: string): Promise<{ top: number; height: number; scrollHeight: number; viewTop: number; viewBottom: number }> {
   return page.evaluate((name) => {
     const g = globalThis as unknown as Win;
-    const sheet = g.document.querySelector(`section[aria-label="${name}"]`);
-    const body = Array.from(sheet?.querySelectorAll("div") ?? []).find((el) => g.getComputedStyle(el).overflowY === "auto");
+    const body = g.document.querySelector(`section[aria-label="${name}"] [data-pane-body]`);
     if (!body) throw new Error(`The ${name} sheet has no scrolling body`);
     const r = body.getBoundingClientRect();
     return { top: body.scrollTop, height: body.clientHeight, scrollHeight: body.scrollHeight, viewTop: r.top, viewBottom: r.bottom };
