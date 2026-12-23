@@ -10,7 +10,8 @@ import type { PreviewOf } from "./previewContext.ts";
 /*
  * What of a player's page is a member's own, in View as the party, which is
  * no member (docs/design/design-v1-audience-previews.md 3): the log, which
- * the server would refuse a page of, and the name chip.
+ * the server would refuse a page of, the lists other panels make of it, and
+ * the name chip.
  */
 
 const asked: string[] = [];
@@ -26,7 +27,9 @@ const { createRoomStore } = await import("../../state/store.ts");
 const { RoomProvider } = await import("../../state/view.ts");
 const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
 const { PreviewContext } = await import("./previewContext.ts");
-const { default: LogPanel, PARTY_LOG } = await import("../../panels/LogPanel.tsx");
+const { default: LogPanel } = await import("../../panels/LogPanel.tsx");
+const { HpLog, useHpChanges } = await import("../encounter/HpLog.tsx");
+const { RecentRolls } = await import("../dice/RecentRolls.tsx");
 const { YouChip } = await import("../../pages/ChipMenus.tsx");
 
 const ends: (() => Promise<void>)[] = [];
@@ -59,19 +62,47 @@ const ANA: PreviewOf = { kind: "member", memberId: "p1", name: "Ana" };
 const log = () => createElement(LogPanel, {} as never);
 
 describe("the log in View as the party", () => {
-  test("is one line that says where the lines are, with no page asked for, no Export and no chat box", async () => {
+  test("is one line that says who does read it, with no page asked for, no Export and no chat box", async () => {
     const at = await within(PARTY, log());
-    assert.equal(at.textContent, "The party's view has no log. Each player reads the lines meant for them: view as a player to read theirs.");
-    assert.equal(at.textContent, PARTY_LOG);
+    assert.equal(at.textContent, "Players read chat, rolls and HP changes here. The party's view has no log, so view as a player to see them.");
     assert.deepEqual([at.querySelectorAll("button").length, at.querySelectorAll("textarea").length + at.querySelectorAll("input").length], [0, 0]);
     assert.deepEqual(asked, []);
   });
 
   test("a player's own preview keeps its log", async () => {
     const at = await within(ANA, log());
-    assert.ok(!at.textContent.includes(PARTY_LOG));
+    assert.ok(!at.textContent.includes("The party's view"));
     assert.ok(at.querySelectorAll("button").length > 0);
   });
+});
+
+/*
+ * Every player reads these two from the log, so their own words for having
+ * nothing would tell the DM that players see no roll and no HP change.
+ */
+describe("the lists the log feeds in other panels", () => {
+  const names = { meId: "p1", members: {}, tokens: {} } as never;
+  const lists = [
+    { panel: "Initiative", list: () => createElement(HpLog, { all: false, onAll() {} }), party: "Players read HP changes here. The party's view has no log, so view as a player to see them.", empty: "No HP changes yet this fight." },
+    { panel: "Dice", list: () => createElement(RecentRolls, { names, me: "p1", open: null, again: () => {} }), party: "Players read rolls here. The party's view has no log, so view as a player to see them.", empty: "No rolls yet." },
+  ];
+  test("Initiative's folded line says no count in the party's view, and that there is none yet on a page that would know", async () => {
+    const Count = () => useHpChanges() ?? "";
+    assert.equal((await within(PARTY, createElement(Count))).textContent, "");
+    assert.equal((await within(ANA, createElement(Count))).textContent, "None yet");
+  });
+
+  for (const { panel, list, party, empty } of lists) {
+    test(`${panel}'s says the same in the party's view, sends nobody to the Log there, and keeps its own words on a page that has one`, async () => {
+      const words = (await within(PARTY, list())).textContent;
+      assert.ok(words.includes(party), words);
+      assert.ok(!words.includes(empty) && !words.includes("Older rolls"), words);
+      for (const own of [ANA, null]) {
+        const kept = (await within(own, list())).textContent;
+        assert.ok(kept.includes(empty) && !kept.includes("The party's view"), kept);
+      }
+    });
+  }
 });
 
 describe("the name chip in View as the party", () => {

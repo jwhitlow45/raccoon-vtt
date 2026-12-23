@@ -12,6 +12,7 @@ import { memberInk } from "../../lib/accent.ts";
 import { useScheme } from "../../lib/scheme.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomUi, useRoomView } from "../../state/view.ts";
+import { usePartyLog } from "../log/partyLog.ts";
 import { usePanelHere } from "../panels.ts";
 import { useDiceFolds } from "./diceFolds.ts";
 import { againInput, againNames, askedRoll, modeRepeat, recentRolls, rollVerdict, type RecentRow } from "./logic.ts";
@@ -311,6 +312,7 @@ export function RecentRolls(props: { names: LogNames; me: string; open: string |
   const here = usePanelHere();
   const { held } = useThrowView();
   const { fold } = useDiceFolds();
+  const party = usePartyLog("rolls");
   const rows = useMemo(() => recentRolls(log, held), [log, held]);
   const levelOf = useProficiency();
   const repeats = againNames(rows, props.me, props.names);
@@ -319,7 +321,7 @@ export function RecentRolls(props: { names: LogNames; me: string; open: string |
     <div data-dice-recent="" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)" }}>
       <OptionFold name="recent" title="Recent rolls" search="dice.recent" fold={fold("recent")} value={recentSummary(rows, props.names, dm) ?? undefined} cut>
         {rows.length === 0 ? (
-          <Empty>{pointerWords("No rolls yet. Type a formula or tap a die.")}</Empty>
+          <Empty>{party ?? pointerWords("No rolls yet. Type a formula or tap a die.")}</Empty>
         ) : (
           <ol style={{ listStyle: "none", margin: 0, padding: 0 }}>
             {rows.map((row) => (
@@ -327,9 +329,11 @@ export function RecentRolls(props: { names: LogNames; me: string; open: string |
             ))}
           </ol>
         )}
-        <Line>
-          <Go onClick={() => ui.openPanel("log", here ? { from: here } : undefined)}>Older rolls are in Chat</Go>
-        </Line>
+        {party === null ? (
+          <Line>
+            <Go onClick={() => ui.openPanel("log", here ? { from: here } : undefined)}>Older rolls are in Chat</Go>
+          </Line>
+        ) : null}
       </OptionFold>
     </div>
   );

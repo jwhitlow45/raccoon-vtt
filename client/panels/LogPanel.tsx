@@ -28,6 +28,7 @@ import { ALL_SEEN, outOfView, waitingFor, waitingPlace, waitingText, waitingWhis
 import { canUndoLogLine } from "../features/encounter/hpLog.ts";
 import { useConfirmedSeq } from "../features/encounter/hooks.ts";
 import { usePreview } from "../features/dm/previewContext.ts";
+import { usePartyLog } from "../features/log/partyLog.ts";
 import { ExportLog } from "../features/log/ExportLog.tsx";
 import { useLogNames } from "../features/log/names.ts";
 import { useOwnNames } from "../features/log/ownNames.ts";
@@ -109,11 +110,9 @@ function roomOver(pane: HTMLElement, row: Element): number {
  */
 export default function LogPanel(props: PanelProps) {
   // The party's view is no member's: it holds no line, the server refuses it an archive page, and nobody would hear it chat (docs/design/design-v1-audience-previews.md 3). The log's own hooks ask for a page as they mount, so they stay out.
-  return usePreview()?.kind === "party" ? <Empty>{PARTY_LOG}</Empty> : <Log {...props} />;
+  const party = usePartyLog("chat, rolls and HP changes");
+  return party === null ? <Log {...props} /> : <Empty>{party}</Empty>;
 }
-
-/** What the log says while the DM views the room as the party. */
-export const PARTY_LOG = "The party's view has no log. Each player reads the lines meant for them: view as a player to read theirs.";
 
 function Log(props: PanelProps) {
   const roomId = useRoomView((s) => s.roomId);

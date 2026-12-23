@@ -6,6 +6,7 @@ import { theme } from "../../lib/theme.ts";
 import { useRoomView } from "../../state/view.ts";
 import { describeEvent, type LogNames } from "../log/format.ts";
 import { useLogNames } from "../log/names.ts";
+import { usePartyLog } from "../log/partyLog.ts";
 import { useConfirmedSeq, useSend, useYou } from "./hooks.ts";
 import { canTakeBack, fightHpLines, isUndone, type HpLine } from "./hpLog.ts";
 
@@ -13,10 +14,12 @@ const EMPTY: LogEntry[] = [];
 /** Lines shown before "Show all", so the last ones are in reach without a long scroll. */
 const FIRST_LINES = 6;
 
-/** How many HP changes the fight has, in words for the folded part's line. */
-export function useHpChanges(): string {
+/** How many HP changes the fight has, in words for the folded part's line. Nothing in the party's view, which is sent none and cannot say how many players read. */
+export function useHpChanges(): string | undefined {
   const log = useRoomView((s) => s.view?.log ?? EMPTY);
   const count = useMemo(() => fightHpLines(log).length, [log]);
+  const party = usePartyLog("HP changes") !== null;
+  if (party) return undefined;
   return count === 0 ? "None yet" : `${count} this fight`;
 }
 
@@ -33,8 +36,9 @@ export function HpLog(props: { all: boolean; onAll(all: boolean): void }) {
   const log = useRoomView((s) => s.view?.log ?? EMPTY);
   const confirmedSeq = useConfirmedSeq();
   const names = useLogNames();
+  const party = usePartyLog("HP changes");
   const lines = useMemo(() => fightHpLines(log), [log]);
-  if (lines.length === 0) return <Empty>No HP changes yet this fight.</Empty>;
+  if (lines.length === 0) return <Empty>{party ?? "No HP changes yet this fight."}</Empty>;
   const shown = all ? lines : lines.slice(0, FIRST_LINES);
   return (
     <Together>
