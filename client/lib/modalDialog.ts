@@ -55,7 +55,7 @@ export function useModalDialog(
   const latest = useRef(options);
   latest.current = options;
   // Read during the first render, before React commits the dialog: a field inside it with autoFocus takes focus in the commit (openingFocus). A press counts where it did not focus, as in Safari (lib/opener.ts).
-  const [beforeCommit] = useState(() => openerNow()?.el ?? focusedElement());
+  const [beforeCommit] = useState(() => openerNow()?.el ?? null);
   const opening = useRef<OpeningFocus<HTMLElement> | null>(null);
   const deviceScale = useUiScale();
   const scale = options.zoom === false ? 1 : deviceScale;
@@ -67,7 +67,7 @@ export function useModalDialog(
     opening.current = openingFocus(opening.current, now === document.body ? beforeCommit : now, (node) => el.contains(node), beforeCommit);
     const { opener, first } = opening.current;
     // For a layer opened from inside this dialog that outlives it, such as the panel a search result lands on (lib/opener.ts openerChain).
-    rememberLayerOpener(el, opener && opener !== document.body && !el.contains(opener) ? openerOf(document.body, opener) : null);
+    rememberLayerOpener(el, opener && !el.contains(opener) ? openerOf(document.body, opener) : null);
     if (!el.open) el.showModal();
     (first ?? el).focus({ preventScroll: true });
     const onCancel = (e: Event) => {
@@ -87,7 +87,9 @@ export function useModalDialog(
       el.removeEventListener("keydown", onKey);
       // Closed before focus moves: the control to focus is inert while the dialog is modal.
       if (el.open) el.close();
-      const target = latest.current.returnFocus?.current ?? opener;
+      // A caller that read what had focus as it opened, as the shortcut sheet and the search do, may hold the page itself, which is no place to go back to.
+      const asked = latest.current.returnFocus?.current ?? null;
+      const target = asked !== document.body && asked !== null ? asked : opener;
       if (!target?.isConnected) {
         // The opener is gone, or there was none: focus goes to the page home, never the body (contract 1.2), once the commit that closes the dialog is done.
         queueMicrotask(() => {
@@ -106,8 +108,10 @@ export function useModalDialog(
        */
       if (document.activeElement === target) return;
       queueMicrotask(() => {
-        const now = document.activeElement;
-        if (target.isConnected && (now === null || now === document.body)) target.focus({ preventScroll: true });
+        const lost = () => document.activeElement === null || document.activeElement === document.body;
+        if (target.isConnected && lost()) target.focus({ preventScroll: true });
+        // One that is hidden or still off by now takes none.
+        if (lost()) focusThere(pageHome());
       });
     };
   }, [dialog, beforeCommit]);

@@ -254,6 +254,8 @@ export function returnTarget(opener: Opener | null, scope: HTMLElement | null = 
 /** Focuses `el` where it is, without scrolling the page under it. Returns whether focus landed. */
 export function focusThere(el: HTMLElement | null): boolean {
   if (!el) return false;
+  // A heading outside the room, the page home there, may take no focus of its own.
+  if (el.tagName === "H1" && !el.hasAttribute("tabindex")) el.setAttribute("tabindex", "-1");
   el.focus({ preventScroll: true });
   return document.activeElement === el;
 }
@@ -276,7 +278,7 @@ function lost(): boolean {
  *   layer draws nothing, and turning it true reads a new opener.
  * - `successor` names a layer that takes this one's place in the same
  *   commit, such as the token window of the next token selected, which
- *   then takes focus in place of the opener.
+ *   then takes the focus that was inside this one.
  */
 export function useReturnOnClose(root: RefObject<HTMLElement | null>, given: boolean | { active?: boolean; successor?: () => HTMLElement | null } = {}): void {
   const options = typeof given === "boolean" ? { active: given } : given;
@@ -296,14 +298,19 @@ export function useReturnOnClose(root: RefObject<HTMLElement | null>, given: boo
     rememberLayerOpener(el, own);
     return () => {
       // Focus elsewhere, on a control the viewer chose, stays there. Focus on the page, which a tap on the map leaves, never does (contract 1.2).
-      if (!el.contains(document.activeElement) && !lost()) return;
+      const inside = el.contains(document.activeElement);
+      if (!inside && !lost()) return;
       queueMicrotask(() => {
         // Still on the page: React's development double mount, not a close.
         if (el.isConnected) return;
         // Something else took focus in the same commit, such as a sheet the close opened.
         if (!lost()) return;
         const next = successor.current?.();
-        if (canFocus(next) && focusThere(next)) return;
+        // One token's window giving way to another's is no close: focus that was inside goes on to the new one, and focus a tap left on the page stays there, where Space still holds the map.
+        if (canFocus(next)) {
+          if (inside) focusThere(next);
+          return;
+        }
         focusThere(returnTarget(own));
       });
     };
