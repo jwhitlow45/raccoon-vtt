@@ -7,7 +7,6 @@ import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { focusThere, nearestHome, pageHome } from "../../lib/opener.ts";
 import { sceneGate } from "../../lib/scene.ts";
 import { theme } from "../../lib/theme.ts";
-import { dockSlot } from "../../pages/fold.ts";
 import { useLastingCount } from "../../pages/lasting.ts";
 import { focusMap, mapFocusSlot } from "../../pages/mapFocus.ts";
 import { inModal, useModalSlot } from "../../pages/modalSlot.tsx";
@@ -28,15 +27,16 @@ import { takeStep } from "./take.ts";
  * map, nor a player with one a way into the fight (nextStep.ts). It is the
  * quietest of those notices: it gives way to any other, to a panel that
  * holds the same action (`shows`, Room's own test of what is on screen) and
- * to a sheet over the whole screen, and comes back after them.
+ * to a phone's open sheet (`covered`), whose title and Close it would lie
+ * over, and comes back after them.
  *
  * Never for a DM, a table's display or View as a player.
  */
-export function NextStepNotice(props: { shows(panelId: string): boolean }) {
+export function NextStepNotice(props: { shows(panelId: string): boolean; covered: boolean }) {
   const player = useRoomView((s) => s.you?.role === "player");
   const preview = usePreview() !== null;
   const display = useIsDisplay();
-  return player && !preview && !display ? <PlayersStep shows={props.shows} /> : null;
+  return player && !preview && !display ? <PlayersStep shows={props.shows} covered={props.covered} /> : null;
 }
 
 /**
@@ -46,7 +46,7 @@ export function NextStepNotice(props: { shows(panelId: string): boolean }) {
  */
 const STANDS_MS = 100;
 
-function PlayersStep(props: { shows(panelId: string): boolean }) {
+function PlayersStep(props: { shows(panelId: string): boolean; covered: boolean }) {
   const scope = useRoomScope();
   const room = useRoomStore();
   const actions = useRoomActions();
@@ -59,14 +59,13 @@ function PlayersStep(props: { shows(panelId: string): boolean }) {
   const dismissed = useStore(memory.store, (s) => s.dismissed);
   const away = useJoinsAway();
   const adding = useAddsOut();
-  const covered = useStore(useScoped(dockSlot), (s) => s.sheetFull);
   const slot = useModalSlot("quiet");
   const others = useLastingCount();
   const form = noticeForm(useLayoutSize().height);
 
   const step = useMemo(() => stepOf({ view, you, sceneId }, false, { dismissed, away }), [view, you, sceneId, dismissed, away]);
   const taken = useMemo(() => stepOf({ view: confirmed, you, sceneId }, false, { dismissed, away }), [confirmed, you, sceneId, dismissed, away]);
-  const drawn = step && others === 0 && !covered && !props.shows(panelOf(step.kind)) ? step : null;
+  const drawn = step && others === 0 && !props.covered && !props.shows(panelOf(step.kind)) ? step : null;
 
   const gate = sceneGate({ view: confirmed, sceneId, role: "player" }).kind;
   // Before the page paints, so words on their way to the room's voice never outlast the box.
@@ -90,7 +89,7 @@ function PlayersStep(props: { shows(panelId: string): boolean }) {
     // The home the notice stood in, a sheet's title, else the page's, the map, as a life notice's OK does.
     focusThere(nearestHome(button) ?? pageHome(button));
   };
-  // In a sheet on a phone the notice takes room from the panel, so it is one row there at any height.
+  // In a sheet on a phone the notice takes room from the panel, so it is one row there at any height, with the one button a row has.
   const row = form.row || slot !== null;
   return inModal(
     <StepBox
@@ -98,7 +97,7 @@ function PlayersStep(props: { shows(panelId: string): boolean }) {
       key={`${drawn.kind} ${drawn.subject} ${row}`}
       step={drawn}
       row={row}
-      places={form.places}
+      places={row ? 1 : form.places}
       busy={drawn.kind === "join" && adding.has(drawn.subject)}
       onTake={(button) => takeStep({ scope, room, actions, ui }, button.does)}
       onDismiss={dismiss}

@@ -23,13 +23,13 @@ import { addSound } from "./soundRoom.ts";
  * - fe-nextstep-5: Place Thistle puts the token on the map and selects it, and the notice goes.
  * - fe-nextstep-6: three characters have a button each, by name, and one on a phone held sideways.
  * - fe-nextstep-7: where only the DM places tokens the notice says so, and goes as Dana places Thistle.
- * - fe-nextstep-8: Join the fight adds Thistle once and opens Initiative with Thistle's Roll. Out of the fight again, Thistle is not asked back in.
+ * - fe-nextstep-8: a fight Dana has not started asks nothing. Join the fight adds Thistle once and opens Initiative with Thistle's Roll. Out of the fight again, Thistle is not asked back in.
  * - fe-nextstep-9: with a lent mule in the fight, Thistle placed late is still asked in.
  * - fe-nextstep-10: it hides while Initiative shows, as a phone's sheet and in either half of the side panel, and shows where the lower half has no room or the panel is hidden.
  * - fe-nextstep-11: Dismiss puts focus on the map and lasts until a reload, or for the fight until a new one, even one that starts in the same moment.
  * - fe-nextstep-12: moved to another scene mid-fight, Pat places Thistle and is not asked to join. A page loaded after the move asks once, hears why not, and asks no more.
  * - fe-nextstep-13: with a slow server nothing is said of the token Pat placed until the server has it.
- * - fe-nextstep-14: a very short sheet hides it.
+ * - fe-nextstep-14: a phone's open sheet hides it, upright and over the whole of a short screen.
  * - fe-nextstep-15: at every window and interface size, with and without a fight, every button is whole, 44 px, on the screen and clear of the toolbar, and the notice is in line.
  * - fe-nextstep-16: no page logged an error.
  *
@@ -580,13 +580,16 @@ describe("fe-nextstep: what a player who has just arrived does next", { concurre
     await waitFor("focus on the map", async () => ((await focusOn()) === "map" ? true : null), 5_000);
   });
 
-  test("fe-nextstep-8. Join the fight adds Thistle once and opens Initiative with Thistle's Roll, and out of the fight again Thistle is not asked back in", async () => {
+  test("fe-nextstep-8. a fight Dana has not started asks nothing, Join the fight adds Thistle once and opens Initiative with Thistle's Roll, and out of the fight again Thistle is not asked back in", async () => {
     await fresh();
     const thistle = await putCharacter(await give("Thistle"), "Thistle", { x: 4, y: 4 });
     const goblin = await putGoblin({ x: 9, y: 4 });
     await waitFor("Thistle on Pat's phone", () => patSocket.state?.tokens[thistle]);
     await noStep("no fight is on");
-    await fight(goblin);
+    await ops.send({ t: "encounter.start", entries: [{ id: uuidv7(), tokenId: goblin, value: 20 }] });
+    await waitFor("the fight on Pat's phone", () => patSocket.state?.encounter);
+    await noStep("Dana still prepares the fight");
+    await ops.send({ t: "encounter.next" });
     await stepIs("join", JOIN);
     assert.deepEqual(await buttonNames(), ["Join the fight", "Dismiss"]);
     await said(JOIN);
@@ -629,11 +632,6 @@ describe("fe-nextstep: what a player who has just arrived does next", { concurre
     await noStep("Initiative is the open sheet");
     await closeSheets();
     await stepIs("join", JOIN);
-    // A panel that does not hold the step leaves it standing.
-    await openPanel("Log");
-    await step(pat, "join").waitFor({ state: "attached" });
-    await closeSheets();
-
     const desk = { "rvtt.sidePanel": null, "rvtt.sidePanelSplit": null };
     try {
       await patAt(DESK, 1, desk);
@@ -771,9 +769,14 @@ describe("fe-nextstep: what a player who has just arrived does next", { concurre
     }
   });
 
-  test("fe-nextstep-14. a very short sheet hides it", async () => {
+  test("fe-nextstep-14. a phone's open sheet hides it, upright and over the whole of a short screen", async () => {
     await fresh();
     await give("Thistle");
+    await step(pat, "place").waitFor();
+    await openPanel("Log");
+    await noStep("the Log is open");
+    await closeSheets();
+    await step(pat, "place").waitFor();
     try {
       await patAt({ width: 480, height: 320 }, 1.3);
       await step(pat, "place").waitFor();
@@ -863,4 +866,6 @@ async function pickFloor(sceneId: string): Promise<void> {
   await menu.waitFor();
   await menu.locator(`[data-floor-row="${sceneId}"]`).click();
   await menu.waitFor({ state: "detached" });
+  // Menu's sheet, which would hide the notices.
+  await closeSheets();
 }

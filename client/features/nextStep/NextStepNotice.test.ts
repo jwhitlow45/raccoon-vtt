@@ -16,7 +16,8 @@ import { dismissStep, nextStepSlot } from "./memory.ts";
  * The notice drawn over a player's own copy: its two forms, all that it
  * gives way to, and what the room's own voice says of it. Server rendering
  * runs no effects, so the notice's are caught as it renders and run here,
- * and so is what a press of Dismiss does.
+ * and so is what a press of Dismiss does. It draws no portal either, so a
+ * box bound for a sheet is drawn in place, and its place kept.
  */
 
 const captureKey = Symbol.for("next-step-effect");
@@ -24,6 +25,9 @@ type Effect = () => void | (() => void);
 let effects: Effect[] = [];
 (globalThis as Record<symbol, unknown>)[captureKey] = (run: Effect) => void effects.push(run);
 const dismissKey = Symbol.for("next-step-dismiss");
+/** The place in a sheet the last box drawn goes to, or null over the map. */
+let place: unknown = null;
+(globalThis as Record<symbol, unknown>)[Symbol.for("next-step-place")] = (node: unknown, slot: unknown) => ((place = slot), node);
 mock.timers.enable({ apis: ["setTimeout", "Date"] });
 /** Lets `ms` pass in small steps, since a timer set while a mocked one runs counts from the end of the step. */
 const wait = (ms: number) => {
@@ -38,7 +42,9 @@ registerHooks({
     assert.ok(spoken !== source, `${url}: its speech is an effect to catch`);
     const replaced = spoken.replace("const dismiss = (", 'const dismiss = globalThis[Symbol.for("next-step-dismiss")] = (');
     assert.ok(replaced !== spoken, `${url}: its Dismiss is one function to catch`);
-    return { ...result, source: replaced };
+    const drawn = replaced.replace("return inModal(", 'return globalThis[Symbol.for("next-step-place")](');
+    assert.ok(drawn !== replaced, `${url}: its place in a sheet is one call to catch`);
+    return { ...result, source: drawn };
   },
 });
 
@@ -51,7 +57,7 @@ const { RoomProvider } = await import("../../state/view.ts");
 const { RoomScopeProvider } = await import("../../state/scope.ts");
 const { PreviewContext } = await import("../dm/previewContext.ts");
 const { lastingSlot } = await import("../../pages/lasting.ts");
-const { dockSlot } = await import("../../pages/fold.ts");
+const { modalSlotsSlot } = await import("../../pages/modalSlot.tsx");
 const { NextStepNotice } = await import("./NextStepNotice.tsx");
 
 const LONG = "Thistle of the Very Long and Winding Road";
@@ -86,15 +92,15 @@ class Seat {
   constructor() {
     this.scope.get(announcerSlot).listen("room", ({ text }) => void (text !== "" && this.said.push(text)));
     // A render to markup reads a store's first state, so each hands over its state now.
-    for (const store of [this.scope.get(joinAwaySlot), this.scope.get(dockSlot), this.scope.get(nextStepSlot).store]) store.getInitialState = store.getState as never;
+    for (const store of [this.scope.get(joinAwaySlot), this.scope.get(modalSlotsSlot), this.scope.get(nextStepSlot).store]) store.getInitialState = store.getState as never;
   }
 
   /** Draws the notice and lets it stand for `forMs`, a second unless given. */
-  draw(state: RoomState, over: { view?: RoomState; shows?: string; height?: number; you?: typeof P1 | typeof DM; display?: boolean; preview?: boolean; pending?: unknown[]; forMs?: number } = {}): string {
+  draw(state: RoomState, over: { view?: RoomState; shows?: string; covered?: boolean; height?: number; you?: typeof P1 | typeof DM; display?: boolean; preview?: boolean; pending?: unknown[]; forMs?: number } = {}): string {
     size.innerHeight = over.height ?? 900;
     this.now = { view: copy(over.view ?? state), confirmed: copy(state), you: over.you ?? P1, roomId: "R1", sceneId: "s1", connection: "open", pending: over.pending ?? [] };
     const store = { getState: () => this.now, getInitialState: () => this.now, subscribe: () => () => {} };
-    const notice: ReactElement = createElement(NextStepNotice, { shows: (id: string) => id === over.shows });
+    const notice: ReactElement = createElement(NextStepNotice, { shows: (id: string) => id === over.shows, covered: over.covered === true });
     effects = [];
     const markup = renderToStaticMarkup(
       createElement(RoomScopeProvider, {
@@ -160,6 +166,19 @@ describe("the notice's forms", () => {
     assert.doesNotMatch(asks, /clip:rect/);
   });
 
+  test("one row in a phone's sheet at any height, in its place there, with one Place button", () => {
+    const seat = new Seat();
+    const quiet = { place: "quiet" };
+    seat.scope.get(modalSlotsSlot).setState({ slots: { quiet } as never });
+    const inSheet = seat.draw(withCharacters("Ash", "Bree", "Thistle"));
+    assert.equal(place, quiet);
+    assert.deepEqual(buttons(inSheet), ["Place Ash", "Dismiss"]);
+    assert.match(inSheet, /clip:rect[^>]*>Your characters are not on the map yet\.</);
+    seat.scope.get(modalSlotsSlot).setState({ slots: {} });
+    assert.equal(buttons(seat.draw(withCharacters("Ash", "Bree", "Thistle"))).length, 4);
+    assert.equal(place, null);
+  });
+
   test("a long name is drawn cut, and whole in the button's name, its tooltip and the words heard", () => {
     const markup = new Seat().draw(withCharacters(LONG));
     assert.match(markup, new RegExp(`aria-label="Place ${LONG}"`));
@@ -193,15 +212,13 @@ describe("what the notice gives way to", () => {
     assert.notEqual(seat.draw(inFight(), { shows: "characters" }), "");
   });
 
-  test("any other lasting notice, and a sheet over the whole screen", () => {
+  test("any other lasting notice, and a phone's open sheet", () => {
     const seat = new Seat();
     seat.scope.get(lastingSlot).setState({ count: 1 });
     assert.equal(seat.draw(table()), "");
     seat.scope.get(lastingSlot).setState({ count: 0 });
-    seat.scope.get(dockSlot).setState({ sheetFull: true });
-    assert.equal(seat.draw(table()), "");
+    assert.equal(seat.draw(table(), { covered: true }), "");
     assert.deepEqual(seat.said, [], "hidden, it says nothing");
-    seat.scope.get(dockSlot).setState({ sheetFull: false });
     assert.notEqual(seat.draw(table()), "");
     assert.equal(seat.said.length, 1, "and speaks as it first shows");
   });
@@ -226,7 +243,7 @@ describe("what the notice gives way to", () => {
 test("the room hands it its own test of what is on screen, and follows the joins above the screens that take the notice down", () => {
   const source = readFileSync(new URL("../../pages/Room.tsx", import.meta.url), "utf8");
   assert.match(source, /const onScreen = wide \? sideShows : \(id: string\) => sheet\?\.id === id;/);
-  assert.match(source, /<NextStepNotice shows=\{onScreen\} \/>/);
+  assert.match(source, /<NextStepNotice shows=\{onScreen\} covered=\{sheetOpen\} \/>/);
   assert.match(source, /\n {2}useFollowJoins\(\);\n\n {2}if \(ended\) \{/);
 });
 
@@ -264,11 +281,7 @@ describe("what the notice says aloud", () => {
         seat.draw(table());
         return () => seat.scope.get(lastingSlot).setState({ count: 0 });
       },
-      "by a sheet over the whole screen": (seat) => {
-        seat.scope.get(dockSlot).setState({ sheetFull: true });
-        seat.draw(table());
-        return () => seat.scope.get(dockSlot).setState({ sheetFull: false });
-      },
+      "by a phone's sheet": (seat) => (seat.draw(table(), { covered: true }), () => undefined),
       "by a blackout": (seat) => {
         seat.leave();
         wait(1_000);

@@ -1329,7 +1329,7 @@ function RoomPage() {
             <SoundAskNotice />
             <HistoryLoading slot={quietSlot} />
             {/* Last: it gives way to every notice drawn before it (lasting.ts). */}
-            <NextStepNotice shows={onScreen} />
+            <NextStepNotice shows={onScreen} covered={sheetOpen} />
           </div>
           <Toasts
             spanning={!besideLane}
