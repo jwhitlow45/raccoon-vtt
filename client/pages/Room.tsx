@@ -2302,7 +2302,13 @@ function toastWords(t: Toast): string {
 function ToastVoice(props: { toasts: readonly Toast[]; heldSince: number | undefined }) {
   const voice = useScoped(toastVoiceSlot);
   const announcer = useScoped(announcerSlot);
+  const stood = useRef<readonly number[]>([]);
   useEffect(() => {
+    const ids = props.toasts.map((t) => t.id);
+    const gone = stood.current.filter((id) => !ids.includes(id));
+    stood.current = ids;
+    // An answered or dismissed toast no longer holds, so its words do not stay behind to be read again.
+    if (gone.length > 0) announcer.withdraw(new Set(gone.map((id) => `toast:${id}`)));
     const now = Date.now();
     const left = new Map(toastsLeft(props.toasts, now, props.heldSince).map((t) => [t.id, t.ms]));
     const fresh = props.toasts.filter((t) => t.id > voice.through);

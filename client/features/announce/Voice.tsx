@@ -52,7 +52,7 @@ const CARRY_MS = 250;
  * empty, so a move says nothing again, but for an alert said a moment
  * before (CARRY_MS) and for room news no reader could hear, because its
  * place closed in the very moment that brought the words. A closed gate
- * empties it.
+ * empties it, and so does the time words stand (service.ts KEPT_MS).
  */
 function Voice(props: { channel: Exclude<Channel, "tool"> }) {
   const announcer = useScoped(announcerSlot);
@@ -91,7 +91,8 @@ function Voice(props: { channel: Exclude<Channel, "tool"> }) {
   }, [target, props.channel, announcer]);
   const region =
     props.channel === "alert" ? (
-      <div ref={box} role="alert" data-rvtt-alert-voice="" style={VISUALLY_HIDDEN}>
+      // Not role="alert": the region stands empty in each dialog that opens, and some readers say "alert" when such an element arrives. These two make the words as urgent.
+      <div ref={box} aria-live="assertive" aria-atomic="true" data-rvtt-alert-voice="" style={VISUALLY_HIDDEN}>
         <span key={said.key}>{said.text}</span>
       </div>
     ) : (

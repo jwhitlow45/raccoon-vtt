@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { FakeClock } from "../../state/testing.ts";
-import { Announcer, SETTLE_MS, TOGETHER_MS, type Channel, type Item } from "./service.ts";
+import { Announcer, KEPT_MS, SETTLE_MS, TOGETHER_MS, type Channel, type Item } from "./service.ts";
 
 function heard(a: Announcer, channel: Channel = "room"): string[] {
   const out: string[] = [];
@@ -88,6 +88,44 @@ describe("the announcer", () => {
     clock.advance(SETTLE_MS * 2);
     assert.deepEqual(room, ["Line 1.", "", "Line 3."]);
     assert.deepEqual(alert, [""]);
+  });
+
+  test("said words leave their region after a toast's time, and each message starts it again", () => {
+    const clock = new FakeClock();
+    const a = new Announcer(clock);
+    const room = heard(a);
+    const alert = heard(a, "alert");
+    a.say([line("1"), { key: "notice:x", text: "Thistle is dying.", channel: "alert", kind: "notice" }]);
+    clock.advance(KEPT_MS - TOGETHER_MS);
+    assert.deepEqual(alert, ["Thistle is dying."]);
+    a.say([line("2")]);
+    clock.advance(TOGETHER_MS);
+    assert.deepEqual(alert, ["Thistle is dying.", ""]);
+    clock.advance(KEPT_MS - 1);
+    assert.deepEqual(room, ["Line 1.", "Line 2."], "the first message's end took the second's words");
+    clock.advance(1);
+    assert.deepEqual(room, ["Line 1.", "Line 2.", ""]);
+    assert.equal(KEPT_MS, 5_000, "a toast's own time");
+    assert.equal(a.again(), "", "words already gone followed the region");
+  });
+
+  test("a withdrawn toast leaves the region at once, unless other news stands with it, and one still waiting is said", () => {
+    const clock = new FakeClock();
+    const a = new Announcer(clock);
+    const said = heard(a);
+    a.say([toast("1", "Not saved.")]);
+    a.withdraw(new Set(["toast:1"]));
+    clock.advance(TOGETHER_MS);
+    assert.deepEqual(said, ["Not saved."]);
+    a.withdraw(new Set(["toast:9"]));
+    assert.equal(said.length, 1);
+    a.withdraw(new Set(["toast:1"]));
+    assert.deepEqual(said, ["Not saved.", ""]);
+    a.say([toast("2", "Moved."), line("3")]);
+    clock.advance(TOGETHER_MS);
+    a.withdraw(new Set(["toast:2"]));
+    assert.deepEqual(said.slice(2), ["Line 3. Moved."]);
+    assert.equal(a.again(), "Line 3.");
   });
 
   test("a move still waiting is dropped by a baseline and by a gate that drops moves", () => {

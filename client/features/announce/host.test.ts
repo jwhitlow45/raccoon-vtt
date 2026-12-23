@@ -314,7 +314,8 @@ describe("news that waits for its moment", () => {
         }
         assert.ok(p.view(s).log.some((l) => l.data?.type === "hp"), "the hit did not come back to the Log, so this case shows nothing");
         p.settle();
-        assert.equal(p.room.length, said ? 1 : 0, how);
+        // Words already said leave the region with the creature, and nothing is said again.
+        assert.deepEqual(p.room, said ? ["The DM applied 7 damage to Goblin, 3/10 left.", ""] : [], how);
         assert.equal(p.announcer.again(), "", how);
       }
     }

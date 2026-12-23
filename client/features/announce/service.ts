@@ -55,6 +55,12 @@ export type Said = { n: number; text: string };
 export const SETTLE_MS = 500;
 /** How long the room's news waits for more of the same moment: a toast with its HP line, the moves of a group. */
 export const TOGETHER_MS = 50;
+/**
+ * How long said words stay in their region. A reader takes them as they
+ * come, and after that they are only a hidden copy to walk into: of a toast
+ * that has gone, or a hit its Log no longer shows. A toast's own time.
+ */
+export const KEPT_MS = 5_000;
 /** The most HP or life lines one utterance names before "And 4 more in the Log." */
 export const MAX_LINES = 3;
 /** The most moves one utterance names before "5 tokens moved." */
@@ -75,6 +81,8 @@ export class Announcer {
   /** The items of the room's last message, for a region that moved before it held them (again). */
   #last: readonly Item[] = [];
   #timer: unknown = null;
+  /** What empties each region once its words were heard. */
+  readonly #emptiers = new Map<Channel, unknown>();
   #gate: Gate = "all";
   #n = 0;
 
@@ -134,7 +142,9 @@ export class Announcer {
    * wait brings its line back with it, and is not to be named by its old hit.
    */
   recheck(): void {
-    this.#keep((item) => !item.read || item.read() !== null);
+    const reads = (item: Item) => !item.read || item.read() !== null;
+    this.#withdraw(reads);
+    this.#keep(reads);
   }
 
   /** Sets what may be said. A closed gate drops what waits for it. */
@@ -143,7 +153,7 @@ export class Announcer {
     this.#gate = gate;
     if (gate !== "all") this.#keep((item) => this.#allows(item));
     // Words left in a region would be read again by a reader that walks the page once the gate opens.
-    if (gate === "none" && was !== "none") for (const channel of ["room", "alert"] as const) for (const fn of this.#listeners[channel]) fn({ n: ++this.#n, text: "" });
+    if (gate === "none" && was !== "none") for (const channel of ["room", "alert"] as const) this.#empty(channel);
   }
 
   current(): Gate {
@@ -153,6 +163,15 @@ export class Announcer {
   /** The room's last message as it reads now, for a region that moved before the page held the words: "" once nothing of it may be said. */
   again(): string {
     return utterance(asRead(this.#last));
+  }
+
+  /**
+   * Takes words the page withdrew out of the region, such as a toast that was
+   * answered or dismissed, so they are not there to be read again. News still
+   * waiting is said all the same: a toast pushed out by newer ones was news.
+   */
+  withdraw(keys: ReadonlySet<string>): void {
+    this.#withdraw((item) => !keys.has(item.key));
   }
 
   listen(channel: Channel, fn: (said: Said) => void): () => void {
@@ -165,6 +184,8 @@ export class Announcer {
   dispose(): void {
     if (this.#timer !== null) this.#clock.clearTimeout(this.#timer);
     this.#timer = null;
+    for (const timer of this.#emptiers.values()) this.#clock.clearTimeout(timer);
+    this.#emptiers.clear();
     this.#waiting.clear();
     this.#last = [];
   }
@@ -181,6 +202,20 @@ export class Announcer {
     this.#waiting = new Map([...this.#waiting].filter(([, w]) => may(w.item)));
     this.#last = this.#last.filter(may);
     this.#arm();
+  }
+
+  /** Empties the region once the page holds nothing of its message any more. While it holds part of it, the words keep their time, since other words there would be read as news. */
+  #withdraw(may: (item: Item) => boolean): void {
+    if (this.#last.length === 0) return;
+    this.#last = this.#last.filter(may);
+    if (this.#last.length === 0) this.#empty("room");
+  }
+
+  #empty(channel: Channel): void {
+    this.#clock.clearTimeout(this.#emptiers.get(channel));
+    this.#emptiers.delete(channel);
+    if (channel === "room") this.#last = [];
+    for (const fn of this.#listeners[channel]) fn({ n: ++this.#n, text: "" });
   }
 
   #allows(item: Item): boolean {
@@ -229,6 +264,9 @@ export class Announcer {
     if (text === "") return;
     const said = { n: ++this.#n, text };
     for (const fn of this.#listeners[channel]) fn(said);
+    if (channel === "tool") return;
+    this.#clock.clearTimeout(this.#emptiers.get(channel));
+    this.#emptiers.set(channel, this.#clock.setTimeout(() => this.#empty(channel), KEPT_MS));
   }
 }
 
