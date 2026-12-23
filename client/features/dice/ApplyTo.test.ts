@@ -21,6 +21,7 @@ const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
 const { ApplyTo } = await import("./ApplyTo.tsx");
 const { applySlot } = await import("./apply.ts");
 const { hpFillSlot } = await import("../tokens/hpDraft.ts");
+const { theme } = await import("../../lib/theme.ts");
 
 const mounted: Live[] = [];
 afterEach(() => mounted.splice(0).forEach((m) => m.unmount()));
@@ -130,6 +131,30 @@ describe("the chips keep their places (C1 to C4)", () => {
     assert.equal(t.row().line, "That creature is gone.");
     t.press(t.row().chip("Thistle"));
     assert.match(t.row().line, /^Already applied to Thistle\./);
+  });
+
+  test("a press on another chip while one waits sends nothing and says so in the row and to a screen reader, and the answer's own words take its place", () => {
+    for (const refused of [false, true]) {
+      const t = mount(table(CREW.slice(0, 3)), DM, { surfaces: 2 });
+      t.press(t.row().chip("Thistle"));
+      t.press(t.row().chip("Thistle"));
+      assert.equal(t.row().line, "", "the chip that waits shows it itself");
+      t.press(t.row().chip("Morgan"));
+      for (const i of [0, 1]) assert.deepEqual([t.row(i).line, t.row(i).said], ["Already applying this roll.", "Already applying this roll."]);
+      const words = t.row().root.children.find((n) => n.type === "p")!;
+      assert.equal((words.props.style as { color: string }).color, theme.color.textMuted, "nothing went wrong, so not in the error color");
+      assert.deepEqual([t.sent.length, applied(t.row().chip("Morgan")), t.row().chip("Morgan").props["aria-busy"] ?? false], [1, false, false]);
+      if (refused) t.answer(0, "refused", { code: "invalid", message: "that creature is gone", text: "Not saved. That creature is gone." });
+      else t.answer(0, "taken");
+      assert.equal(t.row().line, refused ? "That creature is gone." : "Applied to Thistle.");
+      t.press(t.row().chip("Morgan"));
+      assert.deepEqual([t.sent.length, t.row().line], [2, refused ? "" : "Applied to Thistle."]);
+      if (refused) continue;
+      t.press(t.row().chip("Thistle"));
+      assert.match(t.row().line, /^Already applied to Thistle\./);
+      t.press(t.row().chip("Bree"));
+      assert.deepEqual([t.sent.length, t.row().line], [2, "Already applying this roll."], "the last press's words, not the one before");
+    }
   });
 
   test("a renamed or newly numbered creature reads its name today in its chip, the line and the words", () => {

@@ -78,7 +78,7 @@ export const APPLY_UNKNOWN = "This may have happened. Check the log.";
 export const APPLY_GONE = "That creature is no longer on the map.";
 /** A change the store would not queue. */
 export const APPLY_UNSENT = "That could not be sent.";
-/** A press while another chip of the same roll waits on its answer, as a toast's chip can be beside the Dice panel's. */
+/** A press while another chip of the same roll waits on its answer, in the row or on a toast. */
 export const APPLY_BUSY = "Already applying this roll.";
 
 /** What applying needs, none of it a component's, so a toast's button, which outlives every surface, applies the same way. */
@@ -163,11 +163,11 @@ export function nameToday(landed: Landed, view: Pick<RoomState, "tokens">, label
   return token ? displayName(token, labels) : landed.name;
 }
 
-/** The row's visible line: what an applied chip's press says, else a refusal, else whom the roll landed on, whichever four are on view. Empty for none. */
+/** The row's visible line: what an applied chip's press says, else a refusal or that another chip waits, else whom the roll landed on, whichever four are on view. Empty for none. Only a refusal is an error. */
 export function rowLine(roll: RollApplied, view: Pick<RoomState, "tokens">, labels: Labels): { text: string; error: boolean } {
   const pressed = roll.again !== undefined ? roll.applied.find((a) => a.holder === roll.again) : undefined;
   if (pressed) return { text: appliedAlready(nameToday(pressed, view, labels)), error: false };
-  if (roll.said !== null) return { text: roll.said, error: true };
+  if (roll.said !== null) return { text: roll.said, error: roll.said !== APPLY_BUSY };
   const once = roll.applied.filter((a, i) => roll.applied.findIndex((b) => b.holder === a.holder) === i);
   return { text: once.length > 0 ? appliedWords(once.map((a) => nameToday(a, view, labels))) : "", error: false };
 }
@@ -436,9 +436,11 @@ export function fillEntry(ui: RoomUi, local: LocalUi, askFill: (fill: HpFill) =>
 
 /**
  * A press on a row's chip, by pointer or key. One the roll landed on only
- * says so, for the DM and a player alike, and one on its way does nothing.
- * Any other applies at once for the DM (applyNow), and for a player fills
- * the HP entry (`fill`). One whose last answer was lost says that first.
+ * says so, for the DM and a player alike, and one on its way does nothing,
+ * since it already shows it is busy. Any other applies at once for the DM
+ * (applyNow), and for a player fills the HP entry (`fill`). While another
+ * chip of the roll waits, the row says so, and the words go with that
+ * chip's answer. One whose last answer was lost says that first.
  * `at` is the press's time (Event.timeStamp).
  */
 export function pressChip(env: ApplyEnv, chip: HpChip, to: ApplyTarget, fill: () => void, at: number): void {
@@ -451,8 +453,8 @@ export function pressChip(env: ApplyEnv, chip: HpChip, to: ApplyTarget, fill: ()
     patchRoll(env.applies, key, NO_WORDS);
     return fill();
   }
-  // A second tap while one waits is refused by the busy state, never sent.
-  if (roll.busy === null) void applyNow(env, chip, to, at);
+  if (roll.busy !== null) return patchRoll(env.applies, key, { again: undefined, said: APPLY_BUSY });
+  void applyNow(env, chip, to, at);
 }
 
 /** The env the room's hooks give, for a surface that applies. */
