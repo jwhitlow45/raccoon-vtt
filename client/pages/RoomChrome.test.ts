@@ -2,7 +2,7 @@ import "../components/testing/register.ts";
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { createStore } from "zustand/vanilla";
-import { room } from "#shared/testutil.ts";
+import { character, room, token } from "#shared/testutil.ts";
 import { accentFor } from "../lib/accent.ts";
 import { BOARD_SCOPE, MEMBER_COLORS, theme } from "../lib/theme.ts";
 
@@ -65,6 +65,65 @@ describe("the pause screen", () => {
     assert.ok(style.includes(`background:${theme.color.stage}`));
     assert.ok(style.includes(`color:${theme.color.textMuted}`));
     assert.match(markup, /The DM has paused the game\./);
+  });
+});
+
+describe("Find my token with none to find", () => {
+  type Press = { toasts: { text: string; label: string | undefined; run(): void }[]; sent: { t: string }[]; opened: string[] };
+
+  /** A press of the button on P1's page, and what it said. */
+  async function press(state: ReturnType<typeof room>, preview = false): Promise<Press> {
+    const { drawn } = await import("../components/testing/drawn.ts");
+    const { PreviewContext } = await import("../features/dm/previewContext.ts");
+    const { FindButton } = await import("./RoomChrome.tsx");
+    const s = { view: state, confirmed: state, you: { role: "player", memberId: "p1" }, sceneId: "s1", pending: [] };
+    const out: Press = { toasts: [], sent: [], opened: [] };
+    const ui = {
+      notify: (text: string, _tone: unknown, _die: unknown, action?: { label: string; run(): void }) => out.toasts.push({ text, label: action?.label, run: () => action?.run() }),
+      openPanel: (id: string) => out.opened.push(id),
+      select: () => undefined,
+      bring: () => undefined,
+    };
+    const actions = { newId: () => "new", dispatch: (op: { t: string }) => out.sent.push(op) };
+    const tree = drawn(FindButton, { openSheet: () => null }, (child) =>
+      createElement(RoomProvider, {
+        store: createStore(() => s) as never,
+        actions: actions as never,
+        ui: ui as never,
+        assets: {} as never,
+        children: createElement(RoomScopeProvider, { scope: new RoomScope(), children: preview ? createElement(PreviewContext.Provider, { value: { memberId: "p1", name: "Pat" } }, child) : child }),
+      }),
+    ) as unknown as { props: { children: { props: { onClick(): void } } } };
+    tree.props.children.props.onClick();
+    return out;
+  }
+  const state = () => {
+    const made = room();
+    made.meta.settings.playersCreateCharacters = true;
+    return made;
+  };
+
+  test("says the step that gets one, and its button takes it", async () => {
+    const make = await press(state());
+    assert.deepEqual(make.toasts.map((t) => [t.text, t.label]), [["You have no character yet.", "Make your character"]]);
+    make.toasts[0]!.run();
+    assert.deepEqual(make.opened, ["characters"]);
+    const withOne = state();
+    withOne.characters.thistle = character("thistle", { name: "Thistle", ownerIds: ["p1"] });
+    const place = await press(withOne);
+    assert.deepEqual(place.toasts.map((t) => [t.text, t.label]), [["Thistle is not on the map yet.", "Place Thistle"]]);
+    place.toasts[0]!.run();
+    assert.deepEqual(place.sent.map((op) => op.t), ["token.create"]);
+  });
+
+  test("viewing as a player, where no step can be taken, it says only that there is none", async () => {
+    assert.deepEqual((await press(state(), true)).toasts.map((t) => [t.text, t.label]), [["You have no token on this scene.", undefined]]);
+  });
+
+  test("with one to find, it says nothing", async () => {
+    const found = state();
+    found.tokens.thi = token("thi", { ownerIds: ["p1"] });
+    assert.deepEqual((await press(found)).toasts, []);
   });
 });
 

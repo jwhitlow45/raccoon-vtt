@@ -13,6 +13,8 @@ import { uiScale } from "../features/device/settings.ts";
 import { usePreview } from "../features/dm/previewContext.ts";
 import { findRect, findTokenCamera, nextOwnToken, sheetCover, type OpenSheet } from "../features/find/findToken.ts";
 import { badgeText } from "../features/log/unread.ts";
+import { findNoneToast, stepOf } from "../features/nextStep/nextStep.ts";
+import { takeStep } from "../features/nextStep/take.ts";
 import { claimShown } from "../features/modules/gate.ts";
 import { useFeaturesHere } from "../features/modules/Gate.tsx";
 import type { FeatureChoices } from "../features/modules/store.ts";
@@ -536,19 +538,26 @@ export function FullscreenButton() {
  * also selects that token and opens its action bar, so the next tap is the
  * thing they came to do. The DM has none: their top bar is already full
  * on a phone, and a tracker row or "follow the turn" already brings any creature into view.
+ *
+ * With none here it says the step that gets them one, with its button
+ * where one press does it (features/nextStep), even after they dismissed
+ * the notice that says the same: a press asks.
  */
 export function FindButton(props: { openSheet(): OpenSheet | null }) {
   const slot = useScoped(fitSlot);
   const store = useRoomStore();
   const ui = useRoomUi();
   const actions = useRoomActions();
+  const scope = useRoomScope();
+  const preview = usePreview() !== null;
   const lastRef = useRef<string | null>(null);
   const find = () => {
     const { view, you, sceneId } = store.getState();
     if (!view || !you || !sceneId) return;
     const token = nextOwnToken({ view, sceneId, memberId: you.memberId, lastId: lastRef.current });
     if (!token) {
-      ui.notify("You have no token on this scene.");
+      const { text, button } = findNoneToast(stepOf({ view, you, sceneId }, preview));
+      ui.notify(text, "info", undefined, button ? { label: button.text, run: () => takeStep({ scope, room: store, actions, ui }, button.does) } : undefined);
       return;
     }
     lastRef.current = token.id;
