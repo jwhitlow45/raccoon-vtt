@@ -50,6 +50,7 @@ import { useSrdList } from "../features/tokens/StatSummary.tsx";
 import { useDuplicate, type DuplicateFocus } from "../features/tokens/useDuplicate.ts";
 import { useResize } from "../features/tokens/useResize.ts";
 import { hpUnits, unitText, vitals } from "../features/tokens/statSummary.ts";
+import { QuickBand, useBandWaits } from "../features/tokens/QuickBand.tsx";
 import { QuickNumbers } from "../features/tokens/QuickNumbers.tsx";
 import { TokenNotes } from "../features/tokens/TokenNotes.tsx";
 import { TokenSight } from "../features/vision/TokenSight.tsx";
@@ -92,7 +93,7 @@ const HP_VISIBILITY_OPTIONS: { value: HpVisibility; label: string }[] = [
 /**
  * The selected token's panel (features sections 5, 7, 8 and 15), grouped
  * by use (docs/design/design-v1-token-panel-groups.md, panelOrder.ts): the name
- * with its picture and quick numbers, the stat block, then the Combat,
+ * with its picture and quick numbers, the quick band, the stat block, then the Combat,
  * Notes, Position and Image groups, and the setup groups folded at the
  * foot, each as this device last left it (panelFolds.ts). The DM and the token's owners, directly or through its
  * character, get its full stat card and the controls their role allows.
@@ -146,6 +147,7 @@ function TokenDetails(props: PanelProps) {
   const store = useRoomStore();
   const { folds, slot } = usePanelFolds();
   const preview = usePreview() !== null;
+  const { waits: bandWaits, onLone } = useBandWaits();
 
   const access = useMemo(
     () =>
@@ -196,9 +198,11 @@ function TokenDetails(props: PanelProps) {
   // The quick numbers stand under the name (docs/design/design-v1-dice-ui.md 5.1).
   const quickNumbers = vitals({ actor, token, fullAccess: access.full, place: "panel" });
   // The room search reads the same rule, so it offers only what this panel draws.
-  const { parts, statCard, noAc, fromBlock, classResources, ...draws } = tokenPanelDraws({ access, memberId: you?.memberId, token, character, uses: usesPresence, reaction, attach });
+  const { parts, band, statCard, noAc, fromBlock, classResources, ...draws } = tokenPanelDraws({ access, memberId: you?.memberId, token, character, uses: usesPresence, reaction, attach, bandWaits });
   const cardNotes = draws.cardNotes && actor ? <CardNotesField actor={actor} editable={access.canEditActor("notes")} onPatch={patchActor} label="Card notes" rows={2} /> : null;
   const relation = panelRelation(access);
+  // Hit Points stand once: whole in Combat, or their line and entry in the quick band and the rest in Combat. The search lands on whichever holds the entry.
+  const hitPoints = { actor, hpVisibility: token.hpVisibility, target: { tokenId: token.id }, access, name, token, search: "token.hp" };
 
   const section = (id: PanelSectionId): ReactNode => {
     switch (id) {
@@ -217,12 +221,14 @@ function TokenDetails(props: PanelProps) {
             <QuickNumbers items={quickNumbers} actor={actor} character={character} token={token} />
           </NameBlock>
         );
+      case "band":
+        return <QuickBand key={id} {...hitPoints} character={classResources ? character : undefined} />;
       case "image":
         return <ImageRow key={id} token={token} name={name} access={access} update={update} />;
       case "statBlock":
         return <StatBlockSection key={id} search="token.stat-block" token={token} actor={actor} access={access} patchActor={patchActor} />;
       case "hp":
-        return <HpSection key={id} actor={actor} hpVisibility={token.hpVisibility} target={{ tokenId: token.id }} access={access} name={name} token={token} search="token.hp" />;
+        return <HpSection key={id} {...hitPoints} rest={band} onLone={onLone} />;
       case "conditions":
         return <EffectsSection key={id} effects={actor?.effects ?? []} target={{ tokenId: token.id }} self={{ tokenId: token.id }} selfLabel={name} canEdit={access.effects} search="token.conditions" />;
       case "uses":

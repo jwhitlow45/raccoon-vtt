@@ -29,9 +29,13 @@ describe("a creature's groups in the search", () => {
       assert.ok(f.token || f.page, key);
     }
     assert.equal(new Set(FIELDS.map((f) => f.key)).size, FIELDS.length, "field keys are unique");
+    // A fold that depends on the creature is asked for one of whom the device holds nothing, which has no quick band.
+    const unknown = { role: "dm", memberId: null, members: {} } as const;
     for (const f of FIELDS) {
-      if (f.token?.section) assert.ok(routeFolds("token").includes(f.token.section), `${f.key}: token fold ${f.token.section}`);
-      if (f.page?.section) assert.ok(routeFolds("characters", "character:bree").includes(f.page.section), `${f.key}: page fold ${f.page.section}`);
+      const token = typeof f.token?.section === "function" ? f.token.section({ surface: "token", ...unknown }) : f.token?.section;
+      const page = typeof f.page?.section === "function" ? f.page.section({ surface: "page", ...unknown }) : f.page?.section;
+      if (token) assert.ok(routeFolds("token").includes(token), `${f.key}: token fold ${token}`);
+      if (page) assert.ok(routeFolds("characters", "character:bree").includes(page), `${f.key}: page fold ${page}`);
     }
   });
 

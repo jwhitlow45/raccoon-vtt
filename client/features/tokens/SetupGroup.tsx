@@ -68,7 +68,7 @@ export function openStep(scope: RoomScope, characterId: string, step: SetupStepI
 }
 
 /**
- * First steps, on a character's page under its header: what a new character
+ * First steps, on a character's page under its header and HP: what a new character
  * still needs, in an order where each step helps the next (setupSteps.ts).
  * Each part has an Add of its own further down the page, in Combat's Uses and
  * the Stat block group, where nobody new to the app found an order. The group

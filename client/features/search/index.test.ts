@@ -102,7 +102,7 @@ describe("the room's things (design-v1-qol.md 5, What it finds)", () => {
     assert.equal(entryOf(pat, "field:character:bree:walk")?.value, "30 ft.");
     assert.equal(entryOf(pat, "field:character:bree:senses")?.near, true);
     assert.equal(entryOf(pat, "character:bree")?.near, true);
-    assert.deepEqual(entryOf(pat, "field:character:bree:hp")?.act, { t: "character", characterId: "bree", route: { panel: "characters", page: "character:bree", section: "page.combat", anchor: "character.hp" } });
+    assert.deepEqual(entryOf(pat, "field:character:bree:hp")?.act, { t: "character", characterId: "bree", route: { panel: "characters", page: "character:bree", anchor: "character.hp" } }, "the quick band's entry, over every fold");
   });
 
   test("the selection's fields and conditions, near, through the token panel, its character's twins left out", () => {
@@ -111,7 +111,7 @@ describe("the room's things (design-v1-qol.md 5, What it finds)", () => {
     const view = viewOf(room, DM, { selectedId: "tbree" });
     const index = indexOf(view);
     const hp = index.byId.get("field:token:tbree:hp")?.entry;
-    assert.deepEqual(hp?.act, { t: "open", route: { panel: "token", section: "combat", anchor: "token.hp" } });
+    assert.deepEqual(hp?.act, { t: "open", route: { panel: "token", anchor: "token.hp" } });
     assert.equal(hp?.near, true);
     assert.equal(hp?.value, "24 of 24");
     assert.ok(!index.byId.has("field:character:bree:hp"), "the token's field stands for the character's");

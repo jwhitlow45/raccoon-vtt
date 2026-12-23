@@ -15,8 +15,19 @@ import { cardGroups, holdsClassResources, panelGroups, type CardPartId, type Pan
  * a picked row never waits on an anchor its surface left out.
  */
 
+/**
+ * Whether a creature's quick band stands (QuickBand.tsx): for whoever has
+ * its full numbers and may change its HP, while it has HP to show. Everyone
+ * else keeps Hit Points whole in Combat, with what their copy holds.
+ */
+export function bandDrawn(input: { full: boolean; changes: boolean; actor: Partial<Actor> | undefined; token?: Pick<Token, "kind" | "companion"> }): boolean {
+  return input.full && input.changes && input.actor?.hp !== undefined && !hpLess(input.actor, input.token);
+}
+
 export type TokenPanelDraws = {
   parts: PanelPart[];
+  /** Hit Points' HP line and entry stand in the quick band, and Combat holds the rest. */
+  band: boolean;
   /** A player who plays the token's character, which a player lent only the token does not. */
   playsCharacter: boolean;
   classResources: boolean;
@@ -64,6 +75,8 @@ export function tokenPanelDraws(input: {
   uses?: "yes" | "loading" | "no";
   reaction?: boolean;
   attach?: boolean;
+  /** The band waits for a field under it (QuickBand.tsx useQuickBand). */
+  bandWaits?: boolean;
 }): TokenPanelDraws {
   const { access, token, character } = input;
   const actor: Partial<Actor> | undefined = "inline" in token.actor ? token.actor.inline : character?.actor;
@@ -73,11 +86,13 @@ export function tokenPanelDraws(input: {
   const statCard = actor !== undefined && (character === undefined || access.dm || playsCharacter);
   const classResources = holdsClassResources({ dm: access.dm, character: character !== undefined, playsCharacter });
   const companion = isCompanion(token);
+  const band = input.bandWaits !== true && bandDrawn({ full: access.full, changes: access.hp !== "none", actor, token });
   const parts = panelGroups({
     dm: access.dm,
     owner: access.owner,
     kind: token.kind,
     companion,
+    band,
     statBlockShown: statBlockShown({ dm: access.dm, owner: access.owner, kind: token.kind, actor, companion, character: "ref" in token.actor, ownsCharacter: character ? playsCharacter : undefined }),
     actor: statCard,
     ownerRenames: !access.dm && access.canEditToken("name"),
@@ -93,7 +108,7 @@ export function tokenPanelDraws(input: {
   const noAc = hpLess(actor, token);
   const fromBlock = character?.stats !== undefined;
   const stats = statCard && actor ? statRows({ actor, canEdit: access.canEditActor, noAc, fromBlock }) : null;
-  return { parts, playsCharacter, classResources, statCard, noAc, fromBlock, stats, cardNotes };
+  return { parts, band, playsCharacter, classResources, statCard, noAc, fromBlock, stats, cardNotes };
 }
 
 /** Whether the panel's parts hold a section, alone or in its group. */
@@ -108,6 +123,8 @@ export function panelGroupDrawn(parts: readonly PanelPart[], id: PanelGroupId): 
 
 export type CharacterPageDraws = {
   parts: CardPartId[];
+  /** As the token panel's. */
+  band: boolean;
   /** The page's stat card leaves out Armor Class while `hpLess` holds. */
   noAc: boolean;
   /** The character's stat block gives the card's initiative and Passive Perception. */
@@ -120,14 +137,17 @@ export type CharacterPageDraws = {
  * which the page reads from the parts this device shows (SetupGroup.tsx).
  * The search never routes to that group, so it leaves it out.
  */
-export function characterPageDraws(input: { access: CharacterAccess; character: Character; setup?: boolean }): CharacterPageDraws {
+export function characterPageDraws(input: { access: CharacterAccess; character: Character; setup?: boolean; bandWaits?: boolean }): CharacterPageDraws {
   const { access } = input;
   const { actor } = input.character;
   const notes = access.canEditActor("notes") || !!actor.notes?.trim() || access.dm;
   const noAc = hpLess(actor);
   const fromBlock = input.character.stats !== undefined;
+  // Whoever holds a character's full numbers may change its HP (CharacterCard.tsx).
+  const band = input.bandWaits !== true && bandDrawn({ full: access.full, changes: access.full, actor });
   return {
-    parts: cardGroups({ dm: access.dm, plays: access.owner, setup: input.setup ?? false, statBlock: access.full, companions: true, notes, image: access.canEdit("defaultImage") }),
+    band,
+    parts: cardGroups({ dm: access.dm, plays: access.owner, band, setup: input.setup ?? false, statBlock: access.full, companions: true, notes, image: access.canEdit("defaultImage") }),
     noAc,
     fromBlock,
     stats: statRows({ actor, canEdit: access.canEditActor, noAc, fromBlock }),

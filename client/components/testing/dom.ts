@@ -173,6 +173,9 @@ export class PageElement extends PageNode {
     setProperty(this: Record<string, unknown>, name: string, value: string) {
       this[name] = value;
     },
+    removeProperty(this: Record<string, unknown>, name: string) {
+      delete this[name];
+    },
   };
   scrollTop = 0;
   constructor(tag: string, namespace = HTML) {
@@ -209,11 +212,14 @@ export class PageElement extends PageNode {
     return on;
   }
   matches(selector: string): boolean {
-    return selector.split(",").some((one) => matchesOne(this, one.trim()));
+    return selector.replaceAll("'", '"').split(",").some((one) => matchesOne(this, one.trim()));
   }
   closest(selector: string): PageElement | null {
     for (let at: PageElement | null = this; at; at = at.parentElement) if (at.matches(selector)) return at;
     return null;
+  }
+  get children(): PageElement[] {
+    return this.childNodes.filter((c) => c instanceof PageElement);
   }
   querySelectorAll(selector: string): PageElement[] {
     return this.childNodes.flatMap((c) => (c instanceof PageElement ? [...(c.matches(selector) ? [c] : []), ...c.querySelectorAll(selector)] : []));

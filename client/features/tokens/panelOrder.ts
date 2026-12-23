@@ -4,7 +4,7 @@ import type { SelfRef } from "./durations.ts";
 
 /*
  * The token panel's order (docs/design/design-v1-token-panel.md 3.5), ranked by
- * use: the name, the image, the stat block, then play from HP down, and setup folded at the foot. A plain function
+ * use: the name, the quick band, the image, the stat block, then play from HP down, and setup folded at the foot. A plain function
  * for node --test. Each section still keeps its own rule for what it
  * shows, so a section listed here may draw nothing, such as Notes with no
  * note a player may read.
@@ -12,6 +12,7 @@ import type { SelfRef } from "./durations.ts";
 
 export type PanelSectionId =
   | "name"
+  | "band"
   | "image"
   | "statBlock"
   | "hp"
@@ -37,6 +38,8 @@ export type PanelOrderInput = {
   kind: TokenKind;
   /** The token is a companion (docs/design/design-v1-combat-flow.md 3.6). */
   companion: boolean;
+  /** The quick band stands under the name (panelDraws.ts bandDrawn). */
+  band?: boolean;
   /** The viewer reads this token's stat block (statBlockLink.ts statBlockShown). */
   statBlockShown: boolean;
   /** The viewer's copy holds an actor, whose stat card the Stats fold edits. */
@@ -72,7 +75,7 @@ const COMBAT: readonly PanelSectionId[] = ["hp", "conditions", "uses", "reaction
 export function panelSections(input: PanelOrderInput): PanelSectionId[] {
   const { dm, owner } = input;
   const full = dm || owner;
-  const out: PanelSectionId[] = ["name", "image"];
+  const out: PanelSectionId[] = ["name", ...(input.band === true ? (["band"] as const) : []), "image"];
   if (input.statBlockShown) out.push("statBlock");
   out.push("hp", "conditions");
   // Uses never reach anyone else, whose copy holds none of a creature's uses. A character's always stand for the DM and its players, so Add is reached with none yet.
@@ -132,7 +135,8 @@ const SETUP: readonly PanelSectionId[] = ["stats", "settings", "companion", "own
 
 /**
  * The panel grouped by use, as the project owner asked (2026-10-17): the
- * name with its picture and quick numbers, the stat block, then Combat
+ * name with its picture and quick numbers, the quick band, which keeps HP
+ * and spell slots in reach, the stat block, then Combat
  * (what a fight changes), Notes, Position and Image, then setup. Each
  * group holds panelSections' sections in its order, so nothing moves
  * against its neighbors, and a group with nothing in it is not drawn.
@@ -154,7 +158,7 @@ export function panelGroups(input: PanelGroupsInput): PanelPart[] {
     const held = ids.filter(has);
     if (held.length > 0) out.push({ group: id, sections: held });
   };
-  alone(["name", "statBlock"]);
+  alone(["name", "band", "statBlock"]);
   group("combat", COMBAT);
   if (input.notes) group("notes", ["notes"]);
   group("position", PLACE);
@@ -193,12 +197,14 @@ export function combatSummary(input: { hp: string; effects: number; reactionUsed
 }
 
 /** A character's page, top to bottom (docs/design/design-v1-look-pass.md 3.1): the header with its actions row, then parts that are groups but Remove. */
-export type CardPartId = "header" | "setup" | "statBlock" | "combat" | "companions" | "notes" | "image" | "stats" | "owners" | "remove";
+export type CardPartId = "header" | "band" | "setup" | "statBlock" | "combat" | "companions" | "notes" | "image" | "stats" | "owners" | "remove";
 
 export type CardGroupsInput = {
   dm: boolean;
   /** A player who plays the character, alone or with others. */
   plays: boolean;
+  /** The quick band stands under the header (panelDraws.ts bandDrawn). */
+  band?: boolean;
   /** The character still has first steps to fill in (setupSteps.ts setupOpen). */
   setup: boolean;
   /** The viewer reads the character's stat block (statBlockLink.ts statBlockShown). */
@@ -213,8 +219,9 @@ export type CardGroupsInput = {
 
 /**
  * Which parts a character's page shows, in the token panel's order by use:
- * the header with the quick numbers and its actions (headerActions), a new
- * character's First steps while any is open, the
+ * the header with the quick numbers and its actions (headerActions), the
+ * quick band with HP and spell slots, a new character's First steps while
+ * any is open, the
  * stat block, Combat, Companions, Notes, then setup folded at the foot,
  * and Remove last. A
  * player opens the page for companions more often than to edit its
@@ -227,6 +234,7 @@ export type CardGroupsInput = {
 export function cardGroups(input: CardGroupsInput): CardPartId[] {
   const out: CardPartId[] = ["header"];
   if (!input.dm && !input.plays) return out;
+  if (input.band === true) out.push("band");
   if (input.setup) out.push("setup");
   if (input.statBlock) out.push("statBlock");
   out.push("combat");

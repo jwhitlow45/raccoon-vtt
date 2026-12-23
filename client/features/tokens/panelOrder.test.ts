@@ -28,6 +28,7 @@ import {
   type PanelSectionId,
 } from "./panelOrder.ts";
 
+const { bandDrawn } = await import("./panelDraws.ts");
 const { reactionFor } = await import("../encounter/ReactionSection.tsx");
 const { viewAsPlayers } = await import("../dm/viewAs.tsx");
 
@@ -490,6 +491,35 @@ describe("a character's page's parts (docs/design/design-v1-look-pass.md 3.1)", 
         assert.equal(new Set(parts).size, parts.length, `${viewer.memberId}: ${parts.join(" ")}`);
       }
     }
+  });
+});
+
+describe("the quick band's place", () => {
+  test("right after the name on both surfaces, before the stat block, once", () => {
+    const state = room();
+    state.tokens.g = token("g", { actor: { inline: actor({ srdId: "goblin-warrior" }) } });
+    const page = { dm: true, plays: false, setup: false, statBlock: true, companions: true, notes: true, image: true };
+    assert.deepEqual(cardGroups({ ...page, band: true }).slice(0, 3), ["header", "band", "statBlock"]);
+    assert.deepEqual(cardGroups({ ...page, band: true, setup: true }).slice(0, 4), ["header", "band", "setup", "statBlock"], "a new character's First steps come after its HP");
+    assert.ok(!cardGroups(page).includes("band"));
+    const input = inputFor(state, DM, "g");
+    const parts = panelGroups({ ...input, band: true });
+    const alone = (id: PanelSectionId): PanelPart => ({ group: null, id });
+    assert.deepEqual(parts.slice(0, 3), [alone("name"), alone("band"), alone("statBlock")]);
+    assert.deepEqual(parts.toSpliced(1, 1), panelGroups(input), "nothing else moves");
+  });
+
+  test("a card no viewer may open holds no band either", () => {
+    assert.deepEqual(cardGroups({ dm: false, plays: false, band: true, setup: true, statBlock: true, companions: true, notes: true, image: true }), ["header"]);
+  });
+
+  test("whoever has the creature's full numbers and may change its HP, while it has HP", () => {
+    const body = actor({ hp: { cur: 7, max: 7, temp: 0 } });
+    assert.equal(bandDrawn({ full: true, changes: true, actor: body }), true);
+    assert.equal(bandDrawn({ full: false, changes: true, actor: body }), false, "may apply damage, and reads no numbers");
+    assert.equal(bandDrawn({ full: true, changes: false, actor: body }), false);
+    assert.equal(bandDrawn({ full: true, changes: true, actor: { ...body, hp: { cur: 0, max: 0, temp: 0 } } }), false, "no HP yet");
+    assert.equal(bandDrawn({ full: true, changes: true, actor: {} }), false, "a copy with no HP in it");
   });
 });
 

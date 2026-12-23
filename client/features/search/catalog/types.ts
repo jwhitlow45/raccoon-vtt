@@ -50,8 +50,8 @@ export type CatalogEntry = SearchEntry & {
   suggest?: number;
 };
 
-/** Where a creature's surface shows a field: the fold on the way, and the control's `data-search` id. */
-export type FieldPlace = { section?: string; anchor: string };
+/** Where a creature's surface shows a field: the fold on the way, and the control's `data-search` id. A function where the fold depends on the creature, as Hit Points' does. */
+export type FieldPlace = { section?: string | ((holder: FieldHolder) => string | undefined); anchor: string };
 
 /** The creature a field is offered for, who asks, and the roster, which says whose owners are players: what `FieldDef.shown` reads. */
 export type FieldHolder = { surface: "token" | "page"; role: SearchRole; memberId: string | null; members: RoomState["members"]; token?: Token; character?: Character };

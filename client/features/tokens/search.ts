@@ -46,6 +46,7 @@ function classesLineShown(h: FieldHolder): boolean {
 
 // Each field is offered where its surface draws its control (panelDraws.ts drawn).
 const combatShown = drawn((d) => panelGroupDrawn(d.parts, "combat"), (d) => d.parts.includes("combat"));
+const bandShown = drawn((d) => d.band, (d) => d.band);
 // A player lent only a character's token holds none of its card, so its panel has no Armor Class, Passive Perception, Senses or Walk Speed to land on.
 const statRow = (row: keyof StatRows) => drawn((d) => panelHolds(d.parts, "stats") && d.stats !== null && d.stats[row], (d) => d.parts.includes("stats") && d.stats[row]);
 
@@ -54,8 +55,9 @@ export const CREATURE_FIELDS: readonly FieldDef[] = [
     key: "hp",
     title: "Hit Points",
     icon: "combat",
-    token: { section: "combat", anchor: "token.hp" },
-    page: { section: "page.combat", anchor: "character.hp" },
+    // The entry in the quick band, over every fold, or Combat's where the creature has no band.
+    token: { section: (h) => (bandShown(h) ? undefined : "combat"), anchor: "token.hp" },
+    page: { section: (h) => (bandShown(h) ? undefined : "page.combat"), anchor: "character.hp" },
     everyCharacter: true,
     shown: combatShown,
     value: (a) => (a.hp ? `${a.hp.cur} of ${a.hp.max}` : undefined),

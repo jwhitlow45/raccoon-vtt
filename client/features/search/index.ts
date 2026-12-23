@@ -13,7 +13,7 @@ import type { DmMenuView } from "../../pages/chipMenus.ts";
 import { ownsCharacter, tokenAccess } from "../tokens/access.ts";
 import { floorChoices } from "../tokens/moveToFloor.ts";
 import { EVERYONE } from "./catalog/everyone.ts";
-import type { Catalog, CatalogEntry, FieldDef, FieldPlace, PanelWords, SearchContext, SearchRole } from "./catalog/types.ts";
+import type { Catalog, CatalogEntry, FieldDef, FieldHolder, FieldPlace, PanelWords, SearchContext, SearchRole } from "./catalog/types.ts";
 import type { DmCatalog, DmCatalogState } from "./dmCatalog.ts";
 import type { SearchAct, SearchEntry, SearchRoute } from "./entry.ts";
 import { indexed, MAX_ROWS, parseQuery, rank, type Indexed } from "./match.ts";
@@ -211,8 +211,9 @@ function fieldEntry(f: FieldDef, holder: string, name: string, actor: ProjectedA
   };
 }
 
-function fieldRoute(panel: string, place: FieldPlace, page?: string): SearchRoute {
-  return { panel, ...(page ? { page } : null), ...(place.section ? { section: place.section } : null), anchor: place.anchor };
+function fieldRoute(panel: string, place: FieldPlace, holder: FieldHolder, page?: string): SearchRoute {
+  const section = typeof place.section === "function" ? place.section(holder) : place.section;
+  return { panel, ...(page ? { page } : null), ...(section ? { section } : null), anchor: place.anchor };
 }
 
 export function buildIndex(input: IndexInput): SearchIndex {
@@ -286,9 +287,10 @@ export function buildIndex(input: IndexInput): SearchIndex {
     const character = "ref" in selected.actor ? view.characters[selected.actor.ref] : undefined;
     const actor = "inline" in selected.actor ? selected.actor.inline : character?.actor;
     if (character) selectionCharacter = character.id;
+    const holder: FieldHolder = { surface: "token", role, memberId, members: view.members, token: selected, ...(character ? { character } : null) };
     for (const f of fields) {
-      if (!f.token || f.shown?.({ surface: "token", role, memberId, members: view.members, token: selected, ...(character ? { character } : null) }) === false) continue;
-      b.entry(fieldEntry(f, `token:${selected.id}`, name, actor, true, { t: "open", route: fieldRoute("token", f.token) }));
+      if (!f.token || f.shown?.(holder) === false) continue;
+      b.entry(fieldEntry(f, `token:${selected.id}`, name, actor, true, { t: "open", route: fieldRoute("token", f.token, holder) }));
     }
     const effects = actor?.effects ?? [];
     const conditions = [...Object.values(CONDITIONS).map((c) => ({ key: c.key, name: c.name })), ...Object.values(STATUSES).map((s) => ({ key: s.key, name: s.label }))];
@@ -367,11 +369,12 @@ export function buildIndex(input: IndexInput): SearchIndex {
       own ? SUGGEST.ownCharacter : undefined,
     );
     const page = recordPage("character", ch.id);
+    const holder: FieldHolder = { surface: "page", role, memberId, members: view.members, character: ch };
     for (const f of fields) {
-      if (!f.page || (role === "dm" && !f.everyCharacter) || f.shown?.({ surface: "page", role, memberId, members: view.members, character: ch }) === false) continue;
+      if (!f.page || (role === "dm" && !f.everyCharacter) || f.shown?.(holder) === false) continue;
       // The selected token's own field stands for its character's, so the two never list as twins.
       if (ch.id === selectionCharacter && f.token) continue;
-      b.entry(fieldEntry(f, `character:${ch.id}`, ch.name, ch.actor, own, { t: "character", characterId: ch.id, route: fieldRoute("characters", f.page, page) }));
+      b.entry(fieldEntry(f, `character:${ch.id}`, ch.name, ch.actor, own, { t: "character", characterId: ch.id, route: fieldRoute("characters", f.page, holder, page) }));
     }
   }
 
