@@ -13,7 +13,9 @@ export const TURN_BAND_PX = 48;
  * Below this layout height a phone in landscape keeps the turn strip in
  * its top bar when the bar has room for it: a band of its own would take
  * 48 of about 390 px while the bar's row stood mostly empty
- * (docs/design/design-v1-visual.md F22).
+ * (docs/design/design-v1-visual.md F22). From 380 px less the safe areas,
+ * where the map can spare that band (pages/topBarFit.ts roomyBar), a bar
+ * short of room gives the strip its band before anything folds.
  */
 export const SHORT_LANDSCAPE_MAX = 500;
 

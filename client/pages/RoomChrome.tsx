@@ -479,13 +479,15 @@ function viewportBound(): Rect {
 /**
  * Fits the map to the screen (UP-20): the way back after zooming or
  * panning into the dark, which before took a reload. In the top bar, where
- * it never covers the map or the tool options.
+ * it never covers the map or the tool options. It tucks into the bar's
+ * padding as its last button. `tuck` false keeps it whole where Full screen
+ * follows at a phone's tight gap, whose box would stand over its last 2 px.
  */
-export function FitButton() {
+export function FitButton(props: { tuck?: boolean }) {
   const slot = useScoped(fitSlot);
   const keys = useKeyHint("fit");
   return (
-    <span style={{ flex: "none", display: "flex", marginRight: -theme.space(2) }}>
+    <span style={{ flex: "none", display: "flex", marginRight: props.tuck === false ? 0 : -theme.space(2) }}>
       <IconButton
         label="Fit the map to the screen"
         title="Fit the map to the screen"
@@ -499,8 +501,9 @@ export function FitButton() {
 
 /**
  * The whole page in full screen and back (lib/fullscreen.ts), last in the
- * top bar on a computer, for the DM and players. The Room page leaves it
- * out where the browser cannot go full screen. Named for what a press
+ * top bar on a computer and on a roomy phone's (topBarFit.ts roomyBar), for
+ * the DM and players. The Room page leaves it out where the browser cannot
+ * go full screen. Named for what a press
  * does, with an icon for each.
  */
 export function FullscreenButton() {

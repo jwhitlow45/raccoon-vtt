@@ -89,7 +89,7 @@ import { floorFoldSlot, isoOffered, viewFoldSlot } from "../features/view/choice
 import { FloorButton } from "../features/floors/FloorButton.tsx";
 import { useFloorVoice, useHeldFloors, useShownFloor } from "../features/floors/useFloors.ts";
 import { ViewingNotice } from "../features/floors/ViewingNotice.tsx";
-import { fitKey, fitStep, sameRecord, shapeOf, shownBar, stepsFor, type BarContent, type FitRecord } from "./topBarFit.ts";
+import { fitKey, fitStep, fullscreenOnBar, nameSteps, roomyBar, sameRecord, shapeOf, shownBar, stepsFor, type BarContent, type FitRecord } from "./topBarFit.ts";
 import { VISUALLY_HIDDEN } from "../lib/a11y.ts";
 import { useBackClose } from "../lib/backClose.ts";
 import { useWakeLock } from "../lib/wakeLock.ts";
@@ -1249,6 +1249,7 @@ function RoomPage() {
           canFit={gate.kind === "ready"}
           undo={role === "dm"}
           compact={!wide}
+          roomy={!wide && roomyBar({ width, height, safeTop: safe.top, safeBottom: safe.bottom })}
           placement={placement}
           // In the bar a player's chip shows only its dot, so the strip has room: from 900 px up below 1,100 px as before, less what a wider side panel takes, and on a phone while the strip is there.
           chipDot={wide ? width - (sideShown ? panelWidth - theme.layout.sidePanelWidth : 0) < theme.layout.chipNameMinWidth : placement === "bar" && fight}
@@ -1662,8 +1663,9 @@ function MapArea(props: {
 /**
  * The top bar: the room name beside the DM's or the player's chip, a DM's
  * Undo and Redo, Find my token, the View button once Isometric is offered
- * (features/view/choice.ts), Fit map, and from 900 px up Full screen
- * where the browser can go full screen. The initiative strip sits in
+ * (features/view/choice.ts), Fit map, and from 900 px up, and on a roomy
+ * phone layout (topBarFit.ts roomyBar), Full screen where the browser can
+ * go full screen. The initiative strip sits in
  * its row or in a band of its own under it (`placement`,
  * features/encounter/band.ts). `compact` keeps only the tight gaps, the
  * name's way of giving way first, and the phase menu's absence, which a
@@ -1676,7 +1678,9 @@ function MapArea(props: {
  * folds into the DM chip's place, the chip keeps its dot, Now playing leaves,
  * Full screen leaves, then the Phase menu, the turn chip's next faces, the
  * gaps' room, the View button, and last the turn chip's name and an overrun
- * timer's words. On a phone the strip goes to the band first. Each step's
+ * timer's words. On a phone the DM chip's dot and Search's move to the
+ * Panels field come before the strip's move to the band, and on a roomy
+ * one the band comes first and Full screen's leaving next. Each step's
  * part stays in reach: the DM menu holds the clock, Now playing and the
  * phases, the Menu and a key Full screen, the room's menu View. Undo and Redo
  * never leave (docs/design/design-v1-layout-hierarchy.md M2). The room name
@@ -1696,6 +1700,8 @@ function TopBar(props: {
   canFit: boolean;
   undo: boolean;
   compact: boolean;
+  /** A phone layout that can spare the turn band (topBarFit.ts roomyBar). */
+  roomy: boolean;
   placement: TurnPlacement;
   chipDot: boolean;
   /** The search's Search, everywhere but in "view as a player". */
@@ -1731,6 +1737,7 @@ function TopBar(props: {
   // Focus goes here when Players see black leaves with the blackout while its menu was open (design-v1-qol.md 4, C2's move).
   const dmChipRef = useRef<HTMLButtonElement | null>(null);
   const rowRef = useRef<HTMLDivElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const [strip, setStrip] = useState<HTMLDivElement | null>(null);
   const places = useTurnPlaces();
   const clockText = useClockChipText();
@@ -1761,13 +1768,14 @@ function TopBar(props: {
   const iso = isoOffered && isoShown;
   const content: BarContent = shownBar({
     phone: props.compact,
+    roomy: props.roomy,
     role: role ?? null,
     // The role must be known: a search opened before then could only search as a player.
     search: props.search && (role === "dm" || role === "player"),
     nowPlaying: dm && nowKey !== null,
     clock: !props.compact && clockText !== null,
     blackout: dm && blackout,
-    fullscreen: !props.compact && fullscreenSupported(),
+    fullscreen: fullscreenOnBar({ phone: props.compact, roomy: props.roomy, supported: fullscreenSupported() }),
     phase: !props.compact && dm && phaseNames !== null,
     gaps: iso,
     view: iso && props.canFit,
@@ -1794,12 +1802,15 @@ function TopBar(props: {
   const key = fitKey(content);
   // The key holds the whole content, so the steps follow it.
   const steps = useMemo(() => stepsFor(content), [key]);
+  const names = useMemo(() => nameSteps(content), [key]);
   const [record, setRecord] = useState<FitRecord | null>(null);
   const shape = shapeOf(content, key, record);
   const stripFit = useMemo<StripFit>(
     () => ({ faces: shape.faces, nameCap: shape.nameCap, timerShort: shape.timerShort, yourTurn: shape.yourTurn }),
     [shape.faces, shape.nameCap, shape.timerShort, shape.yourTurn],
   );
+  // On a phone's bar, whose gaps are tight, the button before Full screen keeps its whole width.
+  const beforeFullscreen = props.compact && shape.fullscreen;
   const setBand = useBandStep();
   useLayoutEffect(() => setBand(shape.band), [setBand, shape.band]);
   const fold = useScoped(viewFoldSlot);
@@ -1824,9 +1835,11 @@ function TopBar(props: {
     const chipCut = chipName ? chipName.scrollWidth - chipName.clientWidth : 0;
     // Less than a letter and its ellipsis (about 1.5 em) reads as a stray stroke, not a name, so the chip draws its dot alone instead (LP33-B-CHIP-1).
     const chipSliver = chipName !== null && chipCut > 0 && chipName.clientWidth < 1.5 * (parseFloat(getComputedStyle(chipName).fontSize) || 0);
-    const next = fitStep(record, key, { width: row.clientWidth, overflow, name: turnName, chipCut, chipSliver }, steps);
+    // The room's name shrinks before anything else, so a part joining a roomy bar would cut it with the row never overflowing.
+    const nameCut = props.roomy && headingRef.current ? headingRef.current.scrollWidth - headingRef.current.clientWidth : 0;
+    const next = fitStep(record, key, { width: row.clientWidth, overflow, name: turnName, chipCut, chipSliver, nameCut }, steps, names);
     if (!sameRecord(next, record)) setRecord(next);
-  }, [content.strip, shape.band, props.placement, props.compact, strip, record, key, steps]);
+  }, [content.strip, shape.band, props.placement, props.compact, props.roomy, strip, record, key, steps, names]);
   const checkRef = useRef(check);
   useLayoutEffect(() => {
     checkRef.current = check;
@@ -1871,6 +1884,7 @@ function TopBar(props: {
         <ConnectionDot state={connection} />
         {/* Takes focus from script after Continue to the room (lib/navigation.ts focusHeadingWhenDrawn). */}
         <h1
+          ref={headingRef}
           tabIndex={-1}
           style={{
             margin: 0,
@@ -1906,13 +1920,13 @@ function TopBar(props: {
         {shape.volume ? <Speaker popover={!props.compact} dialogOpen={volumeDialogOpen} onOpen={raiseFor.volume} openDialog={openVolumeDialog} /> : null}
         {shape.clock ? role === "dm" ? <DmClockChip onOpenTime={props.openTime} onOpen={raiseFor.clock} /> : <ClockChip onOpen={props.openTime} /> : null}
         {/* Once Isometric is offered, View or Fit always follows them on a scene, so they keep their whole width. */}
-        {props.undo ? <UndoButtons tuck={!(iso && props.canFit)} /> : null}
+        {props.undo ? <UndoButtons tuck={!(iso && props.canFit) && !beforeFullscreen} /> : null}
         {shape.phase ? <PhaseMenu /> : null}
         {props.placement === "bar" ? <InitiativeStrip placement="bar" notice={notice} stripRef={setStrip} fit={stripFit} onTurn={onTurn} /> : null}
         {props.canFit && role === "player" ? <FindButton openSheet={props.openSheet} /> : null}
         {shape.floor === "name" || shape.floor === "icon" ? <FloorButton form={shape.floor} onOpen={setFloorOpen} /> : null}
         {content.view ? <ViewButton onOpen={setViewOpen} folded={shape.viewFold} /> : null}
-        {props.canFit ? <FitButton /> : null}
+        {props.canFit ? <FitButton tuck={!beforeFullscreen} /> : null}
         {shape.fullscreen ? <FullscreenButton /> : null}
       </div>
       {props.placement === "band" ? <InitiativeStrip placement="band" notice={notice} onTurn={onTurn} /> : null}

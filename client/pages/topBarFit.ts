@@ -1,6 +1,7 @@
 import { STRIP_FACES, STRIP_FACES_FEW, STRIP_NAME_MIN_PX } from "../features/encounter/band.ts";
 import { claimShown } from "../features/modules/gate.ts";
 import type { FeatureChoices } from "../features/modules/store.ts";
+import { PAIR_MAP_FLOOR, stackedMap } from "./optionsLayout.ts";
 
 /**
  * The top bar's parts and the order it gives way in
@@ -130,10 +131,35 @@ export const WIDE_STEPS: readonly WideStep[] = [
  * that step (docs/design/design-v1-volume.md 10). The crossed eye's
  * slimming comes last: a DM's 320 px phone at 130% in a blackout with a
  * long room name overflowed by 1 px with every other step taken.
+ *
+ * A roomy bar (roomyBar) takes ROOMY_STEPS before all of these: its map
+ * can spare the band, so the strip goes there before the DM chip loses its
+ * word or Search leaves, and then Full screen leaves. The band stands
+ * first, since a step taken never comes back while the row stays as wide:
+ * Full screen first would leave a fight's bar for good.
  */
 export type NarrowStep = "blackoutFold" | "dmDot" | "searchPanels" | "band" | "nowPlayingOff" | "tightGaps" | "viewFold" | "volumeFold" | "eyeSlim";
 
 export const NARROW_STEPS: readonly NarrowStep[] = ["blackoutFold", "dmDot", "searchPanels", "band", "nowPlayingOff", "tightGaps", "viewFold", "volumeFold", "eyeSlim"];
+
+/** The steps a roomy bar takes before the rest of NARROW_STEPS. */
+export const ROOMY_STEPS = ["band", "fullscreenOff"] as const;
+
+/**
+ * Whether a bar under 900 px is roomy: a layout held sideways, and tall
+ * enough that a tool's row and the turn band together still leave the map
+ * PAIR_MAP_FLOOR, 380 px less the safe insets. A large interface size on a
+ * laptop gives such a layout, and so do the taller sideways phones. An
+ * upright screen's bar is too narrow, however tall it is.
+ */
+export function roomyBar(layout: { width: number; height: number; safeTop: number; safeBottom: number }): boolean {
+  return layout.width > layout.height && stackedMap(layout, true) >= PAIR_MAP_FLOOR;
+}
+
+/** Whether Full screen may stand on the bar: where the browser can, from 900 px up and on a roomy bar. Elsewhere a phone finds it in This device and on its key. */
+export function fullscreenOnBar(bar: { phone: boolean; roomy: boolean; supported: boolean }): boolean {
+  return bar.supported && (!bar.phone || bar.roomy);
+}
 
 export type BarStep = WideStep | NarrowStep;
 
@@ -147,6 +173,8 @@ export type BarStep = WideStep | NarrowStep;
 export type BarContent = {
   /** Below 900 px: the narrow list of steps. */
   phone: boolean;
+  /** Below 900 px, a layout that can spare the turn band (roomyBar), whose steps start with ROOMY_STEPS. */
+  roomy: boolean;
   role: "dm" | "player" | null;
   search: boolean;
   /** The DM's Now playing chip shows: something plays, or its player is open. */
@@ -155,7 +183,7 @@ export type BarContent = {
   clock: boolean;
   /** The DM's Players see black. */
   blackout: boolean;
-  /** Full screen, from 900 px up where the browser can. */
+  /** Full screen (fullscreenOnBar). */
   fullscreen: boolean;
   /** The DM's Phase menu, from 900 px up on a scene with phases. */
   phase: boolean;
@@ -225,7 +253,9 @@ export function stepsFor(c: BarContent): BarStep[] {
       volumeFold: c.volume,
       eyeSlim: dm && c.blackout,
     };
-    return NARROW_STEPS.filter((step) => narrow[step]);
+    const steps = NARROW_STEPS.filter((step) => narrow[step]);
+    if (!c.roomy) return steps;
+    return [...ROOMY_STEPS.filter((step) => (step === "band" ? narrow.band : c.fullscreen)), ...steps.filter((step) => step !== "band")];
   }
   const strip = c.strip !== "none";
   const wide: Record<WideStep, boolean> = {
@@ -265,8 +295,10 @@ export type FitRecord = { key: string; width: number; taken: number; nameCap: nu
  * it draws none. `chipCut` is what a phone's row cuts off the player's own
  * name in their chip, which shrinks rather than overflow the row.
  * `chipSliver` is that name drawn narrower than a letter and its ellipsis.
+ * `nameCut` is what a roomy row cuts off the room's name, which shrinks
+ * before anything else does.
  */
-export type FitMeasure = { width: number; overflow: number; name: number | null; chipCut?: number; chipSliver?: boolean };
+export type FitMeasure = { width: number; overflow: number; name: number | null; chipCut?: number; chipSliver?: boolean; nameCut?: number };
 
 /** A record for another content is no record: the bar draws the content's first shape then. */
 function drawnFor(record: FitRecord | null, key: string): FitRecord | null {
@@ -288,25 +320,26 @@ function nameCapFor(m: FitMeasure): number {
  * with which the row fits. A narrower row keeps its steps and takes more,
  * since one that needed them before needs them still. Each call takes at
  * most one step: the bar is drawn again and measured before the next.
+ * `names` are the steps a cut name takes too (nameSteps).
  *
  * The record keeps the width the row measured, never one passed down to
  * it, which can lag the row by a render: a step recorded with a width from
  * before a resize landed never came back (docs/design/design-v1-qol.md 4, C6).
  */
-export function fitStep(record: FitRecord | null, key: string, m: FitMeasure, steps: readonly BarStep[]): FitRecord {
+export function fitStep(record: FitRecord | null, key: string, m: FitMeasure, steps: readonly BarStep[], names: readonly BarStep[]): FitRecord {
   const drawn = drawnFor(record, key);
   const fresh: FitRecord = { key, width: m.width, taken: 0, nameCap: null };
-  if (drawn === null) return giveWay(fresh, m, steps);
+  if (drawn === null) return giveWay(fresh, m, steps, names);
   if (m.width > drawn.width) {
     // Measured with steps a wider row may not need: draw the first shape and measure again.
-    return drawn.taken > 0 ? fresh : giveWay(fresh, m, steps);
+    return drawn.taken > 0 ? fresh : giveWay(fresh, m, steps, names);
   }
-  return giveWay(m.width < drawn.width ? { ...drawn, width: m.width } : drawn, m, steps);
+  return giveWay(m.width < drawn.width ? { ...drawn, width: m.width } : drawn, m, steps, names);
 }
 
-function giveWay(r: FitRecord, m: FitMeasure, steps: readonly BarStep[]): FitRecord {
+function giveWay(r: FitRecord, m: FitMeasure, steps: readonly BarStep[], names: readonly BarStep[]): FitRecord {
   if (m.overflow <= 0) {
-    if (nameNeedsStep(r, m, steps)) return { ...r, taken: r.taken + 1 };
+    if (nameNeedsStep(r, m, steps, names)) return { ...r, taken: r.taken + 1 };
     // The name steps are all taken and the name is still a sliver: the chip draws as its dot (LP33-B-CHIP-1).
     return m.chipSliver === true && !r.chipDot ? { ...r, chipDot: true } : r;
   }
@@ -332,9 +365,21 @@ function giveWay(r: FitRecord, m: FitMeasure, steps: readonly BarStep[]): FitRec
  */
 const NAME_STEPS: readonly BarStep[] = ["searchPanels", "tightGaps"];
 
-function nameNeedsStep(r: FitRecord, m: FitMeasure, steps: readonly BarStep[]): boolean {
+/**
+ * The steps a cut name takes. A roomy bar's ROOMY_STEPS fold nothing
+ * either, since the map can spare the band and Full screen stays in This
+ * device and on its key, so they join a roomy bar's. On any other bar the
+ * band stays off the list: it would take 48 px of a short map for a name.
+ */
+export function nameSteps(c: BarContent): readonly BarStep[] {
+  return c.phone && c.roomy ? [...ROOMY_STEPS, ...NAME_STEPS] : NAME_STEPS;
+}
+
+/** Whether a cut name takes the next step. The room's own name answers ROOMY_STEPS alone, so a long one never moves Search off the bar or tightens its gaps. */
+function nameNeedsStep(r: FitRecord, m: FitMeasure, steps: readonly BarStep[], names: readonly BarStep[]): boolean {
   const step = steps[r.taken];
-  return (m.chipCut ?? 0) > 0 && step !== undefined && NAME_STEPS.includes(step);
+  if (step === undefined || !names.includes(step)) return false;
+  return (m.chipCut ?? 0) > 0 || ((m.nameCut ?? 0) > 0 && (ROOMY_STEPS as readonly BarStep[]).includes(step));
 }
 
 /** Two records alike, so a check that changes nothing draws nothing again. */
