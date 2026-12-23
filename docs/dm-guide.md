@@ -1395,7 +1395,7 @@ Tap a row to select its token and open its action bar. Each row's **⋯** holds 
 - **Move up** and **Move down**, for a row that ties with others.
 - **Remove**, which takes the creature out of the fight. Its token stays on the map.
 
-**HP changes**, under the order, lists every HP change of the fight ("Goblin Warrior 2 takes 7 damage, 3/10 left."). **Undo** (a curved arrow) on a line takes back that one change, as long as the creature is still as that change left it (see [Undo, Redo and Setup history](#undo-redo-and-setup-history) for how this differs from the top bar's Undo). To damage or heal several creatures from the tracker, turn on **Multi-select** in the **Group HP** section and tap their rows (or their tokens). One HP entry then applies to all of them.
+**HP changes**, under the order, lists every HP change of the fight ("The DM applied 7 damage to Goblin Warrior 2, 3/10 left."). **Undo** (a curved arrow) on a line takes back that one change, as long as the creature is still as that change left it (see [Undo, Redo and Setup history](#undo-redo-and-setup-history) for how this differs from the top bar's Undo). To damage or heal several creatures from the tracker, turn on **Multi-select** in the **Group HP** section and tap their rows (or their tokens). One HP entry then applies to all of them.
 
 ### What players see of the order
 

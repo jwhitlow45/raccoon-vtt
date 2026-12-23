@@ -438,16 +438,6 @@ function parseJson(buffer: Buffer, name: string): unknown {
 export const MEMORY_TOO_LARGE = "Players' remembered map of a scene in this file is larger than a room keeps.";
 
 /**
- * The room limits of design 10.5 over the whole imported state: a file
- * passes when it passes today's checks unchanged, or the same checks with
- * the far lines in place of the caps they raise (docs/design/design-v1-player-limits.md
- * 5.3, 8). So every backup that imports today still does, and so does
- * every room this build can hold, whose players' seats sit above the room
- * caps. A room that then loads past the far line is told so at its load.
- * A file past both is refused with the far line's words, the line it would
- * have to meet.
- */
-/**
  * Refuses a room whose HP lines' sources run past its roster's bound
  * (docs/design/design-v1-damage-source.md 3.6, shared/limits.ts sourceRefs),
  * or keep a view of anyone not on it. Run on the room as it will be stored,
@@ -465,6 +455,16 @@ export function assertSourcesWithinRoster(state: RoomState): void {
   }
 }
 
+/**
+ * The room limits of design 10.5 over the whole imported state: a file
+ * passes when it passes today's checks unchanged, or the same checks with
+ * the far lines in place of the caps they raise (docs/design/design-v1-player-limits.md
+ * 5.3, 8). So every backup that imports today still does, and so does
+ * every room this build can hold, whose players' seats sit above the room
+ * caps. A room that then loads past the far line is told so at its load.
+ * A file past both is refused with the far line's words, the line it would
+ * have to meet.
+ */
 export function assertWithinLimits(state: RoomState): void {
   // Named apart from the other limits: the importer is the member over the line, and the generic words never said so.
   if (Object.keys(state.members).length > LIMITS.membersPerRoom) {

@@ -14,9 +14,9 @@ const EMPTY: LogEntry[] = [];
 const FIRST_LINES = 6;
 
 /**
- * The fight's HP changes, newest first (features section 10): "Goblin 2
- * takes 7 damage, 3/7 left." The DM can take any of them back while the
- * creature is as that change left it.
+ * The fight's HP changes, newest first (features section 10): "The DM
+ * applied 7 damage to Goblin 2, 3/7 left." The DM can take any of them
+ * back while the creature is as that change left it.
  */
 export function HpLog() {
   const you = useYou();
