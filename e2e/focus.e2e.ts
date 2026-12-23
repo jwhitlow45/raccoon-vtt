@@ -26,7 +26,8 @@ import { ConsoleWatch, openSideTab, OpSocket, pickOption, pickTool, readCamera, 
  *   stale press on Fit map never becomes its opener.
  * - After a click on the map, a token window opened from its Initiative row
  *   and a panel's sheet opened from Panels close to the map, not to the row
- *   or to Panels, and Space held over the map moves it.
+ *   or to Panels, and Space held over the map moves it, also after an
+ *   arrow key moved the token or a typed HP change gave focus to the map.
  * - A tap that selects another token leaves focus on the page, a label's
  *   pane and a dialog that opened from the page give it to the map, and the
  *   preview of a player gives it back to View.
@@ -359,6 +360,50 @@ describe("raccoon-vtt: where focus goes as layers open and close", { timeout: 60
       await dm.waitForTimeout(300);
       assert.equal(await win.count(), 0, "Space pressed the row and opened the goblin again");
       await focusIs(dm, "focus still on the map", onMap);
+
+      // The same with a click on the goblin itself, which keeps its window, then keys that move no focus: the arrows step it away and back.
+      const col = () => dmSocket.state?.tokens[run.goblin.id]?.x;
+      const open = async () => {
+        await dm.locator("[data-row-button]").filter({ hasText: "Goblin" }).first().click();
+        await win.waitFor();
+        await tapCell(dm, run.bounds, run.goblin);
+        await dm.waitForTimeout(300);
+        assert.equal(await win.count(), 1, "a click on the goblin closed its window");
+        assert.equal((await focused(dm)).tag, "body");
+      };
+      const arrows = async () => {
+        await dm.keyboard.press("ArrowRight");
+        await waitFor("the goblin one step right", () => (col() === run.goblin.x + 1 ? true : null));
+        await dm.keyboard.press("ArrowLeft");
+        await waitFor("the goblin back", () => (col() === run.goblin.x ? true : null));
+      };
+      const letGo = async (when: string) => {
+        await dm.keyboard.press("Escape");
+        await win.waitFor({ state: "detached" });
+        await focusIs(dm, `${when}: focus on the map, not the row`, onMap);
+        await spaceMoves(dm, at, when);
+        await dm.waitForTimeout(300);
+        assert.equal(await win.count(), 0, `${when}: Space pressed the row`);
+      };
+      await open();
+      await arrows();
+      await letGo("after the arrows");
+
+      // A typed HP change gives focus to the map, where the arrows and the next digit still work.
+      await open();
+      const field = win.getByRole("textbox", { name: "HP change", exact: true });
+      for (const [digit, left] of [["2", 5], ["1", 4]] as const) {
+        await dm.keyboard.press(digit);
+        await waitFor(`HP change holds ${digit}`, async () => ((await field.inputValue()) === digit ? true : null));
+        await dm.keyboard.press("Enter");
+        await waitFor(`${left} HP left`, () => {
+          const actor = dmSocket.state?.tokens[run.goblin.id]?.actor;
+          return actor && "inline" in actor && actor.inline.hp.cur === left ? true : null;
+        });
+        await focusIs(dm, `Enter on ${digit}: focus on the map`, onMap);
+      }
+      await arrows();
+      await letGo("after a typed HP change");
     } finally {
       await ops.send({ t: "encounter.end" });
     }

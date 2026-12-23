@@ -258,7 +258,7 @@ describe("the page's opener record", () => {
     assert.equal(page.record.read(), null, "focus left on purpose, with its control still there, leaves no opener");
   });
 
-  test("a press on the map holds until a key, a control's press or focus elsewhere, and Escape and the page home leave it (D-261222-731)", () => {
+  test("a press on the map holds through a key and the page home, until a control's press or focus elsewhere (D-261222-731 r1)", () => {
     const map = h("div");
     map.closest = (selector: string) => (selector === ".konvajs-content" ? map : null);
     const row = h("button", {}, "Goblin");
@@ -268,9 +268,9 @@ describe("the page's opener record", () => {
     assert.equal(record.onMap(), false, "nothing pressed yet");
     const cases: [string, () => void, boolean][] = [
       ["Escape, which closes the layer", () => page.key("Escape"), true],
+      ["a key that moves no focus, such as an arrow", () => page.key("ArrowRight"), true],
       ["focus on the page home", () => page.focus(home), true],
       ["the map press's own click", () => page.press(map), true],
-      ["another key", () => page.key("n"), false],
       ["focus on a control", () => page.focus(row), false],
       ["a pointer on a control", () => page.down(row), false],
       ["a click alone on a control, as a screen reader sends", () => page.press(row), false],

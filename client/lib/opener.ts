@@ -72,7 +72,7 @@ export function markedControl(body: HTMLElement, id: string): HTMLElement | null
   return marked.matches(`${FOCUSABLE}, [tabindex="-1"]`) ? marked : marked.querySelector<HTMLElement>(FOCUSABLE);
 }
 
-type RecordEvent = "focusin" | "click" | "pointerdown" | "keydown";
+type RecordEvent = "focusin" | "click" | "pointerdown";
 type RecordDoc = {
   body: HTMLElement | null;
   activeElement: Element | null;
@@ -100,14 +100,16 @@ type RecordDoc = {
  *   gives focus to the page home and Space holds the map. Focus on the
  *   page alone does not say so, since Safari leaves it there after a tap
  *   on a button. Read at the pointer's down, because the map lets go of a
- *   token, and its window closes, before the click arrives. A press on a
- *   control, focus landing anywhere but the page home and any key end it,
- *   except Escape, the key that closes the layer.
+ *   token, and its window closes, before the click arrives. A press
+ *   elsewhere and focus landing anywhere but the page home end it. A key
+ *   does not: one that moves focus is heard as it lands, and one that moves
+ *   none, such as an arrow that moves the token, leaves the viewer on the
+ *   map.
  */
 export type OpenerRecord = {
   /** The opener now: the press of this task, else what has focus, else what had it and was removed. */
   read(): Opener | null;
-  /** Whether the last press was on the map, with no key pressed and no focus landed since. */
+  /** Whether the last press was on the map, with no press elsewhere and no focus landed since. */
   onMap(): boolean;
   dispose(): void;
 };
@@ -126,9 +128,6 @@ export function createOpenerRecord(doc: RecordDoc, schedule: (run: () => void) =
   const onPointerDown = (e: Event) => {
     onMap = isMapTarget(e.target);
   };
-  const onKeyDown = (e: Event) => {
-    if ((e as KeyboardEvent).key !== "Escape") onMap = false;
-  };
   const onClick = (e: Event) => {
     const target = e.target as Element | null;
     const control = target && typeof target.closest === "function" ? target.closest<HTMLElement>(OPENER_CONTROL) : null;
@@ -141,7 +140,6 @@ export function createOpenerRecord(doc: RecordDoc, schedule: (run: () => void) =
   doc.addEventListener("focusin", onFocusIn, true);
   doc.addEventListener("click", onClick, true);
   doc.addEventListener("pointerdown", onPointerDown, true);
-  doc.addEventListener("keydown", onKeyDown, true);
   return {
     read() {
       if (pressed) return pressed;
@@ -154,7 +152,6 @@ export function createOpenerRecord(doc: RecordDoc, schedule: (run: () => void) =
       doc.removeEventListener("focusin", onFocusIn, true);
       doc.removeEventListener("click", onClick, true);
       doc.removeEventListener("pointerdown", onPointerDown, true);
-      doc.removeEventListener("keydown", onKeyDown, true);
     },
   };
 }
