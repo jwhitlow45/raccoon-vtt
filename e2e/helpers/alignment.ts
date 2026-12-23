@@ -46,7 +46,8 @@ import { BADGE_PX } from "../../client/features/traps/badge.ts";
  * grid says where the words stand, and they keep their own estimate. A
  * transform does not move an inline box at all. What a scroller inside
  * the measured part hides is not seen. What takes a tap is one box to the
- * eye, painted or not, and what it holds is centered in it.
+ * eye, painted or not, and what it holds is centered in it. A heading
+ * whose words are one unpainted button is read as its words.
  *
  * What the checks leave out, each for a reason, each with a drawn case
  * in e2e/alignmentRoom.ts (pl3-0):
@@ -1142,6 +1143,17 @@ function measureInPage(roots: DomElement[], opts: PageOptions): Finding[] {
   };
 
   /**
+   * A heading that is one unpainted button set as its words would be, as a
+   * creature's name that a press renames (features/tokens/CreatureHeader.tsx).
+   * The eye reads the heading's lines and no box around them, so a picture
+   * beside a name on two lines meets the first.
+   */
+  const headingWords = (el: DomElement) => {
+    const heading = el.parentElement;
+    return tag(el) === "button" && heading !== null && /^h[1-6]$/.test(tag(heading)) && heading.children.length === 1 && !/flex|grid/.test(style(el).display) && !paints(el);
+  };
+
+  /**
    * What the eye reads as content: text line boxes, pictures, and boxes
    * (what takes a tap, and painted boxes), not looking inside the last
    * two. What a scroller or a cut inside `container` hides is not seen,
@@ -1189,7 +1201,7 @@ function measureInPage(roots: DomElement[], opts: PageOptions): Finding[] {
           if (!shown(ch) || (placedApart(ch) && !(placed && style(ch).position === "absolute"))) continue;
           const start = setAtStart(node, container, ch);
           if (isPicture(ch)) add({ kind: "icon", ...rectOf(ch), what: ch.getAttribute("role") === "img" ? `img "${ch.getAttribute("aria-label") ?? ""}"` : tag(ch), start, wrap }, clip);
-          else if (FIELD.includes(tag(ch)) || ch.matches(INTERACTIVE) || paints(ch)) add({ kind: "box", ...rectOf(ch), what: say(ch), start, wrap, element: ch }, clip);
+          else if (!headingWords(ch) && (FIELD.includes(tag(ch)) || ch.matches(INTERACTIVE) || paints(ch))) add({ kind: "box", ...rectOf(ch), what: say(ch), start, wrap, element: ch }, clip);
           else walk(ch, clips(ch) ? cutBy(clip, rectOf(ch)) : clip, wrap);
         }
       }
@@ -1253,7 +1265,7 @@ function measureInPage(roots: DomElement[], opts: PageOptions): Finding[] {
   }
 
   /** Whether an element is one box in a row: a picture, a field, what takes a tap, or something that paints. What a control holds is the centering check's business. */
-  const oneBox = (el: DomElement) => isPicture(el) || FIELD.includes(tag(el)) || el.matches(INTERACTIVE) || paints(el);
+  const oneBox = (el: DomElement) => !headingWords(el) && (isPicture(el) || FIELD.includes(tag(el)) || el.matches(INTERACTIVE) || paints(el));
 
   /** What the eye sees of a node, all of it and its first line: one box (oneBox) is itself, anything else what it holds. */
   function seen(node: DomNode): { v: Box; first: Box } | null {

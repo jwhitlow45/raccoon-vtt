@@ -4480,6 +4480,18 @@ const CASES = `
     <span style="display: grid; gap: 2px"><span style="line-height: 1.4">A Dexterity save at the end of each of its turns ends it</span><span style="font-size: 13px; line-height: 1.4">Rolled for each creature it holds.</span></span>
   </label>
 </div>
+<div data-case="name-control-wrapped" style="width: 220px">
+  <div style="display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; column-gap: 12px">
+    <svg width="48" height="48" style="display: block; margin-top: 0px"></svg>
+    <div style="display: grid; gap: 4px; padding-top: 10.5px"><h3 style="margin: 0; font-size: 22px; line-height: 27px"><button style="display: inline; height: auto; margin: -8px 0; padding: 8px 22px 8px 0; border-radius: 0; background: transparent; border: none; font: inherit; text-align: left">Adult White Dragon</button></h3><span style="font-size: 13px; line-height: 20px">Monster, CR 13</span></div>
+  </div>
+</div>
+<div data-case="name-control-middle" style="width: 220px">
+  <div style="display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; column-gap: 12px">
+    <svg width="48" height="48" style="display: block; margin-top: 3px"></svg>
+    <div style="display: grid; gap: 4px; padding-top: 0px"><h3 style="margin: 0; font-size: 22px; line-height: 27px"><button style="display: inline; height: auto; margin: -8px 0; padding: 8px 22px 8px 0; border-radius: 0; background: transparent; border: none; font: inherit; text-align: left">Adult White Dragon</button></h3><span style="font-size: 13px; line-height: 20px">Monster, CR 13</span></div>
+  </div>
+</div>
 <div data-case="zoom-narrow" style="zoom: 1.3"><div role="button" style="display: flex; align-items: center; justify-content: center; width: 10.5px; height: 60px; border-top: 40px solid #888"><span style="width: 4px; height: 6px; background: #eee"></span></div></div>
 <div data-case="zoom-narrow-off" style="zoom: 1.3"><div role="button" style="display: flex; align-items: flex-start; justify-content: center; width: 10.5px; height: 60px; border-top: 40px solid #888"><span style="width: 4px; height: 6px; margin-top: 5px; background: #eee"></span></div></div>
 <div data-case="hidden-row"><div data-bar-row="play" style="display: none"><button>Attach</button></div></div>
@@ -4956,6 +4968,9 @@ export function helperTest(): void {
       // A label wrapped onto two lines over its help is met at its first line, so a box there passes and a box centered on both lines is caught.
       await passes("tick-wrapped");
       await caught("tick-wrapped-middle", "row");
+      // A name on two lines that a press renames is read as its words: a picture meets its first line, and one between the two is caught.
+      await passes("name-control-wrapped");
+      await caught("name-control-middle", "row");
       await caught("label-alone", "wrap-label");
       await passes("label-beside");
       // A FieldRow's label stacked over a field that fills the line is a heading over it. A label above a field that leaves its words room beside it is alone.
@@ -13205,9 +13220,10 @@ function creatureNumberTests(): void {
           const panel = page.getByRole("tabpanel", { name: sideTabName("Token") }).or(page.getByRole("region", { name: "Token", exact: true }));
           const header = panel.locator("[data-creature-header]").first();
           await header.waitFor();
-          // The shown words: the heading's text where it reads the same aloud, its hidden-from-readers part where it does not.
+          // The shown words: the heading's text where it reads the same aloud, its hidden-from-readers part where it does not. A name that renames holds its pencil too, hidden and wordless.
           const heading = header.locator("h3").first();
-          const name = ((await heading.locator("[aria-hidden]").count()) > 0 ? await heading.locator("[aria-hidden]").first().textContent() : await heading.textContent()) ?? "";
+          const unspoken = heading.locator("span[aria-hidden]");
+          const name = ((await unspoken.count()) > 0 ? await unspoken.first().textContent() : await heading.textContent()) ?? "";
           if (name !== c.reads) lines.push(`${sweep.at} numc1-header-${i}: the name reads "${name}", not "${c.reads}"`);
           if ((await header.locator("[data-name-help]").count()) !== 1) lines.push(`${sweep.at} numc1-header-${i}: no help line under the name`);
           // The picture's initials outlined, in the box filled ones take.
