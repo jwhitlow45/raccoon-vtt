@@ -720,7 +720,7 @@ The Builder tool is the DM's. Its mode picker shows every mode as an even tile w
 - **The placement marker** places by keyboard what otherwise waits for a tap on the map: a monster, a character, a saved encounter, a blank token or a map pin. It is the DM's, and players and the table display never receive it.
   - It is a dashed ghost of exactly what the next tap would place. It shows in the middle of the map when a Place button, T or M is pressed by keyboard or by a screen reader on a computer, or at the first arrow key while something waits. A mouse click or a tap brings none.
   - The arrow keys move it and Enter places there, with the copies spread out and standing on the ground as after a tap (see Placing under Shortcuts). A drag of the map takes focus from the marker, and the next arrow gives it back.
-  - A screen reader hears how far it stands from where it started and on which cell, "3 squares right and 1 up from where it started, at G7.", by the same column letters and row numbers as the Outliner's lines and the spoken moves.
+  - A screen reader hears how far it stands from where it started and on which cell, "3 squares right and 1 up from where it started, at G7.", by the same column letters and row numbers as the Outliner's lines and the spoken moves. Where that cell is taken it names the free one the first token goes to, as the ghost shows: "1 square right from where it started, at O10, the nearest free square."
   - Place in the middle, in the tool's options, places with no aiming, which is the way for a screen reader on a phone. While the marker shows, it reads Place at the marker.
   - Cancel places nothing and puts focus back on the button that started it.
   - What waits can be deleted on another device meanwhile. Enter then says so, such as "Thorn was deleted, so nothing was placed.", and the marker stays.
@@ -1441,7 +1441,7 @@ A scene can have weather over its map: rain, snow, fog, falling leaves, ash or s
   - Any other natural 20, HP lines written before change format 72, take-backs and rests read as before. The TV shows no Log.
 - An HP change whose take-back record is very large, such as one that removed many effects at once, can't be taken back.
 - An optional turn timer, from 30 seconds to 10 minutes. It never ends a turn.
-- **End the fight** (DM), under the last row of the order, ends it on a second press: "Tap again to end the fight", or "Press again to end the fight" from a keyboard.
+- **End the fight** (DM), under the last row of the order, ends it on a second press: "Tap again to end the fight", or "Press again to end the fight" from a keyboard. For a keyboard, focus then goes to New fight's first button, and as a fight starts from there to Start.
 - When a room has a clock, ending a fight adds 6 seconds to it for each round, the round it ended in counted whole (see Date and time).
 
 ### Encounter builder
@@ -2554,6 +2554,7 @@ While this sheet has focus, outside text fields. Separate key presses wait for t
 - A screen reader's landmark list reaches the room's map, as the page's main landmark, and the options of the tool in hand, as a region named "Tool options".
   - On a phone, the row over an open panel that holds the token's bar and the fight's alerts is a region named "Token bar and alerts", "Token bar" or "Alerts" by what it holds.
   - A paired table display has one main landmark, around its map, its pills and its menu.
+- Holding Enter down is one press: one Next, one roll, one Apply, and a button that asks for a second press waits for one of its own. It goes on only on a stepper's − and +, such as Elevation's, a slot level's or an effect's count, on the grid's nudge arrows, and as new lines in a text box of several lines.
 - In the side panel on a computer, each panel opens with its name as a heading that only a screen reader reads, so the panel's sections follow it in heading order.
 - Buttons that show only a short label start their names with it, so speech input can say what is on screen: "Adv, Advantage", "Dis, Disadvantage", "Secret, Hide from players", the roll buttons ("STR +6, Strength save, proficient", "Initiative +2"), the top bar's "Search ⌘K" and "Esc, close search", and Home's "New, suggest another password".
 - The newest roll's line in the Dice panel is named by its total, then its verdict and its label, in the order the page holds them, then "Show this roll in Recent rolls". Its dice are drawn for the eye only, so the name is the same however many fit the line.
