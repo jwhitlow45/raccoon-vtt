@@ -1,4 +1,5 @@
 import { fitSlot } from "../../canvas/fitSlot.ts";
+import { fitScale } from "../../canvas/clearMap.ts";
 import type { RoomState } from "#shared/model.ts";
 import type { RoomScope } from "../../state/scope.ts";
 import type { RoomUi } from "../../state/store.ts";
@@ -10,8 +11,8 @@ import { sameDoor } from "../doors/doors.ts";
 import { doorPillSlot } from "../doors/store.ts";
 import { stampSlot } from "../builder/stamps/store.ts";
 import { toolShown } from "../modules/gate.ts";
-import { findOnBoard, findTokenCamera } from "../find/findToken.ts";
-import { groundIn } from "../../canvas/boardPick.ts";
+import { findOnBoard, findTokenCamera, targetOn } from "../find/findToken.ts";
+import { groundIn, type BoardPick } from "../../canvas/boardPick.ts";
 import { lightModeSlot } from "../lights/store.ts";
 import { pinSlot } from "../pins/store.ts";
 import { trapSlot } from "../traps/store.ts";
@@ -33,16 +34,24 @@ import { frameRect, type OutlineRow } from "./rows.ts";
  */
 export function focusOutlineRow(row: OutlineRow, env: { scope: RoomScope; ui: RoomUi; actions: RoomActions; sceneId: string; tokens: RoomState["tokens"]; selected: string | null; keyless?: boolean }): void {
   pick(row, env);
-  // After the pick, so a token lands clear of the action bar it opens, and nothing else keeps clear of a bar the pick closed (canvas/barDock.ts).
-  const target = frameRect(row.rect);
   const token = row.kind === "token" ? env.tokens[row.id] : undefined;
-  // A token's ring where it draws, as Find my token frames it (the DM's every token stands), and anything else at the highest drawn ground under its box.
-  env.scope.get(fitSlot).show?.((viewport, bars, bar, pick) =>
-    token
-      ? findTokenCamera(viewport, target, bars, bar, pick, token)
-      : findOnBoard(viewport, target, bars, bar, pick, { fit: (board) => groundIn(board, row.rect), at: (board) => groundIn(board, row.rect) }),
-  );
+  // The map moves once the pick is drawn, so the item lands clear of the window it opens, and nothing keeps clear of a sheet or a window it closed.
+  env.scope.get(fitSlot).show?.(env.sceneId, (now) => {
+    if (row.kind === "token") {
+      // A token's ring where it draws, as Find my token frames it (the DM's every token stands).
+      const there = now.token(row.id);
+      return there ? findTokenCamera(now, now.pick, there) : null;
+    }
+    // Anything else is fitted between the bars with the room round it, at the highest drawn ground under its box, and farther out where the thing itself would still run under a cover: a big room fitted whole with its surroundings into the strip over a sheet would be too small to read.
+    const ground = (board: BoardPick) => groundIn(board, row.rect);
+    return findOnBoard(now, frameRect(row.rect), now.pick, { fit: ground, at: ground }, (found, board) =>
+      Math.min(fitScale(now.viewport, now.bars, found, FIT_PADDING_PX), fitScale(now.viewport, now.clear, targetOn(board, row.rect, ground(board)), FIT_PADDING_PX)),
+    );
+  });
 }
+
+/** The room a fit keeps round what it frames, in px (lib/camera.ts fitRect). */
+const FIT_PADDING_PX = 24;
 
 /** The tool a row's pick takes, where it takes one: the rows of a hidden part only frame the thing. */
 const ROW_TOOL: Partial<Record<OutlineRow["kind"], string>> = { area: "area", stamp: "build", light: "build", pin: "pin", trap: "trap" };

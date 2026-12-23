@@ -95,7 +95,7 @@ export default function LabelPane(props: { label: Label; camera: Camera; look?: 
     if (place.kind !== "sheet" || height === null || pannedFor.current === label.id) return;
     pannedFor.current = label.id;
     const anchor = sheetPanAnchor({ viewport: props.viewport, insets, sheetHeight: height, box: screenBox });
-    if (anchor) requestPan(scope, { sceneId: label.sceneId, x: label.x, y: label.y, anchor });
+    if (anchor) requestPan(scope, { sceneId: label.sceneId, how: "anchor", x: label.x, y: label.y, anchor });
   });
 
   // As a bottom sheet it swipes down to close, as its close does (docs/design/design-v1-sheet-swipe.md section 3).

@@ -2,11 +2,14 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Character, RoomState, Token } from "#shared/model.ts";
 import { character, reveal, scene, token } from "#shared/testutil.ts";
-import { fitRect, NO_INSETS, viewToScreen, type Camera } from "../../lib/camera.ts";
+import { viewToScreen, type Camera, type Insets, type Size } from "../../lib/camera.ts";
 import { heightsStand, isometric, standScale, TOP_DOWN, toView, viewBox } from "../../lib/view.ts";
-import { barCover, largerEach, pastBars } from "../../canvas/barDock.ts";
-import { FIND_ROOM_CELLS, findCamera, findRect, findTokenCamera, frameOf, nextOwnToken, sheetCover } from "./findToken.ts";
-import { boardPickFor, drawnAt, DrawnHeightsMemo, flatPick, groundIn, ringCenter, tokenBase } from "../../canvas/boardPick.ts";
+import { windowCover } from "../../canvas/barDock.ts";
+import { clearMap, fitScale, frameCamera } from "../../canvas/clearMap.ts";
+import { sheetCover } from "../../canvas/covers.ts";
+import { FIND_ROOM_CELLS, findOnBoard, findRect, findTokenCamera, nextOwnToken, tokenTarget } from "./findToken.ts";
+import { frameRect } from "../outliner/rows.ts";
+import { boardPickFor, drawnAt, DrawnHeightsMemo, type BoardPick, flatPick, groundIn, ringCenter, tokenBase } from "../../canvas/boardPick.ts";
 import { raised, world } from "../movement/testing.ts";
 
 function view(tokens: Token[], characters: Character[] = [], scenes = [scene("s1"), scene("s2")]) {
@@ -86,58 +89,91 @@ describe("find my token", () => {
     });
   });
 
-  test("keeps clear of a phone's open sheet", () => {
-    assert.deepEqual(sheetCover(null), { top: 0, right: 0, bottom: 0, left: 0 });
-    assert.deepEqual(sheetCover({ placement: "bottom", width: 390, height: 401.5 }), { top: 0, right: 0, bottom: 402, left: 0 });
-    assert.deepEqual(sheetCover({ placement: "right", width: 340, height: 280 }), { top: 0, right: 340, bottom: 0, left: 0 });
-  });
+  /** The map a find frames in, with a cover over it, at an interface size of 1. */
+  const mapUnder = (viewport: Size, bars: Insets, ...covers: Parameters<typeof clearMap>[2]) => ({ viewport, clear: clearMap(viewport, bars, covers, 1) as Insets, ui: 1 });
+  const PHONE = { width: 390, height: 844 };
+  const BARS = { top: 52, right: 0, bottom: 60, left: 0 };
 
-  test("zooms to the token between the bars, and centers it there", () => {
-    const viewport = { width: 390, height: 844 };
-    const bars = { top: 52, right: 0, bottom: 60, left: 0 };
-    const target = findRect({ x: 10, y: 6, size: "medium" });
-    const cam = findCamera(viewport, target, bars, NO_INSETS);
-    assert.deepEqual(cam, fitRect(viewport, viewBox(TOP_DOWN, target), 24, bars));
-    // The token's middle lands in the middle of the part the bars leave clear.
+  test("zooms in until a cell is easy to see and centers the token between the bars", () => {
+    const cam = findTokenCamera(mapUnder(PHONE, BARS), flatPick({ x: 0, y: 0, scale: 12 }), token("t1", { x: 10, y: 6 }));
+    assert.equal(cam.scale, 33, "not the 114 px a fit to three cells would give");
     assert.equal(10.5 * cam.scale + cam.x, 195);
     assert.equal(6.5 * cam.scale + cam.y, 52 + (844 - 52 - 60) / 2);
   });
 
-  test("keeps the zoom with a sheet open, and centers the token above it", () => {
-    const viewport = { width: 390, height: 844 };
-    const bars = { top: 52, right: 0, bottom: 60, left: 0 };
-    const target = findRect({ x: 10, y: 6, size: "medium" });
-    const cover = sheetCover({ placement: "bottom", width: 390, height: 400 });
-    const cam = findCamera(viewport, target, bars, cover);
-    assert.equal(cam.scale, fitRect(viewport, viewBox(TOP_DOWN, target), 24, bars).scale);
-    assert.equal(6.5 * cam.scale + cam.y, 52 + (844 - 52 - 60 - cover.bottom) / 2);
+  test("keeps a closer zoom, unless the token and its room no longer fit", () => {
+    const medium = token("t1", { x: 10, y: 6 });
+    assert.equal(findTokenCamera(mapUnder(PHONE, BARS), flatPick({ x: 0, y: 0, scale: 70 }), medium).scale, 70);
+    assert.equal(findTokenCamera(mapUnder(PHONE, BARS), flatPick({ x: 0, y: 0, scale: 200 }), medium).scale, 130, "three cells across 390 px");
+    const huge = token("t2", { x: 10, y: 6, size: "gargantuan" });
+    assert.equal(findTokenCamera(mapUnder(PHONE, BARS), flatPick({ x: 0, y: 0, scale: 200 }), huge).scale, 65, "six cells across it");
   });
 
-  test("keeps the zoom with the docked token bar open, and lands the token clear of it", () => {
-    const viewport = { width: 920, height: 800 };
-    const bars = { top: 52, right: 0, bottom: 60, left: 0 };
-    const target = findRect({ x: 30, y: 6, size: "medium" });
-    // The bar in the lane covers the right 312 px and the 8 px margin past the bars (canvas/barDock.ts barCover).
-    const cover = largerEach(NO_INSETS, pastBars(barCover(viewport, bars, { box: { left: 608, top: 300, width: 304, height: 432 }, laneLeft: 600, freeRight: 912 }), bars));
-    const cam = findCamera(viewport, target, bars, cover);
-    assert.equal(cam.scale, fitRect(viewport, viewBox(TOP_DOWN, target), 24, bars).scale);
-    const x = 30.5 * cam.scale + cam.x;
-    assert.equal(x, (920 - 320) / 2);
-    assert.ok(x + 0.5 * cam.scale <= 600, "the token ends left of the bar");
+  test("a larger interface asks for larger cells", () => {
+    const map = { ...mapUnder({ width: 1440, height: 900 }, BARS), ui: 2 };
+    assert.equal(findTokenCamera(map, flatPick({ x: 0, y: 0, scale: 12 }), token("t1", { x: 10, y: 6 })).scale, 66);
   });
 
-  test("a sheet that leaves no map centers between the bars instead", () => {
+  test("centers above a phone's open sheet, at the same zoom", () => {
+    const sheet = sheetCover(390, { left: 0, top: 380, width: 390, height: 404 }, null);
+    const cam = findTokenCamera(mapUnder(PHONE, BARS, sheet), flatPick({ x: 0, y: 0, scale: 12 }), token("t1", { x: 10, y: 6 }));
+    assert.equal(cam.scale, 33);
+    assert.equal(6.5 * cam.scale + cam.y, 52 + (380 - 52) / 2);
+  });
+
+  test("lands clear of the docked token window", () => {
+    const window = windowCover({ box: { left: 608, top: 300, width: 304, height: 432 }, laneLeft: 600, freeRight: 912 });
+    const cam = findTokenCamera(mapUnder({ width: 920, height: 800 }, BARS, window), flatPick({ x: 0, y: 0, scale: 40 }), token("t1", { x: 30, y: 6 }));
+    assert.equal(cam.scale, 40);
+    assert.equal(30.5 * cam.scale + cam.x, 300);
+  });
+
+  test("a sheet that leaves almost no map is framed under, between the bars", () => {
     const viewport = { width: 390, height: 300 };
-    const bars = { top: 52, right: 0, bottom: 60, left: 0 };
-    const target = findRect({ x: 10, y: 6, size: "medium" });
-    const cam = findCamera(viewport, target, bars, { top: 0, right: 0, bottom: 250, left: 0 });
+    const cam = findTokenCamera(mapUnder(viewport, BARS, sheetCover(390, { left: 0, top: 120, width: 390, height: 120 }, null)), flatPick({ x: 0, y: 0, scale: 12 }), token("t1", { x: 10, y: 6 }));
     assert.equal(6.5 * cam.scale + cam.y, 52 + (300 - 52 - 60) / 2);
   });
 });
 
+describe("a token as a move that keeps the zoom frames it", () => {
+  const bounds = { w: 30, h: 20 };
+
+  test("its drawn box with a cell of room round it, no room past the scene's edge", () => {
+    const pick = flatPick({ x: 0, y: 0, scale: 40 });
+    const at = (t: Token) => tokenTarget(pick, t, bounds);
+    assert.deepEqual(at(token("t1", { x: 10, y: 6, size: "large", nudge: { x: 3, y: -1 } })), {
+      body: { x: 10.375, y: 5.875, width: 2, height: 2 },
+      grown: { x: 9.375, y: 4.875, width: 4, height: 4 },
+      middle: { x: 11.375, y: 6.875 },
+      cell: 1,
+    });
+    assert.deepEqual(at(token("t2", { x: 0, y: 19 })).grown, { x: 0, y: 18, width: 2, height: 2 }, "a corner has room on two sides");
+  });
+
+  test("a map fitted to its scene stays still for a token in its corner", () => {
+    const viewport = { width: 1248, height: 848 };
+    const camera = { x: 24, y: 24, scale: 40 };
+    const corner = tokenTarget(flatPick(camera), token("t1", { x: 0, y: 0 }), bounds);
+    const none = { top: 0, right: 0, bottom: 0, left: 0 };
+    for (const how of ["shift", "showIfHidden"] as const) assert.equal(frameCamera(viewport, none, corner, camera, how), camera);
+  });
+
+  test("in Isometric, its ring's box at the height it draws at", () => {
+    const state = world({ heights: raised(8, 8, 14, 14, 20) });
+    for (const turn of [0, 1, 2, 3] as const) {
+      const pick = boardPickFor({ room: state, scene: state.scenes.s1!, role: "dm", fog: false, view: isometric(turn), camera: { x: 0, y: 0, scale: 40 }, lowPower: false }, new DrawnHeightsMemo());
+      const t = token("t1", { x: 10, y: 10, elevation: 20 });
+      const { body, grown, middle } = tokenTarget(pick, t, bounds);
+      const ring = ringCenter(pick, t);
+      assert.deepEqual(viewToScreen(pick.camera, middle), ring);
+      assert.ok(Math.abs((body.y + body.height / 2) * 40 - ring.y) < 1e-6 && Math.abs((body.x + body.width / 2) * 40 - ring.x) < 1e-6, `turn ${turn}`);
+      assert.ok(Math.abs(body.y - grown.y - (grown.y + grown.height - body.y - body.height)) < 1e-9, `turn ${turn}: the room round it is as high up as it is`);
+    }
+  });
+});
+
 describe("Find my token on raised ground, in a pit and in the air (ISO34-ASTRA-2)", () => {
-  const viewport = { width: 800, height: 600 };
-  const bars = { top: 56, right: 0, bottom: 64, left: 0 };
+  const map = { viewport: { width: 800, height: 600 }, clear: { top: 56, right: 0, bottom: 64, left: 0 }, ui: 1 };
   // A 20 ft platform over cells 8 to 13 each way, and a 10 ft pit over cells 2 to 5.
   const heights: Record<string, number> = {};
   for (let y = 8; y < 14; y++) for (let x = 8; x < 14; x++) heights[`${x},${y}`] = 20;
@@ -155,7 +191,7 @@ describe("Find my token on raised ground, in a pit and in the air (ISO34-ASTRA-2
         const pick = boardPickFor({ room: state, scene: state.scenes.s1!, role: "dm", fog: false, view: isometric(turn), camera: { x: 0, y: 0, scale: 40 }, lowPower: false }, new DrawnHeightsMemo());
         const target = findRect(c.t);
         assert.equal(tokenBase(pick, c.t), c.base);
-        const cam = findCamera(viewport, target, bars, NO_INSETS, frameOf(pick, target, tokenBase(pick, c.t)));
+        const cam = findTokenCamera(map, pick, c.t);
         const ring = ringCenter({ ...pick, camera: cam }, c.t);
         assert.ok(Math.abs(ring.x - 400) < 1e-6 && Math.abs(ring.y - (56 + (600 - 120) / 2)) < 1e-6, `turn ${turn}: ${JSON.stringify(ring)}`);
         // The room's ground, every cell's top where it is raised, inside the map left clear.
@@ -178,7 +214,7 @@ describe("Find my token on raised ground, in a pit and in the air (ISO34-ASTRA-2
       for (const turn of [0, 1, 2, 3] as const) {
         const pick = boardPickFor({ room: state, scene: state.scenes.s1!, role: "dm", fog: false, view: isometric(turn), camera: { x: 0, y: 0, scale: 80 }, lowPower: false, canvasHeight: 600 }, new DrawnHeightsMemo());
         const target = findRect(t);
-        const cam = findTokenCamera(viewport, target, bars, NO_INSETS, pick, t);
+        const cam = findTokenCamera(map, pick, t);
         const ring = ringCenter({ ...pick, camera: cam }, t);
         assert.ok(Math.abs(ring.x - 400) < 1e-6 && Math.abs(ring.y - (56 + (600 - 120) / 2)) < 1e-6, `${feet} ft, turn ${turn}: ${JSON.stringify([ring, cam.scale])}`);
         if (feet > 100) continue;
@@ -192,14 +228,14 @@ describe("Find my token on raised ground, in a pit and in the air (ISO34-ASTRA-2
     // 1000 ft is capped even at the farthest zoom, so the second pass centers the capped ring there.
     const far = boardPickFor({ room: state, scene: state.scenes.s1!, role: "dm", fog: false, view: isometric(0), camera: { x: 0, y: 0, scale: 80 }, lowPower: false, canvasHeight: 600 }, new DrawnHeightsMemo());
     const high = token("roc", { x: 20, y: 4, elevation: 1000 });
-    const cam = findTokenCamera(viewport, findRect(high), bars, NO_INSETS, far, high);
+    const cam = findTokenCamera(map, far, high);
     assert.ok(tokenBase({ ...far, camera: cam }, high) < 200, "its lift is capped at the zoom found");
   });
 
   test("Find reads the board rebuilt at the zoom it finds: a platform that comes to stand there or lies down there, Low power too, and a capped flier (ISO34-ASTRA-13)", () => {
     const cases = [
       { name: "on the 20 ft platform, from far out where it lies flat", t: token("t1", { x: 10, y: 10, elevation: 20 }), start: 10, lowPower: false, crosses: true },
-      { name: "on the 20 ft platform in Low power, from below its threshold", t: token("t1", { x: 10, y: 10, elevation: 20 }), start: 20, lowPower: true, crosses: true },
+      { name: "on the 20 ft platform in Low power, at a zoom flat only in Low power", t: token("t1", { x: 10, y: 10, elevation: 20 }), start: 20, lowPower: true, crosses: false },
       { name: "300 ft over the platform, from close in to where it lies flat", t: token("t5", { x: 10, y: 10, elevation: 300 }), start: 80, lowPower: false, crosses: true },
       { name: "100 ft over the platform in Low power, to a zoom flat only in Low power", t: token("t6", { x: 10, y: 10, elevation: 100 }), start: 80, lowPower: true, crosses: true },
       { name: "1000 ft over the platform, capped at the zoom found", t: token("t7", { x: 10, y: 10, elevation: 1000 }), start: 80, lowPower: false, crosses: true },
@@ -207,7 +243,7 @@ describe("Find my token on raised ground, in a pit and in the air (ISO34-ASTRA-2
     for (const c of cases) {
       for (const turn of [0, 1, 2, 3] as const) {
         const board = (camera: Camera) => boardPickFor({ room: state, scene: state.scenes.s1!, role: "dm", fog: false, view: isometric(turn), camera, lowPower: c.lowPower, canvasHeight: 600 }, new DrawnHeightsMemo());
-        const cam = findTokenCamera(viewport, findRect(c.t), bars, NO_INSETS, board({ x: 0, y: 0, scale: c.start }), c.t);
+        const cam = findTokenCamera(map, board({ x: 0, y: 0, scale: c.start }), c.t);
         assert.equal(heightsStand(c.start, c.lowPower) !== heightsStand(cam.scale, c.lowPower), c.crosses, `${c.name}: the fit crosses the stand threshold (${cam.scale})`);
         // The board as it then draws, built at the zoom found.
         const shown = board(cam);
@@ -243,7 +279,8 @@ describe("Find my token in Isometric (docs/design/design-v1-isometric-view.md 4.
     const bars = { top: 56, right: 0, bottom: 64, left: 0 };
     const target = findRect(token("t1", { x: 12, y: 7 }));
     for (const turn of [0, 1, 2, 3] as const) {
-      const cam = findCamera(viewport, target, bars, NO_INSETS, { view: isometric(turn), lift: 0, z: 0 });
+      const pick = { ...flatPick({ x: 0, y: 0, scale: 12 }), view: isometric(turn) };
+      const cam = findTokenCamera({ viewport, clear: bars, ui: 1 }, { ...pick, at: (camera) => ({ ...pick, camera }) }, token("t1", { x: 12, y: 7 }));
       const shown = viewToScreen(cam, toView(isometric(turn), { x: target.x + target.width / 2, y: target.y + target.height / 2 }));
       assert.ok(Math.abs(shown.x - 195) < 1e-9 && Math.abs(shown.y - (56 + (844 - 120) / 2)) < 1e-9, `turn ${turn}`);
       // The room around it fits as the board draws it, a diamond wider than the square it stands for.
@@ -260,9 +297,8 @@ describe("Find my token in Isometric (docs/design/design-v1-isometric-view.md 4.
   });
 });
 
-describe("Find never settles on a zoom its board does not fit at (ISO34-ASTRA-16)", () => {
-  const viewport = { width: 800, height: 600 };
-  const bars = { top: 56, right: 0, bottom: 64, left: 0 };
+describe("a fit never settles on a zoom its board does not fit at (ISO34-ASTRA-16)", () => {
+  const map = { viewport: { width: 800, height: 600 }, clear: { top: 56, right: 0, bottom: 64, left: 0 }, ui: 1 };
 
   /** Every corner of the room round the target, each cell's at its drawn ground on the board as it draws at the camera found, between the bars. */
   function roomFits(board: ReturnType<typeof boardPickFor>, cam: Camera, target: { x: number; y: number; width: number; height: number }, turn: 0 | 1 | 2 | 3, label: string) {
@@ -289,8 +325,10 @@ describe("Find never settles on a zoom its board does not fit at (ISO34-ASTRA-16
       const t = token("t1", { x: 10, y: 10, elevation: c.feet });
       for (const turn of [0, 1, 2, 3] as const) {
         const board = (camera: Camera) => boardPickFor({ room: state, scene: state.scenes.s1!, role: "dm", fog: false, view: isometric(turn), camera, lowPower: c.lowPower, canvasHeight: 600 }, new DrawnHeightsMemo());
-        const target = findRect(t);
-        const cam = findTokenCamera(viewport, target, bars, NO_INSETS, board({ x: 0, y: 0, scale: c.start }), t);
+        const target = frameRect({ x: 10, y: 10, width: 1, height: 1 });
+        // As an Outliner row is fitted (features/outliner/focus.ts), which has no readable zoom to stop at first.
+        const middle = (pick: BoardPick) => tokenBase(pick, t);
+        const cam = findOnBoard(map, target, board({ x: 0, y: 0, scale: c.start }), { fit: middle, at: middle }, (found) => fitScale(map.viewport, map.clear, found, 24));
         const shown = board(cam);
         const label = `${c.name}, turn ${turn}, scale ${cam.scale}`;
         // The platform standing needs a zoom where it lies flat, and lying flat fits at one where it stands: from either side the fit shows it flat, just under the threshold, and does not swing back.
@@ -305,8 +343,7 @@ describe("Find never settles on a zoom its board does not fit at (ISO34-ASTRA-16
 });
 
 describe("a player's Find reads only the ground that player has seen (ISO34-FV-5)", () => {
-  const viewport = { width: 800, height: 600 };
-  const bars = { top: 56, right: 0, bottom: 64, left: 0 };
+  const map = { viewport: { width: 800, height: 600 }, clear: { top: 56, right: 0, bottom: 64, left: 0 }, ui: 1 };
 
   /** A room whose only difference from another is the ground under the player's fog: east of x = 12, which the find room round (10, 10) reaches. */
   function hidden(feet: number): RoomState {
@@ -316,18 +353,18 @@ describe("a player's Find reads only the ground that player has seen (ISO34-FV-5
     return state;
   }
 
-  test("two rooms differing only in a platform under a player's fog give that player's Find from far out the same camera, and the DM's another", () => {
-    const t = token("t1", { x: 10, y: 10 });
-    const target = findRect(t);
+  test("two rooms differing only in a platform under a player's fog give that player's Find the same camera, from far out and from close in, and the DM's another", () => {
+    // Its cell of room reaches the hidden column at 12.
+    const t = token("t1", { x: 11, y: 10 });
     for (const turn of [0, 1, 2, 3] as const) {
-      const find = (state: RoomState, role: "dm" | "player") =>
-        findTokenCamera(viewport, target, bars, NO_INSETS, boardPickFor({ room: state, scene: state.scenes.s1!, role, fog: true, view: isometric(turn), camera: { x: 0, y: 0, scale: 10 }, lowPower: false, canvasHeight: 600 }, new DrawnHeightsMemo()), t);
-      const low = find(hidden(20), "player");
-      const high = find(hidden(60), "player");
-      assert.ok(heightsStand(low.scale, false), `turn ${turn}: the fit crosses the stand threshold (${low.scale})`);
-      assert.deepEqual(low, high, `turn ${turn}: the hidden platform moves nothing for the player`);
-      const dm = find(hidden(60), "dm");
-      assert.notDeepEqual(dm, high, `turn ${turn}: the DM, who sees the platform, frames it`);
+      const find = (state: RoomState, role: "dm" | "player", scale: number) =>
+        findTokenCamera(map, boardPickFor({ room: state, scene: state.scenes.s1!, role, fog: true, view: isometric(turn), camera: { x: 0, y: 0, scale }, lowPower: false, canvasHeight: 600 }, new DrawnHeightsMemo()), t);
+      for (const from of [10, 80]) {
+        const low = find(hidden(20), "player", from);
+        assert.ok(heightsStand(low.scale, false), `turn ${turn}: heights stand at the zoom found (${low.scale})`);
+        assert.deepEqual(low, find(hidden(60), "player", from), `turn ${turn}, from ${from}: the hidden platform moves nothing for the player`);
+      }
+      assert.notDeepEqual(find(hidden(60), "dm", 80), find(hidden(60), "player", 80), `turn ${turn}: the DM, who sees the platform, makes room for it`);
     }
   });
 });

@@ -3,14 +3,15 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { token } from "#shared/testutil.ts";
 import { boardPickFor, DrawnHeightsMemo, groundIn, ringCenter, type BoardPick } from "../../canvas/boardPick.ts";
-import { fitSlot } from "../../canvas/fitSlot.ts";
-import { NO_INSETS, viewToScreen, type Camera, type Insets, type Size } from "../../lib/camera.ts";
-import { isometric, toView } from "../../lib/view.ts";
+import { fitSlot, type MapNow } from "../../canvas/fitSlot.ts";
+import { fitRect, viewToScreen, type Camera, type Insets } from "../../lib/camera.ts";
+import { isometric, TOP_DOWN, toView, viewBox } from "../../lib/view.ts";
 import { RoomScope } from "../../state/scope.ts";
 import { raised, world } from "../movement/testing.ts";
 import type { OutlineRow } from "./rows.ts";
 
 const { focusOutlineRow } = await import("./focus.ts");
+const { frameRect } = await import("./rows.ts");
 const { resetAllFeatures, setModuleShown } = await import("../modules/store.ts");
 const { trapSlot } = await import("../traps/store.ts");
 const { doorPillSlot } = await import("../doors/store.ts");
@@ -18,17 +19,18 @@ const { doorPillSlot } = await import("../doors/store.ts");
 const viewport = { width: 800, height: 600 };
 const bars = { top: 56, right: 0, bottom: 64, left: 0 };
 
-/** The camera a tap on a row asks the canvas for, as the canvas works it out from this pick. */
-function framed(row: OutlineRow, tokens: Record<string, ReturnType<typeof token>>, pick: BoardPick): Camera {
+/** The camera a tap on a row asks the canvas for, as the canvas works it out from this pick and the map left clear. */
+function framed(row: OutlineRow, tokens: Record<string, ReturnType<typeof token>>, pick: BoardPick, clear: Insets = bars, there = tokens): Camera | null {
   const scope = new RoomScope();
-  let asked: ((viewport: Size, bars: Insets, bar: Insets, pick: BoardPick) => Camera) | null = null;
-  scope.get(fitSlot).show = (camera) => {
+  let asked: ((now: MapNow) => Camera | null) | null = null;
+  scope.get(fitSlot).show = (sceneId, camera) => {
+    assert.equal(sceneId, "s1");
     asked = camera;
   };
   const ui = { setTool: () => {}, select: () => {}, showActions: () => {} };
   focusOutlineRow(row, { scope, ui: ui as never, actions: {} as never, sceneId: "s1", tokens, selected: null });
   assert.ok(asked);
-  return (asked as (viewport: Size, bars: Insets, bar: Insets, pick: BoardPick) => Camera)(viewport, bars, NO_INSETS, pick);
+  return (asked as (now: MapNow) => Camera | null)({ viewport, bars, clear, ui: 1, pick, token: (id) => there[id] });
 }
 
 const row = (kind: OutlineRow["kind"], id: string, rect: OutlineRow["rect"]) => ({ key: `${kind}:${id}`, group: "creatures", kind, id, name: id, detail: "", mark: null, rect }) as unknown as OutlineRow;
@@ -38,7 +40,7 @@ test("an outline row for a 100 ft flier frames its ring where it draws, not its 
   const roc = token("roc", { x: 20, y: 4, elevation: 100 });
   for (const turn of [0, 1, 2, 3] as const) {
     const pick = boardPickFor({ room: state, scene: state.scenes.s1!, role: "dm", fog: false, view: isometric(turn), camera: { x: 0, y: 0, scale: 40 }, lowPower: false, canvasHeight: 600 }, new DrawnHeightsMemo());
-    const cam = framed(row("token", "roc", { x: 20, y: 4, width: 1, height: 1 }), { roc }, pick);
+    const cam = framed(row("token", "roc", { x: 20, y: 4, width: 1, height: 1 }), { roc }, pick)!;
     const ring = ringCenter({ ...pick, camera: cam }, roc);
     assert.ok(Math.abs(ring.x - 400) < 1e-6 && Math.abs(ring.y - (56 + (600 - 120) / 2)) < 1e-6, `turn ${turn}: ${JSON.stringify(ring)}`);
   }
@@ -47,7 +49,7 @@ test("an outline row for a 100 ft flier frames its ring where it draws, not its 
 test("an outline row for anything else frames its box's middle at the ground under it", () => {
   const state = world({});
   const pick = boardPickFor({ room: state, scene: state.scenes.s1!, role: "dm", fog: false, view: isometric(1), camera: { x: 0, y: 0, scale: 40 }, lowPower: false }, new DrawnHeightsMemo());
-  const cam = framed(row("drawing", "d1", { x: 10, y: 10, width: 2, height: 2 }), {}, pick);
+  const cam = framed(row("drawing", "d1", { x: 10, y: 10, width: 2, height: 2 }), {}, pick)!;
   const middle = viewToScreen(cam, toView(isometric(1), { x: 11, y: 11 }, 0));
   assert.ok(Math.abs(middle.x - 400) < 1e-6 && Math.abs(middle.y - 296) < 1e-6, JSON.stringify(middle));
 });
@@ -58,13 +60,43 @@ test("an outline row on a 20 ft platform, tapped from far out where the platform
     for (const turn of [0, 1, 2, 3] as const) {
       const board = (camera: Camera) => boardPickFor({ room: state, scene: state.scenes.s1!, role: "dm", fog: false, view: isometric(turn), camera, lowPower, canvasHeight: 600 }, new DrawnHeightsMemo());
       const rect = { x: 10, y: 10, width: 2, height: 2 };
-      const cam = framed(row("drawing", "d1", rect), {}, board({ x: 0, y: 0, scale: lowPower ? 20 : 10 }));
+      const cam = framed(row("drawing", "d1", rect), {}, board({ x: 0, y: 0, scale: lowPower ? 20 : 10 }))!;
       const shown = board(cam);
       assert.equal(groundIn(shown, rect), 4, "the platform stands at the zoom found");
       const middle = viewToScreen(cam, toView(isometric(turn), { x: 11, y: 11 }, 4));
       assert.ok(Math.abs(middle.x - 400) < 1e-6 && Math.abs(middle.y - 296) < 1e-6, `Low power ${lowPower}, turn ${turn}: ${JSON.stringify(middle)}`);
     }
   }
+});
+
+const flatPickAt = (scale: number): BoardPick => {
+  const state = world({});
+  return boardPickFor({ room: state, scene: state.scenes.s1!, role: "dm", fog: false, view: TOP_DOWN, camera: { x: 0, y: 0, scale }, lowPower: false }, new DrawnHeightsMemo());
+};
+
+test("an outline row centers its item in the map a cover leaves, a token zoomed in only until it is easy to see", () => {
+  const clear = { ...bars, right: 420 };
+  const gob = token("gob", { x: 9, y: 9 });
+  const cam = framed(row("token", "gob", { x: 9, y: 9, width: 1, height: 1 }), { gob }, flatPickAt(12), clear)!;
+  assert.deepEqual([cam.scale, cam.x + 9.5 * cam.scale, cam.y + 9.5 * cam.scale], [33, 190, 296]);
+  const drawing = framed(row("drawing", "d1", { x: 10, y: 10, width: 2, height: 2 }), {}, flatPickAt(12), clear)!;
+  assert.deepEqual([drawing.x + 11 * drawing.scale, drawing.y + 11 * drawing.scale], [190, 296]);
+});
+
+test("a row for anything but a token keeps its fit between the bars, and goes farther out only where the thing itself would run under a cover", () => {
+  const small = { x: 10, y: 10, width: 2, height: 2 };
+  const between = fitRect(viewport, viewBox(TOP_DOWN, frameRect(small)), 24, bars).scale;
+  assert.equal(framed(row("drawing", "d1", small), {}, flatPickAt(12), { ...bars, right: 420 })!.scale, between);
+  const hall = { x: 0, y: 0, width: 20, height: 6 };
+  const clear = { ...bars, right: 420 };
+  const cam = framed(row("drawing", "d2", hall), {}, flatPickAt(12), clear)!;
+  assert.equal(cam.scale, (380 - 48) / 20, "the hall's own box fits the 380 px left clear, with 24 px to each side");
+  assert.ok(cam.scale < fitRect(viewport, viewBox(TOP_DOWN, frameRect(hall)), 24, bars).scale);
+});
+
+test("a token deleted between the pick and its move moves nothing", () => {
+  const gob = token("gob", { x: 9, y: 9 });
+  assert.equal(framed(row("token", "gob", { x: 9, y: 9, width: 1, height: 1 }), { gob }, flatPickAt(12), bars, {}), null);
 });
 
 test("a trap's row with Traps hidden on this device frames the trap and picks no tool (docs/design/design-v1-features.md 8)", () => {

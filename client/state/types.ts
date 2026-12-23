@@ -686,6 +686,13 @@ export type RoomView = {
    * card shows (features/handouts/HandoutPopup.tsx).
    */
   xcardDismissed?: number;
+  /**
+   * The id of the last focus event (`ephemeral.focus`) this device's map
+   * followed. It lives with the room rather than in the canvas, so a canvas
+   * that mounts again after a pause or a scene change repeats no old one,
+   * and one that came before the canvas did is still followed.
+   */
+  followedFocus?: number;
   ended: Ended | null;
   local: LocalUi;
   /**

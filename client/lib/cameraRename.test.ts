@@ -6,7 +6,6 @@ import { boardViewOf } from "../canvas/boardView.ts";
 import { followCamera } from "../features/display/logic.ts";
 import { focusFromStage } from "../features/dm/camera.ts";
 import { viewEvent } from "../features/dm/tableDisplay.ts";
-import { findCamera } from "../features/find/findToken.ts";
 import { viewFromCamera } from "../features/scenes/create.ts";
 import {
   cameraAt,
@@ -98,17 +97,6 @@ const before = {
     x1: (size.width - insets.right - cam.x) / cam.scale,
     y1: (size.height - insets.bottom - cam.y) / cam.scale,
   }),
-  findCamera(viewport: Size, target: Rect, bars: Insets, cover: Insets): Camera {
-    const { scale } = before.fitRect(viewport, target, 24, bars);
-    const left = bars.left + cover.left;
-    const right = bars.right + cover.right;
-    const top = bars.top + cover.top;
-    const bottom = bars.bottom + cover.bottom;
-    const clear = viewport.width - left - right > 0 && viewport.height - top - bottom > 0;
-    const cx = clear ? left + (viewport.width - left - right) / 2 : bars.left + (viewport.width - bars.left - bars.right) / 2;
-    const cy = clear ? top + (viewport.height - top - bottom) / 2 : bars.top + (viewport.height - bars.top - bars.bottom) / 2;
-    return { x: cx - (target.x + target.width / 2) * scale, y: cy - (target.y + target.height / 2) * scale, scale };
-  },
   followCamera: (viewport: Size, view: { x: number; y: number; w: number; h: number }) =>
     before.fitRect(viewport, { x: view.x - view.w / 2, y: view.y - view.h / 2, width: view.w, height: view.h }, 0),
   /** Stage.tsx's pan to an initiative row's token. */
@@ -193,13 +181,9 @@ describe("the rename keeps every screen's numbers", () => {
     }
   });
 
-  test("Find my token, Follow the DM, the pan to a row's token, and the pin and ping layers' stage readings", () => {
+  test("Follow the DM, the pan to a row's token, and the pin and ping layers' stage readings", () => {
     for (let i = 0; i < ROUNDS; i++) {
       const viewport = size();
-      const target = rect();
-      const bars = insets();
-      const cover = insets();
-      assert.deepEqual(findCamera(viewport, target, bars, cover), before.findCamera(viewport, target, bars, cover));
       const dm = { x: between(-1000, 1000), y: between(-1000, 1000), w: between(0.01, 2000), h: between(0.01, 2000) };
       assert.deepEqual(followCamera(viewport, dm), before.followCamera(viewport, dm));
       const c = camera();

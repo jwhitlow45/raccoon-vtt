@@ -241,6 +241,8 @@ export function TokenActionBar(props: {
   tokenHeight: number;
   /** Moves the map down by this many of the chrome's pixels, or up when negative, for an upright phone's clearing move (barDock.ts clearShift). */
   onShift?(dy: number): void;
+  /** Moves the map so this token stands clear of the window that opened for it, on every other layout. */
+  onClearWindow?(tokenId: string): void;
 }) {
   const labels = useLabels();
   const { token } = props;
@@ -251,6 +253,7 @@ export function TokenActionBar(props: {
       tokenHeight={props.tokenHeight}
       opening={token.id}
       onShift={props.onShift}
+      onClearWindow={props.onClearWindow}
       label={actionsName(token, labels)}
       dock={{ text: displayName(token, labels), show: `Show ${displayName(token, labels)} actions`, closeLabel: "Close", close: props.onClose }}
     >
@@ -696,6 +699,7 @@ export function GroupActionBar(props: {
   tokenHeight: number;
   onClose(): void;
   onShift?(dy: number): void;
+  onClearWindow?(tokenId: string): void;
 }) {
   const { tokens } = props;
   return (
@@ -706,6 +710,7 @@ export function GroupActionBar(props: {
       // One opening while the group grows and shrinks, which keeps this bar mounted.
       opening="group"
       onShift={props.onShift}
+      onClearWindow={props.onClearWindow}
       label={`${tokens.length} selected tokens`}
       dock={{ text: `${tokens.length} selected`, show: `Show actions for ${tokens.length} selected tokens`, closeLabel: "Deselect all", close: props.onClose }}
     >
@@ -1351,6 +1356,7 @@ function BarFrame(props: {
   /** What the bar opened for: the token's id, or "group". */
   opening: string;
   onShift?(dy: number): void;
+  onClearWindow?(tokenId: string): void;
   label: string;
   dock: { text: string; show: string; closeLabel: string; close(): void };
   children: ReactNode;
@@ -1586,8 +1592,10 @@ function BarFrame(props: {
    * of the bar's top and goes through Stage, which bounds it by the
    * camera's limits (lib/camera.ts barShift). An expanded bar clears the
    * token of its own top, its frozen height, and stays expanded, a drop
-   * included (5.3, D-261024-22). A docked, compact or folded bar drops a
-   * request. A request for another token is not this frame's.
+   * included (5.3, D-261024-22). Any other window stands beside the map or
+   * over a side of it, so once its height is known Stage moves the map
+   * clear of it (`onClearWindow`), except after a drop. A folded one drops
+   * a request. A request for another token is not this frame's.
    */
   const spanToast = useScoped(spanToastSlot);
   const [waited, setWaited] = useState<typeof clearRequest>(null);
@@ -1600,6 +1608,12 @@ function BarFrame(props: {
       return () => clearTimeout(timer);
     }
     const mine = request !== null && (props.opening === "group" || request.tokenId === props.opening);
+    if (request !== null && mine && mode !== "span" && !folded && request.drop !== true) {
+      if (!contentMeasured) return;
+      dockStore.setState({ clearRequest: null });
+      props.onClearWindow?.(request.tokenId);
+      return;
+    }
     const usable = mode === "span" && !folded;
     if (usable && restState === "expanded" && expandedHeight === null) return;
     const asked = usable && (shiftOnExpand.current || mine);
@@ -1610,7 +1624,7 @@ function BarFrame(props: {
     const dy = clearShift({ anchor: props.anchor, tokenHeight: props.tokenHeight, free: stripFree, barTop: top, toastFoot: spanToast.foot });
     if (dy !== 0) props.onShift?.(dy);
     // Read as the request comes, from the frame as it stands then.
-  }, [clearRequest, restState, expandedHeight, mode, folded, waited]);
+  }, [clearRequest, restState, expandedHeight, mode, folded, waited, contentMeasured]);
 
   /*
    * Where the expanded bar's header stands, for the toasts (barDock.ts

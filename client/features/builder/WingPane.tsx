@@ -333,7 +333,7 @@ export default function WingPane(props: {
     const box = wingBox(grid, picks.area, picks.join);
     const view: ViewBox = { x: box.x0, y: box.y0, width: box.x1 - box.x0, height: box.y1 - box.y0 } as ViewBox;
     const fit = wingFit({ viewport: props.viewport, insets: props.insets, place, box: view });
-    requestPan(scope, { sceneId: scene.id, x: (box.x0 + box.x1) / 2, y: (box.y0 + box.y1) / 2, anchor: fit.anchor });
+    requestPan(scope, { sceneId: scene.id, how: "anchor", x: (box.x0 + box.x1) / 2, y: (box.y0 + box.y1) / 2, anchor: fit.anchor });
     // The pane opens on its first control, for a mouse: a phone keeps its keyboard and focus ring down.
     // The pane opens on Theme (design 7), as the dialog does.
     const first = firstRef.current?.querySelector<HTMLElement>('[data-choice="theme"] input:checked') ?? firstRef.current?.querySelector<HTMLElement>("input, button");

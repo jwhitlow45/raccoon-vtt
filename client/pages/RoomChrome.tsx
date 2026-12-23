@@ -2,7 +2,6 @@ import { HistoryDialogs } from "../panels/SetupHistory.tsx";
 import { EMPTY_HISTORY, HISTORY_LOADING } from "../state/history.ts";
 import { Loading } from "../components/Loading.tsx";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type ReactNode } from "react";
-import { largerEach } from "../canvas/barDock.ts";
 import { fitSlot } from "../canvas/fitSlot.ts";
 import { ReconnectBanner } from "../components/ConnectionStatus.tsx";
 import { Icon, type IconName } from "../components/Icon.tsx";
@@ -11,7 +10,7 @@ import { addsWords, useTooltip } from "../components/Tooltip.tsx";
 import { useLayoutSize } from "../features/device/layout.ts";
 import { uiScale } from "../features/device/settings.ts";
 import { usePreview } from "../features/dm/previewContext.ts";
-import { findRect, findTokenCamera, nextOwnToken, sheetCover, type OpenSheet } from "../features/find/findToken.ts";
+import { findTokenCamera, nextOwnToken } from "../features/find/findToken.ts";
 import { badgeText } from "../features/log/unread.ts";
 import { sayFindNone } from "../features/nextStep/take.ts";
 import { claimShown } from "../features/modules/gate.ts";
@@ -549,7 +548,8 @@ export function FullscreenButton() {
 
 /**
  * "Find my token" (features section 5), beside Fit map on a player's top
- * bar: each press pans and zooms to the next token they own on this scene
+ * bar: each press brings the next token they own on this scene to the middle
+ * of the map nothing covers, zoomed in until it is easy to see
  * (features/find/findToken.ts), and says so when they have none here. It
  * also selects that token and opens its action bar, so the next tap is the
  * thing they came to do. The DM has none: their top bar is already full
@@ -560,7 +560,7 @@ export function FullscreenButton() {
  * the notice that says the same: a press asks. The toast goes once another
  * press would say something else.
  */
-export function FindButton(props: { openSheet(): OpenSheet | null; words?: boolean }) {
+export function FindButton(props: { words?: boolean }) {
   const slot = useScoped(fitSlot);
   const store = useRoomStore();
   const ui = useRoomUi();
@@ -579,13 +579,13 @@ export function FindButton(props: { openSheet(): OpenSheet | null; words?: boole
     lastRef.current = token.id;
     // A token on another floor this device holds: that floor shows first, and the camera stays, since floors line up square for square (docs/design/design-v1-floors.md 7.3, D-261107-222).
     if (token.sceneId !== sceneId) actions.showFloor(token.sceneId);
-    // A tap on the token, as the tracker row does, but one that never takes it out of a Multi-select group. Before the camera: the store shows the bar at once, and the camera keeps the token clear of the bar that is about to open (Stage.tsx show).
+    // A tap on the token, as the tracker row does, but one that never takes it out of a Multi-select group.
     ui.bring(token.id);
-    const target = findRect(token);
-    const cover = sheetCover(props.openSheet());
-    // The open sheet's cover and the token bar's, the larger on each side.
     // Its ring where it draws at the zoom found, on a platform, down in a pit or high in the air: a player's own token always stands.
-    slot.show?.((viewport, bars, bar, pick) => findTokenCamera(viewport, target, bars, largerEach(cover, bar), pick, token));
+    slot.show?.(token.sceneId, (now) => {
+      const there = now.token(token.id);
+      return there ? findTokenCamera(now, now.pick, there) : null;
+    });
   };
   return (
     // Beside its icon alone the next button stands 8 px closer. Beside its words that would run the two together.

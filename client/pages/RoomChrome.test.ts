@@ -90,7 +90,7 @@ describe("Find my token with none to find", () => {
       bring: () => undefined,
     };
     const actions = { newId: () => "new", dispatch: (op: { t: string }) => out.sent.push(op) };
-    const tree = drawn(FindButton, { openSheet: () => null }, (child) =>
+    const tree = drawn(FindButton, {}, (child) =>
       createElement(RoomProvider, {
         store: createStore(() => s) as never,
         actions: actions as never,
@@ -150,7 +150,7 @@ describe("Find my token's toast while it stands", () => {
     store.setOutbox(outbox);
     const resync = () => store.applySnapshot(server.hello({ resumeFrom: store.prepareHello().resumeFrom }));
     resync();
-    const tree = drawn(FindButton, { openSheet: () => null }, (child) =>
+    const tree = drawn(FindButton, {}, (child) =>
       createElement(RoomProvider, { store: view, actions: store as never, ui, assets: {} as never, children: createElement(RoomScopeProvider, { scope: new RoomScope(), children: child }) }),
     ) as unknown as { props: { children: { props: { onClick(): void } } } };
     const find = () => tree.props.children.props.onClick();

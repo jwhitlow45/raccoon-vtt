@@ -115,11 +115,14 @@ export function rectClear(cam: Camera, rect: ViewBox, viewport: Size, insets: In
 
 /**
  * A starting view, Follow me or Bring everyone here: the camera that shows
- * the view point `at` at the viewport's center, at a zoom. Each device
- * centers the world point in its own view (docs/design/design-v1-isometric-view.md 4.2).
+ * the view point `at` at the middle of the viewport, or of the part `insets`
+ * leave clear, at a zoom. Each device centers the world point in its own
+ * view (docs/design/design-v1-isometric-view.md 4.2).
  */
-export function cameraForView(viewport: Size, at: ViewPoint, zoom: number): Camera {
-  return cameraAt({ x: viewport.width / 2, y: viewport.height / 2 }, at, clampScale(zoom));
+export function cameraForView(viewport: Size, at: ViewPoint, zoom: number, insets: Insets = NO_INSETS): Camera {
+  const x = insets.left + (viewport.width - insets.left - insets.right) / 2;
+  const y = insets.top + (viewport.height - insets.top - insets.bottom) / 2;
+  return cameraAt({ x, y }, at, clampScale(zoom));
 }
 
 /**

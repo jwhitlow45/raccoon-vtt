@@ -99,7 +99,7 @@ export default function PinPane(props: { pin: Pin; camera: Camera; viewport: Siz
     if (place.kind !== "sheet" || height === null || pannedFor.current === pin.id) return;
     pannedFor.current = pin.id;
     const anchor = sheetPanAnchor({ viewport: props.viewport, insets, sheetHeight: height, box });
-    if (anchor) requestPan(scope, { sceneId: pin.sceneId, x: pin.x, y: pin.y, anchor });
+    if (anchor) requestPan(scope, { sceneId: pin.sceneId, how: "anchor", x: pin.x, y: pin.y, anchor });
   });
 
   // As a bottom sheet it swipes down to close, through the editor's own close as × does (docs/design/design-v1-sheet-swipe.md section 3).

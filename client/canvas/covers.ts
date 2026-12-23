@@ -1,0 +1,97 @@
+import type { Insets, Point } from "../lib/camera.ts";
+import { groundAtMiddle, type Live } from "../lib/view.ts";
+import { scopeSlot } from "../state/scope.ts";
+import type { Box } from "./barDock.ts";
+import type { Cover } from "./clearMap.ts";
+
+/*
+ * What stands over this Room's map, for canvas/clearMap.ts. Everything is
+ * read as it is drawn when a move asks, never as it was last published: a
+ * pick that closes a sheet and moves the map in one press must not frame
+ * beside the sheet that has gone.
+ */
+
+/** A drawn box in the page's px, as getBoundingClientRect gives it. */
+export type Drawn = Pick<DOMRect, "left" | "top" | "width" | "height">;
+
+/**
+ * The covers whose parts are drawn far from the canvas, each left here by
+ * the component that draws it. Per Room page (state/scope.ts): a view as a
+ * player has a column and a roll card of its own.
+ *
+ * - `cards`: the boxes of the alerts column's cards (columnCards), or none
+ *   while it is folded or hidden.
+ * - `footCard`: a player's roll card standing at a narrow screen's foot.
+ */
+export const coversSlot = scopeSlot(() => ({
+  cards: null as (() => readonly Drawn[]) | null,
+  footCard: null as (() => Drawn | null) | null,
+}));
+
+/** Leaves a reader in the slot, and takes it out again only while it is still the one there. */
+export function leaveReader<K extends "cards" | "footCard">(slot: ReturnType<typeof coversSlot.create>, key: K, read: NonNullable<ReturnType<typeof coversSlot.create>[K]>): () => void {
+  slot[key] = read as (typeof slot)[K];
+  return () => {
+    if (slot[key] === read) slot[key] = null;
+  };
+}
+
+/** The part of `box` that shows in `clip`, or null where none does. */
+export function shownPart(box: Drawn, clip: Drawn): Drawn | null {
+  const left = Math.max(box.left, clip.left);
+  const top = Math.max(box.top, clip.top);
+  const width = Math.min(box.left + box.width, clip.left + clip.width) - left;
+  const height = Math.min(box.top + box.height, clip.top + clip.height) - top;
+  return width > 0 && height > 0 ? { left, top, width, height } : null;
+}
+
+/** This Room's open sheet as it is drawn: the one whose parent, the Room page's own box, holds this map too. */
+function openSheet(map: HTMLElement): { sheet: Drawn; dock: Drawn | null } | null {
+  const el = [...document.querySelectorAll<HTMLElement>("dialog[data-rvtt-sheet][open]")].find((s) => s.parentElement?.contains(map));
+  if (!el) return null;
+  const dock = [...(el.parentElement?.children ?? [])].find((c) => c.hasAttribute("data-rvtt-dock"));
+  return { sheet: el.getBoundingClientRect(), dock: dock?.getBoundingClientRect() ?? null };
+}
+
+/**
+ * The covers over a map, in the canvas's px and in the order clearMap
+ * counts them: a panel's open sheet, a player's roll card at the foot, the
+ * token window or strip, then the alerts column's cards. A sheet at the
+ * foot covers the map from the top of the dock's row that rides on it.
+ */
+export function coversOver(map: HTMLElement | null, readers: ReturnType<typeof coversSlot.create>, bar: Cover | null): Cover[] {
+  if (!map) return bar ? [bar] : [];
+  const canvas = map.getBoundingClientRect();
+  const at = (d: Drawn): Box => ({ left: d.left - canvas.left, top: d.top - canvas.top, width: d.width, height: d.height });
+  const open = openSheet(map);
+  const card = readers.footCard?.() ?? null;
+  return [
+    ...(open ? [sheetCover(canvas.width, at(open.sheet), open.dock ? at(open.dock) : null)] : []),
+    ...(card && card.height > 0 ? [{ box: at(card), edge: "bottom" as const }] : []),
+    ...(bar ? [bar] : []),
+    ...(readers.cards?.() ?? []).map((c) => ({ box: at(c), edge: null })),
+  ];
+}
+
+/** A sheet as a cover: a sideways phone's stands against the right edge alone, and any other at the foot. */
+export function sheetCover(canvasWidth: number, sheet: Box, dock: Box | null): Cover {
+  if (sheet.left > 0.5 && sheet.left + sheet.width >= canvasWidth - 0.5) return { box: sheet, edge: "right" };
+  const top = dock && dock.height > 0 ? Math.min(sheet.top, dock.top) : sheet.top;
+  return { box: { ...sheet, top, height: sheet.top + sheet.height - top }, edge: "bottom" };
+}
+
+/**
+ * The ground in the middle of the map in view, where a placement with no
+ * tap lands: of the clear map, so nothing goes down under a panel that
+ * covers it (D-261222-142). A phone's fitted map can lie wholly behind its
+ * half height sheet, and the nearest ground to a middle off the scene is
+ * the scene's edge. There it is the middle between the bars, which shows
+ * once the sheet that placed has closed (D-261222-880).
+ */
+export function middleInView(live: Live, bars: Insets, clear: Insets, bounds: { w: number; h: number }): Point {
+  const onScene = (p: Point) => p.x >= 0 && p.y >= 0 && p.x <= bounds.w && p.y <= bounds.h;
+  const middle = groundAtMiddle(live, clear);
+  if (onScene(middle)) return middle;
+  const between = groundAtMiddle(live, bars);
+  return onScene(between) ? between : middle;
+}

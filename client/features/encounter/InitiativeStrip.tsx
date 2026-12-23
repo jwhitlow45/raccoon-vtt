@@ -8,6 +8,7 @@ import { Icon } from "../../components/Icon.tsx";
 import { RollResultLine } from "../rolls/card.ts";
 import type { RollModeOverride } from "../dice/rollMode.ts";
 import { ProficiencyLabel } from "../../components/ProficiencyMark.tsx";
+import { coversSlot, leaveReader, shownPart, type Drawn } from "../../canvas/covers.ts";
 import { askedAlerts, barDockSlot, CARD_MAX, columnFacts, columnRoom, columnTop, DOCK_MIN_WIDTH, EDGE, placedChrome, raisedRow, SHADOW_ROOM, SUMMARY_ROW, type AskedAlerts, type ColumnFacts } from "../../canvas/barDock.ts";
 import { ScrollForMore } from "../../canvas/TokenActionBar.tsx";
 import { usePressGuard } from "../../components/rowsInPlace.ts";
@@ -1032,6 +1033,10 @@ function FightAlerts() {
     [publishColumn],
   );
 
+  // The cards as they stand over the map, for what brings a token into the map they leave (canvas/covers.ts).
+  const covers = useScoped(coversSlot);
+  useLayoutEffect(() => leaveReader(covers, "cards", () => columnBoxes(boxRef.current, cardsRef.current, rowRef.current)), [covers]);
+
   const columnMeasured = columnMeasure({
     cards: cardsRef, colTop, zoom, dock, alerts, rolls, summarized, folded, forFootCard, forRoom, overlay, rowLift: rowPlace.lift, turnFolded, turnHidden,
     isDrawn: drawn, firstHeight: firstCardHeight, setFirstHeight,
@@ -1357,7 +1362,7 @@ function FightAlerts() {
 export function firstCard(cards: HTMLElement): HTMLElement | null {
   for (const child of cards.children) {
     if (!(child instanceof HTMLElement) || child.dataset.alert === "turn") continue;
-    if (child.dataset.alertStack !== undefined || getComputedStyle(child).display === "contents") {
+    if (isWrapper(child)) {
       const inner = firstCard(child);
       if (inner) return inner;
       continue;
@@ -1366,6 +1371,26 @@ export function firstCard(cards: HTMLElement): HTMLElement | null {
   }
   return null;
 }
+
+/** The cards as drawn, the turn card and each chip among them, or the row that stands for them, each cut to the part of the column that shows. */
+export function columnBoxes(column: HTMLElement | null, cards: HTMLElement | null, row: HTMLElement | null): Drawn[] {
+  if (!column || !cards) return [];
+  const clip = column.getBoundingClientRect();
+  // Handed to the strip's header, the row keeps its box and draws nothing.
+  const summary = row && row.style.visibility !== "hidden" ? [row] : [];
+  return [...summary, ...drawnCards(cards)].flatMap((el) => shownPart(el.getBoundingClientRect(), clip) ?? []);
+}
+
+/** Every card in a stack, looking inside the wrappers firstCard looks inside. */
+function drawnCards(stack: HTMLElement): HTMLElement[] {
+  return [...stack.children].flatMap((child) => {
+    if (!(child instanceof HTMLElement)) return [];
+    return isWrapper(child) ? drawnCards(child) : [child];
+  });
+}
+
+/** A child of the column that only holds cards: one with no box of its own, or a marked stack, as the rolls use. */
+const isWrapper = (el: HTMLElement) => el.dataset.alertStack !== undefined || getComputedStyle(el).display === "contents";
 
 /**
  * Where a card the viewer has just unfolded in the column asks for the

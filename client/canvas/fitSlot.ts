@@ -1,4 +1,5 @@
 import type { Camera, Insets, Rect, Size } from "../lib/camera.ts";
+import type { ViewToken } from "../lib/scene.ts";
 import type { BoardPick } from "./boardPick.ts";
 import { openSceneCamera } from "./sceneCamera.ts";
 import { scopeSlot } from "../state/scope.ts";
@@ -7,17 +8,25 @@ import { scopeSlot } from "../state/scope.ts";
 export type FrameRequest = { sceneId: string; rect: Rect };
 
 /**
+ * What a move of the map reads as it runs: the canvas, the bars over it and
+ * the clear map they and every cover leave (canvas/clearMap.ts), all as
+ * insets from its edges, the interface size, the board at the camera it has,
+ * and this viewer's tokens on the floor shown.
+ */
+export type MapNow = { viewport: Size; bars: Insets; clear: Insets; ui: number; pick: BoardPick; token(id: string): ViewToken | undefined };
+
+/**
  * The Room page's "Fit map" and "Find my token" buttons and its map canvas
  * meet here (UP-20). The canvas leaves functions that move its camera, and
  * the buttons call them. Per Room (client/state/scope.ts), because "view as
  * a player" puts a second canvas on the page.
  *
  * - `fit` fits the map, or a player's revealed part of it.
- * - `show` moves to a camera the caller works out from the canvas size, the
- *   bars over it and what the docked token bar covers past those bars
- *   (canvas/barDock.ts barCover), as "Find my token" does
- *   (features/find/findToken.ts), given the board's pick: the view it shows
- *   and this viewer's drawn heights.
+ * - `show` moves to a camera the caller works out once the press that asked
+ *   is drawn, as "Find my token" does (features/find/findToken.ts), or to
+ *   none where what it was for has gone.
+ * - `clear` is what the bars and everything over the map leave clear now
+ *   (canvas/clearMap.ts), the bars alone while a sheet fills the screen.
  * - `frameOnOpen` is left by a dialog about to open a scene it made, such
  *   as a generated dungeon framed on its entrance (D-261102-387). The
  *   canvas takes it when it next opens a scene, whichever scene that is
@@ -26,7 +35,8 @@ export type FrameRequest = { sceneId: string; rect: Rect };
  */
 export const fitSlot = scopeSlot(() => ({
   fit: null as (() => void) | null,
-  show: null as ((camera: (viewport: Size, bars: Insets, bar: Insets, pick: BoardPick) => Camera) => void) | null,
+  show: null as ((sceneId: string, camera: (now: MapNow) => Camera | null) => void) | null,
+  clear: null as (() => Insets) | null,
   frameOnOpen: null as FrameRequest | null,
 }));
 

@@ -2,6 +2,7 @@ import { applyPixelRatio } from "./konvaSetup.ts";
 import { popoverSlot } from "../components/popoverRules.ts";
 import type Konva from "konva";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useStore } from "zustand";
 import { flushSync } from "react-dom";
 import { Layer, Stage } from "react-konva";
 import { DEFAULT_SETTINGS, type RoomState, type Scene, type Token } from "#shared/model.ts";
@@ -14,8 +15,8 @@ import { useFeatureChoicesHere } from "../features/modules/Gate.tsx";
 import { LabelPaneHost } from "../features/builder/LabelPaneHost.tsx";
 import { ReadoutHost } from "../features/builder/heights/ReadoutHost.tsx";
 import { measureLabel as measureMapLabel } from "../features/builder/draw.ts";
-import { turnFocus, useFollowTurn } from "../features/encounter/followTurn.ts";
-import { panAnchor, requestPan, watchPans } from "../features/encounter/pan.ts";
+import { turnToken, useFollowTurn } from "../features/encounter/followTurn.ts";
+import { requestPan, watchPans } from "../features/encounter/pan.ts";
 import { stageCameraSlot } from "../features/scenes/stageCamera.ts";
 import { CONTROLLERS, layersOf, type LayerProps } from "../features/layers.ts";
 import { WeatherMount } from "../features/weather/WeatherController.tsx";
@@ -96,7 +97,8 @@ import { droppedIntoFog, intoFogText, refusedDragText, watchDrop } from "./dragN
 import { dragCapRefusal, draggedIds, groupMove, type FrameFields } from "./dragFrames.ts";
 import type { DragMember, OutgoingDrag } from "../state/socket.ts";
 import { settleFollowers } from "./dropSettle.ts";
-import { barChrome, barCover, barDockSlot, clearAnchor, DOCK_MIN_WIDTH, keepsOpening, largerEach, pastBars, restingBar, stripSqueezed, type BarSubject } from "./barDock.ts";
+import { barChrome, barDockSlot, clearAnchor, DOCK_MIN_WIDTH, keepsOpening, restingBar, stripSqueezed, windowCover, type BarSubject } from "./barDock.ts";
+import { clearBeforeFloor, clearMap, frameCamera, type Cover } from "./clearMap.ts";
 import { footAnchor, headAnchor } from "./anchors.ts";
 import { holdViewStill, refitAcrossView } from "./sceneCamera.ts";
 import { boardPickFor, boardPickSlot, drawnAt, DrawnHeightsMemo, drawnRing, groundMapOf, heldPoint, liftIn, nudgeStep, pressAt, ringCenter, standsFor, tokenBase, viewGround, type BoardPick } from "./boardPick.ts";
@@ -105,8 +107,10 @@ import { dragLeftBoard } from "./dragLeft.ts";
 import { emptyTap, putAway } from "./emptyTap.ts";
 import { dragBound, dragGround, dragPlan, gripRel } from "./isoDrag.ts";
 import { canDragToken, movesOthers } from "./dragRights.ts";
-import { fitSlot, openFramed } from "./fitSlot.ts";
-import { middleInView, openSheetBox, sheetCover } from "./sheetCover.ts";
+import { fitSlot, openFramed, type MapNow } from "./fitSlot.ts";
+import { coversOver, coversSlot, middleInView } from "./covers.ts";
+import { OwedMove } from "./owedMove.ts";
+import { tokenTarget } from "../features/find/findToken.ts";
 import { FogShape } from "./FogShape.tsx";
 import { FogStripes } from "./FogStripes.tsx";
 import { MapLayer, SharedMapImage } from "./layers/MapLayer.tsx";
@@ -194,13 +198,19 @@ function sceneRect(scene: Scene) {
 /**
  * A fitted camera, the canvas and scene sizes it was fitted to, and what it
  * fits: a part of the scene (a player's "Fit map" under fog), or the whole
- * scene when `target` is null, which follows the scene's size. `cover` is
- * the docked token bar's cover the fit kept clear of (canvas/barDock.ts
- * barCover), kept with it, so the bar opening or closing later never moves
- * the fitted map, while the bars over the map growing still refit it. A new
- * canvas size or interface size (`zoom`) places the bar anew for the refit.
+ * scene when `target` is null, which follows the scene's size. `covers` are
+ * what the fit kept clear of (canvas/covers.ts), kept with it, so a panel,
+ * a card or the token window that opens or closes later never moves the
+ * fitted map, while the bars over the map growing still refit it. A new
+ * canvas size or interface size (`zoom`) measures them anew for the refit.
  */
-type Fit = { cam: Camera; key: string; target: Rect | null; cover: Insets; zoom: number };
+type Fit = { cam: Camera; key: string; target: Rect | null; covers: readonly Cover[]; zoom: number };
+
+/** What a fit frames in: the clear map (canvas/clearMap.ts), or the bars alone under a sheet that fills the screen, where nobody sees the map until it closes. */
+function fitClear(size: Size, insets: Insets, covers: readonly Cover[]): Insets {
+  const clear = clearMap(size, insets, covers, uiScale());
+  return clear === "wait" ? insets : clear;
+}
 
 function fitKey(size: Size, scene: Scene): string {
   return `${size.width}x${size.height}:${scene.bounds.w}x${scene.bounds.h}`;
@@ -218,13 +228,13 @@ function fitKey(size: Size, scene: Scene): string {
  * (DECOR_MIN_PX). On a phone held sideways the turn band takes just those
  * 48 px as a fight starts.
  */
-function fitScene(size: Size, scene: Scene, insets: Insets, view: View, target: Rect | null = null, cover: Insets = NO_INSETS, lift: Lift = NO_LIFT): Fit {
+function fitScene(size: Size, scene: Scene, insets: Insets, view: View, target: Rect | null = null, covers: readonly Cover[] = [], lift: Lift = NO_LIFT): Fit {
   const rect = target ?? sceneRect(scene);
-  const clear = largerEach(insets, cover);
+  const clear = fitClear(size, insets, covers);
   let cam = fitRect(size, viewBox(view, rect), 24, clear, DECOR_MIN_PX);
   const up = lift(rect, cam.scale);
   if (up > 0) cam = fitRect(size, viewBox(view, rect, up), 24, clear, DECOR_MIN_PX);
-  return { cam, key: fitKey(size, scene), target, cover, zoom: uiScale() };
+  return { cam, key: fitKey(size, scene), target, covers, zoom: uiScale() };
 }
 
 /** The highest drawn ground in a rectangle at a zoom, in cells. */
@@ -466,7 +476,7 @@ export function MapStage(props: {
     openFramed(scope.get(fitSlot), {
       size, scene, shown: shownRef, viewSeen: viewSeenRef, cameraScene: cameraSceneRef, pendingCam: pendingCamRef, fitted: fittedRef, cam: camRef,
       groundUnder: (at, zoom) => groundUnderRef.current(at, zoom),
-      fit: (frame) => fitScene(size!, scene, insetsRef.current, shownRef.current, frame, NO_INSETS, liftRef.current),
+      fit: (frame) => fitScene(size!, scene, insetsRef.current, shownRef.current, frame, [], liftRef.current),
       setCam,
     });
   }, [size, scene]);
@@ -492,9 +502,9 @@ export function MapStage(props: {
         const box = f?.target ?? sceneRect(current);
         return refitAcrossView({
           before, held, leaving, fitted: f, size: s,
-          clear: largerEach(insetsRef.current, f?.cover ?? NO_INSETS),
+          clear: s ? fitClear(s, insetsRef.current, f?.covers ?? []) : insetsRef.current,
           box: (scale) => viewBox(shownRef.current, box, liftRef.current(box, scale)),
-          fit: () => fitScene(s!, current, insetsRef.current, shownRef.current, f!.target, f!.cover, liftRef.current),
+          fit: () => fitScene(s!, current, insetsRef.current, shownRef.current, f!.target, f!.covers, liftRef.current),
         });
       },
       setCam,
@@ -502,8 +512,8 @@ export function MapStage(props: {
   }, [shown]);
 
   /*
-   * What the token action bar covers of the map, in screen pixels
-   * (canvas/barDock.ts barCover), for Fit, Find and the pans that bring a
+   * The token action bar as a cover of the map, in screen pixels
+   * (canvas/barDock.ts windowCover), for Fit, Find and the pans that bring a
    * token into view. A bar counts by the box it published: an upright
    * phone's strip, or its expanded bar, covers the map's foot from its top
    * (docs/design/design-v1-bar-compact.md 4). `opening` also counts a bar the change that asked for the move
@@ -522,12 +532,12 @@ export function MapStage(props: {
     const sideRoom = sideSheetRoom(layout, scope.get(barDockSlot).getState().chrome);
     return local.actionBar && local.selectedId !== null && !activeTool(local.tool, role, featureChoices, local.toolBorrowed === true).pointer && !foldsUnderSheet({ ...layout, sheetOpen: sheetIsOpen(local), full, sideRoom });
   };
-  const barCoverRef = useRef<(viewport: Size, source: "drawn" | "opening" | "fresh", shows?: boolean) => Insets>(() => NO_INSETS);
-  barCoverRef.current = (viewport, source, shows = barShowsRef.current()) => {
+  const windowRef = useRef<(viewport: Size, source: "drawn" | "opening" | "fresh", shows?: boolean) => Cover | null>(() => null);
+  windowRef.current = (viewport, source, shows = barShowsRef.current()) => {
     const dock = scope.get(barDockSlot).getState();
     const z = uiScale();
     const layout = layoutSize(window, z);
-    if (!shows) return NO_INSETS;
+    if (!shows) return null;
     const resting = () => {
       const chrome = barChrome(dock);
       const zoomed = sizeInZoomed(viewport, z);
@@ -536,23 +546,39 @@ export function MapStage(props: {
       return restingBar({ layout, viewport: zoomed, chrome, spot: dock.spot, height: dock.lastHeight, foot: dock.foot, column: dock.column, width: dock.defaultWidth, size: dock.size, resizable: dock.finePointer, heldMode: dock.heldMode, cardAt: dock.cardAt, restFoot, state: dock.expanded ? "expanded" : "rest", expandedHeight: dock.expandedHeight });
     };
     const bar = source === "fresh" ? resting() : dock.bar ? dock.bar : source === "opening" ? resting() : null;
-    if (!bar) return NO_INSETS;
+    if (!bar) return null;
     const box = { left: bar.box.left * z, top: bar.box.top * z, width: bar.box.width * z, height: bar.box.height * z };
-    return barCover(viewport, insetsRef.current, { box, laneLeft: bar.laneLeft * z, freeRight: bar.freeRight * z, mode: bar.mode });
+    return windowCover({ box, laneLeft: bar.laneLeft * z, freeRight: bar.freeRight * z, mode: bar.mode });
   };
+  // Everything over the map, for the clear map (canvas/clearMap.ts), with a sheet or the alerts over the whole screen as one cover that fills it.
+  const fills = useStore(scope.get(dockSlot), (d) => d.sheetFull);
+  const alertsFill = useStore(scope.get(barDockSlot), (d) => d.alertsOverlay);
+  const coversRef = useRef<(viewport: Size, source: "drawn" | "opening" | "fresh", shows?: boolean) => Cover[]>(() => []);
+  coversRef.current = (viewport, source, shows) => {
+    if (scope.get(dockSlot).getState().sheetFull || scope.get(barDockSlot).getState().alertsOverlay) return [{ box: { left: 0, top: 0, ...viewport }, edge: null, fills: true }];
+    return coversOver(wrapRef.current, scope.get(coversSlot), windowRef.current(viewport, source, shows));
+  };
+  /** What the bars and the token window or strip alone leave of the map, for the bounds of a pan and the map panes' own anchors. */
+  const besideWindow = (viewport: Size, source: "drawn" | "opening"): Insets => {
+    const bar = windowRef.current(viewport, source);
+    return bar ? clearBeforeFloor(viewport, insetsRef.current, [bar]) : insetsRef.current;
+  };
+  const besideWindowRef = useRef(besideWindow);
+  besideWindowRef.current = besideWindow;
 
   /*
    * The fitted map follows the canvas and the bars over it. A new size or
-   * interface size, a rotation say, also places the token bar anew: the
-   * cover the fit kept was for the old layout, and could now cover the
-   * whole screen, or belong to a bar that spans now and covers nothing for
-   * the map. The new layout's measures arrive over the next frames, after
-   * this canvas's own: Room's bars, the turn band that may move between the
-   * top bar and its own row, the alerts column's cards. So for a moment
-   * after such a change (`settle`) every one of them fits the map again
-   * against the bar placed afresh, whether or not the bar has opened or
-   * closed since, which never moves a fitted map. Once the moment is over,
-   * or the viewer moved the camera, the fit keeps the cover it had.
+   * interface size, a rotation say, also measures every cover anew, with
+   * the token bar placed afresh: the covers the fit kept were for the old
+   * layout, and could now take the whole screen, as an upright phone's
+   * sheet that stands at the right once turned. The new layout's measures
+   * arrive over the next frames, after this canvas's own: Room's bars, the
+   * turn band that may move between the top bar and its own row, the alerts
+   * column's cards. So for a moment after such a change (`settle`) every
+   * one of them fits the map again against the covers as they stand,
+   * whether or not the bar has opened or closed since, which never moves a
+   * fitted map. Once the moment is over, or the viewer moved the camera,
+   * the fit keeps the covers it had.
    */
   const settleRef = useRef<{ until: number; shows: boolean } | null>(null);
   const refitRef = useRef(() => {});
@@ -567,9 +593,9 @@ export function MapStage(props: {
     const z = uiScale();
     if (fitKey(s, current) !== fitted.key || z !== fitted.zoom) settleRef.current = { until: now + SETTLE_MS, shows: barShowsRef.current() };
     const settle = settleRef.current && now <= settleRef.current.until ? settleRef.current : null;
-    const next = fitScene(s, current, bars, shownRef.current, fitted.target, settle ? barCoverRef.current(s, "fresh", settle.shows) : fitted.cover, liftRef.current);
+    const next = fitScene(s, current, bars, shownRef.current, fitted.target, settle ? coversRef.current(s, "fresh", settle.shows) : fitted.covers, liftRef.current);
     const box = fitted.target ?? sceneRect(current);
-    if (!settle && rectClear(c, viewBox(shownRef.current, box, liftRef.current(box, c.scale)), s, largerEach(bars, fitted.cover))) return;
+    if (!settle && rectClear(c, viewBox(shownRef.current, box, liftRef.current(box, c.scale)), s, fitClear(s, bars, fitted.covers))) return;
     fittedRef.current = next;
     if (sameCamera(next.cam, c)) return;
     // Seen at once, so a second measure in the same frame still finds the camera it fitted.
@@ -600,14 +626,66 @@ export function MapStage(props: {
     gestureRef.current.minScale = up > 0 ? boxAt(up) : flat;
   }, [size, scene, shown]);
 
+  /*
+   * The moves of the map the app makes for the viewer: Find my token, a row
+   * of the Outliner or the tracker, the turn, the DM's Look here. Each is
+   * worked out as it runs, in the map nothing covers then
+   * (canvas/clearMap.ts), and one that finds a sheet or the alerts over the
+   * whole screen waits for them to go (canvas/owedMove.ts).
+   */
+  const [owed] = useState(() => new OwedMove<MapNow>());
+  const mapNowRef = useRef<() => MapNow | null>(() => null);
+  mapNowRef.current = () => {
+    const viewport = sizeRef.current;
+    const c = pendingCamRef.current ?? camRef.current;
+    if (!viewport || !c) return null;
+    const clear = clearMap(viewport, insetsRef.current, coversRef.current(viewport, "opening"), uiScale());
+    if (clear === "wait") return null;
+    return { viewport, bars: insetsRef.current, clear, ui: uiScale(), pick: pickOfRef.current(c), token: (id) => tokensByIdRef.current.get(id) };
+  };
+  const runOwed = useCallback(() => owed.run(sceneRef.current.id, () => mapNowRef.current()), [owed]);
+  const owedFrame = useRef(0);
+  /** Runs what is owed before the next paint: by then React has committed the press that asked, and the parts it opened or closed have measured themselves. */
+  const settleOwed = useCallback(() => {
+    if (owedFrame.current) return;
+    owedFrame.current = requestAnimationFrame(() => {
+      owedFrame.current = 0;
+      flushSync(runOwed);
+    });
+  }, [runOwed]);
+  useEffect(
+    () => () => {
+      cancelAnimationFrame(owedFrame.current);
+      owedFrame.current = 0;
+    },
+    [],
+  );
+  const owe = useCallback(
+    (sceneId: string, run: (now: MapNow) => void) => {
+      owed.ask({ sceneId, run });
+      settleOwed();
+    },
+    [owed, settleOwed],
+  );
+  /** Shows a camera no fit asked for, so the bars changing never move it back. */
+  const moveTo = useCallback((next: Camera) => {
+    fittedRef.current = null;
+    pendingCamRef.current = null;
+    camRef.current = next;
+    setCam(next);
+  }, []);
+  const screenFilled = fills || alertsFill;
+  useEffect(() => {
+    if (!screenFilled) settleOwed();
+  }, [screenFilled, settleOwed]);
+  useEffect(() => owed.shows(scene.id), [owed, scene.id]);
+
   // The top bar's "Fit map" button (fitSlot.ts, lib/fitTarget.ts). Its fit
-  // keeps clear of the bars and the token bar, and follows the bars like a
-  // scene's first fit.
+  // keeps clear of the bars and of what stands over the map, and follows
+  // the bars like a scene's first fit.
   useEffect(() => {
     const slot = scope.get(fitSlot);
-    const fit = () => {
-      const s = sizeRef.current;
-      if (!s) return;
+    const fitNow = ({ viewport }: MapNow) => {
       const current = sceneRef.current;
       const player = role === "player";
       const revealed = player && fogRef.current.on ? revealedMask(current.bounds, current.id, fogRef.current.tiles) : null;
@@ -616,39 +694,53 @@ export function MapStage(props: {
         : [];
       const target = fitTarget({ bounds: current.bounds, revealed, own });
       const whole = target.width === current.bounds.w && target.height === current.bounds.h;
-      fittedRef.current = fitScene(s, current, insetsRef.current, shownRef.current, whole ? null : target, barCoverRef.current(s, "drawn"), liftRef.current);
+      fittedRef.current = fitScene(viewport, current, insetsRef.current, shownRef.current, whole ? null : target, coversRef.current(viewport, "opening"), liftRef.current);
       pendingCamRef.current = null;
       setCam(fittedRef.current.cam);
     };
-    // "Find my token" (features/find/findToken.ts). A plain camera rather
-    // than a fit, so the bars changing never move it back. The token bar's
-    // cover goes with it, past the bars, counting a bar about to open.
-    const show = (camera: (viewport: Size, bars: Insets, bar: Insets, pick: BoardPick) => Camera) => {
+    const fit = () => {
+      owed.ask({ sceneId: sceneRef.current.id, run: fitNow });
+      runOwed();
+    };
+    // "Find my token" and the Outliner's rows (features/find/findToken.ts).
+    // A plain camera rather than a fit, so the bars changing never move it back.
+    const show = (sceneId: string, camera: (now: MapNow) => Camera | null) =>
+      owe(sceneId, (now) => {
+        const next = camera(now);
+        if (next) moveTo(next);
+      });
+    const clear = () => {
       const s = sizeRef.current;
-      const c = pendingCamRef.current ?? camRef.current;
-      if (!s || !c) return;
-      fittedRef.current = null;
-      pendingCamRef.current = null;
-      setCam(camera(s, insetsRef.current, pastBars(barCoverRef.current(s, "opening"), insetsRef.current), pickOfRef.current(c)));
+      return s ? fitClear(s, insetsRef.current, coversRef.current(s, "drawn")) : insetsRef.current;
     };
     slot.fit = fit;
     slot.show = show;
+    slot.clear = clear;
     return () => {
       if (slot.fit === fit) slot.fit = null;
       if (slot.show === show) slot.show = null;
+      if (slot.clear === clear) slot.clear = null;
     };
-  }, [scope, role]);
+  }, [scope, role, owed, runOwed, owe, moveTo]);
 
-  // A DM's "look here" (design 7.6). The store records one only for players.
-  const focusRef = useRef<number | null>(focus?.id ?? null);
+  /*
+   * A DM's "look here" (design 7.6). The store records one only for
+   * players, with the mark of the last one followed beside it, so a canvas
+   * that mounts again after a scene change or a pause repeats none, and one
+   * that came before the canvas had a size is still followed. The DM's spot
+   * lands in the middle of this player's own clear map.
+   */
   const ignoreFocus = props.ignoreFocus === true;
   useEffect(() => {
-    if (!focus || !size || focusRef.current === focus.id) return;
-    focusRef.current = focus.id;
+    if (!focus || !size || focus.id <= (store.getState().followedFocus ?? 0)) return;
+    ui.followFocus(focus.id);
     if (ignoreFocus) return;
-    pendingCamRef.current = null;
-    setCam(cameraForView(size, toView(shownRef.current, focus, groundUnderRef.current(focus, focus.zoom)), focus.zoom));
-  }, [focus, size, ignoreFocus]);
+    owed.ask({
+      sceneId: scene.id,
+      run: ({ viewport, clear }) => moveTo(cameraForView(viewport, toView(shownRef.current, focus, groundUnderRef.current(focus, focus.zoom)), focus.zoom, clear)),
+    });
+    runOwed();
+  }, [focus, size, ignoreFocus, scene.id, store, ui, owed, runOwed, moveTo]);
 
   // A table display's camera mode, after the scene's own first camera so it wins.
   const controlled = props.controlledCamera ?? null;
@@ -671,23 +763,49 @@ export function MapStage(props: {
     const s = sizeRef.current;
     const c = camRef.current;
     if (!s || !c || pendingCamRef.current) return;
-    const next = barShift(c, dy * uiScale(), s, sceneRef.current.bounds, largerEach(insetsRef.current, barCoverRef.current(s, "drawn")), groundMapOf(shownRef.current));
+    const next = barShift(c, dy * uiScale(), s, sceneRef.current.bounds, besideWindowRef.current(s, "drawn"), groundMapOf(shownRef.current));
     camRef.current = next;
     setCam(next);
   }, []);
 
-  // A tap on an initiative row brings its token into view, keeping the zoom, and clear of the token bar it opens.
+  /*
+   * A tap or Actions that opens the token window on every other layout: the
+   * shortest pan that keeps the token and a cell round it clear of the
+   * window. A move already owed, such as Find my token's, brings the token
+   * clear itself.
+   */
+  const clearWindow = useCallback(
+    (tokenId: string) => {
+      if (owed.owed) return;
+      owe(sceneRef.current.id, ({ viewport, clear, pick, token }) => {
+        const t = token(tokenId);
+        if (!t) return;
+        const { bounds } = sceneRef.current;
+        const next = frameCamera(viewport, clear, tokenTarget(pick, t, bounds), pick.camera, "shift");
+        if (next !== pick.camera) moveTo(keepInView(next, viewport, bounds, clear, 64, pick.camera, groundMapOf(shownRef.current)));
+      });
+    },
+    [owed, owe, moveTo],
+  );
+
+  // A tracker row, the party bar, a companion's row and the turn show their token, and a map pane standing as a bottom sheet asks for what it edits at a point of its own (features/encounter/pan.ts).
   useEffect(
     () =>
-      watchPans(scope, scene.id, (p) => {
-        const s = sizeRef.current;
-        const c = pendingCamRef.current ?? camRef.current;
-        if (!s || !c) return;
-        pendingCamRef.current = null;
-        const at = clearAnchor({ x: s.width * p.anchor.x, y: s.height * p.anchor.y }, s, insetsRef.current, barCoverRef.current(s, "opening"));
-        setCam(cameraAt(at, toView(shownRef.current, p, groundUnderRef.current(p, c.scale)), c.scale));
-      }),
-    [scope, scene.id],
+      watchPans(scope, (p) =>
+        owe(p.sceneId, ({ viewport, bars, clear, pick, token }) => {
+          const c = pick.camera;
+          if (p.how === "anchor") {
+            const at = clearAnchor({ x: viewport.width * p.anchor.x, y: viewport.height * p.anchor.y }, viewport, bars, besideWindowRef.current(viewport, "opening"));
+            moveTo(cameraAt(at, toView(shownRef.current, p, groundUnderRef.current(p, c.scale)), c.scale));
+            return;
+          }
+          const t = token(p.tokenId);
+          if (!t) return;
+          const next = frameCamera(viewport, clear, tokenTarget(pick, t, sceneRef.current.bounds), c, "showIfHidden");
+          if (next !== c) moveTo(next);
+        }),
+      ),
+    [scope, owe, moveTo],
   );
 
   // The DM's camera follows the turn when this device asks for it (followTurn.ts).
@@ -700,10 +818,8 @@ export function MapStage(props: {
     const prev = followedRef.current;
     followedRef.current = { entryId: activeEntryId, on: followTurn };
     if (!followTurn || (prev.on && prev.entryId === activeEntryId)) return;
-    const at = turnFocus(store.getState().floorView?.encounter, store.getState().floorView?.tokens ?? {}, scene.id);
-    if (!at) return;
-    const sheetOpen = sheetIsOpen(store.getState().local);
-    requestPan(scope, { sceneId: scene.id, ...at, anchor: panAnchor(layoutSize(window, uiScale()), theme.layout.wideMinWidth, sheetOpen) });
+    const acting = turnToken(store.getState().floorView?.encounter, store.getState().floorView?.tokens ?? {}, scene.id);
+    if (acting) requestPan(scope, { sceneId: scene.id, how: "showIfHidden", tokenId: acting });
   }, [activeEntryId, followTurn, scene.id, scope, store]);
 
   const tokens = useMemo(() => {
@@ -1102,10 +1218,11 @@ export function MapStage(props: {
   const scheduleCam = useCallback((wanted: Camera) => {
     // A pan or a zoom never leaves the screen without some of the map on it, nor puts the map's edge under an upright phone's strip, unless it already stood there (docs/design/design-v1-bar-compact.md 4).
     const s = sizeRef.current;
-    const strip = s && scope.get(barDockSlot).getState().bar?.mode === "span" ? barCoverRef.current(s, "drawn") : NO_INSETS;
+    const clear = s && scope.get(barDockSlot).getState().bar?.mode === "span" ? besideWindowRef.current(s, "drawn") : insetsRef.current;
     const from = pendingCamRef.current ?? camRef.current ?? undefined;
-    const next = s ? keepInView(wanted, s, sceneRef.current.bounds, largerEach(insetsRef.current, strip), 64, from, groundMapOf(shownRef.current)) : wanted;
+    const next = s ? keepInView(wanted, s, sceneRef.current.bounds, clear, 64, from, groundMapOf(shownRef.current)) : wanted;
     pendingCamRef.current = next;
+    owed.drop();
     if (frameRef.current) return;
     frameRef.current = requestAnimationFrame(() => {
       frameRef.current = 0;
@@ -1166,13 +1283,13 @@ export function MapStage(props: {
     };
     // A tool's key moves nothing of the tool's while it follows a pointer (docs/design/design-v1-tool-cycle.md 2.7).
     const busy = () => toolPointerRef.current !== null;
-    // With the bars, what an open sheet leaves clear is where a placement with no tap lands and its marker stays (D-261222-142).
-    const covered = (s: Size) => sheetCover(s, insetsRef.current, openSheetBox(wrapRef.current));
-    const clear = () => (sizeRef.current ? clearBox(sizeRef.current, largerEach(insetsRef.current, covered(sizeRef.current))) : null);
+    // The clear map is where a placement with no tap lands and its marker stays (D-261222-142).
+    const clearInsets = (s: Size) => fitClear(s, insetsRef.current, coversRef.current(s, "drawn"));
+    const clear = () => (sizeRef.current ? clearBox(sizeRef.current, clearInsets(sizeRef.current)) : null);
     const middle = () => {
       const s = sizeRef.current;
       const c = pendingCamRef.current ?? camRef.current;
-      return s && c ? middleInView({ camera: c, viewport: s, view: shownRef.current }, insetsRef.current, covered(s), sceneRef.current.bounds) : null;
+      return s && c ? middleInView({ camera: c, viewport: s, view: shownRef.current }, insetsRef.current, clearInsets(s), sceneRef.current.bounds) : null;
     };
     const reveal = (box: Box, aim: Box) => {
       const c = pendingCamRef.current ?? camRef.current;
@@ -1737,7 +1854,7 @@ export function MapStage(props: {
       if (free.placed) sayTool(scope, PLACED_TEXT);
       // The bar comes back after a drop and clears its token once, as it does when it opens (docs/design/design-v1-bar-compact.md 3.6).
       const after = facts.store.getState().local;
-      if (after.actionBar && after.selectedId !== null && group.some((t) => t.id === after.selectedId || after.selectedIds.includes(t.id))) scope.get(barDockSlot).setState({ clearRequest: { tokenId: after.selectedId } });
+      if (after.actionBar && after.selectedId !== null && group.some((t) => t.id === after.selectedId || after.selectedIds.includes(t.id))) scope.get(barDockSlot).setState({ clearRequest: { tokenId: after.selectedId, drop: true } });
       watch?.sent(sent.length);
       const note = intoFogText(swallowed.map((t) => displayName(t, labelsOf(store.getState()))));
       if (note) uiRef.current.notify(note);
@@ -2087,6 +2204,7 @@ export function MapStage(props: {
                       tokenHeight={tokenRise(raw, selected, anchor, zoom, at, stands)}
                       onClose={() => ui.select(null)}
                       onShift={shiftForBar}
+                      onClearWindow={clearWindow}
                     />
                   );
                 }
@@ -2103,6 +2221,7 @@ export function MapStage(props: {
                     drags={plainDrag(selected)}
                     onDetails={() => onOpenDetails(selected.id)}
                     onShift={shiftForBar}
+                    onClearWindow={clearWindow}
                     onClose={() => {
                       if (barDismiss(store.getState().local, props.tokenPanelShown === true) === "hide") (props.onHideBar ?? (() => ui.showActions(false)))();
                       else ui.select(null);

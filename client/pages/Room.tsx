@@ -55,7 +55,6 @@ import { SHORT_LANDSCAPE_MAX, useBandStep, useTopBars, useTurnPlacement, useTurn
 import { FightWatch, InitiativeStrip, useYourTurnNotice, type StripFit, type TurnFacts } from "../features/encounter/InitiativeStrip.tsx";
 import { panelById, panelSections, panelsFor, panelSubject, SOUND_PANEL, subpageBack, TIME_PANEL, usePanelScroll, useSubpageFocus, type PanelClose, type PanelDef, type PanelHeader } from "../features/panels.ts";
 import { PartyDock } from "../features/party/PartyDock.tsx";
-import type { OpenSheet } from "../features/find/findToken.ts";
 import { HandoutPopup } from "../features/handouts/HandoutPopup.tsx";
 import { HandoutHold } from "../features/handouts/hold.ts";
 import { CharacterFormHold } from "../features/tokens/characterFormHold.ts";
@@ -736,19 +735,12 @@ function RoomPage() {
   }, [store, ui, tokenPanelShown, wide, hideBar]);
   useBackClose(away === "group" || (!wide && away === "bar"), putAway, "room");
   useEscape(sheetOpen, closeSheets, tokenPanelShown, hideBar);
-  // Where the open sheet stands, read when Find my token is pressed, so the found token lands clear of it.
   const sheetRef = useRef<HTMLElement | null>(null);
   const [sheetEl, setSheetEl] = useState<HTMLElement | null>(null);
   const sheetElRef = useCallback((el: HTMLElement | null) => {
     sheetRef.current = el;
     setSheetEl(el);
   }, []);
-  // A hidden sheet's box measures nothing, so it counts as no sheet.
-  const sheetShown = sheet !== undefined || pickerOpen;
-  const openSheet = useCallback((): OpenSheet | null => {
-    const rect = sheetShown ? sheetRef.current?.getBoundingClientRect() : undefined;
-    return rect ? { placement: landscape ? "right" : "bottom", width: rect.width, height: rect.height } : null;
-  }, [landscape, sheetShown]);
   /*
    * What this device remembers of the split (pages/splitPanes.ts): read
    * once per page, once the viewer's role is known, before paint, so a
@@ -1333,7 +1325,6 @@ function RoomPage() {
           search={!preview}
           // Nor the speaker: the preview plays nothing (docs/design/design-v1-volume.md 3).
           speaker={!preview}
-          openSheet={openSheet}
           openTime={() => {
             focusNext.current = { kind: "panel", id: TIME_PANEL };
             ui.openPanel(TIME_PANEL, { pane: "top" });
@@ -1791,7 +1782,6 @@ function TopBar(props: {
   search: boolean;
   /** This device's speaker, everywhere but in "view as a player". */
   speaker: boolean;
-  openSheet(): OpenSheet | null;
   openTime(): void;
 }) {
   const name = useRoomView((s) => s.view?.meta.name ?? "");
@@ -2009,7 +1999,7 @@ function TopBar(props: {
         {props.undo ? <UndoButtons tuck={!(iso && props.canFit) && !beforeFullscreen} /> : null}
         {shape.phase ? <PhaseMenu /> : null}
         {props.placement === "bar" ? <InitiativeStrip placement="bar" notice={notice} stripRef={setStrip} fit={stripFit} onTurn={onTurn} /> : null}
-        {props.canFit && role === "player" ? <FindButton openSheet={props.openSheet} words={shape.findWords} /> : null}
+        {props.canFit && role === "player" ? <FindButton words={shape.findWords} /> : null}
         {shape.floor === "name" || shape.floor === "icon" ? <FloorButton form={shape.floor} onOpen={setFloorOpen} /> : null}
         {content.view ? <ViewButton onOpen={setViewOpen} folded={shape.viewFold} words={shape.viewWords} /> : null}
         {props.canFit ? <FitButton tuck={!beforeFullscreen} words={shape.fitWords} /> : null}

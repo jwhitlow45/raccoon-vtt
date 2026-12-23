@@ -92,7 +92,7 @@ export default function LightPane(props: { light: Light; camera: Camera; viewpor
     if (place.kind !== "sheet" || height === null || pannedFor.current === light.id) return;
     pannedFor.current = light.id;
     const anchor = sheetPanAnchor({ viewport: props.viewport, insets, sheetHeight: height, box });
-    if (anchor) requestPan(scope, { sceneId: light.sceneId, x: light.x, y: light.y, anchor });
+    if (anchor) requestPan(scope, { sceneId: light.sceneId, how: "anchor", x: light.x, y: light.y, anchor });
   });
 
   // As a bottom sheet it swipes down to close, as its close does. Each choice is sent as it is made and its name on blur, so the focus rule alone holds it (docs/design/design-v1-sheet-swipe.md 4.6).

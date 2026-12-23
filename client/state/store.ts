@@ -398,6 +398,8 @@ export type RoomUi = {
   holdToast(id: number, held: boolean): void;
   /** Hides the X-card with this id on this device (features/xcard). */
   dismissXcard(id: number): void;
+  /** The map has followed the focus event with this id, or chosen not to, so none up to it moves the map again (RoomView.followedFocus). */
+  followFocus(id: number): void;
   /**
    * The DM's answer to the forget question (RoomView.forgetAsk): yes sends
    * each op again with `forget`, under its own undo group, and no lets
@@ -1639,6 +1641,10 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
     },
     dismissXcard(id) {
       if ((get().xcardDismissed ?? 0) < id) store.setState({ xcardDismissed: id });
+    },
+
+    followFocus(id) {
+      if ((get().followedFocus ?? 0) < id) store.setState({ followedFocus: id });
     },
     answerForget(yes) {
       const ask = get().forgetAsk;

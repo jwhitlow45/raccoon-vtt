@@ -8,7 +8,6 @@ import {
   paneLane,
   paneLaneBox,
   SUMMARY_ROW,
-  barCover,
   barMode,
   BESIDE_MIN,
   columnCards,
@@ -65,7 +64,6 @@ import {
   placeBar,
   placedChrome,
   type Typing,
-  pastBars,
   raisedCardTop,
   raisedRow,
   askedAlerts,
@@ -117,7 +115,9 @@ import {
   type Box,
   type Chrome,
   type Hang,
+  windowCover,
 } from "./barDock.ts";
+import { clearBeforeFloor } from "./clearMap.ts";
 
 const NONE = { top: 0, right: 0, bottom: 0, left: 0 };
 /** Multi-select's row standing on the toolbar: 44 px controls, 4 px padding and a 1 px top edge (docs/design/design-v1-tool-options.md 4.2). */
@@ -830,42 +830,37 @@ describe("fit and find keep clear of the bar", () => {
   const viewport = { width: 920, height: 800 };
   const bars = { top: 52, right: 0, bottom: 60, left: 0 };
   const lane = 920 - 8 - 312;
+  /** What the bars and the window leave of the map, as every move reads it (clearMap.ts). */
+  const clear = (bar: Parameters<typeof windowCover>[0]) => clearBeforeFloor(viewport, bars, [windowCover(bar)]);
 
   test("a bar in the lane covers the lane's side, whatever its height", () => {
     for (const height of [120, 300, 600]) {
-      const cover = barCover(viewport, bars, { box: { left: lane + 8, top: 732 - height, width: 304, height }, laneLeft: lane, freeRight: 912 });
-      assert.deepEqual(cover, { top: 0, right: 320, bottom: 0, left: 0 });
+      assert.deepEqual(clear({ box: { left: lane + 8, top: 732 - height, width: 304, height }, laneLeft: lane, freeRight: 912 }), { ...bars, right: 320 });
     }
   });
 
   test("a bar elsewhere covers the side that leaves the largest clear rectangle", () => {
-    const at = (left: number, top: number, width = 304, height = 200) => barCover(viewport, bars, { box: { left, top, width, height }, laneLeft: lane, freeRight: 912 });
-    assert.deepEqual(at(8, 300), { top: 0, right: 0, bottom: 0, left: 312 });
-    assert.deepEqual(at(400, 300, 304, 200).right, 520);
-    assert.deepEqual(at(8, 60, 900, 150), { top: 210, right: 0, bottom: 0, left: 0 });
-    assert.deepEqual(at(8, 580, 900, 150), { top: 0, right: 0, bottom: 220, left: 0 });
+    const at = (left: number, top: number, width = 304, height = 200) => clear({ box: { left, top, width, height }, laneLeft: lane, freeRight: 912 });
+    assert.deepEqual(at(8, 300), { ...bars, left: 312 });
+    assert.equal(at(400, 300, 304, 200).right, 520);
+    assert.deepEqual(at(8, 60, 900, 150), { ...bars, top: 210 });
+    assert.deepEqual(at(8, 580, 900, 150), { ...bars, bottom: 220 });
   });
 
   test("a window against the free area's right edge covers the right side from its own left edge when wider than the lane, and the lane when narrower, whatever its height (docs/design/design-v1-token-window.md 9.1)", () => {
-    const right = (width: number, top: number, height: number) => barCover(viewport, bars, { box: { left: 912 - width, top, width, height }, laneLeft: lane, freeRight: 912 });
+    const right = (width: number, top: number, height: number) => clear({ box: { left: 912 - width, top, width, height }, laneLeft: lane, freeRight: 912 });
     for (const [top, height] of [[60, 120], [400, 332], [60, 672]] as const) {
-      assert.deepEqual(right(316, top, height), { top: 0, right: 920 - (912 - 316), bottom: 0, left: 0 });
-      assert.deepEqual(right(600, top, height), { top: 0, right: 920 - (912 - 600), bottom: 0, left: 0 });
-      assert.deepEqual(right(300, top, height), { top: 0, right: 320, bottom: 0, left: 0 });
+      assert.deepEqual(right(316, top, height), { ...bars, right: 920 - (912 - 316) });
+      assert.deepEqual(right(600, top, height), { ...bars, right: 920 - (912 - 600) });
+      assert.deepEqual(right(300, top, height), { ...bars, right: 320 });
     }
     // Off the right edge and out of the lane, as before: the largest clear rectangle.
-    assert.deepEqual(barCover(viewport, bars, { box: { left: 400, top: 300, width: 316, height: 200 }, laneLeft: lane, freeRight: 912 }).right, 520);
+    assert.equal(clear({ box: { left: 400, top: 300, width: 316, height: 200 }, laneLeft: lane, freeRight: 912 }).right, 520);
   });
 
-  test("no box covers nothing", () => {
-    assert.deepEqual(barCover(viewport, bars, null), NONE);
-  });
-
-  test("a cover counts past the bars, and a pan lands in what it leaves", () => {
-    assert.deepEqual(pastBars({ top: 30, right: 320, bottom: 100, left: 0 }, bars), { top: 0, right: 320, bottom: 40, left: 0 });
-    const cover = { ...NONE, right: 320 };
-    assert.deepEqual(clearAnchor({ x: 460, y: 400 }, viewport, bars, cover), { x: 300, y: 400 });
-    assert.deepEqual(clearAnchor({ x: 460, y: 400 }, viewport, bars, NONE), { x: 460, y: 400 });
+  test("a map pane's own point lands in what the bars and the window leave", () => {
+    assert.deepEqual(clearAnchor({ x: 460, y: 400 }, viewport, bars, { ...bars, right: 320 }), { x: 300, y: 400 });
+    assert.deepEqual(clearAnchor({ x: 460, y: 400 }, viewport, bars, bars), { x: 460, y: 400 });
   });
 
   test("a bar about to open rests at its spot with the height it last had, and an upright phone's at the foot as the strip or its expanded bar (docs/design/design-v1-bar-compact.md 4)", () => {
@@ -1954,8 +1949,10 @@ describe("the strip's lane, its expanded bar, the clearing move and a card it fo
   test("a strip covers the map from its top down, for Fit, Find and the pans that open the bar (4)", () => {
     const phoneView = { width: 390, height: 844 };
     const box = { left: 8, top: 662, width: 374, height: 114 };
-    assert.deepEqual(barCover(phoneView, { ...NONE, top: 52, bottom: 60 }, { box, laneLeft: 70, freeRight: 382, mode: "span" }), { ...NONE, bottom: 844 - 662 });
-    assert.deepEqual(barCover(phoneView, { ...NONE, top: 52, bottom: 60 }, { box: { ...box, top: 376, height: 400 }, laneLeft: 70, freeRight: 382, mode: "span" }), { ...NONE, bottom: 844 - 376 });
+    const phoneBars = { ...NONE, top: 52, bottom: 60 };
+    const under = (cover: typeof box) => clearBeforeFloor(phoneView, phoneBars, [windowCover({ box: cover, laneLeft: 70, freeRight: 382, mode: "span" })]);
+    assert.deepEqual(under(box), { ...phoneBars, bottom: 844 - 662 });
+    assert.deepEqual(under({ ...box, top: 376, height: 400 }), { ...phoneBars, bottom: 844 - 376 });
   });
 
   test("an opening counts where the bar shows a new token: from nothing, from another token, or from a group by a plain tap (3.6, BAR-ASTRA-09, BC-OPUS-37)", () => {

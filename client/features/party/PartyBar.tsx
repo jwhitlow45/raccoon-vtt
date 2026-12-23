@@ -15,7 +15,7 @@ import { useRoomActions, useRoomUi, useRoomView } from "../../state/view.ts";
 import { layoutSize, screenHeight } from "../device/layout.ts";
 import { uiScale } from "../device/settings.ts";
 import { Portrait } from "../encounter/parts.tsx";
-import { panAnchor, requestPan } from "../encounter/pan.ts";
+import { requestPan } from "../encounter/pan.ts";
 import { howStarted } from "../placing/start.ts";
 import { openAsk } from "../rolls/open.ts";
 import { startPlacing } from "../tokens/placement.ts";
@@ -90,16 +90,10 @@ export function PartyBar(props: { dock?: boolean; short?: boolean; onLeave?(): v
     const token = id ? tokens?.[id] : undefined;
     if (!token) return;
     props.onLeave?.();
-    // A member on another floor: that floor shows first, and the camera keeps its place, since floors line up square for square (docs/design/design-v1-floors.md 7.3).
+    // A member on another floor: that floor shows first, and the camera keeps its place unless they are hidden there, since floors line up square for square (docs/design/design-v1-floors.md 7.3).
     if (token.sceneId !== sceneId) actions.showFloor(token.sceneId);
     ui.tap(token.id);
-    const fp = footprint(token);
-    requestPan(scope, {
-      sceneId: token.sceneId,
-      x: token.x + fp.w / 2,
-      y: token.y + fp.h / 2,
-      anchor: panAnchor(layoutSize(window, uiScale()), theme.layout.wideMinWidth, false),
-    });
+    requestPan(scope, { sceneId: token.sceneId, how: "showIfHidden", tokenId: token.id });
   };
   const place = ({ character }: PartyEntry, e: MouseEvent) => {
     // Read before the sheet that holds the button closes.

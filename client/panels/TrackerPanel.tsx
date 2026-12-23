@@ -38,7 +38,7 @@ import {
   type RoundHeaderForm,
 } from "../features/encounter/logic.ts";
 import { sendJoin } from "../features/encounter/joinAway.ts";
-import { panAnchor, requestPan } from "../features/encounter/pan.ts";
+import { requestPan } from "../features/encounter/pan.ts";
 import { useEndTurn } from "../features/encounter/InitiativeStrip.tsx";
 import { EndTurnPill, TimerClock } from "../features/encounter/parts.tsx";
 import { clockText, timerChoices } from "../features/encounter/timer.ts";
@@ -540,7 +540,8 @@ function EntryList(props: { close(): void }) {
 
   // A row tap does what a tap on the token does (features section 10):
   // select it and open its action bar on the map. A phone's sheet would
-  // cover that bar, so it closes, and the token comes to the middle.
+  // cover that bar, so it closes, and the map moves only if the token is
+  // hidden in what then shows (canvas/clearMap.ts).
   const show = (tokenId: string | undefined) => {
     const token = tokenId !== undefined ? facts.view.tokens[tokenId] : undefined;
     if (!token) return;
@@ -551,17 +552,11 @@ function EntryList(props: { close(): void }) {
       ui.showActions(false);
       return;
     }
-    // A creature on another floor of the scene: that floor shows first, and the camera keeps its place, since floors line up square for square (docs/design/design-v1-floors.md 7.6).
+    // A creature on another floor of the scene: that floor shows first, and the camera keeps its place unless the creature is hidden there, since floors line up square for square (docs/design/design-v1-floors.md 7.6).
     if (token.sceneId !== store.getState().sceneId) actions.showFloor(token.sceneId);
     ui.tap(token.id);
     props.close();
-    const fp = footprint(token);
-    requestPan(scope, {
-      sceneId: token.sceneId,
-      x: token.x + fp.w / 2,
-      y: token.y + fp.h / 2,
-      anchor: panAnchor(layoutSize(window, uiScale()), theme.layout.wideMinWidth, false),
-    });
+    requestPan(scope, { sceneId: token.sceneId, how: "showIfHidden", tokenId: token.id });
   };
 
   const handleFor = (index: number): NonNullable<RowDrag["handle"]> => ({

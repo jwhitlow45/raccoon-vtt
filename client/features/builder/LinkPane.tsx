@@ -109,7 +109,7 @@ export default function LinkPane(props: { link: FloorLink; camera: Camera; viewp
     pannedFor.current = link.id;
     const anchor = sheetPanAnchor({ viewport: props.viewport, insets, sheetHeight: height, box });
     const world = zoneBox(grid, trapLike, chunks ?? {});
-    if (anchor && world) requestPan(scope, { sceneId: link.sceneId, ...boxCenter(world), anchor });
+    if (anchor && world) requestPan(scope, { sceneId: link.sceneId, how: "anchor", ...boxCenter(world), anchor });
   });
 
   const swipe = useSheetSwipe(paneRef, { enabled: sheet, onClose: () => closeRef.current(), item: link.id, clip: "foot", riders: dock.riders });

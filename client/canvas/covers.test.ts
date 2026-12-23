@@ -1,34 +1,51 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { NO_INSETS } from "../lib/camera.ts";
 import { isometric, TOP_DOWN, viewBox } from "../lib/view.ts";
-import { NO_SIDES } from "./barDock.ts";
-import { middleInView, sheetCover } from "./sheetCover.ts";
+import { coversSlot, leaveReader, middleInView, sheetCover, shownPart } from "./covers.ts";
 
 const PHONE = { width: 390, height: 844 };
 const BARS = { top: 52, right: 0, bottom: 110, left: 0 };
 
-test("an upright phone's sheet covers the map's foot from its own top, over the toolbar it stands on", () => {
-  assert.deepEqual(sheetCover(PHONE, BARS, { left: 0, top: 380, width: 390, height: 404 }), { ...NO_SIDES, bottom: 464 });
+test("an upright phone's sheet covers the map's foot from its own top, or from the row that rides on it", () => {
+  const sheet = { left: 0, top: 380, width: 390, height: 404 };
+  assert.deepEqual(sheetCover(390, sheet, null), { box: sheet, edge: "bottom" });
+  assert.deepEqual(sheetCover(390, sheet, { left: 0, top: 330, width: 390, height: 50 }), { box: { left: 0, top: 330, width: 390, height: 454 }, edge: "bottom" });
+  assert.deepEqual(sheetCover(390, sheet, { left: 0, top: 0, width: 0, height: 0 }), { box: sheet, edge: "bottom" }, "a row that draws nothing");
 });
 
-test("a sideways phone's sheet covers the map's right", () => {
-  assert.deepEqual(sheetCover({ width: 844, height: 390 }, { top: 44, right: 0, bottom: 60, left: 0 }, { left: 484, top: 44, width: 360, height: 286 }), { ...NO_SIDES, right: 360 });
+test("a sideways phone's sheet covers the map's right, its row with it", () => {
+  const sheet = { left: 484, top: 44, width: 360, height: 286 };
+  assert.deepEqual(sheetCover(844, sheet, { left: 484, top: 0, width: 360, height: 44 }), { box: sheet, edge: "right" });
 });
 
-test("a sheet over the whole map covers nothing, and neither does none", () => {
-  assert.deepEqual(sheetCover(PHONE, BARS, { left: 0, top: 0, width: 390, height: 844 }), NO_SIDES);
-  assert.deepEqual(sheetCover(PHONE, BARS, { left: 0, top: 70, width: 390, height: 714 }), NO_SIDES, "18 px of map are no map to place on");
-  assert.deepEqual(sheetCover(PHONE, BARS, null), NO_SIDES);
+test("a card counts for the part of the column that shows it", () => {
+  const column = { left: 8, top: 100, width: 304, height: 300 };
+  assert.deepEqual(shownPart({ left: 8, top: 350, width: 304, height: 200 }, column), { left: 8, top: 350, width: 304, height: 50 });
+  assert.deepEqual(shownPart({ left: 8, top: 20, width: 304, height: 200 }, column), { left: 8, top: 100, width: 304, height: 120 });
+  assert.equal(shownPart({ left: 8, top: 400, width: 304, height: 200 }, column), null, "scrolled out of it");
+  assert.equal(shownPart({ left: 8, top: 120, width: 0, height: 0 }, column), null, "not drawn");
+});
+
+test("a component takes its own reader out, and never the one that came after it", () => {
+  const slot = coversSlot.create();
+  const first = leaveReader(slot, "cards", () => []);
+  const later = () => [{ left: 0, top: 0, width: 1, height: 1 }];
+  const second = leaveReader(slot, "cards", later);
+  first();
+  assert.equal(slot.cards, later);
+  second();
+  assert.equal(slot.cards, null);
 });
 
 const SCENE = { w: 30, h: 20 };
-const SHEET = { ...NO_SIDES, bottom: 566 };
+const SHEET = { ...BARS, bottom: 566 };
 
 test("the middle of the map in view is the middle of what the bars and the sheet leave clear, where the scene shows there", () => {
   // Zoomed in, the scene runs off the canvas on every side.
   const live = { camera: { x: -400, y: 0, scale: 40 }, viewport: PHONE, view: TOP_DOWN };
   assert.deepEqual(middleInView(live, BARS, SHEET, SCENE), { x: (195 + 400) / 40, y: (52 + 278) / 2 / 40 });
-  assert.deepEqual(middleInView(live, BARS, NO_SIDES, SCENE), { x: (195 + 400) / 40, y: (52 + 734) / 2 / 40 }, "no sheet: between the bars");
+  assert.deepEqual(middleInView(live, BARS, BARS, SCENE), { x: (195 + 400) / 40, y: (52 + 734) / 2 / 40 }, "no sheet: between the bars");
 });
 
 test("a scene wholly behind the sheet gives the middle between the bars, not the scene's top edge", () => {
@@ -54,7 +71,7 @@ test("a scene off any side of the clear part's middle gives the middle between t
   const canvas = { width: 600, height: 600 };
   const scene = { w: 10, h: 4 };
   // The scene lies round the canvas's own middle, 100 px by 40 px, and the cover moves the clear part's middle past one of its sides.
-  const at = (cover: Partial<typeof NO_SIDES>) => middleInView({ camera: { x: 250, y: 280, scale: 10 }, viewport: canvas, view: TOP_DOWN }, NO_SIDES, { ...NO_SIDES, ...cover }, scene);
+  const at = (cover: Partial<typeof NO_INSETS>) => middleInView({ camera: { x: 250, y: 280, scale: 10 }, viewport: canvas, view: TOP_DOWN }, NO_INSETS, { ...NO_INSETS, ...cover }, scene);
   const middle = { x: 5, y: 2 };
   for (const cover of [{ right: 120 }, { left: 120 }, { bottom: 60 }, { top: 60 }]) assert.deepEqual(at(cover), middle, JSON.stringify(cover));
   assert.deepEqual(at({ right: 80 }), { x: 1, y: 2 }, "still on the scene");

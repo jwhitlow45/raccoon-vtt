@@ -235,7 +235,7 @@ export const TOAST_ROW_TOP = theme.space(1);
 
 /**
  * A token bar docked on the map's right, in its lane or against the free
- * area's right edge as barDock.ts barCover reads it: its left and top, in
+ * area's right edge as barDock.ts windowCover reads it: its left and top, in
  * the chrome's own px, or null where none docks there. Its width comes
  * from the device's font (barDock.ts defaultBarWidth), so it can reach
  * past the lane's 304 px into the notices' room.

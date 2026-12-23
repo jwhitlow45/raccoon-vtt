@@ -150,7 +150,7 @@ export default function TrapPane(props: { trap: Trap; hidden: boolean; camera: C
     pannedFor.current = trap.id;
     const anchor = sheetPanAnchor({ viewport: props.viewport, insets, sheetHeight: height, box });
     const world = zoneBox(grid, trap, chunks);
-    if (anchor && world) requestPan(scope, { sceneId: trap.sceneId, ...boxCenter(world), anchor });
+    if (anchor && world) requestPan(scope, { sceneId: trap.sceneId, how: "anchor", ...boxCenter(world), anchor });
   });
 
   // As a bottom sheet it swipes down to close. Each choice is sent as it is made and text when its field is left, so the focus rule alone holds it.

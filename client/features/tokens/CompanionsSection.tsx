@@ -15,7 +15,7 @@ import { Tag } from "../../components/Tag.tsx";
 import { SOURCE_TAG_PX } from "../monsters/MonsterList.tsx";
 import { layoutSize } from "../device/layout.ts";
 import { uiScale } from "../device/settings.ts";
-import { panAnchor, requestPan } from "../encounter/pan.ts";
+import { requestPan } from "../encounter/pan.ts";
 import { useSend } from "../encounter/hooks.ts";
 import { ImageField } from "../images/ImageField.tsx";
 import { ImagePreview } from "../images/IconDisk.tsx";
@@ -126,13 +126,7 @@ export function CharacterCompanions(props: { search?: string; character: Charact
   const show = (token: Token) => {
     ui.tap(token.id);
     props.close();
-    const fp = footprint(token);
-    requestPan(scope, {
-      sceneId: token.sceneId,
-      x: token.x + fp.w / 2,
-      y: token.y + fp.h / 2,
-      anchor: panAnchor(layoutSize(window, uiScale()), theme.layout.wideMinWidth, false),
-    });
+    requestPan(scope, { sceneId: token.sceneId, how: "showIfHidden", tokenId: token.id });
   };
   return (
     <Module id="companions">

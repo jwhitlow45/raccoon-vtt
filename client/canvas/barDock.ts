@@ -1,5 +1,6 @@
 import { createStore } from "zustand/vanilla";
 import type { Point, Size } from "../lib/camera.ts";
+import type { Cover } from "./clearMap.ts";
 import { isFinePointer } from "../lib/device.ts";
 import { TAP_SLOP_PX } from "../lib/gestures.ts";
 import { scopeSlot, type RoomScope } from "../state/scope.ts";
@@ -793,53 +794,27 @@ export function columnRoom(input: { lane: Lane; columnTop: number; bar: Box }): 
 // ------------------------------------------------------------ fit and find
 
 /**
- * The bar's box as one inset over the map, for Fit the map, Find my token
- * and the pans that bring a token into view (design section 4). A bar in
- * the lane, or against the free area's right edge (`freeRight`), covers
- * the right side from its own left edge or the lane's, whichever is
- * further left, whatever its height, so a token never lands under a bar
- * that later grows, nor under a window wider than the lane
- * (docs/design/design-v1-token-window.md 9.1). A bar elsewhere covers the side
- * that leaves the largest clear rectangle. Measured from the viewport's
- * edges, like `bars`, in the same pixels as everything passed in.
+ * The bar as a cover over the map (canvas/clearMap.ts), for Fit the map,
+ * Find my token and the moves that bring a token into view (design section
+ * 4). A bar in the lane, or against the free area's right edge
+ * (`freeRight`), covers the right side from its own left edge or the
+ * lane's, whichever is further left, whatever its height, so a token never
+ * lands under a bar that later grows, nor under a window wider than the
+ * lane (docs/design/design-v1-token-window.md 9.1). A bar elsewhere floats,
+ * and covers the side that leaves the most map. In the pixels of the box
+ * passed in.
  */
-export function barCover(viewport: Size, bars: Sides, bar: { box: Box; laneLeft: number; freeRight: number; mode?: BarMode } | null): Sides {
-  if (!bar) return NO_SIDES;
+export function windowCover(bar: { box: Box; laneLeft: number; freeRight: number; mode?: BarMode }): Cover {
   const { box } = bar;
   // An upright phone's strip, or its expanded bar, crosses the free area at its foot, so it covers the bottom from its top whatever its height (docs/design/design-v1-bar-compact.md 4).
-  if (bar.mode === "span") return { ...NO_SIDES, bottom: Math.max(0, viewport.height - box.top) };
+  if (bar.mode === "span") return { box, edge: "bottom" };
+  const right = box.left + box.width;
   const inLane = box.left >= bar.laneLeft - 0.5;
-  const againstRight = box.left + box.width >= bar.freeRight - 0.5;
+  const againstRight = right >= bar.freeRight - 0.5;
   // A lane that does not fit the free area (a narrow phone) leaves the bar to cover a side like any other.
-  if (bar.laneLeft > 0 && (inLane || againstRight)) return { ...NO_SIDES, right: Math.max(0, viewport.width - Math.min(box.left, bar.laneLeft)) };
-  const sides: Sides[] = [
-    { ...NO_SIDES, right: viewport.width - box.left },
-    { ...NO_SIDES, bottom: viewport.height - box.top },
-    { ...NO_SIDES, left: box.left + box.width },
-    { ...NO_SIDES, top: box.top + box.height },
-  ];
-  const area = (cover: Sides) => {
-    const clear = largerEach(bars, cover);
-    return Math.max(0, viewport.width - clear.left - clear.right) * Math.max(0, viewport.height - clear.top - clear.bottom);
-  };
-  let best = sides[0]!;
-  for (const side of sides) if (area(side) > area(best)) best = side;
-  return best;
-}
-
-/** The larger inset on each side. */
-export function largerEach(a: Sides, b: Sides): Sides {
-  return { top: Math.max(a.top, b.top), right: Math.max(a.right, b.right), bottom: Math.max(a.bottom, b.bottom), left: Math.max(a.left, b.left) };
-}
-
-/** What a cover adds past the bars, for a caller that adds the two (features/find/findToken.ts findCamera). */
-export function pastBars(cover: Sides, bars: Sides): Sides {
-  return {
-    top: Math.max(0, cover.top - bars.top),
-    right: Math.max(0, cover.right - bars.right),
-    bottom: Math.max(0, cover.bottom - bars.bottom),
-    left: Math.max(0, cover.left - bars.left),
-  };
+  if (bar.laneLeft <= 0 || (!inLane && !againstRight)) return { box, edge: null };
+  const left = Math.min(box.left, bar.laneLeft);
+  return { box: { ...box, left, width: right - left }, edge: "right" };
 }
 
 /**
@@ -847,10 +822,9 @@ export function pastBars(cover: Sides, bars: Sides): Sides {
  * axis the cover narrows, the middle of what it leaves. Without this a
  * 900 px window, whose map is 540 px wide, centers the token under the bar.
  */
-export function clearAnchor(point: { x: number; y: number }, viewport: Size, bars: Sides, cover: Sides): { x: number; y: number } {
-  const clear = largerEach(bars, cover);
-  const x = cover.left > bars.left || cover.right > bars.right ? clear.left + (viewport.width - clear.left - clear.right) / 2 : point.x;
-  const y = cover.top > bars.top || cover.bottom > bars.bottom ? clear.top + (viewport.height - clear.top - clear.bottom) / 2 : point.y;
+export function clearAnchor(point: { x: number; y: number }, viewport: Size, bars: Sides, clear: Sides): { x: number; y: number } {
+  const x = clear.left > bars.left || clear.right > bars.right ? clear.left + (viewport.width - clear.left - clear.right) / 2 : point.x;
+  const y = clear.top > bars.top || clear.bottom > bars.bottom ? clear.top + (viewport.height - clear.top - clear.bottom) / 2 : point.y;
   return x === point.x && y === point.y ? point : { x, y };
 }
 
@@ -961,7 +935,7 @@ export function placeBar(input: {
  * compact bar at its spot with the height it last had, shared with the
  * column as the drawn bar will be (placeBar), and an upright phone's
  * strip, or its expanded bar while the bar stays expanded, at the free
- * area's foot (docs/design/design-v1-bar-compact.md 4). `mode` tells barCover
+ * area's foot (docs/design/design-v1-bar-compact.md 4). `mode` tells windowCover
  * which side it covers.
  */
 export function restingBar(input: {
@@ -1836,7 +1810,7 @@ export type HeaderSummary = { count: number; name: string; press(): void };
 
 /**
  * The bar as it shows, for the column, the notices and the camera.
- * `freeRight` is the free area's right edge (barCover). `rests` marks an
+ * `freeRight` is the free area's right edge (windowCover). `rests` marks an
  * upright phone's resting strip, whose band the toasts keep out of
  * (docs/design/design-v1-bar-compact.md 3.5).
  */
@@ -1897,9 +1871,12 @@ type BarDockState = {
    * A request that the bar clear its token once, by moving the map
    * (clearShift, 3.6): set by Stage for an opening that counts
    * (keepsOpening) and for a drop, a new object each time, and cleared as
-   * the frame consumes it or a cancel drops it.
+   * the frame consumes it or a cancel drops it. A window beside the map
+   * asks for its own clearing move instead (canvas/Stage.tsx clearWindow),
+   * and never after a `drop`: the token stays under the finger that put it
+   * there.
    */
-  clearRequest: { tokenId: string } | null;
+  clearRequest: { tokenId: string; drop?: true } | null;
   /**
    * The height of a roll card standing on a narrow screen's toolbar and options bar
    * (features/rolls/PlayerRolls.tsx), or 0: a docked or spanning bar keeps

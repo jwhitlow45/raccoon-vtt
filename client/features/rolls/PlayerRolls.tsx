@@ -26,6 +26,7 @@ import { theme } from "../../lib/theme.ts";
 import { revealAndFocus } from "../../lib/reveal.ts";
 import { useStore } from "zustand";
 import { barChrome, barDockSlot, placedChrome, raisedCardTop, type CardAt, type Chrome } from "../../canvas/barDock.ts";
+import { coversSlot, leaveReader } from "../../canvas/covers.ts";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { ADV_NAME, DIS_NAME } from "../dice/modeNames.ts";
 import { useReloadHold } from "../../state/reloadHold.ts";
@@ -327,6 +328,9 @@ export function PlayerRolls() {
     };
   }, [dockStore, atFoot, zoom, shown?.id]);
   useLayoutEffect(() => () => dockStore.setState({ foot: 0, footYields: false, cardAt: null }), [dockStore]);
+  // Standing at the foot, it covers the map there (canvas/covers.ts). Folded, it has no box and covers nothing.
+  const covers = useScoped(coversSlot);
+  useLayoutEffect(() => (atFoot ? leaveReader(covers, "footCard", () => cardRef.current?.getBoundingClientRect() ?? null) : undefined), [covers, atFoot]);
   const foldsUnderSheet = cardFoldsUnderSheet({ width, height: size.height, wideMinWidth: theme.layout.wideMinWidth });
   const toolPopover = useStore(dockStore, (s) => s.toolPopover);
   const foldedBySheet = covered && foldsUnderSheet;
