@@ -75,7 +75,7 @@ export function tokenPanelDraws(input: {
   uses?: "yes" | "loading" | "no";
   reaction?: boolean;
   attach?: boolean;
-  /** The band waits for a field under it (QuickBand.tsx useQuickBand). */
+  /** The band waits for a field under it (QuickBand.tsx useBandWaits). */
   bandWaits?: boolean;
 }): TokenPanelDraws {
   const { access, token, character } = input;
