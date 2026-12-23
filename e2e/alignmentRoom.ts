@@ -2187,6 +2187,9 @@ async function patSoundScreens(sweep: Sweep, page: Page): Promise<void> {
     const panel = await openPanelOf(page, "Sound");
     await panel.locator("[data-sound-player-music]").filter({ hasText: /^Music is playing$/ }).waitFor();
     await sweep.measure(page, "sound-player-unnamed", panel);
+    // On an upright phone the unanswered ask stands in the sheet, between its header and its body.
+    const inSheet = '[data-rvtt-modal-slot="quiet"] [role="status"]';
+    if ((await panel.locator(`[data-rvtt-modal-notices] ${inSheet}`).count()) > 0) await sweep.add(page, "sound-player-unnamed", await noticeEdgeLines(panel, `${sweep.at} sound-player-unnamed`, inSheet));
     await ops.send({ t: "room.update", settings: { soundNames: true } });
     await panel.locator("[data-sound-player-music]").filter({ hasNotText: /^Music is playing$/ }).waitFor();
     await sweep.measure(page, "sound-player-named", panel);
@@ -3371,13 +3374,13 @@ async function askScreen(sweep: Sweep, page: Page): Promise<void> {
 }
 
 /** A line for each side where a notice in an open sheet stands off the edge of the sheet's own content. One at its widest is centered in a wider sheet and has no edge to meet. */
-async function noticeEdgeLines(sheet: Locator, at: string): Promise<string[]> {
-  return sheet.evaluate((el, at) => {
+async function noticeEdgeLines(sheet: Locator, at: string, which = "[data-rvtt-life-notice]"): Promise<string[]> {
+  return sheet.evaluate((el, { at, which }) => {
     type El = { offsetWidth: number; querySelector(s: string): El | null; getBoundingClientRect(): { left: number; right: number; width: number } };
     const css = (e: El) => (globalThis as unknown as { getComputedStyle(e: El): { paddingLeft: string; paddingRight: string; maxWidth: string } }).getComputedStyle(e);
     const root = el as unknown as El;
     const body = root.querySelector("[data-pane-body]")!;
-    const notice = root.querySelector("[data-rvtt-modal-notices] [data-rvtt-life-notice]")!;
+    const notice = root.querySelector(`[data-rvtt-modal-notices] ${which}`)!;
     const b = body.getBoundingClientRect();
     const n = notice.getBoundingClientRect();
     // The interface size zooms the sheet, so its paddings are brought to the page's own px.
@@ -3387,7 +3390,7 @@ async function noticeEdgeLines(sheet: Locator, at: string): Promise<string[]> {
     if (right - left > parseFloat(css(notice).maxWidth) * zoom + 1) return [];
     const sides = [["left", n.left, left], ["right", n.right, right]] as const;
     return sides.flatMap(([side, is, want]) => (Math.abs(is - want) > 1 ? [`${at}: the notice's ${side} edge at ${is.toFixed(1)}, the sheet's content at ${want.toFixed(1)}`] : []));
-  }, at);
+  }, { at, which });
 }
 
 /**
@@ -4256,6 +4259,8 @@ const CASES = `
 <div data-case="edge-far"><div>First row</div><div>Second row</div><div style="padding-left: 25px">Third row</div></div>
 <div data-case="edge-near"><div>First row</div><div>Second row</div><div style="padding-left: 4px">Third row</div></div>
 <div data-case="edge-apart"><div>First row</div><div style="padding-left: 10px">Second row</div><div style="padding-left: 30px">Third row</div></div>
+<section data-case="edge-sheet-notice"><header style="padding-left: 8px">Sound</header><div data-rvtt-modal-notices style="padding-left: 16px"><div>A notice</div></div><div style="padding-left: 16px">The body</div></section>
+<section data-case="edge-sheet-header"><header style="padding-left: 8px">Sound</header><div style="padding-left: 16px">A row</div><div style="padding-left: 16px">The body</div></section>
 <div data-case="edge-notice"><div>First row</div><div>Second row</div><div class="box" style="padding: 8px 12px">A notice in its own box</div></div>
 <div data-case="edge-centered"><div>First row</div><div>Second row</div><div style="text-align: center">Centered words</div><button style="width: 100%">Full width</button><div>Last row</div></div>
 <div data-case="edge-centered-drift"><div>First row</div><div>Second row</div><button style="width: 100%">Full width</button><div style="padding-left: 2px">Last row</div></div>
@@ -4972,6 +4977,9 @@ export function helperTest(): void {
       await caught("edge-near", "edge");
       await passes("edge-apart");
       await passes("edge-notice");
+      // A sheet's header beside its lasting notices is the frame's, and beside plain rows it is a row like them.
+      await passes("edge-sheet-notice");
+      await caught("edge-sheet-header", "edge");
       await passes("edge-centered");
       await caught("edge-centered-drift", "edge");
       await passes("edge-end");

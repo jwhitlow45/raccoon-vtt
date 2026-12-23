@@ -87,7 +87,10 @@ import { BADGE_PX } from "../../client/features/traps/badge.ts";
  *   above its controls only where its words fit in the room they leave.
  * - A pane's header band and a pane's frame are placed by
  *   the header check instead, since the band's room above its row is
- *   set by the frame (components/SheetHeader.tsx).
+ *   set by the frame (components/SheetHeader.tsx). So a sheet that holds a
+ *   lasting notice between its header and its body is no column of three
+ *   rows: its header starts with a 44 px button in the frame's 8 px, and
+ *   its content 16 px in.
  * - Kin that hold different lines of words, in number or in height (a
  *   name on two lines over one line of help), or different rows of
  *   boxes, are compared only among themselves, since the one is meant to
@@ -1665,12 +1668,13 @@ function measureInPage(roots: DomElement[], opts: PageOptions): Finding[] {
       }
 
       // 4. Edges: a column of rows starts each row at one left edge.
-      if (kids.length >= 2) {
-        const rs = kids.map(rectOf);
+      const column = el.querySelector(":scope > [data-rvtt-modal-notices]") ? kids.filter((c) => tag(c) !== "header") : kids;
+      if (column.length >= 2) {
+        const rs = column.map(rectOf);
         let stacked = true;
         for (let i = 1; i < rs.length; i++) if (rs[i]!.t < rs[i - 1]!.b - 1) stacked = false;
         if (stacked) {
-          const known = kids.flatMap((c) => {
+          const known = column.flatMap((c) => {
             const edge = edgeOf(c);
             return edge ? [{ c, ...edge }] : [];
           });
