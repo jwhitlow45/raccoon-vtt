@@ -11,6 +11,7 @@ import type { Actor, LogEvent, RoomState } from "#shared/model.ts";
 import { loadMonsters, monsterActor, type SrdMonster } from "#shared/srd/monsters.ts";
 import { blockOf, customMonster } from "#shared/testutil.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
+import { dismissToasts } from "./helpers/toasts.ts";
 import { wrappedButtons } from "./helpers/wraps.ts";
 import { alignmentLines, measureAlignment, toastsUnderCards } from "./helpers/alignment.ts";
 import { namedId, barControl, ConsoleWatch, expandBar, OpSocket, openPage, openSideTab, Shots, sideTabName, SocketWatch, startServer, tapCell, untilReady, waitFor, type Server } from "./harness.ts";
@@ -222,15 +223,6 @@ async function closeBar(page: Page, name = DRAGON): Promise<void> {
   if ((await bar.count()) === 0) return;
   await bar.getByRole("button", { name: "Close", exact: true }).first().click();
   await bar.waitFor({ state: "detached" });
-}
-
-/** Taps away the toasts left standing, by their own buttons. */
-async function dismissToasts(page: Page): Promise<void> {
-  for (let i = 0; i < 8; i++) {
-    const toast = page.locator("button[data-toast], div[data-toast] > button").filter({ visible: true });
-    if ((await toast.count()) === 0) return;
-    await toast.first().click({ timeout: 1000 }).catch(() => {});
-  }
 }
 
 /** The three dragons placed in their lair, each where a tap on its middle cell finds it. */

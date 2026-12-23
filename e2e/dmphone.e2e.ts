@@ -8,6 +8,7 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page } from "playwright-core";
 import { openGroup } from "./helpers/groups.ts";
+import { pressSettled } from "./helpers/pressAgain.ts";
 import { ConsoleWatch, OpSocket, openSceneGroup, pagePoint, pickOption, pickTool, reopenRoom, Shots, SocketWatch, startServer, Touches, waitFor, wholeInReach, type Server } from "./harness.ts";
 import { outlinerRow } from "./helpers/outliner.ts";
 import { boardLabel, numberScope, ownLabel, previewNumbers } from "../shared/numbering.ts";
@@ -373,17 +374,21 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
     const card = (test: string) => dm.getByRole("group", { name: `Roll request: ${test}` });
     await card("WIS save").waitFor();
 
+    // The newest card came in above the others, and each close below moves the cards, so every press here waits for them to stand still.
+    await pressSettled();
     // Close all answered stands above the cards, so focus goes to the first card left.
     await dm.getByRole("button", { name: "Close all answered (1)" }).tap();
     await card("DEX save").waitFor({ state: "detached" });
     await waitFor("the WIS save card focused", async () => (await focused(dm)).name.startsWith("WIS save"));
 
     // A card's Close: focus goes to the card after it.
+    await pressSettled();
     await dm.getByRole("button", { name: "Close the WIS save request" }).tap();
     await waitFor("the STR save card focused", async () => (await focused(dm)).name.startsWith("STR save"));
     await shots.take(dm, "dmphone-next-card-focused");
 
     // The last card's Close: nothing in the column is left, so the map takes focus.
+    await pressSettled();
     await dm.getByRole("button", { name: "Close the STR save request" }).tap();
     await card("STR save").waitFor({ state: "detached" });
     await waitFor("the map focused", async () => (await focused(dm)).name === "Map");
@@ -659,6 +664,8 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
     // The last check answered over the screen takes the alerts and the row with it: focus goes to the map, not to the page.
     await row.tap();
     await alerts.waitFor();
+    // This check moved up as the one above it was answered.
+    await pressSettled();
     await alerts.locator('[data-alert="concentration"]').first().getByRole("button", { name: "Passed", exact: true }).tap();
     await alerts.waitFor({ state: "detached" });
     await waitFor(`focus on the map once nothing waits, ${label}`, async () => ((await focused(dm)).name === "Map" ? true : null));
@@ -1106,7 +1113,8 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
       await shots.take(dm, "dmphone-fu22b-trap-toast-480");
       // The room shrinks with no scroll of the stack's own: following its newest, it stays at its foot, Save and damage whole (review FU22B-ASTRA-02).
       await dm.setViewportSize({ width: 480, height: 306 });
-      await dm.waitForTimeout(400);
+      // The toast moves with the room, and Save and damage is pressed below.
+      await pressSettled();
       assert.ok(await wholeInReach(save), "with the room shrunk, the trap's Save and damage is cut");
       await save.tap();
       await toast.waitFor({ state: "detached" });
@@ -1197,6 +1205,8 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
       assert.ok(await wholeInReach(save), "the trap's Save and damage is out of reach under the whisper");
       await shots.take(dm, "dmphone-lp18-whisper-under-trap-toast");
       await toast.locator("button").first().click();
+      // The whisper moved up as the toast above it went.
+      await pressSettled();
       await whisper.click();
       await toast.waitFor({ state: "detached" });
       await dm.evaluate(() => delete (globalThis as unknown as { rvttToastCardMs?: number }).rvttToastCardMs);

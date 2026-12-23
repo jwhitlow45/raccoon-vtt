@@ -9,6 +9,7 @@ import type { Character } from "#shared/model.ts";
 import { modulesFor, type ModuleId } from "../client/features/modules/registry.ts";
 import { ConsoleWatch, diceFoldsOpen, openSideTab, OpSocket, pagePoint, pickTool, reopenRoom, Shots, sideTabName, sleep, SocketWatch, startServer, tapCell, Touches, touchSwipe, waitFor, type Server } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
+import { dismissToasts } from "./helpers/toasts.ts";
 
 /**
  * Parts of the app hidden on this device (docs/design/design-v1-features.md):
@@ -451,19 +452,6 @@ function boardLeaves(page: Page): Promise<{ lines: string[]; rings: number }> {
     const lines = stages.flatMap((s) => s.find("Text")).filter((t) => t.isVisible()).map((t) => t.text?.() ?? "").filter((t) => /\nLeaves |checked after the drop/.test(t));
     return { lines, rings: stages.flatMap((s) => s.find(".reach-ring")).filter((n) => n.isVisible()).length };
   });
-}
-
-/** Every toast holding `words` dismissed by a press on its words, so the twin's next run reads its own. */
-async function dismissToasts(page: Page, words: string | RegExp): Promise<void> {
-  const toasts = page.locator("[data-toast]").filter({ hasText: words });
-  for (let i = 0; i < 6 && (await toasts.count()) > 0; i++) {
-    await toasts
-      .first()
-      .locator("xpath=descendant-or-self::button[1]")
-      .click({ timeout: 2_000 })
-      .catch(() => undefined);
-  }
-  await waitFor(`no toast saying ${String(words)}`, async () => ((await toasts.count()) === 0 ? true : null));
 }
 
 /** A panel of the phone's Panels list, as a sheet. */

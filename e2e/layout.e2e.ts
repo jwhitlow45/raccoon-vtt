@@ -10,6 +10,7 @@ import { chromium, type Browser, type BrowserContext, type CDPSession, type Loca
 import { mapCanvasBox, ConsoleWatch, openSceneGroup, openSideTab, OpSocket, pagePoint, pickTool, readCamera, sceneGroup, sceneGroupFold, Shots, sideTabName, SocketWatch, startServer, Touches, waitFor, wholeInReach, type Server } from "./harness.ts";
 import { theme } from "../client/lib/theme.ts";
 import { openGroup } from "./helpers/groups.ts";
+import { pressSettled } from "./helpers/pressAgain.ts";
 import { SCENE_GROUP_NAMES } from "./helpers/sceneGroups.ts";
 
 /**
@@ -601,7 +602,8 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
       for (let i = 0; i < 2; i++) {
         const card = cards.first();
         if ((await card.count()) > 0 && (await card.isVisible())) await card.getByRole("button", { name: "Passed", exact: true }).tap();
-        await phone.waitForTimeout(200);
+        // The next check moves up where this one stood.
+        await pressSettled();
       }
       await endFight();
       // A notice that lasts spans the map or stands beside the lane, and the tool's controls stay in reach under it.

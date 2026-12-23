@@ -10,6 +10,7 @@ import { chromium, type Browser, type BrowserContext, type CDPSession, type Loca
 import type { RoomState, Token, Trap } from "../shared/model.ts";
 import { groundAt } from "../shared/rules/heights.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
+import { pressSettled } from "./helpers/pressAgain.ts";
 import { ConsoleWatch, dragCells, OpSocket, pagePoint, pickOption, pickTool, reopenRoom, Shots, SocketWatch, startServer, tapCell, touchSwipe, waitFor, wholeInReach, type Server } from "./harness.ts";
 
 /**
@@ -584,6 +585,8 @@ describe("raccoon-vtt traps", { timeout: 600_000 }, () => {
     const alerts = dm.getByRole("dialog", { name: "Alerts" });
     await alerts.waitFor();
     await shots.take(dm, "traps-fu20b-alerts-over-the-screen");
+    // The second springing's card came in above the first's a moment ago.
+    await pressSettled();
     await alerts.getByRole("group", { name: "Hidden Pit went off" }).first().getByRole("button", { name: "Save and damage", exact: true }).click();
     await alerts.waitFor({ state: "detached" });
     const page = dm.getByText("From Hidden Pit: Dexterity save, DC 13, 1d6 Bludgeoning, half on a pass.");

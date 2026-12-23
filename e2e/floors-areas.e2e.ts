@@ -7,6 +7,7 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright-core";
 import { ConsoleWatch, OpSocket, openSideTab, sideTabName, Shots, SocketWatch, sleep, startServer, waitFor, type Server } from "./harness.ts";
+import { pressSettled } from "./helpers/pressAgain.ts";
 
 /**
  * Areas through an opening (docs/design/design-v1-floors.md phase 4, 9.2),
@@ -232,6 +233,8 @@ describe("areas through an opening", { concurrency: false, timeout: 600_000 }, (
     await anaOps.send({ t: "template.create", template: { id: run.anaFireball, sceneId: run.upper, shape: "sphere", size: 20, origin: { x: HOLE.x + 1, y: HOLE.y + 1, z: 0 }, yaw: 0, includeOrigin: true, color: "#30a46c", ownerId: anaId, visibility: "all", casterId: run.tThorn, spell: "Fireball" } });
     await waitFor("Ana's Fireball in her copy", () => (anaSocket.state as RoomState | null)?.templates[run.anaFireball] ?? null);
     await openSideTab(ana, "Areas");
+    // The list is drawn by the areas' ids, so Ana's area may have come in above the DM's a moment ago.
+    await pressSettled();
     await ana.getByRole("button", { name: "Ask the DM for saves against Fireball" }).click();
     const block = ana.getByRole("group", { name: "Ask for saves: Fireball" });
     await block.waitFor();
