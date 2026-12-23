@@ -90,7 +90,12 @@ export type ArrangementInput = {
   safeBottom: number;
   /** The role's whole toolbar as this layout draws it (toolbarShape). */
   toolbar: ToolbarShape;
-  /** Each tool's short name under its icon: every touch screen and the phone layout. A mouse from 900 px up shows icons alone. */
+  /**
+   * Each tool's short name under its icon: every touch screen and the phone
+   * layout. False for a mouse from 900 px up, also where its floating
+   * toolbar draws the names it has room for: that look (Room.tsx
+   * useToolNames) follows the arrangement and never decides it.
+   */
   named: boolean;
   /** The DM's room, whose floor is MERGE_MIN_DM. */
   dm: boolean;

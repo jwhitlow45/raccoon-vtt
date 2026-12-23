@@ -113,7 +113,7 @@ const EYES: Readonly<Record<string, number>> = {
   "client/features/modules/FeaturesPage.tsx": 1,
   "client/features/pins/PinTool.tsx": 1,
   "client/pages/ChipMenus.tsx": 1,
-  "client/pages/Room.tsx": 2,
+  "client/pages/Room.tsx": 1,
   "client/panels/TokenPanel.tsx": 1,
 };
 

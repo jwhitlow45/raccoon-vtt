@@ -2732,8 +2732,9 @@ function Toolbar(props: {
   /**
    * Each tool's short name under its icon: on a phone, and on any touch
    * screen from 900 px up (docs/design/design-v1-layout-hierarchy.md M10), which
-   * has no hover to show a tool's name. A mouse keeps the icons alone, named
-   * on hover and to screen readers.
+   * has no hover to show a tool's name. A mouse from 900 px up gets the names
+   * only where the floating toolbar has the room for all of them
+   * (useToolNames), and the icons alone otherwise, named on hover and focus.
    */
   named: boolean;
   /** The tools of parts hidden on this device (features/modules/Gate.tsx useHiddenHere), whose ways back the toolbar holds. */
@@ -2847,7 +2848,17 @@ function Toolbar(props: {
     ...tileKeys(t),
     ...(t.id === props.tool && t.id !== "select" ? { description: tucked ? TOOLBAR_LINES.tileHidden : TOOLBAR_LINES.tileShown } : {}),
   });
-  const content = (t: ToolDef) => (props.named ? <Stacked icon={<ToolIcon tool={t} />} text={t.shortLabel ?? t.label} /> : <ToolIcon tool={t} />);
+  // A look alone: the arrangement above was decided without it, so a name that no longer fits moves no options row.
+  const floating = arrangement === "floating";
+  const canName = floating && !props.named;
+  const [nameRow, namesFit] = useToolNames(canName, props.toolbar, props.zoom, [...layout.ids, props.sideHidden].join(" "));
+  const stacked = props.named || namesFit;
+  // A mouse's button shows the shared tooltip where that says more than the words under its icon, such as its key.
+  const tip = (words: string, label: string, keys: KeyHint | null) => (props.named ? "native" : !stacked || withKey(label, keys) !== words ? "shared" : "none");
+  const worded = (icon: ReactNode, words: string, names = stacked) => (names ? <Stacked icon={icon} text={words} /> : icon);
+  const toolWords = (t: ToolDef) => t.shortLabel ?? t.label;
+  const content = (t: ToolDef) => worded(<ToolIcon tool={t} />, toolWords(t));
+  const hiddenIcon = <Icon name="hidden" size={TOOL_ICON_PX} />;
 
   const buttons = shown.map((t, i) => {
     const active = props.tool === t.id;
@@ -2871,7 +2882,7 @@ function Toolbar(props: {
           keysMenu={second && !active ? all : undefined}
           floating={wide}
           iconOnly
-          alone={!props.named}
+          tip={tip(toolWords(t), t.label, hint(t))}
           size={size}
           // The pair's second button carries its caret whether or not its tool is active, so the other tools behind it always show (5.1). While active, its menu takes the place of a pressed state, so its description says it is in use.
           mark={second ? (active && tucked ? "tucked" : "caret") : own && tucked ? "tucked" : null}
@@ -2894,11 +2905,11 @@ function Toolbar(props: {
         popup={back}
         floating={wide}
         iconOnly
-        alone={!props.named}
+        tip={tip("Hidden", `Hidden tools, ${n}`, null)}
         size={size}
         mark="caret"
       >
-        {props.named ? <Stacked icon={<Icon name="hidden" size={TOOL_ICON_PX} />} text="Hidden" /> : <Icon name="hidden" size={TOOL_ICON_PX} />}
+        {worded(hiddenIcon, "Hidden")}
         <Badge count={n} corner spoken={false} />
       </ToolButton>,
     );
@@ -2981,8 +2992,8 @@ function Toolbar(props: {
       {wide ? (
         props.sideHidden ? (
           <div style={{ flex: "none", display: "flex", alignItems: "center", height: "100%" }}>
-            <ToolButton ref={props.panelsRef} label="Panels" keys={panelsKey} active={false} expanded={false} controls={props.sidePanelId} onClick={props.onShowSide} floating iconOnly alone={!props.named} size={inRow ? size : "floating"}>
-              {props.named ? <Stacked icon={panelsIcon} text="Panels" /> : panelsIcon}
+            <ToolButton ref={props.panelsRef} label="Panels" keys={panelsKey} active={false} expanded={false} controls={props.sidePanelId} onClick={props.onShowSide} floating iconOnly tip={tip("Panels", "Panels", panelsKey)} size={inRow ? size : "floating"}>
+              {worded(panelsIcon, "Panels")}
               <Badge count={props.unread} corner label={props.unreadLabel} />
             </ToolButton>
           </div>
@@ -2995,6 +3006,21 @@ function Toolbar(props: {
           </ToolButton>
         </div>
       )}
+      {/* The whole row with every name, measured where it draws: hidden, with no role and taking no room. */}
+      {canName ? (
+        <div aria-hidden style={{ position: "absolute", left: 0, bottom: 0, width: 0, height: 0, overflow: "hidden", visibility: "hidden", pointerEvents: "none" }}>
+          <div ref={nameRow} data-tool-names="" style={{ display: "flex", gap: theme.space(1), width: "max-content" }}>
+            {shown.map((t, i) => (
+              <Fragment key={t.id}>
+                {i === divider ? <ToolbarDivider wide measured /> : null}
+                <span style={{ ...TOOL_BOX, ...sizeStyle("floating") }}>{worded(<ToolIcon tool={t} />, toolWords(t), true)}</span>
+              </Fragment>
+            ))}
+            {backShown ? <span style={{ ...TOOL_BOX, ...sizeStyle("floating") }}>{worded(hiddenIcon, "Hidden", true)}</span> : null}
+            {props.sideHidden ? <span style={{ ...TOOL_BOX, ...sizeStyle("floating") }}>{worded(panelsIcon, "Panels", true)}</span> : null}
+          </div>
+        </div>
+      ) : null}
       {/* What the buttons' descriptions say, hidden. */}
       <span hidden>
         <span id={line("shown")}>{TOOLBAR_LINES.shown}</span>
@@ -3006,6 +3032,35 @@ function Toolbar(props: {
       </span>
     </nav>
   );
+}
+
+/**
+ * Whether a computer's floating toolbar has the room to show every tool's
+ * name under its icon, and the hidden row it measures to know. The room is
+ * the toolbar's own width less its safe areas and the map's edge on each
+ * side, so it never depends on what the row draws, and the names stand
+ * before the first paint. `row` changes with the buttons in the row.
+ */
+function useToolNames(on: boolean, toolbar: RefObject<HTMLElement | null>, zoom: number, row: string): [RefObject<HTMLDivElement | null>, boolean] {
+  const names = useRef<HTMLDivElement>(null);
+  const [fits, setFits] = useState(false);
+  const read = useCallback(() => {
+    const nav = toolbar.current;
+    if (!names.current || !nav) return setFits(false);
+    // Its padding holds the safe areas and 4 px on each side.
+    const own = getComputedStyle(nav);
+    const aside = Number.parseFloat(own.paddingLeft) + Number.parseFloat(own.paddingRight) + 2 * (EDGE - theme.space(1));
+    return setFits(names.current.getBoundingClientRect().width / zoom <= nav.getBoundingClientRect().width / zoom - aside);
+  }, [toolbar, zoom]);
+  useLayoutEffect(read, [read, on, row]);
+  // The side panel's edge dragged, the window made narrower, or a font that arrives. Committed at once, so no frame paints a row too wide.
+  useEffect(() => {
+    const observer = new ResizeObserver(() => flushSync(read));
+    if (toolbar.current) observer.observe(toolbar.current);
+    if (names.current) observer.observe(names.current);
+    return () => observer.disconnect();
+  }, [read, toolbar, on]);
+  return [names, on && fits];
 }
 
 /** Where Setup and Tools stand (7.3): above the toolbar by 6 px, over a stacked row, within the map less the safe areas and under the top bars. */
@@ -3054,8 +3109,9 @@ function hiddenToolCounts(parts: readonly HiddenPart[]): HiddenToolCounts {
   return { play: parts.length - setup, setup };
 }
 
-function ToolbarDivider(props: { wide: boolean }) {
-  return <span aria-hidden data-rvtt-divider="" style={props.wide ? { flex: "none", width: theme.space(1) } : { flex: "none", width: theme.line.border, height: 32, background: theme.color.border }} />;
+/** Marked for the tests that read the toolbar's order, but not in the hidden row of names (`measured`, useToolNames), which is no part of it. */
+function ToolbarDivider(props: { wide: boolean; measured?: boolean }) {
+  return <span aria-hidden data-rvtt-divider={props.measured ? undefined : ""} style={props.wide ? { flex: "none", width: theme.space(1) } : { flex: "none", width: theme.line.border, height: 32, background: theme.color.border }} />;
 }
 
 /** A tile's `data-opener` in the list of panels, which "All panels" finds again. */
@@ -3150,18 +3206,31 @@ function sizeStyle(size: ButtonSize | undefined): CSSProperties {
   return { flex: "none", minWidth: theme.touch, padding: `0 ${theme.space(2)}px` };
 }
 
+/** A toolbar button's box, as the row of names measures it too. */
+const TOOL_BOX: CSSProperties = {
+  position: "relative",
+  display: "grid",
+  placeItems: "center",
+  boxSizing: "border-box",
+  minHeight: theme.touch,
+  border: `${theme.line.border}px solid transparent`,
+  fontSize: theme.font.small,
+  fontWeight: theme.weight.strong,
+};
+
 function ToolButton(props: {
   ref?: Ref<HTMLButtonElement>;
   label: string;
   /** Its key (state/shortcuts.ts useKeyHint), which the tooltip adds to its name, "Fog (F)", and `aria-keyshortcuts` holds. */
   keys?: KeyHint | null;
   /**
-   * Its icon stands alone, with no name under it (a mouse's toolbar), so
-   * its name shows as the shared tooltip on hover, keyboard focus and a
-   * long press, as every icon-only control's does (docs/design/design-v1-icons.md
-   * 3.2). A tool named under its icon keeps the native title.
+   * How its name and key show beside it. "shared", a mouse's toolbar: the
+   * shared tooltip on hover, keyboard focus and a long press, as every
+   * icon-only control's does (docs/design/design-v1-icons.md 3.2), which adds
+   * the key to a name under its icon. "native", a phone's or a touch
+   * screen's: the native title. "none": the name under its icon says it all.
    */
-  alone?: boolean;
+  tip?: "shared" | "native" | "none";
   active: boolean;
   onClick(): void;
   floating?: boolean;
@@ -3204,6 +3273,7 @@ function ToolButton(props: {
   );
   const expanded = popup ? undefined : props.expanded;
   const name = withKey(props.label, props.keys ?? null);
+  const tip = props.tip ?? "native";
   const tooltip = useTooltip(name, { describes: addsWords(name, props.label) });
   const chosen = props.active || popup?.open === true;
   const onBoard = toolOnBoard(props.floating === true, chosen);
@@ -3224,22 +3294,16 @@ function ToolButton(props: {
         aria-controls={popup?.open ? popup.anchorProps["aria-controls"] : props.controls}
         aria-label={props.iconOnly ? props.label : undefined}
         aria-keyshortcuts={props.keys?.aria}
-        title={props.alone ? undefined : name}
-        {...(props.alone ? tooltip.anchor({ "aria-describedby": props.describedBy }) : { "aria-describedby": props.describedBy })}
+        title={tip === "native" ? name : undefined}
+        {...(tip === "shared" ? tooltip.anchor({ "aria-describedby": props.describedBy }) : { "aria-describedby": props.describedBy })}
         onClick={onClick}
         onKeyDown={popup?.anchorProps.onKeyDown}
         style={{
-          position: "relative",
-          display: "grid",
-          placeItems: "center",
-          boxSizing: "border-box",
-          minHeight: theme.touch,
+          ...TOOL_BOX,
           borderRadius: theme.radius.md,
           border: `${theme.line.border}px solid ${chosen ? theme.color.accent : props.floating ? theme.color.border : "transparent"}`,
           background: toolGround(chosen, props.floating === true),
           color: chosen ? theme.color.accent : theme.color.text,
-          fontSize: theme.font.small,
-          fontWeight: theme.weight.strong,
           cursor: "pointer",
           pointerEvents: "auto",
           ...sizeStyle(props.size),
@@ -3253,7 +3317,7 @@ function ToolButton(props: {
           </span>
         ) : null}
       </button>
-      {props.alone ? tooltip.tip : null}
+      {tip === "shared" ? tooltip.tip : null}
     </>
   );
 }

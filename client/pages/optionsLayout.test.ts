@@ -275,6 +275,20 @@ describe("the pair only where a row of its own would leave the map too short (PA
     assert.equal(wide(332), "pair", "a stacked row's height would leave 166, and the floating row leaves 159");
   });
 
+  test("a mouse's short sideways window is arranged for icons alone, since a row counted with names would hide the DM's tools behind the pair at 960 x 332", () => {
+    const mouse = (width: number, height: number, named: boolean) => optionsArrangement(at(width, height, 1, 0, DM_ALL, { named })).arrangement;
+    assert.equal(mouse(960, 332, false), "merged");
+    assert.equal(mouse(960, 332, true), "pair");
+    // Where the toolbar floats, the only place a mouse gets names, counting them changes nothing.
+    for (const [width, height] of [[900, 700], [1024, 768], [1440, 900]] as const) {
+      for (const sidePanel of [false, true]) {
+        const input = at(width, height, 1, 0, DM_ALL, { sidePanel });
+        assert.deepEqual(optionsArrangement({ ...input, named: true }), optionsArrangement({ ...input, named: false }), `${width} x ${height}`);
+        assert.equal(optionsArrangement(input).arrangement, "floating");
+      }
+    }
+  });
+
   test("sideways phones at 85% to 130%, with their insets, the side panel hidden and shown", () => {
     // Each phone, then the DM's arrangement, the DM's beside a shown side panel, a player's and a player's beside it. The wide columns are "-" under 900 px.
     type Row = [w: number, h: number, dm: string, dmPanel: string, player: string, playerPanel: string];
