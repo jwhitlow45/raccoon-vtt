@@ -2,6 +2,7 @@ import "../testing/register.ts";
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { KIND_COLORS, LOOKS } from "./look.ts";
+import type { RemoveSign } from "./signs.ts";
 
 const { createElement: h } = await import("react");
 const { renderToStaticMarkup: html } = await import("react-dom/server");
@@ -105,6 +106,13 @@ describe("Remove", () => {
     assert.ok(markup.includes("Revoke?"), "the question's copy");
     assert.equal(heard(markup), "Revoke");
     assert.ok(markup.includes('role="status"'), "the announcement's place is there before it is needed");
+  });
+
+  test("wears the sign of what it takes away", () => {
+    const drawn = (sign?: RemoveSign) => /<svg.*?<\/svg>/.exec(html(h(Remove, { sign, asks: "undo", onRemove: go, children: "End" })))![0];
+    const signs = [undefined, "door", "flag", "dead"] as const;
+    assert.equal(new Set(signs.map(drawn)).size, signs.length);
+    assert.equal(drawn(), drawn("bin"));
   });
 
   test("that asks in a step ends in dots and keeps no question", () => {

@@ -14,6 +14,8 @@ export const SIGNS = {
   door: "leave",
   /** What is under way ends: a fight. */
   flag: "flag",
+  /** A creature is marked dead, as the map crosses out its token. */
+  dead: "dead",
   /** It shows something to players. */
   seen: "shown",
   /** It takes that back. */
@@ -66,9 +68,10 @@ export type OwnIcon = Exclude<IconName, SignName | "viewAs">;
 /**
  * What stands before red words, since red alone is no sign for who can't
  * tell it from white: `bin` for what is deleted, `door` where a person or a
- * device leaves, `flag` for ending what is under way.
+ * device leaves, `flag` for ending what is under way, `dead` for marking a
+ * creature dead. The skull stays the sign of Monsters.
  */
-export type RemoveSign = "bin" | "door" | "flag";
+export type RemoveSign = "bin" | "door" | "flag" | "dead";
 
 /**
  * A control that shows something to players, or takes it back, wears the

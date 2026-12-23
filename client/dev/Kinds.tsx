@@ -487,6 +487,12 @@ const KINDS: readonly Parameters<typeof Kind>[0][] = [
           End the fight
         </Remove>,
       ],
+      [
+        "Marks a creature dead",
+        <Remove onRemove={nothing} sign="dead" asks="undo">
+          Mark dead
+        </Remove>,
+      ],
       ["The longest that asks here", <Remove onRemove={nothing}>Change the password</Remove>],
       ["With a long name", <Remove onRemove={nothing}>Delete Bartholomew Featherstonehaugh</Remove>],
       [
