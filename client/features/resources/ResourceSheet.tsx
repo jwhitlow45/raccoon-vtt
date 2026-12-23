@@ -144,7 +144,7 @@ export function ResourceSheet(props: { character: Character; mode: SheetMode; op
 
   const fresh = rows.filter((r) => r.ticked && !r.have).length;
   const mainLabel =
-    mode.kind === "edit" ? "Save" : mode.kind === "update" ? "Update" : tab === "own" || fresh === 0 ? "Add" : fresh === 1 ? "Add 1 resource" : `Add ${fresh} resources`;
+    mode.kind === "edit" ? "Save" : mode.kind === "update" ? "Update" : tab === "own" || fresh === 0 ? "Add resource" : fresh === 1 ? "Add 1 resource" : `Add ${fresh} resources`;
   const title = mode.kind === "edit" ? `Edit ${editing?.name ?? "a class resource"}` : mode.kind === "update" ? updateTitle(mode.up.classId) : "Add a class resource";
   const change = <T,>(set: (v: T) => void) => (v: T) => {
     set(v);

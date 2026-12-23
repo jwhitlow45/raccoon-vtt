@@ -754,7 +754,7 @@ async function addResource(view: View, extra = "", ready?: () => Promise<void>):
   const name = dialog.getByRole("textbox", { name: "Name" });
   await name.tap();
   const where = `${extra ? `${extra} ` : ""}at ${viewName(view)}`;
-  await overKeyboard(pat, view, { Name: name, Add: dialog.getByRole("button", { name: "Add", exact: true }) }, `Add a class resource ${where}`, async () => {
+  await overKeyboard(pat, view, { Name: name, Add: dialog.getByRole("button", { name: "Add resource", exact: true }) }, `Add a class resource ${where}`, async () => {
     await measure(pat, dialog.locator("section").first(), `Add a class resource over the keyboard ${where}`, view.keyboard);
     await shotWithKeyboard(pat, `kb-dialog-add-${shotTag(view, extra)}`, view.keyboard);
   });

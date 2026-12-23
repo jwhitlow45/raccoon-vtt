@@ -373,7 +373,7 @@ describe("raccoon-vtt: class resources", { timeout: 900_000 }, () => {
     await add.getByRole("textbox", { name: "Name" }).fill("Superiority Dice");
     await add.getByRole("textbox", { name: "Count" }).fill("4");
     await add.getByRole("combobox", { name: "Comes back on" }).selectOption("short");
-    await add.getByRole("button", { name: "Add", exact: true }).tap();
+    await add.getByRole("button", { name: "Add resource", exact: true }).tap();
     await add.waitFor({ state: "detached" });
     await countReads(page, "Superiority Dice", "4 of 4");
     await storedReads(
@@ -817,7 +817,7 @@ describe("raccoon-vtt: class resources", { timeout: 900_000 }, () => {
       await add.getByRole("radio", { name: "Your own" }).check();
       await add.getByRole("textbox", { name: "Name" }).fill("Last Knack");
       await add.getByRole("textbox", { name: "Count" }).fill("1");
-      await add.getByRole("button", { name: "Add", exact: true }).focus();
+      await add.getByRole("button", { name: "Add resource", exact: true }).focus();
       await pat.keyboard.press("Enter");
       await add.waitFor({ state: "detached" });
       await uses.getByText(`A character holds at most ${LIMITS.resourcesPerCharacter} class resources. Remove one to add another.`, { exact: true }).waitFor();
