@@ -20,8 +20,9 @@ import { ApiError } from "../lib/api.ts";
  * A page applies only when it answers the request still waiting, for the
  * same viewer, from the edge the window still has. Anything else, a late
  * answer after an abort, a reply for another room, viewer, scene, preview
- * or blackout state, or one from an edge the live log has since moved, is dropped, so a page
- * never merges into a window it was not read beside.
+ * or blackout state, one from before the server was updated, or one from an
+ * edge the live log has since moved, is dropped, so a page never merges into
+ * a window it was not read beside.
  */
 
 /** The most rows of history the panel holds and draws. */
@@ -36,7 +37,7 @@ export type HistoryPage = { entries: readonly LogEntry[]; nextBefore: string | n
 export type PageAsk = { before?: string; after?: string };
 
 export type HistoryState = {
-  /** Who the window is for: room, member, role, scene, preview and blackout. A new one starts over. */
+  /** Who the window is for, and the server's version: room, member, role, scene, preview, blackout, op version. A new one starts over. */
   readonly key: string;
   /** "live": `rows` sit above the live log, which goes on under them. "history": `rows` are the whole window. */
   readonly mode: "live" | "history";
@@ -76,12 +77,14 @@ export const SAID = {
  * drops a page still on its way. Blackout and resume also reset these
  * projected windows, since pausing changes which HP lines are readable.
  * A DM reads every line whole, so their own window stays across both.
+ * Loaded pages are read again after an update, for every viewer: another
+ * version of the server starts the window over too.
  */
-export function historyKey(viewer: { roomId: string; memberId: string; role: string; sceneId: string | null; previewOf: string | null; blackout: boolean }): string {
+export function historyKey(viewer: { roomId: string; memberId: string; role: string; sceneId: string | null; previewOf: string | null; blackout: boolean; serverVersion?: number | undefined }): string {
   const ownDm = viewer.role === "dm" && viewer.previewOf === null;
   const scene = ownDm ? "" : (viewer.sceneId ?? "");
   const blackout = ownDm ? "" : viewer.blackout ? "paused" : "live";
-  return [viewer.roomId, viewer.memberId, viewer.role, viewer.previewOf ?? "", scene, blackout].join("|");
+  return [viewer.roomId, viewer.memberId, viewer.role, viewer.previewOf ?? "", scene, blackout, viewer.serverVersion ?? ""].join("|");
 }
 
 export function freshHistory(key: string): HistoryState {

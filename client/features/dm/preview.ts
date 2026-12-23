@@ -138,7 +138,7 @@ export function createPreview(source: PreviewSource, memberId: string, options: 
   let snapTimer: ReturnType<typeof setTimeout> | null = null;
 
   // What the player's own room shows, as their socket holds it. The view keeps its identity until the server changes it.
-  const derive = (src: RoomView): Pick<RoomView, "view" | "floorView" | "sceneId" | "projectedSceneId" | "floorFollow" | "floorShift" | "connection" | "online" | "roomId" | "ephemeral"> => ({
+  const derive = (src: RoomView): Pick<RoomView, "view" | "floorView" | "sceneId" | "projectedSceneId" | "floorFollow" | "floorShift" | "connection" | "serverVersion" | "online" | "roomId" | "ephemeral"> => ({
     roomId: src.roomId,
     view: src.view,
     floorView: src.floorView,
@@ -148,6 +148,7 @@ export function createPreview(source: PreviewSource, memberId: string, options: 
     floorFollow: src.floorFollow,
     floorShift: src.floorShift,
     connection: src.connection,
+    serverVersion: src.serverVersion,
     online: src.online,
     ephemeral: src.ephemeral,
   });
@@ -169,7 +170,7 @@ export function createPreview(source: PreviewSource, memberId: string, options: 
   const refresh = () => store.setState(derive(source.getState()));
 
   const unsubscribe = source.subscribe((s, prev) => {
-    if (s.view !== prev.view || s.floorView !== prev.floorView || s.sceneId !== prev.sceneId || s.floorFollow !== prev.floorFollow || s.floorShift !== prev.floorShift || s.connection !== prev.connection || s.online !== prev.online || s.ephemeral !== prev.ephemeral) refresh();
+    if (s.view !== prev.view || s.floorView !== prev.floorView || s.sceneId !== prev.sceneId || s.floorFollow !== prev.floorFollow || s.floorShift !== prev.floorShift || s.connection !== prev.connection || s.serverVersion !== prev.serverVersion || s.online !== prev.online || s.ephemeral !== prev.ephemeral) refresh();
   });
 
   const refuse = () => {

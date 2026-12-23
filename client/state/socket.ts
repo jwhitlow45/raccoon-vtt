@@ -963,7 +963,7 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocket {
     capMs = BACKOFF_CAP_MS;
     sceneInFlight = false;
     setConnection("open");
-    room.applySnapshot(msg);
+    room.applySnapshot(msg, newerBuild ?? undefined);
     if (msg.you.role !== "dm") {
       wantedScene = null;
     } else if (wantedScene !== null && wantedScene !== requestedScene && wantedScene !== msg.you.sceneId) {

@@ -581,18 +581,18 @@ test("a DM's own window and in-flight page survive blackout and resume", async (
   win.dispose();
 });
 
-test("random pause, resume, paging, cancellation and late responses preserve projection identity", async () => {
-  const met = { pause: 0, resume: 0, page: 0, cancel: 0, late: 0, applied: 0 };
+test("random pause, resume, server updates, paging, cancellation and late responses preserve projection identity", async () => {
+  const met = { pause: 0, resume: 0, update: 0, page: 0, cancel: 0, late: 0, applied: 0 };
   for (let seed = 1; seed <= 30; seed++) {
     const random = rng(seed);
-    const viewer = { roomId: "R", memberId: "m", role: seed % 2 ? "player" : "dm", sceneId: "s1", previewOf: seed % 2 ? null : "p1", blackout: false };
+    const viewer = { roomId: "R", memberId: "m", role: seed % 2 ? "player" : "dm", sceneId: "s1", previewOf: seed % 2 ? null : "p1", blackout: false, serverVersion: 1 };
     const calls: { signal: AbortSignal; resolve(page: HistoryPage): void; epoch: number }[] = [];
     let epoch = 0;
     const main = [line("1000:0")];
     const win = new HistoryWindow({ key: historyKey(viewer), fetch: (_ask, signal) => new Promise((resolve) => calls.push({ signal, resolve, epoch })) });
     win.sync(historyKey(viewer), main, main.length);
     for (let step = 0; step < 180; step++) {
-      const action = Math.floor(random() * 5);
+      const action = Math.floor(random() * 6);
       if (action === 0 || action === 1) {
         const blackout = action === 0;
         if (blackout !== viewer.blackout) {
@@ -603,6 +603,13 @@ test("random pause, resume, paging, cancellation and late responses preserve pro
           assert.equal(win.state.rows.length, 0, `seed ${seed}: projection transition clears held rows`);
           assert.ok(calls.every((c) => c.signal.aborted), `seed ${seed}: projection transition cancels every old request`);
         }
+      } else if (action === 5) {
+        viewer.serverVersion++;
+        epoch++;
+        met.update++;
+        win.sync(historyKey(viewer), main, main.length);
+        assert.equal(win.state.rows.length, 0, `seed ${seed}: an update clears held rows`);
+        assert.ok(calls.every((c) => c.signal.aborted), `seed ${seed}: an update cancels every old request`);
       } else if (action === 2) {
         met.page++;
         win.older();

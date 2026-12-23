@@ -62,6 +62,7 @@ export default function LogPanel(_props: PanelProps) {
   const you = useRoomView((s) => s.you);
   const sceneId = useRoomView((s) => s.sceneId);
   const blackout = useRoomView((s) => s.view?.meta.view.blackout ?? false);
+  const serverVersion = useRoomView((s) => s.serverVersion);
   const mainLog = useRoomView((s) => s.view?.log ?? EMPTY_LOG);
   const hpUndoLogIds = useRoomView((s) => s.view?.meta.hpUndoLogIds);
   // An older server supplies no archive retention, so only its live lines
@@ -86,8 +87,8 @@ export default function LogPanel(_props: PanelProps) {
   const dm = you?.role === "dm";
   // In "view as a player" the pages are that player's, as the preview's socket gives the rest (docs/design/design-v1-per-player-vision.md 7.4).
   const viewer = { sceneId: dm && !preview ? sceneId : null, previewOf: preview?.memberId ?? null };
-  // Whose window it is. A page for any other room, viewer, projecting scene or preview never lands in it.
-  const key = historyKey({ roomId, memberId: me, role: you?.role ?? "", sceneId, previewOf: viewer.previewOf, blackout });
+  // Whose window it is. A page for any other room, viewer, projecting scene or preview, or from a server of another version, never lands in it.
+  const key = historyKey({ roomId, memberId: me, role: you?.role ?? "", sceneId, previewOf: viewer.previewOf, blackout, serverVersion });
   const asked = useRef({ roomId, viewer });
   asked.current = { roomId, viewer };
 

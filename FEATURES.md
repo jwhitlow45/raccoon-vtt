@@ -1965,6 +1965,7 @@ The DM asks players for a saving throw or an ability check, and each player roll
   - Past that its newest lines give way, and **Show newer** and **Back to latest** under the list bring them back. A message sent from there goes back to the latest too.
   - A page the server is busy with for a moment is asked for again once before the Log says "Could not load older messages."
   - For players and View as a player, pausing or resuming clears loaded history and drops pages still on their way. The DM's own history stays.
+  - After RaccoonVTT is updated, loaded history is read again from Show older, the DM's too.
 - **Export** in the Log saves it as a Markdown file, one evening or all of it.
   - A gap of more than 4 hours starts a new evening. The newest 25 evenings show first, and **Older sessions** lists 25 more.
   - Everyone can export, and the file holds only what that person's Log shows.

@@ -455,7 +455,8 @@ export type RoomStore = {
   prepareHello(): { clientId: string; resumeFrom: number };
   /** The server's `refusals`, just ahead of the snapshot that settles their ops (applySnapshot). */
   keepRefusals(rejects: readonly Reject[]): void;
-  applySnapshot(msg: Snapshot): void;
+  /** `serverVersion` is the op version the server's `build` said ahead of this snapshot, left out when it said none. */
+  applySnapshot(msg: Snapshot, serverVersion?: number): void;
   applyEv(msg: Ev): void;
   /** `retry` for one op: `busy` or `gap` (design 7.4). Scene retries are the socket's. */
   retryOps(n: number): void;
@@ -1744,7 +1745,7 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
       for (const r of rejects) keptRefusals.set(r.n, r);
     },
 
-    applySnapshot(msg) {
+    applySnapshot(msg, serverVersion) {
       const s = get();
       corrections.snapshot((msg.state as ProjectedState).log);
       // A table display's projection is a player's who owns nothing (docs/design/design-v1-dm-tools.md 3.1), so its rules are a player's.
@@ -1833,6 +1834,7 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
         accessVersion,
         joinRequestsVersion,
         snapshots: (s.snapshots ?? 0) + 1,
+        ...(serverVersion === undefined ? {} : { serverVersion }),
         ...settledAsk,
         ...answered,
       });
