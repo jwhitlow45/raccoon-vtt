@@ -100,7 +100,8 @@ async function checkRow(summary: string, label: string): Promise<void> {
     await take.waitFor();
     assert.equal((await take.textContent())?.trim(), "4 shapes");
     assert.equal(await panel.getByText(/known forms?$/).count(), 0, `${at}: the summary counts no forms`);
-    await panel.getByText(summary, { exact: true }).waitFor();
+    // First steps, above it, says the same of the finished Stat block step.
+    await panel.getByRole("button", { name: "Stat block", exact: true, description: summary }).waitFor();
     assert.equal(await textLines(take), 1, `${at}: 4 shapes stays on one line`);
     assert.equal(await panel.getByRole("heading", { name: "Known forms" }).count(), 0, `${at}: no Known forms section`);
     const group = take.locator("xpath=ancestor::*[@data-panel-group][1]");

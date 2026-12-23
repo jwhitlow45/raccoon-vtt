@@ -444,12 +444,13 @@ describe("raccoon-vtt pc stat blocks", { timeout: 600_000 }, () => {
     await ana.getByRole("button", { name: "All panels" }).click();
     await ana.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Characters/ }).click();
     const sheet = ana.getByRole("region", { name: "Characters", exact: true });
-    // Ana plays Bree alone, so the panel lands on Bree's page, its stat block right under the header.
+    // Ana plays Bree alone, so the panel lands on Bree's page.
     await ana.getByRole("button", { name: "Back to Characters" }).waitFor();
     const fold = sheet.getByRole("button", { name: "Stat block", exact: true });
     const wasOpen = (await fold.getAttribute("aria-expanded")) === "true";
     if (wasOpen) await fold.click();
-    await sheet.getByText("Level 5, PB +3", { exact: true }).waitFor();
+    // First steps, above it, says the same of the finished Stat block step.
+    await sheet.getByRole("button", { name: "Stat block", exact: true, description: "Level 5, PB +3" }).waitFor();
     const blockX = await labelX(sheet, "Stat block");
     assert.ok(Math.abs(blockX - (await labelX(sheet, "Combat"))) <= 1, "the page's Stat block lines up with its Combat");
     assert.ok(Math.abs(blockX - tokenX) <= 1, `the page's Stat block lines up with the token panel's: ${blockX} and ${tokenX}`);
