@@ -21,7 +21,7 @@ export type Control = {
   name: string;
   /** The nearest named group of a choice, else empty. */
   group: string;
-  /** A link's address. */
+  /** A link's address, without its scheme: one page over http and https is one address. */
   url: string | null;
   /** Its `data-rvtt-action`. */
   action: string | null;
@@ -43,17 +43,17 @@ type AxNode = {
   ignored?: boolean;
   role?: { value?: unknown };
   name?: { value?: unknown };
-  properties?: { name: string; value: { value?: unknown } }[];
   backendDOMNodeId?: number;
 };
 
-async function described(cdp: CDPSession, backendNodeId: number): Promise<{ action: string | null; html: string }> {
+async function described(cdp: CDPSession, backendNodeId: number): Promise<{ action: string | null; url: string | null; html: string }> {
   const { node } = await cdp.send("DOM.describeNode", { backendNodeId });
   const attrs = node.attributes ?? [];
   const pairs: [string, string][] = [];
   for (let i = 0; i < attrs.length; i += 2) pairs.push([attrs[i]!, attrs[i + 1] ?? ""]);
   const html = `<${node.localName}${pairs.map(([k, v]) => ` ${k}="${v}"`).join("")}>`;
-  return { action: pairs.find(([k]) => k === "data-rvtt-action")?.[1] ?? null, html: html.slice(0, 200) };
+  const attr = (name: string) => pairs.find(([k]) => k === name)?.[1] ?? null;
+  return { action: attr("data-rvtt-action"), url: attr("href"), html: html.slice(0, 200) };
 }
 
 export async function controls(page: Page): Promise<Control[]> {
@@ -75,10 +75,9 @@ export async function controls(page: Page): Promise<Control[]> {
       const role = word(node.role);
       const name = word(node.name);
       if (node.ignored || !ROLES.has(role) || name === "") continue;
-      const url = node.properties?.find((p) => p.name === "url")?.value.value;
       // A node gone since the tree was read has nothing to say about itself.
       const dom = node.backendDOMNodeId === undefined ? null : await described(cdp, node.backendDOMNodeId).catch(() => null);
-      out.push({ role, name, group: CHOICES.has(role) ? groupOf(node) : "", url: role === "link" && typeof url === "string" ? url : null, action: dom?.action ?? null, html: dom?.html ?? "" });
+      out.push({ role, name, group: CHOICES.has(role) ? groupOf(node) : "", url: role === "link" ? (dom?.url?.replace(/^https?:/, "") ?? null) : null, action: dom?.action ?? null, html: dom?.html ?? "" });
     }
     return out;
   } finally {
