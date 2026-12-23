@@ -6206,16 +6206,6 @@ export function dependents(state: RoomState, touched: EntityKey[], other?: RoomS
     const named = tokenIds.has(ask.caster) || (ask.targets?.some((id) => tokenIds.has(id)) ?? false) || (ask.area !== undefined && templateIds.has(ask.area));
     if (named) add(keys.cast(ask.id));
   }
-  if (state.encounter) {
-    const hit = state.encounter.entries.some(
-      (e) => (e.tokenId !== undefined && tokenIds.has(e.tokenId)) || (e.characterId !== undefined && characterIds.has(e.characterId)),
-    );
-    if (hit) {
-      add(keys.encounter);
-      encounterTouched = true;
-    }
-  }
-  countDependents(state, touched, tokenIds, characterIds, tokens, add);
   // A character an HP line's source names reaches a player through any of its tokens in their sight (sourceInSight).
   const playing = new Set<string>();
   // A line that names a character alone reaches whoever owns a token of it where it is not everyone's (creatureReach), so
@@ -6228,6 +6218,18 @@ export function dependents(state: RoomState, touched: EntityKey[], other?: RoomS
     const character = ownEntry(state.characters, token.actor.ref);
     if (character && token.ownerIds?.length > 0 && (character.linesFrom !== undefined || !partysCharacter(state, character))) lent.add(character.id);
   }
+  // A row of the fight by a character's page, and an effect that counts its turns, reach a player while they hold the character, through a token of it too (entryShown, shownAnchor).
+  const played = new Set([...characterIds, ...playing]);
+  if (state.encounter) {
+    const hit = state.encounter.entries.some(
+      (e) => (e.tokenId !== undefined && tokenIds.has(e.tokenId)) || (e.characterId !== undefined && played.has(e.characterId)),
+    );
+    if (hit) {
+      add(keys.encounter);
+      encounterTouched = true;
+    }
+  }
+  countDependents(state, touched, tokenIds, played, tokens, add);
   const named = (characterId: string | undefined) => characterId !== undefined && (characterIds.has(characterId) || lent.has(characterId));
   for (const entry of state.log) {
     const data = entry.data;

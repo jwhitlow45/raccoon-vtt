@@ -214,6 +214,28 @@ describe("what is sent again follows whose turn it is and who may know it", () =
     }
   });
 
+  test("by name: the last token through which a player plays the character an effect counts comes, goes and is taken back", () => {
+    for (const anchor of [{ characterId: "korvath" }, { entryId: "r-page" }] as const) {
+      const state = table({ effects: { morgan: [counted(anchor)] }, tokens: { harbor: { ownerIds: ["p1"] } } });
+      state.encounter!.entries.push({ ...state.encounter!.entries[0]!, id: "r-page", tokenId: undefined, characterId: "korvath" } as never);
+      const anchorOf = (view: ProjectedState) => view.characters.morgan!.actor.effects[0]!.duration!.anchor;
+      const conns = start(state);
+      assert.deepEqual(anchorOf(conns[0]!.view), anchor, "p1 plays it");
+      const runs: Op[] = [
+        { t: "token.delete", tokenId: "harbor" },
+        { t: "token.create", token: { ...state.tokens.harbor!, id: "again" } as never },
+        { t: "token.update", tokenId: "again", patch: { ownerIds: [] } },
+      ];
+      let now = state;
+      for (const [i, op] of runs.entries()) {
+        const next = step(now, op, i + 2, conns, `${JSON.stringify(anchor)}, ${op.t}`);
+        assert.notEqual(next, now, `${op.t} was refused`);
+        now = next;
+        assert.deepEqual(anchorOf(conns[0]!.view), i === 1 ? anchor : NOBODY, op.t);
+      }
+    }
+  });
+
   test("over random work on names, views, rows, marks and effects", () => {
     let applied = 0;
     let neutral = 0;
