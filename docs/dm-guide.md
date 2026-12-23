@@ -1183,7 +1183,7 @@ The **Encounters** panel (DM only) lets you prepare fights ahead of time: which 
 3. Read the **XP budget**. It shows the **Low**, **Moderate** and **High** budgets for your party, outlines the one your encounter falls into, and sums it up: "This encounter: 1,250 XP · Moderate, 250 XP left". The party is the room's characters at their levels. To budget for a different group, such as a party with a guest, press **Edit the party** and set rows of "Characters" at "Their level".
 4. Press **Save encounter**. When you change it later, the button reads **Save changes**.
 
-If you leave the editor with changes you haven't saved, it asks "Discard changes?" first.
+You don't have to finish an encounter in one go. If you switch to another panel, say to set a level on a character's card, or close the sheet on your phone, **Encounters** shows the editor as you left it when you come back. The back button is how you leave the editor, and it asks "Discard changes?" first when you have changes you haven't saved. **Leave room** asks too, but reloading the page loses those changes, so save before you do.
 
 If you run the game with another DM, you can both have the same encounter open. What they save shows up in your editor, except in a part you are changing yourself. When you have both changed the monsters, your list stays and a message names what they saved that yours doesn't have, such as "Ogre ×1". Add those monsters to your list before you press **Save changes** if you want to keep them, because your list replaces theirs.
 

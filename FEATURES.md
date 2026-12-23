@@ -1514,7 +1514,9 @@ A scene can have weather over its map: rain, snow, fog, falling leaves, ash or s
   - After that save, or when a save elsewhere or Undo setup takes monsters out of the list on screen, it names them: "This encounter has changed. No longer in it: Ogre ×1."
   - An encounter deleted while its editor is open stays in the editor, and saving makes it again.
   - A screen reader hears each of these messages as it appears.
-- With unsaved changes, the editor's back button asks "Discard changes?" first, and a second tap leaves.
+- The editor stays open until the DM presses its back button. Another panel's tab, or closing the sheet on a phone, keeps the encounter as it was left, saved or not, with Placement's checkboxes.
+  - With unsaved changes, the back button asks "Discard changes?" first, and a second tap leaves.
+  - Leave room asks first too: "Your encounter has changes you haven't saved. Leave anyway? You lose the changes." Reloading the page also loses them.
 
 ### Companions
 
