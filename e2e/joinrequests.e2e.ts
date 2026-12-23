@@ -7,6 +7,7 @@ import pg from "pg";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page, type Route } from "playwright-core";
 import { ConsoleWatch, openSideTab, sideTabName, Shots, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
+import { pressSettled } from "./helpers/pressAgain.ts";
 
 /**
  * Join requests the DM approves (docs/design/design-v1-join-requests.md 10,
@@ -759,6 +760,8 @@ describe("raccoon-vtt join requests", { timeout: 600_000 }, () => {
     dmConsole.allow = [];
     await iris.page.getByRole("button", { name: "Cancel" }).click();
     await row.waitFor({ state: "detached" });
+    // The rows after it moved up, so the next step's press waits.
+    await pressSettled();
     await iris.context.close();
   });
 
@@ -799,6 +802,8 @@ describe("raccoon-vtt join requests", { timeout: 600_000 }, () => {
     }
     await juno.page.getByRole("button", { name: "Cancel" }).click();
     await row.waitFor({ state: "detached" });
+    // The rows after it moved up, so the next step's press waits.
+    await pressSettled();
     await juno.context.close();
   });
 
