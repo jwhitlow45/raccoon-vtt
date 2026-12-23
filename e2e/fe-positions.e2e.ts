@@ -23,6 +23,9 @@ import { ConsoleWatch, OpSocket, Shots, SocketWatch, openSideTab, sleep, startSe
  *   Thorn, and ArrowUp moves focus, never the token. Down past the window
  *   scrolls to a line out of it that is still drawn, with its place and level.
  *   Left goes to the group, Right opens and goes in, Enter folds and opens.
+ *   A focused row that another device deletes hands focus to the row now at
+ *   its place, and to the search once none is left, so the next arrow still
+ *   moves no token.
  * - fp-3: a hex scene, 30 by 20 on hex rows: the frame sentence says 30
  *   columns and 22 rows of hexes, and a creature on hex D5 reads "Monster, D5".
  * - fp-4: no page logged an error.
@@ -235,6 +238,32 @@ describe("Where things are, in words", { concurrency: false }, () => {
     await pressInTree(dm, "Space");
     assert.equal(await dm.locator('[data-tree-key="h:tokens"]').getAttribute("aria-expanded"), "true", "Space opens it");
     assert.equal(await focusedKey(dm), "h:tokens", "focus stays on the group");
+
+    // Another device deletes the focused row while Thorn is still selected.
+    await pressInTree(dm, "ArrowDown", 5);
+    const keys = await items(dm).evaluateAll((els) => els.map((e) => e.getAttribute("data-tree-key") ?? ""));
+    const gone = (await focusedKey(dm)) ?? "";
+    const heir = keys[keys.indexOf(gone) + 1];
+    assert.match(gone, /^r:token:/);
+    await ops.send({ t: "token.delete", tokenId: gone.replace("r:token:", "") });
+    await waitFor("the row gone", async () => ((await tree(dm).locator(`[data-tree-key="${gone}"]`).count()) === 0 ? true : null));
+    await waitFor("focus on the row now at its place", async () => ((await focusedKey(dm)) === heir ? true : null));
+    await pressInTree(dm, "ArrowDown");
+    assert.equal(await focusedKey(dm), keys[keys.indexOf(gone) + 2], "Down goes on along the tree");
+    // The last row of a search: none is left to take focus, so the search field does.
+    await dm.getByLabel("Search the scene").fill("Rat 41");
+    const only = items(dm).filter({ hasText: "Rat 41" });
+    await only.waitFor();
+    const rat = (await only.getAttribute("data-tree-key")) ?? "";
+    await waitFor("the search's one row", async () => ((await items(dm).count()) === 2 ? true : null));
+    await only.focus();
+    await ops.send({ t: "token.delete", tokenId: rat.replace("r:token:", "") });
+    await waitFor("focus in the search", async () => (await dm.getByLabel("Search the scene").evaluate((el) => el === (globalThis as unknown as { document: { activeElement: unknown } }).document.activeElement)) || null);
+    await pressInTree(dm, "ArrowDown");
+    await sleep(600);
+    assert.deepEqual({ x: dmSocket.state!.tokens[run.tThorn]!.x, y: dmSocket.state!.tokens[run.tThorn]!.y }, before, "an arrow after its row went moved the token");
+    await dm.getByRole("dialog", { name: "Thorn actions" }).waitFor();
+    await dm.getByLabel("Search the scene").fill("");
   });
 
   test("fp-3. a hex scene's frame sentence counts its columns and rows, and a creature reads its hex", async () => {

@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type RefObject } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FocusEvent, type KeyboardEvent, type RefObject } from "react";
 import { viewMapsOf } from "#shared/keys.ts";
 import type { RoomState } from "#shared/model.ts";
 import { gridOfScene } from "#shared/project.ts";
@@ -183,7 +183,7 @@ function Outliner(props: { sceneId: string; role: "dm" | "player"; close(): void
       ) : items.length === 0 ? (
         <Empty>Nothing matches “{query.trim()}”.</Empty>
       ) : (
-        <WindowedList items={items} onPick={pick} onToggle={toggle} label={dm ? "Everything on the scene" : "Creatures and objects on the scene"} {...(frame ? { description: frame } : {})} />
+        <WindowedList items={items} onPick={pick} onToggle={toggle} label={dm ? "Everything on the scene" : "Creatures and objects on the scene"} {...(frame ? { description: frame } : {})} onEmptied={() => searchRef.current?.focus()} />
       )}
     </div>
   );
@@ -299,14 +299,33 @@ export function drawnLines(window: { start: number; end: number }, stop: number,
 }
 
 /**
+ * Where focus goes once the line that held it left the list: the line now
+ * at its place, else the last one, as an index, or -1 for an empty list.
+ * Its place counts only the lines before it that are still listed, so a
+ * group that went with it does not push focus further down.
+ */
+export function heirOf(before: readonly ListItem[], gone: string, items: readonly ListItem[]): number {
+  const kept = new Set(items.map(itemKey));
+  const at = before.findIndex((i) => itemKey(i) === gone);
+  const place = before.slice(0, Math.max(0, at)).filter((i) => kept.has(itemKey(i))).length;
+  return Math.min(place, items.length - 1);
+}
+
+/**
  * The windowed lines as a tree: a group's header, which folds its group,
  * and rows, which show their item on the map. Each line is a `treeitem`
  * with its level, place and group size, since the lines out of the window
  * are not in the page. One line is a Tab stop, the one last focused, else
  * the first. The arrow, Home and End keys move focus along the lines and
  * keep the focused line drawn, scrolled out of the window and back.
+ *
+ * Another device can take the focused line away: a creature steps into fog
+ * or is deleted. Focus would fall to the page, where the next arrow is the
+ * map's key and moves the selected token, so it goes to another line
+ * (heirOf), or `onEmptied` finds it a place when none is left
+ * (D-261222-748).
  */
-export function WindowedList(props: { items: ListItem[]; onPick(row: OutlineRow): void; onToggle(group: OutlineGroup): void; label?: string; description?: string }) {
+export function WindowedList(props: { items: ListItem[]; onPick(row: OutlineRow): void; onToggle(group: OutlineGroup): void; label?: string; description?: string; onEmptied?(): void }) {
   const listRef = useRef<HTMLDivElement>(null);
   const { start, end } = useWindow(listRef, props.items.length);
   const descriptionId = useId();
@@ -324,6 +343,37 @@ export function WindowedList(props: { items: ListItem[]; onPick(row: OutlineRow)
     const el = [...(listRef.current?.children ?? [])].find((c) => (c as HTMLElement).dataset.treeKey === key) as HTMLElement | undefined;
     el?.focus();
   });
+
+  /** The line that has focus and the list as it was then, kept while the window itself is in the background. */
+  const held = useRef<{ key: string; items: ListItem[] } | null>(null);
+  const lost = () => document.activeElement === null || document.activeElement === document.body;
+  useLayoutEffect(() => {
+    const now = held.current;
+    if (now === null || props.items === now.items) return;
+    if (props.items.some((i) => itemKey(i) === now.key)) {
+      now.items = props.items;
+      return;
+    }
+    held.current = null;
+    const next = props.items[heirOf(now.items, now.key, props.items)];
+    if (!next || !lost()) return;
+    // Drawn as the Tab stop by the render this asks for, and focused after it, by the effect above.
+    moveTo.current = itemKey(next);
+    setFocusKey(itemKey(next));
+  });
+  const emptied = useRef(props.onEmptied);
+  emptied.current = props.onEmptied;
+  useLayoutEffect(
+    () => () => {
+      if (held.current === null) return;
+      held.current = null;
+      // After the commit, once the list is off the page.
+      queueMicrotask(() => {
+        if (lost()) emptied.current?.();
+      });
+    },
+    [],
+  );
 
   const press = (item: ListItem) => (item.kind === "header" ? props.onToggle(item.group) : props.onPick(item.row));
   const keyDown = (e: KeyboardEvent<HTMLElement>, at: number) => {
@@ -370,7 +420,13 @@ export function WindowedList(props: { items: ListItem[]; onPick(row: OutlineRow)
             "aria-posinset": place.pos,
             "aria-setsize": place.size,
             tabIndex: i === stop ? 0 : -1,
-            onFocus: () => setFocusKey(key),
+            onFocus: () => {
+              held.current = { key, items: props.items };
+              setFocusKey(key);
+            },
+            onBlur: (e: FocusEvent<HTMLElement>) => {
+              if (document.activeElement !== e.currentTarget) held.current = null;
+            },
             onKeyDown: (e: KeyboardEvent<HTMLElement>) => keyDown(e, i),
             onClick: () => press(item),
           };

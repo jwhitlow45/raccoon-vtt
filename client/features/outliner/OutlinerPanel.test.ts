@@ -14,7 +14,7 @@ import type { ListItem, OutlineRow } from "./rows.ts";
 
 const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
-const { WindowedList, drawnLines, treePlaces, treeTarget } = await import("./OutlinerPanel.tsx");
+const { WindowedList, drawnLines, heirOf, treePlaces, treeTarget } = await import("./OutlinerPanel.tsx");
 
 function row(id: string, name: string): OutlineRow {
   return { key: `token:${id}`, group: "tokens", kind: "token", id, name, detail: "Monster, D5", mark: null, rect: { x: 0, y: 0, width: 1, height: 1 }, search: name.toLowerCase() };
@@ -94,6 +94,22 @@ describe("the tree's keys", () => {
     assert.equal(go(1, "a"), null);
     assert.equal(go(1, "PageDown"), null);
     assert.equal(treeTarget([], 0, "ArrowDown"), null);
+  });
+});
+
+describe("the focused line leaves the list", () => {
+  const without = (...ids: string[]) => ITEMS.filter((i) => !ids.includes(i.kind === "header" ? `h:${i.group}` : i.row.id));
+
+  test("focus goes to the line now at its place, else the last one", () => {
+    assert.equal(heirOf(ITEMS, "r:token:g1", without("g1")), 1, "Goblin Boss, now where the goblin was");
+    assert.equal(heirOf(ITEMS, "r:token:g2", without("g2")), 2, "the next group's line");
+    assert.equal(heirOf(ITEMS, "r:token:d1", without("d1")), 3, "the last line");
+    assert.equal(heirOf(ITEMS, "r:token:g1", []), -1);
+  });
+
+  test("lines above that went in the same moment do not push it down", () => {
+    assert.equal(heirOf(ITEMS, "r:token:g2", without("h:tokens", "g1", "g2")), 0);
+    assert.equal(heirOf(ITEMS, "r:token:d1", [header("tokens", 1), line("g2", "Goblin Boss"), line("g3", "Orc")]), 2);
   });
 });
 
