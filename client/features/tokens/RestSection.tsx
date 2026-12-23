@@ -5,6 +5,7 @@ import { REST_IN_FIGHT } from "#shared/permissions.ts";
 import { hasSlots } from "#shared/rules/spellSlots.ts";
 import type { ActorTarget } from "#shared/protocol.ts";
 import { Button } from "../../components/Button.tsx";
+import { Held } from "../../components/Held.tsx";
 import { useDelayed } from "../../components/Loading.tsx";
 import { Segmented } from "../../components/Segmented.tsx";
 import { useUnsavedInput } from "../../lib/sheetSwipe.ts";
@@ -94,7 +95,10 @@ function RestCardBox(props: { kind: RestKind; children: ReactNode }) {
  *
  * Finish waits for the server's answer (restCard.ts). Taken, the card
  * closes and a toast says the result, also when the card is gone by then.
- * Refused, the card stays with the server's words under its buttons.
+ * Refused, the card stays with the server's words under its buttons. Until
+ * then the card's fields and dice are off and keep what they hold: the
+ * rest is sent, so an HP changed or a die rolled now would miss it, and be
+ * gone with the card.
  *
  * A character's class resources come back with the rest, so a chosen rest
  * names those it restores (docs/design/design-v1-combat-controls.md 7.2).
@@ -131,6 +135,8 @@ export function RestSection(props: {
   const [card, setCard] = useState(NO_REST);
   const [control] = useState(() => new RestController({ read: () => store.getState(), dispatch: (op, opts) => actions.dispatch(op, opts), notify: (text, tone) => ui.notify(text, tone) }, setCard));
   const [heal, setHeal] = useState<number | null>(null);
+  // The HP typed and not yet committed: a press on Finish can leave focus in the field, which commits on blur (ui.tsx onPending).
+  const typed = useRef<number | null | undefined>(undefined);
   const canRest = mayRest(props.actor);
   const blocked = useRoomView(fightStopsRest);
   const closed = !canRest || blocked;
@@ -188,15 +194,19 @@ export function RestSection(props: {
             <>
               <Note>Spend Hit Point Dice one at a time. Each one heals at once.</Note>
               {back ? <Note tone="info">{back}</Note> : null}
-              <HitDiceRows character={character} actor={props.actor} />
+              <Held held={waiting}>
+                <HitDiceRows character={character} actor={props.actor} />
+              </Held>
             </>
           ) : kind === "short" ? (
             <>
               <Note>{`Roll each Hit Point Die you spend and add your Constitution modifier, at least 1 HP a die. Keep count of the dice on your sheet${character ? ", or add your classes in Uses to count and roll them here." : "."}`}</Note>
               {back ? <Note tone="info">{back}</Note> : null}
-              <FieldRow label="HP regained">
-                <NumberField label="HP regained from Hit Point Dice" value={heal ?? undefined} min={0} max={MAX_HP_AMOUNT} nullable placeholder="0" onCommit={setHeal} />
-              </FieldRow>
+              <Held held={waiting}>
+                <FieldRow label="HP regained">
+                  <NumberField label="HP regained from Hit Point Dice" value={heal ?? undefined} min={0} max={MAX_HP_AMOUNT} nullable placeholder="0" onCommit={setHeal} onPending={(hp) => (typed.current = hp)} />
+                </FieldRow>
+              </Held>
             </>
           ) : (
             <>
@@ -211,7 +221,7 @@ export function RestSection(props: {
           )}
           <div>
             <div style={{ display: "flex", gap: theme.space(2) }}>
-              <Button size="sm" variant="primary" busy={spin} aria-busy={waiting || undefined} onClick={() => control.finish(props.target, dice ? null : heal)} style={{ flex: 1, whiteSpace: "nowrap" }}>
+              <Button size="sm" variant="primary" busy={spin} aria-busy={waiting || undefined} onClick={() => control.finish(props.target, dice ? null : typed.current === undefined ? heal : typed.current)} style={{ flex: 1, whiteSpace: "nowrap" }}>
                 {kind === "short" ? "Finish the Short Rest" : "Finish the Long Rest"}
               </Button>
               <SmallButton disabled={waiting} onClick={() => control.cancel()}>

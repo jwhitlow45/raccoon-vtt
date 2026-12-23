@@ -6,7 +6,8 @@ import type { RoomState, Viewer } from "#shared/model.ts";
 import { REST_IN_FIGHT } from "#shared/permissions.ts";
 import { projectState } from "#shared/project.ts";
 import { DM, P1, actor, character, entry, room, token } from "#shared/testutil.ts";
-import type { RoomView } from "../../state/types.ts";
+import type { Op } from "#shared/protocol.ts";
+import type { RoomActions, RoomView } from "../../state/types.ts";
 
 const { createElement, isValidElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
@@ -29,25 +30,36 @@ describe("the Rest section's drawing", () => {
   const DM_LINE = "A fight is running, so players cannot rest until it ends. You can still rest any creature.";
 
   type Props = Parameters<typeof RestSection>[0];
-  /** Morgan's section as `who` reads it, with a rest chosen first where `choose` names one. */
-  function draw(state: RoomState, who: Viewer, choose?: "short" | "long") {
+  type Tree = Record<string, unknown>;
+  /** The props of the first element under `node` that `test` takes. */
+  const find = (node: unknown, test: (props: Tree) => boolean): Tree | null => {
+    if (Array.isArray(node)) return node.reduce<Tree | null>((found, child) => found ?? find(child, test), null);
+    if (!isValidElement(node)) return null;
+    const props = node.props as Tree;
+    return test(props) ? props : find(props.children, test);
+  };
+  const chooses = (kind: "short" | "long") => (tree: unknown) => (find(tree, (p) => p.label === "Rest")!.onChange as (kind: string) => void)(kind);
+  const typesHp = (how: "onPending" | "onCommit", hp: number) => (tree: unknown) => (find(tree, (p) => p.label === "HP regained from Hit Point Dice")![how] as (hp: number) => void)(hp);
+  const finishes = (tree: unknown) => (find(tree, (p) => /^Finish the /.test(String(p.children)))!.onClick as () => void)();
+
+  /** Morgan's section as `who` reads it, after `presses`, one a drawing. */
+  function draw(state: RoomState, who: Viewer, presses: readonly ((tree: unknown) => void)[] = [], dispatch: (op: Op, opts: Parameters<RoomActions["dispatch"]>[1]) => number | null = () => null, playing = false) {
     const view = projectState(state, who, { sceneId: "s1" });
     const store = createStore(() => ({ roomId: "room", view, confirmed: view, floorView: view, you: who, sceneId: "s1", pending: [], local: { selectedIds: [], multi: false } }) as unknown as RoomView);
-    const props: Props = { actor: view.characters.c1!.actor as Props["actor"], target: { characterId: "c1" } };
-    let pressed = choose === undefined;
-    // A press inside the first render, which a render to markup draws again before it writes.
+    const props: Props = { actor: view.characters.c1!.actor as Props["actor"], target: { characterId: "c1" }, ...(playing ? { character: view.characters.c1 as Props["character"] } : {}) };
+    let pressed = 0;
+    // A press inside the render, which a render to markup draws again before it writes.
     const Section = () => {
       const tree = RestSection(props);
-      if (!pressed) {
-        pressed = true;
-        const group = (isValidElement(tree) ? [(tree.props as { children: unknown }).children].flat() : []).find((c) => isValidElement(c) && (c.props as { label?: string }).label === "Rest");
-        (group as unknown as { props: { onChange(kind: string): void } }).props.onChange(choose!);
-      }
+      const press = presses[pressed++];
+      press?.(tree);
       return tree;
     };
-    const html = renderToStaticMarkup(createElement(RoomProvider, { store: store as never, actions: {} as never, ui: {} as never, children: createElement(RoomScopeProvider, { scope: new RoomScope(), children: createElement(Section) }) })).replaceAll("&#x27;", "'");
+    const html = renderToStaticMarkup(createElement(RoomProvider, { store: store as never, actions: { dispatch } as never, ui: { notify() {} } as never, children: createElement(RoomScopeProvider, { scope: new RoomScope(), children: createElement(Section) }) })).replaceAll("&#x27;", "'");
+    /** The controls that take a press or a key, by name. */
+    const on = [...html.matchAll(/<(?:input|button)\b[^>]*>(?:[^<]*)/g)].filter((m) => !/\sdisabled=""|\saria-disabled="true"/.test(m[0])).map((m) => /aria-label="([^"]*)"/.exec(m[0])?.[1] ?? m[0].replace(/<[^>]*>/, ""));
     const radios = [...html.matchAll(/<input type="radio"[^>]*>/g)].map((m) => m[0]);
-    return { html, off: radios.map((r) => /\sdisabled=""/.test(r)), described: /role="radiogroup"[^>]*aria-describedby="([^"]*)"/.exec(html)?.[1] };
+    return { html, on, off: radios.map((r) => /\sdisabled=""/.test(r)), described: /role="radiogroup"[^>]*aria-describedby="([^"]*)"/.exec(html)?.[1] };
   }
 
   test("a player in a fight reads why over a choice that is off, and the line describes the choice and can take focus", () => {
@@ -69,7 +81,7 @@ describe("the Rest section's drawing", () => {
     const dark = table({ encounter: fight() });
     dark.meta.view.blackout = true;
     for (const state of [table(), dark]) {
-      const { html, off, described } = draw(state, P1, "short");
+      const { html, off, described } = draw(state, P1, [chooses("short")]);
       assert.deepEqual(off, [false, false]);
       assert.equal(described, undefined);
       assert.ok(!html.includes(WAITS) && !html.includes(DM_LINE));
@@ -82,18 +94,77 @@ describe("the Rest section's drawing", () => {
     const before = draw(state, DM);
     assert.deepEqual(before.off, [false, false]);
     assert.ok(!before.html.includes(DM_LINE));
-    const chosen = draw(state, DM, "long");
+    const chosen = draw(state, DM, [chooses("long")]);
     assert.ok(chosen.html.includes(DM_LINE));
     assert.match(chosen.html, /Finish the Long Rest/);
-    assert.ok(!draw(table(), DM, "long").html.includes(DM_LINE), "no line without a fight");
+    assert.ok(!draw(table(), DM, [chooses("long")]).html.includes(DM_LINE), "no line without a fight");
   });
 
   test("at 0 HP the choice is off for the DM too, with its own line", () => {
     const state = table();
     state.characters.c1!.actor = { ...state.characters.c1!.actor, hp: { cur: 0, max: 24, temp: 0 }, life: "stable" };
-    const { html, off } = draw(state, DM, "short");
+    const { html, off } = draw(state, DM, [chooses("short")]);
     assert.deepEqual(off, [true, true]);
     assert.match(html, /A rest needs at least 1 Hit Point\./);
     assert.doesNotMatch(html, /Finish the/);
+  });
+
+  const HP = "HP regained from Hit Point Dice";
+  const FINISH = "Finish the Short Rest";
+  /** Morgan as a Wizard 3 with a die spent, whose card has its dice. */
+  const wizard = (): RoomState => {
+    const state = table();
+    Object.assign(state.characters.c1!, { level: 3, classes: [{ id: "wizard", level: 3 }], spent: { dice: { d6: 1 } } });
+    return state;
+  };
+  const DICE = ["Constitution modifier", "Roll a d6 Hit Point Die plus 0, 2 of 3 left", "Type a roll for a d6 Hit Point Die", "Restore a d6 Hit Point Die"];
+
+  test("while Finish waits, everything else in the card is off, and the typed HP that was sent still reads", () => {
+    const ops: Op[] = [];
+    const typed = [chooses("short"), typesHp("onCommit", 3)];
+    const send = (op: Op) => ops.push(op);
+    assert.deepEqual(draw(table(), P1, typed, send).on, ["Short Rest", "Long Rest", HP, FINISH, "Cancel"]);
+    const waits = draw(table(), P1, [...typed, finishes], send);
+    assert.deepEqual(ops, [{ t: "actor.rest", target: { characterId: "c1" }, kind: "short", heal: 3 }]);
+    assert.deepEqual(waits.on, [FINISH], "the button that waits keeps its focus, and nothing else takes one");
+    assert.match(waits.html, /<button[^>]*aria-busy="true"[^>]*>(?:<[^>]*>)*Finish the Short Rest/);
+    const field = new RegExp(`<input[^>]*aria-label="${HP}"[^>]*>`).exec(waits.html)![0];
+    assert.match(field, /\svalue="3"/);
+    assert.match(field, /\sdisabled=""/, "off for keys and screen readers, not only in its look");
+  });
+
+  test("so are the dice: Constitution, Roll, Type a roll and Restore", () => {
+    const before = draw(wizard(), P1, [chooses("short")], () => 1, true);
+    assert.deepEqual(before.on.slice(2), [...DICE, FINISH, "Cancel"]);
+    const waits = draw(wizard(), P1, [chooses("short"), finishes], () => 1, true);
+    assert.deepEqual(waits.on, [FINISH]);
+    for (const name of DICE) assert.ok(waits.html.includes(`aria-label="${name}"`), `${name} is still drawn`);
+  });
+
+  test("they come back with a press that sent nothing, and with a refusal, whose words stand under the buttons", () => {
+    const typed = [chooses("short"), typesHp("onCommit", 3), finishes];
+    const all = ["Short Rest", "Long Rest", HP, FINISH, "Cancel"];
+    assert.deepEqual(draw(table(), P1, typed, () => null).on, all);
+    const refused = draw(table(), P1, typed, (_op, opts) => {
+      opts!.onAnswer!("refused", { code: "quota", message: "the room is full", text: "Not saved. The room is full." });
+      return 1;
+    });
+    assert.deepEqual(refused.on, all);
+    assert.match(refused.html, /\svalue="3"/, "the typed HP is kept for another try");
+    assert.match(refused.html.slice(refused.html.indexOf(">Cancel<")), /<div role="status">.*The room is full\./);
+  });
+
+  test("Finish sends the HP in the field, also one typed and not yet committed", () => {
+    const sent = (...presses: ((tree: unknown) => void)[]) => {
+      const ops: Op[] = [];
+      draw(table(), P1, [chooses("short"), ...presses], (op) => ops.push(op));
+      assert.equal(ops.length, 1);
+      return (ops[0] as { heal?: number }).heal;
+    };
+    assert.equal(sent(finishes), undefined);
+    assert.equal(sent(typesHp("onCommit", 3), finishes), 3);
+    // In one press, as where a tap on Finish leaves focus in the field.
+    const together = (hp: number) => (tree: unknown) => (typesHp("onPending", hp)(tree), finishes(tree));
+    assert.equal(sent(typesHp("onCommit", 3), together(7)), 7);
   });
 });
