@@ -76,7 +76,7 @@ export function Remove(props: Omit<OwnProps, "onClick" | "ref"> & Busy & { child
         }
         // iOS Safari gives a tapped button no focus, and the question goes as the focus leaves.
         e.currentTarget.focus({ preventScroll: true });
-        if (asking.tap("it", e.timeStamp) === "remove") onRemove();
+        if (asking.tap("it", e.timeStamp, e.detail === 0 ? "key" : "pointer") === "remove") onRemove();
       }}
       says={again ? (armed ? asked(name) : "") : undefined}
     />

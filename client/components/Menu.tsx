@@ -280,7 +280,7 @@ export function Menu(props: {
       // The question goes as the focus leaves its line, and iOS Safari may not have put it there. Focus first: what another line has asked goes with it.
       const node = nodes.current.get(id);
       if (node) focusInView(node);
-      if (asking.tap(id, pressedAt) !== "remove") return;
+      if (asking.tap(id, pressedAt, by) !== "remove") return;
     }
     const result = flushSync(() => props.onPick(id, by));
     if (result !== "stay") handle.close("pick");

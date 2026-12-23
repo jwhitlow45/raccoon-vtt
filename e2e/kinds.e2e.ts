@@ -505,6 +505,66 @@ describe("the controls by kind, on the kit page", { timeout: 240_000 }, () => {
     assert.equal(await gone(), "2", "and so do two presses of Enter");
   });
 
+  test("5a. a question put by a key stands as long as the button keeps the focus, one put by a tap 10 seconds, on a button and on a menu's line", async () => {
+    // A page of its own, whose clock the test moves.
+    const [usual, ticks] = [page, await page.context().newPage()];
+    try {
+      await ticks.clock.install();
+      await open(390, 1, "", ticks);
+      const remove = figure("Remove", "Live").getByRole("button");
+      const dots = figure("Open", "Dots over a menu").getByRole("button", { name: "More of the Goblin ambush" });
+      const line = page.getByRole("menu", { name: "The Goblin ambush" }).getByRole("menuitem", { name: /^Delete encounter\??$/ });
+      const count = (sample: string, state: string) => () => figure(sample, state).locator("[data-gone]").getAttribute("data-gone");
+      const removed = { button: count("Remove", "Live"), line: count("Open", "Dots over a menu") };
+      const asks = async (l: Locator) => (await l.getAttribute("data-escape-first")) === "";
+      const ENOUGH = 60_000;
+
+      for (const [what, control, gone, reach] of [
+        ["button", remove, removed.button, async () => {}],
+        [
+          "line",
+          line,
+          removed.line,
+          async () => {
+            if ((await line.count()) === 0) await dots.click();
+          },
+        ],
+      ] as const) {
+        const before = Number(await gone());
+        await reach();
+        await control.click();
+        await page.clock.runFor(9_000);
+        assert.equal(await asks(control), true, `${what}: a tap's question stands 9 s`);
+        await page.clock.runFor(1_500);
+        assert.equal(await asks(control), false, `${what}: and is gone after 10`);
+        await control.click();
+        assert.deepEqual([await gone(), await asks(control)], [String(before), true], `${what}: the next tap asks anew`);
+        await page.keyboard.press("Escape");
+
+        await control.focus();
+        await page.keyboard.press("Enter");
+        await page.clock.runFor(ENOUGH);
+        assert.equal(await asks(control), true, `${what}: a key's question has no clock`);
+        await page.keyboard.press("Escape");
+        assert.deepEqual([await asks(control), await hasFocus(control)], [false, true], `${what}: Escape takes it back`);
+        await page.keyboard.press("Enter");
+        assert.equal(await asks(control), true);
+        await control.evaluate((el) => (el as unknown as { blur(): void }).blur());
+        assert.equal(await asks(control), false, `${what}: so does the focus as it leaves`);
+
+        await control.focus();
+        await page.keyboard.press("Enter");
+        await page.clock.runFor(ENOUGH);
+        await page.keyboard.press("Enter");
+        assert.equal(await gone(), String(before + 1), `${what}: however long it took, the next press answers`);
+      }
+      assert.deepEqual(consoleWatch.errors, []);
+    } finally {
+      page = usual;
+      await ticks.close();
+    }
+  });
+
   test("5b. in a popover the first Escape takes a question back and keeps the focus, and the next one closes it", async () => {
     await open(1280);
     const scene = figure("Open", "A popover with what asks");

@@ -6,22 +6,40 @@ import { PRESS_AGAIN_MS } from "../../lib/pressAgain.ts";
  * it on a clock of its own.
  */
 
-/** An unanswered question goes away. */
-export const ASK_MS = 4000;
+/** An unanswered question that a finger or a mouse has put goes away. */
+export const TAP_ASKS_MS = 10_000;
+
+/** What made a press. A screen reader's counts as a key's, as the `detail` of its click is 0 too. */
+export type PressBy = "pointer" | "key";
+
+/** A question that stands: since when, and for how long unless something else takes it back. */
+export type Question = { at: number; lasts: number };
+
+/**
+ * The question a press puts. One put by a key or a screen reader has no
+ * clock and stands while the button keeps the focus: to hear "Revoke? Tap
+ * again to revoke" takes seconds, and a clock could take the question back
+ * as its last word is said. After a finger the focus says nothing about
+ * where the person is, and a question left behind would take a tap minutes
+ * later for its answer.
+ */
+export function asksSince(at: number, by: PressBy): Question {
+  return { at, lasts: by === "key" ? Infinity : TAP_ASKS_MS };
+}
 
 export type RemoveTap = "ask" | "wait" | "remove";
 
 /**
- * What a tap does, by when the question was put, null while it stands at
+ * What a tap does, by the question it finds, null while the button stands at
  * rest. `pressedAt` is the press's own time (`event.timeStamp`), not when
  * the code runs: on a busy device the second half of a double tap may be
  * heard half a second late, and would pass for an answer. A second tap
  * within PRESS_AGAIN_MS is the end of a double tap: nobody has read the
  * question yet.
  */
-export function removeTap(askedAt: number | null, pressedAt: number): RemoveTap {
-  if (askedAt === null || pressedAt - askedAt >= ASK_MS) return "ask";
-  return pressedAt - askedAt < PRESS_AGAIN_MS ? "wait" : "remove";
+export function removeTap(question: Question | null, pressedAt: number): RemoveTap {
+  if (question === null || pressedAt - question.at >= question.lasts) return "ask";
+  return pressedAt - question.at < PRESS_AGAIN_MS ? "wait" : "remove";
 }
 
 /** A Remove's own words as a question. */
