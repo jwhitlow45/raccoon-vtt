@@ -124,10 +124,10 @@ export function encounterInput(id: string, draft: Draft): SavedEncounterInput {
   return input;
 }
 
-/** What an edit changed, for `savedEncounter.update`, or null when it changed nothing. */
-export function encounterPatch(saved: SavedEncounter, draft: Draft): SavedEncounterPatch | null {
+/** What an edit changed of `saved`, for `savedEncounter.update`, or null when it changed nothing. */
+export function encounterPatch(saved: Pick<SavedEncounter, "name" | "monsters"> & { party?: PartyGroup[] | null }, draft: Draft): SavedEncounterPatch | null {
   const patch: SavedEncounterPatch = {};
-  const name = draft.name.trim();
+  const name = wellFormed(draft.name).trim();
   if (name !== saved.name) patch.name = name;
   if (stableStringify(draft.monsters) !== stableStringify(saved.monsters)) patch.monsters = draft.monsters;
   if (stableStringify(draft.party ?? null) !== stableStringify(saved.party ?? null)) patch.party = draft.party;

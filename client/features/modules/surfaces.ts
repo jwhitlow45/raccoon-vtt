@@ -254,7 +254,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/features/dungeon/RoomPanel.tsx", sites: 18, ...DUNGEON },
   // ft-2: the Encounters panel
   { file: "client/features/encounters/Budget.tsx", sites: 1, ...ENCOUNTERS },
-  { file: "client/features/encounters/EncountersPanel.tsx", sites: 33, ...ENCOUNTERS },
+  { file: "client/features/encounters/EncountersPanel.tsx", sites: 34, ...ENCOUNTERS },
   { file: "client/features/encounters/PartyEditor.tsx", sites: 7, ...ENCOUNTERS },
   // ft-2: the Outliner panel
   { file: "client/features/outliner/OutlinerPanel.tsx", sites: 4, ...OUTLINER },

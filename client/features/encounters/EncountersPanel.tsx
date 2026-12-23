@@ -49,8 +49,6 @@ import {
   addMonster,
   countOf,
   creatureCount,
-  draftOf,
-  emptyDraft,
   encounterInput,
   encounterPatch,
   lineKey,
@@ -65,6 +63,7 @@ import {
   type Draft,
   type MonsterRef,
 } from "./draft.ts";
+import { editDraft, elsewhereWords, followRoom, hasChanges, openEncounter, savedAs, saveLabel, savePressed, sentSaves, type Editing } from "./editing.ts";
 import { HoldStill } from "./holdStill.ts";
 import { useSrdMonsters, type SrdList } from "./useSrd.ts";
 import { SrdLoadFailed } from "../monsters/SrdLoadFailed.tsx";
@@ -159,12 +158,20 @@ function summary(e: SavedEncounter, srd: SrdList, monsters: Readonly<Record<stri
   return parts.join(" · ");
 }
 
-function Builder(props: { id: string | null; srd: SrdList; close: PanelClose; foot: RefObject<HTMLDivElement | null>; onBack(): void; onSaved(id: string): void }) {
+/** One encounter's editor. Exported for its test. */
+export function Builder(props: { id: string | null; srd: SrdList; close: PanelClose; foot: RefObject<HTMLDivElement | null>; onBack(): void; onSaved(id: string): void }) {
   const actions = useRoomActions();
-  const saved = useRoomView((s) => (props.id === null ? undefined : s.view?.savedEncounters[props.id]));
+  // The confirmed copy, since the view holds this device's own saves before the server takes them (editing.ts).
+  const copy = useRoomView((s) => (props.id === null ? undefined : (s.confirmed ?? s.view)?.savedEncounters[props.id]));
+  const pending = useRoomView((s) => s.pending);
+  const sent = useMemo(() => sentSaves(pending, props.id), [pending, props.id]);
+  const [kept, setEditing] = useState<Editing>(() => openEncounter(copy, sent));
+  const editing = followRoom(kept, copy, sent);
+  if (editing !== kept) setEditing(editing);
+  const { draft } = editing;
+  const saved = savedAs(editing);
   const monsters = useRoomMonsters();
   const roomParty = useDefaultParty();
-  const [draft, setDraft] = useState<Draft>(() => (saved ? draftOf(saved) : emptyDraft()));
   const [error, setError] = useState<string | null>(null);
   const [leaving, setLeaving] = useState(false);
 
@@ -172,13 +179,14 @@ function Builder(props: { id: string | null; srd: SrdList; close: PanelClose; fo
   const party = draft.party ?? roomParty.groups;
   const xp = encounterXp(monsterXps(draft.monsters, resolve));
   const missingRoomMonster = draft.monsters.some((m) => "monsterId" in m && !monsters?.[m.monsterId]);
-  const changed = saved ? encounterPatch(saved, draft) !== null : draft.monsters.length > 0 || draft.name.trim() !== "" || draft.party !== null;
+  const changed = hasChanges(editing);
+  const elsewhere = elsewhereWords(editing, (m) => resolve(m)?.view.name ?? ("srdId" in m ? "a monster" : "a monster deleted from this room"));
   // A sheet's swipe springs back while the editor holds changes, and its Back still asks (docs/design/design-v1-sheet-swipe.md 4.5).
   useUnsavedInput(changed);
   const named = draft.name.trim() !== "";
 
   const edit = (next: Draft) => {
-    setDraft(next);
+    setEditing((e) => editDraft(e, next));
     setError(null);
     setLeaving(false);
   };
@@ -187,13 +195,14 @@ function Builder(props: { id: string | null; srd: SrdList; close: PanelClose; fo
     if (!named) return;
     // Saving answers the back button's question, so it stops asking until the next tap on it.
     setLeaving(false);
-    if (saved) {
+    if (saved && props.id !== null) {
       const patch = encounterPatch(saved, draft);
       if (!patch) return;
-      if (actions.dispatch({ t: "savedEncounter.update", encounterId: saved.id, patch }) === null) setError("This encounter could not be saved.");
+      setEditing(savePressed);
+      if (actions.dispatch({ t: "savedEncounter.update", encounterId: props.id, patch }) === null) setError("This encounter could not be saved.");
       return;
     }
-    // A new one, or one deleted on another device while it was open here, which saving makes again.
+    // A new one, or one deleted elsewhere while it was open here, which saving makes again.
     const input = encounterInput(actions.newId(), draft);
     const checked = savedEncounterInputSchema.safeParse(input);
     if (!checked.success) {
@@ -214,7 +223,7 @@ function Builder(props: { id: string | null; srd: SrdList; close: PanelClose; fo
   };
 
   usePanelHeader({
-    title: draft.name.trim() || saved?.name || "New encounter",
+    title: draft.name.trim() || editing.base?.name || "New encounter",
     parent: "Encounters",
     id: props.id ?? "new",
     onBack: back,
@@ -236,11 +245,12 @@ function Builder(props: { id: string | null; srd: SrdList; close: PanelClose; fo
           style={{ flex: "1 1 180px" }}
         />
         <Button variant="primary" size="sm" onClick={save} disabled={!changed || !named} style={{ flex: "none" }}>
-          {saved ? (changed ? "Save changes" : "Saved") : "Save encounter"}
+          {saveLabel(editing)}
         </Button>
       </div>
       {!named && draft.monsters.length > 0 ? <Help>Name it to save it.</Help> : null}
-      {props.id !== null && !saved ? <Notice>This encounter was deleted on another device. Saving makes it again.</Notice> : null}
+      {editing.gone ? <Notice role="status">This encounter was deleted elsewhere. Saving makes it again.</Notice> : null}
+      {elsewhere ? <Notice role="status">{elsewhere}</Notice> : null}
       <ErrorText>{error}</ErrorText>
 
       <Section label={`Monsters (${creatureCount(draft.monsters)})`}>
@@ -277,9 +287,9 @@ function Builder(props: { id: string | null; srd: SrdList; close: PanelClose; fo
         <Help>From the SRD 5.2.1 XP Budget per Character table: each character adds its level's budget, and the monsters' XP from their stat blocks must stay within it.</Help>
       </Section>
 
-      {saved ? (
+      {saved && props.id !== null ? (
         <Section label="Remove">
-          <ConfirmButton icon="delete" confirm="Tap again to delete" onConfirm={() => actions.dispatch({ t: "savedEncounter.delete", encounterId: saved.id }) !== null && props.onBack()}>
+          <ConfirmButton icon="delete" confirm="Tap again to delete" onConfirm={() => props.id !== null && actions.dispatch({ t: "savedEncounter.delete", encounterId: props.id }) !== null && props.onBack()}>
             Delete encounter
           </ConfirmButton>
         </Section>

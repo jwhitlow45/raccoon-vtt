@@ -1,0 +1,401 @@
+import "../../components/testing/register.ts";
+import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
+import { describe, test } from "node:test";
+import { isValidElement, type ReactElement, type ReactNode } from "react";
+import type { SavedEncounter, SavedEncounterMonster, Viewer } from "#shared/model.ts";
+import type { ClientOp, Op, SavedEncounterPatch, ServerMessage } from "#shared/protocol.ts";
+import { customMonster, DM, room as roomState } from "#shared/testutil.ts";
+import { LocalServer } from "../../dev/localServer.ts";
+import { createRoomStore } from "../../state/store.ts";
+import { applyTestHistory, FakeClock, FakeOutbox } from "../../state/testing.ts";
+import type { Draft } from "./draft.ts";
+import type { Editing } from "./editing.ts";
+
+/*
+ * The encounter editor over a real room store and a server of its own,
+ * while a second DM, or this DM's second device, changes the same
+ * encounter: the label on Save, what a save sends, and the words. Server
+ * rendering keeps no state between renders, so the editor's own is kept
+ * here and drawn again after each step, as a commit would.
+ */
+
+const stateKey = Symbol.for("encounter-builder-state");
+let kept: Editing | null = null;
+(globalThis as Record<symbol, unknown>)[stateKey] = (initial: () => Editing) => {
+  kept ??= initial();
+  return [kept, (next: Editing | ((e: Editing) => Editing)) => void (kept = typeof next === "function" ? next(kept!) : next)];
+};
+registerHooks({
+  load(url, context, next) {
+    const result = next(url, context);
+    if (!url.endsWith("/encounters/EncountersPanel.tsx")) return result;
+    const source = String(result.source);
+    const state = /useState\s*\((?=\(\) => openEncounter\()/;
+    assert.match(source, state, "the editor still keeps its Editing in a state of its own");
+    return { ...result, source: source.replace(state, `globalThis[Symbol.for("encounter-builder-state")](`) };
+  },
+});
+(globalThis as { localStorage?: unknown }).localStorage = { getItem: () => null, setItem: () => {} };
+
+const { createElement } = await import("react");
+const { drawn } = await import("../../components/testing/drawn.ts");
+const { RoomProvider } = await import("../../state/view.ts");
+const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
+const { Notice } = await import("../../components/Notice.tsx");
+const { AddMonsters, Builder } = await import("./EncountersPanel.tsx");
+
+const CO_DM: Viewer = { memberId: "dm2", role: "dm" };
+const goblins = (count: number): SavedEncounterMonster => ({ monsterId: "goblin", count });
+const ogre: SavedEncounterMonster = { monsterId: "ogre", count: 1 };
+const wolf: SavedEncounterMonster = { monsterId: "wolf", count: 1 };
+
+type El = ReactElement<Record<string, unknown>>;
+
+function find(node: ReactNode, test: (el: El) => boolean, out: El[] = []): El[] {
+  if (Array.isArray(node)) for (const child of node) find(child as ReactNode, test, out);
+  else if (isValidElement<Record<string, unknown>>(node)) {
+    if (test(node)) out.push(node);
+    find(node.props.children as ReactNode, test, out);
+  }
+  return out;
+}
+
+/** The editor open on Crypt, two goblins, or on a new encounter. */
+function editor(opened: "crypt" | "new" = "crypt") {
+  kept = null;
+  const crypt: SavedEncounter = { id: "crypt", rev: 0, name: "Crypt", monsters: [goblins(2)] };
+  const monsters = Object.fromEntries([["goblin", "Goblin"], ["ogre", "Ogre"], ["wolf", "Wolf"]].map(([id, name]) => [id!, customMonster(id!, { name: name! })]));
+  const server = new LocalServer(roomState({ monsters, savedEncounters: { crypt } }), DM, "s1");
+  const outbox = new FakeOutbox();
+  const store = createRoomStore({ roomId: "R1", you: DM, clock: new FakeClock(), random: () => 0.5, clientId: "c1" });
+  store.setOutbox(outbox);
+  const connect = () => {
+    store.suspend();
+    const hello = store.prepareHello();
+    store.setConnection("open");
+    store.applySnapshot(server.hello({ resumeFrom: hello.resumeFrom, sceneId: "s1" }));
+    applyTestHistory(store, hello.resumeFrom - 1);
+  };
+  connect();
+  outbox.sent = [];
+
+  // Server rendering reads a store's first state, so this one's first is its latest.
+  const latest = { ...store.store, getInitialState: store.store.getState };
+  let id: string | null = opened === "crypt" ? "crypt" : null;
+  let left = false;
+  const draw = () =>
+    drawn(Builder, { id, srd: { list: [], byId: new Map(), failed: false } as never, close: (() => {}) as never, foot: { current: null }, onBack: () => void (left = true), onSaved: (next) => ((id = next), (kept = null)) }, (child) =>
+      createElement(RoomScopeProvider, { scope: new RoomScope(), children: createElement(RoomProvider, { store: latest, actions: store, ui: store.ui, children: child } as never) }),
+    );
+  const saveButton = () => find(draw(), (el) => el.props.variant === "primary" && /^Save/.test(String(el.props.children)))[0] as ReactElement<{ children: string; disabled: boolean; onClick(): void }>;
+  const receive = (msg: ServerMessage) => {
+    if (msg.t === "ev") store.applyEv(msg);
+    draw();
+  };
+  const sent = () => {
+    const ops = outbox.sent.flatMap((m) => (m.t === "op" ? [{ n: m.n, op: m.op as ClientOp }] : []));
+    outbox.sent = [];
+    return ops;
+  };
+  const external = (op: Op) => server.external(op, CO_DM)!;
+  draw();
+  return {
+    server,
+    connect: () => (connect(), draw()),
+    sent,
+    receive,
+    external,
+    /** Another DM's save, its frame in at once. */
+    coDm: (patch: SavedEncounterPatch) => receive(external({ t: "savedEncounter.update", encounterId: "crypt", patch } as Op)),
+    answer: (ops = sent()) => server.batch(ops).forEach(receive),
+    /** The server refuses the ops, which it reads as none it knows. */
+    refuse: (ops = sent()) => server.batch(ops.map(({ n }) => ({ n, op: { t: "nothing" } }))).forEach(receive),
+    edit(change: Partial<Draft>) {
+      const list = find(draw(), (el) => el.type === AddMonsters)[0] as ReactElement<{ draft: Draft; onAdd(next: Draft): void }>;
+      list.props.onAdd({ ...list.props.draft, ...change });
+      draw();
+    },
+    save() {
+      assert.equal(saveButton().props.disabled, false, "Save can be pressed");
+      saveButton().props.onClick();
+      draw();
+    },
+    /** The label on Save, and "off" where it can't be pressed. */
+    label: () => `${saveButton().props.children}${saveButton().props.disabled ? " (off)" : ""}`,
+    list: () => (find(draw(), (el) => el.type === AddMonsters)[0]!.props.draft as Draft).monsters,
+    name: () => (find(draw(), (el) => el.type === AddMonsters)[0]!.props.draft as Draft).name,
+    words: () => find(draw(), (el) => el.type === Notice).map((el) => String(el.props.children)),
+    room: (of = "crypt") => server.state.savedEncounters[of],
+    id: () => id,
+    left: () => left,
+  };
+}
+
+const CHANGED = "This encounter was changed elsewhere.";
+
+describe("Save while the room's copy stands still", () => {
+  test("Saved, Save changes for an edit and back once it is taken back, and Saved from the press on", () => {
+    const e = editor();
+    assert.equal(e.label(), "Saved (off)");
+    e.edit({ monsters: [goblins(3)] });
+    assert.equal(e.label(), "Save changes");
+    e.edit({ monsters: [goblins(2)] });
+    assert.equal(e.label(), "Saved (off)");
+    e.edit({ monsters: [goblins(3)] });
+    e.save();
+    assert.equal(e.label(), "Saved (off)", "while the answer is out");
+    e.answer();
+    assert.equal(e.label(), "Saved (off)");
+    assert.deepEqual(e.room()?.monsters, [goblins(3)]);
+    assert.deepEqual(e.words(), []);
+  });
+
+  test("a new encounter reads Save encounter, then Saved from the press on, and Save encounter again if it was refused", () => {
+    const e = editor("new");
+    assert.equal(e.label(), "Save encounter (off)");
+    e.edit({ name: "Gate", monsters: [wolf] });
+    assert.equal(e.label(), "Save encounter");
+    e.save();
+    const id = e.id()!;
+    assert.deepEqual([e.label(), e.words()], ["Saved (off)", []]);
+    const first = e.sent();
+    e.refuse(first);
+    assert.deepEqual([e.label(), e.list(), e.words()], ["Save encounter", [wolf], []], "the draft stays, and nobody deleted anything");
+    e.save();
+    assert.notEqual(e.id(), id);
+    e.answer();
+    assert.deepEqual([e.label(), e.words(), e.room(e.id()!)?.name], ["Saved (off)", [], "Gate"]);
+  });
+
+  test("a refused save keeps the draft and offers Save changes again, which sends the same", () => {
+    const e = editor();
+    e.edit({ monsters: [goblins(2), ogre] });
+    e.save();
+    const first = e.sent();
+    e.refuse(first);
+    assert.deepEqual([e.label(), e.list(), e.words()], ["Save changes", [goblins(2), ogre], []]);
+    e.save();
+    const again = e.sent();
+    assert.deepEqual(again.map((s) => s.op), first.map((s) => s.op));
+    e.answer(again);
+    assert.deepEqual([e.label(), e.room()?.monsters], ["Saved (off)", [goblins(2), ogre]]);
+  });
+
+  test("an edit made while a save is out is offered on its own, and a refusal of the first offers both", () => {
+    const e = editor();
+    e.edit({ name: "Gate" });
+    e.save();
+    e.edit({ monsters: [goblins(2), wolf] });
+    assert.equal(e.label(), "Save changes");
+    e.refuse();
+    e.save();
+    assert.deepEqual(e.sent().map((s) => s.op), [{ t: "savedEncounter.update", encounterId: "crypt", patch: { name: "Gate", monsters: [goblins(2), wolf] } }]);
+  });
+
+  test("a second save sends only what the first, still out, did not", () => {
+    const e = editor();
+    e.edit({ name: "Gate" });
+    e.save();
+    e.edit({ monsters: [goblins(2), wolf] });
+    e.save();
+    const ops = e.sent();
+    assert.deepEqual(ops.map((s) => (s.op as { patch?: unknown }).patch), [{ name: "Gate" }, { monsters: [goblins(2), wolf] }]);
+    e.answer(ops);
+    assert.deepEqual([e.label(), e.words(), e.room()?.name], ["Saved (off)", [], "Gate"]);
+  });
+
+  test("a name with half a character in it is saved whole, and reads Saved", () => {
+    const e = editor();
+    e.edit({ name: "Gate \ud83d" });
+    e.save();
+    e.answer();
+    assert.deepEqual([e.label(), e.room()?.name], ["Saved (off)", "Gate \ufffd"]);
+  });
+
+  test("a save whose answer was lost with the connection reads by what the room holds", () => {
+    for (const reached of [true, false]) {
+      const e = editor();
+      e.edit({ monsters: [goblins(2), ogre] });
+      e.save();
+      const ops = e.sent();
+      if (reached) e.server.batch(ops);
+      e.connect();
+      if (!reached) e.answer();
+      assert.deepEqual([e.label(), e.list(), e.words(), e.room()?.monsters], ["Saved (off)", [goblins(2), ogre], [], [goblins(2), ogre]]);
+    }
+  });
+});
+
+describe("Save after another DM saved the same encounter", () => {
+  test("an editor with nothing changed takes the new copy and stays on Saved, and says so only for what went", () => {
+    const e = editor();
+    e.coDm({ monsters: [goblins(2), ogre], name: "Crypt gate" });
+    assert.deepEqual([e.label(), e.list(), e.name(), e.words()], ["Saved (off)", [goblins(2), ogre], "Crypt gate", []]);
+    e.coDm({ monsters: [goblins(1)] });
+    assert.deepEqual([e.label(), e.list(), e.words()], ["Saved (off)", [goblins(1)], [`${CHANGED} No longer in it: Goblin ×1, Ogre ×1.`]]);
+    e.coDm({ monsters: [goblins(2), ogre] });
+    assert.deepEqual(e.words(), [], "they are back");
+    e.edit({ monsters: [goblins(2), ogre, wolf] });
+    assert.deepEqual(e.words(), [], "an edit made since is no clash");
+  });
+
+  test("what went is named over several saves, until this DM's next save", () => {
+    const e = editor();
+    e.coDm({ monsters: [ogre] });
+    e.coDm({ monsters: [wolf] });
+    assert.deepEqual(e.words(), [`${CHANGED} No longer in it: Goblin ×2, Ogre ×1.`]);
+    e.edit({ name: "Gate" });
+    assert.deepEqual(e.words(), [`${CHANGED} No longer in it: Goblin ×2, Ogre ×1.`]);
+    e.save();
+    assert.deepEqual(e.words(), []);
+  });
+
+  test("a monster counts over its lines, in its lair and out", () => {
+    const e = editor();
+    e.edit({ monsters: [goblins(3)] });
+    e.coDm({ monsters: [goblins(2), { ...goblins(3), inLair: true }] });
+    assert.deepEqual(e.words(), [`${CHANGED} Saved there but not in your list: Goblin ×2. Saving replaces that with yours.`]);
+  });
+
+  test("a rename sends only the name, and the other DM's ogre shows and stays", () => {
+    const e = editor();
+    e.edit({ name: "Crypt gate" });
+    e.coDm({ monsters: [goblins(2), ogre] });
+    assert.deepEqual([e.label(), e.list(), e.words()], ["Save changes", [goblins(2), ogre], [`${CHANGED} Saving keeps those changes and adds yours.`]]);
+    e.save();
+    const ops = e.sent();
+    assert.deepEqual(ops.map((s) => s.op), [{ t: "savedEncounter.update", encounterId: "crypt", patch: { name: "Crypt gate" } }]);
+    e.answer(ops);
+    assert.deepEqual([e.label(), e.words(), e.room()?.monsters], ["Saved (off)", [], [goblins(2), ogre]]);
+    e.edit({ name: "Crypt" });
+    assert.deepEqual([e.label(), e.words()], ["Save changes", []], "a later edit has nothing to do with it");
+  });
+
+  test("both lists changed: this one stays, the words name what a save takes out before it and after it", () => {
+    const e = editor();
+    e.edit({ monsters: [goblins(2), wolf] });
+    e.coDm({ monsters: [goblins(3), ogre] });
+    assert.deepEqual([e.label(), e.list()], ["Save changes", [goblins(2), wolf]]);
+    assert.deepEqual(e.words(), [`${CHANGED} Saved there but not in your list: Goblin ×1, Ogre ×1. Saving replaces that with yours.`]);
+    e.edit({ monsters: [goblins(3), wolf] });
+    assert.deepEqual(e.words(), [`${CHANGED} Saved there but not in your list: Ogre ×1. Saving replaces that with yours.`], "as the list stands now");
+    e.save();
+    e.answer();
+    assert.deepEqual([e.label(), e.room()?.monsters], ["Saved (off)", [goblins(3), wolf]]);
+    assert.deepEqual(e.words(), [`${CHANGED} No longer in it: Ogre ×1.`]);
+  });
+
+  test("a list made the same as the other DM's leaves nothing to save or say", () => {
+    const e = editor();
+    e.edit({ monsters: [goblins(2), wolf] });
+    e.coDm({ monsters: [goblins(2), wolf, ogre] });
+    e.edit({ monsters: [goblins(2), wolf, ogre] });
+    assert.deepEqual([e.label(), e.words()], ["Saved (off)", []]);
+  });
+
+  test("two names and two parties: each clash is named, and a list with nothing missing is only different", () => {
+    const e = editor();
+    e.edit({ name: "Gate", party: [{ count: 4, level: 3 }], monsters: [goblins(4)] });
+    e.coDm({ name: "Tomb", party: [{ count: 5, level: 3 }], monsters: [goblins(1)] });
+    assert.deepEqual(e.words(), [`${CHANGED} Its name there is "Tomb". Its monsters are different there. Its party is different there. Saving replaces that with yours.`]);
+  });
+
+  test("their save reaches the server just before this one: the words come with the answer", () => {
+    const e = editor();
+    e.edit({ monsters: [goblins(2), wolf] });
+    const theirs = e.external({ t: "savedEncounter.update", encounterId: "crypt", patch: { monsters: [goblins(2), ogre] } } as Op);
+    e.save();
+    const ops = e.sent();
+    e.receive(theirs);
+    assert.deepEqual([e.label(), e.list()], ["Saved (off)", [goblins(2), wolf]], "the save is on its way");
+    e.answer(ops);
+    assert.deepEqual([e.label(), e.words(), e.room()?.monsters], ["Saved (off)", [`${CHANGED} No longer in it: Ogre ×1.`], [goblins(2), wolf]]);
+  });
+
+  test("a list edited again after the press is no clash with this DM's own save", () => {
+    const e = editor();
+    e.edit({ monsters: [goblins(2), wolf] });
+    e.coDm({ monsters: [goblins(2), ogre] });
+    e.save();
+    const ops = e.sent();
+    e.edit({ monsters: [goblins(2)] });
+    e.answer(ops);
+    assert.deepEqual([e.label(), e.words()], ["Save changes", [`${CHANGED} No longer in it: Ogre ×1.`]]);
+  });
+
+  test("a new encounter another DM changed before the answer to its first save: the words name what theirs holds", () => {
+    const e = editor("new");
+    e.edit({ name: "Gate", monsters: [wolf] });
+    e.save();
+    const [mine] = e.server.batch(e.sent());
+    assert.ok(mine?.t === "ev");
+    const theirs = e.external({ t: "savedEncounter.update", encounterId: e.id()!, patch: { monsters: [ogre] } } as Op);
+    assert.ok(theirs.t === "ev");
+    e.receive({ ...theirs, acks: mine.acks! });
+    assert.deepEqual([e.label(), e.list(), e.words()], ["Save changes", [wolf], [`${CHANGED} Saved there but not in your list: Ogre ×1. Saving replaces that with yours.`]]);
+  });
+
+  test("their save reaches the server just after this one: their list shows, and the words name this DM's wolf", () => {
+    const e = editor();
+    e.edit({ monsters: [goblins(2), wolf] });
+    e.save();
+    e.answer();
+    e.coDm({ monsters: [goblins(2), ogre] });
+    assert.deepEqual([e.label(), e.list(), e.words()], ["Saved (off)", [goblins(2), ogre], [`${CHANGED} No longer in it: Wolf ×1.`]]);
+  });
+
+  test("a save refused after theirs came in keeps this list, offers Save changes and says what it would take out", () => {
+    const e = editor();
+    e.edit({ monsters: [goblins(2), wolf] });
+    e.save();
+    const ops = e.sent();
+    e.coDm({ monsters: [goblins(2), ogre] });
+    e.refuse(ops);
+    assert.deepEqual([e.label(), e.list(), e.words()], ["Save changes", [goblins(2), wolf], [`${CHANGED} Saved there but not in your list: Ogre ×1. Saving replaces that with yours.`]]);
+  });
+});
+
+describe("an undo, and a deletion elsewhere", () => {
+  test("a save taken back shows the list as it was, and says what went", () => {
+    const e = editor();
+    e.edit({ monsters: [goblins(2), ogre] });
+    e.save();
+    e.answer();
+    e.coDm({ monsters: [goblins(2)] });
+    assert.deepEqual([e.label(), e.list(), e.words()], ["Saved (off)", [goblins(2)], [`${CHANGED} No longer in it: Ogre ×1.`]]);
+  });
+
+  test("a deleted encounter keeps the draft, says so, and saving makes it again under an id of its own", () => {
+    const e = editor();
+    e.edit({ monsters: [goblins(2), wolf] });
+    e.receive(e.external({ t: "savedEncounter.delete", encounterId: "crypt" } as Op));
+    assert.deepEqual([e.label(), e.list(), e.words()], ["Save encounter", [goblins(2), wolf], ["This encounter was deleted elsewhere. Saving makes it again."]]);
+    e.save();
+    assert.notEqual(e.id(), "crypt");
+    e.answer();
+    assert.deepEqual([e.label(), e.words(), e.room(e.id()!)?.monsters, e.room()], ["Saved (off)", [], [goblins(2), wolf], undefined]);
+  });
+
+  test("a deletion taken back goes on from there: an unchanged draft reads Saved, a changed one Save changes", () => {
+    for (const changed of [false, true]) {
+      const e = editor();
+      const before = e.room()!;
+      if (changed) e.edit({ monsters: [goblins(2), wolf] });
+      e.receive(e.external({ t: "savedEncounter.delete", encounterId: "crypt" } as Op));
+      const { rev: _rev, ...encounter } = before;
+      e.receive(e.external({ t: "savedEncounter.create", encounter } as Op));
+      assert.deepEqual([e.label(), e.words()], [changed ? "Save changes" : "Saved (off)", []]);
+    }
+  });
+
+  test("a save already on its way when the encounter goes is refused, and the draft can be saved again", () => {
+    const e = editor();
+    e.edit({ monsters: [goblins(2), wolf] });
+    e.save();
+    const ops = e.sent();
+    e.receive(e.external({ t: "savedEncounter.delete", encounterId: "crypt" } as Op));
+    e.answer(ops);
+    assert.deepEqual([e.label(), e.list(), e.words()], ["Save encounter", [goblins(2), wolf], ["This encounter was deleted elsewhere. Saving makes it again."]]);
+  });
+});
