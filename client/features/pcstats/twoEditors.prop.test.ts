@@ -2,13 +2,14 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import fc from "fast-check";
 import { CHARACTER_CHANGED } from "#shared/limits.ts";
-import type { PcRoll, PcStats, RoomState, Viewer } from "#shared/model.ts";
+import type { Character, PcRoll, PcStats, RoomState, Viewer } from "#shared/model.ts";
 import type { ProjectedState } from "#shared/project.ts";
 import { readDdbCharacter } from "#shared/ddb/read.ts";
 import { canApply } from "#shared/permissions.ts";
 import { holds } from "#shared/propertyTestutil.ts";
 import { opSchema, type DdbSyncPatch, type Op } from "#shared/protocol.ts";
-import { defaultTicks, hash12, syncResult } from "#shared/rules/pcSync.ts";
+import type { PcFill } from "#shared/rules/pcFill.ts";
+import { defaultTicks, hash12, planSync, sameRecord, syncPatch, syncResult, type FieldValue, takesTheirs, type SyncPlan } from "#shared/rules/pcSync.ts";
 import { EMPTY_PC_STATS } from "#shared/rules/pcStats.ts";
 import { DM, P1, P2, character, room } from "#shared/testutil.ts";
 import { UndoTable } from "#server/rooms/undoTesting.ts";
@@ -16,6 +17,7 @@ import { replayPending } from "../../state/store.ts";
 import type { RoomView } from "../../state/types.ts";
 import { ddbSheet } from "./ddbTesting.ts";
 import { newRoll, openDraft, savePatch, type PcDraft } from "./draft.ts";
+import { alsoPatch } from "./fill.ts";
 import { changedMeanwhile, editorSyncPlan, editorSyncUse, openFlow, saveExpect, stepFlow, type FlowEvent, type FlowState } from "./flow.ts";
 import { openingOn } from "./open.ts";
 
@@ -72,6 +74,12 @@ const held = ({ id: _id, ...r }: PcRoll): string => JSON.stringify(r);
 /** The record a Save sends for the rolls its editor read from D&D Beyond, null with none read. */
 const recordOf = (e: Editor): DdbSyncPatch | null => (Object.keys(e.read).length > 0 ? { base: {}, rolls: e.read } : null);
 const rollsOf = (state: RoomState): PcRoll[] => state.characters.bree!.stats?.rolls ?? [];
+/** What a device shows: the room as last heard, with its own unanswered Saves on top. */
+const seen = (d: { viewer: Viewer; room: RoomState; pending: readonly { op: Extract<Op, { t: "character.update" }> }[]; online: boolean }): Pick<RoomView, "view" | "confirmed" | "pending" | "connection"> => {
+  const confirmed = d.room as unknown as ProjectedState;
+  const pending = d.pending.map(({ op }, i) => ({ n: i + 1, op, at: 0 }));
+  return { view: replayPending({ confirmed, seq: 1, pending, viewer: d.viewer, sceneId: "s1" }).state, confirmed, pending, connection: d.online ? "open" : "reconnecting" };
+};
 
 function run(steps: readonly Step[], had: boolean, reached: Record<string, number>): void {
   let made = 0;
@@ -81,11 +89,6 @@ function run(steps: readonly Step[], had: boolean, reached: Record<string, numbe
   const devices: Device[] = [DM, P1, P2].map((viewer) => ({ viewer, room: table.state, pending: [], online: true, inbox: [], outbox: [], editor: null }));
   /** Every roll id the room has held. */
   const stored = new Set(rollsOf(table.state).map((r) => r.id));
-  const seen = (d: Device): Pick<RoomView, "view" | "confirmed" | "pending" | "connection"> => {
-    const confirmed = d.room as unknown as ProjectedState;
-    const pending = d.pending.map(({ op }, i) => ({ n: i + 1, op, at: 0 }));
-    return { view: replayPending({ confirmed, seq: 1, pending, viewer: d.viewer, sceneId: "s1" }).state, confirmed, pending, connection: d.online ? "open" : "reconnecting" };
-  };
 
   const tell = (d: Device, e: Editor, event: FlowEvent) => {
     const { state: flow, effects } = stepFlow(e.flow, event);
@@ -270,6 +273,271 @@ describe("three editors on one stat block", () => {
   });
 });
 
+/*
+ * "Whose value is this", for the DM and a player who import, re-sync, save
+ * and type in any order, with a Save on its way and no connection now and
+ * then, while D&D Beyond changes too. The model is the number itself: D&D
+ * Beyond gives even ones and people type odd ones, and none comes twice.
+ * Every review, the editor's and the re-sync dialog's, has to agree with
+ * it before anyone ticks a line:
+ *
+ * - what it calls the player's own ("kept") is a number someone typed, a
+ *   weapon someone removed, or a number a tick has left as it is,
+ * - once it knows what D&D Beyond last gave, no number someone typed is
+ *   replaced, and none that the editor's last review left as it is.
+ *
+ * The first one holds until two reads cross. A Save with a read of its own
+ * goes out or lands after someone else's import or re-sync since its editor
+ * opened, or it brings back a number the record already has while another
+ * editor holds a read. The record and the numbers then come from reads of
+ * two ages, and a number of the one that the other does not know reads as
+ * the player's. It stays as it is until someone takes D&D Beyond's, so the
+ * second one holds all the same.
+ *
+ * The numbers are a score and a weapon in the block, and AC and maximum HP
+ * beside it, which are typed on the character and not in the editor. One
+ * score alone, since the six are saved as one part and the later Save's win.
+ */
+
+const MOST = { dex: 30, sword: 99, ac: 60, hpMax: 900 };
+type Name = keyof typeof MOST;
+/** What the reader ticks: nothing changed, everything as D&D Beyond has it, or everything that can stay as it is. */
+type Ticks = "first" | "theirs" | "mine";
+type Order =
+  | { t: "sheet"; name: Name }
+  | { t: "type"; who: number; name: Name }
+  | { t: "read" | "resync"; who: number; ticks: Ticks }
+  | { t: "remove" | "save" | "close" | "arrive" | "connection"; who: number };
+type Start = "no block" | "typed" | "synced";
+/** The numbers a review left as they are by a tick, and how many reads had been saved by then. */
+type Left = { numbers: ReadonlySet<string>; reads: number };
+/** An editor. `read`: it has used a D&D Beyond read. `reads`: how many had been saved where it opened. */
+type Sitting = { opened: ReturnType<typeof openDraft>; flow: FlowState; read: boolean; reads: number; left: Left };
+type Sent = { op: Extract<Op, { t: "character.update" }>; from: Sitting };
+type Person = { viewer: Viewer; room: RoomState; reads: number; pending: Sent[]; online: boolean; editor: Sitting | null };
+
+const hand = fc.nat(1);
+const name = fc.constantFrom(...(Object.keys(MOST) as Name[]));
+const order: fc.Arbitrary<Order> = fc.oneof(
+  { weight: 6, arbitrary: fc.record({ t: fc.constant("sheet" as const), name }) },
+  { weight: 5, arbitrary: fc.record({ t: fc.constant("type" as const), who: hand, name }) },
+  { weight: 9, arbitrary: fc.record({ t: fc.constantFrom("read" as const, "read" as const, "resync" as const), who: hand, ticks: fc.constantFrom<Ticks>("first", "first", "first", "theirs", "mine") }) },
+  { weight: 10, arbitrary: fc.record({ t: fc.constantFrom("save" as const, "save" as const, "arrive" as const, "arrive" as const, "close" as const), who: hand }) },
+  { weight: 1, arbitrary: fc.record({ t: fc.constantFrom("connection" as const, "connection" as const, "remove" as const), who: hand }) },
+);
+
+const typed = (value: FieldValue): boolean => typeof value === "number" && value % 2 === 1;
+/** The score of a block no one gave one. In a block made by hand it stays through the first re-sync, as the rest of the block does. */
+const BLANK = EMPTY_PC_STATS.abilities.dex;
+const sword = (id: string, n: number): PcRoll => ({ ...newRoll("weapon", id), name: "Longsword", dice: [{ formula: `1d6+${n}`, mod: true, type: "slashing" }] });
+/** The number a line of a review is about, by its field. */
+const numberOf = (i: SyncPlan["items"][number] | SyncPlan["also"][number]): string => (i.type === "roll" ? `sword ${swordNumber(i.mine)}` : i.type === "resource" ? i.id : `${i.key} ${String(i.now)}`);
+const swordNumber = (r: PcRoll | undefined): number | undefined => (r ? Number(r.dice[0]!.formula.slice(4)) : undefined);
+
+function inOrder(orders: readonly Order[], start: Start, reached: Record<string, number>): void {
+  let ids = 0;
+  let removed = false;
+  /** The reads saved so far, and whether two of them crossed. */
+  let reads = 0;
+  let crossed = false;
+  const newId = () => `r${++ids}`;
+  const last: Record<Name, number> = { dex: 12, sword: 12, ac: 12, hpMax: 12 };
+  const sheet = { ...last };
+  /** The next number of D&D Beyond's (even) or of a person's (odd), or null once the field holds no higher one. */
+  const next = (of: Name, odd: boolean): number | null => {
+    const n = last[of] + ((last[of] % 2 === 1) === odd ? 2 : 1);
+    return n > MOST[of] ? null : (last[of] = n);
+  };
+  const fill = (): PcFill => ({
+    source: "ddb",
+    stats: { abilities: { ...EMPTY_PC_STATS.abilities, dex: sheet.dex }, rolls: [sword(newId(), sheet.sword)] },
+    actor: { ac: sheet.ac, hpMax: sheet.hpMax },
+    warnings: [],
+    read: { weapon: true, spell: true, other: true },
+  });
+
+  const own = start === "no block" ? {} : { stats: { ...(structuredClone(EMPTY_PC_STATS) as PcStats), abilities: { ...EMPTY_PC_STATS.abilities, dex: 11 }, rolls: [sword("own", 11)] } };
+  const bree = character("bree", { name: "Bree", ownerIds: [P1.memberId], ...(start === "synced" ? {} : own) });
+  const table = new UndoTable(room({ characters: { bree: { ...bree, actor: { ...bree.actor, ac: start === "typed" ? 11 : 10, hp: { cur: 10, max: start === "typed" ? 11 : 10, temp: 0 } } } } }));
+  const people: Person[] = [DM, P1].map((viewer) => ({ viewer, room: table.state, reads: 0, pending: [], online: true, editor: null }));
+  const hear = (p: Person) => {
+    p.room = table.state;
+    p.reads = reads;
+  };
+  const play = (viewer: Viewer, op: Op, read = false) => {
+    assert.ok(opSchema.safeParse(op).success, JSON.stringify(op));
+    const allowed = canApply(op, viewer, table.state, { canUseAsset: () => true });
+    const before = table.state.characters.bree!.ddbSync;
+    if (allowed.ok) assert.equal(table.play(viewer, op), "ok");
+    if (allowed.ok && read) {
+      reads++;
+      const moved = !before || !sameRecord(before, table.state.characters.bree!.ddbSync);
+      for (const p of people) if (p.viewer !== viewer) for (const e of [...p.pending.map((sent) => sent.from), ...(p.editor && !moved ? [p.editor] : [])]) crosses(e, reads);
+    }
+    for (const p of people) if (p.online) hear(p);
+    return allowed;
+  };
+
+  /** Every number a tick has left as it is, which is the player's own from then on. */
+  const left = new Set<string>();
+  const leaves = (plan: SyncPlan, ticks: ReadonlySet<string>): Set<string> => {
+    const out = new Set([...plan.items, ...plan.also].filter((i) => (i.type === "also" || i.section === "replaces") && !takesTheirs(i, ticks)).map((i) => numberOf(i)));
+    for (const n of out) left.add(n);
+    return out;
+  };
+  /** `knows`: what this review can tell a typed number by, for the block and for the fields beside it. `stays`: the numbers the last review of the same editor left. */
+  const agrees = (plan: SyncPlan, knows: { block: boolean; beside: boolean }, stays: ReadonlySet<string> = new Set()) => {
+    for (const i of [...plan.items, ...plan.also]) {
+      if (!stays.has(numberOf(i))) continue;
+      reached.stays!++;
+      assert.equal(i.type === "also" ? i.on : i.section === "changes", false, `${numberOf(i)} was left as it is, and is replaced`);
+    }
+    for (const i of plan.items) {
+      if (i.type === "resource") continue;
+      const now = i.type === "roll" ? swordNumber(i.mine) : i.now;
+      const says = `${i.type === "roll" ? `the Longsword (${i.case})` : i.key} at ${String(now)}`;
+      if (i.section === "kept") {
+        if (crossed) continue;
+        reached.kept!++;
+        assert.ok(i.type === "roll" && i.case === "deleted" ? removed : typed(now) || left.has(numberOf(i)) || (i.type === "field" && now === BLANK), `${says} is called the player's own, and nobody typed or removed it`);
+      } else if (i.section === "changes" && knows.block) {
+        reached.changes!++;
+        assert.equal(typed(now), false, `${says} was typed, and is replaced`);
+      }
+    }
+    for (const a of plan.also) {
+      if (!knows.beside) continue;
+      reached.beside!++;
+      assert.equal(a.on && typed(a.now), false, `${a.key} at ${String(a.now)} was typed, and is replaced`);
+    }
+  };
+  /** A tick under "Replaces your changes" keeps, and every other one takes. */
+  const ticksOf = (plan: SyncPlan, ticks: Ticks): Set<string> =>
+    ticks === "first" ? defaultTicks(plan) : new Set([...plan.items, ...plan.also].filter((i) => (i.type !== "also" && i.section === "replaces") === (ticks === "mine")).map((i) => i.id));
+
+  const readsSeen = (p: Person) => p.reads + p.pending.filter((sent) => sent.from.read).length;
+  const crosses = (e: Sitting, now: number) => {
+    if (crossed || !e.read || e.reads === now) return;
+    crossed = true;
+    reached.crossed!++;
+  };
+  const tell = (p: Person, e: Sitting, event: FlowEvent) => {
+    const { state, effects } = stepFlow(e.flow, event);
+    e.flow = state;
+    for (const effect of effects) if (effect.kind === "send") send(p, e, effect.again);
+    if (e.flow.closed && p.editor === e) p.editor = null;
+  };
+  /** PcStatsEditor.tsx sendSave, for a block without class resources. */
+  const send = (p: Person, e: Sitting, again?: true) => {
+    const shown = seen(p).view!.characters.bree as Character;
+    const live = again ? p.room.characters.bree! : shown;
+    const patch = { ...savePatch(e.opened.draft, e.opened.had, e.flow.draft, live, e.flow.record), ...alsoPatch(e.flow.also, shown) };
+    if (Object.keys(patch).length === 0) return tell(p, e, { t: "saved", answer: "taken" });
+    const expect = saveExpect(patch, live, undefined);
+    crosses(e, readsSeen(p));
+    p.pending.push({ from: e, op: { t: "character.update", characterId: "bree", patch, ...(expect ? { expect } : {}) } });
+  };
+  /** The editor `p` has open and free to type in, opened now if there is none. */
+  const editor = (p: Person): Sitting | null => {
+    if (p.editor) return p.editor.flow.saving ? null : p.editor;
+    const on = openingOn(seen(p), "bree");
+    if (!on) return null;
+    if (on.unsent) reached.unsent!++;
+    const opened = openDraft(on.character!);
+    return (p.editor = { opened, flow: openFlow(opened.draft), read: false, reads: on.unsent ? p.reads : readsSeen(p), left: { numbers: new Set(), reads: 0 } });
+  };
+  const resync = (p: Person, how: Ticks) => {
+    const who = p.room.characters.bree!;
+    // Its button stands under a block, and Apply is told no while something it writes changes.
+    if (!p.online || p.pending.length > 0 || !who.stats) return;
+    const plan = planSync({ mode: "resync", stats: who.stats, level: who.level, character: who, fill: fill(), newId });
+    agrees(plan, { block: who.ddbSync !== undefined, beside: who.ddbSync !== undefined });
+    const ticks = ticksOf(plan, how);
+    leaves(plan, ticks);
+    const sent = syncPatch(who, syncResult(plan, ticks));
+    if (sent) assert.equal(play(p.viewer, { t: "character.update", characterId: "bree", ...sent }, true).ok, true);
+  };
+  const act = (s: Order) => {
+    if (s.t === "sheet") return void (sheet[s.name] = next(s.name, false) ?? sheet[s.name]);
+    const p = people[s.who]!;
+    if (s.t === "resync") return resync(p, s.ticks);
+    if (s.t === "type" && (s.name === "ac" || s.name === "hpMax")) {
+      const n = next(s.name, true);
+      if (n !== null && p.online) play(p.viewer, { t: "character.update", characterId: "bree", patch: { actor: s.name === "ac" ? { ac: n } : { hp: { max: n } } } });
+      return;
+    }
+    if (s.t === "connection") {
+      p.online = !p.online;
+      if (p.online) hear(p);
+      return;
+    }
+    if (s.t === "arrive") {
+      const sent = p.online ? p.pending.shift() : undefined;
+      if (!sent) return;
+      crosses(sent.from, reads);
+      if (play(p.viewer, sent.op, sent.from.read).ok) return tell(p, sent.from, { t: "saved", answer: "taken" });
+      reached.again!++;
+      assert.equal(changedMeanwhile(sent.op.expect, p.room.characters.bree), "again");
+      return tell(p, sent.from, { t: "again" });
+    }
+    if (s.t === "save" || s.t === "close") return p.editor ? tell(p, p.editor, { t: s.t }) : undefined;
+    const e = editor(p);
+    if (!e) return;
+    if (s.t === "read") {
+      const who = seen(p).view!.characters.bree as Character;
+      const read = fill();
+      const plan = editorSyncPlan(read, e.flow, e.opened, who, newId);
+      agrees(plan, { block: e.read || e.opened.ddbSync !== undefined, beside: e.read || who.ddbSync !== undefined }, e.left.reads === readsSeen(p) ? e.left.numbers : undefined);
+      if (e.read) reached.readAgain!++;
+      const ticks = ticksOf(plan, s.ticks);
+      e.left = { numbers: leaves(plan, ticks), reads: readsSeen(p) };
+      const sync = editorSyncUse(syncResult(plan, ticks), e.opened, who, { fill: read, ticks });
+      tell(p, e, { t: "open", step: "ddb" });
+      tell(p, e, { t: "read", fill: read, lines: [], ticks });
+      tell(p, e, { t: "use", sync });
+      e.read = true;
+      return;
+    }
+    if (s.t === "remove") removed = true;
+    const n = s.t === "type" ? next(s.name, true) : null;
+    if (s.t === "type" && n === null) return;
+    tell(p, e, {
+      t: "edit",
+      update: (d) => {
+        if (s.t === "type" && s.name === "dex") return { ...d, stats: { ...d.stats, abilities: { ...d.stats.abilities, dex: n! } } };
+        const rolls = d.stats.rolls.flatMap((r) => (s.t === "remove" ? [] : [sword(r.id, n!)]));
+        return { ...d, stats: { ...d.stats, rolls: s.t === "remove" || rolls.length > 0 ? rolls : [sword(newId(), n!)] } };
+      },
+    });
+  };
+
+  if (start === "synced") {
+    act({ t: "read", who: 0, ticks: "first" });
+    act({ t: "save", who: 0 });
+    act({ t: "arrive", who: 0 });
+  }
+  for (const s of orders) act(s);
+  for (const who of [0, 1]) if (!people[who]!.online) act({ t: "connection", who });
+  for (let i = 0; people.some((p) => p.pending.length > 0); i++) {
+    assert.ok(i < 100, "the Saves settle");
+    for (const who of [0, 1]) act({ t: "arrive", who });
+  }
+  // Whatever the last Save left, the next re-sync still knows whose each number is.
+  for (const of of Object.keys(MOST) as Name[]) act({ t: "sheet", name: of });
+  act({ t: "resync", who: 0, ticks: "first" });
+}
+
+describe("imports, Saves, re-syncs and typing in any order", () => {
+  test("a review calls a number the player's own only when someone typed it, and replaces none that someone typed", () => {
+    const reached = { kept: 0, stays: 0, changes: 0, beside: 0, readAgain: 0, unsent: 0, again: 0, crossed: 0 };
+    holds(
+      fc.property(fc.array(order, { minLength: 4, maxLength: 40, size: "max" }), fc.constantFrom<Start>("no block", "typed", "synced"), (orders, start) => inOrder(orders, start, reached)),
+      600,
+    );
+    for (const [path, count] of Object.entries(reached)) assert.ok(count > 0, `the run reached ${path}`);
+  });
+});
+
 describe("two people who read one D&D Beyond character into an empty stat block", () => {
   // Two Daggers on the sheet are two rolls, one to throw with each hand.
   const sheet = ddbSheet("Lute", ["Longsword", "Dagger", "Dagger"]);
@@ -286,7 +554,7 @@ describe("two people who read one D&D Beyond character into an empty stat block"
     const plan = editorSyncPlan(fill, openFlow(opened.draft), opened, seen, newId);
     const ticks = defaultTicks(plan);
     const result = syncResult(plan, ticks);
-    const use = editorSyncUse(result, seen, { fill, ticks });
+    const use = editorSyncUse(result, opened, seen, { fill, ticks });
     const save = (viewer: Viewer, ...more: PcRoll[]) => saveOver(table, viewer, opened, { stats: { ...use.stats, rolls: [...use.stats.rolls, ...more] }, level: use.level }, use.record);
     return { plan, rolls: result.stats.rolls, save };
   };

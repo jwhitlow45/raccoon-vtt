@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { PcStats } from "#shared/model.ts";
 import type { PcFill } from "#shared/rules/pcFill.ts";
-import { afterSync, defaultTicks, planSync, sameRecord, syncPatch, syncResult, type SyncCharacter } from "#shared/rules/pcSync.ts";
+import { afterSync, defaultTicks, planSync, sameRecord, syncPatch, syncResult, type SyncCharacter, type SyncPlan } from "#shared/rules/pcSync.ts";
 import { EMPTY_PC_STATS } from "#shared/rules/pcStats.ts";
 import { actor } from "#shared/testutil.ts";
 import { newRoll, openDraft } from "./draft.ts";
@@ -39,7 +39,7 @@ describe("the editor's flow", () => {
     let state = run(openFlow(opened.draft), { t: "open", step: "ddb" }).state;
     const first = editorSyncPlan(read("read-1"), state, opened, bare, () => uuidv7());
     assert.equal(first.source, "first");
-    state = run(state, { t: "read", fill: read("read-1"), lines: [], ticks: defaultTicks(first) }, { t: "use", sync: editorSyncUse(syncResult(first, defaultTicks(first)), bare, { fill: read("read-1"), ticks: defaultTicks(first) }) }).state;
+    state = run(state, { t: "read", fill: read("read-1"), lines: [], ticks: defaultTicks(first) }, { t: "use", sync: editorSyncUse(syncResult(first, defaultTicks(first)), opened, bare, { fill: read("read-1"), ticks: defaultTicks(first) }) }).state;
     assert.deepEqual(state.draft.stats.rolls.map((r) => r.name), ["Sling"]);
     assert.ok(state.record);
     // Deleting the roll leaves the draft as it opened, with the record still pending.
@@ -68,7 +68,7 @@ describe("the editor's flow", () => {
       state = run(state, { t: "read", fill: f, lines: [], ticks }).state;
       return plan;
     };
-    const use = (plan: ReturnType<typeof fill>) => (state = run(state, { t: "use", sync: editorSyncUse(syncResult(plan, defaultTicks(plan)), saved, { fill: plan.input.fill, ticks: defaultTicks(plan) }) }).state);
+    const use = (plan: ReturnType<typeof fill>) => (state = run(state, { t: "use", sync: editorSyncUse(syncResult(plan, defaultTicks(plan)), opened, saved, { fill: plan.input.fill, ticks: defaultTicks(plan) }) }).state);
     use(fill(read(35)));
     assert.equal(state.also.hpMax, 35);
     const plan = fill(read(45));
@@ -103,6 +103,101 @@ describe("the editor's flow", () => {
     assert.deepEqual(planned({ ...typed, ddbSync: { ...live.ddbSync!, base } }).also.map((a) => a.key), ["ac"]);
   });
 
+  describe("whose each value is, with someone else's import or re-sync since the editor opened", () => {
+    const SHEET = "https://www.dndbeyond.com/characters/12345678";
+    const sword = (die: string) => ({ ...newRoll("weapon", uuidv7()), name: "Longsword", dice: [{ formula: die, mod: true as const }] });
+    const read = (dex: number, actor: PcFill["actor"], die = "1d6", rest: Partial<PcFill> = {}): PcFill => ({ source: "ddb", stats: { abilities: { ...EMPTY_PC_STATS.abilities, dex }, rolls: [sword(die)] }, level: 5, name: "Bree", actor: { sheetUrl: SHEET, ...actor }, warnings: [], read: { weapon: true, spell: true, other: true }, ...rest });
+    const withoutAc = (plan: SyncPlan) => new Set([...defaultTicks(plan)].filter((id) => id !== "also:ac"));
+    const theirs = (plan: SyncPlan) => new Set([...plan.items, ...plan.also].map((i) => i.id));
+    /** The re-sync dialog's Apply. */
+    const resync = (who: SyncCharacter, f: PcFill, tick = defaultTicks) => {
+      const plan = planSync({ mode: "resync", stats: who.stats, level: 5, character: who, fill: f, newId: () => uuidv7() });
+      return afterSync(who, syncPatch(who, syncResult(plan, tick(plan)))!.patch, "2026-10-20T19:00:00.000Z");
+    };
+    /** An editor opened on `who`: its review of a read against the character as it is now, and the same with Use it. */
+    const editor = (who: SyncCharacter) => {
+      const opened = openDraft(who);
+      let state = openFlow(opened.draft);
+      const plan = (now: SyncCharacter, f: PcFill) => editorSyncPlan(f, state, opened, now, () => uuidv7());
+      const use = (now: SyncCharacter, f: PcFill, tick = defaultTicks) => {
+        const made = plan(now, f);
+        const ticks = tick(made);
+        state = run(state, { t: "open", step: "ddb" }, { t: "read", fill: f, lines: [], ticks }, { t: "use", sync: editorSyncUse(syncResult(made, ticks), opened, now, { fill: f, ticks }) }).state;
+        return state;
+      };
+      return { plan, use };
+    };
+    const lines = (plan: SyncPlan) => [...plan.items.map((i) => [i.section, i.type === "roll" ? "Longsword" : i.id]), ...plan.also.map((a) => [a.on ? "ticked" : "unticked", a.id])];
+    const typed = (who: SyncCharacter, ac: number): SyncCharacter => ({ ...who, actor: { ...who.actor, ac } });
+    const unlinked: SyncCharacter = { name: "Bree", level: 5, stats: structuredClone(EMPTY_PC_STATS) as PcStats, actor: actor({ ac: 10, sheetUrl: SHEET }) };
+    const linked = resync({ ...unlinked, stats: undefined }, read(14, { ac: 15 }));
+
+    test("what someone typed beside the block after the import stays, for each field, whether the editor opened before the import or after it", () => {
+      const given = read(EMPTY_PC_STATS.abilities.dex, { ac: 16, hpMax: 38, speeds: { walk: 30 }, senses: "Darkvision 60 ft." }, "1d6", { classes: [{ id: "fighter", level: 5 }] });
+      const imported = resync(unlinked, given);
+      const now: SyncCharacter = { ...imported, actor: { ...imported.actor, ac: 18, hp: { cur: 20, max: 45, temp: 0 }, speeds: { walk: 40 }, senses: "Blindsight 10 ft." }, classes: [{ id: "wizard", level: 5 }] };
+      for (const opened of [unlinked, imported, now]) {
+        const { plan, use } = editor(opened);
+        const review = plan(now, given);
+        assert.deepEqual(review.also, []);
+        assert.deepEqual(review.items.flatMap((i) => (i.type === "field" && i.section === "kept" ? [i.key] : [])), ["ac", "hpMax", "speeds", "senses", "classes"]);
+        assert.deepEqual(use(now, given).also, {});
+        assert.deepEqual(lines(plan(now, given)).filter(([section]) => section === "ticked"), [], "and in the next review");
+      }
+    });
+
+    test("what the import brought and no one typed over comes in as D&D Beyond changes it, unless the import was of another character", () => {
+      const imported = resync(unlinked, read(14, { ac: 16 }));
+      const { plan } = editor(unlinked);
+      assert.deepEqual(lines(plan(imported, read(14, { ac: 17 }))).at(-1), ["ticked", "also:ac"]);
+      const other = "https://www.dndbeyond.com/characters/87654321";
+      const review = plan(typed(imported, 18), read(14, { ac: 17, sheetUrl: other }));
+      assert.deepEqual(review.also.map((a) => a.id), ["also:ac", "also:sheetUrl"], "that one's AC says nothing about this one's");
+    });
+
+    test("a read that has no AC keeps what the character's record says of it", () => {
+      const imported = resync(unlinked, read(14, { ac: 16 }));
+      assert.equal(editor(unlinked).use(imported, read(14, {})).record?.base.ac, 16);
+    });
+
+    test("a second read brings in what D&D Beyond changed since the first, though that one found the character's record as it is", () => {
+      const { plan, use } = editor(linked);
+      const now = resync(linked, read(16, { ac: 15 }, "1d8"));
+      const used = use(now, read(16, { ac: 15 }, "1d8"));
+      assert.deepEqual([used.draft.stats.abilities.dex, used.draft.stats.rolls[0]!.dice[0]!.formula], [16, "1d8"]);
+      assert.deepEqual(lines(plan(now, read(18, { ac: 15 }, "1d10"))), [["changes", "field:abilities.dex"], ["changes", "Longsword"]]);
+      assert.equal(editor(now).use(now, read(16, { ac: 15 }, "1d8")).record, null, "opened on that record, it has none of its own to send");
+    });
+
+    test("an AC left unticked stays the player's in the next review, until someone's re-sync brings it in", () => {
+      const { plan, use } = editor(linked);
+      use(linked, read(14, { ac: 17 }), withoutAc);
+      assert.deepEqual(lines(plan(linked, read(14, { ac: 17 }))), [["kept", "field:ac"]]);
+      const now = resync(linked, read(14, { ac: 19 }));
+      assert.deepEqual(lines(plan(now, read(14, { ac: 21 }))), [["ticked", "also:ac"]]);
+      // Left unticked in the re-sync, it stays the player's for an editor opened before that too.
+      assert.deepEqual(lines(editor(linked).plan(resync(linked, read(14, { ac: 17 }), withoutAc), read(14, { ac: 17 }))), [["kept", "field:ac"]]);
+    });
+
+    test("an AC pasted in the editor stays over an import that landed since", () => {
+      const opened = openDraft(unlinked);
+      const pasted = run(openFlow(opened.draft), { t: "open", step: "paste" }, { t: "read", fill: { ...FILL, actor: { ac: 17 } }, lines: [{ key: "ac", text: "AC 17, now 10", on: true }] }, { t: "use" }).state;
+      const f = read(14, { ac: 16 });
+      const plan = editorSyncPlan(f, pasted, opened, resync(unlinked, f), () => uuidv7());
+      assert.deepEqual([plan.also, plan.items.find((i) => i.id === "field:ac")?.section], [[], "kept"]);
+    });
+
+    test("an AC this editor took from D&D Beyond is not the player's own once someone's re-sync moves on", () => {
+      const now = typed(linked, 13);
+      const { plan, use } = editor(now);
+      const used = use(now, read(14, { ac: 15 }), theirs);
+      assert.deepEqual([used.also.ac, used.record], [15, null]);
+      const later = resync(now, read(14, { ac: 17 }), theirs);
+      assert.equal(later.actor.ac, 17);
+      assert.deepEqual(lines(plan(later, read(14, { ac: 17 }))), [["ticked", "also:ac"]]);
+    });
+  });
+
   test("several D&D Beyond fills before Save: each is reviewed against what the last one took, and its record replaces the last one (RSBUILD-ASTRA-02)", () => {
     const AT = "2026-10-20T19:00:00.000Z";
     const read = (dex: number, ac: number): PcFill => ({ source: "ddb", stats: { abilities: { ...EMPTY_PC_STATS.abilities, dex }, rolls: [] }, level: 5, name: "Bree", actor: { ac }, warnings: [], read: { weapon: true, spell: true, other: true } });
@@ -116,7 +211,7 @@ describe("the editor's flow", () => {
       state = run(state, { t: "open", step: "ddb" }).state;
       const plan = editorSyncPlan(f, state, opened, saved, () => uuidv7());
       const ticks = defaultTicks(plan);
-      state = run(state, { t: "read", fill: f, lines: [], ticks }, { t: "use", sync: editorSyncUse(syncResult(plan, ticks), saved, { fill: f, ticks }) }).state;
+      state = run(state, { t: "read", fill: f, lines: [], ticks }, { t: "use", sync: editorSyncUse(syncResult(plan, ticks), opened, saved, { fill: f, ticks }) }).state;
       return plan;
     };
 
@@ -345,7 +440,7 @@ describe("the editor's class resources", () => {
     const opened = openDraft(saved);
     const plan = editorSyncPlan(f, state, opened, saved, () => uuidv7());
     const t = ticks ?? defaultTicks(plan);
-    return { plan, ticks: t, use: editorSyncUse(syncResult(plan, t), saved, { fill: f, ticks: t }) };
+    return { plan, ticks: t, use: editorSyncUse(syncResult(plan, t), opened, saved, { fill: f, ticks: t }) };
   };
 
   test("Rage that someone else synced and then removed since the editor opened reads as removed, since its list is live", () => {
@@ -472,7 +567,7 @@ describe("the editor's class resources", () => {
       const ticks = new Set([...state.review!.ticks!, slingBack.id]);
       const result = syncResult(plan, ticks);
       assert.ok(!result.record.gone?.includes(slingMarker), "the review's own record lets the Sling back");
-      const use = editorSyncUse(result, saved, { fill: f, ticks }, { pending: state.record });
+      const use = editorSyncUse(result, openDraft(saved), saved, { fill: f, ticks }, { pending: state.record });
       const after = run(state, { t: "use", sync: use }).state;
       assert.ok(after.record!.gone!.includes(slingMarker), "the Sling stays deleted, as the draft without it says");
       assert.deepEqual(after.draft.stats.rolls, [], "the draft stays");
@@ -487,9 +582,12 @@ describe("the editor's class resources", () => {
       const state: FlowState = { ...run(openFlow(openDraft(saved).draft), { t: "open", step: "ddb" }).state, record: pending };
       const plan = editorSyncPlan(f, state, openDraft(saved), saved, () => uuidv7());
       const ticks = defaultTicks(plan);
-      const use = editorSyncUse(syncResult(plan, ticks), saved, { fill: f, ticks }, { pending });
+      const use = editorSyncUse(syncResult(plan, ticks), openDraft(saved), saved, { fill: f, ticks }, { pending });
       assert.equal(use.record, null, "as saved");
       assert.equal(use.resources, null);
+      // The record saved since the editor opened: the draft a read made keeps its own, and one no read touched has none.
+      const older = (pending: FlowState["record"]) => editorSyncUse(syncResult(plan, ticks), {}, saved, { fill: f, ticks }, { pending }).record;
+      assert.deepEqual([older(pending) !== null, older(null)], [true, null]);
     });
 
     describe("the joint 40 is cut once, after the splice (DDBBUILD-ASTRA-07)", () => {
@@ -510,13 +608,13 @@ describe("the editor's class resources", () => {
         const start = run(openFlow(opened.draft), { t: "open", step: "ddb" }).state;
         const plan = editorSyncPlan(f, start, opened, saved, () => uuidv7());
         const ticks = new Set([...defaultTicks(plan), ...extra(plan)]);
-        const use = editorSyncUse(syncResult(plan, ticks), saved, { fill: f, ticks });
+        const use = editorSyncUse(syncResult(plan, ticks), opened, saved, { fill: f, ticks });
         const state = run(start, { t: "read", fill: f, lines: [], ticks }, { t: "use", sync: use }, { t: "edit", update: (d) => ({ ...d, stats: { ...d.stats, rolls: [] } }) }, { t: "save" }, { t: "saved", answer: "refused", stale: true }).state;
         assert.equal(state.review?.only, "resources");
         const again = editorSyncPlan(f, state, opened, live, () => uuidv7());
         const result = syncResult(again, state.review!.ticks!);
         assert.ok(!result.record.gone!.includes(luck), "the full review's cap took Luck Points for the deleted Sling");
-        return run(state, { t: "use", sync: editorSyncUse(result, live, { fill: f, ticks: state.review!.ticks! }, { pending: state.record }) }).state;
+        return run(state, { t: "use", sync: editorSyncUse(result, opened, live, { fill: f, ticks: state.review!.ticks! }, { pending: state.record }) }).state;
       }
 
       test("a pending record: Luck Points keeps its place among the 40, and the Sling's new marker stays out", () => {
@@ -614,7 +712,7 @@ describe("a Save's new roll the store makes again (OnRemint)", () => {
     const made = uuidv7(Date.parse(AT) - 3_600_000);
     let state = run(openFlow(opened.draft), { t: "open", step: "ddb" }).state;
     const first = editorSyncPlan(read(made), state, opened, bare, () => uuidv7());
-    state = run(state, { t: "read", fill: read(made), lines: [], ticks: defaultTicks(first) }, { t: "use", sync: editorSyncUse(syncResult(first, defaultTicks(first)), bare, { fill: read(made), ticks: defaultTicks(first) }) }).state;
+    state = run(state, { t: "read", fill: read(made), lines: [], ticks: defaultTicks(first) }, { t: "use", sync: editorSyncUse(syncResult(first, defaultTicks(first)), opened, bare, { fill: read(made), ticks: defaultTicks(first) }) }).state;
     const before = state.draft.stats.rolls[0]!.id;
     assert.ok(state.record?.rolls?.[hash12(before)], "the record names the roll by its id's hash");
     const fresh = uuidv7(Date.parse(AT));

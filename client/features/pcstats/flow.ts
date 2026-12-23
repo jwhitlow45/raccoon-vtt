@@ -79,11 +79,12 @@ export type HeldResources = { fill: PcFill; ticks: ReadonlySet<string>; list?: R
 
 /**
  * What a D&D Beyond review's Use it sets: the merged block and level, the
- * fields beside it, and the record Save sends, null when it equals the
- * saved one. Either way it replaces the record an earlier Use it made, so
- * a record equal to the saved one drops that earlier record.
+ * fields beside it, and the record Save sends, null when both the saved
+ * one and the one the editor opened on equal it. Either way it replaces
+ * the record an earlier Use it made, so such a one drops that earlier
+ * record. `over` is the saved one.
  */
-export type SyncUse = { stats: PcStats; level: number | undefined; also: AlsoSet; record: DdbSyncPatch | null; resources: HeldResources | null };
+export type SyncUse = { stats: PcStats; level: number | undefined; also: AlsoSet; record: DdbSyncPatch | null; over?: DdbSync | undefined; resources: HeldResources | null };
 
 /**
  * A D&D Beyond read in the editor, planned as a re-sync against the
@@ -95,36 +96,22 @@ export type SyncUse = { stats: PcStats; level: number | undefined; also: AlsoSet
  */
 export function editorSyncPlan(
   fill: PcFill,
-  state: Pick<FlowState, "draft" | "also" | "record">,
+  state: Pick<FlowState, "draft" | "also" | "record" | "over">,
   opened: { draft: PcDraft; had: boolean; ddbSync?: DdbSync },
   saved: Pick<Character, "name" | "actor" | "ddbSync" | "resources">,
   newId: () => string,
 ): SyncPlan {
   const block = opened.had || state.record !== null || draftDirty(opened.draft, state.draft) ? state.draft.stats : undefined;
+  // The fields beside the block that no fill has set are the character's own, described by its record, or by the draft's when that was
+  // read later: a field left unticked in it stays the player's.
+  const newer = saved.ddbSync !== undefined && !sameRecord(saved.ddbSync, state.over);
+  const beside = { record: state.record && !newer ? state.record : (saved.ddbSync ?? null), set: state.also };
   // The class resources plan against the live list and the saved record's part, never a pending record, whose new ids the live list lacks (6.2 b).
-  const character = { ...pendingCharacter({ ...saved, ddbSync: draftRecord(opened.ddbSync, saved.ddbSync) }, state.also, state.record), ...(saved.resources ? { resources: saved.resources } : {}) };
+  const character = { ...pendingCharacter({ ...saved, ddbSync: opened.ddbSync }, state.also, state.record), ...(saved.resources ? { resources: saved.resources } : {}) };
   const resourceRecord = saved.ddbSync
     ? { ...(saved.ddbSync.res ? { res: saved.ddbSync.res } : {}), ...(saved.ddbSync.gone ? { gone: saved.ddbSync.gone } : {}), ...(saved.ddbSync.from !== undefined ? { from: saved.ddbSync.from } : {}) }
     : null;
-  return planSync({ mode: "editor", stats: block, level: state.draft.level, character, fill, resourceRecord, newId });
-}
-
-/**
- * The record the draft is compared with before a fill makes one of its own:
- * the one the editor opened on. The live one can already name rolls this
- * draft never had, as after someone else's import, or this player's own
- * Save with no connection, and the review then says they were removed here.
- * The fields beside the block are read live, so what D&D Beyond last gave
- * for them is the live record's.
- */
-function draftRecord(opened: DdbSync | undefined, live: DdbSync | undefined): DdbSync | undefined {
-  if (!opened) return undefined;
-  const base = { ...opened.base };
-  for (const key of ["ac", "hpMax", "speeds", "senses", "classes"] as const) {
-    delete base[key];
-    if (live?.base[key] !== undefined) Object.assign(base, { [key]: live.base[key] });
-  }
-  return { ...opened, base };
+  return planSync({ mode: "editor", stats: block, level: state.draft.level, character, fill, resourceRecord, beside, newId });
 }
 
 /**
@@ -138,20 +125,24 @@ export function editorHelpCharacter(plan: SyncPlan, saved: Pick<Character, "acto
 }
 
 /**
- * A review's Use it, with its record compared with the saved one, and its
- * class resources held when they change the live list or the record's
- * resource part (`SyncUse`, 6.2). The result's record is already the
- * pending one with its resource part planned against the saved record's,
- * spliced and cut to 40 markers (pcSync.ts syncResult). After a refusal
- * (`only`), the draft and its rolls stay, so the record Save sends is the
- * pending one with only this review's resource part in it (6.2 c).
+ * A review's Use it, with its record compared with the saved one and the
+ * one the editor opened on, and its class resources held when they change
+ * the live list or the record's resource part (`SyncUse`, 6.2). The
+ * result's record is already the pending one with its resource part planned
+ * against the saved record's, spliced and cut to 40 markers (pcSync.ts
+ * syncResult). After a refusal (`only`), the draft and its rolls stay, so
+ * the record Save sends is the pending one with only this review's resource
+ * part in it (6.2 c).
  */
-export function editorSyncUse(result: SyncResult, saved: ExpectSubject | undefined, read: { fill: PcFill; ticks: ReadonlySet<string> }, only?: { pending: DdbSyncPatch | null }): SyncUse {
+export function editorSyncUse(result: SyncResult, opened: { ddbSync?: DdbSync }, saved: ExpectSubject | undefined, read: { fill: PcFill; ticks: ReadonlySet<string> }, only?: { pending: DdbSyncPatch | null }): SyncUse {
   // With nothing pending, the record Save keeps is the saved one, so that is the one the review's part goes into.
   const base = only ? (only.pending ?? withoutAt(saved?.ddbSync)) : null;
   const made = base ? spliceResources(base, result).record : result.record;
-  const record = saved && sameRecord(made, saved.ddbSync) ? null : made;
-  return { stats: result.stats, level: result.level, also: result.also, record, resources: heldResources(result, made, saved, read) };
+  // With none held, the next read compares the draft with the record the editor opened on (editorSyncPlan), so that one has to say the
+  // same too. A review of the class resources alone, with none pending, leaves the draft as it opened.
+  const describesDraft = only?.pending === null || sameRecord(made, opened.ddbSync);
+  const record = saved && describesDraft && sameRecord(made, saved.ddbSync) ? null : made;
+  return { stats: result.stats, level: result.level, also: result.also, record, over: saved?.ddbSync, resources: heldResources(result, made, saved, read) };
 }
 
 function heldResources(result: SyncResult, record: DdbSyncPatch, saved: ExpectSubject | undefined, read: { fill: PcFill; ticks: ReadonlySet<string> }): HeldResources | null {
@@ -258,6 +249,8 @@ export type FlowState = {
   also: AlsoSet;
   /** The sync record a D&D Beyond "Use it" made, sent with the next Save (docs/design/design-v1-resync.md 1.1). */
   record: DdbSyncPatch | null;
+  /** The character's record that one was made over, if it had one. */
+  over?: DdbSync | undefined;
   /** The class resources a D&D Beyond "Use it" set, sent with the next Save (docs/design/design-v1-ddb-resources.md 6.2). */
   resources: HeldResources | null;
   review: Review | null;
@@ -374,7 +367,7 @@ export function stepFlow(state: FlowState, event: FlowEvent): { state: FlowState
         // After a refusal the review was of the class resources alone: the draft, its rolls and Other fields stay (6.2 c).
         if (review.only === "resources") return { state: { ...state, step: "block", review: null, record: sync.record, resources: sync.resources }, effects: NONE };
         const draft: PcDraft = { stats: sync.stats, level: sync.level };
-        return { state: { ...state, step: "block", review: null, draft, also: { ...state.also, ...sync.also }, record: sync.record, resources: sync.resources }, effects: NONE };
+        return { state: { ...state, step: "block", review: null, draft, also: { ...state.also, ...sync.also }, record: sync.record, over: sync.over, resources: sync.resources }, effects: NONE };
       }
       const also = { ...state.also, ...alsoSet(review.fill, review.lines) };
       // The block is merged again from the draft as it is now, so the review never undoes an edit made since it was read.

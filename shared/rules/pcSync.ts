@@ -159,6 +159,13 @@ export type SyncInput = {
    * (DDBBUILD-ASTRA-02).
    */
   resourceRecord?: Pick<DdbSyncPatch, "res" | "gone" | "from"> | null;
+  /**
+   * In the editor, the fields beside the block (BESIDE). They are read live
+   * where the block is the draft's, so `character.ddbSync`, which describes
+   * the draft, says what D&D Beyond last gave only for the ones the draft
+   * sets (`set`). `record` says it for the others, null when none does.
+   */
+  beside?: { record: Pick<DdbSyncPatch, "base" | "from"> | null; set: Partial<Record<(typeof BESIDE)[number], unknown>> };
   /** The ids additions take: the room's maker (client/state/store.ts newId), or a test's. */
   newId: () => string;
 };
@@ -507,6 +514,22 @@ function sameActorValue(key: ActorField, a: FieldValue, b: FieldValue): boolean 
   return same(a, b);
 }
 
+const BESIDE = ["ac", "hpMax", "speeds", "senses", "classes"] as const;
+
+/** `own`, the base of the character's record, with what D&D Beyond last gave for each field beside the block taken from the record that describes it (`beside`). */
+function besideBase(input: SyncInput, own: DdbBase | undefined): DdbBase | undefined {
+  if (!input.beside) return own;
+  const { record, set } = input.beside;
+  const live = record && sourceOf(record, fillNumber(input.fill)) === "same" ? record.base : {};
+  const out: DdbBase = { ...own };
+  for (const key of BESIDE) {
+    if (set[key] !== undefined && out[key] !== undefined) continue;
+    delete out[key];
+    if (live[key] !== undefined) Object.assign(out, { [key]: live[key] });
+  }
+  return out;
+}
+
 function actorRead(input: SyncInput, key: ActorField, base: DdbBase | undefined): ActorRead {
   const actor = input.character.actor;
   const fill = input.fill;
@@ -587,8 +610,9 @@ export function planSync(input: SyncInput): SyncPlan {
   }
 
   const also: AlsoItem[] = [];
+  const beside = besideBase(input, base);
   for (const key of ACTOR_FIELDS) {
-    const f = actorRead(input, key, base);
+    const f = actorRead(input, key, beside);
     if (!f.read || sameActorValue(key, f.now, f.theirs)) continue;
     const names = key === "classes" && fill.classNames ? { names: fill.classNames } : {};
     // A kept one follows the three ways. Otherwise its line is in Also set, ticked, with a record or without (2.2).
@@ -1036,7 +1060,7 @@ function setActorField(also: SyncResult["also"], key: ActorField, value: FieldVa
 /** The new base: D&D Beyond's value for every part read, and the old base's for the rest when the source is the same (2.2). */
 function nextBase(plan: SyncPlan): DdbBase {
   const { fill, character } = plan.input;
-  const old = plan.source === "same" ? (character.ddbSync?.base ?? {}) : {};
+  const old = besideBase(plan.input, plan.source === "same" ? character.ddbSync?.base : undefined);
   const out: DdbBase = { ...old };
   const f = fill.stats;
   if (f.abilities !== undefined) out.abilities = f.abilities;

@@ -452,7 +452,7 @@ function BlockEditor(props: { characterId: string; start?: PcStatsStart; on: Non
       }
       if (recordBig) return;
       setResourcesStale(false);
-      send({ t: "use", sync: editorSyncUse(result, saved, { fill: review.fill, ticks: ticks ?? new Set() }, review.only ? { pending: flow.record } : undefined) });
+      send({ t: "use", sync: editorSyncUse(result, opened, saved, { fill: review.fill, ticks: ticks ?? new Set() }, review.only ? { pending: flow.record } : undefined) });
     };
     return (
       <Dialog
