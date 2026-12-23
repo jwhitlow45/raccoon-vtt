@@ -188,10 +188,11 @@ export function moveItems(prev: ReadonlyMap<string, Place>, next: ReadonlyMap<st
     const token = view.tokens[id];
     if (!was || !token) continue;
     const name = displayName(token, ctx.labels);
+    const moved = moveText(name, now.where, ctx.left?.(token) ?? null);
     if (was.x !== now.x || was.y !== now.y || was.sceneId !== now.sceneId) {
-      items.push({ key: `move:${id}:${ctx.seq}`, text: moveText(name, now.where, ctx.left?.(token) ?? null), channel: "room", kind: "move", settle: id, where: now.where });
+      items.push({ key: `move:${id}:${ctx.seq}`, text: moved, channel: "room", kind: "move", settle: id, where: now.where });
     } else if (was.elevation !== now.elevation) {
-      items.push({ key: `move:${id}:${ctx.seq}`, text: heightText(name, now.elevation), channel: "room", kind: "move", settle: id, where: now.where });
+      items.push({ key: `move:${id}:${ctx.seq}`, text: heightText(name, now.elevation), movedText: moved, channel: "room", kind: "move", settle: id, where: now.where });
     }
   }
   return items;

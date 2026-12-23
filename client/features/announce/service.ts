@@ -24,7 +24,9 @@ export type Channel = "room" | "tool" | "alert";
  * One thing to say. `key` names the occurrence (line:<id>, move:<token>:<seq>,
  * notice:<card>#<mark>, toast:<id>), so the same occurrence is said once
  * however often it is offered. A move names its token in `settle` and its
- * place in `where`, and waits for the token to stand still. A line gives
+ * place in `where`, and waits for the token to stand still. A change of
+ * height alone also gives `movedText`, the words that take in the cell, for
+ * when it meets a move of the same token still waiting. A line gives
  * `read`, its words as the Log holds them at the moment it is said, or null
  * once the Log no longer does, as when its creature went out of sight.
  */
@@ -35,6 +37,7 @@ export type Item = {
   kind: "line" | "move" | "toast" | "tool" | "notice";
   settle?: string;
   where?: string;
+  movedText?: string;
   read?: () => string | null;
 };
 
@@ -87,7 +90,7 @@ export class Announcer {
       if (!this.#allows(item)) continue;
       if (item.kind === "move" && item.settle !== undefined) {
         // A newer place replaces the one still waiting, and the wait starts again.
-        this.#waiting.set(item.settle, { item, ready: at + SETTLE_MS });
+        this.#waiting.set(item.settle, { item: this.#afterMove(item), ready: at + SETTLE_MS });
         continue;
       }
       if (this.#said.has(item.key)) continue;
@@ -155,6 +158,13 @@ export class Announcer {
     this.#timer = null;
     this.#waiting.clear();
     this.#last = [];
+  }
+
+  /** A height change that meets a waiting move says the move with the new height, or the cell it ended on would never be said. */
+  #afterMove(item: Item): Item {
+    const { movedText, ...rest } = item;
+    const before = this.#waiting.get(item.settle!)?.item;
+    return movedText !== undefined && before && before.movedText === undefined ? { ...rest, text: movedText } : item;
   }
 
   /** Drops the room news that may no longer be said, waiting or just said. */

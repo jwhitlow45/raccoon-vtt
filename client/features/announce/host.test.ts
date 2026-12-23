@@ -82,6 +82,27 @@ describe("moves", () => {
     assert.match(dm.room[1]!, /^Goblin takes 2 damage/);
   });
 
+  test("a climb or a landing within half a second of a move says where the move ended, once, with the height", () => {
+    const dm = new Device(DM);
+    let s = room({ tokens: { g1: goblin() } });
+    dm.snapshot(s);
+    const go = (x: number, elevation: number, seq: number) => {
+      s = apply(s, { t: "token.move", tokenId: "g1", x, y: 4, elevation }, DM, seq);
+      dm.ev(s);
+      dm.clock.advance(200);
+    };
+    go(4, 0, 2);
+    go(5, 0, 3);
+    go(5, 10, 4);
+    go(5, 20, 5);
+    dm.settle();
+    assert.deepEqual(dm.room, ["Goblin moved to F5, 20 ft up."]);
+    go(5, 10, 6);
+    go(5, 0, 7);
+    dm.settle();
+    assert.deepEqual(dm.room.slice(1), ["Goblin is back on the ground."], "a height change on its own names no cell");
+  });
+
   test("players moved to a new scene hear nothing of it", () => {
     const p = new Device(P1);
     let s = room({ tokens: { g1: goblin({ visibility: "all" }), g2: token("g2", { sceneId: "s2", x: 1, y: 1 }) } });
