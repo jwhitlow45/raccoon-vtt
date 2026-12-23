@@ -754,15 +754,15 @@ describe("a popover that steps back before it closes (docs/design/design-v1-stat
     }
   });
 
-  test("a step back keeps it open, and only a Back renews its registration, since only a Back used up its history entry (D-261031-170)", () => {
+  test("a step back keeps it open, and is told whether an Escape or a Back asked", () => {
     const told: string[] = [];
     const stepBack = (reason: "escape" | "back") => {
       told.push(reason);
       return true;
     };
     assert.equal(backStep("escape", stepBack), "stay");
-    assert.equal(backStep("back", stepBack), "renew");
-    assert.deepEqual(told, ["escape", "back"], "the step back is told which it was");
+    assert.equal(backStep("back", stepBack), "stay");
+    assert.deepEqual(told, ["escape", "back"]);
   });
 });
 

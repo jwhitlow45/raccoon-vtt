@@ -49,8 +49,7 @@ export default function MakerDialog() {
   };
   const maker = useMakerControl({ draft, stored, sounds, playingIt: draft !== null && playingId === draft.playlistId, actions, room, setDraft: (next) => setMakerDraft(slot, next), onSaved: close });
   const leave = () => maker.leave(close);
-  // The key changes as the maker asks first, so the next Back has an entry of its own.
-  useBackClose(draft ? `maker${maker.asking ? "-asking" : ""}` : null, leave);
+  useBackClose(draft !== null, leave);
   if (!draft) return null;
   return (
     <Dialog

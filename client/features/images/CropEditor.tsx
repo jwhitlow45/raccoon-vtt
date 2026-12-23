@@ -198,6 +198,7 @@ export function CropEditor(props: {
       onClose={props.onCancel}
       width="md"
       phone="fill"
+      backClose
       footer={
         <>
           <Button variant="quiet" disabled={!image} onClick={() => image && setCrop(normalizeCrop(image, DEFAULT_CROP, aspect))}>

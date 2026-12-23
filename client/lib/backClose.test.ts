@@ -1,49 +1,9 @@
 import "../components/testing/register.ts";
 import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
 import { describe, test } from "node:test";
-import { BackCloser, isOverlayEntry, sameEntryBehind, withoutMark, type HistoryLike } from "./backClose.ts";
-
-/** A session history: entries with a state, and Back that reports popstate later, as browsers do. */
-class FakeHistory implements HistoryLike {
-  entries: unknown[] = [{ page: "room" }];
-  index = 0;
-  queued: (() => void)[] = [];
-  onPop: (state: unknown) => void = () => {};
-
-  get state(): unknown {
-    return this.entries[this.index];
-  }
-  pushState(data: unknown): void {
-    this.entries = [...this.entries.slice(0, this.index + 1), data];
-    this.index += 1;
-  }
-  replaceState(data: unknown): void {
-    this.entries[this.index] = data;
-  }
-  /** What the Navigation API shows: the entry behind is the same page. */
-  sameBehind(): boolean {
-    const page = (state: unknown) => (state as { page?: string } | null)?.page;
-    return this.index > 0 && page(this.entries[this.index - 1]) === page(this.state);
-  }
-  /** What a router's navigate() does: a new page on top. */
-  navigate(state: unknown): void {
-    this.pushState(state);
-  }
-  back(): void {
-    this.queued.push(() => {
-      if (this.index === 0) return;
-      this.index -= 1;
-      this.onPop(this.state);
-    });
-  }
-  /** The user's own Back. */
-  userBack(): void {
-    this.back();
-  }
-  flush(): void {
-    while (this.queued.length > 0) this.queued.shift()!();
-  }
-}
+import { BackCloser, isOverlayEntry, sameEntryBehind, withoutMark } from "./backClose.ts";
+import { FakeHistory, floating, type Floating } from "./backClose.testing.ts";
 
 /**
  * HandoutPopup as React runs it: closing a handout shows the next one on
@@ -289,97 +249,231 @@ describe("Back closes what floats over the room", () => {
   });
 });
 
-describe("a popover that steps back on Back (docs/design/design-v1-stat-block-rolls.md 5.3)", async () => {
-  const { backStep } = await import("../components/Popover.tsx");
+const { useRef, useState } = await import("react");
+const { useBackClose } = await import("./backClose.ts");
+const { useDiscard } = await import("../features/clock/useDiscard.ts");
+const { backStep } = await import("../components/Popover.tsx");
 
-  /**
-   * Popover's Back registration as React runs it: keyed on a count that a
-   * Back its step back kept open raises, so the next render registers anew
-   * (D-261031-162). `steps` is how many Backs it keeps open: one, from a
-   * roll's options to the ability's list.
-   */
-  function steppingPopover(closer: BackCloser, steps: number) {
-    let key = 0;
-    let open = true;
+/** A sheet as its owner holds it: open until it closes, then gone from the page. */
+function sheet(room: Floating, use: (open: boolean, close: () => void) => void) {
+  const shown = room.mount(() => {
+    const [open, setOpen] = useState(true);
+    use(open, () => setOpen(false));
+    return open;
+  });
+  return {
+    get open() {
+      return shown.now;
+    },
+    unmount: shown.unmount,
+  };
+}
+
+const panel = (room: Floating) => sheet(room, (open, close) => useBackClose(open, close));
+
+/** A form with something typed: it asks "Discard changes?" before it closes, as every editor does (useDiscard). */
+function typedForm(room: Floating) {
+  const state = { armed: false, press() {}, type() {} };
+  const form = sheet(room, (open, close) => {
+    const [text, setText] = useState("typed");
+    const { armed, leave } = useDiscard(open, close, text);
+    useBackClose(open, leave);
+    Object.assign(state, { armed, press: leave, type: () => setText((t) => `${t}!`) });
+  });
+  return Object.assign(form, { state });
+}
+
+describe("something that asks before it closes keeps its place in the Back order (useBackClose)", () => {
+  test("alone: the first Back asks, the second closes it, and the viewer is still in the room", () => {
+    const room = floating();
+    const form = typedForm(room);
+    room.back();
+    assert.deepEqual([form.open, form.state.armed], [true, true], "it asks, and stays");
+    assert.ok(room.held, "the next Back is the form's, not the room's");
+    room.back();
+    assert.equal(form.open, false);
+    assert.ok(room.inRoom);
+    assert.equal(room.held, false, "nothing is left behind, so the next Back leaves the room");
+  });
+
+  test("above a panel: ask, close the form, close the panel, one Back each", () => {
+    const room = floating();
+    const under = panel(room);
+    const form = typedForm(room);
+    room.back();
+    assert.deepEqual([form.open, form.state.armed, under.open], [true, true, true]);
+    room.back();
+    assert.deepEqual([form.open, under.open], [false, true], "the second Back answers the question, and the panel stays");
+    assert.ok(room.held);
+    room.back();
+    assert.deepEqual([under.open, room.held, room.inRoom], [false, false, true]);
+  });
+
+  test("two Backs pressed before the browser reports either are the form's both, and close nothing under it", () => {
+    const room = floating();
+    const under = panel(room);
+    const form = typedForm(room);
+    room.back(2);
+    assert.deepEqual([form.open, under.open, room.inRoom], [false, true, true]);
+    under.unmount();
+    room.settle();
+  });
+
+  test("an edit after the question takes it back, and the Back after that asks again, any number of times", () => {
+    const room = floating();
+    const under = panel(room);
+    const form = typedForm(room);
+    for (let i = 0; i < 4; i++) {
+      room.back();
+      assert.deepEqual([form.open, form.state.armed, under.open], [true, true, true], `Back ${i + 1}`);
+      form.state.type();
+      room.settle();
+      assert.equal(form.state.armed, false);
+    }
+    form.unmount();
+    under.unmount();
+    room.settle();
+    assert.equal(room.held, false);
+  });
+
+  test("a form left with its Discard button after a Back asked takes its entry with it", () => {
+    const room = floating();
+    const form = typedForm(room);
+    room.back();
+    form.state.press();
+    room.settle();
+    assert.deepEqual([form.open, room.held, room.inRoom], [false, false, true]);
+  });
+
+  test("a question drawn over what asked it stays above it: Back closes the question first, then the form under it asks again", () => {
+    const room = floating();
+    const asks = { question: false, asked: 0, close() {} };
+    const form = sheet(room, (open, close) => {
+      const [question, setQuestion] = useState(false);
+      // The question first, as a child's effects run before its parent's.
+      useBackClose(question, () => setQuestion(false));
+      const count = useRef(0);
+      useBackClose(open, () => {
+        count.current += 1;
+        setQuestion(true);
+      });
+      Object.assign(asks, { question, asked: count.current, close });
+    });
+    room.back();
+    assert.deepEqual([form.open, asks.question, asks.asked], [true, true, 1]);
+    room.back();
+    assert.deepEqual([form.open, asks.question, asks.asked], [true, false, 1], "the question closed, and the form was not asked");
+    room.back();
+    assert.deepEqual([form.open, asks.question, asks.asked], [true, true, 2]);
+    form.unmount();
+    room.settle();
+  });
+
+  test("a sheet that refuses to close while its answer is on its way keeps every Back until it closes", () => {
+    const room = floating();
+    const under = panel(room);
+    const busy = { on: true, done() {} };
+    const form = sheet(room, (open, close) => {
+      busy.done = close;
+      useBackClose(open, () => {
+        if (!busy.on) close();
+      });
+    });
+    room.back();
+    room.back();
+    room.back();
+    assert.deepEqual([form.open, under.open, room.held], [true, true, true]);
+    busy.done();
+    room.settle();
+    assert.deepEqual([form.open, under.open, room.held], [false, true, true]);
+    room.back();
+    assert.deepEqual([under.open, room.inRoom], [false, true]);
+  });
+
+  test("one key after another in the same place, as handouts are shown, takes one Back each", () => {
+    const room = floating();
+    const shown: string[] = [];
+    const popup = room.mount(() => {
+      const [keys, setKeys] = useState(["map", "letter"]);
+      useBackClose(keys[0] ?? null, () => {
+        shown.push(keys[0]!);
+        setKeys((k) => k.slice(1));
+      });
+      return keys;
+    });
+    room.back();
+    assert.deepEqual([shown, popup.now, room.held], [["map"], ["letter"], true]);
+    room.back();
+    assert.deepEqual([shown, popup.now, room.held, room.inRoom], [["map", "letter"], [], false, true]);
+  });
+});
+
+test("every dialog that asks before it closes has a place in the Back order, as has what can stand over one", () => {
+  const root = new URL("../", import.meta.url);
+  const read = (file: string) => readFileSync(new URL(file, root), "utf8");
+  const files = readdirSync(root, { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".tsx") && !f.startsWith("dev/") && f !== "components/Dialog.tsx");
+  const asking = files.filter((f) => read(f).includes("<DiscardQuestion"));
+  assert.ok(asking.length >= 9, asking.join(", "));
+  // A Back that passed one of these by would ask, and the next discard, out of sight under it.
+  const over = ["features/images/ImagePicker.tsx", "features/images/CropEditor.tsx", "features/xcard/XCardHost.tsx", "features/builder/ForgetQuestion.tsx"];
+  for (const file of [...asking, ...over]) {
+    // Each Dialog's own: a SheetDialog passes it itself, and the maker's dialog calls useBackClose.
+    const count = (pattern: RegExp) => read(file).match(pattern)?.length ?? 0;
+    assert.ok(count(/\bbackClose\b/g) >= count(/<Dialog\s/g), file);
+  }
+});
+
+describe("a popover that steps back on Back (docs/design/design-v1-stat-block-rolls.md 5.3)", () => {
+  /** Popover's Back registration. `steps` is how many Backs or Escapes it keeps open: one, from a roll's options to the ability's list. */
+  function steppingPopover(room: Floating, steps: number) {
     let left = steps;
     const stepBack = () => (left > 0 ? (left--, true) : false);
-    let registered: { key: number; unregister(): void } | null = null;
-    const render = () => {
-      const want = open ? key : null;
-      if (registered?.key === want) return;
-      registered?.unregister();
-      registered = want === null ? null : {
-        key: want,
-        unregister: closer.open(() => {
-          const step = backStep("back", stepBack);
-          if (step === "close") open = false;
-          else if (step === "renew") key++;
-        }),
-      };
-    };
-    render();
-    return {
-      render,
-      get open() {
-        return open;
-      },
-      /** Escape as the popover's listener takes it: no registration changes. */
+    const popover = sheet(room, (open, close) =>
+      useBackClose(open, () => {
+        if (backStep("back", stepBack) === "close") close();
+      }),
+    );
+    return Object.assign(popover, {
+      /** Escape as the popover's listener takes it. */
       escape: () => backStep("escape", stepBack),
-    };
+    });
   }
 
   test("alone: Back goes from the options to the list, the next Back closes it, and no entry of ours is left behind", () => {
-    const { history, closer } = setup();
-    const popover = steppingPopover(closer, 1);
-    assert.ok(isOverlayEntry(history.state));
-    history.userBack();
-    history.flush();
-    popover.render();
+    const room = floating();
+    const popover = steppingPopover(room, 1);
+    assert.ok(room.held);
+    room.back();
     assert.equal(popover.open, true, "back on the list");
-    assert.ok(isOverlayEntry(history.state), "registered anew, so the next Back closes the list and not the room");
-    history.userBack();
-    history.flush();
-    popover.render();
-    history.flush();
+    assert.ok(room.held, "so the next Back closes the list and not the room");
+    room.back();
     assert.equal(popover.open, false);
-    assert.equal(history.index, 0);
-    assert.equal(isOverlayEntry(history.state), false, "the next Back leaves as it did before the list opened");
+    assert.ok(room.inRoom);
+    assert.equal(room.held, false, "the next Back leaves as it did before the list opened");
   });
 
   test("above a sheet: options, list, closed, then the third Back closes the sheet and the room is still the page", () => {
-    const { history, closer } = setup();
-    let sheet = true;
-    let unregisterSheet: (() => void) | null = closer.open(() => {
-      sheet = false;
-      unregisterSheet?.();
-      unregisterSheet = null;
-    });
-    const popover = steppingPopover(closer, 1);
-    const back = () => {
-      history.userBack();
-      history.flush();
-      popover.render();
-      history.flush();
-    };
-    back();
-    assert.deepEqual([popover.open, sheet], [true, true]);
-    back();
-    assert.deepEqual([popover.open, sheet], [false, true], "the list closed, its sheet still open");
-    assert.ok(isOverlayEntry(history.state), "the sheet keeps an entry");
-    back();
-    assert.deepEqual([popover.open, sheet], [false, false]);
-    assert.equal(history.index, 0);
-    assert.deepEqual(history.state, { page: "room" }, "still the room");
+    const room = floating();
+    const under = panel(room);
+    const popover = steppingPopover(room, 1);
+    room.back();
+    assert.deepEqual([popover.open, under.open], [true, true]);
+    room.back();
+    assert.deepEqual([popover.open, under.open], [false, true], "the list closed, its sheet still open");
+    assert.ok(room.held, "the sheet keeps an entry");
+    room.back();
+    assert.deepEqual([popover.open, under.open], [false, false]);
+    assert.deepEqual(room.history.state, { page: "room" }, "still the room");
   });
 
   test("an Escape kept open touches no history: no push, no step back, the same entry on top (D-261031-170)", () => {
-    const { history, closer } = setup();
-    const popover = steppingPopover(closer, 1);
-    const before = { entries: [...history.entries], index: history.index, state: history.state };
+    const room = floating();
+    const popover = steppingPopover(room, 1);
+    const before = { entries: [...room.history.entries], index: room.history.index, state: room.history.state };
     assert.equal(popover.escape(), "stay");
-    popover.render();
-    history.flush();
-    assert.deepEqual({ entries: [...history.entries], index: history.index, state: history.state }, before);
-    assert.equal(history.queued.length, 0);
+    room.settle();
+    assert.deepEqual({ entries: [...room.history.entries], index: room.history.index, state: room.history.state }, before);
+    popover.unmount();
+    room.settle();
   });
 });

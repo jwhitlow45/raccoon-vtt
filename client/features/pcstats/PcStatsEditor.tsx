@@ -324,6 +324,7 @@ export function PcStatsEditor(props: { characterId: string; start?: PcStatsStart
       <Dialog
         title="Paste text"
         onClose={close}
+        backClose
         back={back}
         status={status}
         phone="fill"
@@ -349,6 +350,7 @@ export function PcStatsEditor(props: { characterId: string; start?: PcStatsStart
       <Dialog
         title="D&D Beyond"
         onClose={close}
+        backClose
         back={back}
         status={status}
         phone="fill"
@@ -404,6 +406,7 @@ export function PcStatsEditor(props: { characterId: string; start?: PcStatsStart
       <Dialog
         title="Import review"
         onClose={close}
+        backClose
         back={{ label: review.from === "paste" ? "Back to the pasted text" : "Back to the D&D Beyond link", onBack: () => send({ t: "back" }) }}
         status={status}
         phone="fill"
@@ -459,7 +462,7 @@ export function PcStatsEditor(props: { characterId: string; start?: PcStatsStart
   );
 
   return (
-    <Dialog title={`${whose(name.current)} stat block`} onClose={close} footer={footer} status={status} phone="fill" width="lg">
+    <Dialog title={`${whose(name.current)} stat block`} onClose={close} backClose footer={footer} status={status} phone="fill" width="lg">
       {/* While a save waits, the draft it sent is the draft: the fields hold still until its answer. */}
       <Held held={held} style={{ display: "grid", gap: theme.space(4), fontSize: theme.font.body14 }}>
         {gone ? (

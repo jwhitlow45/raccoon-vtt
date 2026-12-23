@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 /**
  * Android's Back gesture, and the browser's Back button, close what floats
@@ -9,10 +9,12 @@ import { useEffect, useRef } from "react";
  * Whatever floats registers here while it is open. While anything is open,
  * one history entry for the same URL sits on top of the room's own, marked
  * in its state. Back pops it, and the overlay opened last closes. If more
- * stay open, a new entry goes on top. Closing the last one some other way
- * (its close button) takes the entry off again with history.back(), so
- * Forward and Back keep meaning what they did. The router sees no change
- * at all: the URL never changes.
+ * stay open, a new entry goes on top. Something that stays open when Back
+ * asks it to close, such as a sheet that says "Discard changes?" first,
+ * keeps its place in that order, so the next Back is its answer. Closing
+ * the last one some other way (its close button) takes the entry off again
+ * with history.back(), so Forward and Back keep meaning what they did. The
+ * router sees no change at all: the URL never changes.
  */
 
 const MARK = "rvttOverlay";
@@ -50,7 +52,15 @@ export function sameEntryBehind(navigation: NavigationLike | undefined): boolean
   return navigation.entries()[current.index - 1]?.url === current.url;
 }
 
-type Entry = { close(): void };
+/** Something open. `asked` from the Back that asked it to close until it unregisters or stays. */
+type Entry = { close(): void; asked: boolean };
+
+/** Unregisters something open, once it closed. */
+export type BackRegistration = {
+  (): void;
+  /** For something still open after a Back asked it to close: it has its place in the order again, under whatever opened over it since. Once unregistered, it does nothing. */
+  stay(): void;
+};
 
 export class BackCloser {
   readonly #history: HistoryLike;
@@ -87,16 +97,21 @@ export class BackCloser {
   }
 
   /** Registers something open. Returns the function that unregisters it once it closed. */
-  open(close: () => void): () => void {
-    const entry: Entry = { close };
+  open(close: () => void): BackRegistration {
+    const entry: Entry = { close, asked: false };
     this.#open.push(entry);
     this.#sync();
-    return () => {
+    const unregister = () => {
       const i = this.#open.indexOf(entry);
       if (i === -1) return;
       this.#open.splice(i, 1);
       this.#sync();
     };
+    const stay = () => {
+      entry.asked = false;
+      this.#sync();
+    };
+    return Object.assign(unregister, { stay });
   }
 
   /** Call on every popstate. */
@@ -108,18 +123,23 @@ export class BackCloser {
     }
     if (!this.#pushed || isOverlayEntry(state)) return;
     this.#pushed = false;
-    // The overlay opened last is closed and dropped now, not when its owner
-    // gets round to unregistering it (after a render), so whatever is still
-    // open under it gets a new entry at once and the next Back closes that
-    // too. An owner that shows something else in its place, such as the next
-    // handout, registers that anew (useBackClose).
-    this.#open.pop()?.close();
+    // The overlay opened last is closed and passed over now, not when its
+    // owner gets round to unregistering it (after a render), so whatever is
+    // still open under it gets a new entry at once and the next Back closes
+    // that too. An owner that shows something else in its place, such as the
+    // next handout, registers that anew, and one that stayed open takes its
+    // place again (useBackClose).
+    const top = this.#open.findLast((entry) => !entry.asked);
+    if (top) {
+      top.asked = true;
+      top.close();
+    }
     this.#sync();
   }
 
   #sync(): void {
     if (this.#leaving) return;
-    const want = this.#open.length > 0;
+    const want = this.#open.some((entry) => !entry.asked);
     if (want && !this.#pushed) {
       const prev = this.#history.state;
       this.#history.pushState({ ...(typeof prev === "object" && prev !== null ? prev : {}), [MARK]: true }, "");
@@ -153,15 +173,30 @@ function closer(): BackCloser {
  * shown in the same place is then registered anew: the Back that closed
  * the last one used up its history entry, and without a new one the next
  * Back would leave the room with the next handout still on screen.
+ *
+ * `close` may leave it open: to ask before typed changes go, or while an
+ * answer is on its way. It then keeps its place in the Back order, with no
+ * word from its owner, so no Back is ever spent on what lies under it.
  */
 export function useBackClose(open: boolean | string | null, close: () => void): void {
   const closeRef = useRef(close);
   closeRef.current = close;
+  const registered = useRef<BackRegistration | null>(null);
+  // Counts the Backs that asked it to close, so a render follows each and shows whether it did.
+  const [asked, setAsked] = useState(0);
   useEffect(() => {
     // Made when the room first shows, not when something first opens, so
     // an entry left by a reload is gone before the first Back.
     const backCloser = closer();
     if (!open) return;
-    return backCloser.open(() => closeRef.current());
+    registered.current = backCloser.open(() => {
+      closeRef.current();
+      setAsked((n) => n + 1);
+    });
+    return registered.current;
   }, [open]);
+  // Still open after that render, it takes its place again. This effect comes after the one above, whose cleanup has by then unregistered whatever did close, and that never comes back. React renders a Back's changes before the browser reports the next Back.
+  useEffect(() => {
+    if (asked > 0) registered.current?.stay();
+  }, [asked]);
 }

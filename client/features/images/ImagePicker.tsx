@@ -180,6 +180,7 @@ export function ImagePicker(props: {
       onClose={onClose}
       width="lg"
       phone="fill"
+      backClose
       status={busy ? <span role="status">{waiting ? "Waiting for the server…" : busy}</span> : undefined}
       footer={busy ? <Button onClick={() => abortRef.current?.abort()}>Cancel</Button> : undefined}
     >

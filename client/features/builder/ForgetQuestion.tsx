@@ -38,6 +38,7 @@ export function ForgetDialog({ sending, held, answer }: { sending: boolean; held
       width="sm"
       phone="sheet"
       onClose={() => answer(false)}
+      backClose
       dismissOnBackdrop={!sending}
       footer={
         <>

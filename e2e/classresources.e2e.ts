@@ -354,6 +354,23 @@ describe("raccoon-vtt: class resources", { timeout: 900_000 }, () => {
     await shots.take(pat, "cr-c-section-rage");
   });
 
+  test("cr-c-2b. Back on Pat's phone with a resource typed asks first, the next Back discards it, and Thorn's page stays open under it", async () => {
+    const page = await thornsPage(pat);
+    const url = pat.url();
+    const add = await openAdd(page);
+    await add.getByRole("radio", { name: "Your own" }).check();
+    const name = add.getByRole("textbox", { name: "Name" });
+    await name.fill("Luck Points");
+    await pat.goBack();
+    await add.getByRole("alert").filter({ hasText: "Throw away your changes?" }).waitFor();
+    assert.equal(await name.inputValue(), "Luck Points", "what was typed is still there");
+    await pat.goBack();
+    await add.waitFor({ state: "detached" });
+    assert.ok(await section(page).isVisible(), "Thorn's page is still open");
+    assert.equal(pat.url(), url, "Back left the room");
+    await pat.getByRole("status", { name: "Connected" }).first().waitFor();
+  });
+
   test("cr-c-3. Lay on Hands from Paladin 3, Channel Divinity left unticked, and Superiority Dice of Pat's own", async () => {
     const page = await thornsPage(pat);
     let add = await openAdd(page);

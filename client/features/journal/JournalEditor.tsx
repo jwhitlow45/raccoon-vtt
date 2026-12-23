@@ -184,7 +184,7 @@ export function JournalEditor(props: { page: JournalPage | null; folders: readon
   ) : null;
 
   return (
-    <Dialog title={props.page ? `Edit ${props.page.title}` : "New page"} width="md" phone="fill" onClose={close} footer={footer} status={status}>
+    <Dialog title={props.page ? `Edit ${props.page.title}` : "New page"} width="md" phone="fill" onClose={close} backClose footer={footer} status={status}>
       {/* Disabled as a whole while a save is pending: every field, picker and block button at once, as editDraft refuses their edits. */}
       <Held held={saving} aria-busy={saving}>
         <div style={{ display: "grid", gap: theme.space(4), fontSize: theme.font.body14 }}>

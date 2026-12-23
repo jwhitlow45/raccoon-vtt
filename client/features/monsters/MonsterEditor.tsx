@@ -394,7 +394,7 @@ export function MonsterEditor(props: {
   const status = leaving ? <DiscardQuestion /> : checking ? "The connection dropped. Checking whether it was saved…" : retryAt !== null ? "You can save again in a few seconds." : null;
 
   return (
-    <Dialog title={title} onClose={imageOpen ? () => {} : close} footer={footer} status={status} phone="fill" width="lg">
+    <Dialog title={title} onClose={imageOpen ? () => {} : close} backClose footer={footer} status={status} phone="fill" width="lg">
       {/* While a save waits, the draft it sent is the draft: the fields hold still until its answer, so nothing typed meanwhile is lost to a close. */}
       <Held held={held} style={{ display: "grid", gap: theme.space(4), fontSize: theme.font.body14 }}>
         {gone ? (
