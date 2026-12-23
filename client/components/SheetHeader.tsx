@@ -234,8 +234,8 @@ const IN_ROW: CSSProperties = { display: "contents" };
 /** The actions' own row, after the title's whatever its place in the Tab order. */
 const ACTIONS_ROW = { order: 1, flex: "1 0 100%", minWidth: 0, display: "flex", flexWrap: "wrap", gap: theme.space(1), [ACTION_PAD]: `${theme.space(2)}px` } as CSSProperties;
 
-/** Narrower than this, a dock's button shows a letter or two of its name. */
-const ACTION_READS = 56;
+/** Narrower than this, a dock's button shows a letter or two of its name. A 320 px phone at 100% leaves two of them 60 px each, still too few. */
+const ACTION_READS = 61;
 
 /**
  * Whether one row `width` px across leaves each of its `count` actions

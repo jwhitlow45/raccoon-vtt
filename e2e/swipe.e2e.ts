@@ -1468,7 +1468,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
       for (const b of [show!, alert!]) assert.ok(b.top >= close!.bottom + 3.9, `${where}: ${b.name} is not under the title's row`);
     };
     try {
-      for (const view of [{ width: 320, height: 568, scale: 1.3 }, { width: 320, height: 568, scale: 2 }, { width: 375, height: 667, scale: 1.3 }, { width: 375, height: 667, scale: 2 }]) {
+      for (const view of [{ width: 320, height: 568, scale: 1 }, { width: 320, height: 568, scale: 1.3 }, { width: 320, height: 568, scale: 2 }, { width: 375, height: 667, scale: 1.3 }, { width: 375, height: 667, scale: 2 }]) {
         const where = `${view.width} x ${view.height} at ${view.scale * 100}%`;
         const { sheet, normal, body, expand } = await fill(view, "Goblin 1");
         assert.ok(body >= 120, `${where}: ${body} px of body under the dock`);
@@ -1489,9 +1489,14 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
         await dm.locator("[data-rvtt-dock]").waitFor();
         assert.deepEqual(await steadyRect(sheet), normal);
       }
-      // At 100% one row still holds them all.
-      const { sheet } = await fill({ width: 375, height: 667, scale: 1 }, "Goblin 1");
-      for (const b of (await headerOf(sheet)).buttons) assert.ok(Math.abs(b.top - 10) <= 0.5, `at 375 x 667 at 100% ${b.name} left the title's row`);
+      // At 100% from 360 px up one row still holds them all.
+      for (const view of [{ width: 360, height: 640, scale: 1 }, { width: 375, height: 667, scale: 1 }]) {
+        const { sheet } = await fill(view, "Goblin 1");
+        await shots.take(dm, `fe15-c-one-row-${view.width}`);
+        const { buttons } = await headerOf(sheet);
+        assert.equal(buttons.length, 5);
+        for (const b of buttons) assert.ok(Math.abs(b.top - 10) <= 0.5, `at ${view.width} x ${view.height} at 100% ${b.name} left the title's row`);
+      }
       // A name too long to share the row takes a line of its own.
       const long = "Grizzled Goblin Boss";
       await ops.send({ t: "token.create", token: { id: boss, sceneId: run.sceneId, kind: "monster", name: long, x: 15, y: 3, size: "medium", visibility: "all", disposition: "hostile", actor: { inline: actor() } } });

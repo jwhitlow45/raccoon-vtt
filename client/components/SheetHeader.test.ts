@@ -94,14 +94,15 @@ describe("a sheet header's actions", () => {
     assert.deepEqual(names(header({ back, actionsBelow: true })), ["Discard changes?", ...order.slice(1)]);
   });
 
-  test("are squeezed under 56 px each on a phone at 130% and up, and never at 100%, on a tablet, or with none", () => {
+  test("are squeezed under 61 px each on a phone at 130% and up and on a 320 px one at any size, and never on a wider one at 100%, on a tablet, or with none", () => {
     const wide = (screen: number, scale: number) => Math.min(screen / scale, 560);
-    for (const [screen, scale] of [[320, 1.3], [360, 1.3], [375, 1.3], [390, 1.3], [375, 1.5], [390, 1.5]] as const) assert.equal(actionsSqueezed(wide(screen, scale), 2), true, `${screen} px at ${scale}`);
-    for (const [screen, scale] of [[320, 1], [375, 1], [390, 1], [768, 1], [768, 1.5]] as const) assert.equal(actionsSqueezed(wide(screen, scale), 2), false, `${screen} px at ${scale}`);
+    for (const [screen, scale] of [[320, 1], [320, 1.3], [360, 1.3], [375, 1.3], [390, 1.3], [412, 1.3], [375, 1.5], [390, 1.5]] as const) assert.equal(actionsSqueezed(wide(screen, scale), 2), true, `${screen} px at ${scale}`);
+    for (const [screen, scale] of [[360, 1], [375, 1], [390, 1], [430, 1.3], [768, 1], [768, 1.5]] as const) assert.equal(actionsSqueezed(wide(screen, scale), 2), false, `${screen} px at ${scale}`);
     // One button alone has the room of two.
     for (const [screen, scale, squeezed] of [[320, 1.3, true], [375, 1.5, true], [375, 1.3, false], [390, 1.5, false], [320, 1, false]] as const) assert.equal(actionsSqueezed(wide(screen, scale), 1), squeezed, `one, ${screen} px at ${scale}`);
     assert.equal(actionsSqueezed(200, 0), false);
-    assert.deepEqual([actionsSqueezed(312, 2), actionsSqueezed(311, 2)], [false, true]);
+    assert.deepEqual([actionsSqueezed(322, 2), actionsSqueezed(321, 2)], [false, true]);
+    assert.deepEqual([actionsSqueezed(257, 1), actionsSqueezed(256, 1)], [false, true]);
   });
 });
 
