@@ -274,8 +274,8 @@ describe("raccoon-vtt shortcut sheet on a desktop and an Android phone", { timeo
     assert.deepEqual(await inputs(sheet, "Roll requests"), ["Enter", "Enter", "ContextMenu, Shift+F10", "Up, Down, Home, End"]);
 
     const keys = await inputs(sheet, "Keys");
-    for (const k of ["Ctrl+Z", "V", "N", "U", "Escape"]) assert.ok(keys.includes(k), `${k} in ${keys.join(", ")}`);
-    for (const k of ["T", "H", "/", "Ctrl+V (Cmd+V on a Mac)"]) assert.ok(!keys.includes(k), `the DM's ${k} is not a player's`);
+    for (const k of ["Ctrl+Z", "V", "N", "U", "/", "Escape"]) assert.ok(keys.includes(k), `${k} in ${keys.join(", ")}`);
+    for (const k of ["T", "H", "Ctrl+V (Cmd+V on a Mac)"]) assert.ok(!keys.includes(k), `the DM's ${k} is not a player's`);
     assert.deepEqual(await inputs(sheet, "Android"), ["Back button"]);
     // dpf1: a phone's hold and a reader's double-tap and hold open a roll's one-roll options, and its keys are listed too.
     const pointer = await inputs(sheet, "Mouse and touch");
