@@ -2449,11 +2449,12 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     assert.equal(sentOps(wire, "actor.hp"), applies + 1, "More creatures applied something");
   });
 
-  test("qe-2b. on a sideways phone the newest roll leaves the Dice sheet room and More creatures stays where it is, so a double tap at its place turns one page and slow taps there turn on, without ever meeting a chip, and Enter and Space keep it whole in view with its focus. At 844 x 390 the button stands under the chips beside the row's words, with the formula field whole under it, and at 480 x 320, with no room for that, the whole roll scrolls with the panel", async () => {
+  test("qe-2b. on a sideways phone the newest roll leaves the Dice sheet room and More creatures stays where it is, so a double tap at its place turns one page and slow taps there turn on, without ever meeting a chip, and Enter and Space keep it whole in view with its focus. At 880 x 440 the button stands under the chips beside the row's words, with the formula field whole under it, and at 844 x 390, where the turn has a band of its own, and at 480 x 320, with no room for that, the whole roll scrolls with the panel", async () => {
     const { page, wire } = qeDesk();
     await openSideTab(page, "Dice");
     try {
-      for (const { width, height, pinned } of [{ width: 844, height: 390, pinned: true }, { width: 480, height: 320, pinned: false }]) {
+      // From 900 px wide a panel stands at the side and not in a sheet.
+      for (const { width, height, pinned } of [{ width: 880, height: 440, pinned: true }, { width: 844, height: 390, pinned: false }, { width: 480, height: 320, pinned: false }]) {
         const at = `${width} x ${height}`;
         await page.setViewportSize({ width, height });
         // The Dice tab open on a computer's width shows as a sheet on this one.
@@ -2626,30 +2627,33 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     await ops.send({ t: "actor.hp", target: { tokenId: run.bree.id }, change: { kind: "set", cur: max } });
   });
 
-  test("qe-2c. at 480 x 320 a new damage roll brings the Dice sheet back to its top, with its result and first chip whole in view, from wherever the sheet was scrolled to", async () => {
+  test("qe-2c. at 844 x 390 and at 480 x 320 a new damage roll brings the Dice sheet back to its top, with its result and first chip whole in view, from wherever the sheet was scrolled to", async () => {
     const { page } = qeDesk();
     await openSideTab(page, "Dice");
-    await page.setViewportSize({ width: 480, height: 320 });
     try {
-      const sheet = page.locator('dialog[data-rvtt-sheet][aria-label="Dice"]');
-      const last = sheet.locator("[data-dice-last]");
-      const again = last.getByRole("button", { name: "Again", exact: true });
-      await last.locator("[data-apply-to]").waitFor();
-      const foot = await sheet.getByLabel("Dice formula", { exact: true }).evaluate((el) => {
-        const box = el.closest("[data-pane-body]") as unknown as { scrollTop: number; scrollHeight: number };
-        return (box.scrollTop = box.scrollHeight), box.scrollTop;
-      });
-      assert.ok(foot > 0 && !(await wholeInReach(again)), "the case under test: the last result is scrolled out of view");
-      const was = newestRoll(/Scimitar damage/)?.id;
-      // A shortcut or another control may roll while the button is out of view, so the press goes to it directly.
-      await again.dispatchEvent("click");
-      const { total } = await waitFor("the damage in the log", () => {
-        const roll = newestRoll(/Scimitar damage/);
-        return roll && roll.id !== was ? roll : null;
-      });
-      const chip = last.getByRole("button", { name: new RegExp(`^Apply ${total} Slashing damage to `) }).first();
-      await waitFor("the new result and its first chip whole in view", async () => ((await wholeInReach(again)) && (await wholeInReach(chip)) ? true : null), 5_000);
-      await shots.take(page, "qe-2c-new-roll-480x320");
+      for (const [width, height] of [[844, 390], [480, 320]] as const) {
+        const at = `${width} x ${height}`;
+        await page.setViewportSize({ width, height });
+        const sheet = page.locator('dialog[data-rvtt-sheet][aria-label="Dice"]');
+        const last = sheet.locator("[data-dice-last]");
+        const again = last.getByRole("button", { name: "Again", exact: true });
+        await last.locator("[data-apply-to]").waitFor();
+        const foot = await sheet.getByLabel("Dice formula", { exact: true }).evaluate((el) => {
+          const box = el.closest("[data-pane-body]") as unknown as { scrollTop: number; scrollHeight: number };
+          return (box.scrollTop = box.scrollHeight), box.scrollTop;
+        });
+        assert.ok(foot > 0 && !(await wholeInReach(again)), `the case under test at ${at}: the last result is scrolled out of view`);
+        const was = newestRoll(/Scimitar damage/)?.id;
+        // A shortcut or another control may roll while the button is out of view, so the press goes to it directly.
+        await again.dispatchEvent("click");
+        const { total } = await waitFor("the damage in the log", () => {
+          const roll = newestRoll(/Scimitar damage/);
+          return roll && roll.id !== was ? roll : null;
+        });
+        const chip = last.getByRole("button", { name: new RegExp(`^Apply ${total} Slashing damage to `) }).first();
+        await waitFor(`the new result and its first chip whole in view at ${at}`, async () => ((await wholeInReach(again)) && (await wholeInReach(chip)) ? true : null), 5_000);
+        await shots.take(page, `qe-2c-new-roll-${width}x${height}`);
+      }
     } finally {
       await page.setViewportSize({ width: 1440, height: 900 });
     }
