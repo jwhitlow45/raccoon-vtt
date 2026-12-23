@@ -400,7 +400,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/features/monsters/MonsterPicker.tsx", sites: 14, ...CHARACTERS_CORE },
   { file: "client/features/monsters/SrdLoadFailed.tsx", sites: 3, ...CHARACTERS_CORE },
   { file: "client/features/monsters/StatBlockView.tsx", sites: 4, ...CHARACTERS_CORE },
-  { file: "client/features/party/PartyBar.tsx", sites: 9, ...CHARACTERS_CORE },
+  { file: "client/features/party/PartyBar.tsx", sites: 10, ...CHARACTERS_CORE },
   { file: "client/features/party/PartyDock.tsx", sites: 1, ...CHARACTERS_CORE },
   { file: "client/features/party/PartyPanel.tsx", sites: 1, ...CHARACTERS_CORE },
   { file: "client/features/starter/StarterBrowser.tsx", sites: 9, ...CHARACTERS_CORE },

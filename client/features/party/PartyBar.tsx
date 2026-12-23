@@ -1,4 +1,4 @@
-import { useMemo, useState, type CSSProperties } from "react";
+import { useMemo, useState, type CSSProperties, type MouseEvent } from "react";
 import { AcBadge } from "../../components/AcBadge.tsx";
 import { Button } from "../../components/Button.tsx";
 import { Empty } from "../../components/Empty.tsx";
@@ -16,7 +16,9 @@ import { layoutSize, screenHeight } from "../device/layout.ts";
 import { uiScale } from "../device/settings.ts";
 import { Portrait } from "../encounter/parts.tsx";
 import { panAnchor, requestPan } from "../encounter/pan.ts";
+import { howStarted } from "../placing/start.ts";
 import { openAsk } from "../rolls/open.ts";
+import { startPlacing } from "../tokens/placement.ts";
 import { hpLine, lifeWord, partyEntries, type PartyEntry } from "./party.ts";
 
 const LABEL_COLOR: Record<PartyEntry["label"], string> = {
@@ -58,8 +60,9 @@ function storeFolded(folded: boolean): void {
  * portrait, name, HP with temporary HP and a thin bar by its label, AC on a
  * shield, Passive Perception as "PP 13", up to three condition chips, and
  * Dying, Stable or Dead in place of the bar. A tap frames the character's
- * token on the scene in view and opens its action bar. "Ask the party"
- * opens Request a roll for the ones players play.
+ * token on the scene in view and opens its action bar, and one with no
+ * token there has Place here (D-261222-388). "Ask the party" opens Request
+ * a roll for the ones players play.
  *
  * `dock` is its place at the top of the side panel from 900 px up, where
  * it folds to one line (docs/design/design-v1-side-headers.md): Party, the names
@@ -97,6 +100,12 @@ export function PartyBar(props: { dock?: boolean; short?: boolean; onLeave?(): v
       y: token.y + fp.h / 2,
       anchor: panAnchor(layoutSize(window, uiScale()), theme.layout.wideMinWidth, false),
     });
+  };
+  const place = ({ character }: PartyEntry, e: MouseEvent) => {
+    // Read before the sheet that holds the button closes.
+    const how = howStarted(e);
+    props.onLeave?.();
+    startPlacing(scope, ui, { kind: "character", characterId: character.id, name: character.name }, how);
   };
   const ask = () => {
     props.onLeave?.();
@@ -153,7 +162,7 @@ export function PartyBar(props: { dock?: boolean; short?: boolean; onLeave?(): v
       <ul style={{ listStyle: "none", margin: 0, padding: props.dock ? `0 0 ${theme.space(2)}px` : 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(0.5), maxHeight: props.dock ? screenHeight(40) : undefined, overflowY: props.dock ? "auto" : undefined }}>
         {entries.map((e) => (
           <li key={e.character.id}>
-            <Entry entry={e} onFrame={() => frame(e)} />
+            <Entry entry={e} onFrame={() => frame(e)} onPlace={sceneId === null ? undefined : (click) => place(e, click)} />
           </li>
         ))}
       </ul>
@@ -212,13 +221,14 @@ function whereSaid(entry: PartyEntry): string {
   return entry.floor !== null ? `, on ${entry.floor.name}. Show it on the map` : ", not on this scene";
 }
 
-export function Entry(props: { entry: PartyEntry; onFrame(): void }) {
+/** One member's row. With no token on this scene its button is off, and `onPlace` stands under it in the same box. */
+export function Entry(props: { entry: PartyEntry; onFrame(): void; onPlace?(e: MouseEvent): void }) {
   const { entry } = props;
   const life = lifeWord(entry.life);
   const color = LABEL_COLOR[entry.label];
   const here = onMap(entry);
   const ac = entry.shield;
-  return (
+  const row = (
     <button
       type="button"
       onClick={props.onFrame}
@@ -241,7 +251,7 @@ export function Entry(props: { entry: PartyEntry; onFrame(): void }) {
         cursor: here ? "pointer" : "default",
       }}
     >
-      <Portrait entry={{ characterId: entry.character.id }} size={36} dim={entry.life === "dead"} ink={here ? undefined : theme.color.textDisabled} />
+      <Portrait entry={{ characterId: entry.character.id }} size={PORTRAIT} dim={entry.life === "dead"} ink={here ? undefined : theme.color.textDisabled} />
       {/* One column no wider than the row, so a long name ends in an ellipsis and its HP stays in view. */}
       <span style={{ flex: 1, minWidth: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(0.5) }}>
         <span style={{ display: "flex", alignItems: "baseline", gap: theme.space(2) }}>
@@ -297,11 +307,30 @@ export function Entry(props: { entry: PartyEntry; onFrame(): void }) {
           })}
           {entry.more > 0 ? <span>+{entry.more}</span> : null}
         </span>
-        {entry.floor !== null ? <span style={{ fontSize: theme.font.small, color: theme.color.textMuted }}>On {entry.floor.name}</span> : !here ? <span style={{ fontSize: theme.font.small, color: theme.color.textDisabled }}>Not on this scene</span> : null}
+        {entry.floor !== null ? <span style={{ fontSize: theme.font.small, color: theme.color.textMuted }}>On {entry.floor.name}</span> : null}
       </span>
     </button>
   );
+  if (here) return row;
+  return (
+    <div style={{ borderRadius: theme.radius.sm, background: theme.color.surfaceRaised }}>
+      {row}
+      {/* In line with the name above, and the button goes under the words where they do not fit side by side. */}
+      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: `0 ${theme.space(2)}px`, padding: `0 ${theme.space(2)}px ${theme.space(1)}px ${theme.space(4) + PORTRAIT}px` }}>
+        {/* Words to read and no part of the button that is off, so they keep the contrast of other small words. */}
+        <span style={{ fontSize: theme.font.small, color: theme.color.textMuted }}>Not on this scene</span>
+        {props.onPlace ? (
+          <Button size="sm" aria-label={`Place ${entry.character.name} here`} onClick={props.onPlace}>
+            Place here
+          </Button>
+        ) : null}
+      </div>
+    </div>
+  );
 }
+
+/** A row's portrait, in px, which the line under an off-scene row starts beside. */
+const PORTRAIT = 36;
 
 /** The "Party" heading as a disclosure, in the look of a section label (components/Panel.tsx SectionLabel), with a chevron that says which way it folds. */
 const headingButton: CSSProperties = {

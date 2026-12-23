@@ -2,7 +2,7 @@ import "../../components/testing/register.ts";
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { createStore } from "zustand/vanilla";
-import type { Effect } from "#shared/model.ts";
+import type { Effect, RoomState } from "#shared/model.ts";
 import { actor, character, effect, room, scene, token } from "#shared/testutil.ts";
 import { theme } from "../../lib/theme.ts";
 import { partyEntries } from "./party.ts";
@@ -19,6 +19,8 @@ const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { Entry, FoldedParty, PartyBar } = await import("./PartyBar.tsx");
 const { hasParty } = await import("./PartyDock.tsx");
+const { elements, markup: drawn, stands, tower } = await import("./table.testutil.ts");
+const { placementSlot } = await import("../tokens/placement.ts");
 const { RoomProvider } = await import("../../state/view.ts");
 const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
 
@@ -143,7 +145,9 @@ describe("a party member's row", () => {
     const button = /<button[^>]*>/.exec(markup)?.[0] ?? "";
     assert.match(button, /\sdisabled=""/);
     assert.match(button, new RegExp(`color:${tokenPattern(theme.color.textDisabled)}`, "i"));
-    assert.match(markup, new RegExp(`color:${tokenPattern(theme.color.textDisabled)}[^>]*>Not on this scene`, "i"));
+    // The words under the button are no part of it, so they keep a color that reads.
+    assert.doesNotMatch(/<button.*?<\/button>/.exec(markup)?.[0] ?? "", /Not on this scene/);
+    assert.match(markup, new RegExp(`color:${tokenPattern(theme.color.textMuted)}[^>]*>Not on this scene`, "i"));
     assert.match(markup, new RegExp(`PP <span style="color:${tokenPattern(theme.color.textDisabled)}`, "i"), "the Passive Perception figure dims with its label");
     // The portrait's initials are words in the off row too (LOOK1-OPUS-08).
     assert.match(markup, new RegExp(`color:${tokenPattern(theme.color.textDisabled)}[^"]*">Br</span>`, "i"), "the portrait's initials draw the disabled color");
@@ -257,5 +261,48 @@ describe("the party bar's region", () => {
     assert.match(markup, /Ayla/, "the panel lists the party");
     assert.doesNotMatch(markup, /<section/);
     assert.doesNotMatch(markup, /aria-label="Party"/);
+  });
+});
+
+// One tap from the Party bar to a token on the scene in view (D-261222-388), for the characters whose row can show nothing on the map.
+describe("Place here", () => {
+  /** Bree, whom Ana plays, and Thorn, whom the DM put in the party. */
+  const party = (over: (s: RoomState) => void = () => {}) =>
+    tower((s) => {
+      s.characters.thorn!.party = true;
+      over(s);
+    });
+  const names = (markup: string) => [...markup.matchAll(/<button[^>]*aria-label="(Place [^"]*)"/g)].map((m) => m[1]);
+
+  test("stands under each row with no token on the scene, the dead included, and on no other", () => {
+    const view = party((s) => {
+      s.tokens.b = stands("b", "camp", {}, "bree");
+    });
+    assert.deepEqual(names(drawn(view, { sceneId: "camp" }, createElement(PartyBar, {}))), ["Place Thorn here"]);
+    assert.deepEqual(names(drawn(view, { sceneId: "camp" }, createElement(PartyBar, { dock: true }))), ["Place Thorn here"]);
+    const dead = party((s) => {
+      s.characters.bree!.actor = actor({ life: "dead", hp: { cur: 0, max: 10, temp: 0 } });
+    });
+    assert.deepEqual(names(drawn(dead, { sceneId: "camp" }, createElement(PartyBar, {}))), ["Place Bree here", "Place Thorn here"]);
+  });
+
+  test("a character on another floor of the scene has none, and no scene in view offers none", () => {
+    const upstairs = party((s) => {
+      s.tokens.b = stands("b", "a", {}, "bree");
+      s.tokens.t = stands("t", "g");
+    });
+    assert.deepEqual(names(drawn(upstairs, { sceneId: "g" }, createElement(PartyBar, {}))), []);
+    assert.deepEqual(names(drawn(party(), { sceneId: null }, createElement(PartyBar, {}))), []);
+  });
+
+  test("a press closes the sheet and starts Add token with that character", () => {
+    const scope = new RoomScope();
+    const calls: string[] = [];
+    const rows = elements(party(), { sceneId: "camp", scope }, () => PartyBar({ onLeave: () => calls.push(JSON.stringify(scope.get(placementSlot).store.getState().pending)) }), ["Entry"]);
+    const button = rows.find((el) => el.props["aria-label"] === "Place Thorn here");
+    assert.ok(button);
+    (button.props.onClick as (e: unknown) => void)({ detail: 1 });
+    assert.equal(calls.length, 1, "the sheet closes once");
+    assert.deepEqual(scope.get(placementSlot).store.getState().pending, { kind: "character", characterId: "thorn", name: "Thorn" });
   });
 });
