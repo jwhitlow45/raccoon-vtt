@@ -205,6 +205,22 @@ describe("HP and life lines", () => {
   });
 });
 
+describe("news from before", () => {
+  test("a goblin that comes back into view after a reload brings its old hits to the Log and none to the ear", () => {
+    const p = new Device(P1);
+    let s = room({ scenes: { s1: scene("s1", { fogEnabled: true, bounds: { w: 20, h: 20 } }) }, tokens: { g1: goblin() } });
+    reveal(s, "s1", { x: 0, y: 0, w: 10, h: 10 });
+    s = apply(s, { t: "actor.hp", target: { tokenId: "g1" }, change: { kind: "damage", amount: 7 } }, DM, 2);
+    s = apply(s, { t: "token.move", tokenId: "g1", x: 15, y: 15 }, DM, 3);
+    p.snapshot(s);
+    s = apply(s, { t: "token.move", tokenId: "g1", x: 4, y: 4 }, DM, 4);
+    assert.ok(p.view(s).log.some((l) => l.data?.type === "hp"), "the hit is not in the player's Log, so this case shows nothing");
+    p.ev(s);
+    p.settle();
+    assert.deepEqual(p.room, []);
+  });
+});
+
 describe("the life notice", () => {
   test("dying, with a row in the encounter, speaks once, assertively, to the owner alone", () => {
     const owner = new Device(P1);

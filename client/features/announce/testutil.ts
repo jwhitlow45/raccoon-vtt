@@ -80,7 +80,7 @@ export class Device {
   #push(state: RoomState, fresh = true): void {
     if (fresh) this.#view = this.view(state);
     this.#last = state;
-    this.#seq++;
+    this.#seq = Math.max(this.#seq, ...state.log.map((line) => Number(line.id.split(":")[0])));
     const view = this.#view!;
     this.#read({
       view,

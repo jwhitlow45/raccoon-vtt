@@ -59,8 +59,8 @@ export function createHostReader(input: HostInputs): (s: HostState) => void {
   };
 
   const baseline = (s: HostState, view: View) => {
-    cursor = null;
-    for (const line of view.log) if (cursor === null || compareLogIds(line.id, cursor) > 0) cursor = line.id;
+    // Past everything up to now, and never back. A creature out of a player's sight takes its lines out of their Log, so the newest line held may be an old one, and the creature's return would bring its old hits as new.
+    for (const id of [`${s.seq ?? 0}:Infinity`, ...view.log.map((line) => line.id)]) if (cursor === null || compareLogIds(id, cursor) > 0) cursor = id;
     places = placesOf(view, s.sceneId);
     input.announcer.baseline(new Map([...places].map(([id, p]) => [id, p.where])));
     prev = view;
