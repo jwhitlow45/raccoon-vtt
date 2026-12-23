@@ -149,10 +149,12 @@ import {
   mergedEdges,
   optionsArrangement,
   PAIR,
+  PAIR_SECOND,
   POPOVER_MIN,
   TOOL_BUTTON_ICON,
   TOOL_BUTTON_NAMED,
   TOOL_GAP,
+  toolbarButtonFor,
   toolbarShape,
   toolPopoverFrame,
   type Arrangement,
@@ -2721,6 +2723,35 @@ function Toolbar(props: {
     focusTool.current = null;
     props.toolbar.current?.querySelector<HTMLElement>(`[data-tool="${id}"]`)?.focus();
   });
+  /*
+   * A resize that swaps the row (into or out of the pair or the toolbar's
+   * own row, or past 900 px) mounts its buttons anew, and focus on one
+   * would fall to the page. What had it is read in the render that swaps
+   * them, while the old button still stands, and once the new row is drawn
+   * focus goes to the button that holds the same tool. A menu whose button
+   * the swap takes away closes.
+   */
+  const pair = arrangement === "pair";
+  const rowDrawn = useRef({ pair, inRow, wide });
+  const swapped = useRef<{ from: HTMLElement | null; held: string | null } | null>(null);
+  if (rowDrawn.current.pair !== pair || rowDrawn.current.inRow !== inRow || rowDrawn.current.wide !== wide) {
+    const menuGoes = menuOpen && (rowDrawn.current.pair !== pair || rowDrawn.current.wide !== wide);
+    rowDrawn.current = { pair, inRow, wide };
+    const from = props.toolbar.current?.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null;
+    const held = from === null ? undefined : from === setup.anchor.current ? SETUP_BUTTON : from === back.anchor.current ? HIDDEN_TOOLS_BUTTON : from.dataset.tool;
+    swapped.current = menuGoes ? { from: null, held: null } : held !== undefined ? { from, held } : null;
+  }
+  useLayoutEffect(() => {
+    const swap = swapped.current;
+    if (swap === null) return;
+    swapped.current = null;
+    if (swap.from === null) for (const close of [closeSetup, closeAll, closeBack]) close("state");
+    // A button the swap kept, as from a stacked row to a floating one, still has it.
+    else if (swap.from.isConnected) return;
+    const to = toolbarButtonFor(swap.held, { pair, ids: layout.ids, inUse: props.tool });
+    const button = to === PAIR_SECOND ? all.anchor.current : to === SETUP_BUTTON ? setup.anchor.current : to === HIDDEN_TOOLS_BUTTON ? back.anchor.current : props.toolbar.current?.querySelector<HTMLElement>(`[data-tool="${to}"]`);
+    button?.focus();
+  });
   const showItems = (parts: readonly HiddenPart[]): MenuItem[] =>
     parts.map((p) => {
       const def = TOOLS.find((t) => t.id === partTool(p.id));
@@ -2769,7 +2800,7 @@ function Toolbar(props: {
     const own = active && t.id !== "select" && !opensMenu;
     return (
       // The pair's second button keeps its element as its tool changes, so focus stays on it after a pick in Tools.
-      <Fragment key={second ? "pair-second" : t.id}>
+      <Fragment key={second ? PAIR_SECOND : t.id}>
         {/* The play tools, then the setup tools past a divider (docs/design/design-v1-layout-hierarchy.md M1): a line in a phone's strip, a 12 px gap between the floating buttons. */}
         {i === divider ? <ToolbarDivider wide={wide && !inRow} /> : null}
         <ToolButton

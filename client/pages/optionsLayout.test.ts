@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { TURN_BAND_PX } from "../features/encounter/band.ts";
-import { TOOL_ORDER } from "../features/toolbarOrder.ts";
+import { HIDDEN_TOOLS_BUTTON, SETUP_BUTTON, TOOL_ORDER, toolbarButtons } from "../features/toolbarOrder.ts";
 import { theme } from "../lib/theme.ts";
 import { MAP_MIN } from "./panelWidth.ts";
 import {
@@ -22,11 +22,13 @@ import {
   optionsLift,
   PAIR,
   PAIR_MAP_FLOOR,
+  PAIR_SECOND,
   PART_DIVIDER,
   pinHolds,
   POPOVER_MIN,
   SLOT_GAP,
   stackedMap,
+  toolbarButtonFor,
   toolbarShape,
   toolbarWidth,
   toolPopoverFrame,
@@ -769,6 +771,40 @@ describe("the last tool (5.2)", () => {
     assert.equal(lastToolIn("draw", PLAYER), "draw");
     assert.equal(lastToolIn("draw", PLAYER_NO_DRAW), "ruler");
     assert.equal(lastToolIn("fog", PLAYER), "ruler", "a role change to a player");
+  });
+});
+
+describe("focus as a resize draws the toolbar anew", () => {
+  const narrow = toolbarButtons(DM_ALL, false).ids;
+  const wide = toolbarButtons(DM_ALL, true).ids;
+  const to = (held: string | null, ids: readonly string[] | "pair", inUse: string) => toolbarButtonFor(held, { pair: ids === "pair", ids: ids === "pair" ? narrow : ids, inUse });
+
+  test("into the pair, Select keeps it and every other button gives it to the second", () => {
+    assert.equal(to("select", "pair", "draw"), "select");
+    for (const held of ["draw", "ruler", SETUP_BUTTON, HIDDEN_TOOLS_BUTTON, null]) assert.equal(to(held, "pair", "draw"), PAIR_SECOND, String(held));
+    assert.equal(to(null, "pair", "select"), PAIR_SECOND, "an open menu's button is the second one's now");
+  });
+
+  test("out of the pair, it goes to the tool's own button, or to Setup for a setup tool", () => {
+    assert.equal(to("draw", narrow, "draw"), "draw");
+    assert.equal(to("draw", narrow, "select"), "draw", "the tool the button held, in use or not");
+    assert.equal(to("pin", narrow, "pin"), SETUP_BUTTON);
+    assert.equal(to("select", narrow, "draw"), "select");
+    assert.equal(to(null, narrow, "ping"), "ping", "an open menu closes on the tool in use");
+    assert.equal(to(null, narrow, "pin"), SETUP_BUTTON);
+  });
+
+  test("past 900 px, Setup's focus goes to the setup tool in use, whose button stands by itself, and a tool's stays its own", () => {
+    assert.equal(to(SETUP_BUTTON, wide, "pin"), "pin");
+    assert.equal(to(SETUP_BUTTON, wide, "ruler"), "ruler", "with no setup tool in use, the tool in use");
+    assert.equal(to("pin", narrow, "ruler"), SETUP_BUTTON, "and back");
+    assert.equal(to(SETUP_BUTTON, narrow, "ruler"), SETUP_BUTTON, "a row that still has Setup keeps it");
+  });
+
+  test("a button that is gone gives it to the tool in use, then to Select", () => {
+    assert.equal(to(HIDDEN_TOOLS_BUTTON, narrow, "fog"), "fog");
+    assert.equal(to(HIDDEN_TOOLS_BUTTON, [...narrow, HIDDEN_TOOLS_BUTTON], "fog"), HIDDEN_TOOLS_BUTTON);
+    assert.equal(to("draw", ["select", "ping"], "area"), "select");
   });
 });
 

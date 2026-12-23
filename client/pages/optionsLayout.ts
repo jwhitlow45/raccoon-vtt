@@ -1,6 +1,6 @@
 import type { Rect } from "../components/popoverPlace.ts";
 import { SHORT_LANDSCAPE_MAX, TURN_BAND_PX } from "../features/encounter/band.ts";
-import { toolbarButtons, type HiddenToolCounts } from "../features/toolbarOrder.ts";
+import { SETUP_BUTTON, SETUP_TOOLS, toolbarButtons, type HiddenToolCounts } from "../features/toolbarOrder.ts";
 import { theme } from "../lib/theme.ts";
 
 /*
@@ -205,6 +205,28 @@ export function isPair(arrangement: Arrangement): boolean {
 /** Whether the row stands in the toolbar's own row and takes no height from the map. */
 export function inToolbarRow(arrangement: Arrangement): boolean {
   return arrangement === "merged" || arrangement === "pair";
+}
+
+/** The pair's second button, which holds the last tool. */
+export const PAIR_SECOND = "pair-second";
+
+/**
+ * The button focus moves to as a resize draws the toolbar's row anew, so
+ * it never falls to the page: the one that holds the same tool. `held` is
+ * the tool of the button that had focus, or that button's own id for Setup
+ * and Hidden tools, or null for an open menu whose button went, which
+ * leaves the tool in use. In the pair every tool but Select is behind the
+ * second button. `ids` are the row's buttons (toolbarOrder.ts
+ * toolbarButtons).
+ */
+export function toolbarButtonFor(held: string | null, row: { pair: boolean; ids: readonly string[]; inUse: string }): string {
+  if (row.pair) return held === "select" ? held : PAIR_SECOND;
+  for (const id of [held, row.inUse]) {
+    if (id === null) continue;
+    if (row.ids.includes(id)) return id;
+    if (SETUP_TOOLS.has(id) && row.ids.includes(SETUP_BUTTON)) return SETUP_BUTTON;
+  }
+  return "select";
 }
 
 /**
