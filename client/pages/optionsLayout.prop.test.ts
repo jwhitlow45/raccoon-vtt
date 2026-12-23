@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 import fc from "fast-check";
 import { holds } from "#shared/propertyTestutil.ts";
 import { TOOL_ORDER } from "../features/toolbarOrder.ts";
-import { FLOAT_MAX, FLOAT_PADDING, mapWidthOf, MERGE_MIN, MERGE_MIN_DM, mergedRoom, optionsArrangement, PAIR, PAIR_MAP_FLOOR, shortSideways, STACKED_PADDING, stackedMap, toolbarShape, type ArrangementInput, type OptionsPlace } from "./optionsLayout.ts";
+import { fitRow, FLOAT_MAX, FLOAT_PADDING, mapWidthOf, MERGE_MIN, MERGE_MIN_DM, mergedRoom, optionsArrangement, PAIR, PAIR_MAP_FLOOR, shortSideways, STACKED_PADDING, stackedMap, toolbarShape, type ArrangementInput, type FitSlot, type OptionsPlace } from "./optionsLayout.ts";
 
 /*
  * The arrangement over any layout: a row of its own never leaves the map
@@ -77,5 +77,48 @@ describe("the arrangement, over any layout", () => {
       500,
     );
     assert.ok(moved > 0, "the runs held a pair that goes");
+  });
+});
+
+describe("a spare slot, in any row", () => {
+  const rows: fc.Arbitrary<{ slots: FitSlot[]; room: number; alwaysMore: boolean; homed: boolean }> = fc.record({
+    slots: fc
+      .array(fc.record({ priority: fc.integer({ min: 1, max: 4 }), full: fc.integer({ min: 44, max: 170 }), compact: fc.option(fc.integer({ min: 44, max: 100 }), { nil: undefined }), grows: fc.boolean(), homed: fc.boolean() }), { minLength: 1, maxLength: 6 })
+      .map((list) =>
+        list.map(({ compact, grows, homed, ...slot }, i): FitSlot => ({
+          id: `s${i}`,
+          ...slot,
+          ...(compact !== undefined && compact < slot.full ? { compact } : {}),
+          ...(grows ? { max: slot.full + 80 } : {}),
+          ...(homed && i > 0 ? { home: "s0" } : {}),
+        })),
+      ),
+    room: fc.integer({ min: 200, max: 1100 }),
+    alwaysMore: fc.boolean(),
+    homed: fc.boolean(),
+  });
+
+  test("it stands in one place, and every other slot inline without it stays inline, in its words where it has a home to wait in", () => {
+    const seen = { inline: 0, more: 0, home: 0 };
+    holds(
+      fc.property(rows, ({ slots, room, alwaysMore, homed }) => {
+        const help: FitSlot = { id: "help", priority: 5, full: 120, spare: true, ...(homed ? { home: "s0" } : {}) };
+        const input = { room, alwaysMore, pins: [] };
+        const without = fitRow({ ...input, slots });
+        const fit = fitRow({ ...input, slots: [...slots, help] });
+        const all = [...fit.row.map((p) => p.id), ...fit.more, ...Object.values(fit.homes).flat()];
+        assert.deepEqual([...all].sort(), [...slots, help].map((s) => s.id).sort(), "every slot is somewhere, once");
+        if (fit.row.some((p) => p.id === "help")) seen.inline += 1;
+        else if (fit.more.includes("help")) seen.more += 1;
+        else seen.home += 1;
+        if (fit.more.length > 0) assert.ok(fit.hasMore);
+        // With no ⋯ and no home to wait in, it is fitted as any slot is, or it would be nowhere.
+        fc.pre(without.hasMore || homed);
+        assert.deepEqual(without.row.map((p) => p.id).filter((id) => !fit.row.some((p) => p.id === id)), []);
+        if (homed) assert.deepEqual(fit.row.filter((p) => p.form === "compact" && without.row.some((w) => w.id === p.id && w.form !== "compact")), [], "nor loses its words");
+      }),
+      1_000,
+    );
+    for (const [where, runs] of Object.entries(seen)) assert.ok(runs > 0, `the runs held one ${where}`);
   });
 });

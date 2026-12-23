@@ -194,6 +194,8 @@ export type Slot = {
   hosts?: string;
   /** The chip whose popover holds it when it does not fit the row. Left out, ⋯. */
   home?: string;
+  /** It gives way to every other control, whatever its priority (pages/optionsLayout.ts fitRow). */
+  spare?: boolean;
   /** Flexible: it fits at this width and grows into what the row leaves, up to its own width. */
   flex?: number;
   /** Always in ⋯: the tool's fixed ⋯ content, such as Clear all. */
@@ -469,6 +471,7 @@ function fitSlotOf(slot: Slot, widths: Readonly<Record<string, number>>): FitSlo
     ...(slot.glyph ? { glyph: w("glyph") ?? full } : {}),
     ...(slot.hosts ? { hosts: { id: slot.hosts, words: w("hosts") ?? full, ...(slot.glyph ? { glyph: w("hostsGlyph") ?? full } : {}) } } : {}),
     ...(slot.home !== undefined ? { home: slot.home } : {}),
+    ...(slot.spare ? { spare: true } : {}),
     ...(slot.part !== undefined ? { part: slot.part } : {}),
   };
 }

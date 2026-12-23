@@ -520,6 +520,36 @@ describe("the fit (6.3)", () => {
     assert.equal(pinHolds({ fit: stood, input: resting }, { ...pressed, room: 700 }), false);
   });
 
+  test("a spare slot costs no other its place or its words: the Ruler's What these do is inline beside the whole row, else behind ⋯ where the rest stand as they did, else in the kept rulers' chip", () => {
+    const ruler = [slot("shared", 1, 98, { compact: 44 }), slot("measure", 4, 163.6, { compact: 73.2 }), slot("keep", 2, 60.6), slot("clear", 2, 86, { compact: 44 }), slot("kept", 3, 146, { compact: 94 })];
+    const help = slot("help", 5, 120, { spare: true, home: "kept" });
+    const fit = (room: number, slots = [...ruler, help], pins: string[] = []) => fitRow({ room, slots, alwaysMore: false, pins });
+    // A computer's row holds all six.
+    assert.equal(ids(fit(760)), "shared measure keep clear kept help");
+    assert.equal(fit(760).hasMore, false);
+    // Short of that, ⋯ comes for the help alone, and the rest stay.
+    assert.equal(ids(fit(640)), "shared measure keep clear kept …");
+    assert.deepEqual(fit(640).more, ["help"]);
+    // At 600 the five stand in their words, and not ⋯ beside them.
+    assert.equal(ids(fit(600)), "shared measure keep clear kept");
+    assert.deepEqual([fit(600).more, fit(600).homes], [[], { kept: ["help"] }]);
+    // With no ruler kept it has no home, so ⋯ comes for it, and Measure is a chip for that.
+    const none = ruler.slice(0, 4);
+    assert.equal(ids(fit(450, none)), "shared measure keep clear");
+    assert.equal(ids(fit(450, [...none, help])), "shared measure:compact keep clear …");
+    assert.deepEqual(fit(450, [...none, help]).more, ["help"]);
+    // A 360 px phone's row holds the five and no ⋯, so the help waits in the kept rulers' popover.
+    const phone = fit(344);
+    assert.equal(ids(phone), ids(fit(344, ruler)));
+    assert.deepEqual([phone.more, phone.homes, phone.hasMore], [[], { kept: ["help"] }, false]);
+    // Where the row has ⋯ anyway, the help joins it.
+    const tight = fit(260);
+    assert.deepEqual(tight.row, fit(260, ruler).row);
+    assert.deepEqual(tight.more, [...fit(260, ruler).more, "help"]);
+    // Its own popover open, it holds its place as any pin does.
+    assert.ok(fit(640, undefined, ["help"]).row.some((p) => p.id === "help"));
+  });
+
   test("the same input gives the same output", () => {
     const input = { room: 300, slots: [slot("a", 1, 100), slot("b", 2, 120, { compact: 50 }), slot("c", 3, 80)], alwaysMore: false, pins: [] };
     assert.deepEqual(fitRow(input), fitRow(structuredClone(input)));
