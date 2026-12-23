@@ -1,6 +1,7 @@
 import { chunkKey, holderChunkKey, holderTileKey, keys, parseKey, readEntity, tileKey, type EntityKey } from "#shared/keys.ts";
 import { lineAudience } from "#shared/logRings.ts";
 import { AUTO_CHARS, CHUNK_CELLS, FALL_RIDERS_MOST, KNOWN_CHARS, UP_DIR_CHARS, type Actor, type AreaTemplate, type BuildChunk, type Character, type Effect, type Encounter, type EncounterSnapshot, type Fall, type LifeState, type LogEntry, type Token, type Trap } from "#shared/model.ts";
+import { UNNAMED_ROW } from "#shared/rules/durations.ts";
 import { ZERO_HP_UNCONSCIOUS_ID } from "#shared/rules/hp.ts";
 import { DAMAGE_TYPES } from "#shared/rules/damage.ts";
 import { trapOwnBytes } from "#shared/reducer/traps.ts";
@@ -2288,13 +2289,19 @@ const hiddenConditions = (revert: unknown) => sum(changed(revert), (e) => (e.hid
 const SAVE_UNSHOWN_MOST = fieldBytes("dc") + String(LIMITS.rollDcMax).length + 1 + fieldBytes("due") + serializedBytes({ id: `${"9".repeat(18)}:${"9".repeat(6)}`, state: "dismissed" }) + 1;
 const ENDS_UNSHOWN_MOST = fieldBytes("at") + DIGITS.tick + 1 + fieldBytes("clock") + ID_MOST + 1;
 const TRIGGER_MOST = fieldBytes("label") + textMost(MAX_NAME) + 1;
+/** Whose turn a condition counts, at its widest, which players may read as nobody's (shared/project.ts shownAnchor). */
+const ANCHOR_MOST = serializedBytes({ characterId: "" }) - 2 + ID_BYTES;
+/** That creature on a condition of an actor, at its widest where the copy names nobody, so the condition's end moves nothing stepped. */
+const anchorField = (effects: string): OwnField =>
+  field(`${effects}[].duration`, "anchor", (d) => ((d.anchor as { entryId?: string }).entryId === UNNAMED_ROW ? fieldBytes("anchor") + ANCHOR_MOST + 1 : memberBytes("anchor", d.anchor)));
 /**
  * Those shown to players, as players get them (publicEffects), with what of
  * each they may not be shown at its widest wherever what they are shown
- * leaves room for it, so the width reads only what players see.
+ * leaves room for it, and the creature its turns count by at its widest, so
+ * the width reads only what players see.
  */
 const shownConditions = (revert: unknown, room: WidthRoom) =>
-  sum(publicEffects(changed(revert), () => false, room.clockId), (e) => valueBytes(e) + 1 + (e.save ? SAVE_UNSHOWN_MOST : 0) + (e.ends && e.ends.clock === undefined ? ENDS_UNSHOWN_MOST : 0) + (e.key === "readied" && e.label === undefined ? TRIGGER_MOST : 0));
+  sum(publicEffects(changed(revert), () => false, room.clockId), (e) => valueBytes(e) + 1 + (e.save ? SAVE_UNSHOWN_MOST : 0) + (e.ends && e.ends.clock === undefined ? ENDS_UNSHOWN_MOST : 0) + (e.key === "readied" && e.label === undefined ? TRIGGER_MOST : 0) + (e.duration ? Math.max(0, ANCHOR_MOST - valueBytes(e.duration.anchor)) : 0));
 
 /** A key no actor holds, for the automatic Unconscious counted as if present (damageWritten). */
 const UNCONSCIOUS_AS_IF = "\u0000unconscious";
@@ -2343,6 +2350,7 @@ export const OWN_WRITTEN: Readonly<Record<CopiedKind, readonly OwnField[]>> = {
     shownOr("actor.inline", "hurt", HURT_MOST),
     // A player's own create stores the DM's notes empty. What the DM writes past that stays stepped.
     fixed("actor.inline", "dmNotes", 2),
+    anchorField("actor.inline.effects"),
     ...damageWritten("actor.inline"),
   ],
   // The creature that cast an area, at its widest, as if present: the copy holds it only while the caster is in sight
@@ -2381,6 +2389,7 @@ export const OWN_WRITTEN: Readonly<Record<CopiedKind, readonly OwnField[]>> = {
     // A character played only through a creature of theirs, whose copy holds none of its actor's marks.
     shownOr("actor", "deathSaves", serializedBytes({ ok: 3, fail: 3 })),
     field("actor", "uses", (a, room, c) => (a.uses !== undefined || !room.playsOnly.has(c.id as string) ? memberBytes("uses", a.uses) : fieldBytes("uses") + USES_MOST + 1)),
+    anchorField("actor.effects"),
     ...damageWritten("actor"),
   ],
   roll: [
@@ -2607,6 +2616,12 @@ function exactBytes(kind: CopiedKind, stored: unknown, storedBytes: number, copy
   ownFields(copy, stored, "", index, room, thing, fields);
   const hidden = hiddenOf(stored, copy, "", index, room, thing);
   return { sub: storedBytes - hidden, shown: copyBytes - fields.stripped + fields.widths, hidden };
+}
+
+/** What a covered token's copy takes of its character's actor out of the stepped part, as a creature's own actor is counted, and what stays there. */
+function actorTaken(stored: Actor, copy: unknown, room: WidthRoom): { sub: number; hidden: number } {
+  const hidden = hiddenOf(stored, copy, "actor.inline", fieldIndex("token"), room, {});
+  return { sub: valueBytes(stored) - hidden, hidden };
 }
 
 /** The own-written fields alone of a thing the exact part holds nothing else of: the doors of a chunk of the build. */
@@ -3056,10 +3071,11 @@ export function dropHeadrooms(state: RoomState, floors?: ReadonlySet<string>): M
  * things on floors, rows, asks and companion blocks (shared/limits.ts
  * ownHeld), every creature their copy holds while the room lets them move
  * any or apply damage, their member, the characters they own or a creature
- * of theirs plays, the roll requests their copy holds, and the log's shared
- * lines written while they were on the roster, each as they read it then
- * (linesHeld), which their chat and rolls add to and whose oldest drops as
- * they do. Each takes out of the stepped part all of its stored bytes but
+ * of theirs plays, the actors of characters their copy holds only inside
+ * tokens that do not say whom they play, the roll requests their copy
+ * holds, and the log's shared lines written while they were on the roster,
+ * each as they read it then (linesHeld), which their chat and rolls add to
+ * and whose oldest drops as they do. Each takes out of the stepped part all of its stored bytes but
  * what the copy hides and their ops never write, with what the far line
  * counts of it beyond the measure (FAR_WIDTHS), and counts the copy, with
  * each field exactFields names at its width. So their own ops write
@@ -3196,7 +3212,21 @@ export function exactCopies(state: RoomState, memberId: string, view: SeatView =
     const part = exactBytes(kind, stored, measured(kind, id, stored), copy, entityBytes(id, copy), room);
     return { on, ...part, sub: part.sub + beyond };
   };
-  const creature = (token: Token, copy: unknown) => entity("token", token.id, walkless(token), walkless(copy), atFloor(token.sceneId), widthsOf(FAR_WIDTHS.token, token as unknown as Record<string, unknown>, widths));
+  // Each character a covered token in their copy plays (shared/players.ts coveredToken), with the actor its first such
+  // token by id shows them. Their copy holds that actor in the token, as any creature's own, and never the character.
+  const covered = new Map<string, { tokenId: string; actor: unknown }>();
+  const creature = (token: Token, copy: unknown): ExactCopy => {
+    const beyond = widthsOf(FAR_WIDTHS.token, token as unknown as Record<string, unknown>, widths);
+    const shown = (copy as { actor: Record<string, unknown> }).actor.inline;
+    const character = "ref" in token.actor ? state.characters[token.actor.ref] : undefined;
+    if (shown === undefined || !character) return entity("token", token.id, walkless(token), walkless(copy), atFloor(token.sceneId), beyond);
+    const first = covered.get(character.id);
+    if (!first || token.id < first.tokenId) covered.set(character.id, { tokenId: token.id, actor: shown });
+    // It counts as a creature that stores that actor itself, less the actor, which the room stores once in the character.
+    const whole = entity("token", token.id, { ...(walkless(token) as Token), actor: { inline: character.actor } }, walkless(copy), atFloor(token.sceneId), beyond);
+    const actor = actorTaken(character.actor, shown, room);
+    return { ...whole, sub: whole.sub - actor.sub, hidden: (whole.hidden ?? 0) - actor.hidden };
+  };
   const own = ownHeld(state, memberId, view, new Set(Object.keys(state.scenes)));
   for (const [id, copy] of own.token) out.set(keys.token(id), creature(state.tokens[id]!, copy));
   // Every creature their copy holds while the room lets them move any, or change any one's HP, and the characters those
@@ -3206,7 +3236,7 @@ export function exactCopies(state: RoomState, memberId: string, view: SeatView =
       const copy = own.token.has(token.id) ? null : view.copy("token", token.id);
       if (copy === null) continue;
       out.set(keys.token(token.id), creature(token, copy));
-      if (state.meta.settings.playersApplyDamage && "ref" in token.actor) characters.add(token.actor.ref);
+      if (state.meta.settings.playersApplyDamage && "ref" in (copy as Pick<Token, "actor">).actor) characters.add((token.actor as { ref: string }).ref);
     }
   }
   // An area on a creature out of their sight counts at its widest in every scene's reading, wherever it is stored, so
@@ -3238,6 +3268,13 @@ export function exactCopies(state: RoomState, memberId: string, view: SeatView =
   for (const id of characters) {
     const c = state.characters[id];
     if (c) copied("character", id, c, widths.damage ? characterDamageWidths(c) : 0);
+  }
+  // The actor that covered tokens show, taken out of the stepped part once, whatever counts it in the tokens above.
+  for (const [id, { actor }] of covered) {
+    if (characters.has(id)) continue;
+    const stored = state.characters[id]!.actor;
+    const taken = actorTaken(stored, actor, room);
+    out.set(keys.character(id), { on: AT_ROOM, sub: taken.sub + (widths.damage ? damageWidths(stored) : 0), shown: 0, hidden: taken.hidden });
   }
   for (const [id, roll] of Object.entries(state.rolls)) copied("roll", id, roll);
   for (const [line, copy] of linesHeld(state, memberId, view)) out.set(keys.log(line.id), { on: AT_ROOM, ...exactBytes("log", line, valueBytes(line) + 1, copy, valueBytes(copy) + 1, room) });

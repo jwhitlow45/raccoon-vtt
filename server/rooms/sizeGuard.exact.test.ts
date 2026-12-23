@@ -4,7 +4,7 @@ import type { DiceOp } from "#shared/dice/resolve.ts";
 import { FAR_TREATMENT } from "#shared/farLine.ts";
 import { keys, readEntity, type EntityKey } from "#shared/keys.ts";
 import { BOOKKEEPING_RESERVE, FAR, LIMITS, ROOM_FULL, serializedBytes } from "#shared/limits.ts";
-import type { Effect, EncounterSnapshot, RoomState, Token, Viewer } from "#shared/model.ts";
+import type { DurationAnchor, Effect, EncounterSnapshot, RoomState, Token, Viewer } from "#shared/model.ts";
 import { canApply } from "#shared/permissions.ts";
 import type { Op, OpType } from "#shared/protocol.ts";
 import { projectState, seatView, stableStringify } from "#shared/project.ts";
@@ -346,6 +346,88 @@ describe("LP44-PRIV-1: a player's own op writes nothing into their stepped part"
     assert.ok(near && far, "P1's exact part holds the wolf");
     assert.equal(far.hidden, near.hidden, "nothing of it stays in the stepped part");
     assert.equal(far.shown, near.shown, "and it counts alike");
+  });
+
+  describe("a creature whose token plays a character and does not say which", () => {
+    const ACTOR = () =>
+      actor({
+        hp: { cur: 31, max: 38, temp: 4 },
+        dmNotes: "Paid by the thieves",
+        effects: [effect("conc", { key: "concentrating", label: "Bless" }), effect("sworn", { key: "custom", label: "Sworn to the thieves", hiddenFromPlayers: true }), effect("prone", { key: "prone" })],
+      });
+    /** Two tokens called Hooded figure in P1's sight, each playing one character or each with that actor of its own, where players apply damage. */
+    const hooded = (whose: "the DM's own" | "the party's" | "none", more: (state: RoomState) => void = () => {}): RoomState => {
+      const state = table();
+      state.encounter = null;
+      state.meta = { ...state.meta, settings: { ...state.meta.settings, playersApplyDamage: true } };
+      if (whose !== "none") state.characters.korvath = character("korvath", { name: "Korvath", rev: 9, ownerIds: whose === "the party's" ? ["p2"] : [], actor: ACTOR() });
+      for (const [i, id] of ["hood", "hood2"].entries()) {
+        const actor: Token["actor"] = whose === "none" ? { inline: ACTOR() } : { ref: "korvath" };
+        state.tokens[id] = token(id, { name: "Korvath", nameHidden: true, publicName: "Hooded figure", kind: "npc", rev: 9, x: 6 + i, y: 2, hpVisibility: "label", actor });
+      }
+      more(state);
+      return state;
+    };
+    const hits = (tokenId: string): Op[] => [3, 9, 40, 5].map((amount) => ({ t: "actor.hp", target: { tokenId }, change: { kind: "damage", amount } }) as Op);
+
+    for (const whose of ["the DM's own", "the party's"] as const) {
+      test(`P1's hits on a token of ${whose} leave P1's stepped parts as they were, through 0 HP and on`, () => {
+        for (const id of ["hood", "hood2"]) played(hooded(whose), hits(id), (before, after, op) => assert.deepEqual(strays(before, after), [], JSON.stringify(op)));
+      });
+
+      test(`P1's exact part shows a token of ${whose} as a creature with that actor of its own, and names no character`, () => {
+        const shown = (state: RoomState) => [...exactCopies(state, "p1")].filter(([key]) => key.startsWith("token:hood")).map(([key, part]) => [key, part.on, part.shown]);
+        // The party's stand above the fog, so its twin does too.
+        const own = hooded("none", (state) => ["hood", "hood2"].forEach((id) => (state.tokens[id] = { ...state.tokens[id]!, fogExempt: whose === "the party's" })));
+        const played = hooded(whose);
+        assert.deepEqual(shown(played), shown(own));
+        assert.equal(exactCopies(played, "p1").get(keys.character("korvath"))!.shown, 0, "its actor is taken out once and shown by the tokens");
+        assert.equal(ownHeldBytes(played, "p1").shown, ownHeldBytes(own, "p1").shown);
+      });
+    }
+
+    test("the exact part never counts less than it takes out, with one token of the character in sight and with two", () => {
+      for (const whose of ["the DM's own", "the party's"] as const) {
+        for (const more of [undefined, (state: RoomState) => void delete state.tokens.hood2]) {
+          const parts = exactCopies(hooded(whose, more), "p1");
+          const of = ["token:hood", "token:hood2", "character:korvath"].flatMap((key) => parts.get(key as EntityKey) ?? []);
+          assert.ok(sum(of, (part) => part.shown) >= sum(of, (part) => part.sub), whose);
+        }
+      }
+    });
+
+    test("a condition whose turns P1 reads as nobody's ends, and P1's stepped parts stay as they were", () => {
+      const counts = (anchor: DurationAnchor) =>
+        hooded("the DM's own", (state) => {
+          const held = effect("conc", { key: "concentrating", duration: { remaining: 3, boundary: "turnEnd", anchor } });
+          state.characters.korvath = { ...state.characters.korvath!, actor: { ...ACTOR(), effects: [held] } };
+          state.characters.c1 = { ...state.characters.c1!, actor: { ...state.characters.c1!.actor, effects: [{ ...held, id: "own" }] } };
+          state.tokens.unseen = token("unseen", { visibility: "dm", x: 9, y: 9 });
+        });
+      for (const anchor of [{ tokenId: "unseen" }, { characterId: "korvath" }, { entryId: "0190f0a8-0000-7000-8000-000000000001" }] as DurationAnchor[]) {
+        for (const id of ["hood", "hero"]) played(counts(anchor), [{ t: "actor.hp", target: { tokenId: id }, change: { kind: "damage", amount: 60 } }], (before, after) => assert.deepEqual(strays(before, after, [], true), [], `${id}, ${JSON.stringify(anchor)}`));
+      }
+    });
+
+    test("a token of the character that shows its name beside it: the page counts the actor, and a hit on either moves nothing", () => {
+      const both = () => hooded("the party's", (state) => void (state.tokens.open = token("open", { name: "Morgan", kind: "pc", x: 8, y: 2, actor: { ref: "korvath" } })));
+      assert.ok(exactCopies(both(), "p1").get(keys.character("korvath"))!.shown > 0);
+      for (const id of ["hood", "open"]) played(both(), hits(id), (before, after, op) => assert.deepEqual(strays(before, after), [], `${id}: ${JSON.stringify(op)}`));
+    });
+  });
+
+  test("an HP line counts a condition's turns alike whoever they are counted by, as players may read the anchor as nobody's", () => {
+    const shownOf = (anchor: DurationAnchor) => {
+      const state = table();
+      const vitals = { hp: { cur: 5, max: 20, temp: 0 }, life: "alive" as const, deathSaves: { ok: 0, fail: 0 } };
+      const held = effect("e1", { key: "frightened", duration: { remaining: 1, boundary: "turnEnd", anchor } });
+      state.log = [{ id: "900:0", at: "2026-10-12T20:00:00.000Z", kind: "event", data: { type: "hp", tokenId: "pet", seen: true, change: "damage", amount: 3, label: "Bloodied", left: vitals.hp, revert: { before: vitals, after: vitals, removed: [held] } } as never }];
+      const part = exactCopies(state, "p1").get(keys.log("900:0"))!;
+      assert.ok(part.shown >= part.sub);
+      return part.shown;
+    };
+    const anchors: DurationAnchor[] = [{ entryId: "r1" }, { tokenId: "hood" }, { characterId: "0190f0a8-0000-7000-8000-000000000001" }];
+    assert.equal(new Set(anchors.map(shownOf)).size, 1);
   });
 
   /** P1's ops in order on `state`, each taken, numbered from `from`, so their line ids are the same whatever the room holds. */
