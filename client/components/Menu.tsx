@@ -2,6 +2,7 @@ import { Fragment, useId, useLayoutEffect, useRef, useState, type CSSProperties,
 import { flushSync } from "react-dom";
 import { effectiveZoom } from "../features/device/layout.ts";
 import { ESCAPE_FIRST } from "../lib/escapeFirst.ts";
+import { holdKey } from "../lib/heldKey.ts";
 import { theme } from "../lib/theme.ts";
 import { letterOf } from "../state/shortcuts.ts";
 import { useHeld } from "./Held.tsx";
@@ -300,8 +301,11 @@ export function Menu(props: {
     e.preventDefault();
     if (action.type === "focus") focusItem(action.index);
     else if (action.type === "pick") {
-      // A key held down is one press, so a held Space never answers what it has asked.
-      if (!e.repeat) pick(items[action.index]!.id, "key", e.timeStamp);
+      // A key held down is one press. Its repeats never answer what it has asked, and as it is let go it presses nothing that the pick gave the focus to, such as the button the menu closes back to.
+      if (!e.repeat) {
+        holdKey(e);
+        pick(items[action.index]!.id, "key", e.timeStamp);
+      }
     } else {
       const next = typeahead(
         typed.current,

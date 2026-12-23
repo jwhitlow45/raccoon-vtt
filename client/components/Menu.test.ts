@@ -111,11 +111,11 @@ describe("a menu item with its own parts", () => {
   });
 
   test("typeahead reads the title, not the content drawn, and a key the item used never reaches Menu's own handling", () => {
-    const previous = { document: globalThis.document };
+    const previous = { document: globalThis.document, window: globalThis.window };
     const focused: string[] = [];
     const nodes = new Map<string, { focus(): void; closest(): null }>();
     const doc = { activeElement: null as unknown };
-    Object.assign(globalThis, { document: doc });
+    Object.assign(globalThis, { document: doc, window: new EventTarget() });
     try {
       const picks: string[] = [];
       const items: MenuItem[] = [
@@ -215,9 +215,9 @@ describe("the pick's input kind (D-261101-098)", () => {
   });
 
   test("Enter and Space pick as a key", () => {
-    const previous = { document: globalThis.document };
+    const previous = { document: globalThis.document, window: globalThis.window };
     const doc = { activeElement: null as unknown };
-    Object.assign(globalThis, { document: doc });
+    Object.assign(globalThis, { document: doc, window: new EventTarget() });
     try {
       const picks: string[] = [];
       const drawn = draw({ label: "Rolls", sections: [{ key: "s", items: [{ id: "check", title: "Check", kind: "action" }] }], onPick: (id, by) => picks.push(`${id}:${by}`) });
@@ -241,9 +241,9 @@ function key(over: Record<string, unknown>) {
 
 /** Runs `body` with a stand-in document whose focus Menu's keys read, and gives each drawn item a node that records its focus. */
 function withFocus(body: (focusOn: (drawn: ReturnType<typeof draw>, ids: readonly string[], at: string) => string[]) => void): void {
-  const previous = { document: globalThis.document };
+  const previous = { document: globalThis.document, window: globalThis.window };
   const doc = { activeElement: null as unknown };
-  Object.assign(globalThis, { document: doc });
+  Object.assign(globalThis, { document: doc, window: new EventTarget() });
   try {
     body((drawn, ids, at) => {
       const focused: string[] = [];

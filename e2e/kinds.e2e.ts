@@ -559,6 +559,21 @@ describe("the controls by kind, on the kit page", { timeout: 240_000 }, () => {
     assert.equal(await gone(), "1");
     await comesTo(() => menu.count(), 0, "the second tap removes and closes");
 
+    // A pick that closes hands the focus to the dots, with the key still down.
+    for (const key of ["Space", "Enter"]) {
+      await dots.focus();
+      await page.keyboard.press("Enter");
+      await menu.waitFor();
+      for (let i = 0; i < 9; i++) {
+        await page.keyboard.down(key);
+        await page.waitForTimeout(i === 0 ? 300 : 40);
+      }
+      assert.deepEqual([await menu.count(), await hasFocus(dots)], [0, true], `${key}, held`);
+      await page.keyboard.up(key);
+      await page.waitForTimeout(100);
+      assert.deepEqual([await menu.count(), await hasFocus(dots)], [0, true], `${key}, let go: one press, which the dots never hear`);
+    }
+
     await dots.focus();
     await page.keyboard.press("Enter");
     await page.keyboard.press("End");
