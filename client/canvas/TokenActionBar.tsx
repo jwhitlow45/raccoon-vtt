@@ -13,6 +13,7 @@ import { RETURN_RANK, useSheetReturnFocus } from "../components/sheetFocus.ts";
 import { Icon, type IconName } from "../components/Icon.tsx";
 import { IconButton } from "../components/IconButton.tsx";
 import { ACCENT_FILL } from "../components/looks.ts";
+import { Term } from "../components/Term.tsx";
 import { useTooltip } from "../components/Tooltip.tsx";
 import { GRIP_ATTR, PaneHeader, STICKY_HEADER_ATTR, type PaneHandle } from "../components/SheetHeader.tsx";
 import { useLayoutSize } from "../features/device/layout.ts";
@@ -41,6 +42,8 @@ import { AttachButton } from "../features/attach/AttachButton.tsx";
 import { DetachButton, DetachNote, GroupLine, useAttachSlots, useDetach } from "../features/attach/BarParts.tsx";
 import { offersRequest } from "../features/rolls/logic.ts";
 import { openAsk } from "../features/rolls/open.ts";
+import { barTerms, type TermId } from "../features/help/terms.ts";
+import { WhatTheseDo } from "../features/help/WhatTheseDo.tsx";
 import { EffectIcon } from "../features/tokens/EffectIcon.tsx";
 import { DefenseLines, MoreStats, SavesLine, useLinkedBlock, VitalsLine } from "../features/tokens/StatSummary.tsx";
 import { openStatBlock } from "../features/tokens/statBlockOpen.ts";
@@ -630,7 +633,7 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
           </div>
 
           {access.canEditToken("elevation") ? (
-            <StepperRow label="Elevation">
+            <StepperRow label="Elevation" term="elevation">
               <BarButton label="Down 5 feet" shortcut="elevation" shortcutPart={1} onClick={() => actions.dispatch({ t: "token.update", tokenId: token.id, patch: { elevation: (token.elevation ?? 0) - 5 } })}>
                 −5
               </BarButton>
@@ -666,6 +669,8 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
             <ButtonRow row="less">{rows.less.map(button)}</ButtonRow>
           ) : null}
           {drawer === "floor" ? <MoveToFloorList tokens={[token]} onMoved={() => setDrawer(null)} reveal /> : null}
+          {/* Not in the scrolling strip, which holds the play buttons and no reading. */}
+          {resting ? null : <WhatTheseDo terms={barTerms(rows.play, access.canEditToken("elevation"))} />}
         </>
       )}
     </>
@@ -829,7 +834,7 @@ function GroupBarBody(props: { tokens: readonly ViewToken[]; movable: number; on
             </div>
           ) : null}
           {offers.elevation ? (
-            <StepperRow label="Elevation">
+            <StepperRow label="Elevation" term="elevation">
               <BarButton label="All down 5 feet" shortcut="elevation" shortcutPart={1} onClick={() => send(elevationOps(tokens, -5))}>
                 −5
               </BarButton>
@@ -2429,12 +2434,13 @@ export function SizeRow(props: { token: ViewToken; owner: boolean; canResize: bo
  * the stepper under the label, right-aligned, where the window is too
  * narrow for both, as beside a phone's sideways sheet or on the narrowest
  * phone's spanning bar (docs/design/design-v1-token-window.md 8.9). One rule keeps
- * every stepper row inside the window at any width and font.
+ * every stepper row inside the window at any width and font. With `term`
+ * the label opens what the word means.
  */
-function StepperRow(props: { label: string; children: ReactNode; group?: boolean }) {
+function StepperRow(props: { label: string; term?: TermId; children: ReactNode; group?: boolean }) {
   return (
     <div role={props.group ? "group" : undefined} aria-label={props.group ? props.label : undefined} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(1) }}>
-      <span style={{ flex: "1 1 auto", color: theme.color.textMuted }}>{props.label}</span>
+      <span style={{ flex: "1 1 auto", color: theme.color.textMuted }}>{props.term ? <Term term={props.term} word={props.label} /> : props.label}</span>
       <div {...KEY_REPEATS} style={{ flex: "none", marginLeft: "auto", display: "flex", alignItems: "center", gap: theme.space(1), fontVariantNumeric: "tabular-nums" }}>{props.children}</div>
     </div>
   );

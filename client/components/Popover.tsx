@@ -282,6 +282,8 @@ export type PopoverProps = {
   title?: string;
   /** A dialog's name where it draws no title, or where its name says more than its title: ⋯'s "More" is "More Area options". */
   label?: string;
+  /** The id of a dialog's words where it holds no control, so a screen reader hears them as a key opens it. */
+  describedBy?: string;
   /**
    * Asked before Escape or Back closes it: true keeps it open, as a roll's
    * options inside an ability's list step back to the list
@@ -556,6 +558,7 @@ function OpenPopover(props: PopoverProps) {
         role={dialog ? "dialog" : undefined}
         aria-labelledby={dialog && props.title && !props.label ? titleId : undefined}
         aria-label={dialog ? props.label : undefined}
+        aria-describedby={dialog ? props.describedBy : undefined}
         // A press on a part that is no control focuses the box, so it never reads as focus leaving.
         tabIndex={-1}
         onKeyDown={onKeyDown}

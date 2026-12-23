@@ -792,9 +792,9 @@ export async function checkState(page: Page, role: Role, size: Size, scale: numb
   return seen;
 }
 
-/** Each control of a slot in a popover whole in reach once the popover scrolls to it: a slot taller than the popover is reached a control at a time. */
+/** Each control of a slot in a popover whole in reach once the popover scrolls to it: a slot taller than the popover is reached a control at a time, and What these do, which holds none, a line at a time. */
 export async function controlsInReach(frame: Locator): Promise<boolean> {
-  const controls = frame.locator('button, input:not([type="radio"]), label.rvtt-choice');
+  const controls = frame.locator('button, input:not([type="radio"]), label.rvtt-choice, [data-meaning] > *');
   const count = await controls.count();
   if (count === 0) {
     await frame.evaluate((e) => e.scrollIntoView({ block: "nearest" }));

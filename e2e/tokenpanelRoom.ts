@@ -357,7 +357,7 @@ export function afterPpLines(lines: Locator, at: string): Promise<string[]> {
       const g = globalThis as unknown as { getComputedStyle(e: E): { marginRight: string } };
       const out: string[] = [];
       for (const line of els as unknown as E[]) {
-        const pp = line.querySelector('[role="img"][aria-label^="Passive Perception"]');
+        const pp = line.querySelector('button[aria-label^="PP "]');
         if (!pp) continue;
         let next: E | null = null;
         for (let x: E | null = pp; x && x !== line && !next; x = x.parentElement) next = x.nextElementSibling;

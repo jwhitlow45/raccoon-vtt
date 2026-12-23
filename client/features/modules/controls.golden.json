@@ -385,6 +385,8 @@
   },
   "Characters / Bree's page / dm": {
     "button \"Bree, rename\"": "core",
+    "button \"PP 13, Passive Perception\"": "core",
+    "button \"Init +2, Initiative\"": "core",
     "a \"Open the sheet\"": "core",
     "button \"Place a token\"": "core",
     "button \"Stat block\"": "core",
@@ -460,6 +462,8 @@
   },
   "Characters / Bree's page / player": {
     "button \"Bree, rename\"": "core",
+    "button \"PP 13, Passive Perception\"": "core",
+    "button \"Init +2, Initiative\"": "core",
     "a \"Open the sheet\"": "core",
     "button \"Stat block\"": "core",
     "button \"Take a shape\"": "core",
@@ -519,6 +523,8 @@
   },
   "Characters / Bree's page, her stat block linked to D&D Beyond and never synced / dm": {
     "button \"Bree, rename\"": "core",
+    "button \"PP 13, Passive Perception\"": "core",
+    "button \"Init +2, Initiative\"": "core",
     "a \"Open the sheet\"": "core",
     "button \"Place a token\"": "core",
     "button \"Stat block\"": "core",
@@ -594,6 +600,8 @@
   },
   "Characters / Bree's page, her stat block linked to D&D Beyond and never synced / player": {
     "button \"Bree, rename\"": "core",
+    "button \"PP 13, Passive Perception\"": "core",
+    "button \"Init +2, Initiative\"": "core",
     "a \"Open the sheet\"": "core",
     "button \"Stat block\"": "core",
     "button \"Take a shape\"": "core",
@@ -653,6 +661,8 @@
   },
   "Characters / Bree's page as she was just made, with all her First steps / dm": {
     "button \"Bree, rename\"": "core",
+    "button \"PP 13, Passive Perception\"": "core",
+    "button \"Init +2, Initiative\"": "core",
     "button \"Place a token\"": "core",
     "button \"First steps\"": "core",
     "button \"Add your classes\"": "core",
@@ -716,6 +726,8 @@
   },
   "Characters / Bree's page as she was just made, with all her First steps / player": {
     "button \"Bree, rename\"": "core",
+    "button \"PP 13, Passive Perception\"": "core",
+    "button \"Init +2, Initiative\"": "core",
     "button \"First steps\"": "core",
     "button \"Add your classes\"": "core",
     "button \"Add a stat block\"": "core",
@@ -769,6 +781,8 @@
   },
   "Characters / the Characters panel at a player's own page / player": {
     "button \"Bree, rename\"": "core",
+    "button \"PP 13, Passive Perception\"": "core",
+    "button \"Init +2, Initiative\"": "core",
     "a \"Open the sheet\"": "core",
     "button \"Stat block\"": "core",
     "button \"Take a shape\"": "core",
@@ -862,6 +876,8 @@
   },
   "Token panel / Bree's token / dm": {
     "button \"Bree, rename\"": "core",
+    "button \"PP 13, Passive Perception\"": "core",
+    "button \"Init +2, Initiative\"": "core",
     "a \"Open the sheet\"": "core",
     "button \"View as Pat\"": "core",
     "button \"Stat block\"": "core",
@@ -900,6 +916,7 @@
     "button \"Edit classes\"": "core",
     "button \"Add a class resource\"": "classResources",
     "button[role=switch] \"Reaction used\"": "core",
+    "button \"Range rings\"": "core",
     "button \"5\"": "core",
     "button \"10\"": "core",
     "button \"15\"": "core",
@@ -965,6 +982,8 @@
   },
   "Token panel / Bree's token / player": {
     "button \"Bree, rename\"": "core",
+    "button \"PP 13, Passive Perception\"": "core",
+    "button \"Init +2, Initiative\"": "core",
     "a \"Open the sheet\"": "core",
     "button \"Stat block\"": "core",
     "button \"Take a shape\"": "core",
@@ -1001,6 +1020,7 @@
     "button \"Edit classes\"": "core",
     "button \"Add a class resource\"": "classResources",
     "button[role=switch] \"Reaction used\"": "core",
+    "button \"Range rings\"": "core",
     "button \"5\"": "core",
     "button \"10\"": "core",
     "button \"15\"": "core",
@@ -1041,6 +1061,8 @@
   "Token panel / the owl, Bree's companion / dm": {
     "button \"Owl, rename\"": "core",
     "button \"Companion of Bree\"": "core",
+    "button \"PP 12, Passive Perception\"": "core",
+    "button \"Init +2, Initiative\"": "core",
     "button \"View as Pat\"": "core",
     "button \"Attach a stat block\"": "core",
     "button \"Combat\"": "core",
@@ -1055,6 +1077,7 @@
     "button \"Mark dead\"": "core",
     "button \"Add\"": "core",
     "button[role=switch] \"Reaction used\"": "core",
+    "button \"Range rings\"": "core",
     "button \"5\"": "core",
     "button \"10\"": "core",
     "button \"15\"": "core",
@@ -1125,6 +1148,8 @@
   "Token panel / the owl, Bree's companion / player": {
     "button \"Owl, rename\"": "core",
     "button \"Companion of Bree\"": "core",
+    "button \"PP 12, Passive Perception\"": "core",
+    "button \"Init +2, Initiative\"": "core",
     "button \"Attach a stat block\"": "core",
     "button \"Combat\"": "core",
     "input[radio] \"Damage\"": "core",
@@ -1137,6 +1162,7 @@
     "input[text] \"Temporary HP\"": "core",
     "button \"Add\"": "core",
     "button[role=switch] \"Reaction used\"": "core",
+    "button \"Range rings\"": "core",
     "button \"5\"": "core",
     "button \"10\"": "core",
     "button \"15\"": "core",
@@ -1204,6 +1230,8 @@
   },
   "Token panel / a goblin / dm": {
     "button \"Goblin 1, rename\"": "core",
+    "button \"PP 12, Passive Perception\"": "core",
+    "button \"Init +2, Initiative\"": "core",
     "button \"Attach a stat block\"": "core",
     "button \"Combat\"": "core",
     "input[radio] \"Damage\"": "core",
@@ -1217,6 +1245,7 @@
     "button \"Mark dead\"": "core",
     "button \"Add\"": "core",
     "button[role=switch] \"Reaction used\"": "core",
+    "button \"Range rings\"": "core",
     "button \"5\"": "core",
     "button \"10\"": "core",
     "button \"15\"": "core",
@@ -1346,6 +1375,7 @@
   "Action bar Uses / Bree's token bar / dm": {
     "button \"Move window\"": "core",
     "button \"Close\"": "core",
+    "button \"PP 13, Passive Perception\"": "core",
     "a \"Open the sheet\"": "core",
     "input[radio] \"Damage\"": "core",
     "input[radio] \"Heal\"": "core",
@@ -1356,6 +1386,7 @@
     "button \"Stat block\"": "core",
     "button \"Details\"": "core",
     "button \"View as Pat\"": "core",
+    "button \"Elevation\"": "core",
     "button \"Down 5 feet\"": "core",
     "button \"Up 5 feet\"": "core",
     "button \"Conditions\"": "core",
@@ -1368,11 +1399,13 @@
     "button \"One size larger\"": "core",
     "button \"Locked\"": "core",
     "button \"Duplicate\"": "core",
-    "button \"Delete\"": "core"
+    "button \"Delete\"": "core",
+    "button \"What these do, token buttons\"": "core"
   },
   "Action bar Uses / Bree's token bar / player": {
     "button \"Move window\"": "core",
     "button \"Close\"": "core",
+    "button \"PP 13, Passive Perception\"": "core",
     "a \"Open the sheet\"": "core",
     "input[radio] \"Damage\"": "core",
     "input[radio] \"Heal\"": "core",
@@ -1382,6 +1415,7 @@
     "button \"Apply\"": "core",
     "button \"Stat block\"": "core",
     "button \"Details\"": "core",
+    "button \"Elevation\"": "core",
     "button \"Down 5 feet\"": "core",
     "button \"Up 5 feet\"": "core",
     "button \"Conditions\"": "core",
@@ -1390,7 +1424,8 @@
     "button \"Uses\"": "core",
     "button \"Attach\"": "core",
     "button \"One size smaller\"": "core",
-    "button \"One size larger\"": "core"
+    "button \"One size larger\"": "core",
+    "button \"What these do, token buttons\"": "core"
   },
   "Dialogs and sheets / ResourceSheet, Add / dm": {
     "button \"Close Add a class resource\"": "classResources",

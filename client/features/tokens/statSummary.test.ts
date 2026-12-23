@@ -2,6 +2,7 @@
 import "../../components/testing/register.ts";
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import type { ReactElement } from "react";
 import { ddbCharacterId } from "#core/rules/dnd5e/ddbLink.ts";
 import type { Actor, Token } from "#shared/model.ts";
 import { projectState } from "#shared/project.ts";
@@ -15,6 +16,10 @@ const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { SavesLine, VitalsLine } = await import("./StatSummary.tsx");
 const { QuickNumbers } = await import("./QuickNumbers.tsx");
+const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
+
+/** Markup as a Room draws it, whose terms open a popover of the room's. */
+const drawInRoom = (element: ReactElement) => renderToStaticMarkup(createElement(RoomScopeProvider, { scope: new RoomScope(), children: element }));
 
 /*
  * Inter's advance widths in ems at text size (its optical size 14), the
@@ -188,13 +193,13 @@ describe("a short bar's split", () => {
 
 /**
  * Each quick number's markup in a rendered line, by its full name: the
- * span named "Speed ..." or "Passive Perception ..." and all inside it,
- * less the spacing a line puts after it, which is the line's and not the
- * unit's.
+ * span named "Speed ..." or the term whose full name is "Passive
+ * Perception ..." and all inside it, less the spacing a line puts after it,
+ * which is the line's and not the unit's.
  */
 function quickMarkup(markup: string): Map<string, string> {
   const found = new Map<string, string>();
-  for (const m of markup.matchAll(/<span role="img" aria-label="((?:Speed|Passive Perception) [^"]+)"/g)) {
+  for (const m of markup.matchAll(/<span role="img" aria-label="(Speed [^"]+)"/g)) {
     let depth = 0;
     let end = m.index;
     for (const tag of markup.slice(m.index).matchAll(/<\/?span\b/g)) {
@@ -204,6 +209,7 @@ function quickMarkup(markup: string): Map<string, string> {
     }
     found.set(m[1]!, markup.slice(m.index, end + "</span>".length).replace(/;?margin-inline-end:[^;"]*/, ""));
   }
+  for (const m of markup.matchAll(/<button [^>]*title="(Passive Perception [^"]+)".*?<\/button>/g)) found.set(m[1]!, m[0].replace(/;?margin-inline-end:[^;"]*/, ""));
   return found;
 }
 
@@ -229,8 +235,8 @@ describe("the token window's summary and the panel's header", () => {
 
   test("the window draws them with the header's markup, the footprints and PP, and keeps HP in its words", () => {
     for (const [label, a, t] of creatures) {
-      const line = renderToStaticMarkup(createElement(VitalsLine, { items: vitals({ actor: a, token: t, fullAccess: true, place: "bar" }) }));
-      const header = renderToStaticMarkup(createElement(QuickNumbers, { items: vitals({ actor: a, token: t, fullAccess: true, place: "panel" }), actor: a, token: { kind: t.kind, elevation: 0 } }));
+      const line = drawInRoom(createElement(VitalsLine, { items: vitals({ actor: a, token: t, fullAccess: true, place: "bar" }) }));
+      const header = drawInRoom(createElement(QuickNumbers, { items: vitals({ actor: a, token: t, fullAccess: true, place: "panel" }), actor: a, token: { kind: t.kind, elevation: 0 } }));
       const ours = quickMarkup(line);
       assert.equal(ours.size, 2, `${label}: ${[...ours.keys()].join(", ")}`);
       const theirs = quickMarkup(header);
@@ -240,9 +246,9 @@ describe("the token window's summary and the panel's header", () => {
       assert.match(line, />HP <\/span><span[^>]*>\d+\/\d+</, `${label}: HP keeps its words`);
     }
     const [, goblin, t] = creatures[0]!;
-    const line = renderToStaticMarkup(createElement(VitalsLine, { items: vitals({ actor: goblin, token: t, fullAccess: true, place: "bar" }) }));
+    const line = drawInRoom(createElement(VitalsLine, { items: vitals({ actor: goblin, token: t, fullAccess: true, place: "bar" }) }));
     assert.match(line, /aria-label="Speed 30 ft"[^>]*><svg[^>]*>.*?<\/svg><strong data-unit="speed"[^>]*>30 ft<\/strong>/, "the footprints, then the number");
-    assert.match(line, /aria-label="Passive Perception 9"[^>]*><span[^>]*>PP<\/span><strong>9<\/strong>/);
+    assert.match(line, /<button [^>]*aria-label="PP 9, Passive Perception"[^>]*><span[^>]*><span[^>]*>PP<\/span><strong>9<\/strong><\/span><\/button>/);
   });
 
   /*
@@ -252,8 +258,8 @@ describe("the token window's summary and the panel's header", () => {
    */
   test("a speed of several modes keeps its last beside Passive Perception in the window, stays whole in the header, and names itself whole once", () => {
     for (const [label, a, t] of creatures.slice(1, 3)) {
-      const line = renderToStaticMarkup(createElement(VitalsLine, { items: vitals({ actor: a, token: t, fullAccess: true, place: "bar" }) }));
-      const header = renderToStaticMarkup(createElement(QuickNumbers, { items: vitals({ actor: a, token: t, fullAccess: true, place: "panel" }), actor: a, token: { kind: t.kind, elevation: 0 } }));
+      const line = drawInRoom(createElement(VitalsLine, { items: vitals({ actor: a, token: t, fullAccess: true, place: "bar" }) }));
+      const header = drawInRoom(createElement(QuickNumbers, { items: vitals({ actor: a, token: t, fullAccess: true, place: "panel" }), actor: a, token: { kind: t.kind, elevation: 0 } }));
       const speed = quickUnit(vitals({ actor: a, token: t, fullAccess: true, place: "bar" }).find((item) => item.key === "speed")!);
       assert.ok(speed?.key === "speed", label);
       const last = speed.modes.at(-1)!;
@@ -267,20 +273,20 @@ describe("the token window's summary and the panel's header", () => {
         assert.ok(img, `${label}, ${where}: the speed names itself whole`);
         assert.doesNotMatch(img, new RegExp(`>${last.replace(/[()]/g, "\\$&")}<`), `${label}, ${where}: the last mode stays out of the picture`);
         assert.match(img, new RegExp(`>${speed.modes.at(-2)!},?<`), `${label}, ${where}: the mode before it`);
-        const part = new RegExp(`<span[^>]*><strong data-unit="speed" aria-hidden="true"[^>]*>${last.replace(/[()]/g, "\\$&")}</strong><span role="img" aria-label="Passive Perception \\d+"`);
+        const part = new RegExp(`<span[^>]*><strong data-unit="speed" aria-hidden="true"[^>]*>${last.replace(/[()]/g, "\\$&")}</strong><button [^>]*aria-label="PP \\d+, Passive Perception"`);
         assert.match(markup, part, `${label}, ${where}: the last mode and PP in one part, the mode hidden from a screen reader`);
         // Hidden from a screen reader, it still names the whole speed under a pointer and paints over the sheet link's reach, as the rest of the speed does (FU31 review F7).
         assert.match(markup, new RegExp(`<strong data-unit="speed" aria-hidden="true" title="${speed.name.replace(/[()]/g, "\\$&")}" style="[^"]*position:relative`), `${label}, ${where}: the last mode's tooltip and reach`);
       }
     }
     const [, one, t] = creatures[0]!;
-    assert.doesNotMatch(renderToStaticMarkup(createElement(VitalsLine, { items: vitals({ actor: one, token: t, fullAccess: true, place: "bar" }) })), /data-speed-pp/, "one speed stays one unit");
+    assert.doesNotMatch(drawInRoom(createElement(VitalsLine, { items: vitals({ actor: one, token: t, fullAccess: true, place: "bar" }) })), /data-speed-pp/, "one speed stays one unit");
   });
 
   test("More stats on a short bar holds the same units", () => {
     const [, a, t] = creatures[1]!;
     const { more } = shortSplit(vitals({ actor: a, token: t, fullAccess: true, place: "bar" }));
-    const opened = renderToStaticMarkup(createElement(VitalsLine, { items: more }));
+    const opened = drawInRoom(createElement(VitalsLine, { items: more }));
     assert.deepEqual([...quickMarkup(opened).keys()], ["Speed 10 ft, Fly 60 ft (hover)", "Passive Perception 15"]);
   });
 });
@@ -309,33 +315,33 @@ describe("the summary lines' parts, so no unit stands alone on a line (D-261024-
   test("the vitals hold AC and HP as one part, and Speed, Passive Perception, the sheet link and the elevation as another (FU30-OPUS-3)", () => {
     const a = actor({ ac: 13, hp: { cur: 40, max: 40, temp: 6 }, speeds: { walk: 50, climb: 40 }, passivePerception: 15, sheetUrl: "https://www.dndbeyond.com/characters/1" });
     const items = vitals({ actor: a, token: { kind: "pc", hpVisibility: "exact" }, fullAccess: true, place: "bar" });
-    const line = renderToStaticMarkup(createElement(VitalsLine, { items, end: "10 ft" }));
+    const line = drawInRoom(createElement(VitalsLine, { items, end: "10 ft" }));
     assert.equal(partOf(line, 'aria-label="Armor Class'), "numbers 1");
     assert.equal(partOf(line, ">40/40<"), "numbers 1");
     assert.equal(partOf(line, ">+6<"), "numbers 1", "temporary HP with its HP");
     assert.equal(partOf(line, 'aria-label="Speed 50 ft, Climb 40 ft"'), "quick 2");
-    assert.equal(partOf(line, 'aria-label="Passive Perception 15"'), "quick 2");
+    assert.equal(partOf(line, 'aria-label="PP 15, Passive Perception"'), "quick 2");
     assert.equal(partOf(line, ">Sheet"), "quick 2", "the sheet link with them");
     assert.equal(partOf(line, ">10 ft<"), "quick 2", "and the elevation last");
     // A short bar's line keeps the sheet link, which the elevation still follows in one part.
     const split = shortSplit(items);
-    const short = renderToStaticMarkup(createElement(VitalsLine, { items: split.line, end: "10 ft" }));
+    const short = drawInRoom(createElement(VitalsLine, { items: split.line, end: "10 ft" }));
     assert.equal(partOf(short, ">Sheet"), "quick 2");
     assert.equal(partOf(short, ">10 ft<"), "quick 2");
     // Its More stats holds Speed and Passive Perception alone, still as one part.
-    const more = renderToStaticMarkup(createElement(VitalsLine, { items: split.more }));
-    assert.equal(partOf(more, 'aria-label="Passive Perception 15"'), "quick 1");
+    const more = drawInRoom(createElement(VitalsLine, { items: split.more }));
+    assert.equal(partOf(more, 'aria-label="PP 15, Passive Perception"'), "quick 1");
   });
 
   test("an item of a key the parts do not name still shows, after the numbers (FU30-OPUS-4)", () => {
     const later = { key: "later" as VitalItem["key"], units: [{ kind: "text" as const, value: "Later" }] };
-    const line = renderToStaticMarkup(createElement(VitalsLine, { items: [...vitals({ actor: actor({ ac: 13 }), token: { kind: "monster" }, fullAccess: true, place: "bar" }), later] }));
+    const line = drawInRoom(createElement(VitalsLine, { items: [...vitals({ actor: actor({ ac: 13 }), token: { kind: "monster" }, fullAccess: true, place: "bar" }), later] }));
     assert.equal(partOf(line, ">Later<"), "quick 2");
   });
 
   test("the saves wrap three and three: Saves with the first three as one part, the other three as another", () => {
     const saves = { str: 8, dex: 6, con: 7, int: 3, wis: 7, cha: 6 };
-    const line = renderToStaticMarkup(createElement(SavesLine, { block: { kind: "numbers", saves, defenses: [] } }));
+    const line = drawInRoom(createElement(SavesLine, { block: { kind: "numbers", saves, defenses: [] } }));
     assert.equal(partOf(line, ">Saves<"), "part 1");
     for (const ability of ["STR", "DEX", "CON"]) assert.equal(partOf(line, `>${ability} <`), "part 1", ability);
     for (const ability of ["INT", "WIS", "CHA"]) assert.equal(partOf(line, `>${ability} <`), "part 2", ability);

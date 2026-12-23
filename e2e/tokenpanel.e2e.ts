@@ -50,7 +50,8 @@ panelFile(null, () => {
     const text = (await vitals.innerText()).replace(/\s+/g, " ");
     // HP in its words, speed and Passive Perception as the panel's quick numbers draw them, each named in full.
     for (const words of ["HP 10/10", "30 ft", "PP 9"]) assert.ok(text.includes(words), `the vitals lack "${words}": ${text}`);
-    for (const name of ["Speed 30 ft", "Passive Perception 9"]) assert.equal(await vitals.getByRole("img", { name, exact: true }).count(), 1, `the vitals lack "${name}"`);
+    assert.equal(await vitals.getByRole("img", { name: "Speed 30 ft", exact: true }).count(), 1, "the vitals lack the speed");
+    assert.equal(await vitals.getByRole("button", { name: "PP 9, Passive Perception", exact: true }).count(), 1, "the vitals lack Passive Perception");
     const saves = goblin.locator("[data-saves]");
     await saves.waitFor();
     assert.equal((await saves.innerText()).replace(/\s+/g, " ").trim(), "Saves STR −1 DEX +2 CON +0 INT +0 WIS −1 CHA −1");
@@ -279,7 +280,7 @@ panelFile(null, () => {
     assert.ok(disclosure.top - top <= 240, `the stat block starts ${disclosure.top - top} px down the panel`);
     const numbers = panel.locator("[data-quick-numbers]");
     assert.ok((await rectOf(numbers)).bottom <= disclosure.top + 1, "the quick numbers sit under the name, above the block");
-    await numbers.getByRole("img", { name: "Passive Perception 9" }).waitFor();
+    await numbers.getByRole("button", { name: "PP 9, Passive Perception" }).waitFor();
     assert.equal(await storedFolds(dm), before, "the request wrote the folds");
 
     // Escape hides the bar and keeps the goblin in the panel, focus on the tab. A second lets go.
@@ -735,7 +736,8 @@ panelFile(null, () => {
       await more.click();
       const opened = (await goblin.innerText()).replace(/\s+/g, " ");
       assert.ok(opened.includes("Saves STR −1"), `${size.label}: More stats lacks the saves`);
-      for (const name of ["Speed 30 ft", "Passive Perception 9"]) assert.equal(await goblin.getByRole("img", { name, exact: true }).count(), 1, `${size.label}: More stats lacks ${name}`);
+      assert.equal(await goblin.getByRole("img", { name: "Speed 30 ft", exact: true }).count(), 1, `${size.label}: More stats lacks the speed`);
+      assert.equal(await goblin.getByRole("button", { name: "PP 9, Passive Perception", exact: true }).count(), 1, `${size.label}: More stats lacks Passive Perception`);
       await noSideScroll(goblin, `${size.label}, the short bar`);
 
       // Stat block keeps the bar open beside the sheet or side panel, which opens at the block.
@@ -912,7 +914,8 @@ panelFile(null, () => {
     await thorn.getByRole("img", { name: "Armor Class 16" }).waitFor();
     const text = (await thorn.innerText()).replace(/\s+/g, " ");
     for (const words of ["HP 31/38", "+5"]) assert.ok(text.includes(words), `Thorn's bar lacks ${words}`);
-    for (const name of ["Speed 30 ft", "Passive Perception 14"]) assert.equal(await thorn.getByRole("img", { name, exact: true }).count(), 1, `Thorn's bar lacks ${name}`);
+    assert.equal(await thorn.getByRole("img", { name: "Speed 30 ft", exact: true }).count(), 1, "Thorn's bar lacks the speed");
+    assert.equal(await thorn.getByRole("button", { name: "PP 14, Passive Perception", exact: true }).count(), 1, "Thorn's bar lacks Passive Perception");
     assert.equal(await thorn.getByRole("link", { name: "Open the sheet" }).getAttribute("href"), SHEET);
     await thorn.getByRole("button", { name: "Details", exact: true }).waitFor();
     assert.equal(await thorn.locator("[data-saves]").count(), 0);
@@ -933,7 +936,7 @@ panelFile(null, () => {
     await expandBar(bree);
     assert.equal(await bree.getByRole("img").count(), 0, "Bree's AC shows to Pat");
     assert.ok((await bree.locator("[data-vitals]").innerText()).includes("HP 12/24"), "Bree's HP as the party's rule sends it");
-    assert.equal(await bree.getByRole("img", { name: /^Passive Perception/ }).count(), 0);
+    assert.equal(await bree.getByRole("button", { name: /Passive Perception/ }).count(), 0);
     await player.keyboard.press("Escape");
 
     await tapToken(player, run.goblin.at);

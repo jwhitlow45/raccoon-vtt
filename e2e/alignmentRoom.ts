@@ -3503,6 +3503,8 @@ async function patScreens(sweep: Sweep, page: Page, size: Size): Promise<void> {
   await bar.waitFor();
   await pickOption(page, "Ruler", "Measure", "Walking");
   await sweep.measure(page, "ruler-options", bar);
+  // Where the row has no room for What these do, it waits in a popover that ruler-kept-list holds.
+  if (await visible(bar.getByRole("button", { name: "What these do" }))) await openedFrom(sweep, page, "ruler-help", bar.getByRole("button", { name: "What these do" }), "What these do");
   const a = await pagePoint(page, BOUNDS, { x: 5.5, y: 5.5 });
   const b = await pagePoint(page, BOUNDS, { x: 15.5, y: 9.5 });
   await page.mouse.move(a.x, a.y);
@@ -7533,9 +7535,22 @@ async function roundLines(header: Locator, at: string): Promise<string[]> {
   );
 }
 
+/** The popover a press on `opener` opens, held to the sweep's rules, then closed. */
+async function openedFrom(sweep: Sweep, page: Page, screen: string, opener: Locator, name: string | RegExp): Promise<void> {
+  if (!(await shows(opener.first()))) return sweep.missing(page, screen, "what opens it never showed");
+  await opener.first().click();
+  const pop = page.getByRole("dialog", { name, exact: typeof name === "string" });
+  await pop.waitFor();
+  await sweep.measure(page, screen, pop);
+  // Escape, since on a small screen the popover may lie over what opened it.
+  await page.keyboard.press("Escape");
+  await pop.waitFor({ state: "detached" });
+}
+
 /**
  * A token window's summary lines in fu30-b: its vitals and its saves,
- * expanded, and with More stats open where the bar is short.
+ * expanded, and with More stats open where the bar is short, then what a
+ * word there and What these do open.
  */
 async function summaryScreen(sweep: Sweep, page: Page, c: { name: string; tap: { x: number; y: number }; saves: boolean }, shot: boolean): Promise<void> {
   const screen = `window-summary-${c.name.toLowerCase().replace(/ /g, "-")}`;
@@ -7552,6 +7567,9 @@ async function summaryScreen(sweep: Sweep, page: Page, c: { name: string; tap: {
   await sweep.measure(page, screen, bar.locator("[data-vitals], [data-saves]"));
   await sweep.add(page, screen, await speedEndLines(bar, `${sweep.at} ${screen}`));
   if (shot) await shots.take(page, `alignment-fu30-${sweep.at}-${screen}`);
+  // What a word means, and What these do at the window's foot (components/Term.tsx, features/help/WhatTheseDo.tsx).
+  await openedFrom(sweep, page, `${screen}-term`, bar.getByRole("button", { name: /^PP \d/ }), /^Passive Perception \d/);
+  await openedFrom(sweep, page, `${screen}-help`, bar.getByRole("button", { name: /^What these do/ }), "What these do");
   await bar.getByRole("button", { name: "Close", exact: true }).first().click();
   await bar.waitFor({ state: "detached" });
 }
@@ -7571,7 +7589,7 @@ async function speedEndLines(bar: Locator, at: string): Promise<string[]> {
       for (const line of lines as unknown as El[]) {
         const modes = Array.from(line.querySelectorAll('[data-unit="speed"]'));
         if (modes.length < 2) continue;
-        const pp = line.querySelector('[role="img"][aria-label^="Passive Perception"]');
+        const pp = line.querySelector('button[aria-label^="PP "]');
         const last = modes[modes.length - 1]!.getBoundingClientRect();
         const before = modes[modes.length - 2]!.getBoundingClientRect();
         const mid = (r: R) => (r.top + r.bottom) / 2;

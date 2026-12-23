@@ -2,6 +2,7 @@ import type { CSSProperties, ReactNode } from "react";
 import type { Actor, Token } from "#shared/model.ts";
 import { AcBadge } from "../../components/AcBadge.tsx";
 import { Icon } from "../../components/Icon.tsx";
+import { Term } from "../../components/Term.tsx";
 import { theme } from "../../lib/theme.ts";
 import { elevationBadge } from "../../lib/tokenView.ts";
 import { OVER_REACH, SheetLink } from "./SheetLink.tsx";
@@ -16,7 +17,8 @@ import { quickUnit, type QuickUnit, type VitalItem } from "./statSummary.ts";
  * that names itself in full for a
  * screen reader and in its tooltip ("Passive Perception 14"), and keeps a
  * short visible word where its icon alone would not be read at once on a
- * touch screen ("PP 14", "Init +2").
+ * touch screen ("PP 14", "Init +2"). "PP" and "Init" are terms, which say
+ * what they mean on a press (components/Term.tsx).
  *
  * So no number stands alone on a line, as "Init +1" did under the others
  * in a narrow panel, AC and the speed make one part of the line and the
@@ -56,12 +58,7 @@ export function QuickNumbers(props: { items: readonly VitalItem[]; actor: Partia
   const init = props.actor?.initBonus;
   if (props.token.kind !== "object" && typeof init === "number") {
     const text = init < 0 ? `−${-init}` : `+${init}`;
-    units.push((between) => (
-      <Unit key="init" name={`Initiative ${text}`} style={between}>
-        <span style={{ color: theme.color.textMuted }}>Init</span>
-        <strong>{text}</strong>
-      </Unit>
-    ));
+    units.push((between) => <Term key="init" term="initiative" word="Init" value={text} wordStyle={MUTED} style={between} />);
   }
   const height = elevationBadge(props.token.elevation);
   if (height) {
@@ -103,6 +100,9 @@ export function QuickNumbers(props: { items: readonly VitalItem[]; actor: Partia
 /** A part of the quick numbers that wraps as a whole, and inside itself only where it alone is wider than the line. */
 const QUICK_PART: CSSProperties = { display: "inline-flex", flexWrap: "wrap", alignItems: "center", columnGap: theme.space(1), rowGap: theme.space(1), minWidth: 0, maxWidth: "100%" };
 
+/** A number's short word, quieter than the number. */
+const MUTED: CSSProperties = { color: theme.color.textMuted };
+
 /** What a header unit that another follows adds to the line's 4 px gap. */
 const BETWEEN: CSSProperties = { marginInlineEnd: theme.space(2) };
 
@@ -127,12 +127,7 @@ export function QuickNumberUnit(props: { unit: QuickUnit; style?: CSSProperties 
       </Unit>
     );
   }
-  return (
-    <Unit name={unit.name} style={props.style}>
-      <span style={{ color: theme.color.textMuted }}>PP</span>
-      <strong>{unit.value}</strong>
-    </Unit>
-  );
+  return <Term term="passivePerception" word="PP" value={unit.value} wordStyle={MUTED} style={props.style} />;
 }
 
 type SpeedUnit = Extract<QuickUnit, { key: "speed" }>;

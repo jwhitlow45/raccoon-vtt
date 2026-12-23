@@ -323,6 +323,8 @@ function CompanionOfLink(props: { onClick(): void; children: ReactNode }) {
       onClick={props.onClick}
       style={{
         display: "inline",
+        // Over the reach of a term on the line below (components/Term.tsx), which would take the taps on the foot of its words.
+        position: "relative",
         margin: `${-reach}px 0`,
         padding: `${reach}px 0`,
         background: "transparent",

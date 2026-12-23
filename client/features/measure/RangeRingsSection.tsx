@@ -4,6 +4,7 @@ import { MAX_RANGE_RINGS, MAX_RANGE_RING_FT, type TokenPatch } from "#shared/pro
 import { Button } from "../../components/Button.tsx";
 import { Chip, ChipRow } from "../../components/Chip.tsx";
 import { Help, Section } from "../../components/Panel.tsx";
+import { useTerm } from "../../components/Term.tsx";
 import { theme } from "../../lib/theme.ts";
 import { NumberField } from "../tokens/ui.tsx";
 import { RING_PRESETS, ringsText } from "./rings.ts";
@@ -24,14 +25,16 @@ import { RING_PRESETS, ringsText } from "./rings.ts";
  * With four rings on, one muted line says so. The presets that are off and
  * the field stay in the tab order, `aria-disabled` and described by that
  * line, so a keyboard or screen reader user finds them and learns why
- * they do nothing.
+ * they do nothing. The label opens what range rings are.
  */
 export function RangeRingsSection(props: { token: Pick<Token, "rangeRings">; canEdit: boolean; update(patch: TokenPatch): void }) {
   const rings = props.token.rangeRings ?? [];
   const fullId = useId();
+  const label = useTerm({ term: "rangeRings", word: "Range rings" });
   if (!props.canEdit) {
     return rings.length > 0 ? (
-      <Section label="Range rings">
+      <Section label={label.button}>
+        {label.popover}
         <Help>{ringsText(rings)}</Help>
       </Section>
     ) : null;
@@ -42,7 +45,7 @@ export function RangeRingsSection(props: { token: Pick<Token, "rangeRings">; can
   const custom = rings.filter((ft) => !(RING_PRESETS as readonly number[]).includes(ft));
   return (
     <Section
-      label="Range rings"
+      label={label.button}
       action={
         rings.length > 0 ? (
           <Button size="sm" variant="danger" icon="eraser" aria-label="Remove every range ring" title="Remove every range ring" onClick={() => set([])}>
@@ -51,6 +54,7 @@ export function RangeRingsSection(props: { token: Pick<Token, "rangeRings">; can
         ) : null
       }
     >
+      {label.popover}
       <ChipRow label="Range rings in feet">
         {[...RING_PRESETS, ...custom].map((ft) => {
           const on = rings.includes(ft);
