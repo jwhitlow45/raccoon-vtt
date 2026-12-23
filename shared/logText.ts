@@ -3,7 +3,7 @@ import { critParts, type CritParts } from "./dice/crit.ts";
 import { formatFormula, parseFormula } from "./dice/formula.ts";
 import { hitOf, rolledTerms } from "./dice/roll.ts";
 import { compareLogIds } from "./keys.ts";
-import { CONDITION_KEYS, type ConditionKey, type DiceResult, type DiceRoll, type LogEntry, type LogEvent, type Member, type RoomState, type Token } from "./model.ts";
+import { CONDITION_KEYS, type ConditionKey, type DiceResult, type DiceRoll, type HpSource, type LogEntry, type LogEvent, type Member, type RoomState, type SourceRef, type Token } from "./model.ts";
 import { DAMAGE_TYPES } from "./rules/damage.ts";
 import { ABILITY_NAMES, testText } from "./rules/skills.ts";
 import { CONDITIONS } from "./srd/conditions.ts";
@@ -32,9 +32,20 @@ import { labelText as tokenLabelText, ownLabel, type TokenLabel } from "./number
  * label map for the viewer's role (client/state/labels.ts), so a line names
  * a creature as the board and the tracker do, a DM's bracketed preview
  * included. The server has none, since it never makes a preview.
+ *
+ * `viewer` is who reads, on a device (client/features/log/names.ts), the
+ * previewed player in "view as a player". A player's device may hold a
+ * page of lines loaded before a creature left their sight, which no one
+ * re-sends, so an HP line names its source only while the view still holds
+ * that creature (docs/design/design-v1-damage-source.md S3). The server's
+ * export has none: it renders a projection made just then.
  */
 export type LogNames = Pick<RoomState, "members" | "tokens" | "characters" | "handouts" | "encounter"> &
-  Partial<Pick<RoomState, "traps">> & { known?: ReadonlyMap<string, string>; tokenLabels?: ReadonlyMap<string, TokenLabel> };
+  Partial<Pick<RoomState, "traps">> & {
+    known?: ReadonlyMap<string, string>;
+    tokenLabels?: ReadonlyMap<string, TokenLabel>;
+    viewer?: { memberId: string; role: "dm" | "player" };
+  };
 
 const SOMEONE = "Someone";
 const A_CREATURE = "A creature";
@@ -430,6 +441,104 @@ function changeTakenBack(data: Extract<LogEvent, { type: "hp" }>, who: string): 
   }
 }
 
+type HpLine = Extract<LogEvent, { type: "hp" }>;
+
+/** Whose HP a token or character stands for, so two tokens of one character, or a character and its token, are one creature. */
+function holderKey(names: LogNames, ref: { tokenId?: string; characterId?: string }): string | null {
+  if (ref.characterId !== undefined) return `c:${ref.characterId}`;
+  if (ref.tokenId === undefined) return null;
+  const token = ownEntry(names.tokens, ref.tokenId);
+  return token && "ref" in token.actor ? `c:${token.actor.ref}` : `t:${ref.tokenId}`;
+}
+
+/**
+ * A source creature's name as this reader may say it, or null to drop it
+ * (docs/design/design-v1-damage-source.md A3, S3). The DM reads every name
+ * the view resolves. A player's device names a token only while its view
+ * holds it, never through the names kept for their own creatures, and a
+ * character only when they own it or the view holds one of its tokens, so
+ * a page loaded before the creature left their sight never names it.
+ */
+function sourceName(names: LogNames, ref: SourceRef, player: string | null): string | null {
+  if (player === null) {
+    const name = creatureName(names, ref);
+    return name === A_CREATURE ? null : name;
+  }
+  if ("tokenId" in ref) {
+    const token = ownEntry(names.tokens, ref.tokenId);
+    return token ? displayName(names, token) : null;
+  }
+  const character = ownEntry(names.characters, ref.characterId);
+  if (!character) return null;
+  const owned = character.ownerIds.includes(player);
+  const inView = owned || Object.values(names.tokens).some((t) => t !== undefined && "ref" in t.actor && t.actor.ref === ref.characterId);
+  return inView ? character.name : null;
+}
+
+/** "Goblin 1", "Goblin 1 and Goblin 2", for the DM "Goblin 1, Goblin 2 and 3 more". */
+function sourceList(shown: readonly string[], more: number): string {
+  const parts = more > 0 ? [...shown, `${more} more`] : [...shown];
+  if (parts.length <= 1) return parts[0] ?? "";
+  return `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
+}
+
+/**
+ * An HP line that says where the change came from
+ * (docs/design/design-v1-damage-source.md A3). The reader's view of the
+ * source picks the form, first match wins: creatures from a roll, a group
+ * save's acting creature, the member whose open roll it was, else who
+ * applied it. Temporary HP and Set name only who applied them. The DM
+ * reads the stored pair and a count of the rest. A player's copy holds at
+ * most their own two and never a count.
+ */
+function sourcedHpText(data: HpLine, source: HpSource, line: { who: string; numbers: string | null; label: string }, names: LogNames, dm: boolean): string {
+  const { who, numbers, label } = line;
+  // Only a device checks sight again. The server's export renders a projection made just then.
+  const player = names.viewer?.role === "player" ? names.viewer.memberId : null;
+  const dmReads = names.viewer ? names.viewer.role === "dm" : dm;
+  const applier = source.dm ? "The DM" : memberName(names, source.by);
+  const left = numbers ? `, ${numbers} left` : "";
+  const now = numbers ? `, ${numbers} now` : "";
+  const crit = data.crit === true;
+  switch (data.change) {
+    case "temp":
+      return `${applier} gave ${who} ${data.amount !== undefined ? `${data.amount} ` : ""}Temporary HP${label}.`;
+    case "set":
+      if (numbers) return `${applier} set ${possessive(who)} HP to ${numbers}${label}.`;
+      return data.amount !== undefined ? `${applier} set ${possessive(who)} HP to ${data.amount}${label}.` : `${applier} changed ${possessive(who)} HP${label}.`;
+    case "damage":
+    case "heal":
+      break;
+  }
+  const lineHolders = new Set([holderKey(names, { tokenId: data.tokenId }), holderKey(names, { characterId: data.characterId })].filter((k) => k !== null));
+  // Each creature once, by whose HP it stands for. The DM's pair is the stored first two: a later ref is a reader's own, already in the count.
+  const seen = new Set<string>();
+  const shown: string[] = [];
+  for (const ref of (source.creatures ?? []).slice(0, 2)) {
+    const name = sourceName(names, ref, player);
+    const key = holderKey(names, ref);
+    if (name === null || key === null || seen.has(key)) continue;
+    seen.add(key);
+    shown.push(name);
+  }
+  const more = dmReads && source.rolled ? Math.max(0, source.more ?? 0) : 0;
+  const amount = data.change === "damage" ? (data.amount !== undefined ? `${data.amount} damage` : "damage") : data.amount !== undefined ? `${data.amount} HP` : "HP";
+  const verb = data.change === "damage" ? "takes" : "regains";
+  const tail = data.change === "damage" ? left : now;
+  let from: string | null = null;
+  if (shown.length > 0 && source.rolled) from = `from a ${crit ? "Critical Hit " : ""}roll for ${sourceList(shown, more)}`;
+  else if (shown.length > 0 && data.change === "damage") {
+    // A group save's acting creature: one creature, and never the line's own (a caster caught in their own area).
+    const origin = (source.creatures ?? [])[0];
+    const key = origin ? holderKey(names, origin) : null;
+    if (key !== null && !lineHolders.has(key)) from = crit ? `from ${possessive(shown[0]!)} Critical Hit` : `from ${shown[0]!}`;
+  }
+  if (from === null && source.roller !== undefined) from = `from ${possessive(memberName(names, source.roller))} ${crit ? "Critical Hit " : ""}roll`;
+  if (from !== null) return `${who} ${verb} ${amount} ${from}${tail}${label}.`;
+  if (data.change === "heal") return `${applier} healed ${who}${data.amount !== undefined ? ` for ${data.amount} HP` : ""}${now}${label}.`;
+  return `${applier} applied ${amount} to ${who}${crit ? " from a Critical Hit" : ""}${left}${label}.`;
+}
+
 function plural(n: number, one: string, many: string): string {
   return `${n} ${n === 1 ? one : many}`;
 }
@@ -473,6 +582,7 @@ function eventText(data: LogEvent, names: LogNames, dm: boolean): string {
       const numbers = data.left ? hpNow(data.left) : null;
       const label = data.label && (!numbers || data.label === "Dying" || data.label === "Dead") ? ` (${data.label})` : "";
       if (data.back) return `The DM took back ${changeTakenBack(data, who)}${numbers ? `, ${numbers} now` : ""}${label}.`;
+      if (data.source) return sourcedHpText(data, data.source, { who, numbers, label }, names, dm);
       switch (data.change) {
         case "damage": {
           const amount = data.amount !== undefined ? `${data.amount} damage` : "damage";

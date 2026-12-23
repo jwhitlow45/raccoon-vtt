@@ -182,13 +182,13 @@ describe("the session log export", () => {
     assert.equal(await listed(phone), playerLines);
     const asDm = await file(laptop);
     const asPlayer = await file(phone);
-    assert.match(asDm, /Owlbear takes 5 damage/);
-    assert.match(asDm, /Goblin takes 6 damage/);
+    assert.match(asDm, /The DM applied 5 damage to Owlbear/);
+    assert.match(asDm, /The DM applied 6 damage to Goblin/);
     assert.doesNotMatch(asPlayer, /Goblin|Owlbear/);
     // The other order, at a new seq.
     await socket.apply({ t: "log.chat", text: "Next round." });
     assert.doesNotMatch(await file(phone), /Goblin|Owlbear/);
-    assert.match(await file(laptop), /Goblin takes 6 damage/);
+    assert.match(await file(laptop), /The DM applied 6 damage to Goblin/);
   });
 
   test("time zones, grants and the display cookie", async () => {

@@ -89,7 +89,7 @@ describe("the combat log of HP changes", () => {
       const store = createStore(() => ({ view, you }));
       const markup = renderToStaticMarkup(createElement(RoomProvider, { store: store as never, actions: {} as never, ui: {} as never, children: createElement(HpLog) }));
       assert.doesNotMatch(markup, /Undo this change|Immune|Resists/);
-      assert.match(markup, you.role === "dm" ? /takes 0 damage, 20\/20 left\./ : /takes damage \(Healthy\)\./);
+      assert.match(markup, you.role === "dm" ? /The DM applied 0 damage to [^<]+, 20\/20 left\./ : /The DM applied damage to [^<]+ \(Healthy\)\./);
     }
   });
 

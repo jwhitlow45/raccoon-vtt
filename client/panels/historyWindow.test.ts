@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { compareLogIds } from "#shared/keys.ts";
-import { mergeLog } from "#shared/logText.ts";
+import { describeEvent, mergeLog, type LogNames } from "#shared/logText.ts";
 import type { LogEntry } from "#shared/model.ts";
+import { character, member, room, token } from "#shared/testutil.ts";
 import { ApiError } from "../lib/api.ts";
 import { HISTORY_ROWS, historyKey, HistoryWindow, type HistoryPage, type HistoryState, type PageAsk } from "./historyWindow.ts";
 
@@ -629,4 +630,46 @@ test("random pause, resume, paging, cancellation and late responses preserve pro
     assert.equal(win.state, before, `seed ${seed}: disposal rejects late responses`);
   }
   assert.ok(Object.values(met).every((n) => n > 0), JSON.stringify(met));
+});
+
+describe("a loaded page's HP lines name their source only while it is in the reader's view (docs/design/design-v1-damage-source.md S3, D-261222-262)", () => {
+  // A page is never re-sent when sight changes, so the words come from the device's names each time a row is drawn.
+  const state = room({
+    members: { dm1: member("dm1", "dm"), p1: { ...member("p1"), name: "Morgan" }, p2: { ...member("p2"), name: "Bree" } },
+    characters: { morgan: character("morgan", { name: "Morgan", ownerIds: ["p1"] }), thorn: character("thorn", { name: "Thorn", ownerIds: ["p1"] }) },
+    tokens: { sk2: token("sk2", { name: "Skeleton 2" }), thornTok: token("thornTok", { name: "Thorn", kind: "pc", actor: { ref: "thorn" } }) },
+  });
+  const hp = (id: string, creatures: ({ tokenId: string } | { characterId: string })[]): LogEntry => ({
+    id,
+    at: "2026-10-30T19:00:00.000Z",
+    kind: "event",
+    data: { type: "hp", change: "damage", characterId: "morgan", amount: 9, left: { cur: 15, max: 24, temp: 0 }, source: { by: "dm1", dm: true, rolled: true, creatures } },
+  });
+  const archive = [hp("1:0", [{ tokenId: "sk2" }]), hp("2:0", [{ characterId: "thorn" }]), line("3:0"), line("4:0")];
+
+  async function loaded(): Promise<readonly LogEntry[]> {
+    const answers: { resolve(page: HistoryPage): void; ask: PageAsk }[] = [];
+    const win = new HistoryWindow({ key: "k", fetch: (ask) => new Promise((resolve) => answers.push({ resolve, ask })) });
+    win.sync("k", archive.slice(-1), 1);
+    win.older();
+    answers[0]!.resolve(serve(archive, answers[0]!.ask, 10));
+    await flush();
+    return win.state.rows;
+  }
+  const words = (rows: readonly LogEntry[], names: LogNames) => rows.flatMap((r) => (r.kind === "event" && r.data?.type === "hp" ? [describeEvent(r.data, names)] : []));
+  const player = (tokens: LogNames["tokens"], characters: LogNames["characters"] = state.characters, memberId = "p1"): LogNames => ({ ...state, tokens, characters, viewer: { memberId, role: "player" } });
+
+  test("drawn while in view, then dropped once the view no longer holds it, without a refetch", async () => {
+    const rows = await loaded();
+    assert.deepEqual(words(rows, player(state.tokens)), ["Morgan takes 9 damage from a roll for Skeleton 2, 15/24 left.", "Morgan takes 9 damage from a roll for Thorn, 15/24 left."]);
+    // Skeleton 2 hidden or deleted, and the names the device kept never bring it back.
+    assert.deepEqual(words(rows, { ...player({ thornTok: state.tokens.thornTok! }), known: new Map([["sk2", "Skeleton 2"]]) })[0], "The DM applied 9 damage to Morgan, 15/24 left.");
+    // Blackout: the view holds no token. Thorn is still Morgan's own.
+    assert.deepEqual(words(rows, player({})), ["The DM applied 9 damage to Morgan, 15/24 left.", "Morgan takes 9 damage from a roll for Thorn, 15/24 left."]);
+    // Ownership lost, and its last token gone from the view.
+    const lost = { ...state.characters, thorn: { ...state.characters.thorn!, ownerIds: [] } };
+    assert.deepEqual(words(rows, player({ sk2: state.tokens.sk2! }, lost))[1], "The DM applied 9 damage to Morgan, 15/24 left.");
+    // "View as a player": the preview's names say the previewed player, who neither owns Thorn nor sees a token of it.
+    assert.deepEqual(words(rows, player({ sk2: state.tokens.sk2! }, state.characters, "p2"))[1], "The DM applied 9 damage to Morgan, 15/24 left.");
+  });
 });
