@@ -239,8 +239,9 @@ export function Entry(props: { entry: PartyEntry; onFrame(): void; onPlace?(e: M
         alignItems: "center",
         gap: theme.space(2),
         width: "100%",
-        minHeight: theme.touch,
-        padding: `${theme.space(1)}px ${theme.space(2)}px`,
+        // Off this scene the box around it has the padding above and below, and there is nothing to tap.
+        minHeight: here ? theme.touch : undefined,
+        padding: `${here ? theme.space(1) : 0}px ${theme.space(2)}px`,
         borderRadius: theme.radius.sm,
         border: "none",
         background: theme.color.surfaceRaised,
@@ -313,10 +314,10 @@ export function Entry(props: { entry: PartyEntry; onFrame(): void; onPlace?(e: M
   );
   if (here) return row;
   return (
-    <div style={{ borderRadius: theme.radius.sm, background: theme.color.surfaceRaised }}>
+    <div style={{ padding: `${theme.space(1)}px 0`, borderRadius: theme.radius.sm, background: theme.color.surfaceRaised }}>
       {row}
       {/* In line with the name above, and the button goes under the words where they do not fit side by side. */}
-      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: `0 ${theme.space(2)}px`, padding: `0 ${theme.space(2)}px ${theme.space(1)}px ${theme.space(4) + PORTRAIT}px` }}>
+      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: `0 ${theme.space(2)}px`, padding: `${theme.space(1)}px ${theme.space(2)}px 0 ${theme.space(4) + PORTRAIT}px` }}>
         {/* Words to read and no part of the button that is off, so they keep the contrast of other small words. */}
         <span style={{ fontSize: theme.font.small, color: theme.color.textMuted }}>Not on this scene</span>
         {props.onPlace ? (
