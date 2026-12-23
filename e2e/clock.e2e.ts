@@ -30,7 +30,8 @@ import { playControl, undoSetup } from "./helpers/undoScope.ts";
  *   the next start, and one Undo takes the rest back.
  * - ck-3b: the party's Long Rest leaves out a character the DM keeps out of
  *   the party, who gets no HP and no line in Pat's Log, and says so. With no
- *   one in the party it is off and says why, an open card included.
+ *   one in the party it is off and says why, and an open card closes and
+ *   stays closed once someone can rest again.
  * - ck-5: Pat's Time panel, open when sharing stops, says so until closed.
  * - ck-6: the top bar chip on a computer opens the Time panel and never
  *   overflows Pat's row.
@@ -470,6 +471,10 @@ describe("the room clock's Time panel", () => {
 
     for (const characterId of [run.thorn, run.bree]) await ops.send({ t: "character.update", characterId, patch: { ownerIds: [run.patId] } } as never);
     for (const characterId of [fern, moss, vexmora]) await ops.send({ t: "character.delete", characterId });
+    await waitFor("the party's Long Rest on again", async () => ((await open.isEnabled()) ? true : null));
+    assert.equal(await finish.count(), 0, "a card that closed by itself stays closed");
+    await open.click();
+    assert.ok(await panel.getByRole("checkbox", { name: "Move the clock on 8 hours", exact: true }).isChecked(), "a card opened anew moves the clock on");
     await panel.getByRole("button", { name: "Cancel", exact: true }).click();
   });
 
