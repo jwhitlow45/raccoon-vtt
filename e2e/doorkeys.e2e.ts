@@ -1,0 +1,214 @@
+import assert from "node:assert/strict";
+import { uuidv7 } from "#shared/ids.ts";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { after, before, describe, test } from "node:test";
+import { chromium, type Browser, type BrowserContext, type Page } from "playwright-core";
+import { ConsoleWatch, OpSocket, openSideTab, pagePoint, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
+
+/**
+ * Doors by keys, and Escape while something is placed (fresh-eyes batch 3):
+ *
+ * - A door's pop-up is a map pane: Escape and Back close it.
+ * - An outliner door row opens the pop-up with focus in it. Enter on Open
+ *   keeps the same button, now Close, the token that was selected is who
+ *   opens the door, and closing gives focus back to the row.
+ * - A door that goes on another device gives its focus back too.
+ * - Escape stops placing, after a sheet that is not over the whole screen.
+ *
+ * It runs with `pnpm test:e2e` on E2E_PORT plus 83. The other environment
+ * variables are the smoke run's (smoke.e2e.ts).
+ */
+
+const PORT = Number(process.env.E2E_PORT ?? 3100) + 83;
+const DATABASE_URL = process.env.DATABASE_URL ?? "postgres://raccoon:raccoon@localhost:5434/raccoon";
+
+const work = mkdtempSync(path.join(tmpdir(), "raccoon-e2e-doorkeys-"));
+const assetDir = path.join(work, "assets");
+
+let server: Server;
+let browser: Browser;
+let dmContext: BrowserContext;
+let dm: Page;
+let ops: OpSocket;
+const dmSocket = new SocketWatch("dm");
+const dmConsole = new ConsoleWatch("dm");
+
+const run = {
+  roomId: "",
+  roomName: `E2E door keys ${new Date().toISOString().slice(0, 19)}`,
+  sceneId: "",
+  bounds: { w: 30, h: 20 },
+  thorn: uuidv7(),
+};
+
+/** The door on the line between squares (5, 5) and (6, 5), beside Thorn. */
+const DOOR = "6,5,w";
+
+/** The page-side shapes the steps read, as e2e code has no DOM types. */
+type Doc = { activeElement: { textContent: string | null; getAttribute(n: string): string | null } | null; body: unknown };
+
+/** What has focus, by its title or its words, or "body" when nothing has it. */
+async function focused(page: Page): Promise<string> {
+  return page.evaluate(() => {
+    const d = (globalThis as unknown as { document: Doc }).document;
+    const a = d.activeElement;
+    if (!a || a === d.body) return "body";
+    return a.getAttribute("title") ?? a.getAttribute("aria-label") ?? a.textContent ?? "";
+  });
+}
+
+/** Waits for what has focus to read `want`, since a close hands focus on a commit later. */
+async function focusIs(page: Page, want: string, what: string): Promise<void> {
+  let last = "";
+  await waitFor(what, async () => {
+    last = await focused(page);
+    return last === want ? true : null;
+  }, 5_000).catch(() => assert.fail(`${what}: focus is on ${last}`));
+}
+
+function doorState(): string | undefined {
+  for (const chunk of Object.values(dmSocket.state?.buildChunks ?? {})) {
+    const f = chunk?.sceneId === run.sceneId ? chunk.edges[DOOR] : undefined;
+    if (f?.kind === "door") return f.state;
+  }
+  return undefined;
+}
+
+const closedPill = () => dm.getByRole("group", { name: "Closed door" });
+const doorRow = () => dm.getByRole("tabpanel", { name: "Outliner" }).getByRole("button", { name: /^Door/ }).first();
+
+async function clickDoor(): Promise<void> {
+  const p = await pagePoint(dm, run.bounds, { x: 6, y: 5.5 });
+  await dm.mouse.click(p.x, p.y);
+}
+
+/** Opens the door's pop-up from its outliner row, by keys. */
+async function openFromRow(): Promise<void> {
+  await openSideTab(dm, "Outliner");
+  await doorRow().focus();
+  await dm.keyboard.press("Enter");
+}
+
+describe("raccoon-vtt: doors by keys, and Escape while placing", { timeout: 600_000 }, () => {
+  before(async () => {
+    server = await startServer({ port: PORT, assetDir, databaseUrl: DATABASE_URL });
+    browser = await chromium.launch({ channel: "chrome", headless: process.env.E2E_HEADED !== "1" });
+    dmContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    dm = await dmContext.newPage();
+    dmConsole.attach(dm);
+    await dmSocket.attach(dmContext, dm);
+  });
+
+  after(async () => {
+    if (process.env.E2E_DEBUG === "1") {
+      console.error(`[${dmConsole.label}] errors`, dmConsole.errors, "warnings", dmConsole.warnings);
+      console.error(server?.output().split("\n").slice(-40).join("\n"));
+    }
+    ops?.close();
+    if (run.roomId && dmContext) {
+      try {
+        const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
+        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
+      } catch (err) {
+        console.error(`Deleting room ${run.roomId} failed`, err);
+      }
+    }
+    await browser?.close();
+    await server?.stop();
+    rmSync(work, { recursive: true, force: true });
+  });
+
+  test("fe3d-1. a DM's room with Thorn beside a closed door", async () => {
+    await dm.goto(`${server.origin}/`);
+    await dm.getByLabel("Room name").fill(run.roomName);
+    await dm.getByLabel("Your name").fill("Dana the DM");
+    await dm.getByRole("button", { name: "Create room" }).click();
+    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
+    const link = (await dm.locator("code").first().textContent()) ?? "";
+    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
+    assert.ok(match, `DM link looks wrong: ${link}`);
+    run.roomId = match[1]!.replace("-", "");
+    await dm.getByLabel("I saved my DM link").check();
+    await dm.getByRole("button", { name: "Continue to the room" }).click();
+    await waitFor("the DM's snapshot", () => dmSocket.state);
+    run.sceneId = dmSocket.state!.meta.playerSceneId!;
+    run.bounds = dmSocket.state!.scenes[run.sceneId]!.bounds;
+
+    const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
+    const actor = { hp: { cur: 20, max: 20, temp: 0 }, life: "alive", ac: 15, speeds: { walk: 30 }, initBonus: 1, passivePerception: 11, senses: "", effects: [], deathSaves: { ok: 0, fail: 0 }, notes: "", dmNotes: "" };
+    await ops.send({ t: "token.create", token: { id: run.thorn, sceneId: run.sceneId, size: "medium", visibility: "all", kind: "npc", name: "Thorn", x: 5, y: 5, disposition: "ally", actor: { inline: actor } } });
+    await ops.send({ t: "build.edge", sceneId: run.sceneId, edges: [{ key: DOOR, feature: { kind: "door", state: "closed", secret: false, discovered: false } }] });
+    await waitFor("the door and Thorn", () => (doorState() === "closed" && dmSocket.state?.tokens[run.thorn] ? true : null));
+    await dm.locator(".konvajs-content").first().waitFor();
+  });
+
+  test("fe3d-2. a door's pop-up closes on Escape and on Back, and the room stays", async () => {
+    await clickDoor();
+    await closedPill().waitFor();
+    await dm.keyboard.press("Escape");
+    await closedPill().waitFor({ state: "hidden" });
+    await clickDoor();
+    await closedPill().waitFor();
+    const url = dm.url();
+    await dm.goBack();
+    await closedPill().waitFor({ state: "hidden" });
+    assert.equal(dm.url(), url);
+  });
+
+  test("fe3d-3. a door's outliner row opens its pop-up with focus, Enter opens the door as the selected token, and Escape gives focus back", async () => {
+    await tapCell(dm, run.bounds, { x: 5, y: 5 });
+    await dm.getByRole("dialog", { name: "Thorn actions" }).waitFor();
+    await openFromRow();
+    await closedPill().waitFor();
+    await focusIs(dm, "Open", "focus as the pop-up opens");
+    await dm.keyboard.press("Enter");
+    await waitFor("the door open", () => (doorState() === "open" ? true : null));
+    await focusIs(dm, "Close", "focus after Open");
+    assert.ok(
+      dmSocket.sent.some((f) => f.includes('"door.set"') && f.includes(`"by":"${run.thorn}"`)),
+      "Thorn opens it",
+    );
+    await dm.keyboard.press("Escape");
+    await dm.getByRole("group", { name: "Open door" }).waitFor({ state: "hidden" });
+    await focusIs(dm, "Show Door on the map", "focus after the pop-up closes");
+  });
+
+  test("fe3d-4. a door that goes on another device gives the pop-up's focus back to the page", async () => {
+    await openFromRow();
+    await focusIs(dm, "Close", "focus as the pop-up opens");
+    await ops.send({ t: "build.edge", sceneId: run.sceneId, edges: [{ key: DOOR, feature: null }] });
+    await dm.getByRole("group", { name: "Open door" }).waitFor({ state: "hidden" });
+    // Its row went with it, so focus goes home to the map.
+    await focusIs(dm, "Map", "focus after the door goes");
+  });
+
+  // These two need the placement marker on the map (features/placing/host.ts).
+  test("fe3d-5. Escape stops placing: the marker goes and the tool is Select", async () => {
+    await dm.locator("[data-focus-page]").focus();
+    await dm.keyboard.press("t");
+    await dm.locator("[data-place-marker]").waitFor();
+    await dm.keyboard.press("Escape");
+    await dm.locator("[data-place-marker]").waitFor({ state: "hidden" });
+    await dm.getByText("Stopped placing.").first().waitFor({ state: "attached" });
+    await dm.getByRole("button", { name: "Cancel", exact: true }).waitFor({ state: "hidden" });
+  });
+
+  test("fe3d-6. with a panel's sheet open over the map, the first Escape closes the sheet and the next stops placing", async () => {
+    await dm.setViewportSize({ width: 390, height: 844 });
+    await dm.locator("[data-focus-page]").focus();
+    await dm.keyboard.press("t");
+    await dm.locator("[data-place-marker]").waitFor();
+    await dm.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Panels/ }).click();
+    await dm.getByRole("region", { name: "Panels" }).getByRole("button", { name: "Log", exact: true }).click();
+    const sheet = dm.getByRole("region", { name: "Log" }).first();
+    await sheet.waitFor();
+    await dm.keyboard.press("Escape");
+    await sheet.waitFor({ state: "hidden" });
+    await dm.locator("[data-place-marker]").waitFor();
+    await dm.keyboard.press("Escape");
+    await dm.locator("[data-place-marker]").waitFor({ state: "hidden" });
+  });
+});
