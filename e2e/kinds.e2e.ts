@@ -356,14 +356,18 @@ describe("the controls by kind, on the kit page", { timeout: 240_000 }, () => {
     assert.deepEqual(wrong, []);
   });
 
-  test("3. the solid look moves from Save to the step after it, and neither button moves or changes size", async () => {
-    for (const width of [1280, 320]) {
+  test("3. the solid look moves from Save to the step after it, Save turns to Saved and Place gets its eye, and neither button moves or changes size", async () => {
+    for (const [width, inRow] of [[1280, 560], [1280, 340], [320, 340]] as const) {
       await open(width);
-      const row = page.locator('[data-rows="over"][data-width="340"] [data-row="Two steps"]');
-      const save = row.getByRole("button", { name: "Save" });
+      const row = page.locator(`[data-rows="over"][data-width="${inRow}"] [data-row="Two steps"]`);
+      const save = row.getByRole("button", { name: /^Saved?$/ });
       const place = row.getByRole("button", { name: "Place on the map" });
+      const signs = () => place.locator("svg").evaluateAll((els) => els.filter((el) => (globalThis as unknown as Dom).getComputedStyle(el as unknown as El).visibility !== "hidden").length);
       const before = [await box(save), await box(place)];
+      assert.equal(await signs(), 0);
       await save.click();
+      assert.equal(await save.textContent().then((t) => t?.startsWith("Saved")), true);
+      assert.equal(await signs(), 1);
       assert.equal(await save.isDisabled(), true);
       assert.deepEqual([await box(save), await box(place)], before);
     }

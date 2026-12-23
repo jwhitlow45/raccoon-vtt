@@ -226,16 +226,23 @@ function LiveCards() {
   );
 }
 
-/** Two steps side by side: saving moves the solid look to the next one. */
+const SAVES = [{ words: "Save" }, { words: "Saved" }] as const;
+const PLACES = [{ words: "Place on the map" }, { words: "Place on the map", players: "show" }] as const;
+
+/**
+ * Two steps side by side: saving moves the solid look to the next one and
+ * changes its own words. The eye on Place comes and goes too, as where a
+ * switch over the row says whether players see what is placed.
+ */
 function LiveSteps() {
   const [saved, setSaved] = useState(false);
   return (
     <ActionRow
       main={[
-        <Main key="save" solid={!saved} disabled={saved} onClick={() => setSaved(true)}>
-          Save
+        <Main key="save" solid={!saved} faces={SAVES} disabled={saved} onClick={() => setSaved(true)}>
+          {saved ? "Saved" : "Save"}
         </Main>,
-        <Main key="place" solid={saved} players="show" onClick={() => setSaved(false)}>
+        <Main key="place" solid={saved} faces={PLACES} players={saved ? "show" : undefined} onClick={() => setSaved(false)}>
           Place on the map
         </Main>,
       ]}

@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
-import { busyFaces, Press, Sign, type Busy, type OwnProps } from "./Press.tsx";
+import { busyFaces, Press, Sign, type Busy, type Face, type OwnProps } from "./Press.tsx";
 import { playersSign, SIGNS, type OwnIcon, type Players } from "./signs.ts";
 
 /** What stands before the words: what the control is about, or the eye where it shows something to players. */
-type Lead = { icon?: OwnIcon; players?: undefined } | { icon?: undefined; players: Players };
+type Lead = { icon?: OwnIcon; players?: undefined } | { icon?: undefined; players?: Players };
 
 function leadIcon(lead: { icon?: OwnIcon; players?: Players }) {
   return lead.players ? playersSign(lead.players) : lead.icon;
@@ -12,6 +12,20 @@ function leadIcon(lead: { icon?: OwnIcon; players?: Players }) {
 function leadSign(lead: { icon?: OwnIcon; players?: Players }): ReactNode {
   const name = leadIcon(lead);
   return name ? <Sign name={name} /> : undefined;
+}
+
+/**
+ * What a control whose words, icon or eye change with the state shows over
+ * time, such as Save and then Saved. List every face, the one it shows now
+ * too, so the list is one constant: it is as wide as the widest of them from
+ * the start, and a change moves nothing beside it.
+ */
+type Faces = { faces?: readonly (Lead & { words: string })[] };
+
+/** What it shows now over all else it can show: its other faces and its busy one. */
+function allFaces(lead: { icon?: OwnIcon; players?: Players }, words: string, busy: { busy?: boolean; busyWords?: string }, faces: Faces["faces"] = []): { face: Face; others: (Face | null)[] } {
+  const now = busyFaces({ before: leadSign(lead), words }, busy as Busy);
+  return { face: now.face, others: [...now.others, ...faces.map((f) => ({ before: leadSign(f), words: f.words }))] };
 }
 
 /**
@@ -24,10 +38,9 @@ function leadSign(lead: { icon?: OwnIcon; players?: Players }): ReactNode {
  * look moves with the state while both keep their place, their width and
  * the focus.
  */
-export function Main(props: OwnProps & Lead & Busy & { children: string; solid?: boolean; submit?: boolean; href?: string }) {
-  const { icon, players, busy, busyWords, children, solid = true, ...rest } = props;
-  const faces = busyFaces({ before: leadSign({ icon, players }), words: children }, { busy, busyWords } as Busy);
-  return <Press {...rest} kind={solid ? "main" : "act"} {...faces} busy={busy} />;
+export function Main(props: OwnProps & Lead & Busy & Faces & { children: string; solid?: boolean; submit?: boolean; href?: string }) {
+  const { icon, players, busy, busyWords, faces, children, solid = true, ...rest } = props;
+  return <Press {...rest} kind={solid ? "main" : "act"} {...allFaces({ icon, players }, children, { busy, busyWords }, faces)} busy={busy} />;
 }
 
 /**
@@ -39,12 +52,11 @@ export function Main(props: OwnProps & Lead & Busy & { children: string; solid?:
  * `boxed` in a bar among other boxes, `bare` in a list, a row or a header,
  * where a box would crowd.
  */
-export function Act(props: OwnProps & Lead & Busy & { children: string; menu?: boolean; alone?: "boxed" | "bare"; submit?: boolean; href?: string }) {
-  const { icon, players, busy, busyWords, children, menu, alone, ...rest } = props;
+export function Act(props: OwnProps & Lead & Busy & Faces & { children: string; menu?: boolean; alone?: "boxed" | "bare"; submit?: boolean; href?: string }) {
+  const { icon, players, busy, busyWords, faces, children, menu, alone, ...rest } = props;
   const lone = alone ? leadIcon({ icon, players }) : undefined;
   if (lone) return <Press {...rest} kind={alone === "boxed" ? "act" : "actIcon"} face={{}} alone={{ icon: lone, name: children }} busy={busy} />;
-  const faces = busyFaces({ before: leadSign({ icon, players }), words: children }, { busy, busyWords } as Busy);
-  return <Press {...rest} kind={menu ? "actLine" : "act"} {...faces} busy={busy} start={menu} />;
+  return <Press {...rest} kind={menu ? "actLine" : "act"} {...allFaces({ icon, players }, children, { busy, busyWords }, faces)} busy={busy} start={menu} />;
 }
 
 /**

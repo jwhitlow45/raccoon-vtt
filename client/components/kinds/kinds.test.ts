@@ -51,6 +51,17 @@ describe("a control that can be busy", () => {
     assert.ok(!tagOf(busy).includes("data-taps"), "a mouse changes nothing on it");
   });
 
+  test("keeps the room of every face it is given, and of its busy one, and says only what stands", () => {
+    const faces = [{ words: "Save" }, { words: "Saved" }, { words: "Place on the map", players: "show" }] as const;
+    for (const kind of [Main, Act]) {
+      const markup = html(h(kind, { faces, busy: false, busyWords: "Saving\u2026", children: "Save" }));
+      for (const words of ["Save", "Saved", "Place on the map", "Saving\u2026"]) assert.ok(markup.includes(`>${words}<`), words);
+      const eyes = (m: string) => m.match(/<svg/g)?.length ?? 0;
+      assert.equal(eyes(markup) - eyes(html(h(kind, { busy: false, busyWords: "Saving\u2026", children: "Save" }))), 1, "the eye's room too");
+      assert.equal(heard(markup), "Save");
+    }
+  });
+
   test("says as a link that it is off while busy, and is still one the keyboard reaches", () => {
     const link = (busy: boolean) => tagOf(html(h(Act, { href: "/export", busy, busyWords: "Packing\u2026", children: "Download" })));
     for (const busy of [false, true]) assert.ok(link(busy).startsWith("<a ") && link(busy).includes('href="/export"'));
