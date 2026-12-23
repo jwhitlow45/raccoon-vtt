@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ComponentProps, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type MouseEvent, type ReactNode } from "react";
 import type { ActorTarget, HpChange } from "#shared/protocol.ts";
 import { Button } from "../../components/Button.tsx";
 import { isComposing } from "../../lib/composing.ts";
@@ -20,6 +20,11 @@ const MAX_HP_FIELD = 'input[aria-label="Max HP"]';
 /** Counts the choices opened on this page, so each is spoken once: a count of the section's own would start again as its panel mounts anew. */
 let opened = 0;
 
+/** What is asked, and of whom. */
+type Question = RaiseAsked & { target: ActorTarget };
+
+const idOf = (target: ActorTarget): string => ("tokenId" in target ? target.tokenId : target.characterId);
+
 type MaxHpField = {
   field: Pick<ComponentProps<typeof NumberField>, "ref" | "onCommit" | "onPending" | "onTyping">;
   row: ReactNode;
@@ -36,57 +41,91 @@ type MaxHpField = {
  *
  * The row stands only while the field still holds the number it asks about,
  * so a newer number, half typed or whole, never meets an answer meant for
- * the old one. It goes with no op when the creature's maximum or life
- * changes elsewhere, and is read from the store once more as an answer is
+ * the old one. An answer is read against the store once more as it is
  * pressed, since a late Fill would bring back a creature that went down.
+ *
+ * Only Cancel and Escape drop the number. A click on the map opens the row
+ * and takes the panel away in one press, so a question that goes with no
+ * answer sends the maximum alone and leaves HP as it is, as does one about
+ * a creature that goes down or gives way to another. A maximum someone else
+ * set meanwhile is newer than the one asked about, and stays.
  */
 export function useMaxHpChoice(target: ActorTarget, actor: HpView | undefined): MaxHpField {
   const actions = useRoomActions();
   const store = useRoomStore();
   const announcer = useScoped(announcerSlot);
   const field = useRef<NumberFieldHandle>(null);
-  const [asked, setAsked] = useState<RaiseAsked | null>(null);
+  const [asked, setAsked] = useState<Question | null>(null);
   const [pending, setPending] = useState<number | null | undefined>(undefined);
   const [typing, setTyping] = useState(false);
-  const raise = asked && pending === asked.to ? stillAsks(asked, actor) : null;
+  const raise = asked && idOf(asked.target) === idOf(target) && pending === asked.to ? stillAsks(asked, actor) : null;
   const shown = useRef<{ n: number; words: string } | null>(null);
   shown.current = asked && raise ? { n: asked.n, words: raiseWords(raise) } : null;
 
-  const send = (change: HpChange) => actions.dispatch({ t: "actor.hp", target, change });
+  const send = (to: ActorTarget, change: HpChange) => actions.dispatch({ t: "actor.hp", target: to, change });
+  /** The question whose number nothing else accounts for yet. A ref, since a press that asks may take the section away before it is drawn. */
+  const open = useRef<Question | null>(null);
+  const leaveUnanswered = () => {
+    const left = open.current;
+    open.current = null;
+    const view = store.getState().view;
+    if (left && view && actorOf(view, left.target)?.hp?.max === left.from) send(left.target, { kind: "set", max: left.to });
+  };
   const close = () => {
+    open.current = null;
     // A number typed since is the person's own and stays.
     if (asked && pending === asked.to) field.current?.reset();
     setAsked(null);
   };
   const answer = (how: "fill" | "keep") => {
     const view = store.getState().view;
-    if (asked && view && stillAsks(asked, actorOf(view, target))) send(raiseChange(how, asked.to));
+    if (asked && view && stillAsks(asked, actorOf(view, asked.target))) send(asked.target, raiseChange(how, asked.to));
+    else leaveUnanswered();
     close();
   };
   // Closed by a change elsewhere or by a keystroke in the field, both seen only as they are drawn. The field shows its stored number by the time focus comes to it.
   useLayoutEffect(() => {
-    if (asked && !raise) close();
+    if (!asked || raise) return;
+    // Escape in the field and a newer number both changed what it holds, and neither leaves this one to send.
+    if (pending === asked.to) leaveUnanswered();
+    close();
   });
+  const gone = useRef(leaveUnanswered);
+  gone.current = leaveUnanswered;
+  useEffect(
+    () => () => {
+      gone.current();
+      // The voice may not have spoken yet, and has nothing to ask any more.
+      shown.current = null;
+    },
+    [],
+  );
 
   const onCommit = (max: number | null, by: "key" | "blur" | "gone") => {
     if (max === null) return;
     const next = maxRaise(actor, max);
     // A field taken off the page has nowhere to ask, and the number typed in it is not to be lost.
     if (!next || by === "gone") {
-      send({ kind: "set", max });
+      send(target, { kind: "set", max });
       return;
     }
     const n = ++opened;
-    setAsked({ n, from: next.from, to: max, by });
+    open.current = { n, from: next.from, to: max, by, target };
+    setAsked(open.current);
     // Focus stays where the tap put it, so a screen reader hears of the row from the room's voice. A keyboard's focus goes to the words themselves.
     if (by === "blur") {
-      const who = "tokenId" in target ? target.tokenId : target.characterId;
-      announcer.say([{ key: `maxhp:${who}:${n}`, text: raiseWords(next), channel: "room", kind: "notice", read: () => (shown.current?.n === n ? shown.current.words : null) }]);
+      announcer.say([{ key: `maxhp:${idOf(target)}:${n}`, text: raiseWords(next), channel: "room", kind: "notice", read: () => (shown.current?.n === n ? shown.current.words : null) }]);
     }
   };
 
+  const onTyping = (now: boolean) => {
+    // What is typed over the number asked about is the field's own to send.
+    if (now) open.current = null;
+    setTyping(now);
+  };
+
   return {
-    field: { ref: field, onCommit, onPending: setPending, onTyping: setTyping },
+    field: { ref: field, onCommit, onPending: setPending, onTyping },
     row: asked && raise ? <MaxHpChoice key={asked.n} raise={raise} focus={asked.by === "key"} onAnswer={answer} onCancel={close} /> : null,
     typing,
   };

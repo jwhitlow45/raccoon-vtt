@@ -9,7 +9,9 @@ import { ogre } from "./maxHpTestutil.ts";
 /*
  * The Max HP field and its choice under any order of what a person and
  * everyone else may do. Two things may never happen: HP changing without
- * the person's choice, and a number they typed being lost.
+ * the person's choice, and a number they typed being lost. Only Cancel,
+ * Escape and a newer maximum from someone else end a question with nothing
+ * sent.
  */
 
 const typing = fc.record({ do: fc.constant("type" as const), text: fc.constantFrom("3", "5", "12", "24", "30") });
@@ -17,7 +19,7 @@ const leaving = fc.record({ do: fc.constant("leave" as const), by: fc.constantFr
 const step = fc.oneof(
   { weight: 2, arbitrary: typing },
   { weight: 1, arbitrary: leaving },
-  { weight: 2, arbitrary: fc.record({ do: fc.constant("answer" as const), name: fc.constantFrom("Fill" as const, "Keep" as const, "Cancel" as const), by: fc.constantFrom("click", "tap without focus", "Enter") }) },
+  { weight: 4, arbitrary: fc.record({ do: fc.constant("answer" as const), name: fc.constantFrom("Fill" as const, "Keep" as const, "Cancel" as const), by: fc.constantFrom("click", "tap without focus", "Enter") }) },
   { weight: 1, arbitrary: fc.record({ do: fc.constant("Escape" as const), on: fc.constantFrom("field", "row") }) },
   { weight: 1, arbitrary: fc.record({ do: fc.constant("focus" as const) }) },
   { weight: 1, arbitrary: fc.record({ do: fc.constant("deliver" as const) }) },
@@ -27,20 +29,26 @@ const step = fc.oneof(
   { weight: 1, arbitrary: fc.record({ do: fc.constant("away and back" as const) }) },
 );
 /** A number typed is mostly entered next, so the runs meet the row often. */
-const steps = fc.array(fc.oneof({ weight: 1, arbitrary: fc.tuple(typing, leaving) }, { weight: 2, arbitrary: fc.tuple(step) }), { maxLength: 14 }).map((parts) => parts.flat());
+const steps = fc.array(fc.oneof({ weight: 2, arbitrary: fc.tuple(typing, leaving) }, { weight: 4, arbitrary: fc.tuple(step) }), { maxLength: 14 }).map((parts) => parts.flat());
 
 test("no order of typing, answering, leaving and changes from elsewhere changes HP unasked or loses a typed number", async () => {
-  const seen = { rows: 0, fills: 0, keeps: 0, sentAlone: 0, closedElsewhere: 0 };
+  const seen = { rows: 0, fills: 0, keeps: 0, sentAlone: 0, unanswered: 0, closedByNewer: 0 };
   const run = fc.asyncProperty(fc.constantFrom([10, 10], [7, 10], [0, 0]), steps, async ([cur, max], order) => {
     const m = await ogre({ cur: cur!, max: max! });
     /** What the person typed and has not entered, or null. */
     let typed: string | null = null;
+    /** A maximum sent from here is still on its way, and stands over whatever someone else sets until it arrives. */
+    let onItsWay = false;
     const why = () => `${JSON.stringify(order)} at ${JSON.stringify(m.now())}, sent ${JSON.stringify(m.sent)}`;
     try {
       for (const s of order) {
         const before = { sent: m.sent.length, now: m.now(), row: m.row()?.getAttribute("aria-label") ?? null };
         let may = 0;
         let fill = false;
+        /** The number a row asks about, which one of three things ends: an answer, dropping it, or sending it alone. */
+        const askedOf = before.row === null ? null : Number(before.row.slice("Max HP ".length));
+        /** Someone else's change of the maximum, or null. */
+        let theirMax: number | null = null;
         switch (s.do) {
           case "type":
             m.field().focus();
@@ -60,8 +68,8 @@ test("no order of typing, answering, leaving and changes from elsewhere changes 
             if (page.activeElement !== m.field()) break;
             // A number entered is sent, or asked about, and never both.
             may = typed === null ? 0 : 1;
-            if (s.by === "tap") await pointer(m.elsewhere);
-            else await press(s.by);
+            if (s.by === "Enter" || s.by === "Tab") await press(s.by);
+            else await pointer(m.elsewhere);
             if (typed !== null && m.row() !== null && m.sent.length > before.sent) assert.fail(`sent and asked: ${why()}`);
             if (typed !== null && m.row() === null && Number(typed) !== before.now.max) {
               assert.deepEqual(m.sent.at(-1), { kind: "set", max: Number(typed) }, `the number typed was lost: ${why()}`);
@@ -99,6 +107,7 @@ test("no order of typing, answering, leaving and changes from elsewhere changes 
             await m.deliver();
             break;
           case "remote max":
+            theirMax = s.max;
             await m.remoteHp({ kind: "set", max: s.max });
             break;
           case "remote cur":
@@ -108,8 +117,12 @@ test("no order of typing, answering, leaving and changes from elsewhere changes 
             await m.remoteLife(s.life);
             break;
           case "away and back":
-            may = typed === null ? 0 : 1;
+            may = typed === null && askedOf === null ? 0 : 1;
             await m.takeAway();
+            if (askedOf !== null) {
+              assert.deepEqual(m.sent.slice(before.sent), [{ kind: "set", max: askedOf }], `the number asked about was lost: ${why()}`);
+              seen.unanswered++;
+            }
             if (typed !== null && Number(typed) !== before.now.max) assert.deepEqual(m.sent.at(-1), { kind: "set", max: Number(typed) }, `the number typed was lost: ${why()}`);
             typed = null;
             await m.bringBack();
@@ -117,16 +130,25 @@ test("no order of typing, answering, leaving and changes from elsewhere changes 
         }
         const now = m.now();
         const sent = m.sent.slice(before.sent);
+        if (s.do.startsWith("remote") && askedOf !== null && m.row() === null) {
+          const newer: boolean = theirMax !== null && theirMax !== before.now.max && !onItsWay;
+          may = newer ? 0 : 1;
+          assert.deepEqual(sent, newer ? [] : [{ kind: "set", max: askedOf }], `a question closed from elsewhere: ${why()}`);
+          if (newer) seen.closedByNewer++;
+          else seen.unanswered++;
+          assert.ok(newer || now.life !== "alive" || now.cur === 0, why());
+        }
         assert.ok(sent.length <= may, `${s.do} sent ${JSON.stringify(sent)}: ${why()}`);
         for (const change of sent) {
           assert.ok(change.kind === "set");
           assert.equal(change.cur, fill ? change.max : undefined, `current HP is sent by Fill alone: ${why()}`);
         }
         // Lowering a maximum lowers HP to it, as ever. Nothing but Fill raises HP, and nothing brings a creature back.
-        if (sent.length > 0) {
+        if (sent.length > 0 && !s.do.startsWith("remote")) {
           assert.equal(now.cur, fill ? now.max : Math.min(before.now.cur, now.max), why());
           assert.equal(now.life, before.now.life, why());
         }
+        onItsWay = s.do === "deliver" ? false : onItsWay || sent.length > 0;
         const row = m.row();
         if (row) {
           seen.rows++;
@@ -137,7 +159,6 @@ test("no order of typing, answering, leaving and changes from elsewhere changes 
           if (now.max > 0) assert.equal(m.button("Keep")!.textContent, `Keep: ${now.cur} / ${m.field().value}`, why());
           else assert.ok(m.button("Keep") === null, why());
         } else {
-          if (before.row !== null && s.do.startsWith("remote")) seen.closedElsewhere++;
           assert.equal(m.field().value, typed ?? String(now.max), `the field with no row: ${why()}`);
         }
         if (page.activeElement === m.field() && typed === null && !row) {
@@ -149,6 +170,6 @@ test("no order of typing, answering, leaving and changes from elsewhere changes 
     }
   });
   const { seed, runs } = runSettings(process.env);
-  await fc.assert(run, { seed, numRuns: runs ?? 400 });
+  await fc.assert(run, { seed, numRuns: runs ?? 600 });
   for (const [what, n] of Object.entries(seen)) assert.ok(n >= 5, `the runs hardly met ${what}: ${n}`);
 });

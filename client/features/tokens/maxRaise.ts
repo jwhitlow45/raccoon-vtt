@@ -5,7 +5,8 @@ import type { HpChange } from "#shared/protocol.ts";
  * Raising a creature's Max HP by hand. The maximum alone cannot say what
  * its HP should be now: a full creature that got tougher is still full, and
  * one hurt in a fight is still hurt. So a raise asks, and nothing is sent
- * until someone answers (MaxHpChoice.tsx).
+ * while the question stands. One that goes away unanswered sends the
+ * maximum alone, which leaves HP as it is (MaxHpChoice.tsx).
  */
 
 type HpActor = { hp?: Pick<Actor["hp"], "cur" | "max">; life?: Actor["life"] };

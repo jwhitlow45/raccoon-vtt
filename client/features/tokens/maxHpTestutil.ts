@@ -16,6 +16,8 @@ const { actorOf } = await import("../combat/logic.ts");
 const { HpSection } = await import("./HpSection.tsx");
 
 const TARGET = { tokenId: "ogre" };
+/** Another creature, whose section a page may draw in the ogre's place. */
+const TROLL = { tokenId: "troll" };
 
 /** Entering a number selects it, as in the app. */
 trackNumberEntry(page as never, globalThis.window as never);
@@ -27,17 +29,23 @@ trackNumberEntry(page as never, globalThis.window as never);
  * `deliver`, so a change from elsewhere can come first.
  */
 export async function ogre(hp: { cur: number; max: number }, life: LifeState = "alive") {
-  const server = new LocalServer(room({ tokens: { ogre: token("ogre", { kind: "monster", name: "Ogre", actor: { inline: actor({ hp: { ...hp, temp: 0 }, life }) } }) } }), DM, "s1");
+  const server = new LocalServer(room({
+    tokens: {
+      ogre: token("ogre", { kind: "monster", name: "Ogre", actor: { inline: actor({ hp: { ...hp, temp: 0 }, life }) } }),
+      troll: token("troll", { kind: "monster", name: "Troll", actor: { inline: actor({ hp: { cur: 10, max: 10, temp: 0 } }) } }),
+    },
+  }), DM, "s1");
   const store = createRoomStore({ roomId: "R1", you: DM, clock: new FakeClock(), random: () => 0.5, clientId: "c1" });
-  /** Each HP change sent, in order. Nothing else is ever sent from here. */
+  /** Each HP change sent for the ogre, in order. Nothing else is ever sent from here. */
   const sent: HpChange[] = [];
+  const sentToTroll: HpChange[] = [];
   let waiting: { n: number; op: ClientOp }[] = [];
   store.setOutbox({
     send: (m) => {
       if (m.t !== "op") return true;
       const op = m.op as ClientOp;
       if (op.t !== "actor.hp") throw new Error(`the section sent ${op.t}`);
-      sent.push(op.change);
+      ("tokenId" in op.target && op.target.tokenId === "troll" ? sentToTroll : sent).push(op.change);
       waiting.push({ n: m.n, op });
       return true;
     },
@@ -58,9 +66,9 @@ export async function ogre(hp: { cur: number; max: number }, life: LifeState = "
   outside.root.appendChild(elsewhere);
   const at = place();
   const root = createRoot(at.root as never);
-  const Drawn = () => {
-    const creature = useRoomView((s) => (s.view ? actorOf(s.view, TARGET) : undefined));
-    return createElement(HpSection, { actor: creature, hpVisibility: "exact", target: TARGET, access: { full: true, hp: "all", deathSaves: true, life: true }, name: "Ogre" });
+  const Drawn = ({ target = TARGET }: { target?: typeof TARGET }) => {
+    const creature = useRoomView((s) => (s.view ? actorOf(s.view, target) : undefined));
+    return createElement(HpSection, { actor: creature, hpVisibility: "exact", target, access: { full: true, hp: "all", deathSaves: true, life: true }, name: "Ogre" });
   };
   const draw = (child: ReturnType<typeof createElement> | null) =>
     root.render(createElement(RoomProvider, { store: store.store, actions: store as never, ui: {} as never, children: createElement(RoomScopeProvider, { scope, children: child }) }));
@@ -76,6 +84,7 @@ export async function ogre(hp: { cur: number; max: number }, life: LifeState = "
   const row = (): PageElement | null => at.root.querySelectorAll('[role="group"]').find((el) => /^Max HP \d+$/.test(el.getAttribute("aria-label") ?? "")) ?? null;
   return {
     sent,
+    sentToTroll,
     said,
     other,
     elsewhere,
@@ -109,6 +118,11 @@ export async function ogre(hp: { cur: number; max: number }, life: LifeState = "
     },
     async bringBack(): Promise<void> {
       draw(createElement(Drawn));
+      await settled();
+    },
+    /** The same section goes on for the troll, as a character's page does when another's opens over it. */
+    async showTroll(): Promise<void> {
+      draw(createElement(Drawn, { target: TROLL }));
       await settled();
     },
     async leave(): Promise<void> {
