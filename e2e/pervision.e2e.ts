@@ -1385,7 +1385,8 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
     await routePreviews(page);
     let loads = 0;
     page.on("load", () => loads++);
-    const note = page.getByText("RaccoonVTT was updated. Reloading…", { exact: true });
+    // The toast itself, since the page's spoken line for a screen reader may hold the same words beside it.
+    const note = page.locator("[data-toast]").filter({ hasText: "RaccoonVTT was updated. Reloading…" });
     const preview = page.locator('dialog[aria-label="Viewing as Ana"]');
     /** Longer than the note shows before a reload (client/state/socket.ts BUILD_RELOAD_NOTE_MS), so a reload that was not held would have run. */
     const staysPut = async (when: string) => {
