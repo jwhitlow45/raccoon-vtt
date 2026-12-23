@@ -5,7 +5,7 @@ import { lineAudience } from "./logRings.ts";
 import type { RoomState, Viewer } from "./model.ts";
 import { canApply, DICE_IN_FIGHT, REST_IN_FIGHT } from "./permissions.ts";
 import { opSchema, type Op } from "./protocol.ts";
-import { hash128, projectStateForOp, stableStringify, type ProjectedState } from "./project.ts";
+import { hash128, holdsCharacter, projectStateForOp, stableStringify, type ProjectedState } from "./project.ts";
 import { readEntity } from "./keys.ts";
 import { guardHash } from "./reducer/tx.ts";
 import { asPlayerCopy } from "./rankTestutil.ts";
@@ -127,12 +127,23 @@ const TOUCH_WORDS = new Set(["A wall is in the way.", "A ledge is in the way.", 
 const DOOR_WORDS = new Set(["that is not here", "Too far from the door.", "Something blocks the way.", "Choose who opens the door.", "It's locked."]);
 
 function touchBlind(state: RoomState, who: Viewer, op: Op, code: string, message: string): string {
-  const said = `${code}: ${message}`;
+  const said = lacksCharacter(state, who, op) && code === "gone" ? "forbidden: that is not yours" : `${code}: ${message}`;
   const sceneId = opScene(state, op);
   if (who.role === "dm" || sceneId === null || state.scenes[sceneId]?.fogEnabled !== true) return said;
   // Gone, too far and the opener's question trade codes as well as words, so neither is kept.
   if (op.t === "door.set") return DOOR_WORDS.has(message) ? "a door's answer" : said;
   return TOUCH_WORDS.has(message) ? `${code}: stopped` : said;
+}
+
+/** Whether a player's op names a character their copy lacks, which answers as an id nobody has, where the build before said whose it is. */
+function lacksCharacter(state: RoomState, who: Viewer, op: Op): boolean {
+  // A roll's answer that names no roll was gone before it named a creature.
+  if (op.t === "roll.answer") return false;
+  const target = op.t === "companionBlock.create" ? op.block : "target" in op ? op.target : op;
+  const companion = op.t === "token.create" ? op.token.companion : undefined;
+  const id = companion ? companion.of : typeof target === "object" && "characterId" in target ? target.characterId : undefined;
+  const character = id === undefined ? undefined : state.characters[id];
+  return character !== undefined && !holdsCharacter(state, who, character);
 }
 
 /** A second row for a creature, which the build before took (one row a creature, D-261128-041, 045). */

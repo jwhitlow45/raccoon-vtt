@@ -7,7 +7,7 @@ import { EFFECTS_PER_CLASS, effectsWithin } from "../rules/effects.ts";
 import { findEntryFor, pausedAnchorForEntry } from "../rules/durations.ts";
 import { hpLabel } from "../rules/hp.ts";
 import { CHANGED_SINCE } from "./misc.ts";
-import { guardHash, type Tx } from "./tx.ts";
+import { guardHash, type ResolvedActor, type Tx } from "./tx.ts";
 import { ownEntry } from "../records.ts";
 
 /**
@@ -199,6 +199,13 @@ export function hpUndoRestore(state: RoomState, logId: string): HpUndo {
   return { ok: true, event: data, entries: [{ key: holder.key, value, expectHash: guardHash(holder.key, holder.value) }] };
 }
 
+/** The creature an HP line is about, by its token while that token is there, else by its character. */
+function creatureOfLine(tx: Tx, data: HpEvent): ResolvedActor | undefined {
+  const byToken = data.tokenId !== undefined ? tx.tryResolveActor({ tokenId: data.tokenId }) : undefined;
+  if (byToken && (data.characterId === undefined || byToken.character?.id === data.characterId)) return byToken;
+  return data.characterId !== undefined ? tx.tryResolveActor({ characterId: data.characterId }) : undefined;
+}
+
 /**
  * The log line for a change taken back, about the creature as the restore
  * left it. It repeats what the change was, so a player who saw "Goblin 2
@@ -208,7 +215,7 @@ export function hpUndoRestore(state: RoomState, logId: string): HpUndo {
 export function writeHpUndoLine(tx: Tx, logId: string): void {
   const data = tx.state.log.find((e) => e.id === logId)?.data;
   if (data?.type !== "hp") return;
-  const resolved = data.characterId !== undefined ? tx.tryResolveActor({ characterId: data.characterId }) : data.tokenId !== undefined ? tx.tryResolveActor({ tokenId: data.tokenId }) : undefined;
+  const resolved = creatureOfLine(tx, data);
   if (!resolved) return;
   const line: HpEvent = { type: "hp", change: data.change, back: true, of: logId, left: { ...resolved.actor.hp }, label: hpLabel(resolved.actor) };
   if (data.amount !== undefined) line.amount = data.amount;

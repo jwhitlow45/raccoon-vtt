@@ -17,7 +17,7 @@ import type {
   TokenKind,
   Viewer,
 } from "../model.ts";
-import { hashValue, lineReader, listsStripped, seenMark, type LineReach } from "../project.ts";
+import { characterOnLine, hashValue, lineReader, listsStripped, seenMark, type CharacterOnLine, type LineReach, type SeenMark } from "../project.ts";
 import type { ActorTarget, RefusalCode, RestoreEntry } from "../protocol.ts";
 import { autoWallsOf } from "../rules/autoWalls.ts";
 import { decodeTile } from "../rules/fog.ts";
@@ -609,11 +609,17 @@ export class Tx {
    * The creature a line is about, as every line about one names it: a token
    * with whether players who do not own it could see it now, after this op's
    * own changes (design 7.3), and on a per-player scene which sight holders
-   * could (project.ts seenMark), or a character.
+   * could (project.ts seenMark), or a character, beside the token players
+   * read it by where that token does not say whose it is (characterOnLine).
    */
-  about(resolved: ResolvedActor): { tokenId: string; seen?: true; seenBy?: string[] } | { characterId: string } {
-    const token = resolved.holder === "token" ? ownEntry(this.state.tokens, resolved.id) : undefined;
-    return token ? { tokenId: resolved.id, ...seenMark(this.state, token, this.env, "here") } : { characterId: resolved.id };
+  about(resolved: ResolvedActor): ({ tokenId: string } & SeenMark) | CharacterOnLine {
+    if (resolved.holder === "token") {
+      const token = ownEntry(this.state.tokens, resolved.id);
+      return token ? { tokenId: resolved.id, ...seenMark(this.state, token, this.env, "here") } : { characterId: resolved.id };
+    }
+    const character = ownEntry(this.state.characters, resolved.id);
+    if (!character) return { characterId: resolved.id };
+    return characterOnLine(this.state, character, resolved.token && ownEntry(this.state.tokens, resolved.token.id), this.env);
   }
 
   /** Stamps rule events with the actor that produced them (about) and logs each one. */

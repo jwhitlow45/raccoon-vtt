@@ -229,8 +229,14 @@ function drive(seed: number, r: () => number, pair: Pair, rules: { op?: (op: Op)
     if (op && (leftOut(op) || rules.skip?.(op) || !opSchema.safeParse(op).success)) continue;
     const opFor = (i: 0 | 1): Op => (back ? { t: "sys.restore", from: "undo", entries: back[i], deps: true } : i === 1 && rules.op ? rules.op(op!) : op!);
     const where = `seed ${seed}, step ${n}, ${opFor(0).t} by ${who.memberId}`;
-    if (who !== DM) assert.deepEqual(canApply(op!, who, a, deps), canApply(opFor(1), who, b, deps), `${where}: the two rooms permit it alike`);
-    if (who !== DM && !canApply(op!, who, a, deps).ok) continue;
+    if (who !== DM) {
+      const [permitA, permitB] = [canApply(op!, who, a, deps), canApply(opFor(1), who, b, deps)];
+      if (stableStringify(permitA) !== stableStringify(permitB)) {
+        assert.ok(rules.differs?.(op!), `${where}: ${permitA.ok ? "permitted" : permitA.message} in one room, ${permitB.ok ? "permitted" : permitB.message} in the other`);
+        continue;
+      }
+      if (!permitA.ok) continue;
+    }
     const ra = run(a, opFor(0), who, n + 1);
     const rb = run(b, opFor(1), who, n + 1);
     if (ra.ok !== rb.ok) {
@@ -339,6 +345,8 @@ describe("PV2, on a per-player scene the mark lends what shared sight lends", ()
           op: (op) => (op.t === "token.create" && "ref" in op.token.actor && op.token.actor.ref === "thorn" ? { ...op, token: { ...op.token, partyVision: true } } : op),
           // No fight, no traps and no object token of Thorn, which shared sight and the mark do not treat alike (docs/design/design-v1-prepared-party.md 11, PV2).
           skip: (op) => op.t.startsWith("encounter.") || op.t.startsWith("trap.") || JSON.stringify(op).includes('"partyVision"') || JSON.stringify(op).includes('"kind":"object"') || (op.t === "token.create" && op.token.kind === "object"),
+          // A player's op on Thorn by its page: the mark puts the page in their copy, shared sight does not.
+          differs: (op) => JSON.stringify(op).includes('"characterId":"thorn"'),
         },
         (where, [a, b]) => {
           for (const viewer of [...OTHERS, ZED, DM]) same(sightOf(viewOf(a, viewer)), sightOf(viewOf(b, viewer)), `${where}: ${viewer.memberId} sees by the mark what shared sight does not lend`);
@@ -393,10 +401,14 @@ describe("PV3, the mark grants nothing owned", () => {
         marked++;
         assert.deepEqual(next.log, s.log, `${where}: marking writes no line and changes none`);
         if (its) kept += s.log.filter((l) => lineAudience(l) === "dm" && JSON.stringify(l.data).includes(`"${its.id}"`)).length;
-        // Every reader of ownership, asked of a line that names the creature and no witness.
+        // Every reader of ownership, asked of a line that names the creature and no witness. The marked character's own HP
+        // and life lines that name no token are the whole party's (project.ts creatureReach).
         const refs = [...Object.keys(s.tokens).map((tokenId) => ({ tokenId })), ...Object.keys(s.characters).map((characterId) => ({ characterId }))];
         for (const ref of refs) {
-          for (const data of [{ type: "roll", ...ref }, { type: "hp", ...ref }, { type: "life", ...ref }, { type: "dice", rolls: [{ hidden: true, ...ref }] }] as unknown as LogEvent[]) assert.deepEqual(eventReach(next, data), eventReach(s, data), `${where}: a ${data.type} line of ${JSON.stringify(ref)} has new readers`);
+          for (const data of [{ type: "roll", ...ref }, { type: "hp", ...ref }, { type: "life", ...ref }, { type: "dice", rolls: [{ hidden: true, ...ref }] }] as unknown as LogEvent[]) {
+            const shared = "characterId" in ref && ref.characterId === who && (data.type === "hp" || data.type === "life");
+            assert.deepEqual(eventReach(next, data), shared ? "all" : eventReach(s, data), `${where}: a ${data.type} line of ${JSON.stringify(ref)} has new readers`);
+          }
           const ask: Op = { t: "roll.ask", request: { id: "ask", test: { kind: "save", choices: [{ ability: "dex" }] }, dcShown: true, resultShown: true, targets: [ref] } };
           const [was, now] = [run(s, ask, DM, 91), run(next, ask, DM, 91)];
           assert.deepEqual(now.ok ? "taken" : now.message, was.ok ? "taken" : was.message, `${where}: a roll asked of ${JSON.stringify(ref)}`);

@@ -1,8 +1,9 @@
 import { clockNow, lineDate } from "./calendar.ts";
-import { dayApartDates } from "./migrate.ts";
-import { parseKey, readEntity } from "./keys.ts";
+import { dayApartDates, dmCharacters } from "./migrate.ts";
+import { keys, parseKey, readEntity } from "./keys.ts";
 import type { Character, ClockLogEvent, CorrectionWitness, LineParts, LogEvent, PcRoll, RoomState, Token, Viewer } from "./model.ts";
 import { ownsCharacter, ownsToken, projectEntityForOp, stableStringify } from "./project.ts";
+import { coveredToken } from "./players.ts";
 import type { Env } from "./reducer/tx.ts";
 import { unknownOnPass } from "./rules/pcStats.ts";
 import type { CorrectionLogEvent, HistoryDirection, HistoryScope } from "./undoContract.ts";
@@ -69,13 +70,25 @@ function ownerOf(state: RoomState, viewer: Viewer, key: string): boolean {
   }
 }
 
+/** The covered tokens that play a touched character. */
+function coveredOf(state: RoomState, touched: readonly string[]): string[] {
+  const characters = new Set(touched.filter((key) => parseKey(key)?.kind === "character"));
+  if (characters.size === 0) return [];
+  return Object.values(state.tokens).flatMap((t) => ("ref" in t.actor && characters.has(keys.character(t.actor.ref)) && coveredToken(state, t) ? [keys.token(t.id)] : []));
+}
+
 /**
  * One copy per reader. The copy's private witnesses keep later access from
  * widening the frozen audience. The audience is stored, so each projection
  * takes the op's envelope (project.ts projectEntityForOp).
+ *
+ * A character's change is read on its covered tokens too (players.ts
+ * coveredToken), since those are all that whoever does not play it may
+ * hold of it.
  */
 export function correctionViews(before: RoomState, after: RoomState, touched: readonly string[], from: HistoryDirection, scope: HistoryScope, env: Pick<Env, "opVersion">): [string, LogEvent, LineParts][] {
-  const targets = [...new Set(touched)].filter((key) => ["token", "character", "companionBlock"].includes(parseKey(key)?.kind ?? "")).sort();
+  const played = dmCharacters(env.opVersion) ? coveredOf(after, touched) : [];
+  const targets = [...new Set([...touched, ...played])].filter((key) => ["token", "character", "companionBlock"].includes(parseKey(key)?.kind ?? "")).sort();
   const views: [string, LogEvent, LineParts][] = [];
   for (const member of Object.values(after.members).filter((m) => m.kind === "player").sort((a, b) => a.id.localeCompare(b.id))) {
     const viewer: Viewer = { memberId: member.id, role: "player" };

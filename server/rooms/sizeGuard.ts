@@ -2416,6 +2416,9 @@ export const OWN_WRITTEN: Readonly<Record<CopiedKind, readonly OwnField[]>> = {
     lineField("dc", ["concentration"], 2),
     lineField("ok", ["deathSave"], 1),
     lineField("fail", ["deathSave"], 1),
+    // The character a token on the line may play, at its widest whether it plays one or not, which their copy says only
+    // of a creature of theirs (shared/project.ts characterOnLine).
+    { ...fixed("data", "characterId", ID_BYTES), applies: (d) => d.tokenId !== undefined && NAMES_CHARACTER.has(d.type as string) },
   ],
   // A door's state and whether it was found, in the build's chunk, which a player sets on a door their creature reaches.
   chunk: [field("", "rev", (c) => (holdsDoor(c) ? fieldBytes("rev") + DIGITS.rev + 1 : 0)), doorField("edges.*", "state", serializedBytes("closed")), doorField("edges.*", "discovered", 5), doorField("walls[].f", "state", serializedBytes("closed")), doorField("walls[].f", "discovered", 5)],
@@ -2453,6 +2456,9 @@ function anchorsWidth(drawing: Readonly<Record<string, unknown>>): number {
 
 /** How many lists of readers a shared event line's parts hold at most, by its type (shared/project.ts partsOf). */
 const PARTS_OF: Readonly<Record<string, number>> = { hp: 2, rest: 2, concentration: 1, deathSave: 1, use: 1, turn: 1 };
+
+/** The lines about a creature that name its character beside a token (shared/reducer/tx.ts about). */
+const NAMES_CHARACTER: ReadonlySet<string> = new Set(["hp", "rest", "concentration", "effect", "deathSave", "life", "use"]);
 
 type FieldIndex = { byParent: ReadonlyMap<string, readonly OwnField[]>; prefixes: ReadonlySet<string>; wild: ReadonlySet<string> };
 

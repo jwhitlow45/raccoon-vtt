@@ -814,11 +814,13 @@ function effectName(key: string, label: string | undefined): string {
  * the DM taking it back from the log ("Undid damaging Goblin 2.").
  */
 export function describeHpEvent(event: Extract<LogEvent, { type: "hp" }>, state: RoomState): string {
+  // A line that names both a token and its character reads by the token while it is there, as the Log does (logText.ts creatureName).
+  const token = event.tokenId !== undefined ? state.tokens[event.tokenId] : undefined;
   const name =
-    event.characterId !== undefined
+    event.characterId !== undefined && !token
       ? quoted(state.characters[event.characterId]?.name, "a character")
       : event.tokenId !== undefined
-        ? tokenName(state.tokens[event.tokenId], state)
+        ? tokenName(token, state)
         : "a creature";
   return hpChangePhrase(event.change, name);
 }

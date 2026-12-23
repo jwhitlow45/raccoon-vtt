@@ -1,10 +1,10 @@
 import { naturalOf } from "../dice/roll.ts";
 import { startsSecret } from "../dice/secret.ts";
-import { healRevivesDead, keptRollsMarked, usesStamped } from "../migrate.ts";
+import { dmCharacters, healRevivesDead, keptRollsMarked, usesStamped } from "../migrate.ts";
 import type { DiceRoll, LogEvent } from "../model.ts";
 import { ANSWERED_MEANWHILE, SETTLED_MEANWHILE } from "../permissions.ts";
-import { playersToken } from "../players.ts";
-import { initiativeHidden, perPlayerScene, seenMark, stableStringify } from "../project.ts";
+import { coveredToken, playersToken } from "../players.ts";
+import { characterOnLine, initiativeHidden, perPlayerScene, seenMark, stableStringify } from "../project.ts";
 import type { ActorTarget, OpOf } from "../protocol.ts";
 import { applyDeathSaves, applyHeal, type ActorEvent } from "../rules/hp.ts";
 import { resultOf } from "../rules/rolls.ts";
@@ -61,11 +61,17 @@ function hitDieRoll(tx: Tx, op: Sys, asked: Asked<"actor.hitDieRoll">): void {
   if (usesStamped(tx.env.opVersion)) tx.write(keys.character(character.id), stamped(tx.character(character.id)));
 }
 
-/** One roll's creature on its line: a token with its marks of who saw it, as other token events carry them (project.ts seenMark), or a character. */
+/**
+ * One roll's creature on its line: a token with its marks of who saw it, as
+ * other token events carry them (project.ts seenMark), and with its
+ * character where the token does not say whose it is, or a character as
+ * every line names one (project.ts characterOnLine).
+ */
 function rollCreature(tx: Tx, creature: ActorTarget): Pick<DiceRoll, "tokenId" | "characterId" | "seen" | "seenBy"> {
-  if ("characterId" in creature) return { characterId: tx.character(creature.characterId).id };
+  if ("characterId" in creature) return characterOnLine(tx.state, tx.character(creature.characterId), undefined, tx.env);
   const token = tx.token(creature.tokenId);
-  return { tokenId: token.id, ...seenMark(tx.state, token, tx.env, "here") };
+  const covered = dmCharacters(tx.env.opVersion) && "ref" in token.actor && coveredToken(tx.state, token) ? { characterId: token.actor.ref } : {};
+  return { tokenId: token.id, ...covered, ...seenMark(tx.state, token, tx.env, "here") };
 }
 
 /**

@@ -882,17 +882,18 @@ describe("players deleting characters they play alone", () => {
     assert.equal(code(del("c1"), P1, on), "ok");
   });
 
-  test("not one someone else also plays, nor another player's, nor one nobody plays, nor one that is not there", () => {
+  test("not one someone else also plays, nor another player's, nor the party's, nor one their copy lacks", () => {
     const state = setup();
     state.characters.both = character("both", { ownerIds: ["p1", "p2"] });
     state.characters.theirs = character("theirs", { ownerIds: ["p2"] });
     state.characters.nobody = character("nobody", { ownerIds: [] });
+    state.characters.party = character("party", { ownerIds: [], party: true });
     assert.equal(why(del("both"), P1, state), `forbidden: ${PLAYED_WITH_OTHERS}`);
     assert.equal(why(del("both"), P2, state), `forbidden: ${PLAYED_WITH_OTHERS}`);
     assert.equal(why(del("theirs"), P1, state), "forbidden: that is not yours");
     assert.equal(why(del("c1"), P2, state), "forbidden: that is not yours");
-    assert.equal(why(del("nobody"), P1, state), "forbidden: that is not yours");
-    assert.equal(why(del("missing"), P1, state), "gone: that is not here");
+    assert.equal(why(del("party"), P1, state), "forbidden: that is not yours");
+    for (const id of ["nobody", "missing"]) assert.equal(why(del(id), P1, state), "gone: that is not here", id);
     // A token's id is not a character's, a companion's included.
     state.tokens.wisp = token("wisp", { ownerIds: ["p1"], companion: { of: "c1", turn: "shared" }, x: 2, y: 1 });
     assert.equal(why(del("wisp"), P1, state), "gone: that is not here");

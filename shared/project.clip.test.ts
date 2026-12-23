@@ -722,6 +722,7 @@ describe("the reducer projects only through calls that take the op's envelope", 
   const BY_ENVELOPE: Record<string, number> = {
     activeRowShownTo: 2,
     areaSeenMark: 3,
+    characterOnLine: 3,
     citedSource: 3,
     inSightOfNonOwners: 2,
     lineReader: 1,

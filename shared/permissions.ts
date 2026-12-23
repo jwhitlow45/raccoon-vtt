@@ -3,7 +3,7 @@ import { imageAssetId, imageModelId } from "./imageRef.ts";
 import { ownLines } from "./logRings.ts";
 import type { Actor, AreaTemplate, BuildChunk, CastAsk, Character, Drawing, DurationAnchor, Effect, FallRecord, FloorLink, ImageRef, InitEntry, JournalAccess, MapVideo, PromptKey, RollRequest, RollTarget, RoomSettings, RoomState, Scene, ShownEnds, Token, Viewer } from "./model.ts";
 import { MAX_ROUTE_REACH, syncStampFits, type ActorTarget, type CharacterExpect, type DoorRef, type EntryInput, type ExpectPart, type Op, type OpOf, type RefusalCode, type TokenInput, type TokenPatch } from "./protocol.ts";
-import { gridOfToken, hash128, heldFreeDoor, inSightOfNonOwners, ownsCharacter, ownsEntry, ownsToken, projectEntity, shownFreeWall, stableStringify, type ProjectOpts, type ProjectedEncounter } from "./project.ts";
+import { gridOfToken, hash128, heldFreeDoor, holdsCharacter, inSightOfNonOwners, ownsCharacter, ownsEntry, ownsToken, projectEntity, shownFreeWall, stableStringify, type ProjectOpts, type ProjectedEncounter } from "./project.ts";
 import { CHARACTER_CHANGED, HIDDEN_ROW_REFUSED, LIMITS, stillFitsVideo } from "./limits.ts";
 import { referencedVideoIds, restoreAddedAssets } from "./referencedAssets.ts";
 import { handoutPages } from "./handouts.ts";
@@ -230,6 +230,12 @@ class Check {
     return character !== undefined && ownsCharacter(this.actor, character);
   }
 
+  /** The character, where the actor's copy holds it (project.ts holdsCharacter), so one it lacks answers as an id nobody has. */
+  heldCharacter(id: string): Character | undefined {
+    const character = ownEntry(this.state.characters, id);
+    return character && holdsCharacter(this.state, this.actor, character) ? character : undefined;
+  }
+
   /** The row rule turn alerts share (project.ts ownsEntry), so End Turn and an alert never disagree on whose turn it is. */
   ownsEntry(entry: InitEntry): boolean {
     return ownsEntry(this.state, this.actor, entry);
@@ -241,7 +247,7 @@ class Check {
       const token = this.visibleToken(target.tokenId);
       return { visible: token !== undefined, owned: token !== undefined && ownsToken(this.state, this.actor, token), viaToken: true };
     }
-    const character = ownEntry(this.state.characters, target.characterId);
+    const character = this.heldCharacter(target.characterId);
     return { visible: character !== undefined, owned: character !== undefined && ownsCharacter(this.actor, character), viaToken: false };
   }
 
@@ -273,7 +279,7 @@ class Check {
 
   anchorVisible(of: DurationAnchor): boolean {
     if ("tokenId" in of) return this.visibleToken(of.tokenId) !== undefined;
-    if ("characterId" in of) return ownEntry(this.state.characters, of.characterId) !== undefined;
+    if ("characterId" in of) return this.heldCharacter(of.characterId) !== undefined;
     return this.visibleEntry(of.entryId) !== undefined;
   }
 
@@ -1334,7 +1340,7 @@ function forPlayer(op: Op, c: Check): Decision {
     }
 
     case "character.update": {
-      const character = ownEntry(c.state.characters, op.characterId);
+      const character = c.heldCharacter(op.characterId);
       if (!character) return GONE;
       if (!ownsCharacter(c.actor, character)) return NOT_YOURS;
       if (op.patch.party !== undefined) return PARTY_IS_THE_DMS;
@@ -1349,8 +1355,8 @@ function forPlayer(op: Op, c: Check): Decision {
     }
 
     case "character.delete": {
-      // Who plays a character is no secret at the table, so a refusal may say which rule it failed.
-      const character = ownEntry(c.state.characters, op.characterId);
+      // Who plays a character in their copy is no secret at the table, so a refusal may say which rule it failed.
+      const character = c.heldCharacter(op.characterId);
       if (!character) return GONE;
       if (!ownsCharacter(c.actor, character)) return NOT_YOURS;
       return playsAlone(c.actor.memberId, character) ? OK : refuse("forbidden", PLAYED_WITH_OTHERS);
@@ -1421,7 +1427,7 @@ function forPlayer(op: Op, c: Check): Decision {
           // Only an owner gets here, whose copy holds the creature's visibility, so the answer is the copy's.
           if (token.visibility === "dm") return refuse("forbidden", HIDDEN_ROW_REFUSED);
         } else if (entry.characterId !== undefined) {
-          if (!ownEntry(c.state.characters, entry.characterId)) return GONE;
+          if (!c.heldCharacter(entry.characterId)) return GONE;
           if (!c.ownsCharacterId(entry.characterId)) return NOT_YOURS;
         } else {
           return refuse("forbidden", "players add only their own characters");
@@ -3510,7 +3516,7 @@ function createCharacterCheck(c: Check, input: Extract<Op, { t: "character.creat
  */
 function companionBlockCheck(c: Check, op: OpOf<"companionBlock.create" | "companionBlock.update" | "companionBlock.delete">): Decision {
   if (op.t === "companionBlock.create") {
-    const character = ownEntry(c.state.characters, op.block.characterId);
+    const character = c.heldCharacter(op.block.characterId);
     if (!character) return GONE;
     if (!ownsCharacter(c.actor, character)) return NOT_YOURS;
     if (ownEntry(c.state.companionBlocks, op.block.id)) return GONE;
@@ -3657,7 +3663,7 @@ export const companionWords = {
  * every power over it afterwards.
  */
 function companionCheck(c: Check, input: TokenInput, link: NonNullable<TokenInput["companion"]>): Decision {
-  const character: Character | undefined = ownEntry(c.state.characters, link.of);
+  const character = c.heldCharacter(link.of);
   if (!character) return GONE;
   if (!ownsCharacter(c.actor, character)) return NOT_YOURS;
   const scene = ownEntry(c.state.scenes, input.sceneId);
@@ -3732,7 +3738,7 @@ function sameMembers(a: readonly string[], b: readonly string[]): boolean {
 function placeTokenCheck(c: Check, input: Extract<Op, { t: "token.create" }>["token"]): Decision {
   if (!playersCreate(c)) return FORBIDDEN;
   if (!("ref" in input.actor)) return FORBIDDEN;
-  const character: Character | undefined = ownEntry(c.state.characters, input.actor.ref);
+  const character = c.heldCharacter(input.actor.ref);
   if (!character) return GONE;
   if (!ownsCharacter(c.actor, character)) return NOT_YOURS;
   const scene = ownEntry(c.state.scenes, input.sceneId);

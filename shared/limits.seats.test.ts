@@ -141,6 +141,13 @@ describe("seats", () => {
   });
 });
 
+test("a player's character past the room's limit is refused with no number, and the DM's with it", () => {
+  const full = table();
+  for (let i = 0; Object.keys(full.characters).length <= LIMITS.charactersPerRoom; i++) full.characters[`x${i}`] = character(`x${i}`, { ownerIds: [] });
+  assert.deepEqual(admitLimits(full, null, table(), P1, CREATE), { ok: false, code: "quota", message: "the room can't take another character" });
+  assert.deepEqual(admitLimits(full, null, table(), DM, CREATE), { ok: false, code: "quota", message: `the room is full: it can hold at most ${LIMITS.charactersPerRoom} characters` });
+});
+
 describe("the DM's caps over the rest", () => {
   test("seat-held things leave the DM's caps, and a DM op that adds nothing passes past them", () => {
     const state = table();

@@ -223,7 +223,9 @@ describe("no copy a player gets holds the name or the picture its token hides", 
         assert.equal(JSON.stringify(projectArchivedLog(state, state.log, v, ANY)).includes(REAL), false, "an archive page");
       }
       const said = lines(state, P1);
-      for (const kind of [/takes|applied/, /regains|healed/, /turn/, /Stealth/]) assert.ok(said.some((l) => kind.test(l) && l.includes(name)), `${name}: ${kind} in ${JSON.stringify(said)}`);
+      // Damage and healing go by the token, so a player reads them only where they see it. A roll from the page of a character of the DM's own is the DM's.
+      const seen = name === "Hooded figure";
+      for (const [kind, reads] of [[/takes|applied/, seen], [/regains|healed/, seen], [/turn/, true], [/Stealth/, false]] as const) assert.equal(said.some((l) => kind.test(l) && l.includes(name)), reads, `${name}: ${kind} in ${JSON.stringify(said)}`);
       assert.ok(lines(state, DM).every((l) => !l.includes(name)) && lines(state, DM).some((l) => l.includes(REAL)), "the DM reads its own name");
       assert.equal(projectState(state, DM, { sceneId: "s1" }).encounter?.entries[0]?.label, `${REAL}, the villain`);
     }

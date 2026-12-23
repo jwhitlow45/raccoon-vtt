@@ -860,6 +860,9 @@ function roomFull(holds: string): LimitCheck {
   return over(`the room is full: it can hold at most ${holds}`);
 }
 
+/** The refusal of a player's new character in a room at its limit of them, which reads "Not saved. The room can't take another character." */
+export const CHARACTERS_FULL = "the room can't take another character";
+
 function sceneFull(holds: string): LimitCheck {
   return over(`this scene can hold at most ${holds}`);
 }
@@ -1558,8 +1561,9 @@ export const BOOKKEEPING_RESERVE = { room: 512 * 1024, scene: 256 * 1024 } as co
  * under any of the room's settings: a creature, a character, an area their
  * copy holds, and an area it holds neither of, nor the creature or floor it
  * is on, which counts at its widest. A shared line not their own counts
- * `line` and its readers lists at every member of the roster, as many as
- * the widest kind holds (an HP line's two, its revert at REVERT_MOST), and
+ * `line`, the id of the character its creature may play in it, and its
+ * readers lists at every member of the roster, as many as the widest kind
+ * holds (an HP line's two, its revert at REVERT_MOST), and
  * for an HP line that names its source, the source and its readers at their
  * widest (sourceBytes, sourceViewsBytes). A roll request counts `rollRequest` and, for each target, `rollTarget` and
  * who answered at the roster's widest id. limits.bounds.test.ts holds each
@@ -1576,7 +1580,7 @@ export const BOOKKEEPING_RESERVE = { room: 512 * 1024, scene: 256 * 1024 } as co
  * Holding every line at the most conditions a revert carries would keep
  * about 2.7 MiB more, leaving the DM's line near 5 MiB, so it is not.
  */
-export const EXACT_WIDTH = { creature: 256, character: 5 * 1024, area: 256, unseenArea: 3328, line: 640, lineReaderLists: 2, rollRequest: 32, rollTarget: 480 } as const;
+export const EXACT_WIDTH = { creature: 256, character: 5 * 1024, area: 256, unseenArea: 3328, line: 736, lineReaderLists: 2, rollRequest: 32, rollTarget: 480 } as const;
 
 /**
  * The shared lines a live log keeps (shared/logRings.ts MAX_LOG, which
@@ -2331,7 +2335,8 @@ function viewsOnce(viewOf: SeatViewOf): SeatViewOf {
 
 /** The limits a player's op meets besides the far line: the counts every copy holds, the rules on one thing, and their own seats. */
 function playerLimits(state: RoomState, sceneId: string | null, before: RoomState, sender: Extract<LimitSender, { role: "player" }>, kind: LimitKind): LimitCheck {
-  if (Object.keys(state.characters).length > LIMITS.charactersPerRoom) return roomFull(`${n(LIMITS.charactersPerRoom)} characters`);
+  // With no number, since a player's copy may hold fewer characters than the room does.
+  if (Object.keys(state.characters).length > LIMITS.charactersPerRoom) return over(CHARACTERS_FULL);
   if (Object.keys(state.members).length > LIMITS.membersPerRoom) return roomFull(`${n(LIMITS.membersPerRoom)} members`);
   const blocks = checkCompanionBlocks(state, "player");
   if (!blocks.ok) return blocks;

@@ -209,6 +209,22 @@ function dmCopyBefore(view: ProjectedState): ProjectedState {
   return { ...view, encounter, traps: stored(view.traps), ...(view.falls ? { falls: stored(view.falls) } : {}) };
 }
 
+/**
+ * The room as a player's copy read it before op version 74 (shared/migrate.ts
+ * dmCharacters), when every character was the party's: one that no member
+ * owns gets a DM as its owner, which makes it so today and shows in no
+ * player's copy. The records are kept as they are, their prototype included.
+ */
+function allThePartys(state: RoomState): RoomState {
+  const characters = Object.defineProperties(Object.create(Object.getPrototypeOf(state.characters)) as RoomState["characters"], Object.getOwnPropertyDescriptors(state.characters));
+  for (const id of Object.keys(characters)) {
+    const character = Object.getOwnPropertyDescriptor(characters, id)!.value as RoomState["characters"][string];
+    if (!Array.isArray(character.ownerIds) || character.ownerIds.some((owner) => Object.hasOwn(state.members, owner))) continue;
+    Object.defineProperty(characters, id, { value: { ...character, ownerIds: [...character.ownerIds, "dm1"] }, enumerable: true, writable: true, configurable: true });
+  }
+  return { ...state, characters };
+}
+
 /** A projection reads only the room, so rooms alike have projections alike, worked out once. */
 const viewsByRoom = new Map<string, string[]>();
 
@@ -220,7 +236,7 @@ function viewsOf(state: RoomState): string[] {
   const mark = reparented(state) ? "reparented " : "";
   const views = (["dm1", "p1", "p2"] as const).map((who) => {
     try {
-      const view = numberedBefore(state, projectState(state, VIEWERS[who], { sceneId: null }));
+      const view = numberedBefore(state, projectState(who === "dm1" ? state : allThePartys(state), VIEWERS[who], { sceneId: null }));
       // A player's copy in the form this build sends it, recorded the same way (rankTestutil.ts).
       return mark + digest(canon(who === "dm1" ? dmCopyBefore(view) : storedFogOff(state, asPlayerCopy(view))));
     } catch (err) {

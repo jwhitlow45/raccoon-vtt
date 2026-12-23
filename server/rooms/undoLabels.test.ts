@@ -4,7 +4,7 @@ import { clientOps, type OpOf } from "#shared/protocol.ts";
 import { actor, apply, character, companionBlock, numbered, room, scene, token, trap } from "#shared/testutil.ts";
 import { storable } from "#shared/storable.ts";
 import { UndoStacks } from "./undo.ts";
-import { addTally, describeOp, describeTally, tallyOf } from "./undoLabels.ts";
+import { addTally, describeHpEvent, describeOp, describeTally, tallyOf } from "./undoLabels.ts";
 
 function state() {
   return numbered(
@@ -17,6 +17,15 @@ function state() {
 }
 
 describe("undo step labels", () => {
+  test("an HP line that names a token and its character goes by the token while it is there", () => {
+    const s = state();
+    s.tokens.owl = token("owl", { name: "Owl", actor: { ref: "c1" } });
+    const line = { type: "hp" as const, change: "damage" as const, amount: 3, tokenId: "owl", characterId: "c1" };
+    assert.equal(describeHpEvent(line, s), "damaging Owl");
+    assert.equal(describeHpEvent({ ...line, tokenId: "gone" }, s), "damaging Ayla");
+    assert.equal(describeHpEvent({ type: "hp", change: line.change, tokenId: "gone" }, s), "damaging a token");
+  });
+
   test("name what the op did, from the state before it, so a deleted thing keeps its name", () => {
     const s = state();
     assert.equal(describeOp({ t: "token.move", tokenId: "g2", x: 1, y: 1 }, s), "moving Goblin 2");

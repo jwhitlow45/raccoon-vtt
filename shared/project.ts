@@ -69,8 +69,8 @@ import {
 } from "./model.ts";
 import { handoutPages } from "./handouts.ts";
 import { imageAssetIds } from "./imageRef.ts";
-import { inLiveLog, lineAudience, liveStart, neverRead } from "./logRings.ts";
-import { clipsByHeldWalls, companionByCopy, revealSeenAnywhere } from "./migrate.ts";
+import { inLiveLog, lineAudience, lineNumber, liveStart, neverRead } from "./logRings.ts";
+import { clipsByHeldWalls, companionByCopy, dmCharacters, revealSeenAnywhere } from "./migrate.ts";
 import type { Change } from "./protocol.ts";
 import { lengthAs, type FiredEffect, type MusicRun, type Playing, type Playlist, type Sound, type SoundId } from "./sound.ts";
 import type { Env } from "./reducer/tx.ts";
@@ -94,7 +94,7 @@ import { clipFootprint, seesCreature, sightClipOf, sightRect } from "./rules/vis
 import type { SegmentIndex } from "./rules/segments.ts";
 import { deriveWalls, indexBuild, sceneWalls, type WallSet } from "./rules/walls.ts";
 import { ownEntry } from "./records.ts";
-import { anyPlayer, partyMarked, partysToken, playersToken } from "./players.ts";
+import { anyPlayer, coveredToken, partyMarked, partysCharacter, partysToken, playersToken } from "./players.ts";
 import { publicLabel, tableNumber, UNKNOWN_CREATURE } from "./numbering.ts";
 
 export { anyPlayer, playersToken };
@@ -762,9 +762,23 @@ type Ctx = {
    * picture too (shownCharacter). No projection a device is sent sets it.
    */
   forOp?: true;
+  /**
+   * A projection an op stored before version 74 reads or fixes its lines'
+   * readers by (shared/migrate.ts dmCharacters): every character reads as
+   * the party's, and replays so.
+   */
+  storedCharacters?: true;
   /** The tokens that play each character, by its id, worked out when first asked (playedBy). */
   played?: ReadonlyMap<string, readonly Token[]>;
 };
+
+/** The older rules a stored op's read takes (Ctx). A live read, and an op of today's version, takes neither. */
+type StoredRules = Pick<Ctx, "storedCompanion" | "storedCharacters">;
+
+/** The mark of a read for an op stored before version 74 (Ctx `storedCharacters`). */
+function charactersAt(opVersion: number | undefined): Pick<Ctx, "storedCharacters"> {
+  return dmCharacters(opVersion) ? {} : { storedCharacters: true };
+}
 
 function ctxOf(state: RoomState, viewer: Viewer, opts: ProjectOpts, held = true): Ctx {
   const own = viewer.role === "player" ? viewer.memberId : null;
@@ -1200,6 +1214,35 @@ export function seenMark(state: RoomState, token: Token, env: Pick<Env, "opVersi
   return markWith(state, token, env, scope, () => sharedOf(state));
 }
 
+/** How a line names a creature with a character: by the character, or by a token of it, with who saw that token. */
+export type CharacterOnLine = { characterId: string } | ({ characterId: string; tokenId: string } & SeenMark);
+
+/**
+ * How a line written now names a character: through `token` when the change
+ * or the roll went to one, else by its page. A token that says which
+ * character it plays, and the page of one of the party's, name the
+ * character. A covered token (players.ts coveredToken) is named beside it,
+ * so whoever plays neither reads a creature on the map. The page of one of
+ * the DM's own goes by its first token, in the order of their ids, that
+ * every player sees, else the first that some see, and by the character
+ * alone, which only its players and the DM read, while none does. Ops stored
+ * before version 74 named the character alone.
+ */
+export function characterOnLine(state: RoomState, character: Character, token: Token | undefined, env: Pick<Env, "opVersion">): CharacterOnLine {
+  const alone: CharacterOnLine = { characterId: character.id };
+  if (!dmCharacters(env.opVersion)) return alone;
+  const by = (t: Token) => ({ tokenId: t.id, characterId: character.id, ...seenMark(state, t, env, "here") });
+  if (token) return coveredToken(state, token) ? by(token) : alone;
+  if (partysCharacter(state, character)) return alone;
+  let some: CharacterOnLine | undefined;
+  for (const t of playedOf(state.tokens).get(character.id) ?? []) {
+    const named = by(t);
+    if (named.seen) return named;
+    if (named.seenBy?.length) some ??= named;
+  }
+  return some ?? alone;
+}
+
 /**
  * Whether the party's copy holds each creature it is asked of
  * (shared/numbering.ts): its mark here says every viewer saw it, or names
@@ -1299,7 +1342,7 @@ function tokenVisibleById(ctx: Ctx, tokenId: string, revealedSeen = false): bool
  */
 export function seatView(state: RoomState, memberId: string, env?: Pick<Env, "opVersion">): SeatView {
   const live = ctxOf(state, { memberId, role: "player" }, { sceneId: null }, clipsByHeldWalls(env?.opVersion));
-  const ctx: Ctx = env === undefined ? live : { ...live, forOp: true };
+  const ctx: Ctx = env === undefined ? live : { ...live, forOp: true, ...charactersAt(env.opVersion) };
   let encounter: ProjectedEncounter | null | undefined;
   return {
     sees: (tokenId) => tokenVisibleById(ctx, tokenId),
@@ -1356,16 +1399,19 @@ function ownersWalkCtx(ctx: Ctx, token: Token, path: TokenPath): TokenPath | nul
  * none, so 0 of 0 never reaches them as Bloodied. A creature companion a
  * player plays is the party's, so its HP follows the party's rule rather
  * than its own `hpVisibility` (docs/design/design-v1-combat-flow.md 3.6.5).
+ * A covered token (players.ts coveredToken) goes by its own `hpVisibility`,
+ * as any creature does.
  */
-export function hpAccess(state: RoomState, viewer: Viewer, holder: { token?: Token; character?: Character }, byCopy = true): HpAccess {
+export function hpAccess(state: RoomState, viewer: Viewer, holder: { token?: Token; character?: Character }, stored: StoredRules = {}): HpAccess {
   if (viewer.role === "dm") return "exact";
-  if (holder.character) {
-    if (ownsCharacter(viewer, holder.character)) return "exact";
-    if (holder.token && ownsToken(state, viewer, holder.token)) return "exact";
-    if (hpLess(holder.character.actor, holder.token && shownLink(state, holder.token, byCopy))) return "none";
-    return state.meta.settings.pcHpVisibleToParty ? "exact" : "label";
+  const byCopy = !stored.storedCompanion;
+  const { token, character } = holder;
+  if (character) {
+    if (ownsCharacter(viewer, character)) return "exact";
+    if (token && ownsToken(state, viewer, token)) return "exact";
+    if (hpLess(character.actor, token && shownLink(state, token, byCopy))) return "none";
+    if (!token || stored.storedCharacters || !coveredToken(state, token)) return state.meta.settings.pcHpVisibleToParty ? "exact" : "label";
   }
-  const token = holder.token;
   if (!token) return "none";
   if (ownsToken(state, viewer, token)) return "exact";
   if ("inline" in token.actor && hpLess(token.actor.inline, shownLink(state, token, byCopy))) return "none";
@@ -1583,7 +1629,7 @@ function projectPlayerToken(ctx: Ctx, token: Token): ProjectedToken {
         : {
             inline: projectActorPublic(
               token.actor.inline,
-              hpAccess(ctx.state, ctx.viewer, { token }, !ctx.storedCompanion),
+              hpAccess(ctx.state, ctx.viewer, { token }, ctx),
               () => playerPlays(ctx.state, { token }),
               heldClock(ctx.state, ctx.viewer)?.id,
               effectCompanion(ctx.state, token, !ctx.storedCompanion),
@@ -3982,6 +4028,33 @@ function ownersOf(state: RoomState, token: Token): string[] {
   return [...(token.ownerIds ?? []), ...(characterOf(state, token)?.ownerIds ?? [])];
 }
 
+/**
+ * Whether the viewer's copy holds the character: the DM's holds every one,
+ * a player's the party's and those they play, by the character itself or by
+ * a token of it.
+ */
+export function holdsCharacter(state: RoomState, viewer: Viewer, character: Character): boolean {
+  return viewer.role === "dm" || partysCharacter(state, character) || playersOf(state, character).includes(viewer.memberId);
+}
+
+/** Its players: everyone who owns the character or a token of it. */
+function playersOf(state: RoomState, character: Character): string[] {
+  // A device's copy of someone else's character, and of their token, names no owners.
+  const owners: readonly string[] | undefined = character.ownerIds;
+  return [...(owners ?? []), ...(playedOf(state.tokens).get(character.id) ?? []).flatMap((t) => t.ownerIds ?? [])];
+}
+
+/**
+ * Whether what names the character alone, a line, a row or a source, reads
+ * to everyone: while it is the party's, and in the log only from the line
+ * after the newest its room held when it took the DM's characters upgrade
+ * (Character.linesFrom). `line` is the number of the line that is read,
+ * and absent for what is written or shown now.
+ */
+function namesParty(state: RoomState, character: Character, line?: number): boolean {
+  return partysCharacter(state, character) && (line === undefined || character.linesFrom === undefined || line > character.linesFrom);
+}
+
 /** Who may read a log event: every player and table display, or only the members listed. */
 export type Reach = "all" | readonly string[];
 
@@ -4013,13 +4086,16 @@ function both(a: Reach, b: Reach): Reach {
  * - A handout: its recipients.
  * - A line no player ever gets (neverRead): none.
  *
+ * `line` is the number of the line that is read (namesParty), and `stored`
+ * the older rules of a stored op's read.
+ *
  * The projection asks it of every line when it is read, so a line reaches
  * no one it does not name now. A line from op version 19 on also keeps the
  * readers it had when it was written (lineReach), so it never reaches one
  * it could not have reached then, a player who comes to own its creature
  * later included.
  */
-export function eventReach(state: RoomState, data: LogEvent, byCopy = true): Reach {
+export function eventReach(state: RoomState, data: LogEvent, stored: StoredRules = {}, line?: number): Reach {
   if (neverRead(data)) return [];
   switch (data.type) {
     case "correction":
@@ -4028,16 +4104,16 @@ export function eventReach(state: RoomState, data: LogEvent, byCopy = true): Rea
     case "area":
       // On a per-player scene a reminder reaches exactly its witnesses, its creature's owners among them only as they saw the area (6.5).
       if (data.seenBy !== undefined && !data.seen) return ownEntry(state.tokens, data.tokenId) ? data.seenBy : [];
-      return creatureReach(state, data, false);
+      return creatureReach(state, data, false, stored, line);
     case "hp":
     case "rest":
     case "concentration":
     case "effect":
     case "use":
-      return creatureReach(state, data, false);
+      return creatureReach(state, data, false, stored, line);
     case "deathSave":
     case "life":
-      return creatureReach(state, data, true, byCopy);
+      return creatureReach(state, data, true, stored, line);
     case "turn": {
       const row = state.encounter?.entries.find((e) => e.id === data.entryId);
       if (!row) return [];
@@ -4063,7 +4139,7 @@ export function eventReach(state: RoomState, data: LogEvent, byCopy = true): Rea
     case "dice": {
       const out = new Set<string>();
       for (const roll of data.rolls) {
-        const reach = diceRollReach(state, roll);
+        const reach = diceRollReach(state, roll, stored, line);
         if (reach === "all") return "all";
         for (const id of reach) out.add(id);
       }
@@ -4080,11 +4156,15 @@ export function eventReach(state: RoomState, data: LogEvent, byCopy = true): Rea
   }
 }
 
-/** The players of the creature a roll line, a cast or a roll names. A creature that is gone is no one's. */
+/**
+ * The players of the creature a roll line, a cast or a roll names. A
+ * creature that is gone is no one's, but a character outlives its tokens,
+ * so a line that names both stays with the character's own players.
+ */
 function creaturePlayers(state: RoomState, ref: { tokenId?: string; characterId?: string }): string[] {
   if (ref.tokenId !== undefined) {
     const token = ownEntry(state.tokens, ref.tokenId);
-    return token ? ownersOf(state, token) : [];
+    if (token) return ownersOf(state, token);
   }
   if (ref.characterId !== undefined) return ownEntry(state.characters, ref.characterId)?.ownerIds ?? [];
   return [];
@@ -4092,18 +4172,23 @@ function creaturePlayers(state: RoomState, ref: { tokenId?: string; characterId?
 
 /**
  * Who may have an event about a creature: everyone when it names only a
- * character, or a token that players who do not own it could see when it
- * happened, else the token's players and, on a per-player scene, the sight
- * holders its list names (docs/design/design-v1-per-player-vision.md 6.5). An
- * effect companion's life (`lifeOnly`), by the link players' copies hold
- * (shownCompanion), reaches only its players however it was seen.
+ * character of the party's, or a token that players who do not own it could
+ * see when it happened, else the token's players and, on a per-player scene,
+ * the sight holders its list names (docs/design/design-v1-per-player-vision.md
+ * 6.5). One that names only a character of the DM's own is its players'
+ * (namesParty). One that names a token and its character goes by the token
+ * (characterOnLine), and stays with the character's own players once that
+ * token is gone. An effect companion's life (`lifeOnly`), by the link
+ * players' copies hold (shownCompanion), reaches only its players however it
+ * was seen.
  */
-function creatureReach(state: RoomState, data: { tokenId?: string; characterId?: string; seen?: true; seenBy?: string[] }, lifeOnly: boolean, byCopy = true): Reach {
-  if (data.characterId !== undefined && !ownEntry(state.characters, data.characterId)) return [];
-  if (data.tokenId === undefined) return "all";
+function creatureReach(state: RoomState, data: { tokenId?: string; characterId?: string; seen?: true; seenBy?: string[] }, lifeOnly: boolean, stored: StoredRules = {}, line?: number): Reach {
+  const character = data.characterId !== undefined ? ownEntry(state.characters, data.characterId) : undefined;
+  if (data.characterId !== undefined && !character) return [];
+  if (data.tokenId === undefined) return !character || stored.storedCharacters || namesParty(state, character, line) ? "all" : playersOf(state, character);
   const token = ownEntry(state.tokens, data.tokenId);
-  if (!token) return [];
-  const companionLife = lifeOnly && effectCompanion(state, token, byCopy);
+  if (!token) return creaturePlayers(state, data);
+  const companionLife = lifeOnly && effectCompanion(state, token, !stored.storedCompanion);
   if (data.seen && !companionLife) return "all";
   return companionLife || data.seenBy === undefined ? ownersOf(state, token) : [...ownersOf(state, token), ...data.seenBy];
 }
@@ -4115,10 +4200,11 @@ function creatureReach(state: RoomState, data: { tokenId?: string; characterId?:
  * know then, only the creature's players (docs/design/design-v1-combat-flow.md
  * 11.3). `unseen` changes no reach: such a roll reaches no one already, since nobody plays its creature and no sight holder saw it.
  */
-function diceRollReach(state: RoomState, roll: DiceRoll): Reach {
+function diceRollReach(state: RoomState, roll: DiceRoll, stored: StoredRules = {}, line?: number): Reach {
   // A Hit Point Die's roll tells the heal's size, so only the character's own players read it (docs/design/design-v1-slots.md 7).
   const own = roll.hidden || roll.hitDie !== undefined ? creaturePlayers(state, roll) : "all";
-  return roll.tokenId === undefined ? own : both(own, creatureReach(state, roll, false));
+  if (roll.tokenId === undefined && (roll.characterId === undefined || stored.storedCharacters)) return own;
+  return both(own, creatureReach(state, roll, false, stored, line));
 }
 
 /** Any player who owns nothing and was given nothing, as one who joins later is. No member id is empty. */
@@ -4165,8 +4251,9 @@ export function lineReach(state: RoomState, entry: Pick<LogEntry, "kind" | "data
  * so an op of many lines judges them all against the same room for about
  * the cost of reading each. The reach is stored, so it takes the op's
  * version: one stored before op version 37 reads a creature's outline on
- * hexes by the build's walls (clipsByHeldWalls), and one stored before 65 a
- * creature's companion link as stored (companionByCopy).
+ * hexes by the build's walls (clipsByHeldWalls), one stored before 65 a
+ * creature's companion link as stored (companionByCopy), and one stored
+ * before 74 every character as the party's (dmCharacters).
  */
 export function lineReader(state: RoomState, opVersion?: number): (entry: Pick<LogEntry, "kind" | "data">) => LineReach {
   // Each reader with their own sight and fog, which on a per-player scene are theirs alone, and any player the shared
@@ -4174,7 +4261,7 @@ export function lineReader(state: RoomState, opVersion?: number): (entry: Pick<L
   // line as members do.
   const held = clipsByHeldWalls(opVersion);
   const storedCompanion = companionByCopy(opVersion) ? {} : { storedCompanion: true as const };
-  const ctxOfReader = (viewer: Viewer): Ctx => ({ ...ctxOf(state, viewer, { sceneId: null }, held), member: true, settling: true, forOp: true, ...storedCompanion });
+  const ctxOfReader = (viewer: Viewer): Ctx => ({ ...ctxOf(state, viewer, { sceneId: null }, held), member: true, settling: true, forOp: true, ...storedCompanion, ...charactersAt(opVersion) });
   const players = Object.values(state.members)
     .filter((m) => m.kind === "player")
     .map((m) => m.id)
@@ -4277,10 +4364,11 @@ function settleSource(state: RoomState, data: Extract<LogEvent, { type: "hp" }>,
 /**
  * Whether a player may name a creature an HP line's source records
  * (docs/design/design-v1-damage-source.md S3): a token while it is visible to
- * them, and a character recorded without a token while they own it or one
- * of its tokens is visible to them.
+ * them, and a character recorded without a token while they own it, while a
+ * token of it they own is visible to them, or, for one of the party's
+ * (namesParty), while one that shows its name is.
  */
-function sourceInSight(ctx: Ctx, ref: SourceRef): boolean {
+function sourceInSight(ctx: Ctx, ref: SourceRef, line?: number): boolean {
   if ("tokenId" in ref) {
     const token = ownEntry(ctx.state.tokens, ref.tokenId);
     return token !== undefined && tokenVisibleTo(ctx, token);
@@ -4289,7 +4377,13 @@ function sourceInSight(ctx: Ctx, ref: SourceRef): boolean {
   if (!character) return false;
   // A player's device predicts its own change on its copy, where another player's character names no owners.
   const owners: readonly string[] | undefined = character.ownerIds;
-  return owners?.includes(ctx.viewer.memberId) === true || playedBy(ctx, character.id).some((token) => tokenVisibleTo(ctx, token));
+  if (owners?.includes(ctx.viewer.memberId) === true) return true;
+  const open = ctx.storedCharacters === true || namesParty(ctx.state, character, line);
+  return playedBy(ctx, character.id).some((token) => {
+    if (!tokenVisibleTo(ctx, token)) return false;
+    const mine: boolean | undefined = token.ownerIds?.includes(ctx.viewer.memberId);
+    return mine === true || (open && (ctx.storedCharacters === true || token.nameHidden !== true));
+  });
 }
 
 /** The tokens that play a character, in the order of their ids. */
@@ -4333,13 +4427,13 @@ function playedOf(tokens: RoomState["tokens"]): ReadonlyMap<string, readonly Tok
  * kept while it is still in their sight. A line read as written keeps the
  * candidates whole.
  */
-function sourceView(ctx: Ctx, source: HpSource): HpSource {
+function sourceView(ctx: Ctx, source: HpSource, line: number | undefined): HpSource {
   const all = source.creatures ?? [];
   const candidates = ctx.settling ? all : all.slice(0, 2);
   const creatures: SourceRef[] = [];
   for (const ref of candidates) {
     if (creatures.length === 2) break;
-    if (ctx.written || sourceInSight(ctx, ref)) creatures.push(ref);
+    if (ctx.written || sourceInSight(ctx, ref, line)) creatures.push(ref);
   }
   const out: HpSource = { by: source.by };
   if (source.dm) out.dm = true;
@@ -4571,14 +4665,20 @@ function withinParts(data: LogEvent, parts: LineParts, memberId: string): LogEve
   }
 }
 
-/** The creature a log event is about, as a player in sight of it now may have it: null when its token is gone or out of their sight. */
+/**
+ * The creature a log event is about, as a player in sight of it now may
+ * have it: null when its token is gone or out of their sight. A line that
+ * names a token and its character stays in the Log of whoever plays either,
+ * wherever the token stands, as a line that names the character alone does.
+ */
 function holderInSight(ctx: Ctx, data: { tokenId?: string; characterId?: string }): { token?: Token; character?: Character } | null {
   const holder: { token?: Token; character?: Character } = {};
   if (data.tokenId !== undefined) {
     const token = ownEntry(ctx.state.tokens, data.tokenId);
-    if (!token || !tokenVisibleTo(ctx, token)) return null;
-    holder.token = token;
-    const character = characterOf(ctx.state, token);
+    const theirs = data.characterId !== undefined && creaturePlayers(ctx.state, data).includes(ctx.viewer.memberId);
+    if (!theirs && (!token || !tokenVisibleTo(ctx, token))) return null;
+    if (token) holder.token = token;
+    const character = token && characterOf(ctx.state, token);
     if (character) holder.character = character;
   }
   if (data.characterId !== undefined) {
@@ -4611,14 +4711,63 @@ function holderFor(ctx: Ctx, data: { tokenId?: string; characterId?: string }): 
 
 /** The HP numbers a read gives: those the viewer may read now, or, for a line read as written, all its parts left them. */
 function accessFor(ctx: Ctx, holder: { token?: Token; character?: Character }): HpAccess {
-  return ctx.written ? "exact" : hpAccess(ctx.state, ctx.viewer, holder, !ctx.storedCompanion);
+  return ctx.written ? "exact" : hpAccess(ctx.state, ctx.viewer, holder, ctx);
 }
 
-function projectEventCtx(ctx: Ctx, data: LogEvent, copy = false): LogEvent | null {
+/**
+ * A line that names a token and its character, as everyone who plays
+ * neither reads it: by the token alone, as a line about any creature.
+ */
+function withoutCharacter<T extends { tokenId?: string; characterId?: string }>(ctx: Ctx, named: T): T {
+  if (named.tokenId === undefined || named.characterId === undefined || creaturePlayers(ctx.state, named).includes(ctx.viewer.memberId)) return named;
+  const { characterId: _character, ...rest } = named;
+  return rest as T;
+}
+
+/**
+ * Whether the viewer reads one of the party's characters by its name and
+ * picture alone, with no HP, life or condition: while a token of it that
+ * hides its name, and that the DM does not hide, stands on a floor players
+ * see, unless they play the character or have a token of it in view that
+ * shows its name. So the character's own changes never say who the other
+ * token is.
+ */
+function readsNameAlone(ctx: Ctx, character: Character): boolean {
+  if (ctx.viewer.role === "dm" || ctx.storedCharacters || !partysCharacter(ctx.state, character)) return false;
+  const tokens = playedBy(ctx, character.id);
+  if (!tokens.some((t) => t.nameHidden === true && t.visibility !== "dm" && playersSee(ctx.state, t.sceneId))) return false;
+  if (playersOf(ctx.state, character).includes(ctx.viewer.memberId)) return false;
+  return !tokens.some((t) => t.nameHidden !== true && tokenVisibleTo(ctx, t));
+}
+
+/** Whether a line that names a character alone is about one its reader has no HP, life or condition of as the op ends (readsNameAlone). */
+function settlesUnread(ctx: Ctx, data: { tokenId?: string; characterId?: string }): boolean {
+  if (!ctx.settling || data.tokenId !== undefined || data.characterId === undefined) return false;
+  const character = ownEntry(ctx.state.characters, data.characterId);
+  return character !== undefined && readsNameAlone(ctx, character);
+}
+
+function projectEventCtx(ctx: Ctx, data: LogEvent, copy = false, line?: number): LogEvent | null {
   // A copy of a secret roll of someone else's, read as the bare line then, names no roll or creature to check again.
   if (copy && data.type === "dice" && data.to === "dm" && data.rolls.length === 0) return ctx.member && data.by !== ctx.viewer.memberId ? data : null;
-  if (!ctx.written && !reaches(eventReach(ctx.state, data, !ctx.storedCompanion), ctx.viewer.memberId)) return null;
+  if (!ctx.written && !reaches(eventReach(ctx.state, data, ctx, line), ctx.viewer.memberId)) return null;
   data = withoutLists(data, ctx.viewer.memberId);
+  switch (data.type) {
+    case "hp":
+    case "concentration":
+    case "effect":
+    case "deathSave":
+    case "life":
+    case "use":
+      if (settlesUnread(ctx, data)) return null;
+      data = withoutCharacter(ctx, data);
+      break;
+    case "rest":
+      data = withoutCharacter(ctx, data);
+      break;
+    default:
+      break;
+  }
   switch (data.type) {
     case "hp": {
       const holder = holderFor(ctx, data);
@@ -4631,7 +4780,7 @@ function projectEventCtx(ctx: Ctx, data: LogEvent, copy = false): LogEvent | nul
       if (data.seen) out.seen = true;
       if (data.crit !== undefined) out.crit = data.crit;
       if (data.back) out.back = true;
-      if (data.source !== undefined) out.source = sourceView(ctx, data.source);
+      if (data.source !== undefined) out.source = sourceView(ctx, data.source, line);
       if (access !== "none" && data.label !== undefined) out.label = data.label;
       if (access === "exact") {
         if (data.amount !== undefined) out.amount = data.amount;
@@ -4659,7 +4808,7 @@ function projectEventCtx(ctx: Ctx, data: LogEvent, copy = false): LogEvent | nul
       // Everyone who sees the creature sees it rest. The HP it got back is as private as its HP.
       const holder = holderFor(ctx, data);
       if (!holder) return null;
-      const access = accessFor(ctx, holder);
+      const access = settlesUnread(ctx, data) ? "none" : accessFor(ctx, holder);
       const out: LogEvent = { type: "rest", kind: data.kind };
       if (data.tokenId !== undefined) out.tokenId = data.tokenId;
       if (data.characterId !== undefined) out.characterId = data.characterId;
@@ -4746,7 +4895,7 @@ function projectEventCtx(ctx: Ctx, data: LogEvent, copy = false): LogEvent | nul
       return out;
     }
     case "dice":
-      return projectDiceCtx(ctx, data);
+      return projectDiceCtx(ctx, data, line);
     case "use": {
       // The DM's and its owners' read the counts (docs/design/design-v1-combat-controls.md 8). Others read only a public use, by name.
       const holder = holderFor(ctx, data);
@@ -4826,10 +4975,10 @@ function ownsRow(ctx: Ctx, row: ProjectedEntry): boolean {
  * hidden or in the dark leaves no trace. A table display is no member of
  * the room and gets no line, as it gets no `roll` line.
  */
-function projectDiceCtx(ctx: Ctx, data: Extract<LogEvent, { type: "dice" }>): LogEvent | null {
+function projectDiceCtx(ctx: Ctx, data: Extract<LogEvent, { type: "dice" }>, line?: number): LogEvent | null {
   if (!ctx.member) return null;
-  const rolls = keptRolls(ctx, data).map((i): DiceRoll => {
-    const roll = data.rolls[i]!;
+  const rolls = keptRolls(ctx, data, line).map((i): DiceRoll => {
+    const roll = withoutCharacter(ctx, data.rolls[i]!);
     // The mark is the DM's, so the DM's log alone says the roll was kept from players, and so is a roll's list of who saw it (6.5).
     if (!roll.hidden && !roll.unseen && roll.seenBy === undefined) return roll;
     const { hidden: _hidden, unseen: _unseen, seenBy, ...rest } = roll;
@@ -4848,10 +4997,10 @@ function projectDiceCtx(ctx: Ctx, data: Extract<LogEvent, { type: "dice" }>): Lo
 }
 
 /** The places of a dice line's rolls a player gets: each that reaches them (diceRollReach) and names no token or one in their sight now. */
-function keptRolls(ctx: Ctx, data: Extract<LogEvent, { type: "dice" }>): number[] {
+function keptRolls(ctx: Ctx, data: Extract<LogEvent, { type: "dice" }>, line?: number): number[] {
   const out: number[] = [];
   data.rolls.forEach((roll, i) => {
-    if (ctx.written || (reaches(diceRollReach(ctx.state, roll), ctx.viewer.memberId) && (roll.tokenId === undefined || holderInSight(ctx, roll) !== null))) out.push(i);
+    if (ctx.written || (reaches(diceRollReach(ctx.state, roll, ctx, line), ctx.viewer.memberId) && (roll.tokenId === undefined || holderInSight(ctx, roll) !== null))) out.push(i);
   });
   return out;
 }
@@ -4941,7 +5090,7 @@ function projectLogEntryCtx(ctx: Ctx, entry: LogEntry): LogEntry | null {
     const data = projectCorrection(ctx.state, ctx.viewer, entry.data, parts?.correction, (key) => projectEntityCtx(ctx, key));
     return data ? { ...line, data } : null;
   }
-  const data = projectEventCtx(ctx, parts ? withinParts(entry.data, parts, me) : entry.data, audience === "party");
+  const data = projectEventCtx(ctx, parts ? withinParts(entry.data, parts, me) : entry.data, audience === "party", lineNumber(entry.id));
   if (!data) return null;
   return data === entry.data && whole ? entry : { ...line, data };
 }
@@ -5024,9 +5173,9 @@ export function projectStateForOp(state: RoomState, viewer: Viewer, opts: Projec
   return held ? out : { ...out, tokens: Object.fromEntries(Object.entries(out.tokens).map(([id, t]) => [id, unmarked(t)])) };
 }
 
-/** The projection's context for the op `env` stores: its walls rule (clipsByHeldWalls), its companion rule (companionByCopy) and, at every version, what only a stored op reads (Ctx `forOp`). */
+/** The projection's context for the op `env` stores: its walls rule (clipsByHeldWalls), its companion rule (companionByCopy), whose its characters are (dmCharacters) and, at every version, what only a stored op reads (Ctx `forOp`). */
 function ctxForOp(state: RoomState, viewer: Viewer, opts: ProjectOpts, env: Pick<Env, "opVersion">): Ctx {
-  const ctx: Ctx = { ...ctxOf(state, viewer, opts, clipsByHeldWalls(env.opVersion)), forOp: true };
+  const ctx: Ctx = { ...ctxOf(state, viewer, opts, clipsByHeldWalls(env.opVersion)), forOp: true, ...charactersAt(env.opVersion) };
   return companionByCopy(env.opVersion) ? ctx : { ...ctx, storedCompanion: true };
 }
 
@@ -5939,21 +6088,28 @@ export function dependents(state: RoomState, touched: EntityKey[], other?: RoomS
   }
   // A character an HP line's source names reaches a player through any of its tokens in their sight (sourceInSight).
   const playing = new Set<string>();
+  // A line that names a character alone reaches whoever owns a token of it where it is not everyone's (creatureReach), so
+  // such a token that comes or goes takes those lines with it.
+  const lent = new Set<string>();
   for (const id of tokenIds) {
     const token = ownEntry(state.tokens, id);
-    if (token && "ref" in token.actor) playing.add(token.actor.ref);
+    if (!token || !("ref" in token.actor)) continue;
+    playing.add(token.actor.ref);
+    const character = ownEntry(state.characters, token.actor.ref);
+    if (character && token.ownerIds?.length > 0 && (character.linesFrom !== undefined || !partysCharacter(state, character))) lent.add(character.id);
   }
+  const named = (characterId: string | undefined) => characterId !== undefined && (characterIds.has(characterId) || lent.has(characterId));
   for (const entry of state.log) {
     const data = entry.data;
     if (!data) continue;
     const refsToken = "tokenId" in data && data.tokenId !== undefined && tokenIds.has(data.tokenId);
-    const refsCharacter = "characterId" in data && data.characterId !== undefined && characterIds.has(data.characterId);
+    const refsCharacter = "characterId" in data && named(data.characterId);
     const refsHandout = data.type === "handout" && handoutIds.has(data.handoutId);
     const refsEncounter = data.type === "turn" && encounterTouched;
     // An area's reminder follows the area's own projection too.
     const refsTemplate = data.type === "area" && templateIds.has(data.templateId);
     // A dice line names a creature in each roll (docs/design/design-v1-dice.md 5.2).
-    const refsRoll = data.type === "dice" && data.rolls.some((r) => (r.tokenId !== undefined && tokenIds.has(r.tokenId)) || (r.characterId !== undefined && characterIds.has(r.characterId)));
+    const refsRoll = data.type === "dice" && data.rolls.some((r) => (r.tokenId !== undefined && tokenIds.has(r.tokenId)) || named(r.characterId));
     // An HP line's source names its creatures, every one an entry of its readers can point at (docs/design/design-v1-damage-source.md 3.4).
     const refsSource = data.type === "hp" && data.source?.creatures?.some((ref) => ("tokenId" in ref ? tokenIds.has(ref.tokenId) : characterIds.has(ref.characterId) || playing.has(ref.characterId))) === true;
     if (refsToken || refsCharacter || refsHandout || refsEncounter || refsTemplate || refsRoll || refsSource) add(keys.log(entry.id));
