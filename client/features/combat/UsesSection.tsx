@@ -13,6 +13,7 @@ import type { ModuleId } from "../modules/registry.ts";
 import { updateTitle } from "../resources/logic.ts";
 import type { SheetMode } from "../resources/ResourceSheet.tsx";
 import { openSetupSheet } from "../tokens/characterPage.ts";
+import { setupAction } from "../tokens/setupSteps.ts";
 import { Section, SmallButton } from "../tokens/ui.tsx";
 import { classesLine, levelMismatch, NO_CLASSES } from "../slots/logic.ts";
 import { CreatureUses, useUsesPresence } from "./CombatUses.tsx";
@@ -113,7 +114,7 @@ export function UsesSection(props: { target: ActorTarget; name: string; characte
         ) : (
           <div data-uses-classes={character.id} data-search={props.search?.classes} style={{ display: "grid", gap: theme.space(1), justifyItems: "start" }}>
             <Help>{NO_CLASSES}</Help>
-            <OpenerButton onOpen={(from) => openClasses(from)}>Add your classes</OpenerButton>
+            <OpenerButton action={setupAction("classes", character.id)} onOpen={(from) => openClasses(from)}>Add your classes</OpenerButton>
           </div>
         )
       ) : null}
@@ -123,7 +124,7 @@ export function UsesSection(props: { target: ActorTarget; name: string; characte
             <Help>{`A character holds at most ${LIMITS.resourcesPerCharacter} class resources. Remove one to add another.`}</Help>
           ) : (
             <div data-uses-add={character.id} {...partMark("classResources")}>
-              <OpenerButton icon="plus" onOpen={(from) => open({ kind: "add" }, from)}>
+              <OpenerButton icon="plus" action={setupAction("resources", character.id)} onOpen={(from) => open({ kind: "add" }, from)}>
                 Add a class resource
               </OpenerButton>
             </div>
@@ -146,10 +147,10 @@ function LineWith(props: { text: string; part?: ModuleId; children: ReactNode })
 }
 
 /** A small button that hands the sheet it opens the element to give focus back to. */
-function OpenerButton(props: { onOpen(from: HTMLElement | null): void; icon?: IconName; children: ReactNode }) {
+function OpenerButton(props: { onOpen(from: HTMLElement | null): void; icon?: IconName; action?: string; children: ReactNode }) {
   const ref = useRef<HTMLButtonElement>(null);
   return (
-    <SmallButton ref={ref} icon={props.icon} onClick={() => props.onOpen(ref.current)}>
+    <SmallButton ref={ref} icon={props.icon} action={props.action} onClick={() => props.onOpen(ref.current)}>
       {props.children}
     </SmallButton>
   );

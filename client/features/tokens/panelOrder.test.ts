@@ -406,13 +406,14 @@ describe("setup and Position for each viewer (docs/design/design-v1-token-sectio
 });
 
 /** A character's page's parts for a viewer, from their own copy of the room, as CharacterPage decides them. */
-function pageFor(state: ReturnType<typeof room>, viewer: typeof DM, characterId: string, has: { companions?: boolean } = {}): CardPartId[] {
+function pageFor(state: ReturnType<typeof room>, viewer: typeof DM, characterId: string, has: { companions?: boolean; setup?: boolean } = {}): CardPartId[] {
   const view = projectState(state, viewer, { sceneId: "s1" });
   const c = view.characters[characterId] as Character;
   const access = characterAccess({ role: viewer.role, memberId: viewer.memberId, character: c });
   return cardGroups({
     dm: access.dm,
     plays: access.owner,
+    setup: has.setup ?? false,
     statBlock: access.full,
     companions: has.companions ?? true,
     notes: access.canEditActor("notes") || !!c.actor.notes?.trim() || access.dm,
@@ -451,6 +452,17 @@ describe("a character's page's parts (docs/design/design-v1-look-pass.md 3.1)", 
     assert.equal(none.indexOf("statBlock"), none.indexOf("header") + 1);
   });
 
+  test("First steps stands between the header and the stat block while any is open, for whoever fills them in", () => {
+    const state = room();
+    state.characters.c = character("c", { ownerIds: ["p1"] });
+    for (const viewer of [DM, P1]) {
+      const parts = pageFor(state, viewer, "c", { setup: true });
+      assert.deepEqual(parts.slice(0, 3), ["header", "setup", "statBlock"], viewer.memberId);
+      assert.deepEqual(parts.filter((p) => p !== "setup"), pageFor(state, viewer, "c"), "nothing else moves");
+    }
+    assert.deepEqual(pageFor(state, P2, "c", { setup: true }), ["header"], "never for anyone else");
+  });
+
   test("Companions follows Combat with companions or the right to add one, and is not drawn with neither", () => {
     const state = room();
     state.characters.c = character("c");
@@ -460,7 +472,7 @@ describe("a character's page's parts (docs/design/design-v1-look-pass.md 3.1)", 
   });
 
   test("Notes is not drawn with nothing to read and no right to write", () => {
-    assert.equal(cardGroups({ dm: false, plays: true, statBlock: true, companions: true, notes: false, image: true }).includes("notes"), false);
+    assert.equal(cardGroups({ dm: false, plays: true, setup: false, statBlock: true, companions: true, notes: false, image: true }).includes("notes"), false);
   });
 
   test("anyone else sees the header alone: only the DM and the character's players open its page", () => {

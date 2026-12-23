@@ -193,12 +193,14 @@ export function combatSummary(input: { hp: string; effects: number; reactionUsed
 }
 
 /** A character's page, top to bottom (docs/design/design-v1-look-pass.md 3.1): the header with its actions row, then parts that are groups but Remove. */
-export type CardPartId = "header" | "statBlock" | "combat" | "companions" | "notes" | "image" | "stats" | "owners" | "remove";
+export type CardPartId = "header" | "setup" | "statBlock" | "combat" | "companions" | "notes" | "image" | "stats" | "owners" | "remove";
 
 export type CardGroupsInput = {
   dm: boolean;
   /** A player who plays the character, alone or with others. */
   plays: boolean;
+  /** The character still has first steps to fill in (setupSteps.ts setupOpen). */
+  setup: boolean;
   /** The viewer reads the character's stat block (statBlockLink.ts statBlockShown). */
   statBlock: boolean;
   /** The viewer's copy holds a companion of the character, or the viewer may add one. */
@@ -211,7 +213,8 @@ export type CardGroupsInput = {
 
 /**
  * Which parts a character's page shows, in the token panel's order by use:
- * the header with the quick numbers and its actions (headerActions), the
+ * the header with the quick numbers and its actions (headerActions), a new
+ * character's First steps while any is open, the
  * stat block, Combat, Companions, Notes, then setup folded at the foot,
  * and Remove last. A
  * player opens the page for companions more often than to edit its
@@ -224,6 +227,7 @@ export type CardGroupsInput = {
 export function cardGroups(input: CardGroupsInput): CardPartId[] {
   const out: CardPartId[] = ["header"];
   if (!input.dm && !input.plays) return out;
+  if (input.setup) out.push("setup");
   if (input.statBlock) out.push("statBlock");
   out.push("combat");
   if (input.companions) out.push("companions");

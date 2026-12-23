@@ -14,7 +14,7 @@ export default async (c: any) => {
   await charactersList(c, dm);
   await panel.getByText("Thorn", { exact: true }).first().click();
   await dm.waitForTimeout(1000);
-  await panel.getByRole("button", { name: "Add a class resource" }).click();
+  await panel.getByRole("button", { name: "Add a class resource" }).last().click();
   const sheet = dm.getByRole("dialog", { name: "Add a class resource" });
   await sheet.waitFor();
   await sheet.getByRole("combobox").first().selectOption({ label: "Fighter" });

@@ -115,15 +115,19 @@ export type CharacterPageDraws = {
   stats: StatRows;
 };
 
-/** A character's page for one viewer. */
-export function characterPageDraws(input: { access: CharacterAccess; character: Character }): CharacterPageDraws {
+/**
+ * A character's page for one viewer. `setup` is whether First steps shows,
+ * which the page reads from the parts this device shows (SetupGroup.tsx).
+ * The search never routes to that group, so it leaves it out.
+ */
+export function characterPageDraws(input: { access: CharacterAccess; character: Character; setup?: boolean }): CharacterPageDraws {
   const { access } = input;
   const { actor } = input.character;
   const notes = access.canEditActor("notes") || !!actor.notes?.trim() || access.dm;
   const noAc = hpLess(actor);
   const fromBlock = input.character.stats !== undefined;
   return {
-    parts: cardGroups({ dm: access.dm, plays: access.owner, statBlock: access.full, companions: true, notes, image: access.canEdit("defaultImage") }),
+    parts: cardGroups({ dm: access.dm, plays: access.owner, setup: input.setup ?? false, statBlock: access.full, companions: true, notes, image: access.canEdit("defaultImage") }),
     noAc,
     fromBlock,
     stats: statRows({ actor, canEdit: access.canEditActor, noAc, fromBlock }),

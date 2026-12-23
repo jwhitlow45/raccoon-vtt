@@ -14,7 +14,7 @@ import { uiScale } from "../device/settings.ts";
  * `own` relation's `statBlock`, so a character's block opens or folds
  * alike in both places.
  */
-export const PAGE_FOLD_KEYS = ["page.combat", "page.companions", "page.notes", "page.image", "page.stats", "page.owners"] as const;
+export const PAGE_FOLD_KEYS = ["page.setup", "page.combat", "page.companions", "page.notes", "page.image", "page.stats", "page.owners"] as const;
 
 /*
  * The token panel's folds (docs/design/design-v1-token-panel.md 3.5 and
@@ -80,6 +80,8 @@ export function foldDefaults(layout: Size): Folds {
     "other.statBlock": wide,
     "other.combat": true,
     "other.notes": true,
+    // First steps shows only while a new character needs it, and leaves on its own.
+    "page.setup": true,
     // A character's page opens on what play changes and on its companions, the reasons to open it, and keeps setup folded.
     "page.combat": true,
     "page.companions": true,

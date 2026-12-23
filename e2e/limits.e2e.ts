@@ -576,7 +576,7 @@ describe("raccoon-vtt player limits on a device", { timeout: 600_000 }, () => {
           const fold = ana.getByRole("button", { name: "Stat block", exact: true });
           await fold.waitFor();
           if ((await fold.getAttribute("aria-expanded")) !== "true") await fold.click();
-          await ana.getByRole("button", { name: "Add a stat block" }).click();
+          await ana.getByRole("button", { name: "Add a stat block" }).last().click();
           const editor = ana.getByRole("dialog", { name: "Bree's stat block" });
           await editor.waitFor();
           await editor.getByLabel("Level", { exact: true }).fill("3");

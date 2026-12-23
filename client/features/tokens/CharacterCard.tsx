@@ -41,6 +41,8 @@ import { NO_ROOM, onSceneFloors, placementScene, playerToken } from "./playerCha
 import { noRoomFor } from "./spots.ts";
 import { QuickNumbers } from "./QuickNumbers.tsx";
 import { RestSection } from "./RestSection.tsx";
+import { SETUP_MARK, SetupGroup, useSetupSteps } from "./SetupGroup.tsx";
+import { setupOpen } from "./setupSteps.ts";
 import { hpUnits, unitText, vitals } from "./statSummary.ts";
 import { CardNotesField, SheetUrlField, StatsFields } from "./StatsSection.tsx";
 import { ConfirmButton, NumberField, TextField } from "./ui.tsx";
@@ -66,7 +68,8 @@ export function characterPicture(character: Pick<Character, "name" | "defaultIma
  * docs/design/design-v1-look-pass.md 3.1), for the DM and the character's players.
  * The character lives at room level and every token of it points here, so
  * HP and conditions follow the PC from scene to scene. It opens as the token
- * panel does, with the creature's header and the stat block under it, then
+ * panel does, with the creature's header and the stat block under it, a new
+ * character's First steps between them, then
  * the token panel's groups by use (panelOrder.ts cardGroups), each as this
  * device last left it (panelFolds.ts). Only the stat block's fold is shared
  * with the token panel. It holds nothing of a token on a map: no position,
@@ -97,6 +100,7 @@ export function CharacterPage(props: { character: Character; close: PanelClose; 
   const placeMine = useRoomView((s) => (s.view ? playersPlace(s.view) : false));
   // Hidden class resources leave the rest's words, as their rows leave Uses (docs/design/design-v1-features.md 3).
   const resourcesShown = useModule("classResources");
+  const steps = useSetupSteps(character);
   const { folds, slot } = usePanelFolds();
   const preview = usePreview() !== null;
   // A viewer's tap is what this device remembers. "View as a player" reads what is stored and never writes it.
@@ -123,7 +127,7 @@ export function CharacterPage(props: { character: Character; close: PanelClose; 
   // A character's size is one of the six: Custom is a token's alone.
   const cells = character.size === "custom" ? 1 : SIZE_CELLS[character.size];
   // The room search reads the same rule, so it offers only what this page draws.
-  const { parts, noAc, fromBlock } = characterPageDraws({ access, character });
+  const { parts, noAc, fromBlock } = characterPageDraws({ access, character, setup: setupOpen(steps) });
   const headerRow = headerActions({ dm: access.dm, on: "page", plays: access.owner, playersPlace: placeMine }).flatMap((id) =>
     id === "place" ? [<PlaceToken key={id} character={character} close={props.close} />] : id === "placeMine" ? [<PlaceMine key={id} character={character} close={props.close} />] : [],
   );
@@ -176,6 +180,8 @@ export function CharacterPage(props: { character: Character; close: PanelClose; 
             <QuickNumbers items={vitals({ actor, token: { kind: "pc" }, fullAccess: access.full, place: "panel" })} actor={actor} token={{ kind: "pc", elevation: 0 }} />
           </CreatureHeader>
         );
+      case "setup":
+        return <SetupGroup key={id} character={character} steps={steps} fold={fold("page.setup")} />;
       case "statBlock":
         // The one fold the page shares with the token panel: the `own` relation's, as every viewer of the page plays or runs the character.
         return <PcStatBlock key={id} search="character.stat-block" character={character} roll={blockRoll} fold={fold("statBlock")} />;
@@ -272,7 +278,9 @@ export function CharacterPage(props: { character: Character; close: PanelClose; 
   // The stat block's roll header heads the page. Keyed by the character, since the panel keeps this page mounted as it switches to another's, which must not show this one's roll (D-261101-095) or take over anything half done here: a Delete pressed once, an open picker, a typed field.
   return (
     <BlockHeaderHost key={character.id}>
-      <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", fontSize: theme.font.body14 }}>{parts.map(part)}</div>
+      <div {...{ [SETUP_MARK.page]: character.id }} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", fontSize: theme.font.body14 }}>
+        {parts.map(part)}
+      </div>
     </BlockHeaderHost>
   );
 }

@@ -146,10 +146,11 @@ export const SURFACES: readonly SurfaceEntry[] = [
   // Characters
   { file: "client/features/pcstats/PcStatBlock.tsx", sites: 13, ...CHARACTERS },
   { file: "client/features/pcstats/Resync.tsx", sites: 18, ...CHARACTERS },
-  { file: "client/features/tokens/CharacterCard.tsx", sites: 33, ...CHARACTERS },
+  { file: "client/features/tokens/CharacterCard.tsx", sites: 34, ...CHARACTERS },
   { file: "client/features/tokens/CharactersPanel.tsx", sites: 30, ...CHARACTERS },
   { file: "client/features/tokens/CompanionsSection.tsx", sites: 30, ...CHARACTERS },
   { file: "client/features/tokens/RestSection.tsx", sites: 7, ...CHARACTERS },
+  { file: "client/features/tokens/SetupGroup.tsx", sites: 3, ...CHARACTERS },
   { file: "client/features/slots/HitDiceRows.tsx", sites: 9, ...CHARACTERS },
   // Token panel
   { file: "client/features/combat/UsesSection.tsx", sites: 10, ...TOKEN_PANEL },
@@ -1231,6 +1232,8 @@ export const PRIMITIVES: readonly string[] = [
   "client/features/tokens/RestSection.tsx#RestSection",
   "client/features/tokens/Revive.tsx#ReviveButton",
   "client/features/tokens/SaveEndsFields.tsx#SaveEndsFields",
+  "client/features/tokens/SetupGroup.tsx#SetupGroup",
+  "client/features/tokens/SetupGroup.tsx#Step",
   "client/features/tokens/SetupSheetsHost.tsx#SetupSheetOf",
   "client/features/tokens/SetupSheetsHost.tsx#SetupSheetsHost",
   "client/features/tokens/SheetDialog.tsx#SheetDialog",

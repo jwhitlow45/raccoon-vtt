@@ -431,6 +431,16 @@ export function linkedRoom(): RoomState {
   state.characters.bree = linked;
   return state;
 }
+
+/** The table as Bree was just made: no classes, stat block, class resources or Sheet link, so her page shows all four First steps. */
+export function newCharacterRoom(): RoomState {
+  const state = tableRoom();
+  const { classes: _classes, resources: _resources, stats: _stats, ddbSync: _synced, ...made } = state.characters.bree!;
+  const { sheetUrl: _link, uses: _uses, ...actor } = made.actor;
+  state.characters.bree = { ...made, actor };
+  return state;
+}
+const BREE_NEW_HOLDS: Holder = { mayAdd: true };
 /** Bree on her own page, where this viewer may add classes and resources (D-261127-423), and on her token, where she holds what she has. */
 const BREE_HOLDS: Holder = { classes: BREE_CLASSES, resources: [RAGE, HANDS], ddbSync: { at: AT }, mayAdd: true };
 const BREE_TOKEN_HOLDS: Holder = { classes: BREE_CLASSES, resources: [RAGE, HANDS], ddbSync: { at: AT } };
@@ -661,6 +671,14 @@ export const FIXTURES: readonly Fixture[] = [
     room: linkedRoom,
     homes: [{ home: "uses", holder: BREE_LINKED_HOLDS }, { home: "rest", holder: BREE_LINKED_HOLDS }, { home: "companions" }, { home: "statBlock", holder: BREE_LINKED_HOLDS }, { home: "images" }],
     draw: () => createElement(CharacterPage, { character: linkedRoom().characters.bree!, close: noop, onAddCompanion: noop, onBlocks: noop, onDelete: () => null }),
+  },
+  {
+    surface: "Characters",
+    name: "Bree's page as she was just made, with all her First steps",
+    roles: ["dm", "player"],
+    room: newCharacterRoom,
+    homes: [{ home: "uses", holder: BREE_NEW_HOLDS }, { home: "rest", holder: BREE_NEW_HOLDS }, { home: "companions" }, { home: "images" }],
+    draw: () => createElement(CharacterPage, { character: newCharacterRoom().characters.bree!, close: noop, onAddCompanion: noop, onBlocks: noop, onDelete: () => null }),
   },
   { surface: "Characters", name: "the Characters panel's list", roles: ["dm"], draw: () => createElement(CharactersPanel as never, PANEL as never) },
   {

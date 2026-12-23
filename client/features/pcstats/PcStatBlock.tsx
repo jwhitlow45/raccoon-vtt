@@ -12,6 +12,7 @@ import { editsPcStats } from "../tokens/access.ts";
 import { SrdLoadFailed } from "../monsters/SrdLoadFailed.tsx";
 import { StatBlockView } from "../monsters/StatBlockView.tsx";
 import { pcBlockSummary, takeShapeWords } from "../tokens/creatureKind.ts";
+import { setupAction } from "../tokens/setupSteps.ts";
 import { useSrdList } from "../tokens/StatSummary.tsx";
 import { saveUnitsOf } from "../tokens/statSummary.ts";
 import { Note, SmallButton } from "../tokens/ui.tsx";
@@ -78,7 +79,7 @@ export function PcStatBlock(props: {
   );
   const add = () =>
     edits ? (
-      <SmallButton wrap onClick={() => openStats(character.id)}>
+      <SmallButton wrap action={setupAction("statBlock", character.id)} onClick={() => openStats(character.id)}>
         Add a stat block
       </SmallButton>
     ) : null;
