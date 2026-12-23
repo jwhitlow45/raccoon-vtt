@@ -587,9 +587,10 @@ export type ReloadHeld = "typed" | "upload" | { readonly until: string };
  * One thing that holds it, as its form reports it, with what Leave room
  * needs to know besides (panels/leaveQuestion.ts). `chat` is a chat message
  * typed. `place` holds only where the DM is, such as a new scene just
- * opened: leaving loses nothing they made.
+ * opened: leaving loses nothing they made. `loses` names what is lost where
+ * that is nothing they typed or picked, such as a link shown once.
  */
-export type ReloadHold = "typed" | "upload" | { readonly until: string; readonly chat?: true; readonly place?: true };
+export type ReloadHold = "typed" | "upload" | { readonly until: string; readonly chat?: true; readonly place?: true; readonly loses?: string };
 
 export type RoomView = {
   history?: HistoryView;

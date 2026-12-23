@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useStore } from "zustand";
 import { personName } from "#shared/logText.ts";
 import { generatePassphrase } from "#shared/passphrase.ts";
 import { ErrorText } from "../../components/Field.tsx";
@@ -21,9 +22,11 @@ import { navigate } from "../../lib/navigation.ts";
 import { useUnsavedInput, useUnsavedSince } from "../../lib/sheetSwipe.ts";
 import { useShareOrigin } from "../../lib/shareOrigin.ts";
 import { theme } from "../../lib/theme.ts";
+import { useScoped } from "../../state/scope.ts";
 import { useRoomView } from "../../state/view.ts";
 import { ConfirmAction, SecretLink } from "./controls.tsx";
 import { ASK_ONLY_LINK_NOTE, useJoinMode } from "./JoinRequests.tsx";
+import { newDmLinkSlot } from "./newDmLink.ts";
 import { absoluteLink, deviceSeenText, inviteCountdown, inviteUsed, passwordProblem, signOutNames, weakPasswordText } from "./invite.ts";
 import { PlayerLinkShare } from "./PlayerLinkShare.tsx";
 import { devicesSummary } from "./summaries.ts";
@@ -421,7 +424,8 @@ export function DmDevices() {
   const [refreshing, setRefreshing] = useState(false);
   const [invite, setInvite] = useState<{ link: string; expiresAt: string } | null>(null);
   // The path, joined to the share origin on each render, so a new network address reaches a link already shown.
-  const [newPath, setNewPath] = useState<string | null>(null);
+  const made = useScoped(newDmLinkSlot);
+  const newPath = useStore(made, (s) => s.path);
   const shareOrigin = useShareOrigin();
   const newLink = newPath === null ? null : absoluteLink(newPath, shareOrigin);
 
@@ -564,8 +568,9 @@ export function DmDevices() {
           <>
             <StandIn {...REPLACE_LINK}>
               <Notice tone="warning" role="status">
-                This is the new DM link. It is shown only this once. Keep it somewhere safe, like a password manager, and do
-                not share it with players.
+                This is the new DM link. Every other DM device was signed out, co-DMs included, and needs it to come back.
+                Keep it somewhere safe, away from the players. It is not shown again once you press I saved it or close this
+                page.
               </Notice>
             </StandIn>
             <SecretLink value={newLink} label="New DM link" noun="DM" />
@@ -573,7 +578,7 @@ export function DmDevices() {
               <QrCode value={newLink} label="QR code of the new DM link" />
             </div>
             <Line>
-              <Leave onClick={() => setNewPath(null)}>I saved it</Leave>
+              <Leave onClick={() => made.setState({ path: null })}>I saved it</Leave>
             </Line>
           </>
         ) : (
@@ -589,7 +594,7 @@ export function DmDevices() {
               act("replace", async () => {
                 const res = await api.replaceDmLink(roomId);
                 setInvite(null);
-                setNewPath(res.dmLink);
+                made.setState({ path: res.dmLink });
                 await load();
               })
             }

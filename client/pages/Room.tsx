@@ -59,6 +59,7 @@ import { CharacterFormHold } from "../features/tokens/characterFormHold.ts";
 import { PlaylistHold } from "../features/sound/music/makerDraft.ts";
 import { LastWords, UnsavedHost } from "../features/edits/Unsaved.tsx";
 import { EncounterHold } from "../features/encounters/kept.ts";
+import { NewDmLinkHold } from "../features/dm/newDmLink.ts";
 import { NewSceneHold } from "../features/scenes/newSceneDraft.ts";
 import { EditorHost } from "../features/monsters/EditorHost.tsx";
 import { PcStatsHost } from "../features/pcstats/PcStatsEditor.tsx";
@@ -394,6 +395,7 @@ export function Room() {
       <SetupSheetsHost />
       {/* Beside it too, so what a closed panel keeps still holds the page's own reload. */}
       <EncounterHold />
+      <NewDmLinkHold />
       <NewSceneHold />
       <GridHold />
       <HandoutHold />

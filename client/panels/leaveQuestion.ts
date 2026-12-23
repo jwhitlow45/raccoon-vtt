@@ -29,7 +29,8 @@ const listed = (parts: readonly string[]) => (parts.length < 2 ? (parts[0] ?? ""
  * where the DM is, whose scene is saved.
  */
 export function leaveQuestion(on: Leaving): string | null {
-  const toDo = on.holds.flatMap((h) => (typeof h === "object" && !h.place && !h.chat ? [h.until] : []));
+  const waiting = on.holds.filter((h) => typeof h === "object").filter((h) => !h.place && !h.chat);
+  const toDo = waiting.map((h) => h.until);
   const typed = on.holds.includes("typed");
   const unsaved = unsavedChanges(on.room);
   // A PDF holds as an upload too, and has words of its own.
@@ -47,7 +48,7 @@ export function leaveQuestion(on: Leaving): string | null {
   const kept = Math.min(on.kept, unsaved);
   const gone = unsaved - kept;
   const goneChange = kept > 0 ? "one of the changes" : "the change";
-  const lost = [upload && "the upload", on.unsavedEncounter || gone > 1 ? "the changes" : gone === 1 && goneChange, (toDo.length > 0 || typed) && "what you typed or picked"].filter((part) => part !== false);
+  const lost = [upload && "the upload", on.unsavedEncounter || gone > 1 ? "the changes" : gone === 1 && goneChange, ...waiting.map((h) => h.loses ?? false), (waiting.some((h) => h.loses === undefined) || typed) && "what you typed or picked"].filter((part) => part !== false);
   // Beside changes that are lost, the words tell the kept ones apart.
   const keptChanges = gone > 0 || on.unsavedEncounter ? `${kept === 1 ? "the change" : `${kept} changes`} to a text or list` : kept === 1 ? "the change" : "the changes";
   const device = [

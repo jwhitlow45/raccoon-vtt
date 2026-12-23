@@ -37,6 +37,9 @@ test("Leave room asks for whatever else holds the page's own reload, by its form
     asks({ holds: [{ until: "show or cancel your handout" }, { until: "send or clear your roll" }] }),
     "You still have to show or cancel your handout and send or clear your roll. Leave anyway? You lose what you typed or picked.",
   );
+  const link = { until: "save the new DM link", loses: "the link" };
+  assert.equal(asks({ holds: [link] }), "You still have to save the new DM link. Leave anyway? You lose the link.");
+  assert.equal(asks({ holds: [link, "typed"] }), "You still have to save the new DM link, and something you typed or picked isn't sent yet. Leave anyway? You lose the link and what you typed or picked.");
   assert.equal(asks({ holds: ["typed"] }), "Something you typed or picked isn't sent yet. Leave anyway? You lose what you typed or picked.");
   assert.equal(asks({ holds: ["upload"] }), "A file is still uploading. Leave anyway? You lose the upload.");
   assert.equal(
