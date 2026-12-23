@@ -785,6 +785,22 @@ newest first.
 
 **Since v0.6.7**
 
+- **Edited messages**: change format 75, room format unchanged. A person can
+  correct a message they sent for 15 minutes. The room keeps the message as
+  it was and adds the new words as a line of their own, for the people who
+  got the message, and a file exported from Chat has both. Back up the
+  database just before the update, and reload DM pages first, then every
+  other open page, since the change format rises. A page from before the
+  update shows an edit as a new message. After a clean stop an older build
+  at the same room format opens every room this version saved, as [Going back to
+  an older build](#going-back-to-an-older-build) says for the change format,
+  and shows each edit as a new message to the same people. After a crash or
+  a forced stop, an older build serves a room with changes at format 75
+  after its last snapshot read-only, as it stood before the first of them.
+  Going back then needs the backup taken just before the update. Every
+  change made on this version is at format 75, a plain message included. An
+  older build refuses to import an export from this version that holds an
+  edit.
 - **Characters the DM keeps out of the party**: change format 74, room
   format 55. Each room settles its characters once as it loads after the
   update and stores the result with its first change. Back up the database

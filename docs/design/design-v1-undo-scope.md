@@ -65,7 +65,7 @@ The tables list every client op family in `shared/protocol.ts` at the checked co
 | `journal.reveal` | D | Play. Revealing or hiding an existing secret is a table event. Undo cannot make a player forget text already read |
 | `handout.show`, `handout.close` | D | Play. Showing a prepared handout is a table event |
 | `handoutDoc.create`, `handoutDoc.delete` | D | Setup. Keeping or removing a reusable document belongs to the library |
-| `log.chat`, `log.whisper` | None. Log-only writes have no inverse | None. Messages and event history are not erased by Undo |
+| `log.chat`, `log.whisper`, `log.revise` | None. Log-only writes have no inverse | None. Messages and event history are not erased by Undo |
 | `undo`, `redo` | Resolve a stack entry, or HP log correction, into `sys.restore` | Explicit scope chooses one stack pair. HP log correction remains separate and does not create a Redo |
 
 Server-only `sys.memberJoin`, `sys.memberSetKind`, `sys.memberRemove`, `sys.explore`, `sys.remember`, `sys.dice` and `sys.restore` are never newly recorded as user actions. A successful stack restore puts its inverse on the opposite stack only. Asset upload/deletion, password and membership administration, exports/imports, local tool drafts, selection, camera, View as and device preferences are outside these stacks today and stay outside them.
