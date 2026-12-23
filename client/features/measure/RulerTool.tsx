@@ -323,8 +323,8 @@ function RulerOptions(props: { role: "dm" | "player" }) {
           ),
         },
         kept.length > 0 && { id: "kept", priority: 3, compact: true, control: <KeptRulersChip kept={kept} /> },
-        // Behind ⋯ first, and in the kept rulers' chip where even ⋯ would cost the row a control or its words, as a DM's on a 360 px phone.
-        { id: "help", priority: 5, spare: true, home: "kept", control: <WhatTheseDoChip terms={EXPLAINED} /> },
+        // Behind ⋯ first. Where even ⋯ would cost the row a control or its words, as a DM's on a 360 px phone, in the kept rulers' chip, or with none kept in Measure's.
+        { id: "help", priority: 5, spare: true, home: "kept", compactHome: "measure", control: <WhatTheseDoChip terms={EXPLAINED} /> },
       ]}
     />
   );

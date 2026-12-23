@@ -268,8 +268,10 @@ export type FitSlot = {
   hosts?: { id: string; words: number; glyph?: number };
   /** The chip whose popover holds it when it waits. Left out, ⋯. */
   home?: string;
-  /** It gives way to every other slot, whatever its priority, so it never costs one its place in the row (fitRow). For help, which no task waits on. */
+  /** It gives way to every other slot, whatever its priority and whatever is pinned, so it never costs one its place in the row, and with no place left it is in none (fitRow). For help, which no task waits on. */
   spare?: true;
+  /** For a spare slot, where its home is not in the row: a slot that is a chip in its compact form alone, whose popover holds it then. */
+  compactHome?: string;
   /** A flexible field or text: it fits at `full` and grows into the room left, up to this. */
   max?: number;
   /** A part of the row, such as a selected stamp's: a line stands before its first inline slot where another part's slot is inline before it. */
@@ -366,12 +368,20 @@ function byPriority(slots: readonly FitSlot[]): FitSlot[] {
  * A spare slot comes after all that. It stands inline only beside the row
  * the others draw without it. Else it waits in ⋯, where the row has ⋯
  * anyway or has the room for it, and else in its home. With no home inline,
- * ⋯ comes for it at the cost of compact forms. A pinned one is fitted as
- * any other.
+ * ⋯ comes for it at the cost of compact forms, never of a place. Where even
+ * those do not make the room, it is left out. A pin does not hold it: an
+ * open popover of its own closes when it goes.
  */
 export function fitRow(input: FitInput): RowFit {
-  const spare = input.slots.filter((s) => s.spare === true && !input.pins.includes(s.id));
+  const spare = input.slots.filter((s) => s.spare === true);
   if (spare.length === 0) return fitSlots(input);
+  const fit = fitSpare(input, spare);
+  const gone = spare.filter((s) => input.pins.includes(s.id) && !fit.row.some((p) => p.id === s.id));
+  return { ...fit, broken: [...fit.broken, ...gone.map((s) => s.id)] };
+}
+
+/** The others as they stand alone, then each spare slot where that leaves it a place. */
+function fitSpare(input: FitInput, spare: readonly FitSlot[]): RowFit {
   const others: FitInput = { ...input, slots: input.slots.filter((s) => !spare.includes(s)) };
   const ids = (list: readonly string[]) => input.slots.filter((s) => list.includes(s.id)).map((s) => s.id);
   const without = fitSlots(others);
@@ -387,15 +397,16 @@ export function fitRow(input: FitInput): RowFit {
 
   const limit = input.room - MORE_ROOM;
   const beside = allInline(others.slots, limit);
-  const homed = spare.every((s) => without.row.some((p) => p.id === s.home));
+  const homeOf = (slot: FitSlot) => (without.row.find((p) => p.id === slot.home) ?? without.row.find((p) => p.id === slot.compactHome && p.form === "compact"))?.id;
+  const homed = spare.every((s) => homeOf(s) !== undefined);
   const shortens = without.row.some((p) => p.form !== "compact" && beside?.get(p.id) === "compact");
   if (beside && !(homed && shortens)) return { ...finish({ input: others, placed: beside, waiting: [], limit, broken: [] }), more: spareIds, hasMore: true };
-  if (homed) {
-    const homes = { ...without.homes };
-    for (const s of spare) homes[s.home!] = [...(homes[s.home!] ?? []), s.id];
-    return { ...without, homes };
+  const homes = { ...without.homes };
+  for (const s of spare) {
+    const home = homeOf(s);
+    if (home !== undefined) homes[home] = [...(homes[home] ?? []), s.id];
   }
-  return fitSlots(input);
+  return { ...without, homes };
 }
 
 /** Every slot inline in its full form, or with compact forms taken one at a time until they all fit, or null where they never do. */

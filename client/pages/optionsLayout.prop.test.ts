@@ -81,7 +81,7 @@ describe("the arrangement, over any layout", () => {
 });
 
 describe("a spare slot, in any row", () => {
-  const rows: fc.Arbitrary<{ slots: FitSlot[]; room: number; alwaysMore: boolean; homed: boolean }> = fc.record({
+  const rows: fc.Arbitrary<{ slots: FitSlot[]; room: number; alwaysMore: boolean; homed: boolean; chipHomed: boolean; pinned: boolean; pin: number | undefined }> = fc.record({
     slots: fc
       .array(fc.record({ priority: fc.integer({ min: 1, max: 4 }), full: fc.integer({ min: 44, max: 170 }), compact: fc.option(fc.integer({ min: 44, max: 100 }), { nil: undefined }), grows: fc.boolean(), homed: fc.boolean() }), { minLength: 1, maxLength: 6 })
       .map((list) =>
@@ -96,28 +96,33 @@ describe("a spare slot, in any row", () => {
     room: fc.integer({ min: 200, max: 1100 }),
     alwaysMore: fc.boolean(),
     homed: fc.boolean(),
+    chipHomed: fc.boolean(),
+    pinned: fc.boolean(),
+    pin: fc.option(fc.nat({ max: 5 }), { nil: undefined }),
   });
 
-  test("it stands in one place, and every other slot inline without it stays inline, in its words where it has a home to wait in", () => {
-    const seen = { inline: 0, more: 0, home: 0 };
+  test("it stands in one place or in none, and every other slot inline without it stays inline, whatever is pinned", () => {
+    const seen = { inline: 0, more: 0, home: 0, chip: 0, out: 0 };
     holds(
-      fc.property(rows, ({ slots, room, alwaysMore, homed }) => {
-        const help: FitSlot = { id: "help", priority: 5, full: 120, spare: true, ...(homed ? { home: "s0" } : {}) };
-        const input = { room, alwaysMore, pins: [] };
-        const without = fitRow({ ...input, slots });
-        const fit = fitRow({ ...input, slots: [...slots, help] });
-        const all = [...fit.row.map((p) => p.id), ...fit.more, ...Object.values(fit.homes).flat()];
-        assert.deepEqual([...all].sort(), [...slots, help].map((s) => s.id).sort(), "every slot is somewhere, once");
-        if (fit.row.some((p) => p.id === "help")) seen.inline += 1;
-        else if (fit.more.includes("help")) seen.more += 1;
-        else seen.home += 1;
+      fc.property(rows, ({ slots, room, alwaysMore, homed, chipHomed, pinned, pin }) => {
+        const help: FitSlot = { id: "help", priority: 5, full: 120, spare: true, ...(homed ? { home: "s0" } : {}), ...(chipHomed ? { compactHome: "s1" } : {}) };
+        const pins = pin !== undefined && pin < slots.length ? [`s${pin}`] : [];
+        const without = fitRow({ room, alwaysMore, pins, slots });
+        const fit = fitRow({ room, alwaysMore, pins: pinned ? [...pins, "help"] : pins, slots: [...slots, help] });
+        const stands = (id: string) => fit.row.some((p) => p.id === id);
+        const places = [...fit.row.map((p) => p.id), ...fit.more, ...Object.values(fit.homes).flat()];
+        const chip = Object.entries(fit.homes).find(([, held]) => held.includes("help"))?.[0];
+        const out = !places.includes("help");
+        assert.deepEqual([...places].sort(), [...slots.map((s) => s.id), ...(out ? [] : ["help"])].sort(), "every other slot is somewhere, once");
+        assert.deepEqual(without.row.map((p) => p.id).filter((id) => !stands(id)), [], "none loses its place");
         if (fit.more.length > 0) assert.ok(fit.hasMore);
-        // With no ⋯ and no home to wait in, it is fitted as any slot is, or it would be nowhere.
-        fc.pre(without.hasMore || homed);
-        assert.deepEqual(without.row.map((p) => p.id).filter((id) => !fit.row.some((p) => p.id === id)), []);
-        if (homed) assert.deepEqual(fit.row.filter((p) => p.form === "compact" && without.row.some((w) => w.id === p.id && w.form !== "compact")), [], "nor loses its words");
+        if (chip !== undefined) assert.ok(fit.row.some((p) => p.id === chip && (chip === "s0" || p.form === "compact")), "its chip stands in the row, as a chip");
+        if (homed && !without.hasMore) assert.deepEqual(fit.row.filter((p) => p.form === "compact" && without.row.some((w) => w.id === p.id && w.form !== "compact")), [], "nor its words, with a home to wait in");
+        if (out) assert.ok(!homed && !without.hasMore, "it is left out only where it has no home and the row no ⋯");
+        assert.equal(fit.broken.includes("help"), pinned && !stands("help"), "a pin that left the row says so");
+        seen[stands("help") ? "inline" : fit.more.includes("help") ? "more" : out ? "out" : chip === "s0" ? "home" : "chip"] += 1;
       }),
-      1_000,
+      2_000,
     );
     for (const [where, runs] of Object.entries(seen)) assert.ok(runs > 0, `the runs held one ${where}`);
   });

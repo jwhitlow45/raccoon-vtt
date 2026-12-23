@@ -522,7 +522,7 @@ describe("the fit (6.3)", () => {
 
   test("a spare slot costs no other its place or its words: the Ruler's What these do is inline beside the whole row, else behind ⋯ where the rest stand as they did, else in the kept rulers' chip", () => {
     const ruler = [slot("shared", 1, 98, { compact: 44 }), slot("measure", 4, 163.6, { compact: 73.2 }), slot("keep", 2, 60.6), slot("clear", 2, 86, { compact: 44 }), slot("kept", 3, 146, { compact: 94 })];
-    const help = slot("help", 5, 120, { spare: true, home: "kept" });
+    const help = slot("help", 5, 120, { spare: true, home: "kept", compactHome: "measure" });
     const fit = (room: number, slots = [...ruler, help], pins: string[] = []) => fitRow({ room, slots, alwaysMore: false, pins });
     // A computer's row holds all six.
     assert.equal(ids(fit(760)), "shared measure keep clear kept help");
@@ -546,8 +546,32 @@ describe("the fit (6.3)", () => {
     const tight = fit(260);
     assert.deepEqual(tight.row, fit(260, ruler).row);
     assert.deepEqual(tight.more, [...fit(260, ruler).more, "help"]);
-    // Its own popover open, it holds its place as any pin does.
-    assert.ok(fit(640, undefined, ["help"]).row.some((p) => p.id === "help"));
+    // Its own popover open, it still takes no place from the rest: it goes, and the popover with it.
+    assert.equal(ids(fit(760, undefined, ["help"])), ids(fit(760)));
+    assert.deepEqual({ ...fit(640, undefined, ["help"]), broken: [] }, fit(640));
+    assert.deepEqual(fit(640, undefined, ["help"]).broken, ["help"]);
+  });
+
+  test("on the narrowest rows with no ruler kept, What these do waits in Measure's chip, and Measure, Keep and Clear stay in the row (ASTRA-01, OPUS-TERMS-3)", () => {
+    const player = [slot("measure", 4, 163.6, { compact: 73.2 }), slot("keep", 2, 60.6), slot("clear", 2, 86, { compact: 44 })];
+    const dm = [slot("shared", 1, 98, { compact: 44 }), ...player];
+    const stairs = slot("stairs", 1, 96, { compact: 44 });
+    const help = slot("help", 5, 120, { spare: true, home: "kept", compactHome: "measure" });
+    const fit = (room: number, slots: FitSlot[]) => fitRow({ room, slots, alwaysMore: false, pins: [] });
+    assert.equal(ids(fit(240, [...dm, help])), "shared:compact measure:compact keep clear:compact");
+    assert.deepEqual([fit(240, [...dm, help]).homes, fit(240, [...dm, help]).hasMore], [{ measure: ["help"] }, false]);
+    assert.equal(ids(fit(190, [...player, help])), "measure:compact keep clear:compact");
+    assert.deepEqual(fit(190, [...player, help]).homes, { measure: ["help"] });
+    // Every row the Ruler draws, at every width: the help has a place, and costs none.
+    for (const row of [player, dm, [stairs, ...player], [stairs, ...dm]]) {
+      for (let room = 150; room <= 900; room += 1) {
+        const without = fit(room, row);
+        const with_ = fit(room, [...row, help]);
+        assert.deepEqual(without.row.map((p) => p.id).filter((id) => !with_.row.some((p) => p.id === id)), [], `at ${room}`);
+        const held = [...with_.row.map((p) => p.id), ...with_.more, ...Object.values(with_.homes).flat()];
+        assert.ok(held.includes("help"), `at ${room} the help is nowhere`);
+      }
+    }
   });
 
   test("the same input gives the same output", () => {
