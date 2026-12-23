@@ -289,6 +289,29 @@ describe("Finish against the real store", () => {
     assert.deepEqual(p.toasts(), ["error: That op is not valid."]);
   });
 
+  test("nor another creature's card on the same section, though the answered creature is down, gone or in a fight", () => {
+    const changes: Op[] = [
+      { t: "actor.hp", target: MORGAN, change: { kind: "damage", amount: 40 } },
+      { t: "character.delete", characterId: "c1" },
+      { t: "encounter.start", entries: [{ id: "r1", tokenId: "morgan", value: 12 }] },
+    ];
+    for (const change of changes) {
+      const p = page();
+      p.choose("short");
+      p.finish(5);
+      // The section draws the wolf next, and its rest is chosen.
+      p.control.block();
+      p.control.choose({ tokenId: "wolf" }, "long");
+      const open = p.card();
+      assert.equal(open.fromHp, 4);
+      p.external(change);
+      p.deliver();
+      assert.equal(p.card(), open, `${change.t}: the wolf's card stays`);
+      assert.equal(p.toasts().length, 1, "Morgan's answer is told");
+      assert.match(p.toasts()[0]!, /^error: /);
+    }
+  });
+
   test("Finish pressed twice sends one op", () => {
     const p = page();
     p.choose("short");

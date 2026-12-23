@@ -170,8 +170,8 @@ export class RestController {
 
   #answered(target: ActorTarget, sent: SentRest, answer: OpAnswer, refusal: OpRefusal | undefined): void {
     const s = this.#room.read();
-    // The store tells an answer before React draws the change it came with, such as the fight a refusal is about. A line under a card that goes with that change would never be read.
-    if (fightStopsRest(s) || !canRest(actorIn(s.view, target))) this.block();
+    // The store tells an answer before React draws the change it came with, such as the fight a refusal is about. A line under a card that goes with that change would never be read. A card opened since, maybe another creature's, is not this answer's to close.
+    if (this.#card.waiting === sent.press && (fightStopsRest(s) || !canRest(actorIn(s.view, target)))) this.block();
     const words = reasonText(refusal);
     const toast = restToast(this.#card, sent, answer, words, actorIn(s.confirmed, target)?.hp ?? null);
     this.#step({ t: "answer", press: sent.press, answer, words });
