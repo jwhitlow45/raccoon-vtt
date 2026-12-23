@@ -10,6 +10,7 @@ import { Button } from "../../components/Button.tsx";
 import { Chip } from "../../components/Chip.tsx";
 import { Menu } from "../../components/Menu.tsx";
 import { Popover, usePopover } from "../../components/Popover.tsx";
+import { usePressGuard } from "../../components/rowsInPlace.ts";
 import { MarkedText, ProficiencyLabel, spokenProficiency, spokenText } from "../../components/ProficiencyMark.tsx";
 import type { Rect } from "../../components/popoverPlace.ts";
 import { popoverSlot } from "../../components/popoverRules.ts";
@@ -407,9 +408,12 @@ export function PlayerRolls() {
     </Button>
   ) : null;
 
+  // Later or Send brings the next request's card up in the same place. The card at a phone's foot is out of the column's own guard, since it stands elsewhere on the page.
+  const guard = usePressGuard(shown ? [shown.id] : []);
   const card = shown ? (
     <RollCard
       key={shown.id}
+      guard={guard}
       cardRef={cardRef}
       request={shown}
       drafts={drafts.current}
@@ -509,6 +513,8 @@ export function rollResultEffect(a: {
 }
 
 export function RollCard(props: {
+  /** Refuses the second tap of a double tap on the card before this one (components/rowsInPlace.ts). */
+  guard?: ReturnType<typeof usePressGuard>;
   cardRef: RefObject<HTMLElement | null>;
   request: RollRequest;
   drafts: Map<string, AnswerDraft>;
@@ -750,6 +756,7 @@ export function RollCard(props: {
   );
   // The dialog itself takes focus when the summary opens it: it reads its request and opens no keyboard.
   const common = {
+    ...props.guard,
     ref: props.cardRef as Ref<HTMLElement>,
     role: "dialog",
     "aria-label": "The DM asks for a roll",
