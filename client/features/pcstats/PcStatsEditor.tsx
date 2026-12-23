@@ -92,8 +92,17 @@ export function PcStatsEditor(props: { characterId: string; start?: PcStatsStart
   // After a wait the fields' dialog would take the "Saving…" one, gone by then, for what opened it.
   const [opener] = useState(() => ({ current: openerNow()?.el ?? null }));
   if (on.current) return <BlockEditor {...props} on={on.current} opener={opener} />;
+  // The fields' own two buttons, so none stands elsewhere, or under a finger on Cancel, once they come in.
+  const footer = (
+    <>
+      <Button onClick={props.onClose}>Cancel</Button>
+      <Button variant="primary" disabled>
+        Save
+      </Button>
+    </>
+  );
   return (
-    <Dialog title={`${whose(name)} stat block`} onClose={props.onClose} backClose footer={<Button onClick={props.onClose}>Cancel</Button>} phone="fill" width="lg">
+    <Dialog title={`${whose(name)} stat block`} onClose={props.onClose} backClose footer={footer} phone="fill" width="lg">
       <Loading text="Saving…" delay={0} />
     </Dialog>
   );

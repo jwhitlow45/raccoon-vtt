@@ -439,6 +439,19 @@ describe("an editor opened again while its last Save is on its way", () => {
     assert.equal(all("dialog").length, 0);
   });
 
+  test("its buttons are the fields' own while it waits, with Save off", async () => {
+    const t = await atTheTable();
+    const footer = () => all("footer")[0]!.querySelectorAll("button").map((b) => `${b.textContent}${(b as { disabled?: boolean }).disabled ? " off" : ""}`);
+    await t.open();
+    const fields = footer();
+    await readDdb("Dagger");
+    await pressed("Save");
+    await pressed("Cancel");
+    await t.open();
+    assert.ok(words().includes("Saving…"));
+    assert.deepEqual([fields, footer()], [["Cancel", "Save"], ["Cancel", "Save off"]]);
+  });
+
   test("opened on a new weapon, closing it gives focus back to the button that opened it, waited for or not", async () => {
     const t = await atTheTable();
     const button = page.createElement("button");
