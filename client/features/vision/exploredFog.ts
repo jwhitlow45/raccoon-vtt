@@ -23,14 +23,30 @@ const merged = new WeakMap<Tiles, WeakMap<Tiles, Tiles>>();
  * object, so the fog image is rebuilt only when a layer changes.
  */
 export function withExplored(fogTiles: Tiles, exploredTiles: Tiles | undefined): Tiles {
-  if (!exploredTiles || Object.keys(exploredTiles).length === 0) return fogTiles;
-  let byExplored = merged.get(fogTiles);
-  if (!byExplored) merged.set(fogTiles, (byExplored = new WeakMap()));
-  let out = byExplored.get(exploredTiles);
+  return withLayer(fogTiles, "explored", exploredTiles);
+}
+
+/**
+ * The tiles the DM's fog image draws, with the ground any player explored
+ * for themselves on a per-player scene (`exploredAny`,
+ * docs/design/design-v1-per-player-vision.md 6.2) joined to them: the ground at
+ * least one player has. The fog image leaves that layer out, so it draws
+ * such ground fogged, and only what marks ground no player has reads this.
+ */
+export function withExploredByAny(drawnFogTiles: Tiles, exploredAny: Tiles | undefined): Tiles {
+  return withLayer(drawnFogTiles, "any", exploredAny);
+}
+
+/** `under`'s tiles and the layer's, whose keys take `name` so that none takes another layer's place. */
+function withLayer(under: Tiles, name: string, layer: Tiles | undefined): Tiles {
+  if (!layer || Object.keys(layer).length === 0) return under;
+  let byLayer = merged.get(under);
+  if (!byLayer) merged.set(under, (byLayer = new WeakMap()));
+  let out = byLayer.get(layer);
   if (!out) {
-    const both: Record<string, FogTile | undefined> = { ...fogTiles };
-    for (const [key, tile] of Object.entries(exploredTiles)) both[`explored:${key}`] = tile;
-    byExplored.set(exploredTiles, (out = both));
+    const both: Record<string, FogTile | undefined> = { ...under };
+    for (const [key, tile] of Object.entries(layer)) both[`${name}:${key}`] = tile;
+    byLayer.set(layer, (out = both));
   }
   return out;
 }

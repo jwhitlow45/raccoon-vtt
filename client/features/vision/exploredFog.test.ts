@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { FogTile } from "#shared/model.ts";
 import { encodeTileFrom, revealedMask } from "../../lib/fogTiles.ts";
-import { ExploredOutline, exploredOutline, withExplored } from "./exploredFog.ts";
+import { ExploredOutline, exploredOutline, withExplored, withExploredByAny } from "./exploredFog.ts";
 
 /** A tile of scene s1 revealing the sub-cells (in tile sub-cell coordinates) the predicate picks. */
 function tile(tx: number, ty: number, revealed: (sx: number, sy: number) => boolean): FogTile {
@@ -24,6 +24,20 @@ describe("explored ground in the DM's fog", () => {
     assert.equal(withExplored(fog, explored), both);
     assert.equal(withExplored(fog, {}), fog);
     assert.equal(withExplored(fog, undefined), fog);
+  });
+
+  test("a third layer, what any player explored for themselves, joins both without taking the party's place, and the same layers give the same object", () => {
+    const fog = { "s1:0,0": tile(0, 0, (sx) => sx < 4) };
+    const explored = { "s1:0,0": tile(0, 0, (sx) => sx >= 60) };
+    const any = { "s1:0,0": tile(0, 0, (sx) => sx >= 30 && sx < 34) };
+    const drawn = withExplored(fog, explored);
+    const known = withExploredByAny(drawn, any);
+    const { revealed, width } = revealedMask({ w: 32, h: 16 }, "s1", known);
+    for (let x = 0; x < 128; x++) assert.equal(revealed[3 * width + x], x < 4 || (x >= 60 && x < 64) || (x >= 30 && x < 34) ? 1 : 0, `sub-cell ${x}`);
+    assert.equal(withExploredByAny(drawn, any), known);
+    assert.equal(withExploredByAny(drawn, {}), drawn);
+    assert.equal(withExploredByAny(drawn, undefined), drawn);
+    assert.equal(withExplored(fog, explored), drawn, "the fog image's own tiles stay as they were");
   });
 
   test("the outline runs around ground only the party revealed, in cells, one segment per straight run", () => {

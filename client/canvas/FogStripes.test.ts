@@ -4,11 +4,14 @@ import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { FOG_SUBCELLS, type FogTile } from "#shared/model.ts";
+import { FOG_SUBCELLS, type FogTile, type RoomState, type Viewer } from "#shared/model.ts";
+import { perPlayerState, playersOf } from "#shared/perPlayerTestutil.ts";
+import { projectState } from "#shared/project.ts";
 import { TILE_SUB } from "#shared/rules/fog.ts";
-import { room } from "#shared/testutil.ts";
+import { DM, member, randomState, rng, room, scene } from "#shared/testutil.ts";
 import { createStore } from "zustand/vanilla";
-import { encodeTileFrom, FogRaster } from "../lib/fogTiles.ts";
+import { withExplored } from "../features/vision/exploredFog.ts";
+import { encodeTileFrom, FogRaster, revealedMask } from "../lib/fogTiles.ts";
 
 /*
  * The stripes over the DM's hidden ground (FogStripes.tsx): the same width
@@ -136,20 +139,32 @@ describe("the stripes' mask", () => {
 
 describe("who draws stripes", () => {
   let saved: PropertyDescriptor | undefined;
+  /** The pixels last copied to a mask's canvas. */
+  let copied: Uint8ClampedArray | null = null;
   beforeEach(() => {
     saved = Object.getOwnPropertyDescriptor(globalThis, "document");
-    const canvas = () => ({ width: 0, height: 0, getContext: () => null });
+    copied = null;
+    const ctx = { putImageData: (image: { data: Uint8ClampedArray }) => void (copied = image.data) };
+    const canvas = () => ({ width: 0, height: 0, getContext: () => ctx });
     Object.defineProperty(globalThis, "document", { value: { createElement: canvas }, configurable: true });
+    (globalThis as { ImageData?: unknown }).ImageData = class {
+      readonly data: Uint8ClampedArray;
+      constructor(data: Uint8ClampedArray) {
+        this.data = data;
+      }
+    };
   });
   afterEach(() => {
     if (saved) Object.defineProperty(globalThis, "document", saved);
     else delete (globalThis as { document?: unknown }).document;
+    delete (globalThis as { ImageData?: unknown }).ImageData;
   });
 
-  function drawn(tool: string, iso: boolean): string {
-    const view = room();
-    const store = createStore(() => ({ view, floorView: view, sceneId: "s1", you: { memberId: "dm1", role: "dm" }, local: { tool } }));
-    const stripes = createElement(FogStripes, { sceneId: "s1", bounds: { w: 4, h: 4 }, tiles: {} });
+  /** The stripes a DM's board draws of a view, with the fog tiles that board hands them (stageHooks.ts useDrawnFogTiles). */
+  function drawn(tool: string, iso: boolean, view: RoomState = room(), sceneId = "s1"): string {
+    const store = createStore(() => ({ view, floorView: view, sceneId, you: { memberId: "dm1", role: "dm" }, local: { tool } }));
+    const { bounds } = view.scenes[sceneId]!;
+    const stripes = createElement(FogStripes, { sceneId, bounds, tiles: withExplored(view.fogTiles, view.exploredTiles) as RoomState["fogTiles"] });
     const error = console.error;
     // React's server render warns that a Konva node's name and functions are no HTML.
     console.error = () => {};
@@ -171,6 +186,50 @@ describe("who draws stripes", () => {
     assert.equal(drawn("grid", false), "");
     assert.equal(drawn("grid", true), "");
     for (const tool of ["select", "fog", "builder"]) assert.notEqual(drawn(tool, false), "", tool);
+  });
+
+  /** Where the stripes have ink, one byte a sub-cell. */
+  function inked(state: RoomState, sceneId: string): Uint8Array {
+    drawn("select", false, projectState(state, DM, { sceneId }) as RoomState, sceneId);
+    assert.ok(copied);
+    return Uint8Array.from({ length: copied.length / 4 }, (_, i) => (copied![i * 4 + 3] === 255 ? 1 : 0));
+  }
+  const shownTo = (state: RoomState, viewer: Viewer, id: string) => revealedMask(state.scenes[id]!.bounds, id, projectState(state, viewer, { sceneId: id }).fogTiles).revealed;
+
+  test("on a per-player scene they leave clear what one player explored alone, which the tint still covers", () => {
+    const west = encodeTileFrom((sx) => sx < TILE_SUB / 2);
+    const state = room({
+      scenes: { s1: scene("s1", { fogEnabled: true, bounds: { w: 16, h: 16 }, vision: { on: true, light: "dark", perPlayer: true } }) },
+      members: { dm1: member("dm1", "dm"), p1: member("p1"), p2: member("p2") },
+      holders: { s1: { sceneId: "s1", rev: 1, entries: [{ memberId: "p1", on: true }] } },
+      exploredBy: { "s1:p1:0,0": { sceneId: "s1", tx: 0, ty: 0, rev: 1, bits: west, memberId: "p1" } },
+    });
+    const ink = inked(state, "s1");
+    const { width } = revealedMask({ w: 16, h: 16 }, "s1", {});
+    for (let x = 0; x < width; x++) assert.equal(ink[5 * width + x], x < TILE_SUB / 2 ? 0 : 1, `sub-cell ${x}`);
+    const dm = projectState(state, DM, { sceneId: "s1" });
+    assert.ok(revealedMask({ w: 16, h: 16 }, "s1", withExplored(dm.fogTiles, dm.exploredTiles)).revealed.every((b) => b === 0), "the DM's fog image draws it all fogged");
+  });
+
+  test("they lie on exactly the ground no player's page shows, whatever each player explored", () => {
+    const r = rng(973);
+    const seen = { inked: 0, clear: 0, alone: 0 };
+    for (let i = 0; i < 300; i++) {
+      const state = i % 3 === 0 ? randomState(r) : perPlayerState(r);
+      const id = state.meta.playerSceneId!;
+      state.scenes[id]!.fogEnabled = true;
+      state.meta.view = { follow: false, blackout: false };
+      const players = playersOf(state);
+      const pages = players.map((p) => shownTo(state, p, id));
+      const ink = inked(state, id);
+      for (let k = 0; k < ink.length; k++) {
+        const have = pages.filter((page) => page[k] === 1).length;
+        if (ink[k] !== (have === 0 ? 1 : 0)) assert.fail(`${i}: sub-cell ${k} is on ${have} pages, with ink ${ink[k]}`);
+        seen[have === 0 ? "inked" : "clear"]++;
+        if (have > 0 && have < players.length) seen.alone++;
+      }
+    }
+    for (const [kind, n] of Object.entries(seen)) assert.ok(n > 1000, `${kind}: ${n}`);
   });
 
   test("only a DM's fog mounts them, on both boards, and nothing else in the app does", () => {

@@ -1,6 +1,8 @@
 import { memo, useMemo } from "react";
 import { Group, Shape } from "react-konva";
+import { viewMapsOf } from "#shared/keys.ts";
 import { FOG_SUBCELLS, type FogTile, type RoomState } from "#shared/model.ts";
+import { withExploredByAny } from "../features/vision/exploredFog.ts";
 import { FogRaster } from "../lib/fogTiles.ts";
 import { useRoomView } from "../state/view.ts";
 import type { Affine } from "./fogSeam.ts";
@@ -123,11 +125,13 @@ class HiddenMask {
 }
 
 /**
- * Thin stripes over the ground the players don't have, for the DM alone:
- * on dark art the tint by itself leaves hidden and shown ground looking the
- * same. A board mounts it only for a DM's fog, so a player's page, the TV
- * and a preview hold no node that could draw it. It adds nothing to the
- * fog, which draws as it always has.
+ * Thin stripes over the ground no player has, for the DM alone: on dark art
+ * the tint by itself leaves hidden and shown ground looking the same.
+ * `tiles` is the fog the DM's board draws. On a per-player scene the tint
+ * covers what a player explored alone, so the stripes read that layer
+ * beside it and leave the ground clear. A board mounts them only for a DM's
+ * fog, so a player's page, the TV and a preview hold no node that could
+ * draw them. They add nothing to the fog, which draws as it always has.
  *
  * It stands first in its layer: in Top-down the tokens' own, which is
  * empty then, so the stripes lie under every creature and need no canvas of
@@ -142,8 +146,10 @@ export const FogStripes = memo(function FogStripes(props: { sceneId: string; bou
   const { sceneId, bounds, tiles } = props;
   const aligning = useRoomView((s) => s.local.tool === "grid");
   const isometric = useIsoGround() !== null;
+  const exploredAny = useRoomView((s) => (s.floorView ? viewMapsOf(s.floorView).exploredAny : undefined));
+  const known = withExploredByAny(tiles, exploredAny);
   const mask = useMemo(() => new HiddenMask(bounds), [sceneId, bounds.w, bounds.h]);
-  const version = useMemo(() => mask.update(tiles as Record<string, FogTile | undefined>, sceneId), [mask, tiles, sceneId]);
+  const version = useMemo(() => mask.update(known, sceneId), [mask, known, sceneId]);
   if (aligning) return null;
 
   const w = mask.canvas.width / FOG_SUBCELLS;
