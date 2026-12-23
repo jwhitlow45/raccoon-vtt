@@ -59,6 +59,7 @@ const { Notice } = await import("./Notice.tsx");
 const { RadioCards } = await import("./RadioCards.tsx");
 const { Row } = await import("./Row.tsx");
 const { Switch } = await import("./Switch.tsx");
+const { Checkbox } = await import("./Checkbox.tsx");
 const { tileStyle } = await import("../features/device/DiceSetPicker.tsx");
 
 const RING = `--rvtt-focus:${FOCUS_ON_ACCENT}`;
@@ -107,6 +108,26 @@ describe("tiles that cannot be rendered under node", () => {
     const bar = readFileSync(new URL("../canvas/TokenActionBar.tsx", import.meta.url), "utf8");
     assert.match(bar, /\.\.\.\(active \|\| some \? ACCENT_FILL : null\),/);
     assert.match(bar, /border: `\$\{theme\.line\.border\}px dashed \$\{theme\.color\.accent\}`, color: theme\.color\.text, \.\.\.ACCENT_FILL/, "the half-chosen button's dashed edge too");
+  });
+});
+
+describe("other controls with an accent fill or edge", () => {
+  test("a ticked or mixed checkbox rings in the text color, an empty or disabled one keeps the accent ring", () => {
+    const box = (checked: boolean, extra: object = {}) => renderToStaticMarkup(createElement(Checkbox, { label: "Fog", checked, onChange() {}, ...extra }));
+    assert.ok(box(true).includes(RING));
+    assert.ok(box(false, { indeterminate: true }).includes(RING));
+    assert.ok(!box(false).includes("--rvtt-focus"));
+    assert.ok(!box(true, { disabled: true }).includes("--rvtt-focus"));
+    assert.ok(!box(true, { "aria-disabled": true }).includes("--rvtt-focus"));
+  });
+
+  test("the shape radios, the panel edge's grip under keys and the pressed Edit rooms button on the board", () => {
+    const read = (file: string) => readFileSync(new URL(file, import.meta.url), "utf8");
+    assert.match(read("../features/pcstats/ShapePicker.tsx"), /\.\.\.\(props\.value === o\.value \? ACCENT_FILL : null\)/);
+    assert.match(read("../pages/PanelEdge.tsx"), /borderColor: theme\.color\.accent, \.\.\.ACCENT_FILL \}/);
+    const generate = read("../features/dungeon/GenerateDialog.tsx");
+    assert.match(generate, /const editOnBoard = picked !== null && !locked && facts\.length > 0 \? \{ \.\.\.ON_BOARD_STYLE, \.\.\.ACCENT_EDGE_STYLE \} : ON_BOARD_STYLE;/);
+    assert.match(generate, /style=\{onBoard \? editOnBoard : undefined\}/);
   });
 });
 

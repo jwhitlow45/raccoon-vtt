@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type Ref } from "react";
 import { applyPanelWidth, restorePanelWidth, setPanelWidth } from "../features/device/settings.ts";
 import { keyboardFocus } from "../lib/inputModality.ts";
+import { ACCENT_FILL } from "../components/looks.ts";
 import { theme } from "../lib/theme.ts";
 import { dragWidth, edgeKey, keyWrite, PANEL_MIN, releaseWrite, resetWrite, widthAt, widthText, type WidthWrite } from "./panelWidth.ts";
 
@@ -154,7 +155,7 @@ export function PanelEdge(props: {
       style={STRIP_STYLE}
     >
       <span aria-hidden style={{ ...LINE_STYLE, ...(active ? null : { display: "none" }) }} />
-      <span aria-hidden data-pill="" data-edge-grip="" style={{ ...GRIP_STYLE, ...(active ? { background: theme.color.accent, borderColor: theme.color.accent } : null) }} />
+      <span aria-hidden data-pill="" data-edge-grip="" style={{ ...GRIP_STYLE, ...(active ? { background: theme.color.accent, borderColor: theme.color.accent, ...ACCENT_FILL } : null) }} />
       {/* On a coarse pointer the grip takes a finger's 44 px, all over the map, so it never takes the split bar's grip or a row in the panel at that height. */}
       {coarse ? <span aria-hidden data-edge-hit="" style={HIT_STYLE} /> : null}
     </div>

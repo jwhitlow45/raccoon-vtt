@@ -11,6 +11,7 @@ import { Loading } from "../../components/Loading.tsx";
 import { Help, Note } from "../../components/Panel.tsx";
 import { fitSlot, grownWithin } from "../../canvas/fitSlot.ts";
 import { uiScale } from "../device/settings.ts";
+import { ACCENT_EDGE_STYLE } from "../../components/looks.ts";
 import { ON_BOARD, ON_BOARD_STYLE, theme } from "../../lib/theme.ts";
 import { useScoped } from "../../state/scope.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
@@ -482,8 +483,10 @@ export function GenerateDialog(props: {
   }, [picked]);
   // Edit rooms stands over the preview's top right corner, or above the choices where the preview is too short for it beside Reroll (Preview.tsx topCornerFits).
   const cornerEdit = topCornerFits(layout.height);
+  // Pressed, its edge is the accent, so the ring is the text color again, over the board's accent ring (looks.ts).
+  const editOnBoard = picked !== null && !locked && facts.length > 0 ? { ...ON_BOARD_STYLE, ...ACCENT_EDGE_STYLE } : ON_BOARD_STYLE;
   const editButton = (onBoard: boolean) => (
-    <Button ref={editRef} size="sm" {...(onBoard ? ON_BOARD : null)} style={onBoard ? ON_BOARD_STYLE : undefined} pressed={picked !== null} disabled={locked || facts.length === 0} onClick={() => (picked !== null ? done() : setPicked(facts[0]?.room ?? null))}>
+    <Button ref={editRef} size="sm" {...(onBoard ? ON_BOARD : null)} style={onBoard ? editOnBoard : undefined} pressed={picked !== null} disabled={locked || facts.length === 0} onClick={() => (picked !== null ? done() : setPicked(facts[0]?.room ?? null))}>
       {EDIT_ROOMS}
     </Button>
   );

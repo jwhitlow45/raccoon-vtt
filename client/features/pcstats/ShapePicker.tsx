@@ -11,6 +11,7 @@ import { Help, Note, SectionLabel } from "../../components/Panel.tsx";
 import { Row } from "../../components/Row.tsx";
 import { Checkbox } from "../../components/Checkbox.tsx";
 import { UnsavedInput } from "../../lib/sheetSwipe.ts";
+import { ACCENT_FILL } from "../../components/looks.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomActions, useRoomUi, useRoomView } from "../../state/view.ts";
 import { MonsterList, MonsterRow, ROWS, type ListedRow } from "../monsters/MonsterList.tsx";
@@ -361,7 +362,7 @@ function ShapeChoice(props: { name: string; creature: string; wild: string; valu
     <div role="radiogroup" aria-label="Which shape" style={{ display: "grid", gap: theme.space(1) }}>
       {options.map((o) => (
         <label key={o.value} style={{ display: "flex", alignItems: "flex-start", gap: theme.space(3), minHeight: theme.touch, padding: `${theme.space(2)}px 0`, cursor: "pointer" }}>
-          <input type="radio" name={group} value={o.value} checked={props.value === o.value} onChange={() => props.onChange(o.value)} style={{ width: 22, height: 22, margin: 0, flex: "none", accentColor: theme.color.accent }} />
+          <input type="radio" name={group} value={o.value} checked={props.value === o.value} onChange={() => props.onChange(o.value)} style={{ width: 22, height: 22, margin: 0, flex: "none", accentColor: theme.color.accent, ...(props.value === o.value ? ACCENT_FILL : null) }} />
           <span style={{ display: "grid", gap: theme.space(1) }}>
             <strong>{o.label}</strong>
             <span style={{ color: theme.color.textMuted }}>{o.detail}</span>

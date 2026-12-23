@@ -1,4 +1,5 @@
 import { useId, useLayoutEffect, useRef, type ReactNode, type Ref } from "react";
+import { ACCENT_FILL } from "./looks.ts";
 import { theme } from "../lib/theme.ts";
 import { useHeld } from "./Held.tsx";
 
@@ -84,7 +85,8 @@ export function Checkbox(props: {
           el.indeterminate = latest.current;
         });
       }}
-      style={{ width: BOX, height: BOX, margin: 0, flex: "none", accentColor: theme.color.accent }}
+      // A ticked or mixed box is filled with the accent, so it rings in the text color (looks.ts).
+      style={{ width: BOX, height: BOX, margin: 0, flex: "none", accentColor: theme.color.accent, ...((props.checked || indeterminate) && !off ? ACCENT_FILL : null) }}
     />
   );
   return (
