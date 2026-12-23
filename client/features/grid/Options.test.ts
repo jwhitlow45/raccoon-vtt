@@ -109,10 +109,12 @@ describe("Line up grid's Done", () => {
     const around = (child: ReactElement) =>
       createElement(RoomProvider, { store: store as never, actions: {} as never, ui: ui as never, children: createElement(RoomScopeProvider, { scope, children: child }) });
     const tree = rendered(GridOptions, {}, around) as unknown as { props: { children: { props: { slots: { id: string; control: { props: Primary } }[] } }[] } };
-    const primary = tree.props.children[0]!.props.slots.find((s) => s.id === "apply")!.control.props;
+    const primary = (tree.props.children[0]!.props.slots.find((s) => s.id === "apply")!.control.props as unknown as { children: { props: Primary } }).children.props;
     const html = renderToStaticMarkup(around(createElement(GridOptions)));
     const word = />Done</.test(html) ? "Done" : "Apply";
-    return { primary, html, word, did };
+    const wrapper = tree.props.children[0]!.props.slots.find((s) => s.id === "apply")!.control as unknown as ReactElement<{ done: boolean }>;
+    const around_ = rendered(wrapper.type as (props: { done: boolean }) => ReactElement, wrapper.props) as ReactElement<{ onClickCapture?: unknown }>;
+    return { primary, html, word, did, guarded: around_.props.onClickCapture !== undefined };
   }
 
   test("a grid that stands offers Done, which gives the map focus and takes up Select", () => {
@@ -121,6 +123,11 @@ describe("Line up grid's Done", () => {
     assert.ok(!primary.disabled);
     primary.onClick();
     assert.deepEqual(did, ["map focused", "tool select"]);
+  });
+
+  test("Done takes its presses through the guard against a double click on Apply, and Apply takes them at once", () => {
+    assert.equal(options().guarded, true);
+    assert.equal(options({ box: { ...linedUp, x: 20 } }).guarded, false);
   });
 
   test("Apply while the box or the scene's size waits, and while a search runs for this scene", () => {
@@ -219,8 +226,10 @@ describe("the line and Apply agree", () => {
       const [, again] = useState(0);
       tree = (GridOptions as () => ReactElement)();
       const strip = (tree as ReactElement<{ children: ReactElement<{ line: ReturnType<typeof gridLine>; slots: ({ id: string; control: ReactElement<{ disabled?: boolean; children: unknown; onClick(): void }> } | false)[] }>[] }>).props.children[0]!;
-      const primary = strip.props.slots.find((x) => x && x.id === "apply");
-      assert.ok(primary);
+      const slot = strip.props.slots.find((x) => x && x.id === "apply");
+      assert.ok(slot);
+      // The button, inside the element that guards it against the second click of a double one.
+      const primary = { control: (slot.control.props as unknown as { children: typeof slot.control }).children };
       const { line } = strip.props;
       said.push(`${primary.control.props.children === "Apply" ? "Apply" : "Done"}: ${line.content as string}`);
       const step = steps[said.length - 1];

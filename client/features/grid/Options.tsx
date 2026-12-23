@@ -1,8 +1,9 @@
-import { useCallback, useId, useState } from "react";
+import { useCallback, useId, useState, type ReactNode } from "react";
 import { useStore } from "zustand";
 import type { Scene } from "#shared/model.ts";
 import { cellWord, isHex, sceneGrid, type Grid } from "#shared/rules/grid.ts";
 import { useDelayed } from "../../components/Loading.tsx";
+import { usePressGuard } from "../../components/rowsInPlace.ts";
 import { KEY_REPEATS } from "../../lib/heldKey.ts";
 import { theme } from "../../lib/theme.ts";
 import { focusMap, mapFocusSlot } from "../../pages/mapFocus.ts";
@@ -147,20 +148,24 @@ export default function GridOptions() {
         {
           id: "apply",
           priority: 1,
-          control: done ? (
-            <OptButton ref={doneRef} tone="primary" ends onClick={leave}>
-              {/* Apply's unseen words hold Apply's width, so the row stays put as one becomes the other. */}
-              <span style={{ display: "grid" }}>
-                <span style={{ gridArea: "1 / 1" }}>Done</span>
-                <span aria-hidden style={{ gridArea: "1 / 1", visibility: "hidden" }}>
+          control: (
+            <PrimaryPress done={done}>
+              {done ? (
+                <OptButton ref={doneRef} tone="primary" ends onClick={leave}>
+                  {/* Apply's unseen words hold Apply's width, so the row stays put as one becomes the other. */}
+                  <span style={{ display: "grid" }}>
+                    <span style={{ gridArea: "1 / 1" }}>Done</span>
+                    <span aria-hidden style={{ gridArea: "1 / 1", visibility: "hidden" }}>
+                      Apply
+                    </span>
+                  </span>
+                </OptButton>
+              ) : (
+                <OptButton tone="primary" disabled={!waiting} ends onClick={apply}>
                   Apply
-                </span>
-              </span>
-            </OptButton>
-          ) : (
-            <OptButton tone="primary" disabled={!waiting} ends onClick={apply}>
-              Apply
-            </OptButton>
+                </OptButton>
+              )}
+            </PrimaryPress>
           ),
         },
         fallback && {
@@ -231,6 +236,21 @@ export default function GridOptions() {
         Leaves Line up grid. The grid stays as it is.
       </span>
     </>
+  );
+}
+
+/**
+ * The primary button's element stays as Apply turns into Done, so the
+ * second click of a double click on Apply would land on Done and leave the
+ * tool. A press on Done just after it came up does nothing
+ * (components/rowsInPlace.ts `usePressGuard`). Apply takes a press at once.
+ */
+function PrimaryPress(props: { done: boolean; children: ReactNode }) {
+  const guard = usePressGuard([props.done ? "done" : "apply"]);
+  return (
+    <span style={{ display: "contents" }} {...(props.done ? guard : {})}>
+      {props.children}
+    </span>
   );
 }
 

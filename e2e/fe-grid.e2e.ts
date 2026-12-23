@@ -6,7 +6,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import sharp from "sharp";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
-import { ConsoleWatch, openSceneGroup, pickTool, reopenRoom, Shots, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { ConsoleWatch, openSceneGroup, pickTool, reopenRoom, Shots, sleep, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 
 /**
  * Line up grid's Done (steps `fe10grid-`), on the real server serving the
@@ -36,6 +36,8 @@ const SIZES = [
   { width: 320, height: 568, scales: [1, 1.3] },
 ];
 const HINT = "Leaves Line up grid. The grid stays as it is.";
+/** Past the moment after Apply turns into Done when a press on Done does nothing (lib/pressAgain.ts). */
+const settled = () => sleep(450);
 
 let server: Server;
 let browser: Browser;
@@ -179,20 +181,31 @@ describe("Line up grid's Done", { timeout: 240_000 }, () => {
     await dm.keyboard.up("Enter");
     assert.equal(await bar().count(), 1, "a held Enter left the tool");
     assert.equal(await focused(), "Done");
+
+    // A double click on Apply, whose second click lands where Done has come up.
+    await grow();
+    await button("Apply").dblclick();
+    await line("Grid saved at").waitFor();
+    await button("Done").waitFor();
+    assert.equal(await bar().count(), 1, "a double click on Apply left the tool");
+    await button("Done").focus();
+    assert.equal(await focused(), "Done");
     await shots.take(dm, "fe10grid-saved-done");
   });
 
   test("fe10grid-3. Done leaves Line up grid with focus on the map, and the grid stays", async () => {
+    await settled();
+    const saved = cellPx();
     await dm.keyboard.press("Enter");
     await bar().waitFor({ state: "detached" });
     assert.equal(await focused(), "Map");
-    assert.equal(cellPx(), 71);
+    assert.equal(cellPx(), saved);
 
     await pickTool(dm, "Line up grid");
     await button("Done").tap();
     await bar().waitFor({ state: "detached" });
     assert.equal(await focused(), "Map");
-    assert.equal(cellPx(), 71);
+    assert.equal(cellPx(), saved);
   });
 
   test("fe10grid-4. the options with Done sit within 1 px at each size", async () => {
