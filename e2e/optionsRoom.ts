@@ -798,10 +798,10 @@ export async function checkState(page: Page, role: Role, size: Size, scale: numb
   return seen;
 }
 
-/** For a text taller than the popover it scrolls in: whether its first line and its last each show once scrolled to, so what stands between them scrolls by. Null for one that fits. */
+/** For a text taller than the popover it scrolls in: whether its first line and its last each show from the left edge to the right once scrolled to, so what stands between them scrolls by. Null for one that fits. */
 function endsInReach(text: Locator): Promise<boolean | null> {
   return text.evaluate((e) => {
-    type Rect = { left: number; top: number; bottom: number; height: number };
+    type Rect = { left: number; right: number; top: number; bottom: number; height: number };
     type El = { parentElement: El | null; contains(other: El | null): boolean; getBoundingClientRect(): Rect; scrollIntoView(o: { block: string }): void };
     const el = e as unknown as El;
     const g = globalThis as unknown as { document: { elementFromPoint(x: number, y: number): El | null }; getComputedStyle(n: El): { overflowY: string } };
@@ -812,7 +812,7 @@ function endsInReach(text: Locator): Promise<boolean | null> {
       el.scrollIntoView({ block });
       const [r, seen] = [el.getBoundingClientRect(), box.getBoundingClientRect()];
       const y = block === "start" ? r.top + 4 : r.bottom - 4;
-      return y > seen.top && y < seen.bottom && el.contains(g.document.elementFromPoint(r.left + 4, y));
+      return y > seen.top && y < seen.bottom && [r.left + 4, r.right - 4].every((x) => el.contains(g.document.elementFromPoint(x, y)));
     });
   });
 }
