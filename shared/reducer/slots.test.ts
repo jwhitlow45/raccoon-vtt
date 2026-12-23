@@ -73,7 +73,9 @@ describe("Hit Point Die uses", () => {
     const hp = all.find((e) => e.type === "hp");
     assert.equal(all.length, 2);
     assert.deepEqual([dieLine!.type, (dieLine as { what: string }).what, (dieLine as { left: number }).left, (dieLine as { hidden?: true }).hidden], ["use", "hitDie", 4, true]);
-    assert.equal(hp!.type, "hp");
+    assert.deepEqual((hp as { source?: unknown }).source, { by: "p1" }, "as a heal the player typed");
+    const dms = lines(s0, apply(s0, die(7), DM)).find((e) => e.type === "hp");
+    assert.deepEqual((dms as { source?: unknown }).source, { by: "dm1", dm: true });
     assert.equal(bree(s1).useRev, 1);
   });
   test("a heal stops at the most, and full HP, none left, below 1 HP and no die of the size refuse", () => {

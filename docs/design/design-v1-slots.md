@@ -146,7 +146,7 @@ FEATURES: "Other players see only the name, conditions and whatever HP the DM al
 - **Twin tests** (server/rooms/slots.privacy.itest.ts, Pat a non-owner, Bree's player Kim):
   1. Pat's snapshot and every frame are the same whether Bree has classes, slots spent and a moved `useRev`, or none.
   2. Kim spends and restores a level 3 slot and a Pact slot: Pat gets no frame, against a twin where Kim does nothing.
-  3. Kim's Hit Die roll that heals Bree 9, and her typed one, against the DM's heal of 9: Pat's frames match whole, line ids included, with "Players see the party's HP" on and off.
+  3. Kim's Hit Die roll that heals Bree 9, and her typed one, against heals of 9 she types, since a heal's line says who applied it: Pat's frames match whole, line ids included, with "Players see the party's HP" on and off.
   4. A player lent Bree's token gets no classes, counts or lines, and the same `NOT_YOURS` whether Bree has 0 or 4 level 1 slots left.
   5. The table display's frames hold none of the three fields, and Pat's archive pages hold none of Bree's slot or die lines.
   6. Bree's co-owner gets the counts and the roll.
@@ -241,7 +241,7 @@ FEATURES: "Other players see only the name, conditions and whatever HP the DM al
 | Wild Shape Brown Bear, base CON +0 | the die adds +2 | resolve.test, dice.test |
 | A character with no block or shape | the CON field, remembered on this device | logic.test, e2e |
 | A lent-token player taps a slot by op | `NOT_YOURS`, same with 0 or 4 left | twin 4 |
-| Pat reads Kim's roll | the heal line only, as for a DM heal | twin 3 |
+| Pat reads Kim's roll | the heal line only, as for a heal Kim types | twin 3 |
 | The DM's Again on a Hit Die line | none offered | dice/logic.test |
 | A cast ask at level 3, the DM resolves at once | the offer stays, both pools for Wizard 5 and Warlock 5 | cast tests, e2e |
 | Warlock 5 asks saves for a level 1 spell | casting level starts at 3, "Use a Pact Magic slot (cast at level 3)" | cast tests |

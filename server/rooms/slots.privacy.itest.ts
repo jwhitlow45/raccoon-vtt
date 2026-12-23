@@ -225,7 +225,7 @@ describe("spell slots and Hit Point Dice: the privacy twins (docs/design/design-
   });
 
   for (const partyHp of [true, false]) {
-    test(`3. Kim's Hit Point Die roll that heals Bree 9 and her typed one read for Pat as the DM's heals of 9, line ids included (party HP ${partyHp ? "on" : "off"})`, async () => {
+    test(`3. Kim's Hit Point Die roll that heals Bree 9 and her typed one read for Pat as heals of 9 Kim types, line ids included (party HP ${partyHp ? "on" : "off"})`, async () => {
       const a = await twin(t, "Twin 3", partyHp);
       const b = await twin(t, "Twin 3", partyHp);
       for (const x of [a, b]) await ok(x.dm, classes(x));
@@ -234,8 +234,7 @@ describe("spell slots and Hit Point Dice: the privacy twins (docs/design/design-
       assert.equal(await answer(a.seats.kim, { t: "actor.hitDieRoll", tag: uuidv7(), target: { tokenId: a.ids.breeToken! }, die: 10, con: 2 } as Op), "applied");
       assert.deepEqual(draws.faces, [10], "one d10, a 7");
       assert.equal(await answer(a.seats.kim, use(a, { kind: "hitDie", die: 10, heal: 9 })), "applied");
-      await ok(b.dm, { t: "actor.hp", target: { tokenId: b.ids.breeToken! }, change: { kind: "heal", amount: 9 } } as Op);
-      await ok(b.dm, { t: "actor.hp", target: { tokenId: b.ids.breeToken! }, change: { kind: "heal", amount: 9 } } as Op);
+      for (let i = 0; i < 2; i++) assert.equal(await answer(b.seats.kim, { t: "actor.hp", target: { tokenId: b.ids.breeToken! }, change: { kind: "heal", amount: 9 } } as Op), "applied");
       for (const x of [a, b]) await sync(x);
       same(a, b, ["pat", "tv", "lou"], "after the heals");
       holdsNone(a.seats.pat, "twin 3");

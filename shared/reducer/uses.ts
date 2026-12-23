@@ -1,7 +1,7 @@
 import { keys } from "../keys.ts";
 import { LIMITS } from "../limits.ts";
-import { healRevivesDead, usesStamped } from "../migrate.ts";
-import type { Actor, Character, ClassResource, Encounter, EncounterSnapshot, HitDieSize, InitEntry, LogEvent, PromptKey, Settled, Spent, TurnRecord, TurnUses, UseKey, UseMark } from "../model.ts";
+import { healRevivesDead, hpSources, usesStamped } from "../migrate.ts";
+import type { Actor, Character, ClassResource, Encounter, EncounterSnapshot, HitDieSize, HpSource, InitEntry, LogEvent, PromptKey, Settled, Spent, TurnRecord, TurnUses, UseKey, UseMark } from "../model.ts";
 import { promptRefusal } from "../permissions.ts";
 import { stableStringify } from "../project.ts";
 import type { OpOf } from "../protocol.ts";
@@ -143,6 +143,12 @@ function useOf(tx: Tx, resolved: ResolvedActor, op: UseOp): void {
   }
 }
 
+/** An HP line's source that says only who made the change and whether they were a DM, from change format 72 (docs/design/design-v1-damage-source.md 3.3). */
+export function appliedBy(tx: Tx): HpSource | undefined {
+  if (!hpSources(tx.env.opVersion)) return undefined;
+  return { by: tx.actor.memberId, ...(tx.actor.role === "dm" ? { dm: true as const } : {}) };
+}
+
 /** The character with its use stamp moved by one (docs/design/design-v1-slots.md 5). */
 export function stamped<C extends Pick<Character, "useRev">>(character: C): C {
   return { ...character, useRev: (character.useRev ?? 0) + 1 };
@@ -224,7 +230,10 @@ function hitDieUse(tx: Tx, resolved: ResolvedActor, use: Extract<UseOp["use"], {
 /**
  * Spends one die of `die`'s size and heals by `heal`, at least 1 (docs/design/design-v1-slots.md 6):
  * a typed roll's or the server's. Refused, before anything changes, with
- * no die of that size left, below 1 HP or not alive, and at full HP.
+ * no die of that size left, below 1 HP or not alive, and at full HP. Its
+ * HP line says who spent the die, as a heal they typed does: the die's own
+ * line reaches only the DM and the character's players, and a heal with no
+ * source would tell everyone else a die was spent.
  */
 export function dieRefusal(character: Character, actor: Actor, die: HitDieSize): string | null {
   if (!character.classes) return NO_CLASSES;
@@ -252,7 +261,8 @@ export function spendDie(tx: Tx, resolved: ResolvedActor, character: Character, 
   tx.putActor(resolved, healed.actor);
   const left = { ...healed.actor.hp };
   const revert = hpRevertOf(actor, healed.actor, tx.state.encounter?.entries ?? []);
-  tx.addActorEvents(resolved, healed.events.map((e) => (e.type === "hp" ? { ...e, left, revert } : e)));
+  const source = appliedBy(tx);
+  tx.addActorEvents(resolved, healed.events.map((e) => (e.type === "hp" ? { ...e, left, revert, ...(source ? { source } : {}) } : e)));
 }
 
 /** The creature's name as a refusal gives it: its character's, for a token that plays one. */

@@ -1,4 +1,4 @@
-import { classChangesWriteLines, clockTicks, combatUses, healRevivesDead, hpSources, playerLimitsOps, reviveToOne, usesStamped } from "../migrate.ts";
+import { classChangesWriteLines, clockTicks, combatUses, healRevivesDead, playerLimitsOps, reviveToOne, usesStamped } from "../migrate.ts";
 import { CLOCK_TOO_FAR, clockNow } from "../calendar.ts";
 import { HIDDEN_EFFECTS_FULL, LIMITS } from "../limits.ts";
 import type { Effect, EffectEnds, HpSource, RoomState, SourceRef } from "../model.ts";
@@ -26,7 +26,7 @@ import { applyRest, restedResources, restedSpent } from "../rules/rest.ts";
 import { hpRevertOf } from "./hpUndo.ts";
 import { keys, parseKey } from "../keys.ts";
 import { Refuse, gone, invalid, type ResolvedActor, type Tx } from "./tx.ts";
-import { stamped, typeUnion, withSpent } from "./uses.ts";
+import { appliedBy, stamped, typeUnion, withSpent } from "./uses.ts";
 import { creatureRef } from "./rolls.ts";
 import { damageDefenses } from "../rules/damageDefenses.ts";
 import { dealtTypes, rowDamage } from "../rules/typedDamage.ts";
@@ -42,9 +42,8 @@ import { dealtTypes, rowDamage } from "../rules/typedDamage.ts";
  * (D-261222-190).
  */
 function hpSourceOf(tx: Tx, op: OpOf<"actor.hp">, origin: SourceRef | undefined): HpSource | undefined {
-  if (!hpSources(tx.env.opVersion)) return undefined;
-  const source: HpSource = { by: tx.actor.memberId };
-  if (tx.actor.role === "dm") source.dm = true;
+  const source = appliedBy(tx);
+  if (!source) return undefined;
   if (op.change.kind !== "damage" && op.change.kind !== "heal") return source;
   if (origin !== undefined) {
     if (recordableRef(tx.state, origin)) source.creatures = [origin];

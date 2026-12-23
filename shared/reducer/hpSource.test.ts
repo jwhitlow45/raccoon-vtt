@@ -279,6 +279,24 @@ describe("lines no one applied carry no source (A6 U1, U3, D-261222-186)", () =>
     assert.equal(sourceOf(back[0]), undefined);
   });
 
+  test("a Hit Point Die's heal holds who spent it, typed or rolled, and an op stored before change format 72 none", () => {
+    const table = (opVersion?: number) => {
+      const state = sourceTable();
+      Object.assign(state.characters["morgan-c"]!, { classes: [{ id: "fighter", level: 5 }], level: 5 });
+      state.characters["morgan-c"]!.actor.hp = { cur: 5, max: 24, temp: 0 };
+      return new SourceTable(state, opVersion);
+    };
+    const typed = { t: "actor.use", target: MORGAN, use: { kind: "hitDie", die: 10, heal: 3 } } as Op;
+    const t = table();
+    assert.deepEqual(sourceOf(hpLinesOf(t.apply(typed, P1).log)[0]), { by: "p1" });
+    const rolled = resolveDiceOp({ t: "actor.hitDieRoll", tag: "h1", target: MORGAN, die: 10 } as never, t.state, { draw: () => 4, batch: "AbCdEfGhIjKlMnOp" });
+    assert.ok(rolled.ok);
+    assert.deepEqual(sourceOf(hpLinesOf(t.apply(rolled.op as Op, DM).log)[0]), { by: "dm1", dm: true });
+    const old = hpLinesOf(table(HP_SOURCE_OP_VERSION - 1).apply(typed, P1).log);
+    assert.equal(old.length, 1);
+    assert.equal(old[0]!.data?.type === "hp" && "source" in old[0]!.data, false);
+  });
+
   test("a rest's heal and a death save's natural 20 write no source", () => {
     const state = sourceTable();
     state.characters["morgan-c"]!.actor.hp = { cur: 0, max: 24, temp: 0 };
