@@ -7,6 +7,7 @@ import { Button } from "../../components/Button.tsx";
 import { Select } from "../../components/Field.tsx";
 import { Notice } from "../../components/Notice.tsx";
 import { Help } from "../../components/Panel.tsx";
+import { usePressGuard } from "../../components/rowsInPlace.ts";
 import { theme } from "../../lib/theme.ts";
 import { Stepper } from "../tokens/ui.tsx";
 import { partySize, type partyFromCharacters } from "./budget.ts";
@@ -32,6 +33,8 @@ export function PartyEditor(props: { party: PartyGroup[] | null; roomParty: Retu
   const rows = useRef<HTMLDivElement>(null);
   const edit = useRef<HTMLButtonElement>(null);
   const editing = party !== null;
+  // Remove brings the next level's Remove up under the finger.
+  const guard = usePressGuard((party ?? []).map((_, i) => `${i}`));
   const opened = useRef(editing);
   useEffect(() => {
     // Opening moves focus to the first stepper, and closing back to Edit the party, so the keyboard never drops to the page.
@@ -61,31 +64,33 @@ export function PartyEditor(props: { party: PartyGroup[] | null; roomParty: Retu
   }
   return (
     <>
-      {party.map((g, i) => (
-        <div key={i} ref={i === 0 ? rows : undefined} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(2) }}>
-          <Stepper label="Characters" value={g.count} step={1} min={1} max={LIMITS.charactersPerRoom} onChange={(count) => props.onChange(setGroup(party, i, { ...g, count }, LIMITS.charactersPerRoom))} />
-          {/* The level and its Remove wrap together, so on a narrow column Remove never stands alone under them. */}
-          <div style={{ flex: "1 1 208px", display: "flex", alignItems: "center", gap: theme.space(2), minWidth: 0 }}>
-            <div style={{ flex: "1 1 120px", display: "flex", minWidth: 0 }}>
-              <Select
-                aria-label="Their level"
-                value={String(g.level)}
-                onChange={(e) => props.onChange(setGroup(party, i, { ...g, level: Number(e.target.value) }, LIMITS.charactersPerRoom))}
-                style={{ flex: 1, maxWidth: "100%" }}
-              >
-                {LEVEL_OPTIONS.map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </Select>
+      <div {...guard} style={{ display: "contents" }}>
+        {party.map((g, i) => (
+          <div key={i} ref={i === 0 ? rows : undefined} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(2) }}>
+            <Stepper label="Characters" value={g.count} step={1} min={1} max={LIMITS.charactersPerRoom} onChange={(count) => props.onChange(setGroup(party, i, { ...g, count }, LIMITS.charactersPerRoom))} />
+            {/* The level and its Remove wrap together, so on a narrow column Remove never stands alone under them. */}
+            <div style={{ flex: "1 1 208px", display: "flex", alignItems: "center", gap: theme.space(2), minWidth: 0 }}>
+              <div style={{ flex: "1 1 120px", display: "flex", minWidth: 0 }}>
+                <Select
+                  aria-label="Their level"
+                  value={String(g.level)}
+                  onChange={(e) => props.onChange(setGroup(party, i, { ...g, level: Number(e.target.value) }, LIMITS.charactersPerRoom))}
+                  style={{ flex: 1, maxWidth: "100%" }}
+                >
+                  {LEVEL_OPTIONS.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <Button variant="danger" size="sm" aria-label="Remove this level" title="Remove this level" onClick={() => props.onChange(party.filter((_, j) => j !== i))}>
+                Remove
+              </Button>
             </div>
-            <Button variant="danger" size="sm" aria-label="Remove this level" title="Remove this level" onClick={() => props.onChange(party.filter((_, j) => j !== i))}>
-              Remove
-            </Button>
           </div>
-        </div>
-      ))}
+        ))}
+      </div>
       {party.length === 0 ? <Help>No characters: add a level for the budget.</Help> : null}
       <div style={{ display: "flex", flexWrap: "wrap", gap: theme.space(2) }}>
         <Button size="sm" onClick={() => props.onChange(addGroup(party))} disabled={party.length >= MAX_PARTY_GROUPS}>

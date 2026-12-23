@@ -8,6 +8,7 @@ import { Empty } from "../components/Empty.tsx";
 import { Spinner } from "../components/Loading.tsx";
 import { QuickStartLink } from "../features/guide/GuideLink.tsx";
 import { Help, Section } from "../components/Panel.tsx";
+import { usePressGuard } from "../components/rowsInPlace.ts";
 import { Segmented } from "../components/Segmented.tsx";
 import { Switch } from "../components/Switch.tsx";
 import { useSoundOn, setSoundOn } from "../features/encounter/alerts.ts";
@@ -592,12 +593,15 @@ function EntryList(props: { close(): void }) {
     return 0;
   };
 
+  // Remove brings another creature's row under the finger. Sorted, since Move up and Move down pressed several times in a row by keys follow their creature.
+  const guard = usePressGuard(entries.map((e) => e.id).sort());
+
   if (entries.length === 0) {
     return <Empty>{dm ? "Nobody is in the fight yet. Add tokens below." : "Nobody you can see is in the fight yet."}</Empty>;
   }
 
   return (
-    <ol ref={orderRef} style={{ margin: 0, padding: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 0 }}>
+    <ol {...guard} ref={orderRef} style={{ margin: 0, padding: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 0 }}>
       {entries.map((entry, index) => {
         const run = tieRun(entries, index);
         const tied = run.end - run.start > 1;

@@ -15,6 +15,7 @@ import { Loading } from "../../components/Loading.tsx";
 import { Notice } from "../../components/Notice.tsx";
 import { Help, Section } from "../../components/Panel.tsx";
 import { Row } from "../../components/Row.tsx";
+import { usePressGuard } from "../../components/rowsInPlace.ts";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { canFocus, focusThere } from "../../lib/opener.ts";
 import { nearInScrollBox } from "../../lib/reveal.ts";
@@ -226,6 +227,9 @@ export function Builder(props: { id: string | null; srd: SrdList; close: PanelCl
     props.onBack();
   };
 
+  // Remove brings the next monster's Remove up under the finger.
+  const guard = usePressGuard(draft.monsters.map(lineKey));
+
   usePanelHeader({
     title: draft.name.trim() || editing.base?.name || "New encounter",
     parent: "Encounters",
@@ -262,19 +266,21 @@ export function Builder(props: { id: string | null; srd: SrdList; close: PanelCl
 
       <Section label={`Monsters (${creatureCount(draft.monsters)})`}>
         {draft.monsters.length === 0 ? <Help tapWords>Add monsters below. Each tap adds one more.</Help> : null}
-        {draft.monsters.map((m, i) => (
-          <MonsterLine
-            key={`${i}:${lineKey(m)}`}
-            line={m}
-            view={resolve(m)?.view ?? null}
-            loading={"srdId" in m && !props.srd.list}
-            room={"monsterId" in m}
-            maxCount={m.count + roomLeft(draft)}
-            onCount={(n) => edit(setCount(draft, i, n))}
-            onLair={(on) => edit(setLair(draft, i, on))}
-            onRemove={() => edit(removeLine(draft, i))}
-          />
-        ))}
+        <div {...guard} style={{ display: "contents" }}>
+          {draft.monsters.map((m, i) => (
+            <MonsterLine
+              key={`${i}:${lineKey(m)}`}
+              line={m}
+              view={resolve(m)?.view ?? null}
+              loading={"srdId" in m && !props.srd.list}
+              room={"monsterId" in m}
+              maxCount={m.count + roomLeft(draft)}
+              onCount={(n) => edit(setCount(draft, i, n))}
+              onLair={(on) => edit(setLair(draft, i, on))}
+              onRemove={() => edit(removeLine(draft, i))}
+            />
+          ))}
+        </div>
         <AddMonsters srd={props.srd} monsters={monsters} draft={draft} foot={props.foot} onAdd={edit} />
       </Section>
 

@@ -1,6 +1,7 @@
 import { Button } from "../../../components/Button.tsx";
 import { Help } from "../../../components/Panel.tsx";
 import { IconButton } from "../../../components/IconButton.tsx";
+import { usePressGuard } from "../../../components/rowsInPlace.ts";
 import { Switch } from "../../../components/Switch.tsx";
 import { theme } from "../../../lib/theme.ts";
 import { useRoomActions, useRoomView } from "../../../state/view.ts";
@@ -169,8 +170,10 @@ export function TableSound() {
   const sounds = useRoomView((s) => soundsOf(s.view));
   const hearers = useHearers();
   const loops = playing ? Object.entries(playing.loops) : [];
+  // Stop brings the next sound's Stop up under the finger.
+  const guard = usePressGuard(loops.map(([id]) => id));
   return (
-    <div data-sound-table="" style={{ display: "grid", gap: theme.space(4), minWidth: 0 }}>
+    <div {...guard} data-sound-table="" style={{ display: "grid", gap: theme.space(4), minWidth: 0 }}>
       <Help>{TABLE_SOUND_HELP}</Help>
       <MusicVolume label={MUSIC_LABEL} />
       {loops.map(([id, loop]) => {

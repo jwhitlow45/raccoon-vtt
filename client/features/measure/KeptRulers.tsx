@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import type { Drawing, RoomState } from "#shared/model.ts";
 import { dispatchGesture } from "../../state/actions.ts";
 import { theme } from "../../lib/theme.ts";
+import { usePressGuard } from "../../components/rowsInPlace.ts";
 import { useRoomActions, useRoomView } from "../../state/view.ts";
 import { OptButton, ValueChip } from "./controls.tsx";
 import { gridOfShape } from "#shared/rules/grid.ts";
@@ -54,6 +55,8 @@ export function KeptRulersChip(props: { kept: readonly KeptRuler[] }) {
   const actions = useRoomActions();
   const { kept } = props;
   const count = kept.length;
+  // A tap removes one, and the next one comes up under the finger, Remove all after the last.
+  const guard = usePressGuard([...kept.map((d) => d.id), ...(count > 1 ? ["all"] : [])]);
   return (
     <ValueChip
       label="Kept rulers"
@@ -67,7 +70,7 @@ export function KeptRulersChip(props: { kept: readonly KeptRuler[] }) {
       short={`Kept (${count})`}
       title={`Kept rulers (${count})`}
     >
-      <div role="group" aria-label="Kept rulers" style={{ display: "grid", gap: theme.space(1) }}>
+      <div {...guard} role="group" aria-label="Kept rulers" style={{ display: "grid", gap: theme.space(1) }}>
         {kept.map((d) => (
           <OptButton key={d.id} tone="danger" icon="eraser" row label={`Remove the kept ruler: ${d.text}`} onClick={() => actions.dispatch({ t: "drawing.delete", drawingId: d.id })}>
             {d.text}

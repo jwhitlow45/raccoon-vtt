@@ -3,6 +3,7 @@ import { useCallback, useMemo } from "react";
 import type { AreaTemplate, RoomState } from "#shared/model.ts";
 import { Button } from "../../components/Button.tsx";
 import { Empty } from "../../components/Empty.tsx";
+import { usePressGuard } from "../../components/rowsInPlace.ts";
 import { displayName } from "../../lib/scene.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomScope } from "../../state/scope.ts";
@@ -49,6 +50,8 @@ export default function AreasPanel(props: PanelProps) {
   const caught = useAreaCatch();
   const damageId = useAreaTool((s) => s.damageId);
   const list = useMemo(() => Object.values(templates).filter((t): t is AreaTemplate => !!t && t.sceneId === sceneId), [templates, sceneId]);
+  // Delete brings the next area's Delete up under the finger.
+  const guard = usePressGuard(list.map((t) => t.id));
   const closeDamage = useCallback(() => area.store.setState({ damageId: null }), [area]);
   const groupStore = useGroupSaveStore();
   const group = useGroupSave((s) => (s.shownIn === "areas" ? s.page : null));
@@ -69,7 +72,7 @@ export default function AreasPanel(props: PanelProps) {
   }
 
   return (
-    <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: theme.space(2) }}>
+    <ul {...guard} style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: theme.space(2) }}>
       {list.map((t) => {
         const entries = inAreaEntries(caughtTokens(t, ctx, scene.id, across), named, view.characters, labels);
         const caster = t.casterId ? view.tokens[t.casterId] : undefined;

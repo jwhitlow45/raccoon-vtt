@@ -10,6 +10,7 @@ import type { RollModeOverride } from "../dice/rollMode.ts";
 import { ProficiencyLabel } from "../../components/ProficiencyMark.tsx";
 import { askedAlerts, barDockSlot, CARD_MAX, columnFacts, columnRoom, columnTop, DOCK_MIN_WIDTH, EDGE, placedChrome, raisedRow, SHADOW_ROOM, SUMMARY_ROW, type AskedAlerts, type ColumnFacts } from "../../canvas/barDock.ts";
 import { ScrollForMore } from "../../canvas/TokenActionBar.tsx";
+import { usePressGuard } from "../../components/rowsInPlace.ts";
 import { useAlertsSummaryEntry } from "../../components/sheetFocus.ts";
 import { useBackClose } from "../../lib/backClose.ts";
 import { containTab, inertOutside, speechRootsSlot } from "../../lib/modalDialog.ts";
@@ -835,6 +836,8 @@ function FightAlerts() {
   const stacked = (bar?.lane === "stacked" || turnOverBar) && bar && colTop !== null ? columnRoom({ lane: "stacked", columnTop: colTop, bar: bar.box }) : null;
   const boxRef = useRef<HTMLDivElement | null>(null);
   const cardsRef = useRef<HTMLDivElement>(null);
+  // A card answered or dismissed brings the next one's same button up under the finger. The turn's card stands last and moves none.
+  const guard = usePressGuard([...alerts.filter((a) => a.kind !== "turn").map((a) => `${a.kind}:${a.id}`), ...(rolls?.drawnIds ?? [])]);
   /*
    * Where the summary row stands (barDock.ts raisedRow). Its place is under
    * the top bars and any lasting notice. Where that would put it over the
@@ -1278,6 +1281,7 @@ function FightAlerts() {
         />
       ) : null}
       <div
+        {...guard}
         ref={cardsRef}
         hidden={summarized}
         style={{
