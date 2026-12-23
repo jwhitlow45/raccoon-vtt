@@ -2946,12 +2946,12 @@ async function dmCombatScreens(sweep: Sweep, page: Page): Promise<void> {
     await sweep.measure(page, "creature-header", header);
     // The quick band under it: Thorn's HP at 0 and the entry, with the fight's rolled amounts and Crit (features/tokens/QuickBand.tsx).
     await sweep.measure(page, "quick-band-down", panel.locator("[data-quick-band]"));
-    // Its name turned into the field that renames it, which Escape turns back with nothing sent.
+    // Its name turned into the field that renames it, which Enter turns back with nothing sent. Escape would close a sheet over the whole screen as well.
     await header.getByRole("button", { name: "Thorn, rename", exact: true }).click();
     const renaming = header.getByRole("textbox", { name: "Token name", exact: true });
     await renaming.waitFor();
     await sweep.measure(page, "creature-header-renaming", header);
-    await renaming.press("Escape");
+    await renaming.press("Enter");
     await renaming.waitFor({ state: "detached" });
     const combat = panel.getByRole("button", { name: "Combat", exact: true });
     if ((await combat.getAttribute("aria-expanded")) === "false") await combat.click();
