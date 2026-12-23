@@ -258,14 +258,14 @@ describe("where focus goes as a step's editor closes", () => {
     assertFocus(b.fold());
   });
 
-  test("focus a tap put elsewhere stays there", async () => {
+  test("focus the browser left elsewhere on the page drawn anew, as it does where the panel became a sheet under the open one", async () => {
     const b = await bree();
     await openFrom(b, "classes");
+    await b.drawnAnew();
     await b.saved({ classes: FIGHTER });
-    const other = b.heading()!.querySelector("button")!;
-    other.focus();
+    b.heading()!.querySelector("button")!.focus();
     await b.close();
-    assertFocus(other);
+    assertFocus(b.button("statBlock"));
   });
 });
 
