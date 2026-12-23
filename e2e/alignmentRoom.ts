@@ -2810,15 +2810,19 @@ async function cancelSheet(sheet: Locator): Promise<void> {
 }
 
 /**
- * Pat's combat screens, on his page opened again at this size: the Add
- * sheet before Thorn has any class resource, then with Rage and Lay on
- * Hands at level 7, the section with its level-up question, the Update
- * sheet, a pool's amount field open and with its error, the Add sheet's
- * other forms, the Edit sheet, his death save and turn cards on his turn,
- * and Thorn's Uses in his row and his bar.
+ * Pat's combat screens, on his page opened again at this size: its First
+ * steps, the Add sheet before Thorn has any class resource, then with Rage
+ * and Lay on Hands at level 7, the section with its level-up question, the
+ * Update sheet, a pool's amount field open and with its error, the Add
+ * sheet's other forms, the Edit sheet, his death save and turn cards on his
+ * turn, and Thorn's Uses in his row and his bar.
  */
 async function patCombatScreens(sweep: Sweep, page: Page): Promise<void> {
   let scope = await thornsPage(page);
+  // First steps (tokens/SetupGroup.tsx), each step's number beside its title.
+  const steps = (panel: Locator) => panel.locator("[data-setup-group]");
+  await steps(scope).getByRole("button", { name: "Add your classes", exact: true }).waitFor();
+  await sweep.measure(page, "cs-first-steps", steps(scope));
   await resourcesSection(scope).getByRole("button", { name: "Add a class resource" }).click();
   const add = resourceSheet(page, "Add a class resource");
   await add.getByText("Choose a class to see its resources at its level.", { exact: true }).waitFor();
@@ -2834,6 +2838,9 @@ async function patCombatScreens(sweep: Sweep, page: Page): Promise<void> {
   await section.getByText(LEVEL_UP, { exact: true }).waitFor();
   await section.scrollIntoViewIfNeeded();
   await sweep.measure(page, "cr-section-page", section);
+  // The same steps with one done, a check where its number was.
+  await steps(scope).getByText("Rage, Lay on Hands", { exact: true }).waitFor();
+  await sweep.measure(page, "cs-first-steps-one-done", steps(scope));
 
   await section.locator("div").filter({ hasText: /^Your level went up\. Update Barbarian resources\?Update$/ }).getByRole("button", { name: "Update" }).click();
   const update = resourceSheet(page, "Update Barbarian resources");
