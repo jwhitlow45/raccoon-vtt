@@ -13,9 +13,9 @@ import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
  * on a phone in the room, Lee who joined and left, and newcomers with the
  * password.
  * - fo-1: a wrong password tells nothing about the room's players, on the page or in the answer.
- * - fo-2: with the right one Kim reads Online and Lee Offline, to the eye and to a screen reader, and every size keeps the buttons and tags whole.
+ * - fo-2: with the right one Kim reads Online and Lee Offline, to the eye and to a screen reader, and upright, sideways and at 130% the buttons and tags stay whole.
  * - fo-3: Kim closes her page, and the next password answer says Offline.
- * - fo-4: five minutes on, and on a page that slept past them, the tags are gone, nothing moved, and a pick past the ticket goes back to the password.
+ * - fo-4: five minutes on, and on a page that slept past them, whether or not an event says it woke, the tags are gone, nothing moved, and a pick past the ticket goes back to the password.
  * - fo-5: an answer with no word on who is online shows no tag.
  * - fo-6: a newcomer continues as Kim while she plays, at once, and both devices are Kim.
  * - fo-7: no page logged an error.
@@ -103,6 +103,60 @@ async function openKim(): Promise<void> {
   await waitFor("Kim's snapshot", () => kimSocket.you);
 }
 
+/** The window sizes the list is measured at, each at the interface sizes beside it. */
+const SIZES: { width: number; height: number; scales: number[] }[] = [
+  { width: 1440, height: 900, scales: [1, 1.3] },
+  { width: 1280, height: 800, scales: [1, 1.3] },
+  { width: 390, height: 844, scales: [1, 1.3] },
+  { width: 320, height: 568, scales: [1, 1.3] },
+  { width: 844, height: 390, scales: [1, 1.3] },
+  { width: 667, height: 375, scales: [1, 1.3] },
+  { width: 480, height: 320, scales: [1.3] },
+];
+
+// The e2e files compile without the DOM library, so the page's globals are typed by hand.
+type Win = {
+  dispatchEvent(e: unknown): void;
+  StorageEvent: new (type: string, init: { key: string; newValue: string }) => unknown;
+  innerWidth: number;
+  document: { documentElement: { scrollWidth: number; style: { colorScheme: string } }; querySelector(s: string): { style: { zoom: string } } | null };
+};
+
+/**
+ * Draws the page's column at an interface size. The join page does not take
+ * the device's Interface size yet, so the test scales the column as the
+ * room scales its own parts.
+ */
+async function drawAt(page: Page, scale: number): Promise<void> {
+  const drawn = await page.evaluate((zoom) => {
+    const column = (globalThis as unknown as Win).document.querySelector("main > *");
+    if (column) column.style.zoom = String(zoom);
+    return column !== null;
+  }, scale);
+  assert.ok(drawn, "the page has no column to scale");
+}
+
+async function theme(page: Page, choice: "dark" | "light"): Promise<void> {
+  await page.evaluate((value) => {
+    const win = globalThis as unknown as Win;
+    localStorage.setItem("rvtt.theme", value);
+    win.dispatchEvent(new win.StorageEvent("storage", { key: "rvtt.theme", newValue: value }));
+  }, choice);
+  await waitFor(`the ${choice} theme`, () => page.evaluate((value) => ((globalThis as unknown as Win).document.documentElement.style.colorScheme === value ? true : null), choice), 5_000);
+}
+
+/** How many lines the first `length` letters of an element's words stand on. */
+function linesOf(words: Locator, length: number): Promise<number> {
+  return words.evaluate((el, letters) => {
+    type Doc = { createRange(): { setStart(n: unknown, at: number): void; setEnd(n: unknown, at: number): void; getClientRects(): { length: number } } };
+    const node = el as unknown as { firstChild: unknown; ownerDocument: Doc };
+    const range = node.ownerDocument.createRange();
+    range.setStart(node.firstChild, 0);
+    range.setEnd(node.firstChild, letters);
+    return range.getClientRects().length;
+  }, length);
+}
+
 type Box = { x: number; y: number; width: number; height: number };
 const boxesOf = async (page: Page): Promise<Box[]> => Promise.all((await page.getByRole("button", { name: /^Continue as/ }).all()).map(async (b) => (await b.boundingBox())!));
 
@@ -166,22 +220,37 @@ describe("fe-online: who is online, on the join page", { concurrency: false }, (
     await page.getByRole("heading", { name: "Join the game" }).waitFor();
     assert.equal((await next(page)).status, 200);
     await pick(page, LONG, "Offline").waitFor();
-    for (const size of [{ width: 1440, height: 900 }, { width: 390, height: 844 }, { width: 320, height: 568 }]) {
-      await page.setViewportSize(size);
-      const at = `${size.width} x ${size.height}`;
-      const card = page.getByRole("heading", { name: "Who are you?" }).locator("xpath=ancestor::section[1]");
-      assert.deepEqual(alignmentLines(await measureAlignment(card), `Who are you? at ${at}`), []);
-      for (const [name, tag] of [["Kim", "Online"], ["Lee", "Offline"], [LONG, "Offline"]] as const) {
-        const button = pick(page, name, tag);
-        const [outer, words, pill] = [await button.boundingBox(), await button.getByText(`Continue as ${name}`, { exact: true }).boundingBox(), await button.getByText(tag, { exact: true }).boundingBox()];
-        assert.ok(outer && words && pill, `${name} at ${at}`);
-        assert.ok(outer.height >= 44, `${name} at ${at} is ${outer.height} px tall`);
-        assert.ok(outer.x >= 0 && outer.x + outer.width <= size.width, `${name} at ${at} runs off the page`);
-        assert.ok(words.x + words.width <= pill.x, `${name} at ${at} runs under its tag`);
-        assert.ok(pill.x + pill.width <= outer.x + outer.width && pill.y >= outer.y && pill.y + pill.height <= outer.y + outer.height, `the tag of ${name} at ${at} leaves its button`);
+    const card = page.getByRole("heading", { name: "Who are you?" }).locator("xpath=ancestor::section[1]");
+    const problems: string[] = [];
+    for (const { width, height, scales } of SIZES) {
+      await page.setViewportSize({ width, height });
+      for (const scale of scales) {
+        await drawAt(page, scale);
+        const at = `${width} x ${height} at ${scale * 100}%`;
+        problems.push(...alignmentLines(await measureAlignment(card), `Who are you? at ${at}`));
+        if (await page.evaluate(() => (globalThis as unknown as Win).document.documentElement.scrollWidth > (globalThis as unknown as Win).innerWidth)) problems.push(`the page scrolls sideways at ${at}`);
+        for (const [name, tag] of [["Kim", "Online"], ["Lee", "Offline"], [LONG, "Offline"]] as const) {
+          const button = pick(page, name, tag);
+          const [outer, words, pill] = [await button.boundingBox(), await button.getByText(`Continue as ${name}`, { exact: true }).boundingBox(), await button.getByText(tag, { exact: true }).boundingBox()];
+          assert.ok(outer && words && pill, `${name} at ${at}`);
+          // Half a pixel for the rounding a scaled box takes.
+          if (outer.height < 44 * scale - 0.5) problems.push(`${name} is ${outer.height} px tall at ${at}`);
+          if (outer.x < 0 || outer.x + outer.width > width) problems.push(`${name} runs off the page at ${at}`);
+          // Beside the name, or under it where a line has no room for both.
+          if (words.x + words.width > pill.x && words.y + words.height > pill.y) problems.push(`${name} runs into its tag at ${at}`);
+          if ((await linesOf(button.getByText(`Continue as ${name}`, { exact: true }), "Continue".length)) > 1) problems.push(`the word Continue breaks before ${name} at ${at}`);
+          if (words.y < outer.y || words.y + words.height > outer.y + outer.height) problems.push(`the words of ${name} leave their button at ${at}`);
+          if (pill.x + pill.width > outer.x + outer.width || pill.y < outer.y || pill.y + pill.height > outer.y + outer.height) problems.push(`the tag of ${name} leaves its button at ${at}`);
+        }
+        if ((width === 320 && scale === 1.3) || (width === 1280 && scale === 1)) {
+          for (const choice of ["light", "dark"] as const) {
+            await theme(page, choice);
+            await shots.take(page, `fo-2-long-name-${width}-${scale * 100}-${choice}`);
+          }
+        }
       }
-      await shots.take(page, `fo-2-long-name-${size.width}`);
     }
+    assert.deepEqual(problems, []);
     await context.close();
     // Gone again, so the later steps read two players.
     const removed = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}/members/${longId}`, { headers: { Origin: server.origin } });
@@ -205,7 +274,7 @@ describe("fe-online: who is online, on the join page", { concurrency: false }, (
   });
 
   test("fo-4. five minutes on, and on a page that slept past them, the tags are gone, nothing moved, and a pick past the ticket goes back to the password", async () => {
-    for (const how of ["open", "asleep"] as const) {
+    for (const how of ["open", "asleep", "in view"] as const) {
       const { context, page, watch } = await newcomer(`fo-4 ${how}`, async (p) => {
         // The page's own clock, so its five minutes pass when the test says.
         await p.clock.install();
@@ -224,7 +293,9 @@ describe("fe-online: who is online, on the join page", { concurrency: false }, (
         // The clock moves on with no timer run, then the page comes back into view.
         await page.clock.setSystemTime(Date.now() + 60 * 60_000);
         assert.equal(await pick(page, "Kim", "Online").count(), 1, "the tags went before the page came back");
-        await page.evaluate(() => {
+        // A laptop that slept with the page in view may wake with no event, and the page's next look at the clock is its own.
+        if (how === "in view") await page.clock.fastForward(16_000);
+        else await page.evaluate(() => {
           const page = (globalThis as unknown as { document: { dispatchEvent(e: unknown): boolean } }).document;
           page.dispatchEvent(new Event("visibilitychange"));
         });
@@ -234,7 +305,7 @@ describe("fe-online: who is online, on the join page", { concurrency: false }, (
       assert.equal(await page.getByText("Online", { exact: true }).isVisible(), false, "a tag still shows");
       assert.deepEqual(await boxesOf(page), before, "a button moved as the tags went");
       assert.deepEqual(sent, [], "the page asked the server for something");
-      await shots.take(page, `fo-4-tags-gone-${how}`);
+      await shots.take(page, `fo-4-tags-gone-${how.replace(" ", "-")}`);
 
       if (how === "open") {
         // The server's own clock has not moved, so its answer to a ticket that ran out stands in here.
