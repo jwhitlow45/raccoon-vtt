@@ -210,6 +210,16 @@ describe("what a control says of its state", () => {
     assert.ok(plus.includes('aria-disabled="true"') && !/\sdisabled(=|\s|>)/.test(plus));
   });
 
+  test("a Step in words says its value and takes no typing, and its buttons say no number", () => {
+    const sizes = ["Tiny", "Small", "Medium"];
+    const markup = html(h(Step, { label: "Size", value: 1, min: 0, max: 2, words: (v: number) => sizes[v]!, search: "token.size", onChange: go }));
+    assert.equal(heard(markup), "Small");
+    assert.match(markup, /<span role="status"/, "the new value is read as it changes");
+    assert.doesNotMatch(markup, /<input/);
+    assert.ok(markup.includes('aria-label="Size minus"') && markup.includes('aria-label="Size plus"') && markup.includes('data-search="token.size"'));
+    for (const size of sizes) assert.ok(markup.includes(size), `${size} keeps its room`);
+  });
+
   test("a field and its label are one, and its hint or its error is read with it", () => {
     for (const markup of [html(h(Type, { label: "Difficulty", error: "Between 1 and 30." })), html(h(ChooseLong, { label: "Difficulty", error: "Between 1 and 30." }))]) {
       const id = /<label[^>]*for="([^"]+)"/.exec(markup)![1]!;

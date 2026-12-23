@@ -5,18 +5,24 @@ import { theme } from "../../lib/theme.ts";
 import { useHeld } from "../Held.tsx";
 import { Icon } from "../Icon.tsx";
 import { framed, PARTS, wear } from "./look.ts";
+import { Faces } from "./Press.tsx";
 
 /**
  * Moves one number up or down: a minus, the value and a plus in one frame.
  * The value is a field too, so a far number is typed. A value with no order
  * is a ChooseOne.
  *
+ * `words` names each value of a scale people know by its names, such as a
+ * creature's size, and takes the field's place. It is as wide as the widest
+ * of them from the start, so the plus never moves, and a screen reader hears
+ * the new one as it changes.
+ *
  * `by` is the step where it is not one, and the buttons then say it, as in
  * -5 and +5. `unit` stands after the frame. At its limit a button is off and
  * keeps the focus, or a held key would lose its place on the last step.
  */
-export function Step(props: { label: string; value: number; onChange(value: number): void; min: number; max: number; by?: number; unit?: string; disabled?: boolean; describedBy?: string; search?: string }) {
-  const { label, value, min, max, by = 1 } = props;
+export function Step(props: { label: string; value: number; onChange(value: number): void; min: number; max: number; by?: number; words?(value: number): string; unit?: string; disabled?: boolean; describedBy?: string; search?: string }) {
+  const { label, value, min, max, by = 1, words } = props;
   const unitId = useId();
   const off = useHeld(props.disabled);
   const button = (sign: 1 | -1) => {
@@ -27,7 +33,7 @@ export function Step(props: { label: string; value: number; onChange(value: numb
       <button
         type="button"
         {...marks}
-        aria-label={`${label} ${sign < 0 ? "minus" : "plus"} ${by}`}
+        aria-label={`${label} ${sign < 0 ? "minus" : "plus"}${words ? "" : ` ${by}`}`}
         disabled={off}
         aria-disabled={atLimit ? true : undefined}
         onClick={() => {
@@ -35,30 +41,37 @@ export function Step(props: { label: string; value: number; onChange(value: numb
         }}
         style={{ ...style, ...PART }}
       >
-        {by === 1 ? <Icon name={sign < 0 ? "minus" : "plus"} size="sm" /> : `${sign < 0 ? "\u2212" : "+"}${by}`}
+        {by === 1 || words ? <Icon name={sign < 0 ? "minus" : "plus"} size="sm" /> : `${sign < 0 ? "\u2212" : "+"}${by}`}
       </button>
     );
   };
   const line = <span aria-hidden style={{ flex: "none", width: theme.line.border, backgroundColor: (off ? PARTS.frameOff : PARTS.frame).borderColor }} />;
+  const describedBy = [props.unit ? unitId : null, props.describedBy].filter(Boolean).join(" ") || undefined;
   return (
-    <div role="group" aria-label={label} style={{ display: "inline-flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(2), maxWidth: "100%" }}>
+    <div role="group" aria-label={label} {...(words ? { "aria-describedby": describedBy, "data-search": props.search } : null)} style={{ display: "inline-flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(2), maxWidth: "100%" }}>
       <div {...KEY_REPEATS} data-kind-frame="" style={{ ...framed(off === true), display: "inline-flex", alignItems: "stretch" }}>
         {button(-1)}
         {line}
-        <DraftNumber
-          label={label}
-          value={value}
-          min={min}
-          max={max}
-          disabled={props.disabled}
-          describedBy={[props.unit ? unitId : null, props.describedBy].filter(Boolean).join(" ") || undefined}
-          onCommit={(n) => {
-            if (n !== null) props.onChange(n);
-          }}
-          search={props.search}
-          align="center"
-          joined={VALUE}
-        />
+        {words ? (
+          <span role="status" style={{ ...NAMED, color: off ? theme.color.textDisabled : undefined }}>
+            <Faces face={{ words: words(value) }} others={scale(min, max, by).map((v) => ({ words: words(v) }))} />
+          </span>
+        ) : (
+          <DraftNumber
+            label={label}
+            value={value}
+            min={min}
+            max={max}
+            disabled={props.disabled}
+            describedBy={describedBy}
+            onCommit={(n) => {
+              if (n !== null) props.onChange(n);
+            }}
+            search={props.search}
+            align="center"
+            joined={VALUE}
+          />
+        )}
         {line}
         {button(1)}
       </div>
@@ -71,6 +84,13 @@ export function Step(props: { label: string; value: number; onChange(value: numb
   );
 }
 
+/** Every value the buttons can reach. */
+function scale(min: number, max: number, by: number): number[] {
+  return Array.from({ length: Math.floor((max - min) / by) + 1 }, (_, i) => min + i * by);
+}
+
+/** A value in words, on the field's ground and at its weight. */
+const NAMED: CSSProperties = { flex: "0 1 auto", minWidth: 36, display: "grid", placeItems: "center", padding: `0 ${theme.space(2)}px`, textAlign: "center", fontWeight: theme.weight.bold, overflowWrap: "break-word", lineHeight: theme.leading.tight };
 /**
  * The fill under a mouse stops at the edge, where the frame's line lies. In
  * the narrowest column, a phone at 200%, the two buttons give way before the

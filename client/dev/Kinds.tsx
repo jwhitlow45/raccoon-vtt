@@ -292,6 +292,13 @@ function LiveStep() {
   return <Step label="How many" value={value} min={1} max={8} onChange={setValue} />;
 }
 
+const SIZES = ["Tiny", "Small", "Medium", "Large", "Huge", "Gargantuan"];
+
+function LiveSize() {
+  const [value, setValue] = useState(2);
+  return <Step label="Size" value={value} min={0} max={SIZES.length - 1} words={(v) => SIZES[v]!} onChange={setValue} />;
+}
+
 function LiveCards() {
   const [value, setValue] = useState<"fog" | "open">("fog");
   return (
@@ -874,6 +881,8 @@ const KINDS: readonly Parameters<typeof Kind>[0][] = [
     states: [
       ["At its limit", <Step label="How many" value={1} min={1} max={8} onChange={nothing} />],
       ["Off", <Step label="How many" value={3} min={1} max={8} disabled onChange={nothing} />],
+      ["In words", <LiveSize />],
+      ["In words, off", <Step label="Size" value={5} min={0} max={5} words={(v) => SIZES[v]!} disabled onChange={nothing} />],
       ["By more than one", <Step label="Elevation" value={10} by={5} unit="ft" min={-500} max={500} onChange={nothing} />],
     ],
   },
