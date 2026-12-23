@@ -224,6 +224,15 @@ async function panel(on: { token: string } | "page", you: Viewer = DM, state: Pa
       for (const run of [...observers]) run();
       await settled();
     },
+    /** A press on one of the band's buttons or modes, and the frame after it, with what stands under the field then `under` px tall. */
+    async presses(name: string | RegExp, under: number): Promise<void> {
+      await this.frame(under, async () => {
+        const el = this.button(name, band()) ?? all(".rvtt-choice", band()).find((mode) => mode.textContent === name)!;
+        el.dispatchEvent(new PageEvent("pointerdown"));
+        el.dispatchEvent(new PageEvent("click"));
+        await settled();
+      });
+    },
     redraw(): void {
       const event = server.external({ t: "actor.hp", target: { tokenId: "t1" }, change: { kind: "temp", amount: ++draws } } as Op, DM);
       assert.ok(event, "the change was taken");
@@ -567,13 +576,78 @@ describe("what shows below the band stays where it is as the band's height chang
     assert.equal(below(), stood);
   });
 
-  test("an amount waiting for Apply keeps the band where it is, so Apply does not leave the finger", async () => {
+  /** Where the band's own top stands on the screen. */
+  const bandTop = () => page.querySelector("[data-quick-band]")!.getBoundingClientRect().top;
+
+  test("the person's own press leaves the band where it is, as a line goes and as it comes back, stuck or not", async () => {
+    for (const anchors of [false, true])
+      for (const [from, room] of [[0, 855], [60, 444], [110, 855], [400, 855]] as const) {
+        layout = { ...START, room, anchors };
+        const p = await panel({ token: "t1" });
+        p.scroll(from);
+        await p.draws(AMOUNTS);
+        const stood = bandTop();
+        await p.presses("Heal", 0);
+        assert.equal(bandTop(), stood, `Heal, from ${from} in ${room}`);
+        await p.presses("Damage", AMOUNTS);
+        assert.equal(bandTop(), stood, `Damage, from ${from} in ${room}`);
+        await leave();
+      }
+  });
+
+  test("a button held long before it is let go is the person's press all the same", async (t) => {
+    t.mock.timers.enable({ apis: ["Date"], now: 1_000_000 });
+    layout.under = AMOUNTS;
+    const p = await panel({ token: "t1" });
+    p.scroll(60);
+    const heal = p.all(".rvtt-choice", p.band())[1]!;
+    heal.dispatchEvent(new PageEvent("pointerdown"));
+    t.mock.timers.tick(3000);
+    await p.frame(0, async () => {
+      heal.dispatchEvent(new PageEvent("click"));
+      await settled();
+    });
+    assert.equal(p.pane.scrollTop, 60);
+  });
+
+  test("a used amount takes no focus in Safari, and neither its preview, Apply nor the server's answer to it moves the band", async (t) => {
+    t.mock.timers.enable({ apis: ["Date"], now: 1_000_000 });
+    const p = await panel({ token: "t1" }, DM, { log: [damage(1, "dm", 42, "Fire Bolt damage")] } as never);
+    await p.draws(AMOUNTS);
+    assert.equal(p.pane.scrollTop, 48);
+    const stood = bandTop();
+    t.mock.timers.tick(5000);
+    await p.presses(/^Use /, AMOUNTS + 90);
+    assert.equal(bandTop(), stood, "the preview");
+    t.mock.timers.tick(5000);
+    await p.draws(AMOUNTS + 48 + 90);
+    assert.equal(bandTop(), stood, "an amount rolled while this one waits for Apply");
+    await p.frame(AMOUNTS + 48, async () => {
+      p.button("Apply", p.band())!.dispatchEvent(new PageEvent("pointerdown"));
+      await p.apply();
+    });
+    assert.equal(bandTop(), stood, "Apply");
+    t.mock.timers.tick(300);
+    await p.draws(AMOUNTS);
+    assert.equal(bandTop(), stood, "the used amount going");
+    t.mock.timers.tick(1000);
+    const content = below();
+    await p.draws(0);
+    assert.equal(below(), content, "and a later change is someone else's again");
+  });
+
+  test("a key in the band counts as a press, so clearing the field moves only what is below", async () => {
     const p = await panel({ token: "t1" });
     p.field("HP change", p.band())!.focus();
     await p.frame(90, () => type("7"));
     assert.equal(p.pane.scrollTop, 0, "the preview");
     await p.draws(90 + 48);
     assert.equal(p.pane.scrollTop, 0, "an amount rolled meanwhile");
+    await p.frame(48, async () => {
+      await press("Backspace");
+      await type("");
+    });
+    assert.equal(p.pane.scrollTop, 0, "the preview gone");
   });
 
   test("an amount left waiting in a band that has scrolled out of sight holds nothing still", async () => {
@@ -619,6 +693,8 @@ describe("what shows below the band stays where it is as the band's height chang
       await type("7");
       assert.equal(bandHeight(), 212, "88 px of 300 stay under it");
     });
+    assert.equal(p.pane.scrollTop, 400);
+    await p.frame(0, () => p.apply());
     assert.equal(p.pane.scrollTop, 400);
   });
 
