@@ -349,11 +349,13 @@ describe("LP44-PRIV-1: a player's own op writes nothing into their stepped part"
   });
 
   describe("a creature whose token plays a character and does not say which", () => {
+    // As long as the ids devices make, since a copy that gives its own gives one of that length (shared/copyIds.ts).
+    const made = (n: number) => `0f0e0d0c-0b0a-8908-8706-${String(n).padStart(12, "0")}`;
     const ACTOR = () =>
       actor({
         hp: { cur: 31, max: 38, temp: 4 },
         dmNotes: "Paid by the thieves",
-        effects: [effect("conc", { key: "concentrating", label: "Bless" }), effect("sworn", { key: "custom", label: "Sworn to the thieves", hiddenFromPlayers: true }), effect("prone", { key: "prone" })],
+        effects: [effect(made(1), { key: "concentrating", label: "Bless" }), effect(made(2), { key: "custom", label: "Sworn to the thieves", hiddenFromPlayers: true }), effect(made(3), { key: "prone" })],
       });
     /** Two tokens called Hooded figure in P1's sight, each playing one character or each with that actor of its own, where players apply damage. */
     const hooded = (whose: "the DM's own" | "the party's" | "none", more: (state: RoomState) => void = () => {}): RoomState => {
@@ -397,15 +399,19 @@ describe("LP44-PRIV-1: a player's own op writes nothing into their stepped part"
     });
 
     test("a condition whose turns P1 reads as nobody's ends, and P1's stepped parts stay as they were", () => {
-      const counts = (anchor: DurationAnchor) =>
+      const counts = (anchor: DurationAnchor, id: string, beside: boolean) =>
         hooded("the DM's own", (state) => {
-          const held = effect("conc", { key: "concentrating", duration: { remaining: 3, boundary: "turnEnd", anchor } });
-          state.characters.korvath = { ...state.characters.korvath!, actor: { ...ACTOR(), effects: [held] } };
+          const held = effect(id, { key: "concentrating", duration: { remaining: 3, boundary: "turnEnd", anchor } });
+          const unseen = effect(made(2), { key: "custom", label: "Sworn to the thieves", hiddenFromPlayers: true });
+          state.characters.korvath = { ...state.characters.korvath!, actor: { ...ACTOR(), effects: [held, ...(beside ? [unseen] : [])] } };
           state.characters.c1 = { ...state.characters.c1!, actor: { ...state.characters.c1!.actor, effects: [{ ...held, id: "own" }] } };
           state.tokens.unseen = token("unseen", { visibility: "dm", x: 9, y: 9 });
         });
       for (const anchor of [{ tokenId: "unseen" }, { characterId: "korvath" }, { entryId: "0190f0a8-0000-7000-8000-000000000001" }] as DurationAnchor[]) {
-        for (const id of ["hood", "hero"]) played(counts(anchor), [{ t: "actor.hp", target: { tokenId: id }, change: { kind: "damage", amount: 60 } }], (before, after) => assert.deepEqual(strays(before, after, [], true), [], `${id}, ${JSON.stringify(anchor)}`));
+        // An id as devices make them, one an older room kept, shorter than that, and beside a condition the DM hid.
+        for (const [held, beside] of [[made(1), false], ["conc", false], [made(1), true], ["conc", true]] as const) {
+          for (const id of ["hood", "hero"]) played(counts(anchor, held, beside), [{ t: "actor.hp", target: { tokenId: id }, change: { kind: "damage", amount: 60 } }], (before, after) => assert.deepEqual(strays(before, after, [], true), [], `${id}, ${JSON.stringify(anchor)}, ${held}, ${beside}`));
+        }
       }
     });
 

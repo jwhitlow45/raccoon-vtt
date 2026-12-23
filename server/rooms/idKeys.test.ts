@@ -2,17 +2,18 @@ import assert from "node:assert/strict";
 import { createHash, createHmac } from "node:crypto";
 import { test } from "node:test";
 import { sealedId, sealedTime } from "#shared/ids.ts";
-import { RoomIdKeys } from "./idKeys.ts";
+import { copyIdKey, RoomIdKeys } from "./idKeys.ts";
 
 const secret = createHash("sha256").update("a test secret").digest();
 
-test("a member's key and the room's server key are HMACs of the ids root, as written", () => {
+test("a member's key, the room's server key and the copies' key are HMACs of the ids root, as written", () => {
   const root = createHmac("sha256", secret).update("raccoon ids root v1").digest();
   const member = createHmac("sha256", root).update(Buffer.concat([Buffer.from("member"), Buffer.of(0), Buffer.from("room-1"), Buffer.of(0), Buffer.from("m-1")])).digest();
   const server = createHmac("sha256", root).update(Buffer.concat([Buffer.from("server"), Buffer.of(0), Buffer.from("room-1")])).digest();
   const keys = new RoomIdKeys(secret, "room-1");
   assert.equal(keys.member("m-1").text, member.toString("base64url"));
   assert.equal(keys.server.text, server.toString("base64url"));
+  assert.deepEqual(copyIdKey(secret), createHmac("sha256", root).update("copies").digest());
 });
 
 test("each member of each room has a key of their own, and the server another", () => {

@@ -9,6 +9,7 @@ import { idKeyOf, idKeyText, type IdKey } from "#shared/ids.ts";
  * - root = HMAC(ROOM_SECRET_KEY, "raccoon ids root v1")
  * - a member's key = HMAC(root, "member" 0 roomId 0 memberId)
  * - the room's server key = HMAC(root, "server" 0 roomId)
+ * - the key of ids that copies give in place of the room's = HMAC(root, "copies")
  *
  * A member keeps one key for as long as the secret stays, and nothing
  * rotates it. Each socket that asks (`hello.sealIds`) gets its own member's
@@ -40,6 +41,11 @@ function derive(root: Buffer, parts: readonly string[]): Buffer {
     mac.update(part, "utf8");
   });
   return mac.digest();
+}
+
+/** The key of the ids players' copies give in place of the room's (shared/copyIds.ts): one for every room, whose creatures share no id. */
+export function copyIdKey(secret: Buffer): Buffer {
+  return derive(idRoot(secret), ["copies"]);
 }
 
 /** A key with its text, as a snapshot sends it. */

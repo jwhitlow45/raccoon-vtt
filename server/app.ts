@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import Fastify, { type FastifyError, type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
 import pg from "pg";
 import type { ApiErrorCode } from "#shared/apiErrors.ts";
+import { keyCopyIds } from "#shared/copyIds.ts";
 import { registerCleanup, type CleanupOptions } from "./assets/cleanup.ts";
 import { AssetError } from "./assets/errors.ts";
 import { uploadedAssetIds } from "./assets/store.ts";
@@ -39,6 +40,7 @@ import { sortedReplies } from "./http/sortedReplies.ts";
 import { DEFAULT_ACTOR_OPTIONS, ViewBusyError } from "./rooms/actor.ts";
 import { TooBusyError } from "./rooms/errors.ts";
 import { RoomNotFoundError, type RoomGateway } from "./rooms/gateway.ts";
+import { copyIdKey } from "./rooms/idKeys.ts";
 import { RoomManager, type ManagerOptions } from "./rooms/manager.ts";
 import { registerWebSocket, type WsOptions } from "./rooms/ws.ts";
 import { TurnAlertSender, type SenderLimits } from "./push/sender.ts";
@@ -232,6 +234,8 @@ export async function buildApp({ config, pool, gateway, hasher, access, rooms, w
   app.addHook("onClose", async () => turnAlertSender?.close());
   const alertSink: { turnAlerts?: TurnAlertSink } = turnAlertSender ? { turnAlerts: turnAlertSender } : {};
 
+  // Before any room loads, since a load projects the room.
+  keyCopyIds(copyIdKey(config.roomSecretKey));
   const manager = new RoomManager({
     pool,
     log: app.log,

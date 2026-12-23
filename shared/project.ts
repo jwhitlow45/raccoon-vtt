@@ -96,6 +96,7 @@ import { UNNAMED_ANCHOR } from "./rules/durations.ts";
 import type { SegmentIndex } from "./rules/segments.ts";
 import { deriveWalls, indexBuild, sceneWalls, type WallSet } from "./rules/walls.ts";
 import { ownEntry } from "./records.ts";
+import { copyEffectId } from "./copyIds.ts";
 import { anyPlayer, coveredToken, partyMarked, partysCharacter, partysToken, playersToken } from "./players.ts";
 import { tableNumber } from "./numbering.ts";
 
@@ -1565,10 +1566,13 @@ function shownAnchor(ctx: Ctx, bearer: Bearer, anchor: DurationAnchor): Duration
 function shownEffects(ctx: Ctx, bearer: Bearer, effects: Effect[], triggers: () => boolean): Effect[] {
   const shown = publicEffects(effects, triggers, heldClock(ctx.state, ctx.viewer)?.id);
   if (ctx.storedCharacters) return shown;
+  // A character's actor that a token shows as its own (projectPlayerToken): the ids are the token's too.
+  const own = bearer.token && bearer.character ? bearer.token.id : undefined;
   return shown.map((e) => {
-    if (!e.duration) return e;
-    const anchor = shownAnchor(ctx, bearer, e.duration.anchor);
-    return anchor === e.duration.anchor ? e : { ...e, duration: { ...e.duration, anchor } };
+    const id = own === undefined ? e.id : copyEffectId(own, e.id);
+    const anchor = e.duration && shownAnchor(ctx, bearer, e.duration.anchor);
+    if (id === e.id && anchor === e.duration?.anchor) return e;
+    return { ...e, id, ...(e.duration && anchor ? { duration: { ...e.duration, anchor } } : {}) };
   });
 }
 

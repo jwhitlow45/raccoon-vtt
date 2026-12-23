@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import { copyEffectId } from "./copyIds.ts";
 import { keys } from "./keys.ts";
 import { describeEvent, type LogNames } from "./logText.ts";
 import type { Character, RoomState, Token, Viewer } from "./model.ts";
@@ -55,9 +56,11 @@ function read(state: RoomState, viewer: Viewer): [name: string, picture: string 
 const WHOLE = [REAL, FACE, "whole"];
 const NAME_ALONE = [REAL, FACE, "name alone"];
 
-/** The room with each token of Varo a creature with that actor of its own, and no Varo. */
+/** The room with each token of Varo a creature with that actor of its own, whose conditions have ids of their own too, and no Varo. */
 function asCreatures(state: RoomState): RoomState {
-  const tokens = Object.values(state.tokens).map((t): Token => ("ref" in t.actor && t.actor.ref === "varo" ? { ...t, kind: "npc", actor: { inline: state.characters.varo!.actor } } : t));
+  const its = state.characters.varo!.actor;
+  const inline = (tokenId: string) => ({ ...its, effects: its.effects.map((e) => ({ ...e, id: copyEffectId(tokenId, e.id) })) });
+  const tokens = Object.values(state.tokens).map((t): Token => ("ref" in t.actor && t.actor.ref === "varo" ? { ...t, kind: "npc", actor: { inline: inline(t.id) } } : t));
   return { ...state, characters: {}, tokens: Object.fromEntries(tokens.map((t) => [t.id, t])) };
 }
 

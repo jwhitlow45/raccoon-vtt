@@ -4,6 +4,7 @@ import { AUTO_CHARS, CHUNK_CELLS, FALL_RIDERS_MOST, KNOWN_CHARS, UP_DIR_CHARS, t
 import { UNNAMED_ROW } from "#shared/rules/durations.ts";
 import { ZERO_HP_UNCONSCIOUS_ID } from "#shared/rules/hp.ts";
 import { DAMAGE_TYPES } from "#shared/rules/damage.ts";
+import { copyEffectId } from "#shared/copyIds.ts";
 import { trapOwnBytes } from "#shared/reducer/traps.ts";
 import { exploredReserve, FAR, farByteLine, farBytesOver, farReading, HARD, ID_BYTES, keptForPlayers, KEPT_FOR_PLAYERS_FULL, LIMITS, sourceBytes, sourceViewsBytes, MARKED_POOL, MARKED_SHARE_MOST, MOST_SIGHT_HOLDERS, NO_ROOM_TO_EXPLORE, ownHeld, readingGrew, reservedExploreFloors, ROOM_FULL, SCENE_FULL, SEAT, seatHeld, serializedBytes, tokenFloors, acceptSeats, utf8Bytes, WIDEST_REV, type CopiedKind, type FarLineOf, type LimitCheck, type SeatView } from "#shared/limits.ts";
 import { FALL_FEET_MOST, MAX_NAME, MAX_PATH_CORNERS, MAX_PATH_STOPS, SHED_STEPS_MOST, type OpOf } from "#shared/protocol.ts";
@@ -2627,11 +2628,22 @@ function exactBytes(kind: CopiedKind, stored: unknown, storedBytes: number, copy
 }
 
 /** A player's copy of a token that shows them its character's actor as its own (shared/players.ts coveredToken). */
-type CoveredCopy = Readonly<Record<string, unknown>> & { readonly actor: { readonly inline?: unknown } };
+type CoveredCopy = Readonly<Record<string, unknown>> & { readonly id: string; readonly actor: { readonly inline?: unknown } };
 
-/** What a covered token's copy takes of its character's actor out of the stepped part, as a creature's own actor is counted, and what stays there. */
-function actorTaken(stored: Actor, token: CoveredCopy, room: WidthRoom): { sub: number; hidden: number } {
-  const hidden = hiddenOf(stored, token.actor.inline, "actor.inline", fieldIndex("token"), room, token);
+/** A character's actor as a covered token's copy names its conditions (shared/copyIds.ts), so the two match by id. */
+function namedByCopy(actor: Actor, tokenId: string): Actor {
+  return { ...actor, effects: actor.effects.map((e) => ({ ...e, id: copyEffectId(tokenId, e.id) })) };
+}
+
+/**
+ * What a covered token's copy takes of its character's actor out of the
+ * stepped part, as a creature's own actor is counted, and what stays there.
+ * `named` is the actor as the copy names its conditions (namedByCopy). Their
+ * ids count at their stored bytes, but for what one runs past the copy's.
+ */
+function actorTaken(stored: Actor, named: Actor, token: CoveredCopy, room: WidthRoom): { sub: number; hidden: number } {
+  const past = stored.effects.reduce((bytes, e, i) => bytes + Math.max(0, valueBytes(e.id) - valueBytes(named.effects[i]!.id)), 0);
+  const hidden = hiddenOf(named, token.actor.inline, "actor.inline", fieldIndex("token"), room, token) + past;
   return { sub: valueBytes(stored) - hidden, hidden };
 }
 
@@ -3234,8 +3246,9 @@ export function exactCopies(state: RoomState, memberId: string, view: SeatView =
     const first = covered.get(character.id);
     if (!first || token.id < first.tokenId) covered.set(character.id, { tokenId: token.id, copy: shown });
     // It counts as a creature that stores that actor itself, less the actor, which the room stores once in the character.
-    const whole = entity("token", token.id, { ...(walkless(token) as Token), actor: { inline: character.actor } }, walkless(copy), atFloor(token.sceneId), beyond);
-    const actor = actorTaken(character.actor, shown, room);
+    const named = namedByCopy(character.actor, token.id);
+    const whole = entity("token", token.id, { ...(walkless(token) as Token), actor: { inline: named } }, walkless(copy), atFloor(token.sceneId), beyond);
+    const actor = actorTaken(named, named, shown, room);
     return { ...whole, sub: whole.sub - actor.sub, hidden: (whole.hidden ?? 0) - actor.hidden };
   };
   const own = ownHeld(state, memberId, view, new Set(Object.keys(state.scenes)));
@@ -3284,7 +3297,7 @@ export function exactCopies(state: RoomState, memberId: string, view: SeatView =
   for (const [id, { copy }] of covered) {
     if (characters.has(id)) continue;
     const stored = state.characters[id]!.actor;
-    const taken = actorTaken(stored, copy, room);
+    const taken = actorTaken(stored, namedByCopy(stored, copy.id), copy, room);
     out.set(keys.character(id), { on: AT_ROOM, sub: taken.sub + (widths.damage ? damageWidths(stored) : 0), shown: 0, hidden: taken.hidden });
   }
   for (const [id, roll] of Object.entries(state.rolls)) copied("roll", id, roll);
