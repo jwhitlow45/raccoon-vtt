@@ -1,0 +1,132 @@
+import { page, place, press, settled, type PageElement, type PageInput } from "../../components/testing/dom.ts";
+import type { LifeState } from "#shared/model.ts";
+import type { ClientOp, HpChange, Op } from "#shared/protocol.ts";
+import { DM, actor, room, token } from "#shared/testutil.ts";
+import { LocalServer } from "../../dev/localServer.ts";
+import { trackNumberEntry } from "../../lib/numberEntry.ts";
+import { createRoomStore } from "../../state/store.ts";
+import { applyTestHistory, FakeClock } from "../../state/testing.ts";
+
+const { createElement } = await import("react");
+const { createRoot } = await import("react-dom/client");
+const { RoomProvider, useRoomView } = await import("../../state/view.ts");
+const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
+const { announcerSlot } = await import("../announce/service.ts");
+const { actorOf } = await import("../combat/logic.ts");
+const { HpSection } = await import("./HpSection.tsx");
+
+const TARGET = { tokenId: "ogre" };
+
+/** Entering a number selects it, as in the app. */
+trackNumberEntry(page as never, globalThis.window as never);
+
+/**
+ * An ogre's Hit Points section on the test page (components/testing/dom.ts),
+ * over the real store and a stand-in for the server, beside a field and a
+ * button of another panel. What the page sends reaches the server only at
+ * `deliver`, so a change from elsewhere can come first.
+ */
+export async function ogre(hp: { cur: number; max: number }, life: LifeState = "alive") {
+  const server = new LocalServer(room({ tokens: { ogre: token("ogre", { kind: "monster", name: "Ogre", actor: { inline: actor({ hp: { ...hp, temp: 0 }, life }) } }) } }), DM, "s1");
+  const store = createRoomStore({ roomId: "R1", you: DM, clock: new FakeClock(), random: () => 0.5, clientId: "c1" });
+  /** Each HP change sent, in order. Nothing else is ever sent from here. */
+  const sent: HpChange[] = [];
+  let waiting: { n: number; op: ClientOp }[] = [];
+  store.setOutbox({
+    send: (m) => {
+      if (m.t !== "op") return true;
+      const op = m.op as ClientOp;
+      if (op.t !== "actor.hp") throw new Error(`the section sent ${op.t}`);
+      sent.push(op.change);
+      waiting.push({ n: m.n, op });
+      return true;
+    },
+  });
+  const hello = store.prepareHello();
+  store.setConnection("open");
+  store.applySnapshot(server.hello({ resumeFrom: hello.resumeFrom, sceneId: "s1" }));
+  applyTestHistory(store, hello.resumeFrom - 1);
+
+  const scope = new RoomScope();
+  const said: string[] = [];
+  scope.get(announcerSlot).listen("room", (s) => said.push(s.text));
+
+  const outside = place();
+  const other = page.createElement("textarea") as PageInput;
+  const elsewhere = page.createElement("button");
+  outside.root.appendChild(other);
+  outside.root.appendChild(elsewhere);
+  const at = place();
+  const root = createRoot(at.root as never);
+  const Drawn = () => {
+    const creature = useRoomView((s) => (s.view ? actorOf(s.view, TARGET) : undefined));
+    return createElement(HpSection, { actor: creature, hpVisibility: "exact", target: TARGET, access: { full: true, hp: "all", deathSaves: true, life: true }, name: "Ogre" });
+  };
+  const draw = (child: ReturnType<typeof createElement> | null) =>
+    root.render(createElement(RoomProvider, { store: store.store, actions: store as never, ui: {} as never, children: createElement(RoomScopeProvider, { scope, children: child }) }));
+  draw(createElement(Drawn));
+  await settled();
+
+  const deliver = async () => {
+    const ops = waiting;
+    waiting = [];
+    for (const msg of server.batch(ops)) if (msg.t === "ev") store.applyEv(msg);
+    await settled();
+  };
+  const row = (): PageElement | null => at.root.querySelectorAll('[role="group"]').find((el) => /^Max HP \d+$/.test(el.getAttribute("aria-label") ?? "")) ?? null;
+  return {
+    sent,
+    said,
+    other,
+    elsewhere,
+    deliver,
+    row,
+    /** The one Max HP field drawn now. */
+    field: () => at.root.querySelector('input[aria-label="Max HP"]') as PageInput,
+    words: () => row()?.querySelector("p") ?? null,
+    button: (name: "Fill" | "Keep" | "Cancel") => row()?.querySelectorAll("button").find((el) => el.textContent.startsWith(name)) ?? null,
+    /** The creature as this device shows it. */
+    now: () => {
+      const a = actorOf(store.store.getState().view!, TARGET)!;
+      return { cur: a.hp!.cur, max: a.hp!.max, life: a.life };
+    },
+    /** Someone else's change. */
+    async remote(op: Op): Promise<void> {
+      const ev = server.external(op, DM);
+      if (ev) store.applyEv(ev);
+      await settled();
+    },
+    remoteHp(change: HpChange): Promise<void> {
+      return this.remote({ t: "actor.hp", target: TARGET, change } as Op);
+    },
+    remoteLife(next: LifeState): Promise<void> {
+      return this.remote({ t: "actor.life", target: TARGET, life: next } as Op);
+    },
+    /** The section goes, as with a fold or another token selected, and the rest of the page stays. */
+    async takeAway(): Promise<void> {
+      draw(null);
+      await settled();
+    },
+    async bringBack(): Promise<void> {
+      draw(createElement(Drawn));
+      await settled();
+    },
+    async leave(): Promise<void> {
+      root.unmount();
+      await settled();
+      scope.dispose();
+      at.remove();
+      outside.remove();
+    },
+  };
+}
+
+export type Ogre = Awaited<ReturnType<typeof ogre>>;
+
+/** Types a number over the one in Max HP and leaves it with `by`. */
+export async function ask(m: Ogre, max: number, by: "Enter" | "Tab" = "Enter"): Promise<void> {
+  m.field().focus();
+  await settled();
+  for (const digit of String(max)) await press(digit);
+  await press(by);
+}

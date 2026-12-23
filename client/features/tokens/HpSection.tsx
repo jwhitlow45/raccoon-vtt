@@ -37,6 +37,7 @@ import { useDeathSaveWaits, WAITS_FOR_REGENERATION } from "../combat/state.ts";
 import { damagePreview, deadCase, deadLines, entryOperation, entryRefusal, sendHpEntry, type HpTarget } from "./groupHp.ts";
 import { hpDraftKey, useHpFill, useKeepHpDraft, useKeptHpDraft, type HpPlace } from "./hpDraft.ts";
 import { HP_MODES, MAX_HP_AMOUNT, modeAfterApply, parseHpInput, type HpMode } from "./hpInput.ts";
+import { useMaxHpChoice } from "./MaxHpChoice.tsx";
 import { FieldRow, Note, NumberField, Section, SmallButton } from "./ui.tsx";
 
 /**
@@ -495,8 +496,14 @@ export function HpSection(props: {
   const entryTarget =
     access.hp === "none" ? null : "characterId" in target ? oneTarget(target, access.hp, atZero, vitals) : props.token ? oneTarget(target, access.hp, atZero, vitals, props.token) : null;
 
+  // Raising the maximum asks about HP in a row under the field (maxRaise.ts), from either of the two fields below.
+  const maxHp = useMaxHpChoice(target, actor);
+  // The two draw the field in different places, so a change from elsewhere waits for a number being typed: the field taken away would send it half typed, over what the other person set.
+  const less = useRef(false);
+  if (!maxHp.typing) less.current = hpLess(actor, props.token);
+
   // No HP to show (hpLess): one line, and for a maximum of 0 the field that gives it HP, and nothing else.
-  if (hpLess(actor, props.token)) {
+  if (less.current) {
     const effect = props.token?.companion !== undefined && props.token.kind === "object";
     return (
       <Section title="Hit Points" search={props.search}>
@@ -505,13 +512,14 @@ export function HpSection(props: {
           <FieldRow label="Max HP">
             <NumberField
               label="Max HP"
-              value={0}
+              value={hp?.max ?? 0}
               min={0}
               max={MAX_HP_AMOUNT}
-              onCommit={(n) => n !== null && actions.dispatch({ t: "actor.hp", target, change: { kind: "set", max: n } })}
+              {...maxHp.field}
             />
           </FieldRow>
         ) : null}
+        {maxHp.row}
       </Section>
     );
   }
@@ -552,7 +560,7 @@ export function HpSection(props: {
               value={hp.max}
               min={0}
               max={MAX_HP_AMOUNT}
-              onCommit={(n) => n !== null && actions.dispatch({ t: "actor.hp", target, change: { kind: "set", max: n } })}
+              {...maxHp.field}
             />
           </LabeledNumber>
           <LabeledNumber label="Temp HP">
@@ -567,6 +575,7 @@ export function HpSection(props: {
           </LabeledNumber>
         </div>
       ) : null}
+      {maxHp.row}
 
       {life === "dying" && actor?.deathSaves ? (
         <DeathSaves

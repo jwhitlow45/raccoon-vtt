@@ -1,0 +1,162 @@
+import { useLayoutEffect, useRef, useState, type ComponentProps, type MouseEvent, type ReactNode } from "react";
+import type { ActorTarget, HpChange } from "#shared/protocol.ts";
+import { Button } from "../../components/Button.tsx";
+import { isComposing } from "../../lib/composing.ts";
+import { handFocusNow } from "../../lib/handFocus.ts";
+import { holdKey } from "../../lib/heldKey.ts";
+import { wentToMap } from "../../lib/opener.ts";
+import { theme } from "../../lib/theme.ts";
+import type { HpView } from "../../lib/tokenView.ts";
+import { useScoped } from "../../state/scope.ts";
+import { useRoomActions, useRoomStore } from "../../state/view.ts";
+import { announcerSlot } from "../announce/service.ts";
+import { actorOf } from "../combat/logic.ts";
+import { maxRaise, raiseChange, raiseWords, stillAsks, type MaxRaise, type RaiseAsked } from "./maxRaise.ts";
+import type { NumberField, NumberFieldHandle } from "./ui.tsx";
+
+/** The Max HP field, where focus goes once the choice is gone. A creature that just got its first HP has a new one by then. */
+const MAX_HP_FIELD = 'input[aria-label="Max HP"]';
+
+/** Counts the choices opened on this page, so each is spoken once: a count of the section's own would start again as its panel mounts anew. */
+let opened = 0;
+
+type MaxHpField = {
+  field: Pick<ComponentProps<typeof NumberField>, "ref" | "onCommit" | "onPending" | "onTyping">;
+  row: ReactNode;
+  /** Someone is typing in the field, so it must stay where it is. */
+  typing: boolean;
+};
+
+/**
+ * A Max HP field that asks what a raise does to HP (maxRaise.ts), as props
+ * for the NumberField and the row to draw under it, null while nothing is
+ * asked. A raise typed in sends nothing by itself: the field keeps showing
+ * it, and the row under it offers Fill, Keep and Cancel. Any other new
+ * maximum is sent as it is typed.
+ *
+ * The row stands only while the field still holds the number it asks about,
+ * so a newer number, half typed or whole, never meets an answer meant for
+ * the old one. It goes with no op when the creature's maximum or life
+ * changes elsewhere, and is read from the store once more as an answer is
+ * pressed, since a late Fill would bring back a creature that went down.
+ */
+export function useMaxHpChoice(target: ActorTarget, actor: HpView | undefined): MaxHpField {
+  const actions = useRoomActions();
+  const store = useRoomStore();
+  const announcer = useScoped(announcerSlot);
+  const field = useRef<NumberFieldHandle>(null);
+  const [asked, setAsked] = useState<RaiseAsked | null>(null);
+  const [pending, setPending] = useState<number | null | undefined>(undefined);
+  const [typing, setTyping] = useState(false);
+  const raise = asked && pending === asked.to ? stillAsks(asked, actor) : null;
+  const shown = useRef<{ n: number; words: string } | null>(null);
+  shown.current = asked && raise ? { n: asked.n, words: raiseWords(raise) } : null;
+
+  const send = (change: HpChange) => actions.dispatch({ t: "actor.hp", target, change });
+  const close = () => {
+    // A number typed since is the person's own and stays.
+    if (asked && pending === asked.to) field.current?.reset();
+    setAsked(null);
+  };
+  const answer = (how: "fill" | "keep") => {
+    const view = store.getState().view;
+    if (asked && view && stillAsks(asked, actorOf(view, target))) send(raiseChange(how, asked.to));
+    close();
+  };
+  // Closed by a change elsewhere or by a keystroke in the field, both seen only as they are drawn. The field shows its stored number by the time focus comes to it.
+  useLayoutEffect(() => {
+    if (asked && !raise) close();
+  });
+
+  const onCommit = (max: number | null, by: "key" | "blur" | "gone") => {
+    if (max === null) return;
+    const next = maxRaise(actor, max);
+    // A field taken off the page has nowhere to ask, and the number typed in it is not to be lost.
+    if (!next || by === "gone") {
+      send({ kind: "set", max });
+      return;
+    }
+    const n = ++opened;
+    setAsked({ n, from: next.from, to: max, by });
+    // Focus stays where the tap put it, so a screen reader hears of the row from the room's voice. A keyboard's focus goes to the words themselves.
+    if (by === "blur") {
+      const who = "tokenId" in target ? target.tokenId : target.characterId;
+      announcer.say([{ key: `maxhp:${who}:${n}`, text: raiseWords(next), channel: "room", kind: "notice", read: () => (shown.current?.n === n ? shown.current.words : null) }]);
+    }
+  };
+
+  return {
+    field: { ref: field, onCommit, onPending: setPending, onTyping: setTyping },
+    row: asked && raise ? <MaxHpChoice key={asked.n} raise={raise} focus={asked.by === "key"} onAnswer={answer} onCancel={close} /> : null,
+    typing,
+  };
+}
+
+/**
+ * The choice itself: what changes, then Fill, Keep and Cancel, always in
+ * that order, with the likelier one filled in color. Escape is Cancel, an
+ * inline step nearer than anything else Escape would close (lib/escape.ts).
+ */
+function MaxHpChoice(props: { raise: MaxRaise; focus: boolean; onAnswer(how: "fill" | "keep"): void; onCancel(): void }) {
+  const { raise } = props;
+  const root = useRef<HTMLDivElement>(null);
+  const words = useRef<HTMLParagraphElement>(null);
+  const takesFocus = useRef(props.focus);
+  useLayoutEffect(() => {
+    const row = root.current;
+    const section = row?.closest("section");
+    // Never a button: the Enter that left the field would press it.
+    if (takesFocus.current) words.current?.focus();
+    return () => {
+      // Once the draw is done, which may bring a new field, and always its new number.
+      queueMicrotask(() => {
+        if (row && !wentToMap()) handFocusNow(section, row, [MAX_HP_FIELD]);
+      });
+    };
+  }, []);
+  /** The second click of a double click began before the row stood under the pointer, so it answers nothing. */
+  const press = (run: () => void) => (e: MouseEvent) => {
+    if (e.detail < 2) run();
+  };
+  return (
+    <div
+      ref={root}
+      role="group"
+      aria-label={`Max HP ${raise.to}`}
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && !e.defaultPrevented && !isComposing(e.nativeEvent)) {
+          e.preventDefault();
+          e.stopPropagation();
+          props.onCancel();
+        }
+        // Focus moves on to the field, where a held Enter's repeats would leave it again.
+        if (e.key === "Enter" && e.target !== words.current) holdKey(e.nativeEvent);
+      }}
+      style={{
+        display: "grid",
+        gap: theme.space(2),
+        padding: theme.space(3),
+        borderRadius: theme.radius.md,
+        border: `${theme.line.border}px solid ${theme.color.border}`,
+        background: theme.color.surfaceRaised,
+      }}
+    >
+      <p ref={words} tabIndex={-1} style={{ margin: 0, fontSize: theme.font.body14, lineHeight: theme.leading.body, fontVariantNumeric: "tabular-nums" }}>
+        {raiseWords(raise)}
+      </p>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: theme.space(2) }}>
+        <Button size="sm" variant={raise.suggests === "keep" ? "secondary" : "primary"} aria-label={`Fill HP: ${raise.to} of ${raise.to}`} onClick={press(() => props.onAnswer("fill"))}>
+          {`Fill: ${raise.to} / ${raise.to}`}
+        </Button>
+        {raise.suggests === "none" ? null : (
+          <Button size="sm" variant={raise.suggests === "keep" ? "primary" : "secondary"} aria-label={`Keep HP: ${raise.cur} of ${raise.to}`} onClick={press(() => props.onAnswer("keep"))}>
+            {`Keep: ${raise.cur} / ${raise.to}`}
+          </Button>
+        )}
+        <Button size="sm" onClick={press(props.onCancel)}>
+          Cancel
+        </Button>
+      </div>
+    </div>
+  );
+}

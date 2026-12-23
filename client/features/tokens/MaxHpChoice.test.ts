@@ -1,0 +1,323 @@
+import { assertFocus, page, PageEvent, pointer, press, letGo, settled, type } from "../../components/testing/dom.ts";
+import assert from "node:assert/strict";
+import { afterEach, describe, test } from "node:test";
+import type { LifeState } from "#shared/model.ts";
+import { ask, ogre, type Ogre } from "./maxHpTestutil.ts";
+
+let m: Ogre;
+const open = async (cur: number, max: number, life?: LifeState) => (m = await ogre({ cur, max }, life));
+afterEach(() => m.leave());
+
+const inField = () => page.activeElement === m.field() && m.field().selectionStart === 0 && m.field().selectionEnd === m.field().value.length;
+const names = () => m.row()?.querySelectorAll("button").map((b) => b.getAttribute("aria-label") ?? b.textContent);
+const colored = () => {
+  const [fill, keep] = [m.button("Fill"), m.button("Keep")];
+  return fill!.style.background !== keep!.style.background ? (fill!.style.background === m.button("Cancel")!.style.background ? "Keep" : "Fill") : null;
+};
+
+describe("a raised Max HP asks before anything is sent", () => {
+  test("a full creature: Fill is the likelier answer and sends both numbers in one op", async () => {
+    await open(10, 10);
+    await ask(m, 24);
+    assert.deepEqual(m.sent, []);
+    assert.deepEqual(m.now(), { cur: 10, max: 10, life: "alive" });
+    assert.equal(m.field().value, "24", "the field keeps the number it asks about");
+    assert.equal(m.row()!.getAttribute("aria-label"), "Max HP 24");
+    assert.equal(m.words()!.textContent, "Max HP goes from 10 to 24. HP was full.");
+    assert.deepEqual(names(), ["Fill HP: 24 of 24", "Keep HP: 10 of 24", "Cancel"]);
+    assert.equal(colored(), "Fill");
+    assertFocus(m.words(), "Enter goes to the words, never to a button");
+    await press("Tab");
+    assertFocus(m.button("Fill"));
+    await press("Enter");
+    assert.deepEqual(m.sent, [{ kind: "set", max: 24, cur: 24 }]);
+    assert.ok(m.row() === null);
+    assert.ok(inField(), "focus is on the field with its number selected");
+    await m.deliver();
+    assert.deepEqual(m.now(), { cur: 24, max: 24, life: "alive" });
+  });
+
+  test("a hurt creature: Keep is the likelier answer, in the same place, and leaves HP alone", async () => {
+    await open(7, 10);
+    await ask(m, 24, "Tab");
+    assertFocus(m.words(), "Tab goes to the words, not past them");
+    assert.equal(m.words()!.textContent, "Max HP goes from 10 to 24. HP is 7.");
+    assert.deepEqual(names(), ["Fill HP: 24 of 24", "Keep HP: 7 of 24", "Cancel"]);
+    assert.equal(colored(), "Keep");
+    await pointer(m.button("Keep")!);
+    assert.deepEqual(m.sent, [{ kind: "set", max: 24 }]);
+    await m.deliver();
+    assert.deepEqual(m.now(), { cur: 7, max: 24, life: "alive" });
+    assert.ok(inField());
+  });
+
+  test("a creature with no HP yet has Fill and Cancel only, and focus finds the field the section draws next", async () => {
+    await open(0, 0);
+    await ask(m, 24);
+    assert.equal(m.words()!.textContent, "Max HP goes from 0 to 24.");
+    assert.deepEqual(names(), ["Fill HP: 24 of 24", "Cancel"]);
+    const was = m.field();
+    await pointer(m.button("Fill")!);
+    assert.deepEqual(m.sent, [{ kind: "set", max: 24, cur: 24 }]);
+    assert.ok(m.field() !== was, "the lone field gave way to the pair");
+    assert.ok(inField());
+  });
+
+  test("Cancel and Escape send nothing, put the stored maximum back and give focus to the field", async () => {
+    for (const how of ["Cancel", "Escape", "Escape on a button"] as const) {
+      await open(10, 10);
+      await ask(m, 24);
+      if (how === "Cancel") await pointer(m.button("Cancel")!);
+      else {
+        if (how === "Escape on a button") await press("Tab");
+        let heard = false;
+        const room = () => void (heard = true);
+        globalThis.window.addEventListener("keydown", room);
+        await press("Escape");
+        globalThis.window.removeEventListener("keydown", room);
+        assert.equal(heard, false, "nothing past the row hears it, or it would close the panel");
+      }
+      assert.deepEqual(m.sent, [], how);
+      assert.ok(m.row() === null, how);
+      assert.equal(m.field().value, "10", how);
+      assert.ok(inField(), how);
+      m.field().blur();
+      await settled();
+      assert.deepEqual(m.sent, [], `${how}, then leaving the field`);
+      await m.leave();
+    }
+    await open(1, 1);
+  });
+
+  test("an input method's own Escape is not Cancel", async () => {
+    await open(10, 10);
+    await ask(m, 24);
+    await press("Escape", { isComposing: true });
+    assert.ok(m.row());
+  });
+
+  test("a lower number, an equal one, and any for a creature that is down are sent as typed", async () => {
+    await open(10, 10);
+    await ask(m, 5);
+    assert.deepEqual([m.sent, m.row() === null], [[{ kind: "set", max: 5 }], true]);
+    await ask(m, 5);
+    assert.equal(m.sent.length, 1);
+    await m.leave();
+    await open(0, 10, "dying");
+    await ask(m, 24);
+    assert.deepEqual([m.sent, m.row() === null], [[{ kind: "set", max: 24 }], true]);
+  });
+});
+
+describe("the number typed last is the one that counts", () => {
+  test("a new raise typed while the row shows asks anew", async () => {
+    await open(10, 10);
+    await ask(m, 24);
+    m.field().focus();
+    await settled();
+    await press("3");
+    assert.ok(m.row() === null, "gone at the first key");
+    assert.equal(m.field().value, "3", "and the key is kept");
+    await press("0");
+    await press("Enter");
+    assert.equal(m.row()!.getAttribute("aria-label"), "Max HP 30");
+    await pointer(m.button("Fill")!);
+    assert.deepEqual(m.sent, [{ kind: "set", max: 30, cur: 30 }]);
+  });
+
+  test("a lower number typed while the row shows is sent, and typing the old target again needs its own commit", async () => {
+    await open(10, 10);
+    await ask(m, 24);
+    m.field().focus();
+    await settled();
+    await type("24");
+    assert.ok(m.row() === null, "the row does not come back for a number not entered");
+    await press("Backspace");
+    await press("Backspace");
+    await type("5");
+    await press("Enter");
+    assert.deepEqual(m.sent, [{ kind: "set", max: 5 }]);
+  });
+
+  test("Fill, then 3 typed, gives 3 and never 243", async () => {
+    for (const [cur, max] of [[10, 10], [0, 0]] as const) {
+      await open(cur, max);
+      await ask(m, 24);
+      await pointer(m.button("Fill")!);
+      await type("3");
+      assert.equal(m.field().value, "3");
+      await m.leave();
+    }
+    await open(1, 1);
+  });
+
+  test("Fill, then Tab, sends nothing more", async () => {
+    await open(10, 10);
+    await ask(m, 24);
+    await pointer(m.button("Fill")!);
+    await press("Tab");
+    await m.deliver();
+    assert.equal(m.sent.length, 1);
+  });
+
+  test("back into the field and out again leaves the row, and Cancel still puts the maximum back", async () => {
+    await open(10, 10);
+    await ask(m, 24);
+    m.field().focus();
+    await settled();
+    m.other.focus();
+    await settled();
+    assert.deepEqual([m.sent, m.said], [[], []]);
+    await pointer(m.button("Cancel")!);
+    assert.equal(m.field().value, "10");
+  });
+
+  test("Escape in the field drops the number and its row", async () => {
+    await open(10, 10);
+    await ask(m, 24);
+    m.field().focus();
+    await settled();
+    await press("Escape");
+    assert.deepEqual([m.row() === null, m.field().value, m.sent], [true, "10", []]);
+  });
+});
+
+describe("a change from elsewhere under an open row", () => {
+  test("to the maximum closes it, sends nothing, and the field follows", async () => {
+    await open(10, 10);
+    await ask(m, 24);
+    await m.remoteHp({ kind: "set", max: 12 });
+    assert.deepEqual([m.row() === null, m.field().value, m.sent], [true, "12", []]);
+    assert.ok(inField(), "focus was in the row");
+    await m.remoteHp({ kind: "set", max: 30 });
+    assert.equal(m.field().value, "30");
+    assert.ok(inField(), "still selected whole");
+    await press("Tab");
+    assert.deepEqual(m.sent, [], "a field nobody typed in sends nothing");
+  });
+
+  test("to HP alone keeps it, and its words and Keep follow", async () => {
+    await open(10, 10);
+    await ask(m, 24);
+    await m.remoteHp({ kind: "damage", amount: 4 } as never);
+    assert.equal(m.words()!.textContent, "Max HP goes from 10 to 24. HP is 6.");
+    assert.equal(m.button("Keep")!.getAttribute("aria-label"), "Keep HP: 6 of 24");
+    assertFocus(m.words(), "the same row, with its focus");
+  });
+
+  test("the creature going down closes it, with focus on Fill going to the field and focus elsewhere staying", async () => {
+    await open(10, 10);
+    await ask(m, 24);
+    await press("Tab");
+    await m.remoteLife("dying");
+    assert.deepEqual([m.row() === null, m.field().value, m.sent], [true, "10", []]);
+    assert.ok(inField());
+    await m.leave();
+
+    await open(10, 10);
+    await ask(m, 24);
+    m.other.focus();
+    await settled();
+    await m.remoteLife("dying");
+    assert.deepEqual([m.row() === null, m.field().value], [true, "10"]);
+    assertFocus(m.other);
+  });
+
+  test("a Fill pressed before the page drew that the creature went down sends nothing", async () => {
+    await open(10, 10);
+    await ask(m, 24);
+    const fill = m.button("Fill")!;
+    // The change is in the store and the click lands before anything is drawn.
+    const down = m.remoteLife("dying");
+    fill.dispatchEvent(new PageEvent("click", { detail: 1 }));
+    await down;
+    assert.deepEqual(m.sent, []);
+    assert.equal(m.now().life, "dying");
+  });
+});
+
+describe("how the row is reached", () => {
+  test("left by a tap elsewhere, focus stays there and the words are said once", async () => {
+    await open(10, 10);
+    m.field().focus();
+    await settled();
+    await type("24");
+    await pointer(m.elsewhere);
+    assertFocus(m.elsewhere);
+    assert.ok(m.row());
+    await new Promise((done) => setTimeout(done, 80));
+    assert.deepEqual(m.said, ["Max HP goes from 10 to 24. HP was full."]);
+    await pointer(m.button("Cancel")!);
+    m.field().focus();
+    await settled();
+    await type("24");
+    await pointer(m.elsewhere);
+    await new Promise((done) => setTimeout(done, 80));
+    assert.equal(m.said.length, 2, "asked again, said again");
+  });
+
+  test("left by a key, nothing is said, since focus reads the words", async () => {
+    await open(10, 10);
+    await ask(m, 24);
+    await new Promise((done) => setTimeout(done, 80));
+    assert.deepEqual(m.said, []);
+  });
+
+  test("a row gone before the voice speaks is not said", async () => {
+    await open(10, 10);
+    m.field().focus();
+    await settled();
+    await type("24");
+    await pointer(m.elsewhere);
+    await pointer(m.button("Cancel")!);
+    await new Promise((done) => setTimeout(done, 80));
+    assert.deepEqual(m.said, []);
+  });
+
+  test("the second click of a double click that opened the row answers nothing", async () => {
+    await open(10, 10);
+    await ask(m, 24);
+    await pointer(m.button("Fill")!, { detail: 2 });
+    assert.deepEqual(m.sent, []);
+    assert.ok(m.row());
+  });
+
+  test("a browser that gives no focus to a pressed button still ends on the field", async () => {
+    await open(10, 10);
+    await ask(m, 24);
+    await pointer(m.button("Keep")!, { focuses: false });
+    assert.ok(inField());
+  });
+
+  test("Enter held on Fill never leaves the field it lands in", async () => {
+    await open(10, 10);
+    await ask(m, 24);
+    await press("Tab");
+    await press("Enter", { held: true });
+    assert.ok(inField());
+    await press("Enter", { repeat: true, held: true });
+    await press("Enter", { repeat: true, held: true });
+    assert.ok(inField());
+    await letGo("Enter");
+    assert.equal(m.sent.length, 1);
+  });
+
+  test("a field taken away with a number typed sends the maximum alone, and one a row asks about sends nothing", async () => {
+    await open(10, 10);
+    m.field().focus();
+    await settled();
+    await type("24");
+    await m.takeAway();
+    assert.deepEqual(m.sent, [{ kind: "set", max: 24 }]);
+    await m.bringBack();
+    assert.ok(m.row() === null);
+    await ask(m, 30);
+    assert.ok(m.row());
+    m.field().focus();
+    await settled();
+    await m.takeAway();
+    assert.equal(m.sent.length, 1);
+    await m.bringBack();
+    assert.deepEqual([m.field().value, m.row() === null], ["24", true]);
+  });
+});
