@@ -438,6 +438,30 @@ describe("an editor opened again while its last Save is on its way", () => {
     assert.deepEqual(t.names(), ["Whip", "Dagger", "Sling"]);
     assert.equal(all("dialog").length, 0);
   });
+
+  test("opened on a new weapon, closing it gives focus back to the button that opened it, waited for or not", async () => {
+    const t = await atTheTable();
+    const button = page.createElement("button");
+    page.body.appendChild(button);
+    for (const waits of [false, true]) {
+      if (waits) {
+        await t.open();
+        await readDdb("Dagger");
+        await pressed("Save");
+        await pressed("Cancel");
+      }
+      button.focus();
+      await t.open("weapon");
+      assert.equal(words().includes("Saving…"), waits);
+      await t.settle();
+      assert.equal(page.activeElement?.tagName, "INPUT", "on the weapon's Name");
+      await pressed("Cancel");
+      await pressed("Discard");
+      assert.equal(all("dialog").length, 0);
+      assert.ok(page.activeElement === button, "focus is back on the button");
+    }
+    page.body.removeChild(button);
+  });
 });
 
 describe("a D&D Beyond read into an editor that does not show what the last one brought", () => {

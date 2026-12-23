@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode, type Ref } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode, type Ref, type RefObject } from "react";
 import { useStore } from "zustand";
 import { ABILITY_KEYS, SKILL_KEYS, type AbilityKey, type Character, type PcDice, type PcRoll, type PcStats, type SkillKey } from "#shared/model.ts";
 import { CHARACTER_CHANGED } from "#shared/limits.ts";
@@ -19,6 +19,7 @@ import { Notice } from "../../components/Notice.tsx";
 import { Help, Section, SectionLabel } from "../../components/Panel.tsx";
 import { Loading } from "../../components/Loading.tsx";
 import { useHandBack } from "../../lib/handBack.ts";
+import { openerNow } from "../../lib/opener.ts";
 import { theme } from "../../lib/theme.ts";
 import { useScoped } from "../../state/scope.ts";
 import type { OpAnswer, OpRefusal } from "../../state/types.ts";
@@ -88,7 +89,9 @@ export function PcStatsEditor(props: { characterId: string; start?: PcStatsStart
   // Read once, so a later Save of this editor's own never takes its fields away.
   const on = useRef<ReturnType<typeof openingOn>>(null);
   if (!waits) on.current ??= openingOn(store.getState(), props.characterId);
-  if (on.current) return <BlockEditor {...props} on={on.current} />;
+  // After a wait the fields' dialog would take the "Saving…" one, gone by then, for what opened it.
+  const [opener] = useState(() => ({ current: openerNow()?.el ?? null }));
+  if (on.current) return <BlockEditor {...props} on={on.current} opener={opener} />;
   return (
     <Dialog title={`${whose(name)} stat block`} onClose={props.onClose} backClose footer={<Button onClick={props.onClose}>Cancel</Button>} phone="fill" width="lg">
       <Loading text="Saving…" delay={0} />
@@ -113,7 +116,7 @@ export function PcStatsEditor(props: { characterId: string; start?: PcStatsStart
  * With `start` it opens on a new weapon, added as Add a weapon adds one, so
  * its Name takes focus and Cancel asks before it drops it.
  */
-function BlockEditor(props: { characterId: string; start?: PcStatsStart; on: NonNullable<ReturnType<typeof openingOn>>; onClose(): void }) {
+function BlockEditor(props: { characterId: string; start?: PcStatsStart; on: NonNullable<ReturnType<typeof openingOn>>; opener: RefObject<HTMLElement | null>; onClose(): void }) {
   const actions = useRoomActions();
   const ui = useRoomUi();
   const store = useRoomStore();
@@ -365,6 +368,7 @@ function BlockEditor(props: { characterId: string; start?: PcStatsStart; on: Non
         backClose
         back={back}
         status={status}
+        opener={props.opener}
         phone="fill"
         width="lg"
         footer={
@@ -391,6 +395,7 @@ function BlockEditor(props: { characterId: string; start?: PcStatsStart; on: Non
         backClose
         back={back}
         status={status}
+        opener={props.opener}
         phone="fill"
         width="lg"
         footer={
@@ -447,6 +452,7 @@ function BlockEditor(props: { characterId: string; start?: PcStatsStart; on: Non
         backClose
         back={{ label: review.from === "paste" ? "Back to the pasted text" : "Back to the D&D Beyond link", onBack: () => send({ t: "back" }) }}
         status={status}
+        opener={props.opener}
         phone="fill"
         width="lg"
         footer={
@@ -500,7 +506,7 @@ function BlockEditor(props: { characterId: string; start?: PcStatsStart; on: Non
   );
 
   return (
-    <Dialog title={`${whose(name.current)} stat block`} onClose={close} backClose footer={footer} status={status} phone="fill" width="lg">
+    <Dialog title={`${whose(name.current)} stat block`} onClose={close} backClose footer={footer} status={status} opener={props.opener} phone="fill" width="lg">
       {/* While a save waits, the draft it sent is the draft: the fields hold still until its answer. */}
       <Held held={held} style={{ display: "grid", gap: theme.space(4), fontSize: theme.font.body14 }}>
         {gone ? (
