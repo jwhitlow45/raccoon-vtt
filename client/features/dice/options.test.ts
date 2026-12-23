@@ -62,6 +62,7 @@ import {
 import type { DayUse, LimitedUse, RechargeUse } from "#shared/dice/uses.ts";
 import type { UseMark } from "#shared/model.ts";
 import { abilityOp } from "../combat/logic.ts";
+import { scoreFills } from "../encounter/logic.ts";
 import type { RollPreset } from "#shared/rules/rollReminders.ts";
 
 /** The roll options' rules (docs/design/design-v1-roll-options.md 4.2 and 4.3). */
@@ -165,10 +166,41 @@ describe("initiative", () => {
     const state = table();
     assert.equal(initiativeRow(state, { tokenId: "breeTok" })?.id, "e-bree");
     assert.equal(initiativeRow(state, { tokenId: "gob" })?.id, "e-gob");
-    assert.equal(scoreOf(state, { tokenId: "gob" }), null, "scores off");
+    const row = (tokenId: string) => initiativeRow(state, { tokenId })!;
+    assert.equal(scoreOf(state, row("gob"), "dm1"), null, "scores off");
     state.meta.settings.monsterInitScore = true;
-    assert.equal(scoreOf(state, { tokenId: "gob" }), 12);
-    assert.equal(scoreOf(state, { tokenId: "breeTok" }), null, "never a character's");
+    assert.equal(scoreOf(state, row("gob"), "dm1"), 12);
+    assert.equal(scoreOf(state, row("breeTok"), "dm1"), null, "never a player's character's");
+  });
+
+  test("a character that waits for no player's roll has its score, as the tracker fills it", () => {
+    const state = table();
+    state.meta.settings.monsterInitScore = true;
+    state.characters.korvath = character("korvath", { name: "Korvath", ownerIds: [], actor: actor({ initScore: 13 }) });
+    state.tokens.guard = token("guard", { kind: "pc", name: "Dock guard", actor: { ref: "korvath" } });
+    const row = { ...entry("e-guard", { tokenId: "guard" }), value: null };
+    state.encounter!.entries.push(row);
+    assert.deepEqual(scoreFills(state, [row]), [{ entryId: "e-guard", value: 13 }]);
+    assert.equal(scoreOf(state, row, "dm1"), 13);
+    assert.equal(initiativeRow(state, { characterId: "korvath" }), row, "its page finds the same row");
+    state.characters.korvath.party = true;
+    assert.equal(scoreOf(state, row, "dm1"), null, "one of the party's in the open rolls");
+    state.tokens.guard.nameHidden = true;
+    assert.equal(scoreOf(state, row, "dm1"), 13, "behind a hidden name it takes its score");
+    state.characters.korvath.ownerIds = ["p1"];
+    assert.equal(scoreOf(state, row, "dm1"), null, "but a player's own rolls");
+    assert.equal(scoreOf(state, { ...entry("e-page", { characterId: "korvath" }), value: null }, "dm1"), null, "a row by the page waits, as in the tracker");
+  });
+
+  test("a token lent to a player of the DM's own character has its score in their copy too", () => {
+    const state = table();
+    state.meta.settings.monsterInitScore = true;
+    state.characters.korvath = character("korvath", { name: "Korvath", ownerIds: [], actor: actor({ initScore: 13 }) });
+    state.tokens.guard = token("guard", { kind: "pc", name: "Dock guard", ownerIds: ["p1"], actor: { ref: "korvath" } });
+    const row = { ...entry("e-guard", { tokenId: "guard" }), value: null };
+    state.encounter!.entries.push(row);
+    delete (state.characters.korvath as { ownerIds?: string[] }).ownerIds;
+    assert.equal(scoreOf(state, row, "p1"), 13);
   });
 });
 

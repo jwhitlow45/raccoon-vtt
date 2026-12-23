@@ -21,6 +21,7 @@ import type { CastPhase } from "./cast/cast.ts";
 import { askedTest } from "./proficiencyPresentation.ts";
 import { CREATURE_GROUPS, foldKey, type CreatureGroup, type DiceFoldsStore, type FoldKind } from "./diceFolds.ts";
 import { d20Text, parseBonus, TYPE_BONUS } from "../rolls/card.ts";
+import { rowScore } from "../encounter/logic.ts";
 import { ownsCharacter, ownsToken } from "../tokens/access.ts";
 import { cutText } from "#shared/storable.ts";
 
@@ -298,12 +299,9 @@ export function initiativeRow(state: RoomState, creature: ActorTarget): InitEntr
   return entry;
 }
 
-/** A monster's initiative score where the room uses scores (shared/rules/initiative.ts scoredValue), else null. */
-export function scoreOf(state: RoomState, creature: ActorTarget): number | null {
-  if (!state.meta.settings.monsterInitScore || !("tokenId" in creature)) return null;
-  const token = state.tokens[creature.tokenId];
-  if (!token || token.kind === "pc" || !("inline" in token.actor)) return null;
-  return token.actor.inline.initScore ?? null;
+/** A row's initiative score where the room uses scores and its creature waits for no typed roll, as the tracker fills it (rowScore), else null. */
+export function scoreOf(state: RoomState, entry: InitEntry, me: string): number | null {
+  return state.meta.settings.monsterInitScore ? rowScore(state, entry, me) : null;
 }
 
 const clampInit = (n: number) => Math.max(-50, Math.min(100, n));

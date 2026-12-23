@@ -984,7 +984,7 @@ function InitiativeCell(props: { ctx: Ctx; bonus: number; bonusText: string }) {
   const entry = initiativeRow(state, ctx.creature);
   const dm = ctx.dice.you.role === "dm";
   // A score set without a roll is a typed value to the server, which a player's room may have off (shared/permissions.ts playersTypeTotals).
-  const score = entry && (dm || playersTypeTotals(state.meta.settings)) ? scoreOf(state, ctx.creature) : null;
+  const score = entry && (dm || playersTypeTotals(state.meta.settings)) ? scoreOf(state, entry, ctx.dice.you.memberId) : null;
   const test: D20Test = { kind: "initiative" };
   const preset = presetFor(ctx.dice, ctx.creature, test, { rolls: ctx.rolls });
   const roll = (override?: RollModeOverride) => {

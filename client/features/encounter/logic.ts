@@ -690,6 +690,13 @@ export function entryBatches(tokens: readonly Token[], newId: () => string): Ent
   return batches;
 }
 
+/** The score of a row's creature that waits for no typed roll (shared/players.ts rollsInitiative), or null. A row by a character's page waits for one. */
+export function rowScore(view: AnswerView, entry: Pick<InitEntry, "tokenId" | "characterId">, me: string): number | null {
+  const token = entry.tokenId !== undefined ? view.tokens[entry.tokenId] : undefined;
+  if (!token || rollsInitiative(view, token, me)) return null;
+  return entryActor(view, entry)?.initScore ?? null;
+}
+
 /**
  * Monster rows still waiting for a value that have a 2024 initiative score
  * (10 + DEX modifier), for rooms that use scores instead of rolls. The same
@@ -699,11 +706,9 @@ export function entryBatches(tokens: readonly Token[], newId: () => string): Ent
 export function scoreFills(view: AnswerView, entries: readonly InitEntry[]): { entryId: string; value: number }[] {
   const out: { entryId: string; value: number }[] = [];
   for (const entry of entries) {
-    if (entry.value !== null || entry.tokenId === undefined) continue;
-    const token = view.tokens[entry.tokenId];
-    if (!token || rollsInitiative(view, token, "")) continue;
-    const score = entryActor(view, entry)?.initScore;
-    if (typeof score === "number") out.push({ entryId: entry.id, value: Math.min(MAX_VALUE, Math.max(MIN_VALUE, score)) });
+    if (entry.value !== null) continue;
+    const score = rowScore(view, entry, "");
+    if (score !== null) out.push({ entryId: entry.id, value: Math.min(MAX_VALUE, Math.max(MIN_VALUE, score)) });
   }
   return out;
 }
