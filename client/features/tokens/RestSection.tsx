@@ -72,10 +72,23 @@ function RestCardBox(props: { kind: RestKind; children: ReactNode }) {
   }, []);
   return (
     // The section's own spacing (components/Panel.tsx Section), so the box moves nothing.
-    <div ref={root} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}>
+    <div ref={root} data-rest-card="" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}>
       {props.children}
     </div>
   );
+}
+
+/**
+ * Finish takes the focus from whatever its wait turns off: the card's
+ * fields, dice and Cancel, and the rest choice over them. Safari leaves
+ * focus where it was when a button is pressed, and a control that goes off
+ * drops it to the page, where RestCardBox finds nothing to hand on. Focus
+ * anywhere else stays.
+ */
+function takeFocus(finish: HTMLElement): void {
+  const at = finish.ownerDocument.activeElement;
+  const held = at === finish ? null : at?.closest('[data-rest-card], [role="radiogroup"]');
+  if (held && held.closest("section") === finish.closest("section")) finish.focus({ preventScroll: true });
 }
 
 /**
@@ -178,6 +191,12 @@ export function RestSection(props: {
     if (kind === null) setHeal(null);
     control.choose(props.target, next);
   };
+  const finish = (button: HTMLElement) => {
+    // Read before the focus moves, which commits the field: this press still holds the drawing from before.
+    const hp = typed.current === undefined ? heal : typed.current;
+    takeFocus(button);
+    control.finish(props.target, dice ? null : hp);
+  };
 
   return (
     <Section title="Rest">
@@ -221,7 +240,7 @@ export function RestSection(props: {
           )}
           <div>
             <div style={{ display: "flex", gap: theme.space(2) }}>
-              <Button size="sm" variant="primary" busy={spin} aria-busy={waiting || undefined} onClick={() => control.finish(props.target, dice ? null : typed.current === undefined ? heal : typed.current)} style={{ flex: 1, whiteSpace: "nowrap" }}>
+              <Button size="sm" variant="primary" busy={spin} aria-busy={waiting || undefined} onClick={(e) => finish(e.currentTarget)} style={{ flex: 1, whiteSpace: "nowrap" }}>
                 {kind === "short" ? "Finish the Short Rest" : "Finish the Long Rest"}
               </Button>
               <SmallButton disabled={waiting} onClick={() => control.cancel()}>

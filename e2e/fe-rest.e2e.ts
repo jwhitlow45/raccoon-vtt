@@ -19,7 +19,8 @@ import { ConsoleWatch, OpSocket, openSideTab, Shots, sideTabName, SocketWatch, s
  * - fr-4: Finish with no connection is busy, the sheet closes, and the toast still comes once the server has answered.
  * - fr-5: a fight that starts closes Pat's open card and hands focus to the line.
  * - fr-6: in "View as a player" Finish leaves the card as it was, and a fight closes it there too.
- * - fr-7: no page logged an error.
+ * - fr-7: Finish pressed with focus left in the HP field, as Safari leaves it, takes that focus while it waits and keeps it through a refusal, and hands it to the rest choice once the rest is taken.
+ * - fr-8: no page logged an error.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus eighty-four, one file
  * after another.
@@ -97,15 +98,37 @@ async function restIn(panel: Locator): Promise<Locator> {
   return rest;
 }
 
-const patSheet = () => pat.locator('dialog[data-rvtt-sheet][aria-label="Characters"]');
+const patSheet = (page = pat) => page.locator('dialog[data-rvtt-sheet][aria-label="Characters"]');
 
-async function patsRest(): Promise<Locator> {
-  if (!(await patSheet().isVisible())) {
-    await pat.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Panels/ }).tap();
-    await pat.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Characters/ }).tap();
-    await patSheet().waitFor();
+async function patsRest(page = pat): Promise<Locator> {
+  if (!(await patSheet(page).isVisible())) {
+    await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Panels/ }).tap();
+    await page.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Characters/ }).tap();
+    await patSheet(page).waitFor();
   }
-  return restIn(patSheet());
+  return restIn(patSheet(page));
+}
+
+const hasFocus = (at: Locator) => at.evaluate((el) => (globalThis as unknown as { document: { activeElement: unknown } }).document.activeElement === el);
+
+/** Another page of Pat's, whose rests wait on their way to the server until `release`, which can have the server refuse them. */
+async function pageHoldingRests() {
+  const page = await patContext.newPage();
+  const watch = new ConsoleWatch("pat-holding");
+  watch.attach(page);
+  const held: ((refused: boolean) => void)[] = [];
+  await page.routeWebSocket(/\/ws\?room=/, (socket) => {
+    const upstream = socket.connectToServer();
+    socket.onMessage((message) => {
+      const frame = String(message);
+      if (!frame.includes('"t":"actor.rest"')) return upstream.send(message);
+      // The server refuses a rest of a character the room does not hold.
+      held.push((refused) => upstream.send(refused ? frame.split(run.morgan).join(uuidv7()) : frame));
+    });
+    upstream.onMessage((message) => socket.send(message));
+  });
+  const release = async (refused: boolean) => (await waitFor("the rest on its way", () => held.shift()))(refused);
+  return { page, watch, release };
 }
 
 const kindOf = (rest: Locator, kind: "Short Rest" | "Long Rest") => rest.getByRole("radio", { name: kind });
@@ -230,7 +253,7 @@ describe("fe-rest: rests around a fight, and what a rest came to", { concurrency
     await toast(pat, "Morgan finished a Short Rest and is at 18/24 HP, up from 15.").waitFor();
     await shots.take(pat, "fr-3-result");
     await finishOf(rest, "Short Rest").waitFor({ state: "detached" });
-    assert.equal(await kindOf(rest, "Short Rest").evaluate((el) => (globalThis as unknown as { document: { activeElement: unknown } }).document.activeElement === el), true, "focus left the rest whose card closed");
+    assert.ok(await hasFocus(kindOf(rest, "Short Rest")), "focus left the rest whose card closed");
     assert.equal(await kindOf(rest, "Short Rest").isChecked(), false);
   });
 
@@ -301,7 +324,49 @@ describe("fe-rest: rests around a fight, and what a rest came to", { concurrency
     await preview.waitFor({ state: "detached" });
   });
 
-  test("fr-7. no page logged an error", () => {
+  test("fr-7. Finish pressed with focus left in the HP field takes it while it waits, keeps it through a refusal, and hands it to the rest choice once taken", async () => {
+    // With no classes the card asks for the HP its dice gave.
+    await ops.send({ t: "character.update", characterId: run.morgan, patch: { classes: [], level: null } } as never);
+    await hurt(9);
+    await morganAt(15);
+    const { page, watch, release } = await pageHoldingRests();
+    try {
+      await page.goto(`${server.origin}/r/${run.roomId}`);
+      await page.getByRole("status", { name: "Connected" }).first().waitFor();
+      const rest = await patsRest(page);
+      await kindOf(rest, "Short Rest").check();
+      const field = rest.getByRole("textbox", { name: "HP regained from Hit Point Dice" });
+      const finish = finishOf(rest, "Short Rest");
+      /** Presses Finish as Safari does, with focus still in the field, and reads where it stands while the rest waits. */
+      const press = async () => {
+        assert.ok(await hasFocus(field), "focus never stood in the field");
+        await finish.dispatchEvent("click");
+        await waitFor("Finish busy", async () => ((await finish.getAttribute("aria-busy")) === "true" ? true : null));
+        assert.ok(await field.isDisabled(), "the field is on while Finish waits");
+        assert.equal(await field.inputValue(), "3", "the field lost the HP that was sent");
+        assert.ok(await hasFocus(finish), "Finish did not take the focus of the field it turned off");
+      };
+
+      await field.fill("3");
+      await press();
+      await release(true);
+      await rest.locator('[data-rest-card] [role="status"]').filter({ hasText: /\S/ }).waitFor();
+      assert.ok(await field.isEnabled(), "the field stayed off after the refusal");
+      assert.ok(await hasFocus(finish), "the refusal moved the focus off Finish");
+
+      await field.focus();
+      await press();
+      await release(false);
+      await toast(page, "Morgan finished a Short Rest and is at 18/24 HP, up from 15.").waitFor();
+      await finish.waitFor({ state: "detached" });
+      assert.ok(await hasFocus(kindOf(rest, "Short Rest")), "the closed card's focus was lost");
+      assert.deepEqual(watch.errors, []);
+    } finally {
+      await page.close();
+    }
+  });
+
+  test("fr-8. no page logged an error", () => {
     assert.deepEqual(dmConsole.errors, []);
     assert.deepEqual(patConsole.errors, []);
   });

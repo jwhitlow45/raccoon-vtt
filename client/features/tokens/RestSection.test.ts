@@ -40,7 +40,17 @@ describe("the Rest section's drawing", () => {
   };
   const chooses = (kind: "short" | "long") => (tree: unknown) => (find(tree, (p) => p.label === "Rest")!.onChange as (kind: string) => void)(kind);
   const typesHp = (how: "onPending" | "onCommit", hp: number) => (tree: unknown) => (find(tree, (p) => p.label === "HP regained from Hit Point Dice")![how] as (hp: number) => void)(hp);
-  const finishes = (tree: unknown) => (find(tree, (p) => /^Finish the /.test(String(p.children)))!.onClick as () => void)();
+  type Spot = { closest(selector: string): unknown };
+  /** A place focus can stand, by the marked box around it, in the Rest section or another. */
+  const spot = (box: string | null, section: object): Spot => ({ closest: (selector) => (selector === "section" ? section : box !== null && selector.split(", ").includes(box) ? { closest: () => section } : null) });
+  const HERE = {};
+  /** Presses Finish while focus stands on `at`, and `onFocus` hears Finish take it. */
+  const finishesFrom = (at: Spot | null | "finish", onFocus: (tree: unknown, opts: unknown) => void) => (tree: unknown) => {
+    const button: Record<string, unknown> = { ...spot("[data-rest-card]", HERE), focus: (opts: unknown) => onFocus(tree, opts) };
+    button.ownerDocument = { activeElement: at === "finish" ? button : at };
+    (find(tree, (p) => /^Finish the /.test(String(p.children)))!.onClick as (e: object) => void)({ currentTarget: button });
+  };
+  const finishes = finishesFrom("finish", () => assert.fail("Finish has the focus already"));
 
   /** Morgan's section as `who` reads it, after `presses`, one a drawing. */
   function draw(state: RoomState, who: Viewer, presses: readonly ((tree: unknown) => void)[] = [], dispatch: (op: Op, opts: Parameters<RoomActions["dispatch"]>[1]) => number | null = () => null, playing = false) {
@@ -166,5 +176,42 @@ describe("the Rest section's drawing", () => {
     // In one press, as where a tap on Finish leaves focus in the field.
     const together = (hp: number) => (tree: unknown) => (typesHp("onPending", hp)(tree), finishes(tree));
     assert.equal(sent(typesHp("onCommit", 3), together(7)), 7);
+  });
+
+  test("Finish takes focus from what its wait turns off, before it is sent, and sends the HP that focus leaving the field commits", () => {
+    for (const box of ["[data-rest-card]", '[role="radiogroup"]']) {
+      const order: unknown[] = [];
+      const { html } = draw(
+        table(),
+        P1,
+        [
+          chooses("short"),
+          (tree) => {
+            typesHp("onPending", 7)(tree);
+            finishesFrom(spot(box, HERE), (drawnTree, opts) => {
+              order.push(opts);
+              // The field's own blur: it commits, and holds nothing more to commit.
+              typesHp("onCommit", 7)(drawnTree);
+              (find(drawnTree, (p) => p.label === HP)!.onPending as (hp: undefined) => void)(undefined);
+            })(tree);
+          },
+        ],
+        (op) => order.push((op as { heal?: number }).heal),
+      );
+      assert.deepEqual(order, [{ preventScroll: true }, 7], box);
+      assert.match(html, /\svalue="7"/, "the field shows what was sent");
+      // The marks it goes by, around the field and the buttons, and on the choice.
+      const card = html.slice(html.indexOf('data-rest-card=""'));
+      assert.ok(card.includes(HP) && card.includes(FINISH) && !card.includes('role="radiogroup"'));
+      assert.ok(html.includes('role="radiogroup"'));
+    }
+  });
+
+  test("focus anywhere else stays where it is: another section's rest, this section's foot, or nowhere", () => {
+    for (const at of [spot("[data-rest-card]", {}), spot('[role="radiogroup"]', {}), spot(null, HERE), null]) {
+      const ops: Op[] = [];
+      draw(table(), P1, [chooses("short"), finishesFrom(at, () => assert.fail("Finish took it"))], (op) => ops.push(op));
+      assert.equal(ops.length, 1);
+    }
   });
 });
