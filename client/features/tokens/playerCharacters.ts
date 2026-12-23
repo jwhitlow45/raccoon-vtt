@@ -1,10 +1,10 @@
 import { LIMITS } from "#shared/limits.ts";
 import type { Character, RoomState, Scene } from "#shared/model.ts";
 import { floorsOf, onPlayersScene } from "#shared/rules/floors.ts";
-import { sceneGrid } from "#shared/rules/grid.ts";
 import type { TokenInput } from "#shared/protocol.ts";
 import { ownsCharacter } from "./access.ts";
-import { characterToken, occupiedBoxes, sizeFootprint, spreadPositions, type Point } from "./factory.ts";
+import { characterToken, sizeFootprint, type Point } from "./factory.ts";
+import { spotsRound, type SpotsScene } from "./spots.ts";
 
 /**
  * A player's own characters, when the room lets players create them
@@ -46,13 +46,13 @@ export function placementScene(view: Pick<RoomState, "meta" | "scenes">, shownId
 
 /**
  * The token a player puts on the map for their own character: at the middle
- * of what they are looking at, moved aside from other tokens and kept inside
- * the scene, as the server requires. Null when the room does not allow it or
- * the character is there already.
+ * of what they are looking at, moved aside from other tokens on that side of
+ * the walls they know, and kept inside the scene, as the server requires.
+ * Null when the room does not allow it or the character is there already.
  */
 export function playerToken(input: {
-  view: View;
-  scene: Pick<Scene, "id" | "bounds" | "gridShape">;
+  view: View & Pick<RoomState, "buildChunks">;
+  scene: SpotsScene;
   character: Pick<Character, "id" | "name" | "size" | "defaultImage" | "ownerIds">;
   memberId: string;
   center: Point;
@@ -61,7 +61,6 @@ export function playerToken(input: {
   const { view, scene, character } = input;
   if (view.meta.settings.playersCreateCharacters !== true || !onPlayersScene(view, scene.id)) return null;
   if (!ownsCharacter(input.memberId, character) || onSceneFloors(view, character.id, scene.id)) return null;
-  const fp = sizeFootprint(character.size);
-  const [at] = spreadPositions({ grid: sceneGrid(scene), center: input.center, footprint: fp, count: 1, bounds: scene.bounds, occupied: occupiedBoxes(Object.values(view.tokens), scene.id) });
+  const [at] = spotsRound(view, scene, { center: input.center, footprint: sizeFootprint(character.size) });
   return at ? characterToken(character, { id: input.id, sceneId: scene.id, at }) : null;
 }

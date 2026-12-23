@@ -230,7 +230,7 @@ Each row tells you whether the scene has a map image, its size and whether its f
 
 When you make a scene, copy one or import one, you see it and your players don't. A notice over the map tells you so, such as "Only you see Crypt level 1. Players are on Battle mat." With a co-DM in the room it says "Only DMs see" instead. Press **Move players here** to bring them at once, or **Not now** to go on preparing. The notice doesn't return after that, and **Move players** is still in the list when you are ready.
 
-Moving the players moves their view, not their tokens. Once they arrive, the notice names the characters who have no token on the new scene. Press **Place their tokens** and tap the map, and the whole party stands there side by side. One **Undo** takes them all back. You can also place them one at a time with **Place here** in the party bar, or let the players place their own, each of which lands in the middle of the map its player sees. The tokens on the old scene stay where they were, companions included, so you can go back to it as you left it. Before the move goes through, the app warns you if the players would see the whole map (because fog is off) or nothing at all (because party vision is on and no character there can see).
+Moving the players moves their view, not their tokens. Once they arrive, the notice names the characters who have no token on the new scene. Press **Place their tokens** and tap the map, and the whole party stands there side by side, with no wall between any of them and your tap. One **Undo** takes them all back. You can also place them one at a time with **Place here** in the party bar, or let the players place their own, each of which lands in the middle of the map its player sees. The tokens on the old scene stay where they were, companions included, so you can go back to it as you left it. Before the move goes through, the app warns you if the players would see the whole map (because fog is off) or nothing at all (because party vision is on and no character there can see).
 
 ### Making a scene
 
@@ -1154,7 +1154,7 @@ Filters stay on for this room on this device, and the encounter builder shares t
 2. Keep **Average HP**, or untick it and type the **HP for each**. The app doesn't roll Hit Points for you.
 3. Tick **Hidden from players** for an ambush. Players' devices never receive hidden tokens, so nobody can find them early.
 4. For a monster with a lair, tick **In its lair** to give it the extra legendary uses and XP it has in its lair, or, for one whose stat block lists lair actions alone, the Lair tag in a fight (see [In its lair](#in-its-lair)).
-5. Press **Place on the map** (or **Place 4 on the map**), then tap the map. The copies spread out to the nearest free squares around your tap.
+5. Press **Place on the map** (or **Place 4 on the map**), then tap the map. The copies spread out to the nearest free squares around your tap, and go past a wall only when no free square is left on your side of it.
 
 You can also place them without a mouse. Press **Place on the map** by keyboard, and a dashed marker shows the monsters in the middle of the map. Move it with the arrow keys, or hold Shift to move it 5 squares at a time, and press Enter to put them down there. If you don't mind where they stand, press **Place in the middle** in the tool's options, which also works with a screen reader on a phone. Characters, encounters and map pins use the same marker.
 

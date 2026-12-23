@@ -1,12 +1,12 @@
 import { lairCounts } from "#shared/dice/uses.ts";
-import type { Actor, ImageRef, RoomState, SavedEncounterMonster, Scene } from "#shared/model.ts";
-import { sceneGrid } from "#shared/rules/grid.ts";
+import type { Actor, ImageRef, RoomState, SavedEncounterMonster } from "#shared/model.ts";
 import type { StatBlockMonster } from "#shared/srd/monsters.ts";
 import { MAX_ENTRIES_PER_OP, type ClientOp, type EntryInput, type TokenInput } from "#shared/protocol.ts";
 import { monsterImage, refOf } from "../monsters/images.ts";
 import { placeOnGround } from "../movement/ground.ts";
 import type { Placed } from "../placing/placers.ts";
-import { blockHasLair, monsterToken, occupiedBoxes, sizeFootprint, spreadPositions, type Point } from "../tokens/factory.ts";
+import { blockHasLair, monsterToken, occupiedBoxes, sizeFootprint, type Point } from "../tokens/factory.ts";
+import { spotsRound, type SpotsScene } from "../tokens/spots.ts";
 import type { Resolved } from "./draft.ts";
 
 /**
@@ -36,8 +36,8 @@ export function dropPlan(input: {
   monsters: readonly SavedEncounterMonster[];
   resolve(m: SavedEncounterMonster): Resolved;
   /** `encounter` is the fight with a start still waiting for its answer counted in (state/store.ts fightAhead). */
-  state: Pick<RoomState, "tokens" | "monsters" | "srdImages"> & Partial<Pick<RoomState, "buildChunks">> & { encounter: object | null };
-  scene: Pick<Scene, "id" | "bounds" | "gridShape">;
+  state: Pick<RoomState, "tokens" | "buildChunks" | "monsters" | "srdImages"> & { encounter: object | null };
+  scene: SpotsScene;
   center: Point;
   options: DropOptions;
   newId(): string;
@@ -58,7 +58,7 @@ export function dropPlan(input: {
     }
     const m = resolved.view;
     const fp = sizeFootprint(m.size);
-    const spots = spreadPositions({ grid: sceneGrid(input.scene), center: input.center, footprint: fp, count: line.count, bounds: input.scene.bounds, occupied });
+    const spots = spotsRound(input.state, input.scene, { center: input.center, footprint: fp, count: line.count, occupied, spill: true });
     const monsterId = "monsterId" in line ? line.monsterId : undefined;
     const ref = refOf(m, monsterId);
     const image: ImageRef | undefined = ref ? monsterImage(input.state, ref) : undefined;
@@ -67,7 +67,7 @@ export function dropPlan(input: {
       occupied.push({ x: at.x, y: at.y, w: fp.w, h: fp.h });
       const drop = { hp: null, hidden: input.options.hidden, inLair: line.inLair === true };
       const token = monsterToken(m, drop, { id: input.newId(), sceneId: input.scene.id, at, ...(image ? { image } : {}), ...link });
-      tokens.push(placeOnGround(input.state.buildChunks ?? {}, token));
+      tokens.push(placeOnGround(input.state.buildChunks, token));
       joins.set(token.id, m);
     }
   }

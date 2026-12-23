@@ -4,7 +4,6 @@ import type { Character, RoomState, Scene, Token } from "#shared/model.ts";
 import type { TokenInput } from "#shared/protocol.ts";
 import { ownEntry } from "#shared/records.ts";
 import { mainFloorId, sameScene } from "#shared/rules/floors.ts";
-import { sceneGrid } from "#shared/rules/grid.ts";
 import { shownLife } from "#shared/rules/hp.ts";
 import { labelOf, labelsFor, labelText } from "../../lib/labels.ts";
 import { scopeSlot, type RoomScope, type ScopeSlot } from "../../state/scope.ts";
@@ -16,9 +15,10 @@ import { placeOnGround } from "../movement/ground.ts";
 import { partyBarCharacters } from "../party/party.ts";
 import type { Placed } from "../placing/placers.ts";
 import { openAt } from "../search/route.ts";
-import { characterToken, occupiedBoxes, sizeFootprint, spreadPositions, type Point } from "../tokens/factory.ts";
+import { characterToken, occupiedBoxes, sizeFootprint, type Point } from "../tokens/factory.ts";
 import type { Pending } from "../tokens/placement.ts";
 import { onSceneFloors } from "../tokens/playerCharacters.ts";
+import { spotsRound } from "../tokens/spots.ts";
 import type { ConfirmedRoom } from "./movePlayers.ts";
 
 /*
@@ -400,13 +400,14 @@ export function placeLabel(missing: readonly Pick<Character, "name">[]): string 
 /**
  * The tokens one tap puts down for the party: each character that still
  * needs one, so one placed, dead, deleted or out of the party since the
- * press is skipped. Each takes the nearest free spot for its own size.
+ * press is skipped. Each takes the nearest free spot for its own size, on
+ * the tap's side of the walls.
  */
 export function partyDrop(view: RoomState, scene: Scene, world: Point, ids: readonly string[], newId: () => string): TokenInput[] {
   const occupied = occupiedBoxes(Object.values(view.tokens), scene.id);
   return stillMissing(missingParty(view, scene.id), ids).map((character) => {
     const footprint = sizeFootprint(character.size);
-    const [at] = spreadPositions({ grid: sceneGrid(scene), center: world, footprint, count: 1, bounds: scene.bounds, occupied });
+    const [at] = spotsRound(view, scene, { center: world, footprint, occupied });
     occupied.push({ ...at!, ...footprint });
     return placeOnGround(view.buildChunks, characterToken(character, { id: newId(), sceneId: scene.id, at: at! }));
   });

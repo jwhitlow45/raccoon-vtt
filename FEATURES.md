@@ -486,7 +486,7 @@ All of this is the DM's.
   - In a room with a co-DM, who sees the scene too, it says "Only DMs see Crypt level 1."
   - On a scene with floors the move starts the players on the floor on screen, as in the Scenes list, and what it asks is about that floor.
   - A move that warns asks in the notice, with Cancel and **Move players anyway**. While the server answers, the notice stays and reads "Moving players…". A refusal shows in it, and as a toast once the notice is gone.
-  - Once the players are there, it names the party's characters with no token on the scene, "Players are on Crypt level 1. Thistle and Bree have no token here.", with **Place their tokens** ("Place Thistle" for one). One tap on the map puts them all down side by side, each on a space of its own, and one Undo takes them back. Dead characters are left out. A move made from the Scenes list or the DM menu brings the same notice.
+  - Once the players are there, it names the party's characters with no token on the scene, "Players are on Crypt level 1. Thistle and Bree have no token here.", with **Place their tokens** ("Place Thistle" for one). One tap on the map puts them all down side by side, each on a space of its own on the tap's side of the walls, and one Undo takes them back. Dead characters are left out. A move made from the Scenes list or the DM menu brings the same notice.
   - Tokens on the old scene stay there. The notice names companions left behind: "Thistle's companion Wolf stays on Battle mat."
   - During a blackout it adds "Players see black until you end the blackout.", and the move leaves the blackout on.
   - On a short screen it shows two lines of its words with More beside them, and its buttons in the same row, or under it where that is full. Opened with More, or in too little room, the whole notice scrolls, so it never stands over the toolbar.
@@ -749,6 +749,10 @@ The Builder tool is the DM's. Its mode picker shows every mode as an even tile w
 - While Add token holds a character of the party's on a floor players have not reached, a second line in its options says "Players haven't reached Attic. Placing Thorn here opens it to them." The Place button and the marker say it too.
 - Whatever goes in the middle of the map (Place in the middle, Place my token, a companion with no character beside it) goes in the middle of the part the bars, the tool's options and an open sheet leave clear, so it never lands under a sheet.
   - Where the scene does not reach the middle of that part, as on a phone whose fitted map lies behind the open sheet, it goes in the middle between the bars, and shows once the sheet has closed.
+- **Placing beside walls.** A token put down near a tap, a token or the middle of the map takes the nearest free space that a straight line reaches with no wall, window or closed door in the way, on squares and hexes alike, and the ghosts show the same spaces.
+  - Where a room has no such space left, characters and companions stack on the tapped one. Monsters and objects go on to the nearest free spaces past the walls instead, so none hides under another.
+  - Nobody lands in a pillar. A tap on one goes to the space beside it.
+  - A player's Place my token knows only the walls that player has seen.
 - Objects and markers draw under creatures, and a larger token under a smaller one, so a Medium creature standing on a Huge one stays in sight.
 - Each token has a name (which the DM can hide from players), an image, a size from Tiny to Gargantuan or a custom one, HP, maximum and Temporary HP, AC, Speeds, elevation, facing and conditions.
 - The DM and a creature's owners change its size on the fly, for Enlarge or Reduce, a Wild Shape or a polymorph: Size in its action bar, below Conditions and Multi-select, steps it one size larger or smaller, and Size in its Stats picks any, with "Back to Medium" where its character or stat block gives its own size.

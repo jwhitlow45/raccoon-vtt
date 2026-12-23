@@ -9,7 +9,8 @@ import type { BlockLink } from "../monsters/statBlockLink.ts";
 import { footprint } from "../../lib/scene.ts";
 import type { FightRows } from "../../state/store.ts";
 import type { OpAnswer, OpRefusal } from "../../state/types.ts";
-import { blankActor, firstFreeSpot, occupiedBoxes, sizeFootprint, spreadPositions, type Point } from "./factory.ts";
+import { blankActor, firstFreeSpot, occupiedBoxes, sizeFootprint, type Point } from "./factory.ts";
+import { spotsRound } from "./spots.ts";
 
 /**
  * Companions as the forms build them (docs/design/design-v1-combat-flow.md 3.6),
@@ -289,7 +290,8 @@ export function playerPlacement(view: PlaceView, character: Pick<Character, "id"
 /**
  * Where the DM's new companion goes: on the scene the DM views, beside the
  * character's token when it stands there, else around the middle of the
- * DM's view. The DM's placement has no reach rule.
+ * DM's view, on that side of the walls. The DM's placement has no reach
+ * rule.
  */
 export function dmPlacement(view: PlaceView, character: Pick<Character, "id">, draft: Pick<TokenInput, "size" | "w" | "h">, at: { sceneId: string | null; center: Point }, selected: readonly string[] = []): Placement {
   const scene = at.sceneId !== null ? view.scenes[at.sceneId] : undefined;
@@ -297,7 +299,7 @@ export function dmPlacement(view: PlaceView, character: Pick<Character, "id">, d
   const beside = characterTokensOn(view, character.id, scene.id, selected)[0];
   const fp = sizeFootprint(draft.size, draft.w !== undefined && draft.h !== undefined ? { w: draft.w, h: draft.h } : undefined);
   const center = beside ? { x: beside.x + footprint(beside).w / 2, y: beside.y + footprint(beside).h / 2 } : at.center;
-  const [spot] = spreadPositions({ grid: sceneGrid(scene), center, footprint: fp, count: 1, bounds: scene.bounds, occupied: occupiedBoxes(Object.values(view.tokens), scene.id) });
+  const [spot] = spotsRound(view, scene, { center, footprint: fp });
   if (!spot) return { ok: false, reason: "No map to place it on yet." };
   return { ok: true, sceneId: scene.id, x: spot.x, y: spot.y, elevation: beside?.elevation ?? 0 };
 }

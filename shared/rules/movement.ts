@@ -870,6 +870,16 @@ export function stepTester(state: BuildState, token: Walker): StepTester | null 
   };
 }
 
+/**
+ * Whether a point goes straight from one place to another and touches no
+ * wall, closed door, window or pillar: what a creature put down beside a
+ * tap may not have between it and the tap (client tokens/spots.ts). The
+ * line itself on every grid, never a hex path, and ledges never count.
+ */
+export function pointClear(walls: WallSet, from: Point, to: Point): boolean {
+  return touching(walls, from.x, from.y, to.x, to.y, 0, 0, Infinity, "gate").length === 0;
+}
+
 /** Section 4.1's test as the core asks it (shared/ruleHooks.ts). */
 export function legBlocker(state: BuildState, token: Walker, to: LegEnd): Blocker | null {
   return legStop(state, token, to)?.blocker ?? null;

@@ -290,6 +290,11 @@ function inside(p: Placed, bounds: Bounds): boolean {
  * nearby, the rest stack on the tapped spot rather than fail. On a hex
  * scene the rings are of hexes and each spot stands on its anchor
  * (docs/design/design-v1-hex-grids.md 4.2), as a drop there snaps.
+ *
+ * With `side`, every spot is one it accepts, the stacking one too. With
+ * `spill`, creatures it has no room for go to free spots past the walls
+ * instead of stacking. Callers with a scene go through spots.ts, which
+ * reads its walls.
  */
 export function spreadPositions(input: {
   grid: Grid;
@@ -298,12 +303,28 @@ export function spreadPositions(input: {
   count: number;
   bounds: Bounds;
   occupied: Placed[];
+  side?: TapSide | undefined;
+  spill?: boolean | undefined;
 }): Point[] {
+  const { side, footprint: fp } = input;
+  if (side) {
+    const out = freeSpots({ ...input, accept: side.accept, near: true });
+    if (out.length < input.count && !input.spill) {
+      const stack = freeSpots({ ...input, count: 1, occupied: [], accept: side.accept, near: true })[0] ?? clampCorner({ x: side.at.x - fp.w / 2, y: side.at.y - fp.h / 2 }, fp, input.bounds);
+      while (out.length < input.count) out.push(stack);
+    }
+    if (out.length === input.count) return out;
+    const occupied = [...input.occupied, ...out.map((p) => ({ ...p, ...fp }))];
+    return [...out, ...spreadPositions({ ...input, side: undefined, count: input.count - out.length, occupied })];
+  }
   const out = freeSpots(input);
   const start = input.grid.shape === "hex" ? hexFallback(input.grid, input) : clampCorner(cornerFor(input.center, input.footprint), input.footprint, input.bounds);
   while (out.length < input.count) out.push(start);
   return out;
 }
+
+/** The side of a scene's walls a tap is on: the place a creature there looks out from, and whether one stored at `p` stands on that side. */
+export type TapSide = { at: Point; accept(p: Point): boolean };
 
 /**
  * The nearest free spot around a point that `accept` also takes, or null
@@ -314,7 +335,13 @@ export function firstFreeSpot(input: { grid: Grid; center: Point; footprint: Foo
   return freeSpots({ ...input, count: 1 })[0] ?? null;
 }
 
-type SpotSearch = { grid: Grid; center: Point; footprint: Footprint; count: number; bounds: Bounds; occupied: Placed[]; accept?(p: Point): boolean };
+/**
+ * `near` ends the search at the first ring, no nearer than the creature is
+ * wide, with no spot `accept` takes, free or not. In a walled room that is
+ * the ring past its walls, and rings on to the scene's far edge would test
+ * thousands of spots at every move of the pointer.
+ */
+type SpotSearch = { grid: Grid; center: Point; footprint: Footprint; count: number; bounds: Bounds; occupied: Placed[]; accept?(p: Point): boolean; near?: boolean };
 
 /** Up to `count` free spots, ring by ring from the tapped point, each one `accept` takes. */
 function freeSpots(input: SpotSearch): Point[] {
@@ -327,14 +354,20 @@ function freeSpots(input: SpotSearch): Point[] {
   // Forty rings is a 400 ft search, far past anywhere the DM meant to drop a creature.
   const maxRing = Math.min(40, Math.ceil(Math.max(bounds.w, bounds.h) / step) + 1);
   for (let ring = 0; ring <= maxRing && out.length < input.count; ring++) {
+    let reached = !input.near;
     for (const p of ringCells(start, ring, step)) {
       if (out.length >= input.count) break;
       const box = { x: p.x, y: p.y, w: fp.w, h: fp.h };
-      if (!inside(box, bounds) || taken.some((t) => overlaps(t, box))) continue;
+      if (!inside(box, bounds)) continue;
+      const free = !taken.some((t) => overlaps(t, box));
+      if (!free && reached) continue;
       if (input.accept && !input.accept(p)) continue;
+      reached = true;
+      if (!free) continue;
       taken.push(box);
       out.push(p);
     }
+    if (!reached && ring * step >= Math.max(fp.w, fp.h)) break;
   }
   return out;
 }
@@ -353,15 +386,21 @@ function freeHexSpots(g: HexGrid, input: SpotSearch): Point[] {
   // Forty rings is a 200 ft search, far past anywhere the DM meant to drop a creature.
   const maxRing = Math.min(40, Math.ceil(Math.max(bounds.w, bounds.h)) + 1);
   for (let ring = 0; ring <= maxRing && out.length < input.count; ring++) {
+    let reached = !input.near;
     for (const h of hexRing(g, ref, ring)) {
       if (out.length >= input.count) break;
       const at = placedOnHex(g, creature, h);
       const hexes = occupiedHexes(g, { ...creature, ...at });
-      if (!hexes.every((o) => hexInScene(g, bounds, o)) || hexes.some((o) => taken.has(hexKey(o)))) continue;
+      if (!hexes.every((o) => hexInScene(g, bounds, o))) continue;
+      const free = !hexes.some((o) => taken.has(hexKey(o)));
+      if (!free && reached) continue;
       if (input.accept && !input.accept(at)) continue;
+      reached = true;
+      if (!free) continue;
       for (const o of hexes) taken.add(hexKey(o));
       out.push(at);
     }
+    if (!reached && ring >= Math.max(input.footprint.w, input.footprint.h)) break;
   }
   return out;
 }

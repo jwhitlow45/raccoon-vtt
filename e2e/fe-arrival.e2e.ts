@@ -7,6 +7,7 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page, t
 import sharp from "sharp";
 import { uuidv7 } from "#shared/ids.ts";
 import type { RoomState, Token } from "#shared/model.ts";
+import { isCellFullyFogged } from "#shared/rules/fog.ts";
 import { DEFAULT_SNAPSHOT_BUDGET } from "../server/rooms/budgets.ts";
 import { ConsoleWatch, openPage, openSceneGroup, openSideTab, OpSocket, Shots, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
@@ -22,6 +23,8 @@ import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
  *   answer, then names who has no token and the companion left behind.
  * - fe10arrival-3: Place their tokens puts both down with one tap, and one
  *   Undo takes both back.
+ * - fe10arrival-3b: on Explore, a tap beside a wall keeps both on that side
+ *   of it, and Ana explores nothing past it.
  * - fe10arrival-4: Place here on a Party row places one.
  * - fe10arrival-5: a scene that warns asks in place, and a blackout stays.
  * - fe10arrival-6: a refused move says so in place, and as a toast once the
@@ -425,6 +428,48 @@ describe("fe-arrival: from a new scene to the party on it", { timeout: 900_000 }
     assert.deepEqual(new Set(placed.map((t) => ("ref" in t.actor ? t.actor.ref : ""))), new Set([run.thistle, run.bree]));
     await phone.getByRole("button", { name: "Undo", exact: true }).first().click();
     await waitFor("neither on the map", () => standing(phoneSocket, copy).length === 0 || null);
+  });
+
+  test("fe10arrival-3b. a tap beside a wall on Explore keeps both on that side of it, and Ana explores nothing past it", async () => {
+    const wallX = 10;
+    const cellar = uuidv7();
+    await ops.send({ t: "scene.create", scene: { id: cellar, name: "Cellar", bounds: BOUNDS, fogEnabled: true, autoWalls: "off", vision: { on: true, light: "bright" } } });
+    await ops.send({ t: "build.edge", sceneId: cellar, edges: Array.from({ length: BOUNDS.h }, (_, y) => ({ key: `${wallX},${y},w`, feature: { kind: "wall" } })) });
+    await waitFor("Cellar", () => sceneNamed("Cellar") ?? null);
+    const copy = await duplicate(phone, "Cellar");
+    await act(phone, "Move players here").click();
+    // Nobody there sees yet, so the move asks first.
+    await act(phone, "Move players anyway").click();
+    await playersOn(copy);
+    await act(phone, "Place their tokens").click();
+    await noNotice(phone, "once the placing starts");
+    // The square right of the tapped one is the first the second character tries, and the wall stands between them.
+    const tap = { x: wallX - 1, y: 7 };
+    await tapCell(phone, BOUNDS, tap);
+    const placed = await waitFor("both on the map", () => {
+      const both = standing(phoneSocket, copy);
+      return both.length === 2 ? both : null;
+    });
+    await shots.take(phone, "fe-arrival-beside-wall");
+    const cells = Array.from({ length: BOUNDS.w * BOUNDS.h }, (_, k) => ({ x: k % BOUNDS.w, y: Math.floor(k / BOUNDS.w) }));
+    const seen = () => cells.filter((cell) => !isCellFullyFogged(anaSocket.state!.fogTiles, copy, cell));
+    await waitFor("Ana to see the tapped square and the room's far corner", () => {
+      const now = seen();
+      return (now.some((c) => c.x === tap.x && c.y === tap.y) && now.some((c) => c.x === 0 && c.y === 0)) || null;
+    });
+    assert.deepEqual(seen().filter((c) => c.x >= wallX), [], "Ana explored ground past the wall");
+    assert.equal(new Set(placed.map((t) => `${t.x},${t.y}`)).size, 2, "each has a space of its own");
+    assert.ok(placed.every((t) => t.x < wallX), JSON.stringify(placed.map((t) => [t.x, t.y])));
+    // An undo takes the tokens and leaves what was explored, so the ground itself had to stay unseen.
+    await phone.getByRole("button", { name: "Undo", exact: true }).first().click();
+    await waitFor("neither on the map", () => standing(phoneSocket, copy).length === 0 || null);
+    assert.deepEqual(seen().filter((c) => c.x >= wallX), []);
+    // The next step goes on where the one before left the players and the phone.
+    const cave = sceneNamed("Cave (copy)")!;
+    await ops.send({ t: "room.setPlayerScene", sceneId: cave });
+    await playersOn(cave);
+    await showScene(phone, "Cave (copy)");
+    await closeSheet();
   });
 
   test("fe10arrival-4. Place here under a Party row closes the sheet and places that character", async () => {

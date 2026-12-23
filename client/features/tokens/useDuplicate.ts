@@ -1,10 +1,11 @@
 import { useCallback } from "react";
 import type { Token } from "#shared/model.ts";
-import { sceneGrid } from "#shared/rules/grid.ts";
+import { unhiddenPartyMember } from "#shared/rules/floors.ts";
 import { handFocusOn } from "../../lib/handFocus.ts";
 import { footprint } from "../../lib/scene.ts";
 import { useRoomActions, useRoomStore, useRoomUi } from "../../state/view.ts";
-import { duplicateToken, occupiedBoxes, spreadPositions } from "./factory.ts";
+import { duplicateToken } from "./factory.ts";
+import { spotsRound } from "./spots.ts";
 
 /** Where focus goes once the copy took the pressed button away: the first of `to` inside the closest `scope` to the button, as Revive's hand-off reads it. */
 export type DuplicateFocus = { scope: string; to: readonly string[] };
@@ -27,8 +28,7 @@ export function useDuplicate(token: Token, focus: DuplicateFocus): () => void {
     const scene = view?.scenes[token.sceneId];
     if (!view || !scene) return;
     const fp = footprint(token);
-    const occupied = occupiedBoxes(Object.values(view.tokens), token.sceneId);
-    const [at] = spreadPositions({ grid: sceneGrid(scene), center: { x: token.x + fp.w / 2, y: token.y + fp.h / 2 }, footprint: fp, count: 1, bounds: scene.bounds, occupied });
+    const [at] = spotsRound(view, scene, { center: { x: token.x + fp.w / 2, y: token.y + fp.h / 2 }, footprint: fp, spill: !unhiddenPartyMember(view, { ...token, visibility: "all" }) });
     const id = actions.newId();
     const copy = duplicateToken(token, { id, at: at ?? { x: token.x + fp.w, y: token.y }, chunks: view.buildChunks ?? {}, blocks: view.companionBlocks ?? {} });
     // The scope is read while the pressed button still stands in it.
