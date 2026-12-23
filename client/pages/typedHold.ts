@@ -17,13 +17,16 @@ type TypedRoot = {
  * Tells whether the field with focus holds something typed since it took
  * focus: many fields save as they lose it, so until then only the field has
  * it, and no form reports it. A search counts for nothing, as for a sheet's
- * swipe (lib/sheetSwipe.ts TypedValues). Returns what stops it.
+ * swipe (lib/sheetSwipe.ts TypedValues), and neither does a field emptied,
+ * since the page's notice says that clearing it lets the page reload
+ * (UpdateNotice.tsx). Returns what stops it.
  */
 export function watchTyped(root: TypedRoot, report: (typed: boolean) => void, clock: Clock = realClock): () => void {
   const values = new TypedValues();
   const again = new Timer(clock);
   const read = () => {
-    const typed = values.changed(root.activeElement as FieldNode | null);
+    const active = root.activeElement as FieldNode | null;
+    const typed = values.changed(active) && (active?.value ?? active?.textContent ?? "").trim() !== "";
     report(typed);
     if (typed) again.set(TYPED_CHECK_MS, read);
     else again.clear();

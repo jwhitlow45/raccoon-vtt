@@ -1565,7 +1565,11 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
         assert.deepEqual(alignmentLines(await measureAlignment(notice), `va-7 ${who}`), []);
         await shots.take(page, `va-7-update-waits-${who}`);
         if (who === "dm") await field.fill("");
-        else await reloadNow.click();
+        else {
+          // A reload brings the server's own build. The DM's page keeps hearing of a newer one, and may not reload for it again.
+          own.updated = false;
+          await reloadNow.click();
+        }
         await waitFor("the page to reload", () => loads === 2 || null);
         await page.getByRole("status", { name: "Connected" }).first().waitFor();
         await page.waitForTimeout(2_500);

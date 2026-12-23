@@ -177,6 +177,8 @@ describe("the field with focus holds what is typed in it", () => {
     assert.equal(p.typed(), true);
     p.type("7");
     assert.equal(p.typed(), false);
+    p.type("");
+    assert.equal(p.typed(), false, "emptied, as the notice asks, with focus still in it");
     p.type("12");
     p.focus(null);
     assert.equal(p.typed(), false, "a field that saves as it is left has saved");
