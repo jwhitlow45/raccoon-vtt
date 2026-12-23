@@ -971,6 +971,14 @@ export class RoomActor {
   #toldStoredOver = false;
   #sentHistory = new WeakMap<Connection, number>();
   #groupScopes = new Map<ClientKey, { group: string; scope: HistoryScope; declared: boolean }>();
+  /**
+   * The creatures each client's newest HP gesture has reached. An entry for
+   * several tokens reaches a creature once, however many of them play it,
+   * and a player's device cannot always tell that two do (#hitAlready).
+   * Kept past a socket's close, since the next one sends the rest of a
+   * gesture again.
+   */
+  #hits = new Map<ClientKey, { group: string; by: Map<string, Hit> }>();
   /** Each client's last Undo or Redo refused with FORGET_ASK, and the step it asked about (docs/design/design-v1-map-discovery.md 5.3). */
   #forgetAsks = new Map<ClientKey, { n: number; head: string }>();
   /**
@@ -2936,6 +2944,17 @@ export class RoomActor {
       this.#refuse(key, wm, n, decision.code, message, admitted);
       return;
     }
+    const reached = this.#hitAlready(key, cmd.group, op);
+    if (reached) {
+      wm.staged = n;
+      const batch = this.#ensureBatch();
+      this.#countAnswer(batch);
+      push(batch.acks, key, n);
+      if (reached.detail) push(batch.ackDetails, key, { n, ...reached.detail });
+      batch.watermarks.set(key, n);
+      this.#scheduleCommit();
+      return;
+    }
     // A live op only: a restore replays what was stored, and stored ops apply as stored. Only once the op is permitted, since
     // it reads the stored list the op replaces, which its sender may not see: an earlier refusal would tell them what the list
     // holds (RULES-PRIV-04).
@@ -3037,8 +3056,31 @@ export class RoomActor {
       const label = wing !== undefined && wing.group === cmd.group ? wingLabel(before, wing.sceneId) : describeOp(clientOp, before, viewer, this.#staged.state);
       recording = this.#undo.push(viewer.memberId, inverse, label, trackedOutcome ? undefined : cmd.group, poses, { client: key, n }, tallyOf(clientOp, before, this.#staged.state), teleport, walk, rides, reduced.trapped === true, { scope: viewer.role === "dm" ? actionScope : "play", declared: declaredSetup, ...(op.t === "actor.outcome" && op.page ? { saveOutcome: { id: op.page.id, plan: op.plan } } : {}), ...(viewer.role === "dm" ? { values: dmHistoryValues(inverse, before, this.#staged.state, actionScope === "play") } : {}), ...(climb ? { climb } : {}), ...(falls.length > 0 ? { falls } : {}) });
     }
-    if (conn.ackDetails) push(batch.ackDetails, key, { n, scope: actionScope, changed: reduced.changed, recorded: recording === "recorded", ...(recording === "too-large" ? { tooLarge: true as const } : {}) });
+    const detail: Hit["detail"] = conn.ackDetails ? { scope: actionScope, changed: reduced.changed, recorded: recording === "recorded", ...(recording === "too-large" ? { tooLarge: true as const } : {}) } : null;
+    if (detail) push(batch.ackDetails, key, { n, ...detail });
+    this.#keepHit(key, cmd.group, op, before, detail);
     this.#scheduleCommit();
+  }
+
+  /**
+   * A gesture's earlier damage or healing that reached this op's creature by
+   * another token of it. The op is then taken with nothing to do and
+   * answered as that one was, so the answer does not tell the sender that
+   * the two are one creature.
+   */
+  #hitAlready(key: ClientKey, group: string | undefined, op: Op): Hit | null {
+    const hit = group === undefined ? null : hitOf(op, this.#staged.state);
+    const kept = this.#hits.get(key);
+    const was = hit && kept?.group === group ? kept?.by.get(hit.creature) : undefined;
+    return hit && was && was.target !== hit.target ? was : null;
+  }
+
+  #keepHit(key: ClientKey, group: string | undefined, op: Op, before: RoomState, detail: Hit["detail"]): void {
+    const hit = group === undefined ? null : hitOf(op, before);
+    if (group === undefined || !hit) return;
+    let kept = this.#hits.get(key);
+    if (kept?.group !== group) this.#hits.set(key, (kept = { group, by: new Map() }));
+    if (!kept.by.has(hit.creature)) kept.by.set(hit.creature, { target: hit.target, detail });
   }
 
   /** Every key a recorded id may have been made under: each current member's and the room's server key. */
@@ -5299,6 +5341,18 @@ function creatureFloors(state: RoomState, touched: readonly EntityKey[]): string
     if (token) floors.add(token.sceneId);
   }
   return [...floors];
+}
+
+/** How one op of an HP gesture named its creature, and the details it was answered with, if its page asks for them. */
+type Hit = { target: string; detail: Omit<OpAcknowledgment, "n"> | null };
+
+/** Whom damage or healing reaches, and the target that names it: the character a token plays, else the token itself. Null for any other op. */
+function hitOf(op: Op, state: RoomState): { creature: string; target: string } | null {
+  if (op.t !== "actor.hp" || (op.change.kind !== "damage" && op.change.kind !== "heal")) return null;
+  if ("characterId" in op.target) return { creature: keys.character(op.target.characterId), target: keys.character(op.target.characterId) };
+  const target = keys.token(op.target.tokenId);
+  const token = ownEntry(state.tokens, op.target.tokenId);
+  return { creature: token && "ref" in token.actor ? keys.character(token.actor.ref) : target, target };
 }
 
 function push<T>(map: Map<ClientKey, T[]>, key: ClientKey, value: T): void {
