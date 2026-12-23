@@ -7,7 +7,7 @@ import { memberColorName } from "../../components/Swatches.tsx";
 import { MEMBER_COLORS, theme } from "../../lib/theme.ts";
 import { useRoomScope } from "../../state/scope.ts";
 import { useRoomUi, useRoomView } from "../../state/view.ts";
-import { OptButton, OptionsStrip, PopoverSwatches, ValueChip } from "../measure/controls.tsx";
+import { OptButton, OptionsStrip, PopoverSwatches, ValueChip, type StripLine } from "../measure/controls.tsx";
 import type { ToolContext, ToolDef, ToolPointer } from "../tools.ts";
 import { boardPickOf, pressAt, viewGround } from "../../canvas/boardPick.ts";
 import { viewToScreen, type Point } from "../../lib/camera.ts";
@@ -136,6 +136,11 @@ function withoutRev(pin: Pin) {
   return rest;
 }
 
+/** The line while a journal page waits for its spot: a hint, since it is an instruction to read whole, however long the page's title. */
+export function placingHint(title: string): StripLine {
+  return { tone: "hint", content: pointerWords("Tap the map to place the pin for {title}.", { title }), worded: true };
+}
+
 /**
  * The pin tool's options (docs/design/design-v1-tool-options.md 9.8): a new pin's
  * color, DM only and Place in the middle, nothing while a pin's pane is
@@ -158,7 +163,7 @@ function PinOptions() {
       <OptionsStrip
         tool="Pin"
         task
-        line={placeLine(marked, placedWhat(placing), { tone: "reading", content: pointerWords("Tap the map to place the pin for {title}.", { title: placing.title }), worded: true })}
+        line={placeLine(marked, placedWhat(placing), placingHint(placing.title))}
         slots={[
           placeHere(2),
           {

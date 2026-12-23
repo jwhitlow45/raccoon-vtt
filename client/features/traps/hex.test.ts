@@ -13,8 +13,11 @@ import { planTrapMove, type TrapRoom } from "#shared/rules/traps.ts";
 import { DM, P1, env, int, rng, room, scene, token } from "#shared/testutil.ts";
 import { crossedTraps, newTrapInput, rectBetween, START_BLANK, tapRect, tokensOn, trapAt, wireBetween, wireEnd, zoneBox, hitsSummary } from "./rules.ts";
 import { zoneKinds } from "./store.ts";
+import type { StripLine } from "../measure/controls.tsx";
 
-const { pickLine, trapTool, zoneHint } = await import("./TrapTool.tsx");
+const { pickHint, pickLine, trapTool, zoneHint } = await import("./TrapTool.tsx");
+const { OptionsStrip } = await import("../measure/controls.tsx");
+const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
 const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { RoomProvider } = await import("../../state/view.ts");
@@ -315,6 +318,17 @@ describe("the tool's words and gestures on hexes", () => {
     assert.equal(zoneKinds(ROWS)[0]!.label, "Hexes");
     assert.equal(zoneKinds({ shape: "squares" })[0]!.label, "Squares");
     assert.equal(hitsSummary(ROWS, { ...newTrapInput({ grid: ROWS, id: "t", sceneId: "s1", start: START_BLANK, band: "1-4", zone: { cells: [{ x: 1, y: 1, w: 1, h: 1 }] }, chunks: {} }).rig, hits: { cells: [{ x: 1, y: 1, w: 2, h: 1 }] } }), "Everyone in 2 drawn hexes");
+  });
+
+  test("what the pane asks for on the map is an instruction, so its line wraps whole where a live measure keeps one line", () => {
+    const words = (line: StripLine) => /data-options-words=""[^>]*style="([^"]*)"/.exec(renderToStaticMarkup(createElement(RoomScopeProvider, { scope: new RoomScope(), children: createElement(OptionsStrip, { tool: "Trap", line, slots: [] }) })))?.[1] ?? "";
+    for (const what of ["squares", "hits", "action"] as const) {
+      const line = pickHint({ shape: "squares" }, what, "Falling cage");
+      assert.match(String(line.content), /Falling cage/);
+      assert.match(words(line), /overflow-wrap:anywhere/, what);
+      assert.doesNotMatch(words(line), /nowrap/, what);
+    }
+    assert.match(words({ tone: "reading", content: "35 ft" }), /nowrap/);
   });
 
   test("a hex scene's gestures reach the tool's state, as a square scene's do", () => {

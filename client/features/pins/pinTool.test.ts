@@ -14,7 +14,20 @@ import type { ToolContext, ToolPointer } from "../tools.ts";
 import { PIN_HEIGHT_PX, pinScreenBox, pinTip } from "./rules.ts";
 import { pinSlot } from "./store.ts";
 
-const { pinTool } = await import("./PinTool.tsx");
+const { pinTool, placingHint } = await import("./PinTool.tsx");
+const { OptionsStrip } = await import("../measure/controls.tsx");
+const { RoomScopeProvider } = await import("../../state/scope.ts");
+const { createElement } = await import("react");
+const { renderToStaticMarkup } = await import("react-dom/server");
+
+test("where to place a journal page's pin is an instruction, so its line wraps whole however long the title", () => {
+  const line = placingHint("The Ash Abbot's crypt");
+  assert.match(String(line.content), /the map to place the pin for The Ash Abbot's crypt\.$/);
+  const markup = renderToStaticMarkup(createElement(RoomScopeProvider, { scope: new RoomScope(), children: createElement(OptionsStrip, { tool: "Pin", line, slots: [] }) }));
+  const words = /data-options-words=""[^>]*style="([^"]*)"/.exec(markup)?.[1] ?? "";
+  assert.match(words, /overflow-wrap:anywhere/);
+  assert.doesNotMatch(words, /nowrap/);
+});
 
 const CAM: Camera = { x: 400, y: 120, scale: 40 };
 

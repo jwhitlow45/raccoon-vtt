@@ -11,7 +11,7 @@ import { lightAt, LIGHT_REACH_PX } from "../builder/lightTap.ts";
 import { sceneStamps, stampAt } from "../builder/stamps/rules.ts";
 import { doorUnder, sameDoor } from "../doors/doors.ts";
 import { DOOR_SLOP_PX } from "../doors/tap.ts";
-import { ChoiceRows, OptButton, OptionsStrip, OptSegmented, PickCloses, ValueChip } from "../measure/controls.tsx";
+import { ChoiceRows, OptButton, OptionsStrip, OptSegmented, PickCloses, ValueChip, type StripLine } from "../measure/controls.tsx";
 import type { ToolContext, ToolDef, ToolPointer } from "../tools.ts";
 import { trapCycle } from "../toolChoices.ts";
 import { TOOL_ORDER } from "../toolbarOrder.ts";
@@ -225,6 +225,11 @@ export function pickLine(g: Grid, what: TrapPicking["what"], name: string): stri
   }
 }
 
+/** The line while the pane picks for `trap`: a hint, since it is an instruction to read whole, however long the trap's name. */
+export function pickHint(g: Grid, what: TrapPicking["what"], trap: string): StripLine {
+  return { tone: "hint", content: pointerWords(pickLine(g, what, "{trap}"), { trap }), worded: true };
+}
+
 /**
  * The Trap tool's options (4.1): what a new trap starts from and the
  * party's level, and the kind of zone to draw. While the pane asks for
@@ -247,7 +252,7 @@ function TrapOptions() {
       <OptionsStrip
         tool="Trap"
         task
-        line={{ tone: "reading", content: pointerWords(pickLine(g, picking.what, "{trap}"), { trap: pickName ?? "the trap" }), worded: true }}
+        line={pickHint(g, picking.what, pickName ?? "the trap")}
         slots={[
           {
             id: "done",
