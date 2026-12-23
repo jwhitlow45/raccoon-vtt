@@ -458,7 +458,7 @@ describe("raccoon-vtt shortcut sheet on a desktop and an Android phone", { timeo
 
     await dm.keyboard.press("v");
     assert.equal(await tipOf(fog), "Fog (F)", "the tooltip names the default key");
-    assert.equal(await fog.getAttribute("title"), null, "an icon alone has the shared tooltip, never a native title");
+    assert.equal(await fog.getAttribute("title"), null, "a computer's tool has the shared tooltip, never a native title");
     let sheet = await openSheet();
     const change = sheet.getByRole("button", { name: "Change the key for Fog", exact: true });
     // Escape while the row waits cancels the wait and leaves the sheet open.
@@ -479,9 +479,10 @@ describe("raccoon-vtt shortcut sheet on a desktop and an Android phone", { timeo
     await closeSheet(sheet);
 
     assert.equal(await tipOf(fog), "Fog (K)", "the tooltip names the new key at once");
-    // It shows on hover, as every icon alone's name does, and closes the name keyboard focus showed on Ruler: one at a time (LP8-UI-8).
+    // It shows on hover, as every icon alone's name does, and closes the name keyboard focus showed on Ruler: one at a time (LP8-UI-8). Only focus a key moves shows a name, so Tab takes it there from Select.
     await dm.keyboard.press("v");
-    await ruler.focus();
+    await tools.getByRole("button", { name: "Select", exact: true }).focus();
+    await dm.keyboard.press("Tab");
     await dm.locator('[role="tooltip"]:popover-open', { hasText: /^Ruler/ }).waitFor();
     await fog.hover();
     await dm.locator('[role="tooltip"]:popover-open', { hasText: "Fog (K)" }).waitFor();

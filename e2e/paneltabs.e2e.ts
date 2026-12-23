@@ -62,10 +62,10 @@ const run = {
 const DM_PANELS = ["Token", "Initiative", "Dice", "Log", "Journal", "Areas", "DM", "Scenes", "Sound", "Time", "Monsters", "Encounters", "Characters", "Outliner", "Library", "Menu"];
 const PLAYER_PANELS = ["Token", "Initiative", "Dice", "Log", "Characters", "Journal", "Areas", "Outliner", "Library", "Menu"];
 // "Two panels" heads each menu, a checkbox this shape does not list, then the line under it (docs/design/design-v1-split-panel.md 6).
-// The Log is in the row since the tabs draw their icons alone (docs/design/design-v1-icons-2.md 6).
+// The Log is in the row, since a tab that draws its icon over its name is narrower than one that draws them side by side.
 const DM_MENU = ["---", "#In play", "Journal", "Areas", "#Run the table", "DM", "Scenes", "Sound", "Time", "#Prepare", "Monsters", "Encounters", "Characters", "Outliner", "Library", "---", "Menu"];
 const PLAYER_MENU = ["---", "Characters", "Journal", "Areas", "Outliner", "Library", "Menu"];
-/** The row's tabs in today's side panel, its icons alone (docs/design/design-v1-icons-2.md 6). */
+/** The row's tabs in the side panel's default width, each icon over its name. */
 const ROW = ["Token", "Initiative", "Dice", "Log"];
 
 type Box = { x: number; y: number; width: number; height: number };
@@ -140,8 +140,7 @@ function isFocused(target: Locator): Promise<boolean> {
 
 /**
  * The titles of the tabs in the row, More left out: each tab's first
- * words after its icon, before its corner badge. A tab that draws its
- * icon alone keeps its title in a hidden span (docs/design/design-v1-icons-2.md 3.1).
+ * words after its icon, before its corner badge.
  */
 function rowTitles(page: Page): Promise<string[]> {
   return tablist(page)
@@ -192,17 +191,35 @@ function pickAndReadHeader(tab: Locator): Promise<string | null> {
   );
 }
 
-/** Whether More's title is drawn: its words, or its icon alone with the title kept hidden for a screen reader. */
-function moreTitleDrawn(page: Page): Promise<boolean> {
-  return more(page)
-    .locator("span:not([aria-hidden])")
-    .first()
-    // A title kept for a screen reader alone is a 1 px box, which the interface size draws up to 1.3 px.
-    .evaluate((el) => (el as unknown as DomEl).getBoundingClientRect().width > 2);
+/** How a tab, or More, draws its name in the page: beside its icon or under it, in the screen's px, and whether it ends in an ellipsis. */
+type Drawn = { under: boolean; cut: boolean; width: number };
+
+/** Every name the row draws, More's among them, in order (pages/SideTabs.tsx). */
+function namesDrawn(page: Page): Promise<(Drawn & { title: string })[]> {
+  return tablist(page)
+    .locator('[role="tab"]')
+    .evaluateAll((els) =>
+      els.map((el) => {
+        const tab = el as unknown as DomEl;
+        // The words' own element: the innermost one that holds them, or the tab where its name is its own text. A badge's words come after.
+        let words: DomEl = tab;
+        for (;;) {
+          const next = Array.from(words.children).find((c) => c.tagName === "SPAN" && c.getAttribute("aria-hidden") !== "true" && (c.textContent ?? "").trim() !== "");
+          const own = Array.from(words.childNodes).some((n) => n.nodeType === 3 && (n.textContent ?? "").trim() !== "");
+          if (next === undefined || own) break;
+          words = next;
+        }
+        const icon = tab.querySelector("svg")!.getBoundingClientRect();
+        const at = words.getBoundingClientRect();
+        return { title: (words.textContent ?? "").trim(), under: words !== tab && at.top >= icon.bottom - 0.5, cut: words.scrollWidth > words.clientWidth + 1, width: at.width };
+      }),
+    );
 }
 
-/** The tooltip on show with these words, in the browser's top layer (docs/design/design-v1-icons.md 3.2). */
-const tipOn = (page: Page, words: string) => page.locator('[role="tooltip"]:popover-open', { hasText: new RegExp(`^${words}$`) });
+async function moreDraws(page: Page): Promise<"beside" | "stacked" | "cut"> {
+  const last = (await namesDrawn(page)).at(-1)!;
+  return last.cut ? "cut" : last.under ? "stacked" : "beside";
+}
 
 /** More's menu as it reads: "#" and a group's label, "---" for the line, an item's title. */
 function menuShape(page: Page): Promise<string[]> {
@@ -385,7 +402,7 @@ describe("raccoon-vtt: the side panel's tabs in one row with a grouped More menu
     }
   });
 
-  test("2. a panel opened from More names More and moves nothing, and the Log's badge on its icon tab names it and moves no tab", async () => {
+  test("2. a panel opened from More names More and moves nothing, and the Log's badge on its tab names it and moves no tab", async () => {
     await openSideTab(dm, "Initiative");
     const before = await rowBoxes(dm);
     for (const title of DM_PANELS.slice(ROW.length)) {
@@ -405,7 +422,7 @@ describe("raccoon-vtt: the side panel's tabs in one row with a grouped More menu
     await tablist(dm).getByRole("tab", { name: "Initiative", exact: true }).click();
     assert.ok(await tablist(dm).getByRole("tab", { name: "More panels" }).isVisible(), "More is More panels again");
 
-    // The Log is in the row since the tabs draw their icons alone, so its badge sits on its tab's corner and its count stays in the tab's name (docs/design/design-v1-icons-2.md 3.1).
+    // The Log is in the row, so its badge sits on its tab's corner and its count stays in the tab's name (docs/design/design-v1-icons-2.md 3.1).
     const rowBefore = await rowBoxes(dm);
     const patCookie = (await patContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
     const patOps = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie: patCookie });
@@ -579,7 +596,7 @@ describe("raccoon-vtt: the side panel's tabs in one row with a grouped More menu
     await pat.keyboard.press("Escape");
   });
 
-  test("6. hidden and shown: focus on More, the menu closed, and a short window draws a held name More would cut as its icon alone, named on hover, not above the panel", async () => {
+  test("6. hidden and shown: focus on More, the menu closed, and in a short window More draws the longest name it holds whole, and not above the panel", async () => {
     await openSideTab(dm, "Monsters");
     await hidePanels(dm).click();
     await sidePanel(dm).waitFor({ state: "hidden" });
@@ -602,15 +619,14 @@ describe("raccoon-vtt: the side panel's tabs in one row with a grouped More menu
     await panelsButton(dm).click();
     await sidePanel(dm).waitFor();
     assert.ok(await isFocused(tablist(dm).getByRole("tab", { name: "Initiative", exact: true })), "Panels gives focus to the Initiative tab");
-    assert.deepEqual(await rowTitles(dm), ["Token", "Initiative", "Dice"]);
+    // A phone's cutout leaves the row 236 px: Dice is More's first item there.
+    assert.deepEqual(await rowTitles(dm), ["Token", "Initiative"]);
     await openSideTab(dm, "Encounters");
-    // More would cut the name, so it draws the panel's icon alone, and a computer names it on hover and focus, not above the panel (docs/design/design-v1-icons-2.md 3.1, D-261024-36).
-    assert.equal(await moreTitleDrawn(dm), false, "More draws Encounters' icon alone");
+    // More's name is whole, and a computer names no panel above itself (D-261024-36).
+    assert.equal(await moreDraws(dm), "beside", "two tabs leave More room for Encounters beside its icon");
     assert.ok(await tablist(dm).getByRole("tab", { name: "Encounters", exact: true, selected: true }).isVisible(), "More's name is the whole title");
     assert.equal(await headerOver(dm, more(dm)), null, "a computer draws no header over the panel");
-    await more(dm).hover();
-    await tipOn(dm, "Encounters").waitFor();
-    await shots.take(dm, "paneltabs-dm-932x430-encounters-icon");
+    await shots.take(dm, "paneltabs-dm-932x430-encounters");
     await openSideTab(dm, "Initiative");
 
     await view(dm, dmCdp, { width: 1280, height: 800 });
@@ -705,7 +721,7 @@ describe("raccoon-vtt: the side panel's tabs in one row with a grouped More menu
     assert.deepEqual(misses, []);
   });
 
-  test("8. a font as wide as DejaVu Sans keeps Token, Initiative, Dice and Log, draws Encounters on More as its icon alone and names it on hover", async () => {
+  test("8. a font as wide as DejaVu Sans keeps Token, Initiative and Dice at the default width and the Log once the side panel is wider, and More draws every name with no bare icon", async () => {
     // Verdana, which macOS has, draws these titles within a few px of DejaVu Sans (3.2). The room's CSP refuses a page's own style element, so this DM's second window lets the test add one.
     const wide = await browser.newContext({ viewport: { width: 1280, height: 800 }, bypassCSP: true, storageState: await dmContext.storageState() });
     try {
@@ -718,23 +734,26 @@ describe("raccoon-vtt: the side panel's tabs in one row with a grouped More menu
       await page.addStyleTag({ content: 'aside, aside * { font-family: Verdana, "DejaVu Sans", sans-serif !important; }' });
       await page.waitForTimeout(300);
       await openSideTab(page, "Initiative");
-      assert.deepEqual(await rowTitles(page), ROW);
+      assert.deepEqual(await rowTitles(page), ROW.slice(0, 3));
       const before = await rowBoxes(page);
       await openSideTab(page, "Encounters");
-      assert.equal(await moreTitleDrawn(page), false, "More draws Encounters' icon alone");
+      assert.equal(await moreDraws(page), "stacked", "More draws Encounters under its icon");
       assert.ok(await tablist(page).getByRole("tab", { name: "Encounters", exact: true, selected: true }).isVisible(), "More's name is the whole title");
       await page.getByRole("tabpanel", { name: "Encounters", exact: true }).waitFor();
       assert.equal(await headerOver(page, more(page)), null, "a computer draws no header over the panel");
-      await more(page).hover();
-      await tipOn(page, "Encounters").waitFor();
       await shots.take(page, "paneltabs-dm-wide-font-encounters");
       assert.ok((await rowBoxes(page)).every((b, i) => sameBox(b, before[i]!)), "Encounters moved a tab");
       await openSideTab(page, "Journal");
-      assert.equal(await moreTitleDrawn(page), true, "More draws the Journal's whole name");
+      assert.equal(await moreDraws(page), "beside", "More draws the Journal's whole name beside its icon");
       // The hidden h2 every pane carries for heading order is no header: it has no box to see.
       assert.equal(await sidePanel(page).locator("h2:not([data-pane-title])").filter({ hasText: /^Journal$/ }).count(), 0, "a whole name gets no header");
       assert.ok((await rowBoxes(page)).every((b, i) => sameBox(b, before[i]!)), "Journal moved a tab");
       await openSideTab(page, "Initiative");
+      await page.evaluate(() => (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void } }).localStorage.setItem("rvtt.sidePanelWidth", "424"));
+      await page.reload();
+      await tablist(page).getByRole("tab").first().waitFor();
+      await page.addStyleTag({ content: 'aside, aside * { font-family: Verdana, "DejaVu Sans", sans-serif !important; }' });
+      await waitFor("the Log in a wider row, which Reset width shares", async () => ((await rowTitles(page)).join() === ROW.join() ? true : null));
       assert.deepEqual(watch.errors, [], "the page logged errors");
     } finally {
       await wide.close();
@@ -813,15 +832,17 @@ describe("raccoon-vtt: the side panel's tabs in one row with a grouped More menu
     }
   });
 
-  test("ic2-1. on a computer each tab draws its icon alone, named by its words and on hover and keyboard focus with no native title, More draws a held name it would cut as its icon alone with its tooltip and still opens its menu, and no header ever stands over the panel, at 85%, 100%, 115% and 130%", async () => {
+  test("fd-10a. on a computer each tab draws its name whole under its icon and needs no tooltip, More draws a held name beside its icon or under it and still opens its menu, and no header ever stands over the panel, at 85%, 100%, 115% and 130%", async () => {
     await view(dm, dmCdp, { width: 1280, height: 800 });
-    let iconAlone = 0;
     for (const scale of [0.85, 1, 1.15, 1.3]) {
       const at = `1280 x 800 at ${scale * 100}%`;
       await reloadAt(dm, scale);
       await openSideTab(dm, "Initiative");
       assert.deepEqual(await rowTitles(dm), ROW, `${at}: four tabs`);
-      // A tab list owns only tabs: the icon tabs' tooltips stand after it (review ICONS2B-OPUS-05).
+      const drawn = (await namesDrawn(dm)).slice(0, -1);
+      assert.deepEqual(drawn.map((d) => d.title), ROW, `${at}: the names drawn`);
+      for (const d of drawn) assert.ok(d.under && !d.cut && d.width > 10, `${at}: ${d.title} is not whole under its icon: ${JSON.stringify(d)}`);
+      // A tab list owns only tabs (review ICONS2B-OPUS-05).
       assert.equal(await tablist(dm).locator(':scope > :not([role="tab"])').count(), 0, `${at}: the tab list holds more than its tabs`);
       for (const title of ROW) {
         const tab = tablist(dm).getByRole("tab", { name: sideTabName(title) });
@@ -829,48 +850,80 @@ describe("raccoon-vtt: the side panel's tabs in one row with a grouped More menu
         assert.equal(await tab.getAttribute("aria-label"), null, `${at}: ${title} is named by its words, so its badge's words stay in its name`);
       }
       const initiative = tablist(dm).getByRole("tab", { name: "Initiative", exact: true });
-      assert.equal(await headerOver(dm, initiative), null, `${at}: no header over an icon tab's panel`);
+      assert.equal(await headerOver(dm, initiative), null, `${at}: no header over a tab's panel`);
       const top = (await box(dm.getByRole("tabpanel", { name: "Initiative", exact: true }))).y;
       await openSideTab(dm, "Encounters");
-      if (!(await moreTitleDrawn(dm))) iconAlone++;
-      assert.equal(await tablist(dm).locator(':scope > :not([role="tab"])').count(), 0, `${at}: the tab list holds more than its tabs beside More's icon alone`);
+      assert.equal(await moreDraws(dm), "stacked", `${at}: More draws Encounters under its icon`);
+      assert.equal(await tablist(dm).locator(':scope > :not([role="tab"])').count(), 0, `${at}: the tab list holds more than its tabs beside More`);
       assert.equal(await headerOver(dm, more(dm)), null, `${at}: no header over a panel More holds`);
       assert.ok(Math.abs((await box(dm.getByRole("tabpanel", { name: "Encounters", exact: true }))).y - top) <= 0.5, `${at}: the panel keeps its top, so its height`);
-      await openSideTab(dm, "Journal");
-      assert.equal(await moreTitleDrawn(dm), true, `${at}: More draws the Journal's whole name beside its icon`);
       if (scale === 1) {
+        await shots.take(dm, "paneltabs-fd-10-1280x800-encounters");
+        // By the keys: Shift+Tab from Hide panels to More, its menu, then Left to the Log. A name on show needs no tooltip, by the pointer or the keys.
         await initiative.hover();
-        await tipOn(dm, "Initiative").waitFor();
-        assert.equal(await tablist(dm).locator('[role="tooltip"]').count(), 0, "the shown tooltip stands in the tab list");
-        await shots.take(dm, "paneltabs-ic2-1280x800-hover-initiative");
-        await dm.mouse.move(640, 700);
-        await tipOn(dm, "Initiative").waitFor({ state: "detached" }).catch(() => {});
-        // By the keys: Shift+Tab from Hide panels to More, which holds Encounters drawn as its icon, its menu, then Left to the Log's icon.
-        await openSideTab(dm, "Encounters");
-        assert.equal(await moreTitleDrawn(dm), false, "at 100% More draws Encounters' icon alone");
-        await more(dm).hover();
-        await tipOn(dm, "Encounters").waitFor();
+        await dm.waitForTimeout(900);
+        assert.equal(await dm.locator('[role="tooltip"]:popover-open').count(), 0, "a tooltip repeated a tab's name");
         await dm.mouse.move(640, 700);
         await hidePanels(dm).focus();
         await dm.keyboard.press("Shift+Tab");
         assert.ok(await isFocused(more(dm)), "Shift+Tab reaches More");
-        await tipOn(dm, "Encounters").waitFor();
-        await shots.take(dm, "paneltabs-ic2-1280x800-focus-more");
+        await dm.waitForTimeout(300);
+        assert.equal(await dm.locator('[role="tooltip"]:popover-open').count(), 0, "a tooltip repeated More's whole name");
         await dm.keyboard.press("Enter");
         await menu(dm).waitFor();
         await dm.keyboard.press("Escape");
         await menu(dm).waitFor({ state: "detached" });
         await dm.keyboard.press("ArrowLeft");
-        await tipOn(dm, "Log").waitFor();
-        await more(dm).click();
-        await menu(dm).waitFor();
-        await dm.keyboard.press("Escape");
-        await menu(dm).waitFor({ state: "detached" });
+        assert.ok(await isFocused(tablist(dm).getByRole("tab", { name: sideTabName("Log") })), "Left goes to the Log");
       }
+      await openSideTab(dm, "Areas");
+      assert.equal(await moreDraws(dm), "beside", `${at}: More draws the whole name Areas beside its icon`);
       await openSideTab(dm, "Initiative");
     }
-    assert.ok(iconAlone > 0, "More drew Encounters as its icon at no size");
     await reloadAt(dm, 1);
+  });
+
+  test("fd-10b. at every width the side panel can be dragged to, the row and More hold the DM's panels in order inside the list, every name whole, a player's Characters stands after the Log as close as any tab, and More stands at the widest too, with Two panels", async () => {
+    const store = (width: string | null) => {
+      const kept = (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void; removeItem(k: string): void } }).localStorage;
+      if (width === null) kept.removeItem("rvtt.sidePanelWidth");
+      else kept.setItem("rvtt.sidePanelWidth", width);
+    };
+    const misses: string[] = [];
+    for (const [page, cdp, panels] of [
+      [dm, dmCdp, DM_PANELS],
+      [pat, patCdp, PLAYER_PANELS],
+    ] as const) {
+      await view(page, cdp, { width: 1600, height: 900 });
+      let most = 0;
+      for (const width of [360, 400, 440, 480, 520, 560, 600, 640]) {
+        await page.evaluate(store, String(width));
+        await reloadAt(page, 1);
+        const who = page === dm ? "DM" : "Pat";
+        const row = await rowTitles(page);
+        most = Math.max(most, row.length);
+        if (row.join() !== panels.slice(0, row.length).join()) misses.push(`${who} at ${width}: ${row.join(", ")}`);
+        for (const d of await namesDrawn(page)) if (d.cut) misses.push(`${who} at ${width}: ${d.title} is cut`);
+        const list = await box(tablist(page));
+        const last = await box(more(page));
+        if (last.x + last.width > list.x + list.width + 0.5) misses.push(`${who} at ${width}: More leaves the list`);
+        if (page === pat && row.includes("Characters")) {
+          const boxes = await rowBoxes(page);
+          const gap = (i: number) => Math.round((boxes[i + 1]!.x - boxes[i]!.x - boxes[i]!.width) * 10) / 10;
+          const at = row.indexOf("Characters");
+          for (const i of [at - 1, at]) if (i + 1 < row.length && gap(i) !== gap(0)) misses.push(`${who} at ${width}: a gap of ${gap(i)} px beside Characters, not ${gap(0)}`);
+        }
+      }
+      assert.ok(most > ROW.length, "no width added a tab, so the run proved little");
+      await more(page).click();
+      await menu(page).getByRole("menuitemcheckbox", { name: "Two panels" }).waitFor();
+      await page.keyboard.press("Escape");
+      if (page === dm) await shots.take(page, "paneltabs-fd-10-dragged-wide");
+      await page.evaluate(store, null);
+      await view(page, cdp, { width: 1280, height: 800 });
+      await reloadAt(page, 1);
+    }
+    assert.deepEqual(misses, []);
   });
 
   /** The DM's room in a touch context of its own, as a tablet or a phone opens it. */
@@ -885,53 +938,34 @@ describe("raccoon-vtt: the side panel's tabs in one row with a grouped More menu
     return { context, page, watch };
   }
 
-  test("ic2-2. on a touch tablet an icon tab's panel is named above it from the first frame, 45 px at 100%, More's whole name needs no header, and More's icon alone gets one, at 85%, 100%, 115% and 130%", async () => {
-    const { context, page, watch } = await touchDm({ width: 1180, height: 820 });
-    let iconAlone = 0;
-    try {
-      for (const scale of [0.85, 1, 1.15, 1.3]) {
-        const at = `1180 x 820 at ${scale * 100}%`;
-        await reloadAt(page, scale);
-        if (await sidePanel(page).isHidden()) await panelsButton(page).tap();
-        await openSideTab(page, "Token");
-        assert.deepEqual(await rowTitles(page), ROW, `${at}: four tabs on touch too`);
-        const initiative = tablist(page).getByRole("tab", { name: "Initiative", exact: true });
-        assert.equal(await pickAndReadHeader(initiative), "Initiative", `${at}: the header names Initiative in the frame after the pick`);
-        const header = await headerOver(page, initiative);
-        assert.ok(header && Math.abs(header.height - 45 * scale) <= 1, `${at}: the header is ${header?.height} px, not ${45 * scale}`);
-        await openSideTab(page, "Journal");
-        assert.equal(await headerOver(page, more(page)), null, `${at}: More shows the Journal's whole name, so no header`);
-        // More draws its name whole where it fits, else the icon alone, and the header names it then alone.
-        await openSideTab(page, "Encounters");
-        const whole = await moreTitleDrawn(page);
-        if (!whole) iconAlone++;
-        assert.equal((await headerOver(page, more(page)))?.words ?? null, whole ? null : "Encounters", `${at}: the header over Encounters, its name ${whole ? "whole" : "an icon"} on More`);
-        if (scale === 1) await shots.take(page, "paneltabs-ic2-1180x820-encounters-header");
-        await openSideTab(page, "Initiative");
+  test("fd-10c. on a touch tablet, and on a phone held sideways at 844 x 390 at 85%, no header repeats a name the row draws, from the first frame", async () => {
+    for (const [size, scales] of [
+      [{ width: 1180, height: 820 }, [0.85, 1, 1.15, 1.3]],
+      [{ width: 844, height: 390 }, [0.85]],
+    ] as const) {
+      const { context, page, watch } = await touchDm(size);
+      try {
+        for (const scale of scales) {
+          const at = `${size.width} x ${size.height} at ${scale * 100}%`;
+          await reloadAt(page, scale, "clear");
+          if (await sidePanel(page).isHidden()) await panelsButton(page).tap();
+          await sidePanel(page).waitFor();
+          await openSideTab(page, "Token");
+          const row = await rowTitles(page);
+          assert.deepEqual(row, ROW.slice(0, row.length), `${at}: the row`);
+          for (const d of await namesDrawn(page)) assert.ok(!d.cut && d.width > 10, `${at}: ${d.title} is not whole: ${JSON.stringify(d)}`);
+          assert.equal(await pickAndReadHeader(tablist(page).getByRole("tab", { name: "Initiative", exact: true })), null, `${at}: a header named Initiative again`);
+          for (const title of ["Journal", "Encounters"]) {
+            await openSideTab(page, title);
+            assert.notEqual(await moreDraws(page), "cut", `${at}: More cuts ${title}`);
+            assert.equal(await headerOver(page, more(page)), null, `${at}: a header named ${title} again`);
+          }
+          if (scale === 1 || size.width === 844) await shots.take(page, `paneltabs-fd-10-${size.width}x${size.height}-touch-encounters`);
+        }
+        assert.deepEqual(watch.errors, [], "the touch page logged errors");
+      } finally {
+        await context.close();
       }
-      assert.ok(iconAlone > 0, "More drew Encounters as its icon at no size");
-      assert.deepEqual(watch.errors, [], "the tablet's page logged errors");
-    } finally {
-      await context.close();
-    }
-  });
-
-  test("ic2-3. a phone held sideways at 844 x 390 at 85% docks the side panel, shown by Panels, and names an icon tab's panel above it, 38 px (ICONS2-R2-02)", async () => {
-    const { context, page, watch } = await touchDm({ width: 844, height: 390 });
-    try {
-      await reloadAt(page, 0.85, "clear");
-      assert.equal(await sidePanel(page).isHidden(), true, "a short layout with no stored choice starts hidden");
-      await panelsButton(page).tap();
-      await sidePanel(page).waitFor();
-      const initiative = tablist(page).getByRole("tab", { name: "Initiative", exact: true });
-      await openSideTab(page, "Token");
-      assert.equal(await pickAndReadHeader(initiative), "Initiative", "the header names Initiative in the frame after the pick");
-      const header = await headerOver(page, initiative);
-      assert.ok(header && Math.abs(header.height - 45 * 0.85) <= 1, `the header is ${header?.height} px, not 38`);
-      await shots.take(page, "paneltabs-ic2-844x390-85-header");
-      assert.deepEqual(watch.errors, [], "the phone's page logged errors");
-    } finally {
-      await context.close();
     }
   });
 

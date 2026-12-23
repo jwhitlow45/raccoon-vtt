@@ -1392,6 +1392,240 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
     }
   });
 
+  /** The tooltips on show, their words. */
+  const tips = (page: Page) => page.locator('[role="tooltip"]:popover-open').evaluateAll((els) => els.map((el) => ((el as unknown as DomEl).textContent ?? "").trim()));
+
+  /** Each tool as the toolbar draws it: the word under its icon, or "" for the icon alone, whether that word is cut, and the button's box. */
+  function toolsDrawn(page: Page): Promise<{ word: string; cut: boolean; x: number; width: number; right: number }[]> {
+    return toolbar(page)
+      .locator("[data-tool]")
+      .evaluateAll((els) =>
+        els.map((el) => {
+          const e = el as unknown as DomEl;
+          const words = Array.from(e.querySelectorAll("span")).filter((w) => w.getAttribute("aria-hidden") !== "true" && w.querySelector("svg, span") === null && (w.textContent ?? "").trim() !== "");
+          const r = e.getBoundingClientRect() as unknown as { left: number; width: number };
+          return { word: (words[0]?.textContent ?? "").trim(), cut: words.some((w) => w.scrollWidth > w.clientWidth + 1), x: r.left, width: r.width, right: r.left + r.width };
+        }),
+      );
+  }
+
+  test("fd-11a. a computer's toolbar draws every tool's name where all of them fit and its icons alone where they do not, as wide as it measured them, and no panel that opens moves it", async () => {
+    const names = ["Select", "Ruler", "Area", "Fog", "Draw", "Ping", "Add", "Pin", "Trap", "Builder", "Grid"];
+    try {
+      for (const [size, named] of [
+        [{ width: 1440, height: 900 }, true],
+        [{ width: 1024, height: 768 }, true],
+        [{ width: 900, height: 700 }, false],
+      ] as const) {
+        const at = `${size.width} x ${size.height}`;
+        await view(desk, deskCdp, size);
+        if (await sidePanel(desk).isHidden()) await toolbar(desk).getByRole("button", { name: "Panels" }).click();
+        await openSideTab(desk, "Initiative");
+        const drawn = await toolsDrawn(desk);
+        assert.deepEqual(drawn.map((t) => t.word), named ? names : names.map(() => ""), `${at}: the names`);
+        assert.ok(!drawn.some((t) => t.cut), `${at}: a name is cut: ${JSON.stringify(drawn)}`);
+        const nav = await rect(toolbar(desk));
+        if (named) {
+          const measured = await rect(toolbar(desk).locator("[data-tool-names]"));
+          const width = drawn.at(-1)!.right - drawn[0]!.x;
+          assert.ok(Math.abs(width - measured.width) <= 0.5, `${at}: the row is ${width} px and measured ${measured.width}`);
+          assert.ok(drawn.at(-1)!.right <= nav.x + nav.width, `${at}: the row leaves the map`);
+        }
+        for (const title of ["Encounters", "Dice", "Menu", "Initiative"]) {
+          await openSideTab(desk, title);
+          assert.deepEqual(await toolsDrawn(desk), drawn, `${at}: ${title} moved a tool`);
+        }
+        await shots.take(desk, `layout-fd-11-toolbar-${size.width}x${size.height}`);
+      }
+      // With the side panel hidden the map is wide enough for the names, Panels' own among them.
+      await desk.getByRole("button", { name: "Hide panels" }).click();
+      await waitFor("the names on a wider map", async () => ((await toolsDrawn(desk)).every((t) => t.word !== "") ? true : null));
+      await toolbar(desk).getByRole("button", { name: "Panels" }).click();
+      await waitFor("the icons alone again", async () => ((await toolsDrawn(desk)).every((t) => t.word === "") ? true : null));
+    } finally {
+      await view(desk, deskCdp, { width: 1280, height: 800 });
+    }
+  });
+
+  test("fd-11b. on a computer the keyboard's focus on a named tool shows its name with its key, clear of the next tool, Escape puts it away and nothing else, and a click shows none", async () => {
+    await view(desk, deskCdp, { width: 1440, height: 900 });
+    try {
+      await pickTool(desk, "Select");
+      const t = deskSocket.state!.tokens[run.goblin.id]!;
+      const at = await pagePoint(desk, deskSocket.state!.scenes[run.sceneId]!.bounds, { x: t.x + 0.5, y: t.y + 0.5 });
+      await desk.mouse.click(at.x, at.y);
+      const bar = desk.getByRole("dialog", { name: / actions$/ });
+      await bar.waitFor();
+      await toolbar(desk).locator('[data-tool="area"]').focus();
+      await desk.waitForTimeout(400);
+      assert.deepEqual(await tips(desk), [], "focus the page moved by itself shows no name");
+      await desk.keyboard.press("Tab");
+      await waitFor("Fog's name and key", async () => ((await tips(desk)).join() === "Fog (F)" ? true : null), 2_000);
+      const tip = await box(desk.locator('[role="tooltip"]:popover-open'));
+      const next = await box(toolbar(desk).locator('[data-tool="draw"]'));
+      assert.ok(tip.y + tip.height <= next.y || tip.x + tip.width <= next.x, "the name covers the next tool");
+      await shots.take(desk, "layout-fd-11-focus-fog");
+      await desk.keyboard.press("Escape");
+      await waitFor("the name gone", async () => ((await tips(desk)).length === 0 ? true : null), 2_000);
+      assert.equal(await bar.isVisible(), true, "the same Escape closed the token's window too");
+      assert.equal((await focused(desk)).name, "Fog", "focus stays on Fog");
+      await desk.keyboard.press("Escape");
+      await bar.waitFor({ state: "detached" });
+
+      await toolbar(desk).locator('[data-tool="ruler"]').click();
+      await desk.mouse.move(700, 400);
+      await desk.waitForTimeout(800);
+      assert.deepEqual(await tips(desk), [], "a click left a name on show");
+    } finally {
+      await pickTool(desk, "Select");
+      await view(desk, deskCdp, { width: 1280, height: 800 });
+    }
+  });
+
+  test("fd-12a. a wide top bar shows words beside View, Fit the map and Find my token, a long room name takes Find my token's first and stands whole, and a fight takes every word before Search or a chip gives way", async () => {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, storageState: await playerContext.storageState() });
+    try {
+      const page = await context.newPage();
+      const watch = new ConsoleWatch("player at a computer");
+      watch.attach(page);
+      const rename = async (name: string) => {
+        await ops.send({ t: "room.update", name });
+        await page.getByRole("heading", { level: 1, name, exact: true }).waitFor();
+        await page.waitForTimeout(200);
+      };
+      await ops.send({ t: "room.update", name: "Crypt" });
+      await page.goto(`${server.origin}/r/${run.roomId}`);
+      await page.getByRole("status", { name: "Connected" }).first().waitFor();
+      await page.locator(".konvajs-content").first().waitFor();
+      const words = () =>
+        topBar(page)
+          .locator("button")
+          .evaluateAll((els) => els.map((el) => ((el as unknown as DomEl).textContent ?? "").trim()).filter((w) => ["Find my token", "View", "Fit the map"].includes(w)));
+      const nameCut = () => topBar(page).locator("h1").evaluate((el) => (el as unknown as DomEl).scrollWidth - (el as unknown as DomEl).clientWidth);
+      const searchForm = () => topBar(page).locator('[data-search-open="bar"]').getAttribute("data-search-form");
+      const settled = (what: string, want: readonly string[]) => waitFor(what, async () => ((await words()).join() === want.join() ? true : null), 5_000);
+
+      await settled("every word beside its icon", ["Find my token", "View", "Fit the map"]);
+      assert.equal(await topBar(page).getByRole("button", { name: "Full screen", exact: true }).textContent(), "", "Full screen draws its icon alone");
+      // Each name begins with the words on show, so a voice command by them finds the button.
+      for (const [name, shown] of [["Find my token", "Find my token"], [/^View: /, "View"], ["Fit the map to the screen", "Fit the map"]] as const) {
+        assert.equal(await topBar(page).getByRole("button", { name, exact: true }).textContent(), shown);
+      }
+      await shots.take(page, "layout-fd-12-words");
+
+      await rename("Crypt of the Ash Abbot one-shot");
+      await settled("Find my token's words gone for the long name", ["View", "Fit the map"]);
+      assert.equal(await nameCut(), 0, "the long name stands whole");
+      assert.equal(await searchForm(), "field", "Search keeps its field");
+      await shots.take(page, "layout-fd-12-long-name");
+      await rename("Crypt");
+      await settled("the words back with a short name", ["Find my token", "View", "Fit the map"]);
+
+      // Narrower and narrower in a fight: a word never stands beside a part that has given way.
+      await startFight("thorn");
+      for (const width of [1440, 1360, 1280, 1200, 1120, 1040, 960, 900]) {
+        await page.setViewportSize({ width, height: 900 });
+        await page.waitForTimeout(250);
+        const left = await words();
+        assert.ok(!left.includes("Find my token") || left.length === 3, `${width}: Find my token's words outlast another's: ${left.join(", ")}`);
+        assert.ok(!left.includes("Fit the map") || left.includes("View"), `${width}: Fit the map's words outlast View's: ${left.join(", ")}`);
+        if (left.length > 0) assert.equal(await searchForm(), "field", `${width}: Search gave way before ${left.join(" and ")}`);
+        const row = await topBar(page).locator("> div").first().evaluate((el) => (el as unknown as DomEl).scrollWidth - (el as unknown as DomEl).clientWidth);
+        assert.ok(row <= 8, `${width}: the row overflows by ${row} px`);
+      }
+      assert.deepEqual(await words(), [], "at 900 no word is left");
+      assert.deepEqual(watch.errors, [], "the page logged errors");
+    } finally {
+      await endFight();
+      await ops.send({ t: "room.update", name: run.roomName });
+      await context.close();
+    }
+  });
+
+  test("fd-12b. on a phone a tap on Find my token or Fit the map does it and shows its name for a moment, and a tap on View opens it with none", async () => {
+    await view(player, playerCdp, { width: 390, height: 844 }, { top: 47, bottom: 34 });
+    await reloadAt(player, 1);
+    for (const name of ["Find my token", "Fit the map to the screen"]) {
+      const before = await readCamera(player);
+      await topBar(player).getByRole("button", { name, exact: true }).tap();
+      await waitFor(`${name} shown as it acts`, async () => ((await tips(player)).join() === name ? true : null), 1_000);
+      await waitFor(`${name} to move the map`, async () => (JSON.stringify(await readCamera(player)) !== JSON.stringify(before) ? true : null), 3_000);
+      if (name === "Find my token") await shots.take(player, "layout-fd-12-tap-find");
+      await waitFor(`${name} gone again`, async () => ((await tips(player)).length === 0 ? true : null), 4_000);
+    }
+    await topBar(player).getByRole("button", { name: /^View: / }).tap();
+    await player.getByRole("dialog", { name: "View" }).waitFor();
+    assert.deepEqual(await tips(player), [], "View's own sheet names it");
+    await player.keyboard.press("Escape");
+    await player.getByRole("dialog", { name: "View" }).waitFor({ state: "detached" });
+  });
+
+  /** The tool's line: its words, its height in the screen's px, the lines its words take, and whether it ends in an ellipsis. */
+  function toolLine(page: Page, tool: string): Promise<{ words: string; height: number; lines: number; cut: boolean }> {
+    return options(page, tool)
+      .locator('[data-options-line="shown"]')
+      .evaluate((el) => {
+        const words = (el as unknown as DomEl).querySelector("[data-options-words]")!;
+        const range = (globalThis as unknown as { document: { createRange(): { selectNodeContents(n: unknown): void; getClientRects(): ArrayLike<{ top: number }> } } }).document.createRange();
+        range.selectNodeContents(words);
+        return {
+          words: (words.textContent ?? "").trim(),
+          height: (el as unknown as DomEl).getBoundingClientRect().height,
+          lines: new Set(Array.from(range.getClientRects(), (r) => Math.round(r.top))).size,
+          cut: words.scrollWidth > words.clientWidth + 1 || words.scrollHeight > words.clientHeight + 1,
+        };
+      });
+  }
+
+  test("fd-13. at 320 x 568 at 130% a tool's hint and Fog's warning wrap whole, and the map holds still as the Ruler's hint becomes a drag's one-line reading", async () => {
+    const fogWas = phoneSocket.state!.scenes[run.sceneId]!.fogEnabled;
+    await ops.send({ t: "scene.update", sceneId: run.sceneId, patch: { fogEnabled: false } });
+    await view(phone, phoneCdp, { width: 320, height: 568 });
+    await reloadAt(phone, 1.3);
+    try {
+      for (const [tool, words] of [
+        ["Add token", "Pick a blank token, a monster or a character, then tap the map."],
+        ["Fog", "Fog is off for this scene, so players see all of it."],
+      ] as const) {
+        await pickTool(phone, tool);
+        const line = await waitFor(`${tool}'s line`, async () => ((await options(phone, tool).locator('[data-options-line="shown"]').count()) > 0 ? toolLine(phone, tool) : null));
+        assert.equal(line.words, words);
+        assert.ok(line.lines >= 2 && !line.cut, `${tool}: ${JSON.stringify(line)}`);
+        const row = await foot(phone, tool);
+        assert.ok(row.line !== null && row.line < row.row, `${tool}: the line stands above its row`);
+        await shots.take(phone, `layout-fd-13-${tool.replace(" ", "-").toLowerCase()}`);
+      }
+      await pickTool(phone, "Ruler");
+      await phone.getByRole("button", { name: "Fit the map to the screen" }).tap();
+      const bounds = phoneSocket.state!.scenes[run.sceneId]!.bounds;
+      const from = await pagePoint(phone, bounds, { x: 1.5, y: 1.5 });
+      const to = await pagePoint(phone, bounds, { x: bounds.w - 3.5, y: 1.5 });
+      const hint = await toolLine(phone, "Ruler");
+      assert.ok(hint.lines >= 2 && !hint.cut, `the Ruler's hint: ${JSON.stringify(hint)}`);
+      const still = await readCamera(phone);
+      const touches = new Touches(phoneCdp);
+      await touches.start([from]);
+      for (let i = 1; i <= 10; i++) await touches.move([{ x: from.x + ((to.x - from.x) * i) / 10, y: from.y }], 30);
+      const reading = await waitFor("the drag's reading", async () => {
+        const now = await toolLine(phone, "Ruler");
+        return / ft/.test(now.words) ? now : null;
+      });
+      assert.equal(reading.lines, 1, `the reading keeps one line: ${JSON.stringify(reading)}`);
+      assert.ok(reading.height < hint.height, "the line itself grew shorter, so the map had a reason to move");
+      await phone.waitForTimeout(200);
+      assert.deepEqual(await readCamera(phone), still, "the map moved under the finger");
+      await shots.take(phone, "layout-fd-13-ruler-drag");
+      await touches.end();
+      await phone.waitForTimeout(300);
+      assert.deepEqual(await readCamera(phone), still, "the map moved as the finger lifted");
+    } finally {
+      await pickTool(phone, "Select");
+      await ops.send({ t: "scene.update", sceneId: run.sceneId, patch: { fogEnabled: fogWas } });
+      await view(phone, phoneCdp, { width: 844, height: 390 });
+      await reloadAt(phone, 1);
+    }
+  });
+
   test("9. the Panels list in play order for both roles, with the DM's groups labeled", async () => {
     await view(phone, phoneCdp, { width: 390, height: 844 }, { top: 47, bottom: 34 });
     await reloadAt(phone, 1);
@@ -1606,7 +1840,8 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
     assert.deepEqual(row, { scrolls: false, rows: 1 });
     const more = tablist.locator('[role="tab"][aria-haspopup="menu"]');
     const rowTabs = await tablist.locator('[role="tab"]:not([aria-haspopup])').allTextContents();
-    assert.deepEqual(rowTabs, ["Token", "Initiative", "Dice"]);
+    // Past the phone's cutout the row is 236 px, and Dice is the first item of More's menu.
+    assert.deepEqual(rowTabs, ["Token", "Initiative"]);
     assert.equal(await more.count(), 1, "More ends the row");
     // Hide panels draws its own icon, unlike More's caret a few pixels away.
     const icons = await tablist.evaluate((el) => {
@@ -1627,15 +1862,14 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
     assert.equal(await wholeInReach(body.getByRole("button", { name: "Next turn", exact: true })), true, "Next is in view");
     await shots.take(phone, "layout-932x430-side-panel-shown");
 
-    // The tab keys move along Token, Initiative, Dice and More, which takes focus and chooses nothing.
+    // The tab keys move along Token, Initiative and More, which takes focus and chooses nothing.
     await chosen.focus();
     const isFocused = (target: Locator) => target.evaluate((el) => el === el.ownerDocument.activeElement);
     for (const [key, to] of [
-      ["ArrowRight", "Dice"],
       ["ArrowRight", "More"],
       ["Home", "Token"],
       ["ArrowLeft", "More"],
-      ["ArrowLeft", "Dice"],
+      ["ArrowLeft", "Initiative"],
       ["End", "More"],
     ] as const) {
       await phone.keyboard.press(key);

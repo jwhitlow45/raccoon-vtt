@@ -878,19 +878,13 @@ describe("raccoon-vtt tool options in one row", { timeout: 3_600_000 }, () => {
       // The hint names no diagonal rule, which follows a reading only (D29).
       const line = options(player).locator("[data-options-line]");
       assert.equal((await line.innerText()).trim(), "Drag to measure. Tap to add a waypoint. Double-tap to keep a ruler on the map.");
-      if (ui === 1) {
-        // Cut short on the phone, the line opens from a tap anywhere 44 px tall around it, though it stands shorter.
-        const lineButton = line.getByRole("button");
-        await lineButton.waitFor();
-        const lineBox = (await line.boundingBox())!;
-        const reach = (await line.locator("[data-touch-reach]").boundingBox())!;
-        assert.ok(lineBox.height < 44, `the line stands ${lineBox.height} px tall`);
-        assert.ok(reach.height >= 44 - 0.5, `the line takes taps ${reach.height} px tall`);
-        await player.mouse.click(lineBox.x + lineBox.width / 2, lineBox.y - 3);
-        assert.equal(await lineButton.getAttribute("aria-expanded"), "true", "a tap just over the cut line opens it");
-        await lineButton.click();
-        assert.equal(await lineButton.getAttribute("aria-expanded"), "false");
-      }
+      // It wraps to show every word, so it takes no tap.
+      const hint = await line.locator("[data-options-words]").evaluate((el) => {
+        const e = el as unknown as { scrollWidth: number; clientWidth: number; scrollHeight: number; clientHeight: number };
+        return { cut: e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1, height: e.clientHeight };
+      });
+      assert.ok(!hint.cut && hint.height > 26, `the hint stands whole on its lines: ${JSON.stringify(hint)}`);
+      assert.equal(await line.getByRole("button").count(), 0, "a whole line is no button");
       // A ruler measured up under the top bar: its total, 18 px down and right of its end, would stand under the bar.
       const start = await pagePoint(player, { w: 0, h: 0 }, { x: 11.5, y: 8.5 });
       const beforeRuler = (await boardBoxes(player)).pills;
@@ -928,6 +922,34 @@ describe("raccoon-vtt tool options in one row", { timeout: 3_600_000 }, () => {
       assert.ok(ratio > 1.25 && ratio < 1.35, `the ${what === "total" ? "ruler's total" : "drag's label"} at 130% is ${ratio.toFixed(3)} times its 100% height`);
     }
     await reloadAt(player, 1);
+  });
+
+  test("fd-13b. on a phone an area's live reading keeps to one line, and where that cuts it a tap anywhere 44 px tall around it opens it and another folds it", async () => {
+    await reloadAt(dm, 1);
+    await view(dm, dmCdp, { width: 390, height: 844, insets: {} });
+    const [first, middle] = run.goblins.map((id) => dmSocket.state!.tokens[id]!);
+    const name = "Goblin with a name longer than a phone is wide";
+    await ops.send({ t: "token.update", tokenId: first!.id, patch: { name } });
+    try {
+      await selectTool(dm, "a");
+      await pick(dm, "Area", "Shape", "Sphere");
+      await tapCellAt(dm, { x: middle!.x, y: middle!.y + 2 });
+      const line = options(dm).locator("[data-options-line]");
+      await line.filter({ hasText: name }).waitFor();
+      const button = line.getByRole("button");
+      await button.waitFor();
+      const at = (await line.boundingBox())!;
+      const reach = (await line.locator("[data-touch-reach]").boundingBox())!;
+      assert.ok(at.height < 44, `the line stands ${at.height} px tall, on one line`);
+      assert.ok(reach.height >= 44 - 0.5, `the line takes taps ${reach.height} px tall`);
+      await dm.touchscreen.tap(at.x + at.width / 2, at.y - 3);
+      assert.equal(await button.getAttribute("aria-expanded"), "true", "a tap just over the cut line opens it");
+      await button.tap();
+      assert.equal(await button.getAttribute("aria-expanded"), "false");
+    } finally {
+      await ops.send({ t: "token.update", tokenId: first!.id, patch: { name: first!.name } });
+      await key(dm, "v");
+    }
   });
 
   test("lp2-2d. a kept ruler's remove is a row at the left with the eraser before its words", async () => {

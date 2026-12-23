@@ -340,20 +340,23 @@ describe("raccoon-vtt: the side panel's compact headers", { timeout: 900_000 }, 
   test("2. the tab row and the bar are one look: the band, the chosen pill and the type", async () => {
     await reloadAt(dm, 1, true);
     await splitWith(dm, "Initiative", "Token");
-    const look = await js<{ tabRow: string; bar: string; tab: string[]; name: string[] }>(
+    const look = await js<{ tabRow: string; bar: string; tab: string[]; name: string[]; heights: string[] }>(
       dm,
       `
       const list = document.querySelector('[role="tablist"][aria-label="Panels"]');
       const chosen = list.querySelector('[role="tab"][aria-selected="true"]');
       const barEl = document.querySelector("[data-pane-bar]");
       const name = [...barEl.querySelectorAll("button")].find((b) => / below$/.test(b.textContent ?? ""));
-      const pill = (el) => { const p = getComputedStyle(el.querySelector(":scope > [data-pill]")); return [p.backgroundColor, p.borderTopColor, p.height]; };
+      const pillOf = (el) => getComputedStyle(el.querySelector(":scope > [data-pill]"));
+      const pill = (el) => [pillOf(el).backgroundColor, pillOf(el).borderTopColor, pillOf(el).borderTopWidth];
       const type = (el) => { const c = getComputedStyle(el); return [c.fontSize, c.fontWeight, c.color]; };
-      return { tabRow: getComputedStyle(list.parentElement).backgroundColor, bar: getComputedStyle(barEl).backgroundColor, tab: [...pill(chosen), ...type(chosen)], name: [...pill(name), ...type(name)] };
+      return { tabRow: getComputedStyle(list.parentElement).backgroundColor, bar: getComputedStyle(barEl).backgroundColor, tab: [...pill(chosen), ...type(chosen)], name: [...pill(name), ...type(name)], heights: [pillOf(chosen).height, pillOf(name).height] };
     `,
     );
     assert.equal(look.bar, look.tabRow, "one band");
     assert.deepEqual(look.name, look.tab, "the bar's name wears the chosen tab's pill and type");
+    // The tab's pill holds an icon over a name, and the bar's a name on one line.
+    assert.deepEqual(look.heights, ["36px", "30px"], "each pill is as tall as what it holds");
     await shots.take(dm, "sideheaders-one-look");
   });
 

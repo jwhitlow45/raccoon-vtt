@@ -1243,7 +1243,7 @@ describe("raccoon-vtt: two panels in the side panel", { timeout: 1_200_000 }, ()
     await oneOnly(dm);
   });
 
-  test("ic2-split. on a touch tablet the top pane's icon tab is named above it, and the pane below, which the bar names, never is (docs/design/design-v1-icons-2.md 3.1)", async () => {
+  test("ic2-split. on a touch tablet no header repeats either pane's name: the row draws the top one's under its icon, and the bar names the one below", async () => {
     const context = await browser.newContext({ viewport: { width: 1180, height: 820 }, hasTouch: true, isMobile: true, storageState: await dmContext.storageState() });
     try {
       const page = await context.newPage();
@@ -1264,7 +1264,7 @@ describe("raccoon-vtt: two panels in the side panel", { timeout: 1_200_000 }, ()
           const header = above?.getAttribute("data-pane-title") === null ? above : null;
           return header ? (header.textContent ?? "").trim() : null;
         });
-      assert.equal(await headerOf(topPane(page, "Initiative")), "Initiative", "the top pane's icon tab is named above it");
+      assert.equal(await headerOf(topPane(page, "Initiative")), null, "a header names Initiative again under its named tab");
       assert.equal(await headerOf(bottomPane(page, "Token")), null, "the pane below draws no header");
       await shots.take(page, "splitpanel-ic2-tablet-two-panels");
       assert.deepEqual(watch.errors, [], "the tablet's page logged errors");

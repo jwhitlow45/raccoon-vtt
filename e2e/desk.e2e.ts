@@ -279,7 +279,7 @@ describe("raccoon-vtt: keys and focus for a DM at a computer", { timeout: 300_00
       assert.equal(await dm.getByRole("menu").count(), 0, "and opens nothing");
     };
 
-    // At 1280 x 800 the row holds Token, Initiative, Dice and Log, each its icon alone (docs/design/design-v1-icons-2.md 3.1).
+    // At 1280 x 800 the row holds Token, Initiative, Dice and Log, each its icon over its name.
     await list.getByRole("tab", { name: sideTabName("Dice") }).focus();
     await dm.keyboard.press("ArrowLeft");
     await on("Initiative");
@@ -346,7 +346,7 @@ describe("raccoon-vtt: keys and focus for a DM at a computer", { timeout: 300_00
     const list = dm.getByRole("tablist", { name: "Panels" });
     const more = list.locator('[role="tab"][aria-haspopup="menu"]');
     const isFocused = (target: Locator) => target.evaluate((el) => el === el.ownerDocument.activeElement);
-    // The row's last tab before More: Log, the fourth of its icon tabs (docs/design/design-v1-icons-2.md 3.1).
+    // The row's last tab before More: Log, the fourth of its tabs.
     const last = list.getByRole("tab", { name: sideTabName("Log") });
     await last.click();
     await dm.keyboard.press("ArrowRight");

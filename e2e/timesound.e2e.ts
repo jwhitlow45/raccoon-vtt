@@ -431,7 +431,7 @@ describe("Time and Sound as panels", { concurrency: false }, () => {
     assert.equal(list.includes("Ambiance"), false);
   });
 
-  test("sl-1b. the side panel's row: at 360 px Token to Log with Sound then Time in More, at 640 px Sound the last tab and Time first in More", async (t) => {
+  test("sl-1b. the side panel's row: at 360 px Token to Log with Sound then Time in More, at 640 px Scenes the last tab and Sound then Time first in More", async (t) => {
     t.after(async () => {
       await dm.evaluate(() => localStorage.removeItem("rvtt.sidePanelWidth"));
       await reload(dm);
@@ -457,8 +457,8 @@ describe("Time and Sound as panels", { concurrency: false }, () => {
     await dm.evaluate(() => localStorage.setItem("rvtt.sidePanelWidth", "640"));
     await reload(dm);
     await list.getByRole("tab").first().waitFor();
-    assert.deepEqual((await row()).slice(-3), ["dm", "scenes", "sound"], "Sound takes the ninth tab, Time waits in More");
-    assert.equal((await inMore())[0], "Time");
+    assert.deepEqual((await row()).slice(-3), ["areas", "dm", "scenes"], "Scenes takes the eighth tab, Sound and Time wait in More");
+    assert.deepEqual((await inMore()).slice(0, 2), ["Sound", "Time"]);
     await shots.take(dm, "sl-1b-row-640");
   });
 
