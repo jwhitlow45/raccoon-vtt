@@ -472,6 +472,11 @@ select:disabled {
   animation: rvtt-spin 0.8s linear infinite;
 }
 
+/* Drawn in the arc's place where motion is reduced. */
+.rvtt-spin-dots {
+  display: none;
+}
+
 /* index.html's "Loading RaccoonVTT…", hidden for its first 300 ms. The
    page's CSP refuses inline style attributes, so its look is here too. */
 @keyframes rvtt-appear {
@@ -607,9 +612,15 @@ select:disabled {
     animation: none !important;
   }
 
-  /* A 0.01 ms turn repeated forever would flicker, so the spinner holds still and its words carry it. */
+  /* A 0.01 ms turn repeated forever would flicker, so the spinner holds still. Three dots take the arc's place, which would read as a letter C before the words. */
   .rvtt-spin {
     animation: none;
+  }
+  .rvtt-spin-arc {
+    display: none;
+  }
+  .rvtt-spin-dots {
+    display: inline;
   }
 
   /* Cut to 0.01 ms, the notice would jump straight to its plain text. Still, it stays a filled pill for its few seconds. */

@@ -110,6 +110,12 @@ describe("reduced motion", () => {
     // Animations still end on their last frame, so a forwards fill holds.
     assert.match(all, /animation-duration: 0\.01ms !important;/);
   });
+
+  test("the spinner stands still as three dots, and turns as an arc everywhere else", () => {
+    assert.match(rule(".rvtt-spin-dots"), /display: none;/);
+    const reduced = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce) {"));
+    for (const [part, display] of [["rvtt-spin-arc", "none"], ["rvtt-spin-dots", "inline"]]) assert.match(reduced, new RegExp(`\\.${part} \\{\\s*display: ${display};`));
+  });
 });
 
 function escape(text: string): string {

@@ -34,8 +34,9 @@ export function useDelayed(active: boolean, ms: number = SHOW_DELAY_MS): boolean
 
 /**
  * A ring with a turning arc. It turns by a CSS animation (globals.css), which
- * runs on the compositor and so keeps turning while the page is busy, and
- * which holds still for people who ask for reduced motion.
+ * runs on the compositor and so keeps turning while the page is busy.
+ * People who ask for reduced motion see three still dots in the same box: an
+ * arc that stands still reads as a letter C before the words.
  */
 export function Spinner(props: { size?: number; label?: string }) {
   const size = props.size ?? 16;
@@ -50,8 +51,15 @@ export function Spinner(props: { size?: number; label?: string }) {
       aria-hidden={props.label ? undefined : true}
       style={{ flex: "none", display: "block" }}
     >
-      <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeOpacity="0.25" strokeWidth="3" />
-      <path d="M12 3a9 9 0 0 1 9 9" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+      <g className="rvtt-spin-arc">
+        <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeOpacity="0.25" strokeWidth="3" />
+        <path d="M12 3a9 9 0 0 1 9 9" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+      </g>
+      <g className="rvtt-spin-dots" fill="currentColor">
+        <circle cx="5" cy="12" r="2.25" />
+        <circle cx="12" cy="12" r="2.25" />
+        <circle cx="19" cy="12" r="2.25" />
+      </g>
     </svg>
   );
 }

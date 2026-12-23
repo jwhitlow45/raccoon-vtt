@@ -128,7 +128,7 @@ function readKinds(): Seen[] {
     for (const sign of el.querySelectorAll("svg, [data-knob]")) {
       if (!visible(sign) || (kind === "pick" && dom.getComputedStyle(sign).position === "absolute")) continue;
       if (sign.dataset.knob !== undefined) rects.push(plain(sign.closest("span[aria-hidden]")!.getBoundingClientRect()));
-      else for (const line of sign.querySelectorAll("*")) rects.push(plain(line.getBoundingClientRect()));
+      else for (const line of sign.querySelectorAll("*")) if (line.getBoundingClientRect().width > 0) rects.push(plain(line.getBoundingClientRect()));
     }
     const left = Math.min(...rects.map((r) => r.left));
     const right = Math.max(...rects.map((r) => r.right));
@@ -800,7 +800,7 @@ describe("the controls by kind, on the kit page", { timeout: 240_000 }, () => {
     assert.deepEqual(wrong, []);
   });
 
-  test("12. nothing moves by itself, and with reduced motion the spinner holds still", async () => {
+  test("12. nothing moves by itself, and with reduced motion three still dots stand in the spinner's box", async () => {
     await open(1280);
     const moving = () =>
       page.evaluate(() => {
@@ -810,8 +810,22 @@ describe("the controls by kind, on the kit page", { timeout: 240_000 }, () => {
         return { kinds, spinners: [...new Set(spinners)] };
       });
     assert.deepEqual(await moving(), { kinds: 0, spinners: ["rvtt-spin"] });
+    const drawn = () =>
+      figure("Main", "Busy")
+        .locator("svg")
+        .evaluateAll((els) =>
+          els.map((el) => {
+            const { left, top, width, height } = (el as unknown as El).getBoundingClientRect();
+            const seen = [...(el as unknown as El).querySelectorAll("circle, path")].filter((part) => part.getBoundingClientRect().width > 0);
+            return { middle: [Math.round(left + width / 2), Math.round(top + height / 2)], parts: seen.map((part) => part.tagName) };
+          }),
+        );
+    const turning = await drawn();
     await page.emulateMedia({ reducedMotion: "reduce" });
     assert.deepEqual((await moving()).spinners, ["none"]);
+    const still = await drawn();
+    assert.deepEqual([turning[0]!.parts, still[0]!.parts], [["circle", "path"], ["circle", "circle", "circle"]]);
+    assert.deepEqual(still.map((s) => s.middle), turning.map((s) => s.middle), "in the same place");
     await page.emulateMedia({ reducedMotion: null });
   });
 
