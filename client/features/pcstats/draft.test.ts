@@ -3,6 +3,8 @@ import { describe, test } from "node:test";
 import { FORMULA_ERRORS } from "#shared/dice/formula.ts";
 import { BLOCK_SAVES_TOO_FAST, LIMITS, serializedBytes } from "#shared/limits.ts";
 import type { PcRoll, PcStats } from "#shared/model.ts";
+import type { DdbSyncPatch } from "#shared/protocol.ts";
+import { hash12 } from "#shared/rules/pcSync.ts";
 import { EMPTY_PC_STATS, pcDerived } from "#shared/rules/pcStats.ts";
 import { draftDirty, draftProblems, editedRoll, lateSaveText, mergeRolls, newRoll, openDraft, rollsOver, saveOutcome, savePatch, statsPatch, tidyPart, withAllBonus, withTotal, type PcDraft } from "./draft.ts";
 import { rollReading, rollTitle } from "./reading.ts";
@@ -106,20 +108,33 @@ describe("a Save's rolls over the ones there now", () => {
     assert.deepEqual(named(mergeRolls([sword], [sword, bolt], [sword, bolt, dagger])), ["Longsword", "Fire Bolt", "Dagger"]);
   });
 
-  test("one roll added on both sides, by two reads of one sheet, is one, under the id this Save's sync record names", () => {
+  test("one roll added on both sides, by two reads of one sheet, is one, the stored one, and this Save's sync record names it", () => {
     const read = (id: string, over: Partial<PcRoll> = {}) => ({ ...dagger, id, ddb: true as const, ...over });
-    assert.deepEqual(mergeRolls([], [read("m1"), read("m2", { name: "Longsword" })], [read("t2", { name: "Longsword" }), read("t1"), bow]), [read("m2", { name: "Longsword" }), read("m1"), bow]);
+    const theirs = [read("t2", { name: "Longsword" }), read("t1"), bow];
+    const mine = [read("m1"), read("m2", { name: "Longsword" }), read("m3", { name: "Whip" })];
+    assert.deepEqual(mergeRolls([], mine, theirs), [...theirs, mine[2]]);
+    const { draft: opened, had } = openDraft({});
+    const entry = (n: number) => ({ k: `w:${String(n).padStart(12, "0")}`, h: String(n).padStart(12, "0") });
+    const record = { base: {}, rolls: { [hash12("m1")]: entry(1), [hash12("m2")]: entry(2), [hash12("m3")]: entry(3) } } as unknown as DdbSyncPatch;
+    const draft = { ...opened, stats: { ...opened.stats, rolls: mine } };
+    const patch = savePatch(opened, had, draft, { stats: stats({ rolls: theirs }) }, record);
+    assert.deepEqual(patch?.ddbSync, { base: {}, rolls: { [hash12("t1")]: entry(1), [hash12("t2")]: entry(2), [hash12("m3")]: entry(3) } });
+    assert.deepEqual([savePatch(opened, had, draft, {}, record)?.ddbSync, savePatch(opened, had, draft, undefined, record)?.ddbSync], [record, record], "with none there, its own ids");
+    assert.equal(savePatch(opened, had, draft, {})?.ddbSync, undefined, "no fill, no record");
     for (const other of [{ range: "either" as const }, { ddb: undefined }, { save: { ability: "dex" as const, onPass: "none" as const } }]) assert.equal(mergeRolls([], [read("m1")], [read("t1", other)]).length, 2, `not the same with ${JSON.stringify(other)}`);
   });
 
   test("two equal Daggers added on purpose stay two, and one here with two there leaves two", () => {
     const daggers = (...ids: string[]) => ids.map((id) => ({ ...dagger, id }));
     const ids = (rolls: readonly PcRoll[]) => rolls.map((r) => r.id);
-    assert.deepEqual(ids(mergeRolls([], daggers("m1", "m2"), daggers("t1"))), ["m1", "m2"]);
-    assert.deepEqual(ids(mergeRolls([], daggers("m1"), daggers("t1", "t2"))), ["m1", "t2"]);
-    assert.deepEqual(ids(mergeRolls(daggers("o"), daggers("o", "m1"), daggers("o", "t1"))), ["o", "m1"], "one both opened with is no match for one added");
+    assert.deepEqual(ids(mergeRolls([], daggers("m1", "m2"), daggers("t1"))), ["t1", "m2"]);
+    assert.deepEqual(ids(mergeRolls([], daggers("m1"), daggers("t1", "t2"))), ["t1", "t2"]);
+    assert.deepEqual(ids(mergeRolls(daggers("o"), daggers("o", "m1"), daggers("o", "t1"))), ["o", "t1"], "the one added here is the one added there");
     assert.deepEqual(ids(mergeRolls(daggers("o"), daggers("o"), daggers("o", "t1"))), ["o", "t1"], "with none added here, theirs stays");
-    assert.deepEqual(ids(mergeRolls([], daggers("m2", "m1"), daggers("m2", "t1"))), ["m2", "m1"], "one there already takes no other's place");
+    assert.deepEqual(ids(mergeRolls([], daggers("m2", "m1"), daggers("m2", "t1"))), ["m2", "t1"], "one there already takes no other's place");
+    assert.deepEqual(ids(mergeRolls([], daggers("m2", "m1"), daggers("m2"))), ["m2", "m1"], "nor stands for one more");
+    assert.deepEqual(ids(mergeRolls(daggers("o"), daggers("o", "m1"), daggers("o"))), ["o", "m1"], "one both opened with is no match for one added");
+    assert.deepEqual(ids(mergeRolls([...daggers("o"), sword], [...daggers("o", "m1"), sword], daggers("o"))), ["o", "m1"], "nor once something else went");
     assert.deepEqual(ids(mergeRolls([sword], [{ ...dagger, id: sword.id }], daggers("t1"))), ["t1", "s"], "one changed here is no added one");
   });
 
@@ -127,13 +142,15 @@ describe("a Save's rolls over the ones there now", () => {
     assert.deepEqual(mergeRolls([sword, bow], [bow, sword], [sword, bow]), [bow, sword]);
   });
 
-  test("Save sends the merged list, none it need not write, and its own whole when the character is out of view", () => {
+  test("Save sends the merged list, also when it is there already, so it is refused if that changes on its way, and its own whole when the character is out of view", () => {
     const { draft: opened, had } = openDraft({ stats: stats({ rolls: [sword] }), level: 3 });
     const draft: PcDraft = { ...opened, stats: { ...opened.stats, rolls: [sword, bow] } };
     const live = (...rolls: PcRoll[]) => ({ stats: stats({ rolls }) });
     assert.deepEqual(savePatch(opened, had, draft, live(sword, dagger)), { stats: { rolls: [sword, dagger, bow] } });
-    assert.equal(savePatch(opened, had, draft, live(sword, bow)), null, "there already");
-    assert.deepEqual(savePatch(opened, had, { ...draft, level: 4 }, live(sword, bow)), { level: 4 });
+    assert.deepEqual(savePatch(opened, had, draft, live(sword, bow)), { stats: { rolls: [sword, bow] } }, "there already");
+    assert.deepEqual(savePatch(opened, had, { ...opened, stats: { ...opened.stats, rolls: [] } }, live(bow)), { stats: { rolls: [bow] } }, "gone already");
+    assert.equal(savePatch(opened, had, opened, live(bow)), null, "no roll touched here");
+    assert.deepEqual(savePatch(opened, had, { ...draft, level: 4 }, live(sword, bow)), { stats: { rolls: [sword, bow] }, level: 4 });
     assert.deepEqual(savePatch(opened, had, draft, {}), { stats: { rolls: [bow] } }, "the block taken away: only this draft's roll");
     assert.deepEqual(savePatch(opened, had, draft), { stats: { rolls: [sword, bow] } });
     const first = openDraft({});

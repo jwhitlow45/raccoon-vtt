@@ -6,9 +6,11 @@ import { BLOCK_SAVES_TOO_FAST, CHARACTER_CHANGED, LIMITS, serializedBytes } from
 import { SKILL_KEYS, type PcRoll, type PcStats } from "#shared/model.ts";
 import { expectHash } from "#shared/permissions.ts";
 import { MAX_PC_ROLLS, type ClientOp } from "#shared/protocol.ts";
+import { hash12 } from "#shared/rules/pcSync.ts";
 import { EMPTY_PC_STATS } from "#shared/rules/pcStats.ts";
 import { P1, character, room } from "#shared/testutil.ts";
 import type { OnAnswer } from "../../state/types.ts";
+import { ddbSheet } from "./ddbTesting.ts";
 import { newRoll } from "./draft.ts";
 
 // What a dialog and its form ask of the page past what the stand-in gives.
@@ -36,22 +38,23 @@ const bree = (...rolls: PcRoll[]) => character("bree", { name: "Bree", ownerIds:
 let leave = async () => {};
 afterEach(() => leave());
 
-/** Bree's editor open on a new weapon, which the player names Longsword. */
-async function typedLongsword() {
+/** Bree's editor open on her stat block, or on a new weapon. */
+async function openEditor(start?: "weapon") {
   const at = place();
   const root = createRoot(at.root as never);
   const sent: { op: Extract<ClientOp, { t: "character.update" }>; onAnswer: OnAnswer }[] = [];
   const told: string[] = [];
   let closed = 0;
+  let made = 0;
   const seen = (...rolls: PcRoll[]) => ({ view: room({ characters: { bree: bree(...rolls) } }) });
   const store = createStore(() => ({ ...seen(), roomId: "r1", connection: "open", you: P1, sceneId: "s1", pending: [], settled: new Map(), refusals: new Map(), local: { selectedIds: [], multi: false } }));
   root.render(
     createElement(RoomProvider, {
       store: store as never,
-      actions: { dispatch: (op: never, opts: { onAnswer: OnAnswer }) => sent.push({ op, onAnswer: opts.onAnswer }), newId: () => "longsword" } as never,
+      actions: { dispatch: (op: never, opts: { onAnswer: OnAnswer }) => sent.push({ op, onAnswer: opts.onAnswer }), newId: () => (start ? "longsword" : `mine${++made}`) } as never,
       ui: { notify: (text: string) => void told.push(text) } as never,
       assets: { url: () => "" } as never,
-      children: createElement(RoomScopeProvider, { scope: new RoomScope(), children: createElement(PcStatsEditor, { characterId: "bree", start: "weapon", onClose: () => void closed++ }) }),
+      children: createElement(RoomScopeProvider, { scope: new RoomScope(), children: createElement(PcStatsEditor, { characterId: "bree", ...(start ? { start } : {}), onClose: () => void closed++ }) }),
     }),
   );
   await settled();
@@ -67,22 +70,23 @@ async function typedLongsword() {
   const all = (tag: string) => page.body.querySelectorAll(tag);
   const field = async (label: string, text: string) => {
     const id = all("label").find((el) => el.textContent === label)?.getAttribute("for");
-    all("input").find((el) => el.getAttribute("id") === id)!.focus();
+    [...all("input"), ...all("textarea")].find((el) => el.getAttribute("id") === id)!.focus();
     await type(text);
   };
-  await field("Name", "Longsword");
-  await field("Formula", "1d8");
+  const pressed = async (label: string) => {
+    all("button").find((el) => el.textContent === label)!.focus();
+    await press("Enter");
+  };
   return {
+    field,
+    pressed,
     sent,
     told,
     unmount,
     closed: () => closed,
     words: () => page.body.textContent,
     names: (i: number) => sent[i]?.op.patch.stats?.rolls?.map((r) => r.name),
-    async save() {
-      all("button").find((el) => el.textContent === "Save")!.focus();
-      await press("Enter");
-    },
+    save: () => pressed("Save"),
     /** What the room holds now, as this page is told it. */
     async now(...rolls: PcRoll[]) {
       store.setState(seen(...rolls));
@@ -93,6 +97,13 @@ async function typedLongsword() {
       await settled();
     },
   };
+}
+/** Bree's editor open on a new weapon, which the player names Longsword. */
+async function typedLongsword() {
+  const e = await openEditor("weapon");
+  await e.field("Name", "Longsword");
+  await e.field("Formula", "1d8");
+  return e;
 }
 const refused = (message: string) => ["refused", { code: "invalid", message, text: message }] as const;
 
@@ -115,6 +126,27 @@ describe("a Save while someone else adds rolls to the same character", () => {
     assert.doesNotMatch(e.words(), /changed since you looked/);
     await e.answer(1, "taken");
     assert.deepEqual([e.closed(), e.told], [1, []]);
+  });
+
+  test("weapons read from D&D Beyond that someone else's read saved first are theirs, and the Save's sync record names them so", async () => {
+    const e = await openEditor();
+    await e.pressed("D&D Beyond");
+    await e.pressed("Paste its JSON instead");
+    await e.field("Open its data in D&D Beyond, copy the whole page, and paste it here. It is read on this device, up to 5 MiB.", JSON.stringify(ddbSheet("Bree", ["Dagger", "Longsword"])));
+    await e.pressed("Read it");
+    await settled();
+    await e.pressed("Use it");
+    await e.save();
+    const named = (i: number) => Object.keys(e.sent[i]!.op.patch.ddbSync!.rolls);
+    const mine = e.sent[0]!.op.patch.stats!.rolls!;
+    assert.deepEqual(e.names(0), ["Dagger", "Longsword"]);
+    assert.deepEqual(named(0), mine.map((r) => hash12(r.id)));
+    const theirs = mine.map((r, i) => ({ ...r, id: `theirs${i}` }));
+    await e.now(...theirs);
+    await e.answer(0, ...refused(CHARACTER_CHANGED));
+    assert.deepEqual(e.sent[1]?.op.patch.stats?.rolls, theirs);
+    assert.deepEqual(named(1), theirs.map((r) => hash12(r.id)));
+    assert.deepEqual([e.told, e.closed()], [[], 0]);
   });
 
   test("the same with the editor closed meanwhile, and a refusal it cannot mend is told", async () => {

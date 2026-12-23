@@ -2,7 +2,8 @@ import { parseFormula } from "#shared/dice/formula.ts";
 import { BLOCK_SAVES_TOO_FAST, LIMITS, serializedBytes } from "#shared/limits.ts";
 import type { AbilityKey, Character, PcDice, PcRoll, PcStats, SkillKey } from "#shared/model.ts";
 import { stableStringify } from "#shared/project.ts";
-import { MAX_PC_ROLLS, type CharacterPatch, type PcStatsPatch } from "#shared/protocol.ts";
+import { MAX_PC_ROLLS, type CharacterPatch, type DdbSyncPatch, type PcStatsPatch } from "#shared/protocol.ts";
+import { rekeySync } from "#shared/rules/pcSync.ts";
 import { applyPcStatsPatch, EMPTY_PC_STATS, pcDerived, pcRollFits, type PcNumber } from "#shared/rules/pcStats.ts";
 import type { OpAnswer, OpRefusal } from "../../state/types.ts";
 
@@ -120,26 +121,36 @@ const contentOf = ({ id: _id, ...roll }: PcRoll): string => stableStringify(roll
  * Two people who each read one D&D Beyond character in hold the same rolls
  * under different ids. So a roll added elsewhere and one added here that
  * hold the same are one roll, matched one for one, since two equal Daggers
- * may both be meant. The draft's stays, as this Save's sync record names it.
+ * may both be meant. The one stored stays (storedAs): an editor opened since
+ * knows it by its id, and could not change or remove it under another.
  */
 export function mergeRolls(opened: readonly PcRoll[], draft: readonly PcRoll[], live: readonly PcRoll[]): PcRoll[] {
   // Nothing changed elsewhere, so the draft's order holds too.
   if (stableStringify(opened) === stableStringify(live)) return [...draft];
   const was = new Map(opened.map((r) => [r.id, r]));
   const mine = new Map(draft.map((r) => [r.id, r]));
-  const there = new Set(live.map((r) => r.id));
-  const added = draft.filter((r) => !was.has(r.id) && !there.has(r.id));
-  const sameAdded = (r: PcRoll): PcRoll | undefined => {
-    const i = added.findIndex((a) => contentOf(a) === contentOf(r));
-    return i < 0 ? undefined : added.splice(i, 1)[0];
-  };
+  const stored = storedAs(opened, draft, live);
   const kept = live.flatMap((r) => {
     const own = mine.get(r.id);
-    if (!own) return was.has(r.id) ? [] : [sameAdded(r) ?? r];
+    if (!own) return was.has(r.id) ? [] : [r];
     return [sameRoll(was.get(r.id), own) ? r : own];
   });
   const placed = new Set(kept.map((r) => r.id));
-  return [...kept, ...draft.filter((r) => !placed.has(r.id) && !sameRoll(was.get(r.id), r))];
+  return [...kept, ...draft.filter((r) => !placed.has(r.id) && !stored.has(r.id) && !sameRoll(was.get(r.id), r))];
+}
+
+/** The draft's added rolls that are there already, each one's id to the id of the stored roll it is the same as (mergeRolls). */
+function storedAs(opened: readonly PcRoll[], draft: readonly PcRoll[], live: readonly PcRoll[]): Map<string, string> {
+  const known = new Set([...opened, ...draft].map((r) => r.id));
+  const taken = new Set([...opened, ...live].map((r) => r.id));
+  const added = draft.filter((r) => !taken.has(r.id));
+  const stored = new Map<string, string>();
+  for (const r of live) {
+    if (known.has(r.id)) continue;
+    const i = added.findIndex((a) => contentOf(a) === contentOf(r));
+    if (i >= 0) stored.set(added.splice(i, 1)[0]!.id, r.id);
+  }
+  return stored;
 }
 
 /**
@@ -147,20 +158,20 @@ export function mergeRolls(opened: readonly PcRoll[], draft: readonly PcRoll[], 
  * the block the editor opened with, so a part another device changed
  * meanwhile is kept unless this draft changed it too, and the level when it
  * changed. The rolls, a part that several people add to, go in over the
- * ones `live` holds now (mergeRolls). The proficient saves are a list too,
- * with no ids to tell its entries by, so they go whole. A character without
- * a block always gets one, the empty block if nothing was typed. Null when
- * there is nothing to send.
+ * ones `live` holds now (mergeRolls). They go even when that leaves them as
+ * they are, so a Save that counts on a roll being there or gone is refused
+ * when that changes on its way (flow.ts saveExpect). The proficient saves
+ * are a list too, with no ids to tell its entries by, so they go whole. A
+ * D&D Beyond fill's `record` goes along, naming each roll by the id it is
+ * stored under. A character without a block always gets one, the empty
+ * block if nothing was typed. Null when there is nothing to send.
  */
-export function savePatch(opened: PcDraft, had: boolean, draft: PcDraft, live?: Pick<Character, "stats">): CharacterPatch | null {
+export function savePatch(opened: PcDraft, had: boolean, draft: PcDraft, live?: Pick<Character, "stats">, record: DdbSyncPatch | null = null): CharacterPatch | null {
   const patch: CharacterPatch = {};
   const stats = statsPatch(opened.stats, draft.stats);
-  if (stats.rolls && live) {
-    const now = live.stats?.rolls ?? [];
-    const rolls = mergeRolls(opened.stats.rolls, stats.rolls, now);
-    if (stableStringify(rolls) === stableStringify(now)) delete stats.rolls;
-    else stats.rolls = rolls;
-  }
+  const now = live?.stats?.rolls ?? [];
+  if (stats.rolls && live) stats.rolls = mergeRolls(opened.stats.rolls, stats.rolls, now);
+  if (record) patch.ddbSync = rekeySync(record, storedAs(opened.stats.rolls, draft.stats.rolls, now));
   if (!had || Object.keys(stats).length > 0) patch.stats = stats;
   if (opened.level !== draft.level) patch.level = draft.level ?? null;
   return Object.keys(patch).length > 0 ? patch : null;

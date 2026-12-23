@@ -212,9 +212,8 @@ export function PcStatsEditor(props: { characterId: string; start?: PcStatsStart
     const held = state.resources;
     // A D&D Beyond fill's record goes with the block it describes (docs/design/design-v1-resync.md 1.1), and its class resources with both, expecting the list they were planned from (docs/design/design-v1-ddb-resources.md 6.2 d).
     const rest: CharacterPatch = {
-      ...(savePatch(opened.draft, opened.had, state.draft, live) ?? {}),
+      ...(savePatch(opened.draft, opened.had, state.draft, live, state.record) ?? {}),
       ...(live ? alsoPatch(state.also, live) : {}),
-      ...(state.record ? { ddbSync: state.record } : {}),
     };
     const { expect: planned, ...resources } = resourcesSave(held, rest);
     const patch: CharacterPatch = { ...rest, ...resources };
