@@ -306,7 +306,7 @@ async function cardInReach(label: string, shot: string): Promise<void> {
     ["Later", card(player).getByRole("button", { name: "Later" })],
     ...((await roll.count()) > 0 ? [["Roll", roll] as const] : []),
     ["the total", card(player).getByLabel(/^Total /).first()],
-    ["Send", card(player).getByRole("button", { name: "Send", exact: true }).first()],
+    ["Send", card(player).getByRole("button", { name: /^Send / }).first()],
   ];
   const t = await rectOf(title);
   if (t.top >= box.top - 0.5 && t.bottom <= box.bottom + 0.5) {
@@ -740,7 +740,7 @@ describe("raccoon-vtt player on a phone after the design pass", { timeout: 480_0
       assert.equal(focus, "Total Thorn rolled", `${label}: focus left the Total field`);
     }
     await shots.take(player, "playerphone-card-after-turning");
-    await card(player).getByRole("button", { name: "Send", exact: true }).tap();
+    await card(player).getByRole("button", { name: /^Send / }).tap();
     await waitFor("Thorn's answer at the server", () => {
       const target = dmSocket.state?.rolls[id]?.targets[0];
       return target?.total === 16 ? target : null;
@@ -1172,7 +1172,7 @@ describe("raccoon-vtt player on a phone after the design pass", { timeout: 480_0
         await cardInReach(label, `playerphone-card-in-reach-${fight ? "fight" : "no-fight"}-480x320`);
         const answer = card(player);
         const total = answer.getByLabel("Total Thorn rolled");
-        const send = answer.getByRole("button", { name: "Send", exact: true });
+        const send = answer.getByRole("button", { name: /^Send / });
         await answer.getByRole("radiogroup", { name: "Which one you rolled" }).locator("label").filter({ hasText: "Strength" }).tap();
         await total.fill("13");
         // With its roll row the card may scroll here (docs/design/design-v1-roll-request.md 5.7), so Send is scrolled to first.

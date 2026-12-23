@@ -607,7 +607,7 @@ async function rollCard(view: View, fight = true): Promise<void> {
       await total.waitFor();
     }
     await total.tap();
-    await overKeyboard(pat, view, { Total: total, Send: card.getByRole("button", { name: "Send", exact: true }) }, `the roll card ${where}`, async () => {
+    await overKeyboard(pat, view, { Total: total, Send: card.getByRole("button", { name: /^Send / }) }, `the roll card ${where}`, async () => {
       assert.equal(await isFocused(total), true, `${where}: Total keeps focus`);
       await measure(pat, card, `the roll card over the keyboard ${where}`, view.keyboard);
       await shotWithKeyboard(pat, `kb-roll-card-${shotTag(view, fight ? "fight" : "")}`, view.keyboard);

@@ -379,7 +379,7 @@ describe("raccoon-vtt DM tools run", { timeout: 300_000 }, () => {
     await card.getByRole("radiogroup", { name: "Which one you rolled" }).getByRole("radio", { name: "Dexterity" }).tap();
     await card.getByLabel("Total Thorn rolled").fill("15");
     await shots.take(player, "tools-roll-card");
-    await card.getByRole("button", { name: "Send", exact: true }).tap();
+    await card.getByRole("button", { name: /^Send / }).tap();
     await card.waitFor({ state: "detached" });
     const chip = player.getByRole("button", { name: /^STR or DEX save: sent DEX 15\. Pass\./ });
     await chip.waitFor();

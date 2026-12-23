@@ -351,7 +351,7 @@ export async function expectRollCard(label: string): Promise<void> {
     ["Later", card.getByRole("button", { name: "Later" })],
     ...((await roll.count()) > 0 ? [["Roll", roll] as const] : []),
     ["the total", card.getByLabel(/^Total /).first()],
-    ["Send", card.getByRole("button", { name: "Send", exact: true }).first()],
+    ["Send", card.getByRole("button", { name: /^Send / }).first()],
   ];
   // The last step of the card's fit (docs/design/design-v1-roll-request.md 5.7): where even the screen's top cannot hold the question,
   // Later and the answer block with its roll row at once, the header stops sticking and the card scrolls, so each is reached in

@@ -343,7 +343,7 @@ describe("raccoon-vtt roll requests on phones", { timeout: 300_000 }, () => {
     await waitFor("the sheet closed by the summary", async () => !(await logOpen(player)) || null);
     assert.equal(await focused(player), "card", "focus went to the card's dialog");
     assert.equal(await card(player).getByLabel("Total Thorn rolled").inputValue(), "14");
-    await card(player).getByRole("button", { name: "Send", exact: true }).tap();
+    await card(player).getByRole("button", { name: /^Send / }).tap();
     await card(player).waitFor({ state: "detached" });
     await player.getByRole("button", { name: /^WIS check: sent 14\./ }).waitFor();
     await closeAll();
@@ -670,7 +670,7 @@ describe("raccoon-vtt roll requests on phones", { timeout: 300_000 }, () => {
     await ops.send({ t: "actor.effect.remove", target: { characterId: run.thornCharId }, effectId: namedId("fx-stunned") });
     await ask("check", "wis");
     await c.getByLabel("Total Thorn rolled").fill("12");
-    await c.getByRole("button", { name: "Send", exact: true }).tap();
+    await c.getByRole("button", { name: /^Send / }).tap();
     await c.waitFor({ state: "detached" });
     await player.getByRole("button", { name: /^WIS check: sent 12\./ }).tap();
     await c.getByLabel("Total Thorn rolled").waitFor();

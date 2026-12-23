@@ -516,7 +516,7 @@ restFile(null, () => {
           await card.waitFor();
           await frame(pat).waitFor({ state: "detached" });
           await card.getByLabel("Total Thorn rolled").fill("14");
-          await card.getByRole("button", { name: "Send", exact: true }).click();
+          await card.getByRole("button", { name: /^Send / }).click();
           await card.waitFor({ state: "detached" });
           // Thorn again, out from under the answer's chip at the top, brings the strip back, the held strip's mode kept.
           await panTo(pat, patCdp, { x: run.thorn.x + 0.5, y: run.thorn.y + 0.5 }, { x: 160, y: 300 });

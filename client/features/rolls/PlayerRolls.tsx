@@ -54,6 +54,7 @@ import {
   answerFlow,
   answerKey,
   answerLabel,
+  testTitle,
   answerOffers,
   IDLE,
   landingOf,
@@ -1210,6 +1211,8 @@ function CreatureAnswer(props: {
                   type="submit"
                   variant={text.trim() !== "" ? "primary" : "secondary"}
                   size="sm"
+                  // Its roll, since a player answering for two creatures or two requests has a Send on each.
+                  aria-label={`${answerLabel(busy === "send", connected, answered(target))} ${testTitle(request.test)} for ${name}`}
                   busy={busy === "send"}
                   disabled={busy === null ? text.trim() === "" : busy !== "send"}
                 >
