@@ -579,7 +579,8 @@ describe("what shows below the band stays where it is as the band's height chang
   /** Where the band's own top stands on the screen. */
   const bandTop = () => page.querySelector("[data-quick-band]")!.getBoundingClientRect().top;
 
-  test("the person's own press leaves the band where it is, as a line goes and as it comes back, stuck or not", async () => {
+  test("the person's own press leaves the band where it is, as a line goes and as it comes back, stuck or not", async (t) => {
+    t.mock.timers.enable({ apis: ["Date"], now: 1_000_000 });
     for (const anchors of [false, true])
       for (const [from, room] of [[0, 855], [60, 444], [110, 855], [400, 855]] as const) {
         layout = { ...START, room, anchors };
@@ -725,7 +726,8 @@ describe("what shows below the band stays where it is as the band's height chang
     });
   });
 
-  test("a preview in a band that then scrolls inside itself is fitted in its own commit too, and the panel stays", async () => {
+  test("a preview in a band that then scrolls inside itself is fitted in its own commit too, and the panel stays", async (t) => {
+    t.mock.timers.enable({ apis: ["Date"], now: 1_000_000 });
     layout = { ...layout, room: 700, touch: true };
     const p = await panel({ token: "t1" });
     p.scroll(400);
