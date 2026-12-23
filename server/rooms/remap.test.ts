@@ -904,6 +904,53 @@ describe("an imported log (importRoom)", () => {
   });
 });
 
+describe("edited messages in an import (shared/chatEdits.ts)", () => {
+  const MEMBERS = new Map([["dm1", "m-dm"], ["p1", "m-p1"], ["p2", "m-p2"]]);
+  const remapped = (state: RoomState): LogEntry[] => remapState(state, { assets: new Map(), memberIds: MEMBERS, newId: () => uuidv7() }).log;
+
+  test("an edit follows its message to its new id and its people to theirs, a whisper's too, and the room takes both again", () => {
+    const state = room();
+    state.log = [
+      // The message takes the next number in its op, so its id moves.
+      { id: "4:0", at: AT, kind: "chat", from: "p2", text: "first" },
+      { id: "4:7", at: AT, kind: "chat", from: "p1", text: "got 51" },
+      { id: "5:3", at: AT, kind: "whisper", from: "p1", to: ["p2", "dm1"], text: "psst" },
+      { id: "6:0", at: AT, kind: "chat", from: "p1", text: "got 15", revises: "4:7" },
+      { id: "7:0", at: AT, kind: "whisper", from: "p1", to: ["p2", "dm1"], text: "psst!", revises: "5:3" },
+      { id: "8:0", at: AT, kind: "chat", from: "p1", text: "got 15.", revises: "4:7" },
+    ];
+    const parsed = parseRoomState(JSON.parse(JSON.stringify(state)));
+    assert.ok(parsed.ok, parsed.ok ? "" : parsed.message);
+    const log = remapped(parsed.state);
+    assert.deepEqual(log, [
+      { id: "4:0", at: AT, kind: "chat", from: "m-p2", text: "first" },
+      { id: "4:1", at: AT, kind: "chat", from: "m-p1", text: "got 51" },
+      { id: "5:0", at: AT, kind: "whisper", from: "m-p1", to: ["m-p2", "m-dm"], text: "psst" },
+      { id: "6:0", at: AT, kind: "chat", from: "m-p1", text: "got 15", revises: "4:1" },
+      { id: "7:0", at: AT, kind: "whisper", from: "m-p1", to: ["m-p2", "m-dm"], text: "psst!", revises: "5:0" },
+      { id: "8:0", at: AT, kind: "chat", from: "m-p1", text: "got 15.", revises: "4:1" },
+    ]);
+    const again = parseRoomState(JSON.parse(JSON.stringify({ ...room(), log })));
+    assert.ok(again.ok, again.ok ? "" : again.message);
+  });
+
+  test("an edit whose message did not come with the file names none, never a line that now has that id", () => {
+    const state = room();
+    state.log = [
+      { id: "4:3", at: AT, kind: "chat", from: "p1", text: "another message" },
+      { id: "6:0", at: AT, kind: "chat", from: "p1", text: "got 15", revises: "4:0" },
+      { id: "7:0", at: AT, kind: "whisper", from: "p1", to: ["p2"], text: "psst!", revises: "4:1" },
+    ];
+    assert.ok(parseRoomState(JSON.parse(JSON.stringify(state))).ok);
+    const log = remapped(state);
+    assert.equal(log[0]!.id, "4:0", "the id the edit named is another line's now");
+    assert.deepEqual(log.slice(1), [
+      { id: "6:0", at: AT, kind: "chat", from: "m-p1", text: "got 15" },
+      { id: "7:0", at: AT, kind: "whisper", from: "m-p1", to: ["m-p2"], text: "psst!" },
+    ]);
+  });
+});
+
 describe("whispers through an export (shared/logRings.ts)", () => {
   test("56 members who join, whisper the DM and leave stay within an import's limit, and the export imports", () => {
     let state = room();

@@ -805,7 +805,7 @@ export function remapState(file: RoomState, opts: RemapOptions): RoomState {
   const dmLineIds = dmLineIdsOf(state, scenes);
   const dmLines = new Set(state.log.filter((e) => lineAudience(e) === "dm").map((e) => e.id));
   const ranks = rosterRanks(out.members);
-  const kept: { line: LogEntry; old: string; reader?: string; apart: boolean }[] = [];
+  const kept: { line: LogEntry; old: string; revises?: string; reader?: string; apart: boolean }[] = [];
   blocks.assign(state.log.flatMap((line) => (line.parts?.correction ?? []).flatMap((witness) => {
     const parsed = parseKey(witness.key);
     return parsed?.kind === "companionBlock" && witness.characterId !== undefined && characters.has(witness.characterId) ? [parsed.id] : [];
@@ -816,8 +816,9 @@ export function remapState(file: RoomState, opts: RemapOptions): RoomState {
     const e = sourcePruned(stored, (key) => members.has(key)) ?? stored;
     const audience = lineAudience(e);
     const apart = audience !== "shared" || dmLineIds.has(e.id);
-    const { copyOf, parts, ...rest } = e;
-    // A whisper holds who it is from and for and what it says, as log.whisper writes it.
+    const { copyOf, parts, revises: _revises, ...rest } = e;
+    // A whisper holds who it is from and for and what it says, as log.whisper writes it. The message an edit names takes its
+    // new id below, as the lines are numbered.
     const next: LogEntry = e.kind === "whisper" ? { id: e.id, at: e.at, kind: e.kind, ...(e.from !== undefined ? { from: e.from } : {}), ...(e.to !== undefined ? { to: e.to } : {}), ...(e.text !== undefined ? { text: e.text } : {}) } : rest;
     if (e.from !== undefined) next.from = members.of(e.from);
     if (e.to !== undefined) next.to = e.to.map((member) => members.of(member));
@@ -851,13 +852,14 @@ export function remapState(file: RoomState, opts: RemapOptions): RoomState {
       if (!data) continue;
       next.data = data;
     }
-    kept.push({ line: next, old: e.id, ...(reader !== undefined ? { reader } : {}), apart });
+    kept.push({ line: next, old: e.id, ...(e.revises !== undefined ? { revises: e.revises } : {}), ...(reader !== undefined ? { reader } : {}), apart });
   }
   // The players' trap lines count among the shared lines of their op, in the old room's order with them.
   const seenKept = (state.trapSeen ?? []).filter((line) => line.data?.type === "trapSeen");
   const sharedKept = kept.filter((k) => k.reader === undefined && !dmLineIds.has(k.old));
   const sharedIds = numberedWithin<object>([...sharedKept.map((k) => ({ id: k.old, key: k })), ...seenKept.map((line) => ({ id: line.id, key: line }))], 0);
   const copies = new Map<string, number>();
+  const messageIds = new Map<string, string>();
   kept.sort((a, b) => compareLogIds(a.old, b.old));
   for (const k of kept) {
     if (k.reader !== undefined) {
@@ -867,6 +869,11 @@ export function remapState(file: RoomState, opts: RemapOptions): RoomState {
       copies.set(key, count + 1);
       k.line.id = `${seq}:${partyIndex(ranks.get(k.reader)!, count)}`;
     } else if (!dmLineIds.has(k.old)) k.line.id = sharedIds.get(k)!;
+    // An edit comes after its message (stateSchema.ts editProblem), so the message has its new id by now. One whose message
+    // did not come with the file names none, and reads as a message of its own to the same people.
+    messageIds.set(k.old, k.line.id);
+    const message = k.revises === undefined ? undefined : messageIds.get(k.revises);
+    if (message !== undefined) k.line.revises = message;
     // Each line outside the measures is cut to its bound, as the reducer cuts them, so every ring keeps its bytes.
     out.log.push(k.apart ? cutLine(k.line) : k.line);
   }

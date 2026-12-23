@@ -11,7 +11,7 @@ import { exploredReserve, FAR, LIMITS, NO_ROOM_TO_EXPLORE, SCENE_FULL, serialize
 import { projectState } from "#shared/project.ts";
 import { sightEntryMaxBytes } from "#shared/rules/vision.ts";
 import { splitRefusal } from "#shared/rules/walls.ts";
-import type { FreeWall, RoomState } from "#shared/model.ts";
+import type { FreeWall, LogEntry, RoomState } from "#shared/model.ts";
 import { apply, AT, room, scene, token, trap } from "#shared/testutil.ts";
 import { sightPieces, tooManySightPieces } from "#shared/visionLimits.ts";
 import { MANIFEST_VERSION, type ExportManifest, type ManifestAsset } from "./exportRoom.ts";
@@ -19,6 +19,7 @@ import { assertLinesNotAhead, assertWithinLimits, entryToFile, IMPORT_LIMITS, Im
 import { MEMORY_CAP } from "./memorySize.ts";
 import { lastLineSeq } from "./remap.ts";
 import { numberingAdjust, projectionNumbering, SizeGuard } from "./sizeGuard.ts";
+import { parseRoomState } from "./stateSchema.ts";
 
 /** The guard at the far lines, which a file an import takes by them meets on its first ops. */
 const FAR_GUARD = { stateLimit: FAR.roomBytes, sceneLimit: FAR.sceneBytes };
@@ -166,6 +167,54 @@ describe("a backup dated after this server's clock", () => {
 
   test("a room numbered by a count from one is always taken", () => {
     assert.doesNotThrow(() => assertLinesNotAhead(lineAt(3_000), now));
+  });
+});
+
+describe("a file's edited messages (shared/chatEdits.ts)", () => {
+  const PROBLEM = "a message edit does not match its message";
+  const chat = (id: string, more: Partial<LogEntry> = {}): LogEntry => ({ id, at: AT, kind: "chat", from: "p1", text: "hi", ...more });
+  const whisper = (id: string, more: Partial<LogEntry> = {}): LogEntry => chat(id, { kind: "whisper", to: ["p2"], ...more });
+  /** What the import says to a file with this log: null where it takes it. */
+  const said = (...log: LogEntry[]): string | null => {
+    const parsed = parseRoomState(JSON.parse(JSON.stringify(room({ log }))));
+    return parsed.ok ? null : parsed.message;
+  };
+
+  test("an edit comes in beside its message, without it, and out of order in the file, a whisper's recipients in any order", () => {
+    assert.equal(said(chat("1:0"), chat("2:0", { revises: "1:0" }), chat("3:0", { revises: "1:0" })), null);
+    assert.equal(said(whisper("1:0", { to: ["p2", "dm1"] }), whisper("2:0", { to: ["dm1", "p2"], revises: "1:0" })), null);
+    assert.equal(said(chat("2:0", { revises: "1:0" }), chat("1:0")), null);
+    assert.equal(said(chat("2:0", { revises: "1:0" }), whisper("3:0", { revises: "1:0" })), null, "the room's log had dropped both messages");
+  });
+
+  test("an edit that is not its message's own is refused, naming its line", () => {
+    const refused: [string, LogEntry[]][] = [
+      ["another sender's message", [chat("1:0", { from: "p2" }), chat("2:0", { revises: "1:0" })]],
+      ["a whisper's words made public", [whisper("1:0"), chat("2:0", { revises: "1:0" })]],
+      ["a chat's as a whisper", [chat("1:0"), whisper("2:0", { revises: "1:0" })]],
+      ["more recipients", [whisper("1:0"), whisper("2:0", { to: ["p2", "dm1"], revises: "1:0" })]],
+      ["fewer recipients", [whisper("1:0", { to: ["p2", "dm1"] }), whisper("2:0", { revises: "1:0" })]],
+      ["an edit of an edit", [chat("1:0"), chat("2:0", { revises: "1:0" }), chat("3:0", { revises: "2:0" })]],
+      ["an edit of a chat for one reader", [chat("1:0", { to: ["p2"] }), chat("2:0", { revises: "1:0" })]],
+      ["an edit of a chat for its sender alone", [chat("1:0", { to: ["p1"] }), chat("2:0", { revises: "1:0" })]],
+      ["an edit of a chat numbered with the DM's lines", [chat("1:900000"), chat("2:0", { revises: "1:900000" })]],
+      ["an edit of a whisper to nobody", [whisper("1:0", { to: [] }), whisper("2:0", { revises: "1:0" })]],
+      ["an edit of an event", [{ id: "1:0", at: AT, kind: "event", from: "p1" }, chat("2:0", { revises: "1:0" })]],
+      ["an edit for one reader, its message missing", [chat("2:0", { to: ["p2"], revises: "1:0" })]],
+      ["an edit numbered with the DM's lines, its message missing", [chat("2:900000", { revises: "1:0" })]],
+      ["an event that says it edits, its message missing", [{ id: "2:0", at: AT, kind: "event", revises: "1:0" }]],
+      ["a whisper's edit to nobody, its message missing", [whisper("2:0", { to: [], revises: "1:0" })]],
+      ["an edit of itself", [chat("2:0", { revises: "2:0" })]],
+      ["an edit before its message", [chat("1:0", { revises: "2:0" }), chat("2:0")]],
+      ["an edit of a missing line after it", [chat("1:0", { revises: "2:0" })]],
+      ["an id two lines share, one of them private", [whisper("1:0"), chat("1:0"), chat("2:0", { revises: "1:0" })]],
+    ];
+    for (const [what, log] of refused) assert.equal(said(...log), `log.${log.findLastIndex((e) => e.revises !== undefined)}.revises: ${PROBLEM}`, what);
+    assert.match(said(chat("2:0", { revises: "one" }))!, /^log\.0\.revises: /);
+  });
+
+  test("a chat for some readers still comes in, as before, while nothing edits it", () => {
+    assert.equal(said(chat("1:0", { to: ["p2"] }), chat("2:900000"), chat("3:0")), null);
   });
 });
 

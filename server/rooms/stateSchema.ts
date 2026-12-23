@@ -2,8 +2,9 @@ import { z } from "zod";
 import { statBlockFields } from "#core/rules/dnd5e/statBlock.ts";
 import { correctionLogEventSchema } from "#shared/undoContract.ts";
 import { saveOutcomeLedgerSchema } from "#shared/saveOutcomeContract.ts";
-import { ABILITY_KEYS, CONDITION_KEYS, CRIT_RULES, HEIGHTS_CHARS, MAX_HEIGHT_FT, MIN_HEIGHT_FT, ORDER_REVEALS, ROUGH_CHARS, STAIRS_CHARS, STATUS_KEYS, TURN_FLAGS, type MapPhase, type MapVideo, type PhaseGrid, type RoomState, type SceneMap } from "#shared/model.ts";
-import { chunkKey, holderChunkKey } from "#shared/keys.ts";
+import { ABILITY_KEYS, CONDITION_KEYS, CRIT_RULES, HEIGHTS_CHARS, MAX_HEIGHT_FT, MIN_HEIGHT_FT, ORDER_REVEALS, ROUGH_CHARS, STAIRS_CHARS, STATUS_KEYS, TURN_FLAGS, type LogEntry, type MapPhase, type MapVideo, type PhaseGrid, type RoomState, type SceneMap } from "#shared/model.ts";
+import { editMatches, isEditableRoot } from "#shared/chatEdits.ts";
+import { chunkKey, compareLogIds, holderChunkKey } from "#shared/keys.ts";
 import { FAR, fitsIdBytes, LIMITS, MARKED_SHARE_MOST, MOST_SIGHT_HOLDERS, SOUND_LIMITS, SOURCE_MORE_MOST, serializedBytes, soundUseFits, sourceRefs, videoGeometryProblem } from "#shared/limits.ts";
 import { namesPrototypeMember } from "#shared/records.ts";
 import { lengthAs, type SoundUse } from "#shared/sound.ts";
@@ -1139,6 +1140,8 @@ const logEntry = z.strictObject({
   from: id.optional(),
   to: z.array(id).max(MAX_OWNERS).optional(),
   text: longText.optional(),
+  // Which message an edit names is the log's to check (editProblem).
+  revises: lineId.optional(),
   data: logEvent.optional(),
   parts: z
     .strictObject({
@@ -1313,6 +1316,32 @@ function numberingProblem(state: RoomState): string | null {
   return null;
 }
 
+/**
+ * Why a log line that says it edits a message does not, in the log's
+ * order, or null. An edit is itself a chat everyone reads or a whisper with
+ * its own recipients, names a line before it, and is that message's own edit
+ * where the file holds it (shared/chatEdits.ts editMatches): never an edit
+ * of an edit, of a private chat or of another's message, so no file pins
+ * words on a line their writer could not edit, or a public edit on a
+ * private one. The message may be missing, since a room's log keeps only its
+ * newest lines. A hand-made file may give several lines one id, and then
+ * the edit has to match each of them.
+ */
+function editProblem(state: RoomState): string | null {
+  const named = new Map<string, LogEntry[]>();
+  for (const { revises } of state.log) if (revises !== undefined) named.set(revises, []);
+  if (named.size === 0) return null;
+  for (const line of state.log) named.get(line.id)?.push(line);
+  for (const [i, line] of state.log.entries()) {
+    const { revises, ...message } = line;
+    if (revises === undefined) continue;
+    if (!isEditableRoot(message) || compareLogIds(revises, line.id) >= 0 || !named.get(revises)!.every((root) => editMatches(line, root))) {
+      return `log.${i}.revises: a message edit does not match its message`;
+    }
+  }
+  return null;
+}
+
 const NUDGE_PLACE = "a token is drawn between squares only on a square scene, standing unsqueezed on its own square, at most 3/8 of a square off it (1/8 for one that snaps to half squares)";
 
 /**
@@ -1385,6 +1414,8 @@ export function parseRoomState(value: unknown, now = Date.now()): { ok: true; st
   // A new group takes the id after the room's count, so a count below an id the room holds would give that id again.
   const numbering = numberingProblem(state);
   if (numbering) return { ok: false, message: numbering };
+  const edits = editProblem(state);
+  if (edits) return { ok: false, message: edits };
   for (const character of Object.values(state.characters)) {
     if (character.ddbSync && syncAtAhead(character.ddbSync.at, now)) character.ddbSync = { ...character.ddbSync, at: new Date(now).toISOString() };
   }
