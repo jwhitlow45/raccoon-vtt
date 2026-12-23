@@ -71,6 +71,8 @@ export const TWINS: Readonly<Record<SearchedItemKind, (view: DmMenuView, itemId:
   hideHandout: (_, itemId) => ({ panel: "dm", page: itemId }),
   showRecent: () => dm("dm.handouts.recent"),
   showHandout: () => dm("dm.handouts.show"),
+  viewAsParty: () => ({ panel: "dm", section: "check", anchor: "dm.preview.party" }),
+  viewAsTv: () => ({ panel: "dm", section: "check", anchor: "dm.preview.tv" }),
   viewAs: () => ({ panel: "dm", section: "check", anchor: "dm.preview.view-as" }),
 };
 
@@ -86,6 +88,8 @@ const ITEM_WORDS: Readonly<Record<SearchedItemKind, { icon: IconName; names?: re
   hideHandout: { icon: "hidden", names: ["close handout"] },
   showRecent: { icon: "library", names: ["show again"] },
   showHandout: { icon: "library", names: ["handouts", "picture", "image", "pdf", "letter"], suggest: SUGGEST.showHandout },
+  viewAsParty: { icon: "viewAs", names: ["preview party", "what players see"] },
+  viewAsTv: { icon: "viewAs", names: ["preview TV", "check the TV"] },
   viewAs: { icon: "viewAs", names: ["preview"] },
 };
 

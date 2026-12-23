@@ -51,6 +51,8 @@ export type ChipOpen =
   | { t: "floor" }
   | { t: "xcard" }
   | { t: "viewAs"; memberId: string; name: string }
+  | { t: "viewAsParty" }
+  | { t: "viewAsTv" }
   | { t: "sheet"; characterId: string }
   | { t: "newCharacter" };
 
@@ -384,14 +386,15 @@ export function dmMenuSections(view: DmMenuView): ChipSection[] {
     );
   }
 
-  // Preview: View as each player, by name.
+  // Preview: what every player sees and what a TV shows, which need nobody joined, then View as each player, by name.
   const members = Object.values(view.members)
     .filter((m): m is Member => m !== undefined && m.kind === "player")
     .sort((a, b) => a.name.localeCompare(b.name));
-  section(
-    "preview",
-    members.map((m): ChipItem => ({ id: `viewAs:${m.id}`, kind: "viewAs", title: viewAs(m.name), role: "action", run: openRun({ t: "viewAs", memberId: m.id, name: m.name }) })),
-  );
+  section("preview", [
+    { id: "viewAsParty", kind: "viewAsParty", title: CHIP_WORDS.viewAsParty, role: "action", run: openRun({ t: "viewAsParty" }) },
+    { id: "viewAsTv", kind: "viewAsTv", title: CHIP_WORDS.viewAsTv, role: "action", run: openRun({ t: "viewAsTv" }) },
+    ...members.map((m): ChipItem => ({ id: `viewAs:${m.id}`, kind: "viewAs", title: viewAs(m.name), role: "action", run: openRun({ t: "viewAs", memberId: m.id, name: m.name }) })),
+  ]);
 
   // What gave way from the bar: only while its chip is off the bar.
   if (view.time) section("time", [{ id: "time", kind: "time", title: view.time.text, role: "action", description: view.time.name, part: "time", run: openRun({ t: "time" }) }]);
@@ -468,6 +471,7 @@ function reshowRun(entry: RecentHandout, room: RecentRoom): ChipRun {
 /** A player's view as the You menu reads it: their own member and the characters their projection holds. */
 export type YouMenuView = Partial<BarRows> & {
   memberId: string;
+  /** Their member, or in the party's preview, which is on no roster, what its chip reads (ChipMenus.tsx useYou). */
   member: Pick<Member, "name"> | undefined;
   /** A player's projection leaves out the owners of a character that is not theirs (`ownerIds ?? []`). */
   characters: Readonly<Record<string, (Pick<Character, "id" | "name"> & { ownerIds?: readonly string[] }) | undefined>>;

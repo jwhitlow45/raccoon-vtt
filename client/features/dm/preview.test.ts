@@ -14,7 +14,7 @@ import { createRoomStore } from "../../state/store.ts";
 import { FakeClock } from "../../state/testing.ts";
 import type { Ended } from "../../state/types.ts";
 import { EMPTY_EPHEMERAL, INITIAL_LOCAL, type RoomView } from "../../state/types.ts";
-import { createPreview, previewNotice, previewRoom, PREVIEW_LOAD_MS, watchPreviewLoad, type PreviewLoad } from "./preview.ts";
+import { createPreview, playersSceneName, previewNotice, previewOfTarget, PREVIEW_REFUSED, previewRoom, PREVIEW_LOAD_MS, PREVIEW_SAVED, previewWords, watchPreviewLoad, type PreviewLoad } from "./preview.ts";
 
 const { thorn, cave } = FIXTURE_IDS;
 
@@ -355,5 +355,57 @@ describe("view as a player (docs/design/design-v1-per-player-vision.md 7.4)", ()
       "failed",
       "a socket with no frame gives up at its own 5 s deadline first",
     );
+  });
+});
+
+describe("whose view a preview is, and what it says (docs/design/design-v1-audience-previews.md 4)", () => {
+  /** The banner as it reads, at rest and just after a refused tap. */
+  const banner = (kind: "member" | "party" | "tv", scene: string | null, refused = false) => {
+    const w = previewWords(previewOfTarget(kind === "member" ? { kind, memberId: "p1", name: "Ana", returnFocus: null } : { kind, returnFocus: null }), scene);
+    return [w.title, w.about, refused ? PREVIEW_REFUSED : PREVIEW_SAVED, w.after].filter((part) => part !== null).join(" ");
+  };
+
+  test("the party's and the TV's banners name the players' scene, and a player's reads as it did", () => {
+    assert.equal(banner("party", "Crypt of Bones"), "Viewing as the party on Crypt of Bones. What every player sees without a character of their own. Nothing here is saved.");
+    assert.equal(banner("tv", "Crypt of Bones"), "Viewing as the TV on Crypt of Bones. Framed for this screen, not the TV's. Nothing here is saved.");
+    assert.equal(banner("member", "Crypt of Bones"), "Viewing as Ana. Nothing here is saved. Whispers between players are not shown.");
+    assert.equal(banner("party", null), "Viewing as the party. No scene is shown to players yet. Nothing here is saved.");
+    assert.equal(banner("tv", null), "Viewing as the TV. No scene is shown to players yet. Nothing here is saved.");
+  });
+
+  test("a refused tap says so in the place of the line about saving", () => {
+    assert.equal(banner("party", "Crypt", true), "Viewing as the party on Crypt. What every player sees without a character of their own. Read-only: nothing you do here is saved.");
+    assert.equal(banner("member", null, true), "Viewing as Ana. Read-only: nothing you do here is saved. Whispers between players are not shown.");
+  });
+
+  test("the dialog's name, the wait and the failure of each", () => {
+    const say = (kind: "party" | "tv") => {
+      const w = previewWords(previewOfTarget({ kind, returnFocus: null }), "Crypt");
+      return [w.dialog, w.loading, w.failed];
+    };
+    assert.deepEqual(say("party"), ["Viewing as the party", "Loading what the party sees…", "Could not load what the party sees."]);
+    assert.deepEqual(say("tv"), ["Viewing as the TV", "Loading what the TV shows…", "Could not load what the TV shows."]);
+    const ana = previewWords({ kind: "member", name: "Ana" }, null);
+    assert.deepEqual([ana.dialog, ana.loading, ana.failed], ["Viewing as Ana", "Loading what Ana sees…", "Could not load what Ana sees."]);
+  });
+
+  test("a player's name follows the room, and the party and the TV go by ids no member holds", () => {
+    const target = { kind: "member" as const, memberId: "p1", name: "Ana", returnFocus: null };
+    assert.deepEqual(previewOfTarget(target, "Anna"), { kind: "member", memberId: "p1", name: "Anna" });
+    assert.deepEqual(previewOfTarget(target), { kind: "member", memberId: "p1", name: "Ana" }, "one who left keeps the name they were opened by");
+    assert.deepEqual(previewOfTarget({ kind: "party", returnFocus: null }), { kind: "party", memberId: "preview:party", name: "the party" });
+    assert.deepEqual(previewOfTarget({ kind: "tv", returnFocus: null }), { kind: "tv", memberId: "preview:tv", name: "the TV" });
+  });
+
+  test("the players' scene is named by itself, not by a floor of it, and is none where players have none or it is gone", () => {
+    const state = room();
+    state.scenes.s1 = scene("s1", { name: "Tower", floor: { of: "s1", name: "Ground floor", index: 0 } as never });
+    state.meta.playerSceneId = "s1";
+    assert.equal(playersSceneName(state), "Tower");
+    state.meta.playerSceneId = "gone";
+    assert.equal(playersSceneName(state), null);
+    state.meta.playerSceneId = null;
+    assert.equal(playersSceneName(state), null);
+    assert.equal(playersSceneName(null), null);
   });
 });

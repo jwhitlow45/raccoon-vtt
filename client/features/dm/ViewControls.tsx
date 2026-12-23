@@ -12,6 +12,7 @@ import { useRoomScope, useScoped } from "../../state/scope.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
 import { bringEveryone, focusScene as sceneInFocus, subscribeFocus } from "./camera.ts";
 import { followAtOf, sendFollow } from "./followReceipt.ts";
+import { playersSceneName } from "./preview.ts";
 import { SteadyLine } from "./SteadyLine.tsx";
 import { viewAsSlot } from "./viewAs.tsx";
 import { PartySightToggle } from "../vision/PartySightToggle.tsx";
@@ -105,7 +106,7 @@ export function TableNow(props: { showButton: RefObject<HTMLButtonElement | null
   );
 }
 
-/** What only the DM sees: one player's view, and Party sight on a scene with party vision. */
+/** What only the DM sees: the party's view, the TV's and one player's, and Party sight on a scene with party vision. */
 export function PreviewSection(props: { fold: { open: boolean; onToggle(): void } }) {
   const members = useRoomView((s) => s.view?.members);
   // Party sight veils the map only on a scene with party vision (PartySightToggle).
@@ -114,11 +115,40 @@ export function PreviewSection(props: { fold: { open: boolean; onToggle(): void 
     const scene = s.sceneId ? s.view?.scenes[s.sceneId] : undefined;
     return scene !== undefined && visionOn(scene);
   });
+  const elsewhere = useRoomView((s) => (s.view && s.sceneId && !onPlayersScene(s.view, s.sceneId) ? playersSceneName(s.view) : null));
   return (
     <Fold title="Preview" {...props.fold} keep value={checkSummary(sightShown ? partySight : null)} search="dm.preview">
+      <ViewAsAudience elsewhere={elsewhere} />
       <ViewAsPlayer members={members} />
       <PartySightToggle />
     </Fold>
+  );
+}
+
+/**
+ * View as the party and View as the TV (docs/design/design-v1-audience-previews.md
+ * 3), before anyone has joined. Both show the players' scene, so while the
+ * DM looks at another one (`elsewhere` names the players') they say so. It
+ * names no floor, since a TV shows the floor the party stands on.
+ */
+function ViewAsAudience(props: { elsewhere: string | null }) {
+  const viewAs = useScoped(viewAsSlot);
+  return (
+    <Together>
+      {/* A line each, as the side panel never has room for both: a second one in the same line would wrap with its letters past the first one's. */}
+      <Line>
+        <Go icon="person" search="dm.preview.party" onClick={(e) => viewAs.open({ kind: "party", returnFocus: e.currentTarget })}>
+          {CHIP_WORDS.viewAsParty}
+        </Go>
+      </Line>
+      <Line>
+        <Go icon="person" search="dm.preview.tv" onClick={(e) => viewAs.open({ kind: "tv", returnFocus: e.currentTarget })}>
+          {CHIP_WORDS.viewAsTv}
+        </Go>
+      </Line>
+      <Help>See what every player sees, or what a TV at the table shows, before anyone joins. Nothing you do there is saved.</Help>
+      {props.elsewhere ? <Help>{`Players are on ${props.elsewhere}, so a preview shows ${props.elsewhere}.`}</Help> : null}
+    </Together>
   );
 }
 
@@ -138,7 +168,8 @@ function ViewAsPlayer(props: { members: Record<string, Member | undefined> | und
   const viewAs = useScoped(viewAsSlot);
   const chosen = players.find((p) => p.id === picked) ?? players[0];
 
-  if (!chosen) return <Help>View as a player: no players have joined yet.</Help>;
+  // With nobody joined the two above work, and this has nobody to offer.
+  if (!chosen) return null;
   return (
     <Together>
       <ChooseLong
@@ -155,7 +186,7 @@ function ViewAsPlayer(props: { members: Record<string, Member | undefined> | und
         ))}
       </ChooseLong>
       <Line>
-        <Go icon="person" onClick={(e) => viewAs.open({ memberId: chosen.id, name: chosen.name, returnFocus: e.currentTarget })}>{`View as ${chosen.name}`}</Go>
+        <Go icon="person" onClick={(e) => viewAs.open({ kind: "member", memberId: chosen.id, name: chosen.name, returnFocus: e.currentTarget })}>{`View as ${chosen.name}`}</Go>
       </Line>
     </Together>
   );

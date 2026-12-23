@@ -1,0 +1,308 @@
+import "../../components/testing/register.ts";
+import { fakeWindow, page, PageElement, PageEvent, place, pointer, settled, type PageNode } from "../../components/testing/dom.ts";
+import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
+import { afterEach, beforeEach, describe, test } from "node:test";
+import type { Handout } from "#shared/model.ts";
+import { projectState } from "#shared/project.ts";
+import { PREVIEW_IDS } from "#shared/protocol.ts";
+import { room, token } from "#shared/testutil.ts";
+import { PRESS_AGAIN_MS } from "../../lib/pressAgain.ts";
+
+/*
+ * The TV's page inside the DM's own ("View as the TV",
+ * docs/design/design-v1-audience-previews.md 6 to 8). The DM's browser may
+ * hold a real TV's session and choices, so with `preview` nothing on the
+ * page may act on them: every control is pressed here with the network,
+ * the address, the storage and the device's settings watched. The same
+ * page without `preview` is drawn too, so each watch is seen to work.
+ */
+
+type Did = { fetch: string[]; address: string[]; wrote: string[]; read: string[]; applied: string[]; wakeLock: number; sound: number; voices: string[] };
+const did = ((globalThis as Record<string, unknown>)["tvDid"] = { fetch: [], address: [], wrote: [], read: [], applied: [], wakeLock: 0, sound: 0, voices: [] } satisfies Did) as Did;
+const kept = new Map<string, string>();
+const storage = {
+  getItem: (k: string) => (did.read.push(k), kept.get(k) ?? null),
+  setItem: (k: string, v: string) => void (did.wrote.push(k), kept.set(k, v)),
+  removeItem: (k: string) => void (did.wrote.push(k), kept.delete(k)),
+};
+Object.assign(globalThis, {
+  localStorage: storage,
+  sessionStorage: storage,
+  fetch: (url: unknown) => {
+    did.fetch.push(String(url));
+    return Promise.resolve(new Response("{}", { status: 200, headers: { "content-type": "application/json" } }));
+  },
+});
+Object.assign(fakeWindow, { location: { pathname: "/r/ROOM", search: "", hash: "", replace: (url: string) => void did.address.push(url), assign: (url: string) => void did.address.push(url) } });
+Object.assign(globalThis, { location: (fakeWindow as unknown as { location: unknown }).location, history: fakeWindow.history });
+const went = (_state: unknown, _title?: string, url?: string) => void (url !== undefined && did.address.push(url));
+Object.assign(fakeWindow.history, { pushState: went, replaceState: went });
+Object.defineProperty(navigator, "wakeLock", { configurable: true, value: { request: async () => (did.wakeLock++, { addEventListener() {}, release: async () => {} }) } });
+Object.assign(page, { fullscreenEnabled: true, fullscreenElement: null });
+Object.assign(page.documentElement, { requestFullscreen: async () => {} });
+
+// The canvas and the sound engine need a browser. What the page asks of the settings and of its voices is counted on the way through.
+registerHooks({
+  load(url, context, next) {
+    const stub = (source: string) => ({ format: "module" as const, shortCircuit: true, source });
+    if (url.endsWith("/canvas/Stage.tsx")) return stub('import { createElement } from "react"; export const MapStage = (p) => createElement("canvas", { "data-view": p.view?.kind, "data-turn": p.view?.turn, "data-role": p.role });');
+    if (url.endsWith("/canvas/SceneLoading.tsx")) return stub("export const SceneLoadingOverlay = () => null;");
+    if (url.endsWith("/engine/SoundHost.tsx")) return stub("export function SoundHost() { globalThis.tvDid.sound++; return null; }");
+    if (url.endsWith("/floors/useFloors.ts")) return stub('export function useFloorVoice() { globalThis.tvDid.voices.push("floor"); }');
+    if (url.endsWith("/weather/WeatherVoice.ts")) return stub('export function useWeatherVoice() { globalThis.tvDid.voices.push("weather"); }');
+    return next(url, context);
+  },
+});
+
+const { createElement } = await import("react");
+const { createRoot } = await import("react-dom/client");
+const { createRoomStore } = await import("../../state/store.ts");
+const { RoomProvider } = await import("../../state/view.ts");
+const { PreviewContext } = await import("../dm/previewContext.ts");
+const { createPreview } = await import("../dm/preview.ts");
+const { DisplayScreen } = await import("./DisplayRoom.tsx");
+const settings = await import("../device/settings.ts");
+for (const [name, subscribe] of [["uiScale", settings.subscribeUiScale], ["weather", settings.subscribeWeatherMode], ["animatedMaps", settings.subscribeAnimatedMaps]] as const) subscribe(() => did.applied.push(name));
+
+const handoutOf = (id: string, title: string, pages = 1): Handout => ({ id, rev: 0, assetId: "a", title, to: "all", shownAt: "2026-10-17T19:10:00.000Z", ...(pages > 1 ? { pages: Array.from({ length: pages }, (_, i) => ({ assetId: `p${i}`, width: 10, height: 10 })) } : {}) }) as Handout;
+
+/** The words on an element that show: a control holds its widest words beside them, unseen (components/kinds/Press.tsx). */
+const words = (at: PageNode): string => (at instanceof PageElement ? (at.style["visibility"] === "hidden" ? "" : at.childNodes.map(words).join("")) : at.textContent);
+
+type Tv = { root: PageElement; dialog: PageElement; exit: PageElement; end(): Promise<void> };
+
+/** What a failed test left up, whose listeners would take the next one's keys. */
+const ends = new Set<() => Promise<void>>();
+afterEach(async () => {
+  for (const end of ends) await end();
+});
+
+/** The page as TvPreview stands it: in the preview's dialog, beside a banner with Exit. */
+async function tv(options: { preview?: false; handout?: Handout } = {}): Promise<Tv> {
+  const preview = options.preview !== false;
+  const id = PREVIEW_IDS.tv;
+  const state = room({ tokens: { g1: token("g1") } });
+  const source = createRoomStore({ roomId: "ROOM", you: { memberId: id, role: "player" }, ...(preview ? { display: true as const } : {}) });
+  const handouts = options.handout ? { [options.handout.id]: options.handout } : {};
+  source.applySnapshot({ t: "snapshot", seq: 1, state: { ...projectState({ ...state, handouts }, { memberId: id, role: "player" }, { sceneId: "s1" }) } as never, you: { memberId: id, role: preview ? "player" : "display", sceneId: "s1" }, watermark: 0 });
+  source.setConnection("open");
+  const from = preview ? createPreview(source.store, id) : { store: source.store, ui: source.ui, actions: {} as never };
+  const screen = createElement(RoomProvider, {
+    store: from.store,
+    actions: from.actions,
+    ui: from.ui,
+    assets: { url: (asset: string) => `/asset/${asset}` },
+    display: true,
+    children: createElement(DisplayScreen, { roomId: "ROOM", followDm: source.followDm, ...(preview ? { preview: true as const, size: 1 as const, under: new Set<Element>() } : {}) }),
+  });
+  const at = place();
+  const root = createRoot(at.root as never);
+  root.render(
+    createElement("dialog", { "aria-modal": "true", open: true, tabIndex: -1 }, createElement("button", { "data-exit": "" }, "Exit"), createElement(PreviewContext.Provider, { value: preview ? { kind: "tv", memberId: id, name: "the TV" } : null, children: screen })),
+  );
+  await settled();
+  const end = async () => {
+    if (!ends.delete(end)) return;
+    root.unmount();
+    await settled();
+    at.remove();
+  };
+  ends.add(end);
+  const dialog = at.root.querySelector("dialog")!;
+  return { root: at.root, dialog, exit: dialog.querySelector("[data-exit]")!, end };
+}
+
+/** Presses a key on an element, or where focus stands, and says whether the page took it from the browser. */
+async function key(name: string, on: PageElement = page.activeElement): Promise<"taken" | "left"> {
+  const left = on.dispatchEvent(new PageEvent("keydown", { key: name }));
+  await settled();
+  return left ? "left" : "taken";
+}
+const menu = (at: Tv) => at.root.querySelector('[role="menu"]');
+const buttons = (at: Tv) => menu(at)?.querySelectorAll("button") ?? [];
+const rows = (at: Tv) => buttons(at).map(words);
+const row = (at: Tv, name: string) => buttons(at).find((b) => words(b) === name) ?? assert.fail(`no row says "${name}": ${rows(at).join(" | ")}`);
+const isOn = (at: Tv, name: string) => row(at, name).getAttribute("aria-checked");
+const tap = (at: Tv) => pointer(at.root.querySelector("main")!.children.find((c) => c.hasAttribute("aria-hidden"))!);
+const view = (at: Tv) => at.root.querySelector("canvas")?.getAttribute("data-view");
+const TURN = "Show whose turn it is";
+
+beforeEach(() => {
+  kept.clear();
+  // A real TV's choices on this browser, from "Open on this device".
+  for (const [k, v] of [["rvtt.display.mode", "follow"], ["rvtt.display.turn", "on"], ["rvtt.display.date", "on"], ["rvtt.display.room", "ROOM"], ["rvtt.displayUiScale", "2"], ["rvtt.displayWeather", "off"], ["rvtt.handoutsClosed.ROOM.preview:tv", JSON.stringify(["h1@2026-10-17T19:10:00.000Z"])]] as const) kept.set(k, v);
+  Object.assign(did, { fetch: [], address: [], wrote: [], read: [], applied: [], wakeLock: 0, sound: 0, voices: [] });
+  page.focused?.blur();
+});
+
+describe("the TV's menu in the preview", () => {
+  test("holds the view, the turn and the date, and none of the rows that act on the device or a real TV", async () => {
+    const at = await tv();
+    await tap(at);
+    assert.deepEqual(rows(at), ["Follow the scene", "Top-down", "Isometric", TURN, "Show the date and time"]);
+    assert.deepEqual([isOn(at, TURN), isOn(at, "Show the date and time")], ["false", "false"], "a new TV's");
+    await at.end();
+    const real = await tv({ preview: false });
+    await tap(real);
+    for (const name of ["Follow the DM", "Fit the map", "Full screen", "200%", "75%", "Leave…"]) row(real, name);
+    assert.deepEqual([isOn(real, TURN), isOn(real, "Show the date and time")], ["true", "true"], "the choices this browser keeps");
+  });
+
+  test("every control pressed, in Isometric too, asks the server nothing, goes nowhere, stores nothing and leaves the device's settings", async () => {
+    const at = await tv();
+    await tap(at);
+    const before = [...kept];
+    await pointer(row(at, "Isometric"));
+    assert.equal(view(at), "isometric");
+    row(at, "Turn left");
+    row(at, "Turn right");
+    for (let round = 0; round < 2; round++) {
+      for (let i = 0; i < rows(at).length; i++) {
+        const name = rows(at)[i];
+        await pointer(buttons(at)[i]!);
+        assert.ok(menu(at), `the menu stays open over ${name}`);
+      }
+    }
+    await at.end();
+    assert.deepEqual([did.fetch, did.address, did.wrote, did.applied], [[], [], [], []]);
+    assert.deepEqual([...kept], before, "a real TV's choices here are untouched");
+  });
+
+  test("the same presses on a real TV's page are seen by each of those watches", async () => {
+    const at = await tv({ preview: false });
+    assert.ok(did.wrote.includes("rvtt.display.mode"));
+    await tap(at);
+    await pointer(row(at, "130%"));
+    assert.ok(did.applied.includes("uiScale"));
+    await pointer(row(at, "Leave…"));
+    await new Promise((done) => setTimeout(done, PRESS_AGAIN_MS + 50));
+    await pointer(buttons(at).find((b) => words(b) === "Leave")!, { at: performance.now() });
+    await settled();
+    assert.equal(did.fetch.length, 1);
+    assert.deepEqual(did.address, ["/"]);
+    await at.end();
+    settings.restoreUiScale();
+  });
+
+  test("its choices last as long as the preview, and the next one starts at a new TV's again", async () => {
+    for (let look = 0; look < 2; look++) {
+      const at = await tv();
+      await tap(at);
+      assert.deepEqual([isOn(at, TURN), view(at)], ["false", "topDown"], `look ${look}`);
+      await pointer(row(at, TURN));
+      await pointer(row(at, "Isometric"));
+      assert.deepEqual([isOn(at, TURN), view(at)], ["true", "isometric"], `look ${look}`);
+      await at.end();
+    }
+    assert.deepEqual(did.read.filter((k) => k.startsWith("rvtt.display")), [], "no TV's choice is even read");
+  });
+});
+
+describe("what the preview does not run", () => {
+  test("no wake lock, sound or voice, which a real TV has", async () => {
+    const at = await tv();
+    assert.deepEqual([did.wakeLock, did.sound, did.voices], [0, 0, []]);
+    assert.equal(at.root.querySelectorAll("[data-rvtt-view-status]").length, 0);
+    await at.end();
+    await tv({ preview: false });
+    assert.equal(did.wakeLock, 1);
+    assert.ok(did.sound > 0 && did.voices.includes("floor") && did.voices.includes("weather"));
+  });
+
+  test("the page fills the box it is given, and a TV's the window", async () => {
+    const style = (at: Tv) => at.root.querySelector("main")!.parentElement!.style;
+    const at = await tv();
+    assert.deepEqual([style(at)["position"], style(at)["height"]], ["absolute", undefined]);
+    await at.end();
+    const real = await tv({ preview: false });
+    assert.deepEqual([style(real)["position"], style(real)["height"]], ["fixed", "100dvh"]);
+  });
+});
+
+describe("handouts in the preview", () => {
+  test("one shown to everyone shows whatever a list here says was closed, and a tap closes it for this look alone", async () => {
+    for (let look = 0; look < 2; look++) {
+      const at = await tv({ handout: handoutOf("h1", "The old map") });
+      const handout = at.root.querySelector('[role="dialog"]');
+      assert.equal(handout?.getAttribute("aria-label"), "The old map");
+      await pointer(handout!);
+      assert.equal(at.root.querySelectorAll('[role="dialog"]').length, 0);
+      await at.end();
+    }
+    assert.deepEqual(did.wrote, []);
+  });
+});
+
+describe("the preview's keys", () => {
+  test("a key opens the menu from the dialog, which has focus from the start, and from the body, where it falls", async () => {
+    for (const from of ["dialog", "body"] as const) {
+      const at = await tv();
+      assert.equal(await key("Enter", from === "dialog" ? at.dialog : page.body), "taken");
+      assert.ok(menu(at), from);
+      assert.equal(words(page.activeElement), "Follow the scene", "focus goes to the first row");
+      assert.equal(await key("ArrowDown"), "taken");
+      assert.equal(words(page.activeElement), "Top-down");
+      await at.end();
+    }
+  });
+
+  test("Enter and Space on Exit are Exit's: no menu opens, closed or open, or with a handout showing", async () => {
+    for (const setup of ["at rest", "menu", "handout"] as const) {
+      const at = await tv(setup === "handout" ? { handout: handoutOf("h2", "Letter", 2) } : {});
+      if (setup === "menu") await tap(at);
+      const drawn = at.root.textContent;
+      for (const name of ["Enter", " "]) assert.equal(await key(name, at.exit), "left", `${setup} ${name}`);
+      assert.equal(at.root.textContent, drawn, setup);
+      await at.end();
+    }
+  });
+
+  test("Escape closes the open menu, from the banner too, and is left to leave the preview otherwise", async () => {
+    const at = await tv();
+    for (const from of [at.dialog, at.exit]) {
+      await tap(at);
+      assert.ok(menu(at));
+      assert.equal(await key("Escape", from), "taken");
+      assert.ok(!menu(at));
+      assert.equal(await key("Escape", from), "left", "the next one leaves");
+      assert.ok(!menu(at));
+    }
+  });
+
+  test("Escape over a handout leaves, whether it has one page or several, its bar showing or not, and the handout stays", async () => {
+    for (const pages of [1, 3]) {
+      const at = await tv({ handout: handoutOf("h2", "Letter", pages) });
+      assert.equal(await key("Escape", at.dialog), "left", `${pages} pages`);
+      if (pages > 1) {
+        assert.equal(await key("Enter", at.dialog), "taken");
+        assert.ok(at.root.querySelector('[role="toolbar"]'));
+        assert.equal(await key("Escape"), "left", "with its bar");
+      }
+      assert.ok(at.root.querySelector('[role="dialog"]'));
+      await at.end();
+    }
+  });
+
+  test("while the DM's own dialog is over the preview the page takes no key, from the dialog, or from the body its button dropped focus to", async () => {
+    const at = await tv();
+    const card = page.createElement("dialog");
+    card.setAttribute("aria-modal", "true");
+    const dismiss = page.createElement("button");
+    card.appendChild(dismiss);
+    for (const open of [false, true]) {
+      if (open) await tap(at);
+      page.body.appendChild(card);
+      for (const target of [dismiss, page.body]) for (const name of ["Enter", " ", "Escape", "ArrowDown"]) assert.equal(await key(name, target), "left", `${name}, menu ${open ? "open" : "closed"}`);
+      assert.equal(menu(at) !== null, open, "the TV's menu neither opens nor closes");
+      page.body.removeChild(card);
+    }
+    assert.equal(await key("Escape", page.body), "taken", "once it goes, the menu's Escape is the menu's again");
+  });
+
+  test("a real TV still takes every key, Escape over a handout included", async () => {
+    const real = await tv({ preview: false, handout: handoutOf("h3", "Letter") });
+    assert.equal(await key("Escape", page.body), "taken");
+    assert.equal(real.root.querySelectorAll('[role="dialog"]').length, 0);
+  });
+});

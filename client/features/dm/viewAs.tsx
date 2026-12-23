@@ -9,18 +9,25 @@ import { tokenOwnerIds } from "../tokens/access.ts";
 /*
  * View as a player from wherever the DM stands (D-261027-09): the DM
  * panel's picker, the dots of a token's card, and the person beside each
- * player in its panel's Owners group. Every entry opens the one preview this
+ * player in its panel's Owners group. The DM panel and the DM's menu open the
+ * party's view and the TV's here too. Every entry opens the one preview this
  * Room holds (PlayerPreview.tsx ViewAsHost), so two entries can never stack two previews, and
  * each names the control focus returns to when the preview ends.
  */
 
-export type ViewAsTarget = {
-  memberId: string;
-  /** The name to show until the room's copy of the member is read, and after the member left. */
-  name: string;
-  /** The control that opened it, which takes focus back on Exit: a list's own button, not the list item, which has gone by then. */
-  returnFocus: HTMLElement | null;
-};
+/** The control that opened a preview, which takes focus back on Exit: a list's own button, not the list item, which has gone by then. */
+type Opener = { returnFocus: HTMLElement | null };
+
+/** Whose view the preview shows: one player's, what every player sees, or what a table display shows (docs/design/design-v1-audience-previews.md 2). */
+export type ViewAsTarget =
+  | ({
+      kind: "member";
+      memberId: string;
+      /** The name to show until the room's copy of the member is read, and after the member left. */
+      name: string;
+    } & Opener)
+  | ({ kind: "party" } & Opener)
+  | ({ kind: "tv" } & Opener);
 
 export type ViewAs = {
   readonly store: StoreApi<{ target: ViewAsTarget | null }>;
@@ -78,7 +85,7 @@ export function ViewAsEye(props: { player: Pick<Member, "id" | "name"> }) {
   const { player } = props;
   if (!dm) return null;
   return (
-    <Act alone="bare" icon="person" data-rvtt-action={`view-as:${player.id}`} onClick={(e) => viewAs.open({ memberId: player.id, name: player.name, returnFocus: e.currentTarget })}>
+    <Act alone="bare" icon="person" data-rvtt-action={`view-as:${player.id}`} onClick={(e) => viewAs.open({ kind: "member", memberId: player.id, name: player.name, returnFocus: e.currentTarget })}>
       {`View as ${player.name}`}
     </Act>
   );

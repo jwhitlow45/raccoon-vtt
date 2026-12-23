@@ -25,6 +25,8 @@ export type DmItemKind =
   | "bringEveryone"
   | "movePlayers"
   | "phase"
+  | "viewAsParty"
+  | "viewAsTv"
   | "viewAs"
   | "time"
   | "nowPlaying"
@@ -104,6 +106,9 @@ export const CHIP_WORDS = {
   handoutDialogTitle: "Show a handout",
   rememberedTitleHint: "This device keeps the title for the next time you show this image.",
   document: "Document",
+  // The DM panel's Preview buttons say the same (features/dm/ViewControls.tsx).
+  viewAsParty: "View as the party",
+  viewAsTv: "View as the TV",
 } as const;
 
 export type ChipWord = keyof typeof CHIP_WORDS;

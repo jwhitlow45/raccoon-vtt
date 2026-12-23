@@ -19,6 +19,7 @@ import { EVERYONE } from "./catalog/everyone.ts";
 import type { Catalog, CatalogEntry, SearchContext } from "./catalog/types.ts";
 import { isSearchId, type SearchEntry, type SearchRoute } from "./entry.ts";
 import { buildIndex, searchRole, VIEW_ANCHORS } from "./index.ts";
+import { parseQuery, rank } from "./match.ts";
 import { modulesFor } from "../modules/registry.ts";
 import { showEntries } from "../modules/search.ts";
 import type { FeatureChoices } from "../modules/store.ts";
@@ -92,6 +93,8 @@ const KINDS = {
   bringEveryone: true,
   movePlayers: true,
   phase: true,
+  viewAsParty: true,
+  viewAsTv: true,
   viewAs: true,
   time: true,
   nowPlaying: true,
@@ -238,14 +241,30 @@ describe("the DM menu's items (design-v1-qol.md 5, Acting and 6)", () => {
     assert.deepEqual(twin("movePlayers"), { panel: "scenes", page: "scene:crypt" });
     assert.deepEqual(twin("hideHandout", "hide:h1"), { panel: "dm", page: "hide:h1" }, "that handout's own Hide");
     assert.deepEqual(twin("showRecent"), { panel: "dm", anchor: "dm.handouts.recent" });
+    assert.deepEqual(twin("viewAsParty"), { panel: "dm", section: "check", anchor: "dm.preview.party" });
+    assert.deepEqual(twin("viewAsTv"), { panel: "dm", section: "check", anchor: "dm.preview.tv" });
     assert.deepEqual(twin("viewAs"), { panel: "dm", section: "check", anchor: "dm.preview.view-as" });
     assert.deepEqual(twin("phase"), { panel: "scenes", section: "map", anchor: "scenes.map.phases" }, "the scene in view's own Show a phase");
+  });
+
+  test("the party's view and the TV's are found by name and by what a DM would call them, each in one row", () => {
+    const list = buildIndex({ state: DM_VIEW(), wide: true, keys: keysOf(DM_VIEW()), catalogs: [EVERYONE, DM_CATALOG], monsters: null, soundFiles: true }).items;
+    const found = (text: string) => rank(list, parseQuery(text)).map((e) => e.id);
+    for (const [id, words] of [
+      ["item:viewAsParty", ["view as the party", "preview party", "what players see"]],
+      ["item:viewAsTv", ["view as the tv", "preview tv", "check the tv"]],
+    ] as const) {
+      for (const text of words) {
+        assert.equal(found(text)[0], id, text);
+        assert.equal(found(text).filter((other) => other === id || other.includes("dm.preview")).length, 1, text);
+      }
+    }
   });
 
   test("without the menu's own view the DM's index reads the room's, and a player's never draws an item", () => {
     const dm = buildIndex({ state: DM_VIEW(), wide: true, keys: keysOf(DM_VIEW()), catalogs: [EVERYONE, DM_CATALOG], monsters: null, soundFiles: true });
     const items = dm.items.filter((i) => i.entry.act.t === "item").map((i) => i.entry.id);
-    assert.deepEqual(items.sort(), ["item:blackout", "item:bringEveryone", "item:follow", "item:showHandout", "item:viewAs:p1", "item:viewAs:p2"].sort());
+    assert.deepEqual(items.sort(), ["item:blackout", "item:bringEveryone", "item:follow", "item:showHandout", "item:viewAsParty", "item:viewAsTv", "item:viewAs:p1", "item:viewAs:p2"].sort());
     const fromMenu = buildIndex({ state: DM_VIEW(), wide: true, keys: keysOf(DM_VIEW()), catalogs: [EVERYONE, DM_CATALOG], monsters: null, soundFiles: true, dmMenu: { ...dmMenuViewOf(DM_VIEW()), recent: [{ ...toPat, to: "all" } as RecentHandout] } });
     assert.ok(fromMenu.byId.has("item:recent:doc:letter"), "this device's recent showing comes with the menu's view");
     const pat = buildIndex({ state: PAT_VIEW(), wide: true, keys: keysOf(PAT_VIEW()), catalogs: [EVERYONE, DM_CATALOG], monsters: null, soundFiles: true });

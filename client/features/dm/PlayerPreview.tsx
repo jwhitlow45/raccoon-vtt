@@ -1,25 +1,35 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { useStore } from "zustand";
 import { Act } from "../../components/kinds/index.ts";
+import { LoadBoundary, LoadFailureNotice, type FallbackProps } from "../../components/LoadBoundary.tsx";
 import { Notice } from "../../components/Notice.tsx";
 import { StatusBand } from "../../components/StatusBand.tsx";
+import { holdBoardScale, type BoardScaleHold } from "../../lib/boardScale.ts";
 import { ROOM_PREVIEW } from "../../lib/handBack.ts";
 import { useModalDialog } from "../../lib/modalDialog.ts";
+import { retryableLazy } from "../../lib/retryableLazy.ts";
 import { useUiScale } from "../device/settings.ts";
-import { theme } from "../../lib/theme.ts";
+import { BOARD_SCOPE, theme } from "../../lib/theme.ts";
 import { Room } from "../../pages/Room.tsx";
 import { browserEnv, createRoomSocket, previewSocketUrl, type RoomSocket } from "../../state/socket.ts";
 import { createRoomStore, type RoomStore } from "../../state/store.ts";
+import { useRoomReload } from "../../state/roomReload.ts";
 import { useScoped } from "../../state/scope.ts";
 import { RoomProvider, useAssets, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
+import type { DisplayScreenProps } from "../display/DisplayRoom.tsx";
+import { openDialogs } from "../display/previewKeys.ts";
+import { newDisplayUiScale } from "../display/remember.ts";
 import { SHORT_LANDSCAPE_MAX, useTopBars } from "../encounter/band.ts";
-import { useLayoutSize } from "../device/layout.ts";
-import { createPreview, previewRoom, watchPreviewLoad, type Preview, type PreviewLoad } from "./preview.ts";
-import { PreviewContext, type PreviewNotice } from "./previewContext.ts";
+import { chromeZoom, useLayoutSize } from "../device/layout.ts";
+import { createPreview, playersSceneName, previewOfTarget, PREVIEW_REFUSED, previewRoom, PREVIEW_SAVED, previewWords, watchPreviewLoad, type Preview, type PreviewLoad, type PreviewWords } from "./preview.ts";
+import { PreviewContext, type PreviewNotice, type PreviewOf } from "./previewContext.ts";
 import { PreviewWait } from "./PreviewWait.tsx";
 import { viewAsSlot } from "./viewAs.tsx";
 import { coverRoomForPreview } from "../weather/store.ts";
+
+/** The table display's page, in the display's own chunk. Preloaded for a DM, as their panels are, so a preview opens after a redeploy too. */
+const DisplayScreen = retryableLazy<DisplayScreenProps>(() => import("../display/DisplayRoom.tsx").then((m) => ({ default: m.DisplayScreen })), { roles: ["dm"] });
 
 const FLASH_MS = 2_000;
 
@@ -30,6 +40,7 @@ type Live = { room: RoomStore; preview: Preview };
  * The DM's one preview, wherever it was opened from (viewAs.tsx): the DM
  * panel's picker, a token's bar or its panel. The Room page mounts it for
  * the DM only. It reads the player's name from the room as it changes, and
+ * for the party's view and the TV's the name of the players' scene. It
  * tells the room for as long as it is open, loading and failed included,
  * so a reload that starts by itself waits until the DM leaves it
  * (state/socket.ts reloadWaits).
@@ -37,7 +48,8 @@ type Live = { room: RoomStore; preview: Preview };
 export function ViewAsHost() {
   const viewAs = useScoped(viewAsSlot);
   const target = useStore(viewAs.store, (s) => s.target);
-  const liveName = useRoomView((s) => (target ? s.view?.members[target.memberId]?.name : undefined));
+  const liveName = useRoomView((s) => (target?.kind === "member" ? s.view?.members[target.memberId]?.name : undefined));
+  const playersScene = useRoomView((s) => playersSceneName(s.view));
   const returnFocus = useMemo(() => ({ current: target?.returnFocus ?? null }), [target]);
   const ui = useRoomUi();
   const open = target !== null;
@@ -48,8 +60,18 @@ export function ViewAsHost() {
     return () => ui.setViewingAs(false);
   }, [open, ui]);
   if (!target) return null;
-  return <PlayerPreview memberId={target.memberId} name={liveName ?? target.name} onExit={viewAs.exit} returnFocus={returnFocus} />;
+  const of = previewOfTarget(target, liveName);
+  const shared = { words: previewWords(of, playersScene), onExit: viewAs.exit, returnFocus };
+  return target.kind === "tv" ? <TvPreview {...shared} of={of} /> : <PlayerPreview {...shared} of={of} />;
 }
+
+type PreviewProps = {
+  of: PreviewOf;
+  words: PreviewWords;
+  onExit(): void;
+  /** Where focus goes on Exit: the control that opened it (viewAs.tsx), which may not be what held focus as it opened. */
+  returnFocus?: RefObject<HTMLElement | null>;
+};
 
 /**
  * "View as a player": the whole Room page again, over the DM's, drawn from
@@ -77,23 +99,13 @@ export function ViewAsHost() {
  * While the page answers nothing (a blackout, the ended screen, the first
  * frame) or wants it spanning, it sits centered under the top bars, and
  * the page's own notices and the column start below it.
+ *
+ * View as the party is the same page, drawn as a player with no character
+ * of their own gets it (docs/design/design-v1-audience-previews.md 3).
  */
-export function PlayerPreview(props: {
-  memberId: string;
-  name: string;
-  onExit(): void;
-  /** Where focus goes on Exit: the control that opened it (viewAs.tsx), which may not be what held focus as it opened. */
-  returnFocus?: RefObject<HTMLElement | null>;
-}) {
-  const roomId = useRoomView((s) => s.roomId);
-  const assets = useAssets();
-  const [live, setLive] = useState<Live | null>(null);
-  const [load, setLoad] = useState<PreviewLoad>("loading");
-  const [flash, setFlash] = useState(false);
-  // Each Try again opens the preview anew, with a fresh store and socket.
-  const [attempt, setAttempt] = useState(0);
-  const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const { memberId, name, onExit } = props;
+export function PlayerPreview(props: PreviewProps) {
+  const { of, words, onExit } = props;
+  const { kind, memberId, name } = of;
   // The bars the previewed page draws over the map, the top bar and a phone's turn band, as the DM's own view has them: a fight shows in both or neither, outside a blackout.
   const topBars = useTopBars();
   const noticeRef = useRef<HTMLDivElement>(null);
@@ -118,7 +130,155 @@ export function PlayerPreview(props: {
     [noticeHeight],
   );
   const dmRoom = useRoomStore();
-  const context = useMemo(() => ({ kind: "member" as const, memberId, name, notice, dmRoom }), [memberId, name, notice, dmRoom]);
+  const context = useMemo(() => ({ kind, memberId, name, notice, dmRoom }), [kind, memberId, name, notice, dmRoom]);
+  const { live, load, flash, retry } = usePreviewRoom(of);
+  const assets = useAssets();
+  const zoom = useUiScale();
+  const banner = <Banner words={words} flash={flash} float onExit={onExit} />;
+
+  return (
+    <PreviewDialog label={words.dialog} onExit={onExit} returnFocus={props.returnFocus}>
+      {live && load === "loaded" ? (
+        <PreviewContext.Provider value={context}>
+          <RoomProvider store={live.preview.store} actions={live.preview.actions} ui={live.preview.ui} assets={assets}>
+            <Room />
+          </RoomProvider>
+        </PreviewContext.Provider>
+      ) : (
+        <PreviewWait words={words} failed={load === "failed"} zoom={zoom} onRetry={retry} />
+      )}
+      <Frame />
+      <div
+        ref={noticeRef}
+        style={{
+          position: "fixed",
+          zIndex: 2,
+          // Just under the Room page's top bar and its turn band, which take the interface size.
+          top: `calc(${theme.safe.top} * ${zoom} + ${(topBars + 8) * zoom}px)`,
+          ...(placed ? { left: placed.left, width: placed.width } : { left: "50%", transform: "translateX(-50%)", width: `min(${theme.layout.notice}px, calc(100% - ${theme.space(6)}px))` }),
+          fontFamily: theme.font.body,
+        }}
+      >
+        {slot ? null : banner}
+      </div>
+      {slot ? createPortal(<div style={{ width: "100%", maxWidth: theme.layout.notice, pointerEvents: "auto", fontFamily: theme.font.body }}>{banner}</div>, slot) : null}
+    </PreviewDialog>
+  );
+}
+
+/**
+ * The colors of a TV's page. A TV draws dark whatever the device chose
+ * (features/display/DisplayHold.tsx), and in the crest's accent, since a
+ * display is no member with a color of its own. `initial` lets go of the
+ * DM's accent, which the DM's page sets on the document.
+ */
+const TV_SCOPE: CSSProperties = {
+  ...BOARD_SCOPE,
+  ...Object.fromEntries(["--rvtt-board-accent", "--rvtt-board-on-accent", "--rvtt-board-accent-tint", "--rvtt-board-selection"].map((name) => [name, "initial"])),
+};
+
+/**
+ * "View as the TV": the table display's own page over the DM's room, drawn
+ * from what the server sends a TV (docs/design/design-v1-audience-previews.md
+ * 3 and 6), with every control that would act on this device or on a real
+ * TV left out (DisplayRoom.tsx `preview`). The banner is a strip above the
+ * page, not over it, so the TV's turn and date stand whole at its top.
+ *
+ * The page takes the size a new TV would pick, and the DM's interface size
+ * the banner alone. The map reads its text size from lib/boardScale.ts,
+ * which this holds from its first render to its last, so nothing on the
+ * page paints at another size and the DM's own board has its size back on
+ * Exit, whatever changed meanwhile.
+ */
+export function TvPreview(props: PreviewProps) {
+  const { of, words, onExit } = props;
+  const { kind, memberId, name } = of;
+  const dmRoom = useRoomStore();
+  const context = useMemo(() => ({ kind, memberId, name, dmRoom }), [kind, memberId, name, dmRoom]);
+  const { live, load, flash, retry } = usePreviewRoom(of);
+  const assets = useAssets();
+  const zoom = useUiScale();
+  const size = newDisplayUiScale(useWindowHeight());
+  const hold = useRef<BoardScaleHold | null>(null);
+  const first = useRef(size);
+  useLayoutEffect(() => {
+    const held = holdBoardScale(first.current);
+    hold.current = held;
+    return () => held.release();
+  }, []);
+  useLayoutEffect(() => hold.current?.set(size), [size]);
+  // Read before the preview's own dialog opens: a modal that comes later is over the preview, and takes the keys (display/previewKeys.ts).
+  const [under] = useState(openDialogs);
+  const wait = (failed: boolean, onRetry: () => void) => <PreviewWait words={words} failed={failed} zoom={zoom} onRetry={onRetry} />;
+
+  return (
+    <PreviewDialog label={words.dialog} onExit={onExit} returnFocus={props.returnFocus}>
+      <div style={{ height: "100%", display: "flex", flexDirection: "column" }}>
+        <div data-preview-strip="" style={{ flex: "none", position: "relative", zIndex: 2, padding: `${theme.safe.top} ${theme.safe.right} 0 ${theme.safe.left}`, fontFamily: theme.font.body }}>
+          <div style={{ ...chromeZoom(zoom), padding: theme.space(2) }}>
+            <Banner words={words} flash={flash} onExit={onExit} />
+          </div>
+        </div>
+        {/* The strip keeps clear of a phone's notch, so the page under it has none to keep clear of. */}
+        <div data-preview-tv="" style={{ flex: 1, minHeight: 0, position: "relative", isolation: "isolate", overflow: "hidden", ["--rvtt-safe-top" as string]: "0px" }}>
+          {live && load === "loaded" ? (
+            <PreviewContext.Provider value={context}>
+              <LoadBoundary fallback={(f) => <PageFailed {...f} zoom={zoom} />}>
+                <Suspense fallback={wait(false, retry)}>
+                  <RoomProvider store={live.preview.store} actions={live.preview.actions} ui={live.preview.ui} assets={assets} display>
+                    <div style={{ ...TV_SCOPE, position: "absolute", inset: 0 }}>
+                      <DisplayScreen roomId={live.preview.store.getState().roomId} followDm={live.room.followDm} preview size={size} under={under} />
+                    </div>
+                  </RoomProvider>
+                </Suspense>
+              </LoadBoundary>
+            </PreviewContext.Provider>
+          ) : (
+            wait(load === "failed", retry)
+          )}
+        </div>
+      </div>
+      <Frame />
+    </PreviewDialog>
+  );
+}
+
+/** The TV's page did not load. Its Reload takes the DM's own page too, so it waits for what that has not saved (state/roomReload.ts). */
+function PageFailed(props: FallbackProps & { zoom: number }) {
+  const { zoom, ...failure } = props;
+  const reload = useRoomReload();
+  return (
+    <div style={{ ...BOARD_SCOPE, position: "absolute", inset: 0, display: "grid", placeItems: "center", padding: theme.space(4), fontFamily: theme.font.body, color: theme.color.text }}>
+      <div style={{ ...chromeZoom(zoom), maxWidth: 420, minWidth: 0 }}>
+        <LoadFailureNotice {...failure} {...reload} subject="The TV's page" />
+      </div>
+    </div>
+  );
+}
+
+/** The window's height, as a TV picking its size for the first time reads it. */
+function useWindowHeight(): number {
+  return useSyncExternalStore(subscribeResize, windowHeight, windowHeight);
+}
+const windowHeight = () => window.innerHeight;
+function subscribeResize(listener: () => void): () => void {
+  window.addEventListener("resize", listener);
+  return () => window.removeEventListener("resize", listener);
+}
+
+/**
+ * The preview's socket and store, the read-only room over them, where its
+ * wait stands, and whether a refused tap was just made. `retry` opens it
+ * anew, with a fresh store and socket.
+ */
+function usePreviewRoom(of: PreviewOf): { live: Live | null; load: PreviewLoad; flash: boolean; retry(): void } {
+  const roomId = useRoomView((s) => s.roomId);
+  const [live, setLive] = useState<Live | null>(null);
+  const [load, setLoad] = useState<PreviewLoad>("loading");
+  const [flash, setFlash] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const { kind, memberId, name } = of;
   // The DM's own board is covered while this shows, so its weather waits and the preview's board draws its own (docs/design/design-v1-weather.md 5.2).
   useEffect(() => coverRoomForPreview(), []);
 
@@ -126,12 +286,13 @@ export function PlayerPreview(props: {
   const nameRef = useRef(name);
   nameRef.current = name;
   useEffect(() => {
-    const room = createRoomStore({ roomId, you: { memberId, role: "player" } });
+    // The server answers the TV's view as a player's, so the store is told it is a TV's.
+    const room = createRoomStore({ roomId, you: { memberId, role: "player" }, ...(kind === "tv" ? { display: true as const } : null) });
     // Until the snapshot lands the socket retries nothing (state/socket.ts previewOf), so the wait ends in its close or here.
     setLoad("loading");
     let socket: RoomSocket | null = null;
     const wait = watchPreviewLoad(room.store, { stop: () => socket?.dispose(), onChange: setLoad });
-    socket = createRoomSocket({ url: previewSocketUrl(roomId, memberId), room: previewRoom(room, wait), env: browserEnv(), previewOf: memberId });
+    socket = createRoomSocket({ url: previewSocketUrl(roomId, kind === "member" ? memberId : { preview: kind }), room: previewRoom(room, wait), env: browserEnv(), previewOf: memberId });
     socket.start();
     const preview = createPreview(room.store, memberId, {
       name: nameRef.current,
@@ -151,37 +312,57 @@ export function PlayerPreview(props: {
       if (flashTimer.current) clearTimeout(flashTimer.current);
       setLive(null);
     };
-  }, [roomId, memberId, attempt]);
+  }, [roomId, kind, memberId, attempt]);
+  return { live, load, flash, retry: () => setAttempt((n) => n + 1) };
+}
 
+/** What the preview is and that nothing in it is saved, which a refused tap says louder for a moment, with Exit. */
+function Banner(props: { words: PreviewWords; flash: boolean; float?: boolean; onExit(): void }) {
+  const { words, flash } = props;
+  // One line on a short screen, as the room's own lasting notices (components/Notice.tsx).
+  const compact = useLayoutSize().height < SHORT_LANDSCAPE_MAX;
+  return (
+    <Notice
+      tone="highlight"
+      float={props.float}
+      compact={compact}
+      role="status"
+      lead={words.title}
+      action={
+        // On the cream a Leave's plain words would be light on light. An Act brings a ground of its own.
+        <Act onClick={props.onExit}>Exit</Act>
+      }
+    >
+      {words.about ? `${words.about} ` : null}
+      {flash ? <strong>{PREVIEW_REFUSED}</strong> : PREVIEW_SAVED}
+      {words.after ? ` ${words.after}` : null}
+    </Notice>
+  );
+}
+
+/** The cream edge that marks the whole screen as a preview. */
+function Frame() {
+  return (
+    <>
+      <div aria-hidden style={{ position: "fixed", inset: 0, zIndex: 1, pointerEvents: "none", border: `4px solid ${theme.color.accentSoft}` }} />
+      {/* The home-screen app's strip under its status bar on a light page: App's own cannot rise over the top layer, and the preview's room covers this dialog's ground. */}
+      <StatusBand />
+    </>
+  );
+}
+
+/** A preview's dialog, over the whole screen. */
+function PreviewDialog(props: { label: string; onExit(): void; returnFocus: RefObject<HTMLElement | null> | undefined; children: ReactNode }) {
   // A modal dialog (lib/modalDialog.ts), so the DM's own room behind it is inert and Escape leaves the preview.
   // It holds a whole Room page, whose chrome takes the interface size itself and whose map must not.
   const dialog = useRef<HTMLDialogElement>(null);
-  useModalDialog(dialog, { onClose: onExit, returnFocus: props.returnFocus, zoom: false, holdsRoom: true });
-  const zoom = useUiScale();
-  // One line on a short screen, as the room's own lasting notices (components/Notice.tsx).
-  const compact = useLayoutSize().height < SHORT_LANDSCAPE_MAX;
-  const banner = (
-    <Notice
-      tone="highlight"
-      float
-      compact={compact}
-      role="status"
-      lead={`Viewing as ${name}.`}
-      action={
-        // On the cream a Leave's plain words would be light on light. An Act brings a ground of its own.
-        <Act onClick={onExit}>Exit</Act>
-      }
-    >
-      {flash ? <strong>Read-only: nothing you do here is saved.</strong> : "Nothing here is saved."} Whispers between players are not shown.
-    </Notice>
-  );
-
+  useModalDialog(dialog, { onClose: props.onExit, returnFocus: props.returnFocus, zoom: false, holdsRoom: true });
   return createPortal(
     <dialog
       ref={dialog}
       {...{ [ROOM_PREVIEW]: "" }}
       aria-modal="true"
-      aria-label={`Viewing as ${name}`}
+      aria-label={props.label}
       tabIndex={-1}
       style={{
         position: "fixed",
@@ -199,32 +380,7 @@ export function PlayerPreview(props: {
         overflow: "hidden",
       }}
     >
-      {live && load === "loaded" ? (
-        <PreviewContext.Provider value={context}>
-          <RoomProvider store={live.preview.store} actions={live.preview.actions} ui={live.preview.ui} assets={assets}>
-            <Room />
-          </RoomProvider>
-        </PreviewContext.Provider>
-      ) : (
-        <PreviewWait name={name} failed={load === "failed"} zoom={zoom} onRetry={() => setAttempt((n) => n + 1)} />
-      )}
-      <div aria-hidden style={{ position: "fixed", inset: 0, zIndex: 1, pointerEvents: "none", border: `4px solid ${theme.color.accentSoft}` }} />
-      {/* The home-screen app's strip under its status bar on a light page: App's own cannot rise over the top layer, and the preview's room covers this dialog's ground. */}
-      <StatusBand />
-      <div
-        ref={noticeRef}
-        style={{
-          position: "fixed",
-          zIndex: 2,
-          // Just under the Room page's top bar and its turn band, which take the interface size.
-          top: `calc(${theme.safe.top} * ${zoom} + ${(topBars + 8) * zoom}px)`,
-          ...(placed ? { left: placed.left, width: placed.width } : { left: "50%", transform: "translateX(-50%)", width: `min(${theme.layout.notice}px, calc(100% - ${theme.space(6)}px))` }),
-          fontFamily: theme.font.body,
-        }}
-      >
-        {slot ? null : banner}
-      </div>
-      {slot ? createPortal(<div style={{ width: "100%", maxWidth: theme.layout.notice, pointerEvents: "auto", fontFamily: theme.font.body }}>{banner}</div>, slot) : null}
+      {props.children}
     </dialog>,
     document.body,
   );

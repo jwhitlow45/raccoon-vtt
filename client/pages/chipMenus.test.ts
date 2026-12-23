@@ -4,7 +4,7 @@ import { describe, test } from "node:test";
 import fc from "fast-check";
 import type { ReactElement } from "react";
 import type { Handout, HandoutDoc, Member, Scene } from "#shared/model.ts";
-import type { ClientOp } from "#shared/protocol.ts";
+import { PREVIEW_IDS, type ClientOp } from "#shared/protocol.ts";
 import type { Playlist, Sound } from "#shared/sound.ts";
 import { scene as sceneOf } from "#shared/testutil.ts";
 import type { OnAnswer, OpAnswer, OpRefusal } from "../state/types.ts";
@@ -128,7 +128,7 @@ describe("the DM menu (design-v1-qol.md 4, C1)", () => {
     assert.deepEqual(titles(dmMenuSections(viewOf())), [
       ["Handouts", ["Show a handout…"]],
       ["Players' screens", ["Black out players' screens", "Follow me", "Bring everyone here"]],
-      ["Preview", ["View as Ana", "View as Pat"]],
+      ["Preview", ["View as the party", "View as the TV", "View as Ana", "View as Pat"]],
     ]);
   });
 
@@ -218,6 +218,15 @@ describe("the DM menu (design-v1-qol.md 4, C1)", () => {
     assert.deepEqual(item(sections, "viewAs:pat").run(room.env), { t: "opened" });
     assert.deepEqual(room.opened, [{ t: "viewAs", memberId: "pat", name: "Pat" }]);
     assert.ok(!itemsOf(sections).some((i) => i.id === "viewAs:dm"));
+  });
+
+  test("Preview offers the party's view and the TV's with nobody joined, each opening its own", () => {
+    const sections = dmMenuSections(viewOf({ members: { dm: members.dm } }));
+    assert.deepEqual(titles(sections).at(-1), ["Preview", ["View as the party", "View as the TV"]]);
+    const room = fakeEnv();
+    for (const id of ["viewAsParty", "viewAsTv"]) assert.deepEqual(item(sections, id).run(room.env), { t: "opened" });
+    assert.deepEqual(room.opened, [{ t: "viewAsParty" }, { t: "viewAsTv" }]);
+    assert.deepEqual([room.sent, room.brought], [[], []], "looking sends nothing");
   });
 
   test("on another scene: Move players here on that scene, and Follow me still on with its limit said", () => {
@@ -538,6 +547,13 @@ describe("a player's You menu (design-v1-qol.md 4, C7)", () => {
 
   test("nothing before the member is in the view", () => {
     assert.deepEqual(youMenuSections({ memberId: "pat", member: undefined, characters, preview: false }), []);
+  });
+
+  test("the party's preview is headed The party, with no sheet of anyone's, its X-card off and Volume where the speaker gave way", () => {
+    const sections = youMenuSections({ memberId: PREVIEW_IDS.party, member: { name: "The party" }, characters, preview: true, volume: "80%" });
+    assert.deepEqual(titles(sections), [["The party", ["Volume", "X-card…"]]]);
+    const xcard = item(sections, "xcard");
+    assert.deepEqual([xcard.disabled, xcard.description], [true, XCARD_PREVIEW]);
   });
 });
 

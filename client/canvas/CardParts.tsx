@@ -34,7 +34,7 @@ function useWays(props: WaysProps): Way[] {
   const viewAs = useScoped(viewAsSlot);
   return [
     ...(props.details ? [{ id: "details", title: "Details", icon: "token" as const, go: props.onDetails }] : []),
-    ...players.map((p): Way => ({ id: `view-as:${p.id}`, title: `View as ${p.name}`, icon: "person", action: `view-as:${p.id}`, go: (from) => viewAs.open({ memberId: p.id, name: p.name, returnFocus: from }) })),
+    ...players.map((p): Way => ({ id: `view-as:${p.id}`, title: `View as ${p.name}`, icon: "person", action: `view-as:${p.id}`, go: (from) => viewAs.open({ kind: "member", memberId: p.id, name: p.name, returnFocus: from }) })),
   ];
 }
 

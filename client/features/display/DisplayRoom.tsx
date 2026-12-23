@@ -34,10 +34,10 @@ import { chipName } from "../clock/words.ts";
 import { closedSlot, closedStorageKey, closeHandout, loadClosed } from "../handouts/closed.ts";
 import { nextPopup, pageName, showingKey } from "../handouts/handouts.ts";
 import { useXCard, XCardHost } from "../xcard/XCardHost.tsx";
-import { UI_SCALES, uiScaleLabel, useAnimatedMaps, useUiScale, useWeatherMode, WEATHER_MODE_WORDS, WEATHER_MODES } from "../device/settings.ts";
+import { UI_SCALES, uiScaleLabel, type UiScale, useAnimatedMaps, useUiScale, useWeatherMode, WEATHER_MODE_WORDS, WEATHER_MODES } from "../device/settings.ts";
 import { useServerAnimatedMaps } from "../animmap/status.ts";
 import { ANIMATED_MAPS_CHOICES, ANIMATED_MAPS_LABEL, ANIMATED_MAPS_WORDS } from "../animmap/words.ts";
-import { choiceOf, choiceWords, isoOffered, pickOf, TURN_LEFT, TURN_LEFT_DESCRIPTION, TURN_RIGHT, TURN_RIGHT_DESCRIPTION, VIEW_CHOICES, VIEW_GROUP } from "../view/choice.ts";
+import { choiceOf, choiceWords, isoOffered, pickOf, previewViewSlot, TURN_LEFT, TURN_LEFT_DESCRIPTION, TURN_RIGHT, TURN_RIGHT_DESCRIPTION, VIEW_CHOICES, VIEW_GROUP } from "../view/choice.ts";
 import { displayViewKey } from "../view/store.ts";
 import { SuggestionHelp, useViewChoice, useViewVoice, ViewVoice, type ViewChoiceState } from "../view/ViewMenu.tsx";
 import { useWeatherVoice } from "../weather/WeatherVoice.ts";
@@ -58,6 +58,7 @@ import {
   MENU_ASKS_MS,
   MENU_MS,
   pageLine,
+  previewKey,
   refitAt,
   showsWhole,
   stepPage,
@@ -77,6 +78,7 @@ import {
   chooseDisplayVolume,
   chooseDisplayWeather,
   forgetDisplayRoom,
+  NEW_DISPLAY,
   readDisplayMode,
   readDisplayDate,
   readDisplayTurn,
@@ -89,6 +91,7 @@ import {
   useDisplayWeather,
 } from "./remember.ts";
 import { DisplayMain } from "./DisplayMain.tsx";
+import { dialogAbove, keyPlace } from "./previewKeys.ts";
 import { TvButton } from "./TvButton.tsx";
 import { TV_RING, TvAct, TvBarButton, TvChoose, TvLeaves, TvQuestion, TvRow, TvTurnOn } from "./TvMenu.tsx";
 import { TV_HANDOUT_SCRIM, TV_TEXT } from "./tvType.ts";
@@ -143,50 +146,76 @@ export default function DisplayRoom(props: { roomId: string; memberId: string })
   );
 }
 
-function DisplayScreen(props: { roomId: string; followDm(on: boolean): void }) {
+export type DisplayScreenProps = {
+  roomId: string;
+  followDm(on: boolean): void;
+  /**
+   * The DM's "View as the TV" (features/dm/PlayerPreview.tsx,
+   * docs/design/design-v1-audience-previews.md 6): this page inside the
+   * DM's own, in the browser that may hold a real TV's session. It starts
+   * at a new TV's choices and keeps them in memory, and draws and runs
+   * nothing that acts on this device, on that session or on another TV: no
+   * stored choice, sound, wake lock, voice, Full screen or Leave.
+   */
+  preview?: true;
+  /** The size the preview draws at, a new TV's for its window. Nothing on the page reads one yet: its type has fixed sizes (tvType.ts), and the map's text follows lib/boardScale.ts. */
+  size?: UiScale;
+  /** The dialogs that were open before the preview, which are under it (previewKeys.ts). */
+  under?: ReadonlySet<Element>;
+};
+
+export function DisplayScreen(props: DisplayScreenProps) {
   const [scope] = useState(() => new RoomScope());
   useEffect(() => () => scope.dispose(), [scope]);
   const ended = useRoomView((s) => s.ended);
-  useWakeLock();
   useNoGestureZoom();
-  if (ended) return <DisplayEnded ended={ended} roomId={props.roomId} />;
+  // An ended preview is its own dialog's to tell, never a TV signed out.
+  if (ended && !props.preview) return <DisplayEnded ended={ended} roomId={props.roomId} />;
   return (
     <RoomScopeProvider scope={scope}>
-      <DisplayTable roomId={props.roomId} followDm={props.followDm} />
-      {/* The room's sound, as a player who owns nothing hears it (docs/design/design-v1-music.md 4.5). */}
-      <SoundHost />
+      <DisplayTable {...props} />
+      {props.preview ? null : <OnTheTv />}
     </RoomScopeProvider>
   );
 }
 
-function DisplayTable(props: { roomId: string; followDm(on: boolean): void }) {
+/** What a TV's page does besides drawing, which the preview leaves out. */
+function OnTheTv() {
+  useWakeLock();
+  // The room's sound, as a player who owns nothing hears it (docs/design/design-v1-music.md 4.5).
+  return <SoundHost />;
+}
+
+const NOTHING_UNDER: ReadonlySet<Element> = new Set();
+
+function DisplayTable(props: DisplayScreenProps) {
+  const preview = props.preview === true;
   const view = useRoomView((s) => s.view);
   const sceneId = useRoomView((s) => s.sceneId);
   const connection = useRoomView((s) => s.connection);
   const memberId = useRoomView((s) => s.you?.memberId ?? null);
   const gate = useMemo(() => sceneGate({ view, sceneId, role: "player" }), [view, sceneId]);
-  const [mode, setMode] = useState<DisplayMode>(readDisplayMode);
-  const [showTurn, setShowTurn] = useState(readDisplayTurn);
-  const [showDate, setShowDate] = useState(readDisplayDate);
-  useEffect(() => saveDisplayChoices({ mode, turn: showTurn, date: showDate }), [mode, showTurn, showDate]);
+  const [mode, setMode] = useState<DisplayMode>(preview ? NEW_DISPLAY.mode : readDisplayMode);
+  const [showTurn, setShowTurn] = useState<boolean>(preview ? NEW_DISPLAY.turn : readDisplayTurn);
+  const [showDate, setShowDate] = useState<boolean>(preview ? NEW_DISPLAY.date : readDisplayDate);
+  useEffect(() => {
+    if (!preview) saveDisplayChoices({ mode, turn: showTurn, date: showDate });
+  }, [preview, mode, showTurn, showDate]);
   // Following the DM, the display shows the DM's floor while it holds it, else the party's (docs/design/design-v1-floors.md 7.3, features/floors/displayFloor.ts).
   const { followDm } = props;
   useEffect(() => followDm(mode === "follow"), [followDm, mode]);
 
-  const handout = useDisplayHandout(props.roomId, memberId);
+  const handout = useDisplayHandout(props.roomId, memberId, !preview);
   const paging = useHandoutPaging(handout.current);
   // The X-card shows over a handout, so a tap closes the card first and the handout with the next.
   const xcard = useXCard();
   const overlay: Overlay = xcard.showing ? "xcard" : handout.current ? "handout" : null;
   const menu = useMenu(props.roomId);
-  const cursorHidden = useIdleCursor();
+  const cursorHidden = useIdleCursor(!preview);
   // The display's own pick, apart from a member's in the same browser (docs/design/design-v1-isometric-view.md ISO-D16).
   const suggested = useRoomView((s) => (s.sceneId ? s.view?.scenes[s.sceneId]?.suggestedView : undefined));
-  const viewChoice = useViewChoice({ key: displayViewKey(props.roomId), sceneId, suggested });
-  useViewVoice(viewChoice);
-  // The display's polite status speaks the weather too, for a screen reader at the table (docs/design/design-v1-weather.md 4.2), and each switch of floors before it: "Showing Roof. Weather here: Heavy rain." (docs/design/design-v1-floors.md 7.3).
-  useFloorVoice();
-  useWeatherVoice();
+  const memory = useRoomScope().get(previewViewSlot);
+  const viewChoice = useViewChoice({ key: displayViewKey(props.roomId), sceneId, suggested, memory: preview ? memory : null });
 
   // A handout takes every tap and key, and its bar takes the menu's place, so a menu open when one comes up goes.
   const showing = handout.current ? showingKey(handout.current) : null;
@@ -239,10 +268,19 @@ function DisplayTable(props: { roomId: string; followDm(on: boolean): void }) {
 
   // Any key shows the menu, as a TV remote's OK button would. Inside the menu the keys move between its buttons.
   // A handout of pages takes the keys for its pages and its bar instead (displayPress).
+  const root = useRef<HTMLDivElement>(null);
+  const under = props.under ?? NOTHING_UNDER;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
-      if (menu.open && !overlay) {
+      const menuOpen = menu.open && !overlay;
+      if (preview) {
+        const dialog = root.current?.closest("dialog") ?? null;
+        const whose = previewKey({ place: keyPlace(e.target, root.current, dialog), menu: menuOpen, above: dialogAbove(dialog, under), key: e.key });
+        // Left to do its own work: Exit's Enter and Space, the X-card's keys, and Escape, which leaves the preview only while nothing prevents it.
+        if (whose === null) return;
+      }
+      if (menuOpen) {
         if (e.key === "Escape") {
           e.preventDefault();
           // One Escape answers one question, wherever the focus is.
@@ -265,13 +303,13 @@ function DisplayTable(props: { roomId: string; followDm(on: boolean): void }) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [menu, overlay, press, paging]);
+  }, [menu, overlay, press, paging, preview, under]);
 
   const { camera, ownFit } = useDisplayCamera(gate, mode, viewChoice.shown);
   const turn = useRoomView((s) => (showTurn && s.view ? turnText({ encounter: s.view.encounter, tokens: s.view.tokens, characters: s.view.characters, labels: labelsOf(s) }) : null));
 
   return (
-    <div style={{ position: "fixed", inset: 0, height: "100dvh", overflow: "hidden", background: theme.color.stage, color: theme.color.text, fontFamily: theme.font.body }}>
+    <div ref={root} style={{ ...(preview ? { position: "absolute", inset: 0 } : { position: "fixed", inset: 0, height: "100dvh" }), overflow: "hidden", background: theme.color.stage, color: theme.color.text, fontFamily: theme.font.body }}>
       <DisplayMain>
         {gate.kind === "ready" ? (
           <>
@@ -316,7 +354,12 @@ function DisplayTable(props: { roomId: string; followDm(on: boolean): void }) {
           </TopPills>
         ) : null}
         <DisplayBanner state={connection} />
-        <DisplaySoundCard />
+        {preview ? null : (
+          <>
+            <DisplaySoundCard />
+            <DisplayVoices view={viewChoice} />
+          </>
+        )}
         {handout.current ? (
           paging.state ? (
             <HandoutPagesView key={showing} handout={handout.current} paging={paging} onTap={() => press(null)} onClose={handout.close} />
@@ -325,9 +368,10 @@ function DisplayTable(props: { roomId: string; followDm(on: boolean): void }) {
           )
         ) : null}
         <XCardHost tapCloses card={xcard} />
-        {isoOffered ? <ViewVoice /> : null}
+        {isoOffered && !preview ? <ViewVoice /> : null}
         {menu.open ? (
           <DisplayMenu
+            preview={preview}
             roomId={props.roomId}
             menuRef={menu.ref}
             asks={menu.asks}
@@ -354,6 +398,15 @@ function DisplayTable(props: { roomId: string; followDm(on: boolean): void }) {
       </DisplayMain>
     </div>
   );
+}
+
+/** What the display says in its polite status. In the preview the DM would hear it as their own. */
+function DisplayVoices(props: { view: ViewChoiceState }) {
+  useViewVoice(props.view);
+  // The display's polite status speaks the weather too, for a screen reader at the table (docs/design/design-v1-weather.md 4.2), and each switch of floors before it: "Showing Roof. Weather here: Heavy rain." (docs/design/design-v1-floors.md 7.3).
+  useFloorVoice();
+  useWeatherVoice();
+  return null;
 }
 
 function noop(): void {}
@@ -491,10 +544,11 @@ function useMenu(roomId: string) {
   );
 }
 
-/** A mouse pointer left on a TV hides after a few seconds, and comes back when it moves. */
-function useIdleCursor(): boolean {
+/** A mouse pointer left on a TV hides after a few seconds, and comes back when it moves. `on` is false in the preview, where the pointer is the DM's. */
+function useIdleCursor(on: boolean): boolean {
   const [hidden, setHidden] = useState(false);
   useEffect(() => {
+    if (!on) return;
     let timer: ReturnType<typeof setTimeout> | null = null;
     const wake = () => {
       setHidden(false);
@@ -507,7 +561,7 @@ function useIdleCursor(): boolean {
       window.removeEventListener("pointermove", wake);
       if (timer) clearTimeout(timer);
     };
-  }, []);
+  }, [on]);
   return hidden;
 }
 
@@ -524,16 +578,17 @@ function useNoGestureZoom(): void {
  * Handouts shown to everyone, the newest first, as players get them. A tap
  * on the display closes the one showing, on this device only, and the DM
  * closing it takes it away (the projection drops it). The closed ones are
- * kept per room and display, as a player's are (handouts/closed.ts).
+ * kept per room and display, as a player's are (handouts/closed.ts), and
+ * with `stored` false, as in the preview, in memory alone.
  */
-function useDisplayHandout(roomId: string, memberId: string | null): { current: Handout | null; close(): void } {
+function useDisplayHandout(roomId: string, memberId: string | null, stored: boolean): { current: Handout | null; close(): void } {
   const handouts = useRoomView((s) => s.view?.handouts);
   const store = useRoomScope().get(closedSlot);
   const { storageKey, closed, preferId } = useStore(store);
   const wantKey = memberId ? closedStorageKey(roomId, memberId) : null;
   useEffect(() => {
-    if (wantKey) loadClosed(store, wantKey);
-  }, [store, wantKey]);
+    if (wantKey) loadClosed(store, wantKey, stored);
+  }, [store, wantKey, stored]);
   const current = handouts && wantKey && storageKey === wantKey ? nextPopup(handouts, closed, preferId) : null;
   const close = useCallback(() => {
     if (current && handouts) closeHandout(store, showingKey(current), handouts);
@@ -959,8 +1014,14 @@ const LEAVE_LOST = "Leave signs this display out for good. To show the room here
  * the display has no This device page to set: a 1280 x 720 TV across a room
  * draws names and chips at about 10 px. It is kept on the device, as every
  * display choice is.
+ *
+ * In "View as the TV" it holds only what frames and labels the page. The
+ * map is always fitted there, since the DM's camera goes only to real TVs.
+ * Each row that acts on the device or on a real TV is left out: a real
+ * TV's Leave pressed there would sign that TV out of every room it shows.
  */
 function DisplayMenu(props: {
+  preview: boolean;
   roomId: string;
   menuRef: RefObject<HTMLDivElement | null>;
   asks: boolean;
@@ -1036,9 +1097,11 @@ function DisplayMenu(props: {
           boxShadow: theme.shadow.dialog,
         }}
       >
-        <TvRow name="Map" unnamed>
-          <TvChoose<DisplayMode> value={props.mode} choices={MODES} onChange={props.onMode} />
-        </TvRow>
+        {props.preview ? null : (
+          <TvRow name="Map" unnamed>
+            <TvChoose<DisplayMode> value={props.mode} choices={MODES} onChange={props.onMode} />
+          </TvRow>
+        )}
         {isoOffered ? <DisplayView choice={props.view} onTouch={onTouch} /> : null}
         {/* Lines without a box, which stand on each other. */}
         <div>
@@ -1048,7 +1111,7 @@ function DisplayMenu(props: {
           <TvTurnOn on={props.showDate} onChange={props.onDate}>
             Show the date and time
           </TvTurnOn>
-          {fullscreenSupported() ? (
+          {!props.preview && fullscreenSupported() ? (
             <TvTurnOn
               on={fullscreen}
               onChange={(on) => {
@@ -1060,26 +1123,30 @@ function DisplayMenu(props: {
             </TvTurnOn>
           ) : null}
         </div>
-        <TextSize onTouch={onTouch} />
-        <WeatherRow onTouch={onTouch} />
-        <AnimatedMapsRow onTouch={onTouch} />
-        <SoundRow onTouch={onTouch} />
-        {asks ? (
-          <TvQuestion about={props.roomId} lost={LEAVE_LOST} cancel={cancel} busy={leaving} onLeave={() => onAsk(false)} onRemove={() => void leave()}>
-            Leave
-          </TvQuestion>
-        ) : null}
-        {error ? (
-          <p role="alert" style={{ margin: 0, color: theme.color.dangerText, fontSize: TV_TEXT.small }}>
-            {error}
-          </p>
-        ) : null}
-        <div style={{ display: "flex", justifyContent: "flex-end" }}>
-          {/* Once it asks, only the question's own Leave leaves: another press here may be the end of a double tap. */}
-          <TvLeaves ref={opener} onClick={() => (asks ? cancel.current?.focus({ preventScroll: true }) : onAsk(true))}>
-            Leave
-          </TvLeaves>
-        </div>
+        {props.preview ? null : (
+          <>
+            <TextSize onTouch={onTouch} />
+            <WeatherRow onTouch={onTouch} />
+            <AnimatedMapsRow onTouch={onTouch} />
+            <SoundRow onTouch={onTouch} />
+            {asks ? (
+              <TvQuestion about={props.roomId} lost={LEAVE_LOST} cancel={cancel} busy={leaving} onLeave={() => onAsk(false)} onRemove={() => void leave()}>
+                Leave
+              </TvQuestion>
+            ) : null}
+            {error ? (
+              <p role="alert" style={{ margin: 0, color: theme.color.dangerText, fontSize: TV_TEXT.small }}>
+                {error}
+              </p>
+            ) : null}
+            <div style={{ display: "flex", justifyContent: "flex-end" }}>
+              {/* Once it asks, only the question's own Leave leaves: another press here may be the end of a double tap. */}
+              <TvLeaves ref={opener} onClick={() => (asks ? cancel.current?.focus({ preventScroll: true }) : onAsk(true))}>
+                Leave
+              </TvLeaves>
+            </div>
+          </>
+        )}
       </div>
       <Said busy={leaving} busyWords="Signing out" />
     </>

@@ -13,10 +13,11 @@ import { describe, test } from "node:test";
 const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { PreviewWait } = await import("./PreviewWait.tsx");
+const { previewWords } = await import("./preview.ts");
 const { BOARD_SCOPE, theme } = await import("../../lib/theme.ts");
 const { tokenPattern } = await import("../../components/testing/tokenPattern.ts");
 
-const draw = (failed: boolean, zoom = 1) => renderToStaticMarkup(createElement(PreviewWait, { name: "Ana", failed, zoom, onRetry: () => undefined }));
+const draw = (failed: boolean, zoom = 1) => renderToStaticMarkup(createElement(PreviewWait, { words: previewWords({ kind: "member", name: "Ana" }, null), failed, zoom, onRetry: () => undefined }));
 /** The status, its attributes and what it holds: it holds no element of its own, so its end is the first close after its start. */
 const statusOf = (html: string) => /<div role="status" tabindex="-1"[^>]*>(.*?)<\/div>/.exec(html);
 

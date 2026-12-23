@@ -263,6 +263,26 @@ export function displayPress(input: { overlay: Overlay; menu: boolean; key: stri
   return "openMenu";
 }
 
+/** Where a key was pressed in "View as the TV": in the TV's page, on nothing (the preview's dialog itself, or the body), or elsewhere, such as the banner's Exit. */
+export type KeyPlace = "page" | "nowhere" | "elsewhere";
+
+/**
+ * Whose a key is in "View as the TV" (docs/design/design-v1-audience-previews.md
+ * 8, D-261222-374): the TV page's, to act on as a TV does, Escape closing
+ * its open menu, or not the page's at all (null), when it does its own work.
+ *
+ * - While a dialog of the DM's own is over the preview (`above`), no key is
+ *   the page's, so Enter presses the X-card's Dismiss and Escape closes it.
+ * - Escape closes the TV's open menu, from the banner too. Otherwise it
+ *   leaves the preview, over a handout too, which a TV would close.
+ * - A key on the banner is the banner's, so Enter and Space press Exit.
+ */
+export function previewKey(input: { place: KeyPlace; menu: boolean; above: boolean; key: string }): "page" | "closeMenu" | null {
+  if (input.above) return null;
+  if (input.key === "Escape") return input.menu ? "closeMenu" : null;
+  return input.place === "elsewhere" ? null : "page";
+}
+
 function pagingPress(paging: DisplayPaging, key: string | null): DisplayAction {
   if (key === null) return paging.bar ? "hideBar" : "openBar";
   if (key === "Escape") return paging.bar ? "hideBar" : "closeOverlay";

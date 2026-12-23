@@ -1,11 +1,15 @@
 import { createStore, type StoreApi } from "zustand/vanilla";
 import { uuidv7 } from "#shared/ids.ts";
-import type { SceneId } from "#shared/model.ts";
+import type { RoomState, SceneId } from "#shared/model.ts";
+import { PREVIEW_IDS } from "#shared/protocol.ts";
+import { ownEntry } from "#shared/records.ts";
 import { realClock, type Clock } from "../../state/timing.ts";
 import { drawnToasts, heldToasts, rewordedToasts, type RoomStore, type RoomUi } from "../../state/store.ts";
 import { addToSelection, bringToken, doneSelecting, keepSelected, selectToken, setMultiSelect, showActions, tapToken } from "../../state/selection.ts";
 import { crossWide, INITIAL_LOCAL, withoutBelow, withoutPanel, withoutSheets, withPanel, withPanelList, withSheetExpanded, withSheetHidden, withSide, withSidePanelHidden, withSplit, withSplitFits, withSwap, type RoomActions, type RoomView } from "../../state/types.ts";
 import { canonicalPanelId, panelById } from "../panels.ts";
+import type { PreviewOf } from "./previewContext.ts";
+import type { ViewAsTarget } from "./viewAs.tsx";
 
 /**
  * "View as a player" (features section 13): the DM sees what one player
@@ -19,7 +23,56 @@ import { canonicalPanelId, panelById } from "../panels.ts";
  * whisper between players. This file turns that store into a read-only
  * room for the Room page: every action is refused on the device, and the
  * socket sends nothing but its hello.
+ *
+ * View as the party and View as the TV
+ * (docs/design/design-v1-audience-previews.md) are the same preview of a
+ * viewer on no roster, on the players' scene.
  */
+
+/** Who a target's preview is of, `liveName` a player's name as the room has it now. */
+export function previewOfTarget(target: ViewAsTarget, liveName?: string): PreviewOf {
+  if (target.kind === "member") return { kind: "member", memberId: target.memberId, name: liveName ?? target.name };
+  return { kind: target.kind, memberId: PREVIEW_IDS[target.kind], name: target.kind === "party" ? "the party" : "the TV" };
+}
+
+/** The scene players are on, by its own name and no floor's, since the party's preview and the TV's may stand on different floors of it. Null while players have none. */
+export function playersSceneName(view: Pick<RoomState, "meta" | "scenes"> | null): string | null {
+  const id = view?.meta.playerSceneId;
+  return id ? (ownEntry(view.scenes, id)?.name ?? null) : null;
+}
+
+/** What a preview says of itself: its dialog's name, its banner around `PREVIEW_SAVED`, its wait and its failure. */
+export type PreviewWords = {
+  dialog: string;
+  /** The banner's first words, in bold. */
+  title: string;
+  /** Between the title and the line about saving, or null. */
+  about: string | null;
+  /** After that line, or null. */
+  after: string | null;
+  loading: string;
+  failed: string;
+};
+
+/** The banner's line about saving, and what a refused tap puts in its place for a moment. */
+export const PREVIEW_SAVED = "Nothing here is saved.";
+export const PREVIEW_REFUSED = "Read-only: nothing you do here is saved.";
+
+/**
+ * A preview's words. The party's and the TV's show the players' scene
+ * whatever the DM looks at, so their banner names it (`playersScene`, null
+ * while players have none, docs/design/design-v1-audience-previews.md 4). A
+ * player's preview shows the scene the DM looks at, and needs no name for it.
+ */
+export function previewWords(of: Pick<PreviewOf, "kind" | "name">, playersScene: string | null): PreviewWords {
+  const dialog = `Viewing as ${of.name}`;
+  const waits = of.kind === "tv" ? "what the TV shows" : `what ${of.name} sees`;
+  const wait = { loading: `Loading ${waits}…`, failed: `Could not load ${waits}.` };
+  if (of.kind === "member") return { dialog, title: `${dialog}.`, about: null, after: "Whispers between players are not shown.", ...wait };
+  if (playersScene === null) return { dialog, title: `${dialog}.`, about: "No scene is shown to players yet.", after: null, ...wait };
+  const about = of.kind === "party" ? "What every player sees without a character of their own." : "Framed for this screen, not the TV's.";
+  return { dialog, title: `${dialog} on ${playersScene}.`, about, after: null, ...wait };
+}
 
 /** The notice of a refused action, where no banner says it (PlayerPreview's does). */
 export function previewNotice(name: string | undefined): string {

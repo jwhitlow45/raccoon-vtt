@@ -509,9 +509,11 @@ export const theme = {
    */
   safe: {
     /**
-     * Nothing in the app sets `--rvtt-safe-top`. It lets an e2e test stand
-     * in a notch, which Chromium cannot emulate, to check the iPhone
-     * home-screen app's status strip (`statusBand`).
+     * The app sets `--rvtt-safe-top` in one place: "View as the TV" gives
+     * its page 0, since the banner's strip above it keeps clear of the
+     * notch. It also lets an e2e test stand in a notch, which Chromium
+     * cannot emulate, to check the iPhone home-screen app's status strip
+     * (`statusBand`).
      */
     top: "var(--rvtt-safe-top, env(safe-area-inset-top, 0px))",
     right: "env(safe-area-inset-right, 0px)",

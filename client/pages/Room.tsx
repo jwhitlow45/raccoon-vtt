@@ -42,7 +42,7 @@ import { UpdateNotice } from "./UpdateNotice.tsx";
 import { DISMISS_ALL, dismissAllBox, dismissAllTakes, ToastNote, toastPortals, toastRow, toastStacks, useToastStack, type ToastPress } from "./ToastParts.tsx";
 import { dockedBarEdge, measureMapToasts, noticesBesideBar, noticesBesideSheet, noticesDock, phoneToastRoom, placeRoomToasts, settleToastHosts, lowerFloor, rowFootOf, dismissAllFits, sheetToastsToDismiss, toastHostOf, toastLists, toastStartTop } from "./toastPlacement.ts";
 import { chipDialogSlot } from "./chipDialog.ts";
-import { BlackoutChip, ChipDialogs, DmChip, DmClockChip, useBlackoutShown, YouChip, type GaveWay } from "./ChipMenus.tsx";
+import { BlackoutChip, ChipDialogs, DmChip, DmClockChip, useBlackoutShown, useYouName, YouChip, type GaveWay } from "./ChipMenus.tsx";
 import { Loading } from "../components/Loading.tsx";
 import { ScrollStrip } from "../components/ScrollStrip.tsx";
 import { Sheet, paneBodyPadding, type SheetMode } from "../components/Sheet.tsx";
@@ -1917,7 +1917,7 @@ function TopBar(props: {
     const phases = s.sceneId ? s.view?.scenes[s.sceneId]?.phases : undefined;
     return phases && phases.length > 1 ? phases.map((p) => p.name).join("\n") : null;
   });
-  const youName = useRoomView((s) => (s.you ? (s.view?.members[s.you.memberId]?.name ?? "") : ""));
+  const youName = useYouName();
   const [turn, setTurn] = useState<TurnFacts | null>(null);
   const onTurn = useCallback((next: TurnFacts) => setTurn((now) => (now?.key === next.key ? now : next)), []);
   const fonts = useFontsLoaded();

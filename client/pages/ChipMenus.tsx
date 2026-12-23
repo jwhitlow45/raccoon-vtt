@@ -187,7 +187,9 @@ export function useChipEnv(returnFocus: () => HTMLElement | null): ChipEnv {
       moveRoom: mover.room,
       open(what) {
         const back = latest.current();
-        if (what.t === "viewAs") viewAs.open({ memberId: what.memberId, name: what.name, returnFocus: back });
+        if (what.t === "viewAs") viewAs.open({ kind: "member", memberId: what.memberId, name: what.name, returnFocus: back });
+        else if (what.t === "viewAsParty") viewAs.open({ kind: "party", returnFocus: back });
+        else if (what.t === "viewAsTv") viewAs.open({ kind: "tv", returnFocus: back });
         else if (what.t === "sheet") {
           openCharacterPage(scope.get(characterPageSlot), what.characterId);
           ui.openPanel("characters");
@@ -550,6 +552,8 @@ const ACT_SIGNS: Readonly<Record<ChipAct, IconName>> = {
   movePlayers: "group",
   bringEveryone: "focus",
   viewAs: "person",
+  viewAsParty: "person",
+  viewAsTv: "person",
   time: "time",
   nowPlaying: "music",
   volume: "volume",
@@ -831,10 +835,29 @@ export function BlackoutChip(props: { fallbackFocus(): HTMLElement | null; onOpe
 
 // ---------------------------------------------------------------- a player's chip
 
+/** What the party's view is called where a player's chip has their name. */
+const PARTY_CHIP = { name: "The party", tip: "Viewing as the party" } as const;
+
+/**
+ * Who a player's chip is for: their own member, or the party in View as
+ * the party, which is on no roster and takes the preview's cream for its
+ * dot (docs/design/design-v1-audience-previews.md 3). Null for a player
+ * whose member is not read yet.
+ */
+function useYou(): { name: string; color: string; tip: string } | null {
+  const member = useRoomView((s) => (s.you ? s.view?.members[s.you.memberId] : undefined));
+  const party = usePreview()?.kind === "party";
+  if (member) return { name: member.name, color: member.color, tip: `You are ${member.name}` };
+  return party ? { ...PARTY_CHIP, color: theme.color.highlightFill } : null;
+}
+
+/** The name on a player's chip, which the bar measures its parts by (Room.tsx). "" with none. */
+export const useYouName = (): string => useYou()?.name ?? "";
+
 function YouMenuBody(props: { host: ChipHost; anchor: () => HTMLElement | null; gaveWay: GaveWay }) {
   const rows = useBarRows(props.gaveWay);
   const memberId = useRoomView((s) => s.you?.memberId ?? "");
-  const member = useRoomView((s) => (s.you ? s.view?.members[s.you.memberId] : undefined));
+  const member = useYou() ?? undefined;
   const characters = useRoomView((s) => s.view?.characters);
   const preview = usePreview() !== null;
   const makes = useRoomView((s) => stepOf(s, preview)?.kind === "make");
@@ -856,10 +879,10 @@ export function YouChip(props: { dot: boolean; gaveWay?: GaveWay; onOpen?(open: 
   const menu = usePopover({ kind: "menu" });
   useRaise(menu.open, props.onOpen);
   const host = useChipHost(menu);
-  const member = useRoomView((s) => (s.you ? s.view?.members[s.you.memberId] : undefined));
+  const member = useYou();
   const anchor = useCallback(() => menu.anchor.current, [menu.anchor]);
   if (!member) return null;
-  const you = `You are ${member.name}`;
+  const you = member.tip;
   return (
     <>
       {props.dot ? (

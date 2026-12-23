@@ -3,6 +3,7 @@ import { LoadFailed } from "../../components/LoadFailed.tsx";
 import { Loading } from "../../components/Loading.tsx";
 import { BOARD_SCOPE, theme } from "../../lib/theme.ts";
 import { chromeZoom } from "../device/layout.ts";
+import type { PreviewWords } from "./preview.ts";
 
 /**
  * What the preview waits on, centered over the stage at the interface
@@ -11,7 +12,8 @@ import { chromeZoom } from "../device/layout.ts";
  * speaks through one status, mounted from the start with no words, so a
  * screen reader hears it as it comes. The failure is an alert beside that
  * status, never read inside it. The stage around them keeps the window's
- * own size. `zoom` is the interface size (useUiScale).
+ * own size. `zoom` is the interface size (useUiScale). It fills the box it
+ * stands in: the preview's dialog, or under View as the TV's banner.
  *
  * Try again leaves as it is pressed, so the status takes focus from it:
  * it is mounted before the failure and after it, while the loading line
@@ -24,7 +26,7 @@ import { chromeZoom } from "../device/layout.ts";
  * included (D-261102-364). Its text color is set under that scope, since
  * the one it would inherit is the page's.
  */
-export function PreviewWait(props: { name: string; failed: boolean; zoom: number; onRetry(): void }) {
+export function PreviewWait(props: { words: Pick<PreviewWords, "loading" | "failed">; failed: boolean; zoom: number; onRetry(): void }) {
   const status = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = status.current;
@@ -33,14 +35,14 @@ export function PreviewWait(props: { name: string; failed: boolean; zoom: number
     };
   }, []);
   return (
-    <div data-preview-wait={props.failed ? "failed" : "loading"} style={{ ...BOARD_SCOPE, position: "fixed", inset: 0, display: "grid", placeItems: "center", padding: theme.space(4), fontFamily: theme.font.body, color: theme.color.text }}>
+    <div data-preview-wait={props.failed ? "failed" : "loading"} style={{ ...BOARD_SCOPE, position: "absolute", inset: 0, display: "grid", placeItems: "center", padding: theme.space(4), fontFamily: theme.font.body, color: theme.color.text }}>
       <div style={{ ...chromeZoom(props.zoom), display: "grid", justifyItems: "center", maxWidth: 420, minWidth: 0, fontSize: theme.font.body14, lineHeight: theme.leading.body, overflowWrap: "anywhere" }}>
         <div ref={status} role="status" tabIndex={-1} style={{ minWidth: 0 }}>
-          {props.failed ? null : <Loading live={false} text={`Loading what ${props.name} sees…`} />}
+          {props.failed ? null : <Loading live={false} text={props.words.loading} />}
         </div>
         {props.failed ? (
           <LoadFailed centered retry={props.onRetry} focusTo={() => status.current}>
-            {`Could not load what ${props.name} sees.`}
+            {props.words.failed}
           </LoadFailed>
         ) : null}
       </div>

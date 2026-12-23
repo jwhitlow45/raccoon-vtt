@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { createStore } from "zustand/vanilla";
 import type { RoomState } from "#shared/model.ts";
-import { room, scene } from "#shared/testutil.ts";
+import { member, room, scene } from "#shared/testutil.ts";
 import { TOP_DOWN } from "../lib/view.ts";
 import { RoomScope } from "../state/scope.ts";
 
@@ -130,8 +130,46 @@ describe("the DM panel, top to bottom", () => {
 
   test("a folded part keeps what it holds mounted, and out of reach", () => {
     const markup = draw();
-    for (const words of ["View as a player", "Show the player link", "Show my view on the table display"]) assert.ok(markup.includes(words), words);
+    for (const words of ["View as the party", "Show the player link", "Show my view on the table display"]) assert.ok(markup.includes(words), words);
     assert.equal([...markup.matchAll(/<div id="[^"]*"[^>]* hidden="">/g)].length, 3);
+  });
+});
+
+describe("Preview (docs/design/design-v1-audience-previews.md 3)", () => {
+  /** The group's words, from its first button on. */
+  const preview = (setup: Setup = {}) => draw(setup).replace(/<[^>]*>/g, "\n").replace(/&#x27;/g, "'").replace(/\n+/g, "\n");
+  const joined = (): RoomState => {
+    const view = room();
+    return { ...view, members: { ...view.members, p1: { ...member("p1"), name: "Ana" } } };
+  };
+  const alone = (): RoomState => ({ ...room(), members: { dm1: member("dm1", "dm") } });
+
+  test("with nobody joined it offers the party's view and the TV's, and no picker of players", () => {
+    const words = preview({ view: alone() });
+    const at = ["View as the party", "View as the TV", "See what every player sees, or what a TV at the table shows, before anyone joins. Nothing you do there is saved."].map((w) => words.indexOf(`\n${w}\n`));
+    assert.ok(at.every((i) => i >= 0) && at[0]! < at[1]! && at[1]! < at[2]!, JSON.stringify(at));
+    assert.doesNotMatch(words, /View as a player|no players have joined/);
+    assert.doesNotMatch(words, /so a preview shows/);
+  });
+
+  test("a player who joined adds the picker after them", () => {
+    const words = preview({ view: joined() });
+    assert.ok(words.indexOf("\nView as the TV\n") < words.indexOf("\nView as a player\n"));
+    assert.ok(words.includes("\nAna\n"));
+  });
+
+  test("while the DM looks at another scene it says which one a preview shows, and not on another floor of the players' own", () => {
+    const view = alone();
+    view.scenes.s1 = scene("s1", { name: "Crypt" });
+    view.scenes.s2 = scene("s2", { name: "Battle mat" });
+    view.meta.playerSceneId = "s2";
+    assert.ok(preview({ view, sceneId: "s1" }).includes("\nPlayers are on Battle mat, so a preview shows Battle mat.\n"));
+    assert.doesNotMatch(preview({ view, sceneId: "s2" }), /so a preview shows/);
+    const floors = tower();
+    floors.meta.playerSceneId = TOWER;
+    assert.doesNotMatch(preview({ view: floors, sceneId: UPPER }), /so a preview shows/);
+    floors.meta.playerSceneId = CAVE;
+    assert.match(preview({ view: floors, sceneId: UPPER }), /so a preview shows/);
   });
 });
 

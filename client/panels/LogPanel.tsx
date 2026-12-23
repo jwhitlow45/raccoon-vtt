@@ -108,6 +108,14 @@ function roomOver(pane: HTMLElement, row: Element): number {
  * the reader back.
  */
 export default function LogPanel(props: PanelProps) {
+  // The party's view is no member's: it holds no line, the server refuses it an archive page, and nobody would hear it chat (docs/design/design-v1-audience-previews.md 3). The log's own hooks ask for a page as they mount, so they stay out.
+  return usePreview()?.kind === "party" ? <Empty>{PARTY_LOG}</Empty> : <Log {...props} />;
+}
+
+/** What the log says while the DM views the room as the party. */
+export const PARTY_LOG = "The party's view has no log. Each player reads the lines meant for them: view as a player to read theirs.";
+
+function Log(props: PanelProps) {
   const roomId = useRoomView((s) => s.roomId);
   const you = useRoomView((s) => s.you);
   const sceneId = useRoomView((s) => s.sceneId);

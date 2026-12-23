@@ -58,6 +58,9 @@ const MODE_KEY = "rvtt.display.mode";
 const TURN_KEY = "rvtt.display.turn";
 const DATE_KEY = "rvtt.display.date";
 
+/** What a TV that never chose shows, which View as the TV starts at whatever this device keeps. */
+export const NEW_DISPLAY = { mode: "fit", turn: false, date: false } as const;
+
 export function readDisplayMode(): "follow" | "fit" {
   try {
     return localStorage.getItem(MODE_KEY) === "follow" ? "follow" : "fit";
@@ -95,6 +98,15 @@ export function readDisplayUiScale(): UiScale {
   } catch {
     return 1;
   }
+}
+
+/**
+ * The text size a new TV picks for a window of this height. Every height is
+ * 100% for now. View as the TV draws at it (features/dm/PlayerPreview.tsx),
+ * since it reads no choice this device keeps.
+ */
+export function newDisplayUiScale(_height: number): UiScale {
+  return 1;
 }
 
 /**

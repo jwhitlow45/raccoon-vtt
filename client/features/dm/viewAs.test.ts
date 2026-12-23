@@ -82,12 +82,17 @@ describe("the person beside a player in a token's Owners group", () => {
 
 describe("the one preview every entry opens", () => {
   const el = (name: string) => ({ name }) as unknown as HTMLElement;
+  /** Whose view it is: a player's id, or the kind of the other two. */
+  const whose = (viewAs: ReturnType<typeof createViewAs>) => {
+    const target = viewAs.store.getState().target;
+    return target?.kind === "member" ? target.memberId : target?.kind;
+  };
 
   test("opens with the control focus returns to, and Exit clears it", () => {
     const viewAs = createViewAs();
     const bar = el("bar");
-    viewAs.open({ memberId: "p1", name: "Ana", returnFocus: bar });
-    assert.equal(viewAs.store.getState().target?.memberId, "p1");
+    viewAs.open({ kind: "member", memberId: "p1", name: "Ana", returnFocus: bar });
+    assert.equal(whose(viewAs), "p1");
     assert.equal(viewAs.store.getState().target?.returnFocus, bar);
     viewAs.exit();
     assert.equal(viewAs.store.getState().target, null);
@@ -96,12 +101,26 @@ describe("the one preview every entry opens", () => {
   test("a second entry while one is open opens nothing, and the first keeps its player and its return", () => {
     const viewAs = createViewAs();
     const bar = el("bar");
-    viewAs.open({ memberId: "p1", name: "Ana", returnFocus: bar });
-    viewAs.open({ memberId: "p2", name: "Ben", returnFocus: el("panel") });
-    assert.equal(viewAs.store.getState().target?.memberId, "p1");
+    viewAs.open({ kind: "member", memberId: "p1", name: "Ana", returnFocus: bar });
+    viewAs.open({ kind: "member", memberId: "p2", name: "Ben", returnFocus: el("panel") });
+    assert.equal(whose(viewAs), "p1");
     assert.equal(viewAs.store.getState().target?.returnFocus, bar);
     viewAs.exit();
-    viewAs.open({ memberId: "p2", name: "Ben", returnFocus: el("panel") });
-    assert.equal(viewAs.store.getState().target?.memberId, "p2", "after Exit the next entry opens");
+    viewAs.open({ kind: "member", memberId: "p2", name: "Ben", returnFocus: el("panel") });
+    assert.equal(whose(viewAs), "p2", "after Exit the next entry opens");
+  });
+
+  test("the party's view and the TV's share it, so neither stacks on the other or on a player's", () => {
+    for (const kind of ["party", "tv"] as const) {
+      const viewAs = createViewAs();
+      const button = el("button");
+      viewAs.open({ kind, returnFocus: button });
+      viewAs.open({ kind: "member", memberId: "p1", name: "Ana", returnFocus: el("panel") });
+      viewAs.open({ kind: kind === "tv" ? "party" : "tv", returnFocus: el("chip") });
+      assert.equal(whose(viewAs), kind);
+      assert.equal(viewAs.store.getState().target?.returnFocus, button);
+      viewAs.exit();
+      assert.equal(viewAs.store.getState().target, null);
+    }
   });
 });
