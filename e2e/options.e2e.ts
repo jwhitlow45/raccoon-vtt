@@ -457,8 +457,9 @@ describe("raccoon-vtt tool options in one row", { timeout: 3_600_000 }, () => {
     assert.equal(await focused(), "Pin");
     await dm.keyboard.press("ArrowLeft");
     assert.equal(await focused(), "Add token");
+    // New map image ends the menu, under the tools.
     await dm.keyboard.press("End");
-    assert.equal(await focused(), "Line up grid");
+    assert.equal(await focused(), "New map image");
     await dm.keyboard.press("Home");
     assert.equal(await focused(), "Add token");
     await dm.keyboard.press("m");
