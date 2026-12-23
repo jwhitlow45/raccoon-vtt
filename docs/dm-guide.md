@@ -1173,9 +1173,9 @@ The **Encounters** panel (DM only) lets you prepare fights ahead of time: which 
 ![The encounter editor: Placement, then the XP budget for the party, with Low outlined for this encounter.](dm-guide/encounters.webp)
 
 1. Press **New encounter** and give it a name ("Ambush at the ford").
-2. Search under **Add** (`goblin`, `cr 1-3`) and tap a monster's **+** once for each copy you want. Each line has a count you can change, and **Remove**. A monster with a lair also gets **In its lair** on its line (see [In its lair](#in-its-lair)).
+2. Search under **Add** (`goblin`, `cr 1-3`) and tap a monster once for each copy you want. It stays under your finger while you tap, and shows how many the encounter holds so far, such as "×2". Each line above has a count you can change, and **Remove**. A monster with a lair also gets **In its lair** on its line (see [In its lair](#in-its-lair)).
 3. Read the **XP budget**. It shows the **Low**, **Moderate** and **High** budgets for your party, outlines the one your encounter falls into, and sums it up: "This encounter: 1,250 XP · Moderate, 250 XP left". The party is the room's characters at their levels. To budget for a different group, such as a party with a guest, press **Edit the party** and set rows of "Characters" at "Their level".
-4. Press **Save encounter**.
+4. Press **Save encounter**. When you change it later, the button reads **Save changes**.
 
 If you leave the editor with changes you haven't saved, it asks "Discard changes?" first.
 
@@ -2148,7 +2148,7 @@ The **DM** panel holds the tools that act on your players' screens.
 - **Player link**: **Show the player link** shows the link and its QR code, for players at the table to scan.
 - **Table display**: see [The table display](#the-table-display).
 
-Follow me and Bring everyone here move the players only while you are looking at the players' scene, and the panel tells you when you aren't.
+Follow me and Bring everyone here move the players only while you are looking at the players' scene, and the panel tells you when you aren't. When you turn Follow me on, a message tells you whether their maps follow yours now or what they are waiting for, such as the end of a blackout.
 
 Each section of the DM panel folds. On a phone, the ones you set up once, Preview, Player link and Table display, start folded, while Handouts and Players' screens start open, since you use them during play. A folded section still tells you what it holds, such as "2 showing" for Handouts or "Players on Crypt · Follow me off" when you are looking at another scene. Tap a section's name to open or fold it, and your device remembers. A PDF upload that needs you opens Handouts by itself, and a badge on its row tells you about it if you fold it again.
 

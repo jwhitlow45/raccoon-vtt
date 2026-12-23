@@ -1458,11 +1458,16 @@ A scene can have weather over its map: rain, snow, fog, falling leaves, ash or s
 - The Encounters panel (DM) builds an encounter from SRD monsters and the room's own, with a count for each, and In its lair on the line of a monster whose stat block has a lair (lair counts, lair XP or lair actions), as on the Monsters place card, or whose line is in its lair already, so it can be taken out.
   - For lair actions alone it says the monster joins a fight with In lair on, a reminder that its lair acts.
   - A line ticked before its stat block lost its lair says its stat block changes nothing in its lair, and its monsters are placed out of it.
+- Each press on a monster in the search results adds one. A monster already in the encounter shows how many of it there are, such as "×2 · CR 1/4 · 50 XP".
+  - The row stays under the finger or the pointer while the monster's card goes in above it, so a second press adds another of the same.
+  - A screen reader hears "Goblin Warrior added. 2 in this encounter.", and which limit a press reached: "The encounter is full." at 50 creatures, or "This encounter holds the most kinds of monster." at 20 kinds.
+  - The press that adds the 50th creature turns every row off. Focus on its row then moves to "An encounter holds at most 50 creatures."
 - It shows the 2024 XP budgets (Low, Moderate, High) for the party, from each character's level, and which budget the encounter fits. The DM can change the party for one encounter.
 - Saved encounters drop onto any map, hidden from players if the DM asks. In a running fight their creatures can join the tracker. One undo takes it all back.
   - Place where I tap waits for a tap on the map, or takes the placement marker by keyboard (see Tokens).
   - Place in the middle of the view places at once and ends a placement that still waits, so a later tap on the map does not place the encounter again.
   - An encounter whose monsters were all deleted from the room places nothing and says so, such as "Goblin ambush has no monsters left, so nothing was placed."
+- **Save encounter** saves a new encounter. A saved one reads "Saved", and "Save changes" once it has changes to save.
 - With unsaved changes, the editor's back button asks "Discard changes?" first, and a second tap leaves.
 
 ### Companions
@@ -1793,6 +1798,8 @@ The DM asks players for a saving throw or an ability check, and each player roll
   - A handout shown again goes to the same players it went to, less any who have left the room. One with no one left, or whose image or document was deleted, is not offered, and nothing ever widens an audience.
   - **Show a handout…** opens the same form as the DM panel's Handouts in a dialog, with "From starter packs" under the tiles. A library image comes with the title this device last showed it with, under "This device keeps the title for the next time you show this image."
   - **Players' screens**: "Black out players' screens", "Follow me", then "Bring everyone here", or "Move players here" with "on <scene>" while you look at a scene the players are not on. Follow me stays on another scene, with "only on <scene>", and says it moves nobody there.
+    - Turned on or off, from the menu, the search or the DM panel, Follow me says so to that DM once the server has it: "Players' maps now follow yours." or "Players' maps no longer follow yours."
+    - While something keeps players' maps from following, it says what: a blackout, players on no scene, the scene to look at ("Follow me is on. Players' maps follow yours once you look at Crypt."), or a floor they haven't reached.
   - **Map phase** lists the scene's phases when it has two or more, the showing one checked. **Preview** has "View as <player>" for each player.
   - **Time** and **Now playing** appear in it while their chips are off the bar.
   - A move that warns (fog off, or no party creature that can see) asks first. The item becomes "Move players anyway" or "Show players anyway" with the warning under it, and Cancel puts it back.
