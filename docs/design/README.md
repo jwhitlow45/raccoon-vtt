@@ -105,6 +105,9 @@ and for how to use it, the [DM guide](../dm-guide.md).
 - [design-v1-prepared-party.md](design-v1-prepared-party.md): a character
   in the party before a player plays it, and the warning before a character
   opens a floor to players.
+- [design-v1-audience-previews.md](design-v1-audience-previews.md): the DM's
+  View as the party and View as the TV, which show the players' scene before
+  anyone has joined.
 - [design-v1-companion-stat-blocks.md](design-v1-companion-stat-blocks.md):
   full stat blocks for companions.
 - [design-v1-stat-block-file.md](design-v1-stat-block-file.md): the stat

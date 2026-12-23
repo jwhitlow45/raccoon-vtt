@@ -2188,7 +2188,7 @@ The **DM** panel holds the tools that act on your players' screens.
 - **Follow me**: the players' maps follow yours as you pan and zoom, until you turn it off. Press **Fit the map** and it fits on their screens too, each to its own size: on a foggy scene the ground they have uncovered and their own tokens, on any other the whole scene. A player who joins or reconnects meanwhile starts at the same place as the others, and one who pans away to look at something stays there until you next move your map. When you pick something from the tracker, the party bar, the Outliner or the search, or go through stairs to their other end, the players' maps go there with yours if everyone can see it. If someone can't, as with a hidden creature, hidden stairs or a trap nobody has found, only your own map goes, to another floor or scene too, and theirs give nothing away. **Show** on a trap's alert always moves your own map alone. From there a zoom zooms them in place, and they come along again once you drag the map, fit it or press **Bring everyone here**. On a touch screen, dragging with two fingers counts as well. When you turn the view around a token, their maps stay where they were and catch up with yours over your next few drags. A scene that has just opened works the same way: their maps start on the party, and your zoom zooms them there until you first drag yours. In a scene with nobody of the party in it yet, their maps and the table display go where you zoom. If you zoomed before you turned this on, they start there.
 - **Black out players' screens**: players see only black and "The DM has paused the game." Use it for a break, or to set up a reveal out of sight. While it is on, your top bar reads "Players see black".
 - **Showing now** lists the handouts that are up, with **Hide** to take one down for everyone, and **Recent handouts** lists the last five this device showed in this room, newest first, each with who it was for and **Show** to show it to them again. A row you press stays where it is, with **Hide** in the place of **Show**, until you open the panel again.
-- **Preview**: **View as a player** and **Party sight**, described just below.
+- **Preview**: **View as the party**, **View as the TV**, **View as a player** and **Party sight**, described just below.
 - **Join requests**: shows at the top of the panel while someone is asking to join, and stays open while they wait. The requests you answer stay there too, with what became of them, until you next open the panel. See [Letting players in by request](#letting-players-in-by-request).
 - **Player link**: **Show the player link** shows the link and its QR code, for players at the table to scan.
 - **Table display**: see [The table display](#the-table-display).
@@ -2204,7 +2204,7 @@ The **DM** chip in the top bar opens a menu of what you reach for during play, o
 - **This device**: **Volume**, once the speaker has left a crowded bar. It leads the menu, after the blackout's items while one is on, and opens the same controls as the speaker.
 - **Handouts**: **Hide** for each handout showing, then **Show** for the last three handouts this device showed, each with its audience ("to Pat"), and **Show a handout…**, which opens the same dialog as the DM panel's button. A handout shown again goes to the players it went to the first time, less anyone who has left the room, and never to more.
 - **Players' screens**: **Black out players' screens**, **Follow me**, and **Bring everyone here**, or **Move players here** while you look at a scene the players are not on. If fog is off on that scene, or no one in the party there can see, the item asks first and offers **Move players anyway**.
-- **Map phase** and **Preview** hold the scene's phases and **View as** each player. **Time** and **Now playing** join the menu once their chips have left a crowded bar.
+- **Map phase** and **Preview** hold the scene's phases, and **View as the party**, **View as the TV** and **View as** each player. **Time** and **Now playing** join the menu once their chips have left a crowded bar.
 
 When the screens are dark, the **Players see black** chip opens its own menu. **End the blackout** lifts it. While you look at another scene, **Show players** and the scene's name moves the players there and lifts the blackout in one step, which is the reveal you built the scene for. If the move is refused, or a co-DM moves the players first, the blackout stays on and the menu says why, so no one sees the old scene lit. A player's chip opens a short menu of their own with their characters' sheets and the X-card, and **Volume** too once their speaker has left the bar.
 
@@ -2222,6 +2222,16 @@ Your card has two buttons more. **Pause the game** blacks out the players' scree
 
 A tap within 10 seconds of a card joins that card instead of showing another, and each device can send the X-card up to 6 times an hour. The X-card is John Stavropoulos's safety tool, credited on the About page.
 
+### View as the party or the TV
+
+You can check a scene before anyone has joined. In the DM panel's **Preview**, **View as the party** opens the room as every player sees it, and **View as the TV** opens the page a TV at the table shows. Both are in the DM menu as well, and the search finds them by name. They show the scene the players are on. If you are preparing another one, Preview tells you which scene you are about to see.
+
+**View as the party** is the page of a player who has no character of their own: the map in the party's shared sight, with the tokens, turn order, handouts and panels that everyone gets. A character in the party counts before a player plays it, so you can put Thorn in the dark hall with a torch and see how far the light reaches. A creature you hid or left in the fog isn't there. If you can see it here, so can your players. Where the scene's **Sight** is **Per player**, each player also sees through their own creatures, and this view leaves that out. It has no log either. Your players do read chat, rolls and HP changes, so in those places a line sends you to **View as a player**, which shows what one of them reads.
+
+**View as the TV** frames the same scene for the screen you are on, at the text size of a new TV. Tap the map or press a key to open the TV's menu, where you can switch between Top-down and Isometric, and show whose turn it is or the date. These choices last until you leave and change nothing on the real TV.
+
+The line at the top reads "Viewing as the party on Crypt of Bones", with the name of the scene, and **Exit** beside it. Nothing you do in either view reaches the players, a TV or the Log. **Exit** or Escape brings you back to the button you pressed, and so does Back on a phone.
+
 ### View as a player
 
 **View as a player** shows you the scene exactly as one player sees it, fog, party vision and their own map included, and nothing they can't see. Use it to check whether the fog really hides the vault, whether Mara's torch reaches the goblin, or what Ben can see of a scene where each player sees for themselves. It is drawn on your own device and isn't a mirror of their phone: the preview keeps its own framing of the map and its own panels, so it shows what they can see, not where they are looking right now. It always shows the players' scene, whichever scene you are on, so you can check on the table while you prepare the next map.
@@ -2230,7 +2240,7 @@ There are two ways in. The quickest is a creature the player owns: their charact
 
 ![Thorn's Token panel: under his name and "Level 5 character · Medium (5 ft)", his quick numbers, then the View as Pat button with its eye in a row of its own, then his stat block.](dm-guide/token-view-as.webp)
 
-The other way is the DM panel's **Preview**, for a player who has no token on the scene: pick them under **View as a player** and press **View as** and their name.
+The other way is the DM panel's **Preview**, for a player who has no token on the scene. Once someone has joined, pick them under **View as a player** and press **View as** and their name.
 
 While you look, a line at the top reads "Viewing as Ana. Nothing here is saved. Whispers between players are not shown." The whispers stay out so that you can look in without reading the notes players pass each other. Until their view arrives, the preview says it is loading. If it can't load, it says so, and **Try again** asks for their view once more. If one of the panels in there can't load, its **Reload** first saves any change of your own that is still on its way, and the page comes back in your DM view, so don't press it while your players can see this screen. **Exit**, or Escape, brings you back to the button you pressed.
 
