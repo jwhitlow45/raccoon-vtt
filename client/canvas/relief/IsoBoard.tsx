@@ -40,6 +40,7 @@ import { characterModelsKey, modelDragsKey, modelDragsOf, modelShown, modelWante
 import { DRAG_GROUND } from "../dragLayer.ts";
 import { useBoardFontEpoch } from "../boardFont.ts";
 import { FogShape } from "../FogShape.tsx";
+import { FogStripes } from "../FogStripes.tsx";
 import { MapContent, useReadableMap, type DrawnMap } from "../layers/MapLayer.tsx";
 import { RemoteDrags, type EasedDrags, type IsoGhost } from "../RemoteDrags.tsx";
 import { DragMarks } from "../DragMarks.tsx";
@@ -74,12 +75,13 @@ import { flatPressTokens, keepRingPairs, sameIso } from "./renderCache.ts";
  * The isometric board (docs/design/design-v1-isometric-view.md 5.1): two stages,
  * one over the other. The ground stage never listens. It is taller than the
  * canvas by the lift margin, and draws the map, the grid, the board layers,
- * the creatures the stand rule lays flat, sight, fog and the still ground
- * marks in one layer, turned and squashed into the ground plane. The main
- * stage holds the relief (columns, pits, walls and standees in depth order,
- * whose tops copy the ground stage's pixels), the drag layer (other
- * members' drags and the moving marks, and at a local drag what it moves),
- * and the overlay in view space (silhouettes, decor and upright labels).
+ * the DM's stripes over hidden ground, the creatures the stand rule lays
+ * flat, sight, fog and the still ground marks in one layer, turned and
+ * squashed into the ground plane. The main stage holds the relief (columns,
+ * pits, walls and standees in depth order, whose tops copy the ground
+ * stage's pixels), the drag layer (other members' drags and the moving
+ * marks, and at a local drag what it moves), and the overlay in view space
+ * (silhouettes, decor and upright labels).
  *
  * Both trees stay mounted once Isometric has shown (ISO-D15). While
  * Top-down shows, this tree is memoized out of camera renders and its
@@ -857,6 +859,7 @@ function IsoBoardImpl(props: IsoBoardProps) {
                   {GROUND_LAYERS.map(({ id, Component }) => (
                     <Component key={id} {...props.layerProps} />
                   ))}
+                  {props.fog && props.role === "dm" ? <FogStripes sceneId={scene.id} bounds={scene.bounds} tiles={props.drawnFogTiles} /> : null}
                   {flat.map((t) => props.renderToken(t, null))}
                   {props.sightMode ? <SightOverlay scene={scene} mode={props.sightMode} /> : null}
                   {props.fog ? <FogShape sceneId={scene.id} bounds={scene.bounds} tiles={props.drawnFogTiles} translucent={props.role === "dm"} /> : null}

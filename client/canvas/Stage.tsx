@@ -108,6 +108,7 @@ import { canDragToken, movesOthers } from "./dragRights.ts";
 import { fitSlot, openFramed } from "./fitSlot.ts";
 import { middleInView, openSheetBox, sheetCover } from "./sheetCover.ts";
 import { FogShape } from "./FogShape.tsx";
+import { FogStripes } from "./FogStripes.tsx";
 import { MapLayer, SharedMapImage } from "./layers/MapLayer.tsx";
 import { createEasedDrags, RemoteDragClock, RemoteDrags } from "./RemoteDrags.tsx";
 import { TreeShownContext } from "./relief/context.ts";
@@ -236,8 +237,10 @@ const NO_LIFT: Lift = () => 0;
  * 1. map: background, map image, grid. Never listens.
  * 2. board: the `board` renderers from client/features/layers.ts (builder,
  *    drawings, areas). Mounted only when a feature registers one.
- * 3. tokens: every token that sits below the fog, then other members' drag
- *    previews, so a creature dragged into the dark stays under the fog.
+ * 3. tokens: the DM's stripes over hidden ground, which must come first
+ *    (FogStripes.tsx), every token that sits below the fog, then other
+ *    members' drag previews, so a creature dragged into the dark stays under
+ *    the fog.
  * 4. overlay: the fog image, the tokens drawn above it (the party and
  *    exempt tokens, section 13.3), the `underDecor` renderers (the height
  *    pills), every token's chips, labels and plates, then the `overlay`
@@ -2002,6 +2005,7 @@ export function MapStage(props: {
                       ) : null}
                       <WeatherMount scene={scene} view={TOP_DOWN} width={size.width} height={size.height} />
                       <Layer>
+                        {fog && role === "dm" ? <FogStripes sceneId={scene.id} bounds={scene.bounds} tiles={drawnFogTiles} /> : null}
                         {below.map((t) => renderToken(t))}
                         <RemoteDrags tokens={tokens} scale={cam.scale} youId={youId} draggingId={draggingId} eased={eased} />
                         {overlay ? null : decor}
