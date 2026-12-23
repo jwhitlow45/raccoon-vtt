@@ -47,6 +47,7 @@ import { editsPcStats } from "../tokens/access.ts";
 import { announceTurn } from "../encounter/alerts.ts";
 import { chromeZoom, screenHeight, smallUi, useLayoutSize } from "../device/layout.ts";
 import { uiScale, useUiScale } from "../device/settings.ts";
+import { keepAnswer, wentOn, type CardSpan } from "./cardScroll.ts";
 import { answerFocus, rollArrival } from "./rollFocus.ts";
 import { askedText, askItems, askKept, bestChoice, cardRoll, choiceLabel, KEPT, naturalText, normalResult, requestRollSource, rolledText, RollResultLine, parseBonus, rolledDice, verdictText, type AskItem, type RollInputs } from "./card.ts";
 import {
@@ -624,6 +625,40 @@ export function RollCard(props: {
     if (typing === null) setCramped(0);
     else if (props.sheet && !props.hidden && cramped < 2 && props.cardRef.current && bodyHoldsField(props.cardRef.current, theme.space(2)) === false) setCramped(cramped + 1);
   });
+  /*
+   * Over the bars, a lasting notice that comes lowers the card's top
+   * (`raisedTop`), and the card's last lines go under its foot. The answer
+   * the player was at stays in view (cardScroll.ts keepAnswer), which may be
+   * a third creature's further down, so this never goes back to the first.
+   * It runs before the measure below, whose last height is the one from
+   * before the notice.
+   */
+  const lastHeight = useRef(0);
+  useLayoutEffect(() => {
+    const card = props.cardRef.current;
+    const was = lastHeight.current;
+    if (!props.sheet || props.hidden || props.stand !== "screen" || !card || was === 0) return;
+    // By the boxes drawn, since a field's offset is from the nearest positioned box and not from the card.
+    const box = card.getBoundingClientRect();
+    const scale = box.height / card.offsetHeight || 1;
+    const span = (el: Element): CardSpan => {
+      const r = el.getBoundingClientRect();
+      const top = (r.top - box.top) / scale - card.clientTop + card.scrollTop;
+      return { top, bottom: top + r.height / scale };
+    };
+    const rows = [...card.querySelectorAll<HTMLElement>("[data-answer]")];
+    const active = document.activeElement;
+    const answer = rows.findIndex((row) => row.contains(active));
+    const next = keepAnswer({
+      scroll: card.scrollTop,
+      was,
+      now: card.clientHeight,
+      cover: sticks && headerRef.current ? headerRef.current.offsetHeight : 0,
+      answers: rows.map(span),
+      focused: active && answer >= 0 ? { answer, field: span(active) } : null,
+    });
+    if (next !== card.scrollTop) card.scrollTop = next;
+  }, [props.sheet, props.hidden, props.stand, props.raisedTop, props.cardRef, sticks]);
   useLayoutEffect(() => {
     const card = props.cardRef.current;
     const header = headerRef.current;
@@ -631,6 +666,7 @@ export function RollCard(props: {
     const measure = () => {
       // Folded, the card has no size: the last measures stand.
       if (card.offsetHeight === 0) return;
+      lastHeight.current = card.clientHeight;
       // Measured as a sticking header stands, its fill taking in the card's top padding, which every header at the foot reaches over, and as much under it, so whether it sticks never changes the answer.
       const lift = sticks ? 0 : footPad;
       const head = header.offsetHeight + lift;
@@ -658,23 +694,26 @@ export function RollCard(props: {
    * taller than that room, its top wins: Roll, Adv and Dis stay in sight
    * first and the total follows a scroll, since Roll is the card's primary
    * (docs/design/design-v1-roll-request.md 5.2). A scroll left from an earlier,
-   * smaller stand never keeps the block's top under the header. A lasting
-   * notice that comes lowers the card's top (`raisedTop`), and it does so again.
+   * smaller stand never keeps the block's top under the header. A player
+   * who went on to a later creature stays there (cardScroll.ts wentOn), as
+   * when the first one falls and its rows change the card's measure.
    */
   useLayoutEffect(() => {
     const card = props.cardRef.current;
-    const row = card?.querySelector<HTMLElement>("[data-answer]");
+    const rows = card ? [...card.querySelectorAll<HTMLElement>("[data-answer]")] : [];
+    const row = rows[0];
     const header = headerRef.current;
     if (!props.sheet || props.hidden || !card || !row) return;
     // How much of the card's top the header covers once it sticks: all of it, from the card's top edge (its `top` takes back the padding).
     const cover = sticks && header ? header.offsetHeight : 0;
     const top = row.offsetTop;
     const bottom = top + row.offsetHeight;
+    if (wentOn({ first: { top, bottom }, answers: rows.length, focused: rows.findIndex((r) => r.contains(document.activeElement)), scroll: card.scrollTop, cover })) return;
     let next = card.scrollTop;
     if (bottom > next + card.clientHeight) next = bottom - card.clientHeight;
     if (top - cover < next) next = top - cover;
     card.scrollTop = Math.max(0, next);
-  }, [props.sheet, props.hidden, props.stand, props.raisedTop, props.cardRef, sticks, props.whole]);
+  }, [props.sheet, props.hidden, props.stand, props.cardRef, sticks, props.whole]);
   const body = (
     <>
       <div

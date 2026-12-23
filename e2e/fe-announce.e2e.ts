@@ -27,6 +27,7 @@ import { ConsoleWatch, OpSocket, openSideTab, Shots, sideTabName, SocketWatch, s
  * - fa-4i: beside a sideways sheet in a fight on a small phone the notice's first sentence shows whole, and More keeps OK and Less over the toolbar.
  * - fa-4g: a toast already up, and the DM's roll request on the smallest phone, never cover the notice's OK or the Death save card it pushes down.
  * - fa-4j: a notice that comes while a tall roll request stands over the bars leaves its total and Send in view.
+ * - fa-4k: a notice that comes and goes over a roll request for three characters leaves the third one's Total, typed in or only scrolled to, where it was.
  * - fa-4h: focus on the notice's OK stays there as a roll request comes and goes, and as the notice moves into a sheet and out of it.
  * - fa-2b: nothing hidden is spoken while Dana views as Pat, nor after she leaves.
  * - fa-5: with Say token moves off, Dana hears no move and still hears hits.
@@ -710,6 +711,79 @@ describe("fe-announce: the room's spoken updates", { concurrency: false }, () =>
     await notice().getByRole("button", { name: "OK" }).click({ trial: true, timeout: 3_000 });
     await ops.send({ t: "roll.close", rollIds: [id] } as never);
     await standUp();
+    await patAt(PHONE, 1);
+  });
+
+  test("fa-4k. a notice that comes and goes over a roll request for three characters leaves the third one's Total, typed in or only scrolled to, where it was (FE4-OPUS-11)", async () => {
+    const [fern, ivy] = [uuidv7(), uuidv7()];
+    for (const [id, name] of [[fern, "Fern"], [ivy, "Ivy"]]) await ops.send({ t: "character.create", character: { id, name, size: "medium", ownerIds: [run.patId], actor: actor(9) } } as never);
+    await patAt({ width: 320, height: 568 }, 1.3);
+    const id = uuidv7();
+    await ops.send({ t: "roll.ask", request: { id, test: { kind: "save", choices: [{ ability: "dex" }, { ability: "str" }] }, dc: 14, dcShown: true, resultShown: true, targets: [run.moss, fern, ivy].map((characterId) => ({ characterId })) } } as never);
+    const request = pat.getByRole("dialog", { name: "The DM asks for a roll" }).filter({ visible: true }).first();
+    const folded = pat.getByRole("button", { name: /^Roll asked:/ }).filter({ visible: true }).first();
+    await request.or(folded).first().waitFor();
+    if (!(await request.isVisible())) await folded.click();
+    await request.waitFor();
+    const total = request.getByLabel("Total Ivy rolled");
+    /** The card's scroll and top, and where the third Total stands in it. */
+    const at = async () => {
+      const c = (await request.boundingBox())!;
+      const t = (await total.boundingBox())!;
+      return { scroll: await request.evaluate((el) => (el as unknown as { scrollTop: number }).scrollTop), top: c.y, foot: c.y + c.height, totalTop: t.y, totalFoot: t.y + t.height };
+    };
+    const inView = (p: Awaited<ReturnType<typeof at>>, when: string) => assert.ok(p.totalTop >= p.top - 1 && p.totalFoot <= p.foot + 1, `${when}: the Total stands from ${p.totalTop} to ${p.totalFoot}, the card from ${p.top} to ${p.foot}`);
+    for (const typing of [false, true]) {
+      const how = typing ? "typed in" : "scrolled to";
+      await total.evaluate((el) => (el as unknown as { scrollIntoView(o: object): void }).scrollIntoView({ block: "end" }));
+      if (typing) {
+        await total.focus();
+        await pat.keyboard.type("1");
+      }
+      await sleep(300);
+      const before = await at();
+      inView(before, `${how}, before`);
+      assert.ok(before.scroll > 200, `the card is scrolled only ${before.scroll}, so this case shows nothing`);
+      await fall();
+      await notice().waitFor();
+      await sleep(500);
+      if (typing) await shots.take(pat, "fa-4k-under-notice");
+      const under = await at();
+      assert.ok(under.top > before.top + 8, `the notice left the card's top at ${under.top}, so this case shows nothing`);
+      inView(under, `${how}, with the notice`);
+      assert.ok(under.scroll >= before.scroll - 1, `${how}: the notice took the card's scroll from ${before.scroll} to ${under.scroll}`);
+      await standUp();
+      await sleep(500);
+      const after = await at();
+      assert.ok(Math.abs(after.top - before.top) <= 1, `the notice went and left the card's top at ${after.top}, from ${before.top}`);
+      inView(after, `${how}, the notice gone`);
+      assert.ok(after.scroll >= before.scroll - 1, `${how}: the notice went and took the card's scroll from ${before.scroll} to ${after.scroll}`);
+      if (typing) assert.equal(await total.evaluate((el) => (el.ownerDocument as unknown as { activeElement: unknown }).activeElement === el), true, "the Total lost focus");
+    }
+    await ops.send({ t: "roll.close", rollIds: [id] } as never);
+    await request.waitFor({ state: "detached" });
+
+    // The one who falls is on the request too, first, so her rows over the third one's change as the notice comes.
+    const hers = uuidv7();
+    await ops.send({ t: "roll.ask", request: { id: hers, test: { kind: "save", choices: [{ ability: "dex" }, { ability: "str" }] }, dc: 14, dcShown: true, resultShown: true, targets: [run.thistle, run.moss, ivy].map((characterId) => ({ characterId })) } } as never);
+    await request.or(folded).first().waitFor();
+    if (!(await request.isVisible())) await folded.click();
+    await request.waitFor();
+    await total.evaluate((el) => (el as unknown as { scrollIntoView(o: object): void }).scrollIntoView({ block: "end" }));
+    await total.focus();
+    await pat.keyboard.type("1");
+    await sleep(300);
+    inView(await at(), "on her request, before");
+    await fall();
+    await notice().waitFor({ state: "attached" });
+    await sleep(500);
+    await shots.take(pat, "fa-4k-she-fell");
+    inView(await at(), "on her request, once she fell");
+    await standUp();
+    await sleep(500);
+    inView(await at(), "on her request, once she is up");
+    await ops.send({ t: "roll.close", rollIds: [hers] } as never);
+    for (const characterId of [fern, ivy]) await ops.send({ t: "character.delete", characterId } as never);
     await patAt(PHONE, 1);
   });
 
