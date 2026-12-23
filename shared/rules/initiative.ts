@@ -22,7 +22,7 @@ export function sortEntries(entries: InitEntry[]): InitEntry[] {
   return [...entries].sort(compareEntries);
 }
 
-/** What the default tie rule looks at: PCs before the rest, then higher initBonus, then name. Two that are equal keep the order they joined in. */
+/** What the default tie rule looks at: PCs before the rest, then higher initBonus, then name. Two that are equal stand in the order their totals came in. */
 export type TieKey = { isPc: boolean; initBonus: number; name: string };
 
 export function compareTieKeys(a: TieKey, b: TieKey): number {
