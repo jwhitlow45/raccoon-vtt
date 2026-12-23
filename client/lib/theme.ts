@@ -483,8 +483,10 @@ export const theme = {
      * controls, 4 px padding above and below and a 1 px top edge), the line's gap above the row, the least width of a
      * flexible field and of flexible text, a color chip's disk, and the most a creature's name takes in a control
      * before it ends in an ellipsis, about ten characters (docs/design/design-v1-area-from-character.md 3.2).
+     * `pairMapFloor` is the least map a row of its own may leave between the bars on a short sideways layout before
+     * the row joins the toolbar beside Select and one tool (pages/optionsLayout.ts PAIR_MAP_FLOOR).
      */
-    options: { row: 53, lineGap: 6, field: 96, text: 48, disk: 24, name: 68 },
+    options: { row: 53, lineGap: 6, field: 96, text: 48, disk: 24, name: 68, pairMapFloor: 166 },
   },
   /**
    * The notch, the rounded corners and the home bar. index.html sets

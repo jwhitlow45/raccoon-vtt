@@ -109,7 +109,7 @@ export type OptionsPlace = {
  * insets (e2e/optionsRoom.ts MAP_HEIGHT), so no layout trades its tools
  * for a map shorter than one that is already in use.
  */
-export const PAIR_MAP_FLOOR = 166;
+export const PAIR_MAP_FLOOR = theme.layout.options.pairMapFloor;
 /** What a row of its own takes from the map: stacked on a phone's toolbar, and floating above a wide layout's with the gap under it (Room.tsx ToolOptions). */
 export const OPTIONS_ROW = theme.layout.options.row;
 export const FLOAT_ROW = theme.touch + 2 * theme.space(1) + 2 * theme.line.border + theme.layout.popover.gap;
