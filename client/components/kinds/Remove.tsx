@@ -1,10 +1,11 @@
 import { useId, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { ESCAPE_FIRST } from "../../lib/escapeFirst.ts";
 import { useReturnOnClose } from "../../lib/opener.ts";
+import { PRESS_AGAIN_MS } from "../../lib/pressAgain.ts";
 import { theme } from "../../lib/theme.ts";
 import { ActionRow } from "./ActionRow.tsx";
 import { Leave } from "./Actions.tsx";
-import { asked, asQuestion, opensStep, READ_MS } from "./asking.ts";
+import { asked, asQuestion, opensStep } from "./asking.ts";
 import { Press, Sign, type Busy, type Face, type OwnProps } from "./Press.tsx";
 import { SIGNS, type RemoveSign } from "./signs.ts";
 import { useAsking } from "./useAsking.ts";
@@ -135,7 +136,7 @@ export function RemoveStep(props: Busy & { children: string; lost: ReactNode; si
             busy={busy}
             busyWords={busyWords}
             onClick={(e) => {
-              if (e.timeStamp - openedAt.current >= READ_MS) onRemove();
+              if (e.timeStamp - openedAt.current >= PRESS_AGAIN_MS) onRemove();
             }}
           />
         }

@@ -4,6 +4,7 @@ import { chromium, type Browser, type Locator, type Page } from "playwright-core
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { sweepContrast, sweepRing } from "./helpers/contrast.ts";
 import { startKit, type Kit } from "./helpers/kitServer.ts";
+import { pressSettled } from "./helpers/pressAgain.ts";
 import { ConsoleWatch, Shots } from "./harness.ts";
 
 /**
@@ -494,12 +495,12 @@ describe("the controls by kind, on the kit page", { timeout: 240_000 }, () => {
     await page.getByRole("heading", { name: "Remove" }).first().click();
     assert.equal(await said(), "", "so does a tap elsewhere");
     await remove.click();
-    await page.waitForTimeout(600);
+    await pressSettled();
     await remove.click();
     assert.equal(await gone(), "1", "a second tap, read first, removes");
     assert.equal(await said(), "");
     await page.keyboard.press("Enter");
-    await page.waitForTimeout(600);
+    await pressSettled();
     await page.keyboard.press("Enter");
     assert.equal(await gone(), "2", "and so do two presses of Enter");
   });
@@ -554,7 +555,7 @@ describe("the controls by kind, on the kit page", { timeout: 240_000 }, () => {
     assert.equal(await asks(), true);
     assert.match((await said()) ?? "", /^Delete encounter\? (Tap|Click) again to delete encounter\.$/);
     assert.deepEqual([await box(menu), await box(line)], rest, "asking moves nothing");
-    await page.waitForTimeout(600);
+    await pressSettled();
     await line.click();
     assert.equal(await gone(), "1");
     await comesTo(() => menu.count(), 0, "the second tap removes and closes");

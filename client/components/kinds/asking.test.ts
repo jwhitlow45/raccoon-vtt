@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { ASK_MS, asked, asQuestion, opensStep, READ_MS, removeTap } from "./asking.ts";
+import { PRESS_AGAIN_MS } from "../../lib/pressAgain.ts";
+import { ASK_MS, asked, asQuestion, opensStep, removeTap } from "./asking.ts";
 
 describe("a Remove that asks on its own spot", () => {
   test("asks on the first tap, lets the end of a double tap go by, and removes on the second", () => {
     assert.equal(removeTap(null, 1000), "ask");
     assert.equal(removeTap(1000, 1000), "wait");
-    assert.equal(removeTap(1000, 1000 + READ_MS - 1), "wait");
-    assert.equal(removeTap(1000, 1000 + READ_MS), "remove");
+    assert.equal(removeTap(1000, 1000 + PRESS_AGAIN_MS - 1), "wait");
+    assert.equal(removeTap(1000, 1000 + PRESS_AGAIN_MS), "remove");
     assert.equal(removeTap(1000, 1000 + ASK_MS - 1), "remove");
   });
 
