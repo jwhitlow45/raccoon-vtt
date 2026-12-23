@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState, type ComponentProps, type CSSProperties, type KeyboardEvent, type ReactNode, type Ref, type RefObject } from "react";
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ComponentProps, type CSSProperties, type KeyboardEvent, type ReactNode, type Ref, type RefObject } from "react";
 import { Button } from "../../components/Button.tsx";
 import type { IconName } from "../../components/Icon.tsx";
 import { buttonLook } from "../../components/looks.ts";
 import { FieldRow as PanelFieldRow, fieldStyle, NUMBER_FIELD_WIDTH, Select as FieldSelect, useRowHint } from "../../components/Field.tsx";
 import { useHeld } from "../../components/Held.tsx";
 import { Help, Section as PanelSection } from "../../components/Panel.tsx";
+import { isComposing } from "../../lib/composing.ts";
 import { useEscapeDiscard } from "../../lib/escape.ts";
 import { KEY_REPEATS } from "../../lib/heldKey.ts";
 import { passWords } from "../../lib/pointerWords.ts";
@@ -47,64 +48,104 @@ export function FieldRow(props: { label: string; children: ReactNode; htmlFor?: 
   );
 }
 
+/** What happens to a field, as far as its draft goes. `gone` is a field taken off the page. */
+export type DraftMoment = "type" | "focus" | "blur" | "discard" | "reset" | "gone";
+
+/**
+ * Whose a field's draft is. Until someone types in the field it follows the
+ * stored value, focused or not, and leaving the field sends nothing: a
+ * field that was only focused, or whose number was already sent, would
+ * otherwise send an old value over a newer one. From the first keystroke
+ * the draft is theirs and only leaving, Escape or a reset ends that. Focus
+ * does not: a window that comes back gives focus with no blur before it,
+ * and what was typed would be lost. Answers whether the draft is still
+ * theirs after `moment`, and whether the field commits it then.
+ */
+export function draftMark(typed: boolean, moment: DraftMoment): { typed: boolean; commits: boolean } {
+  switch (moment) {
+    case "type":
+      return { typed: true, commits: false };
+    case "focus":
+      return { typed, commits: false };
+    case "blur":
+    case "gone":
+      return { typed: false, commits: typed };
+    case "discard":
+    case "reset":
+      return { typed: false, commits: false };
+  }
+}
+
 type DraftFocus = {
   onFocus(): void;
   /** The user typed: from then on the draft is theirs and no outside value replaces it. */
   onType(): void;
-  /** Ends the edit. False when Escape asked to throw the draft away, so the field must not commit it. */
+  /** Ends the edit. False when nobody typed, or Escape asked to throw the draft away, so the field must not commit it. */
   onBlur(): boolean;
   /**
    * Escape: puts the outside value back and blurs the field without saving. The room's Escape then moves focus to the
    * field's home (lib/escape.ts). An Escape already used, such as by an open toast, leaves the field and its draft as they are.
    */
   onKeyDown(e: KeyboardEvent<HTMLElement>): void;
+  /** Puts the outside value back and commits nothing, whether or not the field has focus. */
+  reset(): void;
 };
 
 /**
- * A draft that follows the outside value whenever the field is not being
- * edited. `leave` is the field's commit, which it sets on every render: a
- * field taken away while it is still being edited, by a fold, a card that
- * closes or a panel that remounts, commits what was typed then, since no
- * blur comes from an element that is gone.
+ * A draft that follows the outside value until someone types in the field
+ * (draftMark). `leave` is the field's commit, which it sets on every
+ * render: a field taken away while it is still being edited, by a fold, a
+ * card that closes or a panel that remounts, commits what was typed then,
+ * since no blur comes from an element that is gone.
  */
-function useDraft(value: string, number = false): [string, (v: string) => void, DraftFocus, { current: () => void }, RefObject<(HTMLInputElement & HTMLTextAreaElement) | null>] {
+export function useDraft(value: string, number = false): [string, (v: string) => void, DraftFocus, { current: () => void }, RefObject<(HTMLInputElement & HTMLTextAreaElement) | null>] {
   const [draft, setDraft] = useState(value);
-  const editing = useRef(false);
+  const typed = useRef(false);
+  const at = useCallback((moment: DraftMoment) => {
+    const next = draftMark(typed.current, moment);
+    typed.current = next.typed;
+    return next.commits;
+  }, []);
   // blur() runs the blur handler at once, from the render that still holds
-  // the edited draft, before the reset below can render. So Escape leaves
-  // this mark for that handler instead of relying on the reset.
-  const drop = useEscapeDiscard(() => setDraft(value));
+  // the edited draft, before the draft below can render. So Escape leaves
+  // the mark for that handler instead of relying on the draft.
+  const escape = useEscapeDiscard(() => {
+    at("discard");
+    setDraft(value);
+  });
   const leave = useRef<() => void>(() => {});
   const box = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
   const selectAgain = useSelectAgain([box], number);
-  useEffect(() => {
-    if (editing.current) return;
+  const outside = useRef(value);
+  outside.current = value;
+  // Drawn with the change that brings it, never a moment later: focus landing between the two would select the old number, and drawing the new one would drop that, so a 3 typed over 24 would make 243.
+  useLayoutEffect(() => {
+    if (typed.current) return;
     selectAgain();
     setDraft(value);
   }, [value, selectAgain]);
   useEffect(
     () => () => {
-      if (editing.current && drop.blurSaves()) leave.current();
+      if (at("gone")) leave.current();
     },
     [],
   );
+  const reset = useCallback(() => {
+    at("reset");
+    selectAgain();
+    setDraft(outside.current);
+  }, [at, selectAgain]);
   return [
     draft,
     setDraft,
     {
-      // Focus alone is no edit: a focused field nobody typed in goes on following the outside value, so its blur sends nothing stale.
-      onFocus: drop.onFocus,
-      onType: () => {
-        editing.current = true;
-        drop.onType();
-      },
-      onBlur: () => {
-        editing.current = false;
-        return drop.blurSaves();
-      },
+      onFocus: () => void at("focus"),
+      onType: () => void at("type"),
+      onBlur: () => at("blur"),
       onKeyDown: (e) => {
-        if (drop.onKeyDown(e)) e.currentTarget.blur();
+        if (escape.onKeyDown(e)) e.currentTarget.blur();
       },
+      reset,
     },
     leave,
     box,
@@ -177,7 +218,7 @@ export function TextField(props: {
         setDraft(e.target.value);
       }}
       onKeyDown={(e) => {
-        if (e.key === "Enter") e.currentTarget.blur();
+        if (e.key === "Enter" && !isComposing(e.nativeEvent)) e.currentTarget.blur();
         focus.onKeyDown(e);
       }}
       style={{ ...fieldStyle({ disabled }), flex: 1, width: "100%", ...props.style }}
@@ -185,9 +226,20 @@ export function TextField(props: {
   );
 }
 
+/**
+ * How a number field was left: `key` for Enter or Tab, `blur` for any other
+ * way out, such as a tap elsewhere, and `gone` for a field taken off the
+ * page with a number typed in it, where nothing can be asked any more.
+ */
+export type CommitBy = "key" | "blur" | "gone";
+
+/** What a caller may do to a number field. `reset` puts the stored number back in it and commits nothing. */
+export type NumberFieldHandle = { reset(): void };
+
 type NumberFieldProps = {
+  ref?: Ref<NumberFieldHandle>;
   value: number | undefined;
-  onCommit(value: number | null): void;
+  onCommit(value: number | null, by: CommitBy): void;
   label: string;
   id?: string;
   min: number;
@@ -212,6 +264,8 @@ type NumberFieldProps = {
    * press can leave focus where it is (characterPage.ts usePendingNumbers).
    */
   onPending?(value: number | null | undefined): void;
+  /** True from the first keystroke until the field is left, for a caller that must not take the field away meanwhile. */
+  onTyping?(typing: boolean): void;
   /** The room search's anchor id (features/search/entry.ts), set as `data-search` on the field. */
   search?: string;
 };
@@ -246,18 +300,29 @@ function DraftNumber(props: NumberFieldProps & { align: "right" | "center" }) {
   const text = props.value === undefined ? "" : String(props.value);
   const [draft, setDraft, focus, leave, box] = useDraft(text, true);
   const result = numberCommit(draft, props);
-  const commit = () => {
+  const commit = (by: CommitBy) => {
     setDraft(result.shows);
-    if ("sends" in result) props.onCommit(result.sends ?? null);
+    if ("sends" in result) props.onCommit(result.sends ?? null, by);
   };
-  leave.current = commit;
+  leave.current = () => commit("gone");
+  useImperativeHandle(props.ref, () => ({ reset: focus.reset }), [focus.reset]);
+  /** Enter or Tab is down in the field, so a blur now is its doing. Tab may find nowhere to go, so the key's release ends it. */
+  const byKey = useRef(false);
   const pending = "sends" in result ? result.sends : undefined;
   const onPending = useRef(props.onPending);
   onPending.current = props.onPending;
+  const onTyping = useRef(props.onTyping);
+  onTyping.current = props.onTyping;
   useEffect(() => {
     onPending.current?.(pending);
   }, [pending]);
-  useEffect(() => () => onPending.current?.(undefined), []);
+  useEffect(
+    () => () => {
+      onPending.current?.(undefined);
+      onTyping.current?.(false);
+    },
+    [],
+  );
   const describedBy = useRowHint(props.describedBy);
   const disabled = useHeld(props.disabled);
   return (
@@ -280,17 +345,26 @@ function DraftNumber(props: NumberFieldProps & { align: "right" | "center" }) {
       onFocus={focus.onFocus}
       onChange={(e) => {
         focus.onType();
+        props.onTyping?.(true);
         setDraft(e.target.value);
         // Told in the keystroke's own update as well as by the effect above, which reached the form a moment later: a press right after typing saw the form without the number.
         const next = numberCommit(e.target.value, props);
         props.onPending?.("sends" in next ? next.sends : undefined);
       }}
       onBlur={() => {
-        if (focus.onBlur()) commit();
+        const by = byKey.current ? "key" : "blur";
+        byKey.current = false;
+        props.onTyping?.(false);
+        if (focus.onBlur()) commit(by);
       }}
       onKeyDown={(e) => {
-        if (e.key === "Enter") e.currentTarget.blur();
+        const composing = isComposing(e.nativeEvent);
+        byKey.current = !composing && (e.key === "Enter" || e.key === "Tab");
+        if (e.key === "Enter" && !composing) e.currentTarget.blur();
         focus.onKeyDown(e);
+      }}
+      onKeyUp={() => {
+        byKey.current = false;
       }}
       style={{ ...fieldStyle({ disabled: disabled || props.unavailable }), width: props.width ?? NUMBER_FIELD_WIDTH, textAlign: props.align, fontVariantNumeric: "tabular-nums" }}
     />

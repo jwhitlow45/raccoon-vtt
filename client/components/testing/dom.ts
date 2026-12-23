@@ -1,0 +1,448 @@
+import "./register.ts";
+import assert from "node:assert/strict";
+
+/*
+ * A page small enough to hold in one file, for a test that has to see a
+ * component live: focus moving, a key landing between two renders, a value
+ * drawn into a box that has a selection. React runs on it as on a browser's
+ * page. Import this before react-dom, which looks for a page as it loads.
+ *
+ * It keeps to what a browser does with focus, selection, keys and clicks,
+ * and knows no layout, style or default action beyond those. Markup alone
+ * needs none of it (drawn.ts, or react-dom/server), and whether a thing
+ * looks right or a real browser agrees is the e2e run's to say.
+ */
+
+type Listener = { fn: (e: PageEvent) => void; capture: boolean };
+
+export class PageEvent {
+  type: string;
+  bubbles: boolean;
+  target: PageNode | FakeWindow | null = null;
+  currentTarget: unknown = null;
+  defaultPrevented = false;
+  stopped = false;
+  readonly timeStamp = 0;
+  constructor(type: string, init: Record<string, unknown> = {}) {
+    this.type = type;
+    this.bubbles = init.bubbles !== false;
+    Object.assign(this, init);
+  }
+  preventDefault(): void {
+    this.defaultPrevented = true;
+  }
+  stopPropagation(): void {
+    this.stopped = true;
+  }
+}
+
+class Target {
+  readonly listeners = new Map<string, Listener[]>();
+  addEventListener(type: string, fn: Listener["fn"], options?: boolean | { capture?: boolean }): void {
+    const capture = typeof options === "boolean" ? options : options?.capture === true;
+    const list = this.listeners.get(type) ?? [];
+    if (!list.some((l) => l.fn === fn && l.capture === capture)) this.listeners.set(type, [...list, { fn, capture }]);
+  }
+  removeEventListener(type: string, fn: Listener["fn"], options?: boolean | { capture?: boolean }): void {
+    const capture = typeof options === "boolean" ? options : options?.capture === true;
+    this.listeners.set(
+      type,
+      (this.listeners.get(type) ?? []).filter((l) => l.fn !== fn || l.capture !== capture),
+    );
+  }
+}
+
+const HTML = "http://www.w3.org/1999/xhtml";
+
+export class PageNode extends Target {
+  readonly nodeType: number;
+  readonly nodeName: string;
+  parentNode: PageNode | null = null;
+  childNodes: PageNode[] = [];
+  nodeValue: string | null = null;
+  constructor(nodeType: number, nodeName: string) {
+    super();
+    this.nodeType = nodeType;
+    this.nodeName = nodeName;
+  }
+  get ownerDocument(): FakeDocument {
+    return page;
+  }
+  get firstChild(): PageNode | null {
+    return this.childNodes[0] ?? null;
+  }
+  get lastChild(): PageNode | null {
+    return this.childNodes.at(-1) ?? null;
+  }
+  get nextSibling(): PageNode | null {
+    return this.parentNode?.childNodes[this.parentNode.childNodes.indexOf(this) + 1] ?? null;
+  }
+  get parentElement(): PageElement | null {
+    return this.parentNode instanceof PageElement ? this.parentNode : null;
+  }
+  get isConnected(): boolean {
+    for (let at: PageNode | null = this; at; at = at.parentNode) if (at === page) return true;
+    return false;
+  }
+  get textContent(): string {
+    return this.nodeType === 3 ? (this.nodeValue ?? "") : this.childNodes.map((c) => c.textContent).join("");
+  }
+  set textContent(text: string) {
+    for (const child of [...this.childNodes]) this.removeChild(child);
+    if (text !== "") this.appendChild(page.createTextNode(text));
+  }
+  contains(other: PageNode | null): boolean {
+    for (let at = other; at; at = at.parentNode) if (at === this) return true;
+    return false;
+  }
+  appendChild(child: PageNode): PageNode {
+    return this.insertBefore(child, null);
+  }
+  insertBefore(child: PageNode, before: PageNode | null): PageNode {
+    child.parentNode?.childNodes.splice(child.parentNode.childNodes.indexOf(child), 1);
+    this.childNodes.splice(before ? this.childNodes.indexOf(before) : this.childNodes.length, 0, child);
+    child.parentNode = this;
+    return child;
+  }
+  /** An element taken away while it has focus leaves focus on the page, and no event says so. */
+  removeChild(child: PageNode): PageNode {
+    if (child.contains(page.focused)) page.focused = null;
+    this.childNodes.splice(this.childNodes.indexOf(child), 1);
+    child.parentNode = null;
+    return child;
+  }
+  /** Sends `event` down to this node and back up, the window first and last. */
+  dispatchEvent(event: PageEvent): boolean {
+    event.target = this;
+    const path: Target[] = [];
+    for (let at: PageNode | null = this; at; at = at.parentNode) path.push(at);
+    if (path.at(-1) === page) path.push(fakeWindow);
+    const run = (at: Target, capture: boolean) => {
+      event.currentTarget = at;
+      for (const l of [...(at.listeners.get(event.type) ?? [])]) if (l.capture === capture && at.listeners.get(event.type)!.includes(l)) l.fn(event);
+    };
+    const before = (globalThis as { event?: unknown }).event;
+    // React reads the event under way for how soon to draw what it changed.
+    fakeWindow.event = event;
+    for (const at of [...path].reverse()) if (!event.stopped) run(at, true);
+    for (const at of event.bubbles ? path : path.slice(0, 1)) if (!event.stopped) run(at, false);
+    fakeWindow.event = before;
+    return !event.defaultPrevented;
+  }
+}
+
+export class PageElement extends PageNode {
+  readonly namespaceURI: string;
+  readonly attributes = new Map<string, string>();
+  readonly style: Record<string, unknown> = {
+    setProperty(this: Record<string, unknown>, name: string, value: string) {
+      this[name] = value;
+    },
+  };
+  scrollTop = 0;
+  constructor(tag: string, namespace = HTML) {
+    super(1, namespace === HTML ? tag.toUpperCase() : tag);
+    this.namespaceURI = namespace;
+  }
+  get tagName(): string {
+    return this.nodeName;
+  }
+  get id(): string {
+    return this.getAttribute("id") ?? "";
+  }
+  get disabled(): boolean {
+    return this.hasAttribute("disabled");
+  }
+  get dataset(): Record<string, string> {
+    return Object.fromEntries([...this.attributes].filter(([k]) => k.startsWith("data-")).map(([k, v]) => [k.slice(5).replace(/-(.)/g, (_, c: string) => c.toUpperCase()), v]));
+  }
+  getAttribute(name: string): string | null {
+    return this.attributes.get(name.toLowerCase()) ?? null;
+  }
+  hasAttribute(name: string): boolean {
+    return this.attributes.has(name.toLowerCase());
+  }
+  setAttribute(name: string, value: unknown): void {
+    this.attributes.set(name.toLowerCase(), String(value));
+  }
+  removeAttribute(name: string): void {
+    this.attributes.delete(name.toLowerCase());
+  }
+  matches(selector: string): boolean {
+    return selector.split(",").some((one) => matchesOne(this, one.trim()));
+  }
+  closest(selector: string): PageElement | null {
+    for (let at: PageElement | null = this; at; at = at.parentElement) if (at.matches(selector)) return at;
+    return null;
+  }
+  querySelectorAll(selector: string): PageElement[] {
+    return this.childNodes.flatMap((c) => (c instanceof PageElement ? [...(c.matches(selector) ? [c] : []), ...c.querySelectorAll(selector)] : []));
+  }
+  querySelector(selector: string): PageElement | null {
+    return this.querySelectorAll(selector)[0] ?? null;
+  }
+  getClientRects(): unknown[] {
+    return this.isConnected ? [{}] : [];
+  }
+  getBoundingClientRect(): Record<string, number> {
+    return { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 };
+  }
+  get focusable(): boolean {
+    if (!this.isConnected || this.disabled) return false;
+    return this.hasAttribute("tabindex") || ["INPUT", "BUTTON", "SELECT", "TEXTAREA"].includes(this.nodeName) || (this.nodeName === "A" && this.hasAttribute("href"));
+  }
+  /** As browsers do it: what loses focus hears first, and focus moved from there is where it stays. */
+  focus(): void {
+    if (!this.focusable || page.focused === this) return;
+    this.#leave(page.focused);
+    if (page.focused !== null) return;
+    page.focused = this;
+    this.#say("focus", "focusin", this);
+  }
+  blur(): void {
+    if (page.focused === this) this.#leave(this);
+  }
+  #leave(was: PageElement | null): void {
+    page.focused = null;
+    if (was) this.#say("blur", "focusout", was);
+  }
+  #say(own: string, bubbling: string, on: PageElement): void {
+    on.dispatchEvent(new PageEvent(own, { bubbles: false }));
+    on.dispatchEvent(new PageEvent(bubbling));
+  }
+}
+
+/** A tag, an id, `[name]` and `[name="value"]` in one compound. Anything else throws, so no test passes on a rule read wrongly. */
+function matchesOne(el: PageElement, selector: string): boolean {
+  const parts = selector.match(/^[a-z][a-z0-9]*|\[[a-z-]+(?:="[^"]*")?\]|#[\w-]+/gi) ?? [];
+  if (parts.join("") !== selector || selector === "") throw new Error(`the test page reads no selector like ${selector}`);
+  return parts.every((part) => {
+    if (part.startsWith("#")) return el.id === part.slice(1);
+    const attribute = /^\[([a-z-]+)(?:="([^"]*)")?\]$/i.exec(part);
+    if (!attribute) return el.nodeName.toLowerCase() === part.toLowerCase();
+    return attribute[2] === undefined ? el.hasAttribute(attribute[1]!) : el.getAttribute(attribute[1]!) === attribute[2];
+  });
+}
+
+export class PageInput extends PageElement {
+  #value = "";
+  #start = 0;
+  #end = 0;
+  defaultValue = "";
+  checked = false;
+  get type(): string {
+    return this.getAttribute("type") ?? "text";
+  }
+  set type(type: string) {
+    this.setAttribute("type", type);
+  }
+  get inputMode(): string {
+    return this.getAttribute("inputmode") ?? "";
+  }
+  get readOnly(): boolean {
+    return this.hasAttribute("readonly");
+  }
+  get value(): string {
+    return this.#value;
+  }
+  /** Another value drawn in drops the selection and leaves the caret at the end. */
+  set value(value: string) {
+    if (value === this.#value) return;
+    this.#value = String(value);
+    this.#start = this.#end = this.#value.length;
+  }
+  get selectionStart(): number {
+    return this.#start;
+  }
+  get selectionEnd(): number {
+    return this.#end;
+  }
+  setSelectionRange(start: number, end: number): void {
+    this.#start = Math.min(start, this.#value.length);
+    this.#end = Math.min(end, this.#value.length);
+  }
+  /** One key's text, over what is selected, as the browser puts it in before the page hears of it. */
+  typed(text: string): void {
+    const at = this.#start + text.length;
+    const next = this.#value.slice(0, this.#start) + text + this.#value.slice(this.#end);
+    // The prototype's own setter, past the one React keeps on the element to know its writes from a person's.
+    Object.getOwnPropertyDescriptor(PageInput.prototype, "value")!.set!.call(this, next);
+    this.setSelectionRange(at, at);
+    this.dispatchEvent(new PageEvent("input"));
+  }
+}
+
+class FakeDocument extends PageNode {
+  focused: PageElement | null = null;
+  readonly oninput = null;
+  readonly compatMode = "CSS1Compat";
+  visibilityState = "visible";
+  documentElement!: PageElement;
+  body!: PageElement;
+  constructor() {
+    super(9, "#document");
+  }
+  override get ownerDocument(): FakeDocument {
+    return this;
+  }
+  get defaultView(): FakeWindow {
+    return fakeWindow;
+  }
+  get activeElement(): PageElement {
+    return this.focused ?? this.body;
+  }
+  createElement(tag: string): PageElement {
+    return this.createElementNS(HTML, tag);
+  }
+  createElementNS(namespace: string, tag: string): PageElement {
+    return tag === "input" || tag === "textarea" ? new PageInput(tag, namespace) : new PageElement(tag, namespace);
+  }
+  createTextNode(text: string): PageNode {
+    const node = new PageNode(3, "#text");
+    node.nodeValue = text;
+    return node;
+  }
+  getElementById(id: string): PageElement | null {
+    return this.querySelector(`#${id}`);
+  }
+  querySelector(selector: string): PageElement | null {
+    return this.documentElement.querySelector(selector);
+  }
+  querySelectorAll(selector: string): PageElement[] {
+    return this.documentElement.querySelectorAll(selector);
+  }
+}
+
+class FakeWindow extends Target {
+  event: unknown = undefined;
+  readonly navigator = { userAgent: "test", platform: "test", maxTouchPoints: 0 };
+  readonly innerWidth = 1280;
+  readonly innerHeight = 800;
+  /** React's word about its devtools goes only to a page that is no frame. */
+  readonly top = null;
+  get document(): FakeDocument {
+    return page;
+  }
+  get window(): FakeWindow {
+    return this;
+  }
+  matchMedia(): { matches: boolean; addEventListener(): void; removeEventListener(): void } {
+    return { matches: false, addEventListener() {}, removeEventListener() {} };
+  }
+}
+
+export const page = new FakeDocument();
+export const fakeWindow = new FakeWindow();
+page.documentElement = page.createElement("html");
+page.appendChild(page.documentElement);
+page.body = page.createElement("body");
+page.documentElement.appendChild(page.body);
+
+let frames: (() => void)[] = [];
+
+Object.assign(globalThis, {
+  window: fakeWindow,
+  document: page,
+  HTMLElement: PageElement,
+  Element: PageElement,
+  Node: PageNode,
+  requestAnimationFrame: (run: () => void) => frames.push(run),
+  cancelAnimationFrame: () => {},
+});
+Object.assign(fakeWindow, { HTMLElement: PageElement, HTMLIFrameElement: class {}, HTMLInputElement: PageInput, requestAnimationFrame: globalThis.requestAnimationFrame, performance });
+
+/** Lets React draw all it has to and runs the frames asked for, until nothing is left. A frame comes before React's own scheduler where it can, as it may in a browser. */
+export async function settled(): Promise<void> {
+  do {
+    await microtasks();
+    const run = frames;
+    frames = [];
+    for (const frame of run) frame();
+    // React's own scheduler takes a turn of the loop for what no event waits for.
+    for (let i = 0; i < 3; i++) await new Promise((done) => setImmediate(done));
+  } while (frames.length > 0);
+}
+
+/** One key, down and up, on whatever has focus: what it types, presses or moves to, unless a handler took it. `held` leaves it down. */
+export async function press(key: string, options: { shiftKey?: boolean; repeat?: boolean; held?: boolean; isComposing?: boolean } = {}): Promise<void> {
+  const on = page.activeElement;
+  const init = { key, code: key, repeat: false, isComposing: false, ...options };
+  const went = on.dispatchEvent(new PageEvent("keydown", init));
+  // Each step stands on its own, as the browser runs what was asked for between two events.
+  await microtasks();
+  // The rest of the key goes to whatever has focus by now: a button focused from the keydown is pressed by it.
+  const now = page.activeElement;
+  if (went && key === "Tab") tabFrom(now, options.shiftKey === true);
+  else if (went && key === "Enter" && now.nodeName === "BUTTON") click(now, 0);
+  else if (went && key.length === 1 && now instanceof PageInput) now.typed(key);
+  else if (went && key === "Backspace" && now instanceof PageInput) {
+    if (now.selectionStart === now.selectionEnd) now.setSelectionRange(Math.max(0, now.selectionStart - 1), now.selectionEnd);
+    now.typed("");
+  }
+  await microtasks();
+  if (!options.held) await letGo(key);
+  await settled();
+}
+
+export async function letGo(key: string): Promise<void> {
+  const on = page.activeElement;
+  const went = on.dispatchEvent(new PageEvent("keyup", { key, code: key }));
+  if (went && key === " " && on.nodeName === "BUTTON") click(on, 0);
+  await microtasks();
+}
+
+export async function type(text: string): Promise<void> {
+  for (const key of text) await press(key);
+}
+
+function tabFrom(from: PageElement, back: boolean): void {
+  const stops = page.querySelectorAll("button,input,textarea,select,a,[tabindex]").filter((el) => el.focusable && el.getAttribute("tabindex") !== "-1");
+  // From something focusable by script alone, the next stop is the one after it on the page.
+  const all = page.querySelectorAll("button,input,textarea,select,a,[tabindex]");
+  const at = all.indexOf(from);
+  const next = back ? stops.filter((el) => all.indexOf(el) < at).at(-1) : stops.find((el) => all.indexOf(el) > at);
+  if (next) next.focus();
+  else from.blur();
+}
+
+function click(on: PageElement, detail: number): void {
+  if (!on.disabled) on.dispatchEvent(new PageEvent("click", { detail, button: 0 }));
+}
+
+/**
+ * A press of a pointer on `on`: focus goes to it as it goes down, or to the
+ * page where it takes none, and the click follows if it is still there.
+ * `focuses` false is Safari, which gives no focus to a pressed button.
+ */
+export async function pointer(on: PageElement, options: { detail?: number; focuses?: boolean } = {}): Promise<void> {
+  const init = { button: 0, isPrimary: true, pointerType: "mouse", detail: options.detail ?? 1 };
+  on.dispatchEvent(new PageEvent("pointerdown", init));
+  if (on.dispatchEvent(new PageEvent("mousedown", init))) {
+    let to: PageElement | null = on;
+    while (to && !to.focusable) to = to.parentElement;
+    if (to && (options.focuses !== false || to instanceof PageInput)) to.focus();
+    else page.focused?.blur();
+  }
+  await microtasks();
+  on.dispatchEvent(new PageEvent("pointerup", init));
+  on.dispatchEvent(new PageEvent("mouseup", init));
+  if (on.isConnected) click(on, init.detail);
+  await settled();
+}
+
+const microtasks = () => new Promise<void>((done) => queueMicrotask(() => queueMicrotask(done)));
+
+/** An element in a few words. */
+const told = (el: PageElement | null): string => (el === null ? "nothing" : `<${el.nodeName.toLowerCase()}> ${el.getAttribute("aria-label") ?? el.textContent}`);
+
+/** That focus is on `el`. Never compare two elements with `assert.equal`: a failure would print the whole page and take minutes. */
+export function assertFocus(el: PageElement | null, message = "focus"): void {
+  if (page.activeElement !== el) assert.fail(`${message}: on ${told(page.activeElement)}, not ${told(el)}`);
+}
+
+/** A place on the page to draw into, and what takes it away. */
+export function place(): { root: PageElement; remove(): void } {
+  const root = page.createElement("div");
+  page.body.appendChild(root);
+  return { root, remove: () => void page.body.removeChild(root) };
+}
