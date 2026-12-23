@@ -83,6 +83,11 @@ export function fitNote(chosen: UiScale, shown: UiScale): string | null {
   return chosen === shown ? null : `This screen is too small for ${uiScaleLabel(chosen)}, so the room shows at ${uiScaleLabel(shown)}.`;
 }
 
+/** The same line outside a room, where the size button's dialog shows it (pages/Home.tsx). */
+export function entryFitNote(chosen: UiScale, shown: UiScale): string | null {
+  return chosen === shown ? null : `This screen is too small for ${uiScaleLabel(chosen)}, so it shows ${uiScaleLabel(shown)}.`;
+}
+
 /** The size as a folded group and the room search say it: "200%, shown at 150%" while the fit shows another, else the chosen size alone. */
 export function fitSummary(chosen: UiScale, shown: UiScale): string {
   return chosen === shown ? uiScaleLabel(chosen) : `${uiScaleLabel(chosen)}, shown at ${uiScaleLabel(shown)}`;

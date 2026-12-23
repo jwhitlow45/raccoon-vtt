@@ -7,9 +7,11 @@ import { forgetRoom, readKnownRooms, type KnownRoom, type RoomStanding } from ".
 
 const { Children, createElement, isValidElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
-const { ForgetRoomDialog, KnownRoomRow, createErrorMessage, knownRoomFacts } = await import("./Home.tsx");
+const { ForgetRoomDialog, HomeHeader, KnownRoomRow, SizeDialog, createErrorMessage, knownRoomFacts } = await import("./Home.tsx");
 const { Button } = await import("../components/Button.tsx");
 const { Dialog } = await import("../components/Dialog.tsx");
+const { Segmented } = await import("../components/Segmented.tsx");
+const { chosenUiScale, fitUiScaleTo, setUiScale } = await import("../features/device/settings.ts");
 
 type Element = ReactElement<{ children?: ReactNode; style?: CSSProperties; onClick?(): void }>;
 function elements(node: ReactNode): Element[] {
@@ -103,5 +105,59 @@ describe("the words for a refused room creation", () => {
     const words = createErrorMessage(new ApiError(429, "x", "rate_limited", null));
     assert.equal(words, "Too many requests. Try again later.");
     assert.doesNotMatch(words, /from here/);
+  });
+});
+
+describe("the interface size on pages outside a room", () => {
+  test("the header's button says the size shown, and Admin's header has none", () => {
+    try {
+      assert.match(renderToStaticMarkup(createElement(HomeHeader)), /<button[^>]*>.*Interface size 100%.*<\/button>/);
+      setUiScale(1.5);
+      assert.match(renderToStaticMarkup(createElement(HomeHeader, { title: "Tuesday" })), />Interface size 150%</);
+      assert.doesNotMatch(renderToStaticMarkup(createElement(HomeHeader, { title: "Server admin", size: false })), /Interface size|<button/);
+    } finally {
+      setUiScale(1);
+    }
+  });
+
+  test("beside buttons the name asks for 160 px and they keep to the right, and alone it takes the row", () => {
+    const withButton = renderToStaticMarkup(createElement(HomeHeader));
+    assert.match(withButton, /<div style="flex:1 1 160px;min-width:0"><h1/);
+    assert.match(withButton, /<div style="display:flex;flex:0 1 auto;margin-left:auto;/);
+    const own = renderToStaticMarkup(createElement(HomeHeader, { size: false, actions: createElement("button", { type: "button" }, "Refresh") }));
+    assert.match(own, /flex:1 1 160px.*>Refresh</, "Admin's own buttons stay");
+    assert.match(renderToStaticMarkup(createElement(HomeHeader, { size: false })), /<div style="flex:1 1 0;min-width:0"><h1/);
+  });
+
+  test("the dialog offers This device's six sizes with the chosen one checked, though the screen shows a smaller one, and a pick is the device's size at once", () => {
+    try {
+      fitUiScaleTo({ width: 390, height: 844 });
+      setUiScale(2);
+      assert.match(renderToStaticMarkup(createElement(HomeHeader)), />Interface size 150%</);
+      let dialog: Element | null = null;
+      let closes = 0;
+      const Probe = () => {
+        dialog = SizeDialog({ onClose: () => closes++ }) as Element;
+        return null;
+      };
+      renderToStaticMarkup(createElement(Probe));
+      const shown = dialog as Element | null;
+      assert.ok(shown);
+      assert.equal(shown.type, Dialog);
+      const parts = elements(shown.props.children);
+      const sizes = parts.find((el) => el.type === Segmented)!.props as unknown as Parameters<typeof Segmented<number>>[0];
+      assert.equal(sizes.label, "Interface size");
+      assert.equal(sizes.value, 2);
+      assert.deepEqual(sizes.options.map((o) => o.label), ["85%", "100%", "115%", "130%", "150%", "200%"]);
+      assert.match(renderToStaticMarkup(createElement("div", null, shown.props.children)), /<div role="status"><\/div>/, "the status stands empty as the dialog opens, or its words go unheard");
+      sizes.onChange(1.15);
+      assert.equal(chosenUiScale(), 1.15);
+      const footer = elements((shown.props as { footer?: ReactNode }).footer);
+      footer.find((el) => el.props.children === "Done")!.props.onClick!();
+      assert.equal(closes, 1);
+    } finally {
+      fitUiScaleTo(null);
+      setUiScale(1);
+    }
   });
 });

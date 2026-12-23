@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { generatePassphrase } from "#shared/passphrase.ts";
 import { Button } from "../components/Button.tsx";
 import { Checkbox } from "../components/Checkbox.tsx";
@@ -9,7 +9,10 @@ import { Icon } from "../components/Icon.tsx";
 import { Notice } from "../components/Notice.tsx";
 import { Help } from "../components/Panel.tsx";
 import { QrCode } from "../components/QrCode.tsx";
+import { Segmented } from "../components/Segmented.tsx";
 import { useTurnstile } from "../components/Turnstile.tsx";
+import { entryFitNote } from "../features/device/fit.ts";
+import { setUiScale, UI_SCALES, uiScaleLabel, useChosenUiScale, useUiScale, type UiScale } from "../features/device/settings.ts";
 import { linkCopied } from "../features/dm/controls.tsx";
 import { weakPasswordText } from "../features/dm/invite.ts";
 import { PlayerLinkShare } from "../features/dm/PlayerLinkShare.tsx";
@@ -122,25 +125,100 @@ function OtherDevice(props: { hostPage: string | null }) {
  * The logo and a name over a page outside a room: Home, a new room's DM
  * link, Join, a DM link's claim, the error pages and Admin. An error page
  * that carries it still reads as this app, where a bare card looked like a
- * server's error page.
+ * server's error page. Each page that zooms (components/Field.tsx Page)
+ * takes the size button too. Admin, which does not, leaves it out with
+ * `size` false.
  */
-export function HomeHeader(props: { title?: string; tagline?: string; actions?: ReactNode }) {
+export function HomeHeader(props: { title?: string; tagline?: string; actions?: ReactNode; size?: boolean }) {
+  const actions =
+    props.size === false ? (
+      props.actions
+    ) : (
+      <>
+        {props.actions}
+        <SizeButton />
+      </>
+    );
   return (
     <header style={{ display: "flex", alignItems: "center", gap: theme.space(3), flexWrap: "wrap" }}>
       <img src="/icon.svg" alt="" width={48} height={48} />
       {/*
-       * With actions, its own width first, so on a phone the actions wrap
-       * under the name instead of squeezing it onto two lines. Without, the
-       * name keeps beside the crest and wraps there, as a long room name on
-       * Join must, and a name with no spaces breaks anywhere.
+       * With actions, 160 px first, so where they would leave the name less
+       * they wrap under it instead of squeezing it onto two lines. It never
+       * asks for its own width, or a long name on a phone at 150% would leave
+       * the crest alone on a line. The name keeps beside the crest and wraps
+       * there, as a long room name on Join must, and a name with no spaces
+       * breaks anywhere.
        */}
-      <div style={{ flex: props.actions ? "1 1 auto" : "1 1 0", minWidth: 0 }}>
+      <div style={{ flex: actions ? "1 1 160px" : "1 1 0", minWidth: 0 }}>
         <h1 tabIndex={-1} style={{ margin: 0, fontSize: theme.font.display, fontWeight: theme.weight.bold, lineHeight: theme.leading.tight, overflowWrap: "anywhere" }}>{props.title ?? "RaccoonVTT"}</h1>
         {props.tagline ? <p style={{ margin: 0, color: theme.color.textMuted, fontSize: theme.font.body14 }}>{props.tagline}</p> : null}
       </div>
-      {/* As the docs bar's buttons do (features/guide/DocsHeader.tsx): wrapped under the name, they fill that line and keep to its right. */}
-      {props.actions ? <div style={{ display: "flex", flex: "1 0 auto", justifyContent: "flex-end", gap: theme.space(2), flexWrap: "wrap" }}>{props.actions}</div> : null}
+      {/* Wrapped under the name, they keep to that line's right, as the docs bar's buttons do (features/guide/DocsHeader.tsx), and wrap among themselves where they are wider than the page. */}
+      {actions ? <div style={{ display: "flex", flex: "0 1 auto", marginLeft: "auto", justifyContent: "flex-end", gap: theme.space(2), flexWrap: "wrap" }}>{actions}</div> : null}
     </header>
+  );
+}
+
+/**
+ * The interface size before joining, for someone who cannot read the page
+ * well enough to get into a room, where This device keeps the same setting.
+ * The button says the size shown, which on a small screen can be under the
+ * one chosen.
+ */
+function SizeButton() {
+  const [open, setOpen] = useState(false);
+  const shown = useUiScale();
+  return (
+    <>
+      <Button size="sm" onClick={() => setOpen(true)}>
+        {`Interface size ${uiScaleLabel(shown)}`}
+      </Button>
+      {open ? <SizeDialog onClose={() => setOpen(false)} /> : null}
+    </>
+  );
+}
+
+/** The six sizes of This device (features/device/ThisDevice.tsx), each taking effect at once under the open dialog. */
+export function SizeDialog(props: { onClose(): void }) {
+  const chosen = useChosenUiScale();
+  const shown = useUiScale();
+  const noteId = useId();
+  // A status inserted with its words is often not announced (VoiceOver on iOS), so they come a frame after it, as in This device.
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setSettled(true));
+    return () => cancelAnimationFrame(frame);
+  }, []);
+  const note = settled ? entryFitNote(chosen, shown) : null;
+  return (
+    <Dialog
+      title="Interface size"
+      phone="sheet"
+      width="sm"
+      onClose={props.onClose}
+      footer={
+        <Button variant="primary" style={{ flex: "1 1 auto" }} onClick={props.onClose}>
+          Done
+        </Button>
+      }
+    >
+      <div style={{ display: "grid", gap: theme.space(2) }}>
+        <Help>The size of words and buttons on this device, on these pages and in every room. In a room it is in Menu, then This device.</Help>
+        <div style={{ display: "grid", gap: note ? theme.space(1) : 0, minWidth: 0 }}>
+          {/* The size chosen stays checked where the screen shows a smaller one. */}
+          <Segmented<UiScale>
+            label="Interface size"
+            even
+            describedBy={note ? noteId : undefined}
+            value={chosen}
+            options={UI_SCALES.map((s) => ({ value: s, label: uiScaleLabel(s) }))}
+            onChange={setUiScale}
+          />
+          <div role="status">{note ? <Help id={noteId}>{note}</Help> : null}</div>
+        </div>
+      </div>
+    </Dialog>
   );
 }
 

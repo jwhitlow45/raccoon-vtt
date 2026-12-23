@@ -80,7 +80,7 @@ export default function Admin() {
   if (phase.name === "notFound") {
     return (
       <AdminPage>
-        <HomeHeader />
+        <HomeHeader size={false} />
         <Card title="Page not found">
           <p style={{ margin: 0 }}>There is nothing here.</p>
           <Button variant="primary" block onClick={() => navigate("/")}>
@@ -95,6 +95,7 @@ export default function Admin() {
     <AdminPage>
       <HomeHeader
         title="Server admin"
+        size={false}
         actions={
           phase.name === "ready" ? (
             <>

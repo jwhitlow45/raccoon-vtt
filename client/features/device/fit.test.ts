@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { FIT_FLOOR, fitNote, fitScale, fitSummary, tabRowOffered, UI_SCALES, uiScaleLabel, type UiScale } from "./fit.ts";
+import { entryFitNote, FIT_FLOOR, fitNote, fitScale, fitSummary, tabRowOffered, UI_SCALES, uiScaleLabel, type UiScale } from "./fit.ts";
 
 /** The size shown for `chosen` on a window `width` x `height` CSS px. */
 const at = (chosen: UiScale, width: number, height: number): UiScale => fitScale(chosen, { width, height });
@@ -100,6 +100,12 @@ describe("the fit's words", () => {
     assert.equal(fitNote(1.5, 1.3), "This screen is too small for 150%, so the room shows at 130%.");
     assert.equal(fitNote(2, 2), null);
     assert.equal(fitNote(1.15, 1.15), null);
+  });
+
+  test("a page outside a room says the same of itself", () => {
+    assert.equal(entryFitNote(2, 1.5), "This screen is too small for 200%, so it shows 150%.");
+    assert.equal(entryFitNote(1.5, 1.3), "This screen is too small for 150%, so it shows 130%.");
+    for (const scale of UI_SCALES) assert.equal(entryFitNote(scale, scale), null, uiScaleLabel(scale));
   });
 
   test("folded and in the search, the size reads as chosen, with what shows when the fit shows another", () => {

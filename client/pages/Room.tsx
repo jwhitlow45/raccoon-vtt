@@ -128,6 +128,7 @@ import { barDismiss, dismissal } from "../state/selection.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../state/view.ts";
 import { noSceneText, sceneToOpen } from "./noScene.ts";
 import { DmLinkEntry } from "./DmLinkEntry.tsx";
+import { HomeHeader } from "./Home.tsx";
 import { endedText } from "./endedText.ts";
 import { drawn, dockFits, dockSlot, DOCK_GAP, DOCK_PX, foldsUnderSheet, useSideSheetRoom } from "./fold.ts";
 import { mapFocusSlot, panelFocusSlot } from "./mapFocus.ts";
@@ -2350,6 +2351,7 @@ function EndedScreen(props: { ended: Ended; roomId: string; role: "dm" | "player
   const text = endedText(props.ended.kind, props.role);
   return (
     <Page>
+      <HomeHeader />
       <Card title={text.title}>
         <p style={{ margin: 0 }}>{text.body}</p>
         {text.rejoin ? (

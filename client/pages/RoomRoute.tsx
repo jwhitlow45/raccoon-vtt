@@ -116,6 +116,7 @@ export function RoomRoute(props: { roomId: string; link: LinkPassword | null }) 
         <LoadBoundary
           fallback={(f) => (
             <Page>
+              <HomeHeader />
               <Card>
                 <LoadFailureNotice {...f} subject="The room" />
               </Card>
