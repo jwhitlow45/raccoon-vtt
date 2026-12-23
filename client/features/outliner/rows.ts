@@ -1,5 +1,6 @@
 import { type AreaTemplate, type BuildChunk, type Drawing, type FreeWall, type RoomState, type Token, type Trap, type Viewer } from "#shared/model.ts";
 import { keys } from "#shared/keys.ts";
+import type { DoorRef } from "#shared/protocol.ts";
 import { gridOfScene, projectEntity, projectState, stampCells } from "#shared/project.ts";
 import type { Grid } from "#shared/rules/grid.ts";
 import { labelBox } from "#shared/rules/labels.ts";
@@ -59,6 +60,8 @@ export type OutlineRow = {
   mark: string | null;
   /** What a tap frames, in cells. */
   rect: Rect;
+  /** How ops name a door, for the pill its row opens. */
+  door?: DoorRef;
   /** A door or window's line, which flashes where it runs. */
   segment?: { a: { x: number; y: number }; b: { x: number; y: number } };
   /** The lowercase text the search reads. */
@@ -332,11 +335,11 @@ function sceneDoors(chunks: Readonly<Record<string, BuildChunk | undefined>>, sc
       if (!Number.isInteger(x) || !Number.isInteger(y) || (side !== "n" && side !== "w")) continue;
       const a = { x, y };
       const b = side === "n" ? { x: x + 1, y } : { x, y: y + 1 };
-      out.push(doorRow(`${chunk.cx},${chunk.cy}:${edge}`, feature, a, b, g, bounds));
+      out.push(doorRow(`${chunk.cx},${chunk.cy}:${edge}`, feature, a, b, g, bounds, { edge }));
     }
     for (const wall of chunk.walls ?? []) {
       if (wall.f.kind !== "door" && wall.f.kind !== "window") continue;
-      out.push(doorRow(`${chunk.cx},${chunk.cy}:${wall.id}`, wall.f, { x: wall.a[0], y: wall.a[1] }, { x: wall.b[0], y: wall.b[1] }, g, bounds));
+      out.push(doorRow(`${chunk.cx},${chunk.cy}:${wall.id}`, wall.f, { x: wall.a[0], y: wall.a[1] }, { x: wall.b[0], y: wall.b[1] }, g, bounds, { cx: chunk.cx, cy: chunk.cy, id: wall.id }));
     }
   }
   return out;
@@ -344,7 +347,7 @@ function sceneDoors(chunks: Readonly<Record<string, BuildChunk | undefined>>, sc
 
 type Opening = Extract<FreeWall["f"], { kind: "door" | "window" }>;
 
-function doorRow(id: string, f: Opening, a: { x: number; y: number }, b: { x: number; y: number }, g: Grid, bounds: { w: number; h: number }): Omit<OutlineRow, "search" | "key"> {
+function doorRow(id: string, f: Opening, a: { x: number; y: number }, b: { x: number; y: number }, g: Grid, bounds: { w: number; h: number }, ref: DoorRef): Omit<OutlineRow, "search" | "key"> {
   // Cells, not the corner numbers a wall is stored by: "between D7 and D8", "at the edge of D1", "at D7".
   const where = edgeWords(g, bounds, a, b);
   const rect = rectOf(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.max(a.x, b.x), Math.max(a.y, b.y));
@@ -360,6 +363,7 @@ function doorRow(id: string, f: Opening, a: { x: number; y: number }, b: { x: nu
     mark: f.secret ? (f.discovered ? "Secret door, found" : "Secret door, hidden") : null,
     rect,
     segment: { a, b },
+    door: ref,
   };
 }
 

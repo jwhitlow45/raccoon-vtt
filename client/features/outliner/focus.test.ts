@@ -13,6 +13,7 @@ import type { OutlineRow } from "./rows.ts";
 const { focusOutlineRow } = await import("./focus.ts");
 const { resetAllFeatures, setModuleShown } = await import("../modules/store.ts");
 const { trapSlot } = await import("../traps/store.ts");
+const { doorPillSlot } = await import("../doors/store.ts");
 
 const viewport = { width: 800, height: 600 };
 const bars = { top: 56, right: 0, bottom: 64, left: 0 };
@@ -25,7 +26,7 @@ function framed(row: OutlineRow, tokens: Record<string, ReturnType<typeof token>
     asked = camera;
   };
   const ui = { setTool: () => {}, select: () => {}, showActions: () => {} };
-  focusOutlineRow(row, { scope, ui: ui as never, actions: {} as never, sceneId: "s1", tokens });
+  focusOutlineRow(row, { scope, ui: ui as never, actions: {} as never, sceneId: "s1", tokens, selected: null });
   assert.ok(asked);
   return (asked as (viewport: Size, bars: Insets, bar: Insets, pick: BoardPick) => Camera)(viewport, bars, NO_INSETS, pick);
 }
@@ -76,12 +77,24 @@ test("a trap's row with Traps hidden on this device frames the trap and picks no
       scope.get(fitSlot).show = () => void (framedIt = true);
       const tools: string[] = [];
       const ui = { setTool: (id: string) => void tools.push(id), select: () => {}, showActions: () => {} };
-      focusOutlineRow(row("trap", "t1", { x: 1, y: 1, width: 1, height: 1 }), { scope, ui: ui as never, actions: {} as never, sceneId: "s1", tokens: {} });
+      focusOutlineRow(row("trap", "t1", { x: 1, y: 1, width: 1, height: 1 }), { scope, ui: ui as never, actions: {} as never, sceneId: "s1", tokens: {}, selected: null });
       assert.ok(framedIt, "the map frames it either way");
       assert.deepEqual(tools, hidden ? [] : ["trap"]);
       assert.equal(scope.get(trapSlot).store.getState().paneId, hidden ? null : "t1", hidden ? "no pane waits for a tool that never opens" : "its pane opens");
     }
   } finally {
     resetAllFeatures();
+  }
+});
+
+test("a door's row opens its pill on Select with focus, and the token it lets go of is who opens it", () => {
+  for (const selected of ["a", null]) {
+    const scope = new RoomScope();
+    const did: unknown[] = [];
+    const ui = { setTool: (id: string) => void did.push(["tool", id]), select: (id: string | null) => void did.push(["select", id]), showActions: () => {} };
+    const door = { ...row("door", "0,0:1,1,n", { x: 1, y: 1, width: 1, height: 0 }), door: { edge: "1,1,n" } };
+    focusOutlineRow(door, { scope, ui: ui as never, actions: {} as never, sceneId: "s1", tokens: {}, selected });
+    assert.deepEqual(did, [["tool", "select"], ["select", null]]);
+    assert.deepEqual(scope.get(doorPillSlot).getState().pill, { sceneId: "s1", ref: { edge: "1,1,n" }, focus: true, ...(selected ? { selected } : {}) });
   }
 });

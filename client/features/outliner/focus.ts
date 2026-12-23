@@ -6,6 +6,7 @@ import type { RoomActions } from "../../state/types.ts";
 import { pickTemplate } from "../areas/AreaTool.tsx";
 import { lightSlot } from "../builder/lightTap.ts";
 import { builderSlot, labelPaneSlot } from "../builder/store.ts";
+import { doorPillSlot } from "../doors/store.ts";
 import { stampSlot } from "../builder/stamps/store.ts";
 import { toolShown } from "../modules/gate.ts";
 import { findOnBoard, findTokenCamera } from "../find/findToken.ts";
@@ -21,14 +22,14 @@ import { frameRect, type OutlineRow } from "./rows.ts";
  * the item with the Find my token framing, and the item is picked where it
  * can be. A token opens its action bar, a label, a pin or a trap its pane, an area
  * becomes the area tool's pick, and a stamp or a light opens the builder in
- * its mode with it selected. The rest have no selection, so their outline
- * flashes. A row whose tool is a part hidden on this device only frames the
+ * its mode with it selected. A door opens its pill with focus on it, over its
+ * flash. The rest have no selection, so their outline flashes. A row whose tool is a part hidden on this device only frames the
  * thing, with no tool (docs/design/design-v1-features.md 8): only the DM's
  * rows name a tool, so the DM's choices decide.
  *
  * The caller closes a phone's sheet first, so the item is not under it.
  */
-export function focusOutlineRow(row: OutlineRow, env: { scope: RoomScope; ui: RoomUi; actions: RoomActions; sceneId: string; tokens: RoomState["tokens"] }): void {
+export function focusOutlineRow(row: OutlineRow, env: { scope: RoomScope; ui: RoomUi; actions: RoomActions; sceneId: string; tokens: RoomState["tokens"]; selected: string | null }): void {
   pick(row, env);
   // After the pick, so a token lands clear of the action bar it opens, and nothing else keeps clear of a bar the pick closed (canvas/barDock.ts).
   const target = frameRect(row.rect);
@@ -44,7 +45,7 @@ export function focusOutlineRow(row: OutlineRow, env: { scope: RoomScope; ui: Ro
 /** The tool a row's pick takes, where it takes one: the rows of a hidden part only frame the thing. */
 const ROW_TOOL: Partial<Record<OutlineRow["kind"], string>> = { area: "area", stamp: "build", light: "build", pin: "pin", trap: "trap" };
 
-function pick(row: OutlineRow, env: { scope: RoomScope; ui: RoomUi; actions: RoomActions; sceneId: string }): void {
+function pick(row: OutlineRow, env: { scope: RoomScope; ui: RoomUi; actions: RoomActions; sceneId: string; selected: string | null }): void {
   const { scope, ui } = env;
   const tool = ROW_TOOL[row.kind];
   if (tool !== undefined && !toolShown(tool, "dm")) return;
@@ -89,8 +90,14 @@ function pick(row: OutlineRow, env: { scope: RoomScope; ui: RoomUi; actions: Roo
       ui.setTool("trap");
       scope.get(trapSlot).store.setState({ paneId: row.id, picking: null });
       return;
-    case "drawing":
     case "door":
+      // As a tap on the door with the Select tool (doors/tap.ts): the selected token lets go, and is who opens it.
+      ui.setTool("select");
+      ui.select(null);
+      if (row.door) scope.get(doorPillSlot).setState({ pill: { sceneId: env.sceneId, ref: row.door, focus: true, ...(env.selected !== null ? { selected: env.selected } : {}) } });
+      flash(scope, { sceneId: env.sceneId, rect: row.rect, ...(row.segment ? { segment: row.segment } : {}) });
+      return;
+    case "drawing":
     case "window":
       flash(scope, { sceneId: env.sceneId, rect: row.rect, ...(row.segment ? { segment: row.segment } : {}) });
       return;

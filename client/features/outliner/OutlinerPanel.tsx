@@ -11,7 +11,7 @@ import { frameWords } from "../../lib/cellWords.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomScope } from "../../state/scope.ts";
 import { outlinerSearchSlot, useKeyHint, withKey } from "../../state/shortcuts.ts";
-import { useRoomActions, useRoomUi, useRoomView } from "../../state/view.ts";
+import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
 import { useLayoutSize } from "../device/layout.ts";
 import { uiScale } from "../device/settings.ts";
 import type { PanelProps } from "../panels.ts";
@@ -89,6 +89,7 @@ function Outliner(props: { sceneId: string; role: "dm" | "player"; close(): void
   const scope = useRoomScope();
   const ui = useRoomUi();
   const actions = useRoomActions();
+  const room = useRoomStore();
   const wide = useLayoutSize().width >= theme.layout.wideMinWidth;
   const [query, setQuery] = useState("");
   const [group, setGroup] = useState<OutlineGroup | null>(null);
@@ -142,7 +143,7 @@ function Outliner(props: { sceneId: string; role: "dm" | "player"; close(): void
     if (!wide) props.close();
     // A creature on another floor: that floor shows first, as the tracker's row does. Floors line up square for square, so the framing stands.
     if (row.floor !== undefined) actions.showFloor(row.floor);
-    focusOutlineRow(row, { scope, ui, actions, sceneId: row.floor ?? props.sceneId, tokens: pieces?.whole.tokens ?? {} });
+    focusOutlineRow(row, { scope, ui, actions, sceneId: row.floor ?? props.sceneId, tokens: pieces?.whole.tokens ?? {}, selected: room.getState().local.selectedId });
   };
   const toggle = (g: OutlineGroup) =>
     setFolded((prev) => {

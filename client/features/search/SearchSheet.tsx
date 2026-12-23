@@ -742,7 +742,7 @@ function SearchDialog(props: BodyProps & { items: readonly ChipItem[]; env: Chip
       if (floor !== s.sceneId) actions.showFloor(floor);
       // On a phone the panel's sheet goes first, so the token is not under it, as the outliner's tap does.
       if (!props.wide) ui.closePanel();
-      focusOutlineRow(row, { scope, ui, actions, sceneId: floor, tokens: s.view.tokens });
+      focusOutlineRow(row, { scope, ui, actions, sceneId: floor, tokens: s.view.tokens, selected: s.local.selectedId });
     } else if (step.t === "floor") {
       actions.showFloor(step.sceneId);
     } else if (step.t === "moveToFloor") {

@@ -1,10 +1,12 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useStore } from "zustand";
 import type { BuildChunk, FogTile, Scene, Token } from "#shared/model.ts";
 import { DOOR_TOO_FAR, reachesDoor } from "#shared/permissions.ts";
 import { Button } from "../../components/Button.tsx";
 import { PaneHeader } from "../../components/SheetHeader.tsx";
+import { useBackClose } from "../../lib/backClose.ts";
 import type { Insets, Size } from "../../lib/camera.ts";
+import { focusThere, useReturnOnClose } from "../../lib/opener.ts";
 import { useChromeCamera, type ChromeCamera } from "../../state/liveCamera.ts";
 import { groundAnchor } from "../../canvas/anchors.ts";
 import { WALL_RISE } from "../../canvas/relief/pieces.ts";
@@ -14,6 +16,7 @@ import { localDragSlot } from "../../state/localDrags.ts";
 import { useScoped } from "../../state/scope.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
 import { cardPlace } from "../movement/anchor.ts";
+import { paneEscape } from "../builder/labelEdit.ts";
 import { ownsToken } from "../tokens/access.ts";
 import { doorActions, doorName, pillOpener, seenDoor, type DoorOnMap } from "./doors.ts";
 import { doorPillSlot } from "./store.ts";
@@ -30,7 +33,8 @@ const PILL_HEIGHT = 48 + 44 + theme.space(1) + 2 * theme.space(2);
  * Unlock, and Mark found or Hide on a secret door. It reads the door from
  * this viewer's own view, so it follows the door as it changes and goes
  * when the door does or the fog covers it, when another tool is picked,
- * or when a token is tapped, whose bar takes its place. It steps aside
+ * or when a token is tapped, whose bar takes its place. It is a map pane
+ * (`data-map-pane`), which Escape and Back close. It steps aside
  * while a token is dragged, so it never covers where the token goes. In
  * Isometric it stands over the door's standing piece (`pick`,
  * docs/design/design-v1-isometric-view.md 5.3), an open door's frame too while
@@ -52,11 +56,14 @@ export function DoorPillHost(props: { scene: Scene; tool: string; chrome: Chrome
   useEffect(() => {
     if (pill && !open) slot.setState({ pill: null });
   }, [pill, open, slot]);
+  // Here and not in the card, which a drag takes off the map while the door stays picked.
+  useBackClose(open, () => slot.setState({ pill: null }));
   if (!open || !door || dragging) return null;
-  return <Pill door={door} selected={pill?.selected} scene={props.scene} role={role} chrome={props.chrome} viewport={props.viewport} insets={props.insets} />;
+  // Keyed by door, so another door's card reads its own opener to give focus back to.
+  return <Pill key={JSON.stringify(door.ref)} door={door} selected={pill?.selected} takeFocus={pill?.focus === true} onClose={() => slot.setState({ pill: null })} scene={props.scene} role={role} chrome={props.chrome} viewport={props.viewport} insets={props.insets} />;
 }
 
-function Pill(props: { door: DoorOnMap; selected: string | undefined; scene: Scene; role: "dm" | "player"; chrome: ChromeCamera; viewport: Size; insets: Insets }) {
+function Pill(props: { door: DoorOnMap; selected: string | undefined; takeFocus: boolean; onClose(): void; scene: Scene; role: "dm" | "player"; chrome: ChromeCamera; viewport: Size; insets: Insets }) {
   const { door, scene, role } = props;
   // At the camera the canvas last drew, subscribed only while the pill shows (docs/design/design-v1-relief-pan.md 6.3).
   const { camera, pick } = useChromeCamera(props.chrome, true)!;
@@ -78,6 +85,35 @@ function Pill(props: { door: DoorOnMap; selected: string | undefined; scene: Sce
   const place = cardPlace({ anchor, viewport: props.viewport, insets: props.insets, width, height: PILL_HEIGHT, gap: 14, prefer: "above" });
   const name = doorName(door, role);
 
+  const paneRef = useRef<HTMLDivElement>(null);
+  const buttonsRef = useRef<HTMLDivElement>(null);
+  useReturnOnClose(paneRef);
+  // After the line above, which reads what had focus before the card takes it.
+  const takeFocus = useRef(props.takeFocus);
+  useLayoutEffect(() => {
+    if (takeFocus.current) focusThere(buttonsRef.current?.querySelector("button") ?? null);
+  }, []);
+  const closeRef = useRef(props.onClose);
+  closeRef.current = props.onClose;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target instanceof HTMLElement ? e.target : null;
+      const editing = target !== null && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
+      const escape = paneEscape({
+        key: e.key,
+        handled: e.defaultPrevented,
+        dialogOpen: document.querySelector('[aria-modal="true"]') !== null,
+        editingElsewhere: editing && !paneRef.current?.contains(target),
+        composing: e.isComposing,
+      });
+      if (!escape) return;
+      e.preventDefault();
+      closeRef.current();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   /*
    * A player's door must be within reach of a token of theirs, which the
    * server checks. Asking the same rule here first says "Too far" at once,
@@ -94,8 +130,10 @@ function Pill(props: { door: DoorOnMap; selected: string | undefined; scene: Sce
 
   return (
     <div
+      ref={paneRef}
       role="group"
       aria-label={name}
+      data-map-pane=""
       style={{
         position: "absolute",
         left: place.left,
@@ -113,10 +151,11 @@ function Pill(props: { door: DoorOnMap; selected: string | undefined; scene: Sce
       }}
     >
       <PaneHeader title={name} />
-      <div style={{ display: "flex", gap: theme.space(1) }}>
-        {choices.map((choice) => (
+      <div ref={buttonsRef} style={{ display: "flex", gap: theme.space(1) }}>
+        {choices.map((choice, slot) => (
           <Button
-            key={choice.label}
+            // By slot, so a press that changes the label, Open to Close, keeps the same button and its focus.
+            key={slot}
             size="sm"
             onClick={() => {
               if (!reached()) {

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { findDoor } from "../doors/doors.ts";
 import { describe, test } from "node:test";
 import type { BuildChunk, Drawing, Light, Pin, Stamp } from "#shared/model.ts";
 import { projectState } from "#shared/project.ts";
@@ -111,6 +112,7 @@ describe("the scene outliner's rows", () => {
       "secret doors first, hidden before found, free ones included, plain walls left out",
     );
     assert.deepEqual(doors[0]?.segment, { a: { x: 4, y: 4 }, b: { x: 5, y: 4 } });
+    for (const d of doors.filter((x) => x.kind === "door")) assert.equal(findDoor(state.buildChunks, "s1", d.door!)?.a.x, d.segment?.a.x, `${d.id} names its own door, edge and free alike`);
     assert.deepEqual(
       [...new Set(rows.map((x) => x.group))],
       ["tokens", "map", "areas", "drawings", "doors"],
