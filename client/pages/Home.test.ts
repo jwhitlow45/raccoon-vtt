@@ -7,7 +7,7 @@ import { forgetRoom, readKnownRooms, type KnownRoom, type RoomStanding } from ".
 
 const { Children, createElement, isValidElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
-const { ForgetRoomDialog, HomeCards, HomeHeader, KnownRoomRow, SizeDialog, createErrorMessage, joinTarget, knownRoomFacts } = await import("./Home.tsx");
+const { DmLinkReveal, ForgetRoomDialog, HomeCards, HomeHeader, KnownRoomRow, SizeDialog, createErrorMessage, joinTarget, knownRoomFacts, lostLinkText } = await import("./Home.tsx");
 const { Button } = await import("../components/Button.tsx");
 const { Dialog } = await import("../components/Dialog.tsx");
 const { Segmented } = await import("../components/Segmented.tsx");
@@ -213,5 +213,21 @@ describe("what Join a room takes", () => {
 
   test("an invite without its link, and anything else, is an error", () => {
     for (const input of [KEY, `invite=${KEY}`, "", "tuesday", "https://vtt.example.com/"]) assert.equal(joinTarget(input), null);
+  });
+});
+
+describe("the DM link step", () => {
+  test("says how a lost link is replaced, by what this server's owner has", () => {
+    const start = "Lost it later? A device still signed in as DM can add another DM device, or make a new DM link, in Menu, then Members. If no DM device is left, ";
+    assert.equal(lostLinkText(null), `${start}whoever runs this server can make a new link.`);
+    assert.equal(lostLinkText({ shareOrigin: null, createHere: true, hostPage: null }), `${start}Rooms on this computer has New DM link.`);
+  });
+
+  test("says this browser stays signed in, and the way back in the DM link's own card, after its QR code and before the player link", () => {
+    const markup = renderToStaticMarkup(createElement(DmLinkReveal, { roomId: "K7QH2MXA", dmLink: `/r/K7QH-2MXA#dm=${"k".repeat(43)}`, password: "barge-ski-lantern" }));
+    assert.match(markup, />This device is signed in as the DM and stays signed in on this browser\. The DM link signs in any other device as DM, so never share it with players\. It shows only this once: keep it somewhere safe, like a password manager\.</);
+    const places = ["Show a QR code for another DM device", "Lost it later?", ">Player link<"].map((words) => markup.indexOf(words));
+    assert.ok(places[0]! > 0 && places[0]! < places[1]! && places[1]! < places[2]!, "the three stand out of order");
+    assert.match(markup.slice(places[1]!, places[2]!), /^[^<]*<\/p><\/section>/, "the line ends the DM link's card");
   });
 });

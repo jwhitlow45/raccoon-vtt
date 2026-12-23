@@ -533,12 +533,23 @@ function CreateCard(props: { onCreated(created: CreatedRoom): void }) {
 }
 
 /**
+ * The way back when the DM link is lost, said before it can be. Only the
+ * last sentence differs: the desktop app has a window with a button for it
+ * (docs/design/design-v1-local-app.md), and a hosted server a command.
+ */
+export function lostLinkText(local: LocalServerConfig | null): string {
+  const lastWay = local ? "Rooms on this computer has New DM link." : "whoever runs this server can make a new link.";
+  return `Lost it later? A device still signed in as DM can add another DM device, or make a new DM link, in Menu, then Members. If no DM device is left, ${lastWay}`;
+}
+
+/**
  * The DM link is shown once, right after creation (design section 10.1).
  * Only its hash is stored on the server, so losing it means asking the
  * server owner for a new one. The checkbox makes saving it a deliberate step.
  */
-function DmLinkReveal(props: { roomId: string; dmLink: string; password: string }) {
+export function DmLinkReveal(props: { roomId: string; dmLink: string; password: string }) {
   const origin = useShareOrigin();
+  const { local } = useLocalConfig();
   const link = new URL(props.dmLink, origin).href;
   const [saved, setSaved] = useState(false);
   const [copied, setCopied] = useState<CopyResult | "failed" | null>(null);
@@ -556,8 +567,8 @@ function DmLinkReveal(props: { roomId: string; dmLink: string; password: string 
     <Page>
       <HomeHeader title="Save your DM link" />
       <p style={{ margin: 0, color: theme.color.textMuted }}>
-        Opening this link on any device makes it a DM device for this room. It is shown only this once. Keep it
-        somewhere safe, like a password manager, and do not share it with players.
+        This device is signed in as the DM and stays signed in on this browser. The DM link signs in any other device as
+        DM, so never share it with players. It shows only this once: keep it somewhere safe, like a password manager.
       </p>
       <Card>
         <code
@@ -616,6 +627,7 @@ function DmLinkReveal(props: { roomId: string; dmLink: string; password: string 
             </span>
           </div>
         </details>
+        <Help>{lostLinkText(local)}</Help>
       </Card>
       <Card title="Player link">
         <p style={{ margin: 0, color: theme.color.textMuted }}>
