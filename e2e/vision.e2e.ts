@@ -1,4 +1,5 @@
 import { pointerText } from "./helpers/pointerText.ts";
+import { pressSettled } from "./helpers/pressAgain.ts";
 import assert from "node:assert/strict";
 import { uuidv7 } from "#shared/ids.ts";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -1121,13 +1122,16 @@ describe("raccoon-vtt vision run", { timeout: 300_000 }, () => {
     const pat = list.getByRole("checkbox", { name: "Pat" });
     await waitFor("Pat ticked", async () => (await pat.isChecked()) || null, 5_000);
     const question = list.getByRole("group", { name: "Untick Pat?" });
+    // The list takes no press just after its question opened or closed.
     const ask = async (how: string) => {
+      await pressSettled();
       await pat.focus();
       await page.keyboard.press("Space");
       await question.waitFor();
       assert.equal(await hasFocus(pat), true, `focus left Pat's box as the question opened${how}`);
       assert.equal(await pat.isChecked(), true, `Pat's box unticked before the question was answered${how}`);
       assert.match((await question.getByRole("status").innerText()).trim(), /^Untick Pat\? They forget their map of this scene\.$/);
+      await pressSettled();
     };
 
     // Escape, pressed on the box itself, answers no and leaves the panel open (review PV4-ASTRA-1).

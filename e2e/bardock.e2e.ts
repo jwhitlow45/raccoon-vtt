@@ -40,6 +40,7 @@ import {
   work,
 } from "./bardockRoom.ts";
 import { outlinerRow } from "./helpers/outliner.ts";
+import { pressSettled } from "./helpers/pressAgain.ts";
 
 /**
  * The docked token action bar (docs/design/design-v1-bar-dock.md section 7) on the
@@ -1287,7 +1288,9 @@ describe("raccoon-vtt: the docked token action bar", { timeout: 900_000 }, () =>
     const leaveOneCheck = async () => {
       await checks.nth(2).waitFor();
       assert.equal(await checks.count(), 3, "the fixture starts with three concentration cards");
-      for (let i = 0; i < 2; i++) await checks.last().getByRole("button", { name: "Passed", exact: true }).click();
+      await checks.last().getByRole("button", { name: "Passed", exact: true }).click();
+      await pressSettled();
+      await checks.last().getByRole("button", { name: "Passed", exact: true }).click();
       assert.equal(await checks.count(), 1, "one card remains for the under-card check");
       await dm.waitForTimeout(300);
     };

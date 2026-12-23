@@ -11,6 +11,7 @@ import { applyChanges, type ProjectedState } from "#shared/project.ts";
 import { privateFieldsIn } from "#shared/privateFields.ts";
 import { isCellFullyFogged, isSubcellFogged } from "#shared/rules/fog.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
+import { pressSettled } from "./helpers/pressAgain.ts";
 import { assertNoticeCover, watchNoticeCover } from "./fu38b.steps.ts";
 import { assertCanvasAt, ConsoleWatch, dragCells, expandBar, openSideTab, OpSocket, pagePoint, Shots, sideTabName, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
 
@@ -1011,9 +1012,12 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
     await waitFor("Cy in the list, unticked", async () => ((await box("Cy").count()) === 1 && !(await box("Cy").isChecked()) ? true : null));
     await box("Ana").click();
     const question = list.getByRole("group", { name: "Untick Ana?" });
+    await question.waitFor();
+    await pressSettled();
     await question.getByRole("button", { name: "Untick", exact: true }).click();
     await question.waitFor({ state: "detached" });
     await listIs(["Ana off", "Ben on"]);
+    await pressSettled();
     await box("Cy").click();
     await listIs(["Ana off", "Ben on", "Cy on"]);
     await list.getByText("Ana sees here only through creatures that share sight and characters in the party that nobody plays yet.").waitFor();

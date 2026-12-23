@@ -31,6 +31,7 @@ import { alignmentLines, badgeCrossLines, badgeGapsInPage, containmentLines, dis
 import { measureSpacing, spacingLines, type SpacingFinding } from "./helpers/spacing.ts";
 import { moreMenuFixture } from "./helpers/menuFixture.ts";
 import { openGroup } from "./helpers/groups.ts";
+import { pressSettled } from "./helpers/pressAgain.ts";
 import { SCENE_GROUP_NAMES } from "./helpers/sceneGroups.ts";
 import { floorRoot, LINK_PANE_ATTR } from "../client/features/floors/ids.ts";
 import { framesFor, silentFrames } from "../shared/audio/mp3Testutil.ts";
@@ -1655,6 +1656,7 @@ async function visionScreens(sweep: Sweep, page: Page, size: Size): Promise<void
     if (await shows(question)) {
       await question.scrollIntoViewIfNeeded();
       await sweep.measure(page, "vision-untick", list);
+      await pressSettled();
       await question.getByRole("button", { name: "Cancel", exact: true }).click();
     } else await sweep.missing(page, "vision-untick", "an untick asked nothing");
   } finally {
@@ -3038,6 +3040,7 @@ async function dmCombatScreens(sweep: Sweep, page: Page): Promise<void> {
   const recharge = await alertCard(page, `Fire Breath can recharge (5–6). ${redDragon()}`);
   if (recharge) {
     await sweep.measure(page, "cu-recharge", recharge);
+    await pressSettled();
     // Rolled, the card says how with Done (4.5).
     await recharge.getByRole("button", { name: "Roll", exact: true }).click();
     await recharge.getByRole("status").getByText(/^Rolled \d+: Fire Breath /).waitFor();
@@ -3089,6 +3092,7 @@ async function dmCombatScreens(sweep: Sweep, page: Page): Promise<void> {
   await escapeAll(page);
   let trollTurn = await alertCard(page, `${troll()}'s turn`);
   if (trollTurn && (await trollTurn.getAttribute("data-turn-folded")) !== null) {
+    await pressSettled();
     await trollTurn.getByRole("button", { name: `Show ${troll()}'s turn` }).click();
     trollTurn = await alertCard(page, `${troll()}'s turn`);
   }

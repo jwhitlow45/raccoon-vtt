@@ -6,7 +6,8 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import sharp from "sharp";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
-import { ConsoleWatch, openSceneGroup, pickTool, reopenRoom, Shots, sleep, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { pressSettled } from "./helpers/pressAgain.ts";
+import { ConsoleWatch, openSceneGroup, pickTool, reopenRoom, Shots, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 
 /**
  * Line up grid's Done (steps `fe10grid-`), on the real server serving the
@@ -36,8 +37,6 @@ const SIZES = [
   { width: 320, height: 568, scales: [1, 1.3] },
 ];
 const HINT = "Leaves Line up grid. The grid stays as it is.";
-/** Past the moment after Apply turns into Done when a press on Done does nothing (lib/pressAgain.ts). */
-const settled = () => sleep(450);
 
 let server: Server;
 let browser: Browser;
@@ -194,7 +193,8 @@ describe("Line up grid's Done", { timeout: 240_000 }, () => {
   });
 
   test("fe10grid-3. Done leaves Line up grid with focus on the map, and the grid stays", async () => {
-    await settled();
+    // Apply has just turned into Done, which takes no press for a moment.
+    await pressSettled();
     const saved = cellPx();
     await dm.keyboard.press("Enter");
     await bar().waitFor({ state: "detached" });

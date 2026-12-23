@@ -10,6 +10,7 @@ import { limitedUses } from "#shared/dice/uses.ts";
 import type { Actor, LogEvent, RoomState } from "#shared/model.ts";
 import { loadMonsters, monsterActor, type SrdMonster } from "#shared/srd/monsters.ts";
 import { blockOf, customMonster } from "#shared/testutil.ts";
+import { pressSettled } from "./helpers/pressAgain.ts";
 import { wrappedButtons } from "./helpers/wraps.ts";
 import { alignmentLines, measureAlignment, toastsUnderCards } from "./helpers/alignment.ts";
 import { namedId, barControl, ConsoleWatch, expandBar, OpSocket, openPage, openSideTab, Shots, sideTabName, SocketWatch, startServer, tapCell, untilReady, waitFor, type Server } from "./harness.ts";
@@ -166,6 +167,8 @@ async function turnTo(entryId: string): Promise<void> {
   }
   assert.equal(deskSocket.state?.encounter?.activeEntryId, entryId);
   await waitFor("the phone sees the turn", () => (phoneSocket.state?.encounter?.activeEntryId === entryId ? true : null));
+  // This turn's cards stand where the last turn's did.
+  await pressSettled();
 }
 
 /** Opens the tracker: the side panel's tab from 900 layout px up, else the turn strip's button that opens its sheet. */
@@ -792,6 +795,7 @@ describe("raccoon-vtt: combat uses", { timeout: 900_000 }, () => {
     const turn = alerts(desk, "turn");
     await turn.getByText("Regeneration skipped", { exact: true }).waitFor();
     await shots.take(desk, "cu-b-regeneration-skipped");
+    await pressSettled();
     await turn.getByRole("button", { name: "Reopen: Regeneration skipped" }).click();
     await desk.getByRole("group", { name: "Regeneration for Troll" }).waitFor();
     await waitFor("Reopen opens it again for every device", () => (troll()!.turnRecord?.settled?.regeneration === undefined ? true : null));
@@ -853,6 +857,7 @@ describe("raccoon-vtt: combat uses", { timeout: 900_000 }, () => {
       await shots.take(page, `cu-b-turn-${view.width}-${Math.round(view.scale * 100)}`);
       // Dismissed on this page alone, so the dragon's token is free for the bar's tap. The next size opens the room again.
       await recharge.getByRole("button", { name: "Dismiss", exact: true }).click();
+      await pressSettled();
       await alerts(page, "turn").getByRole("button", { name: `Dismiss ${DRAGON}'s turn` }).click();
       const group = await rowUses(page, DRAGON);
       await measure(page, group, `the row's Uses group at ${at}`);
@@ -1202,6 +1207,7 @@ describe("raccoon-vtt: combat uses", { timeout: 900_000 }, () => {
       // Dismissed on this device, the turn card takes its Reopen with it: the bar and the row still hold one.
       const turn = alerts(desk, "turn");
       await turn.getByText("Death save skipped", { exact: true }).waitFor();
+      await pressSettled();
       await turn.getByRole("button", { name: "Dismiss Goblin's turn" }).click();
       await turn.waitFor({ state: "detached" });
       const drawer = await openDrawer();
@@ -1367,6 +1373,7 @@ describe("raccoon-vtt: combat uses", { timeout: 900_000 }, () => {
       // The skipped save is the goblin's turn card's one row, so the card comes with it.
       const turn = alerts(desk, "turn");
       await turn.getByText("Death save skipped", { exact: true }).waitFor();
+      await pressSettled();
       await turn.getByRole("button", { name: "Dismiss Goblin's turn" }).click();
       await turn.waitFor({ state: "detached" });
 

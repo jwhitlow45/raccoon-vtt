@@ -1,0 +1,10 @@
+import { PRESS_AGAIN_MS } from "../../client/lib/pressAgain.ts";
+import { sleep } from "../harness.ts";
+
+/** Longer than a list whose rows have just moved refuses a press (client/lib/pressAgain.ts), with room for a page drawn late. */
+export const PRESS_SETTLED_MS = PRESS_AGAIN_MS + 50;
+
+/** Waits until a list whose rows have just moved takes a press again, for a step that presses twice in it. */
+export function pressSettled(): Promise<void> {
+  return sleep(PRESS_SETTLED_MS);
+}
