@@ -1445,8 +1445,8 @@ function measureInPage(roots: DomElement[], opts: PageOptions): Finding[] {
       const b = boxes(el);
       const height = b.border.b - b.border.t;
       const band = el.matches(opts.stickyHeader);
-      // A pane's sticky foot takes the pane's bottom padding back with a negative margin and gives it back as its own (components/Sheet.tsx stickyPaneFoot), so its fill meets the pane's edge. That much of its padding is the pane's inset, which every other part keeps from the edge too, so the foot's room is judged without it.
-      const inset = cs.position === "sticky" ? Math.max(0, -num(cs, "margin-bottom")) * zoomOf(el) : 0;
+      // A pane's sticky foot takes the pane's bottom padding back with a negative margin and gives it back as its own (components/Sheet.tsx stickyPaneFoot), so its fill meets the pane's edge. That much of its padding is the pane's inset, which every other part keeps from the edge too, so the foot's room is judged without it. A part that gives nothing back, such as the quick band on its next section's line (features/tokens/QuickBand.tsx), keeps its box.
+      const inset = cs.position === "sticky" ? Math.min(Math.max(0, -num(cs, "margin-bottom")) * zoomOf(el), b.pad.b) : 0;
       b.inner.b -= inset;
       b.pad.b -= inset;
       // A dialog's pinned foot, stuck to the bottom, takes the gap above it back the same way and gives it back as padding, so its fill covers what scrolls under it from that gap down (components/Dialog.tsx PINNED_FOOT). That much of its padding above is the gap's, which every part keeps from the one above it too. A part stuck to the top pulls itself up for its own reasons, and keeps its padding.

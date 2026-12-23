@@ -5,7 +5,7 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import { uuidv7 } from "#shared/ids.ts";
-import { barControl, ConsoleWatch, namedId, openPage, OpSocket, openSideTab, pagePoint, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { barControl, ConsoleWatch, expandBar, namedId, openPage, OpSocket, openSideTab, pagePoint, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { openGroup } from "./helpers/groups.ts";
 
@@ -20,6 +20,7 @@ import { openGroup } from "./helpers/groups.ts";
  * - qb-1: the band stands under the name on both surfaces, over the stat block, with the token window whole beside it.
  * - qb-2: it keeps its place as the panel scrolls, and nothing shows over it, before a roll and after one.
  * - qb-3: its height at every measured size, where it sticks and where it scrolls away, and its alignment.
+ * - qb-3b: a rolled amount that comes or goes moves nothing below the band, and covers no focused field.
  * - qb-4: the line of rolled amounts, its height, and a mixed roll used from it.
  * - qb-5: two panels in an even split, where neither band sticks.
  * - qb-6: the search, Tab and Stat block land clear of it.
@@ -27,7 +28,10 @@ import { openGroup } from "./helpers/groups.ts";
  * - qb-8: digits and a player's Apply to chip go to the token window, never to the band.
  * - qb-9: a slot spent from its menu.
  * - qb-10: on a phone, typing in the stuck band as the keyboard takes the panel's room moves nothing.
- * - qb-11: no page logged an error.
+ * - qb-10b: a tap on Apply lands though the band grew too tall to stick while the amount was typed.
+ * - qb-10c: the token bar's field shows its whole hint once a phone's strip expands.
+ * - qb-11: the modes' words inside their options at every width and interface size.
+ * - qb-12: no page logged an error.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus one hundred, one file after
  * another. The other environment variables are the smoke run's
@@ -46,6 +50,7 @@ type View = { width: number; height: number; scale: number };
 const DESK: View = { width: 1440, height: 900, scale: 1 };
 const TABLET: View = { width: 1180, height: 820, scale: 1 };
 const PHONE: View = { width: 390, height: 844, scale: 1 };
+const SMALL_PHONE: View = { width: 320, height: 568, scale: 1 };
 const viewName = (v: View) => `${v.width}x${v.height}-${Math.round(v.scale * 100)}`;
 
 const BOUNDS = { w: 16, h: 10 };
@@ -55,6 +60,8 @@ const WRAPPED_PX = 177;
 /** With the line of rolled amounts under the field. */
 const FIGHT_PX = 199;
 const FIGHT_WRAPPED_PX = 227;
+/** What the modes' second row adds, where they go two by two: a 44 px option and the 4 px gap. */
+const PAIRS_PX = 48;
 
 let server: Server;
 let browser: Browser;
@@ -114,7 +121,7 @@ const windowOf = (page: Page, name: string) => page.getByRole("dialog", { name: 
 const tokenPanel = (page: Page) => page.getByRole("tabpanel", { name: "Token", exact: true }).or(page.getByRole("region", { name: "Token", exact: true }));
 const hpField = (scope: Locator) => scope.getByRole("textbox", { name: "HP change", exact: true });
 
-type Band = { sticks: boolean; height: number; room: number; wrapped: boolean; amounts: number; top: number; paneTop: number; scrolled: number };
+type Band = { sticks: boolean; height: number; room: number; wrapped: boolean; gap: number; pairs: boolean; amounts: number; top: number; paneTop: number; scrolled: number };
 
 /** The band as drawn: heights in layout px, places in the page's. `amounts` counts the lines its rolled amounts take. */
 function measured(panel: Locator): Promise<Band> {
@@ -124,16 +131,39 @@ function measured(panel: Locator): Promise<Band> {
     const vitals = el.querySelector("[data-hp-vitals]")!;
     const slots = vitals.closest("[data-quick-band]")!.querySelector('button[aria-haspopup="menu"]');
     const buttons = [...el.querySelectorAll("[data-hp-amounts] button")];
+    const modes = [...el.querySelectorAll('[aria-label="What the number does"] > .rvtt-choice')].map((mode) => Math.round(mode.getBoundingClientRect().top));
     return {
       sticks: el.getAttribute("data-quick-band") === "sticks",
       height: el.offsetHeight,
       room: pane.clientHeight,
       wrapped: slots !== null && slots.getBoundingClientRect().top >= vitals.getBoundingClientRect().bottom - 1,
+      gap: slots === null ? 0 : ((slots.getBoundingClientRect().top - vitals.getBoundingClientRect().bottom) * el.offsetHeight) / el.getBoundingClientRect().height,
+      pairs: new Set(modes).size > 1,
       amounts: new Set(buttons.map((b) => Math.round(b.getBoundingClientRect().top))).size,
       top: el.getBoundingClientRect().top,
       paneTop: pane.getBoundingClientRect().top,
       scrolled: pane.scrollTop,
     };
+  });
+}
+
+/** The band's modes as drawn: each one's words, its place, and the layout px between its words and the nearer side border. */
+function modeWords(panel: Locator): Promise<{ words: string; top: number; side: number }[]> {
+  return bandOf(panel).evaluate((node) => {
+    type Text = { nodeType: number; textContent: string };
+    type Doc = { createRange(): { selectNodeContents(n: Text): void; getBoundingClientRect(): Rect } };
+    const el = node as unknown as El & { offsetWidth: number };
+    const zoom = el.getBoundingClientRect().width / el.offsetWidth;
+    return [...el.querySelectorAll('[aria-label="What the number does"] > .rvtt-choice')].map((mode) => {
+      const option = mode as unknown as El & { childNodes: Iterable<Text>; clientLeft: number };
+      const text = [...option.childNodes].find((n) => n.nodeType === 3)!;
+      const range = (option.ownerDocument as unknown as Doc).createRange();
+      range.selectNodeContents(text);
+      const words = range.getBoundingClientRect();
+      const box = option.getBoundingClientRect();
+      const side = Math.min(words.left - box.left, box.right - words.right) / zoom - option.clientLeft;
+      return { words: text.textContent, top: Math.round(box.top), side: Math.round(side * 10) / 10 };
+    });
   });
 }
 
@@ -190,6 +220,28 @@ async function at(page: Page, view: View): Promise<void> {
   await page.locator(".konvajs-content").first().waitFor();
 }
 
+/** Rolls a creature's Strength check from its stat block, and waits for the roll header over its panel. */
+async function rollStrength(panel: Locator): Promise<Locator> {
+  await scrollTo(panel, 0);
+  if ((await panel.getByRole("button", { name: "Stat block", exact: true }).getAttribute("aria-expanded")) === "false") await openGroup(panel, "Stat block");
+  await panel.getByRole("button", { name: /^Strength / }).first().click();
+  await panel.page().getByRole("menu", { name: "Strength rolls" }).getByRole("menuitem").first().click();
+  const header = panel.locator("[data-block-header]");
+  await header.waitFor();
+  return header;
+}
+
+/** Turns the page to a theme as another tab's switch does, without a load. */
+async function setTheme(page: Page, choice: "light" | "dark"): Promise<void> {
+  type Win = { localStorage: { setItem(k: string, v: string): void }; dispatchEvent(e: unknown): void; StorageEvent: new (type: string, init: { key: string; newValue: string }) => unknown; document: { documentElement: { style: { colorScheme: string } } } };
+  await page.evaluate((value) => {
+    const win = globalThis as unknown as Win;
+    win.localStorage.setItem("rvtt.theme", value);
+    win.dispatchEvent(new win.StorageEvent("storage", { key: "rvtt.theme", newValue: value }));
+  }, choice);
+  await waitFor(`the ${choice} theme`, () => page.evaluate((value) => ((globalThis as unknown as Win).document.documentElement.style.colorScheme === value ? true : null), choice));
+}
+
 /** Taps a token, and waits for its window. */
 async function openWindow(page: Page, who: { x: number; y: number }, name: string): Promise<Locator> {
   await page.keyboard.press("Escape");
@@ -217,8 +269,16 @@ async function panelOf(page: Page, who: { x: number; y: number }, name: string):
 
 /** A character's page in the Characters panel of a desk. */
 async function pageOf(page: Page, who: Hero): Promise<Locator> {
-  await openSideTab(page, "Characters");
-  const panel = page.getByRole("tabpanel", { name: sideTabName("Characters") });
+  // A phone, or a computer at an interface size that leaves it a phone's room.
+  const panels = page.locator('nav[aria-label="Tools"] button[title="Panels"]');
+  const phone = await panels.isVisible();
+  if (phone) {
+    // With a panel's sheet open, Panels puts it away first.
+    if ((await panels.getAttribute("aria-pressed")) === "true") await panels.click();
+    await panels.click();
+    await page.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Characters/ }).click();
+  } else await openSideTab(page, "Characters");
+  const panel = phone ? page.getByRole("region", { name: "Characters", exact: true }) : page.getByRole("tabpanel", { name: sideTabName("Characters") });
   const heading = panel.locator("[data-creature-heading]").filter({ hasText: who.name });
   const opener = panel.locator(`[data-opener="character:${who.character}"]`);
   await heading.or(opener).first().waitFor();
@@ -235,7 +295,7 @@ function hpOf(who: Hero) {
 async function mixedRoll(socket: OpSocket, spell: string): Promise<number> {
   const seen = (dmSocket.state?.log ?? []).length;
   const tag = uuidv7();
-  await socket.send({ t: "dice.roll", tag, to: "all", rolls: [{ formula: "2d4+8", label: `${spell} damage, Fire` }, { formula: "1d4", label: `${spell} damage, Cold` }] } as never);
+  await socket.send({ t: "dice.roll", tag, to: "all", rolls: [{ formula: "2d4+8", label: `${spell} damage, Fire`, type: "fire" }, { formula: "1d4", label: `${spell} damage, Cold`, type: "cold" }] } as never);
   const line = await waitFor("the roll's line", () => (dmSocket.state?.log ?? []).slice(seen).find((e) => e.data?.type === "dice" && e.data.tag === tag) ?? null);
   const data = line.data as { rolls: { total: number }[] };
   return data.rolls.reduce((n, r) => n + r.total, 0);
@@ -265,7 +325,8 @@ async function focusOn(target: Locator, what: string): Promise<void> {
 
 /** Picks a search result by its id. */
 async function search(page: Page, text: string, id: string): Promise<void> {
-  await page.keyboard.press("Control+k");
+  // On a Mac, Ctrl+K in a field deletes to the end of its line.
+  await page.keyboard.press("ControlOrMeta+k");
   const field = page.locator("[data-search-field]");
   await field.waitFor();
   await field.fill(text);
@@ -373,8 +434,7 @@ describe("fe-sheet-band: HP and spell slots at the top of a creature's panel", {
     const slots = bandOf(panel).getByRole("button", { name: "Slots 4, 2, left by level. Use a spell slot", exact: true });
     assert.equal((await slots.innerText()).trim(), "Slots 4, 2");
 
-    const bar = windowOf(dm, "Lirael");
-    assert.ok(await bar.isVisible(), "Details closed the window at a desk");
+    const bar = await openWindow(dm, run.lirael, "Lirael");
     assert.match((await bar.innerText()).replace(/\s+/g, " "), /21/, "the window's own HP");
     assert.equal(await hpField(bar).count(), 1, "the window's own entry");
     await openGroup(panel, "Combat");
@@ -412,33 +472,33 @@ describe("fe-sheet-band: HP and spell slots at the top of a creature's panel", {
     assert.ok(["strip", "nothing"].includes(await overBand(panel)), `over the stuck band: ${await overBand(panel)}`);
     await shots.take(dm, "qb-2-scrolled");
 
-    await scrollTo(panel, 0);
-    if ((await panel.getByRole("button", { name: "Stat block", exact: true }).getAttribute("aria-expanded")) === "false") await openGroup(panel, "Stat block");
-    await panel.getByRole("button", { name: /^Strength 8/ }).click();
-    await dm.getByRole("menu", { name: "Strength rolls" }).getByRole("menuitem").first().click();
-    const header = panel.locator("[data-block-header]");
-    await header.waitFor();
-    await scrollTo(panel, 400);
+    // The DM's roll for a character with a player asks the player, so the roll is the goblin's own.
+    const goblin = await panelOf(dm, run.goblin, "Goblin");
+    await openGroup(goblin, "Combat");
+    const header = await rollStrength(goblin);
+    await scrollTo(goblin, 400);
     const box = (await header.boundingBox())!;
-    const under = await measured(panel);
+    const under = await measured(goblin);
     assert.ok(Math.abs(under.top - (box.y + box.height)) <= 1, `the band is not right under the roll header: ${JSON.stringify({ header: box, band: under })}`);
-    assert.equal(await overBand(panel), "header");
+    assert.equal(await overBand(goblin), "header");
     await shots.take(dm, "qb-2-under-header");
   });
 
-  test("qb-3. at every measured size the band is at most 151 px, or 177 px with its slots button on a second line, sticks only where the panel has the room, and lines up", async () => {
+  test("qb-3. at every measured size the band is at most 151 px, or 177 px with its slots button on a second line, sticks only where the panel has the room, and lines up", async (t) => {
     const seen: string[] = [];
     const off: string[] = [];
     const cases: { view: View; sticks: { Lirael: boolean; Sage?: boolean } }[] = [
       { view: DESK, sticks: { Lirael: true, Sage: true } },
-      { view: { ...DESK, scale: 1.3 }, sticks: { Lirael: true, Sage: true } },
+      { view: { ...DESK, scale: 1.3 }, sticks: { Lirael: true, Sage: false } },
       { view: { ...DESK, scale: 2 }, sticks: { Lirael: false } },
       { view: TABLET, sticks: { Lirael: true, Sage: true } },
-      { view: { ...TABLET, scale: 1.3 }, sticks: { Lirael: true, Sage: false } },
+      { view: { ...TABLET, scale: 1.3 }, sticks: { Lirael: false, Sage: false } },
       { view: PHONE, sticks: { Lirael: false, Sage: false } },
       { view: { ...PHONE, scale: 1.3 }, sticks: { Lirael: false } },
-      { view: { width: 320, height: 568, scale: 1 }, sticks: { Lirael: false } },
-      { view: { width: 320, height: 568, scale: 1.3 }, sticks: { Lirael: false } },
+      { view: { ...PHONE, scale: 2 }, sticks: { Lirael: false } },
+      { view: SMALL_PHONE, sticks: { Lirael: false } },
+      { view: { ...SMALL_PHONE, scale: 1.3 }, sticks: { Lirael: false } },
+      { view: { ...SMALL_PHONE, scale: 2 }, sticks: { Lirael: false } },
       { view: { width: 844, height: 390, scale: 1 }, sticks: { Lirael: false } },
     ];
     for (const { view, sticks } of cases) {
@@ -449,8 +509,9 @@ describe("fe-sheet-band: HP and spell slots at the top of a creature's panel", {
         const where = `${who.name} at ${viewName(view)}`;
         const panel = await panelOf(dm, who, who.name);
         const band = await measured(panel);
-        seen.push(`${where}: ${band.height} px of ${band.room}${band.wrapped ? ", slots wrapped" : ""}`);
-        if (band.height > (band.wrapped ? WRAPPED_PX : ONE_LINE_PX)) off.push(`${where}: the band is ${band.height} px`);
+        seen.push(`${where}: ${band.height} px of ${band.room}${band.wrapped ? ", slots wrapped" : ""}${band.pairs ? ", modes two by two" : ""}${band.sticks ? ", sticks" : ""}`);
+        if (band.height > (band.wrapped ? WRAPPED_PX : ONE_LINE_PX) + (band.pairs ? PAIRS_PX : 0)) off.push(`${where}: the band is ${band.height} px`);
+        if (band.wrapped && band.gap < 3.5) off.push(`${where}: the slots button stands ${band.gap} px under the HP line`);
         if (band.sticks !== wants) off.push(`${where}: the band ${band.sticks ? "sticks" : "does not stick"} in ${band.room} px`);
         off.push(...alignmentLines(await measureAlignment(bandOf(panel)), where));
         const wide = await bandOf(panel).evaluate((node) => {
@@ -458,22 +519,114 @@ describe("fe-sheet-band: HP and spell slots at the top of a creature's panel", {
           return el.scrollWidth - el.clientWidth;
         });
         if (wide > 1) off.push(`${where}: the band is ${wide} px wider than its panel`);
+        const shot = `qb-3-${who.name.toLowerCase()}-${viewName(view)}`;
+        // Light too at the sizes a person meets first and at the largest interface size.
+        const both = async (name: string) => {
+          await shots.take(dm, name);
+          if (who !== run.lirael || view.scale === 1.3) return;
+          await setTheme(dm, "light");
+          await shots.take(dm, `${name}-light`);
+          await setTheme(dm, "dark");
+        };
+        await both(shot);
         if (!band.sticks) {
           await scrollTo(panel, 80);
           const down = await measured(panel);
           if (down.scrolled > 40 && band.top - down.top < 20) off.push(`${where}: a band that does not stick kept its place`);
+          // The whole band at the panel's top, where a small screen starts with only its first line in view.
+          await bandOf(panel).evaluate((el) => (el as unknown as { scrollIntoView(o: unknown): void }).scrollIntoView({ block: "start" }));
+          await both(`${shot}-band`);
         }
-        await shots.take(dm, `qb-3-${who.name.toLowerCase()}-${viewName(view)}`);
       }
     }
+    t.diagnostic(`measured: ${seen.join("; ")}`);
     assert.deepEqual(off, [], `${off.join("\n")}\nMeasured:\n${seen.join("\n")}`);
+  });
+
+  test("qb-3b. an amount Jake rolls, and the same amount going, moves nothing below the band, at the panel's top, scrolled, and on a phone, and a field right under the band comes clear of it", async (t) => {
+    const place = async (target: Locator) => (await target.boundingBox())!.y;
+    const notes: string[] = [];
+    /** Jake's roll reaches `panel`, and `still` stays where it stood. */
+    const rolls = async (panel: Locator, still: Locator, where: string) => {
+      const from = { y: await place(still), band: await measured(panel) };
+      const total = await mixedRoll(jakeOps, "Fireball");
+      await bandOf(panel).getByRole("button", { name: new RegExp(`^Use .*${total}`) }).waitFor();
+      await dm.waitForTimeout(150);
+      const to = { y: await place(still), band: await measured(panel) };
+      notes.push(`${where}: the band ${from.band.height} to ${to.band.height} px, the panel ${from.band.scrolled} to ${to.band.scrolled}, what is below ${from.y} to ${to.y}`);
+      assert.equal(to.band.height - from.band.height, 48, `${where}: the amount did not make the band taller`);
+      return { from, to, total };
+    };
+    const stays = (m: { from: { y: number }; to: { y: number } }, where: string) => assert.ok(Math.abs(m.to.y - m.from.y) <= 1, `${where}: what is below moved from ${m.from.y} to ${m.to.y}`);
+
+    await at(dm, TABLET);
+    const panel = await panelOf(dm, run.lirael, "Lirael");
+    await openGroup(panel, "Combat");
+    /** Applies the amount from the token's window, so it goes from the band with no press in the panel. */
+    const goes = async (still: Locator, total: number, where: string) => {
+      const from = await place(still);
+      const bar = windowOf(dm, "Lirael");
+      await bar.getByRole("button", { name: new RegExp(`^Use ${total} `) }).click();
+      await bar.getByRole("button", { name: "Apply", exact: true }).click();
+      await panel.locator("[data-hp-amounts]").waitFor({ state: "detached" });
+      await dm.waitForTimeout(150);
+      const to = await place(still);
+      notes.push(`${where}, gone: what is below ${from} to ${to}`);
+      assert.ok(Math.abs(to - from) <= 1, `${where}: what is below moved from ${from} to ${to} as the amount went`);
+      await ops.send({ t: "actor.hp", target: { characterId: run.lirael.character }, change: { kind: "set", cur: 21 } });
+      await waitFor("Lirael back at 21", () => (hpOf(run.lirael).cur === 21 ? true : null));
+    };
+    await openWindow(dm, run.lirael, "Lirael");
+    const dexterity = panel.getByRole("button", { name: /^Dexterity / }).first();
+    let rolled = await rolls(panel, dexterity, "at the top");
+    stays(rolled, "at the top");
+    await shots.take(dm, "qb-3b-top");
+    await goes(dexterity, rolled.total, "at the top");
+
+    const uses = panel.getByRole("heading", { name: "Uses", exact: true }).first();
+    await scrollTo(panel, 300);
+    rolled = await rolls(panel, uses, "scrolled");
+    stays(rolled, "scrolled");
+    await goes(uses, rolled.total, "scrolled");
+
+    // Where the search lands a field: 12 px under the band's foot.
+    const max = panel.getByRole("textbox", { name: "Max HP", exact: true });
+    await max.evaluate((node) => {
+      const el = node as unknown as El & { focus(o: unknown): void };
+      const pane = el.closest("[data-pane-body]")!;
+      const foot = pane.querySelector("[data-quick-band]")!.getBoundingClientRect().bottom;
+      pane.scrollTop += el.getBoundingClientRect().top - foot - 12;
+      el.focus({ preventScroll: true });
+    });
+    await dm.waitForTimeout(150);
+    const gap = async () => (await place(max)) - (await bandOf(panel).evaluate((el) => (el as unknown as El).getBoundingClientRect().bottom));
+    assert.ok(Math.abs((await gap()) - 12) <= 1, `Max HP starts ${await gap()} px under the band`);
+    rolled = await rolls(panel, max, "Max HP in focus");
+    await focusOn(max, "focus still on Max HP");
+    notes.push(`Max HP in focus: ${await gap()} px under the taller band`);
+    assert.ok(Math.abs((await gap()) - 8) <= 1, `the taller band leaves Max HP ${await gap()} px under it`);
+    await goes(uses, rolled.total, "Max HP in focus");
+
+    // On a phone the band scrolls away with the panel. The amount from before the load is used up in the band first.
+    await at(dm, PHONE);
+    const sheet = await panelOf(dm, run.lirael, "Lirael");
+    await bandOf(sheet).getByRole("button", { name: new RegExp(`^Use .*${rolled.total}`) }).click();
+    await bandOf(sheet).getByRole("button", { name: "Apply", exact: true }).click();
+    await sheet.locator("[data-hp-amounts]").waitFor({ state: "detached" });
+    await scrollTo(sheet, 0);
+    rolled = await rolls(sheet, sheet.getByRole("button", { name: "Combat", exact: true }), "on a phone");
+    stays(rolled, "on a phone");
+    await shots.take(dm, "qb-3b-phone");
+    await ops.send({ t: "actor.hp", target: { characterId: run.lirael.character }, change: { kind: "set", cur: 21 } });
+    await waitFor("Lirael back at 21", () => (hpOf(run.lirael).cur === 21 ? true : null));
+    t.diagnostic(`still: ${notes.join("; ")}`);
   });
 
   test("qb-4. two rolled amounts and Crit stay on one line of the stuck band, and a mixed roll used from it keeps its types through Apply", async () => {
     const rolled = await twoRolls();
     const off: string[] = [];
     for (const { view, who } of [
-      { view: { ...TABLET, scale: 1.3 }, who: run.lirael },
+      { view: { ...DESK, scale: 1.3 }, who: run.lirael },
       { view: TABLET, who: run.lirael },
       { view: TABLET, who: run.sage },
       { view: TABLET, who: run.kess },
@@ -577,7 +730,7 @@ describe("fe-sheet-band: HP and spell slots at the top of a creature's panel", {
     assert.equal(await combat.getAttribute("aria-expanded"), "false", "the search opened Combat");
 
     await openGroup(panel, "Combat");
-    const tabs = async (when: string) => {
+    const tabs = async (panel: Locator, when: string) => {
       const max = panel.getByRole("textbox", { name: "Max HP", exact: true });
       // Under the band to begin with, so the browser has to bring it out.
       await max.evaluate((node) => {
@@ -595,18 +748,15 @@ describe("fe-sheet-band: HP and spell slots at the top of a creature's panel", {
       await dm.waitForTimeout(200);
       assert.equal((await measured(panel)).scrolled, at, `focus in the stuck band scrolled the panel ${when}`);
     };
-    await tabs("before a roll");
-    await scrollTo(panel, 0);
-    await openGroup(panel, "Stat block");
-    await panel.getByRole("button", { name: /^Strength 8/ }).click();
-    await dm.getByRole("menu", { name: "Strength rolls" }).getByRole("menuitem").first().click();
-    await panel.locator("[data-block-header]").waitFor();
-    await tabs("after a roll");
+    await tabs(panel, "before a roll");
+    const goblin = await panelOf(dm, run.goblin, "Goblin");
+    await openGroup(goblin, "Combat");
+    await rollStrength(goblin);
+    await tabs(goblin, "after a roll");
 
     // Stat block, from the window and from the goblin's row in Initiative.
     const bar = await openWindow(dm, run.goblin, "Goblin");
     await (await barControl(bar, "Stat block")).click();
-    const goblin = tokenPanel(dm);
     const heading = goblin.getByRole("button", { name: "Stat block", exact: true });
     await focusOn(heading, "focus on the goblin's Stat block");
     await clearOfBand(goblin, heading, "Stat block from the window");
@@ -638,12 +788,14 @@ describe("fe-sheet-band: HP and spell slots at the top of a creature's panel", {
       for (const [name, life] of [["Revive", "alive"], ["Mark dead", "dead"]] as const) {
         const button = panel.getByRole("button", { name, exact: true });
         await button.scrollIntoViewIfNeeded();
-        const stood = (await measured(panel)).scrolled;
+        const heading = panel.getByRole("heading", { name: "Hit Points", exact: true });
+        const stood = (await heading.boundingBox())!.y;
         await button.focus();
         await dm.keyboard.press("Enter");
         await waitFor(`Kess ${life}`, () => (dmSocket.state!.characters[run.kess.character]!.actor.life === life ? true : null));
         await focusOn(spot, `focus after ${name} at ${where}`);
-        if (!sticks) assert.ok(Math.abs((await measured(panel)).scrolled - stood) <= 1, `${name} at ${where} scrolled the panel`);
+        const stands = (await heading.boundingBox())!.y;
+        assert.ok(Math.abs(stands - stood) <= 1, `${name} at ${where} moved Hit Points from ${stood} to ${stands}`);
       }
     }
   });
@@ -651,8 +803,8 @@ describe("fe-sheet-band: HP and spell slots at the top of a creature's panel", {
   test("qb-8. with the window and the band both showing, 7 goes to the window's field, and so does a player's Apply to chip", async () => {
     await at(dm, DESK);
     const panel = await panelOf(dm, run.lirael, "Lirael");
-    const bar = windowOf(dm, "Lirael");
-    await bar.waitFor();
+    // Details puts the window away, and a tap on the token brings it back beside the panel.
+    const bar = await openWindow(dm, run.lirael, "Lirael");
     await dm.evaluate(() => (globalThis as unknown as { document: { activeElement: { blur(): void } | null } }).document.activeElement?.blur());
     await dm.keyboard.press("7");
     await waitFor("7 in the window's field", async () => ((await hpField(bar).inputValue()) === "7" ? true : null), 4_000);
@@ -670,6 +822,7 @@ describe("fe-sheet-band: HP and spell slots at the top of a creature's panel", {
       await page.getByRole("status", { name: "Connected" }).first().waitFor();
       await page.locator(".konvajs-content").first().waitFor();
       await panelOf(page, run.lirael, "Lirael");
+      await openWindow(page, run.lirael, "Lirael");
       await openSideTab(page, "Dice");
       const dice = page.getByRole("tabpanel", { name: sideTabName("Dice") });
       const seen = (dmSocket.state?.log ?? []).length;
@@ -707,7 +860,7 @@ describe("fe-sheet-band: HP and spell slots at the top of a creature's panel", {
     assert.equal(opsSent(dmSocket, from, "actor.use").length, 1);
     await focusOn(slots, "focus on the slots button");
     assert.equal((await slots.innerText()).trim(), "Slots 3, 2");
-    await ops.send({ t: "actor.use", target: { characterId: run.lirael.character }, use: { kind: "slot", level: 1, back: true } } as never);
+    await ops.send({ t: "actor.use", target: { characterId: run.lirael.character }, use: { kind: "slot", level: 1 }, back: true } as never);
     await waitFor("the button's words back", async () => ((await slots.innerText()).trim() === "Slots 4, 2" ? true : null));
   });
 
@@ -747,7 +900,87 @@ describe("fe-sheet-band: HP and spell slots at the top of a creature's panel", {
     assert.equal((await measured(panel)).sticks, true, "the keyboard closing let the band go");
   });
 
-  test("qb-11. no page logged an error", () => {
+  test("qb-10b. on Pat's tablet a tap on Apply lands though Temporary HP made the band too tall to stick while the amount was typed, and the band lets go after it", async () => {
+    await ops.send({ t: "actor.hp", target: { characterId: run.lirael.character }, change: { kind: "set", max: 127, cur: 104 } } as never);
+    try {
+      await at(pat, { width: TABLET.width, height: 720, scale: 1 });
+      let panel = await panelOf(pat, run.lirael, "Lirael");
+      // Room for the band on one line, and none for it with its slots on a second.
+      const spare = (await measured(panel)).room - 555;
+      await at(pat, { width: TABLET.width, height: 720 - spare, scale: 1 });
+      panel = await panelOf(pat, run.lirael, "Lirael");
+      await openGroup(panel, "Combat");
+      const start = await measured(panel);
+      assert.equal(start.sticks, true, `the band does not stick in ${start.room} px`);
+      assert.equal(start.wrapped, false, "the slots are on a second line already");
+      await scrollTo(panel, 250);
+      await hpField(bandOf(panel)).tap();
+      await hpField(bandOf(panel)).pressSequentially("7");
+      await ops.send({ t: "actor.hp", target: { characterId: run.lirael.character }, change: { kind: "temp", amount: 150 } } as never);
+      await waitFor("the slots on a second line", async () => ((await measured(panel)).wrapped ? true : null), 4_000);
+      assert.equal((await measured(panel)).sticks, true, "Temporary HP let the band go under the field");
+      const from = patSocket.sent.length;
+      await bandOf(panel).getByRole("button", { name: "Apply", exact: true }).tap();
+      await waitFor("the damage applied", () => (hpOf(run.lirael).temp === 143 ? true : null), 4_000);
+      assert.equal(opsSent(patSocket, from, "actor.hp").length, 1);
+      await waitFor("the band let go after the tap", async () => ((await measured(panel)).sticks ? null : true), 4_000);
+    } finally {
+      await ops.send({ t: "actor.hp", target: { characterId: run.lirael.character }, change: { kind: "temp", amount: 0 } } as never);
+      await ops.send({ t: "actor.hp", target: { characterId: run.lirael.character }, change: { kind: "set", max: 27, cur: 21 } } as never);
+    }
+  });
+
+  test("qb-10c. on Pat's phone the token bar's field asks for New HP in whole words once its strip expands", async (t) => {
+    await at(pat, PHONE);
+    const bar = await openWindow(pat, run.lirael, "Lirael");
+    assert.equal(await bar.getAttribute("data-bar-state"), "rest", "the bar does not open as a strip");
+    const widths = () => hpField(bar).evaluate((node) => {
+      const field = node as unknown as El & { clientWidth: number };
+      return { field: field.clientWidth, entry: (field.closest("form") as unknown as { clientWidth: number }).clientWidth };
+    });
+    const strip = await widths();
+    await expandBar(bar);
+    await bar.getByRole("radio", { name: "Set HP", exact: true }).check({ force: true });
+    const open = await widths();
+    t.diagnostic(`the strip: ${JSON.stringify(strip)}, expanded: ${JSON.stringify(open)}`);
+    assert.equal(await hpField(bar).getAttribute("placeholder"), "New HP, such as 20");
+  });
+
+  test("qb-11. every mode's word stays inside its option, whole with its padding or short, on the Token panel and the character page at every width and interface size", async (t) => {
+    const seen: string[] = [];
+    const off: string[] = [];
+    const measure = async (panel: Locator, where: string) => {
+      // Two frames: the entry measures its new width in the first and draws its words in the second.
+      await dm.evaluate(() => new Promise((done) => (globalThis as unknown as { requestAnimationFrame(f: () => void): void }).requestAnimationFrame(() => (globalThis as unknown as { requestAnimationFrame(f: () => void): void }).requestAnimationFrame(() => done(null)))));
+      const modes = await modeWords(panel);
+      assert.equal(modes.length, 4, `${where}: four modes`);
+      const whole = modes.some((mode) => mode.words === "Temp HP");
+      const rows = new Set(modes.map((mode) => mode.top)).size;
+      const least = Math.min(...modes.map((mode) => mode.side));
+      seen.push(`${where}: ${whole ? "whole" : "short"} in ${rows === 1 ? "one row" : "two"}, ${least} px at the closest side`);
+      // Whole words keep the 4 px padding. Short ones may take half of it.
+      for (const mode of modes) if (mode.side < (whole ? 4 : 2) - 0.5) off.push(`${where}: "${mode.words}" is ${mode.side} px from its option's border`);
+    };
+    for (const scale of [1, 1.15, 1.3, 1.5, 2]) {
+      const size = `${Math.round(scale * 100)}%`;
+      await at(dm, { ...DESK, scale });
+      await measure(await panelOf(dm, run.lirael, "Lirael"), `Token panel, side panel, ${size}`);
+      await measure(await pageOf(dm, run.lirael), `character page, side panel, ${size}`);
+      for (const surface of ["Token panel", "character page"] as const) {
+        await at(dm, { ...PHONE, scale });
+        const panel = surface === "Token panel" ? await panelOf(dm, run.lirael, "Lirael") : await pageOf(dm, run.lirael);
+        for (const width of [390, 360, 320]) {
+          await dm.setViewportSize({ width, height: PHONE.height });
+          await measure(panel, `${surface}, ${width} px, ${size}`);
+          if (scale !== 1.3) await shots.take(dm, `qb-11-${surface.toLowerCase().replace(" ", "-")}-${width}-${Math.round(scale * 100)}`);
+        }
+      }
+    }
+    t.diagnostic(`modes: ${seen.join("; ")}`);
+    assert.deepEqual(off, [], `${off.join("\n")}\nMeasured:\n${seen.join("\n")}`);
+  });
+
+  test("qb-12. no page logged an error", () => {
     assert.deepEqual(dmConsole.errors, []);
     assert.deepEqual(patConsole.errors, []);
   });
