@@ -4,12 +4,13 @@ import { readFileSync } from "node:fs";
 import { beforeEach, describe, mock, test } from "node:test";
 import { CHUNK_CELLS, type Character, type RoomState } from "#shared/model.ts";
 import type { TokenInput } from "#shared/protocol.ts";
-import { gridOfShape, sceneGrid } from "#shared/rules/grid.ts";
+import { occupiedCells, occupiedHexes } from "#shared/rules/footprint.ts";
+import { gridOfShape, isHex, sceneGrid } from "#shared/rules/grid.ts";
 import { encodeHeights } from "#shared/rules/heights.ts";
 import { hexAt, hexCenter, type HexGrid } from "#shared/rules/hex.ts";
 import type { SrdMonster } from "#shared/srd/monsters.ts";
 import { rng, room, scene, token } from "#shared/testutil.ts";
-import { cellNameAt } from "../../lib/cellWords.ts";
+import { cellName, cellNameAt, cellWords } from "../../lib/cellWords.ts";
 import { TOP_DOWN } from "../../lib/view.ts";
 import { RoomScope } from "../../state/scope.ts";
 import { stageKeysSlot } from "../../state/shortcuts.ts";
@@ -246,22 +247,66 @@ describe("placing at the marker", () => {
     });
   }
 
-  test("200 random spots, crowds and choices: the ghosts are always just what Enter then sends", () => {
+  test("200 random spots, crowds and choices: the ghosts are always just what Enter then sends, and the words name a cell one of them stands on", () => {
     const random = rng(11);
     const int = (lo: number, hi: number) => lo + Math.floor(random() * (hi - lo + 1));
     for (let i = 0; i < 200; i++) {
       const state = platform(random() < 0.5 ? {} : { gridShape: random() < 0.5 ? "hexRows" : "hexColumns" });
       for (let k = int(0, 12); k > 0; k--) state.tokens[`c${k}`] = token(`c${k}`, { x: int(0, 15), y: int(0, 15), size: random() < 0.3 ? "large" : "medium" });
-      const { host, scope, ctx, log, marker } = setUp(state);
+      const { host, scope, ctx, log, marker, said } = setUp(state);
       scope.get(stageKeysSlot).middle = () => ({ x: random() * 16, y: random() * 16 });
       setPending(scope, random() < 0.3 ? { kind: "blank", tokenKind: "object" } : { ...GOBLINS, count: int(1, 20) });
       host.show();
       for (let k = int(0, 6); k > 0; k--) host.step(([[0, -1], [1, 0], [0, 1], [-1, 0]] as const)[int(0, 3)]!, random() < 0.2 ? 5 : 1);
       const ghosts = scope.get(placersSlot).get("add-token")!.ghosts(marker()!.at, ctx);
+      const words = said();
       host.commit();
       assert.ok(log.sent.length > 0, `run ${i}`);
+      const named = /, at ([A-Z]+)(\d+)/.exec(words);
+      const grid = sceneGrid(state.scenes.s1!);
+      const cells = log.sent.flatMap(({ token: t }) => (isHex(grid) ? occupiedHexes(grid, t).map((h) => cellName(h.col, h.row)) : occupiedCells(grid, t).map((c) => cellName(c.x, c.y))));
+      // A press the edge stopped says only that.
+      if (named) assert.ok(cells.includes(`${named[1]}${named[2]}`), `run ${i}: "${words}" with tokens on ${cells.join()}`);
+      else assert.equal(words, "The map ends here.", `run ${i}`);
       assert.deepEqual(ghosts.map((g) => (g.kind === "token" ? bare(g.token) : g)), log.sent.map((op) => bare(op.token)), `run ${i}`);
     }
+  });
+
+  test("from a taken cell the words name the free one what waits goes to, as the ghost shows it, and the ground there", () => {
+    const { state, host, scope, ctx, said, marker } = setUp();
+    const ghost = () => {
+      const g = scope.get(placersSlot).get("add-token")!.ghosts(marker()!.at, ctx)[0]!;
+      assert.ok(g.kind === "token");
+      return cellWords(sceneGrid(state.scenes.s1!), state.scenes.s1!.bounds, g.token);
+    };
+    /** The marker's words, once they are checked to name the cells its first ghost is on. */
+    const heard = () => {
+      assert.ok(said().includes(`, at ${ghost()}`), `"${said()}" with the ghost on ${ghost()}`);
+      return said();
+    };
+    state.tokens.orc = token("orc", { x: 7, y: 9 });
+    host.show();
+    assert.deepEqual(marker()!.at, { x: 7.5, y: 9.5 });
+    assert.equal(heard(), "In the middle of the view, at I10, the nearest free square.");
+    for (let i = 0; i < 4; i++) host.step([1, 0], 1);
+    assert.equal(heard(), "4 squares right from where it started, at L10. On ground 10 ft up.", "a free cell is named alone");
+    state.tokens.wolf = token("wolf", { x: 11, y: 8 });
+    host.step([0, -1], 1);
+    assert.equal(heard(), "4 squares right and 1 up from where it started, at M9, the nearest free square.", "past the platform's edge, on level ground");
+    setPending(scope, { ...GOBLINS, monster: SRD.find((m) => m.srdId === "ogre")!, count: 1 });
+    host.step([0, -1], 1);
+    host.step([0, 1], 1);
+    assert.equal(heard(), "4 squares right and 1 up from where it started, at M9 through N10, the nearest free squares.");
+  });
+
+  test("a tool's first marker, shown before the canvas activates the tool, names the free cell too", async () => {
+    const { state, host, scope, ctx, said } = setUp();
+    state.tokens.orc = token("orc", { x: 7, y: 9 });
+    scope.get(placersSlot).clear();
+    host.show();
+    placeTool.activate!(ctx);
+    await Promise.resolve();
+    assert.equal(said(), "In the middle of the view, at I10, the nearest free square.");
   });
 
   test("with no marker the button places in the middle of the map in view, and marks nothing as placed by keys", () => {
@@ -274,7 +319,7 @@ describe("placing at the marker", () => {
 
   test("a character deleted meanwhile places nothing, says why, and the marker stays for another try", () => {
     const { host, scope, state, log, local, marker, said } = setUp();
-    state.characters.c1 = { id: "c1", name: "Mira" } as Character;
+    state.characters.c1 = { id: "c1", name: "Mira", size: "medium" } as Character;
     setPending(scope, { kind: "character", characterId: "c1", name: "Mira" });
     host.show();
     delete state.characters.c1;

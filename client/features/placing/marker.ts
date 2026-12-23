@@ -122,7 +122,7 @@ export function markerRecounted(m: Marker): Marker {
   return { ...m, steps: { x: 0, y: 0 }, edge: false, moved: false };
 }
 
-/** ", at G7", the cell the marker stands on as the Outliner and the spoken moves name a creature's (lib/cellWords.ts), or nothing for a cell off the map. */
+/** ", at G7", the cell the marker stands on as the Outliner and the spoken moves name a creature's (lib/cellWords.ts), and from a taken cell the free one it goes to (host.ts standsAt), or nothing for a cell off the map. */
 const atCell = (cell: string | null) => (cell === null ? "" : `, at ${cell}`);
 
 /** Said as the marker shows. */

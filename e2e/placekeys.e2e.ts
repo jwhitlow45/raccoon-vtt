@@ -408,6 +408,10 @@ describe("raccoon-vtt: placing on the map by keys", { timeout: 600_000 }, () => 
       ghosts = await ghostsAt(dm);
       return ghosts.length === 3 && ghosts.every((p) => Math.floor(p.x) !== cell.x || Math.floor(p.y) !== cell.y) ? true : null;
     });
+    await dm.keyboard.press("ArrowRight");
+    await dm.keyboard.press("ArrowLeft");
+    const free = { x: Math.floor(ghosts[0]!.x), y: Math.floor(ghosts[0]!.y) };
+    await says(dm, `5 squares left from where it started, at ${cellName(free.x, free.y)}, the nearest free square.`);
     await shots.take(dm, "placekeys-goblins-round");
     const since = dmSocket.sent.length;
     const placed = await placing(3, () => dm.keyboard.press("Enter"));
@@ -428,6 +432,25 @@ describe("raccoon-vtt: placing on the map by keys", { timeout: 600_000 }, () => 
     const clicked = dmSocket.sent.length;
     await placing(3, () => dm.mouse.click(p.x, p.y));
     assert.deepEqual(byKeys, creates(clicked), "the same inputs from a click there");
+    await clearTokens();
+  });
+
+  test("pk-4b. a page's first marker, over a monster in the middle of the view, names the free square its ghost is on", async () => {
+    await reopened(dm);
+    await keyOnMap(dm, "t");
+    await markerFocused(dm);
+    const middle = (await ghostsAt(dm))[0]!;
+    await dm.keyboard.press("Escape");
+    await statueAt(Math.floor(middle.x), Math.floor(middle.y));
+    await reopened(dm);
+    await waitFor("the statue on the page opened again", () => tokens().length === 1 || null);
+    await keyOnMap(dm, "t");
+    await markerFocused(dm);
+    const ghost = (await ghostsAt(dm))[0]!;
+    assert.notDeepEqual([Math.floor(ghost.x), Math.floor(ghost.y)], [Math.floor(middle.x), Math.floor(middle.y)]);
+    await says(dm, `In the middle of the view, at ${cellName(Math.floor(ghost.x), Math.floor(ghost.y))}, the nearest free square.`);
+    await shots.take(dm, "placekeys-first-marker-taken");
+    await dm.keyboard.press("Escape");
     await clearTokens();
   });
 
