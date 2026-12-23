@@ -884,8 +884,9 @@ export class RoomActor {
   #parked: StepCommand[] = [];
   /**
    * Whether the room was loaded from a snapshot below
-   * NUMBERING_SNAPSHOT_VERSION and still needs one at today's version,
-   * which its next commit carries (#countSnapshot).
+   * NUMBERING_SNAPSHOT_VERSION, or one that holds records its load dropped
+   * (LoadedRoom `strays`), and still needs one at today's version, which its
+   * next commit carries (#countSnapshot).
    */
   #countSnapshotDue: boolean;
   /**
@@ -1052,7 +1053,7 @@ export class RoomActor {
   /** The room's turn alerts (turnWatch.ts), from the end of its load on, and none with the server's switch off. */
   #turnWatch: TurnWatch | null = null;
 
-  private constructor(deps: ActorDeps, loaded: Pick<LoadedRoom, "state" | "seq" | "pub" | "through" | "snapshotSeq" | "snapshotVersion" | "replayFailed" | "stateBytes">, receipts: readonly ReceiptRow[], ids: { since: number | null; sealedSince?: number | null; rows: readonly IdRow[] } = { since: null, rows: [] }) {
+  private constructor(deps: ActorDeps, loaded: Pick<LoadedRoom, "state" | "seq" | "pub" | "through" | "snapshotSeq" | "snapshotVersion" | "replayFailed" | "stateBytes" | "strays">, receipts: readonly ReceiptRow[], ids: { since: number | null; sealedSince?: number | null; rows: readonly IdRow[] } = { since: null, rows: [] }) {
     this.roomId = deps.info.roomId;
     this.pinned = deps.info.pinned;
     this.createdIp = deps.info.createdIp;
@@ -1089,7 +1090,8 @@ export class RoomActor {
     // room loaded across it is saved with its first commit, so its converted ids are stored once. And across openings
     // between floors and walks that end with their turn, so an older build refuses a room once its first op of change
     // format 64, or of 65, is stored.
-    this.#countSnapshotDue = !loaded.replayFailed && loaded.snapshotVersion < WALK_TRIM_SNAPSHOT_VERSION;
+    // Or once its load dropped records its stored state still holds (persistence.ts withoutStrays).
+    this.#countSnapshotDue = !loaded.replayFailed && (loaded.snapshotVersion < WALK_TRIM_SNAPSHOT_VERSION || loaded.strays === true);
     this.#snapshotSeq = loaded.snapshotSeq;
     this.#opsSinceSnapshot = loaded.seq - loaded.snapshotSeq;
     this.#sizes = new SizeGuard(this.#opts.sizeLimits);

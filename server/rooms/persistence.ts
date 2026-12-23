@@ -92,6 +92,8 @@ export type LoadedRoom = {
   snapshotVersion: number;
   /** The snapshot row owes a measure of every memory layer against its cap (`caps_pending`, actor.ts load). */
   capsPending?: boolean;
+  /** The load dropped records the stored room holds (withoutStrays), so the room's next commit stores it without them. */
+  strays?: boolean;
   /** Replay stopped at an op that did not validate or apply. The room serves reads only. */
   replayFailed: boolean;
   /** How many ops were replayed on top of the snapshot. */
@@ -235,7 +237,7 @@ export async function loadRoom(
             numbering = false;
           }
           if (automatic && r.op_version >= PLAYER_LIMITS_OP_VERSION) {
-            state = withCasterAsks(automaticUpgrade(state));
+            state = withCasterAsks(automaticUpgrade(withoutStrays(state)));
             automatic = false;
           }
           // The stored version goes in the envelope, so an older op keeps the rules it was applied under (shared/migrate.ts).
@@ -267,13 +269,17 @@ export async function loadRoom(
   if (numbering) state = numberingUpgrade(state);
   // A room whose replay failed too, before its reserve is counted.
   state = sourceNormalize(state);
+  // Its strays go too, before the automatic upgrade reads every creature.
+  const whole = withoutStrays(state);
+  const strays = whole !== state;
+  state = whole;
   // Not after a replay failure, which serves the state as far as it got, read-only, and writes nothing.
   if (automatic && !replayFailed) state = withCasterAsks(automaticUpgrade(state));
   let pub = row.pub === null || row.pub === undefined ? snapshotSeq : Number(row.pub);
   if (row.schema_version < COUNT_SNAPSHOT_VERSION) pub = Math.max(pub, snapshotSeq);
   pub = Math.max(pub, newestNumber);
   const through = replayFailed ? replayedThrough(state, lastNumber, snapshotSeq, row.schema_version, first) : pub;
-  return { state, seq, pub, through, snapshotSeq, snapshotVersion: row.schema_version, ...(row.caps_pending === true ? { capsPending: true } : {}), replayFailed, replayed, stateBytes: serializedBytes(state) };
+  return { state, seq, pub, through, snapshotSeq, snapshotVersion: row.schema_version, ...(row.caps_pending === true ? { capsPending: true } : {}), ...(strays ? { strays: true } : {}), replayFailed, replayed, stateBytes: serializedBytes(state) };
 }
 
 /**
@@ -296,6 +302,51 @@ function replayedThrough(state: RoomState, lastNumber: number | null, snapshotSe
   if (first === undefined || number === null || Number(first.seq) !== snapshotSeq + 1) return newestLine(state);
   const type = (first.op as { t?: unknown } | null)?.t;
   return typeof type === "string" && !counted(type as OpType, first.op_version) ? number : number - 1;
+}
+
+/** The maps an op of version 40 or lower could write a stray into, each of whose records holds its own id. */
+const HOLD_IDS = [
+  "members",
+  "scenes",
+  "labels",
+  "tokens",
+  "characters",
+  "templates",
+  "drawings",
+  "handouts",
+  "monsters",
+  "savedEncounters",
+  "stamps",
+  "lights",
+  "journal",
+  "pins",
+  "rolls",
+  "handoutDocs",
+  "companionBlocks",
+  "casts",
+  "traps",
+] as const satisfies readonly (keyof RoomState)[];
+
+/**
+ * The state without its strays: records with no id of their own. An op of
+ * version 40 or lower that names a member of Object.prototype, such as
+ * "constructor", as a thing in the room writes one as it replays: the few
+ * fields it set, most often under the key "undefined" (shared/records.ts
+ * readsOwnKeys). No device can show or name such a record, and the code
+ * that reads every creature, scene or page throws on one without its other
+ * fields. So a load drops them, rather than each such read allowing for
+ * them, once the stored ops that may name one have replayed. The room's next
+ * commit stores it without them (LoadedRoom `strays`), so a later op replays
+ * on the room it was applied to. The same state when it holds none.
+ */
+export function withoutStrays(state: RoomState): RoomState {
+  let out = state;
+  for (const kind of HOLD_IDS) {
+    const records = Object.entries((state[kind] ?? {}) as Record<string, { id?: unknown } | null>);
+    const kept = records.filter(([, record]) => typeof record?.id === "string");
+    if (kept.length < records.length) out = { ...out, [kind]: Object.fromEntries(kept) };
+  }
+  return out;
 }
 
 /**

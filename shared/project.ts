@@ -4304,7 +4304,8 @@ function playedOf(tokens: RoomState["tokens"]): ReadonlyMap<string, readonly Tok
   if (kept) return kept;
   const played = new Map<string, Token[]>();
   for (const token of Object.values(tokens)) {
-    // A stored op of version 40 or lower that names "__proto__" as a token can write a record with no actor (reducer/opVersion40.differential.test.ts).
+    // A stored op of version 40 or lower that names a member of Object.prototype as a token writes a record with no actor. A room's load drops
+    // it (server/rooms/persistence.ts withoutStrays), but the replay of those ops reads the room with it.
     if (!token.actor || !("ref" in token.actor)) continue;
     const list = played.get(token.actor.ref);
     if (list) list.push(token);

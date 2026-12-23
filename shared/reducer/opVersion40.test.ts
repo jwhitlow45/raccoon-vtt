@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { loadRoom, type Pool } from "#server/rooms/persistence.ts";
+import { loadRoom, withoutStrays, type Pool } from "#server/rooms/persistence.ts";
 import { SNAPSHOT_VERSION } from "../migrate.ts";
 import type { RoomState, Viewer } from "../model.ts";
 import { hash128, projectState, stableStringify } from "../project.ts";
@@ -19,7 +19,8 @@ import { DM, P1, P2, room, token } from "../testutil.ts";
  * (FU48-ASTRA-01, FU48-SR-001), loaded through `loadRoom` from a snapshot
  * taken before, between and after its ops. The hashes are what that build
  * (5948c7e0) left, its state after each op and the players' copies of the
- * room at the end.
+ * room at the end. The load itself then drops what has no id of its own
+ * (persistence.ts withoutStrays), and nothing else.
  */
 
 const STORED = 40;
@@ -107,7 +108,7 @@ describe("ops stored at version 40 that named Object.prototype's members (FU48-A
         assert.deepEqual(reasons, [], `the room loads from the snapshot after ${taken} ops`);
         assert.equal(loaded.replayFailed, false);
         assert.equal(loaded.seq, rows.length);
-        assert.equal(hashOf(loaded.state), sequence.steps.at(-1), `the snapshot after ${taken} ops gives the same room`);
+        assert.equal(hashOf(loaded.state), hashOf(withoutStrays(states.at(-1)!)), `the snapshot after ${taken} ops gives the same room`);
         assert.deepEqual(playersOf(loaded.state), [sequence.players, sequence.players], `the players' copies from the snapshot after ${taken} ops are the build's`);
       }
     });
