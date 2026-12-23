@@ -95,3 +95,12 @@ test("New fight names the selected token as one, and says who Visible to players
   assert.ok(panel(late, DM, "orc").includes(">Selected: Orc<"), "More creatures too");
   assert.ok(!panel(late, DM, "orc").includes(help), "the line is New fight's");
 });
+
+test("a fight's end and its start each leave one control marked to take focus, the first way to start and the turn button", () => {
+  const { encounter: _none, ...rest } = fight();
+  const calm = panel({ ...rest, encounter: null }, DM, "orc");
+  const starts = calm.slice(calm.indexOf('data-fight-starts=""'));
+  assert.match(starts, /^[^>]*><button(?![^>]*disabled)[^>]*>Selected: Orc</);
+  assert.equal(panel(fight(), DM).split('data-rvtt-action="turn"').length, 2, "one turn button");
+  assert.doesNotMatch(panel({ ...rest, encounter: null }, P1), /data-fight-starts/, "a player starts none");
+});

@@ -21,7 +21,7 @@ import { ConsoleWatch, OpSocket, openSideTab, Shots, sideTabName, SocketWatch, s
  * - fe-turns-6: a turn that passes to a creature in the fog gives Pat the same notice, with no word of who acts.
  * - fe-turns-7: in "View as a player" Dana's Next raises no notice, while Pat's own page has it.
  * - fe-turns-7b: a held Enter sends one Next, only arms End the fight, and steps a creature's Elevation on.
- * - fe-turns-8: a pointer is told to click again and the keyboard to press again, and a second Enter ends the fight.
+ * - fe-turns-8: a pointer is told to click again and the keyboard to press again, a second Enter ends the fight, and focus goes on in the tracker there and as the next one starts.
  * - fe-turns-9: no page logged an error.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus eighty-five, one file
@@ -370,7 +370,7 @@ describe("fe-turns: End the fight, New fight and a turn that is over", { concurr
     await ops.send({ t: "token.update", tokenId: run.tokens.thalia, patch: { elevation: 0 } } as never);
   });
 
-  test("fe-turns-8. a pointer is told to click again and the keyboard to press again, and a second Enter ends the fight", async () => {
+  test("fe-turns-8. a pointer is told to click again and the keyboard to press again, a second Enter ends the fight, and focus goes on in the tracker there and as the next one starts", async () => {
     await openSideTab(dm, "Initiative");
     await endButton().click();
     await endButton("Click again to end the fight").waitFor();
@@ -382,6 +382,14 @@ describe("fe-turns: End the fight, New fight and a turn that is over", { concurr
     assert.ok(dmSocket.state?.encounter, "one Enter ended the fight");
     await dm.keyboard.press("Enter");
     await waitFor("the fight over", () => (dmSocket.state && !dmSocket.state.encounter ? true : null));
+    await waitFor("focus on the first way to start a fight", async () => ((await focused()) === "Selected: Thalia" ? true : null));
+    await shots.take(dm, "fe-turns-8-focus-after-the-end");
+    await dm.keyboard.press("Enter");
+    await waitFor("a fight with Thalia", () => dmSocket.state?.encounter);
+    await waitFor("focus on Start", async () => ((await focused()) === "Start" ? true : null));
+    // Another device's end takes the button from under the focus too.
+    await ops.send({ t: "encounter.end" });
+    await waitFor("focus on in the tracker", async () => ((await focused()) === "Selected: Thalia" ? true : null));
   });
 
   test("fe-turns-9. no page logged an error", () => {
