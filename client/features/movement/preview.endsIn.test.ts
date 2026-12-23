@@ -118,7 +118,7 @@ describe("what each occupies", () => {
     const at = { x: 4, y: 4 };
     const s = world({ tokens: [thorn(at), warrior("b", { ...at, attached: { to: "thorn", kind: "carry" } }), warrior("c", { ...at, attached: { to: "b", kind: "carry" } })] });
     assert.equal(endsIn(s, thorn(at)), null);
-    s.tokens = { ...s.tokens, e: warrior("e", at), d: warrior("d", at) };
+    s.tokens = { ...s.tokens, e: warrior("e", at), d: warrior("d", at), f: warrior("f", at) };
     assert.equal(endsIn(s, thorn(at))?.id, "d");
   });
 });

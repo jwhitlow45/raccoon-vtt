@@ -90,7 +90,7 @@ function withFall(view: DropView, token: Token, to: Point & { squeeze?: boolean 
  * pathNow, review AT-HIDDENPATH). So the label counts on from the turn's
  * earlier legs, its diagonals too, as the move stores the leg.
  */
-export function turnMover(view: RoomState, token: Token, role: Role): string | null {
+function turnMover(view: RoomState, token: Token, role: Role): string | null {
   const mover = turnMoverId(view);
   if (mover !== undefined) return mover;
   return role === "player" && view.encounter?.activeEntryId === null && pathNow(view.encounter, token, role) ? token.id : null;

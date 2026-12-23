@@ -19,6 +19,7 @@ import { useRoomActions, useRoomStore, useRoomUi, type RoomViewStore } from "../
 import { cutForWalkers, dropGrid, dropMode, dropView, goesStraight, groupOffsetOnScene, heldShortOfCreature, keptOnScene, keyStep, ledgeHold, namedFollower, planGroup, planLands, planOne, planWalk, pressedAim, previewView, routeLanding, routeTarget, sameCut, samePose, type Aim, type DropPlan, type DropToken, type DropView, type Found, type Point, type Pose, type Role, type Stop, type WalkersCut } from "./drop.ts";
 import { frameFields as routeFrame, groupReading, walkPreview, type DragReach } from "./preview.ts";
 import { freeDrop, type FreeDrop } from "./free.ts";
+import { moveNotesSlot, type MoveHow, type NoteRoom } from "./moveHelp.ts";
 import { pressPlan, worldFor } from "./press.ts";
 import { meetsCreature, RouteDrag, type RouteAnswer } from "./routeDrag.ts";
 import { BOARD_WORK } from "./boardWork.ts";
@@ -151,7 +152,7 @@ type Walk = {
 
 /** What a drag's stops read and write: the room, its actions, the board's UI, the room's scope and the board's route work. */
 export type DragDeps = {
-  store: Pick<RoomViewStore, "getState">;
+  store: Pick<RoomViewStore, "getState" | "subscribe">;
   actions: Pick<RoomActions, "dispatch" | "newId">;
   ui: Pick<RoomUi, "notify" | "showActions">;
   scope: Pick<RoomScope, "get">;
@@ -188,6 +189,8 @@ export function dragStops(deps: DragDeps): DragStops {
   const shownLeaves = scope.get(shownLeavesSlot);
   const turnLeaves = scope.get(turnLeavesSlot);
   const drags = scope.get(localDragSlot);
+  const moveNotes = scope.get(moveNotesSlot);
+  const noteRoom: NoteRoom = { store, notify: (text) => ui.notify(text), role };
   /** Where the finger is, before a hold moved the preview back to the wall: the drop's own spot, with the pressed token's middle when it sits on the lead. */
   let raw: ({ tokenId: string } & Aim) | null = null;
   /** The node's own point that `raw` was aimed from, and whether that frame was free, so a drop whose free state changed since aims again from it (SNAP-OPUS4-02). */
@@ -467,21 +470,27 @@ export function dragStops(deps: DragDeps): DragStops {
   const attempts = new Map<string, number>();
   /** The line the drop being landed just kept, for the send that follows it to retire if the server refuses the move. */
   let keptLine: ShownLeaves | null = null;
+  /** How the token in the plan about to be sent was moved, which every drop and press sets first, for the note after it (moveHelp.ts). Null for a group, whose moves get none. */
+  let how: MoveHow | null = null;
   const send = (plan: DropPlan, onAnswer?: (op: ClientOp, answer: OpAnswer) => void): number[] => {
     // A line speaks for the leg its own drop sends, so it goes with that move's refusal: left kept, it would bind a later same-turn move to the same square and silence its DM toast.
     const line = keptLine;
     keptLine = null;
+    const moved = how;
     const sent = sendPlan(plan, {
       labels: labelsOf(store.getState()),
-      dispatch: (op, opts) =>
-        actions.dispatch(op, {
+      dispatch: (op, opts) => {
+        const note = moved && op.t === "token.move" ? moveNotes.sent(noteRoom, op.tokenId, moved) : null;
+        return actions.dispatch(op, {
           ...opts,
           onAnswer: (answer, ...rest) => {
             opts?.onAnswer?.(answer, ...rest);
             onAnswer?.(op, answer);
+            note?.(answer);
             if (line && answer === "refused" && (op.t === "token.move" ? op.tokenId === line.tokenId : op.t === "token.moveMany" && op.moves.some((m) => m.tokenId === line.tokenId))) shownLeaves.setState((s) => ({ shown: s.shown.filter((l) => l !== line) }));
           },
-        }),
+        });
+      },
       newId: () => actions.newId(),
       note: (note) => notes.setState({ note, busy: false }),
       shownNote: () => notes.getState().note,
@@ -552,7 +561,10 @@ export function dragStops(deps: DragDeps): DragStops {
       reset(true);
       later((budget) => {
         const view = seenView(store.getState().floorView);
-        if (view) send(pressPlan(view, drawn, asked, drawnGroup, role, budget));
+        if (!view) return;
+        const plan = pressPlan(view, drawn, asked, drawnGroup, role, budget);
+        how = drawnGroup.length > 1 ? null : "keys";
+        send(plan);
       });
     },
     drop(node, token, group, land, release = { free: false, inPlace: false }) {
@@ -583,6 +595,7 @@ export function dragStops(deps: DragDeps): DragStops {
         const placed = (now: DropView, plan: DropPlan) => {
           const named = group.map((t) => now.tokens[t.id] ?? t);
           const out = freeDrop({ grid: dropGrid(now, token), lead: now.tokens[token.id] ?? lead, pressedId, named: named.length > 0 ? named : [lead], plan, release: letGo, free, inPlace: release.inPlace });
+          how = group.length > 1 ? null : "drag";
           land(out.plan, { place: out.place, placed: out.placed });
         };
         const w = group.length > 1 ? null : walkFor(view, token);
