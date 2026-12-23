@@ -271,15 +271,16 @@ panelFile(null, () => {
     assert.ok(await panel.getByRole("heading", { name: "Goblin Warrior" }).isVisible());
     await shots.take(dm, "tokenpanel-dm-stat-block-beside-bar");
 
-    // From the panel's top, the block's disclosure is within 240 px, with the quick numbers above it under the name (docs/design/design-v1-token-panel-groups.md 3).
+    // From the panel's top, the block's disclosure is within 280 px, with the quick numbers under the name and the HP band above it (docs/design/design-v1-token-panel-groups.md 3).
     await panel.evaluate((el) => ((el as unknown as El).scrollTop = 0));
     await settle(panel);
     await dm.waitForTimeout(100);
     const top = (await rectOf(panel)).top;
     const disclosure = await rectOf(panel.getByRole("button", { name: "Stat block", exact: true }));
-    assert.ok(disclosure.top - top <= 240, `the stat block starts ${disclosure.top - top} px down the panel`);
+    assert.ok(disclosure.top - top <= 280, `the stat block starts ${disclosure.top - top} px down the panel`);
     const numbers = panel.locator("[data-quick-numbers]");
-    assert.ok((await rectOf(numbers)).bottom <= disclosure.top + 1, "the quick numbers sit under the name, above the block");
+    const band = await rectOf(panel.locator("[data-quick-band]"));
+    assert.ok((await rectOf(numbers)).bottom <= band.top + 1 && band.bottom <= disclosure.top + 1, "the quick numbers sit under the name, then the HP band, above the block");
     await numbers.getByRole("button", { name: "PP 9, Passive Perception" }).waitFor();
     assert.equal(await storedFolds(dm), before, "the request wrote the folds");
 
