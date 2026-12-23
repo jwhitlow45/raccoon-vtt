@@ -1,7 +1,19 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
-import { inPlace, PressGuard, rowsMoved } from "../lib/pressAgain.ts";
+import { inPlace, PressGuard, rowsMoved, SteeredPresses } from "../lib/pressAgain.ts";
 
 const LIST = "list";
+
+/** The presses of a list or a stack, told what keys go down on the page (lib/pressAgain.ts `SteeredPresses`). */
+export function useSteeredPresses(): SteeredPresses {
+  const [presses] = useState(() => new SteeredPresses());
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => presses.key(e.key);
+    // On the page and not the list: the focus may have fallen out of the list with its row.
+    document.addEventListener("keydown", onKey, true);
+    return () => document.removeEventListener("keydown", onKey, true);
+  }, [presses]);
+  return presses;
+}
 
 /**
  * The guard for a list whose rows move (lib/pressAgain.ts), as the props of
@@ -10,10 +22,12 @@ const LIST = "list";
  * in the list does nothing for a moment. A row that joins at the end starts
  * none, so a card that has just come up can be pressed at once. The guard
  * takes the click itself, which a tap, a mouse, Enter, Space and a screen
- * reader all end in, before any control in the list hears it.
+ * reader all end in, before any control in the list hears it. A press by
+ * keys on a control the person went to by keys always counts.
  */
 export function usePressGuard(rows: readonly string[]): { onClickCapture(e: MouseEvent): void } {
   const [guard] = useState(() => new PressGuard());
+  const presses = useSteeredPresses();
   const drawn = useRef(rows);
   useLayoutEffect(() => {
     const was = drawn.current;
@@ -22,12 +36,12 @@ export function usePressGuard(rows: readonly string[]): { onClickCapture(e: Mous
   });
   const onClickCapture = useCallback(
     (e: MouseEvent) => {
-      if (!guard.refuses(LIST, e.timeStamp)) return;
+      if (presses.press(e.detail) || !guard.refuses(LIST, e.timeStamp)) return;
       // A checkbox would turn by itself.
       e.preventDefault();
       e.stopPropagation();
     },
-    [guard],
+    [guard, presses],
   );
   return { onClickCapture };
 }

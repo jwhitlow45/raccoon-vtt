@@ -35,6 +35,32 @@ export class PressGuard<Key = string> {
   }
 }
 
+/** Keys that press, or that only go with another key. Any other may move the focus. */
+const STAYING_KEYS: ReadonlySet<string> = new Set(["Enter", " ", "Shift", "Control", "Alt", "Meta"]);
+
+/**
+ * Which presses by keys were steered. A finger or a mouse presses a place,
+ * and the rows move under it. A key presses the control that has the focus,
+ * wherever that stands, so a press after Tab or an arrow is meant for it and
+ * always counts. One that follows a press with no such key between is the
+ * double tap's twin: the focus was handed on to it, or its control changed.
+ */
+export class SteeredPresses {
+  #steered = true;
+
+  /** A key went down on the page. */
+  key(key: string): void {
+    if (!STAYING_KEYS.has(key)) this.#steered = true;
+  }
+
+  /** A press, by its click's `detail`, which is 0 for one made by keys or a screen reader: whether it was steered. */
+  press(detail: number): boolean {
+    const steered = detail === 0 && this.#steered;
+    this.#steered = false;
+    return steered;
+  }
+}
+
 /** Whether a list drawn as `was` and now as `now` may show another control where one stood. Rows added at the end move none of those before them. */
 export function rowsMoved(was: readonly string[], now: readonly string[]): boolean {
   return was.some((row, i) => now[i] !== row);

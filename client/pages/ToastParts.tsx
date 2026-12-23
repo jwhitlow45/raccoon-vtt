@@ -15,6 +15,9 @@ import { TOAST_ROW_TOP, toastPortalKey } from "./toastPlacement.ts";
 export const TOAST_MAX_PX = theme.layout.notice;
 
 /** How a stack of toasts over the map fits its room: the height it scrolls in, in the chrome's px, or none while it fits, and whether toasts hide above and below. */
+/** What the guard reads of a press on a toast: when it was made, and by what (its click's `detail`). */
+export type ToastPress = { timeStamp: number; detail: number };
+
 export type StackFit = { max: number | null; above: boolean; below: boolean };
 
 const FITS: StackFit = { max: null, above: false, below: false };
@@ -134,7 +137,7 @@ export function ToastStack(props: { stack: ReturnType<typeof useToastStack>; sty
  * a double tap on Mark found marked two traps found. Nor do the words beside
  * it, which would dismiss that toast before anyone read it.
  */
-export function ToastNote(props: { toast: Toast; onDismiss(): void; form?: "stack" | "row" | "whole"; onWhole?(): void; onShrink?(): void; onPress?(index: number): void; again?(at: number): boolean }) {
+export function ToastNote(props: { toast: Toast; onDismiss(): void; form?: "stack" | "row" | "whole"; onWhole?(): void; onShrink?(): void; onPress?(index: number): void; again?(press: ToastPress): boolean }) {
   const t = props.toast;
   const form = props.form ?? "stack";
   const tone = NOTICE_TONES[t.tone === "error" ? "danger" : "info"];
@@ -178,14 +181,14 @@ export function ToastNote(props: { toast: Toast; onDismiss(): void; form?: "stac
             ? { ...look, display: "flex", alignItems: "center", flexWrap: "wrap", gap: theme.space(2), padding: `${theme.space(1)}px ${whole ? theme.touch : theme.space(2)}px ${theme.space(1)}px ${theme.space(3)}px` }
             : { display: "contents" }}
       >
-        <button type="button" data-toast={boxed ? undefined : ""} aria-label={row ? t.text : undefined} onClick={row ? props.onWhole : waits ? undefined : (e) => { if (!buttons || !props.again?.(e.timeStamp)) props.onDismiss(); }} style={wordsStyle}>
+        <button type="button" data-toast={boxed ? undefined : ""} aria-label={row ? t.text : undefined} onClick={row ? props.onWhole : waits ? undefined : (e) => { if (!buttons || !props.again?.(e)) props.onDismiss(); }} style={wordsStyle}>
           {!row && !buttons && t.die ? <ToastD20 die={t.die} text={t.text} /> : t.text}
         </button>
         {action ? (
           <Button
             size="sm"
             onClick={(e) => {
-              if (props.again?.(e.timeStamp)) return;
+              if (props.again?.(e)) return;
               // A button not ready, such as Forget and undo while a builder gesture waits, does nothing and keeps the toast.
               if (action.ready?.() === false) return;
               props.onDismiss();
@@ -212,7 +215,7 @@ export function ToastNote(props: { toast: Toast; onDismiss(): void; form?: "stac
                 disabled={waits && t.busy !== i}
                 aria-label={send.name}
                 onClick={(e) => {
-                  if (!props.again?.(e.timeStamp)) props.onPress?.(i);
+                  if (!props.again?.(e)) props.onPress?.(i);
                 }}
                 // Each grows to share its line, so one that wraps alone fills its line.
                 style={{ flex: "1 1 auto", maxWidth: "100%", whiteSpace: "normal", textAlign: "center" }}
@@ -314,12 +317,12 @@ export function toastPortals(a: {
   shrink(): void;
   /** A press on one of a toast's buttons that wait on the server (ToastNote `onPress`). */
   press?(id: number, index: number): void;
-  /** Whether a press made at `at` came just after the toast moved (ToastNote `again`). */
-  again?(id: number, at: number): boolean;
+  /** Whether a press came just after the toast moved (ToastNote `again`). */
+  again?(id: number, press: ToastPress): boolean;
 }): ReactNode[] {
   return a.drawn.map((t) =>
     createPortal(
-      <ToastNote toast={t} form={toastForm(t.id, a.rowToast, a.wholeToast)} onDismiss={() => a.dismiss(t.id)} onWhole={() => a.showWhole(t.id)} onShrink={a.shrink} onPress={(i) => a.press?.(t.id, i)} again={(at) => a.again?.(t.id, at) === true} />,
+      <ToastNote toast={t} form={toastForm(t.id, a.rowToast, a.wholeToast)} onDismiss={() => a.dismiss(t.id)} onWhole={() => a.showWhole(t.id)} onShrink={a.shrink} onPress={(i) => a.press?.(t.id, i)} again={(press) => a.again?.(t.id, press) === true} />,
       a.hostOf(t.id),
       toastPortalKey(t.id),
     ),

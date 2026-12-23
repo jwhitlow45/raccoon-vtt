@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { inPlace, movedPlaces, PRESS_AGAIN_MS, PressGuard, rowsMoved } from "./pressAgain.ts";
+import { inPlace, movedPlaces, PRESS_AGAIN_MS, PressGuard, rowsMoved, SteeredPresses } from "./pressAgain.ts";
 
 describe("a press just after a list's rows changed", () => {
   test("does nothing for as long as a double tap takes, and counts from then on", () => {
@@ -41,6 +41,37 @@ describe("a press just after a list's rows changed", () => {
     assert.equal(guard.refuses(2, 1100), false);
     guard.keepOnly(new Set([2]));
     assert.equal(guard.refuses(1, 1100), false);
+  });
+});
+
+describe("presses by keys", () => {
+  const BY_KEYS = 0;
+  const BY_FINGER = 1;
+
+  test("Enter, Tab, Enter: the second was steered to its control", () => {
+    const presses = new SteeredPresses();
+    assert.equal(presses.press(BY_KEYS), true, "the first is always meant");
+    presses.key("Enter");
+    presses.key("Tab");
+    presses.key("Enter");
+    assert.equal(presses.press(BY_KEYS), true);
+  });
+
+  test("Enter, Enter: the second was not, nor with a modifier held or by Space", () => {
+    const presses = new SteeredPresses();
+    presses.press(BY_KEYS);
+    for (const key of ["Enter", " ", "Shift", "Control", "Alt", "Meta"]) presses.key(key);
+    assert.equal(presses.press(BY_KEYS), false);
+    assert.equal(presses.press(BY_KEYS), false, "nor is a third");
+  });
+
+  test("a finger's press is never steered, whatever keys came before it, and a key after it steers the next", () => {
+    const presses = new SteeredPresses();
+    presses.key("Tab");
+    assert.equal(presses.press(BY_FINGER), false);
+    assert.equal(presses.press(BY_KEYS), false);
+    presses.key("ArrowDown");
+    assert.equal(presses.press(BY_KEYS), true);
   });
 });
 
