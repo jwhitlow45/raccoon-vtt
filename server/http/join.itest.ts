@@ -1,17 +1,75 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { after, before, describe, test } from "node:test";
+import { after, afterEach, before, describe, test } from "node:test";
 import { MockAgent } from "undici";
 import type { RoomState } from "#shared/model.ts";
 import { ipKey } from "../auth/ipKey.ts";
 import { randomToken, sha256 } from "../auth/tokens.ts";
-import { PasswordHasher } from "../auth/passwords.ts";
-import { loseNextCommit, startTestApp, type TestApp, type TestClient } from "../auth/testing.ts";
+import { BusyError, PasswordHasher } from "../auth/passwords.ts";
+import { hookClients, loseNextCommit, startTestApp, type TestApp, type TestClient } from "../auth/testing.ts";
 import { setTurnstileDispatcherForTests } from "../auth/turnstile.ts";
-import { RoomFullError } from "../rooms/gateway.ts";
+import { DirectGateway, RoomFullError } from "../rooms/gateway.ts";
 
 const PASSWORD = "owlbear-druid-wand";
+
+/** Counts password checks, so a test can tell whether a request reached the argon2 queue. */
+class CountingHasher extends PasswordHasher {
+  verifies = 0;
+
+  override verify(phc: string, password: string): Promise<boolean> {
+    this.verifies++;
+    return super.verify(phc, password);
+  }
+}
+
+/**
+ * What a request does on its way, in order: each statement by its verb and
+ * table, each password check, and each call into the room gateway, which is
+ * the only way to a room's members and sockets. How long a refusal takes is
+ * the sum of these steps, so comparing the lists says what a clock on a
+ * loaded machine cannot: a refused password does no more than it ever did.
+ */
+async function stepsOf<T>(t: TestApp, hasher: PasswordHasher, run: () => Promise<T>): Promise<{ steps: string[]; answer: T }> {
+  const steps: string[] = [];
+  const unhook = hookClients(t.pool, (_client, query, args) => {
+    const text = typeof args[0] === "string" ? args[0] : (args[0] as { text: string }).text;
+    const verb = /^\s*(\w+)/.exec(text)?.[1] ?? "";
+    // Never `from min(at)`, which is inside an extract.
+    const table = /\b(?:from|into|update)\s+(\w+)\b(?!\()/.exec(text)?.[1];
+    steps.push(table ? `${verb} ${table}` : verb);
+    return query(...args);
+  });
+  const hadVerify = Object.hasOwn(hasher, "verify");
+  const verify = hasher.verify;
+  hasher.verify = function (this: PasswordHasher, phc, password) {
+    steps.push("hash");
+    return verify.call(this, phc, password);
+  };
+  // Over whatever a test put on the gateway, and back to it after.
+  const gateway = t.gateway as unknown as Record<string, unknown>;
+  const own = new Map<string, unknown>();
+  for (const name of new Set([...Object.getOwnPropertyNames(DirectGateway.prototype), ...Object.keys(gateway)])) {
+    const call = gateway[name];
+    if (name === "constructor" || typeof call !== "function") continue;
+    own.set(name, Object.hasOwn(gateway, name) ? call : undefined);
+    gateway[name] = (...args: unknown[]) => {
+      steps.push(`gateway ${name}`);
+      return (call as (...a: unknown[]) => unknown).apply(gateway, args);
+    };
+  }
+  try {
+    return { steps, answer: await run() };
+  } finally {
+    unhook();
+    if (hadVerify) hasher.verify = verify;
+    else delete (hasher as { verify?: unknown }).verify;
+    for (const [name, was] of own) {
+      if (was === undefined) delete gateway[name];
+      else gateway[name] = was;
+    }
+  }
+}
 
 describe("joining as a player", () => {
   let t: TestApp;
@@ -294,6 +352,130 @@ describe("joining as a player", () => {
   });
 });
 
+describe("a join before its password is right, and who may continue as whom (docs/design/design-v1-join-requests.md 5.1)", () => {
+  let t: TestApp;
+  const hasher = new CountingHasher();
+  before(async () => {
+    t = await startTestApp({ hasher });
+  });
+  after(() => t.close());
+
+  /** Who the room says is online, for one test. */
+  function online(...ids: string[]): void {
+    t.gateway.onlineMembers = () => new Set(ids);
+  }
+  afterEach(() => {
+    delete (t.gateway as { onlineMembers?: unknown }).onlineMembers;
+  });
+
+  /** The steps up to and with the password check, then a wrong one's: its record and nothing more. */
+  const REFUSED = ["select rooms", "select rate_events", "select rate_events", "select rate_events", "select rate_events", "hash", "insert rate_events"];
+
+  test("a wrong password takes the same steps whether the room is empty or everyone is online, and never asks about its members", async () => {
+    const empty = await t.client().createRoom();
+    const full = await t.client().createRoom();
+    const kimId = await t.client().join(full.roomId, "Kim");
+    const leeId = await t.client().join(full.roomId, "Lee");
+    online(kimId, leeId);
+    for (const { roomId } of [empty, full]) {
+      const phone = t.client();
+      const { steps, answer } = await stepsOf(t, hasher, () => phone.post(`/api/rooms/${roomId}/join`, { password: "wrong-password" }));
+      assert.equal(answer.statusCode, 403);
+      assert.equal(answer.body, '{"error":"bad_password"}');
+      assert.deepEqual(steps, REFUSED);
+      assert.equal(phone.token, undefined, "no session minted");
+    }
+  });
+
+  test("no refusal of a password reaches the room or answers more than its code", async () => {
+    const owner = t.client();
+    const { roomId } = await owner.createRoom();
+    const kimId = await t.client().join(roomId, "Kim");
+    online(kimId);
+    const row = (sql: string, id = roomId) => t.pool.query(sql, [id]);
+    const askOnly = (id: string) => row("update rooms set join_mode = 'ask_only', player_pw_hash_held = player_pw_hash, player_pw_hash = 'ask-only' where id = $1", id);
+    const during = (landing: () => Promise<unknown>) => async (phc: string, password: string) => {
+      const ok = await PasswordHasher.prototype.verify.call(hasher, phc, password);
+      await landing();
+      return ok;
+    };
+    const asking = await t.client().createRoom();
+    await t.client().join(asking.roomId, "Kim");
+    await askOnly(asking.roomId);
+    const switched = await t.client().createRoom();
+    const gone = await t.client().createRoom();
+    const guesser = t.client();
+    await t.pool.query("insert into rate_events (key, at) select $1, now() from generate_series(1, 20)", [`fail:${roomId}:${ipKey(guesser.ip)}`]);
+    const crowd = t.client();
+    await t.pool.query("insert into rate_events (key, at) select $1, now() from generate_series(1, 30)", [`ok:ip:${ipKey(crowd.ip)}`]);
+
+    const cases: { what: string; roomId?: string; password?: string; from?: TestClient; verify?: PasswordHasher["verify"]; status: number; code: string }[] = [
+      { what: "a wrong password", password: "wrong-password", status: 403, code: "bad_password" },
+      { what: "a room that does not exist", roomId: "ZZZZZZZZ", status: 404, code: "room_not_found" },
+      { what: "Only by asking", roomId: asking.roomId, status: 403, code: "asks_only" },
+      { what: "an address with too many wrong passwords", from: guesser, status: 429, code: "rate_limited" },
+      { what: "an address with too many joins", from: crowd, status: 429, code: "rate_limited" },
+      { what: "a full hashing queue", verify: () => Promise.reject(new BusyError()), status: 429, code: "busy" },
+      { what: "a switch to Only by asking as the password is checked", roomId: switched.roomId, verify: during(() => askOnly(switched.roomId)), status: 403, code: "asks_only" },
+      { what: "a room deleted as the password is checked", roomId: gone.roomId, verify: during(() => row("delete from rooms where id = $1", gone.roomId)), status: 404, code: "room_not_found" },
+    ];
+    for (const c of cases) {
+      const phone = c.from ?? t.client();
+      if (c.verify) hasher.verify = c.verify;
+      try {
+        const { steps, answer } = await stepsOf(t, hasher, () => phone.post(`/api/rooms/${c.roomId ?? roomId}/join`, { password: c.password ?? PASSWORD }));
+        assert.equal(answer.statusCode, c.status, `${c.what}: ${answer.body}`);
+        const { error, retryAfter: _wait, ...rest } = answer.json<{ error: string; retryAfter?: number }>();
+        assert.equal(error, c.code, c.what);
+        assert.deepEqual(rest, {}, `${c.what} answers more than its code`);
+        assert.deepEqual(steps.filter((s) => s.startsWith("gateway")), [], `${c.what} asks the room`);
+        assert.equal(phone.token, undefined, `${c.what} minted a session`);
+      } finally {
+        delete (hasher as { verify?: unknown }).verify;
+      }
+    }
+  });
+
+  test("who is listed, in which order, and who may be continued as is the same with nobody, some or everybody online", async () => {
+    const owner = t.client();
+    const { roomId, dmKey } = await owner.createRoom();
+    const kim = t.client();
+    const kimId = await kim.join(roomId, "Kim");
+    const leeId = await t.client().join(roomId, "Lee");
+    // Once a DM, a player again: never listed, never continued as.
+    const bram = t.client();
+    const bramId = await bram.join(roomId, "Bram");
+    assert.equal((await bram.post(`/api/rooms/${roomId}/dm`, { key: dmKey })).statusCode, 200);
+    assert.equal((await owner.delete(`/api/rooms/${roomId}/dm/members/${bramId}`)).statusCode, 204);
+    const dmId = (await owner.me(roomId)).memberId!;
+
+    for (const here of [[], [kimId], [kimId, leeId, bramId, dmId]]) {
+      online(...here);
+      const phone = t.client();
+      const step1 = await phone.post(`/api/rooms/${roomId}/join`, { password: PASSWORD });
+      assert.equal(step1.statusCode, 200, step1.body);
+      const { ticket, players } = step1.json<{ ticket: string; players: { id: string; name: string }[] }>();
+      assert.deepEqual(players.map((p) => p.name), ["Kim", "Lee"]);
+      assert.ok(!step1.body.includes(bramId) && !step1.body.includes(dmId), "a DM's id, now or before, is in the answer");
+      for (const refused of [bramId, dmId]) {
+        const res = await phone.post(`/api/rooms/${roomId}/join/complete`, { ticket, memberId: refused });
+        assert.deepEqual([res.statusCode, res.json()], [403, { error: "not_a_player" }]);
+      }
+      // An online player is continued as at once, and keeps the device they play on.
+      const { steps } = await stepsOf(t, hasher, async () => {
+        const done = await phone.post(`/api/rooms/${roomId}/join/complete`, { ticket, memberId: kimId });
+        assert.equal(done.statusCode, 200, done.body);
+        assert.deepEqual(Object.keys(done.json<object>()).sort(), ["member", "memberId", "role", "roomId"]);
+      });
+      assert.ok(!steps.includes("gateway onlineMembers"), "the join itself asks who is online");
+      assert.deepEqual(await phone.me(roomId).then((m) => [m.role, m.memberId]), ["player", kimId]);
+      assert.deepEqual(await kim.me(roomId).then((m) => [m.role, m.memberId]), ["player", kimId]);
+    }
+    const { rows } = await t.pool.query<{ state: RoomState }>("select state from room_snapshots where room_id = $1", [roomId]);
+    assert.equal(Object.keys(rows[0]!.state.members).length, 4, "continuing adds no member");
+  });
+});
+
 describe("join/complete through admitPlayer: the member first, the grant second", () => {
   let t: TestApp;
   // A short answer bound, for the tests that hold a member op past it. Any real op on this app races the
@@ -448,16 +630,6 @@ describe("join/complete through admitPlayer: the member first, the grant second"
   });
 });
 
-/** Counts password checks, so a test can tell whether a request reached the argon2 queue. */
-class CountingHasher extends PasswordHasher {
-  verifies = 0;
-
-  override verify(phc: string, password: string): Promise<boolean> {
-    this.verifies++;
-    return super.verify(phc, password);
-  }
-}
-
 describe("the join challenge after many wrong passwords", () => {
   const TURNSTILE = { TURNSTILE_SECRET: "test-secret", TURNSTILE_SITE_KEY: "site-key" };
   let t: TestApp;
@@ -586,6 +758,19 @@ describe("the join challenge after many wrong passwords", () => {
     assert.equal(hasher.verifies, before);
     assert.equal(await roomFailures(roomId), 20);
     assert.deepEqual(verified.map((v) => v.response), ["forged"]);
+  });
+
+  test("no refusal at the check hashes the password or asks who is online", async () => {
+    const { roomId } = await createRoom();
+    const kim = t.client();
+    const { ticket } = (await kim.post(`/api/rooms/${roomId}/join`, { password: PASSWORD })).json<{ ticket: string }>();
+    assert.equal((await kim.post(`/api/rooms/${roomId}/join/complete`, { ticket, name: "Kim", color: "#30a46c" })).statusCode, 200);
+    await failFromManyIps(roomId, 20);
+    for (const [turnstileToken, error] of [[undefined, "turnstile_required"], ["forged", "turnstile_failed"]] as const) {
+      const { steps, answer } = await stepsOf(t, hasher, () => t.client().post(`/api/rooms/${roomId}/join`, { password: PASSWORD, ...(turnstileToken ? { turnstileToken } : {}) }));
+      assert.deepEqual(answer.json(), { error });
+      assert.deepEqual(steps.filter((s) => s === "hash" || s.startsWith("gateway")), [], error);
+    }
   });
 
   test("Cloudflare not answering refuses the challenged join with turnstile_unavailable", async () => {
