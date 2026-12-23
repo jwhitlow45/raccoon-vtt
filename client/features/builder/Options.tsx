@@ -15,7 +15,7 @@ import { BRUSH_MAX, BRUSH_MIN } from "./cells.ts";
 import { LABEL_SIZES } from "./labelEdit.ts";
 import { lightModeHint, sceneHasLights } from "./lightTap.ts";
 import { BUILD_MODES, builderSlot, NO_WING, pickBuildMode, TERRAINS, useBuilderStore, type BuildMode, type EdgeKind, type WingPicks } from "./store.ts";
-import { dragHint, readyHint, WING_MAKING, WING_NO_WALL, WING_NO_WALL_FLOOR, WING_TAP, wingNoWall, wingOff, wingWarnings } from "./wingPick.ts";
+import { dragHint, readyHint, WING_MAKING, WING_TAP, wingNoWall, wingNoWallWords, wingOff, wingWarnings } from "./wingPick.ts";
 import { TERRAIN_SWATCHES } from "./textures.ts";
 import { closePolygon } from "./tool.tsx";
 import { finishWallLine } from "./hexPointer.ts";
@@ -259,7 +259,7 @@ export default function BuilderOptions() {
   const modes = (linking ? BUILD_MODES : BUILD_MODES.filter((m) => m.value !== "link")).filter((m) => claimShown("builderMode", m.value, "dm", choices));
   const wingOffLine = wingOff(scene);
   /** Why no wing can start here, automatic walls off or nothing built. The row then offers Generate a dungeon in place of Generate a wing. */
-  const wingBlocked = wingOffLine ?? (noWall ? (linking ? WING_NO_WALL_FLOOR : WING_NO_WALL) : null);
+  const wingBlocked = wingOffLine ?? (noWall ? wingNoWallWords(hex, linking) : null);
   // Every record counts, floors too, as the server counts them.
   const scenesFull = Object.keys(scenes ?? {}).length >= LIMITS.scenesPerRoom;
   // Off from Make on, so focus never goes back to it as the dialog hides. The words wait until it has, since nothing under an open dialog is read out.

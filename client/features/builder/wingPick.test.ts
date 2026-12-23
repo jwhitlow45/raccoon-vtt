@@ -23,11 +23,14 @@ import {
   tapAt,
   WING_NO_WALL,
   WING_NO_WALL_FLOOR,
+  WING_NO_WALL_HEX,
+  WING_NO_WALL_HEX_FLOOR,
   WING_OFF,
   WING_REVEALED,
   WING_SIGHT,
   wingBaseOf,
   wingNoWall,
+  wingNoWallWords,
   wingOff,
   wingWarnings,
   withWingMode,
@@ -36,7 +39,8 @@ import {
 } from "./wingPick.ts";
 import { RoomScope } from "../../state/scope.ts";
 import type { ToolContext, ToolPointer } from "../tools.ts";
-import { builderSlot } from "./store.ts";
+import { BUILD_MODES, builderSlot } from "./store.ts";
+import { wallLineOps, wallPoint } from "./hexBuild.ts";
 
 /*
  * Add a wing's picks (docs/design: dungeon generator phase 3, 3.1 and 3.2):
@@ -185,6 +189,20 @@ describe("a scene with nothing built", () => {
     assert.equal(wingNoWall(stair, { id: "s1" }), false);
   });
 
+  test("a room drawn as the hex words say, a wall line tapped from corner to corner, takes a wing on each side", () => {
+    for (const g of [ROWS, COLUMNS]) {
+      const s = hexScene(g, []).scene;
+      const h: Hex = { col: 10, row: 10 };
+      const corners = hexNeighbors(g, h).map((_, d) => wallPoint(g, sideEnds(g, h, d)[0], true, s.bounds));
+      const ops = wallLineOps("s1", [...corners, corners[0]!], { kind: "wall" }, wallId);
+      const walls = ops.flatMap((op) => (op.t === "build.walls" ? op.put! : [])) as FreeWall[];
+      assert.equal(walls.length, 6);
+      const drawn = hexScene(g, walls);
+      assert.equal(wingNoWall(drawn.view.buildChunks, drawn.scene), false);
+      for (let d = 0; d < 6; d++) assert.equal(judgeJoin(drawn.view, drawn.scene, wallTap(drawn.view, g, h, d), { x: 20, y: 20, w: 14, h: 14 }, false).ok, true, `${g.orient}, side ${d}`);
+    }
+  });
+
   test("reads its own scene's build alone", () => {
     assert.equal(wingNoWall(chunksOf("other", { cells: { "4,4": "stone" } }), { id: "s1" }), true);
   });
@@ -202,6 +220,10 @@ describe("a scene with nothing built", () => {
   test("its words", () => {
     assert.equal(WING_NO_WALL, "A wing joins a room's wall, and this map has no walls yet. Draw a room first, or generate a whole dungeon as a new scene.");
     assert.equal(WING_NO_WALL_FLOOR, "A wing joins a room's wall, and this floor has no walls yet. Draw a room first, add a generated floor in this scene's Floors, or generate a whole dungeon as a new scene.");
+    assert.equal(WING_NO_WALL_HEX, "A wing joins a room's wall, and this map has no walls yet. Draw a closed room in Walls/doors first, one hex side at a time, or generate a whole dungeon as a new scene.");
+    assert.equal(WING_NO_WALL_HEX_FLOOR, "A wing joins a room's wall, and this floor has no walls yet. Draw a closed room in Walls/doors first, one hex side at a time, add a generated floor in this scene's Floors, or generate a whole dungeon as a new scene.");
+    assert.deepEqual([wingNoWallWords(false, false), wingNoWallWords(false, true), wingNoWallWords(true, false), wingNoWallWords(true, true)], [WING_NO_WALL, WING_NO_WALL_FLOOR, WING_NO_WALL_HEX, WING_NO_WALL_HEX_FLOOR]);
+    assert.ok(BUILD_MODES.some((m) => m.label === "Walls/doors"), "the mode the hex words name");
     assert.equal(missedWall(SQUARES), "No wall there. Tap a wall or door between floor and empty ground.");
     assert.equal(missedWall(ROWS), "No wall there. Tap a wall with empty ground beyond it.");
   });

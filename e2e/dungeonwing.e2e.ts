@@ -27,6 +27,8 @@ import { mapCanvasBox, ConsoleWatch, OpSocket, openSceneGroup, openSideTab, page
  *   height.
  * - DGW-4: on hexes an area over walls is refused with its line, and a wall
  *   one hex side long joins.
+ *   With nothing built the line says how a room is drawn there, and one
+ *   drawn so takes the drag.
  * - D3FIX-1: on hexes Add the wing lands a Wide wing joined on a slanted
  *   side, whose three sides become its doors (DG3 review round 1).
  * - LP37FIX-1: a ghost room's panel names it as the ghost does, and Done
@@ -73,6 +75,7 @@ const WING_TAP = "Click the wall the wing joins.";
 const WING_OFF = "Automatic walls are off on this scene, so a wing would stand without walls. Turn them on in Walls and movement to add one.";
 const WING_NO_WALL = "A wing joins a room's wall, and this map has no walls yet. Draw a room first, or generate a whole dungeon as a new scene.";
 const WING_MAKING = "Your dungeon is still being made. You can generate another once it is done.";
+const WING_NO_WALL_HEX = "A wing joins a room's wall, and this map has no walls yet. Draw a closed room in Walls/doors first, one hex side at a time, or generate a whole dungeon as a new scene.";
 const WING_HEX_COVERS = "On hexes the wing's area must not cover walls or other build.";
 
 /** The side of a hex toward its neighbor in direction d, from corner d+1 to d+2, as the walls read it. */
@@ -589,6 +592,27 @@ describe("raccoon-vtt Add a wing: the DM's mode, pane and ghost", { timeout: 900
     await tapWorld(dm, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, BURROW);
     await lineIs("Area 15 hexes across and 17 rows down, joined at the ringed wall.");
     await shots.take(dm, "dgw-4-hex-join");
+  });
+
+  test("DGW-4b. on hexes with nothing built the line names Walls/doors, and a room tapped there from corner to corner lets a wing start", async () => {
+    const cellarId = uuidv7();
+    await ops.send({ t: "scene.create", scene: { id: cellarId, name: "Hex cellar", bounds: MAT, gridShape: "hexRows" } });
+    await waitFor("the hex cellar", () => (state().scenes[cellarId] ? true : null));
+    await pickOption(dm, TOOL, "Builder mode", "Brush");
+    await showScene(dm, "Hex cellar", cellarId);
+    await pickOption(dm, TOOL, "Builder mode", "Add a wing");
+    await lineIs(WING_NO_WALL_HEX);
+    await shots.take(dm, "dgw-4b-hex-empty");
+    await pickOption(dm, TOOL, "Builder mode", "Walls and doors");
+    const corners = hexCorners(ROWS, { col: 6, row: 6 }).map((c) => cornerAt(ROWS, c));
+    // At this zoom the last corner is a fingertip from the first, so the tap on it closes the room.
+    for (const c of corners) await tapWorld(dm, c, MAT);
+    await waitFor("the room's walls", () => (Object.values(state().buildChunks).filter((c) => c?.sceneId === cellarId).flatMap((c) => c!.walls ?? []).length === corners.length - 1 ? true : null));
+    await pickOption(dm, TOOL, "Builder mode", "Add a wing");
+    await lineIs("Drag the wing's area over empty ground, up to 100 hexes across and 100 rows down.");
+    await pickOption(dm, TOOL, "Builder mode", "Brush");
+    await showScene(dm, "Burrow", run.burrowId);
+    await pickOption(dm, TOOL, "Builder mode", "Add a wing");
   });
 
   test("D3FIX-1. on hexes Add the wing lands a Wide wing joined on a slanted side, whose three sides become its doors", async () => {

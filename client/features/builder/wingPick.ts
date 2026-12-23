@@ -41,6 +41,13 @@ export const WING_TAP = "Tap the wall the wing joins.";
 export const WING_NO_WALL = "A wing joins a room's wall, and this map has no walls yet. Draw a room first, or generate a whole dungeon as a new scene.";
 /** The same on a floor of a scene with more than one, where a generated floor is a third way. */
 export const WING_NO_WALL_FLOOR = "A wing joins a room's wall, and this floor has no walls yet. Draw a room first, add a generated floor in this scene's Floors, or generate a whole dungeon as a new scene.";
+/**
+ * The same two on a hex scene, where Rectangle room and Shape room paint
+ * nothing, and the wing takes only a wall one hex side long of a closed
+ * room (JOIN_WORDS).
+ */
+export const WING_NO_WALL_HEX = "A wing joins a room's wall, and this map has no walls yet. Draw a closed room in Walls/doors first, one hex side at a time, or generate a whole dungeon as a new scene.";
+export const WING_NO_WALL_HEX_FLOOR = "A wing joins a room's wall, and this floor has no walls yet. Draw a closed room in Walls/doors first, one hex side at a time, add a generated floor in this scene's Floors, or generate a whole dungeon as a new scene.";
 export const WING_HEX_COVERS = "On hexes the wing's area must not cover walls or other build.";
 export const WING_SIGHT = "The party can see part of the area or the wall it joins, so they see the wing appear there.";
 export const WING_REVEALED = "Part of the area or the wall it joins is revealed to players, so they see the wing there at once.";
@@ -92,6 +99,12 @@ export function areaLine(g: Grid, area: CellRect, feetPerCell: number): string {
 /** Whether a scene can take a wing: one whose automatic walls are off cannot, since nothing would wall the wing's rooms in. */
 export function wingOff(scene: Pick<Scene, "autoWalls">): string | null {
   return autoWallsOf(scene) === "off" ? WING_OFF : null;
+}
+
+/** Why no wing can start on a map wingNoWall says so of, with what to do about it. `floors` is a scene of more than one floor. */
+export function wingNoWallWords(hex: boolean, floors: boolean): string {
+  if (hex) return floors ? WING_NO_WALL_HEX_FLOOR : WING_NO_WALL_HEX;
+  return floors ? WING_NO_WALL_FLOOR : WING_NO_WALL;
 }
 
 /**

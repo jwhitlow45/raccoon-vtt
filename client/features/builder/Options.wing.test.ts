@@ -37,7 +37,7 @@ const { RoomProvider } = await import("../../state/view.ts");
 const { EMPTY_HISTORY } = await import("../../state/history.ts");
 const { default: BuilderOptions } = await import("./Options.tsx");
 const { builderSlot, NO_WING } = await import("./store.ts");
-const { WING_MAKING, WING_NO_WALL, WING_NO_WALL_FLOOR, WING_OFF } = await import("./wingPick.ts");
+const { WING_MAKING, WING_NO_WALL, WING_NO_WALL_FLOOR, WING_NO_WALL_HEX, WING_OFF } = await import("./wingPick.ts");
 const { SCENES_FULL } = await import("../scenes/floorSource.ts");
 
 const ROOM_CHUNK: BuildChunk = { sceneId: "s1", cx: 0, cy: 0, rev: 1, cells: { "4,4": "stone" }, edges: {} };
@@ -86,7 +86,7 @@ describe("Add a wing where no wing can start", () => {
   test("a hex map with one stair marked still has no wall, and with a wall line it has", () => {
     const hexes = room({ scenes: scenes({ gridShape: "hexRows" }) });
     const stair = draw(table({ ...hexes, buildChunks: { "s1:0,0": { ...ROOM_CHUNK, cells: {}, up: `n${".".repeat(255)}` } } }));
-    assert.deepEqual([stair.line, stair.wing, stair.dungeon], [WING_NO_WALL, null, "on"]);
+    assert.deepEqual([stair.line, stair.wing, stair.dungeon], [WING_NO_WALL_HEX, null, "on"]);
     const walled = draw(table({ ...hexes, buildChunks: { "s1:0,0": { ...ROOM_CHUNK, cells: {}, walls: [{ id: "w1", a: [0, 0], b: [1, 0], f: { kind: "wall" } }] } } }));
     assert.deepEqual([walled.wing, walled.dungeon], ["off", null]);
   });
