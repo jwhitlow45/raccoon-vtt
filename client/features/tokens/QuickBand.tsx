@@ -233,13 +233,23 @@ function useBandPlace(): { box: { current: HTMLDivElement | null }; place: Place
     const el = box.current;
     const scroller = el?.closest<HTMLElement>("[data-pane-body]");
     if (!el || !scroller || typeof ResizeObserver === "undefined") return;
+    const typesIn = (focused: Element | null) => focused !== null && scroller.contains(focused) && opensKeyboard(focused as unknown as FocusTarget);
+    /*
+     * A tap on Apply takes focus from the field between its press and its
+     * click. A band let go there would jump off the screen from under the
+     * finger, and the click would miss. So the typing lasts while focus
+     * stays in the band, or while a press that began in it goes on, and
+     * ends with that press's click.
+     */
+    let typing = false;
+    let pressing = false;
     const measure = (focused: Element | null) => {
+      typing = typesIn(focused) || (typing && (pressing || (focused !== null && el.contains(focused))));
       const rows = el.querySelector<HTMLElement>("[data-hp-rows]");
       const body = el.querySelector<HTMLElement>("[data-quick-band-body]");
       const room = scroller.clientHeight;
       // Not on screen, as behind another tab: it is measured as it shows.
       if (!rows || !body || room === 0) return;
-      const typing = focused !== null && scroller.contains(focused) && opensKeyboard(focused as unknown as FocusTarget);
       hold.current = holdBand(hold.current, {
         size: { width: scroller.offsetWidth, height: room },
         band: footIn(rows, el) + FOOT + theme.line.border,
@@ -274,6 +284,19 @@ function useBandPlace(): { box: { current: HTMLDivElement | null }; place: Place
     scroller.addEventListener("scroll", onScroll, { passive: true });
     scroller.addEventListener("focusin", onFocusIn);
     scroller.addEventListener("focusout", onFocusOut);
+    const onDown = (e: Event) => {
+      pressing = el.contains(e.target as Element | null);
+    };
+    const onPressed = () => {
+      pressing = false;
+      if (!typing || typesIn(document.activeElement)) return;
+      typing = false;
+      now();
+    };
+    const doc = el.ownerDocument;
+    doc.addEventListener("pointerdown", onDown, true);
+    doc.addEventListener("click", onPressed);
+    doc.addEventListener("pointercancel", onPressed);
     const offHeader = header?.subscribe(() => {
       // Told inside the header's own layout effect, just before it scrolls by what the band covers. So the place is written at once, and drawn again by the state a render later.
       const top = Math.max(0, header.now() - px(getComputedStyle(scroller).paddingTop));
@@ -290,6 +313,9 @@ function useBandPlace(): { box: { current: HTMLDivElement | null }; place: Place
       scroller.removeEventListener("scroll", onScroll);
       scroller.removeEventListener("focusin", onFocusIn);
       scroller.removeEventListener("focusout", onFocusOut);
+      doc.removeEventListener("pointerdown", onDown, true);
+      doc.removeEventListener("click", onPressed);
+      doc.removeEventListener("pointercancel", onPressed);
       offHeader?.();
       parent?.style.removeProperty(COVERS);
       told.current = false;

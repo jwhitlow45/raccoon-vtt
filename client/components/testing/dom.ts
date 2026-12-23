@@ -242,21 +242,22 @@ export class PageElement extends PageNode {
   /** As browsers do it: what loses focus hears first, and focus moved from there is where it stays. */
   focus(): void {
     if (!this.focusable || page.focused === this) return;
-    this.#leave(page.focused);
+    this.#leave(page.focused, this);
     if (page.focused !== null) return;
     page.focused = this;
     this.#say("focus", "focusin", this);
   }
   blur(): void {
-    if (page.focused === this) this.#leave(this);
+    if (page.focused === this) this.#leave(this, null);
   }
-  #leave(was: PageElement | null): void {
+  /** What loses focus hears where it goes, as in a browser. */
+  #leave(was: PageElement | null, to: PageElement | null): void {
     page.focused = null;
-    if (was) this.#say("blur", "focusout", was);
+    if (was) this.#say("blur", "focusout", was, to);
   }
-  #say(own: string, bubbling: string, on: PageElement): void {
-    on.dispatchEvent(new PageEvent(own, { bubbles: false }));
-    on.dispatchEvent(new PageEvent(bubbling));
+  #say(own: string, bubbling: string, on: PageElement, relatedTarget: PageElement | null = null): void {
+    on.dispatchEvent(new PageEvent(own, { bubbles: false, relatedTarget }));
+    on.dispatchEvent(new PageEvent(bubbling, { relatedTarget }));
   }
 }
 

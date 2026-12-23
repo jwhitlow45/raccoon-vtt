@@ -76,7 +76,7 @@ export type BandRead = {
   size: Size;
   /** The band's resting height. */
   band: number;
-  /** A field in the panel that opens an on-screen keyboard has focus. */
+  /** A field in the panel that opens an on-screen keyboard has focus, or a press on the band that took it from one has not ended (QuickBand.tsx). */
   typing: boolean;
   /** The device's main pointer is a finger. A computer opens no on-screen keyboard, so there a shorter area is one to read. */
   touch: boolean;

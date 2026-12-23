@@ -389,6 +389,80 @@ describe("the band sticks", () => {
     assert.ok(!p.sticks());
   });
 
+  for (const [what, next] of [["a sheet brought back", { room: 444 }], ["a slots button gone to a line of its own", { room: 523, hpLine: 69 }]] as const)
+    test(`the tap on Apply is not lost to ${what} while an amount was typed: the band lets go after its click`, async () => {
+      layout = { ...START, room: 523, touch: true };
+      const p = await panel({ token: "t1" });
+      const field = p.field("HP change", p.band())!;
+      field.focus();
+      await type("7");
+      p.sheet.setAttribute("data-rvtt-sheet", what);
+      await p.resize(next);
+      assert.ok(p.sticks(), "under the field");
+      const apply = p.button("Apply", p.band())!;
+      // As a tap goes: the press, then focus as the finger lifts, then the click.
+      apply.dispatchEvent(new PageEvent("pointerdown"));
+      apply.focus();
+      await settled();
+      assert.ok(p.sticks(), "between the press and its click");
+      apply.dispatchEvent(new PageEvent("click"));
+      await settled();
+      assert.ok(!p.sticks(), "once the press has ended");
+    });
+
+  test("nor where the tap leaves focus nowhere, as Safari's does", async () => {
+    layout = { ...START, room: 700, touch: true };
+    const p = await panel({ token: "t1" });
+    const field = p.field("HP change", p.band())!;
+    field.focus();
+    await type("7");
+    p.sheet.setAttribute("data-rvtt-sheet", "filled");
+    await p.resize({ room: 444 });
+    const apply = p.button("Apply", p.band())!;
+    apply.dispatchEvent(new PageEvent("pointerdown"));
+    field.blur();
+    await settled();
+    assert.ok(p.sticks(), "between the press and its click");
+    apply.dispatchEvent(new PageEvent("pointercancel"));
+    await settled();
+    assert.ok(!p.sticks(), "a press the browser takes for a scroll ends too");
+  });
+
+  test("a press that has ended holds nothing: a tap into the field, then Tab out of the band lets go", async () => {
+    layout = { ...START, room: 700, touch: true };
+    const p = await panel({ token: "t1" });
+    const field = p.field("HP change", p.band())!;
+    field.dispatchEvent(new PageEvent("pointerdown"));
+    field.focus();
+    field.dispatchEvent(new PageEvent("click"));
+    p.sheet.setAttribute("data-rvtt-sheet", "filled");
+    await p.resize({ room: 444 });
+    assert.ok(p.sticks(), "under the field");
+    p.outside.focus();
+    await settled();
+    assert.ok(!p.sticks());
+  });
+
+  test("Tab from the field to Apply and back holds the band, and Tab out of it lets go", async () => {
+    layout = { ...START, room: 700, touch: true };
+    const p = await panel({ token: "t1" });
+    const field = p.field("HP change", p.band())!;
+    field.focus();
+    // Apply takes no focus while there is nothing to apply.
+    await type("7");
+    p.sheet.setAttribute("data-rvtt-sheet", "filled");
+    await p.resize({ room: 444 });
+    p.button("Apply", p.band())!.focus();
+    await settled();
+    assert.ok(p.sticks());
+    field.focus();
+    await settled();
+    assert.ok(p.sticks());
+    p.outside.focus();
+    await settled();
+    assert.ok(!p.sticks());
+  });
+
   test("a keyboard that leaves less than the band and 88 px makes it scroll inside itself", async () => {
     layout = { ...START, room: 700, touch: true };
     const p = await panel({ token: "t1" });
