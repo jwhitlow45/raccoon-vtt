@@ -6,7 +6,9 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import { uuidv7 } from "#shared/ids.ts";
 import { ConsoleWatch, diceFoldsOpen, openSideTab, OpSocket, Shots, sideTabName, SocketWatch, startServer, waitFor, wholeInReach, type Server } from "./harness.ts";
+import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { openGroup } from "./helpers/groups.ts";
+import { undoSetup } from "./helpers/undoScope.ts";
 
 /**
  * A new character's First steps (client/features/tokens/SetupGroup.tsx), the
@@ -19,9 +21,10 @@ import { openGroup } from "./helpers/groups.ts";
  * - cs-4: Attacks: the editor opens on a weapon whose section is in view, and once it is saved the steps leave, with focus on the name.
  * - cs-5: a tablet turned across 900 px with the Classes sheet open keeps the row typed in it, and its Save goes back to the page as it is now.
  * - cs-6: Class resources hidden while its sheet is open closes it for good and takes its step.
- * - cs-7: renamed from its page, the character takes the token named like it and not its disguise, and one undo gives both names back.
+ * - cs-7: renamed from its page, the character takes the token named like it and not its disguise, and one Undo setup gives both names back.
  * - cs-8: a new character's save waits for a typed bonus on Pat's phone, and rolls with that one.
- * - cs-9: no page logged an error.
+ * - cs-9: a stat block opened again while its Save is unanswered says "Saving…", and its fields come in with nothing moved under a finger. With no connection it opens without that Save, and says so.
+ * - cs-10: no page logged an error.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus ninety-two, one file after
  * another.
@@ -46,6 +49,7 @@ let patContext: BrowserContext;
 let dm: Page;
 let pat: Page;
 let ops: OpSocket;
+let bryn: BrynsPage;
 const dmSocket = new SocketWatch("dm");
 const patSocket = new SocketWatch("pat");
 const dmConsole = new ConsoleWatch("dm");
@@ -64,6 +68,98 @@ const run = {
 };
 
 const actor = () => ({ hp: { cur: 10, max: 10, temp: 0 }, life: "alive", ac: 12, speeds: { walk: 30 }, initBonus: 0, passivePerception: 10, senses: "", effects: [], deathSaves: { ok: 0, fail: 0 }, notes: "", dmNotes: "" });
+
+/** Where the two states of an editor opened again are looked at: a phone, the smallest one at the largest interface, and a desk. */
+const EDITOR_SIZES = [
+  { ...PHONE, scale: 1 },
+  { width: 320, height: 568, scale: 1.3 },
+  { ...DESK, scale: 1 },
+];
+
+/** A page of Pat's whose room can stop answering, or go away. */
+class BrynsPage {
+  readonly console = new ConsoleWatch("bryn");
+  private context: BrowserContext | null = null;
+  private toPage: ((m: string | Buffer) => void) | null = null;
+  private held: (string | Buffer)[] | null = null;
+
+  /** Bryn's page, the one Pat plays, at a size, in a new context. */
+  async open(at: (typeof EDITOR_SIZES)[number]): Promise<Page> {
+    await this.context?.close();
+    this.held = null;
+    const phone = at.width < 900;
+    this.context = await browser.newContext({ viewport: { width: at.width, height: at.height }, ...(phone ? { isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : null) });
+    await this.context.addCookies(await patContext.cookies(server.origin));
+    await this.context.addInitScript((scale) => localStorage.setItem("rvtt.uiScale", scale), String(at.scale));
+    const page = await this.context.newPage();
+    this.console.attach(page);
+    await page.routeWebSocket(/\/ws\?room=/, (ws) => {
+      const upstream = ws.connectToServer();
+      ws.onMessage((m) => upstream.send(m));
+      upstream.onMessage((m) => (this.held ? this.held.push(m) : ws.send(m)));
+      this.toPage = (m) => ws.send(m);
+    });
+    await page.goto(`${server.origin}/r/${run.roomId}`);
+    await page.getByRole("status", { name: "Connected" }).first().waitFor();
+    if (phone) {
+      await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Panels/ }).tap();
+      await page.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Characters/ }).tap();
+    } else await openSideTab(page, "Characters");
+    await openGroup(page, "Stat block");
+    return page;
+  }
+
+  /** Every answer waits from here on. */
+  hold(): void {
+    this.held = [];
+  }
+
+  release(): void {
+    const held = this.held ?? [];
+    this.held = null;
+    for (const m of held) this.toPage?.(m);
+  }
+
+  /** The connection goes, and the answers on their way with it. */
+  async drop(): Promise<void> {
+    this.console.expectSocketFailures = true;
+    await this.context!.setOffline(true);
+    this.held = null;
+  }
+
+  async connect(): Promise<void> {
+    await this.context!.setOffline(false);
+    await this.context!.pages()[0]!.getByRole("status", { name: "Connected" }).first().waitFor({ state: "attached", timeout: 20_000 });
+    this.console.expectSocketFailures = false;
+  }
+}
+
+/** This device's theme, chosen as another window of the app does. */
+async function themeOf(page: Page, look: "dark" | "light"): Promise<void> {
+  type Win = { dispatchEvent(e: unknown): void; StorageEvent: new (type: string, init: { key: string; newValue: string }) => unknown; document: { documentElement: { style: { colorScheme: string } } } };
+  await page.evaluate((value) => {
+    const win = globalThis as unknown as Win;
+    localStorage.setItem("rvtt.theme", value);
+    win.dispatchEvent(new win.StorageEvent("storage", { key: "rvtt.theme", newValue: value }));
+  }, look);
+  await waitFor(`the ${look} theme`, () => page.evaluate((value) => ((globalThis as unknown as Win).document.documentElement.style.colorScheme === value ? true : null), look), 5_000);
+}
+
+/** What reaches past its own box sideways in a dialog, or past the dialog's. */
+const cutIn = (root: Locator): Promise<string[]> =>
+  root.evaluate((node) => {
+    type El = { tagName: string; textContent: string | null; scrollWidth: number; clientWidth: number; getBoundingClientRect(): { left: number; right: number; width: number }; querySelector(s: string): El; querySelectorAll(s: string): Iterable<El> };
+    const dialog = node as unknown as El;
+    const { getComputedStyle } = globalThis as unknown as { getComputedStyle(el: El): { display: string } };
+    const card = dialog.querySelector("section").getBoundingClientRect();
+    return [...dialog.querySelectorAll("section > *, button, input, select, [role=status], p, strong")].flatMap((el) => {
+      const box = el.getBoundingClientRect();
+      const words = (el.textContent ?? "").trim().slice(0, 40);
+      if (box.width === 0) return [];
+      if (box.left < card.left - 0.5 || box.right > card.right + 0.5) return [`${el.tagName} "${words}" reaches past the card`];
+      return el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).display !== "inline" ? [`${el.tagName} "${words}" is cut`] : [];
+    });
+  });
 
 const hasFocus = (l: Locator): Promise<boolean> => l.evaluate((el) => (globalThis as unknown as { document: { activeElement: unknown } }).document.activeElement === el);
 const focused = (l: Locator, what: string): Promise<unknown> => waitFor(`focus on ${what}`, async () => ((await l.count()) === 1 && (await hasFocus(l)) ? true : null), 5_000);
@@ -151,6 +247,7 @@ describe("fe-charstart-setup: a new character's first steps, and its name rename
     patConsole.attach(pat);
     await dmSocket.attach(dmContext, dm);
     await patSocket.attach(patContext, pat);
+    bryn = new BrynsPage();
     await join();
   });
 
@@ -284,7 +381,7 @@ describe("fe-charstart-setup: a new character's first steps, and its name rename
     assert.equal(await sheet.count(), 0, "the sheet opened again by itself");
   });
 
-  test("cs-7. a character renamed from its page takes the token named like it and not its disguise, and one undo gives both names back", async () => {
+  test("cs-7. a character renamed from its page takes the token named like it and not its disguise, and one Undo setup gives both names back", async () => {
     panel = await danasPage(run.oswin, "Oswin");
     const name = panel.getByRole("button", { name: "Oswin, rename", exact: true });
     await name.click();
@@ -295,7 +392,7 @@ describe("fe-charstart-setup: a new character's first steps, and its name rename
     await focused(panel.getByRole("button", { name: "Osric, rename", exact: true }), "the new name");
     const names = () => [patSocket.state?.tokens[run.oswinToken]?.name, patSocket.state?.tokens[run.stranger]?.name].join(", ");
     await waitFor("Osric's token on Pat's phone", () => (names() === "Osric, Old Sailor" ? true : null));
-    await dm.getByRole("button", { name: "Undo", exact: true }).first().click();
+    await undoSetup(dm);
     await waitFor("Oswin again", () => (names() === "Oswin, Old Sailor" && dmSocket.state?.characters[run.oswin]?.name === "Oswin" ? true : null));
   });
 
@@ -319,8 +416,80 @@ describe("fe-charstart-setup: a new character's first steps, and its name rename
     assert.match(rolled.formula, /\+ ?5$/);
   });
 
-  test("cs-9. no page logged an error", () => {
+  test("cs-9. Bryn gets a stat block", async () => {
+    await ops.send({ t: "character.update", characterId: run.bryn, patch: { stats: { abilities: { str: 8, dex: 14, con: 12, int: 10, wis: 10, cha: 13 } } } });
+  });
+
+  for (const at of EDITOR_SIZES) {
+    test(`cs-9. Bryn's stat block opened again before its Save is answered, at ${at.width} x ${at.height} and ${Math.round(at.scale * 100)}%`, async () => {
+      const page = await bryn.open(at);
+      const name = `${at.width}x${at.height}-${Math.round(at.scale * 100)}`;
+      const place = at.width < 900 ? page.locator('dialog[data-rvtt-sheet][aria-label="Characters"]') : page.getByRole("tabpanel", { name: sideTabName("Characters") });
+      const edit = place.getByRole("button", { name: "Edit", exact: true });
+      const editor = sheetOf(page, "Bryn's stat block");
+      const [cancel, close, saving] = [editor.getByRole("button", { name: "Cancel", exact: true }), editor.getByRole("button", { name: /^Close/ }), editor.getByRole("status").getByText("Saving…", { exact: true })];
+      const strength = editor.getByLabel("Strength score");
+      const lines: string[] = [];
+      const measured = async (state: string) => {
+        for (const look of ["light", "dark"] as const) {
+          await themeOf(page, look);
+          await shots.take(page, `cs-9-${name}-${state}-${look}`);
+        }
+        lines.push(...alignmentLines(await measureAlignment(editor), `${state} at ${name}`));
+        for (const [what, control] of Object.entries({ Cancel: cancel, Close: close })) if (!(await wholeInReach(control))) lines.push(`${state} at ${name}: ${what} is cut`);
+        lines.push(...(await cutIn(editor)).map((text) => `${state} at ${name}: ${text}`));
+      };
+      /** Saves a new Strength whose answer waits, and closes the editor on it. */
+      const saveUnanswered = async (score: string) => {
+        await edit.click();
+        await strength.fill(score);
+        bryn.hold();
+        await editor.getByRole("button", { name: "Save", exact: true }).click();
+        await cancel.click();
+        await gone(editor, "the editor");
+      };
+
+      const first = String(10 + EDITOR_SIZES.indexOf(at) * 2);
+      await saveUnanswered(first);
+      await focused(edit, "Edit");
+      await edit.click();
+      await saving.waitFor();
+      assert.equal(await strength.count(), 0, "fields shown before the answer");
+      await measured("saving");
+      const before = [await cancel.boundingBox(), await close.boundingBox()];
+      const finger = before[0]!;
+      bryn.release();
+      await strength.waitFor();
+      assert.equal(await strength.inputValue(), first);
+      assert.deepEqual([await cancel.boundingBox(), await close.boundingBox()], before, "Cancel and Close stay where they were");
+      const under = await page.evaluate(([x, y]) => (globalThis as unknown as { document: { elementFromPoint(x: number, y: number): { closest(s: string): { textContent: string } | null } | null } }).document.elementFromPoint(x, y)?.closest("button")?.textContent, [finger.x + finger.width / 2, finger.y + finger.height / 2] as const);
+      assert.equal(under, "Cancel", "the button under a finger on Cancel");
+      await focused(editor, "the editor, as it opens at any other time");
+      await measured("fields");
+      await cancel.click();
+      await gone(editor, "the editor");
+      await focused(edit, "Edit");
+
+      const second = String(Number(first) + 1);
+      await saveUnanswered(second);
+      await bryn.drop();
+      await edit.click();
+      const notice = editor.getByText("This shows the stat block without your last Save, which goes in once the connection is back.", { exact: false });
+      await notice.waitFor();
+      assert.equal(await strength.inputValue(), first, "the room's own copy");
+      assert.equal(await wholeInReach(notice), true, "the whole notice shows");
+      await measured("no-connection");
+      await bryn.connect();
+      await waitFor(`Strength ${second} at the server`, () => (dmSocket.state?.characters[run.bryn]?.stats?.abilities.str === Number(second) ? true : null), 20_000);
+      await cancel.click();
+      await gone(editor, "the editor");
+      assert.deepEqual(lines, []);
+    });
+  }
+
+  test("cs-10. no page logged an error", () => {
     assert.deepEqual(dmConsole.errors, []);
     assert.deepEqual(patConsole.errors, []);
+    assert.deepEqual(bryn.console.errors, []);
   });
 });
