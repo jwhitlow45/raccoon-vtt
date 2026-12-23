@@ -3,7 +3,7 @@ import type { FogOp, FogTile, Scene } from "#shared/model.ts";
 import { rasterizeFogOps } from "#shared/rules/fog.ts";
 import { sceneGrid } from "#shared/rules/grid.ts";
 import { saidMs } from "../../lib/said.ts";
-import type { OnAnswer } from "../../state/types.ts";
+import type { OnAnswer, RoomView } from "../../state/types.ts";
 import { scopeSlot, useScoped, type RoomScope } from "../../state/scope.ts";
 import { visionOn } from "../vision/sightMode.ts";
 import type { FogMode, Point } from "./shapes.ts";
@@ -18,11 +18,16 @@ export type FogShapeKind = "rect" | "poly" | "brush" | "room";
 /** What changes the players' fog at once, whatever the tool is set to: Reveal all, Fog all, and the draft sent to the players. */
 export type FogPress = "reveal" | "hide" | "publish";
 
-/** What a receipt's words depend on: the scene, its size, its party vision and its fog tiles. */
-export type FogGround = { sceneId: string; w: number; h: number; vision: boolean; tiles: Readonly<Record<string, FogTile>> };
+/** What a receipt's words depend on, read off the room as this page holds it. */
+export type FogGround = {
+  scene: Scene;
+  tiles: Readonly<Record<string, FogTile>>;
+  /** Every part of the room that players' sight on the scene is worked out from. Empty without party vision, when only an edit shows them more. */
+  sight: readonly unknown[];
+};
 
-/** A press the server took, and the ground as it left it. */
-export type FogSaid = { op: FogPress; ground: FogGround };
+/** A press the server took, whether any of its edits hid ground, and the ground as it left it. */
+export type FogSaid = { op: FogPress; hid: boolean; ground: FogGround };
 
 export type FogToolState = {
   mode: FogMode;
@@ -75,15 +80,40 @@ export function startFogGesture(store: StoreApi<FogToolState>): void {
   store.setState((s) => ({ note: null, said: null, gesture: s.gesture + 1 }));
 }
 
-export function fogGround(scene: Scene, tiles: FogGround["tiles"]): FogGround {
-  return { sceneId: scene.id, w: scene.bounds.w, h: scene.bounds.h, vision: visionOn(scene), tiles };
+/**
+ * The ground of the floor shown. `sight` holds what sight is worked out
+ * from (shared/rules/vision.ts, and openingSight.ts between floors), not
+ * the sight itself: on a per-player scene the DM's page holds only every
+ * player's joined, which stays the same when one of them comes to see what
+ * another saw already. It is read off every floor of the scene, since an
+ * opening shows players part of the next one. A door, a wall or a change
+ * of height counts among the scenes, whose walls version it moves on
+ * (shared/reducer/tx.ts bumpWalls). The store keeps a part's identity
+ * while nothing in it was written, so comparing them is cheap, and a move
+ * out and back still counts.
+ */
+export function fogGround(v: Pick<RoomView, "sceneId" | "view" | "floorView">): FogGround | null {
+  const { view, floorView } = v;
+  const scene = v.sceneId ? floorView?.scenes[v.sceneId] : undefined;
+  if (!view || !floorView || !scene) return null;
+  const sight = visionOn(scene) ? [view.scenes, view.tokens, view.characters, view.lights, view.floorLinks, view.openFloors, view.holders, view.meta] : [];
+  return { scene, tiles: floorView.fogTiles, sight };
 }
 
-/** Whether a receipt still speaks of this ground. An undo, a co-DM's edit, new ground past the old edge, and party vision turned off each take its words away. */
-export function saidOn(said: FogSaid | null, now: FogGround): FogPress | null {
-  const was = said?.ground;
-  const same = was && was.sceneId === now.sceneId && was.w === now.w && was.h === now.h && was.vision === now.vision && was.tiles === now.tiles;
-  return same ? said.op : null;
+const sameSight = (a: FogGround, b: FogGround) => a.sight.length === b.sight.length && a.sight.every((part, i) => part === b.sight[i]);
+
+/**
+ * Whether a receipt still speaks of this ground. An undo, a co-DM's edit
+ * and new ground past the old edge each take its words away. Where the
+ * press hid ground, so does anything that can show players some of it
+ * again: a move, a light, a door, a setting of their sight, or a blackout
+ * or another map for the players, which the room holds with its settings.
+ */
+export function saidOn(said: FogSaid | null, now: FogGround | null): FogSaid | null {
+  if (!said || !now) return null;
+  const was = said.ground;
+  const same = was.scene.id === now.scene.id && was.scene.bounds.w === now.scene.bounds.w && was.scene.bounds.h === now.scene.bounds.h && was.tiles === now.tiles;
+  return same && (!said.hid || sameSight(was, now)) ? said : null;
 }
 
 /** The edits a press makes. Reveal all and Fog all are one edit over the whole scene. */
@@ -106,21 +136,26 @@ export function fogHolds(ops: readonly FogOp[], scene: Scene, tiles: FogGround["
  * edits it makes. Only a press the server took leaves a receipt, and only
  * on the scene it was for, with the fog as it made it and nothing done
  * since: late words under a new gesture would read as that gesture's own,
- * and the first of two quick presses would speak over the second. `room`
- * reads the scene shown and its fog tiles as the answer finds them.
+ * and the first of two quick presses would speak over the second. A press
+ * that hid ground leaves none once something moved before its answer, which
+ * may have shown players that ground on the way. `room` reads the ground
+ * as it is when called.
  */
 export function fogReceipt(
   store: StoreApi<FogToolState>,
   press: { op: FogPress; sceneId: string; ops: readonly FogOp[] },
-  room: () => { scene: Scene | undefined; tiles: FogGround["tiles"] | undefined },
+  room: () => FogGround | null,
 ): OnAnswer {
+  const hid = press.ops.some((o) => o.mode === "hide");
+  const before = room();
   const gesture = store.getState().gesture + 1;
   store.setState({ gesture });
   return (answer) => {
     if (answer !== "taken" || store.getState().gesture !== gesture) return;
-    const { scene, tiles } = room();
-    if (!scene || !tiles || scene.id !== press.sceneId || !fogHolds(press.ops, scene, tiles)) return;
-    const said: FogSaid = { op: press.op, ground: fogGround(scene, tiles) };
+    const ground = room();
+    if (!before || !ground || ground.scene.id !== press.sceneId || !fogHolds(press.ops, ground.scene, ground.tiles)) return;
+    if (hid && !sameSight(before, ground)) return;
+    const said: FogSaid = { op: press.op, hid, ground };
     store.setState({ said });
     setTimeout(() => {
       if (store.getState().said === said) store.setState({ said: null });

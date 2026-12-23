@@ -191,6 +191,7 @@ const WORDS: readonly { first: string; then: string; receipt?: true }[] = [
   ...["Edits stay in your draft.", "Players don't see your draft.", "Players see each edit now.", "Players keep what's in sight.", "Players aren't on this map.", "Players can't see this floor yet.", "Players on this floor see it.", "Players see black for now."].map((first) => ({ first, then: GESTURE })),
   { first: "No connection.", then: `Edits go out once you're back online. ${GESTURE}` },
   ...["Map cleared.", "Map fogged.", "Draft applied."].flatMap((first) => ["Players aren't on this map.", "Players can't see this floor yet.", "Players on this floor see it.", "Players see black for now."].map((then) => ({ first, then, receipt: true as const }))),
+  { first: "Draft applied.", then: "Players keep what's in sight.", receipt: true },
   ...["Players see the whole map.", "Players see none of this map.", "Players have your changes."].map((first) => ({ first, then: "", receipt: true as const })),
 ];
 

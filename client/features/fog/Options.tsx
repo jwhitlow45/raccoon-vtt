@@ -8,7 +8,7 @@ import { useRoomScope } from "../../state/scope.ts";
 import { useRoomActions, useRoomStore, useRoomView } from "../../state/view.ts";
 import { ChoiceTiles, ConfirmButton, OptButton, OptionsStrip, OptSegmented, PickCloses, ValueChip } from "../measure/controls.tsx";
 import { brushLabel, lastEditIds, publishLabel, publishShort, type FogMode } from "./shapes.ts";
-import { BRUSH_WIDTHS, FOG_MODES, fogGround, fogReceipt, pickFogMode, pressOps, saidOn, useFogStore, type FogPress, type FogShapeKind } from "./store.ts";
+import { BRUSH_WIDTHS, FOG_MODES, fogGround, fogReceipt, pickFogMode, pressOps, saidOn, useFogStore, type FogPress, type FogSaid, type FogShapeKind } from "./store.ts";
 import { closeFogPolygon } from "./tool.tsx";
 import { EXPLORED_UNDO_HINT, visionOn } from "../vision/sightMode.ts";
 
@@ -57,7 +57,7 @@ const UNSEEN: Record<Exclude<FogReach, "seen">, string> = {
 /** What a press did, where not every player sees it. */
 const DONE: Record<FogPress, string> = { reveal: "Map cleared.", hide: "Map fogged.", publish: "Draft applied." };
 
-/** Added fog leaves the ground the party's creatures see right now (the server's `forgetUnderHides`). */
+/** Fog added by any edit or press leaves the ground the party's creatures see right now (the server's `forgetUnderHides`). */
 const KEPT_IN_SIGHT = "Players keep what's in sight.";
 
 /**
@@ -74,15 +74,16 @@ const OFFLINE = "No connection. Edits go out once you're back online.";
  * a press that changed the players' fog it says what they have now instead,
  * with no gesture after it, while the connection stands.
  */
-export function fogLine(s: { online: boolean; live: boolean; mode: FogMode; drafted: number; vision: boolean; reach: FogReach; said: FogPress | null; gesture: string }): string {
+export function fogLine(s: { online: boolean; live: boolean; mode: FogMode; drafted: number; vision: boolean; reach: FogReach; said: Pick<FogSaid, "op" | "hid"> | null; gesture: string }): string {
   return s.vision ? `${withoutUndo(s)} ${EXPLORED_UNDO_HINT}` : withoutUndo(s);
 }
 
 function withoutUndo(s: Parameters<typeof fogLine>[0]): string {
   if (s.said !== null && s.online) {
-    if (s.reach !== "seen") return `${DONE[s.said]} ${UNSEEN[s.reach]}`;
-    if (s.said === "publish") return "Players have your changes.";
-    if (s.said === "reveal") return "Players see the whole map.";
+    const { op, hid } = s.said;
+    if (s.reach !== "seen") return `${DONE[op]} ${UNSEEN[s.reach]}`;
+    if (op === "publish") return hid && s.vision ? `${DONE.publish} ${KEPT_IN_SIGHT}` : "Players have your changes.";
+    if (op === "reveal") return "Players see the whole map.";
     return s.vision ? KEPT_IN_SIGHT : "Players see none of this map.";
   }
   if (!s.live) return `${s.drafted > 0 ? "Players don't see your draft." : "Edits stay in your draft."} ${s.gesture}`;
@@ -115,7 +116,8 @@ export default function FogOptions() {
   const feetPerCell = useRoomView((v) => v.floorView?.meta.settings.feetPerCell ?? 5);
   const draft = useRoomView((v) => (v.sceneId ? v.floorView?.fogDrafts[v.sceneId] : undefined));
   const reach = useRoomView((v) => (v.view && v.sceneId ? fogReach(v.view, v.sceneId) : "scene"));
-  const tiles = useRoomView((v) => v.floorView?.fogTiles);
+  // Read only while a receipt stands, since the ground of one takes in every creature, light and wall.
+  const said = useRoomView((v) => (s.said ? saidOn(s.said, fogGround(v)) : null));
   const online = useRoomView((v) => v.connection === "open");
   const store = useRoomStore();
   const actions = useRoomActions();
@@ -144,14 +146,8 @@ export default function FogOptions() {
     );
   }
 
-  const said = tiles ? saidOn(s.said, fogGround(scene, tiles)) : null;
   const hint = s.note ?? fogLine({ online, live: s.live, mode: s.mode, drafted, vision: visionOn(scene), reach, said, gesture: shapeHint(s.shape, grid) });
-  const answered = (op: FogPress) => ({
-    onAnswer: fogReceipt(fogState, { op, sceneId, ops: pressOps(op, draft?.ops) }, () => {
-      const v = store.getState();
-      return { scene: v.sceneId ? v.floorView?.scenes[v.sceneId] : undefined, tiles: v.floorView?.fogTiles };
-    }),
-  });
+  const answered = (op: FogPress) => ({ onAnswer: fogReceipt(fogState, { op, sceneId, ops: pressOps(op, draft?.ops) }, () => fogGround(store.getState())) });
   const corners = s.shape === "poly" && s.poly.length > 0;
   // A polygon with corners is a task: its controls lead, and the standing settings drop by 3 (9, "The task rule").
   const drop = corners ? 3 : 0;

@@ -2,15 +2,18 @@ import "../../components/testing/register.ts";
 import assert from "node:assert/strict";
 import { afterEach, describe, mock, test } from "node:test";
 import type { ReactElement } from "react";
-import { exploreOp } from "#server/rooms/explore.ts";
-import { FOG_SUBCELLS, type FogOp, type RoomState, type Scene, type Viewer } from "#shared/model.ts";
+import { exploreOps, floorsExplored } from "#server/rooms/explore.ts";
+import { GROUND, putOpeningOp, UPPER } from "#shared/floorLinksTestutil.ts";
+import { sightOf } from "#shared/keys.ts";
+import { FOG_SUBCELLS, type FogOp, type RoomState, type Scene, type SceneVision, type Viewer } from "#shared/model.ts";
+import { lamp, openTower, pc } from "#shared/openingsTestutil.ts";
 import { perPlayerState, playersOf } from "#shared/perPlayerTestutil.ts";
 import { projectState } from "#shared/project.ts";
 import type { Op, ServerMessage } from "#shared/protocol.ts";
 import { applyOp } from "#shared/reducer.ts";
 import { ownedBy, playersSee } from "#shared/rules/floors.ts";
 import { SQUARES } from "#shared/rules/grid.ts";
-import { character, DM, member, randomState, rng, room, scene, token } from "#shared/testutil.ts";
+import { actor, character, DM, member, randomState, rng, room, scene, token } from "#shared/testutil.ts";
 import { LocalServer } from "../../dev/localServer.ts";
 import { revealedMask } from "../../lib/fogTiles.ts";
 import { SAID_MS } from "../../lib/said.ts";
@@ -40,6 +43,11 @@ type Line = Parameters<typeof fogLine>[0];
 const DRAG = shapeHint("rect", SQUARES);
 const LIVE: Line = { online: true, live: true, mode: "reveal", drafted: 0, vision: false, reach: "seen", said: null, gesture: DRAG };
 
+const CLEARED: Line["said"] = { op: "reveal", hid: false };
+const FOGGED: Line["said"] = { op: "hide", hid: true };
+const SENT: Line["said"] = { op: "publish", hid: false };
+const SENT_HIDING: Line["said"] = { op: "publish", hid: true };
+
 describe("the Fog line's words", () => {
   const cases: [string, Partial<Line>, string][] = [
     ["Draft, nothing waiting", { live: false }, `Edits stay in your draft. ${DRAG}`],
@@ -53,15 +61,18 @@ describe("the Fog line's words", () => {
     ["Live, a floor not reached", { reach: "floor" }, `Players can't see this floor yet. ${DRAG}`],
     ["Live, a floor some player holds", { reach: "some" }, `Players on this floor see it. ${DRAG}`],
     ["Live, a blackout", { reach: "blackout", mode: "hide", vision: true }, `Players see black for now. ${DRAG} ${EXPLORED_UNDO_HINT}`],
-    ["Reveal all", { said: "reveal" }, "Players see the whole map."],
-    ["Reveal all, in Draft", { said: "reveal", live: false, drafted: 3 }, "Players see the whole map."],
-    ["Fog all", { said: "hide" }, "Players see none of this map."],
-    ["Fog all with party vision", { said: "hide", vision: true }, `Players keep what's in sight. ${EXPLORED_UNDO_HINT}`],
-    ["publish", { said: "publish", live: false }, "Players have your changes."],
-    ["Reveal all on a private scene", { said: "reveal", reach: "scene" }, "Map cleared. Players aren't on this map."],
-    ["Fog all on a floor not reached", { said: "hide", reach: "floor", vision: true }, `Map fogged. Players can't see this floor yet. ${EXPLORED_UNDO_HINT}`],
-    ["publish in a blackout", { said: "publish", reach: "blackout" }, "Draft applied. Players see black for now."],
-    ["Reveal all on a floor some player holds", { said: "reveal", reach: "some" }, "Map cleared. Players on this floor see it."],
+    ["Reveal all", { said: CLEARED }, "Players see the whole map."],
+    ["Reveal all, in Draft", { said: CLEARED, live: false, drafted: 3 }, "Players see the whole map."],
+    ["Fog all", { said: FOGGED }, "Players see none of this map."],
+    ["Fog all with party vision", { said: FOGGED, vision: true }, `Players keep what's in sight. ${EXPLORED_UNDO_HINT}`],
+    ["publish", { said: SENT, live: false }, "Players have your changes."],
+    ["publish with party vision", { said: SENT, live: false, vision: true }, `Players have your changes. ${EXPLORED_UNDO_HINT}`],
+    ["publish a draft that adds fog", { said: SENT_HIDING, live: false }, "Players have your changes."],
+    ["publish a draft that adds fog, with party vision", { said: SENT_HIDING, live: false, vision: true }, `Draft applied. Players keep what's in sight. ${EXPLORED_UNDO_HINT}`],
+    ["Reveal all on a private scene", { said: CLEARED, reach: "scene" }, "Map cleared. Players aren't on this map."],
+    ["Fog all on a floor not reached", { said: FOGGED, reach: "floor", vision: true }, `Map fogged. Players can't see this floor yet. ${EXPLORED_UNDO_HINT}`],
+    ["publish in a blackout", { said: SENT, reach: "blackout" }, "Draft applied. Players see black for now."],
+    ["Reveal all on a floor some player holds", { said: CLEARED, reach: "some" }, "Map cleared. Players on this floor see it."],
     ["Live, no connection", { online: false }, `No connection. Edits go out once you're back online. ${DRAG}`],
     ["Live, Add fog with party vision, no connection", { online: false, mode: "hide", vision: true }, `No connection. Edits go out once you're back online. ${DRAG} ${EXPLORED_UNDO_HINT}`],
     ["Live, a floor some player holds, no connection", { online: false, reach: "some" }, `No connection. Edits go out once you're back online. ${DRAG}`],
@@ -69,7 +80,7 @@ describe("the Fog line's words", () => {
     ["Live, a floor not reached, no connection", { online: false, reach: "floor" }, `No connection. Edits go out once you're back online. ${DRAG}`],
     ["Live, a blackout, no connection", { online: false, reach: "blackout" }, `No connection. Edits go out once you're back online. ${DRAG}`],
     ["Draft, no connection", { online: false, live: false, drafted: 2 }, `Players don't see your draft. ${DRAG}`],
-    ["a receipt, once the connection drops", { online: false, said: "reveal" }, `No connection. Edits go out once you're back online. ${DRAG}`],
+    ["a receipt, once the connection drops", { online: false, said: CLEARED }, `No connection. Edits go out once you're back online. ${DRAG}`],
   ];
   for (const [name, over, words] of cases) test(name, () => assert.equal(fogLine({ ...LIVE, ...over }), words));
 });
@@ -87,6 +98,16 @@ const dark = (state: RoomState): RoomState => ({ ...state, meta: { ...state.meta
 const sentTo = (state: RoomState, viewer: Viewer) => projectState(state, viewer, { sceneId: state.meta.playerSceneId });
 /** The ground a viewer's page shows of a scene, one byte a sub-cell. */
 const shownTo = (state: RoomState, viewer: Viewer, id: string) => revealedMask(state.scenes[id]!.bounds, id, sentTo(state, viewer).fogTiles).revealed;
+/** The room with none of the DM's fog cleared and nothing explored but what is in sight now. */
+const onlySight = (state: RoomState): RoomState => {
+  let bare: RoomState = { ...state, fogTiles: {}, exploredTiles: {}, exploredBy: {} };
+  for (const op of exploreOps(bare, floorsExplored(bare))) {
+    const result = applyOp(bare, op, OTHER, { seq: 999, at: "2026-12-22T00:00:00.000Z" });
+    assert.ok(result.ok);
+    bare = result.state;
+  }
+  return bare;
+};
 
 describe("whether the fog reaches the players", () => {
   test("the scene speaks before the floor, and the floor before the blackout", () => {
@@ -169,6 +190,13 @@ describe("a receipt", () => {
       applyTestHistory(live, hello.resumeFrom - 1);
     };
     connect();
+    /** The explore step, on every floor players see, as the actor runs it. */
+    const explored = () => exploreOps(server.state, floorsExplored(server.state)).map((op) => server.external(op, OTHER));
+    /** What the server sends of these, as one event. */
+    const told = (evs: (Ev | null)[]) => {
+      const some = evs.filter((ev) => ev !== null);
+      if (some.length > 0) live.applyEv(some.reduce((a, b) => ({ ...a, ...b, changes: [...a.changes, ...b.changes] })));
+    };
     /**
      * The server's answer to everything sent, with a co-DM's ops it took
      * `before` and `after` in the same batch, as one event. Party vision
@@ -179,10 +207,8 @@ describe("a receipt", () => {
       outbox.sent = [];
       const evs = before.map((op) => server.external(op, OTHER)).concat((server.batch(ops) as ServerMessage[]).filter((m): m is Ev => m.t === "ev"));
       evs.push(...after.map((op) => server.external(op, OTHER)));
-      const explore = exploreOp(server.state);
-      if (explore) evs.push(server.external(explore, OTHER));
-      const told = evs.filter((ev) => ev !== null);
-      if (told.length > 0) live.applyEv(told.reduce((a, b) => ({ ...a, ...b, changes: [...a.changes, ...b.changes] })));
+      evs.push(...explored());
+      told(evs);
     };
     const scope = new RoomScope();
     const fog = scope.get(fogSlot).store;
@@ -210,7 +236,7 @@ describe("a receipt", () => {
     };
     const ctx = { scope, camera: () => ({ x: 0, y: 0, scale: 40 }), getState: () => store.getState(), scene: state.scenes.s1!, actions: live } as unknown as Parameters<NonNullable<typeof fogTool.activate>>[0];
     const down = () => fogTool.pointer!.down!({ world: { x: 1, y: 1 }, screen: { x: 40, y: 40 } } as never, ctx);
-    return { live, store, outbox, connect, deliver, fog, press, line, ctx, down, server };
+    return { live, store, outbox, connect, deliver, explored, told, fog, press, line, ctx, down, server };
   }
 
   afterEach(() => {
@@ -298,8 +324,8 @@ describe("a receipt", () => {
     // The scene shown can change before the tool hears of it.
     s.press("reveal");
     s.deliver();
-    const { floorView } = s.store.getState();
-    const shown = () => ({ scene: floorView!.scenes.s1, tiles: floorView!.fogTiles });
+    const ground = fogGround(s.store.getState());
+    const shown = () => ground;
     resetFogGesture(s.fog);
     fogReceipt(s.fog, { op: "reveal", sceneId: "s2", ops: pressOps("reveal") }, shown)("taken");
     assert.equal(s.fog.getState().said, null, "a press for a scene no longer shown");
@@ -339,6 +365,21 @@ describe("a receipt", () => {
   const revealAll: Op = { t: "fog.reset", sceneId: "s1", to: "revealed" };
   const wider: Op = { t: "scene.update", sceneId: "s1", patch: { bounds: { w: 8, h: 4 } } };
   const DRAFT = `Edits stay in your draft. ${DRAG}`;
+  const KEPT = "Players keep what's in sight.";
+  const DARKVISION = "Darkvision 10 ft";
+  const DOOR = "3,2,w";
+  /** A wall down the map at x 3, with a closed door in it. */
+  const wall = (h: number): Op => ({ t: "build.edge", sceneId: "s1", edges: Array.from({ length: h }, (_, y) => ({ key: `3,${y},w`, feature: `3,${y},w` === DOOR ? { kind: "door", state: "closed", secret: false, discovered: false } : { kind: "wall" } })) });
+  /** Pat's creature by the door of a dark cave, where it sees 10 ft. */
+  const cave = (over: Partial<RoomState> = {}, vision: Partial<SceneVision> = {}) =>
+    room({
+      scenes: { s1: scene("s1", { fogEnabled: true, bounds: { w: 12, h: 6 }, vision: { on: true, light: "dark", ...vision } }) },
+      members: { dm1: member("dm1", "dm"), dm2: member("dm2", "dm"), p1: member("p1"), p2: member("p2") },
+      tokens: { t1: pc("t1", "p1", "s1", 1, 2, {}, DARKVISION) },
+      ...over,
+    });
+  const PAT: Viewer = { memberId: "p1", role: "player" };
+  const step = (tokenId: string, x: number, y: number): Op => ({ t: "token.move", tokenId, x, y });
   const small = () => room({ scenes: { s1: scene("s1", { fogEnabled: true, bounds: { w: 4, h: 4 } }) } });
 
   test("another DM's edit in the same batch leaves one only where it came first, in either order", () => {
@@ -400,18 +441,19 @@ describe("a receipt", () => {
     const s = setup();
     s.press("hide");
     s.deliver();
-    const { scenes, fogTiles: tiles } = s.store.getState().floorView!;
+    const ground = fogGround(s.store.getState())!;
     const answered = (how: "taken" | "refused" | "unknown") => {
       resetFogGesture(s.fog);
-      fogReceipt(s.fog, { op: "hide", sceneId: "s1", ops: pressOps("hide") }, () => ({ scene: scenes.s1, tiles }))(how);
+      fogReceipt(s.fog, { op: "hide", sceneId: "s1", ops: pressOps("hide") }, () => ground)(how);
       return s.fog.getState().said;
     };
     assert.equal(answered("refused"), null);
     assert.equal(answered("unknown"), null);
     const said = answered("taken");
-    assert.equal(saidOn(said, fogGround(scenes.s1!, tiles)), "hide");
+    assert.equal(saidOn(said, ground), said);
     // Two floors with no fog tiles at all share one empty map.
-    assert.equal(saidOn(said, fogGround({ ...scenes.s1!, id: "u" }, tiles)), null);
+    assert.equal(saidOn(said, { ...ground, scene: { ...ground.scene, id: "u" } }), null);
+    assert.equal(saidOn(said, null), null, "no scene shown");
   });
 
   test("goes when party vision is turned off, since what the party kept in sight stays", () => {
@@ -489,22 +531,180 @@ describe("a receipt", () => {
     }
   });
 
+  /** What can show players more of a map, or less: the room, and the op. `same` marks one that leaves Pat's page as it was. */
+  const looks: { name: string; state: () => RoomState; op: Op; same?: true }[] = [
+    { name: "a move", state: cave, op: step("t1", 8, 4) },
+    { name: "a light", state: cave, op: { t: "build.lights", sceneId: "s1", put: [lamp("l1", "s1", 1, 5, { bright: 5, dim: 5 })] } },
+    { name: "a door", state: () => cave({ tokens: { t1: pc("t1", "p1", "s1", 2, 2, {}, DARKVISION) } }), op: { t: "door.set", sceneId: "s1", door: { edge: DOOR }, state: "open" } },
+    { name: "a height", state: () => cave({ tokens: { t1: pc("t1", "p1", "s1", 7, 2, {}, DARKVISION) } }), op: { t: "build.height", sceneId: "s1", cells: ["8,1", "8,2", "8,3"], height: 20 }, same: true },
+    { name: "the scene's light", state: cave, op: { t: "scene.update", sceneId: "s1", patch: { vision: { on: true, light: "bright" } } } },
+    { name: "Per player", state: cave, op: { t: "scene.update", sceneId: "s1", patch: { vision: { on: true, light: "dark", perPlayer: true } } }, same: true },
+    { name: "who sees for themselves", state: () => cave({}, { perPlayer: true }), op: { t: "vision.holders", sceneId: "s1", on: [] } },
+    { name: "a condition on a sheet", state: () => cave({ characters: { c1: character("c1", { actor: actor({ senses: DARKVISION }) }) }, tokens: { t1: token("t1", { kind: "pc", x: 1, y: 2, actor: { ref: "c1" } }) } }), op: { t: "actor.effect.add", target: { characterId: "c1" }, effect: { id: "fx1", key: "blinded" } }, same: true },
+    { name: "feet per square", state: cave, op: { t: "room.update", settings: { feetPerCell: 2 } } },
+    { name: "a move on the floor above, by an opening", state: () => openTower({}, {}, { tokens: { t1: pc("t1", "p1", UPPER, 15, 15, {}, DARKVISION) } }), op: step("t1", 6, 5) },
+    { name: "a bright floor above opened to players", state: () => openTower({ upper: "bright" }, { reached: false }, { tokens: { t1: pc("t1", "p1", GROUND, 11, 6, {}, DARKVISION) } }), op: { t: "floor.open", sceneId: UPPER, open: true } },
+    { name: "an opening made", state: () => openTower({}, { opening: false }, { tokens: { t1: pc("t1", "p1", UPPER, 6, 5, {}, DARKVISION) } }), op: putOpeningOp() },
+  ];
+
+  test("words on ground in sight go with whatever changes what players see or have explored, whichever came first", () => {
+    mock.timers.enable({ apis: ["setTimeout"] });
+    for (const { name, state, op, same } of looks) {
+      const ready = () => {
+        const s = setup(state());
+        assert.equal(s.store.getState().sceneId, GROUND);
+        s.told([s.server.external(wall(6), OTHER), ...s.explored()]);
+        s.press("hide");
+        return s;
+      };
+      const s = ready();
+      s.deliver();
+      assert.equal(s.line(), `${KEPT} ${EXPLORED_UNDO_HINT}`, name);
+      const kept = shownTo(s.server.state, PAT, "s1");
+      assert.deepEqual(kept, shownTo(onlySight(s.server.state), PAT, "s1"), name);
+      s.deliver([op]);
+      assert.equal(s.line(), `${DRAFT} ${EXPLORED_UNDO_HINT}`, name);
+      const now = shownTo(s.server.state, PAT, "s1");
+      if (same) assert.deepEqual(now, kept, name);
+      else assert.notDeepEqual(now, kept, `${name} matters`);
+      // In the press's own batch the server may have shown players the ground between the two.
+      const after = ready();
+      after.deliver([], [op]);
+      assert.equal(after.line(), `${DRAFT} ${EXPLORED_UNDO_HINT}`, `${name}, in the same batch`);
+    }
+  });
+
+  test("a draft that adds fog says so of what's in sight, and goes the same way", () => {
+    mock.timers.enable({ apis: ["setTimeout"] });
+    for (const { name, state, op } of looks) {
+      const s = setup(state());
+      s.told([s.server.external(wall(6), OTHER), ...s.explored()]);
+      s.live.dispatch({ t: "fog.draft", sceneId: "s1", add: [{ id: "f1", mode: "hide", shape: { kind: "all" } }] });
+      s.deliver([revealAll]);
+      s.press("publish");
+      s.deliver();
+      assert.equal(s.line(), `Draft applied. ${KEPT} ${EXPLORED_UNDO_HINT}`, name);
+      s.deliver([op]);
+      assert.equal(s.line(), `${DRAFT} ${EXPLORED_UNDO_HINT}`, name);
+    }
+  });
+
+  test("words that rest on the DM's fog alone stand through every one of them", () => {
+    mock.timers.enable({ apis: ["setTimeout"] });
+    for (const { name, state, op } of looks) {
+      for (const press of ["reveal", "publish"] as const) {
+        const s = setup(state());
+        s.told([s.server.external(wall(6), OTHER), ...s.explored()]);
+        s.live.dispatch({ t: "fog.draft", sceneId: "s1", add: [{ ...RECT, mode: "reveal" }] });
+        s.deliver();
+        s.press(press);
+        s.deliver([], [op]);
+        const words = `${press === "reveal" ? "Players see the whole map." : "Players have your changes."} ${EXPLORED_UNDO_HINT}`;
+        assert.equal(s.line(), words, `${name}, in the same batch`);
+        s.deliver([step("t1", 9, 3)]);
+        assert.equal(s.line(), words, name);
+      }
+    }
+    // Without party vision a move shows players nothing.
+    const s = setup(cave({}, { on: false }));
+    s.press("hide");
+    s.deliver();
+    s.deliver([step("t1", 8, 4)]);
+    assert.ok(shownTo(s.server.state, PAT, "s1").every((b) => b === 0));
+    assert.equal(s.line(), "Players see none of this map.");
+    s.deliver([{ t: "scene.update", sceneId: "s1", patch: { vision: { on: true, light: "dark" } } }]);
+    assert.ok(shownTo(s.server.state, PAT, "s1").includes(1));
+    assert.equal(s.line(), `${DRAFT} ${EXPLORED_UNDO_HINT}`, "party vision turned on");
+  });
+
+  test("a creature that steps out and back leaves none, in one event or while the connection was down", () => {
+    mock.timers.enable({ apis: ["setTimeout"] });
+    for (const down of [false, true]) {
+      const s = setup(cave());
+      s.press("hide");
+      s.deliver();
+      assert.equal(s.line(), `${KEPT} ${EXPLORED_UNDO_HINT}`);
+      if (down) s.live.setConnection("reconnecting");
+      const evs = [s.server.external(step("t1", 8, 4), OTHER), ...s.explored(), s.server.external(step("t1", 1, 2), OTHER), ...s.explored()];
+      if (down) s.connect();
+      else s.told(evs);
+      assert.notDeepEqual(shownTo(s.server.state, PAT, "s1"), shownTo(onlySight(s.server.state), PAT, "s1"), "Pat keeps what the creature saw on the way");
+      assert.equal(s.line(), `${DRAFT} ${EXPLORED_UNDO_HINT}`, down ? "back online" : "in one event");
+    }
+  });
+
+  test("a move this DM makes before the answer keeps the receipt from showing, and one made before the press doesn't", () => {
+    mock.timers.enable({ apis: ["setTimeout"] });
+    const s = setup(cave());
+    s.press("hide");
+    const first = [...s.outbox.sent];
+    s.live.dispatch({ t: "token.move", tokenId: "t1", x: 8, y: 4 });
+    const rest = s.outbox.sent.slice(first.length);
+    s.outbox.sent = first;
+    s.deliver();
+    s.outbox.sent = rest;
+    s.deliver();
+    assert.notDeepEqual(shownTo(s.server.state, PAT, "s1"), shownTo(onlySight(s.server.state), PAT, "s1"));
+    assert.equal(s.line(), `${DRAFT} ${EXPLORED_UNDO_HINT}`);
+    s.live.dispatch({ t: "token.move", tokenId: "t1", x: 1, y: 2 });
+    s.press("hide");
+    s.deliver();
+    assert.equal(s.line(), `${KEPT} ${EXPLORED_UNDO_HINT}`);
+  });
+
+  test("on a Per player scene it goes when one player comes to see what another saw already, which the DM's own page draws the same", () => {
+    mock.timers.enable({ apis: ["setTimeout"] });
+    const s = setup(cave({ tokens: { t1: pc("t1", "p1", "s1", 1, 2), t2: pc("t2", "p2", "s1", 1, 2), t3: pc("t3", "p2", "s1", 8, 2) } }, { light: "bright", perPlayer: true }));
+    s.told([s.server.external(wall(6), OTHER), ...s.explored()]);
+    s.press("hide");
+    s.deliver();
+    assert.equal(s.line(), `${KEPT} ${EXPLORED_UNDO_HINT}`);
+    const drawn = sightOf(s.store.getState().view!);
+    const kept = shownTo(s.server.state, PAT, "s1");
+    s.deliver([{ t: "door.set", sceneId: "s1", door: { edge: DOOR }, state: "open" }]);
+    assert.equal(sightOf(s.store.getState().view!), drawn, "every player's sight joined is as it was");
+    assert.notDeepEqual(shownTo(s.server.state, PAT, "s1"), kept);
+    assert.equal(s.line(), `${DRAFT} ${EXPLORED_UNDO_HINT}`);
+  });
+
+  test("the line reads what sight is drawn from only while a receipt stands", () => {
+    mock.timers.enable({ apis: ["setTimeout"] });
+    const s = setup(cave());
+    const reads = () => {
+      const { view } = s.store.getState();
+      const { lights } = view!;
+      let n = 0;
+      Object.defineProperty(view, "lights", { configurable: true, enumerable: true, get: () => (n++, lights) });
+      s.line();
+      Object.defineProperty(view, "lights", { configurable: true, enumerable: true, writable: true, value: lights });
+      return n;
+    };
+    assert.equal(reads(), 0);
+    s.press("hide");
+    s.deliver();
+    assert.ok(reads() > 0);
+    mock.timers.tick(SAID_MS);
+    assert.equal(reads(), 0);
+  });
+
   test("whatever two DMs do, no words claim more than every player's page shows, and a press alone is always answered", () => {
     mock.timers.enable({ apis: ["setTimeout"] });
     const r = rng(972);
     const some = <T>(of: readonly T[]): T => of[Math.floor(r() * of.length)]!;
     const said: Record<string, number> = {};
-    for (let trial = 0; trial < 250; trial++) {
-      const vision = r() < 0.4 ? { vision: { on: true, light: "bright" as const, ...(r() < 0.5 ? { perPlayer: true as const } : {}) } } : {};
+    for (let trial = 0; trial < 400; trial++) {
+      const vision = r() < 0.6 ? { vision: { on: true, light: some(["bright", "dark"] as const), ...(r() < 0.5 ? { perPlayer: true as const } : {}) } } : {};
       const s = setup(
         room({
           scenes: { s1: scene("s1", { fogEnabled: true, bounds: { w: 6, h: 6 }, ...vision }), s2: scene("s2", { order: 1, fogEnabled: true }) },
           members: { dm1: member("dm1", "dm"), dm2: member("dm2", "dm"), p1: member("p1"), p2: member("p2") },
-          tokens: { t1: token("t1", { ownerIds: ["p1"], x: 1, y: 1 }), t2: token("t2", { ownerIds: ["p2"], x: 4, y: 4 }) },
+          tokens: { t1: pc("t1", "p1", "s1", 1, 1, {}, DARKVISION), t2: pc("t2", "p2", "s1", 4, 4, {}, DARKVISION) },
         }),
       );
+      s.told([s.server.external(wall(6), OTHER)]);
       const at = () => ({ kind: "rect" as const, x: Math.floor(r() * 5), y: Math.floor(r() * 5), w: 1 + Math.floor(r() * 3), h: 1 + Math.floor(r() * 3) });
       const edits = (n: number): FogOp[] => Array.from({ length: n }, (_, k) => ({ id: `e${trial}-${k}-${Math.floor(r() * 1e6)}`, mode: some(["reveal", "hide"] as const), shape: at() }));
+      const step = (): Op => ({ t: "token.move", tokenId: some(["t1", "t2"]), x: Math.floor(r() * 6), y: Math.floor(r() * 6) });
       const theirs = (): Op[] =>
         Array.from({ length: some([0, 0, 1, 2]) }, () =>
           some<() => Op>([
@@ -512,7 +712,11 @@ describe("a receipt", () => {
             () => revealAll,
             () => ({ t: "fog.live", sceneId: "s1", ops: edits(1) }),
             () => ({ t: "scene.update", sceneId: "s1", patch: { bounds: { w: some([5, 6, 8]), h: 6 } } }),
-            () => ({ t: "scene.update", sceneId: "s1", patch: { vision: { on: r() < 0.5, light: "bright" } } }),
+            () => ({ t: "scene.update", sceneId: "s1", patch: { vision: { on: r() < 0.7, light: some(["bright", "dark"] as const) } } }),
+            step,
+            step,
+            () => ({ t: "door.set", sceneId: "s1", door: { edge: DOOR }, state: some(["open", "closed"] as const) }),
+            () => ({ t: "build.lights", sceneId: "s1", put: [lamp("l1", "s1", Math.floor(r() * 6), Math.floor(r() * 6), { bright: some([5, 10]), dim: 5 })] }),
             () => ({ t: "scene.update", sceneId: "s1", patch: { name: `Crypt ${trial}` } }),
           ])(),
         );
@@ -523,6 +727,12 @@ describe("a receipt", () => {
       s.press(op);
       const before = theirs();
       const after = theirs();
+      // This DM moves a creature on before the answer is in, which the server takes in a batch of its own.
+      const hurried = r() < 0.15;
+      const sent = [...s.outbox.sent];
+      if (hurried) s.live.dispatch(step() as Parameters<typeof s.live.dispatch>[0]);
+      const rest = s.outbox.sent.slice(sent.length);
+      s.outbox.sent = sent;
       s.deliver(before, after);
 
       /** The words checked against the pages of both players, from what the server sends them. */
@@ -530,14 +740,10 @@ describe("a receipt", () => {
         const words = s.line().replace(` ${EXPLORED_UNDO_HINT}`, "");
         const state = s.server.state;
         const { w, h } = state.scenes.s1!.bounds;
-        // The fog with none of the DM's and nothing explored but what is in sight now.
-        const bare: RoomState = { ...state, fogTiles: {}, exploredTiles: {}, exploredBy: {} };
-        const explore = exploreOp(bare);
-        const seen = explore ? applyOp(bare, explore, OTHER, { seq: 999, at: "2026-12-22T00:00:00.000Z" }) : null;
-        assert.ok(seen === null || seen.ok);
+        const bare = onlySight(state);
         for (const p of playersOf(state)) {
           const shown = shownTo(state, p, "s1");
-          const inSight = shownTo(seen?.ok ? seen.state : bare, p, "s1");
+          const inSight = shownTo(bare, p, "s1");
           const where = `${trial} ${op} ${when}, ${p.memberId}: ${words}`;
           const here = sentTo(state, p).scenes.s1 !== undefined;
           if (s.store.getState().connection !== "open") {
@@ -551,7 +757,7 @@ describe("a receipt", () => {
           if (words === "Players see the whole map.") assert.ok(shown.every((b) => b === 1), where);
           else if (words === "Players see none of this map.") assert.ok(shown.every((b) => b === 0), where);
           else if (words === "Players keep what's in sight.") assert.deepEqual(shown, inSight, where);
-          else if (words === "Players have your changes.") {
+          else if (words === "Players have your changes." || words === "Draft applied. Players keep what's in sight.") {
             for (let y = 0; y < h; y++) {
               for (let x = 0; x < w; x++) {
                 const last = draft.findLast(({ shape }) => shape.kind === "rect" && x >= shape.x && x < shape.x + shape.w && y >= shape.y && y < shape.y + shape.h);
@@ -567,7 +773,10 @@ describe("a receipt", () => {
         return kind;
       };
       const words = check("at the answer");
-      if (before.length + after.length === 0) assert.notEqual(words, "no receipt", `${trial} ${op}`);
+      if (before.length + after.length === 0 && !hurried) assert.notEqual(words, "no receipt", `${trial} ${op}`);
+      s.outbox.sent = rest;
+      s.deliver();
+      check("after a move made meanwhile");
       s.deliver(theirs());
       check("after another DM's edit");
 
@@ -585,6 +794,6 @@ describe("a receipt", () => {
       s.deliver();
       check("back online");
     }
-    for (const words of ["Players see the whole map.", "Players see none of this map.", "Players keep what's in sight.", "Players have your changes.", "no receipt", "Live: Players see each edit now", "Live: Players see black for now", "Live: Players aren't on this map", "Live: No connection"]) assert.ok((said[words] ?? 0) > 15, `${words} came up ${said[words] ?? 0} times`);
+    for (const words of ["Players see the whole map.", "Players see none of this map.", "Players keep what's in sight.", "Players have your changes.", "Draft applied. Players keep what's in sight.", "no receipt", "Live: Players see each edit now", "Live: Players see black for now", "Live: Players aren't on this map", "Live: No connection"]) assert.ok((said[words] ?? 0) > 15, `${words} came up ${said[words] ?? 0} times`);
   });
 });
