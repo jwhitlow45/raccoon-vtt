@@ -836,8 +836,11 @@ function FightAlerts() {
   const stacked = (bar?.lane === "stacked" || turnOverBar) && bar && colTop !== null ? columnRoom({ lane: "stacked", columnTop: colTop, bar: bar.box }) : null;
   const boxRef = useRef<HTMLDivElement | null>(null);
   const cardsRef = useRef<HTMLDivElement>(null);
-  // A card answered or dismissed brings the next one's same button up under the finger. The turn's card stands last and moves none. The column hangs from the top bars, but over the screen the cards scroll, and there the last one's leaving can bring the others down.
-  const guard = usePressGuard([...alerts.filter((a) => a.kind !== "turn").map((a) => `${a.kind}:${a.id}`), ...(rolls?.drawnIds ?? [])], !overlay);
+  // A card answered or dismissed brings the next one's same button up under the finger. The column hangs from the top bars, but over the screen the cards scroll, and there the last one's leaving can bring the others down.
+  const guard = usePressGuard(
+    columnRows({ ...combat, prompts, saves, rolls, timeUp: timeUp.text ? timeUp.key : null, notices, turn: combat.turn !== null && !turnHidden }),
+    !overlay,
+  );
   /*
    * Where the summary row stands (barDock.ts raisedRow). Its place is under
    * the top bars and any lasting notice. Where that would put it over the
@@ -1300,6 +1303,7 @@ function FightAlerts() {
             : null),
         }}
       >
+        {/* In the order columnRows names. */}
         {prompts.map((p) => (
           <ConcentrationCard key={p.logId} prompt={p} onDone={() => dismissPrompt(p.logId)} onResult={notify} />
         ))}
@@ -1484,6 +1488,37 @@ export function overlayEscape(close: () => void): (e: KeyboardEvent) => void {
     e.stopPropagation();
     close();
   };
+}
+
+/**
+ * What stands in the alerts column from the top down, for its guard against a
+ * double tap (components/rowsInPlace.ts). The alerts themselves are listed for
+ * the summary's words, in another order and without the rolls. The turn's card
+ * goes by its place alone, since the next turn's comes up there and moves no
+ * other.
+ */
+export function columnRows(a: {
+  prompts: readonly { logId: string }[];
+  saves: readonly { effect: { due: { id: string } } }[];
+  regenerations: readonly { id: string }[];
+  deathSaves: readonly { id: string }[];
+  recharges: readonly { id: string }[];
+  rolls: { drawnRows?: readonly string[] } | null;
+  timeUp: string | null;
+  notices: readonly { id: string }[];
+  turn: boolean;
+}): string[] {
+  return [
+    ...a.prompts.map((p) => `concentration:${p.logId}`),
+    ...a.saves.map((p) => `save:${p.effect.due.id}`),
+    ...a.regenerations.map((c) => `regeneration:${c.id}`),
+    ...a.deathSaves.map((c) => `deathSave:${c.id}`),
+    ...a.recharges.map((c) => `recharge:${c.id}`),
+    ...(a.rolls?.drawnRows ?? []),
+    ...(a.timeUp !== null ? [a.timeUp] : []),
+    ...a.notices.map((n) => `notice:${n.id}`),
+    ...(a.turn ? ["turn"] : []),
+  ];
 }
 
 /**

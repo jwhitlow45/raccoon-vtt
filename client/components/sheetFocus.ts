@@ -122,6 +122,8 @@ export type AlertsSummaryEntry = {
   requests: number;
   /** Stable IDs of cards and chips currently drawn in the alerts column. */
   drawnIds?: readonly string[];
+  /** Those from the top down as drawn, with any button that stands among them, for the column's guard against a double tap. As `drawnIds` when absent. */
+  drawnRows?: readonly string[];
   /** How many of those its words leave out, such as two asks for saves under "Dart plate went off", which the summary counts in its "+N". None when absent. */
   unnamed?: number;
   /**
@@ -168,11 +170,16 @@ export function drawnIdsKey(ids: readonly string[] | undefined): string {
   return JSON.stringify([...(ids ?? [])].sort());
 }
 
+/** Keeps the order, since the column's guard reads from it which cards a card that leaves brings up. */
+export function drawnRowsKey(rows: readonly string[] | undefined): string {
+  return JSON.stringify(rows ?? []);
+}
+
 /**
  * Publishes the rolls' part of the alerts summary while mounted, or
  * nothing for null. `open` may be a new function on every render: the
  * reader always calls the latest one. A change of the words, of `waiting`
- * or of the count or drawn card IDs publishes again.
+ * or of the count, the drawn card IDs or their order publishes again.
  */
 export function useAlertsSummary(entry: AlertsSummaryEntry | null): void {
   const registry = useScoped(sheetFocusSlot);
@@ -184,10 +191,11 @@ export function useAlertsSummary(entry: AlertsSummaryEntry | null): void {
   const requests = entry?.requests ?? 0;
   const unnamed = entry?.unnamed ?? 0;
   const drawnKey = drawnIdsKey(entry?.drawnIds);
+  const rowsKey = drawnRowsKey(entry?.drawnRows ?? entry?.drawnIds);
   useLayoutEffect(() => {
     if (text === null || name === null) return;
-    return publishAlertsSummary(registry, { text, name, waiting, requests, unnamed, drawnIds: JSON.parse(drawnKey) as string[], open: (options) => open.current?.(options) });
-  }, [registry, text, name, waiting, requests, unnamed, drawnKey]);
+    return publishAlertsSummary(registry, { text, name, waiting, requests, unnamed, drawnIds: JSON.parse(drawnKey) as string[], drawnRows: JSON.parse(rowsKey) as string[], open: (options) => open.current?.(options) });
+  }, [registry, text, name, waiting, requests, unnamed, drawnKey, rowsKey]);
 }
 
 /**

@@ -38,6 +38,10 @@ import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
  * - DT9: on a player's phone, Later on the card at the screen's foot counts
  *   just after another request left the column, and two taps on it put off one
  *   request, though the next one's card comes up in the same place.
+ * - DT9b: two taps on Close of the DM's upper roll card close one, and one tap
+ *   on it counts just after the lower one went, whichever has the lower id.
+ * - DT9c: two taps on Close all answered leave the card alone that comes up
+ *   there.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus 40, as fe-positions does,
  * since the runs never overlap. The other environment variables are the
@@ -171,6 +175,21 @@ async function atComputer(steps: (desk: Page) => Promise<void>): Promise<void> {
     await openPage(desk, `${server.origin}/r/${run.roomId}`);
     await desk.getByRole("status", { name: "Connected" }).first().waitFor();
     await steps(desk);
+  } finally {
+    await context.close();
+  }
+}
+
+/** The DM's own room on a second phone, at 100% and tall enough for two cards. */
+async function onTallPhone(steps: (phone: Page) => Promise<void>): Promise<void> {
+  const context = await browser.newContext({ ...PHONE, viewport: { width: 390, height: 844 }, storageState: await dmContext.storageState() });
+  try {
+    await context.addInitScript(() => localStorage.setItem("rvtt.uiScale", "1"));
+    const phone = await context.newPage();
+    deskWatch.attach(phone);
+    await openPage(phone, `${server.origin}/r/${run.roomId}`);
+    await phone.getByRole("status", { name: "Connected" }).first().waitFor();
+    await steps(phone);
   } finally {
     await context.close();
   }
@@ -529,6 +548,60 @@ describe("double tap: a second tap in the same place presses nothing else", { ti
     await card.getByText(/Constitution saving throw/).first().waitFor({ timeout: 3_000 });
     await shots.take(ana, "double-tap-foot-card");
     await ops.send({ t: "roll.close", rollIds: again });
+  });
+
+  /** Asks Thorn's player for two saves, the second with a lower id than the first where `falling`. The newest stands on top. */
+  async function askTwo(phone: Page, falling = false): Promise<{ older: string; newer: string; close: Locator }> {
+    const ids = [uuidv7(), uuidv7(Date.now() + 1000)];
+    const [older, newer] = (falling ? ids.reverse() : ids) as [string, string];
+    for (const [id, ability] of [[older, "str"], [newer, "wis"]] as const) {
+      await ops.send({ t: "roll.ask", request: { id, test: { kind: "save", choices: [{ ability }] }, dcShown: true, resultShown: true, targets: [{ characterId: run.thorn }] } });
+      await phone.waitForTimeout(100);
+    }
+    const close = phone.getByRole("button", { name: /^Close the .* save request$/ });
+    await close.nth(1).waitFor();
+    assert.match((await close.first().getAttribute("aria-label")) ?? "", /WIS|Wisdom/i, "the newest stands on top");
+    await phone.waitForTimeout(SETTLED_MS);
+    return { older, newer, close };
+  }
+  const asked = () => Object.keys((state() as unknown as { rolls?: Record<string, unknown> }).rolls ?? {});
+
+  test("dt-9b. of the DM's two roll cards, two taps on the upper Close close one, and one tap counts just after the lower went, whichever id is lower", async () => {
+    await onTallPhone(async (phone) => {
+      for (const falling of [false, true]) {
+        const order = `ids that ${falling ? "fall" : "rise"}`;
+        const two = await askTwo(phone, falling);
+        await tapTwice(two.close.first(), phone);
+        assert.deepEqual(asked(), [two.older], `${order}: the upper one alone is closed`);
+        await ops.send({ t: "roll.close", rollIds: [two.older] });
+        await two.close.first().waitFor({ state: "detached" });
+
+        const again = await askTwo(phone, falling);
+        const upper = (await again.close.first().boundingBox())!;
+        await again.close.nth(1).tap();
+        await waitFor("the lower card gone", async () => ((await again.close.count()) === 1 ? true : null));
+        assert.ok(Math.abs((await again.close.first().boundingBox())!.y - upper.y) < 1, "the upper card stood still");
+        await phone.touchscreen.tap(upper.x + upper.width / 2, upper.y + upper.height / 2);
+        await waitFor(`${order}: both closed`, () => (asked().length === 0 ? true : null), 3_000);
+        await again.close.first().waitFor({ state: "detached" });
+      }
+    });
+  });
+
+  test("dt-9c. two taps on Close all answered press nothing on the card that comes up", async () => {
+    await onTallPhone(async (phone) => {
+      const two = await askTwo(phone);
+      await ops.send({ t: "roll.answer", rollId: two.older, target: { characterId: run.thorn }, result: "pass", tag: uuidv7() });
+      const all = phone.getByRole("button", { name: /^Close all answered/ });
+      await all.waitFor();
+      const toggle = phone.getByRole("group", { name: /^Roll request: / }).locator("button[aria-expanded]");
+      const open = await toggle.first().getAttribute("aria-expanded");
+      await shots.take(phone, "double-tap-close-all");
+      await tapTwice(all, phone);
+      assert.deepEqual(asked(), [two.newer], "the answered one is closed");
+      assert.equal(await toggle.first().getAttribute("aria-expanded"), open, "and the other did not fold or unfold");
+      await ops.send({ t: "roll.close", rollIds: [two.newer] });
+    });
   });
 
   test("dt-10. nothing was logged to the console", () => {

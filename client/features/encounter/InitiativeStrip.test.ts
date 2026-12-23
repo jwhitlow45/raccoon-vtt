@@ -7,7 +7,10 @@ import { ON_BOARD, ON_BOARD_STYLE, theme } from "../../lib/theme.ts";
 
 const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
-const { trackerTargetLook, TURN_FACE_PX, unfoldAsk, YourTurn } = await import("./InitiativeStrip.tsx");
+const { columnRows, trackerTargetLook, TURN_FACE_PX, unfoldAsk, YourTurn } = await import("./InitiativeStrip.tsx");
+const { drawnRowsKey } = await import("../../components/sheetFocus.ts");
+const { rowsMoved } = await import("../../lib/pressAgain.ts");
+const { deskDrawnIds } = await import("../rolls/DmDesk.tsx");
 const { EDGE } = await import("../../canvas/barDock.ts");
 const { TURN_PILL_PX } = await import("./parts.tsx");
 
@@ -81,4 +84,44 @@ test("an unfolded first card too tall for the room above the tool's options asks
   for (const held of ["folded", "asked", "forFootCard", "forPane"] as const) assert.equal(unfoldAsk({ ...base, [held]: true }), null, `${held} already hides or shows the cards`);
   assert.equal(unfoldAsk({ ...base, first: 0, toOptions: 4 }), null, "a column with no drawn card asks nothing, however short its room");
   assert.equal(asks.length, 2, "only the asks that go ahead read where");
+});
+
+/*
+ * The column's guard against a double tap reads from its rows which cards
+ * moved, so they stand in the order drawn. A request's id sorts anywhere.
+ */
+test("of three roll cards in any order, closing one moves those under it, and closing the last moves none", () => {
+  const drawn = (ids: string[]) => {
+    const rolls = { drawnRows: JSON.parse(drawnRowsKey(deskDrawnIds({ traps: [], asks: [], cards: ids.map((id) => ({ id })), button: false }))) as string[] };
+    return columnRows({ prompts: [], saves: [], regenerations: [], deathSaves: [], recharges: [], rolls, timeUp: null, notices: [], turn: false });
+  };
+  for (const order of ["abc", "acb", "bac", "bca", "cab", "cba"]) {
+    const ids = [...order];
+    for (const [i, closed] of ids.entries()) {
+      const left = ids.filter((id) => id !== closed);
+      assert.equal(rowsMoved(drawn(ids), drawn(left), true), i < 2, `${order} without ${closed}`);
+    }
+  }
+});
+
+test("whatever stands under a card that leaves the column has moved, the turn's card included", () => {
+  const all = {
+    prompts: [{ logId: "p" }],
+    saves: [{ effect: { due: { id: "s" } } }],
+    regenerations: [{ id: "g" }],
+    deathSaves: [{ id: "d" }],
+    recharges: [{ id: "c" }],
+    rolls: { drawnRows: ["rolls:closeAll", "roll:r"] },
+    timeUp: "timeUp:t",
+    notices: [{ id: "n" }],
+    turn: true,
+  };
+  const none = { prompts: [], saves: [], regenerations: [], deathSaves: [], recharges: [], rolls: null, timeUp: null, notices: [] };
+  for (const [part, gone] of Object.entries(none)) {
+    assert.equal(rowsMoved(columnRows(all), columnRows({ ...all, [part]: gone }), true), true, part);
+    assert.equal(rowsMoved(columnRows({ ...all, [part]: gone }), columnRows(all), true), true, `${part} came`);
+  }
+  assert.equal(rowsMoved(columnRows(all), columnRows({ ...all, turn: false }), true), false, "the turn's card is the last");
+  // The rolls stand over the notices, whose Dismiss comes up under a finger on Close.
+  assert.equal(rowsMoved(columnRows({ ...none, notices: all.notices, rolls: all.rolls, turn: false }), columnRows({ ...none, notices: all.notices, turn: false }), true), true);
 });

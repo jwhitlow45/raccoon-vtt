@@ -246,6 +246,7 @@ export function DmDesk() {
   const shownAsks = asked.slice(0, Math.max(0, stack.shown - sprung.length - fallen.length));
   const shownCards = cards.slice(0, Math.max(0, stack.shown - sprung.length - fallen.length - asked.length));
   const drawnIds = deskDrawnIds({ traps: shownTraps, falls: shownFalls, asks: shownAsks, cards: shownCards, button: stack.button !== null });
+  const closesAll = stack.button !== "sheet" && cards.length > 1 && done.length > 0;
   useAlertsSummary(
     items > 0
       ? {
@@ -254,6 +255,7 @@ export function DmDesk() {
           waiting: asks > 0 || forSaves !== null || wentOff !== null || fell !== null,
           requests: items,
           drawnIds,
+          drawnRows: closesAll ? ["rolls:closeAll", ...drawnIds] : drawnIds,
           unnamed: deskUnnamed({ traps: sprung.length, falls: fallen.length, asks: asked.length, cards: cards.length }),
           open,
         }
@@ -300,7 +302,7 @@ export function DmDesk() {
             pointerEvents: "auto",
           }}
         >
-          {cards.length > 1 && done.length > 0 ? (
+          {closesAll ? (
             <Button size="sm" onClick={() => close(done, "all")} style={{ boxShadow: theme.shadow.float }}>
               Close all answered ({done.length})
             </Button>

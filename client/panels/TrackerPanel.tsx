@@ -593,8 +593,12 @@ function EntryList(props: { close(): void }) {
     return 0;
   };
 
-  // Remove brings another creature's row under the finger. Sorted, since Move up and Move down pressed several times in a row by keys follow their creature.
-  const guard = usePressGuard(entries.map((e) => e.id).sort());
+  // Remove brings another creature's row under the finger. A new order of the same creatures starts nothing, since Move up and Move down pressed several times in a row by keys follow their creature.
+  const creatures = entries
+    .map((e) => e.id)
+    .sort()
+    .join(" ");
+  const guard = usePressGuard(useMemo(() => entries.map((e) => e.id), [creatures]));
 
   if (entries.length === 0) {
     return <Empty>{dm ? "Nobody is in the fight yet. Add tokens below." : "Nobody you can see is in the fight yet."}</Empty>;
