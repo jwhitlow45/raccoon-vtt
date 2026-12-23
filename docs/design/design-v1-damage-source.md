@@ -69,7 +69,12 @@ An HP line written by `actor.hp`, `actor.outcome` or `actor.damageMany` from cha
 
 - **U1.** The DM's Undo on an HP line writes "The DM took back 9 damage to Morgan, 24/24 now." as today, with no source.
 - **U2.** History Undo and Redo write their correction lines as today. The HP line they took back keeps its words.
-- **U3.** Lines without `source` read exactly as before: every line from before change format 72, and HP lines a rule writes, whose cause has its own line: a Death Saving Throw's natural 20, Regeneration, rests. A Hit Point Die's heal is not among them. Its die's line reaches only the DM and the character's players, so its HP line says who spent it, as a heal they typed does, and no other player can tell the two apart.
+- **U3.** Lines without `source` read exactly as before: every line from before change format 72, and an HP line a rule writes when everyone who reads it also reads the line that says its cause. Any other HP line a rule writes says who applied it, as a change they typed does, so a reader without the cause's line cannot tell the two apart:
+  - A Hit Point Die's heal: the die's line reaches only the DM and the character's players.
+  - Regeneration: no line says the trait healed.
+  - A Death Saving Throw's natural 20 that was rolled in secret, or for a character by its token, whose roll reaches only those who see the token while the HP line reaches every player. An open one whose roll names the creature just as the HP line does stays without a source.
+  - HP set with the rest of a token's or a character's details: no line says why.
+  A rest writes no HP line. Its own line says what it healed, to the same readers.
 
 ## A7. Toasts and spoken lines
 
@@ -249,7 +254,10 @@ No new control, key or gesture, so no shortcut sheet change and nothing in D-261
 | Source visible at write, hidden later | re-sent without the name, back when shown | project.source, fanout.keys, e2e |
 | Source hidden at write, revealed later | stays "The DM applied …" | project.source, e2e |
 | Loaded page: a named character's last token hidden, a named token through blackout, ownership lost, deleted or moved, reconnect, "view as a player" | dropped when drawn, never a kept own name | logText.source, historyWindow |
-| Rule-made heal, rest, take-back | no source, old words | hpSource, logText.source |
+| Open natural 20 whose roll names the creature as its HP line does, rest, take-back | no source, old words | hpSource, logText.source |
+| Natural 20 rolled in secret, or for a character by its token | who applied it, as a heal they typed | hpSource, slots.privacy twin 8 |
+| Regeneration | who applied it, as a heal they typed | hpSource, slots.privacy twin 7 |
+| HP set with the rest of a token's or a character's details | who set it, as a Set they typed | hpSource |
 | Hit Point Die, typed or rolled | who spent it, as a heal they typed | hpSource, slots.privacy twin 3 |
 | Op stored at 71 replayed | whole stored lines equal | hpSource.replay |
 | A player's own op: cites a roll with a creature hidden from another player, against by hand, near the quota line | same answer, equal copies and exact parts | sizeGuard.exact, priv.twin |

@@ -4,14 +4,14 @@ import { healRevivesDead, keptRollsMarked, usesStamped } from "../migrate.ts";
 import type { DiceRoll, LogEvent } from "../model.ts";
 import { ANSWERED_MEANWHILE, SETTLED_MEANWHILE } from "../permissions.ts";
 import { playersToken } from "../players.ts";
-import { initiativeHidden, perPlayerScene, seenMark } from "../project.ts";
+import { initiativeHidden, perPlayerScene, seenMark, stableStringify } from "../project.ts";
 import type { ActorTarget, OpOf } from "../protocol.ts";
-import { applyDeathSaves, applyHeal } from "../rules/hp.ts";
+import { applyDeathSaves, applyHeal, type ActorEvent } from "../rules/hp.ts";
 import { resultOf } from "../rules/rolls.ts";
 import { hpRevertOf } from "./hpUndo.ts";
 import { answerOf, creatureOf, creatureRef, sameCreature, writeTarget } from "./rolls.ts";
 import { gone, invalid, type Tx } from "./tx.ts";
-import { checkPrompt, markOf, NO_SLOTS_HERE, rechargeLabel, spendDie, stamped, withSettled, withUses } from "./uses.ts";
+import { checkPrompt, markOf, NO_SLOTS_HERE, rechargeLabel, saysWho, spendDie, stamped, withSettled, withUses } from "./uses.ts";
 import { keys, sightOf } from "../keys.ts";
 import { ownEntry } from "../records.ts";
 
@@ -171,7 +171,12 @@ function rolledAnswer(tx: Tx, op: Sys, asked: Asked<"roll.dice">): void {
  * success and less a failure, a natural 1 two failures, and a natural 20
  * regains 1 HP (SRD 5.2.1). A creature no longer dying gets the line and no
  * change. A DM's roll for a monster is secret, and every other roll open,
- * as a roll's Secret starts (docs/design/design-v1-dice.md 17).
+ * as a roll's Secret starts (docs/design/design-v1-dice.md 17). A natural
+ * 20's HP line says who applied it (saysWho) unless the roll is open and
+ * names the creature just as that line does, its marks of who saw it
+ * included, so whoever reads the one reads the other. A character rolled
+ * for by its token is not such a case: its HP line reaches every player,
+ * the roll only those who see the token.
  */
 function deathRoll(tx: Tx, op: Sys, asked: Asked<"actor.deathRoll">): void {
   const result = op.results[0];
@@ -194,7 +199,9 @@ function deathRoll(tx: Tx, op: Sys, asked: Asked<"actor.deathRoll">): void {
     tx.putActor(resolved, settled(healed.actor));
     const left = { ...healed.actor.hp };
     const revert = hpRevertOf(actor, healed.actor, tx.state.encounter?.entries ?? []);
-    tx.addActorEvents(resolved, healed.events.map((e) => (e.type === "hp" ? { ...e, left, revert } : e)));
+    const events = healed.events.map((e): ActorEvent => (e.type === "hp" ? { ...e, left, revert } : e));
+    const rolledFor = rollCreature(tx, asked.target);
+    tx.addActorEvents(resolved, to === "all" && stableStringify(rolledFor) === stableStringify(tx.about(resolved)) ? events : saysWho(tx, events));
     return;
   }
   const counted = applyDeathSaves(actor, Math.min(3, actor.deathSaves.ok + (success ? 1 : 0)), Math.min(3, actor.deathSaves.fail + (success ? 0 : natural === 1 ? 2 : 1)));

@@ -6,7 +6,7 @@ import { promptRefusal } from "../permissions.ts";
 import { stableStringify } from "../project.ts";
 import type { OpOf } from "../protocol.ts";
 import { DAMAGE_TYPES, type DamageType } from "../rules/damage.ts";
-import { applyHeal } from "../rules/hp.ts";
+import { applyHeal, type ActorEvent } from "../rules/hp.ts";
 import { REST_NEEDS_HP } from "../rules/rest.ts";
 import { diceOf, dieKey, slotsOf, spentWithin } from "../rules/spellSlots.ts";
 import { hpRevertOf } from "./hpUndo.ts";
@@ -149,6 +149,18 @@ export function appliedBy(tx: Tx): HpSource | undefined {
   return { by: tx.actor.memberId, ...(tx.actor.role === "dm" ? { dm: true as const } : {}) };
 }
 
+/**
+ * Rule events whose HP lines say who applied them (appliedBy), as a change
+ * typed by hand does. Every HP line a rule writes goes through here unless
+ * each of its readers also reads the line that says its cause: an HP line
+ * with no source tells whoever lacks that line that a rule wrote it
+ * (docs/design/design-v1-damage-source.md U3).
+ */
+export function saysWho(tx: Tx, events: ActorEvent[]): ActorEvent[] {
+  const source = appliedBy(tx);
+  return source ? events.map((e) => (e.type === "hp" ? { ...e, source } : e)) : events;
+}
+
 /** The character with its use stamp moved by one (docs/design/design-v1-slots.md 5). */
 export function stamped<C extends Pick<Character, "useRev">>(character: C): C {
   return { ...character, useRev: (character.useRev ?? 0) + 1 };
@@ -231,9 +243,8 @@ function hitDieUse(tx: Tx, resolved: ResolvedActor, use: Extract<UseOp["use"], {
  * Spends one die of `die`'s size and heals by `heal`, at least 1 (docs/design/design-v1-slots.md 6):
  * a typed roll's or the server's. Refused, before anything changes, with
  * no die of that size left, below 1 HP or not alive, and at full HP. Its
- * HP line says who spent the die, as a heal they typed does: the die's own
- * line reaches only the DM and the character's players, and a heal with no
- * source would tell everyone else a die was spent.
+ * HP line says who spent the die (saysWho), since the die's own line
+ * reaches only the DM and the character's players.
  */
 export function dieRefusal(character: Character, actor: Actor, die: HitDieSize): string | null {
   if (!character.classes) return NO_CLASSES;
@@ -261,8 +272,7 @@ export function spendDie(tx: Tx, resolved: ResolvedActor, character: Character, 
   tx.putActor(resolved, healed.actor);
   const left = { ...healed.actor.hp };
   const revert = hpRevertOf(actor, healed.actor, tx.state.encounter?.entries ?? []);
-  const source = appliedBy(tx);
-  tx.addActorEvents(resolved, healed.events.map((e) => (e.type === "hp" ? { ...e, left, revert, ...(source ? { source } : {}) } : e)));
+  tx.addActorEvents(resolved, saysWho(tx, healed.events.map((e) => (e.type === "hp" ? { ...e, left, revert } : e))));
 }
 
 /** The creature's name as a refusal gives it: its character's, for a token that plays one. */
@@ -305,7 +315,8 @@ export function actorPrompt(tx: Tx, op: OpOf<"actor.prompt">): void {
  * Regeneration's Apply (2.3, 4.3): its heal by applyHeal's rules, which
  * brings back a dying creature, and a dead one where the room lets healing
  * do so, settling the prompt with what it healed. Its HP line's take back
- * names the record, so it reopens the prompt (3.4).
+ * names the record, so it reopens the prompt (3.4). No other line says the
+ * trait healed it, so the HP line says who applied it (saysWho).
  */
 function regenerate(tx: Tx, resolved: ResolvedActor, use: Extract<UseOp["use"], { kind: "regenerate" }>): void {
   checkPrompt(tx, resolved, use.record, "regeneration");
@@ -315,7 +326,7 @@ function regenerate(tx: Tx, resolved: ResolvedActor, use: Extract<UseOp["use"], 
   if (healed.actor === actor) return;
   const left = { ...healed.actor.hp };
   const revert = { ...hpRevertOf(actor, healed.actor, tx.state.encounter?.entries ?? []), record: use.record };
-  tx.addActorEvents(resolved, healed.events.map((e) => (e.type === "hp" ? { ...e, left, revert } : e)));
+  tx.addActorEvents(resolved, saysWho(tx, healed.events.map((e) => (e.type === "hp" ? { ...e, left, revert } : e))));
 }
 
 /** "Fire Breath recharge", cut to a roll's label, whole characters kept (protocol.ts diceRollInput). */

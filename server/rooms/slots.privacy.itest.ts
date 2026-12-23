@@ -16,10 +16,11 @@ import { startEngine, type Engine, type Socket, type TestClient } from "./testin
  * role the test gave them or by where the seat first met them, times as
  * "time", and the room's op count left out (every `seq` and the number of a
  * log line's id), since a hidden op moves it too. Kim plays Bree, and Lee
- * plays her too.
+ * plays her too. The heals a rule makes on the DM's monsters, whose cause no
+ * player reads, are held to the same twins (docs/design/design-v1-damage-source.md U3).
  */
 
-const draws = { faces: [] as number[] };
+const draws = { faces: [] as number[], give: 7 };
 
 const inline = { hp: { cur: 12, max: 12, temp: 0 }, life: "alive", ac: 14, speeds: { walk: 30 }, initBonus: 2, passivePerception: 12, senses: "", effects: [], deathSaves: { ok: 0, fail: 0 }, notes: "", dmNotes: "" };
 
@@ -156,6 +157,38 @@ function same(a: Twin, b: Twin, who: readonly (keyof Twin["seats"])[], when: str
   }
 }
 
+/**
+ * What a seat was sent, whichever op sent it: every change and every other
+ * frame, sorted, without line numbers or the history frame each op brings.
+ */
+function sent(x: Twin, s: Seat): string[] {
+  return normal(x, s)
+    .flatMap((frame): unknown[] => {
+      const m = frame as { t: string; changes?: { key: string; value?: { data?: unknown } }[] };
+      if (m.t === "history") return [];
+      if (m.t !== "ev") return [m];
+      return (m.changes ?? []).map((c) => (c.key.startsWith("log:") ? { line: c.value?.data ?? null } : c));
+    })
+    .map((v) => stableStringify(v))
+    .sort();
+}
+
+/** The log lines of a kind a seat was sent. */
+function linesSent(s: Seat, type: string): LogEntry[] {
+  return s.frames
+    .map((f) => JSON.parse(f) as ServerMessage)
+    .flatMap((m) => (m.t === "ev" ? m.changes : []))
+    .flatMap((c) => ("value" in c && c.key.startsWith("log:") && (c.value as LogEntry | null)?.data?.type === type ? [c.value as LogEntry] : []));
+}
+
+/** The DM's creature in every player's sight, played by no one. */
+async function creature(x: Twin, kind: "monster" | "pc", actor: Record<string, unknown>): Promise<string> {
+  const sceneId = x.seats.pat.frames.map((f) => JSON.parse(f) as { state?: ProjectedState }).find((m) => m.state)!.state!.meta.playerSceneId!;
+  x.ids.creature = uuidv7();
+  await ok(x.dm, { t: "token.create", token: { id: x.ids.creature, sceneId, kind, name: "Troll", size: "medium", x: 6, y: 2, actor: { inline: { ...inline, ...actor } } } } as Op);
+  return x.ids.creature;
+}
+
 /** No field of the three, and no slot or die line, in what a seat was sent. */
 function holdsNone(s: Seat, when: string): void {
   for (const frame of s.frames) {
@@ -180,7 +213,7 @@ describe("spell slots and Hit Point Dice: the privacy twins (docs/design/design-
         actor: {
           draw: (sides) => {
             draws.faces.push(sides);
-            return Math.min(sides, 7);
+            return Math.min(sides, draws.give);
           },
         },
       },
@@ -294,5 +327,51 @@ describe("spell slots and Hit Point Dice: the privacy twins (docs/design/design-
     const roll = messages.flatMap((m) => (m.t === "ev" ? m.changes : [])).find((c) => "value" in c && (c.value as LogEntry | null)?.data?.type === "dice");
     assert.ok(roll, "Lee holds the dice line");
     close(a);
+  });
+
+  test("7. the DM's Regeneration heal of 9 reads for every player and the display as a heal of 9 the DM types", async () => {
+    const a = await twin(t, "Twin 7", true);
+    const b = await twin(t, "Twin 7", true);
+    for (const x of [a, b]) {
+      const troll = await creature(x, "monster", { hp: { cur: 2, max: 40, temp: 0 } });
+      await ok(x.dm, { t: "encounter.start", entries: [{ id: (x.ids.entry = uuidv7()), tokenId: troll, value: 12 }] } as Op);
+      const next = await x.dm.apply({ t: "encounter.next" });
+      const token = next.changes.find((c) => c.key === `token:${troll}`) as { value: { actor: { inline: { turnRecord?: { id: number } } } } } | undefined;
+      const record = token?.value.actor.inline.turnRecord?.id;
+      assert.ok(record !== undefined, "the troll's turn has its record");
+      await sync(x);
+      if (x === a) await ok(x.dm, { t: "actor.use", target: { tokenId: troll }, use: { kind: "regenerate", key: "traits:regeneration", amount: 9, record } } as Op);
+      else await ok(x.dm, { t: "actor.hp", target: { tokenId: troll }, change: { kind: "heal", amount: 9 } } as Op);
+      await sync(x);
+    }
+    assert.equal(linesSent(a.seats.pat, "hp").length, 1, "Pat reads the heal");
+    same(a, b, ["pat", "kim", "lou", "tv"], "after the heal");
+    close(a, b);
+  });
+
+  test("8. a natural 20 the DM rolls in secret reads for every player and the display as a secret roll and a heal of 1 the DM types", async () => {
+    const a = await twin(t, "Twin 8", true);
+    const b = await twin(t, "Twin 8", true);
+    for (const x of [a, b]) {
+      const target = { tokenId: await creature(x, "pc", { hp: { cur: 0, max: 40, temp: 0 }, life: "dying" }) };
+      await sync(x);
+      draws.give = 20;
+      try {
+        if (x === a) await ok(x.dm, { t: "actor.deathRoll", tag: uuidv7(), target } as Op);
+        else {
+          await ok(x.dm, { t: "dice.roll", tag: uuidv7(), to: "dm", rolls: [{ formula: "1d20", label: "Death save", creature: target }] } as Op);
+          await ok(x.dm, { t: "actor.hp", target, change: { kind: "heal", amount: 1 } } as Op);
+        }
+      } finally {
+        draws.give = 7;
+      }
+      await sync(x);
+    }
+    assert.equal(linesSent(a.seats.pat, "hp").length, 1, "Pat reads the heal");
+    assert.doesNotMatch(a.seats.pat.frames.join("\n"), /Death save/, "and nothing of the roll's label");
+    // One op writes the roll and the heal here and two do there, so updates and line numbers differ. What the lines and the token say may not.
+    for (const w of ["pat", "kim", "lou"] as const) assert.deepEqual(sent(a, a.seats[w]), sent(b, b.seats[w]), `${w} was sent the same`);
+    same(a, b, ["tv"], "after the heal");
+    close(a, b);
   });
 });

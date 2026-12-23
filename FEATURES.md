@@ -1412,7 +1412,8 @@ A scene can have weather over its map: rain, snow, fog, falling leaves, ash or s
   - A Critical Hit reads "from a Critical Hit roll for Skeleton 2", "from Morgan's Critical Hit roll" or "The DM applied 18 damage to Morgan from a Critical Hit".
   - A player's line names a creature only if it was in their sight when the change was made and still is, by the name its token shows them unless the character is theirs, and never counts. A creature they cannot name leaves the line to read as if it were not in the roll: with none left, it names who rolled it or who applied it. The name goes from a line the moment the creature leaves their sight, and comes back with it. The DM's line names every creature, hidden ones too.
   - A Hit Point Die's heal says who spent it, "Bree healed Thorn for 9 HP, 14/40 now.", as a heal they type does. That a die was spent stays with the DM and the character's players.
-  - HP lines written before change format 72, take-backs, and HP changes the rules make, such as a Death Saving Throw's natural 20, Regeneration or a rest, read as before. The TV shows no Log.
+  - Regeneration's heal, and HP set with the rest of a token's or a character's details, say who applied them. So does a Death Saving Throw's natural 20 that was rolled in secret, or for a character by its token.
+  - Any other natural 20, HP lines written before change format 72, take-backs and rests read as before. The TV shows no Log.
 - An HP change whose take-back record is very large, such as one that removed many effects at once, can't be taken back.
 - An optional turn timer, from 30 seconds to 10 minutes. It never ends a turn.
 - "End the fight" ends it, with a second tap to confirm.

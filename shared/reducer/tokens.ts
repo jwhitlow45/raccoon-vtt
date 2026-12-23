@@ -30,7 +30,7 @@ import {
   syncOwners,
 } from "./companions.ts";
 import { removeEntries } from "./encounter.ts";
-import { linkOf, relinked } from "./uses.ts";
+import { linkOf, relinked, saysWho } from "./uses.ts";
 import { resourcesAfter } from "../rules/classResources.ts";
 import { spentWithin } from "../rules/spellSlots.ts";
 import { applyPcStatsPatch, EMPTY_PC_STATS, pcNumbersFromBlock, pcStatsFits, pcStatsTooBig, WILD_SHAPE_ALONE, withPcActorNumbers, withUnshaped } from "../rules/pcStats.ts";
@@ -159,7 +159,7 @@ export function applyActorPatch(tx: Tx, resolved: ResolvedActor, patch: ActorPat
     const settings = tx.state.meta.settings;
     const r = applyHpSet(actor, patch.hp, resolved.kind, settings, healRevivesDead(settings, tx.env.opVersion), hpRules(tx.env.opVersion));
     actor = r.actor;
-    events.push(...r.events);
+    events.push(...saysWho(tx, r.events));
   }
   if (patch.ac !== undefined) actor.ac = patch.ac;
   if (patch.speeds !== undefined) actor.speeds = patch.speeds;

@@ -4,7 +4,7 @@ import { resolveDiceOp } from "../dice/resolve.ts";
 import { HP_SOURCE_OP_VERSION } from "../migrate.ts";
 import { LIMITS, serializedBytes, sourceBytes, sourceRefs, utf8Bytes } from "../limits.ts";
 import type { LogEntry, RoomState, Viewer } from "../model.ts";
-import type { Op } from "../protocol.ts";
+import type { ActorTarget, Op } from "../protocol.ts";
 import { hpUndoRestore } from "./hpUndo.ts";
 import { hpLinesOf, named, P3, SourceTable, sourceOf, sourceTable } from "../sourceTestutil.ts";
 import { actor, customMonster, DM, P1, P2, member, token } from "../testutil.ts";
@@ -297,17 +297,65 @@ describe("lines no one applied carry no source (A6 U1, U3, D-261222-186)", () =>
     assert.equal(old[0]!.data?.type === "hp" && "source" in old[0]!.data, false);
   });
 
-  test("a rest's heal and a death save's natural 20 write no source", () => {
+  /** The one HP line a natural 20 for `target` wrote, Morgan and the first goblin both dying. */
+  const natural20 = (target: ActorTarget, who: Viewer, opVersion?: number, change: (state: RoomState) => void = () => {}): LogEntry => {
     const state = sourceTable();
-    state.characters["morgan-c"]!.actor.hp = { cur: 0, max: 24, temp: 0 };
-    state.characters["morgan-c"]!.actor.life = "dying";
-    const t = new SourceTable(state);
-    const resolved = resolveDiceOp({ t: "actor.deathRoll", tag: "d1", target: MORGAN } as never, t.state, { draw: () => 20, batch: "AbCdEfGhIjKlMnOp" });
+    const dying = { hp: { cur: 0, max: 24, temp: 0 }, life: "dying" } as const;
+    Object.assign(state.characters["morgan-c"]!.actor, dying);
+    state.tokens.g1 = token("g1", { name: "Goblin", x: 2, y: 8, actor: { inline: actor(dying) } });
+    change(state);
+    const t = new SourceTable(state, opVersion);
+    const resolved = resolveDiceOp({ t: "actor.deathRoll", tag: "d1", target } as never, t.state, { draw: () => 20, batch: "AbCdEfGhIjKlMnOp" });
     assert.ok(resolved.ok);
-    const twenty = t.apply(resolved.op as Op, P1);
-    for (const line of twenty.log) assert.equal(sourceOf(line), undefined);
-    const rest = t.apply({ t: "actor.rest", target: MORGAN, kind: "long" });
-    for (const line of rest.log) assert.equal(sourceOf(line), undefined);
+    const lines = hpLinesOf(t.apply(resolved.op as Op, who).log);
+    assert.equal(lines.length, 1);
+    return lines[0]!;
+  };
+
+  test("an open natural 20 whose roll names the creature as its HP line does writes no source: whoever reads the heal reads the roll", () => {
+    assert.equal(sourceOf(natural20(MORGAN, P1)), undefined);
+    assert.equal(sourceOf(natural20(MORGAN, DM)), undefined);
+    const own = (state: RoomState) => void (state.tokens.g1 = { ...state.tokens.g1!, ownerIds: ["p1"] });
+    assert.equal(sourceOf(natural20({ tokenId: "g1" }, P1, undefined, own)), undefined);
+  });
+
+  test("a natural 20 rolled in secret, or for a character by its token, says who applied it", () => {
+    assert.deepEqual(sourceOf(natural20({ tokenId: "g1" }, DM)), { by: "dm1", dm: true });
+    assert.deepEqual(sourceOf(natural20({ tokenId: "morgan" }, P1)), { by: "p1" });
+    const line = natural20({ tokenId: "g1" }, DM, HP_SOURCE_OP_VERSION - 1);
+    assert.equal(line.data?.type === "hp" && "source" in line.data, false, "an op stored before change format 72 writes none");
+  });
+
+  test("a rest writes no HP line: its own line says what it healed", () => {
+    const state = sourceTable();
+    state.characters["morgan-c"]!.actor.hp = { cur: 3, max: 24, temp: 0 };
+    for (const op of [{ t: "actor.rest", target: MORGAN, kind: "short", heal: 5 }, { t: "actor.rest", target: MORGAN, kind: "long" }] as Op[]) {
+      const { log } = new SourceTable(state).apply(op);
+      assert.deepEqual([hpLinesOf(log).length, log[0]?.data?.type], [0, "rest"]);
+    }
+  });
+
+  test("Regeneration's heal says who applied it, and an op stored before change format 72 none", () => {
+    const line = (opVersion?: number) => {
+      const state = sourceTable();
+      state.tokens.g1 = token("g1", { name: "Troll", x: 2, y: 8, actor: { inline: actor({ hp: { cur: 5, max: 24, temp: 0 } }) } });
+      const t = new SourceTable(state, opVersion);
+      t.apply({ t: "encounter.start", entries: [{ id: "e1", tokenId: "g1", value: 12 }] } as Op);
+      t.apply({ t: "encounter.next" } as Op);
+      const holder = t.state.tokens.g1!.actor as { inline: { turnRecord?: { id: number } } };
+      return hpLinesOf(t.apply({ t: "actor.use", target: { tokenId: "g1" }, use: { kind: "regenerate", key: "traits:regeneration", amount: 9, record: holder.inline.turnRecord!.id } } as Op).log)[0]!;
+    };
+    assert.deepEqual(sourceOf(line()), { by: "dm1", dm: true });
+    const old = line(HP_SOURCE_OP_VERSION - 1);
+    assert.equal(old.data?.type === "hp" && "source" in old.data, false);
+  });
+
+  test("HP edited with the rest of a token or a character says who set it, and an op stored before change format 72 none", () => {
+    for (const op of [{ t: "token.update", tokenId: "g1", patch: { actor: { hp: { cur: 3 } } } }, { t: "character.update", characterId: "morgan-c", patch: { actor: { hp: { cur: 3 } } } }] as Op[]) {
+      assert.deepEqual(sourceOf(hpLinesOf(new SourceTable().apply(op).log)[0]), { by: "dm1", dm: true }, op.t);
+      const old = hpLinesOf(new SourceTable(sourceTable(), HP_SOURCE_OP_VERSION - 1).apply(op).log)[0]!;
+      assert.equal(old.data?.type === "hp" && "source" in old.data, false, op.t);
+    }
   });
 });
 
