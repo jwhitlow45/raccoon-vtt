@@ -19,7 +19,7 @@ import { useAnyPending } from "../encounter/hooks.ts";
 import { ReactionSection, reactionFor } from "../encounter/ReactionSection.tsx";
 import { ImageField, type ImageRef } from "../images/ImageField.tsx";
 import { useModule } from "../modules/Gate.tsx";
-import { PartyHelp } from "../party/PartyHelp.tsx";
+import { PartyHelp, useMarkWarnings } from "../party/PartyHelp.tsx";
 import { BlockHeaderHost } from "../dice/BlockHeader.tsx";
 import { useBlockRoller } from "../monsters/AbilityGrid.tsx";
 import { PcStatBlock } from "../pcstats/PcStatBlock.tsx";
@@ -325,6 +325,10 @@ function CharacterOwners(props: { character: Character; members: RoomState["memb
   const names = [...players.filter((m) => owners.includes(m.id)).map((m) => m.name), ...dms.map((m) => `${m.name} (DM)`)];
   const played = !offersParty(props.members, character);
   const inParty = character.party === true;
+  // The first player's box puts the character in the party as the switch does, so what that shows players stands by the boxes too.
+  const markWarnings = useMarkWarnings(character);
+  const warnings = players.length > 0 ? markWarnings : [];
+  const warningsId = useId();
   const setOwner = (m: Member, on: boolean) => {
     if (!on && m.kind === "dm") setTakenOff([...takenOff, m.id]);
     props.update({ ownerIds: on ? [...owners, m.id] : owners.filter((id) => id !== m.id) });
@@ -340,7 +344,15 @@ function CharacterOwners(props: { character: Character; members: RoomState["memb
       summary={[names.length > 0 ? names.join(", ") : "No player yet", !played && inParty ? "In the party" : null].filter(Boolean).join(" · ")}
     >
       {players.length === 0 ? <Help>No players have joined yet.</Help> : null}
-      <div {...guard}>
+      {warnings.length > 0 ? (
+        <div id={warningsId} style={{ overflowWrap: "anywhere" }}>
+          {warnings.map((line) => (
+            // The space keeps the sentences apart where a screen reader runs the lines together.
+            <Note key={line}>{`${line} `}</Note>
+          ))}
+        </div>
+      ) : null}
+      <div {...guard} role="group" aria-label="Played by" aria-describedby={warnings.length > 0 ? warningsId : undefined}>
         {listed.map((m) => (
           <Checkbox
             key={m.id}

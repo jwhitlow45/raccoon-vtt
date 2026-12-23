@@ -65,6 +65,23 @@ describe("In the party on a character's page", () => {
     assert.doesNotMatch(owned(["gone"]), /while/, "an owner who left the room keeps nothing in the party");
   });
 
+  test("the player boxes warn as the switch does, until the character is in the party", () => {
+    const NAMES = "Players then know Dock guard as Thorn.";
+    const boxes = (over: (s: State) => void = () => {}) => {
+      const html = group(
+        tower((s) => {
+          s.tokens.t1 = stands("t1", "g", { name: "Dock guard" });
+          s.tokens.t2 = stands("t2", "a");
+          over(s);
+        }),
+      );
+      return described(html, /<div[^>]*role="group"[^>]*aria-label="Played by"[^>]*>/).trim();
+    };
+    assert.equal(boxes(), `${NAMES} Players haven't reached Attic. Thorn stands there, so this opens it to them.`);
+    for (const over of [{ party: true }, { ownerIds: ["dm1"] }, { ownerIds: ["ana"] }]) assert.equal(boxes((s) => Object.assign(s.characters.thorn!, over)), "", JSON.stringify(over));
+    assert.equal(boxes((s) => delete s.members.ana), "", "with no player to tick");
+  });
+
   test("the group's words say the mark only while no player plays it", () => {
     const summary = (over: object) => {
       const view = tower((s) => Object.assign(s.characters.thorn!, over));
