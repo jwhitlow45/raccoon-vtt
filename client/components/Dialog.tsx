@@ -6,6 +6,7 @@ import { useBackClose } from "../lib/backClose.ts";
 import { bodyHoldsField, useFieldInView, useKeyboardView } from "../lib/keyboardInset.ts";
 import { ASKS } from "../lib/doubleTap.ts";
 import { useModalDialog } from "../lib/modalDialog.ts";
+import { PRESS_AGAIN_MS } from "../lib/pressAgain.ts";
 import { DraftScope, useDraftRegistry, useSheetSwipe } from "../lib/sheetSwipe.ts";
 import { statusBand, theme } from "../lib/theme.ts";
 import { RowHintScope } from "./Field.tsx";
@@ -25,6 +26,15 @@ export type DialogProps = {
   /** The dialog's accessible name and its header's title. */
   title: string;
   onClose(): void;
+  /**
+   * It asks before something is lost, and the title is the question. It has
+   * no cross, since Cancel in its foot is the one way out, and Escape, a tap
+   * beside the card and a swipe down mean the same. The title wraps, so a
+   * name in it is read whole, and the body is read out with it. The foot is
+   * an ActionRow. To take something away, use RemoveDialog
+   * (kinds/RemoveDialog.tsx), which is all of it.
+   */
+  question?: boolean;
   children: ReactNode;
   /** The buttons at the foot: Cancel (secondary) then the main action (primary), at the right. */
   footer?: ReactNode;
@@ -98,6 +108,9 @@ export type DialogProps = {
 
 /** The scrolling body's padding, which `PINNED_FOOT` reaches into, and a row pinned to the body's top too. */
 export const BODY_PAD = theme.space(4);
+
+/** A question's foot: 12 px above and below, and its ends in line with the body's. */
+const QUESTION_FOOT = `${theme.space(3)}px ${BODY_PAD}px`;
 
 /** The footer status's share of its line's spare room under `statusGrow`, so far over a button's 1 that a button beside it grows by less than a pixel. */
 const STATUS_GROW = 999;
@@ -194,8 +207,8 @@ export function dialogCard(layoutPx: number, props: Pick<DialogProps, "phone" | 
  * Its structure is a contract that e2e/size.e2e.ts checks for every
  * dialog: the card is the dialog's first `section`, one direct child of
  * that section scrolls (up and down only), the header is SheetHeader with
- * a close button whose name starts with "Close", and the footer's buttons
- * sit in a `footer` element.
+ * a close button whose name starts with "Close", but for a `question`, and
+ * the footer's buttons sit in a `footer` element.
  *
  * The card is sized by shares of the dialog, which covers the screen,
  * never by viewport units: the dialog takes the interface size with CSS
@@ -224,6 +237,11 @@ export function Dialog(props: DialogProps) {
   const { card: cardStyle, bottom } = dialogCard(layoutPx, props);
   const dialog = useRef<HTMLDialogElement>(null);
   const detailId = useId();
+  const bodyId = useId();
+  const openedAt = useRef(0);
+  useLayoutEffect(() => {
+    openedAt.current = performance.now();
+  }, []);
   useBackClose(props.backClose === true, onClose, "dialog");
   useModalDialog(dialog, { onClose, ...(props.opener ? { returnFocus: props.opener } : null), ...(props.zoom === false ? { zoom: false } : null), ...(props.keepOpen ? { keepOpen: props.keepOpen } : null) });
   useStepFocus(dialog, props.title);
@@ -262,10 +280,13 @@ export function Dialog(props: DialogProps) {
         aria-modal="true"
         data-shows={props.title}
         aria-label={props.title}
-        aria-describedby={header && props.headerDetail ? detailId : undefined}
+        aria-describedby={props.question ? bodyId : header && props.headerDetail ? detailId : undefined}
         tabIndex={-1}
         onClick={(e) => {
-          if (props.dismissOnBackdrop !== false && e.target === e.currentTarget) onClose();
+          if (props.dismissOnBackdrop === false || e.target !== e.currentTarget) return;
+          // The second half of a double tap on what opened it would take the question away unread.
+          if (props.question && e.timeStamp - openedAt.current < PRESS_AGAIN_MS) return;
+          onClose();
         }}
         style={{
           position: "fixed",
@@ -303,8 +324,8 @@ export function Dialog(props: DialogProps) {
             ...(tight ? { alignSelf: "stretch", height: "auto", maxHeight: "none" } : null),
           }}
         >
-          {header && !tight ? <SheetHeader title={props.title} back={props.back} actions={props.headerActions} detail={props.headerDetail} detailId={detailId} onClose={closePressed} divider grab={bottom} controls={swipe.controls} /> : null}
-          <div ref={body} style={{ flex: 1, minHeight: 0, overflowY: "auto", overscrollBehavior: "contain", padding: BODY_PAD, ...props.bodyStyle, ...(headlessSheet ? { position: "relative" } : null) }}>
+          {header && !tight ? <SheetHeader title={props.title} back={props.back} actions={props.headerActions} detail={props.headerDetail} detailId={detailId} onClose={props.question ? undefined : closePressed} wrapTitle={props.question} divider grab={bottom} controls={swipe.controls} /> : null}
+          <div ref={body} id={props.question ? bodyId : undefined} style={{ flex: 1, minHeight: 0, overflowY: "auto", overscrollBehavior: "contain", padding: BODY_PAD, ...props.bodyStyle, ...(headlessSheet ? { position: "relative" } : null) }}>
             {/* With no header to hold it, the X-card's grabber sits at the top of its body, all it has to swipe by, in the 20 px its content keeps above its first line. */}
             {headlessSheet ? <SheetGrabber /> : null}
             <DraftScope value={drafts}>
@@ -320,7 +341,7 @@ export function Dialog(props: DialogProps) {
                 alignItems: "center",
                 justifyContent: "flex-end",
                 gap: theme.space(2),
-                padding: theme.space(3),
+                padding: props.question ? QUESTION_FOOT : theme.space(3),
                 borderTop: `${theme.line.border}px solid ${theme.color.border}`,
               }}
             >

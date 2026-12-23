@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
-import { Act, ActionRow, Acts, Add, ChooseCards, ChooseLong, ChooseOne, FillIn, Foot, Go, GoLink, GoRow, Leave, Line, Main, Open, OpenLine, Part, Parts, PickAny, Pill, Remove, RemoveStep, Step, SwitchView, TickBox, Together, TurnOn, TurnOnInBar, TurnOnMark, Type, TypeAlone, TypeLong } from "../components/kinds/index.ts";
+import { Act, ActionRow, Acts, Add, ChooseCards, ChooseLong, ChooseOne, FillIn, Foot, Go, GoLink, GoRow, Leave, Line, Main, Open, OpenLine, Part, Parts, PickAny, Pill, Remove, RemoveDialog, RemoveStep, Step, SwitchView, TickBox, Together, TurnOn, TurnOnInBar, TurnOnMark, Type, TypeAlone, TypeLong } from "../components/kinds/index.ts";
 import { asQuestion } from "../components/kinds/asking.ts";
 import { menuLine, type MenuDeed } from "../components/kinds/menuLine.tsx";
 import { Press, Sign } from "../components/kinds/Press.tsx";
@@ -345,6 +345,27 @@ function LiveStepAsk() {
     <RemoveStep lost="The scene, its fog and its 3 notes are gone for good." onLeave={() => setAsks(false)} onRemove={() => setAsks(false)}>
       Delete the scene
     </RemoveStep>
+  );
+}
+
+function LiveDialogAsk() {
+  const [asks, setAsks] = useState(false);
+  const [left, setLeft] = useState("");
+  const close = (by: string) => {
+    setAsks(false);
+    setLeft(by);
+  };
+  return (
+    <div data-left={left} style={{ display: "flex", maxWidth: "100%" }}>
+      <Remove asks="step" onRemove={() => setAsks(true)}>
+        Forget room
+      </Remove>
+      {asks ? (
+        <RemoveDialog title="Forget The Drowned Abbey?" lost="It leaves this device's list. The room stays as it is, and its link brings you back." onLeave={() => close("cancel")} onRemove={() => close("deed")}>
+          Forget room
+        </RemoveDialog>
+      ) : null}
+    </div>
   );
 }
 
@@ -896,6 +917,7 @@ const ROWS: readonly (readonly [string, ReactNode])[] = [
     </RemoveStep>,
   ],
   ["Asks in a step", <LiveStepAsk />],
+  ["Asks over the page", <LiveDialogAsk />],
 ];
 
 function Rows(props: { stand: "over" | "in"; width: number }) {

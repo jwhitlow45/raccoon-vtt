@@ -40,6 +40,8 @@ const TITLE_STYLE = {
   whiteSpace: "nowrap",
 } as const;
 
+const WRAPPED_TITLE = { overflow: "visible", whiteSpace: "normal", overflowWrap: "break-word", paddingBlock: theme.space(3) } as const;
+
 /**
  * The one header of sheets, dialogs and panel subpages
  * (docs/design/design-v1-visual.md 2.3): a 56 px row with an optional back
@@ -81,6 +83,8 @@ export function SheetHeader(props: {
   onClose?(pressedAt: number): void;
   /** The close button's name. "Close" and the title by default, so every close a test or a screen reader meets starts with "Close". */
   closeLabel?: string;
+  /** The title takes as many lines as it needs, for a question that names what goes. It is never cut short. */
+  wrapTitle?: boolean;
   backRef?: Ref<HTMLButtonElement>;
   closeRef?: Ref<HTMLButtonElement>;
   /**
@@ -167,6 +171,7 @@ export function SheetHeader(props: {
         fontSize: props.compact ? theme.font.input : theme.font.heading,
         fontWeight: theme.weight.bold,
         lineHeight: stacked ? `${STACKED_TITLE_LINE}px` : theme.leading.tight,
+        ...(props.wrapTitle ? { ...WRAPPED_TITLE, paddingInlineEnd: props.onClose ? 0 : theme.space(2) } : null),
       }}
     >
       {props.title}

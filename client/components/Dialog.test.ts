@@ -121,6 +121,36 @@ describe("the tall sheet", () => {
   });
 });
 
+/*
+ * A question before a loss has one way out, Cancel in its foot, so it draws
+ * no cross, and it reads out its body with its title.
+ */
+describe("a dialog that asks before a loss", () => {
+  test("has no cross and is described by its body, and any other dialog keeps its cross and its foot", async () => {
+    const { Dialog } = await import("./Dialog.tsx");
+    const { drawn } = await import("./testing/drawn.ts");
+    const previous = { document: globalThis.document, HTMLElement: globalThis.HTMLElement };
+    Object.assign(globalThis, { document: { body: { nodeType: 1 }, activeElement: null }, HTMLElement: class {} });
+    const draw = (question: boolean) => {
+      const portal = drawn(Dialog, { title: "Forget The Drowned Abbey?", question, onClose() {}, footer: createElement("button", null, "Cancel"), children: "It leaves this device." }) as unknown as { children: ReturnType<typeof createElement> };
+      return renderToStaticMarkup(portal.children);
+    };
+    try {
+      const asks = draw(true);
+      assert.doesNotMatch(asks, /aria-label="Close/);
+      const body = /aria-describedby="([^"]+)"/.exec(asks)?.[1];
+      assert.match(asks, new RegExp(`<div id="${body}"[^>]*>It leaves this device\\.</div>`));
+      assert.match(asks, /<footer style="[^"]*padding:12px 16px/);
+      const other = draw(false);
+      assert.match(other, /aria-label="Close Forget The Drowned Abbey\?"/);
+      assert.doesNotMatch(other, /aria-describedby/);
+      assert.match(other, /<footer style="[^"]*padding:12px;/);
+    } finally {
+      Object.assign(globalThis, previous);
+    }
+  });
+});
+
 function escaped(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }

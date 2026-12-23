@@ -17,8 +17,8 @@ import { useAsking } from "./useAsking.ts";
  *   turns the button's own words into a question, in red, and the second
  *   removes, on the same spot and at the same size.
  * - `step`, for what loses words, can't come back or hurts others. The words
- *   end in dots, and `onRemove` opens a RemoveStep, or a dialog around one,
- *   which says what is lost.
+ *   end in dots, and `onRemove` opens a RemoveStep or a RemoveDialog, which
+ *   say what is lost.
  * - `undo`, where the app offers Undo the moment it is done.
  *
  * `alone` is a sign with no box, for a list, a row or a header, with
@@ -86,22 +86,17 @@ export function Remove(props: Omit<OwnProps, "onClick" | "ref"> & Busy & { child
 /**
  * The step a Remove asks in: what is lost, then the way out beside the deed.
  * It has a Cancel and no cross, and the deed is as wide as its words. Draw it
- * where the Remove that opened it stands, or as the body of a dialog whose
- * title is the question.
+ * where the Remove that opened it stands. Over the page it is a RemoveDialog.
  *
  * It takes the focus as it opens, so a screen reader starts at what is lost,
- * and gives it back to what opened it. Escape is the way out. The deed takes
- * no tap for the first half second, in case it opened under a finger that
- * taps twice.
+ * and gives it back to what opened it. Escape is the way out.
  */
-export function RemoveStep(props: Busy & { children: string; lost: ReactNode; sign?: RemoveSign; leave?: string; onLeave(): void; onRemove(): void }) {
-  const { children, lost, sign = "bin", leave = "Cancel", onLeave, onRemove, busy, busyWords } = props;
+export function RemoveStep(props: Asks & { lost: ReactNode }) {
+  const { lost, onLeave, busy } = props;
   const lostId = useId();
   const step = useRef<HTMLDivElement>(null);
-  const openedAt = useRef(0);
   useReturnOnClose(step);
   useLayoutEffect(() => {
-    openedAt.current = performance.now();
     // A microtask later: React's development double mount reads the opener twice, and would find this step to be its own.
     queueMicrotask(() => step.current?.focus({ preventScroll: true }));
   }, []);
@@ -123,24 +118,39 @@ export function RemoveStep(props: Busy & { children: string; lost: ReactNode; si
       <div id={lostId} style={{ fontSize: theme.font.body14, lineHeight: theme.leading.body, overflowWrap: "break-word" }}>
         {lost}
       </div>
-      <ActionRow
-        leave={
-          <Leave onClick={onLeave} disabled={busy}>
-            {leave}
-          </Leave>
-        }
-        deed={
-          <Press
-            kind="remove"
-            face={{ before: <Sign name={SIGNS[sign]} />, words: children }}
-            busy={busy}
-            busyWords={busyWords}
-            onClick={(e) => {
-              if (e.timeStamp - openedAt.current >= PRESS_AGAIN_MS) onRemove();
-            }}
-          />
-        }
-      />
+      <AskRow {...props} />
     </div>
+  );
+}
+
+/** What asks before a loss: the deed in its own words ("Forget room"), and the way out. */
+export type Asks = Busy & { children: string; sign?: RemoveSign; leave?: string; onLeave(): void; onRemove(): void };
+
+/** Cancel, then the deed, in red and as wide as its words. The deed takes no tap for the first half second, in case the question opened under a finger that taps twice. */
+export function AskRow(props: Asks) {
+  const { children, sign = "bin", leave = "Cancel", onLeave, onRemove, busy, busyWords } = props;
+  const openedAt = useRef(0);
+  useLayoutEffect(() => {
+    openedAt.current = performance.now();
+  }, []);
+  return (
+    <ActionRow
+      leave={
+        <Leave onClick={onLeave} disabled={busy}>
+          {leave}
+        </Leave>
+      }
+      deed={
+        <Press
+          kind="remove"
+          face={{ before: <Sign name={SIGNS[sign]} />, words: children }}
+          busy={busy}
+          busyWords={busyWords}
+          onClick={(e) => {
+            if (e.timeStamp - openedAt.current >= PRESS_AGAIN_MS) onRemove();
+          }}
+        />
+      }
+    />
   );
 }

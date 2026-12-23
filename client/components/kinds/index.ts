@@ -4,7 +4,9 @@
  *
  * - Main does what this area is for. At most one in a card or a sheet.
  * - Act does something now. Three dots: it asks for more first.
- * - Remove takes something away. It asks first or offers Undo.
+ * - Remove takes something away. It asks first or offers Undo. What it asks
+ *   in, where the button's own words are not enough, is a RemoveStep in its
+ *   place or a RemoveDialog over the page.
  * - Leave backs out or closes, and changes nothing.
  * - Add puts in an empty place to fill, and saves nothing yet.
  * - Open and OpenLine show or hide more right here.
@@ -31,6 +33,7 @@ export { Go, GoLink, GoRow } from "./Go.tsx";
 export { Open, OpenLine } from "./Open.tsx";
 export { Part, Parts, Together } from "./Parts.tsx";
 export { Remove, RemoveStep } from "./Remove.tsx";
+export { RemoveDialog } from "./RemoveDialog.tsx";
 export type { RemoveSign } from "./signs.ts";
 export { Step } from "./Step.tsx";
 export { TurnOn, TurnOnInBar, TurnOnMark } from "./TurnOn.tsx";

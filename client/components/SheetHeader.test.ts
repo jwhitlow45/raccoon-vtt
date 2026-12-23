@@ -128,6 +128,16 @@ describe("a compact header", () => {
   });
 });
 
+/* The title of a question names what goes, so it is read whole where any other title ends in an ellipsis. */
+describe("a header whose title wraps", () => {
+  const title = (wrapTitle: boolean) => /<h2[^>]*style="([^"]*)"/.exec(renderToStaticMarkup(createElement(SheetHeader, { title: "Forget The Drowned Abbey?", wrapTitle })))?.[1] ?? "";
+
+  test("cuts nothing off", () => {
+    assert.match(title(false), /overflow:hidden;text-overflow:ellipsis;white-space:nowrap/);
+    assert.match(title(true), /overflow:visible;text-overflow:ellipsis;white-space:normal/);
+  });
+});
+
 /*
  * A docked window's header sticks to the top of its scrolling frame, so it
  * takes back the frame's 4 px top padding to cover what scrolls under it.

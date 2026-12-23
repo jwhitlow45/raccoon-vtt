@@ -702,6 +702,45 @@ describe("the controls by kind, on the kit page", { timeout: 240_000 }, () => {
     assert.equal(await step.count(), 1, "the end of a double tap does not remove");
   });
 
+  test("7b. a question over the page wraps its title, has no cross and one way out, and takes no double tap for an answer", async () => {
+    const opener = page.locator('[data-rows="in"][data-width="340"] [data-row="Asks over the page"]');
+    const asks = opener.getByRole("button", { name: "Forget room\u2026" });
+    const left = () => opener.locator("[data-left]").getAttribute("data-left");
+    const dialog = page.getByRole("dialog", { name: "Forget The Drowned Abbey?" });
+    const title = dialog.getByRole("heading", { name: "Forget The Drowned Abbey?" });
+    for (const { width, scale } of SCREENS) {
+      const where = `${width} px at ${scale * 100}%`;
+      await open(width, scale);
+      await asks.focus();
+      await page.keyboard.press("Enter");
+      assert.equal(await hasFocus(dialog), true, `${where}: a reader starts at the question`);
+      assert.match((await dialog.evaluate((el) => (globalThis as unknown as { document: { getElementById(id: string): El | null } }).document.getElementById((el as unknown as El).getAttribute("aria-describedby")!)?.textContent)) ?? "", /^It leaves this device's list\./);
+      assert.equal(await dialog.getByRole("button", { name: /^Close/ }).count(), 0, `${where}: no cross`);
+      const cut = await title.evaluate((el) => (el as unknown as El).scrollWidth - (el as unknown as El).clientWidth);
+      assert.ok(cut <= 0, `${where}: the title is whole, ${cut} px too wide`);
+      const [card, foot, words, cancel, deed] = [await box(dialog.locator("section").first()), await box(dialog.locator("footer")), await letters(dialog.getByRole("button", { name: "Cancel" })), await box(dialog.getByRole("button", { name: "Cancel" })), await box(dialog.getByRole("button", { name: "Forget room", exact: true }))];
+      const near = (a: number, b: number, what: string) => assert.ok(Math.abs(a - b) <= 1.5 * scale, `${where}: ${what}, ${a} for ${b}`);
+      near(card.x + card.width - (deed.x + deed.width), 17 * scale, "the deed ends in line with the body");
+      near(Math.min(deed.y, cancel.y) - foot.y, 13 * scale, "12 px over the row and its line");
+      near(foot.y + foot.height - Math.max(deed.y + deed.height, cancel.y + cancel.height), 12 * scale, "12 px under it");
+      assert.ok(words.left >= card.x, where);
+      if (width === 320 && scale === 1.3) await shots.take(page, "kinds-question-dialog");
+      await page.keyboard.press("Escape");
+      assert.deepEqual([await dialog.count(), await left(), await hasFocus(asks)], [0, "cancel", true], `${where}: Escape is Cancel, and the focus is back`);
+    }
+    await open(1280);
+    await asks.dblclick();
+    assert.deepEqual([await dialog.count(), await left()], [1, ""], "the end of a double tap neither removes nor cancels");
+    await pressSettled();
+    await page.mouse.click(5, 5);
+    assert.deepEqual([await dialog.count(), await left()], [0, "cancel"], "a tap beside it is Cancel");
+    await asks.click();
+    await pressSettled();
+    await dialog.getByRole("button", { name: "Forget room", exact: true }).click();
+    assert.deepEqual([await dialog.count(), await left()], [0, "deed"]);
+    assert.deepEqual(consoleWatch.errors, []);
+  });
+
   test("8. a busy control keeps its words, its box and the focus, says what is happening once, and takes no second tap", async () => {
     await open(1280);
     const live = figure("Main", "Works for a moment");
