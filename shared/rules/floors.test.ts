@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { RoomState, Scene, Viewer } from "../model.ts";
+import { partyMarked } from "../players.ts";
 import { isPartyMember, ownsToken, projectState, viewerSceneId } from "../project.ts";
 import { applyOp } from "../reducer.ts";
-import { DM, P1, P2, character, drawing, env, randomState, rng, room, scene, token } from "../testutil.ts";
+import { DM, P1, P2, chance, character, drawing, env, randomState, rng, room, scene, token } from "../testutil.ts";
 import { floorsOf, heldFloors, levelTakenWords, mainFloorId, onPlayersScene, openFloor, ownedBy, playersSee, sameScene, startFloor, unhiddenPartyMember } from "./floors.ts";
 
 /*
@@ -86,6 +87,12 @@ describe("the six questions (8.3)", () => {
     const ally = tower({ tokens: { wolf: token("wolf", { sceneId: "u", partyVision: true }) } });
     assert.ok(openFloor(ally, "u"), "an ally lending sight is a party member");
     assert.ok(unhiddenPartyMember(ally, ally.tokens.wolf!));
+    // A character the DM put in the party before a player plays it (docs/design/design-v1-prepared-party.md 5).
+    const prepared = (over: { party?: true; visibility?: "dm" }) =>
+      tower({ characters: { bree: character("bree", { ownerIds: [], ...(over.party ? { party: true } : {}) }) }, tokens: { bree: token("bree", { sceneId: "u", actor: { ref: "bree" }, ...(over.visibility ? { visibility: "dm" } : {}) }) } });
+    assert.ok(openFloor(prepared({ party: true }), "u"));
+    assert.ok(!openFloor(prepared({}), "u"), "an unmarked one nobody plays opens nothing");
+    assert.ok(!openFloor(prepared({ party: true, visibility: "dm" }), "u"), "nor does one the DM hid");
   });
 
   test("open floors are blackout-blind, and players see none behind a blackout", () => {
@@ -135,14 +142,23 @@ describe("held floors (8, 8.1)", () => {
 });
 
 describe("the ownership rules restated for the limits", () => {
-  test("match project.ts's party members and owners over random rooms", () => {
-    for (let seed = 0; seed < 40; seed++) {
-      const state = randomState(rng(seed));
+  test("match project.ts's party members and owners over random rooms, some characters in the party with no player", () => {
+    let prepared = 0;
+    for (let seed = 0; seed < 120; seed++) {
+      const r = rng(seed);
+      const state = randomState(r);
+      for (const c of Object.values(state.characters)) {
+        if (chance(r, 0.7)) c.party = true;
+        if (chance(r, 0.7)) c.ownerIds = [];
+      }
       for (const t of Object.values(state.tokens)) {
+        if ("ref" in t.actor && chance(r, 0.7)) t.ownerIds = [];
+        if (partyMarked(state, t) && t.ownerIds.length === 0 && t.partyVision !== true) prepared++;
         assert.equal(unhiddenPartyMember(state, t), t.visibility !== "dm" && isPartyMember(state, t), `seed ${seed}, ${t.id}`);
         for (const viewer of [P1, P2, DM]) assert.equal(ownedBy(state, viewer.memberId, t), ownsToken(state, viewer, t), `seed ${seed}, ${t.id}, ${viewer.memberId}`);
       }
     }
+    assert.ok(prepared > 20, `${prepared} tokens of characters in the party`);
   });
 });
 

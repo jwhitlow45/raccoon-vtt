@@ -16,7 +16,7 @@ export function anyPlayer(state: Pick<RoomState, "members">, ids: readonly strin
 }
 
 /**
- * The derived `party` flag (docs/design/design-v1-dm-tools.md 3.1): a member of
+ * Whether a player plays the token (docs/design/design-v1-dm-tools.md 3.1): a member of
  * kind player owns the token or its character. Not `playerOwned`, which
  * counts a DM owner too, and not `partyVision`, which lends sight without a
  * player. Who plays which character is no secret at the table.
@@ -41,7 +41,11 @@ export function partyMarked(state: MarkedCharacters, token: Pick<Token, "actor">
   return "ref" in token.actor && ownEntry(state.characters, token.actor.ref)?.party === true;
 }
 
-/** Whether the table counts the token as one of the party's characters: a player plays it, or the DM marked its character. The DM's `partyVision` alone does not count. */
+/**
+ * The derived `party` flag (docs/design/design-v1-dm-tools.md 3.1), and who a trap's
+ * Who counts as the party: a player plays the token, or the DM marked its
+ * character. The DM's `partyVision` alone does not count.
+ */
 export function partysToken(state: Pick<RoomState, "members" | "characters">, token: Pick<Token, "ownerIds" | "actor">): boolean {
   return playersToken(state, token) || partyMarked(state, token);
 }

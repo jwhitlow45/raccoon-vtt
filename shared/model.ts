@@ -480,8 +480,9 @@ export type CritRule = (typeof CRIT_RULES)[number];
 
 /**
  * Which creatures players see in the initiative order before each one's
- * first turn of the fight (docs/design/design-v1-combat-flow.md 11): only those
- * players play, those and the ones with the Ally ring, or every one. A
+ * first turn of the fight (docs/design/design-v1-combat-flow.md 11): only the
+ * party's, those players play and characters the DM put in the party, those
+ * and the ones with the Ally ring, or every one. A
  * creature joins their order when its turn comes and stays for the fight.
  */
 export const ORDER_REVEALS = ["party", "allies", "all"] as const;

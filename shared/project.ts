@@ -94,7 +94,7 @@ import { clipFootprint, seesCreature, sightClipOf, sightRect } from "./rules/vis
 import type { SegmentIndex } from "./rules/segments.ts";
 import { deriveWalls, indexBuild, sceneWalls, type WallSet } from "./rules/walls.ts";
 import { ownEntry } from "./records.ts";
-import { anyPlayer, playersToken } from "./players.ts";
+import { anyPlayer, partyMarked, partysToken, playersToken } from "./players.ts";
 import { publicLabel, tableNumber, UNKNOWN_CREATURE } from "./numbering.ts";
 
 export { anyPlayer, playersToken };
@@ -149,7 +149,8 @@ export type ProjectedToken = Omit<Token, "actor" | DmOnlyTokenField> &
     /**
      * Player projections only, derived and never stored: a member of kind
      * player owns the token or its character (docs/design/design-v1-dm-tools.md
-     * 3.1), as `playerPlays` reads owners. A table display, whose
+     * 3.1), as `playerPlays` reads owners, or the DM put its character in the
+     * party (players.ts `partysToken`). A table display, whose
      * projection carries no owners, fits the party's tokens by it.
      */
     party?: true;
@@ -324,14 +325,15 @@ export function playerOwned(state: RoomState, token: Token): boolean {
 
 /**
  * A party member (docs/design/design-v1-maps-vision.md 4.3.2): a token a player
- * owns, or one the DM marked to lend the party its sight. Membership alone
+ * owns, one the DM marked to lend the party its sight, or one of a character
+ * the DM put in the party (docs/design/design-v1-prepared-party.md 5). Membership alone
  * decides "always shown": a member reaches players like a player-owned
  * token, above the fog and whether or not the party sees it, so an allied
  * creature lending sight from the dark stays on their screens. Which
  * members lend sight is shared/rules/vision.ts's.
  */
 export function isPartyMember(state: RoomState, token: Token): boolean {
-  return token.partyVision === true || playerOwned(state, token);
+  return token.partyVision === true || playerOwned(state, token) || partyMarked(state, token);
 }
 
 /**
@@ -1555,7 +1557,7 @@ function projectPlayerToken(ctx: Ctx, token: Token): ProjectedToken {
     if (number !== undefined) out.number = number;
     const link = linkShown(ctx, token);
     if (link) out.attached = link;
-    if (playersToken(ctx.state, token)) out.party = true;
+    if (partysToken(ctx.state, token)) out.party = true;
     const path = projectPathCtx(ctx, token, true);
     if (path) out.path = path;
     else delete out.path;
@@ -1605,12 +1607,10 @@ function projectPlayerToken(ctx: Ctx, token: Token): ProjectedToken {
   if (token.squeeze) out.squeeze = true;
   // Where in its box a token they see is drawn says nothing the token itself does not (docs/design/design-v1-snap-off.md 5.6).
   if (token.nudge) out.nudge = token.nudge;
-  if (playersToken(ctx.state, token)) {
-    out.party = true;
-    // A party member's companion is no secret at the table. One of a character no player plays reaches players as a
-    // plain token, so no link between a DM creature and a character leaks (docs/design/design-v1-combat-flow.md 3.6.5).
-    if (token.companion) out.companion = token.companion;
-  }
+  if (partysToken(ctx.state, token)) out.party = true;
+  // A party member's companion is no secret at the table. One of a character no player plays, in the party or not, reaches
+  // players as a plain token, so no link between a DM creature and a character leaks (docs/design/design-v1-combat-flow.md 3.6.5).
+  if (token.companion && playersToken(ctx.state, token)) out.companion = token.companion;
   const link = linkShown(ctx, token);
   if (link) out.attached = link;
   const path = projectPathCtx(ctx, token, false);
@@ -1751,6 +1751,9 @@ function projectCharacter(ctx: Ctx, character: Character): ProjectedCharacter {
     actor: projectActorPublic(character.actor, hpAccess(state, viewer, { character }), () => playerPlays(state, { character }), heldClock(state, viewer)?.id),
   };
   if (defaultImage !== undefined) out.defaultImage = defaultImage;
+  // Whom the DM counts as the party is no secret, and the mark does not say whether a player plays the character
+  // (docs/design/design-v1-prepared-party.md 6).
+  if (character.party) out.party = true;
   return out;
 }
 
@@ -3856,7 +3859,8 @@ export function initiativeHidden(state: RoomState, creature: { tokenId: string }
 
 /**
  * A creature whose place players see from the fight's start: a player
- * character or a companion of one, which every player sees, a monster or
+ * character or a companion of one, or a character the DM put in the party
+ * (docs/design/design-v1-prepared-party.md 5), which every player sees, a monster or
  * NPC lent to the `viewer`, which only that player sees (the project owner,
  * 2026-10-17), or with `allies` one with the Ally ring.
  */
@@ -3864,14 +3868,16 @@ function shownFromTheStart(state: RoomState, creature: { tokenId?: string; chara
   const token = creature.tokenId !== undefined ? ownEntry(state.tokens, creature.tokenId) : undefined;
   if (token) return partysOwn(state, token) || (viewer !== undefined && ownsToken(state, viewer, token)) || (allies && token.disposition === "ally");
   const character = creature.characterId !== undefined ? ownEntry(state.characters, creature.characterId) : undefined;
-  return character !== undefined && anyPlayer(state, character.ownerIds);
+  return character !== undefined && (character.party === true || anyPlayer(state, character.ownerIds));
 }
 
 /**
  * A token the party plays as its own: a player character, or a companion,
- * a player's. A monster or NPC lent to a player is that player's alone.
+ * a player's, or one of a character the DM put in the party. A monster or
+ * NPC lent to a player is that player's alone.
  */
 function partysOwn(state: RoomState, token: Token): boolean {
+  if (partyMarked(state, token)) return true;
   if (!playersToken(state, token)) return false;
   if (token.kind === "pc" || token.companion !== undefined) return true;
   const character = characterOf(state, token);

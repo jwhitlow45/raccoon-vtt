@@ -34,8 +34,19 @@ function actorOf(state: RoomState, token: Token): Actor | undefined {
   return "inline" in token.actor ? token.actor.inline : state.characters[token.actor.ref]?.actor;
 }
 
+/** Whether the DM put the token's character in the party (docs/design/design-v1-prepared-party.md 5). */
+function marked(state: RoomState, token: Token): boolean {
+  return "ref" in token.actor && state.characters[token.actor.ref]?.party === true;
+}
+
+/** Whether a member of kind player plays the token, by its own owners or its character's. */
+function played(state: RoomState, token: Token): boolean {
+  const ids = [...token.ownerIds, ...("ref" in token.actor ? (state.characters[token.actor.ref]?.ownerIds ?? []) : [])];
+  return ids.some((id) => state.members[id]?.kind === "player");
+}
+
 function lends(state: RoomState, token: Token): boolean {
-  if (token.partyVision !== true && !playerOwned(state, token)) return false;
+  if (token.partyVision !== true && !playerOwned(state, token) && !marked(state, token)) return false;
   if (token.visibility !== "all") return false;
   if (token.kind === "object" && (token.companion !== undefined || token.partyVision !== true)) return false;
   const actor = actorOf(state, token);
@@ -45,16 +56,17 @@ function lends(state: RoomState, token: Token): boolean {
 
 /** The union's sources on a scene, in the cap's order and number. */
 export function lendingSources(state: RoomState, sceneId: string): Token[] {
-  const group = (t: Token) => (t.companion ? 3 : playerOwned(state, t) && t.kind === "pc" ? 0 : playerOwned(state, t) ? 1 : 2);
+  const partys = (t: Token) => playerOwned(state, t) || marked(state, t);
+  const group = (t: Token) => (t.companion ? 3 : partys(t) && t.kind === "pc" ? 0 : partys(t) ? 1 : 2);
   return Object.values(state.tokens)
     .filter((t) => t.sceneId === sceneId && lends(state, t))
     .sort((a, b) => group(a) - group(b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
     .slice(0, LIMITS.partySourcesPerScene);
 }
 
-/** The sources a viewer's sight reads on a per-player scene: the shared ones, and a holder's own among the union's. */
+/** The sources a viewer's sight reads on a per-player scene: the shared ones, a character in the party that nobody plays yet among them, and a holder's own among the union's. */
 export function holderSources(state: RoomState, sceneId: string, memberId: string | null): Token[] {
-  return lendingSources(state, sceneId).filter((t) => t.partyVision === true || (memberId !== null && ownsToken(state, { memberId, role: "player" }, t)));
+  return lendingSources(state, sceneId).filter((t) => t.partyVision === true || (marked(state, t) && !played(state, t)) || (memberId !== null && ownsToken(state, { memberId, role: "player" }, t)));
 }
 
 function darkvision(state: RoomState, token: Token): boolean {
@@ -270,7 +282,11 @@ export function perPlayerState(r: () => number): RoomState {
   for (const id of ["p1", "p2"]) if (!players.includes(id)) delete state.members[id];
   for (const id of players) state.members[id] ??= member(id);
   const owners = () => pick(r, [[], [pick(r, players)], [pick(r, players)], [pick(r, players), pick(r, players)].filter((id, i, a) => a.indexOf(id) === i)]);
-  for (const character of Object.values(state.characters)) character.ownerIds = owners();
+  for (const character of Object.values(state.characters)) {
+    character.ownerIds = owners();
+    // The DM's party mark, on characters nobody plays and on played ones, without drawing from r, so the rest of every random room stays as it was.
+    if (character.ownerIds.length === 0 ? character.id !== "c0" : character.id === "c2") character.party = true;
+  }
   for (const t of Object.values(state.tokens)) {
     t.ownerIds = t.ownerIds.filter((id) => players.includes(id) || id === "dm1");
     if (chance(r, 0.25)) t.ownerIds = owners();
@@ -384,7 +400,12 @@ export function perPlayerOp(r: () => number, state: RoomState, who: Viewer): Op 
       return { t: "token.update", tokenId: anyToken(), patch: { ownerIds: subset(2) } };
     case 6: {
       const ids = Object.keys(state.characters);
-      return ids.length > 0 ? { t: "character.update", characterId: pick(r, ids), patch: { ownerIds: subset(2) } } : { t: "log.chat", text: "hi" };
+      if (ids.length === 0) return { t: "log.chat", text: "hi" };
+      const characterId = pick(r, ids);
+      const ownerIds = subset(2);
+      // The party mark goes on and off with some of them, read from what was drawn, so every other random op stays as it was.
+      const party = ownerIds.length === 0 ? characterId !== "c0" : ownerIds.length === 2 ? characterId === "c0" : undefined;
+      return { t: "character.update", characterId, patch: { ownerIds, ...(party !== undefined ? { party } : {}) } };
     }
     case 7:
       return { t: "token.update", tokenId: anyToken(), patch: { partyVision: chance(r, 0.5) } };
@@ -478,7 +499,7 @@ export function playerSees(state: RoomState, memberId: string, token: Token, cel
   if (token.visibility === "dm" && !ownsToken(state, viewer, token)) return false;
   const scene = state.scenes[token.sceneId];
   if (!scene) return true;
-  if (token.partyVision === true || playerOwned(state, token) || token.fogExempt) return true;
+  if (token.partyVision === true || playerOwned(state, token) || marked(state, token) || token.fogExempt) return true;
   if (scene.vision?.on === true) return cellsSee(cells, token);
   if (scene.fogEnabled) return !occupiedCells(SQUARES, token).every((c) => fogged(c.x, c.y));
   return true;
