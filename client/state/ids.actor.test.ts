@@ -3,15 +3,18 @@ import type {} from "@fastify/cookie";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { describe, test, type TestContext } from "node:test";
-import { idKeyFromText, sealedTime, uuidv7, type IdKey } from "#shared/ids.ts";
+import { ID_TIME_REFUSED, idKeyFromText, sealedTime, uuidv7, type IdKey } from "#shared/ids.ts";
+import { ID_TIME } from "#shared/limits.ts";
 import type { ClientMessage, ServerMessage } from "#shared/protocol.ts";
 import { rng } from "#shared/testutil.ts";
 import { DEVELOPMENT_ROOM_SECRET_KEY } from "../../server/config.ts";
 import type { ActorOptions } from "../../server/rooms/actor.ts";
 import { Connection } from "../../server/rooms/connection.ts";
+import { RoomIdKeys } from "../../server/rooms/idKeys.ts";
 import { IdTable } from "../../server/rooms/limitsTwinTesting.ts";
 import { inF, make, move, numberingRoom, Room, T0 } from "../../server/rooms/numberingTesting.ts";
 import { STANDING_CLOCK } from "../../server/rooms/undoScopeTesting.ts";
+import { mintedOf } from "./ids.ts";
 import { createRoomStore, IDS_AGAIN_MS, type RoomStore } from "./store.ts";
 import { FakeClock, FakeOutbox } from "./testing.ts";
 
@@ -153,10 +156,28 @@ async function openRoom(t: TestContext): Promise<{ room: Room; opts: Partial<Act
   return { room, opts, page };
 }
 
+/** The key the DM's page is sent under `secret`. */
+function dmKey(secret: Buffer): IdKey {
+  return new RoomIdKeys(secret, "UNDOSCOPE").member("dm1").key;
+}
+
+/**
+ * A new secret whose key reads no id the page still has to send. One key in
+ * 16,384 reads an id made under another by chance (shared/ids.ts sealedTime),
+ * and the room then refuses it once, which has a test of its own below.
+ */
+function unrelatedSecret(page: Page): Buffer {
+  const ids = page.store.store.getState().pending.flatMap((p) => mintedOf(p.op));
+  for (;;) {
+    const secret = randomBytes(32);
+    if (ids.every((id) => sealedTime(dmKey(secret), id) === null)) return secret;
+  }
+}
+
 /** The room restarts with a new ROOM_SECRET_KEY, as a deploy that changed it does, and the page reconnects. */
-async function newSecret(room: Room, opts: Partial<ActorOptions>, page: Page): Promise<void> {
+async function newSecret(room: Room, opts: Partial<ActorOptions>, page: Page, secret = unrelatedSecret(page)): Promise<void> {
   page.drop();
-  opts.idSecret = randomBytes(32);
+  opts.idSecret = secret;
   await room.restart(false);
   page.tick(5_000);
   await page.open();
@@ -203,6 +224,25 @@ describe("C17 through a page's store and the room's actor", () => {
       assert.deepEqual(page.refused, [], "made again before it went, so never refused");
     });
   }
+
+  test("a create written before the change, whose id the new key reads by chance, is refused once, made again and lands once, and nobody is told", async (t) => {
+    const { room, opts, page } = await openRoom(t);
+    const secret = randomBytes(32);
+    const next = dmKey(secret);
+    // About 16,384 draws. A time read by chance is any in 48 bits, so nearly always centuries ahead, where the page cannot tell the id is dead.
+    let made = page.store.newId();
+    while ((sealedTime(next, made) ?? 0) <= room.clock.now + ID_TIME.aheadMs + MINUTE) made = page.store.newId();
+    page.store.dispatch(make(made, inF(1, 1), { name: "Goblin 1" }) as never);
+    page.outbox.sent.splice(0);
+    await newSecret(room, opts, page, secret);
+    assert.deepEqual(page.refused, [`invalid: ${ID_TIME_REFUSED}`]);
+    const ids = named(room, "Goblin 1");
+    assert.equal(ids.length, 1, "one Goblin");
+    assert.notEqual(ids[0], made);
+    assert.ok(page.store.store.getState().view?.tokens[ids[0]!], "the page holds it");
+    assert.deepEqual(page.store.store.getState().pending, [], "nothing left to send");
+    assert.deepEqual(page.store.store.getState().toasts, [], "no words for a refusal the page answered itself");
+  });
 
   test("seeded runs: creates and their moves, queued, written or unanswered across key changes and restarts, each land once", async (t) => {
     let landed = 0;
