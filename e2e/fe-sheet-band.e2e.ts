@@ -17,7 +17,7 @@ import { openGroup } from "./helpers/groups.ts";
  * rolls. Lirael is a wizard of level 3 with a stat block, Sage one of level
  * 17 with nine levels of slots and Temporary HP, and Kess is Sage's build at
  * 0 HP, dying.
- * - qb-1: the band stands under the name on both surfaces, over the stat block, with the token window whole beside it.
+ * - qb-1: the band stands under the name on both surfaces, over First steps and the stat block, with the token window whole beside it.
  * - qb-2: it keeps its place as the panel scrolls, and nothing shows over it, before a roll and after one.
  * - qb-3: its height at every measured size, where it sticks and where it scrolls away, and its alignment.
  * - qb-3b: a rolled amount that comes or goes moves nothing below the band, and covers no focused field. A press in the band moves the band nowhere.
@@ -424,12 +424,13 @@ describe("fe-sheet-band: HP and spell slots at the top of a creature's panel", {
     rmSync(work, { recursive: true, force: true });
   });
 
-  test("qb-1. the band stands right under the name on the Token panel and on her page, over the stat block, and the token window keeps its own HP and entry", async () => {
+  test("qb-1. the band stands right under the name on the Token panel and on her page, over her First steps and the stat block, and the token window keeps its own HP and entry", async () => {
     await at(dm, TABLET);
     const panel = await panelOf(dm, run.lirael, "Lirael");
-    const order = async (scope: Locator) => {
-      const tops = await Promise.all([scope.locator("[data-creature-header]").first(), bandOf(scope), scope.getByRole("button", { name: "Stat block", exact: true })].map(async (l) => (await l.boundingBox())!.y));
-      assert.deepEqual([...tops].sort((a, b) => a - b), tops, `the name, the band, then the stat block: ${tops.join(", ")}`);
+    const order = async (scope: Locator, between: readonly string[] = []) => {
+      const groups = [...between, "Stat block"].map((name) => scope.getByRole("button", { name, exact: true }));
+      const tops = await Promise.all([scope.locator("[data-creature-header]").first(), bandOf(scope), ...groups].map(async (l) => (await l.boundingBox())!.y));
+      assert.deepEqual([...tops].sort((a, b) => a - b), tops, `the name, the band, ${[...between, "stat block"].join(", ")}: ${tops.join(", ")}`);
     };
     await order(panel);
     assert.match((await bandOf(panel).innerText()).replace(/\s+/g, " "), /^21 \/ 27/);
@@ -445,8 +446,8 @@ describe("fe-sheet-band: HP and spell slots at the top of a creature's panel", {
     await shots.take(dm, "qb-1-token-panel");
 
     const sheet = await pageOf(dm, run.lirael);
-    await order(sheet);
-    // Whatever a page puts between the name and the stat block, such as a new character's first steps, stands under the band.
+    // She has no attack yet, so her First steps show, under the band.
+    await order(sheet, ["First steps"]);
     const next = await bandOf(sheet).evaluate((node) => {
       const el = node as unknown as El & { parentElement: { children: Iterable<El> } };
       const boxes = [...el.parentElement.children].filter((c) => c.offsetHeight > 0 && c.getAttribute("aria-hidden") !== "true");
