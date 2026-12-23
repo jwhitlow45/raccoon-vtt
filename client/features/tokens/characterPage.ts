@@ -3,7 +3,10 @@ import type { StoreApi } from "zustand/vanilla";
 import { createStore } from "zustand/vanilla";
 import { uuidv7 } from "#shared/ids.ts";
 import type { Character } from "#shared/model.ts";
-import { scopeSlot, useScoped } from "../../state/scope.ts";
+import type { HandBack } from "../../lib/handBack.ts";
+import { openerNow } from "../../lib/opener.ts";
+import { scopeSlot, useScoped, type RoomScope } from "../../state/scope.ts";
+import type { SheetMode } from "../resources/ResourceSheet.tsx";
 
 /**
  * The character whose page the Characters panel shows
@@ -117,6 +120,50 @@ export function useKeepDraft(formId: string, typed: unknown, start: string): voi
 export function openCharacterPage(store: StoreApi<CharacterPageState>, characterId: string): void {
   store.setState((s) => ({ characterId, opened: s.opened + 1 }));
 }
+
+/** What a setup sheet does: the character's classes, or its class resources as ResourceSheet opens them. */
+export type SetupSheet = { kind: "classes" } | { kind: "resource"; mode: SheetMode };
+
+/** One opening of a setup sheet. An answer or a close touches only its own `id`. */
+export type OpenSetupSheet = { id: string; characterId: string; sheet: SetupSheet; back: HandBack };
+
+type SetupSheetState = { open: OpenSetupSheet | null };
+
+/**
+ * The Classes sheet or Add a class resource open on this Room page, held
+ * apart from what opened it, as the stat block editors are
+ * (pcstats/open.ts). Uses and First steps open the same one, and
+ * SetupSheetsHost draws it beside the page, so a tablet turned across
+ * 900 px, a panel that shows another creature or the character leaving the
+ * viewer's copy never takes its typed rows or picks.
+ */
+export const setupSheetSlot = scopeSlot(() => createSetupSheetStore());
+
+export function createSetupSheetStore(): StoreApi<SetupSheetState> {
+  return createStore<SetupSheetState>(() => ({ open: null }));
+}
+
+/**
+ * Opens a setup sheet for a character the viewer edits (access.ts
+ * editsPcStats). `back.opener` is the control pressed, read from the press
+ * when left out, and `back.fallback` finds the control to focus once a Save
+ * took that one away (lib/handBack.ts). The sheet is modal, so a second open
+ * is a repeat of the press that opened it: the open sheet stays, with what
+ * was typed.
+ */
+export function openSetupSheet(scope: RoomScope, characterId: string, sheet: SetupSheet, back: Partial<HandBack> = {}): void {
+  const store = scope.get(setupSheetSlot);
+  if (store.getState().open) return;
+  store.setState({ open: { id: uuidv7(), characterId, sheet, back: { ...back, opener: back.opener ?? openerNow()?.el ?? null } } });
+}
+
+/** Closes the opening `id` alone: one closed or opened again meanwhile is left as it is. */
+export function closeSetupSheet(store: StoreApi<SetupSheetState>, id: string): void {
+  store.setState((s) => (s.open?.id === id ? { open: null } : {}));
+}
+
+/** What a setup sheet says once its character left the viewer's copy, or was given to someone else: its rows and picks stay to read, and Save is off. */
+export const CHARACTER_GONE = "This character was deleted or is no longer yours, so this cannot be saved.";
 
 /** The page that shows: the one picked, while it is one of the viewer's characters, else a player's only character until they pick. */
 export function shownPage(picked: string | null | undefined, mine: readonly Pick<Character, "id">[], dm: boolean): string | null {

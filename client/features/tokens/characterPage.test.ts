@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { shallow } from "zustand/shallow";
-import { createCharacterPageStore, formFields, openCharacterPage, openForm, pageBackTo, patchForm, shownPage, staleList } from "./characterPage.ts";
+import { RoomScope } from "../../state/scope.ts";
+import { closeSetupSheet, createCharacterPageStore, formFields, openSetupSheet, setupSheetSlot, openCharacterPage, openForm, pageBackTo, patchForm, shownPage, staleList } from "./characterPage.ts";
 
 const BREE = { id: "bree" };
 const CYRA = { id: "cyra" };
@@ -90,5 +91,42 @@ describe("where Back's focus goes from a page", () => {
 
   test("a character not in the list names its own row alone", () => {
     assert.deepEqual(pageBackTo("gone", [BREE]), ["character:gone", "new-character", "characters-empty"]);
+  });
+});
+
+describe("the setup sheet open on the page", () => {
+  test("opens one sheet for the page, which a second open leaves as it is, whoever asks", () => {
+    const scope = new RoomScope();
+    const store = scope.get(setupSheetSlot);
+    assert.equal(store.getState().open, null);
+    openSetupSheet(scope, "bree", { kind: "classes" });
+    const first = store.getState().open!;
+    assert.deepEqual([first.characterId, first.sheet], ["bree", { kind: "classes" }]);
+    openSetupSheet(scope, "bree", { kind: "resource", mode: { kind: "add" } });
+    openSetupSheet(scope, "cyra", { kind: "classes" });
+    assert.equal(store.getState().open, first, "its rows are typed into this instance");
+  });
+
+  test("a close from an earlier opening leaves the one open now alone", () => {
+    const scope = new RoomScope();
+    const store = scope.get(setupSheetSlot);
+    openSetupSheet(scope, "bree", { kind: "classes" });
+    const sent = store.getState().open!.id;
+    closeSetupSheet(store, sent);
+    assert.equal(store.getState().open, null);
+    openSetupSheet(scope, "bree", { kind: "classes" });
+    const again = store.getState().open!;
+    assert.notEqual(again.id, sent);
+    closeSetupSheet(store, sent);
+    assert.equal(store.getState().open, again);
+  });
+
+  test("keeps what to give focus back to, and each Room page has a sheet of its own", () => {
+    const scope = new RoomScope();
+    const opener = {} as HTMLElement;
+    const fallback = () => null;
+    openSetupSheet(scope, "bree", { kind: "classes" }, { opener, fallback });
+    assert.deepEqual(scope.get(setupSheetSlot).getState().open!.back, { opener, fallback });
+    assert.equal(new RoomScope().get(setupSheetSlot).getState().open, null);
   });
 });

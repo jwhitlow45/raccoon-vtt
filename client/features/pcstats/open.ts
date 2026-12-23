@@ -1,5 +1,9 @@
 import { createStore, type StoreApi } from "zustand/vanilla";
+import { MAX_PC_ROLLS } from "#shared/protocol.ts";
+import type { HandBack } from "../../lib/handBack.ts";
+import { openerNow } from "../../lib/opener.ts";
 import { scopeSlot, useRoomScope, type RoomScope } from "../../state/scope.ts";
+import { newRoll, type PcDraft } from "./draft.ts";
 
 /**
  * The player character stat block editors open on this page
@@ -10,16 +14,37 @@ import { scopeSlot, useRoomScope, type RoomScope } from "../../state/scope.ts";
  * draws them.
  */
 
-type OpenPcStats = { list: readonly { characterId: string; key: number }[]; next: number };
+type OpenPcStats = { list: readonly { characterId: string; key: number; start?: PcStatsStart; back?: HandBack }[]; next: number };
+
+/** Where a stat block editor starts, for one opened to fill one part in: on a weapon it just added. */
+export type PcStatsStart = "weapon";
+
+/** `fallback` finds the control to focus as the editor closes, once a Save took away the one that opened it (lib/handBack.ts). */
+export type PcStatsOptions = { start?: PcStatsStart; fallback?: HandBack["fallback"] };
 
 /** Per page (state/scope.ts): a "view as a player" preview has its own room, and its own editors. */
 export const openPcStatsSlot = scopeSlot(() => createStore<OpenPcStats>(() => ({ list: [], next: 1 })));
 
-/** Opens a character's stat block editor over the room, for the DM and the character's players. One per character: a second press leaves the open one. */
-export function openPcStats(scope: RoomScope, characterId: string): void {
+/** Opens a character's stat block editor over the room, for the DM and the character's players. One per character: a second press leaves the open one, whatever its `start`. */
+export function openPcStats(scope: RoomScope, characterId: string, options: PcStatsOptions = {}): void {
   const store = scope.get(openPcStatsSlot);
   if (store.getState().list.some((e) => e.characterId === characterId)) return;
-  store.setState((s) => ({ list: [...s.list, { characterId, key: s.next }], next: s.next + 1 }));
+  const { start, fallback } = options;
+  const entry = { characterId, ...(start ? { start } : null), ...(fallback ? { back: { opener: openerNow()?.el ?? null, fallback } } : null) };
+  store.setState((s) => ({ list: [...s.list, { ...entry, key: s.next }], next: s.next + 1 }));
+}
+
+/**
+ * The draft an editor starts from and the roll open in it: the block as it
+ * is, or with `start` a new weapon after it, as Add a weapon adds one. None
+ * is added for a character with no block yet, since saving it would save six
+ * scores of 10 nobody gave, or past the most rolls a block holds.
+ */
+export function startDraft(opened: { draft: PcDraft; had: boolean }, start: PcStatsStart | undefined, newId: () => string): { draft: PcDraft; openRoll: string | null } {
+  const { draft, had } = opened;
+  if (start !== "weapon" || !had || draft.stats.rolls.length >= MAX_PC_ROLLS) return { draft, openRoll: null };
+  const roll = newRoll("weapon", newId());
+  return { draft: { ...draft, stats: { ...draft.stats, rolls: [...draft.stats.rolls, roll] } }, openRoll: roll.id };
 }
 
 export function closePcStats(store: StoreApi<OpenPcStats>, key: number): void {
@@ -27,9 +52,9 @@ export function closePcStats(store: StoreApi<OpenPcStats>, key: number): void {
 }
 
 /** `openPcStats(characterId)` for a component (docs/design/design-v1-pc-stats.md 5), with this page's scope. */
-export function useOpenPcStats(): (characterId: string) => void {
+export function useOpenPcStats(): (characterId: string, options?: PcStatsOptions) => void {
   const scope = useRoomScope();
-  return (characterId) => openPcStats(scope, characterId);
+  return (characterId, options) => openPcStats(scope, characterId, options);
 }
 
 /**

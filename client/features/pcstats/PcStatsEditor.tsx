@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode, type Ref } from "react";
 import { useStore } from "zustand";
 import { ABILITY_KEYS, SKILL_KEYS, type AbilityKey, type Character, type PcDice, type PcRoll, type PcStats, type SkillKey } from "#shared/model.ts";
 import { CHARACTER_CHANGED } from "#shared/limits.ts";
@@ -18,6 +18,7 @@ import { Field, Input, Select, TextArea } from "../../components/Field.tsx";
 import { Notice } from "../../components/Notice.tsx";
 import { Help, Section, SectionLabel } from "../../components/Panel.tsx";
 import { Loading } from "../../components/Loading.tsx";
+import { useHandBack } from "../../lib/handBack.ts";
 import { theme } from "../../lib/theme.ts";
 import { useScoped } from "../../state/scope.ts";
 import type { OpAnswer, OpRefusal } from "../../state/types.ts";
@@ -47,7 +48,7 @@ import { DDB_LINK_ERROR, ddbCharacterId, ddbCharacterUrl } from "#core/rules/dnd
 import { getDdbFill, importErrorText, readPastedJson } from "./ddb.ts";
 import { pcPasteWarnings, statsFromBlock } from "./fromBlock.ts";
 import { parseStatBlockText } from "../monsters/parse.ts";
-import { closePcStats, openPcStatsSlot, openResyncSlot } from "./open.ts";
+import { closePcStats, openPcStatsSlot, openResyncSlot, startDraft, type PcStatsStart } from "./open.ts";
 import { ResyncDialog } from "./Resync.tsx";
 import { recordTooBigText, RESOURCES_STALE } from "./resync.ts";
 import { SyncReview } from "./SyncReview.tsx";
@@ -61,10 +62,11 @@ export function PcStatsHost() {
   const list = useStore(store, (s) => s.list);
   const resyncs = useScoped(openResyncSlot);
   const syncing = useStore(resyncs, (s) => s.list);
+  useHandBack(list);
   return (
     <>
       {list.map((e) => (
-        <PcStatsEditor key={e.key} characterId={e.characterId} onClose={() => closePcStats(store, e.key)} />
+        <PcStatsEditor key={e.key} characterId={e.characterId} start={e.start} onClose={() => closePcStats(store, e.key)} />
       ))}
       {syncing.map((e) => (
         <ResyncDialog key={e.key} characterId={e.characterId} onClose={() => closePcStats(resyncs, e.key)} />
@@ -86,8 +88,11 @@ export function PcStatsHost() {
  * and what it would change, and "Use it" only fills the draft, so a fill
  * is looked over, changed or dropped before Save sends anything. The steps
  * and the Save are one state machine (flow.ts).
+ *
+ * With `start` it opens on a new weapon, added as Add a weapon adds one, so
+ * its Name takes focus and Cancel asks before it drops it.
  */
-export function PcStatsEditor(props: { characterId: string; onClose(): void }) {
+export function PcStatsEditor(props: { characterId: string; start?: PcStatsStart; onClose(): void }) {
   const actions = useRoomActions();
   const ui = useRoomUi();
   const store = useRoomStore();
@@ -95,8 +100,15 @@ export function PcStatsEditor(props: { characterId: string; onClose(): void }) {
   const you = useRoomView((s) => s.you);
   // What the editor opened with, kept whatever the view says later: Save sends only what this draft changed from it.
   const [opened] = useState(() => openDraft(character ?? {}));
+  // Apart from `opened`, so the weapon it starts on is one of the changes Save sends and Cancel asks about.
+  const [started] = useState(() => startDraft(opened, props.start, actions.newId));
+  // For the first drawing alone: coming back from Fill from never opens the weapon again.
+  const startOpen = useRef(started.openRoll);
+  useEffect(() => {
+    startOpen.current = null;
+  }, []);
   // The editor's steps and its Save (flow.ts). Answers arrive between renders, so the machine's state lives in a ref too.
-  const [flow, setFlow] = useState<FlowState>(() => openFlow(opened.draft));
+  const [flow, setFlow] = useState<FlowState>(() => openFlow(started.draft));
   const flowRef = useRef(flow);
   const draft = flow.draft;
   const name = useRef(character?.name ?? "This character");
@@ -470,7 +482,7 @@ export function PcStatsEditor(props: { characterId: string; onClose(): void }) {
         <OtherNumbers stats={draft.stats} level={draft.level} setStats={setStats} />
         <Spellcasting stats={draft.stats} level={draft.level} setStats={setStats} />
         <Defenses stats={draft.stats} setStats={setStats} />
-        <Rolls stats={draft.stats} level={draft.level} setStats={setStats} newId={actions.newId} />
+        <Rolls stats={draft.stats} level={draft.level} setStats={setStats} newId={actions.newId} startOpen={startOpen.current} />
         {size.near && !size.over ? <Notice tone="warning">{sizeText(size.bytes)}</Notice> : null}
         {problems.length > 0 ? (
           <div role="status">
@@ -1004,9 +1016,16 @@ const ROLL_GROUPS = [
   { kind: "other", title: "Other rolls", add: "Add a roll" },
 ] as const;
 
-function Rolls(props: StatsProps & { newId(): string }) {
+/** `startOpen` is a roll the editor starts on, open and scrolled into view, whose empty Name takes focus as it opens. */
+function Rolls(props: StatsProps & { newId(): string; startOpen: string | null }) {
   const { stats, level, setStats } = props;
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [startOpen] = useState(props.startOpen);
+  const [openId, setOpenId] = useState<string | null>(startOpen);
+  const started = useRef<HTMLDivElement>(null);
+  // Its whole group, heading first: focus alone would leave Name at the foot of the screen, with nothing to say what it names.
+  useEffect(() => {
+    started.current?.closest("section")?.scrollIntoView({ block: "start" });
+  }, []);
   const full = stats.rolls.length >= MAX_PC_ROLLS;
   const replace = (roll: PcRoll, next: PcRoll) => setStats((s) => ({ ...s, rolls: s.rolls.map((r) => (r.id === roll.id ? editedRoll(r, next) : r)) }));
   const remove = (roll: PcRoll) => setStats((s) => ({ ...s, rolls: s.rolls.filter((r) => r.id !== roll.id) }));
@@ -1024,6 +1043,7 @@ function Rolls(props: StatsProps & { newId(): string }) {
             .map((roll) => (
               <RollRow
                 key={roll.id}
+                ref={roll.id === startOpen ? started : undefined}
                 roll={roll}
                 stats={stats}
                 level={level}
@@ -1077,7 +1097,7 @@ function FieldsRow(props: { children: ReactNode }) {
 }
 
 /** One roll: a disclosure with its name and what it reads, opening to its fields. */
-function RollRow(props: { roll: PcRoll; stats: PcStats; level: number | undefined; open: boolean; onToggle(): void; onChange(next: PcRoll): void; onRemove(): void }) {
+function RollRow(props: { ref?: Ref<HTMLDivElement>; roll: PcRoll; stats: PcStats; level: number | undefined; open: boolean; onToggle(): void; onChange(next: PcRoll): void; onRemove(): void }) {
   const { roll, stats, level, onChange } = props;
   const title = roll.name.trim() || (roll.kind === "weapon" ? "New weapon" : roll.kind === "spell" ? "New spell" : "New roll");
   const reading = rollReading(stats, level, roll);
@@ -1090,7 +1110,7 @@ function RollRow(props: { roll: PcRoll; stats: PcStats; level: number | undefine
   const spell = roll.kind === "spell";
   const setPart = (i: number, part: PcDice) => onChange({ ...roll, dice: roll.dice.map((p, k) => (k === i ? tidyPart(part) : p)) });
   return (
-    <div style={{ display: "grid", gap: theme.space(2), padding: theme.space(2), borderRadius: theme.radius.md, background: theme.color.surfaceRaised, minWidth: 0 }}>
+    <div ref={props.ref} style={{ display: "grid", gap: theme.space(2), padding: theme.space(2), borderRadius: theme.radius.md, background: theme.color.surfaceRaised, minWidth: 0 }}>
       <Button size="sm" variant="quiet" expanded={props.open} onClick={props.onToggle} style={{ justifyContent: "flex-start", textAlign: "left", width: "100%", whiteSpace: "normal", minWidth: 0 }}>
         <span style={{ display: "grid", minWidth: 0 }}>
           <strong style={{ overflowWrap: "anywhere" }}>
