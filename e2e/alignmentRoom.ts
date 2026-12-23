@@ -136,8 +136,9 @@ import { framesFor, silentFrames } from "../shared/audio/mp3Testutil.ts";
  * icon's places and This device's Sheet handle. alignment-settings.e2e.ts
  * has the builder's note and forget question, the scene settings page
  * and the view choice. alignment-confirms.e2e.ts has the armed confirms
- * behind a tool's More, a monster's page with its editor, and Add token's
- * row with the placement marker.
+ * behind a tool's More, a monster's page with its editor, Add token's
+ * row with the placement marker, and the controls that put a character in
+ * the party before a player plays it.
  * This module holds every step, from alignmentFile on, and each file lists
  * the ones it runs, so a step keeps its id whichever file runs it.
  *
@@ -10014,6 +10015,112 @@ export function placingAlignmentTests(): void {
       lines.push(...sweep.lines);
     }
     assert.deepEqual(lines, [], "the placing row or its marker out of line");
+  });
+}
+
+/**
+ * A character in the party before a player plays it
+ * (docs/design/design-v1-prepared-party.md 3 and 9): the Players group of a
+ * character's page and New character's, the Sight sources list with a
+ * character it offers to add, and Add token's row with its second line.
+ * Odo stands on Attic, a floor players have not reached, so his switch and
+ * his row warn of it. Mira is in the party with no token, so holding her
+ * over Attic warns without opening it, and the next size finds it closed.
+ */
+export function partyAlignmentTests(): void {
+  test(`pp-align. a character's Players group and New character's with In the party, Sight sources with Add to the party, and Add token's row with its warning, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, 390 x 844 at 150% and 1440 x 900 at 200%, within ${LIMIT_PX} px`, async () => {
+    await newDmSession();
+    await ops.endFight();
+    const keep = uuidv7();
+    const attic = uuidv7();
+    const odo = uuidv7();
+    const mira = uuidv7();
+    const vision = { fogEnabled: true, vision: { on: true, light: "dark" } } as const;
+    await ops.send({ t: "scene.create", scene: { id: keep, name: "Keep", bounds: BOUNDS, background: "#2b2b31" } });
+    await ops.send({ t: "scene.create", scene: { id: attic, name: "Keep", bounds: BOUNDS }, floor: { beside: keep, side: "above" } });
+    await ops.send({ t: "scene.update", sceneId: attic, patch: { floor: { name: "Attic" } } });
+    for (const sceneId of [keep, attic]) await ops.send({ t: "scene.update", sceneId, patch: vision });
+    await ops.send({ t: "character.create", character: { id: odo, name: "Odo", size: "medium", ownerIds: [], actor: actor() } });
+    await ops.send({ t: "character.create", character: { id: mira, name: "Mira", size: "medium", ownerIds: [], actor: actor(), party: true } });
+    await ops.send({ t: "token.create", token: { id: uuidv7(), sceneId: attic, kind: "pc", name: "Odo", size: "medium", x: 5, y: 5, visibility: "all", actor: { ref: odo } } });
+    await ops.send({ t: "room.setPlayerScene", sceneId: keep });
+    const lines: string[] = [];
+    try {
+      for (const at of FU30_AT) {
+        const sweep = new Sweep(`pp-${atName(at)}`);
+        const page = await dmPageFor(at.size);
+        page.setDefaultTimeout(10_000);
+        await openAt(page, at.size, at.scale);
+        await waitFor("the DM's snapshot", () => dmSocket.state);
+        try {
+          const showFloor = async (name: string) => {
+            const scenes = await openDmPanel(page, "Scenes");
+            await openSceneGroup(scenes, "Floors");
+            const back = scenes.locator(floorRoot("page")).getByRole("button", { name: "Back to Floors" });
+            if ((await back.count()) > 0) await back.click();
+            await scenes.locator(floorRoot("group")).getByRole("button", { name: new RegExp(`^${name},`) }).click();
+            await scenes.locator(floorRoot("page")).getByRole("button", { name: "Go to this floor" }).click();
+            await scenes.locator(floorRoot("page")).getByRole("button", { name: "Back to Floors" }).click();
+          };
+          await viewScene(await openDmPanel(page, "Scenes"), keep);
+          await showFloor("Attic");
+          const list = async () => {
+            const panel = await openCharacters(page);
+            const back = page.getByRole("button", { name: "Back to Characters", exact: true });
+            const make = panel.getByRole("button", { name: "New character", exact: true });
+            await back.or(make).first().waitFor();
+            if (await visible(back)) await back.click();
+            await make.waitFor();
+            return panel;
+          };
+          let panel = await list();
+          await panel.locator(`[data-opener="character:${odo}"]`).click();
+          await openGroup(panel, "Players");
+          const control = panel.getByRole("switch", { name: /^In the party/ });
+          await control.scrollIntoViewIfNeeded();
+          await panel.getByText("Players haven't reached Attic. Odo stands there, so this opens it to them.").first().waitFor();
+          await sweep.measure(page, "pp-page-players", control.locator("xpath=ancestor::*[@data-panel-group][1]"));
+
+          panel = await list();
+          await panel.getByRole("button", { name: "New character", exact: true }).click();
+          const box = panel.getByRole("checkbox", { name: /^In the party/ });
+          await box.scrollIntoViewIfNeeded();
+          await sweep.measure(page, "pp-new-players", box.locator("xpath=ancestor::section[1]"));
+
+          const scenes = await openDmPanel(page, "Scenes");
+          const sources = (await openSceneGroup(scenes, "Fog and vision")).locator("[data-sight-sources]");
+          await sources.getByRole("button", { name: "Add to the party, Odo", exact: true }).scrollIntoViewIfNeeded();
+          await sweep.measure(page, "pp-sight-sources", sources);
+          await sweep.add(page, "pp-sight-sources-contained", await containmentLines(sources, `${sweep.at} pp-sight-sources`));
+
+          panel = await list();
+          await panel.locator(`[data-opener="character:${mira}"]`).click();
+          await panel.getByRole("button", { name: "Place a token", exact: true }).click();
+          const row = page.getByRole("toolbar", { name: "Add token options" });
+          await row.getByText("Players haven't reached Attic. Placing Mira here opens it to them.").filter({ visible: true }).first().waitFor();
+          await sweep.measure(page, "pp-add-token", row);
+          await sweep.add(page, "pp-add-token-contained", await containmentLines(row, `${sweep.at} pp-add-token`));
+          await shots.take(page, `alignment-${sweep.at}-pp-add-token`);
+          await pickTool(page, "Select");
+          await showFloor("Ground floor");
+          if (dmSocket.state?.openFloors?.[attic]) sweep.lines.push(`${sweep.at} pp-add-token: holding Mira over Attic opened it to players`);
+        } finally {
+          await escapeAll(page);
+        }
+        console.log(`${sweep.at}: measured ${[...sweep.seen].join(", ")}`);
+        lines.push(...sweep.lines);
+      }
+    } finally {
+      await ops.send({ t: "room.setPlayerScene", sceneId: run.sceneId }).catch(() => {});
+      await ops.send({ t: "scene.delete", sceneId: keep }).catch(() => {});
+      for (const characterId of [odo, mira]) await ops.send({ t: "character.delete", characterId }).catch(() => {});
+      // Later steps start on the players' scene.
+      const page = await dmPageFor(FU30_AT.at(-1)!.size);
+      await viewScene(await openDmPanel(page, "Scenes"), run.sceneId);
+      await escapeAll(page);
+    }
+    assert.deepEqual(lines, [], "a control that puts a character in the party, or Add token's warning, out of line");
+    withinSnapshotBudget("pp-align");
   });
 }
 
