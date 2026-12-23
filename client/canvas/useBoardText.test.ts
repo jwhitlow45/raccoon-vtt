@@ -6,7 +6,7 @@ import { createStore } from "zustand/vanilla";
 import type { Token, Viewer } from "#shared/model.ts";
 import { projectState } from "#shared/project.ts";
 import { actor, chance, character, DM, int, member, numbered, P1, P2, pick, rng, room, token as makeToken } from "#shared/testutil.ts";
-import { boardSizes, setBoardInterfaceScale } from "../lib/boardScale.ts";
+import { boardSizes, holdBoardScale, setBoardInterfaceScale } from "../lib/boardScale.ts";
 import { holds, labelStyle, overlaps, placeLabels, type Box, type LabelInput } from "../lib/boardText.ts";
 import { labelsFor, labelText } from "../lib/labels.ts";
 import { displayName, type ViewToken } from "../lib/scene.ts";
@@ -372,6 +372,33 @@ describe("words at the edge of the clear board", () => {
       setBoardInterfaceScale(1);
     }
   });
+
+  /** The crowd as each board lays it out: at Top-down's own places, at Isometric's, and with a bar across it. */
+  const boards: Record<string, Partial<BoardTextInput>> = {
+    "Top-down": {},
+    Isometric: { place: (t) => ({ x: t.x - t.y, y: (t.x + t.y) / 2, ring: { x0: t.x - t.y, y0: (t.x + t.y) / 2 + 0.8, x1: t.x - t.y + 1, y1: (t.x + t.y) / 2 + 1.2 } }) },
+    "Top-down under a bar": { within: { x0: 5.4 * scale, y0: 0, x1: 7.4 * scale, y1: 732 } },
+  };
+  for (const [name, more] of Object.entries(boards)) {
+    test(`${name}: a board covered at another size while a token moved is laid out at its own as if it had just opened (docs/design/design-v1-audience-previews.md 6)`, () => {
+      const crowd = (moved: number) => ([[5, 5], [6, 6], [7, 7], [5, 7], [7, 5], [6, 8], [8, 6]] as const).map(([x, y], i) => goblin(`g${i}`, i === 0 ? x + moved : x, y));
+      setBoardInterfaceScale(1.3);
+      try {
+        const b = board(crowd(0), more);
+        const own = b.text;
+        const hold = holdBoardScale(1);
+        // Nothing but the size in force has changed, here and after the release.
+        assert.notDeepEqual(b.set({}), own, "the held size lays the same tokens out again");
+        b.set({ tokens: crowd(1) });
+        hold.release();
+        const back = b.set({});
+        assert.deepEqual(back, board(crowd(1), more).text);
+        assert.ok([...back.values()].some((t) => t.label?.lines.some((l) => l.px === boardSizes(scale, 1.3).namePx)), "names at 130%, or this case tests nothing");
+      } finally {
+        setBoardInterfaceScale(1);
+      }
+    });
+  }
 
   test("in random crowds under a moving board, no word meets an edge or another token, and a plate stands only by a body that shows", () => {
     for (let seed = 1; seed <= 150; seed++) {

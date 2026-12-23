@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { boardSizes, chipFit, PIN_CELL_PX, screenPx, setBoardInterfaceScale, TEXT_FLOOR_PX } from "./boardScale.ts";
+import { boardScale, boardSizes, chipFit, holdBoardScale, PIN_CELL_PX, screenPx, setBoardInterfaceScale, subscribeBoardScale, TEXT_FLOOR_PX } from "./boardScale.ts";
 
 describe("board sizes for a zoom", () => {
   test("at the pin every mark is its old fixed size", () => {
@@ -81,5 +81,72 @@ describe("readouts at an interface size", () => {
       setBoardInterfaceScale(1);
     }
     assert.equal(screenPx(15), 15);
+  });
+});
+
+describe("the board's text size as a store (docs/design/design-v1-audience-previews.md 6)", () => {
+  /** Runs `body` with a listener that notes the size it reads as it hears, and leaves the device at 100%. */
+  function heard(body: (sizes: number[]) => void): void {
+    const sizes: number[] = [];
+    const stop = subscribeBoardScale(() => sizes.push(boardScale()));
+    try {
+      body(sizes);
+    } finally {
+      stop();
+      setBoardInterfaceScale(1);
+    }
+  }
+
+  test("a change of the device's size is told once, after it is in force, and the same size again is not", () => {
+    heard((sizes) => {
+      setBoardInterfaceScale(1.3);
+      setBoardInterfaceScale(1.3);
+      assert.deepEqual(sizes, [1.3]);
+      assert.equal(boardSizes(PIN_CELL_PX).namePx, boardSizes(PIN_CELL_PX, 1.3).namePx);
+      setBoardInterfaceScale(Number.NaN);
+      assert.deepEqual(sizes, [1.3, 1], "a size that cannot be drawn is 100%");
+    });
+  });
+
+  test("a hold lays its size over the device's, moves with set, and gives the device's latest size back once released", () => {
+    heard((sizes) => {
+      setBoardInterfaceScale(2);
+      const hold = holdBoardScale(1);
+      assert.deepEqual(sizes, [2, 1]);
+      assert.equal(screenPx(12), 12, "every reader takes the held size");
+      setBoardInterfaceScale(1.5);
+      assert.deepEqual(sizes, [2, 1], "a change of the device's size under a hold is kept, and nobody is told");
+      assert.equal(boardScale(), 1);
+      hold.set(1.15);
+      hold.set(1.15);
+      assert.deepEqual(sizes, [2, 1, 1.15]);
+      hold.release();
+      assert.deepEqual(sizes, [2, 1, 1.15, 1.5]);
+      assert.equal(screenPx(12), 18);
+      hold.set(1);
+      assert.equal(boardScale(), 1.5, "a hold that ended holds nothing");
+    });
+  });
+
+  test("a second release does nothing, so the hold of a development double mount stands", () => {
+    heard((sizes) => {
+      setBoardInterfaceScale(2);
+      const first = holdBoardScale(1);
+      first.release();
+      const second = holdBoardScale(1);
+      sizes.length = 0;
+      first.release();
+      assert.equal(boardScale(), 1);
+      assert.deepEqual(sizes, []);
+      second.release();
+      assert.equal(boardScale(), 2);
+    });
+  });
+
+  test("a hold at the device's own size tells nobody", () => {
+    heard((sizes) => {
+      holdBoardScale(1).release();
+      assert.deepEqual(sizes, []);
+    });
   });
 });

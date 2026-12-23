@@ -90,13 +90,72 @@ export type BoardSizes = {
  * 3.16). The names, chips and badges drawn on tokens grow and shrink with
  * the bars and panels, while the map and the tokens themselves keep the
  * zoom's size. A module value, not an argument, because every board
- * renderer reads its sizes here, the token renderers among them, and the
- * canvas draws anew when it changes (canvas/Stage.tsx).
+ * renderer reads its sizes here, the token renderers among them. It is a
+ * small store too: the label layouts and the canvas follow it
+ * (canvas/useBoardText.ts `useBoardScale`, canvas/Stage.tsx) and draw anew
+ * when it changes. The hook stands there and not here, since the e2e runs
+ * read this file with no React in their types.
+ *
+ * View as the TV draws the board at the size a new TV would pick, over a
+ * DM's board that keeps the DM's own (docs/design/design-v1-audience-previews.md 6).
+ * It lays its size over the device's while it shows (`holdBoardScale`), so
+ * the size in force is the newest hold's, else the device's.
  */
-let interfaceScale = 1;
+let deviceScale = 1;
+let holds: readonly { scale: number }[] = [];
+const listeners = new Set<() => void>();
 
+const usable = (scale: number) => (Number.isFinite(scale) && scale > 0 ? scale : 1);
+
+/** The size in force, which every board renderer draws at. */
+export function boardScale(): number {
+  return holds.at(-1)?.scale ?? deviceScale;
+}
+
+/** Makes a change, then tells the listeners if the size in force moved, so whoever lays out on hearing reads the new one. */
+function change(make: () => void): void {
+  const before = boardScale();
+  make();
+  if (boardScale() === before) return;
+  for (const listener of [...listeners]) listener();
+}
+
+/** Takes the device's interface size. Under a hold it is kept for the release, and nobody is told. */
 export function setBoardInterfaceScale(scale: number): void {
-  interfaceScale = Number.isFinite(scale) && scale > 0 ? scale : 1;
+  change(() => {
+    deviceScale = usable(scale);
+  });
+}
+
+/** One size held over the device's. */
+export type BoardScaleHold = {
+  set(scale: number): void;
+  /** Gives the device's size back. Only the first call counts, so a second mount's hold outlives the first one's release. */
+  release(): void;
+};
+
+export function holdBoardScale(scale: number): BoardScaleHold {
+  const hold = { scale: usable(scale) };
+  change(() => {
+    holds = [...holds, hold];
+  });
+  return {
+    set: (next) =>
+      change(() => {
+        hold.scale = usable(next);
+      }),
+    release: () =>
+      change(() => {
+        holds = holds.filter((h) => h !== hold);
+      }),
+  };
+}
+
+export function subscribeBoardScale(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
 }
 
 /**
@@ -104,11 +163,11 @@ export function setBoardInterfaceScale(scale: number): void {
  * reading, at this device's interface size: its design size scaled, to
  * half pixels as the board's text sizes are.
  */
-export function screenPx(designPx: number, ui: number = interfaceScale): number {
+export function screenPx(designPx: number, ui: number = boardScale()): number {
   return half(designPx * ui);
 }
 
-export function boardSizes(cellPx: number, ui: number = interfaceScale): BoardSizes {
+export function boardSizes(cellPx: number, ui: number = boardScale()): BoardSizes {
   const f = cellPx / PIN_CELL_PX;
   const nameUnrounded = unroundedTextPx(12, cellPx, 16);
   const namePx = half(nameUnrounded);

@@ -74,7 +74,7 @@ import { displayName, drawsAboveFog, dragAim, footprint, type ViewToken } from "
 import { theme } from "../lib/theme.ts";
 import { BoardViewContext, boardPxOf, boardViewsOf, jumpCamera, useBoardPills, useWriteRestView } from "./boardView.ts";
 import { useBoardFontEpoch } from "./boardFont.ts";
-import { useBoardText, type TokenText } from "./useBoardText.ts";
+import { useBoardScale, useBoardText, type TokenText } from "./useBoardText.ts";
 import { ownsToken as memberOwns } from "../features/tokens/access.ts";
 import { followOps, lastMoveSlot } from "../features/tokens/undoMove.ts";
 import type { ClientOp } from "#shared/protocol.ts";
@@ -1119,13 +1119,14 @@ export function MapStage(props: {
   const pills = useBoardPills();
   // The DM's labels on the map, as this viewer's projection holds them: token labels keep off them, measured as the builder draws them.
   const allMapLabels = useRoomView((s) => s.floorView?.labels ?? EMPTY_MAP_LABELS);
-  // The board's text and marks follow the interface size (lib/boardScale.ts), so a new size lays the labels out again.
+  // The bars and panes over the map take this device's interface size. The board's own text and marks follow the size in force (lib/boardScale.ts), which useBoardText reads for itself.
   const zoom = useUiScale();
-  // So does the interface font arriving, since widths measured before it are the fallback's (boardFont.ts).
+  const boardTextScale = useBoardScale();
+  // The interface font arriving lays the labels out again, since widths measured before it are the fallback's (boardFont.ts).
   const fontEpoch = useBoardFontEpoch();
   const mapLabels = useMemo(
     () => Object.values(allMapLabels).flatMap((l) => (l && l.sceneId === scene.id ? [labelBox(l, measureMapLabel)] : [])),
-    [allMapLabels, scene.id, zoom, fontEpoch],
+    [allMapLabels, scene.id, fontEpoch],
   );
   const movesAny = useCallback((t: ViewToken) => movesOthers(t, settings, youId), [settings, youId]);
   // The lock shows where it is the only thing in the way of a drag.
@@ -1747,14 +1748,15 @@ export function MapStage(props: {
   /**
    * Konva makes each layer's canvas at the pixel ratio set when it mounts,
    * so a change of low power remounts the stage at the new one. A change of
-   * the interface size does too, since every board renderer reads its marks'
+   * the board's text size does too, the interface size or the one View as
+   * the TV holds over it, since every board renderer reads its marks'
    * sizes as it draws (lib/boardScale.ts). So does the interface font
    * arriving after the board first drew (boardFont.ts): Konva measures a
    * text only when it is made or changed, and layers place their pills from
    * widths measured as they mount. The camera is this component's state and
    * stays.
    */
-  const stageKey = `${stageMountKey(lowPower, zoom)}:${fontEpoch}`;
+  const stageKey = `${stageMountKey(lowPower, boardTextScale)}:${fontEpoch}`;
   applyPixelRatio(lowPower);
   useEffect(() => {
     // The stage on screen takes the gestures: Top-down's, or the isometric board's main stage.

@@ -1,7 +1,7 @@
-import { useMemo, useRef } from "react";
+import { useMemo, useRef, useSyncExternalStore } from "react";
 import type { Actor, Character } from "#shared/model.ts";
 import { hpLess } from "#shared/rules/hp.ts";
-import { boardSizes, screenPx } from "../lib/boardScale.ts";
+import { boardScale, boardSizes, subscribeBoardScale } from "../lib/boardScale.ts";
 import { focusLines, focusStyle, grow, holds, labelStyle, overlaps, placeLabels, showsNumberBadge, type Box, type LabelInput, type LabelLine, type Obstacle, type PlacedLabel } from "../lib/boardText.ts";
 import { badgeNumber, labelOf, type Label, type Labels } from "../lib/labels.ts";
 import { drawnAt, footprint, type ViewToken } from "../lib/scene.ts";
@@ -129,6 +129,9 @@ function wordsBox(text: TokenText, { box }: Seat): Box | null {
   return b && { x0: b.x0 + box.x0, y0: b.y0 + box.y0, x1: b.x1 + box.x0, y1: b.y1 + box.y0 };
 }
 
+/** The board's text size in force (lib/boardScale.ts), for what lays out or mounts by it. The same value serves a render outside the browser, as a component's unit test makes. */
+export const useBoardScale = (): number => useSyncExternalStore(subscribeBoardScale, boardScale, boardScale);
+
 export function useBoardText(input: BoardTextInput): Map<string, TokenText> {
   // The last layout and the sizes and font it was measured in, read and written inside the layout on purpose: its shapes steer the next one, never trigger one.
   const previous = useRef<{ measured: string; placed: Map<string, PlacedLabel> }>({ measured: "", placed: new Map() });
@@ -136,18 +139,20 @@ export function useBoardText(input: BoardTextInput): Map<string, TokenText> {
   const { tokens, scale, characters, role, ownsToken, activeTokenId, selectedId, plateIds, pills, boardPx, boardHeightPx, mapLabels, lockShown, fontEpoch, place, within } = input;
   const plated = selectedId !== null && plateIds.has(selectedId);
   const labels = input.labels ?? roomLabels;
+  // Nothing passes the size in, so the layout lists it: a token that moves under another size would else keep that size's letters here.
+  const size = useBoardScale();
   // The layouts at the clear board's edge, kept while they run on, and each token's text as they last gave it.
   const edge = useRef<Map<string, PlacedLabel> | null>(null);
   const edgeText = useRef<Map<string, TokenText>>(new Map());
   const layout = useMemo(() => {
-    // A new font or interface size is a new measure, so labels are laid out afresh, not held to shapes measured in the old one.
-    const measured = `${fontEpoch}:${screenPx(100)}`;
+    // A new font or text size is a new measure, so labels are laid out afresh, not held to shapes measured in the old one.
+    const measured = `${fontEpoch}:${size}`;
     const kept = previous.current.measured === measured ? previous.current.placed : undefined;
     if (!kept) edge.current = null;
     const laid = layoutBoardText({ tokens, scale, characters, role, ownsToken, activeTokenId, selectedId, plated, pills, boardPx, boardHeightPx, mapLabels, lockShown, fontEpoch, place, labels }, kept);
     previous.current = { measured, placed: laid.placed };
     return laid;
-  }, [tokens, scale, characters, role, ownsToken, activeTokenId, selectedId, plated, pills, boardPx, boardHeightPx, mapLabels, lockShown, fontEpoch, place, labels]);
+  }, [tokens, scale, characters, role, ownsToken, activeTokenId, selectedId, plated, pills, boardPx, boardHeightPx, mapLabels, lockShown, fontEpoch, size, place, labels]);
 
   /*
    * A pan moves the clear board over the labels, so it must not lay them
