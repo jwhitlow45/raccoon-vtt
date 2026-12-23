@@ -119,21 +119,20 @@ type Win = {
   dispatchEvent(e: unknown): void;
   StorageEvent: new (type: string, init: { key: string; newValue: string }) => unknown;
   innerWidth: number;
-  document: { documentElement: { scrollWidth: number; style: { colorScheme: string } }; querySelector(s: string): { style: { zoom: string } } | null };
+  document: { documentElement: { scrollWidth: number; style: { colorScheme: string } } };
 };
 
-/**
- * Draws the page's column at an interface size. The join page does not take
- * the device's Interface size yet, so the test scales the column as the
- * room scales its own parts.
- */
+/** Picks an Interface size with the join page's own size button, which reads the size the page draws at. */
 async function drawAt(page: Page, scale: number): Promise<void> {
-  const drawn = await page.evaluate((zoom) => {
-    const column = (globalThis as unknown as Win).document.querySelector("main > *");
-    if (column) column.style.zoom = String(zoom);
-    return column !== null;
-  }, scale);
-  assert.ok(drawn, "the page has no column to scale");
+  const size = `${Math.round(scale * 100)}%`;
+  const button = page.locator("header").getByRole("button", { name: /^Interface size \d+%$/ });
+  if ((await button.innerText()) === `Interface size ${size}`) return;
+  await button.click();
+  const dialog = page.getByRole("dialog", { name: "Interface size", exact: true });
+  await dialog.getByRole("radio", { name: size, exact: true }).check({ force: true });
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await dialog.waitFor({ state: "detached" });
+  await page.locator("header").getByRole("button", { name: `Interface size ${size}`, exact: true }).waitFor();
 }
 
 async function theme(page: Page, choice: "dark" | "light"): Promise<void> {
