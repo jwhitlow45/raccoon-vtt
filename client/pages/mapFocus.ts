@@ -36,7 +36,8 @@ const TAKES_NO_KEY = "h1, [data-alert]";
  * name, which takes focus as the room opens, and an alert card's frame,
  * which takes it as the card before it goes, do nothing with a key either.
  * A control inside a card keeps its Space, since only the frame itself
- * counts.
+ * counts. The placement marker takes focus back under the same rule
+ * (features/placing/host.ts).
  */
 export function spaceMovesMap(active: Element | null, body: Element | null, map: Element | null): boolean {
   return active === null || active === body || (map !== null && active === map) || active.matches(TAKES_NO_KEY);

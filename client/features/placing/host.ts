@@ -17,6 +17,14 @@ const KEYS_REST_MS = 500;
 /** What the marker works in now: the scene, the tool in use and the view, read when a key is pressed. */
 export type Here = { ctx: ToolContext; tool: string; scene: Scene; view: View };
 
+/** The marker's side of what has focus. */
+export type MarkerFocus = {
+  /** The marker takes focus with its next render. */
+  take(): void;
+  /** Whether no control has it: it is nowhere, on the page or on the map (pages/mapFocus.ts). */
+  loose(): boolean;
+};
+
 export type Voice = { now(text: string): void; atRest(text: string): void; stop(): void };
 
 /** The tool's polite status, with held keys heard once, when they rest. */
@@ -44,10 +52,9 @@ export function restingVoice(scope: RoomScope): Voice {
 
 /**
  * What the keys and the options row's button do to the marker, apart from
- * its drawing (PlaceMarker.tsx). `takeFocus` marks that the marker takes
- * focus with its next render.
+ * its drawing (PlaceMarker.tsx).
  */
-export function createPlaceHost(scope: RoomScope, read: () => Here, voice: Voice, takeFocus: () => void): PlaceHost {
+export function createPlaceHost(scope: RoomScope, read: () => Here, voice: Voice, focus: MarkerFocus): PlaceHost {
   const slot = scope.get(placementSlot);
   const keys = scope.get(stageKeysSlot);
   const start = (): Marker => {
@@ -56,7 +63,7 @@ export function createPlaceHost(scope: RoomScope, read: () => Here, voice: Voice
     return markerStart(sceneGrid(scene), scene.bounds, middle, tool, scene.id);
   };
   const show = () => {
-    takeFocus();
+    focus.take();
     const { scene } = read();
     const marker = start();
     slot.store.setState({ marker });
@@ -73,6 +80,8 @@ export function createPlaceHost(scope: RoomScope, read: () => Here, voice: Voice
       }
       const grid = sceneGrid(scene);
       const next = markerStep(grid, scene.bounds, view, markerWithin(grid, scene.bounds, m), arrow, by);
+      // A drag of the map leaves the marker standing with focus on the page, where the arrows still move it and Enter would place nothing.
+      if (focus.loose()) focus.take();
       slot.store.setState({ marker: next });
       const chunks = ctx.getState().view?.buildChunks ?? {};
       const words = markerWords(next, isHex(grid) ? "hex" : "square", footprintGround(chunks, { sceneId: scene.id, size: "medium", x: next.at.x - 0.5, y: next.at.y - 0.5 }), cellNameAt(grid, scene.bounds, next.at));

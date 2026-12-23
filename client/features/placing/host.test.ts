@@ -36,7 +36,7 @@ type Sent = { t: string; token: TokenInput };
 function setUp(state = platform(), dispatches = true) {
   const scope = new RoomScope();
   const local = { tool: "add-token", selectedId: null as string | null };
-  const log = { sent: [] as Sent[], notes: [] as string[], selected: [] as [string, unknown][], focused: 0 };
+  const log = { sent: [] as Sent[], notes: [] as string[], selected: [] as [string, unknown][], focused: 0, loose: false };
   let n = 0;
   const ctx = {
     actions: { dispatch: (op: Sent) => (dispatches ? (log.sent.push(op), 1) : null), newId: () => `t${n++}` },
@@ -57,7 +57,7 @@ function setUp(state = platform(), dispatches = true) {
   slot.tool = "add-token";
   scope.get(stageKeysSlot).middle = () => ({ x: 7.3, y: 9.8 });
   placeTool.activate!(ctx);
-  const host = createPlaceHost(scope, () => ({ ctx, tool: local.tool, scene: state.scenes.s1!, view: TOP_DOWN }), restingVoice(scope), () => log.focused++);
+  const host = createPlaceHost(scope, () => ({ ctx, tool: local.tool, scene: state.scenes.s1!, view: TOP_DOWN }), restingVoice(scope), { take: () => void log.focused++, loose: () => log.loose });
   slot.host = host;
   return { state, scope, ctx, slot, host, log, local, said: () => scope.get(toolVoiceSlot).getState().text, marker: () => slot.store.getState().marker };
 }
@@ -77,6 +77,16 @@ describe("the marker's keys", () => {
     host.step([0, -1], 5);
     assert.deepEqual(marker()?.at, { x: 8.5, y: 4.5 });
     assert.equal(said(), "1 square right and 5 up from where it started, at I5.");
+  });
+
+  test("an arrow gives the marker focus back once it fell to the page or the map, and takes it from no control", () => {
+    const { host, log } = setUp();
+    host.show();
+    host.step([1, 0], 1);
+    assert.equal(log.focused, 1, "as it shows, and no more while the marker or a control has it");
+    log.loose = true;
+    host.step([1, 0], 1);
+    assert.equal(log.focused, 2, "after a drag of the map");
   });
 
   test("a held arrow is heard once, half a second after the last repeat", () => {

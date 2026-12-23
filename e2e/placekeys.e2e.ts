@@ -470,6 +470,21 @@ describe("raccoon-vtt: placing on the map by keys", { timeout: 600_000 }, () => 
     await clearTokens();
   });
 
+  test("pk-7b. a drag of the map takes focus from the marker, and the next arrow gives it back, so Enter places", async () => {
+    await keyOnMap(dm, "t");
+    await markerFocused(dm);
+    const from = await pagePoint(dm, BOUNDS, { x: 4.5, y: 4.5 });
+    await dm.mouse.move(from.x, from.y);
+    await dm.mouse.down({ button: "right" });
+    await dm.mouse.move(from.x + 40, from.y + 30, { steps: 5 });
+    await dm.mouse.up({ button: "right" });
+    await focusIs(dm, "page", "focus after the drag");
+    await dm.keyboard.press("ArrowRight");
+    await markerFocused(dm);
+    await placing(1, () => dm.keyboard.press("Enter"));
+    await clearTokens();
+  });
+
   test("pk-8. on a floor 10 ft up, with a wall beside every square: the marker steps past the walls, says the height, and the token stands on the floor", async () => {
     await ops.send({ t: "build.height", sceneId: run.sceneId, cells: PLATFORM.map((c) => `${c.x},${c.y}`), height: 10 });
     await ops.send({ t: "build.edge", sceneId: run.sceneId, edges: PLATFORM.map((c) => ({ key: `${c.x},${c.y},w`, feature: { kind: "wall" as const } })) });

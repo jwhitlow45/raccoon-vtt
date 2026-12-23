@@ -7,6 +7,7 @@ import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { openerNow, pageHome } from "../../lib/opener.ts";
 import { ON_BOARD, ON_BOARD_STYLE, theme } from "../../lib/theme.ts";
 import type { View } from "../../lib/view.ts";
+import { mapFocusSlot, spaceMovesMap } from "../../pages/mapFocus.ts";
 import { useChromeCamera, type ChromeCamera } from "../../state/liveCamera.ts";
 import { useScoped } from "../../state/scope.ts";
 import { stageKeysSlot } from "../../state/shortcuts.ts";
@@ -50,8 +51,13 @@ export function PlaceMarkerHost(props: { ctx: ToolContext; tool: string; scene: 
   const focusNext = useRef(false);
 
   useLayoutEffect(() => {
-    const host = createPlaceHost(scope, () => here.current, voice, () => {
-      focusNext.current = true;
+    const map = scope.get(mapFocusSlot);
+    const host = createPlaceHost(scope, () => here.current, voice, {
+      take: () => {
+        focusNext.current = true;
+      },
+      // As Space reads it, and not whether the last press was on the map (lib/opener.ts wentToMap): that is false once a sheet that closed gave focus to the map, where Enter would still place nothing.
+      loose: () => spaceMovesMap(document.activeElement, document.body, map.el),
     });
     slot.host = host;
     return () => {

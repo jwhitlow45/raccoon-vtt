@@ -719,7 +719,7 @@ The Builder tool is the DM's. Its mode picker shows every mode as an even tile w
 - Token kinds: player character, NPC, monster, and object or marker.
 - **The placement marker** places by keyboard what otherwise waits for a tap on the map: a monster, a character, a saved encounter, a blank token or a map pin. It is the DM's, and players and the table display never receive it.
   - It is a dashed ghost of exactly what the next tap would place. It shows in the middle of the map when a Place button, T or M is pressed by keyboard or by a screen reader on a computer, or at the first arrow key while something waits. A mouse click or a tap brings none.
-  - The arrow keys move it and Enter places there, with the copies spread out and standing on the ground as after a tap (see Placing under Shortcuts).
+  - The arrow keys move it and Enter places there, with the copies spread out and standing on the ground as after a tap (see Placing under Shortcuts). A drag of the map takes focus from the marker, and the next arrow gives it back.
   - A screen reader hears how far it stands from where it started and on which cell, "3 squares right and 1 up from where it started, at G7.", by the same column letters and row numbers as the Outliner's lines and the spoken moves.
   - Place in the middle, in the tool's options, places with no aiming, which is the way for a screen reader on a phone. While the marker shows, it reads Place at the marker.
   - Cancel places nothing and puts focus back on the button that started it.
