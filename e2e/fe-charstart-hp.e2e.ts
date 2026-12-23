@@ -7,6 +7,7 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page } 
 import { uuidv7 } from "#shared/ids.ts";
 import { assertCanvasAt, barControl, ConsoleWatch, OpSocket, openSideTab, pagePoint, Shots, sideTabName, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
 import { openGroup } from "./helpers/groups.ts";
+import { undoSetup } from "./helpers/undoScope.ts";
 
 /**
  * What raising Max HP does to HP (client/features/tokens/MaxHpChoice.tsx),
@@ -21,11 +22,11 @@ import { openGroup } from "./helpers/groups.ts";
  * - ch-6: a commit by a tap elsewhere: said once in the room's voice, with the row's look at 390 and 320 px.
  * - ch-7: a DM resting in a note follows an edit of it made elsewhere and sends nothing back.
  * - ch-8: an unmet goblin's label and its stored name, Escape, a new name, and the tooltip that goes with the name.
- * - ch-9: a character renamed from its token takes the tokens named like it, and one undo gives them back.
+ * - ch-9: a character renamed from its token takes the tokens named like it, and one Undo setup gives them back.
  * - ch-10: Pat renames a PC token lent to them, and it alone, and a lent creature's Max HP asks as well.
- * - ch-11: a click on the map that opens the row and closes the panel in one press, and one after Enter, save the maximum and leave HP.
- * - ch-12: a creature with no HP given 12 by someone else while Dana types 30.
- * - ch-13: a tap just under the field, where Fill is drawn by the time it ends, answers nothing.
+ * - ch-11: a click on the map that opens the row and closes the panel in one press, and one after Enter, save the maximum and leave HP. Escape beside the panel, from a button and from nowhere, is Cancel and closes nothing.
+ * - ch-12: a creature with no HP given 12 by someone else while Dana types 30, then Escape in the field and beside it.
+ * - ch-13: a tap just under the field, where Fill is drawn by the time it ends, answers nothing. In a sheet over the whole screen, Escape is Cancel with the sheet left open, and in the field it closes the sheet and drops the number.
  * - ch-14: no page logged an error.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus ninety-one, one file after
@@ -165,6 +166,12 @@ async function clickMap(page: Page): Promise<void> {
   }
   assert.fail("no clear place on the map");
 }
+
+/** Leaves focus on the page itself, as a tap on nothing does. */
+const dropFocus = (page: Page): Promise<void> => page.evaluate(() => (globalThis as unknown as { document: { activeElement: { blur(): void } | null } }).document.activeElement?.blur());
+
+/** How many changes of HP this page has sent, which an Escape must leave alone. */
+const hpSent = (from: SocketWatch): number => from.sent.filter((m) => m.includes("actor.hp")).length;
 
 const nameButton = (panel: Locator): Locator => panel.locator("[data-creature-heading]").getByRole("button");
 
@@ -485,14 +492,15 @@ describe("fe-charstart-hp: a raised Max HP asks, fields follow, and a name is re
     assert.equal(dmSocket.state?.tokens[run.goblin.id]?.name, "Goblin");
   });
 
-  test("ch-9. a character renamed from its token takes the token named like it and not the disguise, and one undo gives both names back", async () => {
+  test("ch-9. a character renamed from its token takes the token named like it and not the disguise, and one Undo setup gives both names back", async () => {
     const panel = await tokenPanel(dm, run.morganToken, "Morgan");
     await nameButton(panel).click();
     await dm.keyboard.type("Mira");
     await dm.keyboard.press("Enter");
     const names = (at: SocketWatch) => [at.state?.characters[run.morgan]?.name, at.state?.tokens[run.morganToken.id]?.name, at.state?.tokens[run.oldSailor.id]?.name].join(", ");
     await waitFor("Mira on Pat's phone", () => (names(patSocket) === "Mira, Mira, Old Sailor" ? true : null));
-    await dm.getByRole("button", { name: "Undo", exact: true }).first().click();
+    // A character's name is Setup, which the top bar's Undo never reaches.
+    await undoSetup(dm);
     await waitFor("Morgan again", () => (names(patSocket) === "Morgan, Morgan, Old Sailor" ? true : null));
   });
 
@@ -518,7 +526,7 @@ describe("fe-charstart-hp: a raised Max HP asks, fields follow, and a name is re
     await tokenAt(run.wolf.id, 24, 24, "the wolf");
   });
 
-  test("ch-11. a click on the map with a raise just typed, or with its row open, saves the maximum and leaves HP as it is", async () => {
+  test("ch-11. a click on the map with a raise just typed, or with its row open, saves the maximum and leaves HP as it is, and Escape beside the row is Cancel", async () => {
     await morganAt(7, 10);
     let panel = await tokenPanel(dm, run.morganToken, "Morgan");
     await maxOf(panel).click();
@@ -530,6 +538,21 @@ describe("fe-charstart-hp: a raised Max HP asks, fields follow, and a name is re
     panel = await tokenPanel(dm, run.morganToken, "Morgan");
     assert.equal(await maxOf(panel).inputValue(), "24");
     assert.equal(await rowOf(panel, 24).count(), 0, "the question came back");
+    const sent = hpSent(dmSocket);
+    for (const from of ["a button", "nowhere"] as const) {
+      await maxOf(panel).click();
+      await dm.keyboard.type("40");
+      await dm.keyboard.press("Enter");
+      await rowOf(panel, 40).waitFor();
+      if (from === "a button") await panel.getByRole("button", { name: "Combat", exact: true }).focus();
+      else await dropFocus(dm);
+      await dm.keyboard.press("Escape");
+      await gone(rowOf(panel, 40), `the row after Escape from ${from}`);
+      assert.equal(await maxOf(panel).inputValue(), "24", `Escape from ${from}`);
+      assert.equal(await panel.locator("[data-creature-heading]").filter({ hasText: "Morgan" }).count(), 1, `Escape from ${from} let go of Morgan as well`);
+      assert.equal(await hasFocus(maxOf(panel)), false, `Escape from ${from} moved focus into the field`);
+    }
+    assert.equal(hpSent(dmSocket), sent, "Escape sent a maximum");
     await maxOf(panel).click();
     await dm.keyboard.type("40");
     await dm.keyboard.press("Enter");
@@ -539,7 +562,7 @@ describe("fe-charstart-hp: a raised Max HP asks, fields follow, and a name is re
     await patSees(7, 40);
   });
 
-  test("ch-12. a creature with no HP given 12 by someone else while Dana types 30 keeps the field under them, then asks from 12", async () => {
+  test("ch-12. a creature with no HP given 12 by someone else while Dana types 30 keeps the field under them, then asks from 12, and Escape drops a later raise", async () => {
     const panel = await tokenPanel(dm, run.ooze, "Ooze");
     await maxOf(panel).click();
     await dm.keyboard.type("30");
@@ -555,9 +578,25 @@ describe("fe-charstart-hp: a raised Max HP asks, fields follow, and a name is re
     await focused(maxOf(panel), "the pair's Max HP");
     assert.equal(await marked(maxOf(panel)), "[30]");
     await tokenAt(run.ooze.id, 12, 30, "the ooze");
+
+    const sent = hpSent(dmSocket);
+    for (const from of ["the field", "nowhere"] as const) {
+      // Entering the field selects its number. A click in one that has focus places the caret.
+      await dropFocus(dm);
+      await maxOf(panel).click();
+      await dm.keyboard.type("50");
+      await dm.keyboard.press("Enter");
+      await rowOf(panel, 50).waitFor();
+      if (from === "the field") await maxOf(panel).click();
+      else await dropFocus(dm);
+      await dm.keyboard.press("Escape");
+      await gone(rowOf(panel, 50), `the row after Escape from ${from}`);
+      assert.equal(await maxOf(panel).inputValue(), "30", `Escape from ${from}`);
+    }
+    assert.equal(hpSent(dmSocket), sent, "Escape sent a maximum");
   });
 
-  test("ch-13. on a phone, a tap that lands where the row then draws Fill leaves HP alone, and a tap on the row answers", async () => {
+  test("ch-13. on a phone, a tap that lands where the row then draws Fill leaves HP alone, and a tap on the row answers, and in a sheet over the whole screen Escape drops the raise", async () => {
     await ops.send({ t: "actor.hp", target: { tokenId: run.wolf.id }, change: { kind: "set", cur: 11, max: 24 } } as never);
     await tokenAt(run.wolf.id, 11, 24, "the wolf");
     const wolf = pat.getByRole("region", { name: "Token", exact: true });
@@ -584,6 +623,37 @@ describe("fe-charstart-hp: a raised Max HP asks, fields follow, and a name is re
     await row.getByRole("button", { name: "Keep HP: 11 of 40", exact: true }).tap();
     await tokenAt(run.wolf.id, 11, 40, "the wolf");
     await gone(row, "the row after Keep");
+
+    // Over the whole screen the sheet is modal, and the browser itself closes it on an Escape nobody used.
+    const sheet = pat.locator('dialog[data-rvtt-sheet][aria-label="Token"]');
+    await sheet.getByRole("button", { name: "Expand sheet" }).focus();
+    await pat.keyboard.press("Enter");
+    const full = async () => ((await sheet.getAttribute("aria-modal")) === "true" ? true : null);
+    await waitFor("the sheet over the whole screen", full);
+    const asks = rowOf(wolf, 60);
+    const ask = async () => {
+      await field.tap();
+      await field.selectText();
+      await pat.keyboard.type("60");
+      await pat.keyboard.press("Enter");
+      await asks.waitFor();
+    };
+    const sent = hpSent(patSocket);
+    await ask();
+    await dropFocus(pat);
+    await pat.keyboard.press("Escape");
+    await gone(asks, "the row after Escape from nowhere");
+    assert.equal(await field.inputValue(), "40");
+    assert.equal(await full(), true, "Escape closed the sheet as well");
+
+    await ask();
+    await field.tap();
+    await pat.keyboard.press("Escape");
+    await sheet.waitFor({ state: "hidden" });
+    // A change sent after it is back once anything the sheet sent as it closed has come too.
+    await ops.send({ t: "actor.hp", target: { tokenId: run.wolf.id }, change: { kind: "set", cur: 9 } } as never);
+    await tokenAt(run.wolf.id, 9, 40, "the wolf");
+    assert.equal(hpSent(patSocket), sent, "Escape sent a maximum");
   });
 
   test("ch-14. no page logged an error", () => {
