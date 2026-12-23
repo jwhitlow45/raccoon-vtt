@@ -272,6 +272,8 @@ describe("raccoon-vtt what an attack roll means", { timeout: 420_000, concurrenc
     await ops.send(token(run.thistle, { kind: "npc", name: "Thistle", x: 7, y: 6, disposition: "ally", actor: { inline: actor(12) } }));
     await ops.send(token(run.bree, { kind: "npc", name: "Bree", x: 5, y: 6, disposition: "ally", actor: { inline: actor(16) } }));
     await ops.send({ t: "encounter.start", entries: [{ id: run.sk1.entry, tokenId: run.sk1.id, value: 20 }, { id: run.morgan.entry, tokenId: run.morgan.id, value: 10 }] });
+    // A fight starts on nobody's turn. The first Next begins the first one.
+    await ops.send({ t: "encounter.next" });
     await waitFor("Skeleton 1's turn", () => (dmSocket.state?.encounter?.activeEntryId === run.sk1.entry ? true : null));
   });
 
@@ -308,13 +310,6 @@ describe("raccoon-vtt what an attack roll means", { timeout: 420_000, concurrenc
       return said.length === 1 && said[0]!.endsWith(comparison(total)) ? true : null;
     });
 
-    await card.getByRole("button", { name: /^Damage, Shortsword/ }).click();
-    const result = card.locator("[data-card-result]");
-    await result.getByText(/Piercing damage/).waitFor();
-    const words = plain(await result.innerText());
-    assert.match(words, new RegExp(`^${total} ?to hit(, [A-Z][a-z]+)* Against .*\\. \\d+ ?Piercing damage`), `the result reads: ${words}`);
-    await shots.take(dm, "fa-3-comparison");
-
     // Shield, and Thistle walks off: her place and Bree's stay, and Morgan's AC is the one he has now.
     await ops.send({ t: "character.update", characterId: run.morgan.characterId, patch: { actor: { ac: 20 } } });
     await ops.send({ t: "token.update", tokenId: run.thistle, patch: { x: 1, y: 1 } });
@@ -324,11 +319,21 @@ describe("raccoon-vtt what an attack roll means", { timeout: 420_000, concurrenc
     assert.equal((await dm.locator('[role="status"]').allTextContents()).filter((t) => t.includes("AC 20")).length, 0, "the changed AC was said");
     await ops.send({ t: "character.update", characterId: run.morgan.characterId, patch: { actor: { ac: 15 } } });
     await ops.send({ t: "token.update", tokenId: run.thistle, patch: { x: 7, y: 6 } });
+    await waitFor("Morgan's own AC back in the line", async () => (plain(await onCard.innerText()) === comparison(total) ? true : null));
+
+    // Last, since the damage takes the attack's place as the newest roll.
+    await card.getByRole("button", { name: /^Damage, Shortsword/ }).click();
+    const result = card.locator("[data-card-result]");
+    await result.getByText(/Piercing damage/).waitFor();
+    const words = plain(await result.innerText());
+    assert.match(words, new RegExp(`^${total} ?to hit(, [A-Z][a-z]+)* Against .*\\. \\d+ ?Piercing damage`), `the result reads: ${words}`);
+    await shots.take(dm, "fa-3-comparison");
   });
 
   test("fa-4. Again on the newest roll is an attack still, and a roll of no Attack button has no such line", async () => {
     const dice = await openDice(dm);
     const last = dice.locator("[data-dice-last]");
+    await plainAttack(dmSocket, dmSocket.you!.memberId, (await cardOf(dm, "Skeleton 1")).getByRole("button", { name: "Attack, Shortsword", exact: true }));
     const line = await plainAttack(dmSocket, dmSocket.you!.memberId, last.getByRole("button", { name: "Again" }));
     await waitFor("the comparison under Again's roll", async () => (plain(await last.locator("[data-attack-line]").innerText().catch(() => "")) === comparison(line.rolls[0]!.total) ? true : null));
     const seen = diceLines(dmSocket).length;
