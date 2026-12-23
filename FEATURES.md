@@ -1367,7 +1367,7 @@ A scene can have weather over its map: rain, snow, fog, falling leaves, ash or s
   - Other players hear and read the Log's line only, and the DM the Log and the tracker. Companions and the table display get no notice.
   - Layout: On a short screen, and on a phone while the DM's roll request shows, it stands beside More and OK with its first sentence whole and as much of the rest as two lines hold. At large interface sizes the words wrap and OK goes under them.
   - With a phone's sheet open it never covers the sheet's title, Close or controls. In an upright or very short sheet it stands under the header, cut the same way, with the room's other lasting notices, and the panel starts below them. Beside a sideways sheet they keep to the map.
-  - Its OK always takes a tap: a toast already up moves clear of it and of the cards it pushes down, and the DM's roll request stops below it.
+  - Its OK always takes a tap: a toast already up moves clear of it and of the cards it pushes down, and the DM's roll request stops below it. Only where the screen is too short for the request under it, as on a small phone held sideways, does the request cover it until it is answered or put off.
 - Healing a dead creature brings it back with the HP healed ("Healing brings back the dead", on by default). Off, healing does nothing to the dead, and the HP entry says so. The DM's Revive is in a dead creature's action bar and its tracker row's options, and brings it back with 1 HP.
   - A dead creature's tracker row shows its name struck through, and a screen reader hears "Dead" after its HP, "HP 0/10, Dead", or once where its HP already reads Dead.
 - Per-turn resources: Reaction used clears at the start of the creature's turn, and Legendary Action pips refill.

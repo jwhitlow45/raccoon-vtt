@@ -152,12 +152,16 @@ export function barChrome(state: { chrome: Chrome | null; lasting: number | null
 
 /**
  * The highest a roll card may reach where it is raised over the bars: the
- * screen's safe top, or a lasting notice's foot, so the notice's OK keeps
- * taking a tap. The card scrolls in what is left, and has it all again once
- * OK is pressed.
+ * screen's safe top, or a lasting notice's foot where the room under it
+ * still holds the card's `least` px, its question, Later, total and Send,
+ * so the notice's OK keeps taking a tap. With less room than that, as at
+ * 480 x 320 at 130%, the card goes over the notice until it is answered or
+ * put off, since the DM's request must always be read and answered.
  */
-export function raisedCardTop(state: { chrome: Chrome; lasting: number | null }): number {
-  return Math.max(state.chrome.safe.top, state.lasting ?? 0);
+export function raisedCardTop(state: { chrome: Chrome; lasting: number | null; height: number; least: number }): number {
+  const { chrome, lasting } = state;
+  if (lasting === null || lasting <= chrome.safe.top) return chrome.safe.top;
+  return state.height - lasting - chrome.toolbar >= state.least ? lasting : chrome.safe.top;
 }
 
 /**

@@ -201,7 +201,8 @@ export function PlayerRolls() {
    * opens it (`summoned`), standing on the toolbar over the tool's options,
    * until it is answered or put off with Later. Where even that leaves too
    * little room, as at 480 x 320 at 130%, it rises over the top bars and
-   * the turn band to the screen's top, or to a lasting notice's foot. Where the screen is too short for
+   * the turn band to the screen's top, or to a lasting notice's foot where
+   * that leaves it `need.least` (barDock.ts raisedCardTop). Where the screen is too short for
    * the choice as well, the card opens scrolled down to its answer row
    * under the sticking header, so its question, Later, total and Send all
    * show and take a tap at once (`need.least`). Only where even that does
@@ -214,7 +215,7 @@ export function PlayerRolls() {
   // An upright phone's strip held open, shown or hidden for a drag: a card that would take the free area under 148 folds for it (docs/design/design-v1-bar-compact.md 3.2, review BC-OPUS-21).
   const heldStrip = useStore(dockStore, (s) => s.heldMode === "span" && s.barOpen);
   const footHeight = useStore(dockStore, (s) => s.foot);
-  const { chrome, raisedTop } = useClearChrome();
+  const { chrome, lasting } = useClearChrome();
   const [need, setNeed] = useState(FOOT_NEED_ESTIMATE);
   const measured = useCallback((next: FootNeed) => setNeed((n) => (n.whole === next.whole && n.least === next.least ? n : next)), []);
   const [summoned, setSummoned] = useState<string | null>(null);
@@ -234,6 +235,7 @@ export function PlayerRolls() {
   const [why, setWhy] = useState<WhyLines>(NO_WHY);
   const { quietWhy, squeezed } = footFold({ viewport: size, chrome, foot: footHeight, held: heldStrip, atFoot, why: why.id === shown?.id ? why : NO_WHY });
   const toolbarRoom = chrome ? size.height - chrome.top - chrome.toolbar : Infinity;
+  const raisedTop = chrome ? raisedCardTop({ chrome, lasting, height: size.height, least: need.least }) : 0;
   const screenRoom = chrome ? size.height - raisedTop - chrome.toolbar : Infinity;
   const decided = {
     yieldsToBar: atFoot && (compactBar || (tooShort && !onToolbar) || squeezed),
@@ -412,6 +414,7 @@ export function PlayerRolls() {
       sheet={width < CARD_MIN_WIDTH}
       hidden={cardHidden || yieldsToBar}
       stand={stand}
+      raisedTop={raisedTop}
       stickyHeader={stickyHeader}
       whole={need.whole}
       quietWhy={quietWhy}
@@ -517,6 +520,8 @@ export function RollCard(props: {
    * on the toolbar up to the screen's top where even that is too short.
    */
   stand: FootStand;
+  /** How high it may reach where it stands over the bars (barDock.ts raisedCardTop). */
+  raisedTop: number;
   /** The header sticks to the card's top while the card has room for it and an answer row under it. */
   stickyHeader: boolean;
   /** At the screen's foot, all it needs to show down to its answer block (FootNeed `whole`), in its own pixels. */
@@ -537,7 +542,7 @@ export function RollCard(props: {
   const levelOf = useProficiency();
   const zoom = useUiScale();
   // The toolbar and the active tool's options as Room measured them (canvas/barDock.ts Chrome), in the card's own pixels, lifted onto the on-screen keyboard while someone types (placedChrome).
-  const { chrome: measured, raisedTop } = useClearChrome();
+  const { chrome: measured } = useClearChrome();
   const typing = useStore(useScoped(barDockSlot), (s) => s.typing);
   /*
    * Where what shows over the keyboard is too short for its total and Send
@@ -773,7 +778,7 @@ export function RollCard(props: {
           : cramped > 0
             ? `calc(${screenHeight(100)} - ${chrome.top + chrome.bottom}px)`
             : props.stand === "screen"
-              ? `calc(${screenHeight(100)} - ${raisedTop + chrome.toolbar}px)`
+              ? `calc(${screenHeight(100)} - ${props.raisedTop + chrome.toolbar}px)`
               : // 70% of the screen, or all it needs where its stand was chosen for having that room (PlayerRolls `tooShort`), so it never scrolls there.
                 `min(max(${screenHeight(70)}, ${props.whole}px), calc(${screenHeight(100)} - ${chrome.top + (props.stand === "options" ? chrome.bottom : chrome.toolbar)}px))`,
         overflowY: "auto",
@@ -796,12 +801,12 @@ export function RollCard(props: {
   );
 }
 
-/** The bars the card keeps clear of, the lasting notices under the top ones included (barDock.ts barChrome), and how high it may be raised over them. No bars until Room has measured. */
-function useClearChrome(): { chrome: Chrome | null; raisedTop: number } {
+/** The bars the card keeps clear of, the lasting notices under the top ones included (barDock.ts barChrome), and those notices' foot. No bars until Room has measured. */
+function useClearChrome(): { chrome: Chrome | null; lasting: number | null } {
   const store = useScoped(barDockSlot);
   const chrome = useStore(store, (s) => s.chrome);
   const lasting = useStore(store, (s) => s.lasting);
-  return useMemo(() => ({ chrome: chrome ? barChrome({ chrome, lasting }) : null, raisedTop: chrome ? raisedCardTop({ chrome, lasting }) : 0 }), [chrome, lasting]);
+  return useMemo(() => ({ chrome: chrome ? barChrome({ chrome, lasting }) : null, lasting }), [chrome, lasting]);
 }
 
 /**

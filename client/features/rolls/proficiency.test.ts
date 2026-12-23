@@ -52,7 +52,7 @@ const text = (html: string) => html.replace(/<[^>]*>/g, "").replaceAll("&#x27;",
 const card = (ask: RollRequest) =>
   render(createElement(RollCard, {
     request: ask, cardRef: createRef<HTMLElement>(), drafts: new Map(), sheet: false, hidden: false,
-    stand: "toolbar", stickyHeader: false, whole: 0, onMeasure() {}, onFold() {}, onEngage() {}, onFocusWithin() {},
+    stand: "toolbar", raisedTop: 0, stickyHeader: false, whole: 0, onMeasure() {}, onFold() {}, onEngage() {}, onFocusWithin() {},
   }));
 
 test("fl7: a waiting chip keeps its line and marks each choice with the creature's own level, and its name says so", () => {

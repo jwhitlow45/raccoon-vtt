@@ -764,10 +764,22 @@ describe("the right lane", () => {
     assert.equal(at(moved), 108 + 52, "the bar starts under the row where it is now");
   });
 
+  test("a roll card raised over the bars covers a lasting notice only where the room under it cannot hold the question, Later, total and Send", () => {
+    // 480 x 320 at 130%, reconnecting in a fight: 246 px of page, the notice's foot near 100.
+    const short = { chrome: DEFAULT_CHROME, height: 246, least: 170 };
+    assert.equal(raisedCardTop({ ...short, lasting: 100 }), 0);
+    assert.equal(raisedCardTop({ ...short, lasting: null }), 0);
+    const room = 246 - 100 - DEFAULT_CHROME.toolbar;
+    assert.equal(raisedCardTop({ ...short, lasting: 100, least: room }), 100, "just enough room");
+    assert.equal(raisedCardTop({ ...short, lasting: 100, least: room + 1 }), 0, "a pixel too little");
+  });
+
   test("a roll card raised over the bars stops at a lasting notice, whose OK must take a tap (LP93-NOTICE-2)", () => {
     const chrome = { ...DEFAULT_CHROME, safe: { ...DEFAULT_CHROME.safe, top: 20 } };
-    assert.equal(raisedCardTop({ chrome, lasting: null }), 20);
-    assert.equal(raisedCardTop({ chrome, lasting: 117 }), 117);
+    const at = { chrome, height: 437, least: 245 };
+    assert.equal(raisedCardTop({ ...at, lasting: null }), 20);
+    assert.equal(raisedCardTop({ ...at, lasting: 114 }), 114);
+    assert.equal(raisedCardTop({ ...at, lasting: 10 }), 20, "a notice inside the safe area");
     assert.equal(barChrome({ chrome, lasting: 117 }).top, 117);
   });
 
