@@ -19,6 +19,13 @@ import { ConsoleWatch, OpSocket, openSideTab, sideTabName, Shots, SocketWatch, s
  * sheet, cutting its CR and Remove), even with its text fields drawn
  * twice as wide, as a platform with a wider font draws them.
  *
+ * And what a press on Add one says back (encfb-1 to encfb-5): the row
+ * holds still under the finger while its card goes in above it, on a
+ * phone, at 200% and on a list too short to scroll, its detail leads with
+ * the count, the press that fills the encounter says so and moves focus to
+ * the limit's line, and Save reads "Save changes" once a saved encounter
+ * changed.
+ *
  * It runs with `pnpm test:e2e` on E2E_PORT plus twenty-seven, one file
  * after another. The other environment variables are the smoke run's
  * (smoke.e2e.ts).
@@ -46,6 +53,7 @@ const run = {
   keeper: uuidv7(),
   warden: uuidv7(),
   encounter: uuidv7(),
+  horde: uuidv7(),
 };
 
 const SIZES = [
@@ -82,18 +90,21 @@ async function sidewaysLines(root: Locator, screen: string): Promise<string[]> {
   return lines.map((line) => `${screen}: ${line}`);
 }
 
-/** The Encounters panel on this layout, its saved encounter "Crypt" opened, and the root it scrolls in. */
-async function openCrypt(page: Page): Promise<Locator> {
+/** The Encounters panel on this layout, and the root it scrolls in. */
+async function openEncounters(page: Page): Promise<Locator> {
   const tabs = page.getByRole("tablist", { name: "Panels" });
-  let panel: Locator;
   if (await tabs.isVisible()) {
     await openSideTab(page, "Encounters");
-    panel = page.getByRole("tabpanel", { name: sideTabName("Encounters") });
-  } else {
-    await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Panels/ }).click();
-    await page.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Encounters/ }).click();
-    panel = page.locator('dialog[data-rvtt-sheet][aria-label="Encounters"]');
+    return page.getByRole("tabpanel", { name: sideTabName("Encounters") });
   }
+  await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Panels/ }).click();
+  await page.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Encounters/ }).click();
+  return page.locator('dialog[data-rvtt-sheet][aria-label="Encounters"]');
+}
+
+/** The Encounters panel with its saved encounter "Crypt" opened. */
+async function openCrypt(page: Page): Promise<Locator> {
+  const panel = await openEncounters(page);
   await panel.getByRole("button", { name: /^Crypt/ }).first().click();
   await page.getByRole("button", { name: "Remove Crypt Keeper" }).waitFor();
   return panel;
@@ -102,6 +113,66 @@ async function openCrypt(page: Page): Promise<Locator> {
 /** A saved encounter's line, from its Remove: the button's row, then the line. */
 function lineOf(page: Page, name: string): Locator {
   return page.getByRole("button", { name: `Remove ${name}` }).locator("xpath=ancestor::div[2]");
+}
+
+/** The room at a size and an interface size. */
+async function openRoom(page: Page, size: { width: number; height: number }, scale: number): Promise<void> {
+  await page.setViewportSize(size);
+  await page.goto(`${server.origin}/`);
+  await page.evaluate((s) => localStorage.setItem("rvtt.uiScale", String(s)), scale);
+  await page.goto(`${server.origin}/r/${run.roomId}`);
+  await page.getByRole("status", { name: "Connected" }).first().waitFor();
+}
+
+function addRow(panel: Locator, name: string): Locator {
+  return panel.getByRole("button", { name: `Add one ${name}`, exact: true });
+}
+
+/** A new encounter with `query` in its search, once its row for `name` shows. */
+async function newEncounter(page: Page, query: string, name: string): Promise<Locator> {
+  const panel = await openEncounters(page);
+  await panel.getByRole("button", { name: "New encounter", exact: true }).click();
+  await panel.getByRole("searchbox", { name: "Search monsters to add" }).fill(query);
+  await addRow(panel, name).waitFor();
+  return panel;
+}
+
+/** The status a press on Add one speaks through, once it says `words`. */
+async function hears(panel: Locator, words: string): Promise<void> {
+  await panel.getByRole("status").filter({ hasText: words }).waitFor({ state: "attached" });
+}
+
+async function topOf(el: Locator, what: string): Promise<number> {
+  const box = await el.boundingBox();
+  assert.ok(box, `${what} is drawn`);
+  return box.y;
+}
+
+/** Presses Add one Goblin Warrior twice at the very same point, as a finger does, and checks that both presses reached it and it never moved. */
+async function pressTwice(page: Page, panel: Locator, press: (x: number, y: number) => Promise<void>, screen: string): Promise<void> {
+  const row = addRow(panel, "Goblin Warrior");
+  await row.scrollIntoViewIfNeeded();
+  const box = await row.boundingBox();
+  assert.ok(box, `${screen}: the row is drawn`);
+  for (const n of [1, 2]) {
+    await press(box.x + box.width / 2, box.y + box.height / 2);
+    await hears(panel, `Goblin Warrior added. ${n} in this encounter.`);
+    await row.filter({ hasText: `×${n} · CR 1/4 · 50 XP` }).waitFor();
+    const moved = (await topOf(row, `${screen}: the row`)) - box.y;
+    assert.ok(Math.abs(moved) < 1, `${screen}: press ${n} moved the row ${moved} px`);
+  }
+  assert.equal(await panel.getByRole("button", { name: /^Add one / }).filter({ hasText: "×" }).count(), 1, `${screen}: no other monster was added`);
+}
+
+/** What has focus: its words, its tag, and whether it shows whole inside the pane that scrolls it. */
+function focusNow(page: Page): Promise<{ words: string; tag: string; inPane: boolean }> {
+  return page.evaluate(() => {
+    type El = { tagName: string; textContent: string | null; closest(s: string): El | null; getBoundingClientRect(): { top: number; bottom: number } };
+    const at = (globalThis as unknown as { document: { activeElement: El | null } }).document.activeElement;
+    const pane = at?.closest("[data-pane-body]")?.getBoundingClientRect();
+    const box = at?.getBoundingClientRect();
+    return { words: at?.textContent?.trim() ?? "", tag: at?.tagName ?? "", inPane: pane !== undefined && box !== undefined && box.top >= pane.top - 1 && box.bottom <= pane.bottom + 1 };
+  });
 }
 
 describe("raccoon-vtt: the Encounters panel's lines at every size", { timeout: 600_000 }, () => {
@@ -148,7 +219,8 @@ describe("raccoon-vtt: the Encounters panel's lines at every size", { timeout: 6
     await ops.send({ t: "monster.create", monster: { id: run.keeper, ...blockOf(customMonster(run.keeper, { name: "Crypt Keeper" })) } });
     await ops.send({ t: "monster.create", monster: { id: run.warden, ...blockOf(customMonster(run.warden, { name: "Warden of the Drowned Ossuary Gate" })) } });
     await ops.send({ t: "savedEncounter.create", encounter: { id: run.encounter, name: "Crypt", monsters: [{ monsterId: run.keeper, count: 1 }, { monsterId: run.warden, count: 2 }] } });
-    await waitFor("the saved encounter", () => dmSocket.state?.savedEncounters[run.encounter] ?? null);
+    await ops.send({ t: "savedEncounter.create", encounter: { id: run.horde, name: "Horde", monsters: [{ srdId: "goblin-warrior", count: 49 }] } });
+    await waitFor("the saved encounters", () => (dmSocket.state?.savedEncounters[run.encounter] && dmSocket.state.savedEncounters[run.horde]) || null);
   });
 
   test("enc46-2. each line, its tag and its CR and XP stay inside the panel and line up, at 1440 x 900, 390 x 844 and 320 x 568, at 100% and 130%", async () => {
@@ -213,6 +285,116 @@ describe("raccoon-vtt: the Encounters panel's lines at every size", { timeout: 6
     await waitFor("focus on the party's first stepper", async () => ((await focused()).startsWith("Characters") ? true : null));
     await panel.getByRole("button", { name: "Use the room's characters", exact: true }).click();
     await waitFor("focus back on Edit the party", async () => ((await focused()) === "Edit the party" ? true : null));
+  });
+
+  test("encfb-1. two taps at one point on a 390 x 844 phone both add a Goblin Warrior, whose row holds still, and the tap that adds the 50th creature opens no keyboard", async () => {
+    const phoneConsole = new ConsoleWatch("dm phone");
+    const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, storageState: await context.storageState() });
+    try {
+      const page = await phone.newPage();
+      phoneConsole.attach(page);
+      await openRoom(page, { width: 390, height: 844 }, 1);
+      const tap = (x: number, y: number) => page.touchscreen.tap(x, y);
+      const panel = await newEncounter(page, "goblin", "Goblin Warrior");
+      await pressTwice(page, panel, tap, "390x844-100");
+      await shots.take(page, "encfb-phone-two-taps");
+
+      await openRoom(page, { width: 390, height: 844 }, 1);
+      const full = await openEncounters(page);
+      await full.getByRole("button", { name: /^Horde/ }).click();
+      await full.getByRole("searchbox", { name: "Search monsters to add" }).fill("goblin");
+      const row = addRow(full, "Goblin Warrior");
+      await row.waitFor();
+      // The search field let go of the keyboard, as a finger that scrolls the list does.
+      await full.getByRole("searchbox", { name: "Search monsters to add" }).blur();
+      await row.scrollIntoViewIfNeeded();
+      const box = await row.boundingBox();
+      assert.ok(box, "the row is drawn");
+      await tap(box.x + box.width / 2, box.y + box.height / 2);
+      await hears(full, "Goblin Warrior added. 50 in this encounter. The encounter is full.");
+      assert.ok(await row.isDisabled(), "a full encounter takes no more");
+      const at = await focusNow(page);
+      assert.ok(!["INPUT", "TEXTAREA", "SELECT"].includes(at.tag), `focus is in a field: ${JSON.stringify(at)}`);
+      assert.deepEqual(phoneConsole.errors, []);
+    } finally {
+      await phone.close();
+    }
+  });
+
+  test("encfb-2. two clicks at one point hold the row still at 1440 x 900 at 200%, and in a side panel too tall for its list to scroll, until another search takes the room it needed back", async () => {
+    const click = (x: number, y: number) => dm.mouse.click(x, y);
+    await openRoom(dm, { width: 1440, height: 900 }, 2);
+    await pressTwice(dm, await newEncounter(dm, "goblin", "Goblin Warrior"), click, "1440x900-200");
+    await shots.take(dm, "encfb-1440x900-200");
+
+    await openRoom(dm, { width: 1440, height: 1700 }, 1);
+    const panel = await newEncounter(dm, "goblin warrior", "Goblin Warrior");
+    const foot = () => panel.locator("[data-encounter-foot]").evaluate((el) => (el as unknown as { offsetHeight: number }).offsetHeight);
+    assert.equal(await foot(), 0, "no room kept before a press");
+    await pressTwice(dm, panel, click, "1440x1700-100");
+    assert.ok((await foot()) > 0, "the list was too short to scroll, so the editor's foot made room");
+    await shots.take(dm, "encfb-short-list");
+    await panel.getByRole("searchbox", { name: "Search monsters to add" }).fill("goblin");
+    await waitFor("the room at the foot gone", async () => ((await foot()) === 0 ? true : null));
+  });
+
+  test("encfb-3. at 320 x 568 at 130% a monster with a long name still shows how many of it the encounter holds, and each row lines up", async () => {
+    await openRoom(dm, { width: 320, height: 568 }, 1.3);
+    const panel = await openCrypt(dm);
+    const lines: string[] = [];
+    for (const [name, count] of [["Warden of the Drowned Ossuary Gate", "×2"], ["Crypt Keeper", "×1"]] as const) {
+      const row = addRow(panel, name);
+      await row.scrollIntoViewIfNeeded();
+      const seen = await row.evaluate((el, words) => {
+        type Box = { left: number; right: number };
+        type Text = { textContent: string | null; firstChild: unknown; scrollWidth: number; clientWidth: number; getBoundingClientRect(): Box };
+        const page = globalThis as unknown as { document: { createRange(): { setStart(n: unknown, at: number): void; setEnd(n: unknown, at: number): void; getBoundingClientRect(): Box } } };
+        const detail = Array.from((el as unknown as { querySelectorAll(s: string): ArrayLike<Text> }).querySelectorAll("span")).filter((s) => s.textContent?.startsWith(words)).at(-1);
+        if (!detail) return null;
+        const range = page.document.createRange();
+        range.setStart(detail.firstChild, 0);
+        range.setEnd(detail.firstChild, words.length);
+        return { count: range.getBoundingClientRect().right, edge: detail.getBoundingClientRect().right, cut: detail.scrollWidth > detail.clientWidth };
+      }, count);
+      assert.ok(seen, `${name}: its detail leads with ${count}`);
+      // Cut short, the line ends in an ellipsis, about the width of its 13 px letters at 130%.
+      assert.ok(seen.count + (seen.cut ? 17 : 0) <= seen.edge, `${name}: the count is cut: ${JSON.stringify(seen)}`);
+      lines.push(...alignmentLines(await measureAlignment(row), `320x568-130 Add one ${name}`));
+    }
+    await shots.take(dm, "encfb-count-320x568-130");
+    assert.deepEqual(lines, []);
+  });
+
+  test("encfb-4. Enter on a row far down the results adds the 50th creature, says the encounter is full, and moves focus to the limit's line, scrolled into view", async () => {
+    await openRoom(dm, { width: 390, height: 844 }, 1);
+    const panel = await openEncounters(dm);
+    await panel.getByRole("button", { name: /^Horde/ }).click();
+    await panel.getByRole("searchbox", { name: "Search monsters to add" }).fill("a");
+    const rows = panel.getByRole("button", { name: /^Add one / });
+    await waitFor("thirty results", async () => ((await rows.count()) === 30 ? true : null));
+    const last = rows.nth(29);
+    const name = ((await last.getAttribute("aria-label")) ?? "").replace("Add one ", "");
+    await last.focus();
+    await dm.keyboard.press("Enter");
+    await hears(panel, `${name} added. 1 in this encounter. The encounter is full.`);
+    await waitFor("focus on the limit's line", async () => ((await focusNow(dm)).words === "An encounter holds at most 50 creatures." ? true : null));
+    assert.ok((await focusNow(dm)).inPane, "the line shows in the pane");
+    await shots.take(dm, "encfb-full");
+  });
+
+  test("encfb-5. a new encounter saves with Save encounter and reads Saved, and an edit offers Save changes until it is saved", async () => {
+    await openRoom(dm, { width: 1440, height: 900 }, 1);
+    const panel = await newEncounter(dm, "wolf", "Wolf");
+    const save = (name: string) => panel.getByRole("button", { name, exact: true });
+    await panel.getByLabel("Encounter name").fill("Night watch");
+    await save("Save encounter").click();
+    await save("Saved").waitFor();
+    assert.ok(await save("Saved").isDisabled());
+    await panel.getByRole("searchbox", { name: "Search monsters to add" }).fill("wolf");
+    await addRow(panel, "Wolf").click();
+    await save("Save changes").click();
+    await save("Saved").waitFor();
+    await waitFor("the wolf saved", () => Object.values(dmSocket.state?.savedEncounters ?? {}).some((e) => e.name === "Night watch" && e.monsters.length === 1) || null);
   });
 
   test("enc46-3. no console errors", () => {
