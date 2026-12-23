@@ -134,10 +134,6 @@ function Pill(props: { door: DoorOnMap; selected: string | undefined; takeFocus:
       role="group"
       aria-label={name}
       data-map-pane=""
-      onKeyDown={(e) => {
-        // A held Enter is still the press on the outliner's row that opened this, and would open the door to the players.
-        if (e.key === "Enter" && e.repeat) e.preventDefault();
-      }}
       style={{
         position: "absolute",
         left: place.left,

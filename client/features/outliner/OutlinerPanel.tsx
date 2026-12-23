@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FocusEvent, type KeyboardEvent, type RefObject } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FocusEvent, type KeyboardEvent, type MouseEvent, type RefObject } from "react";
 import { viewMapsOf } from "#shared/keys.ts";
 import type { RoomState } from "#shared/model.ts";
 import { gridOfScene } from "#shared/project.ts";
@@ -8,6 +8,7 @@ import { Input } from "../../components/Field.tsx";
 import { Icon } from "../../components/Icon.tsx";
 import { Tag } from "../../components/Tag.tsx";
 import { frameWords } from "../../lib/cellWords.ts";
+import { holdKey } from "../../lib/heldKey.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomScope } from "../../state/scope.ts";
 import { outlinerSearchSlot, useKeyHint, withKey } from "../../state/shortcuts.ts";
@@ -138,12 +139,12 @@ function Outliner(props: { sceneId: string; role: "dm" | "player"; close(): void
     return m;
   }, [rows, query]);
 
-  const pick = (row: OutlineRow) => {
+  const pick = (row: OutlineRow, keyless: boolean) => {
     // On a phone the sheet closes first, so the item is not under it.
     if (!wide) props.close();
     // A creature on another floor: that floor shows first, as the tracker's row does. Floors line up square for square, so the framing stands.
     if (row.floor !== undefined) actions.showFloor(row.floor);
-    focusOutlineRow(row, { scope, ui, actions, sceneId: row.floor ?? props.sceneId, tokens: pieces?.whole.tokens ?? {}, selected: room.getState().local.selectedId });
+    focusOutlineRow(row, { scope, ui, actions, sceneId: row.floor ?? props.sceneId, tokens: pieces?.whole.tokens ?? {}, selected: room.getState().local.selectedId, keyless });
   };
   const toggle = (g: OutlineGroup) =>
     setFolded((prev) => {
@@ -325,8 +326,11 @@ export function heirOf(before: readonly ListItem[], gone: string, items: readonl
  * map's key and moves the selected token, so it goes to another line
  * (heirOf), or `onEmptied` finds it a place when none is left
  * (D-261222-748).
+ *
+ * `onPick` hears whether no pointer made the pick, as by a key or a screen
+ * reader's click, whose `detail` is 0.
  */
-export function WindowedList(props: { items: ListItem[]; onPick(row: OutlineRow): void; onToggle(group: OutlineGroup): void; label?: string; description?: string; onEmptied?(): void }) {
+export function WindowedList(props: { items: ListItem[]; onPick(row: OutlineRow, keyless: boolean): void; onToggle(group: OutlineGroup): void; label?: string; description?: string; onEmptied?(): void }) {
   const listRef = useRef<HTMLDivElement>(null);
   const { start, end } = useWindow(listRef, props.items.length);
   const descriptionId = useId();
@@ -376,14 +380,17 @@ export function WindowedList(props: { items: ListItem[]; onPick(row: OutlineRow)
     [],
   );
 
-  const press = (item: ListItem) => (item.kind === "header" ? props.onToggle(item.group) : props.onPick(item.row));
+  const press = (item: ListItem, keyless: boolean) => (item.kind === "header" ? props.onToggle(item.group) : props.onPick(item.row, keyless));
   const keyDown = (e: KeyboardEvent<HTMLElement>, at: number) => {
     if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
     const item = props.items[at];
     if (!item) return;
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
-      press(item);
+      // A key held since before focus came here is no press on this line.
+      if (e.repeat) return;
+      holdKey(e);
+      press(item, true);
       return;
     }
     const target = treeTarget(props.items, at, e.key);
@@ -429,7 +436,7 @@ export function WindowedList(props: { items: ListItem[]; onPick(row: OutlineRow)
               if (document.activeElement !== e.currentTarget) held.current = null;
             },
             onKeyDown: (e: KeyboardEvent<HTMLElement>) => keyDown(e, i),
-            onClick: () => press(item),
+            onClick: (e: MouseEvent<HTMLElement>) => press(item, e.detail === 0),
           };
           return item.kind === "header" ? (
             <div

@@ -4,7 +4,7 @@ import { scopeSlot } from "../../state/scope.ts";
 
 /**
  * The door whose pill shows over the map, by how ops name it, with the token selected when it was tapped, or null.
- * `focus` asks the pill to take focus as it opens, for a pick from a list (features/outliner/focus.ts).
+ * `focus` asks the pill to take focus as it opens, for a pick from a list that no pointer made (features/outliner/focus.ts).
  */
 export type DoorPill = { sceneId: string; ref: DoorRef; selected?: string; focus?: boolean } | null;
 

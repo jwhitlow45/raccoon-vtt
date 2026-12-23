@@ -13,8 +13,9 @@ import { ConsoleWatch, OpSocket, openSideTab, pagePoint, SocketWatch, startServe
  * - A door's pop-up is a map pane: Escape and Back close it.
  * - An outliner door row opens the pop-up with focus in it. Enter on Open
  *   keeps the same button, now Close, the token that was selected is who
- *   opens the door, and closing gives focus back to the row. A held Enter on
- *   the row opens the pop-up alone.
+ *   opens the door, and closing gives focus back to the row. A held Enter or
+ *   Space on the row opens the pop-up alone, and a click on the row leaves
+ *   focus there, so no player ever sees the door open by accident.
  * - A door that goes on another device gives its focus back too.
  * - Escape stops placing, after a sheet that is not over the whole screen.
  *
@@ -32,12 +33,17 @@ let server: Server;
 let browser: Browser;
 let dmContext: BrowserContext;
 let dm: Page;
+let patContext: BrowserContext;
+let pat: Page;
 let ops: OpSocket;
 const dmSocket = new SocketWatch("dm");
+const patSocket = new SocketWatch("pat");
 const dmConsole = new ConsoleWatch("dm");
+const patConsole = new ConsoleWatch("pat");
 
 const run = {
   roomId: "",
+  password: "",
   roomName: `E2E door keys ${new Date().toISOString().slice(0, 19)}`,
   sceneId: "",
   bounds: { w: 30, h: 20 },
@@ -69,8 +75,9 @@ async function focusIs(page: Page, want: string, what: string): Promise<void> {
   }, 5_000).catch(() => assert.fail(`${what}: focus is on ${last}`));
 }
 
-function doorState(): string | undefined {
-  for (const chunk of Object.values(dmSocket.state?.buildChunks ?? {})) {
+/** The door as one page has it. */
+function doorState(socket = dmSocket): string | undefined {
+  for (const chunk of Object.values(socket.state?.buildChunks ?? {})) {
     const f = chunk?.sceneId === run.sceneId ? chunk.edges[DOOR] : undefined;
     if (f?.kind === "door") return f.state;
   }
@@ -80,9 +87,24 @@ function doorState(): string | undefined {
 const closedPill = () => dm.getByRole("group", { name: "Closed door" });
 const doorRow = () => dm.getByRole("tabpanel", { name: "Outliner" }).getByRole("treeitem", { name: /^Door/ }).first();
 
-async function clickDoor(): Promise<void> {
-  const p = await pagePoint(dm, run.bounds, { x: 6, y: 5.5 });
-  await dm.mouse.click(p.x, p.y);
+async function clickDoor(page = dm): Promise<void> {
+  const p = await pagePoint(page, run.bounds, { x: 6, y: 5.5 });
+  await page.mouse.click(p.x, p.y);
+}
+
+/** Runs `press` on the DM's page, and checks that the door never opened there or on Pat's, whose own pop-up over it says so. */
+async function doorStaysClosed(what: string, press: () => Promise<void>): Promise<void> {
+  const pill = pat.getByRole("group", { name: "Closed door" });
+  if (!(await pill.isVisible())) await clickDoor(pat);
+  await pill.waitFor();
+  const from = { dm: dmSocket.sent.length, pat: patSocket.received.length };
+  await press();
+  // Long enough for a press to reach the server and come back.
+  await dm.waitForTimeout(400);
+  assert.deepEqual(dmSocket.sent.slice(from.dm).filter((f) => f.includes('"door.set"')), [], `${what} presses nothing in the pop-up`);
+  assert.deepEqual(patSocket.received.slice(from.pat).filter((f) => f.includes('"state":"open"')), [], `${what}: no open door reaches Pat`);
+  assert.deepEqual([doorState(), doorState(patSocket)], ["closed", "closed"], what);
+  assert.ok(await pill.isVisible(), `${what}: Pat's page still says Closed door`);
 }
 
 /** Opens the door's pop-up from its outliner row, by keys. */
@@ -100,11 +122,15 @@ describe("raccoon-vtt: doors by keys, and Escape while placing", { timeout: 600_
     dm = await dmContext.newPage();
     dmConsole.attach(dm);
     await dmSocket.attach(dmContext, dm);
+    patContext = await browser.newContext({ viewport: { width: 1200, height: 800 } });
+    pat = await patContext.newPage();
+    patConsole.attach(pat);
+    await patSocket.attach(patContext, pat);
   });
 
   after(async () => {
     if (process.env.E2E_DEBUG === "1") {
-      console.error(`[${dmConsole.label}] errors`, dmConsole.errors, "warnings", dmConsole.warnings);
+      for (const c of [dmConsole, patConsole]) console.error(`[${c.label}] errors`, c.errors, "warnings", c.warnings);
       console.error(server?.output().split("\n").slice(-40).join("\n"));
     }
     ops?.close();
@@ -121,10 +147,11 @@ describe("raccoon-vtt: doors by keys, and Escape while placing", { timeout: 600_
     rmSync(work, { recursive: true, force: true });
   });
 
-  test("fe3d-1. a DM's room with Thorn beside a closed door", async () => {
+  test("fe3d-1. a DM's room with Thorn beside a closed door, and Pat in it", async () => {
     await dm.goto(`${server.origin}/`);
     await dm.getByLabel("Room name").fill(run.roomName);
     await dm.getByLabel("Your name").fill("Dana the DM");
+    run.password = await dm.getByLabel("Player password").inputValue();
     await dm.getByRole("button", { name: "Create room" }).click();
     await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
     const link = (await dm.locator("code").first().textContent()) ?? "";
@@ -144,6 +171,17 @@ describe("raccoon-vtt: doors by keys, and Escape while placing", { timeout: 600_
     await ops.send({ t: "build.edge", sceneId: run.sceneId, edges: [{ key: DOOR, feature: { kind: "door", state: "closed", secret: false, discovered: false } }] });
     await waitFor("the door and Thorn", () => (doorState() === "closed" && dmSocket.state?.tokens[run.thorn] ? true : null));
     await dm.locator(".konvajs-content").first().waitFor();
+
+    const headers = { Origin: server.origin, "content-type": "application/json" };
+    const joined = await patContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password: run.password } });
+    assert.ok(joined.ok(), `joining answered ${joined.status()}`);
+    const { ticket } = (await joined.json()) as { ticket: string };
+    const done = await patContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name: "Pat", color: "#30a46c" } });
+    assert.ok(done.ok(), `completing the join answered ${done.status()}`);
+    await pat.goto(`${server.origin}/r/${run.roomId}`);
+    await waitFor("the door on Pat's page", () => (doorState(patSocket) === "closed" ? true : null));
+    await pat.locator(".konvajs-content").first().waitFor();
+    await dm.bringToFront();
   });
 
   test("fe3d-2. a door's pop-up closes on Escape and on Back, and the room stays", async () => {
@@ -177,27 +215,45 @@ describe("raccoon-vtt: doors by keys, and Escape while placing", { timeout: 600_
     await focusIs(dm, "Show Door on the map", "focus after the pop-up closes");
   });
 
-  test("fe3d-3b. a held Enter on the row opens the pop-up and leaves the door as it is", async () => {
+  test("fe3d-3b. a held Enter or Space on the row opens the pop-up and never the door, and the next press is the DM's own", async () => {
+    await ops.send({ t: "build.edge", sceneId: run.sceneId, edges: [{ key: DOOR, feature: { kind: "door", state: "closed", secret: false, discovered: false } }] });
+    await waitFor("the door closed on both pages", () => (doorState() === "closed" && doorState(patSocket) === "closed" ? true : null));
     await openSideTab(dm, "Outliner");
-    const was = doorState();
-    const since = dmSocket.sent.length;
-    await doorRow().focus();
-    await dm.keyboard.down("Enter");
-    await focusIs(dm, "Close", "focus as the pop-up opens");
-    for (let i = 0; i < 3; i++) await dm.keyboard.down("Enter");
-    await dm.keyboard.up("Enter");
-    await dm.waitForTimeout(400);
-    assert.deepEqual(dmSocket.sent.slice(since).filter((f) => f.includes('"door.set"')), [], "the held key presses nothing in the pop-up");
-    assert.equal(doorState(), was);
+    for (const key of ["Enter", "Space"]) {
+      await doorRow().focus();
+      await doorStaysClosed(`a held ${key}`, async () => {
+        await dm.keyboard.down(key);
+        await focusIs(dm, "Open", `focus as ${key} opens the pop-up`);
+        for (let i = 0; i < 3; i++) await dm.keyboard.down(key);
+        await dm.keyboard.up(key);
+      });
+      await focusIs(dm, "Open", `focus after ${key} is let go`);
+      await dm.keyboard.press(key);
+      await waitFor(`${key} pressed again opens the door for Pat`, () => (doorState(patSocket) === "open" ? true : null));
+      await dm.keyboard.press(key);
+      await waitFor("the door closed again", () => (doorState() === "closed" && doorState(patSocket) === "closed" ? true : null));
+      await dm.keyboard.press("Escape");
+      await closedPill().waitFor({ state: "hidden" });
+    }
+  });
+
+  test("fe3d-3c. a click on the row shows the pop-up and leaves focus on the row, so the next Space opens no door", async () => {
+    await openSideTab(dm, "Outliner");
+    await doorStaysClosed("a click on the row", async () => {
+      await doorRow().click();
+      await closedPill().waitFor();
+    });
+    await focusIs(dm, "Show Door on the map", "focus after the click");
+    await doorStaysClosed("Space after the click", () => dm.keyboard.press("Space"));
     await dm.keyboard.press("Escape");
-    await dm.getByRole("group", { name: "Open door" }).waitFor({ state: "hidden" });
+    await closedPill().waitFor({ state: "hidden" });
   });
 
   test("fe3d-4. a door that goes on another device gives the pop-up's focus back to the page", async () => {
     await openFromRow();
-    await focusIs(dm, "Close", "focus as the pop-up opens");
+    await focusIs(dm, "Open", "focus as the pop-up opens");
     await ops.send({ t: "build.edge", sceneId: run.sceneId, edges: [{ key: DOOR, feature: null }] });
-    await dm.getByRole("group", { name: "Open door" }).waitFor({ state: "hidden" });
+    await closedPill().waitFor({ state: "hidden" });
     // Its row went with it, so focus goes home to the map.
     await focusIs(dm, "Map", "focus after the door goes");
   });

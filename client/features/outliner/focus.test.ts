@@ -87,14 +87,14 @@ test("a trap's row with Traps hidden on this device frames the trap and picks no
   }
 });
 
-test("a door's row opens its pill on Select with focus, and the token it lets go of is who opens it", () => {
-  for (const selected of ["a", null]) {
+test("a door's row opens its pill on Select, with focus only where no pointer picked it, and the token it lets go of is who opens it", () => {
+  for (const [selected, keyless] of [["a", true], [null, true], ["a", false], [null, undefined]] as const) {
     const scope = new RoomScope();
     const did: unknown[] = [];
     const ui = { setTool: (id: string) => void did.push(["tool", id]), select: (id: string | null) => void did.push(["select", id]), showActions: () => {} };
     const door = { ...row("door", "0,0:1,1,n", { x: 1, y: 1, width: 1, height: 0 }), door: { edge: "1,1,n" } };
-    focusOutlineRow(door, { scope, ui: ui as never, actions: {} as never, sceneId: "s1", tokens: {}, selected });
+    focusOutlineRow(door, { scope, ui: ui as never, actions: {} as never, sceneId: "s1", tokens: {}, selected, ...(keyless === undefined ? {} : { keyless }) });
     assert.deepEqual(did, [["tool", "select"], ["select", null]]);
-    assert.deepEqual(scope.get(doorPillSlot).getState().pill, { sceneId: "s1", ref: { edge: "1,1,n" }, focus: true, ...(selected ? { selected } : {}) });
+    assert.deepEqual(scope.get(doorPillSlot).getState().pill, { sceneId: "s1", ref: { edge: "1,1,n" }, ...(keyless ? { focus: true } : {}), ...(selected ? { selected } : {}) });
   }
 });
