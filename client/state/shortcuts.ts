@@ -1574,6 +1574,14 @@ export const BEHAVIORS: readonly Behavior[] = [
     when: "where panels open as sheets, as on a phone",
     device: "pointer",
   },
+  // Every box that holds a number, by its markup: lib/numberEntry.ts. HP change is the one that keeps its caret (features/tokens/HpSection.tsx).
+  {
+    id: "numberBox",
+    input: "Tap a number box",
+    does: "Select its number, so typing replaces it. A second tap places the caret. HP change keeps an amount left half typed",
+    roles: EVERYONE,
+    device: "pointer",
+  },
 
   // Every image entry: features/images/pasteRouter.ts, which picks the one a paste lands in (docs/design/design-v1-paste.md 1.3).
   {

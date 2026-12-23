@@ -118,6 +118,7 @@
     "musicDragEscape": "core",
     "musicEnds": "core",
     "musicMove": "core",
+    "numberBox": "core",
     "optionsChoiceKeys": "core",
     "optionsOpenKey": "core",
     "outlinerLeft": "core",

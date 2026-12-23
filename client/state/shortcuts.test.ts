@@ -830,7 +830,7 @@ describe("the sheet's rows beside the keys", () => {
     }
   });
 
-  test("it holds keys and key-plus-pointer combinations, never a plain click or pinch, a plain tap only to pick the standee behind, and a plain drag only where it does more than move one token", () => {
+  test("it holds keys and key-plus-pointer combinations, never a plain click or pinch, a plain tap only where it does what a tap elsewhere does not, and a plain drag only where it does more than move one token", () => {
     for (const b of BEHAVIORS) {
       if (b.surface !== undefined) assert.equal(b.device, "keys", `${b.id}: a surface lists only its keys`);
       // The drags of attached tokens (docs/design/design-v1-attach.md 4.6), which move a group or a mount, and the tap again on a standee, which picks one no plain tap reaches (docs/design/design-v1-isometric-view.md 6.2).
@@ -840,7 +840,8 @@ describe("the sheet's rows beside the keys", () => {
       // The token bar's Place freely, the touch twin of Alt+drag, which drops one drag between squares (docs/design/design-v1-snap-off.md 4).
       // A room's tap in a dungeon's preview or a wing's ghost, and Add a wing's drag and tap, which a map tap never does elsewhere (dungeon generator phase 3, 7).
       // Between floors' drag of an end and of its corner handle, which a map drag never does elsewhere (docs/design/design-v1-floors.md phase 4, 16).
-      if (b.device === "pointer") assert.match(b.input, /^(Drag .*(carries|carried|mount)|Drag an end of stairs, a ladder or an opening$|Drag the handle at an open end's corner$|Place freely, then drag the token$|Tap a standee again$|Double-tap Undo or Redo$|Hold a roll button$|Double-tap and hold a roll button with a screen reader$|Tap, hold or right-click an ability box in a stat block$|Hold or right-click a roll in an ability's rolls$|Swipe right in a panel$|Tap a room in the preview or the wing's ghost$|Drag in Add a wing$|Tap a wall in Add a wing$)/, b.id);
+      // The tap in a number box, which selects the number where a browser places the caret (lib/numberEntry.ts).
+      if (b.device === "pointer") assert.match(b.input, /^(Drag .*(carries|carried|mount)|Drag an end of stairs, a ladder or an opening$|Drag the handle at an open end's corner$|Place freely, then drag the token$|Tap a standee again$|Double-tap Undo or Redo$|Hold a roll button$|Double-tap and hold a roll button with a screen reader$|Tap, hold or right-click an ability box in a stat block$|Hold or right-click a roll in an ability's rolls$|Swipe right in a panel$|Tap a room in the preview or the wing's ghost$|Drag in Add a wing$|Tap a wall in Add a wing$|Tap a number box$)/, b.id);
       if (b.device !== "mouse") continue;
       // A mouse row names a key, or a button other than the left one, or the trackpad's pinch, which arrives as Ctrl and the wheel.
       // And the side panel edge's double-click, which nothing on screen marks, as nothing marks the swipe back (docs/design/design-v1-panel-size.md 6).
@@ -879,6 +880,7 @@ describe("the sheet's rows beside the keys", () => {
       "Hold or right-click a roll in an ability's rolls",
       "Double-click Undo or Redo",
       "Swipe right in a panel",
+      "Click a number box",
     ]);
     assert.deepEqual(inputs("player", DESKTOP, MOUSE_SECTION), [
       "Shift or Ctrl+click a token (Cmd on a Mac)",
