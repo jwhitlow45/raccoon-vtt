@@ -28,6 +28,9 @@ export const ROOT = fileURLToPath(new URL("..", import.meta.url));
 
 export type SourceFile = { path: string; text: string };
 
+/** Where the tokens are written: the colors and sizes, and the look each kind of control makes of them. */
+const TOKENS: readonly string[] = ["client/lib/theme.ts", "client/lib/kindLooks.ts"];
+
 /** Every client source file the audit counts: `client/**\/*.ts(x)` without tests, `client/dev` and the tokens themselves. */
 export function clientFiles(root: string = ROOT): SourceFile[] {
   const out: SourceFile[] = [];
@@ -38,7 +41,7 @@ export function clientFiles(root: string = ROOT): SourceFile[] {
       if (entry.isDirectory()) {
         if (rel === "client/dev") continue;
         walk(full);
-      } else if (/\.tsx?$/.test(entry.name) && !/\.(test|itest|e2e)\.tsx?$/.test(entry.name) && rel !== "client/lib/theme.ts") {
+      } else if (/\.tsx?$/.test(entry.name) && !/\.(test|itest|e2e)\.tsx?$/.test(entry.name) && !TOKENS.includes(rel)) {
         out.push({ path: rel, text: stripComments(readFileSync(full, "utf8")) });
       }
     }
@@ -310,7 +313,7 @@ export function measure(files: readonly SourceFile[]): Measures {
     }
     buttons.shared += [...text.matchAll(/<Button\b/g)].length;
     for (const m of text.matchAll(/["'`][^"'`\n]*["'`]/g)) {
-      for (const h of m[0].matchAll(/#[0-9a-fA-F]{3,8}\b/g)) hexes.push(h[0].toLowerCase());
+      for (const h of m[0].matchAll(/(?<!\w)#[0-9a-fA-F]{3,8}\b/g)) hexes.push(h[0].toLowerCase());
     }
     for (const m of text.matchAll(/\brgba?\(([^)]*)\)/g)) {
       rgbUses++;
@@ -463,7 +466,8 @@ export function findings(files: readonly SourceFile[]): Finding[] {
     const { exempt, within } = exemption(file);
     for (const m of text.matchAll(/["'`][^"'`\n]*["'`]/g)) {
       if (exempt.colors && within(m.index)) continue;
-      for (const h of m[0].matchAll(/#[0-9a-fA-F]{3,8}\b|\brgba?\([^)]*\)/g)) at(file, m.index, "color", h[0]);
+      // After a letter it is no color: features/modules/surfaces.ts names a component as Actions.tsx#Add.
+      for (const h of m[0].matchAll(/(?<!\w)#[0-9a-fA-F]{3,8}\b|\brgba?\([^)]*\)/g)) at(file, m.index, "color", h[0]);
     }
     const scan = (key: string, rule: Finding["rule"], bad: (v: string) => boolean) => {
       const re = new RegExp(`(?<![\\w$.-])${key}\\s*:\\s*`, "g");

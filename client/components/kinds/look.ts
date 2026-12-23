@@ -1,0 +1,76 @@
+import type { CSSProperties } from "react";
+import { kindLooks, kindParts, type KindColors, type KindLook, type KindName, type KindState, type StateLook } from "../../lib/kindLooks.ts";
+import { theme } from "../../lib/theme.ts";
+import { EDGE_SHADOW, FOCUS_ON_ACCENT } from "../looks.ts";
+
+/**
+ * The kinds of lib/kindLooks.ts in this app's colors, as a component puts
+ * them on an element. The colors are CSS variables, so a change of theme or
+ * of a member's color restyles every control with no render.
+ */
+export const KIND_COLORS: KindColors = {
+  ground: theme.color.bg,
+  fill: theme.color.surfaceRaised,
+  patch: theme.color.softFill,
+  edge: theme.color.controlBorder,
+  words: theme.color.text,
+  wordsQuiet: theme.color.textMuted,
+  link: theme.color.accent,
+  off: { words: theme.color.textDisabled, edge: theme.color.border },
+  accent: { fill: theme.color.accent, words: theme.color.onAccent, tint: theme.color.accentTint },
+  danger: { words: theme.color.dangerText, edge: theme.color.danger, tint: theme.color.dangerTint },
+};
+
+export const LOOKS = kindLooks(KIND_COLORS);
+export const PARTS = kindParts(KIND_COLORS);
+
+/** A 1 px line inside the edge: a chosen control's second pixel, and a frame's one line. */
+const LINE_INSIDE = "inset 0 0 0 1px ";
+
+/** The custom properties a rule in globals.css reads for a state the element itself cannot be asked for: a mouse over it, a finger on it. */
+function under(name: "hover" | "press", look: StateLook): Record<string, string> {
+  return {
+    [`--kind-${name}-fill`]: look.backgroundColor,
+    [`--kind-${name}-edge`]: look.borderColor,
+    [`--kind-${name}-words`]: look.color,
+    [`--kind-${name}-line`]: look.boxShadow ?? "none",
+  };
+}
+
+/**
+ * What an element of a kind wears in a state: spread it on the element.
+ *
+ * `rest` also carries what a mouse and a press change, for the rules in
+ * globals.css that `data-taps` turns on. The ring is the page's own
+ * (globals.css), so a container that needs another color still gives it,
+ * and only its color on the accent and its place in a frame come from here.
+ */
+export function wear(name: KindName, state: KindState = "rest", look: KindLook = LOOKS[name]): { "data-kind": KindName; "data-taps"?: ""; style: CSSProperties } {
+  const { backgroundColor, borderColor, color, boxShadow, outlineColor } = look[state];
+  const inside = look.focus.outlineOffset !== undefined && look.focus.outlineOffset < 0;
+  // A ring's halo on the board takes the place of an element's shadow, and repeats this one line from --rvtt-edge (looks.ts EDGE_SHADOW).
+  const line = boxShadow?.startsWith(LINE_INSIDE) ? { "--rvtt-edge": boxShadow.slice(LINE_INSIDE.length), boxShadow: EDGE_SHADOW } : boxShadow ? { boxShadow } : null;
+  const vars: Record<string, string> = {
+    ...(outlineColor === KIND_COLORS.words ? { "--rvtt-focus": FOCUS_ON_ACCENT } : null),
+    ...(inside ? { "--rvtt-ring-offset": `${look.focus.outlineOffset}px` } : null),
+    ...(state === "rest" ? { ...under("hover", look.hover), ...under("press", look.pressed) } : null),
+  };
+  return {
+    "data-kind": name,
+    ...(state === "rest" ? { "data-taps": "" } : null),
+    style: { ...look.box, backgroundColor, borderColor, color, ...line, fontFamily: theme.font.body, cursor: TAPS.includes(state) ? "pointer" : "default", ...vars },
+  };
+}
+
+/**
+ * The one frame around a ChooseOne or a Step. Its line lies inside, so the
+ * frame is as high as the boxes beside it, and the ring of a picked part
+ * covers it.
+ */
+export function framed(off: boolean): CSSProperties {
+  const { backgroundColor, borderColor } = off ? PARTS.frameOff : PARTS.frame;
+  return { minWidth: 0, maxWidth: "100%", borderRadius: LOOKS.choose.box.borderRadius, backgroundColor, boxShadow: LINE_INSIDE + borderColor };
+}
+
+/** The states in which a tap does something. */
+const TAPS: readonly KindState[] = ["rest", "hover", "pressed", "focus", "chosen", "armed"];

@@ -43,6 +43,12 @@ export type Palette = {
    */
   textDisabled: string;
   /**
+   * The flat patch of a ready value, such as a die that types itself into a
+   * formula. The text color at 9% (8% on light), so it shows on all three
+   * grounds, where `surfaceRaised` vanishes on a raised card.
+   */
+  softFill: string;
+  /**
    * Highlights: the creature whose turn it is (its ring, its row, its
    * name), whispers and similar marks. Never a member's color, so it never
    * follows one into a clash. In dark a pale cream rather than a second
@@ -99,6 +105,7 @@ export const PALETTES: Readonly<Record<Scheme, Readonly<Palette>>> = {
     text: "#f1efe9",
     textMuted: "#a7a5ad",
     textDisabled: "#7c7a84",
+    softFill: "rgba(241, 239, 233, 0.09)",
     accentSoft: "#ffe8a3",
     turnTint: "rgba(247, 223, 0, 0.08)",
     danger: "#e5484d",
@@ -124,6 +131,7 @@ export const PALETTES: Readonly<Record<Scheme, Readonly<Palette>>> = {
     text: "#1b1a1f",
     textMuted: "#55535c",
     textDisabled: "#7b7882",
+    softFill: "rgba(27, 26, 31, 0.08)",
     accentSoft: "#8a4f00",
     turnTint: "rgba(247, 223, 0, 0.2)",
     danger: "#d1343a",
