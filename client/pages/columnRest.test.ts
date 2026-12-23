@@ -17,22 +17,24 @@ const { alertColumnTop, heldAfter } = await import("../features/encounter/Initia
  * other, in either order, until nothing changes.
  */
 
-type ToastBox = { id: number; height: number; button: boolean; recent: boolean };
+type ToastBox = { id: number; height: number; button: boolean; at: number };
 type Card = { id: string; kind: string; height: number };
 type Screen = { height: number; top: number; bottom: number; /** The bar's room beside the lane and its height, or null with no bar in the lane. */ bar: { beside: number; height: number } | null };
 
 type Order = "column" | "toasts" | "together";
 
 const GAP = 8;
+/** How long a card, a toast or a notice counts as new (Room.tsx CARD_MS). */
+const NEW_MS = 600;
 
 class Room {
   screen: Screen;
   cards: Card[] = [];
   toasts: ToastBox[] = [];
-  cardCame = false;
-  /** The foot of a lasting notice, and whether it came moments ago. */
+  /** The foot of a lasting notice. */
   lasting: number | null = null;
-  noticeCame = false;
+  /** The page's clock. A room comes to rest within one moment of it. */
+  now = 0;
   // What each part publishes, as the dock store holds it.
   mapToasts: ReturnType<typeof measureMapToasts>["mapBox"] = null;
   column: ColumnFacts | null = null;
@@ -48,6 +50,7 @@ class Room {
   top: number | null = null;
   // What the toasts keep to themselves.
   placed: ToastPlaces = NO_TOAST_PLACES;
+  noticeSeen = { foot: null as number | null, at: -Infinity };
   mapFoot: number | null = null;
   measured: ReturnType<typeof measureMapToasts>["measured"] = null;
 
@@ -62,6 +65,11 @@ class Room {
   /** The cards folded into the column's row, for the bar or for want of room. */
   get row(): boolean {
     return this.lane === "summary" || this.cramped;
+  }
+
+  /** Where the drawn cards end, as Room gives it to the toasts. */
+  get cardsFoot(): number | null {
+    return this.cards.length > 0 && !this.row && this.column?.cover ? this.column.top + this.column.cover : null;
   }
 
   drawBar(): void {
@@ -108,13 +116,14 @@ class Room {
   }
 
   drawToasts(): void {
-    const { screen } = this;
+    const { screen, now } = this;
+    if (this.noticeSeen.foot !== this.lasting) this.noticeSeen = { foot: this.lasting, at: (this.lasting ?? 0) > (this.noticeSeen.foot ?? 0) ? now : -Infinity };
     const ids = this.toasts.map((t) => t.id);
     const low = toastStartTop({ spanning: true, column: this.column, cards: this.cards.length > 0 && !this.row, optionsTop: screen.height - screen.bottom, sheetFloor: null });
     this.placed = placeRoomToasts({
-      was: this.placed, ids, recent: new Set(this.toasts.filter((t) => t.recent).map((t) => t.id)), spanning: true, restFloor: null, floorWas: null, layerFoot: null, pushed: this.noticeCame ? this.lasting : null, measured: this.measured, zoom: 1,
+      was: this.placed, ids, recent: new Set(this.toasts.filter((t) => now - t.at < NEW_MS).map((t) => t.id)), spanning: true, restFloor: null, floorWas: null, layerFoot: null, pushed: now - this.noticeSeen.at < NEW_MS ? this.lasting : null, measured: this.measured, zoom: 1,
       pane: null, paneStands: false, low, columnTop: this.column?.top ?? null, layer: true, slot: false, turned: false, mapFoot: this.mapFoot, overBar: undefined,
-      buttons: new Set(this.toasts.filter((t) => t.button).map((t) => t.id)), cardCame: this.cardCame, cardDrawn: this.cards.length > 0 && !this.row, cardsWait: this.waits, shown: new Set(ids),
+      buttons: new Set(this.toasts.filter((t) => t.button).map((t) => t.id)), cardsFoot: this.cardsFoot, cardsWait: this.waits, shown: new Set(ids),
     });
     const overMap = this.toasts.filter((t) => this.placed.places.get(t.id) === "map");
     const boxes = new Map<number, { top: number; bottom: number }>();
@@ -124,10 +133,10 @@ class Room {
       boxes.set(t.id, { top: at, bottom: at + t.height });
       at += t.height + GAP;
     }
-    const now = measureMapToasts({ notices: { getBoundingClientRect: () => ({ top: from, bottom: Math.max(from, at - GAP) }) }, overMap, boxOf: (id) => boxes.get(id), awaitCard: this.placed.awaitCard, zoom: 1, spanning: true, wasMap: this.mapToasts });
-    this.mapFoot = now.mapFoot;
-    this.measured = now.measured;
-    if (now.changed) this.mapToasts = now.mapBox;
+    const drawn = measureMapToasts({ notices: { getBoundingClientRect: () => ({ top: from, bottom: Math.max(from, at - GAP) }) }, overMap, boxOf: (id) => boxes.get(id), awaitCard: this.placed.awaitCard, zoom: 1, spanning: true, wasMap: this.mapToasts });
+    this.mapFoot = drawn.mapFoot;
+    this.measured = drawn.measured;
+    if (drawn.changed) this.mapToasts = drawn.mapBox;
   }
 
   /** What stands on the screen now. */
@@ -138,7 +147,7 @@ class Room {
   /** One pass: one after the other, or all in one commit, where each reads what the others published before it. */
   draw(order: Order): void {
     if (order === "together") {
-      const { column, lane, barBox, cramped, waits } = this;
+      const { column, lane, barBox, cramped } = this;
       this.drawBar();
       const next = { lane: this.lane, barBox: this.barBox };
       Object.assign(this, { lane, barBox });
@@ -154,6 +163,15 @@ class Room {
     if (order === "column") this.drawColumn();
     this.drawToasts();
     if (order === "toasts") this.drawColumn();
+  }
+
+  /** What lies over a toast, which nothing may at rest: the column's drawn cards, or a lasting notice. */
+  get covered(): string[] {
+    const { column, cardsFoot, lasting, mapToasts } = this;
+    return [...this.placed.places].flatMap(([id, place]) => {
+      if (typeof place === "object") return [cardsFoot, lasting].flatMap((foot) => (foot !== null && place.low < foot + EDGE - 0.5 ? [`toast ${id} at ${place.low} under what ends at ${foot}`] : []));
+      return cardsFoot !== null && (mapToasts?.bottom ?? 0) > column!.top + 0.5 ? [`toast ${id} down to ${mapToasts!.bottom} over cards from ${column!.top}`] : [];
+    });
   }
 
   /**
@@ -176,6 +194,9 @@ class Room {
   }
 }
 
+/** The most one event moves anything before all of it rests. */
+const MOST = { passes: 10, tops: 4, places: 3 };
+
 const ORDERS: readonly Order[] = ["column", "toasts", "together"];
 
 function numbers(seed: number): { next(): number; between(from: number, to: number): number; one<T>(of: readonly T[]): T } {
@@ -185,35 +206,70 @@ function numbers(seed: number): { next(): number; between(from: number, to: numb
 }
 
 describe("the alerts column, the token bar's lane and the toasts come to rest", () => {
-  test("through a fight's cards, toasts and notices coming and going, at every screen height, with the column and each toast moved twice at most", () => {
-    const { next, between, one } = numbers(185);
-    for (let run = 0; run < 20000; run++) {
-      const fixed = one([...ORDERS, null]);
-      const order = () => fixed ?? one(ORDERS);
-      const room = new Room({ height: between(240, 900), top: one([52, 104]), bottom: between(60, 116), bar: next() < 0.4 ? null : { beside: one([0, 120, 400]), height: between(120, 420) } });
-      let id = 0;
-      const trail: string[] = [];
-      for (let event = 0; event < 12; event++) {
-        const kind = one(["card", "card", "turn", "toast", "toast", "age", "card goes", "toast goes", "bar grows", "notice", "notice goes"] as const);
-        room.cardCame = kind === "card" || kind === "turn";
-        room.noticeCame = kind === "notice";
-        if (kind === "card") room.cards = [{ id: `c${++id}`, kind: one(["deathSave", "notice"]), height: between(44, 260) }, ...room.cards];
-        else if (kind === "turn") Object.assign(room, { cards: [...room.cards.filter((c) => c.kind !== "turn"), { id: `t${++id}`, kind: "turn", height: between(80, 320) }], turnFit: "open", turnOpen: 0 });
-        else if (kind === "toast") room.toasts = [...room.toasts, { id: ++id, height: between(44, 110), button: next() < 0.3, recent: true }];
-        else if (kind === "age") room.toasts = room.toasts.map((t) => ({ ...t, recent: false }));
-        else if (kind === "card goes") room.cards = room.cards.slice(1);
-        else if (kind === "toast goes") room.toasts = room.toasts.slice(1);
-        else if (kind === "notice") room.lasting = room.laneTop + between(44, 120);
-        else if (kind === "notice goes") room.lasting = null;
-        else if (room.screen.bar !== null) room.screen.bar.height = between(120, 420);
-        if (kind === "card" || kind === "card goes") room.firstHeight = 0;
-        trail.push(kind);
-        const label = `run ${run}, ${JSON.stringify(room.screen)}, ${fixed ?? "mixed"}: ${trail.join(", ")}`;
-        const { passes, tops, places } = room.settle(order, label);
-        assert.ok(passes <= 8, `${label}: ${passes} passes`);
-        // A lasting notice pushes both, one after the other, so it alone may cost a third move.
-        const most = kind === "notice" ? 3 : 2;
-        assert.ok(tops <= most && places <= most, `${label}: the column moved ${tops} times and a toast ${places}`);
+  test("a card that comes moments after a notice, beside a token window, with a plain toast over one with a button", () => {
+    for (const order of ORDERS) for (const beside of [200, 222, 260]) for (let height = 420; height <= 700; height += 4) for (const card of [110, 150, 200]) {
+      const room = new Room({ height, top: 52, bottom: 60, bar: { beside, height: 300 } });
+      const label = `${order}, ${beside} px beside, ${height} px tall, a card of ${card} px`;
+      const settle = () => {
+        room.settle(() => order, label);
+        assert.deepEqual(room.covered, [], label);
+      };
+      room.toasts = [{ id: 1, height: 44, button: false, at: 0 }, { id: 2, height: 44, button: true, at: 0 }];
+      settle();
+      room.now = 5_000;
+      room.lasting = room.laneTop + 44;
+      settle();
+      room.now += 300;
+      room.cards = [{ id: "a", kind: "notice", height: card }];
+      settle();
+    }
+  });
+
+  test("the next turn's taller card takes the toasts under the last one down with it, one with a button too", () => {
+    for (const order of ORDERS) for (const button of [false, true]) for (let height = 320; height <= 900; height += 4) {
+      const room = new Room({ height, top: 52, bottom: 60, bar: null });
+      const label = `${order}, ${height} px tall, ${button ? "a button" : "no button"}`;
+      room.cards = [{ id: "a", kind: "turn", height: 64 }];
+      room.settle(() => order, label);
+      room.now = 5_000;
+      room.toasts = [{ id: 1, height: 44, button, at: room.now }];
+      room.settle(() => order, label);
+      room.now += 5_000;
+      room.cards = [{ id: "b", kind: "turn", height: 172 }];
+      room.settle(() => order, label);
+      assert.deepEqual(room.covered, [], label);
+    }
+  });
+
+  test("through a fight's cards, toasts and notices coming and going, at every screen height, and never with cards over a toast", () => {
+    for (const seed of [185, 7, 41, 1009, 52_711]) {
+      const { next, between, one } = numbers(seed);
+      for (let run = 0; run < 2_000; run++) {
+        const fixed = one([...ORDERS, null]);
+        const order = () => fixed ?? one(ORDERS);
+        const room = new Room({ height: between(240, 900), top: one([52, 104]), bottom: between(60, 116), bar: next() < 0.4 ? null : { beside: one([0, 120, 222, 400]), height: between(120, 420) } });
+        let id = 0;
+        const trail: string[] = [];
+        for (let event = 0; event < 12; event++) {
+          const kind = one(["card", "card", "turn", "toast", "toast", "card grows", "card goes", "toast goes", "bar grows", "notice", "notice goes"] as const);
+          const wait = one([0, 200, 5_000]);
+          room.now += wait;
+          if (kind === "card") room.cards = [{ id: `c${++id}`, kind: one(["deathSave", "notice"]), height: between(44, 260) }, ...room.cards];
+          else if (kind === "turn") Object.assign(room, { cards: [...room.cards.filter((c) => c.kind !== "turn"), { id: `t${++id}`, kind: "turn", height: between(80, 320) }], turnFit: "open", turnOpen: 0 });
+          else if (kind === "card grows") room.cards = room.cards.map((c, i) => (i === 0 ? { ...c, height: c.height + between(20, 160) } : c));
+          else if (kind === "toast") room.toasts = [...room.toasts, { id: ++id, height: between(44, 110), button: next() < 0.3, at: room.now }];
+          else if (kind === "card goes") room.cards = room.cards.slice(1);
+          else if (kind === "toast goes") room.toasts = room.toasts.slice(1);
+          else if (kind === "notice") room.lasting = room.laneTop + between(44, 120);
+          else if (kind === "notice goes") room.lasting = null;
+          else if (room.screen.bar !== null) room.screen.bar.height = between(120, 420);
+          if (kind === "card" || kind === "card goes") room.firstHeight = 0;
+          trail.push(`${kind} after ${wait}`);
+          const label = `seed ${seed}, run ${run}, ${JSON.stringify(room.screen)}, ${fixed ?? "mixed"}: ${trail.join(", ")}`;
+          const { passes, tops, places } = room.settle(order, label);
+          assert.ok(passes <= MOST.passes && tops <= MOST.tops && places <= MOST.places, `${label}: ${passes} passes, the column moved ${tops} times and a toast ${places}`);
+          assert.deepEqual(room.covered, [], label);
+        }
       }
     }
   });

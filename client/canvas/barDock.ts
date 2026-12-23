@@ -1622,8 +1622,8 @@ export function inToastLayer(place: ToastPlace | undefined): boolean {
  * the strip's top rises, the layer's stack whose drawn foot is lower than
  * the strip's top less 60 takes its place anew, as if it came then, a
  * stack a pane left included (`anew`, which Room.tsx reads from the stack
- * as drawn). So does a stack a new card would come down over
- * (pages/toastPlacement.ts cardComesOver).
+ * as drawn). So does a stack the column's cards would stand over, or a
+ * notice (pages/toastPlacement.ts cardsOver, noticePushed).
  *
  * A toast leaves the layer only when a pane stops standing as the screen
  * turns (review LP18-TO-3), as the screen turns under a bar's header, or
@@ -1654,7 +1654,7 @@ export function nextToastPlaces(
     cardsWait?: boolean;
     /** The toasts to place under a spanning bar's header (toastsUnderHead), barToastTop's place under it, and the bar's opening, which then owns the stack (reviews LP19-BS-2, LP19-Q1, LP19-OPUS-3 and FU24-OPUS-1). */
     overBar?: { ids: ReadonlySet<number>; at: number | null; opening: number | null };
-    /** The toasts that take their place anew for a resting strip, as toasts that came now would (docs/design/design-v1-bar-compact.md 3.5). */
+    /** The toasts that take their place anew, as toasts that came now would: for a resting strip (docs/design/design-v1-bar-compact.md 3.5), or for the cards or a notice that would stand over them. */
     anew?: ReadonlySet<number>;
   },
 ): ToastPlaces {
@@ -1897,8 +1897,6 @@ type BarDockState = {
   footYields: boolean;
   /** The room between the top bars and the tool's options is under one whole alert card, and the column's summary row stands for its cards. */
   columnCramped: boolean;
-  /** The cards the column draws now, by kind and id, none while it is folded or its row stands for them: a card that comes takes the toasts at the notices' top under it (nextToastPlaces). */
-  columnCards: readonly string[];
   /** The column has a card at all, the ones it folds or leaves out for now included: a toast a card had no room for keeps its place until it has none (nextToastPlaces `stays`). */
   columnWaits: boolean;
   /** The column draws a map pane's summary row in place of its cards (pages/fold.ts drawsPaneRow). */
@@ -1936,7 +1934,7 @@ type BarDockState = {
 export const barDockSlot = scopeSlot(() =>
   createStore<BarDockState>(() => {
     forgetLarger();
-    return { chrome: null, typing: null, bar: null, column: null, notices: null, noticesSpanning: true, mapToasts: null, lasting: null, popoverFoot: null, columnRollAsked: false, spot: readSpot(), defaultWidth: BAR_WIDTH, size: readSize(), finePointer: isFinePointer(), lastHeight: 200, focusFrame: false, expanded: false, expandedHeight: null, expandedFor: null, clearRequest: null, foot: 0, footYields: false, columnCramped: false, columnCards: [], columnWaits: false, columnPaneRow: false, alertsOverlay: false, alertsClose: 0, alertsClosePanel: null, toolPopover: false, heldMode: null, cardAt: null, headerSummary: null, barOpen: false, toastRow: null };
+    return { chrome: null, typing: null, bar: null, column: null, notices: null, noticesSpanning: true, mapToasts: null, lasting: null, popoverFoot: null, columnRollAsked: false, spot: readSpot(), defaultWidth: BAR_WIDTH, size: readSize(), finePointer: isFinePointer(), lastHeight: 200, focusFrame: false, expanded: false, expandedHeight: null, expandedFor: null, clearRequest: null, foot: 0, footYields: false, columnCramped: false, columnWaits: false, columnPaneRow: false, alertsOverlay: false, alertsClose: 0, alertsClosePanel: null, toolPopover: false, heldMode: null, cardAt: null, headerSummary: null, barOpen: false, toastRow: null };
   }),
 );
 

@@ -111,31 +111,30 @@ export function noticesDock(besideLane: boolean, bottom: number | null): { notic
 
 /**
  * Whether the layer's stack takes its place anew because a lasting notice
- * came or grew over it moments ago (LP93-NOTICE-2): the notice pushes the
- * alert cards down into a stack that stands under them, and may reach the
- * stack itself, whose toast then lay over the notice's OK. It goes under the
- * cards again as the column measures them, or under the notice where no
- * room is left there. `pushed` is the notices' foot then.
+ * came or grew into it moments ago (LP93-NOTICE-2), where a toast then lay
+ * over the notice's OK. It goes under the cards, or under the notice where
+ * they leave no room. `pushed` is the notices' foot then. A stack the notice
+ * leaves clear goes only as the cards it pushed down reach it (cardsOver).
  */
-export function noticePushed(a: { places: ReadonlyMap<number, ToastPlace>; pushed: number | null; low: number | null; columnTop: number | null }): boolean {
-  const at = a.pushed === null ? undefined : [...a.places.values()].find((p): p is Exclude<ToastPlace, string> => typeof p === "object");
-  if (at === undefined || a.pushed === null) return false;
-  if (at.low < a.pushed + EDGE) return true;
-  if (!at.column) return false;
-  return a.low === null ? a.columnTop !== null : a.low > at.low + 0.5;
+export function noticePushed(a: { places: ReadonlyMap<number, ToastPlace>; pushed: number | null }): boolean {
+  const at = [...a.places.values()].find((p): p is Exclude<ToastPlace, string> => typeof p === "object");
+  return at !== undefined && a.pushed !== null && at.low < a.pushed + EDGE;
 }
 
 /**
- * Whether the stack under the column's cards takes its place anew because a
- * card has just come that would stand over it, as the next turn's card does
- * where it is taller than the last one. A stack with a button in it stays,
- * and so does one the cards still leave clear, for all it may gain a gap.
+ * Whether the column's drawn cards would stand over the stack under them,
+ * or one that a pane left behind, which then takes its place anew: below
+ * them, or over the map where they leave no room, and the column clears it
+ * there. A token bar's header moves its own stack. Whatever brought them
+ * down, such as the next turn's taller card, a card that has loaded or a
+ * notice above them. A stack with a button goes too, since its button would
+ * lie under a card, and takes no press for a moment (Room.tsx Toasts). One
+ * the cards still leave clear stays, for all it may gain a gap. `cardsFoot`
+ * is null while the column draws no cards.
  */
-export function cardComesOver(a: { places: ReadonlyMap<number, ToastPlace>; came: boolean; low: number | null; buttons: ReadonlySet<number> }): boolean {
-  if (!a.came || a.low === null) return false;
-  const stack = [...a.places].filter(([, p]) => typeof p === "object" && p.column);
-  const at = stack[0]?.[1];
-  return typeof at === "object" && a.low > at.low + 0.5 && !stack.some(([id]) => a.buttons.has(id));
+export function cardsOver(places: ReadonlyMap<number, ToastPlace>, cardsFoot: number | null): boolean {
+  const at = [...places.values()].find((p): p is Exclude<ToastPlace, string> => typeof p === "object" && p.bar === undefined);
+  return at !== undefined && cardsFoot !== null && cardsFoot + EDGE > at.low + 0.5;
 }
 
 /**
@@ -165,11 +164,11 @@ export function placeRoomToasts(a: {
   turned: boolean;
   mapFoot: number | null;
   overBar: { ids: ReadonlySet<number>; at: number | null; opening: number | null } | undefined;
-  /** The toasts with a button, and whether the column drew a card it did not have moments ago. */
+  /** The toasts with a button. */
   buttons: ReadonlySet<number>;
-  cardCame: boolean;
-  /** Whether the column draws its cards now, and whether it has any, the ones it folds or leaves out included. */
-  cardDrawn: boolean;
+  /** Where the cards the column draws now end, or null while it draws none. */
+  cardsFoot: number | null;
+  /** Whether the column has any cards, the ones it folds or leaves out included. */
   cardsWait: boolean;
   /** The toasts that have been drawn (`shownAt`), so a toast that only waited in the very short sheet's slot is not lost with it. */
   shown: ReadonlySet<number>;
@@ -178,16 +177,16 @@ export function placeRoomToasts(a: {
   // As resting begins, and each time the strip's top rises, a stack in the layer whose foot as last drawn is lower than the room's new foot takes its place anew (barDock.ts nextToastPlaces `anew`, 3.5).
   const rose = a.restFloor !== null && (a.floorWas === null || a.restFloor < a.floorWas - 0.5);
   const resting = rose && a.layerFoot !== null && a.layerFoot > a.restFloor! ? new Set(a.ids) : undefined;
-  const anew = resting ?? (noticePushed({ places: was.places, pushed: a.pushed ?? null, low: a.low, columnTop: a.columnTop }) || cardComesOver({ places: was.places, came: a.cardCame, low: a.low, buttons: a.buttons }) ? new Set(a.ids) : undefined);
   const mapBefore = a.spanning && a.measured ? mapToastBox(a.measured.boxes.filter((b) => a.ids.includes(b.id)), new Set([...was.awaitCard].filter((id) => a.recent.has(id) || !a.buttons.has(id))), a.zoom, a.measured.clip) : null;
   const cardSettled = mapBefore?.keptBottom == null || (a.columnTop !== null && a.columnTop + 0.5 >= mapBefore.keptBottom + EDGE);
+  const anew = resting ?? (noticePushed({ places: was.places, pushed: a.pushed ?? null }) || cardsOver(was.places, a.cardsFoot) ? new Set(a.ids) : undefined);
   return nextToastPlaces(was, {
     ids: a.ids,
     pane: a.pane,
     paneStands: a.paneStands,
     low: cardSettled ? a.low : null,
     ...(a.columnTop === null ? null : { card: cardSettled ? ("settled" as const) : ("settling" as const) }),
-    cardDrawn: a.cardDrawn,
+    cardDrawn: a.cardsFoot !== null,
     cardsWait: a.cardsWait,
     layer: a.layer,
     slot: a.slot,

@@ -1386,7 +1386,7 @@ describe("raccoon-vtt: the docked token action bar", { timeout: 900_000 }, () =>
     }
   });
 
-  test("pl2-c. a card that comes to a column with none opens at the column's own top and takes a toast there under it, once, and one with a button stays above it (D-261223-120)", async () => {
+  test("pl2-c. a card that comes to a column with none opens at the column's own top and takes a toast there under it, once, and one with a button stays above it, while a toast under the cards goes down before a card that would cover it, its button taking no press for a moment (D-261223-120)", async () => {
     const goblin = run.goblins[0]!;
     const pony = uuidv7();
     const checks = dm.locator('[data-alert="concentration"]');
@@ -1440,6 +1440,40 @@ describe("raccoon-vtt: the docked token action bar", { timeout: 900_000 }, () =>
       await shots.take(dm, "bardock-pl2-c-toast-with-button-390");
       assert.ok(Math.abs(after.top - before.top) < 1, `the toast with a button moved from ${before.top} to ${after.top}`);
       assert.ok(Math.abs(below.top - (after.bottom + 8)) < 1.5, `the card stands at ${below.top}, not 8 px under the toast's foot at ${after.bottom}`);
+
+      // Under a card already, it goes down before the next one covers it, and a finger that meets it there presses nothing.
+      await button.getByRole("button").first().click();
+      await button.waitFor({ state: "detached" });
+      await ops.send({ t: "actor.effect.add", target: { tokenId: pony }, effect: { id: uuidv7(), key: "unconscious" } });
+      await button.waitFor();
+      await dm.waitForTimeout(900);
+      const first = await rectOf(button);
+      assert.ok(first.top > (await rectOf(checks.first())).bottom, "the toast stands under the card");
+      const pressed = button.getByRole("button", { name: "Ask for the save", exact: true }).evaluate((el) => {
+        type Pressed = { getBoundingClientRect(): { top: number }; dispatchEvent(e: unknown): boolean };
+        const g = globalThis as unknown as { MouseEvent: new (type: string, init: object) => unknown; requestAnimationFrame(f: () => void): void };
+        const it = el as unknown as Pressed;
+        const top = it.getBoundingClientRect().top;
+        return new Promise<number>((done) => {
+          const look = () => {
+            const now = it.getBoundingClientRect().top;
+            if (Math.abs(now - top) < 1) return g.requestAnimationFrame(look);
+            it.dispatchEvent(new g.MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }));
+            done(now - top);
+          };
+          look();
+        });
+      });
+      await asks();
+      assert.ok((await pressed) > 0, "the toast went down");
+      assert.equal(await checks.count(), 2, "a second card");
+      const lower = await rectOf(button);
+      const foot = Math.max(...(await Promise.all([rectOf(checks.nth(0)), rectOf(checks.nth(1))])).map((r) => r.bottom));
+      await shots.take(dm, "bardock-pl2-c-toast-goes-down-390");
+      assert.ok(Math.abs(lower.top - (foot + 8)) < 1.5, `the toast stands at ${lower.top}, not 8 px under the cards' foot at ${foot}`);
+      await dm.waitForTimeout(600);
+      await button.getByRole("button", { name: "Ask for the save", exact: true }).click();
+      await button.waitFor({ state: "detached" });
     } finally {
       await ops.send({ t: "token.delete", tokenId: pony }).catch(() => undefined);
       await ops.send({ t: "token.update", tokenId: run.thorn.id, patch: { x: run.thorn.x, y: run.thorn.y } });

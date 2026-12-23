@@ -12,7 +12,7 @@ import { coversSlot, leaveReader, shownPart, type Drawn } from "../../canvas/cov
 import { askedAlerts, barDockSlot, CARD_MAX, columnFacts, columnRoom, columnTop, DOCK_MIN_WIDTH, EDGE, placedChrome, raisedRow, SHADOW_ROOM, SUMMARY_ROW, type AskedAlerts, type ColumnFacts } from "../../canvas/barDock.ts";
 import { ScrollForMore } from "../../canvas/TokenActionBar.tsx";
 import { usePressGuard } from "../../components/rowsInPlace.ts";
-import { drawnIdsKey, useAlertsSummaryEntry } from "../../components/sheetFocus.ts";
+import { useAlertsSummaryEntry } from "../../components/sheetFocus.ts";
 import { useBackClose } from "../../lib/backClose.ts";
 import { containTab, inertOutside, speechRootsSlot } from "../../lib/modalDialog.ts";
 import { shownCardsSlot } from "../announce/shownCards.ts";
@@ -806,12 +806,10 @@ function FightAlerts() {
     if (dock.getState().columnCramped !== forRoom) dock.setState({ columnCramped: forRoom });
   }, [dock, forRoom]);
   useLayoutEffect(() => () => dock.setState({ columnCramped: false }), [dock]);
-  // Before the cards are measured below, so the toasts' next render knows of the card and its measures together (pages/Room.tsx Toasts).
-  useLayoutEffect(() => dock.setState({ columnCards: drawnIds }), [dock, drawnIdsKey(drawnIds)]);
   useLayoutEffect(() => {
     if (dock.getState().columnWaits !== column.waits) dock.setState({ columnWaits: column.waits });
   }, [dock, column.waits]);
-  useLayoutEffect(() => () => dock.setState({ columnCards: [], columnWaits: false }), [dock]);
+  useLayoutEffect(() => () => dock.setState({ columnWaits: false }), [dock]);
   // Room reads out what arrives under the pane's row as under the others (pages/fold.ts drawsPaneRow).
   useLayoutEffect(() => {
     if (dock.getState().columnPaneRow !== forPane) dock.setState({ columnPaneRow: forPane });
