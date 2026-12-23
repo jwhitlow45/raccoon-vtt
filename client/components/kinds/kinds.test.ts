@@ -90,6 +90,16 @@ describe("what a control says of its state", () => {
     assert.equal(heard(html(h(OpenLine, { open: true, onClick: go, value: "Pass or fail shown", children: "Players see" }))), "Players see");
   });
 
+  test("Open keeps what a popover's anchorProps say of it", () => {
+    const anchorProps = (open: boolean) => ({ ref: go, "aria-haspopup": "menu", "aria-expanded": open, "aria-controls": open ? "m" : undefined, onClick: go, onKeyDown: go }) as const;
+    for (const sign of [undefined, "dots"] as const) {
+      const opened = tagOf(html(h(Open, { ...anchorProps(true), open: true, sign, children: "More" })));
+      for (const has of ['aria-haspopup="menu"', 'aria-expanded="true"', 'aria-controls="m"']) assert.ok(opened.includes(has), `${has} on ${opened}`);
+      const shut = tagOf(html(h(Open, { ...anchorProps(false), open: false, sign, children: "More" })));
+      assert.ok(shut.includes('aria-haspopup="menu"') && shut.includes('aria-expanded="false"') && !shut.includes("aria-controls"));
+    }
+  });
+
   test("Go says where you are, and a row says why it is off and keeps its place in the Tab order", () => {
     assert.ok(tagOf(html(h(Go, { here: true, children: "Stat block" }))).includes('aria-current="page"'));
     const row = html(h(GoRow, { onClick: go, why: "Not on this scene", detail: "12 of 17 HP", children: "Mara" }));

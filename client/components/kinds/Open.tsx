@@ -12,8 +12,10 @@ import { atTheEnd, SIGNS, type OwnIcon } from "./signs.ts";
  * the accent. What covers the page or leads elsewhere is a Go.
  *
  * `menu` says what opens, for a screen reader, and is left out for a part of
- * the page itself. `sign` is the form with no words: three dots at the end
- * of a row, three lines for a page's menu, with `children` as the name.
+ * the page itself and where a popover's `anchorProps` are spread
+ * (components/Popover.tsx), which say it. `sign` is the form with no words:
+ * three dots at the end of a row, three lines for a page's menu, with
+ * `children` as the name.
  *
  * `players` makes it the one that says who sees a thing: the eye while
  * players see it and the crossed eye while they don't. Its words say the
@@ -21,7 +23,7 @@ import { atTheEnd, SIGNS, type OwnIcon } from "./signs.ts";
  */
 export function Open(props: OwnProps & { children: string; open: boolean; menu?: "menu" | "listbox" | "dialog"; controls?: string; icon?: OwnIcon; sign?: "dots" | "lines"; players?: "see" | "none" }) {
   const { children, open, icon, sign, players, menu, controls, ...rest } = props;
-  const aria = { "aria-expanded": open, "aria-haspopup": menu, "aria-controls": open ? controls : undefined } as const;
+  const aria = { "aria-expanded": open, "aria-haspopup": menu ?? rest["aria-haspopup"], "aria-controls": open ? (controls ?? rest["aria-controls"]) : undefined };
   const state = open ? "chosen" : "rest";
   if (sign) return <Press {...rest} {...aria} kind="openIcon" state={state} face={{}} alone={{ icon: SIGNS[sign], name: children }} />;
   const before = players ? <Sign name={players === "see" ? SIGNS.seen : SIGNS.unseen} /> : icon ? <Sign name={icon} /> : undefined;
