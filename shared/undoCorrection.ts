@@ -77,6 +77,12 @@ function coveredOf(state: RoomState, touched: readonly string[]): string[] {
   return Object.values(state.tokens).flatMap((t) => ("ref" in t.actor && characters.has(keys.character(t.actor.ref)) && coveredToken(state, t) ? [keys.token(t.id)] : []));
 }
 
+/** Whether the restore brings back, or takes away, a character along with a token. */
+function characterOnMap(before: RoomState, after: RoomState, touched: readonly string[]): boolean {
+  const kinds = new Set(touched.filter((key) => (readEntity(before, key) === null) !== (readEntity(after, key) === null)).map((key) => parseKey(key)?.kind));
+  return kinds.has("character") && kinds.has("token");
+}
+
 /**
  * One copy per reader. The copy's private witnesses keep later access from
  * widening the frozen audience. The audience is stored, so each projection
@@ -84,10 +90,13 @@ function coveredOf(state: RoomState, touched: readonly string[]): string[] {
  *
  * A character's change is read on its covered tokens too (players.ts
  * coveredToken), since those are all that whoever does not play it may
- * hold of it.
+ * hold of it. A character that comes or goes with its tokens reads as a
+ * change of play, as any creature's token does.
  */
 export function correctionViews(before: RoomState, after: RoomState, touched: readonly string[], from: HistoryDirection, scope: HistoryScope, env: Pick<Env, "opVersion">): [string, LogEvent, LineParts][] {
-  const played = dmCharacters(env.opVersion) ? coveredOf(after, touched) : [];
+  const shown = dmCharacters(env.opVersion);
+  const played = shown ? coveredOf(after, touched) : [];
+  const readAs: HistoryScope = shown && characterOnMap(before, after, touched) ? "play" : scope;
   const targets = [...new Set([...touched, ...played])].filter((key) => ["token", "character", "companionBlock"].includes(parseKey(key)?.kind ?? "")).sort();
   const views: [string, LogEvent, LineParts][] = [];
   for (const member of Object.values(after.members).filter((m) => m.kind === "player").sort((a, b) => a.id.localeCompare(b.id))) {
@@ -119,7 +128,7 @@ export function correctionViews(before: RoomState, after: RoomState, touched: re
     if (witnesses.length === 0) continue;
     const names = new Set(witnesses.flatMap((w) => w.name ? [w.name] : []));
     const name = names.size === 1 && witnesses.every((w) => w.name !== undefined) ? [...names][0] : undefined;
-    views.push([member.id, { type: "correction", from, scope, ...(name ? { name } : {}) }, { correction: witnesses }]);
+    views.push([member.id, { type: "correction", from, scope: readAs, ...(name ? { name } : {}) }, { correction: witnesses }]);
   }
   return views;
 }

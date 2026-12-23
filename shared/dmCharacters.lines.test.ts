@@ -167,6 +167,38 @@ describe("a hit taken back from the Log", () => {
   });
 });
 
+describe("the DM takes back a creature's deletion", () => {
+  /** What each player reads of the undo and the redo, when an effect on the hero counts the creature's turns. */
+  const lines = (tokens: Token[], op: Op, scope: "play" | "setup", opVersion?: number) => {
+    const at = (seq: number) => ({ ...env(seq), ...(opVersion !== undefined ? { opVersion } : {}) });
+    const go = (state: RoomState, next: Op, seq: number) => {
+      const done = applyOp(state, next, DM, at(seq));
+      assert.ok(done.ok && done.inverse, next.t);
+      return done as { state: RoomState; inverse: RestoreEntry[] };
+    };
+    let state = apply(table([hero(), ...tokens]), { t: "encounter.start", entries: [{ id: "e1", tokenId: "it", value: 12 }] }, DM, 1);
+    state = apply(state, { t: "actor.effect.add", target: { tokenId: "hero" }, effect: { id: "fright", key: "frightened", duration: { mode: "turnEnd", of: { tokenId: "it" } } } }, DM, 2);
+    const gone = go(state, op, 3);
+    const back = go(gone.state, { t: "sys.restore", entries: gone.inverse, from: "undo", deps: true, scope, correction: { label: "deleting it" } }, 4);
+    const again = go(back.state, { t: "sys.restore", entries: back.inverse, from: "redo", deps: true, scope, correction: { label: "deleting it" } }, 5);
+    const read = (v: Viewer) => held(again.state, v).filter((d) => d.type === "correction");
+    return { players: OTHERS.map(read), dm: read(DM) };
+  };
+  const plain = () => lines([token("it", { kind: "npc", name: "Harbor master", x: 5, y: 5 })], { t: "token.delete", tokenId: "it" }, "play");
+
+  test("reads the same to players whether the creature had a page of its own or not", () => {
+    const paged = lines([harbor("it")], { t: "character.delete", characterId: "korvath" }, "setup");
+    assert.equal(plain().players[0]!.length, 2, "p1 reads the undo and the redo");
+    assert.deepEqual(paged.players, plain().players);
+    assert.deepEqual(paged.dm.map((d) => d.type === "correction" && d.scope), ["setup", "setup"], "the DM's own line keeps its kind");
+  });
+
+  test("an op stored before version 74 keeps the kind it was written with", () => {
+    const paged = lines([harbor("it")], { t: "character.delete", characterId: "korvath" }, "setup", 73);
+    assert.deepEqual(paged.players[0]!.map((d) => d.type === "correction" && d.scope), ["setup", "setup"]);
+  });
+});
+
 describe("a token of the party's that hides its name", () => {
   test("its line names the token to everyone but its players, who keep the character's", () => {
     const state = apply(table([hooded(), hero()]), hit({ tokenId: "hooded" }));
