@@ -19,7 +19,7 @@ import { openGroup } from "./helpers/groups.ts";
  *
  * - A character: Create and place, Place a token, Cancel, a screen
  *   reader's click, and a character deleted on another device before Enter.
- * - An encounter: Place where I tap and its middle button, which ends a
+ * - An encounter: Place on the map and its middle button, which ends a
  *   placement that waits, on a wide and a narrow layout, 20 creatures at
  *   200%, and an encounter whose monsters were all deleted meanwhile.
  * - A pin: from a journal page and with the plain Pin tool, a held Enter,
@@ -78,15 +78,15 @@ function actor(hp: number) {
 }
 
 /** The page-side shape the steps read, as e2e code has no DOM types. */
-type Doc = { activeElement: { textContent: string | null; getAttribute(n: string): string | null } | null; body: unknown };
+type Doc = { activeElement: { innerText: string; getAttribute(n: string): string | null } | null; body: unknown };
 
-/** What has focus: its label, else its words, or "body" when nothing has it. */
+/** What has focus: its label, else its words, or "body" when nothing has it. The words on screen alone: a button that changes its words holds unseen copies of the others. */
 async function focused(page: Page): Promise<string> {
   return page.evaluate(() => {
     const d = (globalThis as unknown as { document: Doc }).document;
     const a = d.activeElement;
     if (!a || a === d.body) return "body";
-    return a.getAttribute("aria-label") ?? a.textContent?.trim() ?? "";
+    return a.getAttribute("aria-label") ?? a.innerText.trim();
   });
 }
 
@@ -178,11 +178,14 @@ async function openEncounter(page: Page, name: string): Promise<Locator> {
   const panel = await openPanel(page, "Encounters");
   await toList(page, "Encounters");
   await panel.getByRole("button", { name: new RegExp(`^${name}`) }).first().click();
+  // The second way to place it is in a part that folds, which this device keeps open once it was opened.
+  const placement = panel.getByRole("button", { name: /^Placement/ });
+  if ((await placement.getAttribute("aria-expanded")) !== "true") await placement.click();
   await panel.getByRole("button", { name: "Place in the middle of the view", exact: true }).waitFor();
   return panel;
 }
 
-const whereITap = (panel: Locator) => panel.getByRole("button", { name: /^Place where I (tap|click)$/ });
+const onTheMap = (panel: Locator) => panel.getByRole("button", { name: "Place on the map", exact: true });
 const inTheMiddle = (panel: Locator) => panel.getByRole("button", { name: "Place in the middle of the view", exact: true });
 
 async function openCharacter(page: Page, name: string): Promise<Locator> {
@@ -352,10 +355,10 @@ describe("raccoon-vtt: the ways into placing by keys", { timeout: 900_000 }, () 
     await noMarker(dm, "the marker went with Cancel");
   });
 
-  test("fe3n-4. Place where I tap by keys draws the encounter's creatures, Enter places them, and one undo takes them all back", async () => {
+  test("fe3n-4. Place on the map by keys draws the encounter's creatures, Enter places them, and one undo takes them all back", async () => {
     await clearMap();
     const panel = await openEncounter(dm, "Goblin ambush");
-    await pressByKeys(whereITap(panel));
+    await pressByKeys(onTheMap(panel));
     await markerWithFocus(dm, "Goblin ambush");
     assert.equal(await dm.locator("[data-place-ghost]").count(), 2, "a ghost for each creature");
     await dm.keyboard.press("Enter");
@@ -366,16 +369,16 @@ describe("raccoon-vtt: the ways into placing by keys", { timeout: 900_000 }, () 
     await waitFor("one undo to take both back", () => tokensNamed(/^Cave Goblin/).length === 0 || null);
   });
 
-  test("fe3n-5. Place in the middle of the view after Place where I tap places the encounter once, and leaves Select on with focus on the button", async () => {
+  test("fe3n-5. Place in the middle of the view after Place on the map places the encounter once, and leaves Select on with focus on the button", async () => {
     await clearMap();
     const panel = await openEncounter(dm, "Goblin ambush");
-    await whereITap(panel).click();
+    await onTheMap(panel).click();
     await dm.getByText("Click the map to place Goblin ambush.").first().waitFor();
     await pressByKeys(inTheMiddle(panel));
     await waitFor("both goblins", () => tokensNamed(/^Cave Goblin/).length === 2 || null);
     await selectInUse(dm);
     await focusIs(dm, "Place in the middle of the view", "focus stays on the button beside the map");
-    // The tap that Place where I tap waited for used to place the encounter a second time.
+    // The tap that Place on the map waited for used to place the encounter a second time.
     await tapCell(dm, run.bounds, { x: 1, y: 1 });
     await dm.waitForTimeout(500);
     assert.equal(tokensNamed(/^Cave Goblin/).length, 2, "a later tap places nothing");
@@ -409,7 +412,7 @@ describe("raccoon-vtt: the ways into placing by keys", { timeout: 900_000 }, () 
     await reopenAt(dm, WIDE, 2);
     await zoomPast(dm, 160);
     const panel = await openEncounter(dm, "Horde");
-    await pressByKeys(whereITap(panel));
+    await pressByKeys(onTheMap(panel));
     const m = await markerWithFocus(dm, "Horde");
     assert.equal(await dm.locator("[data-place-ghost]").count(), 20);
     const scale = (await readCamera(dm))!.scale;
@@ -593,7 +596,7 @@ describe("raccoon-vtt: the ways into placing by keys", { timeout: 900_000 }, () 
 
   test("fe3n-15. an encounter whose monsters were all deleted on another device first places nothing, says why, and the marker stays", async () => {
     const panel = await openEncounter(dm, "Goblin ambush");
-    await pressByKeys(whereITap(panel));
+    await pressByKeys(onTheMap(panel));
     const m = await markerWithFocus(dm, "Goblin ambush");
     await ops.send({ t: "monster.delete", monsterId: run.goblin });
     await waitFor("the goblin gone", () => dmSocket.state?.monsters[run.goblin] === undefined || null);

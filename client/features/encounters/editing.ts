@@ -100,9 +100,8 @@ export function hasChanges(e: Editing): boolean {
   return e.draft.monsters.length > 0 || e.draft.name.trim() !== "" || e.draft.party !== null;
 }
 
-export function saveLabel(e: Editing): "Save encounter" | "Save changes" | "Saved" {
-  if (savedAs(e) === null) return "Save encounter";
-  return hasChanges(e) ? "Save changes" : "Saved";
+export function saveLabel(e: Editing): "Save" | "Saved" {
+  return savedAs(e) !== null && !hasChanges(e) ? "Saved" : "Save";
 }
 
 function changedHere(e: Editing, base: Draft, field: Field): boolean {

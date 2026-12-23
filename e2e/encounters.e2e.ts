@@ -26,12 +26,19 @@ import { ConsoleWatch, OpSocket, openPage, openSideTab, sideTabName, Shots, Sock
  * phone at 100% and 130%, at 200%, on a list too short to scroll and under
  * a held Enter, its detail leads with the count, the press that fills the
  * encounter says so and moves focus to the limit's line, and Save reads
- * "Save changes" once a saved encounter changed.
+ * "Saved" until something changed.
  *
  * And the same encounter saved from this DM's second device while its
  * editor is open (encfb-8), and an encounter left unsaved for another tab
  * or by a phone sheet's X, which comes back as it was (encfb-9, on the page
  * encfb-8 leaves).
+ *
+ * And the new controls (enck-1 to enck-4): Place on the map and Save keep
+ * their boxes while the solid look passes from one to the other, a double
+ * tap on either presses it once, a line's Remove asks and the double tap on
+ * it takes no other line, Delete encounter stands in the header's dots, and
+ * the parts that fold remember it on this device and never change the width
+ * of what stands over them.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus twenty-seven, one file
  * after another. The other environment variables are the smoke run's
@@ -75,20 +82,26 @@ const SCALES = [1, 1.3];
  * A line for each element under `root` that reaches past its left or right
  * edge, and for a root that scrolls sideways: the overflow the alignment
  * check does not see, since it measures where things line up, not whether
- * they fit.
+ * they fit. A sign with no box round it hangs over its line's edge by the
+ * room of its tap area, so that the sign itself stands on the edge
+ * (globals.css [data-hang]), and may do so in a line but never leave the
+ * panel's pane.
  */
 async function sidewaysLines(root: Locator, screen: string): Promise<string[]> {
   const lines = await root.evaluate((el) => {
     type Box = { left: number; right: number; width: number; height: number };
-    type El = { tagName: string; getBoundingClientRect(): Box; querySelectorAll(s: string): ArrayLike<El>; getAttribute(n: string): string | null; textContent: string | null; scrollWidth: number; clientWidth: number; checkVisibility(o: { visibilityProperty: boolean }): boolean };
+    type El = { tagName: string; getBoundingClientRect(): Box; querySelectorAll(s: string): ArrayLike<El>; getAttribute(n: string): string | null; textContent: string | null; scrollWidth: number; clientWidth: number; checkVisibility(o: { visibilityProperty: boolean }): boolean; matches(s: string): boolean; closest(s: string): unknown };
     const node = el as unknown as El;
     const edge = node.getBoundingClientRect();
     const out: string[] = [];
-    if (node.scrollWidth > node.clientWidth + 1) out.push(`the panel scrolls sideways: ${node.scrollWidth} px of content in ${node.clientWidth}`);
+    const scrolls = node.matches("[data-pane-body], [role=tabpanel]");
+    if (scrolls && node.scrollWidth > node.clientWidth + 1) out.push(`the panel scrolls sideways: ${node.scrollWidth} px of content in ${node.clientWidth}`);
     for (const child of Array.from(node.querySelectorAll("*"))) {
       const box = child.getBoundingClientRect();
       if (box.width < 1 || box.height < 1 || !child.checkVisibility({ visibilityProperty: true })) continue;
-      if (box.left < edge.left - 0.5 || box.right > edge.right + 0.5) {
+      // 44 px round a 20 px sign.
+      const hangs = !scrolls && child.closest("[data-hang]") !== null ? (box.height * 12) / 44 : 0;
+      if (box.left < edge.left - 0.5 || box.right > edge.right + hangs + 0.5) {
         const words = (child.getAttribute("aria-label") ?? child.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 40);
         out.push(`${child.tagName.toLowerCase()} "${words}" runs from ${Math.round(box.left)} to ${Math.round(box.right)}, past the panel's ${Math.round(edge.left)} to ${Math.round(edge.right)}`);
       }
@@ -123,9 +136,15 @@ async function openCrypt(page: Page): Promise<Locator> {
   return panel;
 }
 
-/** A saved encounter's line, from its Remove: the button's row, then the line. */
+/** A saved encounter's line: the nearest box round its Remove that holds its CR too. */
 function lineOf(page: Page, name: string): Locator {
-  return page.getByRole("button", { name: `Remove ${name}` }).locator("xpath=ancestor::div[2]");
+  return page.getByRole("button", { name: `Remove ${name}` }).locator("xpath=ancestor::div[contains(., 'CR ')][1]");
+}
+
+/** Opens a part of the editor that folds, where it is shut. */
+async function unfold(panel: Locator, title: string): Promise<void> {
+  const head = panel.getByRole("button", { name: new RegExp(`^${title}`) });
+  if ((await head.getAttribute("aria-expanded")) !== "true") await head.click();
 }
 
 /** The room at a size and an interface size. */
@@ -154,6 +173,13 @@ async function newEncounter(page: Page, query: string, name: string): Promise<Lo
 /** The status a press on Add one speaks through, once it says `words`. */
 async function hears(panel: Locator, words: string): Promise<void> {
   await panel.getByRole("status").filter({ hasText: words }).waitFor({ state: "attached" });
+}
+
+/** Waits until the editor's Save says there is nothing to save. */
+async function savedNow(panel: Locator): Promise<void> {
+  const button = panel.getByRole("button", { name: /^Saved/ });
+  await button.waitFor();
+  assert.equal(await button.getAttribute("aria-disabled"), "true", "nothing is left to save");
 }
 
 async function topOf(el: Locator, what: string): Promise<number> {
@@ -309,8 +335,10 @@ describe("raccoon-vtt: the Encounters panel's lines at every size", { timeout: 6
       const at = (globalThis as unknown as { document: { activeElement: El | null } }).document.activeElement;
       return at?.getAttribute("aria-label") ?? at?.textContent?.trim() ?? "";
     });
+    await unfold(panel, "Party");
     await panel.getByRole("button", { name: "Edit the party", exact: true }).click();
     await waitFor("focus on the party's first stepper", async () => ((await focused()).startsWith("Characters") ? true : null));
+    await pressSettled();
     await panel.getByRole("button", { name: "Use the room's characters", exact: true }).click();
     await waitFor("focus back on Edit the party", async () => ((await focused()) === "Edit the party" ? true : null));
   });
@@ -404,18 +432,17 @@ describe("raccoon-vtt: the Encounters panel's lines at every size", { timeout: 6
     await shots.take(dm, "encfb-full");
   });
 
-  test("encfb-5. a new encounter saves with Save encounter and reads Saved, and an edit offers Save changes until it is saved", async () => {
+  test("encfb-5. a new encounter saves with Save and reads Saved, and an edit offers Save again until it is saved", async () => {
     await openRoom(dm, { width: 1440, height: 900 }, 1);
     const panel = await newEncounter(dm, "wolf", "Wolf");
     const save = (name: string) => panel.getByRole("button", { name, exact: true });
     await panel.getByLabel("Encounter name").fill("Night watch");
-    await save("Save encounter").click();
-    await save("Saved").waitFor();
-    assert.ok(await save("Saved").isDisabled());
+    await save("Save").click();
+    await savedNow(panel);
     await panel.getByRole("searchbox", { name: "Search monsters to add" }).fill("wolf");
     await addRow(panel, "Wolf").click();
-    await save("Save changes").click();
-    await save("Saved").waitFor();
+    await save("Save").click();
+    await savedNow(panel);
     await waitFor("the wolf saved", () => Object.values(dmSocket.state?.savedEncounters ?? {}).some((e) => e.name === "Night watch" && e.monsters.length === 1) || null);
   });
 
@@ -469,29 +496,31 @@ describe("raccoon-vtt: the Encounters panel's lines at every size", { timeout: 6
     const button = (name: string) => panel.getByRole("button", { name, exact: true });
     // Once in the notice and once in the region a screen reader hears.
     const tells = (words: string) => waitFor(`"${words}" shown and spoken`, async () => ((await panel.getByText(words).count()) === 2 && (await panel.getByText(words).first().isVisible()) && (await panel.getByRole("status").filter({ hasText: words }).count()) === 1) || null);
-    await button("Saved").waitFor();
+    await savedNow(panel);
 
     await second([goblins, wolf]);
     await button("Remove Wolf").waitFor();
-    assert.ok(await button("Saved").isDisabled(), "nothing was changed here");
+    await savedNow(panel);
     assert.equal(await panel.getByText("This encounter has changed.").count(), 0);
 
     await panel.getByLabel("Encounter name").fill("Bridge at dusk");
     await second([goblins, wolf, ogre]);
     await button("Remove Ogre").waitFor();
     await tells("This encounter has changed. Saving keeps those changes and adds yours.");
-    await button("Save changes").click();
+    await button("Save").click();
     await waitFor("the name saved over the second device's list", () => (saved()?.name === "Bridge at dusk" && saved()?.monsters.length === 3) || null);
-    await button("Saved").waitFor();
+    await savedNow(panel);
 
     await button("Remove Ogre").click();
+    await pressSettled();
+    await button("Remove Ogre?").click();
     await second([goblins, ogre]);
     await tells("This encounter has changed. Saved but not in your list: Ogre ×1. Saving replaces that with yours.");
     await button("Remove Wolf").waitFor();
     await shots.take(dm, "encfb-changed-elsewhere");
-    await button("Save changes").click();
+    await button("Save").click();
     await tells("This encounter has changed. No longer in it: Ogre ×1.");
-    await button("Saved").waitFor();
+    await savedNow(panel);
     await waitFor("this list saved", () => saved()?.monsters.map((m) => ("srdId" in m ? m.srdId : "")).join() === "goblin-warrior,wolf" || null);
   });
 
@@ -504,12 +533,14 @@ describe("raccoon-vtt: the Encounters panel's lines at every size", { timeout: 6
     const panel = await newEncounter(dm, "wolf", "Wolf");
     await panel.getByLabel("Encounter name").fill("Ford");
     await addRow(panel, "Wolf").click();
-    await panel.getByRole("checkbox", { name: "Hidden from players" }).check();
+    await unfold(panel, "Placement");
+    await panel.getByRole("switch", { name: "Hidden from players" }).click();
     const asLeft = async (root: Locator) => {
       await root.getByRole("button", { name: "Remove Wolf" }).waitFor();
       assert.equal(await root.getByLabel("Encounter name").inputValue(), "Ford");
-      assert.ok(await root.getByRole("button", { name: "Save encounter", exact: true }).isEnabled());
-      assert.ok(await root.getByRole("checkbox", { name: "Hidden from players" }).isChecked(), "monsters ticked hidden would go down in the open");
+      assert.equal(await root.getByRole("button", { name: "Save", exact: true }).getAttribute("aria-disabled"), null, "there is something to save");
+      await unfold(root, "Placement");
+      assert.equal(await root.getByRole("switch", { name: "Hidden from players" }).getAttribute("aria-checked"), "true", "monsters chosen hidden would go down in the open");
     };
 
     await openSideTab(dm, "Characters");
@@ -582,7 +613,7 @@ describe("raccoon-vtt: the Encounters panel's lines at every size", { timeout: 6
     await horde.click();
     await sheet.getByLabel("Encounter name").fill("Horde at dawn");
     await shutAndOpen();
-    await sheet.getByRole("button", { name: "Save changes", exact: true }).waitFor();
+    await sheet.getByRole("button", { name: "Save", exact: true }).waitFor();
     assert.equal(await sheet.getByLabel("Encounter name").inputValue(), "Horde at dawn");
     await back.click();
     await discard.click();
@@ -619,6 +650,153 @@ describe("raccoon-vtt: the Encounters panel's lines at every size", { timeout: 6
     await name.waitFor({ state: "detached" });
     await characters.getByRole("button", { name: "Close Characters", exact: true }).click();
     await characters.waitFor({ state: "detached" });
+  });
+
+
+  test("enck-1. Place on the map and Save keep their boxes while a new encounter is named, saved and changed, and one of them at most stands solid, at every size", async () => {
+    for (const scale of SCALES) {
+      // At 100% on the page encfb-9 leaves: the server gives a session 20 snapshots a minute, and this file's loads come near it.
+      if (scale !== 1) await openRoom(dm, SIZES[0]!, scale);
+      for (const size of SIZES) {
+        const screen = `${size.width}x${size.height}-${Math.round(scale * 100)}`;
+        await dm.setViewportSize(size);
+        // The panel stays open as the window narrows, as a sheet, and widens again.
+        const wide = size === SIZES[0];
+        const panel = wide ? dm.getByRole("tabpanel", { name: sideTabName("Encounters") }) : dm.locator('dialog[data-rvtt-sheet][aria-label="Encounters"]');
+        if (wide && scale !== 1) await openEncounters(dm);
+        await panel.waitFor();
+        await panel.getByRole("button", { name: "New encounter", exact: true }).click();
+        const place = panel.getByRole("button", { name: "Place on the map", exact: true });
+        const save = panel.getByRole("button", { name: /^Saved?$/ });
+        /** Where the two stand and which is solid, the page scrolled to its end, where they are whole on every size. */
+        const foot = async () => {
+          await save.scrollIntoViewIfNeeded();
+          const [p, s] = [await place.boundingBox(), await save.boundingBox()];
+          assert.ok(p && s, `${screen}: both are drawn`);
+          const solid = await Promise.all([place, save].map((b) => b.evaluate((el) => (globalThis as unknown as { getComputedStyle(e: unknown): { backgroundColor: string } }).getComputedStyle(el).backgroundColor)));
+          return { across: [p.x, p.width, s.x, s.width], down: s.y - p.y, height: [p.height, s.height], solid: solid.map((c) => c !== off).join() };
+        };
+        let off = "";
+        const empty = await foot();
+        off = await save.evaluate((el) => (globalThis as unknown as { getComputedStyle(e: unknown): { backgroundColor: string } }).getComputedStyle(el).backgroundColor);
+        assert.equal((await foot()).solid, "false,false", `${screen}: nothing to do yet`);
+        const same = async (what: string, solid: string) => {
+          const now = await foot();
+          assert.deepEqual({ ...now, solid: "" }, { ...empty, solid: "" }, `${screen}: the two moved, ${what}`);
+          assert.equal(now.solid, solid, `${screen}: which is solid, ${what}`);
+        };
+        await panel.getByRole("button", { name: "Add one Crypt Keeper", exact: true }).click();
+        await panel.getByText("Name it to save it.").first().waitFor();
+        await panel.getByLabel("Encounter name").fill(`Watch ${screen}`);
+        await save.and(panel.getByRole("button", { name: "Save", exact: true })).waitFor();
+        await same("with changes to save", "false,true");
+        await save.click();
+        await savedNow(panel);
+        await same("saved", "true,false");
+        await panel.getByRole("button", { name: "How many Crypt Keeper plus 1", exact: true }).click();
+        await same("changed again", "false,true");
+        await save.click();
+        await savedNow(panel);
+        await dm.getByRole("button", { name: "Back to Encounters", exact: true }).click();
+      }
+    }
+  });
+
+  test("enck-2. on a phone a double tap on Save saves one encounter, on a line's Remove it only asks, and the double tap that answers takes no second line", async () => {
+    await onPhone(async (page) => {
+      await openRoom(page, { width: 390, height: 844 }, 1);
+      const panel = await newEncounter(page, "goblin", "Goblin Warrior");
+      const button = (name: string) => panel.getByRole("button", { name, exact: true });
+      const twice = async (control: Locator) => {
+        await control.scrollIntoViewIfNeeded();
+        await page.waitForTimeout(300);
+        const box = await control.boundingBox();
+        assert.ok(box, "the control is drawn");
+        const at = [box.x + box.width / 2, box.y + box.height / 2] as const;
+        await page.touchscreen.tap(...at);
+        await page.waitForTimeout(200);
+        await page.touchscreen.tap(...at);
+        await page.waitForTimeout(800);
+      };
+      await addRow(panel, "Goblin Warrior").tap();
+      await panel.getByRole("searchbox", { name: "Search monsters to add" }).fill("wolf");
+      await addRow(panel, "Wolf").tap();
+      await panel.getByRole("searchbox", { name: "Search monsters to add" }).fill("ogre");
+      await addRow(panel, "Ogre").tap();
+      await panel.getByLabel("Encounter name").fill("Double");
+      await panel.getByLabel("Encounter name").blur();
+      await twice(button("Save"));
+      await savedNow(panel);
+      const saved = () => Object.values(dmSocket.state?.savedEncounters ?? {}).filter((e) => e.name === "Double");
+      assert.equal(saved().length, 1, "saved once");
+
+      const names = async () => (await panel.getByRole("button", { name: /^Remove / }).evaluateAll((els) => els.map((el) => (el as unknown as { getAttribute(n: string): string }).getAttribute("aria-label")))).join();
+      const all = await names();
+      const first = all.split(",")[0]!;
+      await twice(button(first));
+      assert.equal(await names(), all.replace(first, `${first}?`), "it asks, and nothing went");
+      await twice(button(`${first}?`));
+      assert.equal(await names(), all.split(",").slice(1).join(), "one line went, and the next one asks nothing");
+      await twice(button("Save"));
+      await savedNow(panel);
+      assert.equal(saved().length, 1);
+      assert.equal(saved()[0]!.monsters.length, 2);
+    });
+  });
+
+  test("enck-3. the parts that fold start shut and say what they hold, stay as this device left them, and opening them changes the width of nothing over them", async () => {
+    // The app's own browser hides scrollbars, and this is about the room one takes.
+    const bars = await chromium.launch({ channel: "chrome", headless: process.env.E2E_HEADED !== "1", ignoreDefaultArgs: ["--hide-scrollbars"] });
+    try {
+      const desk = await bars.newContext({ viewport: { width: 1440, height: 760 }, storageState: { ...(await context.storageState()), origins: [] } });
+      const page = await desk.newPage();
+      await openPage(page, `${server.origin}/r/${run.roomId}`);
+      await page.getByRole("status", { name: "Connected" }).first().waitFor();
+      const panel = await openEncounters(page);
+      await panel.getByRole("button", { name: "New encounter", exact: true }).click();
+      const field = panel.getByLabel("Encounter name");
+      const heads = panel.locator("button[aria-expanded]").filter({ hasText: /^(Placement|Party|XP budget)/ });
+      const open = () => heads.evaluateAll((els) => els.map((el) => (el as unknown as { getAttribute(n: string): string }).getAttribute("aria-expanded")).join());
+      assert.equal(await open(), "false,false,false");
+      assert.match((await heads.nth(0).innerText()).replace(/\s+/g, " "), /^Placement Shown/);
+      const scrolls = () => page.locator("[data-pane-body]").first().evaluate((el) => (el as unknown as { scrollHeight: number; clientHeight: number }).scrollHeight > (el as unknown as { clientHeight: number }).clientHeight);
+      const before = await field.boundingBox();
+      assert.equal(await scrolls(), false, "the page fits with all three shut");
+      for (const i of [0, 1, 2]) await heads.nth(i).click();
+      assert.equal(await open(), "true,true,true");
+      assert.equal(await scrolls(), true, "the page scrolls with all three open");
+      await field.scrollIntoViewIfNeeded();
+      const after = await field.boundingBox();
+      assert.deepEqual([after?.x, after?.width], [before?.x, before?.width], "the scrollbar took its room from the page");
+      await heads.nth(1).click();
+      await openPage(page, `${server.origin}/r/${run.roomId}`);
+      await page.getByRole("status", { name: "Connected" }).first().waitFor();
+      await openEncounters(page);
+      await panel.getByRole("button", { name: "New encounter", exact: true }).click();
+      assert.equal(await open(), "true,false,true", "as this device left them");
+    } finally {
+      await bars.close();
+    }
+  });
+
+  test("enck-4. Delete encounter stands in the header's dots, for a saved encounter alone, asks first, and leaves the list with the focus on New encounter", async () => {
+    await openRoom(dm, { width: 1440, height: 900 }, 1);
+    const panel = await openEncounters(dm);
+    const dots = dm.getByRole("button", { name: "More for this encounter", exact: true });
+    await panel.getByRole("button", { name: "New encounter", exact: true }).click();
+    await panel.getByLabel("Encounter name").waitFor();
+    assert.equal(await dots.count(), 0, "nothing to delete yet");
+    await dm.getByRole("button", { name: "Back to Encounters", exact: true }).click();
+    await panel.getByRole("button", { name: /^Double/ }).click();
+    await dots.click();
+    await dm.getByRole("menuitem", { name: "Delete encounter", exact: true }).click();
+    await shots.take(dm, "enck-4-delete-asks");
+    const held = () => Object.values(dmSocket.state?.savedEncounters ?? {}).some((e) => e.name === "Double");
+    assert.ok(held(), "the first press only asks");
+    await pressSettled();
+    await dm.getByRole("menuitem", { name: /^Delete encounter\?/ }).click();
+    await waitFor("the encounter deleted", () => !held() || null);
+    await waitFor("focus on New encounter", async () => ((await focusNow(dm)).words === "New encounter" ? true : null));
   });
 
   test("enc46-3. no console errors", () => {

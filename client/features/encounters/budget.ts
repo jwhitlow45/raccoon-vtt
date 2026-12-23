@@ -88,3 +88,42 @@ export const DIFFICULTY_LABEL: Record<Difficulty, string> = { low: "Low", modera
 export function xpText(xp: number): string {
   return `${xp.toLocaleString("en-US")} XP`;
 }
+
+/** "Moderate, 150 XP left", or "over the High budget by 300 XP". Null while there is no party to budget for. */
+export function verdict(total: number, budgets: Budgets): string | null {
+  const fits = difficultyOf(total, budgets);
+  if (fits === null) return null;
+  if (fits === "over") return `over the High budget by ${xpText(total - budgets.high)}`;
+  return `${DIFFICULTY_LABEL[fits]}, ${xpText(budgets[fits] - total)} left`;
+}
+
+/** How many of the party the budget counts: "4", or "1 of 8" while others have no level. */
+function counted(party: Party): string {
+  const size = partySize(party.groups);
+  return party.unleveled.length > 0 ? `${size} of ${size + party.unleveled.length}` : `${size}`;
+}
+
+/** What the party's folded line says of it: "4, level 3", "1 of 8, level 5", "5, levels 3 to 5". */
+export function partyWords(party: Party): string {
+  const levels = party.groups.map((g) => g.level);
+  if (partySize(party.groups) === 0) return party.unleveled.length > 0 ? "No levels yet" : "None yet";
+  const [low, high] = [Math.min(...levels), Math.max(...levels)];
+  return `${counted(party)}, ${low === high ? `level ${low}` : `levels ${low} to ${high}`}`;
+}
+
+/**
+ * What stands beside the encounter's XP: "Moderate, 150 XP left", and "1 of
+ * 8 counted" where the budget leaves characters out. Creatures whose XP is
+ * not known come first, since no verdict holds without them.
+ */
+export function footWords(total: number, unknown: number, party: Party): { verdict: string | null; counted: string | null } {
+  if (unknown > 0) return { verdict: `without ${unknown === 1 ? "1 creature" : `${unknown} creatures`}`, counted: null };
+  if (partySize(party.groups) === 0) return { verdict: "no party level to weigh it by", counted: null };
+  return { verdict: verdict(total, partyBudgets(party.groups)), counted: party.unleveled.length > 0 ? `${counted(party)} counted` : null };
+}
+
+/** The same as the XP budget's folded line says it, on its own. */
+export function budgetWords(total: number, unknown: number, party: Party): string {
+  const words = footWords(total, unknown, party).verdict ?? "";
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}

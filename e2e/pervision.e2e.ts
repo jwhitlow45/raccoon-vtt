@@ -10,7 +10,7 @@ import { FOG_SUBCELLS, type BuildChunk, type EdgeFeature, type RoomState } from 
 import { applyChanges, type ProjectedState } from "#shared/project.ts";
 import { privateFieldsIn } from "#shared/privateFields.ts";
 import { isCellFullyFogged, isSubcellFogged } from "#shared/rules/fog.ts";
-import { previewAs } from "./helpers/groups.ts";
+import { previewAs, foldLine, openGroup } from "./helpers/groups.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
 import { assertNoticeCover, watchNoticeCover } from "./fu38b.steps.ts";
@@ -1635,7 +1635,7 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
 
         await openSideTab(page, "Encounters");
         assert.equal(await panel.getByLabel("Encounter name").inputValue(), "Ford");
-        if (end === "save") await panel.getByRole("button", { name: "Save encounter", exact: true }).click();
+        if (end === "save") await panel.getByRole("button", { name: "Save", exact: true }).click();
         else {
           await page.getByRole("button", { name: "Back to Encounters", exact: true }).click();
           await page.getByRole("button", { name: "Discard changes?", exact: true }).click();

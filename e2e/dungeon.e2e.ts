@@ -12,6 +12,7 @@ import { CHUNK_CELLS, type BuildChunk, type FreeWall, type RoomState } from "../
 import { placedOnHex } from "../shared/rules/footprint.ts";
 import { hexAt, type HexGrid } from "../shared/rules/hex.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
+import { pressSettled } from "./helpers/pressAgain.ts";
 import { undoSetup } from "./helpers/undoScope.ts";
 import { mapCanvasBox, ConsoleWatch, openSideTab, OpSocket, pagePoint, pickTool, readCamera, Shots, sideTabName, SocketWatch, startServer, waitFor, openNewScene, type Server } from "./harness.ts";
 
@@ -1312,8 +1313,10 @@ describe("dungeon generator", { concurrency: false }, () => {
       return at?.getAttribute("aria-label") ?? at?.textContent?.trim() ?? "";
     });
     await waitFor("focus on the party's first stepper", async () => ((await focused()).startsWith("Characters") ? true : null));
+    await pressSettled();
     await dialog.getByRole("button", { name: "Use the room's characters", exact: true }).click();
     await waitFor("focus back on Edit the party", async () => ((await focused()) === "Edit the party" ? true : null));
+    await pressSettled();
     await dialog.getByRole("button", { name: "Edit the party", exact: true }).click();
     await mark(dialog, "Monsters", "Half").click();
     await dialog.getByText(/^Moderate: [\d,]+ XP a room for 1 character at level 1\.$/).waitFor();
@@ -1362,6 +1365,7 @@ describe("dungeon generator", { concurrency: false }, () => {
       await mark(dialog, "Monsters", "Half").click();
       await dialog.getByRole("button", { name: "Edit the party", exact: true }).click();
       await mark(dialog, "Monsters", "None").click();
+      await pressSettled();
       await dialog.getByRole("button", { name: "Use the room's characters", exact: true }).click();
       await dialog.getByRole("button", { name: "Edit the party", exact: true }).waitFor({ state: "detached" });
       const onMonsters = () =>

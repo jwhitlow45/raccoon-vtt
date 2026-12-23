@@ -3,7 +3,7 @@ import { DIFFICULTIES, type Difficulty } from "#shared/srd/xp-budget.ts";
 import { Notice } from "../../components/Notice.tsx";
 import { Help } from "../../components/Panel.tsx";
 import { theme } from "../../lib/theme.ts";
-import { DIFFICULTY_LABEL, difficultyOf, partyBudgets, partySize, xpText } from "./budget.ts";
+import { DIFFICULTY_LABEL, difficultyOf, partyBudgets, partySize, verdict, xpText } from "./budget.ts";
 
 const TONE: Record<Difficulty | "over", string> = {
   low: theme.color.success,
@@ -34,21 +34,13 @@ export function BudgetView(props: { party: readonly PartyGroup[]; total: number;
             <div
               key={d}
               role="row"
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: theme.space(2),
-                minHeight: 32,
-                padding: `0 ${theme.space(3)}px`,
-                borderRadius: theme.radius.sm,
-                border: `${theme.line.border}px solid ${here ? TONE[d] : "transparent"}`,
-                background: theme.color.surfaceRaised,
-              }}
+              // No box: a row with one reads as a choice to tap.
+              style={{ display: "flex", alignItems: "baseline", gap: theme.space(2), lineHeight: theme.leading.body, fontWeight: here ? theme.weight.bold : theme.weight.regular }}
             >
-              <span role="cell" style={{ flex: 1, fontWeight: here ? theme.weight.bold : theme.weight.regular, color: here ? TONE[d] : theme.color.text }}>
+              <span role="cell" style={{ flex: 1, color: here ? TONE[d] : theme.color.text }}>
                 {DIFFICULTY_LABEL[d]}
               </span>
-              <span role="cell" style={{ fontVariantNumeric: "tabular-nums", color: theme.color.textMuted }}>
+              <span role="cell" style={{ fontVariantNumeric: "tabular-nums", color: here ? theme.color.text : theme.color.textMuted }}>
                 {xpText(budgets[d])}
               </span>
             </div>
@@ -57,7 +49,7 @@ export function BudgetView(props: { party: readonly PartyGroup[]; total: number;
       </div>
       <div style={{ fontSize: theme.font.body14 }}>
         <span style={{ fontWeight: theme.weight.strong }}>This encounter: {xpText(props.total)}</span>
-        {fits ? <span style={{ color: TONE[fits], fontWeight: theme.weight.strong }}> · {verdict(fits, props.total, budgets)}</span> : null}
+        {fits ? <span style={{ color: TONE[fits], fontWeight: theme.weight.strong }}> · {verdict(props.total, budgets)}</span> : null}
       </div>
       {props.unknown > 0 ? (
         <Notice>
@@ -66,9 +58,4 @@ export function BudgetView(props: { party: readonly PartyGroup[]; total: number;
       ) : null}
     </div>
   );
-}
-
-function verdict(fits: Difficulty | "over", total: number, budgets: Record<Difficulty, number>): string {
-  if (fits === "over") return `over the High budget by ${xpText(total - budgets.high)}`;
-  return `${DIFFICULTY_LABEL[fits]}, ${xpText(budgets[fits] - total)} left`;
 }

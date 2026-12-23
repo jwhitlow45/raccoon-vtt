@@ -119,7 +119,7 @@ function play(list: readonly Step[]): void {
       const at = savedAs(dm.editing);
       const patch = at && encounterPatch(at, draft);
       if (!patch) continue;
-      assert.equal(saveLabel(dm.editing), "Save changes");
+      assert.equal(saveLabel(dm.editing), "Save");
       for (const field of Object.keys(patch)) assert.ok(dm.edited.has(field), `a save sent ${field}, which this DM never changed`);
       dm.sent.push({ patch, settledAt: null, pressed: now(dm) });
       dm.editing = followRoom(savePressed(dm.editing), versions[dm.at]!.copy, waiting(dm));

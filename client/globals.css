@@ -243,6 +243,13 @@ dialog[data-rvtt-sheet]:not([open]) {
   }
 }
 
+/* A panel whose content folds keeps the room of its scrollbar, where the
+   scrollbar takes any. Opening a fold would otherwise move every control in
+   it to the side as the bar comes. */
+[data-pane-body]:has([data-holds-scrollbar]) {
+  scrollbar-gutter: stable;
+}
+
 /* A line of controls (components/kinds/ActionRow.tsx). Words without a box
    carry their tap area around them, so on a line it reaches past the edge
    and into the gaps: the first one's letters stand on the edge the line

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { loadMonsters } from "#shared/srd/monsters.ts";
-import { difficultyOf, encounterXp, partyBudgets, partyFromCharacters, partySize, xpText } from "./budget.ts";
+import { budgetWords, difficultyOf, encounterXp, footWords, partyBudgets, partyFromCharacters, partySize, partyWords, xpText } from "./budget.ts";
 
 /** Each SRD monster's XP from its own stat block, as the builder reads it. */
 async function xpOf(name: string): Promise<number> {
@@ -83,5 +83,33 @@ describe("encounter budget", () => {
   test("XP reads with a thousands comma, as the SRD prints it", () => {
     assert.equal(xpText(46_800), "46,800 XP");
     assert.equal(xpText(25), "25 XP");
+  });
+});
+
+describe("the budget in a few words", () => {
+  const eight = { groups: [{ count: 1, level: 5 }], unleveled: ["Ash", "Bo", "Cai", "Dee", "Eli", "Fen", "Gus"] };
+  const five = { groups: [{ count: 4, level: 3 }, { count: 1, level: 5 }], unleveled: [] };
+
+  test("the party says how many of it count, and at what level", () => {
+    assert.equal(partyWords(eight), "1 of 8, level 5");
+    assert.equal(partyWords(five), "5, levels 3 to 5");
+    assert.equal(partyWords({ groups: [{ count: 4, level: 3 }], unleveled: [] }), "4, level 3");
+    assert.equal(partyWords({ groups: [], unleveled: ["Ash"] }), "No levels yet");
+    assert.equal(partyWords({ groups: [], unleveled: [] }), "None yet");
+  });
+
+  test("the foot weighs the XP and says whom the budget leaves out", () => {
+    assert.deepEqual(footWords(600, 0, eight), { verdict: "Moderate, 150 XP left", counted: "1 of 8 counted" });
+    assert.deepEqual(footWords(600, 0, five), { verdict: "Low, 500 XP left", counted: null }, "a party that counts whole says nothing of it");
+    assert.deepEqual(footWords(9_000, 0, { groups: [{ count: 1, level: 5 }], unleveled: [] }), { verdict: "over the High budget by 7,900 XP", counted: null });
+  });
+
+  test("a creature whose XP is not known is named before any verdict, and so is a party with no level", () => {
+    assert.deepEqual(footWords(600, 1, eight), { verdict: "without 1 creature", counted: null });
+    assert.deepEqual(footWords(0, 0, { groups: [], unleveled: ["Ash"] }), { verdict: "no party level to weigh it by", counted: null });
+  });
+
+  test("the XP budget's own line says the same, as a line of its own", () => {
+    assert.deepEqual([budgetWords(600, 0, eight), budgetWords(600, 2, eight), budgetWords(9_000, 0, five)], ["Moderate, 150 XP left", "Without 2 creatures", "Over the High budget by 6,300 XP"]);
   });
 });

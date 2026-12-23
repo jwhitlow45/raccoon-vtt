@@ -1571,9 +1571,10 @@ describe("raccoon-vtt: combat uses", { timeout: 900_000 }, () => {
     const tick = encounters.getByRole("checkbox", { name: "In its lair", exact: true });
     assert.equal(await described(tick), LAIR_ACTIONS_HELP);
     await tick.check();
-    await encounters.getByRole("button", { name: "Save encounter", exact: true }).click();
+    await encounters.getByRole("button", { name: "Save", exact: true }).click();
     await waitFor("the encounter saved in its lair", () => (Object.values(deskSocket.state?.savedEncounters ?? {}).find((e) => e.name === "Crypt")?.monsters[0]?.inLair === true ? true : null));
     await shots.take(desk, "lair46-a-line");
+    await encounters.getByRole("button", { name: /^Placement/ }).click();
     await encounters.getByRole("button", { name: "Place in the middle of the view", exact: true }).click();
     const placed = await waitFor("the keeper placed", () => Object.values(deskSocket.state?.tokens ?? {}).find((t) => t.name === "Crypt Keeper") ?? null);
     assert.equal(actorOf(deskSocket.state, placed.id)?.inLair, true, "the token keeps the tick");
