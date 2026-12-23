@@ -23,6 +23,8 @@ import { ConsoleWatch, openPage, openSceneGroup, OpSocket, Shots, SocketWatch, s
  * - DT5: Mark found on one of two toasts marks one trap, and a tap once the
  *   other toast has stood still marks that one too.
  * - DT6: Delete on an area deletes one.
+ * - DT7: by keys, Enter twice hides one handout, and Enter, Tab to the next
+ *   Hide, Enter hides both, since the DM went there.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus 40, as fe-positions does,
  * since the runs never overlap. The other environment variables are the
@@ -284,7 +286,33 @@ describe("double tap: a second tap in the same place presses nothing else", { ti
     assert.equal(areas(), 2);
   });
 
-  test("dt-7. nothing was logged to the console", () => {
+  test("dt-7. by keys, Enter twice in one place presses one thing, and Enter, Tab, Enter presses both controls the DM went to", async () => {
+    for (const id of Object.keys(state().handouts ?? {})) await ops.send({ t: "handout.close", handoutId: id });
+    const [map, letter] = [await upload(PIXELS[0]!), await upload(PIXELS[1]!)];
+    for (const [assetId, title] of [[letter, "First"], [map, "Second"], [letter, "Third"], [map, "Fourth"]] as const) {
+      await ops.send({ t: "handout.show", handout: { id: uuidv7(), assetId, title, to: "all" } });
+    }
+    const sheet = await openHandouts();
+    const rows = sheet.getByRole("list", { name: "Handouts showing" }).getByRole("listitem");
+    await rows.nth(3).waitFor();
+    // What a key press finds: how many hide with this many keys pressed as fast as they go.
+    const left = async (keys: readonly string[]) => {
+      const was = showing().length;
+      await rows.first().getByRole("button", { name: "Hide" }).focus();
+      for (const key of keys) {
+        await dm.keyboard.press(key);
+        await dm.waitForTimeout(90);
+      }
+      await dm.waitForTimeout(800);
+      return was - showing().length;
+    };
+    assert.equal(await left(["Enter", "Enter"]), 1, "the second Enter was the same press again");
+    const back = await rows.first().getByRole("button").count();
+    assert.equal(back, 2, "a row holds the picture's button and Hide, so Tab twice goes from one Hide to the next");
+    assert.equal(await left(["Enter", "Tab", "Tab", "Enter"]), 2, "the DM went to the second");
+  });
+
+  test("dt-8. nothing was logged to the console", () => {
     assert.deepEqual([watch.errors, watch.warnings], [[], []]);
   });
 });
