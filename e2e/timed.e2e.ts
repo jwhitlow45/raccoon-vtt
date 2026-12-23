@@ -496,6 +496,26 @@ describe("time spans on effects", () => {
     await waitFor("Frightened off Bree", () => (found() ? null : true));
   });
 
+  test("fe1-cond-1b. a condition that is in Recent and in its grid gives keyboard focus back to the tile it was opened from", async () => {
+    const section = conditions(await openCard(dm, run.bree));
+    await section.getByRole("button", { name: "Add", exact: true }).click();
+    // fe1-cond-1 added Frightened on this device, so it is drawn twice: in Recent first, then in Conditions.
+    const tiles = section.getByRole("button", { name: /Frightened/ });
+    await section.getByRole("group", { name: "Recent", exact: true }).getByRole("button", { name: /Frightened/ }).waitFor();
+    assert.equal(await tiles.count(), 2);
+    const focused = () =>
+      dm.evaluate(() => (globalThis as unknown as { document: { activeElement: { getAttribute(name: string): string | null } | null } }).document.activeElement?.getAttribute("data-effect-tile") ?? null);
+    for (const [at, mark] of [[1, "frightened"], [0, "recent:frightened"]] as const) {
+      await tiles.nth(at).focus();
+      await dm.keyboard.press("Enter");
+      await section.getByRole("button", { name: "Back", exact: true }).focus();
+      await dm.keyboard.press("Enter");
+      await section.getByRole("button", { name: "Close", exact: true }).waitFor();
+      await waitFor(`focus on tile ${mark}`, async () => ((await focused()) === mark ? true : null));
+    }
+    await section.getByRole("button", { name: "Close", exact: true }).click();
+  });
+
   test("fe1-cond-2. an open effect's untouched fields follow another device's change and the user's own edits stay", async () => {
     const bree = { characterId: run.bree };
     const id = uuidv7();

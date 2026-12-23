@@ -72,7 +72,8 @@ const SAVE_FIELDS = ["on", "ability", "dc", "spell"] as const;
 
 const CUSTOM_COLORS = ["#0f766e", "#1d4ed8", "#7e22ce", "#be123c", "#b45309", "#4d7c0f", "#374151", "#0e7490"];
 
-type Detail = { mode: "add"; key: EffectKey } | { mode: "edit"; effectId: string };
+/** `tile` marks the picker's tile the form was opened from, where Back returns keyboard focus: a recent condition has a second tile in Recent. */
+type Detail = { mode: "add"; key: EffectKey; tile: string } | { mode: "edit"; effectId: string };
 
 export function EffectsSection(props: {
   effects: Effect[];
@@ -117,7 +118,7 @@ export function EffectsSection(props: {
     // An effect's id may hold any character, a quote among them, so it goes into the selector escaped.
     const row = detail === null && was?.mode === "edit" ? at.querySelector<HTMLElement>(`[data-effect-row="${CSS.escape(was.effectId)}"]`) : null;
     // Back from a new condition's form leaves the picker open, so focus returns to the tile the form was opened from, not to Close.
-    const tile = detail === null && was?.mode === "add" ? at.querySelector<HTMLElement>(`[data-effect-tile="${CSS.escape(was.key)}"]`) : null;
+    const tile = detail === null && was?.mode === "add" ? at.querySelector<HTMLElement>(`[data-effect-tile="${CSS.escape(was.tile)}"]`) : null;
     (row ?? tile ?? at.querySelector<HTMLElement>("button"))?.focus();
   }, [detail]);
 
@@ -194,9 +195,9 @@ export function EffectsSection(props: {
         {picking ? (
           <EffectPicker
             present={props.effects}
-            onPick={(key) => {
+            onPick={(key, tile) => {
               const existing = key === "custom" ? undefined : props.effects.find((e) => e.key === key);
-              setDetail(existing ? { mode: "edit", effectId: existing.id } : { mode: "add", key });
+              setDetail(existing ? { mode: "edit", effectId: existing.id } : { mode: "add", key, tile });
             }}
           />
         ) : null}
@@ -255,21 +256,21 @@ const countedRow = { ...rowButton, flex: "1 1 auto", width: "auto" } as const;
 const UNDER_NAME = { display: "block", width: 0, minWidth: "100%" } as const;
 
 /** Every condition and status as an icon tile. A tap opens its rules text and the form to add it. */
-export function EffectPicker(props: { present: Effect[]; onPick(key: EffectKey): void }) {
+export function EffectPicker(props: { present: Effect[]; onPick(key: EffectKey, tile: string): void }) {
   const has = new Set(props.present.map((e) => e.key));
   // The three this device used last, as they stood when the picker opened, so nothing moves under a tap (docs/design/design-v1-qol.md 3, Q13).
   const [recent] = useState(() => recentConditions());
   // A raw button, so it reads the held group itself: the fieldset stops it but cannot draw it off.
   const off = useHeld();
-  const tile = (key: EffectKey) => {
+  const tile = (key: EffectKey, mark: string = key) => {
     const info = infoOf(key);
     const on = has.has(key) && key !== "custom";
     return (
       <button
         key={key}
         type="button"
-        data-effect-tile={key}
-        onClick={() => props.onPick(key)}
+        data-effect-tile={mark}
+        onClick={() => props.onPick(key, mark)}
         disabled={off}
         aria-pressed={on}
         title={info.summary}
@@ -302,15 +303,15 @@ export function EffectPicker(props: { present: Effect[]; onPick(key: EffectKey):
         <>
           <Note>Recent</Note>
           <div role="group" aria-label="Recent" style={grid}>
-            {recent.map(tile)}
+            {recent.map((key) => tile(key, `recent:${key}`))}
           </div>
         </>
       ) : null}
       <Note>Conditions</Note>
-      <div style={grid}>{CONDITION_KEYS.map(tile)}</div>
+      <div style={grid}>{CONDITION_KEYS.map((key) => tile(key))}</div>
       <Note>Statuses</Note>
       <div style={grid}>
-        {STATUS_KEYS.map(tile)}
+        {STATUS_KEYS.map((key) => tile(key))}
         {tile("custom")}
       </div>
     </div>
