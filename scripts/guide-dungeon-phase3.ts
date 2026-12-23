@@ -137,12 +137,12 @@ async function settled(dialog: Locator): Promise<string> {
   return last;
 }
 
-/** New scene's Builder form on a grid, then Generate a dungeon on a seed, once its preview has drawn. */
+/** New scene's Dungeon form on a grid, then Generate a dungeon on a seed, once its preview has drawn. */
 async function openDialog(page: Page, grid: "Squares" | "Hex rows", name: string, seed: string): Promise<Locator> {
   await openSideTab(page, "Scenes");
   const panel = page.getByRole("tabpanel", { name: sideTabName("Scenes") });
   const form = panel.getByRole("heading", { name: "New scene", exact: true }).locator("xpath=ancestor::*[self::section or @data-panel-group][1]");
-  await form.getByRole("radio", { name: "Builder", exact: true }).click();
+  await form.getByRole("radio", { name: "Dungeon", exact: true }).check();
   await form.getByRole("radiogroup", { name: "Grid", exact: true }).getByRole("radio", { name: grid, exact: true }).check();
   await form.getByRole("textbox", { name: "Scene name" }).fill(name);
   await form.getByRole("button", { name: "Generate a dungeon", exact: true }).click();

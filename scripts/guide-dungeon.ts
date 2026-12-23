@@ -71,7 +71,7 @@ try {
   await openSideTab(dm, "Scenes");
   const panel = dm.getByRole("tabpanel", { name: sideTabName("Scenes") });
   const form = panel.getByRole("heading", { name: "New scene", exact: true }).locator("xpath=ancestor::*[self::section or @data-panel-group][1]");
-  await form.getByRole("radio", { name: "Builder", exact: true }).click();
+  await form.getByRole("radio", { name: "Dungeon", exact: true }).check();
   await form.getByRole("textbox", { name: "Scene name" }).fill("Sunken halls");
   await form.getByRole("button", { name: "Generate a dungeon", exact: true }).click();
 
