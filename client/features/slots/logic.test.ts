@@ -21,6 +21,7 @@ import {
   lowering,
   newRow,
   offerPools,
+  pactOp,
   pactStart,
   pickLine,
   preview,
@@ -29,8 +30,10 @@ import {
   rollText,
   rowsClasses,
   savePatch,
+  slotChoices,
   slotCount,
   slotLevels,
+  slotOp,
   slotUseLabel,
   spendOff,
   startRows,
@@ -66,6 +69,33 @@ describe("spell slot rows", () => {
     assert.equal(usesCount([], undefined, slotCount([{ id: "wizard", level: 3 }])), 1);
     assert.equal(usesPresence({ actor: undefined, resources: undefined, slots: 1, uses: [], loading: false, record: null }), "yes");
     assert.equal(usesPresence({ actor: undefined, resources: undefined, slots: 0, uses: [], loading: false, record: null }), "no");
+  });
+});
+
+describe("the quick band's slots button", () => {
+  const wizard = { id: "w", classes: [{ id: "wizard", level: 3 }] as ClassLevel[] };
+
+  test("shows what is left by level, and its name starts with the words shown", () => {
+    const choices = slotChoices({ ...wizard, spent: { slots: [4, 1] } })!;
+    assert.equal(choices.text, "Slots 0, 1");
+    assert.equal(choices.name, "Slots 0, 1, left by level. Use a spell slot");
+    assert.deepEqual(choices.rows.map((r) => [r.text, r.off]), [["Level 1, 0 left", "No level 1 spell slots left."], ["Level 2, 1 left", null]]);
+    assert.deepEqual(choices.rows[1]!.op, slotOp("w", 2, false), "the op Uses' own row sends");
+  });
+
+  test("Pact Magic comes last, named by its slots' level, or stands alone", () => {
+    const both = slotChoices({ id: "w", classes: [...wizard.classes, { id: "warlock", level: 5 }], spent: { pact: 2 } })!;
+    assert.equal(both.text, "Slots 4, 2, Pact 0");
+    assert.deepEqual([both.rows.at(-1)!.text, both.rows.at(-1)!.op], ["Pact Magic, level 3, 0 left", pactOp("w", false)]);
+    assert.ok(both.rows.at(-1)!.off);
+    const alone = slotChoices({ id: "w", classes: [{ id: "warlock", level: 5 }] })!;
+    assert.deepEqual([alone.text, alone.name], ["Pact 2", "Pact 2 left. Use a Pact Magic slot"]);
+  });
+
+  test("nothing without slots, or where this viewer's copy holds no classes", () => {
+    assert.equal(slotChoices({ id: "f", classes: [{ id: "fighter", level: 5 }] }), null);
+    assert.equal(slotChoices({ id: "f" }), null);
+    assert.equal(slotChoices(undefined), null);
   });
 });
 

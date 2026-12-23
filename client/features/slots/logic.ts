@@ -456,3 +456,29 @@ export function spentCounts(spent: Spent | undefined): { slots: number; pact: nu
     dice: Object.values(spent?.dice ?? {}).reduce((a, b) => a + (b ?? 0), 0),
   };
 }
+
+// ------------------------------------------------------------ the quick band's button
+
+/** One row of the band's menu: a level or Pact Magic, why it is off, and the op that spends one of it. */
+export type SlotChoice = { id: string; text: string; off: string | null; op: ClientOp };
+
+/**
+ * The quick band's slots button (features/tokens/QuickBand.tsx): what it
+ * shows, "Slots 4, 2" with ", Pact 2" after it, what it is called, and its
+ * menu's rows, lowest level first and Pact Magic last. The name starts with
+ * the words shown, so speech input finds the button by them. Null for a
+ * character with no slots, or whose classes this viewer's copy leaves out.
+ */
+export function slotChoices(character: Pick<Character, "id" | "classes" | "spent"> | undefined): { text: string; name: string; rows: SlotChoice[] } | null {
+  if (!character || slotCount(character.classes) === 0) return null;
+  const { levels, pact } = slotLevels(character);
+  const text = [levels.length > 0 ? `Slots ${levels.map((l) => l.left).join(", ")}` : null, pact ? `Pact ${pact.left}` : null].filter((part) => part !== null).join(", ");
+  return {
+    text,
+    name: levels.length > 0 ? `${text}, left by level. Use a spell slot` : `${text} left. Use a Pact Magic slot`,
+    rows: [
+      ...levels.map((l) => ({ id: `slot-${l.level}`, text: foldedUse(l).text, off: l.left === 0 ? slotEmptyText(l.level) : null, op: slotOp(character.id, l.level, false) })),
+      ...(pact ? [{ id: "pact", text: `${pactName(pact)}, ${pact.left} left`, off: pact.left === 0 ? PACT_EMPTY : null, op: pactOp(character.id, false) }] : []),
+    ],
+  };
+}
