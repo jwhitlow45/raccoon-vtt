@@ -22,13 +22,22 @@ export function parseRoomId(input: string): string | null {
   return id;
 }
 
+/** The room ID in a link's path. A link cut off or mistyped inside an escape, such as `/r/K7QH%2`, names no room. */
+export function parseRoomSegment(segment: string): string | null {
+  try {
+    return parseRoomId(decodeURIComponent(segment));
+  } catch {
+    return null;
+  }
+}
+
 /**
  * What a person types in the "join a room" field: a room ID, or a join link
  * someone sent them, such as `https://vtt.example.com/r/K7QH-2MXA`.
  */
 export function parseRoomInput(input: string): string | null {
   const match = /\/r\/([^/?#\s]+)/.exec(input);
-  return parseRoomId(match ? decodeURIComponent(match[1]!) : input);
+  return match ? parseRoomSegment(match[1]!) : parseRoomId(input);
 }
 
 export function formatRoomId(id: string): string {

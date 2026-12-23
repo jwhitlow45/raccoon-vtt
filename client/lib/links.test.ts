@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { parseClaimInput, parseFragment } from "./links.ts";
+import { readJoinInput } from "./playerLink.ts";
 import { formatRoomId, parseRoomId, parseRoomInput, roomPath } from "./roomId.ts";
 import { parseRoute } from "./router.ts";
 
@@ -28,6 +29,18 @@ describe("room ids", () => {
   test("takes the id out of a pasted join link", () => {
     assert.equal(parseRoomInput("https://vtt.example.com/r/K7QH-2MXA"), "K7QH2MXA");
     assert.equal(parseRoomInput("/r/k7qh2mxa?x=1"), "K7QH2MXA");
+  });
+
+  test("a link with a broken escape names no room, and is no error", () => {
+    for (const segment of ["%", "%zz", "K7QH%2MXA", "K7QH-2MXA%", "%E0%A4%A"]) {
+      for (const rest of ["", "#pw=sample", `#dm=${KEY}`]) {
+        const link = `https://vtt.example.com/r/${segment}${rest}`;
+        assert.equal(parseRoomInput(link), null, link);
+        assert.equal(parseClaimInput(link), null, link);
+        assert.equal(readJoinInput(link), null, link);
+      }
+    }
+    assert.equal(parseRoomInput("/r/K7QH%2D2MXA"), "K7QH2MXA", "an escape that is whole still reads");
   });
 
   test("formats for people and paths", () => {

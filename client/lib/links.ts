@@ -1,4 +1,4 @@
-import { parseRoomId } from "./roomId.ts";
+import { parseRoomSegment } from "./roomId.ts";
 
 /**
  * DM links and device invites (design section 10.2).
@@ -57,7 +57,7 @@ export function parseClaimInput(input: string): ClaimInput | null {
   const fragment = parseFragment(url.hash);
   if (!fragment) return null;
   const match = /^\/r\/([^/]+)\/?$/.exec(url.pathname);
-  const roomId = match ? parseRoomId(decodeURIComponent(match[1]!)) : null;
+  const roomId = match ? parseRoomSegment(match[1]!) : null;
   if (roomId) return { kind: fragment.kind, roomId, secret: fragment.secret };
   return fragment.kind === "invite" ? { kind: "bareInvite", secret: fragment.secret } : null;
 }
