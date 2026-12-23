@@ -5781,7 +5781,7 @@ async function proficiencyResults(sweep: Sweep, page: Page, shot: (page: Page, n
   await proficiencyScreen(sweep, page, "recent-folded", recent);
   await shot(page, "recent-rolls-folded");
   const log = await openPanel(page, "Log");
-  // The Log's own controls keep a wrap from before FL-7 at 320 px ("Chat only" under Show older and Export), so the sweep measures the lines that name the roll.
+  // The Log's own controls are measured by fe-source.e2e.ts src-10, so the sweep measures the lines that name the roll.
   const rolled = log.locator("li").filter({ hasText: /Perception check/ });
   await rolled.first().waitFor();
   await noMarks(sweep, page, "log", log, rolled);
@@ -10795,8 +10795,7 @@ export function logHistoryTests(): void {
         );
         try {
           const log = await openPanel(page, "Log");
-          // The Log's header keeps its wrap from before this work at 320 px, and at 390 px at 130% (Chat only under
-          // Show older and Export, D-261030-580), so the sweep measures what this work drew: the list, Show older or
+          // The Log's header is measured by fe-source.e2e.ts src-10, so the sweep measures what this work drew: the list, Show older or
           // its Loading…, and the row under a parted window with Show newer, Back to latest and a failure's words.
           // The room's own live log may be empty, an empty list drawing nothing: the live screen's list is measured where it shows.
           const logParts = async (screen: string) => {

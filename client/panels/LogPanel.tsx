@@ -201,18 +201,19 @@ export default function LogPanel(_props: PanelProps) {
           />
         ) : null}
         <div style={{ flex: 1 }} />
-        <Button
-          size="sm"
-          icon="download"
-          iconOnly="fine"
-          disabled={preview !== null}
-          title={preview ? "Not available while viewing as a player." : "Save the log as a Markdown file."}
-          onClick={() => setExporting(true)}
-        >
-          Export
-        </Button>
-        {/* A filter of what shows, so a checkbox rather than a switch (docs/design/design-v1-visual.md 3.7). */}
-        <div style={{ flex: "none" }}>
+        {/* One part of the row, so on a phone it goes to the next line whole and leaves neither alone there. */}
+        <div style={{ display: "flex", alignItems: "center", gap: theme.space(2), flexWrap: "wrap" }}>
+          <Button
+            size="sm"
+            icon="download"
+            iconOnly="fine"
+            disabled={preview !== null}
+            title={preview ? "Not available while viewing as a player." : "Save the log as a Markdown file."}
+            onClick={() => setExporting(true)}
+          >
+            Export
+          </Button>
+          {/* A filter of what shows, so a checkbox rather than a switch (docs/design/design-v1-visual.md 3.7). */}
           <Checkbox label="Chat only" search="log.chat-only" checked={chatOnly} onChange={setChatOnly} />
         </div>
       </div>

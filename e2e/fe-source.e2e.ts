@@ -7,7 +7,7 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page } 
 import type { LogEntry, LogEvent } from "#shared/model.ts";
 import { uuidv7 } from "#shared/ids.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
-import { ConsoleWatch, openSideTab, OpSocket, reopenRoom, Shots, sideTabName, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
+import { ConsoleWatch, expandBar, openSideTab, OpSocket, reopenRoom, Shots, sideTabName, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
 
 /**
  * Where an HP change came from (docs/design/design-v1-damage-source.md, steps
@@ -114,13 +114,10 @@ async function rileyLog(): Promise<Locator> {
   return riley.getByRole("region", { name: "Log" });
 }
 
-/** The HP entry set to Heal: the resting strip's one button switches Damage and Heal, and the open entry has its modes as radios. */
+/** The bar's whole HP entry set to Heal. The resting strip shows Use only where it fits its row, so the bar is expanded first. */
 async function healMode(bar: Locator): Promise<void> {
-  const toggle = bar.locator("[data-rest-mode]");
-  if (await toggle.isVisible()) {
-    if ((await toggle.getAttribute("data-rest-mode")) !== "heal") await toggle.tap();
-    await waitFor("the strip in Heal", async () => ((await toggle.getAttribute("data-rest-mode")) === "heal" ? true : null));
-  } else await bar.getByRole("radio", { name: "Heal" }).check({ force: true });
+  await expandBar(bar);
+  await bar.getByRole("radio", { name: "Heal" }).check({ force: true });
 }
 
 async function closeRileyLog(): Promise<void> {
