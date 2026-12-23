@@ -8,8 +8,8 @@ import { keptD20 } from "#shared/dice/roll.ts";
 import { LIMITS } from "#shared/limits.ts";
 import { actingToken, actsAs } from "#shared/players.ts";
 import type { ActorTarget, ClientOp } from "#shared/protocol.ts";
-import { ABILITY_KEYS, SKILL_KEYS, type SkillKey, type CharacterId, type CritRule, type DiceRoll, type InitEntry, type LogEntry, type LogEvent, type RollRequest, type RollTarget, type RoomState, type TokenId, type UseMark } from "#shared/model.ts";
-import { findEntryFor } from "#shared/rules/durations.ts";
+import { ABILITY_KEYS, SKILL_KEYS, type SkillKey, type CharacterId, type CritRule, type DiceRoll, type InitEntry, type LogEntry, type LogEvent, type RollRequest, type RollTarget, type RoomState, type TokenId, type UseMark, type Viewer } from "#shared/model.ts";
+import { initiativeRowOf } from "#shared/rules/initiative.ts";
 import type { RollPreset } from "#shared/rules/rollReminders.ts";
 import { isWeatherRuleKey, WEATHER_RULE_NAMES } from "#shared/rules/weather.ts";
 import { ABILITY_ABBR, ABILITY_NAMES, SKILLS } from "#shared/rules/skills.ts";
@@ -294,19 +294,12 @@ export function targetRef(target: RollTarget): ActorTarget {
 // ------------------------------------------------------------ initiative
 
 /**
- * The creature's own row in the fight: its token's, else its character's.
- * A companion acting on its character's turn has none of its own.
+ * The creature's own row in the fight, which its initiative roll fills
+ * (shared/rules/initiative.ts initiativeRowOf). A companion acting on its
+ * character's turn has none of its own.
  */
-export function initiativeRow(state: RoomState, creature: ActorTarget): InitEntry | undefined {
-  const own = "tokenId" in creature ? state.encounter?.entries.find((e) => e.tokenId === creature.tokenId) : undefined;
-  const entry = own ?? findEntryFor(state, creature);
-  if (!entry) return undefined;
-  if ("tokenId" in creature && entry.tokenId !== creature.tokenId) {
-    const token = state.tokens[creature.tokenId];
-    const ref = token && "ref" in token.actor ? token.actor.ref : undefined;
-    if (ref === undefined || entry.characterId !== ref) return undefined;
-  }
-  return entry;
+export function initiativeRow(state: RoomState, you: Viewer, creature: ActorTarget): InitEntry | undefined {
+  return initiativeRowOf(state, you, creature, state.encounter?.entries ?? []);
 }
 
 /** A row's initiative score where the room uses scores and its creature waits for no typed roll, as the tracker fills it (rowScore), else null. */

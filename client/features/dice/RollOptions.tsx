@@ -988,7 +988,7 @@ function InitiativeCell(props: { ctx: Ctx; bonus: number; bonusText: string }) {
   const landed = useRowResult(row);
   const changed = useInitiativeChanged(landed.tag);
   const state = ctx.dice.view;
-  const entry = initiativeRow(state, ctx.creature);
+  const entry = initiativeRow(state, ctx.dice.you, ctx.creature);
   const dm = ctx.dice.you.role === "dm";
   // A score set without a roll is a typed value to the server, which a player's room may have off (shared/permissions.ts playersTypeTotals).
   const score = entry && (dm || playersTypeTotals(state.meta.settings)) ? scoreOf(state, entry, ctx.dice.you.memberId) : null;

@@ -4,8 +4,9 @@ import { describe, test } from "node:test";
 import type { NamedRoll } from "#shared/dice/bonus.ts";
 import { createStore } from "zustand/vanilla";
 import type { DiceRoll, LogEntry, RollRequest, RoomState } from "#shared/model.ts";
-import type { ClientOp } from "#shared/protocol.ts";
-import { actor, castAsk, character, entry, room, token } from "#shared/testutil.ts";
+import { projectState } from "#shared/project.ts";
+import type { ActorTarget, ClientOp, Op } from "#shared/protocol.ts";
+import { actor, apply, castAsk, character, entry, member, room, token } from "#shared/testutil.ts";
 import { reminderPreset } from "#shared/rules/rollReminders.ts";
 import type { CastBlock, OptionState } from "./optionState.ts";
 import { createDiceFolds } from "./diceFolds.ts";
@@ -62,10 +63,12 @@ import {
 import type { DayUse, LimitedUse, RechargeUse } from "#shared/dice/uses.ts";
 import type { UseMark } from "#shared/model.ts";
 import { abilityOp } from "../combat/logic.ts";
-import { scoreFills } from "../encounter/logic.ts";
+import { entryBatches, scoreFills } from "../encounter/logic.ts";
 import type { RollPreset } from "#shared/rules/rollReminders.ts";
 
 /** The roll options' rules (docs/design/design-v1-roll-options.md 4.2 and 4.3). */
+
+const THE_DM: { memberId: string; role: "dm" | "player" } = { memberId: "dm1", role: "dm" };
 
 function table(rolls: Record<string, RollRequest> = {}): RoomState {
   return room({
@@ -164,9 +167,9 @@ describe("initiative", () => {
 
   test("a token of a character finds the character's row, and a room using scores gives a monster its score", () => {
     const state = table();
-    assert.equal(initiativeRow(state, { tokenId: "breeTok" })?.id, "e-bree");
-    assert.equal(initiativeRow(state, { tokenId: "gob" })?.id, "e-gob");
-    const row = (tokenId: string) => initiativeRow(state, { tokenId })!;
+    assert.equal(initiativeRow(state, THE_DM, { tokenId: "breeTok" })?.id, "e-bree");
+    assert.equal(initiativeRow(state, THE_DM, { tokenId: "gob" })?.id, "e-gob");
+    const row = (tokenId: string) => initiativeRow(state, THE_DM, { tokenId })!;
     assert.equal(scoreOf(state, row("gob"), "dm1"), null, "scores off");
     state.meta.settings.monsterInitScore = true;
     assert.equal(scoreOf(state, row("gob"), "dm1"), 12);
@@ -180,7 +183,29 @@ describe("initiative", () => {
       state.tokens[id] = token(id, { kind: "npc", actor: { ref: "korvath" } });
       state.encounter!.entries.push(entry(`e-${id}`, { tokenId: id, characterId: "korvath" }));
     }
-    assert.deepEqual(["a", "z"].map((tokenId) => initiativeRow(state, { tokenId })?.id), ["e-a", "e-z"]);
+    assert.deepEqual(["a", "z"].map((tokenId) => initiativeRow(state, THE_DM, { tokenId })?.id), ["e-a", "e-z"]);
+  });
+
+  test("a creature's row made from one of its tokens is found from another and from its page, by its player and the DM, on any scene", () => {
+    const base = room({
+      members: { dm1: member("dm1", "dm"), p1: member("p1"), p2: member("p2") },
+      characters: { thorn: character("thorn", { name: "Thorn", ownerIds: ["p1"] }) },
+      tokens: {
+        open: token("open", { kind: "pc", name: "Thorn", actor: { ref: "thorn" } }),
+        hood: token("hood", { kind: "npc", name: "Thorn", nameHidden: true, publicName: "Hooded figure", ownerIds: ["p2"], actor: { ref: "thorn" } }),
+        pet: token("pet", { kind: "npc", name: "Wolf", ownerIds: ["p1"], companion: { of: "thorn", turn: "shared" } }),
+      },
+    });
+    const [entries] = entryBatches([base.tokens.open!], () => "row");
+    const fight = apply(base, { t: "encounter.start", entries: entries! } as Op, THE_DM, 1);
+    const found = (state: RoomState, who: typeof THE_DM, creature: ActorTarget) => initiativeRow(projectState(state, who, { sceneId: "s1" }) as unknown as RoomState, who, creature)?.id;
+    const p1 = { memberId: "p1", role: "player" } as const;
+    for (const who of [THE_DM, p1]) for (const creature of [{ tokenId: "open" }, { tokenId: "hood" }, { characterId: "thorn" }]) assert.equal(found(fight, who, creature), "row", JSON.stringify([who.memberId, creature]));
+    assert.equal(found(fight, { memberId: "p2", role: "player" }, { tokenId: "hood" }), undefined, "p2 plays that token alone");
+    assert.equal(found(fight, p1, { tokenId: "pet" }), undefined, "a companion on its character's turn has none of its own");
+    const away = { ...fight, tokens: { ...fight.tokens, open: { ...fight.tokens.open!, sceneId: "s2" } } };
+    assert.equal(found(away, THE_DM, { tokenId: "hood" }), "row", "the row's token stands on a scene the DM does not view");
+    assert.equal(found(away, p1, { tokenId: "hood" }), undefined, "a row their copy lacks");
   });
 
   test("a character that waits for no player's roll has its score, as the tracker fills it", () => {
@@ -192,7 +217,7 @@ describe("initiative", () => {
     state.encounter!.entries.push(row);
     assert.deepEqual(scoreFills(state, [row]), [{ entryId: "e-guard", value: 13 }]);
     assert.equal(scoreOf(state, row, "dm1"), 13);
-    assert.equal(initiativeRow(state, { characterId: "korvath" }), row, "its page finds the same row");
+    assert.equal(initiativeRow(state, THE_DM, { characterId: "korvath" }), row, "its page finds the same row");
     state.characters.korvath.party = true;
     assert.equal(scoreOf(state, row, "dm1"), null, "one of the party's in the open rolls");
     state.tokens.guard.nameHidden = true;

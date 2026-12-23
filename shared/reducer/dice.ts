@@ -4,9 +4,9 @@ import { dmCharacters, healRevivesDead, keptRollsMarked, usesStamped } from "../
 import type { DiceRoll, LogEvent } from "../model.ts";
 import { ANSWERED_MEANWHILE, SETTLED_MEANWHILE } from "../permissions.ts";
 import { coveredToken, partysCharacter, playersToken } from "../players.ts";
-import { characterOnLine, initiativeHidden, ownsCharacter, perPlayerScene, seenMark, stableStringify } from "../project.ts";
+import { characterOnLine, initiativeHidden, perPlayerScene, projectEntityForOp, seenMark, stableStringify, type ProjectedEncounter } from "../project.ts";
 import type { ActorTarget, OpOf } from "../protocol.ts";
-import { entryMatchesAnchor } from "../rules/durations.ts";
+import { initiativeRowOf } from "../rules/initiative.ts";
 import { applyDeathSaves, applyHeal, type ActorEvent } from "../rules/hp.ts";
 import { resultOf } from "../rules/rolls.ts";
 import { hpRevertOf } from "./hpUndo.ts";
@@ -80,10 +80,8 @@ function rollCreature(tx: Tx, creature: ActorTarget): Pick<DiceRoll, "tokenId" |
  * takes the total reads, so the two never name one creature in two ways. A
  * row by a covered token (players.ts coveredToken) goes by that token. One
  * by the page or an open token of one of the party's goes by the character.
- * A player's roll says nothing of a row the DM hides, which their copy lacks.
- * A token with a row of its own, a creature with none, and one whose player
- * plays that token alone, so no other row is theirs to fill, stay as rolled,
- * as does every roll stored before version 74.
+ * A player's roll reads only the rows their copy holds. One that fills no
+ * other row stays as rolled, as does every roll stored before version 74.
  */
 function asItsRow(tx: Tx, creature: ActorTarget): ActorTarget {
   const { state, env } = tx;
@@ -92,14 +90,14 @@ function asItsRow(tx: Tx, creature: ActorTarget): ActorTarget {
     const token = tokenId === undefined ? undefined : ownEntry(state.tokens, tokenId);
     return token && "ref" in token.actor ? { token, characterId: token.actor.ref } : undefined;
   };
+  const encounter = tx.actor.role === "dm" ? state.encounter : (projectEntityForOp(keys.encounter, state, tx.actor, { sceneId: state.meta.playerSceneId }, env) as ProjectedEncounter | null);
+  const row = initiativeRowOf(state, tx.actor, creature, encounter?.entries ?? []);
   const by = "tokenId" in creature ? played(creature.tokenId) : undefined;
-  const character = ownEntry(state.characters, "characterId" in creature ? creature.characterId : (by?.characterId ?? ""));
-  if (!character || (tx.actor.role !== "dm" && !ownsCharacter(tx.actor, character)) || (by && state.encounter?.entries.some((e) => e.tokenId === by.token.id))) return creature;
-  const row = state.encounter?.entries.find((e) => (tx.actor.role === "dm" || !e.hidden) && entryMatchesAnchor(state, e, creature));
-  if (!row) return creature;
+  if (!row || (by && row.tokenId === by.token.id)) return creature;
   const on = played(row.tokenId);
   if (on && coveredToken(state, on.token)) return { tokenId: on.token.id };
-  return by && coveredToken(state, by.token) && partysCharacter(state, character) ? { characterId: character.id } : creature;
+  const character = by && ownEntry(state.characters, by.characterId);
+  return character && coveredToken(state, by.token) && partysCharacter(state, character) ? { characterId: character.id } : creature;
 }
 
 /**

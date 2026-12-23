@@ -197,7 +197,7 @@ function initiativeRows(input: AbilityRowsInput, key: string, secretTap: boolean
   const state = input.dice.view;
   const dm = input.dice.you.role === "dm";
   const { creature } = input.roller;
-  const entry = initiativeRow(state, creature);
+  const entry = initiativeRow(state, input.dice.you, creature);
   // A score set without a roll is a typed value to the server, which a player's room may have off (shared/permissions.ts playersTypeTotals).
   const score = entry && (dm || playersTypeTotals(state.meta.settings)) ? scoreOf(state, entry, input.dice.you.memberId) : null;
   const scored = score !== null && entry !== undefined;

@@ -333,6 +333,28 @@ describe("rolls", () => {
     assert.deepEqual(rolls(initiative({ tokenId: "hooded" }, byPage, both, P1, 73), DM).map((r) => [r.tokenId, r.characterId]), [["hooded", undefined]], "one stored before version 74 stays as rolled");
   });
 
+  test("for initiative, a player's roll keeps to the rows their copy holds", () => {
+    const thorns = [{ id: "row", tokenId: "hooded" }];
+    const roll = (state: RoomState) => {
+      const op = resolveDiceOp({ t: "dice.roll", tag: "t", to: "all", rolls: [{ formula: "1d20", label: "Initiative", creature: { characterId: "thorn" }, initiative: true }] } as DiceOp, state, { draw: () => 9, batch: "AbCdEfGhIjKlMnOp" });
+      assert.ok(op.ok);
+      return apply(state, op.op, P1, 5);
+    };
+    const shown = apply(table([hero(), hooded()]), { t: "encounter.start", entries: thorns } as Op, DM, 4);
+    const line = (state: RoomState) => (written(state).data as unknown as { rolls: { tokenId?: string; characterId?: string }[] }).rolls.map((r) => [r.tokenId, r.characterId]);
+    assert.deepEqual(line(roll(shown)), [["hooded", "thorn"]]);
+    const hidden: Record<string, RoomState> = {
+      "on another scene": { ...shown, tokens: { ...shown.tokens, hooded: { ...shown.tokens.hooded!, sceneId: "s2" } } },
+      "in a blackout": { ...shown, meta: { ...shown.meta, view: { ...shown.meta.view, blackout: true } } },
+    };
+    for (const [where, state] of Object.entries(hidden)) {
+      const after = roll(state);
+      assert.equal(projectState(state, P1, ANY).encounter?.entries.length ?? 0, 0, where);
+      assert.deepEqual(line(after), [[undefined, "thorn"]], where);
+      assert.equal(JSON.stringify(projectState(after, P1, ANY)).includes("hooded"), false, where);
+    }
+  });
+
   test("by a token of the party's that hides its name, its player keeps them after it is gone", () => {
     const gone = apply(roll({ tokenId: "hooded" }, table([hooded()])), { t: "token.delete", tokenId: "hooded" }, DM, 6);
     assert.deepEqual([P1, P2].map((v) => rolls(gone, v).length), [1, 0]);

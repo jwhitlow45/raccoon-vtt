@@ -1,8 +1,9 @@
-import type { Actor, Effect, Encounter, EntryId, InitEntry, OrderReveal, RoomSettings, RoomState } from "../model.ts";
+import type { Actor, Effect, Encounter, EntryId, InitEntry, OrderReveal, RoomSettings, RoomState, Viewer } from "../model.ts";
 import { dmCharacters, storedSrdId, todaysSrdId } from "../migrate.ts";
 import { shownName } from "../numbering.ts";
 import { coveredToken, partysCharacter } from "../players.ts";
 import { INCAPACITATING_KEYS } from "./hp.ts";
+import type { ActorTarget } from "../protocol.ts";
 import { ownEntry } from "../records.ts";
 
 /**
@@ -70,6 +71,26 @@ export function creatureKey(state: Pick<RoomState, "tokens">, entry: Pick<InitEn
   const characterId = rowCharacter(state, entry);
   if (characterId !== undefined) return `character:${characterId}`;
   return entry.tokenId !== undefined ? `token:${entry.tokenId}` : undefined;
+}
+
+/**
+ * The row an initiative roll for a creature fills, among `rows` as the
+ * roller's copy holds them: its token's own, else the first of the
+ * character it plays, for those who play the whole character, its owners
+ * and the DM. Whoever plays one token alone fills that token's row or none.
+ * The DM's copy names each row's creature, since it lacks the tokens of
+ * other scenes (project.ts dmEncounter). The Dice panel and the roll's line
+ * (reducer/dice.ts) both ask this, so the line names the row it fills.
+ */
+export function initiativeRowOf<T extends Pick<InitEntry, "tokenId" | "characterId"> & { creature?: string }>(state: Pick<RoomState, "tokens" | "characters">, viewer: Viewer, creature: ActorTarget, rows: readonly T[]): T | undefined {
+  const own = "tokenId" in creature ? rows.find((e) => e.tokenId === creature.tokenId) : undefined;
+  if (own) return own;
+  const characterId = rowCharacter(state, creature);
+  const character = characterId === undefined ? undefined : ownEntry(state.characters, characterId);
+  // A player's copy of a character they do not own names no owners.
+  if (!character || (viewer.role !== "dm" && !character.ownerIds?.includes(viewer.memberId))) return undefined;
+  const key = creatureKey(state, { characterId: character.id });
+  return rows.find((e) => (e.creature ?? creatureKey(state, e)) === key);
 }
 
 /**

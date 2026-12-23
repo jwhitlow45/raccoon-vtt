@@ -87,7 +87,7 @@ export function actionFill(dice: DiceView, named: NamedRoll, actor: { key: strin
   const damage = partsTextOf(parts);
   const conditions = named.conditions ?? [];
   const test: GroupTest = { kind: "save", ability: save.ability };
-  const actingRow = actor.tokenId ? initiativeRow(dice.view, { tokenId: actor.tokenId }) : undefined;
+  const actingRow = actor.tokenId ? initiativeRow(dice.view, dice.you, { tokenId: actor.tokenId }) : undefined;
   // A character's spell arrives with its pass resolved by its stat block (pcNamedRolls): typed or read, else the SRD's rule by name. One rule, kept there.
   const onPass = save.onPass;
   return {
@@ -150,7 +150,7 @@ export function areaFill(dice: DiceView, template: Pick<AreaTemplate, "spell" | 
   // The caster's own spell as its stat block resolves it, typed or read before the SRD's rule (pcNamedRolls). A caster without it takes the preset's.
   const onPass = own?.save?.onPass ?? preset.onPass ?? "half";
   const conditions = preset.conditions ?? [];
-  const casterRow = caster ? initiativeRow(dice.view, { tokenId: caster.id }) : undefined;
+  const casterRow = caster ? initiativeRow(dice.view, dice.you, { tokenId: caster.id }) : undefined;
   return {
     test,
     dc,
