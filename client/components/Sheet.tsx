@@ -256,7 +256,7 @@ export function Sheet(props: {
     <dialog
       ref={setDialog}
       aria-label={props.title}
-      data-rvtt-sheet=""
+      data-rvtt-sheet={filled ? "filled" : ""}
       {...smallUi(zoom)}
       style={{
         ...chromeZoom(zoom),

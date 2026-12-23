@@ -77,6 +77,44 @@ export function useBlockHeader(): BlockHeaderApi | null {
   return useContext(BlockHeaderContext);
 }
 
+/**
+ * The roll header's height as drawn, in the panel's own px, for what sticks
+ * under it (features/tokens/QuickBand.tsx). 0 before the first roll.
+ */
+export class RollHeaderHeight {
+  readonly #height: () => number;
+  readonly #listeners = new Set<() => void>();
+  #told = 0;
+
+  constructor(height: () => number) {
+    this.#height = height;
+  }
+
+  now(): number {
+    return this.#height();
+  }
+
+  subscribe(listener: () => void): () => void {
+    this.#listeners.add(listener);
+    return () => this.#listeners.delete(listener);
+  }
+
+  /** After a commit that may have drawn the header: tells whoever sticks under it, once a change. */
+  drawn(): void {
+    const height = this.#height();
+    if (height === this.#told) return;
+    this.#told = height;
+    for (const listener of [...this.#listeners]) listener();
+  }
+}
+
+const RollHeaderContext = createContext<RollHeaderHeight | null>(null);
+
+/** The roll header's height over a panel's content, or null where the panel has no host. */
+export function useRollHeaderHeight(): RollHeaderHeight | null {
+  return useContext(RollHeaderContext);
+}
+
 type Bound = { host: ThrowHost; props: ThrowSurfaceProps; rebase(): void };
 
 /**
@@ -99,6 +137,7 @@ export function BlockHeaderHost(props: { children: ReactNode }) {
   // Whether the pick being handled drew an outcome, whose layout effect then releases.
   const drew = useRef(false);
   const settled = useRef<BlockOutcome | null>(null);
+  const [height] = useState(() => new RollHeaderHeight(() => line.current?.offsetHeight ?? 0));
   const [anchor] = useState(
     () =>
       new HeaderAnchor<HTMLElement>({
@@ -109,7 +148,11 @@ export function BlockHeaderHost(props: { children: ReactNode }) {
         spacer: (px) => {
           if (spacer.current) spacer.current.style.height = `${px}px`;
         },
-        reveal: (box) => nearInScrollBox(box),
+        reveal: (box) => {
+          // The scroll padding holds the header by now, so a quick band under it must have moved down too before the box is measured against both.
+          height.drawn();
+          nearInScrollBox(box);
+        },
         baseline: () => boundRef.current?.rebase(),
         release: () => boundRef.current?.host.release(),
       }),
@@ -117,9 +160,12 @@ export function BlockHeaderHost(props: { children: ReactNode }) {
 
   // The header's layout effect (1.2, "The order in the commit"): after the commit that drew a pick's outcome, the tray in it already attached, it settles and releases. Every other render only keeps the scroll padding the line's height.
   useLayoutEffect(() => {
-    if (outcome === settled.current) return anchor.pad();
-    settled.current = outcome;
-    if (outcome) anchor.settle();
+    if (outcome === settled.current) anchor.pad();
+    else {
+      settled.current = outcome;
+      if (outcome) anchor.settle();
+    }
+    height.drawn();
   });
   useLayoutEffect(() => () => anchor.unmount(), [anchor]);
 
@@ -164,7 +210,7 @@ export function BlockHeaderHost(props: { children: ReactNode }) {
       {grids > 0 ? <ThrowBinding root={root} onBound={setBound} /> : null}
       <BlockHeaderContext.Provider value={api}>
         {outcome ? <BlockHeader outcome={outcome} host={throwHost} lineRef={line} /> : null}
-        {props.children}
+        <RollHeaderContext.Provider value={height}>{props.children}</RollHeaderContext.Provider>
       </BlockHeaderContext.Provider>
       {/* Room at the content's foot for the scroll that keeps the boxes still where the content is too short (1.2 step 4). Its height is set from the layout effect, never by React, and stays while the header does. */}
       <div ref={spacer} aria-hidden="true" data-block-header-spacer="" />

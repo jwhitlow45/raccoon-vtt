@@ -3568,7 +3568,7 @@ function SidePanel(props: {
         panelId={panelId}
       />
       {/* The room: its height alone sets the panes', so nothing a panel shows ever moves the bar. */}
-      <div ref={roomRef} data-split-room="" style={{ flex: "1 1 0", minHeight: 0, display: "flex", flexDirection: "column", overflow: "hidden" }}>
+      <div ref={roomRef} data-split-room={two ? (dragTop !== null ? `drag ${dragTop}` : String(props.share ?? "even")) : ""} style={{ flex: "1 1 0", minHeight: 0, display: "flex", flexDirection: "column", overflow: "hidden" }}>
         {panes}
       </div>
       <div role="status" style={VISUALLY_HIDDEN}>
