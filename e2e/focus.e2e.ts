@@ -378,7 +378,7 @@ describe("raccoon-vtt: where focus goes as layers open and close", { timeout: 60
     assert.equal(await items.last().evaluate((el) => (el as unknown as DomEl).ownerDocument.activeElement === (el as unknown as DomEl)), true, "on its last item");
   });
 
-  test("fe-33 options row home. the Area tool's Spell field sits in a row whose home is the Area button, where Escape from the field goes", async () => {
+  test("fe-33 options row home. the Area tool's Spell field sits in a row whose home is the Area button, and Escape from the field goes there", async () => {
     await openRoom(dm, DESK);
     await pickTool(dm, "Area");
     const spell = dm.locator("[data-options-row]").getByRole("combobox", { name: "Spell" });
@@ -389,6 +389,16 @@ describe("raccoon-vtt: where focus goes as layers open and close", { timeout: 60
       return button ? { tag: button.tagName.toLowerCase(), name: button.getAttribute("aria-label") ?? button.textContent } : null;
     });
     assert.deepEqual(home, { tag: "button", name: "Area" });
+    await spell.focus();
+    await dm.keyboard.type("fire");
+    const found = dm.getByRole("dialog", { name: "Spells" });
+    await found.waitFor();
+    // The first Escape closes the spells the text found, by the pop-up's own rule, and the next leaves the field.
+    await dm.keyboard.press("Escape");
+    await found.waitFor({ state: "detached" });
+    await focusIs(dm, "Escape with the spells open: still in Spell", (f) => f.name === "Spell");
+    await dm.keyboard.press("Escape");
+    await focusIs(dm, "Escape in Spell: the Area button", (f) => f.tag === "button" && f.name === "Area");
   });
 
   test("fe-b5. where the pair shows, Down on the second tool while not in use opens Tools, and Enter still picks it", async () => {
