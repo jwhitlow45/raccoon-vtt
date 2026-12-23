@@ -9,7 +9,7 @@ import { useUnsavedInput } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomActions, useRoomView } from "../../state/view.ts";
 import { takeOverPanelScroll } from "../panels.ts";
-import { entryName, groupEntries, valueChanges, valueText, type ValueField } from "./logic.ts";
+import { entryName, groupEntries, typedChanges, valueText, type ValueField } from "./logic.ts";
 import { Portrait } from "./parts.tsx";
 import { useLabels } from "../../state/labels.ts";
 
@@ -50,7 +50,7 @@ export function ValueEntry(props: { entries: InitEntry[]; onDone(): void }) {
   }, []);
 
   const fields = useMemo(() => {
-    const out: (ValueField & { label: string; first: InitEntry; count: number; saved: string })[] = [];
+    const out: (ValueField & { label: string; first: InitEntry; count: number })[] = [];
     for (const group of groupEntries(entries)) {
       const rows = group.entryIds.map((id) => byId.get(id)!).filter(Boolean);
       const first = rows[0];
@@ -59,27 +59,26 @@ export function ValueEntry(props: { entries: InitEntry[]; onDone(): void }) {
         const shared = rows.every((r) => r.value === first.value) ? valueText(first.value) : "";
         const token = first.tokenId !== undefined ? view.tokens[first.tokenId] : undefined;
         const base = token?.name ?? entryName(view, first, labels);
-        out.push({ key: group.key, entryIds: group.entryIds, text: texts[group.key] ?? shared, label: base, first, count: rows.length, saved: shared });
+        out.push({ key: group.key, entryIds: group.entryIds, text: texts[group.key] ?? shared, label: base, first, count: rows.length });
         continue;
       }
       for (const row of rows) {
         const key = `entry:${row.id}`;
-        out.push({ key, entryIds: [row.id], text: texts[key] ?? valueText(row.value), label: entryName(view, row, labels), first: row, count: 1, saved: valueText(row.value) });
+        out.push({ key, entryIds: [row.id], text: texts[key] ?? valueText(row.value), label: entryName(view, row, labels), first: row, count: 1 });
       }
     }
     return out;
   }, [entries, byId, split, texts, view]);
   // Only Save sends the values typed, so a sheet's swipe springs back while any is typed (docs/design/design-v1-sheet-swipe.md 4.5). A value put back, or typed for a creature that has left the order, holds nothing.
-  useUnsavedInput(fields.some((f) => f.text !== f.saved));
+  const changes = typedChanges(fields, texts, (id) => byId.get(id)?.value ?? null);
+  useUnsavedInput(changes.unsent);
 
   const save = (e?: FormEvent) => {
     e?.preventDefault();
-    const touched = fields.filter((f) => texts[f.key] !== undefined);
-    const result = valueChanges(touched, (id) => byId.get(id)?.value ?? null);
-    setErrors(result.errors);
-    if (Object.keys(result.errors).length > 0) return;
-    for (let i = 0; i < result.values.length; i += MAX_ENTRIES_PER_OP) {
-      actions.dispatch({ t: "encounter.setValues", values: result.values.slice(i, i + MAX_ENTRIES_PER_OP) });
+    setErrors(changes.errors);
+    if (Object.keys(changes.errors).length > 0) return;
+    for (let i = 0; i < changes.values.length; i += MAX_ENTRIES_PER_OP) {
+      actions.dispatch({ t: "encounter.setValues", values: changes.values.slice(i, i + MAX_ENTRIES_PER_OP) });
     }
     props.onDone();
   };

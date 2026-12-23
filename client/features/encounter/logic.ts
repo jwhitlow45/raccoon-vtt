@@ -105,6 +105,18 @@ export function valueChanges(fields: readonly ValueField[], current: (entryId: s
   return { values, errors };
 }
 
+/**
+ * What the form's Save would do now, only the boxes typed in counting, by
+ * the texts typed so far. `unsent` is whether closing the form instead
+ * would lose something: a change, or a text Save refuses. A group whose
+ * rows hold different values shows an empty box, so one typed in and
+ * emptied again looks untouched and still clears every row.
+ */
+export function typedChanges(fields: readonly ValueField[], texts: Readonly<Record<string, string>>, current: (entryId: string) => number | null): ValueChanges & { unsent: boolean } {
+  const changes = valueChanges(fields.filter((f) => texts[f.key] !== undefined), current);
+  return { ...changes, unsent: changes.values.length > 0 || Object.keys(changes.errors).length > 0 };
+}
+
 // ---------------------------------------------------------------- tie order
 
 /** The run of rows around `index` that share its value: the only rows a drag may reorder. `end` is exclusive. */

@@ -43,6 +43,7 @@ import {
   turnMark,
   turnStatus,
   upcoming,
+  typedChanges,
   valueChanges,
   trackerWords,
   whoseTurn,
@@ -103,6 +104,25 @@ describe("typing initiative values", () => {
     );
     assert.deepEqual(result.values, [{ entryId: "b", value: 9 }]);
     assert.deepEqual(Object.keys(result.errors), ["a"]);
+  });
+
+  test("several at once: the form holds something as long as Save would send or refuse it, a mixed group typed in and emptied again included", () => {
+    const current: Record<string, number | null> = { a: 12, g1: 4, g2: 7, n1: null, n2: null };
+    const typed = (texts: Record<string, string>) => {
+      const fields = [
+        { key: "a", entryIds: ["a"], text: texts.a ?? "12" },
+        { key: "group:goblin", entryIds: ["g1", "g2"], text: texts["group:goblin"] ?? "" },
+        { key: "group:new", entryIds: ["n1", "n2"], text: texts["group:new"] ?? "" },
+      ];
+      return typedChanges(fields, texts, (id) => current[id] ?? null);
+    };
+    assert.deepEqual(typed({}), { values: [], errors: {}, unsent: false }, "the empty box of a mixed group nobody typed in clears nothing");
+    assert.equal(typed({ "group:goblin": "9" }).unsent, true);
+    const emptied = typed({ "group:goblin": "" });
+    assert.deepEqual([emptied.values, emptied.unsent], [[{ entryId: "g1", value: null }, { entryId: "g2", value: null }], true]);
+    assert.equal(typed({ "group:new": "" }).unsent, false, "a group with no rolls has none to clear");
+    assert.equal(typed({ a: "12" }).unsent, false);
+    assert.equal(typed({ a: "x" }).unsent, true, "Save refuses it, and it stays typed");
   });
 });
 
