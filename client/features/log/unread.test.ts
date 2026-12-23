@@ -32,6 +32,12 @@ describe("unread messages in the Log", () => {
     assert.equal(whisperToastText(long, members).length, "Dana whispers: ".length + 80);
   });
 
+  test("the toast tells two people of one name apart", () => {
+    const alike = { ...members, dana: { id: "dana", name: "Dana" } as Member };
+    assert.equal(whisperToastText({ ...log[3]!, from: "dm", text: "Psst" }, alike), "Dana 2 whispers: Psst");
+    assert.equal(whisperToastText({ ...log[3]!, from: "dana", text: "Psst" }, alike), "Dana whispers: Psst");
+  });
+
   test("a cut preview never ends inside an emoji", () => {
     const text = `${"x".repeat(78)}😀tail`;
     const shown = whisperToastText({ ...log[3]!, text }, members);

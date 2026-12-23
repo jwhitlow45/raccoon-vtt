@@ -4,7 +4,7 @@ import type { LogEntry, Member, RoomState } from "#shared/model.ts";
 import { projectState } from "#shared/project.ts";
 import { diceLine } from "#shared/testutil.ts";
 import { createFixtureState, FIXTURE_IDS } from "../../dev/fixture.ts";
-import { chatTargets, composerTarget, creatureName, describeEvent, mergeLog, messageOp, secretRuns, secretRunText, whisperHeading } from "./format.ts";
+import { chatTargets, composerTarget, creatureName, describeEvent, mergeLog, messageOp, personName, secretRuns, secretRunText, whisperHeading } from "./format.ts";
 
 const { dm, thorn, vex } = FIXTURE_IDS;
 
@@ -152,6 +152,36 @@ describe("whispers", () => {
     assert.equal(whisperHeading({ from: dm, to: [vex] }, members, vex), "Whisper to you");
     assert.equal(whisperHeading({ from: dm, to: [thorn, vex] }, members, vex), "Whisper to you and Thorn");
     assert.equal(whisperHeading({ from: "co", to: [thorn, vex, dm] }, members, dm), "Whisper to you, Thorn and Vex");
+  });
+
+  test("The DM is every DM but the sender: a whisper to one of two, or to one who is a DM no more, names who got it", () => {
+    assert.equal(whisperHeading({ from: thorn, to: ["co"] }, members, thorn), "Whisper to Ana");
+    assert.equal(whisperHeading({ from: thorn, to: ["co"] }, members, "co"), "Whisper to you");
+    assert.equal(whisperHeading({ from: "co", to: [dm] }, members, "co"), "Whisper to the DM", "from one DM to the only other");
+    const demoted = { ...members, co: { ...members.co!, kind: "player" as const } };
+    assert.equal(whisperHeading({ from: thorn, to: [dm, "co"] }, demoted, thorn), "Whisper to DM and Ana");
+    const joined = { ...members, third: member("third", "Bo", "dm") };
+    assert.equal(whisperHeading({ from: thorn, to: [dm, "co"] }, joined, thorn), "Whisper to DM and Ana", "a DM who came later never read it");
+    const solo = { [dm]: members[dm], [thorn]: members[thorn] };
+    assert.equal(whisperHeading({ from: thorn, to: [dm] }, solo, thorn), "Whisper to the DM");
+    assert.equal(whisperHeading({ from: thorn, to: [dm, "co"] }, solo, thorn), "Whisper to DM and Someone", "one of them left the room");
+  });
+
+  test("people who share a name are numbered in one order everywhere, past a number that is someone's own name", () => {
+    const alike: Record<string, Member> = {
+      a3: member("a3", "Alex", "player"),
+      a1: member("a1", "Alex", "player"),
+      a2: member("a2", "Alex", "player"),
+      b: member("b", "Alex 2", "player"),
+      me: member("me", "Bree", "player"),
+    };
+    assert.deepEqual(["a1", "a2", "a3", "b", "me", "gone"].map((id) => personName(alike, id)), ["Alex", "Alex 3", "Alex 4", "Alex 2", "Bree", "Someone"]);
+    assert.equal(personName({ ...alike, someone: member("someone", "Someone", "player") }, "z"), "Someone", "a number is for people in the room");
+    assert.deepEqual(chatTargets(alike, "me").map((t) => t.label), ["Everyone", "Alex (whisper)", "Alex 3 (whisper)", "Alex 4 (whisper)", "Alex 2 (whisper)"]);
+    assert.equal(whisperHeading({ from: "me", to: ["a3", "a1"] }, alike, "me"), "Whisper to Alex 4 and Alex");
+    assert.equal(composerTarget(chatTargets(alike, "me"), "m:a2", alike).label, "Alex 3 (whisper)");
+    const dms = { ...alike, a2: { ...alike.a2!, kind: "dm" as const } };
+    assert.equal(composerTarget(chatTargets(dms, "me"), "m:a2", dms).label, "Alex 3 (not available)", "made a DM while the message waited");
   });
 
   test("players never see a whisper between others, and the DM sees one only as a recipient", () => {

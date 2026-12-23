@@ -400,6 +400,24 @@ export function memberName(names: { members: Readonly<Record<string, Member | un
   return (id !== undefined && ownEntry(names.members, id)?.name) || SOMEONE;
 }
 
+/**
+ * A member's name where the next word or the next press depends on which of
+ * them it is. Where several share a name, each after the first by id takes a
+ * number, "Alex 2", skipping one that is someone's own name. So two people
+ * are never one entry in a list of who gets a whisper.
+ */
+export function personName(members: Readonly<Record<string, Member | undefined>>, id: string | undefined): string {
+  const name = memberName({ members }, id);
+  if (id === undefined || !ownEntry(members, id)) return name;
+  const everyone = Object.values(members).filter((m): m is Member => m !== undefined);
+  const before = everyone.filter((m) => m.name === name && m.id < id).length;
+  if (before === 0) return name;
+  const taken = new Set(everyone.map((m) => m.name));
+  let n = 1;
+  for (let left = before; left > 0; ) if (!taken.has(`${name} ${++n}`)) left--;
+  return `${name} ${n}`;
+}
+
 /** The viewer's own name for the creature an event is about: its token on this view, else its character, else the name the device kept for one of the viewer's own. */
 export function creatureName(names: LogNames, ref: { tokenId?: string; characterId?: string }): string {
   const token = ref.tokenId !== undefined ? ownEntry(names.tokens, ref.tokenId) : undefined;
@@ -873,8 +891,9 @@ export function chatTargets(members: Record<string, Member | undefined>, me: str
   const list = Object.values(members).filter((m): m is Member => m !== undefined);
   const out: { target: ChatTarget; label: string }[] = [{ target: { kind: "all" }, label: "Everyone" }];
   if (list.some((m) => m.kind === "dm" && m.id !== me)) out.push({ target: { kind: "dm" }, label: "The DM (whisper)" });
-  const players = list.filter((m) => m.kind === "player" && m.id !== me).sort((a, b) => a.name.localeCompare(b.name));
-  for (const p of players) out.push({ target: { kind: "member", memberId: p.id }, label: `${p.name} (whisper)` });
+  // Two of one name stand in the order their numbers have (personName).
+  const players = list.filter((m) => m.kind === "player" && m.id !== me).sort((a, b) => a.name.localeCompare(b.name) || (a.id < b.id ? -1 : 1));
+  for (const p of players) out.push({ target: { kind: "member", memberId: p.id }, label: `${personName(members, p.id)} (whisper)` });
   return out;
 }
 
@@ -893,8 +912,8 @@ export function composerTarget(
   const found = targets.find((t) => targetKey(t.target) === key);
   if (found) return { gone: false, ...found };
   if (key.startsWith("m:")) {
-    const name = ownEntry(members, key.slice(2))?.name;
-    return { gone: true, label: name ? `${name} (not available)` : "A player who left" };
+    const id = key.slice(2);
+    return { gone: true, label: ownEntry(members, id) ? `${personName(members, id)} (not available)` : "A player who left" };
   }
   return { gone: true, label: "The DM (nobody else is DM now)" };
 }
@@ -921,11 +940,15 @@ export function messageOp(
  * The line above a whisper: where it went, from this viewer's side. The
  * sender's name is on the message itself. The server sends a whisper only
  * to its sender and recipients (design 7.3), so the viewer is one of them.
+ * "The DM" is every DM there is now but the sender, as the composer's choice
+ * is. A whisper to one of two, or to one who has since stopped being a DM,
+ * names who got it, so nobody takes the other for a reader of it.
  */
 export function whisperHeading(entry: Pick<LogEntry, "from" | "to">, members: Record<string, Member | undefined>, me: string): string {
   const to = entry.to ?? [];
-  if (to.length > 0 && to.every((id) => ownEntry(members, id)?.kind === "dm")) return "Whisper to the DM";
-  const names = to.map((id) => (id === me ? "you" : memberName({ members }, id)));
+  const dms = Object.values(members).filter((m) => m?.kind === "dm" && m.id !== entry.from);
+  if (to.length > 0 && to.every((id) => ownEntry(members, id)?.kind === "dm") && dms.every((m) => to.includes(m!.id))) return "Whisper to the DM";
+  const names = to.map((id) => (id === me ? "you" : personName(members, id)));
   // "you" first reads naturally: "to you and Thorn".
   names.sort((a, b) => (a === "you" ? -1 : b === "you" ? 1 : 0));
   if (names.length <= 2) return `Whisper to ${names.join(" and ")}`;

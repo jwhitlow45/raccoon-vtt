@@ -1,7 +1,7 @@
 import type { LogEntry, Member } from "#shared/model.ts";
 import { compareLogIds } from "#shared/keys.ts";
 import { cutText } from "#shared/storable.ts";
-import { memberName } from "./format.ts";
+import { personName } from "./format.ts";
 
 /**
  * What the Log says while it is closed (features section 16): a count of
@@ -33,7 +33,7 @@ const PREVIEW_CHARS = 80;
 export function whisperToastText(entry: LogEntry, members: Readonly<Record<string, Member | undefined>>): string {
   const text = (entry.text ?? "").replace(/\s+/g, " ").trim();
   const short = text.length > PREVIEW_CHARS ? `${cutText(text, PREVIEW_CHARS - 1).trimEnd()}…` : text;
-  return `${memberName({ members }, entry.from)} whispers: ${short}`;
+  return `${personName(members, entry.from)} whispers: ${short}`;
 }
 
 /** The badge text: a count, capped so it stays one small pill. */
