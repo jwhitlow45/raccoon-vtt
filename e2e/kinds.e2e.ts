@@ -502,6 +502,34 @@ describe("the controls by kind, on the kit page", { timeout: 240_000 }, () => {
     assert.equal(await gone(), "2", "and so do two presses of Enter");
   });
 
+  test("5b. in a popover the first Escape takes a question back and keeps the focus, and the next one closes it", async () => {
+    await open(1280);
+    const scene = figure("Open", "A popover with what asks");
+    const popover = scene.getByRole("dialog");
+    const anchor = scene.locator('[data-kind="open"]');
+    await anchor.click();
+    const remove = popover.getByRole("button", { name: /^Delete\??$/ });
+    await remove.click();
+    assert.equal(await remove.getAttribute("data-escape-first"), "");
+    await page.keyboard.press("Escape");
+    assert.equal(await popover.count(), 1, "the popover stays");
+    assert.match((await remove.textContent()) ?? "", /^Delete/);
+    assert.equal(await popover.getByRole("status").first().textContent(), "");
+    assert.equal(await hasFocus(remove), true);
+
+    const asks = popover.getByRole("button", { name: "Delete the scene\u2026" });
+    await asks.click();
+    await popover.getByRole("button", { name: "Cancel" }).focus();
+    await page.keyboard.press("Escape");
+    assert.equal(await popover.getByRole("button", { name: "Cancel" }).count(), 0, "so does a step's Escape take back the step alone");
+    assert.equal(await popover.count(), 1);
+    assert.equal(await hasFocus(asks), true);
+
+    await page.keyboard.press("Escape");
+    assert.equal(await popover.count(), 0);
+    assert.equal(await hasFocus(anchor), true);
+  });
+
   test("6. the words of an armed Remove fit where its own words stood, at 320 px and every interface size", async () => {
     for (const scale of [1, 1.3, 2]) {
       await open(320, scale);

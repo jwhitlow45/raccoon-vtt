@@ -18,6 +18,7 @@ import { effectiveZoom } from "../features/device/layout.ts";
 import { subscribeUiScale, uiScale } from "../features/device/settings.ts";
 import { useBackClose } from "../lib/backClose.ts";
 import { isComposing } from "../lib/composing.ts";
+import { escapeIsTaken } from "../lib/escapeFirst.ts";
 import { followField, readKeyboardView, subscribeKeyboard, visibleSpan } from "../lib/keyboardInset.ts";
 import { stopIndex, tabStops, type RadioMark } from "../lib/modalDialog.ts";
 import { theme } from "../lib/theme.ts";
@@ -469,7 +470,7 @@ function OpenPopover(props: PopoverProps) {
     const onKey = (e: KeyboardEvent) => {
       // An Escape that picks or cancels an input method's text is not a close.
       if (e.key !== "Escape" || e.defaultPrevented || isComposing(e)) return;
-      if (!popoverTakesEscape(e.target, { box, anchor: h.anchor.current })) return;
+      if (!popoverTakesEscape(e.target, { box, anchor: h.anchor.current }) || escapeIsTaken(e.target, box)) return;
       // Used, so the room's Escape, the map panes and the shortcuts, which all skip a used key, leave it alone.
       e.preventDefault();
       if (backStep("escape", latest.current.stepBack) === "close") h.close("escape");

@@ -1,4 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { ESCAPE_FIRST } from "../../lib/escapeFirst.ts";
 import { useReturnOnClose } from "../../lib/opener.ts";
 import { theme } from "../../lib/theme.ts";
 import { ActionRow } from "./ActionRow.tsx";
@@ -76,6 +77,7 @@ export function Remove(props: Omit<OwnProps, "onClick" | "ref"> & Busy & { child
       aria-label={rest["aria-label"] === undefined ? undefined : armed ? asQuestion(name) : name}
       busy={busy}
       busyWords={busyWords}
+      {...{ [ESCAPE_FIRST]: armed ? "" : undefined }}
       start={menu}
       onBlur={(e) => {
         if (asking) calm();
@@ -83,7 +85,7 @@ export function Remove(props: Omit<OwnProps, "onClick" | "ref"> & Busy & { child
       }}
       onKeyDown={(e) => {
         if (armed && e.key === "Escape") {
-          // Escape takes the question back and nothing else: the dialog or the panel around it stays.
+          // Escape takes the question back and nothing else: what is around it stays, a popover too, which would hear the key first (lib/escapeFirst.ts).
           e.preventDefault();
           e.stopPropagation();
           calm();
@@ -141,6 +143,7 @@ export function RemoveStep(props: Busy & { children: string; lost: ReactNode; si
       role="group"
       aria-labelledby={lostId}
       tabIndex={-1}
+      {...{ [ESCAPE_FIRST]: busy ? undefined : "" }}
       onKeyDown={(e: KeyboardEvent<HTMLDivElement>) => {
         if (e.key !== "Escape" || busy) return;
         e.preventDefault();

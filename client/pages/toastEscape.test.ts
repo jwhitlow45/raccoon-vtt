@@ -99,3 +99,21 @@ test("an Escape that ends an input method's text leaves the toast alone", () => 
     toastEscape({ key: "Escape", defaultPrevented: false, ...composing, preventDefault() { assert.fail("composing key consumed"); } }, null, () => assert.fail("toast shrank"));
   }
 });
+
+test("a control with a question to take back answers Escape before an opened toast, which shrinks on the next", () => {
+  popoverFixture((fixture) => {
+    fixture.open = false;
+    const { outside } = fixture;
+    let asks = true;
+    outside.closest = (selector: string) => (asks && selector === "[data-escape-first]" ? outside : null);
+    const press = () => {
+      let used = false;
+      let shrunk = false;
+      toastEscape({ key: "Escape", defaultPrevented: false, preventDefault: () => (used = true) }, outside, () => (shrunk = true));
+      return [used, shrunk];
+    };
+    assert.deepEqual(press(), [false, false]);
+    asks = false;
+    assert.deepEqual(press(), [true, true]);
+  });
+});

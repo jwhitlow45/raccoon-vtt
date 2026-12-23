@@ -465,6 +465,19 @@ const KINDS: readonly Parameters<typeof Kind>[0][] = [
         </LivePopover>,
       ],
       [
+        "A popover with what asks",
+        <LivePopover
+          row={
+            <>
+              <LiveRemove />
+              <LiveStepAsk />
+            </>
+          }
+        >
+          Scene
+        </LivePopover>,
+      ],
+      [
         "Who sees it",
         <Open open={false} players="see">
           Everyone
