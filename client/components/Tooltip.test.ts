@@ -360,7 +360,7 @@ describe("when a tooltip shows (docs/design/design-v1-icons.md 3.2)", () => {
 });
 
 describe("the page's keys and the name keyboard focus shows", () => {
-  const press = (key: string, more: { isComposing?: boolean; keyCode?: number } = {}) => ({ key, ...more });
+  const press = (key: string, more: { repeat?: boolean; isComposing?: boolean; keyCode?: number } = {}) => ({ key, ...more });
 
   function focusedTip(wait = FOCUS_MS, onScreen = () => true) {
     const clock = new FakeClock();
@@ -377,6 +377,18 @@ describe("the page's keys and the name keyboard focus shows", () => {
     assert.equal(stage.key(press("Escape")), true);
     assert.equal(tip.shown, false);
     assert.equal(stage.key(press("Escape")), false, "the next Escape is the dialog's");
+  });
+
+  test("an Escape held down is one press: its repeats are used up with it until the next press, and one that closed no name repeats for the dialog", () => {
+    const { clock, stage, tip } = focusedTip();
+    const held = press("Escape", { repeat: true });
+    assert.equal(stage.key(press("Escape")), true);
+    assert.deepEqual([stage.key(held), stage.key(held)], [true, true], "the held key went on to the dialog");
+    assert.equal(stage.key(press("Escape")), false, "the next press is the dialog's");
+    assert.equal(stage.key(held), false, "and so are its repeats");
+    tip.send({ t: "focus", visible: true });
+    clock.advance(FOCUS_MS);
+    assert.equal(stage.key(press("Escape")), true, "a name shown again takes its own");
   });
 
   test("Escape before it shows is not used up, and it then never shows", () => {

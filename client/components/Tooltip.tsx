@@ -52,6 +52,8 @@ export type TipClock = { set(run: () => void, ms: number): unknown; clear(handle
 export class TipStage {
   #up: TipTimer | null = null;
   #focused: TipTimer | null = null;
+  /** The last press of Escape closed a name. */
+  #spent = false;
 
   shows(tip: TipTimer): void {
     const before = this.#up;
@@ -81,12 +83,19 @@ export class TipStage {
    * A name a pointer showed closes on Escape without using it up,
    * since a pointer may rest anywhere while the keys work elsewhere. Every
    * other key leaves the name up, as zooming the page to read it must.
+   * An Escape held down repeats, and its repeats are used up with it, so
+   * one long press never goes on to close the dialog.
    */
-  key(e: { key: string; isComposing?: boolean; keyCode?: number }): boolean {
+  key(e: { key: string; repeat?: boolean; isComposing?: boolean; keyCode?: number }): boolean {
+    if (e.key === "Escape") {
+      if (this.#spent && e.repeat) return true;
+      this.#spent = false;
+    }
     const tip = this.#focused;
     if (tip === null || isComposing(e) || !(e.key === "Escape" || e.key === "Enter" || e.key === " ")) return false;
     const closes = e.key === "Escape" && tip.shown && tip.onScreen();
     tip.send({ t: "act" });
+    this.#spent = closes;
     return closes;
   }
 
