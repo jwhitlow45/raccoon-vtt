@@ -8,6 +8,7 @@ import { FieldRow, Input } from "../../components/Field.tsx";
 import { Help, Note } from "../../components/Panel.tsx";
 import { SettingRow } from "../../components/SettingRow.tsx";
 import { useEscapeDiscard } from "../../lib/escape.ts";
+import { KEY_REPEATS } from "../../lib/heldKey.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomActions, useRoomView } from "../../state/view.ts";
 import { FLOOR_ROOT_ATTR, FLOOR_ROOTS } from "../floors/ids.ts";
@@ -74,7 +75,7 @@ export function FloorPage(props: { floor: Scene; selectName: boolean; onBack(): 
       <FloorName key={floor.id} floor={floor} others={floors} select={props.selectName} inputId={nameId} />
       {level === 0 ? null : (
         <SettingRow name="Height above the floor below" wraps help={`${FLOOR_HEIGHT.min} to ${FLOOR_HEIGHT.max} ft, in steps of ${FLOOR_HEIGHT.step}.`} search="scenes.floor.height">
-          <div style={{ display: "flex", alignItems: "center", gap: theme.space(2) }}>
+          <div {...KEY_REPEATS} style={{ display: "flex", alignItems: "center", gap: theme.space(2) }}>
             <Button size="sm" icon="minus" iconOnly="always" aria-label={`Lower ${floor.floor.name} by ${FLOOR_HEIGHT.step} feet`} disabled={stepHeight(height, -1) === null} onClick={() => setHeight(-1)} />
             <span aria-live="polite" style={{ minWidth: 48, textAlign: "center", fontVariantNumeric: "tabular-nums", fontSize: theme.font.input }}>
               {height} ft

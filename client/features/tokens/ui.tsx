@@ -6,6 +6,7 @@ import { FieldRow as PanelFieldRow, fieldStyle, NUMBER_FIELD_WIDTH, Select as Fi
 import { useHeld } from "../../components/Held.tsx";
 import { Help, Section as PanelSection } from "../../components/Panel.tsx";
 import { useEscapeDiscard } from "../../lib/escape.ts";
+import { KEY_REPEATS } from "../../lib/heldKey.ts";
 import { passWords } from "../../lib/pointerWords.ts";
 import { useSelectAgain } from "../../lib/selectAgain.ts";
 import { SAVED_VALUE_ATTR } from "../../lib/sheetSwipe.ts";
@@ -396,7 +397,7 @@ export function Stepper(props: {
     if (next !== props.value) props.onChange(next);
   };
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: theme.space(1) }}>
+    <div {...KEY_REPEATS} style={{ display: "flex", alignItems: "center", gap: theme.space(1) }}>
       <SmallButton label={`${props.label} minus ${props.step}`} onClick={() => set(props.value - props.step)} disabled={props.disabled}>
         −{props.step}
       </SmallButton>

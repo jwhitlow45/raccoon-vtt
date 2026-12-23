@@ -13,6 +13,7 @@ import { Markdown } from "../../components/Markdown.tsx";
 import { dispatchGesture } from "../../state/actions.ts";
 import { fireOps, MAX_TRIGGER, reactionTarget } from "../encounter/ready.ts";
 import { pressedControl } from "../../lib/handFocus.ts";
+import { KEY_REPEATS } from "../../lib/heldKey.ts";
 import { effectChip, effectCount } from "../../lib/tokenView.ts";
 import { useSelectAgain } from "../../lib/selectAgain.ts";
 import { useUnsavedSince } from "../../lib/sheetSwipe.ts";
@@ -220,7 +221,7 @@ function CountSteps(props: { effect: Effect; target: ActorTarget }) {
   const set = (level: number) => actions.dispatch({ t: "actor.effect.update", target: props.target, effectId: props.effect.id, patch: { level } });
   const name = effectChip({ ...props.effect, level: undefined }).label;
   return (
-    <span style={{ flex: "none", marginInlineStart: "auto", display: "flex", gap: theme.space(1) }}>
+    <span {...KEY_REPEATS} style={{ flex: "none", marginInlineStart: "auto", display: "flex", gap: theme.space(1) }}>
       <SmallButton icon="minus" label={`${name}: one less`} disabled={count <= min} onClick={() => set(count - 1)} />
       <SmallButton icon="plus" label={`${name}: one more`} disabled={count >= max} onClick={() => set(count + 1)} />
     </span>

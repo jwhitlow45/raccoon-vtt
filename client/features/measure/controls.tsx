@@ -29,6 +29,7 @@ import type { Rect } from "../../components/popoverPlace.ts";
 import { Segmented, type SegmentedOption } from "../../components/Segmented.tsx";
 import { Swatches, type SwatchOption } from "../../components/Swatches.tsx";
 import { accessibleName, VISUALLY_HIDDEN } from "../../lib/a11y.ts";
+import { KEY_REPEATS } from "../../lib/heldKey.ts";
 import { HoldRepeat, type RepeatValue } from "../../lib/holdRepeat.ts";
 import { passWords, pointerWords } from "../../lib/pointerWords.ts";
 import { theme } from "../../lib/theme.ts";
@@ -1744,7 +1745,7 @@ export function Stepper(props: {
   const lower = props.less ?? `Less ${props.label.toLowerCase()}`;
   const higher = props.more ?? `More ${props.label.toLowerCase()}`;
   const group = (
-    <div role={measuring ? undefined : "group"} aria-label={measuring ? undefined : props.label} style={{ display: "flex", flex: "none", alignItems: "center", gap: theme.space(1) }}>
+    <div role={measuring ? undefined : "group"} {...KEY_REPEATS} aria-label={measuring ? undefined : props.label} style={{ display: "flex", flex: "none", alignItems: "center", gap: theme.space(1) }}>
       <Parts place={place}>
       <OptButton icon={props.icons?.[0] ?? "minus"} label={lower} disabled={value <= min} repeat={props.repeat} repeatValue={props.repeatValue} onHold={props.repeat ? setHolding : undefined} onClick={() => stepBy(-1)} />
       <StepValue live={props.live && !measuring} hushed={holding} minWidth={slotted ? 0 : props.valueWidth}>

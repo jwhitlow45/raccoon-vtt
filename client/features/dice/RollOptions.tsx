@@ -22,6 +22,7 @@ import { ScrollStrip } from "../../components/ScrollStrip.tsx";
 import { Switch } from "../../components/Switch.tsx";
 import { WholeParts } from "../../components/WholeParts.tsx";
 import { nameShowing, tabKeyIndex, VISUALLY_HIDDEN } from "../../lib/a11y.ts";
+import { KEY_REPEATS } from "../../lib/heldKey.ts";
 import { scrollBox, startInScrollBox } from "../../lib/reveal.ts";
 import { displayName } from "../../lib/scene.ts";
 import { theme } from "../../lib/theme.ts";
@@ -1311,7 +1312,7 @@ function NamedRow(props: { ctx: Ctx; named: NamedRoll }) {
 function SlotStepper(props: { name: string; value: number; min: number; onChange(n: number): void }) {
   const set = (n: number) => props.onChange(Math.max(props.min, Math.min(9, n)));
   return (
-    <span role="group" aria-label={`Slot level for ${props.name}`} style={{ display: "flex", alignItems: "center", gap: theme.space(1) }}>
+    <span role="group" {...KEY_REPEATS} aria-label={`Slot level for ${props.name}`} style={{ display: "flex", alignItems: "center", gap: theme.space(1) }}>
       <SmallButton icon="minus" label={`Slot level for ${props.name}, lower`} disabled={props.value <= props.min} onClick={() => set(props.value - 1)} />
       <span aria-live="polite" style={{ flex: 1, minWidth: 48, textAlign: "center", fontSize: theme.font.body14, fontWeight: theme.weight.strong, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>
         Level {props.value}

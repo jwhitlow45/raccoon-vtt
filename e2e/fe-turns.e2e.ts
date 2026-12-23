@@ -20,6 +20,7 @@ import { ConsoleWatch, OpSocket, openSideTab, Shots, sideTabName, SocketWatch, s
  * - fe-turns-5: Pat is told once that Morgan's turn is over, after Dana's Next and after their own End turn, and the notice leaves when Previous gives the turn back.
  * - fe-turns-6: a turn that passes to a creature in the fog gives Pat the same notice, with no word of who acts.
  * - fe-turns-7: in "View as a player" Dana's Next raises no notice, while Pat's own page has it.
+ * - fe-turns-7b: a held Enter sends one Next, only arms End the fight, and steps a creature's Elevation on.
  * - fe-turns-8: a pointer is told to click again and the keyboard to press again, and a second Enter ends the fight.
  * - fe-turns-9: no page logged an error.
  *
@@ -329,6 +330,44 @@ describe("fe-turns: End the fight, New fight and a turn that is over", { concurr
     assert.equal(await toasts(dm, "turn is over").count(), 0, "the preview told Dana of Pat's turn");
     await preview.getByRole("button", { name: "Exit", exact: true }).click();
     await preview.waitFor({ state: "detached" });
+  });
+
+  test("fe-turns-7b. a held Enter sends one Next, only arms End the fight, and steps a creature's Elevation on", async () => {
+    /** Enter held through `repeats` of the key, about as long as a slow press. */
+    const hold = async (repeats: number) => {
+      for (let i = 0; i <= repeats; i++) {
+        await dm.keyboard.down("Enter");
+        await dm.waitForTimeout(40);
+      }
+      await dm.keyboard.up("Enter");
+    };
+    await openSideTab(dm, "Initiative");
+    const before = dmSocket.state!.encounter!;
+    assert.equal(before.activeEntryId, run.rows.goblin);
+    await tracker().getByRole("button", { name: "Next turn", exact: true }).focus();
+    await hold(20);
+    await acts("zorvath");
+    // Long enough for a second Next to have come back too.
+    await dm.waitForTimeout(500);
+    assert.equal(dmSocket.state!.encounter!.activeEntryId, run.rows.zorvath, "a held Enter went past one turn");
+    assert.equal(dmSocket.state!.encounter!.round, before.round);
+
+    await endButton().focus();
+    await hold(20);
+    await endButton("Press again to end the fight").waitFor();
+    await shots.take(dm, "fe-turns-7b-held-enter-arms");
+    assert.ok(dmSocket.state?.encounter, "a held Enter ended the fight");
+    await endButton().waitFor({ timeout: 8_000 });
+
+    await tapCell(dm, BOUNDS, { x: 8, y: 9 });
+    await openSideTab(dm, "Token");
+    const panel = dm.getByRole("tabpanel", { name: sideTabName("Token") });
+    await panel.getByRole("button", { name: "Position", exact: true }).click();
+    const up = panel.getByRole("button", { name: "Elevation plus 5", exact: true });
+    await up.focus();
+    await hold(5);
+    await waitFor("Thalia 30 ft up", () => (dmSocket.state?.tokens[run.tokens.thalia]?.elevation === 30 ? true : null));
+    await ops.send({ t: "token.update", tokenId: run.tokens.thalia, patch: { elevation: 0 } } as never);
   });
 
   test("fe-turns-8. a pointer is told to click again and the keyboard to press again, and a second Enter ends the fight", async () => {

@@ -78,6 +78,7 @@ import { REVIVE_NOTE, ReviveButton, offersRevive } from "../features/tokens/Revi
 import { barTokenIds, lastMoveSlot, offered, offersMarkUndo, offersUndo, undoOf } from "../features/tokens/undoMove.ts";
 import { VISUALLY_HIDDEN } from "../lib/a11y.ts";
 import { handFocusOn } from "../lib/handFocus.ts";
+import { KEY_REPEATS } from "../lib/heldKey.ts";
 import { holdMapPress, useReturnOnClose } from "../lib/opener.ts";
 import { bodyHoldsField, useTypingWithin } from "../lib/keyboardInset.ts";
 import type { Point, Size } from "../lib/camera.ts";
@@ -2434,7 +2435,7 @@ function StepperRow(props: { label: string; children: ReactNode; group?: boolean
   return (
     <div role={props.group ? "group" : undefined} aria-label={props.group ? props.label : undefined} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(1) }}>
       <span style={{ flex: "1 1 auto", color: theme.color.textMuted }}>{props.label}</span>
-      <div style={{ flex: "none", marginLeft: "auto", display: "flex", alignItems: "center", gap: theme.space(1), fontVariantNumeric: "tabular-nums" }}>{props.children}</div>
+      <div {...KEY_REPEATS} style={{ flex: "none", marginLeft: "auto", display: "flex", alignItems: "center", gap: theme.space(1), fontVariantNumeric: "tabular-nums" }}>{props.children}</div>
     </div>
   );
 }

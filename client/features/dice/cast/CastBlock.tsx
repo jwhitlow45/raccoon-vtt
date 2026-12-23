@@ -6,6 +6,7 @@ import type { ActorTarget } from "#shared/protocol.ts";
 import { useRollModeMenu } from "../useRollModeMenu.tsx";
 import type { RollModeOverride } from "../rollMode.ts";
 import { Button } from "../../../components/Button.tsx";
+import { KEY_REPEATS } from "../../../lib/heldKey.ts";
 import { displayName } from "../../../lib/scene.ts";
 import { scrollBox, startInScrollBox } from "../../../lib/reveal.ts";
 import { theme } from "../../../lib/theme.ts";
@@ -442,7 +443,7 @@ function CastBlockView(props: Parameters<typeof RowCast>[0] & { spec: CastBlock 
 function OwnLevel(props: { spell: string; min: number; value: number; onChange(n: number): void }) {
   const set = (n: number) => props.onChange(Math.max(props.min, Math.min(9, n)));
   return (
-    <span role="group" aria-label={`Casting level for ${props.spell}`} style={{ display: "inline-flex", alignItems: "center", gap: theme.space(1) }}>
+    <span role="group" {...KEY_REPEATS} aria-label={`Casting level for ${props.spell}`} style={{ display: "inline-flex", alignItems: "center", gap: theme.space(1) }}>
       <Button size="sm" icon="minus" iconOnly="always" aria-label={`Casting level for ${props.spell}, lower`} disabled={props.value <= props.min} onClick={() => set(props.value - 1)} />
       <span aria-live="polite" style={{ minWidth: 48, textAlign: "center", fontSize: theme.font.body14, fontWeight: theme.weight.strong, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>
         Level {props.value}

@@ -16,6 +16,7 @@ import { Dialog, DIALOG_PHONE_MAX } from "../../components/Dialog.tsx";
 import { IconButton } from "../../components/IconButton.tsx";
 import { Loading } from "../../components/Loading.tsx";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
+import { KEY_REPEATS } from "../../lib/heldKey.ts";
 import { theme } from "../../lib/theme.ts";
 import { useScoped } from "../../state/scope.ts";
 import { useSurfaceKeyHint, withKey } from "../../state/shortcuts.ts";
@@ -677,6 +678,7 @@ export function HandoutViewer(props: {
             ) : null}
             <div
               ref={handsOnFocus}
+              {...KEY_REPEATS}
               onPointerDown={(e) => e.stopPropagation()}
               style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: theme.space(2), pointerEvents: "auto" }}
             >

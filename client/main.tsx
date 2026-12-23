@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App.tsx";
 import { answerWorkerPaths } from "./features/turnAlerts/pathAnswer.ts";
 import { dropTurnAlertsIfOff } from "./features/turnAlerts/status.ts";
+import { pressEnterOnce } from "./lib/heldKey.ts";
 import { startInputModality } from "./lib/inputModality.ts";
 import { captureLinkPassword } from "./lib/playerLink.ts";
 import { parseRoute } from "./lib/router.ts";
@@ -20,6 +21,7 @@ window.addEventListener("hashchange", capture);
 window.addEventListener("popstate", capture);
 
 startInputModality();
+pressEnterOnce();
 
 // The turn alerts' worker asks each window which room it shows before a tap focuses one.
 answerWorkerPaths();

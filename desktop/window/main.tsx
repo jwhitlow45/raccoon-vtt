@@ -1,5 +1,6 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { pressEnterOnce } from "../../client/lib/heldKey.ts";
 import { startInputModality } from "../../client/lib/inputModality.ts";
 import { themeChoiceSetting } from "../../client/features/device/settings.ts";
 import { startScheme } from "../../client/lib/scheme.ts";
@@ -10,6 +11,7 @@ import { App } from "./App.tsx";
 // Auto for this page only: the web app keeps its default (Dark) and never stores a choice here.
 themeChoiceSetting.apply("auto");
 startInputModality();
+pressEnterOnce();
 startScheme();
 
 /**

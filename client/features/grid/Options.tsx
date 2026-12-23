@@ -3,6 +3,7 @@ import { useStore } from "zustand";
 import type { Scene } from "#shared/model.ts";
 import { cellWord, isHex, sceneGrid, type Grid } from "#shared/rules/grid.ts";
 import { useDelayed } from "../../components/Loading.tsx";
+import { KEY_REPEATS } from "../../lib/heldKey.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomActions, useRoomView } from "../../state/view.ts";
 import { OptButton, OptionsStrip, StripText, StripWait, ValueChip, type StripLine } from "../measure/controls.tsx";
@@ -135,14 +136,14 @@ export default function GridOptions() {
           priority: 2,
           control: (
             <ValueChip label="Nudge" kind="setting" plain heading="Nudge the box" value="nudge" options={[{ key: "nudge", words: "Nudge" }]} title="Move or size the box a pixel at a time">
-              <div style={{ display: "flex", flexWrap: "wrap", gap: theme.space(1) }}>
+              <div {...KEY_REPEATS} style={{ display: "flex", flexWrap: "wrap", gap: theme.space(1) }}>
                 {/* The same arrows as a list's Move up and Move down: each moves the box one step its way. The size steps zoom, never add (docs/design/design-v1-icons.md 2.3). */}
                 <OptButton icon="arrowLeft" label="Nudge the box left" onClick={() => set(nudgeBox(box, -STEP, 0, 0, grid))} />
                 <OptButton icon="arrowRight" label="Nudge the box right" onClick={() => set(nudgeBox(box, STEP, 0, 0, grid))} />
                 <OptButton icon="arrowUp" label="Nudge the box up" onClick={() => set(nudgeBox(box, 0, -STEP, 0, grid))} />
                 <OptButton icon="arrowDown" label="Nudge the box down" onClick={() => set(nudgeBox(box, 0, STEP, 0, grid))} />
               </div>
-              <div style={{ display: "flex", flexWrap: "wrap", gap: theme.space(1) }}>
+              <div {...KEY_REPEATS} style={{ display: "flex", flexWrap: "wrap", gap: theme.space(1) }}>
                 <OptButton icon="zoomOut" label={`Make the ${cellWord(grid, true)} smaller`} onClick={() => set(nudgeBox(box, 0, 0, -STEP, grid))} />
                 <OptButton icon="zoomIn" label={`Make the ${cellWord(grid, true)} larger`} onClick={() => set(nudgeBox(box, 0, 0, STEP, grid))} />
               </div>
