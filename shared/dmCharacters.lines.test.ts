@@ -269,6 +269,22 @@ describe("rolls", () => {
     const stranger = roll({ tokenId: "hooded" }, table([hooded("hooded", { ownerIds: ["p1"] })]), P1);
     assert.deepEqual(rolls(stranger, P2).map((r) => [r.tokenId, r.characterId]), [["hooded", undefined]]);
   });
+
+  test("by a token of the party's that hides its name, its player keeps them after it is gone", () => {
+    const gone = apply(roll({ tokenId: "hooded" }, table([hooded()])), { t: "token.delete", tokenId: "hooded" }, DM, 6);
+    assert.deepEqual([P1, P2].map((v) => rolls(gone, v).length), [1, 0]);
+  });
+});
+
+test("the turn of a row by the page alone is read by everyone for one of the party's, and stays the DM's for one of the DM's own once it joins the party", () => {
+  for (const [id, seen] of [["thorn", true], ["korvath", undefined]] as const) {
+    let state = apply(table([hero()]), { t: "encounter.start", entries: [{ id: "first", tokenId: "hero", value: 20 }, { id: "page", characterId: id, value: 10 }] } as Op, DM, 5);
+    for (const n of [6, 7]) state = apply(state, { t: "encounter.next" }, DM, n);
+    const line = written(state).data;
+    assert.deepEqual([line.type, line.entryId, line.seen], ["turn", "page", seen], id);
+    state = apply(state, { t: "character.update", characterId: id, patch: { party: true } }, DM, 8);
+    assert.equal(held(state, P2).some((d) => d.type === "turn" && d.entryId === "page"), seen === true, id);
+  }
 });
 
 describe("the source of a hit", () => {
