@@ -369,7 +369,7 @@ describe("fe-announce: the room's spoken updates", { concurrency: false }, () =>
     await shots.take(pat, "fa-4-notice-phone");
     await sleep(400);
     assert.equal((await heard(pat)).filter((h) => h.region === "alert").length, 1, "the notice spoke again as it showed");
-    await notice.getByRole("button", { name: "OK" }).click();
+    await notice.getByRole("button", { name: "OK: Thistle is dying.", exact: true }).click();
     await notice.waitFor({ state: "detached" });
     assert.equal(await pat.evaluate<string | null>(`document.activeElement?.getAttribute("aria-label") ?? null`), "Map", "OK left focus off the map's focus target");
     await pat.reload();

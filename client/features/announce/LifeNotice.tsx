@@ -72,6 +72,8 @@ export function LifeNotice() {
               else okRefs.current.delete(life.characterId);
             }}
             size="sm"
+            // Two characters down show two notices, so each OK says whose it is.
+            aria-label={`OK: ${words.lead}`}
             onFocus={() => {
               held.current = life.characterId;
             }}
