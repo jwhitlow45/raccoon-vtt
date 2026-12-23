@@ -197,6 +197,9 @@ describe("Line up grid's Done", { timeout: 240_000 }, () => {
 
   test("fe10grid-4. the options with Done sit within 1 px at each size", async () => {
     const off: string[] = [];
+    // Making a scene moves nobody, and a DM's page loads on the players' scene, so without the move each load below would open the Battle mat, which has no map.
+    await dm.getByRole("button", { name: "Move players here", exact: true }).tap();
+    await waitFor("the players on the map scene", () => dmSocket.state?.meta.playerSceneId === run.sceneId || null);
     for (const size of SIZES) {
       for (const scale of size.scales) {
         const at = `${size.width}x${size.height} at ${scale * 100}%`;
