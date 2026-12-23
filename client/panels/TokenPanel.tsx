@@ -696,6 +696,7 @@ function CellsField(props: { label: string; value: number; onCommit(value: numbe
   return (
     <TextField
       label={props.label}
+      number
       value={String(props.value)}
       onCommit={(v) => {
         const n = Math.round(Number(v) * 2) / 2;

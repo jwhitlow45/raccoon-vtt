@@ -579,6 +579,7 @@ function DmRollButton(props: { request: RollRequest; target: RollTarget; name: s
     <span style={{ display: "flex", alignItems: "center", gap: theme.space(1), flexWrap: "wrap" }}>
       <Input
         aria-label={`Bonus for ${name}`}
+        data-number=""
         value={text}
         placeholder="+0"
         enterKeyHint="done"

@@ -675,6 +675,7 @@ function IntInput(props: {
       id={props.id}
       aria-label={props.id ? undefined : props.label}
       type="text"
+      data-number=""
       inputMode={props.min < 0 ? "text" : "numeric"}
       enterKeyHint="next"
       value={shown}

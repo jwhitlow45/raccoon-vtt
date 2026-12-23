@@ -135,6 +135,7 @@ function RowBonusField(props: { name: string; value: number | undefined; onChang
     <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(1) }}>
       <Input
         aria-label={`Bonus for ${props.name}`}
+        data-number=""
         value={text}
         placeholder="+0"
         enterKeyHint="done"
@@ -1223,6 +1224,7 @@ function GroupRow(props: {
               {typed.typing ? (
                 <Input
                   aria-label={`Bonus for ${row.name}`}
+                  data-number=""
                   value={bonusText}
                   placeholder="+0"
                   enterKeyHint="done"

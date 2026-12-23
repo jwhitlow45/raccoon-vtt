@@ -285,7 +285,7 @@ function Settings() {
           )}
         </SettingRow>
         <SettingRow name="Walking speed" help="In feet a turn.">
-          {(ids) => <Input type="number" aria-labelledby={ids.nameId} aria-describedby={ids.helpId} value={speed} onChange={(e) => setSpeed(e.target.value)} />}
+          {(ids) => <Input number aria-labelledby={ids.nameId} aria-describedby={ids.helpId} value={speed} onChange={(e) => setSpeed(e.target.value)} />}
         </SettingRow>
         <Help>Help explains a setting in one sentence.</Help>
         <Note>A note warns what a change will cost.</Note>
@@ -353,7 +353,7 @@ function Fields() {
       <Field label="Player password" error="That password is not right." defaultValue="hunter2" />
       <Field label="Room ID" disabled defaultValue="K7QH-2MXA" />
       <FieldRow label="HP" htmlFor="kit-hp">
-        <Input id="kit-hp" type="number" defaultValue={12} />
+        <Input id="kit-hp" number defaultValue={12} />
       </FieldRow>
       <FieldRow label="Name on the map" fill htmlFor="kit-label" hint="Up to 40 letters.">
         <Input id="kit-label" defaultValue="Goblin Boss" style={{ flex: 1 }} />

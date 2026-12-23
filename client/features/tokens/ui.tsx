@@ -121,12 +121,14 @@ export function TextField(props: {
   multiline?: boolean;
   /** A multiline field's starting height in rows. It still resizes. */
   rows?: number;
+  /** A number kept as text, such as a width in half squares: the decimal keypad, and entering it selects it (lib/numberEntry.ts). */
+  number?: boolean;
   disabled?: boolean;
   style?: CSSProperties;
   /** The room search's anchor id (features/search/entry.ts), set as `data-search` on the field. */
   search?: string;
 }) {
-  const [draft, setDraft, focus, leave, box] = useDraft(props.value);
+  const [draft, setDraft, focus, leave, box] = useDraft(props.value, props.number);
   const commit = () => {
     if (draft !== props.value) props.onCommit(draft);
   };
@@ -167,6 +169,7 @@ export function TextField(props: {
   return (
     <input
       {...common}
+      {...(props.number ? { "data-number": "", inputMode: "decimal" as const } : null)}
       type="text"
       enterKeyHint="done"
       onChange={(e) => {
@@ -264,6 +267,7 @@ function DraftNumber(props: NumberFieldProps & { align: "right" | "center" }) {
       data-search={props.search}
       aria-label={props.label}
       type="text"
+      data-number=""
       inputMode={props.min < 0 ? "text" : "numeric"}
       enterKeyHint="done"
       value={draft}

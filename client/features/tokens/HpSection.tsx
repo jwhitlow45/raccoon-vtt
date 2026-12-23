@@ -261,6 +261,8 @@ export function HpEntry(props: {
         aria-label="HP change"
         aria-describedby={describedBy}
         data-rest-field=""
+        // An amount left half typed waits for the next press, so entering it keeps its caret (lib/numberEntry.ts).
+        data-entry=""
         value={text}
         inputMode={mode === "damage" ? "text" : "numeric"}
         enterKeyHint="done"

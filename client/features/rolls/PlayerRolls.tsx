@@ -1151,6 +1151,7 @@ function CreatureAnswer(props: {
                     {bonus === null ? (
                       <Input
                         aria-label={`Your bonus for ${name}`}
+                        data-number=""
                         value={inputs.bonus}
                         placeholder="+0"
                         enterKeyHint="go"

@@ -59,16 +59,20 @@ export function RowHintScope(props: { children: ReactNode }) {
 /** The room search's anchor id (features/search/entry.ts), set as `data-search` on the control, or on a labeled field's or a row's whole box. */
 type Searchable = { search?: string };
 
-/** A plain input in the field look, for a place that labels it another way (`aria-label`, a FieldRow). */
-export function Input(props: InputHTMLAttributes<HTMLInputElement> & { ref?: Ref<HTMLInputElement>; error?: boolean } & Searchable) {
-  const { error, style, search, ...rest } = props;
-  const number = props.type === "number";
+/**
+ * A plain input in the field look, for a place that labels it another way (`aria-label`, a FieldRow). `number` is for a
+ * whole number of zero or more: the number look, the digit keypad and the mark lib/numberEntry.ts reads. A box with a
+ * width of its own, or one that takes a sign, sets `data-number` instead.
+ */
+export function Input(props: InputHTMLAttributes<HTMLInputElement> & { ref?: Ref<HTMLInputElement>; error?: boolean; number?: boolean } & Searchable) {
+  const { error, style, search, number, ...rest } = props;
   const describedBy = useRowHint(props["aria-describedby"]);
   const disabled = useHeld(props.disabled);
   return (
     <input
       aria-invalid={error ? true : undefined}
       data-search={search}
+      {...(number ? { "data-number": "", inputMode: "numeric" as const } : null)}
       {...rest}
       disabled={disabled}
       aria-describedby={describedBy}
@@ -153,7 +157,7 @@ export function Field(
 /**
  * A field in a panel: the label at the left in text color, the control at
  * the right, wrapping under the label on a narrow sheet. Numbers are 88 px
- * wide and right aligned (Input does it for `type="number"`), text takes
+ * wide and right aligned (Input does it for `number`), text takes
  * the rest of the row. `htmlFor` names the control's id, so a tap on the
  * label focuses it.
  *

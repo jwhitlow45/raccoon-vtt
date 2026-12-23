@@ -734,6 +734,7 @@ function BonusField(props: { ctx: Ctx; typed: TypedBonus; addBlock: (() => void)
           <label style={{ display: "flex", alignItems: "center", gap: theme.space(2), fontWeight: theme.weight.strong }}>
             Bonus
             <Input
+              data-number=""
               value={text}
               placeholder="+0"
               enterKeyHint="done"

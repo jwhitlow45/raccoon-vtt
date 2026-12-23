@@ -74,6 +74,7 @@ export function CardBonus(props: { name: string; value: string; error: boolean; 
       // Mounted by the DM's tap on Roll d20, so the focus follows that tap.
       autoFocus
       aria-label={`Bonus for ${props.name}`}
+      data-number=""
       value={props.value}
       placeholder="+0"
       enterKeyHint="done"
