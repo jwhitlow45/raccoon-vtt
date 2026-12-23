@@ -5,12 +5,97 @@ import { sceneGate } from "../../lib/scene.ts";
 import { scopeSlot, useScoped } from "../../state/scope.ts";
 import type { RoomView } from "../../state/types.ts";
 import { useRoomStore, useRoomView } from "../../state/view.ts";
-import type { HpTarget } from "./groupHp.ts";
-import type { HpMode } from "./hpInput.ts";
+import { critSent } from "../../canvas/barButtons.ts";
+import { PRESS_AGAIN_MS, sendFilledEntry, type ApplyEnv } from "../dice/apply.ts";
 import type { HpChip } from "../dice/options.ts";
+import { entryRefusal, sendHpEntry, type HpTarget } from "./groupHp.ts";
+import { modeAfterApply, parseHpInput, type HpMode } from "./hpInput.ts";
 
 /** What was typed into an HP entry and not applied: the mode, the number or math, and the critical hit box. */
 export type HpDraft = { mode: HpMode; text: string; crit: boolean; chip?: HpChip };
+
+/**
+ * An HP entry as it is being filled in. `told` is what its last Apply said
+ * of creatures the roll was not free to land on (dice/apply.ts claim):
+ * when, for which creatures the entry then held (`key`), and whom the next
+ * Apply is a go-ahead for. Null `covers` means the Apply sent to the
+ * others and the entry is clear, so there is nothing to go ahead with.
+ */
+export type HpEntryState = HpDraft & { error: string | null; told: { words: string; at: number; key: string; covers: readonly string[] | null } | null };
+
+/*
+ * The entry's steps, plain functions of its state, so the entry
+ * (HpSection.tsx) and the random test (dice/apply.random.test.ts) run the
+ * same code. An amount a roll filled in stays linked to that roll until it
+ * is edited or its mode changes, and only a linked amount is checked
+ * against what the roll already did. The words of the last Apply go at
+ * every step but a tick of Crit.
+ */
+
+/** A new entry, or one with what was typed before a blackout. Its words do not come back, so the next Apply checks again. */
+export function startEntry(kept?: HpDraft): HpEntryState {
+  return { mode: "damage", text: "", crit: false, ...kept, error: null, told: null };
+}
+
+/** What the entry leaves behind a blackout: what was typed, and the roll it came from. */
+export function keptDraft(entry: HpEntryState): HpDraft {
+  return { mode: entry.mode, text: entry.text, crit: entry.crit, ...(entry.chip ? { chip: entry.chip } : {}) };
+}
+
+/** The entry for these creatures now: words about other ones go for good, and the go-ahead with them. */
+export function entryFor(entry: HpEntryState, key: string): HpEntryState {
+  return entry.told !== null && entry.told.key !== key ? { ...entry, told: null } : entry;
+}
+
+export function editEntry(entry: HpEntryState, text: string): HpEntryState {
+  return { ...entry, text, chip: undefined, error: null, told: null };
+}
+
+export function pickEntryMode(entry: HpEntryState, mode: HpMode): HpEntryState {
+  return { ...entry, mode, chip: undefined, told: null };
+}
+
+/** A press on one of the entry's own rolled amounts, in the mode it is offered under. */
+export function fillByUse(entry: HpEntryState, chip: HpChip, targets: readonly HpTarget[]): HpEntryState {
+  // A bare amount parses as damage in Damage mode, so this is when the critical box shows for it.
+  const critical = chip.critical && targets.some((t) => t.atZero) && entry.mode === "damage";
+  // The previous chip's tick goes with it, so picking another chip never carries its critical hit over.
+  return { ...entry, text: String(chip.amount), chip, crit: critical || (entry.crit && !entry.chip?.critical), error: null, told: null };
+}
+
+/** A player's Apply to chip filling the entry (HpFill): always damage. */
+export function fillByChip(entry: HpEntryState, chip: HpChip, targets: readonly HpTarget[]): HpEntryState {
+  return { ...entry, mode: "damage", text: String(chip.amount), chip, crit: chip.critical && targets.some((t) => t.atZero), error: null, told: null };
+}
+
+/** What an Apply needs. `key` names the entry's creatures (hpDraftKey), and `at` is the press's time on the page's clock (Event.timeStamp). */
+export type EntryApply = { env: Pick<ApplyEnv, "actions" | "applies" | "markApplied">; targets: readonly HpTarget[]; access: "all" | "relative"; key: string; at: number };
+
+/**
+ * The entry's Apply. It sends a typed amount as it stands. One a roll
+ * filled in goes only to creatures that roll is free to land on, and where
+ * there are none the entry keeps everything and says so, and the next
+ * Apply is a go-ahead for exactly the creatures it named. A press just
+ * after such words is the press that asked for them. `applied` says the
+ * entry is done with what was typed.
+ */
+export function applyEntry(now: HpEntryState, by: EntryApply): { state: HpEntryState; applied: boolean } {
+  const entry = entryFor(now, by.key);
+  if (entry.told !== null && by.at - entry.told.at < PRESS_AGAIN_MS) return { state: entry, applied: false };
+  const parsed = parseHpInput(entry.text, entry.mode, entry.chip ?? null);
+  const refused = parsed.ok ? entryRefusal(by.access, parsed.change, by.targets.length) : parsed.error;
+  if (!parsed.ok || refused !== null) return { state: { ...entry, error: refused, told: null }, applied: false };
+  const crit = critSent({ crit: entry.crit, atZero: by.targets.some((t) => t.atZero), mode: entry.mode, preview: parsed });
+  const clear: HpEntryState = { mode: modeAfterApply(entry.mode), text: "", crit: false, error: null, told: null };
+  if (!entry.chip) {
+    sendHpEntry(by.env.actions, by.targets, parsed.change, crit);
+    return { state: clear, applied: true };
+  }
+  const { sent, kept, words } = sendFilledEntry(by.env, by.targets, parsed.change, crit, entry.chip, new Set(entry.told?.covers ?? []));
+  const told = (covers: readonly string[] | null) => (words === null ? null : { words, at: by.at, key: by.key, covers });
+  if (sent.length === 0 && words !== null) return { state: { ...entry, error: null, told: told(kept) }, applied: false };
+  return { state: { ...clear, told: told(null) }, applied: true };
+}
 
 /**
  * HP typed and not applied, kept through a DM's blackout (LPD-PLAYER-7).

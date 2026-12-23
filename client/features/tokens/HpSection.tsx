@@ -1,4 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { useStore } from "zustand";
 import { healRevivesDead } from "#shared/migrate.ts";
 import type { Actor, HpVisibility, LifeState, Token, TokenKind } from "#shared/model.ts";
 import { hpLess } from "#shared/rules/hp.ts";
@@ -21,7 +22,7 @@ import { theme } from "../../lib/theme.ts";
 import { useTypedText } from "../../state/reloadHold.ts";
 import { useScoped } from "../../state/scope.ts";
 import { useRoomActions, useRoomStore, useRoomView } from "../../state/view.ts";
-import { applySlot, sendFilledEntry } from "../dice/apply.ts";
+import { applySlot, offeredChips } from "../dice/apply.ts";
 import { useChipOwners, useHpChips, useMarkChipApplied } from "../dice/hpChips.ts";
 import { defenseSummaryText } from "../dice/damageSummaryLines.ts";
 import { DamageSummary } from "../dice/DamageSummary.tsx";
@@ -37,12 +38,12 @@ import { useRollBlocked, useRollOption, useRowResult } from "../dice/useRollOpti
 import { useTurnWait } from "../combat/turnWait.ts";
 import { actorOf, openRecord } from "../combat/logic.ts";
 import { useDeathSaveWaits, WAITS_FOR_REGENERATION } from "../combat/state.ts";
-import { damagePreview, deadCase, deadLines, entryOperation, entryRefusal, sendHpEntry, type HpTarget } from "./groupHp.ts";
-import { hpDraftKey, useHpFill, useKeepHpDraft, useKeptHpDraft, type HpPlace } from "./hpDraft.ts";
+import { damagePreview, deadCase, deadLines, entryOperation, entryRefusal, type HpTarget } from "./groupHp.ts";
+import { applyEntry, editEntry, entryFor, fillByChip, fillByUse, hpDraftKey, keptDraft, pickEntryMode, startEntry, useHpFill, useKeepHpDraft, useKeptHpDraft, type HpPlace } from "./hpDraft.ts";
 import { FIELD_HINT, wholeHintFits, modesFit } from "./entryWords.ts";
 import { whose } from "./companionBlocks.ts";
 import { hpFocusSpot } from "./hpFocusSpot.ts";
-import { HP_MODES, MAX_HP_AMOUNT, modeAfterApply, parseHpInput, type HpMode } from "./hpInput.ts";
+import { HP_MODES, MAX_HP_AMOUNT, parseHpInput, type HpMode } from "./hpInput.ts";
 import { useMaxHpChoice } from "./MaxHpChoice.tsx";
 import { FieldRow, Note, NumberField, Section, SmallButton } from "./ui.tsx";
 
@@ -129,13 +130,15 @@ export function HpEntry(props: {
   // What was typed before a blackout unmounted the entry comes back with it (hpDraft.ts).
   const key = hpDraftKey(props.place, props.targets);
   const kept = useKeptHpDraft(key);
-  const [mode, setMode] = useState<HpMode>(kept?.mode ?? "damage");
-  const [text, setText] = useState(kept?.text ?? "");
+  const [held, setEntry] = useState(() => startEntry(kept));
+  // The words of the last Apply go for good once the entry stands for other creatures, so picking the first ones again asks afresh.
+  useEffect(() => setEntry((now) => entryFor(now, key)), [key]);
+  const entry = entryFor(held, key);
+  const { mode, text, crit } = entry;
   useTypedText(text, "");
-  const [crit, setCrit] = useState(kept?.crit ?? false);
-  const [filled, setFilled] = useState<HpChip | null>(kept?.chip ?? null);
-  useKeepHpDraft(key, { mode, text, crit, ...(filled ? { chip: filled } : {}) });
-  const [error, setError] = useState<string | null>(null);
+  const filled = entry.chip ?? null;
+  const setCrit = (next: boolean) => setEntry((now) => ({ ...now, crit: next }));
+  useKeepHpDraft(key, keptDraft(entry));
   const modes = props.access === "all" ? HP_MODES : HP_MODES.filter((m) => m.mode === "damage" || m.mode === "heal");
   const preview = text.trim() ? parseHpInput(text, mode, filled) : null;
   const typedDamage = preview?.ok && preview.change.kind === "damage" && preview.change.parts !== undefined;
@@ -156,9 +159,10 @@ export function HpEntry(props: {
   const operation = entryOperation(props.access, mode, preview);
   const lines = deadLines(props.targets, operation, { revives, dm });
   // The newest rolled damage or healing, offered under Damage and Heal (docs/design/design-v1-roll-options.md 4.3).
-  const chips = useHpChips(mode === "damage" || mode === "heal" ? mode : null);
+  const rolled = useHpChips(mode === "damage" || mode === "heal" ? mode : null);
   const markApplied = useMarkChipApplied();
   const applies = useScoped(applySlot);
+  const chips = offeredChips(rolled, useStore(applies, (s) => s.rolls), props.targets);
   const rest = props.rest;
   const resting = rest?.resting === true;
   const descriptionId = useId();
@@ -171,53 +175,23 @@ export function HpEntry(props: {
   useEffect(() => {
     if (!fill) return;
     take(fill);
-    setMode("damage");
-    setText(String(fill.chip.amount));
-    setError(null);
-    setFilled(fill.chip);
-    setCrit(fill.chip.critical && atZero);
+    setEntry((now) => fillByChip(now, fill.chip, props.targets));
     if (fill.focus) field.current?.focus();
-  }, [fill, take, atZero]);
+  }, [fill, take, props.targets]);
 
-  const fillFrom = (chip: HpChip) => {
-    setText(String(chip.amount));
-    setError(null);
-    setFilled(chip);
-    // A bare amount parses as damage in Damage mode, so this is when the critical box shows for it.
-    if (chip.critical && atZero && mode === "damage") setCrit(true);
-    // The previous chip's tick goes with it, so picking another chip never carries its critical hit over.
-    else if (filled?.critical) setCrit(false);
-  };
-
-  const pickMode = (next: HpMode) => {
-    setMode(next);
-    setFilled(null);
-  };
-
-  const apply = () => {
-    const parsed = parseHpInput(text, mode, filled);
-    if (!parsed.ok) {
-      setError(parsed.error);
-      return;
-    }
-    const refused = entryRefusal(props.access, parsed.change, props.targets.length);
-    if (refused) {
-      setError(refused);
-      return;
-    }
+  const fillFrom = (chip: HpChip) => setEntry((now) => fillByUse(now, chip, props.targets));
+  const pickMode = (next: HpMode) => setEntry((now) => pickEntryMode(now, next));
+  const apply = (at: number) => {
     const used = (lineIds: readonly string[]) => {
       markApplied(lineIds);
       props.brief?.onUsed();
     };
-    if (filled) sendFilledEntry({ actions, applies, markApplied: used }, props.targets, parsed.change, sendsCrit, filled);
-    else sendHpEntry(actions, props.targets, parsed.change, sendsCrit);
-    setFilled(null);
-    setMode(modeAfterApply(mode));
-    setText("");
-    setCrit(false);
-    setError(null);
-    props.onApplied?.();
+    const next = applyEntry(entry, { env: { actions, applies, markApplied: used }, targets: props.targets, access: props.access, key, at });
+    setEntry(next.state);
+    if (next.applied) props.onApplied?.();
   };
+  // Why nothing went, or whom the last Apply left out, where the entry's errors stand.
+  const why = entry.error ?? refusal ?? entry.told?.words ?? null;
 
   /*
    * The status line reads what the entry would say (canvas/barButtons.ts
@@ -227,7 +201,7 @@ export function HpEntry(props: {
    */
   const left = props.targets.filter((t) => t.access === "none").map((t) => t.name);
   const said = {
-    error: error ?? refusal,
+    error: why,
     dead: deadCase(props.targets, operation, { revives, dm }),
     preview: refusal === null && preview?.ok ? damage ? damage.parts.map((part) => `${part.original !== undefined ? `${part.original} to ` : ""}${part.amount} ${part.label}`).join(" + ") : preview.summary : null,
     defenseWords: damage ? [...damage.defenses.map(defenseSummaryText), ...damage.targets.map((target) => `${target.name}: ${target.amount} damage (${target.defenses.map(defenseSummaryText).join(". ")})`)] : [],
@@ -296,9 +270,8 @@ export function HpEntry(props: {
         // The toggle names the mode in the strip, so its sample alone is enough there.
         placeholder={resting || (!words.hint && (mode === "set" || mode === "temp")) ? MODE_SAMPLE[mode] : FIELD_HINT[mode]}
         onChange={(e) => {
-          setText(e.target.value);
-          setError(null);
-          setFilled(null);
+          const typed = e.target.value;
+          setEntry((now) => editEntry(now, typed));
         }}
         style={{ ...fieldStyle(), flex: 1, width: 0, minWidth: resting ? REST_FIELD_MIN : undefined }}
       />
@@ -357,8 +330,8 @@ export function HpEntry(props: {
   const chipRow = brief || (resting && !rest!.scrolls) ? [] : chips.filter((chip) => !(resting && chip === newest && shown("useRoll")));
   const critBox = showCrit && !brief && (!resting || (rest!.scrolls && !shown("crit")));
   const feedback =
-    error || refusal ? (
-      <Note tone="error">{error ?? refusal}</Note>
+    why ? (
+      <Note tone="error">{why}</Note>
     ) : preview?.ok ? (
       damage ? <DamageSummary summary={damage} suffix={suffix} /> : preview.change.kind !== "damage" ? <DamageSummary change={{ kind: preview.change.kind, text: preview.summary }} suffix={suffix} /> : null
     ) : null;
@@ -368,7 +341,7 @@ export function HpEntry(props: {
       ref={formRef}
       onSubmit={(e) => {
         e.preventDefault();
-        apply();
+        apply(e.timeStamp);
       }}
       onBlur={(e) => {
         if (!(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget))) setFieldFirstInPage(fieldFirst);
@@ -402,10 +375,6 @@ export function HpEntry(props: {
               <Note key={line}>{line}</Note>
             ))}
           </div>
-          {/* Said once as it comes, since the strip shows it in its header, away from the field (3.3). */}
-          <span role="status" style={VISUALLY_HIDDEN}>
-            {error ?? refusal ?? ""}
-          </span>
         </>
       ) : (
         <>
@@ -415,6 +384,10 @@ export function HpEntry(props: {
           ))}
         </>
       )}
+      {/* Said once as it comes. The strip shows every error in its header, away from the field (3.3). Always mounted, so an Apply's words are heard in each layout. */}
+      <span role="status" style={VISUALLY_HIDDEN}>
+        {(resting ? why : entry.told?.words) ?? ""}
+      </span>
     </form>
   );
 }

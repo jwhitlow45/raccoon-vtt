@@ -224,3 +224,18 @@ test("LP52 toast twice: a toast's box is no live region, so its words in the pag
     assert.doesNotMatch(markup, /role="(status|alert)"|aria-live/, `the ${form ?? "stack"} form says nothing aloud of its own`);
   }
 });
+
+test("Enter or Space held on a toast's button that waits on the server presses it once", async () => {
+  const { live } = await import("../components/testing/live.ts");
+  for (const key of ["Enter", " "]) {
+    const pressed: number[] = [];
+    const send = (label: string) => ({ label, name: `Apply to ${label}`, send: async () => null });
+    const toast: Toast = { id: 5, text: "Bree rolled 9.", tone: "info", actions: [send("Goblin 1"), send("Goblin 2")], actionsLabel: "Apply to" };
+    const t = live(React.createElement(ToastNote, { toast, onDismiss() {}, onPress: (i: number) => void pressed.push(i) }));
+    const button = t.page.body.all().find((n) => n.type === "button" && n.words === "Goblin 2")!;
+    t.key(button, key, 0);
+    for (let at = 500; at < 1_500; at += 30) t.key(button, key, at, true);
+    assert.deepEqual(pressed, [1]);
+    t.unmount();
+  }
+});

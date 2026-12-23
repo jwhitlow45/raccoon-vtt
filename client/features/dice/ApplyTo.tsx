@@ -7,7 +7,7 @@ import { handFocusNow } from "../../lib/handFocus.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomUi, useRoomView } from "../../state/view.ts";
 import { useAskHpFill } from "../tokens/hpDraft.ts";
-import { fillEntry, keepOrder, keptChips, NOTHING_YET, pressChip, rowLine, turnChips, useApplyEnv, type RollApplied } from "./apply.ts";
+import { fillEntry, keepOrder, keptChips, NOTHING_YET, onItsWay, pressChip, rowLine, turnChips, useApplyEnv, type RollApplied } from "./apply.ts";
 import { appliedName, applyTargets, chipKey, chipName, MAX_APPLY_CHIPS, moreWords, offersChips, onView, rollChip, rollOrigin, stableTargets, type ApplyTarget } from "./targets.ts";
 import { useLabels } from "../../state/labels.ts";
 
@@ -133,7 +133,7 @@ export function ApplyTo(props: { lines: readonly LogEntry[]; style?: CSSProperti
           <div ref={group} role="group" aria-label="Apply to" tabIndex={-1} style={RUN}>
             <RowLabel />
             {onView(targets, from).map((to) => {
-              const busy = state.busy === to.holder;
+              const busy = onItsWay(state, to.holder);
               const landed = !busy && applied.has(to.holder);
               return (
                 <span key={to.holder} style={CHIP}>
@@ -146,7 +146,7 @@ export function ApplyTo(props: { lines: readonly LogEntry[]; style?: CSSProperti
                     aria-disabled={landed ? true : undefined}
                     data-disabled-look={landed ? "readonly" : undefined}
                     aria-label={landed ? appliedName(chip, to.name) : chipName(chip, to.name, dm)}
-                    onClick={() => pressChip(env, chip, to, () => fillEntry(ui, local, askFill, chip, to))}
+                    onClick={(e) => pressChip(env, chip, to, () => fillEntry(ui, local, askFill, chip, to), e.timeStamp)}
                     style={{ ...CHIP_WORDS, ...(landed ? { color: theme.color.textMuted, cursor: "default" } : null) }}
                   >
                     {to.name}

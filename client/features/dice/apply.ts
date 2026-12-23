@@ -36,6 +36,12 @@ export type Landed = { holder: string; name: string; tokenId?: string };
 export type RollApplied = {
   applied: readonly Landed[];
   busy: string | null;
+  /** The creatures an HP entry's Apply is on its way to, one for each Apply that waits. */
+  waits?: readonly string[];
+  /** The creatures whose answer never came, until a press was told so. */
+  lost?: readonly string[];
+  /** When each creature's lost answer was last said, on the page's clock (Event.timeStamp). */
+  told?: Readonly<Record<string, number>>;
   said: string | null;
   /** The applied creature last pressed, for the row's words, until the next press or landing. */
   again?: string;
@@ -85,10 +91,21 @@ const NO_WORDS = { again: undefined, said: null };
 /** Two presses closer than this are one: a double tap never counts as a second press. */
 export const PRESS_AGAIN_MS = 400;
 
-/** The creatures that keep their chips whatever the roll offers now: those it landed on, and the one on its way. */
+/** Whether the roll landed on this creature, whichever control sent it. An Undo does not change that. */
+export function hasLanded(roll: RollApplied, holder: string): boolean {
+  return roll.applied.some((a) => a.holder === holder);
+}
+
+/** Whether the roll is on its way to this creature, from a chip or an HP entry. */
+export function onItsWay(roll: RollApplied, holder: string): boolean {
+  return roll.busy === holder || roll.waits?.includes(holder) === true;
+}
+
+/** The creatures that keep their chips whatever the roll offers now: those it landed on, and those it is on its way to. */
 export function keptChips(roll: RollApplied): KeptChips {
   const kept = new Map<string, string | undefined>();
   if (roll.busy !== null) kept.set(roll.busy, undefined);
+  for (const holder of roll.waits ?? []) kept.set(holder, undefined);
   for (const a of roll.applied) kept.set(a.holder, a.tokenId);
   return kept;
 }
@@ -112,7 +129,7 @@ export function keepOrder(applies: StoreApi<Applies>, key: string, order: readon
 export function turnChips(applies: StoreApi<Applies>, key: string, targets: readonly ApplyTarget[], at: number): { shown: ApplyTarget[]; start: boolean } | null {
   const was = rollApplied(applies, key);
   if (was.turnedAt !== undefined && at - was.turnedAt < PRESS_AGAIN_MS) return null;
-  if (onView(targets, was.from).some((t) => t.holder === was.busy)) return null;
+  if (onView(targets, was.from).some((t) => onItsWay(was, t.holder))) return null;
   const from = nextFrom(targets, was.from);
   setRoll(applies, key, { ...NO_WORDS, from, turnedAt: at });
   return { shown: onView(targets, from), start: from === undefined };
@@ -132,51 +149,118 @@ export function rowLine(roll: RollApplied, view: Pick<RoomState, "tokens">, labe
   return { text: roll.applied.length > 0 ? appliedWords(roll.applied.map((a) => nameToday(a, view, labels))) : "", error: false };
 }
 
-/**
- * A roll applied through an HP entry's filled amount, which a player's chip
- * asks for: the creatures it went to join the roll's applied ones, so the
- * chip gets its check and the row says "Applied to Thorn." as it does after
- * the DM's chip (LP32-POLISH g). It counts once the server takes the
- * entry (sendFilledEntry).
- */
-export function recordApplied(applies: StoreApi<Applies>, key: string, to: readonly Landed[]): void {
-  const was = rollApplied(applies, key);
-  const fresh: Landed[] = [];
-  for (const t of to) {
-    if (was.applied.some((a) => a.holder === t.holder) || fresh.some((a) => a.holder === t.holder)) continue;
-    fresh.push(t);
-  }
-  if (fresh.length === 0) return;
-  setRoll(applies, key, { ...NO_WORDS, applied: [...was.applied, ...fresh] });
-}
+/** What the roll's record says of each creature a control asks to apply the roll to. `landed` wins over the rest. */
+export type Claim = { free: string[]; landed: string[]; going: string[]; lost: string[] };
+
+const NOBODY: ReadonlySet<string> = new Set();
 
 /**
- * An HP entry filled from a chip, sent as the entry sends any change. The
- * chip gets its check and its roll names the creatures only once the
- * server answers, as the DM's chip waits for its answer (applyNow): sent
- * at once, a refused entry left the row saying "Applied to Goblin 2."
- * A group entry sends one op per holder, so each answer is kept with its
- * holder. The roll names exactly the holders whose op was taken, and a
- * refused holder stays available. The entry's Use goes once every op has answered
- * and at least one was taken. A refusal still says why in the entry's own
- * toast.
+ * The one check that keeps a roll to one landing per creature
+ * (docs/design/design-v1-roll-clarity.md C8), for every control that
+ * applies it. It says who is free, and in the same step takes them, for a
+ * chip or for an entry's Apply, so two controls pressed before the first
+ * answer never both send. `cover` names the creatures a second Apply was
+ * told about, who count as free. The caller sends to the free ones and
+ * gives them back once every answer is in.
  */
-export function sendFilledEntry(env: Pick<ApplyEnv, "actions" | "applies" | "markApplied">, targets: readonly HpTarget[], change: HpChange, crit: boolean, chip: HpChip): void {
-  // The holders hpOps sends to, in its order: it skips access "none" and a second token of one holder.
-  const sentTo: Landed[] = [];
-  for (const t of targets) {
-    if (sentTo.some((s) => s.holder === t.holder) || hpOps([t], change, crit).length === 0) continue;
-    sentTo.push({ holder: t.holder, name: t.name, ...("tokenId" in t.target ? { tokenId: t.target.tokenId } : {}) });
+export function claim(applies: StoreApi<Applies>, key: string, holders: readonly string[], as: "chip" | "entry", cover: ReadonlySet<string> = NOBODY): Claim {
+  const roll = rollApplied(applies, key);
+  const out: Claim = { free: [], landed: [], going: [], lost: [] };
+  for (const holder of new Set(holders)) {
+    const kind = cover.has(holder) ? "free" : hasLanded(roll, holder) ? "landed" : onItsWay(roll, holder) ? "going" : roll.lost?.includes(holder) ? "lost" : "free";
+    out[kind].push(holder);
   }
+  if (out.free.length > 0) setRoll(applies, key, as === "chip" ? { ...NO_WORDS, busy: out.free[0]! } : { waits: [...(roll.waits ?? []), ...out.free] });
+  return out;
+}
+
+/** The list without one of each of `gone`, since two Applies can wait on one creature. */
+function without(list: readonly string[] | undefined, gone: readonly string[]): readonly string[] | undefined {
+  const left = [...(list ?? [])];
+  for (const holder of gone) {
+    const at = left.indexOf(holder);
+    if (at >= 0) left.splice(at, 1);
+  }
+  return left.length > 0 ? left : undefined;
+}
+
+/** `was` with every creature in `to` it does not hold yet. */
+function landings(was: readonly Landed[], to: readonly Landed[]): readonly Landed[] {
+  const all = [...was];
+  for (const t of to) if (!all.some((a) => a.holder === t.holder)) all.push(t);
+  return all;
+}
+
+/** Up to two creatures by name, else how many. */
+function whom(names: readonly string[]): string {
+  return names.length > 2 ? `${names.length} of these creatures` : names.join(" and ");
+}
+
+/** What an entry's Apply says of the creatures it sent nothing to, and what the next Apply does. */
+function claimWords(kept: Pick<Claim, "landed" | "going" | "lost">, nameOf: (holder: string) => string, sent: boolean): string | null {
+  const named = (holders: readonly string[]) => whom(holders.map(nameOf));
+  const said: string[] = [];
+  if (kept.landed.length > 0) said.push(`Already applied to ${named(kept.landed)}.`);
+  if (kept.going.length > 0) said.push(`Already applying to ${named(kept.going)}.`);
+  if (kept.lost.length > 0) said.push(`This may have happened to ${named(kept.lost)}. Check the log.`);
+  if (said.length === 0) return null;
+  return [...said, sent ? "Sent to the others only." : "Press Apply again to send it anyway."].join(" ");
+}
+
+/** What a chip or a toast's button says of a creature whose answer was lost, before a press that sends. */
+export function lostWords(name: string): string {
+  return `This may have happened to ${name}. Check the log, then press again.`;
+}
+
+/** What one Apply of a filled entry did: the creatures it sent to, those it left out, and the words that say so. */
+export type FilledSend = { sent: string[]; kept: string[]; words: string | null };
+
+/**
+ * An HP entry filled from a chip, sent as the entry sends any change, to
+ * the creatures the roll is free to land on (claim). `cover` holds those
+ * the last words named, when this Apply is the go-ahead for them. The
+ * creatures it goes to are busy on every surface until every answer is in,
+ * and only then does one write say what became of each: one that was taken
+ * gets its check, a refused one is free again, and one whose answer was
+ * lost says so. Sent and counted at once, a refused entry left the row
+ * saying "Applied to Goblin 2." A group entry sends one op per creature.
+ * The entry's Use goes once at least one was taken. A refusal still says
+ * why in the entry's own toast.
+ */
+export function sendFilledEntry(env: Pick<ApplyEnv, "actions" | "applies" | "markApplied">, targets: readonly HpTarget[], change: HpChange, crit: boolean, chip: HpChip, cover?: ReadonlySet<string>): FilledSend {
+  const key = chipKey(chip);
+  // The holders hpOps sends to, in its order: it skips access "none" and a second token of one holder.
+  const all: Landed[] = [];
+  for (const t of targets) {
+    if (all.some((s) => s.holder === t.holder) || hpOps([t], change, crit).length === 0) continue;
+    all.push({ holder: t.holder, name: t.name, ...("tokenId" in t.target ? { tokenId: t.target.tokenId } : {}) });
+  }
+  const claimed = claim(env.applies, key, all.map((t) => t.holder), "entry", cover);
+  const { free } = claimed;
+  const result: FilledSend = {
+    sent: free,
+    kept: [...claimed.landed, ...claimed.going, ...claimed.lost],
+    words: claimWords(claimed, (holder) => all.find((t) => t.holder === holder)!.name, free.length > 0),
+  };
+  if (free.length === 0) return result;
+  const sentTo = all.filter((t) => free.includes(t.holder));
   const answers = new Map<string, OpAnswer>();
   let done = false;
   const finish = () => {
     if (done || answers.size < sentTo.length) return;
     done = true;
-    const taken = sentTo.filter((s) => answers.get(s.holder) === "taken");
-    if (taken.length === 0) return;
-    env.markApplied(chip.lineIds);
-    recordApplied(env.applies, chipKey(chip), taken);
+    const got = (answer: OpAnswer) => sentTo.filter((s) => answers.get(s.holder) === answer);
+    const taken = got("taken");
+    const unknown = got("unknown").map((s) => s.holder);
+    const roll = rollApplied(env.applies, key);
+    if (taken.length > 0) env.markApplied(chip.lineIds);
+    setRoll(env.applies, key, {
+      ...(taken.length > 0 ? NO_WORDS : {}),
+      ...(unknown.length > 0 ? { again: undefined, said: APPLY_UNKNOWN } : {}),
+      waits: without(roll.waits, free),
+      lost: lostNow(roll, unknown, taken.map((t) => t.holder)),
+      applied: landings(roll.applied, taken),
+    });
   };
   let next = 0;
   const actions: Pick<RoomActions, "dispatch" | "newId"> = {
@@ -196,9 +280,38 @@ export function sendFilledEntry(env: Pick<ApplyEnv, "actions" | "applies" | "mar
       return n;
     },
   };
-  // The roll the chip filled from, so the HP line can say where it came from. An edited amount drops the chip first (HpSection).
-  sendHpEntry(actions, targets, change, crit, undefined, chip.lineIds[0]);
+  // The roll the chip filled from, so the HP line can say where it came from. An edited amount drops the chip first (hpDraft.ts editEntry).
+  sendHpEntry(
+    actions,
+    targets.filter((t) => free.includes(t.holder)),
+    change,
+    crit,
+    undefined,
+    chip.lineIds[0],
+  );
   finish();
+  return result;
+}
+
+/** Who is lost once these answers are in: the unknown join, and the taken leave. */
+function lostNow(roll: RollApplied, unknown: readonly string[], settled: readonly string[]): readonly string[] | undefined {
+  const lost = [...new Set([...(roll.lost ?? []), ...unknown])].filter((holder) => !settled.includes(holder));
+  return lost.length > 0 ? lost : undefined;
+}
+
+/** Whether a creature's lost words were said on this roll just before `at`, so a press now is the same press, on a chip or a toast's button alike. */
+function justTold(roll: RollApplied, holder: string, at: number): boolean {
+  const told = roll.told?.[holder];
+  return told !== undefined && at - told < PRESS_AGAIN_MS;
+}
+
+/** Says a creature's answer was lost, once, so the next press may send. Null where nothing was lost. */
+function tellLost(applies: StoreApi<Applies>, key: string, to: ApplyTarget, at: number): string | null {
+  const roll = rollApplied(applies, key);
+  if (!roll.lost?.includes(to.holder)) return null;
+  const words = lostWords(to.name);
+  setRoll(applies, key, { again: undefined, said: words, lost: lostNow(roll, [], [to.holder]), told: { ...roll.told, [to.holder]: at } });
+  return words;
 }
 
 /**
@@ -207,29 +320,41 @@ export function sendFilledEntry(env: Pick<ApplyEnv, "actions" | "applies" | "mar
  * the entry and a critical hit on a creature at 0 HP counts as the entry's
  * ticked Crit. Resolves null once the server took it, or the words of why
  * not. A press on a creature it already landed on does nothing and
- * resolves null, as taken. A press while another chip of the roll waits
- * sends nothing and says so, so a toast's chip keeps its toast rather
- * than closing it with nothing applied.
+ * resolves null, as taken. A press while the roll is on its way to that
+ * creature, or while another chip of the roll waits, sends nothing and
+ * says so, so a toast's chip keeps its toast rather than closing it with
+ * nothing applied. One whose last answer was lost says that first, and
+ * the press after it sends (`at`, on the page's clock, tells a double tap
+ * from a second press).
  */
-export function applyNow(env: ApplyEnv, chip: HpChip, to: ApplyTarget): Promise<string | null> {
+export function applyNow(env: ApplyEnv, chip: HpChip, to: ApplyTarget, at: number = performance.now()): Promise<string | null> {
   const key = chipKey(chip);
   const was = rollApplied(env.applies, key);
-  if (was.applied.some((a) => a.holder === to.holder)) return Promise.resolve(null);
-  if (was.busy !== null) return Promise.resolve(APPLY_BUSY);
+  if (hasLanded(was, to.holder)) return Promise.resolve(null);
+  if (was.busy !== null || onItsWay(was, to.holder)) return Promise.resolve(APPLY_BUSY);
+  if (justTold(was, to.holder, at)) return Promise.resolve(lostWords(to.name));
+  const told = tellLost(env.applies, key, to, at);
+  if (told !== null) return Promise.resolve(told);
   const { view, you } = env.room();
   const token = view?.tokens[to.tokenId];
   if (!view || !you || !token) return Promise.resolve(APPLY_GONE);
   const parsed = parseHpInput(String(chip.amount), "damage", chip);
   if (!parsed.ok) return Promise.resolve(parsed.error);
   const targets = hpTargets([token], { role: you.role, memberId: you.memberId, characters: view.characters, playersApplyDamage: view.meta.settings.playersApplyDamage, labels: labelsOf({ view, you }) });
-  setRoll(env.applies, key, { ...NO_WORDS, busy: to.holder });
+  if (claim(env.applies, key, [to.holder], "chip").free.length === 0) return Promise.resolve(APPLY_BUSY);
   return new Promise((resolve) => {
     let settled = false;
     const done = (words: string | null) => {
       if (settled) return;
       settled = true;
-      const { applied } = rollApplied(env.applies, key);
-      setRoll(env.applies, key, { ...NO_WORDS, busy: null, said: words, applied: words === null ? [...applied, { holder: to.holder, name: to.name, tokenId: to.tokenId }] : applied });
+      const roll = rollApplied(env.applies, key);
+      setRoll(env.applies, key, {
+        ...NO_WORDS,
+        busy: null,
+        said: words,
+        lost: lostNow(roll, words === APPLY_UNKNOWN ? [to.holder] : [], words === null ? [to.holder] : []),
+        applied: words === null ? landings(roll.applied, [{ holder: to.holder, name: to.name, tokenId: to.tokenId }]) : roll.applied,
+      });
       // As Use does: the HP entry's chip for this roll goes too.
       if (words === null) env.markApplied(chip.lineIds);
       resolve(words);
@@ -250,6 +375,22 @@ export function applyNow(env: ApplyEnv, chip: HpChip, to: ApplyTarget): Promise<
 }
 
 /**
+ * The rolled amounts an entry still offers for these creatures. A roll on
+ * its way to anyone is left out until its answer, and so is one that
+ * already landed on every creature the entry holds, whichever of its lines
+ * this device has in view.
+ */
+export function offeredChips(chips: readonly HpChip[], rolls: Applies["rolls"], targets: readonly HpTarget[]): HpChip[] {
+  const reach = targets.filter((t) => t.access !== "none");
+  return chips.filter((chip) => {
+    const roll = rolls[chipKey(chip)];
+    if (!roll) return true;
+    if (roll.busy !== null || roll.waits !== undefined) return false;
+    return reach.length === 0 || !reach.every((t) => hasLanded(roll, t.holder));
+  });
+}
+
+/**
  * A player's chip: select the creature alone, open its bar, and fill its
  * HP entry there (hpDraft.ts HpFill). On a phone the open sheet closes so
  * the bar shows, and the field takes no focus, so the keyboard stays down.
@@ -265,19 +406,21 @@ export function fillEntry(ui: RoomUi, local: LocalUi, askFill: (fill: HpFill) =>
  * A press on a row's chip, by pointer or key. One the roll landed on only
  * says so, for the DM and a player alike, and one on its way does nothing.
  * Any other applies at once for the DM (applyNow), and for a player fills
- * the HP entry (`fill`).
+ * the HP entry (`fill`). One whose last answer was lost says that first.
+ * `at` is the press's time (Event.timeStamp).
  */
-export function pressChip(env: ApplyEnv, chip: HpChip, to: ApplyTarget, fill: () => void): void {
+export function pressChip(env: ApplyEnv, chip: HpChip, to: ApplyTarget, fill: () => void, at: number): void {
   const key = chipKey(chip);
   const roll = rollApplied(env.applies, key);
-  if (roll.busy === to.holder) return;
-  if (roll.applied.some((a) => a.holder === to.holder)) return setRoll(env.applies, key, { again: to.holder, said: null });
+  if (onItsWay(roll, to.holder)) return;
+  if (hasLanded(roll, to.holder)) return setRoll(env.applies, key, { again: to.holder, said: null });
   if (env.room().you?.role !== "dm") {
+    if (justTold(roll, to.holder, at) || tellLost(env.applies, key, to, at) !== null) return;
     setRoll(env.applies, key, NO_WORDS);
     return fill();
   }
   // A second tap while one waits is refused by the busy state, never sent.
-  if (roll.busy === null) void applyNow(env, chip, to);
+  if (roll.busy === null) void applyNow(env, chip, to, at);
 }
 
 /** The env the room's hooks give, for a surface that applies. */

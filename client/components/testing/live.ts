@@ -1,5 +1,7 @@
 import { createRequire } from "node:module";
+import { inspect } from "node:util";
 import type { ReactNode } from "react";
+import { pressEnterOnce } from "../../lib/heldKey.ts";
 
 /*
  * A component mounted for real, its state, effects and refs included, in a
@@ -11,23 +13,44 @@ import type { ReactNode } from "react";
 
 type Props = Record<string, unknown>;
 
+/** What a node holds, behind getters, so a failed comparison never copies the whole tree into its report. */
+type Held = { props: Props; parent: LiveNode | null; children: LiveNode[]; page: LivePage };
+
 export class LiveNode {
   readonly type: string;
-  props: Props;
   text: string | null;
-  parent: LiveNode | null = null;
-  readonly children: LiveNode[] = [];
-  /** The page's own focus and tree, which `lib/handFocus.ts` reads. */
-  readonly page: LivePage;
+  readonly #held: Held;
   constructor(page: LivePage, type: string, props: Props, text: string | null = null) {
-    this.page = page;
     this.type = type;
-    this.props = props;
     this.text = text;
+    this.#held = { props, parent: null, children: [], page };
+  }
+  get props(): Props {
+    return this.#held.props;
+  }
+  set props(next: Props) {
+    this.#held.props = next;
+  }
+  get parent(): LiveNode | null {
+    return this.#held.parent;
+  }
+  set parent(next: LiveNode | null) {
+    this.#held.parent = next;
+  }
+  get children(): LiveNode[] {
+    return this.#held.children;
+  }
+  /** The page's own focus and tree, which `lib/handFocus.ts` reads. */
+  get page(): LivePage {
+    return this.#held.page;
   }
   get isConnected(): boolean {
     for (let node: LiveNode | null = this; node; node = node.parent) if (node === this.page.body) return true;
     return false;
+  }
+  /** One line, so a failed comparison does not print the whole tree through its parents. */
+  [inspect.custom](): string {
+    return `<${this.type} ${JSON.stringify(this.words)}>`;
   }
   get tagName(): string {
     return this.type.toUpperCase();
@@ -81,7 +104,7 @@ type Reconciler = {
 
 const near = createRequire(import.meta.resolve("react-konva"));
 const make = near("react-reconciler") as (config: Props) => Reconciler;
-const { ConcurrentRoot, DefaultEventPriority, NoEventPriority } = near("react-reconciler/constants") as Record<string, number>;
+const { ConcurrentRoot, DiscreteEventPriority, NoEventPriority } = near("react-reconciler/constants") as Record<string, number>;
 
 const remove = (parent: LiveNode, child: LiveNode) => {
   parent.children.splice(parent.children.indexOf(child), 1);
@@ -142,7 +165,8 @@ const renderer = make({
   getInstanceFromScope: () => null,
   setCurrentUpdatePriority: (p: number) => void (priority = p),
   getCurrentUpdatePriority: () => priority,
-  resolveUpdatePriority: () => priority || DefaultEventPriority,
+  // Every update is as urgent as a press, so `settled` has them all done, an effect's own included.
+  resolveUpdatePriority: () => DiscreteEventPriority,
   shouldAttemptEagerTransition: () => false,
   trackSchedulerEvent: () => {},
   resolveEventType: () => null,
@@ -199,6 +223,8 @@ export function live(element: ReactNode) {
     const form = node.closest("form");
     if (form) fire(form, "onSubmit", { timeStamp: at });
   };
+  const host = new EventTarget();
+  pressEnterOnce(host);
   show(element);
   return {
     page,
@@ -207,8 +233,12 @@ export function live(element: ReactNode) {
     fire,
     /** A tap or a click, which focuses the control first as a mouse does. */
     click,
-    /** One key going down on `node`, `repeat` for one held, with what the browser does for it unless a handler prevented it. */
+    /** One key going down on `node`, `repeat` for one held, with what the browser does for it unless the page's guard on a held Enter (lib/heldKey.ts) or a handler prevented it. */
     key(node: LiveNode, key: string, at: number, repeat = false) {
+      const heard = new Event("keydown", { cancelable: true });
+      Object.defineProperty(heard, "target", { value: node });
+      host.dispatchEvent(Object.assign(heard, { key, code: key, repeat }));
+      if (heard.defaultPrevented) return;
       if (!fire(node, "onKeyDown", { key, repeat, timeStamp: at })) return;
       // Space presses a button as it comes up, so a held one presses once.
       if (key !== "Enter" && !(key === " " && node.type === "button" && !repeat)) return;

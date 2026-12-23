@@ -5,7 +5,7 @@ import type { RoomState, Token } from "#shared/model.ts";
 import { projectState } from "#shared/project.ts";
 import { actor, room, token } from "#shared/testutil.ts";
 import { createStore } from "zustand/vanilla";
-import { keepOrder, keptChips, NOTHING_YET, PRESS_AGAIN_MS, recordApplied, rollApplied, turnChips, type Applies } from "./apply.ts";
+import { keepOrder, keptChips, NOTHING_YET, PRESS_AGAIN_MS, rollApplied, turnChips, type Applies } from "./apply.ts";
 import { applyTargets, MAX_APPLY_CHIPS, onView, stableTargets, type ApplyInput, type ApplyYou } from "./targets.ts";
 
 /*
@@ -31,7 +31,7 @@ const stepArb: fc.Arbitrary<Step> = fc.record({ do: fc.constantFrom("press", "pr
 
 test("random orders of everything that changes a roll's chips keep their places, their four at a time and the player's privacy", () => {
   fc.assert(
-    fc.property(fc.integer({ min: 0, max: 9 }), fc.boolean(), fc.boolean(), fc.array(stepArb, { minLength: 1, maxLength: 40 }), (count, asPlayer, bySelection, steps) => {
+    fc.property(fc.integer({ min: 0, max: 9 }), fc.boolean(), fc.boolean(), fc.array(stepArb, { minLength: 1, maxLength: 40, size: "max" }), (count, asPlayer, bySelection, steps) => {
       let state = table(count);
       let selected: string[] = bySelection ? IDS.slice(0, count) : [];
       let at = 0;
@@ -86,9 +86,8 @@ test("random orders of everything that changes a roll's chips keep their places,
         } else if ((step.do === "taken" || step.do === "refused") && roll.busy !== null) {
           const to = roll.busy;
           // One write, as an answer makes, so no draw falls between the wait and the check.
-          const answered = createStore<Applies>(() => ({ rolls: { [KEY]: { ...roll, busy: null } } }));
-          if (step.do === "taken") recordApplied(answered, KEY, [{ holder: to, name: to, tokenId: to.slice("token:".length) }]);
-          applies.setState(answered.getState());
+          const applied = step.do === "taken" ? [...roll.applied, { holder: to, name: to, tokenId: to.slice("token:".length) }] : roll.applied;
+          applies.setState({ rolls: { [KEY]: { ...roll, busy: null, applied } } });
         } else if (step.do === "kill" && id) state = { ...state, tokens: { ...state.tokens, [id]: { ...state.tokens[id]!, actor: { inline: actor({ life: "dead", hp: { cur: 0, max: 7, temp: 0 } }) } } } };
         else if (step.do === "move" && id) state = { ...state, tokens: { ...state.tokens, [id]: { ...state.tokens[id]!, x: step.pick % 20, y: step.pick % 7 } } };
         else if (step.do === "hide" && id) state = { ...state, tokens: { ...state.tokens, [id]: { ...state.tokens[id]!, visibility: state.tokens[id]!.visibility === "dm" ? "all" : "dm" } } };

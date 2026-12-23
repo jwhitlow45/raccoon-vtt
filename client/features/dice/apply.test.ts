@@ -19,9 +19,10 @@ const { renderToStaticMarkup } = await import("react-dom/server");
 const { RoomProvider } = await import("../../state/view.ts");
 const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
 const { ApplyTo } = await import("./ApplyTo.tsx");
-const { applyNow, applySlot, APPLY_BUSY, APPLY_GONE, APPLY_UNKNOWN, recordApplied, sendFilledEntry, toastChips } = await import("./apply.ts");
+const { applyNow, applySlot, APPLY_BUSY, APPLY_GONE, APPLY_UNKNOWN, claim, keptChips, offeredChips, pressChip, rollApplied, rowLine, sendFilledEntry, toastChips } = await import("./apply.ts");
 const { createRoomStore } = await import("../../state/store.ts");
 const { rollChip } = await import("./targets.ts");
+const { applyEntry, fillByUse, hpDraftKey, startEntry } = await import("../tokens/hpDraft.ts");
 
 function table(playersApplyDamage = false): RoomState {
   const base = room({
@@ -53,14 +54,10 @@ function harness(view: RoomState, you = { memberId: "dm1", role: "dm" as const }
 
 const thorn = { tokenId: "thorn", holder: "character:c-thorn", name: "Thorn" };
 
-describe("recordApplied, a filled entry's apply (LP32-POLISH g)", () => {
-  test("the creatures it went to join the roll's applied ones once, so a player's chip gets its check", () => {
-    const applies = applySlot.create();
-    recordApplied(applies, "9:0", [{ holder: "character:c-thorn", name: "Thorn" }]);
-    recordApplied(applies, "9:0", [{ holder: "character:c-thorn", name: "Thorn" }, { holder: "token:g1", name: "Goblin Warrior 1" }]);
-    assert.deepEqual(applies.getState().rolls["9:0"], { busy: null, said: null, applied: [{ holder: "character:c-thorn", name: "Thorn" }, { holder: "token:g1", name: "Goblin Warrior 1" }] });
-  });
+/** One roll's record where nothing landed and nothing waits. */
+const CLEAR = { busy: null, said: null, applied: [] };
 
+describe("sendFilledEntry, a filled entry's apply (LP32-POLISH g)", () => {
   test("a filled entry marks its chip and records its creatures only once the server takes it, so a refused one leaves the chip in its row", async () => {
     const { hpTargets } = await import("../tokens/groupHp.ts");
     const { parseHpInput } = await import("../tokens/hpInput.ts");
@@ -73,9 +70,10 @@ describe("recordApplied, a filled entry's apply (LP32-POLISH g)", () => {
     sendFilledEntry(env, targets, parsed.change, false, chip);
     assert.equal(sent.length, 1);
     assert.equal(sent[0]!.quiet, undefined, "a refusal still says why in its toast");
+    assert.deepEqual(env.applies.getState().rolls["9:0"]?.waits, ["token:g1"], "busy on every surface until the answer");
     sent[0]!.onAnswer!("refused");
     assert.deepEqual(marked, []);
-    assert.equal(env.applies.getState().rolls["9:0"], undefined);
+    assert.deepEqual(env.applies.getState().rolls["9:0"], CLEAR, "a refused creature is free again");
     sendFilledEntry(env, targets, parsed.change, false, chip);
     sent[1]!.onAnswer!("taken");
     assert.deepEqual(marked, [chip.lineIds]);
@@ -196,13 +194,206 @@ describe("sendFilledEntry, one op per holder", () => {
     const targets = hpTargets([view.tokens.g1!], { role: "dm", memberId: "dm1", characters: view.characters, playersApplyDamage: false, labels: new Map() });
     sendFilledEntry(env, targets, parsed.change, false, chip);
     assert.deepEqual(marked, []);
-    assert.equal(env.applies.getState().rolls["9:0"], undefined);
+    assert.deepEqual(env.applies.getState().rolls["9:0"], CLEAR);
+  });
+});
+
+/*
+ * One roll lands on a creature once, whichever control sends it
+ * (docs/design/design-v1-roll-clarity.md C8), step by step through the
+ * functions the row, the toast and the entry run.
+ */
+describe("once per creature", () => {
+  const G1 = { tokenId: "g1", holder: "token:g1", name: "Goblin Warrior 1" };
+  const G2 = { tokenId: "g2", holder: "token:g2", name: "Goblin Warrior 2" };
+  const pat = { memberId: "p1", role: "player" as const };
+  type You = { memberId: string; role: "dm" | "player" };
+  /** The room with a player's roll, its chip, and entries on any of its creatures. */
+  function play(you: You = { memberId: "dm1", role: "dm" }, line = slash("p1", { tokenId: "thorn" })) {
+    const base = table(true);
+    const view: RoomState = { ...base, tokens: { ...base.tokens, g3: token("g3", { name: "Bree", x: 8, y: 5 }), g4: token("g4", { name: "Wren", x: 9, y: 5 }) } };
+    const h = harness(view, you as never);
+    const chip = { ...rollChip([line])! };
+    const fills: string[] = [];
+    const press = (to: typeof G1, at: number) => pressChip(h.env, chip, to, () => fills.push(to.holder), at);
+    const holders = (ids: string[]) => ids.map((id) => ({ holder: `token:${id}`, target: { tokenId: id }, name: view.tokens[id]!.name + (view.tokens[id]!.number ? ` ${view.tokens[id]!.number}` : ""), access: "all" as const, atZero: false, dead: false, max: 7 }));
+    const entry = (...ids: string[]) => {
+      let state = fillByUse(startEntry(), chip, holders(ids));
+      return {
+        state: () => state,
+        words: () => state.told?.words ?? null,
+        apply(at: number) {
+          const next = applyEntry(state, { env: h.env, targets: holders(ids), access: "all", key: hpDraftKey("bar", holders(ids)), at });
+          state = next.state;
+          return next.applied;
+        },
+      };
+    };
+    const roll = () => rollApplied(h.env.applies, "9:0");
+    const line_ = () => rowLine(roll(), view, new Map([["g1", 1], ["g2", 2]]) as never).text;
+    return { ...h, chip, fills, press, entry, roll, line: line_, landed: () => roll().applied.map((a) => a.holder), view };
+  }
+
+  test("a player's press while their entry waits fills nothing. A refusal frees the chip, and a taken one is checked", () => {
+    const t = play(pat);
+    const e = t.entry("g1");
+    e.apply(1_000);
+    t.press(G1, 2_000);
+    assert.deepEqual([t.fills, t.sent.length], [[], 1]);
+    assert.ok(keptChips(t.roll()).has("token:g1"), "the waiting creature keeps its chip");
+    t.sent[0]!.onAnswer!("refused");
+    t.press(G1, 3_000);
+    assert.deepEqual(t.fills, ["token:g1"], "free again");
+    const again = t.entry("g1");
+    again.apply(4_000);
+    t.sent[1]!.onAnswer!("taken");
+    t.press(G1, 5_000);
+    assert.deepEqual([t.landed(), t.fills.length], [["token:g1"], 1]);
+    assert.match(t.line(), /^Already applied to /);
   });
 
-  test("recordApplied dedupes by holder within one call", () => {
+  test("a lost answer: the row says it may have happened, the next press says it of the creature, and the one after that sends or fills", async () => {
+    for (const you of [pat, { memberId: "dm1", role: "dm" as const }]) {
+      const t = play(you);
+      t.entry("g1").apply(1_000);
+      t.sent[0]!.onAnswer!("unknown");
+      assert.deepEqual([t.line(), t.roll().waits], [APPLY_UNKNOWN, undefined]);
+      t.press(G1, 2_000);
+      assert.equal(t.line(), "This may have happened to Goblin Warrior 1. Check the log, then press again.");
+      t.press(G1, 2_399);
+      assert.deepEqual([t.fills.length, t.sent.length], [0, 1], "a double tap is one press");
+      if (you.role === "dm") assert.equal(await applyNow(t.env, t.chip, G1, 2_399), t.line(), "a toast's button just after the chip keeps the toast, saying the same");
+      t.press(G1, 2_400);
+      assert.deepEqual([t.fills.length, t.sent.length], you.role === "dm" ? [0, 2] : [1, 1]);
+      assert.equal(t.line(), "", "the words go as it goes on");
+    }
+  });
+
+  test("a toast's button on a creature whose answer was lost says so and stays, and its next press sends", async () => {
+    const t = play();
+    const first = applyNow(t.env, t.chip, G1, 1_000);
+    t.sent[0]!.onAnswer!("unknown");
+    assert.equal(await first, APPLY_UNKNOWN);
+    assert.equal(await applyNow(t.env, t.chip, G1, 2_000), "This may have happened to Goblin Warrior 1. Check the log, then press again.");
+    const second = applyNow(t.env, t.chip, G1, 3_000);
+    assert.equal(t.sent.length, 2);
+    t.sent[1]!.onAnswer!("taken");
+    assert.equal(await second, null);
+    assert.deepEqual([t.landed(), t.roll().lost], [["token:g1"], undefined]);
+  });
+
+  test("the first answer refused before the second entry is pressed: it sends, and the chip is then checked", () => {
+    const t = play();
+    const [a, b] = [t.entry("g1"), t.entry("g1")];
+    a.apply(1_000);
+    t.sent[0]!.onAnswer!("refused");
+    assert.equal(b.apply(2_000), true);
+    t.sent[1]!.onAnswer!("taken");
+    assert.deepEqual([t.landed(), b.words()], [["token:g1"], null]);
+  });
+
+  test("three creatures, one landed, one on its way and one lost: nothing goes, and the words say each in that order", () => {
+    const t = play();
+    t.entry("g1").apply(1_000);
+    t.sent[0]!.onAnswer!("taken");
+    t.entry("g3").apply(1_000);
+    t.sent[1]!.onAnswer!("unknown");
+    t.entry("g2").apply(1_000);
+    const all = t.entry("g3", "g2", "g1");
+    assert.equal(all.apply(2_000), false);
+    assert.equal(t.sent.length, 3);
+    assert.equal(all.words(), "Already applied to Goblin Warrior 1. Already applying to Goblin Warrior 2. This may have happened to Bree. Check the log. Press Apply again to send it anyway.");
+    assert.equal(all.apply(2_399), false, "a double tap is one press");
+    assert.equal(all.apply(2_400), true);
+    assert.deepEqual(t.sent.slice(3).map((s) => (s.op as { target: { tokenId: string } }).target.tokenId), ["g3", "g2", "g1"]);
+  });
+
+  test("four creatures, three landed: the last one alone is sent to, and the words count the others", () => {
+    const t = play();
+    t.entry("g1", "g2", "g3").apply(1_000);
+    t.sent.forEach((s) => s.onAnswer!("taken"));
+    const all = t.entry("g1", "g2", "g3", "g4");
+    assert.equal(all.apply(2_000), true);
+    assert.deepEqual([t.sent.length, all.state().text, all.words()], [4, "", "Already applied to 3 of these creatures. Sent to the others only."]);
+  });
+
+  test("a group's creatures all wait until the last answer, and then two are checked and the refused one is free", () => {
+    const t = play();
+    t.entry("g1", "g2", "g3").apply(1_000);
+    t.sent[0]!.onAnswer!("taken");
+    t.sent[1]!.onAnswer!("refused");
+    assert.deepEqual([t.roll().waits, t.landed()], [["token:g1", "token:g2", "token:g3"], []]);
+    t.press(G2, 2_000);
+    assert.equal(t.sent.length, 3, "still busy, though its own answer is in");
+    t.sent[2]!.onAnswer!("taken");
+    assert.deepEqual([t.roll().waits, t.landed()], [undefined, ["token:g1", "token:g3"]]);
+    t.press(G2, 3_000);
+    assert.equal(t.sent.length, 4);
+  });
+
+  test("a go-ahead while the first is still on its way: one wait ends with each answer", () => {
+    const t = play();
+    t.entry("g1").apply(1_000);
+    const b = t.entry("g1");
+    b.apply(2_000);
+    b.apply(3_000);
+    assert.deepEqual([t.sent.length, t.roll().waits], [2, ["token:g1", "token:g1"]]);
+    t.sent[0]!.onAnswer!("refused");
+    assert.deepEqual(t.roll().waits, ["token:g1"], "the second still waits");
+    t.sent[1]!.onAnswer!("taken");
+    assert.deepEqual([t.roll().waits, t.landed()], [undefined, ["token:g1"]]);
+  });
+
+  test("an entry that lands takes the row's last words with it: a refusal, and what a checked chip said", () => {
+    const t = play();
+    void applyNow(t.env, t.chip, G1, 1_000);
+    t.sent[0]!.onAnswer!("refused", { code: "invalid", message: "that creature is gone", text: "" });
+    assert.equal(t.line(), "That creature is gone.");
+    t.entry("g3").apply(2_000);
+    t.sent[1]!.onAnswer!("taken");
+    assert.equal(t.line(), "Applied to Bree.");
+    t.press({ tokenId: "g3", holder: "token:g3", name: "Bree" }, 3_000);
+    assert.match(t.line(), /^Already applied to Bree\./);
+    t.entry("g4").apply(4_000);
+    t.sent[2]!.onAnswer!("taken");
+    assert.equal(t.line(), "Applied to Bree and Wren.");
+  });
+
+  test("a second line of the roll: an entry filled before it, and the chip applied with it, are one roll", () => {
+    const line = (id: string, n: number) => diceLine(id, "tag", [{ formula: "1d6", faces: [n], total: n, label: "Scimitar damage, Slashing", type: "slashing" }], { by: "p1", batch: "b1" });
+    const t = play();
+    const first = rollChip([line("9:0", 4)])!;
+    const both = rollChip([line("9:0", 4), line("9:1", 3)])!;
+    assert.deepEqual([first.amount, both.amount], [4, 7]);
+    void applyNow(t.env, both, G1, 1_000);
+    t.sent[0]!.onAnswer!("taken");
+    const target = [{ holder: "token:g1", target: { tokenId: "g1" }, name: "Goblin Warrior 1", access: "all" as const, atZero: false, dead: false, max: 7 }];
+    const next = applyEntry(fillByUse(startEntry(), first, target), { env: t.env, targets: target, access: "all", key: "bar:token:g1", at: 2_000 });
+    assert.equal(t.sent.length, 1);
+    assert.match(next.state.told!.words, /^Already applied to Goblin Warrior 1\./);
+  });
+
+  test("an entry offers no rolled amount while its roll waits on anyone, nor once it landed on every creature the entry holds", () => {
+    const t = play();
+    const offered = (...ids: string[]) => offeredChips([t.chip], t.env.applies.getState().rolls, ids.map((id) => ({ holder: `token:${id}`, target: { tokenId: id }, name: id, access: "all" as const, atZero: false, dead: false, max: 7 }))).length;
+    assert.equal(offered("g2"), 1);
+    void applyNow(t.env, t.chip, G1, 1_000);
+    assert.equal(offered("g2"), 0, "a chip waits");
+    t.sent[0]!.onAnswer!("refused");
+    assert.equal(offered("g2"), 1);
+    t.entry("g1").apply(2_000);
+    assert.equal(offered("g2"), 0, "an entry waits");
+    t.sent[1]!.onAnswer!("taken");
+    assert.deepEqual([offered("g1"), offered("g1", "g2"), offered("g2")], [0, 1, 1]);
+  });
+
+  test("claim takes the free in the step that says who they are, and a go-ahead frees only the creatures it covers", () => {
     const applies = applySlot.create();
-    recordApplied(applies, "9:0", [{ holder: "character:c-thorn", name: "Thorn" }, { holder: "character:c-thorn", name: "Thorn" }]);
-    assert.deepEqual(applies.getState().rolls["9:0"]?.applied, [{ holder: "character:c-thorn", name: "Thorn" }]);
+    assert.deepEqual(claim(applies, "r", ["a", "b", "a"], "entry"), { free: ["a", "b"], landed: [], going: [], lost: [] });
+    assert.deepEqual(claim(applies, "r", ["a", "b", "c"], "entry", new Set(["a"])), { free: ["a", "c"], landed: [], going: ["b"], lost: [] });
+    assert.deepEqual(applies.getState().rolls.r?.waits, ["a", "b", "a", "c"]);
+    assert.deepEqual(claim(applies, "other", ["a"], "chip").free, ["a"], "another roll knows nothing of it");
+    assert.equal(applies.getState().rolls.other?.busy, "a");
   });
 });
 
@@ -241,7 +432,8 @@ describe("applyNow, the DM's chip", () => {
     const lost = applyNow(env, chip, thorn);
     sent[1]!.onAnswer!("unknown");
     assert.equal(await lost, APPLY_UNKNOWN);
-    assert.equal(await applyNow(env, chip, { ...thorn, tokenId: "nobody" }), APPLY_GONE);
+    assert.equal(await applyNow(env, chip, { holder: "token:nobody", name: "Nobody", tokenId: "nobody" }), APPLY_GONE);
+    assert.equal(rollApplied(env.applies, "9:0").busy, null, "and leaves nothing busy");
     assert.equal(sent.length, 2);
     assert.deepEqual(marked, []);
   });
@@ -338,6 +530,43 @@ describe("toastChips, a toast's chips on the DM's device", () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
       assert.equal(sent.length, 1, "only the panel's apply went");
       assert.deepEqual([toast()?.said, toast()?.busy], [APPLY_BUSY, undefined], "the toast stays, saying why, its chips live again");
+    } finally {
+      room.dispose();
+    }
+  });
+});
+
+describe("a toast's chip whose answer was lost", () => {
+  test("the toast stays and says so, its next press says it of the creature, a double tap is one press, and the press after sends and closes it", async (t) => {
+    let now = 1_000;
+    t.mock.method(performance, "now", () => now);
+    const { env, sent } = harness(table());
+    const room = createRoomStore({ roomId: "room", you: { memberId: "dm1", role: "dm" }, clientId: "device" });
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+    try {
+      room.ui.notify("Bree rolled 6 for Scimitar damage.", "info", undefined, { label: "Apply to", buttons: toastChips(env, [slash("p1", { tokenId: "thorn" })], { sceneId: "s1", selected: [] }) }, true);
+      const toast = () => room.store.getState().toasts[0];
+      const id = toast()!.id;
+      const press = async (at: number) => {
+        now = at;
+        room.ui.pressToast!(id, 0);
+        await settle();
+      };
+      room.ui.toastsDrawn([id]);
+      await press(1_000);
+      sent[0]!.onAnswer!("unknown");
+      await settle();
+      assert.equal(toast()!.said, APPLY_UNKNOWN);
+      const words = "This may have happened to Goblin Warrior 1. Check the log, then press again.";
+      await press(5_000);
+      assert.equal(toast()!.said, words);
+      await press(5_200);
+      assert.deepEqual([toast()!.said, sent.length], [words, 1]);
+      await press(6_000);
+      assert.equal(sent.length, 2);
+      sent[1]!.onAnswer!("taken");
+      await settle();
+      assert.equal(toast(), undefined);
     } finally {
       room.dispose();
     }

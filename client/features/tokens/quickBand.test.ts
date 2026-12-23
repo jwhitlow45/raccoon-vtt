@@ -623,16 +623,17 @@ describe("what shows below the band stays where it is as the band's height chang
     t.mock.timers.tick(5000);
     await p.draws(AMOUNTS + 48 + 90);
     assert.equal(bandTop(), stood, "an amount rolled while this one waits for Apply");
-    await p.frame(AMOUNTS + 48, async () => {
+    assert.ok(p.button(/^Use 42/, p.band()), "it stands while it is in the field");
+    await p.frame(AMOUNTS, async () => {
       p.button("Apply", p.band())!.dispatchEvent(new PageEvent("pointerdown"));
       await p.apply();
     });
-    assert.equal(bandTop(), stood, "Apply");
+    assert.equal(p.button(/^Use 42/, p.band()), null, "its roll is on its way, so it is offered no more");
+    assert.equal(bandTop(), stood, "Apply, with the used amount going");
     t.mock.timers.tick(1500);
-    assert.ok(p.button(/^Use 42/, p.band()), "it waits for the answer");
     await p.frame(AMOUNTS, () => p.deliver());
     assert.equal(p.button(/^Use 42/, p.band()), null);
-    assert.equal(bandTop(), stood, "the used amount going");
+    assert.equal(bandTop(), stood, "the answer");
     t.mock.timers.tick(1000);
     const content = below();
     await p.draws(0);

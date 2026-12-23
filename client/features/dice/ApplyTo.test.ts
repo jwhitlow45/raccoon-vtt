@@ -4,7 +4,7 @@ import { afterEach, describe, test } from "node:test";
 import { createStore } from "zustand/vanilla";
 import type { LogEntry, RoomState, Token } from "#shared/model.ts";
 import type { ClientOp } from "#shared/protocol.ts";
-import { diceLine, room, token } from "#shared/testutil.ts";
+import { actor, diceLine, room, token } from "#shared/testutil.ts";
 import type { Live, LiveNode } from "../../components/testing/live.ts";
 import type { OnAnswer } from "../../state/types.ts";
 
@@ -110,6 +110,17 @@ describe("the chips keep their places (C1 to C4)", () => {
     assert.equal(t.row().line, "Applied to Thistle and Morgan.");
   });
 
+  test("a creature the hit killed keeps its checked chip, and one that died of something else gives its place up", () => {
+    const t = mount(table(CREW.slice(0, 3)));
+    t.press(t.row().chip("Thistle"));
+    t.answer(0, "taken");
+    const view = t.store.getState().view;
+    const dead = (name: string) => ({ ...view.tokens[name]!, actor: { inline: actor({ life: "dead", hp: { cur: 0, max: 7, temp: 0 } }) } }) as Token;
+    t.set({ ...view, tokens: { ...view.tokens, Thistle: dead("Thistle"), Bree: dead("Bree") } });
+    assert.deepEqual(t.row().names, ["Morgan", "Thistle"]);
+    assert.ok(applied(t.row().chip("Thistle")));
+  });
+
   test("a refusal's words go at the press of a checked chip, which says its own", () => {
     const t = mount(table(CREW.slice(0, 3)));
     t.press(t.row().chip("Thistle"));
@@ -142,6 +153,31 @@ describe("the chips keep their places (C1 to C4)", () => {
       assert.deepEqual([room.props["aria-hidden"], room.words], [true, chip.words]);
       assert.ok(room.all().some((n) => n.type === "svg"), "with the check's icon");
     }
+  });
+});
+
+describe("one press is one press", () => {
+  test("a held Enter or Space on a creature whose answer was lost says so once and sends nothing, and a new press sends", () => {
+    for (const key of ["Enter", " "]) {
+      const t = mount(table(CREW.slice(0, 2)));
+      t.press(t.row().chip("Thistle"));
+      t.answer(0, "unknown");
+      assert.equal(t.row().line, "This may have happened. Check the log.");
+      t.page.key(t.row().chip("Thistle"), key, 5_000);
+      for (let at = 5_030; at < 6_500; at += 30) t.page.key(t.row().chip("Thistle"), key, at, true);
+      assert.deepEqual([t.row().line, t.sent.length], ["This may have happened to Thistle. Check the log, then press again.", 1]);
+      t.page.key(t.row().chip("Thistle"), key, 7_000);
+      assert.equal(t.sent.length, 2);
+    }
+  });
+
+  test("a chip an entry sends to is busy on every surface, and More creatures waits for it", () => {
+    const t = mount(table(), DM, { surfaces: 2 });
+    t.page.settled(() => t.scope.get(applySlot).setState((s) => ({ rolls: { "dm1|b1": { ...s.rolls["dm1|b1"]!, waits: ["token:Thistle"] } } })));
+    for (const i of [0, 1]) assert.equal(t.row(i).chip("Thistle").props["aria-busy"], true);
+    t.press(t.row().more);
+    t.press(t.row().chip("Thistle"));
+    assert.deepEqual([t.row().names, t.sent.length], [CREW.slice(0, 4), 0]);
   });
 });
 
