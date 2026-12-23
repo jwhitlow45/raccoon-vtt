@@ -67,7 +67,7 @@ test("the announcer's invariants hold over random play", () => {
     }
     dev.moment();
     written += owed.length;
-    const heals = dev.room.join(" ").split(" regains 1 HP").length - 1;
+    const heals = dev.room.join(" ").split(" healed ").length - 1;
     const counted = [...dev.room.join(" ").matchAll(/And (\d+) more in the Log\./g)].reduce((n, m) => n + Number(m[1]), 0);
     assert.ok(heals <= written, `seed ${seed}: ONCE broke, ${heals} said of ${written}`);
     assert.equal(heals + counted, written, `seed ${seed}: ONCE broke, a line was lost`);
@@ -111,11 +111,11 @@ test("the wait before news is said names nothing the player's page no longer hol
       for (const [id, name] of [["a", "Goblin"], ["b", "Elk"]] as const) {
         if (!text.includes(name)) continue;
         assert.ok(held.tokens[id], `${at}: HELD broke: ${text}`);
-        if (s.tokens[id]!.hpVisibility !== "exact") assert.doesNotMatch(text, new RegExp(`${name} takes \\d`), `${at}: NUMBERS broke: ${text}`);
+        if (s.tokens[id]!.hpVisibility !== "exact") assert.doesNotMatch(text, new RegExp(`\\d+ damage to ${name}`), `${at}: NUMBERS broke: ${text}`);
       }
       assert.ok(!s.meta.view.blackout && !dev.ended, `${at}: OPEN broke: ${text}`);
       if (!dev.sayMoves) assert.doesNotMatch(text, /moved/, `${at}: OPEN broke: ${text}`);
-      for (const [, n] of text.matchAll(/takes (\d+) damage/g)) {
+      for (const [, n] of text.matchAll(/applied (\d+) damage/g)) {
         assert.ok(Number(n) > settled, `${at}: AFTER broke: ${text}`);
         assert.ok(!gone.has(Number(n)), `${at}: GONE broke: ${text}`);
         fresh.delete(Number(n));

@@ -79,7 +79,7 @@ describe("moves", () => {
     dm.ev(s);
     dm.settle();
     assert.equal(dm.room.length, 2);
-    assert.match(dm.room[1]!, /^Goblin takes 2 damage/);
+    assert.match(dm.room[1]!, /^The DM applied 2 damage to Goblin/);
   });
 
   test("a climb or a landing within half a second of a move says where the move ended, once, with the height", () => {
@@ -192,8 +192,24 @@ describe("HP and life lines", () => {
     assert.deepEqual(dm.room, [], "the line was said before its moment was over");
     dm.moment();
     p.moment();
-    assert.deepEqual(dm.room, ["Goblin takes 7 damage, 3/10 left."]);
-    assert.deepEqual(p.room, ["Goblin takes 7 damage, 3/10 left."]);
+    assert.deepEqual(dm.room, ["The DM applied 7 damage to Goblin, 3/10 left."]);
+    assert.deepEqual(p.room, ["The DM applied 7 damage to Goblin, 3/10 left."]);
+  });
+
+  test("a hit from a hidden creature names it on the DM's device, and who applied it on a player's", () => {
+    const dm = new Device(DM);
+    const p = new Device(P1);
+    let s = thistle();
+    s = { ...s, tokens: { ...s.tokens, g1: goblin({ visibility: "dm" }) } };
+    dm.snapshot(s);
+    p.snapshot(s);
+    s = apply(s, { t: "actor.outcome", plan: "plan-1", targets: [{ target: { characterId: "c1" }, amount: 2 }], origin: { tokenId: "g1" } }, DM, 2);
+    dm.ev(s);
+    p.ev(s);
+    dm.moment();
+    p.moment();
+    assert.deepEqual(dm.room, ["Thistle takes 2 damage from Goblin, 3/20 left."]);
+    assert.deepEqual(p.room, ["The DM applied 2 damage to Thistle, 3/20 left."]);
   });
 
   test("a goblin that dies is one line ending (Dead)", () => {
@@ -204,7 +220,7 @@ describe("HP and life lines", () => {
     assert.ok(s.log.some((l) => l.data?.type === "life"), "the op wrote no life line, so this case shows nothing");
     dm.ev(s);
     dm.moment();
-    assert.deepEqual(dm.room, ["Goblin takes 3 damage, 0/10 left (Dead)."]);
+    assert.deepEqual(dm.room, ["The DM applied 3 damage to Goblin, 0/10 left (Dead)."]);
   });
 
   test("a reconnect after hits and moves says nothing", () => {
@@ -256,7 +272,7 @@ describe("news that waits for its moment", () => {
       p.clock.advance(20);
       then(s, p);
       p.settle();
-      assert.deepEqual(p.room.filter((t) => t !== ""), what === "nothing" ? ["Goblin takes 7 damage, 3/10 left."] : [], what);
+      assert.deepEqual(p.room.filter((t) => t !== ""), what === "nothing" ? ["The DM applied 7 damage to Goblin, 3/10 left."] : [], what);
     }
   });
 
@@ -270,7 +286,7 @@ describe("news that waits for its moment", () => {
         p.ev(s);
         if (said) p.moment();
         else p.clock.advance(10);
-        assert.equal(p.announcer.again(), said ? "Goblin takes 7 damage, 3/10 left." : "");
+        assert.equal(p.announcer.again(), said ? "The DM applied 7 damage to Goblin, 3/10 left." : "");
         for (const [gone, seq] of [[true, 3], [false, 4]] as const) {
           s = how === "fog" ? apply(s, { t: "token.move", tokenId: "g1", x: gone ? 15 : 3, y: 4 }, DM, seq) : apply(s, { t: "token.update", tokenId: "g1", patch: { visibility: gone ? "dm" : "all" } }, DM, seq);
           p.ev(s);
@@ -349,7 +365,7 @@ describe("hits a player's page never showed", () => {
         p.ev(s);
         p.settle();
         assert.equal(p.room.length, 1);
-        assert.match(p.room[0]!, /^Goblin takes 2 damage/);
+        assert.match(p.room[0]!, /^The DM applied 2 damage to Goblin/);
       });
     }
   }
@@ -404,7 +420,7 @@ describe("the life notice", () => {
       owner.moment();
       assert.equal(owner.alert.length, 2, "the new fall was silent");
       assert.deepEqual(owner.toasts, []);
-      assert.match(owner.room.join(" "), /regains 5 HP.*takes 5 damage/);
+      assert.match(owner.room.join(" "), /healed Thistle for 5 HP.*applied 5 damage to Thistle/);
       owner.ev(s);
       owner.snapshot(s);
       owner.snapshot({ ...s, log: [] });

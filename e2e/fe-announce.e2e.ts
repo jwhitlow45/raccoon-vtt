@@ -278,7 +278,7 @@ describe("fe-announce: the room's spoken updates", { concurrency: false }, () =>
     await ops.send({ t: "token.move", tokenId: run.hidden, x: 16, y: 10 } as never);
     await ops.send({ t: "actor.hp", target: { tokenId: run.hidden }, change: { kind: "damage", amount: 4 } } as never);
     await waitFor("Dana hears Zorvath", async () => (spoken(await heard(dm)).join(" ").includes("Zorvath moved to Q11.") ? true : null));
-    assert.ok(spoken(await heard(dm)).some((t) => t.startsWith("Zorvath takes 4 damage")));
+    assert.ok(spoken(await heard(dm)).some((t) => t.startsWith("The DM applied 4 damage to Zorvath")));
     await sleep(900);
     const pats = (await heard(pat)).map((h) => h.text).join(" | ");
     assert.ok(!pats.includes("Zorvath") && !/Q11/.test(pats), `Pat heard the hidden creature: ${pats}`);
@@ -288,8 +288,8 @@ describe("fe-announce: the room's spoken updates", { concurrency: false }, () =>
     await listen(dm);
     await listen(pat);
     await ops.send({ t: "actor.hp", target: { tokenId: run.goblin }, change: { kind: "damage", amount: 7 } } as never);
-    for (const page of [dm, pat]) await waitFor("the hit said", async () => (spoken(await heard(page)).some((t) => t.includes("Goblin takes 7 damage")) ? true : null));
-    assert.ok(spoken(await heard(dm)).includes("Goblin takes 7 damage, 3/10 left."));
+    for (const page of [dm, pat]) await waitFor("the hit said", async () => (spoken(await heard(page)).some((t) => t.includes("The DM applied 7 damage to Goblin")) ? true : null));
+    assert.ok(spoken(await heard(dm)).includes("The DM applied 7 damage to Goblin, 3/10 left."));
   });
 
   test("fa-3b. a toast raised in the handler that closes its dialog is said in the room, once", async () => {
@@ -493,8 +493,8 @@ describe("fe-announce: the room's spoken updates", { concurrency: false }, () =>
     await ops.send({ t: "actor.hp", target: { characterId: run.thistle }, change: { kind: "heal", amount: 5 } } as never);
     await waitFor("the toast said", async () => ((await stood(pat)).some((s) => s.text.includes("Thistle is back on their feet.")) ? true : null));
     const said = (await stood(pat)).map((s) => s.text).join(" ");
-    assert.match(said, /Thistle regains 5 HP, 5\/12 now\./);
-    assert.equal(said.split("Thistle regains").length, 2, `the HP line was said twice: ${said}`);
+    assert.match(said, /The DM healed Thistle for 5 HP, 5\/12 now\./);
+    assert.equal(said.split("healed Thistle").length, 2, `the HP line was said twice: ${said}`);
     await standUp();
   });
 
@@ -506,7 +506,7 @@ describe("fe-announce: the room's spoken updates", { concurrency: false }, () =>
     await listen(dm);
     await ops.send({ t: "token.move", tokenId: run.goblin, x: 8, y: 4 } as never);
     await ops.send({ t: "actor.hp", target: { tokenId: run.goblin }, change: { kind: "heal", amount: 1 } } as never);
-    await waitFor("the heal said", async () => (spoken(await heard(dm)).some((t) => t.startsWith("Goblin regains 1 HP")) ? true : null));
+    await waitFor("the heal said", async () => (spoken(await heard(dm)).some((t) => t.startsWith("The DM healed Goblin for 1 HP")) ? true : null));
     await sleep(900);
     assert.ok(!spoken(await heard(dm)).some((t) => t.includes("moved to")), "a move was said with the switch off");
     await dm.evaluate(() => localStorage.removeItem("rvtt.sayMoves"));
