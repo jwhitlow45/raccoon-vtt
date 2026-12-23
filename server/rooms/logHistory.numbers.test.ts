@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { creatureName } from "#shared/logText.ts";
-import { DM, P1, room, scene, token } from "#shared/testutil.ts";
+import { creatureName, describeEvent } from "#shared/logText.ts";
+import type { LogEvent, SourceRef } from "#shared/model.ts";
+import { character, DM, P1, P2, room, scene, token } from "#shared/testutil.ts";
 import { captureView, viewNames } from "./logHistory.ts";
 
 /*
@@ -31,5 +32,21 @@ describe("the names a session's file reads with", () => {
     const names = viewNames(captureView({ state: numberedRoom(), through: 1 }, "R", P1));
     assert.equal(creatureName(names, { tokenId: "orc" }), "Goblin 2");
     assert.equal(creatureName(names, { tokenId: "old" }), "Kobold");
+  });
+
+  test("an HP line's source reads by the name its token shows a player, and by the character's to its owner and the DM", () => {
+    const state = room({
+      characters: { strahd: character("strahd", { name: "Count Strahd", ownerIds: ["p2"] }) },
+      tokens: { npc: token("npc", { name: "Count Strahd", nameHidden: true, publicName: "Hooded Stranger", actor: { ref: "strahd" } }), orc: token("orc", { name: "Orc" }) },
+    });
+    const line = (viewer: typeof DM, ref: SourceRef, rolled: boolean) => {
+      const data: LogEvent = { type: "hp", change: "damage", tokenId: "orc", amount: 9, source: { by: "dm1", dm: true, ...(rolled ? { rolled: true } : {}), creatures: [ref] } };
+      return describeEvent(data, viewNames(captureView({ state, through: 1 }, "R", viewer)), viewer.role === "dm");
+    };
+    for (const ref of [{ tokenId: "npc" }, { characterId: "strahd" }]) {
+      assert.equal(line(P1, ref, true), "Orc takes 9 damage from a roll for Hooded Stranger.");
+      assert.equal(line(P1, ref, false), "Orc takes 9 damage from Hooded Stranger.");
+    }
+    for (const viewer of [DM, P2]) assert.equal(line(viewer, { characterId: "strahd" }, true), "Orc takes 9 damage from a roll for Count Strahd.");
   });
 });

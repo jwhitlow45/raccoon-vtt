@@ -34,12 +34,13 @@ import { labelText as tokenLabelText, ownLabel, type TokenLabel } from "./number
  * a creature as the board and the tracker do, a DM's bracketed preview
  * included. The server has none, since it never makes a preview.
  *
- * `viewer` is who reads, on a device (client/features/log/names.ts), the
- * previewed player in "view as a player". A player's device may hold a
- * page of lines loaded before a creature left their sight, which no one
- * re-sends, so an HP line names its source only while the view still holds
- * that creature (docs/design/design-v1-damage-source.md S3). The server's
- * export has none: it renders a projection made just then.
+ * `viewer` is who reads: on a device (client/features/log/names.ts), with
+ * the previewed player in "view as a player", and in the server's export
+ * (server/rooms/logHistory.ts). A player's device may hold a page of lines
+ * loaded before a creature left their sight, which no one re-sends, so an
+ * HP line names its source only while the view still holds that creature
+ * (docs/design/design-v1-damage-source.md S3), and by the name it shows
+ * them.
  */
 export type LogNames = Pick<RoomState, "members" | "tokens" | "characters" | "handouts" | "encounter"> &
   Partial<Pick<RoomState, "traps">> & {
@@ -447,10 +448,11 @@ type HpLine = Extract<LogEvent, { type: "hp" }>;
 /**
  * A source creature's name as this reader may say it, or null to drop it
  * (docs/design/design-v1-damage-source.md A3, S3). The DM reads every name
- * the view resolves. A player's device names a token only while its view
- * holds it, never through the names kept for their own creatures, and a
- * character only when they own it or the view holds one of its tokens, so
- * a page loaded before the creature left their sight never names it.
+ * the view resolves. A player reads a token only while their view holds it,
+ * never through the names kept for their own creatures, so a page loaded
+ * before the creature left their sight never names it. A character they own
+ * reads by its name, and any other by the name its token shows them, so a
+ * disguise holds (D-261222-751).
  */
 function sourceName(names: LogNames, ref: SourceRef, player: string | null): string | null {
   if (player === null) {
@@ -465,9 +467,12 @@ function sourceName(names: LogNames, ref: SourceRef, player: string | null): str
   if (!character) return null;
   // A player's copy of another player's character names no owners.
   const owners: readonly string[] | undefined = character.ownerIds;
-  const owned = owners?.includes(player) === true;
-  const inView = owned || Object.values(names.tokens).some((t) => t !== undefined && "ref" in t.actor && t.actor.ref === ref.characterId);
-  return inView ? character.name : null;
+  if (owners?.includes(player)) return character.name;
+  // By id, the order a snapshot sends, since a token that comes into view later stands last on a device until a reload.
+  const token = Object.values(names.tokens)
+    .filter((t) => "ref" in t.actor && t.actor.ref === ref.characterId)
+    .reduce<Token | undefined>((first, t) => (first === undefined || t.id < first.id ? t : first), undefined);
+  return token ? displayName(names, token) : null;
 }
 
 /** "Goblin 1", "Goblin 1 and Goblin 2", for the DM "Goblin 1, Goblin 2 and 3 more". */
@@ -490,7 +495,6 @@ function sourcedHpText(data: HpLine, source: HpSource, line: { who: string; numb
   const { who, numbers, label } = line;
   // The forms that open with who applied it name the creature inside the sentence.
   const whom = who === A_CREATURE ? "a creature" : who;
-  // Only a device checks sight again. The server's export renders a projection made just then.
   const player = names.viewer?.role === "player" ? names.viewer.memberId : null;
   const dmReads = names.viewer ? names.viewer.role === "dm" : dm;
   const applier = source.dm ? "The DM" : memberName(names, source.by);

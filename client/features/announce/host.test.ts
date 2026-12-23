@@ -212,6 +212,26 @@ describe("HP and life lines", () => {
     assert.deepEqual(p.room, ["The DM applied 2 damage to Thistle, 3/20 left."]);
   });
 
+  test("a hit from a disguised character is said by the name its token shows a player, and by its own to the DM", () => {
+    const dm = new Device(DM);
+    const p = new Device(P1);
+    let s = thistle();
+    s = {
+      ...s,
+      characters: { ...s.characters, strahd: character("strahd", { name: "Count Strahd", ownerIds: [] }) },
+      tokens: { ...s.tokens, npc: token("npc", { name: "Count Strahd", nameHidden: true, publicName: "Hooded Stranger", actor: { ref: "strahd" }, x: 3, y: 4 }) },
+    };
+    dm.snapshot(s);
+    p.snapshot(s);
+    s = apply(s, { t: "actor.outcome", plan: "plan-1", targets: [{ target: { characterId: "c1" }, amount: 2 }], origin: { characterId: "strahd" } }, DM, 2);
+    dm.ev(s);
+    p.ev(s);
+    dm.moment();
+    p.moment();
+    assert.deepEqual(dm.room, ["Thistle takes 2 damage from Count Strahd, 3/20 left."]);
+    assert.deepEqual(p.room, ["Thistle takes 2 damage from Hooded Stranger, 3/20 left."]);
+  });
+
   test("a goblin that dies is one line ending (Dead)", () => {
     const dm = new Device(DM);
     let s = room({ tokens: { g1: goblin({ actor: { inline: actor({ hp: { cur: 3, max: 10, temp: 0 } }) } }) } });

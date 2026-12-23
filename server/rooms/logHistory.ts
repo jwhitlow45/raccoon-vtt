@@ -144,12 +144,13 @@ export function captureView(committed: { state: RoomState; through: number }, ro
  * creature on another scene as "A creature", and a player's from their own
  * view, as their Log panel's are. A DM's creatures carry the table's
  * numbers, as every copy does (shared/numbering.ts tableNumber), so a
- * number the table does not give never reaches the file.
+ * number the table does not give never reaches the file. The viewer goes
+ * with them, so an HP line names its source as their Log panel does.
  */
 export function viewNames(view: HistoryView): LogNames {
   const { state, viewer } = view;
   const seen = viewer.role === "dm" ? { ...state, tokens: tableNumbered(state) } : projectState(state, viewer, { sceneId: null });
-  return { members: seen.members, tokens: seen.tokens, characters: seen.characters, handouts: seen.handouts, encounter: seen.encounter } as LogNames;
+  return { members: seen.members, tokens: seen.tokens, characters: seen.characters, handouts: seen.handouts, encounter: seen.encounter, viewer } as LogNames;
 }
 
 function tableNumbered(state: RoomState): RoomState["tokens"] {
