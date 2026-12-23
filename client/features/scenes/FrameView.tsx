@@ -33,7 +33,7 @@ export function FrameViewBar() {
   const scope = useRoomScope();
   const actions = useRoomActions();
   const ui = useRoomUi();
-  // Inside a very short sheet while one shows, where the modal leaves the map's notices out of reach (pages/modalSlot.tsx).
+  // Inside a phone's sheet while one shows: over an upright one it would cover the header, and a very short one's modal leaves the map's notices out of reach (pages/modalSlot.tsx).
   const slot = useModalSlot("frame");
   // One line on a short screen, its buttons in the same row, so it never stands over the tool's buttons or the toolbar (components/Notice.tsx).
   const compact = useLayoutSize().height < SHORT_LANDSCAPE_MAX;

@@ -12,10 +12,11 @@ export type PreviewNotice = {
   height: number;
   place(box: { left: number; width: number } | null): void;
   /**
-   * A place inside the previewed page's very short sheet while it shows,
-   * or null (docs/design/design-v1-layout-hierarchy.md 4.2). That sheet is modal
-   * over the preview, so the notice renders first in it, above the
-   * sheet's content, and its Exit stays one tap away.
+   * A place inside the previewed page's sheet, upright or very short, while
+   * it shows, or null (docs/design/design-v1-layout-hierarchy.md 4.2). A very
+   * short one is modal over the preview, and an upright one reaches up to
+   * the notice, so the notice renders first in it, above the sheet's
+   * content, and its Exit stays one tap away.
    */
   slot(el: HTMLElement | null): void;
 };

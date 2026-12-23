@@ -40,12 +40,12 @@ import { SheetHeader } from "../components/SheetHeader.tsx";
 import { addsWords, useTooltip } from "../components/Tooltip.tsx";
 import { QuietLoadNotice } from "./QuietLoadNotice.tsx";
 import { ToastNote, toastPortals, toastRow, toastStacks, useToastStack } from "./ToastParts.tsx";
-import { dockedBarEdge, measureMapToasts, noticesBesideBar, noticesDock, phoneToastRoom, placeRoomToasts, settleToastHosts, lowerFloor, sheetToastsToDismiss, toastHostOf, toastLists, toastStartTop } from "./toastPlacement.ts";
+import { dockedBarEdge, measureMapToasts, noticesBesideBar, noticesBesideSheet, noticesDock, phoneToastRoom, placeRoomToasts, settleToastHosts, lowerFloor, sheetToastsToDismiss, toastHostOf, toastLists, toastStartTop } from "./toastPlacement.ts";
 import { BlackoutChip, ChipDialogs, chipDialogSlot, DmChip, DmClockChip, useBlackoutShown, YouChip } from "./ChipMenus.tsx";
 import { Loading } from "../components/Loading.tsx";
 import { ScrollStrip } from "../components/ScrollStrip.tsx";
 import { Sheet, paneBodyPadding, type SheetMode } from "../components/Sheet.tsx";
-import { headerStacks, SHEET_HEADER, SHEET_HEADER_STACKED, pageHeightOf, sheetCap, sheetKeyboard, sheetMode, sheetWidth, sideSheetWidth } from "../components/sheetCap.ts";
+import { headerStacks, SHEET_HEADER, SHEET_HEADER_STACKED, pageHeightOf, sheetCap, sheetKeyboard, sheetMode, sheetNoticesCap, sheetWidth, sideSheetWidth } from "../components/sheetCap.ts";
 import { SHORT_LANDSCAPE_MAX, useBandStep, useTopBars, useTurnPlacement, useTurnPlaces, type TurnPlacement } from "../features/encounter/band.ts";
 import { FightWatch, InitiativeStrip, useYourTurnNotice, type StripFit, type TurnFacts } from "../features/encounter/InitiativeStrip.tsx";
 import { panelById, panelSections, panelsFor, panelSubject, SOUND_PANEL, subpageBack, TIME_PANEL, usePanelScroll, useSubpageFocus, type PanelClose, type PanelDef, type PanelHeader } from "../features/panels.ts";
@@ -927,13 +927,13 @@ function RoomPage() {
   // A docked bar wider than the lane's 304 px, as the device's font can make it, reaches into the room left of the lane: the notices end 8 px short of it (LP29-A-TOAST-4).
   const barLeft = useStore(barDock, (s) => dockedBarEdge(s.bar)?.left ?? null);
   const barTop = useStore(barDock, (s) => dockedBarEdge(s.bar)?.top ?? null);
-  const noticeBox = noticesBesideBar(beside, barLeft);
+  const noticeBox = noticesBesideBar(beside, barLeft) ?? noticesBesideSheet({ width, sheet: sheetRight, safeLeft: safe.left });
   const previewNotice = previewing?.notice ?? null;
   const previewPush = !beside && previewNotice ? previewNotice.height / zoom + EDGE : 0;
   const reportsPreview = previewNotice !== null && !ended && gate.kind !== "blackout";
   useLayoutEffect(() => {
     if (!previewNotice || !reportsPreview) return;
-    // Beside the lane only: spanning, it stands at the top of the map, clear of the tool's options at its foot.
+    // Beside the lane or a sideways sheet only: spanning, it stands at the top of the map, clear of the tool's options at its foot.
     if (noticeBox) {
       const room = noticeBox.width * zoom;
       const noticeWidth = Math.min(PREVIEW_NOTICE_MAX, room);
@@ -943,8 +943,9 @@ function RoomPage() {
     }
     return () => previewNotice.place(null);
   }, [previewNotice, reportsPreview, noticeBox?.left, noticeBox?.width, zoom]);
-  // While a sheet shows over the whole screen, "Viewing as Pat" renders first inside it, above its content (pages/modalSlot.tsx).
+  // While a sheet shows upright or over the whole screen, "Viewing as Pat" renders first inside it, above its content (pages/modalSlot.tsx).
   const previewSlot = useModalSlot("preview");
+  const quietSlot = useModalSlot("quiet");
   useLayoutEffect(() => {
     if (!previewNotice) return;
     previewNotice.slot(previewSlot);
@@ -1220,7 +1221,9 @@ function RoomPage() {
   const expandSheet = (on: boolean) => ui.expandSheet(on);
   const headerActions = dockInHeader ? <DockHeaderActions summary={summary} actions={dockActions} showRef={showRef} summaryRef={summaryRef} /> : undefined;
   const headerActionCount = dockInHeader ? (hasBar ? 1 : 0) + (summary ? 1 : 0) : 0;
-  const notices = full ? <ModalSlots /> : undefined;
+  // Upright, a sheet rises to 24 px under the top bars, where the lasting notices stand, so it holds those too.
+  const noticesCap = sheetNoticesCap(sheetCap({ height: pageHeight, safeTop: safe.top, safeBottom: safe.bottom, insetTop: topInset, insetBottom: TOOLBAR, reserveTop, keyboard: sheetKeys }));
+  const notices = full ? <ModalSlots /> : sheetModeNow === "bottom" ? <ModalSlots beside={noticesCap} /> : undefined;
   const page = (
     <div
       style={{
@@ -1289,7 +1292,7 @@ function RoomPage() {
             <QuietLoadNotice />
             <ViewingNotice />
             <SoundAskNotice />
-            <HistoryLoading />
+            <HistoryLoading slot={quietSlot} />
           </div>
           <Toasts
             spanning={!besideLane}
@@ -1334,7 +1337,8 @@ function RoomPage() {
             actions={headerActions}
             actionCount={headerActionCount}
             headerWidth={headerWidth}
-            notices={notices}
+            // Hidden under the list of panels, it leaves the places to the list.
+            notices={sheet !== undefined ? notices : undefined}
             riders={riders}
             expanded={sheetExpanded}
             onExpand={expandSheet}
@@ -1933,7 +1937,7 @@ function useFontsLoaded(): number {
   return loaded;
 }
 
-/** The connection banner, on one line on a short screen. Inside a very short sheet while one shows, its 3 s count kept here (pages/modalSlot.tsx). */
+/** The connection banner, on one line on a short screen. Inside a phone's sheet, upright or very short, while one shows, its 3 s count kept here (pages/modalSlot.tsx). */
 function Banner() {
   const connection = useRoomView((s) => s.connection);
   const due = useReconnectDue(connection);
@@ -3556,7 +3560,7 @@ function SidePane(props: {
  * click unmutes and unlocks the audio inside that click, and Stay muted
  * keeps the device muted (docs/design/design-v1-volume.md 5), now that the
  * top bar's speaker says it is. Unanswered, it passes after a while and is
- * not asked again in this page load. Inside a very short sheet while one
+ * not asked again in this page load. Inside a phone's sheet while one
  * shows (pages/modalSlot.tsx), with the room's other lasting notices.
  */
 function SoundAskNotice() {

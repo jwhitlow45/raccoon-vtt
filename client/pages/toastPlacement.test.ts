@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import * as React from "react";
-import { dockedBarEdge, keptMapFoot, mapToastBox, measureMapToasts, lowerFloor, noticesBesideBar, noticesDock, phoneToastRoom, placeRoomToasts, putToastHosts, sheetToastFloor, sheetToastsToDismiss, toastStartTop } from "./toastPlacement.ts";
+import { dockedBarEdge, keptMapFoot, mapToastBox, measureMapToasts, lowerFloor, noticesBesideBar, noticesBesideSheet, noticesDock, phoneToastRoom, placeRoomToasts, putToastHosts, sheetToastFloor, sheetToastsToDismiss, toastStartTop } from "./toastPlacement.ts";
 import { columnFacts, columnTop, EDGE, nextToastPlaces, NO_TOAST_PLACES, raisedRow, SHADOW_ROOM, SUMMARY_ROW, toastTop, type ColumnFacts } from "../canvas/barDock.ts";
 import { pageHeightOf } from "../components/sheetCap.ts";
 import { theme } from "../lib/theme.ts";
@@ -654,6 +654,12 @@ describe("phoneToastRoom: every sheet shape and none keep the toasts in view whi
     // A computer's map 1064 px wide: the stack, 520 px at most, centered in 752, ends 116 px short of the room's edge.
     assert.deepEqual(noticesBesideBar({ left: 8, width: 752 }, 747), { left: 8, width: 752 }, "the centered stack stays clear, so it does not move");
     assert.deepEqual(noticesBesideBar({ left: 8, width: 752 }, 600), { left: 8, width: 584 }, "a bar made wide enough to meet the stack");
+  });
+
+  test("beside a sideways sheet the notices keep to the map left of it, and with none they span (D-261222-885)", () => {
+    assert.deepEqual(noticesBesideSheet({ width: 568, sheet: 340, safeLeft: 0 }), { left: 12, width: 204 }, "12 px in from the map's edge and the sheet's");
+    assert.deepEqual(noticesBesideSheet({ width: 844, sheet: 340, safeLeft: 47 }), { left: 59, width: 433 }, "past the notch");
+    assert.equal(noticesBesideSheet({ width: 568, sheet: 0, safeLeft: 0 }), null);
   });
 
   test("dockedBarEdge reads a bar docked on the right as barCover does, and no other", () => {

@@ -19,9 +19,10 @@ import { noticeWords } from "./words.ts";
  * stable or dead, until OK or until its life changes. It reads confirmed
  * state, never a pending op's guess. Its words are spoken once per fall by
  * the announcer's alert voice (useAnnouncer.ts), from inside whatever modal
- * is open, so this box itself is no live region: it only shows. Inside the
- * very short sheet it stands in the sheet's notices, as the room's other
- * lasting notices do, and behind any other modal it waits on the page.
+ * is open, so this box itself is no live region: it only shows. Inside a
+ * phone's sheet, upright or very short, it stands in the sheet's notices, as
+ * the room's other lasting notices do, cut short so the panel keeps its
+ * body (D-261222-885). Behind any other modal it waits on the page.
  */
 export function LifeNotice() {
   const preview = usePreview();
@@ -31,7 +32,8 @@ export function LifeNotice() {
   const acks = useScoped(lifeAcksSlot);
   const keys = useStore(acks.store, (s) => s.keys);
   const slot = useModalSlot("quiet");
-  const compact = useLayoutSize().height < SHORT_LANDSCAPE_MAX;
+  const short = useLayoutSize().height < SHORT_LANDSCAPE_MAX;
+  const compact = short || slot !== null;
   const me = you?.role === "player" && preview === null ? you.memberId : null;
   useEffect(() => {
     if (me !== null) acks.load(roomId, me);
@@ -44,7 +46,7 @@ export function LifeNotice() {
     const at = shown.indexOf(life);
     const next = shown[at + 1] ?? shown[at - 1];
     acks.ok(lifeCardId(life.characterId, life.life), lifeMark(life.lineId));
-    // The next notice's OK, else the home the notice stood in, the very short sheet's title, else the page's, the map.
+    // The next notice's OK, else the home the notice stood in, the sheet's title, else the page's, the map.
     const nextOk = next ? okRefs.current.get(next.characterId) : undefined;
     focusThere(nextOk?.isConnected ? nextOk : (nearestHome(button) ?? pageHome(button)));
   };
@@ -74,6 +76,8 @@ export function LifeNotice() {
             key={life.characterId}
             float
             compact={compact}
+            // On a narrow phone at a large size one line cuts "Thistle is dying." before the word that matters.
+            lines={2}
             tone={life.life === "stable" ? "warning" : "danger"}
             action={compact ? button : undefined}
             style={{ pointerEvents: "auto", width: "100%", maxWidth: theme.layout.notice }}

@@ -3,6 +3,7 @@ import { Notice } from "../../components/Notice.tsx";
 import { displayName } from "../../lib/scene.ts";
 import { theme } from "../../lib/theme.ts";
 import { focusMap, mapFocusSlot } from "../../pages/mapFocus.ts";
+import { inModal, useModalSlot } from "../../pages/modalSlot.tsx";
 import { useRoomScope } from "../../state/scope.ts";
 import { useIsDisplay, useRoomActions, useRoomView } from "../../state/view.ts";
 import { usePreview } from "../dm/previewContext.ts";
@@ -37,8 +38,10 @@ export function ViewingNotice() {
     if (token) return displayName(token, labels);
     return to.sceneId ? (s.view?.scenes[to.sceneId]?.floor?.name ?? null) : null;
   });
+  // Inside a phone's sheet while one shows (pages/modalSlot.tsx).
+  const slot = useModalSlot("quiet");
   if (role !== "player" || display || preview || !shown?.floor || !follow || follow.sceneId === shown.id || back === null) return null;
-  return (
+  return inModal(
     <div {...{ [FLOOR_ROOT_ATTR]: FLOOR_ROOTS.notice }} style={{ pointerEvents: "auto", width: "100%", maxWidth: theme.layout.notice, minWidth: 0 }}>
       {/* No live region of its own: the status already says "Showing Upper floor." as the switch comes (useFloorVoice). */}
       <Notice
@@ -61,6 +64,7 @@ export function ViewingNotice() {
         {/* The floor's name is the news, so a narrow screen wraps it under "Viewing" rather than cut it. */}
         <span style={{ display: "block", overflowWrap: "anywhere" }}>{viewingLine(shown.floor.name)}</span>
       </Notice>
-    </div>
+    </div>,
+    slot,
   );
 }

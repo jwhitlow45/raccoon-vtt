@@ -27,6 +27,12 @@ import { scopeSlot, useScoped } from "../state/scope.ts";
  * A live region speaks what changes in it, not what it holds as it
  * appears, so one already showing moves with its text and is not spoken
  * again.
+ *
+ * An upright phone's sheet beside the map is no modal, but it reaches up to
+ * the room's lasting notices, which lay over its title, its Close and its
+ * first controls. So those that stay until they are dealt with stand in it
+ * the same way (D-261222-885). What passes in seconds keeps its place
+ * over the map, clear of the sheet (toastPlacement.ts phoneToastRoom).
  */
 
 export type ModalSlotName = "preview" | "connection" | "frame" | "quiet" | "turn" | "toasts" | "status";
@@ -35,14 +41,15 @@ const SHOWN: readonly ModalSlotName[] = ["preview", "connection", "frame", "quie
 
 /** The places of notices that go by themselves within seconds. */
 const PASSING: readonly ModalSlotName[] = ["turn", "toasts"];
-const NAMES: readonly ModalSlotName[] = [...SHOWN, "status"];
+/** The places an upright sheet beside the map has. */
+const LASTING: readonly ModalSlotName[] = ["preview", "connection", "frame", "quiet"];
 
 type Slots = Readonly<Partial<Record<ModalSlotName, HTMLElement>>>;
 
 /** Per Room page (state/scope.ts): a "view as a player" preview has its own room, and its own very short sheet. */
 export const modalSlotsSlot = scopeSlot(() => createStore<{ slots: Slots }>(() => ({ slots: {} })));
 
-/** This notice's place inside the modal sheet while it shows, else null: render in place. */
+/** This notice's place inside the sheet while one shows that has it, else null: render in place. */
 export function useModalSlot(name: ModalSlotName): HTMLElement | null {
   return useStore(useScoped(modalSlotsSlot), (s) => s.slots[name] ?? null);
 }
@@ -68,7 +75,7 @@ export function passingNoticesPx(inside: Element): number {
   return px;
 }
 
-/** Renders `node` in its place in the modal sheet while one shows, else where it stands. */
+/** Renders `node` in its place in the sheet while it has one, else where it stands. */
 export function inModal(node: ReactNode, slot: HTMLElement | null): ReactNode {
   return slot ? createPortal(node, slot) : node;
 }
@@ -79,12 +86,20 @@ const COLUMN: CSSProperties = { display: "flex", flexDirection: "column", alignI
  * The places, under the header in the order above. They publish themselves
  * in a layout effect, so a notice moves in before the modal paints. Empty
  * places take no room (globals.css).
+ *
+ * `beside` is for an upright sheet beside the map: only the lasting
+ * notices' places, in at most that many px, past which they scroll, so
+ * two notices on a small phone leave the panel its body (sheetCap.ts
+ * sheetNoticesCap).
  */
-export function ModalSlots() {
+export function ModalSlots(props: { beside?: number }) {
   const store = useScoped(modalSlotsSlot);
   const refs = useRef<Partial<Record<ModalSlotName, HTMLElement | null>>>({});
+  const modal = props.beside === undefined;
+  const shown = modal ? SHOWN : LASTING;
   useLayoutEffect(() => {
-    const found = NAMES.map((name) => [name, refs.current[name]] as const);
+    const names: readonly ModalSlotName[] = modal ? [...SHOWN, "status"] : LASTING;
+    const found = names.map((name) => [name, refs.current[name]] as const);
     if (found.some(([, el]) => !el)) return;
     store.setState((s) => ({ slots: { ...s.slots, ...Object.fromEntries(found) } }));
     return () =>
@@ -93,17 +108,17 @@ export function ModalSlots() {
         for (const [name] of found) delete slots[name];
         return { slots };
       });
-  }, [store]);
+  }, [store, modal]);
   const place = (name: ModalSlotName) => (el: HTMLDivElement | null) => {
     refs.current[name] = el;
   };
   return (
     // Only the sides inline: a padding shorthand here would beat globals.css's foot padding, which passingNoticesPx counts.
-    <div data-rvtt-modal-notices="" style={{ ...COLUMN, flex: "none", paddingInline: theme.space(3) }}>
-      {SHOWN.map((name) => (
+    <div data-rvtt-modal-notices="" style={{ ...COLUMN, flex: "none", paddingInline: theme.space(3), ...(modal ? null : { maxHeight: props.beside, overflowY: "auto" }) }}>
+      {shown.map((name) => (
         <div key={name} ref={place(name)} data-rvtt-modal-slot={name} style={COLUMN} />
       ))}
-      <div ref={place("status")} data-rvtt-modal-slot="status" style={VISUALLY_HIDDEN} />
+      {modal ? <div ref={place("status")} data-rvtt-modal-slot="status" style={VISUALLY_HIDDEN} /> : null}
     </div>
   );
 }

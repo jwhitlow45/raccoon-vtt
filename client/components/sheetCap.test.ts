@@ -1,9 +1,21 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { headerStacks, SHEET_HEADER, SHEET_HEADER_STACKED, SHEET_MAX_WIDTH, SHEET_MIN_HEIGHT, sheetCap, sheetMaxHeight, sheetMode, sheetRoom, sheetWidth, sideSheetWidth } from "./sheetCap.ts";
+import { headerStacks, SHEET_BODY_MIN, SHEET_HEADER, SHEET_HEADER_STACKED, SHEET_MAX_WIDTH, SHEET_MIN_HEIGHT, sheetCap, sheetMaxHeight, sheetMode, sheetNoticesCap, sheetRoom, sheetWidth, sideSheetWidth } from "./sheetCap.ts";
 
 /** A 390 x 844 phone at 100%: the 52 px top bar and the 60 px toolbar, no safe areas. */
 const PHONE = { height: 844, safeTop: 0, safeBottom: 0, insetTop: 52, insetBottom: 60 };
+
+describe("the lasting notices' room in an upright sheet (D-261222-885)", () => {
+  test("they leave the body its least height, and one line always shows", () => {
+    // 320 x 568 in a fight: at 100% two one-line notices fit, and at 130% (437 px tall) one and most of a second.
+    for (const height of [568, 568 / 1.3, 844, 844 / 1.5]) {
+      const cap = sheetCap({ height, safeTop: 0, safeBottom: 0, insetTop: 100, insetBottom: 60 });
+      assert.ok(cap - 2 - 60 - sheetNoticesCap(cap) >= SHEET_BODY_MIN - 0.01, `the body at ${height} px`);
+      assert.ok(sheetNoticesCap(cap) >= 52);
+    }
+    assert.equal(sheetNoticesCap(SHEET_MIN_HEIGHT), 52, "the smallest sheet still shows a notice and its OK");
+  });
+});
 
 describe("the sheet's height cap", () => {
   test("without a reserve it takes 60% of the screen when that fits under the bars", () => {

@@ -23,6 +23,7 @@ import { ConsoleWatch, OpSocket, openSideTab, Shots, sideTabName, SocketWatch, s
  * - fa-4c: Sam, another player, hears the Log's line and gets no notice.
  * - fa-4d: a fall behind a blackout speaks and shows once it lifts.
  * - fa-4e: a heal from 0 HP says the HP line and the toast, each read a frame after it came.
+ * - fa-4f: on the smallest phone the notice covers no title, Close or first control of an open sheet, and its Close takes a tap.
  * - fa-2b: nothing hidden is spoken while Dana views as Pat, nor after she leaves.
  * - fa-5: with Say token moves off, Dana hears no move and still hears hits.
  * - fa-6: a reload after moves and hits says nothing, and no page logged an error.
@@ -178,10 +179,31 @@ async function patAt(size: { width: number; height: number }, scale: number): Pr
   await sleep(300);
 }
 
-async function patsLog(): Promise<void> {
+async function patsPanel(name: RegExp): Promise<void> {
   await pat.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Panels/ }).click();
-  await pat.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Log/ }).click();
+  await pat.getByRole("region", { name: "Panels" }).getByRole("button", { name }).click();
   await pat.locator("dialog[data-rvtt-sheet][open]").waitFor();
+}
+
+const patsLog = () => patsPanel(/^Log/);
+
+/** What of the open sheet's title, header buttons and first body control something else lies over, by its middle, and the body's height in layout px. */
+async function sheetCovered(page: Page): Promise<{ covered: string[]; checked: number; body: number }> {
+  return page.evaluate(`(() => {
+    const sheet = document.querySelector("dialog[data-rvtt-sheet][open]");
+    const body = sheet.querySelector("[data-pane-body]");
+    const shown = (el) => el.getBoundingClientRect().width > 4 && el.getBoundingClientRect().height > 4;
+    const header = [...sheet.querySelectorAll("button, h1, h2, h3")].filter((el) => !body.contains(el) && !el.closest("[data-rvtt-modal-notices]") && shown(el));
+    const first = [...body.querySelectorAll("button, input, select, a[href]")].filter(shown).slice(0, 1);
+    const all = [...header, ...first];
+    const covered = all.filter((el) => {
+      if (body.contains(el)) el.scrollIntoView({ block: "nearest" });
+      const r = el.getBoundingClientRect();
+      const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return !(top && (el.contains(top) || top.closest("label")?.contains(el)));
+    });
+    return { covered: covered.map((el) => el.getAttribute("aria-label") ?? el.textContent), checked: all.length, body: body.clientHeight };
+  })()`);
 }
 
 async function join(): Promise<void> {
@@ -496,6 +518,34 @@ describe("fe-announce: the room's spoken updates", { concurrency: false }, () =>
     assert.match(said, /The DM healed Thistle for 5 HP, 5\/12 now\./);
     assert.equal(said.split("healed Thistle").length, 2, `the HP line was said twice: ${said}`);
     await standUp();
+  });
+
+  test("fa-4f. on the smallest phone, upright at 100% and 130% and on its side, the notice leaves the open sheet's title, Close and first control clear", async () => {
+    for (const [size, scale, label] of [
+      [{ width: 320, height: 568 }, 1, "upright-100"],
+      [{ width: 320, height: 568 }, 1.3, "upright-130"],
+      [{ width: 568, height: 320 }, 1, "sideways-100"],
+    ] as const) {
+      for (const panel of ["Characters", "Initiative"]) {
+        const at = `${panel}, ${label}`;
+        await patAt(size, scale);
+        await patsPanel(new RegExp(`^${panel}`));
+        await fall();
+        await notice().waitFor();
+        await sleep(300);
+        await shots.take(pat, `fa-4f-${label}-${panel.toLowerCase()}`);
+        const { covered, checked, body } = await sheetCovered(pat);
+        assert.deepEqual(covered, [], `${at}: covered`);
+        assert.ok(checked >= 3, `${at}: only ${checked} parts of the sheet were read`);
+        assert.ok(body >= 88, `${at}: the notice left the panel ${body} px`);
+        await notice().locator("xpath=ancestor::*[@data-rvtt-life-notices]").getByRole("button", { name: "OK" }).click({ trial: true });
+        await pat.locator("dialog[data-rvtt-sheet][open]").getByRole("button", { name: `Close ${panel}` }).click();
+        await pat.locator("dialog[data-rvtt-sheet][open]").waitFor({ state: "detached" });
+        assert.equal(await notice().count(), 1, `${at}: the notice went with the sheet`);
+        await standUp();
+      }
+    }
+    await patAt(PHONE, 1);
   });
 
   test("fa-5. with Say token moves off, Dana hears no move and still hears hits", async () => {

@@ -27,7 +27,8 @@ export type { NoticeTone } from "./tones.ts";
  * row, and More to read the rest. Taller, a Reconnecting or Starting view
  * notice stood over the tool's buttons and the toolbar of a 480 x 320
  * phone at 130%. The whole text stays in the page, so a screen reader
- * hears all of it either way.
+ * hears all of it either way. `lines` lets the words take that many before
+ * they are cut: two fit in the height the row's buttons have already.
  */
 export function Notice(props: {
   tone?: NoticeTone;
@@ -36,12 +37,13 @@ export function Notice(props: {
   leading?: ReactNode;
   action?: ReactNode;
   compact?: boolean;
+  lines?: number;
   children: ReactNode;
   style?: CSSProperties;
 }) {
   const tone = NOTICE_TONES[props.tone ?? "info"];
   const [more, setMore] = useState(false);
-  const oneLine = props.compact === true && !more;
+  const cut = props.compact === true && !more;
   return (
     <div
       role={props.role}
@@ -63,7 +65,7 @@ export function Notice(props: {
       }}
     >
       {props.leading}
-      <div style={{ flex: 1, minWidth: 0, ...(oneLine ? { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } : null) }}>{props.children}</div>
+      <div style={{ flex: 1, minWidth: 0, ...(!cut ? null : props.lines ? { display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: props.lines, overflow: "hidden" } : { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }) }}>{props.children}</div>
       {props.compact ? (
         <Button size="sm" variant="quiet" expanded={more} onClick={() => setMore((m) => !m)} style={{ flex: "none", color: "inherit" }}>
           {more ? "Less" : "More"}

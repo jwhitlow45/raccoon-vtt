@@ -26,6 +26,7 @@ import { accentVars, boardAccentVars, type Accent } from "../lib/accent.ts";
 import { isComposing } from "../lib/composing.ts";
 import { escapeTarget, leaveField, roomLetGo } from "../lib/escape.ts";
 import { focusMap, mapFocusSlot } from "./mapFocus.ts";
+import { inModal } from "./modalSlot.tsx";
 import { toggleFullscreen, useFullscreen } from "../lib/fullscreen.ts";
 import { takeReopen, type Reopen } from "../lib/reopen.ts";
 import { preloadLazies } from "../lib/retryableLazy.ts";
@@ -305,10 +306,11 @@ export function UndoButtons(props: { tuck?: boolean }) {
   );
 }
 
-export function HistoryLoading() {
+/** `slot` is its place in a phone's open sheet, or null over the map (pages/modalSlot.tsx). */
+export function HistoryLoading(props: { slot: HTMLElement | null }) {
   const slow = useRoomView((s) => s.history?.slow === true);
   const reviewing = useRoomView((s) => !!s.historyReview);
-  return slow && !reviewing ? <Loading text={HISTORY_LOADING} delay={0} style={{ background: theme.color.surface, padding: theme.space(2), borderRadius: theme.radius.md }} /> : null;
+  return slow && !reviewing ? inModal(<Loading text={HISTORY_LOADING} delay={0} style={{ background: theme.color.surface, padding: theme.space(2), borderRadius: theme.radius.md }} />, props.slot) : null;
 }
 
 /**

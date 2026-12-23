@@ -242,6 +242,18 @@ export function noticesBesideBar(box: { left: number; width: number } | null, ba
 }
 
 /**
+ * The notices' room beside a sideways sheet `sheet` px wide on the right,
+ * where the lane leaves them none of its own (noticesBesideBar): the map
+ * left of the sheet, so they never lie over its header (D-261222-885). Null
+ * with no sheet there, when they span the map.
+ */
+export function noticesBesideSheet(a: { width: number; sheet: number; safeLeft: number }): { left: number; width: number } | null {
+  if (a.sheet <= 0) return null;
+  const left = a.safeLeft + theme.space(3);
+  return { left, width: Math.max(0, a.width - a.sheet - theme.space(3) - left) };
+}
+
+/**
  * Where a phone's toasts may stand, in the chrome's own px (UNDOB-FIN-2,
  * LP29-A-TOAST-1 to 4). The one rule for every sheet shape and for none.
  *

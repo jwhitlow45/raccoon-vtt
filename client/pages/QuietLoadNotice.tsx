@@ -18,7 +18,7 @@ import { inModal, useModalSlot } from "./modalSlot.tsx";
 export function QuietLoadNotice() {
   const parts = useStore(quietFailures, (s) => s.parts);
   const notice = useMemo(() => quietNotice(parts), [parts]);
-  // Inside a very short sheet while one shows (pages/modalSlot.tsx).
+  // Inside a phone's sheet, upright or very short, while one shows (pages/modalSlot.tsx).
   const slot = useModalSlot("quiet");
   // One line on a short screen, so it never stands over the tool's buttons or the toolbar (components/Notice.tsx).
   const compact = useLayoutSize().height < SHORT_LANDSCAPE_MAX;

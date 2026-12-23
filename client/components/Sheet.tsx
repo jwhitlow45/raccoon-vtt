@@ -47,7 +47,8 @@ export type SheetMode = "bottom" | "side" | "full";
  * modal over the whole screen, inside the safe areas on every side, with
  * the room's notices inside it, which the modal would otherwise leave out
  * of reach: `notices`, between the header and the body, which they push
- * down (pages/modalSlot.tsx).
+ * down (pages/modalSlot.tsx). At the foot, `notices` holds those that last,
+ * which would otherwise lie over its header.
  *
  * At the foot it swipes down to close (lib/sheetSwipe.ts,
  * docs/design/design-v1-sheet-swipe.md): from its header at any time, from its
@@ -111,7 +112,7 @@ export function Sheet(props: {
   hideFocus?: RefObject<HTMLElement | null>;
   /** The header's width in layout px, the sheet less its side padding and borders, which decides whether it stacks (sheetCap.ts headerStacks). */
   headerWidth: number;
-  /** Under the header, above the body, in the very short mode. */
+  /** Under the header, above the body. */
   notices?: ReactNode;
   /** What rides the sheet's top edge at the foot: the dock's row. */
   riders?: readonly (HTMLElement | null)[];
@@ -289,7 +290,7 @@ export function Sheet(props: {
           fullScreen={mode === "bottom" && onExpand ? { pressed: filled, onPress: () => swipe.expand(!filled) } : undefined}
           controls={swipe.controls}
         />
-        {mode === "full" || filled ? props.notices : null}
+        {props.notices}
         {/* Every mode keeps this shape, so a change of mode never mounts the panel again. */}
         <div style={{ position: "relative", flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
           {under ? <BackUnder picture={subpage ? picture() : null}>{subpage ? null : props.behind}</BackUnder> : null}

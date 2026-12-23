@@ -73,6 +73,20 @@ export function sheetCap(space: SheetSpace): number {
   return Math.max(SHEET_MIN_HEIGHT, Math.min((space.height * SHEET_SCREEN_SHARE) / 100, sheetRoom(space)));
 }
 
+/** A header that swipes (SheetHeader.tsx): the row and its grabber. */
+const SHEET_HEADER_GRAB = 60;
+/** One notice on one line, with its gap to the body. */
+const NOTICE_LINE = 52;
+
+/**
+ * The most an upright sheet `cap` px tall gives the room's lasting notices
+ * between its header and its body (pages/modalSlot.tsx): what leaves the
+ * body SHEET_BODY_MIN, and one notice's line at least.
+ */
+export function sheetNoticesCap(cap: number): number {
+  return Math.max(NOTICE_LINE, cap - 2 * theme.line.border - SHEET_HEADER_GRAB - SHEET_BODY_MIN);
+}
+
 /**
  * The bottom sheet's `maxHeight`. The safe areas stay CSS (`env()`), and
  * the share of the screen goes through screenHeight, which divides out the
