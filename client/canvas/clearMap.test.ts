@@ -216,6 +216,12 @@ describe("the tokens a phone's Token panel asks for come up over its sheet", () 
     assert.equal(gather(PHONE, BARS, OPEN, targets, cam, 20).scale, 20);
   });
 
+  test("a token that fits at this zoom, though not with a cell round it, keeps the zoom and takes what room there is", () => {
+    const next = gather(PHONE, BARS, OPEN, [at(1, 3)], { x: 0, y: 60, scale: 120 }, 5);
+    assert.equal(next.scale, 120);
+    assert.deepEqual([spot(next, 0, 3).y, spot(next, 0, 4).y], [156, 276], "104 px over it and under it");
+  });
+
   test("nothing moves where they all show, nor where none showed before the sheet", () => {
     const cam = { x: 0, y: 100, scale: 30 };
     assert.equal(gather(PHONE, BARS, OPEN, [at(3, 3)], cam, 5), cam);

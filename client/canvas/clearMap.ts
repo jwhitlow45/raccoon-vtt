@@ -192,8 +192,10 @@ function shiftOf(free: Span, body: Span, grown: Span): number {
 /**
  * The camera that shows, in the clear map, every target that showed between
  * the bars: the shortest pan where they fit at the zoom the map has, else
- * zoomed out until they do, never past `minScale`. A viewer looking at a
- * part of the map with none keeps it, and so does one who sees them all.
+ * zoomed out until they do with their room, never past `minScale`. Their
+ * own boxes decide (D-261223-114): the room round them is no reason to zoom.
+ * A viewer looking at a part of the map with none keeps it, and so does one
+ * who sees them all.
  */
 export function gather(viewport: Size, bars: Insets, clear: Insets, targets: readonly Target[], current: Camera, minScale: number): Camera {
   const showed = targets.filter(({ middle }) => {
@@ -209,9 +211,8 @@ export function gather(viewport: Size, bars: Insets, clear: Insets, targets: rea
   const grown = around(showed.map((t) => t.grown));
   const middle = { x: grown.x + grown.width / 2, y: grown.y + grown.height / 2 } as ViewPoint;
   const { w, h } = roomOf(viewport, clear);
-  const fit = Math.min(w / grown.width, h / grown.height);
-  if (current.scale <= fit) return frameCamera(viewport, clear, { body, grown, middle, cell: 1 }, current, "shift");
-  return cameraAt(clearMiddle(viewport, clear), middle, Math.min(current.scale, Math.max(minScale, fit)));
+  if (current.scale <= Math.min(w / body.width, h / body.height)) return frameCamera(viewport, clear, { body, grown, middle, cell: 1 }, current, "shift");
+  return cameraAt(clearMiddle(viewport, clear), middle, Math.min(current.scale, Math.max(minScale, Math.min(w / grown.width, h / grown.height))));
 }
 
 function around(boxes: readonly ViewBox[]): ViewBox {
