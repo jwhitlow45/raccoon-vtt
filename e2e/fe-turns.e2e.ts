@@ -234,7 +234,8 @@ describe("fe-turns: End the fight, New fight and a turn that is over", { concurr
     const end = (await endButton().boundingBox())!;
     assert.ok(end.y >= formBox.y + formBox.height, "End the fight stands over the form");
     await shots.take(dm, "fe-turns-3-end-under-the-form");
-    await dm.keyboard.press("Control+k");
+    // The form's first field has focus, where a Mac keeps Ctrl+K for the field and opens the search by Cmd+K.
+    await dm.keyboard.press(process.platform === "darwin" ? "Meta+k" : "Control+k");
     const sheet = dm.locator("[data-search-sheet]");
     await sheet.locator("[data-search-field]").fill("end the fight");
     await sheet.getByText("End the fight", { exact: true }).first().waitFor();
