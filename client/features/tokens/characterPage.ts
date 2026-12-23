@@ -65,9 +65,9 @@ export function openForm(store: StoreApi<CharacterPageState>, form: { kind: "new
  * player's **Make your character** does (features/nextStep). A New character
  * already open keeps its instance and what was typed in it, so a second
  * press never loses a draft. An Add a companion that holds work stands too,
- * and the panel opens at it: its own Cancel leads to New character. One for
- * a character no longer among `characters`, the player's copy of them, is
- * not drawn at all, so it gives way.
+ * and the panel opens at it: its own Cancel goes back to Characters, where
+ * New character is. One for a character no longer among `characters`, the
+ * player's copy of them, is not drawn at all, so it gives way.
  */
 export function openNewCharacter(scope: RoomScope, ui: Pick<RoomUi, "openPanel">, characters: Readonly<Record<string, unknown>> | undefined): void {
   const store = scope.get(characterPageSlot);
