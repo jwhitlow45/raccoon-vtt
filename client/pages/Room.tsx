@@ -113,6 +113,10 @@ import { RoomScope, RoomScopeProvider, scopeSlot, useRoomScope, useScoped } from
 import { toastsLeft } from "../state/store.ts";
 import { sidePanelKeysSlot, splitKeysSlot, useKeyHint, useKeyHints, useShortcuts, withKey, type KeyHint } from "../state/shortcuts.ts";
 import { usePreview } from "../features/dm/previewContext.ts";
+import { Announcements } from "../features/announce/Voice.tsx";
+import { LifeNotice } from "../features/announce/LifeNotice.tsx";
+import { MapWords } from "../features/announce/MapWords.tsx";
+import { announcerSlot } from "../features/announce/service.ts";
 import { ViewAsHost } from "../features/dm/PlayerPreview.tsx";
 import { useJoinRequestsRoom } from "../features/dm/JoinRequests.tsx";
 import { dmBadgeLabel, panelsButtonLabel } from "../features/dm/joinRequests.ts";
@@ -326,6 +330,8 @@ export function Room() {
       <PcStatsHost />
       {/* Above the blackout and scene gates, so the DM's page plays on behind a blackout and nothing stops for a scene change (docs/design/design-v1-music.md 9). */}
       <SoundHost />
+      {/* Above them too, so what it says keeps its place in the room's history through a blackout (features/announce). */}
+      <Announcements />
     </RoomScopeProvider>
   );
 }
@@ -464,6 +470,10 @@ function RoomPage() {
     return { ...playerWaits({ clock: hasClock, sound: hasSound }, open), choices: featureChoices, open };
   }, [hasClock, hasSound, panel, tab, below, wide, featureChoices]);
   const panels = panelsFor(role, wide, panelOptions);
+  // The map's description names the Outliner, and its key where this device names keys (features/announce/MapWords.tsx).
+  const mapWordsId = useId();
+  const outlinerShown = panels.some((p) => p.id === "outliner");
+  const outlinerKey = useKeyHint("outliner");
   /*
    * The subpage each panel names (features/panels.ts usePanelHeader), for
    * the sheet's header or its pane's in the side panel. Kept by panel, so
@@ -1253,7 +1263,8 @@ function RoomPage() {
         <main>
           <MapArea gate={gate} role={role} actionBar={actionBar} insets={insets} paneInsets={paneInsets} gateClear={gateClear} onSelect={select} onOpenDetails={openDetails} tokenPanelShown={tokenPanelShown} onHideBar={hideBar} />
           {/* The map's focus target (mapFocus.ts), the room's page home (lib/opener.ts pageHome): after the map, so its ring draws over it, and before the options and toolbar, so Tab from it goes on to them. Taps pass through it. Unlike other places focus lands, it keeps its ring under keys (data-rvtt-ring, globals.css), and after a pointer it draws neither ring nor halo, as the rest do (D-261102-538). */}
-          <div ref={mapFocusRef} tabIndex={-1} role="img" aria-label="Map" {...MAP_FOCUS_ATTRS} style={MAP_FOCUS_STYLE} data-focus-page="" />
+          <div ref={mapFocusRef} tabIndex={-1} aria-describedby={mapWordsId} role="img" aria-label="Map" {...MAP_FOCUS_ATTRS} style={MAP_FOCUS_STYLE} data-focus-page="" />
+          <MapWords id={mapWordsId} scene={gate.kind === "ready" ? gate.scene : null} outliner={outlinerShown ? { key: outlinerKey?.text ?? null } : null} />
         </main>
         <div
           {...smallUi(zoom)}
@@ -1273,6 +1284,7 @@ function RoomPage() {
           {/* The notices that last, measured together: the alerts column starts below them while they span the map. */}
           <div ref={lastingRef} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: theme.space(2), width: "100%" }}>
             <Banner />
+            <LifeNotice />
             {role === "dm" ? <FrameViewBar /> : null}
             <QuietLoadNotice />
             <ViewingNotice />
@@ -2277,23 +2289,15 @@ function toastWords(t: Toast): string {
 }
 
 /**
- * The toasts' one status region (review FU22B-OP-3), always on the page
- * and visually hidden, as FoldStatus is for the folded alerts: each toast
- * is said once, as it is pushed, whatever moves its box. Inside a very
- * short sheet while one shows, where the modal leaves the room's region
- * out of reach, it speaks from the sheet's status slot instead. Its
- * record of what it has said stays in the Room's scope, and its region
- * starts empty in a new place, so a move or a blackout says nothing again.
+ * Says each toast once, as it is pushed, whatever moves its box (review
+ * FU22B-OP-3): through the room's announcer (features/announce), whose one
+ * polite region speaks the toasts with the room's other news, from inside
+ * whatever modal is open. Its record of what it has said stays in the
+ * Room's scope, so a move or a blackout says nothing again.
  */
 function ToastVoice(props: { toasts: readonly Toast[]; heldSince: number | undefined }) {
   const voice = useScoped(toastVoiceSlot);
-  const slot = useModalSlot("status");
-  const [said, setSaid] = useState({ key: 0, text: "" });
-  const [speaksIn, setSpeaksIn] = useState(slot);
-  if (speaksIn !== slot) {
-    setSpeaksIn(slot);
-    setSaid((was) => ({ key: was.key + 1, text: "" }));
-  }
+  const announcer = useScoped(announcerSlot);
   useEffect(() => {
     const now = Date.now();
     const left = new Map(toastsLeft(props.toasts, now, props.heldSince).map((t) => [t.id, t.ms]));
@@ -2301,16 +2305,10 @@ function ToastVoice(props: { toasts: readonly Toast[]; heldSince: number | undef
     if (fresh.length === 0) return;
     voice.through = Math.max(...fresh.map((t) => t.id));
     // A toast whose time ran out unseen, while play was paused, is not news any more, nor is one a live region already said.
-    const words = fresh.filter((t) => !t.quiet && (left.get(t.id) ?? 0) > 0).map(toastWords);
-    // A new node each time, so words that repeat, as a second "Undid moving Thorn.", are said again.
-    if (words.length > 0) setSaid((was) => ({ key: was.key + 1, text: words.join(" ") }));
-  }, [props.toasts, props.heldSince, voice]);
-  return inModal(
-    <div role="status" data-rvtt-toast-status="" style={VISUALLY_HIDDEN}>
-      <span key={said.key}>{said.text}</span>
-    </div>,
-    slot,
-  );
+    const said = fresh.filter((t) => !t.quiet && (left.get(t.id) ?? 0) > 0);
+    announcer.say(said.map((t) => ({ key: `toast:${t.id}`, text: toastWords(t), channel: "room", kind: "toast" })));
+  }, [props.toasts, props.heldSince, voice, announcer]);
+  return null;
 }
 
 /** A terminal close (design 7.1: 4001, 4003, 4009). The socket will not retry, so say why and offer the way back. */

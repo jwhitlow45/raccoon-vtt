@@ -43,6 +43,8 @@ export type DeviceValues = {
   /** Roll animation's switch, which is the role's Dice animation on this device (D-261127-301). */
   diceAnimation: boolean;
   handle: GrabberId;
+  /** Say token moves (features/announce), on by default. */
+  sayMoves: boolean;
   /** How many panels This device's Tab row keeps out of the side panel's row, for the viewer's role. */
   tabsLeftOut: number;
 };
@@ -65,6 +67,7 @@ export function deviceSummaries(v: DeviceValues): Readonly<Record<ThisDeviceSect
     turnAlerts: v.turnAlerts ? TURN_ALERTS_STATE_WORDS[v.turnAlerts] : undefined,
     rolls: onOff("Roll animation", v.diceAnimation),
     shortcuts: undefined,
+    screenReader: onOff("Say token moves", v.sayMoves),
     handle: grabberDesign(v.handle).name,
     tabRow: v.tabsLeftOut === 0 ? "Every panel" : `${v.tabsLeftOut} only in More`,
   };

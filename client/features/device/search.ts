@@ -13,7 +13,7 @@ import { turnAlertsStatusNow } from "../turnAlerts/status.ts";
 import { browserSupport } from "../turnAlerts/support.ts";
 import { TURN_ALERTS_LABEL, TURN_ALERTS_STATE_WORDS, TURN_ALERTS_SWITCH, turnAlertsState } from "../turnAlerts/words.ts";
 import { fitSummary } from "./fit.ts";
-import { chosenUiScale, lowPower, roomSoundChoice, roomSoundOnFor, soundMix, themeChoice, THEME_CHOICE_WORDS, turnAlertsOn, uiScale } from "./settings.ts";
+import { chosenUiScale, lowPower, roomSoundChoice, roomSoundOnFor, sayMoves, soundMix, themeChoice, THEME_CHOICE_WORDS, turnAlertsOn, uiScale } from "./settings.ts";
 
 /*
  * This device's part of the room search (docs/design/design-v1-qol.md 5, What
@@ -36,6 +36,7 @@ const SOUNDS = inside(DEVICE, "Sounds", "sounds");
 const TURN_ALERTS = inside(DEVICE, TURN_ALERTS_LABEL, "turnAlerts");
 const ROLLS = inside(DEVICE, "Rolls", "rolls");
 const SHORTCUTS = inside(DEVICE, "Shortcuts", "shortcuts");
+const SCREEN_READER = inside(DEVICE, "Screen reader", "screenReader");
 const HANDLE = inside(DEVICE, "Sheet handle", "handle");
 const TAB_ROW = inside(DEVICE, "Tab row", "tabRow");
 
@@ -86,6 +87,8 @@ export const DEVICE_ENTRIES: readonly CatalogEntry[] = [
   setting(ROLLS, "menu.this-device.rolls.animation", "Roll animation", { names: ["3d dice", "dice animation"], valueNow: (ctx) => onOff(moduleShown("diceAnimation", ctx.role)) }),
   setting(ROLLS, "menu.this-device.rolls.dice-set", "Dice set", { names: ["dice color", "dice look"] }),
   section(at(SHORTCUTS), "menu.this-device.shortcuts", "Shortcuts", { names: ["keys", "keyboard"] }),
+  section(at(SCREEN_READER), "menu.this-device.screen-reader", "Screen reader", { names: ["voiceover", "talkback", "accessibility"] }),
+  setting(SCREEN_READER, "menu.this-device.screen-reader.moves", "Say token moves", { names: ["announce moves", "speak moves"], valueNow: () => onOff(sayMoves()) }),
   section(at(HANDLE), "menu.this-device.handle", "Sheet handle"),
   setting(HANDLE, "menu.this-device.handle.design", "Sheet handle", { names: ["grabber"] }),
   // The side panel's row of tabs is a wide screen's alone (ThisDevice.tsx tabRole).

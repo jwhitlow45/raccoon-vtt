@@ -179,11 +179,11 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/pages/ChipMenus.tsx", sites: 29, ...CHIP_MENUS },
   // This device
   { file: "client/features/device/DiceSetPicker.tsx", sites: 2, ...THIS_DEVICE },
-  { file: "client/features/device/ThisDevice.tsx", sites: 30, ...THIS_DEVICE },
+  { file: "client/features/device/ThisDevice.tsx", sites: 32, ...THIS_DEVICE },
   { file: "client/features/sound/device/DeviceSound.tsx", sites: 5, ...THIS_DEVICE },
   { file: "client/features/turnAlerts/TurnAlertsGroup.tsx", sites: 2, ...THIS_DEVICE },
   // ft-2: the toolbar, top bar, Panels list, More and Hidden tools menu
-  { file: "client/pages/Room.tsx", sites: 80, ...ROOM_CHROME },
+  { file: "client/pages/Room.tsx", sites: 81, ...ROOM_CHROME },
   { file: "client/pages/RoomChrome.tsx", sites: 16, ...ROOM_CHROME },
   // ft-2: the side tab row and its More menu
   { file: "client/pages/SideTabs.tsx", sites: 6, ...SIDE_TABS },
@@ -481,6 +481,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/pages/LiveRoom.tsx", sites: 3, ...SHELL },
   { file: "client/pages/PanelEdge.tsx", sites: 1, ...SHELL },
   { file: "client/pages/QuietLoadNotice.tsx", sites: 2, ...SHELL },
+  { file: "client/features/announce/LifeNotice.tsx", sites: 2, ...SHELL },
   { file: "client/pages/RoomDock.tsx", sites: 7, ...SHELL },
   { file: "client/pages/RoomRoute.tsx", sites: 5, ...SHELL },
   { file: "client/pages/SplitBar.tsx", sites: 5, ...SHELL },
@@ -588,6 +589,7 @@ export const PRIMITIVES: readonly string[] = [
   "client/features/admin/StorageCard.tsx#StorageCard",
   "client/features/animmap/MapVideoRow.tsx#StillPick",
   "client/features/animmap/MapVideoRow.tsx#UseStillOnly",
+  "client/features/announce/LifeNotice.tsx#LifeNotice",
   "client/features/areas/AreaOptions.tsx#AimControl",
   "client/features/areas/AreaOptions.tsx#AreaOptions",
   "client/features/areas/AreaOptions.tsx#DraftOptions",

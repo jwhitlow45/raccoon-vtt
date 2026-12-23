@@ -12,7 +12,8 @@ import { askedAlerts, barDockSlot, CARD_MAX, columnFacts, columnRoom, columnTop,
 import { ScrollForMore } from "../../canvas/TokenActionBar.tsx";
 import { useAlertsSummaryEntry } from "../../components/sheetFocus.ts";
 import { useBackClose } from "../../lib/backClose.ts";
-import { containTab, inertOutside } from "../../lib/modalDialog.ts";
+import { containTab, inertOutside, speechRootsSlot } from "../../lib/modalDialog.ts";
+import { shownCardsSlot } from "../announce/shownCards.ts";
 import { focusMap, mapFocusSlot, panelFocusSlot } from "../../pages/mapFocus.ts";
 import { useModalSlot } from "../../pages/modalSlot.tsx";
 import { ON_BOARD, ON_BOARD_STYLE, theme } from "../../lib/theme.ts";
@@ -942,18 +943,33 @@ function FightAlerts() {
     focusPanelNext.current = dock.getState().alertsClosePanel;
   }, [closeAsks, asked, dock]);
   const panelFocus = useScoped(panelFocusSlot);
-  // Modal as a <dialog> is (lib/modalDialog.ts) without becoming one, which would mount its cards afresh and drop a half-typed total: the page behind takes no focus and no tap, and Tab keeps inside.
+  const speech = useScoped(speechRootsSlot);
+  // Modal as a <dialog> is (lib/modalDialog.ts) without becoming one, which would mount its cards afresh and drop a half-typed total: the page behind takes no focus and no tap, and Tab keeps inside. The room's voices speak from it meanwhile.
   useLayoutEffect(() => {
     const box = boxRef.current;
     if (!overlay || !box) return;
-    const undo = inertOutside(box);
+    const undo = inertOutside(box, speech);
     const onKey = (e: KeyboardEvent) => containTab(box, e);
     box.addEventListener("keydown", onKey);
     return () => {
       box.removeEventListener("keydown", onKey);
       undo();
     };
-  }, [overlay]);
+  }, [overlay, speech]);
+  /*
+   * The Death save cards drawn open, for the announcer (announce/readers.ts
+   * deathSaveMutes): a card that says its own result here stands for the
+   * room's line of it. Folded under a sheet or the summary, it says nothing.
+   */
+  const shownCards = useScoped(shownCardsSlot);
+  const shownKey = folded || summarized ? "" : combat.deathSaves.map((c) => `${c.id}\t${c.record}`).join("\n");
+  const deathSavesNow = useRef(combat.deathSaves);
+  deathSavesNow.current = combat.deathSaves;
+  useLayoutEffect(() => {
+    const cards = shownKey === "" ? [] : deathSavesNow.current.map((c) => ({ id: c.id, record: c.record, target: c.participant.target }));
+    shownCards.setState({ cards, root: boxRef.current });
+  }, [shownKey, shownCards]);
+  useLayoutEffect(() => () => shownCards.setState({ cards: [], root: null }), [shownCards]);
   useEffect(() => {
     if (!overlay) return;
     const onKey = overlayEscape(closeOverlay);

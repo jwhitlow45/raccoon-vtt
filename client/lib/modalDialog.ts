@@ -1,6 +1,72 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { useUiScale } from "../features/device/settings.ts";
 import { focusThere, openerNow, openerOf, pageHome, rememberLayerOpener } from "./opener.ts";
+import { scopeSlot, useScopedIfAny } from "../state/scope.ts";
+
+/**
+ * Where the room's spoken updates go (fresh-eyes announce A9, D-261222-173).
+ * A modal makes the room inert, and a live region there is not heard, so
+ * the room's and the alert's voices speak from inside the innermost open
+ * modal. Each of the three modal primitives below registers its root while
+ * it holds the room inert. The order is the stacking order: a new root goes
+ * on top, and the dialogs raiseModalsAbove reopens over a sheet that turned
+ * modal go back above it (`raise`). The topmost root that is open and not
+ * inert wins. Registration follows the primitive's own lifetime, never a
+ * `close` event, which raiseModalsAbove's reopening fires too.
+ */
+export type SpeechRoots = {
+  add(root: HTMLElement): () => void;
+  /** Puts these roots back on top, in this order, as raiseModalsAbove reopens them. */
+  raise(roots: readonly Element[]): void;
+  top(): HTMLElement | null;
+  subscribe(fn: () => void): () => void;
+};
+
+export function speechRoots(): SpeechRoots {
+  let roots: HTMLElement[] = [];
+  const listeners = new Set<() => void>();
+  const tell = () => {
+    for (const fn of listeners) fn();
+  };
+  return {
+    add(root) {
+      roots = [...roots.filter((r) => r !== root), root];
+      tell();
+      return () => {
+        if (!roots.includes(root)) return;
+        roots = roots.filter((r) => r !== root);
+        tell();
+      };
+    },
+    raise(raised) {
+      const moved = roots.filter((r) => raised.includes(r));
+      if (moved.length === 0) return;
+      moved.sort((a, b) => raised.indexOf(a) - raised.indexOf(b));
+      roots = [...roots.filter((r) => !moved.includes(r)), ...moved];
+      tell();
+    },
+    top() {
+      for (let i = roots.length - 1; i >= 0; i--) {
+        const root = roots[i]!;
+        if (!root.isConnected) continue;
+        // A dialog that is closed, such as a sheet hidden, speaks for nothing. Other roots have no `open`.
+        if ((root as { open?: unknown }).open === false) continue;
+        if (root.closest("[inert]") !== null) continue;
+        return root;
+      }
+      return null;
+    },
+    subscribe(fn) {
+      listeners.add(fn);
+      return () => {
+        listeners.delete(fn);
+      };
+    },
+  };
+}
+
+/** One registry per Room page, so "view as a player" keeps its own and never takes the DM's voices (D-261222-029). */
+export const speechRootsSlot = scopeSlot(speechRoots);
 
 /**
  * A `<dialog>` opened with showModal(), for anything that declares itself
@@ -50,10 +116,14 @@ export function useModalDialog(
      * does.
      */
     keepOpen?: RefObject<HTMLElement | null>;
+    /** False keeps the room's voices out of this dialog: "view as a player" holds a whole Room with voices of its own (D-261222-029). */
+    speech?: false;
   },
 ): void {
   const latest = useRef(options);
   latest.current = options;
+  const speech = useScopedIfAny(speechRootsSlot);
+  const speaks = options.speech !== false;
   // Read during the first render, before React commits the dialog: a field inside it with autoFocus takes focus in the commit (openingFocus). A press counts where it did not focus, as in Safari (lib/opener.ts).
   const [beforeCommit] = useState(() => openerNow()?.el ?? null);
   const opening = useRef<OpeningFocus<HTMLElement> | null>(null);
@@ -81,7 +151,9 @@ export function useModalDialog(
     el.addEventListener("cancel", onCancel);
     el.addEventListener("close", onNativeClose);
     el.addEventListener("keydown", onKey);
+    const unspeak = speaks ? speech?.add(el) : undefined;
     return () => {
+      unspeak?.();
       el.removeEventListener("cancel", onCancel);
       el.removeEventListener("close", onNativeClose);
       el.removeEventListener("keydown", onKey);
@@ -114,7 +186,7 @@ export function useModalDialog(
         if (lost()) focusThere(pageHome());
       });
     };
-  }, [dialog, beforeCommit]);
+  }, [dialog, beforeCommit, speech, speaks]);
 
   // Through the DOM rather than the dialog's own style, so every dialog takes it without passing it along.
   useLayoutEffect(() => {
@@ -313,6 +385,9 @@ export function useSheetDialog(
   latest.current = options;
   const [ledger] = useState(closeLedger);
   const state = useRef<SheetDialogState>("closed");
+  const speech = useScopedIfAny(speechRootsSlot);
+  // While the sheet is modal it holds the room inert, so the room's voices speak from it.
+  const unspeak = useRef<(() => void) | null>(null);
   /*
    * What had focus inside the sheet when the effects were last cleaned up
    * with the sheet still mounted. React's development StrictMode cleans up
@@ -346,8 +421,17 @@ export function useSheetDialog(
       // Every open modal that is not a sheet stands above this one, whatever order the sheet took its modal step in.
       const above = steps[steps.length - 1] === "showModal" ? Array.from(document.querySelectorAll<HTMLDialogElement>('dialog[open][aria-modal="true"]:not([data-rvtt-sheet])')) : [];
       applySheetDialogSteps(el, steps, ledger);
-      raiseModalsAbove(above, el, active);
+      const wasModal = state.current === "modal";
       state.current = !shown ? "closed" : modal ? "modal" : "shown";
+      if (state.current === "modal" && (!wasModal || steps.includes("showModal"))) {
+        unspeak.current?.();
+        unspeak.current = speech?.add(el) ?? null;
+      } else if (state.current !== "modal") {
+        unspeak.current?.();
+        unspeak.current = null;
+      }
+      raiseModalsAbove(above, el, active);
+      speech?.raise(above.filter((d) => !d.contains(el)));
       if (shown && keep?.isConnected && el.contains(keep)) {
         keep.focus({ preventScroll: true });
         return;
@@ -366,7 +450,7 @@ export function useSheetDialog(
       stepping--;
       hear?.();
     }
-  }, [dialog, shown, modal, ledger]);
+  }, [dialog, shown, modal, ledger, speech]);
 
   useLayoutEffect(() => {
     const el = dialog.current;
@@ -378,6 +462,8 @@ export function useSheetDialog(
     const onNativeClose = () => {
       if (ledger.heard() === "own" || el.open) return;
       state.current = "closed";
+      unspeak.current?.();
+      unspeak.current = null;
       el.removeAttribute("aria-modal");
       latest.current.onCancel();
     };
@@ -396,6 +482,8 @@ export function useSheetDialog(
       const inside = active !== null && el.contains(active);
       applySheetDialogSteps(el, ["close"], ledger);
       state.current = "closed";
+      unspeak.current?.();
+      unspeak.current = null;
       held.current = inside ? active : null;
       if (inside) focusedElement()?.blur();
     };
@@ -427,7 +515,8 @@ export function containTab(root: HTMLElement, e: KeyboardEvent): void {
  * as it arrives, as the browser does for a modal dialog's top layer.
  * Returns the undo, which leaves alone what was inert already.
  */
-export function inertOutside(root: HTMLElement): () => void {
+export function inertOutside(root: HTMLElement, speech?: SpeechRoots | null): () => void {
+  const unspeak = speech?.add(root);
   const made: Element[] = [];
   const parents: HTMLElement[] = [];
   const stillOut = (sibling: Element, node: Element) => {
@@ -448,6 +537,7 @@ export function inertOutside(root: HTMLElement): () => void {
   });
   for (const parent of parents) arrivals.observe(parent, { childList: true });
   return () => {
+    unspeak?.();
     arrivals.disconnect();
     for (const el of made) el.removeAttribute("inert");
   };

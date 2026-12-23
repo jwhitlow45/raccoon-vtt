@@ -22,7 +22,8 @@ export class CorrectionAnnouncements {
     this.advance(log);
   }
 
-  take(log: readonly LogEntry[], dm: boolean, names: LogNames, own: readonly OwnCorrection[] = []): { id: string; text: string }[] {
+  /** `matched` hears the id of each correction line an own Undo or Redo answered, whose op's other lines its toast says too. */
+  take(log: readonly LogEntry[], dm: boolean, names: LogNames, own: readonly OwnCorrection[] = [], matched?: string[]): { id: string; text: string }[] {
     if (!this.loaded) return [];
     const fresh = log.filter((line) => this.seen === null || compareLogIds(line.id, this.seen) > 0);
     this.advance(log);
@@ -33,6 +34,7 @@ export class CorrectionAnnouncements {
       const index = remaining.findIndex((match) => match.from === data.from && match.scope === data.scope && (match.label === data.label || match.cut === true && match.label !== undefined && data.label?.startsWith(match.label) === true));
       if (index >= 0) {
         remaining.splice(index, 1);
+        matched?.push(line.id);
         return [];
       }
       return [{ id: line.id, text: describeEvent(data, names, dm) }];

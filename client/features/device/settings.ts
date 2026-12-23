@@ -277,6 +277,20 @@ const rollToastsSetting = setting("rvtt.rollToasts", parseRollToasts, (on) => (o
 export const setRollToasts = rollToastsSetting.set;
 export const useRollToastsOn = rollToastsSetting.use;
 
+// ---------------------------------------------------------------- screen reader
+
+/** "Say token moves" (fresh-eyes announce A11, D-261222-157): a screen reader hears where creatures move, on by default. */
+export function parseSayMoves(raw: string | null): boolean {
+  return raw !== "off";
+}
+
+const sayMovesSetting = setting("rvtt.sayMoves", parseSayMoves, (on) => (on ? "on" : "off"));
+
+export const sayMoves = sayMovesSetting.get;
+export const setSayMoves = sayMovesSetting.set;
+export const useSayMoves = sayMovesSetting.use;
+export const subscribeSayMoves = sayMovesSetting.subscribe;
+
 /** "Dice": the set this device throws, by id (features/dice/throw/sets.ts), Ivory when unset or unknown. */
 export { parseDiceSet };
 const diceSetSetting = setting("rvtt.diceSet", parseDiceSet, (id) => id);

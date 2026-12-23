@@ -39,6 +39,7 @@ import {
   setLowPower,
   setMapDetail,
   setRollToasts,
+  setSayMoves,
   setSheetHandle,
   setTabRow,
   tabRow as tabRowNow,
@@ -57,6 +58,7 @@ import {
   useLowPower,
   useMapVariant,
   useRollToastsOn,
+  useSayMoves,
   useSheetHandle,
   useThemeChoice,
   useUiScale,
@@ -71,6 +73,9 @@ import {
  * and then the help says so, as the sheet's "No key" does, rather than
  * leave a gap where the key would be (ISO5P2-OPUS-1).
  */
+
+/** Say token moves' help (fresh-eyes announce section 4). */
+const SAY_MOVES_HELP = 'A screen reader says where a creature or object moves, by column and row, as "Goblin 2 moved to D6." Hit points and life changes are always said.';
 
 /** Full screen's help, with its key as this device has it. */
 export function fullscreenHelp(keys: KeyMap): string {
@@ -104,6 +109,7 @@ export default function ThisDevice(props: PanelProps & { onFeatures?(): void; si
   const lowPower = useLowPower();
   const variant = useMapVariant();
   const rollToasts = useRollToastsOn();
+  const sayMovesOn = useSayMoves();
   // Roll animation's switch is the role's Dice animation now (D-261127-301), and Weather and Sound hide their rows here with their parts.
   const diceAnimation = useDiceAnimationSwitch();
   const weatherShown = useModule("weather");
@@ -150,6 +156,7 @@ export default function ThisDevice(props: PanelProps & { onFeatures?(): void; si
     turnAlerts,
     diceAnimation: diceAnimation.on,
     handle,
+    sayMoves: sayMovesOn,
     tabsLeftOut: tabPanels.filter((p) => leftOut.includes(p.id)).length,
   });
   /*
@@ -294,6 +301,9 @@ export default function ThisDevice(props: PanelProps & { onFeatures?(): void; si
             <span aria-hidden>{keySuffix(sheetKey)}</span>
           </span>
         </Button>
+      </Group>
+      <Group label="Screen reader" {...group("screenReader")} search="menu.this-device.screen-reader">
+        <Switch label="Say token moves" search="menu.this-device.screen-reader.moves" help={SAY_MOVES_HELP} checked={sayMovesOn} onChange={setSayMoves} />
       </Group>
       <Group label="Sheet handle" {...group("handle")} search="menu.this-device.handle">
         <Help id={handleHelp}>The mark at the top of a phone's sheets that shows you can swipe them. It fills with your color as you pull one, fully when letting go would move it.</Help>

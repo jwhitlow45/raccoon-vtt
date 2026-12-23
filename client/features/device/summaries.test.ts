@@ -26,6 +26,7 @@ const NEW_DEVICE: DeviceValues = {
   turnAlerts: null,
   diceAnimation: true,
   handle: "tail",
+  sayMoves: true,
   tabsLeftOut: 0,
 };
 
@@ -44,6 +45,7 @@ describe("This device's folded summaries", () => {
       turnAlerts: undefined,
       rolls: "Roll animation on",
       shortcuts: undefined,
+      screenReader: "Say token moves on",
       handle: "Ringed tail",
       tabRow: "Every panel",
     });

@@ -289,6 +289,12 @@ export type RoomStoreState = RoomView & {
   sceneLoad: SceneLoad;
   /** Every held floor's ephemeral events (ephemeral.ts FloorEphemeral). `ephemeral` is the floor shown's. */
   ephemeralFloors: FloorEphemeral;
+  /**
+   * The last `ev` applied: its count, and the seqs of the correction lines
+   * this device's own Undo or Redo answered in it, whose op's lines the
+   * "Undid …" toast says, so the announcer does not (announce/readers.ts).
+   */
+  lastEv?: { n: number; ownCorrectionSeqs: readonly number[] };
 };
 
 type Snapshot = Extract<ServerMessage, { t: "snapshot" }>;
@@ -1925,7 +1931,8 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
         for (const n of settled) sentAt.delete(n);
         retryAttempt = 0;
       }
-      for (const correction of corrections.take(confirmed.log, s.you?.role === "dm", confirmed as RoomState, ownCorrections)) {
+      const matched: string[] = [];
+      for (const correction of corrections.take(confirmed.log, s.you?.role === "dm", confirmed as RoomState, ownCorrections, matched)) {
         toasts = withToast(toasts, { id: ++toastSeq, text: correction.text, tone: "info", logged: true });
       }
       // An `ev` that touches a token settles any drag preview of it (design 7.6).
@@ -1949,7 +1956,8 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
         if (!("value" in change) || !change.key.startsWith("log:")) continue;
         serverOffset = withServerReading(serverOffset, (change.value as { at?: unknown } | null)?.at);
       }
-      commit({ confirmed, seq: msg.seq, pending, refused, trapped, toasts, ephemeralFloors, projectedSceneId, forgetAsk, ...(serverOffset === s.serverOffset ? {} : { serverOffset }) });
+      const lastEv = { n: (s.lastEv?.n ?? 0) + 1, ownCorrectionSeqs: matched.map((id) => Number(id.split(":")[0])) };
+      commit({ confirmed, seq: msg.seq, pending, refused, trapped, toasts, ephemeralFloors, projectedSceneId, forgetAsk, lastEv, ...(serverOffset === s.serverOffset ? {} : { serverOffset }) });
       const refusedNow = new Map(rejects.map((r) => [r.n, { code: r.code, message: r.message, text: refusalText(r.code, r.message) }]));
       tell(
         s.pending.filter((p) => settled.has(p.n) && !retried.has(p.n)),

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { applySheetDialogSteps, closeLedger, nativeClose, openingFocus, raiseModalsAbove, sheetDialogSteps, sheetFocusAfter, stopIndex, tabStops, wrapFocusIndex, type DialogLike } from "./modalDialog.ts";
+import { applySheetDialogSteps, closeLedger, nativeClose, openingFocus, raiseModalsAbove, sheetDialogSteps, speechRoots, sheetFocusAfter, stopIndex, tabStops, wrapFocusIndex, type DialogLike } from "./modalDialog.ts";
 
 describe("focus wrapping in a modal dialog", () => {
   test("Tab from the last control goes to the first", () => {
@@ -267,5 +267,64 @@ describe("a close the browser makes itself (nativeClose)", () => {
       assert.equal(nativeClose(d.el, keep, d.onClose), "ignored");
       assert.deepEqual(d.calls, []);
     }
+  });
+});
+
+describe("speech roots (fresh-eyes announce A9)", () => {
+  type Fake = { name: string; open?: boolean; inert: boolean; isConnected: boolean; closest(sel: string): unknown; contains(n: unknown): boolean };
+  const root = (name: string, extra: Partial<Fake> = {}): Fake & HTMLElement => {
+    const el: Fake = { name, inert: false, isConnected: true, closest: () => (el.inert ? {} : null), contains: (n) => n === el, ...extra };
+    return el as unknown as Fake & HTMLElement;
+  };
+
+  test("the newest open root that is not inert speaks, and one gone hands back to the one below", () => {
+    const roots = speechRoots();
+    assert.equal(roots.top(), null);
+    const sheet = root("sheet", { open: true });
+    const dialog = root("dialog", { open: true });
+    const offSheet = roots.add(sheet);
+    const offDialog = roots.add(dialog);
+    assert.equal(roots.top(), dialog);
+    (dialog as unknown as Fake).inert = true;
+    assert.equal(roots.top(), sheet, "an inert root took the voices");
+    (dialog as unknown as Fake).inert = false;
+    (dialog as unknown as Fake).open = false;
+    assert.equal(roots.top(), sheet, "a closed dialog took the voices");
+    (dialog as unknown as Fake).open = true;
+    offDialog();
+    assert.equal(roots.top(), sheet);
+    offSheet();
+    assert.equal(roots.top(), null);
+  });
+
+  test("a sheet that turns modal over an open dialog stays under it once raiseModalsAbove raises the dialog, whose close event never drops it", () => {
+    const roots = speechRoots();
+    const dialog = root("dialog", { open: true });
+    roots.add(dialog);
+    const sheet = root("sheet", { open: true });
+    roots.add(sheet);
+    assert.equal(roots.top(), sheet);
+    // raiseModalsAbove closes and reopens the dialog: the registry hears no close, only the raise.
+    roots.raise([dialog]);
+    assert.equal(roots.top(), dialog, "the dialog raised above the sheet lost its speech");
+  });
+
+  test("each Room page keeps its own roots, so a preview's sheets never take the DM's voices", () => {
+    const dms = speechRoots();
+    const previews = speechRoots();
+    previews.add(root("preview sheet", { open: true }));
+    assert.equal(dms.top(), null);
+  });
+
+  test("listeners hear adds, drops and raises", () => {
+    const roots = speechRoots();
+    let heard = 0;
+    roots.subscribe(() => heard++);
+    const a = root("a");
+    const off = roots.add(a);
+    roots.raise([a]);
+    off();
+    off();
+    assert.equal(heard, 3);
   });
 });
