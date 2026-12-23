@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from "react";
 
 /** A text box as far as its selection goes. */
 export type SelectableField = { value: string; selectionStart?: number | null; selectionEnd?: number | null };
@@ -12,19 +12,50 @@ export function selectedWhole(field: SelectableField, number: boolean): boolean 
   return field.selectionStart === 0 && field.selectionEnd === field.value.length && (number || field.value !== "");
 }
 
+type Box = HTMLInputElement | HTMLTextAreaElement;
+
+/**
+ * A note that `field` was selected whole, taken before a value from outside is drawn into it. Call `draw` with the
+ * focused element once it is drawn, and `drop` for a note that will never be drawn. A key can land between the two, and
+ * what it typed must not be selected for the next key to replace, so input on the field spends the note.
+ */
+export function noteSelection(field: Pick<Box, "value" | "setSelectionRange" | "addEventListener" | "removeEventListener">): { draw(focused: unknown): void; drop(): void } {
+  const was = field.value;
+  let typed = false;
+  const onInput = () => {
+    typed = true;
+  };
+  field.addEventListener("input", onInput);
+  const drop = () => field.removeEventListener("input", onInput);
+  return {
+    draw(focused) {
+      drop();
+      if (!typed && field.value !== was && focused === field) field.setSelectionRange(0, field.value.length);
+    },
+    drop,
+  };
+}
+
 /**
  * A value drawn into a focused box drops its selection and leaves the caret at the end, so what was about to replace the
- * old value would be added to the new one. Call the returned function just before drawing a value from outside: a focused
- * box that was selected whole is selected whole again. A caret or a part selection is left as the browser leaves it.
+ * old value would be added to the new one. `own` holds the caller's boxes, and no other box is ever read or touched. Call
+ * the returned function just before drawing a value from outside: a focused box of the caller's that was selected whole
+ * is selected whole again. A caret or a part selection is left as the browser leaves it.
  */
-export function useSelectAgain(number = false): () => void {
-  // State, not a ref, so the note is read in the commit that draws the value and never by a later one, such as a keystroke's.
-  const [noted, setNoted] = useState<{ field: HTMLInputElement; was: string } | null>(null);
+export function useSelectAgain(own: readonly RefObject<Box | null>[], number = false): () => void {
+  // Each ref is one object for the life of its owner, so the first list stands for all of them.
+  const boxes = useRef(own);
+  const pending = useRef<ReturnType<typeof noteSelection> | null>(null);
+  // State, not the ref above, so the note is drawn in the commit that draws the value and never by a later one.
+  const [noted, setNoted] = useState<ReturnType<typeof noteSelection> | null>(null);
   useLayoutEffect(() => {
-    if (noted && noted.field.value !== noted.was && document.activeElement === noted.field) noted.field.setSelectionRange(0, noted.field.value.length);
+    noted?.draw(document.activeElement);
   }, [noted]);
   return useCallback(() => {
-    const field = document.activeElement as HTMLInputElement | null;
-    if (field && selectedWhole(field, number)) setNoted({ field, was: field.value });
+    const field = boxes.current.map((box) => box.current).find((box) => box !== null && box === document.activeElement);
+    if (!field || !selectedWhole(field, number)) return;
+    pending.current?.drop();
+    pending.current = noteSelection(field);
+    setNoted(pending.current);
   }, [number]);
 }

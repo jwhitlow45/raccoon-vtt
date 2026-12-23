@@ -382,7 +382,12 @@ function EffectDetail(props: {
   const latest = useRef({ view, options });
   latest.current = { view, options };
   const synced = useRef(existing);
-  const selectAgain = useSelectAgain();
+  // The text boxes of this form's own that follow. Its number fields look after themselves (ui.tsx).
+  const spellBox = useRef<HTMLInputElement>(null);
+  const labelBox = useRef<HTMLInputElement>(null);
+  const glyphBox = useRef<HTMLInputElement>(null);
+  const triggerBox = useRef<HTMLInputElement>(null);
+  const selectAgain = useSelectAgain([spellBox, labelBox, glyphBox, triggerBox]);
   useEffect(() => {
     if (!existing || synced.current === existing) return;
     synced.current = existing;
@@ -539,12 +544,13 @@ function EffectDetail(props: {
           ) : null}
           {key === "readied" ? (
             <FieldRow label="Trigger" fill hint="What it waits for, such as “if the door opens”.">
-              <Input aria-label="Trigger" value={label} maxLength={MAX_TRIGGER} onChange={(e) => setLabel(e.target.value)} style={{ flex: 1 }} />
+              <Input ref={triggerBox} aria-label="Trigger" value={label} maxLength={MAX_TRIGGER} onChange={(e) => setLabel(e.target.value)} style={{ flex: 1 }} />
             </FieldRow>
           ) : null}
           {key === "concentrating" ? (
             <FieldRow label="Spell" fill>
               <input
+                ref={spellBox}
                 aria-label="Spell"
                 value={spell}
                 maxLength={80}
@@ -557,10 +563,10 @@ function EffectDetail(props: {
           {key === "custom" ? (
             <>
               <FieldRow label="Label" fill>
-                <input aria-label="Label" value={label} maxLength={80} placeholder="Marked by Vex" onChange={(e) => setLabel(e.target.value)} style={{ ...fieldStyle(), flex: 1 }} />
+                <input ref={labelBox} aria-label="Label" value={label} maxLength={80} placeholder="Marked by Vex" onChange={(e) => setLabel(e.target.value)} style={{ ...fieldStyle(), flex: 1 }} />
               </FieldRow>
               <FieldRow label="Emoji or letters" hint="Up to 2 characters show on the token.">
-                <Input aria-label="Emoji or letters" value={glyph} maxLength={8} placeholder="MV" onChange={(e) => setGlyph(e.target.value)} style={{ width: 100, textAlign: "center" }} />
+                <Input ref={glyphBox} aria-label="Emoji or letters" value={glyph} maxLength={8} placeholder="MV" onChange={(e) => setGlyph(e.target.value)} style={{ width: 100, textAlign: "center" }} />
               </FieldRow>
               <FieldRow label="Color">
                 <div style={{ display: "flex", flexWrap: "wrap", gap: theme.space(1), justifyContent: "flex-end" }}>

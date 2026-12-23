@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode, type Ref } from "react";
+import { useEffect, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode, type Ref, type RefObject } from "react";
 import { Button } from "../../components/Button.tsx";
 import type { IconName } from "../../components/Icon.tsx";
 import { buttonLook } from "../../components/looks.ts";
@@ -62,7 +62,7 @@ type DraftFocus = {
  * closes or a panel that remounts, commits what was typed then, since no
  * blur comes from an element that is gone.
  */
-function useDraft(value: string, number = false): [string, (v: string) => void, DraftFocus, { current: () => void }] {
+function useDraft(value: string, number = false): [string, (v: string) => void, DraftFocus, { current: () => void }, RefObject<(HTMLInputElement & HTMLTextAreaElement) | null>] {
   const [draft, setDraft] = useState(value);
   const editing = useRef(false);
   // blur() runs the blur handler at once, from the render that still holds
@@ -70,7 +70,8 @@ function useDraft(value: string, number = false): [string, (v: string) => void, 
   // this mark for that handler instead of relying on the reset.
   const discarding = useRef(false);
   const leave = useRef<() => void>(() => {});
-  const selectAgain = useSelectAgain(number);
+  const box = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
+  const selectAgain = useSelectAgain([box], number);
   useEffect(() => {
     if (editing.current) return;
     selectAgain();
@@ -106,6 +107,7 @@ function useDraft(value: string, number = false): [string, (v: string) => void, 
       },
     },
     leave,
+    box,
   ];
 }
 
@@ -124,7 +126,7 @@ export function TextField(props: {
   /** The room search's anchor id (features/search/entry.ts), set as `data-search` on the field. */
   search?: string;
 }) {
-  const [draft, setDraft, focus, leave] = useDraft(props.value);
+  const [draft, setDraft, focus, leave, box] = useDraft(props.value);
   const commit = () => {
     if (draft !== props.value) props.onCommit(draft);
   };
@@ -132,6 +134,7 @@ export function TextField(props: {
   const describedBy = useRowHint();
   const disabled = useHeld(props.disabled);
   const common = {
+    ref: box,
     id: props.id,
     "data-search": props.search,
     "aria-label": props.label,
@@ -236,7 +239,7 @@ export function NumberField(props: NumberFieldProps) {
 /** The number field itself. A Stepper centers its value between the buttons that change it. */
 function DraftNumber(props: NumberFieldProps & { align: "right" | "center" }) {
   const text = props.value === undefined ? "" : String(props.value);
-  const [draft, setDraft, focus, leave] = useDraft(text, true);
+  const [draft, setDraft, focus, leave, box] = useDraft(text, true);
   const result = numberCommit(draft, props);
   const commit = () => {
     setDraft(result.shows);
@@ -254,6 +257,7 @@ function DraftNumber(props: NumberFieldProps & { align: "right" | "center" }) {
   const disabled = useHeld(props.disabled);
   return (
     <input
+      ref={box}
       id={props.id}
       data-search={props.search}
       aria-label={props.label}

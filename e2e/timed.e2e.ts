@@ -649,4 +649,78 @@ describe("time spans on effects", () => {
     for (const effect of [id, tired]) await ops.send({ t: "actor.effect.remove", target: bree, effectId: effect });
     await waitFor("both off Bree", () => (find(id) || find(tired) ? null : true));
   });
+
+  /**
+   * Places `key` in the focused box between a follow's note and its draw: as React writes `next` into Max HP, which is
+   * after the note and before anything is selected again. The input event does not bubble, so it reaches the box's own
+   * listeners as a key does and leaves React, which is in the middle of that write, to read the box at the next key.
+   */
+  async function typeInTheGap(next: string, key: string, change: () => Promise<unknown>): Promise<void> {
+    await dm.evaluate(
+      ([next, key]) => {
+        type Box = { value: string; getAttribute(n: string): string | null; dispatchEvent(e: unknown): void };
+        const page = globalThis as unknown as {
+          rvttPlaced: boolean;
+          Event: new (type: string) => unknown;
+          document: { activeElement: Box; querySelector(selector: string): Box };
+        };
+        // React keeps its own `value` property on each box it renders, so the write is watched there, not on the prototype.
+        const max = page.document.querySelector('input[aria-label="Max HP"]');
+        const own = Object.getOwnPropertyDescriptor(max, "value")!;
+        page.rvttPlaced = false;
+        Object.defineProperty(max, "value", {
+          ...own,
+          set(value: string) {
+            own.set!.call(max, value);
+            if (value !== next) return;
+            Object.defineProperty(max, "value", own);
+            page.rvttPlaced = true;
+            const box = page.document.activeElement;
+            // Over a selection a key replaces it: the follower's own box was selected whole, so it holds the key alone.
+            Object.getOwnPropertyDescriptor(Object.getPrototypeOf(box) as object, "value")!.set!.call(box, key!);
+            box.dispatchEvent(new page.Event("input"));
+          },
+        });
+      },
+      [next, key],
+    );
+    await change();
+    await waitFor(`the key placed as Max HP follows to ${next}`, async () => ((await dm.evaluate(() => (globalThis as unknown as { rvttPlaced: boolean }).rvttPlaced)) ? true : null));
+  }
+
+  const maxHp = (n: number) => () => ops.send({ t: "actor.hp", target: { characterId: run.bree }, change: { kind: "set", max: n } });
+
+  test("fe1-cond-6. a key typed while a selected number follows another device is kept, so the next key adds to it", async () => {
+    const panel = await openCard(dm, run.bree);
+    await maxHp(30)();
+    const max = panel.getByLabel("Max HP", { exact: true });
+    await waitFor("Max HP", async () => ((await max.inputValue()) === "30" ? true : null));
+    await max.focus();
+    await max.selectText();
+    try {
+      await typeInTheGap("40", "7", maxHp(40));
+      await dm.keyboard.type("8");
+      assert.equal(await max.inputValue(), "78");
+    } finally {
+      // Escape throws the typed number away, so it is never sent and the next step's field follows again.
+      await dm.keyboard.press("Escape");
+    }
+  });
+
+  test("fe1-cond-7. a number following another device never touches a box of someone else's that has focus", async () => {
+    const panel = await openCard(dm, run.bree);
+    await maxHp(30)();
+    const max = panel.getByLabel("Max HP", { exact: true });
+    await waitFor("Max HP", async () => ((await max.inputValue()) === "30" ? true : null));
+    const heading = panel.getByRole("button", { name: "Notes", exact: true });
+    if ((await heading.getAttribute("aria-expanded")) === "false") await heading.click();
+    const notes = panel.getByLabel("Note for DMs only", { exact: true });
+    await notes.fill("");
+    await notes.focus();
+    await typeInTheGap("40", "h", maxHp(40));
+    await dm.keyboard.type("i");
+    assert.equal(await notes.inputValue(), "hi");
+    await notes.fill("");
+    await notes.blur();
+  });
 });
