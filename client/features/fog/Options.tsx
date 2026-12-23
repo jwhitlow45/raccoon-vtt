@@ -1,4 +1,6 @@
 import { useStore } from "zustand";
+import type { RoomState } from "#shared/model.ts";
+import { onPlayersScene, openFloor } from "#shared/rules/floors.ts";
 import { cellWord, isHex, sceneGrid, type Grid } from "#shared/rules/grid.ts";
 import { useShallow } from "zustand/react/shallow";
 import { Icon, type IconName } from "../../components/Icon.tsx";
@@ -6,7 +8,7 @@ import { useRoomScope } from "../../state/scope.ts";
 import { useRoomActions, useRoomStore, useRoomView } from "../../state/view.ts";
 import { ChoiceTiles, ConfirmButton, OptButton, OptionsStrip, OptSegmented, PickCloses, ValueChip } from "../measure/controls.tsx";
 import { brushLabel, lastEditIds, publishLabel, publishShort, type FogMode } from "./shapes.ts";
-import { BRUSH_WIDTHS, FOG_MODES, pickFogMode, useFogStore, type FogShapeKind } from "./store.ts";
+import { BRUSH_WIDTHS, FOG_MODES, fogReceipt, pickFogMode, useFogStore, type FogPress, type FogShapeKind } from "./store.ts";
 import { closeFogPolygon } from "./tool.tsx";
 import { EXPLORED_UNDO_HINT, visionOn } from "../vision/sightMode.ts";
 
@@ -29,29 +31,80 @@ export function shapeHint(shape: FogShapeKind, g: Grid): string {
   return shape === "room" && isHex(g) ? "Tap a room closed in by wall lines." : HINTS[shape];
 }
 
+/**
+ * Whether the fog on this scene reaches the players now, and if not, what
+ * keeps it from them: "seen" exactly where rules/floors.ts `playersSee`
+ * says so. Where several things do, the first of these speaks, since the
+ * later ones change nothing until it is gone.
+ */
+export type FogReach = "seen" | "scene" | "floor" | "blackout";
+
+export function fogReach(state: RoomState, sceneId: string): FogReach {
+  if (!onPlayersScene(state, sceneId)) return "scene";
+  if (!openFloor(state, sceneId)) return "floor";
+  return state.meta.view?.blackout === true ? "blackout" : "seen";
+}
+
+const UNSEEN: Record<Exclude<FogReach, "seen">, string> = {
+  scene: "Players aren't on this map.",
+  floor: "Players can't see this floor yet.",
+  blackout: "Players see black for now.",
+};
+
+/** What a press did, for players who don't see it. */
+const DONE: Record<FogPress, string> = { reveal: "Map cleared.", hide: "Map fogged.", publish: "Draft applied." };
+
+/** Added fog leaves the ground the party's creatures see right now (the server's `forgetUnderHides`). */
+const KEPT_IN_SIGHT = "Players keep what's in sight.";
+
+/**
+ * The options line: what players get, then what a drag or a tap does. The
+ * line shows one row and cuts the rest until it is tapped, so the first
+ * sentence is short enough to stand whole on a 320 px phone at 130%. After
+ * a press that changed the players' fog it says what they have now instead,
+ * with no gesture after it.
+ */
+export function fogLine(s: { live: boolean; mode: FogMode; drafted: number; vision: boolean; reach: FogReach; said: FogPress | null; gesture: string }): string {
+  return s.vision ? `${withoutUndo(s)} ${EXPLORED_UNDO_HINT}` : withoutUndo(s);
+}
+
+function withoutUndo(s: Parameters<typeof fogLine>[0]): string {
+  if (s.said !== null) {
+    if (s.reach !== "seen") return `${DONE[s.said]} ${UNSEEN[s.reach]}`;
+    if (s.said === "publish") return "Players have your changes.";
+    if (s.said === "reveal") return "Players see the whole map.";
+    return s.vision ? KEPT_IN_SIGHT : "Players see none of this map.";
+  }
+  if (!s.live) return `${s.drafted > 0 ? "Players don't see your draft." : "Edits stay in your draft."} ${s.gesture}`;
+  if (s.reach !== "seen") return `${UNSEEN[s.reach]} ${s.gesture}`;
+  return `${s.mode === "hide" && s.vision ? KEPT_IN_SIGHT : "Players see each edit now."} ${s.gesture}`;
+}
+
 /** A brush width's title, in the scene's cell word. */
 export function brushTitle(w: number, g: Grid): string {
   return `${w} ${cellWord(g, w !== 1)} wide`;
 }
 
 /**
- * The fog tool's options (docs/design/design-v1-tool-options.md 9.6): what a drag
- * does now on the line, then reveal or hide, the shape, draft or live, and
- * the draft's Reveal, Undo and Discard by priority. Fog all and Reveal all
- * are always in ⋯, a second tap away, because they change what players
- * see at once.
+ * The fog tool's options (docs/design/design-v1-tool-options.md 9.6): what
+ * players get and what a drag does now on the line, then reveal or hide,
+ * the shape, draft or live, and the draft's Reveal, Undo and Discard by
+ * priority. Fog all and Reveal all are always in ⋯, a second tap away,
+ * because they change what players see at once.
  */
 export default function FogOptions() {
   const fogState = useFogStore();
   const scope = useRoomScope();
   const s = useStore(
     fogState,
-    useShallow((f) => ({ mode: f.mode, shape: f.shape, width: f.width, live: f.live, poly: f.poly, note: f.note })),
+    useShallow((f) => ({ mode: f.mode, shape: f.shape, width: f.width, live: f.live, poly: f.poly, note: f.note, said: f.said })),
   );
   const sceneId = useRoomView((v) => v.sceneId);
   const scene = useRoomView((v) => (v.sceneId ? v.floorView?.scenes[v.sceneId] : undefined));
   const feetPerCell = useRoomView((v) => v.floorView?.meta.settings.feetPerCell ?? 5);
   const draft = useRoomView((v) => (v.sceneId ? v.floorView?.fogDrafts[v.sceneId] : undefined));
+  const reach = useRoomView((v) => (v.view && v.sceneId ? fogReach(v.view, v.sceneId) : "scene"));
+  const tiles = useRoomView((v) => v.floorView?.fogTiles);
   const store = useRoomStore();
   const actions = useRoomActions();
   if (!scene || !sceneId) return null;
@@ -79,8 +132,15 @@ export default function FogOptions() {
     );
   }
 
-  const words = shapeHint(s.shape, grid);
-  const hint = s.note ?? `${s.live ? `${words} Players see it at once.` : words}${visionOn(scene) ? ` ${EXPLORED_UNDO_HINT}` : ""}`;
+  // Once the fog changes again, by an Undo or a co-DM, a receipt would say what is no longer so.
+  const said = s.said && s.said.sceneId === sceneId && s.said.tiles === tiles ? s.said.op : null;
+  const hint = s.note ?? fogLine({ live: s.live, mode: s.mode, drafted, vision: visionOn(scene), reach, said, gesture: shapeHint(s.shape, grid) });
+  const answered = (op: FogPress) => ({
+    onAnswer: fogReceipt(fogState, op, sceneId, () => {
+      const v = store.getState();
+      return { sceneId: v.sceneId, tiles: v.floorView?.fogTiles };
+    }),
+  });
   const corners = s.shape === "poly" && s.poly.length > 0;
   // A polygon with corners is a task: its controls lead, and the standing settings drop by 3 (9, "The task rule").
   const drop = corners ? 3 : 0;
@@ -178,7 +238,7 @@ export default function FogOptions() {
           priority: 1,
           compact: true,
           control: (
-            <OptButton tone="primary" short={publishShort(ops)} ends onClick={() => actions.dispatch({ t: "fog.publish", sceneId })}>
+            <OptButton tone="primary" short={publishShort(ops)} ends onClick={() => actions.dispatch({ t: "fog.publish", sceneId }, answered("publish"))}>
               {publishLabel(ops)}
             </OptButton>
           ),
@@ -212,13 +272,13 @@ export default function FogOptions() {
           id: "fogAll",
           priority: 9,
           always: true,
-          control: <ConfirmButton label="Fog all" confirm="Tap again: fog all" title="Cover the whole scene for the players now" onConfirm={() => actions.dispatch({ t: "fog.reset", sceneId, to: "hidden" })} />,
+          control: <ConfirmButton label="Fog all" confirm="Tap again: fog all" title="Cover the whole scene for the players now" onConfirm={() => actions.dispatch({ t: "fog.reset", sceneId, to: "hidden" }, answered("hide"))} />,
         },
         {
           id: "revealAll",
           priority: 9,
           always: true,
-          control: <ConfirmButton label="Reveal all" confirm="Tap again: reveal all" title="Clear the whole scene for the players now" onConfirm={() => actions.dispatch({ t: "fog.reset", sceneId, to: "revealed" })} />,
+          control: <ConfirmButton label="Reveal all" confirm="Tap again: reveal all" title="Clear the whole scene for the players now" onConfirm={() => actions.dispatch({ t: "fog.reset", sceneId, to: "revealed" }, answered("reveal"))} />,
         },
       ]}
     />

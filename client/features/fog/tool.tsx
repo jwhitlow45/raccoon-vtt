@@ -12,7 +12,7 @@ import { retryableLazy } from "../../lib/retryableLazy.ts";
 import type { ToolContext, ToolDef, ToolPointer } from "../tools.ts";
 import { dispatchGesture } from "../../state/actions.ts";
 import { fogMessages, fogOps, hexRoomShapes, polyShape, rectShape, roomShapes, snapPoint, strokeShapes, type Point } from "./shapes.ts";
-import { fogSlot, resetFogGesture } from "./store.ts";
+import { fogSlot, resetFogGesture, startFogGesture } from "./store.ts";
 import { fogCycle } from "../toolChoices.ts";
 import { TOOL_ORDER } from "../toolbarOrder.ts";
 
@@ -125,7 +125,7 @@ export const fogTool: ToolDef = {
       const fogState = tool.store;
       tool.downAt = p.screen;
       const { shape } = fogState.getState();
-      fogState.setState({ note: null });
+      startFogGesture(fogState);
       if (shape === "rect") fogState.setState({ rect: { a: p.world, b: p.world } });
       else if (shape === "brush") fogState.setState({ stroke: [p.world] });
     },
