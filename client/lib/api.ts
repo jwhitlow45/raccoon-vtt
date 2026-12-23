@@ -17,12 +17,14 @@ import { cutText, wellFormed, wellFormedDeep } from "#shared/storable.ts";
  */
 
 export type MemberSummary = Pick<Member, "id" | "name" | "color">;
+/** A player this device may continue as. `online` is as of the answer, and missing from a server that does not send it. */
+export type JoinPlayer = MemberSummary & { online?: boolean };
 /**
  * Step 1 of the player join's answer: the ticket, the players this device
  * may continue as, and the colors the room's DMs use now, one per DM, with
  * no names or ids (docs/design/design-v1-visual.md 4.4).
  */
-export type JoinStep = { ticket: string; players: MemberSummary[]; dmColors: string[] };
+export type JoinStep = { ticket: string; players: JoinPlayer[]; dmColors: string[] };
 export type Me = {
   member: Pick<Member, "id" | "name" | "color" | "kind">;
   role: "dm" | "player";

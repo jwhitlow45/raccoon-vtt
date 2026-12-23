@@ -1,3 +1,4 @@
+import type { TagTone } from "../components/tones.ts";
 import type { JoinMode } from "../lib/api.ts";
 
 /**
@@ -71,5 +72,49 @@ export function startClosedPoll(refresh: () => void, env: ClosedPollEnv): () => 
     clearInterval(timer);
     env.win.removeEventListener("focus", read);
     env.page.removeEventListener("visibilitychange", read);
+  };
+}
+
+/**
+ * How long "Who are you?" says who is online: as long as its ticket acts
+ * (server/auth/tickets.ts), since both are as old as the password's answer.
+ */
+export const TAGS_STAND_MS = 5 * 60_000;
+
+/** The tag beside a player to continue as, in the Members panel's words, or none where the server did not say. */
+export function presenceTag(online: boolean | undefined): { word: "Online" | "Offline"; tone: TagTone } | null {
+  if (online === undefined) return null;
+  return online ? { word: "Online", tone: "success" } : { word: "Offline", tone: "muted" };
+}
+
+/** Whether the tags of an answer from `answeredAt` may still show. A clock set back since then says nothing of their age, so they go. */
+export function tagsStand(answeredAt: number, now: number): boolean {
+  const age = now - answeredAt;
+  return age >= 0 && age < TAGS_STAND_MS;
+}
+
+/** The parts of the browser the tags' end listens to, apart so a test can stand in for them. */
+export type TagsEnv = {
+  page: { addEventListener(type: string, fn: () => void): void; removeEventListener(type: string, fn: () => void): void };
+  win: { addEventListener(type: string, fn: () => void): void; removeEventListener(type: string, fn: () => void): void };
+};
+
+/**
+ * Calls `end` once the tags may no longer show. The timer alone would not
+ * do: a sleeping page's timers wait, so the clock is read again as the page
+ * comes back into view or out of the browser's cache. It sends nothing.
+ * Returns the stop.
+ */
+export function watchTags(answeredAt: number, end: () => void, env: TagsEnv): () => void {
+  const read = () => {
+    if (!tagsStand(answeredAt, Date.now())) end();
+  };
+  const timer = setTimeout(end, TAGS_STAND_MS - (Date.now() - answeredAt));
+  env.page.addEventListener("visibilitychange", read);
+  env.win.addEventListener("pageshow", read);
+  return () => {
+    clearTimeout(timer);
+    env.page.removeEventListener("visibilitychange", read);
+    env.win.removeEventListener("pageshow", read);
   };
 }

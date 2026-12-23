@@ -311,7 +311,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/main.tsx", sites: 1, ...APP },
   { file: "client/pages/Admin.tsx", sites: 7, ...APP },
   { file: "client/pages/Home.tsx", sites: 31, ...APP },
-  { file: "client/pages/Join.tsx", sites: 13, ...APP },
+  { file: "client/pages/Join.tsx", sites: 14, ...APP },
   // Development pages
   { file: "client/dev/DevRoom.tsx", sites: 4, ...DEV },
   { file: "client/dev/Kit.tsx", sites: 134, ...DEV },
@@ -1326,6 +1326,7 @@ export const PRIMITIVES: readonly string[] = [
   "client/pages/Home.tsx#KnownRoomRow",
   "client/pages/Home.tsx#OtherDevice",
   "client/pages/Home.tsx#YourRooms",
+  "client/pages/Join.tsx#ContinueAs",
   "client/pages/Join.tsx#Join",
   "client/pages/Join.tsx#PasswordStep",
   "client/pages/Join.tsx#PickPlayer",

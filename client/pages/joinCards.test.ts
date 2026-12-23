@@ -1,7 +1,14 @@
+import "../components/testing/register.ts";
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { askView, CLOSED_POLL_MS, joinCards, startClosedPoll, type ClosedPollEnv } from "./joinCards.ts";
+import { TICKET_TTL_MS } from "#server/auth/tickets.ts";
+import { memberRow } from "../panels/memberRow.ts";
+import { askView, CLOSED_POLL_MS, joinCards, presenceTag, startClosedPoll, TAGS_STAND_MS, tagsStand, watchTags, type ClosedPollEnv, type TagsEnv } from "./joinCards.ts";
 import { LETTING_IN, waitingLine } from "./askToJoin.ts";
+
+const { createElement } = await import("react");
+const { renderToStaticMarkup } = await import("react-dom/server");
+const { ContinueAs } = await import("./Join.tsx");
 
 const cards = (over: Partial<Parameters<typeof joinCards>[0]>) => joinCards({ mode: "ask", picking: false, view: "password", looked: true, linked: false, ...over });
 
@@ -84,5 +91,90 @@ describe("the closed card's poll (LP30FIX-S-4)", () => {
     assert.equal(f.count(), 0);
     t.mock.timers.tick(CLOSED_POLL_MS * 3);
     assert.equal(reads, 0);
+  });
+});
+
+describe("the Online and Offline tags of the players to continue as (docs/design/design-v1-join-requests.md 2.2)", () => {
+  /** The listeners of a page and its window, so a test can fire them and count what is left. */
+  function fake() {
+    const listeners = new Map<string, Set<() => void>>();
+    const target = (prefix: string) => ({
+      addEventListener: (type: string, fn: () => void) => void (listeners.get(prefix + type) ?? listeners.set(prefix + type, new Set()).get(prefix + type)!).add(fn),
+      removeEventListener: (type: string, fn: () => void) => void listeners.get(prefix + type)?.delete(fn),
+    });
+    const env: TagsEnv = { page: target("page:"), win: target("win:") };
+    return { env, fire: (key: string) => listeners.get(key)?.forEach((fn) => fn()), count: () => [...listeners.values()].reduce((n, set) => n + set.size, 0) };
+  }
+
+  test("the words and tones are the Members panel's, and a server that does not say gets no tag", () => {
+    assert.deepEqual(presenceTag(true), { word: "Online", tone: "success" });
+    assert.deepEqual(presenceTag(false), { word: "Offline", tone: "muted" });
+    assert.equal(presenceTag(undefined), null);
+    for (const online of [true, false]) assert.equal(presenceTag(online)?.word, memberRow({ kind: "player", own: false, online }).tag);
+  });
+
+  test("they stand as long as the ticket they came with acts, and not once the clock was set back", () => {
+    assert.equal(TAGS_STAND_MS, TICKET_TTL_MS);
+    assert.equal(tagsStand(1000, 1000), true);
+    assert.equal(tagsStand(1000, 1000 + TAGS_STAND_MS - 1), true);
+    assert.equal(tagsStand(1000, 1000 + TAGS_STAND_MS), false);
+    assert.equal(tagsStand(1000, 999), false);
+  });
+
+  test("a page left open loses them after five minutes, once, and leaves nothing behind", (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 50_000 });
+    const f = fake();
+    let ended = 0;
+    // Built a second after the answer: the five minutes count from the answer.
+    const stop = watchTags(49_000, () => ended++, f.env);
+    t.mock.timers.tick(TAGS_STAND_MS - 1001);
+    f.fire("page:visibilitychange");
+    f.fire("win:pageshow");
+    assert.equal(ended, 0, "a look back within the time ends nothing");
+    t.mock.timers.tick(1);
+    assert.equal(ended, 1);
+    stop();
+    assert.equal(f.count(), 0);
+  });
+
+  test("a page that slept past the time loses them as it comes back, though its timer waited", (t) => {
+    for (const woken of ["page:visibilitychange", "win:pageshow"]) {
+      // The clock alone moves on, as it does while a page's timers sleep.
+      let now = 50_000;
+      const clock = t.mock.method(Date, "now", () => now);
+      const f = fake();
+      let ended = 0;
+      const stop = watchTags(50_000, () => ended++, f.env);
+      now += 60 * 60_000;
+      f.fire(woken);
+      stop();
+      clock.mock.restore();
+      assert.equal(ended, 1, woken);
+    }
+  });
+
+  test("leaving the step first ends them with nothing left to fire", (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 50_000 });
+    const f = fake();
+    let ended = 0;
+    watchTags(50_000, () => ended++, f.env)();
+    t.mock.timers.tick(TAGS_STAND_MS * 2);
+    assert.equal(ended, 0);
+    assert.equal(f.count(), 0);
+  });
+
+  test("a button says the tag after the name, and one past its time keeps its room and gives up its words", () => {
+    const button = (online: boolean | undefined, tagStands: boolean) =>
+      renderToStaticMarkup(createElement(ContinueAs, { player: { id: "k", name: "Kim", color: "#30a46c", ...(online === undefined ? {} : { online }) }, tagStands, disabled: false, onPick: () => undefined }));
+    assert.match(button(true, true), /aria-label="Continue as Kim, Online"/);
+    assert.match(button(false, true), /aria-label="Continue as Kim, Offline"/);
+    assert.doesNotMatch(button(true, true), /visibility/);
+    const old = button(true, false);
+    assert.doesNotMatch(old, /aria-label/, "its name is its words alone");
+    assert.match(old, /visibility:hidden[^>]*><span[^>]*>Online</, "the tag keeps its room, unseen");
+    const unknown = button(undefined, true);
+    assert.doesNotMatch(unknown, /aria-label|Online|Offline/);
+    for (const markup of [old, unknown, button(true, true)]) assert.match(markup, />Continue as Kim</);
+    for (const markup of [button(true, true), button(false, true)]) assert.doesNotMatch(markup, /disabled/, "an online player is picked like any other");
   });
 });

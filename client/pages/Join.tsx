@@ -4,8 +4,9 @@ import { Card, ErrorText, Field, Page } from "../components/Field.tsx";
 import { Loading } from "../components/Loading.tsx";
 import { RowDot } from "../components/Row.tsx";
 import { Swatches } from "../components/Swatches.tsx";
+import { Tag } from "../components/Tag.tsx";
 import { useTurnstile } from "../components/Turnstile.tsx";
-import { api, ApiError, type JoinMode, type JoinStep, type Me, type MyJoinRequest } from "../lib/api.ts";
+import { api, ApiError, type JoinMode, type JoinPlayer, type JoinStep, type Me, type MyJoinRequest } from "../lib/api.ts";
 import { rememberedName, rememberName } from "../lib/device.ts";
 import { readKnownRooms } from "../lib/knownRooms.ts";
 import { freeColor, memberSwatches } from "../lib/memberColor.ts";
@@ -16,7 +17,7 @@ import { AskToJoin, OutcomeCard } from "./AskToJoin.tsx";
 import { completeWithRecovery, hasMember } from "./askToJoin.ts";
 import { DmLinkEntry } from "./DmLinkEntry.tsx";
 import { HomeHeader } from "./Home.tsx";
-import { askView, joinCards, startClosedPoll } from "./joinCards.ts";
+import { askView, joinCards, presenceTag, startClosedPoll, tagsStand, watchTags } from "./joinCards.ts";
 import {
   CHALLENGE_NOTICE,
   CHALLENGE_UNAVAILABLE,
@@ -66,7 +67,7 @@ export function Join(props: {
   onJoined(me: Me): void;
 }) {
   const { roomId, joinMode: mode } = props;
-  const [step, setStep] = useState<(JoinStep & { entered: Entered }) | null>(null);
+  const [step, setStep] = useState<(JoinStep & { entered: Entered; answeredAt: number }) | null>(null);
   const [start, setStart] = useState(() => linkStart(props.link));
   // A device that was a DM here and lost its grant (signed out, a replaced
   // DM link, DM removed) comes back with the DM link, so that comes first.
@@ -113,7 +114,7 @@ export function Join(props: {
   );
 
   const passwordCard = (
-    <PasswordStep roomId={roomId} start={start} onOk={(ok, entered) => setStep({ ...ok, entered })} onModeChanged={props.onRefreshMode} />
+    <PasswordStep roomId={roomId} start={start} onOk={(ok, entered) => setStep({ ...ok, entered, answeredAt: Date.now() })} onModeChanged={props.onRefreshMode} />
   );
 
   const cards = joinCards({ mode, picking: step !== null, view, looked: lookup.kind === "done", linked });
@@ -125,6 +126,7 @@ export function Join(props: {
         roomId={roomId}
         ticket={step.ticket}
         players={step.players}
+        answeredAt={step.answeredAt}
         dmColors={step.dmColors}
         onJoined={props.onJoined}
         onModeChanged={() => {
@@ -346,14 +348,52 @@ function PasswordStep(props: {
   );
 }
 
+/** Whether the players' Online and Offline tags still show (joinCards.ts watchTags). Once gone they stay gone, until a password's next answer brings a new list. */
+function useTagsStand(answeredAt: number): boolean {
+  const [stand, setStand] = useState(() => tagsStand(answeredAt, Date.now()));
+  useEffect(() => watchTags(answeredAt, () => setStand(false), { page: document, win: window }), [answeredAt]);
+  return stand;
+}
+
 function settling(err: unknown): boolean {
   return err instanceof ApiError && (err.code === "busy" || err.code === "already_in");
+}
+
+/**
+ * One player to continue as, with whether they were online when the
+ * password was accepted, so nobody takes over a player in use without
+ * knowing it. It asks for nothing more: two devices may play one player.
+ */
+export function ContinueAs(props: { player: JoinPlayer; tagStands: boolean; disabled: boolean; onPick(): void }) {
+  const { player, tagStands } = props;
+  const tag = presenceTag(player.online);
+  return (
+    <Button
+      disabled={props.disabled}
+      // The tag's word follows the name after a comma, so a screen reader pauses between the two.
+      aria-label={tag && tagStands ? `Continue as ${player.name}, ${tag.word}` : undefined}
+      onClick={props.onPick}
+      // Button centers its content. A list of names reads down its left edge.
+      style={{ justifyContent: "flex-start", gap: theme.space(3), textAlign: "left" }}
+    >
+      <RowDot color={player.color} size={14} />
+      <span style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>Continue as {player.name}</span>
+      {tag ? (
+        // A tag past its time keeps its room, so no name moves or wraps anew under a finger.
+        <span style={{ display: "flex", flex: "none", visibility: tagStands ? undefined : "hidden" }}>
+          <Tag tone={tag.tone}>{tag.word}</Tag>
+        </span>
+      ) : null}
+    </Button>
+  );
 }
 
 function PickPlayer(props: {
   roomId: string;
   ticket: string;
   players: JoinStep["players"];
+  /** When the password's answer came, which says how old its Online and Offline tags are. */
+  answeredAt: number;
   dmColors: readonly string[];
   onJoined(me: Me): void;
   onExpired(): void;
@@ -372,6 +412,7 @@ function PickPlayer(props: {
   /** Players removed from the roster while this list was open. */
   const [gone, setGone] = useState<readonly string[]>([]);
   const players = props.players.filter((p) => !gone.includes(p.id));
+  const stand = useTagsStand(props.answeredAt);
   const swatches = memberSwatches({ players, dmColors: props.dmColors });
   const colorLabel = useId();
 
@@ -457,16 +498,7 @@ function PickPlayer(props: {
           </p>
           <div style={{ display: "grid", gap: theme.space(2) }}>
             {players.map((p) => (
-              <Button
-                key={p.id}
-                disabled={busy}
-                onClick={() => void complete({ memberId: p.id }, p.name)}
-                // Button centers its content. A list of names reads down its left edge.
-                style={{ justifyContent: "flex-start", gap: theme.space(3), textAlign: "left" }}
-              >
-                <RowDot color={p.color} size={14} />
-                Continue as {p.name}
-              </Button>
+              <ContinueAs key={p.id} player={p} tagStands={stand} disabled={busy} onPick={() => void complete({ memberId: p.id }, p.name)} />
             ))}
           </div>
         </Card>
