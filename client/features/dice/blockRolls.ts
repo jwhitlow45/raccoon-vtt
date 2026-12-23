@@ -141,7 +141,7 @@ export function abilityRows(ability: AbilityKey, input: AbilityRowsInput): Abili
   const { creature } = roller;
   const key = creatureKey(state, creature);
   const presetOf = (test: D20Test) => presetFor(dice, creature, test, { rolls });
-  // A DM's free roll for a creature no player plays starts secret, so Roll secretly would repeat the tap (D-261031-131).
+  // A DM's free roll for a creature no player plays, or a token that hides its name, starts secret, so Roll secretly would repeat the tap (D-261031-131).
   const secretTap = startsSecret(state, dm, [creature]);
   const tests: { id: string; kind: AbilityRow["kind"]; test: Extract<D20Test, { kind: "save" | "check" }>; words: string }[] = [
     { id: "check", kind: "check", test: checkTest(ability), words: "Check" },

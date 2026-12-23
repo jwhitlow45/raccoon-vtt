@@ -5060,7 +5060,7 @@ function ownsRow(ctx: Ctx, row: ProjectedEntry): boolean {
  * kept when it reaches them (diceRollReach) and names no token or one in
  * their sight now, so a token's roll follows that token's events and none
  * passes a blackout. With none kept there is no line.
- * Open to everyone, or the
+ * Open to everyone, or to the player (`openTo`), or the
  * player's own, it reads in full, the tag only for its roller, and so the
  * AC its rolls were compared with, which can be a creature's the player may
  * not know: a line without its AC reads as one that never had any, so no
@@ -5082,8 +5082,9 @@ function projectDiceCtx(ctx: Ctx, data: Extract<LogEvent, { type: "dice" }>, lin
   });
   if (rolls.length === 0) return null;
   const mine = data.by === ctx.viewer.memberId;
-  if (data.to === "dm" && !mine) return { type: "dice", by: data.by, to: "dm", rolls: [] };
-  const out: Extract<LogEvent, { type: "dice" }> = { type: "dice", by: data.by, to: data.to, rolls };
+  const openTo = data.openTo?.includes(ctx.viewer.memberId) === true;
+  if (data.to === "dm" && !mine && !openTo) return { type: "dice", by: data.by, to: "dm", rolls: [] };
+  const out: Extract<LogEvent, { type: "dice" }> = { type: "dice", by: data.by, to: openTo ? "all" : data.to, rolls };
   if (mine && data.tag !== undefined) out.tag = data.tag;
   if (mine && data.part !== undefined) out.part = data.part;
   if (data.batch !== undefined) out.batch = data.batch;

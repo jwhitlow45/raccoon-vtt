@@ -450,6 +450,9 @@ describe("a card's roll keeps a DC players may not see off its line", () => {
     assert.equal(seen && "dc" in seen, false);
     // A DM's monster rolls in secret, so its DC stays on the line for the DMs alone.
     assert.deepEqual(concentrationRollTo(goblinRoom(), true, { target: { tokenId: "g2" }, dc: 11 }), { to: "dm", dc: 11 });
+    // So does a token of Bree that hides its name.
+    state.tokens.hooded = token("hooded", { nameHidden: true, actor: { ref: "bree" } });
+    assert.deepEqual(concentrationRollTo(state, true, { target: { tokenId: "hooded" }, dc: 11 }), { to: "dm", dc: 11 });
   });
 });
 

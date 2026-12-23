@@ -9,14 +9,14 @@ import { ReceiptTracker } from "./useReceipt.ts";
 
 /**
  * Where the Dice panel's Secret starts (docs/design/design-v1-dice.md 8.2 and 17):
- * pressed only for a DM's roll for a monster. With no creature in the roll,
- * the panel's own, the DM's selection, decides, so the chip shows what its
- * next roll does.
+ * pressed only for a DM's roll for a monster or a token that hides its name.
+ * With no creature in the roll, the panel's own, the DM's selection,
+ * decides, so the chip shows what its next roll does.
  */
 describe("the panel's Secret start", () => {
   const view = room({
     characters: { thorn: character("thorn", { ownerIds: ["p1"] }) },
-    tokens: { goblin: token("goblin"), thorn: token("thorn", { kind: "pc", actor: { ref: "thorn" } }) },
+    tokens: { goblin: token("goblin"), thorn: token("thorn", { kind: "pc", actor: { ref: "thorn" } }), hooded: token("hooded", { nameHidden: true, actor: { ref: "thorn" } }) },
   });
   const dm = (selectedIds: string[]) => ({ view, you: { memberId: "dm1", role: "dm" as const }, local: { ...INITIAL_LOCAL, selectedIds } });
 
@@ -33,6 +33,12 @@ describe("the panel's Secret start", () => {
   test("a roll's own creatures win over the selection", () => {
     assert.equal(secretStartIn(dm(["thorn"]), [{ tokenId: "goblin" }]), true);
     assert.equal(secretStartIn(dm(["goblin"]), [{ characterId: "thorn" }]), false);
+  });
+
+  test("a token that hides its name starts pressed, whoever is behind it", () => {
+    assert.equal(secretStartIn(dm(["hooded"]), []), true);
+    assert.equal(secretStartIn(dm([]), [{ tokenId: "hooded" }]), true);
+    assert.equal(secretStartIn(dm(["hooded"]), [{ characterId: "thorn" }]), false, "its page's roll names the character");
   });
 
   test("a player's panel never starts pressed", () => {

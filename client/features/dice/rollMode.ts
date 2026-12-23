@@ -5,9 +5,10 @@ export type RollModeOverride = "adv" | "dis" | "secret" | "normal";
 export type RollVisibility = "selectable" | "request" | "creature" | "repeat";
 /**
  * `secretByDefault`: an ordinary tap here is secret already, as a DM's free
- * roll for a creature no player plays (startsSecret), and nothing presses
- * Secret away from that, so Roll secretly would send just what the tap
- * sends and is left out (D-261031-131).
+ * roll for a creature no player plays or a token that hides its name
+ * (startsSecret), and nothing presses Secret away from that, so Roll
+ * secretly would send just what the tap sends and is left out
+ * (D-261031-131).
  */
 export type RollModeCapability = { d20: boolean; visibility: RollVisibility; damage?: boolean; batch?: boolean; repeat?: boolean; manual?: RollPresses; secretByDefault?: boolean };
 /** The manual choices an ordinary tap here would apply, which Roll normally drops: an Adv or Dis pressed or typed (`mode`), and a Secret pressed away from where it starts (`secret`). */

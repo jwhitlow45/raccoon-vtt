@@ -11,7 +11,7 @@ import type { ActorTarget, Op, OpOf, RestoreEntry } from "./protocol.ts";
 import { applyOp } from "./reducer.ts";
 import { hpUndoRestore } from "./reducer/hpUndo.ts";
 import { visionRules } from "./ruleHooks.ts";
-import { apply, character, DM, diceLine, env, member, P1, P2, room, scene, token } from "./testutil.ts";
+import { actor, apply, character, DM, diceLine, env, member, P1, P2, room, scene, token } from "./testutil.ts";
 
 /*
  * How a line, a roll, a source, a correction and a refusal name a character
@@ -353,6 +353,45 @@ describe("rolls", () => {
       assert.deepEqual(line(after), [[undefined, "thorn"]], where);
       assert.equal(JSON.stringify(projectState(after, P1, ANY)).includes("hooded"), false, where);
     }
+  });
+
+  test("a death save and a recharge roll of the DM's by a token that hides its name read the same whoever is behind it, and open to the character's own player", () => {
+    const own = actor({ life: "dying", hp: { cur: 0, max: 20, temp: 0 } });
+    const behind = (thorn: object) => {
+      const state = table([hooded()]);
+      state.characters.thorn = { ...state.characters.thorn!, actor: own, ...thorn };
+      return state;
+    };
+    const rooms = { "a player's hero": behind({}), "an ally the DM runs": behind({ ownerIds: [], party: true }), "a creature of its own": table([hooded("hooded", { actor: { inline: own } })]) };
+    const death = { t: "actor.deathRoll", tag: "t1", target: { tokenId: "hooded" } } as DiceOp;
+    const recharge = { t: "actor.rechargeRoll", tag: "t1", target: { tokenId: "hooded" }, key: "a:web", name: "Web", min: 5 } as DiceOp;
+    const after = (state: RoomState, asked: DiceOp, opVersion?: number, by = DM, draw = 11) => {
+      const op = resolveDiceOp(asked, state, { draw: () => draw, batch: "AbCdEfGhIjKlMnOp" });
+      assert.ok(op.ok, op.ok ? "" : op.message);
+      const result = applyOp(state, op.op, by, { ...env(5), ...(opVersion === undefined ? {} : { opVersion }) });
+      assert.ok(result.ok);
+      return result.state;
+    };
+    const lines = (state: RoomState, v: Viewer) => [projectState(state, v, ANY).log, projectArchivedLog(state, state.log, v, ANY)];
+    const dice = (state: RoomState, v: Viewer) => held(state, v).filter((d) => d.type === "dice").map((d) => [d.to, d.rolls.length]);
+    for (const [what, asked, draw] of [["a death save", death, 11], ["a natural 20", death, 20], ["a recharge roll", recharge, 4]] as const) {
+      const [hero, ally, creature] = Object.values(rooms).map((state) => after(state, asked, undefined, DM, draw));
+      assert.deepEqual(dice(creature!, P2), [["dm", 0]], `${what}: rolled in secret`);
+      for (const other of [hero!, ally!]) assert.deepEqual(lines(other, P2), lines(creature!, P2), what);
+      assert.deepEqual(dice(hero!, P1), [["all", 1]], `${what}, for Thorn's player`);
+      assert.deepEqual(dice(ally!, P1), [["dm", 0]], what);
+      for (const v of [P1, P2]) assert.equal(JSON.stringify(lines(hero!, v)).includes("openTo"), false, what);
+      const given = { ...hero!, characters: { ...hero!.characters, thorn: { ...hero!.characters.thorn!, ownerIds: ["p1", "p2"] } } };
+      assert.deepEqual([dice(given, P1), dice(given, P2)], [[["all", 1]], [["dm", 0]]], "whoever plays it later reads what they read then");
+      assert.deepEqual(dice(after(rooms["a player's hero"], asked, 73, DM, draw), P2), [["all", 1]], `${what} stored before version 74`);
+      assert.deepEqual(dice(after(rooms["a player's hero"], asked, undefined, P1, draw), P2), [["all", 1]], `${what} by its own player`);
+    }
+  });
+
+  test("a DM's own Secret keeps a roll by such a token from its character's player too", () => {
+    const op = resolveDiceOp({ t: "dice.roll", tag: "t", to: "dm", rolls: [{ formula: "1d20", creature: { tokenId: "hooded" } }] } as DiceOp, table([hooded()]), { draw: () => 9, batch: "AbCdEfGhIjKlMnOp" });
+    assert.ok(op.ok);
+    assert.deepEqual(held(apply(table([hooded()]), op.op, DM), P1).map((d) => d.type === "dice" && d.rolls.length), [0]);
   });
 
   test("by a token of the party's that hides its name, its player keeps them after it is gone", () => {

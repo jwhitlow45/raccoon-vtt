@@ -1,5 +1,5 @@
 import { naturalOf } from "../dice/roll.ts";
-import { startsSecret } from "../dice/secret.ts";
+import { playedCreature, startsSecret } from "../dice/secret.ts";
 import { dmCharacters, healRevivesDead, keptRollsMarked, usesStamped } from "../migrate.ts";
 import type { DiceRoll, LogEvent } from "../model.ts";
 import { ANSWERED_MEANWHILE, SETTLED_MEANWHILE } from "../permissions.ts";
@@ -198,13 +198,29 @@ function rolledAnswer(tx: Tx, op: Sys, asked: Asked<"roll.dice">): void {
 }
 
 /**
+ * Who reads a creature's death save or recharge roll, which sends no choice
+ * of Secret: a DM's roll for a monster is secret and every other roll open,
+ * as a roll's Secret starts (docs/design/design-v1-dice.md 17). A character
+ * whose token hides its name rolls in secret as a monster does, and its own
+ * players, fixed as it is rolled, read it open all the same.
+ */
+function creatureAudience(tx: Tx, target: ActorTarget): Pick<Extract<LogEvent, { type: "dice" }>, "to" | "openTo"> {
+  const { state } = tx;
+  if (!startsSecret(state, tx.actor.role === "dm", [target], tx.env.opVersion)) return { to: "all" };
+  const token = "tokenId" in target && playedCreature(state, target) ? tx.token(target.tokenId) : undefined;
+  const character = token && "ref" in token.actor ? ownEntry(state.characters, token.actor.ref) : undefined;
+  const players = (character?.ownerIds ?? []).filter((id) => ownEntry(state.members, id)?.kind === "player");
+  return players.length > 0 ? { to: "dm", openTo: players } : { to: "dm" };
+}
+
+/**
  * A death save rolled on the server (docs/design/design-v1-roll-options.md 4.3):
  * its `dice` line, then the save counted from the creature as it stands
  * now, so no later write can overwrite newer counts. 10 or more is a
  * success and less a failure, a natural 1 two failures, and a natural 20
  * regains 1 HP (SRD 5.2.1). A creature no longer dying gets the line and no
- * change. A DM's roll for a monster is secret, and every other roll open,
- * as a roll's Secret starts (docs/design/design-v1-dice.md 17). A natural
+ * change. It is secret or open as a roll's Secret starts
+ * (creatureAudience). A natural
  * 20's HP line says who applied it (saysWho) unless the roll is open and
  * names the creature just as that line does, its marks of who saw it
  * included, so whoever reads the one reads the other. A character rolled
@@ -218,8 +234,8 @@ function deathRoll(tx: Tx, op: Sys, asked: Asked<"actor.deathRoll">): void {
   // A roll of an open death save settles it, from whichever surface (docs/design/design-v1-combat-controls.md 2.3).
   if (asked.record !== undefined) checkPrompt(tx, resolved, asked.record, "deathSave");
   const roll: DiceRoll = { ...result, label: "Death save", ...rollCreature(tx, asked.target) };
-  const to = startsSecret(tx.state, tx.actor.role === "dm", [asked.target]) ? "dm" : "all";
-  tx.addEvent({ type: "dice", tag: asked.tag, batch: op.batch, by: tx.actor.memberId, to, rolls: [roll] });
+  const audience = creatureAudience(tx, asked.target);
+  tx.addEvent({ type: "dice", tag: asked.tag, batch: op.batch, by: tx.actor.memberId, ...audience, rolls: [roll] });
   const actor = resolved.actor;
   if (actor.life !== "dying") return;
   const natural = naturalOf(result);
@@ -234,7 +250,7 @@ function deathRoll(tx: Tx, op: Sys, asked: Asked<"actor.deathRoll">): void {
     const revert = hpRevertOf(actor, healed.actor, tx.state.encounter?.entries ?? []);
     const events = healed.events.map((e): ActorEvent => (e.type === "hp" ? { ...e, left, revert } : e));
     const rolledFor = rollCreature(tx, asked.target);
-    tx.addActorEvents(resolved, to === "all" && stableStringify(rolledFor) === stableStringify(tx.about(resolved)) ? events : saysWho(tx, events));
+    tx.addActorEvents(resolved, audience.to === "all" && stableStringify(rolledFor) === stableStringify(tx.about(resolved)) ? events : saysWho(tx, events));
     return;
   }
   const counted = applyDeathSaves(actor, Math.min(3, actor.deathSaves.ok + (success ? 1 : 0)), Math.min(3, actor.deathSaves.fail + (success ? 0 : natural === 1 ? 2 : 1)));
@@ -244,8 +260,8 @@ function deathRoll(tx: Tx, op: Sys, asked: Asked<"actor.deathRoll">): void {
 
 /**
  * A recharge roll on the server (docs/design/design-v1-combat-controls.md 3.1):
- * one `dice` line, "Fire Breath recharge", secret for the DM's monster as a
- * roll's Secret starts. `min` or more makes the ability ready, its mark
+ * one `dice` line, "Fire Breath recharge", secret or open as a roll's Secret
+ * starts (creatureAudience). `min` or more makes the ability ready, its mark
  * gone. With `record` it settles that turn's prompt for the key with its
  * total, so two devices rolling at once count one roll.
  */
@@ -256,8 +272,7 @@ function rechargeRoll(tx: Tx, op: Sys, asked: Asked<"actor.rechargeRoll">): void
   const due = `recharge:${asked.key}` as const;
   if (asked.record !== undefined) checkPrompt(tx, resolved, asked.record, due);
   const roll: DiceRoll = { ...result, label: rechargeLabel(asked.name), ...rollCreature(tx, asked.target) };
-  const to = startsSecret(tx.state, tx.actor.role === "dm", [asked.target]) ? "dm" : "all";
-  tx.addEvent({ type: "dice", tag: asked.tag, batch: op.batch, by: tx.actor.memberId, to, rolls: [roll] });
+  tx.addEvent({ type: "dice", tag: asked.tag, batch: op.batch, by: tx.actor.memberId, ...creatureAudience(tx, asked.target), rolls: [roll] });
   const actor = resolved.actor;
   const ready = result.total >= asked.min;
   let next = actor;

@@ -981,6 +981,7 @@ const logEvent = z.discriminatedUnion("type", [
     batch: z.string().regex(/^[A-Za-z0-9_-]{16}$/).optional(),
     by: id,
     to: z.enum(["all", "dm"]),
+    openTo: z.array(id).max(LIMITS.membersPerRoom).optional(),
     dc: dmToolSchemas.rollDc.optional(),
     ac: dmToolSchemas.rollDc.optional(),
     rolls: z

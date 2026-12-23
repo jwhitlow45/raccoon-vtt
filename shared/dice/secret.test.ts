@@ -34,6 +34,25 @@ describe("which rolls start secret", () => {
     assert.equal(startsSecret(state, true, [{ characterId: "npc" }]), false, "and that NPC itself, which its player's token plays");
   });
 
+  test("a DM's roll by a token that hides its name starts hidden, whoever is behind it, unless a player owns that token", () => {
+    const hooded = room({
+      characters: { ...state.characters, ally: character("ally", { party: true, ownerIds: [] }) },
+      tokens: {
+        hero: token("hero", { kind: "pc", nameHidden: true, actor: { ref: "thorn" } }),
+        ally: token("ally", { kind: "pc", nameHidden: true, actor: { ref: "ally" } }),
+        orc: token("orc", { nameHidden: true }),
+        worn: token("worn", { kind: "pc", nameHidden: true, actor: { ref: "thorn" }, ownerIds: ["p1"] }),
+        charmed: token("charmed", { nameHidden: true, ownerIds: ["p2"] }),
+        dms: token("dms", { kind: "pc", nameHidden: true, actor: { ref: "thorn" }, ownerIds: ["dm1"] }),
+      },
+    });
+    const secret = Object.keys(hooded.tokens).filter((tokenId) => startsSecret(hooded, true, [{ tokenId }]));
+    assert.deepEqual(secret, ["hero", "ally", "orc", "dms"]);
+    assert.equal(startsSecret(hooded, true, [{ characterId: "thorn" }]), false, "by the page, which names the character");
+    assert.equal(startsSecret(hooded, true, [{ tokenId: "hero" }], 73), false, "an op stored before version 74");
+    assert.equal(startsSecret(hooded, false, [{ tokenId: "hero" }]), false, "its player's own");
+  });
+
   test("several creatures start hidden when any is a monster, and a creature that is gone counts as one", () => {
     assert.equal(startsSecret(state, true, [{ characterId: "thorn" }, { tokenId: "goblin" }]), true);
     assert.equal(startsSecret(state, true, [{ characterId: "thorn" }, { tokenId: "wolf" }]), false);

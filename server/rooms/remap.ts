@@ -779,6 +779,7 @@ export function remapState(file: RoomState, opts: RemapOptions): RoomState {
         return {
           ...data,
           by: members.of(data.by),
+          ...(data.openTo !== undefined ? { openTo: memberList(data.openTo) } : {}),
           rolls: data.rolls.map((roll) => {
             const next = { ...roll };
             if (roll.tokenId !== undefined) next.tokenId = tokens.of(roll.tokenId);

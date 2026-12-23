@@ -3254,9 +3254,11 @@ export type LogEvent =
    * is, so each part's own line settles that part alone (1.2). `batch` is the
    * same for every batch of one tag and says nothing of the tag, so every
    * viewer groups a group's batches as one roll without learning the
-   * roller's ids.
+   * roller's ids. `openTo` names the players who read a secret roll in full
+   * all the same, the players of a character whose token hides its name
+   * (reducer/dice.ts creatureAudience). Only the DM's copy holds it.
    */
-  | { type: "dice"; tag?: string; part?: number; batch?: string; by: MemberId; to: "all" | "dm"; dc?: number; ac?: number; rolls: DiceRoll[] }
+  | { type: "dice"; tag?: string; part?: number; batch?: string; by: MemberId; to: "all" | "dm"; openTo?: MemberId[]; dc?: number; ac?: number; rolls: DiceRoll[] }
   /**
    * A player's ask for saves (docs/design/design-v1-player-save-spell.md 5.2):
    * written first in the op that asks, and again with `end` first in the op

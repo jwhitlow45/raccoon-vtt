@@ -68,8 +68,8 @@ export type DiceState = {
   dis: boolean;
   /**
    * Null is the roll's own start (`startsSecret`): pressed for a DM's roll
-   * for a monster, and not for a free formula, a creature a player plays,
-   * or any player's roll.
+   * for a monster or a token that hides its name, and not for a free
+   * formula, any other creature a player plays, or any player's roll.
    */
   secret: boolean | null;
   /**

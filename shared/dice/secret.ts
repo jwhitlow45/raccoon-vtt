@@ -1,5 +1,6 @@
 import type { RoomState } from "../model.ts";
-import { playerPlays, playersToken } from "../project.ts";
+import { dmCharacters } from "../migrate.ts";
+import { anyPlayer, playerPlays, playersToken } from "../project.ts";
 import type { ActorTarget } from "../protocol.ts";
 import { ownEntry } from "../records.ts";
 
@@ -28,9 +29,18 @@ export function playedCreature(state: Pick<RoomState, "members" | "characters" |
  * creature a player plays, start in the open, and the roll's own Secret
  * hides one. A player's roll always starts in the open. A roll for several
  * creatures starts hidden when any of them is a monster.
+ *
+ * A token that hides its name starts one as a monster does, whoever is
+ * behind it, unless a player owns the token itself: players know that one
+ * as a player's. An op stored before version 74 asks who plays the creature
+ * alone.
  */
-export function startsSecret(state: Pick<RoomState, "members" | "characters" | "tokens">, dm: boolean, creatures: readonly ActorTarget[]): boolean {
-  return dm && creatures.some((c) => !playedCreature(state, c));
+export function startsSecret(state: Pick<RoomState, "members" | "characters" | "tokens">, dm: boolean, creatures: readonly ActorTarget[], opVersion?: number): boolean {
+  const unnamed = (c: ActorTarget): boolean => {
+    const token = "tokenId" in c && dmCharacters(opVersion) ? ownEntry(state.tokens, c.tokenId) : undefined;
+    return token?.nameHidden === true && !anyPlayer(state, token.ownerIds);
+  };
+  return dm && creatures.some((c) => !playedCreature(state, c) || unnamed(c));
 }
 
 /**

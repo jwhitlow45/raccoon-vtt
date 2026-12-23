@@ -931,6 +931,15 @@ describe("whispers through an export (shared/logRings.ts)", () => {
   });
 });
 
+test("a secret roll open to a character's players names them by their new ids, and none who did not come through", () => {
+  const state = room();
+  state.log = [{ id: "1:0", at: AT, kind: "event", data: { type: "dice", by: "dm1", to: "dm", openTo: ["p1", "gone"], rolls: [{ formula: "1d20", faces: [9], total: 9 }] } }];
+  const parsed = parseRoomState(JSON.parse(JSON.stringify(state)));
+  assert.ok(parsed.ok, parsed.ok ? "" : parsed.message);
+  const out = remapState(parsed.state, { assets: new Map(), newId: () => uuidv7(), memberIds: new Map([["dm1", "m-dm"], ["p1", "m-p1"]]) });
+  const data = out.log[0]?.data;
+  assert.deepEqual(data?.type === "dice" && [data.by, data.to, data.openTo], ["m-dm", "dm", ["m-p1"]]);
+});
 
 describe("an HP line's source on import (docs/design/design-v1-damage-source.md 3.6, D-261222-191)", () => {
   const memberIds = new Map([["dm1", "m-dm"], ["p1", "m-p1"], ["p2", "m-p2"]]);

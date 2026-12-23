@@ -429,7 +429,8 @@ export function concentrationCard(input: ConcentrationInput): ConcentrationModel
 /** A concentration roll that decided it, as a notice once the card goes: "Thorn rolled 14: concentration holds.". */
 /**
  * Where a concentration roll goes and the DC its line carries: hidden from
- * players only for a DM's monster, and in the open without the DC, which
+ * players only where a DM's roll starts secret, for a monster or a token
+ * that hides its name (startsSecret), and in the open without the DC, which
  * tells the damage to players without the creature's exact HP (dcOnLine).
  */
 export function concentrationRollTo(view: Pick<RoomState, "members" | "characters" | "tokens">, dm: boolean, prompt: { target: ActorTarget; dc?: number }): { to: "all" | "dm"; dc?: number } {
