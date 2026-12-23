@@ -1,8 +1,9 @@
 import { historyMessageSchema } from "#shared/undoContract.ts";
 import { OP_VERSION } from "#shared/migrate.ts";
-import { expandGroup, loneEphSchema, serverMessageSchema, type ClientMessage, type EphEvent, type GroupFrame, type GroupRoster, type PreviewPace, type ServerMessage } from "#shared/protocol.ts";
+import { expandGroup, loneEphSchema, serverMessageSchema, type ClientMessage, type ClientOp, type EphEvent, type GroupFrame, type GroupRoster, type PreviewPace, type ServerMessage } from "#shared/protocol.ts";
 import { mainFloorId, sameScene } from "#shared/rules/floors.ts";
 import { shouldReloadForBuild, type BuildReload } from "../lib/buildReload.ts";
+import { mintedOf } from "./ids.ts";
 import type { RoomStore } from "./store.ts";
 import { backoffDelay, BACKOFF_CAP_MS, realClock, Timer, type Clock } from "./timing.ts";
 import type { You } from "./types.ts";
@@ -532,6 +533,10 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocket {
   /** The scene the in-flight `scene` or `hello` asked for. */
   let requestedScene: string | null = null;
   let sceneInFlight = false;
+  /** The ids of the things this page made by ops that went out on this socket. */
+  const madeHere = new Set<string>();
+  /** The DM's pick waits for its create to go out, which asks for it (sendOp). */
+  let sceneHeld = false;
   /** Whether the hello waiting for its snapshot went on a socket that was open, a resync's or a scene switch's. */
   let helloWhileOpen = false;
 
@@ -733,6 +738,7 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocket {
     paceTimer.clear();
     unansweredK = null;
     sceneInFlight = false;
+    madeHere.clear();
     helloWhileOpen = false;
     ephQueue.clear();
     // Queued ends go with the socket, whose close the server ends its previews by, and so does each preview's window.
@@ -884,7 +890,10 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocket {
     const { clientId, resumeFrom } = room.prepareHello();
     // The scene projected, a main floor: a switch of floors within it asks for nothing.
     const current = room.store.getState().projectedSceneId;
-    const sceneId = role() === "dm" ? (wantedScene ?? current ?? undefined) : undefined;
+    // Ops wait for the snapshot, so one made offline is asked for after it (onSnapshot).
+    const wanted = wantedScene !== null && !createWaits(wantedScene) ? wantedScene : null;
+    const sceneId = role() === "dm" ? (wanted ?? current ?? undefined) : undefined;
+    sceneHeld = false;
     requestedScene = sceneId ?? null;
     if (sceneId && sceneId !== current) room.trackScene({ t: "request", sceneId });
     // Every page of this build asks for its member's id key (store.ts newId), so the room reads it as keyed.
@@ -904,8 +913,28 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocket {
     deadline.set(SNAPSHOT_DEADLINE_MS, () => giveUp("no snapshot"));
   }
 
+  /**
+   * Whether this page makes the scene by an op that has not gone out on
+   * this socket. The server does not know it then, and answers as for a
+   * deleted one.
+   */
+  function createWaits(sceneId: string): boolean {
+    return !madeHere.has(sceneId) && room.store.getState().pending.some((p) => mintedOf(p.op).includes(sceneId));
+  }
+
+  /** Sends an op, and right behind the create of the scene the DM waits for, asks for that scene. */
+  function sendOp(msg: ClientMessage): boolean {
+    if (!sendRaw(msg, true)) return false;
+    if (msg.t === "op") for (const id of mintedOf(msg.op as ClientOp)) madeHere.add(id);
+    if (sceneHeld && wantedScene !== null && madeHere.has(wantedScene)) sendScene();
+    return true;
+  }
+
+  /** Asks for the DM's pick, or leaves that to sendOp while its create waits. */
   function sendScene(): void {
     if (wantedScene === null) return;
+    sceneHeld = createWaits(wantedScene);
+    if (sceneHeld) return;
     if (!sendRaw({ t: "scene", sceneId: wantedScene })) return;
     requestedScene = wantedScene;
     sceneInFlight = true;
@@ -987,7 +1016,7 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocket {
       wantedScene = null;
     }
     // A DM made a player mid-switch has nothing left to load.
-    room.trackScene(msg.you.role === "dm" ? { t: "snapshot", sceneId: msg.you.sceneId, next: sceneInFlight ? requestedScene : null } : { t: "cancel" });
+    room.trackScene(msg.you.role === "dm" ? { t: "snapshot", sceneId: msg.you.sceneId, next: sceneInFlight ? requestedScene : wantedScene } : { t: "cancel" });
     if (msg.you.sceneId !== ephScene) {
       ephScene = msg.you.sceneId;
       openPreviews.clear();
@@ -1416,7 +1445,7 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocket {
   return {
     start() {
       if (phase !== "idle" || unsubscribeEnv) return;
-      room.setOutbox({ send: (msg) => sendRaw(msg, true) });
+      room.setOutbox({ send: sendOp });
       if (options.buildReload) unsubscribeStore = room.store.subscribe(considerBuildReload);
       unsubscribeEnv =
         env?.subscribe({

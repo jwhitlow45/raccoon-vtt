@@ -21,6 +21,7 @@ import {
   SCENE_RETRY_MS,
   SEND_BYTES_BURST,
   SEND_BYTES_PER_SEC,
+  SEND_FRAMES_BURST,
   SNAPSHOT_DEADLINE_MS,
   STALE_SNAPSHOT_MS,
   UNLOADED_WAIT_MS,
@@ -598,6 +599,81 @@ describe("scene switching", () => {
     assert.equal(s.last().take("op").length, 0);
     s.last().emit(s.snapshot());
     assert.equal(s.last().take("op").length, 1);
+  });
+});
+
+describe("a scene made while the connection is down", () => {
+  const made = (id: string) => ({ t: "scene.create", scene: { id, name: "Made offline", bounds: { w: 10, h: 10 } } }) as const;
+  /** The kinds of the frames the last socket was sent since the last call, in order, without the pings. */
+  const order = (s: ReturnType<typeof setup>) => s.last().sent.splice(0).map((m) => m.t).filter((t) => t !== "ping");
+  const toasts = (s: ReturnType<typeof setup>) => s.room.store.getState().toasts.map((t) => t.text);
+
+  /** A DM on s1 whose connection drops, makes a scene and opens it, and whose next socket is open with its hello sent. */
+  function offline(make: (s: ReturnType<typeof setup>, id: string) => void) {
+    const s = setup();
+    s.socket.start();
+    s.connect();
+    s.last().drop(1006);
+    const id = s.room.newId();
+    make(s, id);
+    s.socket.switchScene(id);
+    s.clock.advance(1_000);
+    s.last().open();
+    return { s, id };
+  }
+
+  for (const [what, make] of [
+    ["made", (s: ReturnType<typeof setup>, id: string) => void s.room.dispatch(made(id))],
+    ["copied", (s: ReturnType<typeof setup>, id: string) => void s.room.dispatch({ t: "scene.duplicate", sceneId: "s1", newSceneId: id, name: "Copy", include: { creatures: true, characters: false, fog: false, drawings: false } })],
+  ] as const) {
+    test(`the hello names the scene on screen, and one ${what} is asked for once its op has gone out`, () => {
+      const { s, id } = offline(make);
+      const [hello] = s.last().sent.filter((m) => m.t === "hello");
+      assert.equal(hello?.t === "hello" ? hello.sceneId : null, "s1", "the server does not know the new scene yet");
+      s.last().sent.length = 0;
+      assert.deepEqual(s.room.store.getState().sceneLoad, { requested: id, slow: false }, "the map says it loads all along");
+      s.last().emit(s.snapshot("s1"));
+      assert.deepEqual(order(s), ["op", "scene"]);
+      assert.deepEqual(toasts(s), []);
+      assert.equal(s.room.store.getState().sceneLoad.requested, id);
+      s.last().emit({ t: "resync", reason: "scene" });
+      const next = s.last().sent.filter((m) => m.t === "hello").at(-1);
+      assert.equal(next?.t === "hello" ? next.sceneId : null, id, "the server read the create before it, answered or not");
+      s.last().emit(s.snapshot(id, 1));
+      assert.deepEqual(s.room.store.getState().sceneLoad, { requested: null, slow: false });
+      assert.deepEqual(toasts(s), []);
+    });
+  }
+
+  test("a socket lost before the create is answered asks for the scene again only once the create has gone out again", () => {
+    const { s, id } = offline((r, sceneId) => void r.room.dispatch(made(sceneId)));
+    s.last().emit(s.snapshot("s1"));
+    s.last().drop(1006);
+    s.clock.advance(1_000);
+    s.last().open();
+    const [hello] = s.last().take("hello");
+    assert.equal(hello?.t === "hello" ? hello.sceneId : null, "s1");
+    // This time the room had taken it before the socket went.
+    s.last().emit(s.snapshot("s1", 1));
+    assert.deepEqual(order(s), ["ids", "scene"]);
+    assert.deepEqual(toasts(s), []);
+    assert.equal(s.room.store.getState().sceneLoad.requested, id);
+  });
+
+  test("a create behind more ops than one burst takes is waited for, and its scene asked for right behind it", () => {
+    const { s, id } = offline((r, sceneId) => {
+      for (let i = 0; i < SEND_FRAMES_BURST; i++) r.room.dispatch({ t: "scene.update", sceneId: "s1", patch: { name: `Crypt ${i}` } });
+      r.room.dispatch(made(sceneId));
+    });
+    s.last().emit(s.snapshot("s1"));
+    assert.deepEqual(s.last().take("scene"), []);
+    assert.equal(s.room.store.getState().sceneLoad.requested, id);
+    for (let i = 0; i < 40 && s.last().sent.every((m) => m.t !== "scene"); i++) s.clock.advance(250);
+    const sent = s.last().sent.filter((m) => m.t !== "ping");
+    const asked = sent.findIndex((m) => m.t === "scene");
+    const before = sent[asked - 1];
+    assert.equal(before?.t === "op" ? (before.op as ClientOp).t : null, "scene.create");
+    assert.deepEqual(toasts(s), []);
   });
 });
 

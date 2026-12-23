@@ -33,6 +33,8 @@ import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
  *   placement by keys.
  * - fe10arrival-8: a Universal VTT import.
  * - fe10arrival-9: a Battle mat from New scene.
+ * - fe10arrival-9b: one made while the connection is down opens once it is
+ *   back.
  * - fe10arrival-10: the notice and the Party row line up at every size, and
  *   on a small phone held sideways the notice ends over the toolbar beside
  *   the Scenes sheet and without it, cut short and opened with More.
@@ -58,8 +60,8 @@ const MAT = "Battle mat";
 
 type Json = Record<string, unknown>;
 
-/** A page's room socket through a route: while `held` is a list, what the server says waits in it, and `spoil` rewrites what the page sends. */
-type Wire = { page: WebSocketRoute | null; held: string[] | null; spoil: ((frame: Json) => Json) | null };
+/** A page's room socket through a route: while `held` is a list, what the server says waits in it, while `down` no socket opens, and `spoil` rewrites what the page sends. */
+type Wire = { page: WebSocketRoute | null; upstream: WebSocketRoute | null; down: boolean; held: string[] | null; spoil: ((frame: Json) => Json) | null };
 
 let server: Server;
 let browser: Browser;
@@ -74,7 +76,7 @@ const deskSocket = new SocketWatch("desk");
 const phoneSocket = new SocketWatch("phone");
 const anaSocket = new SocketWatch("ana");
 const consoles = { desk: new ConsoleWatch("desk"), phone: new ConsoleWatch("phone"), ana: new ConsoleWatch("ana") };
-const wire: Wire = { page: null, held: null, spoil: null };
+const wire: Wire = { page: null, upstream: null, down: false, held: null, spoil: null };
 
 const run = {
   roomId: "",
@@ -350,8 +352,10 @@ describe("fe-arrival: from a new scene to the party on it", { timeout: 900_000 }
     await phoneSocket.attach(phoneContext, phone);
     countSnapshots(phone);
     await phone.routeWebSocket(/\/ws\?room=/, (ws) => {
+      if (wire.down) return void ws.close({ code: 1012 });
       const upstream = ws.connectToServer();
       wire.page = ws;
+      wire.upstream = upstream;
       ws.onMessage((m) => {
         const frame = JSON.parse(String(m)) as Json;
         upstream.send(JSON.stringify(wire.spoil && frame.t === "op" ? wire.spoil(frame) : frame));
@@ -581,6 +585,27 @@ describe("fe-arrival: from a new scene to the party on it", { timeout: 900_000 }
     await form.getByRole("textbox", { name: "Scene name" }).fill("Clearing");
     await form.getByRole("button", { name: "Create", exact: true }).click();
     await noticeSays(phone, "Only you see Clearing. Players are on Battle mat.");
+    await act(phone, "Not now").click();
+    await home(phone);
+  });
+
+  test("fe10arrival-9b. a scene made while the connection is down opens once it is back, with the notice and no word of a deleted scene", async () => {
+    const form = await openSceneGroup(await openSheet("Scenes"), "New scene");
+    await form.getByRole("radio", { name: "Battle mat", exact: true }).click();
+    await form.getByRole("textbox", { name: "Scene name" }).fill("Made offline");
+    wire.down = true;
+    await wire.page!.close({ code: 1012 });
+    await wire.upstream!.close();
+    await phone.getByText(/^Reconnecting/).first().waitFor();
+    await form.getByRole("button", { name: "Create", exact: true }).click();
+    await phone.waitForTimeout(1_000);
+    assert.equal(sceneNamed("Made offline"), undefined, "the server has the scene already");
+    wire.down = false;
+    const id = await waitFor("the scene on the server", () => sceneNamed("Made offline") ?? null, 30_000);
+    await waitFor("the scene on the phone", () => phoneSocket.you?.sceneId === id || null, 30_000);
+    await noticeSays(phone, "Only you see Made offline. Players are on Battle mat.");
+    assert.equal(await phone.getByText(/could not be opened/).count(), 0);
+    await shots.take(phone, "fe-arrival-made-offline");
     await act(phone, "Not now").click();
     await home(phone);
   });
