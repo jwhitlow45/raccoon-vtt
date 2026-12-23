@@ -5,7 +5,7 @@ import type { PcFill } from "#shared/rules/pcFill.ts";
 import { afterSync, defaultTicks, planSync, sameRecord, syncPatch, syncResult, type SyncCharacter } from "#shared/rules/pcSync.ts";
 import { EMPTY_PC_STATS } from "#shared/rules/pcStats.ts";
 import { actor } from "#shared/testutil.ts";
-import { openDraft } from "./draft.ts";
+import { newRoll, openDraft } from "./draft.ts";
 import { alsoPatch } from "./fill.ts";
 import { changedMeanwhile, editorHelpCharacter, editorSyncPlan, editorSyncUse, onlyGoneDropped, openFlow, resourcesSave, resourcesUnsaved, saveExpect, stepFlow, type FlowEvent, type FlowState } from "./flow.ts";
 import { levelUps, resourcesAfter } from "#shared/rules/classResources.ts";
@@ -80,6 +80,27 @@ describe("the editor's flow", () => {
     const hp = alsoPatch(state.also, saved).actor?.hp;
     assert.deepEqual(hp, { max: 45 });
     assert.deepEqual(afterSync(saved, { actor: { hp: hp! } }, AT).actor.hp, { cur: 35, max: 45, temp: 0 });
+  });
+
+  test("someone else's re-sync since the editor opened: what it brought is new to this draft, and the character's AC is no one's own", () => {
+    const AT = "2026-10-20T19:00:00.000Z";
+    const read = (dex: number, ac: number, ...names: string[]): PcFill => ({ source: "ddb", stats: { abilities: { ...EMPTY_PC_STATS.abilities, dex }, rolls: names.map((name) => ({ ...newRoll("weapon", uuidv7()), name })) }, level: 5, name: "Bree", actor: { ac }, warnings: [], read: { weapon: true, spell: true, other: true } });
+    const synced = (who: SyncCharacter, f: PcFill) => {
+      const plan = planSync({ mode: "resync", stats: who.stats, level: 5, character: who, fill: f, newId: () => uuidv7() });
+      return afterSync(who, syncPatch(who, syncResult(plan, defaultTicks(plan)))!.patch, AT);
+    };
+    const saved = synced({ name: "Bree", level: 5, actor: actor({ ac: 15 }) }, read(14, 15, "Dagger"));
+    const live = synced(saved, read(16, 16, "Dagger", "Sling"));
+    const opened = openDraft(saved);
+    const planned = (now: SyncCharacter) => editorSyncPlan(read(16, 17, "Dagger", "Sling"), openFlow(opened.draft), opened, now, () => uuidv7());
+    const plan = planned(live);
+    assert.deepEqual(plan.items.map((i) => [i.section, i.type === "roll" ? i.theirs!.roll.name : i.id]), [["changes", "field:abilities.dex"], ["changes", "Sling"]]);
+    assert.deepEqual(plan.also.map((a) => [a.key, a.on]), [["ac", true]]);
+    // One typed over what D&D Beyond last gave is kept, and with nothing it last gave there is nothing to keep.
+    const typed = { ...live, actor: { ...live.actor, ac: 18 } };
+    assert.deepEqual([planned(typed).also, planned(typed).items.find((i) => i.id === "field:ac")?.section], [[], "kept"]);
+    const { ac: _ac, ...base } = live.ddbSync!.base;
+    assert.deepEqual(planned({ ...typed, ddbSync: { ...live.ddbSync!, base } }).also.map((a) => a.key), ["ac"]);
   });
 
   test("several D&D Beyond fills before Save: each is reviewed against what the last one took, and its record replaces the last one (RSBUILD-ASTRA-02)", () => {
@@ -326,6 +347,13 @@ describe("the editor's class resources", () => {
     const t = ticks ?? defaultTicks(plan);
     return { plan, ticks: t, use: editorSyncUse(syncResult(plan, t), saved, { fill: f, ticks: t }) };
   };
+
+  test("Rage that someone else synced and then removed since the editor opened reads as removed, since its list is live", () => {
+    const live: SyncCharacter = { ...savedBree(), resources: [] };
+    const opened = openDraft({ stats: live.stats!, level: 5 });
+    const plan = editorSyncPlan(read([rageRead()]), openFlow(opened.draft), opened, live, () => uuidv7());
+    assert.deepEqual(plan.items.map((i) => [i.section, i.type === "resource" && i.case]), [["kept", "deleted"]]);
+  });
 
   test("(a) Use it holds the fill, its ticks, the list and the hash of the list it was planned from", () => {
     const saved = savedBree();

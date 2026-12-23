@@ -1,4 +1,4 @@
-import type { Character, PcStats } from "#shared/model.ts";
+import type { Character, DdbSync, PcStats } from "#shared/model.ts";
 import { expectHash, type ExpectSubject } from "#shared/permissions.ts";
 import { stableStringify } from "#shared/project.ts";
 import { MAX_PC_ROLLS, type CharacterExpect, type CharacterPatch, type DdbSyncPatch } from "#shared/protocol.ts";
@@ -96,17 +96,35 @@ export type SyncUse = { stats: PcStats; level: number | undefined; also: AlsoSet
 export function editorSyncPlan(
   fill: PcFill,
   state: Pick<FlowState, "draft" | "also" | "record">,
-  opened: { draft: PcDraft; had: boolean },
+  opened: { draft: PcDraft; had: boolean; ddbSync?: DdbSync },
   saved: Pick<Character, "name" | "actor" | "ddbSync" | "resources">,
   newId: () => string,
 ): SyncPlan {
   const block = opened.had || state.record !== null || draftDirty(opened.draft, state.draft) ? state.draft.stats : undefined;
   // The class resources plan against the live list and the saved record's part, never a pending record, whose new ids the live list lacks (6.2 b).
-  const character = { ...pendingCharacter(saved, state.also, state.record), ...(saved.resources ? { resources: saved.resources } : {}) };
+  const character = { ...pendingCharacter({ ...saved, ddbSync: draftRecord(opened.ddbSync, saved.ddbSync) }, state.also, state.record), ...(saved.resources ? { resources: saved.resources } : {}) };
   const resourceRecord = saved.ddbSync
     ? { ...(saved.ddbSync.res ? { res: saved.ddbSync.res } : {}), ...(saved.ddbSync.gone ? { gone: saved.ddbSync.gone } : {}), ...(saved.ddbSync.from !== undefined ? { from: saved.ddbSync.from } : {}) }
     : null;
   return planSync({ mode: "editor", stats: block, level: state.draft.level, character, fill, resourceRecord, newId });
+}
+
+/**
+ * The record the draft is compared with before a fill makes one of its own:
+ * the one the editor opened on. The live one can already name rolls this
+ * draft never had, as after someone else's import, or this player's own
+ * Save with no connection, and the review then says they were removed here.
+ * The fields beside the block are read live, so what D&D Beyond last gave
+ * for them is the live record's.
+ */
+function draftRecord(opened: DdbSync | undefined, live: DdbSync | undefined): DdbSync | undefined {
+  if (!opened) return undefined;
+  const base = { ...opened.base };
+  for (const key of ["ac", "hpMax", "speeds", "senses", "classes"] as const) {
+    delete base[key];
+    if (live?.base[key] !== undefined) Object.assign(base, { [key]: live.base[key] });
+  }
+  return { ...opened, base };
 }
 
 /**

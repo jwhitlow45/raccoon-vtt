@@ -3,10 +3,11 @@ import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
 import { createStore } from "zustand";
 import { BLOCK_SAVES_TOO_FAST, CHARACTER_CHANGED, LIMITS, serializedBytes } from "#shared/limits.ts";
-import { SKILL_KEYS, type PcRoll, type PcStats } from "#shared/model.ts";
+import { SKILL_KEYS, type Character, type PcRoll, type PcStats } from "#shared/model.ts";
 import { expectHash } from "#shared/permissions.ts";
 import { MAX_PC_ROLLS, type ClientOp } from "#shared/protocol.ts";
-import { hash12 } from "#shared/rules/pcSync.ts";
+import { readDdbCharacter } from "#shared/ddb/read.ts";
+import { defaultTicks, hash12, planSync, syncResult } from "#shared/rules/pcSync.ts";
 import { EMPTY_PC_STATS } from "#shared/rules/pcStats.ts";
 import { DM, P1, character, room } from "#shared/testutil.ts";
 import { LocalServer } from "../../dev/localServer.ts";
@@ -61,7 +62,9 @@ async function readDdb(...weapons: string[]) {
   await field("Open its data in D&D Beyond, copy the whole page, and paste it here. It is read on this device, up to 5 MiB.", JSON.stringify(ddbSheet("Bree", weapons)));
   await pressed("Read it");
   await settled();
+  const review = words();
   await pressed("Use it");
+  return review;
 }
 
 /** Bree's editor open on her stat block, or on a new weapon. */
@@ -252,6 +255,14 @@ describe("a Save while someone else adds rolls to the same character", () => {
   });
 });
 
+/** A re-sync of a character from a D&D Beyond sheet, as its first ticks have it. */
+function reread(who: Character, sheet: ReturnType<typeof ddbSheet>, tag: string) {
+  let n = 0;
+  const newId = () => `${tag}${++n}`;
+  const plan = planSync({ mode: "resync", stats: who.stats, level: who.level, character: who, fill: readDdbCharacter(sheet, newId)!, newId });
+  return { plan, result: syncResult(plan, defaultTicks(plan)) };
+}
+
 /** Bree's player at the room's real store, whose ops reach a stand-in for the server one at a time. */
 async function atTheTable() {
   const at = place();
@@ -291,9 +302,30 @@ async function atTheTable() {
   return {
     rolls,
     names: () => rolls().map((r) => r.name),
-    async open() {
-      openPcStats(scope, "bree");
+    async open(start?: "weapon") {
+      openPcStats(scope, "bree", start ? { start } : {});
       await settled();
+    },
+    /** Every op on its way reaches the server, those that go again too. */
+    async settle() {
+      for (let i = 0; sent.length > 0; i++) {
+        assert.ok(i < 10, "the Saves settle");
+        await this.arrive();
+      }
+    },
+    /** The DM imports her from D&D Beyond, and this page hears of it. */
+    async dmReads(...weapons: string[]) {
+      const { result } = reread(server.state.characters.bree!, ddbSheet("Bree", weapons), "dm");
+      const patch = { stats: { rolls: result.stats.rolls }, ddbSync: result.record };
+      store.applyEv(server.external({ t: "character.update", characterId: "bree", patch }, DM)!);
+      await settled();
+    },
+    /** What her next re-sync says of her rolls, with the Longsword now 1d8 on D&D Beyond, and the rolls it leaves. */
+    resync() {
+      const sheet = ddbSheet("Bree", ["Dagger", "Longsword"]);
+      sheet.inventory[1]!.definition.damage.diceString = "1d8";
+      const { plan, result } = reread(server.state.characters.bree!, sheet, "next");
+      return { says: plan.items.flatMap((i) => (i.type === "roll" ? [`${i.section}: ${(i.mine ?? i.theirs!.roll).name}`] : [])), leaves: result.stats.rolls.map((r) => `${r.name} ${r.dice[0]!.formula}`) };
     },
     /** The oldest op on its way reaches the server, and its answer this page. */
     async arrive() {
@@ -402,11 +434,41 @@ describe("an editor opened again while its last Save is on its way", () => {
     // Both were made over rolls the DM has changed since, so both are refused, one answer at a time, and go again.
     t.dmUnheard();
     await t.connect();
-    for (let i = 0; t.sent.length > 0; i++) {
-      assert.ok(i < 10, "the Saves settle");
-      await t.arrive();
-    }
+    await t.settle();
     assert.deepEqual(t.names(), ["Whip", "Dagger", "Sling"]);
     assert.equal(all("dialog").length, 0);
+  });
+});
+
+describe("a D&D Beyond read into an editor that does not show what the last one brought", () => {
+  // One import alone leaves the same.
+  const once = { says: ["changes: Longsword"], leaves: ["Dagger 1d6", "Longsword 1d8"] };
+
+  test("the player's own Save, with the connection gone before its answer: no weapon reads as removed, and the next re-sync follows both", async () => {
+    const t = await atTheTable();
+    await t.open();
+    await readDdb("Dagger", "Longsword");
+    await pressed("Save");
+    await pressed("Cancel");
+    await t.drop();
+    await t.open();
+    assert.doesNotMatch(await readDdb("Dagger", "Longsword"), /you removed it/);
+    await pressed("Save");
+    await t.connect();
+    await t.settle();
+    assert.deepEqual(t.names(), ["Dagger", "Longsword"]);
+    assert.deepEqual(t.resync(), once);
+  });
+
+  test("the DM's import, which lands while the player's editor is open: the same", async () => {
+    const t = await atTheTable();
+    await t.open();
+    await t.dmReads("Dagger", "Longsword");
+    assert.doesNotMatch(await readDdb("Dagger", "Longsword"), /you removed it/);
+    await pressed("Save");
+    await t.settle();
+    assert.deepEqual(t.names(), ["Dagger", "Longsword"]);
+    assert.deepEqual(t.rolls().map((r) => r.id.slice(0, 2)), ["dm", "dm"]);
+    assert.deepEqual(t.resync(), once);
   });
 });

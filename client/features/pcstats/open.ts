@@ -44,7 +44,7 @@ export function openPcStats(scope: RoomScope, characterId: string, options: PcSt
  * With no connection no answer comes, so it opens on the room's own copy,
  * without that Save (`unsent`).
  */
-export function openingOn(s: Pick<RoomView, "view" | "confirmed" | "pending" | "connection">, characterId: string): { character: Pick<Character, "stats" | "level"> | undefined; unsent: boolean } | null {
+export function openingOn(s: Pick<RoomView, "view" | "confirmed" | "pending" | "connection">, characterId: string): { character: Pick<Character, "stats" | "level" | "ddbSync"> | undefined; unsent: boolean } | null {
   const waits = s.pending.some(({ op }) => op.t === "character.update" && op.characterId === characterId && op.patch.stats !== undefined);
   if (!waits) return { character: s.view?.characters[characterId], unsent: false };
   return s.connection === "open" ? null : { character: s.confirmed?.characters[characterId], unsent: true };

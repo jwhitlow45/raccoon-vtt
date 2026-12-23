@@ -1,6 +1,6 @@
 import { parseFormula } from "#shared/dice/formula.ts";
 import { BLOCK_SAVES_TOO_FAST, LIMITS, serializedBytes } from "#shared/limits.ts";
-import type { AbilityKey, Character, PcDice, PcRoll, PcStats, SkillKey } from "#shared/model.ts";
+import type { AbilityKey, Character, DdbSync, PcDice, PcRoll, PcStats, SkillKey } from "#shared/model.ts";
 import { stableStringify } from "#shared/project.ts";
 import { MAX_PC_ROLLS, type CharacterPatch, type DdbSyncPatch, type PcStatsPatch } from "#shared/protocol.ts";
 import { rekeySync } from "#shared/rules/pcSync.ts";
@@ -17,10 +17,10 @@ import type { OpAnswer, OpRefusal } from "../../state/types.ts";
 
 export type PcDraft = { stats: PcStats; level: number | undefined };
 
-/** What the editor opens with: the character's block, or the empty one for "Add a stat block", and whether it had one. */
-export function openDraft(character: Pick<Character, "stats" | "level">): { draft: PcDraft; had: boolean } {
+/** What the editor opens with: the character's block, or the empty one for "Add a stat block", whether it had one, and the D&D Beyond record that describes it. */
+export function openDraft(character: Pick<Character, "stats" | "level" | "ddbSync">): { draft: PcDraft; had: boolean; ddbSync?: DdbSync } {
   const stats = character.stats ?? (structuredClone(EMPTY_PC_STATS) as PcStats);
-  return { draft: { stats, level: character.level }, had: character.stats !== undefined };
+  return { draft: { stats, level: character.level }, had: character.stats !== undefined, ...(character.ddbSync ? { ddbSync: character.ddbSync } : {}) };
 }
 
 /** A number the editor shows as one field holding its total. */
