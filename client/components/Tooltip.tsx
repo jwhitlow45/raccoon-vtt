@@ -76,14 +76,16 @@ export class TipStage {
    * A key press on the page. True where it was the Escape that closed a name
    * keyboard focus showed, which is then used up: the person sees one thing
    * close, and the dialog, the sheet or the selection under it waits for the
-   * next. A name a pointer showed closes on Escape without using it up,
+   * next. Only a name on the screen uses it up: one whose control has just
+   * gone from sight or stopped showing it would take the press for nothing.
+   * A name a pointer showed closes on Escape without using it up,
    * since a pointer may rest anywhere while the keys work elsewhere. Every
    * other key leaves the name up, as zooming the page to read it must.
    */
   key(e: { key: string; isComposing?: boolean; keyCode?: number }): boolean {
     const tip = this.#focused;
     if (tip === null || isComposing(e) || !(e.key === "Escape" || e.key === "Enter" || e.key === " ")) return false;
-    const closes = e.key === "Escape" && tip.shown;
+    const closes = e.key === "Escape" && tip.shown && tip.onScreen();
     tip.send({ t: "act" });
     return closes;
   }
@@ -117,13 +119,16 @@ export class TipTimer {
   readonly #onChange: (shown: boolean) => void;
   readonly #stage: TipStage | undefined;
   readonly #here: () => boolean;
+  /** Whether the name is drawn while `shown`, which only the hook can see. */
+  readonly onScreen: () => boolean;
 
   /** `here` says whether the control is still on the page, asked as a wait ends. */
-  constructor(clock: TipClock, onChange: (shown: boolean) => void, stage?: TipStage, here: () => boolean = () => true) {
+  constructor(clock: TipClock, onChange: (shown: boolean) => void, stage?: TipStage, here: () => boolean = () => true, onScreen: () => boolean = () => true) {
     this.#clock = clock;
     this.#onChange = onChange;
     this.#stage = stage;
     this.#here = here;
+    this.onScreen = onScreen;
   }
 
   send(e: TipEvent): void {
@@ -415,12 +420,17 @@ export function useTooltip(text: string, opts: { describes?: boolean; tapName?: 
       setAt(null);
     };
     const here = () => anchorEl.current?.isConnected === true;
-    return { timer: new TipTimer(BROWSER_CLOCK, onChange, PAGE_TIPS, here), place };
+    const onScreen = () => tipRef.current?.style.visibility === "visible";
+    return { timer: new TipTimer(BROWSER_CLOCK, onChange, PAGE_TIPS, here, onScreen), place };
   }, []);
   useEffect(() => {
     listenForTips();
     return () => timer.dispose();
   }, [timer]);
+  // A control that stops drawing its tip, as one does once its icon has its words beside it, has let go of the handlers too. No blur would then end the name, and a name that still counts as up keeps the next hover from showing it.
+  useLayoutEffect(() => {
+    if (timer.shown && tipRef.current === null) timer.send({ t: "cancel" });
+  });
   // Before paint, so a tip shown again never draws a frame where it last stood.
   useLayoutEffect(() => {
     if (!at) return;

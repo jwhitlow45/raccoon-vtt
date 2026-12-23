@@ -362,10 +362,10 @@ describe("when a tooltip shows (docs/design/design-v1-icons.md 3.2)", () => {
 describe("the page's keys and the name keyboard focus shows", () => {
   const press = (key: string, more: { isComposing?: boolean; keyCode?: number } = {}) => ({ key, ...more });
 
-  function focusedTip(wait = FOCUS_MS) {
+  function focusedTip(wait = FOCUS_MS, onScreen = () => true) {
     const clock = new FakeClock();
     const stage = new TipStage();
-    const make = () => new TipTimer({ set: (run, ms) => clock.setTimeout(run, ms), clear: (h) => clock.clearTimeout(h) }, () => undefined, stage);
+    const make = () => new TipTimer({ set: (run, ms) => clock.setTimeout(run, ms), clear: (h) => clock.clearTimeout(h) }, () => undefined, stage, undefined, onScreen);
     const [tip, other] = [make(), make()];
     tip.send({ t: "focus", visible: true });
     clock.advance(wait);
@@ -383,6 +383,12 @@ describe("the page's keys and the name keyboard focus shows", () => {
     const { clock, stage, tip } = focusedTip(FOCUS_MS - 1);
     assert.equal(stage.key(press("Escape")), false);
     clock.advance(1000);
+    assert.equal(tip.shown, false);
+  });
+
+  test("Escape is not used up by a name that is no longer drawn, and ends it", () => {
+    const { stage, tip } = focusedTip(FOCUS_MS, () => false);
+    assert.equal(stage.key(press("Escape")), false, "nothing on the screen closed, so the press is the dialog's");
     assert.equal(tip.shown, false);
   });
 
