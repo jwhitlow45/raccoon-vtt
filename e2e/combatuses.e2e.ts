@@ -113,11 +113,13 @@ const BREATH = "actions:fire-breath";
 const ABOLETH_AT = { x: 26, y: 2 };
 const TARRASQUE_AT = { x: 25, y: 9 };
 
-type View = { width: number; height: number; scale: number };
+type View = { width: number; height: number; scale: number; bottom?: number };
 const DESK: View = { width: 1440, height: 900, scale: 1 };
 const PHONE: View = { width: 390, height: 844, scale: 1 };
 const SMALL: View = { width: 320, height: 568, scale: 1 };
 const SIDEWAYS: View = { width: 844, height: 390, scale: 1 };
+/** The same phone with a home bar, too short to spare the turn band, so the turn strip keeps the top bar's row (client/pages/topBarFit.ts roomyBar). */
+const SIDEWAYS_HOME_BAR: View = { ...SIDEWAYS, bottom: 21 };
 
 function plainActor(hp: number, max = hp): Actor {
   return { hp: { cur: hp, max, temp: 0 }, life: "alive", ac: 15, speeds: { walk: 30 }, initBonus: 1, passivePerception: 11, senses: "", effects: [], deathSaves: { ok: 0, fail: 0 }, notes: "", dmNotes: "" };
@@ -132,7 +134,7 @@ function srdActor(id: string, hp?: number): Actor {
 
 /** Sets the window and the interface size, then opens the room again. */
 async function setUp(page: Page, cdp: CDPSession, view: View): Promise<void> {
-  await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 0, bottom: 0, left: 0, right: 0 } });
+  await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 0, bottom: view.bottom ?? 0, left: 0, right: 0 } });
   await page.setViewportSize({ width: view.width, height: view.height });
   // Each size starts with every card showing: a card dismissed at the size before stays away through a load (FE-52).
   await page.evaluate((s) => {
@@ -903,18 +905,22 @@ describe("raccoon-vtt: combat uses", { timeout: 900_000 }, () => {
     }
   });
 
-  test("cu-b-11. on the DM's phone held sideways, a notice or the time-up line stays whole above the dragon's docked bar and the column's fade, with a turn card or a second notice under it", async () => {
-    await setUp(phone, phoneCdp, SIDEWAYS);
+  test("cu-b-11. on the DM's phone held sideways, a notice or the time-up line stays whole above the dragon's docked bar and the column's fade, with a turn card or a second notice under it, and where the turn band leaves too little under the line, the bar stands beside the column", async () => {
     const bar = phone.getByRole("dialog", { name: `${DRAGON} actions` });
     // The dragon's turn brings its turn card. The goblin's brings none, so there two notices stack alone.
     const cases = [
-      { lead: "notice", turnOf: namedId("e-dragon"), before: namedId("e-thorn") },
-      { lead: "timeUp", turnOf: namedId("e-dragon"), before: namedId("e-thorn") },
-      { lead: "notice", turnOf: namedId("e-goblin"), before: namedId("e-troll") },
+      { view: SIDEWAYS_HOME_BAR, lead: "notice", turnOf: namedId("e-dragon"), before: namedId("e-thorn") },
+      { view: SIDEWAYS_HOME_BAR, lead: "timeUp", turnOf: namedId("e-dragon"), before: namedId("e-thorn") },
+      { view: SIDEWAYS_HOME_BAR, lead: "notice", turnOf: namedId("e-goblin"), before: namedId("e-troll") },
+      { view: SIDEWAYS, lead: "notice", turnOf: namedId("e-dragon"), before: namedId("e-thorn") },
     ] as const;
+    let shown: View | null = null;
     try {
-      for (const { lead, turnOf, before } of cases) {
-        const what = `${lead} on ${turnOf}`;
+      for (const { view, lead, turnOf, before } of cases) {
+        const beside = view === SIDEWAYS;
+        const what = `${lead} on ${turnOf}${beside ? ", with the turn band" : ""}`;
+        if (shown !== view) await setUp(phone, phoneCdp, view);
+        shown = view;
         await turnTo(before);
         // Fire Breath ready, so no recharge card comes: the line is the column's first card, and the turn card the only other.
         if (dragon()?.uses?.[BREATH]) {
@@ -961,14 +967,17 @@ describe("raccoon-vtt: combat uses", { timeout: 900_000 }, () => {
         assert.ok(box && after && barBox, `${what}: no box for the line, the card after it or the bar`);
         const foot = box.y + box.height;
         console.log(`${what}: the line ${box.y}-${foot}, the card after it from ${after.y}, the bar from ${barBox.y}, the fade ${fade ? `${fade.top}-${fade.bottom}` : "not shown"}`);
-        assert.ok(barBox.x < box.x + box.width && barBox.x + barBox.width > box.x, `${what}: the bar at ${JSON.stringify(barBox)} is not docked across the column`);
+        if (beside) assert.ok(barBox.x + barBox.width <= box.x, `${what}: the bar at ${JSON.stringify(barBox)} does not stand beside the column at x ${box.x}`);
+        else {
+          assert.ok(barBox.x < box.x + box.width && barBox.x + barBox.width > box.x, `${what}: the bar at ${JSON.stringify(barBox)} is not docked across the column`);
+          assert.ok(foot <= barBox.y, `${what}: the line's foot at ${foot} is under the bar's top at ${barBox.y}`);
+        }
         assert.ok(cut <= 1, `${what}: the column cuts ${cut} px off the line`);
-        assert.ok(foot <= barBox.y, `${what}: the line's foot at ${foot} is under the bar's top at ${barBox.y}`);
         // The fade's whole box at or below the line's foot, so it covers none of its words or its Dismiss (review CCB-ASTRA-08).
         assert.ok(fade === null || fade.top >= foot - 0.5, `${what}: the column's fade at ${fade?.top}-${fade?.bottom} lies over the line, whose foot is at ${foot}`);
         assert.ok(box.y < after.y, `${what}: the line at ${box.y} is not drawn above the card after it at ${after.y}`);
         await measure(phone, line, `${lead} above ${turnOf === namedId("e-goblin") ? "a second notice" : "the turn card"} at 844x390`);
-        await shots.take(phone, `cu-b-${lead}-${turnOf}-sideways`);
+        await shots.take(phone, `cu-b-${lead}-${turnOf}-sideways${beside ? "-band" : ""}`);
         await closeBar(phone);
         if (lead === "timeUp") await ops.send({ t: "room.update", settings: { turnTimerSec: 0 } });
       }
