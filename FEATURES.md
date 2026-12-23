@@ -2221,7 +2221,7 @@ On any device with a keyboard. They do nothing while you type in a field or a di
 | Ctrl+K | Search the room: panels, settings, actions and what is on the map | everyone, also while you type in a field |
 | V, R, A, D, P | Select, Ruler, Area, Draw, Ping | everyone (Draw only for players who may draw) |
 | T, M, X, F, B, G | Add token, Pin, Trap, Fog, Builder, Grid | DM |
-| Arrow keys | Move the selected tokens one square, or one hex on a hex scene. Each press is a move, so walls stop it and it adds to the turn's path | anyone, on tokens they may move |
+| Arrow keys | Move the selected tokens one square, or one hex on a hex scene. Each press is a move, so walls stop it and it adds to the turn's path. While something waits to be placed, they move its marker instead (see Placing) | anyone, on tokens they may move |
 | Page Up, Page Down | Raise or lower the selected tokens 5 ft | anyone, on tokens they may change |
 | H | Hide or show the selected tokens | DM |
 | L | Lock or unlock the selected tokens | DM |
@@ -2241,7 +2241,7 @@ On any device with a keyboard. They do nothing while you type in a field or a di
 | W | Enter or leave full screen, where the browser can | everyone |
 | U | Mute or unmute this device's sound | everyone |
 | ? | Show the shortcuts | everyone |
-| Escape | Close a field's open step, such as an amount, first. Then close an open pop-up, dialog or a sheet over the whole screen, then a panel's sheet unless you are typing in it, then a map pane, and stop placing. In a field, leave it: a change that saves on leaving is thrown away, and an amount not yet applied, such as HP change, stays typed. Then close the token's action bar, else let go of the selection and end Multi-select. With focus in the bar's Conditions, close them first, back on their button. While the token's panel shows one token, the bar closes and keeps it. While the panel is open, a group whose bar is hidden stays until Done. A stopped walk's note closes with the first Escape no other layer used, or with the one that lets go of the selection. In View as a player, Escape leaves the preview | everyone |
+| Escape | Close a field's open step, such as an amount, first. Then close an open pop-up, dialog or a sheet over the whole screen, then a panel's sheet unless you are typing in it, then a map pane, then stop placing (Add token and a waiting pin go back to Select). In a field, leave it: a change that saves on leaving is thrown away, and an amount not yet applied, such as HP change, stays typed. Then close the token's action bar, else let go of the selection and end Multi-select. With focus in the bar's Conditions, close them first, back on their button. While the token's panel shows one token, the bar closes and keeps it. While the panel is open, a group whose bar is hidden stays until Done. A stopped walk's note closes with the first Escape no other layer used, or with the one that lets go of the selection. In View as a player, Escape leaves the preview | everyone |
 | Ctrl+V (Cmd+V on a Mac) | Use a copied image as a new scene, the selected token's picture, a stamp or a handout | DM, with nothing open that takes it |
 | ContextMenu, Shift+F10 | Open the roll's one-roll options, the first choice focused. Enter and Space still roll as before | everyone, on a fight card's focused Roll |
 | Up, Down, Home, End | Move through the choices. Enter or Space rolls once that way, Escape closes them back on the roll button, and Tab closes them and moves on | everyone, in a fight card's roll options |
@@ -2317,6 +2317,13 @@ A tool's options row, its More options and the pop-ups its buttons open.
 | --- | --- | --- |
 | Enter, Space | Open its pop-up with the keyboard in it | everyone, on a button that shows a value, or on More options |
 | Arrow keys | Change the choice and keep the pop-up open. Enter or Space picks it and closes the pop-up | everyone, in a pop-up's choice |
+
+### Placing
+
+| Key | Does | Who |
+| --- | --- | --- |
+| Arrow keys | Move the marker one square, or one hex on a hex scene, 5 with Shift. Hold to keep moving. The first press shows it in the middle of the map in view | DM, while Add token or the Pin tool places something |
+| Enter | Place what the marker shows, there | DM, with the marker focused |
 
 ### Side panel tabs
 
@@ -2447,6 +2454,12 @@ Where the action bar opens as a window: on a screen 600 px or wider, or a phone 
 | --- | --- | --- |
 | Enter | Finish the text, as Done does, or save a light's name | DM |
 | Escape | Close the pane | DM |
+
+### Doors
+
+| Key | Does | Who |
+| --- | --- | --- |
+| Escape | Close the door's pop-up | everyone |
 
 ### Dialogs
 

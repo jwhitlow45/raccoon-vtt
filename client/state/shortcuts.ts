@@ -1010,6 +1010,7 @@ export const SURFACES = [
   "Search",
   "Toolbar",
   "Tool options",
+  "Placing",
   "Side panel tabs",
   "Side panel width",
   "Two panels",
@@ -1022,6 +1023,7 @@ export const SURFACES = [
   "Roll requests",
   "Token and character fields",
   "Label, pin and light panes",
+  "Doors",
   "Dialogs",
   "Images",
   "3D model preview",
@@ -1068,7 +1070,7 @@ export const BEHAVIORS: readonly Behavior[] = [
   {
     id: "escape",
     input: "Escape",
-    does: "Close a field's open step, such as an amount, first. Then close an open pop-up, dialog or a sheet over the whole screen, then a panel's sheet unless you are typing in it, then a map pane, and stop placing. In a field, leave it: a change that saves on leaving is thrown away, and an amount not yet applied, such as HP change, stays typed. Then close the token's action bar, else let go of the selection and end Multi-select. With focus in the bar's Conditions, close them first, back on their button. While the token's panel shows one token, the bar closes and keeps it. While the panel is open, a group whose bar is hidden stays until Done. A stopped walk's note closes with the first Escape no other layer used, or with the one that lets go of the selection. In View as a player, Escape leaves the preview",
+    does: "Close a field's open step, such as an amount, first. Then close an open pop-up, dialog or a sheet over the whole screen, then a panel's sheet unless you are typing in it, then a map pane, then stop placing (Add token and a waiting pin go back to Select). In a field, leave it: a change that saves on leaving is thrown away, and an amount not yet applied, such as HP change, stays typed. Then close the token's action bar, else let go of the selection and end Multi-select. With focus in the bar's Conditions, close them first, back on their button. While the token's panel shows one token, the bar closes and keeps it. While the panel is open, a group whose bar is hidden stays until Done. A stopped walk's note closes with the first Escape no other layer used, or with the one that lets go of the selection. In View as a player, Escape leaves the preview",
     roles: EVERYONE,
     device: "keys",
   },
@@ -1265,6 +1267,18 @@ export const BEHAVIORS: readonly Behavior[] = [
     device: "keys",
     surface: "Tool options",
   },
+
+  // The placement marker: features/placing/PlaceMarker.tsx, and the nudge row above while its focus is elsewhere.
+  {
+    id: "placingArrows",
+    input: "Arrow keys",
+    does: "Move the marker one square, or one hex on a hex scene, 5 with Shift. Hold to keep moving. The first press shows it in the middle of the map in view",
+    roles: DM,
+    when: "while Add token or the Pin tool places something",
+    device: "keys",
+    surface: "Placing",
+  },
+  { id: "placingEnter", input: "Enter", does: "Place what the marker shows, there", roles: DM, when: "with the marker focused", device: "keys", surface: "Placing" },
 
   // The side panel's tabs and More's list: pages/SideTabs.tsx, pages/tabFit.ts, components/Menu.tsx and menuKeys.ts, components/Popover.tsx, lib/a11y.ts tabKeyIndex.
   {
@@ -1536,6 +1550,9 @@ export const BEHAVIORS: readonly Behavior[] = [
   // The map panes: features/builder/LabelPane.tsx, features/pins/PinPane.tsx, features/lights/LightPane.tsx.
   { id: "paneEnter", input: "Enter", does: "Finish the text, as Done does, or save a light's name", roles: DM, device: "keys", surface: "Label, pin and light panes" },
   { id: "paneEscape", input: "Escape", does: "Close the pane", roles: DM, device: "keys", surface: "Label, pin and light panes" },
+
+  // features/doors/DoorPill.tsx.
+  { id: "doorEscape", input: "Escape", does: "Close the door's pop-up", roles: EVERYONE, device: "keys", surface: "Doors" },
 
   // Every dialog: components/Dialog.tsx, lib/modalDialog.ts, features/journal/JournalEditor.tsx, features/monsters/MonsterEditor.tsx.
   { id: "dialogEscape", input: "Escape", does: "Close it. A journal page or a monster with unsaved changes asks first", roles: EVERYONE, device: "keys", surface: "Dialogs" },
