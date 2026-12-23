@@ -107,6 +107,12 @@ function fakeDoc(body: El) {
     press(el: El) {
       listeners.get("click")?.({ target: el } as unknown as Event);
     },
+    down(el: El) {
+      listeners.get("pointerdown")?.({ target: el } as unknown as Event);
+    },
+    key(key: string) {
+      listeners.get("keydown")?.({ key } as unknown as Event);
+    },
     nextTask() {
       for (const run of queued.splice(0)) run();
     },
@@ -250,5 +256,30 @@ describe("the page's opener record", () => {
     body.add(list);
     page.doc.activeElement = asEl(body);
     assert.equal(page.record.read(), null, "focus left on purpose, with its control still there, leaves no opener");
+  });
+
+  test("a press on the map holds until a key, a control's press or focus elsewhere, and Escape and the page home leave it (D-261222-731)", () => {
+    const map = h("div");
+    map.closest = (selector: string) => (selector === ".konvajs-content" ? map : null);
+    const row = h("button", {}, "Goblin");
+    const home = h("div", { "data-focus-page": "" });
+    const page = fakeDoc(h("body").add(map, row, home));
+    const { record } = page;
+    assert.equal(record.onMap(), false, "nothing pressed yet");
+    const cases: [string, () => void, boolean][] = [
+      ["Escape, which closes the layer", () => page.key("Escape"), true],
+      ["focus on the page home", () => page.focus(home), true],
+      ["the map press's own click", () => page.press(map), true],
+      ["another key", () => page.key("n"), false],
+      ["focus on a control", () => page.focus(row), false],
+      ["a pointer on a control", () => page.down(row), false],
+      ["a click alone on a control, as a screen reader sends", () => page.press(row), false],
+    ];
+    for (const [what, act, after] of cases) {
+      page.down(map);
+      assert.equal(record.onMap(), true);
+      act();
+      assert.equal(record.onMap(), after, what);
+    }
   });
 });

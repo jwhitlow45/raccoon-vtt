@@ -127,7 +127,7 @@ import { DmLinkEntry } from "./DmLinkEntry.tsx";
 import { endedText } from "./endedText.ts";
 import { drawn, dockFits, dockSlot, DOCK_GAP, DOCK_PX, foldsUnderSheet, useSideSheetRoom } from "./fold.ts";
 import { mapFocusSlot, panelFocusSlot } from "./mapFocus.ts";
-import { focusThere, openerNow, returnTarget, useOpenerRecord, type Opener } from "../lib/opener.ts";
+import { focusThere, openerNow, pageHome, returnTarget, useOpenerRecord, wentToMap, type Opener } from "../lib/opener.ts";
 import { firstSidePanel, readSidePanel, writeSidePanel } from "./sidePanel.ts";
 import { drawnWidth, panelCap } from "./panelWidth.ts";
 import { PanelEdge, resetPanelWidth } from "./PanelEdge.tsx";
@@ -1507,8 +1507,10 @@ type DockShowing = { kind: "bar" } | { kind: "alerts" };
  *   take `hidden`, it moves to the dock button that stands for them.
  *   Otherwise it stays where the tap that opened the sheet left it.
  * - Once a sheet has closed by its close button, Escape or Back: a Show
- *   button's tap focuses what it showed. Otherwise, if focus was in the
- *   sheet and went with it, one decision places it (components/sheetFocus.ts):
+ *   button's tap focuses what it showed. Otherwise, if the last press was
+ *   on the map, focus goes to the map, where Space holds it. Otherwise, if
+ *   focus was in the sheet and went with it, one decision places it
+ *   (components/sheetFocus.ts):
  *   a roll card the sheet was hiding, else the token bar's frame where the
  *   sheet folded it, else what opened the sheet, found again, else its
  *   home, else the map (lib/opener.ts returnTarget). The alerts summary's
@@ -1584,6 +1586,11 @@ function useDockFocus(input: {
     // Focus stayed somewhere else, such as on the Panels button that closed the sheet: it stays there.
     const active = document.activeElement;
     if (active !== null && active !== document.body) return;
+    // The viewer went to the map with the sheet open (D-261222-731), so neither what the sheet hid nor its opener takes the keys from there.
+    if (wentToMap()) {
+      focusThere(pageHome());
+      return;
+    }
     if (returnFocusAfterSheet(registry, barFolded)) return;
     // Then what opened the sheet, found again, its home, or the map (contract 1.2), never the page.
     focusThere(returnTarget(opener.current));

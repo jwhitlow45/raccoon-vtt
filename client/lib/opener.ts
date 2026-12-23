@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { isMapTarget } from "../components/popoverRules.ts";
 
 /**
  * The opener of a layer (a sheet, a dialog, the token window, a map pane):
@@ -71,16 +72,17 @@ export function markedControl(body: HTMLElement, id: string): HTMLElement | null
   return marked.matches(`${FOCUSABLE}, [tabindex="-1"]`) ? marked : marked.querySelector<HTMLElement>(FOCUSABLE);
 }
 
+type RecordEvent = "focusin" | "click" | "pointerdown" | "keydown";
 type RecordDoc = {
   body: HTMLElement | null;
   activeElement: Element | null;
-  addEventListener(type: "focusin" | "click", listener: (e: Event) => void, capture: boolean): void;
-  removeEventListener(type: "focusin" | "click", listener: (e: Event) => void, capture: boolean): void;
+  addEventListener(type: RecordEvent, listener: (e: Event) => void, capture: boolean): void;
+  removeEventListener(type: RecordEvent, listener: (e: Event) => void, capture: boolean): void;
 };
 
 /**
  * The page-wide record a layer reads as it opens (contract 1.1). It keeps
- * two things, from capture listeners that hear them before any handler
+ * three things, from capture listeners that hear them before any handler
  * acts:
  *
  * - The control a click pressed, for the click's own task only: Safari,
@@ -93,31 +95,53 @@ type RecordDoc = {
  * - What had focus last, described, for a layer that opens in the same
  *   commit that removes it (a tile of the Panels list that becomes the
  *   panel): focus fell to the page, and only the record remembers.
+ * - Whether the last press was on the map (D-261222-731). Focus is on the
+ *   page then because the viewer went to the map, so a layer that closes
+ *   gives focus to the page home and Space holds the map. Focus on the
+ *   page alone does not say so, since Safari leaves it there after a tap
+ *   on a button. Read at the pointer's down, because the map lets go of a
+ *   token, and its window closes, before the click arrives. A press on a
+ *   control, focus landing anywhere but the page home and any key end it,
+ *   except Escape, the key that closes the layer.
  */
 export type OpenerRecord = {
   /** The opener now: the press of this task, else what has focus, else what had it and was removed. */
   read(): Opener | null;
+  /** Whether the last press was on the map, with no key pressed and no focus landed since. */
+  onMap(): boolean;
   dispose(): void;
 };
 
 export function createOpenerRecord(doc: RecordDoc, schedule: (run: () => void) => void): OpenerRecord {
   let pressed: Opener | null = null;
   let focused: Opener | null = null;
+  let onMap = false;
   const describe = (el: HTMLElement): Opener => (doc.body ? openerOf(doc.body, el) : { el, id: null, tag: el.tagName.toLowerCase(), name: nameOf(el), index: -1, top: 0, home: null });
   const onFocusIn = (e: Event) => {
     pressed = null;
     const target = e.target as HTMLElement | null;
     focused = target && target !== doc.body && typeof target.closest === "function" ? describe(target) : null;
+    if (focused && !target?.hasAttribute("data-focus-page")) onMap = false;
+  };
+  const onPointerDown = (e: Event) => {
+    onMap = isMapTarget(e.target);
+  };
+  const onKeyDown = (e: Event) => {
+    if ((e as KeyboardEvent).key !== "Escape") onMap = false;
   };
   const onClick = (e: Event) => {
     const target = e.target as Element | null;
     const control = target && typeof target.closest === "function" ? target.closest<HTMLElement>(OPENER_CONTROL) : null;
     const press = control ? describe(control) : null;
     pressed = press;
+    // A screen reader's press may send a click alone, with no pointer down before it.
+    if (press) onMap = false;
     if (press) schedule(() => (pressed === press ? (pressed = null) : undefined));
   };
   doc.addEventListener("focusin", onFocusIn, true);
   doc.addEventListener("click", onClick, true);
+  doc.addEventListener("pointerdown", onPointerDown, true);
+  doc.addEventListener("keydown", onKeyDown, true);
   return {
     read() {
       if (pressed) return pressed;
@@ -125,9 +149,12 @@ export function createOpenerRecord(doc: RecordDoc, schedule: (run: () => void) =
       if (active && active !== doc.body) return focused?.el === active ? focused : describe(active);
       return focused && !focused.el.isConnected ? focused : null;
     },
+    onMap: () => onMap,
     dispose() {
       doc.removeEventListener("focusin", onFocusIn, true);
       doc.removeEventListener("click", onClick, true);
+      doc.removeEventListener("pointerdown", onPointerDown, true);
+      doc.removeEventListener("keydown", onKeyDown, true);
     },
   };
 }
@@ -140,6 +167,11 @@ export function openerNow(): Opener | null {
   if (typeof document === "undefined" || typeof document.addEventListener !== "function") return null;
   pageRecord ??= createOpenerRecord(document as unknown as RecordDoc, (run) => setTimeout(run, 0));
   return pageRecord.read();
+}
+
+/** Whether focus is on the page because the last press was on the map, where a closing layer gives focus to the page home and not to its opener (D-261222-731). */
+export function wentToMap(): boolean {
+  return lost() && (pageRecord?.onMap() ?? false);
 }
 
 /** Starts the page's record before anything opens, so the first layer's press is heard. */
@@ -272,7 +304,9 @@ function lost(): boolean {
  * layer unmounts with focus inside it or on the page, focus goes to the
  * opener, found again, else its home, else the page home, once the commit
  * is done, so a target that the same commit draws can take it. Every way of closing gets this, a Close button, Escape
- * and a selection let go of on the map alike.
+ * and a selection let go of on the map alike. After a press on the map
+ * focus goes to the page home whatever the opener, so Space holds the map
+ * and never presses the row that opened the window (`wentToMap`).
  *
  * - `active` false, or `given` false, stands the hook aside while the
  *   layer draws nothing, and turning it true reads a new opener.
@@ -311,7 +345,7 @@ export function useReturnOnClose(root: RefObject<HTMLElement | null>, given: boo
           if (inside) focusThere(next);
           return;
         }
-        focusThere(returnTarget(own));
+        focusThere(wentToMap() ? pageHome() : returnTarget(own));
       });
     };
   }, [root, active, first]);
