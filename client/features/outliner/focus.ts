@@ -6,6 +6,7 @@ import type { RoomActions } from "../../state/types.ts";
 import { pickTemplate } from "../areas/AreaTool.tsx";
 import { lightSlot } from "../builder/lightTap.ts";
 import { builderSlot, labelPaneSlot } from "../builder/store.ts";
+import { sameDoor } from "../doors/doors.ts";
 import { doorPillSlot } from "../doors/store.ts";
 import { stampSlot } from "../builder/stamps/store.ts";
 import { toolShown } from "../modules/gate.ts";
@@ -91,13 +92,18 @@ function pick(row: OutlineRow, env: { scope: RoomScope; ui: RoomUi; actions: Roo
       ui.setTool("trap");
       scope.get(trapSlot).store.setState({ paneId: row.id, picking: null });
       return;
-    case "door":
-      // As a tap on the door with the Select tool (doors/tap.ts): the selected token lets go, and is who opens it.
+    case "door": {
+      const slot = scope.get(doorPillSlot);
+      const { pill } = slot.getState();
+      const open = pill && row.door && pill.sceneId === env.sceneId && sameDoor(pill.ref, row.door) ? pill : null;
+      // As a tap on the door with the Select tool (doors/tap.ts): the selected token lets go, and is who opens it. A pill already open let it go at the pick before.
+      const selected = env.selected ?? open?.selected;
       ui.setTool("select");
       ui.select(null);
-      if (row.door) scope.get(doorPillSlot).setState({ pill: { sceneId: env.sceneId, ref: row.door, ...(env.keyless ? { focus: true } : {}), ...(env.selected !== null ? { selected: env.selected } : {}) } });
+      if (row.door) slot.setState({ pill: { sceneId: env.sceneId, ref: row.door, ...(env.keyless ? { focus: true } : {}), ...(selected !== undefined ? { selected } : {}) } });
       flash(scope, { sceneId: env.sceneId, rect: row.rect, ...(row.segment ? { segment: row.segment } : {}) });
       return;
+    }
     case "drawing":
     case "window":
       flash(scope, { sceneId: env.sceneId, rect: row.rect, ...(row.segment ? { segment: row.segment } : {}) });

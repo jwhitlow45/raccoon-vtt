@@ -98,3 +98,19 @@ test("a door's row opens its pill on Select, with focus only where no pointer pi
     assert.deepEqual(scope.get(doorPillSlot).getState().pill, { sceneId: "s1", ref: { edge: "1,1,n" }, ...(keyless ? { focus: true } : {}), ...(selected ? { selected } : {}) });
   }
 });
+
+test("the row of a door whose pill is open asks for focus again and keeps who opens the door, and another door's row does not take them over", () => {
+  const scope = new RoomScope();
+  const pill = scope.get(doorPillSlot);
+  const pick = (edge: string, selected: string | null, keyless: boolean, sceneId = "s1") => {
+    const ui = { setTool: () => {}, select: () => {}, showActions: () => {} };
+    focusOutlineRow({ ...row("door", `0,0:${edge}`, { x: 1, y: 1, width: 1, height: 0 }), door: { edge } }, { scope, ui: ui as never, actions: {} as never, sceneId, tokens: {}, selected, keyless });
+    return pill.getState().pill;
+  };
+  assert.deepEqual(pick("1,1,n", "a", false), { sceneId: "s1", ref: { edge: "1,1,n" }, selected: "a" });
+  assert.deepEqual(pick("1,1,n", null, true), { sceneId: "s1", ref: { edge: "1,1,n" }, focus: true, selected: "a" });
+  assert.equal(pick("1,1,n", "b", true)?.selected, "b", "a token selected since is who opens it now");
+  assert.deepEqual(pick("2,1,n", null, false), { sceneId: "s1", ref: { edge: "2,1,n" } });
+  pick("1,1,n", "a", true);
+  assert.deepEqual(pick("1,1,n", null, true, "s2"), { sceneId: "s2", ref: { edge: "1,1,n" }, focus: true }, "the same edge of another scene is another door");
+});

@@ -15,7 +15,8 @@ import { ConsoleWatch, OpSocket, openSideTab, pagePoint, SocketWatch, startServe
  *   keeps the same button, now Close, the token that was selected is who
  *   opens the door, and closing gives focus back to the row. A held Enter or
  *   Space on the row opens the pop-up alone, and a click on the row leaves
- *   focus there, so no player ever sees the door open by accident.
+ *   focus there, so no player ever sees the door open by accident. Enter on
+ *   the row again moves focus into the pop-up.
  * - A door that goes on another device gives its focus back too.
  * - Escape stops placing, after a sheet that is not over the whole screen.
  *
@@ -245,6 +246,29 @@ describe("raccoon-vtt: doors by keys, and Escape while placing", { timeout: 600_
     });
     await focusIs(dm, "Show Door on the map", "focus after the click");
     await doorStaysClosed("Space after the click", () => dm.keyboard.press("Space"));
+    await focusIs(dm, "Open", "focus after Space on the row of the door whose pop-up is open");
+    await dm.keyboard.press("Escape");
+    await closedPill().waitFor({ state: "hidden" });
+  });
+
+  test("fe3d-3d. Enter on the row of a door whose pop-up is open moves focus into it, and Thorn still opens the door", async () => {
+    await tapCell(dm, run.bounds, { x: 5, y: 5 });
+    await dm.getByRole("dialog", { name: "Thorn actions" }).waitFor();
+    await openSideTab(dm, "Outliner");
+    await doorRow().click();
+    await closedPill().waitFor();
+    await doorRow().focus();
+    await dm.keyboard.press("Enter");
+    await focusIs(dm, "Open", "focus as the row is picked again");
+    const since = dmSocket.sent.length;
+    await dm.keyboard.press("Enter");
+    await waitFor("the door open", () => (doorState() === "open" ? true : null));
+    assert.ok(
+      dmSocket.sent.slice(since).some((f) => f.includes('"door.set"') && f.includes(`"by":"${run.thorn}"`)),
+      "Thorn opens it",
+    );
+    await dm.keyboard.press("Enter");
+    await waitFor("the door closed again", () => (doorState() === "closed" ? true : null));
     await dm.keyboard.press("Escape");
     await closedPill().waitFor({ state: "hidden" });
   });

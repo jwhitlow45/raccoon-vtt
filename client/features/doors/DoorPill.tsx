@@ -59,11 +59,13 @@ export function DoorPillHost(props: { scene: Scene; tool: string; chrome: Chrome
   // Here and not in the card, which a drag takes off the map while the door stays picked.
   useBackClose(open, () => slot.setState({ pill: null }));
   if (!open || !door || dragging) return null;
+  // Once taken, so the card that comes back after a drag leaves focus where it is.
+  const focused = () => slot.setState((s) => (s.pill ? { pill: { ...s.pill, focus: false } } : s));
   // Keyed by door, so another door's card reads its own opener to give focus back to.
-  return <Pill key={JSON.stringify(door.ref)} door={door} selected={pill?.selected} takeFocus={pill?.focus === true} onClose={() => slot.setState({ pill: null })} scene={props.scene} role={role} chrome={props.chrome} viewport={props.viewport} insets={props.insets} />;
+  return <Pill key={JSON.stringify(door.ref)} door={door} selected={pill?.selected} takeFocus={pill?.focus === true} onFocused={focused} onClose={() => slot.setState({ pill: null })} scene={props.scene} role={role} chrome={props.chrome} viewport={props.viewport} insets={props.insets} />;
 }
 
-function Pill(props: { door: DoorOnMap; selected: string | undefined; takeFocus: boolean; onClose(): void; scene: Scene; role: "dm" | "player"; chrome: ChromeCamera; viewport: Size; insets: Insets }) {
+function Pill(props: { door: DoorOnMap; selected: string | undefined; takeFocus: boolean; onFocused(): void; onClose(): void; scene: Scene; role: "dm" | "player"; chrome: ChromeCamera; viewport: Size; insets: Insets }) {
   const { door, scene, role } = props;
   // At the camera the canvas last drew, subscribed only while the pill shows (docs/design/design-v1-relief-pan.md 6.3).
   const { camera, pick } = useChromeCamera(props.chrome, true)!;
@@ -88,11 +90,13 @@ function Pill(props: { door: DoorOnMap; selected: string | undefined; takeFocus:
   const paneRef = useRef<HTMLDivElement>(null);
   const buttonsRef = useRef<HTMLDivElement>(null);
   useReturnOnClose(paneRef);
-  // After the line above, which reads what had focus before the card takes it.
-  const takeFocus = useRef(props.takeFocus);
+  // After the line above, which reads what had focus before the card takes it. At any render, since the row of a door whose card is open asks again.
+  const { takeFocus, onFocused } = props;
   useLayoutEffect(() => {
-    if (takeFocus.current) focusThere(buttonsRef.current?.querySelector("button") ?? null);
-  }, []);
+    if (!takeFocus) return;
+    focusThere(buttonsRef.current?.querySelector("button") ?? null);
+    onFocused();
+  });
   const closeRef = useRef(props.onClose);
   closeRef.current = props.onClose;
   useEffect(() => {
