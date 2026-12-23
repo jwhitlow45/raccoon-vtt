@@ -23,11 +23,12 @@ import { copyText, SELECTED_NOTE, type CopyResult } from "../lib/clipboard.ts";
 import { useLocalConfig, useShareOrigin } from "../lib/shareOrigin.ts";
 import { rememberedName, rememberName } from "../lib/device.ts";
 import { checkStanding, forgetRoom, readKnownRooms, refreshRoom, rememberRoom, takeHomeNotice, type KnownRoom, type RoomStanding } from "../lib/knownRooms.ts";
+import { parseClaimInput } from "../lib/links.ts";
 import { focusHeadingWhenDrawn, navigate } from "../lib/navigation.ts";
 import { offerLinkPassword, readJoinInput } from "../lib/playerLink.ts";
 import { formatRoomId, roomPath } from "../lib/roomId.ts";
 import { theme } from "../lib/theme.ts";
-import { DmLinkEntry } from "./DmLinkEntry.tsx";
+import { DmLinkEntry, openClaim } from "./DmLinkEntry.tsx";
 import { TableDisplayCard } from "../features/display/HomeCard.tsx";
 import { forgetTurnAlerts, useTurnAlertsLeavePending } from "../features/turnAlerts/status.ts";
 import { TURN_ALERTS_LEAVE_PENDING } from "../features/turnAlerts/words.ts";
@@ -377,21 +378,36 @@ export function KnownRoomRow(props: { room: KnownRoom; standing: RoomStanding | 
   );
 }
 
+/**
+ * What "Join a room" does with what was typed or pasted. A whole DM link or
+ * invite signs in as DM, as opening it would: joining as a player instead
+ * would drop its secret without a word. An invite without its link names no
+ * room and is not one of the things this field asks for.
+ */
+export function joinTarget(input: string): { claim: Parameters<typeof openClaim>[0] } | { join: NonNullable<ReturnType<typeof readJoinInput>> } | null {
+  const claim = parseClaimInput(input);
+  if (claim && claim.kind !== "bareInvite") return { claim };
+  const join = readJoinInput(input);
+  return join && { join };
+}
+
 function JoinCard() {
   const [input, setInput] = useState("");
   const [error, setError] = useState<string | null>(null);
   function submit(e: FormEvent) {
     e.preventDefault();
-    const target = readJoinInput(input);
+    const target = joinTarget(input);
     if (!target) {
       setError("Paste the player link, or type a room ID like K7QH-2MXA.");
       return;
     }
+    if ("claim" in target) return openClaim(target.claim);
+    const { roomId, fragment } = target.join;
     // A pasted player link brings its password along without ever putting
     // it in the address bar. This is how a player joins inside an iPhone
     // Home Screen app, which keeps its own sign-in.
-    if (target.fragment) offerLinkPassword(target.roomId, target.fragment.password);
-    navigate(roomPath(target.roomId));
+    if (fragment) offerLinkPassword(roomId, fragment.password);
+    navigate(roomPath(roomId));
   }
   return (
     <Card title="Join a room">

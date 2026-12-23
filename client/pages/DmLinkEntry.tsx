@@ -2,11 +2,16 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { Button } from "../components/Button.tsx";
 import { Card, Field } from "../components/Field.tsx";
 import { api, ApiError } from "../lib/api.ts";
-import { parseClaimInput } from "../lib/links.ts";
+import { parseClaimInput, type ClaimInput } from "../lib/links.ts";
 import { navigate } from "../lib/navigation.ts";
 import { parseRoomId, roomPath } from "../lib/roomId.ts";
 import { once } from "../lib/once.ts";
 import { theme } from "../lib/theme.ts";
+
+/** Opens a whole DM link or invite pasted into a field, the same way as opening it, so the claim page asks who it is and takes the secret back out of the address bar. */
+export function openClaim(claim: Exclude<ClaimInput, { kind: "bareInvite" }>): void {
+  navigate(`${roomPath(claim.roomId)}#${claim.kind}=${claim.secret}`);
+}
 
 /**
  * "DM sign-in" (design section 10.2). An iPhone Home Screen
@@ -35,7 +40,7 @@ export function DmLinkEntry(props: { title?: string; hint?: string; foot?: React
       return;
     }
     if (parsed.kind !== "bareInvite") {
-      navigate(`${roomPath(parsed.roomId)}#${parsed.kind}=${parsed.secret}`);
+      openClaim(parsed);
       return;
     }
     setBusy(true);

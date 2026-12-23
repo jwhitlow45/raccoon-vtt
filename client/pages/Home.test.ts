@@ -7,7 +7,7 @@ import { forgetRoom, readKnownRooms, type KnownRoom, type RoomStanding } from ".
 
 const { Children, createElement, isValidElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
-const { ForgetRoomDialog, HomeCards, HomeHeader, KnownRoomRow, SizeDialog, createErrorMessage, knownRoomFacts } = await import("./Home.tsx");
+const { ForgetRoomDialog, HomeCards, HomeHeader, KnownRoomRow, SizeDialog, createErrorMessage, joinTarget, knownRoomFacts } = await import("./Home.tsx");
 const { Button } = await import("../components/Button.tsx");
 const { Dialog } = await import("../components/Dialog.tsx");
 const { Segmented } = await import("../components/Segmented.tsx");
@@ -190,5 +190,28 @@ describe("Home's cards", () => {
     const markup = renderToStaticMarkup(createElement(HomeCards, { local: null, onCreated() {} }));
     const card = markup.slice(markup.indexOf(">DM sign-in<"), markup.indexOf(">Import a room<"));
     assert.match(card, /For a DM on a new device: paste the DM link you saved, or an invite from another DM device\. Players use the player link\..*<\/form><p[^>]*>Tip: on iPhone, a Home Screen app keeps its own sign-in\./);
+  });
+});
+
+describe("what Join a room takes", () => {
+  const KEY = "k".repeat(43);
+
+  test("a whole DM link or invite signs in as DM, keeping its secret", () => {
+    for (const kind of ["dm", "invite"] as const) {
+      assert.deepEqual(joinTarget(` https://vtt.example.com/r/K7QH-2MXA#${kind}=${KEY} `), { claim: { kind, roomId: "K7QH2MXA", secret: KEY } });
+    }
+  });
+
+  test("a room ID in any case, a join link and a player link join, the link's password along and its case kept", () => {
+    assert.deepEqual(joinTarget("k7qh 2mxa"), { join: { roomId: "K7QH2MXA", fragment: null } });
+    assert.deepEqual(joinTarget("https://vtt.example.com/r/K7QH-2MXA"), { join: { roomId: "K7QH2MXA", fragment: null } });
+    const link = joinTarget("https://vtt.example.com/r/K7QH-2MXA#pw=Barge-ski-lantern");
+    assert.ok(link && "join" in link);
+    assert.equal(link.join.roomId, "K7QH2MXA");
+    assert.equal(link.join.fragment?.password, "Barge-ski-lantern");
+  });
+
+  test("an invite without its link, and anything else, is an error", () => {
+    for (const input of [KEY, `invite=${KEY}`, "", "tuesday", "https://vtt.example.com/"]) assert.equal(joinTarget(input), null);
   });
 });
