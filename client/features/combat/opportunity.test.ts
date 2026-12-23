@@ -41,7 +41,7 @@ function deferred<T>(): Deferred<T> {
 
 const settle = () => new Promise<void>((r) => setImmediate(r));
 
-function harness(opts: { slice?: number; storage?: Map<string, string>; locks?: LockLike } = {}) {
+function harness(opts: { slice?: number; storage?: Map<string, string>; broken?: boolean; locks?: LockLike } = {}) {
   const timers: (() => void)[] = [];
   const loads = { rolls: deferred<SrdRolls>(), monsters: deferred<SrdBlocks>() };
   const asked = { rolls: 0, monsters: 0 };
@@ -58,7 +58,7 @@ function harness(opts: { slice?: number; storage?: Map<string, string>; locks?: 
       rolls: () => (asked.rolls++, loads.rolls.promise),
       monsters: () => (asked.monsters++, loads.monsters.promise),
     },
-    storage: { getItem: (k) => storage.get(k) ?? null, setItem: (k, v) => void storage.set(k, v) },
+    storage: opts.broken ? null : { getItem: (k) => storage.get(k) ?? null, setItem: (k, v) => void storage.set(k, v) },
     ...(opts.slice !== undefined ? { slice: opts.slice } : {}),
     ...(opts.locks ? { locks: opts.locks } : {}),
   });
@@ -426,6 +426,89 @@ describe("the shown set", () => {
     tab.sync(state);
     tab.drain();
     assert.equal(tab.jobs.store.getState().fresh.seq, 0, "the new tab's rows are none of them new");
+  });
+
+  /** Thorn's walk past the goblin, then Next and Bree's past the wolf: two turns, each with a row. */
+  const twoTurns = () => {
+    const world = beside([thorn({ id: "bree", name: "Bree", x: 5, y: 15 }), token("wolf", { name: "Wolf", x: 6, y: 15 })]);
+    const fight = { ...world, encounter: { ...world.encounter!, entries: [...world.encounter!.entries, entry("n2", { tokenId: "bree", value: 5 })] } };
+    const earlier = move(fight, "thorn", 8, 5);
+    const later = move(apply(earlier, { t: "encounter.next" } as Op, DM, 200), "bree", 8, 15);
+    return { earlier, later, back: apply(later, { t: "encounter.prev" } as Op, DM, 300) };
+  };
+
+  test("Previous and Next leave neither turn's rows new again, however many moves follow, with storage holding the later turn or failing", () => {
+    for (const storage of [new Map<string, string>(), null]) {
+      const at = storage ? "storage kept" : "storage failed";
+      const h = harness(storage ? { storage } : { broken: true });
+      const { earlier, later, back } = twoTurns();
+      const seq = (state: RoomState) => {
+        h.sync(state);
+        h.drain();
+        return h.jobs.store.getState().fresh.seq;
+      };
+      assert.equal(seq(earlier), 1, `${at}: the earlier turn's row`);
+      assert.equal(seq(later), 2, `${at}: the later turn's row`);
+      assert.deepEqual(rowsOf(h.jobs.store.getState(), "bree"), ["wolf"]);
+      assert.equal(seq(back), 2, `${at}: Previous`);
+      assert.deepEqual(rowsOf(h.jobs.store.getState()), ["goblin"], `${at}: the earlier turn's row is drawn`);
+      const once = move(back, "wolf", 6, 16);
+      assert.equal(seq(once), 2, `${at}: an unrelated move`);
+      assert.equal(seq(move(once, "wolf", 6, 17)), 2, `${at}: another`);
+      assert.equal(seq(later), 2, `${at}: the later turn again`);
+      assert.deepEqual(rowsOf(h.jobs.store.getState(), "bree"), ["wolf"], `${at}: its row is drawn`);
+    }
+  });
+
+  test("a row that joins an earlier turn's after Previous is new once, and leaves the first one known", () => {
+    const h = harness();
+    const { earlier, later, back } = twoTurns();
+    for (const state of [earlier, later, back]) {
+      h.sync(state);
+      h.drain();
+    }
+    const past = move(move(back, "wolf", 9, 5), "thorn", 12, 5);
+    h.sync(past);
+    h.drain();
+    assert.deepEqual(rowsOf(h.jobs.store.getState()), ["goblin", "wolf"]);
+    const { fresh } = h.jobs.store.getState();
+    assert.deepEqual([fresh.seq, fresh.rows.map((r) => r.left.id)], [3, ["wolf"]]);
+    h.sync(move(past, "wolf", 9, 6));
+    assert.equal(h.jobs.store.getState().fresh.seq, 3);
+  });
+
+  test("the same creature's reach left on two turns is new once on each, and an earlier turn never reads the later turn's ids as its own", () => {
+    const storage = new Map<string, string>();
+    const h = harness({ storage });
+    const earlier = beside();
+    const later = move(apply(earlier, { t: "encounter.next" } as Op, DM, 200), "thorn", 8, 5);
+    h.sync(later);
+    h.drain();
+    assert.equal(h.jobs.store.getState().fresh.seq, 1);
+    h.sync(move(earlier, "thorn", 8, 5));
+    h.drain();
+    assert.equal(h.jobs.store.getState().fresh.seq, 2, "the earlier turn's own");
+  });
+
+  test("a reload after Previous, with only the later turn stored, brings the earlier turn's rows as new once and never again", () => {
+    const storage = new Map<string, string>();
+    const first = harness({ storage });
+    const { earlier, later, back } = twoTurns();
+    for (const state of [earlier, later, back]) {
+      first.sync(state);
+      first.drain();
+    }
+    const reload = harness({ storage });
+    const seq = (state: RoomState) => {
+      reload.sync(state);
+      reload.drain();
+      return reload.jobs.store.getState().fresh.seq;
+    };
+    assert.equal(seq(back), 1, "once");
+    const once = move(back, "wolf", 6, 16);
+    assert.equal(seq(once), 1, "an unrelated move");
+    assert.equal(seq(move(once, "wolf", 6, 17)), 1, "another");
+    assert.equal(seq(later), 1, "the later turn's rows, from storage");
   });
 
   test("storage that fails keeps the set in memory, so a row is still new once", () => {

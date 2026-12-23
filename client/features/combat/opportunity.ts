@@ -375,7 +375,6 @@ export class LegJobs {
     const movers: Record<string, MoverOut> = {};
     const leaves: Record<string, TurnLeaves["movers"][string]> = {};
     const fresh: ReachRow[] = [];
-    const shown = this.#readShown();
     const kept = this.#confirmed ?? view;
     for (const mover of this.#movers.values()) {
       const held = this.#heldByServer(mover, viewer);
@@ -410,17 +409,14 @@ export class LegJobs {
       const skip = new Set(seen);
       if (creatures.size > 0) for (const t of Object.values(view.tokens)) if (creatures.has(creatureOf(view, t.id))) skip.add(t.id);
       leaves[mover.id] = { turn: mover.turn, skip, settled: !checking };
-      for (const row of rows) {
-        const id = `${row.moverId}|${row.left.id}`;
-        if (shown.ids.has(id) && shown.turn === mover.turn) continue;
-        fresh.push(row);
+      const shown = this.#readShown(mover.turn);
+      const unseen = rows.filter((row) => !shown.has(shownId(row)));
+      if (unseen.length > 0) {
+        fresh.push(...unseen);
+        this.#writeShown(mover.turn, [...shown, ...unseen.map(shownId)]);
       }
     }
-    const turns = [...this.#movers.values()].map((m) => m.turn);
-    if (fresh.length > 0) {
-      this.#freshSeq++;
-      this.#writeShown(turns[0] ?? 0, [...(turns[0] === shown.turn ? shown.ids : []), ...fresh.map((r) => `${r.moverId}|${r.left.id}`)]);
-    }
+    if (fresh.length > 0) this.#freshSeq++;
     this.store.setState({ key: this.#key, turn: this.#turn, movers, fresh: fresh.length > 0 ? { seq: this.#freshSeq, rows: fresh } : this.store.getState().fresh }, true);
     this.leaves.setState({ on: true, key: this.#key, last: this.#nextId - 1, chunks: this.#chunks, movers: leaves }, true);
   }
@@ -448,26 +444,31 @@ export class LegJobs {
   }
 
   /**
-   * The shown set for this room's view: the row ids shown this turn, by the
-   * turn's seq, from the device's storage (dismissals.ts, D-261222-098) and
-   * this page's memory together, since a write waits for its lock. Empty
-   * where neither holds this room's view.
+   * The row ids shown on `turn` in this room's view, from the device's
+   * storage (dismissals.ts, D-261222-098) and this page's memory together,
+   * since a write waits for its lock. Storage holds one turn, the latest, so
+   * after Previous it says nothing of the turn on screen and memory alone
+   * keeps that turn's rows from being new again on every publish.
    */
-  #readShown(): { turn: number | null; ids: ReadonlySet<string> } {
+  #readShown(turn: number): ReadonlySet<string> {
     const stored = readShown(this.#deps.storage, this.#key ?? "");
-    const kept = this.#memoryShown && this.#memoryShown.key === this.#key ? this.#memoryShown : null;
-    const turn = Math.max(stored?.turn ?? -Infinity, kept?.turn ?? -Infinity);
-    if (turn === -Infinity) return { turn: null, ids: new Set() };
-    return { turn, ids: new Set([...(stored?.turn === turn ? stored.ids : []), ...(kept?.turn === turn ? kept.ids : [])]) };
+    const kept = this.#memoryShown.key === this.#key ? this.#memoryShown.turns.get(turn) : undefined;
+    return new Set([...(stored?.turn === turn ? stored.ids : []), ...(kept ?? [])]);
   }
 
-  /** Kept in memory too, so a page whose storage fails still announces a row once. */
-  #memoryShown: { key: string | null; turn: number; ids: ReadonlySet<string> } | null = null;
+  /** Every turn this page showed rows on, so Previous and Next find theirs, and a page whose storage fails still announces a row once. */
+  #memoryShown: { key: string | null; turns: Map<number, ReadonlySet<string>> } = { key: null, turns: new Map() };
 
   #writeShown(turn: number, ids: readonly string[]): void {
-    this.#memoryShown = { key: this.#key, turn, ids: new Set(ids) };
+    if (this.#memoryShown.key !== this.#key) this.#memoryShown = { key: this.#key, turns: new Map() };
+    this.#memoryShown.turns.set(turn, new Set(ids));
     if (this.#key !== null) storeShown(this.#deps.storage, this.#deps.locks ?? null, this.#key, turn, ids);
   }
+}
+
+/** A row's id in the shown set. */
+function shownId(row: ReachRow): string {
+  return `${row.moverId}|${row.left.id}`;
 }
 
 const PAGE_DEPS: LegJobsDeps = {
