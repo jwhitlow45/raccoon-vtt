@@ -484,6 +484,8 @@ describe("fe-announce: the room's spoken updates", { concurrency: false }, () =>
   });
 
   test("fa-4e. a heal from 0 HP says how many HP she has and that she is up, and both stand long enough to be read", async () => {
+    // A toast still showing is not raised again, and the last case ended with these very words.
+    await patAt(PHONE, 1);
     await fall();
     await notice().waitFor();
     await sleep(500);
