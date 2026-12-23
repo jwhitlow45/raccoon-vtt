@@ -3174,8 +3174,9 @@ const THORN_CLASSES = [
  * Pat's page in the combat screens' fight, Thorn back on his feet: the
  * turn card's folded slot row open, the bar's Uses drawer with Restore a
  * slot…, his page's full slot rows, the Classes sheet with a Fighter and
- * an Other row and then its lowering line, and the Short Rest card with
- * two die sizes, a typed field and a landed roll.
+ * an Other row and then its lowering line, Rest while the fight stops it,
+ * and, the fight over, the Short Rest card with two die sizes, a typed
+ * field and a landed roll.
  */
 async function slotScreens(sweep: Sweep, page: Page): Promise<void> {
   await ops.send({ t: "actor.hp", target: { characterId: run.ids.thornChar }, change: { kind: "heal", amount: 20 } });
@@ -3221,6 +3222,12 @@ async function slotScreens(sweep: Sweep, page: Page): Promise<void> {
 
   await ops.send({ t: "actor.hp", target: { characterId: run.ids.thornChar }, change: { kind: "damage", amount: 4 } });
   const rest = scope.locator('xpath=.//section[*[self::h3 or self::h4][normalize-space()="Rest"]]');
+  // The combat screens' fight still runs, which stops a player's rest (D-261222-320). These are its last screens, so it ends here for the card.
+  if (dmSocket.state?.encounter) {
+    await rest.getByText(/^You can rest once the fight ends\./).waitFor();
+    await sweep.measure(page, "fe-rest-blocked", rest);
+    await ops.endFight();
+  } else await sweep.missing(page, "fe-rest-blocked", "no fight ran on Thorn's page");
   await rest.getByRole("radio", { name: "Short Rest" }).check();
   const d10 = rest.locator('[data-hit-die="10"]');
   await d10.waitFor();
