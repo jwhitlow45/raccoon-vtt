@@ -174,12 +174,12 @@ These steps run a first session with one map, a few monsters and one fight, and 
 1. On the Home page, fill in **Room name** and **Your name**. The app suggests a **Player password**, which you can keep or replace with your own (8 characters or more). Then press **Create room**.
 2. The app now shows your DM link. Save it somewhere safe, because it is your way back into the room as the DM from a new device. Tick **I saved my DM link** and press **Continue to the room**.
 3. Open **Scenes** to add your map. Under **New scene**, pick **Map image**, then **Choose a map image**, then **Upload and create**. A file name that includes the map's size, such as `crypt_30x20.jpg`, sets its scale. Without that size, the app opens the **Line up grid** tool (`G`) so you can match its grid to the one on the map (see [Lining up the grid](#lining-up-the-grid)). No map of your own yet? Press **From starter packs** instead and pick one of the maps that come with the app (see [Starter art](#starter-art)).
-4. Open **Monsters** and search for a monster, such as `goblin`. Tap it, set **How many**, and tick **Hidden from players** if the monsters are lying in wait. Press **Place on the map**, then tap the map where they go.
+4. Open **Monsters** and search for a monster, such as `goblin`. Tap it, set **How many**, and tick **Hidden from players** if the monsters are lying in wait. Press **Place on the map**, then tap the map where they go, or [place them by keyboard](#monsters).
 5. Send your players the link: open the **Menu** and choose **Copy player link**. The link carries the password, so players join without typing it. Players can make their own characters in the **Characters** panel (new rooms allow this), or you can make them yourself with **New character** there. If your server sends turn alerts, each player can also turn them on for their own phone (see [Turn alerts](#turn-alerts)).
 
 ### At the table
 
-1. Put the party on the map. In **Characters**, open a character, press **Place a token**, and tap the map. Players can also place their own tokens on the scene they are on.
+1. Put the party on the map. In **Characters**, open a character, press **Place a token**, and tap the map. Players can also place their own tokens on the scene they are on, with **Place my token** on their character's page.
 2. A map image starts covered in fog, so at first your players see nothing. Pick the **Fog** tool and reveal what the party can see (see [Fog](#fog)).
 3. In **Scenes**, press **Move players** on your scene if the players aren't there already. The scene the players are on is marked **Players here**.
 4. When the fight begins, open **Initiative** and, under **New fight**, press **Everyone here**. The monsters roll their Initiative as the fight starts, and players set their own. Then press **Start**.
@@ -228,7 +228,7 @@ Each row tells you whether the scene has a map image, its size and whether its f
 
 **Viewing a scene and moving the players.** Tapping a scene's row shows that scene to you alone. The players stay where they are, so you can prepare the next scene while they play this one. When you are ready to bring them along, press **Move players** under the scene's row. Every player is sent there, and that row is then marked **Players here**.
 
-Moving the players moves their view, not their tokens. Once they arrive, place the party's tokens on the new scene with **Place a token** in Characters, or let the players place their own. Before the move goes through, the app warns you if the players would see the whole map (because fog is off) or nothing at all (because party vision is on and no character there can see).
+Moving the players moves their view, not their tokens. Once they arrive, place the party's tokens on the new scene with **Place a token** in Characters, or let the players place their own, each of which lands in the middle of the map its player sees. Before the move goes through, the app warns you if the players would see the whole map (because fog is off) or nothing at all (because party vision is on and no character there can see).
 
 ### Making a scene
 
@@ -1148,6 +1148,8 @@ Filters stay on for this room on this device, and the encounter builder shares t
 4. For a monster with a lair, tick **In its lair** to give it the extra legendary uses and XP it has in its lair, or, for one whose stat block lists lair actions alone, the Lair tag in a fight (see [In its lair](#in-its-lair)).
 5. Press **Place on the map** (or **Place 4 on the map**), then tap the map. The copies spread out to the nearest free squares around your tap.
 
+You can also place them without a mouse. Press **Place on the map** by keyboard, and a dashed marker shows the monsters in the middle of the map. Move it with the arrow keys, or hold Shift to move it 5 squares at a time, and press Enter to put them down there. If you don't mind where they stand, press **Place in the middle** in the tool's options, which also works with a screen reader on a phone. Characters, encounters and map pins use the same marker.
+
 The copies are numbered as the party meets them. The first one the party sees on a scene reads "Goblin Warrior". When they see a second, then or later, it reads "Goblin Warrior 2", and the first becomes "Goblin Warrior 1" if it is still there. Each one after takes the next number when the party first sees it. While you place several that the party has not seen yet, your map shows in brackets the number each would take, such as "Goblin Warrior (1)" and "Goblin Warrior (2)". Each token placed is its own undo step.
 
 - Copies the party sees at the same moment, as when a door opens on a whole band, are numbered top to bottom and then left to right, so four Goblin Warriors in a line across a corridor read 1 to 4 from the left. On a scene where players see for themselves, those numbers follow no order on the board, because an order by place would let one player work out where creatures only another player can see are standing.
@@ -1179,7 +1181,7 @@ If you leave the editor with changes you haven't saved, it asks "Discard changes
 
 - Tick **Hidden from players** to place the monsters unseen.
 - If a fight is already running, **Add them to the fight** (on to begin with) gives them rows in the Initiative tracker, with identical monsters grouped to share one Initiative.
-- Press **Place where I tap** and tap the map, or press **Place in the middle of the view**.
+- Press **Place where I tap** and tap the map (or [use the marker](#monsters)), or press **Place in the middle of the view** to put the monsters down at once.
 
 The monsters go on the scene you are viewing, with average HP and their monsters' images, the biggest closest to where you tapped. One undo takes them all off the map again. An encounter can hold up to 50 creatures of up to 20 kinds.
 
@@ -2271,7 +2273,7 @@ Each player has limits of their own on what they add, so that one player can't f
 The **Characters** panel lists the party. A character belongs to the room rather than to one map, so its HP and conditions follow its tokens to every scene. A monster token is different: each one is its own copy.
 
 - **New character** takes a name, size, max HP, AC, Speed, Initiative bonus, Passive Perception, and who plays it (**Players**). While "Players can create their own characters" is on, each player can also make up to 3 of their own.
-- To put a character on the scene you are viewing, open it, press **Place a token**, and tap the map.
+- To put a character on the scene you are viewing, open it, press **Place a token**, and tap the map, or press Enter once the [marker](#monsters) stands where you want them.
 - Tap a character to open its page, which reads like the Token panel: the picture, name, level and size, the quick numbers and **Place a token**, then the stat block, then **Combat** and **Companions**, open, and **Notes**, **Image**, **Stats** and **Players**, folded until you need them. Your device remembers which ones you open. At the foot of the page, **Delete Thorn** deletes the character with its tokens, its companions and its place in a fight. The line above it says what will go, and it takes a second tap ("Tap again to delete"). A player can delete a character only they play, even in the middle of a fight, and their delete can't be undone, so the page warns them first and your Log says who deleted what. A character they share with another player stays yours to delete. The chevron before the character's name at the top of the panel (**Back to Characters**) returns to the list. A player who plays a single character goes straight to its page, until they go back to the list, which then stays until they leave the room or reload the page.
 
 ![Thorn's page in the Characters panel: his picture, level and quick numbers, Place a token under them, then his stat block, each ability box with its small mark, Strength and Constitution, his proficient saves, outlined, then his skills and weapons.](dm-guide/pc-stats.webp)

@@ -711,6 +711,13 @@ The Builder tool is the DM's. Its mode picker shows every mode as an even tile w
 ## Tokens
 
 - Token kinds: player character, NPC, monster, and object or marker.
+- **The placement marker** places by keyboard what otherwise waits for a tap on the map: a monster, a character, a saved encounter, a blank token or a map pin. It is the DM's, and players and the table display never receive it.
+  - It is a dashed ghost of exactly what the next tap would place. It shows in the middle of the map when a Place button, T or M is pressed by keyboard or by a screen reader on a computer, or at the first arrow key while something waits. A mouse click or a tap brings none.
+  - The arrow keys move it and Enter places there, with the copies spread out and standing on the ground as after a tap (see Placing under Shortcuts).
+  - Place in the middle, in the tool's options, places with no aiming, which is the way for a screen reader on a phone. While the marker shows, it reads Place at the marker.
+  - Cancel places nothing and puts focus back on the button that started it.
+  - What waits can be deleted on another device meanwhile. Enter then says so, such as "Thorn was deleted, so nothing was placed.", and the marker stays.
+- Whatever goes in the middle of the map (Place in the middle, Place my token, a companion with no character beside it) goes in the middle of the part the bars, the tool's options and an open sheet leave clear, so it never lands under a sheet.
 - Objects and markers draw under creatures, and a larger token under a smaller one, so a Medium creature standing on a Huge one stays in sight.
 - Each token has a name (which the DM can hide from players), an image, a size from Tiny to Gargantuan or a custom one, HP, maximum and Temporary HP, AC, Speeds, elevation, facing and conditions.
 - The DM and a creature's owners change its size on the fly, for Enlarge or Reduce, a Wild Shape or a polymorph: Size in its action bar, below Conditions and Multi-select, steps it one size larger or smaller, and Size in its Stats picks any, with "Back to Medium" where its character or stat block gives its own size.
@@ -1428,13 +1435,16 @@ A scene can have weather over its map: rain, snow, fog, falling leaves, ash or s
   - A line ticked before its stat block lost its lair says its stat block changes nothing in its lair, and its monsters are placed out of it.
 - It shows the 2024 XP budgets (Low, Moderate, High) for the party, from each character's level, and which budget the encounter fits. The DM can change the party for one encounter.
 - Saved encounters drop onto any map, hidden from players if the DM asks. In a running fight their creatures can join the tracker. One undo takes it all back.
+  - Place where I tap waits for a tap on the map, or takes the placement marker by keyboard (see Tokens).
+  - Place in the middle of the view places at once and ends a placement that still waits, so a later tap on the map does not place the encounter again.
+  - An encounter whose monsters were all deleted from the room places nothing and says so, such as "Goblin ambush has no monsters left, so nothing was placed."
 - With unsaved changes, the editor's back button asks "Discard changes?" first, and a second tap leaves.
 
 ### Companions
 
 - A companion is a token that belongs to a character: a creature such as a familiar or a summoned spirit, or an effect with no HP such as Spiritual Weapon. Whoever plays the character controls it: moves it, changes its HP, conditions and stats, renames it and dismisses it.
 - Each companion takes its own turn with its own Initiative, acts on its character's turn listed under it in the order, or acts on its character's turn and stays out of the order. Only a creature takes its own turn. A new creature starts listed under its character and a new effect out of the order, unless its maker picks another turn. One made with its own turn while its character is in a fight joins that fight at once, in a row of its own with its Initiative still to roll.
-- A player adds a companion from their character in the Characters panel. It goes right next to the character's token, up to 10 per character on a scene, and the DM's log says so. Where the character has several tokens on the scene, it goes beside the selected one, else the topmost (of two at the same height, the left one). The DM can make any token a companion in its panel.
+- A player adds a companion from their character in the Characters panel. It goes right next to the character's token, up to 10 per character on a scene, and the DM's log says so. Where the character has several tokens on the scene, it goes beside the selected one, else the topmost (of two at the same height, the left one). The DM can make any token a companion in its panel. One the DM adds goes beside the character's token too, or in the middle of the map (see Tokens) while the character has none on the scene in view.
 - A creature companion can have a full stat block: an SRD 5.2.1 creature, such as an owl for Find Familiar or a wolf, text pasted from a book with "Paste a stat block", or one typed in the editor.
   - Players and the DM can also open a stat block file for a companion's stat block, as for a custom monster.
   - Its players and the DM read it in its panel, and its action bar shows its saves, resistances and immunities. Other players see its token, name and HP as before.
@@ -1674,6 +1684,7 @@ The DM asks players for a saving throw or an ability check, and each player roll
 - The Characters panel lists the party.
   - With "Players can create their own characters" on, each player can make up to 3 and place their tokens on the players' scene. New rooms start with it on. A room made earlier keeps its own setting, and one stored before the setting existed reads it as off. The DM can still edit, take over or delete the characters players make.
   - A character's row opens its page, named in the panel's header with Back to Characters: its picture, name, level and size and quick numbers, Place a token (or a player's Place my token), then its stat block, then Combat (Hit Points, conditions, Uses, Reaction used while it is in the fight, and rests) and Companions (the list, Add a companion and Stat blocks) open, then Notes, Image, Stats and, for the DM, Players folded, each as this device left it, and Delete at the foot.
+  - Place a token and Create and place wait for the DM's tap on the map, or take the placement marker by keyboard (see Tokens). A player's Place my token puts the token down at once, in the middle of the map.
   - A player who plays one character opens straight onto its page, until they go back to the list, which then stays until they leave the room or reload the page.
   - New character, Add a companion and a character's stat blocks open as pages too, with Back in the header. The two forms have Cancel at their foot, and a form with something typed in asks "Discard changes?" before Back or Cancel throws it away.
 - A player can delete a character only they play, whoever made it and whether or not players can create characters, at any time, mid-fight included.
@@ -1716,7 +1727,7 @@ The DM asks players for a saving throw or an ability check, and each player roll
   - A Long Rest restores all HP, ends Temporary HP, removes one Exhaustion level, and restores legendary uses, spent abilities, every class resource, every spell slot and Pact Magic slot, and every Hit Point Die.
   - A chosen rest names what it restores ("A Long Rest also restores Rage, 3 spell slots and 2 Hit Point Dice."). The DM can rest the whole party at once, and the rest's card names each kind any of the party has spent that it also restores ("It also restores every class resource and spell slot.").
 - With a clock running, a Long Rest stamps the character with the in-game time it ended, for the DM only, and the DM's Long Rest cards give the earliest next start. Long Rest for the party has a checkbox, Move the clock on 8 hours, ticked each time (see Date and time).
-- The Monsters panel (DM) holds all 330 SRD 5.2.1 stat blocks. Search, then drop one on the map with average HP (or a typed number), AC, Speed, size, Initiative and senses. Its place card offers In its lair for a monster whose stat block has a lair (lair counts, lair XP or lair actions).
+- The Monsters panel (DM) holds all 330 SRD 5.2.1 stat blocks. Search, then drop one on the map with average HP (or a typed number), AC, Speed, size, Initiative and senses. Its place card offers In its lair for a monster whose stat block has a lair (lair counts, lair XP or lair actions). Under Place on the map, the card says how to place it: with a tap, and on a device with a keyboard also with the arrow keys and Enter.
 - Filters like D&D Beyond's: challenge rating, creature type, legendary, has a lair (lair counts, lair XP or lair actions), size, condition and damage immunities, resistances, vulnerabilities, movement, senses and alignment. Or type it in the search: "cr 5", "cr 1-5", "cr 1/2-3", "cr 10-".
 - Custom monsters: the DM enters a full stat block from a book the group owns, or uses "Paste a stat block" to read pasted text into the editor. They stay in that room only.
   - "Open a stat block file" reads a `.statblock.json` file into the editor and fills every field, for the DM to check before Save.
@@ -1901,7 +1912,7 @@ The DM asks players for a saving throw or an ability check, and each player roll
 - A page is made of blocks, and any block can be a secret. Players don't see a secret until the DM taps Reveal on it, and Hide takes it back. Revealed secrets read as ordinary text.
 - **Add the date**, beside Add a secret while the room has a clock, adds a heading with the date and time (see Date and time).
 - When a page a player can read is new or changes, the Journal button shows a dot and the page reads "New" or "Updated".
-- **Map pins**: the Pin tool (DM) places a pin with a tap. Its pane sets a label, a linked page, a color and "DM only", and says who will see the pin. If the server refuses a change, the pane keeps it and says why. Tap a pin to open its pane, or drag it to move it. A page's "Pin to the map" places a pin linked to that page.
+- **Map pins**: the Pin tool (DM) places a pin with a tap. Its pane sets a label, a linked page, a color and "DM only", and says who will see the pin. If the server refuses a change, the pane keeps it and says why. Tap a pin to open its pane, or drag it to move it. A page's "Pin to the map" places a pin linked to that page. Both take the placement marker by keyboard (see Tokens), and the new pin's pane opens with the cursor in its label.
 - Players see a pin only on their scene, out of the fog, and when they can read its linked page. Deleting a page makes its pins DM only.
 - With the Select tool, a tap on a pin opens its page, or shows its label when it links none, until a few seconds pass or the next tap elsewhere on the map.
 - A room holds up to 200 pages, and a scene up to 200 pins.
