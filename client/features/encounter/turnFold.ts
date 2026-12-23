@@ -14,7 +14,7 @@ export function openCardHidesMap(a: { map: Size; chrome: Pick<Chrome, "top" | "b
   const { map, chrome } = a;
   const covers: Cover[] = [
     ...(chrome.sheet > 0 ? [{ box: { left: map.width - chrome.sheet, top: 0, width: chrome.sheet, height: map.height }, edge: "right" as const }] : []),
-    ...(a.window ? [windowCover(a.window)] : []),
+    ...(a.window ? [windowCover(a.window, 1)] : []),
     { box: a.card, edge: null },
   ];
   return underFloor(map, clearBeforeFloor(map, { top: chrome.top, right: 0, bottom: chrome.bottom, left: 0 }, covers, 1), 1);

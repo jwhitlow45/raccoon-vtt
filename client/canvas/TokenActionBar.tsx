@@ -125,6 +125,7 @@ import {
   releaseSize,
   releaseSpot,
   RESET_WORDS,
+  RESIZE_BAND,
   resizeBox,
   resizeLimits,
   REST_HEIGHT,
@@ -2114,8 +2115,6 @@ function stripPads(height: number): { top: number; gap: number; bottom: number }
 
 /** The resize handle's disc. Its center sits on the frame's outer corner, so half of it lies past the window, inside the handle's reach (barDock.ts HANDLE_REACH). */
 const HANDLE_PX = 24;
-/** The edges' bands, just outside the border. */
-const BAND_PX = 8;
 
 function handleStyle(at: Corner, dragging: boolean): CSSProperties {
   const off = -(HANDLE_PX / 2) - theme.line.border;
@@ -2141,11 +2140,11 @@ function handleStyle(at: Corner, dragging: boolean): CSSProperties {
 
 /** A band along the edge at the handle's side: across the top or bottom for the height, down the left or right for the width. */
 function bandStyle(at: Corner, part: "width" | "height"): CSSProperties {
-  const off = -BAND_PX - theme.line.border;
+  const off = -RESIZE_BAND - theme.line.border;
   const band: CSSProperties =
     part === "height"
-      ? { left: 0, right: 0, height: BAND_PX, [at[0] === "t" ? "top" : "bottom"]: off, cursor: "ns-resize" }
-      : { top: 0, bottom: 0, width: BAND_PX, [at[1] === "l" ? "left" : "right"]: off, cursor: "ew-resize" };
+      ? { left: 0, right: 0, height: RESIZE_BAND, [at[0] === "t" ? "top" : "bottom"]: off, cursor: "ns-resize" }
+      : { top: 0, bottom: 0, width: RESIZE_BAND, [at[1] === "l" ? "left" : "right"]: off, cursor: "ew-resize" };
   return { position: "absolute", touchAction: "none", zIndex: 1, ...band };
 }
 

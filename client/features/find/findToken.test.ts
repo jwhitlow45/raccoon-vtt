@@ -122,7 +122,7 @@ describe("find my token", () => {
   });
 
   test("lands clear of the docked token window", () => {
-    const window = windowCover({ box: { left: 608, top: 300, width: 304, height: 432 }, laneLeft: 600, freeRight: 912 });
+    const window = windowCover({ box: { left: 608, top: 300, width: 304, height: 432 }, laneLeft: 600, freeRight: 912 }, 1);
     const cam = findTokenCamera(mapUnder({ width: 920, height: 800 }, BARS, window), flatPick({ x: 0, y: 0, scale: 40 }), token("t1", { x: 30, y: 6 }));
     assert.equal(cam.scale, 40);
     assert.equal(30.5 * cam.scale + cam.x, 300);

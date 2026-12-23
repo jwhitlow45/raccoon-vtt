@@ -487,6 +487,8 @@ export const MIN_WINDOW_HEIGHT = MIN_BAR_HEIGHT + 4;
  * covers, and the whole handle stays on the map and on top (5.3).
  */
 export const HANDLE_REACH = 12;
+/** How far past its frame a window's edge bands reach, which resize it. */
+export const RESIZE_BAND = 8;
 const REACH_EXTRA = HANDLE_REACH - EDGE;
 /** A width or height that ends within this of its default stores none (5.4). */
 export const SIZE_SNAP = 24;
@@ -801,10 +803,12 @@ export function columnRoom(input: { lane: Lane; columnTop: number; bar: Box }): 
  * lane's, whichever is further left, whatever its height, so a token never
  * lands under a bar that later grows, nor under a window wider than the
  * lane (docs/design/design-v1-token-window.md 9.1). A bar elsewhere floats,
- * and covers the side that leaves the most map. In the pixels of the box
- * passed in.
+ * and covers the side that leaves the most map. The band past its frame
+ * that resizes it counts too, since a press on a token there would take the
+ * window. In the pixels of the box passed in, `ui` of them to one of the
+ * chrome's.
  */
-export function windowCover(bar: { box: Box; laneLeft: number; freeRight: number; mode?: BarMode }): Cover {
+export function windowCover(bar: { box: Box; laneLeft: number; freeRight: number; mode?: BarMode }, ui: number): Cover {
   const { box } = bar;
   // An upright phone's strip, or its expanded bar, crosses the free area at its foot, so it covers the bottom from its top whatever its height (docs/design/design-v1-bar-compact.md 4).
   if (bar.mode === "span") return { box, edge: "bottom" };
@@ -812,8 +816,9 @@ export function windowCover(bar: { box: Box; laneLeft: number; freeRight: number
   const inLane = box.left >= bar.laneLeft - 0.5;
   const againstRight = right >= bar.freeRight - 0.5;
   // A lane that does not fit the free area (a narrow phone) leaves the bar to cover a side like any other.
-  if (bar.laneLeft <= 0 || (!inLane && !againstRight)) return { box, edge: null };
-  const left = Math.min(box.left, bar.laneLeft);
+  const band = RESIZE_BAND * ui;
+  if (bar.laneLeft <= 0 || (!inLane && !againstRight)) return { box: { left: box.left - band, top: box.top - band, width: box.width + 2 * band, height: box.height + 2 * band }, edge: null };
+  const left = Math.min(box.left - band, bar.laneLeft);
   return { box: { ...box, left, width: right - left }, edge: "right" };
 }
 

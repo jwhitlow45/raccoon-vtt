@@ -831,7 +831,7 @@ describe("fit and find keep clear of the bar", () => {
   const bars = { top: 52, right: 0, bottom: 60, left: 0 };
   const lane = 920 - 8 - 312;
   /** What the bars and the window leave of the map, as every move reads it (clearMap.ts). */
-  const clear = (bar: Parameters<typeof windowCover>[0]) => clearBeforeFloor(viewport, bars, [windowCover(bar)], 1);
+  const clear = (bar: Parameters<typeof windowCover>[0]) => clearBeforeFloor(viewport, bars, [windowCover(bar, 1)], 1);
 
   test("a bar in the lane covers the lane's side, whatever its height", () => {
     for (const height of [120, 300, 600]) {
@@ -839,23 +839,25 @@ describe("fit and find keep clear of the bar", () => {
     }
   });
 
-  test("a bar elsewhere covers the side that leaves the largest clear rectangle", () => {
+  test("a bar elsewhere covers the side that leaves the largest clear rectangle, with the 8 px past its frame that resize it", () => {
     const at = (left: number, top: number, width = 304, height = 200) => clear({ box: { left, top, width, height }, laneLeft: lane, freeRight: 912 });
-    assert.deepEqual(at(8, 300), { ...bars, left: 312 });
-    assert.equal(at(400, 300, 304, 200).right, 520);
-    assert.deepEqual(at(8, 60, 900, 150), { ...bars, top: 210 });
-    assert.deepEqual(at(8, 580, 900, 150), { ...bars, bottom: 220 });
+    assert.deepEqual(at(8, 300), { ...bars, left: 320 });
+    assert.equal(at(400, 300, 304, 200).right, 528);
+    // On a chrome drawn at 200%, twice as far.
+    assert.deepEqual(windowCover({ box: { left: 400, top: 300, width: 608, height: 400 }, laneLeft: lane, freeRight: 912 * 2 }, 2).box, { left: 384, top: 284, width: 640, height: 432 });
+    assert.deepEqual(at(8, 60, 900, 150), { ...bars, top: 218 });
+    assert.deepEqual(at(8, 580, 900, 150), { ...bars, bottom: 228 });
   });
 
   test("a window against the free area's right edge covers the right side from its own left edge when wider than the lane, and the lane when narrower, whatever its height (docs/design/design-v1-token-window.md 9.1)", () => {
     const right = (width: number, top: number, height: number) => clear({ box: { left: 912 - width, top, width, height }, laneLeft: lane, freeRight: 912 });
     for (const [top, height] of [[60, 120], [400, 332], [60, 672]] as const) {
-      assert.deepEqual(right(316, top, height), { ...bars, right: 920 - (912 - 316) });
-      assert.deepEqual(right(600, top, height), { ...bars, right: 920 - (912 - 600) });
+      assert.deepEqual(right(316, top, height), { ...bars, right: 920 - (912 - 316) + 8 });
+      assert.deepEqual(right(600, top, height), { ...bars, right: 920 - (912 - 600) + 8 });
       assert.deepEqual(right(300, top, height), { ...bars, right: 320 });
     }
     // Off the right edge and out of the lane, as before: the largest clear rectangle.
-    assert.equal(clear({ box: { left: 400, top: 300, width: 316, height: 200 }, laneLeft: lane, freeRight: 912 }).right, 520);
+    assert.equal(clear({ box: { left: 400, top: 300, width: 316, height: 200 }, laneLeft: lane, freeRight: 912 }).right, 528);
   });
 
   test("a map pane's own point lands in what the bars and the window leave", () => {
@@ -1987,7 +1989,7 @@ describe("the strip's lane, its expanded bar, the clearing move and a card it fo
     const phoneView = { width: 390, height: 844 };
     const box = { left: 8, top: 662, width: 374, height: 114 };
     const phoneBars = { ...NONE, top: 52, bottom: 60 };
-    const under = (cover: typeof box) => clearBeforeFloor(phoneView, phoneBars, [windowCover({ box: cover, laneLeft: 70, freeRight: 382, mode: "span" })], 1);
+    const under = (cover: typeof box) => clearBeforeFloor(phoneView, phoneBars, [windowCover({ box: cover, laneLeft: 70, freeRight: 382, mode: "span" }, 1)], 1);
     assert.deepEqual(under(box), { ...phoneBars, bottom: 844 - 662 });
     assert.deepEqual(under({ ...box, top: 376, height: 400 }), { ...phoneBars, bottom: 844 - 376 });
   });

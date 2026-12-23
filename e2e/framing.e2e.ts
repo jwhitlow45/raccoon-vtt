@@ -319,7 +319,7 @@ describe("raccoon-vtt: the map lands where it shows", { timeout: 900_000 }, () =
     const after = (await readCamera(dm))!;
     const window = await rectOf(bar);
     const right = await pagePoint(dm, bounds(), { x: cell.x + 2, y: cell.y });
-    near(right.x, window.left, 2, "a cell of room, and no more");
+    near(right.x, window.left - 8 * LAPTOP_200.scale, 2, "a cell of room beside the band that resizes it, and no more");
     assert.equal(after.y, before.y, "down, it showed already");
     assert.equal(after.scale, before.scale);
     await shots.take(dm, "framing-window-1440-200");
@@ -625,7 +625,7 @@ describe("raccoon-vtt: the map lands where it shows", { timeout: 900_000 }, () =
     await tap(edge);
     const second = await tap(low);
     const right = await pagePoint(dm, bounds(), { x: low.x + 2, y: low.y });
-    near(right.x, (await rectOf(bar)).left, 10, "a cell of room beside the second, and no more");
+    near(right.x, (await rectOf(bar)).left - 8, 2, "a cell of room beside the second, and no more");
     assert.ok(second.x > lent.x, `not one shift on top of the other: ${JSON.stringify({ lent, second })}`);
     assert.deepEqual(await tap({ x: goblins[1]!.x, y: goblins[1]!.y }), fitted, "a token that shows needs none");
     await tap(edge);
