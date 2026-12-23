@@ -1,5 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
+import { spokenPassphrase } from "#shared/passphrase.ts";
 import type { JoinMode } from "#shared/protocol.ts";
 import type { AdmitWho } from "../auth/admit.ts";
 import { checkGrant } from "../auth/grants.ts";
@@ -71,7 +72,11 @@ export async function registerJoinRoutes(app: FastifyInstance, kit: AuthKit): Pr
         if (turnstile === "failed") throw new HttpError(403, "turnstile_failed");
         if (turnstile === "unavailable") throw new HttpError(503, "turnstile_unavailable");
       }
-      if (!(await kit.hasher.verify(room.player_pw_hash, password))) {
+      // As typed first, so a password a person chose stays exact. Whether the second spelling is tried depends on
+      // what was typed alone, so how long a refusal takes says nothing about the room's own password.
+      const spoken = spokenPassphrase(password);
+      const spellings = spoken === null || spoken === password ? [password] : [password, spoken];
+      if (!(await kit.hasher.verify(room.player_pw_hash, ...spellings))) {
         await kit.limits.recordPasswordFailure(roomId, ip);
         throw new HttpError(403, "bad_password");
       }

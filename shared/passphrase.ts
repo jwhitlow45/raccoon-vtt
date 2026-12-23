@@ -38,3 +38,23 @@ export function generatePassphrase(
   }
   return picked.join("-");
 }
+
+let listed: ReadonlySet<string> | undefined;
+
+/** Whether `word` is one of the words the app makes passwords of. */
+function isListed(word: string): boolean {
+  listed ??= new Set(WORDS);
+  return listed.has(word);
+}
+
+/**
+ * What was typed, spelled as the app spells a password it made, or null
+ * where it is not three words of the list. People say such a password out
+ * loud, and it comes back with spaces for its hyphens, or a capital from a
+ * phone's keyboard. The room keeps only a hash and no mark of who chose the
+ * password, so the words themselves tell (D-261223-152).
+ */
+export function spokenPassphrase(typed: string): string | null {
+  const words = typed.toLowerCase().split(/[\s\p{Pd}]+/u).filter((w) => w !== "");
+  return words.length === 3 && words.every(isListed) ? words.join("-") : null;
+}

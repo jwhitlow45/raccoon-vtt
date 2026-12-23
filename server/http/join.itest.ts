@@ -17,9 +17,9 @@ const PASSWORD = "owlbear-druid-wand";
 class CountingHasher extends PasswordHasher {
   verifies = 0;
 
-  override verify(phc: string, password: string): Promise<boolean> {
+  override verify(phc: string, ...spellings: string[]): Promise<boolean> {
     this.verifies++;
-    return super.verify(phc, password);
+    return super.verify(phc, ...spellings);
   }
 }
 
@@ -42,9 +42,9 @@ async function stepsOf<T>(t: TestApp, hasher: PasswordHasher, run: () => Promise
   });
   const hadVerify = Object.hasOwn(hasher, "verify");
   const verify = hasher.verify;
-  hasher.verify = function (this: PasswordHasher, phc, password) {
+  hasher.verify = function (this: PasswordHasher, phc, ...spellings) {
     steps.push("hash");
-    return verify.call(this, phc, password);
+    return verify.call(this, phc, ...spellings);
   };
   // Over whatever a test put on the gateway, and back to it after.
   const gateway = t.gateway as unknown as Record<string, unknown>;
@@ -168,6 +168,21 @@ describe("joining as a player", () => {
     assert.deepEqual(res.json(), { error: "bad_password" });
     assert.equal(c.token, undefined);
     assert.equal((await c.post("/api/rooms/ZZZZZZZZ/join", { password: PASSWORD })).statusCode, 404);
+  });
+
+  test("a password the app made is taken with spaces for its hyphens and with capitals, one a person chose only as they wrote it", async () => {
+    const room = async (password: string) => (await t.client().createRoom("Test room", password)).roomId;
+    const status = async (roomId: string, password: string) => (await t.client().post(`/api/rooms/${roomId}/join`, { password })).statusCode;
+    const made = await room(PASSWORD);
+    for (const typed of [PASSWORD, "owlbear druid wand", "OWLBEAR-DRUID-WAND", " Owlbear  druid\u2014Wand "]) assert.equal(await status(made, typed), 200, typed);
+    for (const typed of ["owlbear druid", "owlbeardruidwand", "druid owlbear wand", "owlbear druid wands"]) assert.equal(await status(made, typed), 403, typed);
+    const chosen = await room("Our Tuesday Game");
+    assert.equal(await status(chosen, "Our Tuesday Game"), 200);
+    for (const typed of ["our tuesday game", "Our-Tuesday-Game", "OUR TUESDAY GAME"]) assert.equal(await status(chosen, typed), 403, typed);
+    // Three of the list's words, but written by a person with spaces and capitals: still exactly theirs.
+    const alike = await room("Owlbear Druid Wand");
+    assert.equal(await status(alike, "Owlbear Druid Wand"), 200);
+    for (const typed of ["owlbear druid wand", PASSWORD]) assert.equal(await status(alike, typed), 403, typed);
   });
 
   test("continuing as a DM member is refused", async () => {
@@ -385,6 +400,14 @@ describe("a join before its password is right, and who may continue as whom (doc
       assert.deepEqual(steps, REFUSED);
       assert.equal(phone.token, undefined, "no session minted");
     }
+  });
+
+  test("three words of the app's said with spaces are one wrong try: the steps, the answer and the record of any other", async () => {
+    const { roomId } = await t.client().createRoom("Test room", "badger-lantern-quill");
+    const { steps, answer } = await stepsOf(t, hasher, () => t.client().post(`/api/rooms/${roomId}/join`, { password: "Owlbear druid wand" }));
+    assert.equal(answer.statusCode, 403);
+    assert.equal(answer.body, '{"error":"bad_password"}');
+    assert.deepEqual(steps, REFUSED);
   });
 
   test("no refusal of a password reaches the room or answers more than its code", async () => {

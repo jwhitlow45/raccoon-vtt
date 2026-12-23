@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { generatePassphrase, randomIndex, type RandomSource } from "./passphrase.ts";
+import { generatePassphrase, randomIndex, spokenPassphrase, type RandomSource } from "./passphrase.ts";
 import { WORDS } from "./words.ts";
 
 /** A random source that returns the given values in order. */
@@ -59,5 +59,19 @@ describe("generatePassphrase", () => {
   test("varies between calls", () => {
     const seen = new Set(Array.from({ length: 50 }, () => generatePassphrase()));
     assert.ok(seen.size > 45);
+  });
+});
+
+describe("spokenPassphrase", () => {
+  test("gives back every password the app makes, said with spaces, other dashes, capitals or a stray space", () => {
+    for (let i = 0; i < 200; i++) {
+      const made = generatePassphrase();
+      const said = [made, made.replaceAll("-", " "), made.toUpperCase(), made.replace("-", "\u2013"), ` ${made[0]!.toUpperCase()}${made.slice(1).replaceAll("-", "  ")} `];
+      for (const typed of said) assert.equal(spokenPassphrase(typed), made, typed);
+    }
+  });
+
+  test("is null for anything that is not three listed words", () => {
+    for (const typed of ["", "owlbear", "owlbear druid", "owlbear druid wand wand", "owlbear druid wandd", "owlbear_druid_wand", "owlbeardruidwand", "Our Tuesday Game", "owlbear druid w4nd"]) assert.equal(spokenPassphrase(typed), null, typed);
   });
 });

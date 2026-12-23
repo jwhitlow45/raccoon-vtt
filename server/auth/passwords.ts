@@ -116,9 +116,15 @@ export class PasswordHasher {
     return this.semaphore.run(() => hash(password, ARGON2_OPTIONS));
   }
 
-  verify(phc: string, password: string): Promise<boolean> {
-    // A malformed stored hash is a server bug, but it must read as a failed
-    // check rather than a 500 that tells the caller something is different.
-    return this.semaphore.run(() => verify(phc, password).catch(() => false));
+  /** Whether any of the spellings is the password. They take one place in the queue, so one try is refused as busy or checked whole, never half. */
+  verify(phc: string, ...spellings: string[]): Promise<boolean> {
+    return this.semaphore.run(async () => {
+      for (const password of spellings) {
+        // A malformed stored hash is a server bug, but it must read as a failed
+        // check rather than a 500 that tells the caller something is different.
+        if (await verify(phc, password).catch(() => false)) return true;
+      }
+      return false;
+    });
   }
 }
