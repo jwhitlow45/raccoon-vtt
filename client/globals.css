@@ -122,9 +122,12 @@ dialog[data-rvtt-sheet]:not([open]) {
 }
 
 /* A panel with no whole row left under the newest roll lets go of it, so
-   the roll scrolls with the panel. It outweighs the box's inline place. */
+   the roll scrolls with the panel. Relative and not static, since the
+   band of thrown dice hangs from this box (throw/Tray.tsx). It outweighs
+   the box's inline place. */
 [data-dice-last]:has(> [data-apply-to][data-loose]) {
-  position: static !important;
+  position: relative !important;
+  top: 0 !important;
 }
 
 /* The notices under the very short sheet's header keep a gap above its

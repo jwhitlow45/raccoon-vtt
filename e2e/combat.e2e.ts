@@ -2464,7 +2464,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
         const chip = row.getByRole("group", { name: "Apply to" }).getByRole("button").first();
         const more = row.getByRole("button", { name: "More creatures for this roll" });
         const field = sheet.getByLabel("Dice formula", { exact: true });
-        assert.equal(await last.evaluate((el) => (globalThis as unknown as { getComputedStyle(e: unknown): { position: string } }).getComputedStyle(el).position), pinned ? "sticky" : "static", `the case under test at ${at}`);
+        assert.equal(await last.evaluate((el) => (globalThis as unknown as { getComputedStyle(e: unknown): { position: string } }).getComputedStyle(el).position), pinned ? "sticky" : "relative", `the case under test at ${at}`);
         // The field at the sheet's foot, with a pinned result over what was scrolled past. Only the sheet's own scroller moves.
         await field.evaluate((el) => {
           const box = el.closest("[data-pane-body]") as unknown as { scrollTop: number; getBoundingClientRect(): { bottom: number } };
