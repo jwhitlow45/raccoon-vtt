@@ -1,4 +1,24 @@
-import { EDGE, SUMMARY_ROW, type Box } from "../../canvas/barDock.ts";
+import { EDGE, SUMMARY_ROW, windowCover, type BarFacts, type Box, type Chrome } from "../../canvas/barDock.ts";
+import { clearBeforeFloor, underFloor, type Cover } from "../../canvas/clearMap.ts";
+import type { Size } from "../../lib/camera.ts";
+
+/**
+ * Whether the turn card, drawn open in `card`, would leave the map under
+ * the least worth framing in, beside the bars, a sideways screen's sheet
+ * and the token window as they stand. It counts every cover before
+ * clearMap drops any: clearMap would drop the card itself, the last of
+ * them, and never find it in the way. In the interface's px, at which a
+ * readable cell is the same at every interface size.
+ */
+export function openCardHidesMap(a: { map: Size; chrome: Pick<Chrome, "top" | "bottom" | "sheet">; window: Pick<BarFacts, "box" | "laneLeft" | "freeRight" | "mode"> | null; card: Box }): boolean {
+  const { map, chrome } = a;
+  const covers: Cover[] = [
+    ...(chrome.sheet > 0 ? [{ box: { left: map.width - chrome.sheet, top: 0, width: chrome.sheet, height: map.height }, edge: "right" as const }] : []),
+    ...(a.window ? [windowCover(a.window)] : []),
+    { box: a.card, edge: null },
+  ];
+  return underFloor(map, clearBeforeFloor(map, { top: chrome.top, right: 0, bottom: chrome.bottom, left: 0 }, covers), 1);
+}
 
 export type TurnFit = "open" | "folded" | "hidden";
 

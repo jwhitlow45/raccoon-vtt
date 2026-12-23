@@ -21,7 +21,7 @@ import { useModalSlot } from "../../pages/modalSlot.tsx";
 import { ON_BOARD, ON_BOARD_STYLE, theme } from "../../lib/theme.ts";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { isComposing } from "../../lib/composing.ts";
-import { turnFitBy, type TurnFit } from "./turnFold.ts";
+import { openCardHidesMap, turnFitBy, type TurnFit } from "./turnFold.ts";
 import { escapeIsTaken } from "../../lib/escapeFirst.ts";
 import { screenHeight, useLayoutSize } from "../device/layout.ts";
 import { effectChip } from "../../lib/tokenView.ts";
@@ -760,7 +760,17 @@ function FightAlerts() {
   const [turnFit, setTurnFit] = useState<TurnFit>("open");
   const narrow = width < DOCK_MIN_WIDTH;
   const turnShown = combat.turn !== null && local.shown.has(combat.turn.id);
-  const turnFolded = !turnShown && (narrow || turnFit !== "open");
+  /*
+   * On a small screen the open card can also leave the map under the least
+   * worth framing in, beside a sheet or a big interface. Then the turn's
+   * card opens as its row (turnFold.ts), which is settled as it first shows
+   * and holds for that turn: opening or closing a panel never folds a card
+   * the viewer is reading. A card still loading is a line or two tall, so
+   * the turn is settled once it has loaded, in the render that draws it.
+   */
+  const [mapFold, setMapFold] = useState<{ id: string; folds: boolean } | null>(null);
+  const foldedForMap = combat.turn !== null && mapFold?.id === combat.turn.id && mapFold.folds;
+  const turnFolded = !turnShown && (narrow || foldedForMap || turnFit !== "open");
   const turnHidden = !turnShown && turnFit === "hidden";
   // A roll card folded at the screen's foot, for a compact bar or a screen too short for it, needs the row to stand for it, room or not (PlayerRolls.tsx).
   const forFootCard = !folded && footYields && barSummary !== null;
@@ -1069,6 +1079,12 @@ function FightAlerts() {
     const across = box !== undefined && box.left < all.right / zoom && box.left + box.width > all.left / zoom;
     const next = turnFitBy({ top, alone, open: turnOpenHeight.current, bar: across ? box : null });
     setTurnFit((prev) => (prev === next ? prev : next));
+    const map = boxRef.current?.offsetParent?.getBoundingClientRect();
+    if (chrome && colTop !== null && map && !combat.turn.loading && mapFold?.id !== combat.turn.id) {
+      const room = Math.max(0, height - chrome.bottom - colTop);
+      const card = { left: all.left / zoom, top: colTop, width: all.width / zoom, height: turnOpenHeight.current || room };
+      setMapFold({ id: combat.turn.id, folds: openCardHidesMap({ map: { width: map.width / zoom, height }, chrome, window: bar, card }) });
+    }
   });
 
   const clip = () => {
@@ -1343,7 +1359,7 @@ function FightAlerts() {
             cardRef={turnRef}
             model={combat.turn}
             folded={turnFolded}
-            foldable={!turnHidden && (narrow || turnFit !== "open")}
+            foldable={!turnHidden && (narrow || foldedForMap || turnFit !== "open")}
             onShow={(on) => combat.turn && local.show(combat.turn.id, on)}
             onDismiss={() => combat.turn && dismissCard(combat.turn.id, TURN_MARK)}
           />
