@@ -11,6 +11,7 @@ import { Segmented } from "../../components/Segmented.tsx";
 import { lineAbove } from "../../components/Row.tsx";
 import { SettingRow } from "../../components/SettingRow.tsx";
 import { Switch } from "../../components/Switch.tsx";
+import { isComposing } from "../../lib/composing.ts";
 import { displayName } from "../../lib/scene.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomActions, useRoomStore, useRoomView } from "../../state/view.ts";
@@ -384,7 +385,7 @@ function HolderList(props: { sceneId: string; busy: boolean }) {
   };
   // Escape answers the question no wherever focus is in its row, the box included, where focus stays as it opens.
   const escapeFrom = (memberId: string) => (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.key !== "Escape" || e.nativeEvent.isComposing) return;
+    if (e.key !== "Escape" || isComposing(e.nativeEvent)) return;
     e.preventDefault();
     e.stopPropagation();
     backTo(memberId);

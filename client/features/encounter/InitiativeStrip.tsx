@@ -17,6 +17,7 @@ import { focusMap, mapFocusSlot, panelFocusSlot } from "../../pages/mapFocus.ts"
 import { useModalSlot } from "../../pages/modalSlot.tsx";
 import { ON_BOARD, ON_BOARD_STYLE, theme } from "../../lib/theme.ts";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
+import { isComposing } from "../../lib/composing.ts";
 import { screenHeight, useLayoutSize } from "../device/layout.ts";
 import { effectChip } from "../../lib/tokenView.ts";
 import { EffectArt, effectHasArt } from "../tokens/EffectIcon.tsx";
@@ -1446,7 +1447,7 @@ function cardFocusTarget(el: HTMLElement): HTMLElement | null {
 /** Closes the alerts overlay on an Escape no popover has used, and keeps the room's own Escape listener from also seeing it. An input method's Escape only ends its composing. */
 export function overlayEscape(close: () => void): (e: KeyboardEvent) => void {
   return (e) => {
-    if (e.key !== "Escape" || e.defaultPrevented || e.isComposing) return;
+    if (e.key !== "Escape" || e.defaultPrevented || isComposing(e)) return;
     e.stopPropagation();
     close();
   };

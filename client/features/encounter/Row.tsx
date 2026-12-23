@@ -1,3 +1,4 @@
+import { isComposing } from "../../lib/composing.ts";
 import { pointerWords } from "../../lib/pointerWords.ts";
 import { useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref, type RefObject } from "react";
 import { startsSecret } from "#shared/dice/secret.ts";
@@ -654,7 +655,7 @@ function ValueBox(props: { entry: InitEntry; name: string; editable: boolean; ro
         onBlur={commit}
         onKeyDown={(e) => {
           if (e.key === "Enter") commit();
-          if (e.key === "Escape" && !e.nativeEvent.isComposing) {
+          if (e.key === "Escape" && !isComposing(e.nativeEvent)) {
             // Used, so the sheet or the token window around it stays.
             e.preventDefault();
             e.stopPropagation();

@@ -13,6 +13,7 @@ import { Swatches } from "../../components/Swatches.tsx";
 import { useBackClose } from "../../lib/backClose.ts";
 import { DraftScope, useDraftRegistry, useSheetSwipe, useUnsavedSince, type SheetControls } from "../../lib/sheetSwipe.ts";
 import type { Camera, Insets, Size } from "../../lib/camera.ts";
+import { isComposing } from "../../lib/composing.ts";
 import { isCoarsePointer } from "../../lib/device.ts";
 import { MEMBER_COLORS, theme } from "../../lib/theme.ts";
 import { paneDockFits, useAlertsLane, usePublishPaneLane } from "../../pages/fold.ts";
@@ -61,7 +62,7 @@ export default function PinPane(props: { pin: Pin; camera: Camera; viewport: Siz
         handled: e.defaultPrevented,
         dialogOpen: document.querySelector('[aria-modal="true"]') !== null,
         editingElsewhere: editing && !paneRef.current?.contains(target),
-        composing: e.isComposing,
+        composing: isComposing(e),
       });
       if (!escape) return;
       e.preventDefault();

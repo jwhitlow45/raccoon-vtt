@@ -5,6 +5,7 @@ import { Help, Note, Section } from "../../../components/Panel.tsx";
 import { Segmented } from "../../../components/Segmented.tsx";
 import { SettingRow } from "../../../components/SettingRow.tsx";
 import { api, assetUrl } from "../../../lib/api.ts";
+import { isComposing } from "../../../lib/composing.ts";
 import { theme } from "../../../lib/theme.ts";
 import { useRoomActions, useRoomView } from "../../../state/view.ts";
 import { MAX_NAME } from "#shared/protocol.ts";
@@ -42,7 +43,7 @@ function NameField(props: { name: string; onSave(name: string): void }) {
       onBlur={save}
       onKeyDown={(e) => {
         if (e.key === "Enter") save();
-        if (e.key === "Escape" && draft !== null && !e.nativeEvent.isComposing) {
+        if (e.key === "Escape" && draft !== null && !isComposing(e.nativeEvent)) {
           e.preventDefault();
           e.stopPropagation();
           setDraft(null);

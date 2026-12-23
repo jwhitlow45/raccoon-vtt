@@ -91,6 +91,8 @@ describe("a field that saves when it loses focus", () => {
     const mark = createEscapeDiscard(() => () => void restored++);
     mark.onKeyDown(press("a"));
     mark.onKeyDown(press("Escape", true));
+    // As Safari sends the Escape that ended the text (lib/composing.ts).
+    mark.onKeyDown({ ...press("Escape"), nativeEvent: { isComposing: false, keyCode: 229 } });
     assert.equal(restored, 0);
     assert.equal(mark.blurSaves(), true);
   });

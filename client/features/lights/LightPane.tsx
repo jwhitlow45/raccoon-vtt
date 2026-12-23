@@ -10,6 +10,7 @@ import { PaneHeader } from "../../components/SheetHeader.tsx";
 import { useBackClose } from "../../lib/backClose.ts";
 import { useSheetSwipe, type SheetControls } from "../../lib/sheetSwipe.ts";
 import type { Camera, Insets, Size } from "../../lib/camera.ts";
+import { isComposing } from "../../lib/composing.ts";
 import { theme } from "../../lib/theme.ts";
 import { paneDockFits, useAlertsLane, usePublishPaneLane } from "../../pages/fold.ts";
 import { PaneDockRow, usePaneDock } from "../../pages/RoomDock.tsx";
@@ -55,7 +56,7 @@ export default function LightPane(props: { light: Light; camera: Camera; viewpor
         handled: e.defaultPrevented,
         dialogOpen: document.querySelector('[aria-modal="true"]') !== null,
         editingElsewhere: editing && !paneRef.current?.contains(target),
-        composing: e.isComposing,
+        composing: isComposing(e),
       });
       if (!escape) return;
       e.preventDefault();

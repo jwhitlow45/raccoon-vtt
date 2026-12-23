@@ -5,6 +5,7 @@ import type { ClientOp } from "#shared/protocol.ts";
 import { Button } from "../../components/Button.tsx";
 import { CountPips, countWords } from "../../components/CountPips.tsx";
 import { FieldRow, Input, NUMBER_FIELD_WIDTH } from "../../components/Field.tsx";
+import { isComposing } from "../../lib/composing.ts";
 import { theme } from "../../lib/theme.ts";
 import type { OnAnswer } from "../../state/types.ts";
 import { useRoomActions } from "../../state/view.ts";
@@ -292,7 +293,7 @@ function DieLine(props: {
               value={typing.text}
               onChange={(e) => setTyping({ text: e.target.value, error: null })}
               onKeyDown={(e) => {
-                if (e.key !== "Escape" || e.nativeEvent.isComposing) return;
+                if (e.key !== "Escape" || isComposing(e.nativeEvent)) return;
                 // Only the field closes, never the sheet or panel around it. Used, so a sheet over the whole screen does not close with it.
                 e.preventDefault();
                 e.stopPropagation();

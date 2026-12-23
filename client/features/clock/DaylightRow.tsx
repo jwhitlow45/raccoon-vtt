@@ -3,6 +3,7 @@ import type { RoomClock } from "#shared/model.ts";
 import { Button } from "../../components/Button.tsx";
 import { Field } from "../../components/Field.tsx";
 import { Help, Section } from "../../components/Panel.tsx";
+import { isComposing } from "../../lib/composing.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomActions } from "../../state/view.ts";
 import { composeDaylight, DAYLIGHT_HELP, daylightDraft, daylightText, sameDaylight } from "./words.ts";
@@ -44,7 +45,7 @@ export function DaylightRow(props: { clock: RoomClock }) {
   };
   const bad = (field: "dawn" | "dusk") => (tried && composed && !composed.ok && composed.field === field ? composed.reason : null);
   const onKeyDown = (e: KeyboardEvent) => {
-    if (e.key === "Escape" && !e.nativeEvent.isComposing) {
+    if (e.key === "Escape" && !isComposing(e.nativeEvent)) {
       e.preventDefault();
       e.stopPropagation();
       close();

@@ -1,4 +1,5 @@
 import { useRef } from "react";
+import { isComposing } from "./composing.ts";
 import { focusThere, nearestHome, pageHome } from "./opener.ts";
 
 /**
@@ -50,7 +51,7 @@ export function leaveField(field: Element | null): boolean {
  */
 export const roomLetGo = new WeakSet<Event>();
 
-type EscapeKey = { key: string; defaultPrevented: boolean; nativeEvent: { isComposing: boolean } };
+type EscapeKey = { key: string; defaultPrevented: boolean; nativeEvent: { isComposing: boolean; keyCode?: number } };
 
 export type EscapeDiscard = {
   onFocus(): void;
@@ -73,7 +74,7 @@ export function createEscapeDiscard(restore: () => () => void): EscapeDiscard {
       discarding = false;
     },
     onKeyDown(e) {
-      if (e.key !== "Escape" || e.defaultPrevented || e.nativeEvent.isComposing) return false;
+      if (e.key !== "Escape" || e.defaultPrevented || isComposing(e.nativeEvent)) return false;
       discarding = true;
       restore()();
       return true;

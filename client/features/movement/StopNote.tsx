@@ -6,6 +6,7 @@ import { IconButton } from "../../components/IconButton.tsx";
 import { Help } from "../../components/Panel.tsx";
 import { PaneHeader } from "../../components/SheetHeader.tsx";
 import type { Insets, Size } from "../../lib/camera.ts";
+import { isComposing } from "../../lib/composing.ts";
 import { useChromeCamera, type ChromeCamera } from "../../state/liveCamera.ts";
 import { footAnchor } from "../../canvas/anchors.ts";
 import { groundUnder } from "../../canvas/boardPick.ts";
@@ -111,7 +112,7 @@ export function StopNoteHost(props: { scene: Scene; chrome: ChromeCamera; viewpo
         roomLetGo: roomLetGo.has(e),
         editing: target !== null && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)),
         dialogOpen: document.querySelector('[aria-modal="true"]') !== null,
-        composing: e.isComposing,
+        composing: isComposing(e),
       });
       if (closes) slot.setState({ note: null });
     };

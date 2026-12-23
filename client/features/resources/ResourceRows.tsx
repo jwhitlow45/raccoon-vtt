@@ -5,6 +5,7 @@ import { Button } from "../../components/Button.tsx";
 import { CountPips, countWords, NameLine } from "../../components/CountPips.tsx";
 import { Input } from "../../components/Field.tsx";
 import { buttonLook } from "../../components/looks.ts";
+import { isComposing } from "../../lib/composing.ts";
 import { theme } from "../../lib/theme.ts";
 import type { OnAnswer } from "../../state/types.ts";
 import { useRoomActions, useRoomView } from "../../state/view.ts";
@@ -224,7 +225,7 @@ function ResourceRow(props: { characterId: CharacterId; resource: ClassResource;
               value={amount.text}
               onChange={(e) => setAmount({ ...amount, text: e.target.value, error: null })}
               onKeyDown={(e) => {
-                if (e.key !== "Escape" || e.nativeEvent.isComposing) return;
+                if (e.key !== "Escape" || isComposing(e.nativeEvent)) return;
                 // Only the field closes, never the sheet or panel around it. Used, so a sheet over the whole screen does not close with it.
                 e.preventDefault();
                 e.stopPropagation();

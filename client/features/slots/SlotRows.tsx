@@ -4,6 +4,7 @@ import type { ClientOp } from "#shared/protocol.ts";
 import { Button } from "../../components/Button.tsx";
 import { CountPips, countWords } from "../../components/CountPips.tsx";
 import { buttonLook } from "../../components/looks.ts";
+import { isComposing } from "../../lib/composing.ts";
 import { theme } from "../../lib/theme.ts";
 import type { OnAnswer } from "../../state/types.ts";
 import { useRoomActions, useRoomView } from "../../state/view.ts";
@@ -212,7 +213,7 @@ function FoldedRow(props: { characterId: CharacterId; levels: readonly SlotLevel
           role="group"
           aria-label={open === "use" ? "Use a slot" : "Restore a slot"}
           onKeyDown={(e) => {
-            if (e.key !== "Escape" || e.nativeEvent.isComposing) return;
+            if (e.key !== "Escape" || isComposing(e.nativeEvent)) return;
             // Only the levels close, never the card or drawer around them. Used, so a sheet over the whole screen does not close with it.
             e.preventDefault();
             e.stopPropagation();

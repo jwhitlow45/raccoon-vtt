@@ -8,6 +8,7 @@ import { PaneHeader } from "../../components/SheetHeader.tsx";
 import { Switch } from "../../components/Switch.tsx";
 import { useBackClose } from "../../lib/backClose.ts";
 import type { Camera, Insets, Size } from "../../lib/camera.ts";
+import { isComposing } from "../../lib/composing.ts";
 import { isCoarsePointer } from "../../lib/device.ts";
 import { sceneGrid } from "#shared/rules/grid.ts";
 import { theme } from "../../lib/theme.ts";
@@ -66,7 +67,7 @@ export default function LinkPane(props: { link: FloorLink; camera: Camera; viewp
         handled: e.defaultPrevented,
         dialogOpen: document.querySelector('[aria-modal="true"]') !== null,
         editingElsewhere: editing && !paneRef.current?.contains(target),
-        composing: e.isComposing,
+        composing: isComposing(e),
       });
       if (!escape) return;
       e.preventDefault();

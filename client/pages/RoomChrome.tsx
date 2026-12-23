@@ -23,6 +23,7 @@ import { XCardButton } from "../features/xcard/XCardButton.tsx";
 import type { Turn } from "../lib/view.ts";
 import { VISUALLY_HIDDEN } from "../lib/a11y.ts";
 import { accentVars, boardAccentVars, type Accent } from "../lib/accent.ts";
+import { isComposing } from "../lib/composing.ts";
 import { escapeTarget, leaveField, roomLetGo } from "../lib/escape.ts";
 import { focusMap, mapFocusSlot } from "./mapFocus.ts";
 import { toggleFullscreen, useFullscreen } from "../lib/fullscreen.ts";
@@ -148,7 +149,7 @@ export function useEscape(sheetOpen: boolean, closeSheets: () => void, tokenPane
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       // A composing Escape ends an input method's text and is not ours to take.
-      if (e.key !== "Escape" || e.defaultPrevented || e.isComposing) return;
+      if (e.key !== "Escape" || e.defaultPrevented || isComposing(e)) return;
       const target = e.target instanceof HTMLElement ? e.target : null;
       const inField = isTextField(target);
       const local = store.getState().local;

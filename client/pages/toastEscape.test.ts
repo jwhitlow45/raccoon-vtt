@@ -95,5 +95,7 @@ test("other keys and a consumed Escape leave the toast alone", () => {
 });
 
 test("an Escape that ends an input method's text leaves the toast alone", () => {
-  toastEscape({ key: "Escape", defaultPrevented: false, isComposing: true, preventDefault() { assert.fail("composing key consumed"); } }, null, () => assert.fail("toast shrank"));
+  for (const composing of [{ isComposing: true }, { isComposing: false, keyCode: 229 }]) {
+    toastEscape({ key: "Escape", defaultPrevented: false, ...composing, preventDefault() { assert.fail("composing key consumed"); } }, null, () => assert.fail("toast shrank"));
+  }
 });

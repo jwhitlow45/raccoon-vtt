@@ -4,6 +4,7 @@ import { Button } from "../../components/Button.tsx";
 import { Loading } from "../../components/Loading.tsx";
 import { Help, Note } from "../../components/Panel.tsx";
 import { RadioCards, type RadioCardOption } from "../../components/RadioCards.tsx";
+import { isComposing } from "../../lib/composing.ts";
 import { theme } from "../../lib/theme.ts";
 import { newScenePreset, stepsDown, type NewSceneKind } from "../scenes/create.ts";
 import { IMAGE_STEPS_DOWN, likeSummary, PLAYERS_SEE, PLAYERS_SEE_NAME, playersSeeOf, WALLLESS_TEXT } from "./playersSeeRules.ts";
@@ -183,7 +184,7 @@ export function useAsk<T>(): {
       opener.current = null;
     },
     onKeyDown: (e) => {
-      if (!asking || e.key !== "Escape" || e.nativeEvent.isComposing) return;
+      if (!asking || e.key !== "Escape" || isComposing(e.nativeEvent)) return;
       e.preventDefault();
       e.stopPropagation();
       cancel();

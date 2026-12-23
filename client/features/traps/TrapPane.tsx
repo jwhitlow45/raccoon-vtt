@@ -18,6 +18,7 @@ import { PaneHeader } from "../../components/SheetHeader.tsx";
 import { Switch } from "../../components/Switch.tsx";
 import { useBackClose } from "../../lib/backClose.ts";
 import type { Camera, Insets, Size } from "../../lib/camera.ts";
+import { isComposing } from "../../lib/composing.ts";
 import { displayName } from "../../lib/scene.ts";
 import { useSheetSwipe, type SheetControls } from "../../lib/sheetSwipe.ts";
 import { boardTheme, theme } from "../../lib/theme.ts";
@@ -111,7 +112,7 @@ export default function TrapPane(props: { trap: Trap; hidden: boolean; camera: C
         handled: e.defaultPrevented,
         dialogOpen: document.querySelector('[aria-modal="true"]') !== null,
         editingElsewhere: editing && !paneRef.current?.contains(target),
-        composing: e.isComposing,
+        composing: isComposing(e),
       });
       if (!escape) return;
       e.preventDefault();

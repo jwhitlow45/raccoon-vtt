@@ -9,6 +9,7 @@ import { CountPips, countWords, EndWords, NameLine, type Count } from "../../com
 import { Loading } from "../../components/Loading.tsx";
 import { GROUP_BOX, GROUP_FOLD } from "../../components/Panel.tsx";
 import { buttonLook } from "../../components/looks.ts";
+import { isComposing } from "../../lib/composing.ts";
 import { handFocusTo } from "../../lib/handFocus.ts";
 import { theme } from "../../lib/theme.ts";
 import { useScoped } from "../../state/scope.ts";
@@ -182,7 +183,7 @@ export function UsesDrawer(props: { target: ActorTarget; name: string; onClose()
       data-uses-drawer=""
       tabIndex={-1}
       onKeyDown={(e) => {
-        if (e.key !== "Escape" || e.nativeEvent.isComposing) return;
+        if (e.key !== "Escape" || isComposing(e.nativeEvent)) return;
         e.preventDefault();
         e.stopPropagation();
         props.onClose();
