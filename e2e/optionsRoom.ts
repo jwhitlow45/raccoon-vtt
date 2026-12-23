@@ -93,19 +93,24 @@ export function expectedArrangement(role: Role, size: Size, scale: number, sideP
   return "stacked";
 }
 
-/** The map's height between the top bars and what stands at its foot, with a tool's row showing (13.1), by role where the roles' rows stand in different places. */
-export const MAP_HEIGHT: Record<string, number | Record<Role, number>> = {
+/**
+ * The map's height between the top bars and what stands at its foot, with a
+ * tool's row showing (13.1), by the row's place (expectedArrangement) where
+ * the roles' rows, or a player's with and without the side panel, stand in
+ * different places.
+ */
+export const MAP_HEIGHT: Record<string, number | Record<string, number>> = {
   "320x568@1": 403,
   "320x568@1.3": 272,
   "390x844@1": 598,
   "390x844@1.3": 403,
-  "844x390@1": { player: 256, dm: 203 },
+  "844x390@1": { merged: 256, stacked: 203 },
   "844x390@1.3": theme.layout.options.pairMapFloor,
-  "667x375@1": { player: 262, dm: 209 },
+  "667x375@1": { merged: 262, stacked: 209 },
   "667x375@1.3": 176,
   "480x320@1": 134,
   "480x320@1.3": 60,
-  "932x430@1": { player: 296, dm: 236 },
+  "932x430@1": { merged: 296, floating: 236 },
   "932x430@1.3": 197,
   "1280x800@1": 628,
   "1280x800@1.3": 443,
@@ -781,7 +786,7 @@ export async function checkState(page: Page, role: Role, size: Size, scale: numb
     const foot = inRow ? facts.toolbar.top : Math.min(facts.element.top, facts.toolbar.top);
     const height = Math.round((foot - facts.header.bottom) / scale);
     const known = MAP_HEIGHT[`${size.width}x${size.height}@${scale}`];
-    const want = typeof known === "object" ? known[role] : known;
+    const want = typeof known === "object" ? known[expected] : known;
     if (want !== undefined && Math.abs(height - want) > 2) await miss(`${label}: the map is ${height} px tall between the bars, expected ${want}`);
   }
   return seen;
