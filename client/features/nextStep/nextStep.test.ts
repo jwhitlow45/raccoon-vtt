@@ -4,7 +4,7 @@ import type { RoomState } from "#shared/model.ts";
 import { projectState } from "#shared/project.ts";
 import { actor, apply, character, DM, numbered, P1, room, scene, token } from "#shared/testutil.ts";
 import type { JoinsAway } from "../encounter/joinAway.ts";
-import { findNoneToast, letGo, NAME_CHARS, nextStep, noticeForm, panelOf, shortLabel, SILENT, stepOf, toSay, type Kept, type NextStep, type StepView, type Voice } from "./nextStep.ts";
+import { findNoneToast, letGo, NAME_CHARS, nextStep, noticeForm, panelOf, saysStill, shortLabel, SILENT, stepOf, toSay, type Kept, type NextStep, type StepView, type Voice } from "./nextStep.ts";
 
 /*
  * The next step of P1, who plays Thistle, read from the copy of the room
@@ -394,14 +394,16 @@ describe("Find my token with nothing to find", () => {
 });
 
 describe("what is spoken", () => {
+  /** The voice once it said the step `id`, its first offer. */
+  const said = (id: string): Voice => ({ said: id, offers: 1 });
   const make = step(table())!;
   const place = step(table((s) => (s.characters.thistle = thistle())))!;
 
   test("the confirmed step's words, whole, while the box shows the same step", () => {
     const renamed = step(table((s) => (s.characters.thistle = thistle({ name: "Bramble" }))))!;
-    const said = toSay(SILENT, renamed, place)!;
-    assert.equal(said.words, "Thistle is not on the map yet.", "a rename on its way is not read out");
-    assert.equal(toSay(said.voice, place, renamed), null, "nor said again once the server takes it");
+    const say = toSay(SILENT, renamed, place)!;
+    assert.equal(say.words, "Thistle is not on the map yet.", "a rename on its way is not read out");
+    assert.equal(toSay(said(say.id), place, renamed), null, "nor said again once the server takes it");
     const long = step(table((s) => (s.characters.thistle = thistle({ name: LONG }))))!;
     assert.equal(toSay(SILENT, long, long)?.words, `${LONG} is not on the map yet.`);
   });
@@ -414,14 +416,21 @@ describe("what is spoken", () => {
 
   test("again only when it came back after the step was let go", () => {
     const first = toSay(SILENT, make, make)!;
-    assert.equal(toSay(letGo(first.voice, make, "ready"), make, make), null);
-    assert.equal(letGo(first.voice, null, "blackout"), first.voice, "a pause lets go of nothing");
-    assert.equal(letGo(first.voice, null, "wait"), first.voice);
-    const gone: Voice = letGo(first.voice, null, "ready");
-    const again = toSay(gone, make, make)!;
+    const voice = said(first.id);
+    assert.equal(toSay(letGo(voice, make, "ready"), make, make), null);
+    assert.equal(letGo(voice, null, "blackout"), voice, "a pause lets go of nothing");
+    assert.equal(letGo(voice, null, "wait"), voice);
+    const again = toSay(letGo(voice, null, "ready"), make, make)!;
     assert.equal(again.words, first.words);
     assert.notEqual(again.key, first.key, "the same words are a new thing to say");
-    const next = toSay(letGo(first.voice, place, "ready"), place, place)!;
+    const next = toSay(letGo(voice, place, "ready"), place, place)!;
     assert.notEqual(next.key, first.key);
+  });
+
+  test("its words as they are now, and none once the box shows another step or the server holds one", () => {
+    const { id } = toSay(SILENT, place, place)!;
+    const renamed = step(table((s) => (s.characters.thistle = thistle({ name: "Bramble" }))))!;
+    assert.equal(saysStill(id, place, renamed), "Bramble is not on the map yet.");
+    for (const [drawn, taken] of [[null, place], [make, place], [place, make], [place, null]]) assert.equal(saysStill(id, drawn!, taken!), null);
   });
 });

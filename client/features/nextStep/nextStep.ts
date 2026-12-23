@@ -251,12 +251,12 @@ export function findNoneToast(step: NextStep | null): { text: string; button: St
 // ---------------------------------------------------------------- its speech
 
 /**
- * Which step the page has said, and how many times it has let go of one,
- * which tells a step that came back from the one said before.
+ * Which step the page has said, and how many times it offered one to the
+ * room's voice. The voice says each key once, so every offer has its own.
  */
-export type Voice = { readonly said: string | null; readonly returns: number };
+export type Voice = { readonly said: string | null; readonly offers: number };
 
-export const SILENT: Voice = { said: null, returns: 0 };
+export const SILENT: Voice = { said: null, offers: 0 };
 
 const idOf = (step: Pick<NextStep, "kind" | "subject">) => `${step.kind} ${step.subject}`;
 
@@ -268,18 +268,23 @@ const idOf = (step: Pick<NextStep, "kind" | "subject">) => `${step.kind} ${step.
  */
 export function letGo(voice: Voice, confirmed: NextStep | null, gate: SceneGate["kind"]): Voice {
   if (voice.said === null || gate !== "ready" || (confirmed && idOf(confirmed) === voice.said)) return voice;
-  return { said: null, returns: voice.returns + 1 };
+  return { ...voice, said: null };
 }
 
 /**
- * What to say now, with the voice once said, or null. `drawn` may hold this
- * device's own unanswered edits. Only the confirmed step's words are
- * spoken, and only while the box shows that same step: a rename or a token
- * the server may still refuse is never read out as fact.
+ * What to say now, or null. `drawn` may hold this device's own unanswered
+ * edits. Only the confirmed step's words are spoken, and only while the box
+ * shows that same step: a rename or a token the server may still refuse is
+ * never read out as fact.
  */
-export function toSay(voice: Voice, drawn: NextStep | null, confirmed: NextStep | null): { key: string; words: string; voice: Voice } | null {
-  if (!drawn || !confirmed) return null;
+export function toSay(voice: Voice, drawn: NextStep | null, confirmed: NextStep | null): { id: string; key: string; words: string } | null {
+  if (!confirmed) return null;
   const id = idOf(confirmed);
-  if (id !== idOf(drawn) || id === voice.said) return null;
-  return { key: `next:${id}:${voice.returns}`, words: confirmed.words, voice: { ...voice, said: id } };
+  const words = id === voice.said ? null : saysStill(id, drawn, confirmed);
+  return words === null ? null : { id, key: `next:${id}:${voice.offers}`, words };
+}
+
+/** The words of the step `id` as they are now, or null once the box shows it no longer, whatever took the box away, or the server holds another. */
+export function saysStill(id: string, drawn: NextStep | null, confirmed: NextStep | null): string | null {
+  return drawn && confirmed && idOf(drawn) === id && idOf(confirmed) === id ? confirmed.words : null;
 }

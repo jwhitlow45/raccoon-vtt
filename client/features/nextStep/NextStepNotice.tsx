@@ -12,15 +12,14 @@ import { useLastingCount } from "../../pages/lasting.ts";
 import { focusMap, mapFocusSlot } from "../../pages/mapFocus.ts";
 import { inModal, useModalSlot } from "../../pages/modalSlot.tsx";
 import { useRoomScope, useScoped } from "../../state/scope.ts";
-import type { RoomView } from "../../state/types.ts";
 import { useIsDisplay, useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
-import { announcerSlot } from "../announce/service.ts";
 import { useLayoutSize } from "../device/layout.ts";
 import { usePreview } from "../dm/previewContext.ts";
 import { useAddsOut } from "../encounter/hooks.ts";
-import { joinAwaySlot, keepAway, useJoinsAway } from "../encounter/joinAway.ts";
+import { keepAway, useJoinsAway } from "../encounter/joinAway.ts";
 import { dismissStep, nextStepSlot } from "./memory.ts";
-import { letGo, noticeForm, panelOf, stepOf, toSay, type NextStep, type StepButton, type StepView } from "./nextStep.ts";
+import { letGo, noticeForm, panelOf, stepOf, toSay, type NextStep, type StepButton } from "./nextStep.ts";
+import { sayStep, takenOf } from "./speech.ts";
 import { takeStep } from "./take.ts";
 
 /**
@@ -47,9 +46,6 @@ export function NextStepNotice(props: { shows(panelId: string): boolean }) {
  */
 const STANDS_MS = 100;
 
-/** What the server has taken, as the reader of the player's own copy needs it. */
-const takenOf = (s: Pick<RoomView, "confirmed">) => (s.confirmed as StepView | null | undefined) ?? null;
-
 function PlayersStep(props: { shows(panelId: string): boolean }) {
   const scope = useRoomScope();
   const room = useRoomStore();
@@ -73,20 +69,17 @@ function PlayersStep(props: { shows(panelId: string): boolean }) {
   const drawn = step && others === 0 && !covered && !props.shows(panelOf(step.kind)) ? step : null;
 
   const gate = sceneGate({ view: confirmed, sceneId, role: "player" }).kind;
+  // Before the page paints, so words on their way to the room's voice never outlast the box.
+  useLayoutEffect(() => {
+    memory.drawn = drawn;
+    return () => {
+      memory.drawn = null;
+    };
+  }, [memory, drawn]);
   useEffect(() => {
     memory.voice = letGo(memory.voice, taken, gate);
-    const say = toSay(memory.voice, drawn, taken);
-    if (!say) return;
-    const timer = setTimeout(() => {
-      memory.voice = say.voice;
-      // Read again as it is said: the DM may have placed the token in the moment between.
-      const read = () => {
-        const s = room.getState();
-        const now = stepOf({ view: takenOf(s), you: s.you, sceneId: s.sceneId }, false, { dismissed: memory.store.getState().dismissed, away: scope.get(joinAwaySlot).getState().away });
-        return now && now.kind === taken?.kind && now.subject === taken.subject ? now.words : null;
-      };
-      scope.get(announcerSlot).say([{ key: say.key, text: say.words, channel: "room", kind: "notice", read }]);
-    }, STANDS_MS);
+    if (!toSay(memory.voice, drawn, taken)) return;
+    const timer = setTimeout(() => sayStep(scope, room), STANDS_MS);
     return () => clearTimeout(timer);
   }, [memory, scope, room, drawn, taken, gate]);
 

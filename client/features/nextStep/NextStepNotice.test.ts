@@ -8,15 +8,15 @@ import type { RoomState } from "#shared/model.ts";
 import { projectState } from "#shared/project.ts";
 import { apply, character, DM, P1, room, token } from "#shared/testutil.ts";
 import { RoomScope } from "../../state/scope.ts";
-import { announcerSlot, type Item } from "../announce/service.ts";
+import { announcerSlot, TOGETHER_MS } from "../announce/service.ts";
 import { joinAwaySlot } from "../encounter/joinAway.ts";
-import { nextStepSlot } from "./memory.ts";
+import { dismissStep, nextStepSlot } from "./memory.ts";
 
 /*
  * The notice drawn over a player's own copy: its two forms, all that it
- * gives way to, and what it speaks. Server rendering runs no effects, so
- * the one that speaks is caught as it renders and run here, and so is what
- * a press of Dismiss does.
+ * gives way to, and what the room's own voice says of it. Server rendering
+ * runs no effects, so the notice's are caught as it renders and run here,
+ * and so is what a press of Dismiss does.
  */
 
 const captureKey = Symbol.for("next-step-effect");
@@ -24,13 +24,17 @@ type Effect = () => void | (() => void);
 let effects: Effect[] = [];
 (globalThis as Record<symbol, unknown>)[captureKey] = (run: Effect) => void effects.push(run);
 const dismissKey = Symbol.for("next-step-dismiss");
-mock.timers.enable({ apis: ["setTimeout"] });
+mock.timers.enable({ apis: ["setTimeout", "Date"] });
+/** Lets `ms` pass in small steps, since a timer set while a mocked one runs counts from the end of the step. */
+const wait = (ms: number) => {
+  for (let i = 0; i < ms; i += 5) mock.timers.tick(5);
+};
 registerHooks({
   load(url, context, next) {
     const result = next(url, context);
     if (!url.endsWith("/nextStep/NextStepNotice.tsx")) return result;
     const source = typeof result.source === "string" ? result.source : new TextDecoder().decode(result.source as Uint8Array);
-    const spoken = source.replace(/\buseEffect\(/g, 'globalThis[Symbol.for("next-step-effect")](');
+    const spoken = source.replace(/\buse(Layout)?Effect\(/g, 'globalThis[Symbol.for("next-step-effect")](');
     assert.ok(spoken !== source, `${url}: its speech is an effect to catch`);
     const replaced = spoken.replace("const dismiss = (", 'const dismiss = globalThis[Symbol.for("next-step-dismiss")] = (');
     assert.ok(replaced !== spoken, `${url}: its Dismiss is one function to catch`);
@@ -73,14 +77,14 @@ const copy = (state: RoomState) => projectState(state, P1, { sceneId: "s1" });
 /** One player's page, whose memory lasts from draw to draw. */
 class Seat {
   readonly scope = new RoomScope();
-  /** What each draw offered the announcer. */
-  said: Item[] = [];
+  /** What the room's voice said, message by message. */
+  said: string[] = [];
   /** The page's state now, which an update changes before the next draw. */
   now: Record<string, unknown> = {};
   #cleanups: (() => void)[] = [];
 
   constructor() {
-    this.scope.get(announcerSlot).say = (items) => void this.said.push(...items);
+    this.scope.get(announcerSlot).listen("room", ({ text }) => void (text !== "" && this.said.push(text)));
     // A render to markup reads a store's first state, so each hands over its state now.
     for (const store of [this.scope.get(joinAwaySlot), this.scope.get(dockSlot), this.scope.get(nextStepSlot).store]) store.getInitialState = store.getState as never;
   }
@@ -105,13 +109,18 @@ class Seat {
         }),
       }),
     );
-    for (const cleanup of this.#cleanups.splice(0)) cleanup();
+    this.leave();
     for (const run of effects) {
       const cleanup = run();
       if (cleanup) this.#cleanups.push(cleanup);
     }
-    mock.timers.tick(over.forMs ?? 1_000);
+    wait(over.forMs ?? 1_000);
     return markup;
+  }
+
+  /** The page takes the notice down, as a blackout does. */
+  leave(): void {
+    for (const cleanup of this.#cleanups.splice(0)) cleanup();
   }
 }
 
@@ -221,8 +230,11 @@ test("the room hands it its own test of what is on screen, and follows the joins
   assert.match(source, /\n {2}useFollowJoins\(\);\n\n {2}if \(ended\) \{/);
 });
 
+/** Long enough for the notice to be handed to the room's voice, and too short for the voice to say it. */
+const HANDED_MS = 120;
+
 describe("what the notice says aloud", () => {
-  const words = (seat: Seat) => seat.said.map((i) => i.text);
+  const MAKE = "You have no character yet. Make one here, or ask the DM to give you one.";
 
   test("once, in the room's own voice, and not again as a panel or the room's edits come and go", () => {
     const seat = new Seat();
@@ -230,7 +242,7 @@ describe("what the notice says aloud", () => {
     seat.draw(table());
     seat.draw(table(), { shows: "characters" });
     seat.draw(table());
-    assert.deepEqual(seat.said.map(({ text: said, channel, kind }) => ({ said, channel, kind })), [{ said: "You have no character yet. Make one here, or ask the DM to give you one.", channel: "room", kind: "notice" }]);
+    assert.deepEqual(seat.said, [MAKE]);
   });
 
   test("nothing of one that gives way in the moment it came, as to Sound's ask while the room opens, and it speaks once it stands", () => {
@@ -238,10 +250,77 @@ describe("what the notice says aloud", () => {
     seat.draw(table(), { forMs: 50 });
     seat.scope.get(lastingSlot).setState({ count: 1 });
     seat.draw(table());
-    assert.deepEqual(words(seat), []);
+    assert.deepEqual(seat.said, []);
     seat.scope.get(lastingSlot).setState({ count: 0 });
     seat.draw(table());
-    assert.equal(words(seat).length, 1);
+    assert.deepEqual(seat.said, [MAKE]);
+  });
+
+  describe("nothing of one hidden while the voice waits to say it, which is said as it next shows", () => {
+    const hides: Record<string, (seat: Seat) => () => void> = {
+      "by the panel with the same action": (seat) => (seat.draw(table(), { shows: "characters" }), () => undefined),
+      "by another lasting notice": (seat) => {
+        seat.scope.get(lastingSlot).setState({ count: 1 });
+        seat.draw(table());
+        return () => seat.scope.get(lastingSlot).setState({ count: 0 });
+      },
+      "by a sheet over the whole screen": (seat) => {
+        seat.scope.get(dockSlot).setState({ sheetFull: true });
+        seat.draw(table());
+        return () => seat.scope.get(dockSlot).setState({ sheetFull: false });
+      },
+      "by a blackout": (seat) => {
+        seat.leave();
+        wait(1_000);
+        return () => undefined;
+      },
+    };
+    for (const [how, hide] of Object.entries(hides))
+      test(how, () => {
+        const seat = new Seat();
+        seat.draw(table(), { forMs: HANDED_MS });
+        const show = hide(seat);
+        assert.deepEqual(seat.said, []);
+        show();
+        seat.draw(table());
+        seat.draw(table());
+        assert.deepEqual(seat.said, [MAKE]);
+      });
+
+    test("and a Dismiss, which nothing brings back", () => {
+      const seat = new Seat();
+      seat.draw(table(), { forMs: HANDED_MS });
+      dismissStep(seat.scope.get(nextStepSlot).store, "char");
+      seat.draw(table());
+      seat.draw(table());
+      assert.deepEqual(seat.said, []);
+    });
+
+    test("nor does the wait's own look at what it holds count as saying it", () => {
+      const seat = new Seat();
+      seat.draw(table(), { forMs: HANDED_MS });
+      seat.scope.get(announcerSlot).recheck();
+      seat.draw(table(), { shows: "characters" });
+      assert.deepEqual(seat.said, []);
+      seat.draw(table());
+      assert.deepEqual(seat.said, [MAKE]);
+    });
+  });
+
+  test("once, for one that hid and stood again before the voice said it", () => {
+    const seat = new Seat();
+    seat.draw(table(), { forMs: HANDED_MS });
+    seat.draw(table(), { shows: "characters", forMs: 5 });
+    seat.draw(table());
+    assert.deepEqual(seat.said, [MAKE]);
+  });
+
+  test("with the rest of its moment, as one message", () => {
+    const seat = new Seat();
+    seat.draw(table(), { forMs: HANDED_MS });
+    seat.scope.get(announcerSlot).say([{ key: "toast:1", text: "Pat joined.", channel: "room", kind: "toast" }]);
+    seat.draw(table());
+    assert.deepEqual(seat.said, [`${MAKE} Pat joined.`]);
   });
 
   test("nothing of a character the server has not taken, then the step it confirms", () => {
@@ -249,9 +328,9 @@ describe("what the notice says aloud", () => {
     seat.draw(table());
     const box = seat.draw(table(), { view: withCharacters("Thistle") });
     assert.match(box, /Thistle is not on the map yet/, "the box shows this device's own edit at once");
-    assert.equal(words(seat).length, 1);
+    assert.equal(seat.said.length, 1);
     seat.draw(withCharacters("Thistle"));
-    assert.deepEqual(words(seat).slice(1), ["Thistle is not on the map yet."]);
+    assert.deepEqual(seat.said.slice(1), ["Thistle is not on the map yet."]);
   });
 
   test("a rename on its way is drawn and not said", () => {
@@ -259,26 +338,39 @@ describe("what the notice says aloud", () => {
     const renamed = withCharacters("Thistle");
     renamed.characters.Thistle!.name = "Bramble";
     assert.match(seat.draw(withCharacters("Thistle"), { view: renamed }), /Bramble is not on the map yet/);
-    assert.deepEqual(words(seat), ["Thistle is not on the map yet."]);
+    assert.deepEqual(seat.said, ["Thistle is not on the map yet."]);
   });
 
-  test("again once it came back, and its words are read once more as they are said", () => {
-    const seat = new Seat();
-    seat.draw(inFight());
+  const JOIN = "A fight is on, and Thistle is not in it yet.";
+  const over = () => {
     const done = inFight();
     done.encounter = null;
-    seat.draw(done);
+    return done;
+  };
+
+  test("again once it came back", () => {
+    const seat = new Seat();
     seat.draw(inFight());
-    assert.equal(seat.said.length, 2);
-    assert.notEqual(seat.said[0]!.key, seat.said[1]!.key);
-    const read = seat.said[1]!.read!;
-    assert.equal(read(), "A fight is on, and Thistle is not in it yet.");
+    seat.draw(over());
+    seat.draw(inFight());
+    assert.deepEqual(seat.said, [JOIN, JOIN]);
+  });
+
+  test("in the words the server holds as the voice says them, and nothing of a fight that ended in the moment between", () => {
+    const seat = new Seat();
+    seat.draw(inFight(), { forMs: HANDED_MS });
     const renamed = inFight();
     renamed.characters.Thistle!.name = "Bramble";
     renamed.tokens.thi!.name = "Bramble";
     seat.now = { ...seat.now, confirmed: copy(renamed) };
-    assert.equal(read(), "A fight is on, and Bramble is not in it yet.");
-    seat.now = { ...seat.now, confirmed: copy(done) };
-    assert.equal(read(), null, "the fight ended in the moment between");
+    wait(TOGETHER_MS);
+    assert.deepEqual(seat.said, ["A fight is on, and Bramble is not in it yet."]);
+
+    const late = new Seat();
+    late.draw(inFight(), { forMs: HANDED_MS });
+    late.now = { ...late.now, confirmed: copy(over()) };
+    wait(TOGETHER_MS);
+    late.draw(over());
+    assert.deepEqual(late.said, []);
   });
 });
