@@ -190,6 +190,18 @@ describe("a player's citation reads only what they hold (3.3, S9)", () => {
     assert.deepEqual(sourceOf(stored(t.hp(P1, MORGAN, heal(9), cure))), { by: "p1", rolled: true, creatures: [{ tokenId: "thistle" }] });
   });
 
+  test("a player citing the DM's open group attack records the same source whether it was compared with an AC or not", () => {
+    for (const opVersion of [HP_SOURCE_OP_VERSION, undefined]) {
+      const [against, plain] = [15, undefined].map((ac) => {
+        const t = new SourceTable(sourceTable(), opVersion);
+        const attack = t.roll(DM, "all", [{ formula: "1d20+4", creature: SK1 }, { formula: "1d20+4", creature: SK2 }], { ac });
+        return stored(t.hp(P1, MORGAN, damage(5), attack));
+      });
+      assert.deepEqual(sourceOf(against), { by: "p1", rolled: true, creatures: [SK1, SK2] });
+      assert.deepEqual(against, plain, "the whole stored line");
+    }
+  });
+
   test("a character recorded without a token is named only for its owners or those who see one of its tokens", () => {
     const state = sourceTable();
     state.characters.mira = { ...state.characters["thistle-c"]!, id: "mira", name: "Mira", ownerIds: ["p2"] };

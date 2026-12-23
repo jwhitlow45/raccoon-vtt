@@ -751,6 +751,14 @@ type Ctx = {
    * their first two in sight of all of them (sourceView).
    */
   settling?: true;
+  /**
+   * A projection a stored op reads (lineReader, ctxForOp, a reducer's
+   * seatView), whose answer is stored or decides what is, at every op
+   * version and for live ops alike. It keeps the AC of a dice line someone
+   * else rolled, so no stored line, copy or decision depends on who may read
+   * that AC (projectDiceCtx). No projection a device is sent sets it.
+   */
+  forOp?: true;
   /** The tokens that play each character, by its id, worked out when first asked (sourceInSight). */
   played?: Map<string, Token[]>;
 };
@@ -1282,10 +1290,13 @@ function tokenVisibleById(ctx: Ctx, tokenId: string, revealedSeen = false): bool
  * The test of a player's own copy that player limits count by
  * (shared/limits.ts SeatView): the creatures their projection holds, the
  * rows their tracker shows and the floors they hold, each by the rule the
- * projection itself reads, so a seat's count is the copy's.
+ * projection itself reads, so a seat's count is the copy's. A reducer
+ * passes its op's envelope, and what it reads is then a stored op's (Ctx
+ * `forOp`).
  */
-export function seatView(state: RoomState, memberId: string, env: Pick<Env, "opVersion"> = {}): SeatView {
-  const ctx = ctxOf(state, { memberId, role: "player" }, { sceneId: null }, clipsByHeldWalls(env.opVersion));
+export function seatView(state: RoomState, memberId: string, env?: Pick<Env, "opVersion">): SeatView {
+  const live = ctxOf(state, { memberId, role: "player" }, { sceneId: null }, clipsByHeldWalls(env?.opVersion));
+  const ctx: Ctx = env === undefined ? live : { ...live, forOp: true };
   let encounter: ProjectedEncounter | null | undefined;
   return {
     sees: (tokenId) => tokenVisibleById(ctx, tokenId),
@@ -4126,7 +4137,7 @@ export function lineReader(state: RoomState, opVersion?: number): (entry: Pick<L
   // line as members do.
   const held = clipsByHeldWalls(opVersion);
   const storedCompanion = companionByCopy(opVersion) ? {} : { storedCompanion: true as const };
-  const ctxOfReader = (viewer: Viewer): Ctx => ({ ...ctxOf(state, viewer, { sceneId: null }, held), member: true, settling: true, ...storedCompanion });
+  const ctxOfReader = (viewer: Viewer): Ctx => ({ ...ctxOf(state, viewer, { sceneId: null }, held), member: true, settling: true, forOp: true, ...storedCompanion });
   const players = Object.values(state.members)
     .filter((m) => m.kind === "player")
     .map((m) => m.id)
@@ -4313,7 +4324,8 @@ function sourceCandidates(source: HpSource, views: Record<string, number[]>, mem
  * version (ctxForOp), as lineReader reads, so a later projection rule never
  * changes what a stored op recorded (D-261222-263). That holds only while
  * every later rule that changes how a player sees a dice line is gated on
- * the op's version, as lineReader already requires.
+ * the op's version, as lineReader already requires, or never reaches a
+ * stored op's read (Ctx `forOp`).
  */
 export function citedSource(state: RoomState, viewer: Viewer, rollId: string, opVersion: number | undefined): { creatures: SourceRef[]; roller?: string } {
   const ctx = viewer.role === "dm" ? null : ctxForOp(state, viewer, { sceneId: null }, { opVersion });
@@ -4752,7 +4764,11 @@ function ownsRow(ctx: Ctx, row: ProjectedEntry): boolean {
  * their sight now, so a token's roll follows that token's events and none
  * passes a blackout. With none kept there is no line.
  * Open to everyone, or the
- * player's own, it reads in full, the tag only for its roller. A secret
+ * player's own, it reads in full, the tag only for its roller, and so the
+ * AC its rolls were compared with, which can be a creature's the player may
+ * not know: a line without its AC reads as one that never had any, so no
+ * device draws a verdict from it. What an op stores keeps it (Ctx `forOp`).
+ * A secret
  * roll of someone else's reads as the bare line, and only when the same
  * roll made public would have reached the player, so a roll for a creature
  * hidden or in the dark leaves no trace. A table display is no member of
@@ -4775,7 +4791,7 @@ function projectDiceCtx(ctx: Ctx, data: Extract<LogEvent, { type: "dice" }>): Lo
   if (mine && data.part !== undefined) out.part = data.part;
   if (data.batch !== undefined) out.batch = data.batch;
   if (data.dc !== undefined) out.dc = data.dc;
-  if (data.ac !== undefined) out.ac = data.ac;
+  if (data.ac !== undefined && (mine || ctx.forOp)) out.ac = data.ac;
   return out;
 }
 
@@ -4956,9 +4972,9 @@ export function projectStateForOp(state: RoomState, viewer: Viewer, opts: Projec
   return held ? out : { ...out, tokens: Object.fromEntries(Object.entries(out.tokens).map(([id, t]) => [id, unmarked(t)])) };
 }
 
-/** The projection's context for the op `env` stores: its walls rule (clipsByHeldWalls) and its companion rule (companionByCopy). */
+/** The projection's context for the op `env` stores: its walls rule (clipsByHeldWalls), its companion rule (companionByCopy) and, at every version, what only a stored op reads (Ctx `forOp`). */
 function ctxForOp(state: RoomState, viewer: Viewer, opts: ProjectOpts, env: Pick<Env, "opVersion">): Ctx {
-  const ctx = ctxOf(state, viewer, opts, clipsByHeldWalls(env.opVersion));
+  const ctx: Ctx = { ...ctxOf(state, viewer, opts, clipsByHeldWalls(env.opVersion)), forOp: true };
   return companionByCopy(env.opVersion) ? ctx : { ...ctx, storedCompanion: true };
 }
 

@@ -882,6 +882,48 @@ describe("waits and batches go by the clock and P1's own requests", () => {
  * Each room runs its ops through the reducer, and every player's projected
  * log is compared whole, line ids and order included.
  */
+describe("the DM's open group attack against Target's AC and without one", () => {
+  const TAG = "0192f0a8-6c1e-7a4b-9c3d-2e1f0a9b8c7d";
+  const attack = (tokenId: string, ac: number | undefined): Op => ({ t: "dice.roll", tag: TAG, to: "all", ...(ac === undefined ? {} : { ac }), rolls: [{ formula: "1d20+4", label: "Shortsword" }, { formula: "1d20+4", label: "Shortsword", creature: { tokenId } }] });
+
+  test("P1 and the display get the same frames, live and on a reconnect, and the DM's room holds the AC", async (t) => {
+    const pair = await open(t);
+    await both(pair, async (twin) => {
+      const seen = Object.values(projectState(twin.actor.committed.state, P1, { sceneId: null }).tokens)[0]!;
+      twin.to(2_000);
+      await twin.apply("dm", attack(seen.id, twin.name === "door" ? 15 : undefined));
+      twin.to(3_000);
+      await twin.reloadP1();
+    });
+    const acs = pair.map((twin) => twin.actor.committed.state.log.flatMap((l) => (l.data?.type === "dice" ? [l.data.ac] : [])));
+    assert.deepEqual(acs, [[15], [undefined]], "one twin's stored line has the AC");
+    assert.ok(JSON.stringify(pair[0].p1.sent).includes("Shortsword"), "P1 reads the attack");
+    same(pair, "Target's AC");
+  });
+
+  test("each player's whole log, copies and exact part are equal", () => {
+    const run = (ac: number | undefined) => {
+      const state = sourceTable();
+      state.tokens.wolf = token("wolf", { name: "Wolf", x: 5, y: 5, visibility: "dm", ownerIds: ["p2"] });
+      const table = new SourceTable(state);
+      // A shared line, one only its creature's player reads as a copy, and a secret one.
+      table.roll(DM, "all", [{ formula: "1d20+4", creature: { tokenId: "sk1" } }, { formula: "1d20+4", creature: { tokenId: "shadow" } }], { ac });
+      table.roll(DM, "all", [{ formula: "1d20+4", creature: { tokenId: "wolf" } }], { ac });
+      table.roll(DM, "dm", [{ formula: "1d20+4", creature: { tokenId: "sk1" } }], { ac });
+      return table.state;
+    };
+    const [against, plain] = [run(15), run(undefined)];
+    assert.ok(against.log.some((l) => l.to?.[0] === "p2" && l.data?.type === "dice" && l.data.ac === 15), "p2's stored copy holds the AC");
+    for (const v of [P1, P2]) {
+      const read = (state: RoomState) => projectState(state, v, { sceneId: "s1" }).log;
+      assert.ok(read(against).length >= 2, v.memberId);
+      assert.deepEqual(read(against), read(plain), `${v.memberId}'s whole log`);
+      const shown = (state: RoomState) => [...exactCopies(state, v.memberId)].map(([key, part]) => [key, part.shown]);
+      assert.deepEqual(shown(against), shown(plain), `${v.memberId}'s exact part`);
+    }
+  });
+});
+
 describe("twins in an HP change's source", () => {
   const MORGAN = { characterId: "morgan-c" };
   const hit = (amount: number) => ({ kind: "damage", amount }) as const;

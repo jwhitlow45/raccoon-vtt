@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { keys } from "./keys.ts";
+import { lineAudience } from "./logRings.ts";
 import type { DiceResult, LogEntry, LogEvent, RoomState, Viewer } from "./model.ts";
-import { dependents, projectEntity } from "./project.ts";
+import { dependents, projectArchivedLog, projectEntity, projectEntityForOp, projectLogEntry, projectState, projectStateForOp, seatView } from "./project.ts";
 import { diceLineText } from "./logText.ts";
 import type { Op, OpOf } from "./protocol.ts";
 import { applyOp } from "./reducer.ts";
@@ -141,9 +142,9 @@ describe("who receives a dice line (docs/design/design-v1-dice.md 5.2)", () => {
     assert.equal(seen(now.state, now.entry, P2)?.rolls[0]?.tokenId, "g3", "a roll made since reaches its player");
   });
 
-  test("a public ac and dc reach players, and a roller removed from the room still has a line", () => {
-    const attack = roll(DM, table(), "all", [{ formula: "1d20+4", creature: { tokenId: "g1" }, critOn: 19 }], { ac: 15 });
-    assert.equal(seen(attack.state, attack.entry, P1)?.ac, 15);
+  test("a public dc and an attack's critical range reach players, and a roller removed from the room still has a line", () => {
+    const attack = roll(DM, table(), "all", [{ formula: "1d20+4", creature: { tokenId: "g1" }, critOn: 19 }], { dc: 15 });
+    assert.equal(seen(attack.state, attack.entry, P1)?.dc, 15);
     assert.equal(seen(attack.state, attack.entry, P1)?.rolls[0]?.critOn, 19);
     const gone = { ...attack.state, members: { dm1: member("dm1", "dm"), p1: member("p1"), p2: member("p2") } };
     const byGone = roll(DM2, gone, "all", [FREE]);
@@ -155,6 +156,84 @@ describe("who receives a dice line (docs/design/design-v1-dice.md 5.2)", () => {
     assert.ok(dependents(state, [keys.token("g3")]).includes(keys.log(entry.id)));
     assert.ok(dependents(state, [keys.character("bree")]).includes(keys.log(entry.id)));
     assert.ok(!dependents(state, [keys.token("g1")]).includes(keys.log(entry.id)));
+  });
+});
+
+type DiceData = Extract<LogEvent, { type: "dice" }>;
+
+/** Every way a line reaches a device, and what the size guard counts as the player's own copy: each reads the line as `viewer`. */
+const WAYS: Record<string, (state: RoomState, entry: LogEntry, viewer: Viewer) => LogEntry | null> = {
+  "a patch": (state, entry, viewer) => projectEntity(keys.log(entry.id), state, viewer, ON_S1) as LogEntry | null,
+  "a snapshot": (state, entry, viewer) => projectState(state, viewer, ON_S1).log.find((l) => l.id === entry.id) ?? null,
+  "an archive page": (state, entry, viewer) => projectArchivedLog(state, [entry], viewer, ON_S1)[0] ?? null,
+  "a predicted line": (state, entry, viewer) => projectLogEntry(state, entry, viewer, ON_S1),
+  "their counted copy": (state, entry, viewer) => seatView(state, viewer.memberId).copy("log", entry.id) as LogEntry | null,
+};
+const dataOf = (line: LogEntry | null): DiceData | null => (line?.data?.type === "dice" ? line.data : null);
+
+describe("the AC a roll is compared with reaches the DM and its roller alone", () => {
+  const ATTACK: Roll[] = [{ formula: "1d20+4", label: "Shortsword", creature: { tokenId: "g1" } }, { formula: "1d20+4", label: "Shortsword", creature: { tokenId: "thorn" }, critOn: 19 }];
+  const names = (state: RoomState) => ({ members: state.members, tokens: state.tokens, characters: state.characters, handouts: state.handouts, encounter: state.encounter });
+
+  test("the DM's open attack gives both DMs its AC, and players the very line it would be without one, whatever way it reaches them", () => {
+    const against = roll(DM, table(), "all", ATTACK, { ac: 15 });
+    const plain = roll(DM, table(), "all", ATTACK);
+    for (const [way, read] of Object.entries(WAYS)) {
+      if (way !== "their counted copy") for (const v of [DM, DM2]) assert.equal(dataOf(read(against.state, against.entry, v))?.ac, 15, `${v.memberId} by ${way}`);
+      for (const v of [P1, P2]) {
+        const line = read(against.state, against.entry, v);
+        assert.equal(dataOf(line)?.rolls.length, 2, `${v.memberId} reads the attack by ${way}`);
+        assert.equal("ac" in line!.data!, false, `${v.memberId} by ${way}`);
+        assert.equal(JSON.stringify(line), JSON.stringify(read(plain.state, plain.entry, v)), `a hidden AC and none read alike to ${v.memberId} by ${way}`);
+      }
+      assert.equal(way === "their counted copy" ? null : read(against.state, against.entry, DISPLAY), null, "no line on a table display");
+    }
+    assert.match(diceLineText(dataOf(against.entry)!, names(against.state)), /against AC 15/);
+    assert.doesNotMatch(diceLineText(seen(against.state, against.entry, P1)!, names(against.state)), /against|AC|hit|miss/i);
+  });
+
+  test("a player's own roll keeps the AC they sent, open or secret, and no other player gets it, a co-DM's roll no player's", () => {
+    for (const to of ["all", "dm"] as const) {
+      const own = roll(P1, table(), to, [{ formula: "1d20+5", creature: { tokenId: "thorn" } }], { ac: 13 });
+      for (const [way, read] of Object.entries(WAYS)) {
+        assert.equal(dataOf(read(own.state, own.entry, P1))?.ac, 13, `${to} by ${way}`);
+        assert.equal(dataOf(read(own.state, own.entry, P2))?.ac, undefined, `${to} to p2 by ${way}`);
+      }
+      assert.equal(seen(own.state, own.entry, DM)?.ac, 13);
+    }
+    const second = roll(DM2, table(), "all", ATTACK, { ac: 15 });
+    assert.deepEqual([seen(second.state, second.entry, DM)?.ac, seen(second.state, second.entry, P1)?.ac], [15, undefined]);
+  });
+
+  test("a party line's copy keeps the AC as stored and gives its reader none", () => {
+    const lent = table();
+    lent.tokens.g4 = { ...lent.tokens.g4!, ownerIds: ["p2"] };
+    const { state } = roll(DM, lent, "all", [{ formula: "1d20+4", creature: { tokenId: "g4" } }], { ac: 15 });
+    const copy = state.log.find((l) => lineAudience(l) === "party" && l.to?.[0] === "p2")!;
+    assert.equal(dataOf(copy)?.ac, 15, "the stored copy holds it");
+    for (const [way, read] of Object.entries(WAYS)) {
+      assert.equal(dataOf(read(state, copy, P2))?.rolls.length, 1, `p2 reads the copy by ${way}`);
+      assert.equal(dataOf(read(state, copy, P2))?.ac, undefined, way);
+      assert.equal(read(state, copy, P1), null, "and only p2");
+    }
+  });
+
+  test("a line read as it was written, which a player's exact part counts, holds no AC of another's either", () => {
+    const { state, entry } = roll(DM, table(), "all", ATTACK, { ac: 15 });
+    const mine = roll(P1, state, "all", [{ formula: "1d20+5", creature: { tokenId: "thorn" } }], { ac: 13 });
+    assert.equal(dataOf(seatView(mine.state, "p1").written(entry.id) as LogEntry)?.ac, undefined);
+    assert.equal(dataOf(seatView(mine.state, "p1").written(mine.entry.id) as LogEntry)?.ac, 13);
+  });
+
+  test("every projection a stored op reads keeps it, at op versions 71, 72 and live, and the device's own does not", () => {
+    const { state, entry } = roll(DM, table(), "all", ATTACK, { ac: 15 });
+    for (const env of [{ opVersion: 71 }, { opVersion: 72 }, {}]) {
+      const what = `at ${env.opVersion ?? "live"}`;
+      assert.equal(dataOf(projectStateForOp(state, P1, ON_S1, env).log.find((l) => l.id === entry.id) ?? null)?.ac, 15, `projectStateForOp ${what}`);
+      assert.equal(dataOf(projectEntityForOp(keys.log(entry.id), state, P1, ON_S1, env) as LogEntry)?.ac, 15, `projectEntityForOp ${what}`);
+      assert.equal(dataOf(seatView(state, "p1", env).copy("log", entry.id) as LogEntry)?.ac, 15, `a reducer's seatView ${what}`);
+    }
+    assert.equal(dataOf(projectState(state, P1, ON_S1).log.find((l) => l.id === entry.id) ?? null)?.ac, undefined);
   });
 });
 

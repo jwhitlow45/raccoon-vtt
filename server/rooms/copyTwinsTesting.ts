@@ -66,6 +66,13 @@ export const OMITTED: Record<string, (s: RoomState) => boolean> = {
     if (line && data?.revert) s.log = s.log.map((l) => (l === line ? { ...l, data: { ...l.data, revert: { ...data.revert, added: [...(data.revert!.added ?? []), effect("e-more", { key: "prone" })] } } } as never : l));
     return data?.revert !== undefined;
   },
+  "the AC the DM's open roll on a creature P1 sees was compared with": (s) => {
+    const line = s.log.find((l) => l.id === "roll-seen");
+    if (line?.data?.type !== "dice") return false;
+    const { ac: _ac, ...data } = line.data;
+    s.log = s.log.map((l) => (l === line ? { ...l, data } : l));
+    return true;
+  },
   "which hidden row's turn is under way, on creatures P1 sees": (s) => {
     const rows = s.encounter?.entries.filter((e) => e.id.startsWith("hidden-turn")) ?? [];
     const next = rows.find((e) => e.id !== s.encounter!.activeEntryId);
@@ -102,12 +109,13 @@ export function twinBase(seed: number): RoomState {
     entries: [entry("hidden-turn-a", { tokenId: "turn-a", hidden: true }), entry("hidden-turn-b", { tokenId: "turn-b", hidden: true })],
     turnStart: { entryId: "hidden-turn-a", tokenId: "turn-a", sceneId: scene, x: 1, y: 1, elevation: 0, seq: 3 },
   };
-  // An HP change every player saw on a creature P1 sees, which put a condition on it.
+  // An HP change every player saw on a creature P1 sees, which put a condition on it, and the DM's open attack by it against an AC.
   const seen = seenCreature(state);
   if (seen) {
     const vitals = { hp: { cur: 5, max: 20, temp: 0 }, life: "alive" as const, deathSaves: { ok: 0, fail: 0 } };
     const revert = { before: vitals, after: vitals, added: [effect("e-hit", { key: "poisoned" })] };
     state.log = [...state.log, { id: "hp-seen", at: "2026-10-12T20:00:00.000Z", kind: "event", data: { type: "hp", change: "damage", amount: 3, label: "Bloodied", left: vitals.hp, revert, tokenId: seen.id, seen: true } } as never];
+    state.log.push({ id: "roll-seen", at: "2026-10-12T20:00:00.000Z", kind: "event", data: { type: "dice", by: Object.keys(state.members).find((id) => state.members[id]!.kind === "dm")!, to: "all", ac: 15, rolls: [{ formula: "1d20+4", faces: [11], total: 15, tokenId: seen.id, seen: true }] } });
   }
   return state;
 }

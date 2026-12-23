@@ -191,6 +191,45 @@ describe("the session log export", () => {
     assert.match(await file(laptop), /The DM applied 6 damage to Goblin/);
   });
 
+  test("a roll compared with an AC names it in the file and pages of the DM and its roller alone", async () => {
+    const { dm, roomId, socket, sceneId } = await room("Shortswords");
+    const pip = t.client();
+    const pipId = await pip.join(roomId, "Pip");
+    const quin = t.client();
+    await quin.join(roomId, "Quin");
+    const dmId = (await dm.me(roomId)).memberId!;
+    const skeleton = tokenOp(sceneId, "Skeleton");
+    await socket.apply(skeleton);
+    const line = (by: string, ac: number, label: string) => ({ type: "dice", by, to: "all", ac, rolls: [{ formula: "1d20+4", faces: [11], total: 15, label }] }) as LogEntry["data"];
+    await storeRows(roomId, [
+      { index: 100, at: "2025-10-01T19:00:00.000Z", kind: "event", data: line(dmId, 15, "Shortsword") },
+      { index: 200, at: "2025-10-01T19:01:00.000Z", kind: "event", data: line(pipId, 13, "Longbow") },
+    ]);
+    await socket.apply({ t: "dice.roll", tag: uuidv7(), to: "all", ac: 16, rolls: [{ formula: "1d20+4", label: "Claw", creature: { tokenId: skeleton.token.id } }] } as Op);
+
+    const read = async (c: TestClient) => {
+      const file = await c.get(`/api/rooms/${roomId}/log/export?tz=UTC`);
+      assert.equal(file.statusCode, 200, file.body);
+      const page = await c.get(`/api/rooms/${roomId}/log?limit=100`);
+      assert.equal(page.statusCode, 200, page.body);
+      const acs = page.json<{ entries: LogEntry[] }>().entries.flatMap((e) => (e.data?.type === "dice" ? [e.data.ac] : []));
+      return { file: file.body, acs };
+    };
+    const asDm = await read(dm);
+    assert.match(asDm.file, /against AC 15/);
+    assert.match(asDm.file, /against AC 13/);
+    assert.match(asDm.file, /against AC 16/);
+    assert.deepEqual(asDm.acs, [15, 13, 16]);
+    const asPip = await read(pip);
+    for (const label of [/Shortsword/, /Longbow/, /Claw/]) assert.match(asPip.file, label);
+    assert.deepEqual(asPip.file.match(/against AC \d+/g), ["against AC 13"], "Pip's own roll alone");
+    assert.deepEqual(asPip.acs, [undefined, 13, undefined]);
+    const asQuin = await read(quin);
+    assert.match(asQuin.file, /Claw/);
+    assert.doesNotMatch(asQuin.file, /against AC|: hit|: miss/);
+    assert.deepEqual(asQuin.acs, [undefined, undefined, undefined]);
+  });
+
   test("time zones, grants and the display cookie", async () => {
     const { dm, roomId } = await room("Zones");
     assert.equal((await dm.get(`/api/rooms/${roomId}/log/export?tz=UTC`)).statusCode, 200);

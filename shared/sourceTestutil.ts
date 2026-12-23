@@ -63,10 +63,10 @@ export class SourceTable {
    * first line it wrote. Each roll is a batch of its own unless `batch`
    * names one another roll of the same roller shares.
    */
-  roll(who: Viewer, to: "all" | "dm", rolls: DiceAsked[], extra: { batch?: string; tag?: string } = {}): string {
+  roll(who: Viewer, to: "all" | "dm", rolls: DiceAsked[], extra: { batch?: string; tag?: string; ac?: number } = {}): string {
     const results: DiceResult[] = rolls.map(() => ({ formula: "1d8", faces: [4], total: 4 }));
     const batch = extra.batch ?? `B${String(this.seq).padStart(15, "0")}`;
-    const op = { t: "sys.dice", asked: { t: "dice.roll", tag: extra.tag ?? `tag-${this.seq}`, to, rolls }, batch, results } as unknown as Op;
+    const op = { t: "sys.dice", asked: { t: "dice.roll", tag: extra.tag ?? `tag-${this.seq}`, to, rolls, ...(extra.ac === undefined ? {} : { ac: extra.ac }) }, batch, results } as unknown as Op;
     const applied = this.apply(op, who);
     const line = applied.log.find((l) => l.data?.type === "dice");
     assert.ok(line, "the roll wrote a line");
