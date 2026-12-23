@@ -11,9 +11,11 @@ import { Help, Note } from "../../components/Panel.tsx";
 import { Segmented } from "../../components/Segmented.tsx";
 import { ApiError } from "../../lib/api.ts";
 import { theme } from "../../lib/theme.ts";
+import { useRoomScope } from "../../state/scope.ts";
 import type { OpAnswer } from "../../state/types.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
 import { addPhase } from "../phases/rules.ts";
+import { companionsNow, sceneMade, type Left } from "../scenes/arrival.ts";
 import { newSceneIntent, newScenePreset, pickNow, withPlayersSee } from "../scenes/create.ts";
 import { floorAddRefusal, floorCreateOf, floorNameOf } from "../scenes/floorSource.ts";
 import { uploadErrorText, uploadMap } from "../scenes/upload.ts";
@@ -106,6 +108,7 @@ export function ImportDialog(props: {
   const actions = useRoomActions();
   const store = useRoomStore();
   const ui = useRoomUi();
+  const scope = useRoomScope();
   const roomId = useRoomView((s) => s.roomId);
   const feetPerCell = useRoomView((s) => s.view?.meta.settings.feetPerCell ?? 5);
   const phaseScene = useRoomView((s) => (props.target.kind === "phase" ? s.view?.scenes[props.target.sceneId] : undefined));
@@ -262,9 +265,12 @@ export function ImportDialog(props: {
     const exists = () => store.getState().view?.scenes[id] !== undefined;
     const mayOpen = () => mounted.current || !movedOn(startScene, store.getState(), id);
     let opened = false;
+    let left: Left | null = null;
     const open = () => {
       if (opened) return;
       opened = true;
+      // Read before the switch, which takes the old scene's tokens away.
+      left = companionsNow(scope);
       actions.switchScene(id);
     };
     let contents: Contents | null = null;
@@ -276,6 +282,8 @@ export function ImportDialog(props: {
     }
     const outcome = importOutcome(answers, { exists: exists(), contents }, sentContents(plan));
     if (outcome.k === "complete" && mayOpen()) open();
+    // Recorded at the outcome and not at the switch, so a scene opened only to be counted raises no notice while its import may still have failed (D-261222-381 r1). A floor is no new scene.
+    if (outcome.k === "complete" && opened && floor === null) sceneMade(scope, id, left);
     const { text, tone } = floor ? floorOutcomeText(outcome, store.getState().view?.scenes[id]?.floor?.name ?? floor.name, floor.scene, opened) : outcomeText(outcome, scene.name, opened);
     if (!mounted.current) {
       ui.notify(text, tone);

@@ -6,9 +6,11 @@ import { ErrorText, Field } from "../../components/Field.tsx";
 import { Loading } from "../../components/Loading.tsx";
 import { Help, Note } from "../../components/Panel.tsx";
 import { theme } from "../../lib/theme.ts";
+import { useRoomScope } from "../../state/scope.ts";
 import { SETUP_SAVED } from "../../state/store.ts";
 import type { OpAnswer } from "../../state/types.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
+import { companionsNow, sceneMade, type Left } from "../scenes/arrival.ts";
 import { newScenePick, newScenePreset, withPlayersSee } from "../scenes/create.ts";
 import { uploadErrorText, uploadMap } from "../scenes/upload.ts";
 import { startingLight } from "../vision/uvttLight.ts";
@@ -60,6 +62,7 @@ export function FloorsImportDialog(props: { files: readonly File[]; device: Devi
   const actions = useRoomActions();
   const store = useRoomStore();
   const ui = useRoomUi();
+  const scope = useRoomScope();
   const roomId = useRoomView((s) => s.roomId);
   const feetPerCell = useRoomView((s) => s.view?.meta.settings.feetPerCell ?? 5);
   const sceneCount = useRoomView((s) => (s.view ? Object.keys(s.view.scenes).length : 0));
@@ -123,9 +126,12 @@ export function FloorsImportDialog(props: { files: readonly File[]; device: Devi
     const name = files[0]!.scene.name;
     const exists = () => store.getState().view?.scenes[id] !== undefined;
     let opened = false;
+    let left: Left | null = null;
     const open = () => {
       if (opened) return;
       opened = true;
+      // Read before the switch, which takes the old scene's tokens away.
+      left = companionsNow(scope);
       actions.switchScene(id);
     };
     let contents: Contents | null = null;
@@ -138,6 +144,8 @@ export function FloorsImportDialog(props: { files: readonly File[]; device: Devi
     const outcome = importOutcome(answers, { exists: exists(), contents }, sum(files.map((f) => ({ edges: f.plan.edges.length, walls: f.plan.walls.length, lights: f.plan.lights.length }))));
     // A hidden dialog's DM may be anywhere by now, so the new scene does not pull them away.
     if (outcome.k === "complete" && mounted.current) open();
+    // At the outcome and not at the switch, as one file's import records it (ImportDialog.tsx finish).
+    if (outcome.k === "complete" && opened) sceneMade(scope, id, left);
     const { text, tone } = severalOutcomeText(outcome, name, files.length, opened);
     if (mounted.current && outcome.k !== "complete") {
       setStep({ k: "ended", error: text });
