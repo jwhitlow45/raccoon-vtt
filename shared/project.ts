@@ -4033,6 +4033,19 @@ export function activeRowShownTo(state: RoomState, viewer: Viewer, env: Pick<Env
   return !ctx.paused && entryShown(ctx, entry, revealSeenAnywhere(env.opVersion));
 }
 
+/**
+ * Whether a player answers for the creature a line names: one who owns its
+ * character, whose page they hold on every scene, or who owns its token
+ * while their copy holds that. The DM answers for the rest. It takes the
+ * op's envelope, as the line that keeps the answer does (LogEvent `asks`).
+ */
+export function playerAnswers(state: RoomState, about: { tokenId?: string; characterId?: string }, env: Pick<Env, "opVersion">): boolean {
+  if (about.characterId !== undefined && anyPlayer(state, ownEntry(state.characters, about.characterId)?.ownerIds)) return true;
+  const token = about.tokenId === undefined ? undefined : ownEntry(state.tokens, about.tokenId);
+  // A player's copy of someone else's token names no owners.
+  return (token?.ownerIds ?? []).some((id) => ownEntry(state.members, id)?.kind === "player" && projectEntityForOp(keys.token(token!.id), state, { memberId: id, role: "player" }, { sceneId: state.meta.playerSceneId }, env) !== null);
+}
+
 function projectEncounterCtx(ctx: Ctx): ProjectedEncounter | null {
   const encounter = ctx.state.encounter;
   if (!encounter) return null;
@@ -4873,10 +4886,11 @@ function projectEventCtx(ctx: Ctx, data: LogEvent, copy = false, line?: number):
     case "concentration": {
       const holder = holderFor(ctx, data);
       if (!holder) return null;
-      if (accessFor(ctx, holder) === "exact") return data;
+      const { asks: _asks, ...line } = data;
+      if (accessFor(ctx, holder) === "exact") return line;
       // lineReader uses this same gate to record the audience, so a hidden check also leaves no gap in player log ids.
       if (data.exact) return null;
-      const { dc: _dc, ...rest } = data;
+      const { dc: _dc, ...rest } = line;
       return rest;
     }
     case "effect":

@@ -17,7 +17,7 @@ import type {
   TokenKind,
   Viewer,
 } from "../model.ts";
-import { characterOnLine, hashValue, lineReader, listsStripped, seenMark, type CharacterOnLine, type LineReach, type SeenMark } from "../project.ts";
+import { characterOnLine, hashValue, lineReader, listsStripped, playerAnswers, seenMark, type CharacterOnLine, type LineReach, type SeenMark } from "../project.ts";
 import type { ActorTarget, RefusalCode, RestoreEntry } from "../protocol.ts";
 import { autoWallsOf } from "../rules/autoWalls.ts";
 import { decodeTile } from "../rules/fog.ts";
@@ -626,7 +626,10 @@ export class Tx {
   /** Stamps rule events with the actor that produced them (about) and logs each one. */
   addActorEvents(resolved: ResolvedActor, events: ActorEvent[]): void {
     const target = this.about(resolved);
-    for (const event of events) this.addEvent({ ...event, ...target } as LogEvent);
+    for (const event of events) {
+      const asks = event.type === "concentration" && !event.ended && dmCharacters(this.env.opVersion) ? { asks: !event.hidden && playerAnswers(this.state, target, this.env) ? ("pc" as const) : ("dm" as const) } : {};
+      this.addEvent({ ...event, ...asks, ...target } as LogEvent);
+    }
   }
 
   touched(): EntityKey[] {

@@ -740,6 +740,8 @@ export type ConcentrationPrompt = {
   about: LineAbout;
   /** Missing when the viewer may not see the creature's exact HP (design 7.3). */
   dc?: number;
+  /** Whose device offers it, on the DM's lines alone (shared/model.ts LogEvent). */
+  asks?: "pc" | "dm";
 };
 
 /** A concentration check the log asks for: damage to a concentrating creature, not the notice that it ended. */
@@ -747,13 +749,18 @@ export function concentrationPrompt(entry: LogEntry): ConcentrationPrompt | null
   const data = entry.data;
   if (entry.kind !== "event" || data?.type !== "concentration" || data.ended) return null;
   const about = aboutOf(data);
-  return about ? { logId: entry.id, about, ...(data.dc !== undefined ? { dc: data.dc } : {}) } : null;
+  return about ? { logId: entry.id, about, ...(data.dc !== undefined ? { dc: data.dc } : {}), ...(data.asks !== undefined ? { asks: data.asks } : {}) } : null;
 }
 
-/** Who answers a concentration check: the creature's owner, or the DM when no player owns it. */
-export function answersPrompt(view: AnswerView, you: { memberId: string; role: "dm" | "player" }, prompt: Pick<ConcentrationPrompt, "about">): boolean {
+/**
+ * Who answers a concentration check: the creature's player, or the DM when
+ * none has it in their copy. The DM goes by what the line says, since their
+ * own copy holds one scene's tokens (shared/project.ts playerAnswers). A
+ * line from before change format 74 says nothing, so there the view decides.
+ */
+export function answersPrompt(view: AnswerView, you: { memberId: string; role: "dm" | "player" }, prompt: Pick<ConcentrationPrompt, "about" | "asks">): boolean {
   const target = lineTarget(view, prompt.about);
-  if (you.role === "dm") return !playerOwnedEntry(view, target);
+  if (you.role === "dm") return prompt.asks !== undefined ? prompt.asks === "dm" : !playerOwnedEntry(view, target);
   return ownsEntry(view, you.memberId, target);
 }
 

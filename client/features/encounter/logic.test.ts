@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { ORDER_REVEALS, type InitEntry, type LogEntry, type RoomState } from "#shared/model.ts";
+import { ORDER_REVEALS, type InitEntry, type LogEntry, type RoomState, type Token } from "#shared/model.ts";
 import { projectState } from "#shared/project.ts";
 import type { ClientOp } from "#shared/protocol.ts";
 import { encodeTile, fullTileBits } from "#shared/rules/fog.ts";
@@ -523,9 +523,43 @@ describe("log prompts", () => {
     assert.equal(playerOwnedEntry(s, { characterId: "c1" }), false);
   });
 
+  test("one of a borrower and the DM answers for a creature lent by its token, whichever scenes the token, the players and the DM are on", () => {
+    const korvath = character("korvath", { ownerIds: [], actor: actor({ effects: [effect("conc", { key: "concentrating" })] }) });
+    const creatures: Record<string, Partial<Token>> = {
+      "a character of the DM's own": { actor: { ref: "korvath" } },
+      "a creature of its own": { actor: { inline: korvath.actor } },
+    };
+    const borrower = { memberId: "p2", role: "player" } as const;
+    for (const [what, over] of Object.entries(creatures)) {
+      for (const [stands, dmViews, answers] of [["s1", "s1", "p2"], ["s1", "s2", "p2"], ["s2", "s2", "dm1"], ["s2", "s1", "dm1"]] as const) {
+        const state = room({ characters: { korvath }, tokens: { lent: token("lent", { kind: "npc", sceneId: stands, ownerIds: ["p2"], ...over }) } });
+        const hurt = apply(state, { t: "actor.hp", target: { tokenId: "lent" }, change: { kind: "damage", amount: 4 } }, DM);
+        const asked = [DM, borrower, P1].filter((who) => {
+          const view = projectState(hurt, who, { sceneId: dmViews }) as unknown as RoomState;
+          return view.log.some((line) => {
+            const prompt = concentrationPrompt(line);
+            return prompt !== null && answersPrompt(view, who, prompt);
+          });
+        });
+        assert.deepEqual(asked.map((who) => who.memberId), [answers], `${what} on ${stands}, the DM views ${dmViews}`);
+        for (const who of [borrower, P1]) assert.equal(JSON.stringify(projectState(hurt, who, { sceneId: null }).log).includes('"asks"'), false, "a player's copy does not say");
+      }
+    }
+  });
+
+  test("the DM answers a check its players do not read, and one while the players' screens are paused", () => {
+    const thorn = (over: object) => room({ characters: { thorn: character("thorn", { ownerIds: [], actor: actor({ effects: [effect("conc", { key: "concentrating", ...over })] }) }) }, tokens: { lent: token("lent", { kind: "npc", ownerIds: ["p2"], actor: { ref: "thorn" } }) } });
+    const lit = thorn({});
+    const paused = { ...lit, meta: { ...lit.meta, view: { ...lit.meta.view, blackout: true } } };
+    for (const [state, asks] of [[lit, "pc"], [thorn({ hiddenFromPlayers: true }), "dm"], [paused, "dm"]] as const) {
+      const hurt = apply(state, { t: "actor.hp", target: { tokenId: "lent" }, change: { kind: "damage", amount: 4 } }, DM);
+      assert.deepEqual(hurt.log.flatMap((line) => concentrationPrompt(line)?.asks ?? []), [asks]);
+    }
+  });
+
   test("a line about a token and its character reads by the character where the view lacks the token", () => {
     const s = room();
-    s.characters.c1 = character("c1", { ownerIds: ["p1"], actor: actor({ effects: [effect("concentrating")] }) });
+    s.characters.c1 = character("c1", { ownerIds: ["p1"], actor: actor({ effects: [effect("conc", { key: "concentrating" })] }) });
     s.tokens.hood = token("hood", { kind: "pc", actor: { ref: "c1" }, nameHidden: true });
     const about = { tokenId: "hood", characterId: "c1" };
     assert.deepEqual(lineTarget(s, about), { tokenId: "hood" });

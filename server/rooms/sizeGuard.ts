@@ -2432,6 +2432,8 @@ export const OWN_WRITTEN: Readonly<Record<CopiedKind, readonly OwnField[]>> = {
     lineField("left", ["hp", "rest"], HP_MOST),
     lineField("label", ["hp", "rest"], serializedBytes("Bloodied")),
     lineField("dc", ["concentration"], 2),
+    // Whose device offers the check, which only the DM's copy says.
+    lineField("asks", ["concentration"], serializedBytes("dm")),
     lineField("ok", ["deathSave"], 1),
     lineField("fail", ["deathSave"], 1),
     // The character a token on the line may play, at its widest whether it plays one or not, which their copy says only

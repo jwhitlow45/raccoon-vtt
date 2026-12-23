@@ -3139,8 +3139,12 @@ export type LogEvent =
     })
   | (AboutCreature & { type: "life"; life: LifeState })
   | (AboutCreature & { type: "effect"; key: Effect["key"]; action: EffectLineAction; spell?: string; hidden?: true })
-  /** `exact` restricts a check from damage with parts to viewers who can read exact HP, at write time and when read later. */
-  | (AboutCreature & { type: "concentration"; dc?: number; spell?: string; ended?: boolean; hidden?: true; exact?: true })
+  /**
+   * `exact` restricts a check from damage with parts to viewers who can read exact HP, at write time and when read later.
+   * `asks` says whose device offers a check from change format 74: a player's who plays the creature ("pc"), or the DM's
+   * ("dm"). Settled as it is written, since the DM's copy lacks the tokens of other scenes. Only the DM's copy holds it.
+   */
+  | (AboutCreature & { type: "concentration"; dc?: number; spell?: string; ended?: boolean; hidden?: true; exact?: true; asks?: "pc" | "dm" })
   /**
    * Wave 7: a creature ended its turn with an effect a save ends
    * (docs/design/design-v1-roll-options.md 6.1). The line's id is the occurrence the
