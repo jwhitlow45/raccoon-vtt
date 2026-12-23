@@ -2,6 +2,17 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { holdKey, KEY_REPEATS, pressEnterOnce } from "./heldKey.ts";
 
+/**
+ * A window for these tests. Node 24's own EventTarget keeps a listener that
+ * is removed with a bare `true`, as every browser takes it for `capture`, so
+ * this one passes the words on in full.
+ */
+class Host extends EventTarget {
+  override removeEventListener(type: string, listener: EventListenerOrEventListenerObject | null, options?: boolean | EventListenerOptions): void {
+    super.removeEventListener(type, listener, typeof options === "boolean" ? { capture: options } : options);
+  }
+}
+
 /** A key event as the window hears it. Whether anything after the window hears it too, and whether the browser acts on it. */
 function send(host: EventTarget, type: "keydown" | "repeat" | "keyup", key: string, code = key === " " ? "Space" : key): { used: boolean; stopped: boolean } {
   const e = new Event(type === "repeat" ? "keydown" : type, { cancelable: true, bubbles: true });
@@ -16,7 +27,7 @@ const FREE = { used: false, stopped: false };
 
 test("a held key's repeats and its keyup press nothing, whichever key it is, and its next press is its own", () => {
   for (const [key, code] of [["Enter", "Enter"], ["Enter", "NumpadEnter"], [" ", "Space"], ["a", "KeyA"], ["Enter", ""]] as const) {
-    const host = new EventTarget();
+    const host = new Host();
     holdKey({ key, code }, host);
     for (let i = 0; i < 3; i++) assert.deepEqual(send(host, "repeat", key, code), { used: true, stopped: true }, `${code} repeat ${i}`);
     assert.equal(send(host, "keyup", key, code).used, true, `${code} let go clicks nothing`);
@@ -27,7 +38,7 @@ test("a held key's repeats and its keyup press nothing, whichever key it is, and
 });
 
 test("another key pressed meanwhile is heard, and does not end the hold", () => {
-  const host = new EventTarget();
+  const host = new Host();
   holdKey({ key: " ", code: "Space" }, host);
   assert.deepEqual(send(host, "keydown", "Enter"), FREE);
   assert.deepEqual(send(host, "keyup", "Enter"), FREE);
@@ -38,14 +49,14 @@ test("another key pressed meanwhile is heard, and does not end the hold", () => 
 });
 
 test("on a device that names no physical key, what the key types tells keys apart", () => {
-  const host = new EventTarget();
+  const host = new Host();
   holdKey({ key: "Enter", code: "" }, host);
   assert.deepEqual(send(host, "repeat", "a", ""), FREE);
   assert.equal(send(host, "repeat", "Enter", "").used, true);
 });
 
 test("leaving the window ends it, since the keyup is never heard then", () => {
-  const host = new EventTarget();
+  const host = new Host();
   holdKey({ key: "Enter", code: "Enter" }, host);
   host.dispatchEvent(new Event("blur"));
   assert.deepEqual(send(host, "repeat", "Enter"), FREE);
@@ -53,7 +64,7 @@ test("leaving the window ends it, since the keyup is never heard then", () => {
 });
 
 test("a new press of the key ends it, where its keyup went unheard", () => {
-  const host = new EventTarget();
+  const host = new Host();
   holdKey({ key: " ", code: "Space" }, host);
   for (const type of ["keydown", "repeat", "keyup"] as const) assert.deepEqual(send(host, type, " "), FREE, type);
 });
@@ -78,7 +89,7 @@ function enter(host: EventTarget, target: Element | null, over: Partial<Keyboard
 }
 
 function guarded(): EventTarget {
-  const host = new EventTarget();
+  const host = new Host();
   pressEnterOnce(host);
   return host;
 }
