@@ -500,6 +500,8 @@ describe("a room past the far line on per-player sight alone", () => {
     // An undo puts back only what the room held before, so it reads the players' line (D-261116-027).
     assert.equal(await answer(r, "dm", { t: "undo", scope: "play", head: r.clients.dm.head("play", "undo").id } as Op), "taken", "the DM's Undo that brings it back");
     assert.equal(await answer(r, "dm", { t: "scene.delete", sceneId: "pp0" }), "taken", "a scene's delete");
+    // A second, since the room kept for the players counts every kept line's HP source too (docs/design/design-v1-damage-source.md 3.7).
+    assert.equal(await answer(r, "dm", { t: "scene.delete", sceneId: "pp1" }), "taken", "another scene's delete");
     assert.equal(await answer(r, "dm", goblin(r)), "taken", "and the DM's create once the room is freed");
   });
 

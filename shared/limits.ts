@@ -1589,6 +1589,66 @@ export function rosterListBytes(memberIds: readonly string[]): number {
   return 2 + Math.max(0, memberIds.length - 1) + memberIds.reduce((bytes, id) => bytes + utf8Bytes(JSON.stringify(id)), 0);
 }
 
+/**
+ * An id at 64 one-byte characters, as JSON: the width an HP line's source
+ * counts each creature and member id at (docs/design/design-v1-damage-source.md
+ * 3.7, D-261222-275). The reducer records no creature whose id is wider,
+ * and members' ids are minted narrower.
+ */
+export const ID_BYTES = 66;
+
+/** Whether an id fits ID_BYTES as JSON. */
+export function fitsIdBytes(id: string): boolean {
+  return utf8Bytes(JSON.stringify(id)) <= ID_BYTES;
+}
+
+/** The most an HP line's source counts of the creatures past its first two (HpSource `more`). */
+export const SOURCE_MORE_MOST = 999;
+
+/**
+ * The most creatures an HP line's stored source holds on a roster of
+ * `members` (docs/design/design-v1-damage-source.md 3.7): two for every
+ * member and for a player who owns nothing, and the DM's two. A member's
+ * removal and an import keep every kept line within it.
+ */
+export function sourceRefs(members: number): number {
+  return 2 * (members + 1) + 2;
+}
+
+const sourceWidths = new Map<number, number>();
+
+/**
+ * An HP line's `source` at its widest on a roster of `members`, its key and
+ * comma included: `by` and `roller` at ID_BYTES, `dm`, `rolled`, every
+ * creature the roster's bound holds (sourceRefs) as a character at ID_BYTES,
+ * and `more` at its most. A player's exact part counts every sourced line's
+ * at this width, whatever the stored source holds past their copy.
+ */
+export function sourceBytes(members: number): number {
+  let width = sourceWidths.get(members);
+  if (width === undefined) {
+    const id = "x".repeat(ID_BYTES - 2);
+    const widest = { by: id, dm: true, rolled: true, roller: id, creatures: Array.from({ length: sourceRefs(members) }, () => ({ characterId: id })), more: SOURCE_MORE_MOST };
+    sourceWidths.set(members, (width = utf8Bytes(JSON.stringify("source")) + 1 + serializedBytes(widest) + 1));
+  }
+  return width;
+}
+
+/**
+ * An HP line's `parts.source` at its widest on the roster `memberIds`, its
+ * key and comma included: an entry for every member and for a player who
+ * owns nothing, each two indices at the digits of the bound's largest index
+ * (sourceRefs), and each key at the roster's widest member id, a public
+ * fact.
+ */
+export function sourceViewsBytes(memberIds: readonly string[]): number {
+  const keyMost = memberIds.reduce((most, id) => Math.max(most, utf8Bytes(JSON.stringify(id))), 0);
+  const index = String(sourceRefs(memberIds.length) - 1).length;
+  const pair = 3 + 2 * index;
+  const anyPlayer = 2 + 1 + pair;
+  return utf8Bytes(JSON.stringify("source")) + 1 + 2 + anyPlayer + memberIds.length * (keyMost + 1 + pair + 1) + 1;
+}
+
 /** The public facts the room's kept bytes read (keptForPlayers). */
 export type KeptRoom = { readonly meta: { readonly settings: Pick<RoomState["meta"]["settings"], "playersMoveAny" | "playersApplyDamage"> }; readonly members: Readonly<Record<string, unknown>> };
 
@@ -1605,7 +1665,8 @@ export type KeptRoom = { readonly meta: { readonly settings: Pick<RoomState["met
  * else a seat's and as many as the DM may lend, every character, one
  * seat's areas, its riding ones out of sight, the shared lines that are not
  * the player's own, each at the widest kind's readers lists at every
- * member, and the open roll requests' answers. A player's own rolls, asks
+ * member and an HP line's source and its readers at their widest
+ * (sourceBytes, sourceViewsBytes), and the open roll requests' answers. A player's own rolls, asks
  * and rulers are not kept: only their own play grows them, and only their
  * own share pays. A reading rounds its stepped part up by less than a
  * step, so once the DM's adds stop each player keeps more than 0.75 MiB,
@@ -1626,7 +1687,7 @@ export function keptForPlayers(room: KeptRoom): number {
   const anyCreature = playersApplyDamage || playersMoveAny === "all" || (Array.isArray(playersMoveAny) && playersMoveAny.length > 0);
   const creatures = anyCreature ? FAR.tokens : SEAT.tokens + LIMITS.tokensPerScene;
   const idMost = ids.reduce((most, id) => Math.max(most, utf8Bytes(JSON.stringify(id))), 0);
-  const lines = KEPT_SHARED_LINES * (EXACT_WIDTH.line + EXACT_WIDTH.lineReaderLists * rosterListBytes(ids));
+  const lines = KEPT_SHARED_LINES * (EXACT_WIDTH.line + EXACT_WIDTH.lineReaderLists * rosterListBytes(ids) + sourceBytes(ids.length) + sourceViewsBytes(ids));
   const rolls = LIMITS.openRollsPerRoom * (EXACT_WIDTH.rollRequest + LIMITS.rollTargets * (EXACT_WIDTH.rollTarget + idMost));
   const seat = SEAT.ridingAreas * EXACT_WIDTH.unseenArea + FLOORS * SEAT.freeAreas * EXACT_WIDTH.area;
   return roundUp(MiB + creatures * EXACT_WIDTH.creature + LIMITS.charactersPerRoom * EXACT_WIDTH.character + seat + lines + rolls, FAR.byteStep);

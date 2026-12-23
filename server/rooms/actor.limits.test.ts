@@ -105,7 +105,7 @@ describe("a fight's start meets the line as any create does, setting nothing asi
     assert.ok(h.actor.committed.state.encounter !== null, "the fight started");
   });
 
-  test("48 players' full creature seats on one scene, with the room and the scene each 0.9 MiB under the DM's lines: the DM's start over 100 creatures there is taken", async (t) => {
+  test("48 players' full creature seats on one scene, with the room 0.6 MiB and the scene 0.9 MiB under the DM's lines: the DM's start over 100 creatures there is taken", async (t) => {
     const f = scopeFixture();
     // The fixture's two players and 46 more, each with their creature seat full.
     const players = [f.player.id, f.unrelated.id, ...Array.from({ length: 46 }, (_, p) => `seat-${String(p).padStart(2, "0")}`)];
@@ -121,12 +121,14 @@ describe("a fight's start meets the line as any create does, setting nothing asi
       theirs.push(`dm-${i}`);
       f.state.tokens[`dm-${i}`] = token(`dm-${i}`, { sceneId: f.sceneId, name: "Goblin", x: i % 50, y: 50 + Math.floor(i / 50), notes: "n".repeat(8_000) });
     }
-    for (let i = 0; farRoomBytes(f.state, true) <= dmLine - 1.15 * MIB; i++) {
+    // The room kept for 50 members' play leaves the DM's line about 0.75 MiB over their seats, as each kept line's HP
+    // source counts at its widest (docs/design/design-v1-damage-source.md 3.7).
+    for (let i = 0; farRoomBytes(f.state, true) <= dmLine - 1.0 * MIB; i++) {
       f.state.scenes[`fill${Math.floor(i / 100)}`] ??= scene(`fill${Math.floor(i / 100)}`, { order: 10 + Math.floor(i / 100) });
       f.state.tokens[`n${i}`] = token(`n${i}`, { sceneId: `fill${Math.floor(i / 100)}`, notes: "n".repeat(16_000) });
     }
     assert.ok(sceneLine - sceneReading() >= 0.9 * MIB, `the scene ${sceneLine - sceneReading()} short of its line`);
-    assert.ok(dmLine - farRoomBytes(f.state, true) >= 0.9 * MIB, `the room ${dmLine - farRoomBytes(f.state, true)} short of its line`);
+    assert.ok(dmLine - farRoomBytes(f.state, true) >= 0.6 * MIB, `the room ${dmLine - farRoomBytes(f.state, true)} short of its line`);
     const h = await scopeActor(t, f.state, { sizeLimits: { stateLimit: 64 * MIB, sceneLimit: 64 * MIB } });
     const dm = await h.connect(f.dm);
     assert.equal(answer(await dm.send(start(f, theirs.slice(0, 100)))), "taken");

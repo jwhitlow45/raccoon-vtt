@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { BOOKKEEPING_RESERVE, EXACT_WIDTH, FAR, HARD, KEPT_FOR_PLAYERS_FULL, KEPT_SHARED_LINES, keptForPlayers, LIMITS, rosterListBytes, SEAT, farByteLine, farBytesOver } from "./limits.ts";
+import { BOOKKEEPING_RESERVE, EXACT_WIDTH, FAR, HARD, KEPT_FOR_PLAYERS_FULL, KEPT_SHARED_LINES, keptForPlayers, LIMITS, rosterListBytes, SEAT, farByteLine, farBytesOver, sourceBytes, sourceRefs, sourceViewsBytes } from "./limits.ts";
 import { MAX_LOG } from "./logRings.ts";
 import { SAVE_OUTCOME_LEDGER_BYTES } from "./saveOutcomeContract.ts";
 
@@ -52,7 +52,8 @@ describe("the far line's bytes", () => {
     assert.equal(KEPT_SHARED_LINES, MAX_LOG);
     for (const members of [1, 6, 50]) {
       const ids = Array.from({ length: members }, (_, i) => `0190f000-0000-7000-8000-${String(i).padStart(12, "0")}`);
-      const lines = KEPT_SHARED_LINES * (EXACT_WIDTH.line + EXACT_WIDTH.lineReaderLists * rosterListBytes(ids));
+      // Each kept line's HP source and its readers count at their widest (docs/design/design-v1-damage-source.md 3.7).
+      const lines = KEPT_SHARED_LINES * (EXACT_WIDTH.line + EXACT_WIDTH.lineReaderLists * rosterListBytes(ids) + sourceBytes(members) + sourceViewsBytes(ids));
       const rolls = LIMITS.openRollsPerRoom * (EXACT_WIDTH.rollRequest + LIMITS.rollTargets * (EXACT_WIDTH.rollTarget + 38));
       const rest = LIMITS.charactersPerRoom * EXACT_WIDTH.character + SEAT.ridingAreas * EXACT_WIDTH.unseenArea + LIMITS.floorsPerScene * SEAT.freeAreas * EXACT_WIDTH.area + lines + rolls;
       for (const [moveAny, applyDamage] of [[false, false], [true, false], [false, true], [true, true]] as const) {
@@ -65,6 +66,24 @@ describe("the far line's bytes", () => {
     }
     assert.ok(kept(false, false, 50) > kept(false, false, 6), "and a larger roster");
     assert.doesNotMatch(KEPT_FOR_PLAYERS_FULL, /\d/, "the words name no size");
+  });
+
+  test("an HP line's source and its readers count at their widest, and the DM's add line follows them (docs/design/design-v1-damage-source.md 3.7)", () => {
+    const ids = (count: number, chars: number) => Array.from({ length: count }, (_, i) => String(i).padStart(chars, "0"));
+    assert.deepEqual([sourceRefs(7), sourceRefs(50)], [18, 104]);
+    assert.deepEqual([sourceBytes(7), sourceBytes(50)], [1702, 8840]);
+    assert.deepEqual([sourceViewsBytes(ids(7, 36)), sourceViewsBytes(ids(50, 36)), sourceViewsBytes(ids(7, 64)), sourceViewsBytes(ids(50, 64))], [351, 2474, 547, 3874]);
+    // The design's table, in MiB: the kept bytes and the DM's add line through farByteLine, at 7 and 50 members.
+    const table = [
+      [7, 36, 2.75, 7.75],
+      [50, 36, 5.25, 5.25],
+      [7, 64, 3, 7.5],
+      [50, 64, 6, 4.5],
+    ] as const;
+    for (const [count, chars, kept, line] of table) {
+      const dmKept = keptForPlayers({ meta: { settings: { playersMoveAny: [], playersApplyDamage: false } }, members: Object.fromEntries(ids(count, chars).map((id) => [id, {}])) });
+      assert.deepEqual([dmKept / MiB, farByteLine("meets", "room", { dmKept })! / MiB], [kept, line], `${count} members of ${chars} characters`);
+    }
   });
 
   test("LP47A: Who can move any token set to Chosen players keeps as No one while nobody is chosen, and as Every player once someone is", () => {

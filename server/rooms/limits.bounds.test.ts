@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { EXACT_WIDTH, FAR, farByteLine, farLimits, HARD, HISTORY_BYTES, KEPT_FOR_PLAYERS_FULL, keptForPlayers, LIMITS, rosterListBytes, SEAT, serializedBytes, utf8Bytes } from "#shared/limits.ts";
+import { EXACT_WIDTH, FAR, farByteLine, farLimits, HARD, HISTORY_BYTES, KEPT_FOR_PLAYERS_FULL, keptForPlayers, LIMITS, rosterListBytes, SEAT, serializedBytes, sourceBytes, sourceRefs, sourceViewsBytes, utf8Bytes } from "#shared/limits.ts";
 import { keys } from "#shared/keys.ts";
 import { MAX_NOTES, type Op } from "#shared/protocol.ts";
 import type { RoomSettings, RoomState, Viewer } from "#shared/model.ts";
@@ -185,10 +185,14 @@ describe("the room the DM's adds leave the players at the far lines", () => {
       test(`with ${what} on, ${fight ? "a fight" : "no fight"} and the shared lines ${whose}, each player keeps more than 0.75 MiB less their own rolls', asks' and rulers' widths once the DM's adds stop`, () => {
         const players = farByteLine("meets", "room", "players")!;
         const full = fullRoom({ roomBytes: dmLineOf, fight, settings: set, lines, ...(doors ? { doors } : {}) });
-        // The DM's reading rounds its stepped part up, so their adds stop within a step of their line.
+        // The DM's reading rounds its stepped part up, so their adds stop within a step of their line. At the full roster
+        // the room's far things alone pass it, since the kept bytes count every kept line's HP source at its widest
+        // (docs/design/design-v1-damage-source.md 3.7): the DM's adds stopped before them, and the room is fuller than
+        // the DM could make it, with none of its fill left.
         const dmLine = dmLineOf(full.state);
         const dm = farRoomBytes(full.state, true);
-        assert.ok(dm <= dmLine && dm > dmLine - FAR.byteStep, `the DM's reading ${dm} against their line ${dmLine}`);
+        const fill = Object.keys(full.state.drawings).some((id) => id.startsWith("draw-")) || Object.keys(full.state.companionBlocks).length > 0;
+        assert.ok(dm > dmLine - FAR.byteStep && (dm <= dmLine || !fill), `the DM's reading ${dm} against their line ${dmLine}`);
         const measured = measuredStateBytes(full.state);
         // Every player where the lines are spread, else the first, who wrote them all or none, and two others.
         for (const player of lines === "spread" ? full.players : full.players.slice(0, 3)) {
@@ -298,6 +302,32 @@ describe("the room the DM's adds leave the players at the far lines", () => {
         const what = `${count} members of ${idLength} characters`;
         assert.ok(width("log:1:0") <= EXACT_WIDTH.line + EXACT_WIDTH.lineReaderLists * rosterListBytes(ids), `${what}: the line takes ${width("log:1:0")} bytes`);
         assert.ok(width("roll:r0") <= EXACT_WIDTH.rollRequest + LIMITS.rollTargets * (EXACT_WIDTH.rollTarget + idMost), `${what}: the request takes ${width("roll:r0")} bytes`);
+      }
+    }
+  });
+
+  test("an HP line's source takes no more than its widths in a player's exact part, however long the roster's ids", () => {
+    for (const idLength of [36, 64]) {
+      for (const count of [2, 7, 50]) {
+        const state = room();
+        const ids = Array.from({ length: count }, (_, i) => (i === 0 ? "p1" : i === count - 1 ? "dm1" : `m${i}`.padEnd(idLength, "x")));
+        state.members = Object.fromEntries(ids.map((id) => [id, member(id, id === "dm1" ? "dm" : "player")]));
+        const wide = (i: number) => `c${i}`.padEnd(64, "y");
+        // At the bound: every creature a character id of 64 characters, every index at the bound's digits, `more` at its most.
+        const refs = Array.from({ length: sourceRefs(count) }, (_, i) => ({ characterId: wide(i) }));
+        const last = refs.length - 1;
+        const views = Object.fromEntries(["", ...ids].map((id) => [id, [last, last]]));
+        const vitals = { hp: { cur: 5, max: 20, temp: 0 }, life: "alive" as const, deathSaves: { ok: 0, fail: 0 } };
+        state.tokens.t0 = token("t0", { x: 1, y: 1, hpVisibility: "hidden", actor: { inline: actor({ dmNotes: "" }) } });
+        const source = { by: "dm1".padEnd(idLength, "x"), dm: true as const, rolled: true as const, roller: "dm1".padEnd(idLength, "x"), creatures: refs, more: 999 };
+        state.log = [{ id: "1:0", at: "2026-10-12T20:00:00.000Z", kind: "event", data: { type: "hp", change: "damage", amount: 3, label: "Bloodied", left: vitals.hp, revert: { before: vitals, after: vitals }, tokenId: "t0", seen: true, source }, parts: { source: views } } as never];
+        const part = exactCopies(state, "p1").get("log:1:0")!;
+        const what = `${count} members of ${idLength} characters`;
+        assert.ok(utf8Bytes(`,"source":${JSON.stringify(source)}`) <= sourceBytes(count), `${what}: the source at the bound fits its width`);
+        assert.ok(utf8Bytes(`,"source":${JSON.stringify(views)}`) <= sourceViewsBytes(ids), `${what}: its readers at the bound fit their width`);
+        const kept = EXACT_WIDTH.line + EXACT_WIDTH.lineReaderLists * rosterListBytes(ids) + sourceBytes(count) + sourceViewsBytes(ids);
+        assert.ok(part.shown - part.sub <= kept, `${what}: the line takes ${part.shown - part.sub} bytes of ${kept}`);
+        assert.equal(part.hidden, 0, `${what}: nothing of the source in the stepped part`);
       }
     }
   });

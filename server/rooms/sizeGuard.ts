@@ -4,7 +4,7 @@ import { AUTO_CHARS, CHUNK_CELLS, FALL_RIDERS_MOST, KNOWN_CHARS, UP_DIR_CHARS, t
 import { ZERO_HP_UNCONSCIOUS_ID } from "#shared/rules/hp.ts";
 import { DAMAGE_TYPES } from "#shared/rules/damage.ts";
 import { trapOwnBytes } from "#shared/reducer/traps.ts";
-import { exploredReserve, FAR, farByteLine, farBytesOver, farReading, HARD, keptForPlayers, KEPT_FOR_PLAYERS_FULL, LIMITS, MARKED_POOL, MARKED_SHARE_MOST, MOST_SIGHT_HOLDERS, NO_ROOM_TO_EXPLORE, ownHeld, readingGrew, reservedExploreFloors, ROOM_FULL, SCENE_FULL, SEAT, seatHeld, serializedBytes, tokenFloors, acceptSeats, utf8Bytes, WIDEST_REV, type CopiedKind, type FarLineOf, type LimitCheck, type SeatView } from "#shared/limits.ts";
+import { exploredReserve, FAR, farByteLine, farBytesOver, farReading, HARD, ID_BYTES, keptForPlayers, KEPT_FOR_PLAYERS_FULL, LIMITS, sourceBytes, sourceViewsBytes, MARKED_POOL, MARKED_SHARE_MOST, MOST_SIGHT_HOLDERS, NO_ROOM_TO_EXPLORE, ownHeld, readingGrew, reservedExploreFloors, ROOM_FULL, SCENE_FULL, SEAT, seatHeld, serializedBytes, tokenFloors, acceptSeats, utf8Bytes, WIDEST_REV, type CopiedKind, type FarLineOf, type LimitCheck, type SeatView } from "#shared/limits.ts";
 import { FALL_FEET_MOST, MAX_NAME, MAX_PATH_CORNERS, MAX_PATH_STOPS, SHED_STEPS_MOST, type OpOf } from "#shared/protocol.ts";
 import type { RoomState, Scene, Viewer } from "#shared/model.ts";
 import { NUMBERS_MOST } from "#shared/numbering.ts";
@@ -2198,8 +2198,6 @@ const VITALS_MOST = serializedBytes({ hp: { cur: 100_000, max: 100_000, temp: 10
 const HP_MOST = serializedBytes({ cur: 100_000, max: 100_000, temp: 100_000 });
 /** An id a device chose, at its widest as JSON: 64 characters, each escaped to six bytes at most. */
 const ID_MOST = 6 * 64 + 2;
-/** An id at 64 single-byte characters, as JSON. A longer one counts at its bytes. */
-const ID_BYTES = 66;
 /** An id at its widest (ID_MOST), a text of MAX_NAME characters at its widest and a number at its widest, as values. */
 const ID_AT_WIDEST = "\u0001".repeat(64);
 const TEXT_AT_WIDEST = "\u20ac".repeat(MAX_NAME);
@@ -2396,13 +2394,18 @@ export const OWN_WRITTEN: Readonly<Record<CopiedKind, readonly OwnField[]>> = {
     // Who could read each part of a line their op writes, each list at every member of the roster: an HP, rest,
     // concentration, death save or use line's numbers, an HP or rest line's label, a turn's take-back, and each roll of
     // a dice line of theirs, every roll of which their copy holds. Who could read each roll of another's dice line,
-    // which names every roll stored, stays stepped with the rolls it hides.
+    // which names every roll stored, stays stepped with the rolls it hides. An HP line's source by reader counts at its
+    // widest wherever the copy holds a source, which every reader's copy of a sourced line does (FIGHT-PRIV-12).
     field(
       "",
       "parts",
-      (line, room) => (PARTS_OF[(line.data as { type?: string } | undefined)?.type ?? ""] ?? 0) * (fieldBytes("label") + readersWidth(room) + 1) + fieldBytes("parts") + 2 + ownRolls(line, room),
+      (line, room) => (PARTS_OF[(line.data as { type?: string } | undefined)?.type ?? ""] ?? 0) * (fieldBytes("label") + readersWidth(room) + 1) + fieldBytes("parts") + 2 + ownRolls(line, room) + sourceViews(line, room),
       (parts, line, room) => (ownRolls(line, room) > 0 ? 0 : memberBytes("rolls", (parts as { rolls?: unknown } | undefined)?.rolls)),
     ),
+    // Where an HP change came from, at its widest on the roster wherever the copy holds one: what the stored source
+    // holds past the copy, `more`, the DM's pair, other readers' creatures and one the writer no longer saw, stays inside
+    // it (docs/design/design-v1-damage-source.md 3.7).
+    field("data", "source", (data, room) => (data.type === "hp" && data.source !== undefined ? sourceBytes(room.memberIds.length) : memberBytes("source", data.source))),
     // What an HP change replaced. The conditions it carried over count as players are shown them (D-261120-004), and
     // those hidden from players stay in the stepped part, as they were.
     field("data", "revert", (data, room, _line, stored) => (data.type === "hp" ? fieldBytes("revert") + REVERT_MOST + 1 + shownConditions(stored, room) : 0), (stored) => hiddenConditions(stored)),
@@ -2416,6 +2419,12 @@ export const OWN_WRITTEN: Readonly<Record<CopiedKind, readonly OwnField[]>> = {
   ],
   // A door's state and whether it was found, in the build's chunk, which a player sets on a door their creature reaches.
   chunk: [field("", "rev", (c) => (holdsDoor(c) ? fieldBytes("rev") + DIGITS.rev + 1 : 0)), doorField("edges.*", "state", serializedBytes("closed")), doorField("edges.*", "discovered", 5), doorField("walls[].f", "state", serializedBytes("closed")), doorField("walls[].f", "discovered", 5)],
+};
+
+/** An HP line's source by reader at its widest on the roster (shared/limits.ts sourceViewsBytes), where the copy holds a source. */
+const sourceViews = (line: Readonly<Record<string, unknown>>, room: WidthRoom) => {
+  const data = line.data as { type?: string; source?: unknown } | undefined;
+  return data?.type === "hp" && data.source !== undefined ? sourceViewsBytes(room.memberIds) : 0;
 };
 
 /** The readers of each roll of a dice line the player rolled, each list at every member of the roster. */
