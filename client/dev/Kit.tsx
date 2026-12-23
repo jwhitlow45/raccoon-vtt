@@ -24,6 +24,7 @@ import { SheetDialog } from "../features/tokens/SheetDialog.tsx";
 import { accentFor, accentVars, boardAccentVars } from "../lib/accent.ts";
 import { holdScheme, scheme as pageScheme } from "../lib/scheme.ts";
 import { MEMBER_COLORS, theme, type Scheme } from "../lib/theme.ts";
+import { Kinds } from "./Kinds.tsx";
 
 /**
  * Every shared component in every state, at `/dev/kit` in development only
@@ -44,6 +45,9 @@ import { MEMBER_COLORS, theme, type Scheme } from "../lib/theme.ts";
  * `?accent=blue` or `?accent=white` opens the page in that accent, and
  * `?theme=light` or `?theme=dark` in that scheme. With neither theme, the
  * page opens in the device's own.
+ *
+ * `?page=kinds` shows the controls by kind instead (Kinds.tsx), which every
+ * screen moves onto. The components below are the older set.
  */
 
 const ACCENTS = { yellow: "#f7df00", blue: "#3e8ef7", white: "#e5e5e5" } as const;
@@ -60,6 +64,7 @@ function initialScheme(): Scheme {
 }
 
 export default function Kit() {
+  const kinds = new URLSearchParams(location.search).get("page") === "kinds";
   const [accent, setAccent] = useState<AccentName>(initialAccent);
   const [scheme, setScheme] = useState<Scheme>(initialScheme);
   // Before the accent's variables below, so the page's palette and its accent change in one paint.
@@ -107,18 +112,22 @@ export default function Kit() {
             onChange={setScheme}
           />
         </header>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 360px), 1fr))", gap: theme.space(4), alignItems: "start" }}>
-          <Buttons />
-          <IconsAndHeaders />
-          <Settings />
-          <Choices />
-          <Fields />
-          <Rows />
-          <ChipsAndTags />
-          <Notices />
-          <Shells />
-          <Folding />
-        </div>
+        {kinds ? (
+          <Kinds />
+        ) : (
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 360px), 1fr))", gap: theme.space(4), alignItems: "start" }}>
+            <Buttons />
+            <IconsAndHeaders />
+            <Settings />
+            <Choices />
+            <Fields />
+            <Rows />
+            <ChipsAndTags />
+            <Notices />
+            <Shells />
+            <Folding />
+          </div>
+        )}
       </div>
     </main>
   );

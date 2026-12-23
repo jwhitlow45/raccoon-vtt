@@ -1,0 +1,750 @@
+import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
+import { Act, ActionRow, Add, ChooseCards, ChooseLong, ChooseOne, FillIn, Foot, Go, GoLink, GoRow, Leave, Line, Main, Open, OpenLine, Part, Parts, PickAny, Pill, Remove, RemoveStep, Step, SwitchView, TickBox, Together, TurnOn, TurnOnInBar, TurnOnMark, Type, TypeAlone, TypeLong } from "../components/kinds/index.ts";
+import { asQuestion } from "../components/kinds/asking.ts";
+import { Press, Sign } from "../components/kinds/Press.tsx";
+import { SIGNS } from "../components/kinds/signs.ts";
+import { StandContext } from "../components/kinds/stand.ts";
+import { paneBodyPadding } from "../components/Sheet.tsx";
+import { chromeZoom } from "../features/device/layout.ts";
+import { theme } from "../lib/theme.ts";
+
+/**
+ * Every kind of control in every state, at `/dev/kit?page=kinds`
+ * (components/kinds/index.ts names them). The first of each row works, and
+ * the rest hold one state still, so all can be seen and measured at once
+ * (e2e/kinds.e2e.ts).
+ *
+ * `&gray=1` draws a gray bar in place of every word, for the test that a look
+ * alone must pass: somebody who has never seen the page says what a tap on
+ * each would do. `&scale=1.3` draws it at that interface size.
+ *
+ * A mouse over a control and a finger on it can't be held still by a prop,
+ * so a stylesheet of this page repeats those two rules of globals.css for
+ * what is marked with `data-show`.
+ */
+
+const HELD = ["hover", "press"]
+  .map((name) => `[data-show="${name}"] [data-taps] { background-color: var(--kind-${name}-fill) !important; border-color: var(--kind-${name}-edge) !important; color: var(--kind-${name}-words) !important; box-shadow: var(--kind-${name}-line) !important; }`)
+  .join("\n");
+const SHEET = `${HELD}
+[data-show="focus"] :is([data-kind]:not(.rvtt-choice, [aria-selected="false"]), .rvtt-choice:first-child) { outline: 2px solid var(--rvtt-focus, var(--rvtt-accent, var(--rvtt-base-accent, #f7df00))); outline-offset: var(--rvtt-ring-offset, 2px); }
+[data-gray] :is([data-words], label:not(.rvtt-choice, :has(input)), legend, [role="alert"], [id$="-hint"], label:has(input) span:not(:empty, :has(*)), figure p) { -webkit-text-fill-color: transparent; background: #85838c; border-radius: 4px; }
+[data-gray] :is(label:not(.rvtt-choice, :has(input)), legend, label:has(input) span:not(:empty, :has(*)), [role="alert"], [id$="-hint"]) { width: fit-content; }
+[data-gray] figure :is(input, textarea, select) { -webkit-text-fill-color: transparent; }
+[data-gray] ::placeholder { color: transparent; }
+[data-gray] :is(h2, figcaption) { visibility: hidden; }`;
+
+/** A sheet of its own, since the app's security rules let no page write a style element. */
+function useSheet(): void {
+  useLayoutEffect(() => {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(SHEET);
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+    return () => {
+      document.adoptedStyleSheets = document.adoptedStyleSheets.filter((s) => s !== sheet);
+    };
+  }, []);
+}
+
+type Show = "hover" | "press" | "focus";
+
+/** One held state: its name under it, and what globals.css can't be asked for by `show`. */
+function Held(props: { name: string; show?: Show; wide?: boolean; children: ReactNode }) {
+  return (
+    <figure data-state={props.name} data-show={props.show} style={{ margin: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(1), minWidth: 0, justifyItems: props.wide ? "stretch" : "start", ...(props.wide ? { flex: "1 1 260px", maxWidth: 360 } : { maxWidth: "100%" }) }}>
+      <div style={{ minWidth: 0, maxWidth: "100%", ...(props.wide ? null : { display: "flex" }) }}>{props.children}</div>
+      <figcaption style={{ fontSize: theme.font.tiny, color: theme.color.textMuted }}>{props.name}</figcaption>
+    </figure>
+  );
+}
+
+const FORCED: readonly [string, Show][] = [
+  ["Hover", "hover"],
+  ["Pressed", "press"],
+  ["Focus", "focus"],
+];
+
+/** One kind: what a tap does, one that works, and its held states. */
+function Kind(props: { name: string; does: string; wide?: boolean; live: ReactNode; states: readonly (readonly [string, ReactNode])[] }) {
+  return (
+    <section aria-label={props.name} data-sample={props.name} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(3), padding: theme.space(4), borderRadius: theme.radius.lg, background: theme.color.surface, minWidth: 0 }}>
+      <h2 style={{ margin: 0, fontSize: theme.font.heading }}>
+        {props.name}
+        <span style={{ fontWeight: theme.weight.regular, fontSize: theme.font.body14, color: theme.color.textMuted }}> {props.does}</span>
+      </h2>
+      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "start", gap: theme.space(4), minWidth: 0 }}>
+        <Held name="Live" wide={props.wide}>
+          {props.live}
+        </Held>
+        {FORCED.map(([name, show]) => (
+          <Held key={name} name={name} show={show} wide={props.wide}>
+            {props.live}
+          </Held>
+        ))}
+        {props.states.map(([name, node]) => (
+          <Held key={name} name={name} wide={props.wide}>
+            {node}
+          </Held>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+const nothing = () => {};
+
+/** Its work takes a moment, as a save over the network does. */
+function LiveBusy() {
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!busy) return;
+    const done = setTimeout(() => setBusy(false), 800);
+    return () => clearTimeout(done);
+  }, [busy]);
+  return (
+    <Main busy={busy} busyWords={"Saving\u2026"} onClick={() => setBusy(true)}>
+      Save it
+    </Main>
+  );
+}
+
+/** A Remove that says how often it has removed, so a test can tell the two taps apart. */
+function LiveRemove() {
+  const [gone, setGone] = useState(0);
+  return (
+    <div data-gone={gone} style={{ display: "flex", maxWidth: "100%" }}>
+      <Remove onRemove={() => setGone(gone + 1)}>Delete</Remove>
+    </div>
+  );
+}
+
+function LiveOpen() {
+  const [open, setOpen] = useState(false);
+  return (
+    <Open open={open} onClick={() => setOpen(!open)}>
+      Conditions
+    </Open>
+  );
+}
+
+function LiveOpenLine(props: { open?: boolean; disabled?: boolean }) {
+  const [open, setOpen] = useState(props.open === true);
+  return (
+    <OpenLine open={open} onClick={() => setOpen(!open)} disabled={props.disabled} value="Pass or fail shown">
+      Players see
+    </OpenLine>
+  );
+}
+
+const VIEWS = [
+  { value: "party", label: "Party" },
+  { value: "monsters", label: "Monsters" },
+  { value: "log", label: "Log" },
+] as const;
+
+function LiveView() {
+  const [view, setView] = useState<"party" | "monsters" | "log">("party");
+  return <SwitchView label="Panels" views={VIEWS} value={view} onChange={setView} />;
+}
+
+const LIGHTS = [
+  { value: "dark", label: "Dark" },
+  { value: "light", label: "Light" },
+  { value: "auto", label: "Auto" },
+] as const;
+
+function LiveChoice(props: { empty?: boolean; fill?: boolean; disabled?: boolean }) {
+  const [value, setValue] = useState<"dark" | "light" | "auto" | null>(props.empty ? null : "dark");
+  return <ChooseOne label={props.empty ? "Light, or none" : "Theme"} choices={LIGHTS} value={value} onChange={setValue} onClear={props.empty ? () => setValue(null) : undefined} fill={props.fill} disabled={props.disabled} />;
+}
+
+function LivePills() {
+  const [inIt, setIn] = useState<readonly string[]>(["Mara"]);
+  return (
+    <PickAny label="Who rolls">
+      {["Mara", "Bo", "Thistle"].map((name) => (
+        <Pill key={name} picked={inIt.includes(name)} onClick={() => setIn(inIt.includes(name) ? inIt.filter((n) => n !== name) : [...inIt, name])}>
+          {name}
+        </Pill>
+      ))}
+    </PickAny>
+  );
+}
+
+function LiveSwitch(props: { place: "line" | "bar" | "mark" }) {
+  const [on, setOn] = useState(false);
+  if (props.place === "bar") {
+    return (
+      <TurnOnInBar on={on} onChange={setOn}>
+        Snap
+      </TurnOnInBar>
+    );
+  }
+  if (props.place === "mark") {
+    return (
+      <TurnOnMark icon="notes" on={on} onChange={setOn}>
+        Note
+      </TurnOnMark>
+    );
+  }
+  return (
+    <TurnOn on={on} onChange={setOn} help="Heard when your turn starts.">
+      Turn sound
+    </TurnOn>
+  );
+}
+
+function LiveTick() {
+  const [on, setOn] = useState(false);
+  return <TickBox label="Hidden from players while placing" checked={on} onChange={setOn} />;
+}
+
+function LiveStep() {
+  const [value, setValue] = useState(3);
+  return <Step label="How many" value={value} min={1} max={8} onChange={setValue} />;
+}
+
+function LiveCards() {
+  const [value, setValue] = useState<"fog" | "open">("fog");
+  return (
+    <ChooseCards<"fog" | "open">
+      legend="Players start with"
+      value={value}
+      options={[
+        { value: "fog", label: "Fog", help: "They see what you clear." },
+        { value: "open", label: "The whole map", help: "Nothing is hidden." },
+      ]}
+      onChange={setValue}
+    />
+  );
+}
+
+/** Two steps side by side: saving moves the solid look to the next one. */
+function LiveSteps() {
+  const [saved, setSaved] = useState(false);
+  return (
+    <ActionRow
+      main={[
+        <Main key="save" solid={!saved} disabled={saved} onClick={() => setSaved(true)}>
+          Save
+        </Main>,
+        <Main key="place" solid={saved} players="show" onClick={() => setSaved(false)}>
+          Place on the map
+        </Main>,
+      ]}
+    />
+  );
+}
+
+function LiveStepAsk() {
+  const [asks, setAsks] = useState(false);
+  if (!asks) {
+    return (
+      <Remove asks="step" onRemove={() => setAsks(true)}>
+        Delete the scene
+      </Remove>
+    );
+  }
+  return (
+    <RemoveStep lost="The scene, its fog and its 3 notes are gone for good." onLeave={() => setAsks(false)} onRemove={() => setAsks(false)}>
+      Delete the scene
+    </RemoveStep>
+  );
+}
+
+const cancel = <Leave onClick={nothing}>Cancel</Leave>;
+const send = (
+  <Main players="show" onClick={nothing}>
+    Send
+  </Main>
+);
+
+const KINDS: readonly Parameters<typeof Kind>[0][] = [
+  {
+    name: "Main",
+    does: "does what this area is for",
+    live: <Main onClick={nothing}>Save</Main>,
+    states: [
+      ["Off", <Main disabled>Save</Main>],
+      [
+        "Busy",
+        <Main busy busyWords={"Saving\u2026"}>
+          Save
+        </Main>,
+      ],
+      [
+        "Rest, may be busy",
+        <Main busy={false} busyWords={"Saving\u2026"}>
+          Save
+        </Main>,
+      ],
+      ["Works for a moment", <LiveBusy />],
+      ["Its turn not yet", <Main solid={false}>Save</Main>],
+      ["Shows players", <Main players="show">Place on the map</Main>],
+    ],
+  },
+  {
+    name: "Act",
+    does: "does something now",
+    live: <Act onClick={nothing}>Duplicate</Act>,
+    states: [
+      ["Off", <Act disabled>Duplicate</Act>],
+      [
+        "Busy",
+        <Act busy busyWords={"Copying\u2026"}>
+          Duplicate
+        </Act>,
+      ],
+      ["With an icon", <Act icon="image">{"Change image\u2026"}</Act>],
+      ["Hides from players", <Act players="hide">Hide</Act>],
+      [
+        "Alone in a bar",
+        <Act icon="undo" alone="boxed">
+          Undo
+        </Act>,
+      ],
+      [
+        "Alone in a row",
+        <Act icon="edit" alone="bare">
+          Rename
+        </Act>,
+      ],
+    ],
+  },
+  {
+    name: "Remove",
+    does: "takes something away, and asks first",
+    live: <LiveRemove />,
+    states: [
+      ["Armed", <Press kind="remove" state="armed" face={{ before: <Sign name={SIGNS.bin} />, words: asQuestion("Delete") }} others={[{ before: <Sign name={SIGNS.bin} />, words: "Delete" }]} />],
+      [
+        "Off",
+        <Remove onRemove={nothing} disabled>
+          Delete
+        </Remove>,
+      ],
+      [
+        "Busy",
+        <Remove onRemove={nothing} busy busyWords={"Deleting\u2026"}>
+          Delete
+        </Remove>,
+      ],
+      [
+        "A person leaves",
+        <Remove onRemove={nothing} sign="door">
+          Sign out
+        </Remove>,
+      ],
+      [
+        "Ends what is under way",
+        <Remove onRemove={nothing} sign="flag">
+          End the fight
+        </Remove>,
+      ],
+      ["The longest that asks here", <Remove onRemove={nothing}>Change the password</Remove>],
+      ["With a long name", <Remove onRemove={nothing}>Delete Bartholomew Featherstonehaugh</Remove>],
+      [
+        "Alone in a row",
+        <Remove onRemove={nothing} alone>
+          Delete Goblin
+        </Remove>,
+      ],
+      ["Alone, armed", <Press kind="removeIcon" state="armed" face={{}} alone={{ icon: SIGNS.check, name: "Delete Goblin?" }} />],
+    ],
+  },
+  { name: "Leave", does: "backs out, and changes nothing", live: cancel, states: [["Off", <Leave disabled>Cancel</Leave>], ["Back", <Leave sign="back">Back</Leave>], ["Close", <Leave sign="close">Close</Leave>]] },
+  { name: "Add", does: "puts in an empty place to fill", live: <Add onClick={nothing}>Add a name</Add>, states: [["Off", <Add disabled>Add a name</Add>]] },
+  {
+    name: "Open",
+    does: "shows or hides more right here",
+    live: <LiveOpen />,
+    states: [
+      ["Open", <Open open>Conditions</Open>],
+      [
+        "Off",
+        <Open open={false} disabled>
+          Conditions
+        </Open>,
+      ],
+      [
+        "Who sees it",
+        <Open open={false} players="see">
+          Everyone
+        </Open>,
+      ],
+      [
+        "Who sees it, nobody",
+        <Open open={false} players="none">
+          Only you
+        </Open>,
+      ],
+      [
+        "Dots of a row",
+        <Open open={false} sign="dots">
+          More for Goblin
+        </Open>,
+      ],
+      [
+        "Dots, open",
+        <Open open sign="dots">
+          More for Goblin
+        </Open>,
+      ],
+    ],
+  },
+  { name: "Open, a line", does: "a part that folds", wide: true, live: <LiveOpenLine />, states: [["Open", <LiveOpenLine open />], ["Off", <LiveOpenLine disabled />]] },
+  {
+    name: "Go",
+    does: "takes you to something else",
+    live: <Go onClick={nothing}>Stat block</Go>,
+    states: [
+      [
+        "You are here",
+        <Go here onClick={nothing}>
+          Stat block
+        </Go>,
+      ],
+      ["Off", <Go disabled>Stat block</Go>],
+      [
+        "Out of the app",
+        <Go href="https://example.com" out>
+          Rules
+        </Go>,
+      ],
+      [
+        "In a sentence",
+        <p style={{ margin: 0, fontSize: theme.font.body14 }}>
+          <span data-words="">The guide says more in </span>
+          <GoLink onClick={nothing}>Fights</GoLink>
+          <span data-words="">.</span>
+        </p>,
+      ],
+    ],
+  },
+  {
+    name: "Go, a row",
+    does: "one thing in a list",
+    wide: true,
+    live: (
+      <GoRow onClick={nothing} detail="12 of 17 HP">
+        Mara
+      </GoRow>
+    ),
+    states: [
+      [
+        "You are here",
+        <GoRow here onClick={nothing} detail="12 of 17 HP">
+          Mara
+        </GoRow>,
+      ],
+      [
+        "Off",
+        <GoRow onClick={nothing} why="Not on this scene">
+          Mara
+        </GoRow>,
+      ],
+      [
+        "Busy",
+        <GoRow onClick={nothing} busy detail={"Opening\u2026"}>
+          Mara
+        </GoRow>,
+      ],
+      [
+        "Two more beside it",
+        <GoRow
+          onClick={nothing}
+          detail="AC 15"
+          beside={[
+            <Remove key="r" onRemove={nothing} alone>
+              Delete Goblin
+            </Remove>,
+            <Open key="o" open={false} sign="dots">
+              More for Goblin
+            </Open>,
+          ]}
+        >
+          Goblin
+        </GoRow>,
+      ],
+      [
+        "In an index",
+        <GoRow index onClick={nothing}>
+          Goblin
+        </GoRow>,
+      ],
+      [
+        "A line of a menu",
+        <GoRow line onClick={nothing}>
+          Rules
+        </GoRow>,
+      ],
+    ],
+  },
+  { name: "Switch view", does: "shows another part in the same place", wide: true, live: <LiveView />, states: [] },
+  {
+    name: "Choose one",
+    does: "moves the pick",
+    live: <LiveChoice />,
+    states: [
+      ["Off", <LiveChoice disabled />],
+      ["May be empty", <LiveChoice empty />],
+    ],
+  },
+  {
+    name: "Choose one, a column",
+    does: "fills its column",
+    wide: true,
+    live: <LiveChoice fill />,
+    states: [
+      [
+        "Four",
+        <ChooseOne
+          label="Kind of scene"
+          fill
+          value="a"
+          onChange={nothing}
+          choices={[
+            { value: "a", label: "Image" },
+            { value: "b", label: "Builder" },
+            { value: "c", label: "Dungeon" },
+            { value: "d", label: "Blank" },
+          ]}
+        />,
+      ],
+      ["Six", <ChooseOne label="Ability" fill value="STR" onChange={nothing} choices={["STR", "DEX", "CON", "INT", "WIS", "CHA"].map((a) => ({ value: a, label: a }))} />],
+      ["Each explained", <LiveCards />],
+      [
+        "A long list",
+        <ChooseLong label="Skill" defaultValue="stealth">
+          <option value="stealth">Stealth</option>
+          <option value="sleight">Sleight of Hand</option>
+        </ChooseLong>,
+      ],
+    ],
+  },
+  {
+    name: "Pick any",
+    does: "puts one of many in or out",
+    live: <LivePills />,
+    states: [
+      ["Off", <Pill disabled>Bo</Pill>],
+      [
+        "In, and off",
+        <Pill disabled picked>
+          Bo
+        </Pill>,
+      ],
+      ["Takes it out", <Pill out>Goblin</Pill>],
+    ],
+  },
+  {
+    name: "Turn on",
+    does: "turns one thing on or off",
+    wide: true,
+    live: <LiveSwitch place="line" />,
+    states: [
+      [
+        "On",
+        <TurnOn on busy={false} onChange={nothing} help="Heard when your turn starts.">
+          Turn sound
+        </TurnOn>,
+      ],
+      [
+        "Off for now",
+        <TurnOn on={false} onChange={nothing} why="This device plays no sound.">
+          Turn sound
+        </TurnOn>,
+      ],
+      [
+        "On, and off for now",
+        <TurnOn on onChange={nothing} why="This device plays no sound.">
+          Turn sound
+        </TurnOn>,
+      ],
+      [
+        "Busy",
+        <TurnOn on busy onChange={nothing} help="Heard when your turn starts.">
+          Turn sound
+        </TurnOn>,
+      ],
+      ["In a form that waits", <LiveTick />],
+    ],
+  },
+  {
+    name: "Turn on, in a bar",
+    does: "the same among other boxes",
+    live: <LiveSwitch place="bar" />,
+    states: [
+      [
+        "On",
+        <TurnOnInBar on onChange={nothing}>
+          Snap
+        </TurnOnInBar>,
+      ],
+      [
+        "Off for now",
+        <TurnOnInBar on={false} disabled onChange={nothing}>
+          Snap
+        </TurnOnInBar>,
+      ],
+      [
+        "On, and off for now",
+        <TurnOnInBar on disabled onChange={nothing}>
+          Snap
+        </TurnOnInBar>,
+      ],
+      ["In a text's bar", <LiveSwitch place="mark" />],
+      [
+        "In a text's bar, on",
+        <TurnOnMark icon="notes" on onChange={nothing}>
+          Note
+        </TurnOnMark>,
+      ],
+    ],
+  },
+  {
+    name: "Type",
+    does: "takes words or a number",
+    wide: true,
+    live: <Type label="Name" placeholder="The Drowned Abbey" />,
+    states: [
+      ["Wrong", <Type label="Difficulty" defaultValue="99" error="Between 1 and 30." />],
+      ["Off", <Type label="Name" disabled defaultValue="The Drowned Abbey" hint="Only the DM can change it." />],
+      ["Several lines", <TypeLong label="Notes" />],
+      ["Named by its line", <TypeAlone aria-label="Find a monster" placeholder="Find a monster" />],
+    ],
+  },
+  { name: "Fill in", does: "types a ready value", live: <FillIn onClick={nothing}>d20</FillIn>, states: [["Off", <FillIn disabled>d20</FillIn>]] },
+  {
+    name: "Step",
+    does: "moves one number",
+    live: <LiveStep />,
+    states: [
+      ["At its limit", <Step label="How many" value={1} min={1} max={8} onChange={nothing} />],
+      ["Off", <Step label="How many" value={3} min={1} max={8} disabled onChange={nothing} />],
+      ["By more than one", <Step label="Elevation" value={10} by={5} unit="ft" min={-500} max={500} onChange={nothing} />],
+    ],
+  },
+];
+
+/** The rows of actions, over the page and in it, narrow as a phone and wide as a dialog. */
+const ROWS: readonly (readonly [string, ReactNode])[] = [
+  ["Two", <ActionRow main={send} leave={cancel} />],
+  ["Alone", <ActionRow main={send} />],
+  [
+    "With an act",
+    <ActionRow
+      main={send}
+      leave={cancel}
+      act={<Act onClick={nothing}>Preview</Act>}
+    />,
+  ],
+  [
+    "With a remove",
+    <ActionRow
+      main={<Main onClick={nothing}>Save</Main>}
+      leave={cancel}
+      away={
+        <Remove asks="step" onRemove={nothing}>
+          Delete
+        </Remove>
+      }
+    />,
+  ],
+  ["Two steps", <LiveSteps />],
+  ["Only a way out", <ActionRow leave={<Leave onClick={nothing}>Done</Leave>} />],
+  [
+    "A question",
+    <RemoveStep lost="The scene, its fog and its 3 notes are gone for good." onLeave={nothing} onRemove={nothing}>
+      Delete the scene
+    </RemoveStep>,
+  ],
+  ["Asks in a step", <LiveStepAsk />],
+];
+
+function Rows(props: { stand: "over" | "in"; width: number }) {
+  const name = `${props.stand === "over" ? "Over the page" : "In the page"}, ${props.width} px`;
+  return (
+    <section aria-label={name} data-rows={props.stand} data-width={props.width} style={{ padding: theme.space(4), borderRadius: theme.radius.lg, background: theme.color.surface, minWidth: 0, width: "100%", maxWidth: props.width + 2 * theme.space(4) }}>
+      <StandContext.Provider value={props.stand}>
+        <Parts>
+          <h2 style={{ margin: 0, fontSize: theme.font.heading }}>{name}</h2>
+          {ROWS.map(([row, node]) => (
+            <div key={row} data-row={row}>
+              {node}
+            </div>
+          ))}
+        </Parts>
+      </StandContext.Provider>
+    </section>
+  );
+}
+
+/** The gaps: a panel's page of two sections, with a list and its Add, fields, and a foot that stays in view while enough of the page is left above it. */
+function Layout(props: { height: number }) {
+  const pad = theme.space(4);
+  return (
+    <section
+      aria-label={`Layout, ${props.height} px high`}
+      data-layout={props.height}
+      data-pane-body=""
+      style={{ ...paneBodyPadding(pad, pad, pad), height: props.height, overflowY: "auto", padding: pad, borderRadius: theme.radius.lg, background: theme.color.surface, minWidth: 0, width: "100%", maxWidth: 372 }}
+    >
+      <Parts>
+        <Part title="New scene" about="Players see nothing until you move them there.">
+          <Type label="Name" />
+          <ChooseOne
+            label="Grid"
+            fill
+            value="square"
+            onChange={nothing}
+            choices={[
+              { value: "square", label: "Square" },
+              { value: "hex", label: "Hex" },
+              { value: "none", label: "None" },
+            ]}
+          />
+        </Part>
+        <Part title="Notes">
+          <Together label="Notes of this scene">
+            <GoRow onClick={nothing}>The altar</GoRow>
+            <GoRow onClick={nothing}>The bell</GoRow>
+            <Line>
+              <Add onClick={nothing}>Add a note</Add>
+            </Line>
+          </Together>
+          <Line label="Tools">
+            <Act onClick={nothing}>Reorder</Act>
+            <Go onClick={nothing}>Journal</Go>
+          </Line>
+        </Part>
+        <Foot line="Mara and Bo roll Stealth.">
+          <ActionRow main={send} leave={cancel} />
+        </Foot>
+      </Parts>
+    </section>
+  );
+}
+
+export function Kinds() {
+  useSheet();
+  const query = new URLSearchParams(location.search);
+  const scale = Number(query.get("scale") ?? 1) || 1;
+  // On a phone the cards are as wide as a sheet is there, past the page's own padding, so what fits here fits in the app.
+  const edge = innerWidth < 500 ? -theme.space(4) / scale : 0;
+  return (
+    <div data-kinds="" data-gray={query.get("gray") === "1" ? "" : undefined} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(4), minWidth: 0, marginInline: edge, ...chromeZoom(scale) }}>
+      {KINDS.map((k) => (
+        <Kind key={k.name} {...k} />
+      ))}
+      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "start", gap: theme.space(4), minWidth: 0 }}>
+        <Rows stand="over" width={340} />
+        <Rows stand="over" width={560} />
+        <Rows stand="in" width={340} />
+        <Rows stand="in" width={560} />
+        <Layout height={420} />
+        <Layout height={240} />
+      </div>
+    </div>
+  );
+}
