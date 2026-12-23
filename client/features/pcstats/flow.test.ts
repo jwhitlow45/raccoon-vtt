@@ -7,7 +7,7 @@ import { EMPTY_PC_STATS } from "#shared/rules/pcStats.ts";
 import { actor } from "#shared/testutil.ts";
 import { openDraft } from "./draft.ts";
 import { alsoPatch } from "./fill.ts";
-import { editorHelpCharacter, editorSyncPlan, editorSyncUse, onlyGoneDropped, openFlow, resourcesSave, resourcesUnsaved, stepFlow, type FlowEvent, type FlowState } from "./flow.ts";
+import { changedMeanwhile, editorHelpCharacter, editorSyncPlan, editorSyncUse, onlyGoneDropped, openFlow, resourcesSave, resourcesUnsaved, saveExpect, stepFlow, type FlowEvent, type FlowState } from "./flow.ts";
 import { levelUps, resourcesAfter } from "#shared/rules/classResources.ts";
 import { expectHash } from "#shared/permissions.ts";
 import { hash12 } from "#shared/rules/pcSync.ts";
@@ -184,10 +184,11 @@ describe("the fill flow under random taps and answers (docs/design/design-v1-pc-
    * or aborted answer never changes the draft; the draft changes only by an
    * edit or Use it; a Save sends at most one op, never while one waits and
    * never after close; a refusal leaves the draft as it was; after close
-   * nothing more is sent.
+   * nothing more is sent, but a Save still on its way, which goes again
+   * over rolls that changed.
    */
   test("its invariants hold over 300 sequences of 80 steps", () => {
-    const reached = { stale: 0, used: 0, refused: 0, taken: 0, gotFill: 0, gotError: 0, abortedByGet: 0, closedMidFetch: 0, afterClose: 0, resourcesAgain: 0 };
+    const reached = { stale: 0, used: 0, refused: 0, taken: 0, gotFill: 0, gotError: 0, abortedByGet: 0, closedMidFetch: 0, afterClose: 0, resourcesAgain: 0, sentAgain: 0, againClosed: 0 };
     for (let seed = 1; seed <= 300; seed++) {
       const r = rng(seed);
       const pick = <T>(items: readonly T[]): T => items[Math.floor(r() * items.length)]!;
@@ -208,6 +209,7 @@ describe("the fill flow under random taps and answers (docs/design/design-v1-pc-
           () => ({ t: "use", sync: { stats: { ...BLOCK, saves: [pick(["wis", "cha"] as const)] }, level: 1 + Math.floor(r() * 20), also: {}, record: r() < 0.5 ? { base: {}, rolls: {} } : null, resources: r() < 0.5 ? { fill, ticks: new Set(), expect: "000000000000" } : null } }),
           () => ({ t: "save" }),
           () => ({ t: "saved", answer: pick(["taken", "refused", "unknown", "refused"] as const), ...(r() < 0.3 ? { stale: true } : {}) }),
+          () => ({ t: "again" }),
           () => ({ t: "get" }),
           () => ({ t: "got", id: issued.length > 0 ? pick(issued) : 99, result: r() < 0.6 ? { fill, lines: [] } : { error: "D&D Beyond did not answer." } }),
           () => ({ t: r() < 0.1 ? "close" : "back" }),
@@ -216,6 +218,12 @@ describe("the fill flow under random taps and answers (docs/design/design-v1-pc-
         const before = state;
         const { state: next, effects } = stepFlow(state, event);
         state = next;
+        if (event.t === "again") {
+          assert.equal(state, before, "the same Save, with nothing of it changed");
+          assert.deepEqual(effects, before.saving ? [{ kind: "send" }] : [], "only one whose answer was the refusal");
+          if (before.saving) reached[before.closed ? "againClosed" : "sentAgain"]++;
+          continue;
+        }
         for (const e of effects) {
           if (e.kind === "fetch") {
             assert.equal(before.closed, false, "nothing is fetched after close");
@@ -271,6 +279,31 @@ describe("the fill flow under random taps and answers (docs/design/design-v1-pc-
       }
     }
     for (const [path, count] of Object.entries(reached)) assert.ok(count > 0, `the run reached ${path}`);
+  });
+});
+
+describe("what a Save expects, and what its refusal as changed means", () => {
+  const roll = { id: "s", name: "Longsword", kind: "weapon" as const, dice: [] };
+  const bree = { stats: { ...BLOCK, rolls: [roll] }, resources: [], name: "Bree", actor: actor() };
+  const [rolls, resources] = [expectHash(bree, "stats.rolls"), expectHash(bree, "resources")];
+
+  test("the live rolls whenever it writes them, with the class resources it was planned from", () => {
+    assert.deepEqual(saveExpect({ stats: { rolls: [] } }, bree, undefined), { "stats.rolls": rolls });
+    assert.deepEqual(saveExpect({ stats: { rolls: [] } }, bree, { resources }), { "stats.rolls": rolls, resources });
+    assert.deepEqual(saveExpect({ stats: { saves: [] } }, bree, { resources }), { resources });
+    assert.equal(saveExpect({ stats: { saves: [] }, level: 2 }, bree, undefined), undefined);
+    assert.equal(saveExpect({ stats: { rolls: [] } }, undefined, undefined), undefined, "a character out of view has none to go by");
+  });
+
+  test("rolls that changed send it again, and class resources that changed are looked over first", () => {
+    const other = { ...bree, stats: { ...bree.stats, rolls: [] } };
+    const spent = { ...other, resources: [{ id: "r", name: "Rage", max: 3, used: 1, reset: "long" as const }] };
+    const both = { "stats.rolls": rolls, resources };
+    assert.equal(changedMeanwhile({ "stats.rolls": rolls }, other), "again");
+    assert.equal(changedMeanwhile(both, other), "again");
+    assert.equal(changedMeanwhile(both, spent), "resources");
+    assert.equal(changedMeanwhile(both, bree), "resources", "the review shows whatever it was");
+    for (const [expect, live] of [[{ "stats.rolls": rolls }, bree], [{ "stats.rolls": rolls }, undefined], [undefined, other]] as const) assert.equal(changedMeanwhile(expect, live), null, "told, never sent round and round");
   });
 });
 

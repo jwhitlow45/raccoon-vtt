@@ -32,6 +32,7 @@ import {
   lateSaveText,
   newRoll,
   openDraft,
+  rollsOver,
   saveOutcome,
   savePatch,
   sizeOf,
@@ -43,7 +44,7 @@ import {
   type TotalKey,
 } from "./draft.ts";
 import { alsoAny, alsoLines, alsoPatch, readLine, type AlsoKey, type AlsoSet } from "./fill.ts";
-import { editorHelpCharacter, editorSyncPlan, editorSyncUse, onlyGoneDropped, openFlow, resourcesSave, resourcesUnsaved, stepFlow, type FlowEvent, type FlowState, type Review } from "./flow.ts";
+import { changedMeanwhile, editorHelpCharacter, editorSyncPlan, editorSyncUse, onlyGoneDropped, openFlow, resourcesSave, resourcesUnsaved, saveExpect, stepFlow, type FlowEvent, type FlowState, type Review } from "./flow.ts";
 import { DDB_LINK_ERROR, ddbCharacterId, ddbCharacterUrl } from "#core/rules/dnd5e/ddbLink.ts";
 import { getDdbFill, importErrorText, readPastedJson } from "./ddb.ts";
 import { pcPasteWarnings, statsFromBlock } from "./fromBlock.ts";
@@ -131,7 +132,7 @@ export function PcStatsEditor(props: { characterId: string; start?: PcStatsStart
   // Class resources a D&D Beyond read set are unsaved too, even with the block and its record as saved, but a preset's level alone is not (docs/design/design-v1-ddb-resources.md 6.2 e).
   const dirty = draftDirty(opened.draft, draft) || alsoAny(flow.also) || flow.record !== null || resourcesUnsaved(flow.resources) || pasted.trim() !== "" || ddbJson.trim() !== "";
   const held = flow.saving;
-  // An answer that comes after the editor closed may only say what became of the save.
+  // An answer that comes after the editor closed may only say what became of the save, or send it again over rolls that changed.
   const open = useRef(true);
   useEffect(() => {
     open.current = true;
@@ -205,31 +206,39 @@ export function PcStatsEditor(props: { characterId: string; start?: PcStatsStart
     );
   };
 
-  /** The Save's one op: the parts that differ from the block as it opened, and what a fill set beside it, against the character as it is now. */
+  /** The Save's one op: the parts that differ from the block as it opened, its rolls over the ones there now, and what a fill set beside it, against the character as it is now. */
   const sendSave = (state: FlowState) => {
     const live = store.getState().view?.characters[props.characterId];
     const held = state.resources;
     // A D&D Beyond fill's record goes with the block it describes (docs/design/design-v1-resync.md 1.1), and its class resources with both, expecting the list they were planned from (docs/design/design-v1-ddb-resources.md 6.2 d).
     const rest: CharacterPatch = {
-      ...(savePatch(opened.draft, opened.had, state.draft) ?? {}),
+      ...(savePatch(opened.draft, opened.had, state.draft, live) ?? {}),
       ...(live ? alsoPatch(state.also, live) : {}),
       ...(state.record ? { ddbSync: state.record } : {}),
     };
-    const { expect, ...resources } = resourcesSave(held, rest);
+    const { expect: planned, ...resources } = resourcesSave(held, rest);
     const patch: CharacterPatch = { ...rest, ...resources };
     if (Object.keys(patch).length === 0) {
       send({ t: "saved", answer: "taken" });
       return;
     }
+    const expect = saveExpect(patch, live, planned);
     const who = name.current;
     const onAnswer = (answer: OpAnswer, refused?: OpRefusal) => {
+      // The store tells an answer once the view holds what changed.
+      const changed = answer === "refused" && refused?.message.trim() === CHARACTER_CHANGED ? changedMeanwhile(expect, store.getState().view?.characters[props.characterId]) : null;
+      // Closed or not: a Save on its way as the editor closed still lands.
+      if (changed === "again") {
+        send({ t: "again" });
+        return;
+      }
       if (!open.current) {
         const text = lateSaveText(who, answer, refused);
         if (text) ui.notify(text, "error");
         return;
       }
-      // Only the class resources are expected, so this refusal means they changed elsewhere: the review shows them again, with its own notice (6.2 c).
-      if (expect && answer === "refused" && refused?.message.trim() === CHARACTER_CHANGED) {
+      // The class resources changed elsewhere: the review shows them again, with its own notice (6.2 c).
+      if (changed === "resources") {
         setRefusal(null);
         setResourcesStale(true);
         send({ t: "saved", answer, stale: true });
@@ -242,6 +251,11 @@ export function PcStatsEditor(props: { characterId: string; start?: PcStatsStart
       }
       send({ t: "saved", answer });
     };
+    const over = rollsOver(patch, who);
+    if (over !== null) {
+      onAnswer("refused", { code: "invalid", message: over, text: over });
+      return;
+    }
     setRefusal(null);
     // In "view as a player" nothing is sent: the preview says so, and the draft stays.
     const op = { t: "character.update" as const, characterId: props.characterId, patch, ...(expect ? { expect } : {}) };

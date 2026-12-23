@@ -4,7 +4,7 @@ import { FORMULA_ERRORS } from "#shared/dice/formula.ts";
 import { BLOCK_SAVES_TOO_FAST, LIMITS } from "#shared/limits.ts";
 import type { PcRoll, PcStats } from "#shared/model.ts";
 import { EMPTY_PC_STATS, pcDerived } from "#shared/rules/pcStats.ts";
-import { draftDirty, draftProblems, editedRoll, lateSaveText, newRoll, openDraft, saveOutcome, savePatch, statsPatch, tidyPart, withAllBonus, withTotal, type PcDraft } from "./draft.ts";
+import { draftDirty, draftProblems, editedRoll, lateSaveText, mergeRolls, newRoll, openDraft, rollsOver, saveOutcome, savePatch, statsPatch, tidyPart, withAllBonus, withTotal, type PcDraft } from "./draft.ts";
 import { rollReading, rollTitle } from "./reading.ts";
 
 /** The stat block editor's draft (docs/design/design-v1-pc-stats.md 7.2). */
@@ -83,6 +83,51 @@ describe("the patch a Save sends", () => {
     assert.deepEqual(savePatch(opened, had, opened), { stats: {} });
     assert.equal(draftDirty(opened, opened), false);
     assert.deepEqual(savePatch(opened, had, { ...opened, stats: { ...opened.stats, saves: ["str"] } }), { stats: { saves: ["str"] } });
+  });
+});
+
+describe("a Save's rolls over the ones there now", () => {
+  const [sword, dagger, bow, bolt] = [roll({ id: "s" }), roll({ id: "d", name: "Dagger" }), roll({ id: "b", name: "Longbow" }), roll({ id: "f", name: "Fire Bolt", kind: "spell" })];
+  const sharper = { ...sword, name: "Longsword +1" };
+  const named = (rolls: readonly PcRoll[]) => rolls.map((r) => r.name);
+
+  test("what this draft added, changed and took away goes in, and the rest stays as someone else left it", () => {
+    assert.deepEqual(named(mergeRolls([sword], [sword, bow], [sword, dagger])), ["Longsword", "Dagger", "Longbow"], "a Dagger the DM just added stays");
+    assert.deepEqual(named(mergeRolls([sword, bow], [sharper], [sword, bow, dagger])), ["Longsword +1", "Dagger"]);
+    assert.deepEqual(mergeRolls([sword, bow], [sword, bow, bolt], [sharper]), [sharper, bolt], "one changed and one taken away elsewhere, neither touched here");
+  });
+
+  test("changed on both sides reads as this Save has it, and one changed here comes back", () => {
+    assert.deepEqual(mergeRolls([sword], [sharper], [{ ...sword, name: "Old blade" }]), [sharper]);
+    assert.deepEqual(mergeRolls([sword, bow], [sharper, bow], [bow]), [bow, sharper]);
+  });
+
+  test("an answer that never came, its rolls there already: they are not added twice", () => {
+    assert.deepEqual(named(mergeRolls([sword], [sword, bolt], [sword, bolt, dagger])), ["Longsword", "Fire Bolt", "Dagger"]);
+  });
+
+  test("with nothing changed elsewhere the draft's order holds", () => {
+    assert.deepEqual(mergeRolls([sword, bow], [bow, sword], [sword, bow]), [bow, sword]);
+  });
+
+  test("Save sends the merged list, none it need not write, and its own whole when the character is out of view", () => {
+    const { draft: opened, had } = openDraft({ stats: stats({ rolls: [sword] }), level: 3 });
+    const draft: PcDraft = { ...opened, stats: { ...opened.stats, rolls: [sword, bow] } };
+    const live = (...rolls: PcRoll[]) => ({ stats: stats({ rolls }) });
+    assert.deepEqual(savePatch(opened, had, draft, live(sword, dagger)), { stats: { rolls: [sword, dagger, bow] } });
+    assert.equal(savePatch(opened, had, draft, live(sword, bow)), null, "there already");
+    assert.deepEqual(savePatch(opened, had, { ...draft, level: 4 }, live(sword, bow)), { level: 4 });
+    assert.deepEqual(savePatch(opened, had, draft, {}), { stats: { rolls: [bow] } }, "the block taken away: only this draft's roll");
+    assert.deepEqual(savePatch(opened, had, draft), { stats: { rolls: [sword, bow] } });
+    const first = openDraft({});
+    assert.deepEqual(savePatch(first.draft, first.had, first.draft, live(dagger)), { stats: {} }, "two people adding a stat block keep the first one's rolls");
+  });
+
+  test("more than a block holds is said here, with how many to take away", () => {
+    const list = (n: number) => Array.from({ length: n }, (_, i) => roll({ id: `r${i}` }));
+    assert.equal(rollsOver({ stats: { rolls: list(40) } }, "Bree"), null);
+    assert.equal(rollsOver({ level: 3 }, "Bree"), null);
+    assert.equal(rollsOver({ stats: { rolls: list(42) } }, "Bree"), "Rolls were added to Bree's stat block while you edited it. With yours it would hold 42, and it holds at most 40. Remove 2 here, then save again.");
   });
 });
 

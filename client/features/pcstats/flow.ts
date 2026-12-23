@@ -1,7 +1,7 @@
 import type { Character, PcStats } from "#shared/model.ts";
 import { expectHash, type ExpectSubject } from "#shared/permissions.ts";
 import { stableStringify } from "#shared/project.ts";
-import { MAX_PC_ROLLS, type CharacterPatch, type DdbSyncPatch } from "#shared/protocol.ts";
+import { MAX_PC_ROLLS, type CharacterExpect, type CharacterPatch, type DdbSyncPatch } from "#shared/protocol.ts";
 import { resourcesAfter, type ResourceSent } from "#shared/rules/classResources.ts";
 import type { FillMerge, PcFill } from "#shared/rules/pcFill.ts";
 import { mergeFill } from "#shared/rules/pcFill.ts";
@@ -17,7 +17,10 @@ import { alsoSet, pendingCharacter, type AlsoKey, type AlsoLine, type AlsoSet } 
  * run it through many orders of taps and answers (flow.test.ts). The
  * editor's own fields change the draft through `edit`, a fill's "Use it"
  * through `use`, and nothing else does. A Save sends one op and nothing
- * more until its answer, and nothing is sent once the editor closed.
+ * more until its answer, and no Save starts once the editor closed. One the
+ * server refused because rolls changed as it was on its way goes `again`
+ * over the new ones, with the editor open or closed, since closing never
+ * waits on a Save.
  *
  * D&D Beyond's "Get it" is one request at a time: a newer Get it, Back or
  * closing aborts the one in flight, and an answer that is not the latest
@@ -210,6 +213,26 @@ export function resourcesSave(held: HeldResources | null, rest: CharacterPatch):
   return { ...(resources ? { resources } : {}), expect: { resources: held.expect } };
 }
 
+/** What a Save expects: the class resources it was planned from, and the live rolls its own went in over (draft.ts mergeRolls), whenever it writes them. */
+export function saveExpect(patch: CharacterPatch, live: ExpectSubject | undefined, resources: { resources: string } | undefined): CharacterExpect | undefined {
+  const rolls = live && patch.stats?.rolls !== undefined ? { "stats.rolls": expectHash(live, "stats.rolls") } : undefined;
+  return resources || rolls ? { ...resources, ...rolls } : undefined;
+}
+
+/**
+ * What to do about a Save refused because the character changed, told from
+ * what it expected and the character now: `resources` are reviewed again
+ * (6.2 c), and a Save whose rolls alone moved goes `again`. Null when
+ * neither shows a change, so the refusal is told.
+ */
+export function changedMeanwhile(expect: CharacterExpect | undefined, live: ExpectSubject | undefined): "resources" | "again" | null {
+  if (!expect) return null;
+  const moved = (part: "resources" | "stats.rolls") => live !== undefined && expect[part] !== undefined && expectHash(live, part) !== expect[part];
+  if (moved("resources")) return "resources";
+  if (moved("stats.rolls")) return "again";
+  return expect.resources !== undefined ? "resources" : null;
+}
+
 export type FlowState = {
   step: Step;
   draft: PcDraft;
@@ -245,6 +268,8 @@ export type FlowEvent =
   | { t: "save" }
   /** A Save's answer. `stale` when the server refused it because the class resources changed elsewhere. */
   | { t: "saved"; answer: "taken" | "refused" | "unknown"; stale?: boolean }
+  /** The Save was refused because rolls changed as it was on its way: it goes again over the new ones. */
+  | { t: "again" }
   | { t: "close" }
   | { t: "get" }
   /** A D&D Beyond request's answer: its fill and lines, or why it read nothing. */
@@ -266,6 +291,7 @@ function dropGet(state: FlowState): { state: FlowState; effects: FlowEffect[] } 
 const NONE: FlowEffect[] = [];
 
 export function stepFlow(state: FlowState, event: FlowEvent): { state: FlowState; effects: FlowEffect[] } {
+  if (event.t === "again") return { state, effects: state.saving ? [{ kind: "send" }] : NONE };
   if (state.closed) return { state, effects: NONE };
   switch (event.t) {
     case "edit":

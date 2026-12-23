@@ -105,16 +105,48 @@ export function statsPatch(base: PcStats, draft: PcStats): PcStatsPatch {
   return patch as PcStatsPatch;
 }
 
+const sameRoll = (a: PcRoll | undefined, b: PcRoll): boolean => a !== undefined && stableStringify(a) === stableStringify(b);
+
+/**
+ * The rolls a Save leaves, told apart by id: the character's as they are
+ * now (`live`), with only what the draft added, changed or took away of
+ * the ones it opened with. Every other roll stays as someone else left it.
+ * A roll changed on both sides reads as this Save has it, and one changed
+ * here and taken away elsewhere comes back, so nothing typed is lost.
+ */
+export function mergeRolls(opened: readonly PcRoll[], draft: readonly PcRoll[], live: readonly PcRoll[]): PcRoll[] {
+  // Nothing changed elsewhere, so the draft's order holds too.
+  if (stableStringify(opened) === stableStringify(live)) return [...draft];
+  const was = new Map(opened.map((r) => [r.id, r]));
+  const mine = new Map(draft.map((r) => [r.id, r]));
+  const kept = live.flatMap((r) => {
+    const own = mine.get(r.id);
+    if (!own) return was.has(r.id) ? [] : [r];
+    return [sameRoll(was.get(r.id), own) ? r : own];
+  });
+  const there = new Set(live.map((r) => r.id));
+  return [...kept, ...draft.filter((r) => !there.has(r.id) && !sameRoll(was.get(r.id), r))];
+}
+
 /**
  * The one `character.update` a Save sends (7.2): the parts that differ from
  * the block the editor opened with, so a part another device changed
  * meanwhile is kept unless this draft changed it too, and the level when it
- * changed. A character without a block always gets one, the empty block
- * if nothing was typed. Null when there is nothing to send.
+ * changed. The rolls, a part that several people add to, go in over the
+ * ones `live` holds now (mergeRolls). The proficient saves are a list too,
+ * with no ids to tell its entries by, so they go whole. A character without
+ * a block always gets one, the empty block if nothing was typed. Null when
+ * there is nothing to send.
  */
-export function savePatch(opened: PcDraft, had: boolean, draft: PcDraft): CharacterPatch | null {
+export function savePatch(opened: PcDraft, had: boolean, draft: PcDraft, live?: Pick<Character, "stats">): CharacterPatch | null {
   const patch: CharacterPatch = {};
   const stats = statsPatch(opened.stats, draft.stats);
+  if (stats.rolls && live) {
+    const now = live.stats?.rolls ?? [];
+    const rolls = mergeRolls(opened.stats.rolls, stats.rolls, now);
+    if (stableStringify(rolls) === stableStringify(now)) delete stats.rolls;
+    else stats.rolls = rolls;
+  }
   if (!had || Object.keys(stats).length > 0) patch.stats = stats;
   if (opened.level !== draft.level) patch.level = draft.level ?? null;
   return Object.keys(patch).length > 0 ? patch : null;
@@ -209,6 +241,13 @@ export function tidyPart(part: PcDice): PcDice {
   if (out.type === undefined) delete out.upcast;
   if (!out.optional) delete out.name;
   return out;
+}
+
+/** Why a Save cannot go when rolls added elsewhere and the draft's come to more than a block holds. The draft's own count is a problem of its own (draftProblems). */
+export function rollsOver(patch: CharacterPatch, name: string): string | null {
+  const count = patch.stats?.rolls?.length ?? 0;
+  if (count <= MAX_PC_ROLLS) return null;
+  return `Rolls were added to ${name}'s stat block while you edited it. With yours it would hold ${count}, and it holds at most ${MAX_PC_ROLLS}. Remove ${count - MAX_PC_ROLLS} here, then save again.`;
 }
 
 export type SaveOutcome = { kind: "saved" } | { kind: "problem"; text: string; retryInMs?: number };
