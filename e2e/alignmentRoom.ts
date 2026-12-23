@@ -92,9 +92,10 @@ import { framesFor, silentFrames } from "../shared/audio/mp3Testutil.ts";
  *
  * At every pair the DM's page also measures each Initiative row's state
  * line, with the monsters kept from players until their first turn and so
- * marked "Secret until its turn", and the board's pills with the pit
- * renamed past a pill's cap (docs/design/design-v1-interface-sizes.md 6.3
- * and 4.4, f4-tracker-rows and f4-pill-cap).
+ * marked "Turn not shown", End the fight under the order
+ * (fe-tracker-end), and the board's pills with the pit renamed past a
+ * pill's cap (docs/design/design-v1-interface-sizes.md 6.3 and 4.4,
+ * f4-tracker-rows and f4-pill-cap).
  *
  * Each size's step gathers every line the helper reports, shoots the
  * screens that have any, and fails once with all of them. A screen the
@@ -6494,10 +6495,11 @@ export function largeSizeTests(): void {
  * f4-tracker-rows: each Initiative row's state line inside its column
  * (containmentLines), with the room's order kept from players until a
  * creature's first turn, so the monsters that have not acted carry
- * "Secret until its turn". At 390 x 844 at 150% that tag ran under the box
- * that holds the row's initiative, which the sweep missed, as no check
- * looked inside a row's line (D-261221-004). The line and each part it
- * wraps are checked, and the order is put back.
+ * "Turn not shown". At 390 x 844 at 150% its older, longer words ran under
+ * the box that holds the row's initiative, which the sweep missed, as no
+ * check looked inside a row's line (D-261221-004). The line and each part
+ * it wraps are checked, then fe-tracker-end, the DM's End the fight under
+ * the order's last row, at rest and armed, and the order is put back.
  */
 async function trackerRowScreen(sweep: Sweep, page: Page): Promise<void> {
   const order = dmSocket.state?.meta.settings.playersSeeOrder ?? "all";
@@ -6507,7 +6509,7 @@ async function trackerRowScreen(sweep: Sweep, page: Page): Promise<void> {
   try {
     await fightSeen(await restartFight());
     const tracker = await openTracker(page);
-    if (!(await shows(tracker.getByText(SECRET_ROW_WORDS, { exact: true }).first()))) return sweep.missing(page, "f4-tracker-rows", "no row said it is secret until its turn");
+    if (!(await shows(tracker.getByText(SECRET_ROW_WORDS, { exact: true }).first()))) return sweep.missing(page, "f4-tracker-rows", "no row said its turn is not shown");
     const lines = await tracker.locator("[data-row-button]").evaluateAll((buttons) => {
       type El = { getAttribute(n: string): string | null; ownerDocument: { getElementById(id: string): { setAttribute(n: string, v: string): void } | null } };
       let marked = 0;
@@ -6521,6 +6523,13 @@ async function trackerRowScreen(sweep: Sweep, page: Page): Promise<void> {
     });
     if (lines === 0) return sweep.missing(page, "f4-tracker-rows", "no row's button names its state line");
     await sweep.add(page, "f4-tracker-rows", await containmentLines(tracker.locator("[data-e2e-state-line], [data-e2e-state-line] > *").filter({ visible: true }), `${sweep.at} f4-tracker-rows`));
+    const end = tracker.locator('[data-round-header] ~ div > button:has-text("the fight")').first();
+    if (!(await shows(end))) return sweep.missing(page, "fe-tracker-end", "End the fight is not under the order");
+    await end.scrollIntoViewIfNeeded();
+    await sweep.measure(page, "fe-tracker-end", end.locator(".."));
+    await end.click();
+    await tracker.getByRole("button", { name: /^(Tap|Click) again to end the fight$/ }).waitFor();
+    await sweep.measure(page, "fe-tracker-end", end.locator(".."));
   } finally {
     await ops.send({ t: "room.update", settings: { playersSeeOrder: order } });
     await closeSheets(page);
@@ -6537,7 +6546,7 @@ async function trackerRowScreen(sweep: Sweep, page: Page): Promise<void> {
 const SUMMARY_NAME = /to answer\.$|to see them\.$|to see it\.$/;
 
 /** The tracker row's tag for a monster players do not see yet (features/encounter/logic.ts SECRET_ROW). */
-const SECRET_ROW_WORDS = "Secret until its turn";
+const SECRET_ROW_WORDS = "Turn not shown";
 
 /** The room a board pill keeps from the board's sides as it slides (features/measure/pillPlace.ts EDGE_PX, which it does not export). */
 const PILL_EDGE_PX = 4;

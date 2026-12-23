@@ -996,7 +996,7 @@ describe("raccoon-vtt: combat uses", { timeout: 900_000 }, () => {
     await deselect(desk);
     await tapCell(desk, run.bounds, lairCell(2));
     await desk.getByRole("dialog", { name: `${lairName(2)} actions` }).waitFor();
-    await (await trackerSection(desk, "More creatures")).getByRole("button", { name: lairName(2), exact: true }).click();
+    await (await trackerSection(desk, "More creatures")).getByRole("button", { name: `Selected: ${lairName(2)}`, exact: true }).click();
     await waitFor("the tracker's add", () => (lairRows().join() === "true,true,true" ? true : null));
     await shots.take(desk, "cu-b-lair-joins");
 
@@ -1006,7 +1006,7 @@ describe("raccoon-vtt: combat uses", { timeout: 900_000 }, () => {
     await deselect(desk);
     await tapCell(desk, run.bounds, lairCell(2));
     await desk.getByRole("dialog", { name: `${lairName(2)} actions` }).waitFor();
-    await (await trackerSection(desk, "New fight")).getByRole("button", { name: lairName(2), exact: true }).click();
+    await (await trackerSection(desk, "New fight")).getByRole("button", { name: `Selected: ${lairName(2)}`, exact: true }).click();
     await waitFor("the tracker's start", () => (lairRows().join() === ",,true" ? true : null));
     group = await groupOf(desk, [0, 1]);
     await group.getByRole("button", { name: "Add to the fight", exact: true }).click();
@@ -1613,7 +1613,7 @@ describe("raccoon-vtt: combat uses", { timeout: 900_000 }, () => {
     assert.equal(patSocket.state?.tokens[placed.id] !== undefined && "inLair" in ((patSocket.state.tokens[placed.id]!.actor as { inline?: object }).inline ?? {}), false, "Pat's copy holds no tick");
 
     // The tracker's New fight with the selected keeper: its row has In lair on, though its block's counts say nothing of a lair.
-    await (await trackerSection(desk, "New fight")).getByRole("button", { name: "Crypt Keeper", exact: true }).click();
+    await (await trackerSection(desk, "New fight")).getByRole("button", { name: "Selected: Crypt Keeper", exact: true }).click();
     await waitFor("the keeper's row in its lair", () => (deskSocket.state?.encounter?.entries.find((e) => e.tokenId === placed.id)?.inLair === true ? true : null));
     await shots.take(desk, "lair46-a-row");
 

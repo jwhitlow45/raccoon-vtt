@@ -1096,7 +1096,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     assert.ok(auto && gone.header.bottom <= auto.y + 1, `the header still covers Auto Initiative: ${JSON.stringify({ header: gone.header, auto })}`);
     await shots.take(dm, "combat-header-gone");
     // Shift+Tab from Auto initiative's first control back into the last rows.
-    await dm.getByRole("radio", { name: "By creature" }).focus();
+    await dm.getByRole("radio", { name: "One per kind" }).focus();
     for (let i = 0; i < 6; i++) {
       await dm.keyboard.press("Shift+Tab");
       await dm.waitForTimeout(60);
@@ -1126,7 +1126,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
   test("5. the tracker's sections run by use, the roll card under Auto initiative with its badge for a mode and no added words, and a player's run Your creatures first", async () => {
     await setUp(dm, dmCdp, { ...DESK, scale: 1 });
     await openTracker(dm);
-    assert.deepEqual(await headings(dm), ["Auto Initiative", "Initiative", "More creatures", "Group HP", "HP changes", "Turn timer", "End", "This device"]);
+    assert.deepEqual(await headings(dm), ["Auto Initiative", "Initiative", "More creatures", "Group HP", "HP changes", "Turn timer", "This device"]);
     // Twelve goblins with values: re-roll them, and the card of what it rolled sits under the button.
     await dm.getByRole("checkbox", { name: "Re-roll monsters that have a value" }).check();
     await dm.getByRole("button", { name: /^Auto Initiative \(\d+\)/ }).click();
@@ -1878,7 +1878,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     // The DM's row says players do not see it yet, until its turn comes.
     await openTracker(dm);
     await rowButton(dm, "Ogre");
-    const secret = async () => (await descriptions(dmCdp, /^Ogre[.,]/)).some((d) => d.includes("Secret until its turn"));
+    const secret = async () => (await descriptions(dmCdp, /^Ogre[.,]/)).some((d) => d.includes("Turn not shown"));
     await waitFor("the DM's tag on the ogre's row", async () => ((await secret()) ? true : null));
     for (let step = 0; step < 20 && dmSocket.state?.encounter?.activeEntryId !== namedId("e-ogre"); step++) {
       const was = dmSocket.state!.encounter!;
@@ -2590,7 +2590,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     const { page, wire } = qeDesk();
     await ops.send({ t: "encounter.end" }).catch(() => {});
     const tracker = page.getByRole("tabpanel", { name: sideTabName("Initiative") });
-    const selected = tracker.getByRole("button", { name: "Goblin Warrior", exact: true });
+    const selected = tracker.getByRole("button", { name: "Selected: Goblin Warrior", exact: true });
     const selectWarrior = async () => {
       await tapCell(page, run.bounds, { x: 6, y: 5 });
       await selected.waitFor();
@@ -2648,7 +2648,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     await waitFor("the switch off", async () => ((await roll.getAttribute("aria-checked")) === "false" ? true : null));
     try {
       const tracker = page.getByRole("tabpanel", { name: sideTabName("Initiative") });
-      const selected = tracker.getByRole("button", { name: "Goblin Warrior", exact: true });
+      const selected = tracker.getByRole("button", { name: "Selected: Goblin Warrior", exact: true });
       await tapCell(page, run.bounds, { x: 6, y: 5 });
       await selected.waitFor();
       const nobody = tracker.getByRole("button", { name: "Nobody yet", exact: true });
