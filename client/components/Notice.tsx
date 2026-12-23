@@ -33,6 +33,10 @@ export type { NoticeTone } from "./tones.ts";
  * dying.", in bold. Compact, it takes two lines where it needs them, which
  * fit in the height the row's buttons have already, and the rest shows
  * beside or under it, cut short, only where a line is left for it.
+ *
+ * `wraps` sets the action of a notice that is not compact under its words
+ * where the two do not share a line. The action then has one parent in
+ * both forms, so a button in it keeps its focus as the form changes.
  */
 export function Notice(props: {
   tone?: NoticeTone;
@@ -42,6 +46,7 @@ export function Notice(props: {
   action?: ReactNode;
   compact?: boolean;
   lead?: ReactNode;
+  wraps?: boolean;
   children: ReactNode;
   style?: CSSProperties;
 }) {
@@ -53,6 +58,7 @@ export function Notice(props: {
       role={props.role}
       style={{
         display: "flex",
+        flexWrap: props.wraps && !props.compact ? "wrap" : undefined,
         alignItems: "center",
         gap: theme.space(2),
         padding: props.compact ? `${theme.space(1)}px ${theme.space(2)}px` : `${theme.space(2)}px ${theme.space(3)}px`,
@@ -76,7 +82,7 @@ export function Notice(props: {
           <span style={{ flex: "1 1 6em", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{props.children}</span>
         </div>
       ) : (
-        <div style={{ flex: 1, minWidth: 0, ...(cut ? { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } : null) }}>
+        <div style={{ flex: props.wraps && !props.compact ? "1 1 14em" : 1, minWidth: 0, ...(cut ? { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } : null) }}>
           {props.lead !== undefined ? (
             <>
               <strong>{props.lead}</strong>{" "}

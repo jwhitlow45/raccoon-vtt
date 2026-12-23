@@ -25,6 +25,7 @@ import { ConsoleWatch, OpSocket, openSideTab, Shots, sideTabName, SocketWatch, s
  * - fa-4e: a heal from 0 HP says the HP line and the toast, each read a frame after it came.
  * - fa-4f: on the smallest phone the notice covers no title, Close or first control of an open sheet, and its Close takes a tap.
  * - fa-4g: a toast already up, and the DM's roll request on the smallest phone, never cover the notice's OK or the Death save card it pushes down.
+ * - fa-4h: focus on the notice's OK stays there as a roll request comes and goes, and as the notice moves into a sheet and out of it.
  * - fa-2b: nothing hidden is spoken while Dana views as Pat, nor after she leaves.
  * - fa-5: with Say token moves off, Dana hears no move and still hears hits.
  * - fa-6: a reload after moves and hits says nothing, and no page logged an error.
@@ -632,6 +633,44 @@ describe("fe-announce: the room's spoken updates", { concurrency: false }, () =>
       await standUp();
     }
     await patAt(PHONE, 1);
+  });
+
+  test("fa-4h. keyboard focus on the notice's OK stays there as the DM's roll request comes and goes, and as the notice moves into a sheet and out of it", async () => {
+    await patAt(PHONE, 1);
+    await fall();
+    const okButton = () => notice().getByRole("button", { name: "OK" });
+    await okButton().focus();
+    const onOk = async (when: string) => {
+      const at = await pat.evaluate<string>(`(() => { const el = document.activeElement; return el?.closest("[data-rvtt-life-notice]") ? (el.textContent ?? "") : (el?.getAttribute("aria-label") ?? el?.tagName ?? "nothing"); })()`);
+      assert.equal(at, "OK", `${when}: focus is on ${at}`);
+    };
+    await onOk("before");
+    const more = notice().getByRole("button", { name: "More" });
+    assert.equal(await more.count(), 0, "the notice is cut short already, so this case shows nothing");
+    const id = uuidv7();
+    await ops.send({ t: "roll.ask", request: { id, test: { kind: "save", choices: [{ ability: "dex" }] }, dc: 14, dcShown: true, resultShown: true, targets: [{ characterId: run.moss }] } } as never);
+    await more.waitFor();
+    await onOk("the request came");
+    await ops.send({ t: "roll.close", rollIds: [id] } as never);
+    await more.waitFor({ state: "detached" });
+    await onOk("the request went");
+    // The page turned very short under an open sheet, as a keyboard's height of page makes it, takes the notice from the map into the sheet, and back.
+    await patAt({ width: 844, height: 390 }, 1);
+    await patsPanel(/^Characters/);
+    await notice().waitFor();
+    await okButton().focus();
+    const inSheet = pat.locator("dialog[data-rvtt-sheet] [data-rvtt-life-notice]");
+    assert.equal(await inSheet.count(), 0, "the notice stands in the sheet already");
+    await pat.setViewportSize(PHONE);
+    await inSheet.waitFor();
+    await sleep(200);
+    await onOk("into the sheet");
+    await pat.setViewportSize({ width: 844, height: 390 });
+    await inSheet.waitFor({ state: "detached" });
+    await sleep(200);
+    await onOk("out of the sheet");
+    await patAt(PHONE, 1);
+    await standUp();
   });
 
   test("fa-5. with Say token moves off, Dana hears no move and still hears hits", async () => {

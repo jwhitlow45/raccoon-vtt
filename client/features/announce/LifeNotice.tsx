@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { useStore } from "zustand";
 import { barDockSlot } from "../../canvas/barDock.ts";
 import { Button } from "../../components/Button.tsx";
@@ -42,6 +42,14 @@ export function LifeNotice() {
     if (me !== null) acks.load(roomId, me);
   }, [acks, roomId, me]);
   const okRefs = useRef(new Map<string, HTMLButtonElement>());
+  /** The character whose OK has focus. A button taken off the page tells React no blur, so it still names one that was lost. */
+  const held = useRef<string | null>(null);
+  // Moving into or out of a sheet draws the notice anew, and its OK with it.
+  useLayoutEffect(() => {
+    const was = held.current === null ? undefined : okRefs.current.get(held.current);
+    const lost = document.activeElement === null || document.activeElement === document.body;
+    if (was?.isConnected && lost) focusThere(was);
+  }, [slot]);
   if (me === null || confirmed === null) return null;
   const shown = ownLives(confirmed, me).filter((l) => !acknowledged(keys, lifeCardId(l.characterId, l.life), lifeMark(l.lineId)));
   if (shown.length === 0) return null;
@@ -64,6 +72,12 @@ export function LifeNotice() {
               else okRefs.current.delete(life.characterId);
             }}
             size="sm"
+            onFocus={() => {
+              held.current = life.characterId;
+            }}
+            onBlur={() => {
+              held.current = null;
+            }}
             onClick={(e) => ok(life, e.currentTarget)}
           >
             OK
@@ -71,18 +85,9 @@ export function LifeNotice() {
         );
         return (
           <div key={life.characterId} data-rvtt-life-notice={life.characterId} style={{ pointerEvents: "auto", width: "100%", maxWidth: theme.layout.notice }}>
-            <Notice float compact={compact} tone={life.life === "stable" ? "warning" : "danger"} lead={compact ? words.lead : undefined} action={compact ? button : undefined}>
-              {compact ? (
-                words.rest
-              ) : (
-                // The words and OK share a line where they fit, and OK goes under them where they do not, as at 200%.
-                <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(2) }}>
-                  <span style={{ flex: "1 1 14em", minWidth: 0 }}>
-                    <strong>{words.lead}</strong> {words.rest}
-                  </span>
-                  {button}
-                </div>
-              )}
+            {/* OK is the action in both forms, so it keeps its focus as the DM's roll request comes and goes. */}
+            <Notice float wraps compact={compact} tone={life.life === "stable" ? "warning" : "danger"} lead={words.lead} action={button}>
+              {words.rest}
             </Notice>
           </div>
         );
