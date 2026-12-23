@@ -207,6 +207,19 @@ export function rememberLayerOpener(layer: Element, opener: Opener | null): void
   layerOpeners.set(layer, opener);
 }
 
+/**
+ * Keeps what opened a layer whose own return is decided elsewhere, a
+ * panel's sheet (Room's useDockFocus), for a layer opened from inside it
+ * that outlives it, such as a door's pop-up from an Outliner row. Read in
+ * its first render, before the sheet takes focus.
+ */
+export function useLayerOpener(root: RefObject<HTMLElement | null>): void {
+  const [opener] = useState(openerNow);
+  useLayoutEffect(() => {
+    if (root.current) rememberLayerOpener(root.current, opener);
+  }, [root, opener]);
+}
+
 type Node0 = { isConnected: boolean; parentElement: Node0 | null };
 
 /**

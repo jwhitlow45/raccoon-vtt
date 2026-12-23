@@ -23,7 +23,7 @@ registerHooks({
   },
 });
 
-const { createOpenerRecord, findOpener, focusTwice, markedControl, openerChain, openerOf, useReturnOnClose } = await import("./opener.ts");
+const { createOpenerRecord, findOpener, focusTwice, markedControl, openerChain, openerOf, useLayerOpener, useReturnOnClose } = await import("./opener.ts");
 
 /**
  * A small page of elements, enough for the opener's selectors: a tag,
@@ -470,6 +470,44 @@ describe("the return as a layer closes", () => {
     page.focus(again.inside);
     await again.close();
     assert.equal(has(), "Show Door on the map");
+  });
+
+  /** A panel's sheet with one control in it, opened from what has focus. */
+  function openSheet(name: string) {
+    const inside = page.drawn(h("button", {}, name));
+    const sheet = h("dialog").add(inside);
+    caught = [];
+    function Sheet() {
+      useLayerOpener({ current: asEl(sheet) });
+      return null;
+    }
+    renderToStaticMarkup(createElement(Sheet));
+    page.body.add(sheet);
+    for (const run of caught) run();
+    page.focus(inside);
+    return sheet;
+  }
+
+  test("goes to what opened the sheet it was opened from, through the list whose tile became that sheet", async () => {
+    page.focus(fit);
+    const list = openSheet("Outliner");
+    const outliner = openSheet("Door");
+    list.remove();
+    const pane = openLayer("Open");
+    outliner.remove();
+    page.focus(pane.inside);
+    await pane.close();
+    assert.equal(has(), "Fit");
+  });
+
+  test("goes to the control in a sheet that still stands", async () => {
+    page.focus(fit);
+    const sheet = openSheet("Door");
+    const pane = openLayer("Open");
+    page.focus(pane.inside);
+    await pane.close();
+    assert.equal(has(), "Door");
+    sheet.remove();
   });
 
   test("keeps its opener when asked with focus already inside it, or nowhere", async () => {

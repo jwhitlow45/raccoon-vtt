@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { useUiScale } from "../features/device/settings.ts";
-import { focusThere, openerNow, openerOf, pageHome, rememberLayerOpener } from "./opener.ts";
+import { focusThere, openerNow, openerOf, pageHome, rememberLayerOpener, useLayerOpener } from "./opener.ts";
 import { scopeSlot, useScopedIfAny } from "../state/scope.ts";
 
 /**
@@ -383,6 +383,7 @@ export function useSheetDialog(
 ): void {
   const latest = useRef(options);
   latest.current = options;
+  useLayerOpener(dialog);
   const [ledger] = useState(closeLedger);
   const state = useRef<SheetDialogState>("closed");
   const speech = useScopedIfAny(speechRootsSlot);

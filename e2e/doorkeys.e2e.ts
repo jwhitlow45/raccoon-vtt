@@ -320,6 +320,7 @@ describe("raccoon-vtt: doors by keys, and Escape while placing", { timeout: 600_
       await focusIs(dm, "Open", "focus as the sheet closes");
       await dm.keyboard.press("Escape");
       await closedPill().waitFor({ state: "hidden" });
+      await focusIs(dm, "Panels", "focus after the pop-up closes");
     } finally {
       await dm.setViewportSize({ width: 1440, height: 900 });
     }
