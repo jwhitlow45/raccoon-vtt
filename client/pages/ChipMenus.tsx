@@ -207,7 +207,7 @@ export function useChipEnv(returnFocus: () => HTMLElement | null): ChipEnv {
         else if (what.t === "sheet") {
           openCharacterPage(scope.get(characterPageSlot), what.characterId);
           ui.openPanel("characters");
-        } else if (what.t === "newCharacter") openNewCharacter(scope, ui);
+        } else if (what.t === "newCharacter") openNewCharacter(scope, ui, store.getState().view?.characters);
         else dialogs.setState({ open: { what, returnFocus: back } });
       },
       focus: () => currentFocus(scope),

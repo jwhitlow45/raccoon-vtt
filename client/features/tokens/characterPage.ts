@@ -64,14 +64,22 @@ export function openForm(store: StoreApi<CharacterPageState>, form: { kind: "new
  * Opens the Characters panel at New character from outside it, as a new
  * player's **Make your character** does (features/nextStep). A New character
  * already open keeps its instance and what was typed in it, so a second
- * press never loses a draft. Any other form gives way unasked: the button
- * stands only while the player owns no character, so an Add a companion
- * still open is for a character they lost, whose Add the server refuses.
+ * press never loses a draft. An Add a companion that holds work stands too,
+ * and the panel opens at it: its own Cancel leads to New character. One for
+ * a character no longer among `characters`, the player's copy of them, is
+ * not drawn at all, so it gives way.
  */
-export function openNewCharacter(scope: RoomScope, ui: Pick<RoomUi, "openPanel">): void {
+export function openNewCharacter(scope: RoomScope, ui: Pick<RoomUi, "openPanel">, characters: Readonly<Record<string, unknown>> | undefined): void {
   const store = scope.get(characterPageSlot);
-  if (store.getState().form?.kind !== "new") openForm(store, { kind: "new" });
+  const { form } = store.getState();
+  const stands = form?.kind === "new" || (form?.kind === "companion" && characters?.[form.characterId] !== undefined && holdsWork(form));
+  if (!stands) openForm(store, { kind: "new" });
   ui.openPanel("characters");
+}
+
+/** Whether replacing the form would lose something: typed changes, or an Add on its way whose answer the form waits for. */
+function holdsWork(form: Extract<PanelForm, { kind: "companion" }>): boolean {
+  return form.sending === true || (form.kept !== undefined && JSON.stringify(form.kept.typed) !== form.kept.start);
 }
 
 /** Changes the form instance `id` alone, to null to close it: an instance closed or replaced meanwhile is left as it is. */

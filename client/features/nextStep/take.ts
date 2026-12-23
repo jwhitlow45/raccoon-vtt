@@ -7,7 +7,7 @@ import { sendJoin } from "../encounter/joinAway.ts";
 import { openNewCharacter } from "../tokens/characterPage.ts";
 import { placeMine } from "../tokens/placeMine.ts";
 import { focusPlaced } from "../tokens/placement.ts";
-import type { StepButton } from "./nextStep.ts";
+import { stepOf, type StepButton } from "./nextStep.ts";
 
 type Page = {
   scope: RoomScope;
@@ -17,9 +17,10 @@ type Page = {
 };
 
 /**
- * What a step's button does, the same from the notice, the toast of Find
- * my token and the name menu. It reads the room as it is at the press,
- * since a toast can outlive the step it was made for. The button leaves
+ * What a step's button does, the same from the notice and the toast of Find
+ * my token. It reads the room as it is at the press, since a toast can
+ * outlive the step it was made for, and then does nothing: a player the DM
+ * gave a character meanwhile is not sent to make another. The button leaves
  * with its press, so focus goes where the step goes on: the panel it
  * opened, or the token it placed.
  */
@@ -29,7 +30,8 @@ export function takeStep(page: Page, does: StepButton["does"]): void {
   if (!view || !you) return;
   switch (does.t) {
     case "create":
-      openNewCharacter(scope, ui);
+      if (stepOf({ view, you, sceneId }, false)?.kind !== "make") return;
+      openNewCharacter(scope, ui, view.characters);
       scope.get(panelFocusSlot).focus?.("characters");
       return;
     case "place": {

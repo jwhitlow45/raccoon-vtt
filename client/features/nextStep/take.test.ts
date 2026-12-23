@@ -5,7 +5,7 @@ import type { ClientOp } from "#shared/protocol.ts";
 import { apply, character, DM, P1, room, token } from "#shared/testutil.ts";
 import { mapFocusSlot, panelFocusSlot } from "../../pages/mapFocus.ts";
 import { RoomScope } from "../../state/scope.ts";
-import { characterPageSlot } from "../tokens/characterPage.ts";
+import { characterPageSlot, openForm, patchForm } from "../tokens/characterPage.ts";
 import { takeStep } from "./take.ts";
 
 /** P1's page over `state`, and all that a press there sends, opens, selects and focuses, in order. `refuses` has every change refused on the page. */
@@ -34,19 +34,56 @@ function page(state: RoomState, refuses = false) {
   return { did, scope, take };
 }
 
-const table = () => {
+const mayMake = () => {
   const state = room();
   state.meta.settings.playersCreateCharacters = true;
+  return state;
+};
+const table = () => {
+  const state = mayMake();
   state.characters.thistle = character("thistle", { name: "Thistle", ownerIds: ["p1"] });
   return state;
 };
 
 describe("a press of the step's button", () => {
   test("opens Characters at New character, with focus in the panel", () => {
-    const p = page(room());
+    const p = page(mayMake());
     p.take({ t: "create" });
     assert.deepEqual(p.did, [["open", "characters"], ["focus", "characters"]]);
     assert.equal(p.scope.get(characterPageSlot).getState().form?.kind, "new");
+  });
+
+  test("opens nothing once making a character is no longer their step, as from a toast pressed late", () => {
+    const late: Record<string, (s: RoomState) => void> = {
+      "the DM gave them one": (s) => (s.characters.thistle = character("thistle", { name: "Thistle", ownerIds: ["p1"] })),
+      "the DM makes them all now": (s) => (s.meta.settings.playersCreateCharacters = false),
+      "a blackout": (s) => (s.meta.view = { ...s.meta.view, blackout: true }),
+    };
+    for (const [why, change] of Object.entries(late)) {
+      const state = mayMake();
+      change(state);
+      const p = page(state);
+      // The companion they started since.
+      const store = p.scope.get(characterPageSlot);
+      openForm(store, { kind: "companion", characterId: "thistle" });
+      const { form } = store.getState();
+      p.take({ t: "create" });
+      assert.deepEqual(p.did, [], why);
+      assert.equal(store.getState().form, form, why);
+    }
+  });
+
+  test("never takes the place of a companion they typed in, for a character the DM took back", () => {
+    const state = mayMake();
+    state.characters.thistle = character("thistle", { name: "Thistle", ownerIds: [] });
+    const p = page(state);
+    const store = p.scope.get(characterPageSlot);
+    openForm(store, { kind: "companion", characterId: "thistle" });
+    patchForm(store, store.getState().form!.id, (f) => ({ ...f, kept: { typed: { name: "Fang" }, start: "{}" } }));
+    const { form } = store.getState();
+    p.take({ t: "create" });
+    assert.equal(store.getState().form, form);
+    assert.deepEqual(p.did, [["open", "characters"], ["focus", "characters"]]);
   });
 
   test("places the character in the middle of the scene and selects its token", () => {

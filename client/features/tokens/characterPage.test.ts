@@ -162,7 +162,7 @@ describe("New character opened from outside the panel (openNewCharacter)", () =>
   function page() {
     const scope = new RoomScope();
     const opened: string[] = [];
-    return { scope, store: scope.get(characterPageSlot), opened, press: () => openNewCharacter(scope, { openPanel: (id) => void opened.push(id) }) };
+    return { scope, store: scope.get(characterPageSlot), opened, press: (characters: Record<string, unknown> = { bree: BREE }) => openNewCharacter(scope, { openPanel: (id) => void opened.push(id) }, characters) };
   }
 
   test("opens the panel at a new form, over no form and over the stat blocks page", () => {
@@ -187,13 +187,37 @@ describe("New character opened from outside the panel (openNewCharacter)", () =>
     assert.equal(store.getState().opened, 0, "it is not an open of a character's page, which the form would leave for");
   });
 
-  test("a companion form gives way, typed in or with its Add on its way, whose answer then touches nothing", () => {
-    for (const held of [{ kept: { typed: { name: "Fang" }, start: "{}" } }, { sending: true as const }]) {
+  const WORK = [{ kept: { typed: { name: "Fang" }, start: '{"name":""}' } }, { sending: true as const }];
+
+  test("a companion form that holds work stands, and the panel opens at it", () => {
+    for (const held of WORK) {
+      const { store, opened, press } = page();
+      openForm(store, { kind: "companion", characterId: "bree" });
+      patchForm(store, store.getState().form!.id, (f) => (f.kind === "companion" ? { ...f, ...held } : f));
+      const { form } = store.getState();
+      press();
+      assert.equal(store.getState().form, form);
+      assert.deepEqual(opened, ["characters"]);
+    }
+  });
+
+  test("a companion form with nothing typed gives way", () => {
+    for (const held of [{}, { kept: { typed: { name: "" }, start: '{"name":""}' } }]) {
+      const { store, press } = page();
+      openForm(store, { kind: "companion", characterId: "bree" });
+      patchForm(store, store.getState().form!.id, (f) => (f.kind === "companion" ? { ...f, ...held } : f));
+      press();
+      assert.equal(store.getState().form?.kind, "new");
+    }
+  });
+
+  test("so does one whose character is gone, which the panel no longer draws, and its Add's late answer touches nothing", () => {
+    for (const held of WORK) {
       const { store, press } = page();
       openForm(store, { kind: "companion", characterId: "bree" });
       const companion = store.getState().form!;
       patchForm(store, companion.id, (f) => (f.kind === "companion" ? { ...f, ...held } : f));
-      press();
+      press({});
       const form = store.getState().form!;
       assert.equal(form.kind, "new");
       assert.equal(form.kind === "new" && form.kept, undefined, "nothing of the companion's draft is in it");
