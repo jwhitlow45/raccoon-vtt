@@ -12,15 +12,18 @@ import { useRoomUiIfAny } from "./view.ts";
  * Each form reports for itself while it is on the page, and its report
  * goes with it: a form that closes, sends or is emptied holds nothing, so
  * no closed panel can keep the page on old code.
+ *
+ * `until` is for work that may be out of sight: what the person does with
+ * it, for the notice to say (types.ts ReloadHeld).
  */
-export function useReloadHold(held: boolean, what: ReloadHeld = "typed"): void {
+export function useReloadHold(held: boolean, what: "typed" | "upload" = "typed", until?: string): void {
   const ui = useRoomUiIfAny();
   const [key] = useState(() => Symbol("reload hold"));
   useEffect(() => {
     if (!ui || !held) return;
-    ui.holdReload(key, what);
+    ui.holdReload(key, until === undefined ? what : { until });
     return () => ui.holdReload(key, null);
-  }, [ui, key, held, what]);
+  }, [ui, key, held, what, until]);
 }
 
 /** Holds the reload as `what` while `held` says so of a store, for work that goes on with its panel closed, such as a queue of uploads. */

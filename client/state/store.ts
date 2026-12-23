@@ -1574,7 +1574,8 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
       if (what === null) reloadHolds.delete(key);
       else reloadHolds.set(key, what);
       const kinds = [...reloadHolds.values()];
-      const reloadHeld = kinds.includes("typed") ? "typed" : (kinds[0] ?? null);
+      // One that names itself first, since the others can be seen on the page.
+      const reloadHeld = kinds.find((k) => typeof k === "object") ?? (kinds.includes("typed") ? "typed" : (kinds[0] ?? null));
       if (get().reloadHeld !== reloadHeld) store.setState({ reloadHeld });
     },
     notify(text, tone = "info", die, action, logged, quiet) {

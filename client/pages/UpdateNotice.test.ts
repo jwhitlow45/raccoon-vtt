@@ -8,7 +8,7 @@ const { renderToStaticMarkup } = await import("react-dom/server");
 const { createStore } = await import("zustand");
 const { RoomScope, RoomScopeProvider } = await import("../state/scope.ts");
 const { RoomProvider } = await import("../state/view.ts");
-const { UPDATE_WAITS, UpdateNotice } = await import("./UpdateNotice.tsx");
+const { UpdateNotice, updateWaits } = await import("./UpdateNotice.tsx");
 
 // The notice reads the screen's height, for its compact form.
 const REAL_WINDOW = Object.getOwnPropertyDescriptor(globalThis, "window");
@@ -23,12 +23,18 @@ function draw(state: Partial<RoomView>): string {
 describe("the notice of a page that waits to reload for an update", () => {
   test("it says what the page waits for, with Reload now, to the DM and the players alike", () => {
     for (const role of ["dm", "player"] as const) {
-      for (const held of ["typed", "upload"] as const) {
+      for (const held of ["typed", "upload", { until: "save or discard your encounter" }] as const) {
         const markup = draw({ reloadHeld: held, you: { memberId: "m1", role } as never });
-        assert.ok(markup.includes(UPDATE_WAITS[held]), held);
+        assert.ok(markup.includes(updateWaits(held)), updateWaits(held));
         assert.match(markup, /Reload now/);
       }
     }
+  });
+
+  test("the words are today's for a form and an upload, and the form's own where it gives some", () => {
+    assert.equal(updateWaits("typed"), "RaccoonVTT was updated. This page reloads once you send or clear what you typed.");
+    assert.equal(updateWaits("upload"), "RaccoonVTT was updated. This page reloads once your upload is done.");
+    assert.equal(updateWaits({ until: "save or discard your encounter" }), "RaccoonVTT was updated. This page reloads once you save or discard your encounter.");
   });
 
   test("the box is no live region, since the announcer says the words once", () => {

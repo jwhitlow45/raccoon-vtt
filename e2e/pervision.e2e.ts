@@ -1583,6 +1583,55 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
     }
   });
 
+  test("va-8. an encounter left unsaved with its panel shut holds the update's reload, the notice names it, and saving or discarding it reloads once", async () => {
+    for (const end of ["save", "discard"] as const) {
+      const page = await dmContext.newPage();
+      const watch = new ConsoleWatch(`dm page with an encounter to ${end}`);
+      watch.attach(page);
+      const own = await routeUpdate(page, (url) => !url.searchParams.has("as"));
+      let loads = 0;
+      page.on("load", () => loads++);
+      try {
+        await page.goto(`${server.origin}/r/${run.roomId}`);
+        await page.getByRole("status", { name: "Connected" }).first().waitFor();
+        await openSideTab(page, "Encounters");
+        const panel = page.getByRole("tabpanel", { name: sideTabName("Encounters") });
+        await panel.getByRole("button", { name: "New encounter", exact: true }).click();
+        await panel.getByLabel("Encounter name").fill("Ford");
+        await openSideTab(page, "Dice");
+        await panel.waitFor({ state: "detached" });
+        own.updated = true;
+        own.close();
+        await waitFor("the page told of the update", () => own.told > 0 || null);
+        const reloadNow = page.getByRole("button", { name: "Reload now", exact: true });
+        await reloadNow.waitFor();
+        const notice = page.locator("div", { hasText: "RaccoonVTT was updated. This page reloads once you save or discard your encounter." }).filter({ has: reloadNow }).last();
+        assert.equal(await notice.count(), 1, "the notice does not name the encounter");
+        // Longer than the reload's own note shows (client/state/socket.ts BUILD_RELOAD_NOTE_MS).
+        await page.waitForTimeout(2_500);
+        assert.equal(loads, 1, "the page reloaded over the encounter");
+        assert.deepEqual(alignmentLines(await measureAlignment(notice), `va-8 ${end}`), []);
+        await shots.take(page, `va-8-update-waits-encounter-${end}`);
+
+        await openSideTab(page, "Encounters");
+        assert.equal(await panel.getByLabel("Encounter name").inputValue(), "Ford");
+        if (end === "save") await panel.getByRole("button", { name: "Save encounter", exact: true }).click();
+        else {
+          await page.getByRole("button", { name: "Back to Encounters", exact: true }).click();
+          await page.getByRole("button", { name: "Discard changes?", exact: true }).click();
+        }
+        await waitFor("the page to reload", () => loads === 2 || null);
+        await page.getByRole("status", { name: "Connected" }).first().waitFor();
+        await page.waitForTimeout(2_500);
+        assert.equal(loads, 2, "the page reloaded more than once");
+        assert.deepEqual(watch.errors, []);
+        assert.deepEqual(watch.warnings, []);
+      } finally {
+        await page.close();
+      }
+    }
+  });
+
   test("pv-8. no frame Ben's page or the display received held or named the goblin, its row or a list or layer while per player, or the label before the pool, and no page logged an error", () => {
     for (const [who, watch, pooledAt] of [["Ben", sockets.ben, run.pooledAt.ben], ["the display", sockets.tv, run.pooledAt.tv]] as const) {
       assert.ok(pooledAt > 0, "pv-7 never ran");

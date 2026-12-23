@@ -47,6 +47,6 @@ export function useUnsavedEncounter(): boolean {
 
 /** Reports those changes for the whole page, since the editor's own report ends as its panel closes. */
 export function EncounterHold(): null {
-  useUnsavedInput(useUnsavedEncounter());
+  useUnsavedInput(useUnsavedEncounter(), "save or discard your encounter");
   return null;
 }

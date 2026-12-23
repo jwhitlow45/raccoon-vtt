@@ -815,10 +815,13 @@ export function useDraftRegistry(): DraftRegistry {
  * Reports a draft that a swipe's close would throw away, so the surface
  * springs back instead (4.5). Outside a swiping surface, as in the side
  * panel, it holds only the page's own reload for an update, which would
- * throw the draft away on every screen (state/reloadHold.ts).
+ * throw the draft away on every screen (state/reloadHold.ts). A draft kept
+ * with its panel shut gives `until`, the words that finish "This page
+ * reloads once you …", such as "save or discard your encounter", or the
+ * notice would not tell where it is.
  */
-export function useUnsavedInput(unsaved: boolean): void {
-  useReloadHold(unsaved);
+export function useUnsavedInput(unsaved: boolean, until?: string): void {
+  useReloadHold(unsaved, "typed", until);
   const registry = useContext(DraftContext);
   const [key] = useState(() => Symbol("draft"));
   useEffect(() => {

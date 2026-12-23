@@ -37,6 +37,7 @@ const { TYPED_CHECK_MS, watchTyped } = await import("../pages/typedHold.ts");
 const { pdfJobSlot } = await import("../features/handouts/pdf/job.ts");
 const { usePdfJobRoom } = await import("../features/handouts/pdf/live.ts");
 const { stepRuns } = await import("../features/sound/upload/words.ts");
+const { EncounterHold, keptEncounterSlot } = await import("../features/encounters/kept.ts");
 const { followReloadHold, useReloadHold } = await import("./reloadHold.ts");
 const { createRoomStore } = await import("./store.ts");
 const { RoomProvider } = await import("./view.ts");
@@ -81,6 +82,15 @@ function uploading() {
   return scope;
 }
 
+/** A room whose DM left an encounter unsaved. */
+function unsavedEncounter() {
+  const scope = new RoomScope();
+  const { store } = scope.get(keptEncounterSlot);
+  store.setState({ unsaved: true });
+  store.getInitialState = store.getState;
+  return scope;
+}
+
 describe("what holds the page's own reload goes with the form that reported it (D-261223-150)", () => {
   const kinds: { kind: string; what: ReloadHeld; Form(): ReactNode; scope?: InstanceType<typeof RoomScope> }[] = [
     { kind: "an editor or a dialog (useReloadHold)", what: "typed", Form: () => (useReloadHold(true), null) },
@@ -89,15 +99,35 @@ describe("what holds the page's own reload goes with the form that reported it (
     { kind: "a dialog's report as an element (UnsavedInput)", what: "typed", Form: () => createElement(UnsavedInput, { unsaved: true }) },
     { kind: "an upload in a panel (useReloadHold)", what: "upload", Form: () => (useReloadHold(true, "upload"), null) },
     { kind: "a PDF upload (usePdfJobRoom)", what: "upload", Form: () => (usePdfJobRoom(), null), scope: uploading() },
+    { kind: "an encounter left unsaved, which names itself (EncounterHold)", what: { until: "save or discard your encounter" }, Form: () => createElement(EncounterHold), scope: unsavedEncounter() },
   ];
   for (const { kind, what, Form, scope } of kinds) {
     test(`${kind}: held while it is on the page, and let go as it closes`, () => {
       const form = mount(Form, scope);
-      assert.equal(form.held(), what);
+      assert.deepEqual(form.held(), what);
       form.unmount();
       assert.equal(form.held(), null);
     });
   }
+
+  test("of several, the one that names itself is told, then something typed, then an upload", () => {
+    const { ui, store } = newRoom();
+    const held = () => store.getState().reloadHeld;
+    const [map, chat, encounter] = [Symbol("map"), Symbol("chat"), Symbol("encounter")];
+    const words = { until: "save or discard your encounter" };
+    ui.holdReload(encounter, words);
+    ui.holdReload(map, "upload");
+    ui.holdReload(chat, "typed");
+    assert.equal(held(), words);
+    ui.holdReload(encounter, null);
+    assert.equal(held(), "typed");
+    ui.holdReload(encounter, words);
+    assert.equal(held(), words, "and one that comes last is still the one named");
+    for (const key of [encounter, chat]) ui.holdReload(key, null);
+    assert.equal(held(), "upload");
+    ui.holdReload(map, null);
+    assert.equal(held(), null);
+  });
 
   test("a form with nothing in it holds nothing, in a room or outside one", () => {
     const Empty = () => (useReloadHold(false), useUnsavedInput(false), useUnsavedSince("Cave"), null);

@@ -11,10 +11,11 @@ import type { ReloadHeld } from "../state/types.ts";
 import { useRoomView } from "../state/view.ts";
 import { inModal, useModalSlot } from "./modalSlot.tsx";
 
-export const UPDATE_WAITS: Record<ReloadHeld, string> = {
-  typed: "RaccoonVTT was updated. This page reloads once you send or clear what you typed.",
-  upload: "RaccoonVTT was updated. This page reloads once your upload is done.",
-};
+/** What the notice says for what holds the page. */
+export function updateWaits(held: ReloadHeld): string {
+  const until = held === "upload" ? "your upload is done" : held === "typed" ? "you send or clear what you typed" : `you ${held.until}`;
+  return `RaccoonVTT was updated. This page reloads once ${until}.`;
+}
 
 /**
  * The lasting notice of a page that waits to reload for an update, since a
@@ -35,12 +36,12 @@ export function UpdateNotice() {
   const slot = useModalSlot("quiet");
   const compact = useLayoutSize().height < SHORT_LANDSCAPE_MAX;
   useEffect(() => {
-    if (held) announcer.say([{ key: "update-waits", text: UPDATE_WAITS[held], channel: "room", kind: "notice" }]);
+    if (held) announcer.say([{ key: "update-waits", text: updateWaits(held), channel: "room", kind: "notice" }]);
   }, [announcer, held]);
   if (!held) return null;
   return inModal(
     <Notice float compact={compact} wraps style={{ pointerEvents: "auto", width: "100%", maxWidth: theme.layout.notice }} action={<ReloadButton {...room} label="Reload now" size="sm" />}>
-      {UPDATE_WAITS[held]}
+      {updateWaits(held)}
     </Notice>,
     slot,
   );

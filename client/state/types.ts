@@ -537,8 +537,13 @@ export function crossWide(local: LocalUi, wide: boolean): LocalUi {
  * own slice changes. A selector must not build a new object or array on
  * every call. Derive those with useMemo from stable slices instead.
  */
-/** What holds this page's own reload for an update: typed or picked and not sent, or an upload. */
-export type ReloadHeld = "typed" | "upload";
+/**
+ * What holds this page's own reload for an update: something typed or picked
+ * and not sent, or an upload. `until` names one that may be out of sight, as
+ * an encounter whose panel is shut: it ends "This page reloads once you …"
+ * (pages/UpdateNotice.tsx).
+ */
+export type ReloadHeld = "typed" | "upload" | { readonly until: string };
 
 export type RoomView = {
   history?: HistoryView;
