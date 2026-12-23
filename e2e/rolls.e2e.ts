@@ -100,6 +100,9 @@ function actor() {
   };
 }
 
+/** Past the half second in which cards that have moved take no press. */
+const CARDS_MOVED_MS = 600;
+
 /** Asks Thorn for one roll, as the DM's sheet would, and waits until the player holds it. */
 async function ask(kind: "save" | "check", ability: Ability, dc?: number): Promise<string> {
   const id = uuidv7();
@@ -109,8 +112,8 @@ async function ask(kind: "save" | "check", ability: Ability, dc?: number): Promi
   });
   run.open.push(id);
   await waitFor(`request ${id} on the player's phone`, () => playerSocket.state?.rolls[id]);
-  // Requests stack by when the server took them, so two asked in one millisecond would tie.
-  await sleep(20);
+  // Requests stack by when the server took them, so two asked in one millisecond would tie. The newest also moves the cards before it, which then take no press for half a second (client/lib/pressAgain.ts).
+  await sleep(CARDS_MOVED_MS);
   return id;
 }
 
@@ -374,6 +377,7 @@ describe("raccoon-vtt roll requests on phones", { timeout: 300_000 }, () => {
     // The oldest is a chip under the newest two: open it, then put it off. With no answer yet it offers no change (LPD-PLAYER-6).
     await player.getByRole("button", { name: "STR save: waiting for your roll.", exact: true }).tap();
     await card(player).getByText("The DM asks for a Strength saving throw.").waitFor();
+    await sleep(CARDS_MOVED_MS);
     await card(player).getByRole("button", { name: "Fold it into a chip, to answer later" }).tap();
     await card(player).getByText("The DM asks for a Constitution saving throw.").waitFor();
 
@@ -384,8 +388,8 @@ describe("raccoon-vtt roll requests on phones", { timeout: 300_000 }, () => {
 
     // Every one put off: the summary undoes Later for the newest.
     for (let i = 0; i < 2; i++) {
+      await sleep(CARDS_MOVED_MS);
       await card(player).getByRole("button", { name: "Fold it into a chip, to answer later" }).tap();
-      await sleep(100);
     }
     await waitFor("every request put off", async () => (await cardElement(player).count()) === 0 || null);
     await openLog(player);
@@ -459,6 +463,7 @@ describe("raccoon-vtt roll requests on phones", { timeout: 300_000 }, () => {
     assert.equal(await more.getAttribute("aria-expanded"), "true");
     assert.equal(await more.getAttribute("aria-pressed"), null, "a disclosure, never a toggle button");
     await shots.take(dm, "rolls-dm-phone-every-card");
+    await sleep(CARDS_MOVED_MS);
     await more.tap();
     await waitFor("the newest two again", async () => ((await cards.count()) === 2 ? true : null));
 

@@ -1860,7 +1860,11 @@ describe("raccoon-vtt one-roll mode menu", { timeout: 600_000 }, () => {
               for (let i = 0; i < 8 && (await toast.count()) > 0; i++) await toast.first().tap({ timeout: 1_000 }).catch(() => undefined);
               // And the concentration roll's note in the turn cards' column, which stands for six seconds.
               const note = page.locator('[data-alert="notice"]').getByRole("button").filter({ visible: true });
-              for (let i = 0; i < 4 && (await note.count()) > 0; i++) await note.first().tap({ timeout: 1_000 }).catch(() => undefined);
+              for (let i = 0; i < 4 && (await note.count()) > 0; i++) {
+                await note.first().tap({ timeout: 1_000 }).catch(() => undefined);
+                // The cards under a note that went take no press for half a second (client/lib/pressAgain.ts).
+                await page.waitForTimeout(600);
+              }
               await page.keyboard.press("Escape");
               await tapCell(page, BOUNDS, run.thorn);
               const bar = page.getByRole("dialog", { name: "Thorn actions" });

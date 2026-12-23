@@ -238,6 +238,8 @@ async function placeFireball(at: { x: number; y: number }): Promise<AreaTemplate
 async function dmCard(short: string): Promise<Locator> {
   const card = dm.getByRole("group", { name: short });
   await card.waitFor();
+  // Cards that have just come or gone take no press for half a second (client/lib/pressAgain.ts), and this one may have come under a sheet that closes only now.
+  await dm.waitForTimeout(600);
   const toggle = card.locator("button[aria-expanded]").first();
   if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.tap();
   return card;
