@@ -10,6 +10,7 @@ import sharp from "sharp";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { ConsoleWatch, OpSocket, openSceneGroup, openSideTab, pagePoint, pickTool, ROOT, Shots, sideTabName, sleep, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 import { openGroup } from "./helpers/groups.ts";
+import { dismissNextStep } from "./helpers/nextStep.ts";
 
 /**
  * Animated maps (docs/design/design-v1-animated-maps.md): a WebM or MP4 on
@@ -862,6 +863,8 @@ describe("animated maps", { concurrency: false }, () => {
     const started = Date.now();
     await boardSays(pat, "playing");
     assert.ok(Date.now() - started < 8000, "Pat's map moves soon");
+    // Pat has no character, and the ground read below reaches up to the notice that says so.
+    await dismissNextStep(pat);
     await boardSays(dm, "playing");
     for (const page of [pat, dm]) {
       const drawn = await mapLayerDrawsVideo(page);
@@ -926,6 +929,7 @@ describe("animated maps", { concurrency: false }, () => {
   test("amfix-1. on a light page the cover and the ground around the scene stay the board's dark ground, in Top-down and in Isometric", async () => {
     await setScheme(pat, "light");
     await boardSays(pat, "playing");
+    await dismissNextStep(pat);
     const cover = await pat.evaluate(() => {
       const d = (globalThis as unknown as { document: { querySelector(s: string): unknown }; getComputedStyle(e: unknown): { backgroundColor: string } });
       const el = d.document.querySelector("[data-animmap-cover]");

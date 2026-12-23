@@ -9,6 +9,7 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page } 
 import sharp from "sharp";
 import WebSocket from "ws";
 import { ConsoleWatch, OpSocket, openSideTab, pagePoint, pickTool, Shots, sideTabName, sleep, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { dismissNextStep } from "./helpers/nextStep.ts";
 
 /**
  * An area being aimed over a player's fog: the area tool's own
@@ -447,6 +448,8 @@ describe("raccoon-vtt an area aimed over a player's fog", { timeout: 600_000 }, 
     await pat.goto(`${server.origin}/r/${run.roomId}`);
     await waitFor("Pat's snapshot", () => patSocket.state?.scenes[run.sceneId]?.fogEnabled || null);
     await pat.locator(".konvajs-content").first().waitFor();
+    // Pat has no character, and the notice that says so would hide fog the steps read.
+    await dismissNextStep(pat);
     await viewAs(pat, "topDown");
   });
 

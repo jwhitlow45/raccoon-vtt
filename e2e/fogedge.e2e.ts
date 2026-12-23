@@ -7,6 +7,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright-core";
 import sharp from "sharp";
 import { ConsoleWatch, openSideTab, OpSocket, Shots, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { dismissNextStep } from "./helpers/nextStep.ts";
 
 /**
  * The fog's edge: where the scene's edge falls inside a
@@ -116,6 +117,8 @@ async function openViewer(role: Role, ratio: number): Promise<{ context: Browser
   await page.goto(`${server.origin}/r/${run.roomId}`);
   await page.locator(".konvajs-content").first().waitFor();
   await boardReady(page, "topDown");
+  // Pat has no character, and the notice that says so would stand over the scene's top edge.
+  if (role === "player") await dismissNextStep(page);
   return { context, page };
 }
 
