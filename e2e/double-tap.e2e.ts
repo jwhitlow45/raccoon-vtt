@@ -1,0 +1,290 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { after, before, describe, test } from "node:test";
+import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
+import { uuidv7 } from "#shared/ids.ts";
+import type { RoomState } from "#shared/model.ts";
+import { ConsoleWatch, openPage, openSceneGroup, OpSocket, Shots, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+
+/**
+ * A double tap presses one thing (D-261223-137 to D-261223-139). Each step
+ * taps twice in one place with a real finger, a quarter of a second apart, on
+ * the smallest phone at 130%, where a list that moves by a row brings the next
+ * row's button right under the finger. Then it reads the room, not the page:
+ * what the players were shown, who is in, and what was found.
+ *
+ * - DT1: Show in Handouts' Recent shows one handout, its row stays, and two
+ *   taps on its Hide hide it and show nothing.
+ * - DT2: Hide in Showing now hides one.
+ * - DT3: Let in lets one person in, and the row says so.
+ * - DT4: Add to the party adds one character.
+ * - DT5: Mark found on one of two toasts marks one trap, and a tap once the
+ *   other toast has stood still marks that one too.
+ * - DT6: Delete on an area deletes one.
+ *
+ * It runs with `pnpm test:e2e` on E2E_PORT plus 40, as fe-positions does,
+ * since the runs never overlap. The other environment variables are the
+ * smoke run's (smoke.e2e.ts).
+ */
+
+const PORT = Number(process.env.E2E_PORT ?? 3100) + 40;
+const DATABASE_URL = process.env.DATABASE_URL ?? "postgres://raccoon:raccoon@localhost:5434/raccoon";
+const SHOT_DIR = process.env.E2E_SCREENSHOT_DIR ?? "test-results/e2e-screenshots";
+
+const work = mkdtempSync(path.join(tmpdir(), "raccoon-e2e-double-tap-"));
+const assetDir = path.join(work, "assets");
+const shots = new Shots(SHOT_DIR === "0" ? null : SHOT_DIR);
+
+const PHONE = { viewport: { width: 320, height: 568 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
+const SCALE = "1.3";
+/** From one tap to the next, as a finger does a double tap. */
+const TAPS_APART_MS = 250;
+/** Past the 400 ms a list waits after its rows move (client/lib/pressAgain.ts). */
+const SETTLED_MS = 700;
+
+/** Two pictures of one pixel each. */
+const PIXELS = [
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+];
+
+let server: Server;
+let browser: Browser;
+let dmContext: BrowserContext;
+let dm: Page;
+let ops: OpSocket;
+const dmSocket = new SocketWatch("dm");
+const watch = new ConsoleWatch("dm");
+const asking: BrowserContext[] = [];
+
+const run = { roomId: "", roomName: `E2E double tap ${new Date().toISOString().slice(0, 19)}`, password: "", scene: "", ana: "", thornToken: uuidv7() };
+
+function state(): RoomState {
+  return dmSocket.state as RoomState;
+}
+
+const showing = () => Object.values(state().handouts ?? {}).map((h) => h?.title);
+const playersIn = () => Object.values(state().members).flatMap((m) => (m?.kind === "player" ? [m.name] : []));
+const foundTraps = () => Object.values(state().traps ?? {}).flatMap((t) => (t?.found ? [t.name] : []));
+
+/** Taps the middle of a control, and that place on the screen again `apart` later, whatever stands there then. */
+async function tapTwice(control: Locator, apart = TAPS_APART_MS): Promise<void> {
+  await control.scrollIntoViewIfNeeded();
+  await dm.waitForTimeout(300);
+  const box = await control.boundingBox();
+  assert.ok(box, "the control is on screen");
+  const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  const first = Date.now();
+  await dm.touchscreen.tap(at.x, at.y);
+  await dm.waitForTimeout(Math.max(0, apart - (Date.now() - first)));
+  await dm.touchscreen.tap(at.x, at.y);
+  // Long enough for a wrong second press to reach the room and come back.
+  await dm.waitForTimeout(800);
+}
+
+async function reload(): Promise<void> {
+  await openPage(dm, `${server.origin}/r/${run.roomId}`);
+  await dm.getByRole("status", { name: "Connected" }).first().waitFor();
+  await dm.locator(".konvajs-content").first().waitFor();
+}
+
+/** A panel's sheet, opened afresh. */
+async function openSheet(title: string): Promise<Locator> {
+  await reload();
+  await dm.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Panels/ }).tap();
+  await dm.getByRole("region", { name: "Panels" }).getByRole("button", { name: new RegExp(`^${title}`) }).tap();
+  const sheet = dm.locator(`dialog[data-rvtt-sheet][aria-label="${title}"]`);
+  await sheet.waitFor();
+  return sheet;
+}
+
+async function openHandouts(): Promise<Locator> {
+  const sheet = await openSheet("DM");
+  const fold = sheet.getByRole("button", { name: "Handouts", exact: true });
+  if ((await fold.getAttribute("aria-expanded")) === "false") await fold.tap();
+  return sheet;
+}
+
+async function upload(data: string): Promise<string> {
+  const res = await dmContext.request.put(`${server.origin}/api/rooms/${run.roomId}/assets?kind=handout`, { headers: { Origin: server.origin, "content-type": "image/png" }, data: Buffer.from(data, "base64") });
+  assert.ok(res.ok(), `the upload answered ${res.status()}`);
+  return ((await res.json()) as { id: string }).id;
+}
+
+describe("double tap: a second tap in the same place presses nothing else", { timeout: 600_000 }, () => {
+  before(async () => {
+    server = await startServer({ port: PORT, assetDir, databaseUrl: DATABASE_URL });
+    browser = await chromium.launch({ channel: "chrome", headless: process.env.E2E_HEADED !== "1" });
+    dmContext = await browser.newContext(PHONE);
+    dm = await dmContext.newPage();
+    watch.attach(dm);
+    await dmSocket.attach(dmContext, dm);
+  });
+
+  after(async () => {
+    if (process.env.E2E_DEBUG === "1") {
+      console.error("[dm] errors", watch.errors, "warnings", watch.warnings);
+      console.error(server?.output().split("\n").slice(-40).join("\n"));
+    }
+    ops?.close();
+    for (const c of asking) await c.close();
+    if (run.roomId && dmContext) {
+      try {
+        const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
+        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
+      } catch (err) {
+        console.error(`Deleting room ${run.roomId} failed`, err);
+      }
+    }
+    await browser?.close();
+    await server?.stop();
+    rmSync(work, { recursive: true, force: true });
+  });
+
+  test("dt-0. a DM on a 320 x 568 phone at 130%, with a player, Ana, and her Thorn", async () => {
+    await dm.goto(`${server.origin}/`);
+    await dm.getByLabel("Room name").fill(run.roomName);
+    await dm.getByLabel("Your name").fill("Dana the DM");
+    run.password = await dm.getByLabel("Player password").inputValue();
+    await dm.getByRole("button", { name: "Create room" }).tap();
+    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
+    const link = (await dm.locator("code").first().textContent()) ?? "";
+    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
+    assert.ok(match, "the DM link names the room");
+    run.roomId = match[1]!.replace("-", "");
+    await dm.getByLabel("I saved my DM link").check();
+    await dm.getByRole("button", { name: "Continue to the room" }).tap();
+    await waitFor("the DM's snapshot", () => dmSocket.state);
+    run.scene = state().meta.playerSceneId!;
+    await dm.evaluate((s) => localStorage.setItem("rvtt.uiScale", s), SCALE);
+    const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
+
+    const headers = { Origin: server.origin, "content-type": "application/json" };
+    const ana = await browser.newContext();
+    asking.push(ana);
+    const joined = await ana.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password: run.password } });
+    assert.ok(joined.ok(), `joining answered ${joined.status()}`);
+    const { ticket } = (await joined.json()) as { ticket: string };
+    const done = await ana.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name: "Ana", color: "#30a46c" } });
+    assert.ok(done.ok(), `completing the join answered ${done.status()}`);
+    run.ana = ((await done.json()) as { member: { id: string } }).member.id;
+  });
+
+  test("dt-1. Show in Recent shows one handout and its row stays, and two taps on its Hide hide it and show no other", async () => {
+    const [map, letter] = [await upload(PIXELS[0]!), await upload(PIXELS[1]!)];
+    // The list this device keeps, as three shows leave it.
+    const recent = [
+      { kind: "image", assetId: letter, title: "Letter to Ana", to: [run.ana] },
+      { kind: "image", assetId: map, title: "The secret map", to: "all" },
+      { kind: "image", assetId: letter, title: "The villain's face", to: "all" },
+    ].map((r, i) => ({ ...r, at: Date.now() - 1000 * (i + 1) }));
+    await dm.evaluate(([key, value]) => localStorage.setItem(key!, value!), [`rvtt.handoutsRecent.${run.roomId}`, JSON.stringify(recent)]);
+    const sheet = await openHandouts();
+    const list = sheet.getByRole("list", { name: "Recent handouts" });
+    await list.waitFor();
+    const rows = list.getByRole("listitem");
+    const tops = async () => (await rows.evaluateAll((els) => els.map((el) => (el as unknown as { getBoundingClientRect(): { top: number } }).getBoundingClientRect().top))).map(Math.round);
+    const show = list.getByRole("button", { name: "Show Letter to Ana to Ana", exact: true });
+    await show.scrollIntoViewIfNeeded();
+    const before = await tops();
+    await tapTwice(show);
+    assert.deepEqual(showing(), ["Letter to Ana"], "one handout is shown, to the one it was for");
+    assert.deepEqual(await tops(), before, "and no row moved");
+    await rows.first().getByText("Shown to Ana", { exact: true }).waitFor();
+    await shots.take(dm, "double-tap-recent");
+    await tapTwice(rows.first().getByRole("button", { name: /^Hide/ }));
+    assert.deepEqual(showing(), [], "hidden, and nothing shown in its place");
+  });
+
+  test("dt-2. Hide in Showing now hides one of two", async () => {
+    const [map, letter] = [await upload(PIXELS[0]!), await upload(PIXELS[1]!)];
+    await ops.send({ t: "handout.show", handout: { id: uuidv7(), assetId: letter, title: "Letter to Ana", to: [run.ana] } });
+    await ops.send({ t: "handout.show", handout: { id: uuidv7(), assetId: map, title: "The secret map", to: "all" } });
+    const sheet = await openHandouts();
+    const hide = sheet.getByRole("list", { name: "Handouts showing" }).getByRole("button", { name: "Hide" });
+    await hide.nth(1).waitFor();
+    await tapTwice(hide.first());
+    assert.equal(showing().length, 1, `left showing: ${showing().join(", ")}`);
+  });
+
+  test("dt-3. Let in lets one of three in, and the row says so", async () => {
+    const headers = { Origin: server.origin, "content-type": "application/json" };
+    const mode = await dmContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join-mode`, { headers, data: { mode: "ask" } });
+    assert.ok(mode.ok(), `the join mode answered ${mode.status()}`);
+    for (const name of ["Quinn", "Rook", "Sage"]) {
+      const context = await browser.newContext();
+      asking.push(context);
+      const res = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join-requests`, { headers, data: { name, color: "#8e4ec6" } });
+      assert.equal(res.status(), 201, `${name}'s ask answered ${res.status()}`);
+    }
+    const sheet = await openSheet("DM");
+    const rows = sheet.getByRole("group", { name: /^Join request from / });
+    await rows.nth(2).waitFor();
+    const first = (await rows.first().getAttribute("aria-label"))!.replace("Join request from ", "");
+    await tapTwice(rows.first().getByRole("button", { name: `Let ${first} in` }));
+    assert.deepEqual(playersIn().sort(), ["Ana", first].sort(), "one person came in");
+    await rows.first().getByText(`${first} is in.`, { exact: true }).waitFor();
+    assert.equal(await rows.count(), 3, "the other two still wait under it");
+    await shots.take(dm, "double-tap-let-in");
+  });
+
+  test("dt-4. Add to the party adds one of three characters", async () => {
+    const actor = { hp: { cur: 30, max: 30, temp: 0 }, life: "alive", ac: 12, speeds: { walk: 30 }, initBonus: 1, passivePerception: 10, senses: "", effects: [], deathSaves: { ok: 0, fail: 0 }, notes: "", dmNotes: "" } as const;
+    const names = ["Mira", "Odo", "Tam"];
+    for (const [i, name] of names.entries()) {
+      const id = uuidv7();
+      await ops.send({ t: "character.create", character: { id, name, size: "medium", ownerIds: [], actor: { ...actor, effects: [] } } });
+      await ops.send({ t: "token.create", token: { id: uuidv7(), sceneId: run.scene, kind: "pc", name, size: "medium", visibility: "all", disposition: "ally", actor: { ref: id }, x: 3 + 2 * i, y: 7 } });
+    }
+    await ops.send({ t: "scene.update", sceneId: run.scene, patch: { vision: { on: true, light: "bright" } } });
+    const group = await openSceneGroup(await openSheet("Scenes"), "Fog and vision");
+    const add = group.getByRole("button", { name: /^Add to the party/ });
+    await add.nth(2).waitFor();
+    await tapTwice(add.first());
+    const added = Object.values(state().characters).flatMap((c) => (c?.party && names.includes(c.name) ? [c.name] : []));
+    assert.equal(added.length, 1, `added: ${added.join(", ")}`);
+    await group.getByText("In the party now", { exact: true }).waitFor();
+  });
+
+  test("dt-5. Mark found on a toast marks one trap, and a tap once the next toast stands still marks it too", async () => {
+    const id = uuidv7();
+    const actor = { hp: { cur: 30, max: 30, temp: 0 }, life: "alive", ac: 12, speeds: { walk: 30 }, initBonus: 1, passivePerception: 10, senses: "", effects: [], deathSaves: { ok: 0, fail: 0 }, notes: "", dmNotes: "" } as const;
+    await ops.send({ t: "character.create", character: { id, name: "Thorn", size: "medium", ownerIds: [run.ana], actor: { ...actor, effects: [] } } });
+    await ops.send({ t: "token.create", token: { id: run.thornToken, sceneId: run.scene, kind: "pc", name: "Thorn", size: "medium", visibility: "all", disposition: "ally", actor: { ref: id }, x: 3, y: 3 } });
+    const rig = { on: ["enter"], who: "any", floor: true, resets: "never", stops: true, foundOnSpring: true, hits: "trigger", conditions: ["prone"], actions: [], find: [{ ability: "wis", skill: "perception", dc: 5 }], notice: true } as const;
+    for (const [name, x, y] of [["Loose stone", 9, 1], ["Tripwire", 9, 2]] as const) {
+      await ops.send({ t: "trap.create", trap: { id: uuidv7(), sceneId: run.scene, name, found: false, zone: { cells: [{ x, y, w: 1, h: 1 }] }, rig } });
+    }
+    await reload();
+    await ops.send({ t: "token.move", tokenId: run.thornToken, x: 7, y: 2 });
+    const mark = dm.locator("[data-toast]").getByRole("button", { name: "Mark found", exact: true });
+    await mark.nth(1).waitFor();
+    await dm.waitForTimeout(SETTLED_MS);
+    await shots.take(dm, "double-tap-toasts");
+    await tapTwice(mark.first());
+    assert.equal(foundTraps().length, 1, `found: ${foundTraps().join(", ")}`);
+    await mark.first().tap();
+    await waitFor("the other trap found", () => (foundTraps().length === 2 ? true : null));
+  });
+
+  test("dt-6. Delete on an area deletes one of three", async () => {
+    const you = dmSocket.you!.memberId;
+    for (const x of [4, 7, 10]) {
+      await ops.send({ t: "template.create", template: { id: uuidv7(), sceneId: run.scene, shape: "sphere", size: 10, origin: { x, y: 9, z: 0 }, yaw: 0, includeOrigin: false, color: "#e5484d", ownerId: you, visibility: "all" } });
+    }
+    const areas = () => Object.keys(state().templates ?? {}).length;
+    await waitFor("three areas", () => (areas() === 3 ? true : null));
+    const sheet = await openSheet("Areas");
+    const del = sheet.getByRole("button", { name: /^Delete/ });
+    await del.nth(2).waitFor();
+    await tapTwice(del.first());
+    assert.equal(areas(), 2);
+  });
+
+  test("dt-7. nothing was logged to the console", () => {
+    assert.deepEqual([watch.errors, watch.warnings], [[], []]);
+  });
+});

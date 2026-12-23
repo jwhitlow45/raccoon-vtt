@@ -10564,9 +10564,10 @@ export function undoScopeAlignmentTests(names: readonly string[]): void {
 /**
  * Join requests (docs/design/design-v1-join-requests.md 10, Alignment): the
  * DM panel's Join requests section with one row, with three rows and the
- * carry-on note, and with a row still being let in, the Members page's
- * Joining section, and on a newcomer's page the No password? card, the ask
- * card, the waiting card and each outcome card. Every root is a card or a
+ * carry-on note, with a row still being let in, and with that row once its
+ * request is over, the Members page's Joining section, and on a newcomer's
+ * page the No password? card, the ask card, the waiting card and each
+ * outcome card. Every root is a card or a
  * section, never the page's `main`, whose header stands apart from the
  * cards on purpose.
  *
@@ -10576,7 +10577,7 @@ export function undoScopeAlignmentTests(names: readonly string[]): void {
  * Pat's, its cookies set aside, and its ask and waits are answered by the
  * test, so each outcome shows on demand without asking the server again.
  */
-const JOIN_SCREENS = ["jr-section-one", "jr-section-three", "jr-section-pending", "jr-joining", "jr-no-password", "jr-ask-card", "jr-waiting", "jr-other-tab", "jr-turned-away", "jr-expired", "jr-ended", "jr-closed"];
+const JOIN_SCREENS = ["jr-section-one", "jr-section-three", "jr-section-pending", "jr-section-answered", "jr-joining", "jr-no-password", "jr-ask-card", "jr-waiting", "jr-other-tab", "jr-turned-away", "jr-expired", "jr-ended", "jr-closed"];
 /** A request id of the server's shape, for the newcomer's answered ask. */
 const ANSWERED_REQUEST = "jdAlignmentRequestjdAlignmentRequestjdAlign";
 
@@ -10638,7 +10639,10 @@ export function joinRequestAlignmentTests(names: readonly string[]): void {
             await page.unroute(/\/join-requests\/[A-Za-z0-9_-]+\/let-in$/);
           }
           for (const a of asks) await a.context.delete(`${server.origin}/api/rooms/${run.roomId}/join-requests/${a.requestId}`);
-          await sectionOf(panel, "Join requests").waitFor({ state: "detached" });
+          // Quinn's row, answered here, keeps its place with words where its buttons stood until the panel is left, and the others go.
+          await panel.getByRole("group", { name: "Join request from Pat" }).waitFor({ state: "detached" });
+          await panel.getByText("No longer waiting.", { exact: true }).waitFor();
+          await sweep.measure(page, "jr-section-answered", sectionOf(panel, "Join requests"));
 
           const menu = await openMenu(page);
           await menu.getByRole("button", { name: "Members" }).click();
