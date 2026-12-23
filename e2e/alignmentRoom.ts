@@ -460,6 +460,9 @@ const SOME_SIZES: Record<string, Record<SizesFile, number>> = {
   "dpf1-menu-hp-bar-host": { phones: 4, wide: 4, large: 3 },
   "dpf1-menu-tracker": { phones: 4, wide: 4, large: 3 },
   "dpf1-menu-tracker-host": { phones: 4, wide: 4, large: 3 },
+  // A player's next step, its words over its buttons, and its one row under 360 layout px of height: 844 x 390 at 130%.
+  "fe-next-step": { phones: 6, wide: 5, large: 4 },
+  "fe-next-step-row": { phones: 0, wide: 1, large: 0 },
   // The DM's turn card folds under 600 px wide, so on the upright phones and at 480 x 320 at 130%.
   "cu-turn-folded": { phones: 4, wide: 1, large: 1 },
   // With the dragon's bar across the column, the turn card folds to its row, or leaves the column where even its row would meet the bar (4.2).
@@ -3493,6 +3496,31 @@ async function lifeNoticeScreen(sweep: Sweep, page: Page, size: Size): Promise<v
   await ops.send({ t: "actor.hp", target: { characterId: run.ids.thornChar }, change: { kind: "heal", amount: hp } });
   await notice.waitFor({ state: "detached" }).catch(() => {});
   await dismissToasts(page);
+}
+
+/**
+ * A player's next step (fresh-eyes arrival B6): a fight that began without
+ * Thorn asks Pat to bring him in, and the notice is measured in the form
+ * the window gives it, its words over its buttons or its one row. On a
+ * computer another tab than Initiative is open, which holds the join
+ * itself. Then the sweep's own fight again, which takes the notice away.
+ */
+async function nextStepScreen(sweep: Sweep, page: Page): Promise<void> {
+  await escapeAll(page);
+  await closeSheets(page);
+  if (await visible(page.getByRole("tablist", { name: "Panels" }))) await openPanel(page, "Log");
+  await ops.endFight();
+  // The boss on its own turn, so the new fight shows Pat a row that is not the last fight's.
+  await ops.send({ t: "encounter.start", entries: [{ id: uuidv7(), tokenId: run.ids.boss, value: 9 }] });
+  await ops.send({ t: "encounter.next" });
+  const notice = page.locator('[data-rvtt-next-step="join"]');
+  if (await shows(notice)) {
+    // The one row's Dismiss is an X, with no words of its own.
+    const row = (await notice.getByText("Dismiss", { exact: true }).count()) === 0;
+    await sweep.measure(page, row ? "fe-next-step-row" : "fe-next-step", notice);
+  } else await sweep.missing(page, "fe-next-step", "a fight without Thorn asked Pat nothing");
+  await restartFight();
+  await notice.waitFor({ state: "detached" }).catch(() => {});
 }
 
 /**
@@ -6571,6 +6599,7 @@ export function sweepTest(id: string, size: Size, scale: number): void {
       await patScreens(sweep, pat, size);
       if (DICE_AT.has(size.name)) await patDiceScreens(sweep, pat);
       if (SOUND_AT.has(size.name)) await patSoundScreens(sweep, pat);
+      await nextStepScreen(sweep, pat);
       await pat.goto("about:blank");
       const page = await dmPageFor(size);
       page.setDefaultTimeout(10_000);
