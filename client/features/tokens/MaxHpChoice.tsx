@@ -20,6 +20,9 @@ const MAX_HP_FIELD = 'input[aria-label="Max HP"]';
 /** Counts the choices opened on this page, so each is spoken once: a count of the section's own would start again as its panel mounts anew. */
 let opened = 0;
 
+/** The buttons share each line they wrap onto, so Cancel under two long ones fills its own. */
+const SHARES_LINE = { flex: "1 1 auto" } as const;
+
 /** What is asked, and of whom. */
 type Question = RaiseAsked & { target: ActorTarget };
 
@@ -216,15 +219,15 @@ function MaxHpChoice(props: { raise: MaxRaise; focus: boolean; onAnswer(how: "fi
         {raiseWords(raise)}
       </p>
       <div style={{ display: "flex", flexWrap: "wrap", gap: theme.space(2) }}>
-        <Button size="sm" variant={raise.suggests === "keep" ? "secondary" : "primary"} aria-label={`Fill HP: ${raise.to} of ${raise.to}`} onClick={press(() => props.onAnswer("fill"))}>
+        <Button size="sm" variant={raise.suggests === "keep" ? "secondary" : "primary"} aria-label={`Fill HP: ${raise.to} of ${raise.to}`} onClick={press(() => props.onAnswer("fill"))} style={SHARES_LINE}>
           {`Fill: ${raise.to} / ${raise.to}`}
         </Button>
         {raise.suggests === "none" ? null : (
-          <Button size="sm" variant={raise.suggests === "keep" ? "primary" : "secondary"} aria-label={`Keep HP: ${raise.cur} of ${raise.to}`} onClick={press(() => props.onAnswer("keep"))}>
+          <Button size="sm" variant={raise.suggests === "keep" ? "primary" : "secondary"} aria-label={`Keep HP: ${raise.cur} of ${raise.to}`} onClick={press(() => props.onAnswer("keep"))} style={SHARES_LINE}>
             {`Keep: ${raise.cur} / ${raise.to}`}
           </Button>
         )}
-        <Button size="sm" onClick={press(props.onCancel)}>
+        <Button size="sm" onClick={press(props.onCancel)} style={SHARES_LINE}>
           Cancel
         </Button>
       </div>
