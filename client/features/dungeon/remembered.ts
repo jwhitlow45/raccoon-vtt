@@ -132,7 +132,7 @@ export function settingsOf(c: Choices, grid: GridKind = "squares"): DungeonSetti
 
 /**
  * Where the dialog opens: this device's last choices for the room, or the
- * defaults. Custom starts at the New scene form's size, clamped, until the
+ * defaults. Custom starts at the size `form` gives, clamped, until the
  * DM has kept a Custom size of their own. Aimed at a floor
  * (docs/design/design-v1-floors.md phase 3, 3.7), it opens on Custom at the
  * floor beside's size, each side clamped, so a floor 140 squares wide gives

@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { LIMITS } from "#shared/limits.ts";
 import { MAX_SCENE_CELLS } from "#shared/protocol.ts";
 import { gridOfShape } from "#shared/rules/grid.ts";
 import type { FoundWork } from "#shared/starter.ts";
@@ -11,13 +12,14 @@ import { Segmented } from "../../components/Segmented.tsx";
 import { api, type AssetRow } from "../../lib/api.ts";
 import { useUnsavedSince } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
+import { useRoomScope } from "../../state/scope.ts";
 import { useAssets, useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
 import { copyUrls, importFound, importSearch, IMPORT_WAIT_MS, nameGivesSize, searchOnImport, type ImportSearch, type ImportWait } from "../grid/findGrid.ts";
 import { showOutcome } from "../grid/outcome.ts";
 import { endFinding, useGridStore } from "../grid/store.ts";
 import { useLandLater } from "../grid/useFindGrid.ts";
 import { ShapeRow } from "../grid/ShapeRow.tsx";
-import { HEX_LIMITS, shapeChoice, sizeWords, storedShape, type ShapeChoice } from "../grid/words.ts";
+import { cellWord, HEX_LIMITS, SHAPE_CHOICES, shapeChoice, sizeWords, storedShape, type ShapeChoice } from "../grid/words.ts";
 import { isVideoFile } from "../animmap/firstFrame.ts";
 import { ProbeHost, StillPick, useVideoUpload } from "../animmap/MapVideoRow.tsx";
 import { useServerAnimatedMaps } from "../animmap/status.ts";
@@ -30,20 +32,38 @@ import { answeredGrid, retainedGrid, starterMapScene, type StarterGrid } from ".
 import { StarterDialog } from "../starter/StarterDialog.tsx";
 import { GenerateDialog } from "../dungeon/GenerateDialog.tsx";
 import type { GridKind } from "../dungeon/settings.ts";
-import { GENERATE_LEAD } from "../dungeon/words.ts";
 import { thisDevice } from "../uvtt/limits.ts";
 import { partMark } from "../modules/gate.ts";
-import { HiddenHere, Module, useModule } from "../modules/Gate.tsx";
+import { HiddenHere, useModule } from "../modules/Gate.tsx";
 import { NewScenePlayersSee, type PlayersSeeValue } from "../vision/PlayersSee.tsx";
+import { openMadeScene, type NewSceneKind as Kind } from "./arrival.ts";
 import { ColorInput, NumberInput } from "./controls.tsx";
 import { builderScene, MAT_BACKGROUND, mapScene, matScene, nameCellPx, nameFromFile, newSceneIntent, newScenePreset, newSceneShape, pickNow, withPlayersSee, type MapAsset, type NewSceneIntent, type SceneInput } from "./create.ts";
+import { SCENES_FULL } from "./floorSource.ts";
 import { uploadErrorText, uploadMap } from "./upload.ts";
 import type { PanelClose } from "../panels.ts";
 
-type Kind = "mat" | "map" | "builder";
+/** A generated dungeon is a builder scene, so its Players see and grid start as a builder scene's do. */
+const startsAs = (k: Kind) => (k === "dungeon" ? "builder" : k);
 
-/** The room limit on scenes (design 10.5). */
-const MAX_SCENES = 50;
+/** The size a builder scene starts at, and where Generate a dungeon's Custom size starts. */
+const BUILDER_SIZE = { w: 40, h: 30 } as const;
+
+const NAME_HINT: Readonly<Record<Kind, string>> = { mat: "Battle mat", map: "Name from the file", builder: "Dungeon", dungeon: "Dungeon" };
+
+/** What the Grid row says of a kind on every grid, since a line that came with one grid moved the controls under it. */
+const GRID_HELP: Readonly<Record<Kind, string | undefined>> = { mat: undefined, map: HEX_LIMITS.starter, builder: HEX_LIMITS.builder, dungeon: HEX_LIMITS.builder };
+
+const FILE_ON_SQUARES = (
+  <>
+    A name like <code>crypt_30x20.jpg</code> sets the scale for 30 by 20 squares. Otherwise a grid drawn on the map is looked for, and you check it or line up the grid next.
+  </>
+);
+const FILE_ON_HEXES = (
+  <>
+    A name like <code>crypt_30x20.jpg</code> sets the scale for 30 hexes across and 20 down. Otherwise a grid drawn on the map is looked for, and you check it or line up the hexes next.
+  </>
+);
 
 /**
  * Turns the panel scroller's own scroll anchoring off from a create until
@@ -80,10 +100,11 @@ function useAnchoringPause(): (from: Element | null) => void {
 }
 
 /**
- * Creating a scene: a blank battle mat, a scene from a map image, or a
- * scene for the map builder (design section 3 of the feature list). The DM
- * lands on the new scene, with the next tool ready: grid alignment for a map
- * whose scale is only a guess, the builder for a builder scene.
+ * Creating a scene: a blank battle mat, a scene from a map image, a scene
+ * for the map builder (design section 3 of the feature list), or a
+ * generated dungeon. The DM lands on the new scene, with the next tool
+ * ready: grid alignment for a map whose scale is only a guess, the builder
+ * for a builder scene or a dungeon.
  *
  * A map whose name gives no size is searched for a drawn grid while it
  * uploads (docs/design/design-v1-grid-detect.md section 6), in a Worker started
@@ -111,7 +132,7 @@ function useAnchoringPause(): (from: Element | null) => void {
  *
  * The Grid row (docs/design/design-v1-hex-grids.md HX-D19) starts on the room's
  * New scenes shape for a Battle mat or a Map image and on Squares for a
- * Builder scene, and changes the shape for this one scene. A starter map
+ * Builder scene or a Dungeon, and changes the shape for this one scene. A starter map
  * starts on squares, its art's own grid, unless the DM picks a hex shape
  * here, and then opens Line up grid. A map image is searched for squares
  * and hexes whatever the Grid row says, and a sure find of one shape alone
@@ -120,16 +141,23 @@ function useAnchoringPause(): (from: Element | null) => void {
  * The kind is a choice of native radios, and a tap on the chosen radio does
  * nothing, so the form folds with its own Cancel. During an upload that
  * Cancel stops the upload and keeps the form, so the DM can try again.
+ *
+ * A choice inside the form moves nothing under it: a note that depends on
+ * the kind, the room or the file stands in its card or row whatever is
+ * chosen, and words that differ by grid keep the tallest one's room
+ * (`ByGrid`). `sceneCount` counts floors too, as the server's limit does.
  */
 export function NewScene(props: { sceneCount: number; close: PanelClose }) {
+  const scope = useRoomScope();
   const actions = useRoomActions();
   const ui = useRoomUi();
   const roomId = useRoomView((s) => s.roomId);
   const store = useRoomStore();
   const [picked, setKind] = useState<Kind | null>(null);
-  // Map builder hidden on this device takes the Builder kind, from another window too, so a form left on it starts over (docs/design/design-v1-features.md 3).
+  // Map builder hidden on this device takes the Builder kind, and the Dungeon generator the Dungeon kind, from another window too, so a form left on one starts over (docs/design/design-v1-features.md 3).
   const builderShown = useModule("builder");
-  const kind = picked === "builder" && !builderShown ? null : picked;
+  const dungeonShown = useModule("dungeon");
+  const kind = (picked === "builder" && !builderShown) || (picked === "dungeon" && !dungeonShown) ? null : picked;
   const [name, setName] = useState("");
   const [w, setW] = useState(30);
   const [h, setH] = useState(20);
@@ -143,8 +171,8 @@ export function NewScene(props: { sceneCount: number; close: PanelClose }) {
   const starterIntent = useRef<NewSceneIntent>({ value: "reveal" });
   /** The grid the starter dialog was opened with, as its intent is held. */
   const starterShapeRef = useRef<ShapeChoice | undefined>(undefined);
-  /** The form's name, size and Players see as Generate a dungeon opened, held while its dialog is open as the starter dialog's are. */
-  const [generate, setGenerate] = useState<{ name: string; w: number; h: number; intent: NewSceneIntent; grid: GridKind } | null>(null);
+  /** The form's name, Players see and grid as Generate a dungeon opened, held while its dialog is open as the starter dialog's are. */
+  const [generate, setGenerate] = useState<{ name: string; intent: NewSceneIntent; grid: GridKind } | null>(null);
   const generateButton = useRef<HTMLButtonElement>(null);
   const feetPerCell = useRoomView((s) => s.view?.meta.settings.feetPerCell ?? 5);
   const setting = useRoomView((s) => s.view?.meta.settings.newScenePlayers);
@@ -180,7 +208,7 @@ export function NewScene(props: { sceneCount: number; close: PanelClose }) {
   // Only Create sends it, so a sheet's swipe springs back once a name or a size is typed or a map picked (docs/design/design-v1-sheet-swipe.md 4.5).
   useUnsavedSince({ name, w, h, background, file: file?.name ?? null, seen, shapePick });
 
-  const full = props.sceneCount >= MAX_SCENES;
+  const full = props.sceneCount >= LIMITS.scenesPerRoom;
   // A paste lands here while the Map image form is open, as a chosen file does: picked, and searched for its grid (docs/design/design-v1-paste.md 1.2).
   const formRef = useRef<HTMLDivElement>(null);
   const pauseAnchoring = useAnchoringPause();
@@ -197,8 +225,8 @@ export function NewScene(props: { sceneCount: number; close: PanelClose }) {
     setShapePick(null);
     setStatus({ busy: false, waiting: false, error: null });
     if (k === "builder") {
-      setW(40);
-      setH(30);
+      setW(BUILDER_SIZE.w);
+      setH(BUILDER_SIZE.h);
     } else if (k === "mat") {
       setW(30);
       setH(20);
@@ -217,15 +245,14 @@ export function NewScene(props: { sceneCount: number; close: PanelClose }) {
   };
 
   /** The grid the form shows for a kind: the DM's pick, or the kind's start. */
-  const shapeFor = (k: Kind): ShapeChoice => shapePick ?? shapeChoice(newSceneShape(shapeSetting, k));
+  const shapeFor = (k: Kind): ShapeChoice => shapePick ?? shapeChoice(newSceneShape(shapeSetting, startsAs(k)));
   /** A starter map keeps its art's squares unless the DM picked a hex shape here. */
   const starterShape = () => (shapePick === null ? undefined : storedShape(shapePick));
-  const hexFor = (k: Kind) => shapeFor(k) !== "squares";
 
   /** The choice the form shows now: the DM's pick, or the room's default for the kind. */
-  const intentNow = (k: Kind): NewSceneIntent => newSceneIntent(seen ?? newScenePreset(setting, k), current);
+  const intentNow = (k: Kind): NewSceneIntent => newSceneIntent(seen ?? newScenePreset(setting, startsAs(k)), current);
   /** Players see over what the kind starts with, from the room as it is now. */
-  const seeing = (scene: SceneInput, k: Kind, intent: NewSceneIntent): SceneInput => {
+  const seeing = (scene: SceneInput, k: Exclude<Kind, "dungeon">, intent: NewSceneIntent): SceneInput => {
     const { pick, gone } = pickNow(intent, store.getState().view, k);
     if (gone) ui.notify(gone);
     return withPlayersSee(scene, pick);
@@ -240,7 +267,7 @@ export function NewScene(props: { sceneCount: number; close: PanelClose }) {
 
   const open = (id: string, tool: string | null) => {
     pauseAnchoring(formRef.current);
-    actions.switchScene(id);
+    openMadeScene(scope, actions, id);
     startOver();
     if (tool) {
       ui.setTool(tool);
@@ -379,8 +406,10 @@ export function NewScene(props: { sceneCount: number; close: PanelClose }) {
     }
   };
 
-  if (full) return <Help>A room holds at most {MAX_SCENES} scenes. Delete one to add another.</Help>;
-  const size = sizeWords(gridOfShape(kind ? storedShape(shapeFor(kind)) : undefined), { w, h }, feetPerCell);
+  const shape = kind ? shapeFor(kind) : "squares";
+  const sizeOn = (on: ShapeChoice) => sizeWords(gridOfShape(storedShape(on)), { w, h }, feetPerCell);
+  const holdsOn = (on: ShapeChoice) => sizeOn(on).holds ?? `Holds ${w} ${cellWord(gridOfShape(undefined), w !== 1)} across and ${h} down.`;
+  const size = sizeOn(shape);
 
   const actionsRow = (main: ReactNode) => (
     <div style={{ display: "flex", gap: theme.space(2), alignItems: "center", flexWrap: "wrap" }}>
@@ -391,8 +420,8 @@ export function NewScene(props: { sceneCount: number; close: PanelClose }) {
     </div>
   );
 
-  return (
-    <div style={{ display: "grid", gap: theme.space(2) }}>
+  const form = (
+    <>
       <Segmented<Kind>
         label="Kind of scene"
         value={kind}
@@ -400,16 +429,17 @@ export function NewScene(props: { sceneCount: number; close: PanelClose }) {
         wrap
         onChange={pick}
         options={[
-          { value: "mat", label: "Battle mat" },
-          { value: "map", label: "Map image" },
-          ...(builderShown ? [{ value: "builder" as const, label: "Builder" }] : []),
+          { value: "mat", label: "Battle mat", search: "scenes.new.mat" },
+          { value: "map", label: "Map image", search: "scenes.new.map" },
+          ...(builderShown ? [{ value: "builder" as const, label: "Builder", search: "scenes.new.builder" }] : []),
+          ...(dungeonShown ? [{ value: "dungeon" as const, label: "Dungeon", search: "scenes.new.dungeon" }] : []),
         ]}
       />
       {kind ? (
-        // A builder scene's form is Map builder's, gone with it (docs/design/design-v1-features.md 3).
+        // A builder scene's form is Map builder's and a dungeon's the generator's, gone with them (docs/design/design-v1-features.md 3).
         <div
           ref={formRef}
-          {...(kind === "builder" ? partMark("builder") : null)}
+          {...(kind === "builder" || kind === "dungeon" ? partMark(kind) : null)}
           style={{
             position: "relative",
             display: "grid",
@@ -420,14 +450,14 @@ export function NewScene(props: { sceneCount: number; close: PanelClose }) {
             background: theme.color.surfaceRaised,
           }}
         >
-          <Input aria-label="Scene name" placeholder={kind === "mat" ? "Battle mat" : kind === "builder" ? "Dungeon" : "Name from the file"} maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />
+          <Input aria-label="Scene name" placeholder={NAME_HINT[kind]} maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />
           {/* A new map image has no walls yet, so Explore there is warned. */}
-          <NewScenePlayersSee kind={kind} setting={setting} value={seen ?? newScenePreset(setting, kind)} like={current} wallless={kind === "map"} disabled={status.busy} onChange={setSeen} />
+          <NewScenePlayersSee kind={startsAs(kind)} setting={setting} value={seen ?? newScenePreset(setting, startsAs(kind))} like={current} wallless={kind === "map"} disabled={status.busy} onChange={setSeen} />
           <ShapeRow
             name="Grid"
-            value={shapeFor(kind)}
+            help={GRID_HELP[kind]}
+            value={shape}
             disabled={status.busy}
-            note={kind === "builder" && hexFor(kind) ? HEX_LIMITS.builder : kind === "map" && shapePick === null && hexFor(kind) ? HEX_LIMITS.starter : undefined}
             onChange={(next) => {
               setShapePick(next);
               // A search started at the pick looks for squares, which a map for hexes never takes.
@@ -468,15 +498,7 @@ export function NewScene(props: { sceneCount: number; close: PanelClose }) {
                 <PasteButton paste={paste} />
               </div>
               <PasteStatus paste={paste} />
-              {hexFor("map") ? (
-                <Help>
-                  A name like <code>crypt_30x20.jpg</code> sets the scale for 30 hexes across and 20 down. Otherwise a grid drawn on the map is looked for, and you check it or line up the hexes next.
-                </Help>
-              ) : (
-                <Help>
-                  A name like <code>crypt_30x20.jpg</code> sets the scale for 30 by 20 squares. Otherwise a grid drawn on the map is looked for, and you check it or line up the grid next.
-                </Help>
-              )}
+              <ByGrid shape={shape} words={(on) => (on === "squares" ? FILE_ON_SQUARES : FILE_ON_HEXES)} />
               {videos ? <Help>{VIDEO_PICK_HELP}</Help> : null}
               {actionsRow(
                 <Button size="sm" variant="primary" busy={status.busy} disabled={!file || video.pending !== null} onClick={() => void upload()}>
@@ -516,59 +538,89 @@ export function NewScene(props: { sceneCount: number; close: PanelClose }) {
               ) : null}
               <UploadedMaps roomId={roomId} disabled={status.busy} onPick={reuseMap} />
             </>
+          ) : kind === "dungeon" ? (
+            actionsRow(
+              <Button ref={generateButton} size="sm" variant="primary" onClick={() => setGenerate({ name, intent: intentNow("dungeon"), grid: storedShape(shapeFor("dungeon")) ?? "squares" })}>
+                Generate a dungeon
+              </Button>,
+            )
           ) : (
             <>
-              <div style={{ display: "flex", alignItems: "center", gap: theme.space(2), flexWrap: "wrap" }}>
-                <span style={{ fontSize: theme.font.body14 }}>{size.holds === null ? "Squares" : size.name}</span>
-                {/* The two sizes keep their line together, so a longer name above them on hexes never leaves Down alone. */}
-                <div style={{ display: "flex", alignItems: "center", gap: theme.space(2) }}>
-                  <NumberInput label={size.across} value={w} min={1} max={MAX_SCENE_CELLS} onChange={setW} />
-                  <span aria-hidden>×</span>
-                  <NumberInput label={size.down} value={h} min={1} max={MAX_SCENE_CELLS} onChange={setH} />
+              <div style={{ display: "grid", gap: theme.space(1) }}>
+                <span style={{ fontSize: theme.font.body14 }}>{shape === "squares" ? "Squares" : size.name}</span>
+                <div style={{ display: "flex", alignItems: "center", gap: theme.space(2), flexWrap: "wrap" }}>
+                  {/* The two sizes keep their line together, so a narrow form puts the color under them and never leaves Down alone. */}
+                  <div style={{ display: "flex", alignItems: "center", gap: theme.space(2) }}>
+                    <NumberInput label={size.across} value={w} min={1} max={MAX_SCENE_CELLS} onChange={setW} />
+                    <span aria-hidden>×</span>
+                    <NumberInput label={size.down} value={h} min={1} max={MAX_SCENE_CELLS} onChange={setH} />
+                  </div>
+                  {kind === "mat" ? <ColorInput label="Background color" value={background} onChange={setBackground} /> : null}
                 </div>
-                {kind === "mat" ? <ColorInput label="Background color" value={background} onChange={setBackground} /> : null}
               </div>
-              {size.holds !== null ? <Help>{size.holds}</Help> : null}
+              <ByGrid shape={shape} words={holdsOn} />
               {actionsRow(
                 <Button size="sm" variant="primary" onClick={kind === "mat" ? createMat : createBuilder}>
                   Create
                 </Button>,
               )}
-              {kind === "builder" ? (
-                <Module id="dungeon">
-                  <div style={{ display: "grid", gap: theme.space(1), justifyItems: "start" }}>
-                    <Help>{GENERATE_LEAD}</Help>
-                    <Button ref={generateButton} size="sm" onClick={() => setGenerate({ name, w, h, intent: intentNow("builder"), grid: storedShape(shapeFor("builder")) ?? "squares" })}>
-                      Generate a dungeon
-                    </Button>
-                  </div>
-                </Module>
-              ) : null}
-              {generate ? (
-                <GenerateDialog
-                  roomId={roomId}
-                  name={generate.name}
-                  form={generate}
-                  intent={generate.intent}
-                  grid={generate.grid}
-                  opener={generateButton}
-                  onClose={(made) => {
-                    setGenerate(null);
-                    // A dungeon is on its way, so the form starts over as a Create does, and a second Create makes no second scene.
-                    if (made) startOver();
-                  }}
-                  onMade={(id) => {
-                    setGenerate(null);
-                    open(id, "build");
-                  }}
-                />
-              ) : null}
             </>
           )}
         </div>
       ) : null}
       {/* The foot of the form, where a hidden Map builder or Dungeon generator comes back (docs/design/design-v1-features.md 6, the newScene home). */}
       <HiddenHere home="newScene" />
+    </>
+  );
+
+  return (
+    <div style={{ display: "grid", gap: theme.space(2) }}>
+      {full ? <Help>{SCENES_FULL}</Help> : form}
+      {/* Outside the form, which goes as its own Make takes the room's last scene, while the dialog still waits for the answers and opens the scene. */}
+      {generate ? (
+        <GenerateDialog
+          roomId={roomId}
+          name={generate.name}
+          form={BUILDER_SIZE}
+          intent={generate.intent}
+          grid={generate.grid}
+          opener={generateButton}
+          onClose={(made) => {
+            setGenerate(null);
+            // A dungeon is on its way, so the form starts over as a Create does, and a second Make makes no second scene.
+            if (made) startOver();
+          }}
+          onMade={(id) => {
+            setGenerate(null);
+            open(id, "build");
+          }}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+const STACKED: CSSProperties = { gridArea: "1 / 1", minWidth: 0 };
+
+/**
+ * A line whose words follow the grid picked, in a place as tall as its
+ * tallest wording at this width: the others lie unseen in the same cell. A
+ * hex wording is up to 45 px longer than the squares one, so at some widths
+ * it takes one more line, which would move Create under the finger. Two
+ * grids with the same words lay them once.
+ */
+function ByGrid(props: { shape: ShapeChoice; words(shape: ShapeChoice): ReactNode }) {
+  const shown = props.words(props.shape);
+  const others = new Set(SHAPE_CHOICES.map((c) => props.words(c.value)));
+  others.delete(shown);
+  return (
+    <div style={{ display: "grid" }}>
+      <Help style={STACKED}>{shown}</Help>
+      {[...others].map((words, i) => (
+        <div key={i} aria-hidden="true" style={{ ...STACKED, visibility: "hidden" }}>
+          <Help>{words}</Help>
+        </div>
+      ))}
     </div>
   );
 }

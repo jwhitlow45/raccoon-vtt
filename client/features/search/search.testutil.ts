@@ -7,10 +7,12 @@ import { RoomScope } from "../../state/scope.ts";
 import { DEFAULT_KEYS, keyText, type ShortcutEnv } from "../../state/shortcuts.ts";
 import type { RoomUi } from "../../state/store.ts";
 import type { RoomActions, RoomView } from "../../state/types.ts";
+import { openNewScene } from "../scenes/arrival.ts";
 import { DM_CATALOG } from "./catalog/dm.ts";
 import { EVERYONE } from "./catalog/everyone.ts";
 import type { Catalog, CatalogEntry } from "./catalog/types.ts";
 import { buildIndex, searchResults, searchRole, SUGGEST, type KeySource, type SearchIndex } from "./index.ts";
+import { routeSlot } from "./route.ts";
 
 /**
  * Test fixtures for the room search: the seeded room the design's flows
@@ -22,6 +24,15 @@ import { buildIndex, searchResults, searchRole, SUGGEST, type KeySource, type Se
 export const SRD: readonly SrdMonster[] = JSON.parse(readFileSync(new URL("../../../shared/srd/monsters.json", import.meta.url), "utf8")) as SrdMonster[];
 
 const OPEN = { t: "open" as const };
+
+/** The anchors New scene's own route goes to (scenes/arrival.ts openNewScene), one for each kind of scene, which only New map image has an entry for. */
+export function newSceneAnchors(): string[] {
+  const scope = new RoomScope();
+  const asked: string[] = [];
+  scope.get(routeSlot).room = { offers: () => true, ask: (request) => void asked.push(request.anchor!) };
+  for (const kind of ["mat", "map", "builder", "dungeon"] as const) openNewScene(scope, { openPanel() {} }, kind);
+  return asked;
+}
 
 /** Everyone's stand-in: This device's sound rows, the fields, Initiative's words and a player's You menu. */
 export const EVERYONE_FIXTURE: Catalog = {

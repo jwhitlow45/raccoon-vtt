@@ -133,9 +133,10 @@
     "button \"Remove floor\"": "floors"
   },
   "New scene / Builder picked / dm": {
-    "input[radio] \"Battle mat\"": "core",
-    "input[radio] \"Map image\"": "core",
-    "input[radio] \"Builder\"": "builder",
+    "input[radio] \"Battle mat\" @scenes.new.mat": "core",
+    "input[radio] \"Map image\" @scenes.new.map": "core",
+    "input[radio] \"Builder\" @scenes.new.builder": "builder",
+    "input[radio] \"Dungeon\" @scenes.new.dungeon": "dungeon",
     "input[text] \"Scene name\"": "builder",
     "input[radio] \"Explore\"": "builder",
     "input[radio] \"Reveal by hand\"": "builder",
@@ -147,7 +148,22 @@
     "input[text] \"Squares across\"": "builder",
     "input[text] \"Squares down\"": "builder",
     "button \"Cancel\"": "builder",
-    "button \"Create\"": "builder",
+    "button \"Create\"": "builder"
+  },
+  "New scene / Dungeon picked / dm": {
+    "input[radio] \"Battle mat\" @scenes.new.mat": "core",
+    "input[radio] \"Map image\" @scenes.new.map": "core",
+    "input[radio] \"Builder\" @scenes.new.builder": "builder",
+    "input[radio] \"Dungeon\" @scenes.new.dungeon": "dungeon",
+    "input[text] \"Scene name\"": "dungeon",
+    "input[radio] \"Explore\"": "dungeon",
+    "input[radio] \"Reveal by hand\"": "dungeon",
+    "input[radio] \"Everything\"": "dungeon",
+    "input[radio] \"Like Battle mat\"": "dungeon",
+    "input[radio] \"Squares\"": "dungeon",
+    "input[radio] \"Hex rows\"": "dungeon",
+    "input[radio] \"Hex columns\"": "dungeon",
+    "button \"Cancel\"": "dungeon",
     "button \"Generate a dungeon\"": "dungeon"
   },
   "Builder options / mode paint / dm": {

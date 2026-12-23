@@ -13,7 +13,7 @@ import { EVERYONE } from "./catalog/everyone.ts";
 import type { Catalog, SearchContext } from "./catalog/types.ts";
 import type { SearchRoute } from "./entry.ts";
 import { searchRole } from "./index.ts";
-import { indexOf, seededRoom, viewOf } from "./search.testutil.ts";
+import { indexOf, newSceneAnchors, seededRoom, viewOf } from "./search.testutil.ts";
 
 /*
  * Each control the catalogs route to draws its anchor
@@ -178,9 +178,9 @@ function routes(catalogs: readonly Catalog[], ctx: SearchContext): SearchRoute[]
   return out;
 }
 
-/** Every anchor any catalog routes to, whatever holds now, for the reverse check. */
+/** Every anchor any catalog or New scene's own route goes to, whatever holds now, for the reverse check. */
 function known(): Set<string> {
-  const all = new Set<string>();
+  const all = new Set<string>(newSceneAnchors());
   for (const view of [viewOf(fullRoom(), DM), viewOf(fullRoom(), P1), viewOf(phasesRoom(), DM)]) {
     const ctx = contextOf(view, true);
     for (const c of [EVERYONE, DM_CATALOG]) {
@@ -251,6 +251,13 @@ function expected(surface: Surface, catalogs: readonly Catalog[], ctx: SearchCon
 
 describe("each entry's control draws its anchor (design-v1-qol.md 5, What keeps it current)", () => {
   const all = known();
+
+  test("Kind of scene draws the anchor of each kind New scene's route picks, on the kind's own radio", () => {
+    const markup = draw(viewOf(fullRoom(), DM), ScenesPanel as never, PANEL);
+    const kinds = ["Battle mat", "Map image", "Builder", "Dungeon"];
+    newSceneAnchors().forEach((anchor, i) => assert.match(markup, new RegExp(`<input type="radio"[^>]*data-search="${anchor}"[^>]*/>${kinds[i]}</label>`)));
+  });
+
   for (const role of ["dm", "player"] as const) {
     const catalogs = role === "dm" ? [EVERYONE, DM_CATALOG] : [EVERYONE];
     for (const surface of SURFACES) {

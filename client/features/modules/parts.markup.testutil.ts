@@ -202,17 +202,22 @@ export function readDrawing(html: string, surface: string, inner: readonly Inner
     const menuShow = node.attrs["data-chip-item"]?.startsWith("show:") === true;
     if (menuShow) lines.set("menu", [...(lines.get("menu") ?? []), textOf(node)]);
     const wayBack = inside(node, "data-hidden-here") || menuShow;
-    if (node.attrs["data-search"] !== undefined) anchors.push({ id: node.attrs["data-search"], owner: ownerAt(node), within: partsAround(node), wayBack });
-    if (controlKind(node) === null) continue;
+    const anchor = node.attrs["data-search"];
+    if (controlKind(node) === null) {
+      if (anchor !== undefined) anchors.push({ id: anchor, owner: ownerAt(node), within: partsAround(node), wayBack });
+      continue;
+    }
     const role = node.attrs.role;
     const type = node.tag === "input" ? `[${node.attrs.type ?? "text"}]` : "";
-    const search = node.attrs["data-search"];
-    const base = `${node.tag}${role ? `[role=${role}]` : ""}${type} "${nameOf(node, byId, labelFor).slice(0, 90)}"${search ? ` @${search}` : ""}`;
+    const base = `${node.tag}${role ? `[role=${role}]` : ""}${type} "${nameOf(node, byId, labelFor).slice(0, 90)}"${anchor ? ` @${anchor}` : ""}`;
     const n = (seen.get(base) ?? 0) + 1;
     seen.set(base, n);
     const taken = inner.find((o) => o.surface === surface && o.key === base)?.owner;
     const owner = taken ?? ownerAt(node);
-    controls.push({ key: n === 1 ? base : `${base} #${n}`, owner, within: taken ? [taken, ...partsAround(node)] : partsAround(node), taken: taken !== undefined, wayBack });
+    const within = taken ? [taken, ...partsAround(node)] : partsAround(node);
+    // An option a part takes from inside a shared control takes its anchor too, as Kind of scene's Builder and Dungeon do.
+    if (anchor !== undefined) anchors.push({ id: anchor, owner, within, wayBack });
+    controls.push({ key: n === 1 ? base : `${base} #${n}`, owner, within, taken: taken !== undefined, wayBack });
   }
   return { controls, anchors, parts, lines };
 }
@@ -578,6 +583,16 @@ export const FIXTURES: readonly Fixture[] = [
     draw: pressed(NewScene, { sceneCount: 2, close: noop }, (tree) => {
       const kinds = findIn(tree, (p) => p.label === "Kind of scene");
       (kinds?.onChange as ((k: string) => void) | undefined)?.("builder");
+    }),
+  },
+  {
+    surface: "New scene",
+    name: "Dungeon picked",
+    roles: ["dm"],
+    homes: [{ home: "newScene" }],
+    draw: pressed(NewScene, { sceneCount: 2, close: noop }, (tree) => {
+      const kinds = findIn(tree, (p) => p.label === "Kind of scene");
+      (kinds?.onChange as ((k: string) => void) | undefined)?.("dungeon");
     }),
   },
 

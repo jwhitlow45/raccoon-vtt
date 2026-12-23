@@ -102,7 +102,7 @@ type Sending = { answered: number; total: number };
 
 /**
  * Generate a dungeon (docs/design/design-v1-dungeon-generator.md 4.2 to 4.5),
- * opened from New scene's Builder form with the form's name, size and
+ * opened from New scene's Dungeon form with the form's name, grid and
  * Players see. The worker plans the dungeon and runs its ops through a
  * scratch room (client.ts `preview`), and the picture is that room, so
  * what shows is what Make sends. Nothing is sent before Make.
@@ -126,7 +126,7 @@ type Sending = { answered: number; total: number };
 export function GenerateDialog(props: {
   roomId: string;
   name: string;
-  /** The form's size, where Custom starts. */
+  /** Where Custom starts: a builder scene's own start, which the Dungeon form has no field for. */
   form: { w: number; h: number };
   intent: NewSceneIntent;
   opener: RefObject<HTMLButtonElement | null>;

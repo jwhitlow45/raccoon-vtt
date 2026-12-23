@@ -45,6 +45,8 @@ export default function ScenesPanel(props: PanelProps) {
         .sort((a, b) => a.order - b.order || (a.id < b.id ? -1 : 1)),
     [scenes],
   );
+  /** The server's limit counts every floor, not every row (shared/limits.ts scenesPerRoom). */
+  const sceneCount = Object.keys(scenes ?? {}).length;
   const viewingId = useMemo(() => (shownId && scenes ? mainFloorId({ scenes }, shownId) : null), [scenes, shownId]);
   const playerSceneId = useMemo(() => (startId && scenes ? mainFloorId({ scenes }, startId) : null), [scenes, startId]);
   /** Move players here starts them on the floor the DM shows, or on the main floor of a scene the DM is not on. */
@@ -74,8 +76,8 @@ export default function ScenesPanel(props: PanelProps) {
     <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)" }}>
       <SceneList scenes={list} viewingId={viewingId} playerSceneId={playerSceneId} moveTarget={moveTarget} shownFolder={shownFolder} onShownFolderTap={() => setShownFolder(null)} />
       <Group label="New scene" reserve="icon" search="scenes.new" {...fold("new")} keep>
-        <NewScene sceneCount={list.length} close={props.close} />
-        <UvttNewScene sceneCount={list.length} />
+        <NewScene sceneCount={sceneCount} close={props.close} />
+        <UvttNewScene sceneCount={sceneCount} />
       </Group>
       {current ? <SceneSettings key={viewingId ?? current.id} scene={current} others={list.filter((s) => s.id !== viewingId)} close={props.close} floorsAsk={floorsAsk} /> : null}
     </div>

@@ -18,8 +18,6 @@ import { DIFFICULTY_LABEL, partySize, xpText } from "../encounters/budget.ts";
  * the tests read them as the DM does.
  */
 
-export const GENERATE_LEAD = "Or start from a generated dungeon";
-
 export const THEME_HELP = {
   dungeon: "Stone and wood rooms, closed and locked doors, rubble and pits.",
   crypt: "Stone halls with pillars, more locked doors.",

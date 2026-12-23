@@ -21,7 +21,7 @@ import { modulesFor } from "../modules/registry.ts";
 import { showEntries } from "../modules/search.ts";
 import type { FeatureChoices } from "../modules/store.ts";
 import { MENU_PAGES, recordId, routeFolds } from "./route.ts";
-import { DM_VIEW, keysOf, PAT_VIEW, seededRoom, towerRoom, towerView, viewOf } from "./search.testutil.ts";
+import { DM_VIEW, keysOf, newSceneAnchors, PAT_VIEW, seededRoom, towerRoom, towerView, viewOf } from "./search.testutil.ts";
 
 /*
  * The search catalogs write (docs/design/design-v1-qol.md 5, What
@@ -352,9 +352,9 @@ describe("every anchor is drawn by exactly one search= in client/**/*.tsx, and t
     return out;
   }
 
-  /** Every anchor the catalogs route to, the DM menu's twins and the fields' places included. */
+  /** Every anchor the catalogs route to, the DM menu's twins and the fields' places included, and New scene's own route. */
   function routed(): Set<string> {
-    const out = new Set<string>(VIEW_ANCHORS);
+    const out = new Set<string>([...VIEW_ANCHORS, ...newSceneAnchors()]);
     for (const { entry } of ALL) for (const r of routesOf(entry)) if (r.anchor) out.add(r.anchor);
     for (const c of [EVERYONE, DM_CATALOG]) for (const f of c.fields) for (const p of [f.token, f.page]) if (p) out.add(p.anchor);
     return out;

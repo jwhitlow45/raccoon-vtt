@@ -2,9 +2,11 @@ import "../components/testing/register.ts";
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { createStore } from "zustand/vanilla";
+import { LIMITS } from "#shared/limits.ts";
 import type { RoomState } from "#shared/model.ts";
 import { member, room, scene } from "#shared/testutil.ts";
 import { RoomScope } from "../state/scope.ts";
+import { SCENES_FULL } from "../features/scenes/floorSource.ts";
 
 /*
  * The Scenes panel on a scene with floors (docs/design/design-v1-floors.md
@@ -105,5 +107,27 @@ describe("a scene with floors in the Scenes panel", () => {
     assert.match(html, /Add a floor below/);
     assert.match(html, /Cave has one floor\./);
     assert.doesNotMatch(html, /Open its page/);
+  });
+});
+
+describe("a room at its limit of scenes", () => {
+  /** 20 rows holding `records` scenes, the ones past a row's first as its scene's floors. */
+  function rows(records: number): RoomState {
+    const scenes: RoomState["scenes"] = {};
+    for (let i = 0; i < records; i++) {
+      const row = i % 20;
+      scenes[`s${i}`] = scene(`s${i}`, { name: `Scene ${row}`, order: row, ...(records > 20 ? { floor: { of: `s${row}`, level: Math.floor(i / 20), name: `Floor ${i}`, height: 10 } } : {}) });
+    }
+    const state = room({ members: { dm1: member("dm1", "dm") }, scenes });
+    state.meta = { ...state.meta, playerSceneId: "s0" };
+    return state;
+  }
+  const offers = (html: string) => ({ kinds: html.includes('aria-label="Kind of scene"'), vtt: html.includes("From a Universal VTT file"), full: html.includes(SCENES_FULL) });
+
+  test("20 scenes whose floors fill the room take no new one, by New scene or a Universal VTT file, and say why", () => {
+    const full = draw(rows(LIMITS.scenesPerRoom), "s0");
+    assert.equal((full.match(/data-search-page="scene:/g) ?? []).length, 20);
+    assert.deepEqual(offers(full), { kinds: false, vtt: false, full: true });
+    assert.deepEqual(offers(draw(rows(LIMITS.scenesPerRoom - 1), "s0")), { kinds: true, vtt: true, full: false });
   });
 });

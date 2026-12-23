@@ -81,8 +81,9 @@ const REGENERATE = "UPDATE_GOLDEN=1 node --test client/features/modules/parts.ma
 const INNER_OWNERS: readonly InnerOwner[] = [
   // Map's third choice, which makes a floor through Generate a dungeon (scenes/floorWords.ts FLOOR_MAP_OPTIONS).
   { surface: "Scene settings", key: 'input[radio] "Dungeon"', owner: "dungeon", why: "Floors' Map option Dungeon is the generator's" },
-  // The Kind of scene's third choice, the builder's scene (scenes/NewScene.tsx).
-  { surface: "New scene", key: 'input[radio] "Builder"', owner: "builder", why: "New scene's Builder kind is Map builder's" },
+  // The Kind of scene's third and fourth choices, the builder's scene and the generator's (scenes/NewScene.tsx).
+  { surface: "New scene", key: 'input[radio] "Builder" @scenes.new.builder', owner: "builder", why: "New scene's Builder kind is Map builder's" },
+  { surface: "New scene", key: 'input[radio] "Dungeon" @scenes.new.dungeon', owner: "dungeon", why: "New scene's Dungeon kind is the generator's" },
   // This device's Tab row lists the panels the registry offers (features/panels.ts panelsFor), whose guard leaves out a hidden part's panel.
   ...(
     [

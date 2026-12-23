@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from "react";
+import { useId } from "react";
 import type { Scene } from "#shared/model.ts";
 import { gridOfShape, switchRefusal } from "#shared/rules/grid.ts";
 import { Help } from "../../components/Panel.tsx";
@@ -14,22 +14,20 @@ import { SHAPE_CHOICES, storedShape, type ShapeChoice } from "./words.ts";
  * row cannot hold a word (docs/design/design-v1-design-pass.md 4.2). A choice the
  * scene cannot take is off, and the reason shows under the group and
  * describes it, so focus stays on the chosen radio and a screen reader
- * hears why. `refused` holds each choice's reason, `note` a line about
- * the choice as a whole, such as a limit the picked shape brings.
+ * hears why. `refused` holds each choice's reason. A line about the choice
+ * as a whole is the row's `help`, which stands whatever is picked.
  */
 export function ShapeRow(props: {
   name: string;
   help?: string;
   value: ShapeChoice;
   refused?: Partial<Record<ShapeChoice, string>>;
-  note?: ReactNode;
   disabled?: boolean;
   /** The room search's anchor id for the choice (features/search/entry.ts). */
   search?: string;
   onChange(value: ShapeChoice): void;
 }) {
   const reasonId = useId();
-  const noteId = useId();
   const reasons = shapeReasons(props.refused, props.value);
   return (
     <SettingRow name={props.name} help={props.help} wide>
@@ -38,7 +36,7 @@ export function ShapeRow(props: {
           <Segmented<ShapeChoice>
             labelledBy={ids.nameId}
             search={props.search}
-            describedBy={[ids.helpId, reasons.length > 0 ? reasonId : null, props.note ? noteId : null].filter(Boolean).join(" ")}
+            describedBy={[ids.helpId, reasons.length > 0 ? reasonId : null].filter(Boolean).join(" ")}
             value={props.value}
             disabled={props.disabled}
             even
@@ -47,7 +45,6 @@ export function ShapeRow(props: {
             onChange={props.onChange}
           />
           {reasons.length > 0 ? <Help id={reasonId}>{reasons.join(" ")}</Help> : null}
-          {props.note ? <Help id={noteId}>{props.note}</Help> : null}
         </div>
       )}
     </SettingRow>
