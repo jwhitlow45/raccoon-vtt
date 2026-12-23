@@ -12,6 +12,7 @@ import { ConsoleWatch, Shots, sleep, startServer, waitFor, type Server } from ".
  * the production build.
  * - fe20-1 to fe20-9: Home, the size dialog, a new room's DM link step, Join, a pasted DM link, the table display's setup and the pages a room shows as it opens, fails or ends.
  * - fe20-17 to fe20-19: Back from the claim page, links that cannot be read, and Home, the dialog and Join in both themes.
+ * - fe20-22: Back from the claim page onto the same room's join page.
  * - fe20-10 to fe20-16, fe20-20 and fe20-21: the human check in each form that asks for it, on a second server that has Cloudflare's test keys.
  *
  * No page here reaches Cloudflare. The check's script is answered by a
@@ -383,6 +384,55 @@ describe("raccoon-vtt fe-entry e2e: the pages outside a room", { timeout: 480_00
       await page.getByLabel("Player password").waitFor();
       await sleep(300);
       assert.equal(claims, 2, "claims after the room was joined by its ID");
+    });
+  });
+
+  test("fe20-22. Back from a DM link opened on the room's own join page shows that page again, asked or refused", async () => {
+    await visit(PHONE, 100, async ({ page, watch }) => {
+      watch.allow.push(/status of 409 .*\/api\/rooms\b/);
+      let claims = 0;
+      let refused = false;
+      const room = `/api/rooms/${MADE_UP_ROOM.id}`;
+      await page.route(new RegExp(`${room}\\b`), async (route) => {
+        const path = new URL(route.request().url()).pathname;
+        if (route.request().method() === "POST") {
+          claims++;
+          if (refused) return route.fulfill({ status: 403, json: { error: "forbidden" } });
+          return route.fulfill({ status: 409, json: { error: "choose_member", roomId: MADE_UP_ROOM.id, dmMembers: [] } });
+        }
+        if (path === room) return route.fulfill({ json: { roomId: MADE_UP_ROOM.id, name: "A made up room", joinMode: "password" } });
+        return route.fulfill({ status: 401, json: { error: "unauthorized" } });
+      });
+      await page.goto(`${server.origin}/r/${MADE_UP_ROOM.shown}`);
+      const password = page.getByLabel("Player password");
+      const asks = page.getByRole("heading", { name: "What should the table call you?" });
+      const dead = page.getByText("This DM link does not work anymore. The DM may have replaced it.", { exact: true });
+      const signIn = cardOf(page, "DM sign-in");
+      const open = async () => {
+        await signIn.getByLabel("DM link or invite").fill(`${server.origin}/r/${MADE_UP_ROOM.shown}#dm=${MADE_UP_KEY}`);
+        await signIn.getByRole("button", { name: "Continue", exact: true }).click();
+      };
+      await password.waitFor();
+      await open();
+      await asks.waitFor();
+      await page.goBack();
+      await password.waitFor();
+      assert.equal(await asks.count(), 0, "the claim page is gone");
+      assert.equal(claims, 1, "claims after Back");
+
+      // A refused link leaves the address, which then reads the same as the join page's under it.
+      refused = true;
+      await open();
+      await dead.waitFor();
+      assert.ok(!page.url().includes("#"), "the refused link is still in the address");
+      await sizeButton(page, 100).click();
+      await sizeDialog(page).getByRole("button", { name: "Done" }).click();
+      await dead.waitFor();
+      await page.goBack();
+      await password.waitFor();
+      assert.equal(await dead.count(), 0, "the refusal is gone");
+      await sleep(300);
+      assert.equal(claims, 2, "claims after the refusal and Back");
     });
   });
 
