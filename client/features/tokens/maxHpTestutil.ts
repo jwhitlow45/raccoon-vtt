@@ -1,3 +1,4 @@
+import type { ReactElement, ReactNode } from "react";
 import { page, place, press, settled, type PageElement, type PageInput } from "../../components/testing/dom.ts";
 import type { LifeState } from "#shared/model.ts";
 import type { ClientOp, HpChange, Op } from "#shared/protocol.ts";
@@ -7,17 +8,32 @@ import { trackNumberEntry } from "../../lib/numberEntry.ts";
 import { createRoomStore } from "../../state/store.ts";
 import { applyTestHistory, FakeClock } from "../../state/testing.ts";
 
-const { createElement } = await import("react");
+const { createElement, Fragment, useRef } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { RoomProvider, useRoomView } = await import("../../state/view.ts");
 const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
 const { announcerSlot } = await import("../announce/service.ts");
 const { actorOf } = await import("../combat/logic.ts");
 const { HpSection } = await import("./HpSection.tsx");
+const { useSheetDialog } = await import("../../lib/modalDialog.ts");
+const { useEscape } = await import("../../pages/RoomChrome.tsx");
 
 const TARGET = { tokenId: "ogre" };
 /** Another creature, whose section a page may draw in the ogre's place. */
 const TROLL = { tokenId: "troll" };
+
+/** The room's own Escape, which a step open in the section goes through. */
+function RoomEscape(): null {
+  useEscape(false, () => {}, false, () => {});
+  return null;
+}
+
+/** A sheet over the whole screen, as a phone held sideways draws a panel, that takes the section with it as it closes. */
+function FullSheet(props: { shown: boolean; onClose(): void; children?: ReactNode }): ReactElement {
+  const box = useRef<HTMLDialogElement>(null);
+  useSheetDialog(box, { shown: props.shown, modal: true, onCancel: props.onClose });
+  return createElement("dialog", { ref: box }, props.children);
+}
 
 /** Entering a number selects it, as in the app. */
 trackNumberEntry(page as never, globalThis.window as never);
@@ -26,9 +42,11 @@ trackNumberEntry(page as never, globalThis.window as never);
  * An ogre's Hit Points section on the test page (components/testing/dom.ts),
  * over the real store and a stand-in for the server, beside a field and a
  * button of another panel. What the page sends reaches the server only at
- * `deliver`, so a change from elsewhere can come first.
+ * `deliver`, so a change from elsewhere can come first. The ogre is selected
+ * with its bar open, so an Escape nothing nearer uses lets go of it. In a
+ * `sheet` the section goes as the sheet closes.
  */
-export async function ogre(hp: { cur: number; max: number }, life: LifeState = "alive") {
+export async function ogre(hp: { cur: number; max: number }, life: LifeState = "alive", where: "panel" | "sheet" = "panel") {
   const server = new LocalServer(room({
     tokens: {
       ogre: token("ogre", { kind: "monster", name: "Ogre", actor: { inline: actor({ hp: { ...hp, temp: 0 }, life }) } }),
@@ -64,14 +82,28 @@ export async function ogre(hp: { cur: number; max: number }, life: LifeState = "
   const elsewhere = page.createElement("button");
   outside.root.appendChild(other);
   outside.root.appendChild(elsewhere);
+  // Where Escape in that panel's field puts focus.
+  elsewhere.setAttribute("id", "elsewhere");
+  outside.root.setAttribute("data-focus-home", "elsewhere");
   const at = place();
   const root = createRoot(at.root as never);
   const Drawn = ({ target = TARGET }: { target?: typeof TARGET }) => {
     const creature = useRoomView((s) => (s.view ? actorOf(s.view, target) : undefined));
     return createElement(HpSection, { actor: creature, hpVisibility: "exact", target, access: { full: true, hp: "all", deathSaves: true, life: true }, name: "Ogre" });
   };
-  const draw = (child: ReturnType<typeof createElement> | null) =>
-    root.render(createElement(RoomProvider, { store: store.store, actions: store as never, ui: {} as never, children: createElement(RoomScopeProvider, { scope, children: child }) }));
+  store.ui.select("ogre", { opens: true });
+  const draw = (child: ReactElement | null, shown = true) =>
+    root.render(
+      createElement(RoomProvider, {
+        store: store.store,
+        actions: store as never,
+        ui: store.ui,
+        children: createElement(RoomScopeProvider, {
+          scope,
+          children: createElement(Fragment, null, createElement(RoomEscape), child && where === "sheet" ? createElement(FullSheet, { shown, onClose: () => draw(null) }, child) : child),
+        }),
+      }),
+    );
   draw(createElement(Drawn));
   await settled();
 
@@ -112,6 +144,14 @@ export async function ogre(hp: { cur: number; max: number }, life: LifeState = "
     },
     remoteLife(next: LifeState): Promise<void> {
       return this.remote({ t: "actor.life", target: TARGET, life: next } as Op);
+    },
+    selected: () => store.store.getState().local.selectedId !== null,
+    /** Whether the section is drawn, which in a sheet is whether the sheet is still there. */
+    drawn: () => at.root.querySelector('input[aria-label="Max HP"]') !== null,
+    /** The sheet is put away with the section kept, as Hide does. */
+    async hide(): Promise<void> {
+      draw(createElement(Drawn), false);
+      await settled();
     },
     /** The section goes, as with a fold or another token selected, and the rest of the page stays. */
     async takeAway(): Promise<void> {

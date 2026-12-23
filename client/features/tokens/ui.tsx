@@ -85,8 +85,9 @@ type DraftFocus = {
   /**
    * Escape: puts the outside value back and blurs the field without saving. The room's Escape then moves focus to the
    * field's home (lib/escape.ts). An Escape already used, such as by an open toast, leaves the field and its draft as they are.
+   * Answers whether this key did it.
    */
-  onKeyDown(e: KeyboardEvent<HTMLElement>): void;
+  onKeyDown(e: KeyboardEvent<HTMLElement>): boolean;
   /** Puts the outside value back and commits nothing, whether or not the field has focus. */
   reset(): void;
 };
@@ -143,7 +144,9 @@ export function useDraft(value: string, number = false): [string, (v: string) =>
       onType: () => void at("type"),
       onBlur: () => at("blur"),
       onKeyDown: (e) => {
-        if (escape.onKeyDown(e)) e.currentTarget.blur();
+        const drops = escape.onKeyDown(e);
+        if (drops) e.currentTarget.blur();
+        return drops;
       },
       reset,
     },
@@ -266,6 +269,8 @@ type NumberFieldProps = {
   onPending?(value: number | null | undefined): void;
   /** True from the first keystroke until the field is left, for a caller that must not take the field away meanwhile. */
   onTyping?(typing: boolean): void;
+  /** Escape dropped what the field held, told within the key itself: a sheet over the whole screen closes on that key, before anything is drawn again. */
+  onDiscard?(): void;
   /** The room search's anchor id (features/search/entry.ts), set as `data-search` on the field. */
   search?: string;
 };
@@ -361,7 +366,7 @@ function DraftNumber(props: NumberFieldProps & { align: "right" | "center" }) {
         const composing = isComposing(e.nativeEvent);
         byKey.current = !composing && (e.key === "Enter" || e.key === "Tab");
         if (e.key === "Enter" && !composing) e.currentTarget.blur();
-        focus.onKeyDown(e);
+        if (focus.onKeyDown(e)) props.onDiscard?.();
       }}
       onKeyUp={() => {
         byKey.current = false;

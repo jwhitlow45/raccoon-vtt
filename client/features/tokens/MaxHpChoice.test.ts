@@ -5,7 +5,7 @@ import type { LifeState } from "#shared/model.ts";
 import { ask, ogre, type Ogre } from "./maxHpTestutil.ts";
 
 let m: Ogre;
-const open = async (cur: number, max: number, life?: LifeState) => (m = await ogre({ cur, max }, life));
+const open = async (cur: number, max: number, life?: LifeState, where?: "panel" | "sheet") => (m = await ogre({ cur, max }, life, where));
 afterEach(() => m.leave());
 
 const inField = () => page.activeElement === m.field() && m.field().selectionStart === 0 && m.field().selectionEnd === m.field().value.length;
@@ -480,4 +480,24 @@ describe("a creature with no HP given some while a maximum is typed for it", () 
       assert.deepEqual(m.sent, [{ kind: "set", max: 30 }], "gone unanswered");
     });
   }
+});
+
+/** The room's own Escape runs in these (pages/RoomChrome.tsx useEscape), and a sheet over the whole screen closes on an Escape nobody used. */
+describe("Escape while the question stands", () => {
+  const start = async (where: "panel" | "sheet") => {
+    await open(10, 10, "alive", where);
+    await ask(m, 24);
+    assert.ok(m.row());
+  };
+  const dropped = (what: string) => assert.deepEqual([m.row() === null, m.field()?.value, m.sent], [true, "10", []], what);
+
+  test("in the field, it drops the number though a sheet closes on that same key", async () => {
+    await start("sheet");
+    m.field().focus();
+    await settled();
+    await press("Escape");
+    assert.deepEqual([m.drawn(), m.sent], [false, []]);
+    await m.bringBack();
+    dropped("as the panel opens again");
+  });
 });

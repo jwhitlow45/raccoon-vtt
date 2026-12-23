@@ -26,7 +26,7 @@ type Question = RaiseAsked & { target: ActorTarget };
 const idOf = (target: ActorTarget): string => ("tokenId" in target ? target.tokenId : target.characterId);
 
 type MaxHpField = {
-  field: Pick<ComponentProps<typeof NumberField>, "ref" | "onCommit" | "onPending" | "onTyping">;
+  field: Pick<ComponentProps<typeof NumberField>, "ref" | "onCommit" | "onPending" | "onTyping" | "onDiscard">;
   row: ReactNode;
   /** Someone is typing in the field, so it must stay where it is. */
   typing: boolean;
@@ -124,8 +124,13 @@ export function useMaxHpChoice(target: ActorTarget, actor: HpView | undefined): 
     setTyping(now);
   };
 
+  /** Escape in the field drops the number, and the section may go on that same key. One that stays closes its row as the field shows its old number. */
+  const onDiscard = () => {
+    open.current = null;
+  };
+
   return {
-    field: { ref: field, onCommit, onPending: setPending, onTyping },
+    field: { ref: field, onCommit, onPending: setPending, onTyping, onDiscard },
     row: asked && raise ? <MaxHpChoice key={asked.n} raise={raise} focus={asked.by === "key"} onAnswer={answer} onCancel={close} /> : null,
     typing,
   };

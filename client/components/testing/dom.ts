@@ -221,7 +221,9 @@ export class PageElement extends PageNode {
   querySelector(selector: string): PageElement | null {
     return this.querySelectorAll(selector)[0] ?? null;
   }
+  /** None for what a closed dialog or `hidden` keeps off the screen. */
   getClientRects(): unknown[] {
+    for (let at: PageElement | null = this; at; at = at.parentElement) if (at.hasAttribute("hidden") || (at instanceof PageDialog && !at.open)) return [];
     return this.isConnected ? [{}] : [];
   }
   getBoundingClientRect(): Record<string, number> {
@@ -252,13 +254,14 @@ export class PageElement extends PageNode {
   }
 }
 
-/** A tag, an id, a class, `[name]` and `[name="value"]` in one compound, or `:focus-visible` alone. Anything else throws, so no test passes on a rule read wrongly. */
+/** A tag, an id, a class, `:not()` of one of these, `[name]` and `[name="value"]` in one compound, or `:focus-visible` alone. Anything else throws, so no test passes on a rule read wrongly. */
 function matchesOne(el: PageElement, selector: string): boolean {
   if (selector === ":focus-visible") return page.focused === el && (!page.pointed || el instanceof PageInput);
-  const parts = selector.match(/^[a-z][a-z0-9]*|\[[a-z-]+(?:="[^"]*")?\]|[#.][\w-]+/gi) ?? [];
+  const parts = selector.match(/^[a-z][a-z0-9]*|\[[a-z-]+(?:="[^"]*")?\]|[#.][\w-]+|:not\([^)]*\)/gi) ?? [];
   if (parts.join("") !== selector || selector === "") throw new Error(`the test page reads no selector like ${selector}`);
   return parts.every((part) => {
     if (part.startsWith("#")) return el.id === part.slice(1);
+    if (part.startsWith(":not(")) return !matchesOne(el, part.slice(5, -1));
     if (part.startsWith(".")) return (el.getAttribute("class") ?? "").split(" ").includes(part.slice(1));
     const attribute = /^\[([a-z-]+)(?:="([^"]*)")?\]$/i.exec(part);
     if (!attribute) return el.nodeName.toLowerCase() === part.toLowerCase();
@@ -328,14 +331,27 @@ class PageSelect extends PageElement {
   }
 }
 
-/** Open or not is all it knows: nothing behind it is inert here. */
+/** The dialogs open over the page, the topmost last. */
+const modals: PageDialog[] = [];
+
+/** Knows whether it is open, and over the page or in it. Nothing behind it is inert here, and opening one moves no focus. */
 class PageDialog extends PageElement {
-  open = false;
-  showModal(): void {
-    this.open = true;
+  get open(): boolean {
+    return this.hasAttribute("open");
   }
+  show(): void {
+    this.setAttribute("open", "");
+  }
+  showModal(): void {
+    this.show();
+    modals.push(this);
+  }
+  /** The page hears of it a task later, as in a browser. */
   close(): void {
-    this.open = false;
+    if (!this.open) return;
+    this.removeAttribute("open");
+    if (modals.includes(this)) modals.splice(modals.indexOf(this), 1);
+    setImmediate(() => this.dispatchEvent(new PageEvent("close", { bubbles: false })));
   }
 }
 
@@ -476,6 +492,11 @@ export async function press(key: string, options: { shiftKey?: boolean; repeat?:
   else if (went && key === "Backspace" && now instanceof PageInput) {
     if (now.selectionStart === now.selectionEnd) now.setSelectionRange(Math.max(0, now.selectionStart - 1), now.selectionEnd);
     now.typed("");
+  }
+  // An Escape nobody used asks the topmost dialog to close before the page has drawn again for what the key changed.
+  if (went && key === "Escape" && options.isComposing !== true) {
+    const top = modals.findLast((d) => d.isConnected);
+    if (top?.dispatchEvent(new PageEvent("cancel", { bubbles: false }))) top.close();
   }
   await microtasks();
   if (!options.held) await letGo(key);
