@@ -1,0 +1,447 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { after, before, describe, test } from "node:test";
+import { chromium, type Browser, type BrowserContext, type Page } from "playwright-core";
+import { uuidv7 } from "#shared/ids.ts";
+import { ConsoleWatch, OpSocket, openSideTab, Shots, sideTabName, SocketWatch, sleep, startServer, tapCell, waitFor, type Server } from "./harness.ts";
+
+/**
+ * The room's spoken updates (fresh-eyes announce, FE-21 and FE-10), on the
+ * real server serving the production build. Dana the DM at a desk, Pat on a
+ * phone playing Thistle. The room holds Thistle, a goblin everyone sees
+ * and a goblin only the DM sees. Each page's voices are read as a screen
+ * reader hears them: every change of the room's polite region and of the
+ * alert region, with whether it spoke from inside a modal.
+ * - fa-1: the map's focus target describes the scene, and Dana's three arrow presses on the goblin say one line, where it ends.
+ * - fa-2: the hidden goblin's moves and hits reach Dana's voice and never Pat's.
+ * - fa-3: 7 damage to the goblin is said on both pages as the Log reads it.
+ * - fa-4: Thistle drops while Search is open on Pat's phone: the alert speaks inside Search, the notice shows once it closes, OK takes it away with focus on the map, and a reload keeps it away.
+ * - fa-4b: the other modals: Pat's shortcut list, his alerts open over the screen, his very short sheet, where OK leaves focus on its title, and Search over a sheet that turns modal under it.
+ * - fa-4c: Sam, another player, hears the Log's line and gets no notice.
+ * - fa-4d: a fall behind a blackout speaks and shows once it lifts.
+ * - fa-2b: nothing hidden is spoken while Dana views as Pat, nor after she leaves.
+ * - fa-5: with Say token moves off, Dana hears no move and still hears hits.
+ * - fa-6: a reload after moves and hits says nothing, and no page logged an error.
+ *
+ * It runs with `pnpm test:e2e` on E2E_PORT plus seven, one file after another.
+ */
+
+const PORT = Number(process.env.E2E_PORT ?? 3100) + 7;
+const DATABASE_URL = process.env.DATABASE_URL ?? "postgres://raccoon:raccoon@localhost:5434/raccoon";
+const SHOT_DIR = process.env.E2E_SCREENSHOT_DIR ?? "test-results/e2e-screenshots";
+
+const work = mkdtempSync(path.join(tmpdir(), "raccoon-e2e-fe-announce-"));
+const assetDir = path.join(work, "assets");
+const shots = new Shots(SHOT_DIR === "0" ? null : SHOT_DIR);
+
+const DESK = { width: 1440, height: 900 };
+const PHONE = { width: 390, height: 844 };
+
+let server: Server;
+let browser: Browser;
+let dmContext: BrowserContext;
+let patContext: BrowserContext;
+let samContext: BrowserContext;
+let dm: Page;
+let pat: Page;
+let sam: Page;
+let ops: OpSocket;
+const dmSocket = new SocketWatch("dm");
+const patSocket = new SocketWatch("pat");
+const dmConsole = new ConsoleWatch("dm");
+const patConsole = new ConsoleWatch("pat");
+
+const run = {
+  roomId: "",
+  roomName: `E2E fe announce ${new Date().toISOString().slice(0, 19)}`,
+  sceneId: "",
+  bounds: { w: 24, h: 16 },
+  password: "",
+  patId: "",
+  thistle: uuidv7(),
+  tThistle: uuidv7(),
+  goblin: uuidv7(),
+  hidden: uuidv7(),
+  moss: uuidv7(),
+  tMoss: uuidv7(),
+};
+
+function actor(hp: number, cur = hp) {
+  return { hp: { cur, max: hp, temp: 0 }, life: "alive", ac: 13, speeds: { walk: 30 }, initBonus: 2, passivePerception: 10, senses: "", effects: [], deathSaves: { ok: 0, fail: 0 }, notes: "", dmNotes: "" };
+}
+
+type Heard = { region: "room" | "alert"; text: string; inModal: boolean };
+
+/** Starts recording what the page's voices say, as a screen reader hears each change. */
+async function listen(page: Page): Promise<void> {
+  await page.evaluate(`(() => {
+    globalThis.__heardStop?.();
+    const heard = [];
+    globalThis.__heard = heard;
+    const last = new Map();
+    const look = () => {
+      for (const el of document.querySelectorAll("[data-rvtt-voice], [data-rvtt-alert-voice]")) {
+        const text = (el.textContent ?? "").trim();
+        if (text === (last.get(el) ?? "")) continue;
+        last.set(el, text);
+        if (text !== "") heard.push({ region: el.hasAttribute("data-rvtt-alert-voice") ? "alert" : "room", text, inModal: el.closest("dialog[open], [aria-modal='true']") !== null });
+      }
+    };
+    const observer = new MutationObserver(look);
+    observer.observe(document.body, { subtree: true, childList: true, characterData: true });
+    globalThis.__heardStop = () => observer.disconnect();
+  })()`);
+}
+
+async function heard(page: Page): Promise<Heard[]> {
+  return page.evaluate(() => (globalThis as unknown as { __heard?: Heard[] }).__heard ?? []);
+}
+
+function spoken(list: readonly Heard[], region: Heard["region"] = "room"): string[] {
+  return list.filter((h) => h.region === region).map((h) => h.text);
+}
+
+/** Joins the room as a new player over HTTP, whose cookies the context's pages share. */
+async function enter(context: BrowserContext, name: string, color: string): Promise<string> {
+  const headers = { Origin: server.origin, "content-type": "application/json" };
+  const joined = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password: run.password } });
+  assert.ok(joined.ok(), `joining answered ${joined.status()}`);
+  const { ticket } = (await joined.json()) as { ticket: string };
+  const done = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name, color } });
+  assert.ok(done.ok(), `completing the join answered ${done.status()}`);
+  return ((await done.json()) as { member: { id: string } }).member.id;
+}
+
+/** Thistle whole again, with no notice left on Pat's page. */
+async function standUp(): Promise<void> {
+  await ops.send({ t: "actor.hp", target: { characterId: run.thistle }, change: { kind: "heal", amount: 12 } } as never);
+  await waitFor("Thistle up on Pat's page", () => (patSocket.state?.characters[run.thistle]?.actor.life === "alive" ? true : null));
+  await notice().waitFor({ state: "detached" });
+}
+
+async function fall(): Promise<void> {
+  await ops.send({ t: "actor.hp", target: { characterId: run.thistle }, change: { kind: "damage", amount: 12 } } as never);
+}
+
+const notice = () => pat.locator("[data-rvtt-life-notice]");
+const DYING = "Thistle is dying. Thistle has 0 HP and is unconscious. Healing brings Thistle back.";
+
+/** The one alert Pat's page speaks after `fall`, from inside the modal open over the room. */
+async function alertInside(what: string): Promise<void> {
+  const alert = await waitFor(`the alert inside ${what}`, async () => (await heard(pat)).find((h) => h.region === "alert") ?? null);
+  assert.deepEqual(alert, { region: "alert", text: DYING, inModal: true }, what);
+  await sleep(300);
+  assert.equal(spoken(await heard(pat), "alert").length, 1, `${what}: the alert spoke twice`);
+}
+
+/** Pat's page at a size and interface size, loaded afresh. */
+async function patAt(size: { width: number; height: number }, scale: number): Promise<void> {
+  await pat.setViewportSize(size);
+  await pat.evaluate((s) => localStorage.setItem("rvtt.uiScale", String(s)), scale);
+  await pat.reload();
+  await pat.getByRole("status", { name: "Connected" }).first().waitFor();
+  await pat.locator(".konvajs-content").first().waitFor();
+  await sleep(300);
+}
+
+async function patsLog(): Promise<void> {
+  await pat.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Panels/ }).click();
+  await pat.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Log/ }).click();
+  await pat.locator("dialog[data-rvtt-sheet][open]").waitFor();
+}
+
+async function join(): Promise<void> {
+  await dm.goto(`${server.origin}/`);
+  await dm.getByLabel("Room name").fill(run.roomName);
+  await dm.getByLabel("Your name").fill("Dana the DM");
+  run.password = await dm.getByLabel("Player password").inputValue();
+  await dm.getByRole("button", { name: "Create room" }).click();
+  await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
+  const link = (await dm.locator("code").first().textContent()) ?? "";
+  const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
+  assert.ok(match, `DM link looks wrong: ${link}`);
+  run.roomId = match[1]!.replace("-", "");
+  await dm.getByLabel("I saved my DM link").check();
+  await dm.getByRole("button", { name: "Continue to the room" }).click();
+  await waitFor("the DM's snapshot", () => dmSocket.state);
+  run.sceneId = dmSocket.state!.meta.playerSceneId!;
+
+  run.patId = await enter(patContext, "Pat", "#30a46c");
+
+  const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+  ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
+  await ops.send({ t: "scene.update", sceneId: run.sceneId, patch: { name: "Cave", bounds: run.bounds, fogEnabled: false } });
+  await ops.send({ t: "character.create", character: { id: run.thistle, name: "Thistle", size: "medium", ownerIds: [run.patId], actor: actor(12) } });
+  const token = (id: string, extra: Record<string, unknown>) => ({ t: "token.create", token: { id, sceneId: run.sceneId, size: "medium", ...extra } }) as const;
+  await ops.send(token(run.tThistle, { kind: "pc", name: "Thistle", x: 2, y: 2, visibility: "all", disposition: "ally", actor: { ref: run.thistle } }) as never);
+  await ops.send({ t: "character.create", character: { id: run.moss, name: "Moss", size: "medium", ownerIds: [run.patId], actor: actor(20) } });
+  await ops.send(token(run.tMoss, { kind: "pc", name: "Moss", x: 20, y: 13, visibility: "all", disposition: "ally", actor: { ref: run.moss } }) as never);
+  await ops.send(token(run.goblin, { kind: "monster", name: "Goblin", x: 3, y: 4, visibility: "all", disposition: "hostile", hpVisibility: "exact", actor: { inline: actor(10) } }) as never);
+  await ops.send(token(run.hidden, { kind: "monster", name: "Zorvath", x: 15, y: 10, visibility: "dm", disposition: "hostile", actor: { inline: actor(30) } }) as never);
+
+  await pat.goto(`${server.origin}/r/${run.roomId}`);
+  await pat.getByRole("status", { name: "Connected" }).first().waitFor();
+  await waitFor("the goblin on Pat's map", () => patSocket.state?.tokens[run.goblin]);
+  await waitFor("Zorvath on Dana's map", () => dmSocket.state?.tokens[run.hidden]);
+  await dm.locator(".konvajs-content").first().waitFor();
+}
+
+describe("fe-announce: the room's spoken updates", { concurrency: false }, () => {
+  before(async () => {
+    server = await startServer({ port: PORT, assetDir, databaseUrl: DATABASE_URL });
+    browser = await chromium.launch({ channel: "chrome", headless: process.env.E2E_HEADED !== "1" });
+    dmContext = await browser.newContext({ viewport: DESK });
+    patContext = await browser.newContext({ viewport: PHONE, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+    samContext = await browser.newContext({ viewport: DESK });
+    dm = await dmContext.newPage();
+    sam = await samContext.newPage();
+    pat = await patContext.newPage();
+    dmConsole.attach(dm);
+    patConsole.attach(pat);
+    await dmSocket.attach(dmContext, dm);
+    await patSocket.attach(patContext, pat);
+  });
+
+  after(async () => {
+    if (process.env.E2E_DEBUG === "1") console.error("errors", dmConsole.errors, patConsole.errors);
+    ops?.close();
+    if (run.roomId && dmContext) {
+      try {
+        const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
+        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
+      } catch (err) {
+        console.error(`Deleting room ${run.roomId} failed`, err);
+      }
+    }
+    await browser?.close();
+    await server?.stop();
+    rmSync(work, { recursive: true, force: true });
+  });
+
+  test("fa-1. the map's focus target describes Cave, and three arrow presses on the goblin say one line, where it ends", async () => {
+    await join();
+    const target = dm.locator("main [role='img'][aria-label='Map']");
+    const describedBy = (await target.getAttribute("aria-describedby")) ?? "";
+  const described = ((await dm.locator(`[id="${describedBy}"]`).textContent()) ?? "").trim();
+    assert.match(described, /^Cave\. 24 by 16 squares, columns A to X from left to right and rows 1 to 16 from top to bottom\. The Outliner \(\/\) lists what is on it\.$/);
+    await tapCell(dm, run.bounds, { x: 3, y: 4 });
+    await dm.getByRole("dialog", { name: "Goblin actions" }).waitFor();
+    await listen(dm);
+    for (let i = 0; i < 3; i++) {
+      await dm.keyboard.press("ArrowRight");
+      await sleep(120);
+    }
+    await waitFor("the goblin at G5", () => (dmSocket.state?.tokens[run.goblin]?.x === 6 ? true : null));
+    await waitFor("the move said", async () => (spoken(await heard(dm)).length > 0 ? true : null));
+    await sleep(900);
+    assert.deepEqual(spoken(await heard(dm)), ["Goblin moved to G5."]);
+    await shots.take(dm, "fa-1-moved");
+  });
+
+  test("fa-2. the hidden creature's moves and hits are Dana's to hear, never Pat's", async () => {
+    await listen(dm);
+    await listen(pat);
+    await ops.send({ t: "token.move", tokenId: run.hidden, x: 16, y: 10 } as never);
+    await ops.send({ t: "actor.hp", target: { tokenId: run.hidden }, change: { kind: "damage", amount: 4 } } as never);
+    await waitFor("Dana hears Zorvath", async () => (spoken(await heard(dm)).join(" ").includes("Zorvath moved to Q11.") ? true : null));
+    assert.ok(spoken(await heard(dm)).some((t) => t.startsWith("Zorvath takes 4 damage")));
+    await sleep(900);
+    const pats = (await heard(pat)).map((h) => h.text).join(" | ");
+    assert.ok(!pats.includes("Zorvath") && !/Q11/.test(pats), `Pat heard the hidden creature: ${pats}`);
+  });
+
+  test("fa-3. 7 damage to the goblin is said on both pages as each Log reads it", async () => {
+    await listen(dm);
+    await listen(pat);
+    await ops.send({ t: "actor.hp", target: { tokenId: run.goblin }, change: { kind: "damage", amount: 7 } } as never);
+    for (const page of [dm, pat]) await waitFor("the hit said", async () => (spoken(await heard(page)).some((t) => t.includes("Goblin takes 7 damage")) ? true : null));
+    assert.ok(spoken(await heard(dm)).includes("Goblin takes 7 damage, 3/10 left."));
+  });
+
+  test("fa-4. Thistle drops while Search is open: the alert speaks inside it, the notice shows once it closes, OK leaves focus on the map, and a reload keeps it away", async () => {
+    await listen(pat);
+    await pat.keyboard.press("Control+k");
+    const search = pat.locator("dialog[data-search-sheet]");
+    await search.waitFor();
+    await listen(pat);
+    await ops.send({ t: "actor.hp", target: { characterId: run.thistle }, change: { kind: "damage", amount: 12 } } as never);
+    const alert = await waitFor("the alert", async () => (await heard(pat)).find((h) => h.region === "alert") ?? null);
+    assert.equal(alert.text, "Thistle is dying. Thistle has 0 HP and is unconscious. Healing brings Thistle back.");
+    assert.ok(alert.inModal, "the alert spoke from behind Search, where a screen reader does not hear it");
+    assert.ok(!spoken(await heard(pat)).some((t) => t.includes("Thistle is dying")), "Pat heard her own life line besides the notice");
+    // Past the moment in which an alert follows its region (Voice.tsx CARRY_MS), as a reader who heard it would be.
+    await sleep(400);
+    await pat.keyboard.press("Escape");
+    await search.waitFor({ state: "detached" });
+    const notice = pat.locator("[data-rvtt-life-notice]");
+    await notice.waitFor();
+    assert.match(await notice.innerText(), /Thistle is dying\./);
+    await shots.take(pat, "fa-4-notice-phone");
+    await sleep(400);
+    assert.equal((await heard(pat)).filter((h) => h.region === "alert").length, 1, "the notice spoke again as it showed");
+    await notice.getByRole("button", { name: "OK" }).click();
+    await notice.waitFor({ state: "detached" });
+    assert.equal(await pat.evaluate<string | null>(`document.activeElement?.getAttribute("aria-label") ?? null`), "Map", "OK left focus off the map's focus target");
+    await pat.reload();
+    await pat.getByRole("status", { name: "Connected" }).first().waitFor();
+    await listen(pat);
+    await sleep(1200);
+    assert.equal(await notice.count(), 0, "the notice came back after a reload");
+    assert.deepEqual((await heard(pat)).filter((h) => h.region === "alert"), []);
+    await ops.send({ t: "actor.hp", target: { characterId: run.thistle }, change: { kind: "heal", amount: 5 } } as never);
+    await waitFor("the back on feet toast said", async () => (spoken(await heard(pat)).some((t) => t.includes("Thistle is back on their feet.")) ? true : null));
+  });
+
+  test("fa-2b. while Dana views as Pat, nothing hidden is spoken anywhere on her page, and nothing of it is said once she leaves", async () => {
+    await openSideTab(dm, "DM");
+    const panel = dm.getByRole("tabpanel", { name: sideTabName("DM") });
+    await panel.getByRole("combobox", { name: "View as a player" }).selectOption({ label: "Pat" });
+    await panel.getByRole("button", { name: "View", exact: true }).click();
+    const preview = dm.locator('dialog[aria-label="Viewing as Pat"]');
+    await preview.locator(".konvajs-content").first().waitFor();
+    await listen(dm);
+    await ops.send({ t: "token.move", tokenId: run.hidden, x: 18, y: 12 } as never);
+    await ops.send({ t: "actor.hp", target: { tokenId: run.hidden }, change: { kind: "damage", amount: 2 } } as never);
+    await waitFor("Zorvath moved on Dana's copy", () => (dmSocket.state?.tokens[run.hidden]?.x === 18 ? true : null));
+    await sleep(900);
+    await preview.getByRole("button", { name: "Exit", exact: true }).click();
+    await preview.waitFor({ state: "detached" });
+    await sleep(900);
+    assert.deepEqual(await heard(dm), [], "a hidden creature was spoken through the preview or after it");
+    await ops.send({ t: "token.move", tokenId: run.hidden, x: 17, y: 12 } as never);
+    await waitFor("Dana's voice back", async () => (spoken(await heard(dm)).includes("Zorvath moved to R13.") ? true : null));
+  });
+
+  test("fa-4b. a fall speaks from inside each modal: the shortcut list, the alerts over the screen, the very short sheet, where OK leaves focus on its title, and Search over a sheet that turns modal under it", async () => {
+    await patAt(PHONE, 1);
+    await pat.keyboard.press("?");
+    const list = pat.locator("dialog[open]");
+    await list.waitFor();
+    await listen(pat);
+    await fall();
+    await alertInside("the shortcut list");
+    await pat.keyboard.press("Escape");
+    await list.waitFor({ state: "detached" });
+    await notice().waitFor();
+    await standUp();
+
+    // Search over a half-height sheet, then a keyboard's height of page: the sheet turns modal, and Search stands above it again.
+    await patAt(PHONE, 1.3);
+    await patsLog();
+    await pat.keyboard.press("Control+k");
+    const search = pat.locator("dialog[data-search-sheet]");
+    await search.waitFor();
+    await pat.setViewportSize({ width: 480, height: 320 });
+    await pat.locator('dialog[data-rvtt-sheet][aria-modal="true"]').waitFor();
+    await listen(pat);
+    await fall();
+    await alertInside("Search over the sheet");
+    assert.equal(await search.locator("[data-rvtt-alert-voice]").count(), 1, "the alert voice stands in the sheet under Search");
+    await pat.keyboard.press("Escape");
+    await search.waitFor({ state: "detached" });
+    await standUp();
+
+    // The very short sheet itself, where the notice shows too.
+    await listen(pat);
+    await fall();
+    await alertInside("the very short sheet");
+    const sheet = pat.locator('dialog[data-rvtt-sheet][aria-modal="true"]');
+    const inSheet = sheet.locator("[data-rvtt-life-notice]");
+    await inSheet.waitFor();
+    await shots.take(pat, "fa-4b-notice-in-sheet");
+    await sheet.locator("[data-rvtt-life-notices]").getByRole("button", { name: "OK" }).click();
+    await inSheet.waitFor({ state: "detached" });
+    assert.match((await pat.evaluate<string | null>("document.activeElement?.textContent ?? null")) ?? "", /^Log/, "OK left focus off the sheet's title");
+    await standUp();
+
+    // The alerts open over the screen.
+    await patAt({ width: 480, height: 290 }, 1.3);
+    await pat.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Ruler" }).click();
+    /** Opens the alerts over the screen with a Concentration check of `characterId`. */
+    const openAlerts = async (characterId: string) => {
+      await ops.send({ t: "actor.effect.add", target: { characterId }, effect: { id: uuidv7(), key: "concentrating", spell: "Bless" } } as never);
+      await ops.send({ t: "actor.hp", target: { characterId }, change: { kind: "damage", amount: 1 } } as never);
+      const row = pat.getByRole("button", { name: /^Concentration save/ });
+      await row.waitFor();
+      await row.click();
+      await pat.getByRole("dialog", { name: "Alerts" }).waitFor();
+      await listen(pat);
+    };
+    // Moss's check stays through Thistle's fall, so the alerts do too.
+    await openAlerts(run.moss);
+    await fall();
+    await alertInside("the alerts over the screen");
+    await patAt({ width: 480, height: 290 }, 1.3);
+    await standUp();
+    await pat.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Ruler" }).click();
+    // Thistle's own check goes with her fall and takes the alerts with it: the words still reach the room.
+    await openAlerts(run.thistle);
+    await fall();
+    await pat.getByRole("dialog", { name: "Alerts" }).waitFor({ state: "detached" });
+    await waitFor("the alert after the alerts closed", async () => (spoken(await heard(pat), "alert").includes(DYING) ? true : null));
+    assert.equal(await pat.locator("[data-rvtt-alert-voice]").textContent(), DYING, "the alert's words went with the alerts that closed");
+    await patAt(PHONE, 1);
+    await standUp();
+  });
+
+  test("fa-4c. Sam, another player, hears the Log's line of Thistle's fall and gets no notice", async () => {
+    await enter(samContext, "Sam", "#e5484d");
+    await sam.goto(`${server.origin}/r/${run.roomId}`);
+    await sam.getByRole("status", { name: "Connected" }).first().waitFor();
+    await sam.locator(".konvajs-content").first().waitFor();
+    await sleep(500);
+    await listen(sam);
+    await fall();
+    await waitFor("Sam hears the fall", async () => (/Thistle.*(dying|Dying)/.test(spoken(await heard(sam)).join(" ")) ? true : null));
+    assert.deepEqual(spoken(await heard(sam), "alert"), []);
+    assert.equal(await sam.locator("[data-rvtt-life-notice]").count(), 0);
+    await standUp();
+  });
+
+  test("fa-4d. a fall behind a blackout says nothing until it lifts, then the notice speaks once and shows, from inside the very short sheet that comes back with the room", async () => {
+    await patAt({ width: 480, height: 320 }, 1.3);
+    await patsLog();
+    await pat.locator('dialog[data-rvtt-sheet][aria-modal="true"]').waitFor();
+    await ops.send({ t: "view.blackout", blackout: true } as never);
+    await pat.getByText("The DM has paused the game.").waitFor();
+    await listen(pat);
+    await fall();
+    await waitFor("the fall on Pat's copy", () => (patSocket.state?.characters[run.thistle]?.actor.life === "dying" ? true : null));
+    await sleep(700);
+    assert.deepEqual(await heard(pat), [], "the fall was spoken behind the blackout");
+    await ops.send({ t: "view.blackout", blackout: false } as never);
+    await notice().waitFor();
+    await sleep(500);
+    assert.deepEqual((await heard(pat)).map((h) => [h.region, h.text]), [["alert", DYING]]);
+    await patAt(PHONE, 1);
+    await standUp();
+  });
+
+  test("fa-5. with Say token moves off, Dana hears no move and still hears hits", async () => {
+    await dm.evaluate(() => localStorage.setItem("rvtt.sayMoves", "off"));
+    await dm.reload();
+    await dm.locator(".konvajs-content").first().waitFor();
+    await sleep(800);
+    await listen(dm);
+    await ops.send({ t: "token.move", tokenId: run.goblin, x: 8, y: 4 } as never);
+    await ops.send({ t: "actor.hp", target: { tokenId: run.goblin }, change: { kind: "heal", amount: 1 } } as never);
+    await waitFor("the heal said", async () => (spoken(await heard(dm)).some((t) => t.startsWith("Goblin regains 1 HP")) ? true : null));
+    await sleep(900);
+    assert.ok(!spoken(await heard(dm)).some((t) => t.includes("moved to")), "a move was said with the switch off");
+    await dm.evaluate(() => localStorage.removeItem("rvtt.sayMoves"));
+  });
+
+  test("fa-6. a reload after moves and hits says nothing, and no page logged an error", async () => {
+    for (let i = 0; i < 4; i++) await ops.send({ t: "token.move", tokenId: run.goblin, x: 2 + i, y: 8 } as never);
+    await ops.send({ t: "actor.hp", target: { tokenId: run.goblin }, change: { kind: "damage", amount: 1 } } as never);
+    await dm.reload();
+    await listen(dm);
+    await dm.locator(".konvajs-content").first().waitFor();
+    await sleep(1500);
+    assert.deepEqual(await heard(dm), []);
+    assert.deepEqual(dmConsole.errors, []);
+    assert.deepEqual(patConsole.errors, []);
+  });
+});

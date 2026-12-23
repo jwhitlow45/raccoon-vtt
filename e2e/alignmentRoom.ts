@@ -3357,9 +3357,26 @@ async function askScreen(sweep: Sweep, page: Page): Promise<void> {
   await page.locator('[aria-label="The DM asks for a roll"]').first().waitFor({ state: "detached" });
 }
 
-/** Pat's screens at one size: his ask card on a phone, the Ruler, a drag's stop note, and the toast of his own walk. */
+/**
+ * FE-10's lasting notice (fresh-eyes announce section 9): Thorn at 0 HP, the
+ * notice measured unanswered, then Thorn healed whole again, which takes it
+ * away, so the next size's fall is a new one and shows again.
+ */
+async function lifeNoticeScreen(sweep: Sweep, page: Page): Promise<void> {
+  const hp = (dmSocket.state?.characters[run.ids.thornChar]?.actor as { hp?: { cur: number } } | undefined)?.hp?.cur ?? 0;
+  await ops.send({ t: "actor.hp", target: { characterId: run.ids.thornChar }, change: { kind: "damage", amount: hp } });
+  const notice = page.locator("[data-rvtt-life-notices]");
+  if (await showsWithin(notice, 10_000)) await sweep.measure(page, "fe-life-notice", notice);
+  else await sweep.missing(page, "fe-life-notice", "Thorn at 0 HP showed no notice");
+  await ops.send({ t: "actor.hp", target: { characterId: run.ids.thornChar }, change: { kind: "heal", amount: hp } });
+  await notice.waitFor({ state: "detached" }).catch(() => {});
+  await dismissToasts(page);
+}
+
+/** Pat's screens at one size: his ask card on a phone, his fall's notice, the Ruler, a drag's stop note, and the toast of his own walk. */
 async function patScreens(sweep: Sweep, page: Page, size: Size): Promise<void> {
   if (PHONE_ROOTS.has(size.name)) await askScreen(sweep, page);
+  await lifeNoticeScreen(sweep, page);
   // A player's board at a small zoom may show no name, so only its stage is required.
   await sweep.pills(page, "pat-board", { points: await trapPoints(page, false) });
   await resetThorn();
