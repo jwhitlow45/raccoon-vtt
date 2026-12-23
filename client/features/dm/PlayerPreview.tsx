@@ -321,7 +321,7 @@ function usePreviewRoom(of: PreviewOf): { live: Live | null; load: PreviewLoad; 
 /** What the preview is and that nothing in it is saved, which a refused tap says louder for a moment, with Exit. */
 function Banner(props: { words: PreviewWords; flash: boolean; float?: boolean; onExit(): void }) {
   const { words, flash } = props;
-  // One line on a short screen, as the room's own lasting notices (components/Notice.tsx).
+  // Short on a short screen, as the room's own lasting notices. Its lead, whose view it is, takes two lines where a narrow phone at 130% needs them (components/Notice.tsx).
   const compact = useLayoutSize().height < SHORT_LANDSCAPE_MAX;
   return (
     <Notice
