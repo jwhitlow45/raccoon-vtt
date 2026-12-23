@@ -41,7 +41,7 @@ describe("a token's Sight, for a character no player plays", () => {
     const s = sight(tower(at()));
     assert.deepEqual(s.labels, ["In the party"]);
     assert.equal(s.at("In the party")?.checked, false);
-    assert.match(s.words, /Thorn has no player yet\. In the party, players always see it and share its sight\. What it shows them stays shown if you turn this off\./);
+    assert.match(s.words, /On, players know Thorn by name, always see it and share its sight\. Off, its token reads as any creature\. What it showed them stays shown\./);
     (s.at("In the party")!.onChange as (on: boolean) => void)(true);
     assert.deepEqual([s.ops, s.patches], [[{ t: "character.update", characterId: "thorn", patch: { party: true } }], []], "the mark is the character's, not the token's");
   });
@@ -51,7 +51,22 @@ describe("a token's Sight, for a character no player plays", () => {
     marked.characters.thorn!.party = true;
     assert.equal(sight(marked).at("In the party")?.checked, true);
     const upstairs = sight(tower((s) => void (s.tokens.t1 = stands("t1", "a"))));
-    assert.match(described(upstairs.html, /<button[^>]*role="switch"[^>]*>/), /if you turn this off\. .*Attic/);
+    assert.match(described(upstairs.html, /<button[^>]*role="switch"[^>]*>/), /^Players haven't reached Attic\. .*On, players know Thorn/);
+  });
+
+  test("names a DM who owns the character, since it is in the party while they do", () => {
+    const view = tower(at());
+    view.characters.thorn!.ownerIds = ["dm1"];
+    assert.match(sight(view).words, /Players know Thorn by name while dm1 \(DM\) owns it\. On, they also always see it and share its sight\. /);
+  });
+
+  test("says whose name players then know the token by, where it goes by another", () => {
+    const said = (view: State) => described(sight(view).html, /<button[^>]*role="switch"[^>]*>/);
+    const view = tower(at({ name: "Hooded figure" }));
+    assert.match(said(view), /^Players then know Hooded figure as Thorn\. On, /);
+    view.characters.thorn!.party = true;
+    assert.match(said(view), /^On, /, "they read it already");
+    assert.match(said(tower(at())), /^On, /);
   });
 
   test("says whose sight it adds to: the party's, or on a scene where each player sees alone, every player's once it is in the party", () => {
@@ -157,7 +172,7 @@ function camp(names: readonly string[]): State {
 
 describe("Sight sources", () => {
   const ROW = "No player yet and not in the party: shares no sight";
-  const LINE = "What a character shows players stays shown if you take it out of the party later.";
+  const LINE = "In the party, players know a character by name. What it shows them stays shown if you take it out later.";
   const count = (html: string, text: string) => words(html).split(text).length - 1;
 
   test("names each character here that shares nothing, with a button that names it, under one line", () => {
@@ -182,7 +197,15 @@ describe("Sight sources", () => {
       s.tokens.t2 = stands("t2", "a");
     });
     const html = settings(view);
-    assert.match(described(html, /<button[^>]*aria-label="Add to the party, Thorn"[^>]*>/), /Attic.* What a character shows players stays shown/);
+    assert.match(described(html, /<button[^>]*aria-label="Add to the party, Thorn"[^>]*>/), /Attic.* In the party, players know a character by name\. What it shows them stays shown/);
+  });
+
+  test("a row says whose name players then know the token by, where it goes by another", () => {
+    const view = camp(["Vex", "Orla"]);
+    view.tokens["t-vex"]!.name = "Harbor master";
+    const html = settings(view, "camp");
+    assert.equal(described(html, /<button[^>]*aria-label="Add to the party, Vex"[^>]*>/), `Players then know Harbor master as Vex. ${LINE}`);
+    assert.equal(described(html, /<button[^>]*aria-label="Add to the party, Orla"[^>]*>/), LINE);
   });
 
   test("four stand whole, and of five the first three with the rest counted", () => {

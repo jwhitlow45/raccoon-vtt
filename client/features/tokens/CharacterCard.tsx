@@ -31,7 +31,7 @@ import { CreatureHeader } from "./CreatureHeader.tsx";
 import { characterKind, kindLine, sizeText } from "./creatureKind.ts";
 import { EffectsSection } from "./EffectsSection.tsx";
 import { HpSection } from "./HpSection.tsx";
-import { characterPageDraws, offersParty } from "./panelDraws.ts";
+import { characterPageDraws, dmOwners, offersParty } from "./panelDraws.ts";
 import { usePanelFolds, type FoldKey } from "./panelFolds.ts";
 import { cardCombat, combatSummary, headerActions, playersPlace, reactionSpent, type CardCombatId, type CardPartId } from "./panelOrder.ts";
 import { howStarted } from "../placing/start.ts";
@@ -310,37 +310,55 @@ function Labeled(props: { label: string; hint: string; children: ReactNode }) {
  * whether it is in the party already (docs/design/design-v1-prepared-party.md 3).
  * A played character is in the party either way, so the switch goes then
  * and the mark stays. Folded, the names or the mark show beside the label.
+ * A DM who owns the character is listed too, since that keeps it the
+ * party's, and only here can they be taken off. No other DM is offered.
  */
 function CharacterOwners(props: { character: Character; members: RoomState["members"] | undefined; update(patch: CharacterPatch): void; group: { open: boolean; onToggle(): void } }) {
   const { character } = props;
   const owners = character.ownerIds ?? [];
-  const players = Object.values(props.members ?? {}).filter((m): m is Member => !!m && m.kind === "player");
-  const names = players.filter((m) => owners.includes(m.id)).map((m) => m.name);
+  // A DM taken off stays listed until the page goes, so a slip can be ticked again and focus keeps its box.
+  const [takenOff, setTakenOff] = useState<readonly string[]>([]);
+  const members = Object.values(props.members ?? {}).filter((m): m is Member => !!m);
+  const players = members.filter((m) => m.kind === "player");
+  const dms = dmOwners(props.members, character);
+  const listed = [...players, ...members.filter((m) => m.kind === "dm" && (dms.includes(m) || takenOff.includes(m.id)))];
+  const names = [...players.filter((m) => owners.includes(m.id)).map((m) => m.name), ...dms.map((m) => `${m.name} (DM)`)];
   const played = !offersParty(props.members, character);
   const inParty = character.party === true;
+  const setOwner = (m: Member, on: boolean) => {
+    if (!on && m.kind === "dm") setTakenOff([...takenOff, m.id]);
+    props.update({ ownerIds: on ? [...owners, m.id] : owners.filter((id) => id !== m.id) });
+  };
   // The first owner brings the character into the party's strip over the panel and the last one's going takes it out, so the names move under the pointer.
   const guard = usePressInPlace();
   return (
-    <Group label="Players" icon="group" search="character.owners" {...props.group} summary={played ? names.join(", ") : inParty ? "No player yet · In the party" : "No player yet"}>
+    <Group
+      label="Players"
+      icon="group"
+      search="character.owners"
+      {...props.group}
+      summary={[names.length > 0 ? names.join(", ") : "No player yet", !played && inParty ? "In the party" : null].filter(Boolean).join(" · ")}
+    >
       {players.length === 0 ? <Help>No players have joined yet.</Help> : null}
       <div {...guard}>
-        {players.map((m) => (
+        {listed.map((m) => (
           <Checkbox
             key={m.id}
             checked={owners.includes(m.id)}
-            onChange={(on) => props.update({ ownerIds: on ? [...owners, m.id] : owners.filter((id) => id !== m.id) })}
-            label={<DotLabel color={m.color}>{m.name}</DotLabel>}
+            onChange={(on) => setOwner(m, on)}
+            label={
+              <DotLabel color={m.color}>
+                {m.name}
+                {m.kind === "dm" ? <span style={{ color: theme.color.textMuted }}>(DM)</span> : null}
+              </DotLabel>
+            }
           />
         ))}
       </div>
       {played ? null : (
         <Switch
           label="In the party"
-          help={
-            <PartyHelp character={character}>
-              Players always see {character.name}, share its sight and see its turn from the start. Its sheet stays yours until a player plays it. What it shows them stays shown if you turn this off.
-            </PartyHelp>
-          }
+          help={<PartyHelp character={character} dms={dms} />}
           checked={inParty}
           search="character.party"
           onChange={(party) => props.update({ party })}

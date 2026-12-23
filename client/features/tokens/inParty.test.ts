@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { createElement, type FunctionComponent } from "react";
 import type { ClientOp } from "#shared/protocol.ts";
+import { member } from "#shared/testutil.ts";
 import { RoomScope } from "../../state/scope.ts";
 import { described, elements, markup, stands, tower, words, type On } from "../party/table.testutil.ts";
 import { characterPageSlot, openForm } from "./characterPage.ts";
@@ -22,9 +23,9 @@ const PAGE = { close: noop, onAddCompanion: noop, onBlocks: noop, onDelete: () =
 const SWITCH = /<button[^>]*role="switch"[^>]*>/;
 
 /** The page's Players group, opened. */
-function group(view: State): string {
-  const found = elements(view, {}, () => CharacterPage({ character: view.characters.thorn!, ...PAGE })).find((e) => typeof e.type === "function" && e.type.name === "CharacterOwners")!;
-  return markup(view, {}, createElement(found.type as FunctionComponent<Record<string, unknown>>, { ...found.props, group: { open: true, onToggle: noop } }));
+function group(view: State, on: On = {}): string {
+  const found = elements(view, on, () => CharacterPage({ character: view.characters.thorn!, ...PAGE })).find((e) => typeof e.type === "function" && e.type.name === "CharacterOwners")!;
+  return markup(view, on, createElement(found.type as FunctionComponent<Record<string, unknown>>, { ...found.props, group: { open: true, onToggle: noop } }));
 }
 
 /** The page's switch as its props, or none. */
@@ -37,7 +38,7 @@ describe("In the party on a character's page", () => {
     const view = tower();
     const html = group(view);
     assert.match(words(html), /In the party/);
-    assert.match(words(html), /Players always see Thorn, share its sight and see its turn from the start\. Its sheet stays yours until a player plays it\. What it shows them stays shown if you turn this off\./);
+    assert.match(words(html), /On, players know Thorn by name, always see it and share its sight\. Off, its token reads as any creature\. What it showed them stays shown\./);
     assert.equal(pageSwitch(view)?.checked, false);
     assert.equal(pageSwitch(tower((s) => (s.characters.thorn!.party = true)))?.checked, true);
   });
@@ -45,6 +46,23 @@ describe("In the party on a character's page", () => {
   test("goes once a player plays the character, and stays for one only a DM owns", () => {
     assert.equal(pageSwitch(tower((s) => Object.assign(s.characters.thorn!, { ownerIds: ["ana"], party: true }))), undefined);
     assert.ok(pageSwitch(tower((s) => (s.characters.thorn!.ownerIds = ["dm1"]))), "a DM is no player");
+  });
+
+  test("names a DM who owns the character, since it is in the party while they do", () => {
+    const owned = (ownerIds: string[]) =>
+      described(
+        group(
+          tower((s) => {
+            s.members.dm2 = { ...member("dm2", "dm"), name: "Sam" };
+            s.members.dm3 = { ...member("dm3", "dm"), name: "Kim" };
+            Object.assign(s.characters.thorn!, { ownerIds });
+          }),
+        ),
+        SWITCH,
+      );
+    assert.match(owned(["dm2"]), /^Players know Thorn by name while Sam \(DM\) owns it\. On, they also always see it and share its sight\. What it shows them stays shown\.$/);
+    assert.match(owned(["dm2", "dm3"]), /^Players know Thorn by name while Sam \(DM\) and Kim \(DM\) own it\. /);
+    assert.doesNotMatch(owned(["gone"]), /while/, "an owner who left the room keeps nothing in the party");
   });
 
   test("the group's words say the mark only while no player plays it", () => {
@@ -55,6 +73,27 @@ describe("In the party on a character's page", () => {
     assert.equal(summary({}), "No player yet");
     assert.equal(summary({ party: true }), "No player yet · In the party");
     assert.equal(summary({ party: true, ownerIds: ["ana"] }), "Ana");
+    assert.equal(summary({ ownerIds: ["dm1"] }), "dm1 (DM)");
+    assert.equal(summary({ party: true, ownerIds: ["dm1"] }), "dm1 (DM) · In the party");
+    assert.equal(summary({ ownerIds: ["dm1", "ana"] }), "Ana, dm1 (DM)");
+  });
+
+  test("a DM who owns the character is listed under the players and can be taken off, and no other DM is offered", () => {
+    const boxes = (ownerIds: string[], on: On = {}) => {
+      const view = tower((s) => {
+        s.members.dm2 = member("dm2", "dm");
+        Object.assign(s.characters.thorn!, { ownerIds });
+      });
+      return elements(view, on, () => CharacterPage({ character: view.characters.thorn!, ...PAGE }), ["CharacterOwners"]).filter((e) => typeof e.type === "function" && e.type.name === "Checkbox");
+    };
+    assert.deepEqual(boxes([]).map((e) => e.props.checked), [false], "Ana alone");
+    const listed = boxes(["dm2"]);
+    assert.deepEqual(listed.map((e) => e.props.checked), [false, true], "Ana, then the DM who owns it");
+    const html = group(tower((s) => Object.assign(s.characters.thorn!, { ownerIds: ["dm1"] })));
+    assert.match(words(html), /Anadm1\(DM\)/);
+    const ops: ClientOp[] = [];
+    (boxes(["ana", "dm2"], { dispatch: (op) => ops.push(op) })[1]!.props.onChange as (on: boolean) => void)(false);
+    assert.deepEqual(ops, [{ t: "character.update", characterId: "thorn", patch: { ownerIds: ["ana"] } }]);
   });
 
   test("a press sets the character's mark, both ways", () => {
@@ -66,9 +105,9 @@ describe("In the party on a character's page", () => {
     }
   });
 
-  test("the floors it opens are in the switch's description, before the press", () => {
-    const html = group(tower((s) => (s.tokens.t1 = stands("t1", "a"))));
-    assert.match(described(html, SWITCH), /if you turn this off\. .*Attic/);
+  test("the name players then know the token by and the floors it opens come first in the switch's description", () => {
+    const html = group(tower((s) => (s.tokens.t1 = stands("t1", "a", { name: "Hooded figure" }))), { sceneId: "a" });
+    assert.match(described(html, SWITCH), /^Players then know Hooded figure as Thorn\. Players haven't reached Attic\. .*opens it to them\. On, players know Thorn/);
     assert.doesNotMatch(described(group(tower((s) => (s.tokens.t1 = stands("t1", "g")))), SWITCH), /Attic/, "a floor the players have been on needs no words");
   });
 });
@@ -97,7 +136,7 @@ describe("a character's row in the Characters list", () => {
 });
 
 describe("In the party on New character", () => {
-  const HELP = /Players see it as one of the party, even before a player plays it\./;
+  const HELP = /Players know it by this name, even before a player plays it\. Unticked, its token reads as any creature\./;
 
   /** The form open in the Characters panel, and the ops its Create sends. */
   function form(you: On["you"] = { memberId: "dm1", role: "dm" }) {

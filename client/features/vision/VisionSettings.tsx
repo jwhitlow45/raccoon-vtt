@@ -18,7 +18,7 @@ import { handFocusOn } from "../../lib/handFocus.ts";
 import { displayName } from "../../lib/scene.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomActions, useRoomStore, useRoomView } from "../../state/view.ts";
-import { useMarkOpens } from "../party/PartyHelp.tsx";
+import { useMarkWarnings } from "../party/PartyHelp.tsx";
 import { Select } from "../scenes/controls.tsx";
 import { fogFoldSummary } from "../scenes/sceneSummary.ts";
 import { CopySettingsButton } from "./CopySettings.tsx";
@@ -578,8 +578,9 @@ function sourceRow(first: boolean): CSSProperties {
 
 /**
  * The characters on the scene that share nothing yet, each with Add to the
- * party. What a character shows players stays shown for good, so one line
- * says that above the rows and each button's description holds it.
+ * party. Players then know the character by its name, and what it shows them
+ * stays shown for good, so one line says both above the rows and each
+ * button's description holds it.
  *
  * One added here keeps its row until the panel is next opened, and the row
  * says so: with the row gone, the next character's button came up under the
@@ -607,7 +608,7 @@ function OutsideParty(props: { characters: readonly Character[]; added: readonly
   };
   return (
     <div {...whole} style={{ display: "grid", gap: theme.space(1), minWidth: 0 }}>
-      <Help id={staysId}>What a character shows players stays shown if you take it out of the party later.</Help>
+      <Help id={staysId}>In the party, players know a character by name. What it shows them stays shown if you take it out later.</Help>
       <ul {...guard} style={SOURCE_LIST}>
         {keys.map((id, i) => {
           const c = rows.get(id)!;
@@ -625,8 +626,8 @@ function OutsideParty(props: { characters: readonly Character[]; added: readonly
 
 function OutsideRow(props: { character: Character; added: boolean; staysId: string; onAdd(row: HTMLElement | null): void }) {
   const { character, added } = props;
-  const opens = useMarkOpens(character);
-  const opensId = useId();
+  const warnings = useMarkWarnings(character);
+  const warningsId = useId();
   return (
     <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(2), minWidth: 0 }}>
       {/* The words keep at least 8em beside the button, else it wraps under them. */}
@@ -639,14 +640,17 @@ function OutsideRow(props: { character: Character; added: boolean; staysId: stri
         ) : (
           <span style={{ color: theme.color.warning }}>No player yet and not in the party: shares no sight</span>
         )}
-        {opens !== null && !added ? (
-          <span id={opensId} style={{ marginTop: theme.space(0.5), color: theme.color.warning, overflowWrap: "anywhere" }}>
-            {opens}
+        {warnings.length > 0 && !added ? (
+          <span id={warningsId} style={{ marginTop: theme.space(0.5), display: "grid", gap: theme.space(0.5), color: theme.color.warning, overflowWrap: "anywhere" }}>
+            {warnings.map((line, i) => (
+              // The space keeps the sentences apart where a screen reader runs the lines together.
+              <span key={line}>{i > 0 ? ` ${line}` : line}</span>
+            ))}
           </span>
         ) : null}
       </div>
       {added ? null : (
-        <Button size="sm" aria-label={`Add to the party, ${character.name}`} aria-describedby={opens !== null ? `${opensId} ${props.staysId}` : props.staysId} onClick={(e) => props.onAdd(e.currentTarget.closest("li"))}>
+        <Button size="sm" aria-label={`Add to the party, ${character.name}`} aria-describedby={warnings.length > 0 ? `${warningsId} ${props.staysId}` : props.staysId} onClick={(e) => props.onAdd(e.currentTarget.closest("li"))}>
           Add to the party
         </Button>
       )}

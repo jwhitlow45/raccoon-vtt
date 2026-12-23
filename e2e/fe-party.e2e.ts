@@ -313,7 +313,7 @@ describe("fe-party: a character in the party before a player plays it", { timeou
     await tv.waitForTimeout(500);
     await shots.take(tv, "fe-party-display-lit");
     const control = await partySwitch("Thorn");
-    assert.match(await descriptionOf(control), /^Players always see Thorn, share its sight and see its turn from the start\. .*What it shows them stays shown if you turn this off\.$/);
+    assert.match(await descriptionOf(control), /^On, players know Thorn by name, always see it and share its sight\. .*What it showed them stays shown\.$/);
     await control.click();
     await waitFor("Thorn out of the party", () => !inParty(run.thorn) || null);
     for (const socket of [tvSocket, anaSocket]) {
@@ -329,8 +329,8 @@ describe("fe-party: a character in the party before a player plays it", { timeou
     const thorn = list.getByRole("button", { name: "Add to the party, Thorn", exact: true });
     const wren = list.getByRole("button", { name: "Add to the party, Wren", exact: true });
     await wren.waitFor();
-    assert.equal(await list.getByText("What a character shows players stays shown if you take it out of the party later.").count(), 1);
-    assert.equal(await descriptionOf(thorn), "What a character shows players stays shown if you take it out of the party later.");
+    assert.equal(await list.getByText("In the party, players know a character by name. What it shows them stays shown if you take it out later.").count(), 1);
+    assert.equal(await descriptionOf(thorn), "In the party, players know a character by name. What it shows them stays shown if you take it out later.");
     await shots.take(dm, "fe-party-sources");
     await pressByKeys(thorn);
     await waitFor("Thorn in the party", () => inParty(run.thorn) || null);
@@ -385,10 +385,10 @@ describe("fe-party: a character in the party before a player plays it", { timeou
     await ops.send({ t: "character.create", character: { id: run.orla, name: "Orla", size: "medium", ownerIds: [], actor: actor(20) } });
     await ops.send({ t: "token.create", token: { id: uuidv7(), sceneId: run.attic, kind: "pc", name: "Orla", size: "medium", visibility: "all", disposition: "ally", actor: { ref: run.orla }, x: 5, y: 5 } });
     await showScene("Camp");
-    assert.match(await descriptionOf(await partySwitch("Orla")), / Players are on Tower\. If Orla stands on a floor there they haven't reached, this opens it to them\.$/);
+    assert.match(await descriptionOf(await partySwitch("Orla")), /^Players are on Tower\. If Orla stands on a floor there they haven't reached, this opens it to them\. /);
     await showScene("Tower");
     const control = await partySwitch("Orla");
-    await waitFor("the warning by name", async () => / Players haven't reached Attic\. Orla stands there, so this opens it to them\.$/.test(await descriptionOf(control)) || null);
+    await waitFor("the warning by name", async () => /^Players haven't reached Attic\. Orla stands there, so this opens it to them\. /.test(await descriptionOf(control)) || null);
     await shots.take(dm, "fe-party-warning");
     assert.equal(state().openFloors?.[run.attic], undefined, "the words alone open nothing");
     assert.equal(anaSocket.state?.scenes[run.attic], undefined);

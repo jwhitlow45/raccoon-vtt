@@ -12,6 +12,7 @@ import { theme } from "../../lib/theme.ts";
 import { useRoomActions, useRoomView } from "../../state/view.ts";
 import { PartyHelp } from "../party/PartyHelp.tsx";
 import type { TokenAccess } from "../tokens/access.ts";
+import { dmOwners } from "../tokens/panelDraws.ts";
 import { lendsText } from "./holders.ts";
 import { LightChoices } from "./LightChip.tsx";
 import { lightText } from "./presets.ts";
@@ -58,6 +59,7 @@ export function TokenSight(props: { token: Token; actor: Partial<Actor> | undefi
   // A creature with an owner of its own is in the party already, so only the DM's own creatures need the mark.
   const offersShare = access.dm && (character !== undefined ? played && vision && perPlayer : (token.ownerIds?.length ?? 0) === 0);
   const offersParty = character !== undefined && !played ? character : null;
+  const dms = offersParty !== null ? dmOwners(members, offersParty) : [];
   const feetPerCell = useRoomView((s) => s.floorView?.meta.settings.feetPerCell ?? 5);
   const canLight = access.canEditToken("light");
   const lit = token.light !== undefined && (token.light.bright > 0 || token.light.dim > 0);
@@ -91,11 +93,7 @@ export function TokenSight(props: { token: Token; actor: Partial<Actor> | undefi
       {offersParty !== null ? (
         <Switch
           label="In the party"
-          help={
-            <PartyHelp character={offersParty}>
-              {offersParty.name} has no player yet. In the party, players always see it and share its sight. What it shows them stays shown if you turn this off.
-            </PartyHelp>
-          }
+          help={<PartyHelp character={offersParty} dms={dms} />}
           checked={offersParty.party === true}
           onChange={(party) => actions.dispatch({ t: "character.update", characterId: offersParty.id, patch: { party } })}
         />

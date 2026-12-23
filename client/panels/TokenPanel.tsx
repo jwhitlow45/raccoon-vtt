@@ -2,6 +2,7 @@ import { pointerWords } from "../lib/pointerWords.ts";
 import type { IconName } from "../components/Icon.tsx";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Actor, Character, CreatureSize, HpVisibility, Token, TokenKind } from "#shared/model.ts";
+import { coveredToken } from "#shared/players.ts";
 import type { ActorPatch, ClientOp, TokenPatch } from "#shared/protocol.ts";
 import type { NextSize } from "#shared/rules/resize.ts";
 import { isCompanion } from "../canvas/barButtons.ts";
@@ -725,7 +726,10 @@ function CellsField(props: { label: string; value: number; onCommit(value: numbe
   );
 }
 
-/** Who controls the token. A PC token is also owned through its character, which the character card sets. Folded, the names show beside its label. */
+/**
+ * Who controls the token. A PC token is also owned through its character, which the character card sets. Folded, the names show beside its label.
+ * Where the token does not say which character it plays, giving it to a player tells that player, so a line above the boxes says so.
+ */
 function Owners(props: { token: Token; update(patch: TokenPatch): void; group: { open: boolean; onToggle(): void } }) {
   const { token, update } = props;
   const members = useRoomView((s) => s.view?.members);
@@ -734,6 +738,7 @@ function Owners(props: { token: Token; update(patch: TokenPatch): void; group: {
     a.kind === b.kind ? a.name.localeCompare(b.name) : a.kind === "player" ? -1 : 1,
   );
   const character = useRoomView((s) => ("ref" in token.actor ? s.view?.characters[token.actor.ref] : undefined));
+  const covered = useRoomView((s) => (s.view ? coveredToken(s.view, token) : false));
   const through = (character?.ownerIds ?? []).map((id) => members?.[id]?.name).filter(Boolean);
   const names = owners.map((id) => members?.[id]?.name).filter((n): n is string => !!n);
   if (token.companion) {
@@ -750,6 +755,12 @@ function Owners(props: { token: Token; update(patch: TokenPatch): void; group: {
   return (
     <OwnersGroup group={props.group} names={everyone}>
       <Note>Owners can move it and edit what their role allows.</Note>
+      {covered && character ? (
+        <Note>
+          {/* A name may be one unbroken word as long as the protocol allows. */}
+          <span style={{ overflowWrap: "anywhere" }}>An owner sees that it is {character.name}, by name and picture. Everyone else sees only this token.</span>
+        </Note>
+      ) : null}
       <div style={{ display: "grid" }}>
         {/* Each player's eye shows what that player sees, owner or not, so the DM can check who sees this token at all. */}
         {list.map((m) => (

@@ -3,10 +3,10 @@ import { describe, test } from "node:test";
 import type { Character, RoomState, Token } from "#shared/model.ts";
 import type { Op } from "#shared/protocol.ts";
 import { ownEntry } from "#shared/records.ts";
-import { apply, character, room, scene, token } from "#shared/testutil.ts";
+import { apply, character, member, room, scene, token } from "#shared/testutil.ts";
 import { floorsOf } from "#shared/rules/floors.ts";
 import type { Pending } from "../tokens/placement.ts";
-import { markOpens, placingOpens } from "./markOpens.ts";
+import { markNames, markOpens, placingOpens } from "./markOpens.ts";
 
 /*
  * What the DM is told before a character opens a floor to players
@@ -125,6 +125,39 @@ describe("before a character is put in the party", () => {
 
 const holds = (id: string, name: string): Pending => ({ kind: "character", characterId: id, name });
 const batch = (what: string, party?: (view: RoomState) => readonly string[]): Pending => ({ kind: "batch", what, place: () => ({ placed: null, why: null }), preview: () => [], ...(party ? { party } : {}) });
+
+describe("the name a character in the party goes by", () => {
+  const names = (tokens: Partial<Token>[], over: Partial<Character> = {}) => {
+    const state = tower((s) => tokens.forEach((t, i) => void (s.tokens[`t${i}`] = stand(`t${i}`, "g", t))));
+    return markNames(state, { ...state.characters.thorn!, ...over });
+  };
+
+  test("is said where an open token of it goes by another, shown to players or not yet", () => {
+    assert.equal(names([{ name: "Harbor master" }]), "Players then know Harbor master as Thorn.");
+    assert.equal(names([{ name: "Harbor master", visibility: "dm" }]), "Players then know Harbor master as Thorn.");
+    assert.equal(names([{ name: "Harbor master" }, { name: "Thorn" }, { name: "Harbor master" }]), "Players then know Harbor master as Thorn.");
+    assert.equal(names([{ name: "Harbor master" }, { name: "Dock guard" }]), "Players then know Harbor master and Dock guard as Thorn.");
+    assert.equal(names([{ name: "Harbor master" }, { name: "Dock guard" }, { name: "Smith" }]), "Players then know its tokens as Thorn.");
+  });
+
+  test("goes unsaid where nothing is read differently: the same name, a hidden name, another creature's, no token", () => {
+    assert.equal(names([{ name: "Thorn" }]), null);
+    assert.equal(names([{ name: "Harbor master", nameHidden: true }]), null, "which stays hidden");
+    assert.equal(names([{ name: "Bree", actor: { ref: "bree" } }]), null);
+    assert.equal(names([]), null);
+  });
+
+  test("goes unsaid for one that is the party's already, by its mark or by a member who owns it", () => {
+    assert.equal(names([{ name: "Harbor master" }], { party: true }), null);
+    const state = tower((s) => {
+      s.members.p1 = member("p1");
+      s.tokens.t0 = stand("t0", "g", { name: "Harbor master" }, "bree");
+    });
+    assert.equal(markNames(state, state.characters.bree!), null);
+    delete state.members.p1;
+    assert.equal(markNames(state, state.characters.bree!), "Players then know Harbor master as Bree.", "its last player left");
+  });
+});
 
 describe("before Add token places one of the party", () => {
   const marked = (s: RoomState) => void (s.characters.thorn = { ...s.characters.thorn!, party: true });

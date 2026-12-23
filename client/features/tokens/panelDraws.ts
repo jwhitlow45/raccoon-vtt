@@ -1,6 +1,7 @@
-import type { Actor, Character, MemberId, RoomState, Token } from "#shared/model.ts";
+import type { Actor, Character, Member, MemberId, RoomState, Token } from "#shared/model.ts";
 import { anyPlayer } from "#shared/players.ts";
 import type { ActorPatch } from "#shared/protocol.ts";
+import { ownEntry } from "#shared/records.ts";
 import { hpLess } from "#shared/rules/hp.ts";
 import { isCompanion } from "../../canvas/barButtons.ts";
 import { statBlockShown } from "../monsters/statBlockLink.ts";
@@ -162,6 +163,19 @@ export function characterPageDraws(input: { access: CharacterAccess; character: 
  */
 export function offersParty(members: RoomState["members"] | undefined, character: Pick<Character, "ownerIds">): boolean {
   return !anyPlayer({ members: members ?? {} }, character.ownerIds);
+}
+
+/**
+ * The DMs who own a character. A member made DM keeps the characters they
+ * played, and one stays the party's while any member owns it
+ * (shared/players.ts partysCharacter), so its page and its token's Sight
+ * name them.
+ */
+export function dmOwners(members: RoomState["members"] | undefined, character: Pick<Character, "ownerIds">): Member[] {
+  return (character.ownerIds ?? []).flatMap((id) => {
+    const member = ownEntry(members ?? {}, id);
+    return member?.kind === "dm" ? [member] : [];
+  });
 }
 
 /**

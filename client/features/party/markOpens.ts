@@ -1,4 +1,5 @@
 import type { Character, RoomState, Scene } from "#shared/model.ts";
+import { partysCharacter } from "#shared/players.ts";
 import { ownEntry } from "#shared/records.ts";
 import { floorsOf, onPlayersScene, openFloor, startFloor } from "#shared/rules/floors.ts";
 import { describePending, type Pending } from "../tokens/placement.ts";
@@ -8,7 +9,8 @@ import { describePending, type Pending } from "../tokens/placement.ts";
  * (docs/design/design-v1-prepared-party.md 3 and 5), as plain functions for
  * node --test. A floor opened to players stays open, and Undo does not close
  * it, so every control that puts a character in the party, and Add token
- * before it places one of the party, says so before the press.
+ * before it places one of the party, says so before the press. A control
+ * that puts one in the party also says which name comes out (markNames).
  */
 
 /** Whether a character counts for the party: the DM marked it, or anyone owns it, the two things of a character's that open a floor (shared/rules/floors.ts unhiddenPartyMember). */
@@ -46,6 +48,25 @@ export function markOpens(view: RoomState, character: Pick<Character, "id" | "na
   if (names.length === 0) return null;
   if (names.length === 1) return `Players haven't reached ${names[0]}. ${character.name} stands there, so this opens it to them.`;
   return `${character.name} stands on floors players haven't reached: ${names.join(", ")}. This opens them.`;
+}
+
+/**
+ * Which names players then know as the character's own, or null while its
+ * tokens say the name on its page, or it is the party's already. The map
+ * and the fight's order keep the token's name, and The party and the Log
+ * say the character's. A token that hides its name keeps hiding it, so it is left
+ * out, and one hidden from players counts, since they read it once it
+ * shows. A DM's device holds the tokens of the scene it shows alone, so a
+ * name on another scene goes unsaid.
+ */
+export function markNames(view: Pick<RoomState, "tokens" | "members">, character: Pick<Character, "id" | "name" | "party" | "ownerIds">): string | null {
+  if (partysCharacter(view, character)) return null;
+  const own = character.name.trim();
+  const others = new Set(Object.values(view.tokens).flatMap((t) => (t !== undefined && t.nameHidden !== true && "ref" in t.actor && t.actor.ref === character.id && t.name.trim() !== own ? [t.name.trim()] : [])));
+  if (others.size === 0) return null;
+  // Two names at most, so the line stays short enough to read whole on a phone.
+  const now = others.size > 2 ? "its tokens" : [...others].join(" and ");
+  return `Players then know ${now} as ${own}.`;
 }
 
 /** The characters the next tap of Add token would place. An encounter's batch names none, as its monsters open nothing. */
