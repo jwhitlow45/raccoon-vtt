@@ -670,7 +670,7 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
           ) : null}
           {drawer === "floor" ? <MoveToFloorList tokens={[token]} onMoved={() => setDrawer(null)} reveal /> : null}
           {/* Not in the scrolling strip, which holds the play buttons and no reading. */}
-          {resting ? null : <WhatTheseDo terms={barTerms(rows.play, access.canEditToken("elevation"))} />}
+          {resting ? null : <WhatTheseDo terms={barTerms(rows.play, { elevation: access.canEditToken("elevation"), edits: access.full })} />}
         </>
       )}
     </>

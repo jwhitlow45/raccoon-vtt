@@ -137,7 +137,7 @@ export function PcStatBlock(props: {
 /** The key of the buttons' row with a block and without one, so Add a stat block stays the same button as its Save turns it into Edit, and the editor finds it to give focus back to. */
 const BUTTONS = "buttons";
 
-const TAKE_SHAPE_HELP = "Take a shape uses a creature's numbers, for Wild Shape or Polymorph.";
+const TAKE_SHAPE_HELP = "A shape gives the character a creature's AC, Speed and attacks, for Wild Shape or Polymorph. HP stay the character's own.";
 
 /**
  * Focus for a dialog the section opens whose work can take its opener

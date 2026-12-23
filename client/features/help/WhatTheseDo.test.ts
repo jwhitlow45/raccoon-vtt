@@ -25,8 +25,8 @@ const named = (markup: string) => [...markup.matchAll(/<dt[^>]*>([^<]*)<\/dt><dd
 
 describe("What these do", () => {
   test("it lists the controls that show, in their order, and no others", () => {
-    assert.deepEqual(named(draw(Meanings, barTerms(["conditions", "multiSelect"], true))), ["Elevation", "Multi-select"]);
-    assert.deepEqual(named(draw(Meanings, barTerms(["conditions", "multiSelect", "attach", "placeFreely"], false))), ["Multi-select", "Attach", "Place freely"]);
+    assert.deepEqual(named(draw(Meanings, barTerms(["conditions", "multiSelect"], { elevation: true, edits: true }))), ["Elevation", "Multi-select"]);
+    assert.deepEqual(named(draw(Meanings, barTerms(["conditions", "multiSelect", "attach", "placeFreely"], { elevation: false, edits: true }))), ["Multi-select", "Attach", "Place freely"]);
   });
 
   test("nothing where none of the controls needs explaining", () => {
@@ -38,8 +38,8 @@ describe("What these do", () => {
     assert.doesNotMatch(draw(WhatTheseDoChip, ["keep"]), /token buttons/);
   });
 
-  test("only a DM reads that their own ruler goes through walls", () => {
-    const own = "Your own ruler goes through walls until you share it.";
+  test("only a DM reads that with no way around their own ruler goes through the wall", () => {
+    const own = "Where there is no way around, your own ruler goes through the wall until you share it.";
     assert.ok(draw(Meanings, ["straight", "walking", "keep"], "dm").includes(own));
     assert.ok(!draw(Meanings, ["straight", "walking", "keep"], "player").includes(own));
   });

@@ -16,10 +16,10 @@ import { openGroup } from "./helpers/groups.ts";
  * - st-1: at the desk PP opens its full name, number and meaning beside it, on the screen, and a second press, Escape and a key work as on any popover.
  * - st-2: on the phone PP opens the same, and its press is as tall as a fingertip on a line no taller for it.
  * - st-2b: at 130% on a small phone upright and sideways PP's popover stays on the screen, off PP and its number, and scrolls where it is short of room.
- * - st-3: the window's What these do lists the buttons that show, for Pat and for the DM, and the resting strip has none.
+ * - st-3: the window's What these do lists the buttons that show, for Pat and for the DM, and the resting strip has none, nor has a goblin's window on Pat's phone, whose Multi-select could change nothing.
  * - st-4: the sheet's Init and Range rings say what they are.
- * - st-5: the Ruler's What these do tells only the DM about walls.
- * - st-6: an opened stat block says what Take a shape is for.
+ * - st-5: the Ruler's What these do tells only the DM what their own ruler does with no way around.
+ * - st-6: an opened stat block says what a shape gives.
  * - st-7: no page logged an error.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus ninety-eight, one file
@@ -38,8 +38,8 @@ const DESK = { width: 1440, height: 900 };
 const PHONE = { width: 390, height: 844 };
 const BOUNDS = { w: 12, h: 10 };
 
-const PP_MEANS = "What the DM checks a hidden creature or trap against when you are not searching. 10 plus your Wisdom (Perception) bonus.";
-const OWN_RULER = "Your own ruler goes through walls until you share it.";
+const PP_MEANS = "What the DM checks a hidden creature or trap against when this creature is not searching. Usually 10 plus its Wisdom (Perception) bonus.";
+const OWN_RULER = "Where there is no way around, your own ruler goes through the wall until you share it.";
 
 let server: Server;
 let browser: Browser;
@@ -275,7 +275,7 @@ describe("fe-sheet-terms: what the words mean and what the buttons do", { concur
       for (const button of ["Multi-select", "Attach", "Place freely"]) if ((await bar.getByRole("button", { name: new RegExp(`^${button}`) }).count()) > 0) shown.push(button);
       assert.ok(shown.includes("Multi-select"), `${name}'s window shows no Multi-select`);
       assert.deepEqual([...(await listed(pop))].sort(), [...shown].sort(), `${name}'s list`);
-      assert.equal(await pop.getByText(page === pat ? "Tap more tokens, then change them all at once." : "Click more tokens, then change them all at once.", { exact: true }).count(), 1, "the pointer's word");
+      assert.equal(await pop.getByText(`${page === pat ? "Tap more of your own tokens" : "Click more tokens"}, then move or change them together. Locked tokens stay where they are, and objects take no conditions.`, { exact: true }).count(), 1, "the pointer's word");
       await onScreen(page, pop, "What these do");
       await shots.take(page, `st-3-what-these-do-${name.toLowerCase()}`);
       await page.keyboard.press("Escape");
@@ -288,6 +288,12 @@ describe("fe-sheet-terms: what the words mean and what the buttons do", { concur
       assert.equal(await bar.getByRole("button", { name: /^What these do/ }).count(), 0, "the resting strip offers What these do");
     }
     await bar.getByRole("button", { name: "Close", exact: true }).first().tap();
+
+    const goblin = await windowOf(pat, "Goblin", run.goblin);
+    await expandBar(goblin);
+    await goblin.getByRole("button", { name: /^Multi-select/ }).waitFor();
+    assert.equal(await goblin.getByRole("button", { name: /^What these do/ }).count(), 0, "the goblin's window promises Pat a change");
+    await goblin.getByRole("button", { name: "Close", exact: true }).first().tap();
   });
 
   test("st-4. the sheet's Init and Range rings say what they are", async () => {
@@ -302,7 +308,7 @@ describe("fe-sheet-terms: what the words mean and what the buttons do", { concur
     await panel.getByRole("button", { name: "Init +2, Initiative", exact: true }).click();
     const init = dm.getByRole("dialog", { name: "Initiative +2", exact: true });
     await init.waitFor();
-    assert.ok((await init.innerText()).includes("Added to the d20 that sets the turn order when a fight starts."));
+    assert.ok((await init.innerText()).includes("When a creature rolls for its place in the turn order, this is added to the d20."));
     await clearOfWords(panel.getByRole("button", { name: "Init +2, Initiative", exact: true }), await onScreen(dm, init, "Init's popover"), "Init");
     await dm.keyboard.press("Escape");
     await gone(init, "Escape");
@@ -318,7 +324,7 @@ describe("fe-sheet-terms: what the words mean and what the buttons do", { concur
     await rings.click();
     const pop = dm.getByRole("dialog", { name: "Range rings", exact: true });
     await pop.waitFor();
-    assert.ok((await pop.innerText()).includes("Circles around the token at the distances you pick, such as a spell's range."));
+    assert.ok((await pop.innerText()).includes("Outlines around the token that show how far a distance reaches, such as a spell's range."));
     // The heading's capitals are the heading's alone.
     assert.equal(await pop.locator("strong").evaluate((el) => (globalThis as unknown as { getComputedStyle(e: unknown): { textTransform: string } }).getComputedStyle(el).textTransform), "none");
     await clearOfWords(rings, await onScreen(dm, pop, "Range rings' popover"), "Range rings");
@@ -327,7 +333,7 @@ describe("fe-sheet-terms: what the words mean and what the buttons do", { concur
     await gone(pop, "Escape");
   });
 
-  test("st-5. the Ruler's What these do says what Straight, Walking and Keep do, and tells only the DM about walls", async () => {
+  test("st-5. the Ruler's What these do says what Straight, Walking and Keep do, and tells only the DM what their own ruler does with no way around", async () => {
     for (const page of [dm, pat]) {
       const who = page === dm ? "the DM" : "Pat";
       if (page === dm) {
@@ -343,7 +349,7 @@ describe("fe-sheet-terms: what the words mean and what the buttons do", { concur
       const pop = page.getByRole("dialog").filter({ has: page.locator('[data-meaning="walking"]') });
       await pop.waitFor();
       assert.deepEqual(await listed(pop), ["Straight", "Walking", "Keep"], who);
-      assert.equal((await pop.innerText()).includes(OWN_RULER), page === dm, `${who} and the sentence on walls`);
+      assert.equal((await pop.innerText()).includes(OWN_RULER), page === dm, `${who} and the sentence on their own ruler`);
       await onScreen(page, pop, `the Ruler's What these do for ${who}`);
       await shots.take(page, `st-5-ruler-${page === dm ? "dm" : "pat"}`);
       await page.keyboard.press("Escape");
@@ -352,7 +358,7 @@ describe("fe-sheet-terms: what the words mean and what the buttons do", { concur
     await dm.keyboard.press("v");
   });
 
-  test("st-6. an opened stat block says what Take a shape is for", async () => {
+  test("st-6. an opened stat block says what a shape gives", async () => {
     await openSideTab(dm, "Characters");
     const panel = dm.getByRole("tabpanel", { name: sideTabName("Characters") });
     const opener = panel.locator(`[data-opener="character:${run.morgan}"]`);
@@ -360,7 +366,7 @@ describe("fe-sheet-terms: what the words mean and what the buttons do", { concur
     await heading.or(opener).first().waitFor();
     if ((await heading.count()) === 0) await opener.click();
     await openGroup(panel, "Stat block");
-    await panel.getByText("Take a shape uses a creature's numbers, for Wild Shape or Polymorph.", { exact: true }).waitFor();
+    await panel.getByText("A shape gives the character a creature's AC, Speed and attacks, for Wild Shape or Polymorph. HP stay the character's own.", { exact: true }).waitFor();
   });
 
   test("st-7. no page logged an error", () => {

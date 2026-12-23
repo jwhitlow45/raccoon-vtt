@@ -58,7 +58,7 @@ describe("a word that explains itself", () => {
     const handle = { open: true, kind: "dialog", contentId: "pp", anchor: { current: null }, box: { current: null }, how: { by: "key", from: "first" } } as unknown as PopoverHandle;
     const markup = draw(createElement(TermPopover, { handle, term: "passivePerception", full: "Passive Perception 11" }));
     assert.match(markup, /role="dialog"[^>]*aria-label="Passive Perception 11"/);
-    assert.match(words(markup), /\|Passive Perception 11\|What the DM checks .* 10 plus your Wisdom \(Perception\) bonus\.\|/);
+    assert.match(words(markup), /\|Passive Perception 11\|What the DM checks .* Usually 10 plus its Wisdom \(Perception\) bonus\.\|/);
     const described = /aria-describedby="([^"]+)"/.exec(markup)?.[1];
     assert.ok(described !== undefined && markup.includes(`<span id="${described}">What the DM checks`), "the meaning is the description");
     // It stands inside a heading's or a number's line, whose look it must not take on.
