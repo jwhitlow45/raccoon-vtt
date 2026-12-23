@@ -91,6 +91,16 @@ class Page {
     this.fire("click", { target: box });
     if (inside) box.setSelectionRange(at, at);
   }
+  /** A drag in a browser that places the caret before focus: the drag then selects from wherever the caret stands. */
+  dragCaretFirst(box: Box, at: number, to: number) {
+    this.fire("pointerdown", { target: box, button: 0, isPrimary: true });
+    box.setSelectionRange(at, at);
+    this.focus(box);
+    const from = box.selectionStart;
+    box.setSelectionRange(Math.min(from, to), Math.max(from, to));
+    this.fire("pointerup", { target: box, button: 0, isPrimary: true });
+    this.fire("click", { target: box });
+  }
   /** A press on the box's label, which focuses the box and clicks it, in the order `focusFirst` says. With `restores`, the browser puts an old caret back once focus has been heard. */
   pressLabel(box: Box, { focusFirst = true, restores = false } = {}) {
     const label = labelOf(box);
@@ -176,6 +186,19 @@ describe("entering a number box", () => {
     const box = numeric("1234");
     page.press(box, 2, 4);
     assert.equal(box.selected, "34");
+  });
+
+  test("so does one in a browser that places the caret before focus, in a box left with its number selected too, and a click there selects the number", () => {
+    const page = open();
+    const box = numeric("1234");
+    page.dragCaretFirst(box, 2, 4);
+    assert.equal(box.selected, "34");
+    page.focus("body");
+    page.dragCaretFirst(box, 2, 2);
+    assert.equal(box.selected, "1234");
+    page.focus("body");
+    page.dragCaretFirst(box, 1, 3);
+    assert.equal(box.selected, "23");
   });
 
   test("a press that slides off the box before it ends still selects the number", () => {
