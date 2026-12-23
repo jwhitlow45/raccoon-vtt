@@ -12,6 +12,7 @@ import { ClockSteps } from "../features/clock/StepButtons.tsx";
 import { chipName, chipText } from "../features/clock/words.ts";
 import { uiScale } from "../features/device/settings.ts";
 import { currentFocus, subscribeFocus } from "../features/dm/camera.ts";
+import { followAtOf } from "../features/dm/followReceipt.ts";
 import { usePreview } from "../features/dm/previewContext.ts";
 import { viewAsSlot } from "../features/dm/viewAs.tsx";
 import { handoutDraftSlot, withPick } from "../features/handouts/draft.ts";
@@ -33,7 +34,7 @@ import { theme } from "../lib/theme.ts";
 import { barDockSlot } from "../canvas/barDock.ts";
 import { useUiScale } from "../features/device/settings.ts";
 import { scopeSlot, useRoomScope, useScoped } from "../state/scope.ts";
-import { useAssets, useRoomActions, useRoomUi, useRoomView } from "../state/view.ts";
+import { useAssets, useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../state/view.ts";
 import type { ClientOp } from "#shared/protocol.ts";
 import { onPlayersScene, openFloor } from "#shared/rules/floors.ts";
 import { placeName } from "../features/floors/words.ts";
@@ -184,6 +185,7 @@ export const chipDialogSlot = scopeSlot(() => createStore<{ open: ChipDialog | n
  */
 export function useChipEnv(returnFocus: () => HTMLElement | null): ChipEnv {
   const actions = useRoomActions();
+  const store = useRoomStore();
   const ui = useRoomUi();
   const scope = useRoomScope();
   const mover = useMovePlayers();
@@ -207,12 +209,13 @@ export function useChipEnv(returnFocus: () => HTMLElement | null): ChipEnv {
         } else dialogs.setState({ open: { what, returnFocus: back } });
       },
       focus: () => currentFocus(scope),
+      followAt: () => followAtOf(store.getState()),
       remember(show) {
         loadRecent(recent, roomId);
         rememberShow(recent, show, Date.now());
       },
     }),
-    [actions, ui, scope, mover.room, roomId, recent, dialogs, viewAs],
+    [actions, store, ui, scope, mover.room, roomId, recent, dialogs, viewAs],
   );
 }
 

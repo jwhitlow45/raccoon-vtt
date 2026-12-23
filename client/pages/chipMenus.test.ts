@@ -1,12 +1,14 @@
 import "../components/testing/register.ts";
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import fc from "fast-check";
 import type { ReactElement } from "react";
 import type { Handout, HandoutDoc, Member, Scene } from "#shared/model.ts";
 import type { ClientOp, EphEvent } from "#shared/protocol.ts";
 import type { Playlist, Sound } from "#shared/sound.ts";
 import { scene as sceneOf } from "#shared/testutil.ts";
-import type { OnAnswer, OpRefusal } from "../state/types.ts";
+import type { OnAnswer, OpAnswer, OpRefusal } from "../state/types.ts";
+import { followReceipt, type FollowAt } from "../features/dm/followReceipt.ts";
 import type { RecentHandout, RecentShow } from "../features/handouts/recent.ts";
 import type { MoveRoom } from "../features/scenes/movePlayers.ts";
 import { CHIP_WORDS, DM_MENU_SECTIONS } from "./chipWords.ts";
@@ -78,8 +80,12 @@ const sounds: Record<string, Sound> = { m1: { id: "m1", rev: 0, name: "Harbor", 
 const playlists: Record<string, Playlist> = { night: { id: "night", rev: 0, name: "Night", sounds: ["m1"], repeat: "all", fade: 5 } };
 const moveRoom: MoveRoom = { viewingId: "crypt", sight: undefined, serverSound: "on", playlists, sounds, confirmed: () => null };
 
-/** A room that keeps what each run sent, said and opened. `confirmed` is the server's room a lost answer reads. */
+/** The confirmed room the words after Follow me read, with the DM where the players are. */
+const followAt = (follow: boolean): FollowAt => ({ follow, blackout: false, playersScene: "Citadel gate", away: false, unreached: null });
+
+/** A room that keeps what each run sent, said and opened. `confirmed` is the server's room a lost answer reads. `at` is what the words after Follow me read, which a test may set. */
 function fakeEnv(focusScene: string | null = "hall", confirmed: MoveRoom["confirmed"] = moveRoom.confirmed) {
+  const at: { follow: FollowAt | null } = { follow: null };
   const sent: Sent[] = [];
   const eph: EphEvent[] = [];
   const toasts: string[] = [];
@@ -99,9 +105,10 @@ function fakeEnv(focusScene: string | null = "hall", confirmed: MoveRoom["confir
     moveRoom: { ...moveRoom, confirmed },
     open: (what) => void opened.push(what),
     focus: () => (focusScene ? { sceneId: focusScene, x: 3, y: 4, zoom: 2 } : null),
+    followAt: () => at.follow,
     remember: (show) => void remembered.push(show),
   };
-  return { env, sent, eph, toasts, opened, remembered };
+  return { env, sent, eph, toasts, opened, remembered, at };
 }
 
 const titles = (sections: readonly ChipSection[]) => sections.map((s) => [s.heading ?? `(${s.key})`, s.items.map((i) => i.title)]);
@@ -150,6 +157,46 @@ describe("the DM menu (design-v1-qol.md 4, C1)", () => {
     assert.deepEqual(room.sent.map((s) => s.op), [{ t: "view.blackout", blackout: true }, { t: "view.follow", follow: false }]);
     assert.deepEqual(room.eph, [{ k: "focus", x: 3, y: 4, zoom: 2 }]);
     assert.deepEqual(room.toasts, [`info: ${CHIP_WORDS.bringEveryoneDone}`]);
+  });
+
+  test("Follow me says what it does once the server took it, from the confirmed room, and never at the press", () => {
+    for (const on of [true, false]) {
+      const room = fakeEnv();
+      item(dmMenuSections(viewOf({ follow: !on })), "follow").run(room.env);
+      assert.deepEqual(room.toasts, []);
+      room.at.follow = { ...followAt(on), blackout: true };
+      room.sent[0]!.onAnswer!("taken");
+      assert.deepEqual(room.toasts, [on ? "info: Follow me is on. Players see black until you end the blackout." : "info: Players' maps no longer follow yours."]);
+    }
+  });
+
+  test("Follow me pressed any number of times, answered in any order: only the last press speaks, once, in its own words, and only once taken", () => {
+    const answers = fc.constantFrom<OpAnswer>("taken", "refused", "unknown");
+    const steps = fc.array(fc.oneof({ weight: 1, arbitrary: fc.boolean().map((on) => ({ press: on }) as const) }, { weight: 2, arbitrary: fc.record({ pick: fc.nat(9), answer: answers }) }), { maxLength: 40 });
+    fc.assert(
+      fc.property(steps, (list) => {
+        const room = fakeEnv();
+        const waiting: number[] = [];
+        for (const step of list) {
+          const before = room.toasts.length;
+          if ("press" in step) {
+            item(dmMenuSections(viewOf({ follow: !step.press })), "follow").run(room.env);
+            waiting.push(room.sent.length - 1);
+            assert.equal(room.toasts.length, before, "a press alone says nothing");
+            continue;
+          }
+          if (waiting.length === 0) continue;
+          const [k] = waiting.splice(step.pick % waiting.length, 1) as [number];
+          const { op, onAnswer } = room.sent[k]!;
+          assert.ok(op.t === "view.follow");
+          room.at.follow = followAt(op.follow);
+          onAnswer!(step.answer);
+          const speaks = step.answer === "taken" && k === room.sent.length - 1;
+          assert.deepEqual(room.toasts.slice(before), speaks ? [`info: ${followReceipt(op.follow, followAt(op.follow))}`] : []);
+        }
+      }),
+      { numRuns: 300 },
+    );
   });
 
   test("Bring everyone here is off while the camera is not on the scene, and sends nothing then", () => {

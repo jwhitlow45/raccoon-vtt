@@ -8,8 +8,9 @@ import { Group, Help } from "../../components/Panel.tsx";
 import { Switch } from "../../components/Switch.tsx";
 import { theme } from "../../lib/theme.ts";
 import { useRoomScope, useScoped } from "../../state/scope.ts";
-import { useRoomActions, useRoomView } from "../../state/view.ts";
+import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
 import { currentFocus, focusEvent, subscribeFocus } from "./camera.ts";
+import { followAtOf, sendFollow } from "./followReceipt.ts";
 import { viewAsSlot } from "./viewAs.tsx";
 import { PartySightToggle } from "../vision/PartySightToggle.tsx";
 import { partySightSlot, visionOn } from "../vision/sightMode.ts";
@@ -32,6 +33,8 @@ type GroupFold = { open: boolean; onToggle(): void };
  */
 export function ViewControls(props: { screens: GroupFold; check: GroupFold }) {
   const actions = useRoomActions();
+  const store = useRoomStore();
+  const ui = useRoomUi();
   const view = useRoomView((s) => s.view?.meta.view);
   const members = useRoomView((s) => s.view?.members);
   const sceneId = useRoomView((s) => s.sceneId);
@@ -71,7 +74,7 @@ export function ViewControls(props: { screens: GroupFold; check: GroupFold }) {
           search="dm.screens.follow"
           help="Players' maps follow yours as you pan and zoom, until you turn this off."
           checked={view.follow}
-          onChange={(follow) => actions.dispatch({ t: "view.follow", follow })}
+          onChange={(follow) => sendFollow(actions, (text, tone) => ui.notify(text, tone), follow, () => followAtOf(store.getState()))}
         />
         <div style={{ display: "grid", gap: theme.space(1), padding: `${theme.space(2)}px 0` }}>
           <Button

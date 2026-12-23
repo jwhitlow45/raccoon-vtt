@@ -2,6 +2,7 @@ import type { Character, Handout, HandoutDoc, Member, RoomState, Scene } from "#
 import type { OpRefusal, RoomActions, Toast } from "../state/types.ts";
 import type { ModuleId } from "../features/modules/registry.ts";
 import { focusEvent, type Focus } from "../features/dm/camera.ts";
+import { sendFollow, type FollowAt } from "../features/dm/followReceipt.ts";
 import { showHandoutOp } from "../features/handouts/handouts.ts";
 import { offerable, reshowInput, type RecentHandout, type RecentRoom, type RecentShow } from "../features/handouts/recent.ts";
 import { entryKey, reshowProblem, shownOf } from "../features/handouts/recentList.ts";
@@ -60,6 +61,8 @@ export type ChipEnv = {
   open(what: ChipOpen): void;
   /** Where the DM's camera is (dm/camera.ts), for Bring everyone here. */
   focus(): Focus | null;
+  /** The confirmed room and the scene in view, for the words after Follow me (dm/followReceipt.ts). */
+  followAt(): FollowAt | null;
   /** A re-show the server took joins this device's recent handouts (recent.ts rememberShow). */
   remember(show: RecentShow): void;
 };
@@ -339,7 +342,7 @@ export function dmMenuSections(view: DmMenuView): ChipSection[] {
     checked: view.follow,
     // Enabled elsewhere too, as the panel's switch is, with the limit said on the item (ViewControls.tsx).
     ...(unreached !== null ? { description: unreached } : away && !sibling && players ? { note: followOnly(players), description: followOnlyDescription(players) } : {}),
-    run: send({ t: "view.follow", follow: !view.follow }),
+    run: followRun(!view.follow),
   });
   if (scene && away) {
     screens.push({ id: "movePlayers", kind: "movePlayers", title: CHIP_WORDS.movePlayers, role: "action", note: onScene(placeOf(scene)), ...moving(view, moveOut(view)), run: moveRun(scene, false) });
@@ -384,6 +387,14 @@ function openRun(what: ChipOpen): ChipRun {
   return (env) => {
     env.open(what);
     return OPENED;
+  };
+}
+
+/** Follow me says what it does once the server took it, since the menu that shows its check has closed by then. */
+function followRun(follow: boolean): ChipRun {
+  return (env) => {
+    sendFollow(env.actions, env.notify, follow, env.followAt);
+    return DONE;
   };
 }
 
