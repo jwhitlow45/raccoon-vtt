@@ -112,6 +112,7 @@ describe("settings form", () => {
       ],
     );
     assert.match(field.help, /hide stays out/);
+    assert.match(field.options[0]!.help, /^Players see the creatures players play and the characters in the party from the start\./);
     assert.match(field.options[0]!.help, /first turn comes, and stays/);
     assert.match(field.options[1]!.help, /Ally ring/);
     assert.equal(DEFAULT_SETTINGS.playersSeeOrder, "party");

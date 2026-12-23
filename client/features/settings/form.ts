@@ -146,7 +146,7 @@ export const SETTING_GROUPS: SettingGroup[] = [
           {
             value: "party",
             label: "Player characters, the rest on their turn",
-            help: "Players see the creatures players play from the start. Every other creature joins their order when its first turn comes, and stays for the fight. The default for new rooms.",
+            help: "Players see the creatures players play and the characters in the party from the start. Every other creature joins their order when its first turn comes, and stays for the fight. The default for new rooms.",
           },
           { value: "allies", label: "Player characters and allies, the rest on their turn", help: "As above, and creatures with the Ally ring show from the start too." },
           { value: "all", label: "Everyone", help: "Players see the whole order from the start." },
