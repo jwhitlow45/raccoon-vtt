@@ -1,4 +1,4 @@
-import { Suspense, useState, useSyncExternalStore } from "react";
+import { Suspense, useEffect, useState, useSyncExternalStore } from "react";
 import { Button } from "./components/Button.tsx";
 import { Card, Page } from "./components/Field.tsx";
 import { LoadBoundary, LoadFailureNotice } from "./components/LoadBoundary.tsx";
@@ -34,7 +34,8 @@ const Docs = retryableLazy(() => import("./pages/Docs.tsx"));
  * page or the room. A `#dm=` or `#invite=` fragment on a room path is a
  * claim. The claim is kept in state rather than read from the URL on every
  * render, because the claim removes the secret from the URL while its page
- * is still showing. It is held only while its room is the page (heldClaim).
+ * is still showing. It is held only while its room is the page (heldClaim)
+ * and nobody went Back or Forward.
  *
  * A player link's `#pw=` is gone from the URL before this renders
  * (main.tsx), and waits in lib/playerLink.ts for the room's page. Each new
@@ -60,6 +61,12 @@ function Routes() {
   const [held, setClaim] = useState<ClaimTarget | null>(null);
   const claim = heldClaim(held, route.name === "room" ? route.roomId : null, parseFragment(hash));
   if (claim !== held) setClaim(claim);
+  // Back and Forward leave the claim page, also for the same room's own page under it, whose address reads the same once the secret is gone. A link in the new address is claimed afresh.
+  useEffect(() => {
+    const left = () => setClaim(null);
+    window.addEventListener("popstate", left);
+    return () => window.removeEventListener("popstate", left);
+  }, []);
 
   switch (route.name) {
     case "home":
