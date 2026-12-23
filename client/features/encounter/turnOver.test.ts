@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import { FanoutTable } from "#server/rooms/fanoutTesting.ts";
 import type { RoomState } from "#shared/model.ts";
 import { withCellVision } from "#shared/perPlayerTestutil.ts";
 import type { ClientOp } from "#shared/protocol.ts";
@@ -7,12 +8,12 @@ import { character, DM, entry, P1, P2, reveal, room, token } from "#shared/testu
 import { tower, TOWER, UPPER } from "../floors/testing.ts";
 import { turnOp } from "./logic.ts";
 import { createTurnOver } from "./turnOver.ts";
-import { Page, TurnTable } from "./turnOverTesting.ts";
+import { Page } from "./turnOverTesting.ts";
 
 /*
  * "Morgan's turn is over.", for P1, who plays Morgan. P2 plays Wren. Every
  * state is the real reducer's, projected and sent by the server's own
- * fan-out (turnOverTesting.ts).
+ * fan-out (server/rooms/fanoutTesting.ts).
  */
 
 const OVER = "Morgan's turn is over.";
@@ -45,7 +46,7 @@ function started(change?: (state: RoomState) => void) {
   const pat = new Page(P1);
   const other = new Page(P2);
   const dm = new Page(DM);
-  const table = new TurnTable(fight(change), [pat, other, dm]);
+  const table = new FanoutTable(fight(change), [pat, other, dm]);
   assert.equal(table.play(DM, NEXT), "ok");
   assert.equal(table.state.encounter!.activeEntryId, "e-mor");
   assert.equal(pat.acting, "e-mor");
@@ -57,8 +58,7 @@ describe("a player's turn that ended", () => {
     for (const how of ["the DM's Next", "End turn"] as const) {
       const { table, pat, other, dm } = started();
       const second = new Page(P1);
-      second.connect(table.state, table.table.seq);
-      table.pages.push(second);
+      table.connect(second);
       const answer: string = how === "End turn" ? table.play(P1, endTurn(pat)) : table.play(DM, NEXT);
       assert.equal(answer, "ok", how);
       assert.equal(table.state.encounter!.activeEntryId, "e-gob", how);
@@ -142,7 +142,7 @@ describe("a player's turn that ended", () => {
     state.encounter = { rev: 0, round: 1, activeEntryId: null, entries: [entry("e-thorn", { tokenId: "thorn", value: 20 }), entry("e-gob", { tokenId: "gob", value: 15 })] };
     assert.equal(state.meta.playerSceneId, TOWER);
     const pat = new Page(P1);
-    const table = new TurnTable(state, [pat]);
+    const table = new FanoutTable(state, [pat]);
     table.play(DM, NEXT);
     table.play(DM, NEXT);
     assert.equal(table.state.encounter!.activeEntryId, "e-gob");
@@ -208,7 +208,7 @@ describe("a player's turn that ended", () => {
   test("the DM's Undo of the Next that began it ends it too", () => {
     const state = fight((s) => (s.encounter!.entries[1]!.value = 25));
     const pat = new Page(P1);
-    const table = new TurnTable(state, [pat]);
+    const table = new FanoutTable(state, [pat]);
     table.play(DM, NEXT);
     table.play(DM, NEXT);
     assert.equal(pat.acting, "e-mor");
@@ -280,14 +280,14 @@ describe("no notice", () => {
   test("for a turn that ended while the page was offline, and one stands down when a snapshot brings the row back", () => {
     const { table, pat } = started();
     table.table.play(DM, NEXT);
-    table.reconnect(pat);
+    table.connect(pat);
     assert.equal(pat.acting, "e-gob");
     assert.deepEqual(pat.notices, []);
     table.play(DM, PREVIOUS);
     table.play(DM, NEXT);
     assert.deepEqual(pat.standing, [OVER]);
     table.table.play(DM, PREVIOUS);
-    table.reconnect(pat);
+    table.connect(pat);
     assert.equal(pat.acting, "e-mor");
     assert.deepEqual(pat.standing, []);
   });

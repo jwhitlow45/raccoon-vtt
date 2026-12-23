@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { FanoutTable } from "#server/rooms/fanoutTesting.ts";
 import type { UndoTable } from "#server/rooms/undoTesting.ts";
 import type { RoomState } from "#shared/model.ts";
 import { projectState } from "#shared/project.ts";
 import type { ClientOp } from "#shared/protocol.ts";
 import { chance, character, DM, entry, int, P1, pick, rng, room, token } from "#shared/testutil.ts";
 import { turnOp } from "./logic.ts";
-import { Page, TurnTable } from "./turnOverTesting.ts";
+import { Page } from "./turnOverTesting.ts";
 
 /*
  * "Morgan's turn is over." through random fights. P1 plays Morgan and an
@@ -108,11 +109,11 @@ function stepOf(r: () => number, state: RoomState): Step {
 class Told {
   readonly pat = new Page(P1);
   readonly dm = new Page(DM);
-  readonly table: TurnTable;
+  readonly table: FanoutTable;
   #late: ClientOp | null = null;
 
   constructor(state: RoomState) {
-    this.table = new TurnTable(state, [this.pat, this.dm]);
+    this.table = new FanoutTable(state, [this.pat, this.dm]);
   }
 
   run(step: Step): { answers: string[]; expected: string[]; departed: boolean } {
@@ -120,7 +121,7 @@ class Told {
     const rows = shownRows(before);
     const acting = before.encounter?.activeEntryId ?? null;
     if (step.kind === "snapshot") {
-      this.table.reconnect(this.pat);
+      this.table.connect(this.pat);
       return { answers: [], expected: [], departed: false };
     }
     // The last press that took the turn from the row, if it was a Previous.
