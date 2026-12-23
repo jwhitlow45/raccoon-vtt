@@ -707,14 +707,15 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
   test("6. unsaved input springs back with what was typed kept, and with nothing typed each closes", async () => {
     await setUp(dm, { width: 375, height: 667, scale: 1 });
     const far = (r: Rect) => closePast(r.height) + 10;
-    // A half-typed Log message, blurred.
+    // A half-typed message in the Log: the page keeps it, so nothing would be lost and the swipe closes the sheet, with the field still in use too.
     let sheet = await openPanel(dm, "Log");
     let r = await steadyRect(sheet);
     await sheet.getByLabel("Message").fill("half a thought");
-    await sheet.getByLabel("Message").blur();
     await swipe(dmCdp, await headerPoint(sheet), far(r));
-    assert.equal(await settled(sheet), "rest", "a half-typed message let the sheet close");
-    assert.equal(await sheet.getByLabel("Message").inputValue(), "half a thought");
+    assert.equal(await settled(sheet), "gone", "a half-typed message held the sheet, whose close loses nothing");
+    sheet = await openPanel(dm, "Log");
+    r = await steadyRect(sheet);
+    assert.equal(await sheet.getByLabel("Message").inputValue(), "half a thought", "the swipe lost what was typed");
     await sheet.getByLabel("Message").fill("");
     await sheet.getByLabel("Message").blur();
     await swipe(dmCdp, await headerPoint(sheet), far(r));
@@ -1169,20 +1170,21 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
   test("12b. full screen: a flick up fills it, unsaved input stops a long swipe at normal, content drags up scroll, and a turn sideways and back keeps it", async () => {
     await setUp(dm, { width: 375, height: 667, scale: 1 });
     // A flick up fills it.
-    let sheet = await openPanel(dm, "Log");
+    let sheet = await openPanel(dm, "Dice");
     const normal = await steadyRect(sheet);
     await swipe(dmCdp, await headerPoint(sheet), -40, { flick: true });
     await waitFor("a flick up to fill the screen", async () => (await sheet.getAttribute("aria-modal")) === "true" || null, 3_000);
     await settled(sheet);
-    // A typed Log message: a long swipe from full stops at normal.
-    await sheet.getByLabel("Message").fill("still typing");
-    await sheet.getByLabel("Message").blur();
+    // A typed dice formula: a long swipe from full stops at normal.
+    const formula = sheet.getByLabel("Dice formula", { exact: true });
+    await formula.fill("2d6+3");
+    await formula.blur();
     await swipe(dmCdp, await headerPoint(sheet), longFromFull(normal.top, 667) + 10);
     await waitFor("the long swipe to stop at normal", async () => (await sheet.getAttribute("aria-modal")) === null || null, 3_000);
     assert.equal(await settled(sheet), "rest");
-    assert.equal(await sheet.getByLabel("Message").inputValue(), "still typing");
-    await sheet.getByLabel("Message").fill("");
-    await sheet.getByRole("button", { name: "Close Log" }).click();
+    assert.equal(await formula.inputValue(), "2d6+3");
+    await formula.fill("");
+    await sheet.getByRole("button", { name: "Close Dice" }).click();
 
     // Content drags up scroll, normal and full, and the sheet does not rise.
     sheet = await openPanel(dm, "Monsters");
@@ -2175,12 +2177,12 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
 
   test("fl8-unsaved. unsaved input caps closing pull at half, fills toward full screen and normal, and keeps the draft on release and cancel", async () => {
     await setUp(player, { width: 390, height: 844, scale: 1 });
-    const sheet = await openPanel(player, "Log");
+    const sheet = await openPanel(player, "Dice");
     const box = await steadyRect(sheet);
     const commit = Math.max(box.height / 2, 44);
-    const message = sheet.getByLabel("Message");
-    await message.fill("FL-8 unsent message");
-    await message.blur();
+    const formula = sheet.getByLabel("Dice formula", { exact: true });
+    await formula.fill("2d6+3");
+    await formula.blur();
     const finger = new Finger(playerCdp, player);
     await finger.down(await headerPoint(sheet));
     await finger.drag(8 + commit * 0.5);
@@ -2193,7 +2195,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
     await finger.up();
     assert.equal(await settled(sheet), "rest");
     await expectGrabberRest(sheet);
-    assert.equal(await message.inputValue(), "FL-8 unsent message");
+    assert.equal(await formula.inputValue(), "2d6+3");
     // A second finger cancels the hold and its pull even while the first remains down.
     await finger.down(await headerPoint(sheet));
     await finger.drag(8 + commit);
@@ -2202,7 +2204,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
     await expectGrabberRest(sheet);
     await finger.up();
     assert.equal(await settled(sheet), "rest");
-    assert.equal(await message.inputValue(), "FL-8 unsent message");
+    assert.equal(await formula.inputValue(), "2d6+3");
     // A draft blocks closing, but expanding and stepping back down remain permitted.
     const normal = await steadyRect(sheet);
     const step = stepOf(normal.top);
@@ -2216,7 +2218,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
     await waitFor("FL-8: the unsaved sheet to fill the screen", async () => (await sheet.getAttribute("aria-modal")) === "true" || null, 3_000);
     assert.equal(await settled(sheet), "rest");
     await expectGrabberRest(sheet);
-    assert.equal(await message.inputValue(), "FL-8 unsent message");
+    assert.equal(await formula.inputValue(), "2d6+3");
     await finger.down(await headerPoint(sheet));
     await finger.drag(8 + step * 1.05);
     await checkPull(sheet, 1);
@@ -2225,10 +2227,10 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
     await waitFor("FL-8: the unsaved sheet to return to normal", async () => (await sheet.getAttribute("aria-modal")) === null || null, 3_000);
     assert.equal(await settled(sheet), "rest");
     await expectGrabberRest(sheet);
-    assert.equal(await message.inputValue(), "FL-8 unsent message");
-    await message.fill("");
-    await message.blur();
-    await sheet.getByRole("button", { name: "Close Log" }).click();
+    assert.equal(await formula.inputValue(), "2d6+3");
+    await formula.fill("");
+    await formula.blur();
+    await sheet.getByRole("button", { name: "Close Dice" }).click();
   });
 
   // FL-14: a swipe right in a phone's panel goes back, as the Back in its header does (client/lib/backSwipe.ts).
@@ -2430,18 +2432,30 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
     assert.equal(await sheet.count(), 1, "FL-14: a swipe on a subpage left the panel");
     assert.equal(await dm.getByRole("region", { name: "Panels" }).count(), 0, "FL-14: a swipe on a subpage went to Panels");
     await sheet.getByRole("button", { name: "Close Menu" }).click();
-    // A message typed and not sent: it springs back with the words kept.
-    sheet = await openPanel(dm, "Log");
+    // A formula typed and not rolled: it springs back with the words kept.
+    sheet = await openPanel(dm, "Dice");
     await steadyRect(sheet);
-    const message = sheet.getByLabel("Message");
-    await message.fill("FL-14 unsent");
-    await message.blur();
+    const formula = sheet.getByLabel("Dice formula", { exact: true });
+    await formula.fill("2d6+3");
+    await formula.blur();
     await backSwipe(dmCdp, await leftBodyPoint(sheet), 8 + (await rectOf(sheet)).width / 2 + 60);
     assert.equal(await pageSettled(movingBody(sheet)), "rest");
     assert.equal(await sheet.count(), 1, "FL-14: unsaved words let the swipe go back");
-    assert.equal(await message.inputValue(), "FL-14 unsent");
-    await message.fill("");
-    await message.blur();
+    assert.equal(await formula.inputValue(), "2d6+3");
+    await formula.fill("");
+    await formula.blur();
+    await sheet.getByRole("button", { name: "Close Dice" }).click();
+    // A message typed and not sent: the page keeps it, so the swipe goes back.
+    sheet = await openPanel(dm, "Log");
+    await steadyRect(sheet);
+    await sheet.getByLabel("Message").fill("FL-14 unsent");
+    await sheet.getByLabel("Message").blur();
+    await backSwipe(dmCdp, await leftBodyPoint(sheet), 8 + (await rectOf(sheet)).width / 2 + 60);
+    await waitFor("FL-14: Panels after a swipe back over a message", async () => ((await sheet.count()) === 0 ? true : null), 3_000);
+    await dm.getByRole("region", { name: "Panels" }).getByRole("button", { name: "Close Panels" }).click();
+    sheet = await openPanel(dm, "Log");
+    assert.equal(await sheet.getByLabel("Message").inputValue(), "FL-14 unsent", "the swipe back lost what was typed");
+    await sheet.getByLabel("Message").fill("");
     await sheet.getByRole("button", { name: "Close Log" }).click();
     await dm.emulateMedia({ reducedMotion: "reduce" });
     try {

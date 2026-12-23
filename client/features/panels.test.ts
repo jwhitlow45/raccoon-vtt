@@ -358,6 +358,10 @@ describe("a panel whose first page has views", () => {
   });
 });
 
+test("only Chat's sheet gives way to a swipe while something is typed in it, since its page keeps what is written", () => {
+  assert.deepEqual(PANELS.filter((p) => p.keeps).map((p) => p.id), [CHAT_PANEL]);
+});
+
 describe("a panel that opens at its end", () => {
   test("it opens at its newest line each time it shows, however far up it was left and whatever came since", () => {
     const kept = new Map<string, PanelScroll>();

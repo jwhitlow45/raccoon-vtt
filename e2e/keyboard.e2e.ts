@@ -833,7 +833,7 @@ async function toastsWhileTyping(view: View, field: Locator, covers: Record<stri
     for (const text of WHISPERS) await ops.send({ t: "log.whisper", to: [run.patId], text });
     // The toasts' one status says each as it is pushed, drawn or waiting (Room.tsx ToastVoice).
     await pat.locator("[data-rvtt-toast-status]").filter({ hasText: WHISPERS[2]! }).first().waitFor({ state: "attached" });
-    // A beat for the placement to settle, short of a toast's 5 s.
+    // A beat for the placement to settle, short of a whisper's 12 s.
     await pat.waitForTimeout(400);
     misses.push(...(await toastMisses(pat, covers, view.scale)));
     const after = await box(field);

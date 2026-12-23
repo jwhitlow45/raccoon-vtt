@@ -54,5 +54,5 @@ test("a change the server has not answered is asked about on an open connection 
 });
 
 test("a chat message half typed and a new scene waiting for its answer ask nothing", () => {
-  assert.equal(asks({ holds: ["chat", { until: "finish lining up the grid", place: true }] }), null);
+  assert.equal(asks({ holds: [{ until: "send or clear your message in Chat", chat: true }, { until: "finish lining up the grid", place: true }] }), null);
 });

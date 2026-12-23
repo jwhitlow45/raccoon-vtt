@@ -1,0 +1,238 @@
+import { assertFocus, page, PageEvent, place, pointer, press, settled, type, type PageElement } from "../../components/testing/dom.ts";
+import assert from "node:assert/strict";
+import { afterEach, describe, test } from "node:test";
+import { createStore } from "zustand/vanilla";
+import type { LogEntry, Member } from "#shared/model.ts";
+import type { ClientOp } from "#shared/protocol.ts";
+import { member, room } from "#shared/testutil.ts";
+import type { ReloadHeld, Toast, ToastAction } from "../../state/types.ts";
+
+/*
+ * Reply on a whisper's toast, on a page: the toast, the field it brings up,
+ * and the presses that would send the wrong words to the wrong people.
+ */
+
+// The page has no layout, so nothing on it scrolls.
+Object.assign(globalThis, { getComputedStyle: () => ({ overflowY: "visible" }) });
+
+const { createElement, useState } = await import("react");
+const { createRoot } = await import("react-dom/client");
+const { RoomProvider } = await import("../../state/view.ts");
+const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
+const { PreviewContext } = await import("../dm/previewContext.ts");
+const { holdsPlace } = await import("../../state/types.ts");
+const { default: LogPanel } = await import("../../panels/LogPanel.tsx");
+const { ChatHold, chatComposerSlot } = await import("./composer.ts");
+const { useLogUnread } = await import("./useLogUnread.ts");
+
+const person = (id: string, name: string, kind: Member["kind"]): Member => ({ ...member(id, kind), name });
+const MEMBERS = { morgan: person("morgan", "Morgan", "dm"), jake: person("jake", "Jake", "dm"), pat: person("pat", "Pat", "player"), alex: person("alex", "Alex", "player"), alex2: person("alex2", "Alex", "player") };
+
+let leave = async () => {};
+afterEach(() => leave());
+
+/** Pat's room with Chat closed: what comes in, the toasts it brought, and Chat once something opens it. */
+async function pats(options: { preview?: boolean } = {}) {
+  const scope = new RoomScope();
+  const sent: ClientOp[] = [];
+  const toasts: { text: string; action: ToastAction | undefined }[] = [];
+  let held: ReloadHeld | null = null;
+  const base = room();
+  const view = { ...base, members: MEMBERS as Record<string, Member>, log: [] as LogEntry[] };
+  const store = createStore(() => ({ view, confirmed: view, you: { memberId: "pat", role: "player" }, sceneId: "s1", roomId: "r1", connection: "open", pending: [], settled: new Map(), refusals: new Map(), local: { selectedIds: [], multi: false } }));
+  let setOpen: (on: boolean) => void = () => {};
+  const ui = {
+    notify: (text: string, _tone: unknown, _die: unknown, action?: ToastAction) => void toasts.push({ text, action }),
+    openPanel: (id: string) => (assert.equal(id, "log"), setOpen(true)),
+    holdReload: (_key: symbol, what: ReloadHeld | null) => (held = what),
+  };
+  const at = place();
+  const Room = () => {
+    const [open, set] = useState(false);
+    setOpen = set;
+    useLogUnread(open);
+    return createElement("section", { "data-focus-home": "", tabIndex: -1 }, createElement(ChatHold), open ? createElement(LogPanel, { selectedTokenId: null, close() {}, shown: true }) : null);
+  };
+  const reactRoot = createRoot(at.root as never);
+  const drawn = createElement(RoomProvider, {
+    store: store as never,
+    actions: { dispatch: (op: ClientOp) => sent.push(op), newId: () => "id" } as never,
+    ui: ui as never,
+    assets: { url: () => "" } as never,
+    children: createElement(RoomScopeProvider, { scope, children: createElement(Room) }),
+  });
+  reactRoot.render(options.preview ? createElement(PreviewContext.Provider, { value: { memberId: "pat" } as never, children: drawn }) : drawn);
+  await settled();
+  leave = async () => {
+    reactRoot.unmount();
+    await settled();
+    scope.dispose();
+    at.remove();
+    leave = async () => {};
+  };
+  let seq = 0;
+  const update = async (patch: object) => {
+    store.setState(patch as never);
+    await settled();
+  };
+  return {
+    sent,
+    toasts,
+    held: () => held,
+    async whisper(from: string, text: string) {
+      const now = store.getState().view;
+      await update({ view: { ...now, log: [...now.log, { id: `${++seq}:0`, at: "", kind: "whisper", from, to: ["pat"], text }] } });
+      return toasts.at(-1)!;
+    },
+    members: (members: Record<string, Member>) => update({ view: { ...store.getState().view, members } }),
+    as: (memberId: string) => update({ you: { memberId, role: "player" } }),
+    open: async (on: boolean) => (setOpen(on), settled()),
+    run: async (action: ToastAction | undefined) => (action!.run(), settled()),
+    layers: () => scope.get(chatComposerSlot).getState().composer.over.map((l) => l.memberId),
+    text: () => at.root.textContent,
+    field: () => at.root.querySelector("input[maxlength]")! as PageElement & { value: string },
+    button: (name: string) => (at.root.querySelectorAll("button") as PageElement[]).find((b) => (b.getAttribute("aria-label") ?? b.textContent) === name) ?? null,
+    home: () => at.root.querySelector("[data-focus-home]"),
+    picker: () => at.root.querySelector('select[aria-label="Send to"]'),
+  };
+}
+
+const nameOf = (field: PageElement) => field.getAttribute("aria-label");
+
+describe("Reply on a whisper's toast", () => {
+  test("opens Chat with focus in an empty field for that member alone, by a name of their own", async () => {
+    const p = await pats();
+    const first = await p.whisper("alex2", "Psst");
+    assert.deepEqual([first.text, first.action?.label, first.action?.name, first.action?.mark], ["Alex 2 whispers: Psst", "Reply", "Reply to Alex 2", "reply:alex2"]);
+    await p.run(first.action);
+    assert.equal(nameOf(p.field()), "Reply to Alex 2");
+    assertFocus(p.field());
+    assert.equal(p.field().value, "");
+    assert.match(p.text(), /Replying to Alex 2\. Only Alex 2 gets it\./);
+    assert.equal(p.picker(), null, "nobody else to pick");
+    assert.ok(p.button("End reply to Alex 2"));
+  });
+
+  test("its toast gives way in a full stack, as a whisper's always did", async () => {
+    const p = await pats();
+    const { action } = await p.whisper("morgan", "Psst");
+    assert.equal(holdsPlace({ action } as Pick<Toast, "action">), false);
+    assert.equal(holdsPlace({ action: { label: "Ask for the save", run() {} } }), true);
+  });
+
+  test("none in View as a player, which sends nothing, and none while Chat shows", async () => {
+    const seen = await pats({ preview: true });
+    assert.equal((await seen.whisper("morgan", "Psst")).action, undefined);
+    await leave();
+    const p = await pats();
+    await p.open(true);
+    await p.whisper("morgan", "Psst");
+    assert.equal(p.toasts.length, 0);
+  });
+
+  test("does nothing once this page is another member's", async () => {
+    const p = await pats();
+    const { action } = await p.whisper("morgan", "Psst");
+    await p.as("alex");
+    await p.run(action);
+    assert.deepEqual(p.layers(), []);
+    assert.equal(p.field(), null);
+  });
+});
+
+describe("the field of a reply", () => {
+  test("End reply brings back what it covered, with focus in it, and a double click ends no second reply", async () => {
+    const p = await pats();
+    const morgan = await p.whisper("morgan", "One");
+    const jake = await p.whisper("jake", "Two");
+    await p.open(true);
+    p.field().focus();
+    await type("To all");
+    await p.run(morgan.action);
+    await type("To Morgan");
+    await p.run(jake.action);
+    assert.match(p.text(), /Your reply to Morgan is set aside\./);
+    const end = p.button("End reply to Jake")!;
+    await pointer(end, { lands: () => p.button("End reply to Jake") });
+    // By the clock a browser gives an event, which the page's own pointer leaves out.
+    p.button("End reply to Morgan")!.dispatchEvent(new PageEvent("click", { isTrusted: true, detail: 2, button: 0, timeStamp: performance.now() }));
+    await settled();
+    assert.deepEqual(p.layers(), ["morgan"], "the second click of a double click is no press");
+    assert.equal(p.field().value, "To Morgan");
+    assertFocus(p.field());
+    assert.match(p.text(), /Your message to Everyone is set aside\./);
+  });
+
+  test("Escape ends it and leaves for the panel's home, so what is typed next goes into no message", async () => {
+    const p = await pats();
+    const { action } = await p.whisper("morgan", "One");
+    await p.open(true);
+    p.field().focus();
+    await type("To all");
+    await p.run(action);
+    await press("Escape", { isComposing: true });
+    assert.deepEqual(p.layers(), ["morgan"], "an Escape of the word being composed is the input method's");
+    await press("Escape");
+    assert.deepEqual(p.layers(), []);
+    assert.equal(p.field().value, "To all");
+    assertFocus(p.home());
+  });
+
+  test("an Enter held from Reply sends nothing, and a fresh one is free to", async () => {
+    const p = await pats();
+    const { action } = await p.whisper("morgan", "One");
+    await p.open(true);
+    await p.run(action);
+    await type("Yes");
+    const taken: boolean[] = [];
+    const heard = (e: PageEvent) => void taken.push(e.defaultPrevented);
+    page.addEventListener("keydown", heard as never);
+    await press("Enter", { repeat: true });
+    await press("Enter");
+    page.removeEventListener("keydown", heard as never);
+    assert.deepEqual(taken, [true, false], "a browser submits the form on a key nobody took");
+  });
+
+  test("one who leaves can't get it: Send is off, the words and the last name stay, and End reply is the way on", async () => {
+    const p = await pats();
+    const { action } = await p.whisper("morgan", "One");
+    await p.run(action);
+    await type("Yes");
+    await p.members({ ...MEMBERS, morgan: { ...MEMBERS.morgan, name: "Mo" } });
+    assert.match(p.text(), /Replying to Mo\. Only Mo gets it\./);
+    const { morgan: _gone, ...left } = MEMBERS;
+    await p.members(left);
+    assert.match(p.text(), /Replying to Mo \(not available\)\. They left the room, so nobody can get this reply\./);
+    assert.equal(p.field().value, "Yes");
+    assert.equal(p.button("Send")!.disabled, true);
+    await pointer(p.button("End reply to Mo")!);
+    assert.ok(p.picker());
+  });
+
+  test("closing Chat keeps it, and it holds this page's own reload until it ends", async () => {
+    const p = await pats();
+    const { action } = await p.whisper("morgan", "One");
+    assert.equal(p.held(), null);
+    await p.run(action);
+    assert.deepEqual(p.held(), { until: "end your reply in Chat", chat: true });
+    await type("Yes");
+    await p.open(false);
+    assert.deepEqual(p.held(), { until: "send or clear your message in Chat", chat: true });
+    await p.open(true);
+    assert.equal(p.field().value, "Yes");
+    assert.ok(page.activeElement !== p.field(), "opened again without Reply, it takes no focus");
+    await pointer(p.button("End reply to Morgan")!);
+    assert.equal(p.held(), null);
+  });
+
+  test("another member's words are gone the moment the page is theirs", async () => {
+    const p = await pats();
+    const { action } = await p.whisper("morgan", "One");
+    await p.run(action);
+    await type("Yes");
+    await p.as("alex");
+    assert.equal(p.field().value, "");
+    assert.deepEqual(p.layers(), []);
+    assert.equal(p.held(), null);
+  });
+});

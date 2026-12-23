@@ -657,11 +657,11 @@ restFile(null, () => {
         assert.deepEqual(await coveredIn(pat, { left: strip.left, right: strip.right, top: bottom - 44 * z, bottom }), [], "something stands in the band");
         await shots.take(pat, "br-f-11-row");
 
-        // Shown whole, its time stops: it outlasts its 5 s, and a whisper that comes meanwhile waits undrawn.
+        // Shown whole, its time stops: it outlasts its 12 s, and a whisper that comes meanwhile waits undrawn.
         await first.getByRole("button").first().click();
         await wholeOf("First whisper.").waitFor();
         await ops.send({ t: "log.whisper", to: [run.patId], text: "Second whisper." });
-        await sleep(6_000);
+        await sleep(13_000);
         assert.equal(await wholeOf("First whisper.").count(), 1, "the whole toast ran out while shown whole");
         const second = rowOf("Second whisper.");
         assert.equal(await pat.locator("[data-toast]").filter({ hasText: "Second whisper." }).count(), 0, "the whisper that came meanwhile was drawn");
@@ -669,13 +669,14 @@ restFile(null, () => {
         // Escape shrinks it, and the one that waited takes the row, its time starting as it draws (docs/design/design-v1-bar-compact.md 3.5).
         await pat.keyboard.press("Escape");
         await second.waitFor({ timeout: 2_000 });
-        await sleep(3_500);
+        await sleep(9_000);
         assert.equal(await second.count(), 1, "the waiting whisper ran out before its time");
         // Close shrinks it as Escape does, its time held while whole and running on after.
         await second.getByRole("button").first().click();
         await wholeOf("Second whisper.").getByRole("button", { name: "Close", exact: true }).click();
         await second.waitFor();
-        await second.waitFor({ state: "detached", timeout: 6_000 });
+        // A whisper's toast stays 12 s, as each with a button does.
+        await second.waitFor({ state: "detached", timeout: 13_000 });
         // A blackout while one shows whole leaves nothing stopped after it (review BARBUILD-ASTRA-04): an error, which no fit drops, Pat's undo of a nudge to Thorn, whom the DM has moved since.
         await pat.keyboard.press("ArrowRight");
         await waitFor("Thorn a square right", () => (patSocket.state?.tokens[run.thorn.id]?.x === run.thorn.x + 1 ? true : null));
@@ -1182,7 +1183,7 @@ restFile(null, () => {
         assert.deepEqual(alignmentLines(await measureAlignment(header), "the header's summary button at 320 x 360 at 130%"), []);
         await shots.take(dm, "br-f-20-summary-in-header");
         // As the toast runs out, the row rises into the top bar's row again.
-        await toast.waitFor({ state: "detached", timeout: 8_000 });
+        await toast.waitFor({ state: "detached", timeout: 15_000 });
         await risen.waitFor({ timeout: 2_000 });
         await header.waitFor({ state: "detached", timeout: 2_000 });
         assert.equal(await rowHit(), "row", "the risen row takes no tap after the toast");

@@ -43,7 +43,7 @@ import { backoffDelay, realClock, Timer, type Clock } from "./timing.ts";
 import { addToSelection, bringToken, doneSelecting, keepSelected, selectToken, setMultiSelect, showActions, tapToken } from "./selection.ts";
 import { canonicalPanelId, panelById } from "../features/panels.ts";
 import { claimShown, toolShown } from "../features/modules/gate.ts";
-import { crossWide, EMPTY_EPHEMERAL, INITIAL_LOCAL, MAX_REFUSED, withoutBelow, withoutPanel, withoutSheets, withPanel, withPanelList, withSheetExpanded, withSheetHidden, withSidePanelHidden, withSplit, withSplitFits, withSwap, type Ended, type LocalUi, type OnAnswer, type OnRemint, type OpAnswer, type OpRefusal, type PanelHow, type PendingOp, type ReloadHeld, type ReloadHold, type RoomView, type Toast, type ToastAction, type ToastDie, type ToastSends, type UnknownCause, type You, hasButtons } from "./types.ts";
+import { crossWide, EMPTY_EPHEMERAL, INITIAL_LOCAL, MAX_REFUSED, withoutBelow, withoutPanel, withoutSheets, withPanel, withPanelList, withSheetExpanded, withSheetHidden, withSidePanelHidden, withSplit, withSplitFits, withSwap, type Ended, type LocalUi, type OnAnswer, type OnRemint, type OpAnswer, type OpRefusal, type PanelHow, type PendingOp, type ReloadHeld, type ReloadHold, type RoomView, type Toast, type ToastAction, type ToastDie, type ToastSends, type UnknownCause, type You, hasButtons, holdsPlace } from "./types.ts";
 
 export type { PendingOp } from "./types.ts";
 
@@ -204,18 +204,19 @@ export function waitedToasts(toasts: readonly Toast[], from: number, now: number
 
 /**
  * The toasts with one more added. Past MAX_TOASTS, only the oldest whose
- * words the log keeps and that has no button gives way, as when a stack
- * runs past its room (canvas/barDock.ts fitToasts, review FU22B-OP-4), so
- * a refusal, an error or a trap's Save and damage is never pushed off by
- * the toasts that follow it (reviews LP18-TO-1 and LP18-ASTRA-01). With
- * none such older than the new one, the stack grows past three instead,
- * and scrolls where it runs past its room. Each still goes with its own
- * time. The new toast always stays.
+ * words the log keeps and that has no button to hold it (types.ts
+ * holdsPlace) gives way, as when a stack runs past its room
+ * (canvas/barDock.ts fitToasts, review FU22B-OP-4), so a refusal, an error
+ * or a trap's Save and damage is never pushed off by the toasts that follow
+ * it (reviews LP18-TO-1 and LP18-ASTRA-01). With none such older than the
+ * new one, the stack grows past three instead, and scrolls where it runs
+ * past its room. Each still goes with its own time. The new toast always
+ * stays.
  */
 export function withToast(toasts: readonly Toast[], toast: Toast): Toast[] {
   let out = [...toasts, toast];
   while (out.length > MAX_TOASTS) {
-    const plain = out.slice(0, -1).findIndex((t) => t.logged === true && !hasButtons(t));
+    const plain = out.slice(0, -1).findIndex((t) => t.logged === true && !holdsPlace(t));
     if (plain === -1) break;
     out = out.filter((_, i) => i !== plain);
   }
@@ -1605,7 +1606,7 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
       else reloadHolds.set(key, what);
       const kinds = [...reloadHolds.values()];
       // One that names itself first, since the others can be seen on the page.
-      const reloadHeld: ReloadHeld | null = kinds.find((k) => typeof k === "object") ?? (kinds.some((k) => k === "typed" || k === "chat") ? "typed" : kinds.length > 0 ? "upload" : null);
+      const reloadHeld: ReloadHeld | null = kinds.find((k) => typeof k === "object") ?? (kinds.includes("typed") ? "typed" : kinds.length > 0 ? "upload" : null);
       if (get().reloadHeld !== reloadHeld) store.setState({ reloadHeld });
     },
     reloadHolds() {

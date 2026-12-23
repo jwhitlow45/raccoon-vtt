@@ -192,6 +192,13 @@ test("FU39 confer: sheet toasts stay assigned to the sheet and are dismissed whe
   assert.deepEqual(sheetToastsToDismiss(false, closed.places, new Set([1])), [1]);
 });
 
+test("a toast's button says who it answers where its word alone does not, and carries the mark of what it does", async () => {
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const drawn = (action: Toast["action"]) => /<button[^>]*>(?:Reply|Undo)<\/button>/.exec(renderToStaticMarkup(React.createElement(ToastNote, { toast: { id: 5, text: "Morgan whispers: Psst", tone: "info", action } as Toast, onDismiss() {} })))![0];
+  assert.match(drawn({ label: "Reply", name: "Reply to Morgan", mark: "reply:m1", run() {} }), /^(?=.*aria-label="Reply to Morgan")(?=.*data-rvtt-action="reply:m1")/);
+  assert.doesNotMatch(drawn({ label: "Undo", run() {} }), /aria-label|data-rvtt-action/);
+});
+
 test("a toast's chips all look alike, as the chips under a roll do", async () => {
   const { renderToStaticMarkup } = await import("react-dom/server");
   const send = (label: string) => ({ label, name: `Apply to ${label}`, send: async () => null });

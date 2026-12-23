@@ -27,7 +27,7 @@ const listed = (parts: readonly string[]) => (parts.length < 2 ? (parts[0] ?? ""
  * where the DM is, whose scene is saved.
  */
 export function leaveQuestion(on: Leaving): string | null {
-  const toDo = on.holds.flatMap((h) => (typeof h === "object" && !h.place ? [h.until] : []));
+  const toDo = on.holds.flatMap((h) => (typeof h === "object" && !h.place && !h.chat ? [h.until] : []));
   const typed = on.holds.includes("typed");
   const unsaved = unsavedChanges(on.room);
   // A PDF holds as an upload too, and has words of its own.

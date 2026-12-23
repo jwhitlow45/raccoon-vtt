@@ -8,7 +8,7 @@ import { NOTICE_TONES } from "../components/tones.ts";
 import { D20Icon } from "../features/dice/throw/D20Icon.tsx";
 import { VISUALLY_HIDDEN } from "../lib/a11y.ts";
 import { theme } from "../lib/theme.ts";
-import { hasButtons, type Toast, type ToastDie } from "../state/types.ts";
+import { holdsPlace, type Toast, type ToastDie } from "../state/types.ts";
 import { TOAST_ROW_TOP, toastPortalKey } from "./toastPlacement.ts";
 
 /** What the guard reads of a press on a toast: when it was made, and whether a person made it. */
@@ -75,7 +75,7 @@ export function useToastStack() {
     zoomAt.current = zoom;
     const room = foot * zoom - el.getBoundingClientRect().top;
     const { drop, scrolls } = fitToasts(
-      list.map((t) => ({ id: t.id, height: height(t), action: hasButtons(t), logged: t.logged === true })),
+      list.map((t) => ({ id: t.id, height: height(t), action: holdsPlace(t), logged: t.logged === true })),
       theme.space(2) * zoom,
       room,
     );
@@ -189,6 +189,8 @@ export function ToastNote(props: { toast: Toast; onDismiss(): void; form?: "stac
         {action ? (
           <Button
             size="sm"
+            aria-label={action.name}
+            data-rvtt-action={action.mark}
             onClick={(e) => {
               if (props.again?.(e)) return;
               // A button not ready, such as Forget and undo while a builder gesture waits, does nothing and keeps the toast.

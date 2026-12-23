@@ -73,6 +73,7 @@ import { Notice, NOTICE_ROOM } from "../components/Notice.tsx";
 import { useJobWaiting, usePdfJobRoom } from "../features/handouts/pdf/live.ts";
 import { useKeepOwnNames } from "../features/log/ownNames.ts";
 import { useJournalUnread } from "../features/journal/store.ts";
+import { ChatHold } from "../features/log/composer.ts";
 import { useLogUnread } from "../features/log/useLogUnread.ts";
 import { RollToasts } from "../features/dice/useRollToasts.ts";
 import { ClockChip, useClockChipText } from "../features/clock/ClockChip.tsx";
@@ -397,6 +398,8 @@ export function Room() {
       <HandoutHold />
       <CharacterFormHold />
       <PlaylistHold />
+      {/* And what is being written in Chat, which counts with the panel closed, and which a blackout keeps. */}
+      <ChatHold />
       {/* Above the blackout and scene gates, so the DM's page plays on behind a blackout and nothing stops for a scene change (docs/design/design-v1-music.md 9). */}
       <SoundHost />
       {/* Above them too, so what it says keeps its place in the room's history through a blackout (features/announce). */}
@@ -1422,6 +1425,7 @@ function RoomPage() {
               setPicker(true);
             }}
             onHide={() => ui.hideSheet(true)}
+            keeps={mounted.keeps}
             hideFocus={panelsRef}
             backLabel="All panels"
             subpage={subpages[mounted.id] ?? null}

@@ -1,6 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import type { LogEntry } from "#shared/model.ts";
+import { useScoped } from "../../state/scope.ts";
+import type { ToastAction } from "../../state/types.ts";
 import { useRoomUi, useRoomView } from "../../state/view.ts";
+import { usePreview } from "../dm/previewContext.ts";
+import { CHAT_PANEL } from "../panels.ts";
+import { chatComposerSlot, compose, replying } from "./composer.ts";
+import { personName } from "./format.ts";
 import { latestLogId, newWhispersTo, unreadCount, whisperToastText } from "./unread.ts";
 
 const EMPTY_LOG: LogEntry[] = [];
@@ -30,8 +36,10 @@ function writeSeen(key: string, id: string | null): void {
 /**
  * The Log's unread count for the Room page's buttons, and a toast for each
  * whisper to this member that arrives while the Log is not showing
- * (unread.ts). `logVisible` is whether the Log is on screen now: a phone's
- * Log sheet, or the side panel's Log tab.
+ * (unread.ts), with Reply for an answer to whoever sent it, and to nobody
+ * else. "View as a player" sends nothing, so there it has none.
+ * `logVisible` is whether the Log is on screen now: a phone's Log sheet, or
+ * the side panel's Log tab.
  */
 export function useLogUnread(logVisible: boolean): number {
   const log = useRoomView((s) => s.view?.log ?? EMPTY_LOG);
@@ -40,6 +48,8 @@ export function useLogUnread(logVisible: boolean): number {
   const roomId = useRoomView((s) => s.roomId);
   const members = useRoomView((s) => s.view?.members);
   const ui = useRoomUi();
+  const slot = useScoped(chatComposerSlot);
+  const preview = usePreview() !== null;
   const latest = latestLogId(log);
   const key = me ? seenKey(roomId, me) : null;
   const [seen, setSeen] = useState<{ key: string; id: string | null } | null>(null);
@@ -62,15 +72,30 @@ export function useLogUnread(logVisible: boolean): number {
 
   // Only a new log toasts, never the Log closing or a member's rename, so
   // the rest is read through a ref.
-  const now = useRef({ me, logVisible, members, ui });
-  now.current = { me, logVisible, members, ui };
+  const now = useRef({ me, logVisible, members, ui, slot, preview });
+  now.current = { me, logVisible, members, ui, slot, preview };
   useEffect(() => {
-    const { me, logVisible, members, ui } = now.current;
+    const { me, logVisible, members = {}, ui, slot, preview } = now.current;
     if (!me || checked.current === undefined) return;
     const fresh = newWhispersTo(log, checked.current, me);
     checked.current = latestLogId(log);
     if (logVisible) return;
-    for (const entry of fresh) ui.notify(whisperToastText(entry, members ?? {}), "info", undefined, undefined, true);
+    const replyTo = (from: string): ToastAction => {
+      const name = personName(members, from);
+      return {
+        label: "Reply",
+        name: `Reply to ${name}`,
+        mark: `reply:${from}`,
+        yields: true,
+        run() {
+          // This page may have come back as another member since, to whom nobody whispered.
+          if (now.current.me !== me) return;
+          compose(slot, me, (s) => replying(s, from, name), true);
+          ui.openPanel(CHAT_PANEL);
+        },
+      };
+    };
+    for (const entry of fresh) ui.notify(whisperToastText(entry, members), "info", undefined, preview || entry.from === undefined ? undefined : replyTo(entry.from), true);
   }, [log]);
 
   return seen && me && !logVisible ? unreadCount(log, seen.id, me) : 0;

@@ -1040,7 +1040,7 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
     // Read out from the toasts' status region, which speaks from inside the sheet while it shows (review FU22B-OP-3).
     await dialog.locator('[data-rvtt-modal-slot="status"] [data-rvtt-toast-status]').filter({ hasText: "Behind you!" }).waitFor({ state: "attached" });
     await shots.take(phone, "layout-very-short-toast-in-sheet");
-    const text = (await toast.first().textContent()) ?? "";
+    const text = "Behind you!";
     await dialog.getByRole("button", { name: "Close Initiative" }).tap();
     await dialog.waitFor({ state: "detached" });
     await phone.waitForTimeout(300);

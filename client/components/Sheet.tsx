@@ -120,6 +120,8 @@ export function Sheet(props: {
   headerWidth: number;
   /** Under the header, above the body. */
   notices?: ReactNode;
+  /** Its close and its Back throw nothing away, so neither swipe is held for what is typed in it (features/panels.ts `keeps`). */
+  keeps?: boolean;
   /** What rides the sheet's top edge at the foot: the dock's row. */
   riders?: readonly (HTMLElement | null)[];
   /** At the foot, the sheet fills the screen. Room keeps it latent elsewhere. */
@@ -165,7 +167,7 @@ export function Sheet(props: {
   const filled = mode === "bottom" && props.expanded === true;
   const { onExpand } = props;
   const full = onExpand ? { on: filled, set: onExpand, cap: props.rest ?? 0 } : undefined;
-  const swipe = useSheetSwipe(dialogRef, { enabled: mode === "bottom" && shown, onClose: props.onClose, scroller: bodyRef, riders: props.riders, item, clip: "foot", drafts, full });
+  const swipe = useSheetSwipe(dialogRef, { enabled: mode === "bottom" && shown, onClose: props.onClose, scroller: bodyRef, riders: props.riders, item, clip: "foot", drafts, keeps: props.keeps, full });
   // A drag above the normal top, and a step down from full screen, keep the whole screen's box beside the map until they come to rest.
   // Filled with focus outside it, as after a turn strip's tap, it lands on its title rather than its first control (sheetFocusAfter).
   useSheetDialog(dialogRef, { shown, modal: mode === "full" || (filled && !swipe.rising), onCancel: props.onClose, hideFocus: props.hideFocus, modalFocus: filled ? titleRef : undefined });
@@ -187,7 +189,7 @@ export function Sheet(props: {
   // A swipe right does what the header's Back does, in every mode a phone shows the sheet in (lib/backSwipe.ts). The body moves under a header that stays, grabber and all, as a phone app's page does under its bar.
   const [under, setUnder] = useState(false);
   const picture = usePagePictures(bodyRef, subpage ? subpageKey(subpage) : null);
-  useBackSwipe(dialogRef, { enabled: shown && back !== null, onBack: () => back?.onBack(), page: pageRef, item, drafts, onUnder: setUnder });
+  useBackSwipe(dialogRef, { enabled: shown && back !== null, onBack: () => back?.onBack(), page: pageRef, item, drafts, keeps: props.keeps, onUnder: setUnder });
   const actionCount = props.actions ? (props.actionCount ?? 0) : 0;
   // With a mouse the up arrow beside the grabber stands for it. While someone types, filling has no use and its room is the title's and the dock's buttons'.
   const arrows = useSheetArrows(swipe.controls);

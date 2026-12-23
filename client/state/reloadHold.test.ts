@@ -58,6 +58,7 @@ const { answerKey, draftKey } = await import("../features/rolls/logic.ts");
 const { EMPTY_PC_STATS } = await import("#shared/rules/pcStats.ts");
 const { character } = await import("#shared/testutil.ts");
 const { setModuleShown } = await import("../features/modules/store.ts");
+const { ChatHold, chatComposerSlot, COMPOSER_WAITS, replying, typed, writtenBy, EMPTY_COMPOSER } = await import("../features/log/composer.ts");
 const { followReloadHold, useReloadHold } = await import("./reloadHold.ts");
 const { createRoomStore } = await import("./store.ts");
 const { RoomProvider } = await import("./view.ts");
@@ -175,6 +176,16 @@ function keeping<S extends Store>(slot: { create(): S }, state: object) {
 const kept = { typed: { name: "Thorn" }, start: '{"name":""}' };
 const untouched = { typed: { name: "" }, start: '{"name":""}' };
 
+/** A room whose DM has something in Chat: words not sent, or an answer open and empty. */
+function writing(what: "words" | "reply") {
+  const scope = new RoomScope();
+  const store = scope.get(chatComposerSlot);
+  const mine = writtenBy(EMPTY_COMPOSER, "m1");
+  store.setState({ composer: what === "words" ? typed(mine, "message", "The bridge") : replying(mine, "p1", "Morgan") });
+  store.getInitialState = store.getState;
+  return scope;
+}
+
 describe("what holds the page's own reload goes with the form that reported it (D-261223-150)", () => {
   const kinds: { kind: string; what: ReloadHeld; Form(): ReactNode; scope?: InstanceType<typeof RoomScope> }[] = [
     { kind: "an editor or a dialog (useReloadHold)", what: "typed", Form: () => (useReloadHold(true), null) },
@@ -193,6 +204,8 @@ describe("what holds the page's own reload goes with the form that reported it (
     { kind: "a picture on its way into a handout, its form closed or not (HandoutHold)", what: "upload", Form: () => createElement(HandoutHold), scope: keeping(handoutUploadSlot, { status: "Uploading…" }) },
     { kind: "New character with its panel shut (CharacterFormHold)", what: { until: "create or cancel your new character" }, Form: () => createElement(CharacterFormHold), scope: keeping(characterPageSlot, { form: { kind: "new", id: "f1", opened: 0, kept } }) },
     { kind: "a playlist's draft with the Sound panel shut (PlaylistHold)", what: { until: "create or cancel your playlist" }, Form: () => createElement(PlaylistHold), scope: keeping(makerSlot, { draft: newDraft("", "a"), opener: null }) },
+    { kind: "words not sent in Chat (ChatHold)", what: COMPOSER_WAITS.words, Form: () => createElement(ChatHold), scope: writing("words") },
+    { kind: "a reply left open in Chat, which the next line would otherwise not go to (ChatHold)", what: COMPOSER_WAITS.reply, Form: () => createElement(ChatHold), scope: writing("reply") },
   ];
   for (const { kind, what, Form, scope } of kinds) {
     test(`${kind}: held while it is on the page, and let go as it closes`, () => {
@@ -282,14 +295,14 @@ describe("what holds the page's own reload goes with the form that reported it (
     assert.equal(held(), null);
   });
 
-  test("Leave room hears of each on its own, a chat message as one, which the notice tells as typed", () => {
+  test("Leave room hears of each on its own, a chat message as one", () => {
     const { ui, store } = newRoom();
     const [chat, scene] = [Symbol("chat"), Symbol("scene")];
     const made = { until: "finish lining up the grid", place: true } as const;
-    ui.holdReload(chat, "chat");
-    assert.equal(store.getState().reloadHeld, "typed");
+    ui.holdReload(chat, COMPOSER_WAITS.words);
+    assert.equal(store.getState().reloadHeld, COMPOSER_WAITS.words);
     ui.holdReload(scene, made);
-    assert.deepEqual(ui.reloadHolds(), ["chat", made]);
+    assert.deepEqual(ui.reloadHolds(), [COMPOSER_WAITS.words, made]);
     ui.holdReload(chat, null);
     ui.holdReload(scene, null);
     assert.deepEqual([store.getState().reloadHeld, ui.reloadHolds()], [null, []]);

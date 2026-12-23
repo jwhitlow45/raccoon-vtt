@@ -133,8 +133,15 @@ export type Toast = {
  * runs `run` and dismisses the toast. A toast with one stays a while longer,
  * so there is time to reach it.
  */
-/** A toast's button. While `ready` answers false a press does nothing, and the toast stays for a later one. */
-export type ToastAction = { label: string; run(): void; ready?(): boolean };
+/**
+ * A toast's button. While `ready` answers false a press does nothing, and
+ * the toast stays for a later one. `name` is its name for a screen reader
+ * where `label` alone says too little ("Reply to Morgan"), and `mark` its
+ * `data-rvtt-action`, one for every toast whose button does the same.
+ * `yields` says the button is only a quicker way to what the log keeps, so
+ * a full stack may still drop its toast (holdsPlace).
+ */
+export type ToastAction = { label: string; name?: string; mark?: string; run(): void; ready?(): boolean; yields?: true };
 
 /**
  * A toast's button whose op waits on the server, such as a damage roll's
@@ -150,9 +157,14 @@ export type ToastSend = { label: string; name?: string; send(): PromiseLike<stri
 /** A toast's row of ToastSend buttons after the words that name them, such as "Apply to". */
 export type ToastSends = { label: string; buttons: readonly ToastSend[] };
 
-/** Whether a toast has any button, the kind that stays longer and that a full stack never drops. */
+/** Whether a toast has any button, the kind that stays longer. */
 export function hasButtons(t: Pick<Toast, "action" | "actions">): boolean {
   return t.action !== undefined || (t.actions?.length ?? 0) > 0;
+}
+
+/** Whether a toast has a button that a full stack must leave in reach. */
+export function holdsPlace(t: Pick<Toast, "action" | "actions">): boolean {
+  return hasButtons(t) && t.action?.yields !== true;
 }
 
 /**
@@ -548,10 +560,10 @@ export type ReloadHeld = "typed" | "upload" | { readonly until: string };
 /**
  * One thing that holds it, as its form reports it, with what Leave room
  * needs to know besides (panels/leaveQuestion.ts). `chat` is a chat message
- * typed, told as the rest that is typed. `place` holds only where the DM
- * is, such as a new scene just opened: leaving loses nothing they made.
+ * typed. `place` holds only where the DM is, such as a new scene just
+ * opened: leaving loses nothing they made.
  */
-export type ReloadHold = "typed" | "chat" | "upload" | { readonly until: string; readonly place?: true };
+export type ReloadHold = "typed" | "upload" | { readonly until: string; readonly chat?: true; readonly place?: true };
 
 export type RoomView = {
   history?: HistoryView;

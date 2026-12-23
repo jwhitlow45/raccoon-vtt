@@ -102,6 +102,8 @@ export type PanelDef = {
   group: PanelGroup;
   /** It shows its newest line at its foot, so it opens there each time it shows, never where it was left. */
   opensAtEnd?: true;
+  /** Its close throws nothing away, so a swipe closes its sheet, or goes back to the list, whatever is typed in it. */
+  keeps?: true;
   /** What the panel is about, where that comes from outside it: "selection", the selected token (panelSubject). */
   subject?: "selection";
   /** Listed for a player only while their view holds the room's clock, or the panel is open (panelsFor). The DM always has it. */
@@ -122,6 +124,7 @@ function panel(def: {
   phoneOrder?: number;
   group: PanelGroup;
   opensAtEnd?: true;
+  keeps?: true;
   dmOnly?: boolean;
   narrowOnly?: boolean;
   needsClock?: boolean;
@@ -141,6 +144,7 @@ function panel(def: {
     ...(def.phoneOrder === undefined ? null : { phoneOrder: def.phoneOrder }),
     group: def.group,
     ...(def.opensAtEnd ? { opensAtEnd: def.opensAtEnd } : null),
+    ...(def.keeps ? { keeps: def.keeps } : null),
     dmOnly,
     narrowOnly: def.narrowOnly ?? false,
     needsClock: def.needsClock ?? false,
@@ -174,7 +178,7 @@ export const PANELS: readonly PanelDef[] = [
   // Sound before Time: at 640 px the tab row holds nine tabs, and the ninth is the first of Run the table after Scenes (docs/design/design-v1-sound-layout.md 3.1).
   panel({ id: SOUND_PANEL, title: "Sound", icon: "music", order: 34, group: "table", needsSound: true, guide: "music-and-sound", load: () => import("./sound/panel/SoundPanel.tsx") }),
   panel({ id: TIME_PANEL, title: "Time", icon: "time", order: 36, group: "table", needsClock: true, guide: "time-and-the-calendar", load: () => import("./clock/TimePanel.tsx") }),
-  panel({ id: CHAT_PANEL, title: "Log", icon: "log", order: 16, phoneOrder: 9, group: "play", opensAtEnd: true, load: () => import("../panels/LogPanel.tsx") }),
+  panel({ id: CHAT_PANEL, title: "Log", icon: "log", order: 16, phoneOrder: 9, group: "play", opensAtEnd: true, keeps: true, load: () => import("../panels/LogPanel.tsx") }),
   panel({ id: "journal", title: "Journal", icon: "journal", order: 18, group: "play", load: () => import("./journal/JournalPanel.tsx") }),
   panel({ id: "characters", title: "Characters", icon: "characters", order: 44, playerOrder: 17, group: "prepare", guide: "characters-and-their-stat-blocks", load: () => import("./tokens/CharactersPanel.tsx") }),
   panel({ id: "monsters", title: "Monsters", icon: "monsters", order: 40, group: "prepare", dmOnly: true, guide: "monsters", load: () => import("./tokens/MonstersPanel.tsx") }),

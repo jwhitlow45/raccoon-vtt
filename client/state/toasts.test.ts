@@ -58,6 +58,13 @@ describe("withToast: past three toasts, only whispers and rolls give way (review
     assert.deepEqual(ids(list), [1, 2, 5]);
   });
 
+  test("a whisper's Reply is only a quicker way to its line, so an old one still gives way, and keeps its longer time until then", () => {
+    const whisper = (id: number): Toast => ({ ...note(id, id), logged: true, action: { label: "Reply", yields: true, run() {} } });
+    assert.deepEqual(ids(withToast([whisper(1), whisper(2), whisper(3)], whisper(4))), [2, 3, 4]);
+    assert.deepEqual(ids(withToast([{ ...withButton(1, 1), logged: true }, whisper(2), refusal(3)], whisper(4))), [1, 3, 4], "never a trap's Save and damage before it");
+    assert.equal(toastsLeft([whisper(1)], 1)[0]!.ms, ACTION_TOAST_MS);
+  });
+
   test("with no older whisper or roll to give way, nothing goes: refusals and buttons stay past three, and the newest always stays (review LP18-ASTRA-01)", () => {
     let list = withToast([], refusal(1));
     list = withToast(list, refusal(2));

@@ -452,6 +452,8 @@ export type BackSwipeOptions = {
   /** What it shows: a change ends a drag at once and drops a slide's back. */
   item: string;
   drafts?: DraftRegistry | null;
+  /** Its Back keeps everything typed, so unsaved input never holds the swipe (sheetSwipe.ts `keeps`). */
+  keeps?: boolean;
   /** Draws what Back leads to under the body, dimmed by an element marked UNDER_DIM_ATTR, or takes it away. */
   onUnder?(on: boolean): void;
 };
@@ -567,6 +569,7 @@ export function useBackSwipe(surface: RefObject<HTMLElement | null>, options: Ba
         return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
       },
       unsaved() {
+        if (latest.current.options.keeps) return false;
         if (latest.current.options.drafts?.any()) return true;
         const active = document.activeElement;
         return active !== null && el.contains(active) && values.changed(active as unknown as FieldNode);

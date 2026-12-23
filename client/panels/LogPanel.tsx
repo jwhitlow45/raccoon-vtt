@@ -1,5 +1,6 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type FormEvent, type Ref } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type FormEvent, type KeyboardEvent, type Ref, type RefObject } from "react";
 import { flushSync } from "react-dom";
+import { useStore } from "zustand";
 import type { LogEntry } from "#shared/model.ts";
 import { describeEvent, displayLog, secretRunText } from "#shared/logText.ts";
 import { MAX_CHAT } from "#shared/protocol.ts";
@@ -7,19 +8,21 @@ import { Button } from "../components/Button.tsx";
 import { Checkbox } from "../components/Checkbox.tsx";
 import { Empty } from "../components/Empty.tsx";
 import { Input, Select } from "../components/Field.tsx";
+import { usePressGuard } from "../components/rowsInPlace.ts";
 import { stickyPaneFoot } from "../components/Sheet.tsx";
 import {
   chatTargets,
   composerTarget,
   memberName,
   mergeLog,
-  messageOp,
   secretRuns,
   targetKey,
   whisperHeading,
   type LogNames,
   type LogRow,
+  type messageOp,
 } from "../features/log/format.ts";
+import { addressed, chatComposerSlot, compose, composerOp, endedReply, layerKey, replyLine, replyName, sentFrom, setAside, topLayer, typed, writtenBy } from "../features/log/composer.ts";
 import { canUndoLogLine } from "../features/encounter/hpLog.ts";
 import { useConfirmedSeq } from "../features/encounter/hooks.ts";
 import { usePreview } from "../features/dm/previewContext.ts";
@@ -34,8 +37,10 @@ import { memberInk } from "../lib/accent.ts";
 import { effectiveZoom } from "../features/device/layout.ts";
 import { startInScrollBox } from "../lib/reveal.ts";
 import { useScheme } from "../lib/scheme.ts";
-import { useUnsavedInput } from "../lib/sheetSwipe.ts";
+import { isComposing } from "../lib/composing.ts";
+import { leaveField } from "../lib/escape.ts";
 import { theme } from "../lib/theme.ts";
+import { useScoped } from "../state/scope.ts";
 import { useRoomActions, useRoomView } from "../state/view.ts";
 
 const EMPTY_LOG: LogEntry[] = [];
@@ -369,6 +374,7 @@ export default function LogPanel(props: PanelProps) {
       <Composer
         names={names}
         me={me}
+        shown={shown}
         inputRef={composerRef}
         scrolls={short}
         onSend={(op) => {
@@ -502,26 +508,61 @@ function EntryRow(props: LogRow & { names: LogNames; me: string; dm: boolean; ca
   );
 }
 
-function Composer(props: { names: LogNames; me: string; inputRef: Ref<HTMLInputElement>; /** Whether it scrolls with the lines, in a pane too short to stick to. */ scrolls: boolean; onSend(op: NonNullable<ReturnType<typeof messageOp>>): boolean }) {
-  const [text, setText] = useState("");
-  // A half-typed message keeps the sheet from a swipe's close (docs/design/design-v1-sheet-swipe.md 4.5).
-  useUnsavedInput(text.trim() !== "", undefined, "chat");
-  const [targetId, setTargetId] = useState("all");
-  const [error, setError] = useState<string | null>(null);
-  const targets = useMemo(() => chatTargets(props.names.members, props.me), [props.names.members, props.me]);
-  const chosen = composerTarget(targets, targetId, props.names.members);
-  const whisper = chosen.gone || chosen.target.kind !== "all";
+/**
+ * What is being written, at the panel's foot: the message with its "To", or
+ * an answer to one member's whisper over it (features/log/composer.ts). Only
+ * drawn here. The page keeps it, so the panel's close loses nothing, and a
+ * swipe closes it whatever is typed (features/panels.ts `keeps`).
+ */
+function Composer(props: { names: LogNames; me: string; shown: boolean; inputRef: RefObject<HTMLInputElement | null>; /** Whether it scrolls with the lines, in a pane too short to stick to. */ scrolls: boolean; onSend(op: NonNullable<ReturnType<typeof messageOp>>): boolean }) {
+  const { me, shown, inputRef } = props;
+  const { members } = props.names;
+  const slot = useScoped(chatComposerSlot);
+  const written = useStore(slot, (s) => s.composer);
+  const focusNext = useStore(slot, (s) => s.focusNext);
+  const composer = useMemo(() => writtenBy(written, me), [written, me]);
+  const layer = topLayer(composer);
+  const key = layerKey(layer);
+  const reply = layer.kind === "reply" ? layer : null;
+  const targets = useMemo(() => chatTargets(members, me), [members, me]);
+  const chosen = composerTarget(targets, composer.message.to, members);
+  const line = reply ? replyLine(reply, members) : null;
+  const gone = line ? line.gone : chosen.gone;
+  const aside = setAside(composer, members, me);
+  const name = reply ? `Reply to ${replyName(reply, members)}` : null;
+  const lineId = useId();
+  const whisper = !reply && (chosen.gone || chosen.target.kind !== "all");
+  const ready = composerOp(composer, members, me);
+
+  // Asked for from outside, as Reply on a whisper's toast does, and taken once the field is on screen (features/outliner does the same for its search).
+  useEffect(() => {
+    if (!shown || !focusNext) return;
+    slot.setState({ focusNext: false });
+    const field = inputRef.current;
+    if (!field) return;
+    field.focus({ preventScroll: true });
+    field.setSelectionRange(field.value.length, field.value.length);
+  }, [shown, focusNext, key, slot, inputRef]);
+
+  // A second click of a double click on End reply would end the reply that came up in its place.
+  const guard = usePressGuard([key]);
+  const endReply = (focus: boolean) => compose(slot, me, (s) => endedReply(s, key), focus);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    const message = text.trim();
-    if (!message || chosen.gone) return;
-    const op = messageOp(chosen.target, message, props.names.members, props.me);
-    if (!op) return setError("There is nobody to whisper to.");
-    if (props.onSend(op)) {
-      setText("");
-      setError(null);
-    }
+    if (ready && props.onSend(ready.op)) compose(slot, me, (s) => sentFrom(s, ready.key));
+  };
+
+  const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (isComposing(e.nativeEvent) || e.defaultPrevented) return;
+    // Held from the press that brought this field up, Enter would send what had only just come back into it.
+    if (e.key === "Enter" && e.repeat) return e.preventDefault();
+    if (e.key !== "Escape" || !reply) return;
+    e.preventDefault();
+    e.stopPropagation();
+    // To the panel's name and never into the field, which holds another message now, so nothing typed next lands in it.
+    leaveField(e.currentTarget);
+    endReply(false);
   };
 
   return (
@@ -538,56 +579,59 @@ function Composer(props: { names: LogNames; me: string; inputRef: Ref<HTMLInputE
         borderTop: `${theme.line.border}px solid ${theme.color.border}`,
       }}
     >
-      <Select
-        aria-label="Send to"
-        search="log.send-to"
-        error={chosen.gone}
-        value={targetId}
-        onChange={(e) => {
-          setTargetId(e.target.value);
-          setError(null);
-        }}
-      >
-        {chosen.gone ? (
-          <option value={targetId} disabled>
-            To: {chosen.label}
-          </option>
-        ) : null}
-        {targets.map((t) => (
-          <option key={targetKey(t.target)} value={targetKey(t.target)}>
-            To: {t.label}
-          </option>
-        ))}
-      </Select>
-      {chosen.gone ? (
+      <div {...guard} style={{ display: "contents" }}>
+        {reply && line ? (
+          <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", justifyContent: "flex-end", gap: theme.space(2) }}>
+            <div id={lineId} style={{ flex: "1 1 180px", minWidth: 0, display: "grid", gap: theme.space(0.5), fontSize: theme.font.small, lineHeight: theme.leading.body, overflowWrap: "anywhere" }}>
+              <span role={line.gone ? "alert" : undefined} style={{ color: line.gone ? theme.color.dangerText : theme.color.text }}>
+                {line.text}
+              </span>
+              {aside ? <span style={{ color: theme.color.textMuted }}>{aside}</span> : null}
+            </div>
+            <Button size="sm" aria-label={`End reply to ${replyName(reply, members)}`} onClick={() => endReply(true)} style={{ flex: "none" }}>
+              End reply
+            </Button>
+          </div>
+        ) : (
+          <Select aria-label="Send to" search="log.send-to" error={chosen.gone} value={composer.message.to} onChange={(e) => compose(slot, me, (s) => addressed(s, e.target.value))}>
+            {chosen.gone ? (
+              <option value={composer.message.to} disabled>
+                To: {chosen.label}
+              </option>
+            ) : null}
+            {targets.map((t) => (
+              <option key={targetKey(t.target)} value={targetKey(t.target)}>
+                To: {t.label}
+              </option>
+            ))}
+          </Select>
+        )}
+      </div>
+      {!reply && chosen.gone ? (
         <span role="alert" style={{ color: theme.color.dangerText, fontSize: theme.font.small }}>
           Whoever this whisper was for can no longer get it. Pick who to send it to.
         </span>
       ) : null}
       <div style={{ display: "flex", gap: theme.space(2) }}>
         <Input
-          ref={props.inputRef}
+          // Each layer has a field of its own, so the browser's undo never brings the words of one into another.
+          key={key}
+          ref={inputRef}
           search="log.message"
-          aria-label={whisper ? "Whisper" : "Message"}
-          value={text}
+          aria-label={name ?? (whisper ? "Whisper" : "Message")}
+          aria-describedby={reply ? lineId : undefined}
+          value={layer.text}
           maxLength={MAX_CHAT}
           enterKeyHint="send"
-          placeholder={whisper ? "Whisper" : "Message everyone"}
-          onChange={(e) => {
-            setText(e.target.value);
-            setError(null);
-          }}
+          placeholder={name ?? (whisper ? "Whisper" : "Message everyone")}
+          onChange={(e) => compose(slot, me, (s) => typed(s, key, e.target.value))}
+          onKeyDown={onKeyDown}
           style={{ flex: 1, minWidth: 0 }}
         />
-        <Button type="submit" variant="primary" disabled={text.trim() === "" || chosen.gone}>
+        <Button type="submit" variant="primary" disabled={!ready || gone}>
           Send
         </Button>
       </div>
-      {error ? (
-        <span role="alert" style={{ color: theme.color.dangerText, fontSize: theme.font.small }}>
-          {error}
-        </span>
-      ) : null}
     </form>
   );
 }

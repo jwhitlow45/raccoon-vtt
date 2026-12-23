@@ -22,6 +22,7 @@ import { HISTORY_ROWS, historyKey, HistoryWindow, type HistoryPage, type History
 const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { RoomProvider } = await import("../state/view.ts");
+const { RoomScope, RoomScopeProvider } = await import("../state/scope.ts");
 const { PreviewContext } = await import("../features/dm/previewContext.ts");
 const { default: LogPanel } = await import("./LogPanel.tsx");
 
@@ -210,7 +211,7 @@ test("the Log's window is for the version its room holds, in a preview too", () 
     const store = createStore(() => ({ roomId: "R", view, you, sceneId: "s1", serverVersion }) as unknown as RoomView);
     const panel = createElement(LogPanel, { selectedTokenId: null, shown: true, close() {} });
     const children = previewOf === null ? panel : createElement(PreviewContext.Provider, { value: { memberId: previewOf, name: "Pat" } }, panel);
-    renderToStaticMarkup(createElement(RoomProvider, { store: store as never, actions: {} as never, ui: {} as never, children }));
+    renderToStaticMarkup(createElement(RoomProvider, { store: store as never, actions: {} as never, ui: {} as never, children: createElement(RoomScopeProvider, { scope: new RoomScope(), children }) }));
     return [...new Set(keys)];
   };
   try {

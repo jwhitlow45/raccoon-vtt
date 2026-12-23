@@ -1775,10 +1775,11 @@ export function toastLayerPlace(state: ToastPlaces, ids: readonly number[], colu
  * (docs/design/design-v1-bar-dock.md 1.3, decided for review LP16-PT-2), the room
  * running from the stack's top down to the tool's highest control, which
  * stands over the screen's foot. First the oldest toasts whose words the
- * log keeps (`logged`, as a whisper's) and that have no button go, never
- * the newest, since stale ones would stand between a toast with a button
- * and its tap. A refusal or an error the log never sees stays, as does a
- * toast with a button (review FU22B-OP-4). If the rest still runs past,
+ * log keeps (`logged`, as a whisper's) and that no button holds in place
+ * go, never the newest, since stale ones would stand between a toast with a
+ * button and its tap. A refusal or an error the log never sees stays, as
+ * does a toast with a button (review FU22B-OP-4), except one that yields,
+ * as a whisper's Reply does (state/types.ts holdsPlace). If the rest still runs past,
  * the stack scrolls in its room, the newest in view. `stack` is the
  * toasts oldest first with their heights, and `gap` the space between
  * two, in the unit of `room`. Half a pixel of rounding still fits.
