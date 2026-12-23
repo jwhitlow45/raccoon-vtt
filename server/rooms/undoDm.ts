@@ -1,7 +1,7 @@
 import { keys, parseKey, readEntity } from "#shared/keys.ts";
 import { givesMoreThanWords, hpSettingIdle } from "#shared/dmCharacters.ts";
 import type { Character, RoomState, Token } from "#shared/model.ts";
-import { coveredToken } from "#shared/players.ts";
+import { coveredToken, partysCharacter } from "#shared/players.ts";
 import { stableStringify } from "#shared/project.ts";
 import type { RestoreEntry } from "#shared/protocol.ts";
 import { ownEntry } from "#shared/records.ts";
@@ -20,12 +20,23 @@ const POSE_KEYS = new Set<string>(POSE_FIELDS);
 const NUMBERING_FIELDS = ["met", "number"] as const;
 const NUMBERING_KEYS = new Set<string>(NUMBERING_FIELDS);
 
+/** What a change of whose a character is gives its tokens (shared/reducer/room.ts hpStartsInWords and joinsAsPlayerCharacter). */
+const PARTY_FIELDS = ["kind", "hpVisibility"] as const;
+const PARTY_FIELD_KEYS = new Set<string>(PARTY_FIELDS);
+
 /** After-values belong to the action that created this entry, including an Undo that created a Redo entry. */
 export type DmHistoryValues = {
   after: Record<string, unknown>;
   poseKeys: Set<string>;
   /** The tokens whose "Players see HP as" gives more than words and did nothing when the step was made (shared/dmCharacters.ts hpSettingIdle). */
   idleHp: Set<string>;
+  /** The NPC tokens whose character was the DM's own when the step was made, so that kind was no pick of the DM's. */
+  dmsOwn: Set<string>;
+  /**
+   * The tokens that changed because the step changed their character. An undo or a redo gives back those fields alone, on the
+   * token as it is by then, and leaves out a token that is gone, since the step was no edit of the token.
+   */
+  partyKeys: Set<string>;
 };
 export type HistoryConflict = { key: string; current: unknown; pose: boolean };
 
@@ -37,13 +48,29 @@ function nonPose(token: Token): string {
   return stableStringify(Object.fromEntries(Object.entries(token).filter(([key]) => key !== "rev" && !POSE_KEYS.has(key) && !NUMBERING_KEYS.has(key))));
 }
 
+/** The token without what its character's place gives it, and without its number, as nonPose leaves it out. */
+function besideParty(token: Token): string {
+  return stableStringify(Object.fromEntries(Object.entries(token).filter(([key]) => key !== "rev" && !PARTY_FIELD_KEYS.has(key) && !NUMBERING_KEYS.has(key))));
+}
+
+const sameParty = (a: Token, b: Token): boolean => PARTY_FIELDS.every((key) => a[key] === b[key]);
+
+/** The character the token plays, as given. */
+function characterOfToken(characters: RoomState["characters"], token: Token): Character | undefined {
+  return "ref" in token.actor ? ownEntry(characters, token.actor.ref) : undefined;
+}
+
 export function dmHistoryValues(inverse: readonly RestoreEntry[], before: RoomState, after: RoomState, adaptPose: boolean): DmHistoryValues {
-  const values: DmHistoryValues = { after: {}, poseKeys: new Set(), idleHp: new Set() };
+  const values: DmHistoryValues = { after: {}, poseKeys: new Set(), idleHp: new Set(), dmsOwn: new Set(), partyKeys: new Set() };
+  const characters = new Set(inverse.flatMap((entry) => (parseKey(entry.key)?.kind === "character" ? [entry.key] : [])));
   for (const entry of inverse) {
     const current = readEntity(after, entry.key);
     values.after[entry.key] = current;
     const token = parseKey(entry.key)?.kind === "token" ? (entry.value as Token | null | undefined) : null;
     if (token && givesMoreThanWords(token) && hpSettingIdle(before, token)) values.idleHp.add(entry.key);
+    const plays = token ? characterOfToken(before.characters, token) : undefined;
+    if (token?.kind === "npc" && plays && !partysCharacter(before, plays)) values.dmsOwn.add(entry.key);
+    if (token && current && plays && characters.has(keys.character(plays.id)) && besideParty(token) === besideParty(current as Token)) values.partyKeys.add(entry.key);
     if (!adaptPose || parseKey(entry.key)?.kind !== "token" || !entry.value || !current) continue;
     if (nonPose(entry.value as Token) === nonPose(current as Token)) values.poseKeys.add(entry.key);
   }
@@ -52,14 +79,18 @@ export function dmHistoryValues(inverse: readonly RestoreEntry[], before: RoomSt
 
 export function mergeDmHistory(older: DmHistoryValues | undefined, newer: DmHistoryValues | undefined): DmHistoryValues | undefined {
   if (!older || !newer) return undefined;
-  const poseKeys = new Set(older.poseKeys);
-  for (const key of Object.keys(newer.after)) {
-    if (newer.poseKeys.has(key) && (!(key in older.after) || older.poseKeys.has(key))) poseKeys.add(key);
-    else poseKeys.delete(key);
-  }
+  // Eligible while every op of the step that touched the key was.
+  const throughout = (of: "poseKeys" | "partyKeys") => {
+    const out = new Set(older[of]);
+    for (const key of Object.keys(newer.after)) {
+      if (newer[of].has(key) && (!(key in older.after) || older[of].has(key))) out.add(key);
+      else out.delete(key);
+    }
+    return out;
+  };
   // The merged step puts back what a key held before its first op.
-  const idleHp = new Set([...older.idleHp, ...[...newer.idleHp].filter((key) => !(key in older.after))]);
-  return { after: { ...older.after, ...newer.after }, poseKeys, idleHp };
+  const atFirst = (of: "idleHp" | "dmsOwn") => new Set([...older[of], ...[...newer[of]].filter((key) => !(key in older.after))]);
+  return { after: { ...older.after, ...newer.after }, poseKeys: throughout("poseKeys"), idleHp: atFirst("idleHp"), dmsOwn: atFirst("dmsOwn"), partyKeys: throughout("partyKeys") };
 }
 
 export function historyConflicts(state: RoomState, entries: readonly RestoreEntry[], values?: DmHistoryValues): HistoryConflict[] {
@@ -68,7 +99,8 @@ export function historyConflicts(state: RoomState, entries: readonly RestoreEntr
     const current = readEntity(state, entry.key);
     const saved = values?.after[entry.key];
     const byPose = values?.poseKeys.has(entry.key) === true && current !== null && saved != null;
-    const matches = byPose ? pose(current as Token) === pose(saved as Token) : guardMatches(entry, current);
+    const byParty = values?.partyKeys.has(entry.key) === true && saved != null;
+    const matches = byPose ? pose(current as Token) === pose(saved as Token) : byParty ? current === null || sameParty(current as Token, saved as Token) : guardMatches(entry, current);
     if (!matches) conflicts.push({ key: entry.key, current, pose: byPose });
   }
   return conflicts;
@@ -99,25 +131,43 @@ function charactersAfter(state: RoomState, entries: readonly RestoreEntry[]): Pi
  * (`areasAcross`), as the move itself took those attached then (shared/reducer/tokens.ts areasFollow).
  *
  * A token comes back with the "Players see HP as" it had, but where that did nothing at the step and counts as the
- * restore leaves its character, it comes back in words (shared/reducer/room.ts hpStartsInWords).
+ * restore leaves its character, it comes back in words (shared/reducer/room.ts hpStartsInWords). And an NPC of a
+ * character that joined the party since the step comes back as a player character (joinsAsPlayerCharacter).
  */
 export function dmPoseRestore(state: RoomState, entries: readonly RestoreEntry[], values?: DmHistoryValues): RestoreEntry[] {
-  const hpAsItCounts = (entry: RestoreEntry): RestoreEntry => {
-    if (!values?.idleHp.has(entry.key) || !entry.value || !coveredToken(charactersAfter(state, entries), entry.value as Token)) return entry;
-    return { ...entry, value: { ...(entry.value as Token), hpVisibility: "label" } };
+  const asItCounts = (entry: RestoreEntry): RestoreEntry => {
+    const inWords = values?.idleHp.has(entry.key) === true;
+    const dmsOwn = values?.dmsOwn.has(entry.key) === true;
+    if (!entry.value || (!inWords && !dmsOwn)) return entry;
+    const after = charactersAfter(state, entries);
+    const token = entry.value as Token;
+    const character = characterOfToken(after.characters, token);
+    return {
+      ...entry,
+      value: {
+        ...token,
+        ...(inWords && coveredToken(after, token) ? { hpVisibility: "label" } : {}),
+        ...(dmsOwn && character && partysCharacter(after, character) ? { kind: "pc" } : {}),
+      },
+    };
   };
-  const adapted = entries.map((entry) => {
-    if (!values?.poseKeys.has(entry.key)) return hpAsItCounts(entry);
+  const adapted = entries.flatMap((entry): RestoreEntry[] => {
     const current = readEntity(state, entry.key) as Token | null;
-    const saved = values.after[entry.key] as Token | null | undefined;
-    if (!current || !saved || !entry.value || pose(current) !== pose(saved)) return hpAsItCounts(entry);
+    const saved = values?.after[entry.key] as Token | null | undefined;
+    if (values?.partyKeys.has(entry.key) && saved && entry.value) {
+      if (!current) return [];
+      if (!sameParty(current, saved)) return [asItCounts(entry)];
+      const { kind, hpVisibility } = entry.value as Token;
+      return [asItCounts({ key: entry.key, value: { ...current, kind, hpVisibility }, expectHash: guardHash(entry.key, current) })];
+    }
+    if (!values?.poseKeys.has(entry.key) || !current || !saved || !entry.value || pose(current) !== pose(saved)) return [asItCounts(entry)];
     const before = entry.value as Token;
     const value = { ...current };
     for (const key of [...POSE_FIELDS, ...NUMBERING_FIELDS]) {
       delete (value as unknown as Record<string, unknown>)[key];
       if (before[key] !== undefined) (value as unknown as Record<string, unknown>)[key] = before[key];
     }
-    return { key: entry.key, value, expectHash: guardHash(entry.key, current) };
+    return [{ key: entry.key, value, expectHash: guardHash(entry.key, current) }];
   });
   // An area the step holds keeps the step's own entry and guard, so one changed since still answers as changed.
   return [...adapted, ...areasAcross(state, adapted, new Set(entries.map((entry) => entry.key)))];

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Character, RoomState, Token } from "./model.ts";
 import { characterPlaysAs, rollsInitiative, tokenPlaysAs } from "./players.ts";
+import { canApply } from "./permissions.ts";
 import { projectState } from "./project.ts";
 import type { Op } from "./protocol.ts";
 import { applyOp } from "./reducer.ts";
@@ -134,6 +135,71 @@ describe("a member removed from the room", () => {
 
   test("marks none in a room's ops from before version 74", () => {
     assert.equal("party" in removed({ ownerIds: ["p1"] }, 73), false);
+  });
+});
+
+describe("a character of the DM's own that joins the party", () => {
+  const npc = (id: string, over: Partial<Token> = {}) => plays(id, { kind: "npc", hpVisibility: "label", ...over });
+  const kinds = (state: RoomState) => Object.fromEntries(Object.values(state.tokens).map((t) => [t.id, t.kind]));
+  const joins = (patch: object): Op => ({ t: "character.update", characterId: "korvath", patch }) as Op;
+  const party = joins({ party: true });
+
+  test("its NPC tokens become a player character's, on every scene, by the mark, a player or a DM who owns it", () => {
+    const tokens = [npc("harbor"), npc("far", { sceneId: "s2", visibility: "dm" }), npc("hood", { nameHidden: true })];
+    for (const op of [party, joins({ ownerIds: ["p1"] }), joins({ ownerIds: ["dm2"] }), joins({ name: "Kor", ownerIds: ["p1"], party: true })]) {
+      assert.deepEqual(kinds(apply(table(WHOSE.dm, tokens), op)), { harbor: "pc", far: "pc", hood: "pc" }, JSON.stringify(op));
+    }
+  });
+
+  test("so its player rolls its Initiative and renames it, and it wins a tie a player character wins", () => {
+    let state = table(WHOSE.dm, [npc("harbor"), token("orc", { kind: "monster", name: "Orc" })]);
+    state = { ...state, meta: { ...state.meta, settings: { ...state.meta.settings, monsterInitScore: true } } };
+    state = apply(state, joins({ ownerIds: ["p1"] }));
+    const rename: Op = { t: "token.update", tokenId: "harbor", patch: { name: "Korvath" } };
+    assert.deepEqual(canApply(rename, P1, state, { canUseAsset: () => true }), { ok: true });
+    const fight = apply(state, { t: "encounter.start", entries: [{ id: "orc", tokenId: "orc", value: 9 }, { id: "row", tokenId: "harbor" }] } as Op);
+    assert.equal(fight.encounter!.entries.find((e) => e.id === "row")!.value, null, "it waits for the player's roll");
+    const tied = apply(state, { t: "encounter.start", entries: [{ id: "orc", tokenId: "orc", value: 9 }, { id: "row", tokenId: "harbor", value: 9 }] } as Op);
+    assert.deepEqual(tied.encounter!.entries.map((e) => e.id), ["row", "orc"]);
+  });
+
+  test("any other kind stays, as do another creature's and one that plays another character", () => {
+    const others = [npc("harbor", { kind: "monster" }), npc("mark", { kind: "object" }), npc("guard", { actor: { inline: actor() } }), npc("thorn", { actor: { ref: "thorn" } })];
+    const state = table(WHOSE.dm, others);
+    state.characters.thorn = character("thorn", { name: "Thorn", ownerIds: [] });
+    assert.deepEqual(kinds(apply(state, party)), { harbor: "monster", mark: "object", guard: "npc", thorn: "npc" });
+  });
+
+  test("an NPC the DM picks for one of the party's stays, whoever plays it next", () => {
+    let state = apply(table(WHOSE.dm, [npc("harbor")]), party);
+    state = apply(state, { t: "token.update", tokenId: "harbor", patch: { kind: "npc" } });
+    for (const op of [joins({ ownerIds: ["p1"] }), joins({ party: false }), joins({ ownerIds: ["p1", "p2"] }), joins({ name: "Kor" })]) {
+      state = apply(state, op);
+      assert.equal(state.tokens.harbor!.kind, "npc", JSON.stringify(op));
+    }
+  });
+
+  test("one that hides its name keeps its kind while the table numbers it, so players read no change", () => {
+    const hooded = (over: Partial<Token>) => npc("hood", { nameHidden: true, publicName: "Hooded figure", ...over });
+    const state = table(WHOSE.dm, [hooded({ met: 1, number: 2 })]);
+    state.scenes.s1 = { ...state.scenes.s1!, numbers: { names: { "Hooded figure": [1, 2] } } };
+    // Every player sees one of the party's through the fog, whatever its kind.
+    const read = (s: RoomState) => ({ ...projectState(s, { memberId: "p2", role: "player" }, { sceneId: null }).tokens.hood!, aboveFog: true });
+    assert.equal(read(state).number, 2);
+    const joined = apply(state, party);
+    assert.equal(joined.tokens.hood!.kind, "npc");
+    assert.deepEqual(read(joined), read(state));
+    const plain = table(WHOSE.dm, [hooded({})]);
+    assert.deepEqual(read(apply(plain, party)), read(plain));
+  });
+
+  test("the op's undo gives the kind back, and an op stored before version 74 leaves it", () => {
+    const state = table(WHOSE.dm, [npc("harbor")]);
+    const done = applyOp(state, party, DM, env(5));
+    assert.ok(done.ok && done.inverse);
+    const undone = apply(done.state, { t: "sys.restore", entries: done.inverse, from: "undo" } as Op);
+    assert.deepEqual([undone.tokens.harbor!.kind, undone.characters.korvath!.party], ["npc", undefined]);
+    assert.equal(apply(state, party, 73).tokens.harbor!.kind, "npc");
   });
 });
 

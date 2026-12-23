@@ -1,6 +1,7 @@
 import { givesMoreThanWords, hpSettingIdle } from "../dmCharacters.ts";
 import { keys, parseKey } from "../keys.ts";
 import { discoversMap, dmCharacters, hpSources, playerLimitsOps } from "../migrate.ts";
+import { tableNumber } from "../numbering.ts";
 import { coveredToken, partysCharacter } from "../players.ts";
 import { sourcePruned } from "../project.ts";
 import type { Encounter, GridShape, MemberId, PathStop, RoomSettings, RoomState, Scene, TurnStart } from "../model.ts";
@@ -84,7 +85,7 @@ export function markPlayed(tx: Tx, before: RoomState): void {
  */
 export function hpStartsInWords(tx: Tx, before: RoomState, op: Op): void {
   if (!dmCharacters(tx.env.opVersion)) return;
-  const restored = new Set<string>(op.t === "sys.restore" ? op.entries.map((entry) => entry.key) : []);
+  const restored = restoredKeys(op);
   const tokens = new Set<string>();
   const characters = new Set<string>();
   for (const key of tx.touched()) {
@@ -99,6 +100,44 @@ export function hpStartsInWords(tx: Tx, before: RoomState, op: Op): void {
     const was = ownEntry(before.tokens, id);
     const token = ownEntry(tx.state.tokens, id);
     if (was && token && givesMoreThanWords(token) && hpSettingIdle(before, was) && coveredToken(tx.state, token)) tx.write(keys.token(id), { ...token, hpVisibility: "label" });
+  }
+}
+
+/** The keys an undo or a redo puts back, whose values are the restore's own. */
+function restoredKeys(op: Op): ReadonlySet<string> {
+  return new Set<string>(op.t === "sys.restore" ? op.entries.map((entry) => entry.key) : []);
+}
+
+/**
+ * The NPC tokens of a character that joins the party, by the DM's mark or
+ * its first owner, become a player character's, after every op's dispatch.
+ * A token of the DM's own character starts as an NPC, so that kind is no
+ * pick of the DM's, and a hero's player rolls its Initiative and may rename
+ * it. A DM who wants an NPC picks it again, which then stays, and every
+ * other kind is a pick already.
+ *
+ * One that hides its name keeps its kind while the table numbers it: a
+ * player character has no number, and a number that went as the character
+ * joined would say whose token it is.
+ *
+ * A token a restore puts back is the restore's own, as in hpStartsInWords.
+ */
+export function joinsAsPlayerCharacter(tx: Tx, before: RoomState, op: Op): void {
+  if (!dmCharacters(tx.env.opVersion)) return;
+  const joined = new Set<string>();
+  for (const key of tx.touched()) {
+    const parsed = parseKey(key);
+    if (parsed?.kind !== "character") continue;
+    const was = ownEntry(before.characters, parsed.id);
+    const now = ownEntry(tx.state.characters, parsed.id);
+    if (was && now && !partysCharacter(before, was) && partysCharacter(tx.state, now)) joined.add(parsed.id);
+  }
+  if (joined.size === 0) return;
+  const restored = restoredKeys(op);
+  const npcs = Object.values(tx.state.tokens).filter((t) => t.kind === "npc" && "ref" in t.actor && joined.has(t.actor.ref) && !restored.has(keys.token(t.id)));
+  for (const token of npcs.sort((a, b) => (a.id < b.id ? -1 : 1))) {
+    if (token.nameHidden === true && tableNumber(tx.state, token) !== undefined) continue;
+    tx.write(keys.token(token.id), { ...token, kind: "pc" });
   }
 }
 
