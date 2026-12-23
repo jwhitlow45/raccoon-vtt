@@ -6,7 +6,7 @@ import type { ClientOp } from "#shared/protocol.ts";
 import { actor, character } from "#shared/testutil.ts";
 import { markup, tower, words } from "../party/table.testutil.ts";
 
-const { createElement, isValidElement } = await import("react");
+const { createElement, isValidElement, useState } = await import("react");
 const { partyBarCharacters } = await import("../party/party.ts");
 const { PartyLongRest } = await import("./CharactersPanel.tsx");
 
@@ -48,10 +48,13 @@ function button(node: unknown, name: string): Props | null {
 function draw(view: RoomState, ...presses: ((tree: unknown) => void)[]): { text: string; sent: ClientOp[] } {
   const sent: ClientOp[] = [];
   let pressed = 0;
-  // A press inside the render, which a render to markup draws again before it writes.
+  // A press inside the render, which a render to markup draws again before it writes. Each press has a drawing of its own, also after one that changed the room alone.
   const Pressed = () => {
+    const [, redraw] = useState(0);
     const tree = PartyLongRest();
-    presses[pressed++]?.(tree);
+    const press = presses[pressed++];
+    press?.(tree);
+    if (press) redraw(pressed);
     return tree;
   };
   const text = words(markup(view, { dispatch: (op) => sent.push(op) }, createElement(Pressed)));
@@ -115,5 +118,35 @@ describe("the DM's Long Rest for the party", () => {
       for (const id of ["thorn", "moss", "bree"]) delete view.characters[id];
     });
     assert.equal(text, OPEN + EMPTY);
+  });
+
+  test("a card that closed by itself stays closed once someone can rest again, and opens with the clock's box ticked", () => {
+    const CLOCK = "Move the clock on 8 hours";
+    type Box = { label?: unknown; checked?: boolean; onChange?(on: boolean): void; children?: unknown };
+    const clockBox = (node: unknown): Box | null => {
+      if (Array.isArray(node)) return node.reduce<Box | null>((found, child) => found ?? clockBox(child), null);
+      if (!isValidElement(node)) return null;
+      const props = node.props as Box;
+      return props.label === CLOCK ? props : clockBox(props.children);
+    };
+    const goneAndBack = (view: RoomState): ((tree: unknown) => void)[] => {
+      const all = { ...view.characters };
+      return [
+        opens,
+        (tree) => clockBox(tree)!.onChange!(false),
+        (tree) => {
+          assert.equal(clockBox(tree)!.checked, false);
+          for (const id of ["thorn", "moss", "bree"]) delete view.characters[id];
+        },
+        // The drawing that finds no one left, and the closed one after it.
+        () => {},
+        () => Object.assign(view.characters, all),
+      ];
+    };
+    const closed = table(undefined, true);
+    assert.equal(draw(closed, ...goneAndBack(closed)).text, OPEN);
+    const again = table(undefined, true);
+    const { sent } = draw(again, ...goneAndBack(again), opens, finishes);
+    assert.deepEqual(sent.map((op) => op.t), ["clock.advance", "actor.rest", "actor.rest"]);
   });
 });

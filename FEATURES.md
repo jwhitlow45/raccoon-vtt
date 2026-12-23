@@ -1925,7 +1925,7 @@ The DM asks players for a saving throw or an ability check, and each player roll
   - A clock started or set mid-fight reads the time the DM typed.
   - A fight that would take the clock past its limit stops it there and ends anyway.
 - **Rests**: Long Rest for the party has a checkbox, Move the clock on 8 hours, ticked each time.
-  - It moves the clock first, then rests everyone, and one Undo takes it all back while it stays one step (another change between its parts splits it). A Long Rest of one character never moves the clock.
+  - It moves the clock first, then rests the party, and one Undo takes it all back while it stays one step (another change between its parts splits it). A Long Rest of one character never moves the clock.
   - Each character's last Long Rest is stamped with the in-game time it ended, which only the DM sees.
   - The DM's Long Rest cards, the party's and one character's, say when each character last finished one and the earliest next start the rules give, 16 hours later: "Bree finished a Long Rest at Day 4, 6:00 AM. The next can start from Day 4, 10:00 PM."
     - Characters with the same stamp share one sentence ("Bree and Thorn finished a Long Rest at Midwinter, 5:00 PM. The next can start from Thaw 1, 9:00 AM."), and a date drops its weekday and year when its year is the clock's current one.

@@ -301,7 +301,12 @@ export function PartyLongRest() {
       )
     : [];
   // Another DM can leave no one to rest while the card is open, and its Finish would then only move the clock.
-  if (!asking || off !== null) {
+  // The card closes for good, so it neither opens by itself nor keeps its clock choice once someone can rest again.
+  if (asking && off !== null) {
+    setAsking(false);
+    setMoves(true);
+  }
+  if (!asking) {
     return (
       <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(1) }}>
         <Button size="sm" search="characters.party-long-rest" disabled={off !== null} aria-describedby={off !== null ? offId : undefined} onClick={() => setAsking(true)}>
