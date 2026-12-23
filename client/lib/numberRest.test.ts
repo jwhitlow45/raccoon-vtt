@@ -30,7 +30,7 @@ test("any other key, a click or a tap ends it too, and a letter's own key works 
   }
   const { rest, tab, gone } = typed();
   gone();
-  rest.pointer();
+  rest.pointer(tab);
   assert.equal(rest.key(press("8", tab)), false, "after a click");
 });
 
@@ -45,6 +45,51 @@ test("a number finished in its field, or one whose field still stands, leaves th
   assert.equal(rest.key(press("8", tab)), false, "focus went on from the field");
   gone();
   assert.equal(rest.key(press("8", tab)), false, "and the field went later");
+});
+
+test("a field that goes before its first digit keeps the number, from the focus it took, and through the hand-over to the tab", () => {
+  for (const key of ["1", "Backspace"]) {
+    const rest = numberRest();
+    const field = { tagName: "INPUT", type: "text", isConnected: true };
+    const tab = { tagName: "BUTTON", isConnected: true };
+    rest.pointer({ tagName: "BUTTON", isConnected: true });
+    rest.focus(field);
+    field.isConnected = false;
+    rest.focus(tab);
+    assert.equal(rest.key(press(key, tab)), true, key);
+  }
+});
+
+test("a click in the field that has focus already keeps it", () => {
+  const { rest, field, tab, gone } = typed();
+  rest.pointer(field);
+  gone();
+  assert.equal(rest.key(press("8", tab)), true);
+});
+
+test("the Enter that goes on to the next box starts that box's number", () => {
+  const { rest, field, tab } = typed();
+  const next = { tagName: "INPUT", type: "text", isConnected: true };
+  rest.key(press("Enter", field));
+  rest.focus(next);
+  field.isConnected = false;
+  next.isConnected = false;
+  rest.focus(tab);
+  assert.equal(rest.key(press("8", tab)), true);
+});
+
+test("focus that goes on from a field still on the page ends its number, though the field goes later", () => {
+  const { rest, tab, gone } = typed();
+  rest.focus(tab);
+  gone();
+  assert.equal(rest.key(press("8", tab)), false);
+});
+
+test("leaving the window ends it, so the next digit after a switch to another program and back is heard", () => {
+  const { rest, tab, gone } = typed();
+  gone();
+  rest.away();
+  assert.equal(rest.key(press("8", tab)), false);
 });
 
 test("a shortcut with Ctrl or Cmd is no part of a number", () => {

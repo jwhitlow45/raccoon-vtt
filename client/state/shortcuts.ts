@@ -1754,7 +1754,9 @@ export function useShortcuts(input: { role: "dm" | "player"; tools: readonly Sho
     const onKeyFirst = (e: KeyboardEvent) => {
       typedOn = rest.key(e);
     };
-    const onPointer = () => rest.pointer();
+    const onPointer = (e: PointerEvent) => rest.pointer(e.target);
+    const onFocus = (e: FocusEvent) => rest.focus(e.target);
+    const onAway = () => rest.away();
     const onKey = (e: KeyboardEvent) => {
       if (!isTextField(e.target)) noteKeyboard(e.key);
       if (typedOn) return;
@@ -1768,10 +1770,15 @@ export function useShortcuts(input: { role: "dm" | "player"; tools: readonly Sho
     };
     window.addEventListener("keydown", onKeyFirst, true);
     window.addEventListener("pointerdown", onPointer, true);
+    window.addEventListener("focusin", onFocus, true);
+    // Not on the way down, where each element's own blur passes too.
+    window.addEventListener("blur", onAway);
     window.addEventListener("keydown", onKey);
     return () => {
       window.removeEventListener("keydown", onKeyFirst, true);
       window.removeEventListener("pointerdown", onPointer, true);
+      window.removeEventListener("focusin", onFocus, true);
+      window.removeEventListener("blur", onAway);
       window.removeEventListener("keydown", onKey);
     };
   }, [store, actions, ui]);
