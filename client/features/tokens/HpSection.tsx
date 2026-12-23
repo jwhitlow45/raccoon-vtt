@@ -416,7 +416,7 @@ const CRIT_WORDS = "Critical Hit (two failed Death Saves)";
 /** The same on a button in a line with others, whose name and tooltip are the whole words. */
 const CRIT_SHORT = "Crit";
 
-/** Which of the entry's words fit whole (entryWords.ts), measured once laid out and again as the entry changes width or the interface font loads. */
+/** Which of the entry's words fit whole (entryWords.ts), measured once laid out and again as the entry or its field changes width, as the field does alone where a phone's strip expands, or the interface font loads. */
 function useWholeWords(form: RefObject<HTMLFormElement | null>, field: RefObject<HTMLInputElement | null>): { modes: { whole: boolean; pairs: boolean }; hint: boolean } {
   const [words, setWords] = useState({ modes: { whole: true, pairs: false }, hint: true });
   useLayoutEffect(() => {
@@ -431,7 +431,8 @@ function useWholeWords(form: RefObject<HTMLFormElement | null>, field: RefObject
       setWords((was) => (was.modes.whole === next.modes.whole && was.modes.pairs === next.modes.pairs && was.hint === next.hint ? was : next));
     };
     fit();
-    return refitOn(el, fit);
+    const offs = [refitOn(el, fit), ...(field.current ? [refitOn(field.current, fit)] : [])];
+    return () => offs.forEach((off) => off());
   }, [form, field]);
   return words;
 }

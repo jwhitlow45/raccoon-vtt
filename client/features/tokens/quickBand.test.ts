@@ -31,8 +31,8 @@ const { default: TokenPanel } = await import("../../panels/TokenPanel.tsx");
 
 trackNumberEntry(page as never, globalThis.window as never);
 
-/** The sizes a browser would give, in layout px: a side panel 855 px tall over a band with the HP line on one line and nothing under its field. `name` stands over the band and `below` under it, with the Max HP field `field` px down in that. `anchors` is a browser with scroll anchoring. */
-const START = { room: 855, width: 360, hpLine: 44, under: 0, header: 0, padTop: 16, scrollPadding: 0, touch: false, line: 327, named: 240, name: 100, below: 3000, field: 0, anchors: false };
+/** The sizes a browser would give, in layout px: a side panel 855 px tall over a band with the HP line on one line and nothing under its field. `name` stands over the band and `below` under it, with the Max HP field `field` px down in that. The HP entry is `form` px wide and its field `entry`. `anchors` is a browser with scroll anchoring. */
+const START = { room: 855, width: 360, hpLine: 44, under: 0, header: 0, padTop: 16, scrollPadding: 0, touch: false, line: 327, named: 240, name: 100, below: 3000, field: 0, form: 0, entry: 0, anchors: false };
 let layout = { ...START };
 /** The modes and the field. */
 const ROWS = 92;
@@ -44,12 +44,14 @@ const sized = (name: string, get: (el: PageElement) => unknown) => Object.define
 sized("clientHeight", (el) => (el.matches("[data-pane-body]") ? layout.room : 0));
 /** The unseen copy of the rolled amounts with every name in, `named` wide in a line of `line`. */
 const isCopy = (el: PageElement) => el.getAttribute("aria-hidden") === "true" && el.parentElement?.matches("[data-hp-amounts]") === true;
-sized("clientWidth", (el) => (isCopy(el) ? layout.line : 0));
+sized("clientWidth", (el) => (isCopy(el) ? layout.line : el.matches("form") ? layout.form : el.matches("[data-rest-field]") ? layout.entry : 0));
 sized("offsetWidth", (el) => (el.matches("[data-pane-body]") ? layout.width : 0));
 sized("offsetHeight", (el) => (el.matches("[data-quick-band]") ? bandHeight() : el.matches("[data-hp-rows]") ? ROWS : el.matches("[data-block-header]") ? layout.header : 0));
 sized("scrollWidth", (el) => (isCopy(el) ? layout.named : 0));
 sized("scrollHeight", (el) => (el.matches("[data-quick-band-body]") ? wholeBand() - 1 : el.matches("[data-pane-body]") ? layout.padTop + layout.name + bandHeight() + layout.below : 0));
 sized("currentCSSZoom", () => 1);
+// No canvas to measure words with, so they are taken by their length.
+Object.assign(PageElement.prototype, { getContext: () => null });
 sized("offsetTop", (el) => (el.matches("[data-hp-rows]") ? layout.hpLine + 4 : 0));
 sized("offsetParent", (el) => el.closest("[data-quick-band]"));
 
@@ -703,6 +705,17 @@ describe("HP in the band is the same HP", () => {
     assert.equal(p.field("HP change")!.value, "");
     assert.ok(p.scope.get(hpFillSlot).getState().fill === fill, "it waits for the token window's entry");
   });
+});
+
+test("the field asks for New HP in whole words as soon as it has the room, also where it alone grew wider", async () => {
+  // The strip on a phone gives the field what its other buttons leave, and expands at the same width.
+  layout = { ...START, form: 327, entry: 60 };
+  const p = await panel({ token: "t1" });
+  await pointer(p.all('[type="radio"]', p.band()).find((mode) => (mode as PageInput).value === "set")!);
+  const field = () => p.field("HP change", p.band())!.getAttribute("placeholder");
+  assert.equal(field(), "20");
+  await p.resize({ entry: 250 });
+  assert.equal(field(), "New HP, such as 20");
 });
 
 describe("focus after a life button", () => {
