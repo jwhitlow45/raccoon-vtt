@@ -7,6 +7,7 @@ import { actor, bar, BOUNDS, browser, checks, columnOver, coveredIn, dm, dmCdp, 
 import { barControl, expandBar, multiSelect, pickTool, readCamera, sleep, Touches, touchSwipe, waitFor, wholeInReach } from "./harness.ts";
 import { openGroup } from "./helpers/groups.ts";
 import { outlinerRow } from "./helpers/outliner.ts";
+import { pressSettled } from "./helpers/pressAgain.ts";
 import { boardLabel, numberScope, previewNumbers } from "../shared/numbering.ts";
 
 /**
@@ -743,7 +744,8 @@ restFile(null, () => {
           assert.equal(await whole.getByRole("button", { name: "Save and damage", exact: true }).getAttribute("data-e2e-kept"), "row-action", "FU39 confer: showing the whole toast remounted its action");
           await lined(whole, "the trap's toast whole");
           await shots.take(dm, "br-f-11-dm-trap-whole");
-          // Its words dismiss it, and the error that waited takes the row.
+          // Its words dismiss it, once it has stood whole long enough to take a press, and the error that waited takes the row.
+          await pressSettled();
           await whole.getByRole("button", { name: "Needle Plate went off: Scout.", exact: true }).click();
           await whole.waitFor({ state: "detached" });
           await error.waitFor({ timeout: 2_000 });
