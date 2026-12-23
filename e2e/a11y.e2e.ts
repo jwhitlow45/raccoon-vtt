@@ -6,6 +6,7 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page } from "playwright-core";
 import { uuidv7 } from "#shared/ids.ts";
+import { controls, nameClashes } from "./helpers/names.ts";
 import { barControl, ConsoleWatch, openSideTab, OpSocket, pagePoint, Shots, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 
 /*
@@ -17,6 +18,10 @@ import { barControl, ConsoleWatch, openSideTab, OpSocket, pagePoint, Shots, Sock
  * dialogs are also walked with Tab, each stop read from Chrome's
  * accessibility tree (TAB_RULES). axe is no screen reader, so a clean run
  * is no claim that the app works with one.
+ *
+ * Each scanned surface is also checked for control names (helpers/names.ts),
+ * which axe does not compare: two different controls never share a role and a
+ * name.
  *
  * The page's CSP allows only its own scripts, so axe goes in through
  * Playwright's evaluate, which the CSP does not govern, never as a script
@@ -171,6 +176,7 @@ async function scan(page: Page, surface: string): Promise<void> {
   }, TAGS);
   scanned.push(surface);
   for (const v of found) for (const n of v.nodes as Node[]) record(v.id, v.impact, v.help, n, surface);
+  for (const c of await nameClashes(page)) record("name-clash", "serious", "Two controls that do different things share a name, or one action has two", { target: `${c.role} "${c.name}"`, html: `${c.kind}: ${c.targets.join(" ").slice(0, 400)}` }, surface);
 }
 
 /**
@@ -551,6 +557,17 @@ async function sweepRoom(page: Page, role: "dm" | "player", size: Size): Promise
     }, reset);
   }
 
+  // The class resource dialog over Thorn's Token panel: nothing behind it stays in the tree.
+  await surface(page, at("Add a class resource over the Token panel"), async () => {
+    const bar = await selectToken(page, "Thorn", run.thorn, phone);
+    await press(await barControl(bar, "Details"), phone);
+    const panel = await openPanel(page, "Token", phone);
+    await unfoldAll(panel, phone);
+    await press(panel.getByRole("button", { name: "Add a class resource" }).first(), phone);
+    await page.getByRole("dialog", { name: "Add a class resource" }).waitFor();
+    assert.deepEqual((await controls(page)).filter((c) => c.role === "button" && c.name === "Add a class resource"), [], "the sheet's opener is out of the tree");
+  }, reset, "dialog");
+
   // Thorn's character sheet in Characters.
   await surface(page, at("character sheet, Thorn"), async () => {
     const panel = await openPanel(page, "Characters", phone);
@@ -566,9 +583,12 @@ async function sweepRoom(page: Page, role: "dm" | "player", size: Size): Promise
   await surface(page, at("dice tray"), async () => {
     const panel = await openPanel(page, "Dice", phone);
     const field = panel.getByLabel("Dice formula", { exact: true });
-    await field.fill("1d20+3");
-    await field.press("Enter");
-    await page.waitForTimeout(1_500);
+    // Rows whose Roll again must be told apart, and two that repeat one thing and may share a name.
+    for (const formula of ["1d20+3 Perception", "1d20+3 Stealth", "1d20+3", "1d20+3"]) {
+      await field.fill(formula);
+      await field.press("Enter");
+      await page.waitForTimeout(1_500);
+    }
   }, reset);
 
   // The Menu's pages.
@@ -727,6 +747,21 @@ async function sweepRoom(page: Page, role: "dm" | "player", size: Size): Promise
     await page.locator("[data-search-row]").first().waitFor();
   }, reset, "dialog");
 
+  // Before the first turn the strip and the tracker both say Start, one action, and the turn chip's name holds no Start.
+  await surface(page, at("a fight before its first turn"), async () => {
+    await endFight();
+    await ops.send({ t: "encounter.start", entries: [{ id: uuidv7(), tokenId: run.thorn.id, value: 20 }, { id: uuidv7(), tokenId: run.snag.id, value: 10 }] });
+    await openPanel(page, "Initiative", phone);
+    await page.waitForTimeout(1_000);
+    const chips = (await controls(page)).filter((c) => c.name.startsWith("Initiative, round"));
+    // A phone's open sheet covers the bar, so only the computer is sure to hold the chip.
+    if (!phone) assert.ok(chips.length > 0, "the turn chip is in the tree");
+    assert.deepEqual(chips.filter((c) => c.name.includes("Press Start")), [], "the chip's instruction is its description");
+  }, async () => {
+    await reset();
+    await endFight();
+  });
+
   // A fight: the Initiative panel, and the turn card with its Opportunity Attacks block.
   await surface(page, at("turn card with Opportunity Attacks"), async () => {
     if (role === "dm") {
@@ -841,6 +876,20 @@ describe("the accessibility sweep", { timeout: 1_400_000 }, () => {
       assert.ok(leftFrom("drawn: modeless taken for modal").includes("no modal dialog"), "a dialog walk with no modal open is a fault");
       assert.ok(leftFrom("drawn: same names").includes('button "Next"'), "the walk filed the Next behind the dialog, though one inside shares its name");
 
+      // Names: an unmarked pair is one clash. A marked pair, two links to one address and two choices in different groups are none.
+      await page.setContent(`<!doctype html><html lang="en"><head><title>Drawn</title></head><body><main>
+        <button>Same</button><button>Same</button>
+        <button data-rvtt-action="turn">Next turn</button><button data-rvtt-action="turn">Next turn</button>
+        <a href="/docs">Guide</a><a href="/docs">Guide</a>
+        <fieldset><legend>Who sees it</legend><label><input type="radio" name="who">Every player</label></fieldset>
+        <fieldset><legend>Who moves</legend><label><input type="radio" name="moves">Every player</label></fieldset>
+      </main></body></html>`);
+      assert.deepEqual((await nameClashes(page)).map((c) => [c.role, c.name, c.kind]), [["button", "Same", "shared"]], "the planted pair alone clashes");
+      await page.setContent(`<!doctype html><html lang="en"><head><title>Drawn</title></head><body><main>
+        <button data-rvtt-action="turn">Next</button><button data-rvtt-action="turn">Next turn</button>
+      </main></body></html>`);
+      assert.deepEqual((await nameClashes(page)).map((c) => [c.role, c.kind]), [["turn", "split"]], "one action under two names");
+
       // Two nodes at one selector, the first exempt by its words: the second is judged by its own and stays unknown.
       seen = new Map();
       const exempt = [{ rule: "drawn-rule", node: /named "Exempt"/, kind: "choice" as const, reason: "the drawn exemption" }];
@@ -898,6 +947,12 @@ describe("the accessibility sweep", { timeout: 1_400_000 }, () => {
     await dm.getByRole("button", { name: "Create room" }).click();
     await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
     await scan(dm, "dm 1440x900: save your DM link");
+    await dmHome.context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: server.origin });
+    await dm.getByRole("button", { name: "Copy DM link", exact: true }).click();
+    await dm.getByRole("button", { name: "Copy player link", exact: true }).click();
+    await dm.getByRole("button", { name: "DM link copied", exact: true }).waitFor();
+    await dm.getByRole("button", { name: "Player link copied", exact: true }).waitFor();
+    await scan(dm, "dm 1440x900: save your DM link, both copied");
     const link = (await dm.locator("code").first().textContent()) ?? "";
     const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
     assert.ok(match, `DM link looks wrong: ${link}`);
