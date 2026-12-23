@@ -145,8 +145,11 @@ function useCountdown(expiresAt: string) {
  */
 const CODE_PX = 36;
 
+/** The code's type. Its zero is slashed, in the code and where the help under it names that zero. */
+const CODE_FACE = { fontFamily: theme.font.mono, fontVariantNumeric: "slashed-zero" } as const;
+
 /** The code large enough to read across a room and type with a remote, with its link and QR code. */
-function CodeCard(props: { code: DisplayCode; minting: boolean; onAnother(): void; onDone(): void }) {
+export function CodeCard(props: { code: DisplayCode; minting: boolean; onAnother(): void; onDone(): void }) {
   const countdown = useCountdown(props.code.expiresAt);
   const origin = useShareOrigin();
   const url = absoluteLink(props.code.link, origin);
@@ -170,10 +173,13 @@ function CodeCard(props: { code: DisplayCode; minting: boolean; onAnother(): voi
             <span style={{ fontSize: theme.font.small, color: theme.color.textMuted }}>Type this on the TV</span>
             <strong
               aria-label={`Display code ${props.code.code.split("").join(" ")}`}
-              style={{ fontFamily: theme.font.mono, fontSize: CODE_PX, letterSpacing: "0.08em", lineHeight: theme.leading.tight, textAlign: "center", overflowWrap: "anywhere" }}
+              style={{ ...CODE_FACE, fontSize: CODE_PX, letterSpacing: "0.08em", lineHeight: theme.leading.tight, textAlign: "center", overflowWrap: "anywhere" }}
             >
               {formatDisplayCode(props.code.code)}
             </strong>
+            <Help style={{ textAlign: "center" }}>
+              <span style={CODE_FACE}>0</span> is zero and <span style={CODE_FACE}>1</span> is one. A code has no letters O, I or L.
+            </Help>
             <span aria-live="polite" style={{ fontVariantNumeric: "tabular-nums", fontSize: theme.font.body14 }}>
               Valid for 10 minutes, once. {countdown.text}.
             </span>

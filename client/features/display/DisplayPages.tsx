@@ -24,6 +24,9 @@ import { TV_BUTTON_HEIGHT, TV_CODE_FIELD_HEIGHT, TV_TEXT } from "./tvType.ts";
 
 const DisplayRoom = retryableLazy(() => import("./DisplayRoom.tsx"));
 
+/** The code's type. Its zero is slashed, in the field and where the help under it names that zero. */
+const CODE_FACE = { fontFamily: theme.font.mono, fontVariantNumeric: "slashed-zero" } as const;
+
 export default function DisplayPages(props: { roomId: string | null; badId?: boolean; hash: string }) {
   if (props.roomId) return <DisplayRoute key={props.roomId} roomId={props.roomId} />;
   return <CodePage hash={props.hash} badId={props.badId === true} />;
@@ -102,6 +105,7 @@ function CodePage(props: { hash: string; badId: boolean }) {
             </label>
             <input
               id="display-code"
+              aria-describedby="display-code-help"
               ref={fieldRef}
               value={input}
               autoFocus
@@ -127,12 +131,15 @@ function CodePage(props: { hash: string; badId: boolean }) {
                 border: `${theme.line.strong}px solid ${error ? theme.color.danger : busy ? theme.color.border : theme.color.controlBorder}`,
                 background: theme.color.bg,
                 color: busy ? theme.color.textDisabled : theme.color.text,
-                fontFamily: theme.font.mono,
+                ...CODE_FACE,
                 fontSize: TV_TEXT.code,
                 letterSpacing: "0.08em",
                 textAlign: "center",
               }}
             />
+            <p id="display-code-help" style={{ margin: 0, color: theme.color.textMuted, fontSize: TV_TEXT.small, lineHeight: theme.leading.body }}>
+              A code has no letters O, I or L. Typed, they count as <span style={CODE_FACE}>0</span> and <span style={CODE_FACE}>1</span>.
+            </p>
           </div>
           <Button
             type="submit"
