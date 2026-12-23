@@ -363,6 +363,8 @@ function CharacterRow(props: { character: Character; onOpen(): void }) {
       leading={<Portrait character={character} size={32} />}
       title={character.name}
       detail={[hpText(hp) ? `HP ${hpText(hp)}` : null, plays].filter(Boolean).join(" · ")}
+      // Wraps, because one line of a side panel cuts "in the party" off.
+      fullDetail
       trailing={<Icon name="chevronRight" style={{ color: theme.color.textMuted }} />}
     />
   );
