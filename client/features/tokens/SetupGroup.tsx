@@ -101,7 +101,8 @@ function Step(props: { characterId: string; step: SetupStep; number: number; nex
   const scope = useRoomScope();
   const button = useRef<HTMLButtonElement>(null);
   const done = step.done !== null;
-  const mark = { display: "grid", placeItems: "center", boxSizing: "border-box", width: MARK_PX, height: MARK_PX, fontSize: theme.font.small, fontWeight: theme.weight.bold, lineHeight: 1 } as const;
+  // The check keeps the circle its number stood in, so the marks stay one column.
+  const mark = { display: "grid", placeItems: "center", boxSizing: "border-box", width: MARK_PX, height: MARK_PX, borderRadius: theme.radius.round, fontSize: theme.font.small, fontWeight: theme.weight.bold, lineHeight: 1 } as const;
   return (
     <li
       {...{ [SETUP_MARK.step]: step.id }}
@@ -114,7 +115,7 @@ function Step(props: { characterId: string; step: SetupStep; number: number; nex
       }}
       style={{ display: "grid", gridTemplateColumns: "auto minmax(0, 1fr)", columnGap: theme.space(2), alignItems: "start" }}
     >
-      <span aria-hidden style={done ? { ...mark, color: theme.color.success } : { ...mark, border: `${theme.line.border}px solid ${theme.color.controlBorder}`, borderRadius: theme.radius.round }}>
+      <span aria-hidden style={{ ...mark, ...(done ? { color: theme.color.success } : null), border: `${theme.line.border}px solid ${done ? theme.color.success : theme.color.controlBorder}` }}>
         {done ? <Icon name="check" size="sm" /> : props.number}
       </span>
       <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(1), justifyItems: "start" }}>
