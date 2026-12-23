@@ -33,6 +33,7 @@ import { KEY_REPEATS } from "../../lib/heldKey.ts";
 import { HoldRepeat, type RepeatValue } from "../../lib/holdRepeat.ts";
 import { passWords, pointerWords } from "../../lib/pointerWords.ts";
 import { theme } from "../../lib/theme.ts";
+import { linesIn } from "../../pages/lineReserve.ts";
 import { fitRow, heldFit, pinHolds, POPOVER_MIN, SLOT_GAP, type Arrangement, type FitInput, type FitSlot, type RowFit, type SlotForm } from "../../pages/optionsLayout.ts";
 import { useKeyHints, withKey } from "../../state/shortcuts.ts";
 import { uiScale } from "../device/settings.ts";
@@ -108,8 +109,8 @@ export type OptionsFrame = {
   room: number;
   arrangement: Arrangement;
   popover: PopoverFrame;
-  /** Where the line floats, from the options element's left edge, how wide it may grow, and how far its foot stands above the element's top past the 6 px gap. Null draws it in flow above the row. */
-  line: { left: number; maxWidth: number; lift?: number } | null;
+  /** Where the line floats, from the options element's left edge, how wide and how tall it may grow, and how far its foot stands above the element's top past the 6 px gap. Null draws it in flow above the row. */
+  line: { left: number; maxWidth: number; maxHeight: number; lift?: number } | null;
   /** The tool's options are tucked (5.4): the row hides, and the line too unless a task is under way. */
   tucked: boolean;
   /** Something stands where the line floats: a popover of the toolbar's, Setup or Tools, or the top bars, where the map is shorter than the line. */
@@ -722,8 +723,12 @@ function MoreGroup(props: { title: string | undefined; slots: readonly Slot[] })
 // ------------------------------------------------------------ the line (8)
 
 /**
- * The tool's hint or reading, one line in a pill above the row. Where its
- * words do not fit they end in an ellipsis and the pill becomes a button
+ * The tool's hint or reading, in a pill above the row. A hint, a warning
+ * and a status wrap whole, since they are sentences to read. Only a map too
+ * short for them cuts one, at the lines that fit half of it (`maxHeight`).
+ * A drag's live reading keeps one line, so the pill never changes height
+ * under the pointer. Where the words are cut they end in an ellipsis and
+ * the pill becomes a button
  * that shows the whole line, wrapping upward to four lines and scrolling
  * past that, until another tap, a tap anywhere else, a popover or a tool
  * change folds it. A pill that is not cut takes taps without doing
@@ -747,7 +752,7 @@ function OptionsLine(props: { line: StripLine | null; tool: string; frame: Optio
   // Whether its words are cut: read after every render, and again when its box changes size.
   const readCut = useCallback(() => {
     const el = words.current;
-    if (el && !openRef.current) setCut(el.scrollWidth > el.clientWidth + 1);
+    if (el && !openRef.current) setCut(el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1);
   }, []);
   const openRef = useRef(open);
   openRef.current = open;
@@ -780,7 +785,8 @@ function OptionsLine(props: { line: StripLine | null; tool: string; frame: Optio
     flexDirection: "column",
     justifyContent: "center",
     maxWidth: floating ? floating.maxWidth : "100%",
-    width: "fit-content",
+    // Floating, it may stand wider than the options under it, which fit-content would wrap it to.
+    width: floating ? "max-content" : "fit-content",
     padding: `${LINE_PAD.y}px ${LINE_PAD.x}px`,
     borderRadius: theme.radius.sm,
     background: theme.color.overlay,
@@ -797,11 +803,13 @@ function OptionsLine(props: { line: StripLine | null; tool: string; frame: Optio
   };
   const text: CSSProperties = open
     ? { display: "block", maxHeight: `calc(4 * ${theme.leading.body}em)`, overflowY: "auto", whiteSpace: "normal", overscrollBehavior: "contain" }
-    : { display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" };
+    : tone === "reading" && !pill
+      ? { display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }
+      : { display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: floating ? linesIn(floating.maxHeight, WRAPPED) : undefined, overflow: "hidden", overflowWrap: "anywhere" };
   // A mouse reads "Click" where the app words touch "Tap". Only a plain string of fixed words is reworded here: a line with names in it, or built from parts, words its own.
   const content = pill ? pointerWords(`${props.tool} options hidden. Tap to show.`) : typeof line?.content === "string" ? passWords(line.content, line.worded) : line?.content;
   const inner = (
-    <span ref={words} style={text}>
+    <span ref={words} data-options-words="" style={text}>
       {content}
     </span>
   );
@@ -810,7 +818,7 @@ function OptionsLine(props: { line: StripLine | null; tool: string; frame: Optio
     <div
       ref={box}
       aria-live="polite"
-      // How Room's measure reads it (pages/Room.tsx useOptionsBox): only a line shown on one line sets its reserve.
+      // How Room's measure reads it (pages/Room.tsx useOptionsBox): neither a hidden line nor an open one sets its reserve.
       data-options-line={props.hidden ? "hidden" : open ? "open" : "shown"}
       data-options-reading={reading ? "" : undefined}
       data-finding={line?.finding ? "" : undefined}
@@ -850,6 +858,8 @@ const LINE_COLORS: Record<LineTone, string> = {
 /** The pill's padding, and its least height inside its border: a 14 px reading's line and that padding. */
 const LINE_PAD = { x: theme.space(2.5), y: theme.space(1.5) };
 const LINE_MIN = theme.font.body14 * theme.leading.body + 2 * LINE_PAD.y;
+/** A line of a hint's 13 px words, and what the pill adds around them. */
+const WRAPPED = { height: theme.font.small * theme.leading.body, around: 2 * (LINE_PAD.y + theme.line.border) };
 
 /**
  * The line as a button, with no look of its own. It reaches over the

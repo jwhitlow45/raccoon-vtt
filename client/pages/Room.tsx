@@ -140,6 +140,7 @@ import { ShortcutSheetHost } from "../features/device/ShortcutSheet.tsx";
 import { sheetOpen as sheetShows, type Ended, type Toast } from "../state/types.ts";
 import { barDismiss, dismissal } from "../state/selection.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../state/view.ts";
+import { nextReserve, NOTHING_HELD, type LineBox } from "./lineReserve.ts";
 import { noSceneText, sceneToOpen } from "./noScene.ts";
 import { DmLinkEntry } from "./DmLinkEntry.tsx";
 import { HomeHeader } from "./Home.tsx";
@@ -225,20 +226,34 @@ function useHeight(scale: number): [(el: HTMLElement | null) => (() => void) | u
 type OptionsBox = {
   /** The row while it stands at the foot: stacked, its box, floating, its box and its gap. 0 in the toolbar's row, tucked or with no row. */
   row: number;
-  /** The line's one-line height and its gap, kept at its last measure while a popover hides it or it is open. */
+  /** The line's height and its gap, at the tallest it has stood since the tool was picked (lineReserve.ts). */
   reserve: number;
+  /** What the reserve would be with the line's words on one line. */
+  least: number;
+  /** The line's height and its gap as it stands now, which a pane at the map's foot stands on. Never more than the reserve. */
+  line: number;
   /** Up to the row's highest control, or the line's top where it holds a reading, a warning or a status. */
   controls: number;
 };
 
-const NO_OPTIONS: OptionsBox = { row: 0, reserve: 0, controls: 0 };
+const NO_OPTIONS: OptionsBox = { row: 0, reserve: 0, least: 0, line: 0, controls: 0 };
+
+/** The tool's line as drawn, in screen px, and its height were its words on one line. */
+function lineBox(pill: HTMLElement): LineBox {
+  const { height } = pill.getBoundingClientRect();
+  const words = pill.querySelector<HTMLElement>("[data-options-words]");
+  if (!words) return { height, least: height };
+  const oneLine = parseFloat(getComputedStyle(words).lineHeight) * effectiveZoom(words);
+  return { height, least: height - Math.max(0, words.getBoundingClientRect().height - oneLine) };
+}
 
 /**
  * The tool's options as they stand over the map's foot (10.2), measured
  * from the toolbar's top: the row, the line's reserve and the highest
- * control. The line counts at its one-line height whatever it shows, so a
- * popover that hides it or a tap that opens it moves nothing: popovers and
- * an open line are passing overlays. Its controls move without the
+ * control. The line counts at the tallest it has stood for this tool
+ * (lineReserve.ts), so a wrapped hint that turns into a one-line reading as
+ * a drag starts moves nothing, and neither does a popover that hides it or
+ * a tap that opens it: popovers and an open line are passing overlays. Its controls move without the
  * element changing size, as a tool's state changes the row or the line,
  * so it measures again as they come and go.
  *
@@ -256,11 +271,14 @@ function useOptionsBox(scale: number, toolbar: RefObject<HTMLElement | null>, li
   const ref = useCallback(
     (el: HTMLElement | null) => {
       if (!el) return undefined;
-      let line = 0;
+      let held = NOTHING_HELD;
+      const pressed = new Set<number>();
       const observer = new ResizeObserver(() => measure());
       const watch = () => {
         observer.disconnect();
         observer.observe(el, { box: "border-box" });
+        // The toolbar spans the map, so its width is the map's.
+        if (toolbar.current) observer.observe(toolbar.current);
         for (const part of el.querySelectorAll("[data-options-line], [data-options-row]")) observer.observe(part);
       };
       const measure = () => {
@@ -272,26 +290,48 @@ function useOptionsBox(scale: number, toolbar: RefObject<HTMLElement | null>, li
         const atFoot = el.dataset.rvttArrangement === "stacked" || el.dataset.rvttArrangement === "floating";
         const row = atFoot && r.height > 0 ? Math.max(0, Math.round(foot - r.top)) : 0;
         const pill = el.querySelector<HTMLElement>("[data-options-line]");
-        if (!pill) line = 0;
-        else if (pill.dataset.optionsLine === "shown") line = pill.getBoundingClientRect().height;
-        const reserve = line > 0 ? Math.round(line + theme.layout.options.lineGap * scale) : 0;
+        held = nextReserve(held, {
+          key: `${el.dataset.rvttTool} ${el.dataset.rvttArrangement} ${nav.clientWidth}`,
+          line: pill ? lineBox(pill) : null,
+          shown: pill?.dataset.optionsLine === "shown",
+          pressed: pressed.size > 0,
+        });
+        const withGap = (line: number) => (line > 0 ? Math.round(line + theme.layout.options.lineGap * scale) : 0);
+        const reserve = withGap(held.box.height);
+        const least = withGap(held.box.least);
+        const line = withGap(held.now);
         const tops = Array.from(el.querySelectorAll("[data-options-row] button, [data-options-row] input, [data-options-row] select"), (c) => c.getBoundingClientRect()).filter((c) => c.height > 0);
         const highest = tops.length > 0 ? Math.max(0, Math.round(foot - Math.min(...tops.map((c) => c.top)))) : 0;
         const controls = Math.max(highest, pill?.hasAttribute("data-options-reading") ? row + reserve : 0);
-        setBox((b) => (b.row === row && b.reserve === reserve && b.controls === controls ? b : { row, reserve, controls }));
+        setBox((b) => (b.row === row && b.reserve === reserve && b.least === least && b.line === line && b.controls === controls ? b : { row, reserve, least, line, controls }));
       };
+      const down = (e: PointerEvent) => {
+        // A first finger's press means none is down before it, so a lift the page never heard holds nothing back.
+        if (e.isPrimary) pressed.clear();
+        pressed.add(e.pointerId);
+      };
+      const up = (e: PointerEvent) => {
+        // Once the line has drawn what the lift changed, so a drag's warning that goes with it is never measured.
+        if (pressed.delete(e.pointerId) && pressed.size === 0) requestAnimationFrame(() => measureNow.current?.());
+      };
+      window.addEventListener("pointerdown", down, true);
+      window.addEventListener("pointerup", up, true);
+      window.addEventListener("pointercancel", up, true);
       const changes = new MutationObserver(() => {
         watch();
         measure();
       });
       watch();
-      changes.observe(el, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-options-line", "data-options-reading", "hidden", "data-rvtt-arrangement"] });
+      changes.observe(el, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-options-line", "data-options-reading", "hidden", "data-rvtt-arrangement", "data-rvtt-tool"] });
       measure();
       measureNow.current = measure;
       return () => {
         measureNow.current = null;
         observer.disconnect();
         changes.disconnect();
+        window.removeEventListener("pointerdown", down, true);
+        window.removeEventListener("pointerup", up, true);
+        window.removeEventListener("pointercancel", up, true);
         setBox(NO_OPTIONS);
       };
     },
@@ -407,10 +447,11 @@ function RoomPage() {
   const [optionsRef, optionsBox] = useOptionsBox(zoom, toolbarEl, useMemo(() => ({ foot: keyboardLift, row: rowLift }), [keyboardLift, rowLift]));
   const optionsBottom = optionsBox.row + optionsBox.reserve;
   const insets = useMemo<Insets>(() => ({ top: topBarHeight, right: 0, bottom: toolbarHeight + optionsBottom, left: 0 }), [topBarHeight, toolbarHeight, optionsBottom]);
-  // A map pane at the foot stands on the options as they stand over the keyboard, and keeps below the visible area's top.
+  // A map pane at the foot stands on the options as they stand now and over the keyboard, and keeps below the visible area's top.
+  const paneBottom = toolbarHeight + optionsBox.row + optionsBox.line + keyboardLift;
   const paneInsets = useMemo<Insets>(
-    () => (keyboard ? { ...insets, top: Math.max(insets.top, keyboardTop), bottom: insets.bottom + keyboardLift } : insets),
-    [insets, keyboard, keyboardTop, keyboardLift],
+    () => ({ ...insets, top: keyboard ? Math.max(insets.top, keyboardTop) : insets.top, bottom: paneBottom }),
+    [insets, keyboard, keyboardTop, paneBottom],
   );
   const role = useRoomView((s) => s.you?.role ?? "player");
   usePreloadAndReopen(role);
@@ -1065,8 +1106,11 @@ function RoomPage() {
   // Where the row and its line would stand above the last lasting notice's foot, they stand over it, so the tool's controls stay in reach (8).
   const lastingBottom = useStore(barDock, (s) => s.lasting);
   const overNotice = chrome !== null && lastingBottom !== null && height - chrome.bottom < lastingBottom;
-  // The line floats over the map. Where the map between the top bars and the row is shorter than the line, as at 480 x 320 at 130% in a fight, it would cover the turn band's End turn, so there it hides from sight as under a popover and stays a live region (8). Its reserve keeps its last measure while hidden, so this never flips back and forth.
-  const lineCramped = chrome !== null && optionsBox.reserve > 0 && height - chrome.top - chrome.bottom < 0;
+  // The line floats over the map. Where the map between the top bars and the row is shorter than the line, as at 480 x 320 at 130% in a fight, it would cover the turn band's End turn, so there it hides from sight as under a popover and stays a live region (8). It counts with its words on one line, the fewest a short map leaves it (lineRoom). Its reserve keeps its last measure while hidden, so this never flips back and forth.
+  const mapGap = chrome === null ? 0 : height - chrome.top - chrome.bottom + optionsBox.reserve / zoom;
+  const lineCramped = chrome !== null && optionsBox.reserve > 0 && mapGap - optionsBox.least / zoom < 0;
+  // A line that wraps covers no more than half the map between the bars, so the other half stays in sight on the shortest screens.
+  const lineRoom = mapGap / 2;
   // What the options' popovers read as they open and when the layout moves (7.3), in the chrome's own px.
   const popoverInputs = useRef({ mapWidth, height, safe, sideShown, top: chrome?.top ?? TOP_BAR, lasting: lastingBottom });
   popoverInputs.current = { mapWidth, height, safe, sideShown, top: chrome?.top ?? TOP_BAR, lasting: lastingBottom };
@@ -1457,6 +1501,7 @@ function RoomPage() {
               place={optionsPlaceNow}
               wide={wide}
               mapWidth={mapWidth}
+              lineRoom={lineRoom}
               // Beside the side panel the map never touches the right edge.
               safe={{ top: safe.top, right: sideShown ? 0 : safe.right, bottom: safe.bottom, left: safe.left }}
               overNotice={overNotice}
@@ -2476,6 +2521,8 @@ function ToolOptions(props: {
   edges: { left: number; right: number };
   wide: boolean;
   mapWidth: number;
+  /** The most of the map the line may take as it wraps, in layout px. */
+  lineRoom: number;
   safe: { top: number; right: number; bottom: number; left: number };
   overNotice: boolean;
   /** The options are tucked (5.4): the row hides, and the line too unless a task is under way. */
@@ -2520,11 +2567,11 @@ function ToolOptions(props: {
   const lift = boxed ? (TOOLBAR - theme.layout.options.row - theme.line.border) / 2 : 0;
   const line =
     arrangement === "floating" && !boxless
-      ? { left: -theme.line.border, maxWidth: lineMax, lift: 0 }
+      ? { left: -theme.line.border, maxWidth: lineMax, maxHeight: props.lineRoom, lift: 0 }
       : inRow && !boxless
         ? // 6 px above the toolbar, from the left safe area plus 8 px (4.2).
-          { left: theme.space(2) - props.edges.left - theme.line.border, maxWidth: lineMax, lift }
-        : { left: props.safe.left + theme.space(2), maxWidth: lineMax, lift: 0 };
+          { left: theme.space(2) - props.edges.left - theme.line.border, maxWidth: lineMax, maxHeight: props.lineRoom, lift }
+        : { left: props.safe.left + theme.space(2), maxWidth: lineMax, maxHeight: props.lineRoom, lift: 0 };
   const popoverInputs = props.popover;
   const { toolbar, onShow, tucked, covered } = props;
   const lifted = props.keyboard !== null;
@@ -2558,7 +2605,7 @@ function ToolOptions(props: {
       toolButton: () => toolbar.current?.querySelector<HTMLElement>('button[data-active="true"]') ?? null,
     };
     // `line` is rebuilt each render from these numbers.
-  }, [room, arrangement, inRow, lifted, line.left, line.maxWidth, line.lift, popoverInputs, toolbar, tucked, covered, onShow]);
+  }, [room, arrangement, inRow, lifted, line.left, line.maxWidth, line.maxHeight, line.lift, popoverInputs, toolbar, tucked, covered, onShow]);
   if (!Options) return null;
   // With the keyboard up, each arrangement's foot stands on it as far up as it stands on the toolbar or the screen's foot now.
   const onKeys = (normal: string, above: number) => (props.keyboard === null ? normal : `max(${normal}, ${props.keyboard + above}px)`);
@@ -2613,6 +2660,7 @@ function ToolOptions(props: {
       aria-label={`${props.tool.label} options`}
       aria-describedby={description ? descriptionId : undefined}
       data-rvtt-arrangement={arrangement}
+      data-rvtt-tool={props.tool.id}
       data-rvtt-tucked={tucked ? "" : undefined}
       {...smallUi(props.zoom)}
       style={{

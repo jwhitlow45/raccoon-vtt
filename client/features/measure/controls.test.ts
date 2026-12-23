@@ -145,7 +145,7 @@ describe("a kept ruler's remove (docs/design/design-v1-look-pass-2.md D17)", () 
  * that centers its words in its height (docs/design/design-v1-polish.md R8).
  */
 describe("the options line (8)", () => {
-  const line = (tone: "hint" | "reading", content: string) => {
+  const line = (tone: "hint" | "reading" | "warning" | "status", content: string) => {
     const markup = inRoom(createElement(OptionsStrip, { tool: "Ruler", line: { tone, content }, slots: [] }));
     return /<div[^>]*data-options-line="shown"[^>]*style="([^"]*)"/.exec(markup)?.[1] ?? "";
   };
@@ -160,6 +160,15 @@ describe("the options line (8)", () => {
     const least = /min-height:([\d.]+)px/.exec(hint)?.[1];
     assert.equal(Number(least), theme.font.body14 * theme.leading.body + 2 * theme.space(1.5) + 2 * theme.line.border);
     assert.equal(/min-height:([\d.]+)px/.exec(line("reading", "30 ft"))?.[1], least, "a hint and a reading stand at different heights");
+  });
+
+  test("wraps a hint, a warning and a status whole, and keeps a drag's reading on one line", () => {
+    const words = (tone: "hint" | "reading" | "warning" | "status") => {
+      const markup = inRoom(createElement(OptionsStrip, { tool: "Fog", line: { tone, content: "Fog is off for this scene, so players see all of it." }, slots: [] }));
+      return /data-options-words=""[^>]*style="([^"]*)"/.exec(markup)?.[1] ?? "";
+    };
+    for (const tone of ["hint", "warning", "status"] as const) assert.doesNotMatch(words(tone), /nowrap/, tone);
+    assert.match(words("reading"), /white-space:nowrap/);
   });
 });
 
