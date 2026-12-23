@@ -301,6 +301,60 @@ describe("the controls by kind, on the kit page", { timeout: 240_000 }, () => {
     assert.deepEqual(wrong, []);
   });
 
+  test("2b. boxes of one group stand in a row where they fit, else under each other at the widest one's width, but for a Remove", async () => {
+    await open(1280);
+    const wrong: string[] = [];
+    const same = (what: string, is: number, want: number) => {
+      if (Math.abs(is - want) > 0.5) wrong.push(`${what}: ${is.toFixed(1)}, not ${want.toFixed(1)}`);
+    };
+    const buttons = async (stand: string, width: number, name: string) => {
+      const row = page.locator(`[data-rows="${stand}"][data-width="${width}"] [data-row="${name}"]`);
+      const all: { name: string; x: number; y: number; width: number; height: number }[] = [];
+      for (const b of await row.getByRole("button").all()) all.push({ name: (await b.textContent()) ?? "", ...(await box(b)) });
+      return { row: await box(row), all, named: (n: string) => all.find((b) => b.name.startsWith(n))! };
+    };
+    for (const stand of ["over", "in"]) {
+      const wide = await buttons(stand, 560, "A group");
+      const narrow = await buttons(stand, 340, "A group");
+      const widest = Math.max(...wide.all.map((b) => b.width));
+      same(`${stand}: in a row`, wide.all[1]!.y, wide.all[0]!.y);
+      assert.ok(wide.all[0]!.width < widest - 1, "each as wide as its words");
+      same(`${stand}: 8 px apart, up and down`, narrow.all[1]!.y - narrow.all[0]!.y - narrow.all[0]!.height, 8);
+      for (const b of narrow.all) {
+        same(`${stand}: ${b.name} is as wide as the widest`, b.width, widest);
+        same(`${stand}: ${b.name} starts the line`, b.x, narrow.row.x);
+      }
+
+      const room = await buttons(stand, 560, "A group beside a main");
+      const none = await buttons(stand, 340, "A group beside a main");
+      same(`${stand}: three in a row`, room.named("Delete").y, room.named("Preview").y);
+      same(`${stand}: Duplicate is as wide as Preview for everyone`, none.named("Duplicate").width, room.named("Preview").width);
+      same(`${stand}: a Remove is as wide as its words`, none.named("Delete").width, room.named("Delete").width);
+      for (const n of ["Preview", "Duplicate", "Delete"]) {
+        const b = none.named(n);
+        if (stand === "over") same(`over: ${n} ends the line`, b.x + b.width, none.row.x + none.row.width);
+        else same(`in: ${n} starts the line`, b.x, none.row.x);
+      }
+    }
+    // Room for the group's column and the main side by side is no reason to put them there. The way out then has the edge of its line.
+    await open(390);
+    for (const stand of ["over", "in"]) {
+      const { row, named } = await buttons(stand, 560, "A group beside a main");
+      const [last, first] = stand === "over" ? [named("Delete"), named("Send")] : [named("Send"), named("Preview")];
+      same(`${stand} at 390 px: the group and the main have their own lines`, first.y - last.y - last.height, 8);
+      const cancel = await letters(page.locator(`[data-rows="${stand}"][data-width="560"] [data-row="A group beside a main"]`).getByRole("button", { name: "Cancel" }));
+      if (Math.abs(stand === "over" ? cancel.left - row.x : cancel.right - row.x - row.width) > 1) wrong.push(`${stand} at 390 px: Cancel's letters stand off the edge`);
+    }
+    // At 200% on the narrowest phone every control has a line of its own, where the main fills the column.
+    await open(320, 2);
+    const { all, named } = await buttons("over", 340, "A group beside a main");
+    same("at 200%, Preview for everyone and the main", named("Preview").width, named("Send").width);
+    same("at 200%, Duplicate and the main", named("Duplicate").width, named("Send").width);
+    assert.ok(named("Delete").width < named("Send").width - 1, "a Remove is never a broad one");
+    for (const [i, b] of all.entries()) if (i > 0 && b.y < all[i - 1]!.y + all[i - 1]!.height) wrong.push(`${b.name} has no line of its own at 200%`);
+    assert.deepEqual(wrong, []);
+  });
+
   test("3. the solid look moves from Save to the step after it, and neither button moves or changes size", async () => {
     for (const width of [1280, 320]) {
       await open(width);

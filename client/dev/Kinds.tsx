@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
-import { Act, ActionRow, Add, ChooseCards, ChooseLong, ChooseOne, FillIn, Foot, Go, GoLink, GoRow, Leave, Line, Main, Open, OpenLine, Part, Parts, PickAny, Pill, Remove, RemoveStep, Step, SwitchView, TickBox, Together, TurnOn, TurnOnInBar, TurnOnMark, Type, TypeAlone, TypeLong } from "../components/kinds/index.ts";
+import { Act, ActionRow, Acts, Add, ChooseCards, ChooseLong, ChooseOne, FillIn, Foot, Go, GoLink, GoRow, Leave, Line, Main, Open, OpenLine, Part, Parts, PickAny, Pill, Remove, RemoveStep, Step, SwitchView, TickBox, Together, TurnOn, TurnOnInBar, TurnOnMark, Type, TypeAlone, TypeLong } from "../components/kinds/index.ts";
 import { asQuestion } from "../components/kinds/asking.ts";
 import { Press, Sign } from "../components/kinds/Press.tsx";
 import { SIGNS } from "../components/kinds/signs.ts";
@@ -406,6 +406,12 @@ const KINDS: readonly Parameters<typeof Kind>[0][] = [
       ],
       ["Off", <Go disabled>Stat block</Go>],
       [
+        "As somebody else sees it",
+        <Go icon="person" onClick={nothing}>
+          View as Mara
+        </Go>,
+      ],
+      [
         "Out of the app",
         <Go href="https://example.com" out>
           Rules
@@ -652,6 +658,29 @@ const ROWS: readonly (readonly [string, ReactNode])[] = [
     />,
   ],
   ["Two steps", <LiveSteps />],
+  [
+    "A group",
+    <Acts>
+      <Act onClick={nothing}>{"Show a handout\u2026"}</Act>
+      <Act players="show" onClick={nothing}>
+        Bring everyone here
+      </Act>
+    </Acts>,
+  ],
+  [
+    "A group beside a main",
+    <ActionRow
+      main={send}
+      leave={cancel}
+      act={
+        <>
+          <Act onClick={nothing}>Preview for everyone</Act>
+          <Act onClick={nothing}>Duplicate</Act>
+          <Remove onRemove={nothing}>Delete</Remove>
+        </>
+      }
+    />,
+  ],
   ["Only a way out", <ActionRow leave={<Leave onClick={nothing}>Done</Leave>} />],
   [
     "A question",

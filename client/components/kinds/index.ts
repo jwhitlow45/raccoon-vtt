@@ -18,10 +18,10 @@
  * - FillIn types a ready value into the field beside it.
  * - Step moves one number up or down.
  *
- * None takes a style. ActionRow, Line, Foot, Parts, Part and Together place
+ * None takes a style. ActionRow, Acts, Line, Foot, Parts, Part and Together place
  * them, so a screen writes no gap either. dev/Kinds.tsx shows them all.
  */
-export { ActionRow, Foot, Line } from "./ActionRow.tsx";
+export { ActionRow, Acts, Foot, Line } from "./ActionRow.tsx";
 export { Act, Add, FillIn, Leave, Main } from "./Actions.tsx";
 export { ChooseOne, PickAny, Pill, SwitchView, type Choice } from "./Choices.tsx";
 export { Go, GoLink, GoRow } from "./Go.tsx";

@@ -2,6 +2,7 @@ import { useContext, useLayoutEffect, useRef, useState, type CSSProperties, type
 import { GAPS, KIND_SIZES } from "../../lib/kindLooks.ts";
 import { theme } from "../../lib/theme.ts";
 import { stickyPaneFoot } from "../Sheet.tsx";
+import { refitOn } from "../WholeParts.tsx";
 import { StandContext } from "./stand.ts";
 
 /** Between two controls on a line, and how much closer the tap area of words without a box comes, so that its letters stand 16 px from the box beside it. */
@@ -23,6 +24,40 @@ export function Line(props: { children: ReactNode; dense?: boolean; label?: stri
   );
 }
 
+/** Whether one stands wholly under or over the other, so on another line of a row that wraps. */
+function onOtherLines(a: HTMLElement, b: HTMLElement): boolean {
+  return a.offsetTop >= b.offsetTop + b.offsetHeight || b.offsetTop >= a.offsetTop + a.offsetHeight;
+}
+
+/**
+ * The boxes of one group, such as "Show a handout..." and "Bring everyone
+ * here". They stand in a row where all of them fit, else one under the
+ * other, and then share the widest one's width, so their ends make one edge
+ * (globals.css [data-stacked]). A Remove never does: it is as wide as its
+ * words. ActionRow does the same for what it is given.
+ *
+ * Whether all fit only a measurement can tell, since it hangs on their words.
+ */
+export function Acts(props: { children: ReactNode; label?: string }) {
+  const group = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = group.current;
+    if (!el?.parentElement) return;
+    const fit = () => {
+      el.removeAttribute("data-stacked");
+      const boxes = [...el.querySelectorAll<HTMLElement>(":scope > :is([data-kind], [data-main])")];
+      el.toggleAttribute("data-stacked", boxes.some((box, i) => i > 0 && onOtherLines(box, boxes[i - 1]!)));
+    };
+    fit();
+    return refitOn(el.parentElement, fit);
+  }, [props.children]);
+  return (
+    <div ref={group} data-acts="" role={props.label ? "group" : undefined} aria-label={props.label} style={lineStyle(GAPS.group)}>
+      {props.children}
+    </div>
+  );
+}
+
 /**
  * The row of actions that ends a form, a card, a dialog or a panel's page. A
  * caller says what each control is, and the row knows the order and the side
@@ -34,27 +69,44 @@ export function Line(props: { children: ReactNode; dense?: boolean; label?: stri
  *   Save and then Place on the map (Main's `solid`). They keep their places.
  * - `deed` is the Remove of a question that asks. It stands where a main
  *   would, and is never wider than its words.
- * - `act` stands beside the way out, on the side away from the main.
+ * - `act` stands beside the way out, on the side away from the main. It may
+ *   be several, which are one group (Acts).
  * - `away` stands alone at the far end: a Remove that starts something, a
  *   Reset, a Preview.
  *
  * In a narrow row, as on a phone and in the side panel, the main takes what
  * the others leave. In a wide one it is as wide as its words. Alone it fills
  * a column up to 480 px. Where not even two fit, as on a phone at 200%, all
- * stand one under the other (globals.css [data-actions]).
+ * stand one under the other, and every box but a Remove is as wide as the
+ * main (globals.css [data-actions]).
  */
 export function ActionRow(props: { main?: ReactElement | readonly [ReactElement, ReactElement]; deed?: ReactElement; leave?: ReactElement; act?: ReactNode; away?: ReactNode }) {
   const over = useContext(StandContext) === "over";
   const { main, deed, leave, act, away } = props;
+  const row = useRef<HTMLDivElement>(null);
+  // Where the main and its way out have a line to themselves, both ends of it are the row's edges, and the letters of the way out stand on one. After the groups have measured theirs (Acts), so this one's effect is the parent's.
+  useLayoutEffect(() => {
+    const el = row.current;
+    const own = el?.querySelector<HTMLElement>(":scope > [data-pair]");
+    if (!el || !own) return;
+    const fit = () => {
+      own.removeAttribute("data-own-line");
+      const others = [...el.children].filter((c) => c !== own) as HTMLElement[];
+      own.toggleAttribute("data-own-line", others.length > 0 && others.every((c) => onOtherLines(c, own)));
+    };
+    fit();
+    return refitOn(el, fit);
+  });
   const mains = main === undefined ? [] : "type" in main ? [main] : main;
   const alone = mains.length === 1 && !leave && !act && !away;
+  const drawn = mains.map((m, i) => (
+    <div key={i} data-main="" style={{ display: "flex", minWidth: 0 }}>
+      {m}
+    </div>
+  ));
   const goal = (
     <>
-      {mains.map((m, i) => (
-        <div key={i} data-main="" style={{ display: "flex", minWidth: 0 }}>
-          {m}
-        </div>
-      ))}
+      {drawn.length > 1 ? <Acts>{drawn}</Acts> : drawn}
       {deed}
     </>
   );
@@ -64,12 +116,12 @@ export function ActionRow(props: { main?: ReactElement | readonly [ReactElement,
       {over ? goal : leave}
     </div>
   ) : null;
-  const beside = act ? <div style={{ ...lineStyle(GAPS.group), flexWrap: "wrap" }}>{act}</div> : null;
+  const beside = act ? <Acts>{act}</Acts> : null;
   // An auto margin takes the free room, so what stands away reaches the far end and the rest its own.
-  const far = away ? <div style={{ display: "flex", minWidth: 0, ...(over ? { marginInlineEnd: "auto" } : { marginInlineStart: "auto" }) }}>{away}</div> : null;
+  const far = away ? <div data-away="" style={{ display: "flex", minWidth: 0, ...(over ? { marginInlineEnd: "auto" } : { marginInlineStart: "auto" }) }}>{away}</div> : null;
   return (
     <div style={{ containerType: "inline-size", containerName: "rvtt-actions", width: "100%", minWidth: 0 }}>
-      <div data-actions={alone ? "alone" : ""} data-stand={over ? "over" : "in"} style={{ ...lineStyle(GAPS.group), justifyContent: over ? "flex-end" : "flex-start" }}>
+      <div ref={row} data-actions={alone ? "alone" : ""} data-stand={over ? "over" : "in"} style={{ ...lineStyle(GAPS.group), justifyContent: over ? "flex-end" : "flex-start" }}>
         {over ? far : pair}
         {beside}
         {over ? pair : far}

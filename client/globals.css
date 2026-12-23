@@ -204,13 +204,47 @@ dialog[data-rvtt-sheet]:not([open]) {
 [data-main] > [data-kind] {
   min-width: 96px;
 }
+/* The boxes of one group that don't fit in a row (Acts). They have lines
+   of their own, so nothing stands beside the column they make. */
+[data-stacked] {
+  display: grid !important;
+  grid-template-columns: minmax(0, max-content);
+  justify-items: stretch;
+  flex-basis: 100%;
+}
+[data-stacked] > [data-main] > [data-kind] {
+  flex: 1 1 auto;
+}
+[data-stacked] > :is([data-kind="remove"], [data-kind="removeIcon"]) {
+  justify-self: start;
+}
+[data-stand="over"] [data-stacked] {
+  justify-content: end;
+}
+[data-stand="over"] [data-stacked] > :is([data-kind="remove"], [data-kind="removeIcon"]) {
+  justify-self: end;
+}
+/* The main and its way out on a line of their own (ActionRow). */
+[data-own-line] {
+  flex-basis: 100%;
+}
+[data-own-line] > [data-hang]:first-child {
+  margin-inline-start: calc(-1 * var(--rvtt-hang-start)) !important;
+}
+[data-own-line] > [data-hang]:nth-last-child(1 of :not([popover], [role="status"])) {
+  margin-inline-end: calc(-1 * var(--rvtt-hang-end)) !important;
+}
 @container rvtt-actions (width <= 420px) {
-  [data-actions] > [data-pair]:has(> [data-main]),
-  [data-pair] > [data-main] {
+  [data-actions] > [data-pair]:has([data-main]),
+  [data-pair] > [data-acts],
+  [data-pair] [data-main] {
     flex: 1 1 auto;
   }
   [data-main] > [data-kind] {
     flex: 1 1 auto;
+  }
+  [data-pair] > [data-stacked] {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 @container rvtt-actions (width <= 480px) {
@@ -233,8 +267,19 @@ dialog[data-rvtt-sheet]:not([open]) {
     align-items: flex-end !important;
   }
   [data-actions] > [data-pair],
-  [data-pair] > [data-main] {
+  [data-pair] > :is([data-main], [data-acts]) {
     align-self: stretch;
+  }
+  /* The main fills the column, so the widest box is that wide. */
+  [data-actions]:has([data-main]) > :is([data-acts], [data-away]:has(> :is([data-kind="act"], [data-kind="open"]))) {
+    align-self: stretch;
+    margin-inline: 0 !important;
+  }
+  [data-actions]:has([data-main]) > [data-stacked] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  [data-actions]:has([data-main]) > :is([data-acts], [data-away]) > :is([data-kind="act"], [data-kind="open"]) {
+    flex: 1 1 auto;
   }
   [data-pair] > [data-hang] {
     margin-inline: calc(-1 * var(--rvtt-hang-start)) calc(-1 * var(--rvtt-hang-end)) !important;

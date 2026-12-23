@@ -1715,6 +1715,8 @@ function measureInPage(roots: DomElement[], opts: PageOptions): Finding[] {
           const near = (a: number, b: number) => Math.abs(a - b) <= LIMIT;
           // Words with no box under rows that have one start on the boxes' edge, as an Add does under its list.
           const known = column.flatMap((c) => {
+            // Set at the line's end, as a Remove is in a group that ends right (components/kinds, Acts).
+            if (style(el).getPropertyValue("display") === "grid" && /end$/.test(style(c).getPropertyValue("justify-self"))) return [];
             const edge = edgeOf(c);
             return edge ? [{ c, ...edge }] : [];
           }).filter((x, _, all) => !(x.words !== null && hangs(firstOf(x.c)) && all.some((o) => o.box !== null && near(o.box, x.words!))));
