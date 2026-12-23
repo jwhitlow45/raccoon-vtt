@@ -24,7 +24,7 @@ import type { Turn } from "../lib/view.ts";
 import { VISUALLY_HIDDEN } from "../lib/a11y.ts";
 import { accentVars, boardAccentVars, type Accent } from "../lib/accent.ts";
 import { isComposing } from "../lib/composing.ts";
-import { escapeTarget, leaveField, roomLetGo } from "../lib/escape.ts";
+import { escapeStepsSlot, escapeTarget, leaveField, openStep, roomLetGo } from "../lib/escape.ts";
 import { focusMap, mapFocusSlot } from "./mapFocus.ts";
 import { inModal } from "./modalSlot.tsx";
 import { toggleFullscreen, useFullscreen } from "../lib/fullscreen.ts";
@@ -134,6 +134,8 @@ export function useNoPageZoom(on: boolean): void {
 }
 
 /**
+ * With a question open in a panel, Escape is its Cancel wherever focus is but
+ * in a text field, and closes nothing with that key (lib/escape.ts openStep).
  * Escape leaves a text field for its home, so a phone's sheet closes on the
  * next press and not with the field's. With no field it closes a phone's
  * sheet, and while something waits to be placed it stops that before it
@@ -161,7 +163,9 @@ export function useEscape(sheetOpen: boolean, closeSheets: () => void, tokenPane
       const local = store.getState().local;
       const pane = document.querySelector("[data-map-pane]") !== null;
       const away = dismissal(local, latest.current.tokenPanelShown, pane);
+      const step = openStep(scope.get(escapeStepsSlot), document.querySelectorAll('[aria-modal="true"]'));
       const what = escapeTarget({
+        step: step !== null,
         dialogOpen: document.querySelector('[aria-modal="true"]') !== null,
         editing: inField,
         paneField: inField && target?.closest("[data-map-pane]") != null,
@@ -173,7 +177,8 @@ export function useEscape(sheetOpen: boolean, closeSheets: () => void, tokenPane
         token: away === "token",
       });
       // A field with no home of its own goes to the map, where focus never ends on the page.
-      if (what === "placing") stopPlacing(scope, ui, { restore: true });
+      if (what === "step") step?.cancel();
+      else if (what === "placing") stopPlacing(scope, ui, { restore: true });
       else if (what === "field") {
         if (!leaveField(target)) focusMap(map);
       }
@@ -184,7 +189,7 @@ export function useEscape(sheetOpen: boolean, closeSheets: () => void, tokenPane
       } else if (what === "group") ui.doneSelecting();
       else if (what === "token") ui.select(null);
       if (what === "actionBar" || what === "group" || what === "token") roomLetGo.add(e);
-      // Marked as used, so the label pane (features/builder/LabelPane.tsx), which listens after this, stays open.
+      // Marked as used, so the label pane (features/builder/LabelPane.tsx), which listens after this, stays open, and the browser closes no dialog around a question.
       if (what) e.preventDefault();
     };
     window.addEventListener("keydown", onKey);

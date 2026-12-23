@@ -21,7 +21,7 @@ const step = fc.oneof(
   { weight: 2, arbitrary: typing },
   { weight: 1, arbitrary: leaving },
   { weight: 4, arbitrary: fc.record({ do: fc.constant("answer" as const), name: fc.constantFrom("Fill" as const, "Keep" as const, "Cancel" as const), by: fc.constantFrom("click", "tap without focus", "Enter") }) },
-  { weight: 1, arbitrary: fc.record({ do: fc.constant("Escape" as const), on: fc.constantFrom("field", "row") }) },
+  { weight: 1, arbitrary: fc.record({ do: fc.constant("Escape" as const), on: fc.constantFrom("field", "row", "another panel", "nothing") }) },
   { weight: 1, arbitrary: fc.record({ do: fc.constant("focus" as const) }) },
   { weight: 1, arbitrary: fc.record({ do: fc.constant("deliver" as const) }) },
   { weight: 1, arbitrary: fc.record({ do: fc.constant("remote max" as const), max: fc.constantFrom(0, 5, 12, 24, 40) }) },
@@ -34,7 +34,7 @@ const step = fc.oneof(
 const steps = fc.array(fc.oneof({ weight: 2, arbitrary: fc.tuple(typing, leaving) }, { weight: 1, arbitrary: fc.tuple(typing, given, leaving) }, { weight: 4, arbitrary: fc.tuple(step) }), { maxLength: 14 }).map((parts) => parts.flat());
 
 test("no order of typing, answering, leaving and changes from elsewhere changes HP unasked or loses a typed number", async () => {
-  const seen = { rows: 0, fills: 0, keeps: 0, sentAlone: 0, unanswered: 0, closedByNewer: 0, givenWhileTyping: 0 };
+  const seen = { rows: 0, fills: 0, keeps: 0, sentAlone: 0, unanswered: 0, closedByNewer: 0, givenWhileTyping: 0, escapes: 0 };
   const run = fc.asyncProperty(fc.constantFrom([10, 10], [7, 10], [0, 0]), steps, async ([cur, max], order) => {
     const m = await ogre({ cur: cur!, max: max! });
     /** What the person typed and has not entered, or null. */
@@ -97,12 +97,19 @@ test("no order of typing, answering, leaving and changes from elsewhere changes 
             break;
           }
           case "Escape": {
-            const on = s.on === "field" ? m.field() : m.words();
-            if (!on || (s.on === "field" && page.activeElement !== on)) break;
-            on.focus();
+            const on = s.on === "field" ? m.field() : s.on === "row" ? m.words() : s.on === "nothing" ? null : m.elsewhere;
+            if ((s.on === "row" && !on) || (s.on === "field" && page.activeElement !== on) || (s.on !== "field" && typed !== null)) break;
+            if (on) on.focus();
+            else page.focused?.blur();
             await settled();
+            const selected = m.selected();
             await press("Escape");
             typed = null;
+            assert.ok(m.row() === null, `Escape is Cancel: ${why()}`);
+            if (askedOf !== null) {
+              assert.equal(m.selected(), selected, `the key closes nothing else: ${why()}`);
+              seen.escapes++;
+            }
             break;
           }
           case "deliver":
@@ -140,7 +147,7 @@ test("no order of typing, answering, leaving and changes from elsewhere changes 
         if (s.do.startsWith("remote") && askedOf !== null && m.row() === null) {
           const newer: boolean = theirMax !== null && theirMax !== before.now.max && !onItsWay;
           may = newer ? 0 : 1;
-          assert.deepEqual(sent, newer ? [] : [{ kind: "set", max: askedOf }], `a question closed from elsewhere: ${why()}`);
+          assert.deepEqual(sent, may === 0 ? [] : [{ kind: "set", max: askedOf }], `a question closed from elsewhere: ${why()}`);
           if (newer) seen.closedByNewer++;
           else seen.unanswered++;
           assert.ok(newer || now.life !== "alive" || now.cur === 0, why());

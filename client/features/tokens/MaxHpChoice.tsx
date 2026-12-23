@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type MouseEvent, type ReactNode } from "react";
 import type { ActorTarget, HpChange } from "#shared/protocol.ts";
 import { Button } from "../../components/Button.tsx";
-import { isComposing } from "../../lib/composing.ts";
+import { escapeStepsSlot } from "../../lib/escape.ts";
 import { handFocusNow } from "../../lib/handFocus.ts";
 import { holdKey } from "../../lib/heldKey.ts";
 import { wentToMap } from "../../lib/opener.ts";
@@ -86,8 +86,7 @@ export function useMaxHpChoice(target: ActorTarget, actor: HpView | undefined): 
   // Closed by a change elsewhere or by a keystroke in the field, both seen only as they are drawn. The field shows its stored number by the time focus comes to it.
   useLayoutEffect(() => {
     if (!asked || raise) return;
-    // Escape in the field and a newer number both changed what it holds, and neither leaves this one to send.
-    if (pending === asked.to) leaveUnanswered();
+    leaveUnanswered();
     close();
   });
   const gone = useRef(leaveUnanswered);
@@ -138,14 +137,34 @@ export function useMaxHpChoice(target: ActorTarget, actor: HpView | undefined): 
 
 /**
  * The choice itself: what changes, then Fill, Keep and Cancel, always in
- * that order, with the likelier one filled in color. Escape is Cancel, an
- * inline step nearer than anything else Escape would close (lib/escape.ts).
+ * that order, with the likelier one filled in color. Escape is Cancel
+ * wherever focus is but in a text field, through the room's own handler
+ * (lib/escape.ts openStep), so one key never answers and closes something
+ * too.
  */
 function MaxHpChoice(props: { raise: MaxRaise; focus: boolean; onAnswer(how: "fill" | "keep"): void; onCancel(): void }) {
   const { raise } = props;
   const root = useRef<HTMLDivElement>(null);
   const words = useRef<HTMLParagraphElement>(null);
   const takesFocus = useRef(props.focus);
+  /** Escape came with focus elsewhere, or nowhere, where it stays: in the field, the next Escape would only leave that. */
+  const stays = useRef(false);
+  const steps = useScoped(escapeStepsSlot);
+  const cancel = useRef(props.onCancel);
+  cancel.current = props.onCancel;
+  useLayoutEffect(() => {
+    if (!root.current) return;
+    const row = root.current;
+    const step = {
+      el: row,
+      cancel: () => {
+        stays.current = !row.contains(document.activeElement);
+        cancel.current();
+      },
+    };
+    steps.add(step);
+    return () => void steps.delete(step);
+  }, [steps]);
   useLayoutEffect(() => {
     const row = root.current;
     const section = row?.closest("section");
@@ -154,7 +173,7 @@ function MaxHpChoice(props: { raise: MaxRaise; focus: boolean; onAnswer(how: "fi
     return () => {
       // Once the draw is done, which may bring a new field, and always its new number.
       queueMicrotask(() => {
-        if (row && !wentToMap()) handFocusNow(section, row, [MAX_HP_FIELD]);
+        if (row && !stays.current && !wentToMap()) handFocusNow(section, row, [MAX_HP_FIELD]);
       });
     };
   }, []);
@@ -179,11 +198,6 @@ function MaxHpChoice(props: { raise: MaxRaise; focus: boolean; onAnswer(how: "fi
         pressed.current = true;
       }}
       onKeyDown={(e) => {
-        if (e.key === "Escape" && !e.defaultPrevented && !isComposing(e.nativeEvent)) {
-          e.preventDefault();
-          e.stopPropagation();
-          props.onCancel();
-        }
         // Focus moves on to the field, where a held Enter's repeats would leave it again.
         if (e.key === "Enter" && e.target !== words.current) holdKey(e.nativeEvent);
       }}

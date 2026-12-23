@@ -1,9 +1,12 @@
 import { useRef } from "react";
+import { scopeSlot } from "../state/scope.ts";
 import { isComposing } from "./composing.ts";
-import { focusThere, nearestHome, pageHome } from "./opener.ts";
+import { canFocus, focusThere, nearestHome, pageHome } from "./opener.ts";
 
 /**
- * What Escape does in the room, nearest first (contract 1.4): a modal
+ * What Escape does in the room, nearest first (contract 1.4): a question
+ * open in a panel ("step", openStep) is cancelled wherever focus is but in a
+ * text field, before the sheet it stands in or anything else closes. A modal
  * dialog or a sheet over the whole screen closes itself, so nothing here
  * acts. A map pane's own field belongs to the pane, which closes on it.
  * With focus in no field, a phone's panel sheet closes first, and placing
@@ -18,6 +21,8 @@ import { focusThere, nearestHome, pageHome } from "./opener.ts";
  * (`editing` is `isTextField`).
  */
 export function escapeTarget(input: {
+  /** A question waits for its answer, with no modal over it. */
+  step?: boolean;
   dialogOpen: boolean;
   editing: boolean;
   sheetOpen: boolean;
@@ -30,7 +35,8 @@ export function escapeTarget(input: {
   pane?: boolean;
   /** Something waits for a tap on the map (features/tokens/placement.ts keysAside). */
   placing?: boolean;
-}): "placing" | "field" | "sheet" | "actionBar" | "group" | "token" | null {
+}): "step" | "placing" | "field" | "sheet" | "actionBar" | "group" | "token" | null {
+  if (input.step && !input.editing) return "step";
   if (input.dialogOpen || input.paneField) return null;
   if (input.sheetOpen && !input.editing) return "sheet";
   if (input.placing) return input.pane && !input.editing ? null : "placing";
@@ -39,6 +45,22 @@ export function escapeTarget(input: {
   if (input.group) return "group";
   if (input.token) return "token";
   return null;
+}
+
+/** A question open in a panel: what is drawn of it, and its Cancel. */
+export type EscapeStep = { el: Element; cancel(): void };
+
+/** The questions open in one Room, the newest last. */
+export const escapeStepsSlot = scopeSlot(() => new Set<EscapeStep>());
+
+/**
+ * The question the next Escape is about: the newest one on show. One in a
+ * sheet put away is out of sight, and one under a modal waits until that
+ * closes, but the sheet it stands in itself is no modal over it.
+ */
+export function openStep(steps: Iterable<EscapeStep>, modals: Iterable<Pick<Element, "contains">>): EscapeStep | null {
+  const over = [...modals];
+  return [...steps].findLast((step) => canFocus(step.el) && over.every((modal) => modal.contains(step.el))) ?? null;
 }
 
 /** Where focus goes when Escape leaves `field`: its home, else the page home (contract 1.5). */

@@ -1,8 +1,9 @@
+import { page, place, type PageElement } from "../components/testing/dom.ts";
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { dismissal, setMultiSelect, showActions, tapToken } from "../state/selection.ts";
 import { INITIAL_LOCAL } from "../state/types.ts";
-import { createEscapeDiscard, escapeTarget } from "./escape.ts";
+import { createEscapeDiscard, escapeTarget, openStep, type EscapeStep } from "./escape.ts";
 
 const none = { dialogOpen: false, editing: false, sheetOpen: false, actionBar: false, group: false };
 
@@ -20,6 +21,14 @@ describe("Escape in the room", () => {
     assert.equal(escapeTarget({ ...none, dialogOpen: true, editing: true }), null);
     assert.equal(escapeTarget({ ...none, actionBar: true, editing: true, paneField: true }), null);
     assert.equal(escapeTarget(none), null);
+  });
+
+  test("a question open in a panel comes before all of these, and waits while focus is in a text field (D-261223-007)", () => {
+    const asking = { ...none, step: true };
+    assert.equal(escapeTarget({ ...asking, sheetOpen: true, actionBar: true, group: true, token: true, placing: true, pane: true }), "step");
+    assert.equal(escapeTarget({ ...asking, dialogOpen: true }), "step", "the sheet it stands in may be over the whole screen");
+    assert.equal(escapeTarget({ ...asking, sheetOpen: true, editing: true }), "field");
+    assert.equal(escapeTarget({ ...asking, dialogOpen: true, editing: true }), null);
   });
 
   test("a text field takes the field step before a sheet, the action bar and the selection", () => {
@@ -136,5 +145,36 @@ describe("a field that saves when it loses focus", () => {
     mark.onKeyDown(press("Escape"));
     mark.onFocus();
     assert.equal(mark.blurSaves(), true);
+  });
+});
+
+describe("the question Escape answers", () => {
+  const box = (into: PageElement, tag = "div") => {
+    const el = page.createElement(tag);
+    into.appendChild(el);
+    return el;
+  };
+  const step = (el: PageElement): EscapeStep => ({ el: el as never, cancel: () => {} });
+  const nearest = (steps: EscapeStep[], modals: PageElement[] = []) => openStep(steps, modals as never[]);
+
+  test("is the newest on show", (t) => {
+    const at = place();
+    t.after(() => at.remove());
+    const [older, newer] = [step(box(at.root)), step(box(at.root))];
+    assert.ok(nearest([]) === null);
+    assert.ok(nearest([older, newer]) === newer);
+    (newer.el as unknown as PageElement).setAttribute("hidden", "");
+    assert.ok(nearest([older, newer]) === older, "one put away is out of sight");
+  });
+
+  test("is never one under a modal, unless it stands inside every modal open", (t) => {
+    const at = place();
+    t.after(() => at.remove());
+    const sheet = box(at.root);
+    const inside = step(box(sheet));
+    const over = box(at.root);
+    assert.ok(nearest([inside], [sheet]) === inside);
+    assert.ok(nearest([step(box(at.root))], [sheet]) === null);
+    assert.ok(nearest([inside], [sheet, over]) === null, "a picker over the sheet closes first");
   });
 });

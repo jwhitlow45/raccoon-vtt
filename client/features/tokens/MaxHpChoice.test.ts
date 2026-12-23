@@ -1,4 +1,4 @@
-import { assertFocus, page, PageEvent, pointer, press, letGo, settled, type } from "../../components/testing/dom.ts";
+import { assertFocus, page, PageEvent, pointer, press, letGo, settled, type, type PageElement } from "../../components/testing/dom.ts";
 import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
 import type { LifeState } from "#shared/model.ts";
@@ -70,12 +70,12 @@ describe("a raised Max HP asks before anything is sent", () => {
       if (how === "Cancel") await pointer(m.button("Cancel")!);
       else {
         if (how === "Escape on a button") await press("Tab");
-        let heard = false;
-        const room = () => void (heard = true);
-        globalThis.window.addEventListener("keydown", room);
+        let used = false;
+        const after = (e: Event) => void (used = e.defaultPrevented);
+        globalThis.window.addEventListener("keydown", after);
         await press("Escape");
-        globalThis.window.removeEventListener("keydown", room);
-        assert.equal(heard, false, "nothing past the row hears it, or it would close the panel");
+        globalThis.window.removeEventListener("keydown", after);
+        assert.deepEqual([used, m.selected()], [true, true], "the key is used up, or it would close the panel");
       }
       assert.deepEqual(m.sent, [], how);
       assert.ok(m.row() === null, how);
@@ -499,5 +499,70 @@ describe("Escape while the question stands", () => {
     assert.deepEqual([m.drawn(), m.sent], [false, []]);
     await m.bringBack();
     dropped("as the panel opens again");
+  });
+
+  for (const where of ["panel", "sheet"] as const) {
+    test(`outside a text field it is Cancel and closes nothing else, in a ${where}`, async () => {
+      const from = {
+        "the words": () => m.words()!.focus(),
+        "Fill": () => m.button("Fill")!.focus(),
+        "nothing": () => page.focused?.blur(),
+        ...(where === "panel" ? { "another panel's button": () => m.elsewhere.focus() } : null),
+      };
+      for (const [what, focus] of Object.entries(from)) {
+        await start(where);
+        focus();
+        await settled();
+        await press("Escape");
+        dropped(`from ${what}`);
+        assert.deepEqual([m.drawn(), m.selected()], [true, true], `from ${what}, it closes nothing else`);
+        assert.equal(inField(), ["the words", "Fill"].includes(what), `from ${what}, focus goes on from the row alone`);
+        await m.leave();
+      }
+      await start(where);
+      page.focused?.blur();
+      await press("Escape");
+      await press("Escape");
+      assert.deepEqual([m.drawn(), m.selected(), m.sent], where === "sheet" ? [false, true, []] : [true, false, []], "the Escape after it closes what is next");
+    });
+  }
+
+  test("in another panel's text field it leaves that field, and the next one is Cancel", async () => {
+    await start("panel");
+    m.other.focus();
+    await settled();
+    await press("Escape");
+    assertFocus(m.elsewhere);
+    assert.ok(m.row(), "the question stands");
+    await press("Escape");
+    dropped("the next one");
+    assertFocus(m.elsewhere, "focus stays where it was");
+    assert.ok(m.selected());
+  });
+
+  test("under a dialog it waits until that closes", async () => {
+    await start("panel");
+    const over = page.createElement("dialog") as PageElement & { open: boolean; showModal(): void };
+    page.body.appendChild(over);
+    over.showModal();
+    over.setAttribute("aria-modal", "true");
+    page.focused?.blur();
+    await press("Escape");
+    assert.equal(over.open, false);
+    assert.ok(m.row(), "the key was the dialog's");
+    over.parentNode!.removeChild(over);
+    await press("Escape");
+    dropped("once it closed");
+  });
+
+  test("in a sheet put away it takes no key, and stands as the sheet comes back", async () => {
+    await start("sheet");
+    await m.hide();
+    page.focused?.blur();
+    await press("Escape");
+    assert.equal(m.selected(), false, "the key went to what is on show");
+    await m.bringBack();
+    assert.ok(m.row());
+    assert.deepEqual(m.sent, []);
   });
 });
