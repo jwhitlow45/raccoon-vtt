@@ -785,6 +785,31 @@ newest first.
 
 **Since v0.6.7**
 
+- **Where an HP change came from**: change format 72, room format
+  unchanged. A new HP line in the Log records who applied the change and,
+  when it applied a roll or a group save's damage, the creatures behind it,
+  as far as each reader may know them. New lines about the room's clock read
+  the day apart from a month whose name ends in a digit, such as "Day 1 of
+  Month 1". Lines from before the update keep their words. Back up the
+  database just before the update, and reload DM pages first, then every
+  other open page, since the change format rises. The room now keeps more of
+  its size limit for what the players add, since each HP line counts who may
+  read what. That is 2.75 MiB for a room of six members with "Who can move
+  any token" set to "No one" and "Players can apply damage and healing" off
+  (was 2.25 MiB), 3 MiB with either on (was 2.75 MiB), and up to 5.5 MiB
+  with 50 members (was 3.5 MiB). So the DM's new things stop sooner, at
+  7.75 MiB of the room's 11 MiB for such a room (was 8.25 MiB) and at 5 MiB
+  with 50 members (was 7 MiB). In a room already past that, they read "Not
+  saved. The room is full: it keeps the rest for what the players add.",
+  while the players' adds and all play go on. After a clean stop an older
+  build opens every room this version saved, as [Going back to an older
+  build](#going-back-to-an-older-build) says for the change format, and
+  shows these HP lines in their old words. After a crash or a forced stop,
+  an older build serves a room with changes at format 72 after its last
+  snapshot read-only, as it stood before the first of them, so going back
+  then needs the backup taken just before the update. An older build refuses
+  to import an export from this version that holds such an HP line.
+
 **v0.6.7**
 
 **v0.6.6**
