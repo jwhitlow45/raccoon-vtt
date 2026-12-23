@@ -820,6 +820,9 @@ describe("raccoon-vtt: what floats over a phone's map folds under a sheet", { ti
       await card.waitFor();
       const opened = (await card.boundingBox())!;
       assert.ok(opened.y >= 0 && opened.y + opened.height <= 390, `the card opened at ${JSON.stringify(opened)}, past the window`);
+      // Its foot is not held to the toolbar's top, since a card asked for may rise over it. What counts is that its buttons take a tap.
+      await card.getByRole("button", { name: "Later" }).click({ trial: true });
+      await card.getByRole("button", { name: "Roll +1 for Thorn" }).click({ trial: true });
       await shots.take(player, "fold-landscape-player-band-card");
 
       // A short name leaves the strip in the top bar's row, and the column holds the card over the chips.
