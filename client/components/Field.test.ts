@@ -4,7 +4,7 @@ import { describe, test } from "node:test";
 
 const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
-const { FieldRow, Input, Page, RowHintScope } = await import("./Field.tsx");
+const { Field, FieldRow, Input, Page, RowHintScope } = await import("./Field.tsx");
 const { setUiScale } = await import("../features/device/settings.ts");
 const { NumberField, Stepper, TextField } = await import("../features/tokens/ui.tsx");
 
@@ -164,5 +164,18 @@ describe("Page", () => {
     } finally {
       setUiScale(1);
     }
+  });
+});
+
+describe("Field", () => {
+  const trailing = createElement("button", { type: "button" }, "New");
+
+  test("wrapTrailing lets the button go under a field that would be narrower than 12em, and other fields keep it beside them", () => {
+    const wraps = html(createElement(Field, { label: "Player password", wrapTrailing: true, trailing }));
+    assert.match(wraps, /flex-wrap:wrap"><input[^>]*style="flex:1 1 12em;/);
+    assert.doesNotMatch(wraps, /wrapTrailing/i, "the setting does not reach the input");
+    const beside = html(createElement(Field, { label: "Player password", trailing }));
+    assert.doesNotMatch(beside, /flex-wrap/);
+    assert.match(beside, /<input[^>]*style="flex:1;/);
   });
 });

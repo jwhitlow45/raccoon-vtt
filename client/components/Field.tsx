@@ -108,11 +108,15 @@ export function TextArea(props: TextareaHTMLAttributes<HTMLTextAreaElement> & { 
  * weight 600, the field under it, and a hint or an error under that. The
  * error is an alert in `dangerText`, which reads 5.9:1 on a surface where
  * `danger` read 4.2:1.
+ *
+ * `wrapTrailing` puts the trailing button under a field it would leave
+ * narrower than 12em, for a value the person must read whole, such as a
+ * password to pass on.
  */
 export function Field(
-  props: InputHTMLAttributes<HTMLInputElement> & { label: string; hint?: ReactNode; error?: string | null; trailing?: ReactNode; ref?: Ref<HTMLInputElement> } & Searchable,
+  props: InputHTMLAttributes<HTMLInputElement> & { label: string; hint?: ReactNode; error?: string | null; trailing?: ReactNode; wrapTrailing?: boolean; ref?: Ref<HTMLInputElement> } & Searchable,
 ) {
-  const { label, hint, error, trailing, style, search, ...rest } = props;
+  const { label, hint, error, trailing, wrapTrailing, style, search, ...rest } = props;
   const id = useId();
   const hintId = `${id}-hint`;
   const disabled = useHeld(props.disabled);
@@ -122,14 +126,14 @@ export function Field(
       <label htmlFor={id} style={{ fontSize: theme.font.body14, fontWeight: theme.weight.strong }}>
         {label}
       </label>
-      <div style={{ display: "flex", gap: theme.space(2) }}>
+      <div style={{ display: "flex", gap: theme.space(2), flexWrap: wrapTrailing ? "wrap" : undefined }}>
         <input
           id={id}
           aria-describedby={hint || error ? hintId : undefined}
           aria-invalid={error ? true : undefined}
           {...rest}
           disabled={disabled}
-          style={{ flex: 1, ...fieldStyle({ error: !!error, disabled }), ...style }}
+          style={{ flex: wrapTrailing ? "1 1 12em" : 1, ...fieldStyle({ error: !!error, disabled }), ...style }}
         />
         {trailing}
       </div>

@@ -487,6 +487,7 @@ function CreateCard(props: { onCreated(created: { roomId: string; dmLink: string
           spellCheck={false}
           hint="Players type this to join. At least 8 characters. Three words are easy to say out loud."
           error={tooShort ? `At least ${MIN_PASSWORD} characters.` : null}
+          wrapTrailing
           trailing={
             <Button onClick={() => setPassword(generatePassphrase())} aria-label="New, suggest another password">
               New
