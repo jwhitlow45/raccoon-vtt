@@ -36,9 +36,9 @@ const LISTED: Record<string, Uses> = {
   "client/features/dice/groupSave/chain.ts": { time: 1 },
   "shared/reducer/saveOutcomes.ts": { time: 1 },
   "shared/saveOutcomeContract.ts": { uuidv7: 1, zUuidv7: 1 },
-  // A preview's own ids and a form's id, which never reach the room (M8).
+  // A preview's own ids, and the ids of a form and of a setup sheet as each opens, which never reach the room (M8).
   "client/features/dm/preview.ts": { uuidv7: 2 },
-  "client/features/tokens/characterPage.ts": { uuidv7: 2 },
+  "client/features/tokens/characterPage.ts": { uuidv7: 3 },
   // The client id, and a page's ids while it holds no key (store.ts newId, ids.ts freshIds).
   "client/state/store.ts": { uuidv7: 3 },
   "client/state/ids.ts": { uuidv7: 2 },
