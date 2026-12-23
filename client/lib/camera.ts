@@ -84,13 +84,21 @@ export const NO_INSETS: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
  * centered in the part of the viewport that `insets` leave clear. When even
  * the smallest zoom cannot fit it, its middle sits in the middle of that
  * part.
+ *
+ * `reach` is a zoom worth the padding: where the padding alone keeps the
+ * fit under it, the fit takes that zoom and as much less padding as it
+ * needs. All of `rect` still shows clear of the bars.
  */
-export function fitRect(viewport: Size, rect: ViewBox, paddingPx = 24, insets: Insets = NO_INSETS): Camera {
+export function fitRect(viewport: Size, rect: ViewBox, paddingPx = 24, insets: Insets = NO_INSETS, reach = 0): Camera {
   const clearW = viewport.width - insets.left - insets.right;
   const clearH = viewport.height - insets.top - insets.bottom;
-  const w = Math.max(1, clearW - paddingPx * 2);
-  const h = Math.max(1, clearH - paddingPx * 2);
-  const scale = clampScale(Math.min(w / Math.max(rect.width, 1e-6), h / Math.max(rect.height, 1e-6)));
+  const fitWith = (padding: number) => {
+    const w = Math.max(1, clearW - padding * 2);
+    const h = Math.max(1, clearH - padding * 2);
+    return clampScale(Math.min(w / Math.max(rect.width, 1e-6), h / Math.max(rect.height, 1e-6)));
+  };
+  const padded = fitWith(paddingPx);
+  const scale = padded < reach && fitWith(0) >= reach ? reach : padded;
   return {
     x: insets.left + clearW / 2 - (rect.x + rect.width / 2) * scale,
     y: insets.top + clearH / 2 - (rect.y + rect.height / 2) * scale,

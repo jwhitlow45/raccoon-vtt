@@ -72,6 +72,26 @@ describe("camera", () => {
     close((topLeft.x + bottomRight.x) / 2, 410);
   });
 
+  test("a zoom worth the padding: the fit takes it where the padding alone would miss it, with the whole rectangle still clear of the bars", () => {
+    // A phone held sideways in a fight: a 53 px top bar, the 48 px turn band and a 60 px toolbar.
+    const viewport = { width: 844, height: 390 };
+    const calm = { top: 53, right: 0, bottom: 60, left: 0 };
+    const fight = { ...calm, top: 53 + 48 };
+    const box = (h: number) => viewBox(TOP_DOWN, { x: 0, y: 0, width: 20, height: h });
+    assert.ok(fitRect(viewport, box(14), 24, fight).scale < 14, "the padding alone misses it");
+    const fitted = fitRect(viewport, box(14), 24, fight, 14);
+    assert.equal(fitted.scale, 14);
+    assert.ok(rectClear(fitted, box(14), viewport, fight));
+    for (let h = 1; h <= 40; h++) {
+      const before = fitRect(viewport, box(h), 24, calm);
+      const after = fitRect(viewport, box(h), 24, fight, 14);
+      if (before.scale >= 14) assert.ok(after.scale >= 14, `${h} squares tall fell to ${after.scale} as the band came`);
+      assert.ok(rectClear(after, box(h), viewport, fight), `${h} squares tall`);
+      const padded = fitRect(viewport, box(h), 24, fight);
+      if (padded.scale >= 14 || after.scale < 14) assert.deepEqual(after, padded, `${h} squares tall keeps its padding`);
+    }
+  });
+
   test("a rectangle is clear when no inset covers any of it", () => {
     const fitted = fitRect({ width: 400, height: 300 }, viewBox(TOP_DOWN, { x: 0, y: 0, width: 30, height: 20 }), 0, { top: 0, right: 0, bottom: 50, left: 0 });
     const rect = { x: 0, y: 0, width: 30, height: 20 };

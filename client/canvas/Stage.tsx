@@ -65,6 +65,7 @@ import { CameraGesture, distance, LongPress, mousePans, TAP_SLOP_PX } from "../l
 import { groupFollowers, tokensByCenter, tokensInBox } from "../lib/group.ts";
 import { displayName, drawsAboveFog, dragAim, footprint, type ViewToken } from "../lib/scene.ts";
 import { theme } from "../lib/theme.ts";
+import { DECOR_MIN_PX } from "../lib/tokenView.ts";
 import { BoardViewContext, boardPxOf, boardViewsOf, jumpCamera, useBoardPills, useWriteRestView } from "./boardView.ts";
 import { useBoardFontEpoch } from "./boardFont.ts";
 import { useBoardText, type TokenText } from "./useBoardText.ts";
@@ -210,13 +211,18 @@ function fitKey(size: Size, scene: Scene): string {
  * frames in Isometric (docs/design/design-v1-isometric-view.md 4.2). Heights
  * stand only from a zoom on (ISO-D12), so the box is fitted flat first,
  * then again with the lift at the zoom that fit gives.
+ *
+ * The usual 24 px round the scene give way where they alone would keep the
+ * creatures' names, initials and HP bars and the traps' names off the map
+ * (DECOR_MIN_PX). On a phone held sideways the turn band takes just those
+ * 48 px as a fight starts.
  */
 function fitScene(size: Size, scene: Scene, insets: Insets, view: View, target: Rect | null = null, cover: Insets = NO_INSETS, lift: Lift = NO_LIFT): Fit {
   const rect = target ?? sceneRect(scene);
   const clear = largerEach(insets, cover);
-  let cam = fitRect(size, viewBox(view, rect), 24, clear);
+  let cam = fitRect(size, viewBox(view, rect), 24, clear, DECOR_MIN_PX);
   const up = lift(rect, cam.scale);
-  if (up > 0) cam = fitRect(size, viewBox(view, rect, up), 24, clear);
+  if (up > 0) cam = fitRect(size, viewBox(view, rect, up), 24, clear, DECOR_MIN_PX);
   return { cam, key: fitKey(size, scene), target, cover, zoom: uiScale() };
 }
 

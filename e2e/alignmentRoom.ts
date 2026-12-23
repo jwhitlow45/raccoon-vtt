@@ -372,10 +372,12 @@ const SOME_SIZES: Record<string, Record<SizesFile, number>> = {
   "alerts-overlay": { phones: 1, wide: 4, large: 4 },
   "toast-under-card": { phones: 6, wide: 1, large: 3 },
   "toast-hint": { phones: 6, wide: 6, large: 4 },
-  "ruler-measure-chip": { phones: 4, wide: 2, large: 2 },
-  "board points at Poisoned Needle": { phones: 4, wide: 5, large: 4 },
-  "board points at Hidden Pit": { phones: 4, wide: 5, large: 4 },
-  "pat-board points at Poisoned Needle": { phones: 4, wide: 5, large: 4 },
+  // At 1180 x 820 at 200% the options have a row of their own, which draws Straight and Walking whole, so no chip stands for them there.
+  "ruler-measure-chip": { phones: 4, wide: 2, large: 1 },
+  // At every size, since a fitted map gives up the room round it before it gives up its names (canvas/Stage.tsx fitScene).
+  "board points at Poisoned Needle": { phones: 6, wide: 6, large: 4 },
+  "board points at Hidden Pit": { phones: 6, wide: 6, large: 4 },
+  "pat-board points at Poisoned Needle": { phones: 6, wide: 6, large: 4 },
   "pat-ask": { phones: 4, wide: 0, large: 1 },
   "request-roll": { phones: 4, wide: 0, large: 1 },
   "group-save": { phones: 4, wide: 2, large: 3 },
@@ -452,7 +454,8 @@ const SOME_SIZES: Record<string, Record<SizesFile, number>> = {
   "cu-turn-folded": { phones: 4, wide: 1, large: 1 },
   // With the dragon's bar across the column, the turn card folds to its row, or leaves the column where even its row would meet the bar (4.2).
   // At 844 x 390 the recharge card and the fade's room under it leave the bar too little room to stack, so it docks beside the column (barDock.ts COLUMN_FADE).
-  "cu-turn-fold-bar": { phones: 4, wide: 2, large: 3 },
+  // So it does at 1440 x 900 at 200%, where the turn band takes 96 px from the bar's room, and the card beside it stands open.
+  "cu-turn-fold-bar": { phones: 4, wide: 2, large: 2 },
   // Not on the upright phones, whose bar rests as the strip at the map's foot, clear of the card (docs/design/design-v1-bar-compact.md 3.1).
   "cu-turn-hidden-bar": { phones: 0, wide: 4, large: 2 },
 };
