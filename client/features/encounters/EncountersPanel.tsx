@@ -236,7 +236,7 @@ function Builder(props: { id: string | null; srd: SrdList; close: PanelClose; fo
           style={{ flex: "1 1 180px" }}
         />
         <Button variant="primary" size="sm" onClick={save} disabled={!changed || !named} style={{ flex: "none" }}>
-          {saved ? (changed ? "Save" : "Saved") : "Save encounter"}
+          {saved ? (changed ? "Save changes" : "Saved") : "Save encounter"}
         </Button>
       </div>
       {!named && draft.monsters.length > 0 ? <Help>Name it to save it.</Help> : null}
