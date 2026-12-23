@@ -255,6 +255,7 @@ describe("LP44-PRIV-1: a player's own op writes nothing into their stepped part"
   test("a rest by a player lent only the token of a character with slots spent and no class resources moves P1's stepped part by nothing (D-261127-369)", () => {
     for (const kind of ["short", "long"] as const) {
       const state = table();
+      state.encounter = null;
       state.characters.c2 = character("c2", { ownerIds: [], rev: 9, name: "Bree", classes: [{ id: "wizard", level: 17 }, { id: "warlock", level: 3 }], spent: { slots: [4, 3, 3, 3, 2, 1, 1, 1, 1], pact: 2, dice: { d6: 17, d8: 3 } }, useRev: 99_999, actor: actor({ dmNotes: "" }) });
       state.tokens.bree = token("bree", { kind: "pc", rev: 9, actor: { ref: "c2" }, ownerIds: ["p1"], x: 5, y: 2 });
       const op: Op = { t: "actor.rest", target: { tokenId: "bree" }, kind };

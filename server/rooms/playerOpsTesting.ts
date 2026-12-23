@@ -67,9 +67,12 @@ export const PLAYER_OPS: Partial<Record<OpType, { op: (state: RoomState) => Op; 
     room: (s) => (s.characters.c1 = { ...s.characters.c1!, actor: { ...s.characters.c1!.actor, hp: { cur: 0, max: 20, temp: 0 }, life: "dying" } }),
     op: (s) => rolled(s, { t: "actor.deathRoll", tag: "t1", target: { characterId: "c1" } } as DiceOp),
   },
-  // A Short Rest's Hit Point Die for their own Wizard 3 (docs/design/design-v1-slots.md 6).
+  // A Short Rest's Hit Point Die for their own Wizard 3 (docs/design/design-v1-slots.md 6), with no fight, which stops a player's rest and dice.
   "actor.hitDieRoll": {
-    room: (s) => (s.characters.c1 = { ...s.characters.c1!, classes: [{ id: "wizard", level: 3 }], actor: { ...s.characters.c1!.actor, hp: { cur: 5, max: 20, temp: 0 } } }),
+    room: (s) => {
+      s.encounter = null;
+      s.characters.c1 = { ...s.characters.c1!, classes: [{ id: "wizard", level: 3 }], actor: { ...s.characters.c1!.actor, hp: { cur: 5, max: 20, temp: 0 } } };
+    },
     op: (s) => rolled(s, { t: "actor.hitDieRoll", tag: "t1", target: { characterId: "c1" }, die: 6, con: 2 } as DiceOp),
   },
   "dice.roll": { op: (s) => rolled(s, { t: "dice.roll", tag: "t1", to: "all", rolls: [{ formula: "1d20", label: "Bite", creature: { tokenId: "pet" } }] } as DiceOp) },
@@ -90,9 +93,12 @@ export const PLAYER_OPS: Partial<Record<OpType, { op: (state: RoomState) => Op; 
     },
     op: () => ({ t: "actor.hp", target: { tokenId: "pet" }, change: { kind: "damage", amount: 50 } }) as Op,
   },
-  // A Long Rest stamps their character by the room's clock.
+  // A Long Rest stamps their character by the room's clock, with no fight, which stops a player's rest.
   "actor.rest": {
-    room: (s) => (s.clock = { id: "k1", rev: 0, t: 86_400, shown: true, calendar: { kind: "days" } }),
+    room: (s) => {
+      s.encounter = null;
+      s.clock = { id: "k1", rev: 0, t: 86_400, shown: true, calendar: { kind: "days" } };
+    },
     op: () => ({ t: "actor.rest", target: { characterId: "c1" }, kind: "long" }) as Op,
   },
   "token.create": { op: () => ({ t: "token.create", token: { id: "pet2", sceneId: "s1", kind: "npc", layer: "token", name: "Hoot", size: "small", x: 1, y: 2, companion: { of: "c1", turn: "own" }, ownerIds: ["p1"], actor: { inline: actor({ hp: { cur: 5, max: 5, temp: 0 }, dmNotes: "" }) } } }) as Op },

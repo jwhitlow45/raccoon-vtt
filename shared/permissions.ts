@@ -136,6 +136,17 @@ export const NO_DRAWING_BACK = "the DM has not let you draw";
 const NOT_YOURS = refuse("forbidden", "that is not yours");
 const GONE = refuse("gone", "that is not here");
 /**
+ * Why a player's rest waits, and the Hit Point Dice that are part of a
+ * Short Rest with it: their copy of the room holds a fight. Read from the
+ * copy, so behind a blackout a rest is taken and no refusal tells of the
+ * fight (D-261222-320, D-261222-323). Always the last check, so a creature
+ * that is not there or not theirs answers the same with a fight or without.
+ * A stored rest is never checked again, so one from before this rule
+ * replays as it applied (D-261222-322).
+ */
+export const REST_IN_FIGHT = "you can rest once the fight ends. The DM can rest your character before then";
+export const DICE_IN_FIGHT = "you can spend Hit Point Dice once the fight ends. The DM can spend them for you before then";
+/**
  * A restore's guard refusal. It does not say who: the change may have come
  * from another DM, or from this DM's own other device, which is its own
  * member with its own undo stack. The reducer's guard words it (reducer/misc.ts
@@ -997,6 +1008,14 @@ function partyOn(state: RoomState, sceneId: string): boolean {
 /** The uses that spend what the character holds beside its actor, which a player lent only its token never spends. */
 const CHARACTER_USES: ReadonlySet<string> = new Set(["resource", "slot", "pact", "hitDie"]);
 
+/**
+ * Whether an op spends a Hit Point Die, which is part of a Short Rest. One
+ * given back heals nothing, so it is none.
+ */
+function spendsDie(op: Extract<Op, { t: "actor.use" | "actor.hitDieRoll" }>): boolean {
+  return op.t === "actor.hitDieRoll" || (op.use.kind === "hitDie" && !op.back);
+}
+
 function forPlayer(op: Op, c: Check): Decision {
   // The floors the player holds, which behind a blackout are none (design 7.3): an op on the table then answers as if it were not there.
   const held = heldFloors(c.state, c.actor, c.opts);
@@ -1259,11 +1278,17 @@ function forPlayer(op: Op, c: Check): Decision {
     // A death save rolled on the server, as its counts are set (docs/design/design-v1-dice.md 4.1).
     case "actor.deathRoll":
     case "actor.rechargeRoll":
-    case "actor.prompt":
-    case "actor.rest": {
+    case "actor.prompt": {
       const t = c.target(op.target);
       if (!t.visible) return GONE;
       return t.owned ? OK : NOT_YOURS;
+    }
+
+    case "actor.rest": {
+      const t = c.target(op.target);
+      if (!t.visible) return GONE;
+      if (!t.owned) return NOT_YOURS;
+      return c.visibleEncounter() ? refuse("forbidden", REST_IN_FIGHT) : OK;
     }
 
     case "actor.use":
@@ -1273,9 +1298,11 @@ function forPlayer(op: Op, c: Check): Decision {
       if (!t.owned) return NOT_YOURS;
       // Class resources, spell slots and Hit Point Dice are the character's players' alone (docs/design/design-v1-combat-controls.md
       // 7.2, docs/design/design-v1-slots.md 6), so a player lent only the token spends none, as they read and edit none.
-      if ((op.t === "actor.use" && !CHARACTER_USES.has(op.use.kind)) || !("tokenId" in op.target)) return OK;
-      const token = ownEntry(c.state.tokens, op.target.tokenId);
-      return token && "ref" in token.actor && !c.ownsCharacterId(token.actor.ref) ? NOT_YOURS : OK;
+      if ((op.t === "actor.hitDieRoll" || CHARACTER_USES.has(op.use.kind)) && "tokenId" in op.target) {
+        const token = ownEntry(c.state.tokens, op.target.tokenId);
+        if (token && "ref" in token.actor && !c.ownsCharacterId(token.actor.ref)) return NOT_YOURS;
+      }
+      return spendsDie(op) && c.visibleEncounter() ? refuse("forbidden", DICE_IN_FIGHT) : OK;
     }
 
     case "actor.effect.remove": {
