@@ -168,6 +168,9 @@ describe("HP and life lines", () => {
     s = apply(s, { t: "actor.hp", target: { tokenId: "g1" }, change: { kind: "damage", amount: 7 } }, DM, 2);
     dm.ev(s);
     p.ev(s);
+    assert.deepEqual(dm.room, [], "the line was said before its moment was over");
+    dm.moment();
+    p.moment();
     assert.deepEqual(dm.room, ["Goblin takes 7 damage, 3/10 left."]);
     assert.deepEqual(p.room, ["Goblin takes 7 damage, 3/10 left."]);
   });
@@ -179,6 +182,7 @@ describe("HP and life lines", () => {
     s = apply(s, { t: "actor.hp", target: { tokenId: "g1" }, change: { kind: "damage", amount: 3 } }, DM, 2);
     assert.ok(s.log.some((l) => l.data?.type === "life"), "the op wrote no life line, so this case shows nothing");
     dm.ev(s);
+    dm.moment();
     assert.deepEqual(dm.room, ["Goblin takes 3 damage, 0/10 left (Dead)."]);
   });
 
@@ -202,6 +206,49 @@ describe("HP and life lines", () => {
     dm.ev(s, [7]);
     dm.settle();
     assert.deepEqual(dm.room, ["Orc moved to C2."]);
+  });
+});
+
+describe("news that waits for its moment", () => {
+  const hit = (s: RoomState, seq: number) => apply(s, { t: "actor.hp", target: { tokenId: "g1" }, change: { kind: "damage", amount: 7 } }, DM, seq);
+  const lit = () => {
+    const s = room({ scenes: { s1: scene("s1", { fogEnabled: true, bounds: { w: 20, h: 20 } }) }, tokens: { g1: goblin({ hpVisibility: "exact", actor: { inline: actor({ hp: { cur: 10, max: 10, temp: 0 } }) } }) } });
+    reveal(s, "s1", { x: 0, y: 0, w: 10, h: 10 });
+    return s;
+  };
+
+  test("a hit is not said once its goblin went into fog, was hidden, or a blackout, a scene change or a snapshot came first", () => {
+    const after: Record<string, (s: RoomState, p: Device) => void> = {
+      nothing: () => {},
+      fog: (s, p) => p.ev(apply(s, { t: "token.move", tokenId: "g1", x: 15, y: 15 }, DM, 3)),
+      hidden: (s, p) => p.ev(apply(s, { t: "token.update", tokenId: "g1", patch: { visibility: "dm" } }, DM, 3)),
+      blackout: (s, p) => p.ev(apply(s, { t: "view.blackout", blackout: true }, DM, 3)),
+      scene: (s, p) => p.ev({ ...s, meta: { ...s.meta, playerSceneId: "s2" } }),
+      snapshot: (s, p) => p.snapshot(s),
+    };
+    for (const [what, then] of Object.entries(after)) {
+      const p = new Device(P1);
+      let s = lit();
+      p.snapshot(s);
+      s = hit(s, 2);
+      p.ev(s);
+      p.clock.advance(20);
+      then(s, p);
+      p.settle();
+      assert.deepEqual(p.room.filter((t) => t !== ""), what === "nothing" ? ["Goblin takes 7 damage, 3/10 left."] : [], what);
+    }
+  });
+
+  test("a hit whose HP the DM hides meanwhile is said without its numbers", () => {
+    const p = new Device(P1);
+    let s = lit();
+    p.snapshot(s);
+    s = hit(s, 2);
+    p.ev(s);
+    p.ev(apply(s, { t: "token.update", tokenId: "g1", patch: { hpVisibility: "hidden" } }, DM, 3));
+    p.settle();
+    assert.equal(p.room.length, 1);
+    assert.doesNotMatch(p.room[0]!, /\d/);
   });
 });
 
@@ -233,6 +280,8 @@ describe("the life notice", () => {
     owner.ev(s);
     other.ev(s);
     owner.ev(s);
+    owner.moment();
+    other.moment();
     assert.deepEqual(owner.alert, ["Thistle is dying. Thistle has 0 HP and is unconscious. You roll a death save at the start of each of Thistle's turns. Healing brings Thistle back."]);
     assert.deepEqual(owner.room, [], "the owner heard their own life line as well as the notice");
     assert.deepEqual(other.alert, []);
@@ -281,9 +330,11 @@ describe("the life notice", () => {
     owner.ev(s);
     s = setLife(s, "dead", 3);
     owner.ev(s);
+    owner.moment();
     assert.deepEqual(owner.alert.filter((t) => t !== ""), []);
     s = { ...s, meta: { ...s.meta, view: { ...s.meta.view, blackout: false } } };
     owner.ev(s);
+    owner.moment();
     assert.deepEqual(owner.alert.filter((t) => t !== ""), ["Thistle is dead. Talk with your DM about what happens next."]);
     assert.deepEqual(owner.room.filter((t) => t !== ""), [], "the life line behind the blackout was said after it");
   });
@@ -307,6 +358,7 @@ describe("the Death save card's overlap", () => {
     const c = s.characters.c1!;
     s = { ...s, characters: { c1: { ...c, actor: { ...c.actor, life: "alive", hp: { cur: 1, max: 20, temp: 0 } } } } };
     dev.ev(s);
+    dev.moment();
   }
 
   test("a natural 20 on an open card says no HP line and no back on its feet, on the owner's device and the DM's", () => {
@@ -368,6 +420,7 @@ describe("gates", () => {
     dm.ended = true;
     s = apply(s, { t: "actor.hp", target: { tokenId: "g1" }, change: { kind: "damage", amount: 2 } }, DM, 3);
     dm.ev(s);
+    dm.moment();
     assert.deepEqual(dm.room.filter((t) => t !== ""), []);
   });
 });

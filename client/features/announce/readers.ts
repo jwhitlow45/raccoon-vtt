@@ -57,6 +57,8 @@ export type LineContext = {
   ownSeqs: ReadonlySet<number>;
   /** Line ids a Death save card drawn here already says (deathSaveMutes). */
   muted: ReadonlySet<string>;
+  /** A line's words as the Log holds it when they are said, or null once it does not (service.ts Item `read`). */
+  now(id: string): string | null;
 };
 
 type HpData = Extract<LogEvent, { type: "hp" }>;
@@ -81,7 +83,7 @@ export function lineItems(fresh: readonly LogEntry[], ctx: LineContext): { items
         continue;
       }
     }
-    items.push({ key: `line:${line.id}`, text: describeEvent(data, ctx.names, ctx.dm), channel: "room", kind: "line" });
+    items.push({ key: `line:${line.id}`, text: describeEvent(data, ctx.names, ctx.dm), channel: "room", kind: "line", read: () => ctx.now(line.id) });
   }
   return { items, backOnFeet };
 }

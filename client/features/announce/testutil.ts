@@ -3,7 +3,7 @@ import { projectState } from "#shared/project.ts";
 import { FakeClock } from "../../state/testing.ts";
 import { withAcknowledged } from "./lifeAcks.ts";
 import type { ShownCard, View } from "./readers.ts";
-import { Announcer, SETTLE_MS } from "./service.ts";
+import { Announcer, SETTLE_MS, TOGETHER_MS } from "./service.ts";
 import { createHostReader } from "./host.ts";
 
 /**
@@ -71,8 +71,13 @@ export class Device {
     this.keys = withAcknowledged(this.keys, card, mark);
   }
 
+  /** Past the wait in which the room's news of one moment gathers, so what the last commit brought is said. */
+  moment(): void {
+    this.clock.advance(TOGETHER_MS);
+  }
+
   settle(): void {
-    this.clock.advance(SETTLE_MS + 60);
+    this.clock.advance(SETTLE_MS + TOGETHER_MS);
   }
 
   #view: View | null = null;

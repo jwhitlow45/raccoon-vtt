@@ -1,4 +1,5 @@
 import { compareLogIds } from "#shared/keys.ts";
+import { describeEvent } from "#shared/logText.ts";
 import type { Token } from "#shared/model.ts";
 import { sceneGrid } from "#shared/rules/grid.ts";
 import { halvedAt, speedAreas } from "#shared/rules/walkWorld.ts";
@@ -45,6 +46,7 @@ export function createHostReader(input: HostInputs): (s: HostState) => void {
   let where = "";
   let gateWas: Gate | null = null;
   let evWas = 0;
+  let latest: HostState | null = null;
   /** Per owned character, the life last read and whether its notice was said in this episode (D-225). */
   const episodes = new Map<string, { life: string; said: boolean; n: number }>();
   let episodeN = 0;
@@ -92,6 +94,18 @@ export function createHostReader(input: HostInputs): (s: HostState) => void {
     return out;
   };
 
+  /*
+   * A line as this device's Log reads it now. The projection takes a line
+   * out of a player's copy, or its HP numbers, as its creature goes into fog
+   * or is hidden and as a blackout falls, so reading it again where it is
+   * said is what keeps the wait before it from naming what is gone.
+   */
+  const lineNow = (id: string): string | null => {
+    const view = (latest?.confirmed ?? null) as View | null;
+    const data = view?.log.find((line) => line.id === id)?.data;
+    return view && data ? describeEvent(data, announceNames(view, latest!.you, input.ownNames()), latest!.you?.role === "dm") : null;
+  };
+
   const left = (s: HostState, view: View) => (token: Token): string | null => {
     const role = s.you?.role === "dm" ? "dm" : "player";
     const encounter = view.encounter;
@@ -110,6 +124,7 @@ export function createHostReader(input: HostInputs): (s: HostState) => void {
   };
 
   return (s) => {
+    latest = s;
     const view = (s.confirmed ?? null) as View | null;
     const gate = gateOf(s);
     if (gate !== gateWas) input.announcer.gate(gate);
@@ -147,6 +162,7 @@ export function createHostReader(input: HostInputs): (s: HostState) => void {
       own: ownCreatures(view, me),
       ownSeqs,
       muted: deathSaveMutes(was, view, read.fresh, input.shownCards()),
+      now: lineNow,
     });
     const nextPlaces = placesOf(view, s.sceneId);
     const moves = moveItems(places, nextPlaces, view, { labels: labelsOf({ view, you: s.you }), left: left(s, view), seq: s.seq ?? 0 });

@@ -17,10 +17,12 @@ import { ConsoleWatch, OpSocket, openSideTab, Shots, sideTabName, SocketWatch, s
  * - fa-1: the map's focus target describes the scene, and Dana's three arrow presses on the goblin say one line, where it ends.
  * - fa-2: the hidden goblin's moves and hits reach Dana's voice and never Pat's.
  * - fa-3: 7 damage to the goblin is said on both pages as the Log reads it.
+ * - fa-3b: Dana closes "Request a roll" while it sends: the toast raised in that very handler is said in the room, once.
  * - fa-4: Thistle drops while Search is open on Pat's phone: the alert speaks inside Search, the notice shows once it closes, OK takes it away with focus on the map, and a reload keeps it away.
  * - fa-4b: the other modals: Pat's shortcut list, his alerts open over the screen, his very short sheet, where OK leaves focus on its title, and Search over a sheet that turns modal under it.
  * - fa-4c: Sam, another player, hears the Log's line and gets no notice.
  * - fa-4d: a fall behind a blackout speaks and shows once it lifts.
+ * - fa-4e: a heal from 0 HP says the HP line and the toast, each read a frame after it came.
  * - fa-2b: nothing hidden is spoken while Dana views as Pat, nor after she leaves.
  * - fa-5: with Say token moves off, Dana hears no move and still hears hits.
  * - fa-6: a reload after moves and hits says nothing, and no page logged an error.
@@ -93,6 +95,36 @@ async function listen(page: Page): Promise<void> {
     observer.observe(document.body, { subtree: true, childList: true, characterData: true });
     globalThis.__heardStop = () => observer.disconnect();
   })()`);
+}
+
+/**
+ * Starts reading the page's room voice once a frame, keeping the words that
+ * still stood a frame later. The mutation list above hears words that were
+ * wiped within the frame that brought them, which no screen reader does.
+ */
+async function sample(page: Page): Promise<void> {
+  await page.bringToFront();
+  await page.evaluate(`(() => {
+    const stood = [];
+    globalThis.__stood = stood;
+    let node = null, was = "";
+    const look = () => {
+      if (globalThis.__stood !== stood) return;
+      const el = document.querySelector("[data-rvtt-voice]");
+      const now = el?.firstElementChild ?? null;
+      const text = (now?.textContent ?? "").trim();
+      const last = stood.at(-1);
+      if (text !== "" && now === node && text === was && last?.node !== now) stood.push({ node: now, text, inModal: el.closest("dialog[open], [aria-modal='true']") !== null });
+      node = now;
+      was = text;
+      requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  })()`);
+}
+
+async function stood(page: Page): Promise<{ text: string; inModal: boolean }[]> {
+  return page.evaluate(() => ((globalThis as unknown as { __stood?: { text: string; inModal: boolean }[] }).__stood ?? []).map(({ text, inModal }) => ({ text, inModal })));
 }
 
 async function heard(page: Page): Promise<Heard[]> {
@@ -260,6 +292,38 @@ describe("fe-announce: the room's spoken updates", { concurrency: false }, () =>
     assert.ok(spoken(await heard(dm)).includes("Goblin takes 7 damage, 3/10 left."));
   });
 
+  test("fa-3b. a toast raised in the handler that closes its dialog is said in the room, once", async () => {
+    await dm.getByRole("button", { name: "Ask the party" }).first().click();
+    const sheet = dm.getByRole("dialog", { name: "Request a roll" });
+    await sheet.waitFor();
+    await sheet.getByRole("radiogroup", { name: "Ability check" }).getByRole("radio", { name: "Strength" }).click();
+    // What the opening said is past, so only the close speaks.
+    await sleep(400);
+    await sample(dm);
+    const closed = await sheet.evaluate(async (node) => {
+      type El = { textContent: string | null; click(): void };
+      const buttons = () => [...(node as unknown as { querySelectorAll(s: string): Iterable<El> }).querySelectorAll("button")];
+      buttons().find((b) => b.textContent === "Send")!.click();
+      // One task, for the sheet to draw itself sending: the server's answer takes longer.
+      await new Promise((r) => setTimeout(r, 0));
+      const close = buttons().find((b) => b.textContent === "Close");
+      close?.click();
+      return close !== undefined;
+    });
+    assert.ok(closed, "the sheet was not sending, so this case shows nothing");
+    await sheet.waitFor({ state: "detached" });
+    await waitFor("the toast said", async () => ((await stood(dm)).some((s) => s.text.includes("The request is still sending.")) ? true : null));
+    await sleep(500);
+    const said = (await stood(dm)).filter((s) => s.text.includes("The request is still sending."));
+    assert.deepEqual(said.map((s) => s.inModal), [false], "said once, in the room");
+    const rolls = await waitFor("the request", () => {
+      const ids = Object.keys(dmSocket.state?.rolls ?? {});
+      return ids.length > 0 ? ids : null;
+    });
+    await ops.send({ t: "roll.close", rollIds: rolls } as never);
+    await pat.locator('[aria-label="The DM asks for a roll"]').first().waitFor({ state: "detached" });
+  });
+
   test("fa-4. Thistle drops while Search is open: the alert speaks inside it, the notice shows once it closes, OK leaves focus on the map, and a reload keeps it away", async () => {
     await listen(pat);
     await pat.keyboard.press("Control+k");
@@ -416,6 +480,19 @@ describe("fe-announce: the room's spoken updates", { concurrency: false }, () =>
     await sleep(500);
     assert.deepEqual((await heard(pat)).map((h) => [h.region, h.text]), [["alert", DYING]]);
     await patAt(PHONE, 1);
+    await standUp();
+  });
+
+  test("fa-4e. a heal from 0 HP says how many HP she has and that she is up, and both stand long enough to be read", async () => {
+    await fall();
+    await notice().waitFor();
+    await sleep(500);
+    await sample(pat);
+    await ops.send({ t: "actor.hp", target: { characterId: run.thistle }, change: { kind: "heal", amount: 5 } } as never);
+    await waitFor("the toast said", async () => ((await stood(pat)).some((s) => s.text.includes("Thistle is back on their feet.")) ? true : null));
+    const said = (await stood(pat)).map((s) => s.text).join(" ");
+    assert.match(said, /Thistle regains 5 HP, 5\/12 now\./);
+    assert.equal(said.split("Thistle regains").length, 2, `the HP line was said twice: ${said}`);
     await standUp();
   });
 

@@ -9,6 +9,13 @@ import { manyMovesText, moreLinesText } from "./words.ts";
  * channels. The readers (readers.ts) decide what happened from confirmed
  * state. This file decides only when and how it is said, so the same rules
  * hold for a toast, a move and an HP line alike.
+ *
+ * The room's news of one moment is one message (D-261222-747). A polite
+ * region is read whole at each change, and a toast comes from an effect
+ * just after the lines it belongs with, so words said at once would wipe
+ * each other before a screen reader reads them. News therefore waits
+ * TOGETHER_MS, and everything that hides it is checked as it is said, not
+ * only as it came: the wait must never name what the page no longer shows.
  */
 
 export type Channel = "room" | "tool" | "alert";
@@ -17,7 +24,9 @@ export type Channel = "room" | "tool" | "alert";
  * One thing to say. `key` names the occurrence (line:<id>, move:<token>:<seq>,
  * notice:<card>#<mark>, toast:<id>), so the same occurrence is said once
  * however often it is offered. A move names its token in `settle` and its
- * place in `where`, and waits for the token to stand still.
+ * place in `where`, and waits for the token to stand still. A line gives
+ * `read`, its words as the Log holds them at the moment it is said, or null
+ * once the Log no longer does, as when its creature went out of sight.
  */
 export type Item = {
   key: string;
@@ -26,6 +35,7 @@ export type Item = {
   kind: "line" | "move" | "toast" | "tool" | "notice";
   settle?: string;
   where?: string;
+  read?: () => string | null;
 };
 
 /**
@@ -40,8 +50,8 @@ export type Said = { n: number; text: string };
 
 /** How long a token stands still before its move is said, so five arrow presses say one line. */
 export const SETTLE_MS = 500;
-/** Moves that settle this close together are said in one breath, as a group move is. */
-const TOGETHER_MS = 50;
+/** How long the room's news waits for more of the same moment: a toast with its HP line, the moves of a group. */
+export const TOGETHER_MS = 50;
 /** The most HP or life lines one utterance names before "And 4 more in the Log." */
 export const MAX_LINES = 3;
 /** The most moves one utterance names before "5 tokens moved." */
@@ -49,7 +59,8 @@ export const MAX_MOVES = 3;
 /** Occurrence keys remembered, far past what one burst of play brings. */
 const KEPT_KEYS = 600;
 
-type Waiting = { item: Item; at: number };
+/** Room news not said yet, and since when it has been ready to say: a move once its token has stood still, anything else as it came. */
+type Waiting = { item: Item; ready: number };
 
 export class Announcer {
   readonly #clock: Pick<Clock, "now" | "setTimeout" | "clearTimeout">;
@@ -57,7 +68,9 @@ export class Announcer {
   readonly #said = new Set<string>();
   /** The last place said for each token, or where it stood at the baseline. */
   #where = new Map<string, string>();
-  readonly #waiting = new Map<string, Waiting>();
+  #waiting = new Map<string, Waiting>();
+  /** The items of the room's last message, for a region that moved before it held them (again). */
+  #last: readonly Item[] = [];
   #timer: unknown = null;
   #gate: Gate = "all";
   #n = 0;
@@ -66,33 +79,35 @@ export class Announcer {
     this.#clock = clock;
   }
 
-  /** Says the items, at once but for moves, which wait for their token to settle. */
+  /** Says the items: an alert at once, the room's news with the rest of its moment, and a move once its token has settled. */
   say(items: readonly Item[]): void {
+    const at = this.#clock.now();
     const now: Item[] = [];
     for (const item of items) {
       if (!this.#allows(item)) continue;
       if (item.kind === "move" && item.settle !== undefined) {
         // A newer place replaces the one still waiting, and the wait starts again.
-        this.#waiting.set(item.settle, { item, at: this.#clock.now() + SETTLE_MS });
+        this.#waiting.set(item.settle, { item, ready: at + SETTLE_MS });
         continue;
       }
       if (this.#said.has(item.key)) continue;
       this.#remember(item.key);
-      now.push(item);
+      if (item.channel === "room") this.#waiting.set(item.key, { item, ready: at });
+      else now.push(item);
     }
     this.#arm();
-    if (now.length > 0) this.#flush(now);
+    for (const channel of ["alert", "tool"] as const) this.#speak(channel, now.filter((i) => i.channel === channel));
   }
 
   /**
-   * Takes where every token stands now as already said, and drops what
-   * waits: a snapshot, a scene or floor change and a reopened gate say
-   * nothing of what came before them (A6).
+   * Takes where every token stands now as already said, and drops the lines
+   * and moves that wait: a snapshot, a scene or floor change and a reopened
+   * gate say nothing of what came before them (A6). A toast stays, since it
+   * still shows.
    */
   baseline(where: ReadonlyMap<string, string>): void {
     this.#where = new Map(where);
-    this.#waiting.clear();
-    this.#arm();
+    this.#keep((item) => item.kind !== "line" && item.kind !== "move");
   }
 
   /**
@@ -102,28 +117,30 @@ export class Announcer {
    * that comes back elsewhere is not said where it was.
    */
   stand(changed: ReadonlyMap<string, string | null>): void {
+    if (changed.size === 0) return;
     for (const [token, where] of changed) {
-      this.#waiting.delete(token);
       if (where === null) this.#where.delete(token);
       else this.#where.set(token, where);
     }
-    this.#arm();
+    this.#keep((item) => item.settle === undefined || !changed.has(item.settle));
   }
 
   /** Sets what may be said. A closed gate drops what waits for it. */
   gate(gate: Gate): void {
     const was = this.#gate;
     this.#gate = gate;
-    if (gate !== "all") {
-      this.#waiting.clear();
-      this.#arm();
-    }
+    if (gate !== "all") this.#keep((item) => this.#allows(item));
     // Words left in a region would be read again by a reader that walks the page once the gate opens.
     if (gate === "none" && was !== "none") for (const channel of ["room", "alert"] as const) for (const fn of this.#listeners[channel]) fn({ n: ++this.#n, text: "" });
   }
 
   current(): Gate {
     return this.#gate;
+  }
+
+  /** The room's last message as it reads now, for a region that moved before the page held the words: "" once nothing of it may be said. */
+  again(): string {
+    return utterance(asRead(this.#last));
   }
 
   listen(channel: Channel, fn: (said: Said) => void): () => void {
@@ -137,6 +154,14 @@ export class Announcer {
     if (this.#timer !== null) this.#clock.clearTimeout(this.#timer);
     this.#timer = null;
     this.#waiting.clear();
+    this.#last = [];
+  }
+
+  /** Drops the room news that may no longer be said, waiting or just said. */
+  #keep(may: (item: Item) => boolean): void {
+    this.#waiting = new Map([...this.#waiting].filter(([, w]) => may(w.item)));
+    this.#last = this.#last.filter(may);
+    this.#arm();
   }
 
   #allows(item: Item): boolean {
@@ -153,41 +178,50 @@ export class Announcer {
     if (this.#timer !== null) this.#clock.clearTimeout(this.#timer);
     this.#timer = null;
     let first = Infinity;
-    for (const w of this.#waiting.values()) first = Math.min(first, w.at);
+    for (const w of this.#waiting.values()) first = Math.min(first, w.ready);
     if (first === Infinity) return;
-    this.#timer = this.#clock.setTimeout(() => this.#settled(), Math.max(0, first - this.#clock.now()));
+    this.#timer = this.#clock.setTimeout(() => this.#moment(), Math.max(0, first + TOGETHER_MS - this.#clock.now()));
   }
 
-  #settled(): void {
+  /** Says all the room news that is ready, TOGETHER_MS after the first of it was. */
+  #moment(): void {
     this.#timer = null;
-    const until = this.#clock.now() + TOGETHER_MS;
+    const now = this.#clock.now();
     const ready: Item[] = [];
-    for (const [token, w] of this.#waiting) {
-      if (w.at > until) continue;
-      this.#waiting.delete(token);
-      // Back where it was last said, as a walk that ends where it began, says nothing.
-      if (w.item.where !== undefined && this.#where.get(token) === w.item.where) continue;
-      if (w.item.where !== undefined) this.#where.set(token, w.item.where);
+    for (const [id, w] of this.#waiting) {
+      if (w.ready > now) continue;
+      this.#waiting.delete(id);
+      const { settle, where } = w.item;
+      if (settle !== undefined && where !== undefined) {
+        // Back where it was last said, as a walk that ends where it began, says nothing.
+        if (this.#where.get(settle) === where) continue;
+        this.#where.set(settle, where);
+      }
       ready.push(w.item);
     }
     this.#arm();
-    if (ready.length > 0) this.#flush(ready);
+    if (ready.length > 0) this.#last = ready;
+    this.#speak("room", ready);
   }
 
-  /** One utterance per channel, in a new node each, so words that repeat are said again. */
-  #flush(items: readonly Item[]): void {
-    const by: Record<Channel, Item[]> = { room: [], tool: [], alert: [] };
-    for (const item of items) by[item.channel].push(item);
-    for (const channel of ["alert", "room", "tool"] as const) {
-      const text = utterance(by[channel]);
-      if (text === "") continue;
-      const said = { n: ++this.#n, text };
-      for (const fn of this.#listeners[channel]) fn(said);
-    }
+  /** One message, numbered so that words that repeat are said again. */
+  #speak(channel: Channel, items: readonly Item[]): void {
+    const text = utterance(asRead(items));
+    if (text === "") return;
+    const said = { n: ++this.#n, text };
+    for (const fn of this.#listeners[channel]) fn(said);
   }
 }
 
-/** The words of one flush: lines first and capped, then toasts and tool words, then moves, capped. */
+/** The items with their words as they read now, without those that no longer read. */
+function asRead(items: readonly Item[]): Item[] {
+  return items.flatMap((item) => {
+    const text = item.read ? item.read() : item.text;
+    return text === null ? [] : [{ ...item, text }];
+  });
+}
+
+/** The words of one message: lines first and capped, then toasts and tool words, then moves, capped. */
 export function utterance(items: readonly Item[]): string {
   const lines = items.filter((i) => i.kind === "line");
   const moves = items.filter((i) => i.kind === "move");

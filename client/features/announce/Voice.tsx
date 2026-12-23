@@ -50,7 +50,9 @@ const CARRY_MS = 250;
  * region renders inside the topmost open modal: a dialog's own root, or the
  * very short sheet's status place (pages/modalSlot.tsx). A new place starts
  * empty, so a move says nothing again, but for an alert said a moment
- * before (CARRY_MS), and a closed gate empties it.
+ * before (CARRY_MS) and for room news no reader could hear, because its
+ * place closed in the very moment that brought the words. A closed gate
+ * empties it.
  */
 function Voice(props: { channel: Exclude<Channel, "tool"> }) {
   const announcer = useScoped(announcerSlot);
@@ -58,34 +60,43 @@ function Voice(props: { channel: Exclude<Channel, "tool"> }) {
   const top = useSyncExternalStore(speech.subscribe, speech.top, speech.top);
   const status = useModalSlot("status");
   const target = top === null ? null : status !== null && top.contains(status) ? status : top;
-  const [said, setSaid] = useState({ key: 0, text: "" });
+  const [said, setSaid] = useState({ key: 0, text: "", n: 0 });
   const [speaksIn, setSpeaksIn] = useState(target);
   if (speaksIn !== target) {
     setSpeaksIn(target);
-    setSaid((was) => ({ key: was.key + 1, text: "" }));
+    setSaid((was) => ({ ...was, key: was.key + 1, text: "" }));
   }
-  const last = useRef({ text: "", at: 0 });
+  const last = useRef({ text: "", at: 0, n: 0 });
+  /** The newest message the region has held while it could be heard. */
+  const placed = useRef(0);
+  const box = useRef<HTMLDivElement>(null);
   useEffect(
     () =>
       announcer.listen(props.channel, (next) => {
-        last.current = { text: next.text, at: Date.now() };
-        setSaid((was) => ({ key: was.key + 1, text: next.text }));
+        last.current = { text: next.text, at: Date.now(), n: next.n };
+        setSaid((was) => ({ key: was.key + 1, text: next.text, n: next.n }));
       }),
     [announcer, props.channel],
   );
+  useEffect(() => {
+    // A dialog that closes in the render that brought it words takes them with it: by now it is gone or closed, and another place is topmost.
+    if (said.text !== "" && box.current?.isConnected && speech.top() === top) placed.current = said.n;
+  }, [said, speech, top]);
   // In an effect, once the region stands empty in its new place, so the words arrive as a change there.
   useEffect(() => {
-    const { text, at } = last.current;
-    if (props.channel === "alert" && text !== "" && Date.now() - at < CARRY_MS) setSaid((was) => ({ key: was.key + 1, text }));
-  }, [target, props.channel]);
+    const { text, at, n } = last.current;
+    if (text === "") return;
+    const words = props.channel === "alert" ? (Date.now() - at < CARRY_MS ? text : "") : placed.current === n ? "" : announcer.again();
+    if (words !== "") setSaid((was) => ({ key: was.key + 1, text: words, n }));
+  }, [target, props.channel, announcer]);
   const region =
     props.channel === "alert" ? (
-      <div role="alert" data-rvtt-alert-voice="" style={VISUALLY_HIDDEN}>
+      <div ref={box} role="alert" data-rvtt-alert-voice="" style={VISUALLY_HIDDEN}>
         <span key={said.key}>{said.text}</span>
       </div>
     ) : (
       // Its attribute stays the toasts' one, which the e2e runs read it by: toasts speak here with the room's other news.
-      <div role="status" data-rvtt-toast-status="" data-rvtt-voice="" style={VISUALLY_HIDDEN}>
+      <div ref={box} role="status" data-rvtt-toast-status="" data-rvtt-voice="" style={VISUALLY_HIDDEN}>
         <span key={said.key}>{said.text}</span>
       </div>
     );

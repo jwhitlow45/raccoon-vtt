@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { FakeClock } from "../../state/testing.ts";
-import { Announcer, SETTLE_MS, type Channel, type Item } from "./service.ts";
+import { Announcer, SETTLE_MS, TOGETHER_MS, type Channel, type Item } from "./service.ts";
 
 function heard(a: Announcer, channel: Channel = "room"): string[] {
   const out: string[] = [];
@@ -11,6 +11,7 @@ function heard(a: Announcer, channel: Channel = "room"): string[] {
 
 const move = (token: string, where: string, seq: number): Item => ({ key: `move:${token}:${seq}`, text: `${token} moved to ${where}.`, channel: "room", kind: "move", settle: token, where });
 const line = (id: string, text = `Line ${id}.`): Item => ({ key: `line:${id}`, text, channel: "room", kind: "line" });
+const toast = (id: string, text: string): Item => ({ key: `toast:${id}`, text, channel: "room", kind: "toast" });
 
 describe("the announcer", () => {
   test("five arrow presses say one line, half a second after the last lands", () => {
@@ -23,7 +24,7 @@ describe("the announcer", () => {
       clock.advance(200);
     }
     assert.deepEqual(said, []);
-    clock.advance(SETTLE_MS);
+    clock.advance(SETTLE_MS + TOGETHER_MS);
     assert.deepEqual(said, ["Goblin moved to I5."]);
   });
 
@@ -34,13 +35,13 @@ describe("the announcer", () => {
     a.baseline(new Map([["Goblin", "C5"]]));
     for (const [i, cell] of ["D5", "E5", "D5"].entries()) {
       a.say([move("Goblin", cell, i)]);
-      clock.advance(SETTLE_MS + 10);
+      clock.advance(SETTLE_MS + TOGETHER_MS);
     }
     assert.deepEqual(said, ["Goblin moved to D5.", "Goblin moved to E5.", "Goblin moved to D5."]);
     a.say([move("Goblin", "F5", 9)]);
     clock.advance(100);
     a.say([move("Goblin", "D5", 10)]);
-    clock.advance(SETTLE_MS + 10);
+    clock.advance(SETTLE_MS + TOGETHER_MS);
     assert.equal(said.length, 3, "a walk that ended where it began was said");
   });
 
@@ -49,21 +50,25 @@ describe("the announcer", () => {
     const a = new Announcer(clock);
     const said = heard(a);
     a.say(["1", "2", "3", "4", "5", "6"].map((id) => line(id)));
+    clock.advance(TOGETHER_MS);
     assert.deepEqual(said, ["Line 1. Line 2. Line 3. And 3 more in the Log."]);
     a.baseline(new Map());
     a.say(["a", "b", "c", "d", "e"].map((t, i) => move(t, "A1", i)));
-    clock.advance(SETTLE_MS);
+    clock.advance(SETTLE_MS + TOGETHER_MS);
     assert.deepEqual(said.slice(1), ["5 tokens moved."]);
     a.say(["f", "g"].map((t, i) => move(t, "A1", i)));
-    clock.advance(SETTLE_MS);
+    clock.advance(SETTLE_MS + TOGETHER_MS);
     assert.deepEqual(said.slice(2), ["f moved to A1. g moved to A1."]);
   });
 
   test("an occurrence is said once however often it is offered", () => {
-    const a = new Announcer(new FakeClock());
+    const clock = new FakeClock();
+    const a = new Announcer(clock);
     const said = heard(a);
     a.say([line("1")]);
+    clock.advance(TOGETHER_MS);
     a.say([line("1"), line("2")]);
+    clock.advance(TOGETHER_MS);
     assert.deepEqual(said, ["Line 1.", "Line 2."]);
   });
 
@@ -73,6 +78,7 @@ describe("the announcer", () => {
     const room = heard(a);
     const alert = heard(a, "alert");
     a.say([line("1")]);
+    clock.advance(TOGETHER_MS);
     a.gate("none");
     assert.deepEqual(room, ["Line 1.", ""], "the room region kept its words through a closed gate");
     assert.deepEqual(alert, [""]);
@@ -98,10 +104,69 @@ describe("the announcer", () => {
     assert.deepEqual(said, []);
   });
 
-  test("toasts and lines of one flush are one utterance, lines first", () => {
-    const a = new Announcer(new FakeClock());
+  test("a line and the toast that comes just after it are one message, lines first, and the wait does not start again", () => {
+    const clock = new FakeClock();
+    const a = new Announcer(clock);
     const said = heard(a);
-    a.say([{ key: "toast:1", text: "Undid moving Thorn.", channel: "room", kind: "toast" }, line("1")]);
+    a.say([toast("1", "Undid moving Thorn.")]);
+    clock.advance(TOGETHER_MS - 1);
+    a.say([line("1")]);
+    assert.deepEqual(said, []);
+    clock.advance(1);
     assert.deepEqual(said, ["Line 1. Undid moving Thorn."]);
+  });
+
+  test("an alert waits for nothing", () => {
+    const a = new Announcer(new FakeClock());
+    const said = heard(a, "alert");
+    a.say([{ key: "notice:x", text: "Thistle is dying.", channel: "alert", kind: "notice" }]);
+    assert.deepEqual(said, ["Thistle is dying."]);
+  });
+
+  test("a line is said as it reads when it is said, and not at all once it no longer reads", () => {
+    const clock = new FakeClock();
+    const a = new Announcer(clock);
+    const said = heard(a);
+    let words: string | null = "Goblin takes 7 damage, 3/10 left.";
+    a.say([{ ...line("1", words), read: () => words }]);
+    words = "Goblin takes damage.";
+    clock.advance(TOGETHER_MS);
+    a.say([{ ...line("2"), read: () => words }]);
+    words = null;
+    clock.advance(TOGETHER_MS);
+    assert.deepEqual(said, ["Goblin takes damage."]);
+    assert.equal(a.again(), "", "the last message is still offered once its line is gone");
+  });
+
+  test("a snapshot drops the lines still waiting and keeps a toast, and a closed gate drops both", () => {
+    const clock = new FakeClock();
+    const a = new Announcer(clock);
+    const said = heard(a);
+    a.say([line("1"), toast("1", "Players moved to Cave.")]);
+    a.baseline(new Map());
+    clock.advance(TOGETHER_MS);
+    assert.deepEqual(said, ["Players moved to Cave."]);
+    a.say([line("2"), toast("2", "Undid moving Thorn.")]);
+    a.gate("none");
+    a.gate("all");
+    clock.advance(TOGETHER_MS);
+    assert.deepEqual(said, ["Players moved to Cave.", ""]);
+  });
+
+  test("the last message, for a region that moved before it held it, leaves out what may no longer be said", () => {
+    const clock = new FakeClock();
+    const a = new Announcer(clock);
+    a.baseline(new Map([["Goblin", "D5"]]));
+    a.say([move("Goblin", "E5", 1)]);
+    clock.advance(SETTLE_MS);
+    a.say([line("1"), toast("1", "Undid moving Thorn.")]);
+    clock.advance(TOGETHER_MS);
+    assert.equal(a.again(), "Line 1. Undid moving Thorn. Goblin moved to E5.");
+    a.stand(new Map([["Goblin", null]]));
+    assert.equal(a.again(), "Line 1. Undid moving Thorn.");
+    a.baseline(new Map());
+    assert.equal(a.again(), "Undid moving Thorn.");
+    a.gate("none");
+    assert.equal(a.again(), "");
   });
 });
