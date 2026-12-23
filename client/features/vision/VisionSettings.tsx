@@ -613,7 +613,7 @@ function OutsideRow(props: { character: Character; staysId: string; onAdd(): voi
         <span style={SOURCE_NAME}>{character.name}</span>
         <span style={{ color: theme.color.warning }}>No player yet and not in the party: shares no sight</span>
         {opens !== null ? (
-          <span id={opensId} style={{ color: theme.color.warning, overflowWrap: "anywhere" }}>
+          <span id={opensId} style={{ marginTop: theme.space(0.5), color: theme.color.warning, overflowWrap: "anywhere" }}>
             {opens}
           </span>
         ) : null}

@@ -23,7 +23,7 @@ export function PartyHelp(props: { character: Character; children: ReactNode }) 
       {props.children}
       {/* The space keeps the two sentences apart where a screen reader runs the lines together. */}
       {opens === null ? null : " "}
-      {opens === null ? null : <span style={{ display: "block", color: theme.color.warning }}>{opens}</span>}
+      {opens === null ? null : <span style={{ display: "block", marginTop: theme.space(1), color: theme.color.warning }}>{opens}</span>}
     </span>
   );
 }
