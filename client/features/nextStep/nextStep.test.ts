@@ -176,6 +176,14 @@ describe("a living character of theirs, with a dead one on the map", () => {
     assert.equal(step(lent), null, "a dead character lent through its token was never theirs to follow");
   });
 
+  test("with none living, a creature lent to them is asked into the fight as before", () => {
+    const alone = fallen((s) => {
+      s.characters.bramble = character("bramble", { name: "Bramble", ownerIds: ["p2"] });
+      s.tokens.mule = mule();
+    });
+    assert.equal(step(fight(alone, "gob"))?.subject, "token:mule");
+  });
+
   test("a dead player character's token with no character behind it counts as theirs", () => {
     const state = fallen((s) => {
       delete s.characters.thistle;

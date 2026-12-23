@@ -328,6 +328,48 @@ describe("what the notice says aloud", () => {
     assert.deepEqual(seat.said, [MAKE]);
   });
 
+  test("only after it stood without a break, though it stood long enough in two parts", () => {
+    const seat = new Seat();
+    seat.draw(table(), { forMs: 90 });
+    seat.draw(table(), { shows: "characters", forMs: 5 });
+    seat.draw(table(), { forMs: 90 });
+    assert.deepEqual(seat.said, []);
+    seat.draw(table());
+    assert.deepEqual(seat.said, [MAKE]);
+  });
+
+  test("another message of the same moment does not count as saying one that hid", () => {
+    const seat = new Seat();
+    seat.draw(table(), { forMs: HANDED_MS });
+    seat.scope.get(announcerSlot).say([{ key: "toast:1", text: "Pat joined.", channel: "room", kind: "toast" }]);
+    seat.draw(table(), { shows: "characters" });
+    seat.draw(table());
+    assert.deepEqual(seat.said, ["Pat joined.", MAKE]);
+  });
+
+  test("nothing listens to the room's voice once it was said, and one offer at most before", () => {
+    const seat = new Seat();
+    const announcer = seat.scope.get(announcerSlot);
+    const listen = announcer.listen.bind(announcer);
+    const on = new Set<object>();
+    announcer.listen = (channel, fn) => {
+      const one = {};
+      const stop = listen(channel, fn);
+      on.add(one);
+      return () => {
+        on.delete(one);
+        stop();
+      };
+    };
+    for (let i = 0; i < 3; i++) {
+      seat.draw(table(), { forMs: HANDED_MS });
+      seat.draw(table(), { shows: "characters" });
+    }
+    assert.equal(on.size, 1);
+    seat.draw(table());
+    assert.deepEqual([seat.said, on.size], [[MAKE], 0]);
+  });
+
   test("with the rest of its moment, as one message", () => {
     const seat = new Seat();
     seat.draw(table(), { forMs: HANDED_MS });
@@ -344,6 +386,14 @@ describe("what the notice says aloud", () => {
     assert.equal(seat.said.length, 1);
     seat.draw(withCharacters("Thistle"));
     assert.deepEqual(seat.said.slice(1), ["Thistle is not on the map yet."]);
+  });
+
+  test("not again after a change the server refused", () => {
+    const seat = new Seat();
+    seat.draw(table());
+    seat.draw(table(), { view: withCharacters("Thistle") });
+    seat.draw(table());
+    assert.deepEqual(seat.said, [MAKE]);
   });
 
   test("a rename on its way is drawn and not said", () => {
