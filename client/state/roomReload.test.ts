@@ -25,7 +25,7 @@ const store = (s: Held) => createStore(() => ({ roomId: "r1", you: null, ...s, p
 /** Draws in a room, or in a player's view over the DM's room. */
 function draw(node: ReturnType<typeof createElement>, here: Held, dmRoom?: Held): string {
   const room = createElement(RoomProvider, { store: store(here), actions: {} as never, ui: {} as never, assets: { url: () => "" } as never, children: node });
-  return renderToStaticMarkup(dmRoom ? createElement(PreviewContext.Provider, { value: { memberId: "p1", name: "Ana", dmRoom: store(dmRoom) }, children: room }) : room);
+  return renderToStaticMarkup(dmRoom ? createElement(PreviewContext.Provider, { value: { kind: "member", memberId: "p1", name: "Ana", dmRoom: store(dmRoom) }, children: room }) : room);
 }
 
 function asked(here: Held, dmRoom?: Held): RoomReload {

@@ -39,7 +39,7 @@ function inRoom(you: Viewer, child: ReturnType<typeof createElement>, opts: { di
     ...(opts.display ? { display: true } : {}),
     children: createElement(RoomScopeProvider, { scope: new RoomScope(), children: child }),
   });
-  return renderToStaticMarkup(opts.preview ? createElement(PreviewContext.Provider, { value: { memberId: "p1", name: "Pat" }, children: room }) : room);
+  return renderToStaticMarkup(opts.preview ? createElement(PreviewContext.Provider, { value: { kind: "member" as const, memberId: "p1", name: "Pat" }, children: room }) : room);
 }
 
 function Shown(props: { id: "sound" | "ruler" }) {

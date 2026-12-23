@@ -302,7 +302,7 @@ describe("useDiceFolds", () => {
     global.localStorage = device;
     try {
       const tree = createElement(RoomScopeProvider, { scope: new RoomScope(), children: createElement(Probe) });
-      renderToStaticMarkup(preview ? createElement(PreviewContext.Provider, { value: { memberId: "p1", name: "Pat" } }, tree) : tree);
+      renderToStaticMarkup(preview ? createElement(PreviewContext.Provider, { value: { kind: "member" as const, memberId: "p1", name: "Pat" } }, tree) : tree);
     } finally {
       delete global.localStorage;
     }

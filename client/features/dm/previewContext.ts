@@ -23,16 +23,22 @@ export type PreviewNotice = {
 };
 
 /**
- * Set while the Room page draws a "view as a player" preview. Room actions
+ * What the preview around a page is of: one player ("Ana"), what every
+ * player sees ("the party") or what a table display shows ("the TV").
+ * `memberId` is the player's, or the party's or TV's preview id
+ * (shared/protocol.ts PREVIEW_IDS), which no member holds.
+ */
+export type PreviewOf = { kind: "member" | "party" | "tv"; memberId: string; name: string };
+
+/**
+ * Set while the Room page draws a "view as a player" preview, or the party's or the TV's. Room actions
  * are already refused inside it, but a few controls reach past the room,
  * such as leaving the room or the DM's HTTP tools, and they check this to
  * stay out of the preview.
  */
 export const PreviewContext = createContext<PreviewValue | null>(null);
 
-export type PreviewValue = {
-  memberId: string;
-  name: string;
+export type PreviewValue = PreviewOf & {
   notice?: PreviewNotice;
   /** The DM's own room, behind the preview, for what concerns the whole page rather than the player's view of it, such as a reload (state/roomReload.ts). */
   dmRoom?: RoomViewStore;

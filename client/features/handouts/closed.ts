@@ -13,6 +13,8 @@ import { decodeDismissed, encodeDismissed, keepShowing, seenOnLoad, showingKey }
 export type ClosedHandouts = {
   /** The storage key loaded, or null before the room knows who this is. */
   storageKey: string | null;
+  /** Whether the list is kept in localStorage. A preview's is not, or the DM's next look would hide a handout that players still see. */
+  stored: boolean;
   closed: ReadonlySet<string>;
   /** A handout opened again from the Library, shown before newer ones. */
   preferId: string | null;
@@ -31,27 +33,28 @@ export type ClosedHandouts = {
 };
 
 export const closedSlot = scopeSlot(() =>
-  createStore<ClosedHandouts>(() => ({ storageKey: null, closed: new Set<string>(), preferId: null, asked: null, seen: null })),
+  createStore<ClosedHandouts>(() => ({ storageKey: null, stored: true, closed: new Set<string>(), preferId: null, asked: null, seen: null })),
 );
 
 export function closedStorageKey(roomId: string, memberId: string): string {
   return `rvtt.handoutsClosed.${roomId}.${memberId}`;
 }
 
-export function loadClosed(store: StoreApi<ClosedHandouts>, storageKey: string): void {
+/** Reads the list this device keeps for `storageKey`. With `stored` false, as in every preview, it starts empty and stays in memory. */
+export function loadClosed(store: StoreApi<ClosedHandouts>, storageKey: string, stored = true): void {
   let raw: string | null = null;
   try {
-    raw = localStorage.getItem(storageKey);
+    raw = stored ? localStorage.getItem(storageKey) : null;
   } catch {
     // Storage blocked: closing still works for this page load.
   }
-  store.setState({ storageKey, closed: decodeDismissed(raw), preferId: null, asked: null });
+  store.setState({ storageKey, stored, closed: decodeDismissed(raw), preferId: null, asked: null });
 }
 
 function save(store: StoreApi<ClosedHandouts>, closed: ReadonlySet<string>, preferId: string | null): void {
-  const { storageKey } = store.getState();
+  const { storageKey, stored } = store.getState();
   store.setState({ closed, preferId });
-  if (!storageKey) return;
+  if (!storageKey || !stored) return;
   try {
     localStorage.setItem(storageKey, encodeDismissed(closed));
   } catch {

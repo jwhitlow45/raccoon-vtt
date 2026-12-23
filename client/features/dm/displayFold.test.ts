@@ -42,7 +42,7 @@ test("while the DM views as a player, all three of its controls are off, and the
   const store = createStore<object>(() => ({ roomId: "r1", displays: 1 }));
   const at = place();
   const root = createRoot(at.root as never);
-  const section = createElement(PreviewContext.Provider, { value: { memberId: "m1", name: "Pat" } }, createElement(TableDisplaySection, { fold: { open: true, onToggle() {} } }));
+  const section = createElement(PreviewContext.Provider, { value: { kind: "member", memberId: "m1", name: "Pat" } }, createElement(TableDisplaySection, { fold: { open: true, onToggle() {} } }));
   root.render(createElement(RoomProvider, { store: store as never, actions: {} as never, ui: {} as never, assets: {} as never, children: createElement(RoomScopeProvider, { scope: new RoomScope(), children: section }) }));
   await settled();
   const why = "Not available while viewing as a player.";

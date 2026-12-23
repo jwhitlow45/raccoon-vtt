@@ -210,7 +210,7 @@ test("the Log's window is for the version its room holds, in a preview too", () 
     const view = projectState(room({ members: { dm1: member("dm1", "dm"), p1: member("p1") } }), you, { sceneId: "s1" });
     const store = createStore(() => ({ roomId: "R", view, you, sceneId: "s1", serverVersion }) as unknown as RoomView);
     const panel = createElement(LogPanel, { selectedTokenId: null, shown: true, close() {} });
-    const children = previewOf === null ? panel : createElement(PreviewContext.Provider, { value: { memberId: previewOf, name: "Pat" } }, panel);
+    const children = previewOf === null ? panel : createElement(PreviewContext.Provider, { value: { kind: "member", memberId: previewOf, name: "Pat" } }, panel);
     renderToStaticMarkup(createElement(RoomProvider, { store: store as never, actions: {} as never, ui: {} as never, children: createElement(RoomScopeProvider, { scope: new RoomScope(), children }) }));
     return [...new Set(keys)];
   };

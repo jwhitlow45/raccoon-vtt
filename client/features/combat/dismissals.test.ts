@@ -363,7 +363,7 @@ describe("the hook: before the first draw, and never in a preview", () => {
           store: store as never,
           actions: {} as never,
           ui: {} as never,
-          children: createElement(RoomScopeProvider, { scope, children: opts.preview ? createElement(PreviewContext.Provider, { value: { memberId: "m1", name: "Pat" }, children: probe }) : probe }),
+          children: createElement(RoomScopeProvider, { scope, children: opts.preview ? createElement(PreviewContext.Provider, { value: { kind: "member" as const, memberId: "m1", name: "Pat" }, children: probe }) : probe }),
         }),
       );
       const written = storage.data.get(DISMISSED_KEY);

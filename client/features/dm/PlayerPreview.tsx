@@ -118,7 +118,7 @@ export function PlayerPreview(props: {
     [noticeHeight],
   );
   const dmRoom = useRoomStore();
-  const context = useMemo(() => ({ memberId, name, notice, dmRoom }), [memberId, name, notice, dmRoom]);
+  const context = useMemo(() => ({ kind: "member" as const, memberId, name, notice, dmRoom }), [memberId, name, notice, dmRoom]);
   // The DM's own board is covered while this shows, so its weather waits and the preview's board draws its own (docs/design/design-v1-weather.md 5.2).
   useEffect(() => coverRoomForPreview(), []);
 

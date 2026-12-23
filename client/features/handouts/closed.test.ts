@@ -35,7 +35,7 @@ const handout = (id: string, minute: number): Handout => ({ id, rev: 0, assetId:
 function openPage(handouts: Handouts, options: { preview?: boolean } = {}) {
   const store = closedSlot.create();
   const openKey = options.preview ? null : openStorageKey("ROOM", "pat");
-  loadClosed(store, closedStorageKey("ROOM", "pat"));
+  loadClosed(store, closedStorageKey("ROOM", "pat"), !options.preview);
   let view = handouts;
   const popup = () => {
     const { closed, preferId, seen } = store.getState();
@@ -183,12 +183,18 @@ describe("a handout pops up only for a player in the room when the DM shows it",
     assert.equal(page.asked(), false, "back after a blackout, it comes by itself");
   });
 
-  test("view as a player keeps nothing for the DM's tab", () => {
+  test("view as a player keeps nothing for the DM's tab, and nothing closed on the device, so the next look has it as players do", () => {
     freshDevice();
-    const preview = openPage({}, { preview: true });
     const a = handout("a", 10);
+    // The same browser holds this player's own list, from a day they shared it.
+    device.set(closedStorageKey("ROOM", "pat"), JSON.stringify([showingKey(a)]));
+    const before = [...device];
+    const preview = openPage({}, { preview: true });
     assert.equal(preview.view({ a }), "a");
+    assert.equal(preview.close(), null, "closed for as long as the preview shows");
+    assert.equal(preview.library("a"), "a", "and the Library opens it again");
     assert.equal(tab.size, 0);
+    assert.deepEqual([...device], before);
     assert.equal(openPage({ a }, { preview: true }).popup(), null);
   });
 

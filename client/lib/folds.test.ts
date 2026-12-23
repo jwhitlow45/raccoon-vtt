@@ -473,7 +473,7 @@ function draw(options: { scenes: boolean; preview?: boolean }) {
   renderToStaticMarkup(
     createElement(RoomScopeProvider, {
       scope,
-      children: options.preview ? createElement(PreviewContext.Provider, { value: { memberId: "p1", name: "Pat" }, children: inner }) : inner,
+      children: options.preview ? createElement(PreviewContext.Provider, { value: { kind: "member" as const, memberId: "p1", name: "Pat" }, children: inner }) : inner,
     }),
   );
   return { seen: seen as Record<PairSection, { open: boolean; onToggle(): void }>, scope };

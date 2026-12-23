@@ -96,7 +96,7 @@ describe("Find my token with none to find", () => {
         actions: actions as never,
         ui: ui as never,
         assets: {} as never,
-        children: createElement(RoomScopeProvider, { scope: new RoomScope(), children: preview ? createElement(PreviewContext.Provider, { value: { memberId: "p1", name: "Pat" } }, child) : child }),
+        children: createElement(RoomScopeProvider, { scope: new RoomScope(), children: preview ? createElement(PreviewContext.Provider, { value: { kind: "member", memberId: "p1", name: "Pat" } }, child) : child }),
       }),
     ) as unknown as { props: { children: { props: { onClick(): void } } } };
     tree.props.children.props.onClick();

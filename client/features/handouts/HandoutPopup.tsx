@@ -63,6 +63,7 @@ export function HandoutPopup() {
   const { storageKey, closed, preferId, asked, seen } = useStore(closedStore);
   const wantKey = memberId ? closedStorageKey(roomId, memberId) : null;
   const preview = usePreview();
+  const stored = preview === null;
   // A preview keeps nothing for the tab, or the DM's next look as this player would open what the last one had open.
   const openKey = memberId && !preview ? openStorageKey(roomId, memberId) : null;
   // Nothing pops up until this device's closed list is read and what was showing is counted, or a reload would flash every handout.
@@ -79,8 +80,8 @@ export function HandoutPopup() {
   const key = handout ? showingKey(handout) : null;
 
   useEffect(() => {
-    if (wantKey) loadClosed(closedStore, wantKey);
-  }, [closedStore, wantKey]);
+    if (wantKey) loadClosed(closedStore, wantKey, stored);
+  }, [closedStore, wantKey, stored]);
   useEffect(() => {
     if (loaded) markSeen(closedStore, loaded, openKey);
   }, [closedStore, loaded, openKey]);

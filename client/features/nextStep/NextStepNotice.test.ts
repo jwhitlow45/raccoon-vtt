@@ -118,7 +118,7 @@ class Seat {
           ui: {} as never,
           assets: {} as never,
           ...(over.display ? { display: true } : {}),
-          children: over.preview ? createElement(PreviewContext.Provider, { value: { memberId: "p1", name: "Pat" } }, notice) : notice,
+          children: over.preview ? createElement(PreviewContext.Provider, { value: { kind: "member", memberId: "p1", name: "Pat" } }, notice) : notice,
         }),
       }),
     );
