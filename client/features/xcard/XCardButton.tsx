@@ -1,13 +1,17 @@
 import { pointerWords } from "../../lib/pointerWords.ts";
 import { useEffect, useRef, useState, type RefObject } from "react";
-import { Button } from "../../components/Button.tsx";
 import { useExpansionFocus } from "../../components/expansionFocus.ts";
+import { Icon } from "../../components/Icon.tsx";
+import { Leave } from "../../components/kinds/index.ts";
 import { api } from "../../lib/api.ts";
 import { ALWAYS_PRESSED } from "../../lib/doubleTap.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomUi, useRoomView } from "../../state/view.ts";
 import { usePreview } from "../dm/previewContext.ts";
 import { sendXcard, type SendState } from "./send.ts";
+
+/** How high the closed card is at least, whose place the open one keeps in the Menu. */
+const CLOSED_MIN = 76;
 
 /**
  * "X-card" at the top of the Menu panel (docs/design/design-v1-dm-tools.md 3.11).
@@ -22,8 +26,14 @@ import { sendXcard, type SendState } from "./send.ts";
  * The small card opens with focus on its words, never on the X, so a
  * second press of Enter or Space reads what the X does instead of sending
  * it. Cancel gives focus back to the X-card button.
+ *
+ * `over` is for the Menu, where lines stand under it: the closed card keeps
+ * its place and the open one lies over the lines, so nothing moves, and the
+ * X starts below where the finger was. The pause screen (pages/RoomChrome.tsx),
+ * with nothing under it, opens the card in the button's place, since a phone
+ * held sideways has no room below. `onTurn` hears each opening and closing.
  */
-export function XCardButton() {
+export function XCardButton(props: { over?: boolean; onTurn?(open: boolean): void }) {
   const ui = useRoomUi();
   const [open, setOpen] = useState(false);
   // "View as a player" is the DM's own device: a card sent from it would come from the DM's grant, not the player shown.
@@ -31,45 +41,70 @@ export function XCardButton() {
   const opener = useRef<HTMLButtonElement>(null);
   const words = useRef<HTMLParagraphElement>(null);
   useExpansionFocus(open, { inside: words, opener });
+  const { onTurn } = props;
+  const turn = (to: boolean) => {
+    setOpen(to);
+    onTurn?.(to);
+  };
 
-  if (!open) {
-    return (
-      <button
-        ref={opener}
-        type="button"
-        {...ALWAYS_PRESSED}
-        data-search="menu.xcard"
-        disabled={preview !== null}
-        onClick={() => setOpen(true)}
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: theme.space(3),
-          width: "100%",
-          minHeight: theme.touch + 12,
-          padding: `${theme.space(2)}px ${theme.space(3)}px`,
-          borderRadius: theme.radius.md,
-          border: `${theme.line.border}px solid ${theme.color.border}`,
-          background: theme.color.surfaceRaised,
-          // Unavailable keeps the card's shape and dims its words, never its opacity (docs/design/design-v1-visual.md 2.3).
-          color: preview ? theme.color.textDisabled : theme.color.text,
-          textAlign: "left",
-          font: "inherit",
-          cursor: preview ? "default" : "pointer",
-        }}
-      >
-        <XMark size={32} />
-        <span style={{ display: "grid", gap: theme.space(0.5) }}>
-          <span style={{ fontSize: theme.font.input, fontWeight: theme.weight.strong }}>X-card</span>
-          <span style={{ fontSize: theme.font.small, color: preview ? theme.color.textDisabled : theme.color.textMuted }}>
-            {preview ? "Not available while viewing as a player." : "Ask the table to edit out what just happened. Nobody will know who."}
-          </span>
+  const card = open ? <XCardCard words={words} onCancel={() => turn(false)} onSent={() => turn(false)} closeSheet={() => ui.closePanel()} framed /> : null;
+  if (open && !props.over) return card;
+
+  const quiet = preview ? theme.color.textDisabled : theme.color.textMuted;
+  const button = (
+    <button
+      ref={opener}
+      type="button"
+      {...ALWAYS_PRESSED}
+      data-search="menu.xcard"
+      disabled={preview !== null}
+      aria-expanded={open}
+      onClick={() => turn(true)}
+      style={{
+        display: "flex",
+        alignItems: "center",
+        gap: theme.space(3),
+        width: "100%",
+        minHeight: CLOSED_MIN,
+        padding: `${theme.space(2)}px ${theme.space(3)}px`,
+        borderRadius: theme.radius.md,
+        border: `${theme.line.border}px solid ${preview ? theme.color.border : theme.color.controlBorder}`,
+        background: theme.color.surfaceRaised,
+        // Unavailable keeps the card's shape and dims its words, never its opacity (docs/design/design-v1-visual.md 2.3).
+        color: preview ? theme.color.textDisabled : theme.color.text,
+        textAlign: "start",
+        font: "inherit",
+        cursor: preview ? "default" : "pointer",
+        ...(open ? { visibility: "hidden" } : null),
+      }}
+    >
+      {/* The X stands on a card, or it would pass for a Close. */}
+      <span aria-hidden style={{ flex: "none", display: "grid", placeItems: "center", width: 32, height: 42, borderRadius: theme.radius.sm, border: `${theme.line.strong}px solid currentColor` }}>
+        <XMark size={24} />
+      </span>
+      <span style={{ flex: 1, minWidth: 0, display: "grid", gap: theme.space(0.5), lineHeight: theme.leading.tight, overflowWrap: "break-word" }}>
+        <span style={{ fontSize: theme.font.input, fontWeight: theme.weight.strong }}>X-card</span>
+        <span style={{ fontSize: theme.font.small, color: quiet }}>
+          {preview ? (
+            "Not available while viewing as a player."
+          ) : (
+            <>
+              <span style={{ display: "block" }}>Edit out what just happened.</span>
+              <span style={{ display: "block" }}>Nobody will know who.</span>
+            </>
+          )}
         </span>
-      </button>
-    );
-  }
-
-  return <XCardCard words={words} onCancel={() => setOpen(false)} onSent={() => setOpen(false)} closeSheet={() => ui.closePanel()} framed />;
+      </span>
+      <Icon name="chevronDown" size="sm" style={{ flex: "none", color: quiet }} />
+    </button>
+  );
+  if (!props.over) return button;
+  return (
+    <div style={{ position: "relative" }}>
+      {button}
+      {card ? <div style={{ position: "absolute", insetInline: 0, top: 0, zIndex: 1, borderRadius: theme.radius.md, boxShadow: theme.shadow.float }}>{card}</div> : null}
+    </div>
+  );
 }
 
 /**
@@ -120,7 +155,8 @@ export function XCardCard(props: { words: RefObject<HTMLParagraphElement | null>
           : null),
       }}
     >
-      <p ref={props.words} tabIndex={-1} style={{ margin: 0, fontSize: theme.font.input, lineHeight: 1.4 }}>
+      {/* As high as the closed card, less this card's padding, so the X starts under where the finger that opened it was, however few lines the words take. */}
+      <p ref={props.words} tabIndex={-1} style={{ margin: 0, minHeight: props.framed ? CLOSED_MIN - theme.space(4) : undefined, fontSize: theme.font.input, lineHeight: 1.4 }}>
         {pointerWords("Tap the X to ask the table to edit out what just happened. Nobody will know who tapped it.")}
       </p>
       <button
@@ -155,9 +191,9 @@ export function XCardCard(props: { words: RefObject<HTMLParagraphElement | null>
         </p>
       ) : null}
       {props.framed ? (
-        <Button onClick={props.onCancel} disabled={sending}>
+        <Leave onClick={props.onCancel} disabled={sending}>
           Cancel
-        </Button>
+        </Leave>
       ) : null}
     </section>
   );

@@ -218,8 +218,8 @@ export class PageElement extends PageNode {
     else this.removeAttribute(name);
     return on;
   }
-  matches(selector: string): boolean {
-    return selector.replaceAll("'", '"').split(",").some((one) => matchesOne(this, one.trim()));
+  matches(selector: string, scope: PageElement = this): boolean {
+    return alternatives(selector.replaceAll("'", '"')).some((one) => matchesOne(this, one, scope));
   }
   closest(selector: string): PageElement | null {
     for (let at: PageElement | null = this; at; at = at.parentElement) if (at.matches(selector)) return at;
@@ -231,8 +231,8 @@ export class PageElement extends PageNode {
   get lastElementChild(): PageElement | null {
     return this.children.at(-1) ?? null;
   }
-  querySelectorAll(selector: string): PageElement[] {
-    return this.childNodes.flatMap((c) => (c instanceof PageElement ? [...(c.matches(selector) ? [c] : []), ...c.querySelectorAll(selector)] : []));
+  querySelectorAll(selector: string, scope: PageElement = this): PageElement[] {
+    return this.childNodes.flatMap((c) => (c instanceof PageElement ? [...(c.matches(selector, scope) ? [c] : []), ...c.querySelectorAll(selector, scope)] : []));
   }
   querySelector(selector: string): PageElement | null {
     return this.querySelectorAll(selector)[0] ?? null;
@@ -271,14 +271,27 @@ export class PageElement extends PageNode {
   }
 }
 
-/** A tag, an id, a class, `:not()` of one of these, `[name]` and `[name="value"]` in one compound, or `:focus-visible` alone. Anything else throws, so no test passes on a rule read wrongly. */
-function matchesOne(el: PageElement, selector: string): boolean {
+/** A list's selectors, split at the commas that stand in no brackets. */
+function alternatives(list: string): string[] {
+  return list.split(/,(?![^(]*\))/).map((one) => one.trim());
+}
+
+/**
+ * A tag, an id, a class, `[name]` and `[name="value"]`, `:not()` of one of
+ * these and `:is()` of several in one compound, after `:scope > ` for a child
+ * of what is asked, or `:focus-visible` alone. Anything else throws, so no
+ * test passes on a rule read wrongly.
+ */
+function matchesOne(el: PageElement, selector: string, scope: PageElement): boolean {
   if (selector === ":focus-visible") return page.focused === el && (!page.pointed || el instanceof PageInput);
-  const parts = selector.match(/^[a-z][a-z0-9]*|\[[a-z-]+(?:="[^"]*")?\]|[#.][\w-]+|:not\([^)]*\)/gi) ?? [];
+  const child = /^:scope > (.*)$/.exec(selector);
+  if (child) return el.parentElement === scope && matchesOne(el, child[1]!, scope);
+  const parts = selector.match(/^[a-z][a-z0-9]*|\[[a-z-]+(?:="[^"]*")?\]|[#.][\w-]+|:(?:not|is)\([^)]*\)/gi) ?? [];
   if (parts.join("") !== selector || selector === "") throw new Error(`the test page reads no selector like ${selector}`);
   return parts.every((part) => {
     if (part.startsWith("#")) return el.id === part.slice(1);
-    if (part.startsWith(":not(")) return !matchesOne(el, part.slice(5, -1));
+    if (part.startsWith(":not(")) return !matchesOne(el, part.slice(5, -1), scope);
+    if (part.startsWith(":is(")) return alternatives(part.slice(4, -1)).some((one) => matchesOne(el, one, scope));
     if (part.startsWith(".")) return (el.getAttribute("class") ?? "").split(" ").includes(part.slice(1));
     const attribute = /^\[([a-z-]+)(?:="([^"]*)")?\]$/i.exec(part);
     if (!attribute) return el.nodeName.toLowerCase() === part.toLowerCase();
@@ -542,11 +555,13 @@ function tabFrom(from: PageElement, back: boolean): void {
   else from.blur();
 }
 
-function click(on: PageElement, detail: number, pointerType = ""): void {
+function click(on: PageElement, detail: number, pointerType = "", timeStamp?: number): void {
   if (on.disabled) return;
   // A radio or a checkbox has changed by the time the page hears of the click.
   if (on instanceof PageInput && ["radio", "checkbox"].includes(on.type)) on.checked = on.type === "radio" || !on.checked;
-  on.dispatchEvent(new PageEvent("click", { detail, button: 0, pointerType }));
+  // A press given a time is a person's, which the guards read, and it has a place too: one for them all, as the two taps of a double tap do.
+  const spot = timeStamp === undefined ? null : { clientX: 0, clientY: 0, isTrusted: true };
+  on.dispatchEvent(new PageEvent("click", { detail, button: 0, pointerType, timeStamp: timeStamp ?? 0, ...spot }));
 }
 
 /**
@@ -556,7 +571,7 @@ function click(on: PageElement, detail: number, pointerType = ""): void {
  * `lands` gives what the click goes to where the press drew something new
  * under it, as a phone's tap does.
  */
-export async function pointer(on: PageElement, options: { detail?: number; focuses?: boolean; lands?: () => PageElement | null } = {}): Promise<void> {
+export async function pointer(on: PageElement, options: { detail?: number; focuses?: boolean; lands?: () => PageElement | null; at?: number } = {}): Promise<void> {
   page.pointed = true;
   const init = { button: 0, isPrimary: true, pointerType: "mouse", detail: options.detail ?? 1 };
   on.dispatchEvent(new PageEvent("pointerdown", init));
@@ -570,7 +585,7 @@ export async function pointer(on: PageElement, options: { detail?: number; focus
   on.dispatchEvent(new PageEvent("pointerup", init));
   on.dispatchEvent(new PageEvent("mouseup", init));
   const under = options.lands?.() ?? on;
-  if (under.isConnected) click(under, init.detail, init.pointerType);
+  if (under.isConnected) click(under, init.detail, init.pointerType, options.at);
   await settled();
 }
 

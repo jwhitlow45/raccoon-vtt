@@ -1,6 +1,6 @@
 import { useMemo } from "react";
-import { Button } from "../../components/Button.tsx";
 import { Dialog } from "../../components/Dialog.tsx";
+import { Act, ActionRow, Leave } from "../../components/kinds/index.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomActions, useRoomUi, useRoomView } from "../../state/view.ts";
 import { useSoundToStop } from "../sound/panel/controls.tsx";
@@ -67,19 +67,23 @@ function XCard(props: { tapCloses: boolean; onDismiss(): void }) {
         </span>
         <div style={{ display: "grid", gap: theme.space(3), minWidth: 0 }}>
           <p style={{ margin: 0, fontSize: theme.font.heading, lineHeight: theme.leading.body }}>Someone used the X-card. Edit out what just happened, with no questions asked.</p>
-          <div style={{ display: "flex", gap: theme.space(2), flexWrap: "wrap" }}>
-            <Button variant="primary" onClick={props.onDismiss}>
-              Dismiss
-            </Button>
-            {dm ? (
-              <Button disabled={blackout} onClick={() => actions.dispatch({ t: "view.blackout", blackout: true })}>
-                {blackout ? "The game is paused" : "Pause the game"}
-              </Button>
-            ) : null}
-            {dm && sounding ? <Button onClick={() => send(actions, { t: "sound.stopAll" })}>{STOP_THE_SOUND}</Button> : null}
-          </div>
+          <ActionRow
+            leave={<Leave onClick={props.onDismiss}>Dismiss</Leave>}
+            act={
+              dm ? (
+                <>
+                  <Act faces={PAUSE_FACES} why={blackout ? "The players see a black screen already." : undefined} onClick={() => actions.dispatch({ t: "view.blackout", blackout: true })}>
+                    {blackout ? "The game is paused" : "Pause the game"}
+                  </Act>
+                  {sounding ? <Act onClick={() => send(actions, { t: "sound.stopAll" })}>{STOP_THE_SOUND}</Act> : null}
+                </>
+              ) : undefined
+            }
+          />
         </div>
       </div>
     </Dialog>
   );
 }
+
+const PAUSE_FACES = [{ words: "Pause the game" }, { words: "The game is paused" }] as const;
