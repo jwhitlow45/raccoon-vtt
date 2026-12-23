@@ -8,7 +8,7 @@ import { ZERO_HP_UNCONSCIOUS_ID } from "#shared/rules/hp.ts";
 import { bareAutomatic, convertedEffectId, normalEffects } from "#shared/rules/effects.ts";
 import { numberingUpgrade } from "#shared/reducer/numbering.ts";
 import { sourceNormalize } from "#shared/project.ts";
-import type { Effect, LogEntry, RoomState, SoundFacts, VideoFacts, Viewer } from "#shared/model.ts";
+import type { Effect, LogEntry, RoomState, Scene, SoundFacts, VideoFacts, Viewer } from "#shared/model.ts";
 import { checkedVideoFacts, opSchema, type Op, type OpType } from "#shared/protocol.ts";
 import { applyOp } from "#shared/reducer.ts";
 import { saveOutcomeLedgerSchema } from "#shared/saveOutcomeContract.ts";
@@ -92,7 +92,7 @@ export type LoadedRoom = {
   snapshotVersion: number;
   /** The snapshot row owes a measure of every memory layer against its cap (`caps_pending`, actor.ts load). */
   capsPending?: boolean;
-  /** The load dropped records the stored room holds (withoutStrays), so the room's next commit stores it without them. */
+  /** The load dropped or mended records of the stored room (withoutStrays), so the room's next commit stores it as loaded. */
   strays?: boolean;
   /** Replay stopped at an op that did not validate or apply. The room serves reads only. */
   replayFailed: boolean;
@@ -229,15 +229,15 @@ export async function loadRoom(
           reason = `op ${rowSeq} has no number`;
         } else {
           if (upgrade && r.op_version >= MAP_DISCOVERY_OP_VERSION) {
-            state = mapDiscoveryUpgrade(state);
+            state = besideStrays(state, mapDiscoveryUpgrade);
             upgrade = false;
           }
           if (numbering && r.op_version >= NUMBERING_OP_VERSION) {
-            state = numberingUpgrade(state);
+            state = besideStrays(state, numberingUpgrade);
             numbering = false;
           }
           if (automatic && r.op_version >= PLAYER_LIMITS_OP_VERSION) {
-            state = withCasterAsks(automaticUpgrade(withoutStrays(state)));
+            state = besideStrays(state, (s) => withCasterAsks(automaticUpgrade(s)));
             automatic = false;
           }
           // The stored version goes in the envelope, so an older op keeps the rules it was applied under (shared/migrate.ts).
@@ -265,14 +265,14 @@ export async function loadRoom(
     // statement's bounds gives back.
     if (page.rows.length < REPLAY_PAGE_ROWS || rows.length === 0) break;
   }
+  // No stored op is left to name a stray, so they go before the upgrades read every scene and creature.
+  const whole = withoutStrays(state);
+  const strays = whole !== state;
+  state = whole;
   if (upgrade) state = mapDiscoveryUpgrade(state);
   if (numbering) state = numberingUpgrade(state);
   // A room whose replay failed too, before its reserve is counted.
   state = sourceNormalize(state);
-  // Its strays go too, before the automatic upgrade reads every creature.
-  const whole = withoutStrays(state);
-  const strays = whole !== state;
-  state = whole;
   // Not after a replay failure, which serves the state as far as it got, read-only, and writes nothing.
   if (automatic && !replayFailed) state = withCasterAsks(automaticUpgrade(state));
   let pub = row.pub === null || row.pub === undefined ? snapshotSeq : Number(row.pub);
@@ -327,6 +327,43 @@ const HOLD_IDS = [
   "traps",
 ] as const satisfies readonly (keyof RoomState)[];
 
+type HoldsIds = (typeof HOLD_IDS)[number];
+type Records = Record<string, { id?: unknown; sceneId?: unknown; bounds?: unknown } | null>;
+
+/** Whether a record is a stray: one with no id of its own, a copy of such a scene, which has an id and no size, or a stamp placed on one, which names no scene. */
+function isStray(kind: HoldsIds, record: Records[string] | undefined): boolean {
+  if (typeof record?.id !== "string") return true;
+  if (kind === "scenes") return record.bounds === undefined;
+  return kind === "stamps" && typeof record.sceneId !== "string";
+}
+
+/** The state without its strays, and each map's strays apart. */
+function straysApart(state: RoomState): { rest: RoomState; strays: [HoldsIds, Records][] } {
+  let rest = state;
+  const strays: [HoldsIds, Records][] = [];
+  for (const kind of HOLD_IDS) {
+    const records = Object.entries((state[kind] ?? {}) as Records);
+    const found = records.filter(([, record]) => isStray(kind, record));
+    if (found.length === 0) continue;
+    rest = { ...rest, [kind]: Object.fromEntries(records.filter(([, record]) => !isStray(kind, record))) };
+    strays.push([kind, Object.fromEntries(found)]);
+  }
+  return { rest, strays };
+}
+
+/**
+ * An upgrade between two stored ops, which reads every scene and creature,
+ * on the state without its strays. They go back after it, since a later
+ * stored op may name one, and the replay of an op that names a record the
+ * room lacks is refused.
+ */
+function besideStrays(state: RoomState, upgrade: (state: RoomState) => RoomState): RoomState {
+  const { rest, strays } = straysApart(state);
+  let out = upgrade(rest);
+  for (const [kind, found] of strays) out = { ...out, [kind]: { ...out[kind], ...found } };
+  return out;
+}
+
 /**
  * The state without its strays: records with no id of their own. An op of
  * version 40 or lower that names a member of Object.prototype, such as
@@ -337,15 +374,34 @@ const HOLD_IDS = [
  * fields. So a load drops them, rather than each such read allowing for
  * them, once the stored ops that may name one have replayed. The room's next
  * commit stores it without them (LoadedRoom `strays`), so a later op replays
- * on the room it was applied to. The same state when it holds none.
+ * on the room it was applied to.
+ *
+ * What a stray scene leaves behind is mended. The players stand on no scene
+ * when theirs is one the room lacks, since a DM's page opens on the players'
+ * scene and asks again for as long as it is not there. A scene made beside a
+ * stray has no number for its order, which an import refuses, so it goes
+ * after the others, by id as the Scenes panel lists equals.
+ *
+ * The same state when there is nothing to drop or mend.
  */
 export function withoutStrays(state: RoomState): RoomState {
-  let out = state;
-  for (const kind of HOLD_IDS) {
-    const records = Object.entries((state[kind] ?? {}) as Record<string, { id?: unknown } | null>);
-    const kept = records.filter(([, record]) => typeof record?.id === "string");
-    if (kept.length < records.length) out = { ...out, [kind]: Object.fromEntries(kept) };
-  }
+  const { rest } = straysApart(state);
+  const players = rest.meta.playerSceneId;
+  const lost = players !== null && !Object.hasOwn(rest.scenes, players);
+  const placed = lost ? { ...rest, meta: { ...rest.meta, playerSceneId: null } } : rest;
+  const scenes = scenesInOrder(placed.scenes);
+  return scenes === placed.scenes ? placed : { ...placed, scenes };
+}
+
+/** The scenes with a number for every order: a scene with none goes after the others, its floors together. */
+function scenesInOrder(scenes: RoomState["scenes"]): RoomState["scenes"] {
+  const main = (scene: Scene) => scene.floor?.of ?? scene.id;
+  const unplaced = Object.values(scenes).filter((scene) => !Number.isFinite(scene.order));
+  if (unplaced.length === 0) return scenes;
+  const last = Object.values(scenes).reduce((max, scene) => (Number.isFinite(scene.order) ? Math.max(max, scene.order) : max), -1);
+  const order = [...new Set(unplaced.map(main))].sort();
+  const out = { ...scenes };
+  for (const scene of unplaced) out[scene.id] = { ...scene, order: last + 1 + order.indexOf(main(scene)) };
   return out;
 }
 

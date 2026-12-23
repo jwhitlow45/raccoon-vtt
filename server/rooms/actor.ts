@@ -884,9 +884,9 @@ export class RoomActor {
   #parked: StepCommand[] = [];
   /**
    * Whether the room was loaded from a snapshot below
-   * NUMBERING_SNAPSHOT_VERSION, or one that holds records its load dropped
-   * (LoadedRoom `strays`), and still needs one at today's version, which its
-   * next commit carries (#countSnapshot).
+   * NUMBERING_SNAPSHOT_VERSION, or one whose records its load dropped or
+   * mended (LoadedRoom `strays`), and still needs one at today's version,
+   * which its next commit carries (#countSnapshot).
    */
   #countSnapshotDue: boolean;
   /**
@@ -1090,7 +1090,7 @@ export class RoomActor {
     // room loaded across it is saved with its first commit, so its converted ids are stored once. And across openings
     // between floors and walks that end with their turn, so an older build refuses a room once its first op of change
     // format 64, or of 65, is stored.
-    // Or once its load dropped records its stored state still holds (persistence.ts withoutStrays).
+    // Or once its load dropped or mended records its stored state still holds (persistence.ts withoutStrays).
     this.#countSnapshotDue = !loaded.replayFailed && (loaded.snapshotVersion < WALK_TRIM_SNAPSHOT_VERSION || loaded.strays === true);
     this.#snapshotSeq = loaded.snapshotSeq;
     this.#opsSinceSnapshot = loaded.seq - loaded.snapshotSeq;
