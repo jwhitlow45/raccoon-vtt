@@ -3,6 +3,7 @@ import { flushSync } from "react-dom";
 import type { Token } from "#shared/model.ts";
 import { MAX_ENTRIES_PER_OP, type EntryInput } from "#shared/protocol.ts";
 import { floorsOf } from "#shared/rules/floors.ts";
+import { creatureKey, orderRevealOf } from "#shared/rules/initiative.ts";
 import { Button } from "../components/Button.tsx";
 import { Empty } from "../components/Empty.tsx";
 import { Spinner } from "../components/Loading.tsx";
@@ -16,7 +17,7 @@ import { AutoInitiativeControls, AutoInitiativeResult, useStartFight } from "../
 import { pressAfter, useStartRoll, useStartWaiting, type StartFrom, type StartPress } from "../features/encounter/autoState.ts";
 import { HpLog } from "../features/encounter/HpLog.tsx";
 import { setFollowTurn, useFollowTurn } from "../features/encounter/followTurn.ts";
-import { useAnyPending, useFightAhead, useRowFacts, useSend, useSortedEntries, useTurnTimer, useYou } from "../features/encounter/hooks.ts";
+import { useAddsOut, useAnyPending, useFightAhead, useRowFacts, useSend, useSortedEntries, useTurnTimer, useYou } from "../features/encounter/hooks.ts";
 import {
   COMPACT_HEADER_PX,
   addCandidates,
@@ -25,6 +26,7 @@ import {
   entryName,
   hasStarted,
   keepsDragSlot,
+  orderHelpText,
   ownCandidates,
   reorderTie,
   roundHeaderForm,
@@ -35,6 +37,7 @@ import {
   type AddMode,
   type RoundHeaderForm,
 } from "../features/encounter/logic.ts";
+import { sendJoin } from "../features/encounter/joinAway.ts";
 import { panAnchor, requestPan } from "../features/encounter/pan.ts";
 import { useEndTurn } from "../features/encounter/InitiativeStrip.tsx";
 import { EndTurnPill, TimerClock } from "../features/encounter/parts.tsx";
@@ -104,7 +107,14 @@ export default function TrackerPanel(props: PanelProps) {
   return (
     <Stack box={box}>
       <RoundSection end={dm ? <EndFight onPress={pressed} /> : null}>{dm && editingValues ? <ValueEntryFromView onDone={() => setEditingValues(false)} /> : <EntryList close={props.close} />}</RoundSection>
-      {dm ? <DmSetup selectedTokenId={props.selectedTokenId} editingValues={editingValues} onEditValues={() => setEditingValues(true)} /> : <JoinFight />}
+      {dm ? (
+        <DmSetup selectedTokenId={props.selectedTokenId} editingValues={editingValues} onEditValues={() => setEditingValues(true)} />
+      ) : (
+        <>
+          <OrderHelp />
+          <JoinFight />
+        </>
+      )}
       {editingValues ? null : <SelectedCreatures />}
       {editingValues ? null : (
         <Section label="HP changes" style={COLUMN}>
@@ -957,6 +967,16 @@ export function EndFight(props: { onPress(ops: readonly number[] | null): void }
   );
 }
 
+/** What a player's order above may leave out, in every running fight (logic.ts orderHelpText). */
+function OrderHelp() {
+  const reveal = useRoomView((s) => (s.view ? orderRevealOf(s.view.meta.settings) : "all"));
+  return (
+    <Section style={COLUMN}>
+      <Help>{orderHelpText(reveal)}</Help>
+    </Section>
+  );
+}
+
 /** A player adds their own creatures on the scene. The server answers before the row appears. */
 function JoinFight() {
   const labels = useLabels();
@@ -972,6 +992,7 @@ function JoinFight() {
   if (own.length === 0) return null;
   return (
     <Section label="Your creatures" style={COLUMN}>
+      <Help>To join the fight, add a creature, then roll its Initiative.</Help>
       <Wrap>
         {own.map((token) => (
           <JoinButton key={token.id} token={token} />
@@ -981,12 +1002,16 @@ function JoinFight() {
   );
 }
 
-function JoinButton(props: { token: Token }) {
+/** Busy while any add of its creature is on its way (useAddsOut), whichever button sent it. */
+export function JoinButton(props: { token: Token }) {
   const labels = useLabels();
+  const scope = useRoomScope();
+  const store = useRoomStore();
   const actions = useRoomActions();
-  const { send, waiting } = useSend();
+  const creature = useRoomView((s) => (s.view ? creatureKey(s.view, { tokenId: props.token.id }) : undefined));
+  const joining = useAddsOut();
   return (
-    <Button size="sm" busy={waiting} onClick={() => send({ t: "encounter.add", entries: [{ id: actions.newId(), tokenId: props.token.id }] })}>
+    <Button size="sm" busy={creature !== undefined && joining.has(creature)} onClick={() => sendJoin(scope, store, actions, props.token)}>
       Add {displayName(props.token, labels)}
     </Button>
   );

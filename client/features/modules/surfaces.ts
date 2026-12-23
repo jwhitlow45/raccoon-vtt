@@ -142,7 +142,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/features/sound/panel/controls.tsx", sites: 1, ...ROOM_PANELS },
   { file: "client/panels/LogPanel.tsx", sites: 14, ...ROOM_PANELS },
   { file: "client/panels/MembersPanel.tsx", sites: 11, ...ROOM_PANELS },
-  { file: "client/panels/TrackerPanel.tsx", sites: 51, ...ROOM_PANELS },
+  { file: "client/panels/TrackerPanel.tsx", sites: 53, ...ROOM_PANELS },
   // Characters
   { file: "client/features/pcstats/PcStatBlock.tsx", sites: 13, ...CHARACTERS },
   { file: "client/features/pcstats/Resync.tsx", sites: 18, ...CHARACTERS },
@@ -1462,6 +1462,7 @@ export const PRIMITIVES: readonly string[] = [
   "client/panels/TrackerPanel.tsx#JoinButton",
   "client/panels/TrackerPanel.tsx#JoinFailed",
   "client/panels/TrackerPanel.tsx#JoinFight",
+  "client/panels/TrackerPanel.tsx#OrderHelp",
   "client/panels/TrackerPanel.tsx#RoundSection",
   "client/panels/TrackerPanel.tsx#SelectedCreatures",
   "client/panels/TrackerPanel.tsx#SoundSwitch",

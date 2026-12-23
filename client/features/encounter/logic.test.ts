@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import type { InitEntry, LogEntry, RoomState } from "#shared/model.ts";
+import { ORDER_REVEALS, type InitEntry, type LogEntry, type RoomState } from "#shared/model.ts";
 import { projectState } from "#shared/project.ts";
 import type { ClientOp } from "#shared/protocol.ts";
 import { encodeTile, fullTileBits } from "#shared/rules/fog.ts";
@@ -23,6 +23,7 @@ import {
   hpView,
   nestedCompanions,
   onAnotherScene,
+  orderHelpText,
   portraitDisposition,
   ownCandidates,
   ownsEntry,
@@ -715,6 +716,15 @@ describe("companions in the tracker (docs/design/design-v1-combat-flow.md 3.6.7)
     state.tokens.ws = { ...state.tokens.ws!, visibility: "dm" };
     const hidden = projectState(state, { memberId: "p2", role: "player" }, { sceneId: "s1" }) as unknown as RoomState;
     assert.deepEqual(nestedCompanions(hidden, { tokenId: "bt" }, new Map()).map((t) => t.id), ["ash"], "one they cannot see is not nested");
+  });
+});
+
+describe("what a player's order may leave out", () => {
+  test("each choice of Initiative order players see has its own words, with no count and nothing about what is hidden now", () => {
+    assert.equal(orderHelpText("party"), "The party shows from the start. Other creatures join the list on their first turn, if you can see them.");
+    assert.equal(orderHelpText("allies"), "The party and its allies show from the start. Other creatures join the list on their first turn, if you can see them.");
+    assert.equal(orderHelpText("all"), "Creatures you can't see stay off the list.");
+    for (const reveal of ORDER_REVEALS) assert.doesNotMatch(orderHelpText(reveal), /\d|[\u2014;]/, reveal);
   });
 });
 

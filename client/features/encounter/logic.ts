@@ -1,4 +1,4 @@
-import type { Effect, Encounter, InitEntry, LogEntry, RoomState, Token } from "#shared/model.ts";
+import type { Effect, Encounter, InitEntry, LogEntry, OrderReveal, RoomState, Token } from "#shared/model.ts";
 import type { ClientOp, EntryInput } from "#shared/protocol.ts";
 import { MAX_ENTRIES_PER_OP } from "#shared/protocol.ts";
 import type { ProjectedActor } from "#shared/project.ts";
@@ -641,6 +641,25 @@ export function ownCandidates(view: Pick<RoomState, "tokens" | "characters" | "e
     .sort(tokenOrder(labels));
   const creatureOf: CreatureOf = (entry) => creatureKey(view, entry);
   return oncePerCreature(own, fightingCreatures(view.encounter, creatureOf), creatureOf, () => true);
+}
+
+const REST_ON_THEIR_TURN = "Other creatures join the list on their first turn, if you can see them.";
+
+/**
+ * What a player's order may leave out, by "Initiative order players see"
+ * (D-261222-430). The setting alone picks the words, so they stand in every
+ * running fight and read the same with a hidden creature in it as with
+ * none: words that came or changed with the rows would say there is one.
+ */
+export function orderHelpText(reveal: OrderReveal): string {
+  switch (reveal) {
+    case "party":
+      return `The party shows from the start. ${REST_ON_THEIR_TURN}`;
+    case "allies":
+      return `The party and its allies show from the start. ${REST_ON_THEIR_TURN}`;
+    case "all":
+      return "Creatures you can't see stay off the list.";
+  }
 }
 
 /**
