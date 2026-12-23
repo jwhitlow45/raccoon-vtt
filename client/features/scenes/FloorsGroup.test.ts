@@ -1,6 +1,7 @@
 import "../../components/testing/register.ts";
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
+import { afterEach, describe, test } from "node:test";
+import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { shallow } from "zustand/shallow";
 import { createStore } from "zustand/vanilla";
 import { LIMITS } from "#shared/limits.ts";
@@ -22,9 +23,10 @@ const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { RoomProvider } = await import("../../state/view.ts");
 const { RoomScopeProvider } = await import("../../state/scope.ts");
+const { setModuleShown } = await import("../modules/store.ts");
 
-/** The group, open, as the DM sees it on `shown`. */
-function draw(state: RoomState, shown: string): string {
+/** What the DM on `shown` has around the group. */
+function inRoom(state: RoomState, shown: string, child: ReactElement): string {
   const store = createStore(() => ({
     view: { ...state, members: { ...state.members, dm1: member("dm1", "dm") } },
     you: { memberId: "dm1", role: "dm" },
@@ -43,11 +45,16 @@ function draw(state: RoomState, shown: string): string {
         actions: { dispatch: () => 1, newId: () => "x", switchScene: () => {}, showFloor: () => {} } as never,
         ui: { setTool: () => {}, notify: () => {} } as never,
         assets: { url: () => "" } as never,
-        children: createElement(FloorsGroup, { scene: state.scenes[shown]!, fold: { open: true, onToggle: () => {} } }),
+        children: child,
       }),
     }),
   );
 }
+
+const group = (state: RoomState, shown: string) => ({ scene: state.scenes[shown]!, fold: { open: true, onToggle: () => {} } });
+
+/** The group, open, as the DM sees it on `shown`. */
+const draw = (state: RoomState, shown: string) => inRoom(state, shown, createElement(FloorsGroup, group(state, shown)));
 
 /** The opening tag of the button with this search anchor. */
 function button(html: string, anchor: string): string {
@@ -119,5 +126,57 @@ describe("the Floors group's Map", () => {
     assert.ok(html.includes(SCENES_FULL));
     delete state.scenes.x49;
     assert.ok(!draw(state, TOWER).includes(SCENES_FULL));
+  });
+});
+
+describe("the Floors group's Generate a dungeon", () => {
+  type Props = Record<string, unknown>;
+  type Find = (test: (props: Props) => boolean) => Props | undefined;
+  const items = new Map<string, string>();
+  afterEach(() => {
+    setModuleShown("dungeon", "dm", true);
+    Reflect.deleteProperty(globalThis, "localStorage");
+  });
+
+  function* elements(node: ReactNode): Generator<ReactElement<Props>> {
+    if (Array.isArray(node)) for (const child of node) yield* elements(child);
+    if (!isValidElement<Props>(node)) return;
+    yield node;
+    // A setting row hands its control the ids of its words.
+    const { children } = node.props;
+    yield* elements(typeof children === "function" ? (children as (ids: object) => ReactNode)({}) : (children as ReactNode));
+  }
+
+  /** What the group holds after some presses. A state set while it draws draws it again, so each press meets the group the last one left. */
+  function after(...steps: readonly ((find: Find) => void)[]): Find {
+    const state = tower();
+    const left = [...steps];
+    let find: Find = () => undefined;
+    inRoom(
+      state,
+      TOWER,
+      createElement(function Pressed() {
+        const tree = FloorsGroup(group(state, TOWER)) as ReactNode;
+        find = (test) => [...elements(tree)].find((el) => test(el.props))?.props;
+        left.shift()?.(find);
+        return null;
+      }),
+    );
+    assert.equal(left.length, 0, "a press changed nothing, so the ones after it never ran");
+    return find;
+  }
+
+  const map = (to: string) => (find: Find) => (find((p) => Array.isArray(p.options))!.onChange as (map: string) => void)(to);
+  const add = (find: Find) => (find((p) => p.search === "scenes.floors.add-above")!.onClick as () => void)();
+  const dialog = (p: Props) => typeof p.onMade === "function";
+
+  test("goes as the Dungeon generator hides from another window, and its Show does not bring it back", () => {
+    Object.assign(globalThis, { localStorage: { getItem: (k: string) => items.get(k) ?? null, setItem: (k: string, v: string) => void items.set(k, v), removeItem: (k: string) => void items.delete(k) } });
+    assert.ok(after(map("dungeon"), add)(dialog), "it opens");
+    const hide = (find: Find) => (setModuleShown("dungeon", "dm", false), map("file")(find));
+    const show = (find: Find) => (setModuleShown("dungeon", "dm", true), map("blank")(find));
+    assert.equal(after(map("dungeon"), add, hide)(dialog), undefined);
+    setModuleShown("dungeon", "dm", true);
+    assert.equal(after(map("dungeon"), add, hide, show)(dialog), undefined);
   });
 });

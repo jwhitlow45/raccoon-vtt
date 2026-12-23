@@ -1,6 +1,6 @@
 import "../../components/testing/register.ts";
 import assert from "node:assert/strict";
-import { afterEach, describe, test } from "node:test";
+import { afterEach, beforeEach, describe, test } from "node:test";
 import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { createStore } from "zustand/vanilla";
 import { LIMITS } from "#shared/limits.ts";
@@ -222,14 +222,33 @@ describe("the Dungeon kind", () => {
       Reflect.deleteProperty(globalThis, "localStorage");
     });
 
+    beforeEach(() => void Object.assign(globalThis, { localStorage: { getItem: (k: string) => items.get(k) ?? null, setItem: (k: string, v: string) => void items.set(k, v), removeItem: (k: string) => void items.delete(k) } }));
+
     test("the kind goes, and a form left on it, with Map builder's hiding too", () => {
-      Object.assign(globalThis, { localStorage: { getItem: (k: string) => items.get(k) ?? null, setItem: (k: string, v: string) => void items.set(k, v), removeItem: (k: string) => void items.delete(k) } });
       const kinds = (form: Form) => (form.get("Kind of scene", kindOfScene).options as { value: string }[]).map((o) => o.value);
       for (const [part, left] of [["dungeon", ["mat", "map", "builder"]], ["builder", ["mat", "map"]]] as const) {
         const { form } = newScene([pick("dungeon"), (f, props) => (setModuleShown(part, "dm", false), pick("dungeon")(f, props))]);
         assert.deepEqual(kinds(form), left);
         assert.equal(form.find((p) => p["aria-label"] === "Scene name"), undefined);
         setModuleShown(part, "dm", true);
+      }
+    });
+
+    test("an open dialog goes as well, so nothing makes a scene from it, and the part's Show does not bring it back", () => {
+      for (const part of ["dungeon", "builder"] as const) {
+        // Another kind picked draws the form again, as the other window's change does on the page.
+        const hide: Step = (form, props) => {
+          assert.ok(form.dialog, "it was open");
+          setModuleShown(part, "dm", false);
+          pick("mat")(form, props);
+        };
+        const show: Step = (form, props) => {
+          setModuleShown(part, "dm", true);
+          pick("dungeon")(form, props);
+        };
+        assert.equal(newScene([pick("dungeon"), press("Generate a dungeon"), hide]).form.dialog, undefined, part);
+        setModuleShown(part, "dm", true);
+        assert.equal(newScene([pick("dungeon"), press("Generate a dungeon"), hide, show]).form.dialog, undefined, `${part} shown again`);
       }
     });
   });

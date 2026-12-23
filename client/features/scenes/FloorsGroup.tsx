@@ -66,6 +66,8 @@ export function FloorsGroup(props: { scene: Scene; fold: { open: boolean; onTogg
   /** Which add clicked the file input, read when its pick comes back. */
   const picking = useRef<Side>("above");
   const dungeonShown = useModule("dungeon");
+  // The part hidden from another window ends the open dialog too, and its Show brings back no dialog unasked.
+  if (generating !== null && !dungeonShown) setGenerating(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const aboveButton = useRef<HTMLButtonElement>(null);
   const belowButton = useRef<HTMLButtonElement>(null);

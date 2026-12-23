@@ -173,6 +173,8 @@ export function NewScene(props: { sceneCount: number; close: PanelClose }) {
   const starterShapeRef = useRef<ShapeChoice | undefined>(undefined);
   /** The form's name, Players see and grid as Generate a dungeon opened, held while its dialog is open as the starter dialog's are. */
   const [generate, setGenerate] = useState<{ name: string; intent: NewSceneIntent; grid: GridKind } | null>(null);
+  // The dialog stands outside the form, so the part's hiding ends it here, and its Show brings back no dialog unasked.
+  if (generate !== null && !dungeonShown) setGenerate(null);
   const generateButton = useRef<HTMLButtonElement>(null);
   const feetPerCell = useRoomView((s) => s.view?.meta.settings.feetPerCell ?? 5);
   const setting = useRoomView((s) => s.view?.meta.settings.newScenePlayers);
