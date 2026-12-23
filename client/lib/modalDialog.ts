@@ -341,6 +341,11 @@ export function raiseModalsAbove(dialogs: readonly { contains(node: Node | null)
   }
 }
 
+/** Whether raiseModalsAbove gives focus back to `active`: it stands in one of the dialogs it raises. */
+export function raisedHolds(dialogs: readonly { contains(node: Node | null): boolean }[], sheet: HTMLElement, active: HTMLElement | null): boolean {
+  return active !== null && dialogs.some((d) => !d.contains(sheet) && d.contains(active));
+}
+
 /*
  * How many sheets are taking their dialog steps right now. The steps move
  * focus synchronously, the browser's focusing steps and then the hook's
@@ -409,18 +414,22 @@ export function useSheetDialog(
     const focus = sheetFocusAfter({ steps, before, hiding: !shown, title: latest.current.modalFocus !== undefined });
     const keep = held.current;
     held.current = null;
+    // Every open modal that is not a sheet stands above this one, whatever order the sheet took its modal step in.
+    const above = steps[steps.length - 1] === "showModal" ? Array.from(document.querySelectorAll<HTMLDialogElement>('dialog[open][aria-modal="true"]:not([data-rvtt-sheet])')) : [];
     /*
      * Focus that will go back to the element that had it never left, as
      * far as the page can tell: the browser's moves on the way are not
      * heard, so a field does not save or drop its draft on a blur the
-     * viewer never made, as a change of mode would otherwise make it.
+     * viewer never made, as a change of mode would otherwise make it. A
+     * field in a dialog above the sheet makes the same round trip as the
+     * dialog is raised, and a number half typed in it must not be selected
+     * for the next digit to replace (numberEntry.ts).
      */
-    const roundTrip = focus === "before" && keep === null && active !== null && canTakeFocus(active);
+    const returns = focus === "before" || raisedHolds(above, el, active);
+    const roundTrip = returns && keep === null && active !== null && canTakeFocus(active);
     const hear = roundTrip ? deafToFocus() : null;
     stepping++;
     try {
-      // Every open modal that is not a sheet stands above this one, whatever order the sheet took its modal step in.
-      const above = steps[steps.length - 1] === "showModal" ? Array.from(document.querySelectorAll<HTMLDialogElement>('dialog[open][aria-modal="true"]:not([data-rvtt-sheet])')) : [];
       applySheetDialogSteps(el, steps, ledger);
       const wasModal = state.current === "modal";
       state.current = !shown ? "closed" : modal ? "modal" : "shown";
@@ -446,7 +455,7 @@ export function useSheetDialog(
         if (target?.isConnected) target.focus({ preventScroll: true });
         else focusedElement()?.blur();
       } else if (focus === "page") focusedElement()?.blur();
-      else if (focus === "title") latest.current.modalFocus?.current?.focus({ preventScroll: true });
+      else if (focus === "title" && !returns) latest.current.modalFocus?.current?.focus({ preventScroll: true });
     } finally {
       stepping--;
       hear?.();

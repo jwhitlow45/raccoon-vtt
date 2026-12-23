@@ -47,8 +47,8 @@ function pressed(target: unknown): { box: NumberBox; onBox: boolean } | null {
 /**
  * Listens on `page` for boxes being entered. Returns a stop for tests.
  *
- * It listens on the document, below the window, on purpose: a sheet that changes its mode takes focus from its field and
- * gives it back while the window swallows every focus event (modalDialog.ts deafToFocus). Heard here, the first digit
+ * It listens on the document, below the window, on purpose: a sheet that changes its mode takes focus from its field, or
+ * from one in a dialog over it, and gives it back while the window swallows every focus event (modalDialog.ts deafToFocus). Heard here, the first digit
  * typed as a phone's keyboard opens would be selected, and the second would replace it.
  */
 export function trackNumberEntry(page: EntryPage, win: EntryWindow): () => void {

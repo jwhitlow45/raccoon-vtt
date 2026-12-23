@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { applySheetDialogSteps, closeLedger, nativeClose, openingFocus, raiseModalsAbove, sheetDialogSteps, speechRoots, sheetFocusAfter, stopIndex, tabStops, wrapFocusIndex, type DialogLike } from "./modalDialog.ts";
+import { useState } from "react";
+import { applySheetDialogSteps, closeLedger, nativeClose, openingFocus, raisedHolds, raiseModalsAbove, sheetDialogSteps, speechRoots, sheetFocusAfter, stopIndex, tabStops, wrapFocusIndex, useSheetDialog, type DialogLike } from "./modalDialog.ts";
+import { hookPage } from "../components/testing/hooks.ts";
+import { trackNumberEntry } from "./numberEntry.ts";
 
 describe("focus wrapping in a modal dialog", () => {
   test("Tab from the last control goes to the first", () => {
@@ -240,7 +243,161 @@ describe("raiseModalsAbove (TOKEN-SHEET-BAND-DIALOG)", () => {
     const opened = { contains: () => false, close: () => void calls.push("close opened"), showModal: () => void calls.push("showModal opened") };
     raiseModalsAbove([host, opened], sheet, null);
     assert.deepEqual(calls, ["close opened", "showModal opened"]);
+    // Nor is a control of the host's, beside the sheet, one that gets its focus back from a raise.
+    const button = {} as HTMLElement;
+    const holding = { contains: (node: Node | null) => node === sheet || node === button };
+    assert.equal(raisedHolds([holding, opened], sheet, button), false);
+    assert.equal(raisedHolds([holding, { contains: (node: Node | null) => node === button }], sheet, button), true);
+    assert.equal(raisedHolds([opened], sheet, null), false);
   });
+});
+
+/**
+ * A page as far as useSheetDialog, numberEntry.ts and opener.ts read one:
+ * focus events go to the window's capture first, then to the document's
+ * listeners, and a dialog that closes gives focus up, as a browser does.
+ */
+function focusPage() {
+  type Heard = (e: Event) => void;
+  const listeners = { window: new Map<string, Set<Heard>>(), document: new Map<string, Set<Heard>>() };
+  const target = (map: Map<string, Set<Heard>>) => ({
+    addEventListener: (type: string, heard: Heard) => void map.set(type, (map.get(type) ?? new Set()).add(heard)),
+    removeEventListener: (type: string, heard: Heard) => void map.get(type)?.delete(heard),
+  });
+  const fire = (type: string, el: unknown) => {
+    let stopped = false;
+    const event = { target: el, button: 0, isPrimary: true, stopImmediatePropagation: () => void (stopped = true) } as unknown as Event;
+    for (const map of [listeners.window, listeners.document]) {
+      for (const heard of [...(map.get(type) ?? [])]) if (!stopped) heard(event);
+    }
+  };
+  class Element {
+    tagName = "DIV";
+    textContent = "";
+    scrollTop = 0;
+    isConnected = true;
+    parent: Element | null = null;
+    getClientRects = () => [{}];
+    getAttribute = () => null;
+    hasAttribute = () => false;
+    closest = () => null;
+    querySelectorAll = () => [];
+    contains(node: unknown): boolean {
+      for (let at = node as Element | null; at; at = at.parent) if (at === this) return true;
+      return false;
+    }
+    focus(): void {
+      if (document.activeElement === this) return;
+      const before = document.activeElement;
+      document.activeElement = this;
+      if (before !== body) for (const type of ["blur", "focusout"]) fire(type, before);
+      for (const type of ["focus", "focusin"]) fire(type, this);
+    }
+    blur(): void {
+      if (document.activeElement !== this) return;
+      document.activeElement = body;
+      for (const type of ["blur", "focusout"]) fire(type, this);
+    }
+  }
+  class DialogElement extends Element {
+    open = false;
+    addEventListener() {}
+    removeEventListener() {}
+    setAttribute() {}
+    removeAttribute() {}
+    show() {
+      this.open = true;
+    }
+    showModal() {
+      this.open = true;
+      this.focus();
+    }
+    close() {
+      this.open = false;
+      if (this.contains(document.activeElement)) document.activeElement.blur();
+    }
+  }
+  const body = new Element();
+  const above: DialogElement[] = [];
+  const document = { ...target(listeners.document), body, activeElement: body, querySelectorAll: () => above.filter((d) => d.open) };
+  Object.assign(globalThis, { document, window: target(listeners.window), HTMLElement: Element });
+  /** A number box's typing and its caret. */
+  class Box extends Element {
+    tagName = "INPUT";
+    type = "text";
+    inputMode = "numeric";
+    readOnly = false;
+    disabled = false;
+    dataset = {};
+    selectionStart = 0;
+    selectionEnd = 0;
+    value: string;
+    constructor(value: string, parent: Element) {
+      super();
+      this.value = value;
+      this.parent = parent;
+    }
+    setSelectionRange(from: number, to: number) {
+      this.selectionStart = from;
+      this.selectionEnd = to;
+    }
+    tap() {
+      fire("pointerdown", this);
+      this.focus();
+      fire("click", this);
+    }
+    press(digit: string) {
+      this.value = this.value.slice(0, this.selectionStart) + digit + this.value.slice(this.selectionEnd);
+      this.setSelectionRange(this.selectionStart + 1, this.selectionStart + 1);
+    }
+  }
+  return { above, document, DialogElement, Element, Box };
+}
+
+describe("a sheet that turns modal under a dialog with a field half typed", () => {
+  for (const title of [false, true]) {
+    test(`the number keeps its caret, and nothing hears the field lose focus${title ? ", though the sheet would give focus to its title" : ""}`, () => {
+      const globals = { document: globalThis.document, window: globalThis.window, HTMLElement: globalThis.HTMLElement };
+      try {
+        const page = focusPage();
+        const { document } = page;
+        const stop = trackNumberEntry(document as never, globalThis.window as never);
+        const sheet = new page.DialogElement();
+        const heading = new page.Element();
+        heading.parent = sheet;
+        const dialog = new page.DialogElement();
+        page.above.push(dialog);
+        const box = new page.Box("10", dialog);
+        const react = hookPage();
+        const mode = { set: (_modal: boolean) => {} };
+        const mounted = react.mount(() => {
+          const [modal, setModal] = useState(false);
+          mode.set = setModal;
+          useSheetDialog({ current: sheet } as never, { shown: true, modal, onCancel() {}, ...(title ? { modalFocus: { current: heading as never } } : null) });
+        });
+        dialog.showModal();
+        box.tap();
+        box.press("2");
+        const heard: string[] = [];
+        for (const type of ["focus", "blur", "focusin", "focusout"]) document.addEventListener(type, () => heard.push(type));
+        // The heading is behind the dialog raised over the sheet, so a browser refuses it focus.
+        heading.focus = () => assert.fail("focus was sent under the dialog");
+        mode.set(true);
+        react.settle();
+        assert.equal(document.activeElement, box, "focus is back in the field");
+        assert.deepEqual(heard, [], "so no field commits or drops its draft, and no number is selected anew");
+        box.press("4");
+        assert.equal(box.value, "24");
+        // The page hears focus again once the sheet has turned.
+        box.blur();
+        assert.deepEqual(heard, ["blur", "focusout"]);
+        stop();
+        mounted.unmount();
+      } finally {
+        Object.assign(globalThis, globals);
+      }
+    });
+  }
 });
 
 describe("a close the browser makes itself (nativeClose)", () => {
