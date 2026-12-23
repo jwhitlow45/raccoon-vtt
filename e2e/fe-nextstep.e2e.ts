@@ -14,8 +14,8 @@ import { addSound } from "./soundRoom.ts";
 /**
  * The notice that tells a player what to do next (fresh-eyes FE-05 and
  * FE-15): make a character, put it on the map, join the fight. On the real
- * server serving the production build, with Dana the DM at a 1280 px desk
- * and Pat, who has just joined, on a phone.
+ * server serving the production build with ROOM_SOUND on, with Dana the DM at a
+ * 1280 px desk and Pat, who has just joined, on a phone.
  * - fe-nextstep-1: with no character Pat is told so, once out loud, and Make your character opens New character. What Pat typed there is still there from the notice, from Find my token's toast and from the name menu, which has the step first.
  * - fe-nextstep-2: in a room where players make no characters Pat is told to ask the DM, with no button to make one anywhere.
  * - fe-nextstep-3: it waits behind Sound's ask, the connection notice and the Viewing notice, and stands and is said after them.
@@ -346,6 +346,7 @@ const SIZES: Record<string, Size[]> = {
 
 describe("fe-nextstep: what a player who has just arrived does next", { concurrency: false }, () => {
   before(async () => {
+    process.env.ROOM_SOUND = "1";
     server = await startServer({ port: PORT, assetDir, databaseUrl: DATABASE_URL });
     browser = await chromium.launch({ channel: "chrome", headless: process.env.E2E_HEADED !== "1" });
     dmContext = await browser.newContext({ viewport: DESK });
@@ -533,12 +534,15 @@ describe("fe-nextstep: what a player who has just arrived does next", { concurre
     await toast(PLACE).getByRole("button", { name: "Place Thistle" }).waitFor();
     await button("Place Thistle").tap();
     const token = await waitFor("Thistle on the map", () => tokensOf(thistle)[0]);
-    await pat.getByRole("dialog", { name: "Thistle actions" }).waitFor();
     await noStep("Thistle is on the map");
-    assert.notEqual(await focusOn(), "body", "focus fell off the page with the button");
+    assert.equal(await focusOn(), "map");
     assert.equal(tokensOf(thistle).length, 1);
     const { w, h } = dmSocket.state!.scenes[run.road]!.bounds;
     assert.ok(token.x >= 0 && token.x < w && token.y >= 0 && token.y < h, `Thistle stands at ${token.x}, ${token.y}`);
+    // Selected with its window closed, as any token a placement puts down, so an arrow key moves it.
+    assert.equal(await pat.getByRole("dialog", { name: "Thistle actions" }).count(), 0, "placing opened Thistle's window");
+    await pat.keyboard.press("ArrowRight");
+    await waitFor("Thistle a square to the right", () => (tokensOf(thistle)[0]!.x === token.x + 1 ? true : null), 10_000);
   });
 
   test("fe-nextstep-6. three characters have a button each, by name, and one on a phone held sideways", async () => {
@@ -646,7 +650,7 @@ describe("fe-nextstep: what a player who has just arrived does next", { concurre
       await below.waitFor();
       await noStep("Initiative is the lower half");
       // Too short for two halves, the panel shows the Log alone.
-      await pat.setViewportSize({ width: DESK.width, height: 400 });
+      await pat.setViewportSize({ width: DESK.width, height: 340 });
       await below.waitFor({ state: "hidden" });
       await stepIs("join", JOIN);
       await pat.setViewportSize(DESK);
@@ -778,7 +782,7 @@ describe("fe-nextstep: what a player who has just arrived does next", { concurre
     await inside.waitFor();
     assert.equal(await step().count(), 1, "it stands over the map too");
     assert.deepEqual(await buttonNames(), ["Place Thistle", "Dismiss"]);
-    assert.equal(await inside.getByText("Dismiss", { exact: true }).count(), 0, "its Dismiss is not the X of the one row");
+    assert.equal(await button("Dismiss").textContent(), "", "its Dismiss is not the X of the one row");
     const box = (await inside.boundingBox())!;
     assert.ok(box.height < 2 * theme.touch, `the one row is ${box.height.toFixed(1)} px high`);
     // Each takes a tap at its middle, which a notice over it would take instead.
