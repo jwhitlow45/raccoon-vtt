@@ -1202,7 +1202,7 @@ async function dungeonDialog(page: Page, at: string, kind: "computer" | "phone",
     const panel = await openPanel(page, "Scenes");
     // A phone folds New scene once the room has a scene (docs/design/design-v1-panel-groups.md 6.2).
     const form = await openSceneGroup(panel, "New scene");
-    await form.getByRole("radio", { name: "Builder", exact: true }).click();
+    await form.getByRole("radio", { name: "Dungeon", exact: true }).check();
     await form.getByRole("button", { name: "Generate a dungeon", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "Generate a dungeon" });
     const picture = dialog.getByRole("img", { name: /^Preview of the dungeon/ });

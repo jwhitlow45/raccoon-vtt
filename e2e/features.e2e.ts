@@ -688,7 +688,7 @@ describe("raccoon-vtt parts hidden on this device", { timeout: 600_000 }, () => 
     await dmMenu.getByRole("menuitem", { name: "Show Isometric view" }).click();
     await dm.locator("[data-rvtt-topbar]").getByRole("button", { name: /^View/ }).first().waitFor();
 
-    // A DM's phone with Traps and Pins hidden: their Show items end Setup's menu, and no Hidden tools button stands.
+    // A DM's phone with Traps and Pins hidden: their Show items end Setup's menu, after New map image, and no Hidden tools button stands.
     await setChoices(dm, { dm: { pins: false, traps: false } });
     await dm.setViewportSize({ width: 390, height: 844 });
     try {
@@ -697,10 +697,17 @@ describe("raccoon-vtt parts hidden on this device", { timeout: 600_000 }, () => 
       await toolbar(dm).getByRole("button", { name: /^Setup tools/ }).click();
       const setup = dm.getByRole("menu", { name: "Setup tools" });
       await setup.getByRole("menuitem", { name: "Show Map pins" }).waitFor();
-      assert.deepEqual((await setup.getByRole("menuitem").allTextContents()).map((t) => t.trim()), ["Show Map pins", "Show Traps"]);
+      assert.deepEqual((await setup.getByRole("menuitem").allTextContents()).map((t) => t.trim()), ["New map image", "Show Map pins", "Show Traps"]);
       await shots.take(dm, "ft-1-setup-show-items");
       await setup.getByRole("menuitem", { name: "Show Traps" }).click();
       await waitFor("Traps back", async () => ((await storedChoices(dm)) === JSON.stringify({ v: 1, dm: { pins: false }, player: {} }) ? true : null));
+      // New map image is no part of Traps or Pins: it opens New scene with Map image picked while Pins is still hidden.
+      await toolbar(dm).getByRole("button", { name: /^Setup tools/ }).click();
+      await setup.getByRole("menuitem", { name: "New map image", exact: true }).click();
+      const scenes = dm.locator('dialog[data-rvtt-sheet][aria-label="Scenes"]');
+      await scenes.getByPlaceholder("Name from the file", { exact: true }).waitFor();
+      assert.equal(await scenes.getByRole("radio", { name: "Map image", exact: true }).isChecked(), true);
+      await scenes.getByRole("button", { name: "Cancel", exact: true }).first().click();
     } finally {
       await dm.keyboard.press("Escape");
       await dm.setViewportSize({ width: 1440, height: 900 });

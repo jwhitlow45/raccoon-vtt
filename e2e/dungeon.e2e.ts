@@ -18,7 +18,7 @@ import { mapCanvasBox, ConsoleWatch, openSceneGroup, openSideTab, OpSocket, page
 /**
  * The dungeon generator end to end (docs/design/design-v1-dungeon-generator.md
  * 14, prefix DG), on the real server serving the production build: the DM
- * on a desktop and Pat on a phone. New scene's Builder form offers Generate
+ * on a desktop and Pat on a phone. New scene's Dungeon kind offers Generate
  * a dungeon, on squares and hexes. The dialog draws a fixed seed's
  * preview with its status line, reads a bad seed and another version's,
  * rerolls, and drops a late preview when closed. Make sends every op in
@@ -179,10 +179,10 @@ async function previewImg(dialog: Locator): Promise<Locator> {
   return img;
 }
 
-/** New scene's Builder form, then Generate a dungeon, once its preview has drawn. */
+/** New scene's Dungeon form, then Generate a dungeon, once its preview has drawn. */
 async function openDialog(page: Page): Promise<Locator> {
   const form = await newSceneForm(await scenesPanel(page));
-  if ((await form.getByRole("button", { name: "Generate a dungeon", exact: true }).count()) === 0) await form.getByRole("radio", { name: "Builder", exact: true }).click();
+  await form.getByRole("radio", { name: "Dungeon", exact: true }).check();
   await form.getByRole("button", { name: "Generate a dungeon", exact: true }).click();
   const dialog = dialogOf(page);
   await previewImg(dialog);
@@ -381,13 +381,18 @@ describe("dungeon generator", { concurrency: false }, () => {
     await dm.locator(".konvajs-content").first().waitFor();
   });
 
-  test("DG-1. Generate a dungeon is on whatever the grid (DG3), and on squares it opens the dialog with focus on Theme", async () => {
+  test("DG-1. Builder only makes an empty scene, Dungeon has Generate a dungeon on whatever the grid (DG3) and no size of its own, and on squares it opens the dialog with focus on Theme", async () => {
     const form = await newSceneForm(await scenesPanel(dm));
-    await form.getByRole("radio", { name: "Builder", exact: true }).click();
-    await form.getByText("Or start from a generated dungeon", { exact: true }).waitFor();
     const button = form.getByRole("button", { name: "Generate a dungeon", exact: true });
+    const create = form.getByRole("button", { name: "Create", exact: true });
+    await form.getByRole("radio", { name: "Builder", exact: true }).check();
+    await create.waitFor();
+    assert.equal(await button.count(), 0, "Builder makes an empty scene alone");
+    await form.getByRole("radio", { name: "Dungeon", exact: true }).check();
+    await button.waitFor();
+    assert.equal(await create.count(), 0, "one main button");
+    assert.equal(await form.getByRole("textbox", { name: "Squares across", exact: true }).count(), 0, "the size is the dialog's");
     await form.getByRole("radiogroup", { name: "Grid", exact: true }).getByRole("radio", { name: "Hex rows", exact: true }).check();
-    await form.getByText(/^Holds \d+ hexes across/).waitFor();
     assert.equal(await button.isDisabled(), false, "DG3: on on hexes");
     await form.getByRole("radiogroup", { name: "Grid", exact: true }).getByRole("radio", { name: "Squares", exact: true }).check();
     assert.equal(await button.isDisabled(), false);
@@ -746,7 +751,7 @@ describe("dungeon generator", { concurrency: false }, () => {
     await dm.reload();
     await dm.getByRole("status", { name: "Connected" }).first().waitFor();
     const form = await newSceneForm(await scenesPanel(dm));
-    await form.getByRole("radio", { name: "Builder", exact: true }).click();
+    await form.getByRole("radio", { name: "Dungeon", exact: true }).check();
     await form.getByLabel("Scene name").fill("Second dungeon");
     await form.getByRole("button", { name: "Generate a dungeon", exact: true }).click();
     const dialog = dialogOf(dm);
@@ -773,7 +778,7 @@ describe("dungeon generator", { concurrency: false }, () => {
       assert.equal(await dialog.getByRole("button", { name: "Copy seed", exact: true }).isDisabled(), false, "Copy seed stays");
       await dialog.getByRole("button", { name: "Hide", exact: true }).click();
       await dialog.waitFor({ state: "detached" });
-      // DG-R1-10: a dungeon is on its way, so New scene starts over and a Create there makes no second scene.
+      // DG-R1-10: a dungeon is on its way, so New scene starts over and a second Make makes no second scene.
       const name = (await newSceneForm(await scenesPanel(dm))).getByLabel("Scene name");
       assert.ok((await name.count()) === 0 || (await name.inputValue()) === "", "the form starts over once a hidden Make is sent");
       await dmCdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
@@ -799,7 +804,7 @@ describe("dungeon generator", { concurrency: false }, () => {
 
   test("DG-8b. the largest choices: Make's one dispatch task stays under 100 ms at 4x, and its main-thread time is measured", async () => {
     const form = await newSceneForm(await scenesPanel(dm));
-    if ((await form.getByRole("button", { name: "Generate a dungeon", exact: true }).count()) === 0) await form.getByRole("radio", { name: "Builder", exact: true }).click();
+    await form.getByRole("radio", { name: "Dungeon", exact: true }).check();
     await form.getByLabel("Scene name").fill("Largest dungeon");
     await form.getByRole("button", { name: "Generate a dungeon", exact: true }).click();
     const dialog = dialogOf(dm);
@@ -1150,7 +1155,7 @@ describe("dungeon generator", { concurrency: false }, () => {
    */
   test("DG3-1. on hex rows the dialog speaks of hexes, and Make lands wall lines with no painted ground", async () => {
     const form = await newSceneForm(await scenesPanel(dm));
-    if ((await form.getByRole("button", { name: "Generate a dungeon", exact: true }).count()) === 0) await form.getByRole("radio", { name: "Builder", exact: true }).click();
+    await form.getByRole("radio", { name: "Dungeon", exact: true }).check();
     await form.getByRole("radiogroup", { name: "Grid", exact: true }).getByRole("radio", { name: "Hex rows", exact: true }).check();
     await form.getByLabel("Scene name").fill("Hex crypt");
     // The defaults, as HEX_SEED was picked on, not the choices the cases before left remembered.
@@ -1211,7 +1216,7 @@ describe("dungeon generator", { concurrency: false }, () => {
 
   test("DG3-3. on a computer Edit rooms opens room 1's panel in the choices' place, an edit holds, a change drops it, and Bring them back restores it", async () => {
     const form = await newSceneForm(await scenesPanel(dm));
-    if ((await form.getByRole("button", { name: "Generate a dungeon", exact: true }).count()) === 0) await form.getByRole("radio", { name: "Builder", exact: true }).click();
+    await form.getByRole("radio", { name: "Dungeon", exact: true }).check();
     await form.getByRole("radiogroup", { name: "Grid", exact: true }).getByRole("radio", { name: "Squares", exact: true }).check();
     const dialog = await openDialog(dm);
     await (await seedField(dialog)).fill(SEED);
@@ -1289,7 +1294,7 @@ describe("dungeon generator", { concurrency: false }, () => {
    */
   test("DSTOCK-1. Monsters is held without a leveled party, an edited party stocks rooms at Half, and Make lands every creature hidden from Pat", async () => {
     const form = await newSceneForm(await scenesPanel(dm));
-    if ((await form.getByRole("button", { name: "Generate a dungeon", exact: true }).count()) === 0) await form.getByRole("radio", { name: "Builder", exact: true }).click();
+    await form.getByRole("radio", { name: "Dungeon", exact: true }).check();
     await form.getByRole("radiogroup", { name: "Grid", exact: true }).getByRole("radio", { name: "Squares", exact: true }).check();
     const dialog = await openDialog(dm);
     await (await seedField(dialog)).fill(SEED);
@@ -1383,7 +1388,7 @@ describe("dungeon generator", { concurrency: false }, () => {
     await waitFor("Thorn at level 3", () => (state(dmSocket)?.characters[run.thornChar]?.level === 3 ? true : null));
     try {
       const form = await newSceneForm(await scenesPanel(dm));
-      if ((await form.getByRole("button", { name: "Generate a dungeon", exact: true }).count()) === 0) await form.getByRole("radio", { name: "Builder", exact: true }).click();
+      await form.getByRole("radio", { name: "Dungeon", exact: true }).check();
       await form.getByRole("radiogroup", { name: "Grid", exact: true }).getByRole("radio", { name: "Squares", exact: true }).check();
       const dialog = await openDialog(dm);
       await dialog.getByRole("radio", { name: "Medium", exact: true }).check();

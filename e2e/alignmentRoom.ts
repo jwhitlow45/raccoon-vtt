@@ -1664,8 +1664,8 @@ async function visionScreens(sweep: Sweep, page: Page, size: Size): Promise<void
 }
 
 /**
- * DG-C: New scene's Builder form with Or start from a generated dungeon,
- * and the Generate a dungeon dialog once its first preview has drawn
+ * DG-C: New scene's Builder form, its Dungeon form, and the Generate a
+ * dungeon dialog once its first preview has drawn
  * (docs/design/design-v1-dungeon-generator.md 4.2 and 4.7), with Custom's
  * Across and Down showing. Nothing is made: the dialog is cancelled.
  */
@@ -1721,10 +1721,13 @@ async function dungeonScreens(sweep: Sweep, page: Page, size: Size, scale: numbe
     // Setup, so folded on a phone while the room has scenes (docs/design/design-v1-panel-groups.md 6.2).
     await openGroup(panel, "New scene");
     const form = panel.getByRole("heading", { name: "New scene", exact: true }).locator("xpath=ancestor::*[self::section or @data-panel-group][1]");
-    await form.getByRole("radio", { name: "Builder", exact: true }).click();
+    await form.getByRole("radio", { name: "Builder", exact: true }).check();
+    await form.getByRole("button", { name: "Create", exact: true }).scrollIntoViewIfNeeded();
+    await sweep.measure(page, "new-scene-builder", form);
+    await form.getByRole("radio", { name: "Dungeon", exact: true }).check();
     const generate = form.getByRole("button", { name: "Generate a dungeon", exact: true });
     await generate.scrollIntoViewIfNeeded();
-    await sweep.measure(page, "new-scene-builder", form);
+    await sweep.measure(page, "new-scene-dungeon", form);
     await generate.click();
     const dialog = page.getByRole("dialog", { name: "Generate a dungeon" });
     await dialog.getByRole("radio", { name: "Custom", exact: true }).click();

@@ -20,11 +20,12 @@ import { chooseStarterWork, starterWork } from "./starterPick.ts";
  * Explore for new scenes.
  *
  * - ss-1: the room's first Battle mat shows Everything, a new Battle mat
- *   starts on Explore, and a new Map image on Reveal by hand, saying why,
- *   and warned when Explore is picked. Room settings' New scenes shows the
- *   room's Explore with no "As before". On a scene with explored ground,
- *   Reveal by hand and the Party vision switch ask first, Escape and Cancel
- *   answer no, and Change goes on. Fog off in the fold makes Custom.
+ *   starts on Explore, and a new Map image on Reveal by hand, whose card
+ *   says why, while Explore's and Like's warn, whatever is picked. Room
+ *   settings' New scenes shows the room's Explore with no "As before". On a
+ *   scene with explored ground, Reveal by hand and the Party vision switch
+ *   ask first, Escape and Cancel answer no, and Change goes on. Fog off in
+ *   the fold makes Custom.
  * - ss-2: "Like Crypt" on a new map image copies fog, party vision with its
  *   light and Sight, and movement, and keeps "floor" walls. A Universal VTT
  *   import starts on Explore in place of its old fog box, and Like brings
@@ -75,6 +76,7 @@ const WIDE = { width: 1280, height: 800 };
 const LEAVE = "Players will see the build as it is now on everything they explored. Undo setup in Setup history does not bring back what they remembered.";
 const WALLLESS = "This map has no walls yet, so party vision shows players all of it at once. Add walls first, or choose Reveal by hand.";
 const STEPS_DOWN = "Under Explore a map image with no walls starts on Reveal by hand, since party vision would show players all of it.";
+const EXPLORE_HELP = "Players see what their characters see. Ground they have not seen stays dark, walls and all, and what they explored stays as they last saw it.";
 const CUSTOM = "Custom: party vision is on and fog is off, so players see the whole map, dimmed outside what their characters see.";
 
 let server: Server;
@@ -205,6 +207,12 @@ function playersSee(within: Locator): Locator {
   return within.getByRole("radiogroup", { name: "Players see", exact: true });
 }
 
+/** The help on a Players see card, which describes the card's radio. */
+async function cardHelp(group: Locator, name: string): Promise<string> {
+  const id = await group.getByRole("radio", { name, exact: true }).getAttribute("aria-describedby");
+  return (await group.page().locator(`[id="${id}"]`).textContent()) ?? "";
+}
+
 async function checked(group: Locator): Promise<string | null> {
   const radios = group.getByRole("radio");
   await radios.first().waitFor();
@@ -312,22 +320,32 @@ describe("raccoon-vtt scene setup run", { timeout: 900_000 }, () => {
     assert.deepEqual(seeOf(arena.id), { fog: true, vision: true, light: "bright", perPlayer: false });
     assert.equal(arena.blockMovement, true);
 
-    // A new map image starts on Reveal by hand and says why. Explore on it warns.
+    // A new map image starts on Reveal by hand, whose card says why. Explore's warns, and Like Arena's, which copies Explore. A pick changes no words and moves nothing.
     panel = await scenesPanel(dm);
     const mapForm = await openSceneGroup(panel, "New scene");
     await mapForm.getByRole("radio", { name: "Map image", exact: true }).click();
     const group = playersSee(mapForm);
     assert.equal(await checked(group), "reveal");
-    await mapForm.getByText(STEPS_DOWN).waitFor();
-    assert.equal(await mapForm.getByText(WALLLESS).count(), 0);
-    await group.getByRole("radio", { name: "Explore", exact: true }).check();
-    await mapForm.getByText(WALLLESS).waitFor();
+    const helps = async () => Promise.all(["Explore", "Reveal by hand", "Everything", "Like Arena"].map((name) => cardHelp(group, name)));
+    const start = await helps();
+    assert.deepEqual(start, [
+      `${EXPLORE_HELP} ${WALLLESS}`,
+      `Players see what you reveal with the fog tool. ${STEPS_DOWN}`,
+      "Players see the whole scene.",
+      `Explore, Bright, Whole party, players' moves blocked. ${WALLLESS}`,
+    ]);
+    const gridTop = async () => (await mapForm.getByRole("radiogroup", { name: "Grid", exact: true }).boundingBox())!.y - (await group.boundingBox())!.y;
+    const top = await gridTop();
+    for (const name of ["Everything", "Like Arena", "Explore"]) {
+      await group.getByRole("radio", { name, exact: true }).check();
+      assert.deepEqual(await helps(), start, `the cards with ${name} picked`);
+      assert.ok(Math.abs((await gridTop()) - top) < 0.25, `Grid moved with ${name} picked`);
+    }
     await mapForm.scrollIntoViewIfNeeded();
     await shots.take(dm, "ss-1-new-map-explore-warned");
     // Each option is a radio named by its name and described by its help, and the group by the chosen help.
     const explore = group.getByRole("radio", { name: "Explore", exact: true });
     const described = await explore.getAttribute("aria-describedby");
-    assert.match((await dm.locator(`[id="${described}"]`).textContent()) ?? "", /^Players see what their characters see\./);
     assert.equal(await group.getAttribute("aria-describedby"), described);
     await group.getByRole("radio", { name: "Reveal by hand", exact: true }).check();
     await mapForm.getByRole("button", { name: "Cancel", exact: true }).click();
@@ -441,12 +459,9 @@ describe("raccoon-vtt scene setup run", { timeout: 900_000 }, () => {
     const panel = await scenesPanel(dm);
     const form = await openSceneGroup(panel, "New scene");
     await form.getByRole("radio", { name: "Map image", exact: true }).click();
-    const like = playersSee(form).getByRole("radio", { name: "Like Crypt", exact: true });
-    const summary = await like.getAttribute("aria-describedby");
-    assert.equal(await dm.locator(`[id="${summary}"]`).textContent(), "Explore, Dark, Per player, players' moves not blocked");
-    await like.check();
     // Crypt is on Explore, and a new map image has no walls.
-    await form.getByText(WALLLESS).waitFor();
+    assert.equal(await cardHelp(playersSee(form), "Like Crypt"), `Explore, Dark, Per player, players' moves not blocked. ${WALLLESS}`);
+    await playersSee(form).getByRole("radio", { name: "Like Crypt", exact: true }).check();
     await form.scrollIntoViewIfNeeded();
     await shots.take(dm, "ss-2-like-crypt");
     await form.getByRole("button", { name: "Cancel", exact: true }).click();
@@ -467,6 +482,7 @@ describe("raccoon-vtt scene setup run", { timeout: 900_000 }, () => {
     assert.equal(await dialog.getByLabel("Start under fog").count(), 0);
     assert.equal(await dialog.getByText(/stays off until you turn it on/).count(), 0, "the light's help is the file's reason alone");
     assert.equal(await dialog.getByText(WALLLESS).count(), 0, "the file brings walls");
+    assert.equal(await cardHelp(group, "Like Crypt"), "Explore, Dark, Per player, players' moves not blocked");
     await group.getByRole("radio", { name: "Like Crypt", exact: true }).check();
     assert.equal(await dialog.getByRole("radio", { name: "Dark", exact: true }).isChecked(), true, "Like brings Crypt's light");
     await shots.take(dm, "ss-2-uvtt-like-crypt");
@@ -1112,14 +1128,20 @@ describe("raccoon-vtt scene setup run", { timeout: 900_000 }, () => {
             await playersSee(form).getByRole("radio", { name: "Explore", exact: true }).check();
             await measure("new-scene-players-see", playersSee(form).locator("xpath=../.."));
             await form.getByRole("button", { name: "Cancel", exact: true }).click();
-            // DG-C: the Builder kind with Or start from a generated dungeon, on squares, and on hex rows, where DG3 has it on too.
-            await form.getByRole("radio", { name: "Builder", exact: true }).click();
-            await form.getByRole("button", { name: "Generate a dungeon", exact: true }).waitFor();
+            // The Builder kind on squares and on hex rows, and DG-C: the Dungeon kind on both, where DG3 has Generate a dungeon on too.
+            await form.getByRole("radio", { name: "Builder", exact: true }).check();
+            await form.getByText("Holds 40 squares across and 30 down.", { exact: true }).waitFor();
+            assert.equal(await form.getByRole("button", { name: "Generate a dungeon", exact: true }).count(), 0, `${screen}: Builder makes an empty scene alone`);
             await measure("new-scene-builder", form);
-            await form.getByRole("radio", { name: "Hex rows", exact: true }).click();
-            await form.getByText(/^Holds \d+ hexes across/).waitFor();
-            assert.equal(await form.getByRole("button", { name: "Generate a dungeon", exact: true }).isDisabled(), false, `${screen}: DG3: Generate a dungeon is on on hexes`);
+            await form.getByRole("radio", { name: "Hex rows", exact: true }).check();
+            await form.getByText(/^Holds \d+ hexes across/).filter({ visible: true }).waitFor();
             await measure("new-scene-builder-hex", form);
+            await form.getByRole("radio", { name: "Dungeon", exact: true }).check();
+            for (const grid of ["Hex rows", "Squares"]) {
+              await form.getByRole("radio", { name: grid, exact: true }).check();
+              assert.equal(await form.getByRole("button", { name: "Generate a dungeon", exact: true }).isDisabled(), false, `${screen}: DG3: Generate a dungeon is on on ${grid}`);
+              await measure(`new-scene-dungeon-${grid.toLowerCase().replace(" ", "-")}`, form);
+            }
             await form.getByRole("button", { name: "Cancel", exact: true }).click();
             // The copy sheet.
             await what.getByRole("button", { name: "Copy to other scenes…" }).click();

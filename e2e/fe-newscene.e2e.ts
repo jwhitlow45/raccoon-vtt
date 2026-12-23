@@ -21,7 +21,9 @@ import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
  * - 2: a search for "map" or "add a map" has New map image first, which picks
  *   Map image and puts focus on it, on an idle form and while a map uploads,
  *   whose upload goes on.
- * - 3: the Dungeon kind makes a dungeon on squares, hex rows and hex columns,
+ * - 3: New map image in a phone's Setup menu, and in the Tools menu of a
+ *   short window at 200%, opens New scene with Map image picked and focused.
+ * - 4: the Dungeon kind makes a dungeon on squares, hex rows and hex columns,
  *   shown on that grid with the notice and Map builder on.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus ninety-six, one file after
@@ -284,7 +286,30 @@ describe("fe-newscene: the New scene form", { timeout: 900_000 }, () => {
     await waitFor("the DM on it", () => (dmSocket.you?.sceneId === made.id ? true : null), 30_000);
   });
 
-  test("fe10new-3. the Dungeon kind makes a dungeon on squares, hex rows and hex columns, with the notice and Map builder on", async () => {
+  test("fe10new-3. New map image, in a phone's Setup menu and in the Tools menu of a short window, opens New scene with Map image picked and focused", async () => {
+    const nav = dm.locator('nav[aria-label="Tools"]');
+    for (const [size, scale, title] of [[{ width: 390, height: 844 }, 1, "Setup tools"], [{ width: 1440, height: 650 }, 2, "Tools"]] as const) {
+      await reopenAt(size, scale);
+      if (title === "Setup tools") await nav.getByRole("button", { name: /^Setup tools/ }).click();
+      else {
+        // Of the pair, the second button picks its tool, and opens Tools once that tool is in use.
+        const second = nav.locator("button[data-active]").nth(1);
+        if ((await second.getAttribute("data-active")) !== "true") await second.click();
+        await second.click();
+      }
+      const menu = dm.getByRole("menu", { name: title, exact: true });
+      await menu.waitFor();
+      await shots.take(dm, `fe10new-menu-${title === "Tools" ? "tools" : "setup"}`);
+      await menu.getByRole("menuitem", { name: "New map image", exact: true }).click();
+      await menu.waitFor({ state: "detached" });
+      const form = await newSceneForm();
+      await onMapImage(form);
+      await shots.take(dm, `fe10new-from-${title === "Tools" ? "tools" : "setup"}`);
+      await form.getByRole("button", { name: "Cancel", exact: true }).click();
+    }
+  });
+
+  test("fe10new-4. the Dungeon kind makes a dungeon on squares, hex rows and hex columns, with the notice and Map builder on", async () => {
     for (const [grid, shape] of [["Squares", undefined], ["Hex rows", "hexRows"], ["Hex columns", "hexColumns"]] as const) {
       await reopenAt(WIDE, 1);
       const form = await newSceneForm();
@@ -307,7 +332,7 @@ describe("fe-newscene: the New scene form", { timeout: 900_000 }, () => {
     }
   });
 
-  test("fe10new-4. no console errors", () => {
+  test("fe10new-5. no console errors", () => {
     assert.deepEqual(dmConsole.errors, []);
   });
 });

@@ -175,10 +175,10 @@ async function statusText(dialog: Locator): Promise<string> {
   return last;
 }
 
-/** New scene's Builder form, then Generate a dungeon, with the hand plan's preview standing: a new seed asks the worker once its answers are rewritten. */
+/** New scene's Dungeon form, then Generate a dungeon, with the hand plan's preview standing: a new seed asks the worker once its answers are rewritten. */
 async function openHandDialog(name: string): Promise<Locator> {
   const form = await openSceneGroup(await scenesPanel(dm), "New scene");
-  if ((await form.getByRole("button", { name: "Generate a dungeon", exact: true }).count()) === 0) await form.getByRole("radio", { name: "Builder", exact: true }).click();
+  await form.getByRole("radio", { name: "Dungeon", exact: true }).check();
   await form.getByLabel("Scene name").fill(name);
   await form.getByRole("button", { name: "Generate a dungeon", exact: true }).click();
   const dialog = dialogOf(dm);
