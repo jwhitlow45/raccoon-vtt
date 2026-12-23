@@ -83,6 +83,17 @@ describe("a row's options for lists of actions (docs/design/design-v1-look-pass-
     assert.match(titleStyle(cut), /white-space:nowrap/, "a row without it cuts its title to one line");
   });
 
+  test("wrapDetail wraps the detail, never cutting it, and keeps it in the button's name", () => {
+    const detail = "HP 20/20 · no player yet · in the party";
+    const detailStyle = (out: string) => /<span[^>]*style="([^"]*)"[^>]*>HP 20\/20 · no player yet · in the party<\/span>/.exec(out)?.[1] ?? "";
+    const wrapped = renderToStaticMarkup(createElement(Row, { title, detail, wrapDetail: true, onClick() {} }));
+    assert.match(detailStyle(wrapped), /overflow-wrap:anywhere/);
+    assert.doesNotMatch(detailStyle(wrapped), /white-space:nowrap|text-overflow:ellipsis/);
+    assert.doesNotMatch(wrapped, /aria-label|aria-labelledby|aria-describedby/, "named by its own text, detail and all");
+    const cut = renderToStaticMarkup(createElement(Row, { title, detail, onClick() {} }));
+    assert.match(detailStyle(cut), /white-space:nowrap/, "a row without it cuts its detail to one line");
+  });
+
   test("busy and data land on the row's button", () => {
     const out = renderToStaticMarkup(createElement(Row, { title, busy: true, data: { "data-attach-row": "" }, onClick() {} }));
     const button = /<button[^>]*>/.exec(out)?.[0] ?? "";

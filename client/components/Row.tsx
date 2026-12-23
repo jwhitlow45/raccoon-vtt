@@ -57,6 +57,12 @@ export function Row(props: {
    * chest" on a 320 px phone.
    */
   wrapTitle?: boolean;
+  /**
+   * A detail that wraps onto as many lines as it needs, never cut, and still
+   * names the button with the title, unlike `fullDetail`'s, such as a
+   * character's HP and who plays it.
+   */
+  wrapDetail?: boolean;
   /** The work this row started is under way: `aria-busy` on its button. Only with `onClick`. */
   busy?: boolean;
   /** `data-*` attributes on its button, by which a list's own keys find its rows, such as the Attach list's `data-attach-row`. Only with `onClick`. */
@@ -127,7 +133,7 @@ export function Row(props: {
               fontSize: theme.font.small,
               lineHeight: full ? theme.leading.body : theme.leading.tight,
               color: props.disabled ? theme.color.textDisabled : theme.color.textMuted,
-              ...(full ? { overflowWrap: "anywhere" } : { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }),
+              ...(full || props.wrapDetail ? { overflowWrap: "anywhere" } : { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }),
             }}
           >
             {props.detail}

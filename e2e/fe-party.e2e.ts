@@ -360,7 +360,7 @@ describe("fe-party: a character in the party before a player plays it", { timeou
       await measure(control.locator("xpath=ancestor::*[@data-panel-group][1]"), `the page's Players, ${at}`);
       await shots.take(dm, `fe-party-page-${size.width}-${Math.round(scale * 100)}`);
       const panel = await characterList();
-      const row = panel.getByRole("button", { name: "Thorn", exact: true }).filter({ hasText: "no player yet · in the party" });
+      const row = panel.getByRole("button", { name: /^Thorn/ }).filter({ hasText: "no player yet · in the party" });
       await row.scrollIntoViewIfNeeded();
       await measure(row, `Thorn's row, ${at}`);
       if (await row.evaluate((el) => [...(el as unknown as { querySelectorAll(s: string): Iterable<{ scrollWidth: number; clientWidth: number }> }).querySelectorAll("span")].some((e) => e.clientWidth > 0 && e.scrollWidth > e.clientWidth))) lines.push(`Thorn's row, ${at}: its words are cut off`);
