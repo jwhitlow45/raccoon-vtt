@@ -76,15 +76,20 @@ class Page {
     this.activeElement = el;
     if (el !== "body") this.fire("focusin", { target: el });
   }
-  /** A press whose caret lands at `at`, or which drags from there to `to`. On touch the pointer is up before focus comes. */
+  /**
+   * A press whose caret lands at `at`, or which drags from there to `to`. On touch the pointer is up before focus comes.
+   * A press inside the box's selection, which a box left with one has again as it gets focus, places its caret only after the click.
+   */
   press(box: Box, at: number, to = at, touch = false) {
     this.fire("pointerdown", { target: box, button: 0, isPrimary: true });
     if (touch) this.fire("pointerup", { target: box, button: 0, isPrimary: true });
     this.focus(box);
-    box.setSelectionRange(at, at);
+    const inside = at === to && box.selected !== "" && at >= box.selectionStart && at <= box.selectionEnd;
+    if (!inside) box.setSelectionRange(at, at);
     if (!touch) this.fire("pointerup", { target: box, button: 0, isPrimary: true });
-    box.setSelectionRange(Math.min(at, to), Math.max(at, to));
+    if (!inside) box.setSelectionRange(Math.min(at, to), Math.max(at, to));
     this.fire("click", { target: box });
+    if (inside) box.setSelectionRange(at, at);
   }
   /** A press on the box's label, which focuses the box and clicks it, in the order `focusFirst` says. With `restores`, the browser puts an old caret back once focus has been heard. */
   pressLabel(box: Box, { focusFirst = true, restores = false } = {}) {
@@ -153,6 +158,18 @@ describe("entering a number box", () => {
       assert.equal(box.type_("9"), "924");
     });
   }
+
+  test("a box left with its number selected selects it again, and typing replaces it", () => {
+    const page = open();
+    const box = numeric("10");
+    for (const at of [0, 1, 2]) {
+      page.press(box, at);
+      assert.equal(box.selected, "10", `a click at ${at}`);
+      page.focus("body");
+    }
+    page.press(box, 0);
+    assert.equal(box.type_("24"), "24");
+  });
 
   test("a drag keeps the part it selected", () => {
     const page = open();

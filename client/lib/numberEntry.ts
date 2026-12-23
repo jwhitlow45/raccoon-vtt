@@ -74,7 +74,11 @@ export function trackNumberEntry(page: EntryPage, win: EntryWindow): () => void 
     away = null;
     if (!isNumberBox(e.target) || e.target === back) return;
     // A press on a label places no caret, so only one on the box waits for its click.
-    if (entering?.onBox && entering.box === e.target) return;
+    if (entering?.onBox && entering.box === e.target) {
+      // A box left with its number selected has that selection again by now, and a press inside a selection places its caret only after the click, over what the click selects.
+      e.target.setSelectionRange(0, 0);
+      return;
+    }
     selectWhole(e.target);
   };
   const onClick = (e: EntryEvent) => {

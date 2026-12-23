@@ -206,6 +206,14 @@ describe("fe-charstart-numbers: entering a number box selects its number", { con
     await dm.keyboard.press("Escape");
     await waitFor("Max HP back at 10", async () => ((await max.inputValue()) === "10" ? true : null));
 
+    // Left with its number selected, a box has that selection again as it gets focus.
+    for (const visit of ["first", "second"]) {
+      await sleep(APART_MS);
+      await max.click();
+      assert.equal(await marked(max), "[10]", `the ${visit} visit did not select the number`);
+      await max.blur();
+    }
+
     await sleep(APART_MS);
     await max.click();
     await dm.keyboard.press("Tab");
