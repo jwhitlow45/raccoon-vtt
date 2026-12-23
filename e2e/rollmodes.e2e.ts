@@ -1855,6 +1855,9 @@ describe("raccoon-vtt one-roll mode menu", { timeout: 600_000 }, () => {
               const notice = page.locator("[data-rvtt-life-notice]");
               await notice.getByRole("button", { name: "OK" }).tap();
               await notice.waitFor({ state: "detached" });
+              // So do the last rolls' toasts, "Thorn is back on their feet." among them: one keeps the place it had under the cards, where the bar that opens now has its Roll.
+              const toast = page.locator("button[data-toast], div[data-toast] > button").filter({ visible: true });
+              for (let i = 0; i < 8 && (await toast.count()) > 0; i++) await toast.first().tap({ timeout: 1_000 }).catch(() => undefined);
               await page.keyboard.press("Escape");
               await tapCell(page, BOUNDS, run.thorn);
               const bar = page.getByRole("dialog", { name: "Thorn actions" });
