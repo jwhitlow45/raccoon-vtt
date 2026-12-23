@@ -99,6 +99,29 @@ describe("a character reads by what its tokens show a player who does not own it
     assert.deepEqual(read(table([open("a", { ...GUARD, ownerIds: ["dm1"] })], ["dm1"]), P1), ["Guard", "helmet"], "the DM's own");
   });
 
+  test("a character in the party that no player plays reads as one a player plays, and a disguise still wins", () => {
+    const elsewhere = { sceneId: "s2" };
+    const cases: [where: string, tokens: Token[], seen: (string | undefined)[]][] = [
+      ["an open token", [open("a", GUARD)], OWN],
+      ["one that hides its name, in sight", [hiding("h")], SHOWN],
+      ["one that hides its name, Hidden", [hiding("h", { visibility: "dm" })], UNKNOWN],
+      ["one that hides its name, on another scene", [hiding("h", elsewhere)], UNKNOWN],
+      ["an open one in sight of one that hides it", [open("a", GUARD), hiding("h")], SHOWN],
+      ["an open one, and one elsewhere that hides it", [open("a", GUARD), hiding("h", elsewhere)], OWN],
+      ["no token", [], OWN],
+    ];
+    for (const [where, tokens, seen] of cases) {
+      const marked = table(tokens);
+      marked.characters.varo = { ...marked.characters.varo!, party: true };
+      for (const v of [P1, TV]) {
+        assert.deepEqual(read(marked, v), seen, `${where}, ${v.memberId}`);
+        const { party, ...copy } = copyOf(marked, v);
+        assert.equal(party, true);
+        assert.deepEqual(copy, copyOf(table(tokens, ["p2"]), v), `${where}, ${v.memberId}: Bree's character's copy`);
+      }
+    }
+  });
+
   test("a new name on the page alone leaves an open token's name standing for players while it is in view", () => {
     const renamed = apply(table([open("a")]), { t: "character.update", characterId: "varo", patch: { name: "Baron Varo" } }, DM, 1);
     assert.equal(renamed.tokens.a!.name, REAL, "the token keeps the name it was placed with");
@@ -224,9 +247,9 @@ describe("no copy a player gets holds the name or the picture its token hides", 
     for (let seed = 1; seed <= 800; seed++) {
       const r = rng(seed);
       const state = randomState(r);
-      // Half the characters have no player, and a third of the tokens that play one hide its name.
+      // Half the characters have no player, a third of those are in the party, and a third of the tokens that play one hide its name.
       const unplayed = new Set(Object.keys(state.characters).filter(() => chance(r, 0.5)));
-      for (const id of unplayed) state.characters[id] = { ...state.characters[id]!, ownerIds: [] };
+      for (const id of unplayed) state.characters[id] = { ...state.characters[id]!, ownerIds: [], ...(chance(r, 1 / 3) ? { party: true } : {}) };
       for (const t of Object.values(state.tokens)) {
         if (!("ref" in t.actor)) continue;
         state.tokens[t.id] = { ...t, nameHidden: chance(r, 1 / 3), ...(unplayed.has(t.actor.ref) ? { ownerIds: [] } : {}) };
@@ -241,7 +264,7 @@ describe("no copy a player gets holds the name or the picture its token hides", 
           const board = all.filter((t) => view.tokens[t.id]).sort((a, b) => (a.id < b.id ? -1 : 1));
           const owners = [c, ...all].flatMap((x) => x.ownerIds);
           const hidden = board.find((t) => t.nameHidden);
-          const first = hidden ?? (owners.some((id) => state.members[id]?.kind === "player") ? undefined : board[0]);
+          const first = hidden ?? (c.party || owners.some((id) => state.members[id]?.kind === "player") ? undefined : board[0]);
           if (owners.includes(viewer.memberId) || (!first && (board.length > 0 || !all.some((t) => t.nameHidden)))) {
             seen.own++;
             assert.deepEqual(got, [c.name, c.defaultImage], what);

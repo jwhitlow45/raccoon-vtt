@@ -76,6 +76,19 @@ describe("a character the DM put in the party, on players' screens", () => {
     assert.equal(projectState(cave(), DM, { sceneId: "s1" }).characters.c!.party, true);
   });
 
+  test("it reads by its own name beside an open token the DM calls something else, as a played one does", () => {
+    const called = (over: Parameters<typeof cave>[0]) => {
+      const state = cave(over);
+      state.scenes.s1 = scene("s1", { bounds: { w: 40, h: 20 } });
+      state.tokens.thorn = { ...state.tokens.thorn!, name: "A stranger" };
+      return state;
+    };
+    const nameOf = (over: Parameters<typeof cave>[0], viewer: Viewer) => viewOf(called(over), viewer).characters.c!.name;
+    for (const viewer of [P1, DISPLAY]) {
+      assert.deepEqual([nameOf({}, viewer), nameOf({ party: false, ownerIds: ["p2"] }, viewer), nameOf({ party: false }, viewer)], ["Thorn", "Thorn", "A stranger"], viewer.memberId);
+    }
+  });
+
   test("its token is the party's on a scene with no fog too, and an unmarked one is not", () => {
     const state = cave();
     state.scenes.s1 = scene("s1", { bounds: { w: 40, h: 20 } });

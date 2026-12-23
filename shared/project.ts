@@ -1711,10 +1711,10 @@ function ownersStopsCtx(ctx: Ctx, token: Token, stops: readonly PathStop[]): Pat
  * display. Whoever owns a token of it reads its own, as on that token.
  * Anyone else reads what the board shows them. A token in their view that
  * hides its name gives its shown name, number and picture, the first by id.
- * With none, a character some player plays reads by its own name and
- * picture while an open token of it is in view, whatever that token is
- * called, and one no player plays by the first open token's: what the DM
- * calls it on the board is what the players know it by. With no token in
+ * With none, a character some player plays, or the DM put in the party,
+ * reads by its own name and picture while an open token of it is in view,
+ * whatever that token is called, and any other by the first open token's:
+ * what the DM calls it on the board is what the players know it by. With no token in
  * view, one anywhere that hides its name leaves "Unknown creature" and no
  * picture, so a disguise holds as its token steps out of sight. Else it
  * reads by its own. What an op stores always does (Ctx `forOp`).
@@ -1724,7 +1724,7 @@ function shownCharacter(ctx: Ctx, character: Character): Pick<Character, "name" 
   const tokens = playedBy(ctx, character.id);
   if (tokens.some((t) => t.ownerIds.includes(ctx.viewer.memberId))) return character;
   const hides = tokens.some((t) => t.nameHidden === true);
-  const played = [character, ...tokens].some((c) => anyPlayer(ctx.state, c.ownerIds));
+  const played = character.party === true || [character, ...tokens].some((c) => anyPlayer(ctx.state, c.ownerIds));
   if (played && !hides) return character;
   const inView = tokens.filter((t) => tokenVisibleTo(ctx, t));
   const naming = inView.find((t) => t.nameHidden === true) ?? (played ? undefined : inView[0]);

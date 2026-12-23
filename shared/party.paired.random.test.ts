@@ -42,6 +42,9 @@ const DISPLAY: Viewer = { memberId: "display:abcdefghijkl", role: "player" };
 /** Everyone who owns no part of Thorn: two players of other characters, and the TV. */
 const OTHERS = [P1, P2, DISPLAY];
 const SERVER: Viewer = { memberId: "server", role: "dm" };
+/** What the DM calls Thorn on some of its tokens, and what others show players in its name's place. */
+const STRANGER = "A stranger";
+const DISGUISE = { nameHidden: true, publicName: "Hooded figure" };
 const SEEDS = 60;
 const STEPS = 28;
 
@@ -66,7 +69,8 @@ function spot(r: () => number, shape: GridShape | undefined, size: Token["size"]
 
 /**
  * A tower or a single scene with walls, a lamp, the DM's fog and light, and
- * on it Thorn, whom nobody plays yet, with one to three tokens, the
+ * on it Thorn, whom nobody plays yet, with one to three tokens, some under
+ * another name or with their name hidden, the
  * characters of two players, one nobody plays, an ally the DM lets lend its
  * sight, monsters, some hidden, and traps that go off for the party, for
  * the others and for anyone.
@@ -97,7 +101,9 @@ function partyRoom(r: () => number, kind: Kind): RoomState {
     state.tokens[id] = token(id, { sceneId: pick(r, floors), ...spot(r, kind.shape ?? undefined), ...over });
   };
   const light = () => (chance(r, 0.5) ? { light: { bright: 10, dim: 10 } } : {});
-  for (let i = 0; i < int(r, 1, 3); i++) place(`thorn-${i}`, { name: "Thorn", kind: chance(r, 0.8) ? "pc" : "npc", actor: { ref: "thorn" }, ...light(), ...(chance(r, 0.15) ? { visibility: "dm" as const } : {}) });
+  for (let i = 0; i < int(r, 1, 3); i++) {
+    place(`thorn-${i}`, { name: chance(r, 0.7) ? "Thorn" : STRANGER, kind: chance(r, 0.8) ? "pc" : "npc", actor: { ref: "thorn" }, ...light(), ...(chance(r, 0.15) ? { visibility: "dm" as const } : {}), ...(chance(r, 0.15) ? DISGUISE : {}) });
+  }
   place("ana", { name: "Ana's", kind: "pc", sceneId: "s1", actor: { ref: "ana" }, ...light() });
   place("ben", { name: "Ben's", kind: "pc", sceneId: "s1", actor: { ref: "ben" }, ...light() });
   place("captain", { name: "Captain", kind: "npc", actor: { ref: "npc" } });
@@ -132,7 +138,7 @@ function deed(r: () => number, state: RoomState, n: number): Op {
   const target = () => (chance(r, 0.3) ? { characterId: "thorn" } : { tokenId: any().id });
   const shape = state.scenes.s1!.gridShape;
   const encounter = state.encounter;
-  switch (int(r, 0, 23)) {
+  switch (int(r, 0, 24)) {
     case 0:
     case 1:
     case 2:
@@ -174,6 +180,8 @@ function deed(r: () => number, state: RoomState, n: number): Op {
       return { t: "roll.ask", request: { id: `ask${n}`, test: { kind: "save", choices: [{ ability: "dex" }] }, dcShown: true, resultShown: true, targets: [{ tokenId: any().id }] } };
     case 19:
       return { t: "log.whisper", to: [pick(r, ["p1", "p2", "zed"])], text: "the DM's plan" };
+    case 20:
+      return { t: "token.update", tokenId: any().id, patch: pick(r, [{ name: STRANGER }, { name: "Thorn" }, DISGUISE, { nameHidden: false }]) };
     default:
       if (!encounter) return { t: "encounter.start", entries: all.filter(() => chance(r, 0.7)).map((t) => ({ id: `row-${n}-${t.id}`, tokenId: t.id, value: int(r, 1, 20) })) };
       return chance(r, 0.9) ? { t: "encounter.next" } : { t: "encounter.end" };
@@ -256,7 +264,7 @@ const giveZed = (s: RoomState) => void (s.characters.thorn!.ownerIds = ["zed"]);
 
 describe("PV1, the mark shows others what a player's character shows them", () => {
   test("marked and nobody's, or marked and Zed's, every other viewer gets the same bytes", () => {
-    const met = { aboveFog: 0, rows: 0, floors: 0, sprung: 0, lines: 0, hidden: 0 };
+    const met = { aboveFog: 0, rows: 0, floors: 0, sprung: 0, lines: 0, hidden: 0, renamed: 0, disguised: 0, unknown: 0 };
     for (let seed = 0; seed < SEEDS; seed++) {
       const r = rng(seed);
       const base = partyRoom(r, kindOf(seed, ["none", "party", "party"]));
@@ -271,6 +279,11 @@ describe("PV1, the mark shows others what a player's character shows them", () =
         const thorns = Object.values(a.tokens).filter((t) => "ref" in t.actor && t.actor.ref === "thorn");
         met.aboveFog += thorns.filter((t) => tv.tokens[t.id]?.aboveFog).length;
         met.hidden += thorns.filter((t) => t.visibility === "dm" && tv.tokens[t.id] === undefined).length;
+        // Thorn reads by its own name beside an open token of another, and by a disguise's in sight of it or not.
+        const name = tv.characters.thorn!.name;
+        met.renamed += name === "Thorn" && thorns.some((t) => tv.tokens[t.id]?.name === STRANGER) ? 1 : 0;
+        met.disguised += name.startsWith(DISGUISE.publicName) ? 1 : 0;
+        met.unknown += name.startsWith("Unknown creature") ? 1 : 0;
         met.rows += (tv.encounter?.entries ?? []).filter((e) => thorns.some((t) => t.id === e.tokenId)).length;
         met.floors += tv.meta.partyFloors?.length ?? 0;
         met.sprung += a.traps["trap-party"]?.state === "sprung" ? 1 : 0;
@@ -346,7 +359,8 @@ describe("PV3, the mark grants nothing owned", () => {
 
   /** What a viewer is given as an owner, whatever they see: their characters and requests, whispers, pages and handouts. */
   const owned = (view: ProjectedState) => ({
-    characters: Object.values(view.characters).map(({ party: _party, ...c }) => c),
+    // A name and picture follow the mark and what the viewer sees, as a played character's do (project.names.test.ts).
+    characters: Object.values(view.characters).map(({ party: _party, name: _name, defaultImage: _image, ...c }) => c),
     rolls: view.rolls,
     casts: view.casts,
     journal: view.journal,
@@ -401,8 +415,9 @@ describe("PV3, the mark grants nothing owned", () => {
           const held = new Set(was.log.map((l) => l.id));
           for (const line of now.log) {
             if (held.has(line.id)) continue;
-            // A creature the mark brings back into sight brings the lines everyone read when they were written, as its turns, and no other.
-            assert.equal(lineAudience(s.log.find((l) => l.id === line.id)!), "shared", `${where}: ${viewer.memberId} reads line ${line.id}, which was not the table's`);
+            // A creature the mark brings back into sight brings the lines this viewer read when they were written, as its turns: everyone's, or their own copy of a party line. No other.
+            const stored = s.log.find((l) => l.id === line.id)!;
+            assert.ok(lineAudience(stored) === "shared" || stored.to?.includes(viewer.memberId), `${where}: ${viewer.memberId} reads line ${line.id}, which was not written for them`);
           }
         }
       });
