@@ -77,6 +77,10 @@ export class ActorGateway implements RoomGateway {
     return this.#manager.get(roomId)?.openSessionIds() ?? new Set();
   }
 
+  onlineMembers(roomId: string): ReadonlySet<MemberId> {
+    return this.#manager.get(roomId)?.onlineMemberIds() ?? new Set();
+  }
+
   async deleteRoom(roomId: string): Promise<boolean> {
     return this.#manager.deleting(roomId, async () => {
       await this.#manager.unloadForDelete(roomId);

@@ -1239,6 +1239,19 @@ export class RoomActor {
     return ids;
   }
 
+  /**
+   * Members with a socket open. A table display is no member, so it is never
+   * listed (docs/design/design-v1-dm-tools.md 3.1), and a DM's view as a player is
+   * no socket of that player's (docs/design/design-v1-per-player-vision.md 7.4).
+   * The `presence` message and the join page's Online tags both read it, so
+   * the two always agree.
+   */
+  onlineMemberIds(): Set<string> {
+    const ids = new Set<string>();
+    for (const conn of this.#connections) if (!conn.closed && !conn.display && conn.previewBy === null) ids.add(conn.memberId);
+    return ids;
+  }
+
   /** Nothing to do and nobody listening: the manager may unload (design 16.2). */
   get idle(): boolean {
     return (
@@ -4952,15 +4965,8 @@ export class RoomActor {
 
   // Presence and grants.
 
-  /**
-   * Members with a socket open. A table display is no member, so it is never
-   * listed (docs/design/design-v1-dm-tools.md 3.1), and a DM's view as a player is
-   * no socket of that player's (docs/design/design-v1-per-player-vision.md 7.4).
-   */
   #online(): string[] {
-    const ids = new Set<string>();
-    for (const conn of this.#connections) if (!conn.closed && !conn.display && conn.previewBy === null) ids.add(conn.memberId);
-    return [...ids].sort();
+    return [...this.onlineMemberIds()].sort();
   }
 
   #displayCount(): number {

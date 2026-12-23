@@ -452,6 +452,9 @@ export class FakeRoomGateway implements RoomGateway {
   openSessions(): ReadonlySet<string> {
     return new Set();
   }
+  onlineMembers(): ReadonlySet<string> {
+    return new Set();
+  }
   async deleteRoom(roomId: string): Promise<boolean> {
     return this.members.delete(roomId);
   }

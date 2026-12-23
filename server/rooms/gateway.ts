@@ -75,6 +75,14 @@ export interface RoomGateway {
   joinRequestsChanged(roomId: string): void;
   /** Sessions with a socket open in the room now. Empty when the room is not loaded. */
   openSessions(roomId: string): ReadonlySet<string>;
+  /**
+   * Members online in the room now, as its `presence` message counts them:
+   * never a table display, nor a player a DM only views as. Read from memory
+   * alone, so a room that is not loaded stays unloaded and answers empty. It
+   * names DMs and members no list shows, so a route sends it only as a flag
+   * on members it already lists.
+   */
+  onlineMembers(roomId: string): ReadonlySet<MemberId>;
   /** Closes the room's sockets with 4009 and deletes it. False when it did not exist. */
   deleteRoom(roomId: string): Promise<boolean>;
   /** Player members only, never DM members, in join order. Null for a missing room. */
@@ -159,6 +167,11 @@ export class DirectGateway implements RoomGateway {
   }
 
   openSessions(_roomId: string): ReadonlySet<string> {
+    // With no actor there are no sockets.
+    return new Set();
+  }
+
+  onlineMembers(_roomId: string): ReadonlySet<MemberId> {
     // With no actor there are no sockets.
     return new Set();
   }
