@@ -8,6 +8,7 @@ import type { RoomState } from "#shared/model.ts";
 import type { ClientOp } from "#shared/protocol.ts";
 import { room } from "#shared/testutil.ts";
 import { RoomScope } from "../../state/scope.ts";
+import type { OnRemint } from "../../state/types.ts";
 import type { ShapeChoice } from "../grid/words.ts";
 import type { Left, NewSceneKind } from "./arrival.ts";
 import { SCENES_FULL } from "./floorSource.ts";
@@ -76,6 +77,7 @@ function newScene(steps: readonly Step[], view: RoomState = room()) {
   const scope = new RoomScope();
   const did: string[] = [];
   const sent: ClientOp[] = [];
+  const told: (OnRemint | undefined)[] = [];
   const props = { sceneCount: Object.keys(view.scenes).length, close: () => void did.push("closed") };
   const store = createStore(() => ({ view, you: { memberId: "dm1", role: "dm" }, roomId: "r1", sceneId: "s1", connection: "open", pending: [], local: { selectedIds: [], multi: false } }));
   let ids = 0;
@@ -84,7 +86,7 @@ function newScene(steps: readonly Step[], view: RoomState = room()) {
       scope,
       children: createElement(RoomProvider, {
         store: store as never,
-        actions: { dispatch: (op: ClientOp) => sent.push(op), newId: () => `new${++ids}`, switchScene: (id: string) => void did.push(`shows ${id}`) } as never,
+        actions: { dispatch: (op: ClientOp, opts?: { onRemint?: OnRemint }) => (told.push(opts?.onRemint), sent.push(op)), newId: () => `new${++ids}`, switchScene: (id: string) => void did.push(`shows ${id}`) } as never,
         ui: { setTool: (id: string) => void did.push(`tool ${id}`), notify: (text: string) => void did.push(text) } as never,
         assets: { url: () => "" } as never,
         children: child,
@@ -100,7 +102,7 @@ function newScene(steps: readonly Step[], view: RoomState = room()) {
   }
   renderToStaticMarkup(around(createElement(Pressed)));
   assert.equal(left.length, 0, "a step changed nothing, so the ones after it never ran");
-  return { form, did, sent, made: () => scope.get(arrivalSlot).getState().made?.sceneId, left: () => scope.get(arrivalSlot).getState().made?.left, html: () => renderToStaticMarkup(around(createElement("div", null, form.tree))).replaceAll("&#x27;", "'") };
+  return { form, did, sent, told, made: () => scope.get(arrivalSlot).getState().made?.sceneId, left: () => scope.get(arrivalSlot).getState().made?.left, html: () => renderToStaticMarkup(around(createElement("div", null, form.tree))).replaceAll("&#x27;", "'") };
 }
 
 const SHAPES: readonly ShapeChoice[] = ["squares", "hexRows", "hexColumns"];
@@ -262,6 +264,8 @@ describe("every scene the form makes", () => {
       assert.deepEqual([run.sent.length, op.t, op.scene.gridShape], [1, "scene.create", "hexRows"], kind);
       assert.deepEqual(run.did, [`shows ${op.scene.id}`, ...tool], kind);
       assert.equal(run.made(), op.scene.id, kind);
+      run.told.at(-1)?.(new Map([[op.scene.id, "fresh"]]));
+      assert.equal(run.made(), "fresh", `${kind}, once the store gives it a fresh id`);
     }
   });
 });

@@ -537,6 +537,8 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocket {
   const madeHere = new Set<string>();
   /** The DM's pick waits for its create to go out, which asks for it (sendOp). */
   let sceneHeld = false;
+  /** The fresh ids of what this page made, by the old ones, which a dialog that waited for its answer may still hold. */
+  const renames = new Map<string, string>();
   /** Whether the hello waiting for its snapshot went on a socket that was open, a resync's or a scene switch's. */
   let helloWhileOpen = false;
 
@@ -920,6 +922,18 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocket {
    */
   function createWaits(sceneId: string): boolean {
     return !madeHere.has(sceneId) && room.store.getState().pending.some((p) => mintedOf(p.op).includes(sceneId));
+  }
+
+  /** The id that `id` goes by now. */
+  function idNow(id: string): string {
+    const next = renames.get(id);
+    return next === undefined ? id : idNow(next);
+  }
+
+  /** The DM's pick keeps to a scene made here whose create goes out under a fresh id. */
+  function reminted(ids: ReadonlyMap<string, string>): void {
+    for (const [from, to] of ids) renames.set(from, to);
+    if (wantedScene !== null) wantedScene = idNow(wantedScene);
   }
 
   /** Sends an op, and right behind the create of the scene the DM waits for, asks for that scene. */
@@ -1445,7 +1459,7 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocket {
   return {
     start() {
       if (phase !== "idle" || unsubscribeEnv) return;
-      room.setOutbox({ send: sendOp });
+      room.setOutbox({ send: sendOp, reminted });
       if (options.buildReload) unsubscribeStore = room.store.subscribe(considerBuildReload);
       unsubscribeEnv =
         env?.subscribe({
@@ -1490,8 +1504,9 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocket {
       }
     },
 
-    switchScene(asked) {
+    switchScene(id) {
       if (role() !== "dm") return;
+      const asked = idNow(id);
       const state = room.store.getState();
       const projected = state.projectedSceneId;
       // Another floor of the scene projected is in the view already: shown at once, with nothing sent (docs/design/design-v1-floors.md 10).

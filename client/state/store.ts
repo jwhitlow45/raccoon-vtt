@@ -303,8 +303,12 @@ type Reject = Extract<ServerMessage, { t: "refusals" }>["rejects"][number];
 /** A builder op the server asked about (FORGET_ASK), with the gesture it belongs to. */
 type ForgetAskOp = { n: number; op: ClientOp; group?: string; groupScope?: "setup" };
 
-/** Where the store sends ops. `send` returns false when the socket is not open. */
-export type Outbox = { send(msg: ClientMessage): boolean };
+/**
+ * Where the store sends ops. `send` returns false when the socket is not
+ * open. `reminted` hears the fresh ids of queued ops, old to new, before
+ * any op goes out under them (OnRemint).
+ */
+export type Outbox = { send(msg: ClientMessage): boolean; reminted?: OnRemint };
 
 /** UI state setters for `local` (design section 14.1). They never touch the room. */
 export type RoomUi = {
@@ -1288,6 +1292,7 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
       const selectedIds = renamed(local.selectedIds, renames);
       const selectedId = local.selectedId === null ? null : (renames.get(local.selectedId) ?? local.selectedId);
       if (selectedIds !== local.selectedIds || selectedId !== local.selectedId) setLocal({ ...local, selectedId, selectedIds });
+      outbox?.reminted?.(renames);
       for (const o of owners) o.onRemint(o.ids);
     };
     return { list: out, told };

@@ -36,7 +36,7 @@ import { thisDevice } from "../uvtt/limits.ts";
 import { partMark } from "../modules/gate.ts";
 import { HiddenHere, useModule } from "../modules/Gate.tsx";
 import { NewScenePlayersSee, type PlayersSeeValue } from "../vision/PlayersSee.tsx";
-import { openMadeScene, type Left, type NewSceneKind as Kind } from "./arrival.ts";
+import { openMadeScene, sceneRenamed, type Left, type NewSceneKind as Kind } from "./arrival.ts";
 import { ColorInput, NumberInput } from "./controls.tsx";
 import { builderScene, MAT_BACKGROUND, mapScene, matScene, nameCellPx, nameFromFile, newSceneIntent, newScenePreset, newSceneShape, pickNow, withPlayersSee, type MapAsset, type NewSceneIntent, type SceneInput } from "./create.ts";
 import { SCENES_FULL } from "./floorSource.ts";
@@ -275,15 +275,18 @@ export function NewScene(props: { sceneCount: number; close: PanelClose }) {
     }
   };
 
+  // Made offline, the scene can reach the server under a fresh id, which its notice follows.
+  const create = (scene: SceneInput) => actions.dispatch({ t: "scene.create", scene }, { onRemint: (ids) => sceneRenamed(scope, ids) });
+
   const createMat = () => {
     const id = actions.newId();
-    actions.dispatch({ t: "scene.create", scene: seeing(matScene({ id, name, w, h, background, gridShape: storedShape(shapeFor("mat")) }), "mat", intentNow("mat")) });
+    create(seeing(matScene({ id, name, w, h, background, gridShape: storedShape(shapeFor("mat")) }), "mat", intentNow("mat")));
     open(id, null);
   };
 
   const createBuilder = () => {
     const id = actions.newId();
-    actions.dispatch({ t: "scene.create", scene: seeing(builderScene({ id, name, w, h, gridShape: storedShape(shapeFor("builder")) }), "builder", intentNow("builder")) });
+    create(seeing(builderScene({ id, name, w, h, gridShape: storedShape(shapeFor("builder")) }), "builder", intentNow("builder")));
     open(id, "build");
   };
 
@@ -293,7 +296,7 @@ export function NewScene(props: { sceneCount: number; close: PanelClose }) {
     const made = mapScene({ id, name: name.trim() || nameFromFile(fileName), asset, gridShape: shape });
     const { hinted } = made;
     const scene = seeing(made.scene, "map", intent);
-    actions.dispatch({ t: "scene.create", scene });
+    create(scene);
     // The scene is made with the guess first, so undo takes a found grid
     // back to it in one step, and Use default puts it back.
     const map = scene.map!;
@@ -323,7 +326,7 @@ export function NewScene(props: { sceneCount: number; close: PanelClose }) {
     const made = starterMapScene({ id, name, asset: { id: row.id, width: row.width, height: row.height }, work: found.work, grid, ...(gridShape && gridShape !== "squares" ? { gridShape } : null) });
     const { aligned } = made;
     const scene = seeing(made.scene, "map", intent);
-    actions.dispatch({ t: "scene.create", scene });
+    create(scene);
     setStarter(false);
     open(id, aligned ? null : "grid");
   };

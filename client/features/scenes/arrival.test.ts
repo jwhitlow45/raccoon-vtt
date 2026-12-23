@@ -31,6 +31,7 @@ import {
   partyPending,
   placeLabel,
   sceneMade,
+  sceneRenamed,
   stepArrival,
   type ArrivalRecord,
   type ArrivalShown,
@@ -137,6 +138,20 @@ describe("a scene this device made", () => {
     assert.equal(arrivalNow(d.scope, gen + 1), null);
     d.scope.get(arrivalRoomSlot).room = null;
     assert.equal(arrivalNow(d.scope, gen), null);
+  });
+
+  test("follows a scene made offline to the fresh id it reaches the server under", () => {
+    const d = dm(table());
+    d.make("crypt");
+    const { crypt, ...scenes } = d.s.view.scenes;
+    d.change({ view: { ...d.s.view, scenes: { ...scenes, fresh: { ...crypt!, id: "fresh" } } } });
+    sceneRenamed(d.scope, new Map([["crypt", "fresh"]]));
+    d.change({ sceneId: "fresh" });
+    assert.equal(said(d.shown()), "Only you see Crypt level 1. Players are on Battle mat.");
+    const answer = movePressed(d.scope, "fresh");
+    sceneRenamed(d.scope, new Map([["fresh", "fresher"]]));
+    assert.deepEqual(d.record().out.map((m) => m.sceneId), ["fresher"], "a move waiting for its answer goes on to it");
+    answer(false);
   });
 
   test("says so where the players have no map, and that a blackout stays", () => {
@@ -612,6 +627,7 @@ function frozen(record: ArrivalRecord): ArrivalRecord {
 test("stepArrival keeps an event it does not know of from changing anything", () => {
   assert.equal(stepArrival(NO_ARRIVAL, { t: "answered", gen: 9, there: true, left: null }), NO_ARRIVAL);
   assert.equal(stepArrival(NO_ARRIVAL, { t: "dismissed" }), NO_ARRIVAL);
+  assert.equal(stepArrival(NO_ARRIVAL, { t: "renamed", ids: new Map([["crypt", "fresh"]]) }), NO_ARRIVAL);
   const quiet = { t: "room", shown: null, players: null, exists: false, missing: 0 } as const;
   assert.equal(stepArrival(NO_ARRIVAL, quiet), NO_ARRIVAL, "the board changes at every drag, so an unchanged record is the same one");
 });
@@ -748,6 +764,22 @@ function session(seed: number, seen: Map<string, number>): void {
       set({ scenes, tokens: Object.fromEntries(Object.entries(view.tokens).filter(([, t]) => t!.sceneId !== id)) });
       changed({ players: d.s.players === id ? null : d.s.players, sceneId: d.s.sceneId === id ? (next() < 0.5 ? null : "camp" in scenes ? "camp" : "mat") : d.s.sceneId });
     },
+    renamed() {
+      const id = unseen;
+      if (id === null || !view.scenes[id] || view.scenes[id]!.floor) return;
+      const to = `new${++made}`;
+      const now = (old: string) => (old === id ? to : old);
+      const { [id]: scene_, ...scenes } = view.scenes;
+      set({ scenes: { ...scenes, [to]: { ...scene_!, id: to } } });
+      for (const m of moves) m.sceneId = now(m.sceneId);
+      if (opening !== null) opening = now(opening);
+      if (waiting) waiting.sceneId = now(waiting.sceneId);
+      // The store tells of the new id once the view has it.
+      arrivalRoomChanged(d.scope);
+      unseen = to;
+      sceneRenamed(d.scope, new Map([[id, to]]));
+      mark("renamed");
+    },
     placed() {
       const who = pick([...characters(), "none"]);
       if (who === "none" || d.s.sceneId === null) return;
@@ -813,5 +845,5 @@ function session(seed: number, seen: Map<string, number>): void {
 test("whatever order scenes, moves, answers and deletes come in, the notice keeps its rules", () => {
   const seen = new Map<string, number>();
   for (let seed = 0; seed < 2000; seed++) session(seed, seen);
-  for (const what of ["made", "made, busy", "arrived", "pressed in the notice", "Not now while busy", "answers lost"]) assert.ok((seen.get(what) ?? 0) > 50, `${what}: ${seen.get(what) ?? 0} times`);
+  for (const what of ["made", "made, busy", "arrived", "pressed in the notice", "Not now while busy", "answers lost", "renamed"]) assert.ok((seen.get(what) ?? 0) > 50, `${what}: ${seen.get(what) ?? 0} times`);
 });

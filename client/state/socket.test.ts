@@ -608,8 +608,8 @@ describe("a scene made while the connection is down", () => {
   const order = (s: ReturnType<typeof setup>) => s.last().sent.splice(0).map((m) => m.t).filter((t) => t !== "ping");
   const toasts = (s: ReturnType<typeof setup>) => s.room.store.getState().toasts.map((t) => t.text);
 
-  /** A DM on s1 whose connection drops, makes a scene and opens it, and whose next socket is open with its hello sent. */
-  function offline(make: (s: ReturnType<typeof setup>, id: string) => void) {
+  /** A DM on s1 whose connection drops, makes a scene and opens it, and whose next socket is open with its hello sent, `away` later. */
+  function offline(make: (s: ReturnType<typeof setup>, id: string) => void, away = 1_000) {
     const s = setup();
     s.socket.start();
     s.connect();
@@ -617,7 +617,9 @@ describe("a scene made while the connection is down", () => {
     const id = s.room.newId();
     make(s, id);
     s.socket.switchScene(id);
-    s.clock.advance(1_000);
+    s.clock.advance(away);
+    // Between two tries there is no socket to open.
+    while (s.last().readyState === 3) s.clock.advance(100);
     s.last().open();
     return { s, id };
   }
@@ -658,6 +660,59 @@ describe("a scene made while the connection is down", () => {
     assert.deepEqual(order(s), ["ids", "scene"]);
     assert.deepEqual(toasts(s), []);
     assert.equal(s.room.store.getState().sceneLoad.requested, id);
+  });
+
+  const MINUTE = 60_000;
+  /** The ids the scenes went out under since the last call, and those asked for, in order. */
+  const createdAndAsked = (s: ReturnType<typeof setup>) =>
+    s.last().sent.splice(0).flatMap((m) => {
+      if (m.t === "scene") return [["scene", m.sceneId]];
+      const op = m.t === "op" ? (m.op as ClientOp) : null;
+      return op?.t === "scene.create" ? [["create", op.scene.id]] : [];
+    });
+
+  test("made 40 minutes before the connection is back, it goes out under a fresh id and is asked for by that one", () => {
+    const { s, id } = offline((r, sceneId) => void r.room.dispatch(made(sceneId)), 40 * MINUTE);
+    const [hello] = s.last().take("hello");
+    assert.equal(hello?.t === "hello" ? hello.sceneId : null, "s1");
+    s.last().emit(s.snapshot("s1"));
+    const fresh = Object.values(s.room.store.getState().view!.scenes).find((scene) => scene?.name === "Made offline")!.id;
+    assert.notEqual(fresh, id);
+    assert.deepEqual(createdAndAsked(s), [["create", fresh], ["scene", fresh]]);
+    assert.equal(s.room.store.getState().sceneLoad.requested, fresh);
+    s.last().emit(s.snapshot(fresh, 1));
+    assert.deepEqual(s.room.store.getState().sceneLoad, { requested: null, slow: false });
+    assert.deepEqual(toasts(s), []);
+    // Whoever waited for the create's answer, such as Duplicate, asks by the id it made.
+    s.last().emit({ ...s.snapshot("s1", 1), seq: 1 } as ServerMessage);
+    s.socket.switchScene(id);
+    assert.deepEqual(createdAndAsked(s), [["scene", fresh]]);
+  });
+
+  test("the DM's later pick stands when the scene made before it takes a fresh id", () => {
+    const { s } = offline((r, sceneId) => void r.room.dispatch(made(sceneId)), 40 * MINUTE);
+    s.socket.switchScene("s2");
+    s.last().emit(s.snapshot("s1"));
+    assert.deepEqual(createdAndAsked(s).at(-1), ["scene", "s2"]);
+  });
+
+  test("one the room never recorded is made again under a fresh id, and that one opens", () => {
+    const { s, id } = offline((r, sceneId) => void r.room.dispatch(made(sceneId)));
+    s.last().emit(s.snapshot("s1"));
+    s.last().drop(1006);
+    s.clock.advance(1_000);
+    s.last().open();
+    s.last().emit(s.snapshot("s1", 1));
+    const [ask] = s.last().take("ids");
+    assert.ok(ask?.t === "ids");
+    assert.deepEqual(createdAndAsked(s), [["scene", id]]);
+    s.last().emit({ t: "ids", k: ask.k, held: [], notHeld: [id], pending: [] });
+    const [[, fresh] = []] = createdAndAsked(s);
+    assert.ok(fresh && fresh !== id);
+    // The server knows no scene of the first id, so the players' own answers that request.
+    s.last().emit(s.snapshot("s1", 2));
+    assert.deepEqual(createdAndAsked(s), [["scene", fresh]]);
+    assert.deepEqual(toasts(s), []);
   });
 
   test("a create behind more ops than one burst takes is waited for, and its scene asked for right behind it", () => {

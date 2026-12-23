@@ -6,6 +6,7 @@ import { ownEntry } from "#shared/records.ts";
 import { mainFloorId, sameScene } from "#shared/rules/floors.ts";
 import { shownLife } from "#shared/rules/hp.ts";
 import { labelOf, labelsFor, labelText } from "../../lib/labels.ts";
+import { renamed } from "../../state/ids.ts";
 import { scopeSlot, type RoomScope, type ScopeSlot } from "../../state/scope.ts";
 import type { RoomUi } from "../../state/store.ts";
 import type { RoomActions, RoomView } from "../../state/types.ts";
@@ -69,7 +70,9 @@ export type ArrivalEvent =
   /** The room changed. `players` is where the server has them, `exists` whether the scene last on screen is still in the view, and `missing` how many of the party have no token on the scene on screen. */
   | { t: "room"; shown: string | null; players: string | null; exists: boolean; missing: number }
   /** Not now, or a Place press. */
-  | { t: "dismissed" };
+  | { t: "dismissed" }
+  /** A scene made here goes by a fresh id, old to new (state/types.ts OnRemint). */
+  | { t: "renamed"; ids: ReadonlyMap<string, string> };
 
 export const NO_ARRIVAL: ArrivalRecord = { gen: 0, shown: null, over: new Set(), out: [], made: null, moved: null };
 
@@ -102,6 +105,11 @@ export function stepArrival(record: ArrivalRecord, e: ArrivalEvent): ArrivalReco
     case "dismissed": {
       const sceneId = record.made?.sceneId ?? record.moved?.sceneId;
       return sceneId === undefined ? record : ended(record, sceneId);
+    }
+    case "renamed": {
+      const held = { ...record, over: [...record.over] };
+      const next = renamed(held, e.ids);
+      return next === held ? record : { ...next, over: new Set(next.over) };
     }
   }
 }
@@ -216,6 +224,12 @@ export function arrivalRoomChanged(scope: RoomScope): void {
 /** Records that this device made a scene and opens it. `left` is what `companionsHere` said before the switch, which takes the old scene's tokens away. */
 export function sceneMade(scope: RoomScope, sceneId: string, left: Left | null = null): void {
   step(scope, { t: "made", sceneId, left });
+  arrivalRoomChanged(scope);
+}
+
+/** Keeps the record of a scene made here once the store gives it a fresh id: every create whose scene opens before its answer passes this as `onRemint`. */
+export function sceneRenamed(scope: RoomScope, ids: ReadonlyMap<string, string>): void {
+  step(scope, { t: "renamed", ids });
   arrivalRoomChanged(scope);
 }
 
