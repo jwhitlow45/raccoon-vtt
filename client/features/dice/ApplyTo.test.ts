@@ -40,8 +40,8 @@ function table(names: readonly string[] = CREW): RoomState {
   return { ...base, meta: { ...base.meta, settings: { ...base.meta.settings, playersApplyDamage: true } } };
 }
 
-/** The roll `pierce` draws, by its tag. */
-const KEY = tagKey("tag");
+/** The roll `pierce` draws for the DM, by its roller and tag. */
+const KEY = tagKey("dm1", "tag");
 const pierce = (by: string, tokenId?: string): LogEntry =>
   diceLine("9:0", "tag", [{ formula: "1d6+2", faces: [5], total: 7, label: "Shortsword damage, Piercing", type: "piercing", ...(tokenId ? { tokenId } : {}) }], { by, batch: "b1" });
 
@@ -215,10 +215,10 @@ describe("a player's row", () => {
     t.press(t.row().chip("Thistle"));
     assert.equal(t.sent.length, 0);
     assert.equal(t.fill()?.tokenId, "Thistle");
-    assert.equal(t.fill()?.chip.roll, KEY);
+    assert.equal(t.fill()?.chip.roll, tagKey("p1", "tag"));
     t.page.settled(() => {
       t.scope.get(hpFillSlot).setState({ fill: null });
-      t.scope.get(applySlot).setState({ rolls: { [KEY]: { applied: [{ holder: "token:Thistle", name: "Thistle", tokenId: "Thistle" }], busy: null, said: null } } });
+      t.scope.get(applySlot).setState({ rolls: { [tagKey("p1", "tag")]: { applied: [{ holder: "token:Thistle", name: "Thistle", tokenId: "Thistle" }], busy: null, said: null } } });
     });
     t.press(t.row().chip("Thistle"));
     assert.equal(t.fill(), null);

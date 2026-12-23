@@ -43,9 +43,9 @@ describe("a roll's key", () => {
     const copies = [full, pats(table(false)), pats(table(true)), pats(table(false))];
     assert.deepEqual(copies.map((log) => log.length), [3, 3, 2, 3], "the case under test: the hidden creature's line leaves Pat's copy");
     assert.deepEqual(copies.map((log) => chipOf(log, "p1").amount), [15, 15, 9, 15]);
-    assert.deepEqual(new Set(copies.map((log) => chipKey(chipOf(log, "p1")))), new Set([tagKey("tag")]));
-    assert.deepEqual(new Set(copies.map((log) => chipKey(rollChip(log)!))), new Set([tagKey("tag")]), "the row's chip and Use name one roll alike");
-    assert.equal(chipKey(chipOf(full, "dm1")), tagKey("tag"), "and the DM's Use of it");
+    assert.deepEqual(new Set(copies.map((log) => chipKey(chipOf(log, "p1")))), new Set([tagKey("p1", "tag")]));
+    assert.deepEqual(new Set(copies.map((log) => chipKey(rollChip(log)!))), new Set([tagKey("p1", "tag")]), "the row's chip and Use name one roll alike");
+    assert.equal(chipKey(chipOf(full, "dm1")), tagKey("p1", "tag"), "and the DM's Use of it");
   });
 
   test("another player's copy, which has no tag: the roller and batch, with the first line hidden and shown", () => {
@@ -62,8 +62,9 @@ describe("a roll's key", () => {
     assert.equal(chipKey(rollChip([log[0]!])!), "9:0");
   });
 
-  test("two rollers never share a key, though a batch names both", () => {
+  test("two rollers never share a key, though one tag and one batch name both", () => {
     const other = diceLine("9:4", "tag", [{ formula: "1d6", faces: [2], total: 2, label: "Dagger damage" }], { by: "p2", batch: "b1" });
+    assert.notEqual(rollKey(other), rollKey(line("9:0", 6, "g1", "b1")));
     assert.notEqual(rollKey(untagged(other)), rollKey(untagged(line("9:0", 6, "g1", "b1"))));
   });
 

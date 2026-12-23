@@ -21,7 +21,7 @@ const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
 const { ApplyTo } = await import("./ApplyTo.tsx");
 const { applyNow, applySlot, APPLY_BUSY, APPLY_GONE, APPLY_UNKNOWN, claim, keptChips, offeredChips, pressChip, rollApplied, rowLine, sendFilledEntry, toastChips } = await import("./apply.ts");
 const { createRoomStore } = await import("../../state/store.ts");
-const { rollChip, tagKey } = await import("./targets.ts");
+const { rollChip, rollKey, tagKey } = await import("./targets.ts");
 const { applyEntry, fillByUse, hpDraftKey, startEntry } = await import("../tokens/hpDraft.ts");
 
 function table(playersApplyDamage = false): RoomState {
@@ -36,8 +36,8 @@ function table(playersApplyDamage = false): RoomState {
   return { ...base, meta: { ...base.meta, settings: { ...base.meta.settings, playersApplyDamage } } };
 }
 
-/** The roll `slash` draws, by its tag. */
-const KEY = tagKey("tag");
+/** The roll `slash` draws for the DM, by its roller and tag. */
+const KEY = tagKey("dm1", "tag");
 const slash = (by: string, extra: Partial<DiceRoll> = {}): LogEntry =>
   diceLine("9:0", "tag", [{ formula: "1d6+2", faces: [4], total: 6, label: "Scimitar damage, Slashing", type: "slashing", tokenId: "g1", ...extra }], { by });
 
@@ -231,10 +231,25 @@ describe("once per creature", () => {
         },
       };
     };
-    const roll = () => rollApplied(h.env.applies, KEY);
+    const roll = () => rollApplied(h.env.applies, chip.roll!);
     const line_ = () => rowLine(roll(), view, new Map([["g1", 1], ["g2", 2]]) as never).text;
     return { ...h, chip, fills, press, entry, roll, line: line_, landed: () => roll().applied.map((a) => a.holder), view };
   }
+
+  test("two players' rolls under one tag are two rolls: each lands once, and neither one's chip or entry answers for the other's", () => {
+    const pats = rollChip([slash("p1")])!;
+    const anas = rollChip([{ ...slash("p2"), id: "9:1" }])!;
+    assert.notEqual(pats.roll, anas.roll);
+    const t = play();
+    void applyNow(t.env, pats, G1, 1_000);
+    t.sent[0]!.onAnswer!("taken");
+    void applyNow(t.env, anas, G1, 2_000);
+    t.sent[1]!.onAnswer!("taken");
+    assert.deepEqual(t.sent.map((s) => (s.op as { roll?: string }).roll), ["9:0", "9:1"], "two applies, two changes, each citing its own line");
+    void applyNow(t.env, pats, G1, 3_000);
+    void applyNow(t.env, anas, G1, 4_000);
+    assert.equal(t.sent.length, 2, "each roll once");
+  });
 
   test("a player's press while their entry waits fills nothing. A refusal frees the chip, and a taken one is checked", () => {
     const t = play(pat);
@@ -600,7 +615,7 @@ describe("the ApplyTo row", () => {
   function render(view: RoomState, you: { memberId: string; role: "dm" | "player" }, lines: LogEntry[], applied?: { holder: string; name: string }[]): string {
     // A server render reads a store's first state, so the landed roll is made the slot's first state here.
     const scope = new RoomScope();
-    const slot = applied ? { create: () => createStore(() => ({ rolls: { [KEY]: { applied, busy: null, said: null } } })) } : applySlot;
+    const slot = applied ? { create: () => createStore(() => ({ rolls: { [rollKey(lines[0]!)]: { applied, busy: null, said: null } } })) } : applySlot;
     if (applied) Object.assign(scope, { get: (s: unknown) => (s === applySlot ? memo(slot) : RoomScope.prototype.get.call(scope, s as never)) });
     const store = createStore(() => ({ view, you, sceneId: "s1", roomId: "r1", connection: "open", pending: [], local: { selectedIds: [], multi: false, panel: null, panelList: false, sheetHidden: false } }));
     return renderToStaticMarkup(

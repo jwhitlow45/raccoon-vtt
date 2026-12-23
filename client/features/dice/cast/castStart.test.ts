@@ -65,7 +65,7 @@ describe("the group save an ask opens", () => {
     assert.equal(input.outcome?.slot, 4);
     assert.equal(input.fill?.caster, "thorn");
     assert.equal(input.fill?.from, "From Thorn's Fireball at level 4: Dexterity save, DC 15 (Thorn's spell save DC), 9d6 Fire, rolled 31 (Thorn's roll), half on a pass.");
-    assert.deepEqual(input.damage, { tag: "r1", state: "committed", amounts: [31], imported: true });
+    assert.deepEqual(input.damage, { tag: "r1", state: "committed", amounts: [31], imported: true, by: "p1" });
     assert.equal(input.cast?.who, "Thorn");
     assert.equal(input.cast?.ask.id, "k1");
   });
@@ -87,7 +87,7 @@ describe("the group save an ask opens", () => {
   test("a rider of another type on: the field is the roll's own parts and types, each part's amount seeded", () => {
     const filled = castFill(dice(), castAsk("k4", { slot: 3, damage: { tag: "r2", parts: 2 }, rolled: [{ formula: "8d6", total: 31, type: "fire" }, { formula: "2d8", total: 9, type: "radiant" }] }), new Map());
     assert.equal(filled.input.outcome.damage, "8d6 Fire + 2d8 Radiant");
-    assert.deepEqual(filled.damage, { tag: "r2", state: "committed", amounts: [31, 9], imported: true });
+    assert.deepEqual(filled.damage, { tag: "r2", state: "committed", amounts: [31, 9], imported: true, by: "p1" });
     assert.match(filled.input.fill.from, /8d6 Fire \+ 2d8 Radiant, rolled 31 \+ 9 \(Thorn's roll\), half on a pass\.$/);
     assert.deepEqual(amountsOf({ outcome: filled.input.outcome as Page["outcome"], damage: filled.damage }, filled.input.fill.damageType), [
       { amount: 31, type: "fire" },
@@ -134,7 +134,7 @@ describe("the group save an ask opens", () => {
     const filled = castFill(dice(), ask, new Map());
     assert.deepEqual([filled.input.test, filled.input.dc], [{ kind: "save", ability: "dex" }, null], "the DM sets the save");
     assert.equal(filled.input.outcome.damage, "8d6 Fire");
-    assert.deepEqual(filled.damage, { tag: "r6", state: "committed", amounts: [28], imported: true });
+    assert.deepEqual(filled.damage, { tag: "r6", state: "committed", amounts: [28], imported: true, by: "p1" });
     assert.equal(filled.says, null);
     assert.equal(filled.input.fill.from, "From Thorn's Mystery Bolt: not on Thorn's stat block, so set the save. 8d6 Fire, rolled 28 (Thorn's roll).");
     assert.deepEqual(castStart(dice(), ask, new Map()).damage, filled.damage, "Open seeds it");

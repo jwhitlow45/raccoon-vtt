@@ -46,7 +46,7 @@ function copiedChoices(page: Page): SaveChoices {
     rolls: page.rolls.filter(r => r.state === "committed").map(({ tag, holders }) => ({ tag, holders })),
     requests: page.requests.filter(r => r.state === "open" || r.state === "closed").map(({ rollId, holders }) => ({ rollId, holders })),
     dmRolls: page.dmRolls.filter(r => r.state === "committed").map(({ tag, holder }) => ({ tag, holder })),
-    damage: page.damage?.state === "committed" ? { tag: page.damage.tag, amounts: page.damage.amounts?.map(n => n ?? null) ?? [], ...(page.damage.imported ? { imported: true as const } : {}) } : null,
+    damage: page.damage?.state === "committed" ? { tag: page.damage.tag, amounts: page.damage.amounts?.map(n => n ?? null) ?? [], ...(page.damage.imported ? { imported: true as const } : {}), ...(page.damage.by !== undefined ? { by: page.damage.by } : {}) } : null,
     ...(cast ? { cast } : {}),
   });
 }

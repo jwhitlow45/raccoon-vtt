@@ -211,25 +211,28 @@ export function rollOrigin(lines: readonly LogEntry[]): RollOrigin {
 const NONE_APPLIED: ReadonlySet<string> = new Set();
 
 /**
- * The key of the roll sent under this tag. A tag names one roll for good,
- * and only its roller and the DM are sent it. The roller's device chose its
- * words, so the prefix keeps it off every name an object has of its own.
+ * The key of the roll this member sent under this tag. A tag names one of
+ * its roller's rolls for good, and the server takes the same one from
+ * another member too, so the roller is part of the key. Only the roller and
+ * the DM are sent it. The roller's device chose its words, so the prefix
+ * keeps it apart from a batch.
  */
-export function tagKey(tag: string): string {
-  return `tag|${tag}`;
+export function tagKey(by: string, tag: string): string {
+  return `tag|${by}|${tag}`;
 }
 
 /**
- * One roll's own key: its tag's where this device was sent the tag, which
- * is how a group save knows its damage roll too, with or without a line of
- * it. Else its roller and batch, or its line's id for a line with neither.
+ * One roll's own key: its roller and tag where this device was sent the
+ * tag, which is how a group save knows its damage roll too, with or without
+ * a line of it. Else its roller and batch, or its line's id for a line with
+ * neither.
  * Hiding a creature takes its line from a player's copy, so no line's id
  * could name the roll for good, neither the newest in view nor the first.
  */
 export function rollKey(line: LogEntry): string {
   const data = line.data;
   if (data?.type !== "dice") return line.id;
-  if (data.tag !== undefined) return tagKey(data.tag);
+  if (data.tag !== undefined) return tagKey(data.by, data.tag);
   return data.batch !== undefined ? `${data.by}|${data.batch}` : line.id;
 }
 

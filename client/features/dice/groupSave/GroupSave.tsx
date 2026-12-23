@@ -525,7 +525,7 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
     const outcome = step.send.find(command => command.kind === "outcome");
     if (outcome && serializedBytes(outcome.op) > LIMITS.outcomeOpBytes) { setError("That outcome is too large. Use fewer creatures or conditions."); return; }
     // The last question, since it takes the creatures the damage roll lands on: one roll changes a creature's HP once, whatever sent it (docs/design/design-v1-roll-clarity.md C8).
-    const key = damageRollKey(current);
+    const key = damageRollKey(current, me);
     if (key !== null) {
       const to = damagedBy(current, op, confirmed, now.damaged);
       const next = askOutcome(applies, { key, plan: op.plan, id: step.reopen?.tracking?.id ?? op.plan, to, about: choicesNow(), at }, asked);

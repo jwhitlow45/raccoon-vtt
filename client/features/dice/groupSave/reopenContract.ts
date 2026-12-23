@@ -33,7 +33,7 @@ export type SaveChoices = {
   rolls: { tag: string; holders: string[] }[];
   requests: { rollId: string; holders: string[] }[];
   dmRolls: { tag: string; holder: string }[];
-  damage: { tag: string; amounts: (number | null)[]; imported?: true } | null;
+  damage: { tag: string; amounts: (number | null)[]; imported?: true; by?: string } | null;
   rolledAt?: string;
   cast?: Omit<PageCast, "closing">;
   castNote?: string;
@@ -256,6 +256,7 @@ export const saveChoicesSchema = z.strictObject({
     tag: id,
     amounts: z.array(integer.nullish().transform((amount) => amount ?? null)).max(MAX_DAMAGE_PARTS),
     imported: z.literal(true).optional(),
+    by: id.optional(),
   }).nullable(),
   cast: choiceCast.optional(),
 }).refine(withinDraftBytes, byteLimit) satisfies z.ZodType<SaveChoices>;
@@ -287,6 +288,7 @@ const page = z.strictObject({
     amounts: z.array(integer.nullish().transform((amount) => amount ?? undefined)).max(MAX_DAMAGE_PARTS).optional(),
     says: text.optional(),
     imported: z.literal(true).optional(),
+    by: id.optional(),
   }).nullable(),
   plan: outcomePlan.nullable(),
   apply: z.enum(["idle", "sending", "unknown", "refused", "taken"]),

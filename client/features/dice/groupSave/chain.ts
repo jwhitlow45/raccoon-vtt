@@ -162,8 +162,8 @@ export type Page = {
   requests: { rollId: string; holders: string[]; state: "sending" | "open" | "refused" | "closed"; says?: string; selected?: string[]; replaces?: string[]; dc?: number }[];
   /** The DM's one tap on an asked row (5.2). */
   dmRolls: { tag: string; holder: string; state: Settle; says?: string }[];
-  /** The damage line. `imported` is the caster's own roll an ask brought (castFill), which the page never sent. */
-  damage: { tag: string; state: Settle; amounts?: (number | undefined)[]; says?: string; imported?: true } | null;
+  /** The damage line. `imported` is the caster's own roll an ask brought (castFill), which the page never sent, and `by` its roller, kept here since the page can let go of its ask. */
+  damage: { tag: string; state: Settle; amounts?: (number | undefined)[]; says?: string; imported?: true; by?: string } | null;
   plan: (OpOf<"actor.outcome"> & SaveOutcomeFields) | null;
   apply: "idle" | "sending" | "unknown" | "refused" | "taken";
   applySays?: string;

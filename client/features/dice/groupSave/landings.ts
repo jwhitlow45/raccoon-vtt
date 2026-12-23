@@ -21,12 +21,18 @@ import type { RowOutcome } from "./plan.ts";
 
 /**
  * The page's damage roll as its record knows it, or null for a typed total
- * and a roll still on its way, which nothing here can have applied. The tag
- * alone gives it, so an ask for saves that comes after the roll's lines left
- * the live log still finds what a chip, a toast's button or an entry did.
+ * and a roll still on its way, which nothing here can have applied. Its tag
+ * and its roller give it, `me` or the asker for a roll an ask brought, so an
+ * ask for saves that comes after the roll's lines left the live log still
+ * finds what a chip, a toast's button or an entry did. Null too for an
+ * ask's roll in an older draft that names no roller, which asks nothing
+ * rather than about another member's roll.
  */
-export function damageRollKey(page: Pick<Page, "damage">): string | null {
-  return page.damage?.state === "committed" ? tagKey(page.damage.tag) : null;
+export function damageRollKey(page: Pick<Page, "damage" | "cast">, me: string): string | null {
+  const damage = page.damage;
+  if (damage?.state !== "committed") return null;
+  const by = damage.imported ? (damage.by ?? page.cast?.ask.by) : me;
+  return by === undefined ? null : tagKey(by, damage.tag);
 }
 
 /** The creatures a plan deals damage to, by the rows it was built from. One that was skipped, or takes nothing, is left out and keeps its free chip. */

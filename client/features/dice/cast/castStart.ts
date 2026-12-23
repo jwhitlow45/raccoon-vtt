@@ -105,7 +105,7 @@ export function castFill(dice: DiceView, ask: CastAsk, labels: Labels, slot?: nu
       outcome.damage = field;
       const type = rolled[0]?.type ?? fill.damageType;
       fill = { ...fill, ...(type ? { damageType: type } : {}) };
-      damage = { tag: ask.damage.tag, state: "committed", amounts: parsed.parts.map((p, i) => ("formula" in p ? rolled[i]?.total : undefined)), imported: true };
+      damage = { tag: ask.damage.tag, state: "committed", amounts: parsed.parts.map((p, i) => ("formula" in p ? rolled[i]?.total : undefined)), imported: true, by: ask.by };
       rolledWords = `rolled ${rolled.map((r) => r.total.toLocaleString("en-US")).join(" + ")} (${who}'s roll)`;
     } else {
       says = `${who}'s roll could not be read part by part. Roll it here or type it.`;

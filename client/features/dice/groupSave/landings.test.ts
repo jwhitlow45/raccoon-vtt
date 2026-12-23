@@ -6,7 +6,7 @@ import { projectState } from "#shared/project.ts";
 import type { ClientOp, Op } from "#shared/protocol.ts";
 import type { SaveOutcomeRecord } from "#shared/saveOutcomeContract.ts";
 import { SourceTable } from "#shared/sourceTestutil.ts";
-import { castTable, DM, diceLine, P1, room, token } from "#shared/testutil.ts";
+import { castAsk, castTable, DM, diceLine, P1, room, token } from "#shared/testutil.ts";
 import type { OnAnswer } from "../../../state/types.ts";
 import { hpTargets } from "../../tokens/groupHp.ts";
 import { applyEntry, fillByUse, startEntry } from "../../tokens/hpDraft.ts";
@@ -15,8 +15,9 @@ import { castStart } from "../cast/castStart.ts";
 import { keyedChips } from "../hpChips.ts";
 import { rollChip, rollKey } from "../targets.ts";
 import { ReceiptTracker } from "../useReceipt.ts";
-import type { Page } from "./chain.ts";
+import { castSeen, newPage, type Page } from "./chain.ts";
 import { askOutcome, damagedBy, damageRollKey, followOutcomes, type SaveAsk } from "./landings.ts";
+import { captureChoices, restoreChoices } from "./reopen.ts";
 
 /*
  * A group save's outcome against the one landing a roll gets per creature
@@ -286,11 +287,28 @@ describe("whom and which roll it asks about", () => {
 
   const mine = page({ tag: "mine", state: "committed", amounts: [28] });
 
-  test("the roll in the Damage field, by its tag alone, as its chips and entries know it. A typed total and a roll still on its way ask nothing", () => {
-    assert.equal(damageRollKey(page(null)), null);
-    assert.equal(damageRollKey(page({ tag: "mine", state: "sending" } as Page["damage"])), null);
-    assert.equal(damageRollKey(mine), rollKey(fire({ tag: "mine" })));
-    assert.notEqual(damageRollKey(mine), rollKey(fire({ tag: "other" })));
+  test("the roll in the Damage field, by its roller and tag, as its chips and entries know it. A typed total and a roll still on its way ask nothing", () => {
+    assert.equal(damageRollKey(page(null), DM.memberId), null);
+    assert.equal(damageRollKey(page({ tag: "mine", state: "sending" } as Page["damage"]), DM.memberId), null);
+    assert.equal(damageRollKey(mine, DM.memberId), rollKey(fire({ tag: "mine" })));
+    assert.notEqual(damageRollKey(mine, DM.memberId), rollKey(fire({ tag: "other" })));
+  });
+
+  test("a roll an ask brought is its asker's, through a draft and once the ask was withdrawn, and never the DM's own under the same tag", () => {
+    const rolled = { by: P1.memberId, damage: { tag: "mine", parts: 1 }, rolled: [{ formula: "8d6", total: 28, type: "fire" as const }], targets: ["g1"], area: undefined };
+    const opened = castStart({ you: { memberId: DM.memberId, role: "dm" }, view: castTable(), srd: { monsters: [], rolls: {} } }, castAsk("ask", rolled), new Map());
+    const held = newPage({ ...opened, id: "s", sceneId: "s1", source: { kind: "selection", tokenIds: ["g1"] }, secret: false, switches: { dcShown: false, resultShown: true } } as Parameters<typeof newPage>[0]);
+    const theirs = rollKey(diceLine("9:0", "mine", [{ formula: "8d6", faces: [28], total: 28 }], { by: P1.memberId }));
+    assert.ok(held.cast, "the case under test: the page holds the ask");
+    assert.equal(damageRollKey(held, DM.memberId), theirs);
+    const alone = castSeen(held, { present: false, end: "withdrawn" });
+    assert.equal(alone.cast, undefined, "the case under test: the ask is gone from the page, and the roll stays");
+    for (const kept of [alone, restoreChoices("s", captureChoices(alone))]) {
+      assert.equal(damageRollKey(kept, DM.memberId), theirs);
+      assert.notEqual(damageRollKey(kept, DM.memberId), damageRollKey(mine, DM.memberId));
+    }
+    const { by: _by, ...unnamed } = alone.damage!;
+    assert.equal(damageRollKey({ damage: unnamed }, DM.memberId), null, "a draft that did not keep the roller names no roll");
   });
 
   for (const control of ["a chip or a toast's button", "an HP entry"] as const) {
@@ -320,7 +338,7 @@ describe("whom and which roll it asks about", () => {
       const opened = castStart({ you: { memberId: DM.memberId, role: "dm" }, view: view(), srd: { monsters: [], rolls: {} } }, view().casts.ask!, new Map());
       assert.equal(opened.damage?.imported, true, "the case under test: the save takes the player's roll");
       const to = ["g1", "bree"].map((id) => ({ holder: `token:${id}`, name: id, tokenId: id }));
-      const said = askOutcome(applies, { key: damageRollKey({ damage: opened.damage! })!, plan: "p", id: "p", to, about: "", at: 2_000 }, null);
+      const said = askOutcome(applies, { key: damageRollKey({ damage: opened.damage! }, DM.memberId)!, plan: "p", id: "p", to, about: "", at: 2_000 }, null);
       assert.equal(said?.words, asked("Already applied to g1.", "g1"));
       assert.deepEqual(Object.keys(applies.getState()), ["rolls"]);
       assert.equal(Object.keys(applies.getState().rolls).length, 1, "the 200 rolls between left nothing behind");

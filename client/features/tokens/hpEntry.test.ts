@@ -598,7 +598,7 @@ describe("an amount a roll filled in lands on a creature once", () => {
     assert.equal(t.sent.length, 1);
     t.entry(1).apply();
     t.answer(1, "taken");
-    assert.deepEqual(Object.keys(t.scope.get(applySlot).getState().rolls), [tagKey("tag")], "the go-ahead still counts as the same roll");
+    assert.deepEqual(Object.keys(t.scope.get(applySlot).getState().rolls), [tagKey("dm1", "tag")], "the go-ahead still counts as the same roll");
   });
 
   test("a linked entry behind a blackout while the roll is applied: the number comes back linked, without old words, and Apply says so", () => {
@@ -608,7 +608,7 @@ describe("an amount a roll filled in lands on a creature once", () => {
     blackout(true);
     t.gate();
     const applies = t.scope.get(applySlot);
-    applies.setState({ rolls: { [tagKey("tag")]: { applied: [{ holder: "token:Thistle", name: "Thistle", tokenId: "Thistle" }], busy: null, said: null } } });
+    applies.setState({ rolls: { [tagKey("p1", "tag")]: { applied: [{ holder: "token:Thistle", name: "Thistle", tokenId: "Thistle" }], busy: null, said: null } } });
     blackout(false);
     t.open();
     assert.deepEqual([t.entry().value(), t.entry().said()], ["7", ""]);

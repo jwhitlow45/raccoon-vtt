@@ -31,11 +31,11 @@ import { rollChip, rollKey } from "./targets.ts";
 
 const CREATURES = ["Ash", "Bree", "Cyra", "Dorn"] as const;
 const holderOf = (name: string) => `token:${name}`;
-/** The two rolls: three lines of one batch, each for another creature, and one bare line with no batch. Both are Pat's own. */
-const LINES: Record<"triple" | "single", LogEntry[]> = {
+/** The two rolls: three lines of one batch, each for another creature, and one bare line with no batch. Both are Pat's own at his table, and at the DM's the second is Ana's, under the tag of Pat's. */
+const linesFor = (asPlayer: boolean): Record<"triple" | "single", LogEntry[]> => ({
   triple: [0, 1, 2].map((i) => diceLine(`9:${i}`, "t1", [{ formula: "1d6", faces: [i + 2], total: i + 2, label: "Scimitar damage, Slashing", type: "slashing" }], { by: "p1", batch: "b1" })),
-  single: [diceLine("8:0", "t2", [{ formula: "1d8", faces: [5], total: 5, label: "Mace damage, Bludgeoning", type: "bludgeoning" }], { by: "p1" })],
-};
+  single: [diceLine("8:0", asPlayer ? "t2" : "t1", [{ formula: "1d8", faces: [5], total: 5, label: "Mace damage, Bludgeoning", type: "bludgeoning" }], { by: asPlayer ? "p1" : "p2" })],
+});
 const ROLLS = ["triple", "single"] as const;
 type Roll = (typeof ROLLS)[number];
 
@@ -52,6 +52,7 @@ const SAVE_DOES = ["use", "chip", "toast", "toast", "apply", "again", "answer", 
 const stepOf = (does: readonly Step["do"][]): fc.Arbitrary<Step> => fc.record({ do: fc.constantFrom(...does), a: fc.nat(1_000), b: fc.nat(1_000), wait: fc.constantFrom(0, 40, 150, 399, 400, 700, 2_000) });
 
 function play(asPlayer: boolean, steps: readonly Step[]): void {
+  const LINES = linesFor(asPlayer);
   const tokens = Object.fromEntries(CREATURES.map((name, i) => [name, token(name, { name, x: i, y: 0, disposition: "neutral" })]));
   const base = room({ tokens });
   const view: RoomState = { ...base, meta: { ...base.meta, settings: { ...base.meta.settings, playersApplyDamage: true } } };
