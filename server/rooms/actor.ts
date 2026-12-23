@@ -6,9 +6,10 @@ import { MAX_OP_AGE_MS } from "#shared/pendingOps.ts";
 import { admitLimits, exploredReserve, BLOCK_SAVES_TOO_FAST, blocksAtQuota, blocksRoomTooFull, HARD, LIMITS, ROLLING_TOO_FAST, roomAtQuota, sizeRemedy, SOUND_LIMITS, type LimitCheck, type LimitKind, type LimitSender } from "#shared/limits.ts";
 import { FAR_TREATMENT, opKind as limitKind, restoresToggles } from "#shared/farLine.ts";
 import { serverDraw, type Draw } from "#shared/dice/roll.ts";
-import { DM_CHARACTERS_SNAPSHOT_VERSION, NUMBERING_SNAPSHOT_VERSION, OP_VERSION, PARTY_OP_VERSION, PLAYER_LIMITS_SNAPSHOT_VERSION, withTodaysSrdIds } from "#shared/migrate.ts";
+import { DM_CHARACTERS_OP_VERSION, DM_CHARACTERS_SNAPSHOT_VERSION, NUMBERING_SNAPSHOT_VERSION, OP_VERSION, PARTY_OP_VERSION, PLAYER_LIMITS_SNAPSHOT_VERSION, withTodaysSrdIds } from "#shared/migrate.ts";
 import { sightPiecesCheck } from "#shared/visionLimits.ts";
 import type { FallRecord, HandoutPage, LogEntry, MapVideo, RoomState, Token, Viewer } from "#shared/model.ts";
+import { coveredToken } from "#shared/players.ts";
 import { canApply, doorReachPassed, touchLanding, MOVE_PLAYERS_FIRST_BACK, type PermissionDeps } from "#shared/permissions.ts";
 import { carriedGroup, holderOf, linkHolds, onHolder } from "#shared/rules/attach.ts";
 import { footprintGround } from "#shared/rules/heights.ts";
@@ -1424,6 +1425,7 @@ export class RoomActor {
     const fresh = conn.helloCount === 0;
     if (fresh) conn.pausesFirst = !conn.display && (conn.role !== "dm" || conn.previewBy !== null) && !rereadsLogPages(msg.opVersion);
     conn.helloCount++;
+    conn.opVersion = msg.opVersion;
     if (conn.closed) return;
     // The budget every room shares is asked as the hello arrives, before its watermark read, so the work of this room or
     // another one the session is in, and how long the shared pool keeps the read waiting, cannot change its answer
@@ -2902,6 +2904,7 @@ export class RoomActor {
     op = withAssetSizes(op, facts);
     // A player's copy may lack the ground their creatures land on (docs/design/design-v1-map-discovery.md 6), so the real build sets their heights.
     if (viewer.role === "player") op = landedOp(op, this.#staged.state);
+    else if (conn.opVersion === undefined || conn.opVersion < DM_CHARACTERS_OP_VERSION) op = wordsPlaced(op, this.#staged.state);
     // The steps before a walk (#walkNeedsSteps) run here, once every check that reads only the op and its sender has
     // passed and just before its permission check, which reads where they leave the batch's start. The walk's number and
     // time are its arrival's (#moment), read before their work.
@@ -5359,6 +5362,17 @@ function push<T>(map: Map<ClientKey, T[]>, key: ClientKey, value: T): void {
   const list = map.get(key);
   if (list) list.push(value);
   else map.set(key, [value]);
+}
+
+/**
+ * A token a DM's page from before op version 74 places. Such a page
+ * starts the HP of every character's token as a player character's, so one
+ * that does not say whose it is starts in words, as a page of today sends
+ * it. What a page of today sends is the DM's own pick, and stands.
+ */
+function wordsPlaced(op: Op, state: RoomState): Op {
+  if (op.t !== "token.create" || op.token.hpVisibility === "label" || op.token.hpVisibility === "hidden" || !coveredToken(state, { actor: op.token.actor, nameHidden: op.token.nameHidden === true })) return op;
+  return { ...op, token: { ...op.token, hpVisibility: "label" } };
 }
 
 /**

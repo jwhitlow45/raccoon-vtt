@@ -152,6 +152,8 @@ export class Connection {
   pace: PreviewPace | null = null;
   /** The hello carried `opVersion`, so the page reads `takes` and may send group frames. */
   takesFrames = false;
+  /** The op version its page's build writes, as its hello says, or undefined from a build older than the field (actor.ts wordsPlaced). */
+  opVersion: number | undefined = undefined;
   /**
    * A player's page, or a preview, of a build that keeps the pages of the
    * Log it loaded when the server's version changes (actor.ts

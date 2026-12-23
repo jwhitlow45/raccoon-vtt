@@ -4,9 +4,10 @@ import { uuidv7 } from "#shared/ids.ts";
 import { createInitialState } from "#shared/initial.ts";
 import { keys } from "#shared/keys.ts";
 import { OP_VERSION, SNAPSHOT_VERSION } from "#shared/migrate.ts";
-import type { Member, RoomState } from "#shared/model.ts";
+import type { Character, Member, RoomState, Token } from "#shared/model.ts";
 import type { ProjectedState } from "#shared/project.ts";
 import type { ServerMessage } from "#shared/protocol.ts";
+import { actor as sheet, character } from "#shared/testutil.ts";
 import { RoomActor, type ActorDeps } from "./actor.ts";
 import { SnapshotBudget } from "./budgets.ts";
 import { Connection } from "./connection.ts";
@@ -41,11 +42,12 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
 type Ev = Extract<ServerMessage, { t: "ev" }>;
 type Snapshot = Extract<ServerMessage, { t: "snapshot" }>;
 
-async function table() {
+async function table(characters: Character[] = []) {
   const dm = member("DM", "dm");
   const pip = member("Pip", "player");
   const state = createInitialState({ roomName: "Harbor", dm });
   state.members[pip.id] = pip;
+  for (const c of characters) state.characters[c.id] = c;
   const deps: ActorDeps = {
     pool: memoryPool(state, dm.id),
     info: { roomId: "OLDPAGE1", pinned: false, createdIp: null, readOnly: false },
@@ -68,7 +70,7 @@ async function table() {
     }
     const snapshots = sent.flatMap((m, i) => (m.t === "snapshot" ? [i] : []));
     assert.equal(snapshots.length, hellos);
-    return { sent, pauses: snapshots.map((at, i) => sent.slice(i === 0 ? 0 : snapshots[i - 1]! + 1, at).filter((m): m is Ev => m.t === "ev")), snapshot: sent[snapshots[0]!] as Snapshot };
+    return { conn, sent, pauses: snapshots.map((at, i) => sent.slice(i === 0 ? 0 : snapshots[i - 1]! + 1, at).filter((m): m is Ev => m.t === "ev")), snapshot: sent[snapshots[0]!] as Snapshot };
   };
   return { actor, dm, pip, open };
 }
@@ -106,6 +108,34 @@ describe("a page's first snapshot", () => {
       const { pauses } = await open(grant, opVersion);
       assert.deepEqual(pauses, [[]], who);
     }
+    await actor.shutdown({ code: 1012, snapshot: false });
+  });
+});
+
+describe("a creature an older DM's page places", () => {
+  test("starts at HP in words where its token plays a character without saying so, and a page of today places it as the DM set it", async () => {
+    const [korvath, thorn] = [character(uuidv7(), { ownerIds: [] }), character(uuidv7(), { ownerIds: [], party: true })];
+    const { actor, dm, open } = await table([korvath, thorn]);
+    const sceneId = Object.keys(((await open({ memberId: dm.id, role: "dm" }, OP_VERSION)).snapshot.state as ProjectedState).scenes)[0]!;
+    const page = { memberId: dm.id, role: "dm" as const };
+    const placed = async (opVersion: number | undefined, over: object) => {
+      const { conn, sent } = await open(page, opVersion);
+      const id = uuidv7();
+      await actor.op(conn, 1, { t: "token.create", token: { id, sceneId, kind: "pc", name: "Korvath", size: "medium", x: 0, y: 0, actor: { ref: korvath.id }, ...over } });
+      await settle();
+      const change = sent.flatMap((m) => (m.t === "ev" ? (m.changes ?? []) : [])).find((c) => c.key === keys.token(id));
+      assert.ok(change && "value" in change, JSON.stringify(sent.filter((m) => m.t !== "snapshot")));
+      return (change.value as Token).hpVisibility;
+    };
+    for (const opVersion of [undefined, 73]) {
+      const says = `op version ${opVersion ?? "unsaid"}`;
+      for (const hpVisibility of ["exact", "bar", undefined] as const) assert.equal(await placed(opVersion, { hpVisibility }), "label", `${says}, sent ${hpVisibility}`);
+      assert.equal(await placed(opVersion, { hpVisibility: "hidden" }), "hidden", says);
+      assert.equal(await placed(opVersion, { hpVisibility: "exact", actor: { ref: thorn.id } }), "exact", `${says}, a character of the party's`);
+      assert.equal(await placed(opVersion, { hpVisibility: "exact", nameHidden: true, actor: { ref: thorn.id } }), "label", `${says}, its name hidden`);
+      assert.equal(await placed(opVersion, { hpVisibility: "exact", kind: "monster", actor: { inline: sheet() } }), "exact", `${says}, a creature of its own`);
+    }
+    assert.equal(await placed(OP_VERSION, { hpVisibility: "exact" }), "exact");
     await actor.shutdown({ code: 1012, snapshot: false });
   });
 });
