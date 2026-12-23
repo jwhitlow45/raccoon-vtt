@@ -36,7 +36,7 @@ import { thisDevice } from "../uvtt/limits.ts";
 import { partMark } from "../modules/gate.ts";
 import { HiddenHere, useModule } from "../modules/Gate.tsx";
 import { NewScenePlayersSee, type PlayersSeeValue } from "../vision/PlayersSee.tsx";
-import { openMadeScene, type NewSceneKind as Kind } from "./arrival.ts";
+import { openMadeScene, type Left, type NewSceneKind as Kind } from "./arrival.ts";
 import { ColorInput, NumberInput } from "./controls.tsx";
 import { builderScene, MAT_BACKGROUND, mapScene, matScene, nameCellPx, nameFromFile, newSceneIntent, newScenePreset, newSceneShape, pickNow, withPlayersSee, type MapAsset, type NewSceneIntent, type SceneInput } from "./create.ts";
 import { SCENES_FULL } from "./floorSource.ts";
@@ -265,9 +265,9 @@ export function NewScene(props: { sceneCount: number; close: PanelClose }) {
     setFile(null);
   };
 
-  const open = (id: string, tool: string | null) => {
+  const open = (id: string, tool: string | null, left?: Left | null) => {
     pauseAnchoring(formRef.current);
-    openMadeScene(scope, actions, id);
+    openMadeScene(scope, actions, id, left);
     startOver();
     if (tool) {
       ui.setTool(tool);
@@ -590,9 +590,9 @@ export function NewScene(props: { sceneCount: number; close: PanelClose }) {
             // A dungeon is on its way, so the form starts over as a Create does, and a second Make makes no second scene.
             if (made) startOver();
           }}
-          onMade={(id) => {
+          onMade={(id, left) => {
             setGenerate(null);
-            open(id, "build");
+            open(id, "build", left);
           }}
         />
       ) : null}

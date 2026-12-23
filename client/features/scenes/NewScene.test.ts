@@ -9,7 +9,7 @@ import type { ClientOp } from "#shared/protocol.ts";
 import { room } from "#shared/testutil.ts";
 import { RoomScope } from "../../state/scope.ts";
 import type { ShapeChoice } from "../grid/words.ts";
-import type { NewSceneKind } from "./arrival.ts";
+import type { Left, NewSceneKind } from "./arrival.ts";
 import { SCENES_FULL } from "./floorSource.ts";
 
 /*
@@ -56,7 +56,7 @@ class Form {
   button(words: string): { onClick(): void } | undefined {
     return this.find((p) => p.children === words && typeof p.onClick === "function") as { onClick(): void } | undefined;
   }
-  get dialog(): (Props & { onMade(id: string): void; onClose(made: boolean): void }) | undefined {
+  get dialog(): (Props & { onMade(id: string, left?: Left | null): void; onClose(made: boolean): void }) | undefined {
     return this.find((p) => typeof p.onMade === "function") as never;
   }
 }
@@ -100,7 +100,7 @@ function newScene(steps: readonly Step[], view: RoomState = room()) {
   }
   renderToStaticMarkup(around(createElement(Pressed)));
   assert.equal(left.length, 0, "a step changed nothing, so the ones after it never ran");
-  return { form, did, sent, made: () => scope.get(arrivalSlot).getState().made?.sceneId, html: () => renderToStaticMarkup(around(createElement("div", null, form.tree))).replaceAll("&#x27;", "'") };
+  return { form, did, sent, made: () => scope.get(arrivalSlot).getState().made?.sceneId, left: () => scope.get(arrivalSlot).getState().made?.left, html: () => renderToStaticMarkup(around(createElement("div", null, form.tree))).replaceAll("&#x27;", "'") };
 }
 
 const SHAPES: readonly ShapeChoice[] = ["squares", "hexRows", "hexColumns"];
@@ -196,6 +196,11 @@ describe("the Dungeon kind", () => {
     assert.equal(done.made(), "d1");
     assert.equal(done.form.dialog, undefined);
     assert.equal(done.form.get("Kind of scene", kindOfScene).value, null);
+  });
+
+  test("a finished dungeon keeps the companions its dialog read before the scene opened", () => {
+    const left: Left = { on: "Battle mat", names: [{ character: "Thistle", companion: "Wolf" }] };
+    assert.deepEqual(newScene([pick("dungeon"), press("Generate a dungeon"), (form) => form.dialog!.onMade("d1", left)]).left(), left);
   });
 
   test("the dialog stays while its own Make takes the room's last scene, and still shows the dungeon", () => {

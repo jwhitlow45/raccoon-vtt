@@ -23,11 +23,13 @@ export type DungeonOutcome = { k: "complete"; checked: boolean } | { k: "none"; 
  * The room the send reads beside its actions: the view, which holds the new
  * scene's contents only once it shows that scene, and whether the dialog is
  * on screen. A hidden dialog whose DM went to another scene has moved on,
- * so the new scene does not pull them away. `made` hears a dungeon that
- * ended complete behind a hidden dialog and opened, once: a dialog on
- * screen hears it from its own Make.
+ * so the new scene does not pull them away. `opening` hears that the new
+ * scene is about to open, once, while the old one's contents are still in
+ * the view: a check of lost answers opens it before the outcome is known.
+ * `made` hears a dungeon that ended complete behind a hidden dialog and
+ * opened, once: a dialog on screen hears it from its own Make.
  */
-export type SendRoom = { store: Pick<RoomViewStore, "getState" | "subscribe">; shown: () => boolean; checkMs?: number; made?(sceneId: string): void };
+export type SendRoom = { store: Pick<RoomViewStore, "getState" | "subscribe">; shown: () => boolean; checkMs?: number; opening?(): void; made?(sceneId: string): void };
 
 /**
  * A dungeon made as a floor (docs/design/design-v1-floors.md phase 3, 3.7,
@@ -346,6 +348,7 @@ export async function sendDungeon(
   const mayOpen = () => room.shown() || !movedOn(startScene, store.getState(), sceneId);
   let same: boolean | null = null;
   if (!keyHeld && created !== "refused" && answers.refused === 0 && answers.unknown > 0 && exists() && mayOpen()) {
+    room.opening?.();
     actions.switchScene(sceneId);
     if (await sceneShown(store, sceneId, checkMs)) {
       const view = store.getState().view;
@@ -356,7 +359,10 @@ export async function sendDungeon(
   // A floor whose key waited past the check and never showed reads as no floor added, as a new scene does (D-261110-410).
   const outcome: DungeonOutcome = keyHeld && exists() ? { k: "unconfirmed" } : dungeonOutcome(answers, created, { exists: exists(), same });
   if (outcome.k === "complete" && mayOpen()) {
-    if (!outcome.checked) actions.switchScene(sceneId);
+    if (!outcome.checked) {
+      room.opening?.();
+      actions.switchScene(sceneId);
+    }
     if (!room.shown()) room.made?.(sceneId);
   }
   return outcome;

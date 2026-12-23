@@ -204,12 +204,14 @@ async function hidden(answers: (i: number, op: ClientOp) => OpAnswer, o: { store
   const { made: m, stored } = made();
   const t = table({ stored: o.stored ?? stored, shown: o.shown ?? false });
   const heard: { id: string; switched: number }[] = [];
-  const done = sendDungeon(m, t.actions, () => {}, { ...t.room, made: (id) => heard.push({ id, switched: t.switched.length }) });
+  /** Scenes switched to so far, each time `opening` was heard. */
+  const opening: number[] = [];
+  const done = sendDungeon(m, t.actions, () => {}, { ...t.room, opening: () => opening.push(t.switched.length), made: (id) => heard.push({ id, switched: t.switched.length }) });
   t.listScene(m.sceneId, stored);
   if (o.before) t.set(o.before);
   for (const [i, s] of t.sent.entries()) s.onAnswer?.(answers(i, s.op));
   o.then?.(t);
-  return { outcome: await done, heard, m, t };
+  return { outcome: await done, heard, opening, m, t };
 }
 
 test("a dungeon complete behind a hidden dialog is told as made once, as its scene opens, and one on screen tells its own Make", async () => {
@@ -230,6 +232,15 @@ test("lost answers whose check finds the dungeon whole tell it as made once, and
   assert.deepEqual([partly.outcome, partly.heard], [{ k: "unconfirmed" }, []]);
   const refused = await hidden((i) => (i === 4 ? "refused" : "taken"));
   assert.deepEqual([refused.outcome, refused.heard], [{ k: "partial" }, []]);
+});
+
+test("a scene about to open is told once and before the switch, in a check of lost answers too, and one that never opens is not", async () => {
+  for (const shown of [false, true]) {
+    assert.deepEqual((await hidden(() => "taken", { shown })).opening, [0]);
+    assert.deepEqual((await hidden((i) => (i % 3 === 1 ? "unknown" : "taken"), { shown })).opening, [0]);
+    assert.deepEqual((await hidden((i) => (i === 4 ? "refused" : "taken"), { shown })).opening, []);
+  }
+  assert.deepEqual((await hidden(() => "taken", { before: { sceneId: "elsewhere" } })).opening, []);
 });
 
 test("a DM who went to another scene hears nothing of a dungeon made behind them, whenever they went", async () => {

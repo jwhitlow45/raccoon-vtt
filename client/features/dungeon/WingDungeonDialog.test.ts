@@ -136,10 +136,12 @@ describe("Add a wing's Generate a dungeon", () => {
 
   test("a whole Make opens the scene with its arrival recorded, in the Map builder on Brush", () => {
     const t = table(two());
-    (t.draw().dialog!.props.onMade as (id: string) => void)("made");
+    const left = { on: "Battle mat", names: [{ character: "Thistle", companion: "Wolf" }] };
+    (t.draw().dialog!.props.onMade as (id: string, left: unknown) => void)("made", left);
     assert.deepEqual(t.calls, ["switchScene made", "setTool build"]);
     assert.deepEqual([t.store.getState().wingGenerate, t.store.getState().mode], [false, "paint"]);
     assert.equal(t.scope.get(arrivalSlot).getState().made?.sceneId, "made");
+    assert.deepEqual(t.scope.get(arrivalSlot).getState().made?.left, left, "the companions the dialog read before the scene opened");
   });
 
   test("focus goes back where the options say, and to no control of theirs once they are gone", () => {

@@ -14,9 +14,9 @@ import { fitSlot, grownWithin } from "../../canvas/fitSlot.ts";
 import { uiScale } from "../device/settings.ts";
 import { ACCENT_EDGE_STYLE } from "../../components/looks.ts";
 import { ON_BOARD, ON_BOARD_STYLE, theme } from "../../lib/theme.ts";
-import { useRoomScope, useScoped } from "../../state/scope.ts";
+import { useRoomScope, useScoped, type RoomScope } from "../../state/scope.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
-import { companionsNow, sceneMade } from "../scenes/arrival.ts";
+import { companionsNow, sceneMade, type Left } from "../scenes/arrival.ts";
 import { builderScene, cleanName, pickNow, type NewSceneIntent, type SceneInput } from "../scenes/create.ts";
 import { floorAddRefusal, floorCreateOf, type FloorTarget } from "../scenes/floorSource.ts";
 import { CHECK_MS } from "../uvtt/rules.ts";
@@ -55,7 +55,7 @@ import {
 import { overLimitBy, stockKey, stockRequest, tokensLeftNow, useStockSource, useTokensLeft } from "./stockSource.ts";
 import { formatSeed, newSeed, parseSeed } from "./seed.ts";
 import { CHOICE_NAMES, isHexGrid, MIN_SIDE, type DungeonSettings, type GridKind, type SizeChoice, type StockChoices } from "./settings.ts";
-import { sendDungeon, warmOpChecks } from "./send.ts";
+import { sendDungeon, warmOpChecks, type SendRoom } from "./send.ts";
 import {
   bandLines,
   BRING_BACK,
@@ -134,8 +134,8 @@ export function GenerateDialog(props: {
   opener: RefObject<HTMLElement | null>;
   /** `made` when a Make was sent and did not end with no scene: hidden mid-send or after a partial one, the form must not make another. */
   onClose(made: boolean): void;
-  /** Make ended complete with the dialog open: whoever opened it opens the scene. */
-  onMade(sceneId: string): void;
+  /** Make ended complete with the dialog open: whoever opened it opens the scene. `left` is the companions the old scene keeps, read before a check of lost answers could open the new one. */
+  onMade(sceneId: string, left: Left | null): void;
   /** Make a floor here in place of a scene. `form` is then the floor beside's size, and `name` its scene's. */
   floor?: FloorTarget;
   /** The new scene's grid. A hex dungeon is wall lines on hexes (phase 3, section 2). */
@@ -414,6 +414,7 @@ export function GenerateDialog(props: {
     setSending({ answered: 0, total: ops.length });
     sceneMayExist.current = true;
     if (floor) setHolding(true);
+    const arrival = arrivalOf(scope);
     // The send opens the scene once complete, or to compare it when answers were lost, unless a hidden dialog's DM went elsewhere.
     const outcome = await sendDungeon(
       { ops, sceneId: made.sceneId, room: current.room, ids: made.ids },
@@ -422,7 +423,7 @@ export function GenerateDialog(props: {
         if (mounted.current) setSending({ answered, total });
       },
       // A floor is no new scene, so it raises no arrival notice.
-      { store, shown: () => mounted.current, ...(floor ? null : { made: (id: string) => sceneMade(scope, id, companionsNow(scope)) }) },
+      { store, shown: () => mounted.current, ...(floor ? null : arrival.room) },
       floor
         ? {
             keyName: (stored) => floorKeyName(sceneName, stored),
@@ -438,7 +439,7 @@ export function GenerateDialog(props: {
     const words = (opened: boolean) => (floor ? floorOutcomeText(outcome, named, sceneName, opened) : outcomeText(outcome, sceneName, opened));
     if (outcome.k === "complete" && mounted.current) {
       if (outcome.checked) ui.notify(words(true).text, "info");
-      props.onMade(made.sceneId);
+      props.onMade(made.sceneId, arrival.left());
       return;
     }
     const opened = (store.getState().sceneLoad?.requested ?? store.getState().sceneId) === made.sceneId;
@@ -743,6 +744,23 @@ export function changed(before: DungeonSettings, after: DungeonSettings): Partia
   const patch: Record<string, unknown> = {};
   for (const k of Object.keys(after) as (keyof DungeonSettings)[]) if (k !== "w" && k !== "h" && after[k] !== before[k]) patch[k] = after[k];
   return patch as Partial<Choices>;
+}
+
+/**
+ * What a new scene's send tells the arrival record. The companions the old
+ * scene keeps are read as the new one opens, which takes the old one's
+ * tokens away, and in a check of lost answers that is before the outcome is
+ * known. A dialog on screen passes them on with its Make.
+ */
+export function arrivalOf(scope: RoomScope): { room: Required<Pick<SendRoom, "opening" | "made">>; left(): Left | null } {
+  let left: Left | null = null;
+  return {
+    room: {
+      opening: () => void (left = companionsNow(scope)),
+      made: (id) => sceneMade(scope, id, left),
+    },
+    left: () => left,
+  };
 }
 
 /** Make's ops with the view the scene suggests, set right after its create, which has no field for one. In the send's group it is part of the one Setup step. */

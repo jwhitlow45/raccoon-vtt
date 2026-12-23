@@ -91,9 +91,9 @@ function Opened(props: { onClose(): void }) {
           {...start}
           opener={opener}
           onClose={props.onClose}
-          onMade={(id) => {
+          onMade={(id, left) => {
             props.onClose();
-            openMadeScene(scope, actions, id);
+            openMadeScene(scope, actions, id, left);
             ui.setTool("build");
             pickBuildMode(scope, "paint");
           }}
