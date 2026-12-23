@@ -3,11 +3,13 @@ import { flushSync } from "react-dom";
 import type { Character } from "#shared/model.ts";
 import { isCoarsePointer } from "../../lib/device.ts";
 import { opensKeyboard, type FocusTarget } from "../../lib/keyboardField.ts";
+import { coveredTop } from "../../lib/reveal.ts";
 import { theme } from "../../lib/theme.ts";
+import { effectiveZoom } from "../device/layout.ts";
 import { useRollHeaderHeight } from "../dice/BlockHeader.tsx";
 import { useModule } from "../modules/Gate.tsx";
 import { SlotsMenu } from "../slots/SlotsMenu.tsx";
-import { bandCovers, bandMost, holdBand, panelShape, type BandHold } from "./bandSticks.ts";
+import { bandCovers, bandMost, holdBand, leftToScroll, panelShape, scrollAlong, type BandHold } from "./bandSticks.ts";
 import { HpBand, type HpSectionProps } from "./HpSection.tsx";
 
 /** Over what scrolls under it, and under the roll header (theme.z.stickyHeader), whose thrown dice show over the band. */
@@ -56,7 +58,7 @@ const RESTING: Place = { sticks: false, top: 0, most: null };
 export function QuickBand(props: HpSectionProps & { character?: Character | undefined }) {
   const { character, ...hp } = props;
   const slots = useModule("spellSlots");
-  const { box, place } = useBandPlace();
+  const { box, place, settle } = useBandPlace();
   const { sticks, top, most } = place;
   return (
     <>
@@ -84,7 +86,7 @@ export function QuickBand(props: HpSectionProps & { character?: Character | unde
             ...(most === null ? null : { maxHeight: most, overflowY: "auto", overscrollBehavior: "contain", marginInline: -RING, paddingInline: RING, boxSizing: "border-box" }),
           }}
         >
-          <HpBand {...hp} sticks={sticks} slots={slots && character ? <SlotsMenu character={character} /> : null} />
+          <HpBand {...hp} sticks={sticks} onDrawn={settle} slots={slots && character ? <SlotsMenu character={character} /> : null} />
         </div>
       </div>
     </>
@@ -112,18 +114,36 @@ function footIn(el: HTMLElement, box: HTMLElement): number {
 
 const px = (value: string) => parseFloat(value) || 0;
 
+/** Whether an amount is half typed in the band, with focus on its field or on a button beside it. */
+function halfTyped(band: HTMLElement): boolean {
+  return band.contains(document.activeElement) && !!band.querySelector<HTMLInputElement>("[data-rest-field]")?.value;
+}
+
+/** The room a control brought clear of the band keeps under it, as its own scroll margin does (globals.css). */
+const CLEAR = theme.space(2);
+
 /**
  * Measures the band and the panel's scroll area, before the frame paints:
  * as either changes size, as focus comes to a field in the panel or leaves
  * it, and as the roll header is drawn. What the band covers follows its
  * height as drawn now, so a preview under the field counts, while the
  * choice to stick reads the resting height alone.
+ *
+ * `settle` is for the layout effect of each part whose drawing may change
+ * the band's height.
  */
-function useBandPlace(): { box: { current: HTMLDivElement | null }; place: Place } {
+function useBandPlace(): { box: { current: HTMLDivElement | null }; place: Place; settle(): void } {
   const box = useRef<HTMLDivElement | null>(null);
   const [place, setPlace] = useState(RESTING);
   const hold = useRef<BandHold | null>(null);
   const told = useRef(false);
+  /** The band's height as last drawn, 0 while it does not show, and what it has pushed down (bandSticks.ts scrollAlong). */
+  const drawn = useRef({ height: 0, pushed: 0 });
+  /** The panel's scroll place as last heard of, so the one before the frame's changes. */
+  const seen = useRef(0);
+  /** What this frame's drawings changed: the band's height by `by`, for which the panel scrolls `along` from the place `from`. */
+  const change = useRef<{ from: number; along: number; by: number } | null>(null);
+  const fit = useRef(() => {});
   const header = useRollHeaderHeight();
 
   /** Writes what the band covers now, or takes it back where it does not stick. */
@@ -142,8 +162,72 @@ function useBandPlace(): { box: { current: HTMLDivElement | null }; place: Place
     told.current = true;
   }, [header]);
 
+  /**
+   * After a commit that may have changed the band's height: how far the
+   * panel is to scroll along, so what shows below the band stays where it
+   * is. `follow` scrolls, once the frame is laid out.
+   */
+  const settle = useCallback(() => {
+    const el = box.current;
+    const scroller = el?.closest<HTMLElement>("[data-pane-body]");
+    if (!el || !scroller) return;
+    cover();
+    // A preview may ask for a band that scrolls inside itself, which counts at the height it gets.
+    fit.current();
+    const was = drawn.current;
+    const height = el.offsetHeight;
+    const by = height - was.height;
+    if (by === 0) return;
+    // Its first drawing, and each one as its panel is hidden or shows again, changes nothing the person was looking at.
+    if (was.height === 0 || height === 0) {
+      drawn.current = { height, pushed: 0 };
+      seen.current = scroller.scrollTop;
+      change.current = null;
+      return;
+    }
+    const zoom = effectiveZoom(scroller);
+    const head = scroller.getBoundingClientRect().top;
+    const { top, bottom } = el.getBoundingClientRect();
+    const held = hold.current?.sticks ? (top - head) / zoom <= px(el.style.top) + 1 : (bottom - head) / zoom <= by;
+    const { along, pushed } = scrollAlong({ by, held, typing: halfTyped(el), pushed: was.pushed });
+    drawn.current = { height, pushed };
+    const so = change.current;
+    const next = { from: so?.from ?? seen.current, along: (so?.along ?? 0) + along, by: (so?.by ?? 0) + by };
+    // Back at the height the frame began with, so no resize is told.
+    change.current = next.by === 0 ? null : next;
+  }, [cover]);
+
+  /**
+   * Scrolls the panel along with the band as this frame drew it, and brings
+   * a focused control that the taller band would cover clear of it. It runs
+   * as the band's new size is told, before the frame paints. By then
+   * whatever else scrolls has done so: Chrome's and Firefox's own scroll
+   * anchoring, which acts only on a panel scrolled down past its name and
+   * which adds its difference to any scroll made before it, the roll header
+   * making up for its line (features/dice/headerAnchor.ts), or a panel cut
+   * back at its foot. So only what they left is added, and Safari, which
+   * has no anchoring, gets it all.
+   */
+  const follow = useCallback(() => {
+    const el = box.current;
+    const scroller = el?.closest<HTMLElement>("[data-pane-body]");
+    const now = change.current;
+    change.current = null;
+    if (!el || !scroller || !now) return;
+    const rest = leftToScroll(now.along, scroller.scrollTop - now.from);
+    if (rest !== 0) scroller.scrollTop += rest;
+    const focused = document.activeElement as HTMLElement | null;
+    if (now.by > 0 && focused && scroller.contains(focused) && coveredTop(focused, scroller) > coveredTop(scroller, scroller)) {
+      const zoom = effectiveZoom(scroller);
+      const foot = el.getBoundingClientRect().bottom;
+      const { top } = focused.getBoundingClientRect();
+      // One the person scrolled under the band themselves stays there.
+      if (top < foot && top >= foot - now.by * zoom - 1) scroller.scrollTop -= (foot - top) / zoom + CLEAR;
+    }
+  }, []);
+
   // Every commit may change the band's height or its place, and what comes after it in the same frame may scroll by what it covers.
-  useLayoutEffect(cover);
+  useLayoutEffect(settle);
 
   useLayoutEffect(() => {
     const el = box.current;
@@ -172,6 +256,10 @@ function useBandPlace(): { box: { current: HTMLDivElement | null }; place: Place
     const now = () => measure(document.activeElement);
     // Drawn in the observer's callback, before the frame paints, so no frame shows a band at the place the old size gave it. The height it covers may have changed with no render of the band's own.
     const observer = new ResizeObserver(() => {
+      follow();
+      // A height no commit changed comes of a new width or font, which lays the whole panel out afresh, so there is no place to keep.
+      drawn.current.height = el.offsetHeight;
+      seen.current = scroller.scrollTop;
       flushSync(now);
       cover();
     });
@@ -180,6 +268,10 @@ function useBandPlace(): { box: { current: HTMLDivElement | null }; place: Place
     const onFocusIn = (e: FocusEvent) => measure(e.target as Element | null);
     // As focus leaves a field no element has it yet, so the event says where it goes.
     const onFocusOut = (e: FocusEvent) => measure(e.relatedTarget as Element | null);
+    const onScroll = () => {
+      seen.current = scroller.scrollTop;
+    };
+    scroller.addEventListener("scroll", onScroll, { passive: true });
     scroller.addEventListener("focusin", onFocusIn);
     scroller.addEventListener("focusout", onFocusOut);
     const offHeader = header?.subscribe(() => {
@@ -190,16 +282,19 @@ function useBandPlace(): { box: { current: HTMLDivElement | null }; place: Place
       cover();
     });
     now();
+    fit.current = now;
     const parent = el.parentElement;
     return () => {
       observer.disconnect();
+      fit.current = () => {};
+      scroller.removeEventListener("scroll", onScroll);
       scroller.removeEventListener("focusin", onFocusIn);
       scroller.removeEventListener("focusout", onFocusOut);
       offHeader?.();
       parent?.style.removeProperty(COVERS);
       told.current = false;
     };
-  }, [header, cover]);
+  }, [header, cover, follow]);
 
-  return { box, place };
+  return { box, place, settle };
 }

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import fc from "fast-check";
 import { holds } from "#shared/propertyTestutil.ts";
-import { bandCovers, bandMost, bandSticks, holdBand, panelShape, type BandHold, type BandRead } from "./bandSticks.ts";
+import { bandCovers, bandMost, bandSticks, holdBand, leftToScroll, panelShape, scrollAlong, type BandHold, type BandRead } from "./bandSticks.ts";
 
 /** An upright phone's panel, its sheet over the whole screen, with nothing typed. */
 const phone = (over: Partial<BandRead> = {}): BandRead => ({ size: { width: 390, height: 700 }, band: 149, typing: false, touch: true, shape: "filled|", ...over });
@@ -180,4 +180,51 @@ test("the panel's shape is the sheet's state and the split around it", () => {
   const shapes = marked.map((marks) => panelShape(around(marks)));
   assert.equal(new Set(shapes).size, shapes.length);
   assert.equal(panelShape(around({ "data-rvtt-sheet": "" })), panelShape(around({ "data-split-room": "" })), "a sheet at rest and one panel are the plain shape");
+});
+
+describe("the panel scrolls along with a band that changes its height", () => {
+  const step = (over: Partial<Parameters<typeof scrollAlong>[0]>) => scrollAlong({ by: 48, held: false, typing: false, pushed: 0, ...over });
+
+  test("by the difference, up and down", () => {
+    assert.deepEqual(step({}), { along: 48, pushed: 0 });
+    assert.deepEqual(step({ by: -48 }), { along: -48, pushed: 0 });
+  });
+
+  test("not while an amount is half typed in a band that would move with it, and what that pushed comes back unscrolled", () => {
+    assert.deepEqual(step({ typing: true, by: 90 }), { along: 0, pushed: 90 });
+    assert.deepEqual(step({ typing: true, by: -30, pushed: 90 }), { along: 0, pushed: 60 });
+    assert.deepEqual(step({ by: -138, pushed: 90 }), { along: -48, pushed: 0 });
+  });
+
+  test("a band that stands still however far the panel scrolls goes by the whole difference, typing or not", () => {
+    assert.deepEqual(step({ held: true, typing: true, by: 90 }), { along: 90, pushed: 0 });
+    assert.deepEqual(step({ held: true, by: -90, pushed: 90 }), { along: -90, pushed: 0 });
+  });
+
+  test("only by what nothing else has scrolled yet", () => {
+    for (const [along, done, left] of [[48, 0, 48], [48, 48, 0], [48, 20, 28], [48, 109, 0], [48, -30, 48], [-48, 0, -48], [-48, -48, 0], [-48, -20, -28], [-48, 30, -48], [0, 48, 0], [0, -48, 0]] as const) assert.equal(leftToScroll(along, done), left, `${along} px with ${done} done`);
+  });
+
+  test("after any changes that cancel out, what was scrolled and what was pushed do too", () => {
+    holds(
+      fc.property(fc.array(fc.record({ by: fc.integer({ min: -120, max: 120 }).filter((n) => n !== 0), typing: fc.boolean() }), { maxLength: 20 }), (steps) => {
+        let pushed = 0;
+        let scrolled = 0;
+        let height = 0;
+        const take = (by: number, typing: boolean) => {
+          const next = scrollAlong({ by, held: false, typing, pushed });
+          pushed = next.pushed;
+          scrolled += next.along;
+          height += by;
+          assert.ok(pushed >= 0);
+          assert.equal(scrolled + pushed, height);
+        };
+        // The band is never shorter than it began.
+        for (const { by, typing } of steps) if (height + by >= 0) take(by, typing);
+        if (height > 0) take(-height, false);
+        assert.deepEqual({ scrolled, pushed }, { scrolled: 0, pushed: 0 });
+      }),
+      500,
+    );
+  });
 });

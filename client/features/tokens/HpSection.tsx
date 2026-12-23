@@ -116,9 +116,11 @@ export function HpEntry(props: {
    * In the quick band (QuickBand.tsx): the rolled amounts and Crit in one
    * line of short buttons under the field, an amount's types left to the
    * preview once it is in the field. `oneLine` keeps that line from
-   * wrapping, where the band sticks and must not grow.
+   * wrapping, where the band sticks and must not grow. `onDrawn` hears each
+   * drawing in its layout effect, since the entry draws a new amount or a
+   * preview with no drawing of the band's own.
    */
-  brief?: { oneLine: boolean };
+  brief?: { oneLine: boolean; onDrawn(): void };
 }) {
   const actions = useRoomActions();
   // What was typed before a blackout unmounted the entry comes back with it (hpDraft.ts).
@@ -245,6 +247,8 @@ export function HpEntry(props: {
   const fieldFirst = props.fieldFirst === true;
   const formRef = useRef<HTMLFormElement>(null);
   const words = useWholeWords(formRef, field);
+  const onDrawn = props.brief?.onDrawn;
+  useLayoutEffect(() => onDrawn?.());
   const [fieldFirstInPage, setFieldFirstInPage] = useState(fieldFirst);
   useLayoutEffect(() => {
     if (fieldFirstInPage === fieldFirst) return;
@@ -619,7 +623,7 @@ function Vitals(props: { hp: { cur: number; max: number; temp: number }; life: L
  * as the section in Combat under it, which leaves both out (`rest`). A
  * creature draws it only where HpSection would draw both.
  */
-export function HpBand(props: HpSectionProps & { slots: ReactNode; sticks: boolean }) {
+export function HpBand(props: HpSectionProps & { slots: ReactNode; sticks: boolean; onDrawn(): void }) {
   const hp = props.actor?.hp;
   const entry = entryTarget(props);
   if (!hp || !entry) return null;
@@ -630,7 +634,7 @@ export function HpBand(props: HpSectionProps & { slots: ReactNode; sticks: boole
         {props.slots}
       </div>
       <div data-search={props.search}>
-        <HpEntry targets={[entry.target]} access={entry.access} place="panel" brief={{ oneLine: props.sticks }} />
+        <HpEntry targets={[entry.target]} access={entry.access} place="panel" brief={{ oneLine: props.sticks, onDrawn: props.onDrawn }} />
       </div>
     </>
   );

@@ -45,6 +45,31 @@ export function bandCovers(m: { band: number; header: number; padTop: number; sc
   return Math.max(0, Math.max(m.header, m.padTop) + m.band - m.scrollPadding);
 }
 
+/**
+ * How far the panel scrolls along as the band's height changes by `by`, so
+ * that what the person sees below the band stays where it is: a rolled
+ * amount that comes or goes never moves a button from under a finger
+ * (D-261223-012). `held` is true while the band stands still however far
+ * the panel scrolls: it sticks at the top already, or lies wholly above
+ * what shows.
+ *
+ * A band that is not held moves up as the panel scrolls along, so while an
+ * amount is half typed in it (`typing`) it keeps its own place instead, and
+ * its Apply button stays under the finger. `pushed` adds up what it pushed
+ * down that way. As the band shrinks again, that much comes back first,
+ * with no scroll.
+ */
+export function scrollAlong(m: { by: number; held: boolean; typing: boolean; pushed: number }): { along: number; pushed: number } {
+  if (m.by > 0) return m.typing && !m.held ? { along: 0, pushed: m.pushed + m.by } : { along: m.by, pushed: m.pushed };
+  const back = Math.min(-m.by, m.pushed);
+  return { along: m.held ? m.by : m.by + back, pushed: m.pushed - back };
+}
+
+/** What is left of `along` once the panel has already scrolled by `done` in the same frame. A scroll the other way, or past it, is someone else's and stays. */
+export function leftToScroll(along: number, done: number): number {
+  return along > 0 ? Math.max(0, along - Math.max(0, done)) : Math.min(0, along - Math.min(0, done));
+}
+
 /** What the band reads of its panel as it decides. */
 export type BandRead = {
   /** The scroll area as it is now. */

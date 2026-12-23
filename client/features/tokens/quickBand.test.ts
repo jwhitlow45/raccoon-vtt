@@ -31,12 +31,14 @@ const { default: TokenPanel } = await import("../../panels/TokenPanel.tsx");
 
 trackNumberEntry(page as never, globalThis.window as never);
 
-/** The sizes a browser would give, in layout px: a side panel 855 px tall over a band with the HP line on one line and nothing under its field. */
-const START = { room: 855, width: 360, hpLine: 44, under: 0, header: 0, padTop: 16, scrollPadding: 0, touch: false, line: 327, named: 240 };
+/** The sizes a browser would give, in layout px: a side panel 855 px tall over a band with the HP line on one line and nothing under its field. `name` stands over the band and `below` under it, with the Max HP field `field` px down in that. `anchors` is a browser with scroll anchoring. */
+const START = { room: 855, width: 360, hpLine: 44, under: 0, header: 0, padTop: 16, scrollPadding: 0, touch: false, line: 327, named: 240, name: 100, below: 3000, field: 0, anchors: false };
 let layout = { ...START };
 /** The modes and the field. */
 const ROWS = 92;
-const bandHeight = () => layout.hpLine + 4 + ROWS + (layout.under > 0 ? layout.under + 4 : 0) + 8 + 1;
+const wholeBand = () => layout.hpLine + 4 + ROWS + (layout.under > 0 ? layout.under + 4 : 0) + 8 + 1;
+/** The band as drawn, cut where it scrolls inside itself. */
+const bandHeight = () => Math.min(wholeBand(), (parseFloat(String((page.querySelector("[data-quick-band-body]")?.style as Record<string, unknown> | undefined)?.maxHeight)) || Infinity) + 1);
 
 const sized = (name: string, get: (el: PageElement) => unknown) => Object.defineProperty(PageElement.prototype, name, { configurable: true, get(this: PageElement) { return get(this); } });
 sized("clientHeight", (el) => (el.matches("[data-pane-body]") ? layout.room : 0));
@@ -46,7 +48,8 @@ sized("clientWidth", (el) => (isCopy(el) ? layout.line : 0));
 sized("offsetWidth", (el) => (el.matches("[data-pane-body]") ? layout.width : 0));
 sized("offsetHeight", (el) => (el.matches("[data-quick-band]") ? bandHeight() : el.matches("[data-hp-rows]") ? ROWS : el.matches("[data-block-header]") ? layout.header : 0));
 sized("scrollWidth", (el) => (isCopy(el) ? layout.named : 0));
-sized("scrollHeight", (el) => (el.matches("[data-quick-band-body]") ? bandHeight() - 1 : 0));
+sized("scrollHeight", (el) => (el.matches("[data-quick-band-body]") ? wholeBand() - 1 : el.matches("[data-pane-body]") ? layout.padTop + layout.name + bandHeight() + layout.below : 0));
+sized("currentCSSZoom", () => 1);
 sized("offsetTop", (el) => (el.matches("[data-hp-rows]") ? layout.hpLine + 4 : 0));
 sized("offsetParent", (el) => el.closest("[data-quick-band]"));
 
@@ -65,17 +68,33 @@ Object.assign(globalThis, {
       observers.delete(this.run);
     }
   },
-  getComputedStyle: () => ({ paddingTop: `${layout.padTop}px`, scrollPaddingTop: layout.scrollPadding === 0 ? "auto" : `${layout.scrollPadding}px`, paddingLeft: "0px", paddingRight: "0px", getPropertyValue: () => "" }),
+  getComputedStyle: (el: PageElement) => ({
+    paddingTop: `${layout.padTop}px`,
+    scrollPaddingTop: layout.scrollPadding === 0 ? "auto" : `${layout.scrollPadding}px`,
+    paddingLeft: "0px",
+    paddingRight: "0px",
+    // globals.css hands what the band covers to what stands after it alone.
+    getPropertyValue: (name: string) => (name === "--quick-band" && el.getAttribute("aria-label") === "Max HP" ? bandParent()?.["--quick-band-covers"] ?? "" : ""),
+  }),
   matchMedia: () => ({ matches: layout.touch, addEventListener() {}, removeEventListener() {} }),
 });
-// A popover closes over an anchor with no box, which a hidden panel's has.
-PageElement.prototype.getBoundingClientRect = () => ({ left: 0, top: 0, right: 80, bottom: 44, width: 80, height: 44 });
+const bandParent = () => page.querySelector("[data-quick-band]")?.parentElement?.style as Record<string, string> | undefined;
+/** The panel's body from the screen's top, the band where its scroll place and stickiness put it, and the Max HP field under it. Anything else has a box all the same, since a popover closes over an anchor with none, which a hidden panel's has. */
+PageElement.prototype.getBoundingClientRect = function (this: PageElement) {
+  const box = (top: number, height: number) => ({ left: 0, top, right: 80, bottom: top + height, width: 80, height });
+  const flow = layout.padTop + layout.name - (this.closest("[data-pane-body]")?.scrollTop ?? 0);
+  if (this.matches("[data-pane-body]")) return box(0, layout.room);
+  if (this.matches("[data-quick-band]")) return box(this.getAttribute("data-quick-band") === "sticks" ? Math.max(flow, parseFloat(String((this.style as Record<string, unknown>).top)) || 0) : flow, bandHeight());
+  if (this.getAttribute("aria-label") === "Max HP") return box(flow + bandHeight() + layout.field, 44);
+  return box(0, 44);
+};
 Object.assign(globalThis.window, { innerWidth: 1440, innerHeight: 900 });
 
 /** Mira plays p1's hero: a wizard of level 3 with 21 of 27 HP. */
 const mira = (over: Partial<Character> = {}, body: Partial<Actor> = {}): Character =>
   character("mira", { name: "Mira", level: 3, classes: [{ id: "wizard", level: 3 }], ...over, actor: actor({ hp: { cur: 21, max: 27, temp: 0 }, ...body }) });
 
+let draws = 0;
 let leave = async () => {};
 afterEach(async () => {
   await leave();
@@ -112,6 +131,10 @@ async function panel(on: { token: string } | "page", you: Viewer = DM, state: Pa
   const at = place();
   const pane = page.createElement("div");
   pane.setAttribute("data-pane-body", "");
+  // As a browser does, a place past the content's foot reads as the last there is.
+  let scrolled = 0;
+  const last = () => layout.padTop + layout.name + bandHeight() + layout.below - layout.room;
+  Object.defineProperty(pane, "scrollTop", { get: () => (scrolled = Math.max(0, Math.min(scrolled, last()))), set: (to: number) => void (scrolled = to) });
   const sheet = page.createElement("div");
   sheet.setAttribute("data-rvtt-sheet", "");
   at.root.appendChild(sheet);
@@ -165,6 +188,35 @@ async function panel(on: { token: string } | "page", you: Viewer = DM, state: Pa
       layout = { ...layout, ...next };
       for (const run of [...observers]) run();
       await settled();
+    },
+    /** A frame as a browser runs it after `change`, with what stands under the band's field now `under` px tall: it tells of the scrolls since the last one, its scroll anchoring moves a panel scrolled past its name, then the band's new size is told. */
+    async frame(under: number, change: () => Promise<void>): Promise<void> {
+      const was = bandHeight();
+      layout = { ...layout, under };
+      await change();
+      pane.dispatchEvent(new PageEvent("scroll"));
+      const by = bandHeight() - was;
+      if (layout.anchors && pane.scrollTop > layout.padTop + layout.name) pane.scrollTop += by;
+      if (by !== 0) for (const run of [...observers]) run();
+      await settled();
+    },
+    /** Someone else's change draws the band again, with what stands under its field now `under` px tall. */
+    async draws(under: number, beside = () => {}): Promise<void> {
+      await this.frame(under, async () => {
+        this.redraw();
+        await settled();
+        beside();
+      });
+    },
+    redraw(): void {
+      const event = server.external({ t: "actor.hp", target: { tokenId: "t1" }, change: { kind: "temp", amount: ++draws } } as Op, DM);
+      assert.ok(event, "the change was taken");
+      store.applyEv(event);
+    },
+    /** The person scrolls the panel. */
+    scroll(to: number): void {
+      pane.scrollTop = to;
+      pane.dispatchEvent(new PageEvent("scroll"));
     },
     /** Someone else's change the server has and this device has not heard of, which comes with the next answer. */
     unheard(op: Op): void {
@@ -374,6 +426,146 @@ describe("the band sticks", () => {
     await p.remote({ t: "actor.hp", target: { tokenId: "t1" }, change: { kind: "set", max: 0, cur: 0 } } as Op);
     assert.ok(p.band() === null, "it has a band");
     assert.equal((parent.style as Record<string, unknown>)["--quick-band-covers"], undefined);
+  });
+});
+
+/** One line of rolled amounts, 44 px and the gap over it. */
+const AMOUNTS = 44;
+
+describe("what shows below the band stays where it is as the band's height changes (D-261223-012)", () => {
+  /** Where the content below the band starts on the screen. */
+  const below = () => layout.padTop + layout.name + bandHeight() - page.querySelector("[data-pane-body]")!.scrollTop;
+
+  for (const anchors of [false, true])
+    for (const [where, from, room] of [["at the top of the panel", 0, 855], ["scrolled, with the band stuck", 400, 855], ["where the band scrolls away with the panel", 0, 444], ["and once it has", 400, 444]] as const)
+      test(`a rolled amount that comes and goes moves nothing, ${where}, ${anchors ? "beside the browser's own scroll anchoring" : "in a browser without scroll anchoring"}`, async () => {
+        layout = { ...layout, room, anchors };
+        const p = await panel({ token: "t1" });
+        p.scroll(from);
+        const stood = below();
+        await p.draws(AMOUNTS);
+        assert.equal(below(), stood, "as it came");
+        assert.equal(p.pane.scrollTop, from + 48);
+        await p.draws(0);
+        assert.equal(below(), stood, "as it went");
+        assert.equal(p.pane.scrollTop, from);
+      });
+
+  test("nor where something else has made up for it by then, as the roll header does as it comes", async () => {
+    const p = await panel({ token: "t1" });
+    p.scroll(400);
+    await p.draws(AMOUNTS, () => p.scroll(400 + 48 + 61));
+    assert.equal(p.pane.scrollTop, 509);
+  });
+
+  test("two changes in one frame count together", async () => {
+    const p = await panel({ token: "t1" });
+    p.scroll(400);
+    await p.draws(AMOUNTS, () => {
+      layout.hpLine = 69;
+      p.redraw();
+    });
+    assert.equal(p.pane.scrollTop, 400 + 48 + 25);
+  });
+
+  test("at the panel's foot too, where the shorter content cuts the scroll place back by itself", async () => {
+    layout.under = AMOUNTS;
+    const p = await panel({ token: "t1" });
+    p.scroll(99_999);
+    const stood = below();
+    await p.draws(0);
+    assert.equal(below(), stood);
+  });
+
+  test("while an amount is half typed at the top of the panel the band itself stays, so Apply does not leave the finger", async () => {
+    const p = await panel({ token: "t1" });
+    p.field("HP change", p.band())!.focus();
+    await p.frame(90, () => type("7"));
+    assert.equal(p.pane.scrollTop, 0, "the preview");
+    await p.draws(90 + 48);
+    assert.equal(p.pane.scrollTop, 0, "an amount rolled meanwhile");
+    await p.frame(0, () => p.apply());
+    assert.equal(p.pane.scrollTop, 0, "both gone with Apply");
+  });
+
+  test("an amount that came before the typing goes back with its own height alone", async () => {
+    const p = await panel({ token: "t1" });
+    await p.draws(AMOUNTS);
+    p.field("HP change", p.band())!.focus();
+    await p.frame(AMOUNTS + 90, () => type("7"));
+    assert.equal(p.pane.scrollTop, 48);
+    await p.frame(0, () => p.apply());
+    assert.equal(p.pane.scrollTop, 0);
+  });
+
+  test("an amount left half typed in a band that has scrolled out of sight holds nothing still", async () => {
+    layout.room = 444;
+    const p = await panel({ token: "t1" });
+    p.field("HP change", p.band())!.focus();
+    await p.frame(90, () => type("7"));
+    p.scroll(400);
+    const stood = below();
+    await p.draws(90 + 48);
+    assert.equal(below(), stood);
+  });
+
+  test("focus left in an empty field is no typing", async () => {
+    const p = await panel({ token: "t1" });
+    p.field("HP change", p.band())!.focus();
+    await p.draws(AMOUNTS);
+    assert.equal(p.pane.scrollTop, 48);
+  });
+
+  test("a preview under the stuck band's field is counted as covered in its own commit, before the new size is told", async () => {
+    const p = await panel({ token: "t1" });
+    p.scroll(400);
+    const stood = below();
+    p.field("HP change", p.band())!.focus();
+    await p.frame(90, async () => {
+      await type("7");
+      assert.equal(p.covers(), "259px");
+    });
+    assert.equal(below(), stood);
+  });
+
+  test("a preview in a band that then scrolls inside itself counts at the height it gets, so typing and Apply leave the panel where it was", async () => {
+    layout = { ...layout, room: 700, touch: true };
+    const p = await panel({ token: "t1" });
+    p.scroll(400);
+    p.field("HP change", p.band())!.focus();
+    await p.resize({ room: 300 });
+    await p.frame(90, () => type("7"));
+    assert.equal(p.pane.scrollTop, 400 + 212 - 149, "88 px of 300 stay under it");
+    await p.frame(0, () => p.apply());
+    assert.equal(p.pane.scrollTop, 400);
+  });
+
+  test("a new width lays the panel out afresh and scrolls nothing, then or at the next change", async () => {
+    const p = await panel({ token: "t1" });
+    p.scroll(400);
+    await p.resize({ width: 500, hpLine: 69 });
+    assert.equal(p.pane.scrollTop, 400);
+    await p.draws(AMOUNTS);
+    assert.equal(p.pane.scrollTop, 448);
+  });
+
+  test("a focused field the taller band would cover comes clear of it, and one scrolled under it stays there", async () => {
+    // The field starts 12 px under the stuck band's foot, where the search lands one.
+    layout.field = 400 - layout.padTop - layout.name + 12;
+    const p = await panel({ token: "t1" });
+    p.scroll(400);
+    const max = p.field("Max HP")!;
+    max.focus();
+    const foot = () => p.band()!.getBoundingClientRect().bottom!;
+    assert.equal(max.getBoundingClientRect().top, foot() + 12);
+    await p.draws(AMOUNTS);
+    assert.equal(max.getBoundingClientRect().top, foot() + 8);
+    await p.draws(0);
+    p.scroll(460);
+    const hidden = max.getBoundingClientRect().top;
+    assert.ok(hidden! < foot());
+    await p.draws(AMOUNTS);
+    assert.equal(max.getBoundingClientRect().top, hidden, "nothing pulls the panel back up to it");
   });
 });
 
