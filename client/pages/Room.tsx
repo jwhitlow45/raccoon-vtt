@@ -606,14 +606,20 @@ function RoomPage() {
   }, [wide, picker, setPicker]);
   const pickerOpen = !wide && picker && !sheet;
   const closeSheets = useCallback(() => ui.closeSheets(), [ui]);
-  // A hidden sheet comes back in one tap, with focus on its title, in place of the list. The list opened by a key starts at its title, so Tab goes on into it (D-261222-077).
-  const togglePanels = (e?: { detail: number }) => {
+  /*
+   * A hidden sheet comes back in one tap, with focus on its title, in place
+   * of the list. The list opened by a key starts at its title, so Tab goes
+   * on into it (D-261222-077): a click with no pointer behind it on Panels
+   * while Panels has focus. A script's click elsewhere leaves focus where
+   * it is.
+   */
+  const togglePanels = (e?: { detail: number; currentTarget: EventTarget | null }) => {
     if (mounted && !sheet) {
       focusNext.current = { kind: "panel" };
       ui.hideSheet(false);
     } else if (sheet || pickerOpen) closeSheets();
     else {
-      if (e?.detail === 0) focusNext.current = { kind: "list" };
+      if (e?.detail === 0 && e.currentTarget !== null && e.currentTarget === document.activeElement) focusNext.current = { kind: "list" };
       setPicker(true);
     }
   };
