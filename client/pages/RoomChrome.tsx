@@ -315,8 +315,8 @@ export function UndoButtons(props: { tuck?: boolean }) {
   const redoKey = useKeyHint("redo");
   return (
     <span style={{ flex: "none", display: "flex", marginRight: props.tuck === false ? 0 : -theme.space(2) }}>
-      <IconButton label="Undo" action="undo" title={description("undo")} keys={undoKey} draw="undo" disabled={preview || (!held && (disabled || (history.ready && !history.summary?.play.undo.head)))} onClick={(e) => actions.undo({ control: "toolbar-undo", detail: e.detail })} />
-      <IconButton label="Redo" action="redo" title={description("redo")} keys={redoKey} draw="redo" disabled={disabled || held || (history.ready && !history.summary?.play.redo.head)} onClick={(e) => actions.redo({ control: "toolbar-redo", detail: e.detail })} />
+      <IconButton label="Undo" tapNames action="undo" title={description("undo")} keys={undoKey} draw="undo" disabled={preview || (!held && (disabled || (history.ready && !history.summary?.play.undo.head)))} onClick={(e) => actions.undo({ control: "toolbar-undo", detail: e.detail })} />
+      <IconButton label="Redo" tapNames action="redo" title={description("redo")} keys={redoKey} draw="redo" disabled={disabled || held || (history.ready && !history.summary?.play.redo.head)} onClick={(e) => actions.redo({ control: "toolbar-redo", detail: e.detail })} />
       <HistoryDialogs />
     </span>
   );
@@ -335,7 +335,8 @@ export function HistoryLoading(props: { slot: HTMLElement | null }) {
  * components/IconButton.tsx. Its own, since Fit and Find draw shapes of
  * their own beside Undo, Redo and Full screen from Icon.tsx, and all of
  * them keep the text color: they are the bar's actions, not a header's
- * close.
+ * close. `words` stand beside the icon where a wide bar has the room
+ * (topBarFit.ts WORD_STEPS), and the button is then as wide as they are.
  */
 function IconButton(props: {
   label: string;
@@ -347,6 +348,10 @@ function IconButton(props: {
   keys?: KeyHint | null;
   draw: IconName | { path: string };
   onClick(e: { detail: number }): void;
+  /** Drawn beside the icon: its name's first words. */
+  words?: string;
+  /** Opens nothing that names it, so on a touch screen a tap on its icon alone shows its name as it acts. */
+  tapNames?: boolean;
   /** On the icon, such as the View button's flip to the view's turn. */
   iconStyle?: CSSProperties;
   /** What a popover's anchor adds (components/Popover.tsx anchorProps). */
@@ -354,7 +359,9 @@ function IconButton(props: {
 }) {
   // The name on hover, keyboard focus and a long press, never the native title (docs/design/design-v1-icons.md 3.2).
   const tip = withKey(props.title, props.keys ?? null);
-  const tooltip = useTooltip(tip, { describes: addsWords(tip, props.label) });
+  const tooltip = useTooltip(tip, { describes: addsWords(tip, props.label), ...(props.tapNames && !props.words ? { tapName: props.label } : null) });
+  // Words that say all the tooltip would need none.
+  const tipped = tip !== props.words;
   return (
     <>
       <button
@@ -364,19 +371,25 @@ function IconButton(props: {
         disabled={props.disabled}
         aria-keyshortcuts={props.keys?.aria}
         {...props.anchor}
-        {...tooltip.anchor()}
+        {...(tipped ? tooltip.anchor() : null)}
         onClick={props.onClick}
         style={{
           flex: "none",
-          display: "grid",
-          placeItems: "center",
-          width: theme.touch,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: theme.space(1.5),
+          boxSizing: "border-box",
+          minWidth: theme.touch,
           height: theme.touch,
-          padding: 0,
+          padding: props.words ? `0 ${theme.space(2)}px` : 0,
           border: `${theme.line.border}px solid transparent`,
           borderRadius: theme.radius.md,
           background: "transparent",
           color: props.disabled ? theme.color.textDisabled : theme.color.text,
+          fontSize: theme.font.body14,
+          fontWeight: theme.weight.strong,
+          whiteSpace: "nowrap",
           cursor: props.disabled ? "default" : "pointer",
         }}
       >
@@ -387,8 +400,9 @@ function IconButton(props: {
             <path d={props.draw.path} fill="currentColor" />
           </svg>
         )}
+        {props.words}
       </button>
-      {tooltip.tip}
+      {tipped ? tooltip.tip : null}
     </>
   );
 }
@@ -407,7 +421,7 @@ function IconButton(props: {
  * phones, leaves only the status, and the room's menu holds the View row
  * (D-261026-12).
  */
-export function ViewButton(props: { onOpen?(open: boolean): void; folded?: boolean }) {
+export function ViewButton(props: { onOpen?(open: boolean): void; folded?: boolean; words?: boolean }) {
   const choice = useRoomViewChoice();
   useViewVoice(choice);
   useWeatherVoice();
@@ -416,7 +430,7 @@ export function ViewButton(props: { onOpen?(open: boolean): void; folded?: boole
   // No tuck into the bar's padding, as the last button has: Fit always follows it, and a phone's 6 px gap would leave the two overlapping.
   return (
     <span style={{ flex: "none", display: "flex" }}>
-      {wide ? <ViewPopover choice={choice} onOpen={props.onOpen} /> : <ViewSheet choice={choice} />}
+      {wide ? <ViewPopover choice={choice} onOpen={props.onOpen} words={props.words} /> : <ViewSheet choice={choice} />}
     </span>
   );
 }
@@ -424,7 +438,7 @@ export function ViewButton(props: { onOpen?(open: boolean): void; folded?: boole
 /** Where the marked edge faces at each turn: the drawing's up and to the right, flipped (Icon.tsx viewIsometric). */
 const ISO_FLIP: Readonly<Record<Turn, CSSProperties | undefined>> = { 0: undefined, 1: { transform: "scaleY(-1)" }, 2: { transform: "scale(-1, -1)" }, 3: { transform: "scaleX(-1)" } };
 
-function ViewIconButton(props: { choice: ViewChoiceState; onClick(e: { detail: number }): void; anchor?: Parameters<typeof IconButton>[0]["anchor"] }) {
+function ViewIconButton(props: { choice: ViewChoiceState; words?: boolean; onClick(e: { detail: number }): void; anchor?: Parameters<typeof IconButton>[0]["anchor"] }) {
   const { shown } = props.choice;
   const keys = useKeyHint("view");
   return (
@@ -433,6 +447,7 @@ function ViewIconButton(props: { choice: ViewChoiceState; onClick(e: { detail: n
       title={VIEW_TIP}
       keys={keys}
       draw={shown.kind === "isometric" ? "viewIsometric" : "viewTopDown"}
+      words={props.words ? VIEW_GROUP : undefined}
       iconStyle={shown.kind === "isometric" ? ISO_FLIP[shown.turn] : undefined}
       onClick={props.onClick}
       anchor={props.anchor}
@@ -440,7 +455,7 @@ function ViewIconButton(props: { choice: ViewChoiceState; onClick(e: { detail: n
   );
 }
 
-function ViewPopover(props: { choice: ViewChoiceState; onOpen?(open: boolean): void }) {
+function ViewPopover(props: { choice: ViewChoiceState; onOpen?(open: boolean): void; words?: boolean }) {
   const handle = usePopover({ kind: "dialog" });
   const { onOpen } = props;
   const open = handle.open;
@@ -452,7 +467,7 @@ function ViewPopover(props: { choice: ViewChoiceState; onOpen?(open: boolean): v
   const { onClick, ...anchor } = handle.anchorProps;
   return (
     <>
-      <ViewIconButton choice={props.choice} onClick={onClick} anchor={anchor} />
+      <ViewIconButton choice={props.choice} words={props.words} onClick={onClick} anchor={anchor} />
       <Popover handle={handle} side="below" bound={viewportBound} title={VIEW_GROUP}>
         <ViewMenuBody choice={props.choice} steadyTurns />
       </Popover>
@@ -496,7 +511,7 @@ function viewportBound(): Rect {
  * padding as its last button. `tuck` false keeps it whole where Full screen
  * follows at a phone's tight gap, whose box would stand over its last 2 px.
  */
-export function FitButton(props: { tuck?: boolean }) {
+export function FitButton(props: { tuck?: boolean; words?: boolean }) {
   const slot = useScoped(fitSlot);
   const keys = useKeyHint("fit");
   return (
@@ -504,6 +519,8 @@ export function FitButton(props: { tuck?: boolean }) {
       <IconButton
         label="Fit the map to the screen"
         title="Fit the map to the screen"
+        words={props.words ? "Fit the map" : undefined}
+        tapNames
         keys={keys}
         draw={{ path: "M4 4h6v2H6v4H4zm10 0h6v6h-2V6h-4zM4 14h2v4h4v2H4zm14 0h2v6h-6v-2h4z" }}
         onClick={() => slot.fit?.()}
@@ -525,7 +542,7 @@ export function FullscreenButton() {
   const keys = useKeyHint("fullscreen");
   return (
     <span style={{ flex: "none", display: "flex", marginRight: -theme.space(2) }}>
-      <IconButton label={label} title={label} keys={keys} draw={on ? "leaveFullScreen" : "fullScreen"} onClick={() => void toggleFullscreen()} />
+      <IconButton label={label} title={label} tapNames keys={keys} draw={on ? "leaveFullScreen" : "fullScreen"} onClick={() => void toggleFullscreen()} />
     </span>
   );
 }
@@ -543,7 +560,7 @@ export function FullscreenButton() {
  * the notice that says the same: a press asks. The toast goes once another
  * press would say something else.
  */
-export function FindButton(props: { openSheet(): OpenSheet | null }) {
+export function FindButton(props: { openSheet(): OpenSheet | null; words?: boolean }) {
   const slot = useScoped(fitSlot);
   const store = useRoomStore();
   const ui = useRoomUi();
@@ -571,10 +588,13 @@ export function FindButton(props: { openSheet(): OpenSheet | null }) {
     slot.show?.((viewport, bars, bar, pick) => findTokenCamera(viewport, target, bars, largerEach(cover, bar), pick, token));
   };
   return (
-    <span style={{ flex: "none", display: "flex", marginRight: -theme.space(2) }}>
+    // Beside its icon alone the next button stands 8 px closer. Beside its words that would run the two together.
+    <span style={{ flex: "none", display: "flex", marginRight: props.words ? 0 : -theme.space(2) }}>
       <IconButton
         label="Find my token"
         title="Find my token"
+        words={props.words ? "Find my token" : undefined}
+        tapNames
         draw={{ path: "M11 1h2v4h-2zm0 18h2v4h-2zM1 11h4v2H1zm18 0h4v2h-4zM12 5a7 7 0 1 0 0 14a7 7 0 1 0 0-14zm0 2a5 5 0 1 1 0 10a5 5 0 1 1 0-10zm0 2.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5z" }}
         onClick={find}
       />

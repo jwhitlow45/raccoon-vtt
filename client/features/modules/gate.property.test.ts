@@ -145,7 +145,7 @@ describe("the gating property", () => {
   });
 
   test("the top bar and the builder's modes leave out exactly a hidden part's", () => {
-    const content = { phone: false, roomy: false, role: "dm" as Role, search: true, nowPlaying: true, clock: true, blackout: false, fullscreen: true, phase: false, gaps: true, view: true, volume: true, floor: false, strip: "none" as const, faces: 0, timerOver: false, yourTurn: false, words: [] as string[] };
+    const content = { phone: false, roomy: false, role: "dm" as Role, search: true, nowPlaying: true, clock: true, blackout: false, fullscreen: true, phase: false, gaps: true, find: false, view: true, fit: true, volume: true, floor: false, strip: "none" as const, faces: 0, timerOver: false, yourTurn: false, words: [] as string[] };
     fc.assert(
       fc.property(role, choices, (r, c) => {
         const bar = shownBar({ ...content, role: r }, c);

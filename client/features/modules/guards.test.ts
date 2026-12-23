@@ -121,7 +121,7 @@ describe("panels, the top bar and the builder", () => {
   });
 
   test("the top bar leaves out a hidden part's parts before the fit", () => {
-    const content = { phone: false, roomy: false, role: "dm" as const, search: true, nowPlaying: true, clock: true, blackout: false, fullscreen: true, phase: false, gaps: true, view: true, volume: true, floor: false, strip: "none" as const, faces: 0, timerOver: false, yourTurn: false, words: [] };
+    const content = { phone: false, roomy: false, role: "dm" as const, search: true, nowPlaying: true, clock: true, blackout: false, fullscreen: true, phase: false, gaps: true, find: false, view: true, fit: true, volume: true, floor: false, strip: "none" as const, faces: 0, timerOver: false, yourTurn: false, words: [] };
     assert.equal(shownBar(content, NO_CHOICES), content);
     const off = withChoice(withChoice(withChoice(NO_CHOICES, "dm", "sound", false), "dm", "time", false), "dm", "isometric", false);
     assert.deepEqual(shownBar(content, off), { ...content, nowPlaying: false, volume: false, clock: false, view: false });

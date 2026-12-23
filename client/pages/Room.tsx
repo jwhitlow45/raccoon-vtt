@@ -1816,7 +1816,9 @@ function TopBar(props: {
     fullscreen: fullscreenOnBar({ phone: props.compact, roomy: props.roomy, supported: fullscreenSupported() }),
     phase: !props.compact && dm && phaseNames !== null,
     gaps: iso,
+    find: props.canFit && role === "player",
     view: iso && props.canFit,
+    fit: props.canFit,
     volume: props.speaker && (role === "dm" || role === "player"),
     floor: props.canFit && heldFloors.length > 1,
     strip: stripIn,
@@ -1868,13 +1870,14 @@ function TopBar(props: {
     const overflow = row.scrollWidth - row.clientWidth - tuck;
     const nameEl = strip?.querySelector<HTMLElement>("[data-rvtt-strip-name]");
     const turnName = nameEl ? nameEl.getBoundingClientRect().width / effectiveZoom(nameEl) : null;
-    // A phone's player chip shrinks before the row overflows, so what it cuts off the player's own name counts too (topBarFit.ts nameNeedsStep).
-    const chipName = props.compact ? row.querySelector<HTMLElement>("[data-chip-name]") : null;
-    const chipCut = chipName ? chipName.scrollWidth - chipName.clientWidth : 0;
-    // Less than a letter and its ellipsis (about 1.5 em) reads as a stray stroke, not a name, so the chip draws its dot alone instead (LP33-B-CHIP-1).
-    const chipSliver = chipName !== null && chipCut > 0 && chipName.clientWidth < 1.5 * (parseFloat(getComputedStyle(chipName).fontSize) || 0);
-    // The room's name shrinks before anything else, so a part joining a roomy bar would cut it with the row never overflowing.
-    const nameCut = props.roomy && headingRef.current ? headingRef.current.scrollWidth - headingRef.current.clientWidth : 0;
+    // A player's chip shrinks before the row overflows, so what it cuts off the player's own name counts too (topBarFit.ts nameNeedsStep).
+    const cutOff = (el: HTMLElement) => (props.compact ? el.scrollWidth - el.clientWidth : textCut(el));
+    const chipName = row.querySelector<HTMLElement>("[data-chip-name]");
+    const chipCut = chipName ? cutOff(chipName) : 0;
+    // On a phone, less than a letter and its ellipsis (about 1.5 em) reads as a stray stroke, not a name, so the chip draws its dot alone instead (LP33-B-CHIP-1).
+    const chipSliver = props.compact && chipName !== null && chipCut > 0 && chipName.clientWidth < 1.5 * (parseFloat(getComputedStyle(chipName).fontSize) || 0);
+    // The room's name shrinks before anything else, so a part joining a roomy bar, or words beside a wide one's icons, would cut it with the row never overflowing.
+    const nameCut = (props.roomy || !props.compact) && headingRef.current ? cutOff(headingRef.current) : 0;
     const next = fitStep(record, key, { width: row.clientWidth, overflow, name: turnName, chipCut, chipSliver, nameCut }, steps, names);
     if (!sameRecord(next, record)) setRecord(next);
   }, [content.strip, shape.band, props.placement, props.compact, props.roomy, strip, record, key, steps, names]);
@@ -1961,10 +1964,10 @@ function TopBar(props: {
         {props.undo ? <UndoButtons tuck={!(iso && props.canFit) && !beforeFullscreen} /> : null}
         {shape.phase ? <PhaseMenu /> : null}
         {props.placement === "bar" ? <InitiativeStrip placement="bar" notice={notice} stripRef={setStrip} fit={stripFit} onTurn={onTurn} /> : null}
-        {props.canFit && role === "player" ? <FindButton openSheet={props.openSheet} /> : null}
+        {props.canFit && role === "player" ? <FindButton openSheet={props.openSheet} words={shape.findWords} /> : null}
         {shape.floor === "name" || shape.floor === "icon" ? <FloorButton form={shape.floor} onOpen={setFloorOpen} /> : null}
-        {content.view ? <ViewButton onOpen={setViewOpen} folded={shape.viewFold} /> : null}
-        {props.canFit ? <FitButton tuck={!beforeFullscreen} /> : null}
+        {content.view ? <ViewButton onOpen={setViewOpen} folded={shape.viewFold} words={shape.viewWords} /> : null}
+        {props.canFit ? <FitButton tuck={!beforeFullscreen} words={shape.fitWords} /> : null}
         {shape.fullscreen ? <FullscreenButton /> : null}
       </div>
       {props.placement === "band" ? <InitiativeStrip placement="band" notice={notice} onTurn={onTurn} /> : null}
@@ -1972,6 +1975,18 @@ function TopBar(props: {
       {role === "dm" || role === "player" ? <ChipDialogs openTime={props.openTime} /> : null}
     </header>
   );
+}
+
+/**
+ * What an element of one line cuts off its text, in its own px. Read from
+ * the text's drawn width, since scrollWidth and clientWidth are whole pixels:
+ * a name half a pixel short already ends in an ellipsis with the two alike.
+ */
+function textCut(el: HTMLElement): number {
+  const text = document.createRange();
+  text.selectNodeContents(el);
+  const cut = (text.getBoundingClientRect().width - el.getBoundingClientRect().width) / effectiveZoom(el);
+  return Math.max(el.scrollWidth - el.clientWidth, cut > 0.1 ? cut : 0);
 }
 
 /**

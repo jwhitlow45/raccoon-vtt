@@ -65,7 +65,16 @@ export type NowPlayingForm = "full" | "compact" | "off";
 export type FloorForm = "name" | "icon" | "menu";
 
 /**
- * The steps from 900 px up, in the order the bar takes them (design-v1-qol.md
+ * The words beside Find my token's, Fit the map's and View's icons from
+ * 900 px up, which leave one button at a time and before anything else,
+ * since each icon keeps its place and its name in its tooltip. Find my
+ * token's go first, the longest, and View's last, the shortest.
+ */
+export const WORD_STEPS = ["wordsFind", "wordsFit", "wordsView"] as const;
+
+/**
+ * The steps from 900 px up, in the order the bar takes them, after the
+ * words beside icons (WORD_STEPS) (design-v1-qol.md
  * 4, The give-way, 0 to 12, with step 10's two halves apart). Each but
  * Search's puts what left the bar into the DM menu. Floor's name leaves
  * right after the Phase menu (`floorIcon`, docs/design/design-v1-floors.md
@@ -79,6 +88,7 @@ export type FloorForm = "name" | "icon" | "menu";
  * wider, and no other step makes up for it.
  */
 export type WideStep =
+  | (typeof WORD_STEPS)[number]
   | "searchIcon"
   | "facesThree"
   | "clockOff"
@@ -99,6 +109,7 @@ export type WideStep =
   | "eyeSlim";
 
 export const WIDE_STEPS: readonly WideStep[] = [
+  ...WORD_STEPS,
   "searchIcon",
   "facesThree",
   "clockOff",
@@ -189,8 +200,12 @@ export type BarContent = {
   phase: boolean;
   /** The gaps may tighten, once Isometric is offered. */
   gaps: boolean;
+  /** Find my token: a player's, on a scene. */
+  find: boolean;
   /** The View button. */
   view: boolean;
+  /** Fit the map, on a scene. */
+  fit: boolean;
   /**
    * This device's speaker (features/sound/device/Speaker.tsx): a DM's or a
    * player's bar once the role is known, not View as a player, whose
@@ -259,6 +274,9 @@ export function stepsFor(c: BarContent): BarStep[] {
   }
   const strip = c.strip !== "none";
   const wide: Record<WideStep, boolean> = {
+    wordsFind: c.find,
+    wordsFit: c.fit,
+    wordsView: c.view,
     searchIcon: c.search,
     facesThree: strip && c.faces > STRIP_FACES_FEW,
     clockOff: c.clock,
@@ -292,11 +310,12 @@ export type FitRecord = { key: string; width: number; taken: number; nameCap: nu
 /**
  * The row as measured, in layout px: its own width (clientWidth), what its
  * content overflows it by, and the turn chip's name as drawn, null while
- * it draws none. `chipCut` is what a phone's row cuts off the player's own
+ * it draws none. `chipCut` is what the row cuts off the player's own
  * name in their chip, which shrinks rather than overflow the row.
- * `chipSliver` is that name drawn narrower than a letter and its ellipsis.
- * `nameCut` is what a roomy row cuts off the room's name, which shrinks
- * before anything else does.
+ * `chipSliver` is that name drawn narrower than a letter and its ellipsis,
+ * on a phone.
+ * `nameCut` is what a roomy row, or one from 900 px up, cuts off the room's
+ * name, which shrinks before anything else does.
  */
 export type FitMeasure = { width: number; overflow: number; name: number | null; chipCut?: number; chipSliver?: boolean; nameCut?: number };
 
@@ -368,18 +387,24 @@ const NAME_STEPS: readonly BarStep[] = ["searchPanels", "tightGaps"];
 /**
  * The steps a cut name takes. A roomy bar's ROOMY_STEPS fold nothing
  * either, since the map can spare the band and Full screen stays in This
- * device and on its key, so they join a roomy bar's. On any other bar the
- * band stays off the list: it would take 48 px of a short map for a name.
+ * device and on its key, so they join a roomy bar's. On any other phone's
+ * bar the band stays off the list: it would take 48 px of a short map for a
+ * name. From 900 px up only the words beside icons make way for a name, so
+ * a long one still ends in an ellipsis rather than fold a button.
  */
 export function nameSteps(c: BarContent): readonly BarStep[] {
-  return c.phone && c.roomy ? [...ROOMY_STEPS, ...NAME_STEPS] : NAME_STEPS;
+  if (!c.phone) return WORD_STEPS;
+  return c.roomy ? [...ROOMY_STEPS, ...NAME_STEPS] : NAME_STEPS;
 }
 
-/** Whether a cut name takes the next step. The room's own name answers ROOMY_STEPS alone, so a long one never moves Search off the bar or tightens its gaps. */
+/** The steps the room's own name answers, so a long one never moves Search off a phone's bar or tightens its gaps. */
+const ROOM_NAME_STEPS: readonly BarStep[] = [...ROOMY_STEPS, ...WORD_STEPS];
+
+/** Whether a cut name takes the next step. */
 function nameNeedsStep(r: FitRecord, m: FitMeasure, steps: readonly BarStep[], names: readonly BarStep[]): boolean {
   const step = steps[r.taken];
   if (step === undefined || !names.includes(step)) return false;
-  return (m.chipCut ?? 0) > 0 || ((m.nameCut ?? 0) > 0 && (ROOMY_STEPS as readonly BarStep[]).includes(step));
+  return (m.chipCut ?? 0) > 0 || ((m.nameCut ?? 0) > 0 && ROOM_NAME_STEPS.includes(step));
 }
 
 /** Two records alike, so a check that changes nothing draws nothing again. */
@@ -409,6 +434,10 @@ export type BarShape = {
   tight: boolean;
   /** View, and Floor with it, folded into the Menu panel's rows. */
   viewFold: boolean;
+  /** The words beside the icons that have them, from 900 px up. */
+  findWords: boolean;
+  viewWords: boolean;
+  fitWords: boolean;
   /** The speaker on the bar. Folded, the DM menu or the You menu holds its Volume. */
   volume: boolean;
   floor: FloorForm | null;
@@ -444,6 +473,9 @@ export function shapeOf(c: BarContent, key: string, record: FitRecord | null): B
     faces,
     tight: has("tightGaps"),
     viewFold: has("viewFold"),
+    findWords: !c.phone && c.find && !has("wordsFind"),
+    viewWords: !c.phone && c.view && !has("wordsView"),
+    fitWords: !c.phone && c.fit && !has("wordsFit"),
     volume: c.volume && !has("volumeFold"),
     floor: !c.floor ? null : has("viewFold") ? "menu" : c.phone || has("floorIcon") ? "icon" : "name",
     nameCap: has("turnName") ? (drawn?.nameCap ?? 0) : null,

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import fc from "fast-check";
 import { STRIP_FACES_FEW, STRIP_NAME_MIN_PX, STRIP_NAME_PX, STRIP_NAME_YOURS_PX } from "../features/encounter/band.ts";
-import { fitKey, fitStep, fullscreenOnBar, nameSteps, ROOMY_STEPS, roomyBar, sameRecord, shapeOf, stepsFor, WIDE_STEPS, type BarContent, type BarShape, type BarStep, type FitMeasure, type FitRecord } from "./topBarFit.ts";
+import { fitKey, fitStep, fullscreenOnBar, nameSteps, ROOMY_STEPS, roomyBar, sameRecord, shapeOf, stepsFor, WIDE_STEPS, WORD_STEPS, type BarContent, type BarShape, type BarStep, type FitMeasure, type FitRecord } from "./topBarFit.ts";
 import { FLOOR_NAME_MAX_PX } from "../features/floors/bar.ts";
 
 /*
@@ -33,6 +33,9 @@ type Bar = { content: BarContent; words: Words; fight: boolean };
 /** What a player's chip draws besides its name, and the least a name may be cut to (a letter and its ellipsis, about 1.5 em at 13 px). */
 const CHIP_CHROME = 36;
 const LETTER_AND_ELLIPSIS = 20;
+
+/** Find my token, View and Fit the map with their words beside the icon (RoomChrome.tsx IconButton), at 14 px. */
+const WORDS_PX = { find: 130, view: 76, fit: 110 };
 
 const GAP = { wide: 12, wideTight: 6, phone: 6, phoneTight: 2 };
 
@@ -70,22 +73,23 @@ function drawn(bar: Bar, shape: BarShape): { parts: { w: number; min: number }[]
     const chip = 24 + inside.reduce((a, b) => a + b, 0) + 6 * (inside.length - 1);
     parts.push(fixed(chip + 8 + (dm ? 72 : yours ? 91 : 0)));
   }
-  if (c.role === "player") parts.push(fixed(44));
+  if (c.find) parts.push(fixed(shape.findWords ? WORDS_PX.find : 44));
   // Floor: its icon and the floor's name up to FLOOR_NAME_MAX_PX, inside 8 px each side, or the 44 px icon.
   if (shape.floor === "name") parts.push(fixed(16 + 20 + 6 + Math.min(words.floor ?? 0, FLOOR_NAME_MAX_PX)));
   if (shape.floor === "icon") parts.push(fixed(44));
-  if (c.view && !shape.viewFold) parts.push(fixed(44));
-  parts.push(fixed(44));
+  if (c.view && !shape.viewFold) parts.push(fixed(shape.viewWords ? WORDS_PX.view : 44));
+  if (c.fit) parts.push(fixed(shape.fitWords ? WORDS_PX.fit : 44));
   if (shape.fullscreen) parts.push(fixed(44));
   return { parts, name };
 }
 
 /**
  * What the row overflows its width by, after its shrinking parts have
- * shrunk as far as they go, and on a phone what it cuts off the room's
- * name, and off the player's chip, which shrinks only once the room name
- * is down to its few letters. As TopBar does, it measures the room's name
- * on a roomy bar alone.
+ * shrunk as far as they go, and what it cuts off the room's name, and off
+ * the player's chip. A phone's chip shrinks only once the room name is down
+ * to its few letters. From 900 px up the two share what the row lacks, by
+ * their widths. As TopBar does, it measures the room's name on a roomy bar
+ * and from 900 px up, not on any other phone's.
  */
 function measure(bar: Bar, shape: BarShape, width: number): FitMeasure {
   const { parts, name } = drawn(bar, shape);
@@ -94,12 +98,24 @@ function measure(bar: Bar, shape: BarShape, width: number): FitMeasure {
   const natural = parts.reduce((a, p) => a + p.w, 0) + gaps;
   const least = parts.reduce((a, p) => a + p.min, 0) + gaps;
   const [, room, chip] = parts;
-  const chipCut = bar.content.phone && bar.content.role === "player" && chip ? Math.max(0, Math.min(chip.w - chip.min, natural - width - (room!.w - room!.min))) : 0;
+  const lacks = Math.max(0, natural - width);
+  const player = bar.content.role === "player" && chip !== undefined;
+  const { room: roomCut, chip: chipCut } = bar.content.phone
+    ? { room: Math.min(room!.w - room!.min, lacks), chip: player ? Math.max(0, Math.min(chip.w - chip.min, lacks - (room!.w - room!.min))) : 0 }
+    : shared(room!, player ? chip : { w: 0, min: 0 }, lacks);
   // The chip's name is what its drawn width leaves after its dot, gaps and caret.
   const chipRoom = chip ? chip.w - chipCut - CHIP_CHROME : 0;
-  const chipSliver = chipCut > 0 && chipRoom < LETTER_AND_ELLIPSIS;
-  const nameCut = bar.content.roomy ? Math.max(0, Math.min(room!.w - room!.min, natural - width)) : 0;
+  const chipSliver = bar.content.phone && chipCut > 0 && chipRoom < LETTER_AND_ELLIPSIS;
+  const nameCut = bar.content.roomy || !bar.content.phone ? roomCut : 0;
   return { width, overflow: natural <= width ? 0 : Math.max(0, least - width), name, chipCut, chipSliver, nameCut };
+}
+
+/** What a wide row's room name and player's chip each lose of `lacks`: by their widths, and what one cannot give the other does. */
+function shared(room: { w: number; min: number }, chip: { w: number; min: number }, lacks: number): { room: number; chip: number } {
+  const [roomMost, chipMost] = [room.w - room.min, chip.w - chip.min];
+  const share = Math.min(chipMost, (lacks * chip.w) / (room.w + chip.w));
+  const first = Math.min(roomMost, lacks - share);
+  return { room: first, chip: Math.min(chipMost, lacks - first) };
 }
 
 /** Measures and steps until the record stops changing, as TopBar's layout effects do, and how many renders that took. */
@@ -168,7 +184,9 @@ const bars: fc.Arbitrary<Bar> = fc
       fullscreen: (!r.phone || roomy) && r.fullscreen,
       phase: !r.phone && dm && r.phase,
       gaps: r.iso,
+      find: r.canFit && !dm,
       view: r.iso && r.canFit,
+      fit: r.canFit,
       volume: r.speaker,
       floor: r.canFit && r.floors,
       strip,
@@ -181,7 +199,8 @@ const bars: fc.Arbitrary<Bar> = fc
     return { content, words: shown, fight: r.fight };
   });
 
-const isRoomyStep = (step: BarStep) => (ROOMY_STEPS as readonly BarStep[]).includes(step);
+/** The steps the room's own name takes: a roomy bar's band and Full screen, and a wide bar's words. */
+const forRoomName = (step: BarStep) => ([...ROOMY_STEPS, ...WORD_STEPS] as readonly BarStep[]).includes(step);
 
 /** The row's width in layout px: a phone's whole window, or a computer's map beside the side panel. */
 const widthFor = (bar: Bar) => (bar.content.phone ? fc.integer({ min: 240, max: 899 }) : fc.integer({ min: 380, max: 1500 }));
@@ -227,9 +246,9 @@ describe("the top bar's give-way (topBarFit)", () => {
           if (taken > 0 && steps[taken - 1] !== "turnName") {
             const fewer = { ...record!, taken: taken - 1, nameCap: steps.slice(0, taken - 1).includes("turnName") ? record!.nameCap : null };
             const less = measure(bar, shapeOf(bar.content, key, fewer), width);
-            // A cut name takes some steps too (nameNeedsStep): a player's own name Search's move and the tight gaps, and on a roomy bar that name and the room's the band and Full screen's leaving.
+            // A cut name takes some steps too (nameNeedsStep): a player's own name Search's move and the tight gaps, on a roomy bar that name and the room's the band and Full screen's leaving, and from 900 px up either the words beside icons.
             const last = steps[taken - 1]!;
-            const forName = ((less.chipCut ?? 0) > 0 && nameSteps(bar.content).includes(last)) || ((less.nameCut ?? 0) > 0 && isRoomyStep(last));
+            const forName = ((less.chipCut ?? 0) > 0 && nameSteps(bar.content).includes(last)) || ((less.nameCut ?? 0) > 0 && forRoomName(last));
             assert.ok(less.overflow > 0 || forName, `fits with one step fewer than ${steps[taken - 1]}`);
           }
           if (!bar.content.phone && bar.content.search) assert.ok(shape.search === "field" || shape.search === "icon");
@@ -283,7 +302,7 @@ describe("the top bar's give-way (topBarFit)", () => {
   });
 
   test("the speaker is on the bar at first, for the DM and players alike, and none is drawn without one", () => {
-    const at: BarContent = { phone: false, roomy: false, role: "player", search: true, nowPlaying: false, clock: false, blackout: false, fullscreen: true, phase: false, gaps: true, view: true, volume: true, floor: true, strip: "none", faces: 0, timerOver: false, yourTurn: false, words: [] };
+    const at: BarContent = { phone: false, roomy: false, role: "player", search: true, nowPlaying: false, clock: false, blackout: false, fullscreen: true, phase: false, gaps: true, find: true, view: true, fit: true, volume: true, floor: true, strip: "none", faces: 0, timerOver: false, yourTurn: false, words: [] };
     for (const c of [at, { ...at, role: "dm" as const }, { ...at, phone: true, fullscreen: false }]) {
       const steps = stepsFor(c);
       assert.equal(shapeOf(c, fitKey(c), null).volume, true);
@@ -345,7 +364,7 @@ describe("the top bar's give-way (topBarFit)", () => {
   });
 
   test("Pat on a 390 px phone with a long room name: the speaker takes Search's icon to the Panels field, not letters of his name, and at 320 px and 130% his chip keeps its dot beside the speaker", () => {
-    const content: BarContent = { phone: true, roomy: false, role: "player", search: true, nowPlaying: false, clock: false, blackout: false, fullscreen: false, phase: false, gaps: true, view: true, volume: true, floor: false, strip: "none", faces: 0, timerOver: false, yourTurn: false, words: ["E2E regress, a room name longer than the bar"] };
+    const content: BarContent = { phone: true, roomy: false, role: "player", search: true, nowPlaying: false, clock: false, blackout: false, fullscreen: false, phase: false, gaps: true, find: true, view: true, fit: true, volume: true, floor: false, strip: "none", faces: 0, timerOver: false, yourTurn: false, words: ["E2E regress, a room name longer than the bar"] };
     const bar: Bar = { content, words: { room: 300, youName: 77, clock: 0, phase: 0, turnName: 0, nowPlaying: 0, timer: 0 }, fight: false };
     // 390 px less the bar's 12 px each side: the chip would lose 32 px of its name with Search's icon on the bar.
     const phone = settle(bar, 366, null);
@@ -382,7 +401,7 @@ describe("the top bar's give-way (topBarFit)", () => {
   });
 
   test("Pat on a 390 px phone at 130% with an 80 character room name: Search is in the Panels field, the gaps are tight, and the chip is its dot instead of a stroke of its name", () => {
-    const content: BarContent = { phone: true, roomy: false, role: "player", search: true, nowPlaying: false, clock: false, blackout: false, fullscreen: false, phase: false, gaps: true, view: true, volume: true, floor: false, strip: "none", faces: 0, timerOver: false, yourTurn: false, words: ["The Sunken Halls of the Long-Forgotten Raccoon King and His Seven Hungry Cousins"] };
+    const content: BarContent = { phone: true, roomy: false, role: "player", search: true, nowPlaying: false, clock: false, blackout: false, fullscreen: false, phase: false, gaps: true, find: true, view: true, fit: true, volume: true, floor: false, strip: "none", faces: 0, timerOver: false, yourTurn: false, words: ["The Sunken Halls of the Long-Forgotten Raccoon King and His Seven Hungry Cousins"] };
     const bar: Bar = { content, words: { room: 600, youName: 60, clock: 0, phase: 0, turnName: 0, nowPlaying: 0, timer: 0 }, fight: false };
     // 390 px at 130% is 300 layout px, less the bar's 12 px each side.
     const { shape } = settle(bar, 276, null);
@@ -405,7 +424,9 @@ describe("the top bar's give-way (topBarFit)", () => {
       fullscreen: true,
       phase: true,
       gaps: true,
+      find: false,
       view: true,
+      fit: true,
       volume: true,
       floor: false,
       strip: fight ? "bar" : "none",
@@ -442,7 +463,9 @@ describe("the top bar's give-way (topBarFit)", () => {
         fullscreen: true,
         phase: false,
         gaps: true,
+        find: true,
         view: true,
+        fit: true,
         volume: true,
         floor: false,
         strip: "bar",
@@ -455,7 +478,7 @@ describe("the top bar's give-way (topBarFit)", () => {
       fight: true,
     });
     const steps = stepsFor(player(true).content);
-    assert.deepEqual(steps, ["searchIcon", "fullscreenOff", "tightGaps", "viewFold", "volumeFold", "turnName", "timerShort", "yourTurnOff"]);
+    assert.deepEqual(steps, ["wordsFind", "wordsFit", "wordsView", "searchIcon", "fullscreenOff", "tightGaps", "viewFold", "volumeFold", "turnName", "timerShort", "yourTurnOff"]);
     // A row 30 px short once the steps before the name's are taken: the name's cap is what it showed (120 on the player's turn) less 30.
     const running = player(false);
     const key = fitKey(running.content);
@@ -477,7 +500,7 @@ describe("the top bar's give-way (topBarFit)", () => {
   });
 
   test("a DM's 320 x 568 phone at 130% in a blackout with a long room name fits: last, the crossed eye slims to the dot's width (QC-B)", () => {
-    const content: BarContent = { phone: true, roomy: false, role: "dm", search: true, nowPlaying: false, clock: false, blackout: true, fullscreen: false, phase: false, gaps: true, view: true, volume: true, floor: false, strip: "none", faces: 0, timerOver: false, yourTurn: false, words: ["The Sunless Citadel and the Gulthias Tree"] };
+    const content: BarContent = { phone: true, roomy: false, role: "dm", search: true, nowPlaying: false, clock: false, blackout: true, fullscreen: false, phase: false, gaps: true, find: false, view: true, fit: true, volume: true, floor: false, strip: "none", faces: 0, timerOver: false, yourTurn: false, words: ["The Sunless Citadel and the Gulthias Tree"] };
     const bar: Bar = { content, words: { room: 330, youName: 60, clock: 0, phase: 0, turnName: 0, nowPlaying: 0, timer: 0 }, fight: false };
     const key = fitKey(content);
     const steps = stepsFor(content);
@@ -496,7 +519,7 @@ describe("the top bar's give-way (topBarFit)", () => {
   });
 
   test("the next faces go from five to three, then none, the DM's alone", () => {
-    const base: BarContent = { phone: false, roomy: false, role: "dm", search: false, nowPlaying: false, clock: false, blackout: false, fullscreen: false, phase: false, gaps: false, view: false, volume: false, floor: false, strip: "bar", faces: 5, timerOver: false, yourTurn: false, words: [] };
+    const base: BarContent = { phone: false, roomy: false, role: "dm", search: false, nowPlaying: false, clock: false, blackout: false, fullscreen: false, phase: false, gaps: false, find: false, view: false, fit: false, volume: false, floor: false, strip: "bar", faces: 5, timerOver: false, yourTurn: false, words: [] };
     assert.deepEqual(stepsFor(base), ["facesThree", "dmDot", "facesNone", "turnName"]);
     const record = (taken: number): FitRecord => ({ key: fitKey(base), width: 500, taken, nameCap: null });
     assert.equal(shapeOf(base, fitKey(base), null).faces, 5);
@@ -506,8 +529,11 @@ describe("the top bar's give-way (topBarFit)", () => {
     assert.equal(shapeOf({ ...base, phone: true, strip: "movable" }, "k", null).faces, STRIP_FACES_FEW, "a phone's bar shows three");
   });
 
-  test("the order is design-v1-qol.md 4's give-way, Search's step first, a player's Your turn last", () => {
+  test("the order is the words beside icons, then design-v1-qol.md 4's give-way, Search's step first, a player's Your turn last", () => {
     assert.deepEqual(WIDE_STEPS, [
+      "wordsFind",
+      "wordsFit",
+      "wordsView",
       "searchIcon",
       "facesThree",
       "clockOff",
@@ -527,7 +553,7 @@ describe("the top bar's give-way (topBarFit)", () => {
       "yourTurnOff",
       "eyeSlim",
     ]);
-    const phone: BarContent = { phone: true, roomy: false, role: "dm", search: true, nowPlaying: true, clock: false, blackout: true, fullscreen: false, phase: false, gaps: true, view: true, volume: true, floor: false, strip: "movable", faces: 4, timerOver: false, yourTurn: false, words: [] };
+    const phone: BarContent = { phone: true, roomy: false, role: "dm", search: true, nowPlaying: true, clock: false, blackout: true, fullscreen: false, phase: false, gaps: true, find: false, view: true, fit: true, volume: true, floor: false, strip: "movable", faces: 4, timerOver: false, yourTurn: false, words: [] };
     assert.deepEqual(stepsFor(phone), ["blackoutFold", "searchPanels", "band", "nowPlayingOff", "tightGaps", "viewFold", "volumeFold", "eyeSlim"]);
     assert.deepEqual(stepsFor({ ...phone, blackout: false }), ["dmDot", "searchPanels", "band", "nowPlayingOff", "tightGaps", "viewFold", "volumeFold"], "the dot is already its width");
     assert.ok(!stepsFor({ ...phone, role: "player", blackout: false }).includes("eyeSlim"), "a player has no eye");
@@ -538,9 +564,9 @@ describe("the top bar's give-way (topBarFit)", () => {
 
   test("Floor shows its name, then its icon right after the Phase menu leaves, then folds with View into the Menu panel, and a phone starts at its icon (docs/design/design-v1-floors.md 18.6)", () => {
     const w: Words = { room: 150, youName: 60, clock: 135, phase: 130, turnName: 120, nowPlaying: 200, timer: 40, floor: 90 };
-    const dm: BarContent = { phone: false, roomy: false, role: "dm", search: true, nowPlaying: false, clock: true, blackout: false, fullscreen: true, phase: true, gaps: true, view: true, volume: true, floor: true, strip: "none", faces: 0, timerOver: false, yourTurn: false, words: ["Tower", "Upper floor:3"] };
+    const dm: BarContent = { phone: false, roomy: false, role: "dm", search: true, nowPlaying: false, clock: true, blackout: false, fullscreen: true, phase: true, gaps: true, find: false, view: true, fit: true, volume: true, floor: true, strip: "none", faces: 0, timerOver: false, yourTurn: false, words: ["Tower", "Upper floor:3"] };
     const steps = stepsFor(dm);
-    assert.deepEqual(steps, ["searchIcon", "clockOff", "dmDot", "fullscreenOff", "phaseOff", "floorIcon", "tightGaps", "viewFold", "volumeFold"]);
+    assert.deepEqual(steps, ["wordsFit", "wordsView", "searchIcon", "clockOff", "dmDot", "fullscreenOff", "phaseOff", "floorIcon", "tightGaps", "viewFold", "volumeFold"]);
     const bar: Bar = { content: dm, words: w, fight: false };
     assert.equal(settle(bar, 1440, null).shape.floor, "name", "a wide bar has room for the floor's name");
     // Narrower and narrower, each form in its turn, never one with the next part's step taken first.
@@ -562,7 +588,7 @@ describe("the top bar's give-way (topBarFit)", () => {
   });
 
   test("a record for other content draws the first shape, and a wider row starts over before it measures", () => {
-    const c: BarContent = { phone: false, roomy: false, role: "dm", search: true, nowPlaying: false, clock: true, blackout: false, fullscreen: true, phase: false, gaps: false, view: false, volume: false, floor: false, strip: "none", faces: 0, timerOver: false, yourTurn: false, words: ["a"] };
+    const c: BarContent = { phone: false, roomy: false, role: "dm", search: true, nowPlaying: false, clock: true, blackout: false, fullscreen: true, phase: false, gaps: false, find: false, view: false, fit: false, volume: false, floor: false, strip: "none", faces: 0, timerOver: false, yourTurn: false, words: ["a"] };
     const stale: FitRecord = { key: "other", width: 600, taken: 3, nameCap: null };
     assert.equal(shapeOf(c, fitKey(c), stale).search, "field");
     const drawnRecord: FitRecord = { key: fitKey(c), width: 600, taken: 2, nameCap: null };
@@ -571,7 +597,7 @@ describe("the top bar's give-way (topBarFit)", () => {
   });
 
   test("a pixel's rounding left over cuts the name again, at the same width", () => {
-    const c: BarContent = { phone: false, roomy: false, role: "dm", search: false, nowPlaying: false, clock: false, blackout: false, fullscreen: false, phase: false, gaps: false, view: false, volume: false, floor: false, strip: "bar", faces: 0, timerOver: false, yourTurn: false, words: [] };
+    const c: BarContent = { phone: false, roomy: false, role: "dm", search: false, nowPlaying: false, clock: false, blackout: false, fullscreen: false, phase: false, gaps: false, find: false, view: false, fit: false, volume: false, floor: false, strip: "bar", faces: 0, timerOver: false, yourTurn: false, words: [] };
     const key = fitKey(c);
     const capped: FitRecord = { key, width: 500, taken: 2, nameCap: 90 };
     assert.deepEqual(stepsFor(c), ["dmDot", "turnName"]);
@@ -581,8 +607,8 @@ describe("the top bar's give-way (topBarFit)", () => {
   });
 
   /** A roomy DM's bar in a fight, as a laptop at 200% draws it. */
-  const roomyDm: BarContent = { phone: true, roomy: true, role: "dm", search: true, nowPlaying: false, clock: false, blackout: false, fullscreen: true, phase: false, gaps: true, view: true, volume: true, floor: false, strip: "movable", faces: 3, timerOver: false, yourTurn: false, words: ["Crypt of Ash"] };
-  const roomyPlayer: BarContent = { ...roomyDm, role: "player", faces: 0 };
+  const roomyDm: BarContent = { phone: true, roomy: true, role: "dm", search: true, nowPlaying: false, clock: false, blackout: false, fullscreen: true, phase: false, gaps: true, find: false, view: true, fit: true, volume: true, floor: false, strip: "movable", faces: 3, timerOver: false, yourTurn: false, words: ["Crypt of Ash"] };
+  const roomyPlayer: BarContent = { ...roomyDm, role: "player", find: true, faces: 0 };
 
   test("a roomy bar takes the band first, then Full screen's leaving, then a phone's own steps", () => {
     assert.deepEqual(stepsFor(roomyDm), ["band", "fullscreenOff", "dmDot", "searchPanels", "tightGaps", "viewFold", "volumeFold"]);
@@ -653,6 +679,41 @@ describe("the top bar's give-way (topBarFit)", () => {
     assert.deepEqual(takenWith(roomyPlayer, { nameCut: 40 }), ["band", "fullscreenOff"]);
     assert.deepEqual(takenWith(roomyDm, { nameCut: 40 }), ["band", "fullscreenOff"]);
     assert.deepEqual(takenWith({ ...roomyDm, strip: "none" }, { nameCut: 40 }), ["fullscreenOff"]);
+  });
+
+  test("from 900 px up a cut room name or a player's own takes the words off, one button at a time, and nothing else", () => {
+    const player: BarContent = { ...roomyPlayer, phone: false, roomy: false, strip: "none" };
+    for (const cut of [{ nameCut: 0.5 }, { chipCut: 5 }]) {
+      assert.deepEqual(takenWith(player, cut), ["wordsFind", "wordsFit", "wordsView"]);
+      assert.deepEqual(takenWith({ ...player, view: false }, cut), ["wordsFind", "wordsFit"]);
+      assert.deepEqual(takenWith({ ...player, find: false, view: false, fit: false }, cut), [], "with no words to give, the name keeps its ellipsis");
+    }
+    assert.deepEqual(takenWith(player, { nameCut: 0, chipCut: 0 }), []);
+    const key = fitKey(player);
+    const words = (taken: number) => {
+      const shape = shapeOf(player, key, { key, width: 0, taken, nameCap: null });
+      return [shape.findWords, shape.fitWords, shape.viewWords];
+    };
+    assert.deepEqual([0, 1, 2, 3].map(words), [[true, true, true], [false, true, true], [false, false, true], [false, false, false]]);
+    assert.deepEqual(shapeOf({ ...player, phone: true }, "phone", null).fitWords, false, "a phone's bar never has them");
+  });
+
+  test("from 900 px up a DM's bar keeps its words only while the room's name is whole, and draws them again once the row is wider", () => {
+    const content: BarContent = { phone: false, roomy: false, role: "dm", search: true, nowPlaying: false, clock: true, blackout: false, fullscreen: true, phase: false, gaps: true, find: false, view: true, fit: true, volume: true, floor: false, strip: "none", faces: 0, timerOver: false, yourTurn: false, words: ["Crypt of the Ash Abbot one-shot"] };
+    const bar: Bar = { content, words: { room: 230, youName: 0, clock: 135, phase: 0, turnName: 0, nowPlaying: 0, timer: 0 }, fight: false };
+    const key = fitKey(content);
+    // The row that shows everything whole, words and all.
+    const whole = measure(bar, shapeOf(content, key, null), 0).overflow + (230 - 40);
+    const at = (width: number, start: FitRecord | null = null) => settle(bar, width, start);
+    assert.deepEqual([at(whole).shape.fitWords, at(whole).shape.viewWords], [true, true]);
+    assert.deepEqual([at(whole - 1).shape.fitWords, at(whole - 1).shape.viewWords], [false, true], "Fit's go first");
+    const saved = WORDS_PX.fit - 44 + (WORDS_PX.view - 44);
+    assert.deepEqual([at(whole - saved).shape.fitWords, at(whole - saved).shape.viewWords], [false, false]);
+    assert.equal(measure(bar, at(whole - saved).shape, whole - saved).nameCut, 0, "the name whole again");
+    const long = at(whole - saved - 100);
+    assert.equal(long.shape.search, "field", "a name cut further folds nothing");
+    assert.equal(measure(bar, long.shape, whole - saved - 100).nameCut, 100);
+    assert.deepEqual(at(whole, long.record).shape, at(whole).shape, "and a wider row draws the words again");
   });
 
   test("a sideways 851 x 393 phone whose room name only Full screen cuts gives it up, and the name is whole", () => {
