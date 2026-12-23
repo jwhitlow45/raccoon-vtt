@@ -1,4 +1,4 @@
-import { useDeferredValue, useMemo, useState } from "react";
+import { useDeferredValue, useMemo, useState, useSyncExternalStore, type MouseEvent } from "react";
 import type { CustomMonster, ImageRef, StatBlock } from "#shared/model.ts";
 import type { SrdMonster } from "#shared/srd/monsters.ts";
 import { emptyStatBlock, statBlockFromSrd, statBlockOf } from "#shared/statBlock.ts";
@@ -9,6 +9,7 @@ import { Empty } from "../../components/Empty.tsx";
 import { FieldRow, Input } from "../../components/Field.tsx";
 import { Loading } from "../../components/Loading.tsx";
 import { Help, Section } from "../../components/Panel.tsx";
+import { hasKeyboard, subscribeKeyboard } from "../../lib/device.ts";
 import { useUnsavedSince } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomScope } from "../../state/scope.ts";
@@ -19,11 +20,12 @@ import { MonsterEditor } from "../monsters/MonsterEditor.tsx";
 import { MonsterImageSection } from "../monsters/MonsterImage.tsx";
 import { MonsterList, RoomBadge, type Listed } from "../monsters/MonsterList.tsx";
 import { SrdCredit, StatBlockView, useSrdMonsters } from "../monsters/StatBlockView.tsx";
+import { howStarted } from "../placing/start.ts";
 import { lairHelp } from "./factory.ts";
 import { useMonsterFilters } from "./filterState.ts";
 import { MonsterFilterBar } from "./MonsterFilters.tsx";
 import { monsterMatcher } from "./monsterSearch.ts";
-import { PLACE_TOOL_ID, setPending } from "./placement.ts";
+import { startPlacing } from "./placement.ts";
 import { ConfirmButton, NumberField, Stepper } from "./ui.tsx";
 import { SrdLoadFailed } from "../monsters/SrdLoadFailed.tsx";
 import { monsterPageKey, useRouteRequest } from "../search/route.ts";
@@ -146,6 +148,11 @@ export default function MonstersPanel(props: PanelProps) {
   );
 }
 
+/** What follows a press of Place: the tap on the map, and the way by keys on a device that has them (D-261222-141). */
+export function placeHelp(count: number, keyboard: boolean): string {
+  return `Then tap the map where ${count === 1 ? "it goes" : "they go"}${keyboard ? ", or aim with the arrow keys and press Enter" : ""}.`;
+}
+
 function MonsterDetail(props: {
   listed: Listed;
   onBack(): void;
@@ -177,12 +184,13 @@ function MonsterDetail(props: {
     else actions.dispatch({ t: "monster.update", monsterId: target.monsterId, patch: { defaultImage: next } });
   };
 
+  const keyboard = useSyncExternalStore(subscribeKeyboard, hasKeyboard, hasKeyboard);
+
   usePanelHeader({ title: m.name, parent: "Monsters", id: listed.key, onBack: props.onBack });
 
-  const place = () => {
+  const place = (e: MouseEvent) => {
     const source = listed.source === "room" ? { monsterId: listed.monster.id } : {};
-    setPending(scope, { kind: "monster", monster: m, ...source, count, hp: useTyped ? typedHp : null, hidden, inLair: lair !== null && inLair });
-    ui.setTool(PLACE_TOOL_ID);
+    startPlacing(scope, ui, { kind: "monster", monster: m, ...source, count, hp: useTyped ? typedHp : null, hidden, inLair: lair !== null && inLair }, howStarted(e));
     props.close({ placing: true });
   };
 
@@ -222,7 +230,7 @@ function MonsterDetail(props: {
         <Button variant="primary" size="sm" search="monsters.card.place" onClick={place} disabled={useTyped && typedHp === null}>
           {count === 1 ? "Place on the map" : `Place ${count} on the map`}
         </Button>
-        <Help tapWords>Then tap the map where {count === 1 ? "it goes" : "they go"}.</Help>
+        <Help tapWords>{placeHelp(count, keyboard)}</Help>
       </div>
       <MonsterImageSection target={target} name={m.name} image={image} fallback={fallback} onChange={setImage} />
       {listed.source === "room" ? (

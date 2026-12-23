@@ -21,7 +21,7 @@ import { ImageField } from "../images/ImageField.tsx";
 import { ImagePreview } from "../images/IconDisk.tsx";
 import { partMark } from "../modules/gate.ts";
 import { HiddenHere, Module, useModule } from "../modules/Gate.tsx";
-import { currentStageCamera } from "../scenes/stageCamera.ts";
+import { clearMiddle } from "../placing/start.ts";
 import { displayName, footprint } from "../../lib/scene.ts";
 import { handFocusOn } from "../../lib/handFocus.ts";
 import { useUnsavedInput, useUnsavedSince } from "../../lib/sheetSwipe.ts";
@@ -59,7 +59,6 @@ import {
 } from "./companions.ts";
 import { SIZE_WORDS } from "./resize.ts";
 import { FieldRow, NumberField, Select } from "./ui.tsx";
-import { groundAtMiddle } from "../../lib/view.ts";
 import { useLabels } from "../../state/labels.ts";
 import { useInitials } from "../../state/labels.ts";
 
@@ -285,12 +284,14 @@ export function CompanionForm(props: {
     setChoosing(false);
   };
   const name = character.name;
-  const live = currentStageCamera(scope);
-  const scene = sceneId ? view?.scenes[sceneId] : undefined;
-  const center = live
-    ? groundAtMiddle(live)
-    : { x: (scene?.bounds.w ?? 0) / 2, y: (scene?.bounds.h ?? 0) / 2 };
-  const placement = !view ? null : dm ? dmPlacement(view, character, { size: draft.size }, { sceneId, center }, selectedIds) : playerPlacement(view, character, { size: draft.size }, sceneId, selectedIds);
+  // Worked out anew as Add is pressed: the map may have moved since the form was last drawn, and the line promises the middle of the view.
+  const spotNow = () => {
+    if (!view) return null;
+    if (!dm) return playerPlacement(view, character, { size: draft.size }, sceneId, selectedIds);
+    const center = clearMiddle(scope, sceneId ? view.scenes[sceneId]?.bounds : undefined);
+    return dmPlacement(view, character, { size: draft.size }, { sceneId, center }, selectedIds);
+  };
+  const placement = spotNow();
   const choices = turnChoices(name, draft.what);
   const chosen = choices.find((c) => c.value === draft.turn) ?? choices[0]!;
   const besideHere = dm && sceneId !== null && Object.values(view?.tokens ?? {}).some((t) => t?.sceneId === sceneId && "ref" in t.actor && t.actor.ref === character.id);
@@ -302,9 +303,10 @@ export function CompanionForm(props: {
       setError(problem);
       return;
     }
-    if (!placement?.ok || waiting) return;
+    const spot = spotNow();
+    if (!spot?.ok || waiting) return;
     const id = actions.newId();
-    const op: ClientOp = { t: "token.create", token: companionInput(draft, { id, sceneId: placement.sceneId, x: placement.x, y: placement.y, elevation: placement.elevation }, character) };
+    const op: ClientOp = { t: "token.create", token: companionInput(draft, { id, sceneId: spot.sceneId, x: spot.x, y: spot.y, elevation: spot.elevation }, character) };
     const sentName = op.token.name;
     const onAnswer = (answer: OpAnswer, refusal?: OpRefusal) => {
       if (!mounted.current || !inSight.current) {

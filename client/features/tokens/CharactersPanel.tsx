@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type MouseEvent, type RefObject } from "react";
 import { useStore } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 import { clockNow } from "#shared/calendar.ts";
@@ -35,7 +35,8 @@ import { CompanionForm } from "./CompanionsSection.tsx";
 import { CREATURE_HEADING } from "./CreatureHeader.tsx";
 import { EffectIcon } from "./EffectIcon.tsx";
 import { newCharacter } from "./factory.ts";
-import { PLACE_TOOL_ID, setPending } from "./placement.ts";
+import { howStarted } from "../placing/start.ts";
+import { startPlacing } from "./placement.ts";
 import { newCharacterState, placementScene } from "./playerCharacters.ts";
 import { NumberField } from "./ui.tsx";
 
@@ -437,7 +438,8 @@ function NewCharacter(props: { formId: string; since: number; onDone(id: string 
   const leave = useLeaveForm(props.formId, typed, JSON.stringify(typed) !== start, (to) => props.onDone(null, to), props.opened, props.since);
   usePanelHeader({ title: "New character", parent: "Characters", id: "new-character", onBack: leave.press, armed: leave.asking ? DISCARD : null, backTo: ["new-character"] });
 
-  const create = (placeAfter: boolean) => {
+  /** `place` is the click that asked to place the character too, or null for Create alone. */
+  const create = (place: MouseEvent | null) => {
     if (!name.trim()) {
       setError("Give the character a name.");
       return;
@@ -456,16 +458,15 @@ function NewCharacter(props: { formId: string; since: number; onDone(id: string 
       ...(image ? { defaultImage: image } : {}),
     });
     if (actions.dispatch({ t: "character.create", character }) === null) return;
-    if (placeAfter && props.owner) {
+    if (place && props.owner) {
       const scene = view ? placementScene(view, shownId, role === "dm") : undefined;
       // The view already holds the new character, as the op is applied at once on this device.
       const latest = view && scene ? { ...view, characters: { ...view.characters, [id]: { ...character, rev: 0 } } } : null;
       const token = latest && scene ? myToken(scope, { view: latest, scene, character, memberId: props.owner, id: actions.newId() }) : null;
       if (token && actions.dispatch({ t: "token.create", token }) !== null) ui.select(token.id, { opens: true });
       props.close();
-    } else if (placeAfter) {
-      setPending(scope, { kind: "character", characterId: id, name: character.name });
-      ui.setTool(PLACE_TOOL_ID);
+    } else if (place) {
+      startPlacing(scope, ui, { kind: "character", characterId: id, name: character.name }, howStarted(place));
       props.close({ placing: true });
     }
     props.onDone(id, "back");
@@ -521,10 +522,10 @@ function NewCharacter(props: { formId: string; since: number; onDone(id: string 
       )}
       <ErrorText>{error}</ErrorText>
       <div style={{ display: "flex", flexWrap: "wrap", gap: theme.space(2) }}>
-        <Button variant="primary" size="sm" style={{ flex: "1 1 auto" }} onClick={() => create(true)}>
+        <Button variant="primary" size="sm" style={{ flex: "1 1 auto" }} onClick={create}>
           Create and place
         </Button>
-        <Button size="sm" style={{ flex: "1 1 auto" }} onClick={() => create(false)}>
+        <Button size="sm" style={{ flex: "1 1 auto" }} onClick={() => create(null)}>
           Create
         </Button>
         <Button size="sm" style={{ flex: "1 1 auto" }} onClick={leave.press}>

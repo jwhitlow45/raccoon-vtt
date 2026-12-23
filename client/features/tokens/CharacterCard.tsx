@@ -21,7 +21,6 @@ import { placeOnGround } from "../movement/ground.ts";
 import { BlockHeaderHost } from "../dice/BlockHeader.tsx";
 import { useBlockRoller } from "../monsters/AbilityGrid.tsx";
 import { PcStatBlock } from "../pcstats/PcStatBlock.tsx";
-import { currentStageCamera } from "../scenes/stageCamera.ts";
 import { characterAccess } from "./access.ts";
 import { deleteWarning, sharedNote } from "./characterDelete.ts";
 import { CharacterCompanions } from "./CompanionsSection.tsx";
@@ -32,7 +31,8 @@ import { HpSection } from "./HpSection.tsx";
 import { characterPageDraws } from "./panelDraws.ts";
 import { usePanelFolds, type FoldKey } from "./panelFolds.ts";
 import { cardCombat, combatSummary, headerActions, playersPlace, reactionSpent, type CardCombatId, type CardPartId } from "./panelOrder.ts";
-import { PLACE_TOOL_ID, setPending } from "./placement.ts";
+import { clearMiddle, howStarted } from "../placing/start.ts";
+import { startPlacing } from "./placement.ts";
 import { onSceneFloors, placementScene, playerToken } from "./playerCharacters.ts";
 import { QuickNumbers } from "./QuickNumbers.tsx";
 import { RestSection } from "./RestSection.tsx";
@@ -41,7 +41,6 @@ import { CardNotesField, SheetUrlField, StatsFields } from "./StatsSection.tsx";
 import { ConfirmButton, NumberField, TextField } from "./ui.tsx";
 import { isAssetImage } from "#shared/imageRef.ts";
 import type { PanelClose } from "../panels.ts";
-import { groundAtMiddle } from "../../lib/view.ts";
 
 export const SIZE_OPTIONS: { value: CreatureSize; label: string }[] = [
   { value: "tiny", label: "Tiny" },
@@ -314,9 +313,8 @@ function PlaceToken(props: { character: Character; close: PanelClose }) {
   return (
     <Button
       size="sm"
-      onClick={() => {
-        setPending(scope, { kind: "character", characterId: character.id, name: character.name });
-        ui.setTool(PLACE_TOOL_ID);
+      onClick={(e) => {
+        startPlacing(scope, ui, { kind: "character", characterId: character.id, name: character.name }, howStarted(e));
         props.close({ placing: true });
       }}
     >
@@ -327,11 +325,7 @@ function PlaceToken(props: { character: Character; close: PanelClose }) {
 
 /** The token a player puts down for a character of theirs: in the middle of the map they are looking at. */
 export function myToken(scope: RoomScope, input: Omit<Parameters<typeof playerToken>[0], "center"> & { view: Pick<RoomState, "buildChunks"> }): TokenInput | null {
-  const live = currentStageCamera(scope);
-  const center = live
-    ? groundAtMiddle(live)
-    : { x: input.scene.bounds.w / 2, y: input.scene.bounds.h / 2 };
-  const token = playerToken({ ...input, center });
+  const token = playerToken({ ...input, center: clearMiddle(scope, input.scene.bounds) });
   return token && placeOnGround(input.view.buildChunks, token);
 }
 
