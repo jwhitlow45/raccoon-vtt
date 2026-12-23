@@ -8,7 +8,7 @@ import { gridOfShape } from "#shared/rules/grid.ts";
 import { encodeHeights } from "#shared/rules/heights.ts";
 import { hexAt, hexCenter, type HexGrid } from "#shared/rules/hex.ts";
 import type { SrdMonster } from "#shared/srd/monsters.ts";
-import { room, scene } from "#shared/testutil.ts";
+import { rng, room, scene, token } from "#shared/testutil.ts";
 import { TOP_DOWN } from "../../lib/view.ts";
 import { RoomScope } from "../../state/scope.ts";
 import { stageKeysSlot } from "../../state/shortcuts.ts";
@@ -119,7 +119,7 @@ describe("the marker's keys", () => {
 
 describe("placing at the marker", () => {
   const SRD = JSON.parse(readFileSync(new URL("../../../shared/srd/monsters.json", import.meta.url), "utf8")) as SrdMonster[];
-  const GOBLINS: Pending = { kind: "monster", monster: SRD.find((m) => m.srdId === "goblin-warrior")!, count: 4, hp: null, hidden: false, inLair: false };
+  const GOBLINS: Extract<Pending, { kind: "monster" }> = { kind: "monster", monster: SRD.find((m) => m.srdId === "goblin-warrior")!, count: 4, hp: null, hidden: false, inLair: false };
   const CASES: readonly (readonly [string, Pending])[] = [
     ["a blank monster", { kind: "blank", tokenKind: "monster" }],
     ["4 × Goblin Warrior", GOBLINS],
@@ -151,6 +151,24 @@ describe("placing at the marker", () => {
       assert.deepEqual(tap.log.sent, log.sent, "a tap at the same point");
     });
   }
+
+  test("200 random spots, crowds and choices: the ghosts are always just what Enter then sends", () => {
+    const random = rng(11);
+    const int = (lo: number, hi: number) => lo + Math.floor(random() * (hi - lo + 1));
+    for (let i = 0; i < 200; i++) {
+      const state = platform(random() < 0.5 ? {} : { gridShape: random() < 0.5 ? "hexRows" : "hexColumns" });
+      for (let k = int(0, 12); k > 0; k--) state.tokens[`c${k}`] = token(`c${k}`, { x: int(0, 15), y: int(0, 15), size: random() < 0.3 ? "large" : "medium" });
+      const { host, scope, ctx, log, marker } = setUp(state);
+      scope.get(stageKeysSlot).middle = () => ({ x: random() * 16, y: random() * 16 });
+      setPending(scope, random() < 0.3 ? { kind: "blank", tokenKind: "object" } : { ...GOBLINS, count: int(1, 20) });
+      host.show();
+      for (let k = int(0, 6); k > 0; k--) host.step(([[0, -1], [1, 0], [0, 1], [-1, 0]] as const)[int(0, 3)]!, random() < 0.2 ? 5 : 1);
+      const ghosts = scope.get(placersSlot).get("add-token")!.ghosts(marker()!.at, ctx);
+      host.commit();
+      assert.ok(log.sent.length > 0, `run ${i}`);
+      assert.deepEqual(ghosts.map((g) => (g.kind === "token" ? bare(g.token) : g)), log.sent.map((op) => bare(op.token)), `run ${i}`);
+    }
+  });
 
   test("with no marker the button places in the middle of the map in view, and marks nothing as placed by keys", () => {
     const { host, log, slot } = setUp();

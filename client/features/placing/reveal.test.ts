@@ -39,6 +39,8 @@ test("a cell larger than the clear map is centered on its aim, with a ring that 
   const frame = markerFrame(phone, aim, aim);
   assert.equal(frame.keeps, "point");
   assert.equal(frame.ring.x1 - frame.ring.x0, 292, "the clear map's 308 px of height, its shorter side, less 16");
+  const at = moved(aim, revealShift(phone, aim, aim));
+  assert.deepEqual([(at.x0 + at.x1) / 2, (at.y0 + at.y1) / 2], [160, 214], "on both sides, the longer one too, where the ring alone would fit off the middle");
 });
 
 test("every marker ends up in view, and a second look moves nothing", () => {
