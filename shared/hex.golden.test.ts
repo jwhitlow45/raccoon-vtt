@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { lineAudience } from "./logRings.ts";
 import type { RoomState, Viewer } from "./model.ts";
-import { canApply } from "./permissions.ts";
+import { canApply, DICE_IN_FIGHT, REST_IN_FIGHT } from "./permissions.ts";
 import { opSchema, type Op } from "./protocol.ts";
 import { hash128, projectStateForOp, stableStringify, type ProjectedState } from "./project.ts";
 import { readEntity } from "./keys.ts";
@@ -138,6 +138,12 @@ function touchBlind(state: RoomState, who: Viewer, op: Op, code: string, message
 /** A second row for a creature, which the build before took (one row a creature, D-261128-041, 045). */
 function oneRowRefused(op: Op, message: string): boolean {
   return (op.t === "encounter.start" || op.t === "encounter.add") && / is already in the fight(, so no one was added\. Press again to add the rest)?\.$/.test(message);
+}
+
+/** A player's rest, or a Hit Point Die they spend, while their copy holds a fight, which the build before let through (D-261222-320). It is the last check, so nothing else was wrong with the op. */
+function restWaits(op: Op, message: string): boolean {
+  if (op.t === "actor.rest") return message === REST_IN_FIGHT;
+  return (op.t === "actor.use" || op.t === "actor.hitDieRoll") && message === DICE_IN_FIGHT;
 }
 
 /** The scene an op the touch rule judges acts on, or null for one it never judges. */
@@ -297,7 +303,7 @@ function run(seed: number): { input: string; output: string } {
     const op = guardedBefore(opSchema.parse(randomOp(r, state, who)), state);
     inputs.push(stableStringify(op));
     const decision = canApply(op, who, state, deps);
-    outputs.push(decision.ok || oneRowRefused(op, decision.message) ? "allowed" : touchBlind(state, who, op, decision.code, decision.message));
+    outputs.push(decision.ok || oneRowRefused(op, decision.message) || restWaits(op, decision.message) ? "allowed" : touchBlind(state, who, op, decision.code, decision.message));
     const result = applyOp(state, op, who, beforeCovers(op, env(100 + i)));
     outputs.push(...answer(state, result));
     if (!result.ok) continue;
