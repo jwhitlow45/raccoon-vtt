@@ -1110,6 +1110,80 @@ describe("raccoon-vtt: a sheet's field over the phone keyboard", { timeout: 900_
   });
 
   /*
+   * A tap takes focus from the field between its press and its click. What typing alone held in place must stand until
+   * the click (lib/keyboardInset.ts followTyping): the roll card, which a notice that stays leaves too little room, and
+   * the token bar over a page made short by the keyboard.
+   */
+  test("kb-23. at 320 x 568 at 130%, a tap on the roll card's Send after a Total, with a fall told meanwhile, sends it", async () => {
+    const view: View = { width: 320, height: 568, scale: 1.3, keyboard: 260 };
+    await setUp(pat, view);
+    const briar = uuidv7();
+    const id = uuidv7();
+    await ops.send({ t: "character.create", character: { id: briar, name: "Briar", size: "medium", ownerIds: [run.patId], actor: actor(12), level: 5 } });
+    await ops.send({ t: "roll.ask", request: { id, test: { kind: "save", choices: [{ ability: "dex" }] }, dc: 14, dcShown: true, resultShown: true, targets: [{ characterId: run.thorn }] } });
+    try {
+      const card = pat.getByRole("dialog", { name: "The DM asks for a roll" });
+      const total = card.getByLabel("Total Thorn rolled");
+      await total.tap();
+      await openKeys(pat, view);
+      await total.fill("17");
+      await ops.send({ t: "actor.hp", target: { characterId: briar }, change: { kind: "damage", amount: 12 } });
+      await pat.getByText(/Briar/).first().waitFor({ state: "attached" });
+      await settledBox(card, "the card with Briar's fall told");
+      await card.getByRole("button", { name: /^Send / }).tap();
+      await waitFor("the total in the DM's copy", () => (dmSocket.state!.rolls[id]?.targets[0]?.total === 17 ? true : null), 10_000).catch(() => assert.fail("no total came: the tap missed Send"));
+    } finally {
+      await closeKeys(pat, view);
+      await ops.send({ t: "roll.close", rollIds: [id] });
+      await ops.send({ t: "character.delete", characterId: briar });
+    }
+  });
+
+  test("kb-24. at 320 x 568 at 130% with the page resized for the keyboard, a tap on the token bar's Apply after a number applies it", async () => {
+    const view: View = { width: 320, height: 568, scale: 1.3, keyboard: 260, native: true };
+    await setUp(pat, view);
+    const hpNow = () => dmSocket.state!.characters[run.thorn]!.actor.hp.cur;
+    const before = hpNow();
+    const bar = await thornsBar(pat);
+    const hp = (await barControl(bar, "HP change", "textbox")).first();
+    await hp.tap();
+    try {
+      await openKeys(pat, view);
+      await hp.fill("5");
+      const form = bar.locator("form").filter({ has: pat.getByRole("textbox", { name: "HP change" }) }).first();
+      await form.getByRole("button", { name: "Apply", exact: true }).tap();
+      await waitFor("the damage in the DM's copy", () => (hpNow() === before - 5 ? true : null), 10_000).catch(() => assert.fail(`Thorn has ${hpNow()} HP, not ${before - 5}: the tap missed Apply`));
+    } finally {
+      await closeKeys(pat, view);
+    }
+    await ops.send({ t: "actor.hp", target: { characterId: run.thorn }, change: { kind: "heal", amount: 5 } });
+    await waitFor("Thorn's HP back", () => (hpNow() === before ? true : null));
+  });
+
+  test("kb-25. at 320 x 568, a tap on Heal in the sheet after a name of two lines is typed turns Heal on, though the name takes a line more", async () => {
+    const view: View = { width: 320, height: 568, scale: 1, keyboard: 216 };
+    await setUp(pat, view);
+    const sheet = await thornsSheet(pat);
+    const heal = sheet.getByRole("radio", { name: "Heal", exact: true }).first();
+    await sheet.getByRole("button", { name: "Thorn, rename" }).first().tap();
+    const name = sheet.getByRole("textbox", { name: /^(Character|Token) name$/ }).first();
+    try {
+      await name.fill("Thorn of the Long and Winding River Valley Beyond");
+      const at = await settledBox(heal, "Heal while the name is typed");
+      // By its place, as a finger does: the tap of a locator would find Heal again after it moved.
+      await pat.touchscreen.tap((at.left + at.right) / 2, (at.top + at.bottom) / 2);
+      await name.waitFor({ state: "detached" });
+      assert.equal(await heal.isChecked(), true, "the tap missed Heal");
+      assert.ok(Math.abs((await box(heal)).top - at.top) > 5, "the name took another line once the tap was done");
+    } finally {
+      await ops.send({ t: "character.update", characterId: run.thorn, patch: { name: "Thorn" } });
+      await ops.send({ t: "token.update", tokenId: run.thornToken, patch: { name: "Thorn" } });
+      await sheet.getByRole("button", { name: "Thorn, rename" }).first().waitFor();
+      await sheet.getByRole("radio", { name: "Damage", exact: true }).first().tap();
+    }
+  });
+
+  /*
    * Sideways over the visual viewport, as iOS Safari's keyboard is, before any fight: the ask opens the alerts over the
    * whole screen, which must stop at the keyboard's top for Total to scroll into view (LP23-A-KBD-1). In the fight the
    * card folds into "Roll asked" first and opens where the toolbar's lift already stops it.

@@ -306,27 +306,71 @@ export function followField(scroller: HTMLElement, margin: number): { keep(): vo
   };
 }
 
+/** How long after a press ends its click may still come. One that never comes, as after a long press, must not hold the typing for good. */
+const CLICK_WAIT_MS = 400;
+
+/**
+ * Tells `changed` whether someone types in a surface, where `within` says
+ * whether focus is in a field of it now. A tap on the surface's own Send
+ * or Apply takes focus from the field between its press and its click. A
+ * surface that folded or moved there would leave from under the finger,
+ * and the click would miss. So typing that a press ends lasts until that
+ * press's click has been handled.
+ */
+export function followTyping(within: () => boolean, changed: (typing: boolean) => void): () => void {
+  let pressing = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const read = () => {
+    if (within()) changed(true);
+    else if (!pressing) changed(false);
+  };
+  const endIn = (ms: number) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      pressing = false;
+      read();
+    }, ms);
+  };
+  const onDown = () => {
+    clearTimeout(timer);
+    pressing = true;
+  };
+  const onUp = () => endIn(CLICK_WAIT_MS);
+  // In a task of its own: a change told here would be drawn before the button's own click handler runs.
+  const onPressed = () => endIn(0);
+  const listeners: [string, () => void][] = [
+    ["focusin", read],
+    ["focusout", read],
+    ["pointerdown", onDown],
+    ["pointerup", onUp],
+    ["click", onPressed],
+    ["pointercancel", onPressed],
+  ];
+  read();
+  for (const [type, fn] of listeners) document.addEventListener(type, fn, true);
+  return () => {
+    clearTimeout(timer);
+    for (const [type, fn] of listeners) document.removeEventListener(type, fn, true);
+  };
+}
+
 /**
  * Whether focus is in a field inside `ref` that opens the on-screen
- * keyboard: a surface holding it freezes the choices that would hide it,
- * fold it or turn it modal while someone types there (docs/design/design.md 14.4).
+ * keyboard, through the click of a tap that takes it away (followTyping):
+ * a surface holding it freezes the choices that would hide it, fold it or
+ * turn it modal while someone types there (docs/design/design.md 14.4).
  */
 export function useTypingWithin(ref: RefObject<HTMLElement | null>): boolean {
   const [typing, setTyping] = useState(false);
-  useEffect(() => {
-    const read = () => {
-      const el = ref.current;
-      const active = document.activeElement;
-      setTyping(el !== null && active instanceof HTMLElement && el.contains(active) && opensKeyboard(active));
-    };
-    read();
-    document.addEventListener("focusin", read, true);
-    document.addEventListener("focusout", read, true);
-    return () => {
-      document.removeEventListener("focusin", read, true);
-      document.removeEventListener("focusout", read, true);
-    };
-  }, [ref]);
+  useEffect(
+    () =>
+      followTyping(() => {
+        const el = ref.current;
+        const active = document.activeElement;
+        return el !== null && active instanceof HTMLElement && el.contains(active) && opensKeyboard(active);
+      }, setTyping),
+    [ref],
+  );
   return typing;
 }
 

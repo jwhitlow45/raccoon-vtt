@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { after, describe, test } from "node:test";
+import { after, describe, test, type TestContext } from "node:test";
 import { SHEET_MIN_HEIGHT, sheetCap, sheetFoot, sheetKeyboard, sheetMaxHeight, sheetRoom, sheetTop } from "../components/sheetCap.ts";
-import { fieldScroll, holdsField, keyboardView, keyboardViewNow, opensKeyboard, readKeyboardView, subscribeKeyboard, type FocusTarget, type ViewportSource } from "./keyboardInset.ts";
+import { fieldScroll, followTyping, holdsField, keyboardView, keyboardViewNow, opensKeyboard, readKeyboardView, subscribeKeyboard, type FocusTarget, type ViewportSource } from "./keyboardInset.ts";
 
 /** A 390 x 844 phone, as the Room lays its sheet: the 52 px top bar and the 60 px toolbar, no safe areas. */
 const PHONE = { height: 844, safeTop: 0, safeBottom: 0, insetTop: 52, insetBottom: 60 };
@@ -72,6 +72,91 @@ class FakeViewport extends EventTarget implements ViewportSource {
     this.dispatchEvent(new Event("resize"));
   }
 }
+
+describe("typing in a surface, through the tap that ends it", () => {
+  const setUp = (t: TestContext) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const doc = new EventTarget();
+    const g = globalThis as unknown as { document?: unknown };
+    const before = g.document;
+    g.document = doc;
+    let within = false;
+    const told: boolean[] = [];
+    const stop = followTyping(() => within, (typing) => void (typing !== told.at(-1) && told.push(typing)));
+    t.after(() => {
+      stop();
+      g.document = before;
+    });
+    const send = (type: string) => void doc.dispatchEvent(new Event(type));
+    const focus = (inside: boolean) => {
+      within = inside;
+      send(inside ? "focusin" : "focusout");
+    };
+    return { send, focus, stop, typing: () => told.at(-1), told };
+  };
+
+  test("a tap on Send takes focus from the field, and the typing lasts until its click has been handled", (t) => {
+    const at = setUp(t);
+    at.focus(true);
+    assert.equal(at.typing(), true);
+    // A finger's focus moves after it has lifted, just before the click.
+    at.send("pointerdown");
+    at.send("pointerup");
+    at.focus(false);
+    assert.equal(at.typing(), true, "the card stays up under the finger");
+    at.send("click");
+    assert.equal(at.typing(), true, "and still while the button handles the click");
+    t.mock.timers.tick(0);
+    assert.equal(at.typing(), false);
+    assert.deepEqual(at.told, [false, true, false]);
+  });
+
+  test("a press back into the field goes on typing", (t) => {
+    const at = setUp(t);
+    at.focus(true);
+    at.send("pointerdown");
+    at.focus(false);
+    at.focus(true);
+    at.send("click");
+    t.mock.timers.tick(1_000);
+    assert.equal(at.typing(), true);
+  });
+
+  test("a press that scrolls, or lifts with no click, ends the typing too", (t) => {
+    const at = setUp(t);
+    for (const [end, wait] of [["pointercancel", 0], ["pointerup", 400]] as const) {
+      at.focus(true);
+      at.send("pointerdown");
+      at.focus(false);
+      at.send(end);
+      assert.equal(at.typing(), true, end);
+      t.mock.timers.tick(wait);
+      assert.equal(at.typing(), false, end);
+    }
+  });
+
+  test("the end of one press never ends the next one's hold", (t) => {
+    const at = setUp(t);
+    at.focus(true);
+    at.send("pointerdown");
+    at.send("pointerup");
+    t.mock.timers.tick(300);
+    at.send("pointerdown");
+    at.focus(false);
+    t.mock.timers.tick(300);
+    assert.equal(at.typing(), true);
+    at.send("click");
+    t.mock.timers.tick(0);
+    assert.equal(at.typing(), false);
+  });
+
+  test("focus that leaves with no press, as by Tab or the keyboard's Done, ends the typing at once", (t) => {
+    const at = setUp(t);
+    at.focus(true);
+    at.focus(false);
+    assert.equal(at.typing(), false);
+  });
+});
 
 describe("the keyboard's view as the page hears it, with a fake visual viewport", () => {
   const viewport = new FakeViewport();

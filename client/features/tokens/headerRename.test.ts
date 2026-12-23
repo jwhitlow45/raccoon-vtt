@@ -47,6 +47,13 @@ const open = async () => {
   await press("Enter");
 };
 
+/** A press on `on`, and the task after its click, in which a name field left by it closes. */
+const tapElsewhere = async (on: Parameters<typeof pointer>[0], options?: Parameters<typeof pointer>[1]) => {
+  await pointer(on, options);
+  await new Promise((done) => setTimeout(done, 5));
+  await settled();
+};
+
 describe("renaming a creature from its name", () => {
   test("the name is a button named by it, in the heading, whose words stay the name alone", () => {
     assert.equal(button()!.getAttribute("aria-label"), "Goblin 3, rename");
@@ -103,7 +110,7 @@ describe("renaming a creature from its name", () => {
     page.body.appendChild(other);
     await open();
     await type("Snag");
-    await pointer(other);
+    await tapElsewhere(other);
     assert.deepEqual(sent, ["Snag"]);
     assert.ok(field() === null);
     assertFocus(other);
@@ -112,6 +119,20 @@ describe("renaming a creature from its name", () => {
     await press("Tab");
     assert.deepEqual(sent, ["Snag", "Snagg"]);
     assertFocus(other);
+    page.body.removeChild(other);
+  });
+
+  for (const focuses of [true, false]) test(`the name comes back only once a tap elsewhere has clicked, on a button that takes ${focuses ? "" : "no "}focus`, async () => {
+    const other = page.createElement("button");
+    page.body.appendChild(other);
+    const there: boolean[] = [];
+    other.addEventListener("click", () => there.push(field() !== null));
+    await open();
+    await type("Snag of the Long and Winding River");
+    await tapElsewhere(other, { focuses });
+    assert.deepEqual(there, [true], "the field still holds its one line as the click lands");
+    assert.ok(field() === null);
+    assert.deepEqual(sent, ["Snag of the Long and Winding River"]);
     page.body.removeChild(other);
   });
 

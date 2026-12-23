@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { ImageRef } from "#shared/model.ts";
 import { fieldStyle } from "../../components/Field.tsx";
 import { Icon, type IconName } from "../../components/Icon.tsx";
@@ -7,6 +7,7 @@ import { useTooltip, type TipAnchor } from "../../components/Tooltip.tsx";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { isComposing } from "../../lib/composing.ts";
 import { holdKey } from "../../lib/heldKey.ts";
+import { followTyping } from "../../lib/keyboardInset.ts";
 import { SAVED_VALUE_ATTR } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
 import type { Initials } from "../../lib/tokenView.ts";
@@ -245,7 +246,7 @@ function RenamableName(props: { name: string; spoken: string; rename: HeaderRena
  * rename made elsewhere until someone types, and a panel that closes around
  * it saves what was typed. `home` is the name button's id, where Escape
  * sends focus (lib/escape.ts). The button is back by the time the room
- * asks, since the field closes as it loses focus.
+ * asks, since the field closes as a key takes its focus.
  */
 function NameField(props: { rename: HeaderRename; home: string; onLeave(byKey: boolean): void }) {
   const { rename } = props;
@@ -261,6 +262,16 @@ function NameField(props: { rename: HeaderRename; home: string; onLeave(byKey: b
     field?.focus();
     // Never select(): iOS ignores it on a box the viewer tapped.
     field?.setSelectionRange(0, field.value.length);
+  }, [box]);
+  // The name can stand on more lines than the field did, so it comes back once the click of a tap elsewhere has landed, not from under the finger.
+  const onLeave = useRef(props.onLeave);
+  onLeave.current = props.onLeave;
+  useEffect(() => {
+    let typed = false;
+    return followTyping(() => document.activeElement === box.current, (typing) => {
+      if (typed && !typing) onLeave.current(byKey.current);
+      typed = typing;
+    });
   }, [box]);
   return (
     <input
@@ -280,7 +291,6 @@ function NameField(props: { rename: HeaderRename; home: string; onLeave(byKey: b
       }}
       onBlur={() => {
         if (focus.onBlur()) commit();
-        props.onLeave(byKey.current);
       }}
       onKeyDown={(e) => {
         if (isComposing(e.nativeEvent)) return;
