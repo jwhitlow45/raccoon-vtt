@@ -13,10 +13,10 @@ import { assertCanvasAt, ConsoleWatch, dragCells, OpSocket, pagePoint, Shots, So
  * Thistle, each at a desk. The east of the cave is under fog and holds a
  * Goblin Warrior the players have not met. A second creature, Zorvath,
  * is hidden in the open. Each page's notes are read as its voice says them.
- * - fm-1: Pat drops Thistle on the Wolf: one note, after the server's answer.
+ * - fm-1: Pat drops Thistle on the Wolf: one note, in the move's own message. The DM puts Thistle back, and a second drop says it again.
  * - fm-2: Pat's arrow keys through two allies to a clear square say nothing.
  * - fm-3: Pat drops Thistle on Zorvath's square: no label and no note, and Pat's page never hears of Zorvath.
- * - fm-4: Dana's arrow key puts the Boss on the fogged goblin: the move's line, then the note, with the number Dana's board shows.
+ * - fm-4: Dana's arrow key puts the Boss on the fogged goblin: the move and then the note in one message, with the number Dana's board shows. With Say token moves off, the note alone.
  * - fm-5: Dana's drag onto it says so on its label, and gives no note.
  * - fm-6: Pat moves off Thistle's turn twice in one fight and once in the next: the first and the third say so.
  * A walk the server stops short, refusals and late answers are moveHelp.test.ts's and moveHelp.random.test.ts's.
@@ -79,7 +79,7 @@ function actor(hp: number) {
   return { hp: { cur: hp, max: hp, temp: 0 }, life: "alive", ac: 13, speeds: { walk: 30 }, initBonus: 2, passivePerception: 10, senses: "", effects: [], deathSaves: { ok: 0, fail: 0 }, notes: "", dmNotes: "" };
 }
 
-/** Starts recording what the page's polite voice says, as a screen reader hears each change. */
+/** Starts recording what the page's polite voice says from now on, as a screen reader hears each change. */
 async function listen(page: Page): Promise<void> {
   await page.evaluate(`(() => {
     globalThis.__heardStop?.();
@@ -94,6 +94,9 @@ async function listen(page: Page): Promise<void> {
         if (text !== "") heard.push(text);
       }
     };
+    // What a region already holds was said before this.
+    look();
+    heard.length = 0;
     const observer = new MutationObserver(look);
     observer.observe(document.body, { subtree: true, childList: true, characterData: true });
     globalThis.__heardStop = () => observer.disconnect();
@@ -104,7 +107,7 @@ function heard(page: Page): Promise<string[]> {
   return page.evaluate(() => (globalThis as unknown as { __heard?: string[] }).__heard ?? []);
 }
 
-/** The move notes among what the page said since it last began to listen, once any still waiting would have come. */
+/** The messages with a move's note in them since the page last began to listen, once any still waiting would have come. */
 async function notes(page: Page): Promise<string[]> {
   await sleep(PAST_NOTE_MS);
   return (await heard(page)).filter((text) => /'s space\.|isn't .+'s turn/.test(text));
@@ -156,6 +159,14 @@ async function dragReading(page: Page, from: Cell, to: Cell): Promise<string | n
   const says = await saysSpace(page);
   await page.mouse.up();
   return says;
+}
+
+/** The page with its Say token moves switch (client/features/device/settings.ts) set so, loaded afresh. */
+async function sayMoves(page: Page, on: boolean): Promise<void> {
+  await page.evaluate((value) => localStorage.setItem("rvtt.sayMoves", value), on ? "on" : "off");
+  await page.reload();
+  await page.getByRole("status", { name: "Connected" }).first().waitFor();
+  await page.locator(".konvajs-content").first().waitFor();
 }
 
 async function startFight(): Promise<void> {
@@ -259,9 +270,18 @@ describe("fe-movehelp: the notes after a move", { concurrency: false }, () => {
     await listen(pat);
     assert.equal(await dragReading(pat, { x: 5, y: 6 }, WOLF), "Ends in Wolf's space");
     await at(patSocket, run.thistle, WOLF);
-    await waitFor("the note said", async () => ((await heard(pat)).includes(WOLF_NOTE) ? true : null));
+    await waitFor("the note said", async () => ((await heard(pat)).some((text) => text.includes(WOLF_NOTE)) ? true : null));
+    await pat.locator("[data-toast]").filter({ hasText: WOLF_NOTE }).waitFor();
     await shots.take(pat, "fm-1-note");
-    assert.deepEqual(await notes(pat), [WOLF_NOTE]);
+    assert.deepEqual(await notes(pat), [`Thistle moved to J7. ${WOLF_NOTE}`]);
+    await put(run.thistle, { x: 5, y: 6 });
+    // The DM's move is said first, so the drop's message holds the drop alone.
+    await sleep(PAST_NOTE_MS);
+    await deselect(pat);
+    await listen(pat);
+    await dragCells(pat, run.bounds, { x: 5, y: 6 }, WOLF);
+    await at(patSocket, run.thistle, WOLF);
+    assert.deepEqual(await notes(pat), [`Thistle moved to J7. ${WOLF_NOTE}`], "the DM put Thistle back, so it is news again");
   });
 
   test("fm-2. Pat's arrow keys through two allies to a clear square say nothing", async () => {
@@ -287,22 +307,30 @@ describe("fe-movehelp: the notes after a move", { concurrency: false }, () => {
     assert.ok(!patSocket.everSaw("Zorvath"), "Pat's page was sent the hidden creature's name");
   });
 
-  test("fm-4. Dana's arrow keys put the Boss on the fogged goblin: the move's line, then the note", async () => {
-    await tapCell(dm, run.bounds, { x: 13, y: 8 });
-    await dm.getByRole("dialog", { name: "Goblin Boss actions" }).waitFor();
-    await listen(dm);
+  test("fm-4. Dana's arrow keys put the Boss on the fogged goblin: the move and the note in one message", async () => {
+    const step = async () => {
+      await tapCell(dm, run.bounds, { x: 13, y: 8 });
+      await dm.getByRole("dialog", { name: "Goblin Boss actions" }).waitFor();
+      await listen(dm);
+      for (let i = 0; i < 2; i++) {
+        await dm.keyboard.press("ArrowRight");
+        await sleep(120);
+      }
+      await at(dmSocket, run.boss, FOGGED);
+    };
     await listen(pat);
-    for (let i = 0; i < 2; i++) {
-      await dm.keyboard.press("ArrowRight");
-      await sleep(120);
-    }
-    await at(dmSocket, run.boss, FOGGED);
-    assert.deepEqual(await notes(dm), [BOSS_NOTE]);
-    const said = await heard(dm);
-    const moved = said.indexOf("Goblin Boss moved to P9.");
-    assert.ok(moved >= 0 && moved < said.indexOf(BOSS_NOTE), `the move's line comes first: ${said.join(" | ")}`);
-    assert.deepEqual(await notes(pat), [], "a DM's note reached Pat");
+    await step();
+    await dm.locator("[data-toast]").filter({ hasText: BOSS_NOTE }).waitFor();
     await shots.take(dm, "fm-4-dm-note");
+    assert.deepEqual(await notes(dm), [`Goblin Boss moved to P9. ${BOSS_NOTE}`]);
+    assert.deepEqual((await heard(dm)).filter((text) => text.includes("Goblin Boss moved")).length, 1, "the move was said apart from its note");
+    assert.deepEqual(await notes(pat), [], "a DM's note reached Pat");
+
+    await put(run.boss, { x: 13, y: 8 });
+    await sayMoves(dm, false);
+    await step();
+    assert.deepEqual(await notes(dm), [BOSS_NOTE], "with Say token moves off");
+    await sayMoves(dm, true);
   });
 
   test("fm-5. Dana's drag onto the fogged goblin says so on its label, and gives no note", async () => {
@@ -324,12 +352,12 @@ describe("fe-movehelp: the notes after a move", { concurrency: false }, () => {
       return notes(pat);
     };
     await startFight();
-    assert.deepEqual(await step({ x: 4, y: 8 }, { x: 4, y: 10 }), [OFF_TURN]);
+    assert.deepEqual(await step({ x: 4, y: 8 }, { x: 4, y: 10 }), [`Thistle moved to E11. ${OFF_TURN}`]);
     assert.deepEqual(await step({ x: 4, y: 10 }, { x: 4, y: 12 }), []);
     await ops.endFight();
     await waitFor("no fight on Pat's page", () => (patSocket.state && !patSocket.state.encounter ? true : null));
     await startFight();
-    assert.deepEqual(await step({ x: 4, y: 12 }, { x: 4, y: 10 }), [OFF_TURN]);
+    assert.deepEqual(await step({ x: 4, y: 12 }, { x: 4, y: 10 }), [`Thistle moved to E11. ${OFF_TURN}`]);
     await ops.endFight();
   });
 });
