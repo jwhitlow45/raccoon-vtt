@@ -964,6 +964,8 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocket {
   function considerBuildReload(): void {
     const reload = options.buildReload;
     if (!reload || previewOf !== undefined || newerBuild === null || newerBuild === noReloadFor || phase !== "open") return;
+    // The connection has just dropped: what detach tells the store asks this function while the phase still says open.
+    if (ws === null) return;
     const serverOp = newerBuild;
     if (reloadFor !== serverOp) {
       // Either answer is settled for this version, so the store's later changes read no storage for it.

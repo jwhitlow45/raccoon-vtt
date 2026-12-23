@@ -1939,6 +1939,35 @@ describe("a page on older code than the server (build frame)", () => {
     assert.deepEqual([b.reloads.length, b.kept.tried], [1, 12]);
   });
 
+  test("a connection lost while the note counts down starts the note over, whole, once the room is open again", () => {
+    const b = fakeBuild(10);
+    const s = setup({ buildReload: b.build });
+    s.socket.start();
+    openWith(s, 11);
+    s.clock.advance(BUILD_RELOAD_NOTE_MS / 2);
+    s.last().drop(1012);
+    s.clock.advance(1);
+    openWith(s, 11);
+    s.clock.advance(BUILD_RELOAD_NOTE_MS - 1);
+    assert.equal(b.reloads.length, 0, "the first note's time does not run on");
+    s.clock.advance(1);
+    assert.deepEqual([b.reloads.length, b.kept.tried], [1, 11]);
+  });
+
+  test("another version told on the same connection ends the note for the one before, and gets a whole one", () => {
+    const b = fakeBuild(10);
+    const s = setup({ buildReload: b.build });
+    s.socket.start();
+    openWith(s, 11);
+    s.clock.advance(BUILD_RELOAD_NOTE_MS / 2);
+    s.last().emit({ t: "build", opVersion: 12 });
+    s.room.ui.notify("the room goes on");
+    s.clock.advance(BUILD_RELOAD_NOTE_MS - 1);
+    assert.equal(b.reloads.length, 0);
+    s.clock.advance(1);
+    assert.deepEqual([b.reloads.length, b.kept.tried], [1, 12]);
+  });
+
   test("a table display, whose room reads as a player's and has no such view, still reloads", () => {
     const b = fakeBuild(10);
     // As DisplayRoom.tsx makes its store: a member of its own, in the player role.
