@@ -158,6 +158,9 @@ and for how to use it, the [DM guide](../dm-guide.md).
   and class resources.
 - [design-v1-undo-scope.md](design-v1-undo-scope.md): Undo during play, and
   reopening a group save.
+- [design-v1-damage-source.md](design-v1-damage-source.md): the words of a
+  fight's Log lines, and where each HP change came from, as far as its
+  reader may know.
 
 ## Panels, tools and layout
 
