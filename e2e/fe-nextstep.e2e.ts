@@ -535,6 +535,8 @@ describe("fe-nextstep: what a player who has just arrived does next", { concurre
     await button("Place Thistle").tap();
     const token = await waitFor("Thistle on the map", () => tokensOf(thistle)[0]);
     await noStep("Thistle is on the map");
+    // The toast goes with it, long before its own time runs out.
+    await toast(PLACE).waitFor({ state: "detached", timeout: 3_000 });
     assert.equal(await focusOn(), "map");
     assert.equal(tokensOf(thistle).length, 1);
     const { w, h } = dmSocket.state!.scenes[run.road]!.bounds;

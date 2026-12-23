@@ -2,7 +2,12 @@ import "../components/testing/register.ts";
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { createStore } from "zustand/vanilla";
-import { character, room, token } from "#shared/testutil.ts";
+import type { Op } from "#shared/protocol.ts";
+import { character, DM, P1, room, token } from "#shared/testutil.ts";
+import { LocalServer } from "../dev/localServer.ts";
+import { characterToken } from "../features/tokens/factory.ts";
+import { createRoomStore } from "../state/store.ts";
+import { FakeClock, FakeOutbox } from "../state/testing.ts";
 import { accentFor } from "../lib/accent.ts";
 import { BOARD_SCOPE, MEMBER_COLORS, theme } from "../lib/theme.ts";
 
@@ -76,7 +81,7 @@ describe("Find my token with none to find", () => {
     const { drawn } = await import("../components/testing/drawn.ts");
     const { PreviewContext } = await import("../features/dm/previewContext.ts");
     const { FindButton } = await import("./RoomChrome.tsx");
-    const s = { view: state, confirmed: state, you: { role: "player", memberId: "p1" }, sceneId: "s1", pending: [] };
+    const s = { view: state, confirmed: state, you: { role: "player", memberId: "p1" }, sceneId: "s1", pending: [], toasts: [] };
     const out: Press = { toasts: [], sent: [], opened: [] };
     const ui = {
       notify: (text: string, _tone: unknown, _die: unknown, action?: { label: string; run(): void }) => out.toasts.push({ text, label: action?.label, run: () => action?.run() }),
@@ -124,6 +129,103 @@ describe("Find my token with none to find", () => {
     const found = state();
     found.tokens.thi = token("thi", { ownerIds: ["p1"] });
     assert.deepEqual((await press(found)).toasts, []);
+  });
+});
+
+describe("Find my token's toast while it stands", () => {
+  const THISTLE = "Thistle is not on the map yet.";
+  const thistle = character("thistle", { name: "Thistle", ownerIds: ["p1"] });
+
+  /** P1's page on the room's own store, after a press of Find my token there. `takes` has the server answer what the page sent, and `dm` is a DM's change that reaches the page. */
+  async function asked(change: (s: ReturnType<typeof room>) => void) {
+    const { drawn } = await import("../components/testing/drawn.ts");
+    const { FindButton } = await import("./RoomChrome.tsx");
+    const state = room();
+    state.meta.settings.playersCreateCharacters = true;
+    change(state);
+    const server = new LocalServer(state, P1);
+    const outbox = new FakeOutbox();
+    const store = createRoomStore({ roomId: "R1", you: P1, clock: new FakeClock(), random: () => 0.5, clientId: "c1" });
+    const { ui, store: view } = store;
+    store.setOutbox(outbox);
+    const resync = () => store.applySnapshot(server.hello({ resumeFrom: store.prepareHello().resumeFrom }));
+    resync();
+    const tree = drawn(FindButton, { openSheet: () => null }, (child) =>
+      createElement(RoomProvider, { store: view, actions: store as never, ui, assets: {} as never, children: createElement(RoomScopeProvider, { scope: new RoomScope(), children: child }) }),
+    ) as unknown as { props: { children: { props: { onClick(): void } } } };
+    const find = () => tree.props.children.props.onClick();
+    find();
+    return {
+      server, store, ui, find, resync,
+      toasts: () => view.getState().toasts.map((t) => t.text),
+      /** The toast's button, as ToastNote presses it. */
+      press: () => {
+        const toast = view.getState().toasts[0]!;
+        ui.dismissToast(toast.id);
+        toast.action!.run();
+      },
+      dm: (op: unknown) => {
+        const ev = server.external(op as Op, DM);
+        assert.ok(ev, `the room refused ${JSON.stringify(op)}, or P1 heard nothing of it`);
+        store.applyEv(ev);
+      },
+      takes: () => {
+        for (const msg of server.batch(outbox.sent.splice(0).flatMap((m) => (m.t === "op" ? [{ n: m.n, op: m.op }] : [])))) if (msg.t === "ev") store.applyEv(msg);
+      },
+      mine: () => Object.values(server.state.tokens).filter((t) => "ref" in t.actor && t.actor.ref === "thistle").length,
+    };
+  }
+  type Asked = Awaited<ReturnType<typeof asked>>;
+  const withThistle = (s: ReturnType<typeof room>) => void (s.characters.thistle = thistle);
+  const placed = (id: string) => ({ t: "token.create", token: characterToken(thistle, { id, sceneId: "s1", at: { x: 3, y: 3 } }) });
+
+  const gone: Record<string, { from: (s: ReturnType<typeof room>) => void; says: string; then: (p: Asked) => void }> = {
+    "the DM puts Thistle on the map": { from: withThistle, says: THISTLE, then: (p) => p.dm(placed("thi")) },
+    "this device places Thistle another way, before the server answers": { from: withThistle, says: THISTLE, then: (p) => void p.store.dispatch(placed("thi") as never) },
+    "players may place none any more": { from: withThistle, says: THISTLE, then: (p) => p.dm({ t: "room.update", settings: { playersCreateCharacters: false } }) },
+    "Thistle is deleted": { from: withThistle, says: THISTLE, then: (p) => p.dm({ t: "character.delete", characterId: "thistle" }) },
+    "another Thistle stands for the first after a reconnect": {
+      from: withThistle,
+      says: THISTLE,
+      then: (p) => {
+        assert.ok(p.server.external({ t: "character.delete", characterId: "thistle" } as Op, DM));
+        p.server.state = { ...p.server.state, characters: { other: { ...thistle, id: "other" } } };
+        p.resync();
+      },
+    },
+    "the DM gives a player with no character one": { from: () => {}, says: "You have no character yet.", then: (p) => p.dm({ t: "character.create", character: { ...thistle, rev: undefined } }) },
+  };
+  for (const [why, { from, says, then }] of Object.entries(gone))
+    test(`goes, and nothing else does, once ${why}`, async () => {
+      const p = await asked(from);
+      p.ui.notify("Saved.", "info");
+      assert.deepEqual(p.toasts(), [says, "Saved."]);
+      then(p);
+      assert.deepEqual(p.toasts(), ["Saved."]);
+    });
+
+  test("stays while it is true, and its button then places Thistle once", async () => {
+    const p = await asked(withThistle);
+    p.dm({ t: "token.create", token: { ...characterToken(thistle, { id: "gob", sceneId: "s1", at: { x: 8, y: 8 } }), kind: "monster", name: "Goblin", actor: token("gob").actor } });
+    p.find();
+    assert.deepEqual(p.toasts(), [THISTLE]);
+    p.press();
+    assert.deepEqual(p.toasts(), []);
+    p.takes();
+    assert.equal(p.mine(), 1);
+  });
+
+  test("a token the server refuses leaves the refusal's words alone, and the next press asks again", async () => {
+    const p = await asked(withThistle);
+    assert.ok(p.server.external({ t: "room.update", settings: { playersCreateCharacters: false } } as Op, DM));
+    p.press();
+    p.takes();
+    assert.equal(p.mine(), 0);
+    assert.equal(p.toasts().length, 1);
+    assert.ok(!p.toasts().includes(THISTLE));
+    p.resync();
+    p.find();
+    assert.equal(p.toasts().at(-1), `${THISTLE} The DM puts it there.`);
   });
 });
 

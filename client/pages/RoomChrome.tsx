@@ -13,8 +13,7 @@ import { uiScale } from "../features/device/settings.ts";
 import { usePreview } from "../features/dm/previewContext.ts";
 import { findRect, findTokenCamera, nextOwnToken, sheetCover, type OpenSheet } from "../features/find/findToken.ts";
 import { badgeText } from "../features/log/unread.ts";
-import { findNoneToast, stepOf } from "../features/nextStep/nextStep.ts";
-import { takeStep } from "../features/nextStep/take.ts";
+import { sayFindNone } from "../features/nextStep/take.ts";
 import { claimShown } from "../features/modules/gate.ts";
 import { useFeaturesHere } from "../features/modules/Gate.tsx";
 import type { FeatureChoices } from "../features/modules/store.ts";
@@ -541,7 +540,8 @@ export function FullscreenButton() {
  *
  * With none here it says the step that gets them one, with its button
  * where one press does it (features/nextStep), even after they dismissed
- * the notice that says the same: a press asks.
+ * the notice that says the same: a press asks. The toast goes once another
+ * press would say something else.
  */
 export function FindButton(props: { openSheet(): OpenSheet | null }) {
   const slot = useScoped(fitSlot);
@@ -556,8 +556,7 @@ export function FindButton(props: { openSheet(): OpenSheet | null }) {
     if (!view || !you || !sceneId) return;
     const token = nextOwnToken({ view, sceneId, memberId: you.memberId, lastId: lastRef.current });
     if (!token) {
-      const { text, button } = findNoneToast(stepOf({ view, you, sceneId }, preview));
-      ui.notify(text, "info", undefined, button ? { label: button.text, run: () => takeStep({ scope, room: store, actions, ui }, button.does) } : undefined);
+      sayFindNone({ scope, room: store, actions, ui }, preview);
       return;
     }
     lastRef.current = token.id;

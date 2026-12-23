@@ -7,7 +7,7 @@ import { sendJoin } from "../encounter/joinAway.ts";
 import { openNewCharacter } from "../tokens/characterPage.ts";
 import { placeMine } from "../tokens/placeMine.ts";
 import { focusPlaced } from "../tokens/placement.ts";
-import { stepOf, type StepButton } from "./nextStep.ts";
+import { findNone, stepOf, type StepButton } from "./nextStep.ts";
 
 type Page = {
   scope: RoomScope;
@@ -16,10 +16,12 @@ type Page = {
   ui: Pick<RoomUi, "openPanel" | "select" | "notify">;
 };
 
+type AskingPage = Page & { room: Pick<RoomViewStore, "getState" | "subscribe">; ui: Pick<RoomUi, "notify" | "dismissToast"> };
+
 /**
  * What a step's button does, the same from the notice and the toast of Find
- * my token. It reads the room as it is at the press, since a toast can
- * outlive the step it was made for, and then does nothing: a player the DM
+ * my token. It reads the room as it is at the press, since a button stands
+ * until the page is drawn again, and then does nothing: a player the DM
  * gave a character meanwhile is not sent to make another. The button leaves
  * with its press, so focus goes where the step goes on: the panel it
  * opened, or the token it placed.
@@ -47,4 +49,36 @@ export function takeStep(page: Page, does: StepButton["does"]): void {
       scope.get(panelFocusSlot).focus?.("tracker");
     }
   }
+}
+
+/**
+ * Find my token's toast when the player has none here: the step that gets
+ * them one, with its button. It stands only while another press would say
+ * the same. A token that comes onto the map, from the notice, the player's
+ * other device or the DM, takes the toast away at once, so its words are
+ * never false and its button never does nothing.
+ *
+ * It watches the room itself and not from a component, since the top bar
+ * may leave the page while the toast stands.
+ */
+export function sayFindNone(page: AskingPage, preview: boolean): void {
+  const { room, ui } = page;
+  const said = findNone(room.getState(), preview);
+  if (!said) return;
+  const { text, button } = said;
+  ui.notify(text, "info", undefined, button ? { label: button.text, run: () => takeStep(page, button.does) } : undefined);
+  const toast = room.getState().toasts.find((t) => t.text === text);
+  if (!toast) return;
+  const stop = room.subscribe((s) => {
+    if (!s.toasts.some((t) => t.id === toast.id)) return stop();
+    const now = findNone(s, preview);
+    if (now?.text === text && sameButton(now.button, button)) return;
+    stop();
+    ui.dismissToast(toast.id);
+  });
+}
+
+/** Two characters may have one name, so a button's words do not tell whose it is. */
+function sameButton(a: StepButton | null, b: StepButton | null): boolean {
+  return JSON.stringify(a?.does) === JSON.stringify(b?.does);
 }

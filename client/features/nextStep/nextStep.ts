@@ -248,6 +248,13 @@ export function findNoneToast(step: NextStep | null): { text: string; button: St
   }
 }
 
+/** What a press of Find my token would say of the page this state is, or null while it has a token to go to or nothing to look in. */
+export function findNone(s: { view: StepView | null; you: You | null; sceneId: string | null }, preview: boolean): { text: string; button: StepButton | null } | null {
+  const { view, you, sceneId } = s;
+  if (!view || !you || !sceneId || nextOwnToken({ view, sceneId, memberId: you.memberId, lastId: null })) return null;
+  return findNoneToast(stepOf(s, preview));
+}
+
 // ---------------------------------------------------------------- its speech
 
 /**
