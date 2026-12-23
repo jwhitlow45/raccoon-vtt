@@ -118,9 +118,10 @@ export function HpEntry(props: {
    * preview once it is in the field. `oneLine` keeps that line from
    * wrapping, where the band sticks and must not grow. `onDrawn` hears each
    * drawing in its layout effect, since the entry draws a new amount or a
-   * preview with no drawing of the band's own.
+   * preview with no drawing of the band's own. `onUsed` hears an amount go
+   * once the server has taken its Apply.
    */
-  brief?: { oneLine: boolean; onDrawn(): void };
+  brief?: { oneLine: boolean; onDrawn(): void; onUsed(): void };
 }) {
   const actions = useRoomActions();
   // What was typed before a blackout unmounted the entry comes back with it (hpDraft.ts).
@@ -201,7 +202,11 @@ export function HpEntry(props: {
       setError(refused);
       return;
     }
-    if (filled) sendFilledEntry({ actions, applies, markApplied }, props.targets, parsed.change, sendsCrit, filled);
+    const used = (lineIds: readonly string[]) => {
+      markApplied(lineIds);
+      props.brief?.onUsed();
+    };
+    if (filled) sendFilledEntry({ actions, applies, markApplied: used }, props.targets, parsed.change, sendsCrit, filled);
     else sendHpEntry(actions, props.targets, parsed.change, sendsCrit);
     setFilled(null);
     setMode(modeAfterApply(mode));
@@ -624,7 +629,7 @@ function Vitals(props: { hp: { cur: number; max: number; temp: number }; life: L
  * as the section in Combat under it, which leaves both out (`rest`). A
  * creature draws it only where HpSection would draw both.
  */
-export function HpBand(props: HpSectionProps & { slots: ReactNode; sticks: boolean; onDrawn(): void }) {
+export function HpBand(props: HpSectionProps & { slots: ReactNode; sticks: boolean; onDrawn(): void; onUsed(): void }) {
   const hp = props.actor?.hp;
   const entry = entryTarget(props);
   if (!hp || !entry) return null;
@@ -635,7 +640,7 @@ export function HpBand(props: HpSectionProps & { slots: ReactNode; sticks: boole
         {props.slots}
       </div>
       <div data-search={props.search}>
-        <HpEntry targets={[entry.target]} access={entry.access} place="panel" brief={{ oneLine: props.sticks, onDrawn: props.onDrawn }} />
+        <HpEntry targets={[entry.target]} access={entry.access} place="panel" brief={{ oneLine: props.sticks, onDrawn: props.onDrawn, onUsed: props.onUsed }} />
       </div>
     </>
   );

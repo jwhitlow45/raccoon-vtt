@@ -627,13 +627,55 @@ describe("what shows below the band stays where it is as the band's height chang
       await p.apply();
     });
     assert.equal(bandTop(), stood, "Apply");
-    t.mock.timers.tick(300);
-    await p.draws(AMOUNTS);
+    t.mock.timers.tick(1500);
+    assert.ok(p.button(/^Use 42/, p.band()), "it waits for the answer");
+    await p.frame(AMOUNTS, () => p.deliver());
+    assert.equal(p.button(/^Use 42/, p.band()), null);
     assert.equal(bandTop(), stood, "the used amount going");
     t.mock.timers.tick(1000);
     const content = below();
     await p.draws(0);
     assert.equal(below(), content, "and a later change is someone else's again");
+  });
+
+  test("an answer to Apply that finds the person below the band moves nothing there", async (t) => {
+    t.mock.timers.enable({ apis: ["Date"], now: 1_000_000 });
+    layout.under = AMOUNTS;
+    const p = await panel({ token: "t1" }, DM, { log: [damage(1, "dm", 42, "Fire Bolt damage")] } as never);
+    p.scroll(60);
+    await p.presses(/^Use /, AMOUNTS + 90);
+    await p.frame(AMOUNTS, async () => {
+      p.button("Apply", p.band())!.dispatchEvent(new PageEvent("pointerdown"));
+      await p.apply();
+    });
+    p.field("Max HP")!.focus();
+    const content = below();
+    await p.frame(0, () => p.deliver());
+    assert.equal(below(), content);
+  });
+
+  test("a press elsewhere, or focus on a control below the band, ends its claim, though an amount waits in it, and a press in it takes it back", async () => {
+    for (const [what, go] of [
+      ["a press", (p: Awaited<ReturnType<typeof panel>>) => void p.field("Max HP")!.dispatchEvent(new PageEvent("pointerdown"))],
+      ["focus", (p: Awaited<ReturnType<typeof panel>>) => p.field("Max HP")!.focus()],
+    ] as const)
+      for (const from of [0, 400]) {
+        layout = { ...START };
+        const p = await panel({ token: "t1" });
+        p.scroll(from);
+        p.field("HP change", p.band())!.focus();
+        await p.frame(90, () => type("7"));
+        go(p);
+        const content = below();
+        await p.draws(90 + 48);
+        assert.equal(below(), content, `${what}, from ${from}`);
+        const stood = bandTop();
+        await p.presses("Heal", 90);
+        assert.equal(bandTop(), stood, `${what} and a press in the band, from ${from}`);
+        await p.draws(90 + 48);
+        assert.equal(bandTop(), stood, "the amount waits under the person's hand again");
+        await leave();
+      }
   });
 
   test("a key in the band counts as a press, so clearing the field moves only what is below", async () => {

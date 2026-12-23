@@ -58,7 +58,7 @@ const RESTING: Place = { sticks: false, top: 0, most: null };
 export function QuickBand(props: HpSectionProps & { character?: Character | undefined }) {
   const { character, ...hp } = props;
   const slots = useModule("spellSlots");
-  const { box, place, settle, touch } = useBandPlace();
+  const { box, place, settle, touch, answered } = useBandPlace();
   const { sticks, top, most } = place;
   return (
     <>
@@ -90,7 +90,7 @@ export function QuickBand(props: HpSectionProps & { character?: Character | unde
             ...(most === null ? null : { maxHeight: most, overflowY: "auto", overscrollBehavior: "contain", marginInline: -RING, paddingInline: RING, boxSizing: "border-box" }),
           }}
         >
-          <HpBand {...hp} sticks={sticks} onDrawn={settle} slots={slots && character ? <SlotsMenu character={character} /> : null} />
+          <HpBand {...hp} sticks={sticks} onDrawn={settle} onUsed={answered} slots={slots && character ? <SlotsMenu character={character} /> : null} />
         </div>
       </div>
     </>
@@ -121,11 +121,7 @@ const px = (value: string) => parseFloat(value) || 0;
 /** Whether an amount waits in the band's field for its Apply. */
 const amountWaits = (band: HTMLElement) => !!band.querySelector<HTMLInputElement>("[data-rest-field]")?.value;
 
-/**
- * How long after a press or key in the band a change of its height counts
- * as that press's. Long enough for the server's answer to Apply, which
- * takes a used amount from its line.
- */
+/** How long after a press or key in the band, or the answer to its Apply, a change of its height counts as that press's. */
 const OWN_MS = 1000;
 
 /** The room a control brought clear of the band keeps under it, as its own scroll margin does (globals.css). */
@@ -139,9 +135,11 @@ const CLEAR = theme.space(2);
  * choice to stick reads the resting height alone.
  *
  * `settle` is for the layout effect of each part whose drawing may change
- * the band's height, and `touch` for each press and key in the band.
+ * the band's height, `touch` for each press and key in the band, and
+ * `answered` for the server's answer to Apply, which takes the used amount
+ * from its line however long after the press.
  */
-function useBandPlace(): { box: { current: HTMLDivElement | null }; place: Place; settle(): void; touch(): void } {
+function useBandPlace(): { box: { current: HTMLDivElement | null }; place: Place; settle(): void; touch(): void; answered(): void } {
   const box = useRef<HTMLDivElement | null>(null);
   const [place, setPlace] = useState(RESTING);
   const hold = useRef<BandHold | null>(null);
@@ -150,8 +148,8 @@ function useBandPlace(): { box: { current: HTMLDivElement | null }; place: Place
   const painted = useRef<{ whole: number; height: number; width: number; room: number } | null>(null);
   /** The panel's scroll place as last heard of, so the one before the frame's changes. */
   const seen = useRef(0);
-  /** When the person last pressed something in the band or typed in it. */
-  const touched = useRef(-Infinity);
+  /** When the person last pressed something in the band or typed in it, null once they press anything else or go to another control of the panel. */
+  const claimed = useRef<number | null>(null);
   const fit = useRef(() => {});
   const header = useRollHeaderHeight();
 
@@ -208,7 +206,7 @@ function useBandPlace(): { box: { current: HTMLDivElement | null }; place: Place
     const done = scroller.scrollTop - from;
     // Out of sight above the panel's top before the change, the band has no place under a finger to keep.
     const inSight = (el.getBoundingClientRect().bottom - scroller.getBoundingClientRect().top) / zoom + done > by;
-    const own = inSight && (amountWaits(el) || Date.now() - touched.current < OWN_MS);
+    const own = inSight && claimed.current !== null && (amountWaits(el) || Date.now() - claimed.current < OWN_MS);
     const left = restToScroll({ by, done, own });
     if (left !== 0) scroller.scrollTop += left;
     const focused = document.activeElement as HTMLElement | null;
@@ -267,7 +265,10 @@ function useBandPlace(): { box: { current: HTMLDivElement | null }; place: Place
     });
     observer.observe(scroller);
     observer.observe(el);
-    const onFocusIn = (e: FocusEvent) => measure(e.target as Element | null);
+    const onFocusIn = (e: FocusEvent) => {
+      if (!el.contains(e.target as Element | null)) claimed.current = null;
+      measure(e.target as Element | null);
+    };
     // As focus leaves a field no element has it yet, so the event says where it goes.
     const onFocusOut = (e: FocusEvent) => measure(e.relatedTarget as Element | null);
     // A scroll heard while the band's new height waits to be told may be made for it, so it counts as part of the change.
@@ -279,6 +280,8 @@ function useBandPlace(): { box: { current: HTMLDivElement | null }; place: Place
     scroller.addEventListener("focusout", onFocusOut);
     const onDown = (e: Event) => {
       pressing = el.contains(e.target as Element | null);
+      // A press in the slots menu, drawn outside the band, claims it again by `touch`, which React runs after this.
+      if (!pressing) claimed.current = null;
     };
     const onPressed = () => {
       pressing = false;
@@ -316,7 +319,10 @@ function useBandPlace(): { box: { current: HTMLDivElement | null }; place: Place
   }, [header, cover, follow]);
 
   const touch = useCallback(() => {
-    touched.current = Date.now();
+    claimed.current = Date.now();
   }, []);
-  return { box, place, settle, touch };
+  const answered = useCallback(() => {
+    if (claimed.current !== null) claimed.current = Date.now();
+  }, []);
+  return { box, place, settle, touch, answered };
 }
