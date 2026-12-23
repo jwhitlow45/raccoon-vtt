@@ -2,8 +2,8 @@ import { useEffect, useRef } from "react";
 import { useStore } from "zustand";
 import { Button } from "../../components/Button.tsx";
 import { Notice } from "../../components/Notice.tsx";
+import { focusThere, nearestHome, pageHome } from "../../lib/opener.ts";
 import { theme } from "../../lib/theme.ts";
-import { focusMap, mapFocusSlot } from "../../pages/mapFocus.ts";
 import { inModal, useModalSlot } from "../../pages/modalSlot.tsx";
 import { useScoped } from "../../state/scope.ts";
 import { useRoomView } from "../../state/view.ts";
@@ -37,21 +37,16 @@ export function LifeNotice() {
     if (me !== null) acks.load(roomId, me);
   }, [acks, roomId, me]);
   const okRefs = useRef(new Map<string, HTMLButtonElement>());
-  const mapFocus = useScoped(mapFocusSlot);
   if (me === null || confirmed === null) return null;
   const shown = ownLives(confirmed, me).filter((l) => !acknowledged(keys, lifeCardId(l.characterId, l.life), lifeMark(l.lineId)));
   if (shown.length === 0) return null;
   const ok = (life: OwnLife, button: HTMLElement) => {
     const at = shown.indexOf(life);
     const next = shown[at + 1] ?? shown[at - 1];
-    const dialog = button.closest("dialog");
     acks.ok(lifeCardId(life.characterId, life.life), lifeMark(life.lineId));
-    // The next notice's OK, else the page's home: the open modal's own title, or the map's focus target.
+    // The next notice's OK, else the home the notice stood in, the very short sheet's title, else the page's, the map.
     const nextOk = next ? okRefs.current.get(next.characterId) : undefined;
-    if (nextOk?.isConnected) return nextOk.focus({ preventScroll: true });
-    const home = dialog?.querySelector<HTMLElement>('h1[tabindex="-1"], h2[tabindex="-1"]');
-    if (home) return home.focus({ preventScroll: true });
-    focusMap(mapFocus);
+    focusThere(nextOk?.isConnected ? nextOk : (nearestHome(button) ?? pageHome(button)));
   };
   return inModal(
     <div data-rvtt-life-notices="" style={{ display: "flex", flexDirection: "column", gap: theme.space(2), width: "100%", alignItems: "center" }}>
