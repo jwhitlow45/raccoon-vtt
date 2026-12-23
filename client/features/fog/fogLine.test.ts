@@ -79,7 +79,8 @@ describe("the Fog line's words", () => {
     ["Live, another scene, no connection", { online: false, reach: "scene" }, `No connection. Edits go out once you're back online. ${DRAG}`],
     ["Live, a floor not reached, no connection", { online: false, reach: "floor" }, `No connection. Edits go out once you're back online. ${DRAG}`],
     ["Live, a blackout, no connection", { online: false, reach: "blackout" }, `No connection. Edits go out once you're back online. ${DRAG}`],
-    ["Draft, no connection", { online: false, live: false, drafted: 2 }, `Players don't see your draft. ${DRAG}`],
+    ["Draft, edits waiting, no connection", { online: false, live: false, drafted: 2 }, `Edits stay in your draft. ${DRAG}`],
+    ["Draft, nothing waiting, no connection", { online: false, live: false }, `Edits stay in your draft. ${DRAG}`],
     ["a receipt, once the connection drops", { online: false, said: CLEARED }, `No connection. Edits go out once you're back online. ${DRAG}`],
   ];
   for (const [name, over, words] of cases) test(name, () => assert.equal(fogLine({ ...LIVE, ...over }), words));
@@ -531,6 +532,32 @@ describe("a receipt", () => {
     }
   });
 
+  test("without a connection Draft says nothing of players, who may see the draft once another DM sent it", () => {
+    mock.timers.enable({ apis: ["setTimeout"] });
+    const s = setup();
+    s.live.dispatch({ t: "fog.draft", sceneId: "s1", add: [{ ...RECT, mode: "reveal" }] });
+    s.deliver();
+    assert.equal(s.line(), `Players don't see your draft. ${DRAG}`);
+    s.live.setConnection("offline");
+    s.server.external({ t: "fog.publish", sceneId: "s1" }, OTHER);
+    assert.ok(shownTo(s.server.state, PAT, "s1").includes(1));
+    assert.equal(s.line(), DRAFT);
+    s.connect();
+    assert.equal(s.line(), DRAFT);
+  });
+
+  test("without a connection a scene with fog off says nothing of players, since another DM may have turned it on", () => {
+    mock.timers.enable({ apis: ["setTimeout"] });
+    const s = setup(room({ scenes: { s1: scene("s1") } }));
+    assert.equal(s.line(), "Fog is off for this scene, so players see all of it.");
+    s.live.setConnection("reconnecting");
+    s.server.external({ t: "scene.update", sceneId: "s1", patch: { fogEnabled: true } }, OTHER);
+    assert.ok(shownTo(s.server.state, PAT, "s1").every((b) => b === 0));
+    assert.equal(s.line(), "No connection. Edits go out once you're back online.");
+    s.connect();
+    assert.equal(s.line(), DRAFT);
+  });
+
   /** What can show players more of a map, or less: the room, and the op. `same` marks one that leaves Pat's page as it was. */
   const looks: { name: string; state: () => RoomState; op: Op; same?: true }[] = [
     { name: "a move", state: cave, op: step("t1", 8, 4) },
@@ -692,6 +719,7 @@ describe("a receipt", () => {
     const r = rng(972);
     const some = <T>(of: readonly T[]): T => of[Math.floor(r() * of.length)]!;
     const said: Record<string, number> = {};
+    let gone = 0;
     for (let trial = 0; trial < 400; trial++) {
       const vision = r() < 0.6 ? { vision: { on: true, light: some(["bright", "dark"] as const), ...(r() < 0.5 ? { perPlayer: true as const } : {}) } } : {};
       const s = setup(
@@ -739,6 +767,7 @@ describe("a receipt", () => {
       const check = (when: string) => {
         const words = s.line().replace(` ${EXPLORED_UNDO_HINT}`, "");
         const state = s.server.state;
+        const open = s.store.getState().connection === "open";
         const { w, h } = state.scenes.s1!.bounds;
         const bare = onlySight(state);
         for (const p of playersOf(state)) {
@@ -746,8 +775,9 @@ describe("a receipt", () => {
           const inSight = shownTo(bare, p, "s1");
           const where = `${trial} ${op} ${when}, ${p.memberId}: ${words}`;
           const here = sentTo(state, p).scenes.s1 !== undefined;
-          if (s.store.getState().connection !== "open") {
-            assert.equal(words, `No connection. Edits go out once you're back online. ${DRAG}`, where);
+          if (words.startsWith("Players don't see your draft.")) assert.ok(state.fogDrafts.s1!.ops.length > 0, where);
+          if (!open) {
+            assert.equal(words, s.fog.getState().live ? `No connection. Edits go out once you're back online. ${DRAG}` : DRAFT, where);
             continue;
           }
           // Words of another map or a blackout may follow what the press did. Any other word on what players have needs them on this map.
@@ -768,7 +798,7 @@ describe("a receipt", () => {
             }
           } else assert.ok(words.endsWith(DRAG) || !here, where);
         }
-        const kind = s.fog.getState().live ? `Live: ${words.split(". ")[0]!}` : words.endsWith(DRAG) ? "no receipt" : words;
+        const kind = s.fog.getState().live ? `Live: ${words.split(". ")[0]!}` : !open ? "Draft: no connection" : words.endsWith(DRAG) ? "no receipt" : words;
         said[kind] = (said[kind] ?? 0) + 1;
         return kind;
       };
@@ -785,15 +815,22 @@ describe("a receipt", () => {
       s.fog.setState({ live: true });
       s.deliver([view()]);
       check("in Live");
+      s.fog.setState({ live: r() < 0.5 });
+      check("in either");
+      const waiting = s.store.getState().view!.fogDrafts.s1 !== undefined;
       s.live.setConnection(some(["reconnecting", "offline"]));
       for (const change of [view(), view()].slice(some([0, 1]))) s.live.dispatch(change as Parameters<typeof s.live.dispatch>[0]);
       check("with a change of view queued");
       s.server.external(view(), OTHER);
       check("after another DM's change of view");
+      if (r() < 0.5) s.server.external({ t: some(["fog.publish", "fog.discard"] as const), sceneId: "s1" }, OTHER);
+      if (waiting && !s.fog.getState().live && s.server.state.fogDrafts.s1 === undefined) gone++;
+      check("after another DM sent or threw away the draft");
       s.connect();
       s.deliver();
       check("back online");
     }
-    for (const words of ["Players see the whole map.", "Players see none of this map.", "Players keep what's in sight.", "Players have your changes.", "Draft applied. Players keep what's in sight.", "no receipt", "Live: Players see each edit now", "Live: Players see black for now", "Live: Players aren't on this map", "Live: No connection"]) assert.ok((said[words] ?? 0) > 15, `${words} came up ${said[words] ?? 0} times`);
+    for (const words of ["Players see the whole map.", "Players see none of this map.", "Players keep what's in sight.", "Players have your changes.", "Draft applied. Players keep what's in sight.", "no receipt", "Live: Players see each edit now", "Live: Players see black for now", "Live: Players aren't on this map", "Live: No connection", "Draft: no connection"]) assert.ok((said[words] ?? 0) > 15, `${words} came up ${said[words] ?? 0} times`);
+    assert.ok(gone > 15, `another DM took the draft of a page with no connection ${gone} times`);
   });
 });

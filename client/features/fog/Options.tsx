@@ -86,7 +86,8 @@ function withoutUndo(s: Parameters<typeof fogLine>[0]): string {
     if (op === "reveal") return "Players see the whole map.";
     return s.vision ? KEPT_IN_SIGHT : "Players see none of this map.";
   }
-  if (!s.live) return `${s.drafted > 0 ? "Players don't see your draft." : "Edits stay in your draft."} ${s.gesture}`;
+  // A scene has one draft for all its DMs, so without a connection another may have sent it to the players since.
+  if (!s.live) return `${s.online && s.drafted > 0 ? "Players don't see your draft." : "Edits stay in your draft."} ${s.gesture}`;
   if (!s.online) return `${OFFLINE} ${s.gesture}`;
   if (s.reach !== "seen") return `${UNSEEN[s.reach]} ${s.gesture}`;
   return `${s.mode === "hide" && s.vision ? KEPT_IN_SIGHT : "Players see each edit now."} ${s.gesture}`;
@@ -130,7 +131,7 @@ export default function FogOptions() {
     return (
       <OptionsStrip
         tool="Fog"
-        line={{ tone: "warning", content: "Fog is off for this scene, so players see all of it." }}
+        line={{ tone: "warning", content: online ? "Fog is off for this scene, so players see all of it." : OFFLINE }}
         slots={[
           {
             id: "fogOn",
