@@ -122,6 +122,9 @@ export function ActionRow(props: ({ main?: ReactElement; turn?: undefined } | { 
 
 /** What must be left above a foot for it to stay in view. Less, and it would cover the form it belongs to. */
 const LEFT_ABOVE = 200;
+const FOOT_PAD = theme.space(3);
+
+const underIt = (el: HTMLElement) => Number.parseFloat(getComputedStyle(el).paddingBottom) || 0;
 
 /**
  * Keeps a row of actions in view at the end of a panel's scrolling page,
@@ -136,7 +139,8 @@ export function Foot(props: { line?: ReactNode; children: ReactElement }) {
     const el = foot.current;
     const page = el?.closest<HTMLElement>("[data-pane-body]");
     if (!el || !page) return;
-    const measure = () => setStays(page.clientHeight - el.offsetHeight >= LEFT_ABOVE);
+    // Always as high as while it stays, when it holds the page's own padding under itself (Sheet.tsx stickyPaneFoot). By the height it has now, each answer would call for the other one near the limit.
+    const measure = () => setStays(page.clientHeight - (el.offsetHeight - underIt(el) + FOOT_PAD + underIt(page)) >= LEFT_ABOVE);
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(page);
@@ -145,7 +149,7 @@ export function Foot(props: { line?: ReactNode; children: ReactElement }) {
   }, []);
   const line = `${theme.line.border}px solid ${theme.color.border}`;
   return (
-    <div ref={foot} data-foot="" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: GAPS.group, paddingTop: theme.space(3), borderTop: line, ...(stays ? { ...stickyPaneFoot(theme.space(3), theme.color.surface), zIndex: 1 } : null) }}>
+    <div ref={foot} data-foot="" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: GAPS.group, paddingTop: FOOT_PAD, borderTop: line, ...(stays ? { ...stickyPaneFoot(FOOT_PAD, theme.color.surface), zIndex: 1 } : null) }}>
       {props.line ? <div style={{ fontSize: theme.font.small, lineHeight: theme.leading.body, color: theme.color.textMuted, overflowWrap: "break-word" }}>{props.line}</div> : null}
       {props.children}
     </div>

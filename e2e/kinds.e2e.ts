@@ -436,6 +436,29 @@ describe("the controls by kind, on the kit page", { timeout: 240_000 }, () => {
     }
   });
 
+  test("4b. whether a foot stays hangs on the page's height alone, not on where it stands now", async () => {
+    await open(1280);
+    const panel = page.locator('[data-layout="420"]');
+    const answers = await panel.evaluate(async (el) => {
+      const dom = globalThis as unknown as Dom & { requestAnimationFrame(then: () => void): void };
+      const box = el as unknown as El & { style: { height: string } };
+      const foot = [...box.querySelectorAll("[data-foot]")][0]!;
+      const at = async (height: number) => {
+        box.style.height = `${height}px`;
+        for (let i = 0; i < 3; i++) await new Promise<void>((next) => dom.requestAnimationFrame(next));
+        return dom.getComputedStyle(foot).position === "sticky";
+      };
+      const heights = Array.from({ length: 40 }, (_, i) => 240 + i * 4);
+      const [up, down]: [boolean[], boolean[]] = [[], []];
+      for (const h of heights) up.push(await at(h));
+      for (const h of [...heights].reverse()) down.unshift(await at(h));
+      return { up, down };
+    });
+    assert.deepEqual(answers.up, answers.down, "the same going up and going down");
+    assert.deepEqual([answers.up[0], answers.up.at(-1)], [false, true], "and the limit lies between");
+    assert.equal(answers.up.indexOf(true), answers.up.lastIndexOf(false) + 1, "with one change");
+  });
+
   test("5. a Remove asks on its own spot, takes no double tap for an answer, and lets go", async () => {
     await open(320);
     const live = figure("Remove", "Live");
