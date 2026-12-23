@@ -439,6 +439,8 @@ describe("fe-charstart-hp: a raised Max HP asks, fields follow, and a name is re
     await row.scrollIntoViewIfNeeded();
     await shots.take(pat, "ch-6-row-320");
     await pat.setViewportSize(PHONE);
+    // Keep stands where the heading was tapped. A tap there within half a second is the second of a double tap, which the row refuses (MaxHpChoice.tsx).
+    await pat.waitForTimeout(600);
     await row.getByRole("button", { name: "Keep HP: 7 of 24", exact: true }).tap();
     await waitFor("Morgan at 7 of 24 on Dana's page", () => (morganHp(dmSocket)?.max === 24 && morganHp(dmSocket)?.cur === 7 ? true : null));
     await sheet.getByRole("button", { name: "Close Characters" }).first().tap();
