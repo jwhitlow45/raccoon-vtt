@@ -1413,6 +1413,7 @@ export const PRIMITIVES: readonly string[] = [
   "client/panels/TrackerPanel.tsx#AddButtons",
   "client/panels/TrackerPanel.tsx#DmSettings",
   "client/panels/TrackerPanel.tsx#DmSetup",
+  "client/panels/TrackerPanel.tsx#EndFight",
   "client/panels/TrackerPanel.tsx#EntryList",
   "client/panels/TrackerPanel.tsx#JoinButton",
   "client/panels/TrackerPanel.tsx#JoinFailed",
