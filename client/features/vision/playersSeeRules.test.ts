@@ -9,6 +9,7 @@ import {
   CUSTOM_TEXT,
   exploredHere,
   holdersExploredHere,
+  IMAGE_STEPS_DOWN,
   intentPatch,
   intentTo,
   JOIN_MAPS_TEXT,
@@ -16,6 +17,7 @@ import {
   leaveQuestion,
   leavesExplore,
   likeSummary,
+  newSceneNotes,
   PLAYERS_SEE,
   playersSeeLabel,
   playersSeeOf,
@@ -23,6 +25,7 @@ import {
   sightQuestion,
   walllessFile,
   walllessImage,
+  WALLLESS_TEXT,
 } from "./playersSeeRules.ts";
 
 /** Players see (docs/design/design-v1-map-discovery.md 8.1, decisions 10 and 16). */
@@ -136,6 +139,17 @@ describe("the warnings and Like's line", () => {
     assert.equal(walllessFile([{ kind: "window" }]), true);
     assert.equal(walllessFile([{ kind: "window" }, { kind: "door" }]), false);
     assert.equal(walllessFile([{ kind: "wall" }]), false);
+  });
+
+  test("the new scene form's notes stand on the card each is about: why a map image starts on Reveal by hand, and Explore with no walls", () => {
+    const explores = { fogEnabled: true, vision: { on: true, light: "dark" as const } };
+    const warns = { text: WALLLESS_TEXT, warning: true };
+    const stepped = { text: IMAGE_STEPS_DOWN, warning: false };
+    assert.deepEqual(newSceneNotes("map", "explore", explores, true), { reveal: stepped, explore: warns, like: warns });
+    assert.deepEqual(newSceneNotes("map", "explore", { fogEnabled: true }, true), { reveal: stepped, explore: warns }, "Like a scene that is not on Explore");
+    assert.deepEqual(newSceneNotes("map", undefined, undefined, true), { explore: warns }, "nothing stepped down, and no scene to be like");
+    for (const kind of ["mat", "builder", "uvtt"] as const) assert.deepEqual(newSceneNotes(kind, "explore", explores, false), {}, kind);
+    assert.deepEqual(newSceneNotes("uvtt", "explore", explores, true), { explore: warns, like: warns }, "a file with no walls");
   });
 
   test("Like lists what it copies by each control's own word", () => {

@@ -1,13 +1,14 @@
 import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { Scene, ScenePreset } from "#shared/model.ts";
 import { Button } from "../../components/Button.tsx";
+import { useHeld } from "../../components/Held.tsx";
 import { Loading } from "../../components/Loading.tsx";
-import { Help, Note } from "../../components/Panel.tsx";
+import { Note } from "../../components/Panel.tsx";
 import { RadioCards, type RadioCardOption } from "../../components/RadioCards.tsx";
 import { isComposing } from "../../lib/composing.ts";
 import { theme } from "../../lib/theme.ts";
-import { newScenePreset, stepsDown, type NewSceneKind } from "../scenes/create.ts";
-import { IMAGE_STEPS_DOWN, likeSummary, PLAYERS_SEE, PLAYERS_SEE_NAME, playersSeeOf, WALLLESS_TEXT } from "./playersSeeRules.ts";
+import type { NewSceneKind } from "../scenes/create.ts";
+import { likeSummary, newSceneNotes, PLAYERS_SEE, PLAYERS_SEE_NAME, type PlayersSeeNotes } from "./playersSeeRules.ts";
 
 export type PlayersSeeValue = ScenePreset | "like";
 
@@ -18,13 +19,15 @@ export type PlayersSeeValue = ScenePreset | "like";
  * by `none` while nothing is chosen (Custom).
  *
  * `like` adds the new scene form's fourth option, named for the scene on
- * the DM's screen and described by what it copies. While `busy`, a change
- * on its way, a tap does nothing and `working` (the caller's, after the
- * shared delay) says what the server is doing.
+ * the DM's screen and described by what it copies. `notes` adds a sentence
+ * to a card's own help, so it describes that card's radio too. While
+ * `busy`, a change on its way, a tap does nothing and `working` (the
+ * caller's, after the shared delay) says what the server is doing.
  */
 export function PlayersSeeChoice(props: {
   value: PlayersSeeValue | null;
   like?: { name: string; summary: string } | null;
+  notes?: PlayersSeeNotes;
   /** The words that describe the group while no option is chosen, kept mounted as a polite status. */
   none?: ReactNode;
   disabled?: boolean;
@@ -34,7 +37,19 @@ export function PlayersSeeChoice(props: {
   working?: string | null;
   onChange(value: PlayersSeeValue): void;
 }) {
-  const options: RadioCardOption<PlayersSeeValue>[] = [...PLAYERS_SEE, ...(props.like ? [{ value: "like" as const, label: `Like ${props.like.name}`, help: props.like.summary }] : [])];
+  const disabled = useHeld(props.disabled);
+  const cards = [...PLAYERS_SEE, ...(props.like ? [{ value: "like" as const, label: `Like ${props.like.name}`, help: props.like.summary }] : [])];
+  const options: RadioCardOption<PlayersSeeValue>[] = cards.map((card) => {
+    const note = props.notes?.[card.value];
+    if (!note) return card;
+    const help = (
+      <>
+        {/* Like's summary is a list with no full stop of its own. */}
+        {card.help.endsWith(".") ? card.help : `${card.help}.`} <span style={note.warning && !disabled ? { color: theme.color.warning } : undefined}>{note.text}</span>
+      </>
+    );
+    return { ...card, help };
+  });
   return (
     <RadioCards<PlayersSeeValue>
       radiogroup
@@ -55,9 +70,10 @@ export function PlayersSeeChoice(props: {
 /**
  * Players see where a scene is made (8.1, 8.2): the new scene form under
  * Kind of scene, and the Universal VTT dialog in place of its fog choice.
- * It starts on the room's default for the kind, says so when a map image
- * steps down from Explore, offers Like the scene on the DM's screen, and
- * warns under Explore on a map with no walls, as the scene's settings do.
+ * It starts on the room's default for the kind and offers Like the scene
+ * on the DM's screen. That a map image steps down from Explore, and that
+ * Explore shows all of a map with no walls, stand in the help of the cards
+ * they are about, whatever is chosen, so a choice moves nothing.
  */
 export function NewScenePlayersSee(props: {
   kind: NewSceneKind;
@@ -70,15 +86,15 @@ export function NewScenePlayersSee(props: {
   disabled?: boolean;
   onChange(value: PlayersSeeValue): void;
 }) {
-  const { kind, setting, value, like } = props;
-  const lands = value === "like" ? (like ? playersSeeOf(like) : newScenePreset(setting, kind)) : value;
-  const steppedDown = stepsDown(setting, kind) && value === newScenePreset(setting, kind);
+  const { kind, setting, like, wallless } = props;
   return (
-    <div style={{ display: "grid", minWidth: 0 }}>
-      <PlayersSeeChoice value={value} like={like ? { name: like.name, summary: likeSummary(like) } : null} disabled={props.disabled} onChange={props.onChange} />
-      {steppedDown ? <Help style={{ marginTop: theme.space(1) }}>{IMAGE_STEPS_DOWN}</Help> : null}
-      <WarningStatus text={props.wallless && lands === "explore" ? WALLLESS_TEXT : null} />
-    </div>
+    <PlayersSeeChoice
+      value={props.value}
+      like={like ? { name: like.name, summary: likeSummary(like) } : null}
+      notes={newSceneNotes(kind, setting, like, wallless)}
+      disabled={props.disabled}
+      onChange={props.onChange}
+    />
   );
 }
 
