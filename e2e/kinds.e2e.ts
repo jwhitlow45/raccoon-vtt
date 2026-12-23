@@ -838,7 +838,7 @@ describe("the controls by kind, on the kit page", { timeout: 240_000 }, () => {
         const tabs = await looks(figure("Switch view", "Live").getByRole("tab"));
         assert.deepEqual(tabs.map((t) => t.boxShadow.includes("0px -3px")), [true, false, false], "the shown tab's line");
         for (const [sample, state] of [["Choose one", "Live"], ["Step", "Live"]] as const) {
-          const [frame] = await looks(figure(sample, state).locator("[data-frame]"));
+          const [frame] = await looks(figure(sample, state).locator("[data-kind-frame]"));
           assert.deepEqual([frame!.outlineStyle, frame!.outlineOffset], ["solid", "-1px"], `${sample}'s frame`);
         }
         const choices = await looks(figure("Choose one", "Live").locator(".rvtt-choice"));

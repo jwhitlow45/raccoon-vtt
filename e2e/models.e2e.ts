@@ -527,6 +527,14 @@ describe("3D models on token pictures", { concurrency: false }, () => {
     await preview.focus();
     await dm.keyboard.press("ArrowRight");
     assert.equal(await preview.getAttribute("data-frame"), "2");
+    // In the system's contrast colors the ring is the only line around it, so it comes and goes with the focus.
+    const line = () => preview.evaluate((el) => (globalThis as unknown as { getComputedStyle(el: unknown): { outlineStyle: string; outlineWidth: string } }).getComputedStyle(el)).then(({ outlineStyle, outlineWidth }) => `${outlineStyle} ${outlineWidth}`);
+    await dm.emulateMedia({ forcedColors: "active" });
+    const ringed = await line();
+    await dm.keyboard.press("Tab");
+    assert.deepEqual([ringed, (await line()).split(" ")[0]], ["solid 2px", "none"]);
+    await dm.emulateMedia({ forcedColors: null });
+    await preview.focus();
     await dm.keyboard.press("ArrowLeft");
     await dm.keyboard.press("ArrowLeft");
     assert.equal(await preview.getAttribute("data-frame"), "0");

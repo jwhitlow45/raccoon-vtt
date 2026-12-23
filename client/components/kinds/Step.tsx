@@ -42,7 +42,7 @@ export function Step(props: { label: string; value: number; onChange(value: numb
   const line = <span aria-hidden style={{ flex: "none", width: theme.line.border, backgroundColor: (off ? PARTS.frameOff : PARTS.frame).borderColor }} />;
   return (
     <div role="group" aria-label={label} style={{ display: "inline-flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(2), maxWidth: "100%" }}>
-      <div {...KEY_REPEATS} data-frame="" style={{ ...framed(off === true), display: "inline-flex", alignItems: "stretch" }}>
+      <div {...KEY_REPEATS} data-kind-frame="" style={{ ...framed(off === true), display: "inline-flex", alignItems: "stretch" }}>
         {button(-1)}
         {line}
         <DraftNumber

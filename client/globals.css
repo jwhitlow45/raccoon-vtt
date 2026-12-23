@@ -834,7 +834,7 @@ select:disabled {
    marks of the controls by kind (components/kinds/look.ts). It stands in
    `:where`, so every rule after it may say otherwise. */
 @media (forced-colors: active) {
-  [data-frame] {
+  [data-kind-frame] {
     outline: 1px solid ButtonText;
     outline-offset: -1px;
   }

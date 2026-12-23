@@ -92,7 +92,7 @@ export function ChooseOne<V extends string | number>(props: { label?: string; la
       aria-describedby={props.describedBy}
       aria-disabled={held ? true : undefined}
       data-search={props.search}
-      data-frame=""
+      data-kind-frame=""
       style={{
         ...framed(held),
         display: fill ? "flex" : "inline-flex",
