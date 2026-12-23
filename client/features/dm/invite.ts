@@ -87,3 +87,24 @@ export function weakPasswordText(reason: unknown): string {
       return "The server did not accept that password. Try another one.";
   }
 }
+
+/**
+ * Each DM device row's Sign out name, in the rows' order: the device and its
+ * owner, since one member can be signed in on several devices, and a number
+ * where two rows would read alike. A table display has no owner, so displays
+ * are numbered when there is more than one.
+ */
+export function signOutNames(devices: readonly { display?: boolean; device: string; memberId: string }[], memberName: (memberId: string) => string | undefined): string[] {
+  const displays = devices.filter((d) => d.display).length;
+  const used = new Set<string>();
+  let display = 0;
+  return devices.map((d) => {
+    if (d.display) return displays > 1 ? `Sign out Table display ${++display}` : "Sign out Table display";
+    const owner = memberName(d.memberId);
+    const tail = owner ? `, ${owner}'s` : ", a former member's";
+    let name = `Sign out ${d.device}${tail}`;
+    for (let n = 2; used.has(name); n++) name = `Sign out ${d.device} ${n}${tail}`;
+    used.add(name);
+    return name;
+  });
+}

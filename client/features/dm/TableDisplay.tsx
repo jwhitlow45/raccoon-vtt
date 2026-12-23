@@ -180,7 +180,7 @@ function CodeCard(props: { code: DisplayCode; minting: boolean; onAnother(): voi
             <QrCode value={url} label="QR code of the table display link" />
           </div>
           <Help>Or scan the QR code with the device that will be the display, or open the link on it.</Help>
-          <SecretLink value={url} label="Table display link" size="sm" />
+          <SecretLink value={url} label="Table display link" noun="display" size="sm" />
           <Button size="sm" onClick={props.onDone} style={{ justifySelf: "start" }}>
             Done
           </Button>

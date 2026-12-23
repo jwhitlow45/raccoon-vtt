@@ -17,7 +17,7 @@ import { theme } from "../../lib/theme.ts";
 import { useRoomView } from "../../state/view.ts";
 import { ConfirmAction, SecretLink } from "./controls.tsx";
 import { ASK_ONLY_LINK_NOTE, useJoinMode } from "./JoinRequests.tsx";
-import { absoluteLink, deviceSeenText, inviteCountdown, inviteUsed, passwordProblem, weakPasswordText } from "./invite.ts";
+import { absoluteLink, deviceSeenText, inviteCountdown, inviteUsed, passwordProblem, signOutNames, weakPasswordText } from "./invite.ts";
 import { PlayerLinkShare } from "./PlayerLinkShare.tsx";
 import { createPlayerLinkLoader, type LinkState } from "./playerLinkLoader.ts";
 
@@ -336,7 +336,7 @@ function InviteCard(props: { link: string; expiresAt: string; used: boolean; min
             Scan this with the new device's camera, or send it the link. It works once, within 10 minutes, and makes that
             device a DM device. In an iPhone Home Screen app, paste the link into "Enter a DM link or invite" on the Home page.
           </Help>
-          <SecretLink value={url} label="DM device invite" size="sm" />
+          <SecretLink value={url} label="DM device invite" noun="invite" size="sm" />
           <Button size="sm" onClick={props.onDone} style={{ justifySelf: "start" }}>
             Done
           </Button>
@@ -413,6 +413,8 @@ export function DmDevices() {
       setInvite({ link: res.link, expiresAt: res.expiresAt });
     }, "mint");
 
+  const signOut = signOutNames(devices ?? [], (id) => members?.[id]?.name);
+
   return (
     <>
       <Section label="DM devices" search="menu.members.dm-devices">
@@ -421,7 +423,7 @@ export function DmDevices() {
         {devices?.length === 0 ? <Help>No DM devices.</Help> : null}
         {devices && devices.length > 0 ? (
           <RowList label="DM devices">
-            {devices.map((d) => (
+            {devices.map((d, i) => (
               <div key={d.sessionId} style={{ display: "grid", gap: theme.space(1), paddingBottom: theme.space(2) }}>
                 <Row
                   title={d.display ? "Table display" : d.device}
@@ -432,6 +434,7 @@ export function DmDevices() {
                 <div style={{ display: "grid", paddingLeft: theme.space(3) }}>
                   <ConfirmAction
                     label="Sign out"
+                    name={signOut[i]}
                     busy={busy !== null}
                     danger
                     warning={
@@ -485,7 +488,7 @@ export function DmDevices() {
               This is the new DM link. It is shown only this once. Keep it somewhere safe, like a password manager, and do
               not share it with players.
             </Notice>
-            <SecretLink value={newLink} label="New DM link" size="sm" />
+            <SecretLink value={newLink} label="New DM link" noun="DM" size="sm" />
             <div style={{ display: "grid", justifyItems: "center" }}>
               <QrCode value={newLink} label="QR code of the new DM link" />
             </div>

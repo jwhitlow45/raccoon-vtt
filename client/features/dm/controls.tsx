@@ -21,6 +21,8 @@ import { theme } from "../../lib/theme.ts";
  */
 export function ConfirmAction(props: {
   label: string;
+  /** The accessible name where the words alone would stand twice on a surface, such as one row's Sign out. It begins with the words. */
+  name?: string;
   confirmLabel?: string;
   warning: ReactNode;
   busy?: boolean;
@@ -40,6 +42,7 @@ export function ConfirmAction(props: {
       <Button
         variant={props.danger ? "danger" : "secondary"}
         size={size}
+        aria-label={props.name}
         search={props.search}
         data-search-off={props.searchOff}
         disabled={props.disabled || props.busy}
@@ -53,7 +56,7 @@ export function ConfirmAction(props: {
   return (
     <div
       role="group"
-      aria-label={props.label}
+      aria-label={props.name ?? props.label}
       style={{
         display: "grid",
         gap: theme.space(2),
@@ -73,6 +76,7 @@ export function ConfirmAction(props: {
           size={size}
           armed={props.danger}
           busy={props.busy}
+          aria-label={props.busy ? undefined : props.name}
           onClick={async () => {
             await props.onConfirm();
             setOpen(false);
@@ -144,13 +148,21 @@ export function FileButton(props: { label: string; accept: string; disabled?: bo
   );
 }
 
+export type LinkNoun = "DM" | "player" | "invite" | "display";
+
+/** The copy button's words after a copy: "DM link copied", "Player link copied". */
+export function linkCopied(noun: LinkNoun): string {
+  return `${noun.charAt(0).toUpperCase()}${noun.slice(1)} link copied`;
+}
+
 /**
  * A secret shown once, such as a new DM link: selectable, with copy and
  * share. Copying acts on the side of whatever the page is for, so both are
  * secondary, and each wears the icon that says what it does, a pair alike.
- * `size` is `sm` in a panel.
+ * `noun` names the link in the buttons' words and the copied state, since a
+ * page or panel can hold more than one link card. `size` is `sm` in a panel.
  */
-export function SecretLink(props: { value: string; label: string; size?: "md" | "sm" }) {
+export function SecretLink(props: { value: string; label: string; noun: LinkNoun; size?: "md" | "sm" }) {
   const [copied, setCopied] = useState<CopyResult | "failed" | null>(null);
   const shown = useRef<HTMLElement>(null);
   const canShare = typeof navigator !== "undefined" && typeof navigator.share === "function";
@@ -179,15 +191,17 @@ export function SecretLink(props: { value: string; label: string; size?: "md" | 
         <Button
           size={props.size}
           icon="copy"
+          // Members can show the player link's card twice, after a password change: one action in two places.
+          data-rvtt-action={props.noun === "player" ? "copy-player-link" : undefined}
           onClick={() => {
             void copyText(props.value, shown.current).then(setCopied);
           }}
         >
-          {copied === "copied" ? "Copied" : "Copy link"}
+          {copied === "copied" ? linkCopied(props.noun) : `Copy ${props.noun} link`}
         </Button>
         {canShare ? (
-          <Button size={props.size} icon="share" onClick={() => void navigator.share({ title: props.label, url: props.value }).catch(() => {})}>
-            Share
+          <Button size={props.size} icon="share" data-rvtt-action={props.noun === "player" ? "share-player-link" : undefined} onClick={() => void navigator.share({ title: props.label, url: props.value }).catch(() => {})}>
+            {`Share ${props.noun} link`}
           </Button>
         ) : null}
       </div>

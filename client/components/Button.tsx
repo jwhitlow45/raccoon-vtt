@@ -68,7 +68,7 @@ export type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
    * ignored, at full color so it does not read as unavailable.
    */
   busy?: boolean;
-  /** An icon before the label, such as the copy icon on "Copy link". */
+  /** An icon before the label, such as the copy icon on "Copy DM link". */
   icon?: IconName;
   /**
    * The icon alone, its words (`children`, or `aria-label`) its name and

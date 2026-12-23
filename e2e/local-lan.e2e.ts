@@ -226,14 +226,14 @@ for (const kind of BROWSERS) {
         await page.goto(`${lanOrigin}/r/${run.roomId.slice(0, 4)}-${run.roomId.slice(4)}`);
         await page.getByRole("status", { name: "Connected" }).first().waitFor();
         await playerLinkText(page);
-        const copy = page.getByRole("button", { name: "Copy link" }).first();
+        const copy = page.getByRole("button", { name: "Copy player link" }).first();
         await copy.click();
-        await page.getByRole("button", { name: "Copied" }).first().waitFor();
+        await page.getByRole("button", { name: "Player link copied" }).first().waitFor();
         // Neither way of copying works: the text is selected and the words say so.
         await page.evaluate(() => {
           (globalThis as unknown as { document: { execCommand: () => boolean } }).document.execCommand = () => false;
         });
-        await page.getByRole("button", { name: /^(Copy link|Copied)$/ }).first().click();
+        await page.getByRole("button", { name: /^(Copy player link|Player link copied)$/ }).first().click();
         await page.getByText("Selected. Use your device's Copy.", { exact: true }).waitFor();
         const selected = await page.evaluate(() => (globalThis as unknown as { getSelection(): { toString(): string } | null }).getSelection()?.toString() ?? "");
         assert.ok(selected.startsWith(`${lanOrigin}/r/`), `the link is selected: ${selected}`);

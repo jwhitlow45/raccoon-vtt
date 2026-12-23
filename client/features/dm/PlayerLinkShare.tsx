@@ -20,7 +20,7 @@ export function PlayerLinkShare(props: { roomId: string; password: string; size?
   const url = absoluteLink(playerLink(props.roomId, props.password), origin);
   return (
     <div style={{ display: "grid", gap: theme.space(3) }}>
-      <SecretLink value={url} label="Player link" size={props.size} />
+      <SecretLink value={url} label="Player link" noun="player" size={props.size} />
       <div style={{ display: "grid", justifyItems: "center", gap: theme.space(2) }}>
         <QrCode value={url} label="QR code of the player link" />
         <span style={{ fontSize: theme.font.small, color: theme.color.textMuted, textAlign: "center" }}>Players scan this with their phone camera to join.</span>

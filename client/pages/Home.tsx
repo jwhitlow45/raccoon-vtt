@@ -10,6 +10,7 @@ import { Notice } from "../components/Notice.tsx";
 import { Help } from "../components/Panel.tsx";
 import { QrCode } from "../components/QrCode.tsx";
 import { useTurnstile } from "../components/Turnstile.tsx";
+import { linkCopied } from "../features/dm/controls.tsx";
 import { weakPasswordText } from "../features/dm/invite.ts";
 import { PlayerLinkShare } from "../features/dm/PlayerLinkShare.tsx";
 import { DOCS_PATH } from "../features/guide/docs.ts";
@@ -469,11 +470,11 @@ function DmLinkReveal(props: { roomId: string; dmLink: string; password: string 
         </code>
         <div style={{ display: "flex", gap: theme.space(2), flexWrap: "wrap" }}>
           <Button icon="copy" onClick={() => void copy()}>
-            {copied === "copied" ? "Copied" : "Copy link"}
+            {copied === "copied" ? linkCopied("DM") : "Copy DM link"}
           </Button>
           {canShare ? (
             <Button icon="share" onClick={() => void navigator.share({ title: "DM link", url: link }).catch(() => {})}>
-              Share
+              Share DM link
             </Button>
           ) : null}
         </div>

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { absoluteLink, deviceSeenText, inviteCountdown, inviteUsed, lastSeenText, passwordProblem, weakPasswordText } from "./invite.ts";
+import { absoluteLink, deviceSeenText, inviteCountdown, inviteUsed, lastSeenText, passwordProblem, signOutNames, weakPasswordText } from "./invite.ts";
 
 describe("invite expiry", () => {
   const minted = Date.parse("2026-10-12T20:00:00.000Z");
@@ -69,5 +69,26 @@ describe("the DM devices list stays fresh", () => {
     assert.equal(inviteUsed([{ expiresAt: at, used: false }], at), false);
     assert.equal(inviteUsed([{ expiresAt: "2026-10-13T12:11:00.000Z", used: true }], at), false);
     assert.equal(inviteUsed(undefined, at), false);
+  });
+});
+
+describe("sign out names", () => {
+  const owner = (id: string) => (id === "p" ? "Pat" : undefined);
+  const dm = (device: string, memberId = "p") => ({ display: false, device, memberId });
+  const tv = { display: true, device: "Chrome on TV", memberId: "display:x" };
+
+  test("name the device and its owner, numbering rows that read alike", () => {
+    assert.deepEqual(signOutNames([dm("Chrome on Mac"), dm("Safari on iPhone"), dm("Chrome on Mac"), dm("Chrome on Mac", "gone"), dm("Chrome on Mac")], owner), [
+      "Sign out Chrome on Mac, Pat's",
+      "Sign out Safari on iPhone, Pat's",
+      "Sign out Chrome on Mac 2, Pat's",
+      "Sign out Chrome on Mac, a former member's",
+      "Sign out Chrome on Mac 3, Pat's",
+    ]);
+  });
+
+  test("number table displays only when there are several", () => {
+    assert.deepEqual(signOutNames([tv], owner), ["Sign out Table display"]);
+    assert.deepEqual(signOutNames([tv, dm("Chrome on Mac"), tv], owner), ["Sign out Table display 1", "Sign out Chrome on Mac, Pat's", "Sign out Table display 2"]);
   });
 });
