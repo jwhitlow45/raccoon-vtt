@@ -373,17 +373,20 @@ export function ContinueAs(props: { player: JoinPlayer; tagStands: boolean; disa
       // The tag's word follows the name after a comma, so a screen reader pauses between the two.
       aria-label={tag && tagStands ? `Continue as ${player.name}, ${tag.word}` : undefined}
       onClick={props.onPick}
-      // Button centers its content. A list of names reads down its left edge.
-      style={{ justifyContent: "flex-start", gap: theme.space(3), textAlign: "left" }}
+      // Button centers its content. A list of names reads down its left edge, and a long name's lines keep clear of the button's own.
+      style={{ justifyContent: "flex-start", gap: theme.space(3), padding: `${theme.space(2)}px ${theme.space(4)}px`, textAlign: "left" }}
     >
       <RowDot color={player.color} size={14} />
-      <span style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>Continue as {player.name}</span>
-      {tag ? (
-        // A tag past its time keeps its room, so no name moves or wraps anew under a finger.
-        <span style={{ display: "flex", flex: "none", visibility: tagStands ? undefined : "hidden" }}>
-          <Tag tone={tag.tone}>{tag.word}</Tag>
-        </span>
-      ) : null}
+      <span style={{ display: "flex", flexWrap: "wrap", flex: 1, minWidth: 0, alignItems: "center", gap: `${theme.space(1)}px ${theme.space(3)}px` }}>
+        {/* 6em holds "Continue as". With less than that beside it the tag goes under the name, which would break inside a word. */}
+        <span style={{ flex: "1 1 6em", minWidth: 0, overflowWrap: "anywhere" }}>Continue as {player.name}</span>
+        {tag ? (
+          // A tag past its time keeps its room, so no name moves or wraps anew under a finger.
+          <span style={{ display: "flex", flex: "none", visibility: tagStands ? undefined : "hidden" }}>
+            <Tag tone={tag.tone}>{tag.word}</Tag>
+          </span>
+        ) : null}
+      </span>
     </Button>
   );
 }
