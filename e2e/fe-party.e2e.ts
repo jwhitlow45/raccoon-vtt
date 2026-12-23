@@ -42,6 +42,7 @@ const shots = new Shots(SHOT_DIR === "0" ? null : SHOT_DIR);
 const WIDE = { width: 1440, height: 900 };
 const PHONE = { width: 390, height: 844 };
 const SMALL = { width: 320, height: 568 };
+const SIDEWAYS = { width: 844, height: 390 };
 const BOUNDS = { w: 20, h: 14 };
 
 let server: Server;
@@ -129,8 +130,14 @@ async function openPanel(title: string): Promise<Locator> {
   }
   const sheet = dm.locator(`dialog[data-rvtt-sheet][aria-label="${title}"]`);
   if (await sheet.isVisible()) return sheet;
-  await dm.locator('button[title="Panels"]').click();
-  await dm.getByRole("list", { name: "Panels" }).getByRole("button", { name: new RegExp(`^${title}( ?\\d+ unread)?$`) }).click();
+  // With another sheet open, Panels puts it away rather than listing the panels.
+  const open = dm.locator("dialog[data-rvtt-sheet]").filter({ visible: true });
+  if (await open.count()) {
+    await open.first().getByRole("button", { name: /^Close / }).first().click();
+    await open.first().waitFor({ state: "detached" });
+  }
+  await dm.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Panels/ }).click();
+  await dm.getByRole("region", { name: "Panels" }).getByRole("button", { name: new RegExp(`^${title}`) }).click();
   await sheet.waitFor();
   return sheet;
 }
@@ -248,9 +255,9 @@ describe("fe-party: a character in the party before a player plays it", { timeou
 
     const dark = { fogEnabled: true, vision: { on: true, light: "dark" } } as const;
     await ops.send({ t: "scene.update", sceneId: run.ground, patch: { name: "Tower", bounds: BOUNDS, ...dark } });
-    await ops.send({ t: "scene.create", scene: { id: run.attic, name: "Tower", bounds: BOUNDS, ...dark }, floor: { beside: run.ground, side: "above", besideName: "Ground floor", name: "Attic" } });
-    await ops.send({ t: "scene.create", scene: { id: run.roof, name: "Tower", bounds: BOUNDS, ...dark }, floor: { beside: run.attic, side: "above", name: "Roof" } });
-    await ops.send({ t: "scene.create", scene: { id: run.spire, name: "Tower", bounds: BOUNDS, ...dark }, floor: { beside: run.roof, side: "above", name: "Spire" } });
+    await ops.send({ t: "scene.create", scene: { id: run.attic, name: "Tower", bounds: BOUNDS }, floor: { beside: run.ground, side: "above", besideName: "Ground floor", name: "Attic" } });
+    await ops.send({ t: "scene.create", scene: { id: run.roof, name: "Tower", bounds: BOUNDS }, floor: { beside: run.attic, side: "above", name: "Roof" } });
+    await ops.send({ t: "scene.create", scene: { id: run.spire, name: "Tower", bounds: BOUNDS }, floor: { beside: run.roof, side: "above", name: "Spire" } });
     await ops.send({ t: "scene.create", scene: { id: run.camp, name: "Camp", bounds: BOUNDS, ...dark } });
 
     await join(anaContext, "Ana");
@@ -345,7 +352,7 @@ describe("fe-party: a character in the party before a player plays it", { timeou
       });
       if (past > 1) lines.push(`${screen}: ${past} px past its side`);
     };
-    for (const [size, scale] of [[WIDE, 1], [WIDE, 1.3], [WIDE, 2], [PHONE, 1], [PHONE, 1.3], [SMALL, 1], [SMALL, 1.3]] as const) {
+    for (const [size, scale] of [[WIDE, 1], [WIDE, 1.3], [WIDE, 2], [PHONE, 1], [PHONE, 1.3], [SMALL, 1], [SMALL, 1.3], [SIDEWAYS, 1]] as const) {
       const at = `${size.width}x${size.height} at ${Math.round(scale * 100)}%`;
       await reopenAt(size, scale);
       const control = await partySwitch("Wren");
