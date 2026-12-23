@@ -13,6 +13,9 @@ import { pathNow } from "../measure/movement.ts";
 import { onTurn, thorn, world } from "../movement/testing.ts";
 type TurnReach = import("./opportunity.ts").TurnReach;
 const { LegJobs, legsOf, SHOWN_KEY } = await import("./opportunity.ts");
+const { returned } = await import("./alerts.ts");
+const { isDismissed, TURN_MARK } = await import("./dismissals.ts");
+const { turnId } = await import("./state.ts");
 type LockLike = import("./dismissals.ts").LockLike;
 const { ReachToasts } = await import("./opportunityToasts.ts");
 
@@ -458,6 +461,36 @@ describe("the shown set", () => {
       assert.equal(seq(later), 2, `${at}: the later turn again`);
       assert.deepEqual(rowsOf(h.jobs.store.getState(), "bree"), ["wolf"], `${at}: its row is drawn`);
     }
+  });
+
+  test("a page that reloaded on a turn, went on to the next one's row and came back by Previous finds no row new, and the turn card dismissed there stays dismissed", () => {
+    const storage = new Map<string, string>();
+    const { earlier, later, back } = twoTurns();
+    const before = harness({ storage });
+    before.sync(earlier);
+    before.drain();
+    const stored = storage.get(SHOWN_KEY);
+
+    const h = harness({ storage });
+    const card = turnId("n1", 1);
+    let local = { dismissed: new Map([[card, TURN_MARK]]) as ReadonlyMap<string, string>, shown: new Set<string>() as ReadonlySet<string> };
+    let seq = 0;
+    // As the turn card's hook does: a publish with a new row brings the card of the turn on screen back.
+    const step = (state: RoomState) => {
+      h.sync(state);
+      h.drain();
+      const now = h.jobs.store.getState().fresh.seq;
+      if (now !== seq) local = returned(local, turnId(state.encounter!.activeEntryId!, state.encounter!.round)) ?? local;
+      seq = now;
+      return now;
+    };
+    assert.equal(step(earlier), 0, "the reload's rows are known from storage");
+    assert.equal(storage.get(SHOWN_KEY), stored, "a read writes nothing");
+    assert.equal(step(later), 1, "the next turn's row");
+    assert.notEqual(storage.get(SHOWN_KEY), stored, "storage holds the next turn now");
+    assert.equal(step(back), 1, "Previous");
+    assert.deepEqual(rowsOf(h.jobs.store.getState()), ["goblin"]);
+    assert.equal(isDismissed(local.dismissed, card, TURN_MARK), true);
   });
 
   test("a row that joins an earlier turn's after Previous is new once, and leaves the first one known", () => {

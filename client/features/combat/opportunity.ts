@@ -448,20 +448,29 @@ export class LegJobs {
    * storage (dismissals.ts, D-261222-098) and this page's memory together,
    * since a write waits for its lock. Storage holds one turn, the latest, so
    * after Previous it says nothing of the turn on screen and memory alone
-   * keeps that turn's rows from being new again on every publish.
+   * keeps that turn's rows from being new again on every publish. What is
+   * read is therefore kept in memory too, even with no row new: a page that
+   * reloaded on a turn knows its rows from storage alone, until the next
+   * turn's rows replace them there. A read never writes to storage.
    */
   #readShown(turn: number): ReadonlySet<string> {
     const stored = readShown(this.#deps.storage, this.#key ?? "");
     const kept = this.#memoryShown.key === this.#key ? this.#memoryShown.turns.get(turn) : undefined;
-    return new Set([...(stored?.turn === turn ? stored.ids : []), ...(kept ?? [])]);
+    const ids = new Set([...(stored?.turn === turn ? stored.ids : []), ...(kept ?? [])]);
+    if (ids.size > 0) this.#remember(turn, ids);
+    return ids;
   }
 
-  /** Every turn this page showed rows on, so Previous and Next find theirs, and a page whose storage fails still announces a row once. */
+  /** Every turn this page showed or read rows of, so Previous and Next find theirs, and a page whose storage fails still announces a row once. */
   #memoryShown: { key: string | null; turns: Map<number, ReadonlySet<string>> } = { key: null, turns: new Map() };
 
-  #writeShown(turn: number, ids: readonly string[]): void {
+  #remember(turn: number, ids: ReadonlySet<string>): void {
     if (this.#memoryShown.key !== this.#key) this.#memoryShown = { key: this.#key, turns: new Map() };
-    this.#memoryShown.turns.set(turn, new Set(ids));
+    this.#memoryShown.turns.set(turn, ids);
+  }
+
+  #writeShown(turn: number, ids: readonly string[]): void {
+    this.#remember(turn, new Set(ids));
     if (this.#key !== null) storeShown(this.#deps.storage, this.#deps.locks ?? null, this.#key, turn, ids);
   }
 }
