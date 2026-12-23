@@ -13,7 +13,7 @@ import { keyedChips } from "../hpChips.ts";
 import { rollChip, rollKey } from "../targets.ts";
 import { ReceiptTracker } from "../useReceipt.ts";
 import type { Page } from "./chain.ts";
-import { askOutcome, damagedBy, damageRollKey, followOutcomes, type SaveAsk } from "./landings.ts";
+import { askOutcome, damagedBy, damageRollKey, followDamageRolls, followOutcomes, type SaveAsk } from "./landings.ts";
 
 /*
  * A group save's outcome against the one landing a roll gets per creature
@@ -281,15 +281,47 @@ describe("an Undo takes back what its own outcome landed, and nothing else", () 
 describe("whom and which roll it asks about", () => {
   const page = (damage: Page["damage"]): Pick<Page, "damage"> => ({ damage });
 
-  test("the roll in the Damage field, by its tag. A typed total, a roll still on its way and one gone from the log ask nothing", () => {
-    const line = fire({ tag: "mine", batch: "b7" });
-    const log = [fire(), line];
-    assert.equal(damageRollKey(log, page({ tag: "mine", state: "committed", amounts: [28] })), rollKey(line));
-    assert.equal(damageRollKey(log, page({ tag: "mine", state: "sending" } as Page["damage"])), null);
-    assert.equal(damageRollKey(log, page(null)), null);
-    assert.equal(damageRollKey([fire()], page({ tag: "mine", state: "committed", amounts: [28] })), null);
-    assert.equal(damageRollKey(undefined, page({ tag: "mine", state: "committed", amounts: [28] })), null);
+  const mine = page({ tag: "mine", state: "committed", amounts: [28] });
+  const line = fire({ tag: "mine", batch: "b7" });
+  const none = { state: () => null };
+
+  test("the roll in the Damage field, by its tag. A typed total, a roll still on its way and one whose lines this page never had ask nothing", () => {
+    const applies = createStore<Applies>(() => ({ rolls: {} }));
+    const at = (log: LogEntry[] | undefined, p: Pick<Page, "damage">) => damageRollKey(applies, p, { log, receipts: none });
+    assert.equal(at(undefined, mine), null);
+    assert.equal(at([fire()], mine), null);
+    assert.equal(at([fire(), line], page({ tag: "mine", state: "sending" } as Page["damage"])), null);
+    assert.equal(at([fire(), line], page(null)), null);
+    assert.equal(at([fire(), line], mine), rollKey(line));
+    assert.equal(at([fire()], mine), rollKey(line), "and is still that roll once its line left the log");
   });
+
+  test("a roll the live log no longer held when its answer came is known from the receipt's own lines", () => {
+    const applies = createStore<Applies>(() => ({ rolls: {} }));
+    const receipts = { state: (tag: string) => (tag === "mine" ? { state: "committed" as const, lines: [line] } : null) };
+    assert.equal(damageRollKey(applies, mine, { log: [], receipts }), rollKey(line));
+  });
+
+  for (const what of ["the save closed", "an ask for saves waiting"] as const) {
+    test(`the roll's line comes and goes with ${what}: a chip lands it on Goblin 1, and the save's Apply still asks`, () => {
+      const t = table();
+      const ask = what === "an ask for saves waiting" ? { casts: { c1: { damage: { tag: "mine", parts: 1 } } } } : {};
+      const saves = createStore<{ page: Pick<Page, "damage"> | null }>(() => ({ page: what === "the save closed" ? page({ tag: "mine", state: "sending" }) : null }));
+      const rooms = createStore<{ view: object }>(() => ({ view: { log: [], ...ask } }));
+      const stop = followDamageRolls({ applies: t.env.applies, saves: saves as never, room: rooms as never, receipts: t.receipts });
+      rooms.setState({ view: { log: [fire({ tag: "mine" })], ...ask } });
+      void t.press("Goblin 1");
+      t.answer(0, "taken");
+      rooms.setState({ view: { log: [], ...ask } });
+      saves.setState({ page: mine });
+      const key = damageRollKey(t.env.applies, mine, { log: [], receipts: t.receipts });
+      assert.equal(key, t.key);
+      assert.equal(t.save("s").apply(["Goblin 1", "Goblin 2"]), asked("Already applied to Goblin 1."));
+      stop();
+      rooms.setState({ view: { log: [fire({ tag: "later" })], casts: { c2: { damage: { tag: "later", parts: 1 } } } } });
+      assert.deepEqual([...t.env.applies.getState().tags!.keys()], ["mine"], "nothing is followed once the room lets go");
+    });
+  }
 
   test("only creatures the plan damages: one that takes nothing, or was left out of the plan, keeps its free chip", () => {
     const view = room({ tokens: Object.fromEntries(GOBLINS.slice(0, 3).map((name) => [name, token(name, { name })])) });

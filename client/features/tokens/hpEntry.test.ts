@@ -581,6 +581,25 @@ describe("an amount a roll filled in lands on a creature once", () => {
     assert.equal(t.sent.length, 1);
   });
 
+  test("the roll lands on Thistle, then its line leaves the live log: the filled entry still says so, and the chip still sends nothing", () => {
+    const t = mount([T, T2]);
+    t.entry(0).fill();
+    t.entry(1).fill();
+    t.press("Thistle");
+    t.answer(0, "taken");
+    t.setView({ log: [] });
+    for (const i of [0, 1]) {
+      t.entry(i).apply();
+      assert.match(t.entry(i).said(), /^Already applied to Thistle\. Press Apply again/);
+    }
+    t.press("Thistle");
+    assert.ok(t.checked("Thistle"));
+    assert.equal(t.sent.length, 1);
+    t.entry(1).apply();
+    t.answer(1, "taken");
+    assert.deepEqual(Object.keys(t.scope.get(applySlot).getState().rolls), ["dm1|b1"], "the go-ahead still counts as the same roll");
+  });
+
   test("a linked entry behind a blackout while the roll is applied: the number comes back linked, without old words, and Apply says so", () => {
     const t = mount([T], { you: PAT });
     t.entry().fill();

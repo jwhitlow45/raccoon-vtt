@@ -7,6 +7,7 @@ import { APPLY_UNKNOWN, claim, claimWords, NO_WORDS, patchRoll, PRESS_AGAIN_MS, 
 import { holderOf, rollKey } from "../targets.ts";
 import type { Page } from "./chain.ts";
 import type { RowOutcome } from "./plan.ts";
+import type { GroupSaveState } from "./store.ts";
 
 /*
  * A group save's outcome and the one landing a roll gets per creature
@@ -19,12 +20,49 @@ import type { RowOutcome } from "./plan.ts";
  * open or closed.
  */
 
+/** Where a roll's lines are found by its tag: the viewer's live log, then what this page's receipts kept. */
+export type RollLines = { log: readonly LogEntry[] | undefined; receipts: Pick<ReceiptTracker, "state"> };
+
+/**
+ * The key of the roll with this tag, kept from the first time one of its
+ * lines is seen. A page knows its damage roll by the tag alone, and the key
+ * its record goes by comes from a line. The live log is bounded, so in a
+ * long fight that line goes, and a key read back from it at Apply would
+ * find no roll and send with nothing asked. Null for a roll whose lines
+ * this page never had, which no chip or entry here can have applied.
+ */
+export function learnRoll(applies: StoreApi<Applies>, tag: string, from: RollLines): string | null {
+  const known = applies.getState().tags?.get(tag);
+  if (known !== undefined) return known;
+  const tagged = (lines: readonly LogEntry[] | undefined) => lines?.find((entry) => entry.data?.type === "dice" && entry.data.tag === tag);
+  const receipt = from.receipts.state(tag);
+  const line = tagged(from.log) ?? (receipt?.state === "committed" ? tagged(receipt.lines) : undefined);
+  if (!line) return null;
+  const key = rollKey(line);
+  applies.setState((s) => ({ tags: new Map(s.tags).set(tag, key) }));
+  return key;
+}
+
 /** The page's damage roll as its record knows it, or null for a typed total, which has no roll and asks nothing. */
-export function damageRollKey(log: readonly LogEntry[] | undefined, page: Pick<Page, "damage">): string | null {
-  const damage = page.damage;
-  if (damage?.state !== "committed") return null;
-  const line = log?.find((entry) => entry.data?.type === "dice" && entry.data.tag === damage.tag);
-  return line ? rollKey(line) : null;
+export function damageRollKey(applies: StoreApi<Applies>, page: Pick<Page, "damage">, from: RollLines): string | null {
+  return page.damage?.state === "committed" ? learnRoll(applies, page.damage.tag, from) : null;
+}
+
+/**
+ * Learns the open save's damage roll as its line lands, and the roll of
+ * each ask for saves, which a save opened later takes as its damage. Bound
+ * for the room, since either line can go while the save is closed or the
+ * ask waits. Returns what stops it.
+ */
+export function followDamageRolls(on: { applies: StoreApi<Applies>; saves: Pick<StoreApi<GroupSaveState>, "getState" | "subscribe">; room: Pick<RoomViewStore, "getState" | "subscribe">; receipts: Pick<ReceiptTracker, "state" | "subscribe"> }): () => void {
+  const update = () => {
+    const view = on.room.getState().view;
+    const tags = [on.saves.getState().page?.damage?.tag, ...Object.values(view?.casts ?? {}).map((ask) => ask.damage?.tag)];
+    for (const tag of tags) if (tag !== undefined) learnRoll(on.applies, tag, { log: view?.log, receipts: on.receipts });
+  };
+  const stops = [on.saves.subscribe(update), on.room.subscribe(update), on.receipts.subscribe(update)];
+  update();
+  return () => stops.forEach((stop) => stop());
 }
 
 /** The creatures a plan deals damage to, by the rows it was built from. One that was skipped, or takes nothing, is left out and keeps its free chip. */

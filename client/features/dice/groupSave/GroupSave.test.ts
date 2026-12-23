@@ -590,7 +590,21 @@ test("Discard asks with no \"the\" before a name, which already says whose save 
   assert.equal(groupSave.discardQuestion({ ...damagePage("9 fire") }), "Discard the damage for 1?");
 });
 
-test("a damage roll that already landed on one creature: Apply says so above itself and sends nothing, a held key or a double tap says it once, and Apply again sends the whole outcome", () => {
+/** Two goblins on a page whose damage roll already landed on Goblin 1, drawn live with the room's part of it (useRestoreGroupSave). */
+function hitBefore(run: (t: ReturnType<typeof drawHit>) => void): void {
+  // Its number fields ask the page what has focus as they mount.
+  const browser = globalThis as { document?: unknown };
+  browser.document = { activeElement: null };
+  const t = drawHit();
+  try {
+    run(t);
+  } finally {
+    t.drawn.unmount();
+    delete browser.document;
+  }
+}
+
+function drawHit() {
   const hurt = () => actor({ hp: { cur: 30, max: 30, temp: 0 } });
   const view = { ...room({ tokens: { g1: token("g1", { name: "Goblin 1", actor: { inline: hurt() } }), g2: token("g2", { name: "Goblin 2", actor: { inline: hurt() } }) } }), log: [diceLine("9:0", "dmg", [{ formula: "8d6", faces: [28], total: 28, label: "Fire", type: "fire" }], { by: DM.memberId, batch: "b1" })] };
   const dice = { view, you: DM, srd: { monsters: [], rolls: {} } };
@@ -607,9 +621,6 @@ test("a damage roll that already landed on one creature: Apply says so above its
     useRestoreGroupSave();
     return createElement(groupSave.GroupSave, { parent: "Dice", onBack() {} });
   }
-  // Its number fields ask the page what has focus as they mount.
-  const browser = globalThis as { document?: unknown };
-  browser.document = { activeElement: null };
   const drawn = live(
     createElement(RoomProvider, {
       store: store as never,
@@ -619,20 +630,29 @@ test("a damage roll that already landed on one creature: Apply says so above its
       children: createElement(RoomScopeProvider, { scope, children: createElement(Room) }),
     }),
   );
-  try {
-    const all = () => drawn.page.body.all();
-    const apply = () => all().find((n) => n.type === "button" && n.words.startsWith("Apply:"))!;
-    const said = () => all().filter((n) => n.props.role === "alert").map((n) => n.words);
-    const words = "Already applied to Goblin 1. Press Apply again to send it anyway, or Skip Goblin 1.";
+  const all = () => drawn.page.body.all();
+  return {
+    drawn, applies, roll, sent, all,
+    apply: () => all().find((n) => n.type === "button" && n.words.startsWith("Apply:"))!,
+    said: () => all().filter((n) => n.props.role === "alert").map((n) => n.words),
+    /** The page with these choices for its rows, as the row's own controls leave them. */
+    choose: (states: Page["states"]) => drawn.settled(() => saves.setState({ page: { ...saves.getState().page!, states } })),
+    /** The live log holds the newest lines only, so in a long fight the roll's line goes. */
+    dropLine: () => drawn.settled(() => store.setState((s) => ({ view: { ...s.view, log: [] }, confirmed: { ...s.confirmed, log: [] } }))),
+    words: "Already applied to Goblin 1. Press Apply again to send it anyway, or Skip Goblin 1.",
+  };
+}
+
+test("a damage roll that already landed on one creature: Apply says so above itself and sends nothing, a held key or a double tap says it once, and Apply again sends the whole outcome", () => {
+  hitBefore(({ drawn, applies, roll, sent, all, apply, said, choose, words }) => {
     drawn.key(apply(), "Enter", 1_000);
     assert.deepEqual([said(), sent.length], [[words], 0]);
     assert.ok(all().indexOf(all().find((n) => n.props.role === "alert")!) < all().indexOf(apply()), "the words stand above the button");
     for (let at = 1_500; at < 3_000; at += 33) drawn.key(apply(), "Enter", at, true);
     assert.equal(sent.length, 0, "Enter held is the same press");
-    const skip = (holder: string | null) => drawn.settled(() => saves.setState({ page: { ...page, states: holder ? { [holder]: { way: "type", mark: "skip" } } : {} } }));
-    skip("token:g2");
+    choose({ "token:g2": { way: "type", mark: "skip" } });
     assert.deepEqual(said(), [], "the words go with a change of marks");
-    skip(null);
+    choose({});
     assert.deepEqual(said(), [], "and stay gone once it is changed back");
     drawn.click(apply(), 2_999);
     assert.deepEqual([said(), sent.length], [[words], 0], "so Apply asks again");
@@ -641,10 +661,18 @@ test("a damage roll that already landed on one creature: Apply says so above its
     assert.deepEqual(applies.getState().rolls[roll]!.waits, ["token:g1", "token:g2"]);
     drawn.settled(() => sent[0]!.answer("taken"));
     assert.deepEqual(applies.getState().rolls[roll]!.applied.map((a) => [a.holder, a.by !== undefined]), [["token:g1", false], ["token:g1", true], ["token:g2", true]]);
-  } finally {
-    drawn.unmount();
-    delete browser.document;
-  }
+  });
+});
+
+test("a damage roll whose line left the live log since: Apply still asks about the creature it landed on, and records what it sends", () => {
+  hitBefore(({ drawn, applies, roll, sent, apply, said, dropLine, words }) => {
+    dropLine();
+    drawn.click(apply(), 1_000);
+    assert.deepEqual([said(), sent.length], [[words], 0]);
+    drawn.click(apply(), 2_000);
+    assert.equal(sent.length, 1);
+    assert.deepEqual(applies.getState().rolls[roll]!.waits, ["token:g1", "token:g2"]);
+  });
 });
 
 /** A device's localStorage for one test, holding `items`, put back as it was after. */

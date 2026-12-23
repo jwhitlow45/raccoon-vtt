@@ -517,6 +517,22 @@ describe("toastChips, a toast's chips on the DM's device", () => {
     assert.deepEqual(toastChips(env, [diceLine("9:1", "t", [{ formula: "1d20+4", faces: [12], total: 16, label: "Scimitar", tokenId: "g1" }])], { sceneId: "s1", selected: [] }), []);
   });
 
+  test("the roll lands from the row, then its line leaves the live log: the toast's chip still sends nothing, and another creature's is still that roll", async () => {
+    const lines = [slash("p1", { tokenId: "thorn" })];
+    const { env, sent } = harness({ ...table(), log: lines });
+    const [first, second] = toastChips(env, lines, { sceneId: "s1", selected: [] });
+    const chip = rollChip(lines)!;
+    pressChip(env, chip, { tokenId: "g1", holder: "token:g1", name: "Goblin Warrior 1" }, () => assert.fail("the DM's chip fills nothing"), 1_000);
+    sent[0]!.onAnswer!("taken");
+    env.room().view.log = [];
+    assert.equal(await first!.send(), null);
+    assert.equal(sent.length, 1);
+    const other = second!.send();
+    sent[1]!.onAnswer!("taken");
+    assert.equal(await other, null);
+    assert.deepEqual(rollApplied(env.applies, chip.roll!).applied.map((a) => a.holder), ["token:g1", "token:g2"]);
+  });
+
   test("a toast's chip pressed while the Dice panel's chip of the roll waits says so, sends nothing and keeps the toast", async () => {
     const { env, sent } = harness(table());
     const lines = [slash("p1", { tokenId: "thorn" })];

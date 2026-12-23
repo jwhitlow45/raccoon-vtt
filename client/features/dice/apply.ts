@@ -59,7 +59,13 @@ export type RollApplied = {
   /** When More creatures was last pressed, on the page's clock (Event.timeStamp). */
   turnedAt?: number;
 } & ChipOrder;
-export type Applies = { rolls: Readonly<Record<string, RollApplied>>; /** The group saves' outcomes, by plan. */ outcomes?: Readonly<Record<string, SaveLanding>> };
+export type Applies = {
+  rolls: Readonly<Record<string, RollApplied>>;
+  /** The group saves' outcomes, by plan. */
+  outcomes?: Readonly<Record<string, SaveLanding>>;
+  /** The keys of the rolls a group save knows by their tag alone (groupSave/landings.ts learnRoll). */
+  tags?: ReadonlyMap<string, string>;
+};
 
 /** Per Room page, so a turn card folded and shown again, and the Dice panel beside it, show one roll's chips alike. */
 export const applySlot = scopeSlot(() => createStore<Applies>(() => ({ rolls: {} })));
