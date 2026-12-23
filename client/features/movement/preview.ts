@@ -127,23 +127,33 @@ export function keptSeat(view: RoomState, landed: Token): Token | null {
  * whose copy holds none reads nothing. For the mover's own screen alone.
  */
 export function endsIn(view: RoomState, landed: Token): Token | null {
+  const shares = spaceOf(view, landed);
+  let first: Token | null = null;
+  // The first by id, so two creatures in one space are named alike each time.
+  for (const other of Object.values(view.tokens)) if (other && !(first && first.id < other.id) && shares(other)) first = other;
+  return first;
+}
+
+/**
+ * Whether the mover, standing as `landed`, is in a creature's space (endsIn).
+ * An object is no one's mover: a box set down on a creature, or a spell's
+ * effect drawn as one, ends no move by the rules.
+ */
+export function spaceOf(view: RoomState, landed: Token): (other: Token) => boolean {
+  if (landed.kind === "object") return () => false;
   const grid = dropGrid(view, landed);
   const fpc = view.meta.settings.feetPerCell;
   const { lo, hi } = verticalExtentFt(landed, fpc);
   const seat = keptSeat(view, landed);
   let moving: ReadonlySet<string> | null = null;
-  let first: Token | null = null;
-  for (const other of Object.values(view.tokens)) {
-    if (!other || other.id === landed.id || other.id === seat?.id || other.sceneId !== landed.sceneId || other.kind === "object") continue;
-    // The first by id, so two creatures in one space are named alike each time.
-    if (first && first.id < other.id) continue;
+  return (other) => {
+    if (other.id === landed.id || other.id === seat?.id || other.sceneId !== landed.sceneId || other.kind === "object") return false;
     const at = verticalExtentFt(other, fpc);
-    if (lo >= at.hi || hi <= at.lo || !sharesGround(grid, landed, other)) continue;
-    if (lifeOf(view, other) === "dead") continue;
+    if (lo >= at.hi || hi <= at.lo || !sharesGround(grid, landed, other)) return false;
+    if (lifeOf(view, other) === "dead") return false;
     moving ??= new Set(carriedGroup(view.tokens, landed.id));
-    if (!moving.has(other.id)) first = other;
-  }
-  return first;
+    return !moving.has(other.id);
+  };
 }
 
 function lifeOf(view: RoomState, token: Token): string | undefined {

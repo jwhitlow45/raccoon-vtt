@@ -4,11 +4,11 @@ import { labelsOf } from "../../state/labels.ts";
 import { scopeSlot } from "../../state/scope.ts";
 import { realClock, type Clock } from "../../state/timing.ts";
 import type { OpAnswer, RoomView } from "../../state/types.ts";
-import { SETTLE_MS } from "../announce/service.ts";
+import { SETTLE_MS, TOGETHER_MS, type Announcer } from "../announce/service.ts";
 import { turnMoverId } from "../attach/turns.ts";
 import { hasStarted } from "../encounter/logic.ts";
 import type { Role } from "./drop.ts";
-import { endsIn, keptSeat } from "./preview.ts";
+import { endsIn, keptSeat, spaceOf } from "./preview.ts";
 
 /**
  * The short notes after a move: whose space it ended in, and that it was
@@ -27,11 +27,12 @@ import { endsIn, keptSeat } from "./preview.ts";
 export type MoveHow = "drag" | "keys";
 
 /**
- * How long a token stands still before its note shows. The announcer says
- * the move itself once the token has settled, so the note comes after
- * "Goblin Boss moved to D7."
+ * How long a token stands still before its note shows where the announcer
+ * says no move, as with Say token moves off. Otherwise the note comes with
+ * the move's own line, "Goblin Boss moved to D7.", which is always said
+ * before this wait is over.
  */
-export const NOTE_WAIT_MS = SETTLE_MS + 100;
+export const NOTE_WAIT_MS = SETTLE_MS + TOGETHER_MS + 50;
 
 export type NoteInput = {
   role: Role;
@@ -67,7 +68,9 @@ export function offItsTurn(view: RoomState, token: Token): boolean {
 /** The room a move is made in, as its notes read it and speak to it. */
 export type NoteRoom = {
   store: { getState(): Pick<RoomView, "view" | "confirmed" | "you" | "sceneId">; subscribe(fn: () => void): () => void };
-  notify(text: string): void;
+  announcer: Pick<Announcer, "follow">;
+  /** Shows the note. `spoken` marks one the announcer is saying with its move, which must not be said again as a toast. */
+  notify(text: string, spoken: boolean): void;
   role: Role;
 };
 
@@ -81,6 +84,8 @@ type Move = {
   from: Token;
   /** Read at the send, so a player who moves and then ends their turn moved on it. */
   offTurn: boolean;
+  /** Where the server landed it, once it has, and what ends the wait for its note. */
+  landing: { at: Token; end: () => void } | null;
 };
 
 function samePlace(a: Token | undefined, b: Token): boolean {
@@ -92,11 +97,12 @@ export class MoveNotes {
   readonly #clock: Pick<Clock, "setTimeout" | "clearTimeout">;
   /** Each token's newest move sent from here, until its note is said or falls away. */
   readonly #moves = new Map<string, Move>();
-  readonly #timers = new Map<string, unknown>();
-  /** The creature whose space each token was last told to be in. */
+  /** The creature each token was last told it shares a space with, for as long as it does. */
   readonly #spaces = new Map<string, string>();
-  /** Watches the fight whose off-turn note was said, until it ends. Null while there is none to say it for again. */
-  #told: (() => void) | null = null;
+  /** The newest round of the fight whose off-turn note was said, or null while there is none to say it for again. */
+  #toldRound: number | null = null;
+  /** Ends the reading of the room's changes, which starts with the first move the server takes. */
+  #off: (() => void) | null = null;
 
   constructor(clock: Pick<Clock, "setTimeout" | "clearTimeout"> = realClock) {
     this.#clock = clock;
@@ -106,84 +112,94 @@ export class MoveNotes {
    * A lone token's move about to be sent from this device. Returns what
    * hears the server's answer. The note waits for that answer, since the
    * server may refuse the move or stop it short, and a newer move of the
-   * token takes its place.
+   * token takes its place. An object's moves get none.
    */
   sent(room: NoteRoom, tokenId: string, how: MoveHow): (answer: OpAnswer) => void {
     this.#stop(tokenId);
     const { view, confirmed, sceneId } = room.store.getState();
     const from = view?.tokens[tokenId];
-    if (!from) return () => {};
+    if (!from || from.kind === "object") return () => {};
     const stood = confirmed?.tokens[tokenId] as Token | undefined;
-    const move: Move = { room, tokenId, how, shown: sceneId, from, offTurn: stood !== undefined && offItsTurn(confirmed as RoomState, stood) };
+    const move: Move = { room, tokenId, how, shown: sceneId, from, offTurn: stood !== undefined && offItsTurn(confirmed as RoomState, stood), landing: null };
     this.#moves.set(tokenId, move);
     return (answer) => {
       if (this.#moves.get(tokenId) !== move) return;
-      const landed = room.store.getState().confirmed?.tokens[tokenId] as Token | undefined;
+      const at = room.store.getState().confirmed?.tokens[tokenId] as Token | undefined;
       // A fall takes the creature to another floor, where no one chose its square.
-      if (answer !== "taken" || !landed || landed.sceneId !== from.sceneId) {
+      if (answer !== "taken" || !at || at.sceneId !== from.sceneId) {
         this.#moves.delete(tokenId);
         return;
       }
-      this.#timers.set(
-        tokenId,
-        this.#clock.setTimeout(() => {
-          this.#stop(tokenId);
-          this.#settled(move, landed);
-        }, NOTE_WAIT_MS),
-      );
+      this.#off ??= room.store.subscribe(() => this.#changed(room));
+      const show = (spoken: boolean): string | null => {
+        this.#stop(tokenId);
+        const text = this.#settled(move);
+        if (text !== null) room.notify(text, spoken);
+        return text;
+      };
+      const unfollow = room.announcer.follow(tokenId, () => show(true));
+      const timer = this.#clock.setTimeout(() => show(false), NOTE_WAIT_MS);
+      move.landing = {
+        at,
+        end: () => {
+          unfollow();
+          this.#clock.clearTimeout(timer);
+        },
+      };
     };
   }
 
   dispose(): void {
     for (const tokenId of [...this.#moves.keys()]) this.#stop(tokenId);
-    this.#told?.();
-    this.#told = null;
+    this.#spaces.clear();
+    this.#toldRound = null;
+    this.#off?.();
+    this.#off = null;
   }
 
   #stop(tokenId: string): void {
+    this.#moves.get(tokenId)?.landing?.end();
     this.#moves.delete(tokenId);
-    this.#clock.clearTimeout(this.#timers.get(tokenId));
-    this.#timers.delete(tokenId);
   }
 
-  /** The token has stood still since the server took the move: says what is news of where it stands now. */
-  #settled(move: Move, landed: Token): void {
+  /** Lets go of what a change of the room made old, whoever made it. */
+  #changed(room: NoteRoom): void {
+    const view = room.store.getState().confirmed as RoomState | null | undefined;
+    // Anyone moved it since it landed, if only away and back: that landing is over.
+    for (const { tokenId, landing } of [...this.#moves.values()]) if (landing && !samePlace(view?.tokens[tokenId], landing.at)) this.#stop(tokenId);
+    // They parted, so the next move that ends there is news again.
+    for (const [tokenId, otherId] of this.#spaces) {
+      const token = view?.tokens[tokenId];
+      const other = view?.tokens[otherId];
+      if (!view || !token || !other || !spaceOf(view, token)(other)) this.#spaces.delete(tokenId);
+    }
+    if (this.#toldRound === null) return;
+    // A round that goes down is a new fight's, where this device heard nothing between the two.
+    const fight = view?.encounter;
+    this.#toldRound = fight && hasStarted(fight) && fight.round >= this.#toldRound ? fight.round : null;
+  }
+
+  /** The token has stood still since the server took the move: the words for what is news of where it stands, or null. */
+  #settled(move: Move): string | null {
     const { room, tokenId, how } = move;
     const { view: shown, confirmed, you, sceneId } = room.store.getState();
     const view = confirmed as RoomState | null | undefined;
     const token = view?.tokens[tokenId];
-    if (!view || !token || sceneId !== move.shown) return;
-    // Moved since by someone else, or by a change of this device's own still on its way.
-    if (!samePlace(token, landed) || !samePlace(shown?.tokens[tokenId], landed)) return;
+    if (!view || !token || sceneId !== move.shown) return null;
+    // A change of this device's own is still on its way, such as a group's move.
+    if (!samePlace(shown?.tokens[tokenId], token)) return null;
     // The server held it where it stood, so no move was made.
-    if (samePlace(move.from, landed)) return;
+    if (samePlace(move.from, token)) return null;
     // A rider that changes its seat rides on.
-    if (keptSeat(view, token)) return;
+    if (keptSeat(view, token)) return null;
     const into = endsIn(view, token);
     const news = into !== null && into.id !== this.#spaces.get(tokenId) && !(room.role === "dm" && how === "drag");
     if (into) this.#spaces.set(tokenId, into.id);
-    else this.#spaces.delete(tokenId);
     // Read again, since the note says whose turn it is not as it shows: a turn that began meanwhile would make it false.
-    const offTurn = room.role === "player" && this.#told === null && move.offTurn && offItsTurn(view, token);
-    if (offTurn) this.#watch(room, view);
+    const offTurn = room.role === "player" && this.#toldRound === null && move.offTurn && offItsTurn(view, token);
+    if (offTurn) this.#toldRound = view.encounter?.round ?? 0;
     const labels = labelsOf({ view: confirmed as RoomView["view"], you });
-    const text = moveNote({ role: room.role, name: displayName(token, labels), space: news ? displayName(into, labels) : null, offTurn });
-    if (text !== null) room.notify(text);
-  }
-
-  /** Remembers that this fight's off-turn note was said, until no fight runs or its round goes down, as a new fight's does. */
-  #watch(room: NoteRoom, view: RoomState): void {
-    let round = view.encounter?.round ?? 0;
-    const off = room.store.subscribe(() => {
-      const encounter = room.store.getState().confirmed?.encounter;
-      if (encounter && hasStarted(encounter) && encounter.round >= round) {
-        round = encounter.round;
-        return;
-      }
-      off();
-      this.#told = null;
-    });
-    this.#told = off;
+    return moveNote({ role: room.role, name: displayName(token, labels), space: news ? displayName(into, labels) : null, offTurn });
   }
 }
 

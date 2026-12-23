@@ -4,8 +4,10 @@ import type { ClientOp, Op } from "#shared/protocol.ts";
 import { WorkBudget } from "#shared/rules/walk.ts";
 import { apply, DM } from "#shared/testutil.ts";
 import { RoomScope } from "../../state/scope.ts";
-import { FakeClock } from "../../state/testing.ts";
+import type { FakeClock } from "../../state/testing.ts";
 import type { OnAnswer } from "../../state/types.ts";
+import { announcerSlot } from "../announce/service.ts";
+import { Device } from "../announce/testutil.ts";
 import { MoveNotes, moveNotesSlot } from "./moveHelp.ts";
 import { RouteWork, type Frames } from "./routeWork.ts";
 import { dragStops, type DragDeps, type DragStops } from "./stageHooks.ts";
@@ -25,11 +27,13 @@ class Hand implements Frames {
 
 /**
  * One device at a table, for the notes after a move: the room as the server
- * holds it, this viewer's projected copy of it, and the board's own drag
- * stops, whose ops wait in `pending` until the test answers them. Time is a
- * fake clock. Never imported by production code.
+ * holds it, this viewer's projected copy of it, the board's own drag stops,
+ * whose ops wait in `pending` until the test answers them, and the device's
+ * announcer, with a toast's own voice after the time a page takes to draw
+ * it. Time is a fake clock. Never imported by production code.
  */
 export class Table {
+  readonly device: Device;
   readonly clock: FakeClock;
   readonly notes: MoveNotes;
   readonly toasts: string[] = [];
@@ -37,6 +41,8 @@ export class Table {
   /** The floor this device shows. */
   sceneId = "s1";
   onNote: (text: string) => void = () => {};
+  /** How long the page takes to draw a toast, after which its own voice says it. */
+  drawMs = 10;
   /** The room as the server holds it. */
   state: RoomState;
   readonly #viewer: Viewer;
@@ -45,19 +51,22 @@ export class Table {
   readonly #listeners = new Set<() => void>();
   #confirmed: RoomState;
   #seq = 100;
+  #shown = 0;
 
-  constructor(state: RoomState, viewer: Viewer, clock = new FakeClock()) {
+  constructor(state: RoomState, viewer: Viewer) {
     this.state = state;
     this.#viewer = viewer;
-    this.clock = clock;
-    this.notes = new MoveNotes(clock);
+    this.device = new Device(viewer);
+    this.clock = this.device.clock;
+    this.notes = new MoveNotes(this.clock);
     this.#confirmed = this.#copy();
+    this.device.snapshot(state);
     const inner = new RoomScope();
     this.#stops = dragStops({
       store: { getState: () => this.#view(), subscribe: (fn: () => void) => this.#subscribe(fn) } as unknown as DragDeps["store"],
       actions: { dispatch: (op: ClientOp, opts?: { onAnswer?: OnAnswer }) => this.pending.push({ op, onAnswer: opts?.onAnswer }), newId: () => `id-${this.pending.length}` } as unknown as DragDeps["actions"],
-      ui: { notify: (text: string) => this.#note(text), showActions: () => {} } as unknown as DragDeps["ui"],
-      scope: { get: ((slot: never) => (slot === moveNotesSlot ? this.notes : inner.get(slot))) as DragDeps["scope"]["get"] },
+      ui: { notify: ((text, _tone, _die, _action, _logged, quiet) => this.#note(text, quiet === true)) as DragDeps["ui"]["notify"], showActions: () => {} } as unknown as DragDeps["ui"],
+      scope: { get: ((slot: never) => (slot === moveNotesSlot ? this.notes : slot === announcerSlot ? this.device.announcer : inner.get(slot))) as DragDeps["scope"]["get"] },
       role: viewer.role === "dm" ? "dm" : "player",
       work: new RouteWork(this.#frames, () => new WorkBudget({ limit: 1e9 })),
     });
@@ -117,6 +126,16 @@ export class Table {
     return this.toasts.splice(0);
   }
 
+  /** How many read the room's changes. */
+  get listeners(): number {
+    return this.#listeners.size;
+  }
+
+  /** The messages a screen reader heard since the last call. */
+  heard(): string[] {
+    return this.device.room.splice(0).filter((text) => text !== "");
+  }
+
   copy(): RoomState {
     return this.#confirmed;
   }
@@ -127,6 +146,8 @@ export class Table {
 
   #commit(): void {
     this.#confirmed = this.#copy();
+    this.device.sceneId = this.sceneId;
+    this.device.ev(this.state);
     for (const fn of [...this.#listeners]) fn();
   }
 
@@ -148,9 +169,11 @@ export class Table {
     return () => this.#listeners.delete(fn);
   }
 
-  #note(text: string): void {
+  #note(text: string, quiet: boolean): void {
+    const key = `toast:${++this.#shown}`;
     this.toasts.push(text);
     this.onNote(text);
+    if (!quiet) this.clock.setTimeout(() => this.device.announcer.say([{ key, text, channel: "room", kind: "toast" }]), this.drawMs);
   }
 
   #settleFrames(most = 200): void {

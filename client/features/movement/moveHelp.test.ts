@@ -3,9 +3,8 @@ import { describe, test } from "node:test";
 import { GROUND, OPENING_RECT, thornToken, tower, UPPER, withOpening } from "#shared/floorLinksTestutil.ts";
 import type { RoomState, Token } from "#shared/model.ts";
 import type { Op } from "#shared/protocol.ts";
-import { apply, character, DM, entry, numbered, P1, reveal, token } from "#shared/testutil.ts";
-import { Announcer } from "../announce/service.ts";
-import { Device } from "../announce/testutil.ts";
+import { actor, apply, character, DM, entry, numbered, P1, reveal, token } from "#shared/testutil.ts";
+import { SETTLE_MS, TOGETHER_MS } from "../announce/service.ts";
 import { moveNote, NOTE_WAIT_MS } from "./moveHelp.ts";
 import { Table } from "./moveHelpTesting.ts";
 import { endsIn } from "./preview.ts";
@@ -47,10 +46,12 @@ describe("ending in a creature's space", () => {
     t.clock.advance(NOTE_WAIT_MS * 2);
     assert.deepEqual(t.said(), [], "nothing before the server's answer");
     t.take();
-    t.clock.advance(NOTE_WAIT_MS - 1);
+    t.clock.advance(SETTLE_MS + TOGETHER_MS - 1);
     assert.deepEqual(t.said(), []);
     t.clock.advance(1);
     assert.deepEqual(t.said(), [WOLF]);
+    t.clock.advance(NOTE_WAIT_MS);
+    assert.deepEqual(t.said(), [], "once");
     t.press("thistle", 1, 0);
     t.take();
     t.clock.advance(NOTE_WAIT_MS);
@@ -107,6 +108,77 @@ describe("ending in a creature's space", () => {
     assert.deepEqual(settle(), []);
     t.press("thistle", 1, 0);
     assert.deepEqual(settle(), ["Thistle is in Wolf's space."]);
+  });
+
+  test("a landing on the same creature is news again once they parted, whoever parted them", () => {
+    const settle = (t: Table) => {
+      t.take();
+      t.clock.advance(NOTE_WAIT_MS);
+      return t.said();
+    };
+    const onWolf = (party: Token[] = []) => {
+      const t = new Table(open([thistle(), wolf(), ...party]), P1);
+      t.drag("thistle", { x: 5, y: 2 });
+      assert.deepEqual(settle(t), [WOLF]);
+      return t;
+    };
+    const again = (t: Table, to = { x: 5, y: 2 }) => {
+      t.drag("thistle", to);
+      return settle(t);
+    };
+    const back = onWolf();
+    back.others({ t: "token.move", tokenId: "thistle", x: 2, y: 2 });
+    assert.deepEqual(again(back), [WOLF], "the DM put Thistle back");
+    const walked = onWolf();
+    walked.others({ t: "token.move", tokenId: "wolf", x: 12, y: 2 });
+    assert.deepEqual(again(walked, { x: 12, y: 2 }), [WOLF], "the Wolf walked off");
+    // It walks to where Thistle is already on the way.
+    const met = onWolf();
+    met.drag("thistle", { x: 9, y: 2 });
+    met.others({ t: "token.move", tokenId: "wolf", x: 9, y: 2 });
+    assert.deepEqual(settle(met), [WOLF], "the Wolf walked off while the move was on its way");
+    const ash = token("ash", { name: "Ash", kind: "pc", x: 5, y: 3, ownerIds: ["p1"] });
+    const group = onWolf([ash]);
+    group.press("thistle", 0, 5, ["thistle", "ash"]);
+    assert.deepEqual(settle(group), []);
+    assert.deepEqual(again(group), [WOLF], "a group's move took Thistle off");
+    const hid = onWolf();
+    for (const visibility of ["dm", "all"]) hid.others({ t: "token.update", tokenId: "wolf", patch: { visibility } } as Op);
+    hid.others({ t: "token.move", tokenId: "wolf", x: 6, y: 2 });
+    assert.deepEqual(again(hid, { x: 6, y: 2 }), [WOLF], "the Wolf went out of sight");
+    // Out of sight and back without a step, for a creature big enough to move within.
+    const large = new Table(open([thistle(), wolf({ size: "large" })]), P1);
+    large.drag("thistle", { x: 5, y: 2 });
+    assert.deepEqual(settle(large), [WOLF]);
+    for (const visibility of ["dm", "all"]) large.others({ t: "token.update", tokenId: "wolf", patch: { visibility } } as Op);
+    large.press("thistle", 1, 0);
+    assert.deepEqual(settle(large), [WOLF], "the Wolf came back into sight round Thistle");
+    // The DM's own drag was told by its label, and parted the same way.
+    const dm = new Table(open([thistle(), wolf()]), DM);
+    dm.drag("thistle", { x: 5, y: 2 });
+    assert.deepEqual(settle(dm), []);
+    dm.others({ t: "token.move", tokenId: "wolf", x: 6, y: 2 });
+    dm.press("thistle", 1, 0);
+    assert.deepEqual(settle(dm), ["Thistle is in Wolf's space."]);
+  });
+
+  test("an object, or a spell's effect drawn as one, gets no note and no line on its label, in a fight or out of it", () => {
+    const box = token("box", { name: "Box", kind: "object", ownerIds: ["p1"], x: 2, y: 5 });
+    const spell = token("spell", { name: "Spiritual Weapon", kind: "object", ownerIds: ["p1"], x: 2, y: 5, actor: { inline: actor({ hp: { cur: 0, max: 0, temp: 0 }, ac: 0 }) }, companion: { of: "thistleC" } as never });
+    for (const thing of [box, spell]) {
+      const base = open([thistle(), wolf(), thing]);
+      assert.equal(endsIn(base, { ...thing, x: 5, y: 2 }), null, thing.name);
+      for (const [state, who] of [[base, P1], [base, DM], [fight(base, ["wolf", thing === box ? "box" : "thistle"]), P1]] as const) {
+        const t = new Table(state, who);
+        t.drag(thing.id, { x: 4, y: 2 });
+        t.take();
+        t.press(thing.id, 1, 0);
+        t.take();
+        t.clock.advance(NOTE_WAIT_MS);
+        assert.equal(t.copy().tokens[thing.id]?.x, 5, "it moved, or this case shows nothing");
+        assert.deepEqual(t.said(), [], thing.name);
+      }
+    }
   });
 
   test("a group's moves, and a rider who changes seats, give no note", () => {
@@ -227,6 +299,25 @@ describe("the landing the server confirmed", () => {
     assert.deepEqual(after(t), []);
   });
 
+  test("anyone else's move of the token while its note waits ends the wait, if only away and back", () => {
+    const t = drop();
+    t.take();
+    t.clock.advance(400);
+    t.others({ t: "token.move", tokenId: "thistle", x: 9, y: 9 });
+    t.clock.advance(100);
+    t.others({ t: "token.move", tokenId: "thistle", x: 5, y: 2 });
+    assert.deepEqual(after(t), []);
+    const lifted = drop();
+    lifted.take();
+    for (const elevation of [10, 0]) lifted.others({ t: "token.move", tokenId: "thistle", x: 5, y: 2, elevation });
+    assert.deepEqual(after(lifted), [], "up and down again");
+    // A change that moves nothing leaves the note waiting.
+    const named = drop();
+    named.take();
+    named.others({ t: "token.update", tokenId: "thistle", patch: { rotation: 90 } } as Op);
+    assert.deepEqual(after(named), [WOLF]);
+  });
+
   test("a creature that left before the note is not named, and one that came is", () => {
     const left = drop();
     left.take();
@@ -261,10 +352,22 @@ describe("the landing the server confirmed", () => {
     assert.deepEqual(after(guess), []);
   });
 
-  test("the Room going away takes the waiting note with it", () => {
+  test("one landing brings one note, whoever comes to its square after", () => {
+    const t = new Table(open([thistle(), wolf(), token("elk", { name: "Elk", x: 8, y: 8 })]), P1);
+    t.drag("thistle", { x: 5, y: 2 });
+    t.take();
+    t.clock.advance(SETTLE_MS + TOGETHER_MS);
+    t.others({ t: "token.move", tokenId: "wolf", x: 12, y: 12 });
+    t.others({ t: "token.move", tokenId: "elk", x: 5, y: 2 });
+    assert.deepEqual(after(t), [WOLF]);
+  });
+
+  test("the Room going away takes the waiting note with it, and reads the room no more", () => {
     const t = drop();
     t.take();
+    assert.equal(t.listeners, 1);
     t.notes.dispose();
+    assert.equal(t.listeners, 0);
     assert.deepEqual(after(t), []);
   });
 });
@@ -453,17 +556,70 @@ describe("a player learns nothing their copy leaves out", () => {
   });
 });
 
-test("a screen reader hears the move's own line, then the note", () => {
-  const state = open([token("boss", { name: "Goblin Boss", x: 2, y: 6 }), wolf({ x: 3, y: 6 })]);
-  const device = new Device(DM);
-  const t = new Table(state, DM, device.clock);
-  let n = 0;
-  t.onNote = (text) => device.announcer.say([{ key: `toast:${++n}`, text, channel: "room", kind: "toast" }]);
-  assert.ok(device.announcer instanceof Announcer);
-  device.snapshot(t.state);
-  t.press("boss", 1, 0);
-  t.take();
-  device.ev(t.state);
-  device.clock.advance(2_000);
-  assert.deepEqual(device.room, ["Goblin Boss moved to D7.", "Goblin Boss is in Wolf's space."]);
+describe("what a screen reader hears", () => {
+  const boss = () => open([token("boss", { name: "Goblin Boss", x: 2, y: 6 }), wolf({ x: 3, y: 6 }), token("elk", { name: "Elk", x: 9, y: 9 })]);
+  const NOTE = "Goblin Boss is in Wolf's space.";
+  const step = (t: Table) => {
+    t.press("boss", 1, 0);
+    t.take();
+  };
+
+  test("the move and its note are one message, the move first, however long the page takes to draw the toast", () => {
+    for (const drawMs of [0, 10, 49, 50, 51, 120, 900]) {
+      const t = new Table(boss(), DM);
+      t.drawMs = drawMs;
+      step(t);
+      t.clock.advance(3_000);
+      assert.deepEqual(t.heard(), [`Goblin Boss moved to D7. ${NOTE}`], `${drawMs} ms`);
+      assert.deepEqual(t.said(), [NOTE], `${drawMs} ms`);
+    }
+  });
+
+  test("other news on its way with them keeps its order, and the note stays with its move", () => {
+    // Said at 40 ms steps through the whole wait, so one of them opens the message the move joins.
+    for (let at = 0; at <= 600; at += 40) {
+      const t = new Table(boss(), DM);
+      step(t);
+      t.clock.advance(at);
+      t.others({ t: "actor.hp", target: { tokenId: "elk" }, change: { kind: "damage", amount: 3 } } as Op);
+      t.clock.advance(3_000);
+      const heard = t.heard();
+      const withMove = heard.filter((text) => text.includes("Goblin Boss"));
+      assert.equal(withMove.length, 1, `${at} ms: ${heard.join(" | ")}`);
+      assert.ok(withMove[0]!.endsWith(`Goblin Boss moved to D7. ${NOTE}`), `${at} ms: ${heard.join(" | ")}`);
+      assert.ok(heard.join(" ").includes("Elk"), `${at} ms: the hit was lost`);
+    }
+  });
+
+  test("more moves than one message names still end with the note", () => {
+    const t = new Table(open([token("boss", { name: "Goblin Boss", x: 2, y: 6 }), wolf({ x: 3, y: 6 }), ...["a", "b", "c", "d"].map((id, i) => token(id, { name: id, x: i, y: 12 }))]), DM);
+    step(t);
+    for (const [i, id] of ["a", "b", "c", "d"].entries()) t.others({ t: "token.move", tokenId: id, x: i, y: 13 });
+    t.clock.advance(3_000);
+    assert.deepEqual(t.heard(), [`5 tokens moved. ${NOTE}`]);
+  });
+
+  test("with Say token moves off the note is still said, once", () => {
+    const t = new Table(boss(), DM);
+    t.device.sayMoves = false;
+    t.device.poke();
+    step(t);
+    t.clock.advance(3_000);
+    assert.deepEqual(t.heard(), [NOTE]);
+    assert.deepEqual(t.said(), [NOTE]);
+  });
+
+  test("a move with nothing to explain is said alone, and a dropped note never joins a later move", () => {
+    const t = new Table(boss(), DM);
+    t.press("boss", 0, 1);
+    t.take();
+    t.clock.advance(3_000);
+    assert.deepEqual(t.heard(), ["Goblin Boss moved to C8."]);
+    t.press("boss", 1, -1);
+    t.take();
+    t.others({ t: "token.move", tokenId: "boss", x: 9, y: 9 });
+    t.clock.advance(3_000);
+    assert.deepEqual(t.heard(), ["Goblin Boss moved to J10."]);
+    assert.deepEqual(t.said(), []);
+  });
 });

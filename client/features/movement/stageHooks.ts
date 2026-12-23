@@ -8,6 +8,7 @@ import { routeLegCheck, routeWorld, routeWorldUnits, type RouteWorld } from "#sh
 import type { PublicWorld } from "#shared/rules/walkWorld.ts";
 import { isHex } from "#shared/rules/grid.ts";
 import { drawnSpot } from "#shared/rules/nudge.ts";
+import { announcerSlot } from "../announce/service.ts";
 import { walkersCut, walkersFor, walkersOfGroup } from "../attach/walk.ts";
 import { dragAim, rulesSpot, snapPosition } from "../../lib/scene.ts";
 import { localDragSlot } from "../../state/localDrags.ts";
@@ -190,7 +191,7 @@ export function dragStops(deps: DragDeps): DragStops {
   const turnLeaves = scope.get(turnLeavesSlot);
   const drags = scope.get(localDragSlot);
   const moveNotes = scope.get(moveNotesSlot);
-  const noteRoom: NoteRoom = { store, notify: (text) => ui.notify(text), role };
+  const noteRoom: NoteRoom = { store, announcer: scope.get(announcerSlot), notify: (text, spoken) => ui.notify(text, "info", undefined, undefined, false, spoken), role };
   /** Where the finger is, before a hold moved the preview back to the wall: the drop's own spot, with the pressed token's middle when it sits on the lead. */
   let raw: ({ tokenId: string } & Aim) | null = null;
   /** The node's own point that `raw` was aimed from, and whether that frame was free, so a drop whose free state changed since aims again from it (SNAP-OPUS4-02). */
