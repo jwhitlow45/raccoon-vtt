@@ -7,6 +7,7 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page } 
 import { uuidv7 } from "#shared/ids.ts";
 import type { RoomState } from "#shared/model.ts";
 import { ConsoleWatch, openPage, openSceneGroup, OpSocket, Shots, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 
 /**
  * A double tap presses one thing (D-261223-137 to D-261223-139). Each step
@@ -22,6 +23,8 @@ import { ConsoleWatch, openPage, openSceneGroup, OpSocket, Shots, SocketWatch, s
  * - DT4: Add to the party adds one character.
  * - DT5: Mark found on one of two toasts marks one trap, and a tap once the
  *   other toast has stood still marks that one too.
+ * - DT5b: a toast that has not moved takes a press at once, however lately
+ *   another left.
  * - DT6: Delete on an area deletes one.
  * - DT7: by keys, Enter twice hides one handout, and Enter, Tab to the next
  *   Hide, Enter hides both, since the DM went there.
@@ -43,7 +46,7 @@ const PHONE = { viewport: { width: 320, height: 568 }, deviceScaleFactor: 2, isM
 const SCALE = "1.3";
 /** From one tap to the next, as a finger does a double tap. */
 const TAPS_APART_MS = 250;
-/** Past the 400 ms a list waits after its rows move (client/lib/pressAgain.ts). */
+/** Past the half second a list waits after its rows move (client/lib/pressAgain.ts). */
 const SETTLED_MS = 700;
 
 /** Two pictures of one pixel each. */
@@ -51,6 +54,9 @@ const PIXELS = [
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
 ];
+
+/** A trap whose hint a passive Perception of 10 brings. */
+const RIG = { on: ["enter"], who: "any", floor: true, resets: "never", stops: true, foundOnSpring: true, hits: "trigger", conditions: ["prone"], actions: [], find: [{ ability: "wis", skill: "perception", dc: 5 }], notice: true } as const;
 
 let server: Server;
 let browser: Browser;
@@ -84,6 +90,11 @@ async function tapTwice(control: Locator, apart = TAPS_APART_MS): Promise<void> 
   await dm.touchscreen.tap(at.x, at.y);
   // Long enough for a wrong second press to reach the room and come back.
   await dm.waitForTimeout(800);
+}
+
+/** A list with a row that says what was pressed still lines up, since no other test draws one. */
+async function linesUp(list: Locator, what: string): Promise<void> {
+  assert.deepEqual(alignmentLines(await measureAlignment(list), what), []);
 }
 
 async function reload(): Promise<void> {
@@ -196,6 +207,7 @@ describe("double tap: a second tap in the same place presses nothing else", { ti
     assert.deepEqual(showing(), ["Letter to Ana"], "one handout is shown, to the one it was for");
     assert.deepEqual(await tops(), before, "and no row moved");
     await rows.first().getByText("Shown to Ana", { exact: true }).waitFor();
+    await linesUp(list, "Recent with a handout shown from it");
     await shots.take(dm, "double-tap-recent");
     await tapTwice(rows.first().getByRole("button", { name: /^Hide/ }));
     assert.deepEqual(showing(), [], "hidden, and nothing shown in its place");
@@ -249,6 +261,7 @@ describe("double tap: a second tap in the same place presses nothing else", { ti
     const added = Object.values(state().characters).flatMap((c) => (c?.party && names.includes(c.name) ? [c.name] : []));
     assert.equal(added.length, 1, `added: ${added.join(", ")}`);
     await group.getByText("In the party now", { exact: true }).waitFor();
+    await linesUp(group.locator("[data-sight-sources]"), "Sight sources with a character added from it");
   });
 
   test("dt-5. Mark found on a toast marks one trap, and a tap once the next toast stands still marks it too", async () => {
@@ -256,9 +269,8 @@ describe("double tap: a second tap in the same place presses nothing else", { ti
     const actor = { hp: { cur: 30, max: 30, temp: 0 }, life: "alive", ac: 12, speeds: { walk: 30 }, initBonus: 1, passivePerception: 10, senses: "", effects: [], deathSaves: { ok: 0, fail: 0 }, notes: "", dmNotes: "" } as const;
     await ops.send({ t: "character.create", character: { id, name: "Thorn", size: "medium", ownerIds: [run.ana], actor: { ...actor, effects: [] } } });
     await ops.send({ t: "token.create", token: { id: run.thornToken, sceneId: run.scene, kind: "pc", name: "Thorn", size: "medium", visibility: "all", disposition: "ally", actor: { ref: id }, x: 3, y: 3 } });
-    const rig = { on: ["enter"], who: "any", floor: true, resets: "never", stops: true, foundOnSpring: true, hits: "trigger", conditions: ["prone"], actions: [], find: [{ ability: "wis", skill: "perception", dc: 5 }], notice: true } as const;
     for (const [name, x, y] of [["Loose stone", 9, 1], ["Tripwire", 9, 2]] as const) {
-      await ops.send({ t: "trap.create", trap: { id: uuidv7(), sceneId: run.scene, name, found: false, zone: { cells: [{ x, y, w: 1, h: 1 }] }, rig } });
+      await ops.send({ t: "trap.create", trap: { id: uuidv7(), sceneId: run.scene, name, found: false, zone: { cells: [{ x, y, w: 1, h: 1 }] }, rig: RIG } });
     }
     await reload();
     await ops.send({ t: "token.move", tokenId: run.thornToken, x: 7, y: 2 });
@@ -270,6 +282,32 @@ describe("double tap: a second tap in the same place presses nothing else", { ti
     assert.equal(foundTraps().length, 1, `found: ${foundTraps().join(", ")}`);
     await mark.first().tap();
     await waitFor("the other trap found", () => (foundTraps().length === 2 ? true : null));
+  });
+
+  test("dt-5b. toasts dismissed one after another: the last first locks none, as none moves", async () => {
+    // No one asks to join any more, so the two hints are all the toasts there are.
+    const mode = await dmContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join-mode`, { headers: { Origin: server.origin, "content-type": "application/json" }, data: { mode: "password" } });
+    assert.ok(mode.ok(), `the join mode answered ${mode.status()}`);
+    // Fresh hints: each trap hidden again, and Thorn back past them.
+    for (const t of Object.values(state().traps ?? {})) if (t) await ops.send({ t: "trap.delete", trapId: t.id });
+    await reload();
+    await ops.send({ t: "token.move", tokenId: run.thornToken, x: 3, y: 3 });
+    for (const [name, x, y] of [["Loose stone", 9, 1], ["Tripwire", 9, 2]] as const) {
+      await ops.send({ t: "trap.create", trap: { id: uuidv7(), sceneId: run.scene, name, found: false, zone: { cells: [{ x, y, w: 1, h: 1 }] }, rig: RIG } });
+    }
+    await ops.send({ t: "token.move", tokenId: run.thornToken, x: 7, y: 2 });
+    const mark = dm.locator("[data-toast]").getByRole("button", { name: "Mark found", exact: true });
+    await mark.nth(1).waitFor();
+    await dm.waitForTimeout(SETTLED_MS);
+    const upper = (await mark.nth(0).boundingBox())!;
+    const lower = (await mark.nth(1).boundingBox())!;
+    assert.ok(upper.y < lower.y, "the first hint stands over the second");
+    const middle = (b: { x: number; y: number; width: number; height: number }) => [b.x + b.width / 2, b.y + b.height / 2] as const;
+    await dm.touchscreen.tap(...middle(lower));
+    await waitFor("one toast left", async () => ((await mark.count()) === 1 ? true : null));
+    assert.ok(Math.abs((await mark.first().boundingBox())!.y - upper.y) < 1, "the upper hint stood still");
+    await dm.touchscreen.tap(...middle(upper));
+    await waitFor("both traps found", () => (foundTraps().length === 2 ? true : null), 3_000);
   });
 
   test("dt-6. Delete on an area deletes one of three", async () => {
