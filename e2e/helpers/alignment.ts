@@ -96,6 +96,8 @@ import { BADGE_PX } from "../../client/features/traps/badge.ts";
  *   name on two lines over one line of help), or different rows of
  *   boxes, are compared only among themselves, since the one is meant to
  *   be taller. An icon beside the words changes nothing.
+ * - Words with no box of their own (`data-hang`) are placed by their
+ *   letters, not by the tap area around them.
  * - An edge is where two rows or more start. A row starts where the
  *   words it sets at its start start, painted or not, so a chosen
  *   option's fill, which stands its padding outside words that line up
@@ -1096,6 +1098,16 @@ function measureInPage(roots: DomElement[], opts: PageOptions): Finding[] {
     return { offset: 0, align };
   }
 
+  /**
+   * A control that is words or a sign with no box (client/components/kinds,
+   * `data-hang`). Its tap area reaches past them by --rvtt-hang-start and
+   * --rvtt-hang-end, and it is the letters that line up with what stands
+   * around it. That they do is kinds.e2e.ts's to measure.
+   */
+  const hangs = (el: DomElement) => el.getAttribute("data-hang") !== null;
+  /** The control a row starts with, or the row. */
+  const firstOf = (row: DomElement): DomElement => atomsOf(row).find((a) => a.start)?.element ?? row;
+
   function rectOf(el: DomElement): Box {
     const r = el.getBoundingClientRect();
     return { l: r.left, r: r.right, t: r.top, b: r.bottom };
@@ -1377,6 +1389,7 @@ function measureInPage(roots: DomElement[], opts: PageOptions): Finding[] {
         const inner = atomsOf(a.element).filter((x) => x.start);
         if (inner.length) return Math.min(...inner.map((x) => x.l));
       }
+      if (a.element && hangs(a.element)) return rectOf(a.element).l + (parseFloat(style(a.element).getPropertyValue("--rvtt-hang-start")) || 0) * zoomOf(a.element);
       const edge = column && a.element?.matches('[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]') ? edgeOf(a.element) : null;
       return edge?.words ?? edge?.box ?? a.l;
     });
@@ -1666,7 +1679,8 @@ function measureInPage(roots: DomElement[], opts: PageOptions): Finding[] {
             if (round(spread(hs)) > LIMIT) {
               push({ check: "kind-height", role: roleOf(el), name: nameOf(el), offset: round(spread(hs)), box, what: bs.map((x) => `${say(x.c)} ${round(x.b.border.b - x.b.border.t)} px`).join(" | "), detail: "" });
             }
-            const worded = bs.filter((x) => x.worded);
+            // Words with no box of their own have no side padding to see, only a tap area that reaches past them.
+            const worded = bs.filter((x) => x.worded && !hangs(x.c));
             if (worded.length >= 2 && round(spread(worded.map((x) => x.b.pad.l))) > LIMIT) {
               push({ check: "kind-padding", role: roleOf(el), name: nameOf(el), offset: round(spread(worded.map((x) => x.b.pad.l))), box, what: worded.map((x) => `${say(x.c)} ${round(x.b.pad.l)} px`).join(" | "), detail: "left padding" });
             }
@@ -1676,6 +1690,8 @@ function measureInPage(roots: DomElement[], opts: PageOptions): Finding[] {
             const groupGaps: number[] = [];
             for (let i = 1; i < sorted.length; i++) {
               if (order(sorted[i]!.c) !== order(sorted[i - 1]!.c) + 1) continue;
+              // The eye measures from a box to letters, and this would measure from a box to their tap area. kinds.e2e.ts holds those gaps.
+              if (hangs(sorted[i]!.c) || hangs(sorted[i - 1]!.c)) continue;
               const p = sorted[i - 1]!.b.border;
               const c = sorted[i]!.b.border;
               const into = sorted[i]!.c.getAttribute("data-group-start") !== null ? groupGaps : gaps;
@@ -1696,11 +1712,12 @@ function measureInPage(roots: DomElement[], opts: PageOptions): Finding[] {
         let stacked = true;
         for (let i = 1; i < rs.length; i++) if (rs[i]!.t < rs[i - 1]!.b - 1) stacked = false;
         if (stacked) {
+          const near = (a: number, b: number) => Math.abs(a - b) <= LIMIT;
+          // Words with no box under rows that have one start on the boxes' edge, as an Add does under its list.
           const known = column.flatMap((c) => {
             const edge = edgeOf(c);
             return edge ? [{ c, ...edge }] : [];
-          });
-          const near = (a: number, b: number) => Math.abs(a - b) <= LIMIT;
+          }).filter((x, _, all) => !(x.words !== null && hangs(firstOf(x.c)) && all.some((o) => o.box !== null && near(o.box, x.words!))));
           const reported = new Set<DomElement>();
           // Lines for the rows of `at` that start apart from the most, each row meeting at any of its lefts. `least` is how many must share the edge. It gives the edge, or null when too few share one.
           const judge = (at: { c: DomElement; lefts: number[] }[], least: number, label: string): number | null => {
