@@ -167,6 +167,22 @@ describe("the initiative order players see (docs/design/design-v1-combat-flow.md
     assert.equal(initiativeHidden(waiting, { characterId: "c1" }, {}), false);
   });
 
+  test("a row names the character its token plays, and never another written beside the token", () => {
+    const state = room();
+    state.characters.c1 = character("c1", { ownerIds: ["p1"], name: "Bree" });
+    state.characters.npc = character("npc", { ownerIds: [], name: "Captain" });
+    state.tokens.pc1 = token("pc1", { kind: "pc", actor: { ref: "c1" }, x: 1, y: 1 });
+    state.tokens.gob = token("gob", { ownerIds: ["p2"], x: 2, y: 1 });
+    const entries = [["pc1", "npc"], ["gob", "npc"]].map(([tokenId, characterId], i) => ({ id: `r-${tokenId}`, tokenId: tokenId!, characterId: characterId!, value: 20 - i }));
+    const fight = run(state, { t: "encounter.start", entries });
+    for (const viewer of [P1, P2, DISPLAY]) {
+      const copy = projectState(fight, viewer, { sceneId: "s1" });
+      assert.deepEqual(copy.encounter!.entries.map((e) => e.id), ["r-pc1", "r-gob"]);
+      assert.deepEqual(copy.encounter!.entries.map((e) => e.characterId), [undefined, undefined], viewer.memberId);
+    }
+    assert.deepEqual(projectState(fight, DM, { sceneId: "s1" }).encounter!.entries.map((e) => e.characterId), ["npc", "npc"]);
+  });
+
   test("a ring or setting changed mid-fight applies at once, and rows that had their turn stay", () => {
     let state = next(next(fight("allies")));
     holdsOnly(state, P1, ["r-pc", "r-gob", "r-ally", "r-comp"]);

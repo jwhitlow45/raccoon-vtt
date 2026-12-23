@@ -4046,9 +4046,9 @@ function projectEncounterCtx(ctx: Ctx): ProjectedEncounter | null {
     // The row shows the token's or the character's projected name, so the DM's own label never leaks a hidden name.
     // A stored op reads a character's row with its label (Ctx `forOp`).
     if (rest.tokenId !== undefined || (rest.characterId !== undefined && !ctx.forOp)) delete rest.label;
-    // A covered token's row names the token alone, as its copy does (projectPlayerToken).
-    const token = rest.tokenId !== undefined && rest.characterId !== undefined ? ownEntry(ctx.state.tokens, rest.tokenId) : undefined;
-    if (token && coveredCharacter(ctx, token) && !ownsToken(ctx.state, ctx.viewer, token)) delete rest.characterId;
+    // A token's row names the character that token plays, and none where the token's copy does not say it plays one (projectPlayerToken).
+    const token = rest.tokenId !== undefined && rest.characterId !== undefined && !ctx.storedCharacters ? ownEntry(ctx.state.tokens, rest.tokenId) : undefined;
+    if (token && (rowCharacter(ctx.state, rest) !== rest.characterId || (coveredToken(ctx.state, token) && !ownsToken(ctx.state, ctx.viewer, token)))) delete rest.characterId;
     entries.push(rest);
   }
   // The stored tieOrder numbers every row, hidden ones too, so a gap would

@@ -45,7 +45,8 @@ import {
 } from "./rules/movement.ts";
 import { fileOutOfReach, legSteps, onRouteLattice, routeLattice, routePoints, routeStop, routeWalkers, type RoutePiece } from "./rules/route.ts";
 import { NO_ROOM_TO_GROW, OWNER_SIZES, resizeCandidates, resizeRefusal } from "./rules/resize.ts";
-import { creatureKey, turnMovedOn } from "./rules/initiative.ts";
+import { creatureKey, rowCharacter, turnMovedOn } from "./rules/initiative.ts";
+import { coveredToken } from "./players.ts";
 import { turnUnderWay } from "./rules/path.ts";
 import { entryMatchesAnchor } from "./rules/durations.ts";
 import { EXHAUSTION_MAX_LEVEL, levelFits } from "./srd/conditions.ts";
@@ -239,6 +240,16 @@ class Check {
   /** The row rule turn alerts share (project.ts ownsEntry), so End Turn and an alert never disagree on whose turn it is. */
   ownsEntry(entry: InitEntry): boolean {
     return ownsEntry(this.state, this.actor, entry);
+  }
+
+  /**
+   * The creature a row stands for (creatureKey) as the actor's copy names it:
+   * a token that reads to them as a creature of its own (players.ts
+   * coveredToken) is one, whatever character it plays.
+   */
+  creature(row: Pick<InitEntry, "tokenId" | "characterId">): string | undefined {
+    const token = this.actor.role === "player" && row.tokenId !== undefined ? ownEntry(this.state.tokens, row.tokenId) : undefined;
+    return token && coveredToken(this.state, token) && !ownsToken(this.state, this.actor, token) ? `token:${token.id}` : creatureKey(this.state, row);
   }
 
   /** Whether the actor may act on the creature behind an HP or effect op, and whether they own it. */
@@ -1426,6 +1437,8 @@ function forPlayer(op: Op, c: Check): Decision {
           // The DM adds a creature it hides, hidden, so no row is ever born hidden from its own adder.
           // Only an owner gets here, whose copy holds the creature's visibility, so the answer is the copy's.
           if (token.visibility === "dm") return refuse("forbidden", HIDDEN_ROW_REFUSED);
+          // A character named beside the token is the one the token plays. Any other answers alike whether or not it exists.
+          if (entry.characterId !== undefined && entry.characterId !== rowCharacter(c.state, entry)) return GONE;
         } else if (entry.characterId !== undefined) {
           if (!c.heldCharacter(entry.characterId)) return GONE;
           if (!c.ownsCharacterId(entry.characterId)) return NOT_YOURS;
@@ -1660,14 +1673,15 @@ export function playersTypeTotals(settings: Partial<Pick<RoomSettings, "playersT
  * add that names a creature twice, or one with a row in `rows` already,
  * is refused whole, so none of its creatures joins and the device's
  * optimistic rows go with it. Its next press then offers the rest, since
- * the device holds the row by then. A label row is no creature. Replay
+ * the device holds the row by then. A label row is no creature. A player's
+ * creatures are those their copy tells apart (Check `creature`). Replay
  * runs no permission rule (docs/design/design.md 16.2), so a stored op
  * that made two rows still makes them.
  */
 function oneRowEach(c: Check, entries: readonly EntryInput[], rows: readonly Pick<InitEntry, "tokenId" | "characterId">[]): Decision {
-  const fighting = new Set(rows.flatMap((row) => creatureKey(c.state, row) ?? []));
+  const fighting = new Set(rows.flatMap((row) => c.creature(row) ?? []));
   for (const entry of entries) {
-    const creature = creatureKey(c.state, entry);
+    const creature = c.creature(entry);
     if (creature === undefined) continue;
     if (fighting.has(creature)) return refuse("forbidden", alreadyFighting(c.state, creature, entries.length > 1));
     fighting.add(creature);

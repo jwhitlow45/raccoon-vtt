@@ -103,6 +103,37 @@ describe("one Initiative row a creature", () => {
     assert.deepEqual(canApply(add("mc"), P1, both, deps), { ok: true });
   });
 
+  test("a player counts creatures as their copy names them, so a borrowed token joins beside another that reads as a creature of its own", () => {
+    // Shade's page is the DM's own, or p2's with the row's token under another name. p1 plays token sb alone.
+    const DISGUISED = { name: "Dock guard", nameHidden: true, publicName: "Hooded figure" };
+    for (const [ownerIds, over] of [[[], {}], [["p2"], DISGUISED]] as const) {
+      const state = fight();
+      state.characters.shade = { ...state.characters.shade!, ownerIds: [...ownerIds] };
+      state.tokens.sa = { ...state.tokens.sa!, sceneId: "s1", x: 9, y: 9, ownerIds: [], ...over };
+      const seen = projectState(state, P1, { sceneId: "s1" });
+      assert.ok(seen.encounter!.entries.some((e) => e.tokenId === "sa") && "inline" in seen.tokens.sa!.actor, "they see the row, and not whose it is");
+      assert.deepEqual(canApply(add("sb"), P1, state, deps), { ok: true });
+      assert.deepEqual(canApply(add("sb"), DM, state, deps), { ok: false, code: "forbidden", message: ONE }, "the DM reads whose it is");
+      // Another token they play too says it is Shade's.
+      state.tokens.sa = { ...state.tokens.sa!, ownerIds: ["p1"] };
+      assert.deepEqual(canApply(add("sb"), P1, state, deps), { ok: false, code: "forbidden", message: ONE });
+    }
+  });
+
+  test("a player's row names the character its token plays, or none, and any other is answered as one that is not there", () => {
+    const state = fight();
+    state.characters.korvath = character("korvath", { name: "Korvath", ownerIds: [] });
+    const both = (tokenId: string, characterId: string): Op => ({ t: "encounter.add", entries: [{ id: "n1", tokenId, characterId }] });
+    state.tokens.pet = token("pet", { name: "Wolf", ownerIds: ["p1"] });
+    state.encounter = { ...state.encounter!, entries: [] };
+    assert.deepEqual(canApply(both("sb", "shade"), P1, state, deps), { ok: true });
+    for (const tokenId of ["pet", "sb"]) {
+      const nobody = canApply(both(tokenId, "nobody"), P1, state, deps);
+      assert.equal(nobody.ok, false);
+      assert.deepEqual(canApply(both(tokenId, "korvath"), P1, state, deps), nobody);
+    }
+  });
+
   test("a player's refusal comes after their own checks, so it never names a creature they do not own", () => {
     const state = fight();
     state.characters.mira = character("mira", { name: "Mira", ownerIds: ["p2"] });
