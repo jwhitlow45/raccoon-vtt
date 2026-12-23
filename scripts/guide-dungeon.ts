@@ -130,6 +130,10 @@ try {
   await dialog.waitFor({ state: "detached", timeout: 60_000 });
   // The "Saved. Undo in Setup history." toast leaves by itself and no picture shows it.
   await dm.locator("button[data-toast]").waitFor({ state: "detached", timeout: 30_000 });
+  // The notice that only the DM sees the scene stays until it is answered, over the map these pictures show.
+  const notice = dm.locator("[data-rvtt-arrival]");
+  await notice.getByRole("button", { name: "Not now", exact: true }).click();
+  await notice.waitFor({ state: "detached" });
   await picture(dm, "dungeon-generator-made");
 
   // The DM key, the journal page Make filed in "Dungeon keys".
