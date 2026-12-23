@@ -306,8 +306,8 @@ export function UndoButtons(props: { tuck?: boolean }) {
   const redoKey = useKeyHint("redo");
   return (
     <span style={{ flex: "none", display: "flex", marginRight: props.tuck === false ? 0 : -theme.space(2) }}>
-      <IconButton label="Undo" data-rvtt-action="undo" title={description("undo")} keys={undoKey} draw="undo" disabled={preview || (!held && (disabled || (history.ready && !history.summary?.play.undo.head)))} onClick={(e) => actions.undo({ control: "toolbar-undo", detail: e.detail })} />
-      <IconButton label="Redo" data-rvtt-action="redo" title={description("redo")} keys={redoKey} draw="redo" disabled={disabled || held || (history.ready && !history.summary?.play.redo.head)} onClick={(e) => actions.redo({ control: "toolbar-redo", detail: e.detail })} />
+      <IconButton label="Undo" action="undo" title={description("undo")} keys={undoKey} draw="undo" disabled={preview || (!held && (disabled || (history.ready && !history.summary?.play.undo.head)))} onClick={(e) => actions.undo({ control: "toolbar-undo", detail: e.detail })} />
+      <IconButton label="Redo" action="redo" title={description("redo")} keys={redoKey} draw="redo" disabled={disabled || held || (history.ready && !history.summary?.play.redo.head)} onClick={(e) => actions.redo({ control: "toolbar-redo", detail: e.detail })} />
       <HistoryDialogs />
     </span>
   );
@@ -329,6 +329,8 @@ export function HistoryLoading(props: { slot: HTMLElement | null }) {
  */
 function IconButton(props: {
   label: string;
+  /** Marks one action that stands in several places (`data-rvtt-action`), so a check of control names counts them as one. */
+  action?: string;
   title: string;
   disabled?: boolean;
   /** The key of the shortcut it does (state/shortcuts.ts useKeyHint): in its tooltip and `aria-keyshortcuts`, never its name. */
@@ -348,6 +350,7 @@ function IconButton(props: {
       <button
         type="button"
         aria-label={props.label}
+        data-rvtt-action={props.action}
         disabled={props.disabled}
         aria-keyshortcuts={props.keys?.aria}
         {...props.anchor}
