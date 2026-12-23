@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { chance, int, pick, rng } from "#shared/testutil.ts";
-import { MAX_SCALE, MIN_SCALE } from "../lib/camera.ts";
+import { MAX_SCALE, MIN_SCALE, type Insets } from "../lib/camera.ts";
 import { TOP_DOWN, toView, viewBox } from "../lib/view.ts";
 import { clearBeforeFloor, clearMap, frameCamera, readableCellPx, ruleZ, underFloor, type Cover, type Target } from "./clearMap.ts";
 
@@ -28,10 +28,10 @@ test("the clear map meets no cover it kept, holds the least worth framing in or 
     for (const side of ["top", "right", "bottom", "left"] as const) assert.ok(clear[side] >= bars[side], `${label}: ${side}`);
     // The covers it kept are the longest run from the first that gives this answer.
     const kept = [...Array(covers.length + 1).keys()].reverse().find((n) => {
-      const c = clearBeforeFloor(viewport, bars, covers.slice(0, n));
+      const c = clearBeforeFloor(viewport, bars, covers.slice(0, n), ui);
       return n === 0 || !underFloor(viewport, c, ui);
     })!;
-    assert.deepEqual(clear, clearBeforeFloor(viewport, bars, covers.slice(0, kept)), label);
+    assert.deepEqual(clear, clearBeforeFloor(viewport, bars, covers.slice(0, kept), ui), label);
     if (kept > 0) assert.equal(underFloor(viewport, clear, ui), false, label);
     const right = viewport.width - clear.right;
     const bottom = viewport.height - clear.bottom;
@@ -39,6 +39,27 @@ test("the clear map meets no cover it kept, holds the least worth framing in or 
       const meets: boolean = box.left < right && box.left + box.width > clear.left && box.top < bottom && box.top + box.height > clear.top;
       assert.equal(meets, false, `${label}: ${JSON.stringify({ box, clear })}`);
     }
+  }
+});
+
+test("no choice of sides leaves more of the map worth framing in, whatever order the covers come in", () => {
+  const sides = ["top", "right", "bottom", "left"] as const;
+  for (let seed = 1; seed <= RUNS; seed++) {
+    const r = rng(seed);
+    const { viewport, bars, covers, ui } = layout(r);
+    const area = (clear: Insets) => Math.max(0, viewport.width - clear.left - clear.right) * Math.max(0, viewport.height - clear.top - clear.bottom);
+    const rank = (clear: Insets) => (underFloor(viewport, clear, ui) ? 0 : 1e9) + area(clear);
+    const every = covers.reduce<Insets[]>(
+      (all, { box, edge }) =>
+        all.flatMap((c) => {
+          const reach = { right: viewport.width - box.left, bottom: viewport.height - box.top, left: box.left + box.width, top: box.top + box.height };
+          return (edge === null ? sides : [edge]).map((side) => ({ ...c, [side]: Math.max(c[side], reach[side]) }));
+        }),
+      [bars],
+    );
+    const most = Math.max(...every.map(rank));
+    assert.equal(rank(clearBeforeFloor(viewport, bars, covers, ui)), most, `seed ${seed}`);
+    assert.equal(rank(clearBeforeFloor(viewport, bars, [...covers].reverse(), ui)), most, `seed ${seed}, the other way round`);
   }
 });
 

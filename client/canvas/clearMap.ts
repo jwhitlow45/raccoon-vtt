@@ -40,32 +40,41 @@ export function underFloor(viewport: Size, clear: Insets, ui: number): boolean {
  * open it would leave almost no map (features/encounter/InitiativeStrip.tsx),
  * where the dropped answer would leave the card itself out.
  *
- * Covers count in the order given. A floating one is judged against the
- * area the ones before it left, so two cards one above the other do not
- * each take a side of their own.
+ * The floating covers choose their sides together. Each on its own, a token
+ * window beside the alerts column would take the left, as the larger part
+ * is at its right, and leave the map under those very cards.
  */
-export function clearBeforeFloor(viewport: Size, bars: Insets, covers: readonly Cover[]): Insets {
-  return covers.reduce((clear, cover) => taken(viewport, clear, cover), bars);
+export function clearBeforeFloor(viewport: Size, bars: Insets, covers: readonly Cover[], ui: number): Insets {
+  const sided = covers.reduce((clear, { box, edge }) => (edge === null ? clear : without(viewport, clear, box, edge)), bars);
+  return mostOf(viewport, sided, covers.flatMap(({ box, edge }) => (edge === null ? [box] : [])), ui);
 }
 
-function taken(viewport: Size, clear: Insets, { box, edge }: Cover): Insets {
-  const right = box.left + box.width;
-  const bottom = box.top + box.height;
-  const sides = {
-    right: { ...clear, right: Math.max(clear.right, viewport.width - box.left) },
-    bottom: { ...clear, bottom: Math.max(clear.bottom, viewport.height - box.top) },
-    left: { ...clear, left: Math.max(clear.left, right) },
-    top: { ...clear, top: Math.max(clear.top, bottom) },
-  };
-  if (edge !== null) return sides[edge];
-  // One that stands clear already is on a side that costs nothing, so it takes that one.
+/** In the order a tie goes to. */
+const SIDES = ["right", "bottom", "left", "top"] as const;
+
+/** The most map that is clear of every box: one worth framing in before any that is not, then the larger. */
+function mostOf(viewport: Size, clear: Insets, boxes: readonly Box[], ui: number): Insets {
+  const [box, ...rest] = boxes.filter((b) => meets(viewport, clear, b));
+  if (!box) return clear;
+  const found = SIDES.map((side) => mostOf(viewport, without(viewport, clear, box, side), rest, ui));
   const area = (after: Insets) => {
     const { w, h } = roomOf(viewport, after);
     return Math.max(0, w) * Math.max(0, h);
   };
-  let best = sides.right;
-  for (const side of [sides.bottom, sides.left, sides.top]) if (area(side) > area(best)) best = side;
-  return best;
+  return found.reduce((best, after) => {
+    const [had, has] = [underFloor(viewport, best, ui), underFloor(viewport, after, ui)];
+    return had === has ? (area(after) > area(best) ? after : best) : has ? best : after;
+  });
+}
+
+function meets(viewport: Size, clear: Insets, box: Box): boolean {
+  return box.left < viewport.width - clear.right && box.left + box.width > clear.left && box.top < viewport.height - clear.bottom && box.top + box.height > clear.top;
+}
+
+/** The clear map once a box takes one of its sides. */
+function without(viewport: Size, clear: Insets, box: Box, side: (typeof SIDES)[number]): Insets {
+  const reach = { right: viewport.width - box.left, bottom: viewport.height - box.top, left: box.left + box.width, top: box.top + box.height }[side];
+  return { ...clear, [side]: Math.max(clear[side], reach) };
 }
 
 /**
@@ -77,7 +86,7 @@ function taken(viewport: Size, clear: Insets, { box, edge }: Cover): Insets {
 export function clearMap(viewport: Size, bars: Insets, covers: readonly Cover[], ui: number): Insets | "wait" {
   if (covers.some((c) => c.fills)) return "wait";
   for (let kept = covers.length; kept > 0; kept--) {
-    const clear = clearBeforeFloor(viewport, bars, covers.slice(0, kept));
+    const clear = clearBeforeFloor(viewport, bars, covers.slice(0, kept), ui);
     if (!underFloor(viewport, clear, ui)) return clear;
   }
   return bars;

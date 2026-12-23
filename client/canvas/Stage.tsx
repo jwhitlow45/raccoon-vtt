@@ -562,7 +562,7 @@ export function MapStage(props: {
   /** What the bars and the token window or strip alone leave of the map, for the bounds of a pan and the map panes' own anchors. */
   const besideWindow = (viewport: Size, source: "drawn" | "opening"): Insets => {
     const bar = windowRef.current(viewport, source);
-    return bar ? clearBeforeFloor(viewport, insetsRef.current, [bar]) : insetsRef.current;
+    return bar ? clearBeforeFloor(viewport, insetsRef.current, [bar], uiScale()) : insetsRef.current;
   };
   const besideWindowRef = useRef(besideWindow);
   besideWindowRef.current = besideWindow;

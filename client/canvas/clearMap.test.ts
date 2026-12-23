@@ -51,9 +51,9 @@ describe("the clear map", () => {
   test("a card is judged against what the covers before it left, not against the bars alone", () => {
     // Between the bars alone the map under this card is the larger part. Over a tall sheet, the strip beside it is.
     const card: Cover = { box: { left: 200, top: 60, width: 182, height: 60 }, edge: null };
-    assert.equal(clearBeforeFloor(PHONE, PHONE_BARS, [card]).top, 120);
+    assert.equal(clearBeforeFloor(PHONE, PHONE_BARS, [card], 1).top, 120);
     const sheet: Cover = { box: { left: 0, top: 180, width: 390, height: 604 }, edge: "bottom" };
-    const clear = clearBeforeFloor(PHONE, PHONE_BARS, [sheet, card]);
+    const clear = clearBeforeFloor(PHONE, PHONE_BARS, [sheet, card], 1);
     assert.deepEqual(clear, { ...PHONE_BARS, bottom: 664, right: 190 }, "200 px by 128 px beside it against 390 px by 60 px under it");
   });
 
@@ -65,6 +65,21 @@ describe("the clear map", () => {
   test("a second card in the same column takes nothing more", () => {
     const card = (top: number): Cover => ({ box: { left: 1128, top, width: 304, height: 200 }, edge: null });
     assert.deepEqual(clearMap(LAPTOP, BARS, [card(60), card(268)], 1), { ...BARS, right: 312 });
+  });
+
+  test("a window beside the alerts column leaves the map at its left, not the strip under the column's first card", () => {
+    const sideways = { width: 844, height: 390 };
+    const bars = { ...NO_INSETS, top: 52, bottom: 81 };
+    const window: Cover = { box: { left: 220, top: 60, width: 304, height: 241 }, edge: null };
+    const notice: Cover = { box: { left: 536, top: 60, width: 300, height: 107 }, edge: null };
+    const turn: Cover = { box: { left: 536, top: 175, width: 300, height: 221 }, edge: null };
+    for (const covers of [[window, notice, turn], [turn, notice, window], [window, notice]]) assert.deepEqual(clearMap(sideways, bars, covers, 1), { ...bars, right: 624 });
+  });
+
+  test("a part worth framing in goes before a larger one that is not", () => {
+    // 500 px by 80 px under the card, or 140 px by 260 px beside it.
+    const card: Cover = { box: { left: 140, top: 0, width: 360, height: 180 }, edge: null };
+    assert.deepEqual(clearMap({ width: 500, height: 260 }, NO_INSETS, [card], 1), { ...NO_INSETS, right: 360 });
   });
 
   test("a cover over the whole screen makes the move wait, whatever else is there", () => {

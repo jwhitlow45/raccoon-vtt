@@ -17,7 +17,7 @@ export function openCardHidesMap(a: { map: Size; chrome: Pick<Chrome, "top" | "b
     ...(a.window ? [windowCover(a.window)] : []),
     { box: a.card, edge: null },
   ];
-  return underFloor(map, clearBeforeFloor(map, { top: chrome.top, right: 0, bottom: chrome.bottom, left: 0 }, covers), 1);
+  return underFloor(map, clearBeforeFloor(map, { top: chrome.top, right: 0, bottom: chrome.bottom, left: 0 }, covers, 1), 1);
 }
 
 export type TurnFit = "open" | "folded" | "hidden";

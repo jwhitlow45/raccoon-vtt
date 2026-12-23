@@ -831,7 +831,7 @@ describe("fit and find keep clear of the bar", () => {
   const bars = { top: 52, right: 0, bottom: 60, left: 0 };
   const lane = 920 - 8 - 312;
   /** What the bars and the window leave of the map, as every move reads it (clearMap.ts). */
-  const clear = (bar: Parameters<typeof windowCover>[0]) => clearBeforeFloor(viewport, bars, [windowCover(bar)]);
+  const clear = (bar: Parameters<typeof windowCover>[0]) => clearBeforeFloor(viewport, bars, [windowCover(bar)], 1);
 
   test("a bar in the lane covers the lane's side, whatever its height", () => {
     for (const height of [120, 300, 600]) {
@@ -1987,7 +1987,7 @@ describe("the strip's lane, its expanded bar, the clearing move and a card it fo
     const phoneView = { width: 390, height: 844 };
     const box = { left: 8, top: 662, width: 374, height: 114 };
     const phoneBars = { ...NONE, top: 52, bottom: 60 };
-    const under = (cover: typeof box) => clearBeforeFloor(phoneView, phoneBars, [windowCover({ box: cover, laneLeft: 70, freeRight: 382, mode: "span" })]);
+    const under = (cover: typeof box) => clearBeforeFloor(phoneView, phoneBars, [windowCover({ box: cover, laneLeft: 70, freeRight: 382, mode: "span" })], 1);
     assert.deepEqual(under(box), { ...phoneBars, bottom: 844 - 662 });
     assert.deepEqual(under({ ...box, top: 376, height: 400 }), { ...phoneBars, bottom: 844 - 376 });
   });
