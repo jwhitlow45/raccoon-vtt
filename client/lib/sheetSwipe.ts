@@ -854,9 +854,19 @@ export const SAVED_VALUE_ATTR = "data-saved-value";
  */
 export class TypedValues {
   private readonly start = new WeakMap<object, string>();
+  /** The field last read, until the focus leaves it. */
+  private field: FieldNode | null = null;
 
+  /** `node` took the focus. A browser window that comes back gives it to the same field again, whose half-typed text is no start. */
   remember(node: FieldNode | null): void {
+    if (node === this.field) return;
+    this.field = node;
     if (node && takesTyping(node)) this.start.set(node, fieldValue(node));
+  }
+
+  /** A field lost the focus, and `active` is the page's focused element now: still that field where only the window went behind another. */
+  left(active: FieldNode | null): void {
+    if (active !== this.field) this.field = null;
   }
 
   changed(active: FieldNode | null): boolean {
@@ -1220,6 +1230,7 @@ export function useSheetSwipe(surface: RefObject<HTMLElement | null>, options: S
       if (lastDown && e.pointerId === lastDown.id && e.target instanceof Element) captured = e.target;
     };
     const onFocusIn = (e: FocusEvent) => remember(e.target instanceof Element ? e.target : null);
+    const onFocusOut = () => values.left(document.activeElement as unknown as FieldNode | null);
 
     /*
      * A press during a slide reaches nothing (4.5): its pointer events and
@@ -1400,6 +1411,7 @@ export function useSheetSwipe(surface: RefObject<HTMLElement | null>, options: S
     // After the guard, so a press during a slide stops before it.
     el.addEventListener("pointerdown", onBandDown, true);
     el.addEventListener("focusin", onFocusIn);
+    el.addEventListener("focusout", onFocusOut);
     return () => {
       stepNow.current = null;
       endDrag();
@@ -1420,6 +1432,7 @@ export function useSheetSwipe(surface: RefObject<HTMLElement | null>, options: S
         node.removeEventListener("gotpointercapture", onCapture, true);
       }
       el.removeEventListener("focusin", onFocusIn);
+      el.removeEventListener("focusout", onFocusOut);
       if (releaseLater) clearTimeout(releaseLater);
       claimed.current = null;
       if (session.current === swipe) session.current = null;

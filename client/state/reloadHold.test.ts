@@ -292,6 +292,23 @@ describe("the field with focus holds what is typed in it", () => {
     assert.equal(p.typed(), false, "a field that saves as it is left has saved");
   });
 
+  test("half-typed text still counts once the browser's window went behind another and came back, and a field left and focused again starts anew", () => {
+    const p = page();
+    const hp = field("7");
+    p.focus(hp);
+    p.type("75");
+    // As Chrome sends them: the field stays the page's focused element while the window is away, and hears focusin again.
+    p.listeners.get("focusout")!();
+    assert.equal(p.typed(), true, "and it holds while the window is away");
+    p.listeners.get("focusin")!();
+    assert.equal(p.typed(), true);
+    p.focus(null);
+    p.focus(hp);
+    assert.equal(p.typed(), false, "saved as it was left, so its text is the start now");
+    p.type("7");
+    assert.equal(p.typed(), true);
+  });
+
   test("a field emptied by its own Enter, or taken off the page as its panel closes, lets go without an event", () => {
     const p = page();
     p.focus(field(""));

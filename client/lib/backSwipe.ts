@@ -592,6 +592,7 @@ export function useBackSwipe(surface: RefObject<HTMLElement | null>, options: Ba
       if (lastDown && e.pointerId === lastDown.id && e.target instanceof Element) captured = e.target;
     };
     const onFocusIn = (e: FocusEvent) => remember(e.target instanceof Element ? e.target : null);
+    const onFocusOut = () => values.left(document.activeElement as unknown as FieldNode | null);
 
     const onStart = (e: TouchEvent) => {
       const t = e.changedTouches[0];
@@ -648,6 +649,7 @@ export function useBackSwipe(surface: RefObject<HTMLElement | null>, options: Ba
     el.addEventListener("pointerdown", onPointerDown, true);
     el.addEventListener("gotpointercapture", onCapture, true);
     el.addEventListener("focusin", onFocusIn);
+    el.addEventListener("focusout", onFocusOut);
     return () => {
       inEffect.current = true;
       swipe.dispose();
@@ -659,6 +661,7 @@ export function useBackSwipe(surface: RefObject<HTMLElement | null>, options: Ba
       el.removeEventListener("pointerdown", onPointerDown, true);
       el.removeEventListener("gotpointercapture", onCapture, true);
       el.removeEventListener("focusin", onFocusIn);
+      el.removeEventListener("focusout", onFocusOut);
       if (releaseLater) clearTimeout(releaseLater);
       claimed.current = null;
       if (session.current === swipe) session.current = null;

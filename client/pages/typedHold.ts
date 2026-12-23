@@ -35,7 +35,11 @@ export function watchTyped(root: TypedRoot, report: (typed: boolean) => void, cl
     values.remember(root.activeElement as FieldNode | null);
     read();
   };
-  const listeners = { focusin: onFocus, input: read, focusout: read };
+  const onLeave = () => {
+    values.left(root.activeElement as FieldNode | null);
+    read();
+  };
+  const listeners = { focusin: onFocus, input: read, focusout: onLeave };
   onFocus();
   for (const [type, listener] of Object.entries(listeners)) root.addEventListener(type, listener);
   return () => {

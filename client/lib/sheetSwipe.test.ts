@@ -439,6 +439,21 @@ describe("7. unsaved input", () => {
     assert.equal(attached.changed(t.area), true);
   });
 
+  test("a field the browser's window gives the focus again as it comes back keeps its start, and one focused anew is read anew", () => {
+    const t = sheet();
+    const values = new TypedValues();
+    t.text.value = "Goblin";
+    values.remember(t.text);
+    t.text.value = "Goblins";
+    // The window goes behind another with the field still the page's focused element.
+    values.left(t.text);
+    values.remember(t.text);
+    assert.equal(values.changed(t.text), true);
+    values.left(null);
+    values.remember(t.text);
+    assert.equal(values.changed(t.text), false);
+  });
+
   test("a focused field that names the value it follows counts against that value, not the one it was focused with", () => {
     const t = sheet();
     const values = new TypedValues();
