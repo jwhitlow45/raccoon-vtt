@@ -1,4 +1,4 @@
-import { Fragment, type CSSProperties, type ReactNode } from "react";
+import { Fragment, useId, type CSSProperties, type ReactNode } from "react";
 import type { Effect, InitEntry } from "#shared/model.ts";
 import { PILL_FOCUS } from "../../components/HeaderRow.tsx";
 import { Spinner as SharedSpinner } from "../../components/Loading.tsx";
@@ -268,6 +268,9 @@ export function Spinner(props: { size?: number; label?: string }) {
 /** How tall the turn strip's chip and End Turn's pill look. Their targets stay 44 px. */
 export const TURN_PILL_PX = 36;
 
+/** End turn's description and hover text, since players waited to press it after the DM's Next had already moved the turn. */
+export const END_TURN_HINT = "The DM can also move the turn on.";
+
 /**
  * A player's End Turn, in the turn strip and in the tracker: a solid accent
  * pill the height of the strip's chip, so it reads as part of the turn UI
@@ -283,11 +286,13 @@ export const TURN_PILL_PX = 36;
  */
 export function EndTurnPill(props: { waiting: boolean; stack?: boolean; onClick(): void }) {
   const keys = useKeyHint("turn");
-  return (
+  const hintId = useId();
+  const button = (
     <button
       type="button"
       // N's key in the hover title only: the phone band's pill has no room for more words.
-      title={keys ? withKey("End turn", keys) : undefined}
+      title={keys ? `${withKey("End turn", keys)}. ${END_TURN_HINT}` : END_TURN_HINT}
+      aria-describedby={hintId}
       data-rvtt-action="end-turn"
       // Its ring hugs the pill rather than the 44 px target, whose ring would fall past the phone band's foot onto the map.
       {...PILL_FOCUS}
@@ -342,6 +347,15 @@ export function EndTurnPill(props: { waiting: boolean; stack?: boolean; onClick(
         </span>
       </span>
     </button>
+  );
+  return (
+    <>
+      {button}
+      {/* Beside the button, not in it, so its own text stays "End turn". */}
+      <span id={hintId} hidden>
+        {END_TURN_HINT}
+      </span>
+    </>
   );
 }
 

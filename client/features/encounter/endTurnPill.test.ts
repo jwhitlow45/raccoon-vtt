@@ -20,7 +20,7 @@ function render(props: { waiting: boolean; stack?: boolean }): string {
 
 /** What the pill holds side by side: the markup inside its one span, at its top level. */
 function pillItems(markup: string): string[] {
-  const inner = /^<button[^>]*><span[^>]*>(.*)<\/span><\/button>$/.exec(markup)?.[1] ?? "";
+  const inner = /^<button[^>]*><span[^>]*>(.*)<\/span><\/button><span id="[^"]*" hidden="">[^<]*<\/span>$/.exec(markup)?.[1] ?? "";
   const items: string[] = [];
   let depth = 0;
   let start = 0;
@@ -58,6 +58,16 @@ for (const stack of [true, false]) {
 test("stacked, the words wrap onto two lines", () => {
   assert.match(render({ waiting: false, stack: true }), /<span style="opacity:1;width:min-content;white-space:normal[^"]*">End turn<\/span>/);
   assert.doesNotMatch(render({ waiting: false }), /min-content/);
+});
+
+test("a description says the DM can move the turn on too, and the button's own words stay End turn", () => {
+  const markup = render({ waiting: false });
+  const [, attrs, inner] = /^<button([^>]*)>(.*)<\/button>/.exec(markup)!;
+  const id = /aria-describedby="([^"]+)"/.exec(attrs!)?.[1];
+  assert.ok(id);
+  assert.ok(markup.endsWith(`<span id="${id}" hidden="">The DM can also move the turn on.</span>`));
+  assert.equal(inner!.replace(/<[^>]*>/g, ""), "End turn");
+  assert.match(attrs!, /title="(?:End turn \(N\)\. )?The DM can also move the turn on\."/);
 });
 
 /*
