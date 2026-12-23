@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 import { describeEvent, type LogNames } from "./logText.ts";
 import type { HpSource, LogEvent, Viewer } from "./model.ts";
 import { projectState } from "./project.ts";
-import { character, member, room, token } from "./testutil.ts";
+import { character, member, room, scene, token } from "./testutil.ts";
 
 /*
  * Where an HP change came from, in words (docs/design/design-v1-damage-source.md
@@ -147,6 +147,33 @@ describe("an HP line names where it came from (A3)", () => {
     const rook = (id: string) => token(id, { name: "Thorn", kind: "pc", actor: { ref: "thorn" }, ownerIds: ["p2"] });
     const names: LogNames = { ...DM, tokens: { ...DM.tokens, r1: rook("r1"), r2: rook("r2") } };
     assert.equal(describeEvent(damage(9, [15, 24], { ...BY_DM, rolled: true, creatures: [{ tokenId: "r1" }, { tokenId: "r2" }] }), names, true), "Morgan takes 9 damage from a roll for Thorn, 15/24 left.");
+  });
+
+  test("a creature or a roller the view cannot name reads in lower case inside the sentence, and with its capital at the start", () => {
+    const table = room({
+      members: { dm1: member("dm1", "dm"), p2: { ...member("p2"), name: "Bree" } },
+      scenes: { s1: scene("s1"), s2: scene("s2", { order: 1 }) },
+      tokens: { sk2: token("sk2", { name: "Skeleton 2" }), g1: token("g1", { name: "Goblin 1", sceneId: "s2" }) },
+    });
+    const viewer: Viewer = { memberId: "dm1", role: "dm" };
+    const names: LogNames = { ...(projectState(table, viewer, { sceneId: "s1" }) as unknown as LogNames), viewer };
+    assert.equal(names.tokens.g1, undefined, "the DM's view of this scene holds the goblin on the other");
+    const left = { cur: 15, max: 20, temp: 0 };
+    for (const [why, tokenId] of [["deleted", "gone"], ["on another scene", "g1"]] as const) {
+      const line = (change: Hp["change"], extra: Partial<Hp>): string => describeEvent({ type: "hp", tokenId, change, source: BY_DM, ...extra } as Hp, names, true);
+      assert.equal(line("damage", { amount: 5, left }), "The DM applied 5 damage to a creature, 15/20 left.", why);
+      assert.equal(line("damage", { amount: 5, left, crit: true }), "The DM applied 5 damage to a creature from a Critical Hit, 15/20 left.", why);
+      assert.equal(line("heal", { amount: 1, left }), "The DM healed a creature for 1 HP, 15/20 now.", why);
+      assert.equal(line("temp", { amount: 3, left }), "The DM gave a creature 3 Temporary HP.", why);
+      assert.equal(line("set", { left }), "The DM set a creature's HP to 15/20.", why);
+      assert.equal(line("set", { amount: 4 }), "The DM set a creature's HP to 4.", why);
+      assert.equal(line("set", { label: "Bloodied" }), "The DM changed a creature's HP (Bloodied).", why);
+      const rolled: HpSource = { ...BY_DM, rolled: true, creatures: [{ tokenId: "sk2" }] };
+      assert.equal(line("damage", { amount: 5, left, source: rolled }), "A creature takes 5 damage from a roll for Skeleton 2, 15/20 left.", why);
+    }
+    const roller = damage(4, [9, 13], { ...BY_DM, rolled: true, roller: "p1" }, { characterId: undefined, tokenId: "sk2" });
+    assert.equal(describeEvent(roller, names, true), "Skeleton 2 takes 4 damage from someone's roll, 9/13 left.", "a roller who left");
+    assert.equal(describeEvent({ ...roller, crit: true }, names, true), "Skeleton 2 takes 4 damage from someone's Critical Hit roll, 9/13 left.");
   });
 
   test("hidden from players keeps its mark", () => {

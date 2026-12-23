@@ -488,6 +488,8 @@ function sourceList(shown: readonly string[], more: number): string {
  */
 function sourcedHpText(data: HpLine, source: HpSource, line: { who: string; numbers: string | null; label: string }, names: LogNames, dm: boolean): string {
   const { who, numbers, label } = line;
+  // The forms that open with who applied it name the creature inside the sentence.
+  const whom = who === A_CREATURE ? "a creature" : who;
   // Only a device checks sight again. The server's export renders a projection made just then.
   const player = names.viewer?.role === "player" ? names.viewer.memberId : null;
   const dmReads = names.viewer ? names.viewer.role === "dm" : dm;
@@ -497,10 +499,10 @@ function sourcedHpText(data: HpLine, source: HpSource, line: { who: string; numb
   const crit = data.crit === true;
   switch (data.change) {
     case "temp":
-      return `${applier} gave ${who} ${data.amount !== undefined ? `${data.amount} ` : ""}Temporary HP${label}.`;
+      return `${applier} gave ${whom} ${data.amount !== undefined ? `${data.amount} ` : ""}Temporary HP${label}.`;
     case "set":
-      if (numbers) return `${applier} set ${possessive(who)} HP to ${numbers}${label}.`;
-      return data.amount !== undefined ? `${applier} set ${possessive(who)} HP to ${data.amount}${label}.` : `${applier} changed ${possessive(who)} HP${label}.`;
+      if (numbers) return `${applier} set ${possessive(whom)} HP to ${numbers}${label}.`;
+      return data.amount !== undefined ? `${applier} set ${possessive(whom)} HP to ${data.amount}${label}.` : `${applier} changed ${possessive(whom)} HP${label}.`;
     case "damage":
     case "heal":
       break;
@@ -528,10 +530,13 @@ function sourcedHpText(data: HpLine, source: HpSource, line: { who: string; numb
     const key = origin ? creatureKey(names, origin) : undefined;
     if (key !== undefined && !lineHolders.has(key)) from = crit ? `from ${possessive(shown[0]!)} Critical Hit` : `from ${shown[0]!}`;
   }
-  if (from === null && source.roller !== undefined) from = `from ${possessive(memberName(names, source.roller))} ${crit ? "Critical Hit " : ""}roll`;
+  if (from === null && source.roller !== undefined) {
+    const roller = memberName(names, source.roller);
+    from = `from ${possessive(roller === SOMEONE ? "someone" : roller)} ${crit ? "Critical Hit " : ""}roll`;
+  }
   if (from !== null) return `${who} ${verb} ${amount} ${from}${tail}${label}.`;
-  if (data.change === "heal") return `${applier} healed ${who}${data.amount !== undefined ? ` for ${data.amount} HP` : ""}${now}${label}.`;
-  return `${applier} applied ${amount} to ${who}${crit ? " from a Critical Hit" : ""}${left}${label}.`;
+  if (data.change === "heal") return `${applier} healed ${whom}${data.amount !== undefined ? ` for ${data.amount} HP` : ""}${now}${label}.`;
+  return `${applier} applied ${amount} to ${whom}${crit ? " from a Critical Hit" : ""}${left}${label}.`;
 }
 
 function plural(n: number, one: string, many: string): string {
