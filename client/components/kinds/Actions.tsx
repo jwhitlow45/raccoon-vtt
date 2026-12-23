@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { busyFaces, Press, Sign, type Busy, type Face, type OwnProps } from "./Press.tsx";
+import { busyFaces, Press, Sign, type Busy, type Face, type OwnProps, type Why } from "./Press.tsx";
 import { playersSign, SIGNS, type OwnIcon, type Players } from "./signs.ts";
 
 /** What stands before the words: what the control is about, or the eye where it shows something to players. */
@@ -38,7 +38,7 @@ function allFaces(lead: { icon?: OwnIcon; players?: Players }, words: string, bu
  * look moves with the state while both keep their place, their width and
  * the focus.
  */
-export function Main(props: OwnProps & Lead & Busy & Faces & { children: string; solid?: boolean; submit?: boolean; href?: string }) {
+export function Main(props: OwnProps & Lead & Busy & Faces & Why & { children: string; solid?: boolean; submit?: boolean; href?: string }) {
   const { icon, players, busy, busyWords, faces, children, solid = true, ...rest } = props;
   return <Press {...rest} kind={solid ? "main" : "act"} {...allFaces({ icon, players }, children, { busy, busyWords }, faces)} busy={busy} />;
 }
@@ -52,7 +52,7 @@ export function Main(props: OwnProps & Lead & Busy & Faces & { children: string;
  * `boxed` in a bar among other boxes, `bare` in a list, a row or a header,
  * where a box would crowd.
  */
-export function Act(props: OwnProps & Lead & Busy & Faces & { children: string; menu?: boolean; alone?: "boxed" | "bare"; submit?: boolean; href?: string }) {
+export function Act(props: OwnProps & Lead & Busy & Faces & Why & { children: string; menu?: boolean; alone?: "boxed" | "bare"; submit?: boolean; href?: string }) {
   const { icon, players, busy, busyWords, faces, children, menu, alone, ...rest } = props;
   const lone = alone ? leadIcon({ icon, players }) : undefined;
   if (lone) return <Press {...rest} kind={alone === "boxed" ? "act" : "actIcon"} face={{}} alone={{ icon: lone, name: children }} busy={busy} />;

@@ -39,7 +39,7 @@ const SCREENS = [
  * may differ. The first one is what the others are held to.
  */
 const SAME_BOX: Readonly<Record<string, readonly (readonly string[])[]>> = {
-  Main: [["Live", "Hover", "Pressed", "Focus", "Off", "Its turn not yet"], ["Busy", "Rest, may be busy"]],
+  Main: [["Live", "Hover", "Pressed", "Focus", "Off", "Off, and keeps the focus", "Its turn not yet"], ["Busy", "Rest, may be busy"]],
   Act: [["Live", "Hover", "Pressed", "Focus", "Off"]],
   Remove: [["Live", "Hover", "Pressed", "Focus", "Armed", "Off"], ["Alone in a row", "Alone, armed"]],
   Leave: [["Live", "Hover", "Pressed", "Focus", "Off"]],
@@ -368,7 +368,10 @@ describe("the controls by kind, on the kit page", { timeout: 240_000 }, () => {
       await save.click();
       assert.equal(await save.textContent().then((t) => t?.startsWith("Saved")), true);
       assert.equal(await signs(), 1);
-      assert.equal(await save.isDisabled(), true);
+      assert.equal(await save.getAttribute("aria-disabled"), "true");
+      assert.equal(await hasFocus(save), true, "off, it keeps the focus it had");
+      await page.keyboard.press("Enter");
+      assert.equal(await signs(), 1, "and does nothing");
       assert.deepEqual([await box(save), await box(place)], before);
     }
   });

@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, CSSProperties, MouseEvent, ReactNode, Ref } from "react";
+import { useId, type ButtonHTMLAttributes, type CSSProperties, type MouseEvent, type ReactNode, type Ref } from "react";
 import { KIND_SIZES, type KindName, type KindState } from "../../lib/kindLooks.ts";
 import { theme } from "../../lib/theme.ts";
 import { useHeld } from "../Held.tsx";
@@ -21,6 +21,14 @@ export type OwnProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "style" | "
  * room of the longer of the two and never changes size.
  */
 export type Busy = { busy?: undefined; busyWords?: undefined } | { busy: boolean; busyWords: string };
+
+/**
+ * Why a control is off for now. Unlike `disabled` it keeps the focus and its
+ * place in the Tab order, as Save does that turns to Saved under a finger,
+ * and a keyboard reaches the reason. The control does not draw the reason:
+ * the same words stand near it, as in a Foot's line.
+ */
+export type Why = { why?: string };
 
 /** What a control shows at one time: a sign, words and the sign after them. */
 export type Face = { before?: ReactNode; words?: ReactNode; after?: ReactNode };
@@ -73,12 +81,9 @@ const WITH_WORDS: CSSProperties = { minWidth: undefined, textAlign: "center", ov
  * of them. It is off while its group is held, ignores taps while busy and
  * keeps the focus then, and says its name in a tooltip when an icon stands
  * alone. A kind gives it a look, a state and what to show.
- *
- * `off` in place of `disabled` keeps the focus: for a control that turns
- * off while it has it, such as a minus at its limit.
  */
 export function Press(
-  props: OwnProps & {
+  props: OwnProps & Why & {
     kind: KindName;
     state?: KindState;
     face: Face;
@@ -86,7 +91,6 @@ export function Press(
     /** An icon alone, with this name. */
     alone?: { icon: IconName; name: string };
     busy?: boolean;
-    off?: boolean;
     /** A link in place of a button, for what has an address. `out` opens it in a new tab. */
     href?: string;
     out?: boolean;
@@ -101,13 +105,16 @@ export function Press(
     besides?: ReactNode;
   },
 ) {
-  const { kind, state = "rest", face, others = [], alone, busy, off, href, out, shape, start, submit, edges, besides, search, title, disabled: ownDisabled, onClick, onPointerEnter, onPointerLeave, onPointerDown, onPointerUp, onPointerCancel, onClickCapture, onFocus, onBlur, ref, ...rest } = lookless(props);
+  const { kind, state = "rest", face, others = [], alone, busy, why, href, out, shape, start, submit, edges, besides, search, title, disabled: ownDisabled, onClick, onPointerEnter, onPointerLeave, onPointerDown, onPointerUp, onPointerCancel, onClickCapture, onFocus, onBlur, ref, ...rest } = lookless(props);
   const disabled = useHeld(ownDisabled);
-  const isOff = disabled || off === true;
+  const inert = !disabled && why !== undefined;
+  const isOff = disabled || inert;
+  const whyId = useId();
   const shownState: KindState = isOff ? (state === "chosen" ? "offChosen" : "off") : busy ? "busy" : state;
   const { style, ...marks } = wear(kind, shownState);
   const name = rest["aria-label"] ?? alone?.name;
   const tooltip = useTooltip(title ?? name ?? "", { describes: addsWords(title, name) });
+  const describedBy = [rest["aria-describedby"], inert ? whyId : null].filter(Boolean).join(" ") || undefined;
   const handlers = { onPointerEnter, onPointerLeave, onPointerDown, onPointerUp, onPointerCancel, onClickCapture, onFocus, onBlur };
   const look: CSSProperties = {
     display: "inline-flex",
@@ -128,27 +135,40 @@ export function Press(
   const common = {
     "data-search": search,
     "aria-busy": busy ? true : undefined,
-    "aria-disabled": off && !disabled ? true : undefined,
+    "aria-disabled": inert ? true : undefined,
     ...rest,
     // Last, since globals.css draws by them.
     "data-taps": undefined,
     ...marks,
     "data-hang": LOOKS[kind].hang > 0 ? "" : undefined,
     "aria-label": name,
+    "aria-describedby": describedBy,
     title: alone ? undefined : title,
-    ...(alone ? tooltip.anchor({ ...handlers, "aria-describedby": rest["aria-describedby"] }) : handlers),
+    ...(alone ? tooltip.anchor({ ...handlers, "aria-describedby": describedBy }) : handlers),
     style: look,
   };
-  const inside = alone ? busy ? <Spinner size={theme.icon.md} /> : <Icon name={alone.icon} size="md" /> : <Kept face={face} others={others} start={start} />;
+  const inside = (
+    <>
+      {alone ? busy ? <Spinner size={theme.icon.md} /> : <Icon name={alone.icon} size="md" /> : <Kept face={face} others={others} start={start} />}
+      {/* Hidden, so it is no part of the name, and still its description. */}
+      {inert ? (
+        <span id={whyId} hidden>
+          {why}
+        </span>
+      ) : null}
+    </>
+  );
+  // Not `disabled`: busy, or off with a reason, it keeps the focus.
+  const deaf = busy === true || inert;
   const control =
-    href !== undefined && !isOff ? (
+    href !== undefined && !disabled ? (
       // It keeps its address while busy: a tap that starts the work draws it busy before the browser has followed the link, which would then lead nowhere.
       <a
         {...(common as object)}
-        {...(busy ? { "aria-disabled": true, onAuxClick: (e: MouseEvent) => e.preventDefault() } : null)}
+        {...(deaf ? { "aria-disabled": true, onAuxClick: (e: MouseEvent) => e.preventDefault() } : null)}
         href={href}
         onClick={(e) => {
-          if (busy) e.preventDefault();
+          if (deaf) e.preventDefault();
           else (onClick as unknown as ((e: MouseEvent<HTMLAnchorElement>) => void) | undefined)?.(e);
         }}
         {...(out ? { target: "_blank", rel: "noreferrer" } : null)}
@@ -162,8 +182,8 @@ export function Press(
         type={submit ? "submit" : "button"}
         disabled={disabled}
         onClick={(e) => {
-          // Not `disabled`: a busy or an off control keeps its focus. A submit button's default would send the form again.
-          if (busy || off) {
+          if (deaf) {
+            // A submit button's own default would send the form again.
             e.preventDefault();
             return;
           }

@@ -239,7 +239,7 @@ function LiveSteps() {
   return (
     <ActionRow
       main={[
-        <Main key="save" solid={!saved} faces={SAVES} disabled={saved} onClick={() => setSaved(true)}>
+        <Main key="save" solid={!saved} faces={SAVES} why={saved ? "Everything is saved." : undefined} onClick={() => setSaved(true)}>
           {saved ? "Saved" : "Save"}
         </Main>,
         <Main key="place" solid={saved} faces={PLACES} players={saved ? "show" : undefined} onClick={() => setSaved(false)}>
@@ -314,6 +314,7 @@ const KINDS: readonly Parameters<typeof Kind>[0][] = [
         </Main>,
       ],
       ["Works for a moment", <LiveBusy />],
+      ["Off, and keeps the focus", <Main why="Type a name first.">Save</Main>],
       ["Its turn not yet", <Main solid={false}>Save</Main>],
       ["Shows players", <Main players="show">Place on the map</Main>],
     ],

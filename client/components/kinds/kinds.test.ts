@@ -62,6 +62,19 @@ describe("a control that can be busy", () => {
     }
   });
 
+  test("off with a reason keeps its place in the Tab order and is described by the reason, in the look of off", () => {
+    for (const node of [h(Main, { why: "Type a name first.", children: "Save" }), h(Act, { why: "Type a name first.", icon: "edit", alone: "bare", children: "Save" })]) {
+      const markup = html(node);
+      const tag = tagOf(markup);
+      assert.ok(!/\sdisabled(=|\s|>)/.test(tag) && tag.includes('aria-disabled="true"') && !tag.includes("data-taps"), tag);
+      assert.ok(tag.includes(`color:${KIND_COLORS.off.words}`), tag);
+      const id = /aria-describedby="([^"]+)"/.exec(tag)![1]!;
+      assert.ok(new RegExp(`<span id="${id}" hidden="">Type a name first\\.</span>`).test(markup), markup);
+    }
+    assert.ok(tagOf(html(h(Act, { href: "/export", why: "Nothing to pack.", children: "Download" }))).startsWith("<a "), "a link stays one, or it would lose the focus as it turns off");
+    assert.ok(/\sdisabled=""/.test(tagOf(html(h(Main, { disabled: true, why: "Type a name first.", children: "Save" })))), "a hard off stays one");
+  });
+
   test("says as a link that it is off while busy, and is still one the keyboard reaches", () => {
     const link = (busy: boolean) => tagOf(html(h(Act, { href: "/export", busy, busyWords: "Packing\u2026", children: "Download" })));
     for (const busy of [false, true]) assert.ok(link(busy).startsWith("<a ") && link(busy).includes('href="/export"'));
