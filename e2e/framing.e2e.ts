@@ -501,6 +501,19 @@ describe("raccoon-vtt: the map lands where it shows", { timeout: 900_000 }, () =
     await openPanel(dm, "Token");
     await dm.waitForTimeout(400);
     await holds(dm, "closing it, on a map the DM moved", () => closeSheet(dm, "Token"));
+    // Over the whole screen it shows no map to bring the tokens into, so nothing is left to do once it closes.
+    await setUp(dm, { width: 667, height: 375, scale: 1.3 });
+    await fight([run.thorn.id]);
+    await dm.waitForTimeout(500);
+    await zoomTo(dm, 40);
+    await putUnder(dm, goblins[0]!.id, { x: 655, y: 187 });
+    const kept = await readCamera(dm);
+    await openPanel(dm, "Token");
+    const sheet = (await over(dm)).sheet;
+    assert.ok(sheet && sheet.right - sheet.left > 660, `the panel fills the screen: ${JSON.stringify(sheet)}`);
+    await closeSheet(dm, "Token");
+    await dm.waitForTimeout(400);
+    assert.deepEqual(await readCamera(dm), kept, "closing a panel over the whole screen");
   });
 
   test("13. on a phone, Find my token lands clear of a roll card at the screen's foot", async () => {
