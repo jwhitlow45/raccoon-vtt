@@ -83,11 +83,11 @@ const resource = (sends?: "null") => sheetOver((onClose) => ResourceSheet({ char
 
 /** What a component without hooks draws, from its element. */
 const drawnBy = (e: Element) => elementsIn((e.type as (props: unknown) => ReactNode)(e.props));
-/** The level field of the Classes sheet's one row, whose `onCommit` runs as it loses focus. */
+/** The level field of the Classes sheet's one row: `onPending` as each digit is typed, `onCommit` as it loses focus. */
 const level = (sheet: Sheet) => {
   const row = sheet.all().find((e) => "row" in e.props)!;
   const stepper = drawnBy(row).find((e) => e.type === Stepper)!;
-  return drawnBy(stepper).find((e) => "onCommit" in e.props)!.props as { onCommit(n: number | null): void };
+  return drawnBy(stepper).find((e) => "onCommit" in e.props)!.props as { onPending(n: number | null | undefined): void; onCommit(n: number | null): void };
 };
 const own = (sheet: Sheet) => sheet.all().find((e) => e.type === OwnFields)!.props as { draft: { name: string }; onChange(draft: object): void };
 const typed = {
@@ -149,4 +149,38 @@ test("the class resource sheet's own refusal shows in place of the question, on 
   sheet.act(sheet.all().find((e) => e.type === ConfirmButton)!.props.onConfirm as () => void);
   assert.equal(sheet.status(), "That could not be sent. Check it and try again.");
   sheet.end();
+});
+
+describe("a level still being typed in the Classes sheet", () => {
+  test("counts as unsaved, so Back and Cancel ask before it goes", () => {
+    const sheet = classes();
+    sheet.act(() => level(sheet).onPending(12));
+    sheet.room.back();
+    assert.deepEqual([sheet.isOpen(), sheet.status(), sheet.panelOpen()], [true, ASKS, true]);
+    sheet.end();
+  });
+
+  test("an emptied level counts too, and one typed back to what it was does not", () => {
+    const sheet = classes();
+    sheet.act(() => level(sheet).onPending(null));
+    sheet.cancel();
+    assert.equal(sheet.status(), ASKS);
+    sheet.act(() => level(sheet).onPending(undefined));
+    assert.equal(sheet.status(), null, "a digit typed after the question takes it back");
+    sheet.cancel();
+    assert.equal(sheet.isOpen(), false);
+    sheet.end();
+  });
+
+  test("the field commits as the Cancel that asked takes its focus: the question stands", () => {
+    const sheet = classes();
+    sheet.act(() => level(sheet).onPending(12));
+    sheet.cancel();
+    sheet.act(() => {
+      level(sheet).onCommit(12);
+      level(sheet).onPending(undefined);
+    });
+    assert.equal(sheet.status(), ASKS);
+    sheet.end();
+  });
 });

@@ -395,6 +395,8 @@ export function Stepper(props: {
   label: string;
   unit?: string;
   disabled?: boolean;
+  /** What is typed and not yet committed, as NumberField tells it. */
+  onPending?(value: number | null | undefined): void;
 }) {
   const set = (n: number) => {
     const next = Math.min(props.max, Math.max(props.min, n));
@@ -412,6 +414,7 @@ export function Stepper(props: {
         max={props.max}
         disabled={props.disabled}
         onCommit={(n) => n !== null && set(n)}
+        onPending={props.onPending}
         width={76}
         align="center"
       />

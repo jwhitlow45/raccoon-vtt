@@ -13,7 +13,7 @@ import { UnsavedInput } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomActions, useRoomUi } from "../../state/view.ts";
 import { DISCARD, useDiscard } from "../clock/useDiscard.ts";
-import { CHARACTER_GONE } from "../tokens/characterPage.ts";
+import { CHARACTER_GONE, usePendingNumbers } from "../tokens/characterPage.ts";
 import { SheetDialog } from "../tokens/SheetDialog.tsx";
 import { SmallButton, Stepper } from "../tokens/ui.tsx";
 import { classChoices, lowering, newRow, pickLine, preview, savePatch, startRows, type ClassRow } from "./logic.ts";
@@ -59,8 +59,12 @@ export function ClassesSheet(props: { character: Character; gone?: boolean; open
       mounted.current = false;
     };
   }, []);
-  const dirty = !sending && JSON.stringify(rows.map(({ key: _k, ...r }) => r)) !== opened;
-  const { armed, leave, stay } = useDiscard(dirty, props.onClose, rows);
+  // A level still being typed counts, since Back closes the sheet without the field losing focus.
+  const levels = usePendingNumbers<Record<string, number>>(Object.fromEntries(rows.map((r) => [r.key, r.level])));
+  const typed = JSON.stringify(rows.map(({ key, ...r }) => ({ ...r, level: levels.typed[key] })));
+  const dirty = !sending && typed !== opened;
+  // By what the rows say, so a level that commits once the question was asked leaves it standing.
+  const { armed, leave, stay } = useDiscard(dirty, props.onClose, typed);
   // An added row takes focus on its Class, and a removed one hands it to the next row's Class, else Add a class.
   useEffect(() => {
     const key = focusNext.current;
@@ -174,7 +178,7 @@ export function ClassesSheet(props: { character: Character; gone?: boolean; open
             ) : null}
             {rows.length === 0 ? <Help>No classes. Saving with none removes them and every spent slot and die, and keeps the level.</Help> : null}
             {rows.map((row) => (
-              <ClassRowFields key={row.key} row={row} rows={rows} autoFocus={row.key === startKey} onChange={(change) => set(row.key, change)} onRemove={() => remove(row.key)} />
+              <ClassRowFields key={row.key} row={row} rows={rows} autoFocus={row.key === startKey} onChange={(change) => set(row.key, change)} onPendingLevel={levels.pending(row.key)} onRemove={() => remove(row.key)} />
             ))}
             <div>
               <SmallButton ref={addButton} icon="plus" disabled={newRow(rows, "") === null} onClick={add}>
@@ -196,7 +200,7 @@ export function ClassesSheet(props: { character: Character; gone?: boolean; open
 }
 
 /** One class row: its class, level and Remove, with an Other class's die or a Fighter's or Rogue's tick. */
-function ClassRowFields(props: { row: ClassRow; rows: readonly ClassRow[]; autoFocus: boolean; onChange(change: Partial<ClassRow>): void; onRemove(): void }) {
+function ClassRowFields(props: { row: ClassRow; rows: readonly ClassRow[]; autoFocus: boolean; onChange(change: Partial<ClassRow>): void; onPendingLevel(level: number | null | undefined): void; onRemove(): void }) {
   const { row } = props;
   const name = row.id === null ? "New class" : row.id === "other" ? "Other class" : CLASS_NAMES[row.id];
   const third = row.id !== null && row.id !== "other" && THIRD_CLASSES.has(row.id);
@@ -213,7 +217,7 @@ function ClassRowFields(props: { row: ClassRow; rows: readonly ClassRow[]; autoF
         ))}
       </Select>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: theme.space(2) }}>
-        <Stepper label={`${name} level`} value={row.level} step={1} min={1} max={MAX_LEVEL} onChange={(level) => props.onChange({ level })} />
+        <Stepper label={`${name} level`} value={row.level} step={1} min={1} max={MAX_LEVEL} onChange={(level) => props.onChange({ level })} onPending={props.onPendingLevel} />
         <SmallButton icon="delete" label={row.id === null ? "Remove new class" : `Remove ${name}`} onClick={props.onRemove} />
       </div>
       {row.id === "other" ? (
