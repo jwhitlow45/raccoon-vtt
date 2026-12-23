@@ -382,6 +382,15 @@ export function MapStage(props: {
     (c: Camera) => jumpCamera(liveCam, settleRestView, setCamState, c),
     [liveCam, settleRestView],
   );
+  /** Shows a camera the layout asked for and no hand: a new size, a panel or a token window. The players who follow a DM keep theirs. */
+  const setLayoutCam = useCallback(
+    (c: Camera) => {
+      const from = liveCam.camera;
+      if (from) leaveFollowersBe(scope, from, c);
+      setCam(c);
+    },
+    [scope, liveCam, setCam],
+  );
   // The camera the last render took, so a gesture's end sets state once if the applier moved the stages since.
   const renderedCamRef = useRef(cam);
   renderedCamRef.current = cam;
@@ -438,8 +447,10 @@ export function MapStage(props: {
       const c = pendingCamRef.current ?? camRef.current;
       const fitted = c !== null && fittedRef.current !== null && sameCamera(c, fittedRef.current.cam);
       if (prev && c && !fitted) {
+        // A pan still to be drawn is the viewer's, and shows before the layout moves it.
+        if (pendingCamRef.current) camRef.current = pendingCamRef.current;
         pendingCamRef.current = null;
-        setCam({ ...c, x: c.x + (next.width - prev.width) / 2, y: c.y + (next.height - prev.height) / 2 });
+        setLayoutCam({ ...c, x: c.x + (next.width - prev.width) / 2, y: c.y + (next.height - prev.height) / 2 });
       }
       setSize(next);
     });
@@ -599,9 +610,8 @@ export function MapStage(props: {
     if (!settle && rectClear(c, viewBox(shownRef.current, box, liftRef.current(box, c.scale)), s, fitClear(s, bars, fitted.covers))) return;
     fittedRef.current = next;
     if (sameCamera(next.cam, c)) return;
-    // Seen at once, so a second measure in the same frame still finds the camera it fitted.
-    camRef.current = next.cam;
-    setCam(next.cam);
+    // Written at once, so a second measure in the same frame still finds the camera it fitted.
+    setLayoutCam(next.cam);
   };
   const { top, right, bottom, left } = insets;
   useLayoutEffect(() => refitRef.current(), [size, scene, top, right, bottom, left]);
@@ -672,9 +682,12 @@ export function MapStage(props: {
   /** Shows a camera no fit asked for, so the bars changing never move it back. */
   const moveTo = useCallback((next: Camera) => {
     fittedRef.current = null;
-    pendingCamRef.current = null;
-    camRef.current = next;
     setCam(next);
+  }, []);
+  /** The same for this screen's own panel or token window. */
+  const moveClear = useCallback((next: Camera) => {
+    fittedRef.current = null;
+    setLayoutCam(next);
   }, []);
   const screenFilled = fills || alertsFill;
   useEffect(() => {
@@ -766,8 +779,7 @@ export function MapStage(props: {
     const c = camRef.current;
     if (!s || !c || pendingCamRef.current) return;
     const next = barShift(c, dy * uiScale(), s, sceneRef.current.bounds, besideWindowRef.current(s, "drawn"), groundMapOf(shownRef.current));
-    camRef.current = next;
-    setCam(next);
+    setLayoutCam(next);
   }, []);
 
   /*
@@ -784,10 +796,10 @@ export function MapStage(props: {
         if (!t) return;
         const { bounds } = sceneRef.current;
         const next = frameCamera(viewport, clear, tokenTarget(pick, t, bounds), pick.camera, "shift");
-        if (next !== pick.camera) moveTo(keepInView(next, viewport, bounds, clear, 64, pick.camera, groundMapOf(shownRef.current)));
+        if (next !== pick.camera) moveClear(keepInView(next, viewport, bounds, clear, 64, pick.camera, groundMapOf(shownRef.current)));
       }, true);
     },
-    [owed, owe, moveTo],
+    [owed, owe, moveClear],
   );
 
   // A tracker row, the party bar, a companion's row and the turn show their token, and a map pane standing as a bottom sheet asks for what it edits at a point of its own (features/encounter/pan.ts).
@@ -824,11 +836,9 @@ export function MapStage(props: {
       if (store.getState().local.selectedId !== null || layoutSize(window, uiScale()).width >= theme.layout.wideMinWidth) return;
       const { bounds } = sceneRef.current;
       const next = gather(viewport, bars, clear, [...tokensByIdRef.current.values()].map((t) => tokenTarget(pick, t, bounds)), pick.camera, gestureRef.current.minScale);
-      if (next === pick.camera) return;
-      moveTo(next);
-      leaveFollowersBe(scope, next);
+      if (next !== pick.camera) moveClear(next);
     });
-  }, [tokenSheet, scope, store, owe, moveTo]);
+  }, [tokenSheet, store, owe, moveClear]);
 
   // The DM's camera follows the turn when this device asks for it (followTurn.ts).
   // It moves when the turn changes or the setting is turned on, never on a

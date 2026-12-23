@@ -20,6 +20,7 @@ import { outlinerRow } from "./helpers/outliner.ts";
 
 const PHONE = { width: 390, height: 844, scale: 1 };
 const LAPTOP_200 = { width: 1440, height: 900, scale: 2 };
+const DESK = { width: 1440, height: 900, scale: 1 };
 /** The tokens stand here again before each step. */
 const goblins = [
   { id: uuidv7(), x: 6, y: 6 },
@@ -109,6 +110,16 @@ async function putUnder(page: Page, tokenId: string, at: Cell): Promise<Cell> {
     return t?.x === cell.x && t.y === cell.y ? true : null;
   });
   await page.waitForTimeout(150);
+  return cell;
+}
+
+/** Puts a token on a cell, wherever that draws. `reset` brings it home. */
+async function putAt(tokenId: string, cell: Cell): Promise<Cell> {
+  await ops.send({ t: "token.update", tokenId, patch: cell });
+  await waitFor("the token where it was put", () => {
+    const t = dmSocket.state?.tokens[tokenId];
+    return t?.x === cell.x && t.y === cell.y ? true : null;
+  });
   return cell;
 }
 
@@ -573,7 +584,55 @@ describe("raccoon-vtt: the map lands where it shows", { timeout: 900_000 }, () =
     }
   });
 
-  test("16. Look here waits for a hand on the map: it runs as a press that moved nothing lifts, and a pan keeps the map where it went", async () => {
+  test("16. Follow me sends nothing for what the DM's own screen does to the map: the Token panel, the side panel, and a token window", async () => {
+    const edge = await putAt(goblins[0]!.id, { x: bounds().w - 1, y: 10 });
+    await setUp(player, { width: 1180, height: 820, scale: 1 });
+    const looksElsewhere = async () => {
+      await player.waitForTimeout(900);
+      await player.mouse.move(500, 400);
+      await player.mouse.wheel(0, 300);
+      await player.waitForTimeout(300);
+    };
+    /** The DM's map must move here, or the step shows nothing. */
+    const moves = async (what: string, act: () => Promise<unknown>) => {
+      const before = await readCamera(dm);
+      await holds(player, what, act);
+      assert.notDeepEqual(await readCamera(dm), before, `${what}: the DM's map never moved`);
+    };
+    try {
+      await ops.send({ t: "view.follow", follow: true });
+      await setUp(dm, PHONE);
+      await fit(dm);
+      await looksElsewhere();
+      await moves("the Token panel", () => openPanel(dm, "Token"));
+      await closeSheet(dm, "Token");
+
+      await setUp(dm, DESK);
+      await fit(dm);
+      await looksElsewhere();
+      const bar = barFrame(dm);
+      const p = await spot(dm, edge);
+      await moves("a token window", async () => {
+        await dm.mouse.click(p.x, p.y);
+        await bar.waitFor();
+      });
+      await bar.getByRole("button", { name: "Close", exact: true }).click();
+      await moves("the side panel, on a fitted map", () => dm.getByRole("button", { name: "Hide panels" }).click());
+      await zoomTo(dm, 60);
+      await looksElsewhere();
+      await moves("the side panel, on a map the DM moved", () => dm.getByRole("button", { name: "Panels", exact: true }).first().click());
+      // The DM's own next move is what everyone follows.
+      const own = await pagePoint(dm, bounds(), { x: 12, y: 8 });
+      await dm.mouse.move(own.x, own.y);
+      await dm.mouse.wheel(0, -80);
+      await player.waitForTimeout(700);
+      near((await readCamera(player))!.scale, (await readCamera(dm))!.scale, 0.5, "the DM moved");
+    } finally {
+      await ops.send({ t: "view.follow", follow: false });
+    }
+  });
+
+  test("17. Look here waits for a hand on the map: it runs as a press that moved nothing lifts, and a pan keeps the map where it went", async () => {
     await setUp(dm, { width: 1280, height: 800, scale: 1 });
     await setUp(player, { width: 1180, height: 820, scale: 1 });
     await zoomTo(player, 40);
@@ -608,7 +667,7 @@ describe("raccoon-vtt: the map lands where it shows", { timeout: 900_000 }, () =
     await pickTool(dm, "Select");
   });
 
-  test("17. nothing went wrong in the browsers", async () => {
+  test("18. nothing went wrong in the browsers", async () => {
     await sidePanelChoice(dm, null);
     assertNoConsoleErrors();
   });

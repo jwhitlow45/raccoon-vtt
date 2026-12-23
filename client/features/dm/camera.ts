@@ -20,7 +20,7 @@ import { fitSlot } from "../../canvas/fitSlot.ts";
 
 export type Focus = { sceneId: string; x: number; y: number; zoom: number };
 
-const focusSlot = scopeSlot(() => ({ current: null as Shown | null, still: null as Camera | null, listeners: new Set<() => void>() }));
+const focusSlot = scopeSlot(() => ({ current: null as Shown | null, still: null as Still | null, listeners: new Set<() => void>() }));
 
 /** What the canvas shows: its camera, size and view, on a scene or floor. */
 export type Shown = { sceneId: string; live: Live };
@@ -67,30 +67,51 @@ export type Sent = { sceneId: string; camera: Camera; view: View };
  * panned away, so it takes a change on this screen: the camera, the view,
  * the scene or the floor. A panel that opens over the map is none, nor is a
  * render, nor anyone who arrives or leaves. `sent` is null while the next
- * event is owed whatever the camera, as Follow me goes on.
+ * event is owed whatever the camera, as Follow me goes on. A move the
+ * layout alone made is taken into `sent` first (sentAfterLayout).
  *
  * `on` is Follow me in the confirmed state as well as the DM's own view: a
  * frame sent on the DM's guess can reach the room before the change it
  * follows. `open` is the socket's: what is sent without one is lost, so it
  * must not count as sent.
  */
-export function followSends(a: { on: boolean; open: boolean; now: Sent; sent: Sent | null; still?: Camera | null }): boolean {
+export function followSends(a: { on: boolean; open: boolean; now: Sent; sent: Sent | null }): boolean {
   if (!a.on || !a.open) return false;
   const { now, sent } = a;
   if (sent === null || sent.sceneId !== now.sceneId || !sameView(sent.view, now.view)) return true;
-  return !sameCamera(sent.camera, now.camera) && !(a.still && sameCamera(a.still, now.camera));
+  return !sameCamera(sent.camera, now.camera);
 }
 
 const sameView = (a: View, b: View) => a.kind === b.kind && (a.kind === "topDown" || (b.kind === "isometric" && a.turn === b.turn));
 
-/** The app moved this screen's map out from under its own panel (canvas/Stage.tsx), which is nothing for the players to follow. Their maps wait for the DM's next move. */
-export function leaveFollowersBe(scope: RoomScope, camera: Camera): void {
-  scope.get(focusSlot).still = camera;
+/** A move the layout made, from one camera to another. */
+export type Still = { from: Camera; to: Camera };
+
+/**
+ * The layout is about to move this screen's map, for a panel, a token
+ * window or the canvas's new size (canvas/Stage.tsx), which is nothing for
+ * the players to follow. Called before the camera is written: the write
+ * asks Follow me whether to send, at once.
+ */
+export function leaveFollowersBe(scope: RoomScope, from: Camera, to: Camera): void {
+  scope.get(focusSlot).still = { from, to };
 }
 
-/** The camera last left with leaveFollowersBe. */
-export function stillCamera(scope: RoomScope): Camera | null {
-  return scope.get(focusSlot).still;
+/** The layout's move last left with leaveFollowersBe, once. */
+export function takeStill(scope: RoomScope): Still | null {
+  const slot = scope.get(focusSlot);
+  const { still } = slot;
+  slot.still = null;
+  return still;
+}
+
+/**
+ * What counts as sent once the layout has moved the map: its new place,
+ * where the players had the old one. A pan of the DM's own that was still
+ * to go out stays owed, and goes out from where the map stands now.
+ */
+export function sentAfterLayout(sent: Sent | null, still: Still | null): Sent | null {
+  return sent && still && sameCamera(sent.camera, still.from) ? { ...sent, camera: still.to } : sent;
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));

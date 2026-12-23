@@ -5,7 +5,7 @@ import { cameraForView } from "../../lib/camera.ts";
 import { isometric, TOP_DOWN, toView } from "../../lib/view.ts";
 import { fitSlot } from "../../canvas/fitSlot.ts";
 import { RoomScope } from "../../state/scope.ts";
-import { currentFocus, focusEvent, focusFromStage, focusScene, followSends, publishFocus, type Sent } from "./camera.ts";
+import { currentFocus, focusEvent, focusFromStage, focusScene, followSends, leaveFollowersBe, publishFocus, sentAfterLayout, takeStill, type Sent } from "./camera.ts";
 
 describe("follow the DM's camera", () => {
   test("a player's canvas of the same size lands exactly on the DM's camera", () => {
@@ -74,10 +74,32 @@ describe("Follow me sends as this screen moves, and at nothing else", () => {
     for (const over of [{ on: false }, { open: false }]) assert.equal(sends({ ...over, sent: null }), false);
   });
 
-  test("a map the app moved under the DM's own panel is not followed, and the DM's next move is", () => {
-    const moved = { ...now, camera: { x: 10, y: -90, scale: 40 } };
-    assert.equal(sends({ now: moved, still: { ...moved.camera } }), false);
-    assert.equal(sends({ now: { ...moved, camera: { x: 10, y: -91, scale: 40 } }, still: moved.camera }), true);
-    assert.equal(sends({ now: moved, still: moved.camera, sent: null }), true, "Follow me goes on: the players come to what shows");
+  test("a map the layout moved is not followed, and the DM's next move is", () => {
+    const from = now.camera;
+    const to = { x: 10, y: -90, scale: 40 };
+    const sent = sentAfterLayout(same(), { from: { ...from }, to });
+    assert.equal(sends({ now: { ...now, camera: { ...to } }, sent }), false);
+    assert.equal(sends({ now: { ...now, camera: { x: 10, y: -91, scale: 40 } }, sent }), true);
+    // One after another, and back to where it stood: a token window that opens and closes.
+    const back = sentAfterLayout(sent, { from: to, to: from });
+    assert.equal(sends({ sent: back }), false);
+    assert.equal(sentAfterLayout(null, { from, to }), null, "Follow me goes on: the players come to what shows");
+    assert.equal(sentAfterLayout(sent, null), sent);
+  });
+
+  test("a pan still to go out goes out from where the layout then put the map", () => {
+    const panned = { x: 60, y: 20, scale: 40 };
+    const to = { x: -240, y: 20, scale: 40 };
+    const sent = sentAfterLayout(same(), { from: panned, to });
+    assert.equal(sends({ now: { ...now, camera: to }, sent }), true);
+  });
+
+  test("the layout's move is told before the write that asks, and once", () => {
+    const scope = new RoomScope();
+    const still = { from: now.camera, to: { x: 1, y: 2, scale: 40 } };
+    assert.equal(takeStill(scope), null);
+    leaveFollowersBe(scope, still.from, still.to);
+    assert.deepEqual(takeStill(scope), still);
+    assert.equal(takeStill(scope), null);
   });
 });

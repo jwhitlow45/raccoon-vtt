@@ -3,7 +3,7 @@ import { liveCameraSlot, onCameraMove } from "../../state/liveCamera.ts";
 import type { ControllerProps } from "../layers.ts";
 import { useRoomScope, useScoped } from "../../state/scope.ts";
 import { useRoomActions, useRoomView } from "../../state/view.ts";
-import { currentFocus, focusEvent, focusScene, followSends, publishFocus, stillCamera, type Sent } from "./camera.ts";
+import { currentFocus, focusEvent, focusScene, followSends, publishFocus, sentAfterLayout, takeStill, type Sent } from "./camera.ts";
 import { sendsView, useShowView, viewEvent } from "./tableDisplay.ts";
 import { playersSee } from "#shared/rules/floors.ts";
 import type { RoomState } from "#shared/model.ts";
@@ -77,7 +77,7 @@ export function CameraController(props: ControllerProps) {
   /** The camera and view the players were last sent, or null while the next send is owed. */
   const lastFocusRef = useRef<Sent | null>(null);
   const shot = (): Sent => ({ sceneId, camera: liveRef.current.camera, view: liveRef.current.view });
-  const due = () => followSends({ on: dm && follow && heard !== "off", open, now: shot(), sent: lastFocusRef.current, still: stillCamera(scope) });
+  const due = () => followSends({ on: dm && follow && heard !== "off", open, now: shot(), sent: lastFocusRef.current });
   const send = () => {
     const f = currentFocus(scope);
     if (!f || f.sceneId !== sceneId || !due()) return;
@@ -89,6 +89,7 @@ export function CameraController(props: ControllerProps) {
   // Each render and each camera move, read the camera then.
   const publish = () => {
     if (!dm) return;
+    lastFocusRef.current = sentAfterLayout(lastFocusRef.current, takeStill(scope));
     publishFocus(scope, { sceneId, live: liveRef.current });
     if (toDisplays) {
       const viewWait = FOLLOW_MS - (performance.now() - viewSentRef.current);
