@@ -385,6 +385,10 @@ function fieldCases(catalogs: readonly Catalog[], role: "dm" | "player", selecte
 /** The DM menu's items the room's state offers now, each going to its twin by Shift+Enter (catalog/dm.ts TWINS). */
 function itemCases(state: "rest" | "fight"): Case[] {
   const shown = run.shown;
+  const previews: Case[] = [
+    { id: "item:viewAsParty", typed: "View as the party", title: "View as the party", anchor: "dm.preview.party", panel: "dm", only: true },
+    { id: "item:viewAsTv", typed: "View as the TV", title: "View as the TV", anchor: "dm.preview.tv", panel: "dm", only: true },
+  ];
   const viewAs: Case = { id: `item:viewAs:${run.patId}`, typed: "View as Pat", title: "View as Pat", anchor: "dm.preview.view-as", panel: "dm", only: true };
   const handout: Case = { id: "item:showHandout", typed: "Show a handout", title: "Show a handout", anchor: "dm.handouts.show", panel: "dm", only: true };
   const follow: Case = { id: "item:follow", typed: "Follow me", title: "Follow me", anchor: "dm.screens.follow", panel: "dm", only: true };
@@ -397,6 +401,7 @@ function itemCases(state: "rest" | "fight"): Case[] {
       { id: `item:hide:${shown}`, typed: "Hide Belak's letter", title: "Hide Belak's letter", anchor: null, panel: "dm", only: true },
       { id: `item:phase:${run.night}`, typed: "Moonlit", title: "Moonlit", anchor: "scenes.map.phases", panel: "scenes", only: true },
       handout,
+      ...previews,
       viewAs,
     ];
   }
@@ -408,6 +413,7 @@ function itemCases(state: "rest" | "fight"): Case[] {
     { id: `item:recent:image:${run.letter}`, typed: "Show Belak's letter", title: "Show Belak's letter", anchor: "dm.handouts.recent", panel: "dm", only: true },
     follow,
     handout,
+    ...previews,
     viewAs,
   ];
 }

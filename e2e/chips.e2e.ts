@@ -511,7 +511,7 @@ describe("The top bar's chips and their menus", { concurrency: false }, () => {
     assert.equal(await dmChip.getAttribute("aria-haspopup"), "menu");
     assert.equal((await dmChip.innerText()).trim(), "DM", "the chip reads DM with its dot and caret");
     // No clock yet, and with one the chip shows at 1440, so the menu holds no Time.
-    const want = ["# Handouts", "showHandout", "# Players' screens", "blackout", "follow", "bringEveryone", "# Map phase", "phase:Day", "phase:Night", "# Preview", "viewAs:Ana", "viewAs:Lee", "viewAs:Pat"];
+    const want = ["# Handouts", "showHandout", "# Players' screens", "blackout", "follow", "bringEveryone", "# Map phase", "phase:Day", "phase:Night", "# Preview", "viewAsParty", "viewAsTv", "viewAs:Ana", "viewAs:Lee", "viewAs:Pat"];
     await dmChip.focus();
     await dm.keyboard.press("Enter");
     const menu = menuOf(dm, "dm");
