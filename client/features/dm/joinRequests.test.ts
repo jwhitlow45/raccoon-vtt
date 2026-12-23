@@ -25,6 +25,10 @@ import {
   type JoinRequestRow,
   type OwnAnswer,
   type RowBusy,
+  answeredText,
+  letInText,
+  NO_LONGER_WAITING,
+  TURNED_AWAY,
 } from "./joinRequests.ts";
 
 const T0 = Date.parse("2026-11-02T12:00:00.000Z");
@@ -184,6 +188,24 @@ function toasterSetup() {
   const toaster = createJoinToaster({ clock, show: (t) => shown.push(t) });
   return { clock, shown, toaster };
 }
+
+describe("a row answered here that keeps its place", () => {
+  const letIn = { words: letInText("Quinn", null), taken: false, newMember: null };
+
+  test("says what the server took: someone new, someone carried on, or turned away", () => {
+    assert.equal(answeredText({ ...letIn, taken: true }, {}), "Quinn is in.");
+    assert.equal(answeredText({ ...letIn, words: letInText("pat", "Pat"), taken: true }, {}), "In as Pat.");
+    assert.equal(answeredText({ ...letIn, words: TURNED_AWAY, taken: true }, undefined), "Turned away.");
+  });
+
+  test("never says someone is in before the server or the roster does", () => {
+    assert.equal(answeredText(letIn, { quinn: {} }), NO_LONGER_WAITING, "the asker gave up while the answer was on its way");
+    const writing = { ...letIn, newMember: "quinn" };
+    assert.equal(answeredText(writing, { pat: {} }), NO_LONGER_WAITING);
+    assert.equal(answeredText(writing, undefined), NO_LONGER_WAITING);
+    assert.equal(answeredText(writing, { pat: {}, quinn: {} }), "Quinn is in.");
+  });
+});
 
 describe("the join toast", () => {
   test("a request toasts once, by id, across fetches and reconnects", () => {

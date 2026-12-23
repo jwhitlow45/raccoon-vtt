@@ -3,19 +3,22 @@ import { useStore } from "zustand";
 import { createStore, type StoreApi } from "zustand/vanilla";
 import { Button } from "../../components/Button.tsx";
 import { ErrorText, Select } from "../../components/Field.tsx";
+import { Icon } from "../../components/Icon.tsx";
 import { Loading } from "../../components/Loading.tsx";
 import { Group, Help, Section } from "../../components/Panel.tsx";
 import { RadioCards } from "../../components/RadioCards.tsx";
 import { Row, RowDot } from "../../components/Row.tsx";
+import { useHeldRows, usePressGuard, useRowPlaces, type HeldRows } from "../../components/rowsInPlace.ts";
 import { api, ApiError, type JoinMode, type LetInAs } from "../../lib/api.ts";
 import { theme } from "../../lib/theme.ts";
-import { panelFocusSlot } from "../../pages/mapFocus.ts";
 import { scopeSlot, useScoped } from "../../state/scope.ts";
 import { realClock } from "../../state/timing.ts";
 import { useRoomUi, useRoomView } from "../../state/view.ts";
+import { usePanelShown } from "../panels.ts";
 import { usePreview } from "./previewContext.ts";
 import { viewAsSlot } from "./viewAs.tsx";
 import {
+  answeredText,
   answerErrorText,
   OWN_ERROR_SHOWN_MS,
   askedText,
@@ -25,18 +28,21 @@ import {
   createJoinToaster,
   JOIN_MODE_ERRORS,
   JOIN_MODE_OPTIONS,
+  letInText,
   nextAgeTickMs,
   ownAnswerOver,
   rosterKey,
   rowBusy,
   rowBusyText,
   turnAwayAllErrorText,
+  TURNED_AWAY,
   typedNameMatch,
   waitingRows,
   type JoinRequestList,
   type JoinRequestRow,
   type JoinRequestsState,
   type OwnAnswer,
+  type SentAnswer,
 } from "./joinRequests.ts";
 
 /**
@@ -227,10 +233,20 @@ function useNow(requests: readonly JoinRequestRow[]): number {
   return now;
 }
 
-/** Whether the DM panel shows its Join requests section: while any request waits or is being let in. */
-export function useJoinRequestsShown(): boolean {
+/** Whether the DM panel shows its Join requests section: while any request waits or is being let in, or one answered here keeps its row. */
+export function useJoinRequestsShown(answered: AnsweredRequests): boolean {
   const hub = useScoped(joinRequestsSlot);
-  return useStore(hub.store, (s) => s.kind === "shown" && s.list.requests.length > 0);
+  return useStore(hub.store, (s) => s.kind === "shown" && (s.list.requests.length > 0 || answered.held.size > 0));
+}
+
+/** A request answered on this device: as it was listed, and what came of the answer. */
+type Answered = { request: JoinRequestRow; answer: SentAnswer };
+
+export type AnsweredRequests = HeldRows<Answered>;
+
+/** The requests answered in the DM panel since it was opened, whose rows stay (D-261223-138). */
+export function useAnsweredRequests(): AnsweredRequests {
+  return useHeldRows<Answered>(usePanelShown());
 }
 
 /**
@@ -239,40 +255,46 @@ export function useJoinRequestsShown(): boolean {
  * waiting on it (docs/design/design-v1-panel-groups.md 6.1): it keeps the
  * chevron's space, so its name lines up with the folding groups under it,
  * and as the panel's first group it draws no line under the header.
+ *
+ * A request answered here keeps its row until the panel is next opened, and
+ * the row says what became of it: with the row gone, the next person's Let
+ * in came up under the finger, and a double tap let in someone the DM had
+ * not read (D-261223-138). One that another device answered, or whose asker
+ * gave up, leaves at once.
  */
-export function JoinRequestsSection() {
+export function JoinRequestsSection(props: { answered: AnsweredRequests }) {
   const hub = useScoped(joinRequestsSlot);
   const state = useStore(hub.store);
   const online = useRoomView((s) => s.online);
   const members = useRoomView((s) => s.view?.members);
   const requests = state.kind === "shown" ? state.list.requests : [];
   const now = useNow(requests);
-  const panelFocus = useScoped(panelFocusSlot);
-  const names = useRef(new Map<string, HTMLElement>());
-  /** Where focus goes once the answered request leaves the list. */
-  const focusAfter = useRef<{ answered: string[]; next: string | null } | null>(null);
+  const { held, hold, release } = props.answered;
+  const listed = new Map(requests.map((r) => [r.id, r]));
+  const rows = useRowPlaces([...listed.keys()], held);
+  const guard = usePressGuard(rows.map((id) => (listed.has(id) ? id : `${id} answered`)));
+  const boxes = useRef(new Map<string, HTMLElement>());
+  /** The answered requests whose words take focus once the list no longer holds them, since the button pressed goes then. */
+  const focusAfter = useRef<string[] | null>(null);
 
   useEffect(() => {
-    const target = focusAfter.current;
-    if (!target || state.kind !== "shown") return;
-    if (target.answered.some((id) => requests.some((r) => r.id === id))) return;
+    const ids = focusAfter.current;
+    if (!ids || state.kind !== "shown" || ids.some((id) => requests.some((r) => r.id === id))) return;
     focusAfter.current = null;
-    const next = requests.find((r) => r.id === target.next) ?? requests[0];
-    if (next) names.current.get(next.id)?.focus();
-    else panelFocus.focus?.("dm");
-  }, [state, requests, panelFocus]);
+    // The DM may have gone on to something else while the let-in was written.
+    if (document.activeElement !== null && document.activeElement !== document.body) return;
+    boxes.current.get(ids[0]!)?.querySelector<HTMLElement>("[data-answered]")?.focus({ preventScroll: true });
+  }, [state, requests]);
 
   const answered = useCallback(
     (ids: string[]) => {
-      const rest = requests.filter((r) => !ids.includes(r.id));
-      const first = requests.findIndex((r) => ids.includes(r.id));
-      focusAfter.current = { answered: ids, next: (rest.find((r) => requests.indexOf(r) > first) ?? rest[0])?.id ?? null };
+      focusAfter.current = ids;
       hub.refresh();
     },
-    [requests, hub],
+    [hub],
   );
 
-  if (state.kind !== "shown" || requests.length === 0) return null;
+  if (state.kind !== "shown" || rows.length === 0) return null;
   const { list } = state;
   const onlineSet = new Set(online);
   const players = carryOnPlayers(list.players, members);
@@ -280,26 +302,45 @@ export function JoinRequestsSection() {
   const waiting = waitingRows(requests);
   return (
     <Group label="Join requests" reserve="chevron" divider={false}>
-      <div style={{ display: "grid", gap: theme.space(3) }}>
-        {requests.map((r) => (
-          <RequestRow
-            key={r.id}
-            request={r}
-            players={players}
-            online={onlineSet}
-            now={now}
-            listed={state}
-            nameRef={(el) => {
-              if (el) names.current.set(r.id, el);
-              else names.current.delete(r.id);
-            }}
-            onAnswered={() => answered([r.id])}
-            onRefused={() => hub.refresh()}
-          />
-        ))}
+      <div {...guard} style={{ display: "grid", gap: theme.space(3) }}>
+        {rows.map((id) => {
+          const was = held.get(id);
+          const request = listed.get(id) ?? was?.value.request;
+          if (!request) return null;
+          return (
+            <RequestRow
+              key={id}
+              request={request}
+              players={players}
+              online={onlineSet}
+              now={now}
+              listed={state}
+              boxRef={(el) => {
+                if (el) boxes.current.set(id, el);
+                else boxes.current.delete(id);
+              }}
+              answered={listed.has(id) || !was ? null : answeredText(was.value.answer, members)}
+              minHeight={was?.height}
+              onAnswer={(answer) => hold(id, { request, answer }, boxes.current.get(id) ?? null)}
+              onPending={() => (focusAfter.current = [id])}
+              onAnswered={() => answered([id])}
+              onRefused={() => hub.refresh()}
+              onNothing={() => release(id)}
+            />
+          );
+        })}
       </div>
       {state.stale ? <Help>Could not refresh. Trying again…</Help> : null}
-      {waiting.length >= 2 ? <TurnAwayAll ids={waiting.map((r) => r.id)} onAnswered={answered} onRefused={() => hub.refresh()} /> : null}
+      {waiting.length >= 2 ? (
+        <TurnAwayAll
+          ids={waiting.map((r) => r.id)}
+          onAnswered={(ids) => {
+            for (const r of requests) if (ids.includes(r.id)) hold(r.id, { request: r, answer: { words: TURNED_AWAY, taken: true, newMember: null } }, boxes.current.get(r.id) ?? null);
+            answered(ids);
+          }}
+          onRefused={() => hub.refresh()}
+        />
+      ) : null}
     </Group>
   );
 }
@@ -344,11 +385,21 @@ function RequestRow(props: {
   now: number;
   /** The list state this row was drawn from: a new one settles a row that was still being let in. */
   listed: JoinRequestsState;
-  nameRef(el: HTMLElement | null): void;
+  boxRef(el: HTMLElement | null): void;
+  /** What became of a request answered here that the list no longer holds, or null while it is listed. */
+  answered: string | null;
+  /** The height the row had as it was answered. */
+  minHeight: number | undefined;
+  /** An answer is on its way, or more is known of what came of it. */
+  onAnswer(answer: SentAnswer): void;
+  /** The let-in is still being written, and the list says when it is over. */
+  onPending(): void;
   onAnswered(): void;
   onRefused(): void;
+  /** The answer came to nothing, and the request still waits. */
+  onNothing(): void;
 }) {
-  const { request } = props;
+  const { request, answered } = props;
   const roomId = useRoomView((s) => s.roomId);
   const [as, setAs] = useState("");
   const [own, setOwn] = useState<OwnAnswer<JoinRequestsState> | null>(null);
@@ -370,8 +421,10 @@ function RequestRow(props: {
   // This device's answer holds the row busy until the lists show the let-in over: the row gone, or waiting again with no let-in running.
   // Checked whenever the answer or the list changes, since the list that settles a 202 can arrive before it.
   useEffect(() => {
-    if (own && ownAnswerOver(own, props.listed, request.deciding === true)) setOwn(null);
-  }, [own, props.listed, request.deciding]);
+    if (!own || !ownAnswerOver(own, props.listed, request.deciding === true)) return;
+    setOwn(null);
+    if (answered === null) props.onNothing();
+  }, [own, props.listed, request.deciding, answered]);
 
   useEffect(() => {
     if (error === null) return;
@@ -384,6 +437,8 @@ function RequestRow(props: {
     busyRef.current = true;
     setOwn({ busy: kind, sent: props.listed, heard: "none", finalAt: null });
     setError(null);
+    const sent: SentAnswer = { words: kind === "turning" ? TURNED_AWAY : letInText(request.name, player?.name ?? null), taken: false, newMember: null };
+    props.onAnswer(sent);
     try {
       if (kind === "turning") {
         await api.turnAway(roomId, [request.id]);
@@ -393,14 +448,18 @@ function RequestRow(props: {
         // A 202 means the grant is still being written. The signal that settles it brings the next list, so none is asked for here.
         if (answer.pending) {
           setOwn((o) => o && { ...o, busy: "still", heard: "pending" });
+          if (target.kind === "new") props.onAnswer({ ...sent, newMember: answer.memberId });
+          props.onPending();
           return;
         }
       }
       // The row stays busy until the next list replaces it, so it never flashes idle between the answer and its leaving.
       setOwn((o) => o && { ...o, heard: "final", finalAt: listedNow.current });
+      props.onAnswer({ ...sent, taken: true });
       props.onAnswered();
     } catch (err) {
       setError(answerErrorText(err instanceof ApiError ? err.code : undefined, request.name));
+      props.onNothing();
       props.onRefused();
       setOwn(null);
     } finally {
@@ -410,22 +469,19 @@ function RequestRow(props: {
 
   // The list keeps a request on screen while any DM device lets it in, so this row stays, with its words, until the let-in settles.
   const shown = rowBusy(own?.busy ?? null, request);
-  const disabled = shown !== null;
+  const disabled = shown !== null || answered !== null;
   // A let-in that failed after its 202, or on another DM device, says why from the list.
   const refusal = error ?? (request.refused && shown === null ? answerErrorText(request.refused, request.name) : null);
   return (
     <div
+      ref={props.boxRef}
       role="group"
       aria-label={`Join request from ${request.name}`}
-      style={{ display: "grid", gap: theme.space(2), minWidth: 0, border: `${theme.line.border}px solid ${theme.color.border}`, borderRadius: theme.radius.md, background: theme.color.surfaceRaised, paddingBottom: theme.space(3) }}
+      style={{ minHeight: props.minHeight, boxSizing: "border-box", alignContent: "start", display: "grid", gap: theme.space(2), minWidth: 0, border: `${theme.line.border}px solid ${theme.color.border}`, borderRadius: theme.radius.md, background: theme.color.surfaceRaised, paddingBottom: theme.space(3) }}
     >
       <Row
         leading={<RowDot color={request.color} />}
-        title={
-          <span ref={props.nameRef} tabIndex={-1} style={{ outline: "none" }}>
-            {request.name}
-          </span>
-        }
+        title={request.name}
         wrapTitle
         detail={askedText(request.askedAt, props.now)}
         style={{ minHeight: 56 }}
@@ -451,15 +507,23 @@ function RequestRow(props: {
             ) : null}
           </div>
         ) : null}
-        <div style={{ display: "flex", flexWrap: "wrap", gap: theme.space(2) }}>
-          <Button variant="primary" size="sm" aria-label={`Let ${request.name} in`} busy={shown === "letting" || shown === "still"} disabled={disabled && shown !== "letting" && shown !== "still"} onClick={() => void run("letting")} style={{ flex: "1 1 120px" }}>
-            {shown === "letting" || shown === "still" ? rowBusyText(shown, request.name) : "Let in"}
-          </Button>
-          <Button size="sm" aria-label={`Turn ${request.name} away`} busy={shown === "turning"} disabled={disabled && shown !== "turning"} onClick={() => void run("turning")} style={{ flex: "1 1 120px" }}>
-            {shown === "turning" ? rowBusyText("turning", request.name) : "Turn away"}
-          </Button>
-        </div>
-        <ErrorText>{refusal}</ErrorText>
+        {answered !== null ? (
+          // Where the buttons stood, and as tall.
+          <p data-answered="" tabIndex={-1} style={{ display: "flex", alignItems: "center", gap: theme.space(2), minHeight: theme.touch, margin: 0, outline: "none", fontSize: theme.font.body14, fontWeight: theme.weight.strong, overflowWrap: "anywhere" }}>
+            <Icon name="check" size="sm" />
+            {answered}
+          </p>
+        ) : (
+          <div style={{ display: "flex", flexWrap: "wrap", gap: theme.space(2) }}>
+            <Button variant="primary" size="sm" aria-label={`Let ${request.name} in`} busy={shown === "letting" || shown === "still"} disabled={disabled && shown !== "letting" && shown !== "still"} onClick={() => void run("letting")} style={{ flex: "1 1 120px" }}>
+              {shown === "letting" || shown === "still" ? rowBusyText(shown, request.name) : "Let in"}
+            </Button>
+            <Button size="sm" aria-label={`Turn ${request.name} away`} busy={shown === "turning"} disabled={disabled && shown !== "turning"} onClick={() => void run("turning")} style={{ flex: "1 1 120px" }}>
+              {shown === "turning" ? rowBusyText("turning", request.name) : "Turn away"}
+            </Button>
+          </div>
+        )}
+        <ErrorText>{answered === null ? refusal : null}</ErrorText>
       </div>
     </div>
   );

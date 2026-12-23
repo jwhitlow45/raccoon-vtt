@@ -155,6 +155,30 @@ export function rowBusyText(busy: RowBusy, name: string): string {
   return `Still letting ${name} in…`;
 }
 
+/** A row whose request was turned away here. */
+export const TURNED_AWAY = "Turned away.";
+
+/** A row whose request was let in here, as someone new or as a player the room knows. */
+export function letInText(name: string, as: string | null): string {
+  return as === null ? `${name} is in.` : `In as ${as}.`;
+}
+
+/** A row answered here whose request ended before the server said how: the asker may have given up, or another DM answered first. */
+export const NO_LONGER_WAITING = "No longer waiting.";
+
+/**
+ * What came of an answer sent from here, as far as this device knows: its
+ * words once it is taken, whether the server said so, and the new member a
+ * let-in still being written would make.
+ */
+export type SentAnswer = { words: string; taken: boolean; newMember: string | null };
+
+/** The words of an answered row whose request the list no longer holds. It never says someone is in before the server or the roster does. */
+export function answeredText(answer: SentAnswer, members: Readonly<Record<string, unknown>> | undefined): string {
+  const joined = answer.newMember !== null && members?.[answer.newMember] !== undefined;
+  return answer.taken || joined ? answer.words : NO_LONGER_WAITING;
+}
+
 /**
  * The words for a refused answer, from the server's error code. Every
  * refusal makes the list fetch again, so a row that no longer waits goes.

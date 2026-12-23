@@ -1,6 +1,6 @@
 import { Empty } from "../components/Empty.tsx";
 import { PlayerLinkSection } from "../features/dm/Access.tsx";
-import { JoinRequestsSection, useJoinRequestsShown } from "../features/dm/JoinRequests.tsx";
+import { JoinRequestsSection, useAnsweredRequests, useJoinRequestsShown } from "../features/dm/JoinRequests.tsx";
 import { TableDisplaySection } from "../features/dm/TableDisplay.tsx";
 import { ViewControls } from "../features/dm/ViewControls.tsx";
 import { HandoutsSection } from "../features/handouts/HandoutsSection.tsx";
@@ -30,12 +30,13 @@ export default function DmPanel(_props: PanelProps) {
   const role = useRoomView((s) => s.you?.role);
   const fold = useFolds(dmPanelFoldsSlot);
   // The panel's first group draws no line under its header: Join requests while it shows, else Handouts.
-  const requests = useJoinRequestsShown();
+  const answered = useAnsweredRequests();
+  const requests = useJoinRequestsShown(answered);
   if (role !== "dm") return <Empty>Only the DM has these tools.</Empty>;
   return (
     <div style={{ display: "grid" }}>
       {/* First while a request waits, since it is the one thing here a person is waiting on. */}
-      <JoinRequestsSection />
+      <JoinRequestsSection answered={answered} />
       <HandoutsSection fold={fold("handouts")} divider={requests} />
       <ViewControls screens={fold("screens")} check={fold("check")} />
       <PlayerLinkSection fold={fold("link")} />

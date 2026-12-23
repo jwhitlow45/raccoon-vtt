@@ -147,6 +147,12 @@ function requestsSection(page: Page): Locator {
   return page.getByRole("heading", { name: "Join requests", exact: true }).locator("xpath=ancestor::*[@data-panel-group][1]");
 }
 
+/** The words where an answered row's buttons stood. The row keeps its place until the DM panel is next opened (D-261223-138). */
+async function answeredWith(row: Locator, words: string): Promise<void> {
+  await row.locator("[data-answered]").getByText(words, { exact: true }).waitFor();
+  assert.equal(await row.getByRole("button").count(), 0, `"${words}" stands with a button`);
+}
+
 /** The DM panel's groups that fold, in order (docs/design/design-v1-panel-groups.md 6.2). */
 const DM_GROUPS = ["Handouts", "Players' screens", "Preview", "Player link", "Table display"] as const;
 
@@ -302,9 +308,14 @@ describe("raccoon-vtt join requests", { timeout: 600_000 }, () => {
     await waitFor("Quinn on the DM's roster", () => (membersNamed("Quinn") === 1 ? true : null));
     assert.equal(Object.keys(dmSocket.state?.members ?? {}).length, before + 1);
     assert.equal(dmSocket.state?.members[run.quinnId]?.color, picked, "the member has the color Quinn picked");
-    // The section goes once nothing waits, and so does the count.
-    await requestsSection(dm).waitFor({ state: "detached" });
+    // The row stays and says so, its words hold the focus its button had, and the count clears.
+    await answeredWith(row, "Quinn is in.");
+    assert.equal(await dm.evaluate(() => (globalThis as unknown as { document: { activeElement: { textContent: string | null } | null } }).document.activeElement?.textContent), "Quinn is in.");
     await waitFor("the DM tab's count to clear", async () => (/join request/.test(await dmCount(dm)) ? null : true));
+    // The section goes once the panel is left.
+    await openSideTab(dm, "Dice");
+    await openSideTab(dm, "DM");
+    await requestsSection(dm).waitFor({ state: "detached" });
     assert.ok(dmSocket.everSaw("Quinn"), "the DM's socket carried the join");
   });
 
@@ -343,7 +354,7 @@ describe("raccoon-vtt join requests", { timeout: 600_000 }, () => {
     await waitFor("the phone's snapshot", () => phone.socket.you);
     assert.equal(phone.socket.you?.memberId, run.patId, "the new phone is Pat");
     assert.equal(Object.keys(dmSocket.state?.members ?? {}).length, before, "no member was added");
-    await row.waitFor({ state: "detached" });
+    await answeredWith(row, "In as Pat.");
     await phone.context.close();
   });
 
@@ -356,7 +367,7 @@ describe("raccoon-vtt join requests", { timeout: 600_000 }, () => {
     await row.getByRole("button", { name: "Turn Rook away" }).click();
     await rook.page.getByRole("heading", { name: "The DM said no" }).waitFor();
     await rook.page.getByText("You can ask again in 15 minutes.", { exact: true }).waitFor();
-    await row.waitFor({ state: "detached" });
+    await answeredWith(row, "Turned away.");
     await shots.take(rook.page, "turned-away");
 
     // jf-a (JBO1-11): a reload finds the kept ending, and Back spends it, so Ask to join opens a fresh ask card.
@@ -381,7 +392,7 @@ describe("raccoon-vtt join requests", { timeout: 600_000 }, () => {
     const again = await call(rook.context, "POST", `/api/rooms/${run.roomId}/join-requests`, { name: "Rook", color: "#3e8ef7" });
     assert.equal(again.status, 429);
     assert.equal(again.body.error, "asked_recently");
-    assert.equal(await requestRow(dm, "Rook").count(), 0, "nothing new reached the DM");
+    assert.equal(await requestRow(dm, "Rook").getByRole("button").count(), 0, "nothing new reached the DM");
     await rook.context.close();
   });
 
@@ -443,7 +454,7 @@ describe("raccoon-vtt join requests", { timeout: 600_000 }, () => {
     // Open again for the steps after, which use the panel as a computer starts it.
     for (const name of DM_GROUPS) await panel.getByRole("button", { name, exact: true }).click();
     await row.getByRole("button", { name: "Turn Una away" }).click();
-    await requestsSection(dm).waitFor({ state: "detached" });
+    await answeredWith(row, "Turned away.");
     await una.context.close();
   });
 
@@ -618,9 +629,13 @@ describe("raccoon-vtt join requests", { timeout: 600_000 }, () => {
     for (const p of [dm, coDm.page]) await p.unroute(letIn, hold);
     await sage.page.getByRole("status", { name: "Connected" }).first().waitFor();
     await waitFor("Sage on the roster", () => (membersNamed("Sage") === 1 ? true : null));
-    await requestRow(dm, "Sage").waitFor({ state: "detached" });
-    await phoneRow.waitFor({ state: "detached" });
     await waitFor("both let-ins answered", () => (answers.length === 2 ? true : null));
+    // The winner's row says so, and the loser's leaves, since its own answer came to nothing.
+    await waitFor("one row left, saying Sage is in", async () => {
+      const said = await Promise.all([requestRow(dm, "Sage"), phoneRow].map((r) => r.locator("[data-answered]").allTextContents()));
+      const rows = (await requestRow(dm, "Sage").count()) + (await phoneRow.count());
+      return rows === 1 && said.flat().join() === "Sage is in." ? true : null;
+    });
     // One wins. The other is refused as already answered, or as gone once the winner's request ended.
     assert.equal(answers.filter((s) => s === 200).length, 1, `let-in answers ${answers.join(", ")}`);
     assert.ok(answers.some((s) => s === 409 || s === 404), `let-in answers ${answers.join(", ")}`);
@@ -704,7 +719,7 @@ describe("raccoon-vtt join requests", { timeout: 600_000 }, () => {
       await holder.end();
     }
     await hazel.page.getByRole("status", { name: "Connected" }).first().waitFor({ timeout: 20_000 });
-    await row.waitFor({ state: "detached" });
+    await answeredWith(row, "Hazel is in.");
     // A read that waited through the hold is answered as the let-in lands, so its busy answer may be logged just after.
     dmConsole.allow = dmConsole.allow.filter((re) => re !== busyList);
     hazel.watch.allow = hazel.watch.allow.filter((re) => re !== busyList);
