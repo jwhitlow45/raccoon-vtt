@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { SceneMap } from "#shared/model.ts";
 import { HEX_R, HEX_S, hexInScene, sceneHexes, type HexGrid } from "#shared/rules/hex.ts";
+import { gridOfShape, SQUARES } from "#shared/rules/grid.ts";
 import { mapWorldRect } from "../../lib/scene.ts";
 import {
   boxAtCell,
@@ -13,6 +14,8 @@ import {
   fitBounds,
   imageSquares,
   nudgeBox,
+  standingBox,
+  boxAt,
   resizeBox,
   sameCalibration,
   worldToCanonical,
@@ -265,5 +268,26 @@ describe("grid calibration", () => {
         }
       }
     });
+  });
+});
+
+describe("a box placed by a calibration stands for it", () => {
+  // Two hundredths off the image's edge, as a hex find measures it, and well within the hand-drawn box's snap.
+  const cal = { cellPx: 72, originPx: { x: 0.02, y: 0.01 } };
+
+  test("the scene's own grid is no change, on squares and on hexes", () => {
+    for (const g of [SQUARES, gridOfShape("hexRows"), gridOfShape("hexColumns")]) {
+      const box = standingBox(cal, boxAt(cal, g, { x: 4.2, y: 3.1 }));
+      assert.deepEqual(calibrationFromBox(box, g), cal);
+    }
+    // A negative origin, or one past a whole cell, as a map file gives, is kept too.
+    const file = { cellPx: 70, originPx: { x: -35, y: 145 } };
+    assert.deepEqual(calibrationFromBox(standingBox(file, boxAt(file, SQUARES, { x: 4, y: 4 }))), file);
+  });
+
+  test("a box moved from there is drawn by hand again", () => {
+    const box = standingBox(cal, boxAt(cal, SQUARES, { x: 4, y: 4 }));
+    assert.deepEqual(calibrationFromBox(nudgeBox(box, 0, 0)).originPx, { x: 0, y: 0 });
+    assert.deepEqual(calibrationFromBox({ ...box }).originPx, { x: 0, y: 0 });
   });
 });

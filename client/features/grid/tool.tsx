@@ -7,7 +7,7 @@ import { retryableLazy } from "../../lib/retryableLazy.ts";
 import { currentStageCamera } from "../scenes/stageCamera.ts";
 import type { ToolContext, ToolDef } from "../tools.ts";
 import { isHex, sceneGrid } from "#shared/rules/grid.ts";
-import { boxAt, boxCorner, boxFromDrag, canonicalToWorld, insideBox, nudgeBox, resizeBox, worldToCanonical, type CalBox, type Corner } from "./calibrate.ts";
+import { boxAt, boxCorner, boxFromDrag, canonicalToWorld, insideBox, nudgeBox, resizeBox, standingBox, worldToCanonical, type CalBox, type Corner } from "./calibrate.ts";
 import { endFinding, gridSlot, HANDLE_HIT_PX, noteFor } from "./store.ts";
 import { TOOL_ORDER } from "../toolbarOrder.ts";
 
@@ -25,7 +25,7 @@ export function centeredBox(ctx: ToolContext): CalBox | null {
   const center = live
     ? groundAtMiddle({ ...live, camera: cam })
     : { x: ctx.scene.bounds.w / 2, y: ctx.scene.bounds.h / 2 };
-  return boxAt(map, sceneGrid(ctx.scene), center);
+  return standingBox(map, boxAt(map, sceneGrid(ctx.scene), center));
 }
 
 function cornerAt(ctx: ToolContext, box: CalBox, screen: { x: number; y: number }): Corner | null {
@@ -134,7 +134,9 @@ export const gridTool: ToolDef = {
         const at = boxAt(map, g, p.world);
         endFinding(gridState, ctx.scene.id);
         // A hex box stands on the tapped hex's center, so it keeps its size about that center.
-        gridState.setState({ drag: null, box: isHex(g) ? nudgeBox(at, 0, 0, size - at.size, g) : { ...at, size } });
+        // At the grid's own size the box lands on the scene's cells, so it stands for the grid the scene has.
+        const box = size === at.size ? standingBox(map, at) : isHex(g) ? nudgeBox(at, 0, 0, size - at.size, g) : { ...at, size };
+        gridState.setState({ drag: null, box });
         return;
       }
       // A box dragged to nothing keeps the one before it.

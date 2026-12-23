@@ -4,7 +4,7 @@ import type { ClientOp } from "#shared/protocol.ts";
 import type { StoreApi } from "zustand/vanilla";
 import { dispatchGesture } from "../../state/actions.ts";
 import type { RoomActions } from "../../state/types.ts";
-import { boxAt, boxAtCell, boxSides, canonicalToWorld, fitBounds, sameCalibration, type CalBox, type Calibration, type KeptGrid, type Point } from "./calibrate.ts";
+import { boxAt, boxAtCell, boxSides, canonicalToWorld, fitBounds, sameCalibration, standingBox, type CalBox, type Calibration, type KeptGrid, type Point } from "./calibrate.ts";
 import type { MapShape } from "./detectHex.ts";
 import { beside, cameWithGrid, findFound, offeredOnly, pickedGrid, searchGrid, within, type FoundGrid, type GridSearch, type SearchWorker, type Timers } from "./findGrid.ts";
 import { endFinding, type Fallback, type FoundNote, type GridToolState } from "./store.ts";
@@ -104,7 +104,7 @@ export function putBack(input: {
 /** The box over the 3 by 3 squares of `cal` nearest a point of the map, or on hexes the 7 hexes, in canonical pixels. */
 export function boxAround(cal: Calibration, at: Point, g: Grid = SQUARES): CalBox {
   const cell = canonicalToWorld(cal, at);
-  return isHex(g) ? boxAt(cal, g, cell) : boxAtCell(cal, Math.floor(cell.x) - 1, Math.floor(cell.y) - 1);
+  return standingBox(cal, isHex(g) ? boxAt(cal, g, cell) : boxAtCell(cal, Math.floor(cell.x) - 1, Math.floor(cell.y) - 1));
 }
 
 /** A grid's shape as a find names it. */

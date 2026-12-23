@@ -64,6 +64,20 @@ export function boxAt(cal: Calibration, g: Grid, at: Point): CalBox {
   return { x: c.x - w / 2, y: c.y - h / 2, size };
 }
 
+/** The boxes placed by a calibration, which each stands for. A box moved, drawn or resized by hand is a new object, so it has none. */
+const standing = new WeakMap<CalBox, Calibration>();
+
+/**
+ * A box placed on the cells of `cal`, standing for exactly that grid. Read
+ * back from the box alone, an origin a hair off the image's edge would
+ * snap onto it (ORIGIN_SNAP), and the scene's own grid would look like a
+ * change waiting for Apply.
+ */
+export function standingBox(cal: Calibration, box: CalBox): CalBox {
+  standing.set(box, { cellPx: cal.cellPx, originPx: cal.originPx });
+  return box;
+}
+
 /** Whether a canonical point lies in the box. */
 export function insideBox(box: CalBox, g: Grid, p: Point): boolean {
   const { w, h } = boxSides(box, g);
@@ -159,6 +173,8 @@ export const ORIGIN_SNAP = 0.05;
  * whole cell is 0. A real margin is wider than that and is kept.
  */
 export function calibrationFromBox(box: CalBox, g: Grid = SQUARES): Calibration {
+  const placed = standing.get(box);
+  if (placed) return placed;
   const cellPx = round(Math.min(MAX_CELL_PX, Math.max(MIN_CELL_PX, box.size / BOX_CELLS)), 4);
   if (isHex(g)) return hexCalibration(box, g.orient, cellPx);
   return { cellPx, originPx: { x: snappedOrigin(box.x, cellPx), y: snappedOrigin(box.y, cellPx) } };
