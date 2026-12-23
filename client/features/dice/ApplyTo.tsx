@@ -1,20 +1,76 @@
-import { useMemo, type CSSProperties } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useStore } from "zustand";
 import type { LogEntry } from "#shared/model.ts";
-import { Button } from "../../components/Button.tsx";
+import { Button, ButtonGhost } from "../../components/Button.tsx";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
+import { handFocusNow } from "../../lib/handFocus.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomUi, useRoomView } from "../../state/view.ts";
 import { useAskHpFill } from "../tokens/hpDraft.ts";
-import { applyNow, fillEntry, NOTHING_YET, useApplyEnv } from "./apply.ts";
-import { appliedWords, applyTargets, chipName, offersChips, rollChip, rollOrigin, type ApplyTarget } from "./targets.ts";
+import { fillEntry, keepOrder, keptChips, NOTHING_YET, pressChip, rowLine, turnChips, useApplyEnv, type RollApplied } from "./apply.ts";
+import { appliedName, applyTargets, chipKey, chipName, MAX_APPLY_CHIPS, moreWords, offersChips, onView, rollChip, rollOrigin, stableTargets, type ApplyTarget } from "./targets.ts";
 import { useLabels } from "../../state/labels.ts";
 
+const ROW: CSSProperties = { display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(1) };
+/** Each chip grows to share the line it stands on, so one that wraps alone fills its line rather than stand by itself. */
+const CHIP: CSSProperties = { flex: "1 1 auto", maxWidth: "100%", display: "grid", gridTemplateColumns: "minmax(0, 1fr)" };
+/** Things drawn over one another share this cell, which is as large as the largest of them. */
+const STACKED = "1 / 1";
+const CHIP_WORDS: CSSProperties = { gridArea: STACKED, whiteSpace: "normal", textAlign: "center" };
+const RUN: CSSProperties = { ...ROW, gridArea: STACKED, alignSelf: "start", minWidth: 0 };
+
+/** The row's visible label. The group says it, so a screen reader does not hear it twice. */
+function RowLabel() {
+  return (
+    <span aria-hidden="true" style={{ fontSize: theme.font.small, color: theme.color.textMuted, marginRight: theme.space(1) }}>
+      Apply to
+    </span>
+  );
+}
+
+/** The room a chip takes with its check, held from its first draw, so neither the spinner nor the check can move the row. */
+function ChipRoom(props: { name: string }) {
+  return (
+    <ButtonGhost size="sm" icon="check" style={CHIP_WORDS}>
+      {props.name}
+    </ButtonGhost>
+  );
+}
+
 /**
- * The chips under one roll's result, its lines as the receipt holds them.
- * Nothing where the roll is no damage, where this viewer gets none
- * (targets.ts offersChips), or once nobody is left to name and nothing is
- * left to say.
+ * The chips' place, as tall as the tallest four neighbors in the order need,
+ * wherever the four on view start. Each run is drawn unseen in the place's
+ * one cell, so its height follows from the order alone and More creatures
+ * under it never moves on a press. The unseen runs wrap as the chips do,
+ * the label included, since a run without it could stand a line shorter.
+ */
+function ChipPlace(props: { targets: readonly ApplyTarget[]; children: ReactNode }) {
+  const { targets } = props;
+  return (
+    <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", alignContent: "start" }}>
+      {targets.length > MAX_APPLY_CHIPS
+        ? targets.map((first) => (
+            <div key={first.holder} aria-hidden="true" inert data-chip-room="" style={{ ...RUN, visibility: "hidden" }}>
+              <RowLabel />
+              {onView(targets, first.holder).map((to) => (
+                <span key={to.holder} style={CHIP}>
+                  <ChipRoom name={to.name} />
+                </span>
+              ))}
+            </div>
+          ))
+        : null}
+      {props.children}
+    </div>
+  );
+}
+
+/**
+ * The chips under one roll's result, its lines as the receipt holds them:
+ * four at a time in the order they were first drawn in, all alike, one the
+ * roll landed on with a check in its place. Nothing where the roll is no
+ * damage, where this viewer gets none (targets.ts offersChips), or once
+ * nobody is left to name and nothing is left to say.
  */
 export function ApplyTo(props: { lines: readonly LogEntry[]; style?: CSSProperties }) {
   const you = useRoomView((s) => s.you);
@@ -27,57 +83,99 @@ export function ApplyTo(props: { lines: readonly LogEntry[]; style?: CSSProperti
   const env = useApplyEnv();
   const askFill = useAskHpFill();
   const chip = useMemo(() => rollChip(props.lines), [props.lines]);
-  const state = useStore(env.applies, (s) => (chip ? (s.rolls[chip.lineId] ?? NOTHING_YET) : NOTHING_YET));
+  const key = chip ? chipKey(chip) : null;
+  const state: RollApplied = useStore(env.applies, (s) => (key !== null ? (s.rolls[key] ?? NOTHING_YET) : NOTHING_YET));
   const first = props.lines[0]?.data;
   const mine = first?.type === "dice" && you !== null && first.by === you.memberId;
   const offered = you !== null && view !== null && chip !== null && offersChips(you, mine, view.meta.settings.playersApplyDamage);
-  const leave = useMemo(() => new Set(state.applied.map((a) => a.holder)), [state.applied]);
-  const targets = useMemo(
-    () => (offered && view && you ? applyTargets({ labels, view, you, sceneId, origin: rollOrigin(props.lines), selected, leave }) : []),
-    [offered, view, you, sceneId, props.lines, selected, leave, labels],
-  );
-  if (!offered || !chip || !you) return null;
+  const { targets, from } = useMemo(() => {
+    if (!offered || !view || !you) return { targets: [] as ApplyTarget[], from: undefined };
+    const input = { labels, view, you, sceneId, origin: rollOrigin(props.lines), selected };
+    return stableTargets(state, applyTargets({ ...input, cap: Infinity }), keptChips(state), input);
+  }, [offered, view, you, sceneId, props.lines, selected, state, labels]);
+  // The order is kept as it is drawn, so the card, the newest roll and a later draw of either show the same.
+  const order = targets.map((t) => t.holder);
+  const orderKey = JSON.stringify([order, from]);
+  useLayoutEffect(() => {
+    if (offered && key !== null) keepOrder(env.applies, key, order, from);
+  }, [env.applies, key, offered, orderKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const more = targets.length > MAX_APPLY_CHIPS;
+  const group = useRef<HTMLDivElement>(null);
+  // More creatures while it has focus. When the order falls to four it goes, and focus goes to the group, never to a chip, whose Enter would change a creature's HP.
+  const focused = useRef<HTMLButtonElement | null>(null);
+  useLayoutEffect(() => {
+    if (more || focused.current === null) return;
+    handFocusNow(group.current, focused.current, [":scope"]);
+    focused.current = null;
+  }, [more]);
+
+  const line = view ? rowLine(state, view, labels) : { text: "", error: false };
+  // What More creatures said on this surface, until the visible line next changes: the old line is not said again after it.
+  const [turned, setTurned] = useState<{ words: string; line: string } | null>(null);
+  const standing = turned !== null && turned.line === line.text;
+  useLayoutEffect(() => {
+    if (turned !== null && !standing) setTurned(null);
+  }, [turned, standing]);
+
+  if (!offered || !chip || !you || !view || key === null) return null;
+  if (targets.length === 0 && line.text === "") return null;
   const dm = you.role === "dm";
-  const line = state.said ?? (state.applied.length > 0 ? appliedWords(state.applied.map((a) => a.name)) : "");
-  if (targets.length === 0 && line === "") return null;
-  const press = (to: ApplyTarget) => {
-    if (!dm) return fillEntry(ui, local, askFill, chip, to);
-    // A second tap while one waits is refused by the busy state, never sent.
-    if (state.busy === null) void applyNow(env, chip, to);
+  const applied = new Set(state.applied.map((a) => a.holder));
+  const turn = (at: number) => {
+    const next = turnChips(env.applies, key, targets, at);
+    if (next) setTurned({ words: moreWords(next.shown.map((t) => t.name), next.start), line: rowLine(env.applies.getState().rolls[key] ?? NOTHING_YET, view, labels).text });
   };
   return (
     <div data-apply-to="" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(1), ...props.style }}>
       {targets.length > 0 ? (
-        // The group says its label, so its visible words are not said twice.
-        <div role="group" aria-label="Apply to" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(1) }}>
-          <span aria-hidden="true" style={{ fontSize: theme.font.small, color: theme.color.textMuted, marginRight: theme.space(1) }}>
-            Apply to
-          </span>
-          {targets.map((to, i) => (
-            <Button
-              key={to.holder}
-              size="sm"
-              // The first is the likeliest target: the nearest enemy, or the first picked.
-              variant={i === 0 ? "primary" : "secondary"}
-              busy={state.busy === to.holder}
-              aria-label={chipName(chip, to.name, dm)}
-              onClick={() => press(to)}
-              // Each grows to share the line it stands on, so a chip that wraps alone fills its line rather than stand by itself.
-              style={{ flex: "1 1 auto", maxWidth: "100%", whiteSpace: "normal", textAlign: "center" }}
-            >
-              {to.name}
-            </Button>
-          ))}
-        </div>
+        <ChipPlace targets={targets}>
+          <div ref={group} role="group" aria-label="Apply to" tabIndex={-1} style={RUN}>
+            <RowLabel />
+            {onView(targets, from).map((to) => {
+              const busy = state.busy === to.holder;
+              const landed = !busy && applied.has(to.holder);
+              return (
+                <span key={to.holder} style={CHIP}>
+                  <ChipRoom name={to.name} />
+                  <Button
+                    size="sm"
+                    busy={busy}
+                    icon={landed ? "check" : undefined}
+                    // Not `disabled`: a pressed chip keeps its focus, and a press still says why nothing happens.
+                    aria-disabled={landed ? true : undefined}
+                    data-disabled-look={landed ? "readonly" : undefined}
+                    aria-label={landed ? appliedName(chip, to.name) : chipName(chip, to.name, dm)}
+                    onClick={() => pressChip(env, chip, to, () => fillEntry(ui, local, askFill, chip, to))}
+                    style={{ ...CHIP_WORDS, ...(landed ? { color: theme.color.textMuted, cursor: "default" } : null) }}
+                  >
+                    {to.name}
+                  </Button>
+                </span>
+              );
+            })}
+          </div>
+        </ChipPlace>
       ) : null}
-      {line ? (
-        <p aria-hidden="true" style={{ margin: 0, fontSize: theme.font.small, lineHeight: theme.leading.body, color: state.said ? theme.color.dangerText : theme.color.textMuted, overflowWrap: "anywhere" }}>
-          {line}
+      {more ? (
+        <Button
+          size="sm"
+          aria-label="More creatures for this roll"
+          onFocus={(e) => (focused.current = e.currentTarget)}
+          onBlur={() => (focused.current = null)}
+          onClick={(e) => turn(e.timeStamp)}
+        >
+          More creatures
+        </Button>
+      ) : null}
+      {line.text ? (
+        <p aria-hidden="true" style={{ margin: 0, fontSize: theme.font.small, lineHeight: theme.leading.body, color: line.error ? theme.color.dangerText : theme.color.textMuted, overflowWrap: "anywhere" }}>
+          {line.text}
         </p>
       ) : null}
       {/* Always mounted, so the line is said once as it changes, as an HP Apply's is. */}
       <span role="status" style={VISUALLY_HIDDEN}>
-        {line}
+        {standing ? turned.words : line.text}
       </span>
     </div>
   );

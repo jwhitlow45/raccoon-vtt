@@ -5,7 +5,7 @@ import type { DiceRoll, LogEntry, RoomState, Token } from "#shared/model.ts";
 import { projectState } from "#shared/project.ts";
 import { actor, character, diceLine, numbered, P1, room, token } from "#shared/testutil.ts";
 import { hpChips } from "./options.ts";
-import { appliedWords, applyTargets, chipName, chipWords, holderOf, MAX_APPLY_CHIPS, offersChips, rollChip, rollOrigin, type ApplyYou } from "./targets.ts";
+import { appliedWords, applyTargets, chipName, chipWords, holderOf, MAX_APPLY_CHIPS, moreWords, nextFrom, offersChips, onView, rollChip, rollOrigin, stableTargets, type ApplyInput, type ApplyYou, type ChipOrder, type KeptChips } from "./targets.ts";
 
 /*
  * Who a damage roll's "Apply to" chips name (QOL audit Q2, D-261106-102
@@ -185,6 +185,129 @@ describe("applyTargets", () => {
   });
 });
 
+/*
+ * A roll's chips keep their first order (D-261222-301): nothing moves under
+ * a second tap. Each step below is a draw, as ApplyTo.tsx draws: the order
+ * and the start it kept, and what the roll offers now.
+ */
+describe("stableTargets: a roll's chips keep their places", () => {
+  const input = (view: RoomState, over: Partial<ApplyInput> = {}): ApplyInput => ({ labels: new Map(), view, you: dm, sceneId: "s1", origin: { tokenId: "g1" }, selected: [], ...over });
+  /** One roll's row, drawn again for each room it is shown. */
+  function row() {
+    let prev: ChipOrder = {};
+    return {
+      draw(at: ApplyInput, kept: KeptChips = new Map()) {
+        const next = stableTargets(prev, applyTargets({ ...at, cap: Infinity }), kept, at);
+        prev = { order: next.targets.map((t) => t.holder), from: next.from };
+        return { all: names(next.targets), shown: names(onView(next.targets, next.from)), targets: next.targets, from: next.from };
+      },
+      turn(at: ApplyInput, kept: KeptChips = new Map()) {
+        prev = { ...prev, from: nextFrom(this.draw(at, kept).targets, prev.from) };
+        return this.draw(at, kept);
+      },
+    };
+  }
+  const killed = (view: RoomState, id: string): RoomState => ({ ...view, tokens: { ...view.tokens, [id]: { ...view.tokens[id]!, actor: { inline: actor({ life: "dead", hp: { cur: 0, max: 7, temp: 0 } }) } } as Token } });
+  const without = (view: RoomState, ...ids: string[]): RoomState => ({ ...view, tokens: Object.fromEntries(Object.entries(view.tokens).filter(([id]) => !ids.includes(id))) });
+  const at = (view: RoomState, id: string, x: number): RoomState => ({ ...view, tokens: { ...view.tokens, [id]: { ...view.tokens[id]!, x } } });
+  const EVERY = ["Thorn", "Bree", "Wren", "Ash", "Lee", "Bugbear Warrior", "Goblin Warrior 2"];
+
+  test("a fresh roll shows today's four of everyone offered, and tokens that move after it change nothing", () => {
+    const r = row();
+    const first = r.draw(input(table()));
+    assert.deepEqual(first.all, EVERY);
+    assert.deepEqual(first.shown, names(applyTargets(input(table()))));
+    const moved = at(at(table(), "thorn", 19), "lee", 6);
+    assert.deepEqual(names(applyTargets(input(moved))), ["Lee", "Bree", "Wren", "Ash"], "ranked again, they would move");
+    assert.deepEqual(r.draw(input(moved)).all, EVERY);
+  });
+
+  test("an applied creature keeps its place, dead of the hit too, and an unapplied one that dies leaves it to the next at the end", () => {
+    const r = row();
+    r.draw(input(table()));
+    const landed: KeptChips = new Map([["token:g2", "g2"], ["character:c-bree", "bree"]]);
+    assert.deepEqual(r.draw(input(table()), landed).all, EVERY);
+    const bree = table({ characters: { ...table().characters, "c-bree": character("c-bree", { name: "Bree", ownerIds: ["p2"], actor: actor({ life: "dead", hp: { cur: 0, max: 7, temp: 0 } }) }) } });
+    assert.deepEqual(r.draw(input(bree), landed).shown, ["Thorn", "Bree", "Wren", "Ash"]);
+    assert.deepEqual(r.draw(input(bree)).shown, ["Thorn", "Wren", "Ash", "Lee"], "not applied, dead Bree leaves and Lee joins at the end");
+  });
+
+  test("More creatures shows the next four, fewer at the end, then the first four again", () => {
+    const r = row();
+    r.draw(input(table()));
+    assert.deepEqual(r.turn(input(table())).shown, ["Lee", "Bugbear Warrior", "Goblin Warrior 2"]);
+    assert.deepEqual(r.turn(input(table())).shown, ["Thorn", "Bree", "Wren", "Ash"]);
+    const nine = ["a", "b", "c", "d", "e", "f", "g", "h", "i"].map((id) => ({ tokenId: id, holder: `token:${id}`, name: id }));
+    const fours: string[][] = [];
+    let from: string | undefined;
+    for (let i = 0; i < 4; i++) {
+      fours.push(names(onView(nine, from)));
+      from = nextFrom(nine, from);
+    }
+    assert.deepEqual(fours, [["a", "b", "c", "d"], ["e", "f", "g", "h"], ["i"], ["a", "b", "c", "d"]]);
+  });
+
+  test("one of the first four that leaves changes nothing on a later four, and the four start at the next one when their first leaves", () => {
+    const r = row();
+    r.draw(input(table()));
+    r.turn(input(table()));
+    assert.deepEqual(r.draw(input(without(table(), "bree"))).shown, ["Lee", "Bugbear Warrior", "Goblin Warrior 2"]);
+    assert.deepEqual(r.draw(input(without(table(), "bree", "lee"))).shown, ["Bugbear Warrior", "Goblin Warrior 2"]);
+    assert.deepEqual(r.draw(input(without(table(), "lee", "bugbear", "g2"))).shown, ["Thorn", "Wren", "Ash", "Bree"], "none left of the later four: the start, and Bree back at the end");
+  });
+
+  test("once four or fewer are left, all of them show from the start", () => {
+    const r = row();
+    r.draw(input(table()));
+    r.turn(input(table()));
+    const four = r.draw(input(without(table(), "thorn", "bree", "wren")));
+    assert.deepEqual([four.shown, four.from], [["Ash", "Lee", "Bugbear Warrior", "Goblin Warrior 2"], undefined]);
+  });
+
+  test("a list that follows the selection: a deselected creature leaves, applied or not, and a new or returning one joins at the end", () => {
+    const pick = (...selected: string[]) => input(table(), { origin: {}, selected });
+    const r = row();
+    assert.deepEqual(r.draw(pick("thorn", "bree", "wren", "ash", "lee", "g2")).shown, ["Thorn", "Bree", "Wren", "Ash"]);
+    const landed: KeptChips = new Map([["character:c-bree", "bree"]]);
+    assert.deepEqual(r.draw(pick("thorn", "wren", "ash", "lee", "g2"), landed).shown, ["Thorn", "Wren", "Ash", "Lee"]);
+    assert.deepEqual(r.draw(pick("bree", "thorn", "wren", "ash", "lee", "g2"), landed).all, ["Thorn", "Wren", "Ash", "Lee", "Goblin Warrior 2", "Bree"]);
+    assert.deepEqual(r.draw(pick("wren")).all, ["Wren"], "a player's press selects that creature alone");
+    // The hit killed Bree, whom the roll no longer offers: her chip still follows the selection.
+    const dead = table({ characters: { ...table().characters, "c-bree": character("c-bree", { name: "Bree", ownerIds: ["p2"], actor: actor({ life: "dead", hp: { cur: 0, max: 7, temp: 0 } }) }) } });
+    assert.deepEqual(r.draw(input(dead, { origin: {}, selected: ["wren", "bree"] }), landed).all, ["Wren", "Bree"]);
+    assert.deepEqual(r.draw(input(dead, { origin: {}, selected: ["wren"] }), landed).all, ["Wren"]);
+  });
+
+  test("a player's chip goes with its token, applied or not, its order entry with it, and comes back at the end", () => {
+    const state = table();
+    const allowed = { ...state, meta: { ...state.meta, settings: { ...state.meta.settings, playersApplyDamage: true } } };
+    const seen = (s: RoomState) => input(projectState(s, P1, { sceneId: "s1" }) as unknown as RoomState, { you: pat, origin: { tokenId: "thorn" } });
+    const hidden = { ...allowed, tokens: { ...allowed.tokens, g1: { ...allowed.tokens.g1!, visibility: "dm" as const } } };
+    const landed: KeptChips = new Map([["token:g1", "g1"]]);
+    const r = row();
+    const first = r.draw(seen(allowed), landed).targets.map((t) => t.holder);
+    assert.ok(first.includes("token:g1") && !first.includes("token:bugbear"));
+    assert.ok(!r.draw(seen(hidden), landed).targets.some((t) => t.holder === "token:g1"), "no place is kept for it");
+    const back = r.draw(seen(allowed), landed).targets.map((t) => t.holder);
+    assert.deepEqual(back, [...first.filter((h) => h !== "token:g1"), "token:g1"]);
+    // Dead of the hit when it comes back: still at the end, still the applied one.
+    r.draw(seen(hidden), landed);
+    assert.equal(r.draw(seen(killed(allowed, "g1")), landed).targets.at(-1)!.holder, "token:g1");
+    assert.ok(!r.draw(seen(killed(allowed, "g1"))).targets.some((t) => t.holder === "token:g1"), "and never one the roll did not land on");
+  });
+
+  test("the roller gets no chip though the roll was applied to it by hand, nor does an object", () => {
+    const got = row().draw(input(table()), new Map([["token:g1", "g1"], ["token:crate", "crate"]]));
+    assert.deepEqual(got.all, EVERY);
+  });
+
+  test("More creatures' words", () => {
+    assert.equal(moreWords(["Skeleton 2", "Skeleton 3"], false), "2 more creatures: Skeleton 2 and Skeleton 3.");
+    assert.equal(moreWords(["Skeleton 3"], false), "1 more creature: Skeleton 3.");
+    assert.equal(moreWords(["Morgan", "Thistle", "Bree", "Wren"], true), "The first 4 creatures: Morgan, Thistle, Bree and Wren.");
+  });
+});
+
 describe("rollOrigin", () => {
   test("the first roll's creature, and none for a typed formula", () => {
     assert.deepEqual(rollOrigin([diceLine("9:0", "a", [{ formula: "2d6", faces: [3, 4], total: 7 }])]), {});
@@ -200,7 +323,7 @@ describe("rollChip: what a chip carries, the HP entry's Use's own", () => {
   test("a damage roll's chip is the one Use offers for it, its parts and words included", () => {
     const lines = [line("9:0", [slash, { formula: "1d6", faces: [3], total: 3, label: "Scimitar damage, Fire", type: "fire", tokenId: "g1" }])];
     const chip = rollChip(lines)!;
-    assert.deepEqual(chip, hpChips(lines, "dm1", "damage", { applied: new Set(), nameOf: () => "" })[0]);
+    assert.deepEqual(chip, { ...hpChips(lines, "dm1", "damage", { applied: new Set(), nameOf: () => "" })[0], roll: "9:0" });
     assert.equal(chip.amount, 9);
     assert.equal(chipWords(chip), "6 Slashing damage + 3 Fire damage");
     assert.equal(chipName(chip, "Thorn", true), "Apply 6 Slashing damage + 3 Fire damage to Thorn");

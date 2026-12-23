@@ -1,0 +1,227 @@
+import { createRequire } from "node:module";
+import type { ReactNode } from "react";
+
+/*
+ * A component mounted for real, its state, effects and refs included, in a
+ * bare tree of nodes rather than a browser's page, so a test can press its
+ * controls, answer its sends and read what it shows next. `drawn` and a
+ * server render show one frame and run no effect. The renderer is React's
+ * own reconciler, the copy the canvas already brings.
+ */
+
+type Props = Record<string, unknown>;
+
+export class LiveNode {
+  readonly type: string;
+  props: Props;
+  text: string | null;
+  parent: LiveNode | null = null;
+  readonly children: LiveNode[] = [];
+  /** The page's own focus and tree, which `lib/handFocus.ts` reads. */
+  readonly page: LivePage;
+  constructor(page: LivePage, type: string, props: Props, text: string | null = null) {
+    this.page = page;
+    this.type = type;
+    this.props = props;
+    this.text = text;
+  }
+  get isConnected(): boolean {
+    for (let node: LiveNode | null = this; node; node = node.parent) if (node === this.page.body) return true;
+    return false;
+  }
+  get tagName(): string {
+    return this.type.toUpperCase();
+  }
+  focus(): void {
+    if (this.page.activeElement === this) return;
+    this.page.blur();
+    this.page.activeElement = this;
+    (this.props.onFocus as ((e: unknown) => void) | undefined)?.({ currentTarget: this, target: this });
+  }
+  contains(node: LiveNode | null): boolean {
+    for (let at = node; at; at = at.parent) if (at === this) return true;
+    return false;
+  }
+  closest(tag: string): LiveNode | null {
+    for (let node: LiveNode | null = this; node; node = node.parent) if (node.type === tag) return node;
+    return null;
+  }
+  querySelector(): null {
+    return null;
+  }
+  /** Every node under this one, itself first, in page order. */
+  all(): LiveNode[] {
+    return [this, ...this.children.flatMap((c) => c.all())];
+  }
+  /** The words under it, as text content reads them. */
+  get words(): string {
+    return this.text ?? this.children.map((c) => c.words).join("");
+  }
+}
+
+export class LivePage {
+  readonly body: LiveNode;
+  activeElement: LiveNode | null = null;
+  constructor() {
+    this.body = new LiveNode(this, "body", {});
+  }
+  blur(): void {
+    const was = this.activeElement;
+    this.activeElement = null;
+    if (was) (was.props.onBlur as ((e: unknown) => void) | undefined)?.({ currentTarget: was, target: was, relatedTarget: null });
+  }
+}
+
+type Reconciler = {
+  createContainer(...args: unknown[]): unknown;
+  updateContainerSync(element: ReactNode, container: unknown, parent: null, done: null): void;
+  flushSyncWork(): void;
+  flushPassiveEffects(): boolean;
+};
+
+const near = createRequire(import.meta.resolve("react-konva"));
+const make = near("react-reconciler") as (config: Props) => Reconciler;
+const { ConcurrentRoot, DefaultEventPriority, NoEventPriority } = near("react-reconciler/constants") as Record<string, number>;
+
+const remove = (parent: LiveNode, child: LiveNode) => {
+  parent.children.splice(parent.children.indexOf(child), 1);
+  child.parent = null;
+  // The browser drops focus from an element taken off the page, and React says no blur for it.
+  if (parent.page.activeElement !== null && child.contains(parent.page.activeElement)) parent.page.activeElement = null;
+};
+const add = (parent: LiveNode, child: LiveNode, before?: LiveNode) => {
+  if (child.parent) child.parent.children.splice(child.parent.children.indexOf(child), 1);
+  const at = before ? parent.children.indexOf(before) : parent.children.length;
+  parent.children.splice(at, 0, child);
+  child.parent = parent;
+};
+
+let priority: number = NoEventPriority!;
+const renderer = make({
+  supportsMutation: true,
+  supportsPersistence: false,
+  supportsHydration: false,
+  isPrimaryRenderer: false,
+  warnsIfNotActing: false,
+  noTimeout: -1,
+  scheduleTimeout: setTimeout,
+  cancelTimeout: clearTimeout,
+  supportsMicrotasks: true,
+  scheduleMicrotask: queueMicrotask,
+  getRootHostContext: () => ({}),
+  getChildHostContext: (parent: unknown) => parent,
+  shouldSetTextContent: () => false,
+  createInstance: (type: string, props: Props, page: LivePage) => new LiveNode(page, type, props),
+  createTextInstance: (text: string, page: LivePage) => new LiveNode(page, "#text", {}, text),
+  appendInitialChild: add,
+  appendChild: add,
+  appendChildToContainer: (page: LivePage, child: LiveNode) => add(page.body, child),
+  insertBefore: add,
+  insertInContainerBefore: (page: LivePage, child: LiveNode, before: LiveNode) => add(page.body, child, before),
+  removeChild: remove,
+  removeChildFromContainer: (page: LivePage, child: LiveNode) => remove(page.body, child),
+  clearContainer: (page: LivePage) => void page.body.children.splice(0),
+  finalizeInitialChildren: () => false,
+  commitMount: () => {},
+  commitUpdate: (node: LiveNode, _type: string, _was: Props, props: Props) => void (node.props = props),
+  commitTextUpdate: (node: LiveNode, _was: string, text: string) => void (node.text = text),
+  resetTextContent: () => {},
+  hideInstance: () => {},
+  unhideInstance: () => {},
+  hideTextInstance: () => {},
+  unhideTextInstance: () => {},
+  getPublicInstance: (node: LiveNode) => node,
+  prepareForCommit: () => null,
+  resetAfterCommit: () => {},
+  preparePortalMount: () => {},
+  detachDeletedInstance: () => {},
+  getInstanceFromNode: () => null,
+  beforeActiveInstanceBlur: () => {},
+  afterActiveInstanceBlur: () => {},
+  prepareScopeUpdate: () => {},
+  getInstanceFromScope: () => null,
+  setCurrentUpdatePriority: (p: number) => void (priority = p),
+  getCurrentUpdatePriority: () => priority,
+  resolveUpdatePriority: () => priority || DefaultEventPriority,
+  shouldAttemptEagerTransition: () => false,
+  trackSchedulerEvent: () => {},
+  resolveEventType: () => null,
+  resolveEventTimeStamp: () => -1.1,
+  requestPostPaintCallback: () => {},
+  maySuspendCommit: () => false,
+  maySuspendCommitOnUpdate: () => false,
+  maySuspendCommitInSyncRender: () => false,
+  preloadInstance: () => true,
+  startSuspendingCommit: () => null,
+  suspendInstance: () => {},
+  waitForCommitToBeReady: () => null,
+  getSuspendedCommitReason: () => null,
+  NotPendingTransition: null,
+  HostTransitionContext: { $$typeof: Symbol.for("react.context"), Provider: null, Consumer: null, _currentValue: null, _currentValue2: null, _threadCount: 0 },
+  resetFormInstance: () => {},
+  bindToConsole: (method: "log", args: unknown[]) => console[method].bind(console, ...args),
+});
+
+/** Runs `act` and then every render and effect it asks for, as a browser has before the next event. */
+function settled<T>(act: () => T): T {
+  const out = act();
+  for (let turn = 0; turn < 20; turn++) {
+    renderer.flushSyncWork();
+    if (!renderer.flushPassiveEffects()) break;
+  }
+  renderer.flushSyncWork();
+  return out;
+}
+
+export function live(element: ReactNode) {
+  const page = new LivePage();
+  const container = renderer.createContainer(page, ConcurrentRoot, null, false, null, "", console.error, console.error, console.error, null);
+  const show = (next: ReactNode) => settled(() => renderer.updateContainerSync(next, container, null, null));
+  /** Fires one event at `node` and up through its parents. True when nothing prevented its default. */
+  const fire = (node: LiveNode, handler: string, props: Props = {}): boolean => {
+    let prevented = false;
+    let stopped = false;
+    const event: Props = { target: node, defaultPrevented: false, preventDefault: () => void (prevented = event.defaultPrevented = true), stopPropagation: () => void (stopped = true), timeStamp: 0, ...props };
+    settled(() => {
+      for (let at: LiveNode | null = node; at && !stopped; at = at.parent) {
+        event.currentTarget = at;
+        (at.props[handler] as ((e: unknown) => void) | undefined)?.(event);
+      }
+    });
+    return !prevented;
+  };
+  const click = (node: LiveNode, at: number) => {
+    if (node.props.disabled) return;
+    settled(() => node.focus());
+    if (fire(node, "onClick", { timeStamp: at }) && node.props.type === "submit") submit(node, at);
+  };
+  const submit = (node: LiveNode, at: number) => {
+    const form = node.closest("form");
+    if (form) fire(form, "onSubmit", { timeStamp: at });
+  };
+  show(element);
+  return {
+    page,
+    show,
+    settled,
+    fire,
+    /** A tap or a click, which focuses the control first as a mouse does. */
+    click,
+    /** One key going down on `node`, `repeat` for one held, with what the browser does for it unless a handler prevented it. */
+    key(node: LiveNode, key: string, at: number, repeat = false) {
+      if (!fire(node, "onKeyDown", { key, repeat, timeStamp: at })) return;
+      // Space presses a button as it comes up, so a held one presses once.
+      if (key !== "Enter" && !(key === " " && node.type === "button" && !repeat)) return;
+      if (node.type === "button") click(node, at);
+      // A field's Enter presses the form's submit button, and does nothing while that is off.
+      else if (node.type === "input" && !node.closest("form")?.all().some((n) => n.props.type === "submit" && n.props.disabled)) submit(node, at);
+    },
+    /** Types into a field, whole. */
+    type(node: LiveNode, value: string) {
+      fire(node, "onChange", { target: { value }, currentTarget: { value } });
+    },
+    unmount: () => show(null),
+  };
+}
+
+export type Live = ReturnType<typeof live>;

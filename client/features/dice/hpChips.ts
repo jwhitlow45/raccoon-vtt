@@ -1,9 +1,11 @@
 import { useCallback, useMemo } from "react";
 import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
+import type { LogEntry } from "#shared/model.ts";
 import { scopeSlot, useScoped } from "../../state/scope.ts";
 import { useRoomView } from "../../state/view.ts";
 import { hpChips, type HpChip } from "./options.ts";
+import { rollKey } from "./targets.ts";
 
 /*
  * The damage and healing lines this device already applied through an HP
@@ -16,6 +18,14 @@ type AppliedChips = { applied: ReadonlySet<string> };
 
 const appliedSlot = scopeSlot(() => createStore<AppliedChips>(() => ({ applied: new Set<string>() })));
 
+/** The chips a log offers in one mode, each with its roll's key, which its lines in view do not change (targets.ts rollKey). */
+export function keyedChips(log: readonly LogEntry[], me: string, kind: "damage" | "heal", opts: { applied: ReadonlySet<string>; nameOf(memberId: string): string }): HpChip[] {
+  return hpChips(log, me, kind, opts).map((chip) => {
+    const line = log.find((entry) => entry.id === chip.lineId);
+    return line ? { ...chip, roll: rollKey(line) } : chip;
+  });
+}
+
 /** The chips an HP entry offers in this mode, none for Set and Temp. */
 export function useHpChips(kind: "damage" | "heal" | null): HpChip[] {
   const applied = useStore(useScoped(appliedSlot), (s) => s.applied);
@@ -23,7 +33,7 @@ export function useHpChips(kind: "damage" | "heal" | null): HpChip[] {
   const me = useRoomView((s) => s.you?.memberId);
   const members = useRoomView((s) => s.view?.members);
   return useMemo(
-    () => (kind && log ? hpChips(log, me ?? "", kind, { applied, nameOf: (id) => members?.[id]?.name ?? "someone" }) : []),
+    () => (kind && log ? keyedChips(log, me ?? "", kind, { applied, nameOf: (id) => members?.[id]?.name ?? "someone" }) : []),
     [kind, log, me, members, applied],
   );
 }

@@ -9,9 +9,9 @@ import type { OnAnswer, OpRefusal } from "../../state/types.ts";
 
 /*
  * The DM's Apply to chip applies at once and a player's fills their HP
- * entry (QOL audit Q2, D-261106-101 and 174): one op with the roll's parts,
- * busy until its answer, the chip gone from its row once it landed, and a
- * refusal's words in its place.
+ * entry (QOL audit Q2, D-261106-174): one op with the roll's parts, busy
+ * until its answer, the chip checked in its place once it landed, and a
+ * refusal's words under the row.
  */
 
 const { createElement } = await import("react");
@@ -54,7 +54,7 @@ function harness(view: RoomState, you = { memberId: "dm1", role: "dm" as const }
 const thorn = { tokenId: "thorn", holder: "character:c-thorn", name: "Thorn" };
 
 describe("recordApplied, a filled entry's apply (LP32-POLISH g)", () => {
-  test("the creatures it went to join the roll's applied ones once, so a player's chip leaves its row", () => {
+  test("the creatures it went to join the roll's applied ones once, so a player's chip gets its check", () => {
     const applies = applySlot.create();
     recordApplied(applies, "9:0", [{ holder: "character:c-thorn", name: "Thorn" }]);
     recordApplied(applies, "9:0", [{ holder: "character:c-thorn", name: "Thorn" }, { holder: "token:g1", name: "Goblin Warrior 1" }]);
@@ -79,7 +79,7 @@ describe("recordApplied, a filled entry's apply (LP32-POLISH g)", () => {
     sendFilledEntry(env, targets, parsed.change, false, chip);
     sent[1]!.onAnswer!("taken");
     assert.deepEqual(marked, [chip.lineIds]);
-    assert.deepEqual(env.applies.getState().rolls["9:0"]?.applied, targets.map((t) => ({ holder: t.holder, name: t.name })));
+    assert.deepEqual(env.applies.getState().rolls["9:0"]?.applied, targets.map((t) => ({ holder: t.holder, name: t.name, tokenId: "g1" })));
   });
 });
 
@@ -142,10 +142,10 @@ describe("sendFilledEntry, one op per holder", () => {
     const { sent, env } = await group(["thorn", "thorn2"]);
     assert.equal(sent.length, 1);
     sent[0]!.onAnswer!("taken");
-    assert.deepEqual(env.applies.getState().rolls["9:0"]?.applied, [{ holder: "character:c-thorn", name: "Thorn" }]);
+    assert.deepEqual(env.applies.getState().rolls["9:0"]?.applied, [{ holder: "character:c-thorn", name: "Thorn", tokenId: "thorn" }]);
   });
 
-  test("LP34-HP-1: a ref token's one-target entry records its character, so the chip for that token leaves", async () => {
+  test("LP34-HP-1: a ref token's one-target entry records its character, so the chip for that token is the applied one", async () => {
     const { oneTarget } = await import("../tokens/HpSection.tsx");
     const { parseHpInput } = await import("../tokens/hpInput.ts");
     const { applyTargets } = await import("./targets.ts");
@@ -158,12 +158,10 @@ describe("sendFilledEntry, one op per holder", () => {
     const entry = oneTarget({ tokenId: ref.id }, "all", false, { name: "Thorn", dead: false, max: 20 }, ref);
     assert.equal(entry.holder, "character:c-thorn");
     const you = { role: "dm" as const, memberId: "dm1" };
-    const chips = (leave?: ReadonlySet<string>) => applyTargets({ labels: new Map(), view, you, sceneId: "s1", origin: { tokenId: "g1" }, selected: [], leave }).map((t) => t.tokenId);
-    assert.ok(chips().includes("thorn"), "the chip starts in its row");
+    const chip1 = applyTargets({ labels: new Map(), view, you, sceneId: "s1", origin: { tokenId: "g1" }, selected: [] }).find((t) => t.tokenId === "thorn");
     sendFilledEntry(env, [entry], parsed.change, false, chip);
     sent[0]!.onAnswer!("taken");
-    const applied = new Set(env.applies.getState().rolls["9:0"]!.applied.map((a) => a.holder));
-    assert.ok(!chips(applied).includes("thorn"), "the chip is gone once applied");
+    assert.deepEqual(env.applies.getState().rolls["9:0"]!.applied.map((a) => a.holder), [chip1!.holder]);
   });
 
   test("a dispatch the store will not queue counts as refused, so only the holders that queued are recorded", async () => {
@@ -225,7 +223,7 @@ describe("applyNow, the DM's chip", () => {
     assert.equal(env.applies.getState().rolls["9:0"]!.said, null, "the waiting chip's row says nothing of it");
     sent[0]!.onAnswer!("taken");
     assert.equal(await done, null);
-    assert.deepEqual(env.applies.getState().rolls["9:0"], { busy: null, said: null, applied: [{ holder: "character:c-thorn", name: "Thorn" }] });
+    assert.deepEqual(env.applies.getState().rolls["9:0"], { busy: null, said: null, applied: [{ holder: "character:c-thorn", name: "Thorn", tokenId: "thorn" }] });
     assert.deepEqual(marked, [["9:0"]]);
     // Landed once: a tap again, from another surface, sends nothing.
     await applyNow(env, chip, thorn);
@@ -369,16 +367,21 @@ describe("the ApplyTo row", () => {
     );
   }
 
-  test("the DM's row: Apply to, then each creature named to apply, the first the likeliest", () => {
+  test("the DM's row: Apply to, then each creature named to apply, all alike", () => {
     const html = render(table(), { memberId: "dm1", role: "dm" }, [slash("dm1")]);
+    const fills = [...html.matchAll(/<button[^>]*style="([^"]*)"/g)].map((m) => /background:[^;]*/.exec(m[1]!)?.[0]);
+    assert.equal(new Set(fills).size, 1, "no chip is drawn as the choice");
+    assert.doesNotMatch(html, /More creatures/, "two offered");
     assert.match(html, /role="group" aria-label="Apply to"/);
     assert.match(html, /aria-label="Apply 6 Slashing damage to Thorn"/);
     assert.doesNotMatch(html, /Goblin Warrior 1</, "never the roller");
   });
 
-  test("once landed on Thorn, Thorn leaves the row and the row says so", () => {
+  test("once landed on Thorn, Thorn's chip stays with a check and the row says so", () => {
     const html = render(table(), { memberId: "dm1", role: "dm" }, [slash("dm1")], [{ holder: "character:c-thorn", name: "Thorn" }]);
-    assert.doesNotMatch(html, /to Thorn"/);
+    const chip = /<button[^>]*aria-label="Applied 6 Slashing damage to Thorn"[^>]*>/.exec(html)?.[0] ?? "";
+    assert.match(chip, /aria-disabled="true"/);
+    assert.doesNotMatch(chip, / disabled=/, "never natively disabled, which would drop its focus");
     assert.match(html, /Applied to Thorn\./);
   });
 
@@ -389,10 +392,11 @@ describe("the ApplyTo row", () => {
     assert.equal(render(table(true), { memberId: "p1", role: "player" }, [slash("p2", { tokenId: "thorn" })]), "");
   });
 
-  test("a player's chip leaves its row once its fill was applied, and the row says so (LP32-POLISH g)", () => {
+  test("a player's chip gets its check once its fill was applied, and the row says so (LP32-POLISH g)", () => {
     const own = slash("p1", { tokenId: "thorn" });
     const html = render(table(true), { memberId: "p1", role: "player" }, [own], [{ holder: "token:g1", name: "Goblin Warrior 1" }]);
-    assert.doesNotMatch(html, /for Goblin Warrior 1"/);
+    assert.doesNotMatch(html, /Fill 6 Slashing damage for Goblin Warrior 1"/);
+    assert.match(html, /aria-label="Applied 6 Slashing damage to Goblin Warrior 1"/);
     assert.match(html, /for Goblin Warrior 2"/);
     assert.match(html, /Applied to Goblin Warrior 1\./);
   });

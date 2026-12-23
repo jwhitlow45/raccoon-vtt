@@ -419,7 +419,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/panels/ScenesPanel.tsx", sites: 5, ...CHARACTERS_CORE },
   // Dice and roll requests
   { file: "client/features/dice/AbilityMenu.tsx", sites: 2, ...DICE_CORE },
-  { file: "client/features/dice/ApplyTo.tsx", sites: 1, ...DICE_CORE },
+  { file: "client/features/dice/ApplyTo.tsx", sites: 2, ...DICE_CORE },
   { file: "client/features/dice/RecentRolls.tsx", sites: 6, ...DICE_CORE },
   { file: "client/features/dice/RollModeMenu.tsx", sites: 2, ...DICE_CORE },
   { file: "client/features/dice/Roller.tsx", sites: 14, ...DICE_CORE },

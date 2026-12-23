@@ -1,0 +1,284 @@
+import "../../components/testing/register.ts";
+import assert from "node:assert/strict";
+import { afterEach, describe, test } from "node:test";
+import { createStore } from "zustand/vanilla";
+import type { LogEntry, RoomState, Token } from "#shared/model.ts";
+import type { ClientOp } from "#shared/protocol.ts";
+import { diceLine, room, token } from "#shared/testutil.ts";
+import type { Live, LiveNode } from "../../components/testing/live.ts";
+import type { OnAnswer } from "../../state/types.ts";
+
+/*
+ * The Apply to row pressed as a person presses it (docs/design/design-v1-roll-clarity.md, C1 to C7), its
+ * state and effects live: every chip alike and in its place, one the roll
+ * landed on checked, and More creatures under them.
+ */
+
+const { createElement } = await import("react");
+const { live } = await import("../../components/testing/live.ts");
+const { RoomProvider } = await import("../../state/view.ts");
+const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
+const { ApplyTo } = await import("./ApplyTo.tsx");
+const { applySlot } = await import("./apply.ts");
+const { hpFillSlot } = await import("../tokens/hpDraft.ts");
+
+const mounted: Live[] = [];
+afterEach(() => mounted.splice(0).forEach((m) => m.unmount()));
+
+type You = { memberId: string; role: "dm" | "player" };
+const DM: You = { memberId: "dm1", role: "dm" };
+const ANA: You = { memberId: "p1", role: "player" };
+const CREW = ["Morgan", "Thistle", "Bree", "Wren", "Skeleton 2", "Skeleton 3"];
+
+/** A skeleton at 0,0 with `names` beside it, nearest first, and players allowed to apply damage. */
+function table(names: readonly string[] = CREW): RoomState {
+  const tokens: Record<string, Token> = { me: token("me", { name: "Skeleton 1", x: 0, y: 0, ownerIds: ["p1"] }) };
+  names.forEach((name, i) => (tokens[name] = token(name, { name, x: i + 1, y: 0, disposition: "neutral" })));
+  const base = room({ tokens });
+  return { ...base, meta: { ...base.meta, settings: { ...base.meta.settings, playersApplyDamage: true } } };
+}
+
+const pierce = (by: string, tokenId?: string): LogEntry =>
+  diceLine("9:0", "tag", [{ formula: "1d6+2", faces: [5], total: 7, label: "Shortsword damage, Piercing", type: "piercing", ...(tokenId ? { tokenId } : {}) }], { by, batch: "b1" });
+
+function mount(view: RoomState, you: You = DM, opts: { surfaces?: number; selected?: string[]; origin?: string | null } = {}) {
+  const origin = opts.origin === undefined ? "me" : opts.origin;
+  const sent: { op: ClientOp; answer: OnAnswer }[] = [];
+  const store = createStore(() => ({ view, you, sceneId: "s1", roomId: "r1", connection: "open", pending: [], local: { selectedIds: opts.selected ?? [], multi: false, panel: null, panelList: false, sheetHidden: false } }));
+  const scope = new RoomScope();
+  const line = pierce(you.memberId, origin ?? undefined);
+  const lines = [line];
+  const page = live(
+    createElement(RoomProvider, {
+      store: store as never,
+      actions: { dispatch: (op: ClientOp, o: { onAnswer: OnAnswer }) => (sent.push({ op, answer: o.onAnswer }), sent.length), newId: () => "g" } as never,
+      ui: { tap: (id: string) => store.setState((s) => ({ local: { ...s.local, selectedIds: [id] } })), closeSheets: () => {}, setMultiSelect: () => {} } as never,
+      assets: { url: () => "" } as never,
+      children: createElement(RoomScopeProvider, { scope, children: Array.from({ length: opts.surfaces ?? 1 }, (_, i) => createElement(ApplyTo, { key: i, lines })) }),
+    }),
+  );
+  mounted.push(page);
+  const rows = () => page.page.body.children;
+  const row = (i = 0) => {
+    const root = rows()[i]!;
+    const group = root.all().find((n) => n.props.role === "group")!;
+    const chips = group.all().filter((n) => n.type === "button");
+    return {
+      root, group, chips,
+      names: chips.map((c) => c.words),
+      chip: (name: string) => chips.find((c) => c.words === name)!,
+      more: root.all().find((n) => n.type === "button" && n.words === "More creatures"),
+      line: root.children.find((n) => n.type === "p")?.words ?? "",
+      said: root.children.find((n) => n.props.role === "status")!.words,
+    };
+  };
+  let clock = 0;
+  /** A press a second after the last, unless told how long after. */
+  const press = (node: LiveNode | undefined, after = 1_000) => {
+    assert.ok(node, "the control is there to press");
+    page.click(node, (clock += after));
+  };
+  const set = (next: RoomState) => page.settled(() => store.setState({ view: next }));
+  const answer = (i: number, ...a: Parameters<OnAnswer>) => page.settled(() => sent[i]!.answer(...a));
+  return { page, store, scope, sent, row, press, set, answer, fill: () => scope.get(hpFillSlot).getState().fill, roll: () => scope.get(applySlot).getState().rolls[`${you.memberId}|b1`], clock: () => clock };
+}
+
+const without = (view: RoomState, ...ids: string[]): RoomState => ({ ...view, tokens: Object.fromEntries(Object.entries(view.tokens).filter(([id]) => !ids.includes(id))) });
+const applied = (chip: LiveNode) => chip.props["aria-disabled"] === true;
+
+describe("the chips keep their places (C1 to C4)", () => {
+  test("a chip is busy, then checked in its place, and a second press on it sends nothing and says so", () => {
+    const t = mount(table(CREW.slice(0, 4)));
+    assert.deepEqual(t.row().names, ["Morgan", "Thistle", "Bree", "Wren"]);
+    assert.equal(t.row().more, undefined, "four offered, no button");
+    t.press(t.row().chip("Thistle"));
+    assert.equal(t.sent.length, 1);
+    assert.equal(t.row().chip("Thistle").props["aria-busy"], true);
+    assert.deepEqual(t.row().names, ["Morgan", "Thistle", "Bree", "Wren"]);
+    t.answer(0, "taken");
+    const thistle = t.row().chip("Thistle");
+    assert.deepEqual([applied(thistle), !!thistle.props.disabled, thistle.props["aria-label"]], [true, false, "Applied 7 Piercing damage to Thistle"]);
+    assert.equal(t.page.page.activeElement, thistle, "the pressed chip keeps its focus");
+    assert.deepEqual([t.row().names, t.row().line], [["Morgan", "Thistle", "Bree", "Wren"], "Applied to Thistle."]);
+    t.press(thistle);
+    assert.equal(t.sent.length, 1);
+    assert.equal(t.row().line, "Already applied to Thistle. Type the amount in its HP entry to apply it again.");
+    assert.equal(t.row().said, t.row().line);
+    t.press(t.row().chip("Morgan"));
+    assert.equal(t.row().line, "Applied to Thistle.", "the words go at the next press");
+    t.answer(1, "taken");
+    assert.equal(t.row().line, "Applied to Thistle and Morgan.");
+  });
+
+  test("a refusal's words go at the press of a checked chip, which says its own", () => {
+    const t = mount(table(CREW.slice(0, 3)));
+    t.press(t.row().chip("Thistle"));
+    t.answer(0, "taken");
+    t.press(t.row().chip("Morgan"));
+    t.answer(1, "refused", { code: "invalid", message: "that creature is gone", text: "Not saved. That creature is gone." });
+    assert.equal(t.row().line, "That creature is gone.");
+    t.press(t.row().chip("Thistle"));
+    assert.match(t.row().line, /^Already applied to Thistle\./);
+  });
+
+  test("a renamed or newly numbered creature reads its name today in its chip, the line and the words", () => {
+    const t = mount(table(["Goblin Warrior", "Morgan"]));
+    t.press(t.row().chip("Goblin Warrior"));
+    t.answer(0, "taken");
+    const view = t.store.getState().view;
+    t.set({ ...view, tokens: { ...view.tokens, "Goblin Warrior": { ...view.tokens["Goblin Warrior"]!, number: 1 }, g2: token("g2", { name: "Goblin Warrior", number: 2, x: 5, y: 0, disposition: "neutral" }) } });
+    assert.ok(t.row().names.includes("Goblin Warrior 1"));
+    assert.equal(t.row().line, "Applied to Goblin Warrior 1.");
+    t.press(t.row().chip("Goblin Warrior 1"));
+    assert.match(t.row().line, /^Already applied to Goblin Warrior 1\./);
+    t.set(without(t.store.getState().view, "Goblin Warrior"));
+    assert.match(t.row().line, /^Already applied to Goblin Warrior\./, "gone from view, the name it was applied under stands");
+  });
+
+  test("every chip holds the room of its check from its first draw", () => {
+    const t = mount(table(CREW.slice(0, 2)));
+    for (const chip of t.row().chips) {
+      const room = chip.parent!.children[0]!;
+      assert.deepEqual([room.props["aria-hidden"], room.words], [true, chip.words]);
+      assert.ok(room.all().some((n) => n.type === "svg"), "with the check's icon");
+    }
+  });
+});
+
+describe("a player's row", () => {
+  test("a free chip fills the HP entry, and a checked one pressed by pointer or Enter fills nothing and says so", () => {
+    const t = mount(table(CREW.slice(0, 2)), ANA);
+    t.press(t.row().chip("Thistle"));
+    assert.equal(t.sent.length, 0);
+    assert.equal(t.fill()?.tokenId, "Thistle");
+    assert.equal(t.fill()?.chip.roll, "p1|b1");
+    t.page.settled(() => {
+      t.scope.get(hpFillSlot).setState({ fill: null });
+      t.scope.get(applySlot).setState({ rolls: { "p1|b1": { applied: [{ holder: "token:Thistle", name: "Thistle", tokenId: "Thistle" }], busy: null, said: null } } });
+    });
+    t.press(t.row().chip("Thistle"));
+    assert.equal(t.fill(), null);
+    assert.match(t.row().line, /^Already applied to Thistle\./);
+    t.page.key(t.row().chip("Thistle"), "Enter", 9_000);
+    assert.equal(t.fill(), null);
+  });
+
+  test("in a list that follows the selection, a press selects that creature alone and the others leave, as they always did", () => {
+    const t = mount(table(), ANA, { origin: null, selected: CREW });
+    assert.equal(t.row().names.length, 4);
+    t.press(t.row().chip("Bree"));
+    assert.deepEqual([t.row().names, t.row().more], [["Bree"], undefined]);
+  });
+});
+
+describe("More creatures (C7)", () => {
+  test("six offered: four chips and the button, which shows the other two and then the first four, and says so once", () => {
+    const t = mount(table());
+    assert.deepEqual(t.row().names, CREW.slice(0, 4));
+    assert.equal(t.row().more!.props["aria-label"], "More creatures for this roll");
+    t.press(t.row().chip("Thistle"));
+    t.answer(0, "taken");
+    t.press(t.row().more);
+    assert.deepEqual(t.row().names, ["Skeleton 2", "Skeleton 3"]);
+    assert.ok(!t.row().chips.some(applied), "neither is hit");
+    assert.equal(t.row().line, "Applied to Thistle.", "the line names everyone hit, whichever four are on view");
+    assert.equal(t.row().said, "2 more creatures: Skeleton 2 and Skeleton 3.");
+    // The creature on the later four can be hit, and only it.
+    t.press(t.row().chip("Skeleton 3"));
+    assert.equal(t.row().said, "2 more creatures: Skeleton 2 and Skeleton 3.", "nothing new to say while it waits");
+    t.answer(1, "taken");
+    assert.deepEqual(t.sent.map((s) => (s.op as { target: { tokenId: string } }).target.tokenId), ["Thistle", "Skeleton 3"]);
+    assert.equal(t.row().said, "Applied to Thistle and Skeleton 3.");
+    t.press(t.row().more);
+    assert.deepEqual(t.row().names, CREW.slice(0, 4));
+    assert.ok(applied(t.row().chip("Thistle")), "still checked on the way round");
+    assert.equal(t.row().said, "The first 4 creatures: Morgan, Thistle, Bree and Wren.");
+  });
+
+  test("all six can be hit across both fours, each once, and the button stays", () => {
+    const t = mount(table());
+    for (const name of CREW) {
+      if (!t.row().names.includes(name)) t.press(t.row().more);
+      t.press(t.row().chip(name));
+      t.answer(t.sent.length - 1, "taken");
+    }
+    assert.equal(t.sent.length, 6);
+    assert.equal(t.row().line, `Applied to ${CREW.slice(0, 5).join(", ")} and Skeleton 3.`);
+    assert.ok(t.row().more);
+  });
+
+  test("a second press within 400 ms counts as the first, and one while a chip on view is busy does nothing", () => {
+    const t = mount(table());
+    t.press(t.row().more);
+    t.press(t.row().more, 399);
+    assert.deepEqual(t.row().names, ["Skeleton 2", "Skeleton 3"]);
+    t.press(t.row().more, 1);
+    assert.deepEqual(t.row().names, CREW.slice(0, 4));
+    t.press(t.row().chip("Bree"));
+    t.press(t.row().more);
+    assert.deepEqual(t.row().names, CREW.slice(0, 4));
+    t.answer(0, "refused", { code: "invalid", message: "that creature is gone", text: "" });
+    assert.equal(t.row().line, "That creature is gone.");
+    t.press(t.row().more);
+    assert.deepEqual([t.row().names, t.row().line], [["Skeleton 2", "Skeleton 3"], ""], "the refusal goes with its creature");
+  });
+
+  test("C3's words go on a press of it, back to whom the roll landed on", () => {
+    const t = mount(table());
+    t.press(t.row().chip("Thistle"));
+    t.answer(0, "taken");
+    t.press(t.row().chip("Thistle"));
+    t.press(t.row().more);
+    assert.equal(t.row().line, "Applied to Thistle.");
+  });
+
+  test("Enter keeps focus on it and sends nothing", () => {
+    const t = mount(table());
+    t.row().more!.focus();
+    t.page.key(t.row().more!, "Enter", 1_000);
+    assert.deepEqual([t.row().names, t.sent.length], [["Skeleton 2", "Skeleton 3"], 0]);
+    assert.equal(t.page.page.activeElement, t.row().more);
+  });
+
+  test("when it goes with focus on it, focus goes to the Apply to group, never to a chip, and nowhere when it had none", () => {
+    for (const focus of [true, false]) {
+      const t = mount(table(CREW.slice(0, 5)));
+      Object.assign(globalThis, { document: t.page.page });
+      try {
+        t.press(t.row().more);
+        assert.deepEqual(t.row().names, ["Skeleton 2"]);
+        if (!focus) t.page.page.blur();
+        t.set(without(t.store.getState().view, "Bree"));
+        assert.deepEqual([t.row().names, t.row().more], [["Morgan", "Thistle", "Wren", "Skeleton 2"], undefined]);
+        assert.equal(t.page.page.activeElement, focus ? t.row().group : null);
+      } finally {
+        delete (globalThis as { document?: unknown }).document;
+      }
+    }
+  });
+
+  test("the card and the Dice panel's newest roll show the same four, and only the one pressed says so", () => {
+    const t = mount(table(), DM, { surfaces: 2 });
+    t.press(t.row(1).more);
+    assert.deepEqual([t.row(0).names, t.row(1).names], [["Skeleton 2", "Skeleton 3"], ["Skeleton 2", "Skeleton 3"]]);
+    assert.deepEqual([t.row(0).said, t.row(1).said], ["", "2 more creatures: Skeleton 2 and Skeleton 3."]);
+    // A press on one surface just after the other's counts as the same press.
+    t.press(t.row(0).more, 100);
+    assert.deepEqual(t.row(0).names, ["Skeleton 2", "Skeleton 3"]);
+  });
+
+  test("the chips' place holds an unseen copy of every run of four neighbors, wherever it starts, the label included", () => {
+    const t = mount(table());
+    const runs = t.row().root.all().filter((n) => "data-chip-room" in n.props);
+    assert.deepEqual(runs.map((r) => r.children.map((c) => c.words)), [
+      ["Apply to", "Morgan", "Thistle", "Bree", "Wren"],
+      ["Apply to", "Thistle", "Bree", "Wren", "Skeleton 2"],
+      ["Apply to", "Bree", "Wren", "Skeleton 2", "Skeleton 3"],
+      ["Apply to", "Wren", "Skeleton 2", "Skeleton 3"],
+      ["Apply to", "Skeleton 2", "Skeleton 3"],
+      ["Apply to", "Skeleton 3"],
+    ]);
+    assert.ok(runs.every((r) => r.props.inert === true && r.props["aria-hidden"] === "true" && !r.all().some((n) => n.type === "button")));
+    assert.equal(mount(table(CREW.slice(0, 4))).row().root.all().filter((n) => "data-chip-room" in n.props).length, 0, "nothing to turn to, nothing held");
+  });
+});
