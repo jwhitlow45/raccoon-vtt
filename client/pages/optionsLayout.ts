@@ -51,6 +51,8 @@ export const ROW_LEAD = theme.space(1.5) + theme.line.border + theme.space(2);
 export const MERGED_LEAD = 2 * theme.space(1) + ROW_LEAD + theme.space(2);
 /** Panels beside the merged row: its 4 px gap, 4 px padding and 1 px separator, past its own width. */
 export const PANELS_EXTRA = 2 * theme.space(1) + theme.line.border;
+/** The panel of messages' own button before Panels in the merged row, as wide as Panels, and the gap between them (chatOnBar). */
+export const CHAT_EXTRA = TOOL_BUTTON_NAMED + TOOL_GAP;
 /** The stacked row's 8 px padding at each side. */
 export const STACKED_PADDING = 2 * theme.space(2);
 /** The floating row at its widest, its box included, and its padding and border, which its controls do not use. */
@@ -182,6 +184,41 @@ export function optionsArrangement(input: ArrangementInput): OptionsPlace {
   return { arrangement: "stacked", room: across - STACKED_PADDING };
 }
 
+/**
+ * A phone's own toolbar row past its tools, with both buttons at its end
+ * (Room.tsx Toolbar): the bar's padding, the gap after the tools' strip, the
+ * line and padding before the group, and its two 44 px buttons with the gap
+ * between them.
+ */
+const STACKED_ENDS = 2 * theme.space(1) + theme.space(1) + theme.line.border + theme.space(1) + theme.touch + theme.space(1) + theme.touch;
+/** Between two buttons of a phone's strip of tools. */
+const STRIP_GAP = theme.space(0.5);
+/** The room the strip keeps at each end for a focus ring (components/ScrollStrip.tsx `edge`). */
+const STRIP_EDGE = 3;
+
+/**
+ * Whether a phone's toolbar shows the panel of messages as a button of its
+ * own, before Panels, so a message is one tap away. Asked once the
+ * arrangement stands, which never gives way to it. On a phone's own row it
+ * stands where every button of the strip keeps its 44 px, so no tool has to
+ * be scrolled to because of it. In the row the options share it stands where
+ * they keep the role's floor without its room. The pair has two buttons for
+ * want of room, and from 900 px up the side panel has a tab.
+ */
+export function chatOnBar(input: ArrangementInput, place: OptionsPlace): boolean {
+  if (input.width >= theme.layout.wideMinWidth) return false;
+  if (place.arrangement === "merged") return place.room - CHAT_EXTRA >= (input.dm ? MERGE_MIN_DM : MERGE_MIN);
+  if (place.arrangement !== "stacked") return false;
+  const { buttons, divider } = input.toolbar;
+  const strip = buttons * theme.touch + Math.max(0, buttons - 1) * STRIP_GAP + (divider ? theme.line.border + STRIP_GAP : 0) + 2 * STRIP_EDGE;
+  return input.width - input.safeLeft - input.safeRight - STACKED_ENDS >= strip;
+}
+
+/** The options' place with that button on the bar: 60 px less room in a row they share, and the same anywhere else. */
+export function besideChat(place: OptionsPlace, chat: boolean): OptionsPlace {
+  return chat && place.arrangement === "merged" ? { ...place, room: place.room - CHAT_EXTRA } : place;
+}
+
 /** The buttons' width in the toolbar's row, with their gaps and divider. */
 export function toolbarWidth(toolbar: ToolbarShape, named: boolean): number {
   const button = named ? TOOL_BUTTON_NAMED : TOOL_BUTTON_ICON;
@@ -192,13 +229,15 @@ export function toolbarWidth(toolbar: ToolbarShape, named: boolean): number {
  * Where the row's element stands in the toolbar's row (5.3), in from the
  * map's left and right safe edges: 6 px after the last tool, where its
  * 1 px divider and 8 px padding lead to its first control, and 8 px
- * before Panels where Panels shows. Its controls then have `mergedRoom`.
+ * before Panels where Panels shows, or before the panel of messages' own
+ * button where `chat` says it stands there (chatOnBar). Its controls then
+ * have `mergedRoom`, less that button's room (besideChat).
  */
-export function mergedEdges(input: ArrangementInput, toolbar: ToolbarShape): { left: number; right: number } {
+export function mergedEdges(input: ArrangementInput, toolbar: ToolbarShape, chat = false): { left: number; right: number } {
   const button = input.named ? TOOL_BUTTON_NAMED : TOOL_BUTTON_ICON;
   return {
     left: theme.space(1) + toolbarWidth(toolbar, input.named) + theme.space(1.5),
-    right: theme.space(1) + (panelsShown(input) ? button + PANELS_EXTRA : 0) + theme.space(2),
+    right: theme.space(1) + (panelsShown(input) ? button + PANELS_EXTRA : 0) + (chat ? CHAT_EXTRA : 0) + theme.space(2),
   };
 }
 

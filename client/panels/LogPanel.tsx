@@ -27,7 +27,7 @@ import { ExportLog } from "../features/log/ExportLog.tsx";
 import { useLogNames } from "../features/log/names.ts";
 import { useOwnNames } from "../features/log/ownNames.ts";
 import { TakeBack } from "../features/encounter/HpLog.tsx";
-import { takeOverPanelScroll, type PanelProps } from "../features/panels.ts";
+import type { PanelProps } from "../features/panels.ts";
 import { historyKey, HistoryWindow, type HistoryState } from "./historyWindow.ts";
 import { logPage, pageErrorText } from "./olderLog.ts";
 import { memberInk } from "../lib/accent.ts";
@@ -36,7 +36,6 @@ import { startInScrollBox } from "../lib/reveal.ts";
 import { useScheme } from "../lib/scheme.ts";
 import { useUnsavedInput } from "../lib/sheetSwipe.ts";
 import { theme } from "../lib/theme.ts";
-import { scopeSlot, useScopedIfAny } from "../state/scope.ts";
 import { useRoomActions, useRoomView } from "../state/view.ts";
 
 const EMPTY_LOG: LogEntry[] = [];
@@ -57,14 +56,6 @@ function scrollParent(el: HTMLElement | null): HTMLElement | null {
   return null;
 }
 
-/**
- * Whether the reader is at the log's end, kept with the room while another
- * panel shows. The place a sheet or side panel keeps (features/panels.ts
- * scrollOf) can't tell: a log that fits its pane has no scroll, and one in
- * a short pane ends above the pane's own end.
- */
-const logEndSlot = scopeSlot(() => ({ current: true }));
-
 /** How far a pane is scrolled past where `part` stands at its top, as the newest line does at the log's end in a short pane, in the pane's own px. Below 0 it is not there yet. */
 function pastTop(pane: HTMLElement, part: Element): number {
   const box = pane.getBoundingClientRect();
@@ -81,7 +72,7 @@ function pastTop(pane: HTMLElement, part: Element): number {
  * window parts from the live log, and Show newer and Back to latest bring
  * the reader back.
  */
-export default function LogPanel(_props: PanelProps) {
+export default function LogPanel(props: PanelProps) {
   const actions = useRoomActions();
   const roomId = useRoomView((s) => s.roomId);
   const you = useRoomView((s) => s.you);
@@ -118,9 +109,7 @@ export default function LogPanel(_props: PanelProps) {
   asked.current = { roomId, viewer };
 
   const listRef = useRef<HTMLOListElement>(null);
-  const kept = useScopedIfAny(logEndSlot);
-  const own = useRef(true);
-  const atEnd = kept ?? own;
+  const atEnd = useRef(true);
   const sentRef = useRef(false);
   // The row at the top of the reader's view, and the rows it was taken among: it is put back only once
   // those rows have changed, since a commit that only drew new live lines can come between.
@@ -233,10 +222,9 @@ export default function LogPanel(_props: PanelProps) {
       const writing = !opened && ((atField.current && foot.contains(document.activeElement)) || (!turned && atComposer.current));
       shortRef.current = next;
       setShort(next);
-      // It opens at its end for a reader who left it there, whatever came meanwhile, and for one further up where the sheet or side panel put it (features/panels.ts usePanelScroll). And a pane that grows can reach the log's end with a reader who was further up, by a scroll of the browser's own or by none, as one can whose lines get shorter by a turn. One that only shrinks brings nobody there, though the top of a long newest line may stand near its own.
+      // It opens at its end each time (features/panels.ts opensAtEnd). A pane that grows can reach the log's end with a reader who was further up, by a scroll of the browser's own or by none, as one can whose lines get shorter by a turn. One that only shrinks brings nobody there, though the top of a long newest line may stand near its own.
       const bottom = el.scrollHeight - el.scrollTop - el.clientHeight < 2;
-      if (opened && atEnd.current) takeOverPanelScroll(el);
-      else if (opened || (!atEnd.current && (grew || bottom))) read();
+      if (!atEnd.current && (opened || grew || bottom)) read();
       atComposer.current = writing;
       if (atEnd.current) toEnd(el);
     };
@@ -285,6 +273,22 @@ export default function LogPanel(_props: PanelProps) {
     if (el && (atEnd.current || sentRef.current)) toEnd(el);
     sentRef.current = false;
   }, [entries, history.rows]);
+
+  // A hidden sheet or pane keeps the panel mounted, so the reader's place would outlast it. Shown again, it is at the newest line, as each opening is (features/panels.ts opensAtEnd). After the sheet's own effects, since a closed one has no box to scroll.
+  const { shown } = props;
+  const wasHidden = useRef(!shown);
+  useEffect(() => {
+    if (!shown) {
+      wasHidden.current = true;
+      return;
+    }
+    if (!wasHidden.current) return;
+    wasHidden.current = false;
+    if (win.state.mode === "history") win.latest();
+    atEnd.current = true;
+    const el = scrollParent(listRef.current);
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [shown, win]);
 
   // A button that has nothing left to do goes, and the focus it held moves to what took its place.
   const navigated = useRef<"older" | "newer" | null>(null);

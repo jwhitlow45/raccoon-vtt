@@ -91,7 +91,17 @@ export type PanelDef = {
   order: number;
   /** Its position in a player's list, where that is not `order`: a DM prepares characters, while a player opens theirs in play. */
   playerOrder?: number;
+  /**
+   * Position in a phone's list of panels, where it is another one, still
+   * ahead of the next group's range so its group stays in one piece. For the
+   * panel that a phone's toolbar gives a button of its own where one fits
+   * (pages/optionsLayout.ts chatOnBar): where none does, its tile leads the
+   * list, so it is always in one place.
+   */
+  phoneOrder?: number;
   group: PanelGroup;
+  /** It shows its newest line at its foot, so it opens there each time it shows, never where it was left. */
+  opensAtEnd?: true;
   /** What the panel is about, where that comes from outside it: "selection", the selected token (panelSubject). */
   subject?: "selection";
   /** Listed for a player only while their view holds the room's clock, or the panel is open (panelsFor). The DM always has it. */
@@ -109,7 +119,9 @@ function panel(def: {
   icon: IconName;
   order: number;
   playerOrder?: number;
+  phoneOrder?: number;
   group: PanelGroup;
+  opensAtEnd?: true;
   dmOnly?: boolean;
   narrowOnly?: boolean;
   needsClock?: boolean;
@@ -126,7 +138,9 @@ function panel(def: {
     icon: def.icon,
     order: def.order,
     ...(def.playerOrder === undefined ? null : { playerOrder: def.playerOrder }),
+    ...(def.phoneOrder === undefined ? null : { phoneOrder: def.phoneOrder }),
     group: def.group,
+    ...(def.opensAtEnd ? { opensAtEnd: def.opensAtEnd } : null),
     dmOnly,
     narrowOnly: def.narrowOnly ?? false,
     needsClock: def.needsClock ?? false,
@@ -140,6 +154,8 @@ function panel(def: {
 /** The Sound and Time panels' ids, for whatever opens them or reads whether they show. */
 export const SOUND_PANEL = "sound";
 export const TIME_PANEL = "time";
+/** The panel of messages and the log. Its id is the one stored tab choices, links and unread keys have always held. */
+export const CHAT_PANEL = "log";
 
 /**
  * Every panel, one per line, ordered by use (docs/design/design-v1-layout-hierarchy.md
@@ -158,7 +174,7 @@ export const PANELS: readonly PanelDef[] = [
   // Sound before Time: at 640 px the tab row holds nine tabs, and the ninth is the first of Run the table after Scenes (docs/design/design-v1-sound-layout.md 3.1).
   panel({ id: SOUND_PANEL, title: "Sound", icon: "music", order: 34, group: "table", needsSound: true, guide: "music-and-sound", load: () => import("./sound/panel/SoundPanel.tsx") }),
   panel({ id: TIME_PANEL, title: "Time", icon: "time", order: 36, group: "table", needsClock: true, guide: "time-and-the-calendar", load: () => import("./clock/TimePanel.tsx") }),
-  panel({ id: "log", title: "Log", icon: "log", order: 16, group: "play", load: () => import("../panels/LogPanel.tsx") }),
+  panel({ id: CHAT_PANEL, title: "Log", icon: "log", order: 16, phoneOrder: 9, group: "play", opensAtEnd: true, load: () => import("../panels/LogPanel.tsx") }),
   panel({ id: "journal", title: "Journal", icon: "journal", order: 18, group: "play", load: () => import("./journal/JournalPanel.tsx") }),
   panel({ id: "characters", title: "Characters", icon: "characters", order: 44, playerOrder: 17, group: "prepare", guide: "characters-and-their-stat-blocks", load: () => import("./tokens/CharactersPanel.tsx") }),
   panel({ id: "monsters", title: "Monsters", icon: "monsters", order: 40, group: "prepare", dmOnly: true, guide: "monsters", load: () => import("./tokens/MonstersPanel.tsx") }),
@@ -198,9 +214,9 @@ export function panelOffered(p: PanelDef, role: "dm" | "player", wide = false, o
   return true;
 }
 
-/** The panels a role is offered, in the registry's order for that role. */
+/** The panels a role is offered, in the registry's order for that role: the side panel's from 900 px up (`wide`), a phone's list below. */
 export function panelsFor(role: "dm" | "player", wide = false, opts: PanelsForOptions = {}): PanelDef[] {
-  const place = (p: PanelDef) => (role === "player" ? (p.playerOrder ?? p.order) : p.order);
+  const place = (p: PanelDef) => (wide ? undefined : p.phoneOrder) ?? (role === "player" ? p.playerOrder : undefined) ?? p.order;
   return PANELS.filter((p) => panelOffered(p, role, wide, opts)).sort((a, b) => place(a) - place(b));
 }
 
@@ -588,8 +604,9 @@ export type PanelScroll = { top: number; left: number; end: boolean; page: strin
 /**
  * Each panel's last scroll, by panel id, for this Room page: a panel that
  * shows again, by any path, opens where it was left, in either pane of the
- * side panel or a phone's sheet. Numbers and keys only, never an element,
- * so a panel that left holds none of its DOM here.
+ * side panel or a phone's sheet, all but one that opens at its end
+ * (PanelDef.opensAtEnd). Numbers and keys only, never an element, so a
+ * panel that left holds none of its DOM here.
  */
 export const panelScrollSlot = scopeSlot(() => new Map<string, PanelScroll>());
 
@@ -630,6 +647,11 @@ export function usePanelView(view: string): void {
  */
 export function panelSubject(id: string, selectedTokenId: string | null): string | null {
   return panelById(id)?.subject === "selection" ? selectedTokenId : null;
+}
+
+/** Whether a panel opens at its end each time it shows (PanelDef.opensAtEnd). */
+function opensAtEnd(id: string): boolean {
+  return panelById(id)?.opensAtEnd === true;
 }
 
 /** Under this many px from the foot, a scroller sits at its end. */
@@ -725,7 +747,8 @@ export class PanelScrollKeeper {
       this.pending = null;
       return false;
     }
-    const step = restoreStep(this.kept.get(ask.id), { page, subject, scrollHeight: el.scrollHeight, clientHeight: el.clientHeight });
+    const place = opensAtEnd(ask.id) ? { top: 0, left: 0, end: true, page, subject } : this.kept.get(ask.id);
+    const step = restoreStep(place, { page, subject, scrollHeight: el.scrollHeight, clientHeight: el.clientHeight });
     if (step.kind === "wait") return true;
     if (step.kind === "set") {
       if (el.scrollTop !== step.top) el.scrollTop = step.top;

@@ -9,9 +9,6 @@ import { room } from "#shared/testutil.ts";
 
 Object.assign(globalThis, { getComputedStyle: (el: unknown) => ({ overflowY: el === page.body.querySelector("[data-pane-body]") ? "auto" : "visible" }) });
 
-// What the panel sends up to its scroller, as the page takes it.
-Object.assign(globalThis, { Event: PageEvent });
-
 /** What the panel watches for a change of height, told by the test. */
 const watched = new Set<() => void>();
 Object.assign(globalThis, {
@@ -259,7 +256,7 @@ test("a pane with less room than the field and what stands under it shows the fi
   }
 });
 
-test("a reader who left the log at its end finds it there, be it that all of it showed, and one further up finds their place", async () => {
+test("the log opens at its newest line, be it that all of it showed when it was left, and one only hidden keeps the place of a reader further up", async () => {
   const more = (l: { say(): Promise<void> }) => async () => {
     for (let n = 0; n < 40; n++) await l.say();
   };
@@ -282,8 +279,6 @@ test("a reader who left the log at its end finds it there, be it that all of it 
   await hidden.end();
   const up = await log(20, 400);
   await up.scroll(200);
-  await up.away(200, more(up));
-  assert.equal(up.pane.scrollTop, 200);
   await up.hidden(more(up));
   assert.equal(up.pane.scrollTop, 200);
   await up.end();

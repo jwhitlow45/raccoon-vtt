@@ -5,6 +5,9 @@ import { HIDDEN_TOOLS_BUTTON, SETUP_BUTTON, TOOL_ORDER, toolbarButtons } from ".
 import { theme } from "../lib/theme.ts";
 import { MAP_MIN } from "./panelWidth.ts";
 import {
+  besideChat,
+  CHAT_EXTRA,
+  chatOnBar,
   fitRow,
   FIRST_LAST_TOOL,
   FLOAT_ROW,
@@ -200,6 +203,79 @@ describe("where the options stand (4.1, 4.3)", () => {
     assert.equal(Math.round(optionsArrangement(at(844, 390, 1, 47, PLAYER_NO_DRAW)).room - optionsArrangement(at(844, 390, 1, 47, PLAYER)).room), 60);
     assert.equal(four.arrangement, "pair", "163 + 60 is still under 256");
     assert.equal(optionsArrangement(at(667, 375, 1, 0, PLAYER_NO_DRAW)).room, 335);
+  });
+});
+
+describe("the button for messages beside Panels on a phone's toolbar", () => {
+  const shows = (input: ArrangementInput) => chatOnBar(input, optionsArrangement(input));
+
+  test("where it stands, on every layout of the design", () => {
+    const rows: [string, w: number, h: number, scale: number, side: number, player: boolean, dm: boolean][] = [
+      ["an upright phone", 360, 740, 1, 0, true, false],
+      ["an upright phone", 390, 844, 1, 0, true, false],
+      ["an upright phone", 430, 932, 1, 0, true, false],
+      ["an upright small phone", 320, 568, 1, 0, false, false],
+      ["an upright phone at 115%", 390, 844, 1.15, 0, false, false],
+      ["a sideways phone, merged for a player and stacked for a DM", 800, 360, 1, 0, true, true],
+      ["the same with side insets", 844, 390, 1, 47, true, true],
+      ["a small phone sideways", 667, 375, 1, 0, false, true],
+      ["a sideways phone with wide insets", 812, 375, 1, 50, false, true],
+      ["an upright tablet", 810, 1080, 1, 0, true, true],
+      ["a laptop at 200%", 1440, 900, 2, 0, true, true],
+      ["a laptop at 200%, its window shorter", 1440, 790, 2, 0, true, true],
+      ["sideways phones at 130%", 844, 390, 1.3, 47, false, false],
+      ["sideways phones at 130%", 667, 375, 1.3, 0, false, false],
+      ["the smallest phone sideways", 568, 320, 1, 0, false, false],
+      ["a short laptop at 200%", 1366, 657, 2, 0, false, false],
+      ["a computer", 1280, 800, 1, 0, false, false],
+    ];
+    for (const [name, w, h, scale, side, player, dm] of rows) {
+      assert.equal(shows(at(w, h, scale, side, PLAYER)), player, `${name}, ${w} x ${h}, a player`);
+      assert.equal(shows(at(w, h, scale, side, DM)), dm, `${name}, ${w} x ${h}, the DM`);
+    }
+  });
+
+  test("upright it needs 343 px for a player's five tools and 438 for a DM's six and Setup, the divider and the safe areas counted", () => {
+    const upright = (width: number, tools: readonly { id: string }[], extra: Partial<ArrangementInput> = {}) => shows(at(width, 900, 1, 0, tools, extra));
+    for (const [tools, needs] of [[PLAYER, 343], [DM, 438]] as const) {
+      assert.deepEqual([needs - 1, needs, needs + 1].map((width) => upright(width, tools)), [false, true, true], `${needs}`);
+      assert.equal(upright(needs, tools, { safeLeft: 1 }), false, "the left inset counts");
+      assert.equal(upright(needs, tools, { safeRight: 1 }), false, "the right inset counts");
+    }
+    // Hidden tools is a button of the strip like any other: 44 px and its gap.
+    const hidden = { play: 1, setup: 0 };
+    for (const [tools, needs] of [[PLAYER, 343 + 46], [DM, 438 + 46]] as const) {
+      const toolbar = toolbarShape(tools, false, hidden);
+      assert.deepEqual([needs - 1, needs].map((width) => upright(width, tools, { toolbar })), [false, true], `${needs}, with Hidden tools`);
+    }
+  });
+
+  test("in the row the options share it leaves them the role's floor, and takes 60 px of theirs", () => {
+    const wide = at(720, 395, 1, 0, PLAYER);
+    const place = optionsArrangement(wide);
+    assert.equal(place.arrangement, "merged");
+    assert.equal(place.room, MERGE_MIN + CHAT_EXTRA);
+    assert.equal(chatOnBar(wide, place), true, "exactly the floor is left");
+    assert.deepEqual(besideChat(place, true), { arrangement: "merged", room: MERGE_MIN });
+    assert.deepEqual(besideChat(place, false), place);
+    assert.equal(shows(at(719, 395, 1, 0, PLAYER)), false);
+    // A DM's row holds more, so theirs keeps more: 869 x 412 leaves 351, under 301 and 60.
+    const dm = at(869, 412, 1, 0, DM);
+    assert.equal(optionsArrangement(dm).arrangement, "merged");
+    assert.equal(shows(dm), false);
+    const roomier = { ...dm, width: dm.width + (MERGE_MIN_DM + CHAT_EXTRA - optionsArrangement(dm).room) };
+    assert.equal(shows(roomier), true);
+    assert.equal(shows({ ...roomier, width: roomier.width - 1 }), false);
+  });
+
+  test("it never moves the options to another arrangement, and their edge stands 60 px further in only where they share the row", () => {
+    const merged = at(844, 390, 1, 47, PLAYER);
+    const place = besideChat(optionsArrangement(merged), true);
+    const edges = mergedEdges(merged, merged.toolbar, true);
+    assert.equal(edges.right, mergedEdges(merged, merged.toolbar).right + CHAT_EXTRA);
+    assert.equal(844 - 47 - 47 - edges.left - edges.right - 1 - 8, place.room, "the element still holds its room");
+    const stacked = optionsArrangement(at(390, 844, 1, 0, PLAYER));
+    assert.deepEqual(besideChat(stacked, true), stacked, "a row of its own loses nothing");
   });
 });
 

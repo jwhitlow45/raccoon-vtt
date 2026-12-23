@@ -1,5 +1,5 @@
 import { pointerWords } from "../lib/pointerWords.ts";
-import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type Ref, type RefObject } from "react";
+import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode, type Ref, type RefObject } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { listenToastEscape } from "./toastEscape.ts";
 import { useStore } from "zustand";
@@ -53,7 +53,7 @@ import { headerStacks, SHEET_HEADER, SHEET_HEADER_STACKED, pageHeightOf, sheetKe
 import { useFollowJoins } from "../features/encounter/joinAway.ts";
 import { SHORT_LANDSCAPE_MAX, useBandStep, useTopBars, useTurnPlacement, useTurnPlaces, type TurnPlacement } from "../features/encounter/band.ts";
 import { FightWatch, InitiativeStrip, useYourTurnNotice, type StripFit, type TurnFacts } from "../features/encounter/InitiativeStrip.tsx";
-import { panelById, panelSections, panelsFor, panelSubject, SOUND_PANEL, subpageBack, subpageKey, TIME_PANEL, usePanelScroll, useSubpageFocus, type PanelClose, type PanelDef, type PanelHeader } from "../features/panels.ts";
+import { CHAT_PANEL, panelById, panelSections, panelsFor, panelSubject, SOUND_PANEL, subpageBack, subpageKey, TIME_PANEL, usePanelScroll, useSubpageFocus, type PanelClose, type PanelDef, type PanelHeader } from "../features/panels.ts";
 import { PartyDock } from "../features/party/PartyDock.tsx";
 import { HandoutPopup } from "../features/handouts/HandoutPopup.tsx";
 import { GridHold } from "../features/grid/hold.ts";
@@ -86,7 +86,7 @@ import { barInset, chromeZoom, effectiveZoom, smallUi, useLayoutSize } from "../
 import { uiScale as uiScaleNow, usePanelWidth, useUiScale } from "../features/device/settings.ts";
 import { activeTool, TOOLS, toolsFor, type ToolDef } from "../features/tools.ts";
 import { HIDDEN_TOOLS_BUTTON, SETUP_BUTTON, SETUP_TOOLS, toolbarButtons, type HiddenToolCounts } from "../features/toolbarOrder.ts";
-import { Icon } from "../components/Icon.tsx";
+import { Icon, type IconName } from "../components/Icon.tsx";
 import { Menu, type MenuItem, type MenuSection } from "../components/Menu.tsx";
 import { Popover, usePopover, type PopoverHandle } from "../components/Popover.tsx";
 import { popoverSlot } from "../components/popoverRules.ts";
@@ -158,6 +158,8 @@ import { clockLinesShown, playerWaits } from "./timeSound.ts";
 import { inModal, ModalSlots, useModalSlot } from "./modalSlot.tsx";
 import { useLasting } from "./lasting.ts";
 import {
+  besideChat,
+  chatOnBar,
   FLOAT_MAX,
   inToolbarRow,
   optionsLift,
@@ -367,7 +369,9 @@ function useOptionsBox(scale: number, toolbar: RefObject<HTMLElement | null>, li
  * - The panels move behind one Panels button that opens a sheet listing
  *   all of them as large buttons. Panel names are long words, so a row of
  *   them could show three at most, and a list shows every one at once. An
- *   open panel's sheet has a back button to that list.
+ *   open panel's sheet has a back button to that list. The panel of messages
+ *   has a button of its own beside Panels where the toolbar has the room
+ *   (optionsLayout.ts chatOnBar), and leads that list.
  * From 900 px up the tools fit, and the side panel's tabs stand in one
  * row, the most used first and the rest behind More, whose menu lists
  * them (pages/SideTabs.tsx).
@@ -658,7 +662,6 @@ function RoomPage() {
   const joinWaiting = useJoinRequestsRoom();
   const badges: Record<string, number> = { log: unread, journal: journalUnread, dm: uploadWaiting + joinWaiting };
   const badgeLabels: Record<string, string> = { dm: dmBadgeLabel(uploadWaiting, joinWaiting) };
-  const panelsLabel = panelsButtonLabel(unread + journalUnread, uploadWaiting, joinWaiting);
   usePdfJobRoom();
   useTypedHold();
   // A player's log names their own creatures on another scene by the names read here (features/log/ownNames.ts).
@@ -703,6 +706,12 @@ function RoomPage() {
       if (e?.detail === 0 && e.currentTarget !== null && e.currentTarget === document.activeElement) focusNext.current = { kind: "list" };
       setPicker(true);
     }
+  };
+  // The panel of messages from its own button on a phone's toolbar: opened, or shown again with focus on its title as Panels brings a hidden sheet back, or closed where it shows. A key's press starts at its title too, so Tab goes on into it.
+  const toggleChat = (e: ReactMouseEvent<HTMLButtonElement>) => {
+    if (sheet?.id === CHAT_PANEL) return closeSheets();
+    if (mounted?.id === CHAT_PANEL || (e.detail === 0 && e.currentTarget === document.activeElement)) focusNext.current = { kind: "panel" };
+    ui.openPanel(CHAT_PANEL, { pane: "top" });
   };
   // Android's Back closes the sheet before it leaves the room (lib/backClose.ts).
   const sheetOpen = sheet !== undefined || pickerOpen;
@@ -854,8 +863,14 @@ function RoomPage() {
   const optionsDrawn = tool.Options !== undefined && optionsShown && !sheet && !pickerOpen;
   const named = !wide || touchFirst;
   const arrangementInput = { width, height, sidePanel: sideShown, panelWidth, safeLeft: safe.left, safeRight: safe.right, safeTop: safe.top, safeBottom: safe.bottom, toolbar: toolbarShape(tools, wide, hiddenToolCounts(hiddenTools)), named, dm: role === "dm" };
-  const optionsPlaceNow = optionsArrangement(arrangementInput);
-  const optionsEdges = mergedEdges(arrangementInput, optionsPlaceNow.arrangement === "pair" ? PAIR : arrangementInput.toolbar);
+  const arranged = optionsArrangement(arrangementInput);
+  // Messages take a button of their own beside Panels where the toolbar has the room. "View as a player" keeps its toolbar to what the DM checks there.
+  const chatPanel = preview ? undefined : panels.find((p) => p.id === CHAT_PANEL);
+  const chatButton = chatPanel !== undefined && chatOnBar(arrangementInput, arranged);
+  const optionsPlaceNow = besideChat(arranged, chatButton);
+  const optionsEdges = mergedEdges(arrangementInput, optionsPlaceNow.arrangement === "pair" ? PAIR : arrangementInput.toolbar, chatButton);
+  // With that button there, its badge counts the messages, and Panels counts what waits behind Panels alone.
+  const behindPanels = (chatButton ? 0 : unread) + journalUnread;
   /*
    * The pair's last tool and tuck (docs/design/design-v1-tool-options.md 5.2, 5.4),
    * this page's own, in its scope. Any way a tool becomes active makes it
@@ -1528,8 +1543,9 @@ function RoomPage() {
           panelsOpen={sheet !== undefined || pickerOpen}
           hiddenSheet={mounted && !sheet ? mounted.title : null}
           onPanels={togglePanels}
-          unread={unread + journalUnread + uploadWaiting + joinWaiting}
-          unreadLabel={panelsLabel}
+          chat={chatPanel && chatButton ? { title: chatPanel.title, icon: chatPanel.icon, open: sheet?.id === CHAT_PANEL, unread, onPress: toggleChat } : null}
+          unread={behindPanels + uploadWaiting + joinWaiting}
+          unreadLabel={panelsButtonLabel(behindPanels, uploadWaiting, joinWaiting)}
           panelsRef={panelsRef}
           sideHidden={wide && sidePanelHidden}
           sidePanelId={sidePanelId}
@@ -2772,11 +2788,13 @@ function Toolbar(props: {
   toolbar: RefObject<HTMLElement | null>;
   panelsOpen: boolean;
   onPanels(): void;
-  /** Unread messages in the Log and unread journal pages, and a PDF upload waiting, which sit behind the Panels button on phones. */
+  /** The panel of messages as a button of its own before Panels, on a phone whose toolbar has the room (pages/optionsLayout.ts chatOnBar), or null. */
+  chat: { title: string; icon: IconName; open: boolean; unread: number; onPress(e: ReactMouseEvent<HTMLButtonElement>): void } | null;
+  /** What waits behind the Panels button on phones: unread messages, unless `chat` counts them on a button of its own, unread journal pages, a PDF upload and join requests. */
   unread: number;
   /** What the count says to a screen reader, such as "2 unread, 1 upload waiting". */
   unreadLabel: string;
-  panelsRef: Ref<HTMLButtonElement>;
+  panelsRef: RefObject<HTMLButtonElement | null>;
   /** A phone's hidden sheet, which Panels shows again: its button says so. */
   hiddenSheet: string | null;
   /** The side panel is hidden from 900 px up: Panels shows at the toolbar's right end, which brings it back (docs/design/design-v1-layout-hierarchy.md 4.1). */
@@ -2860,6 +2878,20 @@ function Toolbar(props: {
     const to = toolbarButtonFor(swap.held, { pair, ids: layout.ids, inUse: props.tool });
     const button = to === PAIR_SECOND ? all.anchor.current : to === SETUP_BUTTON ? setup.anchor.current : to === HIDDEN_TOOLS_BUTTON ? back.anchor.current : props.toolbar.current?.querySelector<HTMLElement>(`[data-tool="${to}"]`);
     button?.focus();
+  });
+  // The same for the button of messages where the new row has no room for it: focus on it goes to Panels, whose list its tile leads.
+  const { chat, panelsRef } = props;
+  const chatRef = useRef<HTMLButtonElement>(null);
+  const chatDrawn = useRef(chat !== null);
+  const chatHadFocus = useRef(false);
+  if (chatDrawn.current !== (chat !== null)) {
+    chatDrawn.current = chat !== null;
+    chatHadFocus.current = chat === null && chatRef.current !== null && chatRef.current === document.activeElement;
+  }
+  useLayoutEffect(() => {
+    if (!chatHadFocus.current) return;
+    chatHadFocus.current = false;
+    panelsRef.current?.focus({ preventScroll: true });
   });
   const showItems = (parts: readonly HiddenPart[]): MenuItem[] =>
     parts.map((p) => {
@@ -3053,7 +3085,13 @@ function Toolbar(props: {
           </div>
         ) : null
       ) : (
-        <div style={{ flex: "none", display: "flex", alignItems: "center", height: "100%", paddingLeft: theme.space(1), borderLeft: `${theme.line.border}px solid ${theme.color.border}`, pointerEvents: "auto" }}>
+        <div style={{ flex: "none", display: "flex", alignItems: "center", gap: theme.space(1), height: "100%", paddingLeft: theme.space(1), borderLeft: `${theme.line.border}px solid ${theme.color.border}`, pointerEvents: "auto" }}>
+          {chat ? (
+            <ToolButton ref={chatRef} label={chat.title} action={panelAction(CHAT_PANEL)} active={chat.open} onClick={chat.onPress} size={inRow ? size : "panels"}>
+              <Stacked icon={<Icon name={chat.icon} size={TOOL_ICON_PX} />} text={chat.title} />
+              <Badge count={chat.unread} corner />
+            </ToolButton>
+          ) : null}
           <ToolButton ref={props.panelsRef} label="Panels" active={props.panelsOpen} onClick={props.onPanels} describedBy={props.hiddenSheet ? `${ids}-sheet` : undefined} size={inRow ? size : "panels"}>
             <Stacked icon={panelsIcon} text="Panels" />
             <Badge count={props.unread} corner label={props.unreadLabel} />
@@ -3173,6 +3211,11 @@ function panelTile(panelId: string): string {
   return `panel-${panelId}`;
 }
 
+/** The mark a panel's tile and its own button on a phone's toolbar share (`data-rvtt-action`), so the check of control names counts the two as one action. */
+function panelAction(panelId: string): string {
+  return `panel:${panelId}`;
+}
+
 /** A pick on the list drawn under a panel during its swipe back, which no press reaches. */
 function noPick(): void {}
 
@@ -3218,7 +3261,7 @@ function PanelPicker(props: { panels: PanelDef[]; current: string; badges: Recor
                 <Row
                   opener={panelTile(p.id)}
                   // The part a panel is, for a Show's focus and the parts' e2e probes (features/modules/ShowFocus.tsx).
-                  {...(MODULE_PANELS.has(p.id) ? { data: partMark(MODULE_PANELS.get(p.id)!) } : null)}
+                  data={{ ...(p.id === CHAT_PANEL ? { "data-rvtt-action": panelAction(p.id) } : null), ...(MODULE_PANELS.has(p.id) ? partMark(MODULE_PANELS.get(p.id)!) : null) }}
                   leading={<Icon name={p.icon} size="md" style={{ color: current ? theme.color.accent : theme.color.textMuted }} />}
                   title={p.title}
                   trailing={count > 0 ? <Badge count={count} label={props.badgeLabels[p.id]} /> : undefined}
@@ -3286,7 +3329,7 @@ function ToolButton(props: {
    */
   tip?: "shared" | "native" | "none";
   active: boolean;
-  onClick(): void;
+  onClick(e: ReactMouseEvent<HTMLButtonElement>): void;
   floating?: boolean;
   iconOnly?: boolean;
   /** A button that shows or hides something it names (`controls`), which says so in place of a pressed state. */
@@ -3309,6 +3352,8 @@ function ToolButton(props: {
   tool?: string;
   /** The part of the app the tool is, as `data-part` (features/modules/gate.ts partMark), for the parts' e2e probes. */
   part?: ModuleId | null;
+  /** What it does, as `data-rvtt-action`, where another control on the page does the same under the same name (panelAction). */
+  action?: string;
   children: ReactNode;
 }) {
   const popup = props.popup ?? props.keysMenu;
@@ -3339,6 +3384,7 @@ function ToolButton(props: {
         type="button"
         {...onBoard.attrs}
         data-tool={props.tool}
+        data-rvtt-action={props.action}
         {...(props.part ? partMark(props.part) : null)}
         data-active={props.active}
         aria-pressed={expanded === undefined && !popup ? props.active : undefined}
