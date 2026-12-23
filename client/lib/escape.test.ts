@@ -73,13 +73,13 @@ describe("Escape in the room", () => {
 });
 
 describe("a field that saves when it loses focus", () => {
-  const press = (key: string, isComposing = false) => ({ key, nativeEvent: { isComposing } });
+  const press = (key: string, isComposing = false, defaultPrevented = false) => ({ key, defaultPrevented, nativeEvent: { isComposing } });
 
   test("Escape restores the value and the blur after it saves nothing", () => {
     let restored = 0;
     const mark = createEscapeDiscard(() => () => void restored++);
     mark.onFocus();
-    mark.onKeyDown(press("Escape"));
+    assert.equal(mark.onKeyDown(press("Escape")), true);
     assert.equal(restored, 1);
     assert.equal(mark.blurSaves(), false);
     // The mark is read once: the next blur, after typing again, saves.
@@ -92,6 +92,22 @@ describe("a field that saves when it loses focus", () => {
     mark.onKeyDown(press("a"));
     mark.onKeyDown(press("Escape", true));
     assert.equal(restored, 0);
+    assert.equal(mark.blurSaves(), true);
+  });
+
+  test("an Escape a toast already used drops nothing, and the blur after new text saves it (D-261222-733)", () => {
+    let restored = 0;
+    const mark = createEscapeDiscard(() => () => void restored++);
+    mark.onFocus();
+    assert.equal(mark.onKeyDown(press("Escape", false, true)), false);
+    assert.equal(restored, 0, "the text stays");
+    assert.equal(mark.blurSaves(), true);
+  });
+
+  test("typing clears a mark whose blur never came, so the next blur saves", () => {
+    const mark = createEscapeDiscard(() => () => {});
+    mark.onKeyDown(press("Escape"));
+    mark.onType();
     assert.equal(mark.blurSaves(), true);
   });
 

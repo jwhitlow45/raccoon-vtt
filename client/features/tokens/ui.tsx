@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode, type Ref, type RefObject } from "react";
+import { useEffect, useRef, useState, type ComponentProps, type CSSProperties, type KeyboardEvent, type ReactNode, type Ref, type RefObject } from "react";
 import { Button } from "../../components/Button.tsx";
 import type { IconName } from "../../components/Icon.tsx";
 import { buttonLook } from "../../components/looks.ts";
 import { FieldRow as PanelFieldRow, fieldStyle, NUMBER_FIELD_WIDTH, Select as FieldSelect, useRowHint } from "../../components/Field.tsx";
 import { useHeld } from "../../components/Held.tsx";
 import { Help, Section as PanelSection } from "../../components/Panel.tsx";
+import { useEscapeDiscard } from "../../lib/escape.ts";
 import { passWords } from "../../lib/pointerWords.ts";
 import { useSelectAgain } from "../../lib/selectAgain.ts";
 import { SAVED_VALUE_ATTR } from "../../lib/sheetSwipe.ts";
@@ -51,8 +52,11 @@ type DraftFocus = {
   onType(): void;
   /** Ends the edit. False when Escape asked to throw the draft away, so the field must not commit it. */
   onBlur(): boolean;
-  /** Escape: puts the outside value back and blurs the field without saving. The room's Escape then moves focus to the field's home (lib/escape.ts). */
-  discard(input: HTMLElement): void;
+  /**
+   * Escape: puts the outside value back and blurs the field without saving. The room's Escape then moves focus to the
+   * field's home (lib/escape.ts). An Escape already used, such as by an open toast, leaves the field and its draft as they are.
+   */
+  onKeyDown(e: KeyboardEvent<HTMLElement>): void;
 };
 
 /**
@@ -68,7 +72,7 @@ function useDraft(value: string, number = false): [string, (v: string) => void, 
   // blur() runs the blur handler at once, from the render that still holds
   // the edited draft, before the reset below can render. So Escape leaves
   // this mark for that handler instead of relying on the reset.
-  const discarding = useRef(false);
+  const drop = useEscapeDiscard(() => setDraft(value));
   const leave = useRef<() => void>(() => {});
   const box = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
   const selectAgain = useSelectAgain([box], number);
@@ -79,7 +83,7 @@ function useDraft(value: string, number = false): [string, (v: string) => void, 
   }, [value, selectAgain]);
   useEffect(
     () => () => {
-      if (editing.current && !discarding.current) leave.current();
+      if (editing.current && drop.blurSaves()) leave.current();
     },
     [],
   );
@@ -88,22 +92,17 @@ function useDraft(value: string, number = false): [string, (v: string) => void, 
     setDraft,
     {
       // Focus alone is no edit: a focused field nobody typed in goes on following the outside value, so its blur sends nothing stale.
-      onFocus: () => {
-        discarding.current = false;
-      },
+      onFocus: drop.onFocus,
       onType: () => {
         editing.current = true;
+        drop.onType();
       },
       onBlur: () => {
         editing.current = false;
-        const keep = !discarding.current;
-        discarding.current = false;
-        return keep;
+        return drop.blurSaves();
       },
-      discard: (input) => {
-        discarding.current = true;
-        setDraft(value);
-        input.blur();
+      onKeyDown: (e) => {
+        if (drop.onKeyDown(e)) e.currentTarget.blur();
       },
     },
     leave,
@@ -159,9 +158,7 @@ export function TextField(props: {
           setDraft(e.target.value);
         }}
         // Enter adds a line here, so only Escape is ours. It drops the edit as a one-line field's does, since the blur would save it.
-        onKeyDown={(e) => {
-          if (e.key === "Escape" && !e.nativeEvent.isComposing) focus.discard(e.currentTarget);
-        }}
+        onKeyDown={focus.onKeyDown}
         style={{ ...fieldStyle({ disabled }), width: "100%", padding: theme.space(3), resize: "vertical", lineHeight: theme.leading.body, ...props.style }}
       />
     );
@@ -177,7 +174,7 @@ export function TextField(props: {
       }}
       onKeyDown={(e) => {
         if (e.key === "Enter") e.currentTarget.blur();
-        if (e.key === "Escape" && !e.nativeEvent.isComposing) focus.discard(e.currentTarget);
+        focus.onKeyDown(e);
       }}
       style={{ ...fieldStyle({ disabled }), flex: 1, width: "100%", ...props.style }}
     />
@@ -288,7 +285,7 @@ function DraftNumber(props: NumberFieldProps & { align: "right" | "center" }) {
       }}
       onKeyDown={(e) => {
         if (e.key === "Enter") e.currentTarget.blur();
-        if (e.key === "Escape" && !e.nativeEvent.isComposing) focus.discard(e.currentTarget);
+        focus.onKeyDown(e);
       }}
       style={{ ...fieldStyle({ disabled: disabled || props.unavailable }), width: props.width ?? NUMBER_FIELD_WIDTH, textAlign: props.align, fontVariantNumeric: "tabular-nums" }}
     />

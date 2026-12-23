@@ -50,11 +50,14 @@ export function leaveField(field: Element | null): boolean {
  */
 export const roomLetGo = new WeakSet<Event>();
 
-type EscapeKey = { key: string; nativeEvent: { isComposing: boolean } };
+type EscapeKey = { key: string; defaultPrevented: boolean; nativeEvent: { isComposing: boolean } };
 
 export type EscapeDiscard = {
   onFocus(): void;
-  onKeyDown(e: EscapeKey): void;
+  /** The user typed: what they type now is theirs to save, whatever an earlier Escape dropped. */
+  onType(): void;
+  /** Whether this press was the Escape that drops the edit. */
+  onKeyDown(e: EscapeKey): boolean;
   /** Whether the blur now under way may save. Reads the mark once. */
   blurSaves(): boolean;
 };
@@ -66,10 +69,14 @@ export function createEscapeDiscard(restore: () => () => void): EscapeDiscard {
     onFocus() {
       discarding = false;
     },
+    onType() {
+      discarding = false;
+    },
     onKeyDown(e) {
-      if (e.key !== "Escape" || e.nativeEvent.isComposing) return;
+      if (e.key !== "Escape" || e.defaultPrevented || e.nativeEvent.isComposing) return false;
       discarding = true;
       restore()();
+      return true;
     },
     blurSaves() {
       const keep = !discarding;
@@ -85,8 +92,10 @@ export function createEscapeDiscard(restore: () => () => void): EscapeDiscard {
  * follows, from the room moving focus to the field's home or from a full
  * sheet closing around it, saves nothing. The field's own key handler runs
  * before either, which is what lets the mark be set in time. A later focus
- * clears a mark whose blur never came. A composing Escape belongs to the
- * input method and sets nothing.
+ * or typing clears a mark whose blur never came. A composing Escape belongs
+ * to the input method, and one already used, such as by an open toast, to
+ * whatever took it: Room leaves focus in the field then, so neither drops
+ * anything or sets the mark.
  */
 export function useEscapeDiscard(restore: () => void): EscapeDiscard {
   const latest = useRef(restore);

@@ -293,7 +293,10 @@ function PhaseName(props: { name: string; onSave(name: string): void }) {
         aria-label="Phase name"
         value={text}
         maxLength={80}
-        onChange={(e) => setText(e.target.value)}
+        onChange={(e) => {
+          drop.onType();
+          setText(e.target.value);
+        }}
         onFocus={drop.onFocus}
         onBlur={() => (drop.blurSaves() ? save() : undefined)}
         onKeyDown={(e) => {

@@ -65,7 +65,10 @@ export function NumberInput(props: { label: string; value: number; min: number; 
       inputMode="numeric"
       value={text}
       disabled={disabled}
-      onChange={(e) => setText(e.target.value)}
+      onChange={(e) => {
+        drop.onType();
+        setText(e.target.value);
+      }}
       onFocus={drop.onFocus}
       onBlur={(e) => (drop.blurSaves() ? commit(e.target.value) : undefined)}
       onKeyDown={(e) => {

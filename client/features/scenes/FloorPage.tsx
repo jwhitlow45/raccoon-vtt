@@ -173,6 +173,7 @@ function FloorName(props: { floor: Scene; others: readonly Scene[]; select: bool
           error={error !== null}
           aria-describedby={error !== null ? `${props.inputId}-error` : undefined}
           onChange={(e) => {
+            drop.onType();
             setText(e.target.value);
             setError(null);
           }}
