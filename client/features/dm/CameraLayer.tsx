@@ -3,9 +3,10 @@ import { liveCameraSlot, onCameraMove } from "../../state/liveCamera.ts";
 import type { ControllerProps } from "../layers.ts";
 import { useRoomScope, useScoped } from "../../state/scope.ts";
 import { useRoomActions, useRoomView } from "../../state/view.ts";
-import { currentFocus, focusEvent, focusFromStage, publishFocus } from "./camera.ts";
+import { currentFocus, focusEvent, focusScene, followSends, publishFocus, stillCamera, type Sent } from "./camera.ts";
 import { sendsView, useShowView, viewEvent } from "./tableDisplay.ts";
 import { playersSee } from "#shared/rules/floors.ts";
+import type { RoomState } from "#shared/model.ts";
 
 /** At most this often while the DM pans with "Follow me" on: smooth enough to follow, light on the players' phones. */
 const FOLLOW_MS = 120;
@@ -19,8 +20,12 @@ const FOLLOW_MS = 120;
  * pan inside the board's cull step renders nothing
  * (docs/design/design-v1-relief-pan.md 6.3). On a DM's device it publishes the
  * camera for "Bring everyone here", and while "Follow me" is on it sends
- * the camera to the players, throttled, plus once more whenever someone
- * comes online, so a player who joins mid-scene catches up.
+ * the middle of the DM's clear map to the players as the camera or the view
+ * moves, throttled (camera.ts followSends). It sends once more as Follow me
+ * goes on and as players come to see the floor on this screen, both read
+ * from the confirmed state. A player who arrives gets the last one from the
+ * room (server/rooms/actor.ts), so nothing goes out for them here, where it
+ * would move everyone else's map too.
  *
  * With "Show my view on the table display" on, it also sends the area it
  * shows to table displays (docs/design/design-v1-dm-tools.md 3.1), as often as
@@ -37,7 +42,13 @@ export function CameraController(props: ControllerProps) {
   const actions = useRoomActions();
   const scope = useRoomScope();
   const follow = useRoomView((s) => s.view?.meta.view.follow === true);
-  const online = useRoomView((s) => s.online);
+  // What the room holds, not what this page expects of it: a frame can pass the change it follows on the way.
+  const heard = useRoomView((s) => {
+    const settled = s.confirmed ?? s.view;
+    if (settled?.meta.view.follow !== true) return "off";
+    return playersSee(settled as RoomState, props.scene.id) ? "seen" : "on";
+  });
+  const open = useRoomView((s) => s.connection === "open");
   const dm = props.role === "dm";
   const sceneId = props.scene.id;
   const lastSentRef = useRef(Number.NEGATIVE_INFINITY);
@@ -63,16 +74,22 @@ export function CameraController(props: ControllerProps) {
     actions.sendEph(e);
   };
 
+  /** The camera and view the players were last sent, or null while the next send is owed. */
+  const lastFocusRef = useRef<Sent | null>(null);
+  const shot = (): Sent => ({ sceneId, camera: liveRef.current.camera, view: liveRef.current.view });
+  const due = () => followSends({ on: dm && follow && heard !== "off", open, now: shot(), sent: lastFocusRef.current, still: stillCamera(scope) });
   const send = () => {
     const f = currentFocus(scope);
-    if (f && f.sceneId === sceneId) actions.sendEph(focusEvent(f));
+    if (!f || f.sceneId !== sceneId || !due()) return;
+    actions.sendEph(focusEvent(f));
+    lastFocusRef.current = shot();
     lastSentRef.current = performance.now();
   };
 
   // Each render and each camera move, read the camera then.
   const publish = () => {
     if (!dm) return;
-    publishFocus(scope, { sceneId, ...focusFromStage(liveRef.current) });
+    publishFocus(scope, { sceneId, live: liveRef.current });
     if (toDisplays) {
       const viewWait = FOLLOW_MS - (performance.now() - viewSentRef.current);
       if (viewWait <= 0) sendView();
@@ -81,16 +98,26 @@ export function CameraController(props: ControllerProps) {
         sendView();
       }, viewWait);
     }
-    if (!follow) return;
+    if (!due()) return;
     const wait = FOLLOW_MS - (performance.now() - lastSentRef.current);
     if (wait <= 0) send();
     else timerRef.current ??= setTimeout(() => {
       timerRef.current = null;
-      send();
+      sendRef.current();
     }, wait);
   };
+  // The timer sends what the page knows as it fires, not as it was set.
+  const sendRef = useRef(send);
+  sendRef.current = send;
   const publishRef = useRef(publish);
   publishRef.current = publish;
+  // Follow me has gone on, or players have come to see this floor: the publish below, in the same commit, then sends whatever the camera.
+  const heardBefore = useRef(heard);
+  useEffect(() => {
+    const was = heardBefore.current;
+    heardBefore.current = heard;
+    if ((was === "off" && heard !== "off") || (was === "on" && heard === "seen")) lastFocusRef.current = null;
+  }, [heard]);
   useEffect(() => publishRef.current());
   useEffect(
     () =>
@@ -100,15 +127,6 @@ export function CameraController(props: ControllerProps) {
       }),
     [camera],
   );
-
-  // `send` reads the latest focus when it runs, so it is not a dependency.
-  useEffect(() => {
-    if (dm && follow) send();
-    else if (timerRef.current) {
-      clearTimeout(timerRef.current);
-      timerRef.current = null;
-    }
-  }, [dm, follow, online, sceneId]);
 
   // Once when the switch goes on, this device comes to the players' scene or a pause ends, and once more when another display connects.
   useEffect(() => {
@@ -126,7 +144,7 @@ export function CameraController(props: ControllerProps) {
       viewTimerRef.current = null;
       if (timerRef.current) clearTimeout(timerRef.current);
       timerRef.current = null;
-      if (currentFocus(scope)?.sceneId === sceneId) publishFocus(scope, null);
+      if (focusScene(scope) === sceneId) publishFocus(scope, null);
     },
     [scope, sceneId],
   );

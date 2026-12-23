@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { ephEventSchema } from "#shared/protocol.ts";
 import { cameraForView } from "../../lib/camera.ts";
-import { TOP_DOWN, toView } from "../../lib/view.ts";
-import { focusEvent, focusFromStage } from "./camera.ts";
+import { isometric, TOP_DOWN, toView } from "../../lib/view.ts";
+import { fitSlot } from "../../canvas/fitSlot.ts";
+import { RoomScope } from "../../state/scope.ts";
+import { currentFocus, focusEvent, focusFromStage, focusScene, followSends, publishFocus, type Sent } from "./camera.ts";
 
 describe("follow the DM's camera", () => {
   test("a player's canvas of the same size lands exactly on the DM's camera", () => {
@@ -24,5 +26,58 @@ describe("follow the DM's camera", () => {
     const e = focusEvent({ x: 5000, y: -5000, zoom: 400 });
     assert.deepEqual(e, { k: "focus", x: 1000, y: -1000, zoom: 100 });
     assert.ok(ephEventSchema.safeParse(e).success);
+  });
+});
+
+describe("what the DM sends is the middle of their clear map", () => {
+  const live = { camera: { x: 0, y: 0, scale: 40 }, viewport: { width: 1200, height: 800 }, view: TOP_DOWN };
+
+  test("the point is worked out as it is read, so a sheet opened since the map last moved counts", () => {
+    const scope = new RoomScope();
+    let clear = { top: 0, right: 0, bottom: 0, left: 0 };
+    scope.get(fitSlot).clear = () => clear;
+    publishFocus(scope, { sceneId: "s1", live });
+    assert.deepEqual(currentFocus(scope), { sceneId: "s1", x: 15, y: 10, zoom: 40 });
+    clear = { ...clear, right: 400, top: 80 };
+    assert.deepEqual(currentFocus(scope), { sceneId: "s1", x: 10, y: 11, zoom: 40 });
+  });
+
+  test("the scene alone tells a button it can send, and leaving the canvas clears it", () => {
+    const scope = new RoomScope();
+    assert.equal(focusScene(scope), null);
+    publishFocus(scope, { sceneId: "s1", live });
+    assert.equal(focusScene(scope), "s1");
+    publishFocus(scope, null);
+    assert.equal(currentFocus(scope), null);
+  });
+});
+
+describe("Follow me sends as this screen moves, and at nothing else", () => {
+  const now: Sent = { sceneId: "s1", camera: { x: 10, y: 20, scale: 40 }, view: TOP_DOWN };
+  const same = (): Sent => ({ ...now, camera: { ...now.camera } });
+  const sends = (over: Partial<Parameters<typeof followSends>[0]> = {}) => followSends({ on: true, open: true, now, sent: same(), ...over });
+
+  test("nothing for a render, a panel over the map, or anyone who arrives or leaves", () => {
+    assert.equal(sends(), false);
+  });
+
+  test("for the camera, the view, the scene or floor, and when the next send is owed", () => {
+    for (const camera of [{ x: 11, y: 20, scale: 40 }, { x: 10, y: 21, scale: 40 }, { x: 10, y: 20, scale: 41 }]) assert.equal(sends({ now: { ...now, camera } }), true);
+    assert.equal(sends({ now: { ...now, view: isometric(0) } }), true);
+    assert.equal(sends({ now: { ...now, view: isometric(1) }, sent: { ...now, view: isometric(0) } }), true, "a turn of the board");
+    assert.equal(sends({ now: { ...now, view: isometric(1) }, sent: { ...now, view: isometric(1) } }), false);
+    assert.equal(sends({ now: { ...now, sceneId: "upper" } }), true);
+    assert.equal(sends({ sent: null }), true);
+  });
+
+  test("never with Follow me off, nor while the socket is down, when what it sent would be lost", () => {
+    for (const over of [{ on: false }, { open: false }]) assert.equal(sends({ ...over, sent: null }), false);
+  });
+
+  test("a map the app moved under the DM's own panel is not followed, and the DM's next move is", () => {
+    const moved = { ...now, camera: { x: 10, y: -90, scale: 40 } };
+    assert.equal(sends({ now: moved, still: { ...moved.camera } }), false);
+    assert.equal(sends({ now: { ...moved, camera: { x: 10, y: -91, scale: 40 } }, still: moved.camera }), true);
+    assert.equal(sends({ now: moved, still: moved.camera, sent: null }), true, "Follow me goes on: the players come to what shows");
   });
 });

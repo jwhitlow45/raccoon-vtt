@@ -9,7 +9,7 @@ import { Switch } from "../../components/Switch.tsx";
 import { theme } from "../../lib/theme.ts";
 import { useRoomScope, useScoped } from "../../state/scope.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
-import { currentFocus, focusEvent, subscribeFocus } from "./camera.ts";
+import { currentFocus, focusEvent, focusScene as sceneInFocus, subscribeFocus } from "./camera.ts";
 import { followAtOf, sendFollow } from "./followReceipt.ts";
 import { viewAsSlot } from "./viewAs.tsx";
 import { PartySightToggle } from "../vision/PartySightToggle.tsx";
@@ -45,7 +45,7 @@ export function ViewControls(props: { screens: GroupFold; check: GroupFold }) {
   const floorName = useRoomView((s) => (s.sceneId ? (s.view?.scenes[s.sceneId]?.floor?.name ?? "") : ""));
   const scope = useRoomScope();
   const subscribe = useCallback((listener: () => void) => subscribeFocus(scope, listener), [scope]);
-  const focus = () => currentFocus(scope)?.sceneId ?? null;
+  const focus = () => sceneInFocus(scope);
   // The same reader serves a render to markup, so a test can draw the panel (panels/DmPanel.test.ts).
   const focusScene = useSyncExternalStore(subscribe, focus, focus);
   const [sent, setSent] = useState(false);

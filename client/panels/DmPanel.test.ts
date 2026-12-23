@@ -4,6 +4,7 @@ import { describe, test } from "node:test";
 import { createStore } from "zustand/vanilla";
 import type { RoomState } from "#shared/model.ts";
 import { room, scene } from "#shared/testutil.ts";
+import { TOP_DOWN } from "../lib/view.ts";
 import { RoomScope } from "../state/scope.ts";
 
 /*
@@ -180,7 +181,7 @@ describe("Players' screens on a scene of several floors (docs/design/design-v1-f
   };
   const at = (view: RoomState, sceneId: string) => {
     const scope = new RoomScope();
-    publishFocus(scope, { sceneId, x: 4, y: 4, zoom: 40 });
+    publishFocus(scope, { sceneId, live: { camera: { x: 0, y: 0, scale: 40 }, viewport: { width: 320, height: 320 }, view: TOP_DOWN } });
     return screens(draw({ view, sceneId, scope }));
   };
 

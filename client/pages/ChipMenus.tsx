@@ -11,7 +11,7 @@ import { addsWords, useTooltip } from "../components/Tooltip.tsx";
 import { ClockSteps } from "../features/clock/StepButtons.tsx";
 import { chipName, chipText } from "../features/clock/words.ts";
 import { uiScale } from "../features/device/settings.ts";
-import { currentFocus, subscribeFocus } from "../features/dm/camera.ts";
+import { currentFocus, focusScene as sceneInFocus, subscribeFocus } from "../features/dm/camera.ts";
 import { followAtOf } from "../features/dm/followReceipt.ts";
 import { usePreview } from "../features/dm/previewContext.ts";
 import { viewAsSlot } from "../features/dm/viewAs.tsx";
@@ -623,7 +623,7 @@ export function useDmMenuView(timeGaveWay: boolean, nowPlayingGaveWay: boolean, 
   const recent = useStore(recentStore, (s) => s.entries);
   const scope = useRoomScope();
   const subscribe = useCallback((listener: () => void) => subscribeFocus(scope, listener), [scope]);
-  const readFocus = () => currentFocus(scope)?.sceneId ?? null;
+  const readFocus = () => sceneInFocus(scope);
   // The same read serves a render to markup, so the room search's test can draw the menu's view (features/search/SearchSheet.test.ts).
   const focusScene = useSyncExternalStore(subscribe, readFocus, readFocus);
   const now = clock ? clockNow(clock, encounter) : null;
