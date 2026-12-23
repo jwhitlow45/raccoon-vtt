@@ -42,11 +42,11 @@ const TOKEN_PANEL: Placement = { kind: "drawn", surface: "Token panel", covers: 
 /** The drawer and the strip's folded form. */
 const ACTION_BAR_USES: Placement = { kind: "drawn", surface: "Action bar Uses", covers: ["classResources", "spellSlots"] };
 /**
- * ResourceSheet, the Classes sheet, the stat block editor (Fill from), the
- * paste dialog with an image (Stamp row). The Classes sheet counts for both
- * slot parts and hides only while both do (docs/design/design-v1-slots.md 4),
- * so no one part marks it and it covers neither. parts.markup.test.ts draws
- * that gate on its own.
+ * ResourceSheet, alone and as the Room's host draws it, the Classes sheet,
+ * the stat block editor (Fill from), the paste dialog with an image (Stamp
+ * row). The Classes sheet counts for both slot parts and hides only while
+ * both do (docs/design/design-v1-slots.md 4), so no one part marks it and it
+ * covers neither. parts.markup.test.ts draws that gate on its own.
  */
 const DIALOGS: Placement = { kind: "drawn", surface: "Dialogs and sheets", covers: ["classResources", "ddb", "builder"] };
 /** A cast block, a slot offer in the options store with RollOptions.tsx's fallback line, an area group save, which GroupSave.tsx draws. */
@@ -152,7 +152,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/features/tokens/RestSection.tsx", sites: 7, ...CHARACTERS },
   { file: "client/features/slots/HitDiceRows.tsx", sites: 9, ...CHARACTERS },
   // Token panel
-  { file: "client/features/combat/UsesSection.tsx", sites: 12, ...TOKEN_PANEL },
+  { file: "client/features/combat/UsesSection.tsx", sites: 10, ...TOKEN_PANEL },
   { file: "client/features/tokens/CompanionBlocks.tsx", sites: 18, ...TOKEN_PANEL },
   { file: "client/panels/TokenPanel.tsx", sites: 73, ...TOKEN_PANEL },
   { file: "client/features/images/ImageField.tsx", sites: 10, ...TOKEN_PANEL },
@@ -164,8 +164,9 @@ export const SURFACES: readonly SurfaceEntry[] = [
   // Dialogs and sheets
   { file: "client/features/images/RoomPaste.tsx", sites: 6, ...DIALOGS },
   { file: "client/features/pcstats/PcStatsEditor.tsx", sites: 97, ...DIALOGS },
-  { file: "client/features/resources/ResourceSheet.tsx", sites: 19, ...DIALOGS },
-  { file: "client/features/slots/ClassesSheet.tsx", sites: 10, ...DIALOGS },
+  { file: "client/features/resources/ResourceSheet.tsx", sites: 20, ...DIALOGS },
+  { file: "client/features/slots/ClassesSheet.tsx", sites: 11, ...DIALOGS },
+  { file: "client/features/tokens/SetupSheetsHost.tsx", sites: 3, ...DIALOGS },
   // Dice
   { file: "client/features/dice/DicePanel.tsx", sites: 8, ...DICE },
   { file: "client/features/dice/RollOptions.tsx", sites: 64, ...DICE },
@@ -183,7 +184,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/features/sound/device/DeviceSound.tsx", sites: 5, ...THIS_DEVICE },
   { file: "client/features/turnAlerts/TurnAlertsGroup.tsx", sites: 2, ...THIS_DEVICE },
   // ft-2: the toolbar, top bar, Panels list, More and Hidden tools menu
-  { file: "client/pages/Room.tsx", sites: 84, ...ROOM_CHROME },
+  { file: "client/pages/Room.tsx", sites: 85, ...ROOM_CHROME },
   { file: "client/pages/RoomChrome.tsx", sites: 16, ...ROOM_CHROME },
   // ft-2: the side tab row and its More menu
   { file: "client/pages/SideTabs.tsx", sites: 6, ...SIDE_TABS },
@@ -1226,6 +1227,8 @@ export const PRIMITIVES: readonly string[] = [
   "client/features/tokens/RestSection.tsx#RestSection",
   "client/features/tokens/Revive.tsx#ReviveButton",
   "client/features/tokens/SaveEndsFields.tsx#SaveEndsFields",
+  "client/features/tokens/SetupSheetsHost.tsx#SetupSheetOf",
+  "client/features/tokens/SetupSheetsHost.tsx#SetupSheetsHost",
   "client/features/tokens/SheetDialog.tsx#SheetDialog",
   "client/features/tokens/SheetLink.tsx#SheetLink",
   "client/features/tokens/StatBlockSection.tsx#SrdBlock",

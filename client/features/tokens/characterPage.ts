@@ -7,6 +7,7 @@ import type { HandBack } from "../../lib/handBack.ts";
 import { openerNow } from "../../lib/opener.ts";
 import { scopeSlot, useScoped, type RoomScope } from "../../state/scope.ts";
 import type { SheetMode } from "../resources/ResourceSheet.tsx";
+import { editsPcStats } from "./access.ts";
 
 /**
  * The character whose page the Characters panel shows
@@ -164,6 +165,23 @@ export function closeSetupSheet(store: StoreApi<SetupSheetState>, id: string): v
 
 /** What a setup sheet says once its character left the viewer's copy, or was given to someone else: its rows and picks stay to read, and Save is off. */
 export const CHARACTER_GONE = "This character was deleted or is no longer yours, so this cannot be saved.";
+
+/**
+ * The character a setup sheet works on, and whether it is the viewer's no
+ * longer. A character given to another player reaches this viewer without
+ * the classes and resources the sheet reads, so the sheet keeps `known`, the
+ * copy last seen while it was theirs. Null when it never was, which leaves
+ * nothing to draw.
+ */
+export function setupSheetCharacter(known: Character | null, character: Character | undefined, you: Parameters<typeof editsPcStats>[0]): { character: Character; gone: boolean } | null {
+  if (character && editsPcStats(you, character)) return { character, gone: false };
+  return known ? { character: known, gone: true } : null;
+}
+
+/** Whether the part a sheet belongs to shows on this device. The Classes sheet counts for both slot parts, so it hides only while both do (docs/design/design-v1-slots.md 4). */
+export function setupSheetShown(sheet: SetupSheet, shown: { classResources: boolean; spellSlots: boolean; hitDice: boolean }): boolean {
+  return sheet.kind === "classes" ? shown.spellSlots || shown.hitDice : shown.classResources;
+}
 
 /** The page that shows: the one picked, while it is one of the viewer's characters, else a player's only character until they pick. */
 export function shownPage(picked: string | null | undefined, mine: readonly Pick<Character, "id">[], dm: boolean): string | null {

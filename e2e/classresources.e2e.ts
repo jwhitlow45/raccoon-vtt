@@ -630,7 +630,10 @@ describe("raccoon-vtt: class resources", { timeout: 900_000 }, () => {
       await add.getByRole("checkbox", { name: "Spend an amount" }).check();
       await measure(page, add, `the Add sheet's own at ${at}`);
       await shots.take(page, `cr-c-add-own-${view.width}-${Math.round(view.scale * 100)}`);
+      // Picks were made in it, so Cancel asks before it drops them.
       await add.getByRole("button", { name: "Cancel", exact: true }).click();
+      await measure(page, add, `the Add sheet asking to discard at ${at}`);
+      await add.getByRole("button", { name: "Discard changes?", exact: true }).click();
       await add.waitFor({ state: "detached" });
 
       await row(scope, "Rage").getByRole("button", { name: "Edit Rage" }).click();
@@ -641,6 +644,7 @@ describe("raccoon-vtt: class resources", { timeout: 900_000 }, () => {
     }
     assert.deepEqual([...measured].sort(), [
       "the Add sheet asking a modifier",
+      "the Add sheet asking to discard",
       "the Add sheet from a class",
       "the Add sheet with a subclass's two rows",
       "the Add sheet's own",

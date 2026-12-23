@@ -1,4 +1,4 @@
-import { createElement, isValidElement, type ReactElement, type ReactNode } from "react";
+import { createElement, Fragment, isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createStore } from "zustand/vanilla";
 import type { Character, CharacterId, ClassResource, PcStats, RoomState } from "#shared/model.ts";
@@ -19,6 +19,7 @@ import { groupSaveSlot } from "../dice/groupSave/store.ts";
 import { pasteSlot } from "../images/pasteRouter.ts";
 import { journalSlot } from "../journal/store.ts";
 import { seededRoom, towerRoom, viewOf } from "../search/search.testutil.ts";
+import { openSetupSheet } from "../tokens/characterPage.ts";
 import { FOLD_KEYS, panelFoldsSlot } from "../tokens/panelFolds.ts";
 import { resetServerRoomSoundForTests, serverRoomSound } from "../sound/engine/store.ts";
 import { EDITABLE, FOCUS_STOP, INTERACTIVE_ROLES, LINK, NATIVE_CONTROLS } from "./controlSites.ts";
@@ -47,6 +48,7 @@ const { turnJobs } = await import("../combat/opportunity.ts");
 const { CharacterPage } = await import("../tokens/CharacterCard.tsx");
 const { RestSection } = await import("../tokens/RestSection.tsx");
 const { ClassesSheet } = await import("../slots/ClassesSheet.tsx");
+const { SetupSheetsHost } = await import("../tokens/SetupSheetsHost.tsx");
 const { default: CharactersPanel } = await import("../tokens/CharactersPanel.tsx");
 const { MakeCompanion } = await import("../tokens/CompanionsSection.tsx");
 const { ResyncDialog } = await import("../pcstats/Resync.tsx");
@@ -715,6 +717,12 @@ export const FIXTURES: readonly Fixture[] = [
 
   { surface: "Dialogs and sheets", name: "ResourceSheet, Add", roles: ["dm", "player"], draw: () => createElement(ResourceSheet, { character: bree(), mode: { kind: "add" }, opener: { current: null }, onClose: noop }) },
   { surface: "Dialogs and sheets", name: "ResourceSheet, Edit", roles: ["dm", "player"], draw: () => createElement(ResourceSheet, { character: bree(), mode: { kind: "edit", id: "rage" }, opener: { current: null }, onClose: noop }) },
+  {
+    surface: "Dialogs and sheets",
+    name: "Add a class resource, as the Room's host draws it",
+    roles: ["dm", "player"],
+    draw: () => createElement(Fragment, null, pressed(() => null, {}, (_tree, scope) => openSetupSheet(scope, "bree", { kind: "resource", mode: { kind: "add" } }))(), createElement(SetupSheetsHost)),
+  },
   { surface: "Dialogs and sheets", name: "the Classes sheet", roles: ["dm", "player"], draw: () => createElement(ClassesSheet, { character: bree(), opener: { current: null }, onClose: noop }) },
   { surface: "Dialogs and sheets", name: "the stat block editor at Fill from", roles: ["dm", "player"], draw: () => createElement(PcStatsEditor, { characterId: "bree", onClose: noop }) },
   {

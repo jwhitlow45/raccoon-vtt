@@ -447,7 +447,8 @@ describe("a uses list of class resources alone", () => {
  * (docs/design/design-v1-features.md 3, D-261127-300).
  */
 describe("spell slots and Hit Point Dice", async () => {
-  const { createElement } = await import("react");
+  const { createElement, Fragment } = await import("react");
+  const { SetupSheetsHost } = await import("../tokens/SetupSheetsHost.tsx");
   const { UsesSection } = await import("../combat/UsesSection.tsx");
   const { CreatureUses, useUsesPresence } = await import("../combat/CombatUses.tsx");
   const { RestSection } = await import("../tokens/RestSection.tsx");
@@ -460,11 +461,18 @@ describe("spell slots and Hit Point Dice", async () => {
   };
   const fixture = (name: string, body: Fixture["draw"], more: Partial<Fixture> = {}): Fixture => ({ surface: "the slot parts", name, roles: ["player"], draw: body, ...more });
 
-  test("the Classes line, the level line and the Classes sheet stay while one part shows, and leave once both hide", () => {
-    const uses = fixture("Bree's Uses, the Classes sheet open", pressed(UsesSection, { target: { characterId: "bree" }, name: "Bree", character: breeAt10() }, (tree) => {
+  /** Bree's Uses with Edit classes pressed, and the Room's host that draws the sheet it opens. `then` runs once it is open. */
+  const usesAndSheet = (then: () => void = () => {}) => {
+    const uses = pressed(UsesSection, { target: { characterId: "bree" }, name: "Bree", character: breeAt10() }, (tree) => {
       const edit = findIn(tree, (p) => p.children === "Edit classes" && typeof p.onOpen === "function");
       (edit?.onOpen as ((from: null) => void) | undefined)?.(null);
-    }));
+      then();
+    });
+    return () => createElement(Fragment, null, uses(), createElement(SetupSheetsHost));
+  };
+
+  test("the Classes line, the level line and the Classes sheet stay while one part shows, and leave once both hide", () => {
+    const uses = fixture("Bree's Uses, the Classes sheet open", usesAndSheet());
     const reads = () => {
       const html = draw(uses, "player");
       return { line: html.includes("data-uses-classes"), level: html.includes("Your classes add up to level 9, and your level is 10."), sheet: html.includes("data-class-row=") };
@@ -478,9 +486,7 @@ describe("spell slots and Hit Point Dice", async () => {
       assert.deepEqual(reads(), { line: false, level: false, sheet: false });
       // Open while they show, then both hide: the next draw holds no sheet.
       hiding();
-      const late = fixture("Bree's Uses, both parts hidden with the Classes sheet open", pressed(UsesSection, { target: { characterId: "bree" }, name: "Bree", character: breeAt10() }, (tree) => {
-        const edit = findIn(tree, (p) => p.children === "Edit classes" && typeof p.onOpen === "function");
-        (edit?.onOpen as ((from: null) => void) | undefined)?.(null);
+      const late = fixture("Bree's Uses, both parts hidden with the Classes sheet open", usesAndSheet(() => {
         setModuleShown("spellSlots", "player", false);
         setModuleShown("hitDice", "player", false);
       }));

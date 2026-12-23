@@ -2869,7 +2869,9 @@ async function patCombatScreens(sweep: Sweep, page: Page): Promise<void> {
   await add.getByRole("radio", { name: "Your own" }).check();
   await add.getByRole("checkbox", { name: "Spend an amount" }).check();
   await sweep.measure(page, "cr-add-own", add);
-  await cancelSheet(add);
+  await add.getByRole("button", { name: "Cancel", exact: true }).click();
+  await add.getByRole("button", { name: "Discard changes?", exact: true }).click();
+  await add.waitFor({ state: "detached" });
 
   await resourceRow(scope, "Rage").getByRole("button", { name: "Edit Rage" }).click();
   const edit = resourceSheet(page, "Edit Rage");

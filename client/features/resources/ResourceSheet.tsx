@@ -5,14 +5,18 @@ import { ABILITY_NAMES } from "#shared/rules/skills.ts";
 import { LIMITS } from "#shared/limits.ts";
 import { Button } from "../../components/Button.tsx";
 import { Checkbox } from "../../components/Checkbox.tsx";
+import { DiscardQuestion } from "../../components/Dialog.tsx";
 import { FieldRow, Input, NUMBER_FIELD_WIDTH, Select } from "../../components/Field.tsx";
 import { Held } from "../../components/Held.tsx";
+import { Notice } from "../../components/Notice.tsx";
 import { Help, Section } from "../../components/Panel.tsx";
 import { Segmented } from "../../components/Segmented.tsx";
 import { UnsavedInput } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
+import { DISCARD, useDiscard } from "../clock/useDiscard.ts";
 import { Module } from "../modules/Gate.tsx";
 import { useRoomActions, useRoomUi } from "../../state/view.ts";
+import { CHARACTER_GONE } from "../tokens/characterPage.ts";
 import { SheetDialog } from "../tokens/SheetDialog.tsx";
 import { ConfirmButton } from "../tokens/ui.tsx";
 import {
@@ -70,10 +74,15 @@ function modifierOf(text: string | undefined): number | null {
  *
  * Every change is one character.update holding the whole list, so the
  * sheet waits for the server's answer: its main button is busy, a refusal
- * stays in its status line beside what was set, and taken closes it.
+ * stays in its status line beside what was set, and taken closes it. Cancel
+ * with something typed or picked asks before it drops it.
+ *
+ * With `gone` the character is the viewer's no longer: `character` is its
+ * last copy, what was typed and picked stays, and nothing can be saved.
  */
-export function ResourceSheet(props: { character: Character; mode: SheetMode; opener: RefObject<HTMLElement | null>; onClose(): void }) {
+export function ResourceSheet(props: { character: Character; gone?: boolean; mode: SheetMode; opener: RefObject<HTMLElement | null>; onClose(): void }) {
   const { character, mode } = props;
+  const gone = props.gone === true;
   const actions = useRoomActions();
   const ui = useRoomUi();
   const resources = character.resources;
@@ -96,11 +105,12 @@ export function ResourceSheet(props: { character: Character; mode: SheetMode; op
   const block = blockModifiers(character.stats);
   const draft: PickDraft = { ...pick, modifiers: { wis: modifierOf(modText.wis), cha: modifierOf(modText.cha) } };
   const unsaved = !sending && (JSON.stringify({ pick, own }) !== opened || Object.values(modText).some((t) => t?.trim()));
+  const { armed, leave } = useDiscard(unsaved, props.onClose, tab, pick, own, modText, sending);
   const pickMode = mode.kind === "update" ? "update" : "add";
   const rows = pickRows(draft, resources, block);
 
   const send = (list: ResourceInput[]) => {
-    if (sending) return;
+    if (sending || gone) return;
     const n = actions.dispatch(
       { t: "character.update", characterId: character.id, patch: { resources: list } },
       {
@@ -156,12 +166,14 @@ export function ResourceSheet(props: { character: Character; mode: SheetMode; op
     <Module id="classResources">
       <SheetDialog
         title={title}
-        onClose={props.onClose}
+        onClose={leave}
         opener={props.opener}
         width={theme.layout.dialog.md}
         statusGrow
         status={
-          error ? (
+          armed ? (
+            <DiscardQuestion />
+          ) : error ? (
             <span role="alert" style={{ color: theme.color.dangerText }}>
               {error}
             </span>
@@ -169,10 +181,10 @@ export function ResourceSheet(props: { character: Character; mode: SheetMode; op
         }
         footer={
           <>
-            <Button onClick={props.onClose} style={{ flex: "1 1 auto" }}>
-              Cancel
+            <Button variant={armed ? "danger" : "secondary"} armed={armed} onClick={leave} style={{ flex: "1 1 auto" }}>
+              {armed ? DISCARD : "Cancel"}
             </Button>
-            <Button variant="primary" type="submit" form={formId} busy={sending} style={{ flex: "1 1 auto" }}>
+            <Button variant="primary" type="submit" form={formId} busy={sending} disabled={gone} style={{ flex: "1 1 auto" }}>
               {sending ? "Saving…" : mainLabel}
             </Button>
           </>
@@ -193,6 +205,11 @@ export function ResourceSheet(props: { character: Character; mode: SheetMode; op
         >
           <Held held={sending}>
             <div style={{ display: "grid", gap: theme.space(4) }}>
+              {gone ? (
+                <Notice tone="warning" role="alert">
+                  {CHARACTER_GONE}
+                </Notice>
+              ) : null}
               {mode.kind === "add" ? <Segmented<Tab> label="Add from" value={tab} options={TABS} onChange={change(setTab)} grow /> : null}
               {mode.kind === "edit" ? (
                 editing ? (
@@ -219,7 +236,7 @@ export function ResourceSheet(props: { character: Character; mode: SheetMode; op
                   upFrom={mode.kind === "update" ? mode.up.classLevel : undefined}
                 />
               )}
-              {mode.kind === "edit" && editing ? (
+              {mode.kind === "edit" && editing && !gone ? (
                 <Section label="Remove" divider={false}>
                   <div>
                     <ConfirmButton confirm="Tap again to remove" wrap onConfirm={() => sendOutcome(removeOutcome(resources, editing.id))}>

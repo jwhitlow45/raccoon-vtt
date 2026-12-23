@@ -7,10 +7,13 @@ import { Checkbox } from "../../components/Checkbox.tsx";
 import { DiscardQuestion } from "../../components/Dialog.tsx";
 import { FieldRow, Select } from "../../components/Field.tsx";
 import { Held } from "../../components/Held.tsx";
+import { Notice } from "../../components/Notice.tsx";
 import { Help } from "../../components/Panel.tsx";
+import { UnsavedInput } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomActions, useRoomUi } from "../../state/view.ts";
 import { DISCARD, useDiscard } from "../clock/useDiscard.ts";
+import { CHARACTER_GONE } from "../tokens/characterPage.ts";
 import { SheetDialog } from "../tokens/SheetDialog.tsx";
 import { SmallButton, Stepper } from "../tokens/ui.tsx";
 import { classChoices, lowering, newRow, pickLine, preview, savePatch, startRows, type ClassRow } from "./logic.ts";
@@ -28,8 +31,11 @@ const THIRD_HELP = "From level 3. Its slots follow the one-third caster table, w
  * level. A character with none starts on one row with no class picked, as
  * Add a class adds, and Save stays off until each row has one. A bottom
  * sheet on a phone held upright, the dialog elsewhere.
+ *
+ * With `gone` the character is the viewer's no longer: `character` is its
+ * last copy, the rows stay as typed and nothing can be saved.
  */
-export function ClassesSheet(props: { character: Character; opener: RefObject<HTMLElement | null>; onClose(): void }) {
+export function ClassesSheet(props: { character: Character; gone?: boolean; opener: RefObject<HTMLElement | null>; onClose(): void }) {
   const { character } = props;
   const actions = useRoomActions();
   const ui = useRoomUi();
@@ -54,7 +60,7 @@ export function ClassesSheet(props: { character: Character; opener: RefObject<HT
     };
   }, []);
   const dirty = !sending && JSON.stringify(rows.map(({ key: _k, ...r }) => r)) !== opened;
-  const { armed, leave } = useDiscard(dirty, props.onClose, rows);
+  const { armed, leave } = useDiscard(dirty, props.onClose, rows, sending);
   // An added row takes focus on its Class, and a removed one hands it to the next row's Class, else Add a class.
   useEffect(() => {
     const key = focusNext.current;
@@ -68,7 +74,7 @@ export function ClassesSheet(props: { character: Character; opener: RefObject<HT
 
   const shown = preview(rows, character.level);
   const lower = lowering(character.name, character.level, rows);
-  const patch = savePatch(rows, character.level);
+  const patch = props.gone ? null : savePatch(rows, character.level);
   const pick = pickLine(rows);
 
   const set = (key: string, change: Partial<ClassRow>) => {
@@ -146,6 +152,7 @@ export function ClassesSheet(props: { character: Character; opener: RefObject<HT
         </>
       }
     >
+      <UnsavedInput unsaved={dirty} />
       <form
         id={formId}
         onSubmit={(e) => {
@@ -159,6 +166,11 @@ export function ClassesSheet(props: { character: Character; opener: RefObject<HT
       >
         <Held held={sending}>
           <div ref={body} style={{ display: "grid", gap: theme.space(4) }}>
+            {props.gone ? (
+              <Notice tone="warning" role="alert">
+                {CHARACTER_GONE}
+              </Notice>
+            ) : null}
             {rows.length === 0 ? <Help>No classes. Saving with none removes them and every spent slot and die, and keeps the level.</Help> : null}
             {rows.map((row) => (
               <ClassRowFields key={row.key} row={row} rows={rows} autoFocus={row.key === startKey} onChange={(change) => set(row.key, change)} onRemove={() => remove(row.key)} />

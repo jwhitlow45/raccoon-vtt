@@ -10,7 +10,7 @@ import { DM, P1, actor, character, room, token } from "#shared/testutil.ts";
 
 const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
-const { UsesSection, NOTHING_TO_LIST, NOTHING_TO_LIST_NO_DDB } = await import("./UsesSection.tsx");
+const { UsesSection, usesHome, NOTHING_TO_LIST, NOTHING_TO_LIST_NO_DDB } = await import("./UsesSection.tsx");
 const { resetAllFeatures, setModuleShown } = await import("../modules/store.ts");
 const { CombatUses } = await import("./CombatUses.tsx");
 const { RoomProvider } = await import("../../state/view.ts");
@@ -51,6 +51,34 @@ const section = (over: Partial<Character>) => {
 /** Each button's tag, from `<button` to its closing `>`, in order. */
 const buttons = (markup: string) => [...markup.matchAll(/<button[^>]*>/g)].map((m) => m[0]);
 const named = (markup: string, name: string) => buttons(markup).find((b) => b.includes(`aria-label="${name}"`));
+
+describe("where focus goes as a sheet Uses opened closes, its opener gone", () => {
+  /** A Uses section of the page holding a button in each of `boxes`, after a first button of its own. */
+  const drawnSection = (characterId: string, boxes: readonly string[], isConnected = true) => {
+    const section = { isConnected, querySelector: (at: string) => (at === "button" ? `${characterId}'s first button` : (boxes.find((box) => at === `[${box}] button`) ?? null)) };
+    return { section, boxes: boxes.map((box) => ({ getAttribute: (name: string) => (name === box ? characterId : null), closest: () => section })) };
+  };
+  type Drawn = ReturnType<typeof drawnSection>;
+  const home = (from: Drawn | null, first: "add" | "classes", ...page: Drawn[]) =>
+    usesHome(from && ({ closest: () => from.section } as never), "bree", first, { querySelectorAll: () => page.flatMap((s) => s.boxes) } as never)();
+  const both = ["data-uses-classes", "data-uses-add"];
+
+  test("the control of the sheet it closed, in the section that opened it, else that section's first button", () => {
+    const uses = drawnSection("bree", both);
+    assert.equal(home(uses, "classes", uses), "data-uses-classes");
+    assert.equal(home(uses, "add", uses), "data-uses-add");
+    const full = drawnSection("bree", ["data-uses-classes"]);
+    assert.equal(home(full, "add", full), "bree's first button", "at the limit Add is gone");
+  });
+
+  test("a panel drawn anew meanwhile: the same character's Uses in it, never another's, and nothing with none", () => {
+    const gone = drawnSection("bree", both, false);
+    const cyra = drawnSection("cyra", both);
+    assert.equal(home(gone, "add", cyra, drawnSection("bree", ["data-uses-classes"])), "bree's first button");
+    assert.equal(home(null, "add", cyra, drawnSection("bree", ["data-uses-add"])), "data-uses-add");
+    assert.equal(home(gone, "add", cyra), null);
+  });
+});
 
 describe("Combat's Uses for a character", () => {
   test("with none: what it is for, and Add, under the Uses heading", () => {

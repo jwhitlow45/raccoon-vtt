@@ -1,19 +1,19 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { LIMITS } from "#shared/limits.ts";
 import type { Character } from "#shared/model.ts";
 import type { ActorTarget } from "#shared/protocol.ts";
 import { CLASS_NAMES, levelUps } from "#shared/rules/classResources.ts";
 import type { IconName } from "../../components/Icon.tsx";
 import { Help } from "../../components/Panel.tsx";
-import { handFocusNow } from "../../lib/handFocus.ts";
 import { theme } from "../../lib/theme.ts";
+import { useRoomScope } from "../../state/scope.ts";
 import { partMark } from "../modules/gate.ts";
 import { HiddenHere, useModule } from "../modules/Gate.tsx";
 import type { ModuleId } from "../modules/registry.ts";
 import { updateTitle } from "../resources/logic.ts";
-import { ResourceSheet, type SheetMode } from "../resources/ResourceSheet.tsx";
+import type { SheetMode } from "../resources/ResourceSheet.tsx";
+import { openSetupSheet } from "../tokens/characterPage.ts";
 import { Section, SmallButton } from "../tokens/ui.tsx";
-import { ClassesSheet } from "../slots/ClassesSheet.tsx";
 import { classesLine, levelMismatch, NO_CLASSES } from "../slots/logic.ts";
 import { CreatureUses, useUsesPresence } from "./CombatUses.tsx";
 
@@ -22,10 +22,28 @@ export const NOTHING_TO_LIST = "Count Rage, Channel Divinity, Lay on Hands and t
 /** The same words while D&D Beyond hides on this device, which takes Re-sync (D-261127-714). */
 export const NOTHING_TO_LIST_NO_DDB = "Count Rage, Channel Divinity, Lay on Hands and the like here, picked by class and level, or typed.";
 
-/** Add a class resource's box, where focus goes when the sheet's opener went with what it saved. */
-const ADD_BOX = "[data-uses-add]";
-/** The Classes line's box, whose control takes focus when the Classes sheet's opener went with what it saved. */
-const CLASSES_BOX = "[data-uses-classes]";
+/** Add a class resource's box and the Classes line's, each marked with its character's id. */
+const BOX = { add: "data-uses-add", classes: "data-uses-classes" } as const;
+
+/**
+ * Where focus goes as a sheet Uses opened closes with its opener gone. What
+ * it saved can take the opener with it: Remove takes the resource's Edit, an
+ * answered level-up takes its line's Update, and the first class swaps Add
+ * your classes for Edit classes. Focus then goes to Add a class resource, or
+ * for the Classes sheet to the Classes line's control, else the section's
+ * first control, never the page (D-261024-43). A panel drawn anew while the
+ * sheet was open, as when a tablet turns across 900 px, holds this
+ * character's Uses in another section, found by its boxes' id.
+ */
+export function usesHome(from: Pick<HTMLElement, "closest"> | null, characterId: string, first: keyof typeof BOX, doc: Pick<Document, "querySelectorAll"> = document): () => HTMLElement | null {
+  const section = from?.closest("section") ?? null;
+  return () => {
+    // Read off each box, not put into the selector: an id may hold any character.
+    const boxes = [...doc.querySelectorAll(`[${BOX.add}], [${BOX.classes}]`)];
+    const here = section?.isConnected ? section : boxes.find((el) => [BOX.add, BOX.classes].some((box) => el.getAttribute(box) === characterId))?.closest("section");
+    return here?.querySelector<HTMLElement>(`[${BOX[first]}] button`) ?? here?.querySelector<HTMLElement>("button") ?? null;
+  };
+}
 
 /**
  * Combat's Uses section on the token panel and a character's page
@@ -54,47 +72,14 @@ export function UsesSection(props: { target: ActorTarget; name: string; characte
   const slotsShown = useModule("spellSlots");
   const diceShown = useModule("hitDice");
   const classesShown = slotsShown || diceShown;
-  const [sheet, setSheet] = useState<SheetMode | null>(null);
-  const [classesOpen, setClassesOpen] = useState(false);
-  const classesOpener = useRef<HTMLElement | null>(null);
-  const classesBox = useRef<HTMLElement | null>(null);
-  const opener = useRef<HTMLElement | null>(null);
-  const box = useRef<HTMLElement | null>(null);
-  /*
-   * The sheet gives focus back to its opener as it closes. What it saved
-   * can take the opener with it: Remove takes the resource's Edit, and an
-   * answered level-up takes its line's Update. Focus then goes to Add,
-   * else the section's first control, never the page (D-261024-43). This
-   * runs after the commit that closed the sheet, so its own hand-back has
-   * had its turn.
-   */
-  useEffect(() => {
-    if (sheet === null) handFocusNow(box.current, opener.current, [`${ADD_BOX} button`, "button"]);
-  }, [sheet]);
-  // The Classes sheet's Save can take its opener too: the first class swaps Add your classes for Edit classes, the last
-  // swaps them back, and a level that now matches takes the mismatch line's Edit classes. Focus goes to the Classes
-  // line's control then (SLOTS-ASTRA-03).
-  useEffect(() => {
-    if (!classesOpen) handFocusNow(classesBox.current, classesOpener.current, [`${CLASSES_BOX} button`, "button"]);
-  }, [classesOpen]);
-  // Hidden, here or from another window, Class resources closes its sheet for good, so showing them again opens none (docs/design/design-v1-features.md 5, Effect).
-  useEffect(() => {
-    if (!resourcesShown) setSheet(null);
-  }, [resourcesShown]);
-  // The Classes sheet closes the same way once both slot parts hide.
-  useEffect(() => {
-    if (!classesShown) setClassesOpen(false);
-  }, [classesShown]);
+  const scope = useRoomScope();
   if (!character && presence === "no") return null;
+  // Each sheet belongs to the Room (tokens/SetupSheetsHost.tsx), so this section can fold, remount or go without taking what is typed in it.
   const open = (mode: SheetMode, from: HTMLElement | null) => {
-    opener.current = from;
-    box.current = from?.closest("section") ?? null;
-    setSheet(mode);
+    if (character) openSetupSheet(scope, character.id, { kind: "resource", mode }, { opener: from, fallback: usesHome(from, character.id, "add") });
   };
   const openClasses = (from: HTMLElement | null) => {
-    classesOpener.current = from;
-    classesBox.current = from?.closest("section") ?? null;
-    setClassesOpen(true);
+    if (character) openSetupSheet(scope, character.id, { kind: "classes" }, { opener: from, fallback: usesHome(from, character.id, "classes") });
   };
   const resources = character?.resources ?? [];
   const full = resources.length >= LIMITS.resourcesPerCharacter;
@@ -121,12 +106,12 @@ export function UsesSection(props: { target: ActorTarget; name: string; characte
       {/* Both edit controls at the foot (docs/design/design-v1-slots.md 3.1): the classes just above Add a class resource. */}
       {character && classesShown ? (
         classes && classes.length > 0 ? (
-          <div data-uses-classes="" data-search={props.search?.classes} style={{ display: "flex", alignItems: "center", columnGap: theme.space(2), minHeight: theme.touch }}>
+          <div data-uses-classes={character.id} data-search={props.search?.classes} style={{ display: "flex", alignItems: "center", columnGap: theme.space(2), minHeight: theme.touch }}>
             <p style={{ flex: "1 1 auto", minWidth: 0, margin: 0, fontSize: theme.font.body14, lineHeight: theme.leading.body }}>{classesLine(classes)}</p>
             <PencilButton label="Edit classes" onOpen={(from) => openClasses(from)} />
           </div>
         ) : (
-          <div data-uses-classes="" data-search={props.search?.classes} style={{ display: "grid", gap: theme.space(1), justifyItems: "start" }}>
+          <div data-uses-classes={character.id} data-search={props.search?.classes} style={{ display: "grid", gap: theme.space(1), justifyItems: "start" }}>
             <Help>{NO_CLASSES}</Help>
             <OpenerButton onOpen={(from) => openClasses(from)}>Add your classes</OpenerButton>
           </div>
@@ -137,7 +122,7 @@ export function UsesSection(props: { target: ActorTarget; name: string; characte
           {full ? (
             <Help>{`A character holds at most ${LIMITS.resourcesPerCharacter} class resources. Remove one to add another.`}</Help>
           ) : (
-            <div data-uses-add="" {...partMark("classResources")}>
+            <div data-uses-add={character.id} {...partMark("classResources")}>
               <OpenerButton icon="plus" onOpen={(from) => open({ kind: "add" }, from)}>
                 Add a class resource
               </OpenerButton>
@@ -145,8 +130,6 @@ export function UsesSection(props: { target: ActorTarget; name: string; characte
           )}
         </>
       ) : null}
-      {sheet && character ? <ResourceSheet character={character} mode={sheet} opener={opener} onClose={() => setSheet(null)} /> : null}
-      {classesOpen && character && classesShown ? <ClassesSheet character={character} opener={classesOpener} onClose={() => setClassesOpen(false)} /> : null}
       {character ? <HiddenHere home="uses" holder={page ? { ...character, mayAdd: true } : character} /> : null}
     </Section>
   );

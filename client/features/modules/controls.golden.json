@@ -1312,6 +1312,26 @@
     "button \"Cancel\"": "classResources",
     "button \"Save\"": "classResources"
   },
+  "Dialogs and sheets / Add a class resource, as the Room's host draws it / dm": {
+    "button \"Close Add a class resource\"": "classResources",
+    "input[radio] \"From a class\"": "classResources",
+    "input[radio] \"Your own\"": "classResources",
+    "select \"Class\"": "classResources",
+    "select \"Barbarian level\"": "classResources",
+    "input[checkbox] \"Rage\"": "classResources",
+    "button \"Cancel\"": "classResources",
+    "button \"Add resource\"": "classResources"
+  },
+  "Dialogs and sheets / Add a class resource, as the Room's host draws it / player": {
+    "button \"Close Add a class resource\"": "classResources",
+    "input[radio] \"From a class\"": "classResources",
+    "input[radio] \"Your own\"": "classResources",
+    "select \"Class\"": "classResources",
+    "select \"Barbarian level\"": "classResources",
+    "input[checkbox] \"Rage\"": "classResources",
+    "button \"Cancel\"": "classResources",
+    "button \"Add resource\"": "classResources"
+  },
   "Dialogs and sheets / the Classes sheet / dm": {
     "button \"Close Classes\"": "core",
     "select \"Class\"": "core",

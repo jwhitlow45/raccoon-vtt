@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { shallow } from "zustand/shallow";
+import { DM, P1, character } from "#shared/testutil.ts";
 import { RoomScope } from "../../state/scope.ts";
-import { closeSetupSheet, createCharacterPageStore, formFields, openSetupSheet, setupSheetSlot, openCharacterPage, openForm, pageBackTo, patchForm, shownPage, staleList } from "./characterPage.ts";
+import { closeSetupSheet, createCharacterPageStore, formFields, openSetupSheet, setupSheetCharacter, setupSheetShown, setupSheetSlot, openCharacterPage, openForm, pageBackTo, patchForm, shownPage, staleList } from "./characterPage.ts";
 
 const BREE = { id: "bree" };
 const CYRA = { id: "cyra" };
@@ -128,5 +129,31 @@ describe("the setup sheet open on the page", () => {
     openSetupSheet(scope, "bree", { kind: "classes" }, { opener, fallback });
     assert.deepEqual(scope.get(setupSheetSlot).getState().open!.back, { opener, fallback });
     assert.equal(new RoomScope().get(setupSheetSlot).getState().open, null);
+  });
+
+  test("a character given to another player keeps its sheet on the copy its player last had, and coming back it can be saved again", () => {
+    const classes = [{ id: "fighter" as const, level: 3 }];
+    const theirs = character("bree", { ownerIds: [P1.memberId], classes });
+    // What another player's copy of the room holds of it.
+    const { classes: _classes, ownerIds: _ownerIds, ...given } = theirs;
+    const open = setupSheetCharacter(null, theirs, P1)!;
+    assert.deepEqual([open.character, open.gone], [theirs, false]);
+    assert.deepEqual(setupSheetCharacter(open.character, given as typeof theirs, P1), { character: theirs, gone: true });
+    assert.deepEqual(setupSheetCharacter(open.character, undefined, P1), { character: theirs, gone: true }, "deleted");
+    const back = { ...theirs, level: 4 };
+    assert.deepEqual(setupSheetCharacter(theirs, back, P1), { character: back, gone: false });
+    assert.deepEqual(setupSheetCharacter(null, given as typeof theirs, DM), { character: given, gone: false }, "the DM edits every character");
+    assert.equal(setupSheetCharacter(null, given as typeof theirs, P1), null, "never theirs: nothing to draw");
+  });
+
+  test("a sheet goes with its part: the Classes sheet with the last of the two slot parts, a resource's with Class resources", () => {
+    const parts = { classResources: true, spellSlots: true, hitDice: true };
+    const add = { kind: "resource", mode: { kind: "add" } } as const;
+    const reads = (hidden: Partial<typeof parts>) => [setupSheetShown({ kind: "classes" }, { ...parts, ...hidden }), setupSheetShown(add, { ...parts, ...hidden })];
+    assert.deepEqual(reads({}), [true, true]);
+    assert.deepEqual(reads({ spellSlots: false }), [true, true]);
+    assert.deepEqual(reads({ hitDice: false }), [true, true]);
+    assert.deepEqual(reads({ spellSlots: false, hitDice: false }), [false, true]);
+    assert.deepEqual(reads({ classResources: false }), [true, false]);
   });
 });
