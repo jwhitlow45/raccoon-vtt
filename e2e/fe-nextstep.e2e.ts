@@ -9,6 +9,7 @@ import { fitScale, parseUiScale } from "../client/features/device/fit.ts";
 import { theme } from "../client/lib/theme.ts";
 import { ConsoleWatch, openPage, openSideTab, OpSocket, Shots, sideTabName, sleep, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
+import { PRESS_SETTLED_MS, pressSettled } from "./helpers/pressAgain.ts";
 import { addSound } from "./soundRoom.ts";
 
 /**
@@ -25,6 +26,7 @@ import { addSound } from "./soundRoom.ts";
  * - fe-nextstep-7: where only the DM places tokens the notice says so, and goes as Dana places Thistle.
  * - fe-nextstep-8: a fight Dana has not started asks nothing. Join the fight adds Thistle once and opens Initiative with Thistle's Roll. Out of the fight again, Thistle is not asked back in.
  * - fe-nextstep-9: with a lent mule in the fight, Thistle placed late is still asked in.
+ * - fe-nextstep-9b: during a fight, a double tap on Place Thistle places it and does not press the Join the fight that comes up there. A tap a moment later joins.
  * - fe-nextstep-10: it hides while Initiative shows, as a phone's sheet and in either half of the side panel, and shows where the lower half has no room or the panel is hidden.
  * - fe-nextstep-11: Dismiss puts focus on the map and lasts until a reload, or for the fight until a new one, even one that starts in the same moment.
  * - fe-nextstep-12: moved to another scene mid-fight, Pat places Thistle and is not asked to join. A page loaded after the move asks once, hears why not, and asks no more.
@@ -86,8 +88,15 @@ function actor(max: number) {
 
 const step = (page: Page | Locator = pat, kind?: string) => page.locator(kind ? `[data-rvtt-next-step="${kind}"]` : "[data-rvtt-next-step]");
 const button = (name: string) => step().getByRole("button", { name, exact: true });
+/** Presses a button of the notice, once it takes presses: for a moment after one step took another's place it takes none. */
+async function press(name: string): Promise<void> {
+  await button(name).waitFor();
+  await pressSettled();
+  await button(name).tap();
+}
 const buttonNames = () => step().getByRole("button").evaluateAll((all) => all.map((b) => (b as unknown as { getAttribute(n: string): string | null; textContent: string | null }).getAttribute("aria-label") ?? (b as unknown as { textContent: string | null }).textContent ?? ""));
 const openSheet = () => pat.locator("dialog[data-rvtt-sheet][open]");
+const middle = (box: { x: number; y: number; width: number; height: number }) => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
 const nameField = () => openSheet().getByRole("textbox", { name: "Name", exact: true });
 const toast = (words: string) => pat.locator("[data-toast]").filter({ hasText: words }).first();
 
@@ -383,7 +392,7 @@ describe("fe-nextstep: what a player who has just arrived does next", { concurre
     await said(MAKE);
     await shots.take(pat, "fe-nextstep-1-make");
 
-    await button("Make your character").tap();
+    await press("Make your character");
     await nameField().waitFor();
     await noStep("Characters is open");
     assert.equal(await focusOn(), "sheet", "focus did not go to the panel the button opened");
@@ -394,7 +403,7 @@ describe("fe-nextstep: what a player who has just arrived does next", { concurre
     // Another panel in between, then the notice again.
     await openPanel("Log");
     await closeSheets();
-    await button("Make your character").tap();
+    await press("Make your character");
     assert.equal(await nameField().inputValue(), "Thistle Half-typed", "the notice opened a new form");
     await closeSheets();
 
@@ -532,7 +541,7 @@ describe("fe-nextstep: what a player who has just arrived does next", { concurre
     // Find my token says the same, with the same button.
     await findMyToken();
     await toast(PLACE).getByRole("button", { name: "Place Thistle" }).waitFor();
-    await button("Place Thistle").tap();
+    await press("Place Thistle");
     const token = await waitFor("Thistle on the map", () => tokensOf(thistle)[0]);
     await noStep("Thistle is on the map");
     // The toast goes with it, long before its own time runs out.
@@ -566,7 +575,7 @@ describe("fe-nextstep: what a player who has just arrived does next", { concurre
     } finally {
       await pat.setViewportSize(PHONE);
     }
-    await button("Place Thistle").tap();
+    await press("Place Thistle");
     await waitFor("Thistle on the map", () => tokensOf(thistle)[0]);
     await noStep("one of three is on the map");
   });
@@ -600,7 +609,7 @@ describe("fe-nextstep: what a player who has just arrived does next", { concurre
     assert.deepEqual(await buttonNames(), ["Join the fight", "Dismiss"]);
     await said(JOIN);
     await shots.take(pat, "fe-nextstep-8-join");
-    await button("Join the fight").tap();
+    await press("Join the fight");
     await waitFor("Thistle's row", () => rowsOf(thistle)[0]);
     const row = pat.locator("li[data-entry-row]").filter({ hasText: "Thistle" });
     await row.getByRole("button", { name: /^Roll/ }).first().waitFor();
@@ -627,6 +636,29 @@ describe("fe-nextstep: what a player who has just arrived does next", { concurre
     await noStep("the mule is on the map and in the fight");
     await putCharacter(character, "Thistle", { x: 4, y: 4 });
     await stepIs("join", JOIN);
+  });
+
+  test("fe-nextstep-9b. a double tap on Place Thistle during a fight places it and joins nothing, and a tap once Join the fight stands there joins", async () => {
+    await fresh();
+    const character = await give("Thistle");
+    await fight(await putGoblin({ x: 9, y: 4 }));
+    await stepIs("place", PLACE);
+    await pressSettled();
+    const at = middle((await button("Place Thistle").boundingBox())!);
+    await pat.touchscreen.tap(at.x, at.y);
+    await sleep(150);
+    await pat.touchscreen.tap(at.x, at.y);
+    const token = await waitFor("Thistle on the map", () => tokensOf(character)[0]);
+    await stepIs("join", JOIN);
+    const join = (await button("Join the fight").boundingBox())!;
+    assert.ok(at.x > join.x && at.x < join.x + join.width && at.y > join.y && at.y < join.y + join.height, "Join the fight came up under the finger");
+    // Long enough for a wrong second press to reach the room and come back.
+    await sleep(PRESS_SETTLED_MS + 400);
+    assert.equal(rowsOf(token.id).length, 0, "the second tap joined the fight");
+    assert.equal(await openSheet().count(), 0, "the second tap opened Initiative");
+    await pat.touchscreen.tap(at.x, at.y);
+    await waitFor("Thistle in the fight", () => rowsOf(token.id).length === 1 || null);
+    await closeSheets();
   });
 
   test("fe-nextstep-10. it hides while Initiative shows, on a phone and in either half of the side panel, and shows where the lower half has no room or the panel is hidden", async () => {
@@ -670,7 +702,7 @@ describe("fe-nextstep: what a player who has just arrived does next", { concurre
     const character = await give("Thistle");
     await stepIs("place", PLACE);
     await said(PLACE);
-    await button("Dismiss").tap();
+    await press("Dismiss");
     await noStep("dismissed");
     assert.equal(await focusOn(), "map");
     // Find my token still says it, since Pat asked.
@@ -685,7 +717,7 @@ describe("fe-nextstep: what a player who has just arrived does next", { concurre
     await fight(goblins[0]!);
     await stepIs("join", JOIN);
     await said(JOIN);
-    await button("Dismiss").tap();
+    await press("Dismiss");
     await noStep("dismissed for this fight");
     await ops.send({ t: "encounter.add", entries: [{ id: uuidv7(), tokenId: goblins[1]!, value: 5 }] });
     await ops.send({ t: "encounter.next" });
@@ -709,14 +741,14 @@ describe("fe-nextstep: what a player who has just arrived does next", { concurre
     try {
       await ops.send({ t: "room.setPlayerScene", sceneId: bridge });
       await stepIs("place", PLACE);
-      await button("Place Thistle").tap();
+      await press("Place Thistle");
       // Dana still looks at the Road, so only Pat's page holds the bridge's tokens.
       const second = await waitFor("Thistle on the bridge", () => Object.values(patSocket.state?.tokens ?? {}).find((t) => t.sceneId === bridge && "ref" in t.actor && t.actor.ref === character));
       await noStep("the page saw Thistle in this fight");
 
       await patAt(PHONE, 1);
       await stepIs("join", JOIN);
-      await button("Join the fight").tap();
+      await press("Join the fight");
       await toast("Thistle is already in the fight.").waitFor();
       await closeSheets();
       await noStep("the server refused the join");
