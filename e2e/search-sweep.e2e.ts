@@ -372,6 +372,8 @@ function fieldCases(catalogs: readonly Catalog[], role: "dm" | "player", selecte
   for (const ch of characters) {
     for (const f of fields) {
       if (!f.page || (role === "dm" && !f.everyCharacter)) continue;
+      // Pat plays Bree, which puts her in the party with no switch for it.
+      if (f.key === "party" && ch.id === run.bree) continue;
       out.push({ id: `field:character:${ch.id}:${f.key}`, typed: `${f.title} ${ch.name}`, title: f.title, section: f.kind === "section", anchor: f.page.anchor, panel: "characters", only: false });
     }
   }
