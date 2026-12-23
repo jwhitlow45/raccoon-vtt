@@ -84,6 +84,10 @@ test("DG2M: Make sends withIds' map with the ops", () => {
   assert.match(source, /sendDungeon\(\s*\{ ops, sceneId: made\.sceneId, room: current\.room, ids: made\.ids \}/);
 });
 
+test("Make behind a hidden dialog raises the arrival notice for a scene, and none for a floor", () => {
+  assert.match(source, /\.\.\.\(floor \? null : \{ made: \(id: string\) => sceneMade\(scope, id, companionsNow\(scope\)\) \}\)/);
+});
+
 test("DG2C: the light line shows while Lit rooms is above None, and its tap lives in the dialog", () => {
   assert.match(rows, /\{value\.lit > 0 \? props\.light : null\}/);
   assert.match(source, /light=\{<LightLine kept=\{keptLit\}/);

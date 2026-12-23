@@ -13,8 +13,9 @@ import { fitSlot, grownWithin } from "../../canvas/fitSlot.ts";
 import { uiScale } from "../device/settings.ts";
 import { ACCENT_EDGE_STYLE } from "../../components/looks.ts";
 import { ON_BOARD, ON_BOARD_STYLE, theme } from "../../lib/theme.ts";
-import { useScoped } from "../../state/scope.ts";
+import { useRoomScope, useScoped } from "../../state/scope.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
+import { companionsNow, sceneMade } from "../scenes/arrival.ts";
 import { builderScene, cleanName, pickNow, type NewSceneIntent, type SceneInput } from "../scenes/create.ts";
 import { floorAddRefusal, floorCreateOf, type FloorTarget } from "../scenes/floorSource.ts";
 import { CHECK_MS } from "../uvtt/rules.ts";
@@ -142,6 +143,7 @@ export function GenerateDialog(props: {
   const grid: GridKind = props.grid ?? "squares";
   const hex = isHexGrid(grid);
   const actions = useRoomActions();
+  const scope = useRoomScope();
   const store = useRoomStore();
   const ui = useRoomUi();
   const frames = useScoped(fitSlot);
@@ -415,7 +417,8 @@ export function GenerateDialog(props: {
       (answered, total) => {
         if (mounted.current) setSending({ answered, total });
       },
-      { store, shown: () => mounted.current },
+      // A floor is no new scene, so it raises no arrival notice.
+      { store, shown: () => mounted.current, ...(floor ? null : { made: (id: string) => sceneMade(scope, id, companionsNow(scope)) }) },
       floor
         ? {
             keyName: (stored) => floorKeyName(sceneName, stored),

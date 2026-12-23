@@ -199,6 +199,55 @@ test("DG-B: a hidden dialog whose DM moved on does not pull them to the new scen
   assert.deepEqual(await back, { k: "complete", checked: true }, "hidden on the scene it started on, the check still runs");
 });
 
+/** A send behind a dialog hidden before its last answers, what `made` heard, and the answers it got. `then` runs once the answers are in. */
+async function hidden(answers: (i: number, op: ClientOp) => OpAnswer, o: { stored?: RoomState; shown?: boolean; before?: Partial<Shown>; then?: (t: ReturnType<typeof table>) => void } = {}) {
+  const { made: m, stored } = made();
+  const t = table({ stored: o.stored ?? stored, shown: o.shown ?? false });
+  const heard: { id: string; switched: number }[] = [];
+  const done = sendDungeon(m, t.actions, () => {}, { ...t.room, made: (id) => heard.push({ id, switched: t.switched.length }) });
+  t.listScene(m.sceneId, stored);
+  if (o.before) t.set(o.before);
+  for (const [i, s] of t.sent.entries()) s.onAnswer?.(answers(i, s.op));
+  o.then?.(t);
+  return { outcome: await done, heard, m, t };
+}
+
+test("a dungeon complete behind a hidden dialog is told as made once, as its scene opens, and one on screen tells its own Make", async () => {
+  const taken = await hidden(() => "taken");
+  assert.deepEqual(taken.outcome, { k: "complete", checked: false });
+  assert.deepEqual(taken.heard, [{ id: taken.m.sceneId, switched: 1 }]);
+  const shown = await hidden(() => "taken", { shown: true });
+  assert.deepEqual([shown.outcome.k, shown.heard], ["complete", []]);
+});
+
+test("lost answers whose check finds the dungeon whole tell it as made once, and one that was not whole never", async () => {
+  const lost = await hidden((i) => (i % 3 === 1 ? "unknown" : "taken"));
+  assert.deepEqual(lost.outcome, { k: "complete", checked: true });
+  assert.deepEqual(lost.heard, [{ id: lost.m.sceneId, switched: 1 }]);
+  const short = structuredClone(made().stored);
+  for (const chunk of Object.values(short.buildChunks)) delete chunk.edges["15,5,w"];
+  const partly = await hidden((i) => (i === 4 ? "unknown" : "taken"), { stored: short });
+  assert.deepEqual([partly.outcome, partly.heard], [{ k: "unconfirmed" }, []]);
+  const refused = await hidden((i) => (i === 4 ? "refused" : "taken"));
+  assert.deepEqual([refused.outcome, refused.heard], [{ k: "partial" }, []]);
+});
+
+test("a DM who went to another scene hears nothing of a dungeon made behind them, whenever they went", async () => {
+  const gone = await hidden(() => "taken", { before: { sceneId: "elsewhere" } });
+  assert.deepEqual([gone.outcome.k, gone.heard, gone.t.switched], ["complete", [], []]);
+  // Gone while the check of lost answers ran on the new scene.
+  const left = await hidden((i) => (i % 3 === 1 ? "unknown" : "taken"), {
+    then: (t) => {
+      const stop = t.store.subscribe((s) => {
+        if (s.sceneId !== made().made.sceneId) return;
+        stop();
+        t.set({ sceneLoad: { requested: "elsewhere" } as RoomView["sceneLoad"] });
+      });
+    },
+  });
+  assert.deepEqual([left.outcome.k, left.heard], ["complete", []]);
+});
+
 test("DG-B: the compared contents leave out revs, walls versions, ids and order", () => {
   const { made: m, stored } = made();
   const again = structuredClone(stored);
