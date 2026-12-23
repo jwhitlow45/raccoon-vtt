@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useStore } from "zustand";
 import type { Character, CompanionTurn, CreatureSize, Token } from "#shared/model.ts";
+import { hpSettingIdle } from "#shared/dmCharacters.ts";
 import { playersToken } from "#shared/project.ts";
 import { SIX_SIZES } from "#shared/rules/resize.ts";
 import type { ClientOp, TokenPatch } from "#shared/protocol.ts";
@@ -683,9 +684,12 @@ export function CompanionOwners(props: { token: Token }) {
 
 /**
  * Whether a token's HP follows the party's rule rather than its own
- * setting: a creature companion a player plays (docs/design/design-v1-combat-flow.md
- * 3.6.5), whose "Players see HP as" reads so in place of the Select.
+ * setting (shared/project.ts hpAccess), so "Players see HP as" reads so in
+ * place of the Select: a token of one of the party's characters that shows
+ * its name, and a creature companion a player plays
+ * (docs/design/design-v1-combat-flow.md 3.6.5).
  */
 export function followsPartyHp(view: Parameters<typeof playersToken>[0] | null | undefined, token: Token): boolean {
-  return !!view && token.companion !== undefined && token.kind !== "object" && playersToken(view, token);
+  if (!view) return false;
+  return hpSettingIdle(view, token) || (token.companion !== undefined && token.kind !== "object" && playersToken(view, token));
 }

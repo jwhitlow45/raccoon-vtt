@@ -543,7 +543,6 @@ function DmSettings(props: { token: Token; feetPerCell: number; update(patch: To
   const { token, update } = props;
   const fp = footprint(token);
   const autoHeight = Math.max(fp.w, fp.h) * props.feetPerCell;
-  // A creature companion a player plays is the party's, so its HP follows the party's setting (docs/design/design-v1-combat-flow.md 3.6.5).
   const followsParty = useRoomView((s) => followsPartyHp(s.view, token));
   const actions = useRoomActions();
   const store = useRoomStore();

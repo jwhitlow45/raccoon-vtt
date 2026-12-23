@@ -9,6 +9,7 @@ import { dispatchGesture } from "../../state/actions.ts";
 import { useScoped } from "../../state/scope.ts";
 import { useRoomActions, useRoomStore, useRoomView } from "../../state/view.ts";
 import { ImageField } from "../images/ImageField.tsx";
+import { followsPartyHp } from "./CompanionsSection.tsx";
 import { MoveToFloorList, useOffersMoveToFloor } from "./MoveToFloor.tsx";
 import { imageOps, ownerOps, ownersLit, shared, sharedImage, updateManyOps, type Lit } from "./groupEdit.ts";
 import { resizeGroup } from "./resize.ts";
@@ -73,7 +74,10 @@ export function GroupMoreSheet(props: { tokens: readonly Token[]; onClose(): voi
 
   const offersFloors = useOffersMoveToFloor(tokens);
   const disposition = shared(tokens, (t) => t.disposition);
-  const hpVisibility = shared(tokens, (t) => t.hpVisibility);
+  // A token whose HP follows the party's setting has no say in the value shown.
+  const view = useRoomView((s) => s.view);
+  const byToken = useMemo(() => tokens.filter((t) => !followsPartyHp(view, t)), [view, tokens]);
+  const hpVisibility = shared(byToken, (t) => t.hpVisibility);
   const size = shared(tokens, (t) => t.size);
   const layer = shared(tokens, (t) => t.layer);
   const { same: sameImages, image } = sharedImage(tokens);
@@ -126,12 +130,16 @@ export function GroupMoreSheet(props: { tokens: readonly Token[]; onClose(): voi
       </Section>
       <Section title="Player view">
         <FieldRow label="Players see HP as" fill>
-          <Select<string>
-            label="Players see HP as"
-            value={hpVisibility ?? MIXED}
-            options={[...(hpVisibility === undefined ? [{ value: MIXED, label: "Mixed" }] : []), ...HP_VISIBILITY]}
-            onChange={(next) => next !== MIXED && patch({ hpVisibility: next as HpVisibility })}
-          />
+          {byToken.length === 0 ? (
+            <span style={{ flex: 1, color: theme.color.textMuted }}>Follows Players see the party's HP</span>
+          ) : (
+            <Select<string>
+              label="Players see HP as"
+              value={hpVisibility ?? MIXED}
+              options={[...(hpVisibility === undefined ? [{ value: MIXED, label: "Mixed" }] : []), ...HP_VISIBILITY]}
+              onChange={(next) => next !== MIXED && patch({ hpVisibility: next as HpVisibility })}
+            />
+          )}
         </FieldRow>
         <TriToggle
           lit={litOf(tokens, (t) => t.nameHidden)}

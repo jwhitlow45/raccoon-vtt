@@ -972,7 +972,6 @@
     "select \"Kind\"": "core",
     "select \"Disposition\"": "core",
     "select \"Layer\"": "core",
-    "select \"Players see HP as\"": "core",
     "button[role=switch] \"Hidden from players\" @token.hidden": "core",
     "button[role=switch] \"Locked\"": "core",
     "button[role=switch] \"Always visible, even under fog\"": "core",
