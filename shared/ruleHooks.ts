@@ -98,7 +98,7 @@ export type VisionRules = {
   /**
    * On the server, for a per-player scene whose vision is on
    * (docs/design/design-v1-per-player-vision.md 6.1). With a member, what that
-   * sight holder sees: the sources marked to share sight with the party and
+   * sight holder sees: the sources lent to every player and
    * the sources they own, among the union's sources. With null, the shared
    * sight alone, which every other viewer has. The union's own source cap
    * and order choose the sources, so each answer lies within `partySight`.

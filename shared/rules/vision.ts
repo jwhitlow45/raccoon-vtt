@@ -16,6 +16,7 @@ import {
   type Token,
   type TokenLight,
 } from "../model.ts";
+import { partyMarked, playersToken } from "../players.ts";
 import type { PartySight, SightProbe } from "../ruleHooks.ts";
 import { footprintSize, footprintSubcells, isSqueezed, squeezedRect, storedCenter, tokenHeightFt } from "./footprint.ts";
 import type { Bounds } from "./geom.ts";
@@ -279,12 +280,18 @@ function playerOwned(state: Pick<RoomState, "characters">, token: Token): boolea
 
 /**
  * A party member (section 4.3.2): owned by a player, directly or through its
- * character (project.ts `playerOwned`), or marked by the DM as lending the
- * party its sight. Every party member is shown to players, whatever its
- * state and the source cap.
+ * character (project.ts `playerOwned`), marked by the DM as lending the
+ * party its sight, or a token of a character the DM put in the party
+ * (docs/design/design-v1-prepared-party.md 5). Every party member is shown to
+ * players, whatever its state and the source cap.
  */
 export function partyMember(state: Pick<RoomState, "characters">, token: Token): boolean {
-  return token.partyVision === true || playerOwned(state, token);
+  return token.partyVision === true || partysCreature(state, token);
+}
+
+/** A creature the caps rank as the party's own: a player's, or a token of a character the DM put in the party. */
+function partysCreature(state: Pick<RoomState, "characters">, token: Token): boolean {
+  return playerOwned(state, token) || partyMarked(state, token);
 }
 
 /** Why a party member lends no sight. */
@@ -320,8 +327,9 @@ type Candidate = { token: Token; actor: Actor | undefined; group: number; reason
 
 /*
  * Every party member on the scene, sources first in the cap's order (player
- * characters, other player-owned creatures, creatures the DM marked, then
- * companions, each by token ID), with why each other one lends no sight.
+ * characters, other player-owned creatures, creatures the DM marked to share
+ * sight, then companions, each by token ID), with why each other one lends no
+ * sight. A character the DM put in the party ranks as a player's does.
  * Companions come last so a party's familiars never push out a DM's
  * lantern bearer (docs/design/design-v1-combat-flow.md 3.6.5). The cap is taken
  * here, before the step off a wall, so a source standing on a wall keeps
@@ -331,7 +339,7 @@ function candidatesOf(state: RoomState, tokens: readonly Token[]): Candidate[] {
   const out: Candidate[] = [];
   for (const token of tokens) {
     if (!partyMember(state, token)) continue;
-    const owned = playerOwned(state, token);
+    const owned = partysCreature(state, token);
     const actor = actorOf(state, token);
     const group = token.companion ? 3 : owned && token.kind === "pc" ? 0 : owned ? 1 : 2;
     let reason: NoSightReason | undefined;
@@ -1745,15 +1753,16 @@ function planLights(state: RoomState, scene: Scene, tokens: readonly Token[], wa
  * hidden combatant revealed on its turn can pass it. Then the first lights
  * in a fixed order light, as the source cap takes its sources: the party's
  * own in the source cap's order (player characters, other player-owned
- * creatures, then creatures the DM marked), then every other token, each
- * group by token ID. So a player's torch always lights, and a monster's
- * never puts out the party's.
+ * creatures, characters the DM put in the party among both, then creatures
+ * marked to share sight), then every other token, each group by token ID.
+ * So a player's torch always lights, and a monster's never puts out the
+ * party's.
  */
 function carriedLights(state: RoomState, tokens: readonly Token[]): Token[] {
   const lit = tokens.filter(countsAsLitTokenLight);
   if (lit.length <= LIMITS.litTokenLightsPerScene) return lit;
   const rank = (t: Token) => {
-    const owned = playerOwned(state, t);
+    const owned = partysCreature(state, t);
     return owned && t.kind === "pc" ? 0 : owned ? 1 : t.partyVision === true ? 2 : 3;
   };
   return lit
@@ -2635,8 +2644,8 @@ export function coldPartySight(state: RoomState, sceneId: SceneId, world: Vision
 
 /**
  * What one viewer sees on a per-player scene whose vision is on: with a
- * member, that sight holder's sight, the sources marked to share sight with
- * the party and the sources the member owns (project.ts `ownsToken`); with
+ * member, that sight holder's sight, the sources lent to every player
+ * (lendsTo) and the sources the member owns (project.ts `ownsToken`); with
  * null, the shared sight alone, which every other viewer has. Both are
  * among the union's sources, chosen by its cap and order, so each answer
  * lies within `partySight`.
@@ -2663,10 +2672,17 @@ function ownedBy(state: Pick<RoomState, "characters">, token: Token, memberId: M
   return a !== undefined && "ref" in a && ownEntry(state.characters, a.ref)?.ownerIds?.includes(memberId) === true;
 }
 
-/** Whether a source of the union lends to this viewer: one marked to share sight lends to every player (decision 2), any other to its owners. */
+/**
+ * Whether a source of the union lends to this viewer: one marked to share
+ * sight lends to every player (decision 2), and so does one of a character
+ * the DM put in the party while no player plays that token, by its own
+ * owners or its character's, since nobody else would see by it
+ * (docs/design/design-v1-prepared-party.md 5). Any other lends to its owners.
+ */
 function lendsTo(state: RoomState, token: Token | undefined, memberId: MemberId | null): boolean {
   if (!token) return false;
-  return token.partyVision === true || (memberId !== null && ownedBy(state, token, memberId));
+  if (token.partyVision === true || (memberId !== null && ownedBy(state, token, memberId))) return true;
+  return partyMarked(state, token) && !playersToken(state, token);
 }
 
 function viewOf(state: RoomState, sceneId: SceneId, entry: SceneEntry, memberId: MemberId | null): PartySight {
