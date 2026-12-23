@@ -113,9 +113,15 @@ import { framesFor, silentFrames } from "../shared/audio/mp3Testutil.ts";
  * refused, and the page that can no longer be checked, each with its
  * controls whole in reach once its passing toasts are gone.
  *
+ * The pages outside a room (docs/design/design-v1-interface-sizes.md 2) are
+ * measured at 390 x 844, 320 x 568 and 1440 x 900 at 100% and 130%, and at
+ * the large pairs of the first and the last: Home's header and each card,
+ * the size dialog, the DM link step and Join, in a short context of their
+ * own.
+ *
  * The DM's page runs in a touch context for the phone and tablet sizes and
  * a mouse context for the desktop, one at a time, beside Pat's touch
- * context, so no more than two contexts are open.
+ * context, so no more than two contexts hold a room.
  *
  * The isometric view's choice (docs/design/design-v1-isometric-view.md 8) is
  * measured at follow-up batch 30's sizes: the top bar with the View button,
@@ -232,6 +238,8 @@ const PHONE_ROOTS = new Set(["390x844", "320x568"]);
 const GROUP_SAVE_AT = new Set([...PHONE_ROOTS, ...DESKS]);
 /** The sizes where the sweep measures the Dice panel's pass (docs/design/design-v1-dice-pass.md 11.3). */
 const DICE_AT = new Set([...PHONE_ROOTS, ...DESKS]);
+/** The sizes where the sweep measures the pages outside a room (entryTest). */
+const ENTRY_AT = new Set([...PHONE_ROOTS, "1440x900"]);
 /**
  * The sizes where the sweep measures the combat controls, as their own e2e
  * files do, and a phone held sideways, where the token bar docks beside the
@@ -6437,6 +6445,9 @@ export function sizeTests(names: readonly string[]): void {
   for (const size of SIZES.filter((s) => names.includes(s.name) && DICE_AT.has(s.name))) {
     for (const scale of SCALES) shapePickerTest(size, scale);
   }
+  for (const size of SIZES.filter((s) => names.includes(s.name) && ENTRY_AT.has(s.name))) {
+    for (const scale of SCALES) entryTest({ size, scale });
+  }
 }
 
 /**
@@ -6492,7 +6503,106 @@ export function largeSizeTests(): void {
     sweepTest(`f4-c${i + 1}`, at.size, at.scale);
     moreMenuTest(at.size, at.scale, atName(at));
     if (DICE_AT.has(at.size.name)) shapePickerTest(at.size, at.scale);
+    if (ENTRY_AT.has(at.size.name)) entryTest(at);
   }
+}
+
+/** A room no server holds, for the pages outside a room, so a measurement never reads a real DM link. */
+const MADE_UP_ROOM = { id: "K7QH2MXA", shown: "K7QH-2MXA", name: "The tomb of the twice buried king" };
+
+/**
+ * The pages outside a room at the interface size: Home's header and each
+ * of its cards, the size dialog, a new room's DM link step, and Join's
+ * header and cards. Every root is a header, a card or the dialog, never
+ * the page's `main`, whose header stands apart from the cards on purpose.
+ *
+ * They run in a context of their own, new to the server, with every answer
+ * about the room made up: a line names its element by the element's words,
+ * and the DM link step's words are the link. The room that step remembers
+ * is the one Your rooms then lists.
+ */
+function entryTest(at: Pair): void {
+  const { size, scale } = at;
+  test(`fe20-align-${atName(at)}. at ${size.width} x ${size.height} at ${Math.round(scale * 100)}%: Home, the size dialog, the DM link step and Join within ${LIMIT_PX} px`, async () => {
+    const sweep = new Sweep(`fe20-${atName(at)}`);
+    const context = await browser.newContext({ viewport: { width: size.width, height: size.height }, isMobile: size.touch, hasTouch: size.touch });
+    try {
+      const page = await context.newPage();
+      page.setDefaultTimeout(10_000);
+      let signedIn = true;
+      const room = `/api/rooms/${MADE_UP_ROOM.id}`;
+      await page.route(/\/api\/rooms\b/, (route) => {
+        const asked = new URL(route.request().url()).pathname;
+        if (asked === "/api/rooms") return route.fulfill({ json: { roomId: MADE_UP_ROOM.id, dmLink: `/r/${MADE_UP_ROOM.shown}#dm=${"made-up-key-for-a-test-".padEnd(43, "0")}` } });
+        if (asked === `${room}/me` && signedIn) return route.fulfill({ json: { member: { id: uuidv7(), name: "Dana the DM", color: "#30a46c", kind: "dm" }, role: "dm", roomName: MADE_UP_ROOM.name } });
+        if (asked === room) return route.fulfill({ json: { roomId: MADE_UP_ROOM.id, name: MADE_UP_ROOM.name, joinMode: "ask" } });
+        if (asked === `${room}/join-requests/mine`) return route.fulfill({ status: 204 });
+        return route.fulfill({ status: 403, json: { error: "forbidden" } });
+      });
+      const header = page.locator("main header");
+      const measureCard = (screen: string, heading: string) => sweep.measure(page, screen, sectionOf(page, heading));
+
+      await page.goto(`${server.origin}/`);
+      await page.evaluate((s) => localStorage.setItem("rvtt.uiScale", s), String(scale));
+      await page.goto(`${server.origin}/`);
+      await page.getByLabel("Room name").fill(MADE_UP_ROOM.name);
+      await sectionOf(page, "Create a room").getByLabel("Your name").fill("Dana the DM");
+      await page.getByRole("button", { name: "Create room" }).click();
+      await page.getByRole("heading", { name: "Save your DM link" }).waitFor();
+      await sweep.measure(page, "entry-dm-link-header", header);
+      const linkCard = page.locator("main section").filter({ has: page.getByRole("button", { name: "Copy DM link" }) });
+      await sweep.measure(page, "entry-dm-link", linkCard);
+      await linkCard.getByText("Show a QR code for another DM device").click();
+      await linkCard.getByRole("img", { name: "QR code of the DM link" }).waitFor();
+      await sweep.measure(page, "entry-dm-link-code", linkCard);
+      await measureCard("entry-dm-link-players", "Player link");
+      await shots.take(page, `alignment-${sweep.at}-entry-dm-link`);
+
+      await page.goto(`${server.origin}/`);
+      await sectionOf(page, "Your rooms").getByText("DM, as Dana the DM").waitFor();
+      await sectionOf(page, "Your rooms").getByText("Checking…").waitFor({ state: "detached" });
+      await sweep.measure(page, "entry-home-header", header);
+      for (const [screen, heading] of [
+        ["entry-home-rooms", "Your rooms"],
+        ["entry-home-join", "Join a room"],
+        ["entry-home-tv", "Table display (TV)"],
+        ["entry-home-create", "Create a room"],
+        ["entry-home-dm", "DM sign-in"],
+        ["entry-home-import", "Import a room"],
+      ] as const) await measureCard(screen, heading);
+      await page.getByRole("button", { name: "Import from a backup" }).click();
+      await page.getByRole("button", { name: "Import room" }).waitFor();
+      await measureCard("entry-home-import-open", "Import a room");
+
+      await header.getByRole("button", { name: /^Interface size/ }).click();
+      const dialog = page.getByRole("dialog", { name: "Interface size" });
+      await dialog.waitFor();
+      await sweep.measure(page, "entry-size-dialog", dialog);
+      // Where 200% would show as this pair's own size, its line about that shows without the page changing size under the measurement.
+      if (scale !== 2 && fitScale(2, size) === scale) {
+        await dialog.getByRole("radio", { name: "200%", exact: true }).check({ force: true });
+        await dialog.getByText(/^This screen is too small for 200%/).waitFor();
+        await sweep.measure(page, "entry-size-dialog-note", dialog);
+      }
+      await shots.take(page, `alignment-${sweep.at}-entry-size-dialog`);
+      await page.evaluate((s) => localStorage.setItem("rvtt.uiScale", s), String(scale));
+
+      signedIn = false;
+      await page.goto(`${server.origin}/r/${MADE_UP_ROOM.shown}`);
+      await sectionOf(page, "No password?").waitFor();
+      await sweep.measure(page, "entry-join-header", header);
+      for (const [screen, heading] of [
+        ["entry-join-dm", "Were you the DM?"],
+        ["entry-join-password", "Join the game"],
+        ["entry-join-ask", "No password?"],
+      ] as const) await measureCard(screen, heading);
+      await shots.take(page, `alignment-${sweep.at}-entry-join`);
+    } finally {
+      sweep.tally();
+      await context.close();
+    }
+    assert.deepEqual(sweep.lines, [], `the pages outside a room out of line at ${sweep.at}`);
+  });
 }
 
 /**
@@ -7233,26 +7343,27 @@ export function fu30Tests(): void {
   /*
    * The app icon's places (D-261025-16), measured since its look changed
    * from a disc to the iOS app icon shape: Home's header, the docs pages'
-   * bar and About's header, at FU30_AT's sizes. Only a room, About with
-   * it, takes the interface size, so Home and the docs pages are measured
-   * once at each width (APPICON-OPUS-1).
+   * bar and About's header, at FU30_AT's sizes. Home and a room, About with
+   * it, take the interface size, and the docs pages do not, so those are
+   * measured once at each width (APPICON-OPUS-1).
    */
-  test(`appicon-a. Home's header and the docs pages' bar at 1440 x 900, 390 x 844 and 320 x 568, and About's header there at 100% and 130%, each icon drawn in the square box its size gives it, within ${LIMIT_PX} px (D-261025-16)`, async () => {
+  test(`appicon-a. Home's header and About's at 1440 x 900, 390 x 844 and 320 x 568, at 100% and 130%, and the docs pages' bar there at 100%, each icon drawn in the square box its size gives it, within ${LIMIT_PX} px (D-261025-16)`, async () => {
     const lines: string[] = [];
     for (const at of FU30_AT) {
       const sweep = new Sweep(atName(at));
       const page = await dmPageFor(at.size);
       page.setDefaultTimeout(10_000);
-      if (at.scale === 1) {
-        await page.setViewportSize({ width: at.size.width, height: at.size.height });
-        for (const [screen, path] of [
-          ["appicon-home", "/"],
-          ["appicon-docs", "/docs"],
-          ["appicon-guide", "/docs/dm-guide"],
-        ] as const) {
-          await page.goto(`${server.origin}${path}`);
-          await iconPlace(sweep, page, screen, page.locator(':is(header, div):has(> img[src="/icon.svg"])'));
-        }
+      await page.setViewportSize({ width: at.size.width, height: at.size.height });
+      if (!page.url().startsWith(server.origin)) await page.goto(`${server.origin}/`);
+      await page.evaluate((s) => localStorage.setItem("rvtt.uiScale", s), String(at.scale));
+      for (const [screen, path, sized] of [
+        ["appicon-home", "/", true],
+        ["appicon-docs", "/docs", false],
+        ["appicon-guide", "/docs/dm-guide", false],
+      ] as const) {
+        if (!sized && at.scale !== 1) continue;
+        await page.goto(`${server.origin}${path}`);
+        await iconPlace(sweep, page, screen, page.locator(':is(header, div):has(> img[src="/icon.svg"])'));
       }
       await openAt(page, at.size, at.scale);
       const menu = await openMenu(page);
