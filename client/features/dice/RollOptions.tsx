@@ -114,7 +114,8 @@ import { useRollPresses } from "./useDicePanel.ts";
 import { useActOnce, useInitiativeChanged, useRollBlocked, useRollOption, useRowResult, useWatchInitiative } from "./useRollOption.ts";
 import { useTurnWait } from "../combat/turnWait.ts";
 import { ApplyTo } from "./ApplyTo.tsx";
-import { useCommittedRoll } from "./Roller.tsx";
+import { useAttackLine } from "./against.ts";
+import { useCommittedRoll, withLine } from "./Roller.tsx";
 import { useReceiptVoice, type ReceiptState } from "./useReceipt.ts";
 import { chipWords, rollChip } from "./targets.ts";
 import { cardAttacks } from "../combat/alerts.ts";
@@ -1446,38 +1447,41 @@ function resultLine(kind: "attack" | "damage", result: CardResult): ReactNode {
   if (receipt.state === "refused") return <span style={{ color: theme.color.dangerText }}>{receipt.text || receipt.message}</span>;
   if (receipt.state === "unknown") return <span style={{ color: theme.color.textMuted }}>This may have happened. Check the log.</span>;
   if (receipt.state !== "committed" || !committed.first || !committed.head) return <span style={{ color: theme.color.textMuted }}>Rolled. Its result is no longer in the log.</span>;
-  // "Normal" says nothing a plain number does not. Advantage, Disadvantage and Secret stay.
-  const mode = effectiveRollMode(committed.first, committed.secret).split(", ").filter((part) => part !== "Normal" && part !== "");
+  // "Normal" says nothing a plain number does not, and resultWords already says an Advantage and a Disadvantage that cancelled. Advantage, Disadvantage and Secret stay.
+  const mode = effectiveRollMode(committed.first, committed.secret).split(", ").filter((part) => part !== "" && !part.startsWith("Normal"));
   let words: string;
   if (kind === "attack") {
     // resultWords leads with the total, which the number before these words already says.
-    const [, ...more] = resultWords(result.rolls, "attack").split(", ");
+    const [, ...more] = resultWords(result.rolls, "attack", { mode }).split(", ");
     words = ["to hit", ...more].join(", ");
   } else {
     const chip = rollChip(receipt.lines);
     // One type reads "6 Slashing damage" after its number, several "9 damage (6 Slashing damage + 3 Fire damage)".
-    words = !chip?.parts ? "damage" : chip.parts.length > 1 ? `damage (${chipWords(chip)})` : chipWords(chip).replace(/^\d+ /, "");
+    words = [!chip?.parts ? "damage" : chip.parts.length > 1 ? `damage (${chipWords(chip)})` : chipWords(chip).replace(/^\d+ /, ""), ...mode].join(", ");
   }
   return (
     <span style={{ minWidth: 0 }}>
       <span style={{ fontWeight: theme.weight.bold, fontVariantNumeric: "tabular-nums", marginRight: theme.space(1) }}>{committed.head.total.toLocaleString("en-US")}</span>
-      <span style={{ color: theme.color.textMuted }}>{[words, ...mode].join(", ")}</span>
+      <span style={{ color: theme.color.textMuted }}>{words}</span>
     </span>
   );
 }
 
 /**
- * A turn card row's newest attack and damage results (QOL audit Q1), on
- * one line under its controls, "17 to hit  6 Slashing damage", each
- * "Rolling…" while it waits or its refusal's words, then Apply to under a
- * damage result. The live regions stay mounted, so each result is said
- * once as it lands.
+ * A turn card row's newest attack and damage results (QOL audit Q1),
+ * under its controls, "17 to hit  6 Slashing damage", each "Rolling…"
+ * while it waits or its refusal's words, then Apply to under a damage
+ * result. What the attack means (against.ts) takes a line of its own
+ * between the two, so it never reads as part of the damage. The live
+ * regions stay mounted, so each result is said once as it lands, the
+ * attack's with its line.
  */
 function CardResults(props: { attackRow: string | null; damageRow: string | null; after: number | undefined; creature: ActorTarget; name: string }) {
   const attack = useCardResult(props.attackRow, props.after, { creature: props.creature, name: props.name, kind: "attack" });
   const damage = useCardResult(props.damageRow, props.after, { creature: props.creature, name: props.name, kind: "damage" });
   const attackLine = resultLine("attack", attack);
   const damageLine = resultLine("damage", damage);
+  const against = useAttackLine("card", attack.receipt?.state === "committed" ? attack.receipt.lines : null);
   const dm = useRoomView((s) => s.you?.role === "dm");
   const damageLines = damage.receipt?.state === "committed" && cardOffersApplyTo(damage.readBack, dm) ? damage.receipt.lines : null;
   const result = useRef<HTMLDivElement>(null);
@@ -1498,12 +1502,17 @@ function CardResults(props: { attackRow: string | null; damageRow: string | null
       {attackLine || damageLine ? (
         <div ref={result} data-card-result="" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", columnGap: theme.space(3), rowGap: 0, minHeight: theme.touch, fontSize: theme.font.body14, overflowWrap: "anywhere" }}>
           {attackLine}
+          {against.line ? (
+            <span data-attack-line="" style={{ flex: "none", width: "100%", fontSize: theme.font.small, lineHeight: theme.leading.body, color: theme.color.textMuted }}>
+              {against.line}
+            </span>
+          ) : null}
           {damageLine}
         </div>
       ) : null}
       {damageLines ? <ApplyTo lines={damageLines} /> : null}
       <span role="status" aria-live="polite" style={VISUALLY_HIDDEN}>
-        {attack.speaks ? attack.committed.said : ""}
+        {attack.speaks ? withLine(attack.committed.said, against.said) : ""}
       </span>
       <span role="status" aria-live="polite" style={VISUALLY_HIDDEN}>
         {damage.speaks ? damage.committed.said : ""}

@@ -30,6 +30,7 @@ import { FACE_CHIP, faceChips } from "./RecentRolls.tsx";
 import { Tray } from "./throw/Tray.tsx";
 import { useThrows, useThrowView } from "./throw/useThrows.ts";
 import { againOf, useDicePanel, useLastRoll, useRollPresses } from "./useDicePanel.ts";
+import { useAttackLine } from "./against.ts";
 import { ApplyTo } from "./ApplyTo.tsx";
 import { useRollBlocked } from "./useRollOption.ts";
 import { useProficiency } from "./useProficiency.ts";
@@ -123,6 +124,11 @@ export function spokenResult(head: HeaderRoll, verdict: string | null, level?: P
   return `Rolled ${head.total}${head.sums ? ` (${head.sums})` : ""}${verdict ? `, ${verdict}` : ""}${label}${head.dice[0] && effectiveRollMode(head.dice[0], secret) ? `, ${effectiveRollMode(head.dice[0], secret)}` : ""}.`;
 }
 
+/** A result's spoken words with those of its attack's line after them (against.ts), one text a live region says once. */
+export function withLine(said: string, line: string): string {
+  return said && line ? `${said} ${line}` : said;
+}
+
 /**
  * What a settled receipt holds for a result line: its first roll, the
  * header roll, the proficiency mark of its label and the words a live region
@@ -174,7 +180,8 @@ export function ResultTotal(props: { total: number }) {
  *
  * A damage roll's "Apply to" chips show under the line once its result
  * shows (QOL audit Q2, ApplyTo.tsx), in the sticky box, so they stay in
- * reach as the options scroll under them.
+ * reach as the options scroll under them. In their place an Attack
+ * button's roll has the line of what it means (against.ts).
  */
 export function LastResult(props: { onOpen(lineId: string): void }) {
   const last = useLastRoll();
@@ -188,16 +195,20 @@ export function LastResult(props: { onOpen(lineId: string): void }) {
   const receipt = useReceipt(tag, holding);
   const waiting = receipt !== null && (receipt.state === "sending" || receipt.state === "checking");
   const { rolls, first, head, data, firstLine, level, label, unnamed, said: spoken } = useCommittedRoll(receipt, last && "once" in last ? last.label : undefined);
+  const again = againOf(last);
+  const against = useAttackLine("newest", again?.attack && receipt?.state === "committed" ? receipt.lines : null);
   // Only the surface that may say a roll puts it in a live region or gives its refusal an alert: a roll sent from a stat block is said there (docs/design/design-v1-stat-block-rolls.md 8).
   const speaks = useReceiptVoice(tag, false);
-  const said = speaks ? spoken : "";
-  const again = againOf(last);
+  // A wider critical range is said with the result already.
+  const said = speaks ? withLine(spoken, first && spokenVerdict(first, data) === "Critical Hit" ? "" : against.said) : "";
+  // Its room under the last line is given above the result too, as Apply to's is.
+  const meaning = first && head && !holding ? against.line : null;
   const blocked = useRollBlocked();
   const dm = useRoomView((s) => s.you?.role === "dm");
   const asked = first ? askedRoll(first)?.formula : undefined;
   const repeat = useRollModeMenu({ source: JSON.stringify([tag, again, blocked]), name: "Again", title: asked ? `Again: ${asked}` : undefined, capability: { d20: !!again && modeRepeat(rolls, "normal", again.to) !== null, visibility: "repeat", repeat: true }, disabled: waiting, valid: () => blocked === null, dm,
-    onTap: () => { if (again) panel.again(again.rolls, again.to, throws.origin()); },
-    onRoll: (override) => { if (!again) return; const inputs = modeRepeat(rolls, override, again.to); if (inputs) panel.again(inputs, again.to, throws.origin()); },
+    onTap: () => { if (again) panel.again(again.rolls, again.to, throws.origin(), again.attack); },
+    onRoll: (override) => { if (!again) return; const inputs = modeRepeat(rolls, override, again.to); if (inputs) panel.again(inputs, again.to, throws.origin(), again.attack); },
   });
   if (!last) return null;
   let body;
@@ -244,7 +255,7 @@ export function LastResult(props: { onOpen(lineId: string): void }) {
       }}
     >
       {/* Apply to's room under its chips is given above the line too, while they show (globals.css --rvtt-chips-room), so the two stay in the box's middle. */}
-      <div style={{ display: "flex", alignItems: "center", gap: theme.space(2), minHeight: LAST_LINE_PX, marginTop: "var(--rvtt-chips-room, 0px)", fontSize: theme.font.body14 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: theme.space(2), minHeight: LAST_LINE_PX, marginTop: meaning ? CHIPS_ROOM : "var(--rvtt-chips-room, 0px)", fontSize: theme.font.body14 }}>
         <div style={{ display: "flex", alignItems: "center", flex: 1, minWidth: 0 }}>{body}</div>
         {again ? (
           <Button size="sm" variant="quiet" icon="again" busy={waiting} {...repeat.buttonProps} style={{ flex: "none", ...repeat.pressStyle }}>
@@ -254,6 +265,11 @@ export function LastResult(props: { onOpen(lineId: string): void }) {
       </div>
       {receipt?.state === "committed" && !holding && first && head ? (
         <ApplyTo lines={receipt.lines} style={{ paddingBottom: CHIPS_ROOM }} />
+      ) : null}
+      {meaning ? (
+        <p data-attack-line="" style={{ margin: 0, paddingBottom: CHIPS_ROOM, fontSize: theme.font.small, lineHeight: theme.leading.body, color: theme.color.textMuted, overflowWrap: "anywhere" }}>
+          {meaning}
+        </p>
       ) : null}
       {repeat.menu}
       <span role="status" aria-live="polite" style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>

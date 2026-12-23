@@ -46,6 +46,26 @@ test("Secret retains invalid formula-word modes instead of silently dropping the
   assert.ok(panel.roll([{ formula: "1d6", sources: [{ kind: "adv", from: "typed" }] }], { override: "normal" }));
 });
 
+test("an Attack button's roll is marked on the newest line alone, through Again and its menu, and never in what is sent (docs/design/design-v1-roll-clarity.md 3.1)", () => {
+  const { store, sent, panel } = setup();
+  const attackOf = () => { const last = store.getState().last; return last && "rolls" in last ? last.attack : "no line"; };
+  const plain = { formula: "1d20+4", label: "Scimitar" };
+  panel.roll([plain], { attack: true, override: "normal" });
+  assert.equal(attackOf(), true);
+  panel.roll([plain], { override: "normal" });
+  assert.equal(attackOf(), undefined, "any other roll carries none");
+  assert.ok(!("attack" in store.getState().last!));
+  const [marked, unmarked] = sent.map((op) => ({ ...op, tag: "" }));
+  assert.deepEqual(marked, unmarked, "the op an attack sends is any other roll's");
+  assert.doesNotMatch(JSON.stringify(sent), /attack/);
+  // Again hands back what the line holds, as LastResult does, so an attack rolled again is still one.
+  panel.again([plain], "all", undefined, true);
+  assert.equal(attackOf(), true);
+  panel.again([plain], "all");
+  assert.equal(attackOf(), undefined, "Again on a line of Recent rolls, which holds no mark");
+  assert.doesNotMatch(JSON.stringify(sent), /attack/);
+});
+
 /** A panel whose roll for the goblin starts secret, as a DM's for a monster, and for anyone else in the open. */
 function blockSetup(connected = true) {
   const store = createStore<DiceState>(() => ({ adv: true, dis: false, secret: true, secretFor: "", version: 21, last: { tag: "older", rolls: [{ formula: "1d20" }], to: "all" } }));

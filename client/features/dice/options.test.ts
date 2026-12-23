@@ -231,11 +231,21 @@ describe("damage, critical hits and results", () => {
     assert.equal(critical(at([19], 19)), true);
     assert.equal(critical(at([19])), false);
     assert.equal(resultWords([at([20])], "attack"), "27, Natural 20. Critical damage next.");
+    assert.equal(resultWords([at([19], 19)], "attack"), "26, Natural 19. Critical damage next.");
     assert.equal(resultWords([at([1])], "attack"), "8, Natural 1: a miss");
     assert.equal(resultWords([{ formula: "1d20+2", faces: [9], total: 11, fails: "stunned" }], "d20"), "11, fails (Stunned)");
     assert.equal(resultWords([{ formula: "1d6", faces: [5], total: 5 }], "recharge", { recharge: 5 }), "Recharged (5)");
     assert.equal(resultWords([{ formula: "1d6", faces: [3], total: 3 }], "recharge", { recharge: 5 }), "Not yet (3)");
     assert.equal(resultWords([{ formula: "1d8+4", faces: [3], total: 7, label: "Rapier damage, piercing" }, { formula: "2d6", faces: [2, 2], total: 4, label: "Rapier damage, fire" }], "damage"), "11: 7 piercing, 4 fire");
+  });
+
+  test("what a critical hit calls for next is the last sentence, after the roll's own words (docs/design/design-v1-roll-clarity.md A4)", () => {
+    const twenty: DiceRoll = { formula: "1d20+5", faces: [20], total: 25 };
+    assert.equal(resultWords([twenty], "attack", { mode: ["Secret"] }), "25, Natural 20, Secret. Critical damage next.");
+    assert.equal(resultWords([{ ...twenty, formula: "2d20kh1+5", faces: [20, 4], mode: "adv" }], "attack", { mode: ["Advantage", "Secret"] }), "25, Natural 20, Advantage, Secret. Critical damage next.");
+    assert.equal(resultWords([{ ...twenty, cancelled: true }], "attack", { mode: ["Secret"] }), "25, Natural 20, normal: Advantage and Disadvantage cancelled, Secret. Critical damage next.");
+    assert.equal(resultWords([{ ...twenty, faces: [9], total: 14 }], "attack", { mode: ["Secret"] }), "14, Secret");
+    assert.equal(resultWords([{ ...twenty, faces: [1], total: 6 }], "attack", { mode: ["Secret"] }), "6, Natural 1: a miss, Secret");
   });
 
   test("a critical damage's row says how its total was reached, and the Damage cell names the room's rule (the critical hit rules addendum)", () => {

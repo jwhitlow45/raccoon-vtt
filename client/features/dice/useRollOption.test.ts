@@ -151,6 +151,23 @@ test("free d20 and plain-roll overrides reach the panel without taking its choic
   assert.equal(choices.getState().adv, true); assert.equal(choices.getState().version, 17);
 });
 
+test("an Attack button's roll marks the newest line as one, and no save, check or other roll does (docs/design/design-v1-roll-clarity.md 3.1)", () => {
+  const { api, sent, scope } = probe();
+  const last = () => scope.get(diceChoicesSlot).getState().last as { attack?: true } | null;
+  const input = { creature: { tokenId: "drag" }, bonus: 4, preset: NONE, label: "Claw", row: "drag:claw", played: false, ask: false };
+  api.d20({ ...input, test: { kind: "attack" } });
+  assert.equal(last()?.attack, true);
+  assert.doesNotMatch(JSON.stringify(sent[0]), /attack/i, "the room is sent no such mark");
+  api.d20({ ...input, test: { kind: "check", ability: "dex" } });
+  assert.equal(last()?.attack, undefined);
+  api.d20({ ...input, test: { kind: "attack" }, choices: "none" });
+  assert.equal(last()?.attack, true, "with none of the panel's choices taken too");
+  api.rolls([{ formula: "1d6+2", label: "Claw damage" }], "drag:claw|damage");
+  assert.equal(last()?.attack, undefined);
+  api.d20({ ...input, test: { kind: "attack", spell: true }, label: "Spell attack" });
+  assert.equal(last()?.attack, true, "Spell attack is an attack");
+});
+
 describe("a stat block's d20, which takes no panel choices (docs/design/design-v1-stat-block-rolls.md 7)", () => {
   const request = { id: "q1", rev: 0, at: "2026-10-30T12:00:00Z", test: { kind: "save" as const, choices: [{ ability: "dex" as const }] }, dcShown: false, resultShown: false, targets: [{ tokenId: "drag" }] };
   const input = { creature: { tokenId: "drag" }, test: { kind: "save" as const, ability: "dex" as const }, bonus: 4, preset: { ...NONE, sources: [{ kind: "dis" as const, from: "restrained" }] }, label: "Dexterity save", row: "t:drag|save", played: false, ask: false, choices: "none" as const };

@@ -24,6 +24,7 @@ const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
 const { optionSlot } = await import("../dice/optionState.ts");
 const { receiptsSlot } = await import("../dice/useReceipt.ts");
 const { AttackRows } = await import("../dice/RollOptions.tsx");
+const { attackSlot } = await import("../dice/against.ts");
 const { blockActions } = await import("#shared/dice/named.ts");
 const { monsterView, statBlockOf } = await import("#shared/statBlock.ts");
 
@@ -166,16 +167,17 @@ describe("the turn card's results count from the turn's start", () => {
 describe("AttackRows", () => {
   const bite = blockActions(monsterView(statBlockOf(customMonster("lurker")))).find((r) => r.name === "Bite")!;
   const rows = { attack: `t:m1|${bite.key}|attack`, damage: `t:m1|${bite.key}|damage` };
-  const line = (id: string, tag: string, rolls: object[]): LogEntry => ({ id, at: "2026-11-06T20:00:00.000Z", kind: "event", data: { type: "dice", tag, by: "dm1", to: "dm", rolls } as never });
+  const line = (id: string, tag: string, rolls: object[], by = "dm1"): LogEntry => ({ id, at: "2026-11-06T20:00:00.000Z", kind: "event", data: { type: "dice", tag, by, to: "dm", rolls } as never });
 
-  /** The card's rows with an attack and a damage roll landed at room seq `since`. */
-  function render(since: number | null): string {
-    const view = table();
+  /** The card's rows with an attack and a damage roll landed at room seq `since`, the attack's d20 showing `face`. */
+  function render(since: number | null, opts: { view?: RoomState; face?: number; you?: typeof DM; said?: string } = {}): string {
+    const view = opts.view ?? table();
+    const face = opts.face ?? 13;
     const scope = new RoomScope();
     const log: LogEntry[] = [];
     if (since !== null) {
-      log.push(line("12:0", "tag-a", [{ formula: "1d20+4", faces: [13], total: 17, label: "Bite", tokenId: "m1" }]));
-      log.push(line("13:0", "tag-d", [{ formula: "1d10+2", faces: [5], total: 7, label: "Bite damage, Piercing", type: "piercing", tokenId: "m1" }]));
+      log.push(line("12:0", "tag-a", [{ formula: "1d20+4", faces: [face], total: face + 4, label: "Bite", tokenId: "m1" }], opts.you?.memberId));
+      log.push(line("13:0", "tag-d", [{ formula: "1d10+2", faces: [5], total: 7, label: "Bite damage, Piercing", type: "piercing", tokenId: "m1" }], opts.you?.memberId));
       const tracker = scope.get(receiptsSlot);
       tracker.env = { lookup: async () => ({ parts: [] }), log: () => log };
       for (const tag of ["tag-a", "tag-d"]) {
@@ -186,8 +188,13 @@ describe("AttackRows", () => {
       const options = scope.get(optionSlot);
       options.setState({ tags: { [rows.attack]: "tag-a", [rows.damage]: "tag-d" }, since: { [rows.attack]: since, [rows.damage]: since } });
       options.getInitialState = options.getState;
+      if (opts.said !== undefined) {
+        const drawn = scope.get(attackSlot);
+        drawn.setState({ "12:0": { tokens: ["thorn"], said: opts.said } });
+        drawn.getInitialState = drawn.getState;
+      }
     }
-    const store = createStore(() => ({ view: { ...view, log }, roomId: "r1", connection: "open", you: DM, sceneId: "s1", pending: [], local: { selectedIds: [], multi: false, panel: null, panelList: false, sheetHidden: false } }));
+    const store = createStore(() => ({ view: { ...view, log }, roomId: "r1", connection: "open", you: opts.you ?? DM, sceneId: "s1", pending: [], local: { selectedIds: [], multi: false, panel: null, panelList: false, sheetHidden: false } }));
     return renderToStaticMarkup(
       createElement(RoomProvider, {
         store: store as never,
@@ -216,6 +223,53 @@ describe("AttackRows", () => {
     assert.match(result, />7<\/span><span[^>]*>Piercing damage, Secret</);
     assert.match(html, /role="group" aria-label="Apply to"/);
     assert.match(html, /aria-label="Apply 7 Piercing damage to Thorn"/);
+  });
+
+  /** The table with Thorn's AC at `ac`. */
+  function withAc(ac: number): RoomState {
+    const view = table();
+    view.characters["c-thorn"] = { ...view.characters["c-thorn"]!, actor: actor({ ac }) };
+    return view;
+  }
+  const NB = "\u00a0";
+  /** The result box's words in the order they are drawn, and what the attack's live region says. */
+  const drawnWords = (html: string) => (/<div data-card-result=""[^>]*>(.*?)<\/div>/.exec(html)?.[1] ?? "").replace(/<\/span><span/g, "</span> <span").replace(/<[^>]*>/g, "");
+  const spoken = (html: string) => /<span role="status" aria-live="polite"[^>]*>(Rolled[^<]*Bite[^<]*)<\/span>/.exec(html)?.[1];
+
+  test("the DM reads this attack against Thorn's AC, on a line of its own between the result and the damage, and hears it once with the result", () => {
+    const html = render(12, { view: withAc(16) });
+    assert.equal(drawnWords(html), `17 to hit, Secret Against Thorn (AC${NB}16):${NB}hit. 7 Piercing damage, Secret`);
+    assert.match(html, /<span data-attack-line="" style="[^"]*width:100%/);
+    assert.equal(spoken(html), "Rolled 17: Bite, Normal, Secret. Against Thorn (AC 16): hit.");
+  });
+
+  test("an AC changed after the roll changes the line, and the words already said stay", () => {
+    const html = render(12, { view: withAc(19), said: "Against Thorn (AC 16): hit." });
+    assert.match(html, new RegExp(`>Against Thorn \\(AC${NB}19\\):${NB}miss\\.<`));
+    assert.equal(spoken(html), "Rolled 17: Bite, Normal, Secret. Against Thorn (AC 16): hit.");
+  });
+
+  test("with nobody to compare with, the DM gets no line", () => {
+    assert.doesNotMatch(render(12, { view: withAc(0) }), /data-attack-line/);
+  });
+
+  test("a natural 20 and a natural 1 keep the result's words, the critical damage last, and get no comparison", () => {
+    const crit = render(12, { view: withAc(16), face: 20 });
+    assert.equal(drawnWords(crit), "24 to hit, Natural 20, Secret. Critical damage next. 7 Piercing damage, Secret");
+    assert.equal(drawnWords(render(12, { view: withAc(16), face: 1 })), "5 to hit, Natural 1: a miss, Secret 7 Piercing damage, Secret");
+  });
+
+  test("a player's own attack says the DM decides, whatever AC their device holds", () => {
+    const pat = { role: "player", memberId: "p1" } as never;
+    for (const ac of [0, 16]) {
+      const view = withAc(ac);
+      // Thorn's own lurker, so its attacks are his player's to roll.
+      view.tokens.m1 = { ...view.tokens.m1!, ownerIds: ["p1"], companion: { of: "c-thorn", turn: "own" }, actor: { inline: actor({ monsterId: "lurker", ac }) } };
+      const html = render(12, { view, you: pat });
+      assert.match(html, /<span data-attack-line=""[^>]*>The DM decides if it hits\.<\/span>/);
+      assert.equal(spoken(html), "Rolled 17: Bite, Normal, Secret. The DM decides if it hits.");
+      assert.doesNotMatch(html, /AC/);
+    }
   });
 
   test("a roll from before the turn began never shows, so its chips never come back", () => {

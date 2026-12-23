@@ -4,7 +4,7 @@ import { describe, test } from "node:test";
 import { createStore } from "zustand/vanilla";
 import type { RoomState, Viewer } from "#shared/model.ts";
 import { projectState } from "#shared/project.ts";
-import { DM, P1, room } from "#shared/testutil.ts";
+import { actor, DM, P1, room, token } from "#shared/testutil.ts";
 import { theme } from "../../lib/theme.ts";
 import { diceChoicesSlot } from "./useDicePanel.ts";
 import { ReceiptTracker, receiptsSlot } from "./useReceipt.ts";
@@ -32,8 +32,8 @@ function buttons(markup: string): Map<string, string> {
   return new Map([...markup.matchAll(/<button[^>]*aria-label="([^"]+)"[^>]*>/g)].map((m) => [m[1]!, m[0]]));
 }
 
-function inRoom(viewer: Viewer, children: unknown[], scope = new RoomScope(), connection = "open", shown = true): string {
-  const view = projectState(room(), viewer, { sceneId: "s1" }) as unknown as RoomState;
+function inRoom(viewer: Viewer, children: unknown[], scope = new RoomScope(), connection = "open", shown = true, state = room()): string {
+  const view = projectState(state, viewer, { sceneId: "s1" }) as unknown as RoomState;
   const store = createStore(() => ({ view, roomId: "r1", connection, you: viewer, sceneId: "s1", local: { selectedIds: [], multi: false } }));
   return renderToStaticMarkup(
     createElement(RoomProvider, {
@@ -302,6 +302,67 @@ describe("a roll nobody named goes by its dice as asked (docs/design/design-v1-r
     assert.equal(got?.[2], "Stealth");
     assert.ok(!got![1]!.includes(theme.color.textMuted));
     assert.doesNotMatch(markup, /1d20\+5, Normal/);
+  });
+});
+
+describe("what an attack roll means, under the newest roll (docs/design/design-v1-roll-clarity.md A2)", () => {
+  const NB = "\u00a0";
+  type Line = { face?: number; critOn?: 19; attack?: true; viewer?: Viewer; ac?: number; morganAc?: number; label?: string };
+  /** Goblin 1's attack as the newest roll, with Morgan beside it on the map. */
+  function newest(o: Line = {}): string {
+    const face = o.face ?? 9;
+    const viewer = o.viewer ?? DM;
+    const morgan = token("morgan", { kind: "pc", name: "Morgan", x: 6, y: 5, disposition: "ally", actor: { inline: actor({ ac: o.morganAc ?? 15 }) } });
+    const state = room({ tokens: { gob: token("gob", { name: "Goblin", x: 5, y: 5, disposition: "hostile" }), morgan } });
+    const scope = new RoomScope();
+    const choices = scope.get(diceChoicesSlot);
+    choices.setState({ last: { tag: "K", rolls: [{ formula: "1d20+4" }], to: "all", ...("attack" in o ? (o.attack ? { attack: true } : {}) : { attack: true }) } as never });
+    choices.getInitialState = choices.getState;
+    const tracker = scope.get(receiptsSlot);
+    const data = { type: "dice", tag: "K", by: viewer.memberId, to: "all", ...(o.ac !== undefined ? { ac: o.ac } : {}), rolls: [{ formula: "1d20+4", faces: [face], total: face + 4, tokenId: "gob", label: o.label ?? "Scimitar", ...(o.critOn ? { critOn: o.critOn } : {}) }] };
+    tracker.env = { lookup: () => Promise.resolve({ parts: [] }), log: () => [{ id: "1:0", at: "", kind: "event", data }] as never };
+    tracker.answer("K", 0, "taken");
+    return inRoom(viewer, [createElement(LastResult, { key: "last", onOpen() {} })], scope, "open", true, state);
+  }
+  const under = (markup: string) => /<p data-attack-line=""[^>]*>([^<]*)<\/p>/.exec(markup)?.[1];
+  const said = (markup: string) => /<span role="status" aria-live="polite"[^>]*>(Rolled[^<]*)<\/span>/.exec(markup)?.[1];
+
+  test("the DM reads the comparison there and hears it after the result, once", () => {
+    const markup = newest();
+    assert.equal(under(markup), `Against Morgan (AC${NB}15):${NB}miss.`);
+    assert.equal(said(markup), "Rolled 13: Scimitar, Normal. Against Morgan (AC 15): miss.");
+  });
+
+  test("a roll that came from no Attack button has no line, for either role", () => {
+    for (const viewer of [DM, P1]) {
+      const markup = newest({ attack: undefined, viewer });
+      assert.doesNotMatch(markup, /data-attack-line/);
+      assert.equal(said(markup), "Rolled 13: Scimitar, Normal.");
+    }
+  });
+
+  test("a die that decides says so, and the words a wider critical range already gave are not said twice", () => {
+    assert.equal(under(newest({ face: 1 })), "A miss.");
+    assert.equal(said(newest({ face: 1 })), "Rolled 5, Natural 1: Scimitar, Normal. A miss.");
+    assert.equal(under(newest({ face: 20 })), "Critical Hit.");
+    assert.equal(said(newest({ face: 20 })), "Rolled 24, Natural 20: Scimitar, Normal. Critical Hit.");
+    const wide = newest({ face: 19, critOn: 19 });
+    assert.equal(under(wide), "Critical Hit.");
+    assert.equal(said(wide)?.match(/Critical Hit/g)?.length, 1);
+  });
+
+  test("with nobody to compare with the DM gets no line, and a player's reads the same whatever AC is held", () => {
+    assert.doesNotMatch(newest({ morganAc: 0 }), /data-attack-line/);
+    for (const o of [{}, { morganAc: 0 }]) {
+      const markup = newest({ viewer: P1, ...o });
+      assert.equal(under(markup), "The DM decides if it hits.");
+      assert.equal(said(markup), "Rolled 13: Scimitar, Normal. The DM decides if it hits.");
+    }
+  });
+
+  test("its room under the line is given above the result too, so the two stay in the box's middle", () => {
+    assert.match(newest(), /margin-top:4px;font-size/);
+    assert.match(newest({ attack: undefined }), /margin-top:var\(--rvtt-chips-room, 0px\)/);
   });
 });
 

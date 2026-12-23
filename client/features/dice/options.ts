@@ -429,8 +429,12 @@ export function cardOffersApplyTo(readBack: boolean, dm: boolean): boolean {
   return !(readBack && dm);
 }
 
-/** What a row says under it once its line lands (4.2, 4.3). */
-export function resultWords(rolls: readonly DiceRoll[], kind: "d20" | "attack" | "damage" | "recharge" | "plain", opts: { recharge?: number } = {}): string {
+/**
+ * What a row says under it once its line lands (4.2, 4.3). `mode` is the
+ * roll's own words, such as "Secret", which stand with what the die shows,
+ * so what a critical hit calls for next is a sentence of its own at the end.
+ */
+export function resultWords(rolls: readonly DiceRoll[], kind: "d20" | "attack" | "damage" | "recharge" | "plain", opts: { recharge?: number; mode?: readonly string[] } = {}): string {
   const first = rolls[0];
   if (!first) return "";
   if (kind === "damage") {
@@ -445,12 +449,13 @@ export function resultWords(rolls: readonly DiceRoll[], kind: "d20" | "attack" |
   const face = keptD20(first)?.face;
   const parts = [`${first.total}`];
   if (first.fails) parts.push(`fails (${effectName(first.fails)})`);
-  if (kind === "attack" && face !== undefined && face >= (first.critOn ?? 20)) parts.push(face === 20 ? "Natural 20. Critical damage next." : `Natural ${face}. Critical damage next.`);
+  const crits = kind === "attack" && critical(first);
+  if (crits) parts.push(`Natural ${face}`);
   else if (kind === "attack" && face === 1) parts.push("Natural 1: a miss");
   else if (face === 20) parts.push("Natural 20");
   else if (face === 1) parts.push("Natural 1");
   if (first.cancelled) parts.push("normal: Advantage and Disadvantage cancelled");
-  return parts.join(", ");
+  return `${[...parts, ...(opts.mode ?? [])].join(", ")}${crits ? ". Critical damage next." : ""}`;
 }
 
 /** The Damage cell's second line while Critical is pressed: the room's rule, which the server rolls it by. */

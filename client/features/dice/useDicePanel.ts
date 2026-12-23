@@ -36,7 +36,12 @@ export type PanelRoll = Omit<DiceRollInput, "mode" | "cancelled"> & {
 
 /** A panel roll, as the sticky line shows it and Again sends it again. */
 export type LastRoll =
-  | { tag: string; rolls: DiceRollInput[]; to: "all" | "dm"; dc?: number; ac?: number }
+  /**
+   * `attack`: an Attack button sent it, which its line under the result reads
+   * (against.ts). A stored roll carries no such mark, and neither does the op,
+   * so the panel keeps it here and Again carries it on.
+   */
+  | { tag: string; rolls: DiceRollInput[]; to: "all" | "dm"; dc?: number; ac?: number; attack?: true }
   /**
    * A roll the panel cannot send again as it went: a request's answer or a
    * death save (LP7-DICE-10, docs/design/design-v1-dice-ui.md 4.1). The sticky
@@ -119,13 +124,14 @@ export type DicePanelApi = {
    * back Adv, Dis or Secret, goes under the roll's own start, and still
    * becomes the sticky line when it goes. Then a roll that does not go
    * leaves the sticky line as it was. `onFail` hears the words of a roll
-   * that did not go, once.
+   * that did not go, once. `attack` marks an Attack button's roll on the
+   * sticky line (LastRoll), never in the op.
    */
-  roll(rolls: PanelRoll[], opts?: { override?: RollModeOverride; dc?: number; ac?: number; to?: "all" | "dm"; tag?: string; origin?: ThrowOrigin; parts?(n: number): void; choices?: PanelChoices; onFail?(words: string): void }): string | null;
+  roll(rolls: PanelRoll[], opts?: { attack?: true; override?: RollModeOverride; dc?: number; ac?: number; to?: "all" | "dm"; tag?: string; origin?: ThrowOrigin; parts?(n: number): void; choices?: PanelChoices; onFail?(words: string): void }): string | null;
   /** A chip's tap. Adv and Dis are never pressed together. */
   press(choice: "adv" | "dis" | "secret"): void;
-  /** Again: rolls exactly what was rolled, under its own visibility, taking no choice. */
-  again(rolls: readonly DiceRollInput[], to: "all" | "dm", origin?: ThrowOrigin): string | null;
+  /** Again: rolls exactly what was rolled, under its own visibility, taking no choice. An attack rolled again is still one. */
+  again(rolls: readonly DiceRollInput[], to: "all" | "dm", origin?: ThrowOrigin, attack?: true): string | null;
   /** An answer or a death save the panel sent with its own op becomes the sticky line, with no Again. */
   noted(tag: string, label: string, origin?: ThrowOrigin): void;
 };
@@ -241,7 +247,7 @@ export function createDicePanel(deps: {
       const envelope = { to, ...(opts.dc !== undefined ? { dc: opts.dc } : {}), ...(opts.ac !== undefined ? { ac: opts.ac } : {}) };
       const sent = send(sender, inputs, envelope, () => taken?.restore(), opts.tag);
       if (!sent.ok) return failed(sent.error);
-      if (panel) store.setState({ last: { tag: sent.tag, rolls: inputs, ...envelope } });
+      if (panel) store.setState({ last: { tag: sent.tag, rolls: inputs, ...envelope, ...(opts.attack ? { attack: true as const } : {}) } });
       thrown(sent.tag, opts.origin);
       opts.parts?.(sent.parts);
       return sent.tag;
@@ -250,13 +256,13 @@ export function createDicePanel(deps: {
       store.setState({ last: { tag, once: true, label } });
       thrown(tag, origin);
     },
-    again(rolls, to, origin) {
+    again(rolls, to, origin, attack) {
       const sent = send(sender, [...rolls], { to }, () => undefined);
       if (!sent.ok) {
         fail(sent.error);
         return null;
       }
-      store.setState({ last: { tag: sent.tag, rolls: [...rolls], to } });
+      store.setState({ last: { tag: sent.tag, rolls: [...rolls], to, ...(attack ? { attack } : {}) } });
       thrown(sent.tag, origin);
       return sent.tag;
     },
