@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { INPUT_ATTR, modalityAfter, takesTypedText, trackInputModality, type InputEventLike, type ModalityHost, type ModalityRoot } from "./inputModality.ts";
+import { focusKeyAfter, INPUT_ATTR, modalityAfter, takesTypedText, trackInputModality, type InputEventLike, type ModalityHost, type ModalityRoot } from "./inputModality.ts";
 
 /** A window that fires the events a test sends, and the `<html>` whose attribute it sets. */
 class FakePage implements ModalityHost, ModalityRoot {
@@ -105,7 +105,7 @@ describe("input modality", () => {
   test("the stop removes every listener", () => {
     const page = new FakePage();
     const stop = trackInputModality(page, page);
-    assert.equal(page.listening, 4);
+    assert.equal(page.listening, 5);
     stop();
     assert.equal(page.listening, 0);
     assert.equal(page.fire(key("Tab")), null);
@@ -114,6 +114,18 @@ describe("input modality", () => {
   test("modalityAfter ignores events it does not know", () => {
     assert.equal(modalityAfter("keys", { type: "focus" }), "keys");
     assert.equal(modalityAfter(null, { type: "keyup", key: "Tab" }), null);
+  });
+
+  test("focus is the person's own after a key that moves it, not after one that asks the app for something or after the window comes back", () => {
+    const after = (...keys: string[]) => keys.reduce((now, k) => focusKeyAfter(now, key(k), false), true);
+    assert.equal(after(), true, "no key yet, as a screen reader's cursor moves focus");
+    for (const k of ["Tab", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"]) assert.equal(after("Enter", k), true, k);
+    for (const k of ["Enter", " ", "Escape", "f", "?"]) assert.equal(after("Tab", k), false, k);
+    assert.equal(after("Tab", "Shift"), true, "a modifier says nothing");
+    assert.equal(after("Escape", "Shift", "Tab"), true, "Shift+Tab");
+    assert.equal(focusKeyAfter(true, { type: "blur" }, true), false, "the window left");
+    assert.equal(focusKeyAfter(true, { type: "blur" }, false), true, "a control left");
+    assert.equal(focusKeyAfter(true, { type: "pointerdown" }, false), true);
   });
 
   test("a text field is a text-like input, a textarea or an editable element", () => {

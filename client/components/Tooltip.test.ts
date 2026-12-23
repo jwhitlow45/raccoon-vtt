@@ -1,6 +1,8 @@
 import "./testing/register.ts";
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import fc from "fast-check";
+import { holds } from "#shared/propertyTestutil.ts";
 import { chance, int, pick, rng } from "#shared/testutil.ts";
 import { FakeClock } from "../state/testing.ts";
 import type { TipClick, TipEvent } from "./Tooltip.tsx";
@@ -227,6 +229,65 @@ describe("when a tooltip shows (docs/design/design-v1-icons.md 3.2)", () => {
     }
   });
 
+  test("a press or a key that acts closes a name keyboard focus showed, or one about to show, and leaves a hover's and a long press's", () => {
+    for (const wait of [FOCUS_MS, FOCUS_MS - 1]) {
+      const { clock, tip } = timer();
+      tip.send({ t: "focus", visible: true });
+      clock.advance(wait);
+      tip.send({ t: "act" });
+      clock.advance(5000);
+      assert.equal(tip.shown, false, `${wait} ms after focus`);
+    }
+    const hover = timer();
+    hover.tip.send({ t: "enter", pointer: "mouse" });
+    hover.clock.advance(HOVER_MS);
+    hover.tip.send({ t: "act" });
+    assert.equal(hover.tip.shown, true);
+    // A pointer that then crosses the focused control leaves its name the keyboard's.
+    const both = timer();
+    both.tip.send({ t: "focus", visible: true });
+    both.clock.advance(FOCUS_MS);
+    both.tip.send({ t: "enter", pointer: "mouse" });
+    both.clock.advance(HOVER_MS);
+    assert.equal(both.tip.byFocus, true);
+    both.tip.send({ t: "act" });
+    assert.equal(both.tip.shown, false);
+  });
+
+  test("a tap on a control that names itself shows the name at once for 1.5 s, again from the last tap, and the tap still runs the control", () => {
+    const { clock, tip } = timer();
+    const tap = () => {
+      tip.send({ t: "down", pointer: "touch" });
+      clock.advance(80);
+      tip.send({ t: "up" });
+      assert.equal(tip.takeClick(FINGER), false, "the control runs");
+      assert.equal(tip.isTap(FINGER), true);
+      tip.send({ t: "tap" });
+    };
+    tap();
+    assert.equal(tip.shown, true);
+    clock.advance(1000);
+    tap();
+    clock.advance(KEEP_MS - 1);
+    assert.equal(tip.shown, true, "the second tap's own 1.5 s");
+    clock.advance(1);
+    assert.equal(tip.shown, false);
+    assert.equal(clock.pendingTimers, 0);
+  });
+
+  test("a tap is a finger's or a pen's click, never a mouse's, a key's or a reader's, and one with no pointer named is what last pressed the control", () => {
+    const { tip } = timer();
+    assert.deepEqual([FINGER, { detail: 1, pointerType: "pen" }, MOUSE, KEYBOARD, READER, UNNAMED].map((c) => tip.isTap(c)), [true, true, false, false, false, false]);
+    tip.send({ t: "down", pointer: "touch" });
+    tip.send({ t: "up" });
+    assert.equal(tip.isTap(UNNAMED), true);
+    tip.send({ t: "key" });
+    assert.equal(tip.isTap(UNNAMED), false, "a key came since");
+    tip.send({ t: "down", pointer: "touch" });
+    tip.send({ t: "down", pointer: "mouse" });
+    assert.equal(tip.isTap(UNNAMED), false, "a mouse pressed since");
+  });
+
   test("randomized: it shows only a full delay after what armed it, with nothing closing it between, and one timer at most waits", () => {
     for (let seed = 1; seed <= 300; seed++) {
       const r = rng(seed);
@@ -245,12 +306,19 @@ describe("when a tooltip shows (docs/design/design-v1-icons.md 3.2)", () => {
           { t: "focus", visible: chance(r, 0.5) },
           { t: "blur" },
           { t: "key" },
+          { t: "act" },
           { t: "escape" },
           { t: "scroll" },
         ] satisfies TipEvent[]);
         const was = tip.shown;
+        const byFocus = tip.byFocus;
         tip.send(e);
-        if ((e.t === "enter" && e.pointer === "mouse") || (e.t === "down" && e.pointer === "touch")) {
+        if (e.t === "enter" && byFocus && was) {
+          // The name keyboard focus shows stays the keyboard's.
+        } else if (e.t === "act" && !byFocus) {
+          // It closes only what keyboard focus showed or armed.
+          assert.equal(tip.shown, was, `seed ${seed}: a press elsewhere closed another's name`);
+        } else if ((e.t === "enter" && e.pointer === "mouse") || (e.t === "down" && e.pointer === "touch")) {
           armed = { at: clock.t, ms: e.t === "enter" ? HOVER_MS : PRESS_MS };
           keepUntil = null;
         } else if (e.t === "focus") {
@@ -288,6 +356,79 @@ describe("when a tooltip shows (docs/design/design-v1-icons.md 3.2)", () => {
       tip.dispose();
       assert.equal(clock.pendingTimers, 0, `seed ${seed}: nothing waits once the control is gone`);
     }
+  });
+});
+
+describe("the page's keys and the name keyboard focus shows", () => {
+  const press = (key: string, more: { isComposing?: boolean; keyCode?: number } = {}) => ({ key, ...more });
+
+  function focusedTip(wait = FOCUS_MS) {
+    const clock = new FakeClock();
+    const stage = new TipStage();
+    const make = () => new TipTimer({ set: (run, ms) => clock.setTimeout(run, ms), clear: (h) => clock.clearTimeout(h) }, () => undefined, stage);
+    const [tip, other] = [make(), make()];
+    tip.send({ t: "focus", visible: true });
+    clock.advance(wait);
+    return { clock, stage, tip, other };
+  }
+
+  test("Escape closes it and is used up, once", () => {
+    const { stage, tip } = focusedTip();
+    assert.equal(stage.key(press("Escape")), true);
+    assert.equal(tip.shown, false);
+    assert.equal(stage.key(press("Escape")), false, "the next Escape is the dialog's");
+  });
+
+  test("Escape before it shows is not used up, and it then never shows", () => {
+    const { clock, stage, tip } = focusedTip(FOCUS_MS - 1);
+    assert.equal(stage.key(press("Escape")), false);
+    clock.advance(1000);
+    assert.equal(tip.shown, false);
+  });
+
+  test("Enter, Space and a press close it and are not used up, any other key leaves it, and a composing Escape is the input method's", () => {
+    for (const key of ["Enter", " "]) {
+      const { stage, tip } = focusedTip();
+      assert.equal(stage.key(press(key)), false, `"${key}" still runs the control`);
+      assert.equal(tip.shown, false);
+    }
+    const { stage, tip } = focusedTip();
+    for (const key of ["Shift", "+", "ArrowLeft", "Tab"]) assert.equal(stage.key(press(key)), false);
+    assert.equal(stage.key(press("Escape", { isComposing: true })), false);
+    assert.equal(stage.key(press("Escape", { keyCode: 229 })), false);
+    assert.equal(tip.shown, true);
+    stage.press();
+    assert.equal(tip.shown, false);
+  });
+
+  test("Escape is not used up by a name a pointer showed, by one focus left, or by a control that has gone", () => {
+    {
+      const { clock, stage, other } = focusedTip();
+      other.send({ t: "enter", pointer: "mouse" });
+      clock.advance(HOVER_MS);
+      assert.equal(other.shown, true);
+      assert.equal(stage.key(press("Escape")), false);
+    }
+    {
+      const { stage, tip } = focusedTip();
+      tip.send({ t: "blur" });
+      assert.equal(stage.key(press("Escape")), false);
+    }
+    {
+      const { stage, tip } = focusedTip();
+      tip.dispose();
+      assert.equal(stage.key(press("Escape")), false);
+    }
+  });
+
+  test("focus on the next control hands it on, whichever of the two hears of it first", () => {
+    const { clock, stage, tip, other } = focusedTip();
+    other.send({ t: "focus", visible: true });
+    tip.send({ t: "blur" });
+    clock.advance(FOCUS_MS);
+    assert.deepEqual([tip.shown, other.shown], [false, true]);
+    assert.equal(stage.key(press("Escape")), true);
+    assert.equal(other.shown, false);
   });
 });
 
@@ -418,6 +559,40 @@ describe("where a tooltip goes (docs/design/design-v1-icons.md 3.2)", () => {
     assert.equal(placeTip({ top: 300, left: 360, width: 44, height: 44 }, { width: 120, height: 24 }, { width: 390 }).left, 390 - 8 - 120);
   });
 
+  test("a name shown for keyboard focus goes to the first side that covers none of what comes next", () => {
+    const anchor = { top: 200, left: 100, width: 44, height: 44 };
+    const tip = { width: 80, height: 24 };
+    const view = { width: 390, height: 600 };
+    const [above, below, right] = [{ top: 170, left: 82 }, { top: 250, left: 82 }, { top: 210, left: 150 }];
+    const row = (top: number) => ({ top, left: 0, width: 390, height: 44 });
+    assert.deepEqual(placeTip(anchor, tip, view, [{ top: 200, left: 148, width: 44, height: 44 }]), above, "the next tool along the row is clear of it");
+    assert.deepEqual(placeTip(anchor, tip, view, [row(150)]), below, "a row of options above it");
+    assert.deepEqual(placeTip(anchor, tip, view, [{ ...row(150), width: 140 }, { ...row(250), width: 140 }]), right, "something on both sides");
+    assert.deepEqual(placeTip(anchor, tip, view, [row(150), row(250), { ...row(200), left: 144 }]), { top: 210, left: 14 }, "and to its right");
+    assert.deepEqual(placeTip(anchor, tip, view, [{ top: 0, left: 0, width: 390, height: 600 }]), above, "no side is clear, so where it always goes");
+    assert.deepEqual(placeTip({ ...anchor, top: 550 }, tip, view, [row(500)]), { top: 560, left: 150 }, "below would leave the window");
+  });
+
+  test("property: it is inside the window and off its control, and covers what comes next only where no side is clear", () => {
+    const box = fc.record({ top: fc.integer({ min: 40, max: 700 }), left: fc.integer({ min: 0, max: 900 }), width: fc.integer({ min: 20, max: 120 }), height: fc.integer({ min: 20, max: 60 }) });
+    const tips = fc.record({ width: fc.integer({ min: 20, max: 240 }), height: fc.integer({ min: 18, max: 40 }) });
+    const covers = (a: { top: number; left: number; width: number; height: number }, b: typeof a) => a.left < b.left + b.width && b.left < a.left + a.width && a.top < b.top + b.height && b.top < a.top + a.height;
+    const view = { width: 1024, height: 768 };
+    holds(
+      fc.property(box, tips, fc.array(box, { maxLength: 2 }), (anchor, tip, next) => {
+        const at = { ...placeTip(anchor, tip, view, next), ...tip };
+        const usual = placeTip(anchor, tip, view);
+        assert.ok(!covers(at, anchor), "it covers its control");
+        if (next.some((n) => covers(at, n))) assert.deepEqual({ top: at.top, left: at.left }, usual);
+        // Where it always goes is taken whenever that covers nothing and stands inside the window.
+        const inside = usual.top + tip.height <= view.height - 8;
+        if (inside && !next.some((n) => covers({ ...usual, ...tip }, n))) assert.deepEqual({ top: at.top, left: at.left }, usual);
+        assert.ok(at.left >= 8 && at.left + tip.width <= view.width - 8 && at.top >= 8, JSON.stringify(at));
+      }),
+      2_000,
+    );
+  });
+
   test("inside a 130% zoom, the measured boxes are divided by it, so the tip lands beside its control and inside the screen as drawn", () => {
     const z = 1.3;
     // Drawn pixels, as getBoundingClientRect gives them: a button near the bottom right of a 1280 px window, and its tip.
@@ -428,6 +603,10 @@ describe("where a tooltip goes (docs/design/design-v1-icons.md 3.2)", () => {
     assert.ok(Math.abs(drawn.top + tip.height - (anchor.top - 6 * z)) < 0.01, `6 px above it, as drawn: ${JSON.stringify(drawn)}`);
     assert.ok(Math.abs(drawn.left + tip.width - (1280 - 8 * z)) < 0.01, `8 px inside the right edge, as drawn: ${JSON.stringify(drawn)}`);
     assert.deepEqual(placeTipZoomed(anchor, tip, { width: 1280 }, 1), placeTip(anchor, tip, { width: 1280 }), "no zoom changes nothing");
+    // What comes next and the window's height are drawn pixels too: a row right above, and no room below.
+    const options = { top: 640, left: 1100, width: 180, height: 57.2 };
+    const beside = placeTipZoomed(anchor, tip, { width: 1280, height: 800 }, z, [options]);
+    assert.ok(Math.abs(beside.left * z + tip.width + 6 * z - anchor.left) < 0.01, `left of it, as drawn: ${JSON.stringify(beside)}`);
   });
 
   test("at 320 px and 130%, the widest tip is capped to the window less both margins, and drawn 8 px inside both sides", () => {

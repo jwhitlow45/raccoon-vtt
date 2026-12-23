@@ -97,6 +97,9 @@ export class LivePage {
   }
 }
 
+// Whatever listens to the window hears nothing here: a test's keys and presses go to the page's own nodes.
+if (!("window" in globalThis)) Object.defineProperty(globalThis, "window", { value: new EventTarget(), configurable: true, writable: true });
+
 type Reconciler = {
   createContainer(...args: unknown[]): unknown;
   updateContainerSync(element: ReactNode, container: unknown, parent: null, done: null): void;

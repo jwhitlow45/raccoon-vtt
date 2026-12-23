@@ -60,6 +60,25 @@ export function modalityAfter(now: InputModality | null, e: InputEventLike): Inp
   return "keys";
 }
 
+/** The keys that move focus themselves: across the page, or along a row, a list or a menu. */
+const FOCUS_KEYS = new Set(["Tab", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", "PageUp", "PageDown"]);
+
+/**
+ * Whether the last key press was one that moves focus, after `e`. Any other
+ * key that moves focus asked the app for something, such as Enter on a
+ * button whose dialog then focuses its Close, or the Escape that hands focus
+ * back. So does coming back to the window, which focuses again what had
+ * focus. `leaving` is the window itself losing focus.
+ */
+export function focusKeyAfter(now: boolean, e: InputEventLike, leaving: boolean): boolean {
+  if (leaving) return false;
+  if (e.type !== "keydown" || MODIFIERS.has(e.key ?? "")) return now;
+  return FOCUS_KEYS.has(e.key ?? "");
+}
+
+/** Focus moved before any key, as a screen reader's cursor or a tablet's own keyboard control moves it, counts as the person's. */
+let byFocusKey = true;
+
 /** The parts of `window` and `<html>` the tracker uses. */
 export type ModalityHost = {
   addEventListener(type: string, listener: (e: InputEventLike) => void, options: AddEventListenerOptions): void;
@@ -79,8 +98,10 @@ export function trackInputModality(host: ModalityHost, root: ModalityRoot): () =
     const now = root.getAttribute(INPUT_ATTR);
     const next = modalityAfter(now === "pointer" || now === "keys" ? now : null, e);
     if (next !== null && next !== now) root.setAttribute(INPUT_ATTR, next);
+    byFocusKey = focusKeyAfter(byFocusKey, e, e.type === "blur" && e.target === host);
   };
-  const types = [...POINTER_EVENTS, "keydown"];
+  // "blur" is heard for the window's own alone: in the capture phase every control's passes here too.
+  const types = [...POINTER_EVENTS, "keydown", "blur"];
   for (const type of types) host.addEventListener(type, onInput, options);
   return () => {
     for (const type of types) host.removeEventListener(type, onInput, options);
@@ -113,4 +134,14 @@ export function keyboardFocus(el: Element): boolean {
     // A browser without the selector: every focus counts, as before it existed.
     return true;
   }
+}
+
+/**
+ * Whether the person moved focus to a control with a key: keyboard focus
+ * that no key press asked the app for. A name shown for focus shows only
+ * then, so it never stands over what a dialog or a menu has just opened, and
+ * the next Escape is that dialog's (components/Tooltip.tsx).
+ */
+export function movedByKeys(el: Element): boolean {
+  return keyboardFocus(el) && byFocusKey;
 }

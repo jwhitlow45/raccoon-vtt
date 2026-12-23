@@ -599,7 +599,8 @@ export function openingFocus<T>(saved: OpeningFocus<T> | null, active: T | null,
   return { opener: active, first: null };
 }
 
-const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+/** What Tab may visit, and the arrow keys' stops along a row. */
+export const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 /** The controls Tab visits inside the dialog, in order, without those hidden in a folded section. */
 function focusableIn(root: HTMLElement): HTMLElement[] {
