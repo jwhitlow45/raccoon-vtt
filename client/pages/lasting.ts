@@ -8,6 +8,8 @@ import { scopeSlot, useScoped } from "../state/scope.ts";
  * the quietest of them, a player's next step (features/nextStep), gives way
  * to any other (D-261222-437). Each notice says so itself, with the same
  * test it draws by, rather than one list here of what every notice reads.
+ * The DM's own (FrameViewBar, ArrivalNotice) say nothing: a DM has no next
+ * step to give way.
  */
 
 type Lasting = StoreApi<{ count: number }>;
