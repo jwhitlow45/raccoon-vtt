@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { describeEvent, type LogNames } from "./logText.ts";
-import type { HpSource, LogEvent } from "./model.ts";
+import type { HpSource, LogEvent, Viewer } from "./model.ts";
+import { projectState } from "./project.ts";
 import { character, member, room, token } from "./testutil.ts";
 
 /*
@@ -182,6 +183,21 @@ describe("a player's device names only what is in their view now (S3, D-261222-2
     // Ownership lost.
     const lost: LogNames = { ...bree, characters: { ...bree.characters, thorn: { ...bree.characters.thorn!, ownerIds: [] } } };
     assert.equal(describeEvent(thorn, lost), "Bree applied 9 damage to Morgan, 15/24 left.");
+  });
+
+  test("another player's character, which a player's copy holds with no owners, is named through its token in view and dropped without one", () => {
+    const table = room({
+      members: state.members,
+      characters: state.characters,
+      tokens: { tm: state.tokens.tm!, r1: token("r1", { name: "Thorn", kind: "pc", actor: { ref: "thorn" }, ownerIds: ["p2"] }) },
+    });
+    const morgan: Viewer = { memberId: "p1", role: "player" };
+    const view = projectState(table, morgan, { sceneId: "s1" });
+    assert.equal((view.characters.thorn as { ownerIds?: string[] } | undefined)?.ownerIds, undefined, "Morgan's copy says who owns Thorn");
+    const names: LogNames = { ...(view as unknown as LogNames), viewer: morgan };
+    const line = damage(9, [15, 24], { by: "p2", rolled: true, creatures: [{ characterId: "thorn" }] });
+    assert.equal(describeEvent(line, names), "Morgan takes 9 damage from a roll for Thorn, 15/24 left.");
+    assert.equal(describeEvent(line, without(names, "r1")), "Bree applied 9 damage to Morgan, 15/24 left.");
   });
 
   test("a blackout empties the view, and the name goes with it", () => {

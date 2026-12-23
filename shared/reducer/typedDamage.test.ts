@@ -165,10 +165,10 @@ describe("FL-3 typed damage on the server", () => {
       const data = dm.log[0]!.data;
       assert.ok(data?.type === "hp");
       assert.deepEqual({ amount: data.amount, label: data.label, left: data.left, crit: data.crit, revert: data.revert }, { amount: 0, label: life === "alive" ? "Healthy" : "Dying", left: after.hp, crit: true, revert: undefined });
-      assert.match(describeEvent(data, state, true), /takes 0 damage from a Critical Hit/);
+      assert.match(describeEvent(data, state, true), /^p1 applied 0 damage to .* from a Critical Hit/);
       const player = projectState(state, P1, { sceneId: "s1" });
       const shown = player.log[0]!.data!;
-      assert.match(describeEvent(shown, state), /takes damage from a Critical Hit/);
+      assert.match(describeEvent(shown, state), /^p1 applied damage to .* from a Critical Hit/);
       assert.doesNotMatch(describeEvent(shown, state), /takes 0|Immune|Resists/);
     }
   });

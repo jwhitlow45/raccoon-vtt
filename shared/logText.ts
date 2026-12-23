@@ -470,7 +470,9 @@ function sourceName(names: LogNames, ref: SourceRef, player: string | null): str
   }
   const character = ownEntry(names.characters, ref.characterId);
   if (!character) return null;
-  const owned = character.ownerIds.includes(player);
+  // A player's copy of another player's character names no owners.
+  const owners: readonly string[] | undefined = character.ownerIds;
+  const owned = owners?.includes(player) === true;
   const inView = owned || Object.values(names.tokens).some((t) => t !== undefined && "ref" in t.actor && t.actor.ref === ref.characterId);
   return inView ? character.name : null;
 }
