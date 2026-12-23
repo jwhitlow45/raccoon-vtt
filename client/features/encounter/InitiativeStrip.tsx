@@ -936,7 +936,7 @@ function FightAlerts() {
     setAsked(null);
     focusRow.current = true;
   }, []);
-  useBackClose(overlay, closeOverlay);
+  useBackClose(overlay, closeOverlay, "room");
   /*
    * So does a card's action that opens a panel (barDock.ts closeAlertsOverlay),
    * which would otherwise open out of reach behind them. The panel takes

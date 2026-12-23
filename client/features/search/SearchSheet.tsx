@@ -545,7 +545,7 @@ function SearchDialog(props: BodyProps & { items: readonly ChipItem[]; env: Chip
   const listId = `${ids}-list`;
   const rowId = (i: number) => `${ids}-row-${i}`;
   const [apple] = useState(isAppleDevice);
-  useBackClose(true, close);
+  useBackClose(true, close, "dialog");
   useModalDialog(dialog, { onClose: close, returnFocus: props.opener });
   const scale = useUiScale();
   const keyboard = useKeyboardView();

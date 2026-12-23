@@ -557,7 +557,7 @@ export function RollCard(props: {
   const [cramped, setCramped] = useState(0);
   const chrome = useMemo(() => (measured ? placedChrome(measured, typing, cramped > 0) : null), [measured, typing, cramped]);
   // Only while it shows, so a card folded under a sheet, or one that arrived there, never takes Back from the sheet.
-  useBackClose(props.sheet && !props.hidden, props.onFold);
+  useBackClose(props.sheet && !props.hidden, props.onFold, "room");
   // At the screen's foot a swipe down puts it off as Later does, with what was typed kept, so unsaved input never holds it (docs/design/design-v1-sheet-swipe.md section 3).
   const swipe = useSheetSwipe(props.cardRef, { enabled: props.sheet && !props.hidden, onClose: props.onFold, item: props.request.id, clip: "screen", keeps: true });
   const controls = props.sheet ? swipe.controls : null;

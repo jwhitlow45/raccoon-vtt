@@ -8,7 +8,8 @@ import { useEffect, useRef, useState } from "react";
  *
  * Whatever floats registers here while it is open. While anything is open,
  * one history entry for the same URL sits on top of the room's own, marked
- * in its state. Back pops it, and the overlay opened last closes. If more
+ * in its state. Back pops it, and the overlay opened last closes, or an open
+ * dialog before a part of the room that came up under it (BackLayer). If more
  * stay open, a new entry goes on top. Something that stays open when Back
  * asks it to close, such as a sheet that says "Discard changes?" first,
  * keeps its place in that order, so the next Back is its answer. Closing
@@ -52,8 +53,17 @@ export function sameEntryBehind(navigation: NavigationLike | undefined): boolean
   return navigation.entries()[current.index - 1]?.url === current.url;
 }
 
+/**
+ * Where something stands. A "dialog" is modal, over the whole room. What is
+ * part of the "room" stands under every open dialog, even one it came up
+ * after: narrowing the window turns the side panel into a sheet, and a
+ * player's roll card comes when the DM asks. Left out, it stands over what
+ * was open before it, as a popover does, in the room or in a dialog.
+ */
+export type BackLayer = "room" | "dialog";
+
 /** Something open. `asked` from the Back that asked it to close until it unregisters or stays. */
-type Entry = { close(): void; asked: boolean };
+type Entry = { close(): void; asked: boolean; layer: BackLayer | undefined };
 
 /** Unregisters something open, once it closed. */
 export type BackRegistration = {
@@ -97,9 +107,10 @@ export class BackCloser {
   }
 
   /** Registers something open. Returns the function that unregisters it once it closed. */
-  open(close: () => void): BackRegistration {
-    const entry: Entry = { close, asked: false };
-    this.#open.push(entry);
+  open(close: () => void, layer?: BackLayer): BackRegistration {
+    const entry: Entry = { close, asked: false, layer };
+    const over = layer === "room" ? this.#open.findIndex((other) => other.layer === "dialog") : -1;
+    this.#open.splice(over === -1 ? this.#open.length : over, 0, entry);
     this.#sync();
     const unregister = () => {
       const i = this.#open.indexOf(entry);
@@ -123,7 +134,7 @@ export class BackCloser {
     }
     if (!this.#pushed || isOverlayEntry(state)) return;
     this.#pushed = false;
-    // The overlay opened last is closed and passed over now, not when its
+    // The overlay on top is closed and passed over now, not when its
     // owner gets round to unregistering it (after a render), so whatever is
     // still open under it gets a new entry at once and the next Back closes
     // that too. An owner that shows something else in its place, such as the
@@ -178,8 +189,10 @@ function closer(): BackCloser {
  * `close` may leave it open: to ask before typed changes go, or while an
  * answer is on its way. It then keeps its place in the Back order, with no
  * word from its owner, so no Back is ever spent on what lies under it.
+ *
+ * `layer` is where it stands, the same each time it renders.
  */
-export function useBackClose(open: boolean | string | null, close: () => void): void {
+export function useBackClose(open: boolean | string | null, close: () => void, layer?: BackLayer): void {
   const closeRef = useRef(close);
   closeRef.current = close;
   const registered = useRef<BackRegistration | null>(null);
@@ -193,9 +206,9 @@ export function useBackClose(open: boolean | string | null, close: () => void): 
     registered.current = backCloser.open(() => {
       closeRef.current();
       setAsked((n) => n + 1);
-    });
+    }, layer);
     return registered.current;
-  }, [open]);
+  }, [open, layer]);
   // Still open after that render, it takes its place again. This effect comes after the one above, whose cleanup has by then unregistered whatever did close, and that never comes back. React renders a Back's changes before the browser reports the next Back.
   useEffect(() => {
     if (asked > 0) registered.current?.stay();

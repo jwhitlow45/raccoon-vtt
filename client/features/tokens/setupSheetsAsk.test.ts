@@ -36,11 +36,12 @@ function sheetOver(draw: (onClose: () => void) => ReactNode, sends: "taken" | "n
     dispatch: (op: unknown, options: { onAnswer: Answer }) => (sends === "null" ? null : sent.push({ op, answer: options.onAnswer })),
   };
   const room = floating(RoomProvider({ store: {} as never, actions: actions as never, ui: { notify() {} } as never, children: null }) as ReactElement);
-  const panel = room.mount(() => {
+  const openPanel = () => room.mount(() => {
     const [open, setOpen] = useState(true);
-    useBackClose(open, () => setOpen(false));
+    useBackClose(open, () => setOpen(false), "room");
     return open;
   });
+  let panel = openPanel();
   let open = true;
   const sheet = room.mount(() => {
     const tree = draw(() => (open = false));
@@ -60,6 +61,13 @@ function sheetOver(draw: (onClose: () => void) => ReactNode, sends: "taken" | "n
     act,
     all,
     panelOpen: () => panel.now,
+    /** The side panel turns into a sheet, which comes up after the dialog already open. */
+    turn() {
+      panel.unmount();
+      room.settle();
+      panel = openPanel();
+      room.settle();
+    },
     isOpen: () => open,
     /** The status line: the question, or its words. */
     status: () => {
@@ -100,6 +108,17 @@ for (const [name, open, type] of [["the Classes sheet", classes, typed.classes],
     test("two Backs with something typed: the first asks and the second discards, with the panel under it left open", () => {
       const sheet = open();
       type(sheet);
+      sheet.room.back();
+      assert.deepEqual([sheet.isOpen(), sheet.status(), sheet.panelOpen()], [true, ASKS, true]);
+      sheet.room.back();
+      assert.deepEqual([sheet.isOpen(), sheet.panelOpen(), sheet.room.inRoom], [false, true, true]);
+      sheet.end();
+    });
+
+    test("on a tablet turned with it open, the first Back still asks and the second closes only it", () => {
+      const sheet = open();
+      type(sheet);
+      sheet.turn();
       sheet.room.back();
       assert.deepEqual([sheet.isOpen(), sheet.status(), sheet.panelOpen()], [true, ASKS, true]);
       sheet.room.back();

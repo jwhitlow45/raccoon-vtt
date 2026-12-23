@@ -199,7 +199,7 @@ export function Dialog(props: DialogProps) {
   const { card: cardStyle, bottom } = dialogCard(layoutPx, props);
   const dialog = useRef<HTMLDialogElement>(null);
   const detailId = useId();
-  useBackClose(props.backClose === true, onClose);
+  useBackClose(props.backClose === true, onClose, "dialog");
   useModalDialog(dialog, { onClose, ...(props.opener ? { returnFocus: props.opener } : null), ...(props.zoom === false ? { zoom: false } : null), ...(props.keepOpen ? { keepOpen: props.keepOpen } : null) });
   useStepFocus(dialog, props.title);
   const card = useRef<HTMLElement>(null);

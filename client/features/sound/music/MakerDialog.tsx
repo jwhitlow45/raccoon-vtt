@@ -49,7 +49,7 @@ export default function MakerDialog() {
   };
   const maker = useMakerControl({ draft, stored, sounds, playingIt: draft !== null && playingId === draft.playlistId, actions, room, setDraft: (next) => setMakerDraft(slot, next), onSaved: close });
   const leave = () => maker.leave(close);
-  useBackClose(draft !== null, leave);
+  useBackClose(draft !== null, leave, "dialog");
   if (!draft) return null;
   return (
     <Dialog

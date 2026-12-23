@@ -260,7 +260,7 @@ export function HandoutPopup() {
   const working = several ? pdfBusy : busy;
 
   // Android's Back closes the handout before it leaves the room, one Back for each handout shown in turn.
-  useBackClose(key, close);
+  useBackClose(key, close, "dialog");
 
   if (!handout || !key || !url) return null;
   // Every page with its size, so the viewer lays the whole handout out before any page loads (docs/design/design-v1-pdf-handouts.md 5.9).

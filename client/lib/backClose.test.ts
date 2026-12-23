@@ -278,15 +278,17 @@ function sheet(room: Floating, use: (open: boolean, close: () => void) => void) 
   };
 }
 
-const panel = (room: Floating) => sheet(room, (open, close) => useBackClose(open, close));
+const popover = (room: Floating) => sheet(room, (open, close) => useBackClose(open, close));
+/** A panel's sheet, which is part of the room (pages/Room.tsx). */
+const panel = (room: Floating) => sheet(room, (open, close) => useBackClose(open, close, "room"));
 
-/** A form with something typed: it asks "Discard changes?" before it closes, as every editor does (useDiscard). */
+/** A dialog's form with something typed: it asks "Discard changes?" before it closes, as every editor does (useDiscard). */
 function typedForm(room: Floating) {
   const state = { armed: false, press() {}, type() {} };
   const form = sheet(room, (open, close) => {
     const [text, setText] = useState("typed");
     const { armed, leave } = useDiscard(open, close, text);
-    useBackClose(open, leave);
+    useBackClose(open, leave, "dialog");
     Object.assign(state, { armed, press: leave, type: () => setText((t) => `${t}!`) });
   });
   return Object.assign(form, { state });
@@ -316,6 +318,31 @@ describe("something that asks before it closes keeps its place in the Back order
     assert.ok(room.held);
     room.back();
     assert.deepEqual([under.open, room.held, room.inRoom], [false, false, true]);
+  });
+
+  test("above a panel that came up after it, as a narrower window turns the side panel into a sheet: the form still takes its two Backs first", () => {
+    const room = floating();
+    const form = typedForm(room);
+    const under = panel(room);
+    room.back();
+    assert.deepEqual([form.open, form.state.armed, under.open], [true, true, true], "the form asks");
+    room.back();
+    assert.deepEqual([form.open, under.open], [false, true]);
+    room.back();
+    assert.deepEqual([under.open, room.held, room.inRoom], [false, false, true]);
+  });
+
+  test("a popover open in the form closes before it, with the panel that came up last still under both", () => {
+    const room = floating();
+    const form = typedForm(room);
+    const over = popover(room);
+    const under = panel(room);
+    room.back();
+    assert.deepEqual([over.open, form.state.armed, under.open], [false, false, true]);
+    room.back(2);
+    assert.deepEqual([form.open, under.open, room.inRoom], [false, true, true]);
+    under.unmount();
+    room.settle();
   });
 
   test("two Backs pressed before the browser reports either are the form's both, and close nothing under it", () => {
@@ -456,12 +483,12 @@ describe("Forward, onto the entry of something that Back closed", () => {
   });
 
   type Step =
-    | { do: "open"; asks: boolean; pressed: "back" | "forward" | null }
+    | { do: "open"; what: "form" | "panel" | "popover"; pressed: "back" | "forward" | null }
     | { do: "press" | "type"; at: number }
     | { do: "back"; times: number }
     | { do: "forward" };
   const step: fc.Arbitrary<Step> = fc.oneof(
-    { weight: 4, arbitrary: fc.record({ do: fc.constant("open" as const), asks: fc.boolean(), pressed: fc.constantFrom("back", "forward", null, null) }) },
+    { weight: 4, arbitrary: fc.record({ do: fc.constant("open" as const), what: fc.constantFrom("form" as const, "panel" as const, "popover" as const), pressed: fc.constantFrom("back", "forward", null, null) }) },
     { weight: 2, arbitrary: fc.record({ do: fc.constantFrom("press" as const, "type" as const), at: fc.nat(3) }) },
     { weight: 4, arbitrary: fc.record({ do: fc.constant("back" as const), times: fc.integer({ min: 1, max: 3 }) }) },
     { weight: 3, arbitrary: fc.record({ do: fc.constant("forward" as const) }) },
@@ -473,7 +500,7 @@ describe("Forward, onto the entry of something that Back closed", () => {
         const room = floating();
         type Layer = { sheet: { readonly open: boolean; press(): void; unmount(): void }; form: ReturnType<typeof typedForm> | null; armed: boolean };
         const all: Layer[] = [];
-        // What should be open, the newest last.
+        // What should be open, the top last: the newest, but a panel under every form.
         let open: Layer[] = [];
         // Nothing is open, and Forward went back to the entry of what was.
         let revisited = false;
@@ -490,10 +517,11 @@ describe("Forward, onto the entry of something that Back closed", () => {
           if (s.do === "open") {
             if (s.pressed === "back") room.history.userBack();
             if (s.pressed === "forward") room.history.userForward();
-            const form = s.asks ? typedForm(room) : null;
-            const layer: Layer = { sheet: form ?? panel(room), form, armed: false };
+            const form = s.what === "form" ? typedForm(room) : null;
+            const layer: Layer = { sheet: form ?? (s.what === "panel" ? panel(room) : popover(room)), form, armed: false };
             all.push(layer);
-            open.push(layer);
+            const over = s.what === "panel" ? open.findIndex((l) => l.form !== null) : -1;
+            open.splice(over === -1 ? open.length : over, 0, layer);
             revisited = false;
             room.settle();
             if (s.pressed === "back") expectBack();

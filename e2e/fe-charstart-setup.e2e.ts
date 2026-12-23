@@ -19,6 +19,7 @@ import { undoSetup } from "./helpers/undoScope.ts";
  * - cs-2: Classes: Fighter 3 saved, the step done, and focus on the next step.
  * - cs-3: the stat block, which Attacks waits for, with the level the classes gave and HP left alone.
  * - cs-4: Attacks: the editor opens on a weapon whose section is in view, and once it is saved the steps leave, with focus on the name.
+ * - cs-10: an editor open as a tablet turns across 900 px: the first Back asks about what was typed, and the second closes the editor alone.
  * - cs-5: a tablet turned across 900 px with the Classes sheet open keeps the row typed in it, and its Save goes back to the page as it is now.
  * - cs-6: Class resources hidden while its sheet is open closes it for good and takes its step.
  * - cs-7: renamed from its page, the character takes the token named like it and not its disguise, and one Undo setup gives both names back.
@@ -336,6 +337,48 @@ describe("fe-charstart-setup: a new character's first steps, and its name rename
     await gone(steps(panel), "First steps");
     await focused(panel.locator("[data-creature-heading]"), "Ilsa's name");
     await shots.take(dm, "cs-4-done");
+  });
+
+  test("cs-10. an editor open as a tablet turns across 900 px stays over the Characters sheet: the first Back asks about what was typed, and the second closes the editor alone", async () => {
+    const editors = [
+      {
+        step: "classes",
+        async type() {
+          const sheet = sheetOf(dm, "Classes");
+          await sheet.getByRole("combobox", { name: "Class" }).selectOption("wizard");
+          return sheet;
+        },
+      },
+      {
+        step: "statBlock",
+        async type() {
+          await sheetOf(dm, "Oswin's stat block").getByRole("button", { name: "D&D Beyond", exact: true }).click();
+          const sheet = sheetOf(dm, "D&D Beyond");
+          await sheet.getByRole("textbox", { name: "Share link or character number", exact: true }).fill("https://www.dndbeyond.com/characters/678");
+          return sheet;
+        },
+      },
+    ] as const;
+    for (const editor of editors) {
+      panel = await danasPage(run.oswin, "Oswin");
+      await step(panel, editor.step).getByRole("button").click();
+      const sheet = await editor.type();
+      try {
+        await dm.setViewportSize(TABLET);
+        const characters = dm.locator('dialog[data-rvtt-sheet][aria-label="Characters"]');
+        await characters.waitFor();
+        await dm.goBack();
+        await sheet.getByText("Throw away your changes?").waitFor();
+        assert.ok(await characters.isVisible(), `${editor.step}: the first Back closed the page under the editor`);
+        if (editor.step === "classes") await shots.take(dm, "cs-10-back-asks-820");
+        await dm.goBack();
+        await gone(sheet, `${editor.step}: the editor after the second Back`);
+        assert.ok(await characters.isVisible(), `${editor.step}: the second Back closed the page as well`);
+        await step(danasPanel(), editor.step).getByRole("button").waitFor();
+      } finally {
+        await dm.setViewportSize(DESK);
+      }
+    }
   });
 
   test("cs-5. a tablet turned across 900 px keeps the row typed in the Classes sheet, and its Save goes back to the page as it is now", async () => {

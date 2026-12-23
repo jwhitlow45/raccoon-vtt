@@ -645,7 +645,7 @@ function RoomPage() {
   };
   // Android's Back closes the sheet before it leaves the room (lib/backClose.ts).
   const sheetOpen = sheet !== undefined || pickerOpen;
-  useBackClose(sheetOpen, closeSheets);
+  useBackClose(sheetOpen, closeSheets, "room");
   /*
    * On a phone the token's action bar is the sheet a tap opened, so Back
    * closes it too. With Multi-select on and the group's bar hidden, Back
@@ -674,7 +674,7 @@ function RoomPage() {
       else ui.select(null);
     } else if (what === "group") ui.doneSelecting();
   }, [store, ui, tokenPanelShown, wide, hideBar]);
-  useBackClose(away === "group" || (!wide && away === "bar"), putAway);
+  useBackClose(away === "group" || (!wide && away === "bar"), putAway, "room");
   useEscape(sheetOpen, closeSheets, tokenPanelShown, hideBar);
   // Where the open sheet stands, read when Find my token is pressed, so the found token lands clear of it.
   const sheetRef = useRef<HTMLElement | null>(null);
