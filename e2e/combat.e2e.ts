@@ -896,7 +896,8 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
       assert.equal(room.scroller, target, `no height gives a ${target} px scroller: the last was ${room.scroller} px at ${height}`);
       return room;
     };
-    const tall = await sized(300);
+    // Tall enough for the full header, in a window still under 500 px, so every size here keeps a sideways phone's sheet padding.
+    const tall = await sized(250);
     assert.equal(tall.form, "full");
     const full = tall.header;
     const compactNeed = tall.compactHeader + 2 * tall.row;
@@ -922,7 +923,8 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
   });
 
   test("3-dp3. a resize that changes the round header's form draws the new form in the frame it resized, never a frame of the old one (W7-FC-1)", async () => {
-    await setUp(dm, dmCdp, { width: 844, height: 390, scale: 1 });
+    // Too short for the turn strip to take its band first (client/pages/topBarFit.ts roomyBar), so the strip keeps the bar's row at every height below and a resize changes the sheet alone.
+    await setUp(dm, dmCdp, { width: 844, height: 360, scale: 1 });
     await openTracker(dm);
     /*
      * A second observer of the scroller, made after the header's own, runs
