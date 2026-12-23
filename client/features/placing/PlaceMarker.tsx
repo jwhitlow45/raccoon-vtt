@@ -197,7 +197,7 @@ function PlaceMarker(props: { marker: Marker; placer: Placer; ctx: ToolContext; 
         {shapes.rings.map((d, i) => (
           <g key={i} data-place-ghost="">
             {/* A dark line under the dashes, so they read on any map art. */}
-            <path d={d} fill={GHOST_FILL} stroke={theme.ringHalo} strokeWidth={4} />
+            <path d={d} fill={theme.ringHalo} fillOpacity={0.4} stroke={theme.ringHalo} strokeWidth={4} />
             <path d={d} fill="none" stroke="var(--rvtt-focus)" strokeWidth={2} strokeDasharray="5 4" />
           </g>
         ))}
@@ -208,8 +208,6 @@ function PlaceMarker(props: { marker: Marker; placer: Placer; ctx: ToolContext; 
     </div>
   );
 }
-
-const GHOST_FILL = "rgba(13, 13, 18, 0.35)";
 
 function grown(b: Box, by: number): Box {
   return { x0: b.x0 - by, y0: b.y0 - by, x1: b.x1 + by, y1: b.y1 + by };
