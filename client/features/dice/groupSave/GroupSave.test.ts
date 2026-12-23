@@ -5,7 +5,7 @@ import { describe, test } from "node:test";
 import { theme } from "../../../lib/theme.ts";
 import { damageSummary } from "../damageSummaryLines.ts";
 import { createStore } from "zustand/vanilla";
-import { actor, apply, character, customMonster, DM, room, token } from "#shared/testutil.ts";
+import { actor, apply, character, customMonster, DM, diceLine, room, token } from "#shared/testutil.ts";
 import { applyOp } from "#shared/reducer.ts";
 import { clientOpSchema } from "#shared/protocol.ts";
 import { newPage, setAmount, type Page } from "./chain.ts";
@@ -36,6 +36,9 @@ const groupSave = await import("./GroupSave.tsx");
 const { OpenGroupSave } = groupSave;
 const { RoomProvider } = await import("../../../state/view.ts");
 const { RoomScope, RoomScopeProvider } = await import("../../../state/scope.ts");
+const { live } = await import("../../../components/testing/live.ts");
+const { applySlot } = await import("../apply.ts");
+const { useRestoreGroupSave } = await import("./start.ts");
 const VIEW = room({ tokens: { g1: token("g1", { name: "Guard", actor: { inline: actor({ hp: { cur: 30, max: 30, temp: 0 } }) } }) } });
 const DICE = { view: VIEW, you: DM, srd: { monsters: [], rolls: {} } };
 function damagePage(damage: string): Page {
@@ -206,6 +209,9 @@ test("a group damage label cuts at 60 units without splitting an emoji across th
   }
 });
 
+/** A press, which Apply reads the time of. */
+const PRESS = { timeStamp: 1_000 };
+
 function captureRolls(page: Page, view = VIEW, reopen: SaveReopen | null = null, room: Record<string, unknown> = {}) {
   const scope = new RoomScope();
   const saves = scope.get(groupSaveSlot);
@@ -218,7 +224,7 @@ function captureRolls(page: Page, view = VIEW, reopen: SaveReopen | null = null,
   const store = createStore(() => ({ view, confirmed: view, confirmedReady: true, seq: 0, pending: [], ended: null, roomId: "r1", connection: "open", you: DM, sceneId: "s1", local: { selectedIds: ["g1"], multi: false }, ...room }));
   const sent: import("#shared/protocol.ts").ClientOp[] = [];
   const snapshots: ReturnType<typeof saves.getState>[] = [];
-  const controls: { children?: unknown; onClick?(): void; disabled?: boolean }[] = [];
+  const controls: { children?: unknown; onClick?(e: { timeStamp: number }): void; disabled?: boolean }[] = [];
   const buttons: { name: string; source: string; onRoll(override?: import("../rollMode.ts").RollModeOverride): void }[] = [];
   const fields: { label: string; value?: number; onCommit(value: number | null): void }[] = [];
   function collect(value: unknown): void {
@@ -445,8 +451,8 @@ test("Apply captures before any close, embeds recharge, and blocks a second tap"
   const ui = captureRolls(page, view);
   const button = ui.controls.find(control => typeof control.children === "string" && control.children.startsWith("Apply:"));
   assert.ok(button?.onClick);
-  button.onClick();
-  button.onClick();
+  button.onClick(PRESS);
+  button.onClick(PRESS);
   assert.deepEqual(ui.sent.map(op => op.t), ["roll.close", "actor.outcome"]);
   assert.equal(ui.snapshots[0]?.reopen?.beforeApply?.choices.phase, "setup");
   assert.equal(ui.snapshots[0]?.reopen?.beforeApply?.choices.requests[0]?.rollId, "old");
@@ -510,7 +516,7 @@ test("a reopened No save page applies to the creatures its first Apply named, ne
   assert.doesNotMatch(drawPage(page, [], "open", reopen), /aria-label="What they roll"/, "the reopened page keeps its test, which Start over changes");
   const apply = ui.controls.find((control) => typeof control.children === "string" && control.children.startsWith("Apply:"));
   assert.ok(apply?.onClick, JSON.stringify(ui.controls.map((control) => control.children)));
-  apply.onClick();
+  apply.onClick(PRESS);
   // The token now stands for Mira, so its row's first creature is gone and nothing goes out. Before, the row was read again
   // from the token, and Mira took the damage and Prone the Guard was dealt.
   assert.deepEqual(ui.sent.filter((op) => op.t === "actor.outcome"), []);
@@ -536,7 +542,7 @@ test("a first Apply on a device whose clock runs ten minutes fast mints its trac
   const apply = ui.controls.find((control) => typeof control.children === "string" && control.children.startsWith("Apply:"));
   assert.ok(apply?.onClick);
   const now = Date.now();
-  apply.onClick();
+  apply.onClick(PRESS);
   const outcome = ui.sent.find((op) => op.t === "actor.outcome") as (import("#shared/protocol.ts").OpOf<"actor.outcome"> & import("#shared/saveOutcomeContract.ts").SaveOutcomeFields) | undefined;
   assert.ok(outcome?.page, JSON.stringify(ui.sent));
   const minted = Number.parseInt(outcome.page.id.replaceAll("-", "").slice(0, 12), 16);
@@ -568,7 +574,7 @@ test("a total committed as the connection drops reaches the page, and Apply afte
   const online = captureRolls(held, VIEW, null, { connection: "open" });
   const apply = online.controls.find((control) => typeof control.children === "string" && control.children.startsWith("Apply"));
   assert.ok(apply?.onClick, JSON.stringify(online.controls.map((control) => control.children)));
-  apply.onClick();
+  apply.onClick(PRESS);
   const outcome = online.sent.find((op) => op.t === "actor.outcome") as import("#shared/protocol.ts").OpOf<"actor.outcome"> | undefined;
   const guard = outcome?.targets.find((target) => "tokenId" in target.target && target.target.tokenId === "g1");
   assert.equal(guard?.damage?.save?.result, "pass", JSON.stringify(outcome));
@@ -582,6 +588,63 @@ test("Discard asks with no \"the\" before a name, which already says whose save 
   assert.equal(groupSave.discardQuestion({ ...PAGE, test: { kind: "check", ability: "str" } }), "Discard the Strength check for 2?");
   assert.equal(groupSave.discardQuestion({ ...PAGE, test: { kind: "check", ability: "dex", skill: "acrobatics" } }), "Discard the Acrobatics check for 2?");
   assert.equal(groupSave.discardQuestion({ ...damagePage("9 fire") }), "Discard the damage for 1?");
+});
+
+test("a damage roll that already landed on one creature: Apply says so above itself and sends nothing, a held key or a double tap says it once, and Apply again sends the whole outcome", () => {
+  const hurt = () => actor({ hp: { cur: 30, max: 30, temp: 0 } });
+  const view = { ...room({ tokens: { g1: token("g1", { name: "Goblin 1", actor: { inline: hurt() } }), g2: token("g2", { name: "Goblin 2", actor: { inline: hurt() } }) } }), log: [diceLine("9:0", "dmg", [{ formula: "8d6", faces: [28], total: 28, label: "Fire", type: "fire" }], { by: DM.memberId, batch: "b1" })] };
+  const dice = { view, you: DM, srd: { monsters: [], rolls: {} } };
+  const page: Page = { ...damagePage("8d6 fire"), source: { kind: "selection", tokenIds: ["g1", "g2"] }, phase: "rolled", rows: groupRows(dice, ["g1", "g2"], { kind: "none" }, false, new Map()), damage: { tag: "dmg", state: "committed", amounts: [28] } };
+  const scope = new RoomScope();
+  const applies = scope.get(applySlot);
+  const roll = `${DM.memberId}|b1`;
+  applies.setState({ rolls: { [roll]: { busy: null, applied: [{ holder: "token:g1", name: "Goblin 1", tokenId: "g1" }], said: null } } });
+  const saves = scope.get(groupSaveSlot);
+  saves.setState({ page, reopen: null });
+  const sent: { op: import("#shared/protocol.ts").ClientOp; answer: import("../../../state/types.ts").OnAnswer }[] = [];
+  const store = createStore(() => ({ view, confirmed: view, confirmedReady: true, seq: 0, pending: [], ended: null, roomId: "r1", connection: "open", you: DM, sceneId: "s1", local: { selectedIds: ["g1", "g2"], multi: false }, history: { summary: null, ready: false, pending: 0, slow: false, result: null } }));
+  function Room() {
+    useRestoreGroupSave();
+    return createElement(groupSave.GroupSave, { parent: "Dice", onBack() {} });
+  }
+  // Its number fields ask the page what has focus as they mount.
+  const browser = globalThis as { document?: unknown };
+  browser.document = { activeElement: null };
+  const drawn = live(
+    createElement(RoomProvider, {
+      store: store as never,
+      actions: { newId: () => "id", dispatch: (op: import("#shared/protocol.ts").ClientOp, opts: { onAnswer: import("../../../state/types.ts").OnAnswer }) => sent.push({ op, answer: opts?.onAnswer }) } as never,
+      ui: { notify() {} } as never,
+      assets: { url: () => "" } as never,
+      children: createElement(RoomScopeProvider, { scope, children: createElement(Room) }),
+    }),
+  );
+  try {
+    const all = () => drawn.page.body.all();
+    const apply = () => all().find((n) => n.type === "button" && n.words.startsWith("Apply:"))!;
+    const said = () => all().filter((n) => n.props.role === "alert").map((n) => n.words);
+    const words = "Already applied to Goblin 1. Press Apply again to send it anyway, or Skip Goblin 1.";
+    drawn.key(apply(), "Enter", 1_000);
+    assert.deepEqual([said(), sent.length], [[words], 0]);
+    assert.ok(all().indexOf(all().find((n) => n.props.role === "alert")!) < all().indexOf(apply()), "the words stand above the button");
+    for (let at = 1_500; at < 3_000; at += 33) drawn.key(apply(), "Enter", at, true);
+    assert.equal(sent.length, 0, "Enter held is the same press");
+    const skip = (holder: string | null) => drawn.settled(() => saves.setState({ page: { ...page, states: holder ? { [holder]: { way: "type", mark: "skip" } } : {} } }));
+    skip("token:g2");
+    assert.deepEqual(said(), [], "the words go with a change of marks");
+    skip(null);
+    assert.deepEqual(said(), [], "and stay gone once it is changed back");
+    drawn.click(apply(), 2_999);
+    assert.deepEqual([said(), sent.length], [[words], 0], "so Apply asks again");
+    drawn.click(apply(), 3_399);
+    assert.deepEqual([said(), sent.map((s) => s.op.t)], [[], ["actor.outcome"]]);
+    assert.deepEqual(applies.getState().rolls[roll]!.waits, ["token:g1", "token:g2"]);
+    drawn.settled(() => sent[0]!.answer("taken"));
+    assert.deepEqual(applies.getState().rolls[roll]!.applied.map((a) => [a.holder, a.by !== undefined]), [["token:g1", false], ["token:g1", true], ["token:g2", true]]);
+  } finally {
+    drawn.unmount();
+    delete browser.document;
+  }
 });
 
 /** A device's localStorage for one test, holding `items`, put back as it was after. */

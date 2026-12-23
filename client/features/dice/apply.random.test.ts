@@ -9,18 +9,20 @@ import type { OnAnswer, OpAnswer } from "../../state/types.ts";
 import { hpTargets, type HpTarget } from "../tokens/groupHp.ts";
 import { applyEntry, editEntry, entryFor, fillByChip, hpDraftKey, keptDraft, pickEntryMode, startEntry, fillByUse, type HpEntryState, type HpPlace } from "../tokens/hpDraft.ts";
 import { APPLY_BUSY, applyNow, offeredChips, pressChip, PRESS_AGAIN_MS, rollApplied, type Applies, type ApplyEnv } from "./apply.ts";
+import { askOutcome, followOutcomes, type SaveAsk } from "./groupSave/landings.ts";
 import { keyedChips } from "./hpChips.ts";
-import { rollChip } from "./targets.ts";
+import { rollChip, rollKey } from "./targets.ts";
 
 /*
  * One roll lands on a creature once, whichever control sends it
  * (docs/design/design-v1-roll-clarity.md C8), through random orders of
  * everything a table can do with two rolls at random times: chips, a
- * toast's buttons, a token's window and panel entries and two groups'
- * entries, their answers taken, refused or lost, the connection dropped,
- * a blackout, an Undo, picks that change, and one of a roll's lines hidden
- * and shown again. The entry's steps and the presses are the ones the room
- * runs.
+ * toast's buttons, a token's window and panel entries, two groups'
+ * entries and two group saves, their answers taken, refused or lost, the
+ * connection dropped, a blackout, an Undo, a save's outcome undone and
+ * redone, picks that change, and one of a roll's lines hidden and shown
+ * again. The entry's steps, the presses and what follows an outcome are the
+ * ones the room runs.
  *
  * The ledger here is the test's own. It never reads the roll's record. It
  * knows only what was sent, what came back and which words a press was
@@ -38,12 +40,16 @@ const ROLLS = ["triple", "single"] as const;
 type Roll = (typeof ROLLS)[number];
 
 type Entry = { place: HpPlace; picks: string[]; state: HpEntryState; /** The roll that filled its amount, by the test's own account: nobody edited it since. */ from: Roll | null; /** Whom its last words covered while nothing was sent, and when they came. */ told: { covers: string[]; at: number } | null; quiet: number | null };
-type Send = { roll: Roll | null; holder: string; group: number; state: OpAnswer | "waits"; answer: OnAnswer };
+type Send = { roll: Roll | null; holder: string; group: number; state: OpAnswer | "waits" | "undone"; answer: OnAnswer };
+/** A group save's page: whom its damage reaches, the outcome it sent last, and the words of its last Apply. */
+type Save = { id: string; roll: Roll; picks: string[]; ask: SaveAsk | null; plan: string | null; group: number; covers: string[] | null; at: number };
 
-type Step = { do: (typeof DOES)[number]; a: number; b: number; wait: number };
+type Step = { do: (typeof DOES | typeof SAVE_DOES)[number]; a: number; b: number; wait: number };
 /** "again" is another Apply on the entry last pressed, so words are often answered. */
-const DOES = ["use", "use", "use", "use", "edit", "mode", "chip", "chip", "toast", "apply", "apply", "apply", "again", "again", "answer", "answer", "answer", "drop", "blackout", "undo", "picks", "hide"] as const;
-const stepArb: fc.Arbitrary<Step> = fc.record({ do: fc.constantFrom(...DOES), a: fc.nat(1_000), b: fc.nat(1_000), wait: fc.constantFrom(0, 40, 150, 399, 400, 700, 2_000) });
+const DOES = ["use", "use", "use", "use", "edit", "mode", "chip", "chip", "toast", "apply", "apply", "apply", "again", "again", "answer", "answer", "answer", "drop", "blackout", "undo", "picks", "hide", "save", "outcome"] as const;
+/** The same table busy with its group saves, so an Undo often comes with other landings beside the outcome's. */
+const SAVE_DOES = ["use", "chip", "toast", "toast", "apply", "again", "answer", "answer", "answer", "save", "save", "save", "save", "resave", "outcome", "outcome", "outcome", "unsave", "unsave", "redo", "savepicks"] as const;
+const stepOf = (does: readonly Step["do"][]): fc.Arbitrary<Step> => fc.record({ do: fc.constantFrom(...does), a: fc.nat(1_000), b: fc.nat(1_000), wait: fc.constantFrom(0, 40, 150, 399, 400, 700, 2_000) });
 
 function play(asPlayer: boolean, steps: readonly Step[]): void {
   const tokens = Object.fromEntries(CREATURES.map((name, i) => [name, token(name, { name, x: i, y: 0, disposition: "neutral" })]));
@@ -79,11 +85,29 @@ function play(asPlayer: boolean, steps: readonly Step[]): void {
   const targetsOf = (picks: readonly string[]): HpTarget[] => hpTargets(picks.map((p) => view.tokens[p]!), { role: you.role, memberId: you.memberId, characters: {}, playersApplyDamage: true, labels: new Map() });
   const entry = (place: HpPlace, picks: string[]): Entry => ({ place, picks, state: startEntry(), from: null, told: null, quiet: null });
   const entries: [Entry, Entry, Entry, Entry] = [entry("bar", ["Ash"]), entry("panel", ["Ash"]), entry("bar", ["Ash", "Bree"]), entry("panel", ["Bree", "Cyra", "Dorn"])];
+  const pages: Save[] = [
+    { id: "s0", roll: "triple", picks: ["Ash", "Bree"], ask: null, plan: null, group: -1, covers: null, at: 0 },
+    { id: "s1", roll: "triple", picks: ["Bree", "Cyra"], ask: null, plan: null, group: -1, covers: null, at: 0 },
+  ];
+  const receipts = new Map<string, "sending" | "committed" | "refused" | "unknown">();
+  const heard = new Set<() => void>();
+  const outcomes = createStore<{ confirmed: { saveOutcomes: Record<string, { plan: string; state: "applied" | "undone" }> } }>(() => ({ confirmed: { saveOutcomes: {} } }));
+  const receipt = (plan: string, state: "sending" | "committed" | "refused" | "unknown") => {
+    receipts.set(plan, state);
+    heard.forEach((hear) => hear());
+  };
+  const recorded = (save: Save, state: "applied" | "undone") => outcomes.setState((o) => ({ confirmed: { saveOutcomes: { ...o.confirmed.saveOutcomes, [save.id]: { plan: save.plan!, state } } } }));
+  const stop = followOutcomes({
+    applies: env.applies,
+    room: outcomes as never,
+    receipts: { state: (plan: string) => (receipts.has(plan) ? { state: receipts.get(plan)! } : null), subscribe: (hear: () => void) => (heard.add(hear), () => heard.delete(hear)) } as never,
+  });
   const keyOf = (e: Entry) => hpDraftKey(e.place, targetsOf(e.picks));
 
   // ---- the ledger
   const credits = new Map<string, number>();
-  const lost = new Set<string>();
+  /** Whose answer never came, and from which press: a save's outcome settles only its own. */
+  const lost = new Map<string, Set<number>>();
   const chipQuiet = new Map<string, number>();
   const at = (roll: Roll, holder: string) => `${roll} ${holder}`;
   const of = (roll: Roll, holder: string) => sends.filter((s) => s.roll === roll && s.holder === holder);
@@ -92,6 +116,12 @@ function play(asPlayer: boolean, steps: readonly Step[]): void {
   const going = (roll: Roll, holder: string) => of(roll, holder).some(waits);
   const landed = (roll: Roll, holder: string) => of(roll, holder).some((s) => s.state === "taken" && !waits(s));
   const free = (roll: Roll, holder: string) => !going(roll, holder) && !landed(roll, holder) && !lost.has(at(roll, holder));
+  const lose = (key: string, from: number) => lost.set(key, new Set([...(lost.get(key) ?? []), from]));
+  const unlose = (key: string, from: number) => {
+    const by = lost.get(key);
+    by?.delete(from);
+    if (by?.size === 0) lost.delete(key);
+  };
   /** The press each roll's last chip sent with. */
   const chipOut = new Map<Roll, number>();
   const chipWaits = (roll: Roll) => sends.some((s) => s.group === chipOut.get(roll) && s.state === "waits");
@@ -102,14 +132,14 @@ function play(asPlayer: boolean, steps: readonly Step[]): void {
     for (const s of its) {
       if (s.roll === null) continue;
       if (s.state === "taken") lost.delete(at(s.roll, s.holder));
-      if (s.state === "unknown") lost.add(at(s.roll, s.holder));
+      if (s.state === "unknown") lose(at(s.roll, s.holder), g);
     }
   };
   const bound = () => {
     for (const roll of ROLLS) {
       for (const name of CREATURES) {
         const holder = holderOf(name);
-        const changes = of(roll, holder).filter((s) => s.state !== "refused").length;
+        const changes = of(roll, holder).filter((s) => s.state !== "refused" && s.state !== "undone").length;
         const said = credits.get(at(roll, holder)) ?? 0;
         assert.ok(changes <= 1 + said, `${roll} went to ${name} ${changes} times with ${said} presses that said so`);
       }
@@ -167,8 +197,65 @@ function play(asPlayer: boolean, steps: readonly Step[]): void {
       }
     } else if (step.do === "hide") {
       if (asPlayer) hidden = !hidden;
+    } else if (step.do === "savepicks") {
+      const save = pages[step.a % pages.length]!;
+      const name = CREATURES[step.b % CREATURES.length]!;
+      const picks = save.picks.includes(name) ? save.picks.filter((p) => p !== name) : [...save.picks, name];
+      if (picks.length > 0) save.picks = picks;
+    } else if (step.do === "save") {
+      const save = pages[step.a % pages.length]!;
+      const its = sends.filter((s) => s.group === save.group);
+      // The page is locked while its outcome waits, was lost or stands.
+      if (asPlayer || its.some((s) => s.state !== "refused" && s.state !== "undone")) continue;
+      if (its.length === 0 || step.b % 5 === 0) save.roll = ROLLS[step.b % 2]!;
+      const holders = save.picks.map(holderOf);
+      const about = JSON.stringify([save.roll, save.picks]);
+      if (save.ask?.about !== about) save.covers = null;
+      const quiet = save.covers !== null && now - save.at < PRESS_AGAIN_MS;
+      const go = !quiet && holders.every((h) => free(save.roll, h) || save.covers?.includes(h));
+      const plan = `${save.id}-${++group}`;
+      const next = askOutcome(env.applies, { key: rollKey(lines(save.roll)[0]!), plan, id: save.id, to: save.picks.map((name) => ({ holder: holderOf(name), name, tokenId: name })), about, at: now }, save.ask);
+      assert.equal(next === null, go, "a save sends when every creature it damages is free or was named by its words, and else says so");
+      if (quiet) assert.equal(next, save.ask, "a press just after the words is the same press");
+      else if (next !== null) {
+        const kept = save.picks.filter((name) => !free(save.roll, holderOf(name)));
+        if (!/of these creatures/.test(next.words)) for (const name of CREATURES) assert.equal(next.words.includes(name), kept.includes(name), `${next.words} names exactly whom the roll already went to`);
+        assert.match(next.words, kept.length === 1 ? new RegExp(`Press Apply again to send it anyway, or Skip ${kept[0]}\\.$`) : /Press Apply again to send it anyway, or Skip them\.$/);
+        save.covers = kept.map(holderOf);
+        save.at = now;
+      }
+      save.ask = next;
+      if (next !== null) continue;
+      for (const h of save.covers ?? []) credits.set(at(save.roll, h), (credits.get(at(save.roll, h)) ?? 0) + 1);
+      save.covers = null;
+      save.plan = plan;
+      save.group = group;
+      for (const holder of holders) sends.push({ roll: save.roll, holder, group, state: "waits", answer: () => {} });
+      receipt(plan, "sending");
+    } else if (step.do === "outcome" || step.do === "resave" || step.do === "unsave" || step.do === "redo") {
+      const save = pages[step.a % pages.length]!;
+      const its = sends.filter((s) => s.group === save.group);
+      const was = its[0]?.state;
+      if (was !== { outcome: "waits", resave: "unknown", unsave: "taken", redo: "undone" }[step.do]) continue;
+      const answers = ["taken", "taken", "refused", "unknown"] as const;
+      const state = step.do === "outcome" ? answers[step.b % 4]! : step.do === "resave" ? "waits" : step.do === "unsave" ? "undone" : "taken";
+      for (const s of its) {
+        const key = at(s.roll!, s.holder);
+        // A Redo is the DM's own press, so what landed meanwhile stands beside it.
+        if (step.do === "redo" && of(s.roll!, s.holder).some((x) => x !== s && x.state !== "refused" && x.state !== "undone")) credits.set(key, (credits.get(key) ?? 0) + 1);
+        s.state = state;
+        unlose(key, s.group);
+        if (state === "unknown") lose(key, s.group);
+      }
+      if (state === "undone") recorded(save, "undone");
+      else if (step.do === "redo") recorded(save, "applied");
+      else {
+        // The room's record of an outcome can come before its receipt, after it, or with no receipt at all.
+        if (state === "taken" && step.b % 3 !== 0) recorded(save, "applied");
+        if (state !== "taken" || step.b % 3 !== 1) receipt(save.plan!, state === "waits" ? "sending" : state === "taken" ? "committed" : state);
+      }
     } else if (step.do === "answer") {
-      const out = sends.filter((s) => s.state === "waits");
+      const out = sends.filter((s) => s.state === "waits" && !pages.some((save) => save.group === s.group));
       const s = out[step.a % Math.max(1, out.length)];
       if (!s) continue;
       s.state = (["taken", "taken", "refused", "unknown"] as const)[step.b % 4]!;
@@ -264,11 +351,12 @@ function play(asPlayer: boolean, steps: readonly Step[]): void {
     // Neither a dropped connection, whose changes go out again, nor an Undo, which the roll's record knows nothing of, changes anything here.
     bound();
   }
+  stop();
   assert.ok(APPLY_BUSY.length > 0);
 }
 
 test("no roll changes one creature's HP twice without a press that said so, and nothing else is held back", () => {
-  for (const asPlayer of [false, true]) {
-    fc.assert(fc.property(fc.array(stepArb, { minLength: 1, maxLength: 60, size: "max" }), (steps) => play(asPlayer, steps)), { numRuns: 2_500 });
+  for (const [asPlayer, does] of [[false, DOES], [true, DOES], [false, SAVE_DOES]] as const) {
+    fc.assert(fc.property(fc.array(stepOf(does), { minLength: 1, maxLength: 60, size: "max" }), (steps) => play(asPlayer, steps)), { numRuns: 2_500 });
   }
 });

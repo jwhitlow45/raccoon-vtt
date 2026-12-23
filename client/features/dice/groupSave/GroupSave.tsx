@@ -22,6 +22,7 @@ import { stickyPaneFoot } from "../../../components/Sheet.tsx";
 import { Section } from "../../../components/Panel.tsx";
 import { Switch } from "../../../components/Switch.tsx";
 import { theme } from "../../../lib/theme.ts";
+import { useScoped } from "../../../state/scope.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../../state/view.ts";
 import { useRollModeMenu } from "../useRollModeMenu.tsx";
 import { rollModeTo, resolveRollMode, type RollModeOverride, type RollModeCapability } from "../rollMode.ts";
@@ -38,6 +39,8 @@ import { marksTest } from "../proficiencyPresentation.ts";
 import { useRollSender } from "../send.ts";
 import { useDicePanel, useRollPresses, type PanelRoll } from "../useDicePanel.ts";
 import { useDiceView } from "../useDiceView.ts";
+import { applySlot } from "../apply.ts";
+import { askFor, askOutcome, damagedBy, damageRollKey, type SaveAsk } from "./landings.ts";
 import { SrdLoadFailed } from "../../monsters/SrdLoadFailed.tsx";
 import { useReceipt, type ReceiptState } from "../useReceipt.ts";
 import { useRollBlocked } from "../useRollOption.ts";
@@ -241,6 +244,9 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
   const sender = useRollSender();
   const blocked = useRollBlocked();
   const [error, setError] = useState<string | null>(null);
+  const applies = useScoped(applySlot);
+  // What the last Apply said of creatures the damage roll already landed on.
+  const [asked, setAsked] = useState<SaveAsk | null>(null);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [confirmStartOver, setConfirmStartOver] = useState(false);
   const [seenOpen, setSeenOpen] = useState(false);
@@ -345,6 +351,11 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
   const amounts = amountsOf(shown, fillType);
   const outcomes = new Map(rows.map((r) => [r.holder, rowOutcome(shown, r, dice, amounts)]));
   const outcomeList = [...outcomes.values()];
+  // What an answer to those words was given for: the damage and its roll, and each creature with its mark and amount.
+  const about = JSON.stringify([page.damage?.tag ?? null, page.outcome.damage, rows.map((r) => [r.holder, stateOf(shown, r).mark ?? null, outcomes.get(r.holder)!.result, outcomes.get(r.holder)!.amount])]);
+  const ask = askFor(asked, about);
+  // They go for good, so changing the choices back asks again.
+  if (asked !== null && ask === null) setAsked(null);
   const count = countWords(rows.filter((r) => stateOf(shown, r).mark !== "skip").map((r) => outcomes.get(r.holder)!.result));
   const conditions = page.outcome.conditions as ConditionKey[];
   const bound = pageBound(shown, rows);
@@ -469,7 +480,8 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
     if (panel.roll(rollsToSend, { to, tag }) !== null) update(damageSent(pageRef.current, tag));
   };
 
-  const doApply = () => {
+  /** `at` is the press's time on the page's clock (Event.timeStamp). */
+  const doApply = (at: number) => {
     const active = currentSession();
     const authority = authorityOf(roomStore.getState(), active.page);
     if (!saveEditable(active, authority) || blocked || loading) return;
@@ -496,6 +508,14 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
     if (step.error) { setError(step.error); return; }
     const outcome = step.send.find(command => command.kind === "outcome");
     if (outcome && serializedBytes(outcome.op) > LIMITS.outcomeOpBytes) { setError("That outcome is too large. Use fewer creatures or conditions."); return; }
+    // The last question, since it takes the creatures the damage roll lands on: one roll changes a creature's HP once, whatever sent it (docs/design/design-v1-roll-clarity.md C8).
+    const key = damageRollKey(roomStore.getState().view?.log, current);
+    if (key !== null) {
+      const to = damagedBy(current, op, confirmed, (row) => rowOutcome(current, row, currentDice, currentAmounts));
+      const next = askOutcome(applies, { key, plan: op.plan, id: step.reopen?.tracking?.id ?? op.plan, to, about, at }, asked);
+      setAsked(next);
+      if (next !== null) { setError(null); return; }
+    }
     // Publish the checkpoint synchronously before any request close or outcome.
     pageRef.current = step.page;
     groupStore.setState({ page: step.page, reopen: step.reopen });
@@ -773,9 +793,16 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
         ) : null}
       </div>
     ) : (
-      <Button variant="primary" busy={page.apply === "sending" && !stranded} disabled={frozen || offScene || waits !== null || bound !== null || tooMany || page.cast?.blocked !== undefined} onClick={doApply}>
-        {waits ?? bound ?? (words !== NOTHING_TO_APPLY ? words : page.cast ? "Close the ask" : page.source.kind === "trap" || page.source.kind === "fall" ? SETTLE_WORDS : words)}
-      </Button>
+      <div style={{ display: "grid", gap: theme.space(1) }}>
+        {ask ? (
+          <div role="alert">
+            <Note tone="error">{ask.words}</Note>
+          </div>
+        ) : null}
+        <Button variant="primary" busy={page.apply === "sending" && !stranded} disabled={frozen || offScene || waits !== null || bound !== null || tooMany || page.cast?.blocked !== undefined} onClick={(e) => doApply(e.timeStamp)}>
+          {waits ?? bound ?? (words !== NOTHING_TO_APPLY ? words : page.cast ? "Close the ask" : page.source.kind === "trap" || page.source.kind === "fall" ? SETTLE_WORDS : words)}
+        </Button>
+      </div>
     );
 
   return (
