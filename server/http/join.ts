@@ -72,7 +72,7 @@ export async function registerJoinRoutes(app: FastifyInstance, kit: AuthKit): Pr
         if (turnstile === "failed") throw new HttpError(403, "turnstile_failed");
         if (turnstile === "unavailable") throw new HttpError(503, "turnstile_unavailable");
       }
-      // As typed first, so a password a person chose stays exact. Whether the second spelling is tried depends on
+      // As typed first, so a password always works as it was set. Whether the second spelling is tried depends on
       // what was typed alone, so how long a refusal takes says nothing about the room's own password.
       const spoken = spokenPassphrase(password);
       const spellings = spoken === null || spoken === password ? [password] : [password, spoken];
