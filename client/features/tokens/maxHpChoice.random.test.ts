@@ -16,6 +16,7 @@ import { ogre } from "./maxHpTestutil.ts";
 
 const typing = fc.record({ do: fc.constant("type" as const), text: fc.constantFrom("3", "5", "12", "24", "30") });
 const leaving = fc.record({ do: fc.constant("leave" as const), by: fc.constantFrom("Enter", "Tab", "tap", "tap that ends on Fill") });
+const given = fc.constant({ do: "remote both" as const, hp: [12, 12] });
 const step = fc.oneof(
   { weight: 2, arbitrary: typing },
   { weight: 1, arbitrary: leaving },
@@ -25,14 +26,15 @@ const step = fc.oneof(
   { weight: 1, arbitrary: fc.record({ do: fc.constant("deliver" as const) }) },
   { weight: 1, arbitrary: fc.record({ do: fc.constant("remote max" as const), max: fc.constantFrom(0, 5, 12, 24, 40) }) },
   { weight: 1, arbitrary: fc.record({ do: fc.constant("remote cur" as const), cur: fc.constantFrom(0, 1, 5) }) },
+  { weight: 2, arbitrary: fc.record({ do: fc.constant("remote both" as const), hp: fc.constantFrom([12, 12], [5, 20], [0, 20], [0, 0]) }) },
   { weight: 1, arbitrary: fc.record({ do: fc.constant("remote life" as const), life: fc.constantFrom<LifeState>("alive", "dying", "dead") }) },
   { weight: 1, arbitrary: fc.record({ do: fc.constant("away and back" as const) }) },
 );
-/** A number typed is mostly entered next, so the runs meet the row often. */
-const steps = fc.array(fc.oneof({ weight: 2, arbitrary: fc.tuple(typing, leaving) }, { weight: 4, arbitrary: fc.tuple(step) }), { maxLength: 14 }).map((parts) => parts.flat());
+/** A number typed is mostly entered next, so the runs meet the row often. HP given in between is what redraws the field under the typist. */
+const steps = fc.array(fc.oneof({ weight: 2, arbitrary: fc.tuple(typing, leaving) }, { weight: 1, arbitrary: fc.tuple(typing, given, leaving) }, { weight: 4, arbitrary: fc.tuple(step) }), { maxLength: 14 }).map((parts) => parts.flat());
 
 test("no order of typing, answering, leaving and changes from elsewhere changes HP unasked or loses a typed number", async () => {
-  const seen = { rows: 0, fills: 0, keeps: 0, sentAlone: 0, unanswered: 0, closedByNewer: 0 };
+  const seen = { rows: 0, fills: 0, keeps: 0, sentAlone: 0, unanswered: 0, closedByNewer: 0, givenWhileTyping: 0 };
   const run = fc.asyncProperty(fc.constantFrom([10, 10], [7, 10], [0, 0]), steps, async ([cur, max], order) => {
     const m = await ogre({ cur: cur!, max: max! });
     /** What the person typed and has not entered, or null. */
@@ -109,6 +111,11 @@ test("no order of typing, answering, leaving and changes from elsewhere changes 
           case "remote max":
             theirMax = s.max;
             await m.remoteHp({ kind: "set", max: s.max });
+            break;
+          case "remote both":
+            theirMax = s.hp[1]!;
+            if (typed !== null && before.now.max === 0 && theirMax > 0) seen.givenWhileTyping++;
+            await m.remoteHp({ kind: "set", cur: s.hp[0]!, max: theirMax });
             break;
           case "remote cur":
             await m.remoteHp({ kind: "set", cur: s.cur });

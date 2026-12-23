@@ -444,3 +444,40 @@ describe("a number typed is dropped by Cancel and Escape alone", () => {
     assert.equal(m.sent.length + m.sentToTroll.length, 1);
   });
 });
+
+describe("a creature with no HP given some while a maximum is typed for it", () => {
+  const given = async (by: "Enter" | "Tab" | "tap") => {
+    await open(0, 0);
+    m.field().focus();
+    await settled();
+    await type("30");
+    const typedIn = m.field();
+    assert.equal(m.note(), "No HP yet.");
+    await m.remoteHp({ kind: "set", cur: 12, max: 12 });
+    assert.ok(m.field() === typedIn, "the field stays under the typist");
+    assert.deepEqual([m.field().value, m.note()], ["30", "HP is 12 of 12."], "and the line over it is true");
+    if (by === "tap") await pointer(m.elsewhere);
+    else await press(by);
+    assert.equal(m.words()?.textContent, "Max HP goes from 12 to 30. HP was full.", by);
+    assert.deepEqual([m.field().value, m.sent, m.note()], ["30", [], "HP is 12 of 12."], by);
+  };
+  const ends = {
+    Fill: { sent: [{ kind: "set", max: 30, cur: 30 }], field: "30" },
+    Keep: { sent: [{ kind: "set", max: 30 }], field: "30" },
+    Cancel: { sent: [], field: "12" },
+  };
+  for (const by of ["Enter", "Tab", "tap"] as const) {
+    test(`left by ${by}, it asks from the HP given, and each answer ends on the pair`, async () => {
+      for (const name of ["Fill", "Keep", "Cancel"] as const) {
+        await given(by);
+        await pointer(m.button(name)!);
+        assert.deepEqual([m.sent, m.field().value, m.row() === null, m.note()], [ends[name].sent, ends[name].field, true, null], name);
+        assert.ok(inField(), name);
+        await m.leave();
+      }
+      await given(by);
+      await m.takeAway();
+      assert.deepEqual(m.sent, [{ kind: "set", max: 30 }], "gone unanswered");
+    });
+  }
+});

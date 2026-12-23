@@ -93,6 +93,8 @@ export async function ogre(hp: { cur: number; max: number }, life: LifeState = "
     /** The one Max HP field drawn now. */
     field: () => at.root.querySelector('input[aria-label="Max HP"]') as PageInput,
     words: () => row()?.querySelector("p") ?? null,
+    /** What the section says of its HP while it draws the lone field. */
+    note: () => at.root.querySelectorAll("p").find((el) => /^(No HP|HP is)/.test(el.textContent))?.textContent ?? null,
     button: (name: "Fill" | "Keep" | "Cancel") => row()?.querySelectorAll("button").find((el) => el.textContent.startsWith(name)) ?? null,
     /** The creature as this device shows it. */
     now: () => {

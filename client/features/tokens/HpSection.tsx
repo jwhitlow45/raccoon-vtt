@@ -498,16 +498,17 @@ export function HpSection(props: {
 
   // Raising the maximum asks about HP in a row under the field (maxRaise.ts), from either of the two fields below.
   const maxHp = useMaxHpChoice(target, actor);
-  // The two draw the field in different places, so a change from elsewhere waits for a number being typed: the field taken away would send it half typed, over what the other person set.
+  // The two draw the field in different places, so a change from elsewhere waits for a number being typed, and for the question it may end in: the field taken away would send it half typed, or lose the number asked about.
+  const noHp = hpLess(actor, props.token);
   const less = useRef(false);
-  if (!maxHp.typing) less.current = hpLess(actor, props.token);
+  if (!maxHp.typing && !maxHp.row) less.current = noHp;
 
   // No HP to show (hpLess): one line, and for a maximum of 0 the field that gives it HP, and nothing else.
   if (less.current) {
     const effect = props.token?.companion !== undefined && props.token.kind === "object";
     return (
       <Section title="Hit Points" search={props.search}>
-        <Note>{effect ? "No HP: it is an effect." : "No HP yet."}</Note>
+        <Note>{effect ? "No HP: it is an effect." : hp && !noHp ? `HP is ${hp.cur} of ${hp.max}.` : "No HP yet."}</Note>
         {!effect && access.hp === "all" ? (
           <FieldRow label="Max HP">
             <NumberField
