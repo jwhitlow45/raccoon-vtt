@@ -186,7 +186,19 @@ describe("a character of the party's, by a player or by the mark", () => {
     assert.equal(projectState(moved.state, DM, ANY).characters.varo!.name, REAL);
   });
 
-  test("per floor: one that hides its name counts once players see its floor", () => {
+  test("a blackout gives back no HP, life or condition", () => {
+    const blackout = (tokens: Token[]) => {
+      const state = table(tokens, { party: true });
+      return { ...state, meta: { ...state.meta, view: { ...state.meta.view, blackout: true } } };
+    };
+    for (const v of [P1, TV]) {
+      assert.deepEqual(read(blackout([hiding("h")]), v), NAME_ALONE, v.memberId);
+      assert.deepEqual(read(blackout([open("a")]), v), WHOLE, v.memberId);
+      assert.deepEqual(read(blackout([hiding("h", { sceneId: "s2" })]), v), WHOLE, v.memberId);
+    }
+  });
+
+  test("per floor: one that hides its name counts on any floor of the players' scene", () => {
     const state = table([hiding("a", { sceneId: "up" })], { party: true });
     const floor = (level: number) => ({ of: "s1", level, name: `Floor ${level}`, height: 10 });
     state.scenes.s1 = scene("s1", { floor: floor(0) });
@@ -280,7 +292,7 @@ describe("no copy a player gets holds the name or the picture of a character of 
             for (const t of all) if (view.tokens[t.id]) assert.ok("inline" in view.tokens[t.id]!.actor, what);
             continue;
           } else {
-            const about = all.some((t) => t.nameHidden && t.visibility === "all" && t.sceneId === state.meta.playerSceneId && !state.meta.view.blackout);
+            const about = all.some((t) => t.nameHidden && t.visibility === "all" && t.sceneId === state.meta.playerSceneId);
             const alone = about && !all.some((t) => !t.nameHidden && view.tokens[t.id]);
             seen[alone ? "alone" : "whole"]++;
             assert.equal("hp" in copy!.actor || "hpLabel" in copy!.actor, !alone, what);

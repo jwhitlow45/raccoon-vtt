@@ -90,7 +90,7 @@ import { compareEntries, creatureKey, orderRevealOf, rowCharacter } from "./rule
 import { legOnGround, pathThisTurn, seenWhole, stopsForNonOwners, stopsForOwners } from "./rules/path.ts";
 import { zoneFogged, zoneRanges } from "./rules/traps.ts";
 import { linkDir, linkHeight } from "./rules/floorLinks.ts";
-import { heldFloors, holdsRecordOn, playersSee, sameScene, unhiddenPartyMember, unseenFloor } from "./rules/floors.ts";
+import { heldFloors, holdsRecordOn, onPlayersScene, playersSee, sameScene, unhiddenPartyMember, unseenFloor } from "./rules/floors.ts";
 import { clipFootprint, seesCreature, sightClipOf, sightRect } from "./rules/vision.ts";
 import { UNNAMED_ANCHOR } from "./rules/durations.ts";
 import type { SegmentIndex } from "./rules/segments.ts";
@@ -4804,15 +4804,16 @@ function withoutCharacter<T extends { tokenId?: string; characterId?: string }>(
 /**
  * Whether the viewer reads one of the party's characters by its name and
  * picture alone, with no HP, life or condition: while a token of it that
- * hides its name, and that the DM does not hide, stands on a floor players
- * see, unless they play the character or have a token of it in view that
+ * hides its name, and that the DM does not hide, stands in the players'
+ * scene, unless they play the character or have a token of it in view that
  * shows its name. So the character's own changes never say who the other
- * token is.
+ * token is. A blackout and a floor players have not reached change nothing
+ * here: numbers that came and went with them would say it too.
  */
 function readsNameAlone(ctx: Ctx, character: Character): boolean {
   if (ctx.viewer.role === "dm" || ctx.storedCharacters || !partysCharacter(ctx.state, character)) return false;
   const tokens = playedBy(ctx, character.id);
-  if (!tokens.some((t) => t.nameHidden === true && t.visibility !== "dm" && playersSee(ctx.state, t.sceneId))) return false;
+  if (!tokens.some((t) => t.nameHidden === true && t.visibility !== "dm" && onPlayersScene(ctx.state, t.sceneId))) return false;
   if (playersOf(ctx.state, character).includes(ctx.viewer.memberId)) return false;
   return !tokens.some((t) => t.nameHidden !== true && tokenVisibleTo(ctx, t));
 }
@@ -5973,9 +5974,7 @@ export function dependents(state: RoomState, touched: EntityKey[], other?: RoomS
   // The DM's projected meta carries retained HP undo ids, which can change
   // when a log line is added or dropped without changing the stored meta.
   if (touched.some((key) => key.startsWith("log:"))) add(keys.meta);
-  const partyMoved = partyFloorsMoved(state, touched, other);
-  if (partyMoved) add(keys.meta);
-  const floorsMoved = partyMoved || touched.some((key) => key.startsWith("opened:"));
+  if (partyFloorsMoved(state, touched, other)) add(keys.meta);
   // A floor opened or hidden again changes whether a player who holds it through a hidden creature reads it `unseen` (heldFloorOf).
   for (const key of touched) if (key.startsWith("opened:")) add(keys.scene(key.slice("opened:".length)));
   const tokenIds = new Set<string>();
@@ -6162,12 +6161,11 @@ export function dependents(state: RoomState, touched: EntityKey[], other?: RoomS
   // A character's Ready trigger reaches players while a player owns any token of it (playerPlays), and its HP, life and
   // conditions while no token that hides its name keeps them back (readsNameAlone), so a token placed, changed, removed,
   // or come into or out of sight re-projects its character. A change of owners re-projects everything anyway (Tx global).
+  // No floor's opening does: an open token of the party's opens the floor it stands on.
   for (const id of tokenIds) {
     const token = ownEntry(state.tokens, id);
     if (token && "ref" in token.actor) add(keys.character(token.actor.ref));
   }
-  // So does a floor that players come to see or lose, for the tokens on it.
-  if (floorsMoved) for (const token of tokens.byRef) if (token.nameHidden && "ref" in token.actor) add(keys.character(token.actor.ref));
   // A carried token's link reaches a player while they see its holder (linkShown), so the holder's change re-projects it.
   // Hidden links count here too, but only to choose what to project again: each copy is still projected by its own rule,
   // and only what changed in it is sent (docs/design/design-v1-attach.md 8.0).
