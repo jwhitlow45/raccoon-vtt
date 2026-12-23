@@ -4097,14 +4097,16 @@ async function ic2Screens(sweep: Sweep, page: Page, size: Size, scale: number): 
     await party.getByRole("button", { name: /^Bryn: .*not on this scene$/ }).waitFor();
     const from = sweep.lines.length;
     await sweep.measure(page, "lk-party-off", party);
-    // Bryn's row says Dead in words where Ash's has a 4 px health bar, so it is the taller one by design. The words sit in the row's off button, which the same-kind rule measures as one box, so it compares the two rows. That height alone is left out.
+    // Bryn's row says Dead in words where Ash's has a 4 px health bar, so it is the taller one by design. The words sit in the row's off button, which the same-kind rule measures as one box, so it compares the two rows. That height alone is left out, up to what the words' line needs over the bar.
+    const most = 10 * scale + LIMIT_PX;
     const found = sweep.lines.splice(from);
     const deadIsTaller = (line: string) => {
       const heights = /: kind-height [\d.]+ px, ul "[^"]*": li "As Ash [^"]*" ([\d.]+) px \| li "Br Bryn [^"]*" ([\d.]+) px$/.exec(line);
-      return heights !== null && Number(heights[2]) > Number(heights[1]);
+      const taller = heights === null ? 0 : Number(heights[2]) - Number(heights[1]);
+      return taller > 0 && taller <= most;
     };
     sweep.lines.push(...found.filter((line) => !deadIsTaller(line)));
-    if (!found.some(deadIsTaller)) sweep.lines.push(`${at} lk-party-off: the dead character's taller row was not found, so nothing shows the rule still has a finding to leave out`);
+    if (!found.some(deadIsTaller)) sweep.lines.push(`${at} lk-party-off: no finding has the dead character's row up to ${most} px taller, so nothing shows the rule still has a finding to leave out`);
     await shots.take(page, `alignment-${at}-lk-party-off`);
   } finally {
     for (const id of [off.ash, off.bryn]) await ops.send({ t: "character.delete", characterId: id });
