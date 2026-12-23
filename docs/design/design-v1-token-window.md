@@ -420,7 +420,7 @@ The project owner asked for it "in stats". The token panel's Stats section (`Tok
 | 1.4 Compact | Holds. No grip, handle or Reset. Its width is the default width (3.3). It ignores the stored size |
 | 2 Moving | The handle, capture, slop, clamp, snapping, Escape and storing hold, and a short press still does nothing, on the grip too. Move bar and Reset bar position go: the grip's keys (4.3) and the header's Reset (4.4) take their places. "No arrow-key moving" is reversed for the focused grip |
 | 3 Taps off the bar | Holds, names aside. A press on the handle or a band is the window's own and reaches no map |
-| 4 Fit, Find and pans | Hold, with one generalization: a window against the free area's right edge, or inside the lane, covers the right side from its own left edge or the lane's, whichever is further left, whatever its height. A window elsewhere covers the side that leaves the largest clear rectangle, as before. `barCover` takes the free area's right edge with the bar (`BarFacts`). The cover is the window's box, not its handle. A resize, like a move, never moves a fitted map, and the next Fit uses the new box |
+| 4 Fit, Find and pans | Hold, with one generalization: a window against the free area's right edge, or inside the lane, covers the right side from its own left edge or the lane's, whichever is further left, whatever its height. A window elsewhere covers the side that leaves the largest clear rectangle, as before. `windowCover` takes the free area's right edge with the bar (`BarFacts`). The cover is the window's box, not its handle. A resize, like a move, never moves a fitted map, and the next Fit uses the new box |
 | 5 What stays | Holds, with "Multi-select" for "Select several", and Move bar's focus target becoming the grip |
 | 7 Its tests | Test 4's Move bar and Reset bar position cases change (section 15) |
 
@@ -661,7 +661,7 @@ Unit tests, `node:test`:
   - The release: an unchanged dimension keeping its stored value (a clamped stored width included), the default width snap at 24 and not at 25, the height snap to no cap, the spot from the drawn box keeping its corner, both defaults stored as no key.
   - Key steps: 8 and 64 px, clamped, unsnapped, the nearest corner for a move and the kept corner for a resize.
   - The spot's words at a corner, an edge and neither, and the size's words with each limit.
-  - `barCover`: a window against the right edge wider than the lane covers from its left, a narrower one covers the lane, one elsewhere picks the largest clear rectangle, and the lane's existing cases hold.
+  - `windowCover`: a window against the right edge wider than the lane covers from its left, a narrower one covers the lane, one elsewhere picks the largest clear rectangle, and the lane's existing cases hold.
   - The narrow header of 7.1: the badge in the header at 265 and under the name at 264, a touch device's grip a button at 210 and its dots at 209, a computer's a button at any width, and Reset counted though hidden.
 - `client/pages/fold.test.ts`: `foldsUnderSheet` folds a docked window beside a side sheet under 182 px and not at 182.
 - `shared/rules/resize.test.ts`, new:
