@@ -1,6 +1,6 @@
 import "../../components/testing/register.ts";
 import assert from "node:assert/strict";
-import { afterEach, describe, test } from "node:test";
+import { afterEach, describe, mock, test } from "node:test";
 import { createStore } from "zustand/vanilla";
 import type { LogEntry, RoomState, Token } from "#shared/model.ts";
 import type { ClientOp } from "#shared/protocol.ts";
@@ -25,7 +25,10 @@ const { hpFillSlot } = await import("../tokens/hpDraft.ts");
 const { theme } = await import("../../lib/theme.ts");
 
 const mounted: Live[] = [];
-afterEach(() => mounted.splice(0).forEach((m) => m.unmount()));
+afterEach(() => {
+  mounted.splice(0).forEach((m) => m.unmount());
+  mock.restoreAll();
+});
 
 type You = { memberId: string; role: "dm" | "player" };
 const DM: You = { memberId: "dm1", role: "dm" };
@@ -48,6 +51,9 @@ const pierce = (by: string, tokenId?: string): LogEntry =>
 function mount(view: RoomState, you: You = DM, opts: { surfaces?: number; selected?: string[]; origin?: string | null } = {}) {
   const origin = opts.origin === undefined ? "me" : opts.origin;
   const sent: { op: ClientOp; answer: OnAnswer }[] = [];
+  // The page's clock, which presses and draws share.
+  let clock = 0;
+  mock.method(performance, "now", () => clock);
   const store = createStore(() => ({ view, you, sceneId: "s1", roomId: "r1", connection: "open", pending: [], local: { selectedIds: opts.selected ?? [], multi: false, panel: null, panelList: false, sheetHidden: false } }));
   const scope = new RoomScope();
   const line = pierce(you.memberId, origin ?? undefined);
@@ -76,7 +82,6 @@ function mount(view: RoomState, you: You = DM, opts: { surfaces?: number; select
       said: root.children.find((n) => n.props.role === "status")!.words,
     };
   };
-  let clock = 0;
   /** A press a second after the last, unless told how long after. */
   const press = (node: LiveNode | undefined, after = 1_000) => {
     assert.ok(node, "the control is there to press");
@@ -269,6 +274,19 @@ describe("More creatures (C7)", () => {
     assert.equal(t.sent.length, 6);
     assert.equal(t.row().line, `Applied to ${CREW.slice(0, 5).join(", ")} and Skeleton 3.`);
     assert.ok(t.row().more);
+  });
+
+  test("chips that just came may stand under a finger tapping something else: within 400 ms no press sends, fills or turns them, for the DM and a player", () => {
+    for (const you of [DM, ANA]) {
+      const t = mount(table(), you);
+      const took = () => t.sent.length + (t.fill() === null ? 0 : 1);
+      t.press(t.row().chip("Thistle"), 150);
+      t.press(t.row().more, 100);
+      t.press(t.row().chip("Morgan"), 149);
+      assert.deepEqual([took(), t.row().names, t.row().line], [0, CREW.slice(0, 4), ""], `the ${you.role}'s chip took a press 150 or 399 ms after it came`);
+      t.press(t.row().chip("Thistle"), 1);
+      assert.equal(took(), 1, `the ${you.role}'s chip took none 400 ms after it came`);
+    }
   });
 
   test("a second press within 400 ms counts as the first, and one while a chip on view is busy does nothing", () => {

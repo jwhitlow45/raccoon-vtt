@@ -7,7 +7,7 @@ import { handFocusNow } from "../../lib/handFocus.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomUi, useRoomView } from "../../state/view.ts";
 import { useAskHpFill } from "../tokens/hpDraft.ts";
-import { fillEntry, keepOrder, keptChips, NOTHING_YET, onItsWay, pressChip, rowLine, turnChips, useApplyEnv, type RollApplied } from "./apply.ts";
+import { fillEntry, keepOrder, keptChips, NOTHING_YET, onItsWay, PRESS_AGAIN_MS, pressChip, rowLine, turnChips, useApplyEnv, type RollApplied } from "./apply.ts";
 import { useChipsRoom, type ShownRoll } from "./chipsRoom.ts";
 import { appliedName, applyTargets, chipKey, chipName, MAX_APPLY_CHIPS, moreWords, offersChips, onView, rollChip, rollOrigin, stableTargets, type ApplyTarget } from "./targets.ts";
 import { useLabels } from "../../state/labels.ts";
@@ -110,6 +110,21 @@ export function ApplyTo(props: { lines: readonly LogEntry[]; /** What the Dice p
     if (offered && key !== null) keepOrder(env.applies, key, order, from);
   }, [env.applies, key, offered, orderKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  /*
+   * When this roll's chips came onto this surface, on the clock of
+   * Event.timeStamp. They may have come under a finger that was tapping
+   * something else, as the second tap of a double tap on Damage in a panel
+   * that went back to its top, so a press just after does nothing. Each
+   * surface keeps its own: the Dice panel draws a thrown roll a second after
+   * the turn card, which may be pressed just then.
+   */
+  const came = useRef(-Infinity);
+  const some = targets.length > 0;
+  useLayoutEffect(() => {
+    if (some) came.current = performance.now();
+  }, [key, some]);
+  const justCame = (at: number) => at - came.current < PRESS_AGAIN_MS;
+
   const more = targets.length > MAX_APPLY_CHIPS;
   const group = useRef<HTMLDivElement>(null);
   // More creatures while it has focus. When the order falls to four it goes, and focus goes to the group, never to a chip, whose Enter would change a creature's HP.
@@ -137,6 +152,7 @@ export function ApplyTo(props: { lines: readonly LogEntry[]; /** What the Dice p
   const dm = you.role === "dm";
   const applied = new Set(state.applied.map((a) => a.holder));
   const turn = (at: number) => {
+    if (justCame(at)) return;
     const next = turnChips(env.applies, key, targets, at);
     if (!next) return;
     setTurned({ words: moreWords(next.shown.map((t) => t.name), next.start), line: rowLine(env.applies.getState().rolls[key] ?? NOTHING_YET, view, labels).text });
@@ -164,7 +180,9 @@ export function ApplyTo(props: { lines: readonly LogEntry[]; /** What the Dice p
                       aria-disabled={landed ? true : undefined}
                       data-disabled-look={landed ? "readonly" : undefined}
                       aria-label={landed ? appliedName(chip, to.name) : chipName(chip, to.name, dm)}
-                      onClick={(e) => pressChip(env, chip, to, () => fillEntry(ui, local, askFill, chip, to), e.timeStamp)}
+                      onClick={(e) => {
+                        if (!justCame(e.timeStamp)) pressChip(env, chip, to, () => fillEntry(ui, local, askFill, chip, to), e.timeStamp);
+                      }}
                       style={{ ...CHIP_WORDS, ...(landed ? { color: theme.color.textMuted, cursor: "default" } : null) }}
                     >
                       {to.name}

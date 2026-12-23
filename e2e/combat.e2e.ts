@@ -8,7 +8,7 @@ import { chromium, type Browser, type BrowserContext, type CDPSession, type Loca
 import type { LogEvent } from "#shared/model.ts";
 import { loadMonsters, monsterActor } from "#shared/srd/monsters.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
-import { assertCanvasAt, namedId, barControl, ConsoleWatch, openPage, openSideTab, OpSocket, pagePoint, Shots, sideTabName, SocketWatch, startServer, tapCell, waitFor, wholeInReach, type Server } from "./harness.ts";
+import { assertCanvasAt, namedId, barControl, chipsReady, ConsoleWatch, openPage, openSideTab, OpSocket, pagePoint, Shots, sideTabName, SocketWatch, startServer, tapCell, waitFor, wholeInReach, type Server } from "./harness.ts";
 import { openGroup } from "./helpers/groups.ts";
 import { outlinerRow } from "./helpers/outliner.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
@@ -442,6 +442,12 @@ function breeHp(): number {
 async function selectWarrior(page: Page): Promise<void> {
   await tapCell(page, run.bounds, { x: 6, y: 5 });
   await page.getByRole("dialog", { name: "Goblin Warrior actions" }).waitFor();
+}
+
+async function deselectWarrior(page: Page): Promise<void> {
+  const win = page.getByRole("dialog", { name: "Goblin Warrior actions" });
+  await win.getByRole("button", { name: /^Close/ }).first().click();
+  await win.waitFor({ state: "detached" });
 }
 
 /** The newest dice line in the DM's copy with a roll whose label matches, and its total. */
@@ -2383,6 +2389,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     await openSideTab(page, "Dice");
     const last = page.locator("[data-dice-last]");
     await last.getByRole("group", { name: "Apply to" }).waitFor();
+    await chipsReady(card);
     assert.deepEqual(await chipNames(last), names, "the newest roll's chips differ from the card's");
 
     const before = breeHp();
@@ -2445,8 +2452,6 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
   test("qe-2b. on a sideways phone the newest roll leaves the Dice sheet room and More creatures stays where it is, so a double tap at its place turns one page and slow taps there turn on, without ever meeting a chip, and Enter and Space keep it whole in view with its focus. At 844 x 390 the button stands under the chips beside the row's words, with the formula field whole under it, and at 480 x 320, with no room for that, the whole roll scrolls with the panel", async () => {
     const { page, wire } = qeDesk();
     await openSideTab(page, "Dice");
-    // Past the 400 ms after the last step's press on More creatures, in which another one does nothing.
-    await page.waitForTimeout(450);
     try {
       for (const { width, height, pinned } of [{ width: 844, height: 390, pinned: true }, { width: 480, height: 320, pinned: false }]) {
         const at = `${width} x ${height}`;
@@ -2455,7 +2460,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
         const sheet = page.locator('dialog[data-rvtt-sheet][aria-label="Dice"]');
         const last = sheet.locator("[data-dice-last]");
         const row = last.locator("[data-apply-to]");
-        await row.waitFor();
+        await chipsReady(row);
         const chip = row.getByRole("group", { name: "Apply to" }).getByRole("button").first();
         const more = row.getByRole("button", { name: "More creatures for this roll" });
         const field = sheet.getByLabel("Dice formula", { exact: true });
@@ -2599,6 +2604,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     const second = await hit(newest.getByRole("button", { name: "Again" }), chips);
     await use(win, second).click();
     sent = sentOps(wire, "actor.hp");
+    await chipsReady(chips);
     await chips.getByRole("button", { name: `Apply ${second} Slashing damage to Bree`, exact: true }).click();
     await down(second);
     await win.getByRole("textbox", { name: "HP change" }).first().focus();
@@ -2700,6 +2706,50 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
       }
     } finally {
       await context.close();
+    }
+  });
+
+  test("qe-2e. a second tap at the place of Damage, where a very short Dice panel's new chips came to stand, applies nothing, and a tap there half a second later does", async () => {
+    const { page, wire } = qeDesk();
+    await openSideTab(page, "Dice");
+    await selectWarrior(page);
+    // Too short for thrown dice, so the chips come with the server's answer.
+    await page.setViewportSize({ width: 844, height: 320 });
+    try {
+      const sheet = page.locator('dialog[data-rvtt-sheet][aria-label="Dice"]');
+      const row = sheet.locator("[data-dice-last] [data-apply-to]");
+      const damage = sheet.locator("[data-roll-options]").getByRole("button", { name: /^Damage, Scimitar/ });
+      await row.waitFor();
+      // The chips' places with the panel at its top, where the next roll's come to stand.
+      await sheet.locator("[data-dice-last]").evaluate((el) => ((el.closest("[data-pane-body]") as unknown as { scrollTop: number }).scrollTop = 0));
+      const boxes: { x: number; y: number; width: number; height: number }[] = [];
+      for (const chip of await row.getByRole("group", { name: "Apply to" }).getByRole("button").all()) if (await wholeInReach(chip)) boxes.push((await chip.boundingBox())!);
+      const from = (await damage.boundingBox())!;
+      // A spot on the first chip that Damage can be scrolled under.
+      const [left, right] = [Math.max(from.x, boxes[0]?.x ?? Infinity) + 8, Math.min(from.x + from.width, (boxes[0]?.x ?? 0) + (boxes[0]?.width ?? 0)) - 8];
+      assert.ok(left < right, `the case under test: the first chip stands over Damage's column: ${JSON.stringify([from, boxes])}`);
+      const [x, y] = [(left + right) / 2, boxes[0]!.y + boxes[0]!.height / 2];
+      await damage.evaluate((el, to) => {
+        const { top, height } = el.getBoundingClientRect() as unknown as { top: number; height: number };
+        (el.closest("[data-pane-body]") as unknown as { scrollTop: number }).scrollTop += top + height / 2 - to;
+      }, y);
+      const applies = sentOps(wire, "actor.hp");
+      const was = newestRoll(/Scimitar damage/)?.id;
+      const there = () => page.evaluate(([px, py]) => (globalThis as unknown as { document: { elementFromPoint(x: number, y: number): { closest(q: string): { ariaLabel: string | null } | null } | null } }).document.elementFromPoint(px!, py!)?.closest("button")?.ariaLabel ?? "", [x, y]);
+      assert.match(await there(), /^Damage, Scimitar/, "the first tap's place");
+      await page.mouse.click(x, y);
+      await page.waitForFunction(([px, py]) => /^Apply \d+ /.test((globalThis as unknown as { document: { elementFromPoint(x: number, y: number): { closest(q: string): { ariaLabel: string | null } | null } | null } }).document.elementFromPoint(px!, py!)?.closest("button")?.ariaLabel ?? ""), [x, y]);
+      await page.mouse.click(x, y);
+      await page.waitForTimeout(450);
+      assert.equal(sentOps(wire, "actor.hp"), applies, "the second tap applied the damage");
+      assert.notEqual(newestRoll(/Scimitar damage/)?.id, was, "the first tap rolled");
+      await page.mouse.click(x, y);
+      await waitFor("a tap on the chip sent", () => (sentOps(wire, "actor.hp") === applies + 1 ? true : null));
+      await shots.take(page, "qe-2e-chip-tapped-844x320");
+      await page.getByRole("button", { name: "Undo", exact: true }).first().click();
+    } finally {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await deselectWarrior(page);
     }
   });
 

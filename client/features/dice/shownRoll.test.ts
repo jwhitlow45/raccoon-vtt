@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { after, afterEach, before, describe, mock, test } from "node:test";
 import { createStore } from "zustand/vanilla";
 import type { LogEntry, RoomState } from "#shared/model.ts";
+import type { ClientOp } from "#shared/protocol.ts";
 import { diceLine, room, token } from "#shared/testutil.ts";
 import { FakeClock } from "../../state/testing.ts";
 import type { Live } from "../../components/testing/live.ts";
@@ -71,6 +72,7 @@ function table(opts: { card: boolean; crew?: number }) {
   const log: LogEntry[] = [];
   const clock = new FakeClock();
   mock.method(performance, "now", () => clock.now());
+  const sent: ClientOp[] = [];
   const scope = new RoomScope();
   const tracker = scope.get(receiptsSlot);
   tracker.env = { lookup: async () => ({ parts: [] }), log: () => log };
@@ -88,7 +90,7 @@ function table(opts: { card: boolean; crew?: number }) {
     page.show(
       createElement(RoomProvider, {
         store: store as never,
-        actions: { dispatch() {}, newId: () => "g" } as never,
+        actions: { dispatch: (op: ClientOp) => sent.push(op), newId: () => "g" } as never,
         ui: { tap() {}, closeSheets() {}, setMultiSelect() {} } as never,
         assets: { url: () => "" } as never,
         children: createElement(RoomScopeProvider, {
@@ -102,7 +104,13 @@ function table(opts: { card: boolean; crew?: number }) {
     );
   mounted.push(page);
   const pane = () => page.page.body.children.find((n) => n.type === "section") as unknown as { scrollTop: number };
-  const chips = (type: "section" | "aside") => page.page.body.children.find((n) => n.type === type)!.all().filter((n) => n.type === "button" && /^Hero/.test(n.words)).length;
+  const buttons = (type: "section" | "aside") => page.page.body.children.find((n) => n.type === type)!.all().filter((n) => n.type === "button" && /^Hero/.test(n.words));
+  const chips = (type: "section" | "aside") => buttons(type).length;
+  /** Taps the first chip of the panel or the card `after` ms from now. */
+  const tap = (type: "section" | "aside", after: number) => {
+    clock.advance(after);
+    page.click(buttons(type)[0]!, clock.now());
+  };
   const draw = (tokensNow: RoomState["tokens"] = view.tokens) => page.settled(() => store.setState({ view: { ...view, tokens: tokensNow, log: [...log] } as never }));
   /** A damage roll from the panel's own button, thrown, answered at once and still in the air. */
   const roll = (next: string) => {
@@ -118,7 +126,7 @@ function table(opts: { card: boolean; crew?: number }) {
     draw();
   };
   const land = () => page.settled(() => clock.advance(LAND_MS));
-  return { view, show, pane, chips, draw, roll, land, held: () => throws.held(tag), order: () => scope.get(applySlot).getState().rolls[tagKey("dm1", tag)]?.order };
+  return { view, sent, show, pane, chips, tap, draw, roll, land, held: () => throws.held(tag), order: () => scope.get(applySlot).getState().rolls[tagKey("dm1", tag)]?.order };
 }
 
 describe("a very short Dice panel and the roll it shows", () => {
@@ -154,6 +162,17 @@ describe("a very short Dice panel and the roll it shows", () => {
     t.show({ open: false });
     t.show();
     assert.equal(t.pane().scrollTop, undefined, "a panel opened anew is at its top, and nothing sets it");
+  });
+
+  test("the second tap of a double tap, on a chip the landed dice brought under the finger, sends nothing, while the turn card's chip, there for a second, is live", () => {
+    const t = table({ card: true });
+    t.show();
+    t.roll("a");
+    t.land();
+    t.tap("section", 150);
+    assert.equal(t.sent.length, 0, "the panel's chip sent damage");
+    t.tap("aside", 10);
+    assert.deepEqual(t.sent.map((op) => op.t), ["actor.hp"], "the card's chip waited for the panel's");
   });
 
   test("a roll shown with no creature to offer counts as shown, so one that comes later moves nothing", () => {

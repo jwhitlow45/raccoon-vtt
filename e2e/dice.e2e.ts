@@ -8,7 +8,7 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page, t
 import { FORMULA_ERRORS } from "#shared/dice/formula.ts";
 import { keptD20 } from "#shared/dice/roll.ts";
 import type { DiceRoll, LogEntry, LogEvent } from "#shared/model.ts";
-import { namedId, barControl, ConsoleWatch, diceFoldsOpen, OpSocket, openSideTab, reopenRoom, Shots, sideTabName, sleep, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
+import { chipsReady, namedId, barControl, ConsoleWatch, diceFoldsOpen, OpSocket, openSideTab, reopenRoom, Shots, sideTabName, sleep, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
 import { alignmentLines, containmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { openGroup } from "./helpers/groups.ts";
 
@@ -2186,6 +2186,7 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
     const before = hpOf(qe.thorn);
     // An amount below 0, which the server's own check refuses in its words.
     wire.spoil = (frame) => (frame.includes('"t":"actor.hp"') ? frame.replace(/"amount":\d+/, '"amount":-1') : frame);
+    await chipsReady(last);
     try {
       await chip.click();
       const said = last.locator("[data-apply-to] p");
@@ -2291,7 +2292,7 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
       const total = await patDamage();
       const sheet = player.locator('dialog[data-rvtt-sheet][aria-label="Dice"]');
       const last = sheet.locator("[data-dice-last]");
-      await last.getByRole("group", { name: "Apply to" }).waitFor();
+      await chipsReady(last);
       const names = await chipNames(last);
       assert.deepEqual(names.slice(0, 2), ["Goblin A", "Goblin B"], `Pat's chips: ${names.join(", ")}`);
       assert.ok(!names.includes("Lurker"), "Pat's chips name the hidden Lurker");
@@ -2327,7 +2328,7 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
       const total = await patDamage();
       const sheet = player.locator('dialog[data-rvtt-sheet][aria-label="Dice"]');
       const last = sheet.locator("[data-dice-last]");
-      await last.getByRole("group", { name: "Apply to" }).waitFor();
+      await chipsReady(last);
       const fill = last.getByRole("button", { name: `Fill ${total} Slashing damage for Wren`, exact: true });
       assert.ok((await chipNames(last)).includes("Wren"), "Wren's chip is offered before Apply");
       const before = hpOf(wren.token);
@@ -2337,7 +2338,7 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
       await waitFor("Wren hurt by Pat's Apply", () => (hpOf(wren.token) === Math.max(0, before - total) ? true : null));
       await openDicePhone(player);
       await last.getByText(String(total), { exact: true }).first().waitFor();
-      await player.waitForTimeout(400);
+      await chipsReady(last);
       const done = last.getByRole("button", { name: `Applied ${total} Slashing damage to Wren`, exact: true });
       assert.equal(await done.getAttribute("aria-disabled"), "true", "Wren's chip is not checked after Apply landed");
       assert.equal(await fill.count(), 0, "a second tap could fill Wren again");

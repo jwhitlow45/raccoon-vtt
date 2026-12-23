@@ -1,6 +1,6 @@
 import "../../components/testing/register.ts";
 import assert from "node:assert/strict";
-import { afterEach, describe, test } from "node:test";
+import { afterEach, describe, mock, test } from "node:test";
 import { createStore } from "zustand/vanilla";
 import type { DiceRoll, LogEntry, RoomState } from "#shared/model.ts";
 import type { ClientOp } from "#shared/protocol.ts";
@@ -263,7 +263,10 @@ test("death save pips a reader cannot change carry the read-only mark, and edita
  */
 describe("an amount a roll filled in lands on a creature once", () => {
   const mounted: Live[] = [];
-  afterEach(() => mounted.splice(0).forEach((m) => m.unmount()));
+  afterEach(() => {
+    mounted.splice(0).forEach((m) => m.unmount());
+    mock.restoreAll();
+  });
   const DAMAGE = "Longsword damage, Slashing";
   const roll = (by: string, id = "9:0", over: Partial<DiceRoll> = {}, batch = "b1"): LogEntry => diceLine(id, "tag", [{ formula: "1d8+4", faces: [3], total: 7, label: DAMAGE, type: "slashing", ...over }], { by, batch });
   type Place = { ids: string[]; place: "bar" | "panel"; character?: string };
@@ -302,9 +305,11 @@ describe("an amount a roll filled in lands on a creature once", () => {
               ],
         }),
       });
+    // The page's clock, which presses and draws share.
+    let clock = 0;
+    mock.method(performance, "now", () => clock);
     const page = live(tree(entries));
     mounted.push(page);
-    let clock = 0;
     const entry = (i = 0) => {
       const form = page.page.body.children.filter((n) => n.type === "form")[i]!;
       const field = form.all().find((n) => n.props["aria-label"] === "HP change")!;

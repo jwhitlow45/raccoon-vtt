@@ -7,7 +7,7 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page } 
 import type { LogEntry, LogEvent } from "#shared/model.ts";
 import { uuidv7 } from "#shared/ids.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
-import { ConsoleWatch, expandBar, openSideTab, OpSocket, reopenRoom, Shots, sideTabName, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
+import { chipsReady, ConsoleWatch, expandBar, openSideTab, OpSocket, reopenRoom, Shots, sideTabName, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
 
 /**
  * Where an HP change came from (docs/design/design-v1-damage-source.md, steps
@@ -241,7 +241,7 @@ describe("raccoon-vtt where an HP change came from", { timeout: 360_000 }, () =>
     const dice = dm.getByRole("tabpanel", { name: /^Dice/ });
     await dice.getByRole("button", { name: /^Damage, / }).first().click();
     const last = dm.locator("[data-dice-last]");
-    await last.getByRole("group", { name: "Apply to" }).waitFor();
+    await chipsReady(last);
     const chip = last.getByRole("button", { name: /^Apply \d+ .*damage to Morgan$/ });
     const label = (await chip.getAttribute("aria-label")) ?? "";
     const amount = Number(/^Apply (\d+) /.exec(label)?.[1]);

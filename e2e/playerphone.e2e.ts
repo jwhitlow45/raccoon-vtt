@@ -1873,6 +1873,8 @@ describe("raccoon-vtt player on a phone after the design pass", { timeout: 480_0
         }
         const chip = attacks.getByRole("button", { name: /^Fill \d+ Slashing damage for Goblin Warrior$/ }).first();
         await chip.waitFor();
+        // Two rolls' chips may have just come, and one takes no press for 400 ms from then.
+        await player.waitForTimeout(450);
         await shots.take(player, `lp32-1-pat-card-rolled-${view.width}-${Math.round(view.scale * 100)}`);
         await chip.tap();
         const bar = player.getByRole("dialog", { name: "Goblin Warrior actions" });
