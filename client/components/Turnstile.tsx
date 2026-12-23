@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "../lib/api.ts";
 import { ErrorText } from "./Field.tsx";
+import { CHECK_HEIGHT, humanCheck, type CheckShown, type TurnstileApi } from "./humanCheck.ts";
 import { Loading } from "./Loading.tsx";
 
 /**
@@ -14,11 +15,6 @@ import { Loading } from "./Loading.tsx";
  * challenges.cloudflare.com in only then (server/http/security.ts). It
  * renders explicitly into the form, so it never scans the page.
  */
-
-type TurnstileApi = {
-  render(container: HTMLElement, options: Record<string, unknown>): string | undefined;
-  remove(widgetId: string): void;
-};
 
 declare global {
   interface Window {
@@ -98,42 +94,42 @@ export function useTurnstile(): Turnstile {
   };
 }
 
-function TurnstileWidget(props: { siteKey: string; onToken(token: string | null): void }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [failed, setFailed] = useState(false);
-  // Cloudflare's script is a separate download, and the form's button waits
-  // on it, so the empty box says what it is waiting for.
-  const [ready, setReady] = useState(false);
+/**
+ * The widget in its box, at the size the box has room for (humanCheck.ts).
+ * The box contains its inline size: in a form's grid a flexible widget's
+ * least width would otherwise widen its own column, and the box would read
+ * 300 px on a screen too narrow for it and never ask for the compact one.
+ */
+export function TurnstileWidget(props: { siteKey: string; onToken(token: string | null): void }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [shown, setShown] = useState<CheckShown>({ size: "flexible", phase: "loading" });
   const { siteKey, onToken } = props;
-  useEffect(() => {
-    let live = true;
-    let widgetId: string | undefined;
-    loadTurnstile().then(
-      (turnstile) => {
-        if (!live || !ref.current) return;
-        widgetId = turnstile.render(ref.current, {
-          sitekey: siteKey,
-          theme: "dark",
-          size: "flexible",
-          callback: (token: string) => onToken(token),
-          "expired-callback": () => onToken(null),
-          "error-callback": () => onToken(null),
-        });
-        setReady(true);
-      },
-      () => live && setFailed(true),
-    );
+  // A layout effect, so the form's first paint already holds the height of the size its width takes.
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const check = humanCheck({ box: el, siteKey, load: loadTurnstile, onToken, onShown: setShown });
+    const measure = () => check.fit(el.getBoundingClientRect().width);
+    measure();
+    // A frame later: a redraw changes the box's height, which an observer reports as an error when it happens inside its own callback.
+    let frame = 0;
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(measure);
+    });
+    observer.observe(el);
     return () => {
-      live = false;
-      if (widgetId !== undefined) window.turnstile?.remove(widgetId);
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+      check.stop();
     };
   }, [siteKey, onToken]);
   return (
     <div style={{ position: "relative" }}>
-      {/* The widget's own height, so the form does not jump when it appears. */}
-      <div ref={ref} style={{ minHeight: 65 }} />
-      {ready || failed ? null : <Loading text="Loading the human check…" style={{ position: "absolute", inset: 0 }} />}
-      {failed ? <ErrorText>The human check could not load. Check your connection, then reload the page.</ErrorText> : null}
+      <div ref={box} style={{ contain: "inline-size", minHeight: CHECK_HEIGHT[shown.size] }} />
+      {/* Cloudflare's script is a separate download, and the form's button waits on it, so the empty box says what it is waiting for. */}
+      {shown.phase === "loading" ? <Loading text="Loading the human check…" style={{ position: "absolute", inset: 0 }} /> : null}
+      {shown.phase === "failed" ? <ErrorText>The human check could not load. Check your connection, then reload the page.</ErrorText> : null}
     </div>
   );
 }
