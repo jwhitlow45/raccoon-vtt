@@ -30,6 +30,7 @@ import { TrapPaneHost } from "../features/traps/TrapPaneHost.tsx";
 import { DoorPillHost } from "../features/doors/DoorPill.tsx";
 import { PlaceMarkerHost } from "../features/placing/PlaceMarker.tsx";
 import { clearBox, revealShift, type Box } from "../features/placing/reveal.ts";
+import { leaveFollowersBe } from "../features/dm/camera.ts";
 import { onHoldPing } from "../features/pings/hold.ts";
 import { StopNoteHost } from "../features/movement/StopNote.tsx";
 import { SightOverlay } from "../features/vision/SightOverlay.tsx";
@@ -98,7 +99,7 @@ import { dragCapRefusal, draggedIds, groupMove, type FrameFields } from "./dragF
 import type { DragMember, OutgoingDrag } from "../state/socket.ts";
 import { settleFollowers } from "./dropSettle.ts";
 import { barChrome, barDockSlot, clearAnchor, DOCK_MIN_WIDTH, keepsOpening, restingBar, stripSqueezed, windowCover, type BarSubject } from "./barDock.ts";
-import { clearBeforeFloor, clearMap, frameCamera, type Cover } from "./clearMap.ts";
+import { clearBeforeFloor, clearMap, frameCamera, gather, type Cover } from "./clearMap.ts";
 import { footAnchor, headAnchor } from "./anchors.ts";
 import { holdViewStill, refitAcrossView } from "./sceneCamera.ts";
 import { boardPickFor, boardPickSlot, drawnAt, DrawnHeightsMemo, drawnRing, groundMapOf, heldPoint, liftIn, nudgeStep, pressAt, ringCenter, standsFor, tokenBase, viewGround, type BoardPick } from "./boardPick.ts";
@@ -807,6 +808,26 @@ export function MapStage(props: {
       ),
     [scope, owe, moveTo],
   );
+
+  /*
+   * A phone's Token panel opened with nothing selected says to tap a token,
+   * so the tokens that showed before it opened show above it: a fitted map
+   * could stand almost wholly behind the sheet. Letting go of a token with
+   * the panel open moves nothing, since the map then stands where the
+   * viewer tapped it.
+   */
+  const tokenSheet = useRoomView((s) => sheetIsOpen(s.local) && !s.local.panelList && s.local.panel === "token");
+  useEffect(() => {
+    if (!tokenSheet || store.getState().local.selectedId !== null) return;
+    owe(sceneRef.current.id, ({ viewport, bars, clear, pick }) => {
+      if (store.getState().local.selectedId !== null || layoutSize(window, uiScale()).width >= theme.layout.wideMinWidth) return;
+      const { bounds } = sceneRef.current;
+      const next = gather(viewport, bars, clear, [...tokensByIdRef.current.values()].map((t) => tokenTarget(pick, t, bounds)), pick.camera, gestureRef.current.minScale);
+      if (next === pick.camera) return;
+      moveTo(next);
+      leaveFollowersBe(scope, next);
+    });
+  }, [tokenSheet, scope, store, owe, moveTo]);
 
   // The DM's camera follows the turn when this device asks for it (followTurn.ts).
   // It moves when the turn changes or the setting is turned on, never on a

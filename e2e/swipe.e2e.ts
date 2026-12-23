@@ -1351,7 +1351,6 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
     ] as const) {
       for (const scale of [1, 1.3, 2] as const) {
         await setUp(dm, { width, height, scale });
-        const camera = await readCamera(dm);
         let first: { name: string; top: number; close: number } | null = null;
         for (const name of ["Token", "Log", "Dice", "Initiative"]) {
           const where = `${name} at ${width} x ${height} at ${scale * 100}%`;
@@ -1367,6 +1366,8 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
           if (scale === 1) await shots.take(dm, `fe15-a-${width}x${height}-${name.toLowerCase()}`);
           const on = await bodyPoint(sheet);
           await dm.mouse.move(on.x, on.y);
+          // Read with the panel open: Token with nothing selected brings the tokens up over it (e2e/framing.e2e.ts 12).
+          const camera = await readCamera(dm);
           await dm.mouse.wheel(0, 300);
           await dm.mouse.wheel(0, -120);
           await sleep(100);
