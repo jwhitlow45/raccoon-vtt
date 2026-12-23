@@ -94,15 +94,15 @@ describe("a sheet header's actions", () => {
     assert.deepEqual(names(header({ back, actionsBelow: true })), ["Discard changes?", ...order.slice(1)]);
   });
 
-  test("are squeezed under 61 px each on a phone at 130% and up and on a 320 px one at any size, and never on a wider one at 100%, on a tablet, or with none", () => {
+  test("are squeezed under 118 px each: two of them in a header under 436 px, one alone under 314 px, and never with none", () => {
     const wide = (screen: number, scale: number) => Math.min(screen / scale, 560);
-    for (const [screen, scale] of [[320, 1], [320, 1.3], [360, 1.3], [375, 1.3], [390, 1.3], [412, 1.3], [375, 1.5], [390, 1.5]] as const) assert.equal(actionsSqueezed(wide(screen, scale), 2), true, `${screen} px at ${scale}`);
-    for (const [screen, scale] of [[360, 1], [375, 1], [390, 1], [430, 1.3], [768, 1], [768, 1.5]] as const) assert.equal(actionsSqueezed(wide(screen, scale), 2), false, `${screen} px at ${scale}`);
+    for (const [screen, scale] of [[320, 1], [360, 1], [375, 1], [390, 1], [402, 1], [430, 1], [320, 1.3], [360, 1.3], [375, 1.3], [390, 1.3], [412, 1.3], [430, 1.3], [440, 1.3], [375, 1.5], [390, 1.5]] as const) assert.equal(actionsSqueezed(wide(screen, scale), 2), true, `${screen} px at ${scale}`);
+    for (const [screen, scale] of [[440, 1], [768, 1], [768, 1.5]] as const) assert.equal(actionsSqueezed(wide(screen, scale), 2), false, `${screen} px at ${scale}`);
     // One button alone has the room of two.
-    for (const [screen, scale, squeezed] of [[320, 1.3, true], [375, 1.5, true], [375, 1.3, false], [390, 1.5, false], [320, 1, false]] as const) assert.equal(actionsSqueezed(wide(screen, scale), 1), squeezed, `one, ${screen} px at ${scale}`);
+    for (const [screen, scale, squeezed] of [[320, 1.3, true], [360, 1.3, true], [375, 1.5, true], [390, 1.5, true], [375, 1.3, true], [390, 1.3, true], [412, 1.3, false], [390, 1, false], [320, 1, false]] as const) assert.equal(actionsSqueezed(wide(screen, scale), 1), squeezed, `one, ${screen} px at ${scale}`);
     assert.equal(actionsSqueezed(200, 0), false);
-    assert.deepEqual([actionsSqueezed(322, 2), actionsSqueezed(321, 2)], [false, true]);
-    assert.deepEqual([actionsSqueezed(257, 1), actionsSqueezed(256, 1)], [false, true]);
+    assert.deepEqual([actionsSqueezed(436, 2), actionsSqueezed(435, 2)], [false, true]);
+    assert.deepEqual([actionsSqueezed(314, 1), actionsSqueezed(313, 1)], [false, true]);
   });
 });
 

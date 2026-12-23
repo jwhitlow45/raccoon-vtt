@@ -69,10 +69,10 @@ export function SheetHeader(props: {
   actions?: ReactNode;
   /**
    * The actions on a row of their own under the title's, where one row
-   * would cut their names to a letter or two (actionsSqueezed). A name too
-   * long to share the row takes a line of its own. They keep their place in
-   * the Tab order, after Back. They stay while Back asks its question,
-   * which takes no room from them there, so the body never jumps.
+   * would cut their names (actionsSqueezed). A name too long to share the
+   * row takes a line of its own. They keep their place in the Tab order,
+   * after Back. They stay while Back asks its question, which takes no
+   * room from them there, so the body never jumps.
    */
   actionsBelow?: boolean;
   onClose?(): void;
@@ -234,8 +234,8 @@ const IN_ROW: CSSProperties = { display: "contents" };
 /** The actions' own row, after the title's whatever its place in the Tab order. */
 const ACTIONS_ROW = { order: 1, flex: "1 0 100%", minWidth: 0, display: "flex", flexWrap: "wrap", gap: theme.space(1), [ACTION_PAD]: `${theme.space(2)}px` } as CSSProperties;
 
-/** Narrower than this, a dock's button shows a letter or two of its name. A 320 px phone at 100% leaves two of them 60 px each, still too few. */
-const ACTION_READS = 61;
+/** With less than this for each, the dock's buttons take a row of their own. Two of them reach it in a 436 px header, wider than most phones and about where "Goblin 1" and "Concentration save" fit whole beside the title. */
+const ACTION_READS = 118;
 
 /**
  * Whether one row `width` px across leaves each of its `count` actions

@@ -261,9 +261,9 @@ export function PaneDockRow(props: { ref?: Ref<HTMLDivElement>; pane: RefObject<
  * name, whose tap shows the bar as "Show Thorn actions" does, with no
  * close of its own, so the header holds one close, the sheet's. Then the
  * alerts summary. The sheet's title shrinks first, down to a few letters,
- * then the button's name and the summary's text. Where that would leave
- * a letter or two of each in a sheet that fills the screen, they take a
- * row of their own (SheetHeader.tsx actionsSqueezed). Each is marked as the
+ * then the button's name and the summary's text. Where that would cut the
+ * names in a sheet that fills the screen, they take a row of their own
+ * (SheetHeader.tsx actionsSqueezed). Each is marked as the
  * dock's (`data-rvtt-dock-action`), for the checks that find the dock
  * wherever it stands.
  */

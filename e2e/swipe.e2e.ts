@@ -1415,15 +1415,17 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
     await ops.send({ t: "actor.effect.add", target: { tokenId: run.goblins[1] }, effect: { id: spell, key: "concentrating", spell: "Hex" } });
     const boss = uuidv7();
     let hurt = 0;
-    /** Opens the Log over the docked window of the token at `cell` and a waiting alert, and fills the screen with it. */
-    const fill = async (view: { width: number; height: number; scale: number }, name: string, cell = { x: 6, y: 3 }) => {
+    /** Opens the Log over the docked window of the token at `cell` and, with `alert`, a waiting alert, and fills the screen with it. */
+    const fill = async (view: { width: number; height: number; scale: number }, name: string, { cell = { x: 6, y: 3 }, alert = true } = {}) => {
       await setUp(dm, view);
       await touchTap(dmCdp, dm, await cellPoint(dm, cell));
       await dm.getByRole("dialog", { name: `${name} actions` }).waitFor();
       // Damage to a creature holding a spell asks for its Concentration save, the alert the sheet folds into the dock's second button. A card comes only for what arrives while the page is open.
-      await ops.send({ t: "actor.hp", target: { tokenId: run.goblins[1] }, change: { kind: "damage", amount: 1 } });
-      hurt++;
-      await dm.locator('[data-alert="concentration"]').first().waitFor({ state: "attached" });
+      if (alert) {
+        await ops.send({ t: "actor.hp", target: { tokenId: run.goblins[1] }, change: { kind: "damage", amount: 1 } });
+        hurt++;
+        await dm.locator('[data-alert="concentration"]').first().waitFor({ state: "attached" });
+      }
       const sheet = await openPanel(dm, "Log");
       await dm.locator("[data-rvtt-dock]").waitFor();
       const normal = await steadyRect(sheet);
@@ -1433,7 +1435,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
       await waitFor("full", async () => (await sheet.getAttribute("aria-modal")) === "true" || null, 3_000);
       assert.equal(await settled(sheet), "rest");
       await sheet.getByRole("button", { name: `Show ${name} actions` }).waitFor();
-      await sheet.getByRole("button", { name: /^Concentration save/ }).waitFor();
+      if (alert) await sheet.getByRole("button", { name: /^Concentration save/ }).waitFor();
       return { sheet, normal, body, expand };
     };
     /** The header's buttons in Tab order, in layout px, and whether each dock button's words are whole. */
@@ -1468,7 +1470,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
       for (const b of [show!, alert!]) assert.ok(b.top >= close!.bottom + 3.9, `${where}: ${b.name} is not under the title's row`);
     };
     try {
-      for (const view of [{ width: 320, height: 568, scale: 1 }, { width: 320, height: 568, scale: 1.3 }, { width: 320, height: 568, scale: 2 }, { width: 375, height: 667, scale: 1.3 }, { width: 375, height: 667, scale: 2 }]) {
+      for (const view of [{ width: 320, height: 568, scale: 1 }, { width: 360, height: 640, scale: 1 }, { width: 375, height: 667, scale: 1 }, { width: 390, height: 844, scale: 1 }, { width: 430, height: 932, scale: 1 }, { width: 320, height: 568, scale: 1.3 }, { width: 320, height: 568, scale: 2 }, { width: 375, height: 667, scale: 1.3 }, { width: 375, height: 667, scale: 2 }]) {
         const where = `${view.width} x ${view.height} at ${view.scale * 100}%`;
         const { sheet, normal, body, expand } = await fill(view, "Goblin 1");
         assert.ok(body >= 120, `${where}: ${body} px of body under the dock`);
@@ -1489,18 +1491,28 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
         await dm.locator("[data-rvtt-dock]").waitFor();
         assert.deepEqual(await steadyRect(sheet), normal);
       }
-      // At 100% from 360 px up one row still holds them all.
-      for (const view of [{ width: 360, height: 640, scale: 1 }, { width: 375, height: 667, scale: 1 }]) {
-        const { sheet } = await fill(view, "Goblin 1");
-        await shots.take(dm, `fe15-c-one-row-${view.width}`);
+      // One row keeps them where the names stand whole in it: both on a 440 px phone, or a token alone on a 390 px one.
+      for (const { width, height, alert } of [{ width: 440, height: 956, alert: true }, { width: 390, height: 844, alert: false }]) {
+        const { sheet } = await fill({ width, height, scale: 1 }, "Goblin 1", { alert });
+        await shots.take(dm, `fe15-c-one-row-${width}-100`);
         const { buttons } = await headerOf(sheet);
-        assert.equal(buttons.length, 5);
-        for (const b of buttons) assert.ok(Math.abs(b.top - 10) <= 0.5, `at ${view.width} x ${view.height} at 100% ${b.name} left the title's row`);
+        assert.equal(buttons.length, alert ? 5 : 4);
+        for (const b of buttons) {
+          assert.ok(Math.abs(b.top - 10) <= 0.5, `at ${width} x ${height} at 100% ${b.name} left the title's row`);
+          assert.ok(b.words?.whole ?? true, `at ${width} x ${height} at 100% ${b.name} is cut`);
+        }
       }
+      // At 200% a token alone on that phone takes the row under the title.
+      const solo = await fill({ width: 390, height: 844, scale: 2 }, "Goblin 1", { alert: false });
+      await shots.take(dm, "fe15-c-token-alone-390-200");
+      const alone = (await headerOf(solo.sheet)).buttons;
+      assert.deepEqual(alone.map((b) => b.name), ["All panels", "Show Goblin 1 actions", "Expand sheet", "Close Log"]);
+      assert.deepEqual(alone[1]!.words, { text: "Goblin 1", whole: true });
+      assert.ok(alone[1]!.top >= alone[3]!.bottom + 3.9, "at 390 x 844 at 200% a token alone is not under the title's row");
       // A name too long to share the row takes a line of its own.
       const long = "Grizzled Goblin Boss";
       await ops.send({ t: "token.create", token: { id: boss, sceneId: run.sceneId, kind: "monster", name: long, x: 15, y: 3, size: "medium", visibility: "all", disposition: "hostile", actor: { inline: actor() } } });
-      const wrapped = await fill({ width: 320, height: 568, scale: 1.3 }, long, { x: 15, y: 3 });
+      const wrapped = await fill({ width: 320, height: 568, scale: 1.3 }, long, { cell: { x: 15, y: 3 } });
       await shots.take(dm, "fe15-c-dock-in-header-long-name");
       const lines = await headerOf(wrapped.sheet);
       assertOwnRow(lines, long, "a long name");
