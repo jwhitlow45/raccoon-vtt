@@ -439,7 +439,7 @@ describe("raccoon-vtt: the ways into placing by keys", { timeout: 900_000 }, () 
     await openPage(dm, `${server.origin}/r/${run.roomId}`);
     await dm.getByRole("status", { name: "Connected" }).first().waitFor();
     const outliner = await openPanel(dm, "Outliner");
-    await outliner.getByRole("button", { name: /^Old shrine/ }).first().click();
+    await outliner.getByRole("treeitem", { name: /^Old shrine/ }).first().click();
     await dm.getByRole("dialog", { name: "Edit pin" }).waitFor();
     const journal = await openPanel(dm, "Journal");
     const toMap = journal.getByRole("button", { name: "Pin to the map", exact: true });

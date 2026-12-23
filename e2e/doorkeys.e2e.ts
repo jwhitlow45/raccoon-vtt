@@ -77,7 +77,7 @@ function doorState(): string | undefined {
 }
 
 const closedPill = () => dm.getByRole("group", { name: "Closed door" });
-const doorRow = () => dm.getByRole("tabpanel", { name: "Outliner" }).getByRole("button", { name: /^Door/ }).first();
+const doorRow = () => dm.getByRole("tabpanel", { name: "Outliner" }).getByRole("treeitem", { name: /^Door/ }).first();
 
 async function clickDoor(): Promise<void> {
   const p = await pagePoint(dm, run.bounds, { x: 6, y: 5.5 });
