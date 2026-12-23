@@ -7,7 +7,7 @@ import type { RemoveSign } from "./signs.ts";
 
 const { createElement: h } = await import("react");
 const { renderToStaticMarkup: html } = await import("react-dom/server");
-const { Act, ActionRow, Add, ChooseLong, ChooseOne, FillIn, Go, GoLink, GoRow, Leave, Main, Open, OpenLine, Pill, Remove, RemoveStep, Step, SwitchView, TurnOn, TurnOnInBar, TurnOnMark, Type, TypeAlone, TypeLong } = await import("./index.ts");
+const { Act, ActFile, ActionRow, Add, ChooseLong, ChooseOne, FillIn, Go, GoLink, GoRow, Leave, Main, Open, OpenLine, Pill, Remove, RemoveStep, Step, SwitchView, TurnOn, TurnOnInBar, TurnOnMark, Type, TypeAlone, TypeLong } = await import("./index.ts");
 const { StandContext } = await import("./stand.ts");
 const { Held } = await import("../Held.tsx");
 const { Icon } = await import("../Icon.tsx");
@@ -395,5 +395,34 @@ describe("a row of actions", () => {
 
   test("a Main whose turn is not now has the box of an Act", () => {
     assert.ok(tagOf(html(h(Main, { solid: false, children: "Save" }))).includes(`background-color:${LOOKS.act.rest.backgroundColor}`));
+  });
+});
+
+describe("an Act that takes a file", () => {
+  /** Its box and the field over it. */
+  const parts = (own: object = {}) => {
+    const markup = html(h(ActFile, { onFiles: go, children: "Choose a map image", ...own }));
+    return { markup, box: /<label[^>]*>/.exec(markup)![0], field: /<input[^>]*>/.exec(markup)![0] };
+  };
+
+  test("looks like an Act, and its words name the browser's own field over all of it, so a file can be dropped on it", () => {
+    const { box, field, markup } = parts({ accept: "image/*", multiple: true, search: "scenes.new.file" });
+    const act = tagOf(html(h(Act, { children: "Choose a map image" })));
+    for (const own of ['data-kind="act"', "data-taps", `background-color:${LOOKS.act.rest.backgroundColor}`, `border-color:${LOOKS.act.rest.borderColor}`]) assert.ok(box.includes(own) && act.includes(own), own);
+    assert.match(box, /class="rvtt-choice"/, "the ring of the field's focus goes on the box");
+    assert.match(field, /type="file"/);
+    for (const own of ['accept="image/*"', "multiple", 'data-search="scenes.new.file"', "position:absolute", "inset:0", "width:100%", "height:100%"]) assert.ok(field.includes(own), own);
+    assert.equal(heard(markup.slice(0, markup.indexOf("</label>"))), "Choose a map image");
+  });
+
+  test("busy, or off with a reason, it keeps the focus, and a held group turns it off", () => {
+    const busy = parts({ busy: true, busyWords: "Uploading" });
+    assert.ok(busy.field.includes('aria-busy="true"') && !busy.field.includes("disabled") && !busy.box.includes("data-taps"));
+    const off = parts({ why: "The room is full." });
+    assert.ok(off.field.includes('aria-disabled="true"') && !/ disabled/.test(off.field) && off.box.includes("data-off"));
+    const id = /aria-describedby="([^"]+)"/.exec(off.field)![1]!;
+    assert.ok(off.markup.includes(`<span id="${id}" hidden="">The room is full.</span>`));
+    const held = html(h(Held, { held: true, children: h(ActFile, { onFiles: go, children: "Import" }) }));
+    assert.match(/<input[^>]*>/.exec(held)![0], / disabled/);
   });
 });

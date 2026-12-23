@@ -305,6 +305,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/components/Swatches.tsx", sites: 1, ...LIBRARY },
   { file: "client/components/Switch.tsx", sites: 1, ...LIBRARY },
   { file: "client/components/Term.tsx", sites: 1, ...LIBRARY },
+  { file: "client/components/kinds/ActFile.tsx", sites: 1, ...LIBRARY },
   { file: "client/components/kinds/Actions.tsx", sites: 7, ...LIBRARY },
   { file: "client/components/kinds/Choices.tsx", sites: 4, ...LIBRARY },
   { file: "client/components/kinds/Go.tsx", sites: 4, ...LIBRARY },
@@ -331,7 +332,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/pages/Join.tsx", sites: 15, ...APP },
   // Development pages
   { file: "client/dev/DevRoom.tsx", sites: 4, ...DEV },
-  { file: "client/dev/Kinds.tsx", sites: 245, ...DEV },
+  { file: "client/dev/Kinds.tsx", sites: 248, ...DEV },
   { file: "client/dev/Kit.tsx", sites: 135, ...DEV },
   // Map and scenes
   { file: "client/canvas/BarWidthProbe.tsx", sites: 1, ...MAP },
@@ -595,6 +596,7 @@ export const PRIMITIVES: readonly string[] = [
   "client/components/Swatches.tsx#Swatches",
   "client/components/Switch.tsx#Switch",
   "client/components/Term.tsx#Term",
+  "client/components/kinds/ActFile.tsx#ActFile",
   "client/components/kinds/Actions.tsx#Act",
   "client/components/kinds/Actions.tsx#Add",
   "client/components/kinds/Actions.tsx#FillIn",

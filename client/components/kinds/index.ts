@@ -3,7 +3,8 @@
  * does, never by how important the control is, and the look comes with it:
  *
  * - Main does what this area is for. At most one in a card or a sheet.
- * - Act does something now. Three dots: it asks for more first.
+ * - Act does something now. Three dots: it asks for more first. ActFile takes
+ *   a file, from the picker or dropped on it.
  * - Remove takes something away. It asks first or offers Undo. What it asks
  *   in, where the button's own words are not enough, is a RemoveStep under it
  *   or a RemoveDialog over the page. AskRow is their two buttons alone, for a
@@ -28,6 +29,7 @@
  * Together place them, so a screen writes no gap either. dev/Kinds.tsx shows them all.
  */
 export { ActionRow, Acts, EndsWith, Foot, Line } from "./ActionRow.tsx";
+export { ActFile } from "./ActFile.tsx";
 export { Act, Add, FillIn, Leave, Main } from "./Actions.tsx";
 export { ChooseOne, PickAny, Pill, SwitchView, type Choice } from "./Choices.tsx";
 export { Go, GoLink, GoRow } from "./Go.tsx";

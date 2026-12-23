@@ -4,13 +4,13 @@ import { playersSign, SIGNS, type OwnIcon, type Players } from "./signs.ts";
 import { TurnContext } from "./stand.ts";
 
 /** What stands before the words: what the control is about, or the eye where it shows something to players. */
-type Lead = { icon?: OwnIcon; players?: undefined } | { icon?: undefined; players?: Players };
+export type Lead = { icon?: OwnIcon; players?: undefined } | { icon?: undefined; players?: Players };
 
 function leadIcon(lead: { icon?: OwnIcon; players?: Players }) {
   return lead.players ? playersSign(lead.players) : lead.icon;
 }
 
-function leadSign(lead: { icon?: OwnIcon; players?: Players }): ReactNode {
+export function leadSign(lead: { icon?: OwnIcon; players?: Players }): ReactNode {
   const name = leadIcon(lead);
   return name ? <Sign name={name} /> : undefined;
 }

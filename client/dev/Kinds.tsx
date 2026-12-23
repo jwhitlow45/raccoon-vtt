@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
-import { Act, ActionRow, Acts, Add, ChooseCards, ChooseLong, ChooseOne, EndsWith, FillIn, Fold, Foot, Go, GoLink, GoRow, Leave, Line, Main, Open, OpenLine, Part, Parts, PickAny, Pill, Remove, RemoveDialog, RemoveStep, Step, SwitchView, TickBox, Together, TurnOn, TurnOnInBar, TurnOnMark, Type, TypeAlone, TypeLong } from "../components/kinds/index.ts";
+import { Act, ActFile, ActionRow, Acts, Add, ChooseCards, ChooseLong, ChooseOne, EndsWith, FillIn, Fold, Foot, Go, GoLink, GoRow, Leave, Line, Main, Open, OpenLine, Part, Parts, PickAny, Pill, Remove, RemoveDialog, RemoveStep, Step, SwitchView, TickBox, Together, TurnOn, TurnOnInBar, TurnOnMark, Type, TypeAlone, TypeLong } from "../components/kinds/index.ts";
 import { asQuestion } from "../components/kinds/asking.ts";
 import { menuLine, type MenuDeed } from "../components/kinds/menuLine.tsx";
 import { Press, Sign } from "../components/kinds/Press.tsx";
@@ -537,6 +537,19 @@ const KINDS: readonly Parameters<typeof Kind>[0][] = [
         <Act icon="edit" alone="bare">
           Rename
         </Act>,
+      ],
+      ["Takes a file", <ActFile accept="image/*" onFiles={nothing}>Choose a map image</ActFile>],
+      [
+        "Takes a file, off with a reason",
+        <ActFile icon="image" why="The room is full." onFiles={nothing}>
+          Choose a map image
+        </ActFile>,
+      ],
+      [
+        "Takes a file, busy",
+        <ActFile busy busyWords="Uploading" onFiles={nothing}>
+          Choose a map image
+        </ActFile>,
       ],
     ],
   },

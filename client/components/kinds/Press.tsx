@@ -112,7 +112,7 @@ function working(face: Face): Face {
 
 const ICON_ALONE: CSSProperties = { width: KIND_SIZES.height, flex: "none" };
 /** Words may wrap where a line can't hold them, and never run past the edge: a phone at 200% has room for about 13 letters. */
-const WITH_WORDS: CSSProperties = { minWidth: undefined, textAlign: "center", overflowWrap: "break-word", textWrap: "balance", lineHeight: theme.leading.tight };
+export const WITH_WORDS: CSSProperties = { minWidth: undefined, textAlign: "center", overflowWrap: "break-word", textWrap: "balance", lineHeight: theme.leading.tight };
 
 /**
  * The control under every kind that is one button: what is the same for all
