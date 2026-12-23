@@ -107,6 +107,7 @@ import { moduleById, MODULES, type ModuleId } from "../features/modules/registry
 import { ShowFocus, useShowSaid } from "../features/modules/ShowFocus.tsx";
 import { useFocusedFieldInView, useKeyboardView } from "../lib/keyboardInset.ts";
 import { sheetStepping } from "../lib/modalDialog.ts";
+import { movedPlaces, PressGuard, type Place } from "../lib/pressAgain.ts";
 import { roomPath } from "../lib/roomId.ts";
 import { sceneGate, settleSelection, type SelectionOn } from "../lib/scene.ts";
 import { theme } from "../lib/theme.ts";
@@ -2197,6 +2198,9 @@ function Toasts(props: {
       return host;
     });
   const stacks = { notices: useToastStack(), layer: useToastStack() };
+  // Where each toast stood as last drawn. One that has just moved, for whatever reason, takes no press on its buttons for a moment (D-261223-139).
+  const [moved] = useState(() => new PressGuard<number>());
+  const stood = useRef<ReadonlyMap<number, Place>>(new Map());
   const { overMap, inSheet, low, mapToasts, drawn } = toastLists({ overBars, showing, places, inSlot: slot !== null, rowToast });
   const lowAt = toastLayerPlace(placed.current, ids, props.edges);
   // The toasts drawn now, in the very short sheet and the one row too, start their time as they first draw (review BC-OPUS-35).
@@ -2218,6 +2222,14 @@ function Toasts(props: {
       [stacks.layer.stack.current, low],
       [rowStack.current, rowToast ? [rowToast] : []],
     ]);
+    const stand = new Map<number, Place>();
+    for (const t of sheetToast ? [...drawn, sheetToast] : drawn) {
+      const box = (t === sheetToast ? slot?.querySelector("[data-toast]") : hosts.current.get(t.id)?.firstElementChild)?.getBoundingClientRect();
+      if (box && box.height > 0) stand.set(t.id, { top: box.top, left: box.left });
+    }
+    for (const id of movedPlaces(stood.current, stand)) moved.moved(id, performance.now());
+    moved.keepOnly(new Set(stand.keys()));
+    stood.current = stand;
     // Read the row after relocating its host, before the alerts use its box.
     const r = rowToast !== undefined ? rowBox.current?.getBoundingClientRect() : undefined;
     const nextRow = r ? { top: r.top, bottom: r.bottom } : null;
@@ -2271,11 +2283,11 @@ function Toasts(props: {
       <ToastVoice toasts={toasts} heldSince={heldSince} />
       {/* Keep empty stacks mounted until the layout effect moves their last host, so React cannot detach its focused action first. */}
       {toastStacks({ layer: props.layer, lowAt, stacks })}
-      {toastPortals({ drawn, rowToast, wholeToast, hostOf, dismiss: (id) => ui.dismissToast(id), showWhole: (id) => { setWhole(id); ui.holdToast(id, true); }, shrink, press: (id, i) => ui.pressToast?.(id, i) })}
+      {toastPortals({ drawn, rowToast, wholeToast, hostOf, dismiss: (id) => ui.dismissToast(id), showWhole: (id) => { setWhole(id); ui.holdToast(id, true); }, shrink, press: (id, i) => ui.pressToast?.(id, i), again: (id, at) => moved.refuses(id, at) })}
       {toastRow({ layer: props.layer, rowBox, rowStack, safeTop: props.safeTop, right: props.row?.right ?? 0, whole: wholeToast !== undefined })}
       {slot && sheetToast
         ? createPortal(
-            <ToastNote key={sheetToast.id} toast={sheetToast} form={whole === sheetToast.id ? "whole" : "row"} onDismiss={() => ui.dismissToast(sheetToast.id)} onWhole={() => { setWhole(sheetToast.id); ui.holdToast(sheetToast.id, true); }} onShrink={shrink} onPress={(i) => ui.pressToast?.(sheetToast.id, i)} />,
+            <ToastNote key={sheetToast.id} toast={sheetToast} form={whole === sheetToast.id ? "whole" : "row"} onDismiss={() => ui.dismissToast(sheetToast.id)} onWhole={() => { setWhole(sheetToast.id); ui.holdToast(sheetToast.id, true); }} onShrink={shrink} onPress={(i) => ui.pressToast?.(sheetToast.id, i)} again={(at) => moved.refuses(sheetToast.id, at)} />,
             slot,
           )
         : null}

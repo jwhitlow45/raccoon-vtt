@@ -136,6 +136,32 @@ for (const action of [undefined, { label: "Save and damage", run() {} }]) test(`
   }
 });
 
+/** Every press a toast offers, by its words, without drawing it. */
+function presses(node: Node): Map<string, (e: { timeStamp: number }) => void> {
+  const found = new Map<string, (e: { timeStamp: number }) => void>();
+  const walk = (at: Node) => {
+    if (at.type === "button" || at.type === Button) found.set(String(at.props.children), at.props.onClick as (e: { timeStamp: number }) => void);
+    else for (const child of children(at)) walk(child);
+  };
+  walk(node);
+  return found;
+}
+
+test("a toast whose button has just moved takes no press on the button or on the words beside it, and one of words alone still goes at a tap", () => {
+  const done: string[] = [];
+  const action = { label: "Mark found", run: () => done.push("run") };
+  const again = (at: number) => at < 400;
+  const at = (toast: Partial<Toast>) => presses(ToastNote({ toast: { id: 1, text: "A hint.", tone: "info", ...toast } as Toast, onDismiss: () => done.push("dismiss"), again }) as Node);
+  at({ action }).get("Mark found")!({ timeStamp: 100 });
+  at({ action }).get("A hint.")!({ timeStamp: 100 });
+  assert.deepEqual(done, [], "nothing marked and nothing dismissed");
+  at({ action }).get("Mark found")!({ timeStamp: 500 });
+  assert.deepEqual(done.splice(0), ["dismiss", "run"]);
+  at({ action }).get("A hint.")!({ timeStamp: 500 });
+  at({}).get("A hint.")!({ timeStamp: 100 });
+  assert.deepEqual(done, ["dismiss", "dismiss"]);
+});
+
 test("FU39 confer: a toast takes the row or whole form only when it is the row's toast", () => {
   const row = note(1);
   assert.equal(toastForm(1, row, undefined), "row");
