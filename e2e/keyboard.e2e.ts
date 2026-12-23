@@ -22,7 +22,7 @@ import { DEFAULT_SNAPSHOT_BUDGET } from "../server/rooms/budgets.ts";
  *   the field and Spend show whole, on the small phone over a keyboard of
  *   300 px too, where the sheet takes the visible area's height.
  * - The keyboard closing brings the sheet back to its height.
- * - The same for the Hit Points section's HP change field and Apply.
+ * - The same for the HP change field and Apply at the top of the Token sheet.
  * - A browser that resizes the page itself for its keyboard: on the page
  *   made as much shorter the field keeps focus and shows with Spend, and
  *   a page shorter than wide leaves the room upright (layout.ts).
@@ -490,7 +490,7 @@ async function layOnHands(view: View, fight?: "fight"): Promise<void> {
   await field.waitFor({ state: "detached" });
 }
 
-/** The Hit Points section's HP change field and its Apply, in the Token sheet layOnHands left open. */
+/** The HP change field and its Apply at the top of a creature's panel, in the Token sheet layOnHands left open. */
 async function hpChange(view: View): Promise<void> {
   const sheet = tokenSheet(pat);
   const hp = sheet.getByRole("textbox", { name: "HP change" });
@@ -961,7 +961,7 @@ describe("raccoon-vtt: a sheet's field over the phone keyboard", { timeout: 900_
 
   for (const view of VIEWS) {
     test(`kb-2. at ${viewName(view)}, Lay on Hands' field and Spend show over the keyboard, and the sheet comes back as it closes`, () => layOnHands(view));
-    test(`kb-3. at ${viewName(view)}, the Hit Points section's HP change field and Apply show over the keyboard`, () => hpChange(view));
+    test(`kb-3. at ${viewName(view)}, the Token sheet's HP change field and Apply show over the keyboard`, () => hpChange(view));
   }
 
   for (const view of VIEWS.filter((v) => v.scale === 1)) test(`kb-4. in a browser that resizes the page for the keyboard at ${viewName(view)}, Lay on Hands' field keeps focus and shows with Spend, and a page shorter than wide leaves the room upright`, async () => {

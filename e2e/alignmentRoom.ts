@@ -2944,6 +2944,8 @@ async function dmCombatScreens(sweep: Sweep, page: Page): Promise<void> {
     // The creature's header: its name's first line at its picture's middle (CreatureHeader.tsx).
     const header = panel.locator("[data-creature-header]").first();
     await sweep.measure(page, "creature-header", header);
+    // The quick band under it: Thorn's HP at 0 and the entry, with the fight's rolled amounts and Crit (features/tokens/QuickBand.tsx).
+    await sweep.measure(page, "quick-band-down", panel.locator("[data-quick-band]"));
     // Its name turned into the field that renames it, which Escape turns back with nothing sent.
     await header.getByRole("button", { name: "Thorn, rename", exact: true }).click();
     const renaming = header.getByRole("textbox", { name: "Token name", exact: true });
@@ -3216,7 +3218,7 @@ const THORN_CLASSES = [
  * Spell slots and Hit Point Dice (docs/design/design-v1-slots.md 3, 13), on
  * Pat's page in the combat screens' fight, Thorn back on his feet: the
  * turn card's folded slot row open, the bar's Uses drawer with Restore a
- * slot…, his page's full slot rows, the Classes sheet with a Fighter and
+ * slot…, his page's quick band with its slots menu, its full slot rows, the Classes sheet with a Fighter and
  * an Other row and then its lowering line, Rest while the fight stops it,
  * and, the fight over, the Short Rest card with two die sizes, a typed
  * field and a landed roll.
@@ -3249,6 +3251,17 @@ async function slotScreens(sweep: Sweep, page: Page): Promise<void> {
   } else await sweep.missing(page, "slots-bar-drawer", "a tap on Thorn opened no window");
 
   const scope = await thornsPage(page);
+  // The quick band with a caster's slots at the end of its HP line, and the button's menu.
+  const band = scope.locator("[data-quick-band]");
+  await sweep.measure(page, "quick-band-slots", band);
+  const slotsButton = band.getByRole("button", { name: /Use a spell slot$/ });
+  if (await shows(slotsButton)) {
+    await slotsButton.click();
+    const slotsMenu = page.locator("[data-rvtt-popover]").filter({ has: page.getByRole("menu", { name: "Use a spell slot" }) });
+    await sweep.measure(page, "quick-band-slots-menu", slotsMenu);
+    await page.keyboard.press("Escape");
+    await slotsMenu.waitFor({ state: "detached" });
+  } else await sweep.missing(page, "quick-band-slots-menu", "Thorn's band held no slots button");
   const section = resourcesSection(scope);
   await section.locator("[data-slot-rows]").first().scrollIntoViewIfNeeded();
   await sweep.measure(page, "slots-section-page", section);
