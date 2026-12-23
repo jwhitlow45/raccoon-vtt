@@ -208,7 +208,7 @@ type DiceRoll = DiceResult & { label?, tokenId? | characterId?, seen?: true, cri
 
 1. **Each roll is kept** when it names no creature, names a character, or names a token that passes `holderOfEvent`: visible now, and seen then or owned. So a token's roll follows that token's events, and none passes a blackout.
 2. **No roll kept**: no line.
-3. **Open**, when `to` is `all` or the viewer rolled it: the line with the rolls kept, `dc`, `ac` and `batch`, and `tag` and `part` only for the roller.
+3. **Open**, when `to` is `all` or the viewer rolled it: the line with the rolls kept, `dc` and `batch`, and `ac`, `tag` and `part` only for the roller (docs/design/design-v1-roll-clarity.md A2).
 4. **Secret**, to any other player: the bare line `{ type: 'dice', by, to: 'dm', rolls: [] }`, "Mara rolled in secret."
 
 So a secret roll for a goblin the party sees reads "Mara rolled in secret", as the project owner asked, while one for a goblin hidden or in the dark sends nothing. A DM's secret free roll names no creature and reaches every player as a bare line, as chat reaches them.
@@ -322,7 +322,7 @@ type NamedRoll = { key: string, name: string,  // key: unique in its block, doc 
 Top to bottom, every row whole and none sideways but the dice:
 
 - **The last result**, from the first roll on: one line that sticks to the scroller's top through `paneBodyPadding`, as Initiative's round header does. The newest panel roll: "Rolling…" under the shared delayed indicator while it waits, then its total, label, the dice as chips (dropped ones struck through, a natural 20 or 1 marked) and Again, which sends it once more as it was. A long line ends in an ellipsis and its tap opens the whole roll in Recent rolls. A refusal shows here with its reason, never as a toast (the dispatch option `quiet`, `client/state/types.ts:130`). A polite live region says "Rolled 13: Longsword."
-- **The formula field and Roll.** A one-line input at 16 px, named "Dice formula", placeholder "1d20+5 or 2d6+3 fire", with no autocorrect, capitals or spell check, and a clear button while it holds text. Roll is disabled while the field is empty or the socket is not open, and busy while its roll waits.
+- **The formula field and Roll.** A one-line input at 16 px, named "Dice formula", placeholder "1d20+5 Stealth or 2d6+3 fire" where it fits (docs/design/design-v1-roll-clarity.md A3), with no autocorrect, capitals or spell check, and a clear button while it holds text. Roll is disabled while the field is empty or the socket is not open, and busy while its roll waits.
 - **The reading**, only while the field holds text: "2d6+3, fire: 5 to 15", or the error after a Roll that does not parse, as an alert, until the text changes. It is the field's description.
 - **Quick dice**: d4, d6, d8, d10, d12, d20 and d100, 44 px buttons named "Add a d6", in one row that scrolls sideways where the panel is too narrow (the existing `ScrollStrip`). A tap adds that die to the field (`addDie`).
 - **One-roll choices**, one row of three chips: Adv and Dis (named "Advantage" and "Disadvantage", at most one pressed), and Secret ("Hide from players" for a DM, "Only the DM sees it" for a player). It starts pressed only for a DM's roll for a monster, a creature no player plays (`startsSecret`, section 17): pressed while the DM's panel is opened for one, and not for a free formula with nothing such selected, a creature a player plays, or any player's roll. A tap that sends a panel roll takes them (8.4).
@@ -409,7 +409,7 @@ One rule for every surface that rolls: the panel, doc 3's option rows, cards and
 | A group with some goblins unseen | players get the seen ones' rolls, or the bare line if secret |
 | A player's secret free roll. A blackout | DMs (every co-DM too) and the roller read it, others the bare line. Free and character rolls reach players as chat does, token rolls neither then nor after |
 | A token revealed later, or given to a player | its earlier unseen rolls stay out of others' logs. Its new owner gets them |
-| A public `dc` or `ac`, a table display, a roller removed | players read it. No `dice` line. "Someone rolled …" |
+| A public `dc`, a public `ac`, a table display, a roller removed | players read the DC. Only the DMs and the roller read the AC. No `dice` line. "Someone rolled …" |
 | An attack with a kept 1 that meets the AC, a 19 with `critOn` 19 | miss, critical hit |
 | `roll.dice` with no known bonus and none typed, or a range past -50 to 100 | `invalid`, with the words of 4.3 |
 | A player's roll on any answer, by any of their devices | `invalid`, "It was answered meanwhile." A typed total after a roll: "Final. Ask the DM to change it." |

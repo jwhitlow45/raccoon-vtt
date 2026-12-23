@@ -164,6 +164,9 @@ and for how to use it, the [DM guide](../dm-guide.md).
 - [design-v1-damage-source.md](design-v1-damage-source.md): the words of a
   fight's Log lines, and where each HP change came from, as far as its
   reader may know.
+- [design-v1-roll-clarity.md](design-v1-roll-clarity.md): what a roll means:
+  Apply to chips that keep their places, an attack read against the likely
+  targets' AC for the DM alone, and one roll that lands on a creature once.
 
 ## Panels, tools and layout
 

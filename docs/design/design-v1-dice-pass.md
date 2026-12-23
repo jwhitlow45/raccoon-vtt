@@ -4,7 +4,7 @@ Status: built. Draft 3 reached consensus in design review round 3, after round 1
 
 **As built.** Where the build differs from the text below:
 
-- The roll field's hint is measured, not set by width (7.9). The field shows "1d20+5 or 2d6+3 fire" wherever that fits inside it in its own font, and "1d20+5" where it does not. Every field measured was under 300 px, so the fixed rule would never have shown the long hint.
+- The roll field's hint is measured, not set by width (7.9). The field shows the longest of "1d20+5 Stealth or 2d6+3 fire", "1d20+5 Stealth" and "1d20+5" that fits inside it in its own font (docs/design/design-v1-roll-clarity.md A3). Every field measured was under 300 px, so the fixed rule would never have shown the long hint.
 - Not every folded line comes from `foldSummary` (6.5). Recent rolls' line comes from `recentSummary` in `RecentRolls.tsx`. Several selected's lines come from `GroupOptions.tsx`: Saves and checks reads "DC 13" or "No DC", Skills has none, and Shared attacks names the attacks with the hits that wait ("Scimitar: 2 hits").
 - Several selected's buttons are a local `Cell` in `OptionCell`'s look (5.3, 7.3), since `OptionCell` is private to `RollOptions.tsx`. The card's own actions, Initiative and Set up a group save, center their words.
 - A shared attack's state is kept by a watch on the room's selection (`watchSelection` in `GroupOptions.tsx`), which outlives the view of several, so a phone's Dice sheet closed to pick on the map keeps it (5.3). Fewer than two selected clears every attack. A selection that no longer shares an attack drops that one, even while the view of several is away.
