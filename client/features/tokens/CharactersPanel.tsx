@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type MouseEvent, type RefObject } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useReducer, useRef, useState, type MouseEvent, type RefObject } from "react";
 import { useStore } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 import { clockNow } from "#shared/calendar.ts";
@@ -26,6 +26,7 @@ import { hiddenModules } from "../modules/gate.ts";
 import { useFeaturesHere } from "../modules/Gate.tsx";
 import { partyRestOps } from "../clock/ties.ts";
 import { partyRestNotes } from "../clock/words.ts";
+import { partyBarCharacters } from "../party/party.ts";
 import { partyRestBackText } from "../resources/logic.ts";
 import { ownsCharacter } from "./access.ts";
 import { CharacterPage, myToken, SIZE_OPTIONS } from "./CharacterCard.tsx";
@@ -183,7 +184,7 @@ export default function CharactersPanel(props: PanelProps) {
         <CharacterRow key={c.id} character={c} onOpen={() => openPage(c.id)} />
       ))}
       {/* A long rest comes once a day and the list is read every time, so the rest waits below it (docs/design/design-v1-layout-hierarchy.md M8). */}
-      {dm && list.length > 0 ? <PartyLongRest characters={list} /> : null}
+      {dm && list.length > 0 ? <PartyLongRest /> : null}
       {others.length > 0 ? (
         <Section label="The party">
           <RowList>
@@ -257,6 +258,9 @@ function useDeleteHandOff(root: RefObject<HTMLDivElement | null>, mine: readonly
  * A character at 0 HP cannot start a rest (shared/rules/rest.ts) and is
  * left as it is.
  *
+ * The party is who the party bar lists. A character the DM keeps out of it,
+ * such as a villain, keeps its wounds, and no player's Log says it rested.
+ *
  * While the room has a clock, the rest moves it on 8 hours first, unless the
  * DM unticks that, so each character's stamp marks the rest's end
  * (docs/design/design-v1-calendar.md 4.5). The advance is the gesture's first op
@@ -264,7 +268,7 @@ function useDeleteHandOff(root: RefObject<HTMLDivElement | null>, mine: readonly
  * character last finished a Long Rest and the earliest next start the rules
  * give, as a note and never a block.
  */
-export function PartyLongRest(props: { characters: Character[] }) {
+export function PartyLongRest() {
   const actions = useRoomActions();
   const [asking, setAsking] = useState(false);
   // The press takes its own button away, so focus goes to the card's Finish, as the room search's case has it (docs/design/design-v1-qol.md 8), never to the page.
@@ -276,21 +280,35 @@ export function PartyLongRest(props: { characters: Character[] }) {
   const encounter = useRoomView((s) => s.view?.encounter);
   const [moves, setMoves] = useState(true);
   const moveClock = clock != null && moves;
-  const resting = props.characters.filter((c) => c.actor.life === "alive" && c.actor.hp.cur >= 1);
-  const left = props.characters.length - resting.length;
+  const view = useRoomView((s) => s.view);
+  const party = view ? partyBarCharacters(view) : [];
+  const resting = party.filter((c) => c.actor.life === "alive" && c.actor.hp.cur >= 1);
+  const left = party.length - resting.length;
+  const outsiders = Object.values(view?.characters ?? {}).filter((c) => c !== undefined).length > party.length;
+  const offId = useId();
+  const off =
+    party.length === 0
+      ? "No one is in the party yet. Characters players play, and ones you put in the party, rest here."
+      : resting.length === 0
+        ? "Everyone in the party is at 0 HP. A rest needs at least 1 Hit Point."
+        : null;
   const here = useFeaturesHere();
   const back = partyRestBackText(resting, hiddenModules(here.role ?? "dm", here.choices));
   const notes = clock
     ? partyRestNotes(
-        props.characters.map((c) => ({ id: c.id, name: c.name, stamp: c.longRest })),
+        party.map((c) => ({ id: c.id, name: c.name, stamp: c.longRest })),
         { clockId: clock.id, now: clockNow(clock, encounter), calendar: clock.calendar, movesClock: moveClock },
       )
     : [];
-  if (!asking) {
+  // Another DM can leave no one to rest while the card is open, and its Finish would then only move the clock.
+  if (!asking || off !== null) {
     return (
-      <Button size="sm" search="characters.party-long-rest" disabled={resting.length === 0} onClick={() => setAsking(true)}>
-        Long Rest for the party
-      </Button>
+      <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(1) }}>
+        <Button size="sm" search="characters.party-long-rest" disabled={off !== null} aria-describedby={off !== null ? offId : undefined} onClick={() => setAsking(true)}>
+          Long Rest for the party
+        </Button>
+        {off !== null ? <Help id={offId}>{off}</Help> : null}
+      </div>
     );
   }
   return (
@@ -305,9 +323,10 @@ export function PartyLongRest(props: { characters: Character[] }) {
       }}
     >
       <Help>
-        {resting.length === 1 ? "1 character gets" : `${resting.length} characters get`} all HP back, lose Temporary HP and one Exhaustion level.
+        {resting.length === 1 ? "1 character gets all HP back and loses" : `${resting.length} characters get all HP back and lose`} Temporary HP and one Exhaustion level.
         {back ? ` ${back}` : ""}
         {left > 0 ? ` ${left === 1 ? "1 character at 0 HP stays" : `${left} characters at 0 HP stay`} as they are.` : ""}
+        {outsiders ? " Characters outside the party don't rest." : ""}
       </Help>
       {clock ? <Checkbox label="Move the clock on 8 hours" checked={moves} onChange={setMoves} /> : null}
       {/* Keyed by the first character of each group: two of one name who rested apart read alike (CALB-O-11). */}

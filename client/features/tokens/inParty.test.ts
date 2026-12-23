@@ -82,7 +82,7 @@ describe("a character's row in the Characters list", () => {
 
   test("a DM reads who plays it, or that no player does and whether it is in the party", () => {
     assert.match(row({}), /no player yet/);
-    assert.doesNotMatch(row({}), /in the party/);
+    assert.doesNotMatch(row({}), /· in the party/);
     assert.match(row({ party: true }), /no player yet · in the party/);
     assert.match(row({ party: true, ownerIds: ["ana"] }), /played by Ana/);
     assert.doesNotMatch(row({ party: true, ownerIds: ["ana"] }), /in the party/);

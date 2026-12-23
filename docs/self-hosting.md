@@ -790,7 +790,9 @@ newest first.
   format 54. A character stores whether the DM put it in the party, and the
   ones in rooms you already have start out of it. Until it reloads, an old
   DM page has no In the party switch, and still marks such a character's
-  Initiative row "Secret until its turn" though players see it. Going back
+  Initiative row "Secret until its turn" though players see it. A character
+  no player plays rests with Long Rest for the party only once it is ticked
+  In the party. Going back
   to an older build takes the backup from just before the update for every
   room this version has saved, as [Going back to an older
   build](#going-back-to-an-older-build) says for the room format.

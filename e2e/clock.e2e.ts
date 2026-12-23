@@ -28,6 +28,9 @@ import { playControl, undoSetup } from "./helpers/undoScope.ts";
  * - ck-3: the party's Long Rest moves the clock 8 hours first, each stamp
  *   marks its end and never reaches Pat, the card's one note for both gives
  *   the next start, and one Undo takes the rest back.
+ * - ck-3b: the party's Long Rest leaves out a character the DM keeps out of
+ *   the party, who gets no HP and no line in Pat's Log, and says so. With no
+ *   one in the party it is off and says why, an open card included.
  * - ck-5: Pat's Time panel, open when sharing stops, says so until closed.
  * - ck-6: the top bar chip on a computer opens the Time panel and never
  *   overflows Pat's row.
@@ -421,6 +424,53 @@ describe("the room clock's Time panel", () => {
     await playControl(dm, "undo").click();
     await clockT(dmSocket, t0 + 14 * HOUR);
     await waitFor("the stamps back", () => (dmSocket.state?.characters[run.thorn]?.longRest?.at === t0 + 14 * HOUR && dmSocket.state.characters[run.bree]?.longRest?.at === t0 + 14 * HOUR ? true : null));
+  });
+
+  test("ck-3b. the party's Long Rest rests the characters in the party alone, says so, and is off with its reason while no one is in it", async () => {
+    const actor = (cur: number) => ({ hp: { cur, max: 10, temp: 0 }, life: "alive", ac: 12, speeds: { walk: 30 }, initBonus: 1, passivePerception: 11, senses: "", effects: [], deathSaves: { ok: 0, fail: 0 }, notes: "", dmNotes: "" });
+    const fern = uuidv7();
+    const moss = uuidv7();
+    const vexmora = uuidv7();
+    await ops.send({ t: "character.create", character: { id: fern, name: "Fern", size: "medium", ownerIds: [], party: true, actor: actor(4) } } as never);
+    await ops.send({ t: "character.create", character: { id: moss, name: "Moss", size: "medium", ownerIds: [], party: true, actor: actor(10) } } as never);
+    await ops.send({ t: "character.create", character: { id: vexmora, name: "Vexmora", size: "medium", ownerIds: [], actor: actor(6) } } as never);
+    await ops.send({ t: "actor.hp", target: { characterId: moss }, change: { kind: "damage", amount: 10 } });
+    await waitFor("Moss at 0 HP", () => (dmSocket.state?.characters[moss]?.actor.hp.cur === 0 ? true : null));
+    const lines = patSocket.state!.log.length;
+    const from = dmSocket.sent.length;
+    const panel = dm.getByRole("tabpanel", { name: "Characters" });
+    const open = panel.getByRole("button", { name: "Long Rest for the party", exact: true });
+    const finish = panel.getByRole("button", { name: "Finish the Long Rest", exact: true });
+
+    await open.click();
+    await panel.getByText("3 characters get all HP back and lose Temporary HP and one Exhaustion level. 1 character at 0 HP stays as they are. Characters outside the party don't rest.", { exact: true }).waitFor();
+    await shots.take(dm, "ck-3b-rest-card");
+    await panel.getByRole("checkbox", { name: "Move the clock on 8 hours", exact: true }).uncheck();
+    await finish.click();
+    await waitFor("Fern rested", () => (dmSocket.state?.characters[fern]?.actor.hp.cur === 10 ? true : null));
+    const sent = dmSocket.sent.slice(from).map((f) => JSON.parse(f) as { t: string; op?: { t: string; target?: { characterId?: string } } });
+    assert.deepEqual(sent.flatMap((m) => (m.t === "op" && m.op?.t === "actor.rest" ? [m.op.target?.characterId] : [])).sort(), [run.thorn, run.bree, fern].sort());
+    // A line of the DM's own after the rests: once Pat has it, he has every line the rests wrote.
+    await ops.send({ t: "log.chat", text: "Rested." });
+    await waitFor("the DM's line in Pat's copy", () => (JSON.stringify(patSocket.state?.log.at(-1)).includes("Rested.") ? true : null));
+    assert.equal(patSocket.state!.log.length - lines, 4, "a line for each who rested, and the DM's");
+    assert.equal(dmSocket.state!.characters[vexmora]!.actor.hp.cur, 6, "Vexmora keeps her wounds");
+    assert.equal(dmSocket.state!.characters[vexmora]!.longRest, undefined);
+
+    // The card is open as another device takes everyone out of the party.
+    await open.click();
+    await finish.waitFor();
+    for (const characterId of [run.thorn, run.bree]) await ops.send({ t: "character.update", characterId, patch: { ownerIds: [] } } as never);
+    for (const characterId of [fern, moss]) await ops.send({ t: "character.update", characterId, patch: { party: false } } as never);
+    await finish.waitFor({ state: "detached" });
+    assert.ok(await open.isDisabled(), "a rest of no one is on");
+    const why = "No one is in the party yet. Characters players play, and ones you put in the party, rest here.";
+    assert.equal(await open.evaluate((el) => el.ownerDocument.getElementById(el.getAttribute("aria-describedby") ?? "")?.textContent), why);
+    await shots.take(dm, "ck-3b-no-one");
+
+    for (const characterId of [run.thorn, run.bree]) await ops.send({ t: "character.update", characterId, patch: { ownerIds: [run.patId] } } as never);
+    for (const characterId of [fern, moss, vexmora]) await ops.send({ t: "character.delete", characterId });
+    await panel.getByRole("button", { name: "Cancel", exact: true }).click();
   });
 
   test("ck-5. Pat's Time panel, open when the DM stops sharing, says so until he closes it, and leaves his list", async () => {

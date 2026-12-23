@@ -47,7 +47,11 @@ export type PartyEntry = {
   floor: { tokenId: string; sceneId: string; name: string } | null;
 };
 
-/** Who the bar lists: the characters players play, then the prepared ones by name (docs/design/design-v1-prepared-party.md 3). */
+/**
+ * Who the bar lists: the characters players play, then the prepared ones by
+ * name (docs/design/design-v1-prepared-party.md 3). The DM's Long Rest for
+ * the party rests the same characters (tokens/CharactersPanel.tsx PartyLongRest).
+ */
 export function partyBarCharacters(view: Pick<RoomState, "members" | "characters">): Character[] {
   const prepared = Object.values(view.characters).filter((c): c is Character => c !== undefined && c.party === true && !anyPlayer(view, c.ownerIds));
   prepared.sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));

@@ -11,7 +11,7 @@ import { LIMITS } from "#shared/limits.ts";
 import type { ClassResource } from "#shared/model.ts";
 import { wrappedButtons } from "./helpers/wraps.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
-import { namedId, barControl, ConsoleWatch, openSideTab, OpSocket, Shots, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
+import { namedId, barControl, ConsoleWatch, openPage, openSideTab, OpSocket, Shots, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
 
 /**
  * Class resources (docs/design/design-v1-combat-controls.md 7 and 11), on the
@@ -98,7 +98,7 @@ async function setUp(page: Page, cdp: CDPSession, view: View): Promise<void> {
   await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 0, bottom: 0, left: 0, right: 0 } });
   await page.setViewportSize({ width: view.width, height: view.height });
   await page.evaluate((s) => localStorage.setItem("rvtt.uiScale", String(s)), view.scale);
-  await page.goto(`${server.origin}/r/${run.roomId}`);
+  await openPage(page, `${server.origin}/r/${run.roomId}`);
   await page.getByRole("status", { name: "Connected" }).first().waitFor();
   await page.locator(".konvajs-content").first().waitFor();
 }
@@ -705,19 +705,22 @@ describe("raccoon-vtt: class resources", { timeout: 900_000 }, () => {
     assert.equal(await status.count(), 0, "a whole restore reads as no refusal either");
   });
 
-  test("fu26-b. the DM's Long Rest for the party says in one line that it also restores every class resource, and its card lines up at 1440 x 900, 390 x 844 and 320 x 568, at 100% and 130%", async () => {
+  test("fu26-b. the DM's Long Rest for the party says in one line that it also restores every class resource, and its card and its reason to be off line up at 1440 x 900, 390 x 844 and 320 x 568, at 100% and 130%, and at 1440 x 900 at 200%", async () => {
     const rage = stored().find((x) => x.name === "Rage")!;
     if (rage.used === 0) await ops.send({ t: "actor.use", target: { characterId: run.thorn }, use: { kind: "resource", id: rage.id } });
     await waitFor("a Rage spent", () => ((stored().find((x) => x.name === "Rage")?.used ?? 0) > 0 ? true : null), 10_000);
+    // One outside the party adds the card's longest line.
+    const vexmora = uuidv7();
+    await ops.send({ t: "character.create", character: { id: vexmora, name: "Vexmora", size: "medium", ownerIds: [], actor: actor(6) } });
     const off: string[] = [];
-    for (const view of [DESK, { ...DESK, scale: 1.3 }, PHONE, { ...PHONE, scale: 1.3 }, SMALL, { ...SMALL, scale: 1.3 }]) {
+    for (const view of [DESK, { ...DESK, scale: 1.3 }, { ...DESK, scale: 2 }, PHONE, { ...PHONE, scale: 1.3 }, SMALL, { ...SMALL, scale: 1.3 }]) {
       const at = `${view.width} x ${view.height} at ${Math.round(view.scale * 100)}%`;
       await setUp(dm, dmCdp, view);
       const panel = await openCharacters(dm);
       await panel.getByRole("button", { name: "Long Rest for the party", exact: true }).click();
       const finish = panel.getByRole("button", { name: "Finish the Long Rest", exact: true });
       await finish.waitFor();
-      await panel.getByText(/Exhaustion level\. It also restores every class resource\./).waitFor();
+      await panel.getByText(/Exhaustion level\. It also restores every class resource\. Characters outside the party don't rest\.$/).waitFor();
       // The card: the innermost box that holds both its words and its buttons.
       const card = panel.locator("div").filter({ has: dm.getByRole("button", { name: "Finish the Long Rest", exact: true }) }).filter({ hasText: "It also restores every class resource." }).last();
       await card.scrollIntoViewIfNeeded();
@@ -726,8 +729,21 @@ describe("raccoon-vtt: class resources", { timeout: 900_000 }, () => {
       await shots.take(dm, `fu26-party-rest-${view.width}-${Math.round(view.scale * 100)}`);
       await panel.getByRole("button", { name: "Cancel", exact: true }).click();
       await finish.waitFor({ state: "detached" });
+
+      // Both characters who play fall: the button and the line under it that says why it is off.
+      const down = [run.thorn, run.vex];
+      const hp = down.map((id) => dmSocket.state!.characters[id]!.actor.hp.cur);
+      for (const [i, characterId] of down.entries()) await ops.send({ t: "actor.hp", target: { characterId }, change: { kind: "damage", amount: hp[i] } });
+      const why = panel.getByText("Everyone in the party is at 0 HP. A rest needs at least 1 Hit Point.", { exact: true });
+      await why.waitFor();
+      await why.scrollIntoViewIfNeeded();
+      off.push(...alignmentLines(await measureAlignment(why.locator("xpath=..")), `the party's Long Rest, off, at ${at}`));
+      await shots.take(dm, `fu26-party-rest-off-${view.width}-${Math.round(view.scale * 100)}`);
+      for (const [i, characterId] of down.entries()) await ops.send({ t: "actor.hp", target: { characterId }, change: { kind: "heal", amount: hp[i] } });
+      await why.waitFor({ state: "detached" });
     }
     assert.deepEqual(off, [], "out of line by more than 1 px");
+    await ops.send({ t: "character.delete", characterId: vexmora });
     await setUp(dm, dmCdp, DESK);
   });
 

@@ -787,7 +787,7 @@ describe("gates read off a surface's element tree", () => {
     const card = async () => {
       let asked = false;
       const tree = await treeOf(() => {
-        const drawn = (PartyLongRest as (p: object) => unknown)({ characters: [tableRoom().characters.bree!] });
+        const drawn = (PartyLongRest as () => unknown)();
         // The card opens from its own button, pressed once inside the first render.
         if (!asked) {
           asked = true;
@@ -800,7 +800,7 @@ describe("gates read off a surface's element tree", () => {
     };
     try {
       resetAllFeatures();
-      assert.match(await card(), /all HP back, lose Temporary HP and one Exhaustion level\. It also restores every class resource\./, "shown, Bree's spent Rage comes back");
+      assert.match(await card(), /all HP back and lose Temporary HP and one Exhaustion level\. It also restores every class resource\./, "shown, Bree's spent Rage comes back");
       setModuleShown("classResources", "dm", false);
       const hidden = await card();
       assert.match(hidden, /one Exhaustion level\./, "the card opens");

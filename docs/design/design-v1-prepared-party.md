@@ -249,6 +249,8 @@ The mark and its readers:
 - PV3 lets a line come back only where it was written for that reader, everyone's or their own copy, as a turn line does once its creature is in sight again.
 - **Its name.** Other players and the TV read a prepared character by its own name and picture, as a played one's, also beside an open token the DM calls something else. A token that hides its name wins while the reader sees it: they read its shown name and picture. With no token of the character in sight, one anywhere that hides its name leaves "Unknown creature" and no picture. With an open token in sight and one that hides its name out of sight, they read the character's own name and picture, as a played one's (shared/project.ts `shownCharacter`).
 
+- **Long Rest for the party** reads the mark too (A2): it rests the characters the party bar lists (`partyBarCharacters`), so one the DM keeps out of the party gets no HP back and no line in the Log. The card says that characters outside the party do not rest, and with no one to rest the button is off and says why.
+
 The controls:
 
 - **The warning's second line.** A tool's options take a second line, `StripLine.under` in client/features/measure/controls.tsx. It wraps under the first line where the first is cut to one, and it stays while the options are tucked away, since the tap it warns of still works then (D-261222-810). On a map so short that the options hide their line, the warning goes from sight with it and a screen reader still says it (D-261222-811).
