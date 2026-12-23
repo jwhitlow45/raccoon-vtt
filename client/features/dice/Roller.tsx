@@ -73,25 +73,32 @@ const QUICK_DICE = [20, 4, 6, 8, 10, 12, 100] as const;
 const QUICK_EDGE = 3;
 
 /**
- * The field's hint, shortened where the long one would be cut, as it was at
- * 320 x 568 at 130% (docs/design/design-v1-dice-pass.md 7.9).
+ * The field's hints, longest first. The words show that text after a formula
+ * names its roll. The first that fits whole shows, as a longer one was cut
+ * at 320 x 568 at 130% (docs/design/design-v1-dice-pass.md 7.9).
  */
-const PLACEHOLDER = { long: "1d20+5 or 2d6+3 fire", short: "1d20+5" } as const;
+export const HINTS = ["1d20+5 Stealth or 2d6+3 fire", "1d20+5 Stealth", "1d20+5"] as const;
+
+/** The longest hint no wider than `room`, else the shortest. */
+export function hintFor(room: number, widthOf: (text: string) => number): string {
+  return HINTS.find((hint) => widthOf(hint) <= room) ?? HINTS.at(-1)!;
+}
 
 let measurer: CanvasRenderingContext2D | null = null;
 
 /**
- * Whether the long hint fits inside the field's padding, by its words'
- * width in the field's own font. The field's own px and the font's are
- * both before the interface size's zoom, so the answer holds at any size.
+ * The hint that fits inside the field's padding, by its words' width in
+ * the field's own font. The field's own px and the font's are both before
+ * the interface size's zoom, so the answer holds at any size.
  */
-function longHintFits(field: HTMLInputElement): boolean {
+function hintThatFits(field: HTMLInputElement): string {
   measurer ??= document.createElement("canvas").getContext("2d");
-  if (!measurer) return true;
+  const canvas = measurer;
+  if (!canvas) return HINTS[0];
   const style = getComputedStyle(field);
-  measurer.font = style.font;
+  canvas.font = style.font;
   const room = field.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-  return measurer.measureText(PLACEHOLDER.long).width <= room;
+  return hintFor(room, (text) => canvas.measureText(text).width);
 }
 
 /** The header line's verdict: an answer's pass or fail as its player reads it, else a dice line's against its DC or AC. */
@@ -122,7 +129,9 @@ export function spokenResult(head: HeaderRoll, verdict: string | null, level?: P
  * says. The sticky line and a stat block's header line (BlockHeader.tsx)
  * both read their roll through it, so the two show one roll alike. An
  * answer's roll has no label of its own, so `label` names it where the
- * surface knows what it rolled (LP27-A-BLOCK-3).
+ * surface knows what it rolled (LP27-A-BLOCK-3). A roll nobody named goes
+ * by its dice as asked (`unnamed`), "1d20+5" and never the "2d20kh1+5"
+ * Advantage stores, so its die's face is not read as a number of its own.
  */
 export function useCommittedRoll(receipt: ReceiptState | null, label?: string) {
   const committed = receipt?.state === "committed" ? receipt : null;
@@ -138,8 +147,11 @@ export function useCommittedRoll(receipt: ReceiptState | null, label?: string) {
   const level = target && marksTest(test) ? levelOf(target, test) : undefined;
   const secret = data?.type === "dice" && data.to === "dm";
   // A polite live region says each result once, from the render that first holds it, so it is said as it lands on the server even while the dice still fly.
-  const said = first && head ? spokenResult(head.label === undefined && label !== undefined ? { ...head, label } : head, spokenVerdict(first, data), level, secret) : "";
-  return { rolls, first, head, data, firstLine, level, secret, said };
+  const given = head?.label ?? label;
+  const asked = given === undefined && first ? askedRoll(first)?.formula : undefined;
+  const shown = given !== undefined ? labelText(given) : asked;
+  const said = first && head ? spokenResult(shown === undefined ? head : { ...head, label: shown }, spokenVerdict(first, data), level, secret) : "";
+  return { rolls, first, head, data, firstLine, level, secret, said, label: shown, unnamed: asked !== undefined };
 }
 
 /** A result's total in heading type, as the sticky line and a stat block's line draw it. */
@@ -175,7 +187,7 @@ export function LastResult(props: { onOpen(lineId: string): void }) {
   const holding = tag !== null && thrown.held === tag;
   const receipt = useReceipt(tag, holding);
   const waiting = receipt !== null && (receipt.state === "sending" || receipt.state === "checking");
-  const { rolls, first, head, data, firstLine, level, said: spoken } = useCommittedRoll(receipt, last && "once" in last ? last.label : undefined);
+  const { rolls, first, head, data, firstLine, level, label, unnamed, said: spoken } = useCommittedRoll(receipt, last && "once" in last ? last.label : undefined);
   // Only the surface that may say a roll puts it in a live region or gives its refusal an alert: a roll sent from a stat block is said there (docs/design/design-v1-stat-block-rolls.md 8).
   const speaks = useReceiptVoice(tag, false);
   const said = speaks ? spoken : "";
@@ -199,7 +211,6 @@ export function LastResult(props: { onOpen(lineId: string): void }) {
   else if (!first || !head) body = <span style={{ color: theme.color.textMuted }}>Rolled. Its result is no longer in the log.</span>;
   else {
     const verdict = shownVerdict(first, data);
-    const label = head.label !== undefined ? labelText(head.label) : "once" in last ? last.label : undefined;
     body = (
       <button
         type="button"
@@ -210,7 +221,7 @@ export function LastResult(props: { onOpen(lineId: string): void }) {
         style={{ all: "unset", cursor: "pointer", display: "flex", alignItems: "center", gap: theme.space(2), minWidth: 0, flex: 1, minHeight: LAST_LINE_PX, overflow: "hidden", whiteSpace: "nowrap" }}
       >
         <ResultTotal total={head.total} />
-        <ResultRest sum={head.sums} label={label} level={level} dice={head.dice} more={head.more} verdict={verdict} />
+        <ResultRest sum={head.sums} label={label} unnamed={unnamed} level={level} dice={head.dice} more={head.more} verdict={verdict} />
         <span style={VISUALLY_HIDDEN}>{OPEN_ROLL}</span>
       </button>
     );
@@ -329,8 +340,11 @@ function LineStart(props: { reverse?: boolean; dice?: boolean }) {
  * by its basis, and the label's box must keep a basis of 0 to shrink to its
  * "…" rather than wrap out of sight whole. So the words show only where,
  * shown, they cut no other part.
+ *
+ * `unnamed`: the label is a roll's own dice standing in for the name nobody
+ * gave it, so it is muted, as a formula in Recent rolls is.
  */
-export function ResultRest(props: { sum: string | null; label: string | undefined; level?: Proficiency | undefined; dice: readonly DiceRoll[]; more: number; verdict: string | null; mode?: string | undefined }) {
+export function ResultRest(props: { sum: string | null; label: string | undefined; unnamed?: boolean; level?: Proficiency | undefined; dice: readonly DiceRoll[]; more: number; verdict: string | null; mode?: string | undefined }) {
   // A damage of several types shows every part's dice, each part keyed apart since each restarts its chips' keys.
   const chips = useMemo(() => {
     const parts = props.dice.map((roll) => faceChips(roll));
@@ -395,7 +409,7 @@ export function ResultRest(props: { sum: string | null; label: string | undefine
         <span style={{ flex: "1 1 0", minWidth: 0, maxWidth: "max-content", display: "flex", alignItems: "center", gap: theme.space(2), overflow: "hidden" }}>
           {/* A marked label is framed from inside, since every box around it cuts what reaches past its words (D-261030-527). */}
           {props.label ? (
-            <span data-result-label="" {...markedBy(props.level, "frame")} style={{ flex: "0 10 auto", minWidth: 0, fontSize: theme.font.body14, overflow: "hidden", textOverflow: "ellipsis", ...proficiencyFrame(props.level) }}>
+            <span data-result-label="" {...markedBy(props.level, "frame")} style={{ flex: "0 10 auto", minWidth: 0, fontSize: theme.font.body14, ...(props.unnamed ? { color: theme.color.textMuted } : {}), overflow: "hidden", textOverflow: "ellipsis", ...proficiencyFrame(props.level) }}>
               {props.level ? <ProficiencyLabel level={props.level} bare>{props.label}</ProficiencyLabel> : props.label}
             </span>
           ) : null}
@@ -464,13 +478,13 @@ export function Roller() {
   const readingId = useId();
   const blockedId = useId();
   const field = useRef<HTMLInputElement>(null);
-  const [shortPlaceholder, setShortPlaceholder] = useState(false);
+  const [hint, setHint] = useState<string>(HINTS[0]);
   useLayoutEffect(() => {
     const el = field.current;
     if (!el || typeof ResizeObserver === "undefined") return;
     // Only while the field is empty does the hint show, and a clear button's padding never narrows it.
     const measure = () => {
-      if (el.value === "") setShortPlaceholder(!longHintFits(el));
+      if (el.value === "") setHint(hintThatFits(el));
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -546,7 +560,7 @@ export function Roller() {
             aria-label="Dice formula"
             aria-describedby={blocked !== null ? blockedId : reading || error ? readingId : undefined}
             aria-invalid={error ? true : undefined}
-            placeholder={shortPlaceholder ? PLACEHOLDER.short : PLACEHOLDER.long}
+            placeholder={hint}
             autoComplete="off"
             autoCorrect="off"
             autoCapitalize="off"

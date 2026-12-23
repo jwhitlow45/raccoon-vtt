@@ -20,7 +20,7 @@ const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { RoomProvider } = await import("../../state/view.ts");
 const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
-const { LastResult, ResultRest, RollModes, Roller, settleDropped, wrappedOut } = await import("./Roller.tsx");
+const { hintFor, HINTS, LastResult, ResultRest, RollModes, Roller, settleDropped, wrappedOut } = await import("./Roller.tsx");
 const { PanelHere } = await import("../panels.ts");
 
 function modes(props: Partial<Parameters<typeof RollModes>[0]> = {}): string {
@@ -127,9 +127,21 @@ describe("the roller's frame (7.4, 7.7, 7.9)", () => {
     assert.ok(first > 0 && first < markup.indexOf('aria-label="Add a d4"'), "the d20 leads");
   });
 
-  test("the field's hint is the long one until the field is measured too narrow for it", () => {
+  test("the field's hint is the long one, which shows that words name a roll, until the field is measured too narrow for it", () => {
     const markup = inRoom(P1, [createElement(Roller, { key: "roller" })]);
-    assert.match(markup, /placeholder="1d20\+5 or 2d6\+3 fire"/);
+    assert.match(markup, /placeholder="1d20\+5 Stealth or 2d6\+3 fire"/);
+  });
+
+  test("the hint is the longest that fits the field whole, else the shortest", () => {
+    // Measured in the app's own font: 215.2, 112.5 and 55.9 px, in fields from 437 px wide to 125.
+    const widths = new Map<string, number>([[HINTS[0], 215.2], [HINTS[1], 112.5], [HINTS[2], 55.9]]);
+    const at = (room: number) => hintFor(room, (text) => widths.get(text)!);
+    assert.equal(at(267), "1d20+5 Stealth or 2d6+3 fire");
+    assert.equal(at(215.2), "1d20+5 Stealth or 2d6+3 fire", "exactly as wide as the field still fits");
+    assert.equal(at(215), "1d20+5 Stealth");
+    assert.equal(at(125), "1d20+5 Stealth");
+    assert.equal(at(112), "1d20+5");
+    assert.equal(at(20), "1d20+5", "with room for none, the shortest");
   });
 
   test("the roll modes sit last in the roller, after the quick dice", () => {
@@ -253,6 +265,44 @@ test("an answer's line says the roll's name the option gave it, since its roll h
   const markup = inRoom(DM, [createElement(LastResult, { key: "last", onOpen() {} })], scope);
   assert.match(markup, /data-result-label=""[^>]*>Wisdom save</);
   assert.match(markup, /aria-live="polite"[^>]*>Rolled 23, Pass: Wisdom save, Normal\.<\/span>/);
+});
+
+describe("a roll nobody named goes by its dice as asked (docs/design/design-v1-roll-clarity.md A3)", () => {
+  /** The newest roll's line for one stored roll, as the DM's Dice panel draws it. */
+  function line(roll: object, last: object = {}): string {
+    const scope = new RoomScope();
+    const choices = scope.get(diceChoicesSlot);
+    choices.setState({ last: { tag: "U", rolls: [{ formula: "1d20" }], to: "all", ...last } as never });
+    choices.getInitialState = choices.getState;
+    const tracker = scope.get(receiptsSlot);
+    const log = [{ id: "1:0", at: "", kind: "event", data: { type: "dice", tag: "U", by: "dm1", to: "all", rolls: [roll] } }];
+    tracker.env = { lookup: () => Promise.resolve({ parts: [] }), log: () => log as never };
+    tracker.answer("U", 0, "taken");
+    return inRoom(DM, [createElement(LastResult, { key: "last", onOpen() {} })], scope);
+  }
+  const label = (markup: string) => /<span data-result-label=""([^>]*)>([^<]*)</.exec(markup);
+
+  test("muted where its label would stand, so the die's face beside it is no number of its own", () => {
+    const got = label(line({ formula: "1d20", faces: [10], total: 10 }));
+    assert.equal(got?.[2], "1d20");
+    assert.ok(got![1]!.includes(`color:${theme.color.textMuted}`));
+  });
+
+  test("with Advantage as it was asked, never the two dice it stores, shown and said alike", () => {
+    const markup = line({ formula: "2d20kh1+5", faces: [12, 4], total: 17, mode: "adv" });
+    assert.equal(label(markup)?.[2], "1d20+5");
+    assert.match(markup, /aria-live="polite"[^>]*>Rolled 17: 1d20\+5, Advantage\.</);
+    assert.doesNotMatch(markup, /2d20kh1/);
+    assert.match(line({ formula: "1d20+2", faces: [7], total: 9 }), />Rolled 9: 1d20\+2, Normal\.</);
+  });
+
+  test("a named roll keeps its name in the words' own color", () => {
+    const markup = line({ formula: "1d20+5", faces: [10], total: 15, label: "Stealth" });
+    const got = label(markup);
+    assert.equal(got?.[2], "Stealth");
+    assert.ok(!got![1]!.includes(theme.color.textMuted));
+    assert.doesNotMatch(markup, /1d20\+5, Normal/);
+  });
 });
 
 test("a part of a result line's dice box is out of sight only from the line's foot down: small words centered on the first row sit a few px lower (review FU44-OPUS-2)", () => {
