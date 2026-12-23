@@ -46,7 +46,7 @@ describe("moves", () => {
     assert.deepEqual(dm.room, ["Goblin moved to G5."]);
     dm.snapshot(apply(s, { t: "token.move", tokenId: "g1", x: 9, y: 9 }, DM, 9));
     dm.settle();
-    assert.deepEqual(dm.room, ["Goblin moved to G5."], "a snapshot was spoken");
+    assert.deepEqual(dm.room, ["Goblin moved to G5.", ""], "a snapshot was spoken, or left the words of before it");
   });
 
   test("a size change is no move, and a squeezed Large reads the one cell it stands in", () => {
@@ -78,8 +78,8 @@ describe("moves", () => {
     s = apply(s, { t: "actor.hp", target: { tokenId: "g1" }, change: { kind: "damage", amount: 2 } }, DM, 4);
     dm.ev(s);
     dm.settle();
-    assert.equal(dm.room.length, 2);
-    assert.match(dm.room[1]!, /^The DM applied 2 damage to Goblin/);
+    assert.equal(dm.room.length, 3);
+    assert.match(dm.room[2]!, /^The DM applied 2 damage to Goblin/);
   });
 
   test("a climb or a landing within half a second of a move says where the move ended, once, with the height", () => {
@@ -318,6 +318,60 @@ describe("news that waits for its moment", () => {
         assert.deepEqual(p.room, said ? ["The DM applied 7 damage to Goblin, 3/10 left.", ""] : [], how);
         assert.equal(p.announcer.again(), "", how);
       }
+    }
+  });
+
+  test("what was said leaves the player's region as soon as part of it goes: a creature hidden or fogged beside others, its HP or its name hidden, and none of the rest is read out again", () => {
+    const orc = goblin({ id: "g2", name: "Orc", x: 2, y: 2, hpVisibility: "exact", actor: { inline: actor({ hp: { cur: 20, max: 20, temp: 0 } }) } });
+    const update = (patch: object) => (s: RoomState) => apply(s, { t: "token.update", tokenId: "g1", patch } as never, DM, 9);
+    const ways: Record<string, [(s: RoomState) => RoomState, boolean]> = {
+      hidden: [update({ visibility: "dm" }), true],
+      fogged: [(s) => apply(s, { t: "token.move", tokenId: "g1", x: 15, y: 15 }, DM, 9), true],
+      "HP hidden": [update({ hpVisibility: "hidden" }), true],
+      "name hidden": [update({ nameHidden: true, publicName: "Shape" }), true],
+      "the DM's own note": [update({ locked: true }), false],
+    };
+    for (const [how, [then, goes]] of Object.entries(ways)) {
+      const p = new Device(P1);
+      let s = lit();
+      s = { ...s, tokens: { ...s.tokens, g2: orc } };
+      p.snapshot(s);
+      s = hit(s, 2);
+      s = apply(s, { t: "actor.hp", target: { tokenId: "g2" }, change: { kind: "damage", amount: 4 } }, DM, 3);
+      p.ev(s);
+      p.moment();
+      assert.deepEqual(p.room, ["The DM applied 7 damage to Goblin, 3/10 left. The DM applied 4 damage to Orc, 16/20 left."], how);
+      p.ev(then(s));
+      p.settle();
+      assert.deepEqual(p.room.slice(1), goes ? [""] : [], how);
+      assert.equal(p.announcer.again() === "", goes, how);
+    }
+  });
+
+  test("a move names its creature as the player's page does when it is said, and leaves the region once the DM hides the name", () => {
+    const hide = (s: RoomState) => apply(s, { t: "token.update", tokenId: "g1", patch: { nameHidden: true, publicName: "Shape" } } as never, DM, 4);
+    for (const elevation of [undefined, 10]) {
+      const walk = (s: RoomState) => apply(s, { t: "token.move", tokenId: "g1", x: 3, y: 5 }, DM, 2);
+      const climb = (s: RoomState) => (elevation === undefined ? s : apply(s, { t: "token.move", tokenId: "g1", x: 3, y: 5, elevation }, DM, 3));
+      const during = new Device(P1);
+      let s = lit();
+      during.snapshot(s);
+      s = walk(s);
+      during.ev(s);
+      s = climb(s);
+      during.ev(s);
+      during.ev(hide(s));
+      during.settle();
+      assert.equal(during.room.length, 1);
+      assert.match(during.room[0]!, elevation === undefined ? /^Shape moved to D6\.$/ : /^Shape moved to D6, 10 ft up\.$/);
+      const after = new Device(P1);
+      after.snapshot(lit());
+      after.ev(s);
+      after.settle();
+      assert.match(after.room[0]!, /^Goblin moved to D6/);
+      after.ev(hide(s));
+      after.settle();
+      assert.deepEqual(after.room.slice(1), [""]);
     }
   });
 

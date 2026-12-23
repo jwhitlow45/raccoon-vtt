@@ -3,7 +3,7 @@ import { describeEvent } from "#shared/logText.ts";
 import type { LogEntry, Token } from "#shared/model.ts";
 import { sceneGrid } from "#shared/rules/grid.ts";
 import { halvedAt, speedAreas } from "#shared/rules/walkWorld.ts";
-import { sceneGate } from "../../lib/scene.ts";
+import { displayName, sceneGate } from "../../lib/scene.ts";
 import { labelsOf } from "../../state/labels.ts";
 import type { RoomView } from "../../state/types.ts";
 import { halvedSpeeds, leftText, speedsLeft, turnTrail } from "../measure/movement.ts";
@@ -115,6 +115,13 @@ export function createHostReader(input: HostInputs): (s: HostState) => void {
     return view && data ? describeEvent(data, announceNames(view, latest!.you, input.ownNames()), latest!.you?.role === "dm") : null;
   };
 
+  /** A token's name as this device shows it now, for a move said after its wait: the DM may have hidden it since. */
+  const nameNow = (tokenId: string): string | null => {
+    const view = (latest?.confirmed ?? null) as View | null;
+    const token = view?.tokens[tokenId];
+    return view && token ? displayName(token, labelsOf({ view, you: latest!.you })) : null;
+  };
+
   const left = (s: HostState, view: View) => (token: Token): string | null => {
     const role = s.you?.role === "dm" ? "dm" : "player";
     const encounter = view.encounter;
@@ -175,7 +182,7 @@ export function createHostReader(input: HostInputs): (s: HostState) => void {
       now: lineNow,
     });
     const nextPlaces = placesOf(view, s.sceneId);
-    const moves = moveItems(places, nextPlaces, view, { labels: labelsOf({ view, you: s.you }), left: left(s, view), seq: s.seq ?? 0 });
+    const moves = moveItems(places, nextPlaces, view, { labels: labelsOf({ view, you: s.you }), left: left(s, view), nameNow, seq: s.seq ?? 0 });
     input.announcer.stand(comeAndGone(places, nextPlaces));
     places = nextPlaces;
     if (gate !== "none") for (const back of lines.backOnFeet) input.notify(back.text);

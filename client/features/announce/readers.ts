@@ -194,6 +194,8 @@ export type MoveContext = {
   labels: Labels;
   /** What is left of this device's own creature's turn, "5 ft left", or null. */
   left?: (token: Token) => string | null;
+  /** The name a token shows on this device when the words are said, or null once it is not in the copy. */
+  nameNow?: (tokenId: string) => string | null;
   seq: number;
 };
 
@@ -210,11 +212,18 @@ export function moveItems(prev: ReadonlyMap<string, Place>, next: ReadonlyMap<st
     const token = view.tokens[id];
     if (!was || !token) continue;
     const name = displayName(token, ctx.labels);
-    const moved = moveText(name, now.where, ctx.left?.(token) ?? null);
+    const left = ctx.left?.(token) ?? null;
+    const moved = moveText(name, now.where, left);
+    const { nameNow } = ctx;
+    const reading = (words: (name: string) => string) => () => {
+      const shown = nameNow!(id);
+      return shown === null ? null : words(shown);
+    };
+    const movedRead = nameNow ? reading((shown) => moveText(shown, now.where, left)) : undefined;
     if (was.x !== now.x || was.y !== now.y || was.sceneId !== now.sceneId) {
-      items.push({ key: `move:${id}:${ctx.seq}`, text: moved, channel: "room", kind: "move", settle: id, where: now.where });
+      items.push({ key: `move:${id}:${ctx.seq}`, text: moved, channel: "room", kind: "move", settle: id, where: now.where, ...(movedRead ? { read: movedRead } : null) });
     } else if (was.elevation !== now.elevation) {
-      items.push({ key: `move:${id}:${ctx.seq}`, text: heightText(name, now.elevation), movedText: moved, channel: "room", kind: "move", settle: id, where: now.where });
+      items.push({ key: `move:${id}:${ctx.seq}`, text: heightText(name, now.elevation), movedText: moved, channel: "room", kind: "move", settle: id, where: now.where, ...(movedRead ? { movedRead, read: reading((shown) => heightText(shown, now.elevation)) } : null) });
     }
   }
   return items;

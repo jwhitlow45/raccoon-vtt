@@ -84,10 +84,11 @@ test("the announcer's invariants hold over random play", () => {
  * - NUMBERS: no HP numbers of a creature whose HP the player may not read.
  * - OPEN: nothing is said behind a blackout or once the page ended, and no move with the switch off.
  * - AFTER: nothing is said of what came before a snapshot or a change of scene.
+ * - KEPT: what stands in the region, checked after every update and not only as it is said, holds to HELD and NUMBERS too.
  * - GONE: no hit is said whose line the Log lacked at any update since it fell, though its creature is back.
  */
 test("the wait before news is said names nothing the player's page no longer holds", () => {
-  const seen = { said: 0, lost: 0 };
+  const seen = { said: 0, lost: 0, kept: 0 };
   for (let seed = 1; seed <= 150; seed++) {
     const r = rng(seed);
     const beast = (id: string, name: string, x: number) => token(id, { name, x, y: 3, visibility: "all", hpVisibility: "exact", actor: { inline: actor({ hp: { cur: 500, max: 500, temp: 0 } }) } });
@@ -98,6 +99,15 @@ test("the wait before news is said names nothing the player's page no longer hol
     reveal(s, "s1", { x: 0, y: 0, w: 10, h: 10 });
     const dev = new Device(P1);
     let at = "";
+    let region = "";
+    const holds = (text: string, rule: string) => {
+      const held = dev.view(s);
+      for (const [id, name] of [["a", "Goblin"], ["b", "Elk"]] as const) {
+        if (!text.includes(name)) continue;
+        assert.ok(held.tokens[id], `${at}: ${rule} broke, HELD: ${text}`);
+        if (s.tokens[id]!.hpVisibility !== "exact") assert.doesNotMatch(text, new RegExp(`\\d+ damage to ${name}`), `${at}: ${rule} broke, NUMBERS: ${text}`);
+      }
+    };
     /** The damage of each hit is its own number, so a line says which hit it is. */
     let hit = 0;
     let settled = 0;
@@ -106,13 +116,9 @@ test("the wait before news is said names nothing the player's page no longer hol
     const lines = new Map<number, string>();
     const gone = new Set<number>();
     dev.announcer.listen("room", ({ text }) => {
+      region = text;
       if (text === "") return;
-      const held = dev.view(s);
-      for (const [id, name] of [["a", "Goblin"], ["b", "Elk"]] as const) {
-        if (!text.includes(name)) continue;
-        assert.ok(held.tokens[id], `${at}: HELD broke: ${text}`);
-        if (s.tokens[id]!.hpVisibility !== "exact") assert.doesNotMatch(text, new RegExp(`\\d+ damage to ${name}`), `${at}: NUMBERS broke: ${text}`);
-      }
+      holds(text, "as it was said");
       assert.ok(!s.meta.view.blackout && !dev.ended, `${at}: OPEN broke: ${text}`);
       if (!dev.sayMoves) assert.doesNotMatch(text, /moved/, `${at}: OPEN broke: ${text}`);
       for (const [, n] of text.matchAll(/applied (\d+) damage/g)) {
@@ -156,12 +162,14 @@ test("the wait before news is said names nothing the player's page no longer hol
         dev.poke();
       } else if (what === "wait") dev.clock.advance(int(r, 0, 600));
       else dev.ev(s);
+      if (region !== "") seen.kept++;
+      holds(region, "KEPT");
       dev.clock.advance(int(r, 0, 40));
     }
     dev.settle();
     seen.lost += fresh.size;
   }
-  assert.ok(seen.said > 300 && seen.lost > 100, `the play says or hides too little to show anything: ${JSON.stringify(seen)}`);
+  assert.ok(seen.said > 300 && seen.lost > 100 && seen.kept > 300, `the play says or hides too little to show anything: ${JSON.stringify(seen)}`);
 });
 
 /*

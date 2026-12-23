@@ -28,7 +28,9 @@ export type Channel = "room" | "tool" | "alert";
  * height alone also gives `movedText`, the words that take in the cell, for
  * when it meets a move of the same token still waiting. A line gives
  * `read`, its words as the Log holds them at the moment it is said, or null
- * once the Log no longer does, as when its creature went out of sight.
+ * once the Log no longer does, as when its creature went out of sight. A
+ * move gives it too, with the name its token shows at that moment, since
+ * the DM may hide a creature's name meanwhile.
  */
 export type Item = {
   key: string;
@@ -38,6 +40,7 @@ export type Item = {
   settle?: string;
   where?: string;
   movedText?: string;
+  movedRead?: () => string | null;
   read?: () => string | null;
 };
 
@@ -78,8 +81,10 @@ export class Announcer {
   /** The last place said for each token, or where it stood at the baseline. */
   #where = new Map<string, string>();
   #waiting = new Map<string, Waiting>();
-  /** The items of the room's last message, for a region that moved before it held them (again). */
+  /** The items of the words now in the room's region, for a region that moved before it held them (again), and to see when the page no longer holds them (#recommit). */
   #last: readonly Item[] = [];
+  /** The words in the room's region, "" while it is empty. */
+  #held = "";
   #timer: unknown = null;
   /** What empties each region once its words were heard. */
   readonly #emptiers = new Map<Channel, unknown>();
@@ -113,8 +118,9 @@ export class Announcer {
   /**
    * Takes where every token stands now as already said, and drops the lines
    * and moves that wait: a snapshot, a scene or floor change and a reopened
-   * gate say nothing of what came before them (A6). A toast stays, since it
-   * still shows.
+   * gate say nothing of what came before them (A6). Words of them already
+   * said leave the region too, since nothing checks them against the page
+   * any more. A toast stays, since it still shows.
    */
   baseline(where: ReadonlyMap<string, string>): void {
     this.#where = new Map(where);
@@ -140,11 +146,11 @@ export class Announcer {
    * Drops the lines the Log no longer holds, at each confirmed update and not
    * only as they are said: a creature that goes and comes back within the
    * wait brings its line back with it, and is not to be named by its old hit.
+   * Words already said go with a line that left the Log or reads another way
+   * now, as when the DM hides a creature's HP.
    */
   recheck(): void {
-    const reads = (item: Item) => !item.read || item.read() !== null;
-    this.#withdraw(reads);
-    this.#keep(reads);
+    this.#keep((item) => !item.read || item.read() !== null);
   }
 
   /** Sets what may be said. A closed gate drops what waits for it. */
@@ -171,7 +177,8 @@ export class Announcer {
    * waiting is said all the same: a toast pushed out by newer ones was news.
    */
   withdraw(keys: ReadonlySet<string>): void {
-    this.#withdraw((item) => !keys.has(item.key));
+    this.#last = this.#last.filter((item) => !keys.has(item.key));
+    this.#recommit();
   }
 
   listen(channel: Channel, fn: (said: Said) => void): () => void {
@@ -188,33 +195,42 @@ export class Announcer {
     this.#emptiers.clear();
     this.#waiting.clear();
     this.#last = [];
+    this.#held = "";
   }
 
   /** A height change that meets a waiting move says the move with the new height, or the cell it ended on would never be said. */
   #afterMove(item: Item): Item {
-    const { movedText, ...rest } = item;
+    const { movedText, movedRead, ...rest } = item;
     const before = this.#waiting.get(item.settle!)?.item;
-    return movedText !== undefined && before && before.movedText === undefined ? { ...rest, text: movedText } : item;
+    return movedText !== undefined && before && before.movedText === undefined ? { ...rest, text: movedText, ...(movedRead ? { read: movedRead } : null) } : item;
   }
 
   /** Drops the room news that may no longer be said, waiting or just said. */
   #keep(may: (item: Item) => boolean): void {
     this.#waiting = new Map([...this.#waiting].filter(([, w]) => may(w.item)));
     this.#last = this.#last.filter(may);
+    this.#recommit();
     this.#arm();
   }
 
-  /** Empties the region once the page holds nothing of its message any more. While it holds part of it, the words keep their time, since other words there would be read as news. */
-  #withdraw(may: (item: Item) => boolean): void {
-    if (this.#last.length === 0) return;
-    this.#last = this.#last.filter(may);
-    if (this.#last.length === 0) this.#empty("room");
+  /**
+   * Empties the region as soon as its words are not what the page would say
+   * of them now: a line, a move or a toast went, or a line reads another
+   * way. What is left of the message is not put in their place, since a
+   * reader would hear it as news.
+   */
+  #recommit(): void {
+    if (this.#held !== "" && this.again() !== this.#held) this.#empty("room");
   }
 
   #empty(channel: Channel): void {
     this.#clock.clearTimeout(this.#emptiers.get(channel));
     this.#emptiers.delete(channel);
-    if (channel === "room") this.#last = [];
+    if (channel === "room") {
+      this.#last = [];
+      if (this.#held === "") return;
+      this.#held = "";
+    }
     for (const fn of this.#listeners[channel]) fn({ n: ++this.#n, text: "" });
   }
 
@@ -254,7 +270,6 @@ export class Announcer {
       ready.push(w.item);
     }
     this.#arm();
-    if (ready.length > 0) this.#last = ready;
     this.#speak("room", ready);
   }
 
@@ -262,6 +277,10 @@ export class Announcer {
   #speak(channel: Channel, items: readonly Item[]): void {
     const text = utterance(asRead(items));
     if (text === "") return;
+    if (channel === "room") {
+      this.#last = items;
+      this.#held = text;
+    }
     const said = { n: ++this.#n, text };
     for (const fn of this.#listeners[channel]) fn(said);
     if (channel === "tool") return;
