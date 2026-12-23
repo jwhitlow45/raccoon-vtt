@@ -100,7 +100,7 @@ test("a dungeon in place of an Isometric scene suggests Isometric from its first
 });
 
 test("Make behind a hidden dialog raises the arrival notice for a scene, and none for a floor", () => {
-  assert.match(source, /const arrival = arrivalOf\(scope\);/);
+  assert.match(source, /const arrival = arrivalOf\(scope, props\.onMadeHidden\);/);
   assert.match(source, /\.\.\.\(floor \? null : arrival\.room\)/);
   assert.match(source, /props\.onMade\(made\.sceneId, arrival\.left\(\)\)/);
 });

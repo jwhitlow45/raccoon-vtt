@@ -136,6 +136,8 @@ export function GenerateDialog(props: {
   onClose(made: boolean): void;
   /** Make ended complete with the dialog open: whoever opened it opens the scene. `left` is the companions the old scene keeps, read before a check of lost answers could open the new one. */
   onMade(sceneId: string, left: Left | null): void;
+  /** Make ended complete behind the hidden dialog and its scene opened, which it does only for a DM who did not go elsewhere. */
+  onMadeHidden?(): void;
   /** Make a floor here in place of a scene. `form` is then the floor beside's size, and `name` its scene's. */
   floor?: FloorTarget;
   /** The new scene's grid. A hex dungeon is wall lines on hexes (phase 3, section 2). */
@@ -414,7 +416,7 @@ export function GenerateDialog(props: {
     setSending({ answered: 0, total: ops.length });
     sceneMayExist.current = true;
     if (floor) setHolding(true);
-    const arrival = arrivalOf(scope);
+    const arrival = arrivalOf(scope, props.onMadeHidden);
     // The send opens the scene once complete, or to compare it when answers were lost, unless a hidden dialog's DM went elsewhere.
     const outcome = await sendDungeon(
       { ops, sceneId: made.sceneId, room: current.room, ids: made.ids },
@@ -750,14 +752,18 @@ export function changed(before: DungeonSettings, after: DungeonSettings): Partia
  * What a new scene's send tells the arrival record. The companions the old
  * scene keeps are read as the new one opens, which takes the old one's
  * tokens away, and in a check of lost answers that is before the outcome is
- * known. A dialog on screen passes them on with its Make.
+ * known. A dialog on screen passes them on with its Make, and one hidden
+ * records the scene here and then tells its host.
  */
-export function arrivalOf(scope: RoomScope): { room: Required<Pick<SendRoom, "opening" | "made">>; left(): Left | null } {
+export function arrivalOf(scope: RoomScope, onMadeHidden?: () => void): { room: Required<Pick<SendRoom, "opening" | "made">>; left(): Left | null } {
   let left: Left | null = null;
   return {
     room: {
       opening: () => void (left = companionsNow(scope)),
-      made: (id) => sceneMade(scope, id, left),
+      made: (id) => {
+        sceneMade(scope, id, left);
+        onMadeHidden?.();
+      },
     },
     left: () => left,
   };

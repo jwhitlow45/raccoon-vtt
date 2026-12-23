@@ -68,6 +68,11 @@ function Opened(props: { onClose(): void }) {
     }),
     [wingOpener],
   );
+  // Add a wing has nothing to do on the new scene, so the DM lands on Brush, whether the dialog was still open or hidden.
+  const toBrush = () => {
+    ui.setTool("build");
+    pickBuildMode(scope, "paint");
+  };
   const frame = { title: "Generate a dungeon", onClose: props.onClose, width: "xl", phone: "fill", opener } as const;
   return (
     <LoadBoundary
@@ -94,9 +99,9 @@ function Opened(props: { onClose(): void }) {
           onMade={(id, left) => {
             props.onClose();
             openMadeScene(scope, actions, id, left);
-            ui.setTool("build");
-            pickBuildMode(scope, "paint");
+            toBrush();
           }}
+          onMadeHidden={toBrush}
         />
       </Suspense>
     </LoadBoundary>

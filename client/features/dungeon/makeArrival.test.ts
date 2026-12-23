@@ -76,15 +76,17 @@ function dmPage() {
 }
 
 /** Makes an empty dungeon, answered as `answer` says, as the dialog sends it: hidden before the answers, or on screen to the end. */
-async function make(page: ReturnType<typeof dmPage>, answer: OpAnswer, shown: boolean) {
-  const arrival = arrivalOf(page.scope);
+async function make(page: ReturnType<typeof dmPage>, answer: OpAnswer, shown: boolean, o: { onMadeHidden?: () => void; before?: () => void; after?: () => void } = {}) {
+  const arrival = arrivalOf(page.scope, o.onMadeHidden);
   const sent = sendDungeon(
     { ops: [{ t: "scene.create", scene: builderScene({ id: MADE, name: "Dungeon", w: 40, h: 30 }) }], sceneId: MADE, room: scratchRoom() },
     page.actions,
     () => {},
     { store: page.store, shown: () => shown, checkMs: 1000, ...arrival.room },
   );
+  o.before?.();
   page.answer(answer);
+  o.after?.();
   const outcome = await sent;
   if (shown && outcome.k === "complete") openMadeScene(page.scope, page.actions, MADE, arrival.left());
   await new Promise<void>((resolve) => setImmediate(resolve));
@@ -106,4 +108,46 @@ describe("the companions a new dungeon leaves behind", () => {
       });
     }
   }
+});
+
+describe("where a dungeon finished behind a hidden dialog leaves the DM", () => {
+  /** What the host heard, with the scene the DM was then asking for and whether the notice was already recorded. */
+  function heard(page: ReturnType<typeof dmPage>) {
+    const calls: { opening: string | null; recorded: boolean }[] = [];
+    return { calls, onMadeHidden: () => void calls.push({ opening: page.store.getState().sceneLoad?.requested ?? page.store.getState().sceneId, recorded: page.scope.get(arrivalSlot).getState().made?.sceneId === MADE }) };
+  }
+
+  for (const answer of ["taken", "unknown"] as const) {
+    test(`its host hears it once as the scene opens, its answers ${answer}, and not with the dialog on screen`, async () => {
+      const page = dmPage();
+      const { calls, onMadeHidden } = heard(page);
+      await make(page, answer, false, { onMadeHidden });
+      assert.deepEqual(calls, [{ opening: MADE, recorded: true }]);
+      const open = dmPage();
+      const shown = heard(open);
+      await make(open, answer, true, { onMadeHidden: shown.onMadeHidden });
+      assert.deepEqual(shown.calls, []);
+    });
+
+    test(`a DM who went to another scene stays there with their tool, its answers ${answer}`, async () => {
+      const page = dmPage();
+      const { calls, onMadeHidden } = heard(page);
+      await make(page, answer, false, { onMadeHidden, before: () => page.actions.switchScene("camp") });
+      assert.deepEqual([calls, page.store.getState().sceneId], [[], "camp"]);
+    });
+  }
+
+  test("so does one who leaves while lost answers are checked", async () => {
+    const page = dmPage();
+    const { calls, onMadeHidden } = heard(page);
+    await make(page, "unknown", false, { onMadeHidden, after: () => setImmediate(() => page.actions.switchScene("camp")) });
+    assert.deepEqual([calls, page.store.getState().sceneId], [[], "camp"]);
+  });
+
+  test("a refused one opens nothing and tells its host nothing", async () => {
+    const page = dmPage();
+    const { calls, onMadeHidden } = heard(page);
+    assert.equal((await make(page, "refused", false, { onMadeHidden })).k, "none");
+    assert.deepEqual([calls, page.store.getState().sceneId], [[], "mat"]);
+  });
 });

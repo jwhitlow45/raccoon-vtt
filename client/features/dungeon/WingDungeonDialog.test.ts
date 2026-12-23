@@ -144,6 +144,15 @@ describe("Add a wing's Generate a dungeon", () => {
     assert.deepEqual(t.scope.get(arrivalSlot).getState().made?.left, left, "the companions the dialog read before the scene opened");
   });
 
+  test("one finished behind the hidden dialog lands on Brush too, whatever the DM picked up meanwhile", () => {
+    const t = table(two());
+    const { onClose, onMadeHidden } = t.draw().dialog!.props as { onClose(made: boolean): void; onMadeHidden(): void };
+    onClose(true);
+    t.store.setState({ mode: "wing" });
+    onMadeHidden();
+    assert.deepEqual([t.calls, t.store.getState().mode], [["setTool build"], "paint"], "the send opens the scene itself");
+  });
+
   test("focus goes back where the options say, and to no control of theirs once they are gone", () => {
     const t = table(two());
     const opener = t.draw().dialog!.props.opener as { current: unknown };
