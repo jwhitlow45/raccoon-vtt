@@ -91,7 +91,7 @@ export default function TrackerPanel(props: PanelProps) {
   // Ranked by use (docs/design/design-v1-combat-flow.md 3.2): the order under its sticky header, then what sets the order up, then the rest.
   return (
     <Stack>
-      <RoundSection>{dm && editingValues ? <ValueEntryFromView onDone={() => setEditingValues(false)} /> : <EntryList close={props.close} />}</RoundSection>
+      <RoundSection end={dm ? <EndFight /> : null}>{dm && editingValues ? <ValueEntryFromView onDone={() => setEditingValues(false)} /> : <EntryList close={props.close} />}</RoundSection>
       {dm ? <DmSetup selectedTokenId={props.selectedTokenId} editingValues={editingValues} onEditValues={() => setEditingValues(true)} /> : <JoinFight />}
       {editingValues ? null : <SelectedCreatures />}
       {editingValues ? null : (
@@ -135,11 +135,12 @@ const STANDARD_ROW_GUESS = 56 + 2 * theme.line.border;
 
 /**
  * The round section: the turn controls as its header, then the order
- * (docs/design/design-v1-combat-flow.md 3.1). The header sticks to the top of the
- * pane while the order scrolls under it. A sticky box never leaves its
- * parent, so once the order's end scrolls past, the header leaves with it,
- * with no script. The section is a plain block, since a sticky grid item
- * could not move outside its own row.
+ * (docs/design/design-v1-combat-flow.md 3.1), then `end`, the DM's End the
+ * fight, under the last row, where DMs look for it. The header sticks to
+ * the top of the pane while the order scrolls under it. A sticky box never
+ * leaves its parent, so once the section's end scrolls past, the header
+ * leaves with it, with no script. The section is a plain block, since a
+ * sticky grid item could not move outside its own row.
  *
  * It measures the pane's scroller (`data-pane-body`), the header and the
  * order's standard rows (`data-standard-row`), and picks the header's form
@@ -156,7 +157,7 @@ const STANDARD_ROW_GUESS = 56 + 2 * theme.line.border;
  * so it is dropped and the compact row tried again, which measures it
  * before the frame paints (FU31 review F2).
  */
-function RoundSection(props: { children: ReactNode }) {
+function RoundSection(props: { end: ReactNode; children: ReactNode }) {
   const sectionRef = useRef<HTMLElement>(null);
   const headerRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -238,6 +239,7 @@ function RoundSection(props: { children: ReactNode }) {
       <div ref={listRef} style={{ display: "grid", ...COLUMN, gap: theme.space(2) }}>
         {props.children}
       </div>
+      {props.end ? <div style={{ marginTop: theme.space(2) }}>{props.end}</div> : null}
     </section>
   );
 }
@@ -720,6 +722,7 @@ function StartFight(props: { selectedTokenId: string | null }) {
           Nobody yet
         </Button>
       </Wrap>
+      <Help>Visible to players leaves out hidden creatures and any the players cannot see now.</Help>
       <JoinFailed candidates={candidates} stateOf={join.stateOf} />
       <Switch label="Roll monsters' Initiative" search="tracker.new-fight.roll" help="Auto Initiative rolls for every monster as the fight starts." checked={roll.on} onChange={roll.setOn} />
     </Section>
@@ -749,7 +752,7 @@ function AddButtons(props: { candidates: Record<AddMode, Token[]>; stateOf(token
   };
   return (
     <>
-      {button(candidates.selected, "selected", selected ? displayName(selected, labels) : "Selected token")}
+      {button(candidates.selected, "selected", selected ? `Selected: ${displayName(selected, labels)}` : "Selected token")}
       {button(candidates.scene, "scene", props.every ? `Everyone on every floor (${candidates.scene.length})` : `Everyone here (${candidates.scene.length})`)}
       {button(candidates.visible, "visible", `Visible to players (${candidates.visible.length})`)}
     </>
@@ -823,54 +826,59 @@ function DmSetup(props: { selectedTokenId: string | null; editingValues: boolean
   );
 }
 
-/** The DM's rarely used parts, low in the panel: the turn timer, a setting, and ending the fight, which is destructive and armed. */
+/** The DM's rarely used part, low in the panel: the turn timer. */
 function DmSettings() {
   const actions = useRoomActions();
   const timerSec = useRoomView((s) => s.view?.meta.settings.turnTimerSec ?? 0);
-  const [confirmEnd, setConfirmEnd] = useState(false);
+  return (
+    <Section label="Turn timer" style={COLUMN}>
+      <Help>Counts each turn down for everyone, and nudges whoever acts when time is up. It never ends a turn.</Help>
+      <Segmented
+        label="Turn timer"
+        search="tracker.timer"
+        value={timerSec}
+        options={timerChoices(timerSec)}
+        onChange={(turnTimerSec) => actions.dispatch({ t: "room.update", settings: { turnTimerSec } })}
+      />
+    </Section>
+  );
+}
+
+/**
+ * The DM's one way to end the fight, which is destructive, so it takes a
+ * second press. That press is worded for what armed it: a keyboard user
+ * told to click again has nothing to click.
+ */
+export function EndFight() {
+  const actions = useRoomActions();
+  const [armed, setArmed] = useState<"key" | "pointer" | null>(null);
   const turnWait = useTurnWait();
 
   useEffect(() => {
-    if (!confirmEnd) return;
-    const t = setTimeout(() => setConfirmEnd(false), 4000);
+    if (armed === null) return;
+    const t = setTimeout(() => setArmed(null), 4000);
     return () => clearTimeout(t);
-  }, [confirmEnd]);
+  }, [armed]);
 
   return (
-    <>
-      <Section label="Turn timer" style={COLUMN}>
-        <Help>Counts each turn down for everyone, and nudges whoever acts when time is up. It never ends a turn.</Help>
-        <Segmented
-          label="Turn timer"
-          search="tracker.timer"
-          value={timerSec}
-          options={timerChoices(timerSec)}
-          onChange={(turnTimerSec) => actions.dispatch({ t: "room.update", settings: { turnTimerSec } })}
-        />
-      </Section>
-      <Section label="End" style={COLUMN}>
-        <Wrap>
-          <Button
-            size="sm"
-            variant="danger"
-            search="tracker.end"
-            armed={confirmEnd}
-            aria-busy={turnWait.waits || undefined}
-            onClick={() => {
-              if (turnWait.waits) return;
-              if (!confirmEnd) {
-                setConfirmEnd(true);
-                return;
-              }
-              setConfirmEnd(false);
-              actions.dispatch({ t: "encounter.end" });
-            }}
-          >
-            <TurnWords shown={turnWait.shown}>{confirmEnd ? pointerWords("Tap again to end the fight") : "End the fight"}</TurnWords>
-          </Button>
-        </Wrap>
-      </Section>
-    </>
+    <Button
+      size="sm"
+      variant="danger"
+      search="tracker.end"
+      armed={armed !== null}
+      aria-busy={turnWait.waits || undefined}
+      onClick={(event) => {
+        if (turnWait.waits) return;
+        if (armed === null) {
+          setArmed(event.detail === 0 ? "key" : "pointer");
+          return;
+        }
+        setArmed(null);
+        actions.dispatch({ t: "encounter.end" });
+      }}
+    >
+      <TurnWords shown={turnWait.shown}>{armed === null ? "End the fight" : armed === "key" ? "Press again to end the fight" : pointerWords("Tap again to end the fight")}</TurnWords>
+    </Button>
   );
 }
 
