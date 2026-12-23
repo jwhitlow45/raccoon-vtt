@@ -15,7 +15,7 @@ import { theme } from "../../lib/theme.ts";
 import { useRoomUi, useRoomView } from "../../state/view.ts";
 import { usePanelHere } from "../panels.ts";
 import { useDiceFolds } from "./diceFolds.ts";
-import { againInput, askedRoll, modeRepeat, recentRolls, rollVerdict, type RecentRow } from "./logic.ts";
+import { againInput, againNames, askedRoll, modeRepeat, recentRolls, rollVerdict, type RecentRow } from "./logic.ts";
 import { eventMarks, ProficientEvent, type LevelOf } from "./ProficientEvent.tsx";
 import { findMarks, marksTest, rollTarget, rollTest, type TextMark } from "./proficiencyPresentation.ts";
 import type { ThrowOrigin } from "./throw/store.ts";
@@ -255,7 +255,7 @@ function LastGrows(props: { children: ReactNode[] }) {
   );
 }
 
-function Row(props: { row: RecentRow; names: LogNames; levelOf: LevelOf; me: string; dm: boolean; open: boolean; again(rolls: DiceRollInput[], to: "all" | "dm", origin: ThrowOrigin): void }) {
+function Row(props: { row: RecentRow; names: LogNames; levelOf: LevelOf; me: string; dm: boolean; open: boolean; repeat: { action: string; name: string } | undefined; again(rolls: DiceRollInput[], to: "all" | "dm", origin: ThrowOrigin): void }) {
   const { row, names } = props;
   const [all, setAll] = useState(props.open);
   const scheme = useScheme();
@@ -296,8 +296,8 @@ function Row(props: { row: RecentRow; names: LogNames; levelOf: LevelOf; me: str
     </span>
   );
   const again =
-    canAgain && first ? (
-      <AgainButton row={row} inputs={inputs as DiceRollInput[]} dm={props.dm} again={props.again} />
+    canAgain && first && props.repeat ? (
+      <AgainButton row={row} inputs={inputs as DiceRollInput[]} repeat={props.repeat!} dm={props.dm} again={props.again} />
     ) : null;
   return (
     <li data-roll-row={row.ids.join(" ")} style={base}>
@@ -331,6 +331,7 @@ export function RecentRolls(props: { names: LogNames; me: string; open: string |
   const rows = useMemo(() => recentRolls(log, held), [log, held]);
   const levelOf = useProficiency();
   const summary = recentSummaryMarks(rows, props.names, dm, levelOf);
+  const repeats = againNames(rows, props.me, props.names);
   return (
     // A group is no landmark (components/Panel.tsx), so the mark sits on a plain box around it.
     <div data-dice-recent="" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)" }}>
@@ -340,7 +341,7 @@ export function RecentRolls(props: { names: LogNames; me: string; open: string |
         ) : (
           <ol style={{ listStyle: "none", margin: 0, padding: 0 }}>
             {rows.map((row) => (
-              <Row key={`${row.key}:${props.open !== null && row.ids.includes(props.open)}`} row={row} names={props.names} levelOf={levelOf} me={props.me} dm={dm} open={props.open !== null && row.ids.includes(props.open)} again={props.again} />
+              <Row key={`${row.key}:${props.open !== null && row.ids.includes(props.open)}`} row={row} names={props.names} levelOf={levelOf} me={props.me} dm={dm} open={props.open !== null && row.ids.includes(props.open)} repeat={repeats.get(row.key)} again={props.again} />
             ))}
           </ol>
         )}
@@ -355,7 +356,7 @@ export function RecentRolls(props: { names: LogNames; me: string; open: string |
 }
 
 /** A separate component keeps gesture hooks mounted only for repeatable own dice rows. */
-function AgainButton(props: { row: Extract<RecentRow, { kind: "dice" }>; inputs: DiceRollInput[]; dm: boolean; again(rolls: DiceRollInput[], to: "all" | "dm", origin: ThrowOrigin): void }) {
+function AgainButton(props: { row: Extract<RecentRow, { kind: "dice" }>; inputs: DiceRollInput[]; repeat: { action: string; name: string }; dm: boolean; again(rolls: DiceRollInput[], to: "all" | "dm", origin: ThrowOrigin): void }) {
   const { row } = props;
   const throws = useThrows();
   const blocked = useRollBlocked();
@@ -365,5 +366,5 @@ function AgainButton(props: { row: Extract<RecentRow, { kind: "dice" }>; inputs:
     onTap: () => props.again(props.inputs, row.to, throws.origin()),
     onRoll: (override) => { const inputs = modeRepeat(row.rolls, override, row.to); if (inputs) props.again(inputs, row.to, throws.origin()); },
   });
-  return <><IconButton icon="again" label={`Roll again: ${[askedRoll(first)?.formula, first.label === undefined ? undefined : labelText(first.label)].filter(Boolean).join(" ")}${row.rolls.length === 1 ? "" : ` and ${row.rolls.length - 1} more`}`} title="Roll again" {...menu.buttonProps} style={menu.pressStyle} />{menu.menu}</>;
+  return <><IconButton icon="again" label={props.repeat.name} data-rvtt-action={props.repeat.action} title="Roll again" {...menu.buttonProps} style={menu.pressStyle} />{menu.menu}</>;
 }

@@ -9,7 +9,7 @@ import { character, DM, member, P1, room, token } from "#shared/testutil.ts";
 import { memberInk } from "../../lib/accent.ts";
 import { theme } from "../../lib/theme.ts";
 import { diceFoldsSlot } from "./diceFolds.ts";
-import { againInput, recentRolls } from "./logic.ts";
+import { againInput, againNames, recentRolls } from "./logic.ts";
 
 /*
  * Recent rolls as a fold of the Dice panel (docs/design/design-v1-dice-pass.md 6.1
@@ -276,5 +276,62 @@ describe("an open roll no player could see (LP72-ROLL-1)", () => {
 
   test("a deleted token's roll keeps its mark", () => {
     assert.equal(marks(render(line({ ...GOBLIN, tokenId: "gone" }), { viewer: DM })), 1);
+  });
+});
+
+describe("Roll again names", () => {
+  const dice = (key: string, rolls: DiceRoll[], to: "all" | "dm" = "all") => ({ kind: "dice" as const, key, by: "p1", to, rolls, at: "", ids: [key] });
+  const roll = (extra: Partial<DiceRoll> = {}): DiceRoll => ({ formula: "1d20+3", faces: [10], total: 13, ...extra });
+  const named = (rows: Parameters<typeof againNames>[0]) => againNames(rows, "p1", namesOf(table([])));
+
+  test("rows that repeat different things never share a name, and the same thing shares one action", () => {
+    const rows = [
+      dice("a", [roll({ label: "Perception" })]),
+      dice("b", [roll({ label: "Stealth" })]),
+      dice("c", [roll()]),
+      dice("d", [roll()]),
+      dice("e", [roll()], "dm"),
+      dice("f", [roll({ label: "Perception", mode: "adv" })]),
+      dice("g", [roll(), roll({ label: "Stealth" })]),
+      dice("h", [roll(), roll({ label: "Perception" })]),
+    ];
+    const got = named(rows);
+    assert.deepEqual(
+      rows.map((r) => got.get(r.key)!.name),
+      [
+        "Roll again: 1d20+3 Perception",
+        "Roll again: 1d20+3 Stealth",
+        "Roll again: 1d20+3",
+        "Roll again: 1d20+3",
+        "Roll again: 1d20+3 in secret",
+        "Roll again: 1d20+3 Perception with Advantage",
+        "Roll again: 1d20+3 and 1d20+3 Stealth",
+        "Roll again: 1d20+3 and 1d20+3 Perception",
+      ],
+    );
+    assert.equal(got.get("c")!.action, got.get("d")!.action);
+    assert.equal(new Set([...got.values()].map((v) => v.action)).size, 7);
+  });
+
+  test("the creature, then the damage type and a number tell apart what still reads alike", () => {
+    const got = named([
+      dice("a", [roll({ characterId: "thorn" })]),
+      dice("b", [roll({ tokenId: "gob" })]),
+      dice("c", [roll({ type: "fire" })]),
+      dice("d", [roll({ type: "cold" })]),
+      dice("e", [roll({ critOn: 19 })]),
+    ]);
+    const all = [...got.values()].map((v) => v.name);
+    assert.deepEqual(all.slice(0, 2), ["Roll again: 1d20+3 Thorn", "Roll again: 1d20+3 Goblin 1"]);
+    assert.deepEqual(all.slice(2), ["Roll again: 1d20+3 fire", "Roll again: 1d20+3 cold", "Roll again: 1d20+3"]);
+  });
+
+  test("a number is the last resort", () => {
+    const got = named([dice("a", [roll({ critOn: 19 })]), dice("b", [roll({ critOn: 18 })])]);
+    assert.deepEqual([...got.values()].map((v) => v.name), ["Roll again: 1d20+3", "Roll again: 1d20+3, 2"]);
+  });
+
+  test("another member's rows get none", () => {
+    assert.equal(named([{ ...dice("a", [roll()]), by: "p2" }]).size, 0);
   });
 });

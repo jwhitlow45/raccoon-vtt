@@ -2,7 +2,7 @@ import { acceptsRollMode, type RollModeOverride } from "./rollMode.ts";
 import { askedCritical } from "#shared/dice/crit.ts";
 import { applyMode, formatFormula, formulaRange, parseFormula, parseRollText, type AdvantageMode } from "#shared/dice/formula.ts";
 import { hitOf, naturalOf } from "#shared/dice/roll.ts";
-import { critSumText, oneDamage } from "#shared/logText.ts";
+import { creatureName, critSumText, labelText, oneDamage, type LogNames } from "#shared/logText.ts";
 import type { DiceResult, DiceRoll, LogEntry, LogEvent } from "#shared/model.ts";
 import type { DiceRollInput } from "#shared/protocol.ts";
 
@@ -233,6 +233,47 @@ export function againInput(roll: DiceRoll): DiceRollInput | null {
   if ((roll.initiative || roll.hidden) && input.creature) input.initiative = true;
   if (roll.save !== undefined && input.creature) input.save = roll.save;
   return input;
+}
+
+/**
+ * The Roll again buttons of one roller's rows, by row key. `action` is the
+ * row's whole repeat, every roll as Again sends it and who sees it, so rows
+ * that repeat the same thing share it and may share a name. Rows that repeat
+ * different things never share a name: a name holds each roll's formula,
+ * label and mode and says a secret row is secret, and only where that reads
+ * alike does it gain the creature, then the damage type or the critical
+ * mark, then a number.
+ */
+export function againNames(rows: readonly RecentRow[], me: string, names: LogNames): Map<string, { action: string; name: string }> {
+  const repeats = rows.flatMap((row) => {
+    if (row.kind !== "dice" || row.by !== me) return [];
+    const inputs = row.rolls.map(againInput);
+    return inputs.every((i): i is DiceRollInput => i !== null) ? [{ row, inputs, action: JSON.stringify([row.to, inputs]) }] : [];
+  });
+  type Repeat = (typeof repeats)[number];
+  const words = (repeat: Repeat, detail: number) => {
+    const rolls = repeat.row.rolls.map((roll, i) => {
+      const input = repeat.inputs[i]!;
+      const creature = detail > 0 && (roll.tokenId !== undefined || roll.characterId !== undefined) ? creatureName(names, roll) : undefined;
+      const mode = input.mode === "adv" ? "with Advantage" : input.mode === "dis" ? "with Disadvantage" : undefined;
+      const extra = detail > 1 ? [input.type, input.critical ? "critical" : undefined] : [];
+      return [input.formula, creature, input.label === undefined ? undefined : labelText(input.label), ...extra, mode].filter(Boolean).join(" ");
+    });
+    return `Roll again: ${rolls.join(" and ")}${repeat.row.to === "dm" ? " in secret" : ""}`;
+  };
+  const chosen = new Map(repeats.map((r) => [r.action, words(r, 0)]));
+  const byAction = new Map(repeats.map((r) => [r.action, r]));
+  const alike = () => {
+    const actions = new Map<string, string[]>();
+    for (const [action, name] of chosen) actions.set(name, [...(actions.get(name) ?? []), action]);
+    return [...actions.values()].filter((group) => group.length > 1);
+  };
+  for (const detail of [1, 2]) {
+    for (const action of alike().flat()) chosen.set(action, words(byAction.get(action)!, detail));
+  }
+  // Newest first, so the newest of rows still alike keeps the plain name.
+  for (const group of alike()) group.slice(1).forEach((action, i) => chosen.set(action, `${chosen.get(action)}, ${i + 2}`));
+  return new Map(repeats.map((r) => [r.row.key, { action: `roll-again:${r.action}`, name: chosen.get(r.action)! }]));
 }
 
 /** Every member must accept the chosen mode. Repeats rebuild no current creature sources. */
