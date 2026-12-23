@@ -289,6 +289,48 @@ describe("news from before", () => {
   });
 });
 
+describe("hits a player's page never showed", () => {
+  const start = () => {
+    const s = room({ scenes: { s1: scene("s1", { fogEnabled: true, bounds: { w: 20, h: 20 } }) }, tokens: { g1: goblin({ hpVisibility: "exact" }) } });
+    reveal(s, "s1", { x: 0, y: 0, w: 10, h: 10 });
+    return s;
+  };
+  const hit = (s: RoomState, amount: number, seq: number) => apply(s, { t: "actor.hp", target: { tokenId: "g1" }, change: { kind: "damage", amount } }, DM, seq);
+  const away = {
+    fog: (s: RoomState, gone: boolean, seq: number) => apply(s, { t: "token.move", tokenId: "g1", x: gone ? 15 : 4, y: 4 }, DM, seq),
+    hidden: (s: RoomState, gone: boolean, seq: number) => apply(s, { t: "token.update", tokenId: "g1", patch: { visibility: gone ? "dm" : "all" } }, DM, seq),
+  };
+
+  for (const how of ["fog", "hidden"] as const) {
+    for (const when of ["in the batch that took it away", "while it was out of sight"] as const) {
+      test(`${how}: a hit ${when} is no news once the goblin is back, and the next hit is`, () => {
+        const p = new Device(P1);
+        let s = start();
+        p.snapshot(s);
+        if (when === "while it was out of sight") {
+          s = away[how](s, true, 2);
+          p.ev(s);
+          s = hit(s, 1, 3);
+        } else s = away[how](hit(s, 1, 2), true, 3);
+        assert.equal(p.view(s).tokens.g1, undefined, "the goblin is still in the player's copy, so this case shows nothing");
+        p.ev(s);
+        p.settle();
+        s = away[how](s, false, 4);
+        p.ev(s);
+        // The Log itself brings back a hit the player could see as it fell.
+        assert.equal(p.view(s).log.some((l) => l.data?.type === "hp"), when === "in the batch that took it away");
+        p.settle();
+        assert.deepEqual(p.room, []);
+        s = hit(s, 2, 5);
+        p.ev(s);
+        p.settle();
+        assert.equal(p.room.length, 1);
+        assert.match(p.room[0]!, /^Goblin takes 2 damage/);
+      });
+    }
+  }
+});
+
 describe("the life notice", () => {
   test("dying, with a row in the encounter, speaks once, assertively, to the owner alone", () => {
     const owner = new Device(P1);

@@ -60,9 +60,18 @@ export function createHostReader(input: HostInputs): (s: HostState) => void {
     return input.sayMoves() ? "all" : "noMoves";
   };
 
+  /*
+   * Takes everything up to now as read: to the newest line held or the
+   * room's own sequence, whichever is later, and never back. A creature out
+   * of a player's sight takes its lines out of their Log, so the newest line
+   * held may be an old one, and the creature's return would bring its old
+   * hits as new.
+   */
+  const readTo = (s: HostState, newest: string | null) => {
+    for (const id of [`${s.seq ?? 0}:Infinity`, newest]) if (id !== null && (cursor === null || compareLogIds(id, cursor) > 0)) cursor = id;
+  };
+
   const baseline = (s: HostState, view: View) => {
-    // Past everything up to now, and never back. A creature out of a player's sight takes its lines out of their Log, so the newest line held may be an old one, and the creature's return would bring its old hits as new.
-    for (const id of [`${s.seq ?? 0}:Infinity`, ...view.log.map((line) => line.id)]) if (cursor === null || compareLogIds(id, cursor) > 0) cursor = id;
     places = placesOf(view, s.sceneId);
     input.announcer.baseline(new Map([...places].map(([id, p]) => [id, p.where])));
     prev = view;
@@ -134,6 +143,7 @@ export function createHostReader(input: HostInputs): (s: HostState) => void {
       return;
     }
     const read = linesSince(cursor, view.log);
+    readTo(s, read.cursor);
     const fresh = (s.snapshots ?? 0) !== snapshots || here !== where || gate !== gateWas || prev === null;
     snapshots = s.snapshots ?? 0;
     where = here;
@@ -149,7 +159,6 @@ export function createHostReader(input: HostInputs): (s: HostState) => void {
     }
     const was = prev!;
     prev = view;
-    cursor = read.cursor;
     const ev = s.lastEv;
     const ownSeqs = new Set(ev && ev.n !== evWas ? ev.ownCorrectionSeqs : []);
     evWas = ev?.n ?? evWas;
