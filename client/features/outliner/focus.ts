@@ -23,8 +23,8 @@ import { frameRect, type OutlineRow } from "./rows.ts";
  * becomes the area tool's pick, and a stamp or a light opens the builder in
  * its mode with it selected. The rest have no selection, so their outline
  * flashes. A row whose tool is a part hidden on this device only frames the
- * thing, with no tool (docs/design/design-v1-features.md 8): the Outliner is
- * the DM's, so the DM's choices decide.
+ * thing, with no tool (docs/design/design-v1-features.md 8): only the DM's
+ * rows name a tool, so the DM's choices decide.
  *
  * The caller closes a phone's sheet first, so the item is not under it.
  */

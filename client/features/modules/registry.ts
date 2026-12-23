@@ -515,7 +515,7 @@ export function moduleById(id: ModuleId): ModuleDef {
   return BY_ID.get(id)!;
 }
 
-/** The parts a role has, in registry order: 24 for a DM, 16 for a player. */
+/** The parts a role has, in registry order: 24 for a DM, 17 for a player. */
 export function modulesFor(role: Role): ModuleDef[] {
   return MODULES.filter((m) => m.roles[role] !== undefined);
 }

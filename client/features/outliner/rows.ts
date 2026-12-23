@@ -14,8 +14,10 @@ import { otherFloorRows, sceneFloorIds } from "./otherFloors.ts";
 
 /**
  * The scene outliner's rows (docs/design/design-v1-dm-tools.md 3.2), as pure
- * functions over the DM's view: everything on the scene in view, grouped,
- * each with what players get of it and the rectangle a tap frames.
+ * functions over the device's view. The DM's rows are everything on the
+ * scene in view, grouped, each with what players get of it and the
+ * rectangle a tap frames. A player's (playerRows) are the creatures and
+ * objects alone, with no marks.
  *
  * What players get is read through the projection itself, never a second
  * copy of its rules: the scene's contents are projected once for a player

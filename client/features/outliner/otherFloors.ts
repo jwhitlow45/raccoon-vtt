@@ -25,7 +25,7 @@ export function hasOtherFloors(whole: Pick<RoomState, "scenes">, sceneId: SceneI
   return floorsOf(whole, sceneId).length > 1;
 }
 
-/** The rows of every creature and object on the other floors of the scene, each with its floor's name for a detail. */
+/** The rows of every creature and object on the other floors of the scene, each with its cell and its floor's name for a detail. */
 export function otherFloorRows(whole: RoomState, sceneId: SceneId, labels: Labels): OutlineRow[] {
   const floors = floorsOf(whole, sceneId);
   if (floors.length < 2) return [];
