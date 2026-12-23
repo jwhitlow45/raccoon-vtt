@@ -1,5 +1,6 @@
 import { pointerWords } from "../../lib/pointerWords.ts";
 import { Fragment, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type RefObject } from "react";
+import { useStore } from "zustand";
 import type { CustomMonster, PartyGroup, SavedEncounter, SavedEncounterMonster } from "#shared/model.ts";
 import { LIMITS } from "#shared/limits.ts";
 import { MAX_ENCOUNTER_CREATURES, MAX_ENCOUNTER_KINDS, MAX_PARTY_GROUPS, savedEncounterInputSchema } from "#shared/protocol.ts";
@@ -22,7 +23,7 @@ import { nearInScrollBox } from "../../lib/reveal.ts";
 import { useSaid } from "../../lib/said.ts";
 import { useUnsavedInput, useUnsavedSince } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
-import { useRoomScope } from "../../state/scope.ts";
+import { useRoomScope, useScoped } from "../../state/scope.ts";
 import { fightAhead } from "../../state/store.ts";
 import type { RoomView } from "../../state/types.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
@@ -64,8 +65,10 @@ import {
   type Draft,
   type MonsterRef,
 } from "./draft.ts";
-import { editDraft, elsewhereWords, followRoom, hasChanges, openEncounter, savedAs, saveLabel, savePressed, sentSaves, type Editing } from "./editing.ts";
+import { editDraft, elsewhereWords, hasChanges, savedAs, saveLabel, savePressed } from "./editing.ts";
 import { HoldStill } from "./holdStill.ts";
+import { changeKept, choosePlacing, leaveKept, openKept, renameKept, savedKept } from "./keep.ts";
+import { keptEncounterSlot, type OpenEncounter, type PlaceChoices } from "./kept.ts";
 import { useSrdMonsters, type SrdList } from "./useSrd.ts";
 import { SrdLoadFailed } from "../monsters/SrdLoadFailed.tsx";
 import { PartyEditor } from "./PartyEditor.tsx";
@@ -83,18 +86,20 @@ const MAX_RESULTS = 30;
 
 export default function EncountersPanel(props: PanelProps) {
   const srd = useSrdMonsters();
-  const [open, setOpen] = useState<{ id: string | null; key: number } | null>(null);
+  const kept = useScoped(keptEncounterSlot);
+  const room = useRoomStore();
+  const open = useStore(kept.store, (s) => s.open);
   const foot = useRef<HTMLDivElement>(null);
   if (open) {
     return (
       <Fragment key={open.key}>
-        <Builder id={open.id} srd={srd} close={props.close} foot={foot} onBack={() => setOpen(null)} onSaved={(id) => setOpen({ id, key: open.key + 1 })} />
+        <Builder open={open} srd={srd} close={props.close} foot={foot} />
         {/* Room at the editor's foot for the scroll that keeps a pressed Add one row still where the content is too short (holdStill.ts). Its height is set there, never by React. Outside the editor's grid, whose gap an empty row would still take. */}
         <div ref={foot} aria-hidden="true" data-encounter-foot="" />
       </Fragment>
     );
   }
-  return <EncounterList srd={srd} onOpen={(id) => setOpen({ id, key: 0 })} />;
+  return <EncounterList srd={srd} onOpen={(id) => openKept(kept, room, id)} />;
 }
 
 function useRoomMonsters(): Readonly<Record<string, CustomMonster>> | undefined {
@@ -159,16 +164,12 @@ function summary(e: SavedEncounter, srd: SrdList, monsters: Readonly<Record<stri
   return parts.join(" · ");
 }
 
-/** One encounter's editor. Exported for its test. */
-export function Builder(props: { id: string | null; srd: SrdList; close: PanelClose; foot: RefObject<HTMLDivElement | null>; onBack(): void; onSaved(id: string): void }) {
+/** The editor of the encounter kept open (kept.ts). Exported for its test. */
+export function Builder(props: { open: OpenEncounter; srd: SrdList; close: PanelClose; foot: RefObject<HTMLDivElement | null> }) {
   const actions = useRoomActions();
-  // The confirmed copy, since the view holds this device's own saves before the server takes them (editing.ts).
-  const copy = useRoomView((s) => (props.id === null ? undefined : (s.confirmed ?? s.view)?.savedEncounters[props.id]));
-  const pending = useRoomView((s) => s.pending);
-  const sent = useMemo(() => sentSaves(pending, props.id), [pending, props.id]);
-  const [kept, setEditing] = useState<Editing>(() => openEncounter(copy, sent));
-  const editing = followRoom(kept, copy, sent);
-  if (editing !== kept) setEditing(editing);
+  const kept = useScoped(keptEncounterSlot);
+  const room = useRoomStore();
+  const { id, editing } = props.open;
   const { draft } = editing;
   const saved = savedAs(editing);
   const monsters = useRoomMonsters();
@@ -191,7 +192,7 @@ export function Builder(props: { id: string | null; srd: SrdList; close: PanelCl
   const named = draft.name.trim() !== "";
 
   const edit = (next: Draft) => {
-    setEditing((e) => editDraft(e, next));
+    changeKept(kept, (e) => editDraft(e, next));
     setError(null);
     setLeaving(false);
   };
@@ -200,11 +201,11 @@ export function Builder(props: { id: string | null; srd: SrdList; close: PanelCl
     if (!named) return;
     // Saving answers the back button's question, so it stops asking until the next tap on it.
     setLeaving(false);
-    if (saved && props.id !== null) {
+    if (saved && id !== null) {
       const patch = encounterPatch(saved, draft);
       if (!patch) return;
-      setEditing(savePressed);
-      if (actions.dispatch({ t: "savedEncounter.update", encounterId: props.id, patch }) === null) setError("This encounter could not be saved.");
+      changeKept(kept, savePressed);
+      if (actions.dispatch({ t: "savedEncounter.update", encounterId: id, patch }) === null) setError("This encounter could not be saved.");
       return;
     }
     // A new one, or one deleted while it was open here, which saving makes again.
@@ -214,7 +215,12 @@ export function Builder(props: { id: string | null; srd: SrdList; close: PanelCl
       setError(`This encounter could not be saved: ${checked.error.issues[0]?.message ?? "it is not valid"}.`);
       return;
     }
-    if (actions.dispatch({ t: "savedEncounter.create", encounter: input }) !== null) props.onSaved(input.id);
+    let made = input.id;
+    const onRemint = (ids: ReadonlyMap<string, string>) => {
+      made = ids.get(made) ?? made;
+      renameKept(kept, room, ids);
+    };
+    if (actions.dispatch({ t: "savedEncounter.create", encounter: input }, { onRemint }) !== null) savedKept(kept, room, made);
     else setError("This encounter could not be saved.");
   };
 
@@ -224,7 +230,7 @@ export function Builder(props: { id: string | null; srd: SrdList; close: PanelCl
       setLeaving(true);
       return;
     }
-    props.onBack();
+    leaveKept(kept);
   };
 
   // Remove brings the next monster's Remove up under the finger.
@@ -233,7 +239,9 @@ export function Builder(props: { id: string | null; srd: SrdList; close: PanelCl
   usePanelHeader({
     title: draft.name.trim() || editing.base?.name || "New encounter",
     parent: "Encounters",
-    id: props.id ?? "new",
+    id: id ?? "new",
+    // For an editor the panel opened onto, whose row was not pressed since.
+    backTo: id === null ? ["encounter-new"] : [`encounter-${id}`, "encounter-new"],
     onBack: back,
     armed: leaving ? "Discard changes?" : null,
   });
@@ -284,7 +292,7 @@ export function Builder(props: { id: string | null; srd: SrdList; close: PanelCl
         <AddMonsters srd={props.srd} monsters={monsters} draft={draft} foot={props.foot} onAdd={edit} />
       </Section>
 
-      <PlaceSection draft={draft} srd={props.srd} close={props.close} />
+      <PlaceSection draft={draft} srd={props.srd} close={props.close} choices={props.open.choices} onChoose={(next) => choosePlacing(kept, next)} />
 
       <Section label="Party">
         <PartyEditor party={draft.party} roomParty={roomParty} onChange={(next) => edit({ ...draft, party: next })} />
@@ -300,9 +308,9 @@ export function Builder(props: { id: string | null; srd: SrdList; close: PanelCl
         <Help>From the SRD 5.2.1 XP Budget per Character table: each character adds its level's budget, and the monsters' XP from their stat blocks must stay within it.</Help>
       </Section>
 
-      {saved && props.id !== null ? (
+      {saved && id !== null ? (
         <Section label="Remove">
-          <ConfirmButton icon="delete" confirm="Tap again to delete" onConfirm={() => props.id !== null && actions.dispatch({ t: "savedEncounter.delete", encounterId: props.id }) !== null && props.onBack()}>
+          <ConfirmButton icon="delete" confirm="Tap again to delete" onConfirm={() => actions.dispatch({ t: "savedEncounter.delete", encounterId: id }) !== null && leaveKept(kept)}>
             Delete encounter
           </ConfirmButton>
         </Section>
@@ -317,7 +325,7 @@ export function Builder(props: { id: string | null; srd: SrdList; close: PanelCl
  * It places what the builder shows, saved or not, and one undo takes it all
  * back.
  */
-function PlaceSection(props: { draft: Draft; srd: SrdList; close: PanelClose }) {
+function PlaceSection(props: { draft: Draft; srd: SrdList; close: PanelClose; choices: PlaceChoices; onChoose(next: PlaceChoices): void }) {
   const actions = useRoomActions();
   const ui = useRoomUi();
   const scope = useRoomScope();
@@ -326,8 +334,7 @@ function PlaceSection(props: { draft: Draft; srd: SrdList; close: PanelClose }) 
   // A start still waiting for its answer counts, so the creatures join it behind the start.
   const fighting = useFightAhead() !== null;
   const monsters = useRoomMonsters();
-  const [hidden, setHidden] = useState(false);
-  const [addToFight, setAddToFight] = useState(true);
+  const { hidden, addToFight } = props.choices;
   // Only Place sends the choices, so a sheet's swipe springs back once either changed (docs/design/design-v1-sheet-swipe.md 4.5).
   useUnsavedSince({ hidden, addToFight });
   const lines = props.draft.monsters;
@@ -389,8 +396,8 @@ function PlaceSection(props: { draft: Draft; srd: SrdList; close: PanelClose }) 
       {waiting ? <Loading text="Loading the monsters…" /> : null}
       {deleted > 0 ? <Notice>{deleted === 1 ? "1 creature" : `${deleted} creatures`} of a monster deleted from this room will be left out.</Notice> : null}
       <div>
-        <Checkbox checked={hidden} onChange={setHidden} label="Hidden from players" help="Reveal them later from their tokens." />
-        {fighting ? <Checkbox checked={addToFight} onChange={setAddToFight} label="Add them to the fight" help="Each gets a row, grouped with the same monsters for one Initiative value." /> : null}
+        <Checkbox checked={hidden} onChange={(next) => props.onChoose({ hidden: next, addToFight })} label="Hidden from players" help="Reveal them later from their tokens." />
+        {fighting ? <Checkbox checked={addToFight} onChange={(next) => props.onChoose({ hidden, addToFight: next })} label="Add them to the fight" help="Each gets a row, grouped with the same monsters for one Initiative value." /> : null}
       </div>
       {/* One above the other: side by side, the longer label runs past a 360 px side panel. */}
       <div style={{ display: "grid", gap: theme.space(2) }}>

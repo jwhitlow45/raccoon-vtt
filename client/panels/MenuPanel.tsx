@@ -8,6 +8,7 @@ import { Row } from "../components/Row.tsx";
 import ThisDevice, { deviceDetail } from "../features/device/ThisDevice.tsx";
 import { usePreview } from "../features/dm/previewContext.ts";
 import { GUIDE_PATH } from "../features/guide/guide.ts";
+import { useUnsavedEncounter } from "../features/encounters/kept.ts";
 import { useJobActive } from "../features/handouts/pdf/live.ts";
 import { joinLinkToShare } from "../features/dm/shareLink.ts";
 import FeaturesPage from "../features/modules/FeaturesPage.tsx";
@@ -29,6 +30,7 @@ import { navigate } from "../lib/navigation.ts";
 import { formatRoomId } from "../lib/roomId.ts";
 import { theme } from "../lib/theme.ts";
 import { useScoped } from "../state/scope.ts";
+import { leaveQuestion } from "./leaveQuestion.ts";
 import { menuPageSlot, useMenuPageShown } from "./menuPage.ts";
 import { useKeyHint, withKey } from "../state/shortcuts.ts";
 import { useRoomUi, useRoomView } from "../state/view.ts";
@@ -67,9 +69,10 @@ export default function MenuPanel(props: PanelProps) {
   const page = useMenuPageShown(pages);
   const setPage = pages.setPage;
   const [copied, setCopied] = useState(false);
-  // Leave room asks once while a PDF upload is under way on this device (docs/design/design-v1-pdf-handouts.md 4.1.6).
-  const uploading = useJobActive();
-  const [asking, setAsking] = useState(false);
+  // Leave room asks once while a PDF upload is under way on this device (docs/design/design-v1-pdf-handouts.md 4.1.6), or an encounter is left open with unsaved changes.
+  const wouldAsk = leaveQuestion({ uploading: useJobActive(), unsavedEncounter: useUnsavedEncounter() });
+  // The words as they were asked, so an upload that ends meanwhile does not take the question from under the finger.
+  const [asking, setAsking] = useState<string | null>(null);
   const question = useRef<HTMLParagraphElement>(null);
   useLayoutEffect(() => {
     if (asking) question.current?.focus();
@@ -150,12 +153,12 @@ export default function MenuPanel(props: PanelProps) {
         }
         disabled={preview !== null}
         opener="menu-leave"
-        onClick={() => (uploading && !asking ? setAsking(true) : leave())}
+        onClick={() => (wouldAsk && !asking ? setAsking(wouldAsk) : leave())}
       />
       {asking ? (
         <div role="group" aria-label="Leave the room" style={{ display: "grid", gap: theme.space(2), padding: `0 ${theme.space(1)}px` }}>
           <p ref={question} tabIndex={-1} style={{ margin: 0, fontSize: theme.font.body14 }}>
-            A PDF is still uploading. Leave anyway? This device offers to remove its pages next time.
+            {asking}
           </p>
           <div style={{ display: "flex", gap: theme.space(2), flexWrap: "wrap" }}>
             <Button variant="danger" size="sm" onClick={leave}>
@@ -166,7 +169,7 @@ export default function MenuPanel(props: PanelProps) {
               onClick={(e) => {
                 // Stay takes the question away, so focus goes back to Leave room rather than to the page.
                 e.currentTarget.closest("nav")?.querySelector<HTMLElement>('[data-opener="menu-leave"]')?.focus();
-                setAsking(false);
+                setAsking(null);
               }}
             >
               Stay

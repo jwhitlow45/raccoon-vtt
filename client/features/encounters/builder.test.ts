@@ -11,23 +11,18 @@ import { SAID_MS, SaidWords, type Said } from "../../lib/said.ts";
 import { createRoomStore } from "../../state/store.ts";
 import { applyTestHistory, FakeClock, FakeOutbox } from "../../state/testing.ts";
 import type { Draft } from "./draft.ts";
-import type { Editing } from "./editing.ts";
+import type { PlaceChoices } from "./kept.ts";
 
 /*
  * The encounter editor over a real room store and a server of its own,
  * while a second DM, or this DM's second device, changes the same
  * encounter: the label on Save, what a save sends, and the words, shown
  * and spoken. Server rendering keeps no state between renders and runs no
- * effects, so the editor's state, its spoken region and its effect are kept
- * here, and it is drawn again after each step, as a commit would.
+ * effects, so the editor's spoken region and its effect are kept here, and
+ * it is drawn again after each step, as a commit would. The encounter
+ * itself is kept by the Room page's scope, as in the app.
  */
 
-const stateKey = Symbol.for("encounter-builder-state");
-let kept: Editing | null = null;
-(globalThis as Record<symbol, unknown>)[stateKey] = (initial: () => Editing) => {
-  kept ??= initial();
-  return [kept, (next: Editing | ((e: Editing) => Editing)) => void (kept = typeof next === "function" ? next(kept!) : next)];
-};
 const speechKey = Symbol.for("encounter-builder-speech");
 type Effect = { run(): void; deps: readonly unknown[] };
 let region: Said = { key: 0, text: "" };
@@ -38,16 +33,15 @@ let committed: Effect[] = [];
 (globalThis as Record<symbol, unknown>)[speechKey] = {
   said: () => [region, say],
   effect: (run: () => void, deps: readonly unknown[]) => void effects.push({ run, deps }),
+  header: (now: { onBack(): void }) => void (header = now),
 };
+let header: { onBack(): void } | null = null;
 registerHooks({
   load(url, context, next) {
     const result = next(url, context);
     if (!url.endsWith("/encounters/EncountersPanel.tsx")) return result;
     let source = String(result.source);
-    const state = /useState\s*\((?=\(\) => openEncounter\()/;
-    assert.match(source, state, "the editor still keeps its Editing in a state of its own");
-    source = source.replace(state, `globalThis[Symbol.for("encounter-builder-state")](`);
-    for (const [hook, name] of [["useSaid(", "said("], ["useEffect(", "effect("]] as const) {
+    for (const [hook, name] of [["useSaid(", "said("], ["useEffect(", "effect("], ["usePanelHeader(", "header("]] as const) {
       assert.ok(source.includes(hook), `the editor still uses ${hook}`);
       source = source.replaceAll(hook, `globalThis[Symbol.for("encounter-builder-speech")].${name}`);
     }
@@ -61,6 +55,8 @@ const { drawn } = await import("../../components/testing/drawn.ts");
 const { RoomProvider } = await import("../../state/view.ts");
 const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
 const { Notice } = await import("../../components/Notice.tsx");
+const { openKept } = await import("./keep.ts");
+const { keptEncounterSlot } = await import("./kept.ts");
 const { AddMonsters, Builder } = await import("./EncountersPanel.tsx");
 
 const CO_DM: Viewer = { memberId: "dm2", role: "dm" };
@@ -81,16 +77,20 @@ function find(node: ReactNode, test: (el: El) => boolean, out: El[] = []): El[] 
 
 /** The editor open on Crypt, two goblins, or on a new encounter. */
 function editor(opened: "crypt" | "new" = "crypt") {
-  kept = null;
-  region = { key: 0, text: "" };
-  words = new SaidWords((next) => void (region = next));
-  say = (text) => words.say(text);
-  committed = [];
+  /** The panel shows anew, so its spoken region starts empty and its effects run. */
+  const mount = () => {
+    region = { key: 0, text: "" };
+    words = new SaidWords((next) => void (region = next));
+    say = (text) => words.say(text);
+    committed = [];
+  };
+  mount();
   const crypt: SavedEncounter = { id: "crypt", rev: 0, name: "Crypt", monsters: [goblins(2)] };
   const monsters = Object.fromEntries([["goblin", "Goblin"], ["ogre", "Ogre"], ["wolf", "Wolf"]].map(([id, name]) => [id!, customMonster(id!, { name: name! })]));
   const server = new LocalServer(roomState({ monsters, savedEncounters: { crypt } }), DM, "s1");
   const outbox = new FakeOutbox();
-  const store = createRoomStore({ roomId: "R1", you: DM, clock: new FakeClock(), random: () => 0.5, clientId: "c1" });
+  const clock = new FakeClock();
+  const store = createRoomStore({ roomId: "R1", you: DM, clock, random: () => 0.5, clientId: "c1" });
   store.setOutbox(outbox);
   const connect = () => {
     store.suspend();
@@ -103,9 +103,24 @@ function editor(opened: "crypt" | "new" = "crypt") {
   outbox.sent = [];
 
   // Server rendering reads a store's first state, so this one's first is its latest.
-  const latest = { ...store.store, getInitialState: store.store.getState };
-  let id: string | null = opened === "crypt" ? "crypt" : null;
-  let left = false;
+  let followers = 0;
+  const latest = {
+    ...store.store,
+    getInitialState: store.store.getState,
+    subscribe: (listener: Parameters<typeof store.store.subscribe>[0]) => {
+      followers += 1;
+      const stop = store.store.subscribe(listener);
+      return () => ((followers -= 1), stop());
+    },
+  };
+  const scope = new RoomScope();
+  const kept = scope.get(keptEncounterSlot);
+  const open = () => {
+    const now = kept.store.getState().open;
+    assert.ok(now, "an encounter is open");
+    return now;
+  };
+  let shown = true;
   /** What each draw that differed showed in its notice and held in its spoken region. */
   const draws: { notice: string; region: Said }[] = [];
   const draw = () => {
@@ -124,13 +139,13 @@ function editor(opened: "crypt" | "new" = "crypt") {
     return tree;
   };
   const render = () =>
-    drawn(Builder, { id, srd: { list: [], byId: new Map(), failed: false } as never, close: (() => {}) as never, foot: { current: null }, onBack: () => void (left = true), onSaved: (next) => ((id = next), (kept = null)) }, (child) =>
-      createElement(RoomScopeProvider, { scope: new RoomScope(), children: createElement(RoomProvider, { store: latest, actions: store, ui: store.ui, children: child } as never) }),
+    drawn(Builder, { open: open(), srd: { list: [], byId: new Map(), failed: false } as never, close: (() => {}) as never, foot: { current: null } }, (child) =>
+      createElement(RoomScopeProvider, { scope, children: createElement(RoomProvider, { store: latest, actions: store, ui: store.ui, children: child } as never) }),
     );
   const saveButton = () => find(draw(), (el) => el.props.variant === "primary" && /^Save/.test(String(el.props.children)))[0] as ReactElement<{ children: string; disabled: boolean; onClick(): void }>;
   const receive = (msg: ServerMessage) => {
     if (msg.t === "ev") store.applyEv(msg);
-    draw();
+    if (shown) draw();
   };
   const sent = () => {
     const ops = outbox.sent.flatMap((m) => (m.t === "op" ? [{ n: m.n, op: m.op as ClientOp }] : []));
@@ -138,10 +153,43 @@ function editor(opened: "crypt" | "new" = "crypt") {
     return ops;
   };
   const external = (op: Op) => server.external(op, CO_DM)!;
+  openKept(kept, latest, opened === "crypt" ? "crypt" : null);
   draw();
   return {
     server,
     connect: () => (connect(), draw()),
+    /** Another panel tab, or the sheet's X: the panel unmounts. */
+    shut: () => void (shown = false),
+    comeBack() {
+      shown = true;
+      mount();
+      draw();
+    },
+    /** One press on the header's back button. */
+    back() {
+      draw();
+      header!.onBack();
+    },
+    remove() {
+      const button = find(draw(), (el) => el.props.children === "Delete encounter")[0] as ReactElement<{ onConfirm(): void }>;
+      button.props.onConfirm();
+    },
+    open: () => kept.store.getState().open,
+    /** The room's answer to a reconnect that asks whether a create landed. */
+    recordOf(held: boolean) {
+      const asks = outbox.sent.flatMap((m) => (m.t === "ids" ? [m] : []));
+      assert.ok(asks.length > 0, "the page asks the room about its create");
+      for (const { k, ids } of asks) store.receiveIds({ t: "ids", k, held: held ? ids : [], notHeld: held ? [] : ids, pending: [] });
+      outbox.sent = outbox.sent.filter((m) => m.t !== "ids");
+    },
+    reconnect: connect,
+    /** Offline until the next connect, for this long. */
+    offline: (ms: number, work: () => void) => (store.suspend(), work(), clock.advance(ms)),
+    /** How many listeners of the room's the editor has on. */
+    followers: () => followers,
+    end: () => scope.dispose(),
+    unsaved: () => kept.store.getState().unsaved,
+    choices: () => find(draw(), (el) => el.props.onChoose !== undefined)[0] as ReactElement<{ choices: PlaceChoices; onChoose(next: PlaceChoices): void }>,
     sent,
     receive,
     external,
@@ -166,8 +214,7 @@ function editor(opened: "crypt" | "new" = "crypt") {
     name: () => (find(draw(), (el) => el.type === AddMonsters)[0]!.props.draft as Draft).name,
     words: () => find(draw(), (el) => el.type === Notice).map((el) => String(el.props.children)),
     room: (of = "crypt") => server.state.savedEncounters[of],
-    id: () => id,
-    left: () => left,
+    id: () => open().id,
     draw,
     draws: () => draws,
     /** Each utterance, in order: words that came into the region, once for each node that brought them. */
@@ -516,5 +563,167 @@ describe("the words as a screen reader hears them", () => {
     const e = editor();
     e.receive(e.external({ t: "savedEncounter.delete", encounterId: "crypt" } as Op));
     assert.deepEqual(e.heard(), ["This encounter was deleted. Saving makes it again."]);
+  });
+});
+
+describe("an encounter left open while its panel is shut", () => {
+  test("a changed one and a new one come back as they were left, and count as unsaved meanwhile", () => {
+    for (const opened of ["crypt", "new"] as const) {
+      const e = editor(opened);
+      assert.equal(e.unsaved(), false, "nothing changed yet");
+      e.edit({ name: "Gate", monsters: [goblins(3), wolf] });
+      e.shut();
+      assert.equal(e.unsaved(), true);
+      e.comeBack();
+      assert.deepEqual([e.label(), e.name(), e.list()], [opened === "new" ? "Save encounter" : "Save changes", "Gate", [goblins(3), wolf]]);
+      e.back();
+      assert.ok(e.open(), "Back still asks before it leaves");
+    }
+  });
+
+  test("one with nothing changed comes back too, counts for nothing, and one press on Back leaves it", () => {
+    for (const opened of ["crypt", "new"] as const) {
+      const e = editor(opened);
+      e.shut();
+      e.comeBack();
+      assert.deepEqual([e.id(), e.unsaved()], [opened === "new" ? null : "crypt", false]);
+      e.back();
+      assert.equal(e.open(), null);
+    }
+  });
+
+  test("a save that lands counts no more, and one refused while the panel is shut counts again", () => {
+    for (const opened of ["crypt", "new"] as const) {
+      const e = editor(opened);
+      e.edit({ name: "Gate", monsters: [wolf] });
+      e.save();
+      e.shut();
+      const first = e.sent();
+      assert.equal(e.unsaved(), false, "the save is on its way");
+      e.refuse(first);
+      assert.equal(e.unsaved(), true);
+      e.comeBack();
+      assert.deepEqual([e.label(), e.list(), e.words()], [opened === "new" ? "Save encounter" : "Save changes", [wolf], []]);
+      e.save();
+      e.shut();
+      e.answer();
+      assert.equal(e.unsaved(), false);
+      e.comeBack();
+      assert.deepEqual([e.label(), e.words(), e.room(e.id()!)?.name], ["Saved (off)", [], "Gate"]);
+    }
+  });
+
+  test("another DM's save meanwhile shows in the words, said once as the panel comes back", () => {
+    const e = editor();
+    e.edit({ monsters: [goblins(2), wolf] });
+    e.shut();
+    e.coDm({ monsters: [goblins(2), ogre] });
+    e.comeBack();
+    const short = `${CHANGED} Saved but not in your list: Ogre ×1. Saving replaces that with yours.`;
+    assert.deepEqual([e.label(), e.list(), e.words(), e.heard()], ["Save changes", [goblins(2), wolf], [short], [short]]);
+  });
+
+  test("one deleted meanwhile says so, and counts as unsaved only where this DM changed it", () => {
+    for (const changed of [true, false]) {
+      const e = editor();
+      if (changed) e.edit({ monsters: [goblins(2), wolf] });
+      e.shut();
+      e.receive(e.external({ t: "savedEncounter.delete", encounterId: "crypt" } as Op));
+      assert.equal(e.unsaved(), changed);
+      e.comeBack();
+      assert.deepEqual([e.label(), e.words()], ["Save encounter", ["This encounter was deleted. Saving makes it again."]]);
+    }
+  });
+
+  test("changes taken back by hand count no more, and Delete encounter leaves nothing open", () => {
+    const e = editor();
+    e.edit({ monsters: [wolf] });
+    e.edit({ monsters: [goblins(2)] });
+    assert.equal(e.unsaved(), false);
+    e.edit({ monsters: [wolf] });
+    e.remove();
+    assert.deepEqual([e.open(), e.unsaved(), e.sent().map((s) => s.op.t)], [null, false, ["savedEncounter.delete"]]);
+  });
+
+  test("Placement's choices come back, and stay through a new encounter's first save", () => {
+    const e = editor("new");
+    assert.deepEqual(e.choices().props.choices, { hidden: false, addToFight: true });
+    e.choices().props.onChoose({ hidden: true, addToFight: false });
+    assert.equal(e.unsaved(), false, "a choice is nothing Save would send");
+    e.shut();
+    e.comeBack();
+    assert.deepEqual(e.choices().props.choices, { hidden: true, addToFight: false });
+    e.edit({ name: "Gate", monsters: [wolf] });
+    e.save();
+    e.answer();
+    assert.deepEqual(e.choices().props.choices, { hidden: true, addToFight: false });
+  });
+
+  test("a new encounter whose answer was lost with the connection stays on its way until the room says, and follows its fresh id", () => {
+    for (const landed of [true, false]) {
+      const e = editor("new");
+      e.edit({ name: "Gate", monsters: [wolf] });
+      e.save();
+      const id = e.id()!;
+      e.shut();
+      const ops = e.sent();
+      e.server.batch(landed ? ops : ops.map(({ n }) => ({ n, op: { t: "nothing" } })));
+      e.reconnect();
+      assert.equal(e.unsaved(), false);
+      if (!landed) {
+        e.recordOf(false);
+        assert.notEqual(e.id(), id);
+        assert.equal(e.unsaved(), false);
+        e.answer();
+      }
+      e.comeBack();
+      assert.deepEqual([e.label(), e.words(), e.room(e.id()!)?.name], ["Saved (off)", [], "Gate"]);
+      e.edit({ monsters: [ogre] });
+      e.save();
+      assert.deepEqual(e.sent().map((s) => s.op.t), ["savedEncounter.update"], "the next save changes that one");
+    }
+  });
+
+  test("a new encounter saved offline goes under a fresh id forty minutes later, and the editor reads Saved under it before the answer", () => {
+    const e = editor("new");
+    let id: string | null = null;
+    e.offline(40 * 60_000, () => {
+      e.edit({ name: "Gate", monsters: [wolf] });
+      e.save();
+      id = e.id();
+    });
+    e.connect();
+    assert.notEqual(e.id(), id);
+    assert.deepEqual([e.label(), e.unsaved()], ["Saved (off)", false]);
+    e.answer();
+    assert.equal(e.room(e.id()!)?.name, "Gate");
+  });
+
+  test("the editor follows the room once however often it opens and saves, and not at all once left", () => {
+    const e = editor("new");
+    const { key } = e.open()!;
+    e.edit({ name: "Gate", monsters: [wolf] });
+    e.save();
+    assert.notEqual(e.open()!.key, key, "a new encounter's save starts the search and the focus over");
+    assert.equal(e.followers(), 1);
+    e.answer();
+    e.back();
+    assert.equal(e.followers(), 0);
+  });
+
+  test("a second Room page, such as View as a player, holds none of it", () => {
+    const e = editor();
+    e.edit({ monsters: [wolf] });
+    assert.deepEqual(new RoomScope().get(keptEncounterSlot).store.getState(), { open: null, unsaved: false });
+  });
+
+  test("the page's end stops the following", () => {
+    const e = editor();
+    e.edit({ monsters: [wolf] });
+    e.end();
+    const before = e.open();
+    e.shut();
+    e.coDm({ name: "Crypt gate" });
+    assert.equal(e.open(), before);
   });
 });

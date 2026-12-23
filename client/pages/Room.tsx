@@ -52,6 +52,7 @@ import { panelById, panelSections, panelsFor, panelSubject, SOUND_PANEL, subpage
 import { PartyDock } from "../features/party/PartyDock.tsx";
 import type { OpenSheet } from "../features/find/findToken.ts";
 import { HandoutPopup } from "../features/handouts/HandoutPopup.tsx";
+import { EncounterHold } from "../features/encounters/kept.ts";
 import { EditorHost } from "../features/monsters/EditorHost.tsx";
 import { PcStatsHost } from "../features/pcstats/PcStatsEditor.tsx";
 import { SetupSheetsHost } from "../features/tokens/SetupSheetsHost.tsx";
@@ -337,6 +338,8 @@ export function Room() {
       <EditorHost />
       <PcStatsHost />
       <SetupSheetsHost />
+      {/* Beside it too, so an encounter left unsaved counts while its panel is shut. */}
+      <EncounterHold />
       {/* Above the blackout and scene gates, so the DM's page plays on behind a blackout and nothing stops for a scene change (docs/design/design-v1-music.md 9). */}
       <SoundHost />
       {/* Above them too, so what it says keeps its place in the room's history through a blackout (features/announce). */}
