@@ -37,13 +37,16 @@ export function SectionLabel(props: {
   tabIndex?: number;
   /** The room search's anchor id (features/search/entry.ts), which also lets the label take focus from script, where the search lands. */
   search?: string;
+  /** Id of a line that describes the label, which then takes focus from script: where focus goes when a control in the section took itself away. */
+  describedBy?: string;
 }) {
   const Heading = props.level === 2 ? "h2" : props.level === 4 ? "h4" : "h3";
   const label = (
     // Its own width first ("1 1 auto", as FoldLabel's), so in the wrapping row below an action that does not fit beside it wraps under it. With a basis of 0 the action always took the line, and narrow fonts squeezed the label to a few pixels, its words running into the buttons.
     <Heading
       id={props.id}
-      tabIndex={props.tabIndex ?? (props.search ? -1 : undefined)}
+      tabIndex={props.tabIndex ?? (props.search || props.describedBy ? -1 : undefined)}
+      aria-describedby={props.describedBy}
       data-search={props.search}
       data-section-label={props.action ? undefined : ""}
       style={{ flex: "1 1 auto", minWidth: 0, margin: 0, ...sectionLabelLook(props.tone) }}
@@ -114,6 +117,8 @@ export function Section(props: {
    * fold's button takes the focus and a plain label takes it from script.
    */
   search?: string;
+  /** SectionLabel's `describedBy`, for a section with no fold. */
+  describedBy?: string;
   children: ReactNode;
   style?: CSSProperties;
 }) {
@@ -163,7 +168,7 @@ export function Section(props: {
       }}
     >
       {props.label ? (
-        <SectionLabel id={id} tone={props.tone} action={props.action} level={inGroup ? 4 : 3} search={props.search}>
+        <SectionLabel id={id} tone={props.tone} action={props.action} level={inGroup ? 4 : 3} search={props.search} describedBy={props.describedBy}>
           {props.label}
         </SectionLabel>
       ) : null}

@@ -1,5 +1,5 @@
 import { useId, type CSSProperties, type ReactNode } from "react";
-import { accessibleName } from "../lib/a11y.ts";
+import { accessibleName, nameShowing } from "../lib/a11y.ts";
 import { theme } from "../lib/theme.ts";
 import { choiceLook } from "./looks.ts";
 import { useMeasuring } from "./measuring.ts";
@@ -11,6 +11,8 @@ export type SegmentedOption<T extends string | number> = {
   label: ReactNode;
   /** The tooltip, and the name when the label has no words of its own (a glyph or a number, lib/a11y.ts). */
   title?: string;
+  /** What it is called where the label is short for it, such as "Temp" for Temporary HP. Read after the label where it does not begin with it (lib/a11y.ts nameShowing). */
+  name?: string;
   disabled?: boolean;
   /**
    * Drawn over the pressed look while this option is chosen and enabled,
@@ -131,7 +133,7 @@ export function Segmented<T extends string | number>(props: {
                 checked={chosen}
                 disabled={disabled}
                 data-search={o.search}
-                aria-label={accessibleName(o.label, o.title)}
+                aria-label={optionName(o)}
                 onChange={() => props.onChange(o.value)}
                 style={{ position: "absolute", inset: 0, width: "100%", height: "100%", margin: 0, opacity: 0, cursor: "inherit" }}
               />
@@ -152,6 +154,12 @@ export function Segmented<T extends string | number>(props: {
       <Help id={descriptionId}>{props.description}</Help>
     </div>
   );
+}
+
+/** An option's name where its label alone does not say it. */
+function optionName(o: { label: ReactNode; title?: string; name?: string }): string | undefined {
+  if (o.name === undefined) return accessibleName(o.label, o.title);
+  return o.name === o.label ? undefined : nameShowing(typeof o.label === "string" ? o.label : "", o.name);
 }
 
 /**

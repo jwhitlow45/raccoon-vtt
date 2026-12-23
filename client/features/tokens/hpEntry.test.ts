@@ -41,9 +41,9 @@ function radios(markup: string): string[] {
   return [...markup.matchAll(/<input type="radio"[^>]*>/g)].map((m) => m[0]);
 }
 
-/** Each radio's name: the text of the label it lies in, as getByRole("radio", { name }) reads it. */
+/** Each radio's name: its own, or the text of the label it lies in, as getByRole("radio", { name }) reads it. */
 function names(markup: string): string[] {
-  return [...markup.matchAll(/<label[^>]*><input type="radio"(?![^>]*aria-label)[^>]*>([^<]*)<\/label>/g)].map((m) => m[1]!);
+  return [...markup.matchAll(/<label[^>]*><input type="radio"([^>]*)>([^<]*)<\/label>/g)].map((m) => /aria-label="([^"]*)"/.exec(m[1]!)?.[1] ?? m[2]!);
 }
 
 describe("the HP entry's modes are native radios", () => {
@@ -93,7 +93,7 @@ describe("the HP entry's modes are native radios", () => {
     assert.match(markup, /<div role="radiogroup" aria-label="What the number does"/);
     assert.doesNotMatch(markup, /<button[^>]*role="radio"/, "no button poses as a radio");
     const inputs = radios(markup);
-    assert.deepEqual(names(markup), ["Damage", "Heal", "Set", "Temp"]);
+    assert.deepEqual(names(markup), ["Damage", "Heal", "Set HP", "Temp HP, Temporary HP"], "each says of what, and begins with the words shown");
     assert.equal(new Set(inputs.map((i) => /name="([^"]+)"/.exec(i)?.[1])).size, 1, "one name, so one Tab stop");
     assert.deepEqual(
       inputs.map((i) => / checked=""/.test(i)),

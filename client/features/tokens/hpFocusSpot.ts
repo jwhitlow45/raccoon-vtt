@@ -1,0 +1,26 @@
+/** The parts of an element the finder reads, so a test needs no browser. */
+type Spot = { closest(selector: string): Spot | null; querySelector(selector: string): HTMLElement | null };
+
+/** Marks a creature's HP line, which takes focus from script (HpSection.tsx). */
+const VITALS = "[data-hp-vitals]";
+/** A section's heading that a line describes (components/Panel.tsx SectionLabel `describedBy`), which takes focus from script too. */
+const DESCRIBED_HEADING = "[data-section-label][aria-describedby]";
+
+/**
+ * Where focus goes once a control in Hit Points takes itself away, as
+ * Revive, Mark dead and a Death Save do: a place that reads the HP and the
+ * state as they are now, and that a second Enter does nothing to. It is the
+ * HP line in the same section. The quick band (QuickBand.tsx) takes that
+ * line out of the section, so then it is the band's line where the band
+ * sticks and so shows. A band that scrolls away would pull the panel up from
+ * the press, so there it is the section's own heading, which the same
+ * words describe.
+ */
+export function hpFocusSpot(node: Element): HTMLElement | null {
+  const from = node as unknown as Spot;
+  const section = from.closest("section");
+  const own = section?.querySelector(VITALS);
+  if (own) return own;
+  const band = from.closest("[data-block-header-host]")?.querySelector('[data-quick-band="sticks"]');
+  return band?.querySelector(VITALS) ?? section?.querySelector(DESCRIBED_HEADING) ?? null;
+}

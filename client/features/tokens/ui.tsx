@@ -31,9 +31,9 @@ import { theme } from "../../lib/theme.ts";
 export const inputStyle: CSSProperties = fieldStyle();
 
 /** A token panel section. `title` is left out where its group's heading already names it, as Notes and Position. */
-export function Section(props: { title?: string; children: ReactNode; aside?: ReactNode; fold?: ComponentProps<typeof PanelSection>["fold"]; search?: string }) {
+export function Section(props: { title?: string; children: ReactNode; aside?: ReactNode; fold?: ComponentProps<typeof PanelSection>["fold"]; search?: string; describedBy?: string }) {
   return (
-    <PanelSection label={props.title} action={props.aside} fold={props.fold} search={props.search}>
+    <PanelSection label={props.title} action={props.aside} fold={props.fold} search={props.search} describedBy={props.describedBy}>
       {props.children}
     </PanelSection>
   );

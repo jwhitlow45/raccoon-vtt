@@ -14,11 +14,12 @@ import { parseParts, partAmounts, partsText, type PartAmount } from "#shared/rul
  */
 export type HpMode = "damage" | "heal" | "set" | "temp";
 
-export const HP_MODES: readonly { mode: HpMode; label: string }[] = [
-  { mode: "damage", label: "Damage" },
-  { mode: "heal", label: "Heal" },
-  { mode: "set", label: "Set" },
-  { mode: "temp", label: "Temp" },
+/** The entry's modes. `name` is what a screen reader and a tooltip call each, `label` what it shows, and `short` what it shows where the four do not fit side by side (entryWords.ts). */
+export const HP_MODES: readonly { mode: HpMode; name: string; label: string; short: string }[] = [
+  { mode: "damage", name: "Damage", label: "Damage", short: "Damage" },
+  { mode: "heal", name: "Heal", label: "Heal", short: "Heal" },
+  { mode: "set", name: "Set HP", label: "Set HP", short: "Set" },
+  { mode: "temp", name: "Temporary HP", label: "Temp HP", short: "Temp" },
 ];
 
 /**
