@@ -173,7 +173,7 @@ async function imageGroup(page: Page, at: { x: number; y: number }, name: string
   await b.waitFor();
   await (await barControl(b, "Details")).click();
   const panel = tokenPanel(page);
-  await panel.getByRole("heading", { name, exact: true }).first().waitFor();
+  await panel.getByRole("heading", { name }).first().waitFor();
   await openGroup(panel, "Image");
   return panel;
 }
@@ -789,7 +789,7 @@ describe("3D models on token pictures", { concurrency: false }, () => {
     await b.waitFor();
     await (await barControl(b, "Details")).click();
     const panel = tokenPanel(pat);
-    await panel.getByRole("heading", { name: "Thorn", exact: true }).first().waitFor();
+    await panel.getByRole("heading", { name: "Thorn" }).first().waitFor();
     await openGroup(panel, "Image");
     await panel.getByRole("button", { name: "3D model", exact: true }).click();
     const sheet = await readModel(pat, "knight.stl", knightStl());

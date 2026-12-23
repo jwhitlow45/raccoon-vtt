@@ -796,7 +796,7 @@ async function tokenPanel(page: Page, name: string, at: { x: number; y: number }
   await bar.waitFor();
   await (await barControl(bar, "Details")).click();
   const panel = page.getByRole("tabpanel", { name: "Token", exact: true }).or(page.getByRole("region", { name: "Token", exact: true })).or(page.locator('dialog[data-rvtt-sheet][aria-label="Token"]'));
-  await panel.getByRole("heading", { name, exact: true }).first().waitFor();
+  await panel.getByRole("heading", { name }).first().waitFor();
   const fold = panel.getByRole("button", { name: "Stat block", exact: true });
   if ((await fold.getAttribute("aria-expanded")) !== "true") await fold.click();
   await panel.locator("[data-ability-grid]").first().waitFor();

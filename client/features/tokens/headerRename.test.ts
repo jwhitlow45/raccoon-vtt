@@ -1,0 +1,181 @@
+import { assertFocus, fakeWindow, page, PageEvent, place, pointer, press, settled, type, type PageInput } from "../../components/testing/dom.ts";
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, describe, test } from "node:test";
+import { leaveField } from "../../lib/escape.ts";
+import { theme } from "../../lib/theme.ts";
+import type { HeaderRename } from "./CreatureHeader.tsx";
+
+const { createElement } = await import("react");
+const { createRoot } = await import("react-dom/client");
+const { CreatureHeader } = await import("./CreatureHeader.tsx");
+
+let at = place();
+let root = createRoot(at.root as never);
+let sent: string[] = [];
+const onRename = (name: string) => void sent.push(name);
+const goblin = (rename: Partial<HeaderRename> | null = {}, name = "Goblin (3)", spokenName: string | undefined = "Goblin 3") =>
+  createElement(CreatureHeader, {
+    picture: { image: undefined, shape: "circle", aspect: 1, ring: theme.color.ally, initials: "Go" },
+    name,
+    spokenName,
+    rename: rename && { value: "Goblin", label: "Token name", onRename, ...rename },
+    focusable: true,
+    line: { kind: "Monster", size: "Small (5 ft)" },
+    tags: [],
+  });
+const draw = async (what: ReturnType<typeof goblin> | null) => {
+  root.render(what);
+  await settled();
+};
+beforeEach(async () => {
+  sent = [];
+  await draw(goblin());
+});
+afterEach(async () => {
+  root.unmount();
+  await settled();
+  at.remove();
+  at = place();
+  root = createRoot(at.root as never);
+});
+const heading = () => at.root.querySelector("[data-creature-heading]")!;
+const button = () => heading().querySelector("button");
+const field = () => heading().querySelector("input") as PageInput | null;
+const open = async () => {
+  button()!.focus();
+  await press("Enter");
+};
+
+describe("renaming a creature from its name", () => {
+  test("the name is a button named by it, in the heading, whose words stay the name alone", () => {
+    assert.equal(button()!.getAttribute("aria-label"), "Goblin 3, rename");
+    assert.equal(heading().textContent, "Goblin (3)");
+    assert.ok(button()!.querySelector("svg"), "a pencil");
+    assert.equal(at.root.querySelector('[role="tooltip"]')!.textContent, "Rename");
+  });
+
+  test("without the right to, it is text as ever", async () => {
+    await draw(goblin(null));
+    assert.ok(button() === null);
+    assert.ok(at.root.querySelector('[role="tooltip"]') === null);
+    assert.equal(heading().textContent, "Goblin (3)Goblin 3");
+  });
+
+  test("a press opens a field with the stored name selected, never the label", async () => {
+    const h3 = heading();
+    await pointer(button()!);
+    assert.ok(heading() === h3, "the heading stays");
+    assertFocus(field());
+    assert.deepEqual([field()!.value, field()!.selectionStart, field()!.selectionEnd], ["Goblin", 0, 6]);
+    assert.equal(field()!.getAttribute("aria-label"), "Token name");
+    assert.equal(field()!.getAttribute("maxlength"), "80");
+    assert.equal(field()!.getAttribute("enterkeyhint"), "done");
+  });
+
+  test("Enter saves the trimmed name once and goes back to the name", async () => {
+    await open();
+    await type(" Snag ");
+    await press("Enter");
+    assert.deepEqual(sent, ["Snag"]);
+    assert.ok(field() === null);
+    assertFocus(button());
+  });
+
+  test("a held Enter opens the field and saves nothing, and one that saves does not open it again", async () => {
+    button()!.focus();
+    await press("Enter", { held: true });
+    await press("Enter", { repeat: true, held: true });
+    assertFocus(field());
+    await press("Enter", { repeat: true });
+    assert.ok(field());
+    await type("Snag");
+    await press("Enter", { held: true });
+    await press("Enter", { repeat: true, held: true });
+    await press("Enter", { repeat: true });
+    assert.ok(field() === null);
+    assertFocus(button());
+    assert.deepEqual(sent, ["Snag"]);
+  });
+
+  test("leaving it saves, and focus stays where it went", async () => {
+    const other = page.createElement("button");
+    page.body.appendChild(other);
+    await open();
+    await type("Snag");
+    await pointer(other);
+    assert.deepEqual(sent, ["Snag"]);
+    assert.ok(field() === null);
+    assertFocus(other);
+    await open();
+    await type("Snagg");
+    await press("Tab");
+    assert.deepEqual(sent, ["Snag", "Snagg"]);
+    assertFocus(other);
+    page.body.removeChild(other);
+  });
+
+  test("Escape drops the edit, and the room's own step finds the name to go back to", async () => {
+    await open();
+    await type("Snag");
+    const was = field()!;
+    let landed: boolean | null = null;
+    // What pages/RoomChrome.tsx does with an Escape pressed in a field, once React has drawn, as it has by a browser's next listener.
+    const room = (e: PageEvent) => {
+      queueMicrotask(() => (landed = leaveField(e.target as never)));
+    };
+    fakeWindow.addEventListener("keydown", room);
+    await press("Escape");
+    fakeWindow.removeEventListener("keydown", room);
+    assert.equal(was.isConnected, false);
+    assert.equal(landed, true);
+    assertFocus(button());
+    assert.deepEqual(sent, []);
+    await open();
+    assert.equal(field()!.value, "Goblin", "nothing of it is left");
+  });
+
+  test("an input method's own Escape and Enter end nothing", async () => {
+    await open();
+    await type("Snag");
+    await press("Escape", { isComposing: true });
+    await press("Enter", { isComposing: true });
+    assert.equal(field()!.value, "Snag");
+    assert.deepEqual(sent, []);
+  });
+
+  test("an empty or unchanged name is not saved", async () => {
+    for (const text of ["", "  ", "Goblin", " Goblin "]) {
+      await open();
+      if (text === "") await press("Backspace");
+      else await type(text);
+      await press("Enter");
+    }
+    assert.deepEqual(sent, []);
+    assert.equal(button()!.textContent, "Goblin (3)");
+  });
+
+  test("a rename from elsewhere shows in a field nobody typed in, and leaving it sends nothing", async () => {
+    await open();
+    await draw(goblin({ value: "Boss" }, "Boss", "Boss"));
+    assert.deepEqual([field()!.value, field()!.selectionStart, field()!.selectionEnd], ["Boss", 0, 4]);
+    await press("Enter");
+    assert.deepEqual(sent, []);
+    await open();
+    await type("Snag");
+    await draw(goblin({ value: "Chief" }, "Chief", "Chief"));
+    assert.equal(field()!.value, "Snag");
+    await press("Enter");
+    assert.deepEqual(sent, ["Snag"]);
+  });
+
+  test("a panel that closes around a name typed saves it", async () => {
+    await open();
+    await draw(null);
+    assert.deepEqual(sent, []);
+    await draw(goblin());
+    await open();
+    await type("Snag");
+    await draw(null);
+    assert.deepEqual(sent, ["Snag"]);
+  });
+});

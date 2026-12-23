@@ -1385,7 +1385,7 @@ describe("raccoon-vtt companion stat blocks", { timeout: 900_000 }, () => {
         await showCompanion(page, "Owl");
         await (await barControl(bar(page, "Owl"), "Details")).click();
         const panel = tokenPanel(page);
-        await panel.getByRole("heading", { name: "Owl", exact: true }).first().waitFor();
+        await panel.getByRole("heading", { name: "Owl" }).first().waitFor();
         const reaction = panel.locator('xpath=.//section[*[self::h3 or self::h4][normalize-space()="Reaction"]]');
         await reaction.getByText("Its own, which clears when its character's turn starts", { exact: true }).waitFor();
         await reaction.getByRole("group", { name: "Owl's reaction", exact: true }).waitFor();
@@ -1450,7 +1450,7 @@ describe("raccoon-vtt companion stat blocks", { timeout: 900_000 }, () => {
         await showCompanion(ana, "Wisp");
         await (await barControl(bar(ana, "Wisp"), "Details")).click();
         const panel = tokenPanel(ana);
-        await panel.getByRole("heading", { name: "Wisp", exact: true }).first().waitFor();
+        await panel.getByRole("heading", { name: "Wisp" }).first().waitFor();
         await remove(panel).getByRole("button", { name: "Dismiss", exact: true }).waitFor();
         await remove(panel).scrollIntoViewIfNeeded();
         off.push(...alignmentLines(await measureAlignment(remove(panel)), `Wisp's Remove at ${view.width} x ${view.height} at ${Math.round(view.scale * 100)}%`));
@@ -1484,11 +1484,11 @@ describe("raccoon-vtt companion stat blocks", { timeout: 900_000 }, () => {
       await (await barControl(bar(ana, "Decoy"), "Multi-select")).click();
       await tapCell(ana, bounds, { x: 15, y: 3 });
       await ana.getByRole("dialog", { name: "2 selected tokens" }).waitFor();
-      await panel.getByRole("heading", { name: "Wisp", exact: true }).first().waitFor();
+      await panel.getByRole("heading", { name: "Wisp" }).first().waitFor();
       await remove(panel).getByRole("button", { name: "Dismiss", exact: true }).press("Enter");
       await remove(panel).getByRole("button", { name: "Dismiss Wisp?", exact: true }).press("Enter");
       await waitFor("the second Wisp dismissed", () => (dmSocket.state?.tokens[wisp2] ? null : true));
-      await panel.getByRole("heading", { name: "Decoy", exact: true }).first().waitFor();
+      await panel.getByRole("heading", { name: "Decoy" }).first().waitFor();
       await lands("h3 Decoy", "a taken dismissal with the Decoy still selected");
       await shots.take(ana, "s2-co-dismissed-focus-selected");
     } finally {

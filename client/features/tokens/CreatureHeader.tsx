@@ -1,12 +1,18 @@
-import type { ReactNode } from "react";
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { ImageRef } from "#shared/model.ts";
-import type { IconName } from "../../components/Icon.tsx";
+import { fieldStyle } from "../../components/Field.tsx";
+import { Icon, type IconName } from "../../components/Icon.tsx";
 import { Tag } from "../../components/Tag.tsx";
+import { useTooltip, type TipAnchor } from "../../components/Tooltip.tsx";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
+import { isComposing } from "../../lib/composing.ts";
+import { holdKey } from "../../lib/heldKey.ts";
+import { SAVED_VALUE_ATTR } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
 import type { Initials } from "../../lib/tokenView.ts";
 import { ImagePreview } from "../images/IconDisk.tsx";
 import type { KindLine } from "./creatureKind.ts";
+import { useDraft } from "./ui.tsx";
 
 /**
  * A tag with the icon its state wears elsewhere, such as the tracker's
@@ -16,6 +22,13 @@ import type { KindLine } from "./creatureKind.ts";
  * title (D-261024-46).
  */
 export type HeaderTag = { text: string; icon: IconName; title?: string; spoken?: string };
+
+/**
+ * Renaming the creature from its name, for a viewer who may. `value` is the
+ * stored name, which the shown one may add to, as "Goblin (3)" does to
+ * "Goblin". `onRename` gets a name that is not empty and not `value`.
+ */
+export type HeaderRename = { value: string; label: "Character name" | "Token name"; onRename(name: string): void };
 
 /** A character's page's name, found by the focus that lands there. */
 export const CREATURE_HEADING = "[data-creature-heading]";
@@ -61,6 +74,8 @@ export function CreatureHeader(props: {
   name: string;
   /** What a screen reader says for the name, where the shown text reads badly aloud ("Goblin (3)"). */
   spokenName?: string;
+  /** Where given, the name is a button that turns into a field (RenamableName). */
+  rename?: HeaderRename | null;
   /** A help line under the name, such as what a DM's bracketed number means. */
   nameHelp?: string | null;
   line: KindLine;
@@ -76,6 +91,7 @@ export function CreatureHeader(props: {
 }) {
   const { picture, badge, line } = props;
   const actions = props.actions ?? [];
+  const renameTip = useTooltip("Rename");
   return (
     // The picture beside the name, then one column no wider than the panel, so a tag too long for it is cut rather than widening the column.
     <div data-creature-header="" style={{ display: "grid", gridTemplateColumns: "auto minmax(0, 1fr)", columnGap: theme.space(3), rowGap: theme.space(3), alignItems: "start", paddingTop: theme.space(2), paddingBottom: theme.space(4) }}>
@@ -93,7 +109,9 @@ export function CreatureHeader(props: {
           {...(props.focusable ? { tabIndex: -1, "data-creature-heading": "" } : {})}
           style={{ margin: 0, fontSize: theme.font.heading, fontWeight: theme.weight.bold, lineHeight: theme.leading.tight, overflowWrap: "anywhere" }}
         >
-          {props.spokenName !== undefined && props.spokenName !== props.name ? (
+          {props.rename ? (
+            <RenamableName name={props.name} spoken={props.spokenName ?? props.name} rename={props.rename} anchor={renameTip.anchor()} />
+          ) : props.spokenName !== undefined && props.spokenName !== props.name ? (
             <>
               <span aria-hidden>{props.name}</span>
               <span style={VISUALLY_HIDDEN}>{props.spokenName}</span>
@@ -102,6 +120,8 @@ export function CreatureHeader(props: {
             props.name
           )}
         </h3>
+        {/* Outside the heading, whose words are the name alone. */}
+        {props.rename ? renameTip.tip : null}
         {props.nameHelp ? (
           <p data-name-help="" style={{ margin: 0, color: theme.color.textMuted, fontSize: theme.font.small, lineHeight: theme.leading.body, overflowWrap: "anywhere" }}>
             {props.nameHelp}
@@ -150,6 +170,135 @@ export function CreatureHeader(props: {
   );
 }
 
+/** How far a press on a line of text `line` px tall reaches above and below it, to the touch size. */
+const reachOf = (line: number) => (theme.touch - line) / 2;
+
+/** The pencil after the name, and the room the name keeps for it at the end of its line. */
+const PENCIL_PX = 16;
+const PENCIL_ROOM = PENCIL_PX + 6;
+
+/**
+ * The name as the control that renames it: a button with a pencil after its
+ * last word, which a press swaps for a field in the same place. The heading
+ * around both stays, so focus sent to it from elsewhere still lands. Enter
+ * and Escape give focus back to the name. A tap elsewhere keeps the focus
+ * where it went.
+ */
+function RenamableName(props: { name: string; spoken: string; rename: HeaderRename; anchor: TipAnchor }) {
+  const id = useId();
+  const [editing, setEditing] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const toButton = useRef(false);
+  useLayoutEffect(() => {
+    if (editing || !toButton.current) return;
+    toButton.current = false;
+    button.current?.focus({ preventScroll: true });
+  }, [editing]);
+  if (editing) {
+    return (
+      <NameField
+        rename={props.rename}
+        home={id}
+        onLeave={(byKey) => {
+          toButton.current = byKey;
+          setEditing(false);
+        }}
+      />
+    );
+  }
+  const reach = reachOf(theme.font.heading * theme.leading.tight);
+  return (
+    <button
+      ref={button}
+      id={id}
+      type="button"
+      aria-label={`${props.spoken}, rename`}
+      {...props.anchor}
+      onClick={() => setEditing(true)}
+      onKeyDown={(e) => {
+        // The Enter that opens the field is not let go yet, and its repeats would save and close it.
+        if (e.key === "Enter") holdKey(e.nativeEvent);
+      }}
+      style={{
+        display: "inline",
+        margin: `${-reach}px 0`,
+        padding: `${reach}px ${PENCIL_ROOM}px ${reach}px 0`,
+        background: "transparent",
+        border: "none",
+        color: "inherit",
+        font: "inherit",
+        textAlign: "left",
+        whiteSpace: "normal",
+        overflowWrap: "anywhere",
+        cursor: "pointer",
+      }}
+    >
+      {props.name}
+      {/* It stands in the room kept for it and takes none of the line, so it never wraps onto a line alone. Raised to the middle of the capitals. */}
+      <Icon name="edit" size={PENCIL_PX} style={{ display: "inline-block", verticalAlign: `calc(0.364em - ${PENCIL_PX / 2}px)`, marginLeft: PENCIL_ROOM - PENCIL_PX, marginRight: -PENCIL_ROOM, color: theme.color.textMuted }} />
+    </button>
+  );
+}
+
+/**
+ * The name being typed, on the drafts' rules (ui.tsx useDraft): it follows a
+ * rename made elsewhere until someone types, and a panel that closes around
+ * it saves what was typed. `home` is the name button's id, where Escape
+ * sends focus (lib/escape.ts). The button is back by the time the room
+ * asks, since the field closes as it loses focus.
+ */
+function NameField(props: { rename: HeaderRename; home: string; onLeave(byKey: boolean): void }) {
+  const { rename } = props;
+  const [draft, setDraft, focus, leave, box] = useDraft(rename.value);
+  const byKey = useRef(false);
+  const commit = () => {
+    const name = draft.trim();
+    if (name !== "" && name !== rename.value) rename.onRename(name);
+  };
+  leave.current = commit;
+  useLayoutEffect(() => {
+    const field = box.current;
+    field?.focus();
+    // Never select(): iOS ignores it on a box the viewer tapped.
+    field?.setSelectionRange(0, field.value.length);
+  }, [box]);
+  return (
+    <input
+      ref={box}
+      type="text"
+      aria-label={rename.label}
+      data-focus-home={props.home}
+      value={draft}
+      {...{ [SAVED_VALUE_ATTR]: rename.value }}
+      maxLength={80}
+      enterKeyHint="done"
+      autoComplete="off"
+      onFocus={focus.onFocus}
+      onChange={(e) => {
+        focus.onType();
+        setDraft(e.target.value);
+      }}
+      onBlur={() => {
+        if (focus.onBlur()) commit();
+        props.onLeave(byKey.current);
+      }}
+      onKeyDown={(e) => {
+        if (isComposing(e.nativeEvent)) return;
+        byKey.current = e.key === "Enter" || (e.key === "Escape" && !e.defaultPrevented);
+        if (e.key === "Enter") {
+          // Focus is on the name by the time this key would press what has it, or repeat, and either would open the field again.
+          e.preventDefault();
+          holdKey(e.nativeEvent);
+          e.currentTarget.blur();
+        }
+        focus.onKeyDown(e);
+      }}
+      // The first line of the name stood at the picture's middle, and the field stands there in its place.
+      style={{ ...fieldStyle(), display: "block", width: "100%", marginTop: -reachOf(theme.font.heading * theme.leading.tight), fontWeight: theme.weight.bold }}
+    />
+  );
+}
+
 /**
  * Words kept on one line, such as the size at the kind line's end,
  * "Medium (5 ft)", so a wrapped line never leaves "ft)" or "(5 ft)" alone
@@ -167,7 +316,7 @@ export function Unbroken(props: { children: ReactNode }) {
  * taller.
  */
 function CompanionOfLink(props: { onClick(): void; children: ReactNode }) {
-  const reach = (theme.touch - 20) / 2;
+  const reach = reachOf(20);
   return (
     <button
       type="button"

@@ -312,7 +312,7 @@ async function creaturePanel(page: Page, name: string, at: { x: number; y: numbe
   await bar.waitFor();
   await (await barControl(bar, "Details")).click();
   const panel = tokenPanel(page);
-  await panel.getByRole("heading", { name, exact: true }).first().waitFor();
+  await panel.getByRole("heading", { name }).first().waitFor();
   const combat = panel.getByRole("button", { name: "Combat", exact: true });
   if ((await combat.getAttribute("aria-expanded")) === "false") await combat.click();
   return panel;

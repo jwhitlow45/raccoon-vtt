@@ -533,7 +533,7 @@ async function dmPanel(name: string, at: { x: number; y: number }, page: Page = 
   await bar.waitFor();
   await (await barControl(bar, "Details")).click();
   const panel = page.getByRole("tabpanel", { name: "Token", exact: true }).or(page.getByRole("region", { name: "Token", exact: true }));
-  await panel.getByRole("heading", { name, exact: true }).first().waitFor();
+  await panel.getByRole("heading", { name }).first().waitFor();
   const fold = panel.getByRole("button", { name: "Stat block", exact: true });
   await fold.waitFor();
   if ((await fold.getAttribute("aria-expanded")) !== "true") await fold.click();

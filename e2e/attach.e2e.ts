@@ -857,7 +857,7 @@ describe("raccoon-vtt attached tokens", { timeout: 600_000 }, () => {
       await b.waitFor();
       await (await barControl(b, "Details")).click();
       const panel = pat.getByRole("region", { name: "Token", exact: true });
-      await panel.getByRole("heading", { name, exact: true }).first().waitFor();
+      await panel.getByRole("heading", { name }).first().waitFor();
       return panel;
     }
 
@@ -1007,7 +1007,7 @@ describe("raccoon-vtt attached tokens", { timeout: 600_000 }, () => {
         const place = await position(panel);
         assert.ok(place, "Position for the dragged creature's player");
         await place.getByRole("button", { name: "Dragging Thorn", exact: true }).press("Enter");
-        await panel.getByRole("heading", { name: "Thorn", exact: true }).first().waitFor();
+        await panel.getByRole("heading", { name: "Thorn" }).first().waitFor();
         await waitFor("focus on Thorn's name", async () => ((await focusedOn()) === "h3 Thorn" ? true : null), 3_000).catch(async () => assert.fail(`focus is on "${await focusedOn()}"`));
         await shots.take(pat, "s2-at-name-focus");
       } finally {

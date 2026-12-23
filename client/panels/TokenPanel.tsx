@@ -32,7 +32,8 @@ import { ownsCharacter, tokenAccess, tokenOwnerIds, type TokenAccess } from "../
 import { useAltImages } from "../features/tokens/AltImages.tsx";
 import { CompanionOwners, CompanionSection, MakeCompanion, followsPartyHp } from "../features/tokens/CompanionsSection.tsx";
 import { characterPageSlot, openCharacterPage } from "../features/tokens/characterPage.ts";
-import { CREATURE_HEADING, CreatureHeader, Unbroken, type HeaderTag } from "../features/tokens/CreatureHeader.tsx";
+import { CREATURE_HEADING, CreatureHeader, Unbroken, type HeaderRename, type HeaderTag } from "../features/tokens/CreatureHeader.tsx";
+import { tokenRename } from "../features/tokens/characterRename.ts";
 import { kindLine, sizeText, tokenKind } from "../features/tokens/creatureKind.ts";
 import { EffectsSection } from "../features/tokens/EffectsSection.tsx";
 import { shownRowOps } from "../features/tokens/groupEdit.ts";
@@ -142,6 +143,7 @@ function TokenDetails(props: PanelProps) {
   const playersApplyDamage = useRoomView((s) => s.view?.meta.settings.playersApplyDamage ?? false);
   const feetPerCell = useRoomView((s) => s.view?.meta.settings.feetPerCell ?? 5);
   const actions = useRoomActions();
+  const store = useRoomStore();
   const { folds, slot } = usePanelFolds();
   const preview = usePreview() !== null;
 
@@ -202,7 +204,16 @@ function TokenDetails(props: PanelProps) {
     switch (id) {
       case "name":
         return (
-          <NameBlock key={id} token={token} name={name} actor={actor} character={character} feetPerCell={feetPerCell}>
+          <NameBlock
+            key={id}
+            token={token}
+            name={name}
+            actor={actor}
+            character={character}
+            feetPerCell={feetPerCell}
+            // Token settings' own rule for its Name row.
+            rename={access.canEditToken("name") ? { value: token.name, label: "Token name", onRename: (next) => tokenRename(store, actions, token.id, next) } : null}
+          >
             <QuickNumbers items={quickNumbers} actor={actor} token={token} />
           </NameBlock>
         );
@@ -324,7 +335,7 @@ function TokenDetails(props: PanelProps) {
  * as takes the header's actions row, one tap from the header, folded
  * groups or not (D-261027-09).
  */
-function NameBlock(props: { token: Token; name: string; actor: Partial<Actor> | undefined; character: Character | undefined; feetPerCell: number; children?: ReactNode }) {
+function NameBlock(props: { token: Token; name: string; actor: Partial<Actor> | undefined; character: Character | undefined; feetPerCell: number; rename: HeaderRename | null; children?: ReactNode }) {
   const { token } = props;
   const keeper = useRoomView((s) => (token.companion ? s.view?.characters[token.companion.of] : undefined));
   const you = useRoomView((s) => s.you);
@@ -361,6 +372,7 @@ function NameBlock(props: { token: Token; name: string; actor: Partial<Actor> | 
       badge={keeper ? { image: keeper.defaultImage, initials: initials(keeper.name) } : null}
       name={props.name}
       spokenName={labelSpoken(label)}
+      rename={props.rename}
       nameHelp={numberHelp(label, you?.role === "dm", capped)}
       line={kindLine(kind, sizeText(token.size, fp, props.feetPerCell))}
       onCompanionOf={openKeeper}

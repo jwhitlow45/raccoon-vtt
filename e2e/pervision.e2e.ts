@@ -462,7 +462,7 @@ async function ivysPage(page: Page, side: boolean): Promise<Locator> {
     panel = page.locator('dialog[data-rvtt-sheet][aria-label="Characters"]');
   }
   await panel.locator(`[data-opener="character:${run.ivyId}"]`).click();
-  const header = panel.locator("[data-creature-header]").filter({ has: page.getByRole("heading", { name: "Ivy", exact: true }) });
+  const header = panel.locator("[data-creature-header]").filter({ has: page.getByRole("heading", { name: "Ivy" }) });
   await header.waitFor();
   await header.scrollIntoViewIfNeeded();
   return header;
@@ -897,7 +897,7 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
       await tapCell(dm, BOUNDS, cell);
       await dm.getByRole("dialog", { name: `${name} actions` }).waitFor();
       await openSideTab(dm, "Token");
-      const header = dm.getByRole("tabpanel", { name: sideTabName("Token") }).locator("[data-creature-header]").filter({ has: dm.getByRole("heading", { name, exact: true }) });
+      const header = dm.getByRole("tabpanel", { name: sideTabName("Token") }).locator("[data-creature-header]").filter({ has: dm.getByRole("heading", { name }) });
       await header.waitFor();
       // The panel keeps where it was scrolled for the token before, so the header is brought into view for the picture.
       await header.scrollIntoViewIfNeeded();
@@ -920,7 +920,7 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
     await openSideTab(dm, "Characters");
     const characters = dm.getByRole("tabpanel", { name: sideTabName("Characters") });
     await characters.locator(`[data-opener="character:${run.ivyId}"]`).click();
-    const header = characters.locator("[data-creature-header]").filter({ has: dm.getByRole("heading", { name: "Ivy", exact: true }) });
+    const header = characters.locator("[data-creature-header]").filter({ has: dm.getByRole("heading", { name: "Ivy" }) });
     await header.waitFor();
     const page = await headerLayout(header);
     wrong.push(...actionsRowWrong("Ivy's page", page, ["Place a token"]));

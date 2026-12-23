@@ -551,7 +551,7 @@ panelFile(null, () => {
         await shots.take(dm, `tokenpanel-${size.width}x${size.height}-${name.split(" ")[0]!.toLowerCase()}-bar`);
         await (await barControl(b, "Details")).click();
         const panel = tokenPanel(dm);
-        await panel.getByRole("heading", { name, exact: true }).first().waitFor();
+        await panel.getByRole("heading", { name }).first().waitFor();
         // At 480 x 320 at 130% the panel takes the very short mode, over the whole screen with 243 px inside (docs/design/design-v1-layout-hierarchy.md 4.2).
         if (size.width === 480) assert.equal(await dm.locator('dialog[data-rvtt-sheet][aria-modal="true"]').count(), 1, `${size.label}: the panel opens over the whole screen`);
         await noSideScroll(panel, `${size.label}, ${name}'s panel`);

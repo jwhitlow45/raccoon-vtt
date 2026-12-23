@@ -746,6 +746,7 @@
     "button \"Get it\"": "core"
   },
   "Token panel / Bree's token / dm": {
+    "button \"Bree, rename\"": "core",
     "a \"Open the sheet\"": "core",
     "button \"View as Pat\"": "core",
     "button \"Stat block\"": "core",
@@ -848,6 +849,7 @@
     "button \"Delete this token\"": "core"
   },
   "Token panel / Bree's token / player": {
+    "button \"Bree, rename\"": "core",
     "a \"Open the sheet\"": "core",
     "button \"Stat block\"": "core",
     "button \"Take a shape\"": "core",
@@ -922,6 +924,7 @@
     "input[text] \"Name others see\"": "core"
   },
   "Token panel / the owl, Bree's companion / dm": {
+    "button \"Owl, rename\"": "core",
     "button \"Companion of Bree\"": "core",
     "button \"View as Pat\"": "core",
     "button \"Attach a stat block\"": "core",
@@ -1005,6 +1008,7 @@
     "button \"Delete this token\"": "core"
   },
   "Token panel / the owl, Bree's companion / player": {
+    "button \"Owl, rename\"": "core",
     "button \"Companion of Bree\"": "core",
     "button \"Attach a stat block\"": "core",
     "button \"Combat\"": "core",
@@ -1084,6 +1088,7 @@
     "input[search] \"Search monsters\"": "core"
   },
   "Token panel / a goblin / dm": {
+    "button \"Goblin 1, rename\"": "core",
     "button \"Attach a stat block\"": "core",
     "button \"Combat\"": "core",
     "input[radio] \"Damage\"": "core",

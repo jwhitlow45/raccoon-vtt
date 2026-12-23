@@ -97,7 +97,7 @@ try {
     await bar.waitFor();
     await bar.getByRole("button", { name: "Details", exact: true }).click();
     const panel = dm.getByRole("tabpanel", { name: "Token", exact: true });
-    await panel.getByRole("heading", { name: k.name, exact: true }).first().waitFor();
+    await panel.getByRole("heading", { name: k.name }).first().waitFor();
     const image = panel.getByRole("button", { name: "Image", exact: true });
     if ((await image.getAttribute("aria-expanded")) === "false") await image.click();
     await panel.getByRole("button", { name: "3D model", exact: true }).click();

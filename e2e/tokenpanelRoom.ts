@@ -244,7 +244,7 @@ export async function panelOf(page: Page, at: { x: number; y: number }, name: st
   await b.waitFor();
   await (await barControl(b, "Details")).click();
   const panel = tokenPanel(page);
-  await panel.getByRole("heading", { name, exact: true }).first().waitFor();
+  await panel.getByRole("heading", { name }).first().waitFor();
   await openGroup(panel, "Combat");
   return panel;
 }
