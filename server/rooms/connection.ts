@@ -88,7 +88,8 @@ export class Connection {
    * `'player'`, the role every projection and routing rule reads, so it
    * receives what a player who owns nothing receives. This flag is read
    * only where a display differs: it sends nothing but `hello` and `ping`,
-   * it is left out of `online`, it alone receives `view`, and its snapshot
+   * it is left out of `online`, it alone receives `view`, it is sent no
+   * focus from before it arrived (RoomActor #catchUp), and its snapshot
    * says `'display'`.
    */
   readonly display: boolean;
@@ -99,7 +100,8 @@ export class Connection {
    * routing rule treats it as that player's socket. It sends nothing but
    * `hello` and `ping`, never takes acknowledgments, is in no presence
    * list, and every message it is sent leaves out whispers its DM is not
-   * party to.
+   * party to. As it arrives it is sent no focus from before (RoomActor
+   * #catchUp).
    */
   readonly previewBy: string | null;
   memberId: string;

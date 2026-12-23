@@ -26,7 +26,7 @@ import { splitCheck } from "#shared/rules/walls.ts";
 import { pitsMoved, withPitsCounted } from "#shared/rules/pitCount.ts";
 import { trapsLiveOn } from "#shared/rules/traps.ts";
 import { JOIN_CHANGED, joinChanged, WING_MOVED, wingClash, wingFootprint, type WingFootprint } from "#shared/rules/wingClear.ts";
-import { floorProblem, levelTakenWords, mainFloorId, startFloor } from "#shared/rules/floors.ts";
+import { floorProblem, levelTakenWords, mainFloorId, onPlayersScene, playersSee, startFloor } from "#shared/rules/floors.ts";
 import { renewOpenDisplay } from "../auth/displaySessions.ts";
 import { checkDisplayGrant, checkGrant } from "../auth/grants.ts";
 import type { RoomGateway } from "./gateway.ts";
@@ -432,6 +432,8 @@ type Waiter = { a: number; resolve: (view: RoomView) => void; reject: (err: Erro
 
 /** A live frame as a socket sent it. */
 type EphMessage = { sceneId: string; e: EphEvent | GroupFrame };
+/** Where a DM sends players' maps: a frame of Follow me, Bring everyone here or a ping's Look here. */
+type FocusEvent = Extract<EphEvent, { k: "focus" }>;
 
 
 /** The kinds an off socket may not send (design 7.6): every drag, ruler and area preview. */
@@ -953,6 +955,10 @@ export class RoomActor {
    * or reconnected while following the DM showed Fit the map instead.
    */
   #shownDisplays = new WeakSet<Connection>();
+  /** The last focus a DM's device sent while Follow me was on, kept for a player who arrives (#keepFocus, #catchUp), or null for none. */
+  #lastFocus: { key: ClientKey; sceneId: string; e: FocusEvent } | null = null;
+  /** Sockets that have had their first snapshot, after which alone a socket is caught up (#catchUp). */
+  #arrived = new WeakSet<Connection>();
   #undo = new UndoStacks();
   #committedHistory = new Map<string, HistoryMessage>();
   /**
@@ -1984,10 +1990,56 @@ export class RoomActor {
   /** Routes a frame against `state`, none when its view is gone, a group frame by the version it bound, which it then lets go. */
   #route(conn: Connection, state: RoomState | null, frame: { sceneId: string; e: EphEvent | GroupFrame; version: RosterVersion | null; at: number; leaves?: boolean }, out?: Outbox): void {
     try {
-      if (state !== null) routeEphemeral(state, conn, frame.sceneId, frame.e, this.#connections, frame.at, frame.version, out, frame.leaves ?? true);
+      if (state === null) return;
+      routeEphemeral(state, conn, frame.sceneId, frame.e, this.#connections, frame.at, frame.version, out, frame.leaves ?? true);
+      if (frame.e.k === "focus") this.#keepFocus(conn, state, frame.sceneId, frame.e);
     } finally {
       conn.gestures.release(frame.version);
     }
+  }
+
+  /**
+   * Keeps a focus a DM's device sent while Follow me is on, in memory and in
+   * place of the last one, so a player who arrives starts where the others
+   * were last sent (#catchUp). Only one on a floor all players saw in
+   * `state`, the room it routed against, is kept: the players in the room
+   * were sent it too, so an arrival learns nothing they did not, and a DM
+   * who looks at a closed floor does not replace the one they were sent. It
+   * is kept by its sender's client and not its socket, so a page that
+   * reconnects still stands behind it.
+   */
+  #keepFocus(conn: Connection, state: RoomState, sceneId: string, e: FocusEvent): void {
+    if (conn.role !== "dm" || conn.key === null) return;
+    if (state.meta.view.follow && playersSee(state, sceneId)) this.#lastFocus = { key: conn.key, sceneId, e };
+  }
+
+  /**
+   * Drops the kept focus once the committed room has Follow me off, or the
+   * players on another scene than its floor's. Each commit runs it ahead of
+   * the snapshots it answers, so an arrival is judged by the room it sees.
+   */
+  #dropFocus(): void {
+    const { state } = this.#committed;
+    if (this.#lastFocus !== null && !(state.meta.view.follow && onPlayersScene(state, this.#lastFocus.sceneId))) this.#lastFocus = null;
+  }
+
+  /**
+   * Sends a player's socket the kept focus right after its first snapshot,
+   * and nothing after a later one, which would pull back a map its player
+   * has moved. It goes through the relay for that one receiver, against the
+   * state its snapshot was built from, so what a live focus withholds is
+   * withheld here too, and a DM's socket is sent none. A table display
+   * follows the DM's `view` instead, and a DM's view as a player is not that
+   * player's device.
+   */
+  #catchUp(conn: Connection): void {
+    if (this.#arrived.has(conn)) return;
+    this.#arrived.add(conn);
+    const focus = this.#lastFocus;
+    if (focus === null || conn.display || conn.previewBy !== null) return;
+    const sender = this.#clients.get(focus.key);
+    if (sender === undefined || sender.closed) return;
+    routeEphemeral(this.#committed.state, sender, focus.sceneId, focus.e, [conn]);
   }
 
   /** The assets a player's projection refers to (design 11.2) as of a reader that arrived at `at`, cached per view seq. */
@@ -3912,6 +3964,7 @@ export class RoomActor {
       this.#shownDisplays.add(conn);
       this.#broadcastPresence(conn);
     }
+    this.#catchUp(conn);
   }
 
   /**
@@ -4478,6 +4531,7 @@ export class RoomActor {
     // took, which an op staged in the same millisecond takes next. A room whose replay failed applies no op, so its reads
     // stay where its replay stopped while refusals take numbers.
     this.#committed = { state: batch.state, seq: batch.seq, pub: batch.pub, through: this.replayFailed ? this.#committed.through : batch.stored };
+    this.#dropFocus();
     if (batch.measured) this.#capsPending = false;
     this.#committedStored = batch.stored;
     this.#committedHistory = batch.history ?? new Map();

@@ -20,7 +20,9 @@ import { heldBy, perPlayerClasses } from "./fanout.ts";
  * showing a preview that is now withheld gets a bare cancel instead, so the
  * preview disappears rather than freezing. On a per-player scene each
  * player is judged by their own sight and fog
- * (docs/design/design-v1-per-player-vision.md 7.5).
+ * (docs/design/design-v1-per-player-vision.md 7.5). The room keeps one event
+ * in memory, a DM's last `focus` while Follow me is on, and routes it here
+ * again for a player who arrives (actor.ts RoomActor #catchUp).
  *
  * An event happens on one floor, which the client names (`sceneId`), and
  * reaches only receivers holding that floor, with its `sceneId`, so a
