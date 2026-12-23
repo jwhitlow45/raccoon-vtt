@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { LogEntry, Member, RoomState } from "#shared/model.ts";
 import { projectState } from "#shared/project.ts";
+import { diceLine } from "#shared/testutil.ts";
 import { createFixtureState, FIXTURE_IDS } from "../../dev/fixture.ts";
-import { chatTargets, composerTarget, creatureName, describeEvent, mergeLog, messageOp, whisperHeading } from "./format.ts";
+import { chatTargets, composerTarget, creatureName, describeEvent, mergeLog, messageOp, secretRuns, secretRunText, whisperHeading } from "./format.ts";
 
 const { dm, thorn, vex } = FIXTURE_IDS;
 
@@ -174,5 +175,30 @@ describe("older pages", () => {
       merged.map((e) => e.id),
       ["8:0", "10:0", "10:1", "11:0"],
     );
+  });
+});
+
+describe("secret rolls in a row (docs/design/design-v1-roll-clarity.md P3)", () => {
+  const secret = (id: string, by = "jake"): LogEntry => ({ ...diceLine(id, "t", [], { by, to: "dm" }), at: `2026-10-31T00:00:0${id[0]}.000Z` });
+  const chat = (id: string): LogEntry => ({ id, at: "2026-10-31T00:00:09.000Z", kind: "chat", from: "jake", text: "A chat." });
+  const read = (lines: LogEntry[], seams?: string[]) => secretRuns(lines, seams).map(({ entry, times }) => [entry.id, times]);
+
+  test("one row for each run, at its last line, ended by a chat, another roller, or a roll read in full", () => {
+    assert.deepEqual(read([secret("1:0"), secret("2:0"), chat("3:0"), secret("4:0")]), [["2:0", 2], ["3:0", 1], ["4:0", 1]]);
+    assert.deepEqual(read([secret("1:0"), secret("2:0", "bree"), secret("3:0", "bree"), secret("4:0")]), [["1:0", 1], ["3:0", 2], ["4:0", 1]]);
+    const full = diceLine("2:0", "t", [{ formula: "1d20", faces: [7], total: 7 }], { by: "jake", to: "dm" });
+    assert.deepEqual(read([secret("1:0"), full, { ...full, id: "3:0" }, secret("4:0")]), [["1:0", 1], ["2:0", 1], ["3:0", 1], ["4:0", 1]], "the roller and the DM read their own secret rolls one by one");
+    assert.deepEqual(read([]), []);
+  });
+
+  test("a run does not join across the line where a page of older or newer lines met the ones already held", () => {
+    const lines = ["1:0", "2:0", "3:0", "4:0", "5:0"].map((id) => secret(id));
+    assert.deepEqual(read(lines, ["3:0"]), [["2:0", 2], ["5:0", 3]]);
+    assert.deepEqual(read(lines, ["3:0", "5:0", "gone"]), [["2:0", 2], ["4:0", 2], ["5:0", 1]]);
+  });
+
+  test("the words name the roller and the count, and one reads as the line itself", () => {
+    assert.equal(secretRunText("Jake", 2), "Jake rolled 2 times in secret.");
+    assert.equal(secretRunText("Jake", 1), "Jake rolled in secret.");
   });
 });

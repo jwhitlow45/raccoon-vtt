@@ -116,7 +116,7 @@ describe("Recent rolls' folded line (6.5)", () => {
 
   test("someone else's secret rolls and a request's answer read as their rows do", () => {
     assert.equal(recentSummary([{ kind: "bare", key: "b", by: "p2", count: 1, at: "", ids: ["1:0"] }], names, false), "Bree rolled in secret.");
-    assert.equal(recentSummary([{ kind: "bare", key: "b", by: "p2", count: 3, at: "", ids: ["1:0"] }], names, false), "Bree rolled in secret 3 times.");
+    assert.equal(recentSummary([{ kind: "bare", key: "b", by: "p2", count: 3, at: "", ids: ["1:0"] }], names, false), "Bree rolled 3 times in secret.");
     const rows = recentRolls([entry({ type: "roll", test: { kind: "save", choices: [{ ability: "dex" }] }, characterId: "thorn", total: 14, dice: { formula: "1d20+2", faces: [12], total: 14 } })]);
     const said = recentSummary(rows, names, false);
     assert.ok(said?.includes("Thorn") && said.includes("14"), said ?? "nothing");

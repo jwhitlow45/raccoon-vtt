@@ -248,6 +248,7 @@ describe("the Log panel's history window", () => {
     win.older();
     await flush();
     assert.deepEqual(asks[1], { before: "3:0" });
+    assert.deepEqual(win.state.seams, ["3:0"], "the first page met nothing, and the next one ends above 3:0");
     assert.deepEqual(win.state.rows.map((e) => e.id), ["1:0", "2:0", "3:0", "4:0", "5:0"]);
     assert.equal(win.state.start, true, "a short page is the start");
   });
@@ -279,7 +280,9 @@ describe("the Log panel's history window", () => {
     await flush();
     assert.deepEqual([win.state.before, win.state.after], ["401:0", "900:0"]);
     assert.equal(win.state.start, false);
+    assert.deepEqual([win.state.seams.at(-2), win.state.seams.at(-1)], ["401:0", "801:0"], "each page's meeting line, an older one's below it and a newer one's own first");
     win.latest();
+    assert.deepEqual(win.state.seams, []);
     assert.equal(win.state.mode, "live");
     assert.equal(win.state.rows.length, 0);
   });

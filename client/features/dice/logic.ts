@@ -31,7 +31,7 @@ export type AnswerLine = Extract<LogEvent, { type: "roll" }>;
 export type RecentRow =
   /** Lines of one roller and one batch, as one row for every viewer. */
   | { kind: "dice"; key: string; by: string; to: "all" | "dm"; rolls: DiceRoll[]; dc?: number; ac?: number; at: string; ids: string[] }
-  /** Someone else's secret rolls in a row, by one member, read as "rolled in secret 3 times". */
+  /** Someone else's secret rolls in a row, by one member, read as "rolled 3 times in secret". */
   | { kind: "bare"; key: string; by: string; count: number; at: string; ids: string[] }
   /** A request's answer the server rolled. */
   | { kind: "answer"; key: string; line: AnswerLine; at: string; ids: string[] };

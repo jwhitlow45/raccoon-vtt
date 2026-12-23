@@ -48,6 +48,8 @@ export type HistoryState = {
    * live log's oldest line, or the newest page when the live log is empty.
    */
   readonly before: string | null;
+  /** The first line under each page that landed, where the rows of two pages meet. The Log joins no secret rolls across one. */
+  readonly seams: readonly string[];
   /** The last older page came back short or empty: nothing older is readable. */
   readonly start: boolean;
   /** "history" mode: the id the next newer page reads after, the window's newest row. */
@@ -88,7 +90,7 @@ export function historyKey(viewer: { roomId: string; memberId: string; role: str
 }
 
 export function freshHistory(key: string): HistoryState {
-  return { key, mode: "live", rows: [], before: null, start: false, after: null, end: false, loading: null, failed: null, unavailable: false, said: "" };
+  return { key, mode: "live", rows: [], before: null, seams: [], start: false, after: null, end: false, loading: null, failed: null, unavailable: false, said: "" };
 }
 
 /** Where the next older page starts, as a request records it and its answer checks it. */
@@ -274,18 +276,19 @@ export class HistoryWindow {
       if (lines.length === 0) return this.#set({ ...idle, start: true, said: SAID.start });
       const start = page.nextBefore === null;
       const said = start ? `${SAID.older} ${SAID.start}` : SAID.older;
+      const seams = p.at === null ? s.seams : [...s.seams, p.at];
       this.#beforeMove("page");
       if (s.mode === "live") {
         const merged = withoutLive(mergeLog(lines, s.rows), this.#main);
-        if (merged.length + this.#liveCount <= HISTORY_ROWS) return this.#set({ ...idle, rows: merged, before: lines[0]!.id, start, said });
+        if (merged.length + this.#liveCount <= HISTORY_ROWS) return this.#set({ ...idle, rows: merged, before: lines[0]!.id, seams, start, said });
         // The live log no longer fits under it: the window parts from the live log and keeps its oldest rows.
         const rows = mergeLog(merged, this.#main).slice(0, HISTORY_ROWS);
-        return this.#set({ ...idle, mode: "history", rows, before: rows[0]!.id, start, after: rows[rows.length - 1]!.id, end: false, said });
+        return this.#set({ ...idle, mode: "history", rows, before: rows[0]!.id, seams, start, after: rows[rows.length - 1]!.id, end: false, said });
       }
       const merged = mergeLog(lines, s.rows);
       const rows = merged.slice(0, HISTORY_ROWS);
       const cut = merged.length > rows.length;
-      return this.#set({ ...idle, rows, before: rows[0]!.id, start, after: rows[rows.length - 1]!.id, end: cut ? false : s.end, said });
+      return this.#set({ ...idle, rows, before: rows[0]!.id, seams, start, after: rows[rows.length - 1]!.id, end: cut ? false : s.end, said });
     }
     // Only an older page moves a newer edge, and it waits its turn, so a newer page always meets the window it left.
     const lines = pageLines(page, "newer", p.at);
@@ -298,6 +301,7 @@ export class HistoryWindow {
       ...idle,
       rows,
       before: rows[0]!.id,
+      seams: [...s.seams, lines[0]!.id],
       start: cut ? false : s.start,
       after: rows[rows.length - 1]!.id,
       end: (page.nextAfter ?? null) === null,

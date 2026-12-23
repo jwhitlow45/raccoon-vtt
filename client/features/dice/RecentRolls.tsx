@@ -1,7 +1,7 @@
 import { pointerWords } from "../../lib/pointerWords.ts";
 import { Fragment, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { naturalOf, rolledTerms } from "#shared/dice/roll.ts";
-import { creatureName, describeEvent, diceText, keptWords, labelText, memberName, rolledFormula, type LogNames } from "#shared/logText.ts";
+import { creatureName, describeEvent, diceText, keptWords, labelText, memberName, rolledFormula, secretRunText, type LogNames } from "#shared/logText.ts";
 import type { DiceResult, DiceRoll, LogEntry } from "#shared/model.ts";
 import type { DiceRollInput } from "#shared/protocol.ts";
 import { Button } from "../../components/Button.tsx";
@@ -55,8 +55,7 @@ export function recentSummary(rows: readonly RecentRow[], names: LogNames, dm: b
   const row = rows[0];
   if (!row) return null;
   if (row.kind === "bare") {
-    const who = memberName(names, row.by);
-    return row.count === 1 ? `${who} rolled in secret.` : `${who} rolled in secret ${row.count} times.`;
+    return secretRunText(memberName(names, row.by), row.count);
   }
   if (row.kind === "answer") return describeEvent(row.line, names, dm);
   const first = row.rolls[0];
@@ -265,7 +264,7 @@ function Row(props: { row: RecentRow; names: LogNames; levelOf: LevelOf; me: str
     const who = memberName(names, row.by);
     return (
       <li data-roll-row={row.ids.join(" ")} style={{ ...base, color: theme.color.textMuted, fontSize: theme.font.body14 }}>
-        <div style={FLOOR}>{row.count === 1 ? `${who} rolled in secret.` : `${who} rolled in secret ${row.count} times.`}</div>
+        <div style={FLOOR}>{secretRunText(who, row.count)}</div>
       </li>
     );
   }

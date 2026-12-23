@@ -315,6 +315,11 @@ export function keptWords(roll: Pick<DiceRoll, "tokenId" | "characterId" | "hidd
   return roll.unseen ? "players" : null;
 }
 
+/** One member's secret rolls in a row, as another player reads them: never what they were for, or how many dice. */
+export function secretRunText(who: string, times: number): string {
+  return times === 1 ? `${who} rolled in secret.` : `${who} rolled ${times} times in secret.`;
+}
+
 /**
  * A `dice` line (5.5): "Bree rolled Longsword: 2d6+3 (4, 6) = 13.", for a
  * creature "Bree rolled for Thorn, Stealth: ...", several rolls one line
@@ -323,7 +328,7 @@ export function keptWords(roll: Pick<DiceRoll, "tokenId" | "characterId" | "hidd
  */
 export function diceLineText(data: DiceEvent, names: LogNames): string {
   const who = memberName(names, data.by);
-  if (data.rolls.length === 0) return `${who} rolled in secret.`;
+  if (data.rolls.length === 0) return secretRunText(who, 1);
   const secret = data.to === "dm" ? " (secret)" : "";
   const one = (roll: DiceRoll) => `${rollSubject(roll, names)}${diceText(roll)}${rollVerdict(roll, data)}`;
   // Only the DM's copy keeps the mark of a roll kept from players: an initiative roll (docs/design/design-v1-combat-flow.md 11.3) or an open roll no player could read (11.4).
