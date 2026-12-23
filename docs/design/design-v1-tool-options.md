@@ -317,6 +317,8 @@ No popover exists in the app today: the map's panes anchor to canvas points (`bu
 
 ## 8. The line
 
+Amended by the wrapped line (`client/features/measure/controls.tsx` `OptionsLine`): a hint, a warning and a status wrap whole, up to half the map between the bars, and only a reading keeps one line. What a tool asks for on the map is a hint, a journal page waiting for its pin (9.8) included. The map keeps clear of the tallest line a tool has shown (`client/pages/lineReserve.ts`).
+
 - **What it holds.** What each tool's `InfoLine` holds today, in the same four tones: a hint (13 px, muted), a reading (14 px, text color, a bold lead where the tool gives one: "35 ft", "Fireball"), a warning (13 px, warning color), and Line up grid's saved status ("Grid saved at 70 px per square.", 13 px, success color, today a separate `role="status"` line, `grid/Options.tsx:56-59`).
 - **Its shape.** One line in a pill: 6 px by 10 px padding, `theme.radius.sm`, the bars' fill, a 1 px border. Place in 4.2, or 6 px above the toolbar where the state has no row (6.6). At most the map's width less the safe areas and 16 px wide, as wide as its words otherwise.
 - **Cut words.** Where the words do not fit, they end in an ellipsis and the pill becomes a button named by its words, with `aria-expanded`. A tap shows the whole line, wrapping upward over the map, up to four lines and scrolling past that, as `InfoLine` does today. Another tap, a tap on the map (which then acts as usual), a popover opening or a tool change folds it again. A pill that is not cut takes taps without doing anything, as the bars do, so a tap on it never reaches the map.

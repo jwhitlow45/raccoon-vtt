@@ -261,7 +261,7 @@ export function SideTabs(props: {
   const stops = [...row.map((p) => p.id), ...(fit ? [MORE] : [])];
   const stop = chosenHeld ? MORE : row.some((p) => p.id === tab) ? tab : stops[0];
 
-  // The menu closes when the row has no fit, as the side panel hides. A new fit leaves it open: a badge landing or a late font refits the row under a viewer who has just opened More, and closing then took the item they were about to press. The popover follows More as it moves, and a fit that leaves More out takes it with its anchor.
+  // The menu closes when the row has no fit, as the side panel hides. A new fit leaves it open: a badge landing or a late font refits the row under a viewer who has just opened More, and closing then took the item they were about to press. The popover follows More as it moves.
   const lastFit = useRef<TabFit | null>(null);
   useLayoutEffect(() => {
     const was = lastFit.current;
@@ -286,7 +286,7 @@ export function SideTabs(props: {
   const anchorRef = menu.anchorProps.ref;
   const moreRefs = useCallback(
     (el: HTMLButtonElement | null) => {
-      // More leaves the row as the side panel hides or the fit holds every tab: a chosen tab it stood for is gone with it, so Room waits for the next.
+      // More leaves the row as the side panel hides: a chosen tab it stood for is gone with it, so Room waits for the next.
       if (el === null && tabRef.current !== null && tabRef.current === moreRef.current) tabRef.current = null;
       moreRef.current = el;
       anchorRef(el);

@@ -77,6 +77,8 @@ The project owner's other idea, one organized dropdown for every panel, was weig
 
 **Measured, not a set per role.** The tab font is `system-ui`, so a title's width differs by system (San Francisco, Segoe UI, Roboto, a Linux font). (Since 2026-10-17 the app ships Inter for every system, docs/design/design-v1-visual.md 2.1, but the system font still draws until Inter loads.) A browser's minimum font size can widen every tab. The side panel holds the right safe area inside its 360 px (`Room.tsx:1808` `paddingRight: theme.safe.right`), so a large phone held sideways has 59 px less. A set chosen for one of these would overflow or waste the row on another.
 
+Amended by the names on tabs (`client/pages/tabFit.ts` `fitTabs`): More always stands at the end of the row, also where every tab fits, since it holds Two panels. A tab's width at rest is that of the look the row takes, its icon beside its name or over it (docs/design/design-v1-icons-2.md 3.1).
+
 **The rule**, `fitTabs` in a new `client/pages/tabFit.ts`:
 
 - **Inputs**, all in the side panel's own px: each tab's width at rest (its title in the tab look), each panel's width as More would draw it (its title and the caret), More's rest width ("More" and the caret), the row's gap (2 px), the gap that opens a group (8 px, the layout design's M3), and the room, which is the tab list's width.
