@@ -445,7 +445,7 @@ export function Menu(props: {
     <>
       {menu}
       {/* Beside the menu, whose own children may only be its items. */}
-      {speaks ? <Said asks={asks ? asked(asks.label ?? asks.title) : undefined} busy={waits !== undefined} busyWords={waits?.busyWords} /> : null}
+      {speaks ? <Said asks={asks ? asked(asks.label ?? asks.title) : ""} busy={waits !== undefined} busyWords={waits?.busyWords} /> : null}
     </>
   );
 }

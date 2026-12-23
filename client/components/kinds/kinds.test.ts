@@ -53,6 +53,19 @@ describe("a control that can be busy", () => {
     assert.ok(!tagOf(busy).includes("data-taps"), "a mouse changes nothing on it");
   });
 
+  test("a TurnOn and a GoRow have a place for what is said too, beside the control and never in its name", () => {
+    for (const [what, node] of [
+      ["TurnOn", (own: object) => h(TurnOn, { on: true, onChange: go, children: "Turn sound", ...own })],
+      ["GoRow", (own: object) => h(GoRow, { onClick: go, children: "Mara", ...own })],
+      ["GoRow with a bin", (own: object) => h(GoRow, { onClick: go, children: "Mara", beside: h(Remove, { alone: true, asks: "undo", onRemove: go, children: "Delete Mara" }), ...own })],
+    ] as const) {
+      const places = (markup: string) => [...markup.matchAll(/<\/button><span role="status"[^>]*><\/span>/g)].length;
+      const without = places(html(node({})));
+      for (const busy of [false, true]) assert.equal(places(html(node({ busy, busyWords: "Waiting" }))), without + 1, `${what}, busy ${busy}`);
+      assert.ok(tagOf(html(node({ busy: true, busyWords: "Waiting" }))).includes('aria-busy="true"'), what);
+    }
+  });
+
   test("keeps the room of every face it is given, each with a spinner's room if it may be busy, and says only what stands", () => {
     const faces = [{ words: "Save" }, { words: "Saved" }, { words: "Place on the map", players: "show" }] as const;
     // What is laid out, each as its signs and its words, whichever of them shows.

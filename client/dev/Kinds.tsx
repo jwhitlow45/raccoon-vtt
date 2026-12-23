@@ -98,14 +98,25 @@ function Kind(props: { name: string; does: string; wide?: boolean; live: ReactNo
 const nothing = () => {};
 
 /** Its work takes a moment, as a save over the network does. */
-function LiveBusy(props: { link?: boolean }) {
+function LiveBusy(props: { as?: "link" | "switch" }) {
   const [busy, setBusy] = useState(false);
+  const [on, setOn] = useState(false);
   useEffect(() => {
     if (!busy) return;
-    const done = setTimeout(() => setBusy(false), 800);
+    const done = setTimeout(() => {
+      setBusy(false);
+      setOn((was) => !was);
+    }, 800);
     return () => clearTimeout(done);
   }, [busy]);
-  if (props.link) {
+  if (props.as === "switch") {
+    return (
+      <TurnOn on={on} busy={busy} busyWords={on ? "Turning it off" : "Turning it on"} onChange={() => setBusy(true)} help="Heard when your turn starts.">
+        Turn sound
+      </TurnOn>
+    );
+  }
+  if (props.as === "link") {
     return (
       <Act href="#packed" busy={busy} busyWords="Packing" onClick={() => setBusy(true)}>
         Download
@@ -402,7 +413,7 @@ const KINDS: readonly Parameters<typeof Kind>[0][] = [
           Duplicate
         </Act>,
       ],
-      ["A link that works for a moment", <LiveBusy link />],
+      ["A link that works for a moment", <LiveBusy as="link" />],
       ["With an icon", <Act icon="image">{"Change image\u2026"}</Act>],
       [
         "With an icon, busy",
@@ -645,7 +656,7 @@ const KINDS: readonly Parameters<typeof Kind>[0][] = [
       ],
       [
         "Busy",
-        <GoRow onClick={nothing} busy detail={"Opening\u2026"}>
+        <GoRow onClick={nothing} busy busyWords="Opening" detail="12 of 17 HP">
           Mara
         </GoRow>,
       ],
@@ -746,7 +757,7 @@ const KINDS: readonly Parameters<typeof Kind>[0][] = [
     states: [
       [
         "On",
-        <TurnOn on busy={false} onChange={nothing} help="Heard when your turn starts.">
+        <TurnOn on busy={false} busyWords="Turning it off" onChange={nothing} help="Heard when your turn starts.">
           Turn sound
         </TurnOn>,
       ],
@@ -764,10 +775,11 @@ const KINDS: readonly Parameters<typeof Kind>[0][] = [
       ],
       [
         "Busy",
-        <TurnOn on busy onChange={nothing} help="Heard when your turn starts.">
+        <TurnOn on busy busyWords="Turning it off" onChange={nothing} help="Heard when your turn starts.">
           Turn sound
         </TurnOn>,
       ],
+      ["Works for a moment", <LiveBusy as="switch" />],
       ["In a form that waits", <LiveTick />],
     ],
   },

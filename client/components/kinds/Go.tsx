@@ -5,7 +5,8 @@ import { useHeld } from "../Held.tsx";
 import { Icon } from "../Icon.tsx";
 import { Spinner } from "../Loading.tsx";
 import { wear } from "./look.ts";
-import { Press, Sign, Words, type OwnProps } from "./Press.tsx";
+import { Press, Sign, Words, type Busy, type OwnProps } from "./Press.tsx";
+import { Said } from "./Said.tsx";
 import { atTheEnd, SIGNS, type OwnIcon } from "./signs.ts";
 
 /**
@@ -65,7 +66,7 @@ export function GoLink(props: { children: ReactNode; href?: string; out?: boolea
  * the page. `why` says why a row is off, in place of its detail. It is the
  * row's description, not part of its name, so a `label` never hides it.
  */
-export function GoRow(props: {
+export function GoRow(props: Busy & {
   children: string;
   detail?: ReactNode;
   /** Its picture, its dot or its icon. */
@@ -77,7 +78,6 @@ export function GoRow(props: {
   index?: boolean;
   line?: boolean;
   why?: string;
-  busy?: boolean;
   label?: string;
   opener?: string;
   search?: string;
@@ -125,10 +125,21 @@ export function GoRow(props: {
       {busy ? <Spinner size={theme.icon.sm} /> : props.index ? busy === undefined ? null : <span aria-hidden style={{ flex: "none", width: theme.icon.sm }} /> : <Icon name={SIGNS.goes} size="sm" style={{ color: quiet, ...(line ? atTheEnd(SIGNS.goes) : { flex: "none" }) }} />}
     </button>
   );
-  if (!props.beside) return fill;
+  const said = <Said busy={busy} busyWords={props.busyWords} />;
+  if (!props.beside) {
+    return (
+      <>
+        {fill}
+        {said}
+      </>
+    );
+  }
   return (
     <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "flex-end", alignItems: "center", gap: KIND_SIZES.between, minWidth: 0 }}>
-      <div style={{ display: "flex", flex: "1 1 min-content", minWidth: 0 }}>{fill}</div>
+      <div style={{ display: "flex", flex: "1 1 min-content", minWidth: 0 }}>
+        {fill}
+        {said}
+      </div>
       <div data-beside="" style={{ display: "flex", flex: "none", alignItems: "center", gap: KIND_SIZES.between, ["--rvtt-bin-clear" as string]: `${BIN_CLEAR - KIND_SIZES.between}px` }}>
         {props.beside}
       </div>

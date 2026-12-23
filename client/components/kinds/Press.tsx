@@ -4,7 +4,6 @@ import { theme } from "../../lib/theme.ts";
 import { useHeld } from "../Held.tsx";
 import { Icon, type IconName } from "../Icon.tsx";
 import { Spinner } from "../Loading.tsx";
-import { useMeasuring } from "../measuring.ts";
 import { addsWords, useTooltip } from "../Tooltip.tsx";
 import { LOOKS, lookless, wear } from "./look.ts";
 import { Said } from "./Said.tsx";
@@ -123,7 +122,6 @@ export function Press(
 ) {
   const { kind, state = "rest", face, others, alone, busy, busyWords, says, why, href, out, submit, edges, search, title, disabled: ownDisabled, onClick, onPointerEnter, onPointerLeave, onPointerDown, onPointerUp, onPointerCancel, onClickCapture, onFocus, onBlur, ref, ...rest } = lookless(props);
   const disabled = useHeld(ownDisabled);
-  const measuring = useMeasuring();
   const inert = !disabled && why !== undefined;
   const isOff = disabled || inert;
   const whyId = useId();
@@ -211,14 +209,11 @@ export function Press(
         {inside}
       </button>
     );
-  // A copy drawn only to be measured says nothing.
-  const speaks = !measuring && (says !== undefined || busyWords !== undefined);
-  if (!alone && !speaks) return control;
   return (
     <>
       {control}
       {alone ? tooltip.tip : null}
-      {speaks ? <Said asks={says} busy={busy} busyWords={busyWords} /> : null}
+      <Said asks={says} busy={busy} busyWords={busyWords} />
     </>
   );
 }

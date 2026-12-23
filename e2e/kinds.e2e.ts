@@ -54,7 +54,7 @@ const SAME_BOX: Readonly<Record<string, readonly (readonly string[])[]>> = {
   "Fill in": [["Live", "Hover", "Pressed", "Focus", "Off"]],
   Step: [["Live", "Hover", "Pressed", "Focus", "At its limit", "Off"]],
   "Open, a line": [["Live", "Hover", "Pressed", "Focus", "Open", "Off"]],
-  "Go, a row": [["Live", "Hover", "Pressed", "Focus", "You are here"]],
+  "Go, a row": [["Live", "Hover", "Pressed", "Focus", "You are here", "Busy"]],
   "Turn on": [["Live", "Hover", "Pressed", "Focus"], ["On", "Busy"], ["Off for now", "On, and off for now"]],
   Type: [["Live", "Hover", "Pressed", "Focus"]],
 };
@@ -653,6 +653,22 @@ describe("the controls by kind, on the kit page", { timeout: 240_000 }, () => {
     await figure("Main", "Works for a moment").locator('button:not([aria-busy="true"])').waitFor();
     assert.equal(await hasFocus(save), true, "and has it once the work is done");
     assert.deepEqual(await box(save), rest);
+  });
+
+  test("8a. a switch that waits for the server keeps its state and the focus, says what it waits for, and then turns", async () => {
+    await open(1280);
+    const live = figure("Turn on", "Works for a moment");
+    const sound = live.getByRole("switch", { name: "Turn sound", exact: true });
+    const rest = await box(sound);
+    await sound.focus();
+    await page.keyboard.press("Space");
+    assert.deepEqual([await sound.getAttribute("aria-busy"), await sound.getAttribute("aria-checked")], ["true", "false"]);
+    await comesTo(() => live.getByRole("status").textContent(), "Turning it on", "said, and not shown");
+    assert.deepEqual(await box(sound), rest);
+    await live.locator('[aria-checked="true"]:not([aria-busy])').waitFor();
+    assert.equal(await live.getByRole("status").textContent(), "");
+    assert.equal(await hasFocus(sound), true);
+    assert.deepEqual(await box(sound), rest);
   });
 
   test("8b. a busy link keeps the focus and leads nowhere, by a key, a click or the middle button", async () => {

@@ -5,7 +5,8 @@ import type { IconName } from "../Icon.tsx";
 import { Spinner } from "../Loading.tsx";
 import { SwitchTrack } from "../Switch.tsx";
 import { PARTS, wear } from "./look.ts";
-import { Press, Words, type OwnProps } from "./Press.tsx";
+import { Press, Words, type Busy, type OwnProps } from "./Press.tsx";
+import { Said } from "./Said.tsx";
 import type { OwnIcon } from "./signs.ts";
 
 /**
@@ -16,9 +17,10 @@ import type { OwnIcon } from "./signs.ts";
  * The whole line taps, with the switch at its end. `why` says why it is
  * off for now, and it keeps the focus then, so a keyboard reaches those
  * words. `busy` false says that it may have to wait for the server: the
- * spinner's room before the switch is kept.
+ * spinner's room before the switch is kept. While it waits it keeps the
+ * state it had, so `busyWords` are all that a screen reader hears of the tap.
  */
-export function TurnOn(props: { ref?: Ref<HTMLButtonElement>; children: string; help?: ReactNode; on: boolean; onChange(on: boolean): void; disabled?: boolean; why?: string; busy?: boolean; search?: string }) {
+export function TurnOn(props: Busy & { ref?: Ref<HTMLButtonElement>; children: string; help?: ReactNode; on: boolean; onChange(on: boolean): void; disabled?: boolean; why?: string; search?: string }) {
   const { on, busy, why } = props;
   const nameId = useId();
   const helpId = useId();
@@ -28,40 +30,43 @@ export function TurnOn(props: { ref?: Ref<HTMLButtonElement>; children: string; 
   const { style, ...marks } = wear("turnOn", off ? (on ? "offChosen" : "off") : busy ? "busy" : on ? "chosen" : "rest");
   const help = why ?? props.help;
   return (
-    <button
-      ref={props.ref}
-      type="button"
-      role="switch"
-      {...marks}
-      data-search={props.search}
-      disabled={disabled}
-      aria-checked={on}
-      aria-labelledby={nameId}
-      aria-describedby={help ? helpId : undefined}
-      aria-busy={busy ? true : undefined}
-      aria-disabled={inert ? true : undefined}
-      onClick={(e: MouseEvent<HTMLButtonElement>) => {
-        if (busy || inert) {
-          e.preventDefault();
-          return;
-        }
-        props.onChange(!on);
-      }}
-      style={{ ...style, display: "flex", alignItems: "center", gap: theme.space(3), width: "100%", textAlign: "start" }}
-    >
-      <span style={{ flex: 1, minWidth: 0, display: "grid", gap: theme.space(0.5) }}>
-        <span id={nameId} style={{ lineHeight: theme.leading.tight, overflowWrap: "break-word" }}>
-          <Words>{props.children}</Words>
-        </span>
-        {help ? (
-          <span id={helpId} style={{ fontSize: theme.font.small, fontWeight: theme.weight.regular, lineHeight: theme.leading.body, color: off ? theme.color.textDisabled : theme.color.textMuted, overflowWrap: "break-word" }}>
-            <Words>{help}</Words>
+    <>
+      <button
+        ref={props.ref}
+        type="button"
+        role="switch"
+        {...marks}
+        data-search={props.search}
+        disabled={disabled}
+        aria-checked={on}
+        aria-labelledby={nameId}
+        aria-describedby={help ? helpId : undefined}
+        aria-busy={busy ? true : undefined}
+        aria-disabled={inert ? true : undefined}
+        onClick={(e: MouseEvent<HTMLButtonElement>) => {
+          if (busy || inert) {
+            e.preventDefault();
+            return;
+          }
+          props.onChange(!on);
+        }}
+        style={{ ...style, display: "flex", alignItems: "center", gap: theme.space(3), width: "100%", textAlign: "start" }}
+      >
+        <span style={{ flex: 1, minWidth: 0, display: "grid", gap: theme.space(0.5) }}>
+          <span id={nameId} style={{ lineHeight: theme.leading.tight, overflowWrap: "break-word" }}>
+            <Words>{props.children}</Words>
           </span>
-        ) : null}
-      </span>
-      {busy === undefined ? null : <span style={{ flex: "none", width: theme.icon.sm }}>{busy ? <Spinner size={theme.icon.sm} /> : null}</span>}
-      <SwitchTrack on={on} disabled={off} />
-    </button>
+          {help ? (
+            <span id={helpId} style={{ fontSize: theme.font.small, fontWeight: theme.weight.regular, lineHeight: theme.leading.body, color: off ? theme.color.textDisabled : theme.color.textMuted, overflowWrap: "break-word" }}>
+              <Words>{help}</Words>
+            </span>
+          ) : null}
+        </span>
+        {busy === undefined ? null : <span style={{ flex: "none", width: theme.icon.sm }}>{busy ? <Spinner size={theme.icon.sm} /> : null}</span>}
+        <SwitchTrack on={on} disabled={off} />
+      </button>
+      <Said busy={busy} busyWords={props.busyWords} />
+    </>
   );
 }
 
