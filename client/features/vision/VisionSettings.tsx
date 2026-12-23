@@ -609,7 +609,7 @@ function OutsideParty(props: { characters: readonly Character[]; added: readonly
         {keys.map((id, i) => {
           const c = rows.get(id)!;
           return (
-            <li key={id} style={{ ...sourceRow(i === 0), minHeight: held.get(id)?.height, boxSizing: "border-box", alignContent: "start" }}>
+            <li key={id} style={{ ...sourceRow(i === 0), minHeight: held.get(id)?.height, boxSizing: "border-box", alignContent: "center" }}>
               <OutsideRow character={c} added={added.has(id)} staysId={staysId} onAdd={(row) => add(c, row)} />
             </li>
           );
