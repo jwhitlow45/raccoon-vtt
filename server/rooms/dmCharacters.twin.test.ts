@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { describe, test, type TestContext } from "node:test";
-import type { RoomState } from "#shared/model.ts";
+import type { Actor, RoomState } from "#shared/model.ts";
 import type { ServerOnlyOp } from "#shared/protocol.ts";
+import { applyOp } from "#shared/reducer.ts";
 import { FrameReader, T0 } from "#shared/seqTestutil.ts";
-import { chance, pick } from "#shared/testutil.ts";
+import { chance, env, pick } from "#shared/testutil.ts";
 import type { HistoryDirection, HistoryScope } from "#shared/undoContract.ts";
 import { RoomActor } from "./actor.ts";
 import { SnapshotBudget } from "./budgets.ts";
@@ -34,6 +35,8 @@ const LEFT_OUT = new Set(["a player leaves", "a player joins", "a player made a 
 const DRAWN = Object.keys(ACTIONS).filter((name) => !LEFT_OUT.has(name));
 /** A character's token shows its name until the DM's next op hides it, and here each op reaches the sockets by itself. */
 const SHOWS_FIRST = "place a token";
+/** Only the room actor knows which ops are one gesture, so it comes more often here. */
+const GESTURE = "HP on two of its tokens at once";
 
 /** The same with each picture under an id of the form the actor looks up. */
 function pictured<T>(value: T): T {
@@ -129,7 +132,7 @@ class Table {
       if (m === null || !("op" in m)) continue;
       if (m.who.memberId === "server") await this.actor.sys(m.op as ServerOnlyOp);
       else if (m.who.role === "dm") {
-        const answer = await this.dm.send(m.op);
+        const answer = await this.dm.send(m.op, m.group);
         assert.deepEqual(answer.rejects ?? [], [], `the DM's ${JSON.stringify(m.op).slice(0, 300)}`);
       }
       else await this.players[m.who.memberId]!.send(m.op);
@@ -146,6 +149,15 @@ class Table {
     this.#reading.heroes = heroesOf(this.state);
     return new Map([...this.watched].map(([name, socket]) => [name, this.#reading.read(name, this.#frames.texts(socket.sent.slice(socket.read, (socket.read = socket.sent.length))))]));
   }
+}
+
+/** What one gesture on several tokens of a character leaves of its HP: what the first of its ops does. */
+function gestureHp(state: RoomState, moves: readonly (Move | null)[]): { id: string; hp: Actor["hp"] } | null {
+  const first = moves[0];
+  if (!first || !("op" in first) || first.group === undefined || first.op.t !== "actor.hp" || !("tokenId" in first.op.target)) return null;
+  const token = state.tokens[first.op.target.tokenId];
+  const hit = applyOp(state, first.op, first.who, env(1));
+  return hit.ok && token && "ref" in token.actor ? { id: token.actor.ref, hp: hit.state.characters[token.actor.ref]!.actor.hp } : null;
 }
 
 /** The first place where two frames part, with what stands around it. */
@@ -192,14 +204,16 @@ describe("the DM's own characters and hidden names on the real room", () => {
               same(`step ${step} (${how})`);
               continue;
             }
-            const action = pick(r, DRAWN);
+            const action = chance(r, 0.15) ? GESTURE : pick(r, DRAWN);
             if (action === SHOWS_FIRST && (kind === "which" || kind === "plain")) continue;
             const lists = movesOf({ r, kind, s: pair[0]!.state, hero, apart, n: step }, action, pair.map((table) => table.state), step * 100);
             if (!lists) continue;
             met.actions[action]!++;
             const before = pair.map((table) => table.heads());
+            const once = pair.map((table, i) => gestureHp(table.state, lists[i]!));
             for (const [i, table] of pair.entries()) await table.take(lists[i]!);
             await settled();
+            for (const [i, table] of pair.entries()) if (once[i]) assert.deepEqual(table.state.characters[once[i]!.id]!.actor.hp, once[i]!.hp, `${kind} seed ${seed}, step ${step}: one gesture reaches a character once`);
             if (parted(kind, pair[0]!.state, pair[1]!.state)) break;
             same(`step ${step} (${action})`);
             meets(met, kind, pair[0]!.state, new Set(Object.keys(pair[0]!.state.tokens).filter((id) => pair[0]!.players.p1!.sent.some((f) => JSON.stringify(f).includes(`"token:${id}"`))).map((id) => `token:${id}`)));
@@ -218,8 +232,8 @@ describe("the DM's own characters and hidden names on the real room", () => {
     }
   });
 
-  test("the runs above met undo, redo, reloads and restarts", () => {
-    for (const name of ["undo", "redo"]) assert.ok(met.actions[name]! > 0, name);
+  test("the runs above met undo, redo, reloads, restarts and gestures on two tokens", () => {
+    for (const name of ["undo", "redo", GESTURE]) assert.ok(met.actions[name]! > 0, name);
     for (const how of ["reload", "restart", "restart from a snapshot"]) assert.ok((met.endings[how] ?? 0) > 0, how);
     assert.ok(DRAWN.filter((name) => met.actions[name]! > 0).length > DRAWN.length / 2, "half of the actions are drawn");
   });

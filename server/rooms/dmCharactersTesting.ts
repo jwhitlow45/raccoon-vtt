@@ -97,8 +97,8 @@ function playersFloors(state: RoomState): Set<string> {
 
 // One room and its devices ---------------------------------------------------
 
-/** One thing a member sends, or the DM's undo or redo of what they did last. */
-export type Move = { who: Viewer; op: Op } | { undo: HistoryScope } | { redo: HistoryScope };
+/** One thing a member sends, as part of a gesture where it has a group, or the DM's undo or redo of what they did last. */
+export type Move = { who: Viewer; op: Op; group?: string } | { undo: HistoryScope } | { redo: HistoryScope };
 
 type Device = Seat & { conn: Connection; inbox: ServerMessage[]; fold: Map<EntityKey, string> };
 
@@ -495,6 +495,23 @@ const both = (make: (target: ActorTarget, c: Ctx, i: number) => Op): Record<"tok
 const other = (c: Ctx): ActorTarget => pick(c.r, [{ characterId: "ana" }, { characterId: "morgan" }, { tokenId: "gob" }, { tokenId: "owl" }, { tokenId: "morgan" }, { characterId: "thorn" }]);
 const seeded = <T>(c: Ctx, make: (r: () => number) => T): T => make(rng(c.n * 7919 + 13));
 
+/** The first row in the fight of a token of the stranger's. */
+const strangersRow = (state: RoomState): EntryInput | undefined => state.encounter?.entries.find((e) => e.tokenId?.startsWith("mask"));
+
+/**
+ * Whether an initiative roll is one act in both rooms of a stranger's pair:
+ * a total fills a row of the character, whichever token it was rolled from,
+ * so with rows of the hero in the open and in disguise it is one hero's row
+ * in one room and another's, or no hero's, in the other. `one` has them all.
+ */
+function rollsAlike(c: Ctx, from?: Token): boolean {
+  if (c.kind !== "which" && c.kind !== "plain") return true;
+  const rows = c.s.encounter?.entries ?? [];
+  if (from && rows.some((e) => e.tokenId === from.id)) return true;
+  const open = rows.some((e) => /^(thorn|pike)/.test(e.tokenId ?? e.characterId ?? ""));
+  return !open && (!from || c.kind === "which" || !strangersRow(c.s));
+}
+
 const hits = both((target, c) => ({ t: "actor.hp", target, change: seeded(c, (r): HpChange => (chance(r, 0.75) ? { kind: "damage", amount: chance(r, 0.25) ? 60 : int(r, 2, 14), ...(chance(r, 0.2) ? { crit: true } : {}) } : pick(r, [{ kind: "heal", amount: int(r, 1, 12) }, { kind: "temp", amount: int(r, 1, 6) }]))) }));
 const conditions = both((target, c, i) => ({ t: "actor.effect.add", target, effect: { id: `fx${c.n}-${i}`, key: seeded(c, (r) => pick(r, ["poisoned", "prone", "restrained"] as const)) } }));
 const holds = both((target, c, i) => ({ t: "actor.effect.add", target, effect: { id: `fx${c.n}-${i}`, key: "concentrating", spell: "Bless" } }));
@@ -504,7 +521,22 @@ const deaths = both((target, c) => ({ t: "actor.deathSave", target, ok: seeded(c
 const rests = both((target, c) => ({ t: "actor.rest", target, ...(c.n % 2 ? { kind: "long" as const } : { kind: "short" as const, heal: 1 + (c.n % 7) }) }));
 const uses = both((target, c) => ({ t: "actor.use", target, use: c.n % 2 ? { kind: "legendary", cost: 1 } : { kind: "resist" } }));
 const dice = both((target, c, i) => ({ t: "actor.hitDieRoll", tag: `die${c.n}-${i}`, target, die: 10, con: 1 }));
-const rolls = both((creature, c) => ({ t: "dice.roll", tag: `roll${c.n}`, to: "all", rolls: [{ formula: "1d20+3", label: "Stealth", creature, ...(c.n % 2 === 0 ? { initiative: true as const } : {}) }] }));
+const rolled = (creature: ActorTarget, c: Ctx, initiative: boolean): Op => ({ t: "dice.roll", tag: `roll${c.n}`, to: "all", rolls: [{ formula: "1d20+3", creature, ...(initiative ? { label: "Initiative", initiative: true as const } : { label: "Stealth" }) }] });
+const rolls: Record<"token" | "page", Act> = {
+  token: onMask((t, c) => {
+    // One room has open tokens of the hero as well.
+    const from = c.kind === "one" && c.s.tokens["thorn-open"] && chance(c.r, 0.25) ? "thorn-open" : t.id;
+    return rolled({ tokenId: from }, c, c.n % 2 === 0 && rollsAlike(c, t));
+  }),
+  page: (c) => {
+    const initiative = c.n % 2 === 0 && rollsAlike(c);
+    // The roll for a stranger's row is one hero's alone, and the twin's own hero rolls for it there.
+    if (initiative && c.hero !== KOR && c.kind !== "one" && strangersRow(c.s)) return [dm(rolled({ characterId: c.hero }, c, true))];
+    return onPage((creature) => rolled(creature, c, initiative))(c);
+  },
+};
+/** The DM asks the creature and Ana for a saving throw. */
+const asks = both((target, c, i) => ({ t: "roll.ask", request: { id: `ask${c.n}-${i}`, test: { kind: "save", choices: [{ ability: "dex" }] }, dcShown: false, resultShown: true, targets: [target, { characterId: "ana" }] } }));
 const secrets = both((creature, c) => ({ t: "dice.roll", tag: `roll${c.n}`, to: "dm", rolls: [{ formula: "1d20+3", label: "Stealth", creature }] }));
 
 /**
@@ -528,10 +560,10 @@ function counted(c: Ctx, onto: ActorTarget, self: boolean): Op | null {
 }
 
 const inFight = (c: Ctx) => c.s.encounter?.entries ?? [];
-/** A row for a token, some without a value yet. The schema also lets one name a character beside the token, its own or another. */
+/** A row for a token, some without a value yet and some hidden by the DM. The app names the token's character beside it, and the schema lets a row name none or another. */
 const row = (id: string, c: Ctx) => {
-  const characterId = c.kind !== "one" ? undefined : chance(c.r, 0.5) ? refOf(c.s.tokens[id]!) : chance(c.r, 0.2) ? pick(c.r, ["thorn", "sage", KOR].filter((one) => c.s.characters[one])) : undefined;
-  return { id: `row-${id}`, tokenId: id, value: chance(c.r, 0.2) ? null : int(c.r, 1, 2), ...(characterId !== undefined ? { characterId } : {}) };
+  const characterId = chance(c.r, 0.6) ? refOf(c.s.tokens[id]!) : c.kind === "one" && chance(c.r, 0.25) ? pick(c.r, ["thorn", "sage", KOR].filter((one) => c.s.characters[one])) : undefined;
+  return { id: `row-${id}`, tokenId: id, value: chance(c.r, 0.2) ? null : int(c.r, 1, 2), ...(characterId !== undefined ? { characterId } : {}), ...(chance(c.r, 0.12) ? { hidden: true } : {}) };
 };
 const patchMask = (patch: (t: Token, c: Ctx) => Partial<Token> | null): Act => onMask((t, c) => {
   const p = patch(t, c);
@@ -577,6 +609,22 @@ export const ACTIONS: Record<string, Act> = {
   "Hit Point Die by page": dice.page,
   "roll by token": rolls.token,
   "roll by page": rolls.page,
+  "asked to save by token": asks.token,
+  "asked to save by page": asks.page,
+  "asked for a total": (c) => {
+    const ask = Object.values(c.s.rolls).at(-1);
+    const target = ask && pick(c.r, ask.targets);
+    if (!target) return null;
+    const of = target.tokenId !== undefined ? { tokenId: target.tokenId } : { characterId: target.characterId! };
+    return [{ who: target.characterId === "ana" && chance(c.r, 0.5) ? P1 : DM, op: { t: "roll.answer", rollId: ask.id, target: of, total: int(c.r, 1, 20) } }];
+  },
+  "HP on two of its tokens at once": (c) => {
+    const its = masks(c).slice(0, 2);
+    // Two creatures of their own have a line each.
+    if (its.length < 2 || c.kind === "plain") return null;
+    const change: HpChange = { kind: chance(c.r, 0.6) ? "damage" : "heal", amount: int(c.r, 1, 9) };
+    return its.map((t) => ({ who: DM, op: { t: "actor.hp", target: { tokenId: t.id }, change }, group: `gesture${c.n}` }));
+  },
   "secret roll by token": secrets.token,
   "secret roll by page": secrets.page,
   "hit that cites its roll": (c) => {
@@ -600,6 +648,10 @@ export const ACTIONS: Record<string, Act> = {
   // A row by the page alone stands for its token to the DM and is no row at all to players, so a token's own creature has nothing like it.
   "add by page": (c) => (c.s.encounter && c.kind !== "inline" && c.s.characters[c.hero] ? [dm({ t: "encounter.add", entries: [{ id: `row-${c.hero}`, characterId: c.hero, value: 3 }] })] : null),
   "remove a row": (c) => (inFight(c).length > 1 ? [dm({ t: "encounter.remove", entryIds: [pick(c.r, inFight(c)).id] })] : null),
+  "hide a row or show it": (c) => {
+    const one = pick(c.r, inFight(c));
+    return one ? [dm({ t: "encounter.update", entryId: one.id, patch: { hidden: !one.hidden } })] : null;
+  },
   reorder: (c) => (inFight(c).length > 1 ? [dm({ t: "encounter.reorder", entryIds: inFight(c).map((e) => e.id).sort(() => c.r() - 0.5) })] : null),
   end: (c) => (c.s.encounter ? [dm({ t: "encounter.end" })] : null),
   "move into view": onMask((t, c) => ({ t: "token.move", tokenId: t.id, ...near(c.r) })),
@@ -678,7 +730,7 @@ export const ACTIONS: Record<string, Act> = {
     const who = c.hero === KOR ? ZED : P3;
     if (!playsToken(c.s, who, t) || c.s.members[who.memberId]?.kind !== "player") return null;
     if (c.s.encounter && !inFight(c).some((e) => e.id === `row-${t.id}`) && chance(c.r, 0.4)) return [{ who, op: { t: "encounter.add", entries: [{ id: `row-${t.id}`, tokenId: t.id }] } }];
-    return [{ who, op: chance(c.r, 0.5) ? { t: "actor.hp", target: { tokenId: t.id }, change: { kind: "damage", amount: int(c.r, 1, 6) } } : { t: "dice.roll", tag: `roll${c.n}`, to: "all", rolls: [{ formula: "1d20", creature: { tokenId: t.id } }] } }];
+    return [{ who, op: chance(c.r, 0.5) ? { t: "actor.hp", target: { tokenId: t.id }, change: { kind: "damage", amount: int(c.r, 1, 6) } } : rolled(c.kind === "one" && c.hero !== KOR && chance(c.r, 0.5) ? { characterId: c.hero } : { tokenId: t.id }, c, chance(c.r, 0.5) && rollsAlike(c, t)) }];
   },
 };
 
@@ -719,6 +771,17 @@ function mapped(kind: TwinKind, moves: readonly Move[], a: RoomState, b: RoomSta
   });
 }
 
+/** Rows as the second room takes them, whose stranger plays `characterId`, or no character. */
+const rowsWith = (entries: readonly EntryInput[], characterId?: string): EntryInput[] =>
+  entries.map((e) => {
+    if (e.characterId === undefined || !e.tokenId?.startsWith("mask")) return e;
+    const { characterId: _its, ...bare } = e;
+    return characterId === undefined ? bare : { ...bare, characterId };
+  });
+
+/** Whether the DM rolls initiative by the hero's page where its row is the stranger's. */
+const forStrangersRow = (op: Op, state: RoomState): boolean => op.t === "dice.roll" && op.rolls.some((x) => x.initiative && x.creature && "characterId" in x.creature) && strangersRow(state) !== undefined;
+
 function mappedOp(kind: TwinKind, op: Op, a: RoomState, b: RoomState): Op | null {
   const its = (id: string | undefined) => id !== undefined && (id === KOR || id === `row-${KOR}` || id.startsWith("mask") || id.startsWith("row-mask"));
   switch (kind) {
@@ -731,6 +794,7 @@ function mappedOp(kind: TwinKind, op: Op, a: RoomState, b: RoomState): Op | null
         return op.t === "encounter.add" && entries.length === 0 ? null : { ...op, entries };
       }
       if (op.t === "encounter.reorder") return { ...op, entryIds: op.entryIds.filter((id) => !its(id)) };
+      if (op.t === "roll.ask") return { ...op, request: { ...op.request, targets: op.request.targets.filter((t) => !its("tokenId" in t ? t.tokenId : t.characterId)) } };
       if (op.t === "encounter.remove") return its(op.entryIds[0]) ? null : op;
       if (op.t === "actor.hp" && op.roll !== undefined && !b.log.some((l) => l.id === op.roll && l.data?.type === "dice" && l.data.to === "all")) {
         const { roll: _roll, ...bare } = op;
@@ -744,14 +808,18 @@ function mappedOp(kind: TwinKind, op: Op, a: RoomState, b: RoomState): Op | null
       if (op.t === "character.delete" && op.characterId === KOR) return token === undefined ? null : { t: "token.delete", tokenId: token };
       if (op.t === "token.create" && op.token.id.startsWith("mask")) return { ...op, token: { ...op.token, kind: op.token.kind === "pc" ? "npc" : op.token.kind, actor: { inline: carried(a.characters[KOR]!) } } };
       if (op.t === "token.update" && op.tokenId.startsWith("mask") && op.patch.kind === "pc") return { ...op, patch: { ...op.patch, kind: "npc" } };
+      if (op.t === "encounter.start" || op.t === "encounter.add") return { ...op, entries: rowsWith(op.entries) };
       const text = JSON.stringify(op);
       if (!text.includes(`"characterId":"${KOR}"`)) return op;
       return token === undefined ? null : (JSON.parse(text.replaceAll(`"characterId":"${KOR}"`, `"tokenId":"${token}"`)) as Op);
     }
     case "which":
+      if (forStrangersRow(op, a)) return JSON.parse(JSON.stringify(op).replace('"characterId":"thorn"', '"characterId":"pike"')) as Op;
+      if (op.t === "encounter.start" || op.t === "encounter.add") return { ...op, entries: rowsWith(op.entries, "pike") };
       return op.t === "token.create" && op.token.id.startsWith("mask") ? { ...op, token: { ...op.token, name: "Pike", actor: { ref: "pike" } } } : op;
     case "plain":
-      if (op.t === "encounter.start" || op.t === "encounter.add") return { ...op, entries: op.entries.map((e) => scored(a, e)) };
+      if (forStrangersRow(op, a)) return JSON.parse(JSON.stringify(op).replace('"characterId":"thorn"', `"tokenId":"${strangersRow(a)!.tokenId}"`)) as Op;
+      if (op.t === "encounter.start" || op.t === "encounter.add") return { ...op, entries: rowsWith(op.entries.map((e) => scored(a, e))) };
       return op.t === "token.create" && op.token.id.startsWith("mask") ? { ...op, token: unscored({ ...op.token, name: "Cultist", kind: op.token.kind === "pc" ? "npc" : op.token.kind, fogExempt: true, partyVision: true, actor: { inline: carried(a.characters.thorn!) } } as Token) } : op.t === "token.update" && op.tokenId.startsWith("mask") && op.patch.kind === "pc" ? { ...op, patch: { ...op.patch, kind: "npc" } } : op;
   }
 }
@@ -1053,6 +1121,46 @@ function untold(state: RoomState, seat: Seat, copy: ProjectedState): string[] {
   return out;
 }
 
+/**
+ * Where an initiative roll of this step names its creature another way than
+ * the row that takes the total: one that shows the hero for the roll and a
+ * stranger for its place, or the other way round, tells that the two are
+ * one. A player's roll names no token by a row the DM hides from them.
+ */
+function namedAsItsRow(state: RoomState, moves: readonly (Move | null)[], at: number, seats: readonly Seat[], frames: Map<string, string[]>, say: (device: string, what: string) => void): void {
+  const move = moves.find((m) => m && "op" in m && m.op.t === "dice.roll" && m.op.rolls.some((x) => x.initiative));
+  if (!move || !("op" in move) || move.op.t !== "dice.roll") return;
+  const { who, op } = move;
+  const asked = op.rolls[0]!.creature!;
+  const rowsOf = (of: (e: { tokenId?: string; characterId?: string }) => boolean) => (state.encounter?.entries ?? []).filter(of);
+  for (const seat of seats) {
+    for (const line of linesTold(frames, seat.name)) {
+      const data = (line.value as LogEntry).data;
+      if (Math.floor(opOf(line.key) / 100) * 100 !== at || data?.type !== "dice") continue;
+      for (const { tokenId, characterId, initiative } of data.rolls) {
+        const t = tokenId === undefined ? undefined : state.tokens[tokenId];
+        const c = state.characters[(t ? refOf(t) : characterId) ?? ""];
+        if (!initiative || !c) continue;
+        if (who.role !== "dm") {
+          const its = rowsOf((e) => e.tokenId === tokenId);
+          if (t && !("tokenId" in asked && asked.tokenId === t.id) && its.every((e) => e.hidden)) say(seat.name, `an initiative roll names ${t.id}${its.length > 0 ? ", whose row the DM hides" : ", which has no row"}`);
+          continue;
+        }
+        if ((t && playsToken(state, seat.viewer, t)) || playsCharacter(state, seat.viewer, c)) continue;
+        // The token's own row, else the first of its character's: by the character a row names, and for a page's roll by the token's too.
+        const rows = rowsOf((e) => e.characterId === c.id || ("characterId" in asked && refOf(state.tokens[e.tokenId ?? ""]) === c.id));
+        const takes = rowsOf((e) => "tokenId" in asked && e.tokenId === asked.tokenId)[0] ?? rows[0];
+        if (!takes || takes.tokenId === tokenId) continue;
+        const by = takes.tokenId === undefined ? undefined : state.tokens[takes.tokenId];
+        // A row by the page of the DM's own is no row to players.
+        const shown = by && covered(state, by) ? by.id : partys(state, c) ? c.id : undefined;
+        const named = t && covered(state, t) ? t.id : c.id;
+        if (shown !== undefined && shown !== named) say(seat.name, `an initiative roll for ${shown}'s row names ${named}`);
+      }
+    }
+  }
+}
+
 /** The ids a value holds, but those of places, pictures and whose turn a condition counts, which more than one thing may name. */
 function idsIn(value: unknown, out: Set<string> = new Set()): Set<string> {
   if (value === null || typeof value !== "object") return out;
@@ -1277,13 +1385,17 @@ export function play(kind: TwinKind | "one", seed: number, steps: number, met: M
     // The least tried of a few in this run, so a seed gives the same run alone as among others.
     action = [pick(r, names), pick(r, names), pick(r, names)].sort((x, y) => tries.get(x)! - tries.get(y)!)[0]!;
     // Some steps come more often where they fit, such as a hit after its roll or
-    // once its creature is in view, a save or a die after HP, and an undo or a
-    // redo after what it takes back.
+    // once its creature is in view, a save or a die after HP, a total after its
+    // ask, and an undo or a redo after what it takes back, above all a creature
+    // whose turns are counted.
     const last = lately;
     if (taken.length > 0 && chance(r, 0.4)) action = "redo";
     else if ((last.includes("roll by") && chance(r, 0.3)) || (/^(move into view|show the token|floor)/.test(last) && chance(r, 0.3))) action = "hit that cites its roll";
     else if (/^(HP|life) by/.test(last) && chance(r, 0.4)) action = `${a.state.characters[hero]?.actor.life === "dying" ? "death save" : "Hit Point Die"} by ${pick(r, ["token", "page"])}`;
+    else if (last.startsWith("asked to save") && chance(r, 0.6)) action = "asked for a total";
     else if (last === "lend the token" && chance(r, 0.6)) action = pick(r, ["its player acts", "take the token back"]);
+    else if (last.startsWith("condition by it") && chance(r, 0.15)) action = "delete the character";
+    else if (last.startsWith("delete") && chance(r, 0.6)) action = "undo";
     else if (/^(HP|condition|life|hide|show|lend|mark)/.test(last) && chance(r, 0.2)) action = "undo";
     else if (!a.state.encounter && chance(r, 0.12)) action = "start";
     else if (a.state.encounter && chance(r, 0.04)) action = "roll by token";
@@ -1346,8 +1458,9 @@ export function play(kind: TwinKind | "one", seed: number, steps: number, met: M
     if (action === "a player asks about it" && hero === KOR) for (const what of tells(a.state, moves, at)) say("P1 or P2", what);
     const answers = desks.map((d, i) => d.step(at, lists[i]!));
     trace.at?.(step, action, lists, desks.map((d) => d.state));
-    // A stranger's own player knows whose it is.
+    // A stranger's own player knows whose it is, and a borrower the name on the page.
     if (b) moves.forEach((m, i) => {
+      if ("op" in m && kind === "page" && m.who === ZED) answers[1]![i] = answers[1]![i]!.replaceAll(PAGE_NAMES[1], PAGE_NAMES[0]);
       if ("op" in m && m.who.role === "player" && !(kind === "which" && m.who === P3) && lists[1]![i] !== null && answers[0]![i] !== answers[1]![i]) say(m.who.memberId, `${m.op.t} is answered "${answers[0]![i]}" | "${answers[1]![i]}"`);
     });
     const grew = desks.map((d) => d.depths());
@@ -1364,6 +1477,7 @@ export function play(kind: TwinKind | "one", seed: number, steps: number, met: M
     if (why) return end(why);
     const frames = desks.map((d) => d.frames());
     desks.forEach((d, i) => toldOfIts(d.state, lists[i]!, at, frames[i]!, say));
+    desks.forEach((d, i) => namedAsItsRow(d.state, lists[i]!, at, d.devices, frames[i]!, say));
     desks.forEach((d, i) => toldByPage(d.state, at, frames[i]!, say));
     check(frames, raisesHp(moves));
     meets(met, kind, a.state, new Set(a.devices[0]!.fold.keys()));
@@ -1425,7 +1539,8 @@ function toldOfIts(state: RoomState, moves: readonly (Move | null)[], at: number
   for (const [i, m] of moves.entries()) {
     const id = JSON.stringify(m).match(/"(?:target|creature)":\{"tokenId":"([^"]+)"\}/)?.[1];
     const t = id === undefined ? undefined : state.tokens[id];
-    if (!t || !covered(state, t)) continue;
+    // An initiative roll goes by the row that takes its total (`namedAsItsRow`).
+    if (!t || !covered(state, t) || JSON.stringify(m).includes('"initiative":true')) continue;
     const its = [refOf(t)!, ...plays(state, refOf(t)!).filter((o) => o.id !== t.id && !o.nameHidden).map((o) => o.id)];
     for (const { name, viewer } of WATCHERS) {
       if (playsToken(state, viewer, t)) continue;
