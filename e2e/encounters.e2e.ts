@@ -124,8 +124,9 @@ function lineOf(page: Page, name: string): Locator {
 
 /** The room at a size and an interface size. */
 async function openRoom(page: Page, size: { width: number; height: number }, scale: number): Promise<void> {
-  await page.setViewportSize(size);
   await openPage(page, `${server.origin}/`);
+  // Only once the room is gone: a sheet the new size closes steps the history back, which can undo the step to Home.
+  await page.setViewportSize(size);
   await page.evaluate((s) => localStorage.setItem("rvtt.uiScale", String(s)), scale);
   await openPage(page, `${server.origin}/r/${run.roomId}`);
   await page.getByRole("status", { name: "Connected" }).first().waitFor();

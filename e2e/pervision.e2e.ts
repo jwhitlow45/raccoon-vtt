@@ -1632,6 +1632,111 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
     }
   });
 
+  test("va-9. a handout uploaded and picked in Show a handout holds the update's reload with another tab in view, first as an upload and then by its form's buttons, and Cancel reloads once", async () => {
+    const page = await dmContext.newPage();
+    const watch = new ConsoleWatch("dm page with a handout");
+    watch.attach(page);
+    const own = await routeUpdate(page, (url) => !url.searchParams.has("as"));
+    let loads = 0;
+    page.on("load", () => loads++);
+    let send = () => {};
+    const held = new Promise<void>((resolve) => (send = resolve));
+    await page.route(/\/api\/rooms\/[^/]+\/assets\b/, async (route) => {
+      if (route.request().method() === "PUT") await held;
+      await route.continue();
+    });
+    try {
+      await page.goto(`${server.origin}/r/${run.roomId}`);
+      await page.getByRole("status", { name: "Connected" }).first().waitFor();
+      await openSideTab(page, "DM");
+      await page.getByRole("button", { name: "Show a handout", exact: true }).click();
+      const form = page.getByRole("group", { name: "Show a handout" });
+      const picture = await sharp({ create: { width: 320, height: 200, channels: 3, background: "#7a5230" } }).png().toBuffer();
+      await form.getByLabel("Upload a file").setInputFiles({ name: "The old map.png", mimeType: "image/png", buffer: picture });
+      await form.getByText("Uploading…", { exact: true }).waitFor();
+      await openSideTab(page, "Dice");
+      await form.waitFor({ state: "detached" });
+      own.updated = true;
+      own.close();
+      await waitFor("the page told of the update", () => own.told > 0 || null);
+      const reloadNow = page.getByRole("button", { name: "Reload now", exact: true });
+      await reloadNow.waitFor();
+      const notice = (until: string) => page.locator("div", { hasText: `RaccoonVTT was updated. This page reloads once ${until}.` }).filter({ has: reloadNow }).last();
+      await notice("your upload is done").waitFor();
+      // Longer than the reload's own note shows (client/state/socket.ts BUILD_RELOAD_NOTE_MS).
+      await page.waitForTimeout(2_500);
+      assert.equal(loads, 1, "the page reloaded over the upload");
+      // A form that opens again meanwhile is still busy with it.
+      await openSideTab(page, "DM");
+      await form.getByText("Uploading…", { exact: true }).waitFor();
+      assert.equal(await form.getByRole("button", { name: "Show", exact: true }).isDisabled(), true);
+      await openSideTab(page, "Dice");
+      send();
+      await notice("you show or cancel your handout").waitFor();
+      await page.waitForTimeout(2_500);
+      assert.equal(loads, 1, "the page reloaded over the handout");
+      assert.equal(await page.locator("[data-toast]").filter({ hasText: "RaccoonVTT was updated. Reloading…" }).count(), 0, "a note promised a reload that waits");
+      assert.deepEqual(alignmentLines(await measureAlignment(notice("you show or cancel your handout")), "va-9"), []);
+      await shots.take(page, "va-9-update-waits-handout");
+
+      await openSideTab(page, "DM");
+      await form.getByRole("button", { name: "Change", exact: true }).waitFor();
+      assert.equal(await form.getByLabel("Title").inputValue(), "The old map");
+      await form.getByRole("button", { name: "Cancel", exact: true }).click();
+      await waitFor("the page to reload", () => loads === 2 || null);
+      await page.getByRole("status", { name: "Connected" }).first().waitFor();
+      await page.waitForTimeout(2_500);
+      assert.equal(loads, 2, "the page reloaded more than once");
+      assert.deepEqual(watch.errors, []);
+      assert.deepEqual(watch.warnings, []);
+    } finally {
+      send();
+      await page.close();
+    }
+  });
+
+  test("va-10. an HP change half typed still holds the update's reload once the browser's window went behind another and came back", async () => {
+    const page = await dmContext.newPage();
+    const own = await routeUpdate(page, (url) => !url.searchParams.has("as"));
+    let loads = 0;
+    page.on("load", () => loads++);
+    let other: Page | null = null;
+    const rowanId = uuidv7();
+    await ops.send({ t: "character.create", character: { id: rowanId, name: "Rowan", size: "medium", ownerIds: [], actor: actor() } });
+    try {
+      await page.goto(`${server.origin}/r/${run.roomId}`);
+      await page.getByRole("status", { name: "Connected" }).first().waitFor();
+      // Playwright tells every page that it has the focus. Without that the page hears of the other one as a window hears of another window.
+      const cdp = await dmContext.newCDPSession(page);
+      await cdp.send("Emulation.setFocusEmulationEnabled", { enabled: false });
+      await page.bringToFront();
+      await openSideTab(page, "Characters");
+      const characters = page.getByRole("tabpanel", { name: sideTabName("Characters") });
+      await characters.locator(`[data-opener="character:${rowanId}"]`).click();
+      const amount = characters.getByLabel("HP change", { exact: true });
+      await amount.focus();
+      await page.keyboard.type("4");
+      other = await dmContext.newPage();
+      await other.bringToFront();
+      await waitFor("the page's window behind another", async () => (await page.evaluate(() => (globalThis as unknown as { document: { hasFocus(): boolean } }).document.hasFocus())) === false || null);
+      await page.bringToFront();
+      await waitFor("the page's window in front again", async () => (await page.evaluate(() => (globalThis as unknown as { document: { hasFocus(): boolean } }).document.hasFocus())) || null);
+      own.updated = true;
+      own.close();
+      await waitFor("the page told of the update", () => own.told > 0 || null);
+      await page.getByText("RaccoonVTT was updated. This page reloads once you send or clear what you typed.", { exact: true }).first().waitFor();
+      await page.waitForTimeout(2_500);
+      assert.equal(loads, 1, "the page reloaded over the field");
+      assert.equal(await amount.inputValue(), "4");
+      await amount.fill("");
+      await waitFor("the page to reload", () => loads === 2 || null);
+    } finally {
+      await other?.close();
+      await page.close();
+      await ops.send({ t: "character.delete", characterId: rowanId });
+    }
+  });
+
   test("pv-8. no frame Ben's page or the display received held or named the goblin, its row or a list or layer while per player, or the label before the pool, and no page logged an error", () => {
     for (const [who, watch, pooledAt] of [["Ben", sockets.ben, run.pooledAt.ben], ["the display", sockets.tv, run.pooledAt.tv]] as const) {
       assert.ok(pooledAt > 0, "pv-7 never ran");
