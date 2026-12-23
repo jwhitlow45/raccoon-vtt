@@ -52,6 +52,7 @@ const { DM_CATALOG, dmMenuViewOf, TWINS } = (await import(`${SEARCH_DIR}/catalog
 };
 const { EVERYONE } = (await import(`${SEARCH_DIR}/catalog/everyone.ts`)) as { EVERYONE: Catalog };
 const { VIEW_ANCHORS } = (await import(`${SEARCH_DIR}/index.ts`)) as { VIEW_ANCHORS: readonly string[] };
+const { newSceneAnchors } = (await import(`${SEARCH_DIR}/search.testutil.ts`)) as { newSceneAnchors(): string[] };
 
 const PORT = Number(process.env.E2E_PORT ?? 3100) + 56;
 const PUSH_PORT = PORT + 1;
@@ -622,6 +623,8 @@ function knownAnchors(): Set<string> {
   }
   // A player's X-card item goes to Menu's own (catalog/everyone.ts youItems).
   known.add("menu.xcard");
+  // The kinds of scene that openNewScene goes to (client/features/scenes/arrival.ts). Only New map image has an entry of its own.
+  for (const anchor of newSceneAnchors()) known.add(anchor);
   return known;
 }
 

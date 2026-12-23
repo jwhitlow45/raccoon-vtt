@@ -717,6 +717,9 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
     assert.equal(row?.starter, found.work.key, "the row names the work it was copied from");
     assert.equal(row?.sha256, found.work.sha256, "and the file it holds, so a later scene can trust the catalog's grid for it");
     await shots.take(dm, "sa-a-2-starter-map-scene");
+    // The notice that only the DM sees the scene stays over the map's top until it is answered, where the next step taps.
+    await dm.locator("[data-rvtt-arrival]").getByRole("button", { name: "Not now", exact: true }).click();
+    await dm.locator("[data-rvtt-arrival]").waitFor({ state: "detached" });
   });
 
   test("sa-a-4. a starter prop from the stamp picker's Starter tab is placed by its key, with nothing copied, and the outliner names it", async () => {
