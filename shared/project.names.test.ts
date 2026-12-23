@@ -264,7 +264,7 @@ describe("what an op stores or decides by reads the character's own name (Ctx fo
     const state = apply(table([hiding("h")]), { t: "encounter.start", entries: [{ id: "row", characterId: "varo", value: 12, label: "The villain" }] }, DM, 1);
     const name = (c: unknown) => [(c as Character).name, (c as Character).defaultImage];
     const own = [REAL, imageRef(FACE)];
-    for (const env of [{ opVersion: 71 }, { opVersion: 72 }, {}]) {
+    for (const env of [{ opVersion: 71 }, { opVersion: 72 }, { opVersion: 73 }, {}]) {
       const what = `at ${env.opVersion ?? "live"}`;
       assert.deepEqual(name(projectStateForOp(state, P1, ANY, env).characters.varo), own, `projectStateForOp ${what}`);
       assert.deepEqual(name(projectEntityForOp(keys.character("varo"), state, P1, ANY, env)), own, `projectEntityForOp ${what}`);
