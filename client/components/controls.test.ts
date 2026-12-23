@@ -279,7 +279,7 @@ for (const scheme of SCHEMES) {
   });
 }
 
-describe("three even choices that wrap (docs/design/design-v1-design-pass.md 4.2)", () => {
+describe("three and four even choices that wrap (docs/design/design-v1-design-pass.md 4.2)", () => {
   const three = [
     { value: "squares", label: "Squares" },
     { value: "hexRows", label: "Hex rows" },
@@ -287,12 +287,13 @@ describe("three even choices that wrap (docs/design/design-v1-design-pass.md 4.2
   ];
   const classOf = (props: Record<string, unknown>) => /role="radiogroup"[^>]* class="([^"]+)"/.exec(html(createElement(Segmented<string>, { label: "Grid shape", value: "squares", options: three, onChange() {}, ...props })))?.[1];
 
-  test("carry their own class, and three without wrap, four or six that wrap do not", () => {
+  test("carry their own class, and three without wrap or six that wrap do not", () => {
     assert.equal(classOf({ even: true, wrap: true }), "rvtt-even-choices rvtt-even-three");
     assert.equal(classOf({ even: true }), "rvtt-even-choices", "Who in the trap pane keeps the two by two");
     assert.equal(classOf({ wrap: true }), undefined, "not even, no rule");
     const four = [...three, { value: "x", label: "X" }];
-    assert.equal(classOf({ even: true, wrap: true, options: four }), "rvtt-even-choices");
+    assert.equal(classOf({ even: true, wrap: true, options: four }), "rvtt-even-choices rvtt-even-four");
+    assert.equal(classOf({ even: true, options: four }), "rvtt-even-choices", "four on one line each keep the narrower rule");
     const six = [...four, { value: "y", label: "Y" }, { value: "z", label: "Z" }];
     assert.equal(classOf({ even: true, wrap: true, options: six }), "rvtt-even-choices rvtt-even-six");
   });
@@ -316,6 +317,14 @@ describe("three even choices that wrap (docs/design/design-v1-design-pass.md 4.2
     assert.equal(Number(rule[1]), 220);
     const pair = /@container \(width < (\d+)px\) \{\s*\.rvtt-even-choices \{/.exec(css);
     assert.ok(pair && Number(pair[1]) < 220, "the two by two rule starts narrower, where the more specific three rule still wins");
+  });
+
+  test("four stand two by two while a quarter of the row would break Dungeon, 61 px of Kind of scene", () => {
+    const css = readFileSync(new URL("../globals.css", import.meta.url), "utf8");
+    const rule = /@container \(width < (\d+)px\) \{\s*\.rvtt-even-choices\.rvtt-even-four \{\s*flex-wrap: wrap !important;\s*\}\s*\.rvtt-even-choices\.rvtt-even-four > \.rvtt-choice \{\s*flex: 1 1 calc\(50% - 4px\) !important;\s*\}\s*\}/.exec(css);
+    assert.ok(rule, "two by two");
+    const quarter = (Number(rule[1]) - 3 * 4) / 4 - 10;
+    assert.ok(quarter >= 62, `a quarter of the narrowest row of four holds ${quarter} px of a word`);
   });
 });
 

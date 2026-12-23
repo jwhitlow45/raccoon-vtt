@@ -502,8 +502,8 @@ select:disabled {
 }
 
 /* Three even options whose words wrap (components/Segmented.tsx `wrap`),
-   such as Grid shape and Kind of scene (docs/design/design-v1-design-pass.md
-   4.2), share one row while a third of it holds their longest word whole:
+   such as Grid shape (docs/design/design-v1-design-pass.md 4.2), share one
+   row while a third of it holds their longest word whole:
    "columns" is 58 px at 14 px weight 600, plus an option's 10 px of
    padding and border, three times, plus two 4 px gaps, is 212, and 8 px
    more allow for a wider fallback font. Narrower, they stand one per row
@@ -516,6 +516,20 @@ select:disabled {
   }
   .rvtt-even-choices.rvtt-even-three > .rvtt-choice {
     flex: 1 1 100% !important;
+  }
+}
+
+/* Four even options whose words wrap, such as Kind of scene, share one row
+   while a quarter of it holds their longest word whole: "Dungeon" is 61 px
+   at 14 px weight 600, plus an option's 10 px of padding and border, four
+   times, plus three 4 px gaps, is 298, and 8 px more allow for a wider
+   fallback font. Narrower, they go two by two. */
+@container (width < 306px) {
+  .rvtt-even-choices.rvtt-even-four {
+    flex-wrap: wrap !important;
+  }
+  .rvtt-even-choices.rvtt-even-four > .rvtt-choice {
+    flex: 1 1 calc(50% - 4px) !important;
   }
 }
 

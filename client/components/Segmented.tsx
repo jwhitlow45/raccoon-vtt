@@ -62,7 +62,8 @@ export function Segmented<T extends string | number>(props: {
    * such as the six abilities, go three by three where six cannot keep
    * 44 px each (docs/design/design-v1-roll-request.md 4.2). Three options with
    * `wrap`, such as Grid shape, never go two over one: under 220 px they
-   * stand one per row (docs/design/design-v1-design-pass.md 4.2).
+   * stand one per row (docs/design/design-v1-design-pass.md 4.2). Four with
+   * `wrap`, such as Kind of scene, go two by two sooner, under 306 px.
    */
   even?: boolean;
   /** Labels wrap inside their option, for a choice that names something of any length, such as a creature. */
@@ -159,10 +160,12 @@ export function Segmented<T extends string | number>(props: {
  * two over one would leave the third alone and twice as wide, so they keep
  * one row while a third of it holds their longest word and else stand one
  * per row. Three that keep each label on one line, such as Who in the trap
- * pane, keep the two by two of the rule for four.
+ * pane, keep the two by two of the rule for four. Four that wrap go two
+ * by two while a quarter of the row would still break their longest word.
  */
 export function evenClass(count: number, wrap: boolean): string {
   if (count === 6) return "rvtt-even-choices rvtt-even-six";
   if (count === 3 && wrap) return "rvtt-even-choices rvtt-even-three";
+  if (count === 4 && wrap) return "rvtt-even-choices rvtt-even-four";
   return "rvtt-even-choices";
 }
