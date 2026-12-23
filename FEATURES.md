@@ -246,7 +246,7 @@ The app's Docs page (/docs) lists every written doc. To learn the tools as a DM,
   - A scroll of your own while you type is left alone, a tap on a button such as Spend lands with the keyboard still up, and once the keyboard closes everything goes back where it was.
   - Where there is too little room for the field and its buttons, as on the smallest phones or a phone held sideways at a larger interface size, the sheet, the dialog or the token's window takes the whole height above the keyboard, over the top bars, the dock's buttons join the sheet's header, a dialog's title steps out of sight and a pop-up's title and "Scroll for more" go, all until the keyboard closes.
   - While you type the room never turns sideways or changes its layout, even where the browser makes the page shorter.
-- On a phone, the DM's setup tools (Add token, Pin, Trap, Map builder and Line up grid) sit behind Setup in the toolbar, which then shows the one in use. Their keys still pick them directly. On a computer all eleven tools stay in the toolbar. On a phone held upright the tools share the whole row up to Panels, so a player with few tools, such as with drawing off, still has them end where Panels starts.
+- On a phone, the DM's setup tools (Add token, Pin, Trap, Map builder and Line up grid) sit behind Setup in the toolbar, which then shows the one in use. Their keys still pick them directly. Under them, **New map image** opens New scene in the Scenes panel with Map image picked. On a computer all eleven tools stay in the toolbar. On a phone held upright the tools share the whole row up to Panels, so a player with few tools, such as with drawing off, still has them end where Panels starts.
 - A tool's options take one row.
   - On a phone held upright it sits above the toolbar.
   - On a phone held sideways it shares the toolbar's row where the tools and the options fit side by side, as a player's do, so the map keeps its whole height. Else it stands above the toolbar, which keeps every tool, the DM's setup tools behind Setup.
@@ -481,9 +481,15 @@ All of this is the DM's.
   - A cell is the distance between two hex centers, the room's feet per square, so a hex is one cell across its flat sides.
   - Layout: Hex lines draw only while a hex is at least 6 px across.
 - On a hex scene tokens snap to a hex. Tiny, Small and Medium creatures take 1 hex, Large 3, Huge 7 and Gargantuan 12 (the DMG's table), and a custom size reads as its size category. A resize keeps the creature's reference hex. Placing, duplicating and companions search rings of hexes for a free spot. The selected token shows the outline of its hexes. Words that name a square say hex on a hex scene, and Room settings say "square or hex" while the room holds a hex scene or starts new ones on hexes.
+- Making a scene moves nobody. A lasting notice on the device that made it says so, "Only you see Crypt level 1. Players are on Battle mat.", with **Move players here** and **Not now**. It comes after New scene, a duplicate, a generated dungeon and a Universal VTT import, and not after a new floor or phase.
+  - A move that warns asks in the notice, with Cancel and **Move players anyway**. While the server answers, the notice stays and reads "Moving players…". A refusal shows in it, and as a toast once the notice is gone.
+  - Once the players are there, it names the party's characters with no token on the scene, "Players are on Crypt level 1. Thistle and Bree have no token here.", with **Place their tokens** ("Place Thistle" for one). One tap on the map puts them all down side by side, each on a space of its own, and one Undo takes them back. Dead characters are left out. A move made from the Scenes list or the DM menu brings the same notice.
+  - Tokens on the old scene stay there. The notice names companions left behind: "Thistle's companion Wolf stays on Battle mat."
+  - During a blackout it adds "Players see black until you end the blackout.", and the move leaves the blackout on.
+  - Not now, placing or leaving the scene ends the notice for good, and a reload does too. The table display and "view as a player" never show it.
 - Each scene can have a starting view ("Save current view").
 - Switching scenes shows "Loading <scene>…" over the old scene until the new one and its map are in. Players moved by the DM see the same.
-- Duplicate a scene from its menu, choosing what comes along: monsters, NPCs and objects, player characters, fog, and drawings and placed areas.
+- Duplicate a scene from its menu, choosing what comes along: monsters, NPCs and objects, player characters, fog, and drawings and placed areas. Each floor of the copy counts toward the room's 50 scenes, and Duplicate is off when they would not fit.
 - Folders: "Move to folder…" files a scene under a header that folds with a tap. Each scene shows a thumbnail of its map, redrawn when the DM leaves a scene they changed, or with "Update thumbnail".
   - The menu's last row, "Delete", removes the scene with its tokens, drawings, build and fog. It asks for a second tap on the same row first, and a tap anywhere else cancels it.
   - The last scene in a room cannot be deleted. On the scene the players are on, Delete asks a question in place of the second tap, in a dialog titled "Delete Crypt" ("Delete Tower and its 3 floors" for a scene with floors): "The players are on this map. Delete it and leave them with no map?" Focus starts on Cancel, so Enter keeps the map.
@@ -1895,7 +1901,7 @@ The DM asks players for a saving throw or an ability check, and each player roll
   - Characters in the party that no player plays yet come after the ones players play, by name. "Ask the party" asks only the ones players play.
   - On a phone it is the Party panel.
   - A long name ends in "…" and its HP stays in view.
-  - A tap jumps to that character's token and opens its action bar, and a character with no token on the scene in view reads "Not on this scene" and draws off, its HP and AC still shown.
+  - A tap jumps to that character's token and opens its action bar, and a character with no token on the scene in view draws off, its HP and AC still shown. Under it stand "Not on this scene" and **Place here**, which picks Add token with that character for the next tap on the map.
   - On a scene of several floors, a character on another floor of it reads "On Upper floor" instead, and a tap shows that floor.
   - On a wide screen it sits above the side panel's tabs, hides with the panel, and draws with the panel once the room has loaded, so the panel never moves down under it.
   - It folds to one line: the names and HP, which scroll sideways when they don't all fit (with a mouse the wheel scrolls them, and Tab reaches each one), and Ask, short for Ask the party.
