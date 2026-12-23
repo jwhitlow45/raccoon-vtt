@@ -2423,8 +2423,8 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
   });
 
   test("trh-1b. a phone sheet below its cap grows upward by the line: its scroll stays 0, the box stays, and the whole throw plays", async (t) => {
-    // A tall phone, since every stat block outgrows a 390 x 844 sheet's cap: here the Sprite's panel fits below it.
-    const context = await browser.newContext({ viewport: { width: 390, height: 2000 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+    // A tall phone, since every stat block outgrows a 390 x 844 sheet's cap: here the Sprite's panel, its HP and its block open, fits below it.
+    const context = await browser.newContext({ viewport: { width: 390, height: 2600 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
     try {
       await context.addCookies(await dmContext.cookies(server.origin));
       const page = await context.newPage();
@@ -2473,7 +2473,7 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
     }
   });
 
-  test("trh-2. at 320 x 568 at 130% on Thorn's page and at 1440 x 900 on a monster's panel the box stays, the line and tray stay inside the pane and nothing scrolls sideways, and on a 2560 x 1440 screen the short panel's foot spacer makes room", async (t) => {
+  test("trh-2. at 320 x 568 at 130% on Thorn's page and at 1440 x 900 on a monster's panel the box stays, the line and tray stay inside the pane and nothing scrolls sideways, and on a 3840 x 2160 screen the short panel's foot spacer makes room", async (t) => {
     if (!(await needsWebGL(player, t))) return;
     try {
       await closeAll(player);
@@ -2527,9 +2527,9 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
     assert.deepEqual(alignmentLines(await measureAlignment(header), "trh-2 1440 x 900"), [], "the line is aligned");
     await shots.take(dm, "trh-2-sprite-1440-landed");
 
-    // On a 2560 x 1440 screen the Sprite's folded panel is shorter than its pane, so the scroll that keeps the box still needs the foot spacer's room.
+    // On a 3840 x 2160 screen the Sprite's folded panel, with its HP and its block, is shorter than its pane, so the scroll that keeps the box still needs the foot spacer's room.
     try {
-      await dm.setViewportSize({ width: 2560, height: 1440 });
+      await dm.setViewportSize({ width: 3840, height: 2160 });
       await tokenPanel(dm, "Bramble", trh.bramble.at);
       panel = await tokenPanel(dm, "Sprite", trh.sprite.at);
       box = abilityBox(panel, "Dexterity");
@@ -2543,8 +2543,8 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
       const after = await scrollerOf(box);
       assert.ok(after.spacer > 0, `the foot spacer took the shortfall: ${after.spacer} px`);
       assert.ok(after.scrollTop > 0, "and the pane scrolled by the line");
-      assert.ok((await headerWatched(dm)).maxDrift <= 1, `2560 x 1440: the DEX box moved ${(await headerWatched(dm)).maxDrift} px`);
-      await shots.take(dm, "trh-2-sprite-2560-spacer");
+      assert.ok((await headerWatched(dm)).maxDrift <= 1, `3840 x 2160: the DEX box moved ${(await headerWatched(dm)).maxDrift} px`);
+      await shots.take(dm, "trh-2-sprite-3840-spacer");
     } finally {
       await dm.setViewportSize({ width: 1440, height: 900 });
     }
