@@ -694,7 +694,7 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
     await sheet(page, title).waitFor();
   }
 
-  test("7. 844 x 390: a tap on the turn strip opens Initiative and leaves focus on the strip, and its Close goes back to the token bar", async () => {
+  test("7. 844 x 390: a tap on the turn strip opens Initiative and leaves focus on the strip, and its Close goes back to the strip, since the token bar beside the sheet never folded", async () => {
     await view(phone, phoneCdp, { width: 844, height: 390 }, { side: 47, bottom: 21 });
     await reloadAt(phone, 1);
     await startFight();
@@ -707,7 +707,8 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
     assert.match((await focused(phone)).name, /^Initiative, round/, "focus stays on the strip");
     await sheet(phone, "Initiative").getByRole("button", { name: "Close Initiative" }).tap();
     await sheet(phone, "Initiative").waitFor({ state: "detached" });
-    await waitFor("focus on the token bar's frame", async () => ((await focused(phone)).name === "Goblin 1 actions" ? true : null));
+    // The sheet's opener, not the token bar: the bar showed beside the sheet all along (D-261222-071 r1).
+    await waitFor("focus back on the strip", async () => (/^Initiative, round/.test((await focused(phone)).name) ? true : null));
     await bar.getByRole("button", { name: "Close", exact: true }).first().tap();
   });
 
