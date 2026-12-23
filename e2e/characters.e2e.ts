@@ -603,16 +603,17 @@ describe("raccoon-vtt: deleting characters", { timeout: 600_000 }, () => {
     await panel.locator('[data-opener="new-character"]').click();
     await dm.getByRole("heading", { name: "New character" }).waitFor();
     await panel.getByRole("textbox", { name: "Name", exact: true }).fill("Ilsa");
+    await panel.getByRole("textbox", { name: "Level", exact: true }).fill("5");
     await panel.getByRole("textbox", { name: "Armor Class", exact: true }).fill("15");
     // Max HP keeps focus, so its number is still being typed when the window turns.
     await panel.getByRole("textbox", { name: "Max HP", exact: true }).fill("31");
-    let typed = ["Ilsa", "15", "31"];
+    let typed = ["Ilsa", "5", "15", "31"];
     await turn(async (p, where) => {
       await dm.getByRole("heading", { name: "New character" }).waitFor();
-      assert.deepEqual([await value(p, "Name"), await value(p, "Armor Class"), await value(p, "Max HP")], typed, `New character ${where}`);
+      assert.deepEqual([await value(p, "Name"), await value(p, "Level"), await value(p, "Armor Class"), await value(p, "Max HP")], typed, `New character ${where}`);
       // A change made on the tablet comes back on the computer too.
       await p.getByRole("textbox", { name: "Max HP", exact: true }).fill("32");
-      typed = ["Ilsa", "15", "32"];
+      typed = ["Ilsa", "5", "15", "32"];
     });
     // What was typed before the turn still asks before it goes.
     await dm.getByRole("button", { name: "Back to Characters" }).click();

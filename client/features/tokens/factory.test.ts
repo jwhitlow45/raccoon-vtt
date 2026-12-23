@@ -10,7 +10,7 @@ import { clientOpSchema, MAX_LEGENDARY_USES, MAX_NAME, monsterInputSchema } from
 import type { SrdMonster } from "#shared/srd/monsters.ts";
 import { monsterView } from "#shared/statBlock.ts";
 import { snapPosition } from "../../lib/scene.ts";
-import { DM, actor, apply, blockOf, character, companionBlock, customMonster, rng, room, token } from "#shared/testutil.ts";
+import { DM, P1, actor, apply, blockOf, character, companionBlock, customMonster, rng, room, token } from "#shared/testutil.ts";
 import {
   blankToken,
   characterToken,
@@ -216,6 +216,16 @@ describe("other token sources", () => {
     valid({ t: "character.create", character: c });
     assert.deepEqual(c.actor.hp, { cur: 21, max: 21, temp: 0 });
     assert.deepEqual(c.actor.speeds, { walk: 25 });
+    assert.equal("level" in c, false, "a level nobody typed is not set");
+  });
+
+  test("a new character's typed level goes with it, which its player's own create may carry", () => {
+    const c = newCharacter({ id: "c1", name: "Vex", ownerIds: [P1.memberId], size: "small", level: 5, hpMax: 21, ac: 14, walk: 25, initBonus: 3, passivePerception: 13 });
+    valid({ t: "character.create", character: c });
+    assert.equal(c.level, 5);
+    const create = { t: "character.create" as const, character: c };
+    assert.equal(canApply(create, P1, room(), { canUseAsset: () => true }).ok, true);
+    assert.equal(apply(room(), create, P1).characters.c1!.level, 5);
   });
 
   test("a duplicate is a fresh copy with no view-only fields, numbered beside its original when the party meets them", () => {

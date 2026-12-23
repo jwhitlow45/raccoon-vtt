@@ -422,7 +422,7 @@ function PartyRow(props: { character: Character }) {
   );
 }
 
-type NewCharacterDraft = { name: string; owners: string[]; party: boolean; size: CreatureSize; hpMax: number; ac: number; walk: number; initBonus: number; pp: number; image: ImageRef | null };
+type NewCharacterDraft = { name: string; owners: string[]; party: boolean; size: CreatureSize; level: number | null; hpMax: number; ac: number; walk: number; initBonus: number; pp: number; image: ImageRef | null };
 
 /**
  * The quick entry for a new PC: enough for the table, and the player fills
@@ -447,6 +447,7 @@ function NewCharacter(props: { formId: string; since: number; onDone(id: string 
     owners: props.owner ? [props.owner] : [],
     party: true,
     size: "medium",
+    level: null,
     hpMax: 10,
     ac: 12,
     walk: 30,
@@ -459,6 +460,7 @@ function NewCharacter(props: { formId: string; since: number; onDone(id: string 
   // Kept while a ticked player hides its box, so the character stays in the party if that player leaves.
   const [party, setParty] = useState(initial.party);
   const [size, setSize] = useState<CreatureSize>(initial.size);
+  const [level, setLevel] = useState(initial.level);
   const [hpMax, setHpMax] = useState(initial.hpMax);
   const [ac, setAc] = useState(initial.ac);
   const [walk, setWalk] = useState(initial.walk);
@@ -466,7 +468,7 @@ function NewCharacter(props: { formId: string; since: number; onDone(id: string 
   const [pp, setPp] = useState(initial.pp);
   const [image, setImage] = useState<ImageRef | null>(initial.image);
   const [error, setError] = useState<string | null>(null);
-  const draft: NewCharacterDraft = { name, owners, party, size, hpMax, ac, walk, initBonus, pp, image };
+  const draft: NewCharacterDraft = { name, owners, party, size, level, hpMax, ac, walk, initBonus, pp, image };
   const { typed, pending } = usePendingNumbers(draft);
   // Only Create sends the form, so a sheet's swipe springs back once anything in it changed (docs/design/design-v1-sheet-swipe.md 4.5), a number still being typed too.
   useUnsavedSince(typed);
@@ -486,6 +488,7 @@ function NewCharacter(props: { formId: string; since: number; onDone(id: string 
       name: name.trim(),
       ownerIds: owners,
       size,
+      level: level ?? undefined,
       hpMax,
       ac,
       walk,
@@ -524,6 +527,9 @@ function NewCharacter(props: { formId: string; since: number; onDone(id: string 
             </option>
           ))}
         </Select>
+      </FieldRow>
+      <FieldRow label="Level" hint="Sets the Proficiency Bonus. Your classes can set it later.">
+        <NumberField label="Level" value={level ?? undefined} min={1} max={20} nullable placeholder="Not set" onCommit={setLevel} onPending={pending("level")} />
       </FieldRow>
       <FieldRow label="Max HP">
         <NumberField label="Max HP" value={hpMax} min={1} max={100_000} onCommit={(n) => n !== null && setHpMax(n)} onPending={pending("hpMax")} />

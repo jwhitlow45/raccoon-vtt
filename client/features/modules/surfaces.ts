@@ -147,7 +147,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/features/pcstats/PcStatBlock.tsx", sites: 13, ...CHARACTERS },
   { file: "client/features/pcstats/Resync.tsx", sites: 18, ...CHARACTERS },
   { file: "client/features/tokens/CharacterCard.tsx", sites: 33, ...CHARACTERS },
-  { file: "client/features/tokens/CharactersPanel.tsx", sites: 29, ...CHARACTERS },
+  { file: "client/features/tokens/CharactersPanel.tsx", sites: 30, ...CHARACTERS },
   { file: "client/features/tokens/CompanionsSection.tsx", sites: 30, ...CHARACTERS },
   { file: "client/features/tokens/RestSection.tsx", sites: 7, ...CHARACTERS },
   { file: "client/features/slots/HitDiceRows.tsx", sites: 9, ...CHARACTERS },

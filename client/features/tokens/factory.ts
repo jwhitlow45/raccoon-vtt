@@ -156,6 +156,8 @@ export function newCharacter(input: {
   name: string;
   ownerIds: string[];
   size: CreatureSize;
+  /** Left out, the character has none, as a level is never guessed. */
+  level?: number;
   hpMax: number;
   ac: number;
   walk: number;
@@ -179,6 +181,7 @@ export function newCharacter(input: {
       passivePerception: input.passivePerception,
     }),
   };
+  if (input.level !== undefined) character.level = input.level;
   if (input.defaultImage) character.defaultImage = input.defaultImage;
   if (input.party) character.party = true;
   return character;
