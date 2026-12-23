@@ -227,7 +227,7 @@ describe("a player's device names only what is in their view now (S3, D-261222-2
     assert.equal(describeEvent(line, without(names, "r1")), "Bree applied 9 damage to Morgan, 15/24 left.");
   });
 
-  describe("a character reads by the name its token shows a player who does not own it (D-261222-751)", () => {
+  describe("a character's token reads by the name it shows a player who does not own it, and one of the DM's own is cited by its token alone", () => {
     const morgan: Viewer = { memberId: "p1", role: "player" };
     const bree: Viewer = { memberId: "p2", role: "player" };
     const strahd = (id: string, overrides: Parameters<typeof token>[1] = {}) => token(id, { name: "Count Strahd", nameHidden: true, publicName: "Hooded Stranger", actor: { ref: "strahd" }, ...overrides });
@@ -238,19 +238,24 @@ describe("a player's device names only what is in their view now (S3, D-261222-2
         tokens: Object.fromEntries([state.tokens.tm!, ...tokens].map((t) => [t.id, t])),
       });
     /** The line as the reader's own copy of the table words it, applied from a roll or by a group save. */
-    const read = (tokens: ReturnType<typeof token>[], viewer: Viewer, ref: SourceRef, rolled = true): string => {
-      const names: LogNames = { ...(projectState(table(tokens), viewer, { sceneId: "s1" }) as unknown as LogNames), viewer };
+    const read = (tokens: ReturnType<typeof token>[], viewer: Viewer, ref: SourceRef, rolled = true, ownerIds?: string[]): string => {
+      const names: LogNames = { ...(projectState(table(tokens, ownerIds), viewer, { sceneId: "s1" }) as unknown as LogNames), viewer };
       const text = describeEvent(damage(9, [15, 24], { ...BY_DM, ...(rolled ? { rolled: true } : {}), creatures: [ref] }), names, viewer.role === "dm");
       return text.replace(/^Morgan takes 9 damage from /, "").replace(/, 15\/24 left\.$/, "");
     };
     const CHARACTER = { characterId: "strahd" };
 
-    test("a disguise holds, cited by token or by character, from a roll or as a group save's origin", () => {
-      for (const ref of [{ tokenId: "a" }, CHARACTER]) {
-        assert.equal(read([strahd("a")], morgan, ref), "a roll for Hooded Stranger");
-        assert.equal(read([strahd("a")], morgan, ref, false), "Hooded Stranger");
+    test("a disguise holds, cited by token, from a roll or as a group save's origin", () => {
+      for (const owners of [["p2"], []]) {
+        assert.equal(read([strahd("a")], morgan, { tokenId: "a" }, true, owners), "a roll for Hooded Stranger");
+        assert.equal(read([strahd("a")], morgan, { tokenId: "a" }, false, owners), "Hooded Stranger");
+        assert.equal(read([strahd("a", { publicName: undefined })], morgan, { tokenId: "a" }, true, owners), "a roll for Unknown creature");
       }
-      assert.equal(read([strahd("a", { publicName: undefined })], morgan, CHARACTER), "a roll for Unknown creature");
+    });
+
+    test("cited by the page, one of the DM's own is no part of a player's line, with its tokens in view", () => {
+      const open = strahd("b", { nameHidden: false, publicName: undefined });
+      for (const tokens of [[], [strahd("a")], [open], [strahd("a"), open]]) assert.equal(read(tokens, morgan, CHARACTER, true, []), "The DM applied 9 damage to Morgan");
     });
 
     test("the DM and an owner read the character's name", () => {
@@ -259,31 +264,22 @@ describe("a player's device names only what is in their view now (S3, D-261222-2
       assert.equal(read([], bree, CHARACTER, false), "Count Strahd");
     });
 
-    test("several tokens: the first in view by id names it, whatever order the device came to hold them in", () => {
+    test("several tokens: each reads as itself, whatever order the device came to hold them in", () => {
       const guard = strahd("b", { publicName: "Castle Guard" });
-      assert.equal(read([strahd("a"), guard], morgan, CHARACTER), "a roll for Hooded Stranger");
+      assert.equal(read([strahd("a"), guard], morgan, { tokenId: "a" }), "a roll for Hooded Stranger");
       const names: LogNames = { ...(projectState(table([strahd("a"), guard]), morgan, { sceneId: "s1" }) as unknown as LogNames), viewer: morgan };
       const later: LogNames = { ...names, tokens: { b: names.tokens.b!, tm: names.tokens.tm!, a: names.tokens.a! } };
-      assert.equal(describeEvent(damage(9, [15, 24], { ...BY_DM, creatures: [CHARACTER] }), later), "Morgan takes 9 damage from Hooded Stranger, 15/24 left.");
-      assert.equal(read([strahd("a", { visibility: "dm", ownerIds: [] }), guard], morgan, CHARACTER), "a roll for Castle Guard");
-      assert.equal(read([strahd("a"), guard], morgan, { tokenId: "b" }), "a roll for Castle Guard", "a cited token reads as itself");
-      assert.equal(read([strahd("a", { visibility: "dm", ownerIds: [] })], morgan, CHARACTER), "The DM applied 9 damage to Morgan", "none in view");
+      assert.equal(describeEvent(damage(9, [15, 24], { ...BY_DM, creatures: [{ tokenId: "a" }] }), later), "Morgan takes 9 damage from Hooded Stranger, 15/24 left.");
+      assert.equal(read([strahd("a"), guard], morgan, { tokenId: "b" }), "a roll for Castle Guard");
+      assert.equal(read([strahd("a", { visibility: "dm", ownerIds: [] }), guard], morgan, { tokenId: "a" }), "The DM applied 9 damage to Morgan", "not in view");
     });
 
-    test("a source and a target read alike: by an open token's name and number where no player plays it, and by its own name where one does", () => {
+    test("a source and a target read alike by the page of a character a player plays: by its own name, whatever its open token says", () => {
       const vampire = strahd("a", { name: "Vampire", nameHidden: false, publicName: undefined, number: 2 });
-      const cases = [
-        ["an open token, no player's", [vampire], [], "Vampire 2"],
-        ["an open token, Bree's character", [vampire], ["p2"], "Count Strahd"],
-        ["a hidden name, no player's", [strahd("a", { number: 2 })], [], "Hooded Stranger 2"],
-        ["a hidden name, Bree's character", [strahd("a", { number: 2 })], ["p2"], "Hooded Stranger 2"],
-      ] as const;
-      for (const [what, tokens, owners, name] of cases) {
-        const seen = projectState(numbered(table([...tokens], [...owners])), morgan, { sceneId: "s1" });
-        const names: LogNames = { ...(seen as unknown as LogNames), viewer: morgan };
-        assert.equal(describeEvent(damage(9, [15, 24], { ...BY_DM, rolled: true, creatures: [CHARACTER] }), names), `Morgan takes 9 damage from a roll for ${name}, 15/24 left.`, what);
-        assert.equal(describeEvent(damage(9, [15, 24], BY_DM, { characterId: "strahd" }), names), `The DM applied 9 damage to ${name}, 15/24 left.`, what);
-      }
+      const seen = projectState(numbered(table([vampire], ["p2"])), morgan, { sceneId: "s1" });
+      const names: LogNames = { ...(seen as unknown as LogNames), viewer: morgan };
+      assert.equal(describeEvent(damage(9, [15, 24], { ...BY_DM, rolled: true, creatures: [CHARACTER] }), names), "Morgan takes 9 damage from a roll for Count Strahd, 15/24 left.");
+      assert.equal(describeEvent(damage(9, [15, 24], BY_DM, { characterId: "strahd" }), names), "The DM applied 9 damage to Count Strahd, 15/24 left.");
     });
   });
 

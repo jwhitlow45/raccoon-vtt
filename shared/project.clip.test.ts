@@ -725,6 +725,7 @@ describe("the reducer projects only through calls that take the op's envelope", 
     characterOnLine: 3,
     citedSource: 3,
     inSightOfNonOwners: 2,
+    initiativeHidden: 2,
     lineReader: 1,
     partyHolds: 1,
     projectEntityForOp: 4,
@@ -737,7 +738,7 @@ describe("the reducer projects only through calls that take the op's envelope", 
     seenMark: 2,
   };
   /** Read ownership, members, grids, fog, the clock or text, and no walls. */
-  const NO_WALLS = new Set(["allKeys", "anyPlayer", "gridOfScene", "gridOfToken", "groundAnyPlayerSees", "hash128", "hashValue", "heldClock", "initiativeHidden", "listsStripped", "ownsCharacter", "ownsToken", "perPlayerScene", "playerPlays", "playersToken", "recordableRef", "sourcePruned", "stableStringify", "stampCells", "unionSightOf"]);
+  const NO_WALLS = new Set(["allKeys", "anyPlayer", "gridOfScene", "gridOfToken", "groundAnyPlayerSees", "hash128", "hashValue", "heldClock", "listsStripped", "ownsCharacter", "ownsToken", "perPlayerScene", "playerPlays", "playersToken", "recordableRef", "sourcePruned", "stableStringify", "stampCells", "unionSightOf"]);
   /*
    * permissions.ts judges ops live, before the reducer applies them, and
    * calls live projections. The reducer takes only these from it, each

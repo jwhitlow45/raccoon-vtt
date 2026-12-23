@@ -60,13 +60,12 @@ describe("a character the DM put in the party, on players' screens", () => {
     }
   });
 
-  test("the public character says it is in the party, and nothing more than it did", () => {
+  test("players get the character with the mark as they get one a member plays, and not at all without it", () => {
     for (const viewer of VIEWERS) {
       const { party, ...marked } = viewOf(cave(), viewer).characters.c!;
-      const plain = viewOf(cave({ party: false }), viewer).characters.c!;
       assert.equal(party, true);
-      assert.equal("party" in plain, false);
-      assert.deepEqual(marked, plain);
+      assert.equal(viewOf(cave({ party: false }), viewer).characters.c, undefined);
+      assert.deepEqual(marked, viewOf(cave({ party: false, ownerIds: ["dm1"] }), viewer).characters.c!);
       assert.equal("ownerIds" in marked, false);
       assert.equal(JSON.stringify(viewOf(cave(), viewer)).includes("The heir."), false);
     }
@@ -76,16 +75,17 @@ describe("a character the DM put in the party, on players' screens", () => {
     assert.equal(projectState(cave(), DM, { sceneId: "s1" }).characters.c!.party, true);
   });
 
-  test("it reads by its own name beside an open token the DM calls something else, as a played one does", () => {
+  test("it reads by its own name beside an open token the DM calls something else, as a played one does, and unmarked it is that token alone", () => {
     const called = (over: Parameters<typeof cave>[0]) => {
       const state = cave(over);
       state.scenes.s1 = scene("s1", { bounds: { w: 40, h: 20 } });
       state.tokens.thorn = { ...state.tokens.thorn!, name: "A stranger" };
       return state;
     };
-    const nameOf = (over: Parameters<typeof cave>[0], viewer: Viewer) => viewOf(called(over), viewer).characters.c!.name;
+    const nameOf = (over: Parameters<typeof cave>[0], viewer: Viewer) => viewOf(called(over), viewer).characters.c?.name;
     for (const viewer of [P1, DISPLAY]) {
-      assert.deepEqual([nameOf({}, viewer), nameOf({ party: false, ownerIds: ["p2"] }, viewer), nameOf({ party: false }, viewer)], ["Thorn", "Thorn", "A stranger"], viewer.memberId);
+      assert.deepEqual([nameOf({}, viewer), nameOf({ party: false, ownerIds: ["p2"] }, viewer), nameOf({ party: false }, viewer)], ["Thorn", "Thorn", undefined], viewer.memberId);
+      assert.deepEqual(viewOf(called({ party: false }), viewer).tokens.thorn!.name, "A stranger");
     }
   });
 
@@ -151,7 +151,7 @@ describe("its place in the initiative order", () => {
   test("its Initiative roll is no secret, and its companion's is", () => {
     for (const party of [true, false]) {
       const state = fight(party);
-      assert.deepEqual([{ tokenId: "thorn" }, { characterId: "c" }, { characterId: "bree" }, { tokenId: "owl" }, { tokenId: "captain" }].map((of) => initiativeHidden(state, of)), [!party, !party, !party, true, true]);
+      assert.deepEqual([{ tokenId: "thorn" }, { characterId: "c" }, { characterId: "bree" }, { tokenId: "owl" }, { tokenId: "captain" }].map((of) => initiativeHidden(state, of, {})), [!party, !party, !party, true, true]);
     }
   });
 

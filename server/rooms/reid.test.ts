@@ -138,9 +138,9 @@ describe("the first load's new ids (reid.ts)", () => {
     const { state, ids } = oldRoom();
     const lines = archive(ids);
     const renames = plan(state, lines).renames(() => "x");
-    // Every player reads the party's characters by name, so the captain keeps its id, but not its rolls and resources.
-    const kept = ["dm", "p1", "p2", "mat", "cave", "seen", "met", "pc", "hero", "heroRoll", "npc", "remembered", "whispered", "tag", "plan", "page"] as const;
-    const renamed = ["crypt", "dmGoblin", "ghoul", "npcRoll", "npcRes", "cryptStamp", "sketch", "area", "dmLine"] as const;
+    // Nobody plays the captain and the DM never marked it, so no player's copy names it.
+    const kept = ["dm", "p1", "p2", "mat", "cave", "seen", "met", "pc", "hero", "heroRoll", "remembered", "whispered", "tag", "plan", "page"] as const;
+    const renamed = ["crypt", "dmGoblin", "ghoul", "npc", "npcRoll", "npcRes", "cryptStamp", "sketch", "area", "dmLine"] as const;
     assert.deepEqual([...renames.keys()].sort(), renamed.map((k) => ids[k]).sort());
     for (const k of kept) assert.equal(renames.has(ids[k]), false, `${k} keeps its id`);
     // The ask's id is in no state or line here, so nothing names it to rename.
@@ -167,7 +167,7 @@ describe("the first load's new ids (reid.ts)", () => {
   test("C29: a sync record follows its rolls' and resources' new ids", () => {
     const { state, ids } = oldRoom();
     const renames = plan(state, []).renames(() => uuidv7());
-    const npc = renamedState(state, renames).characters[ids.npc]!;
+    const npc = renamedState(state, renames).characters[renames.get(ids.npc)!]!;
     assert.deepEqual(Object.keys(npc.ddbSync!.rolls ?? {}), [hash12(renames.get(ids.npcRoll)!)]);
     assert.deepEqual(Object.keys(npc.ddbSync!.res ?? {}), [hash12(renames.get(ids.npcRes)!)]);
     assert.deepEqual(npc.stats!.rolls.map((r) => r.id), [renames.get(ids.npcRoll)]);

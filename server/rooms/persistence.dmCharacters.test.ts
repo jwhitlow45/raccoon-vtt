@@ -94,7 +94,8 @@ describe("a stored room", () => {
     const stray = row(f, 11, { t: "token.move", tokenId: "constructor", x: 3, y: 3 }, 40);
     const { actor } = await storedActor(t, new StoredRoomDb(JSON.parse(JSON.stringify(f.state)) as RoomState, { version: 43, seq: 10, pub: 10, rows: [{ ...stray, pub: null }, row(f, 12, chat, DM_CHARACTERS_OP_VERSION)] }));
     assert.equal(actor.replayFailed, false);
-    assert.equal(actor.committed.state.characters[f.varo]!.linesFrom, 4);
+    // A room this old takes new ids for whatever no player's copy names (reid.ts), and Varo is the DM's own.
+    assert.equal(Object.values(actor.committed.state.characters).find((c) => c.name === "Varo")!.linesFrom, 4);
   });
 });
 

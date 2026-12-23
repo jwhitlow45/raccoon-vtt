@@ -135,14 +135,28 @@ function touchBlind(state: RoomState, who: Viewer, op: Op, code: string, message
   return TOUCH_WORDS.has(message) ? `${code}: stopped` : said;
 }
 
-/** Whether a player's op names a character their copy lacks, which answers as an id nobody has, where the build before said whose it is. */
+/** Whether a player's op names a character their copy lacks, or a row by that character's page, which answers as an id nobody has, where the build before said whose it is. */
 function lacksCharacter(state: RoomState, who: Viewer, op: Op): boolean {
   // A roll's answer that names no roll was gone before it named a creature.
   if (op.t === "roll.answer") return false;
   const target = op.t === "companionBlock.create" ? op.block : "target" in op ? op.target : op;
   const companion = op.t === "token.create" ? op.token.companion : undefined;
-  const id = companion ? companion.of : typeof target === "object" && "characterId" in target ? target.characterId : undefined;
+  const row = "entryId" in op ? pageRow(state, op.entryId) : undefined;
+  const id = companion ? companion.of : row ? row.characterId : typeof target === "object" && "characterId" in target ? target.characterId : undefined;
   const character = id === undefined ? undefined : state.characters[id];
+  return character !== undefined && !holdsCharacter(state, who, character);
+}
+
+/** The row that stands for a character by its page alone, if the id names one. */
+const pageRow = (state: RoomState, entryId: string | undefined) => state.encounter?.entries.find((e) => e.id === entryId && e.tokenId === undefined);
+
+/** Whether a player's effect counts the turns of such a row their copy lacks, which the build before took, with nothing else wrong with the op. */
+function countsUnheld(state: RoomState, who: Viewer, op: Op, code: string): boolean {
+  if (who.role === "dm" || code !== "gone" || op.t !== "actor.effect.add") return false;
+  const { duration, ...effect } = op.effect;
+  if (!canApply({ ...op, effect }, who, state, deps).ok) return false;
+  const row = duration !== undefined && duration.mode !== "span" && "entryId" in duration.of ? pageRow(state, duration.of.entryId) : undefined;
+  const character = row?.characterId === undefined ? undefined : state.characters[row.characterId];
   return character !== undefined && !holdsCharacter(state, who, character);
 }
 
@@ -316,7 +330,7 @@ function run(seed: number): { input: string; output: string } {
     const op = guardedBefore(opSchema.parse(randomOp(r, state, who)), state);
     inputs.push(stableStringify(op));
     const decision = canApply(op, who, state, deps);
-    outputs.push(decision.ok || oneRowRefused(op, decision.message) || restWaits(state, who, op, decision.code, decision.message) ? "allowed" : touchBlind(state, who, op, decision.code, decision.message));
+    outputs.push(decision.ok || oneRowRefused(op, decision.message) || restWaits(state, who, op, decision.code, decision.message) || countsUnheld(state, who, op, decision.code) ? "allowed" : touchBlind(state, who, op, decision.code, decision.message));
     const result = applyOp(state, op, who, beforeCovers(op, env(100 + i)));
     outputs.push(...answer(state, result));
     if (!result.ok) continue;

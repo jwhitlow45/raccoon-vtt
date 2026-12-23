@@ -924,15 +924,15 @@ describe("the DM's open group attack against Target's AC and without one", () =>
   });
 });
 
-describe("a character's own name and picture behind a token that hides them", () => {
-  /** Varo, whom no player plays, on a token by Ayla that reads as a hooded figure. Each twin calls and draws him otherwise. */
+describe("a character of the DM's own behind a token that hides its name", () => {
+  /** Varo, whom nobody plays, on a token by Ayla that reads as a hooded figure. Each twin calls and draws him otherwise. */
   const varo = (s: RoomState, name: string): void => {
     const face = imageRef(`face-${name}`);
     s.characters.varo = character("varo", { name: `Varo ${name}`, ownerIds: [], defaultImage: face });
     s.tokens.hood = token("hood", { name: `Varo ${name}`, nameHidden: true, publicName: "Hooded figure", image: imageRef("cloak"), altImages: [face], actor: { ref: "varo" }, x: 6, y: 4 });
   };
   const HOOD = { tokenId: "hood" };
-  const hit: Op = { t: "actor.hp", target: HOOD, change: { kind: "damage", amount: 3 } };
+  const hit: Op = { t: "actor.hp", target: HOOD, change: { kind: "damage", amount: 12 } };
 
   test("P1 and the display get the same frames as the DM hits it, rolls for it, gives it a turn and hides it, live and on a reconnect", async (t) => {
     const pair = await open(t, {
@@ -942,7 +942,11 @@ describe("a character's own name and picture behind a token that hides them", ()
       },
     });
     await both(pair, async (twin) => {
-      const named = () => projectState(twin.actor.committed.state, P1, { sceneId: null }).characters.varo!.name;
+      const named = () => {
+        const seen = projectState(twin.actor.committed.state, P1, { sceneId: null });
+        assert.equal(JSON.stringify(seen).includes("varo"), false, "P1 holds no part of him");
+        return seen.tokens.hood?.name;
+      };
       assert.equal(named(), "Hooded figure");
       const steps: Op[] = [
         hit,
@@ -956,21 +960,21 @@ describe("a character's own name and picture behind a token that hides them", ()
         twin.to(2_000 + i * 100);
         await twin.apply("dm", op);
       }
-      assert.equal(named(), "Unknown creature");
+      assert.equal(named(), undefined);
+      assert.ok(JSON.stringify(twin.p1.sent).includes("Hooded figure"), "P1 is sent the token");
       twin.to(3_000);
       await twin.reloadP1();
     });
-    assert.ok(JSON.stringify(pair[0].p1.sent).includes("Unknown creature"), "P1 holds a copy of him");
     same(pair, "Varo's name and picture");
   });
 
-  test("a player's exact part counts the copy they hold, whatever his own name is, while players may apply damage", () => {
+  test("a player's exact part counts the token they hold, whatever his own name is, while players may apply damage", () => {
     const shown = (name: string) => {
       const state = sourceTable();
       state.meta = { ...state.meta, settings: { ...state.meta.settings, playersApplyDamage: true } };
       varo(state, name);
       const part = [...exactCopies(state, "p1")].map(([key, copy]) => [key, copy.shown]);
-      assert.ok(part.some(([key]) => key === "character:varo"), "his copy counts");
+      assert.ok(part.some(([key]) => key === "token:hood"), "his token counts");
       return part;
     };
     assert.deepEqual(shown("of the Long Name and Many Titles"), shown("V"));

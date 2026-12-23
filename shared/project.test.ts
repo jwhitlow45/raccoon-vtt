@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { keys, readEntity } from "./keys.ts";
-import type { Drawing, Effect, FogTile, FreeWall, LogEvent, MapVideo, PlayerChunk, RoomState, Stamp, Token, Viewer } from "./model.ts";
+import type { Character, Drawing, Effect, FogTile, FreeWall, LogEvent, MapVideo, PlayerChunk, RoomState, Stamp, Token, Viewer } from "./model.ts";
 import type { Op } from "./protocol.ts";
 import {
   allKeys,
@@ -160,6 +160,19 @@ function mergedFog(state: RoomState): Record<string, FogTile> {
   return out;
 }
 
+/**
+ * Whose each character is, spelled out rather than read from players.ts, so
+ * the oracle stands apart from the code: one is the party's by its mark or a
+ * member among its owners, and a token of any other, or one that hides its
+ * name, is a creature to whoever does not play it.
+ */
+function whoseCharacters(state: RoomState) {
+  const partys = (c: Character) => c.party === true || c.ownerIds.some((owner) => state.members[owner] !== undefined);
+  const tokensOf = (characterId: string) => Object.values(state.tokens).filter((t) => "ref" in t.actor && t.actor.ref === characterId);
+  const covers = (t: Token) => "ref" in t.actor && state.characters[t.actor.ref] !== undefined && (t.nameHidden || !partys(state.characters[t.actor.ref]!));
+  return { partys, tokensOf, covers };
+}
+
 /** The design 18 leak list, checked against one player projection of one state. */
 function assertNoLeaks(state: RoomState, viewer: Viewer, p: ProjectedState, label: string): void {
   assert.ok(!("hpUndoLogIds" in p.meta), `${label}: retained HP undo ids leaked`);
@@ -249,9 +262,18 @@ function assertNoLeaks(state: RoomState, viewer: Viewer, p: ProjectedState, labe
   for (const e of p.log) assert.notEqual(e.data?.type, "characterDeleted", `${label}: a deleted character's line leaked`);
   const vision = sceneId !== null && state.scenes[sceneId]!.vision?.on === true;
   for (const key of Object.keys(p.sight)) assert.ok(vision && key.startsWith(`${sceneId}:`), `${label}: sight tile ${key} leaked`);
+  const { partys, tokensOf, covers } = whoseCharacters(state);
+  for (const c of Object.values(state.characters)) {
+    const plays = [c, ...tokensOf(c.id)].some((x) => x.ownerIds.includes(viewer.memberId));
+    assert.equal(c.id in p.characters, partys(c) || plays, `${label}: character ${c.id} in the copy`);
+  }
   for (const [id, pt] of Object.entries(p.tokens)) {
     const t = state.tokens[id]!;
     const owned = ownsToken(state, viewer, t);
+    if (!owned && covers(t)) {
+      assert.ok("inline" in pt.actor && pt.kind !== "pc" && !JSON.stringify(pt).includes(`"${(t.actor as { ref: string }).ref}"`), `${label}: ${id} says which character it plays`);
+      assertTriggersKept(state.characters[(t.actor as { ref: string }).ref]!.actor.effects, pt.actor.inline.effects, playersAmong(state, t.ownerIds), `${label}: token ${id}`);
+    }
     assert.ok(t.visibility === "all" || owned, `${label}: hidden token ${id} leaked`);
     // Spelled out rather than read from rules/fog.ts, so the oracle stands apart from the code: a party member or the DM's
     // exemption, never a creature revealed on its turn (`fogExemptAuto`), which follows the fog and sight (decided 2026-10-14).
@@ -296,10 +318,16 @@ function assertNoLeaks(state: RoomState, viewer: Viewer, p: ProjectedState, labe
       assert.ok(!("ownerIds" in pc) && !("ac" in pc.actor), `${label}: character ${id} stats leaked`);
       assert.ok(!("level" in pc), `${label}: character ${id} level leaked`);
       assert.ok(!("knownForms" in pc), `${label}: character ${id} known forms leaked`);
+      const its = tokensOf(id);
+      const plays = its.some((t) => t.ownerIds.includes(viewer.memberId));
+      if (!plays && its.some((t) => t.nameHidden && t.visibility === "all" && t.sceneId === sceneId) && !its.some((t) => !t.nameHidden && p.tokens[t.id])) {
+        assert.deepEqual(pc.actor, { life: "alive", effects: [] }, `${label}: character ${id} by its name alone`);
+        continue;
+      }
       const exact = state.meta.settings.pcHpVisibleToParty;
       assert.equal("hp" in pc.actor, exact, `${label}: character ${id} hp`);
       assert.equal("hpLabel" in pc.actor, !exact, `${label}: character ${id} label`);
-      const played = playersAmong(state, c.ownerIds) || Object.values(state.tokens).some((t) => "ref" in t.actor && t.actor.ref === id && playersAmong(state, t.ownerIds));
+      const played = playersAmong(state, c.ownerIds) || its.some((t) => playersAmong(state, t.ownerIds) && (!covers(t) || t.ownerIds.includes(viewer.memberId)));
       assertTriggersKept(c.actor.effects, pc.actor.effects, played, `${label}: character ${id}`);
     }
   }
@@ -574,7 +602,13 @@ function assertNoWave5Leaks(state: RoomState, viewer: Viewer, p: ProjectedState,
   }
   assert.ok(!text.includes('"monsterId"'), `${label}: a room monster link leaked`);
   for (const t of Object.values(p.tokens)) if ("inline" in t.actor) assert.ok(!("inLair" in t.actor.inline), `${label}: the lair tick of ${t.id} leaked`);
-  for (const [id, t] of Object.entries(p.tokens)) assert.equal(t.party === true, playersToken(state, state.tokens[id]!), `${label}: party flag of ${id}`);
+  const { partys, covers } = whoseCharacters(state);
+  for (const [id, t] of Object.entries(p.tokens)) {
+    const stored = state.tokens[id]!;
+    // One lent keeps the flag a lent goblin has, and one of the party's that hides its name never carries it.
+    const flagged = !ownsToken(state, viewer, stored) && covers(stored) ? !partys(state.characters[(stored.actor as { ref: string }).ref]!) && playersAmong(state, stored.ownerIds) : playersToken(state, stored);
+    assert.equal(t.party === true, flagged, `${label}: party flag of ${id}`);
+  }
 }
 
 /** A player's stamp as projectEntity gives it alone: a snapshot ranks it among its scene's stamps, and alone it reads rank 0. */

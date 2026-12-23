@@ -101,7 +101,7 @@ function diceLine(tx: Tx, op: Sys, asked: Asked<"dice.roll">): void {
     if (roll.critOn !== undefined) out.critOn = roll.critOn;
     if (roll.initiative && roll.creature) {
       out.initiative = true;
-      if (initiativeHidden(tx.state, roll.creature)) out.hidden = true;
+      if (initiativeHidden(tx.state, out.tokenId !== undefined ? { tokenId: out.tokenId } : roll.creature, tx.env)) out.hidden = true;
     }
     if (out.hidden === undefined && asked.to === "all" && out.tokenId !== undefined && keptRollsMarked(tx.env.opVersion) && reachedNoPlayer(tx, out)) out.unseen = true;
     if (roll.save !== undefined && roll.creature) out.save = roll.save;

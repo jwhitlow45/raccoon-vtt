@@ -270,7 +270,7 @@ const giveZed = (s: RoomState) => void (s.characters.thorn!.ownerIds = ["zed"]);
 
 describe("PV1, the mark shows others what a player's character shows them", () => {
   test("marked and nobody's, or marked and Zed's, every other viewer gets the same bytes", () => {
-    const met = { aboveFog: 0, rows: 0, floors: 0, sprung: 0, lines: 0, hidden: 0, renamed: 0, disguised: 0, unknown: 0 };
+    const met = { aboveFog: 0, rows: 0, floors: 0, sprung: 0, lines: 0, hidden: 0, renamed: 0, disguised: 0, nameAlone: 0 };
     for (let seed = 0; seed < SEEDS; seed++) {
       const r = rng(seed);
       const base = partyRoom(r, kindOf(seed, ["none", "party", "party"]));
@@ -285,11 +285,15 @@ describe("PV1, the mark shows others what a player's character shows them", () =
         const thorns = Object.values(a.tokens).filter((t) => "ref" in t.actor && t.actor.ref === "thorn");
         met.aboveFog += thorns.filter((t) => tv.tokens[t.id]?.aboveFog).length;
         met.hidden += thorns.filter((t) => t.visibility === "dm" && tv.tokens[t.id] === undefined).length;
-        // Thorn reads by its own name beside an open token of another, and by a disguise's in sight of it or not.
-        const name = tv.characters.thorn!.name;
-        met.renamed += name === "Thorn" && thorns.some((t) => tv.tokens[t.id]?.name === STRANGER) ? 1 : 0;
-        met.disguised += name.startsWith(DISGUISE.publicName) ? 1 : 0;
-        met.unknown += name.startsWith("Unknown creature") ? 1 : 0;
+        // Thorn reads by its own name beside an open token of another and one in disguise, a creature of its own to all but
+        // Thorn's players, and by its name alone while one in disguise is about and no open one is in sight.
+        const thorn = tv.characters.thorn;
+        if (thorn) assert.equal(thorn.name, "Thorn", where);
+        met.renamed += thorns.some((t) => tv.tokens[t.id]?.name === STRANGER) ? 1 : 0;
+        const masked = thorns.filter((t) => t.nameHidden && tv.tokens[t.id]);
+        for (const t of masked) assert.ok("inline" in tv.tokens[t.id]!.actor && !JSON.stringify(tv.tokens[t.id]).includes('"thorn"'), `${where}: ${t.id} says who it is`);
+        met.disguised += masked.length;
+        met.nameAlone += thorn && !("hp" in thorn.actor) && !("hpLabel" in thorn.actor) ? 1 : 0;
         met.rows += (tv.encounter?.entries ?? []).filter((e) => thorns.some((t) => t.id === e.tokenId)).length;
         met.floors += tv.meta.partyFloors?.length ?? 0;
         met.sprung += a.traps["trap-party"]?.state === "sprung" ? 1 : 0;
@@ -365,10 +369,9 @@ describe("PV3, the mark grants nothing owned", () => {
     return op.op;
   }
 
-  /** What a viewer is given as an owner, whatever they see: their characters and requests, whispers, pages and handouts. */
-  const owned = (view: ProjectedState) => ({
-    // A name and picture follow the mark and what the viewer sees, as a played character's do (project.names.test.ts).
-    characters: Object.values(view.characters).map(({ party: _party, name: _name, defaultImage: _image, ...c }) => c),
+  /** What a viewer is given as an owner, whatever they see: their characters and requests, whispers, pages and handouts. The marked character itself is what the mark gives (project.names.test.ts). */
+  const owned = (view: ProjectedState, marked: string) => ({
+    characters: Object.values(view.characters).filter((c) => c.id !== marked),
     rolls: view.rolls,
     casts: view.casts,
     journal: view.journal,
@@ -415,14 +418,24 @@ describe("PV3, the mark grants nothing owned", () => {
         }
         for (const viewer of [...OTHERS, ZED]) {
           const [was, now] = [viewOf(s, viewer), viewOf(next, viewer)];
-          same(owned(now), owned(was), `${where}: ${viewer.memberId} got something of ${who}'s by the mark`);
+          same(owned(now, who), owned(was, who), `${where}: ${viewer.memberId} got something of ${who}'s by the mark`);
           assert.ok(!stableStringify(now).includes("dmNotes"), `${where}: ${viewer.memberId} holds the DM's notes`);
           assert.equal(now.characters[who]!.party, true);
-          assert.equal(now.characters[who]!.ownerIds === undefined, was.characters[who]!.ownerIds === undefined);
+          // The mark puts one of the DM's own in every copy, as public as any of the party's, and an owner's as it was.
+          const [page, before] = [now.characters[who]!, was.characters[who]];
+          assert.deepEqual([page.ownerIds, page.stats, page.resources], [before?.ownerIds, before?.stats, before?.resources], `${where}: ${viewer.memberId} got ${who}'s own fields`);
+          const partys = before !== undefined && was.characters[who]!.ownerIds === undefined;
+          if (partys) same(before, (({ party: _party, ...c }) => c)(page), `${where}: ${viewer.memberId}'s copy of ${who}, which another player plays`);
           for (const t of Object.values(now.tokens)) {
             const before = was.tokens[t.id];
             assert.equal(t.ownerIds !== undefined, ownsToken(s, viewer, s.tokens[t.id]!), `${where}: ${viewer.memberId} reads ${t.id} as its owner does`);
-            if (before) same([t.actor, t.companion, t.number, t.ownerIds, t.notes], [before.actor, before.companion, before.number, before.ownerIds, before.notes], `${where}: ${viewer.memberId}'s copy of ${t.id}`);
+            if (!before) continue;
+            same([t.companion, t.number, t.ownerIds, t.notes], [before.companion, before.number, before.ownerIds, before.notes], `${where}: ${viewer.memberId}'s copy of ${t.id}`);
+            // An open token of one that was the DM's own plays it from the mark on (projectPlayerToken).
+            const stored = s.tokens[t.id]!;
+            const opened = !partys && "ref" in stored.actor && stored.actor.ref === who && !stored.nameHidden;
+            if (opened) assert.deepEqual(t.actor, stored.actor, where);
+            else same(t.actor, before.actor, `${where}: ${viewer.memberId}'s copy of ${t.id}`);
           }
           const held = new Set(was.log.map((l) => l.id));
           for (const line of now.log) {

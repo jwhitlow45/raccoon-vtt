@@ -43,12 +43,11 @@ describe("the names a session's file reads with", () => {
       const data: LogEvent = { type: "hp", change: "damage", tokenId: "orc", amount: 9, source: { by: "dm1", dm: true, ...(rolled ? { rolled: true } : {}), creatures: [ref] } };
       return describeEvent(data, viewNames(captureView({ state, through: 1 }, "R", viewer)), viewer.role === "dm");
     };
-    for (const ref of [{ tokenId: "npc" }, { characterId: "strahd" }]) {
-      assert.equal(line(P1, ref, true), "Orc takes 9 damage from a roll for Hooded Stranger.");
-      assert.equal(line(P1, ref, false), "Orc takes 9 damage from Hooded Stranger.");
-    }
+    assert.equal(line(P1, { tokenId: "npc" }, true), "Orc takes 9 damage from a roll for Hooded Stranger.");
+    assert.equal(line(P1, { tokenId: "npc" }, false), "Orc takes 9 damage from Hooded Stranger.");
+    assert.equal(line(P1, { characterId: "strahd" }, true), "The DM applied 9 damage to Orc.", "the page says nothing of the token that hides its name");
     for (const viewer of [DM, P2]) assert.equal(line(viewer, { characterId: "strahd" }, true), "Orc takes 9 damage from a roll for Count Strahd.");
     const named = (viewer: typeof DM) => creatureName(viewNames(captureView({ state, through: 1 }, "R", viewer)), { characterId: "strahd" });
-    assert.deepEqual([P1, P2, DM].map(named), ["Hooded Stranger", "Count Strahd", "Count Strahd"], "a line about the character itself");
+    assert.deepEqual([P1, P2, DM].map(named), ["Count Strahd", "Count Strahd", "Count Strahd"], "a line about the character itself, which Bree plays");
   });
 });

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { OrderReveal, RoomState, Viewer } from "./model.ts";
 import type { Op } from "./protocol.ts";
-import { projectState } from "./project.ts";
+import { initiativeHidden, projectState } from "./project.ts";
 import { DM, P1, P2, apply, character, room, token } from "./testutil.ts";
 
 /**
@@ -26,7 +26,7 @@ const ROWS = [
   { id: "r-hid", tokenId: "hid", value: 7 },
 ];
 
-/** A fight of a player character, its companion, a goblin lent to the other player, an Ally NPC, a goblin, the DM's NPC character, a lair and a hidden goblin. */
+/** A fight of a player character, its companion, a goblin lent to the other player, an Ally NPC, a goblin, the DM's NPC character by its page, which no player's copy holds, a lair and a hidden goblin. */
 function fight(reveal: OrderReveal): RoomState {
   const state = room();
   state.meta.settings.playersSeeOrder = reveal;
@@ -68,7 +68,7 @@ describe("the initiative order players see (docs/design/design-v1-combat-flow.md
     for (const viewer of [P1, DISPLAY]) holdsOnly(allies, viewer, ["r-pc", "r-ally", "r-comp"]);
     holdsOnly(allies, P2, ["r-pc", "r-ally", "r-comp", "r-lent"]);
     const all = fight("all");
-    for (const viewer of [P1, P2, DISPLAY]) holdsOnly(all, viewer, ["r-pc", "r-gob", "r-ally", "r-comp", "r-npc", "r-lent", "r-lair"]);
+    for (const viewer of [P1, P2, DISPLAY]) holdsOnly(all, viewer, ["r-pc", "r-gob", "r-ally", "r-comp", "r-lent", "r-lair"]);
     for (const state of [party, allies, all]) assert.deepEqual(rowsOf(state, DM), ROWS.map((r) => r.id));
     assert.equal(projectState(party, P1, { sceneId: "s1" }).encounter!.started, false);
   });
@@ -91,7 +91,7 @@ describe("the initiative order players see (docs/design/design-v1-combat-flow.md
     for (let i = 0; i < 12; i++) state = next(state);
     assert.ok(state.encounter!.round >= 2);
     // The hidden goblin too, which "Reveal hidden combatants on their turn" showed on its turn.
-    holdsOnly(state, DISPLAY, ["r-pc", "r-ally", "r-comp", "r-npc", "r-lent", "r-lair", "r-hid", "r-gob"]);
+    holdsOnly(state, DISPLAY, ["r-pc", "r-ally", "r-comp", "r-lent", "r-lair", "r-hid", "r-gob"]);
   });
 
   test("a row added mid-fight waits for its turn, a turn passed on by a removal shows its row, and Previous takes a reveal back", () => {
@@ -117,7 +117,7 @@ describe("the initiative order players see (docs/design/design-v1-combat-flow.md
   test("ending the fight forgets whose turn came, so the next fight starts with only the party in view", () => {
     let state = fight("party");
     for (let i = 0; i < 7; i++) state = next(state);
-    holdsOnly(state, P1, ["r-pc", "r-gob", "r-ally", "r-comp", "r-npc", "r-lent", "r-lair"]);
+    holdsOnly(state, P1, ["r-pc", "r-gob", "r-ally", "r-comp", "r-lent", "r-lair"]);
     state = run(state, { t: "encounter.end" });
     state = run(state, { t: "encounter.start", entries: ROWS.filter((r) => r.id !== "r-hid") });
     holdsOnly(state, P1, ["r-pc", "r-comp"]);
@@ -131,8 +131,8 @@ describe("the initiative order players see (docs/design/design-v1-combat-flow.md
     assert.ok(rowsOf(state, DM).includes("r-lent"));
     for (let i = 0; i < 6; i++) state = next(state);
     assert.equal(state.encounter!.activeEntryId, "r-lent");
-    holdsOnly(state, P1, ["r-pc", "r-gob", "r-ally", "r-comp", "r-npc", "r-lent"]);
-    holdsOnly(state, DISPLAY, ["r-pc", "r-gob", "r-ally", "r-comp", "r-npc", "r-lent"]);
+    holdsOnly(state, P1, ["r-pc", "r-gob", "r-ally", "r-comp", "r-lent"]);
+    holdsOnly(state, DISPLAY, ["r-pc", "r-gob", "r-ally", "r-comp", "r-lent"]);
     // Taken back from the lent player, it is the DM's again: no player sees it before its turn.
     state = run(fight("party"), { t: "token.update", tokenId: "lent", patch: { ownerIds: [] } });
     holdsOnly(state, P2, ["r-pc", "r-comp"]);
@@ -142,6 +142,31 @@ describe("the initiative order players see (docs/design/design-v1-combat-flow.md
     holdsOnly(state, P2, ["r-pc", "r-comp", "r-lent"]);
   });
 
+  test("a token that hides its name waits for its turn as a goblin does, whatever character it plays, and so does one of the DM's own", () => {
+    const state = room();
+    state.meta.settings.playersSeeOrder = "party";
+    state.characters.c1 = character("c1", { ownerIds: ["p1"], name: "Bree" });
+    state.characters.npc = character("npc", { ownerIds: [], name: "Captain" });
+    state.tokens.pc1 = token("pc1", { kind: "pc", actor: { ref: "c1" }, x: 1, y: 1 });
+    state.tokens.mask = token("mask", { kind: "pc", actor: { ref: "c1" }, nameHidden: true, publicName: "Beggar", x: 2, y: 1 });
+    state.tokens.captain = token("captain", { kind: "pc", actor: { ref: "npc" }, x: 3, y: 1 });
+    const entries = [["r-pc", "pc1", "c1"], ["r-mask", "mask", "c1"], ["r-captain", "captain", "npc"]].map(([id, tokenId, characterId], i) => ({ id: id!, tokenId: tokenId!, characterId: characterId!, value: 20 - i }));
+    let fight = run(state, { t: "encounter.start", entries });
+    const refs = (viewer: Viewer) => projectState(fight, viewer, { sceneId: "s1" }).encounter!.entries.map((e) => [e.id, e.characterId]);
+    for (const viewer of [P2, DISPLAY]) assert.deepEqual(refs(viewer), [["r-pc", "c1"]], viewer.memberId);
+    assert.deepEqual(refs(P1), [["r-pc", "c1"], ["r-mask", "c1"]], "whoever plays the character sees both from the start");
+    fight = run(fight, { t: "token.update", tokenId: "mask", patch: { ownerIds: ["p2"] } });
+    assert.deepEqual(refs(P2), [["r-pc", "c1"], ["r-mask", "c1"]], "and so does whoever plays the token");
+    for (let i = 0; i < 3; i++) fight = next(fight);
+    assert.deepEqual(refs(DISPLAY), [["r-pc", "c1"], ["r-mask", undefined], ["r-captain", undefined]], "by the token alone");
+    assert.deepEqual(refs(DM), [["r-pc", "c1"], ["r-mask", "c1"], ["r-captain", "npc"]]);
+    // A roll for either is the DM's while its row waits, whatever other row its character has.
+    const waiting = run(state, { t: "encounter.start", entries });
+    assert.deepEqual(["pc1", "mask", "captain"].map((tokenId) => initiativeHidden(waiting, { tokenId }, {})), [false, true, true]);
+    assert.deepEqual(["pc1", "mask", "captain"].map((tokenId) => initiativeHidden(waiting, { tokenId }, { opVersion: 73 })), [false, false, true], "as an op stored before change format 74 marks it");
+    assert.equal(initiativeHidden(waiting, { characterId: "c1" }, {}), false);
+  });
+
   test("a ring or setting changed mid-fight applies at once, and rows that had their turn stay", () => {
     let state = next(next(fight("allies")));
     holdsOnly(state, P1, ["r-pc", "r-gob", "r-ally", "r-comp"]);
@@ -149,7 +174,7 @@ describe("the initiative order players see (docs/design/design-v1-combat-flow.md
     holdsOnly(state, P1, ["r-pc", "r-gob", "r-comp"]);
     state = run(state, { t: "token.update", tokenId: "ally", patch: { disposition: "ally" } });
     state = run(state, { t: "room.update", settings: { playersSeeOrder: "all" } });
-    holdsOnly(state, P1, ["r-pc", "r-gob", "r-ally", "r-comp", "r-npc", "r-lent", "r-lair"]);
+    holdsOnly(state, P1, ["r-pc", "r-gob", "r-ally", "r-comp", "r-lent", "r-lair"]);
     state = run(state, { t: "room.update", settings: { playersSeeOrder: "party" } });
     holdsOnly(state, P1, ["r-pc", "r-gob", "r-comp"]);
   });
@@ -162,11 +187,11 @@ describe("the initiative order players see (docs/design/design-v1-combat-flow.md
     const acting = projectState(state, P1, { sceneId: "s1" }).encounter!;
     assert.equal(acting.activeEntryId, null, "another creature's turn");
     assert.equal(acting.started, true);
-    holdsOnly(state, P1, ["r-pc", "r-gob", "r-ally", "r-comp", "r-npc", "r-lent", "r-lair"]);
+    holdsOnly(state, P1, ["r-pc", "r-gob", "r-ally", "r-comp", "r-lent", "r-lair"]);
     state = run(state, { t: "encounter.update", entryId: "r-hid", patch: { hidden: false } });
     state = run(state, { t: "token.update", tokenId: "hid", patch: { visibility: "all" } });
     state = next(state);
-    holdsOnly(state, P1, ["r-pc", "r-gob", "r-ally", "r-comp", "r-npc", "r-lent", "r-lair", "r-hid"]);
+    holdsOnly(state, P1, ["r-pc", "r-gob", "r-ally", "r-comp", "r-lent", "r-lair", "r-hid"]);
   });
 
   test("a turn line reaches players with its row, and leaves with it when Previous takes the reveal back", () => {

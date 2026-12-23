@@ -25,6 +25,7 @@ import {
   type FogTile,
   type FreeWall,
   type ClockLogEvent,
+  type DurationAnchor,
   type HpSource,
   type CompanionBlock,
   type Handout,
@@ -91,11 +92,12 @@ import { zoneFogged, zoneRanges } from "./rules/traps.ts";
 import { linkDir, linkHeight } from "./rules/floorLinks.ts";
 import { heldFloors, holdsRecordOn, playersSee, sameScene, unhiddenPartyMember, unseenFloor } from "./rules/floors.ts";
 import { clipFootprint, seesCreature, sightClipOf, sightRect } from "./rules/vision.ts";
+import { UNNAMED_ANCHOR } from "./rules/durations.ts";
 import type { SegmentIndex } from "./rules/segments.ts";
 import { deriveWalls, indexBuild, sceneWalls, type WallSet } from "./rules/walls.ts";
 import { ownEntry } from "./records.ts";
 import { anyPlayer, coveredToken, partyMarked, partysCharacter, partysToken, playersToken } from "./players.ts";
-import { publicLabel, tableNumber, UNKNOWN_CREATURE } from "./numbering.ts";
+import { tableNumber } from "./numbering.ts";
 
 export { anyPlayer, playersToken };
 
@@ -758,8 +760,8 @@ type Ctx = {
    * seatView), whose answer is stored or decides what is, at every op
    * version and for live ops alike. It keeps the AC of a dice line someone
    * else rolled, so no stored line, copy or decision depends on who may read
-   * that AC (projectDiceCtx). It reads every character by its own name and
-   * picture too (shownCharacter). No projection a device is sent sets it.
+   * that AC (projectDiceCtx). It keeps the DM's label of a character's row
+   * too (projectEncounterCtx). No projection a device is sent sets it.
    */
   forOp?: true;
   /**
@@ -1186,12 +1188,15 @@ export function seenAtEvery(state: RoomState, token: Token, spots: readonly { x:
 
 /** The same question for an initiative row, by the encounter projection's rule: not hidden, in the order players see, and its creature in sight. */
 export function rowSeenByNonOwners(state: RoomState, entry: InitEntry, env: Pick<Env, "opVersion">): boolean {
-  if (entry.hidden || behindBlackout(state) || !orderShown(state, entry)) return false;
+  if (entry.hidden || behindBlackout(state) || !orderShown(state, entry, undefined, charactersAt(env.opVersion))) return false;
   if (entry.tokenId !== undefined) {
     const token = ownEntry(state.tokens, entry.tokenId);
     if (!token || !seenByNonOwners(state, token, env)) return false;
   }
-  return entry.characterId === undefined || ownEntry(state.characters, entry.characterId) !== undefined;
+  if (entry.characterId === undefined) return true;
+  const character = ownEntry(state.characters, entry.characterId);
+  // A row by the page alone of one of the DM's own is that character's players' and the DM's.
+  return character !== undefined && (entry.tokenId !== undefined || !dmCharacters(env.opVersion) || partysCharacter(state, character));
 }
 
 /**
@@ -1295,7 +1300,7 @@ export function rowSeenMark(state: RoomState, entry: InitEntry, env: Pick<Env, "
   const owners = new Set([...ownersOf(state, token), ...(entry.characterId !== undefined ? (ownEntry(state.characters, entry.characterId)?.ownerIds ?? []) : [])]);
   const revealed = revealSeenAnywhere(env.opVersion);
   const held = clipsByHeldWalls(env.opVersion);
-  return { seenBy: holdersWho(state, sceneId, (id) => !owners.has(id) && entryShown(ctxOf(state, { memberId: id, role: "player" }, { sceneId }, held), entry, revealed)) };
+  return { seenBy: holdersWho(state, sceneId, (id) => !owners.has(id) && entryShown({ ...ctxOf(state, { memberId: id, role: "player" }, { sceneId }, held), ...charactersAt(env.opVersion) }, entry, revealed)) };
 }
 
 /**
@@ -1505,8 +1510,70 @@ export function playerPlays(state: Pick<RoomState, "members" | "tokens">, holder
   return anyPlayer(state, holder.character.ownerIds) || Object.values(state.tokens).some((t) => "ref" in t.actor && t.actor.ref === id && anyPlayer(state, t.ownerIds));
 }
 
-function projectActorPublic(actor: Actor, access: HpAccess, triggers: () => boolean, clockId: string | undefined, shownAlive = false): ProjectedActor {
-  const out: ProjectedActor = { life: shownAlive ? "alive" : actor.life, effects: publicEffects(actor.effects, triggers, clockId) };
+/**
+ * The creature whose actor a copy holds, as its effects' anchors are read:
+ * by a token of it, with the character that token plays, or by a
+ * character's own page.
+ */
+type Bearer = { token: Token; character?: Character } | { character: Character; token?: undefined };
+
+/** Whether the viewer does not learn who the token is: its name is hidden from players, and they own neither it nor its character. */
+function hidesFrom(ctx: Ctx, token: Token): boolean {
+  return token.nameHidden === true && !ownsToken(ctx.state, ctx.viewer, token);
+}
+
+/**
+ * Whose turn a duration counts, as a player's copy names it. Words that
+ * join two creatures on the map would say who a token that hides its name
+ * is, so where the bearer or the creature the anchor names hides its name
+ * from the viewer, and the two are not that same token, the anchor is one
+ * that names nobody (rules/durations.ts UNNAMED_ANCHOR). So is one that
+ * names a row, a token or a character their copy lacks. An anchor that names
+ * the viewer's own creature stays as stored, whoever bears the effect.
+ *
+ * A token of a character of the DM's own reads as a creature with an actor
+ * of its own, so the character's page as an anchor on it is that token
+ * itself, and another token of the character is another creature.
+ */
+function shownAnchor(ctx: Ctx, bearer: Bearer, anchor: DurationAnchor): DurationAnchor {
+  const { state, viewer } = ctx;
+  if ("characterId" in anchor) {
+    const character = ownEntry(state.characters, anchor.characterId);
+    if (!character) return UNNAMED_ANCHOR;
+    if (playersOf(state, character).includes(viewer.memberId)) return anchor;
+    if (bearer.token && hidesFrom(ctx, bearer.token)) return UNNAMED_ANCHOR;
+    if (partysCharacter(state, character)) return anchor;
+    return bearer.token && bearer.character?.id === character.id ? { tokenId: bearer.token.id } : UNNAMED_ANCHOR;
+  }
+  let tokenId: string | undefined;
+  if ("tokenId" in anchor) tokenId = anchor.tokenId;
+  else {
+    const row = state.encounter?.entries.find((e) => e.id === anchor.entryId);
+    if (!row || ctx.paused || !entryShown(ctx, row)) return UNNAMED_ANCHOR;
+    tokenId = row.tokenId;
+  }
+  const token = tokenId !== undefined ? ownEntry(state.tokens, tokenId) : undefined;
+  if (tokenId !== undefined && (!token || !tokenVisibleTo(ctx, token))) return UNNAMED_ANCHOR;
+  if (token && ownsToken(state, viewer, token)) return anchor;
+  if (token && token.id === bearer.token?.id) return anchor;
+  if ((bearer.token && hidesFrom(ctx, bearer.token)) || (token && hidesFrom(ctx, token))) return UNNAMED_ANCHOR;
+  const twin = token && bearer.token && bearer.character && "ref" in token.actor && token.actor.ref === bearer.character.id && coveredToken(state, bearer.token);
+  return twin ? UNNAMED_ANCHOR : anchor;
+}
+
+/** A player's copy of a creature's effects (publicEffects), each duration's anchor as they may read it (shownAnchor). */
+function shownEffects(ctx: Ctx, bearer: Bearer, effects: Effect[], triggers: () => boolean): Effect[] {
+  const shown = publicEffects(effects, triggers, heldClock(ctx.state, ctx.viewer)?.id);
+  if (ctx.storedCharacters) return shown;
+  return shown.map((e) => {
+    if (!e.duration) return e;
+    const anchor = shownAnchor(ctx, bearer, e.duration.anchor);
+    return anchor === e.duration.anchor ? e : { ...e, duration: { ...e.duration, anchor } };
+  });
+}
+
+function projectActorPublic(ctx: Ctx, bearer: Bearer, actor: Actor, access: HpAccess, triggers: () => boolean, shownAlive = false): ProjectedActor {
+  const out: ProjectedActor = { life: shownAlive ? "alive" : actor.life, effects: shownEffects(ctx, bearer, actor.effects, triggers) };
   if (access === "exact") out.hp = actor.hp;
   else if (access === "label") out.hpLabel = hpLabel(actor);
   else if (access === "bar") out.hpBar = hpBar(actor);
@@ -1520,9 +1587,9 @@ function projectActorPublic(actor: Actor, access: HpAccess, triggers: () => bool
  * lair, which its row shows only once it joins a fight. A condition hidden
  * from players stays hidden from its owner too.
  */
-function projectActorOwner(actor: Actor, clockId: string | undefined): ProjectedActor {
+function projectActorOwner(ctx: Ctx, bearer: Bearer, actor: Actor): ProjectedActor {
   const { dmNotes: _dmNotes, monsterId: _monsterId, inLair: _inLair, ...rest } = actor;
-  return { ...rest, effects: publicEffects(actor.effects, () => true, clockId) };
+  return { ...rest, effects: shownEffects(ctx, bearer, actor.effects, () => true) };
 }
 
 export function projectToken(state: RoomState, viewer: Viewer, token: Token, opts: ProjectOpts): ProjectedToken | null {
@@ -1591,10 +1658,22 @@ function dmCopy(state: RoomState, token: Token, marked: boolean): ProjectedToken
   return out;
 }
 
+/** The character a covered token plays (players.ts coveredToken), or undefined for any other token and in an older op's read (Ctx `storedCharacters`). */
+function coveredCharacter(ctx: Ctx, token: Token): Character | undefined {
+  return !ctx.storedCharacters && coveredToken(ctx.state, token) ? characterOf(ctx.state, token) : undefined;
+}
+
+/**
+ * A token as a player gets it. A covered token (coveredCharacter) reads to
+ * whoever owns neither it nor its character as a creature with an actor of
+ * its own does: that actor's public part in the token, no character's id,
+ * and an NPC's kind for a player character's. Only its own owners make it
+ * read as a player's, and never one that plays a party's character.
+ */
 function projectPlayerToken(ctx: Ctx, token: Token): ProjectedToken {
   const aboveFog = isAboveFog(token, isPartyMember(ctx.state, token));
   if (ownsToken(ctx.state, ctx.viewer, token)) {
-    const actor = "inline" in token.actor ? { inline: projectActorOwner(token.actor.inline, heldClock(ctx.state, ctx.viewer)?.id) } : token.actor;
+    const actor = "inline" in token.actor ? { inline: projectActorOwner(ctx, { token }, token.actor.inline) } : token.actor;
     // Owners get their token's light to change it. Party membership is the DM's mark (docs/design/design-v1-maps-vision.md 4.3.5).
     // A creature's mark is the DM's, and its number the table's, which an owner reads as everyone does.
     const { partyVision: _partyVision, attached: _attached, met: _met, number: _number, ...own } = token;
@@ -1609,11 +1688,14 @@ function projectPlayerToken(ctx: Ctx, token: Token): ProjectedToken {
     else delete out.path;
     return out;
   }
+  const covered = coveredCharacter(ctx, token);
+  const bearer: Bearer & { token: Token } = covered ? { token, character: covered } : { token };
+  const inline = "inline" in token.actor ? token.actor.inline : covered?.actor;
   const out: ProjectedToken = {
     id: token.id,
     rev: 0,
     sceneId: token.sceneId,
-    kind: token.kind,
+    kind: covered && token.kind === "pc" ? "npc" : token.kind,
     name: token.nameHidden ? (token.publicName ?? "Unknown creature") : token.name,
     size: token.size,
     x: token.x,
@@ -1623,18 +1705,9 @@ function projectPlayerToken(ctx: Ctx, token: Token): ProjectedToken {
     disposition: token.disposition,
     locked: token.locked,
     layer: token.layer,
-    actor:
-      "ref" in token.actor
-        ? token.actor
-        : {
-            inline: projectActorPublic(
-              token.actor.inline,
-              hpAccess(ctx.state, ctx.viewer, { token }, ctx),
-              () => playerPlays(ctx.state, { token }),
-              heldClock(ctx.state, ctx.viewer)?.id,
-              effectCompanion(ctx.state, token, !ctx.storedCompanion),
-            ),
-          },
+    actor: inline
+      ? { inline: projectActorPublic(ctx, bearer, inline, hpAccess(ctx.state, ctx.viewer, bearer, ctx), () => playerPlays(ctx.state, { token }), effectCompanion(ctx.state, token, !ctx.storedCompanion)) }
+      : token.actor,
     aboveFog,
   };
   if (token.image !== undefined) out.image = token.image;
@@ -1653,7 +1726,7 @@ function projectPlayerToken(ctx: Ctx, token: Token): ProjectedToken {
   if (token.squeeze) out.squeeze = true;
   // Where in its box a token they see is drawn says nothing the token itself does not (docs/design/design-v1-snap-off.md 5.6).
   if (token.nudge) out.nudge = token.nudge;
-  if (partysToken(ctx.state, token)) out.party = true;
+  if (covered ? !partysCharacter(ctx.state, covered) && anyPlayer(ctx.state, token.ownerIds) : partysToken(ctx.state, token)) out.party = true;
   // A party member's companion is no secret at the table. One of a character no player plays, in the party or not, reaches
   // players as a plain token, so no link between a DM creature and a character leaks (docs/design/design-v1-combat-flow.md 3.6.5).
   if (token.companion && playersToken(ctx.state, token)) out.companion = token.companion;
@@ -1752,33 +1825,13 @@ function ownersStopsCtx(ctx: Ctx, token: Token, stops: readonly PathStop[]): Pat
 }
 
 /**
- * The name and picture a player who does not own the character reads for
- * it, everywhere: the party list, log lines, rows of the fight, a table
- * display. Whoever owns a token of it reads its own, as on that token.
- * Anyone else reads what the board shows them. A token in their view that
- * hides its name gives its shown name, number and picture, the first by id.
- * With none, a character some player plays, or the DM put in the party,
- * reads by its own name and picture while an open token of it is in view,
- * whatever that token is called, and any other by the first open token's:
- * what the DM calls it on the board is what the players know it by. With no token in
- * view, one anywhere that hides its name leaves "Unknown creature" and no
- * picture, so a disguise holds as its token steps out of sight. Else it
- * reads by its own. What an op stores always does (Ctx `forOp`).
+ * A character as the viewer gets it. The DM's own reach its players alone,
+ * who own it or a token of it (holdsCharacter): to everyone else its tokens
+ * are creatures on the map (projectPlayerToken). One of the party's reads to
+ * everyone by its own name and picture, and with no HP, life or condition
+ * while another token of it hides its name (readsNameAlone).
  */
-function shownCharacter(ctx: Ctx, character: Character): Pick<Character, "name" | "defaultImage"> {
-  if (ctx.forOp) return character;
-  const tokens = playedBy(ctx, character.id);
-  if (tokens.some((t) => t.ownerIds.includes(ctx.viewer.memberId))) return character;
-  const hides = tokens.some((t) => t.nameHidden === true);
-  const played = character.party === true || [character, ...tokens].some((c) => anyPlayer(ctx.state, c.ownerIds));
-  if (played && !hides) return character;
-  const inView = tokens.filter((t) => tokenVisibleTo(ctx, t));
-  const naming = inView.find((t) => t.nameHidden === true) ?? (played ? undefined : inView[0]);
-  if (naming) return { name: publicLabel(ctx.state, naming), defaultImage: naming.image };
-  return hides && inView.length === 0 ? { name: UNKNOWN_CREATURE } : character;
-}
-
-function projectCharacter(ctx: Ctx, character: Character): ProjectedCharacter {
+function projectCharacter(ctx: Ctx, character: Character): ProjectedCharacter | null {
   const { state, viewer } = ctx;
   if (viewer.role === "dm") return character;
   // Rev 0 for players, as on their tokens (projectTokenCtx). The last Long Rest's stamp is the DM's, the owners' copy
@@ -1786,21 +1839,32 @@ function projectCharacter(ctx: Ctx, character: Character): ProjectedCharacter {
   // projection can (`spanDependents`). Where its lines start (`linesFrom`) is the DM's too.
   if (ownsCharacter(viewer, character)) {
     const { longRest: _longRest, linesFrom: _linesFrom, ...owned } = character;
-    return { ...owned, rev: 0, actor: projectActorOwner(character.actor, heldClock(state, viewer)?.id) };
+    return { ...owned, rev: 0, actor: projectActorOwner(ctx, { character }, character.actor) };
   }
-  const { name, defaultImage } = shownCharacter(ctx, character);
+  if (!ctx.storedCharacters && !holdsCharacter(state, viewer, character)) return null;
   const out: ProjectedCharacter = {
     id: character.id,
     rev: 0,
-    name,
+    name: character.name,
     size: character.size,
-    actor: projectActorPublic(character.actor, hpAccess(state, viewer, { character }), () => playerPlays(state, { character }), heldClock(state, viewer)?.id),
+    actor: readsNameAlone(ctx, character) ? { life: "alive", effects: [] } : projectActorPublic(ctx, { character }, character.actor, hpAccess(state, viewer, { character }, ctx), () => triggerIsTheTables(ctx, character)),
   };
-  if (defaultImage !== undefined) out.defaultImage = defaultImage;
+  if (character.defaultImage !== undefined) out.defaultImage = character.defaultImage;
   // Whom the DM counts as the party is no secret, and the mark does not say whether a player plays the character
   // (docs/design/design-v1-prepared-party.md 6).
   if (character.party) out.party = true;
   return out;
+}
+
+/**
+ * Whether a character's Ready trigger is the table's (playerPlays). A
+ * player who owns a covered token of it makes it so only in their own copy,
+ * so nobody else's says that the token is the character's.
+ */
+function triggerIsTheTables(ctx: Ctx, character: Character): boolean {
+  if (ctx.storedCharacters) return playerPlays(ctx.state, { character });
+  if (anyPlayer(ctx.state, character.ownerIds)) return true;
+  return playedBy(ctx, character.id).some((t) => anyPlayer(ctx.state, t.ownerIds) && (!coveredToken(ctx.state, t) || t.ownerIds.includes(ctx.viewer.memberId)));
 }
 
 /**
@@ -3879,12 +3943,12 @@ function playerRollTarget(target: RollTarget, resultShown: boolean): RollTarget 
  * acting row always passes, so the Hidden rules alone decide what players
  * see of it on its turn. With a `viewer`, a monster or NPC lent to that
  * player shows from the start too. Without one, the answer is for players
- * who own no part of the row.
+ * who own no part of the row. `stored` is a stored op's older rules.
  */
-export function orderShown(state: RoomState, entry: InitEntry, viewer?: Viewer): boolean {
+export function orderShown(state: RoomState, entry: InitEntry, viewer?: Viewer, stored: StoredRules = {}): boolean {
   const reveal = orderRevealOf(state.meta.settings);
   if (reveal === "all" || entry.hadTurn || state.encounter?.activeEntryId === entry.id) return true;
-  return shownFromTheStart(state, entry, reveal === "allies", viewer);
+  return shownFromTheStart(state, entry, reveal === "allies", viewer, stored);
 }
 
 /**
@@ -3893,14 +3957,21 @@ export function orderShown(state: RoomState, entry: InitEntry, viewer?: Viewer):
  * keeps its place from players who own no part of it now, since no row of
  * it has had its turn and it is not shown from the start. A creature with
  * no row yet counts too, so a roll made before it joins the fight tells
- * players nothing either.
+ * players nothing either. A covered token (players.ts coveredToken) and its
+ * character's other rows are different creatures here, as players read them.
+ * The mark is stored, so it takes the op's envelope.
  */
-export function initiativeHidden(state: RoomState, creature: { tokenId: string } | { characterId: string }): boolean {
+export function initiativeHidden(state: RoomState, creature: { tokenId: string } | { characterId: string }, env: Pick<Env, "opVersion">): boolean {
+  const stored = charactersAt(env.opVersion);
   const reveal = orderRevealOf(state.meta.settings);
-  if (reveal === "all" || shownFromTheStart(state, creature, reveal === "allies")) return false;
-  const characterId = "characterId" in creature ? creature.characterId : rowCharacter(state, creature);
-  const itsRow = (e: InitEntry) => ("tokenId" in creature && e.tokenId === creature.tokenId) || (characterId !== undefined && rowCharacter(state, e) === characterId);
-  return !(state.encounter?.entries.some((e) => itsRow(e) && orderShown(state, e)) ?? false);
+  if (reveal === "all" || shownFromTheStart(state, creature, reveal === "allies", undefined, stored)) return false;
+  const apart = (tokenId: string | undefined) => {
+    const token = !stored.storedCharacters && tokenId !== undefined ? ownEntry(state.tokens, tokenId) : undefined;
+    return token !== undefined && coveredToken(state, token);
+  };
+  const characterId = "characterId" in creature ? creature.characterId : apart(creature.tokenId) ? undefined : rowCharacter(state, creature);
+  const itsRow = (e: InitEntry) => ("tokenId" in creature && e.tokenId === creature.tokenId) || (characterId !== undefined && !apart(e.tokenId) && rowCharacter(state, e) === characterId);
+  return !(state.encounter?.entries.some((e) => itsRow(e) && orderShown(state, e, undefined, stored)) ?? false);
 }
 
 /**
@@ -3908,11 +3979,12 @@ export function initiativeHidden(state: RoomState, creature: { tokenId: string }
  * character or a companion of one, or a character the DM put in the party
  * (docs/design/design-v1-prepared-party.md 5), which every player sees, a monster or
  * NPC lent to the `viewer`, which only that player sees (the project owner,
- * 2026-10-17), or with `allies` one with the Ally ring.
+ * 2026-10-17), or with `allies` one with the Ally ring. A covered token
+ * (players.ts coveredToken) counts as an NPC, whatever character it plays.
  */
-function shownFromTheStart(state: RoomState, creature: { tokenId?: string; characterId?: string }, allies: boolean, viewer?: Viewer): boolean {
+function shownFromTheStart(state: RoomState, creature: { tokenId?: string; characterId?: string }, allies: boolean, viewer?: Viewer, stored: StoredRules = {}): boolean {
   const token = creature.tokenId !== undefined ? ownEntry(state.tokens, creature.tokenId) : undefined;
-  if (token) return partysOwn(state, token) || (viewer !== undefined && ownsToken(state, viewer, token)) || (allies && token.disposition === "ally");
+  if (token) return ((stored.storedCharacters || !coveredToken(state, token)) && partysOwn(state, token)) || (viewer !== undefined && ownsToken(state, viewer, token)) || (allies && token.disposition === "ally");
   const character = creature.characterId !== undefined ? ownEntry(state.characters, creature.characterId) : undefined;
   return character !== undefined && (character.party === true || anyPlayer(state, character.ownerIds));
 }
@@ -3930,11 +4002,13 @@ function partysOwn(state: RoomState, token: Token): boolean {
   return character !== undefined && anyPlayer(state, character.ownerIds);
 }
 
-/** Whether a player's encounter holds the row: not hidden, in the order players see, and its creature in their sight. */
+/** Whether a player's encounter holds the row: not hidden, in the order players see, and its creature in their sight, or its character in their copy where it names no token. */
 function entryShown(ctx: Ctx, entry: InitEntry, revealedSeen = false): boolean {
-  if (entry.hidden || !orderShown(ctx.state, entry, ctx.viewer)) return false;
+  if (entry.hidden || !orderShown(ctx.state, entry, ctx.viewer, ctx)) return false;
   if (entry.tokenId !== undefined && !tokenVisibleById(ctx, entry.tokenId, revealedSeen)) return false;
-  return entry.characterId === undefined || ownEntry(ctx.state.characters, entry.characterId) !== undefined;
+  if (entry.characterId === undefined) return true;
+  const character = ownEntry(ctx.state.characters, entry.characterId);
+  return character !== undefined && (entry.tokenId !== undefined || ctx.storedCharacters === true || holdsCharacter(ctx.state, ctx.viewer, character));
 }
 
 /**
@@ -3951,7 +4025,7 @@ export function activeRowShownTo(state: RoomState, viewer: Viewer, env: Pick<Env
   const entry = encounter?.entries.find((e) => e.id === encounter.activeEntryId);
   if (!entry) return false;
   if (viewer.role === "dm") return true;
-  const ctx = ctxOf(state, viewer, { sceneId: state.meta.playerSceneId }, clipsByHeldWalls(env.opVersion));
+  const ctx = { ...ctxOf(state, viewer, { sceneId: state.meta.playerSceneId }, clipsByHeldWalls(env.opVersion)), ...charactersAt(env.opVersion) };
   return !ctx.paused && entryShown(ctx, entry, revealSeenAnywhere(env.opVersion));
 }
 
@@ -3966,8 +4040,11 @@ function projectEncounterCtx(ctx: Ctx): ProjectedEncounter | null {
     // Which rows have had their turn stays the DM's. The order rule has read it already.
     const { groupKey: _groupKey, hadTurn: _hadTurn, ...rest } = entry;
     // The row shows the token's or the character's projected name, so the DM's own label never leaks a hidden name.
-    // A stored op reads a character's row with its label, as it reads the character's own name (Ctx `forOp`).
+    // A stored op reads a character's row with its label (Ctx `forOp`).
     if (rest.tokenId !== undefined || (rest.characterId !== undefined && !ctx.forOp)) delete rest.label;
+    // A covered token's row names the token alone, as its copy does (projectPlayerToken).
+    const token = rest.tokenId !== undefined && rest.characterId !== undefined ? ownEntry(ctx.state.tokens, rest.tokenId) : undefined;
+    if (token && coveredCharacter(ctx, token) && !ownsToken(ctx.state, ctx.viewer, token)) delete rest.characterId;
     entries.push(rest);
   }
   // The stored tieOrder numbers every row, hidden ones too, so a gap would
@@ -5755,14 +5832,14 @@ function spanDependents(state: RoomState, other: RoomState | undefined, add: (ke
 /**
  * A tokens collection's tokens in order, and apart the ones that a pass of
  * dependents reads by a field most tokens lack: a walk, a character's
- * ref, a carrier's link. Kept per collection object, which is replaced and
+ * ref, a carrier's link, an effect that counts turns (countsTurns). Kept per collection object, which is replaced and
  * never changed (writable.ts), with every token's tile reach for the grids
  * its scenes had when last asked (`grids`). The fan-out works them out for
  * each batch's state after (keepTokenLists), global or not, so the batch
  * that replaced a token or changed a grid is the one that works its reach
  * out again, and a pass over a few tokens reads only those.
  */
-type TokenLists = { all: Token[]; walking: Token[]; byRef: Token[]; carried: Token[]; reaches: CellRange[]; grids: string | null };
+type TokenLists = { all: Token[]; walking: Token[]; byRef: Token[]; carried: Token[]; counting: Token[]; reaches: CellRange[]; grids: string | null };
 
 const tokenLists = new WeakMap<object, TokenLists>();
 
@@ -5775,11 +5852,12 @@ function tokenListsOf(state: RoomState): TokenLists {
   const tokens = state.tokens;
   let lists = tokenLists.get(tokens);
   if (!lists) {
-    lists = { all: Object.values(tokens), walking: [], byRef: [], carried: [], reaches: [], grids: null };
+    lists = { all: Object.values(tokens), walking: [], byRef: [], carried: [], counting: [], reaches: [], grids: null };
     for (const token of lists.all) {
       if (token.path) lists.walking.push(token);
       if ("ref" in token.actor) lists.byRef.push(token);
       if (token.attached) lists.carried.push(token);
+      if ("inline" in token.actor && countsTurns(token.actor.inline)) lists.counting.push(token);
     }
     if (!isWritable(tokens)) tokenLists.set(tokens, lists);
   }
@@ -5791,9 +5869,54 @@ function tokenListsOf(state: RoomState): TokenLists {
   return lists;
 }
 
+/** Whether the creature bears an effect that counts turns, whose anchor a player's copy names by what else they see (shownAnchor). */
+function countsTurns(actor: Actor): boolean {
+  return actor.effects.some((e) => e.duration !== undefined);
+}
+
+/** The characters that bear an effect that counts turns, kept per collection object as the token lists are. */
+const countingCharacters = new WeakMap<object, Character[]>();
+
+function countingOf(state: RoomState): Character[] {
+  let counting = countingCharacters.get(state.characters);
+  if (!counting) {
+    counting = Object.values(state.characters).filter((c) => countsTurns(c.actor));
+    if (!isWritable(state.characters)) countingCharacters.set(state.characters, counting);
+  }
+  return counting;
+}
+
 /** A batch's state after has its token lists and every reach worked out in its own fan-out (TokenLists). */
 export function keepTokenLists(state: RoomState): void {
   tokenListsOf(state);
+}
+
+/**
+ * Whoever bears an effect that counts the turns of what is projected again,
+ * a token, a character or a row of the fight: a player's copy names whose
+ * turn it is only as far as they may know it (shownAnchor). A character's
+ * effects are in its covered tokens' copies too.
+ */
+function countDependents(state: RoomState, touched: readonly EntityKey[], tokenIds: ReadonlySet<string>, characterIds: ReadonlySet<string>, tokens: TokenLists, add: (key: EntityKey) => void): void {
+  const fight = touched.includes(keys.encounter);
+  const counting = countingOf(state);
+  if ((!fight && tokenIds.size === 0 && characterIds.size === 0) || (tokens.counting.length === 0 && counting.length === 0)) return;
+  const again = (id: string | undefined, of: ReadonlySet<string>) => id !== undefined && of.has(id);
+  const rows = new Set((state.encounter?.entries ?? []).filter((e) => fight || again(e.tokenId, tokenIds) || again(e.characterId, characterIds)).map((e) => e.id));
+  // A row that left the fight is in no list, and a page names nobody for it from then on.
+  const held = fight ? new Set(state.encounter?.entries.map((e) => e.id)) : null;
+  const counts = (actor: Actor) =>
+    actor.effects.some((e) => {
+      const anchor = e.duration?.anchor;
+      if (anchor === undefined) return false;
+      if ("entryId" in anchor) return rows.has(anchor.entryId) || held?.has(anchor.entryId) === false;
+      return "tokenId" in anchor ? tokenIds.has(anchor.tokenId) : characterIds.has(anchor.characterId);
+    });
+  for (const token of tokens.counting) if ("inline" in token.actor && counts(token.actor.inline)) add(keys.token(token.id));
+  const bearers = new Set(counting.filter((c) => counts(c.actor)).map((c) => c.id));
+  if (bearers.size === 0) return;
+  for (const id of bearers) add(keys.character(id));
+  for (const token of tokens.byRef) if ("ref" in token.actor && bearers.has(token.actor.ref)) add(keys.token(token.id));
 }
 
 /** Reaches worked out, counted for tests that hold a player's fan-out alike whatever hidden work came before it. */
@@ -5850,7 +5973,9 @@ export function dependents(state: RoomState, touched: EntityKey[], other?: RoomS
   // The DM's projected meta carries retained HP undo ids, which can change
   // when a log line is added or dropped without changing the stored meta.
   if (touched.some((key) => key.startsWith("log:"))) add(keys.meta);
-  if (partyFloorsMoved(state, touched, other)) add(keys.meta);
+  const partyMoved = partyFloorsMoved(state, touched, other);
+  if (partyMoved) add(keys.meta);
+  const floorsMoved = partyMoved || touched.some((key) => key.startsWith("opened:"));
   // A floor opened or hidden again changes whether a player who holds it through a hidden creature reads it `unseen` (heldFloorOf).
   for (const key of touched) if (key.startsWith("opened:")) add(keys.scene(key.slice("opened:".length)));
   const tokenIds = new Set<string>();
@@ -6034,13 +6159,15 @@ export function dependents(state: RoomState, touched: EntityKey[], other?: RoomS
       tokenIds.add(token.id);
     }
   }
-  // A character's Ready trigger reaches players while a player owns any token of it (playerPlays), and its name and
-  // picture are what its tokens in a player's view show (shownCharacter), so a token placed, changed, removed, or come
-  // into or out of sight re-projects its character. A change of owners re-projects everything anyway (Tx global).
+  // A character's Ready trigger reaches players while a player owns any token of it (playerPlays), and its HP, life and
+  // conditions while no token that hides its name keeps them back (readsNameAlone), so a token placed, changed, removed,
+  // or come into or out of sight re-projects its character. A change of owners re-projects everything anyway (Tx global).
   for (const id of tokenIds) {
     const token = ownEntry(state.tokens, id);
     if (token && "ref" in token.actor) add(keys.character(token.actor.ref));
   }
+  // So does a floor that players come to see or lose, for the tokens on it.
+  if (floorsMoved) for (const token of tokens.byRef) if (token.nameHidden && "ref" in token.actor) add(keys.character(token.actor.ref));
   // A carried token's link reaches a player while they see its holder (linkShown), so the holder's change re-projects it.
   // Hidden links count here too, but only to choose what to project again: each copy is still projected by its own rule,
   // and only what changed in it is sent (docs/design/design-v1-attach.md 8.0).
@@ -6086,6 +6213,7 @@ export function dependents(state: RoomState, touched: EntityKey[], other?: RoomS
       encounterTouched = true;
     }
   }
+  countDependents(state, touched, tokenIds, characterIds, tokens, add);
   // A character an HP line's source names reaches a player through any of its tokens in their sight (sourceInSight).
   const playing = new Set<string>();
   // A line that names a character alone reaches whoever owns a token of it where it is not everyone's (creatureReach), so

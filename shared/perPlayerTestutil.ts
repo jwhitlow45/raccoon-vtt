@@ -555,6 +555,7 @@ export function givenTo(state: RoomState, memberId: string): Given {
       if (e.hidden || !orderShown(state, e, viewer)) continue;
       if (e.tokenId !== undefined && !seen.has(e.tokenId)) continue;
       if (e.characterId !== undefined && !state.characters[e.characterId]) continue;
+      if (e.tokenId === undefined && e.characterId !== undefined && !readsCharacter(state, memberId, e.characterId)) continue;
       out.rows.push(e.id);
     }
     const start = encounter.turnStart;
@@ -570,6 +571,13 @@ export function givenTo(state: RoomState, memberId: string): Given {
   }
   for (const list of Object.values(out)) if (Array.isArray(list)) list.sort();
   return out;
+}
+
+/** Whether a player's copy holds a character, by the oracle: one of the party's, by the mark or a member who owns it, or one they own themselves or by a token of it. */
+function readsCharacter(state: RoomState, memberId: string, characterId: string): boolean {
+  const character = state.characters[characterId]!;
+  if (character.party || character.ownerIds.some((id) => state.members[id])) return true;
+  return Object.values(state.tokens).some((t) => "ref" in t.actor && t.actor.ref === characterId && t.ownerIds.includes(memberId));
 }
 
 /** Whether a player may know of an area, by the oracle: one of `given`'s. */

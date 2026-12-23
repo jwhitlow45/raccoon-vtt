@@ -456,9 +456,9 @@ type HpLine = Extract<LogEvent, { type: "hp" }>;
  * the view resolves. A player reads a token only while their view holds it,
  * never through the names kept for their own creatures, so a page loaded
  * before the creature left their sight never names it. A character reads by
- * the name on the player's copy, which for one they do not own is what its
- * token shows them (shared/project.ts shownCharacter), so a line names it
- * alike as a source and as a target.
+ * its own name, where the player's copy holds it (shared/project.ts
+ * projectCharacter) and they own it or see a token that plays it in that
+ * copy, which none does that hides its name.
  */
 function sourceName(names: LogNames, ref: SourceRef, player: string | null): string | null {
   if (player === null) {

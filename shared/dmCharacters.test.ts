@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { dmCharactersUpgrade } from "./dmCharacters.ts";
 import type { Character, LogEntry, RoomState, Token } from "./model.ts";
-import { projectState } from "./project.ts";
+import { projectState, projectStateForOp } from "./project.ts";
 import { character, DM, member, P1, P2, randomState, rng, room, scene, token } from "./testutil.ts";
 
 /*
@@ -53,7 +53,8 @@ describe("the mark", () => {
     const state = table([pc("t", { hpVisibility: "label" })]);
     const after = dmCharactersUpgrade(state);
     for (const viewer of [P1, P2]) {
-      const [a, b] = [projectState(state, viewer, { sceneId: null }), projectState(after, viewer, { sceneId: null })];
+      // The room as players read it before change format 74, beside what they read of it once it has loaded.
+      const [a, b] = [projectStateForOp(state, viewer, { sceneId: null }, { opVersion: 73 }), projectStateForOp(after, viewer, { sceneId: null }, {})];
       assert.deepEqual({ ...b, characters: { thorn: { ...b.characters.thorn, party: undefined } } }, { ...a, characters: { thorn: { ...a.characters.thorn, party: undefined } } });
     }
   });
