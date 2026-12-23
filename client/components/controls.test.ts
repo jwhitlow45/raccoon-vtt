@@ -296,6 +296,8 @@ describe("three and four even choices that wrap (docs/design/design-v1-design-pa
     assert.equal(classOf({ even: true, options: four }), "rvtt-even-choices", "four on one line each keep the narrower rule");
     const six = [...four, { value: "y", label: "Y" }, { value: "z", label: "Z" }];
     assert.equal(classOf({ even: true, wrap: true, options: six }), "rvtt-even-choices rvtt-even-six");
+    assert.equal(classOf({ even: true, options: four, pairs: true }), "rvtt-even-choices rvtt-even-pairs");
+    assert.equal(classOf({ even: true, options: six, pairs: true }), "rvtt-even-choices rvtt-even-six", "six never go two by two");
   });
 
   test("Grid shape is three even options that wrap, each label wrapping between its words", () => {
@@ -325,6 +327,14 @@ describe("three and four even choices that wrap (docs/design/design-v1-design-pa
     assert.ok(rule, "two by two");
     const quarter = (Number(rule[1]) - 3 * 4) / 4 - 10;
     assert.ok(quarter >= 62, `a quarter of the narrowest row of four holds ${quarter} px of a word`);
+  });
+
+  test("a group told to pair up goes two by two at any width, by the same rule as a narrow one", () => {
+    const css = readFileSync(new URL("../globals.css", import.meta.url), "utf8");
+    const rule = /\n\.rvtt-even-choices\.rvtt-even-pairs \{\s*flex-wrap: wrap !important;\s*\}\n\.rvtt-even-choices\.rvtt-even-pairs > \.rvtt-choice \{\s*(flex: [^;]+;)\s*\}/.exec(css);
+    const narrow = /\.rvtt-even-choices > \.rvtt-choice \{\s*(flex: [^;]+;)\s*\}/.exec(css);
+    assert.ok(rule && narrow, "both rules stand, the pairs' outside any container query");
+    assert.equal(rule[1], narrow[1]);
   });
 });
 

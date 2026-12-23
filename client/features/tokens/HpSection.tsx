@@ -37,7 +37,7 @@ import { actorOf, openRecord } from "../combat/logic.ts";
 import { useDeathSaveWaits, WAITS_FOR_REGENERATION } from "../combat/state.ts";
 import { damagePreview, deadCase, deadLines, entryOperation, entryRefusal, sendHpEntry, type HpTarget } from "./groupHp.ts";
 import { hpDraftKey, useHpFill, useKeepHpDraft, useKeptHpDraft, type HpPlace } from "./hpDraft.ts";
-import { FIELD_HINT, wholeHintFits, wholeModesFit } from "./entryWords.ts";
+import { FIELD_HINT, wholeHintFits, modesFit } from "./entryWords.ts";
 import { whose } from "./companionBlocks.ts";
 import { hpFocusSpot } from "./hpFocusSpot.ts";
 import { HP_MODES, MAX_HP_AMOUNT, modeAfterApply, parseHpInput, type HpMode } from "./hpInput.ts";
@@ -258,7 +258,8 @@ export function HpEntry(props: {
       label="What the number does"
       even
       value={mode}
-      options={modes.map((m) => ({ value: m.mode, label: words.modes ? m.label : m.short, name: m.name, chosenStyle: modeLook(m.mode) }))}
+      options={modes.map((m) => ({ value: m.mode, label: words.modes.whole ? m.label : m.short, name: m.name, chosenStyle: modeLook(m.mode) }))}
+      pairs={words.modes.pairs}
       onChange={pickMode}
       style={{ order: fieldFirst ? 1 : 0 }}
     />
@@ -412,8 +413,8 @@ const CRIT_WORDS = "Critical Hit (two failed Death Saves)";
 const CRIT_SHORT = "Crit";
 
 /** Which of the entry's words fit whole (entryWords.ts), measured once laid out and again as the entry changes width or the interface font loads. */
-function useWholeWords(form: RefObject<HTMLFormElement | null>, field: RefObject<HTMLInputElement | null>): { modes: boolean; hint: boolean } {
-  const [whole, setWhole] = useState({ modes: true, hint: true });
+function useWholeWords(form: RefObject<HTMLFormElement | null>, field: RefObject<HTMLInputElement | null>): { modes: { whole: boolean; pairs: boolean }; hint: boolean } {
+  const [words, setWords] = useState({ modes: { whole: true, pairs: false }, hint: true });
   useLayoutEffect(() => {
     const el = form.current;
     if (!el || typeof ResizeObserver === "undefined") return;
@@ -422,13 +423,13 @@ function useWholeWords(form: RefObject<HTMLFormElement | null>, field: RefObject
       if (el.clientWidth === 0) return;
       const style = field.current ? getComputedStyle(field.current) : null;
       const room = field.current && style ? field.current.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) : 0;
-      const next = { modes: wholeModesFit(el.clientWidth), hint: wholeHintFits(room) };
-      setWhole((was) => (was.modes === next.modes && was.hint === next.hint ? was : next));
+      const next = { modes: modesFit(el.clientWidth), hint: wholeHintFits(room) };
+      setWords((was) => (was.modes.whole === next.modes.whole && was.modes.pairs === next.modes.pairs && was.hint === next.hint ? was : next));
     };
     fit();
     return refitOn(el, fit);
   }, [form, field]);
-  return whole;
+  return words;
 }
 
 /**

@@ -68,6 +68,8 @@ export function Segmented<T extends string | number>(props: {
    * `wrap`, such as Kind of scene, go two by two sooner, under 306 px.
    */
   even?: boolean;
+  /** Even options go two by two at any width, for a caller that measured a label too wide for its share of one row, such as the HP entry's modes (features/tokens/entryWords.ts). */
+  pairs?: boolean;
   /** Labels wrap inside their option, for a choice that names something of any length, such as a creature. */
   wrap?: boolean;
   /**
@@ -96,7 +98,7 @@ export function Segmented<T extends string | number>(props: {
       aria-describedby={[described ? descriptionId : null, props.describedBy || null].filter(Boolean).join(" ") || undefined}
       aria-disabled={groupOff ? true : undefined}
       data-search={props.search}
-      className={props.even ? evenClass(props.options.length, props.wrap === true) : undefined}
+      className={props.even ? evenClass(props.options.length, props.wrap === true, props.pairs === true) : undefined}
       style={{ display: "flex", flexWrap: props.even ? "nowrap" : "wrap", gap: theme.space(1), minWidth: 0, ...(props.even || described ? null : props.style) }}
     >
       {props.options.map((o) => {
@@ -171,9 +173,10 @@ function optionName(o: { label: ReactNode; title?: string; name?: string }): str
  * pane, keep the two by two of the rule for four. Four that wrap go two
  * by two while a quarter of the row would still break their longest word.
  */
-export function evenClass(count: number, wrap: boolean): string {
+export function evenClass(count: number, wrap: boolean, pairs = false): string {
   if (count === 6) return "rvtt-even-choices rvtt-even-six";
   if (count === 3 && wrap) return "rvtt-even-choices rvtt-even-three";
+  if (pairs) return "rvtt-even-choices rvtt-even-pairs";
   if (count === 4 && wrap) return "rvtt-even-choices rvtt-even-four";
   return "rvtt-even-choices";
 }
