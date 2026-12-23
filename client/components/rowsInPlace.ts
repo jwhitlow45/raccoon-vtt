@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
-import { usePanelShown } from "../features/panels.ts";
 import { inPlace, PressGuard, rowsMoved } from "../lib/pressAgain.ts";
 
 const LIST = "list";
@@ -49,15 +48,14 @@ export type HeldRows<T> = {
  * to players or let someone in. The row says what happened instead of
  * moving to its new group or off the list, so the rows under it wait where
  * the DM is about to tap (D-261223-138). The list sorts itself anew when it
- * is next opened: they are let go as its panel closes, or its group, whose
- * `open` the caller passes.
+ * is next opened: the rows are let go once `open` is false, which the
+ * caller passes, since a list may stay mounted while nobody sees it.
  */
-export function useHeldRows<T>(open = true): HeldRows<T> {
-  const shown = usePanelShown() && open;
+export function useHeldRows<T>(open: boolean): HeldRows<T> {
   const [held, setHeld] = useState<ReadonlyMap<string, HeldRow<T>>>(new Map());
   useEffect(() => {
-    if (!shown) setHeld((h) => (h.size === 0 ? h : new Map()));
-  }, [shown]);
+    if (!open) setHeld((h) => (h.size === 0 ? h : new Map()));
+  }, [open]);
   const hold = useCallback((key: string, value: T, row: HTMLElement | null) => setHeld((h) => new Map(h).set(key, { value, height: row?.offsetHeight ?? 0 })), []);
   const release = useCallback(
     (key: string) =>
