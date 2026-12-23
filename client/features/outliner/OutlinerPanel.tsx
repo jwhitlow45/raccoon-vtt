@@ -379,7 +379,7 @@ export function WindowedList(props: { items: ListItem[]; onPick(row: OutlineRow)
               key={key}
               {...common}
               aria-expanded={!item.folded}
-              style={{ ...slot(i * ROW_PX), ...LINE, justifyContent: "flex-start", gap: theme.space(2), borderBottom: `${theme.line.border}px solid ${theme.color.border}`, color: theme.color.text }}
+              style={{ ...LINE, ...slot(i * ROW_PX), justifyContent: "flex-start", gap: theme.space(2), borderBottom: `${theme.line.border}px solid ${theme.color.border}`, color: theme.color.text }}
             >
               <span aria-hidden style={{ flex: "none", color: theme.color.textMuted, display: "inline-flex" }}>
                 <Icon name={item.folded ? "chevronRight" : "chevronDown"} />
@@ -393,7 +393,7 @@ export function WindowedList(props: { items: ListItem[]; onPick(row: OutlineRow)
               {...common}
               {...(item.row.floor !== undefined ? { [OTHER_FLOOR_ROW_ATTR]: item.row.id } : {})}
               title={`Show ${item.row.name} on the map`}
-              style={{ ...slot(i * ROW_PX), ...LINE, gap: theme.space(3), color: theme.color.text, paddingLeft: theme.space(8) }}
+              style={{ ...LINE, ...slot(i * ROW_PX), gap: theme.space(3), color: theme.color.text, paddingLeft: theme.space(8) }}
             >
               <span style={{ flex: 1, minWidth: 0, display: "grid", gap: theme.space(0.5), textAlign: "left", lineHeight: theme.leading.tight }}>
                 <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: theme.font.input, fontWeight: theme.weight.strong }}>{item.row.name}</span>

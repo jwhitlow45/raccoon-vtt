@@ -37,6 +37,7 @@ describe("the outliner's tree", () => {
     assert.deepEqual(lines.map((a) => /tabindex="(-?\d)"/.exec(a)?.[1]), ["0", "-1", "-1", "-1", "-1"], "one Tab stop, the first line until another is focused");
     assert.deepEqual(lines.map((a) => /aria-expanded="(\w+)"/.exec(a)?.[1]), ["true", undefined, undefined, "true", undefined]);
     assert.doesNotMatch(markup, /<button/);
+    assert.deepEqual(lines.map((a) => /[";]height:([^;"]+)/.exec(a)?.[1]), lines.map(() => "56px"), "each line is one slot tall, never the list's height");
     assert.match(markup, /title="Show Goblin Boss on the map"/);
   });
 
