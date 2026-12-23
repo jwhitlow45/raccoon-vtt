@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import Fastify from "fastify";
 import { FAR, HARD, LIMITS, utf8Bytes } from "#shared/limits.ts";
-import { clientMessageSchema, clientOpSchema, isPreviewId, MAX_HANDOUT_PAGE_PX, PREVIEW_IDS } from "#shared/protocol.ts";
+import { clientMessageSchema, clientOpSchema, isPreviewId, MAX_HANDOUT_PAGE_PX, PREVIEW_IDS, previewIdOf } from "#shared/protocol.ts";
 import { member } from "#shared/testutil.ts";
 import { newDisplayMemberId } from "../auth/displaySessions.ts";
 import { testConfig } from "../auth/testing.ts";
@@ -90,6 +90,12 @@ describe("a DM's previews of the party and the TV are the DM's alone to open", (
     return { status: res.statusCode, error: res.body === "" ? null : res.json<{ error: unknown }>().error, bound, rosterReads };
   }
   const refused = { status: 403, error: "no_access", bound: null };
+
+  test("each kind has the one id its page and the server both name, and nothing but the kind's own text asks for it", () => {
+    assert.deepEqual([previewIdOf("party"), previewIdOf("tv")], ["preview:party", "preview:tv"]);
+    // A query that repeats a name reads as a list, which as text could read as its one entry.
+    for (const kind of [["party"], ["tv"], null, undefined, {}, 0]) assert.equal(previewIdOf(kind), null, JSON.stringify(kind));
+  });
 
   for (const [kind, previewOf] of Object.entries(PREVIEW_IDS)) {
     test(`preview=${kind} on a DM's grant views as ${previewOf}, with no roster read`, async () => {

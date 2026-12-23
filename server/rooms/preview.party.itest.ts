@@ -21,8 +21,10 @@ const KINDS = Object.keys(PREVIEW_IDS) as PreviewAudience[];
 /** A socket and the view its page would hold: its snapshot with every `ev` since folded in. */
 type Seat = { socket: Socket; you: Extract<ServerMessage, { t: "snapshot" }>["you"]; watermark: number; view: ProjectedState };
 
+/** Says hello as the app's page does, which asks for an id key: only a member's own socket is given one. */
 async function seat(socket: Socket, clientId: string): Promise<Seat> {
-  const snap = await socket.snapshot(clientId);
+  socket.send({ t: "hello", clientId, resumeFrom: 1, sealIds: true });
+  const snap = await socket.next("snapshot");
   return { socket, you: snap.you, watermark: snap.watermark, view: snap.state as ProjectedState };
 }
 
@@ -110,6 +112,9 @@ describe("the DM's view as the party and as the TV", () => {
       const text = JSON.stringify(s.view);
       for (const secret of ["dmNotes", "The lost heir.", "Fears fire.", "Lurker", r.ids.lurker, r.ids.goblin, "Secret check"]) assert.ok(!text.includes(secret), `${kind}: ${secret}`);
     }
+    const member = await seat(await t.connect(r.roomId, r.dm), "dm-tablet");
+    assert.equal(typeof member.you.idKey, "string", "a member's own socket that asks is given one");
+    member.socket.close();
     const real = await r.tv();
     const seats = [party, tv, real];
     const same = (when: string) => {
