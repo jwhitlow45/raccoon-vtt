@@ -8,9 +8,10 @@ import sharp from "sharp";
 import { uuidv7 } from "#shared/ids.ts";
 import type { RoomState } from "#shared/model.ts";
 import { applyChanges, type ProjectedState } from "#shared/project.ts";
+import { DEFAULT_SNAPSHOT_BUDGET } from "../server/rooms/budgets.ts";
 import { ConsoleWatch, openPage, openSideTab, OpSocket, Shots, sideTabName, sleep, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
-import { openGroup } from "./helpers/groups.ts";
+import { foldPart, openGroup } from "./helpers/groups.ts";
 
 /**
  * The DM's View as the party and View as the TV
@@ -18,7 +19,8 @@ import { openGroup } from "./helpers/groups.ts";
  * before anyone has joined:
  *
  * - V1: View as the party is a player's page on the players' scene, with
- *   the banner naming it, "The party" on the name chip and one line for a log.
+ *   the banner naming it, "The party" on the name chip and one line in the
+ *   place of the log and of the recent rolls.
  * - V2: View as the TV holds what a real display is sent. Every control in
  *   its menu pressed asks the server nothing, and a real display signed in
  *   on the same browser still works.
@@ -26,17 +28,20 @@ import { openGroup } from "./helpers/groups.ts";
  *   out of the party shows in neither.
  * - V4: a blackout pauses both, and Exit still works.
  * - V5: Escape, Exit by keys, and focus back on what opened it: the DM
- *   panel, the DM menu and the search, at a desk, at 200% and on a phone.
+ *   panel, the DM menu and the search, at a desk, at 200% and on a phone,
+ *   where Back leaves a preview before the sheet under it.
  * - V6: the TV's page draws at a TV's size whatever the DM's interface
  *   size, and every name on the DM's board is back at the DM's on Exit.
  * - V7: on a phone both fill the screen upright, and line up at every size.
  * - V8: with the party upstairs the TV shows that floor, and the party's
  *   view the start floor.
  * - V9: the TV's turn and date stand whole under the strip, also under a
- *   notch.
+ *   notch, and the party's Initiative says that players read HP changes.
  * - V10: This device, changed inside the party's view, changes this device
  *   and sends nothing.
  * - V11: a player's X-card over the TV's page answers to its own keys.
+ * - V12: with Follow me on, no preview opened, moved or closed moves a player's map.
+ * - V13: a save asked of a character a player plays is sent to neither.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus 93. The other environment
  * variables are the smoke run's (smoke.e2e.ts).
@@ -68,7 +73,8 @@ let tv: Page;
 let ops: OpSocket;
 const dmSocket = new SocketWatch("dm");
 const tvSocket = new SocketWatch("display");
-const consoles = { dm: new ConsoleWatch("dm"), tv: new ConsoleWatch("display"), here: new ConsoleWatch("display on the DM's browser") };
+const anaSocket = new SocketWatch("ana");
+const consoles = { dm: new ConsoleWatch("dm"), ana: new ConsoleWatch("ana"), tv: new ConsoleWatch("display"), here: new ConsoleWatch("display on the DM's browser") };
 
 const run = {
   roomId: "",
@@ -162,8 +168,21 @@ async function focusIs(want: Locator, what: string): Promise<void> {
   });
 }
 
+/** When the DM's session asked for each snapshot: its op socket's one, a load of the room, a preview opened. */
+const asked: number[] = [];
+
+/** Waits until the session's last minute leaves room for one more snapshot and a spare, so no page or preview has its own held back (docs/design/design.md 10.4). */
+async function paced(): Promise<void> {
+  const { windowMs, sessionCount } = DEFAULT_SNAPSHOT_BUDGET;
+  const most = sessionCount - 2;
+  const recent = asked.filter((at) => at > Date.now() - windowMs);
+  if (recent.length >= most) await sleep(recent[recent.length - most]! + windowMs - Date.now() + 250);
+  asked.push(Date.now());
+}
+
 /** Opens the DM's room again at a size and an interface size. */
 async function reopenAt(size: { width: number; height: number }, scale = 1): Promise<void> {
+  await paced();
   await dm.setViewportSize(size);
   await dm.evaluate((s) => localStorage.setItem("rvtt.uiScale", String(s)), scale);
   await openPage(dm, `${server.origin}/r/${run.roomId}`);
@@ -186,7 +205,7 @@ async function previewGroup(): Promise<Locator> {
     }
   }
   await openGroup(panel, "Preview");
-  return panel.locator("[data-panel-group]").filter({ has: dm.getByRole("button", { name: "Preview", exact: true }) });
+  return foldPart(panel, "Preview");
 }
 
 /** Waits until a preview's snapshot is in and its page stands in the place of its wait. */
@@ -204,6 +223,7 @@ async function shown(kind: Kind): Promise<Locator> {
 async function open(kind: Kind): Promise<Locator> {
   await previewGroup();
   await viewButton(kind).scrollIntoViewIfNeeded();
+  await paced();
   tap.state = null;
   await viewButton(kind).click();
   return shown(kind);
@@ -242,6 +262,22 @@ async function settledNames(which: "dm" | "preview", name: string): Promise<Reco
   });
 }
 
+/** Fails unless a banner's first words, whose view it is, stand whole inside the two lines its lead has and the banner's row (components/Notice.tsx). */
+async function named(banner: Locator, words: string, at: string): Promise<void> {
+  const cut = await banner.locator("strong").first().evaluate((el, length) => {
+    type Rect = { left: number; top: number; right: number; bottom: number };
+    type Node = { firstChild: unknown; parentElement: Node; getBoundingClientRect(): Rect; ownerDocument: { createRange(): { setStart(n: unknown, at: number): void; setEnd(n: unknown, at: number): void; getBoundingClientRect(): Rect } } };
+    const strong = el as unknown as Node;
+    const range = strong.ownerDocument.createRange();
+    range.setStart(strong.firstChild, 0);
+    range.setEnd(strong.firstChild, length);
+    const text = range.getBoundingClientRect();
+    const boxes = [strong.getBoundingClientRect(), strong.parentElement.getBoundingClientRect()];
+    return boxes.some((box) => text.right > box.right + 1 || text.bottom > box.bottom + 1) ? JSON.stringify({ text, boxes }) : null;
+  }, words.length);
+  assert.equal(cut, null, `${words} is cut off, ${at}`);
+}
+
 type Box = { x: number; y: number; width: number; height: number };
 const boxOf = async (l: Locator, what: string): Promise<Box> => (await l.boundingBox()) ?? assert.fail(`${what} has no box`);
 
@@ -257,6 +293,7 @@ async function join(context: BrowserContext, name: string): Promise<void> {
 /** Signs a page in as a table display, by a code from the DM panel. */
 async function connectDisplay(page: Page): Promise<void> {
   await openSideTab(dm, "DM");
+  await openGroup(dm, "Table display");
   await dm.getByRole("button", { name: "Add a TV" }).click();
   const code = (await dm.locator('[aria-label^="Display code "]').textContent()) ?? "";
   await dm.getByRole("button", { name: "Done" }).click();
@@ -327,6 +364,7 @@ describe("fe-preview: the room as the party and as the TV, before anyone has joi
     run.crypt = dmSocket.state!.meta.playerSceneId!;
     const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
     ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
+    asked.push(Date.now(), Date.now());
     await ops.send({ t: "scene.update", sceneId: run.crypt, patch: { name: "Crypt of Bones", bounds: BOUNDS, fogEnabled: true, vision: { on: true, light: "dark" } } });
     await ops.send({ t: "scene.create", scene: { id: run.mat, name: "Battle mat", bounds: BOUNDS } });
     await ops.send({ t: "token.create", token: { id: run.lurker, sceneId: run.crypt, kind: "monster", name: LURKER, size: "medium", visibility: "dm", disposition: "hostile", actor: { inline: actor(12) }, x: 12, y: 9 } });
@@ -351,13 +389,15 @@ describe("fe-preview: the room as the party and as the TV, before anyone has joi
     const asked: string[] = [];
     const watch = (r: { url(): string }) => void (/\/log(\?|$)/.test(r.url()) && asked.push(r.url()));
     dm.on("request", watch);
-    await openSideTab(preview, "Log");
-    const log = preview.getByRole("tabpanel", { name: "Log" });
-    await log.getByText("The party's view has no log. Each player reads the lines meant for them: view as a player to read theirs.").waitFor();
+    await openSideTab(preview, "Chat");
+    const log = preview.getByRole("tabpanel", { name: sideTabName("Chat") });
+    await log.getByText("Players read chat, rolls and HP changes here. The party's view has no log, so view as a player to see them.").waitFor();
     assert.equal(await log.getByRole("textbox").count(), 0, "no chat box");
     await sleep(500);
     dm.off("request", watch);
     assert.deepEqual(asked, [], "no archive page was asked for");
+    await openSideTab(preview, "Dice");
+    await preview.getByRole("tabpanel", { name: sideTabName("Dice") }).getByText("Players read rolls here. The party's view has no log, so view as a player to see them.").waitFor();
     assert.ok(!tap.received.some((f) => f.includes(LURKER)), "the hidden monster was sent");
     assert.deepEqual(tap.said, []);
     await shots.take(dm, "fe-preview-party");
@@ -390,11 +430,11 @@ describe("fe-preview: the room as the party and as the TV, before anyone has joi
     const menu = tvMenu(preview);
     await menu.waitFor();
     const words = () => menu.getByRole("menuitem").or(menu.getByRole("menuitemradio")).or(menu.getByRole("menuitemcheckbox")).allInnerTexts();
-    assert.deepEqual((await words()).map((w) => w.trim()), ["Fit the map", "Follow the scene", "Top-down", "Isometric", "Show whose turn it is: off", "Show the date and time: off"]);
+    assert.deepEqual((await words()).map((w) => w.trim()), ["Follow the scene", "Top-down", "Isometric", "Show whose turn it is", "Show the date and time"]);
     await shots.take(dm, "fe-preview-tv-menu");
     await menu.getByRole("menuitemradio", { name: "Isometric" }).click();
     const rows = menu.locator("button");
-    await waitFor("the turns of Isometric", async () => (await rows.count()) === 8 || null);
+    await waitFor("the turns of Isometric", async () => (await rows.count()) === 7 || null);
     for (let i = 0; i < (await rows.count()); i++) await rows.nth(i).click();
     assert.ok(await menu.isVisible(), "no press closed it");
     await sleep(300);
@@ -478,9 +518,10 @@ describe("fe-preview: the room as the party and as the TV, before anyone has joi
       { id: uuidv7(), assetId: pages[0].assetId, title: "Old letter", to: "all" },
       { id: uuidv7(), pages: [...pages], title: "Ship's log", to: "all" },
     ] as const;
-    for (const handout of handouts) {
+    const presses = [["Enter", "Space"], ["Enter", "Escape"], ["Space", "Escape"]] as const;
+    for (const [i, handout] of handouts.entries()) {
       if (handout) await ops.send({ t: "handout.show", handout });
-      for (const key of ["Enter", "Space", "Escape"] as const) {
+      for (const key of presses[i]!) {
         const over = await open("tv");
         if (handout) await over.getByRole("dialog", { name: handout.title }).waitFor();
         if (key !== "Escape") {
@@ -500,6 +541,7 @@ describe("fe-preview: the room as the party and as the TV, before anyone has joi
       await reopenAt(size, scale);
       const chip = dm.locator('header[data-rvtt-topbar] [data-chip="dm"]').first();
       for (const kind of ["party", "tv"] as const) {
+        await paced();
         await chip.click();
         await dm.locator(`[role="menu"][data-chip-menu="dm"] [data-chip-item="${kind === "tv" ? "viewAsTv" : "viewAsParty"}"]`).click();
         const fromMenu = await shown(kind);
@@ -510,6 +552,7 @@ describe("fe-preview: the room as the party and as the TV, before anyone has joi
       const search = dm.locator('[data-search-open="bar"]');
       if ((await search.count()) === 0 || !(await search.first().isVisible())) continue;
       for (const by of ["button", "key"] as const) {
+        await paced();
         if (by === "button") await search.first().click();
         else {
           await search.first().focus();
@@ -525,6 +568,45 @@ describe("fe-preview: the room as the party and as the TV, before anyone has joi
         await focusIs(search.first(), `focus on the search's opener, by ${by}, ${at}`);
       }
     }
+
+    // Still on the phone, where the DM panel is a sheet and Back is a gesture.
+    const room = dm.url();
+    const sheet = dm.locator('dialog[data-rvtt-sheet][aria-label="DM"]');
+    for (const kind of ["party", "tv"] as const) {
+      const over = await open(kind);
+      await dm.goBack();
+      await over.waitFor({ state: "detached" });
+      assert.ok(await sheet.isVisible(), `Back closed the DM's sheet under View as the ${kind}`);
+      await focusIs(viewButton(kind), `focus on View as the ${kind} after Back`);
+    }
+    // The previewed page's own sheet goes before it by Back, and with it by Escape, once no menu is open.
+    for (const by of ["Back", "Escape"] as const) {
+      const over = await open("party");
+      await over.locator('button[title="Panels"]').click();
+      await over.getByRole("list", { name: "Panels" }).getByRole("button", { name: "Dice", exact: true }).click();
+      const own = over.locator('dialog[data-rvtt-sheet][aria-label="Dice"]');
+      await own.waitFor();
+      if (by === "Back") {
+        await dm.goBack();
+        await own.waitFor({ state: "detached" });
+        assert.ok(await over.isVisible(), "Back closed the previewed page's sheet alone");
+        await dm.goBack();
+      } else {
+        const names = over.locator('header[data-rvtt-topbar] [data-chip="you"]');
+        await names.click();
+        const menu = dm.locator('[role="menu"][data-chip-menu="you"]');
+        await menu.waitFor();
+        await dm.keyboard.press("Escape");
+        await menu.waitFor({ state: "detached" });
+        assert.ok(await over.isVisible(), "Escape closed the open menu alone");
+        await dm.keyboard.press("Escape");
+      }
+      await over.waitFor({ state: "detached" });
+      assert.ok(await sheet.isVisible(), `${by} left the DM's sheet open`);
+    }
+    await dm.goBack();
+    await sheet.waitFor({ state: "detached" });
+    assert.equal(dm.url(), room);
     await reopenAt(WIDE);
   });
 
@@ -550,6 +632,10 @@ describe("fe-preview: the room as the party and as the TV, before anyone has joi
       // Thorn moves and is hurt under the preview.
       await ops.send({ t: "token.move", tokenId: run.thornToken, x: view === "topDown" ? 6 : 4, y: 5 });
       await ops.send({ t: "actor.hp", target: { tokenId: run.thornToken }, change: { kind: "damage", amount: 1 } });
+      // The TV frames what the party sees, so its zoom may move with him, at most every REFIT_MS (display/logic.ts).
+      await waitFor("the move in the preview", () => tap.state?.tokens[run.thornToken]?.y === 5 || null);
+      await sleep(2_500);
+      const moved = await settledNames("preview", "Thorn");
       await leave(preview);
       const back = await settledNames("dm", "Thorn");
       for (const [name, px] of Object.entries(back)) if (name in before) assert.equal(px, before[name], `${name} after Exit, ${view}`);
@@ -562,7 +648,7 @@ describe("fe-preview: the room as the party and as the TV, before anyone has joi
       await leave(preview);
       assert.equal((await settledNames("dm", "Thorn"))["Thorn"], before["Thorn"], `after a preview that could not load, ${view}`);
       preview = await open("tv");
-      assert.equal((await settledNames("preview", "Thorn"))["Thorn"], names["Thorn"], "and the next one draws as the first did");
+      assert.equal((await settledNames("preview", "Thorn"))["Thorn"], moved["Thorn"], "and the next one draws as the first did");
       await leave(preview);
     }
     await dm.evaluate(() => (globalThis as unknown as { __rvttIsoHook: { pick(p: string): void } }).__rvttIsoHook.pick("topDown"));
@@ -579,25 +665,45 @@ describe("fe-preview: the room as the party and as the TV, before anyone has joi
       });
       if (past > 1) lines.push(`${screen}: ${past} px past its side`);
     };
-    const sizes = [WIDE, TABLET, PHONE, SIDEWAYS, SMALL].flatMap((size) => [[size, 1], [size, 1.3]] as const);
-    for (const [size, scale] of [...sizes, [WIDE, 2] as const]) {
-      const at = `${size.width}x${size.height} at ${Math.round(scale * 100)}%`;
-      await reopenAt(size, scale);
-      const group = await previewGroup();
-      await viewButton("tv").scrollIntoViewIfNeeded();
-      await measure(group, `Preview group, ${at}`);
+    // A window dragged to each size, with one load and one preview of each for each interface size, so the sweep keeps to the session's snapshots.
+    for (const [scale, sizes] of [[1, [WIDE, TABLET, PHONE, SIDEWAYS, SMALL]], [1.3, [WIDE, TABLET, PHONE, SIDEWAYS, SMALL]], [2, [WIDE]]] as const) {
+      const percent = Math.round(scale * 100);
+      const resized = async (size: { width: number; height: number }) => {
+        await dm.setViewportSize(size);
+        await sleep(400);
+        return `${size.width}x${size.height} at ${percent}%`;
+      };
+      await reopenAt(WIDE, scale);
+      for (const size of sizes) {
+        const at = await resized(size);
+        const group = await previewGroup();
+        await viewButton("tv").scrollIntoViewIfNeeded();
+        // Its line and its words reach past the text's edge by design, so what sticks out is the alignment sweep's to say (alignmentRoom.ts audiencePreviewScreens).
+        lines.push(...alignmentLines(await measureAlignment(group), `Preview group, ${at}`));
+      }
+      await reopenAt(WIDE, scale);
       let preview = await open("party");
-      await measure(banner(preview), `the party's banner, ${at}`);
-      await shots.take(dm, `fe-preview-party-${size.width}-${size.height}-${Math.round(scale * 100)}`);
+      for (const size of sizes) {
+        const at = await resized(size);
+        await measure(banner(preview), `the party's banner, ${at}`);
+        await named(banner(preview), "Viewing as the party", at);
+        await shots.take(dm, `fe-preview-party-${size.width}-${size.height}-${percent}`);
+      }
+      await resized(WIDE);
       await leave(preview);
       preview = await open("tv");
-      await measure(strip(preview), `the TV's strip, ${at}`);
-      const [top, page] = [await boxOf(strip(preview), "the strip"), await boxOf(tvPage(preview), "the TV's page")];
-      assert.ok(Math.abs(top.y) <= 1 && Math.abs(top.y + top.height - page.y) <= 1, `the page starts where the strip ends, ${at}`);
-      assert.ok(Math.abs(page.width - size.width) <= 1 && Math.abs(page.y + page.height - size.height) <= 1, `the page fills the rest, ${at}`);
-      const canvas = await boxOf(tvPage(preview).locator(".konvajs-content").first(), "the TV's map");
-      if (size === PHONE) assert.ok(canvas.height > canvas.width, "upright on a phone held upright");
-      await shots.take(dm, `fe-preview-tv-${size.width}-${size.height}-${Math.round(scale * 100)}`);
+      for (const size of sizes) {
+        const at = await resized(size);
+        await measure(strip(preview), `the TV's strip, ${at}`);
+        await named(banner(preview), "Viewing as the TV", at);
+        const [top, page] = [await boxOf(strip(preview), "the strip"), await boxOf(tvPage(preview), "the TV's page")];
+        assert.ok(Math.abs(top.y) <= 1 && Math.abs(top.y + top.height - page.y) <= 1, `the page starts where the strip ends, ${at}`);
+        assert.ok(Math.abs(page.width - size.width) <= 1 && Math.abs(page.y + page.height - size.height) <= 1, `the page fills the rest, ${at}`);
+        const canvas = await boxOf(tvPage(preview).locator(".konvajs-content").first(), "the TV's map");
+        if (size === PHONE) assert.ok(canvas.height > canvas.width, "upright on a phone held upright");
+        await shots.take(dm, `fe-preview-tv-${size.width}-${size.height}-${percent}`);
+      }
+      await resized(WIDE);
       await leave(preview);
     }
     await reopenAt(WIDE);
@@ -628,20 +734,47 @@ describe("fe-preview: the room as the party and as the TV, before anyone has joi
     await ops.send({ t: "clock.start", id: uuidv7(), at: 8 * 3_600, shown: true, calendar: { kind: "days" } });
     await ops.send({ t: "encounter.start", entries: [{ id: uuidv7(), tokenId: run.thornToken, value: 20 }] });
     await ops.send({ t: "encounter.next" });
+    await reopenAt(WIDE);
+    const party = await open("party");
+    await openSideTab(party, "Initiative");
+    const fight = party.getByRole("tabpanel", { name: sideTabName("Initiative") });
+    await openGroup(fight, "HP changes");
+    await fight.getByText("Players read HP changes here. The party's view has no log, so view as a player to see them.").waitFor();
+    await shots.take(dm, "fe-preview-party-fight");
+    await leave(party);
+
+    // A small phone's sheet reaches up to the banner, which then stands in it, narrower and at the interface size.
+    await reopenAt(SMALL, 1.3);
+    const phone = await open("party");
+    await phone.locator('button[title="Panels"]').click();
+    await phone.getByRole("list", { name: "Panels" }).getByRole("button", { name: "Dice", exact: true }).click();
+    const sheet = phone.locator('dialog[data-rvtt-sheet][aria-label="Dice"]');
+    await banner(sheet).waitFor();
+    await sleep(400);
+    await named(banner(sheet), "Viewing as the party", "in a sheet at 320x568 at 130%");
+    assert.deepEqual(alignmentLines(await measureAlignment(banner(sheet)), "the banner in a sheet"), []);
+    await shots.take(dm, "fe-preview-party-sheet-320-568-130");
+    await dm.goBack();
+    await sheet.waitFor({ state: "detached" });
+    await leave(phone);
+    await reopenAt(WIDE);
+    const preview = await open("tv");
+    await tvPage(preview).click({ position: { x: 100, y: 300 } });
+    await tvMenu(preview).getByRole("menuitemcheckbox", { name: /^Show whose turn/ }).click();
+    await tvMenu(preview).getByRole("menuitemcheckbox", { name: /^Show the date/ }).click();
+    await dm.keyboard.press("Escape");
+    await tvMenu(preview).waitFor({ state: "detached" });
     for (const size of [WIDE, PHONE, SIDEWAYS, SMALL]) {
+      await dm.setViewportSize(size);
       let level: number | null = null;
       for (const notch of [0, 47]) {
-        await reopenAt(size);
         await dm.evaluate((px) => {
-          const root = (globalThis as unknown as { document: { documentElement: { style: { setProperty(n: string, v: string): void } } } }).document.documentElement;
-          if (px > 0) root.style.setProperty("--rvtt-safe-top", `${px}px`);
+          const { style } = (globalThis as unknown as { document: { documentElement: { style: { setProperty(n: string, v: string): void; removeProperty(n: string): void } } } }).document.documentElement;
+          if (px > 0) style.setProperty("--rvtt-safe-top", `${px}px`);
+          else style.removeProperty("--rvtt-safe-top");
         }, notch);
+        await sleep(400);
         const at = `${size.width}x${size.height}, a notch of ${notch}`;
-        const preview = await open("tv");
-        await tvPage(preview).click({ position: { x: 100, y: Math.round((await boxOf(tvPage(preview), "the page")).height / 2) } });
-        await tvMenu(preview).getByRole("menuitemcheckbox", { name: /^Show whose turn/ }).click();
-        await tvMenu(preview).getByRole("menuitemcheckbox", { name: /^Show the date/ }).click();
-        await dm.keyboard.press("Escape");
         const [top, page] = [await boxOf(strip(preview), "the strip"), await boxOf(tvPage(preview), "the page")];
         const turn = await boxOf(tvPage(preview).getByRole("status").filter({ hasText: /Thorn/ }).first(), `the turn, ${at}`);
         const date = await boxOf(tvPage(preview).getByRole("status", { name: /^Time: / }), `the date, ${at}`);
@@ -652,9 +785,10 @@ describe("fe-preview: the room as the party and as the TV, before anyone has joi
         if (level === null) level = under;
         else assert.equal(under, level, `no empty band under the strip, ${at}`);
         await shots.take(dm, `fe-preview-tv-turn-${size.width}-${size.height}-${notch}`);
-        await leave(preview);
       }
     }
+    await dm.setViewportSize(WIDE);
+    await leave(preview);
     await ops.send({ t: "encounter.end" });
     await reopenAt(WIDE);
   });
@@ -703,7 +837,7 @@ describe("fe-preview: the room as the party and as the TV, before anyone has joi
       await send();
       if (menuOpen) {
         // The card is modal, so the menu under it is opened by its tap's own handler, as one that was open when the card came.
-        await tvPage(preview).locator("main > div[aria-hidden]").first().dispatchEvent("pointerup", { button: 0, bubbles: true });
+        await tvPage(preview).locator('div[aria-hidden][style*="touch-action: none"]').dispatchEvent("pointerup", { button: 0, bubbles: true });
         await tvMenu(preview).waitFor();
       }
       if (key !== "Escape") await card.getByRole("button", { name: "Dismiss" }).focus();
@@ -730,7 +864,79 @@ describe("fe-preview: the room as the party and as the TV, before anyone has joi
     await ops.send({ t: "view.blackout", blackout: false });
   });
 
-  test("fe-preview-12. no console errors", () => {
+  test("fe-preview-12. V12: with Follow me on and the DM's text at 200%, View as Ana, as the party and as the TV open, move and close without a place sent to Ana, whose map then follows the DM's next move", async () => {
+    const ana = await anaContext.newPage();
+    // Each place a player's phone is sent makes it buzz, which Chrome refuses a page nobody has touched.
+    consoles.ana.allow = [/Blocked call to navigator\.vibrate/];
+    consoles.ana.attach(ana);
+    await anaSocket.attach(anaContext, ana);
+    await ana.goto(`${server.origin}/r/${run.roomId}`);
+    await waitFor("Ana's snapshot", () => anaSocket.state);
+    await ops.send({ t: "view.follow", follow: true });
+    await reopenAt(WIDE, 2);
+    await dm.bringToFront();
+    const places = () => [dmSocket.sent, anaSocket.received].map((frames) => frames.filter((f) => f.includes('"k":"focus"')).length) as [number, number];
+    /** A pan of the DM's own map, which Follow me passes on. Nobody here plays a character, so a zoom alone stays on the DM's screen (canvas/firstSight.ts goesOut). */
+    const moves = async (by: number) => {
+      const before = places()[1];
+      await dm.mouse.move(900, 300);
+      await dm.mouse.down();
+      await dm.mouse.move(900 + by, 340, { steps: 4 });
+      await dm.mouse.up();
+      await waitFor("the DM's move, at Ana's", () => (places()[1] > before ? true : null));
+    };
+    await moves(-60);
+    for (const who of ["Ana", "party", "tv"] as const) {
+      const group = await previewGroup();
+      await sleep(1_000);
+      const before = places();
+      let preview: Locator;
+      if (who === "Ana") {
+        preview = dm.locator('dialog[aria-label="Viewing as Ana"]');
+        await paced();
+        await group.getByRole("button", { name: "View as Ana", exact: true }).click();
+        await preview.locator(".konvajs-content").first().waitFor();
+      } else preview = await open(who);
+      await sleep(500);
+      assert.deepEqual(places(), before, `View as ${who} opened: places sent by the DM, and to Ana`);
+      await dm.mouse.move(500, 500);
+      await dm.mouse.wheel(0, -240);
+      await dm.mouse.down();
+      await dm.mouse.move(620, 540, { steps: 4 });
+      await dm.mouse.up();
+      await sleep(500);
+      assert.deepEqual(places(), before, `the map moved in View as ${who}: places sent by the DM, and to Ana`);
+      await leave(preview);
+      await sleep(500);
+      assert.deepEqual(places(), before, `View as ${who} closed: places sent by the DM, and to Ana`);
+    }
+    // At 200% the DM panel is a sheet over the map.
+    await dm.keyboard.press("Escape");
+    await dm.locator('dialog[data-rvtt-sheet][aria-label="DM"]').waitFor({ state: "detached" });
+    await moves(60);
+    await ops.send({ t: "view.follow", follow: false });
+    await ana.close();
+    await reopenAt(WIDE);
+  });
+
+  test("fe-preview-13. V13: a save the DM asks of Thorn, whom Ana plays by now, is hers and the DM's, and neither preview is sent anything of it", async () => {
+    const ana = Object.values(dmSocket.state!.members).find((m) => m?.name === "Ana")!;
+    await ops.send({ t: "character.update", characterId: run.thorn, patch: { ownerIds: [ana.id] } });
+    const ask = uuidv7();
+    await ops.send({ t: "roll.ask", request: { id: ask, test: { kind: "save", choices: [{ ability: "dex" }] }, dc: 14, dcShown: true, resultShown: true, targets: [{ characterId: run.thorn }] } });
+    await waitFor("the ask in the DM's copy", () => dmSocket.state?.rolls[ask]);
+    for (const kind of ["party", "tv"] as const) {
+      const preview = await open(kind);
+      assert.ok(tap.state?.tokens[run.thornToken], `Thorn shows to the ${kind}`);
+      assert.deepEqual(tap.state?.rolls, {});
+      assert.ok(!tap.received.some((f) => f.includes(ask)), `the ${kind} was sent the ask`);
+      await shots.take(dm, `fe-preview-${kind}-asked`);
+      await leave(preview);
+    }
+    await ops.send({ t: "roll.close", rollIds: [ask] });
+  });
+
+  test("fe-preview-14. no console errors", () => {
     for (const c of Object.values(consoles)) assert.deepEqual(c.errors, [], c.label);
   });
 });

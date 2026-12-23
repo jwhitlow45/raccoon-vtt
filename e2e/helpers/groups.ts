@@ -15,11 +15,12 @@ export function foldPart(panel: Locator | Page, name: string): Locator {
   return foldLine(panel, name).locator("xpath=ancestor::*[self::h2 or self::h3 or self::h4][1]/..");
 }
 
-/** Opens the DM panel's Preview and, in it, the room as the player `name` sees it, or as the one it has picked. */
-export async function previewAs(panel: Locator | Page, name?: string): Promise<void> {
+/** Opens the DM panel's Preview and, in it, the room as `who` sees it: a player by name, "the party" or "the TV", or the player it has picked. */
+export async function previewAs(panel: Locator | Page, who?: string): Promise<void> {
   await openGroup(panel, "Preview");
-  if (name) await panel.getByRole("combobox", { name: "View as a player" }).selectOption({ label: name });
-  await panel.getByRole("button", { name: /^View as (?!a player)/ }).click();
+  if (who === "the party" || who === "the TV") return panel.getByRole("button", { name: `View as ${who}`, exact: true }).click();
+  if (who) await panel.getByRole("combobox", { name: "View as a player" }).selectOption({ label: who });
+  await panel.getByRole("button", { name: /^View as (?!the party$|the TV$)/ }).click();
 }
 
 /** What a part that is shut says it holds, or nothing where it says none or is open. */

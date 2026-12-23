@@ -144,9 +144,10 @@ const sockets = { dm: new SocketWatch("dm"), ana: new SocketWatch("ana"), ben: n
 const consoles = { dm: new ConsoleWatch("dm"), ana: new ConsoleWatch("ana"), ben: new ConsoleWatch("ben"), tv: new ConsoleWatch("display") };
 
 /**
- * The DM page's View as a player sockets (`as=`, not a display's), routed
- * through the run so it can hold the server's frames, and see the loading
- * line, and keep every frame the preview got.
+ * The DM page's preview sockets (`as=`, not a display's, or `preview=` for
+ * the party and the TV), routed through the run so it can hold the
+ * server's frames, and see the loading line, and keep every frame the
+ * preview got.
  */
 const previews = {
   /** While true, the server's frames to the preview wait in `queue`. */
@@ -160,7 +161,7 @@ const previews = {
 };
 
 async function routePreviews(page: Page): Promise<void> {
-  await page.routeWebSocket(/[?&]as=(?!display)/, (ws) => {
+  await page.routeWebSocket(/[?&](?:as=(?!display)|preview=)/, (ws) => {
     if (previews.refuse > 0) {
       previews.refuse--;
       void ws.close();

@@ -2238,15 +2238,19 @@ async function patSoundScreens(sweep: Sweep, page: Page): Promise<void> {
 
 /** The preview socket the DM page asked for last, held unanswered (previewWaitScreens). */
 let heldPreview: WebSocketRoute | null = null;
+/** Whether a preview's socket is held. Off, it goes on to the server, and the preview loads (audiencePreviewScreens). */
+let holdingPreviews = true;
 
 /**
- * Holds every preview socket (`as=`, not a display's) the page opens. Set
- * as the page is made, before it loads the room: Playwright routes only
- * the sockets of a document loaded after the route.
+ * Holds every preview socket (`as=`, not a display's, or `preview=` for the
+ * party and the TV) the page opens. Set as the page is made, before it
+ * loads the room: Playwright routes only the sockets of a document loaded
+ * after the route.
  */
 async function holdPreviews(page: Page): Promise<void> {
-  await page.routeWebSocket(/[?&]as=(?!display)/, (ws) => {
-    heldPreview = ws;
+  await page.routeWebSocket(/[?&](?:as=(?!display)|preview=)/, (ws) => {
+    if (holdingPreviews) heldPreview = ws;
+    else ws.connectToServer();
   });
 }
 
@@ -2318,6 +2322,48 @@ async function previewWaitScreens(sweep: Sweep, page: Page, scale: number): Prom
   } finally {
     await preview.getByRole("button", { name: "Exit", exact: true }).click();
     await preview.waitFor({ state: "detached" });
+    await escapeAll(page);
+  }
+}
+
+/**
+ * View as the party and View as the TV
+ * (docs/design/design-v1-audience-previews.md 3 and 9): the DM panel's
+ * Preview group with their buttons, then each preview loaded, the party's
+ * top bar with its name chip and its banner, and the TV's banner in the
+ * strip above its page.
+ */
+async function audiencePreviewScreens(sweep: Sweep, page: Page): Promise<void> {
+  const measure = async (screen: string, root: Locator) => {
+    await sweep.measure(page, screen, root);
+    await sweep.add(page, `${screen}-contained`, await containmentLines(root, `${sweep.at} ${screen}`));
+  };
+  const openPreview = async () => {
+    const panel = await openPanelOf(page, "DM");
+    await openGroup(panel, "Preview");
+    return foldPart(panel, "Preview");
+  };
+  await escapeAll(page);
+  await (await openPreview()).locator('[data-search="dm.preview.tv"]').scrollIntoViewIfNeeded();
+  await measure("preview-group", await openPreview());
+  holdingPreviews = false;
+  try {
+    for (const [kind, who] of [["party", "the party"], ["tv", "the TV"]] as const) {
+      await (await openPreview()).locator(`[data-search="dm.preview.${kind}"]`).click();
+      const preview = page.locator(`dialog[aria-label="Viewing as ${who}"]`);
+      try {
+        await preview.locator(".konvajs-content").first().waitFor();
+        if (kind === "party") {
+          await measure("preview-party-bar", preview.locator("header[data-rvtt-topbar]"));
+          await measure("preview-party-banner", preview.getByRole("status").filter({ hasText: /^Viewing as / }));
+        } else await measure("preview-tv-strip", preview.locator("[data-preview-strip]"));
+      } finally {
+        await preview.getByRole("button", { name: "Exit", exact: true }).click();
+        await preview.waitFor({ state: "detached" });
+      }
+    }
+  } finally {
+    holdingPreviews = true;
     await escapeAll(page);
   }
 }
@@ -6712,6 +6758,7 @@ export function sweepTest(id: string, size: Size, scale: number): void {
       if (ANIMMAP_AT.has(size.name)) await animatedMapScreens(sweep, page);
       if (SOUND_AT.has(size.name)) await soundScreens(sweep, page, size, scale);
       await previewWaitScreens(sweep, page, scale);
+      await audiencePreviewScreens(sweep, page);
       if (DICE_AT.has(size.name)) await dmDiceScreens(sweep, page);
       if (COMBAT_AT.has(size.name)) await combatScreens(sweep, page, size, scale);
       await trackerRowScreen(sweep, page);

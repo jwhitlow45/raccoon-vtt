@@ -5,7 +5,7 @@ import { mock, test } from "node:test";
 import { DM, room, token } from "#shared/testutil.ts";
 import type { ViewAsTarget } from "../dm/viewAs.tsx";
 
-/* While any preview covers the DM's room, the room behind it says nothing (docs/design/design-v1-audience-previews.md 5). */
+/* While any preview covers the DM's room, the room behind it says nothing (docs/design/design-v1-audience-previews.md 6). */
 
 Object.assign(globalThis, { document: Object.assign(new EventTarget(), { visibilityState: "visible", querySelectorAll: () => [] }) });
 Object.assign(globalThis, { localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} } });

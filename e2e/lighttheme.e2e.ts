@@ -282,8 +282,8 @@ describe("the light theme", { concurrency: false }, () => {
     consoles.pat.attach(pat);
     await dmSocket.attach(dmContext, dm);
     await patSocket.attach(patContext, pat);
-    // The DM's preview sockets (`as=`) are held unanswered, for lt-4's waiting and failed screens. Set before the room loads.
-    await dm.routeWebSocket(/[?&]as=(?!display)/, (ws) => {
+    // The DM's preview sockets (`as=`, and `preview=` for the party and the TV) are held unanswered, for lt-4's waiting and failed screens. Set before the room loads.
+    await dm.routeWebSocket(/[?&](?:as=(?!display)|preview=)/, (ws) => {
       heldPreview = ws;
     });
   });
@@ -640,29 +640,31 @@ describe("the light theme", { concurrency: false }, () => {
       await gateContext.close();
     }
 
-    // The preview's waiting and failed screens, and Try again's ring in the DM's accent resolved for dark.
+    // Each preview's waiting and failed screens, and Try again's ring in the DM's accent resolved for dark.
     await openRoom(dm, COMPUTER, { "rvtt.theme": "light" });
-    heldPreview = null;
-    const dmPanel = await openPanel(dm, "DM");
-    await previewAs(dmPanel, "Pat");
-    const preview = dm.locator('dialog[aria-label="Viewing as Pat"]');
-    await preview.waitFor();
-    try {
-      const loading = preview.locator('[data-preview-wait="loading"]');
-      await loading.getByRole("status").filter({ hasText: "Loading what Pat sees" }).waitFor();
-      await onlyDark(dm, loading, "the preview's wait");
-      const held = await waitFor("the preview's socket", () => heldPreview as WebSocketRoute | null, 5_000);
-      await held.close();
-      const failed = preview.locator('[data-preview-wait="failed"]');
-      await failed.getByRole("alert").filter({ hasText: "Could not load what Pat sees." }).waitFor();
-      await onlyDark(dm, failed, "the preview's failure");
-      const retry = failed.getByRole("button", { name: "Try again" });
-      await tabTo(dm, retry);
-      await ringIs(dm, accentFor(DM_COLOR, "dark").accent, "the preview's Try again");
-      await shots.take(dm, "lt-4-preview-failed-light-device");
-    } finally {
-      await preview.getByRole("button", { name: "Exit", exact: true }).click();
-      await preview.waitFor({ state: "detached" });
+    for (const [who, waits] of [["Pat", "what Pat sees"], ["the party", "what the party sees"], ["the TV", "what the TV shows"]] as const) {
+      heldPreview = null;
+      const dmPanel = await openPanel(dm, "DM");
+      await previewAs(dmPanel, who);
+      const preview = dm.locator(`dialog[aria-label="Viewing as ${who}"]`);
+      await preview.waitFor();
+      try {
+        const loading = preview.locator('[data-preview-wait="loading"]');
+        await loading.getByRole("status").filter({ hasText: `Loading ${waits}` }).waitFor();
+        await onlyDark(dm, loading, `the wait of ${who}'s preview`);
+        const held = await waitFor("the preview's socket", () => heldPreview as WebSocketRoute | null, 5_000);
+        await held.close();
+        const failed = preview.locator('[data-preview-wait="failed"]');
+        await failed.getByRole("alert").filter({ hasText: `Could not load ${waits}.` }).waitFor();
+        await onlyDark(dm, failed, `the failure of ${who}'s preview`);
+        const retry = failed.getByRole("button", { name: "Try again" });
+        await tabTo(dm, retry);
+        await ringIs(dm, accentFor(DM_COLOR, "dark").accent, `Try again in ${who}'s preview`);
+        await shots.take(dm, who === "Pat" ? "lt-4-preview-failed-light-device" : `lt-4-preview-failed-light-device-${who.slice(4).toLowerCase()}`);
+      } finally {
+        await preview.getByRole("button", { name: "Exit", exact: true }).click();
+        await preview.waitFor({ state: "detached" });
+      }
     }
 
     // The tray mid-throw, on Pat's light phone.
