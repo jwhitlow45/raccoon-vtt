@@ -904,6 +904,68 @@ describe("websocket: the joinRequests signal (docs/design/design-v1-join-request
   });
 });
 
+describe("websocket: who the join page says is online", () => {
+  let t: Engine;
+  before(async () => {
+    t = await startEngine();
+  });
+  after(() => t.close());
+
+  test("a player with a socket open, never a table display, a View as preview or a socket that closed, and never the DM", async () => {
+    const dm = t.client();
+    const { roomId } = await dm.createRoom("Who is here");
+    const kim = t.client();
+    const kimId = await kim.join(roomId, "Kim");
+    const lee = t.client();
+    const leeId = await lee.join(roomId, "Lee");
+    const code = (await dm.post(`/api/rooms/${roomId}/display/code`)).json<{ code: string }>().code;
+    const tv = t.client();
+    assert.equal((await tv.post("/api/display/redeem", { code })).statusCode, 200);
+    const flags = async () => {
+      const res = await t.client().post(`/api/rooms/${roomId}/join`, { password: "owlbear-druid-wand" });
+      assert.equal(res.statusCode, 200, res.body);
+      assert.ok(!res.body.includes(dmId), "the DM is in no list");
+      return Object.fromEntries(res.json<{ players: { name: string; online: boolean }[] }>().players.map((p) => [p.name, p.online]));
+    };
+
+    const dmSocket = await t.connect(roomId, dm);
+    const dmId = (await dmSocket.snapshot("dm")).you.memberId;
+    const displaySocket = await t.connectDisplay(roomId, tv);
+    await displaySocket.snapshot("display");
+    const preview = await Socket.open(`${t.url}/ws?room=${roomId}&as=${encodeURIComponent(leeId)}`, {
+      origin: t.config.publicOrigin,
+      cookie: `rvtt=${dm.token}`,
+      "cf-connecting-ip": dm.ip,
+      "user-agent": "online-itest",
+    });
+    await preview.snapshot("preview");
+    assert.deepEqual(await flags(), { Kim: false, Lee: false }, "the DM views as Lee, and Lee is not here");
+
+    const kimSocket = await t.connect(roomId, kim);
+    await kimSocket.snapshot("kim");
+    assert.deepEqual([...t.app.gateway.onlineMembers(roomId)].sort(), [dmId, kimId].sort());
+    assert.deepEqual([...t.app.gateway.onlineMembers(roomId)].sort(), (await kimSocket.next("presence")).online, "whom presence lists");
+    assert.deepEqual(await flags(), { Kim: true, Lee: false });
+
+    kimSocket.close();
+    await until(() => !t.app.gateway.onlineMembers(roomId).has(kimId), "Kim's socket to close");
+    assert.deepEqual(await flags(), { Kim: false, Lee: false });
+    for (const s of [dmSocket, displaySocket, preview]) s.close();
+  });
+
+  test("asking who is online loads no room, and a refused password loads none either", async () => {
+    const dm = t.client();
+    const { roomId } = await dm.createRoom("Asleep");
+    await t.client().join(roomId, "Kim");
+    await until(() => t.manager.get(roomId) === null, "the idle room to unload");
+    assert.deepEqual([...t.app.gateway.onlineMembers(roomId)], []);
+    assert.deepEqual([...t.app.gateway.onlineMembers("ZZZZZZZZ")], []);
+    const refused = await t.client().post(`/api/rooms/${roomId}/join`, { password: "wrong-password" });
+    assert.deepEqual(refused.json(), { error: "bad_password" });
+    assert.equal(t.manager.get(roomId), null);
+  });
+});
+
 /**
  * A refusal committed while its client's socket waits on a snapshot
  * (RESYNC-REFUSAL-LOST): the batch sends that socket no ev, and the snapshot

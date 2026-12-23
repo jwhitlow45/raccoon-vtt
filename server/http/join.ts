@@ -26,7 +26,7 @@ import { withTx } from "../auth/tx.ts";
  * password (design section 10.2):
  *
  * 1. `join` checks the password and returns a join ticket, the player
- *    roster and the DMs' current colors.
+ *    roster with who is online, and the DMs' current colors.
  * 2. `join/complete` spends the ticket to continue as a listed player or to
  *    become a new one. A new player's member is added first and its grant
  *    written second (server/auth/admit.ts), so a failure in between leaves
@@ -96,7 +96,11 @@ export async function registerJoinRoutes(app: FastifyInstance, kit: AuthKit): Pr
       // this ticket is already dead, which is the safe answer.
       const ticket = kit.tickets.mint(roomId, session.row.id, room.player_epoch);
       const [players, dmColors] = await Promise.all([continuable(kit, roomId, kit.admissions.inFlight(roomId)), currentDmColors(kit, roomId)]);
-      return { ticket, players, dmColors };
+      // Who is online goes to nobody without the password, and changes nothing about who may be continued as: two
+      // devices may play one player. Read last, from memory, so it is true as the answer leaves and no refusal above
+      // takes longer for it.
+      const online = kit.gateway.onlineMembers(roomId);
+      return { ticket, players: players.map((p) => ({ ...p, online: online.has(p.id) })), dmColors };
     });
 
     r.post("/api/rooms/:id/join/complete", async (req, reply) => {

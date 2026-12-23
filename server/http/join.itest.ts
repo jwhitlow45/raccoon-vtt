@@ -97,8 +97,8 @@ describe("joining as a player", () => {
     assert.equal(step1.statusCode, 200);
     const { ticket, players } = step1.json<{ ticket: string; players: unknown[] }>();
     assert.match(ticket, /^[A-Za-z0-9_-]{43}$/);
-    // Players only, name and color only, never the DM.
-    assert.deepEqual(players, [{ id: firstId, name: "Ayla", color: "#aabbcc" }]);
+    // Players only, name, color and whether they are online, never the DM.
+    assert.deepEqual(players, [{ id: firstId, name: "Ayla", color: "#aabbcc", online: false }]);
     assert.ok(phone.token, "a session is created when the password is right");
     assert.equal((await phone.me(roomId)).status, 403, "no grant before step two");
 
@@ -473,6 +473,92 @@ describe("a join before its password is right, and who may continue as whom (doc
     }
     const { rows } = await t.pool.query<{ state: RoomState }>("select state from room_snapshots where room_id = $1", [roomId]);
     assert.equal(Object.keys(rows[0]!.state.members).length, 4, "continuing adds no member");
+  });
+});
+
+describe("who is online, in the right password's answer", () => {
+  let t: TestApp;
+  const hasher = new CountingHasher();
+  before(async () => {
+    t = await startTestApp({ hasher });
+  });
+  after(() => t.close());
+  afterEach(() => {
+    delete (t.gateway as { onlineMembers?: unknown }).onlineMembers;
+  });
+
+  type Step1 = { ticket: string; players: Record<string, unknown>[]; dmColors: string[] };
+
+  test("every listed player carries it and nobody else is named, and one answer records one join", async () => {
+    const owner = t.client();
+    const { roomId, dmKey } = await owner.createRoom();
+    const kimId = await t.client().join(roomId, "Kim", PASSWORD, "#30a46c");
+    const leeId = await t.client().join(roomId, "Lee", PASSWORD, "#3e8ef7");
+    const bram = t.client();
+    const bramId = await bram.join(roomId, "Bram");
+    assert.equal((await bram.post(`/api/rooms/${roomId}/dm`, { key: dmKey })).statusCode, 200);
+    assert.equal((await owner.delete(`/api/rooms/${roomId}/dm/members/${bramId}`)).statusCode, 204);
+    const dmId = (await owner.me(roomId)).memberId!;
+    const asked: string[] = [];
+    let here: string[] = [kimId, bramId, dmId, "someone-gone"];
+    t.gateway.onlineMembers = (room) => {
+      asked.push(room);
+      return new Set(here);
+    };
+
+    const phone = t.client();
+    const joins = async () => (await t.pool.query("select 1 from rate_events where key = any($1::text[])", [[`ok:ip:${ipKey(phone.ip)}`]])).rowCount;
+    const { steps, answer } = await stepsOf(t, hasher, () => phone.post(`/api/rooms/${roomId}/join`, { password: PASSWORD }));
+    assert.equal(answer.statusCode, 200, answer.body);
+    const step1 = answer.json<Step1>();
+    assert.deepEqual(Object.keys(step1).sort(), ["dmColors", "players", "ticket"]);
+    assert.deepEqual(step1.players, [
+      { id: kimId, name: "Kim", color: "#30a46c", online: true },
+      { id: leeId, name: "Lee", color: "#3e8ef7", online: false },
+    ]);
+    for (const unlisted of [bramId, dmId, "someone-gone"]) assert.ok(!answer.body.includes(unlisted), `the answer names ${unlisted}`);
+    assert.deepEqual(asked, [roomId], "asked once, about this room alone");
+    assert.equal(steps.filter((s) => s === "gateway onlineMembers").length, 1);
+    assert.ok(steps.indexOf("gateway onlineMembers") > steps.indexOf("hash"), "after the password");
+    assert.equal(await joins(), 1);
+
+    // Read anew by each password answer, and by nothing else on the way in.
+    here = [leeId];
+    const again = (await phone.post(`/api/rooms/${roomId}/join`, { password: PASSWORD })).json<Step1>();
+    assert.deepEqual(again.players.map((p) => p.online), [false, true]);
+    assert.equal(await joins(), 2);
+    asked.length = 0;
+    assert.equal((await phone.get(`/api/rooms/${roomId}`)).statusCode, 200);
+    assert.equal((await phone.post(`/api/rooms/${roomId}/join/complete`, { ticket: again.ticket, memberId: kimId })).statusCode, 200);
+    assert.equal((await phone.me(roomId)).memberId, kimId);
+    assert.deepEqual(asked, []);
+  });
+
+  test("with no room loaded everybody is offline", async () => {
+    const { roomId } = await t.client().createRoom();
+    await t.client().join(roomId, "Kim");
+    const step1 = (await t.client().post(`/api/rooms/${roomId}/join`, { password: PASSWORD })).json<Step1>();
+    assert.deepEqual(step1.players.map((p) => [p.name, p.online]), [["Kim", false]]);
+  });
+
+  test("asking to join, and the DM's own list of requests, say nothing about who is online", async () => {
+    const owner = t.client();
+    const { roomId } = await owner.createRoom();
+    const kimId = await t.client().join(roomId, "Kim", PASSWORD, "#30a46c");
+    await t.pool.query("update rooms set join_mode = 'ask' where id = $1", [roomId]);
+    t.gateway.onlineMembers = () => new Set([kimId]);
+    const phone = t.client();
+    const { steps } = await stepsOf(t, hasher, async () => {
+      const asked = await phone.post(`/api/rooms/${roomId}/join-requests`, { name: "Quinn", color: "#112233" });
+      assert.ok(asked.statusCode < 300, asked.body);
+      assert.ok(!asked.body.includes("online"), asked.body);
+      const mine = await phone.get(`/api/rooms/${roomId}/join-requests/mine`);
+      assert.equal(mine.statusCode, 200, mine.body);
+      assert.ok(!mine.body.includes("online"), mine.body);
+    });
+    assert.ok(!steps.includes("gateway onlineMembers"));
+    const listed = await owner.get(`/api/rooms/${roomId}/join-requests`);
+    assert.deepEqual(listed.json<{ players: unknown[] }>().players, [{ id: kimId, name: "Kim", color: "#30a46c" }]);
   });
 });
 
