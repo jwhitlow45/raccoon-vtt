@@ -71,12 +71,15 @@ describe("the announcer", () => {
       return "Goblin is in Wolf's space.";
     };
     const stop = a.follow("Goblin", why);
+    assert.equal(a.awaits("Goblin"), false);
     a.say([move("Goblin", "D7", 1), move("Elk", "A1", 2)]);
     clock.advance(SETTLE_MS);
+    assert.equal(a.awaits("Goblin"), true);
     a.say([toast("1", "Saved."), line("9")]);
     clock.advance(TOGETHER_MS);
     assert.deepEqual(said, ["Line 9. Saved. Goblin moved to D7. Elk moved to A1. Goblin is in Wolf's space."]);
     assert.deepEqual(asked, [SETTLE_MS + TOGETHER_MS]);
+    assert.equal(a.awaits("Goblin"), false);
     // A move that ends where it was last said, one the switch keeps quiet and another token's bring no question.
     a.say([move("Goblin", "D7", 3)]);
     clock.advance(SETTLE_MS + TOGETHER_MS);

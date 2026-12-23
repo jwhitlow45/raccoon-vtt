@@ -197,6 +197,11 @@ export class Announcer {
     };
   }
 
+  /** Whether a move of the token still waits to be said, however late a page that stalled runs its timers. */
+  awaits(token: string): boolean {
+    return this.#waiting.has(token);
+  }
+
   listen(channel: Channel, fn: (said: Said) => void): () => void {
     this.#listeners[channel].add(fn);
     return () => {

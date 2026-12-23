@@ -29,10 +29,12 @@ export type MoveHow = "drag" | "keys";
 /**
  * How long a token stands still before its note shows where the announcer
  * says no move, as with Say token moves off. Otherwise the note comes with
- * the move's own line, "Goblin Boss moved to D7.", which is always said
- * before this wait is over.
+ * the move's own line, "Goblin Boss moved to D7.", which is due before this
+ * wait is over.
  */
 export const NOTE_WAIT_MS = SETTLE_MS + TOGETHER_MS + 50;
+/** How much longer the note waits each time that line turns out to be late, as on a page that stalled. */
+const LATE_MS = NOTE_WAIT_MS - SETTLE_MS;
 
 export type NoteInput = {
   role: Role;
@@ -68,7 +70,7 @@ export function offItsTurn(view: RoomState, token: Token): boolean {
 /** The room a move is made in, as its notes read it and speak to it. */
 export type NoteRoom = {
   store: { getState(): Pick<RoomView, "view" | "confirmed" | "you" | "sceneId">; subscribe(fn: () => void): () => void };
-  announcer: Pick<Announcer, "follow">;
+  announcer: Pick<Announcer, "follow" | "awaits">;
   /** Shows the note. `spoken` marks one the announcer is saying with its move, which must not be said again as a toast. */
   notify(text: string, spoken: boolean): void;
   role: Role;
@@ -138,7 +140,12 @@ export class MoveNotes {
         return text;
       };
       const unfollow = room.announcer.follow(tokenId, () => show(true));
-      const timer = this.#clock.setTimeout(() => show(false), NOTE_WAIT_MS);
+      let timer: unknown;
+      // Timers of a page that stalled can run out of turn, so the announcer says whether the move's line is still to come.
+      const wait = (ms: number) => {
+        timer = this.#clock.setTimeout(() => (room.announcer.awaits(tokenId) ? wait(LATE_MS) : show(false)), ms);
+      };
+      wait(NOTE_WAIT_MS);
       move.landing = {
         at,
         end: () => {
@@ -186,6 +193,8 @@ export class MoveNotes {
     const view = confirmed as RoomState | null | undefined;
     const token = view?.tokens[tokenId];
     if (!view || !token || sceneId !== move.shown) return null;
+    // The DM made it an object while the note waited.
+    if (token.kind === "object") return null;
     // A change of this device's own is still on its way, such as a group's move.
     if (!samePlace(shown?.tokens[tokenId], token)) return null;
     // The server held it where it stood, so no move was made.

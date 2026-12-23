@@ -181,6 +181,21 @@ describe("ending in a creature's space", () => {
     }
   });
 
+  test("a creature the DM makes an object as its note waits, and an object made a creature, get none", () => {
+    const turn = (kind: Token["kind"], then: Token["kind"]) => {
+      const t = new Table(fight(open([thistle({ kind }), wolf()]), ["wolf", "thistle"]), P1);
+      t.drag("thistle", { x: 5, y: 2 });
+      t.take();
+      if (then !== kind) t.others({ t: "token.update", tokenId: "thistle", patch: { kind: then } } as Op);
+      assert.equal(t.copy().tokens.thistle?.kind, then);
+      t.clock.advance(NOTE_WAIT_MS);
+      return t.said();
+    };
+    assert.deepEqual(turn("npc", "npc"), [BOTH]);
+    assert.deepEqual(turn("npc", "object"), []);
+    assert.deepEqual(turn("object", "npc"), []);
+  });
+
   test("a group's moves, and a rider who changes seats, give no note", () => {
     const horse = token("horse", { name: "Horse", kind: "npc", size: "large", x: 5, y: 2, ownerIds: ["p1"] });
     const t = new Table(open([thistle({ x: 5, y: 2, attached: { to: "horse", kind: "ride" } }), horse, token("ash", { name: "Ash", kind: "pc", x: 6, y: 2, ownerIds: ["p1"], attached: { to: "horse", kind: "carry" } }), wolf({ x: 9, y: 9 })]), P1);
@@ -589,6 +604,42 @@ describe("what a screen reader hears", () => {
       assert.ok(withMove[0]!.endsWith(`Goblin Boss moved to D7. ${NOTE}`), `${at} ms: ${heard.join(" | ")}`);
       assert.ok(heard.join(" ").includes("Elk"), `${at} ms: the hit was lost`);
     }
+  });
+
+  const hit = { t: "actor.hp", target: { tokenId: "elk" }, change: { kind: "damage", amount: 3 } } as Op;
+
+  test("on a page that stalled past both, with news that starts the announcer's wait anew, they are still one message", () => {
+    for (const stalled of [560, 599, 600, 1_000, 10_000]) {
+      const t = new Table(boss(), DM);
+      t.drawMs = 120;
+      step(t);
+      t.stall(stalled);
+      t.others(hit);
+      t.clock.advance(3_000);
+      const heard = t.heard();
+      assert.equal(heard.length, 1, `${stalled} ms: ${heard.join(" | ")}`);
+      assert.ok(heard[0]!.includes("Elk") && heard[0]!.endsWith(`Goblin Boss moved to D7. ${NOTE}`), `${stalled} ms: ${heard[0]}`);
+      assert.deepEqual(t.said(), [NOTE]);
+    }
+  });
+
+  test("a note that waited for a late line which then says no move is said alone", () => {
+    const t = new Table(boss(), DM);
+    step(t);
+    t.clock.advance(3_000);
+    // Off the Wolf and back before it settles: the cell was said already, and the space is news again.
+    t.press("boss", -1, 0);
+    t.take();
+    step(t);
+    t.heard();
+    t.said();
+    t.stall(1_000);
+    t.others(hit);
+    t.clock.advance(3_000);
+    assert.deepEqual(t.said(), [NOTE]);
+    const heard = t.heard();
+    assert.equal(heard.length, 2, heard.join(" | "));
+    assert.equal(heard[1], NOTE);
   });
 
   test("more moves than one message names still end with the note", () => {

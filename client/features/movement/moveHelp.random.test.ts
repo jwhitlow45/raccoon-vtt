@@ -11,7 +11,8 @@ import { world } from "./testing.ts";
 /*
  * Random sequences of presses, drops, answers (taken, stopped short, refused,
  * unknown, late), others' moves, creatures hidden and shown, turns, fights,
- * waits and Say token moves, on a fake clock. Named invariants:
+ * waits, stalls in which time passes and no timer runs, and Say token moves,
+ * on a fake clock. Named invariants:
  * - LANDING: a space note names a creature this copy shows where the token stands confirmed, with no move of it still on its way.
  * - SETTLED: nobody has moved the token since the server took the move, not even away and back, for the whole wait.
  * - NEWS: one creature's space is told again only once the two have parted.
@@ -59,8 +60,15 @@ function play(seed: number, dm: boolean, lurks: boolean, counts?: Counts): { sho
   const sends: { how: "press" | "drag"; from: string }[] = [];
   const place = () => `${t.copy().tokens.thistle?.x},${t.copy().tokens.thistle?.y}`;
   let was = place();
+  /** How many messages had been heard as the token came to each place it stood on, so its move there is said among those after. */
+  const arrived = [0];
+  /** Which of those places each note shown is of. */
+  const noted: number[] = [];
   const seen = () => {
-    if (place() !== was) landing = null;
+    if (place() !== was) {
+      landing = null;
+      arrived.push(messages.length);
+    }
     was = place();
     const me = t.copy().tokens.thistle!;
     const of = toldOf === null ? undefined : t.copy().tokens[toldOf];
@@ -86,6 +94,7 @@ function play(seed: number, dm: boolean, lurks: boolean, counts?: Counts): { sho
   t.onNote = (text) => {
     const at = `${where} at ${t.clock.now()}: ${text}`;
     shown.push([t.clock.now(), text]);
+    noted.push(arrived.length - 1);
     const copy = t.copy();
     const me = copy.tokens.thistle!;
     const space = / is in (.+)'s space/.exec(text)?.[1];
@@ -109,7 +118,7 @@ function play(seed: number, dm: boolean, lurks: boolean, counts?: Counts): { sho
   };
   const cell = () => ({ x: int(r, 0, CELLS), y: int(r, 0, CELLS) });
   for (let step = 0; step < 90; step++) {
-    const what = pick(r, ["press", "press", "drag", "drag", "take", "take", "take", "take", "short", "refuse", "moved", "wolf", "hide", "bounce", "voice", "next", "fight", "wait", "wait", "rest", "rest", "rest", "lurk"] as const);
+    const what = pick(r, ["press", "press", "drag", "drag", "take", "take", "take", "take", "short", "refuse", "moved", "wolf", "hide", "bounce", "voice", "next", "fight", "wait", "wait", "stall", "stall", "rest", "rest", "rest", "lurk"] as const);
     // Drawn whether or not they are used, so both twins draw alike.
     const [to, dx, coin] = [cell(), int(r, -1, 1), chance(r, 0.5)];
     if (what === "press") send("press", () => t.press("thistle", dx, dx === 0 ? 1 : 0));
@@ -145,6 +154,7 @@ function play(seed: number, dm: boolean, lurks: boolean, counts?: Counts): { sho
         t.changed(start);
       }
     } else if (what === "wait") t.clock.advance(int(r, 0, 900));
+    else if (what === "stall") t.stall(int(r, 0, 1_200));
     else if (what === "rest") {
       // Everything answered, and a wait that often runs just short of the note.
       let fresh = false;
@@ -174,14 +184,16 @@ function play(seed: number, dm: boolean, lurks: boolean, counts?: Counts): { sho
     answered(true);
   }
   t.clock.advance(2_000);
-  for (const [at, text] of shown) {
-    const both = messages.filter(([when, said]) => when >= at && when <= at + t.drawMs + TOGETHER_MS && said.includes(text));
-    const all = `${where} at ${at}: ${JSON.stringify(messages.filter(([when]) => Math.abs(when - at) < 700))}`;
-    assert.equal(both.length, 1, `ONE_MESSAGE, heard ${both.length} times: ${all}`);
-    const joined = both[0]![1].includes("Thistle moved to ");
-    if (joined) assert.ok(both[0]![1].endsWith(text), `ONE_MESSAGE, not last: ${all}`);
-    else assert.ok(!messages.some(([when, said]) => when > at - SETTLE_MS && when <= at && said.includes("Thistle moved to ")), `ONE_MESSAGE, its move was another: ${all}`);
-    if (counts) counts[joined ? "joined" : "alone"]++;
+  const all = () => `${where}: ${JSON.stringify({ shown, messages, arrived })}`;
+  for (const text of new Set(shown.map(([, note]) => note))) {
+    const times = messages.reduce((n, [, said]) => n + said.split(text).length - 1, 0);
+    assert.equal(times, shown.filter(([, note]) => note === text).length, `ONE_MESSAGE, "${text}" was heard ${times} times: ${all()}`);
+  }
+  for (const [i, [at, text]] of shown.entries()) {
+    const here = messages.slice(arrived[noted[i]!], arrived[noted[i]! + 1]).map(([, said]) => said);
+    const moves = here.filter((said) => said.includes("Thistle moved to "));
+    for (const said of moves) assert.ok(said.endsWith(text), `ONE_MESSAGE, the move of the note at ${at} was said without it: ${all()}`);
+    if (counts) counts[moves.length > 0 ? "joined" : "alone"]++;
   }
   return { shown, messages };
 }

@@ -72,6 +72,11 @@ export class Table {
     });
   }
 
+  /** The page stalls: time passes, and no timer runs until the clock next moves on. */
+  stall(ms: number): void {
+    this.clock.t += ms;
+  }
+
   /** An arrow key's press of the token, and of the rest of `group`, by one square. */
   press(id: string, dx: number, dy: number, group: readonly string[] = [id]): void {
     const tokens = this.#view().view.tokens;
