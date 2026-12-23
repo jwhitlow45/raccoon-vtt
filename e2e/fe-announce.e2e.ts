@@ -30,6 +30,7 @@ import { ConsoleWatch, OpSocket, openSideTab, Shots, sideTabName, SocketWatch, s
  * - fa-4k: a notice that comes and goes over a roll request for three characters leaves the third one's Total, typed in or only scrolled to, where it was.
  * - fa-4l: in an upright sheet on the two narrowest layouts, in and out of a fight, the notice's OK shows whole with no scroll and the panel keeps its body.
  * - fa-4m: with a request scrolled by touch to a later character, or only opened, a fall moves nothing under the finger, and the tap it aimed reaches the control it aimed at.
+ * - fa-4n: More on the notice in an upright sheet, and a finger's swipe on its words then brings OK into view.
  * - fa-4h: focus on the notice's OK stays there as a roll request comes and goes, and as the notice moves into a sheet and out of it.
  * - fa-2b: nothing hidden is spoken while Dana views as Pat, nor after she leaves.
  * - fa-5: with Say token moves off, Dana hears no move and still hears hits.
@@ -881,6 +882,58 @@ describe("fe-announce: the room's spoken updates", { concurrency: false }, () =>
     }
     await cdp.detach();
     await ops.send({ t: "character.delete", characterId: fern } as never);
+    assert.deepEqual(wrong, []);
+    await patAt(PHONE, 1);
+  });
+
+  test("fa-4n. More on the notice in an upright sheet, and a finger's swipe on its words then brings OK into view and OK takes a tap (LP95-NOTICE-1)", async () => {
+    const wrong: string[] = [];
+    const cdp = await patContext.newCDPSession(pat);
+    try {
+      for (const fight of [false, true]) {
+        if (fight) await ops.send({ t: "encounter.start", entries: [{ id: uuidv7(), tokenId: run.goblin, value: 20 }, { id: uuidv7(), tokenId: run.tMoss, value: 10 }] } as never);
+        for (const [width, height, scale] of [[320, 568, 1.3], [375, 667, 1.5], [390, 844, 2]] as const) {
+          const label = `${width}-${scale * 100}${fight ? "-fight" : ""}`;
+          await patAt({ width, height }, scale);
+          await patsPanel(/^Characters/);
+          await fall();
+          await notice().waitFor();
+          await notice().getByRole("button", { name: "More" }).tap();
+          await sleep(300);
+          await shots.take(pat, `fa-4n-${label}`);
+          const box = (await pat.locator("dialog[data-rvtt-sheet] [data-rvtt-modal-notices]").boundingBox())!;
+          const words = notice().locator("strong");
+          // No word is wider than the words' box, which would cut it.
+          const cut = await words.evaluate((el) => {
+            const p = el.parentElement as unknown as { scrollWidth: number; clientWidth: number };
+            return p.scrollWidth > p.clientWidth + 1;
+          });
+          if (cut) wrong.push(`${label}: a word is cut`);
+          const ok = notice().getByRole("button", { name: "OK" });
+          const whole = async () => {
+            const b = (await ok.boundingBox())!;
+            return b.y >= box.y - 1 && b.y + b.height <= box.y + box.height + 1;
+          };
+          const at = (await words.boundingBox())!;
+          const x = at.x + 20;
+          for (let i = 0; i < 8 && !(await whole()); i++) {
+            await touchSwipe(cdp, { x, y: box.y + box.height - 12 }, { x, y: box.y - 20 }, { steps: 12, everyMs: 30 });
+            await sleep(250);
+          }
+          await shots.take(pat, `fa-4n-${label}-swiped`);
+          if (await whole()) {
+            const b = (await ok.boundingBox())!;
+            await pat.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
+            await sleep(300);
+            if ((await notice().count()) > 0) wrong.push(`${label}: OK took no tap`);
+          } else wrong.push(`${label}: OK is still out of view`);
+          await standUp();
+        }
+      }
+    } finally {
+      await ops.endFight();
+      await cdp.detach();
+    }
     assert.deepEqual(wrong, []);
     await patAt(PHONE, 1);
   });

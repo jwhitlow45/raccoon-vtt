@@ -38,7 +38,8 @@ export type { NoticeTone } from "./tones.ts";
  * phone's sideways sheet, the buttons go under them. Opened with More, the
  * words scroll in what the room over the toolbar leaves them (NOTICE_ROOM,
  * set by whoever places the notice), so Less and the action stay on the
- * screen.
+ * screen. In an upright sheet's notices, a box of its own that scrolls
+ * (pages/modalSlot.tsx), a swipe on the words scrolls that box down to them.
  *
  * `wraps` sets the action of a notice that is not compact under its words
  * where the two do not share a line. The action then has one parent in
@@ -88,7 +89,7 @@ export function Notice(props: {
           <span style={{ flex: "1 1 6em", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{props.children}</span>
         </div>
       ) : (
-        <div style={{ ...(props.compact ? COMPACT_WORDS : { flex: props.wraps ? "1 1 14em" : 1, minWidth: 0 }), ...(cut ? { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } : props.compact ? OPENED : null) }}>
+        <div style={{ ...(cut ? COMPACT_WORDS : props.compact ? OPENED : { flex: props.wraps ? "1 1 14em" : 1, minWidth: 0 }), ...(cut ? { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } : null) }}>
           {props.lead !== undefined ? (
             <>
               <strong>{props.lead}</strong>{" "}
@@ -122,5 +123,7 @@ const COMPACT_WORDS: CSSProperties = { flex: `1 1 ${WORDS_MIN}px`, minWidth: 0 }
 export const NOTICE_ROOM = "--rvtt-notice-room";
 /** What an opened compact notice needs beside its words: its padding and edges, and a row of buttons under them with its gap. */
 const AROUND_WORDS = 2 * theme.space(1) + 2 * theme.line.border + theme.touch + theme.space(2);
-/** Two lines at least, so a place with next to no room still shows words. */
-const OPENED: CSSProperties = { maxHeight: `max(${2 * theme.leading.body}em, calc(var(${NOTICE_ROOM}, 100vh) - ${AROUND_WORDS}px))`, overflowY: "auto", overscrollBehavior: "contain" };
+/** The least width of opened words beside the buttons: "unconscious" whole. A longer name breaks. */
+const OPENED_MIN = "8em";
+/** Two lines at least, so a place with next to no room still shows words. No `overscrollBehavior`: where the words need no scroll of their own, it would keep a swipe on them from the box around the notice. */
+const OPENED: CSSProperties = { flex: `1 1 ${OPENED_MIN}`, minWidth: 0, overflowWrap: "anywhere", maxHeight: `max(${2 * theme.leading.body}em, calc(var(${NOTICE_ROOM}, 100vh) - ${AROUND_WORDS}px))`, overflowY: "auto" };
