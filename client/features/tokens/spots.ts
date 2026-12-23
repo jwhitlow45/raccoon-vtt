@@ -93,7 +93,8 @@ const ROUND = [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, 1], [-1, -1], [1, 
 function besidePillar(scene: SpotsScene, walls: WallSet, finger: Point, inside: boolean): Point | null {
   const [cx, cy] = [Math.floor(finger.x) + 0.5, Math.floor(finger.y) + 0.5];
   const reach = 0.5 - PILLAR_INSET;
-  const ownSide = ([ax, ay, bx, by]: readonly number[]) => [ax! - cx, ay! - cy, bx! - cx, by! - cy].every((d) => Math.abs(d) === reach);
+  // A pillar's side is no wall, door or window of its own. One of those may run from corner to corner through it or along a side, and stops the way out.
+  const ownSide = (k: number) => walls.featureAt(k) === null && Array.from(walls.stored.xy.subarray(4 * k, 4 * k + 4)).every((v, i) => Math.abs(v - (i % 2 === 0 ? cx : cy)) === reach);
   const strip = 0.5 - PILLAR_INSET / 2;
   const corners = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([dx, dy]) => ({ x: cx + dx! * strip, y: cy + dy! * strip }));
   const starts = inside ? [] : [finger, ...corners.filter((c) => pointClear(walls, finger, c))];

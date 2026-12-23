@@ -224,6 +224,14 @@ describe("spots round a tap beside walls", () => {
       assert.ok(middles(other).every((p) => p.x > x), `past a wall at ${x}: ${JSON.stringify(other)}`);
     }
     assert.deepEqual(spots(by([], closet(9, 4)), { x: 9.5, y: 4.5 }, 2), [], "walled in on all sides, nobody stands in it");
+    // A wall from corner to corner through it, or along its own side, is no side of the pillar.
+    const [lo, hi] = [9 / 64, 55 / 64];
+    const across = [free("d0", [6, 1], [9 + lo, 4 + lo]), free("d1", [9 + lo, 4 + lo], [9 + hi, 4 + hi]), free("d2", [9 + hi, 4 + hi], [13, 8])];
+    // The tap is north-east of the diagonal. With the squares north and east shut, the nearest are past it.
+    const cut = by(across, { "9,4,n": WALL, "10,4,w": WALL });
+    for (const p of middles(spots(cut, { x: 9.6, y: 4.4 }, 4))) assert.ok(p.x - 9 > p.y - 4, `past the diagonal: ${JSON.stringify(p)}`);
+    const along = by([free("e", [9 + hi, 4 + lo], [9 + hi, 4 + hi])], { "9,4,n": WALL, "9,5,n": WALL, "9,4,w": WALL });
+    assert.deepEqual(spots(along, { x: 9.8, y: 4.5 }, 1), []);
     // Between it and a wall along its square the way out is round its corner.
     const narrow = spots(by([], westOf(10)), { x: 9.93, y: 4.5 }, 4);
     assert.equal(distinct(narrow), 4);
