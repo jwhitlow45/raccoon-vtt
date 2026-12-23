@@ -1,6 +1,7 @@
 import { CHUNK_CELLS, FOG_SUBCELLS, MIN_HEIGHT_FT, type BuildChunk, type CellRect, type RoomState, type Token, type Trap, type TrapDoorRef, type TrapHow, type TrapRig, type TrapZone, type Viewer } from "../model.ts";
 import { chunkKey, wallMidpoint } from "../keys.ts";
-import { gridOfScene, playersToken, seenByNonOwners } from "../project.ts";
+import { partysToken, playersToken } from "../players.ts";
+import { gridOfScene, seenByNonOwners } from "../project.ts";
 import type { Op } from "../protocol.ts";
 import { dragsEndClear, fileStandsSnapped, followsInSingleFileOnHexes, stopsByCoveredSquares, stopsFileApart, stopsLandNamed, stopsOnPublicGround, stopsOnTrap, stopsStandClear, stopsStandFullSize, stopsStepApartInReach } from "../migrate.ts";
 import { isWritable } from "../writable.ts";
@@ -345,8 +346,7 @@ export function trapCreature(state: Pick<RoomState, "characters">, token: Pick<T
 
 /**
  * Whether a creature is one the rig lets set the trap off, wherever it
- * stands: `who` by the projected party flag (a member of kind player owns
- * the token or its character), never the DM's `partyVision`, and
+ * stands: `who` by the projected party flag, never the DM's `partyVision`, and
  * `minSize` by movement's size categories, so a custom size counts by its
  * longer side. The floor is judged at each spot (`onFloor`).
  */
@@ -354,7 +354,7 @@ export function setsOff(rig: TrapRig, state: Pick<RoomState, "members" | "charac
   if (!trapCreature(state, token)) return false;
   if (rig.minSize === "small" && sizeCategory(token) === "tiny") return false;
   if (rig.who === "any") return true;
-  const party = playersToken(state, token);
+  const party = partysToken(state, token);
   return rig.who === "party" ? party : !party;
 }
 
@@ -1162,12 +1162,12 @@ function passCache(before: RoomState, sceneId: string): PassCache {
 
 /**
  * A walk's reading. `setsOff` reads only whether it is a creature, whether
- * it is Tiny and whether a player plays it, and the pass's spent traps stay
+ * it is Tiny and whether it is the party's, and the pass's spent traps stay
  * as they are while it reads its walks, so walks alike in those read alike.
  */
 function readingOf(walk: Walk, index: TrapIndex, before: RoomState, spent: ReadonlySet<number>, cache: PassCache): Reading | null {
   const token = walk.token;
-  const kind = (trapCreature(before, token) ? 1 : 0) | (sizeCategory(token) === "tiny" ? 2 : 0) | (playersToken(before, token) ? 4 : 0);
+  const kind = (trapCreature(before, token) ? 1 : 0) | (sizeCategory(token) === "tiny" ? 2 : 0) | (partysToken(before, token) ? 4 : 0);
   const known = cache.byKind.get(kind);
   if (known !== undefined) return known;
   const read = readingFor(walk, index, before, spent, cache);
