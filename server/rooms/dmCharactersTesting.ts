@@ -847,8 +847,9 @@ export function parted(kind: TwinKind, a: RoomState, b: RoomState): string | nul
     case "inline":
     case "which":
     case "plain":
-      // A player character's token takes no number beside another of its shown name, as a creature's does, and older rooms hold such tokens.
+      // A player character's token takes no number beside another of its shown name, as a creature's does, nor shows one it has, and older rooms hold such tokens.
       if (Object.values(a.tokens).some((t) => t.id.startsWith("mask") && t.number !== b.tokens[t.id]?.number)) return "the table numbers one of them alone";
+      if (kind !== "which" && Object.values(a.tokens).some((t) => t.id.startsWith("mask") && t.kind === "pc" && t.number !== undefined)) return "the table numbers one of them alone";
       if (kind !== "which" && Object.values(a.tokens).some((t) => t.id.startsWith("mask") && t.kind === "pc" && Object.values(a.tokens).some((o) => o.id !== t.id && (o.sceneId === "s2") === (t.sceneId === "s2") && shownName(o) === shownName(t)))) return "the table numbers one of them alone";
       if (Object.keys(a.tokens).length !== Object.keys(b.tokens).length) return "a token stands in one room alone";
       // Whoever is down lends no sight, and whoever is dead is passed over in a fight, so Thorn's or Pike's open token and own row tell of it.
