@@ -753,6 +753,7 @@ The Builder tool is the DM's. Its mode picker shows every mode as an even tile w
   - Where a room has no such space left, characters and companions stack on the tapped one. Monsters and objects go on to the nearest free spaces past the walls instead, so none hides under another.
   - Nobody lands in a pillar. A tap on one goes to the space beside it.
   - A player's Place my token knows only the walls that player has seen.
+  - A player's companion goes only where a straight line from its character's middle to its own crosses no wall, window or closed door, and never across a wall itself, whether or not walls stop moves on the scene. Where they do, the server refuses any other spot.
 - Objects and markers draw under creatures, and a larger token under a smaller one, so a Medium creature standing on a Huge one stays in sight.
 - Each token has a name (which the DM can hide from players), an image, a size from Tiny to Gargantuan or a custom one, HP, maximum and Temporary HP, AC, Speeds, elevation, facing and conditions.
 - The DM and a creature's owners change its size on the fly, for Enlarge or Reduce, a Wild Shape or a polymorph: Size in its action bar, below Conditions and Multi-select, steps it one size larger or smaller, and Size in its Stats picks any, with "Back to Medium" where its character or stat block gives its own size.

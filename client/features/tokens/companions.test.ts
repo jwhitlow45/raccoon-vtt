@@ -139,7 +139,42 @@ describe("where a player's companion goes", () => {
     };
     assert.equal(companionSpot(walled, walled.tokens.bt!, { size: "small" }), null);
     walled.scenes.s1 = { ...walled.scenes.s1!, blockMovement: false };
-    assert.notEqual(companionSpot(walled, walled.tokens.bt!, { size: "small" }), null, "walls stop nothing on a scene that does not block moves");
+    assert.equal(companionSpot(walled, walled.tokens.bt!, { size: "small" }), null, "its players would see past them there too");
+  });
+
+  for (const blockMovement of [true, false]) {
+    test(`on its character's side of a wall, whatever its size, on a scene where walls ${blockMovement ? "stop" : "do not stop"} moves`, () => {
+      const wide = (a: [number, number], b: [number, number], beside: { x: number; y: number }) => {
+        const state = bree();
+        state.scenes.s1 = { ...state.scenes.s1!, blockMovement };
+        state.tokens.bt = { ...state.tokens.bt!, ...beside };
+        state.buildChunks[chunkKey("s1", 0, 0)] = { sceneId: "s1", cx: 0, cy: 0, rev: 0, cells: {}, edges: {}, walls: [{ id: "walllongaaaa", a, b, f: { kind: "wall" } }] };
+        return state;
+      };
+      const create = (state: RoomState, size: "small" | "medium" | "large", at: { x: number; y: number }) =>
+        canApply({ t: "token.create" as const, token: { ...companionInput(spirit, { id: "ws", sceneId: "s1", ...at, elevation: 10 }, state.characters.bree!), size } }, { memberId: "p1", role: "player" }, state, { canUseAsset: () => true });
+      for (const size of ["small", "medium", "large"] as const) {
+        const half = size === "large" ? 1 : 0.5;
+        const east = wide([6, 0], [6, 8], { x: 5, y: 4 });
+        const south = wide([0, 6], [8, 6], { x: 4, y: 5 });
+        for (const [name, state, near] of [["east", east, (p: { x: number; y: number }) => p.x + half < 6], ["south", south, (p: { x: number; y: number }) => p.y + half < 6]] as const) {
+          const spot = companionSpot(state, state.tokens.bt!, { size });
+          assert.ok(spot && near(spot), `${size}, wall to the ${name}: ${JSON.stringify(spot)}`);
+          assert.ok(create(state, size, spot).ok, `${size}, ${name}`);
+        }
+        // Asked for past the wall, the server refuses only where walls stop moves: elsewhere a player may drag it across anyway.
+        for (const [state, past] of [[east, { x: 6, y: 4 }], [south, { x: 4, y: 6 }]] as const) {
+          const answer = create(state, size, past);
+          assert.equal(answer.ok ? "ok" : answer.message, blockMovement ? "A wall is in the way." : "ok", size);
+        }
+      }
+    });
+  }
+
+  test("a character that straddles a wall has its companion beside it, on the side it looks out from", () => {
+    const state = bree();
+    state.buildChunks[chunkKey("s1", 0, 0)] = { sceneId: "s1", cx: 0, cy: 0, rev: 0, cells: {}, edges: {}, walls: [{ id: "walllongaaaa", a: [5.5, 0], b: [5.5, 8], f: { kind: "wall" } }] };
+    assert.ok(companionSpot(state, state.tokens.bt!, { size: "small" }));
   });
 
   test("with floors, beside the character's token on the floor shown, else on the lowest floor it stands on", () => {

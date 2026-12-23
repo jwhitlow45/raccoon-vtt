@@ -5,7 +5,7 @@ import { anchorOfHex, canSqueeze, footprintRect, footprintSize, hexSqueezedSize,
 import type { Point } from "./geom.ts";
 import { footing, footprintGround, oppositeFacing, standing, type Standing } from "./heights.ts";
 import { edgePinches, standsAcrossBands } from "../migrate.ts";
-import { APART, contact, CROSS, heldPiece, MOVEMENT, onSegment, orient, PIECE } from "./segments.ts";
+import { APART, contact, CROSS, heldPiece, MOVEMENT, onSegment, orient, PIECE, stepOffWalls } from "./segments.ts";
 import { LEDGE, PIECE_BAND, pieceBlocks, pieceTouches, sceneWalls, type WallSet } from "./walls.ts";
 import { isHex, sceneGrid, SQUARES } from "./grid.ts";
 import { footprintHexes, hexCenter, hexInScene, hexKey, hexLine, hexNeighbors, referenceHex, snapAnchor, type Hex, type HexGrid } from "./hex.ts";
@@ -873,11 +873,31 @@ export function stepTester(state: BuildState, token: Walker): StepTester | null 
 /**
  * Whether a point goes straight from one place to another and touches no
  * wall, closed door, window or pillar: what a creature put down beside a
- * tap may not have between it and the tap (client tokens/spots.ts). The
- * line itself on every grid, never a hex path, and ledges never count.
+ * tap may not have between it and the tap. The line itself on every grid,
+ * never a hex path, and ledges never count.
  */
 export function pointClear(walls: WallSet, from: Point, to: Point): boolean {
   return touching(walls, from.x, from.y, to.x, to.y, 0, 0, Infinity, "gate").length === 0;
+}
+
+/**
+ * Whether a creature put down at a spot stands on the same side of the
+ * walls as `from`: a straight line to its middle with nothing in the way
+ * (`pointClear`), since a creature sees from its middle, and no wall
+ * through its own body. What tokens placed round a tap keep to (client
+ * tokens/spots.ts), and a player's companion beside its character
+ * (permissions.ts companionWalled), since what a character or companion
+ * past a wall sees, its players keep.
+ */
+export function putDownClear(state: BuildState, token: Walker, from: Point): (at: Point) => boolean {
+  const scene = ownEntry(state.scenes, token.sceneId);
+  if (!scene) return () => false;
+  const walls = sceneWalls(scene, state.buildChunks);
+  // A creature that straddles a wall looks out from beside it, where its own sight does.
+  const eye = stepOffWalls(from.x, from.y, walls.storedIndex, MOVEMENT) ?? from;
+  const { w, h } = footprintSize(token);
+  const standing = walkEnds(state, token);
+  return (at) => pointClear(walls, eye, { x: at.x + w / 2, y: at.y + h / 2 }) && !coreWalled(state, standing(at));
 }
 
 /** Section 4.1's test as the core asks it (shared/ruleHooks.ts). */

@@ -1,6 +1,6 @@
 import type { MemberId, RoomState, SceneId, SightTile, Token } from "./model.ts";
 import type { DoorRef } from "./protocol.ts";
-import { legBlocker, lineClear, squeezeFits, type WalkEnd, type Walker } from "./rules/movement.ts";
+import { legBlocker, lineClear, putDownClear, squeezeFits, type WalkEnd, type Walker } from "./rules/movement.ts";
 import type { Point } from "./rules/geom.ts";
 import type { Grid } from "./rules/grid.ts";
 import { coldHolderSight, coldJoinedSight, coldPartySight, holderSight, joinedSight, partySight, sightFromTiles, type JoinedPart, type VisionWorld } from "./rules/vision.ts";
@@ -61,10 +61,12 @@ export type MovementRules = {
    * clear line that reaching a door needs (section 4.1).
    */
   lineClear(state: BuildState, token: Token, to: Point, door: DoorRef): boolean;
+  /** Whether a creature put down at a spot stands on the same side of the walls as `from`, on any scene. */
+  putDownClear(state: BuildState, token: Walker, from: Point): (at: Point) => boolean;
 };
 
 /* Part 4B's rules (shared/rules/movement.ts). */
-export const movementRules: MovementRules = { legBlocker, squeezeFits, lineClear };
+export const movementRules: MovementRules = { legBlocker, squeezeFits, lineClear, putDownClear };
 
 /** A creature as sight judges it: its footprint at its stored position, squeezed or not. */
 export type SightProbe = Pick<Token, "size" | "x" | "y"> & Partial<Pick<Token, "w" | "h" | "squeeze">>;

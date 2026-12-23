@@ -3596,6 +3596,19 @@ export function companionLegBlocker(state: RoomState, input: TokenInput, from: P
   return movementRules.legBlocker(state, walker, { x: input.x, y: input.y, elevation: input.elevation ?? from.elevation });
 }
 
+/**
+ * Whether a wall, window or closed door stands between a character's token
+ * and a companion placed as `input`, or runs through the companion
+ * (movement.ts putDownClear). The step above starts a Large companion at
+ * the character's corner, so with its middle on a wall to the character's
+ * right, and may leave it on the far side. The form keeps to this on every
+ * scene, and the server refuses by it only where walls stop moves, since
+ * elsewhere a player may drag a companion across anyway.
+ */
+export function companionWalled(state: RoomState, input: TokenInput, beside: Token): boolean {
+  return !movementRules.putDownClear(state, ownWalk(inputAsToken(input)), storedCenter(beside))({ x: input.x, y: input.y });
+}
+
 /** A token input as the rules that read a placed token see it. Only its place, size and scene matter to them. */
 function inputAsToken(input: TokenInput): Token {
   return {
@@ -3637,11 +3650,11 @@ export const companionWords = {
  * 3.6.3 and 4.4), with no setting needed: summons arrive mid-turn. It lands
  * on the scene the player holds, inside the map, within 5 ft of a token of
  * the character, and on a scene where walls stop moves, where that token's
- * creature could step. It is a creature with HP or an effect with none,
- * only a creature takes its own turn, and it starts plain, unhurt and
- * bare, owned by whoever plays the character, at most
- * LIMITS.companionsPerCharacter of them on that scene. The DM keeps every
- * power over it afterwards.
+ * creature could step, on that token's side of the walls. It is a creature
+ * with HP or an effect with none, only a creature takes its own turn, and
+ * it starts plain, unhurt and bare, owned by whoever plays the character,
+ * at most LIMITS.companionsPerCharacter of them on that scene. The DM keeps
+ * every power over it afterwards.
  */
 function companionCheck(c: Check, input: TokenInput, link: NonNullable<TokenInput["companion"]>): Decision {
   const character: Character | undefined = ownEntry(c.state.characters, link.of);
@@ -3660,7 +3673,7 @@ function companionCheck(c: Check, input: TokenInput, link: NonNullable<TokenInpu
   const near = own.filter((t) => withinCompanionReach(settings, sceneGrid(scene), placed, t));
   if (near.length === 0) return refuse("forbidden", companionWords.tooFar(character.name));
   if (scene.blockMovement === true) {
-    const blockers = near.map((t) => companionLegBlocker(c.state, input, t));
+    const blockers = near.map((t) => companionLegBlocker(c.state, input, t) ?? (companionWalled(c.state, input, t) ? "wall" : null));
     if (!blockers.includes(null)) return refuse("forbidden", companionStopWords(c, input, near[0]!, blockers[0]!));
   }
   if (!("inline" in input.actor)) return refuse("forbidden", "a companion has stats of its own");

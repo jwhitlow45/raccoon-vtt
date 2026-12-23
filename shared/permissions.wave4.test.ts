@@ -34,6 +34,7 @@ const fake: MovementRules = {
   legBlocker: (_state, t, to) => ((t.x < 10) !== (to.x < 10) ? "wall" : (t.y < 10) !== (to.y < 10) ? "ledge" : null),
   squeezeFits: (_state, end) => end.at.x % 1 === 0.5,
   lineClear: (_state, t) => t.name !== "Behind a pillar",
+  putDownClear: (_state, _t, from) => (at) => at.x < 10 === from.x < 10,
 };
 const real = { ...movementRules };
 before(() => Object.assign(movementRules, fake));

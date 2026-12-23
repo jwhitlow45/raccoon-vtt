@@ -1,5 +1,5 @@
 import type { Actor, Character, CompanionTurn, CreatureSize, ImageRef, RoomState, Token } from "#shared/model.ts";
-import { companionLegBlocker, withinCompanionReach } from "#shared/permissions.ts";
+import { companionLegBlocker, companionWalled, withinCompanionReach } from "#shared/permissions.ts";
 import type { ClientOp, TokenInput } from "#shared/protocol.ts";
 import { floorsOf, sameScene } from "#shared/rules/floors.ts";
 import { sceneGrid } from "#shared/rules/grid.ts";
@@ -223,9 +223,10 @@ type PlaceView = Pick<RoomState, "tokens" | "scenes" | "buildChunks" | "meta">;
 
 /**
  * The first free spot beside a character's token whose footprint lies
- * within 5 ft of it, at its elevation, and on a scene where walls stop
- * moves, one the new token could step to from where the character stands.
- * Null when every spot is taken or walled off.
+ * within 5 ft of it, at its elevation, on the character's side of the
+ * walls, and on a scene where walls stop moves, one the new token could
+ * step to from where the character stands. Null when every spot is taken
+ * or walled off.
  */
 export function companionSpot(view: PlaceView, beside: Token, draft: Pick<TokenInput, "size" | "w" | "h"> & Partial<TokenInput>): Point | null {
   const scene = view.scenes[beside.sceneId];
@@ -248,6 +249,7 @@ export function companionSpot(view: PlaceView, beside: Token, draft: Pick<TokenI
   const accept = (p: Point) => {
     const placed = probe(p);
     if (!withinCompanionReach(view.meta.settings, sceneGrid(scene), { ...placed, elevation: beside.elevation }, beside)) return false;
+    if (companionWalled(view as RoomState, placed, beside)) return false;
     return scene.blockMovement !== true || companionLegBlocker(view as RoomState, placed, beside) === null;
   };
   return firstFreeSpot({ grid: sceneGrid(scene), center: { x: beside.x + near.w / 2, y: beside.y + near.h / 2 }, footprint: fp, bounds: scene.bounds, occupied: occupiedBoxes(Object.values(view.tokens), beside.sceneId), accept });

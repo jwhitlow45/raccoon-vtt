@@ -490,6 +490,25 @@ describe("a squeeze, a resize and a companion placement (6)", () => {
     assert.equal(touchLanding(spirit, P1, lit, deps), null, "she sees where it would stand, so the form predicts the refusal");
   });
 
+  test("a Large companion lands on its character's side of a wall, though the step from its corner starts past it", () => {
+    const s = base();
+    s.characters.bree = character("bree", { name: "Bree", ownerIds: ["p1"], actor: actor({ effects: [BLINDED] }) });
+    s.tokens.bt = token("bt", { kind: "pc", name: "Bree", actor: { ref: "bree" }, x: 5, y: 5, disposition: "ally" });
+    lift(s, "party", { x: 0, y: 0, w: 24, h: 16 });
+    for (let y = 0; y < 16; y++) edge(s, `6,${y},w`, WALL);
+    const horse: OpOf<"token.create"> = {
+      t: "token.create",
+      token: { id: "wh", sceneId: "s1", kind: "npc", name: "Warhorse", size: "large", x: 6, y: 5, layer: "token", disposition: "ally", actor: { inline: actor({ hp: { cur: 15, max: 15, temp: 0 }, ac: 13, dmNotes: "" }) }, companion: { of: "bree", turn: "shared" } },
+    };
+    assert.equal(decide(horse, s), SOMETHING_BLOCKS);
+    const landed = touchLanding(horse, P1, s, deps);
+    assert.ok(landed && landed.op.t === "token.create");
+    assert.ok(landed.op.token.x + 2 <= 6, JSON.stringify(landed.op.token));
+    s.scenes.s1!.blockMovement = false;
+    assert.equal(touchLanding(horse, P1, s, deps), null, "where walls stop nothing it goes where the player put it");
+    assert.equal(decide(horse, s), "ok");
+  });
+
   test("a redo beside unheld ground is refused in place, in the generic words after its label", () => {
     const s = base();
     edge(s, "8,5,w", WALL);
