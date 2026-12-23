@@ -14,10 +14,11 @@ function column(cards: number) {
     offsetParent: null,
     offsetTop: 60,
     offsetHeight: 200,
+    offsetWidth: 300,
     scrollTop: 0,
     scrollHeight: 8 + cards * 108 + 20,
     clientHeight: 200,
-    getBoundingClientRect: () => ({ top: 60, bottom: 260, left: 0, right: 300 }),
+    getBoundingClientRect: () => ({ top: 60, bottom: 260, left: 0, right: 300, width: 300 }),
   };
   const items = Array.from({ length: cards }, (_, i) => {
     const offsetTop = 8 + i * 108;
@@ -26,10 +27,11 @@ function column(cards: number) {
       offsetParent: col,
       offsetTop,
       offsetHeight: 100,
+      offsetWidth: 300,
       scrollTop: 0,
       scrollHeight: 100,
       clientHeight: 100,
-      getBoundingClientRect: () => ({ top: 60 + offsetTop - col.scrollTop, bottom: 160 + offsetTop - col.scrollTop, left: 0, right: 300 }),
+      getBoundingClientRect: () => ({ top: 60 + offsetTop - col.scrollTop, bottom: 160 + offsetTop - col.scrollTop, left: 0, right: 300, width: 300 }),
     };
   });
   return { col, items };
@@ -84,9 +86,9 @@ describe("opening a panel on one of its sections (LP7-DICE-6)", () => {
   test("under the interface size's zoom the distance on screen is read back in the box's own pixels", () => {
     const { col, items } = column(4);
     // Drawn at 130%: the column 260 px tall on screen for its 200, each card where 1.3 times its offset puts it.
-    col.getBoundingClientRect = () => ({ top: 60, bottom: 320, left: 0, right: 390 });
+    col.getBoundingClientRect = () => ({ top: 60, bottom: 320, left: 0, right: 390, width: 390 });
     const card = items[2]!;
-    card.getBoundingClientRect = () => ({ top: 60 + (card.offsetTop - col.scrollTop) * 1.3, bottom: 190 + (card.offsetTop - col.scrollTop) * 1.3, left: 0, right: 390 });
+    card.getBoundingClientRect = () => ({ top: 60 + (card.offsetTop - col.scrollTop) * 1.3, bottom: 190 + (card.offsetTop - col.scrollTop) * 1.3, left: 0, right: 390, width: 390 });
     col.scrollTop = 20;
     startInScrollBox(card, 48, false, style);
     assert.equal(Math.round(col.scrollTop), 8 + 2 * 108 - 48);
@@ -123,9 +125,22 @@ describe("a question that opens out of sight in a panel's body (LP27-A-GS-1)", (
 
   test("under the interface size's zoom the distance on screen is read back in the box's own pixels", () => {
     const { col, items } = body(4);
-    col.getBoundingClientRect = () => ({ top: 60, bottom: 320, left: 0, right: 390 });
-    for (const card of items) card.getBoundingClientRect = () => ({ top: 60 + (card.offsetTop - col.scrollTop) * 1.3, bottom: 190 + (card.offsetTop - col.scrollTop) * 1.3, left: 0, right: 390 });
+    col.getBoundingClientRect = () => ({ top: 60, bottom: 320, left: 0, right: 390, width: 390 });
+    for (const card of items) card.getBoundingClientRect = () => ({ top: 60 + (card.offsetTop - col.scrollTop) * 1.3, bottom: 190 + (card.offsetTop - col.scrollTop) * 1.3, left: 0, right: 390, width: 390 });
     nearInScrollBox(items[2]!, style);
     assert.equal(Math.round(col.scrollTop), 324 - 200 + 20);
+  });
+
+  test("a line far off lands whole in a box whose height is a fraction of a pixel over what offsetHeight says", () => {
+    for (const zoom of [undefined, 1]) {
+      for (const start of [nearInScrollBox, (el: Parameters<typeof nearInScrollBox>[0], s: typeof style) => startInScrollBox(el, 8, false, s)]) {
+        const { col, items } = body(40);
+        const box = Object.assign(col, { currentCSSZoom: zoom });
+        box.getBoundingClientRect = () => ({ top: 60, bottom: 260.49, left: 0, right: 300, width: 300 });
+        box.scrollTop = 4000;
+        start(items[1]!, style);
+        assert.ok(Math.abs(box.scrollTop - 108) < 0.01, `${box.scrollTop} at a zoom of ${zoom}`);
+      }
+    }
   });
 });

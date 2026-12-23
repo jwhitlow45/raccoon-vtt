@@ -7,7 +7,7 @@ import { theme } from "../../lib/theme.ts";
 import { panelIsOpen } from "../../lib/folds.ts";
 import { useRoomScope } from "../../state/scope.ts";
 import { useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
-import { layoutWidth } from "../device/layout.ts";
+import { effectiveZoom, layoutWidth } from "../device/layout.ts";
 import { diceFoldsSlot, useDiceFolds } from "./diceFolds.ts";
 import { RecentRolls } from "./RecentRolls.tsx";
 import { RollOptions, useOptionsEndOnGroup } from "./RollOptions.tsx";
@@ -57,7 +57,7 @@ function revealUnderLine(row: HTMLElement, line: HTMLElement | null): void {
   const box = scrollBox(node);
   if (!box) return;
   const b = box.getBoundingClientRect();
-  const zoom = box.offsetHeight > 0 ? (b.bottom - b.top) / box.offsetHeight : 1;
+  const zoom = effectiveZoom(box, b.width);
   const r = row.getBoundingClientRect();
   // Once stuck, the line covers this much of the scroller's head: it takes back the pane's top padding.
   const covered = line ? line.getBoundingClientRect().height / zoom : 0;

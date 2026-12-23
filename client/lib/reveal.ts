@@ -1,3 +1,5 @@
+import { effectiveZoom, type ZoomedElement } from "../features/device/layout.ts";
+
 /**
  * Bringing a control into view inside the box that scrolls it, before
  * focus moves there. The fight alerts column scrolls as a whole
@@ -15,7 +17,7 @@
  */
 
 /** The parts of an element these read. The DOM's types in a test's fake elements. */
-type Node = {
+type Node = Omit<ZoomedElement, "getBoundingClientRect"> & {
   parentElement: Node | null;
   offsetParent: Node | null;
   offsetTop: number;
@@ -23,7 +25,7 @@ type Node = {
   scrollTop: number;
   scrollHeight: number;
   clientHeight: number;
-  getBoundingClientRect(): { top: number; bottom: number; left: number; right: number };
+  getBoundingClientRect(): { top: number; bottom: number; left: number; right: number; width: number };
   scrollTo?(options: { top: number; behavior: "smooth" | "auto" }): void;
 };
 
@@ -77,15 +79,17 @@ export function revealInScrollBox(el: Node, style: StyleOf = styleOf): void {
  * one of its sections. scrollIntoView would also scroll the sheet's own
  * frame when the box cannot go that far, taking the sheet's header out of
  * sight. The box need not be on `el`'s offset chain, so the distance comes
- * from the screen, divided by the interface size's zoom, which the box's
- * drawn height over its own gives.
+ * from the screen, divided by the interface size's zoom. The box's drawn
+ * height over offsetHeight is no measure of that zoom: offsetHeight is
+ * rounded to whole pixels, so a line 1,600 px away landed 1.5 px out
+ * (D-261223-155).
  */
 export function startInScrollBox(target: HTMLElement | Node, margin: number, smooth = false, style: StyleOf = styleOf): void {
   const el = target as Node;
   const box = scrollBox(el, style);
   if (!box) return;
   const b = box.getBoundingClientRect();
-  const zoom = box.offsetHeight > 0 ? (b.bottom - b.top) / box.offsetHeight : 1;
+  const zoom = effectiveZoom(box, b.width);
   const wanted = box.scrollTop + (el.getBoundingClientRect().top - b.top) / zoom - margin;
   const top = Math.max(0, Math.min(wanted, box.scrollHeight - box.clientHeight));
   if (box.scrollTo) box.scrollTo({ top, behavior: smooth ? "smooth" : "auto" });
@@ -104,7 +108,7 @@ export function nearInScrollBox(target: HTMLElement | Node, style: StyleOf = sty
   const box = scrollBox(el, style);
   if (!box) return;
   const b = box.getBoundingClientRect();
-  const zoom = box.offsetHeight > 0 ? (b.bottom - b.top) / box.offsetHeight : 1;
+  const zoom = effectiveZoom(box, b.width);
   const s = style(box);
   const viewTop = b.top + (parseFloat(s.scrollPaddingTop) || 0) * zoom;
   const viewBottom = b.top + (box.clientHeight - (parseFloat(s.scrollPaddingBottom) || 0)) * zoom;
