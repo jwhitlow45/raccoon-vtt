@@ -2937,7 +2937,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     await ops.send({ t: "actor.hp", target: { tokenId: bugbears[0]! }, change: { kind: "damage", amount: 3 } });
     await setUp(dm, dmCdp, { ...DESK, scale: 1 });
     await openSideTab(dm, "Log");
-    await dm.getByText("Bugbear (1) takes 3 damage, 24/27 left.", { exact: true }).waitFor();
+    await dm.getByText("The DM applied 3 damage to Bugbear (1), 24/27 left.", { exact: true }).waitFor();
     await shots.take(dm, "fe1-names-log-preview");
     // The dead row's unseen word and the Log's longer names, measured where they show (fe1-names alignment).
     await ops.send({ t: "encounter.end" }).catch(() => {});
@@ -2966,7 +2966,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
         const at = `${view.width} x ${view.height} at ${Math.round(view.scale * 100)}%`;
         // A fresh page for each, since a phone's Panels button closes the tracker's sheet rather than listing the panels.
         await setUp(dm, dmCdp, view);
-        const logged = (await openLog()).locator("li").filter({ hasText: /Bugbear \(1\) takes 3 damage/ }).first();
+        const logged = (await openLog()).locator("li").filter({ hasText: /applied 3 damage to Bugbear \(1\)/ }).first();
         await logged.scrollIntoViewIfNeeded();
         off.push(...alignmentLines(await measureAlignment(logged), `the Log's Bugbear line at ${at}`));
         await shots.take(dm, `fe1-names-log-${view.width}-${Math.round(view.scale * 100)}`);

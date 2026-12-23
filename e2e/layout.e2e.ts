@@ -854,7 +854,7 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
       await openPanel(phone, "Log");
       const dialog = modal(phone);
       await dialog.waitFor();
-      const line = dialog.locator("li", { hasText: `${name} takes 1 damage` });
+      const line = dialog.locator("li", { hasText: `The DM applied 1 damage to ${name}` });
       await line.waitFor();
       const fit = await line.evaluate((el) => {
         type El = { scrollWidth: number; clientWidth: number; getBoundingClientRect(): { left: number; right: number; width: number }; closest(s: string): El; querySelector(s: string): El };

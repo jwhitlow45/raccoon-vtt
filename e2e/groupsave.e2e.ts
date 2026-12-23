@@ -684,6 +684,14 @@ describe("raccoon-vtt group save", { timeout: 300_000 }, () => {
     const source = dmSocket.state!.tokens[run.dragon.id]!.actor;
     assert.ok("inline" in source);
     assert.equal(source.inline.uses?.["actions:fire-breath"]?.used, 1, "Apply embeds the recharge spend in its one outcome");
+    // The breath's HP lines name the wyrmling, for the DM and for Pat, who sees it (docs/design/design-v1-damage-source.md A3).
+    for (const watch of [dmSocket, playerSocket]) {
+      const breath = await waitFor(`the breath's three HP lines on ${watch === dmSocket ? "the DM's" : "Pat's"} socket`, () => {
+        const lines = hpLines(watch.state?.log).slice(-3);
+        return lines.length === 3 && lines.every((l) => l.source?.creatures !== undefined) ? lines : null;
+      });
+      for (const line of breath) assert.deepEqual(line.source, { by: dmSocket.you!.memberId, dm: true, creatures: [{ tokenId: run.dragon.id }] });
+    }
     await shots.take(dm, "groupsave-no-save-own-amount-130");
   });
 
