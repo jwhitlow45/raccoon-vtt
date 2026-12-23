@@ -71,15 +71,15 @@ describe("a scene's Fog and vision and Light settings", () => {
     assert.equal(fogNote({ fogEnabled: true }).warning, false);
   });
 
-  test("on a per-player scene the fog line speaks of each player's own map and of what creatures that share sight add to every map (review PV5-OPUS-5)", () => {
+  test("on a per-player scene the fog line speaks of each player's own map and of what creatures that share sight, and characters in the party that nobody plays yet, add to every map (review PV5-OPUS-5)", () => {
     const perPlayer = { on: true, light: "dark" as const, perPlayer: true as const };
     const whole = { on: true, light: "dark" as const };
     for (const fogEnabled of [true, false]) {
       const own = fogNote({ fogEnabled, vision: perPlayer });
       assert.equal(own.warning, !fogEnabled);
       assert.match(own.text, /Each player/, `fog ${fogEnabled ? "on" : "off"}: ${own.text}`);
-      assert.match(own.text, /creatures that share sight/, `fog ${fogEnabled ? "on" : "off"}: ${own.text}`);
-      assert.doesNotMatch(own.text, /the party/, `fog ${fogEnabled ? "on" : "off"}: ${own.text}`);
+      assert.match(own.text, /creatures that share sight and characters in the party that nobody plays yet/, `fog ${fogEnabled ? "on" : "off"}: ${own.text}`);
+      assert.doesNotMatch(own.text, /Ground the party|the party's sight/, `fog ${fogEnabled ? "on" : "off"}: ${own.text}`);
       assert.equal(fogNote({ fogEnabled, vision: whole }).text, fogNote({ fogEnabled }).text, "a whole-party scene keeps its words");
     }
     assert.equal(fogNote({ fogEnabled: true, vision: whole }).text, "Ground the party has seen stays on players' maps, dimmed, with no creatures on it.");
@@ -123,7 +123,7 @@ describe("a scene's Fog and vision and Light settings", () => {
       SIGHT_CHOICES.map((c) => [c.label, c.help]),
       [
         ["Whole party", "Every player sees what any party creature sees, and the party shares one map."],
-        ["Per player", "Each player sees only what their own creatures see, and creatures that share sight with the party. Each player keeps their own map of where they have been. At most 6 players per scene."],
+        ["Per player", "Each player sees only through their own creatures, and through creatures that share sight and characters in the party that nobody plays yet. Each player keeps their own map of where they have been. At most 6 players per scene."],
       ],
     );
     assert.equal(visionOnHelp({ vision: { on: true, light: "dark", perPlayer: true } }), "On: each player sees only what their own creatures see, by their senses and the light around them.");

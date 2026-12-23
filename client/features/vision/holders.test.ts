@@ -57,8 +57,8 @@ describe("who sees for themselves (7.1)", () => {
 
   test("its words", () => {
     assert.equal(untickQuestion("Ana"), "Untick Ana? They forget their map of this scene.");
-    assert.equal(sharedOnlyText("Gus"), "Gus sees only what creatures that share sight see here.");
-    assert.equal(HOLDERS_UNDER, "Players not ticked, and the table display, see only what creatures that share sight with the party see.");
+    assert.equal(sharedOnlyText("Gus"), "Gus sees here only through creatures that share sight and characters in the party that nobody plays yet.");
+    assert.equal(HOLDERS_UNDER, "Players not ticked, and the table display, see only through creatures that share sight and characters in the party that nobody plays yet.");
   });
 });
 

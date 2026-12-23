@@ -105,12 +105,20 @@ export function sightShown(scene: Pick<Scene, "vision">): boolean {
   return scene.vision?.on === true || scene.vision?.perPlayer === true;
 }
 
+/**
+ * Whose sight every player and the table display have on a per-player
+ * scene (shared/rules/vision.ts lendsTo), in the words of every sentence
+ * about it: a character in the party that no player plays lends without
+ * the Shares sight switch.
+ */
+export const SHARED_EYES = "creatures that share sight and characters in the party that nobody plays yet";
+
 export const SIGHT_CHOICES: readonly { value: SightChoice; label: string; help: string }[] = [
   { value: "party", label: "Whole party", help: "Every player sees what any party creature sees, and the party shares one map." },
   {
     value: "player",
     label: "Per player",
-    help: `Each player sees only what their own creatures see, and creatures that share sight with the party. Each player keeps their own map of where they have been. At most ${LIMITS.sightHoldersPerScene} players per scene.`,
+    help: `Each player sees only through their own creatures, and through ${SHARED_EYES}. Each player keeps their own map of where they have been. At most ${LIMITS.sightHoldersPerScene} players per scene.`,
   },
 ];
 
@@ -166,17 +174,17 @@ export function phaseWithLight(phases: readonly MapPhase[] | undefined, phaseId:
 /**
  * The Fog and vision settings' words for the scene's fog while party
  * vision is on. On a per-player scene each map is a player's own, and what
- * creatures that share sight see goes on every map (review PV5-OPUS-5).
+ * SHARED_EYES see goes on every map (review PV5-OPUS-5).
  */
 export function fogNote(scene: Pick<Scene, "fogEnabled" | "vision">): { text: string; warning: boolean } {
   const perPlayer = scene.vision?.perPlayer === true;
   if (scene.fogEnabled) {
     return perPlayer
-      ? { text: "Each player's map keeps the ground their own creatures have seen, and every map keeps what creatures that share sight have seen, dimmed, with no creatures on it.", warning: false }
+      ? { text: `Each player's map keeps the ground their own creatures have seen, and every map keeps what ${SHARED_EYES} have seen, dimmed, with no creatures on it.`, warning: false }
       : { text: "Ground the party has seen stays on players' maps, dimmed, with no creatures on it.", warning: false };
   }
   return perPlayer
-    ? { text: "Explored ground is not remembered while fog is off. Each player sees the whole map dimmed outside what their own creatures and creatures that share sight see.", warning: true }
+    ? { text: `Explored ground is not remembered while fog is off. Each player sees the whole map dimmed outside the sight of their own creatures, and of ${SHARED_EYES}.`, warning: true }
     : { text: "Explored ground is not remembered while fog is off. Players see the whole map dimmed outside the party's sight.", warning: true };
 }
 

@@ -6,6 +6,7 @@ import { holderOf } from "#shared/rules/attach.ts";
 import { HOLDERS_FULL } from "#shared/reducer/map.ts";
 import { displayName } from "../../lib/scene.ts";
 import type { Labels } from "../../lib/labels.ts";
+import { SHARED_EYES } from "./settings.ts";
 
 /**
  * Who sees for themselves on a per-player scene, and what the Vision
@@ -53,12 +54,12 @@ export function untickQuestion(name: string): string {
   return `Untick ${name}? They forget their map of this scene.`;
 }
 
-/** A player whose entry is off sees only what creatures that share sight see (6.1). */
+/** A player whose entry is off sees by the shared sight alone (6.1). */
 export function sharedOnlyText(name: string): string {
-  return `${name} sees only what creatures that share sight see here.`;
+  return `${name} sees here only through ${SHARED_EYES}.`;
 }
 
-export const HOLDERS_UNDER = "Players not ticked, and the table display, see only what creatures that share sight with the party see.";
+export const HOLDERS_UNDER = `Players not ticked, and the table display, see only through ${SHARED_EYES}.`;
 
 /** Names joined as a sentence lists them: "Ana", "Ana and Ben", "Ana, Ben and Cy". */
 function listed(names: readonly string[]): string {
@@ -90,8 +91,8 @@ export function lendsText(view: Pick<RoomState, "members" | "holders" | "charact
  * The riders whose controlled mount not every player sees, on a
  * per-player scene (7.1, risk 2): a mount shares a rider's turn only while
  * every player sees both (shared/reducer/encounter.ts sharedMounts), and
- * there every player sees only what creatures that share sight see. The
- * DM keeps the turn by making the mount always visible. A mount the DM hid
+ * there every player sees only through the same creatures (settings.ts
+ * SHARED_EYES). The DM keeps the turn by making the mount always visible. A mount the DM hid
  * is left out, since being hidden is why. Behind a blackout the answer is
  * the same, since a blackout ends. On a hex scene the server marks what
  * every player sees (project.ts seenAllMarked), since the DM's view holds

@@ -62,11 +62,11 @@ describe("Fog and vision on a per-player scene (7.1, 11)", () => {
     const sight = /<div data-vision-sight[\s\S]*?(<div role="radiogroup"[^>]*>)/;
     const sightGroup = new RegExp(sight.exec(html)![1]!.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
     assert.equal(named(html, sightGroup, "aria-labelledby"), "Sight");
-    assert.match(named(html, sightGroup, "aria-describedby"), /^Each player sees only what their own creatures see/);
+    assert.match(named(html, sightGroup, "aria-describedby"), /^Each player sees only through their own creatures, and through creatures that share sight/);
     assert.equal(named(html, /<div role="group"[^>]*aria-describedby[^>]*>/, "aria-labelledby"), "Who sees for themselves");
-    assert.equal(named(html, /<div role="group"[^>]*aria-describedby[^>]*>/, "aria-describedby"), "Players not ticked, and the table display, see only what creatures that share sight with the party see.");
-    assert.match(html, /Gus sees only what creatures that share sight see here\./);
-    assert.doesNotMatch(html, /Ana sees only/, "Ana's entry is on");
+    assert.equal(named(html, /<div role="group"[^>]*aria-describedby[^>]*>/, "aria-describedby"), "Players not ticked, and the table display, see only through creatures that share sight and characters in the party that nobody plays yet.");
+    assert.match(html, /Gus sees here only through creatures that share sight and characters in the party that nobody plays yet\./);
+    assert.doesNotMatch(html, /Ana sees here only/, "Ana's entry is on");
     assert.match(html, /<input type="radio"[^>]*checked=""[^>]*value="player"/);
     assert.ok(html.indexOf("data-vision-sight") > html.indexOf("Players see"), "after Players see");
     assert.ok(html.indexOf("data-vision-sight") < html.indexOf(">Switches<"), "before the fold");
