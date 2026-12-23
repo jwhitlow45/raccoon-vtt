@@ -27,7 +27,9 @@ import { ConsoleWatch, OpSocket, openPage, openSideTab, sideTabName, Shots, Sock
  * "Save changes" once a saved encounter changed.
  *
  * And the same encounter saved from this DM's second device while its
- * editor is open (encfb-8).
+ * editor is open (encfb-8), and an encounter left unsaved for another tab
+ * or by a phone sheet's X, which comes back as it was (encfb-9, on the page
+ * encfb-8 leaves).
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus twenty-seven, one file
  * after another. The other environment variables are the smoke run's
@@ -482,6 +484,65 @@ describe("raccoon-vtt: the Encounters panel's lines at every size", { timeout: 6
     await tells("This encounter has changed. No longer in it: Ogre ×1.");
     await button("Saved").waitFor();
     await waitFor("this list saved", () => saved()?.monsters.map((m) => ("srdId" in m ? m.srdId : "")).join() === "goblin-warrior,wolf" || null);
+  });
+
+  test("encfb-9. an unsaved encounter comes back as it was left after another tab at 1440 x 900, as the window narrows to 390 x 844 and after the sheet's X there, Back still asks, and Leave room asks too", async () => {
+    // On the page the step before left: this file's loads already come near the 20 snapshots a minute the server gives one session.
+    const back = dm.getByRole("button", { name: "Back to Encounters", exact: true });
+    const discard = dm.getByRole("button", { name: "Discard changes?", exact: true });
+    await openEncounters(dm);
+    await back.click();
+    const panel = await newEncounter(dm, "wolf", "Wolf");
+    await panel.getByLabel("Encounter name").fill("Ford");
+    await addRow(panel, "Wolf").click();
+    await panel.getByRole("checkbox", { name: "Hidden from players" }).check();
+    const asLeft = async (root: Locator) => {
+      await root.getByRole("button", { name: "Remove Wolf" }).waitFor();
+      assert.equal(await root.getByLabel("Encounter name").inputValue(), "Ford");
+      assert.ok(await root.getByRole("button", { name: "Save encounter", exact: true }).isEnabled());
+      assert.ok(await root.getByRole("checkbox", { name: "Hidden from players" }).isChecked(), "monsters ticked hidden would go down in the open");
+    };
+
+    await openSideTab(dm, "Characters");
+    await panel.waitFor({ state: "detached" });
+    await openSideTab(dm, "Encounters");
+    await asLeft(panel);
+
+    await openSideTab(dm, "Menu");
+    const menu = dm.getByRole("navigation", { name: "Room menu" });
+    await menu.getByRole("button", { name: /^Leave room/ }).click();
+    const asks = menu.getByRole("group", { name: "Leave the room" });
+    await asks.getByText("Your encounter has changes you haven't saved. Leave anyway? You lose the changes.", { exact: true }).waitFor();
+    await shots.take(dm, "encfb-leave-room-asks");
+    await asks.getByRole("button", { name: "Stay", exact: true }).click();
+    await asks.waitFor({ state: "detached" });
+    await openSideTab(dm, "Encounters");
+
+    await dm.setViewportSize({ width: 390, height: 844 });
+    const sheet = dm.locator('dialog[data-rvtt-sheet][aria-label="Encounters"]');
+    const shutAndOpen = async () => {
+      await sheet.getByRole("button", { name: "Close Encounters", exact: true }).click();
+      await sheet.waitFor({ state: "detached" });
+      await openEncounters(dm);
+    };
+    await asLeft(sheet);
+    await shutAndOpen();
+    await asLeft(sheet);
+    await shots.take(dm, "encfb-back-after-x");
+    await back.click();
+    await discard.click();
+    const horde = sheet.getByRole("button", { name: /^Horde/ });
+    await horde.waitFor();
+    await shutAndOpen();
+    await horde.click();
+    await sheet.getByLabel("Encounter name").fill("Horde at dawn");
+    await shutAndOpen();
+    await sheet.getByRole("button", { name: "Save changes", exact: true }).waitFor();
+    assert.equal(await sheet.getByLabel("Encounter name").inputValue(), "Horde at dawn");
+    await back.click();
+    await discard.click();
+    await horde.waitFor();
+    assert.equal(dmSocket.state?.savedEncounters[run.horde]?.name, "Horde", "nothing was saved by leaving");
   });
 
   test("enc46-3. no console errors", () => {
