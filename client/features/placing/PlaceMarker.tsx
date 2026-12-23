@@ -168,6 +168,7 @@ function PlaceMarker(props: { marker: Marker; placer: Placer; ctx: ToolContext; 
   };
 
   const describedBy = useId();
+  const warns = placer.warns?.(ctx) ?? null;
   const at = useChromeCamera(props.chrome, true);
   if (!at) return null;
   const shapes = ghostShapes(at.pick, at.camera, ghosts, marker.at);
@@ -205,7 +206,7 @@ function PlaceMarker(props: { marker: Marker; placer: Placer; ctx: ToolContext; 
         ))}
       </svg>
       <span id={describedBy} style={VISUALLY_HIDDEN}>
-        {markerDescription(grid)}
+        {warns === null ? markerDescription(grid) : `${warns} ${markerDescription(grid)}`}
       </span>
     </div>
   );

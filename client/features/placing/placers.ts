@@ -28,6 +28,8 @@ export type Placer = {
   commit(world: Point, ctx: ToolContext): Placed;
   /** What waits, in the words of the options row: "3 × Goblin Warrior", "a pin". */
   what(ctx: ToolContext): string;
+  /** What the next commit would open to players for good, for the marker's description, or null. A tool whose things open nothing leaves it out. */
+  warns?(ctx: ToolContext): string | null;
 };
 
 /** The placers of this Room page by their tool's id. Each tool puts its own in as it activates. */

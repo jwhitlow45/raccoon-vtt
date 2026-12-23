@@ -1,0 +1,100 @@
+import "../../components/testing/register.ts";
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+import { createElement, Fragment, type FunctionComponent, type ReactNode } from "react";
+import { boardPickFor, DrawnHeightsMemo } from "../../canvas/boardPick.ts";
+import { TOP_DOWN } from "../../lib/view.ts";
+import { RoomScope } from "../../state/scope.ts";
+import { described, elements, markup, tower, words } from "../party/table.testutil.ts";
+import { placersSlot } from "../placing/placers.ts";
+import type { ToolContext } from "../tools.ts";
+import { placementSlot, type Pending } from "./placement.ts";
+
+/*
+ * Add token says before the tap that a party character opens a floor to
+ * players (docs/design/design-v1-prepared-party.md 3): in a second line of its
+ * row, and in the description of its Place button and of the marker, which
+ * place without a tap.
+ */
+
+const { placeTool } = await import("./placeTool.tsx");
+const { PlaceMarkerHost } = await import("../placing/PlaceMarker.tsx");
+
+type State = ReturnType<typeof tower>;
+const THORN: Pending = { kind: "character", characterId: "thorn", name: "Thorn" };
+const BREE: Pending = { kind: "character", characterId: "bree", name: "Bree" };
+const marked = () => tower((s) => (s.characters.thorn!.party = true));
+
+/** A page with Add token holding `pending`, its marker shown or not. */
+function holding(pending: Pending, sceneId: string, marker = false): RoomScope {
+  const scope = new RoomScope();
+  const store = scope.get(placementSlot).store;
+  store.setState({ pending, marker: marker ? { tool: placeTool.id, at: { x: 2.5, y: 2.5 }, steps: { x: 0, y: 0 }, edge: false, moved: true, sceneId } : null });
+  // A static render reads a store's first state, so this one's is whatever it holds.
+  Object.assign(store, { getInitialState: store.getState });
+  return scope;
+}
+
+/** Add token's row, on a DM's device showing `sceneId`. */
+function row(view: State, pending: Pending, sceneId: string, marker = false): { under: string | null; line: string; button: string } {
+  const on = { sceneId, scope: holding(pending, sceneId, marker) };
+  const Options = placeTool.Options as FunctionComponent;
+  const html = markup(view, on, createElement(Options));
+  // A static render measures nothing, so the strip draws no slot in the row, and the button is drawn by itself.
+  const slots = elements(view, on, () => Options({}) as ReactNode)[0]!.props.slots as { id: string; control: ReactNode }[];
+  const place = markup(view, on, createElement(Fragment, null, slots.find((s) => s.id === "here")!.control));
+  const under = /<span data-options-under="" style="([^"]*)">([^<]*)<\/span>/.exec(html);
+  return {
+    under: under ? words(under[2]!).trim() : null,
+    line: words(/data-options-line="shown"[^>]*>(.*?)<\/div>/.exec(html)?.[1] ?? ""),
+    button: described(place, /<button[^>]*>/),
+  };
+}
+
+const ATTIC = "Players haven't reached Attic. Placing Thorn here opens it to them.";
+
+describe("Add token's second line", () => {
+  test("says which floor a character in the party opens, under what the tap does, and on the button that places without a tap", () => {
+    const got = row(marked(), THORN, "a");
+    assert.equal(got.under, ATTIC);
+    assert.match(got.line, /the map to place Thorn\. Players haven't reached Attic\./, "in the polite line, after its words");
+    assert.equal(got.button, ATTIC);
+  });
+
+  test("a character a player plays says it too, and one that counts for nobody does not", () => {
+    assert.match(row(tower(), BREE, "a").under ?? "", /Placing Bree here opens it/);
+    assert.deepEqual([row(tower(), THORN, "a").under, row(tower(), THORN, "a").button], [null, ""]);
+  });
+
+  test("nothing on a floor the players reached, on another scene, or for a blank token", () => {
+    assert.equal(row(marked(), THORN, "g").under, null);
+    assert.equal(row(marked(), THORN, "camp").under, null);
+    assert.equal(row(marked(), { kind: "blank", tokenKind: "pc" }, "a").under, null);
+  });
+
+  test("several placed at once are named as the row names them", () => {
+    const batch: Pending = { kind: "batch", what: "Thorn and Bree", place: () => ({ placed: null, why: null }), preview: () => [], party: () => ["thorn", "bree"] };
+    assert.equal(row(tower(), batch, "a").under, "Players haven't reached Attic. Placing Thorn and Bree here opens it to them.");
+  });
+
+  test("it stays under the line for the marker, and the marker's own description says it first", () => {
+    const view = marked();
+    const got = row(view, THORN, "a", true);
+    assert.equal(got.under, ATTIC);
+    assert.match(got.line, /^Arrow keys move the marker\./);
+    const marker = (sceneId: string) => {
+      const scope = holding(THORN, sceneId, true);
+      const ctx = { scope, scene: view.scenes[sceneId]!, role: "dm", camera: () => ({ x: 0, y: 0, scale: 40 }), getState: () => ({ view, sceneId, local: { tool: placeTool.id } }), actions: { newId: () => "n" } } as unknown as ToolContext;
+      placeTool.activate!(ctx);
+      assert.ok(scope.get(placersSlot).has(placeTool.id));
+      const camera = { x: 0, y: 0, scale: 40 };
+      const pick = boardPickFor({ room: view, scene: ctx.scene, role: "dm", fog: true, view: TOP_DOWN, camera, lowPower: false }, new DrawnHeightsMemo());
+      const chrome = { iso: false, rendered: camera, zoom: 1, pickOf: () => pick };
+      const html = markup(view, { sceneId, scope }, createElement(PlaceMarkerHost, { ctx, tool: placeTool.id, scene: view.scenes[sceneId]!, view: TOP_DOWN, chrome, zoom: 1, viewportKey: "k" }));
+      return described(html, /<div[^>]*data-place-marker[^>]*>/);
+    };
+    assert.ok(marker("a").startsWith(`${ATTIC} `), marker("a"));
+    assert.ok(marker("g").length > 0);
+    assert.doesNotMatch(marker("g"), /haven't reached/);
+  });
+});

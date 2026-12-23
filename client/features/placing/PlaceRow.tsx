@@ -1,3 +1,4 @@
+import { useId } from "react";
 import { useStore } from "zustand";
 import { useScoped } from "../../state/scope.ts";
 import { OptButton, type Slot, type StripLine } from "../measure/controls.tsx";
@@ -15,21 +16,30 @@ export function useMarkerShown(): boolean {
   return useStore(useScoped(placementSlot).store, (s) => s.marker !== null);
 }
 
-/** The line while the marker shows, or `tap`, the tool's own line for a tap on the map. */
+/** The line while the marker shows, or `tap`, the tool's own line for a tap on the map. What the placement opens stands under either (StripLine `under`). */
 export function placeLine(marked: boolean, what: string, tap: StripLine): StripLine {
-  return marked ? { tone: tap.tone, content: `Arrow keys move the marker. Enter places ${what} there.`, worded: true } : tap;
+  return marked ? { ...tap, content: `Arrow keys move the marker. Enter places ${what} there.`, worded: true } : tap;
 }
 
-export function placeHere(priority: number): Slot {
-  return { id: "here", priority, control: <PlaceHereButton /> };
+/** `warns` is what the placement opens to players, the button's description, so it is read before the press. */
+export function placeHere(priority: number, warns: string | null = null): Slot {
+  return { id: "here", priority, control: <PlaceHereButton warns={warns} /> };
 }
 
-function PlaceHereButton() {
+function PlaceHereButton(props: { warns: string | null }) {
   const slot = useScoped(placementSlot);
   const marked = useMarkerShown();
+  const warnsId = useId();
   return (
-    <OptButton ends onClick={() => slot.host?.commit()}>
-      {marked ? "Place at the marker" : "Place in the middle"}
-    </OptButton>
+    <>
+      <OptButton ends describedBy={props.warns === null ? undefined : warnsId} onClick={() => slot.host?.commit()}>
+        {marked ? "Place at the marker" : "Place in the middle"}
+      </OptButton>
+      {props.warns === null ? null : (
+        <span id={warnsId} hidden>
+          {props.warns}
+        </span>
+      )}
+    </>
   );
 }

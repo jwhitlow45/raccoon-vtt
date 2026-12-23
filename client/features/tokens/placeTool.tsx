@@ -4,9 +4,10 @@ import type { TokenInput } from "#shared/protocol.ts";
 import type { ToolContext, ToolDef, ToolPointer } from "../tools.ts";
 import { pointerWords } from "../../lib/pointerWords.ts";
 import { useRoomScope } from "../../state/scope.ts";
-import { useRoomUi } from "../../state/view.ts";
+import { useRoomUi, useRoomView, type RoomView } from "../../state/view.ts";
 import { ChoiceRows, OptButton, OptionsStrip, PickCloses, ValueChip } from "../measure/controls.tsx";
 import { placeOnGround } from "../movement/ground.ts";
+import { placingOpens } from "../party/markOpens.ts";
 import { placeHere, placeLine, useMarkerShown } from "../placing/PlaceRow.tsx";
 import { placersSlot, type Placed, type Placer } from "../placing/placers.ts";
 import type { Point } from "./factory.ts";
@@ -65,7 +66,13 @@ const tokenPlacer: Placer = {
   },
   commit: placeAt,
   what: (ctx) => describePending(ctx.scope.get(placementSlot).store.getState().pending),
+  warns: (ctx) => opensNow(ctx.getState(), ctx.scope.get(placementSlot).store.getState().pending),
 };
+
+/** The floor the next tap would open to players, in words, or null (features/party/markOpens.ts placingOpens). */
+function opensNow(s: Pick<RoomView, "view" | "sceneId">, pending: Pending): string | null {
+  return s.view ? placingOpens(s.view, pending, s.sceneId) : null;
+}
 
 export const placeTool: ToolDef = {
   id: PLACE_TOOL_ID,
@@ -105,7 +112,9 @@ export const placeTool: ToolDef = {
 /**
  * What the next tap will place, and the ways to pick something else
  * (docs/design/design-v1-tool-options.md 9.7): the blank kind as a chip, then
- * Monster… and Character…, or Cancel once something is chosen.
+ * Monster… and Character…, or Cancel once something is chosen. Before a
+ * tap that would open a floor to players, a second line says so
+ * (docs/design/design-v1-prepared-party.md 3).
  */
 function PlaceOptions() {
   const scope = useRoomScope();
@@ -113,14 +122,15 @@ function PlaceOptions() {
   const ui = useRoomUi();
   const marked = useMarkerShown();
   const what = describePending(pending);
+  const opens = useRoomView((s) => opensNow(s, pending));
   if (pending.kind !== "blank") {
     return (
       <OptionsStrip
         tool="Add token"
         task
-        line={placeLine(marked, what, { tone: "hint", content: pointerWords("Tap the map to place {what}.", { what }), worded: true })}
+        line={placeLine(marked, what, { tone: "hint", content: pointerWords("Tap the map to place {what}.", { what }), worded: true, ...(opens === null ? {} : { under: opens }) })}
         slots={[
-          placeHere(2),
+          placeHere(2, opens),
           {
             id: "cancel",
             priority: 1,

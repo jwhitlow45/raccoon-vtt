@@ -226,7 +226,19 @@ export type LineTone = "hint" | "reading" | "warning" | "status";
  * `worded` says a string's words are done: it holds names from the room, so its source chose Tap or Click
  * with pointerWords(template, names) and the line never reads them again.
  */
-export type StripLine = { tone: LineTone; content: ReactNode; finding?: boolean; worded?: true };
+export type StripLine = {
+  tone: LineTone;
+  content: ReactNode;
+  finding?: boolean;
+  worded?: true;
+  /**
+   * What the next tap does that cannot be taken back, such as a floor it
+   * opens to players: a line of its own under the words, in the warning
+   * color. It wraps rather than ending in an ellipsis, and stays while the
+   * options are tucked, since the tap still works then.
+   */
+  under?: string;
+};
 
 /**
  * A wait's words in the options line: the small loading line, muted,
@@ -712,7 +724,8 @@ function MoreGroup(props: { title: string | undefined; slots: readonly Slot[] })
  * anything, so a tap on it never reaches the map. While a popover stands
  * over it, it is hidden from sight but stays the one polite live region,
  * so a reading that changes is still spoken. Tucked mid-task, it reads
- * "<tool> options hidden. Tap to show." and shows them again (5.4).
+ * "<tool> options hidden. Tap to show." and shows them again (5.4). A
+ * line's warning (`under`) stands below either, always whole.
  */
 function OptionsLine(props: { line: StripLine | null; tool: string; frame: OptionsFrame | null; hidden: boolean; tucked: boolean; task: boolean }) {
   const { line, frame } = props;
@@ -809,6 +822,13 @@ function OptionsLine(props: { line: StripLine | null; tool: string; frame: Optio
         </button>
       ) : (
         inner
+      )}
+      {line?.under === undefined ? null : (
+        // The space keeps the two lines apart where a screen reader runs them together.
+        <span data-options-under="" style={{ display: "block", fontSize: theme.font.small, color: LINE_COLORS.warning, overflowWrap: "anywhere" }}>
+          {" "}
+          {line.under}
+        </span>
       )}
     </div>
   );
@@ -1479,6 +1499,8 @@ export function OptButton(props: {
   row?: boolean;
   /** The shortcut it does (state/shortcuts.ts keyHint), whose key its tooltip adds and `aria-keyshortcuts` holds, never its name: Undo's Ctrl+Z. */
   shortcut?: string;
+  /** The id of the element that holds its description, as `aria-describedby`. */
+  describedBy?: string;
 }) {
   const place = useSlotPlace();
   if (place?.at === "measure") return <OptButtonFace {...props} form={place.form} />;
@@ -1528,6 +1550,7 @@ function LiveOptButton(props: Parameters<typeof OptButton>[0] & { place: SlotPla
       disabled={props.disabled && !atLimit}
       aria-disabled={atLimit || undefined}
       aria-label={props.name ?? (short ? (hasWords(props.short) ? undefined : props.label) : children === undefined ? props.label : accessibleName(children, props.label))}
+      aria-describedby={props.describedBy}
       data-rvtt-action={props.action}
       aria-keyshortcuts={keys?.aria}
       title={tip === undefined ? undefined : withKey(tip, keys)}
