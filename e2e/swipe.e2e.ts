@@ -632,9 +632,9 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
     const across = sheet.getByLabel("Squares across");
     await across.scrollIntoViewIfNeeded();
     const was = await across.inputValue();
+    // Entering a number box selects its number, so what is typed is the whole new one. End would keep the old one, but moves no caret on a Mac.
     await across.focus();
-    await dm.keyboard.press("End");
-    await dm.keyboard.type("5");
+    await dm.keyboard.type(`${was}5`);
     const h = await steadyRect(sheet);
     await swipe(dmCdp, await headerPoint(sheet), closePast(h.height));
     assert.equal(await settled(sheet), "rest", "a changed field let the swipe close the sheet");
