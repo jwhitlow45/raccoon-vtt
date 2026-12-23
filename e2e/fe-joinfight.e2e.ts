@@ -23,7 +23,7 @@ import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
  * - fe-joinfight-6: both help lines sit in line and whole at every window and interface size.
  * - fe-joinfight-7: no page logged an error.
  *
- * It runs with `pnpm test:e2e` on E2E_PORT plus eighty-eight, one file
+ * It runs with `pnpm test:e2e` on E2E_PORT plus eighty-nine, one file
  * after another.
  */
 
@@ -76,8 +76,8 @@ function actor(max: number) {
 const row = (tokenId: string) => dmSocket.state?.encounter?.entries.find((e) => e.tokenId === tokenId);
 const addButton = (name: string) => pat.getByRole("button", { name: `Add ${name}`, exact: true });
 
-/** A section of a tracker by a line in it, the innermost one. */
-const sectionWith = (root: Page | Locator, line: string) => root.locator("section").filter({ has: root.getByText(line, { exact: true }) }).last();
+/** A section of a tracker by a line in it, the innermost one. The line is looked for from the page, since a filter looks inside each section, where the tracker is not. */
+const sectionWith = (tracker: Locator, line: string) => tracker.locator("section").filter({ has: tracker.page().getByText(line, { exact: true }) }).last();
 
 async function reveal(setting: OrderReveal): Promise<void> {
   await ops.send({ t: "room.update", settings: { playersSeeOrder: setting } } as never);
