@@ -503,15 +503,14 @@ describe("time spans on effects", () => {
     const tiles = section.getByRole("button", { name: /Frightened/ });
     await section.getByRole("group", { name: "Recent", exact: true }).getByRole("button", { name: /Frightened/ }).waitFor();
     assert.equal(await tiles.count(), 2);
-    const focused = () =>
-      dm.evaluate(() => (globalThis as unknown as { document: { activeElement: { getAttribute(name: string): string | null } | null } }).document.activeElement?.getAttribute("data-effect-tile") ?? null);
-    for (const [at, mark] of [[1, "frightened"], [0, "recent:frightened"]] as const) {
+    // The grid's tile first: the Recent copy is drawn above it, so it is the one a wrong look-up finds.
+    for (const [at, which] of [[1, "its grid"], [0, "Recent"]] as const) {
       await tiles.nth(at).focus();
       await dm.keyboard.press("Enter");
       await section.getByRole("button", { name: "Back", exact: true }).focus();
       await dm.keyboard.press("Enter");
       await section.getByRole("button", { name: "Close", exact: true }).waitFor();
-      await waitFor(`focus on tile ${mark}`, async () => ((await focused()) === mark ? true : null));
+      await waitFor(`focus on the tile in ${which}`, async () => ((await tiles.nth(at).evaluate((el) => (el as unknown as { ownerDocument: { activeElement: unknown } }).ownerDocument.activeElement === el)) ? true : null));
     }
     await section.getByRole("button", { name: "Close", exact: true }).click();
   });
@@ -588,5 +587,66 @@ describe("time spans on effects", () => {
     assert.equal(find()?.level, 2, "Save keeps the other device's count");
     await ops.send({ t: "actor.effect.remove", target: bree, effectId: id });
     await waitFor("Hasted off Bree", () => (find() ? null : true));
+  });
+
+  test("fe1-cond-5. a field whose whole value is selected keeps it selected as it follows another device, so typing replaces the new value", async () => {
+    const bree = { characterId: run.bree };
+    const id = uuidv7();
+    const tired = uuidv7();
+    const find = (effect: string): Effect | undefined => effectsOf(dmSocket, run.bree).find((e) => e.id === effect);
+    await ops.send({ t: "actor.effect.add", target: bree, effect: { id, key: "concentrating", level: 1, spell: "Bless" } });
+    await ops.send({ t: "actor.effect.add", target: bree, effect: { id: tired, key: "exhaustion", level: 1 } });
+    await waitFor("both on Bree", () => (find(id) && find(tired) ? true : null));
+    const panel = await openCard(dm, run.bree);
+    const section = conditions(panel);
+    /** Selects the field whole, lets the other device's change reach it, then types: what it then holds. */
+    const typeOver = async (field: Locator, change: () => Promise<unknown>, becomes: string, typed: string): Promise<string> => {
+      await field.focus();
+      await field.selectText();
+      await change();
+      await waitFor(`the field to follow to ${becomes}`, async () => ((await field.inputValue()) === becomes ? true : null));
+      await dm.keyboard.type(typed);
+      return field.inputValue();
+    };
+    const patch = (effect: string, change: { level?: number; spell?: string }) => () => ops.send({ t: "actor.effect.update", target: bree, effectId: effect, patch: change });
+
+    await section.locator(`[data-effect-row="${id}"]`).click();
+    assert.equal(await typeOver(section.getByLabel("Counter", { exact: true }), patch(id, { level: 20 }), "20", "5"), "5", "a number field");
+    assert.equal(await typeOver(section.getByLabel("Spell", { exact: true }), patch(id, { spell: "Web" }), "Web", "Fly"), "Fly", "the effect form's own text field");
+    await section.getByRole("button", { name: "Back", exact: true }).click();
+    await section.locator(`[data-effect-row="${tired}"]`).click();
+    assert.equal(await typeOver(section.getByLabel("Exhaustion level", { exact: true }), patch(tired, { level: 3 }), "3", "5"), "5", "a stepper");
+    await section.getByRole("button", { name: "Back", exact: true }).click();
+
+    const card = (change: { name?: string; actor?: { dmNotes: string } }) => () => ops.send({ t: "character.update", characterId: run.bree, patch: change });
+    const fold = async (name: string) => {
+      const heading = panel.getByRole("button", { name, exact: true });
+      if ((await heading.getAttribute("aria-expanded")) === "false") await heading.click();
+    };
+    const was = dmSocket.state!.characters[run.bree]!.name;
+    await fold("Stats");
+    const name = panel.getByLabel("Character name", { exact: true });
+    assert.equal(await typeOver(name, card({ name: "Bree the Bold" }), "Bree the Bold", was), was, "a one-line text field");
+    await name.blur();
+    await fold("Notes");
+    const notes = panel.getByLabel("Note for DMs only", { exact: true });
+    await card({ actor: { dmNotes: "old" } })();
+    await waitFor("the note", async () => ((await notes.inputValue()) === "old" ? true : null));
+    assert.equal(await typeOver(notes, card({ actor: { dmNotes: "newer" } }), "newer", "x"), "x", "a multiline field");
+    await notes.blur();
+
+    // A caret is left where the browser puts it, so what is typed next is added.
+    await waitFor("the typed note", () => (dmSocket.state?.characters[run.bree]?.actor.dmNotes === "x" ? true : null));
+    await notes.focus();
+    await dm.keyboard.press("ArrowLeft");
+    await card({ actor: { dmNotes: "theirs" } })();
+    await waitFor("the note to follow", async () => ((await notes.inputValue()) === "theirs" ? true : null));
+    await dm.keyboard.type("!");
+    assert.equal(await notes.inputValue(), "theirs!", "a caret selects nothing");
+    await notes.fill("");
+    await notes.blur();
+
+    for (const effect of [id, tired]) await ops.send({ t: "actor.effect.remove", target: bree, effectId: effect });
+    await waitFor("both off Bree", () => (find(id) || find(tired) ? null : true));
   });
 });

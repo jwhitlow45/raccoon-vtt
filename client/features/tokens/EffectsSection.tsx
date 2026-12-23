@@ -14,6 +14,7 @@ import { dispatchGesture } from "../../state/actions.ts";
 import { fireOps, MAX_TRIGGER, reactionTarget } from "../encounter/ready.ts";
 import { pressedControl } from "../../lib/handFocus.ts";
 import { effectChip, effectCount } from "../../lib/tokenView.ts";
+import { useSelectAgain } from "../../lib/selectAgain.ts";
 import { useUnsavedSince } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomActions, useRoomView } from "../../state/view.ts";
@@ -381,9 +382,11 @@ function EffectDetail(props: {
   const latest = useRef({ view, options });
   latest.current = { view, options };
   const synced = useRef(existing);
+  const selectAgain = useSelectAgain();
   useEffect(() => {
     if (!existing || synced.current === existing) return;
     synced.current = existing;
+    selectAgain();
     const own = touched.current;
     if (!own.has("level")) setLevelRaw(existing.level ?? 1);
     if (!own.has("counter")) setCounterRaw(key === "exhaustion" ? null : (existing.level ?? null));
@@ -397,7 +400,7 @@ function EffectDetail(props: {
     setSaveFormRaw((now) => ({ on: own.has("save.on") ? now.on : live.on, ability: own.has("save.ability") ? now.ability : live.ability, dc: own.has("save.dc") ? now.dc : live.dc, spell: own.has("save.spell") ? now.spell : live.spell }));
     // An untouched Duration follows too: another device may have added or cleared the count, and Keep current duration only exists while one is there.
     if (!edited) setForm(openingForm(existing, latest.current.view, latest.current.options));
-  }, [existing, edited, key]);
+  }, [existing, edited, key, selectAgain]);
   const [rulesOpen, setRulesOpen] = useState(!canEdit);
   const [error, setError] = useState<string | null>(null);
   /** Under Other length of time's fields, so a screen reader reads it with them. */

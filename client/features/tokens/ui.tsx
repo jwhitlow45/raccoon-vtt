@@ -6,6 +6,7 @@ import { FieldRow as PanelFieldRow, fieldStyle, NUMBER_FIELD_WIDTH, Select as Fi
 import { useHeld } from "../../components/Held.tsx";
 import { Help, Section as PanelSection } from "../../components/Panel.tsx";
 import { passWords } from "../../lib/pointerWords.ts";
+import { useSelectAgain } from "../../lib/selectAgain.ts";
 import { SAVED_VALUE_ATTR } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
 
@@ -61,7 +62,7 @@ type DraftFocus = {
  * closes or a panel that remounts, commits what was typed then, since no
  * blur comes from an element that is gone.
  */
-function useDraft<T>(value: T): [T, (v: T) => void, DraftFocus, { current: () => void }] {
+function useDraft(value: string, number = false): [string, (v: string) => void, DraftFocus, { current: () => void }] {
   const [draft, setDraft] = useState(value);
   const editing = useRef(false);
   // blur() runs the blur handler at once, from the render that still holds
@@ -69,9 +70,12 @@ function useDraft<T>(value: T): [T, (v: T) => void, DraftFocus, { current: () =>
   // this mark for that handler instead of relying on the reset.
   const discarding = useRef(false);
   const leave = useRef<() => void>(() => {});
+  const selectAgain = useSelectAgain(number);
   useEffect(() => {
-    if (!editing.current) setDraft(value);
-  }, [value]);
+    if (editing.current) return;
+    selectAgain();
+    setDraft(value);
+  }, [value, selectAgain]);
   useEffect(
     () => () => {
       if (editing.current && !discarding.current) leave.current();
@@ -232,7 +236,7 @@ export function NumberField(props: NumberFieldProps) {
 /** The number field itself. A Stepper centers its value between the buttons that change it. */
 function DraftNumber(props: NumberFieldProps & { align: "right" | "center" }) {
   const text = props.value === undefined ? "" : String(props.value);
-  const [draft, setDraft, focus, leave] = useDraft(text);
+  const [draft, setDraft, focus, leave] = useDraft(text, true);
   const result = numberCommit(draft, props);
   const commit = () => {
     setDraft(result.shows);
