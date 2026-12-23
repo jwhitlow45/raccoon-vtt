@@ -317,7 +317,7 @@ No popover exists in the app today: the map's panes anchor to canvas points (`bu
 
 ## 8. The line
 
-Amended by the wrapped line (`client/features/measure/controls.tsx` `OptionsLine`): a hint, a warning and a status wrap whole, up to half the map between the bars, and only a reading keeps one line. What a tool asks for on the map is a hint, a journal page waiting for its pin (9.8) included. The map keeps clear of the tallest line a tool has shown (`client/pages/lineReserve.ts`).
+Amended by the wrapped line (`client/features/measure/controls.tsx` `OptionsLine`): a hint, a warning and a status wrap whole, up to half the map between the bars, and only a reading keeps one line. What a tool asks for on the map is a hint, a journal page waiting for its pin (9.8) included, and the one hint that alerts and toasts keep clear of, as of a reading. The map keeps clear of the tallest line a tool has shown (`client/pages/lineReserve.ts`).
 
 - **What it holds.** What each tool's `InfoLine` holds today, in the same four tones: a hint (13 px, muted), a reading (14 px, text color, a bold lead where the tool gives one: "35 ft", "Fireball"), a warning (13 px, warning color), and Line up grid's saved status ("Grid saved at 70 px per square.", 13 px, success color, today a separate `role="status"` line, `grid/Options.tsx:56-59`).
 - **Its shape.** One line in a pill: 6 px by 10 px padding, `theme.radius.sm`, the bars' fill, a 1 px border. Place in 4.2, or 6 px above the toolbar where the state has no row (6.6). At most the map's width less the safe areas and 16 px wide, as wide as its words otherwise.
@@ -557,12 +557,12 @@ Room measures the options as drawn, in layout px, and publishes three things:
 
 - **The row**: the row's drawn height while it stands at the foot (stacked: its box. Floating: its box and the 6 px gap). 0 merged, in the pair, tucked, with no row (6.6), or under a sheet.
 - **The line's reserve**: while the tool has a line, its one-line height and its 6 px gap, kept at its last measure while a popover hides it and while it is expanded, so nothing moves when a popover opens or the pill grows. Tucked mid-task, the "options hidden" pill's height and gap. 0 with no line, tucked with no task under way, or under a sheet.
-- **The highest control**: the top of the row's highest control, never a popover's and never the measuring layer's. And the line's top, where the line holds a reading, a warning or a status rather than a hint.
+- **The highest control**: the top of the row's highest control, never a popover's and never the measuring layer's. And the line's top, where the line holds a reading, a warning or a status rather than a hint, or a hint that asks for something on the map (8).
 
 From these:
 
 - `Chrome.bottom` = the toolbar with the bottom safe area, the row and the line's reserve: everything that stands over the map's foot.
-- `Chrome.controls` = the toolbar with the bottom safe area, then up to the row's highest control, or up to the line's top where the line is a reading, a warning or a status. A hint may be covered, as today.
+- `Chrome.controls` = the toolbar with the bottom safe area, then up to the row's highest control, or up to the line's top where the line is a reading, a warning, a status or a hint that asks for something on the map. Any other hint may be covered, as today.
 - `Chrome.toolbar`, `Chrome.safe`, `Chrome.sheet`: unchanged. `Chrome.rail`: removed.
 - `insets` for the camera: `top` the top bars, `bottom` = `Chrome.bottom` in screen px, `left` and `right` 0.
 - **Popovers and an expanded line** are passing overlays: they change none of these numbers.

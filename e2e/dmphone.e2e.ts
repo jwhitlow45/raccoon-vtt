@@ -693,6 +693,78 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
     await check.getByRole("button", { name: "Passed", exact: true }).tap();
   });
 
+  test("fd-13d. at 844 x 390 in a fight, with a check waiting and four traps going off, no alert and no toast stands over what the Trap pane or a journal page asks for on the map, as none does over a reading", async () => {
+    const bounds = dmSocket.state!.scenes[run.sceneId]!.bounds;
+    const middle = Math.floor(bounds.h / 2);
+    const rig = { on: ["enter"], who: "any", floor: true, resets: "never", stops: false, foundOnSpring: false, hits: "trigger", save: { ability: "dex", dc: 12, onPass: "half" }, damage: [{ formula: "1d4", type: "piercing" }], actions: [], find: [], notice: false };
+    const made: { traps: string[]; walkers: string[] } = { traps: [], walkers: [] };
+    const trapAt = async (name: string, x: number): Promise<string> => {
+      const id = uuidv7();
+      made.traps.push(id);
+      await ops.send({ t: "trap.create", trap: { id, sceneId: run.sceneId, name, zone: { cells: [{ x, y: middle, w: 1, h: 1 }] }, rig } });
+      return id;
+    };
+    const goesOff = async (name: string, x: number) => {
+      const trapId = await trapAt(name, x);
+      const walker = uuidv7();
+      made.walkers.push(walker);
+      await ops.send({ t: "token.create", token: { id: walker, sceneId: run.sceneId, kind: "monster", name: "Scout", x, y: middle - 3, size: "medium", visibility: "all", disposition: "hostile", actor: { inline: goblin() } } });
+      await ops.send({ t: "token.move", tokenId: walker, x, y: middle });
+      await waitFor(`${name} gone off`, () => ((dmSocket.state?.traps[trapId]?.rig?.due?.length ?? 0) > 0 ? true : null));
+    };
+    const clear = async () => {
+      for (const trapId of made.traps.splice(0)) await ops.send({ t: "trap.delete", trapId });
+      for (const tokenId of made.walkers.splice(0)) await ops.send({ t: "token.delete", tokenId });
+    };
+    const staysInSight = async (tool: "Trap" | "Pin", words: RegExp) => {
+      const line = dm.getByRole("toolbar", { name: `${tool} options` }).locator('[data-options-line="shown"]');
+      await line.filter({ hasText: words }).waitFor();
+      await hurtHag();
+      // Enough toasts to fill the map's height. Each scout walks onto its trap, since the DM's own Set it off toasts nothing.
+      for (const [i, name] of ["Needle Plate", "Tripwire", "Snare", "Swinging blade"].entries()) await goesOff(name, 8 + i * 4);
+      await dm.locator("[data-toast]").filter({ hasText: "Swinging blade went off" }).first().waitFor();
+      await dm.waitForTimeout(400);
+      await shots.take(dm, `dmphone-fd-13d-${tool.toLowerCase()}`);
+      const asked = await rectOf(line);
+      const drawn = dm.locator('[data-toast]:visible, [data-alert]:visible, button:visible:text-matches("to answer")');
+      const shown = await Promise.all(Array.from({ length: await drawn.count() }, async (_, i) => ({ words: (await drawn.nth(i).textContent()) ?? "", ...(await shownRect(drawn.nth(i))) })));
+      assert.deepEqual(shown.filter((s) => intersects(s, asked)), [], `${tool}: these stand over its request at ${JSON.stringify(asked)}`);
+      const lowest = Math.max(...shown.map((s) => s.bottom));
+      assert.ok(lowest > asked.top - 44, `${tool}: the lowest toast ends at ${lowest}, with room to spare over the request at ${asked.top}, so this step shows nothing`);
+    };
+    try {
+      await ops.send({ t: "encounter.start", entries: [{ id: uuidv7(), tokenId: run.hag, value: 12 }] });
+      // A name that takes the request past the middle of the map.
+      const cage = "Falling cage of the drowned citadel";
+      const cageId = await trapAt(cage, 3);
+      await waitFor("the trap in the DM's view", () => (dmSocket.state?.traps[cageId] ? true : null));
+      await setUp({ width: 844, height: 390, scale: 1 });
+      await dm.getByRole("button", { name: /^Initiative, round/ }).first().waitFor();
+      await pickTool(dm, "Trap");
+      const pane = dm.getByRole("dialog", { name: "Edit trap" });
+      const p = await pagePoint(dm, bounds, { x: 3.5, y: middle + 0.5 });
+      assert.equal(await hit(dm, p), "CANVAS", "the trap is under something");
+      await dm.touchscreen.tap(p.x, p.y);
+      await pane.getByText(cage, { exact: true }).first().waitFor();
+      const add = pane.getByRole("button", { name: "Add squares", exact: true });
+      if (!(await add.isVisible())) await pane.getByRole("button", { name: /^Trigger/ }).first().tap();
+      await add.tap();
+      await staysInSight("Trap", /to add to Falling cage of the drowned citadel, or tap one square\.$/);
+      await clear();
+
+      // Loaded again, the page holds none of those toasts and checks.
+      await setUp({ width: 844, height: 390, scale: 1 });
+      const journal = await openPanel(dm, "Journal");
+      await journal.getByRole("button", { name: /^Lore page 01/ }).first().tap();
+      await dm.getByRole("button", { name: "Pin to the map" }).tap();
+      await staysInSight("Pin", /^Tap the map to place the pin for Lore page 01\.$/);
+    } finally {
+      await ops.send({ t: "encounter.end" });
+      await clear();
+      await setUp({ width: 390, height: 844, scale: 1 });
+    }
+  });
+
   test("12. at 320 x 420 at 130% with the Ruler, a check opened in the column moves over the screen when a turn band arrives and leaves the column too short for it", async () => {
     // A height where the check fits whole from the column's place down to the toolbar without the band, and not with it.
     const label = "320 x 420 at 130% with the Ruler";

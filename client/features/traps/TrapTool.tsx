@@ -227,7 +227,7 @@ export function pickLine(g: Grid, what: TrapPicking["what"], name: string): stri
 
 /** The line while the pane picks for `trap`: a hint, since it is an instruction to read whole, however long the trap's name. */
 export function pickHint(g: Grid, what: TrapPicking["what"], trap: string): StripLine {
-  return { tone: "hint", content: pointerWords(pickLine(g, what, "{trap}"), { trap }), worded: true };
+  return { tone: "hint", content: pointerWords(pickLine(g, what, "{trap}"), { trap }), worded: true, uncovered: true };
 }
 
 /**

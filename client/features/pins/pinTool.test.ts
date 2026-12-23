@@ -20,13 +20,14 @@ const { RoomScopeProvider } = await import("../../state/scope.ts");
 const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
 
-test("where to place a journal page's pin is an instruction, so its line wraps whole however long the title", () => {
+test("where to place a journal page's pin is an instruction, so its line wraps whole however long the title, and alerts keep clear of it", () => {
   const line = placingHint("The Ash Abbot's crypt");
   assert.match(String(line.content), /the map to place the pin for The Ash Abbot's crypt\.$/);
   const markup = renderToStaticMarkup(createElement(RoomScopeProvider, { scope: new RoomScope(), children: createElement(OptionsStrip, { tool: "Pin", line, slots: [] }) }));
   const words = /data-options-words=""[^>]*style="([^"]*)"/.exec(markup)?.[1] ?? "";
   assert.match(words, /overflow-wrap:anywhere/);
   assert.doesNotMatch(words, /nowrap/);
+  assert.match(markup, /data-options-reading=""/);
 });
 
 const CAM: Camera = { x: 400, y: 120, scale: 40 };

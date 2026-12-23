@@ -237,6 +237,12 @@ export type StripLine = {
   finding?: boolean;
   worded?: true;
   /**
+   * The tool waits for the tap these words ask for, so the alerts and the
+   * toasts keep clear of them as they do of a reading. Any other hint may
+   * be covered (8).
+   */
+  uncovered?: true;
+  /**
    * What the next tap does that cannot be taken back, such as a floor it
    * opens to players: a line of its own under the words, in the warning
    * color. It wraps rather than ending in an ellipsis, and stays while the
@@ -776,7 +782,7 @@ function OptionsLine(props: { line: StripLine | null; tool: string; frame: Optio
   }, [open]);
 
   const tone = line?.tone ?? "hint";
-  const reading = !pill && (tone !== "hint" || line?.finding === true);
+  const reading = !pill && (tone !== "hint" || line?.finding === true || line?.uncovered === true);
   const floating = frame?.line ?? null;
   const look: CSSProperties = {
     boxSizing: "border-box",

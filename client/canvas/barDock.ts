@@ -93,7 +93,7 @@ export type Chrome = {
    * the map's foot (docs/design/design-v1-tool-options.md 10.2).
    */
   bottom: number;
-  /** As `bottom`, but only up to the row's highest control, or the line's top where it holds a reading, a warning or a status: a hint may be covered. */
+  /** As `bottom`, but only up to the row's highest control, or the line's top where it holds a reading, a warning, a status or what a tool asks for on the map: any other hint may be covered. */
   controls: number;
   /** The toolbar alone, with the bottom safe area. */
   toolbar: number;

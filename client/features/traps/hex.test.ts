@@ -320,14 +320,17 @@ describe("the tool's words and gestures on hexes", () => {
     assert.equal(hitsSummary(ROWS, { ...newTrapInput({ grid: ROWS, id: "t", sceneId: "s1", start: START_BLANK, band: "1-4", zone: { cells: [{ x: 1, y: 1, w: 1, h: 1 }] }, chunks: {} }).rig, hits: { cells: [{ x: 1, y: 1, w: 2, h: 1 }] } }), "Everyone in 2 drawn hexes");
   });
 
-  test("what the pane asks for on the map is an instruction, so its line wraps whole where a live measure keeps one line", () => {
-    const words = (line: StripLine) => /data-options-words=""[^>]*style="([^"]*)"/.exec(renderToStaticMarkup(createElement(RoomScopeProvider, { scope: new RoomScope(), children: createElement(OptionsStrip, { tool: "Trap", line, slots: [] }) })))?.[1] ?? "";
+  test("what the pane asks for on the map is an instruction, so its line wraps whole where a live measure keeps one line, and alerts keep clear of it as of a measure", () => {
+    const strip = (line: StripLine) => renderToStaticMarkup(createElement(RoomScopeProvider, { scope: new RoomScope(), children: createElement(OptionsStrip, { tool: "Trap", line, slots: [] }) }));
+    const words = (line: StripLine) => /data-options-words=""[^>]*style="([^"]*)"/.exec(strip(line))?.[1] ?? "";
     for (const what of ["squares", "hits", "action"] as const) {
       const line = pickHint({ shape: "squares" }, what, "Falling cage");
       assert.match(String(line.content), /Falling cage/);
       assert.match(words(line), /overflow-wrap:anywhere/, what);
       assert.doesNotMatch(words(line), /nowrap/, what);
+      assert.match(strip(line), /data-options-reading=""/, what);
     }
+    assert.doesNotMatch(strip({ tone: "hint", content: "Tap a trap to edit it." }), /data-options-reading/);
     assert.match(words({ tone: "reading", content: "35 ft" }), /nowrap/);
   });
 

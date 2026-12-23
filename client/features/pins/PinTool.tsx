@@ -138,7 +138,7 @@ function withoutRev(pin: Pin) {
 
 /** The line while a journal page waits for its spot: a hint, since it is an instruction to read whole, however long the page's title. */
 export function placingHint(title: string): StripLine {
-  return { tone: "hint", content: pointerWords("Tap the map to place the pin for {title}.", { title }), worded: true };
+  return { tone: "hint", content: pointerWords("Tap the map to place the pin for {title}.", { title }), worded: true, uncovered: true };
 }
 
 /**
