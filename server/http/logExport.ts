@@ -1,3 +1,5 @@
+import { editMatches, isEditableRoot } from "#shared/chatEdits.ts";
+import { MAX_LOG } from "#shared/logRings.ts";
 import { describeEvent, personName, whisperHeading, type LogNames } from "#shared/logText.ts";
 import type { LogEntry } from "#shared/model.ts";
 
@@ -116,20 +118,45 @@ function messageText(text: string): string {
   return text.replaceAll("<", "&lt;").replace(/\r?\n/g, "\n  ");
 }
 
-/** One line of the file, as the Log panel reads it, with the time in the viewer's zone. */
-export function exportLine(entry: LogEntry, names: LogNames, me: string, time: string, dm = false): string | null {
+/** What an edit's line says of its message: the time that one was sent, or null where the file cannot say. */
+export type EditedMessage = { time: string | null };
+
+/**
+ * One line of the file, as the Log panel reads it, with the time in the
+ * viewer's zone. The file is the record, so an edit is a line of its own
+ * and names its message by its time (`edited`).
+ */
+export function exportLine(entry: LogEntry, names: LogNames, me: string, time: string, dm = false, edited?: EditedMessage): string | null {
   if (entry.kind === "event") {
     if (!entry.data) return null;
     return `- ${time} ${messageText(describeEvent(entry.data, names, dm))}`;
   }
   const who = `**${escapeName(personName(names.members, entry.from))}**`;
   const text = messageText(entry.text ?? "");
+  const notes: string[] = [];
   if (entry.kind === "whisper") {
     const heading = whisperHeading(entry, names.members, me);
-    return `- ${time} ${who} (${heading.charAt(0).toLowerCase()}${heading.slice(1)}): ${text}`;
+    notes.push(`${heading.charAt(0).toLowerCase()}${heading.slice(1)}`);
   }
-  return `- ${time} ${who}: ${text}`;
+  if (edited) {
+    const what = entry.kind === "whisper" ? "whisper" : "message";
+    notes.push(edited.time === null ? `edited an earlier ${what}` : `edited the ${edited.time} ${what}`);
+  }
+  return `- ${time} ${who}${notes.length > 0 ? ` (${notes.join(", ")})` : ""}: ${text}`;
 }
+
+/**
+ * How many of the newest messages of each kind a file remembers, so an edit
+ * can name its message's time while the file streams in bounded memory. A
+ * chat is edited while it is among the newest MAX_LOG shared lines, so it is
+ * always still here. A whisper is missed only where the reader got more
+ * than this many others within the time an edit may take.
+ */
+const CHATS_HELD = MAX_LOG;
+const WHISPERS_HELD = 400;
+
+/** A message as the file remembers it: who it is from and for and when, never what it says. */
+type HeldMessage = Pick<LogEntry, "id" | "at" | "kind" | "from" | "to">;
 
 export type ExportInput = { roomName: string; names: LogNames; me: string; tz: string; dm?: boolean };
 
@@ -146,6 +173,8 @@ export class ExportFormatter {
   #severalDays: boolean;
   #title: string;
   #day = "";
+  readonly #chats = new Map<string, HeldMessage>();
+  readonly #whispers = new Map<string, HeldMessage>();
 
   constructor(input: ExportInput, ends: { first: Pick<LogEntry, "at">; last: Pick<LogEntry, "at"> } | null) {
     this.#c = clock(input.tz);
@@ -179,10 +208,28 @@ export class ExportFormatter {
           this.#day = today;
         }
       }
-      const line = exportLine(entry, this.#input.names, this.#input.me, plain(this.#c.time.format(at)), this.#input.dm === true);
+      const line = exportLine(entry, this.#input.names, this.#input.me, plain(this.#c.time.format(at)), this.#input.dm === true, this.#edited(entry));
       if (line !== null) out += `${line}\n`;
+      this.#hold(entry);
     }
     return out;
+  }
+
+  /** What the file says an entry edits: nothing for a message, or for a line that names one it is no edit of (editMatches). */
+  #edited(entry: LogEntry): EditedMessage | undefined {
+    if (entry.revises === undefined) return undefined;
+    const message = this.#chats.get(entry.revises) ?? this.#whispers.get(entry.revises);
+    if (!message) return { time: null };
+    return editMatches(entry, message) ? { time: plain(this.#c.time.format(new Date(message.at))) } : undefined;
+  }
+
+  #hold(entry: LogEntry): void {
+    if (!isEditableRoot(entry)) return;
+    const [held, most] = entry.kind === "chat" ? [this.#chats, CHATS_HELD] : [this.#whispers, WHISPERS_HELD];
+    const { id, at, kind, from, to } = entry;
+    held.set(id, { id, at, kind, ...(from !== undefined ? { from } : {}), ...(to !== undefined ? { to } : {}) });
+    // A Map keeps the order its keys came in, so the first is the oldest.
+    if (held.size > most) held.delete(held.keys().next().value!);
   }
 }
 

@@ -125,3 +125,54 @@ test("a file written in pieces is the file written at once", () => {
   }
   assert.equal(new ExportFormatter(input, null).head(), renderLogExport({ ...input, entries: [] }));
 });
+
+/** The file's lines alone, without its title. */
+const written = (entries: LogEntry[], me = "thorn"): string[] =>
+  renderLogExport({ roomName: "Crypt", entries, names, me, tz: "UTC" })
+    .split("\n")
+    .filter((l) => l.startsWith("- "));
+
+test("an edit is a line of its own that names its message by its time, and the message keeps its words", () => {
+  const whisper: LogEntry = { id: "2:0", at: "2026-10-14T20:29:00Z", kind: "whisper", from: "thorn", to: ["dm"], text: "psst" };
+  const entries = [
+    chat(1, "2026-10-14T20:28:00Z", "got 51"),
+    whisper,
+    { ...chat(3, "2026-10-14T20:31:00Z", "got 15"), revises: "1:0" },
+    { ...whisper, id: "4:0", at: "2026-10-14T20:32:00Z", text: "psst!", revises: "2:0" },
+    { ...chat(5, "2026-10-14T20:33:00Z", "got 15."), revises: "1:0" },
+  ];
+  assert.deepEqual(written(entries), [
+    "- 8:28 PM **Thorn**: got 51",
+    "- 8:29 PM **Thorn** (whisper to the DM): psst",
+    "- 8:31 PM **Thorn** (edited the 8:28 PM message): got 15",
+    "- 8:32 PM **Thorn** (whisper to the DM, edited the 8:29 PM whisper): psst!",
+    "- 8:33 PM **Thorn** (edited the 8:28 PM message): got 15.",
+  ]);
+  // A file that starts after the messages, as a session's may.
+  assert.deepEqual(written(entries.slice(2, 4)), ["- 8:31 PM **Thorn** (edited an earlier message): got 15", "- 8:32 PM **Thorn** (whisper to the DM, edited an earlier whisper): psst!"]);
+  // Written in pieces, the file still knows the messages of the pieces before.
+  const format = new ExportFormatter({ roomName: "Crypt", names, me: "thorn", tz: "UTC" }, { first: entries[0]!, last: entries.at(-1)! });
+  assert.equal(format.head() + entries.map((e) => format.lines([e])).join(""), renderLogExport({ roomName: "Crypt", entries, names, me: "thorn", tz: "UTC" }));
+});
+
+test("a line that names a message it is no edit of is written as a message of its own", () => {
+  const forged = [
+    chat(1, "2026-10-14T20:28:00Z", "got 51"),
+    { ...chat(2, "2026-10-14T20:31:00Z", "I give up", "dm"), revises: "1:0" },
+    { ...chat(3, "2026-10-14T20:32:00Z", "psst"), kind: "whisper" as const, to: ["dm"], revises: "1:0" },
+  ];
+  assert.deepEqual(written(forged).slice(1), ["- 8:31 PM **Dungeon \\*Master\\***: I give up", "- 8:32 PM **Thorn** (whisper to the DM): psst"]);
+});
+
+test("a file remembers its newest 200 chats and 400 whispers alone, so every chat's edit names its time", () => {
+  const time = (i: number) => new Date(Date.parse("2026-10-14T20:00:00Z") + i).toISOString();
+  const one = (kind: "chat" | "whisper", i: number): LogEntry => ({ ...chat(i, time(i)), kind, ...(kind === "whisper" ? { to: ["dm"] } : {}) });
+  for (const [kind, most, other] of [["chat", 200, "whisper"], ["whisper", 400, "chat"]] as const) {
+    const messages = Array.from({ length: most }, (_, i) => one(kind, i + 1));
+    // Lines of the other kind and edits push none of this kind out.
+    const between = [...Array.from({ length: 500 }, (_, i) => one(other, 1_000 + i)), ...Array.from({ length: 500 }, (_, i) => ({ ...one(kind, 2_000 + i), revises: "5:0" }))];
+    const edit = { ...one(kind, 9_000), revises: "1:0" };
+    assert.match(written([...messages, ...between, edit]).at(-1)!, kind === "chat" ? /\(edited the 8:00 PM message\)/ : /, edited the 8:00 PM whisper\)/);
+    assert.match(written([...messages, one(kind, most + 1), ...between, edit]).at(-1)!, kind === "chat" ? /\(edited an earlier message\)/ : /, edited an earlier whisper\)/);
+  }
+});
