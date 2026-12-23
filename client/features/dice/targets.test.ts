@@ -158,13 +158,14 @@ describe("applyTargets", () => {
         assert.ok(got.length <= MAX_APPLY_CHIPS);
         assert.equal(new Set(got.map((t) => t.holder)).size, got.length, "one chip a creature");
         const roller = state.tokens[rollerId]!;
-        // A view that holds the roll's token knows whose it is. A player's roll is always for a creature on their own map.
-        const knows = view.tokens[rollerId] !== undefined;
+        // A view that holds the roll's token knows whose it is, as far as that copy says: two tokens of one character that
+        // is the DM's own are two creatures to a player. A player's roll is always for a creature on their own map.
+        const known = view.tokens[rollerId];
         for (const t of got) {
           const seen = view.tokens[t.tokenId];
           assert.ok(seen, "on this viewer's map");
           assert.equal(seen.sceneId, "s1");
-          if (knows) assert.notEqual(t.holder, holderOf(roller), "never the roller");
+          if (known) assert.notEqual(t.holder, holderOf(known), "never the roller");
           assert.notEqual(seen.kind, "object");
           const a = "inline" in seen.actor ? seen.actor.inline : view.characters[seen.actor.ref]?.actor;
           assert.notEqual(a?.life, "dead");

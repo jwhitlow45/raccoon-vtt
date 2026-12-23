@@ -108,17 +108,22 @@ describe("Hold and Ready markers", () => {
   });
 
   test("a player who owns a token of an unowned character plays it, and gets its trigger as they may change it", () => {
-    let state = fight();
-    state.characters.c2 = character("c2", { ownerIds: [], name: "Hireling" });
-    state.tokens.hire = token("hire", { kind: "npc", name: "Hireling", actor: { ref: "c2" }, ownerIds: ["p1"], x: 2, y: 2 });
-    state = apply(state, { t: "encounter.add", entries: [{ id: "n3", tokenId: "hire", value: 5 }] }, DM, 3);
-    const op = readyOp({ target: { tokenId: "hire" }, answer: { kind: "row", entryId: "n3" }, trigger: "if the guard looks away", id: "r3" });
-    assert.ok(canApply(op, P1, state, deps).ok, "the token's owner may ready it");
-    state = apply(state, op, P1, 4);
-    for (const viewer of [P1, P2]) {
-      assert.equal(readiedEffect(projectState(state, viewer, { sceneId: "s1" }).characters.c2!.actor.effects)?.label, "if the guard looks away");
+    for (const party of [true, undefined] as const) {
+      let state = fight();
+      state.characters.c2 = character("c2", { ownerIds: [], party, name: "Hireling" });
+      state.tokens.hire = token("hire", { kind: "npc", name: "Hireling", actor: { ref: "c2" }, ownerIds: ["p1"], x: 2, y: 2 });
+      state = apply(state, { t: "encounter.add", entries: [{ id: "n3", tokenId: "hire", value: 5 }] }, DM, 3);
+      const op = readyOp({ target: { tokenId: "hire" }, answer: { kind: "row", entryId: "n3" }, trigger: "if the guard looks away", id: "r3" });
+      assert.ok(canApply(op, P1, state, deps).ok, "the token's owner may ready it");
+      state = apply(state, op, P1, 4);
+      const [mine, theirs] = [P1, P2].map((viewer) => projectState(state, viewer, { sceneId: "s1" }));
+      assert.equal(readiedEffect(mine!.characters.c2!.actor.effects)?.label, "if the guard looks away");
+      // To the others one of the DM's own is a creature a player plays, whose trigger is the table's as a goblin's would be.
+      const seen = theirs!.tokens.hire!.actor;
+      assert.equal(theirs!.characters.c2 === undefined, !party);
+      assert.equal(readiedEffect("inline" in seen ? seen.inline.effects : theirs!.characters.c2!.actor.effects)?.label, "if the guard looks away");
+      assert.equal(playerPlays(state, { character: state.characters.c2! }), true);
     }
-    assert.equal(playerPlays(state, { character: state.characters.c2! }), true);
   });
 
   test("a row names its creature by token, or by character for a row without one", () => {

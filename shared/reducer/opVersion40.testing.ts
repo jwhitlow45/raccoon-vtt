@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { BuildChunk, RoomState, Scene, Viewer } from "../model.ts";
+import type { BuildChunk, Effect, RoomState, Scene, Viewer } from "../model.ts";
 import { opSchema, type Op, type RestoreEntry } from "../protocol.ts";
 import { projectChunkForPlayer, projectState, type ProjectedState, type ProjectedToken } from "../project.ts";
 import { asPlayerCopy } from "../rankTestutil.ts";
@@ -225,6 +225,37 @@ function allThePartys(state: RoomState): RoomState {
   return { ...state, characters };
 }
 
+/**
+ * A player's copy as the builds before op version 74 sent it: a condition
+ * names whose turn it counts as stored, where today's names nobody for a
+ * creature the player may not learn (shared/project.ts shownAnchor).
+ * Written out here, since this file runs on the older build too, where it
+ * changes nothing.
+ */
+function anchorsBefore(state: RoomState, view: ProjectedState): ProjectedState {
+  type Bearer = { effects?: Effect[] };
+  const stored = (id: string, holder: "tokens" | "characters"): Effect[] | undefined => {
+    const actor = Object.hasOwn(state[holder], id) ? state[holder][id]!.actor : undefined;
+    return actor && ("ref" in actor ? undefined : "inline" in actor ? actor.inline.effects : actor.effects);
+  };
+  const named = (bearer: Bearer, effects: Effect[] | undefined): void => {
+    for (const e of bearer.effects ?? []) {
+      if (!e.duration || !("entryId" in e.duration.anchor) || e.duration.anchor.entryId !== "another-creature") continue;
+      const was = effects?.find((other) => other.id === e.id)?.duration;
+      if (was) e.duration = { ...e.duration, anchor: was.anchor };
+    }
+  };
+  const copy = structuredClone(view);
+  for (const holder of ["tokens", "characters"] as const) {
+    for (const id of Object.keys(view[holder])) {
+      const actor = (copy[holder][id] as { actor?: Bearer & { inline?: Bearer } }).actor;
+      const bearer = actor?.inline ?? actor;
+      if (bearer) named(bearer, stored(id, holder));
+    }
+  }
+  return copy;
+}
+
 /** A projection reads only the room, so rooms alike have projections alike, worked out once. */
 const viewsByRoom = new Map<string, string[]>();
 
@@ -238,7 +269,7 @@ function viewsOf(state: RoomState): string[] {
     try {
       const view = numberedBefore(state, projectState(who === "dm1" ? state : allThePartys(state), VIEWERS[who], { sceneId: null }));
       // A player's copy in the form this build sends it, recorded the same way (rankTestutil.ts).
-      return mark + digest(canon(who === "dm1" ? dmCopyBefore(view) : storedFogOff(state, asPlayerCopy(view))));
+      return mark + digest(canon(who === "dm1" ? dmCopyBefore(view) : storedFogOff(state, asPlayerCopy(anchorsBefore(state, view)))));
     } catch (err) {
       return `threw ${(err as Error).message}`;
     }
