@@ -13,6 +13,7 @@ import { RETURN_RANK, useSheetReturnFocus } from "../components/sheetFocus.ts";
 import { Icon, type IconName } from "../components/Icon.tsx";
 import { IconButton } from "../components/IconButton.tsx";
 import { ACCENT_FILL } from "../components/looks.ts";
+import { usePressInPlace } from "../components/pressInPlace.ts";
 import { Term } from "../components/Term.tsx";
 import { useTooltip } from "../components/Tooltip.tsx";
 import { GRIP_ATTR, PaneHeader, STICKY_HEADER_ATTR, type PaneHandle } from "../components/SheetHeader.tsx";
@@ -2208,6 +2209,8 @@ function QuickConditions(props: { lit(key: Effect["key"]): Lit; onToggle(key: Ef
     ref.current?.querySelector<HTMLButtonElement>("button")?.focus();
     onFocused();
   }, [focusFirst, onFocused]);
+  // The bar's chips over the drawer come with the first condition and go with the last, which moves every tile.
+  const guard = usePressInPlace();
   const group = (title: string, keys: readonly Effect["key"][]) => (
     <div role="group" aria-label={title} style={{ display: "grid", gap: theme.space(1) }}>
       <div style={{ fontSize: theme.font.small, color: theme.color.textMuted }}>{title}</div>
@@ -2253,6 +2256,7 @@ function QuickConditions(props: { lit(key: Effect["key"]): Lit; onToggle(key: Ef
   );
   return (
     <div
+      {...guard}
       ref={ref}
       // Escape closes the drawer back on its button and leaves the bar open, so the room's Escape, which listens after, stands aside.
       onKeyDown={(e) => {

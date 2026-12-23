@@ -6,7 +6,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import { uuidv7 } from "#shared/ids.ts";
 import type { RoomState } from "#shared/model.ts";
-import { ConsoleWatch, openPage, openSceneGroup, OpSocket, Shots, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { ConsoleWatch, openPage, openSceneGroup, openSideTab, OpSocket, Shots, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 
 /**
@@ -28,6 +28,9 @@ import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
  * - DT6: Delete on an area deletes one.
  * - DT7: by keys, Enter twice hides one handout, and Enter, Tab to the next
  *   Hide, Enter hides both, since the DM went there.
+ * - DT8: at a computer, two clicks that untick a character's only owner give
+ *   it to no other player, though every name moves as the character leaves
+ *   the party's strip, and quick ticks on two players count both.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus 40, as fe-positions does,
  * since the runs never overlap. The other environment variables are the
@@ -65,6 +68,7 @@ let dm: Page;
 let ops: OpSocket;
 const dmSocket = new SocketWatch("dm");
 const watch = new ConsoleWatch("dm");
+const deskWatch = new ConsoleWatch("dm at a computer");
 const asking: BrowserContext[] = [];
 
 const run = { roomId: "", roomName: `E2E double tap ${new Date().toISOString().slice(0, 19)}`, password: "", scene: "", ana: "", thornToken: uuidv7() };
@@ -101,6 +105,19 @@ async function reload(): Promise<void> {
   await openPage(dm, `${server.origin}/r/${run.roomId}`);
   await dm.getByRole("status", { name: "Connected" }).first().waitFor();
   await dm.locator(".konvajs-content").first().waitFor();
+}
+
+/** A player who joins with the password. */
+async function join(name: string): Promise<string> {
+  const headers = { Origin: server.origin, "content-type": "application/json" };
+  const context = await browser.newContext();
+  asking.push(context);
+  const joined = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password: run.password } });
+  assert.ok(joined.ok(), `joining answered ${joined.status()}`);
+  const { ticket } = (await joined.json()) as { ticket: string };
+  const done = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name, color: "#30a46c" } });
+  assert.ok(done.ok(), `completing the join answered ${done.status()}`);
+  return ((await done.json()) as { member: { id: string } }).member.id;
 }
 
 /** A panel's sheet, opened afresh. */
@@ -175,15 +192,7 @@ describe("double tap: a second tap in the same place presses nothing else", { ti
     const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
     ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
 
-    const headers = { Origin: server.origin, "content-type": "application/json" };
-    const ana = await browser.newContext();
-    asking.push(ana);
-    const joined = await ana.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password: run.password } });
-    assert.ok(joined.ok(), `joining answered ${joined.status()}`);
-    const { ticket } = (await joined.json()) as { ticket: string };
-    const done = await ana.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name: "Ana", color: "#30a46c" } });
-    assert.ok(done.ok(), `completing the join answered ${done.status()}`);
-    run.ana = ((await done.json()) as { member: { id: string } }).member.id;
+    run.ana = await join("Ana");
   });
 
   test("dt-1. Show in Recent shows one handout and its row stays, and two taps on its Hide hide it and show no other", async () => {
@@ -350,7 +359,56 @@ describe("double tap: a second tap in the same place presses nothing else", { ti
     assert.equal(await left(["Enter", "Tab", "Tab", "Enter"]), 2, "the DM went to the second");
   });
 
-  test("dt-8. nothing was logged to the console", () => {
+  test("dt-8. at a computer, two clicks that untick a character's only owner give it to no other player", async () => {
+    // Enough names under Ana's that one of them comes up under the pointer.
+    for (const name of ["Bo", "Cy", "Dee", "Eli"]) await join(name);
+    const id = uuidv7();
+    const actor = { hp: { cur: 30, max: 30, temp: 0 }, life: "alive", ac: 12, speeds: { walk: 30 }, initBonus: 1, passivePerception: 10, senses: "", effects: [], deathSaves: { ok: 0, fail: 0 }, notes: "", dmNotes: "" } as const;
+    await ops.send({ t: "character.create", character: { id, name: "Nan", size: "medium", ownerIds: [run.ana], actor: { ...actor, effects: [] } } });
+    // The strip takes only so much of the panel and scrolls beyond, so it moves what stands under it only while the party is small.
+    for (const c of Object.values(state().characters)) if (c && c.ownerIds.length === 0) await ops.send({ t: "character.update", characterId: c.id, patch: { party: false } });
+    const owners = () => (state().characters[id]?.ownerIds ?? []).map((m) => state().members[m]?.name);
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, storageState: await dmContext.storageState() });
+    try {
+      const desk = await context.newPage();
+      deskWatch.attach(desk);
+      await openPage(desk, `${server.origin}/r/${run.roomId}`);
+      await desk.getByRole("status", { name: "Connected" }).first().waitFor();
+      await openSideTab(desk, "Characters");
+      const panel = desk.getByRole("tabpanel", { name: "Characters" });
+      await panel.getByRole("button", { name: /^Nan/ }).first().click();
+      const fold = panel.getByRole("button", { name: "Players", exact: true });
+      if ((await fold.getAttribute("aria-expanded")) === "false") await fold.click();
+      const row = (name: string) => panel.getByRole("checkbox", { name, exact: true }).locator("xpath=ancestor::label[1]");
+      await row("Ana").scrollIntoViewIfNeeded();
+      await desk.waitForTimeout(SETTLED_MS);
+      const at = (await row("Ana").boundingBox())!;
+      const [x, y] = [at.x + at.width / 2, at.y + at.height / 2];
+      await desk.mouse.click(x, y);
+      await desk.waitForTimeout(TAPS_APART_MS);
+      const under = await desk.evaluate<string>(`document.elementFromPoint(${x}, ${y})?.closest("label")?.textContent ?? ""`);
+      assert.ok(under !== "" && under !== "Ana", `another player's name must come up under the pointer, else this step shows nothing: ${under || "nothing"}`);
+      await desk.mouse.click(x, y);
+      await desk.waitForTimeout(800);
+      assert.deepEqual(owners(), [], "Ana gave it up and no other player has it");
+
+      // The first of two quick ticks moves nothing once the character is Ana's again.
+      await row("Ana").click();
+      await waitFor("Ana's again", () => (owners().length === 1 ? true : null));
+      await desk.waitForTimeout(SETTLED_MS);
+      const [bo, cy] = [(await row("Bo").boundingBox())!, (await row("Cy").boundingBox())!];
+      await desk.mouse.click(bo.x + bo.width / 2, bo.y + bo.height / 2);
+      await desk.waitForTimeout(TAPS_APART_MS);
+      await desk.mouse.click(cy.x + cy.width / 2, cy.y + cy.height / 2);
+      await waitFor("three owners", () => (owners().length === 3 ? true : null), 3_000);
+      await shots.take(desk, "double-tap-owners");
+    } finally {
+      await context.close();
+    }
+  });
+
+  test("dt-9. nothing was logged to the console", () => {
     assert.deepEqual([watch.errors, watch.warnings], [[], []]);
+    assert.deepEqual([deskWatch.errors, deskWatch.warnings], [[], []]);
   });
 });

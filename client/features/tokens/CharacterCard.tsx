@@ -6,6 +6,7 @@ import { Button } from "../../components/Button.tsx";
 import { Checkbox } from "../../components/Checkbox.tsx";
 import { FieldRow, Select } from "../../components/Field.tsx";
 import { Group, Help, Note, Section } from "../../components/Panel.tsx";
+import { usePressInPlace } from "../../components/pressInPlace.ts";
 import { Switch } from "../../components/Switch.tsx";
 import { DotLabel } from "../../components/Row.tsx";
 import { theme } from "../../lib/theme.ts";
@@ -315,10 +316,12 @@ function CharacterOwners(props: { character: Character; members: RoomState["memb
   const names = players.filter((m) => owners.includes(m.id)).map((m) => m.name);
   const played = !offersParty(props.members, character);
   const inParty = character.party === true;
+  // The first owner brings the character into the party's strip over the panel and the last one's going takes it out, so the names move under the pointer.
+  const guard = usePressInPlace();
   return (
     <Group label="Players" icon="group" search="character.owners" {...props.group} summary={played ? names.join(", ") : inParty ? "No player yet · In the party" : "No player yet"}>
       {players.length === 0 ? <Help>No players have joined yet.</Help> : null}
-      <div>
+      <div {...guard}>
         {players.map((m) => (
           <Checkbox
             key={m.id}
