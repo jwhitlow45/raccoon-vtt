@@ -1,6 +1,29 @@
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
-import { createOpenerRecord, findOpener, markedControl, openerChain, openerOf, type Opener } from "./opener.ts";
+import { registerHooks } from "node:module";
+import { after, before, describe, mock, test } from "node:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import type { Opener } from "./opener.ts";
+
+/*
+ * Server rendering runs no effects, so the return hook's layout effect is
+ * caught as it renders, and a test runs it and its cleanup as React does
+ * around a commit.
+ */
+type LayoutEffect = () => (() => void) | void;
+const captureKey = Symbol.for("opener-test-layout");
+let caught: LayoutEffect[] = [];
+(globalThis as Record<symbol, unknown>)[captureKey] = (run: LayoutEffect) => void caught.push(run);
+registerHooks({
+  load(url, context, next) {
+    const result = next(url, context);
+    if (!url.endsWith("/lib/opener.ts")) return result;
+    const source = typeof result.source === "string" ? result.source : new TextDecoder().decode(result.source as Uint8Array);
+    return { ...result, source: source.replaceAll("useLayoutEffect(", 'globalThis[Symbol.for("opener-test-layout")](') };
+  },
+});
+
+const { createOpenerRecord, findOpener, focusTwice, markedControl, openerChain, openerOf, useReturnOnClose } = await import("./opener.ts");
 
 /**
  * A small page of elements, enough for the opener's selectors: a tag,
@@ -300,5 +323,165 @@ describe("the page's opener record", () => {
     const none = record.holdMapPress();
     none();
     assert.equal(record.onMap(), false, "no press on the map to put back");
+  });
+});
+
+/** A page as the module's own `document`, where focus lands on what is drawn and not inert. */
+function livePage(...kids: El[]) {
+  const body = h("body").add(...kids);
+  const page = fakeDoc(body);
+  const drawn = (el: El): El =>
+    Object.assign(el, {
+      getClientRects: () => [{}],
+      focus: () => {
+        if (el.isConnected && el.closest("[inert]") === null) page.focus(el);
+      },
+    });
+  body.querySelectorAll("button").forEach(drawn);
+  const document = Object.assign(page.doc, { querySelectorAll: (selector: string) => body.querySelectorAll(selector) });
+  return { ...page, body, drawn, document };
+}
+
+const real = { document: (globalThis as { document?: unknown }).document, HTMLElement: (globalThis as { HTMLElement?: unknown }).HTMLElement };
+const showPage = (document: unknown) => void Object.assign(globalThis, { document, HTMLElement: El });
+const restorePage = () => void Object.assign(globalThis, real);
+
+describe("focus in two tries", () => {
+  before(() => mock.timers.enable({ apis: ["setTimeout"] }));
+  after(() => {
+    mock.timers.reset();
+    restorePage();
+  });
+
+  function setUp() {
+    const open = h("button", {}, "Open");
+    const pane = h("div").add(open);
+    const map = h("main").add(pane);
+    const panels = h("button", {}, "Panels");
+    const page = livePage(map, panels);
+    showPage(page.document);
+    const log = { over: 0 };
+    return { open, pane, map, panels, page, log, tryIt: () => focusTwice(asEl(open), () => void log.over++), has: () => (page.doc.activeElement as unknown as El).textContent };
+  }
+
+  test("lands at once where nothing holds the page, and is over in the next task", () => {
+    const { tryIt, has, log } = setUp();
+    tryIt();
+    assert.deepEqual([has(), log.over], ["Open", 0]);
+    mock.timers.tick(0);
+    assert.deepEqual([has(), log.over], ["Open", 1]);
+  });
+
+  test("under a sheet over the whole screen it lands once the sheet has closed, after the page sent focus to Panels", () => {
+    const { tryIt, has, log, map, panels, page } = setUp();
+    map.attrs.set("inert", "");
+    tryIt();
+    assert.notEqual(has(), "Open");
+    map.attrs.delete("inert");
+    page.focus(panels);
+    assert.equal(log.over, 0, "the request stands until the second try");
+    mock.timers.tick(0);
+    assert.deepEqual([has(), log.over], ["Open", 1]);
+  });
+
+  test("a second try that does not land is the last", () => {
+    const { tryIt, has, log, map, panels, page } = setUp();
+    map.attrs.set("inert", "");
+    page.focus(panels);
+    tryIt();
+    mock.timers.tick(0);
+    assert.deepEqual([has(), log.over], ["Panels", 1]);
+    map.attrs.delete("inert");
+    mock.timers.tick(1000);
+    assert.deepEqual([has(), log.over], ["Panels", 1]);
+  });
+
+  test("what left the page before the second try takes nothing and leaves the request standing", () => {
+    const { tryIt, log, pane, panels, page } = setUp();
+    tryIt();
+    pane.remove();
+    page.focus(panels);
+    mock.timers.tick(0);
+    assert.equal(log.over, 0);
+  });
+});
+
+describe("the return as a layer closes", () => {
+  // One page for all of them, since the module keeps one record for the page's life.
+  const fit = h("button", {}, "Fit");
+  const row = h("button", {}, "Show Door on the map");
+  const page = livePage(fit, row);
+  const has = () => (page.doc.activeElement as unknown as El).textContent;
+  before(() => showPage(page.document));
+  after(restorePage);
+
+  /** A layer on the page with a button, opened from what has focus. */
+  function openLayer(name: string) {
+    const inside = page.drawn(h("button", {}, name));
+    const layer = h("div").add(inside);
+    let askedAgain = () => {};
+    caught = [];
+    function Layer() {
+      askedAgain = useReturnOnClose({ current: asEl(layer) });
+      return null;
+    }
+    renderToStaticMarkup(createElement(Layer));
+    page.body.add(layer);
+    const close = caught.map((run) => run());
+    return {
+      inside,
+      askedAgain,
+      /** As React takes it off the page: the cleanup first, then the element, then the microtasks. */
+      async close() {
+        for (const run of close) run?.();
+        const held = layer.contains(page.doc.activeElement);
+        layer.remove();
+        if (held) page.doc.activeElement = asEl(page.body);
+        await Promise.resolve();
+      },
+    };
+  }
+
+  test("goes to what opened it", async () => {
+    page.focus(fit);
+    const pane = openLayer("Open");
+    page.focus(pane.inside);
+    await pane.close();
+    assert.equal(has(), "Fit");
+  });
+
+  test("goes to the control that sent focus into it since, and so does what was opened from inside it", async () => {
+    page.focus(fit);
+    const pane = openLayer("Open");
+    page.focus(row);
+    pane.askedAgain();
+    page.focus(pane.inside);
+    const later = openLayer("Notice");
+    page.focus(later.inside);
+    await pane.close();
+    assert.equal(has(), "Notice", "focus elsewhere stays there");
+    await later.close();
+    assert.equal(has(), "Show Door on the map");
+
+    page.focus(fit);
+    const again = openLayer("Open");
+    page.focus(row);
+    again.askedAgain();
+    page.focus(again.inside);
+    await again.close();
+    assert.equal(has(), "Show Door on the map");
+  });
+
+  test("keeps its opener when asked with focus already inside it, or nowhere", async () => {
+    for (const nowhere of [false, true]) {
+      page.focus(fit);
+      const pane = openLayer("Open");
+      page.focus(pane.inside);
+      if (nowhere) page.doc.activeElement = asEl(page.body);
+      pane.askedAgain();
+      page.focus(pane.inside);
+      await pane.close();
+      assert.equal(has(), "Fit", nowhere ? "nowhere" : "inside");
+    }
   });
 });

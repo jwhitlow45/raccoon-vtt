@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { isMapTarget } from "../components/popoverRules.ts";
 
 /**
@@ -307,6 +307,25 @@ export function focusThere(el: HTMLElement | null): boolean {
   return document.activeElement === el;
 }
 
+/**
+ * Focuses `el` now, and once more in the next task where focus is not on it
+ * by then. For what a pick in a sheet over the whole screen shows on the
+ * map: while that sheet is closing, everything outside it is inert and
+ * takes no focus, and the page then sends focus to what opened the sheet.
+ *
+ * `over` runs after the second try, landed or not. An `el` that left the
+ * page before it gets neither, so a request for focus waits for the next
+ * one drawn.
+ */
+export function focusTwice(el: HTMLElement | null, over?: () => void): void {
+  focusThere(el);
+  setTimeout(() => {
+    if (!el?.isConnected) return;
+    if (document.activeElement !== el) focusThere(el);
+    over?.();
+  }, 0);
+}
+
 function lost(): boolean {
   const active = document.activeElement;
   return active === null || active === document.body;
@@ -328,14 +347,18 @@ function lost(): boolean {
  * - `successor` names a layer that takes this one's place in the same
  *   commit, such as the token window of the next token selected, which
  *   then takes the focus that was inside this one.
+ *
+ * Returns what a layer already open calls when a control sends focus into
+ * it again, before focus moves: that control is its opener from then on.
  */
-export function useReturnOnClose(root: RefObject<HTMLElement | null>, given: boolean | { active?: boolean; successor?: () => HTMLElement | null } = {}): void {
+export function useReturnOnClose(root: RefObject<HTMLElement | null>, given: boolean | { active?: boolean; successor?: () => HTMLElement | null } = {}): () => void {
   const options = typeof given === "boolean" ? { active: given } : given;
   const active = options.active ?? true;
   const successor = useRef(options.successor);
   successor.current = options.successor;
   const [first] = useState(() => (active ? openerNow() : null));
   const firstUsed = useRef(false);
+  const own = useRef<Opener | null>(null);
   useLayoutEffect(() => {
     const el = root.current;
     if (!active || !el) return;
@@ -343,9 +366,10 @@ export function useReturnOnClose(root: RefObject<HTMLElement | null>, given: boo
     const early = firstUsed.current ? null : first;
     firstUsed.current = true;
     const opener = early && !el.contains(early.el) ? early : openerNow();
-    const own = opener && el.contains(opener.el) ? null : opener;
-    rememberLayerOpener(el, own);
+    own.current = opener && el.contains(opener.el) ? null : opener;
+    rememberLayerOpener(el, own.current);
     return () => {
+      const back = own.current;
       // Focus elsewhere, on a control the viewer chose, stays there. Focus on the page, which a tap on the map leaves, never does (contract 1.2).
       const inside = el.contains(document.activeElement);
       if (!inside && !lost()) return;
@@ -360,8 +384,15 @@ export function useReturnOnClose(root: RefObject<HTMLElement | null>, given: boo
           if (inside) focusThere(next);
           return;
         }
-        focusThere(wentToMap() ? pageHome() : returnTarget(own));
+        focusThere(wentToMap() ? pageHome() : returnTarget(back));
       });
     };
   }, [root, active, first]);
+  return useCallback(() => {
+    const el = root.current;
+    const now = openerNow();
+    if (!el || !now || el.contains(now.el)) return;
+    own.current = now;
+    rememberLayerOpener(el, now);
+  }, [root]);
 }

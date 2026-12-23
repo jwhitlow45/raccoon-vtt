@@ -16,7 +16,8 @@ import { ConsoleWatch, OpSocket, openSideTab, pagePoint, SocketWatch, startServe
  *   opens the door, and closing gives focus back to the row. A held Enter or
  *   Space on the row opens the pop-up alone, and a click on the row leaves
  *   focus there, so no player ever sees the door open by accident. Enter on
- *   the row again moves focus into the pop-up.
+ *   the row again moves focus into the pop-up, from a sheet over the whole
+ *   screen too, and closing it gives focus back to the row picked last.
  * - A door that goes on another device gives its focus back too.
  * - Escape stops placing, after a sheet that is not over the whole screen.
  *
@@ -287,6 +288,41 @@ describe("raccoon-vtt: doors by keys, and Escape while placing", { timeout: 600_
     await waitFor("the door closed again", () => (doorState() === "closed" ? true : null));
     await dm.keyboard.press("Escape");
     await closedPill().waitFor({ state: "hidden" });
+  });
+
+  test("fe3d-3e. a pop-up opened from the map and then entered from its row gives focus back to the row", async () => {
+    await openSideTab(dm, "Outliner");
+    await clickDoor();
+    await closedPill().waitFor();
+    await doorRow().focus();
+    await dm.keyboard.press("Enter");
+    await focusIs(dm, "Open", "focus as the row is picked");
+    await dm.keyboard.press("Escape");
+    await closedPill().waitFor({ state: "hidden" });
+    await focusIs(dm, "Show Door on the map", "focus after the pop-up closes");
+  });
+
+  test("fe3d-3f. on a tablet held upright, Enter on a door's row in a sheet over the whole screen closes the sheet and moves focus into the pop-up", async () => {
+    await narrowTo(820, 1180);
+    try {
+      const sheet = (title: string) => dm.locator(`dialog[data-rvtt-sheet][aria-label="${title}"]`);
+      await panelsButton().focus();
+      await dm.keyboard.press("Enter");
+      await sheet("Panels").getByRole("button", { name: /^Outliner/ }).focus();
+      await dm.keyboard.press("Enter");
+      const outliner = sheet("Outliner");
+      await outliner.getByRole("button", { name: "Expand sheet" }).focus();
+      await dm.keyboard.press("Enter");
+      await waitFor("the sheet over the whole screen", async () => ((await outliner.getAttribute("aria-modal")) === "true" ? true : null));
+      await outliner.locator(ROW).focus();
+      await dm.keyboard.press("Enter");
+      await outliner.waitFor({ state: "detached" });
+      await focusIs(dm, "Open", "focus as the sheet closes");
+      await dm.keyboard.press("Escape");
+      await closedPill().waitFor({ state: "hidden" });
+    } finally {
+      await dm.setViewportSize({ width: 1440, height: 900 });
+    }
   });
 
   test("fe3d-4. a door that goes on another device gives the pop-up's focus back to the Outliner", async () => {

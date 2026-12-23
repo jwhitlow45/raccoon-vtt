@@ -6,7 +6,7 @@ import { Button } from "../../components/Button.tsx";
 import { PaneHeader } from "../../components/SheetHeader.tsx";
 import { useBackClose } from "../../lib/backClose.ts";
 import type { Insets, Size } from "../../lib/camera.ts";
-import { focusThere, useReturnOnClose } from "../../lib/opener.ts";
+import { focusTwice, useReturnOnClose } from "../../lib/opener.ts";
 import { useChromeCamera, type ChromeCamera } from "../../state/liveCamera.ts";
 import { groundAnchor } from "../../canvas/anchors.ts";
 import { WALL_RISE } from "../../canvas/relief/pieces.ts";
@@ -89,14 +89,16 @@ function Pill(props: { door: DoorOnMap; selected: string | undefined; takeFocus:
 
   const paneRef = useRef<HTMLDivElement>(null);
   const buttonsRef = useRef<HTMLDivElement>(null);
-  useReturnOnClose(paneRef);
-  // After the line above, which reads what had focus before the card takes it. At any render, since the row of a door whose card is open asks again.
-  const { takeFocus, onFocused } = props;
+  const askedAgain = useReturnOnClose(paneRef);
+  const { takeFocus } = props;
+  const focusedRef = useRef(props.onFocused);
+  focusedRef.current = props.onFocused;
+  // After the hook above, which reads what had focus before the card takes it. The row of a door whose card is open asks again, and focus then goes back to that row.
   useLayoutEffect(() => {
     if (!takeFocus) return;
-    focusThere(buttonsRef.current?.querySelector("button") ?? null);
-    onFocused();
-  });
+    askedAgain();
+    focusTwice(buttonsRef.current?.querySelector("button") ?? null, () => focusedRef.current());
+  }, [takeFocus, askedAgain]);
   const closeRef = useRef(props.onClose);
   closeRef.current = props.onClose;
   useEffect(() => {

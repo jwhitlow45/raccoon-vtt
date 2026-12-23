@@ -4,7 +4,7 @@ import type { Scene } from "#shared/model.ts";
 import { sceneGrid } from "#shared/rules/grid.ts";
 import { boardPickSlot } from "../../canvas/boardPick.ts";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
-import { openerNow, pageHome } from "../../lib/opener.ts";
+import { focusTwice, openerNow, pageHome } from "../../lib/opener.ts";
 import { ON_BOARD, ON_BOARD_STYLE, theme } from "../../lib/theme.ts";
 import type { View } from "../../lib/view.ts";
 import { mapFocusSlot, spaceMovesMap } from "../../pages/mapFocus.ts";
@@ -141,12 +141,8 @@ function PlaceMarker(props: { marker: Marker; placer: Placer; ctx: ToolContext; 
   useLayoutEffect(() => {
     if (!focusNext.current) return;
     focusNext.current = false;
-    const el = ref.current;
-    el?.focus({ preventScroll: true });
-    // A starter in a sheet over the whole screen closes that sheet in this same update. Until it is closed the map takes no focus, and the page sends focus to the sheet's opener as it goes, so the marker takes it once that is over.
-    setTimeout(() => {
-      if (el !== null && el.isConnected && document.activeElement !== el) el.focus({ preventScroll: true });
-    }, 0);
+    // A starter in a sheet over the whole screen closes that sheet in this same update.
+    focusTwice(ref.current);
   });
   // However the marker goes, focus that was on it never falls to the page. Escape, Cancel and a placement ask first for a better place (tokens/placement.ts).
   useLayoutEffect(() => {
