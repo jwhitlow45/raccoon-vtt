@@ -1332,11 +1332,12 @@ A scene can have weather over its map: rain, snow, fog, falling leaves, ash or s
   - A creature takes one row. A character shown by two tokens is one creature, so "Everyone here (3)" counts creatures, and the token every player can see joins for it, else the first in the list. Once it has a row, from any token on any scene or floor, no DM button offers it again, and a player's own "Add Shade" goes once their tracker shows that row.
   - A second DM device or a page from before the update that still offers it is refused, "Shade is already in the fight.", or for a creature with no character "That creature is already in the fight." An add of several with it is refused whole, "Shade is already in the fight, so no one was added. Press again to add the rest.", and the next press adds the rest. A player's own add is refused the same way once their creature has a row on any scene or floor, even one their tracker does not show, but a row the DM hides never refuses it.
   - A fight from before the update keeps a creature's two rows, and the DM removes one with **Remove** in its row's options.
+  - The button for the token selected on the map reads "Selected: Thalia", and a line under the buttons says that Visible to players leaves out hidden creatures and any the players cannot see now.
   - A fight shows once the server takes its start, and until then the pressed New fight button is busy.
   - A creature added while the start waits, from another New fight button, the selection's Add to the fight, a saved encounter placed with "Add them to the fight" or a new companion with a turn of its own, joins the fight behind the start.
 - Players type in their own Initiative, or tap Roll in their row's Initiative box.
   - With "Players may type their roll totals" off, they roll it, and the server refuses a typed one, whether set on their row or given as the row joins the fight.
-  - The DM types in the monsters', taps Roll in a row's box, or uses **Auto Initiative**: by creature (identical monsters share a roll), one each, or all at once.
+  - The DM types in the monsters', taps Roll in a row's box, or uses **Auto Initiative**: "One per kind" (identical monsters share a roll), "One each" or "One for all".
   - **Type several values** opens a box for each row, the first one focused and in view, with identical monsters sharing a box until Split. Save values sends only the boxes the DM changed.
   - A row's Roll shows while it has no value and the row has room for it, and otherwise its options hold "Initiative, sets its row". The DM's Roll shows on rows no player plays. Once set, its options hold "Roll again, replaces 17", so a stray tap never reorders the fight.
   - Each roll is a d20 plus the creature's modifier, with Advantage or Disadvantage from its conditions. Its dice roll on the server and show in the DM's Recent rolls. Players see the totals, never the dice. It sits right after the order, with what it rolled.
@@ -1368,9 +1369,14 @@ A scene can have weather over its map: rain, snow, fog, falling leaves, ash or s
 - "Initiative order players see" (Room settings, Combat) keeps monsters' places in the order secret until their turn: Player characters, the rest on their turn (the default for new rooms), Player characters and allies, the rest on their turn, or Everyone (what rooms made before the setting keep).
   - Players see the creatures players play from the start, and with allies those with the Ally ring too. A monster or NPC lent to a player shows from the start to that player alone.
   - Every other creature, the DM's NPCs included, joins their order when its first turn comes and keeps its place for the rest of the fight. Before then nothing of it reaches them: no row, value, place or count, and no Initiative roll for it, even one the DM rolls in the open. Previous takes back the turn that showed it.
-  - The DM sees every row, and View as a player shows what players see. The DM's row says "Secret until its turn", after the eye struck through that means hidden from players, while players do not see it.
+  - The DM sees every row, and View as a player shows what players see. The DM's row says "Turn not shown", after the eye struck through that means hidden from players, while players do not see it, and its tooltip says when they will.
   - The DM's log and Recent rolls mark an Initiative roll kept from players as hidden from players, or hidden from other players for a monster or NPC lent to a player, who still gets the roll.
 - A strip across the top of a phone shows whose turn it is. On a phone held sideways it sits in the top bar when the bar has room for it, once the DM chip has shrunk to its dot and Search has moved to the Panels list. On a computer it is a chip in the top bar. Only the DM's strip shows who comes next. On their own turn a player gets "Your turn" in the strip, a vibration on Android or a chime, and an "End turn" button.
+- **A turn that is over**: when the turn leaves a creature a player plays, each of that player's devices shows "Morgan's turn is over.", whether the DM pressed Next, the player pressed End turn, or the DM undid the Next that began it.
+  - The words never say who acts next, and they are the same when that is a creature the player cannot see.
+  - Previous shows no notice, and a notice goes as soon as its creature acts again.
+  - It does not show for a creature taken out of the fight, at the fight's end, after a reload, or in View as a player.
+  - End turn's tooltip, which a screen reader reads too, says "The DM can also move the turn on."
 - **Next** (DM): the turn chip, and the end of a phone's band, carries an outlined **Next** pill, named "Next turn" with the tooltip "Next turn (N)", or **Start** before the first turn. One press sends one Next and shows busy until the server answers. It is disabled with an empty fight, and it shares its wait with End turn. The tracker's Next is named "Next turn" too. Before the first turn the chip's name says "Not started", and "Press Start for the first turn." is its description.
   - The band keeps its height and its next faces where they fit.
 - **End turn on a phone's own bar**: on your turn, End turn also stands at the right end of your own token's action bar, resting or expanded, where the thumb just acted. The strip's End turn stays. It shows only on your turn, and goes once the turn moves on.
@@ -1435,7 +1441,7 @@ A scene can have weather over its map: rain, snow, fog, falling leaves, ash or s
   - Any other natural 20, HP lines written before change format 72, take-backs and rests read as before. The TV shows no Log.
 - An HP change whose take-back record is very large, such as one that removed many effects at once, can't be taken back.
 - An optional turn timer, from 30 seconds to 10 minutes. It never ends a turn.
-- "End the fight" ends it, with a second tap to confirm.
+- **End the fight** (DM), under the last row of the order, ends it on a second press: "Tap again to end the fight", or "Press again to end the fight" from a keyboard.
 - When a room has a clock, ending a fight adds 6 seconds to it for each round, the round it ended in counted whole (see Date and time).
 
 ### Encounter builder

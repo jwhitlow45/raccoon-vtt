@@ -185,7 +185,7 @@ These steps run a first session with one map, a few monsters and one fight, and 
 4. When the fight begins, open **Initiative** and, under **New fight**, press **Everyone here**. The monsters roll their Initiative as the fight starts, and players set their own. Then press **Start**.
 5. Press **Next** (or the `N` key) at the end of each turn. When a creature takes damage, tap its token to open its action bar, type the damage with a minus sign, such as `-7`, in its HP entry, and press **Apply**. **Conditions**, in the same bar, adds Prone, Frightened and the rest.
 6. You can reveal a hidden monster yourself with **Hidden** in its action bar. Or you can leave it to the app: the room setting "Reveal hidden combatants on their turn", which is on by default, makes a hidden monster appear on its own when its turn comes.
-7. When the fight is over, press **End the fight** in Initiative, and tap it again to confirm.
+7. When the fight is over, press **End the fight**, under the order in Initiative, and tap it again to confirm.
 
 If you make a mistake along the way, **Undo** takes back what you did at the table or on the board, even a whole encounter you dropped on the map. Changes to a saved stat block, a scene's settings or the room's settings are taken back in **Setup history** instead, in the Menu (see [Undo, Redo and Setup history](#undo-redo-and-setup-history)).
 
@@ -1317,7 +1317,7 @@ The **Initiative** panel runs the fight: who is in it, the order they act in, an
 
 With no fight running, **New fight** offers you a choice of who is in it:
 
-- The selected token's name: that token alone.
+- **Selected: Goblin**, with the name of the token you have selected: that token alone.
 - **Everyone here (N)**: every creature on the scene you are viewing, hidden ones included (their rows start hidden). Objects, the dead, and companions that act on their character's turn stay out. Companions that take their own turn come in.
 - **Visible to players (N)**: the same, but without hidden tokens or anything under fog or out of the party's sight.
 - **Nobody yet**: an empty fight to fill in later.
@@ -1349,7 +1349,7 @@ Each creature needs an Initiative value before the fight can sort them, and you 
 
 - **Type it.** A row's box reads **Set** until it has a value. Tap it, type the number, and press Enter.
 - **Roll one row.** **Roll +2** on a row rolls that creature's Initiative on the server. Players roll for their own rows, and you roll for the rows no player plays. Where a row is too narrow for the button, the roll waits in the row's **⋯** instead. Once a row has a value, its **⋯** offers "Roll again, replaces 17", so a stray tap can never reorder the fight.
-- **Roll all the monsters.** **Auto Initiative (N)** rolls for every monster that still has no value. Above it, under **Auto Initiative**, you choose how monsters share rolls: **By creature** (identical monsters share one roll, which is the default), **One each** or **All at once**. **Re-roll monsters that have a value** rolls them all again. The dice show to you alone, and players see each visible monster's total once its place in the order is theirs to see.
+- **Roll all the monsters.** **Auto Initiative (N)** rolls for every monster that still has no value. Above it, under **Auto Initiative**, you choose how monsters share rolls: **One per kind** (identical monsters share one roll, which is the default), **One each** or **One for all**. **Re-roll monsters that have a value** rolls them all again. The dice show to you alone, and players see each visible monster's total once its place in the order is theirs to see.
 - **One roll with Advantage, or in secret.** A row's **Roll** has the one-roll menu ([Dice](#dice)): hold it, right-click it, or press `Shift+F10` on it. **Auto Initiative** and a monster's **Roll Initiative**, in its **⋯** beside its modifier, have it too, for Advantage or Disadvantage on the dice they roll, and their dice always stay with you. Auto Initiative applies your pick before it groups the monsters, so creatures that now roll differently never share a die.
 - **Type a batch.** **Type several values** opens a box for each row, for initiatives rolled at the table, with identical monsters sharing one box until you press **Split**. Enter moves you to the next box, and **Save values** saves only the boxes you changed.
 - **Skip the rolls.** **Monsters use Initiative scores** gives monsters 10 plus their Dexterity modifier instead of a roll.
@@ -1371,6 +1371,8 @@ Next also asks what the new turn needs. If the creature has a breath weapon to r
 **Previous** takes back exactly what the last Next did: whose turn it is, the durations it counted down, the Reaction and Legendary Actions it gave back and a hidden creature it revealed. The turn's cards come back as they were left, results and all. What you changed yourself during the turn, such as a row you added, a value you typed or a condition you set, stays as you left it.
 
 When a player's turn comes, they get "Your turn" and an **End turn** button. A strip under the top bar (or a chip in the top bar on a wide screen) shows everyone whose turn it is, and shows you alone who comes next. Tap it to open the tracker. The strip carries a **Next** button for you too, or **Start** before the first turn, so on a phone one tap takes the place of opening the tracker, pressing Next and closing it again. If you'd like your map to pan to whoever is acting, turn on **Camera follows the turn**, in the Initiative panel's **This device** section. A player on a phone also finds **End turn** at the right end of their own token's action bar, where their thumb has just been, and **Find my token** in their top bar selects the token and opens its bar.
+
+You don't have to wait for a player to press **End turn**, since your **Next** ends their turn too. Either way, that player's devices say "Morgan's turn is over.", so nobody sits looking for a button that has gone. The message never says who acts next, and it reads the same when that is a creature the player can't see.
 
 **Hidden creatures in the order.** A hidden monster, such as one waiting in ambush, can be part of the fight from the start without giving itself away: its token and its row both stay hidden from the players. When the time comes, there are two ways to reveal it.
 
@@ -1416,13 +1418,13 @@ Under the first two choices:
 
 Whichever you pick, a row you hide with **Row hidden from players** stays out, and players never see who comes next, so the turn strip can't give a creature away.
 
-In your own tracker, each row the players don't see yet is tagged **Secret until its turn**, beside an eye struck through, the same mark the app uses everywhere for what players can't see, and [View as a player](#view-as-a-player) shows you the order as they see it.
+In your own tracker, each row the players don't see yet is tagged **Turn not shown**, beside an eye struck through, the same mark the app uses everywhere for what players can't see, and [View as a player](#view-as-a-player) shows you the order as they see it.
 
 On a scene where each player sees for themselves, the order also follows each player's own sight. A monster that only Thorn can see shows in his player's order alone, and while it acts the other players read "Another creature's turn" (see [Sight for each player](#sight-for-each-player)).
 
 ### Ending it
 
-**Turn timer** (Off, or from 30 seconds to 10 minutes) counts each turn down for everyone, after a stopwatch in the round's header, and nudges whoever is acting. It never ends a turn on its own. To end the fight, press **End the fight** and tap it a second time to confirm. If you end it by mistake, Undo brings it back. While the room has a clock, ending the fight moves it on 6 seconds for each round (see [Fights and Long Rests](#fights-and-long-rests)).
+**Turn timer** (Off, or from 30 seconds to 10 minutes) counts each turn down for everyone, after a stopwatch in the round's header, and nudges whoever is acting. It never ends a turn on its own. To end the fight, press **End the fight**, right under the order, and tap it a second time to confirm. If you end it by mistake, Undo brings it back. While the room has a clock, ending the fight moves it on 6 seconds for each round (see [Fights and Long Rests](#fights-and-long-rests)).
 
 ## Dice
 
@@ -2750,7 +2752,7 @@ Goblins and wolves wait in the trees beside a road, and the party is about to wa
 
 1. If the party is surprised, select the four characters (with **Multi-select**), open **Conditions** in the group's bar, and tap **Surprised**. Their Initiative rolls then have Disadvantage, and their rows show **Dis**.
 2. In **Initiative**, under **New fight**, press **Everyone here**. Use this rather than "Visible to players", which would leave the hidden goblins out.
-3. The players roll their own Initiative. The monsters roll as the fight starts, so the four goblin warriors share one roll ("By creature"), and so do the two wolves. Then press **Start**.
+3. The players roll their own Initiative. The monsters roll as the fight starts, so the four goblin warriors share one roll ("One per kind"), and so do the two wolves. Then press **Start**.
 4. The hidden goblins appear on their first turn, thanks to "Reveal hidden combatants on their turn". If you would rather spring them all at once, select them and press **Hidden** in the group's bar, and their tokens appear together. If one of them has already appeared on its own turn, the first press hides that one again along with the rest, so press **Hidden** a second time to bring them all out. Their rows still join the players' order one by one, on each goblin's first turn, unless you set **Initiative order players see** to **Everyone** in Room settings before the fight (see [What players see of the order](#what-players-see-of-the-order)).
 5. On a goblin's turn, its turn card lists its attacks (see [A creature's turn](#a-creatures-turn)), as do its roll options when you tap it and press **Roll** in its bar. On its Scimitar line ("+4 to hit"), press **Attack** to roll against Thorn's AC, then **Damage**, and tap **Apply to Thorn** under the damage. Or tap Thorn, use the **Use 5** chip in his HP entry, and press **Apply**.
 6. A wolf hits Mara and knocks her down: open **Conditions** on her token and tap **Prone**.
