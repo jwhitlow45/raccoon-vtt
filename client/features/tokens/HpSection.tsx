@@ -630,7 +630,7 @@ export function HpBand(props: HpSectionProps & { slots: ReactNode; sticks: boole
   if (!hp || !entry) return null;
   return (
     <>
-      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", columnGap: theme.space(2), minHeight: theme.touch }}>
+      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: `${theme.space(1)}px ${theme.space(2)}px`, minHeight: theme.touch }}>
         <Vitals hp={hp} life={props.actor?.life ?? "alive"} size={theme.font.heading} style={{ flex: "1 1 auto", minWidth: 0 }} />
         {props.slots}
       </div>
