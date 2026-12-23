@@ -5,7 +5,7 @@ import type { ProjectedState } from "#shared/project.ts";
 import type { ActorTarget } from "#shared/protocol.ts";
 import { sameScene } from "#shared/rules/floors.ts";
 import { sceneGrid } from "#shared/rules/grid.ts";
-import { cellWords, elevationWords } from "../../lib/cellWords.ts";
+import { positionWords } from "../../lib/cellWords.ts";
 import { displayName } from "../../lib/scene.ts";
 import type { Labels } from "../../lib/labels.ts";
 import type { Item } from "./service.ts";
@@ -152,10 +152,8 @@ export function placesOf(state: View, floorShown: string | null): Map<string, Pl
     if (!token || !sameScene(state, token.sceneId, floorShown)) continue;
     const scene = state.scenes[token.sceneId];
     if (!scene) continue;
-    const cells = cellWords(sceneGrid(scene), scene.bounds, token);
-    const up = elevationWords(token.elevation);
-    const floor = token.sceneId !== floorShown ? ` on ${scene.floor?.name ?? scene.name}` : "";
-    out.set(token.id, { x: token.x, y: token.y, sceneId: token.sceneId, elevation: token.elevation, where: `${cells}${up ? `, ${up}` : ""}${floor}` });
+    const floor = token.sceneId !== floorShown ? (scene.floor?.name ?? scene.name) : undefined;
+    out.set(token.id, { x: token.x, y: token.y, sceneId: token.sceneId, elevation: token.elevation, where: positionWords(sceneGrid(scene), scene.bounds, token, floor) });
   }
   return out;
 }
