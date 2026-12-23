@@ -27,6 +27,8 @@ import { LightPaneHost } from "../features/lights/LightPaneHost.tsx";
 import { PinPaneHost } from "../features/pins/PinPaneHost.tsx";
 import { TrapPaneHost } from "../features/traps/TrapPaneHost.tsx";
 import { DoorPillHost } from "../features/doors/DoorPill.tsx";
+import { PlaceMarkerHost } from "../features/placing/PlaceMarker.tsx";
+import { clearBox, revealShift, type Box } from "../features/placing/reveal.ts";
 import { onHoldPing } from "../features/pings/hold.ts";
 import { StopNoteHost } from "../features/movement/StopNote.tsx";
 import { SightOverlay } from "../features/vision/SightOverlay.tsx";
@@ -52,7 +54,7 @@ import {
   type Rect,
   type Size,
 } from "../lib/camera.ts";
-import { TOP_DOWN, toView, toWorld, viewBox, type Live, type View, type ViewPoint } from "../lib/view.ts";
+import { groundAtMiddle, TOP_DOWN, toView, toWorld, viewBox, type Live, type View, type ViewPoint } from "../lib/view.ts";
 import { ellipseBox } from "./relief/standee.ts";
 import { zoomWhileIdle } from "./dragZoom.ts";
 import { isAppleDevice } from "../lib/device.ts";
@@ -103,6 +105,7 @@ import { emptyTap, putAway } from "./emptyTap.ts";
 import { dragBound, dragGround, dragPlan, gripRel } from "./isoDrag.ts";
 import { canDragToken, movesOthers } from "./dragRights.ts";
 import { fitSlot, openFramed } from "./fitSlot.ts";
+import { openSheetBox, sheetCover } from "./sheetCover.ts";
 import { FogShape } from "./FogShape.tsx";
 import { MapLayer, SharedMapImage } from "./layers/MapLayer.tsx";
 import { createEasedDrags, RemoteDragClock, RemoteDrags } from "./RemoteDrags.tsx";
@@ -1154,13 +1157,34 @@ export function MapStage(props: {
     };
     // A tool's key moves nothing of the tool's while it follows a pointer (docs/design/design-v1-tool-cycle.md 2.7).
     const busy = () => toolPointerRef.current !== null;
+    // What the bars and an open sheet leave clear, where a placement with no tap lands and its marker stays (D-261222-142).
+    const clearInsets = (s: Size) => largerEach(insetsRef.current, sheetCover(s, insetsRef.current, openSheetBox(wrapRef.current)));
+    const clear = () => (sizeRef.current ? clearBox(sizeRef.current, clearInsets(sizeRef.current)) : null);
+    const middle = () => {
+      const s = sizeRef.current;
+      const c = pendingCamRef.current ?? camRef.current;
+      return s && c ? groundAtMiddle({ camera: c, viewport: s, view: shownRef.current }, clearInsets(s)) : null;
+    };
+    const reveal = (box: Box, aim: Box) => {
+      const c = pendingCamRef.current ?? camRef.current;
+      const free = clear();
+      if (!c || !free) return;
+      const { dx, dy } = revealShift(free, box, aim);
+      if (Math.abs(dx) >= 0.5 || Math.abs(dy) >= 0.5) scheduleCam({ ...c, x: c.x + dx, y: c.y + dy });
+    };
     slot.zoom = zoomBy;
     slot.nudge = nudge;
     slot.busy = busy;
+    slot.clear = clear;
+    slot.middle = middle;
+    slot.reveal = reveal;
     return () => {
       if (slot.zoom === zoomBy) slot.zoom = null;
       if (slot.nudge === nudge) slot.nudge = null;
       if (slot.busy === busy) slot.busy = null;
+      if (slot.clear === clear) slot.clear = null;
+      if (slot.middle === middle) slot.middle = null;
+      if (slot.reveal === reveal) slot.reveal = null;
     };
   }, [scope, store, scheduleCam]);
 
@@ -2082,6 +2106,7 @@ export function MapStage(props: {
           {role === "dm" && chrome ? <LightPaneHost scene={scene} chrome={chrome} viewport={sizeInZoomed(size, zoom)} insets={insetsInZoomed(paneInsets, zoom)} /> : null}
           {role === "dm" && chrome ? <PinPaneHost scene={scene} tool={tool.id} chrome={chrome} viewport={sizeInZoomed(size, zoom)} insets={insetsInZoomed(paneInsets, zoom)} {...(pick ? { shown: viewGround(pick) } : {})} /> : null}
           {role === "dm" && chrome ? <TrapPaneHost scene={scene} tool={tool.id} chrome={chrome} viewport={sizeInZoomed(size, zoom)} insets={insetsInZoomed(paneInsets, zoom)} /> : null}
+          {role === "dm" && chrome ? <PlaceMarkerHost ctx={toolContext} tool={tool.id} scene={scene} view={shown} chrome={chrome} zoom={zoom} viewportKey={`${size.width}x${size.height}:${top},${right},${bottom},${left}`} /> : null}
           {chrome ? <DoorPillHost scene={scene} tool={tool.id} chrome={chrome} viewport={sizeInZoomed(size, zoom)} insets={insetsInZoomed(insets, zoom)} /> : null}
           {chrome ? <ReadoutHost scene={scene} tool={tool.id} chrome={chrome} viewport={sizeInZoomed(size, zoom)} insets={insetsInZoomed(insets, zoom)} /> : null}
           {draggingId === null && chrome ? <StopNoteHost scene={scene} chrome={chrome} viewport={sizeInZoomed(size, zoom)} insets={insetsInZoomed(insets, zoom)} /> : null}

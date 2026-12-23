@@ -318,7 +318,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   // Map and scenes
   { file: "client/canvas/BarWidthProbe.tsx", sites: 1, ...MAP },
   { file: "client/canvas/SceneLoading.tsx", sites: 1, ...MAP },
-  { file: "client/canvas/Stage.tsx", sites: 8, ...MAP },
+  { file: "client/canvas/Stage.tsx", sites: 9, ...MAP },
   { file: "client/features/animmap/MapVideoRow.tsx", sites: 3, ...MAP },
   { file: "client/features/doors/DoorButton.tsx", sites: 1, ...MAP },
   { file: "client/features/doors/DoorPill.tsx", sites: 3, ...MAP },
@@ -381,6 +381,8 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/features/tokens/StatsSection.tsx", sites: 15, ...TOKENS },
   { file: "client/features/tokens/TokenNotes.tsx", sites: 3, ...TOKENS },
   { file: "client/features/tokens/placeTool.tsx", sites: 7, ...TOKENS },
+  { file: "client/features/placing/PlaceMarker.tsx", sites: 2, ...TOKENS },
+  { file: "client/features/placing/PlaceRow.tsx", sites: 2, ...TOKENS },
   // Import and re-sync review
   { file: "client/features/pcstats/SyncReview.tsx", sites: 19, ...DDB_REVIEW },
   // Characters, Monsters, Library and Scenes
@@ -1021,6 +1023,9 @@ export const PRIMITIVES: readonly string[] = [
   "client/features/pins/PinPaneHost.tsx#PinPane",
   "client/features/pins/PinPaneHost.tsx#PinPaneHost",
   "client/features/pins/PinTool.tsx#PinOptions",
+  "client/features/placing/PlaceMarker.tsx#PlaceMarker",
+  "client/features/placing/PlaceMarker.tsx#PlaceMarkerHost",
+  "client/features/placing/PlaceRow.tsx#PlaceHereButton",
   "client/features/resources/ResourceRows.tsx#ClassResourceRows",
   "client/features/resources/ResourceRows.tsx#ResourceList",
   "client/features/resources/ResourceRows.tsx#ResourceRow",

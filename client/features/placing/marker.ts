@@ -6,11 +6,10 @@ import { nudgeStep } from "../../canvas/boardPick.ts";
 
 /**
  * The placement marker, which stands in for the tap of a DM who places by
- * keys alone (fresh-eyes finding FE-02): where it stands, how an arrow
- * moves it and what is said of it. It stands on a cell's or a hex's middle
- * and never leaves the scene, whatever the walls beside it. Kept free of
- * React and of what is being placed, so its rules run under plain Node
- * tests.
+ * keys alone: where it stands, how an arrow moves it and what is said of
+ * it. It stands on a cell's or a hex's middle and never leaves the scene,
+ * whatever the walls beside it. Kept free of React and of what is being
+ * placed, so its rules run under plain Node tests.
  */
 export type Marker = {
   /** The tool it places for. */
@@ -125,6 +124,8 @@ export function markerRecounted(m: Marker): Marker {
 
 export const MARKER_SHOWN = "In the middle of the view.";
 export const MARKER_TURNED = "The view turned. Steps count from here.";
+/** After a scene or a floor change, which lets go of what waited (canvas/Stage.tsx deactivates the tool for it). */
+export const MARKER_STOPPED = "The marker stopped. Another map is showing, so pick what to place again.";
 const MAP_ENDS = "The map ends here.";
 
 /**

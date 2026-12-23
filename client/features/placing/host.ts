@@ -1,0 +1,99 @@
+import type { Scene } from "#shared/model.ts";
+import { isHex, sceneGrid } from "#shared/rules/grid.ts";
+import { footprintGround } from "#shared/rules/heights.ts";
+import type { View } from "../../lib/view.ts";
+import type { RoomScope } from "../../state/scope.ts";
+import { stageKeysSlot } from "../../state/shortcuts.ts";
+import { sayTool } from "../../state/toolbar.ts";
+import { focusPlaced, placementSlot, placingNow, type PlaceHost } from "../tokens/placement.ts";
+import type { ToolContext } from "../tools.ts";
+import { MARKER_SHOWN, markerStart, markerStep, markerWithin, markerWords, type Marker } from "./marker.ts";
+import { placersSlot } from "./placers.ts";
+
+/** A held arrow is heard once, from where it left the marker, as a window moved by keys is (canvas/TokenActionBar.tsx). */
+const KEYS_REST_MS = 500;
+
+/** What the marker works in now: the scene, the tool in use and the view, read when a key is pressed. */
+export type Here = { ctx: ToolContext; tool: string; scene: Scene; view: View };
+
+export type Voice = { now(text: string): void; atRest(text: string): void; stop(): void };
+
+/** The tool's polite status, with held keys heard once, when they rest. */
+export function restingVoice(scope: RoomScope): Voice {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const stop = () => {
+    if (timer !== null) clearTimeout(timer);
+    timer = null;
+  };
+  return {
+    stop,
+    now(text) {
+      stop();
+      sayTool(scope, text);
+    },
+    atRest(text) {
+      stop();
+      timer = setTimeout(() => {
+        timer = null;
+        sayTool(scope, text);
+      }, KEYS_REST_MS);
+    },
+  };
+}
+
+/**
+ * What the keys and the options row's button do to the marker, apart from
+ * its drawing (PlaceMarker.tsx). `takeFocus` marks that the marker takes
+ * focus with its next render.
+ */
+export function createPlaceHost(scope: RoomScope, read: () => Here, voice: Voice, takeFocus: () => void): PlaceHost {
+  const slot = scope.get(placementSlot);
+  const keys = scope.get(stageKeysSlot);
+  const start = (): Marker => {
+    const { scene, tool } = read();
+    const middle = keys.middle?.() ?? { x: scene.bounds.w / 2, y: scene.bounds.h / 2 };
+    return markerStart(sceneGrid(scene), scene.bounds, middle, tool, scene.id);
+  };
+  const show = () => {
+    takeFocus();
+    slot.store.setState({ marker: start() });
+    voice.now(MARKER_SHOWN);
+  };
+  return {
+    show,
+    step(arrow, by, held = false) {
+      const { ctx, scene, tool, view } = read();
+      const m = slot.store.getState().marker;
+      if (m === null || m.tool !== tool || m.sceneId !== scene.id) {
+        if (placingNow(scope, tool)) show();
+        return;
+      }
+      const grid = sceneGrid(scene);
+      const next = markerStep(grid, scene.bounds, view, markerWithin(grid, scene.bounds, m), arrow, by);
+      slot.store.setState({ marker: next });
+      const chunks = ctx.getState().view?.buildChunks ?? {};
+      const words = markerWords(next, isHex(grid) ? "hex" : "square", footprintGround(chunks, { sceneId: scene.id, size: "medium", x: next.at.x - 0.5, y: next.at.y - 0.5 }));
+      if (held) voice.atRest(words);
+      else voice.now(words);
+    },
+    commit() {
+      const { ctx, scene, tool } = read();
+      const placer = scope.get(placersSlot).get(tool);
+      if (!placer || !placingNow(scope, tool)) return;
+      const shown = slot.store.getState().marker;
+      const at = shown ? markerWithin(sceneGrid(scene), scene.bounds, shown).at : start().at;
+      const what = placer.what(ctx);
+      const out = placer.commit(at, ctx);
+      if (out.placed === null) {
+        // Still waiting, with the marker where it was. A refused op has said why in a toast of its own.
+        if (out.why !== null) ctx.ui.notify(out.why);
+        return;
+      }
+      slot.keyed = shown ? out.placed : null;
+      slot.store.setState({ marker: null, opener: null });
+      voice.now(`Placed ${what}.`);
+      // A pin's pane takes focus itself (features/pins/PinPane.tsx).
+      if (ctx.getState().local.tool !== tool) focusPlaced(scope);
+    },
+  };
+}

@@ -1,0 +1,210 @@
+import "../../components/testing/register.ts";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { beforeEach, describe, mock, test } from "node:test";
+import { CHUNK_CELLS, type Character, type RoomState } from "#shared/model.ts";
+import type { TokenInput } from "#shared/protocol.ts";
+import { gridOfShape } from "#shared/rules/grid.ts";
+import { encodeHeights } from "#shared/rules/heights.ts";
+import { hexAt, hexCenter, type HexGrid } from "#shared/rules/hex.ts";
+import type { SrdMonster } from "#shared/srd/monsters.ts";
+import { room, scene } from "#shared/testutil.ts";
+import { TOP_DOWN } from "../../lib/view.ts";
+import { RoomScope } from "../../state/scope.ts";
+import { stageKeysSlot } from "../../state/shortcuts.ts";
+import { toolVoiceSlot } from "../../state/toolbar.ts";
+import { pinSlot } from "../pins/store.ts";
+import { keysAside, placementSlot, placingNow, setPending, stopPlacing, type Pending } from "../tokens/placement.ts";
+import type { ToolContext } from "../tools.ts";
+import { createPlaceHost, restingVoice } from "./host.ts";
+import { placersSlot } from "./placers.ts";
+
+const { placeTool, placeAt } = await import("../tokens/placeTool.tsx");
+
+/** A 16 by 16 scene with a 10 ft platform over cells 8 to 11 each way. */
+function platform(over: Parameters<typeof scene>[1] = {}): RoomState {
+  const state = room();
+  state.scenes.s1 = scene("s1", { bounds: { w: 16, h: 16 }, ...over });
+  const feet = new Array<number>(CHUNK_CELLS * CHUNK_CELLS).fill(0);
+  for (let y = 8; y < 12; y++) for (let x = 8; x < 12; x++) feet[y * CHUNK_CELLS + x] = 10;
+  state.buildChunks["s1:0,0"] = { sceneId: "s1", cx: 0, cy: 0, rev: 0, cells: {}, edges: {}, heights: encodeHeights(feet) };
+  return state;
+}
+
+type Sent = { t: string; token: TokenInput };
+
+function setUp(state = platform(), dispatches = true) {
+  const scope = new RoomScope();
+  const local = { tool: "add-token", selectedId: null as string | null };
+  const log = { sent: [] as Sent[], notes: [] as string[], selected: [] as [string, unknown][], focused: 0 };
+  let n = 0;
+  const ctx = {
+    actions: { dispatch: (op: Sent) => (dispatches ? (log.sent.push(op), 1) : null), newId: () => `t${n++}` },
+    ui: {
+      select: (id: string, how: unknown) => log.selected.push([id, how]),
+      setTool: (id: string) => {
+        local.tool = id;
+      },
+      notify: (text: string) => log.notes.push(text),
+    },
+    getState: () => ({ view: state, local }),
+    scene: state.scenes.s1!,
+    role: "dm",
+    camera: () => ({ x: 0, y: 0, scale: 40 }),
+    scope,
+  } as unknown as ToolContext;
+  const slot = scope.get(placementSlot);
+  slot.tool = "add-token";
+  scope.get(stageKeysSlot).middle = () => ({ x: 7.3, y: 9.8 });
+  placeTool.activate!(ctx);
+  const host = createPlaceHost(scope, () => ({ ctx, tool: local.tool, scene: state.scenes.s1!, view: TOP_DOWN }), restingVoice(scope), () => log.focused++);
+  slot.host = host;
+  return { state, scope, ctx, slot, host, log, local, said: () => scope.get(toolVoiceSlot).getState().text, marker: () => slot.store.getState().marker };
+}
+
+describe("the marker's keys", () => {
+  beforeEach(() => mock.timers.reset());
+
+  test("the first arrow shows it in the middle of the map in view, and the next ones move it and say where it stands", () => {
+    const { host, marker, said, log } = setUp();
+    host.step([1, 0], 1);
+    assert.deepEqual(marker()?.at, { x: 7.5, y: 9.5 }, "the first press shows it and moves nothing");
+    assert.equal(log.focused, 1);
+    assert.equal(said(), "In the middle of the view.");
+    host.step([1, 0], 1);
+    assert.deepEqual(marker()?.at, { x: 8.5, y: 9.5 });
+    assert.equal(said(), "1 square right from where it started. On ground 10 ft up.");
+    host.step([0, -1], 5);
+    assert.deepEqual(marker()?.at, { x: 8.5, y: 4.5 });
+    assert.equal(said(), "1 square right and 5 up from where it started.");
+  });
+
+  test("a held arrow is heard once, half a second after the last repeat", () => {
+    mock.timers.enable({ apis: ["setTimeout"] });
+    const { host, said } = setUp();
+    host.show();
+    host.step([0, -1], 1);
+    for (let i = 0; i < 3; i++) {
+      host.step([0, -1], 1, true);
+      mock.timers.tick(100);
+    }
+    assert.equal(said(), "1 square up from where it started.", "the repeats are not said as they come");
+    mock.timers.tick(400);
+    assert.equal(said(), "4 squares up from where it started.");
+    mock.timers.reset();
+  });
+
+  test("a fresh press after a held one says its own words at once, and the held one's never come after them", () => {
+    mock.timers.enable({ apis: ["setTimeout"] });
+    const { host, said } = setUp();
+    host.show();
+    host.step([0, -1], 1, true);
+    host.step([0, 1], 1);
+    assert.equal(said(), "Back where it started.");
+    mock.timers.tick(1000);
+    assert.equal(said(), "Back where it started.");
+    mock.timers.reset();
+  });
+
+  test("on a hex scene it stands on hexes and counts them", () => {
+    const { host, marker, said, state } = setUp(platform({ gridShape: "hexRows" }));
+    host.show();
+    host.step([1, 0], 1);
+    const g = gridOfShape("hexRows") as HexGrid;
+    assert.equal(state.scenes.s1!.gridShape, "hexRows");
+    assert.deepEqual(marker()?.at, hexCenter(g, hexAt(g, marker()!.at)));
+    assert.match(said(), /^1 hex right from where it started\./);
+  });
+});
+
+describe("placing at the marker", () => {
+  const SRD = JSON.parse(readFileSync(new URL("../../../shared/srd/monsters.json", import.meta.url), "utf8")) as SrdMonster[];
+  const GOBLINS: Pending = { kind: "monster", monster: SRD.find((m) => m.srdId === "goblin-warrior")!, count: 4, hp: null, hidden: false, inLair: false };
+  const CASES: readonly (readonly [string, Pending])[] = [
+    ["a blank monster", { kind: "blank", tokenKind: "monster" }],
+    ["4 × Goblin Warrior", GOBLINS],
+  ];
+  /** A token without its id, which a preview makes up. */
+  const bare = ({ id: _id, ...rest }: TokenInput) => rest;
+
+  for (const [what, pending] of CASES) {
+    test(`${what}: Enter sends just what the ghosts showed and what a tap there sends, selects it and goes back to Select`, () => {
+      const { host, scope, ctx, log, local, marker, said, slot } = setUp();
+      setPending(scope, pending);
+      host.show();
+      host.step([1, 0], 1);
+      const at = marker()!.at;
+      const ghosts = scope.get(placersSlot).get("add-token")!.ghosts(at, ctx);
+      host.commit();
+      const sent = log.sent.map((op) => op.token);
+      assert.deepEqual(ghosts.map((g) => (g.kind === "token" ? bare(g.token) : g)), sent.map(bare));
+      assert.ok(sent.every((t) => (t.elevation ?? 0) === (Math.floor(t.x) >= 8 ? 10 : 0)), "each on the ground under it");
+      assert.deepEqual(log.selected, [[sent.at(-1)!.id, { opens: true }]]);
+      assert.equal(local.tool, "select");
+      assert.equal(marker(), null);
+      assert.equal(slot.keyed, sent.at(-1)!.id);
+      assert.equal(said(), `Placed ${what}.`);
+
+      const tap = setUp();
+      setPending(tap.scope, pending);
+      placeAt(at, tap.ctx);
+      assert.deepEqual(tap.log.sent, log.sent, "a tap at the same point");
+    });
+  }
+
+  test("with no marker the button places in the middle of the map in view, and marks nothing as placed by keys", () => {
+    const { host, log, slot } = setUp();
+    slot.keyed = "older";
+    host.commit();
+    assert.deepEqual([log.sent[0]!.token.x, log.sent[0]!.token.y], [7, 9]);
+    assert.equal(slot.keyed, null);
+  });
+
+  test("a character deleted meanwhile places nothing, says why, and the marker stays for another try", () => {
+    const { host, scope, state, log, local, marker, said } = setUp();
+    state.characters.c1 = { id: "c1", name: "Mira" } as Character;
+    setPending(scope, { kind: "character", characterId: "c1", name: "Mira" });
+    host.show();
+    delete state.characters.c1;
+    host.commit();
+    assert.deepEqual([log.sent, log.notes, log.selected], [[], ["Mira was deleted, so nothing was placed."], []]);
+    assert.equal(local.tool, "add-token");
+    assert.ok(marker());
+    assert.equal(said(), "In the middle of the view.", "nothing says it was placed");
+  });
+
+  test("a refused create places nothing and adds no second message to the refusal's own", () => {
+    const { host, log, local, marker } = setUp(platform(), false);
+    host.show();
+    host.commit();
+    assert.deepEqual([log.notes, log.selected, local.tool], [[], [], "add-token"]);
+    assert.ok(marker());
+  });
+});
+
+describe("stopping", () => {
+  test("Add token goes back to Select and lets the marker go", () => {
+    const { host, scope, ctx, local, marker, said } = setUp();
+    host.show();
+    assert.ok(keysAside(scope, "add-token"));
+    stopPlacing(scope, ctx.ui, { restore: true });
+    assert.deepEqual([local.tool, marker(), said()], ["select", null, "Stopped placing."]);
+  });
+
+  test("the plain Pin tool stays in use and only its marker goes, and with none it does nothing", () => {
+    const { scope, ctx, local, slot, host, marker, said } = setUp();
+    local.tool = "pin";
+    slot.tool = "pin";
+    assert.ok(placingNow(scope, "pin"));
+    assert.equal(keysAside(scope, "pin"), false, "a selected token keeps its keys until the marker shows");
+    host.show();
+    assert.ok(keysAside(scope, "pin"));
+    stopPlacing(scope, ctx.ui, { restore: true });
+    assert.deepEqual([local.tool, marker(), said()], ["pin", null, "Stopped placing."]);
+    scope.get(toolVoiceSlot).setState({ text: "" });
+    stopPlacing(scope, ctx.ui, { restore: true });
+    assert.equal(said(), "", "Escape with no marker is not its own");
+    scope.get(pinSlot).store.setState({ paneId: "p1" });
+    assert.equal(placingNow(scope, "pin"), false, "a pin's open pane ends the wait");
+  });
+});

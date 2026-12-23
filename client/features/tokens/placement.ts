@@ -1,7 +1,9 @@
 import { createStore } from "zustand/vanilla";
 import { hasKeyboard } from "../../lib/device.ts";
 import { INPUT_ATTR } from "../../lib/inputModality.ts";
-import { focusThere, returnTarget, type Opener } from "../../lib/opener.ts";
+import { canFocus, focusThere, returnTarget, type Opener } from "../../lib/opener.ts";
+import { dockSlot } from "../../pages/fold.ts";
+import { mapFocusSlot } from "../../pages/mapFocus.ts";
 import { scopeSlot, type RoomScope } from "../../state/scope.ts";
 import type { RoomUi } from "../../state/store.ts";
 import { sayTool } from "../../state/toolbar.ts";
@@ -54,8 +56,8 @@ const PIN_TOOL_ID = "pin";
 export type PlaceHost = {
   /** Shows the marker in the middle of the map in view, with focus on it. */
   show(): void;
-  /** An arrow key: shows the marker at the first press, then moves it. */
-  step(arrow: readonly [number, number], by: 1 | 5): void;
+  /** An arrow key: shows the marker at the first press, then moves it. `held` marks a held key's repeat. */
+  step(arrow: readonly [number, number], by: 1 | 5, held?: boolean): void;
   /** Places at the marker, or with none showing in the middle of the map in view. */
   commit(): void;
 };
@@ -175,6 +177,21 @@ export function focusOnceDrawn(target: () => HTMLElement | null): void {
   setTimeout(() => {
     const active = document.activeElement;
     if (active === null || active === document.body) focusThere(target());
+  }, 0);
+}
+
+/**
+ * Focuses what a placement leaves the DM at, once it is drawn: the new
+ * token's window where that shows, which a placement never opens itself,
+ * else the map (D-261222-021 r1). It takes focus from the control the page
+ * may have sent it to by then, such as Panels as the sheet the placement
+ * started in closes.
+ */
+export function focusPlaced(scope: RoomScope): void {
+  if (typeof document === "undefined") return;
+  setTimeout(() => {
+    const frame = scope.get(dockSlot).getState().bar?.frame.current;
+    focusThere(canFocus(frame) ? frame : scope.get(mapFocusSlot).el);
   }, 0);
 }
 
