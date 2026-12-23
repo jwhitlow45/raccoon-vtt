@@ -41,8 +41,9 @@ function rosterRank(members: Readonly<Record<string, Member | undefined>>): Map<
 
 /**
  * The party: every character a member of kind player owns (`anyPlayer`),
- * in roster order of their first player, then by name. The party bar and
- * "Ask the party" read the same list.
+ * in roster order of their first player, then by name. "Ask the party"
+ * reads this list, and the party bar adds the characters no player plays
+ * that the DM put in the party after it (party/party.ts partyBarCharacters).
  */
 export function partyCharacters(view: Pick<RoomState, "members" | "characters">): Character[] {
   const rank = rosterRank(view.members);

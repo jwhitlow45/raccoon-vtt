@@ -1,4 +1,5 @@
 import type { Character, Effect, LifeState, RoomState } from "#shared/model.ts";
+import { anyPlayer } from "#shared/players.ts";
 import { floorsOf } from "#shared/rules/floors.ts";
 import { hpLess, shownLife } from "#shared/rules/hp.ts";
 import { hpLabel, type HpLabel } from "../../lib/tokenView.ts";
@@ -7,9 +8,11 @@ import { characterToken, partyCharacters } from "../rolls/logic.ts";
 /**
  * The party bar (docs/design/design-v1-dm-tools.md 3.4), the DM's: AC, Passive
  * Perception and HP of every party member at a glance, as plain functions
- * for node --test. The party is the one request a roll asks (rolls/logic.ts
- * partyCharacters): every character a member of kind player owns, in
- * roster order. It reads the DM's view, which holds every character.
+ * for node --test. The party is every character a member of kind player
+ * owns, in roster order (rolls/logic.ts partyCharacters), then every
+ * character the DM put in the party that no player plays yet. "Ask the
+ * party" asks the first of these alone, since a request to a creature no
+ * player plays is refused. It reads the DM's view, which holds every character.
  */
 
 /** How many condition chips an entry shows before "+N". */
@@ -44,8 +47,15 @@ export type PartyEntry = {
   floor: { tokenId: string; sceneId: string; name: string } | null;
 };
 
+/** Who the bar lists: the characters players play, then the prepared ones by name (docs/design/design-v1-prepared-party.md 3). */
+export function partyBarCharacters(view: Pick<RoomState, "members" | "characters">): Character[] {
+  const prepared = Object.values(view.characters).filter((c): c is Character => c !== undefined && c.party === true && !anyPlayer(view, c.ownerIds));
+  prepared.sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+  return [...partyCharacters(view), ...prepared];
+}
+
 export function partyEntries(view: Pick<RoomState, "members" | "characters" | "tokens" | "scenes">, sceneId: string | null): PartyEntry[] {
-  return partyCharacters(view).map((character) => {
+  return partyBarCharacters(view).map((character) => {
     const actor = character.actor;
     const tokenId = characterToken(view.tokens, character.id, sceneId)?.id ?? null;
     return {

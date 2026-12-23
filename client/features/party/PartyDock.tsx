@@ -2,6 +2,7 @@ import type { RoomState } from "#shared/model.ts";
 import { theme } from "../../lib/theme.ts";
 import { quietLazy } from "../../lib/quietLazy.tsx";
 import { useRoomView } from "../../state/view.ts";
+import { partyBarCharacters } from "./party.ts";
 
 const Bar = quietLazy(() => import("./PartyBar.tsx").then((m) => m.PartyBar), ["dm"], "The party bar");
 
@@ -27,13 +28,12 @@ export function PartyDock(props: { short?: boolean }) {
 }
 
 /**
- * Whether a player owns a character, so the bar has a party to show
- * (rolls/logic.ts partyCharacters). Counting every character left an empty
- * strip with a rule for a room whose characters no player owns yet, since
- * the bar draws nothing then. A player's copy of another player's character
- * has no owners (shared/project.ts), which counts as none.
+ * Whether the bar has anyone to show (party.ts partyBarCharacters).
+ * Counting every character left an empty strip with a rule for a room
+ * whose characters are not in the party, since the bar draws nothing then.
+ * A player's copy of another player's character has no owners
+ * (shared/project.ts), which counts as none.
  */
 export function hasParty(view: Pick<RoomState, "members" | "characters"> | null | undefined): boolean {
-  if (!view) return false;
-  return Object.values(view.characters).some((c) => c !== undefined && (c.ownerIds ?? []).some((id) => view.members[id]?.kind === "player"));
+  return !!view && partyBarCharacters(view).length > 0;
 }

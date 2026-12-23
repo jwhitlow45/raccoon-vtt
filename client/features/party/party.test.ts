@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { actor, character, room, scene, token } from "#shared/testutil.ts";
 import { panelsFor } from "../panels.ts";
+import { partyCharacters } from "../rolls/logic.ts";
 import { hpLine, lifeWord, partyEntries, PARTY_CHIPS } from "./party.ts";
 
 function setup() {
@@ -40,6 +41,17 @@ function setup() {
 describe("the party bar", () => {
   test("its party is every character a player owns, in roster order, the DM's NPC and the unowned left out", () => {
     assert.deepEqual(partyEntries(setup(), "s1").map((e) => e.character.name), ["Bram", "Ayla"]);
+  });
+
+  test("then the characters put in the party that no player plays, by name, whom Ask the party leaves out", () => {
+    const state = setup();
+    state.characters.npc = { ...state.characters.npc!, party: true };
+    state.characters.nobody = { ...state.characters.nobody!, party: true };
+    state.characters.aaron = character("aaron", { name: "Aaron", ownerIds: [], party: true });
+    assert.deepEqual(partyEntries(state, "s1").map((e) => e.character.name), ["Bram", "Ayla", "Aaron", "Captain", "Spare"]);
+    assert.deepEqual(partyCharacters(state).map((c) => c.name), ["Bram", "Ayla"]);
+    state.characters.ayla = { ...state.characters.ayla!, party: true };
+    assert.equal(partyEntries(state, "s1").filter((e) => e.character.name === "Ayla").length, 1, "marked and played, once");
   });
 
   test("an entry's numbers and states", () => {

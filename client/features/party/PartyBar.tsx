@@ -59,7 +59,7 @@ function storeFolded(folded: boolean): void {
  * shield, Passive Perception as "PP 13", up to three condition chips, and
  * Dying, Stable or Dead in place of the bar. A tap frames the character's
  * token on the scene in view and opens its action bar. "Ask the party"
- * opens Request a roll for the same party.
+ * opens Request a roll for the ones players play.
  *
  * `dock` is its place at the top of the side panel from 900 px up, where
  * it folds to one line (docs/design/design-v1-side-headers.md): Party, the names
@@ -110,7 +110,7 @@ export function PartyBar(props: { dock?: boolean; short?: boolean; onLeave?(): v
   };
 
   if (entries.length === 0) {
-    return props.dock ? null : <Empty>No player plays a character yet. Characters that players own show here.</Empty>;
+    return props.dock ? null : <Empty>No one is in the party yet. Characters players play, and ones you put in the party, show here.</Empty>;
   }
 
   const heading = props.dock ? (
