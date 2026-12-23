@@ -9,6 +9,7 @@ import { Loading, useDelayed } from "../../components/Loading.tsx";
 import { Help, Note, Section } from "../../components/Panel.tsx";
 import { Segmented } from "../../components/Segmented.tsx";
 import { lineAbove } from "../../components/Row.tsx";
+import { usePressInPlace } from "../../components/pressInPlace.ts";
 import { useHeldRows, usePressGuard, useRowPlaces, type HeldRows } from "../../components/rowsInPlace.ts";
 import { SettingRow } from "../../components/SettingRow.tsx";
 import { Switch } from "../../components/Switch.tsx";
@@ -596,14 +597,16 @@ function OutsideParty(props: { characters: readonly Character[]; added: readonly
     shown.map((c) => c.id),
     held,
   ).filter((id) => rows.has(id));
-  const guard = usePressGuard(keys.map((id) => `${id} ${added.has(id)}`));
+  // By the rows alone, since an added one keeps its place and has no button left. The whole list still moves on a computer, where the character takes a row in the party's strip over the panel.
+  const guard = usePressGuard(keys);
+  const whole = usePressInPlace();
   const add = (character: Character, row: HTMLElement | null) => {
     hold(character.id, character, row);
     handFocusOn(row, ["[data-in-party]"]);
     actions.dispatch({ t: "character.update", characterId: character.id, patch: { party: true } });
   };
   return (
-    <div style={{ display: "grid", gap: theme.space(1), minWidth: 0 }}>
+    <div {...whole} style={{ display: "grid", gap: theme.space(1), minWidth: 0 }}>
       <Help id={staysId}>What a character shows players stays shown if you take it out of the party later.</Help>
       <ul {...guard} style={SOURCE_LIST}>
         {keys.map((id, i) => {

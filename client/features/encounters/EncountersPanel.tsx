@@ -234,7 +234,7 @@ export function Builder(props: { open: OpenEncounter; srd: SrdList; close: Panel
   };
 
   // Remove brings the next monster's Remove up under the finger.
-  const guard = usePressGuard(draft.monsters.map(lineKey));
+  const guard = usePressGuard(draft.monsters.map((_, i) => `${i}`));
 
   usePanelHeader({
     title: draft.name.trim() || editing.base?.name || "New encounter",

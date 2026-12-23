@@ -272,7 +272,8 @@ export function JoinRequestsSection(props: { answered: AnsweredRequests }) {
   const { held, hold, release } = props.answered;
   const listed = new Map(requests.map((r) => [r.id, r]));
   const rows = useRowPlaces([...listed.keys()], held);
-  const guard = usePressGuard(rows.map((id) => (listed.has(id) ? id : `${id} answered`)));
+  // By the rows alone: an answered one keeps its place and has no button left, so the DM can go straight on to the next.
+  const guard = usePressGuard(rows);
   const boxes = useRef(new Map<string, HTMLElement>());
   /** The answered requests whose words take focus once the list no longer holds them, since the button pressed goes then. */
   const focusAfter = useRef<string[] | null>(null);

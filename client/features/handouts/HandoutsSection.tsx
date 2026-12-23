@@ -329,7 +329,7 @@ function RecentRows(props: RecentListProps & { library: readonly AssetRow[] | nu
   };
   // A held row whose handout was hidden again and is not offered either, such as one whose image was deleted, has nothing left to say.
   const keys = useRowPlaces([...offered.keys()], again.held).filter((key) => offered.has(key) || shownHere(key) !== null);
-  const guard = usePressGuard([props.above.join(" "), ...keys.map((key) => `${key} ${shownHere(key) !== null}`)]);
+  const guard = usePressGuard([props.above.join(" "), ...keys]);
   if (keys.length === 0) return null;
   const { setRows } = props;
   const settle = (key: string, state: RowState | null) =>
@@ -404,7 +404,7 @@ function RecentRows(props: RecentListProps & { library: readonly AssetRow[] | nu
                   </span>
                 </span>
                 {/* One button in both states, so a press from the keyboard keeps its focus here and never lands on the next row's Show. */}
-                <span style={{ display: "flex", alignItems: "center", gap: theme.space(2), maxWidth: "100%" }}>
+                <SwappedButton now={shownId === null ? "show" : "hide"}>
                   <Button
                     size="sm"
                     variant={shownId === null ? "secondary" : "danger"}
@@ -418,7 +418,7 @@ function RecentRows(props: RecentListProps & { library: readonly AssetRow[] | nu
                   </Button>
                   {/* Beside the button however narrow the row, since a line under it would make the row taller. */}
                   {shownId === null ? null : <span style={{ minWidth: 0, overflowWrap: "anywhere", fontSize: theme.font.small, lineHeight: theme.leading.tight, color: theme.color.textMuted }}>{shownWords(entry, props.members)}</span>}
-                </span>
+                </SwappedButton>
               </div>
               {state && !state.busy ? <ErrorText>{state.problem}</ErrorText> : null}
             </li>
@@ -426,6 +426,15 @@ function RecentRows(props: RecentListProps & { library: readonly AssetRow[] | nu
         })}
       </ul>
     </>
+  );
+}
+
+/** Around a row's one button, which turns from Show into Hide where it stands: the second tap of a double tap does nothing in this row, while the other rows take a press at once. */
+function SwappedButton(props: { now: "show" | "hide"; children: ReactNode }) {
+  return (
+    <span {...usePressGuard([props.now])} style={{ display: "flex", alignItems: "center", gap: theme.space(2), maxWidth: "100%" }}>
+      {props.children}
+    </span>
   );
 }
 
