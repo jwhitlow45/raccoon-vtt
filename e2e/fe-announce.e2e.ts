@@ -28,6 +28,7 @@ import { ConsoleWatch, OpSocket, openSideTab, Shots, sideTabName, SocketWatch, s
  * - fa-4g: a toast already up, and the DM's roll request on the smallest phone, never cover the notice's OK or the Death save card it pushes down.
  * - fa-4j: a notice that comes while a tall roll request stands over the bars leaves its total and Send in view.
  * - fa-4k: a notice that comes and goes over a roll request for three characters leaves the third one's Total, typed in or only scrolled to, where it was.
+ * - fa-4l: in an upright sheet on the two narrowest layouts, in and out of a fight, the notice's OK shows whole with no scroll and the panel keeps its body.
  * - fa-4h: focus on the notice's OK stays there as a roll request comes and goes, and as the notice moves into a sheet and out of it.
  * - fa-2b: nothing hidden is spoken while Dana views as Pat, nor after she leaves.
  * - fa-5: with Say token moves off, Dana hears no move and still hears hits.
@@ -784,6 +785,37 @@ describe("fe-announce: the room's spoken updates", { concurrency: false }, () =>
     inView(await at(), "on her request, once she is up");
     await ops.send({ t: "roll.close", rollIds: [hers] } as never);
     for (const characterId of [fern, ivy]) await ops.send({ t: "character.delete", characterId } as never);
+    await patAt(PHONE, 1);
+  });
+
+  test("fa-4l. in an upright sheet on the two narrowest layouts, in and out of a fight, the notice's OK shows whole with no scroll and the panel keeps its body (FE4-OPUS-12)", async () => {
+    const wrong: string[] = [];
+    try {
+      for (const fight of [false, true]) {
+        if (fight) await ops.send({ t: "encounter.start", entries: [{ id: uuidv7(), tokenId: run.goblin, value: 20 }, { id: uuidv7(), tokenId: run.tMoss, value: 10 }] } as never);
+        // A 320 px phone shows 130% at most (device/fit.ts), 246 px of layout. The narrowest phone that shows 150% is 375 px wide, 250 px of layout.
+        for (const [width, height, scale] of [[320, 568, 1.3], [375, 667, 1.5]] as const) {
+          const label = `${width}-${scale * 100}${fight ? "-fight" : ""}`;
+          await patAt({ width, height }, scale);
+          await patsPanel(/^Characters/);
+          await fall();
+          await notice().waitFor();
+          await sleep(300);
+          await shots.take(pat, `fa-4l-${label}`);
+          const box = (await pat.locator("dialog[data-rvtt-sheet] [data-rvtt-modal-notices]").boundingBox())!;
+          const button = notice().getByRole("button", { name: "OK" });
+          const b = (await button.boundingBox())!;
+          if (b.y < box.y - 1 || b.y + b.height > box.y + box.height + 1) wrong.push(`${label}: OK stands from ${b.y} to ${b.y + b.height}, its box from ${box.y} to ${box.y + box.height}`);
+          const { covered, body } = await sheetCovered(pat);
+          if (covered.length > 0) wrong.push(`${label}: covered ${covered.join(", ")}`);
+          if (body < 88) wrong.push(`${label}: the panel's body is ${body} px tall`);
+          await standUp();
+        }
+      }
+    } finally {
+      await ops.endFight();
+    }
+    assert.deepEqual(wrong, []);
     await patAt(PHONE, 1);
   });
 
