@@ -133,7 +133,8 @@ export function characterPageDraws(input: { access: CharacterAccess; character: 
 /**
  * Whether a character's page draws In the party: while no player plays the
  * character. A DM may own it, which is nobody playing it, so an owner alone
- * does not take the switch away.
+ * does not take the switch away. The character's row in the Characters list
+ * says "no player yet" by the same rule.
  */
 export function offersParty(members: RoomState["members"] | undefined, character: Pick<Character, "ownerIds">): boolean {
   return !anyPlayer({ members: members ?? {} }, character.ownerIds);

@@ -37,6 +37,7 @@ import { EffectIcon } from "./EffectIcon.tsx";
 import { newCharacter } from "./factory.ts";
 import { howStarted } from "../placing/start.ts";
 import { startPlacing } from "./placement.ts";
+import { offersParty } from "./panelDraws.ts";
 import { newCharacterState, placementScene } from "./playerCharacters.ts";
 import { NumberField } from "./ui.tsx";
 
@@ -353,9 +354,11 @@ function CharacterRow(props: { character: Character; onOpen(): void }) {
   const members = useRoomView((s) => s.view?.members);
   const role = useRoomView((s) => s.you?.role);
   const hp = hpDisplay({ actor: character.actor, hpVisibility: undefined, fullAccess: true });
-  const players = (character.ownerIds ?? []).map((id) => members?.[id]?.name).filter(Boolean).join(", ");
+  // Its page's own rule, so the two agree on a character only a DM owns, which nobody plays.
+  const unplayed = offersParty(members, character);
+  const players = (character.ownerIds ?? []).flatMap((id) => (members?.[id]?.kind === "player" ? [members[id].name] : [])).join(", ");
   // Only a DM is told that no player plays a character, and whether it is in the party without one.
-  const plays = players ? `played by ${players}` : role !== "dm" ? null : character.party ? "no player yet · in the party" : "no player yet";
+  const plays = !unplayed ? `played by ${players}` : role !== "dm" ? null : character.party ? "no player yet · in the party" : "no player yet";
   return (
     <Row
       onClick={props.onOpen}

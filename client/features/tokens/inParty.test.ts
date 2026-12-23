@@ -87,6 +87,13 @@ describe("a character's row in the Characters list", () => {
     assert.match(row({ party: true, ownerIds: ["ana"] }), /played by Ana/);
     assert.doesNotMatch(row({ party: true, ownerIds: ["ana"] }), /in the party/);
   });
+
+  test("a DM who owns it is nobody playing it, as on its page", () => {
+    assert.match(row({ party: true, ownerIds: ["dm1"] }), /no player yet · in the party/);
+    assert.match(row({ ownerIds: ["dm1"] }), /no player yet/);
+    assert.match(row({ party: true, ownerIds: ["dm1", "ana"] }), /played by Ana(?!,)/, "a player who shares it plays it");
+    assert.doesNotMatch(row({ ownerIds: ["dm1", "ana"] }), /dm1/, "and is the one named");
+  });
 });
 
 describe("In the party on New character", () => {
