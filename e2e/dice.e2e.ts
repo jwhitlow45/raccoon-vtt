@@ -11,6 +11,7 @@ import type { DiceRoll, LogEntry, LogEvent } from "#shared/model.ts";
 import { namedId, barControl, ConsoleWatch, diceFoldsOpen, OpSocket, openSideTab, reopenRoom, Shots, sideTabName, sleep, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
 import { alignmentLines, containmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { openGroup } from "./helpers/groups.ts";
+import { dismissNextStep } from "./helpers/nextStep.ts";
 import { chipsReady } from "./helpers/pressAgain.ts";
 
 /**
@@ -993,6 +994,8 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
       await player.evaluate((s) => localStorage.setItem("rvtt.uiScale", String(s)), scale);
       await player.goto(`${server.origin}/r/${run.roomId}`);
       await player.getByRole("status", { name: "Connected" }).first().waitFor();
+      // Pat has no token here, so the next step would stand in the sheet and take a row of the room measured below.
+      await dismissNextStep(player);
       await openDicePhone(player);
       await rollWithEnter(player, playerSocket, "1d20+3");
       await settled(player);
