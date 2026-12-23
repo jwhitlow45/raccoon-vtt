@@ -11,6 +11,10 @@ import { newDraft } from "../features/areas/placement.ts";
 import { builderSlot } from "../features/builder/store.ts";
 import { drawSlot } from "../features/drawings/store.ts";
 import { areaCycle, builderCycle, drawCycle, fogCycle, placeCycle, rulerCycle, SPELL_HELD, trapCycle, type ToolCycle } from "../features/toolChoices.ts";
+import { pinSlot } from "../features/pins/store.ts";
+import type { Marker } from "../features/placing/marker.ts";
+import { placersSlot, type Placer } from "../features/placing/placers.ts";
+import { placementSlot } from "../features/tokens/placement.ts";
 import { footprint, snapPosition } from "../lib/scene.ts";
 import { viewerKey, viewerStart } from "../features/handouts/zoom.ts";
 import { RoomScope } from "./scope.ts";
@@ -473,6 +477,96 @@ describe("the shortcut table", () => {
     // The token window's grip and handle take their arrows and prevent the default (docs/design/design-v1-token-window.md 4.3).
     assert.equal(run(e, press({ key: "ArrowLeft", code: "ArrowLeft", defaultPrevented: true, target: { tagName: "BUTTON" } })), null, "a key the window took moves no token");
     assert.equal(moves.length, 4);
+  });
+
+  describe("while something waits to be placed (features/tokens/placement.ts)", () => {
+    const ARROW = press({ key: "ArrowRight", code: "ArrowRight" });
+    /** A DM with t1 selected and a placing tool in use, whose marker's part on the map records what it is asked. */
+    function placingEnv(tool: "add-token" | "pin") {
+      const made = env({ selected: ["t1"], tool });
+      const e: ShortcutEnv = { ...made.env, tools: [...made.env.tools, { id: "pin" }] };
+      const asked: unknown[] = [];
+      const nudged: unknown[] = [];
+      made.scope.get(placersSlot).set(tool, {} as Placer);
+      made.scope.get(stageKeysSlot).nudge = (dx, dy) => void nudged.push([dx, dy]);
+      const slot = made.scope.get(placementSlot);
+      slot.host = { show: () => void asked.push("show"), step: (arrow, by) => void asked.push([...arrow, by]), commit: () => void asked.push("commit") };
+      /** A shown marker, which only its being there matters for here. */
+      const mark = () => slot.store.setState({ marker: {} as Marker });
+      return { ...made, env: e, asked, nudged, mark };
+    }
+    const SELECTION_KEYS: readonly KeyPress[] = [
+      press({ key: "h", code: "KeyH" }),
+      press({ key: "l", code: "KeyL" }),
+      press({ key: "Delete", code: "Delete" }),
+      press({ key: "PageUp", code: "PageUp" }),
+      press({ key: "7", code: "Digit7" }),
+      press({ key: "c", code: "KeyC" }),
+      press({ key: "}", code: "BracketRight", shiftKey: true }),
+    ];
+    const withBar = (scope: RoomScope) => {
+      scope.get(barKeysSlot).hp = { ready: () => true, start: () => {} };
+      scope.get(barKeysSlot).conditions = () => {};
+    };
+
+    test("the arrows move the marker, five with Shift, and never the token selected behind it", () => {
+      for (const tool of ["add-token", "pin"] as const) {
+        const { env: e, asked, nudged } = placingEnv(tool);
+        assert.equal(run(e, ARROW), "nudge");
+        assert.equal(run(e, press({ key: "ArrowUp", code: "ArrowUp", shiftKey: true })), "nudge");
+        assert.deepEqual([asked, nudged], [[[1, 0, 1], [0, -1, 5]], []], tool);
+        assert.equal(run(e, { ...ARROW, target: { tagName: "INPUT", type: "radio" } }), null, "a choice keeps its arrows");
+      }
+    });
+
+    test("with a pin's pane open, or a tool the toolbar hides, the arrows move the selection as before", () => {
+      const pane = placingEnv("pin");
+      pane.scope.get(pinSlot).store.setState({ paneId: "p1" });
+      run(pane.env, ARROW);
+      assert.deepEqual([pane.asked, pane.nudged], [[], [[1, 0]]]);
+      const hidden = placingEnv("pin");
+      run({ ...hidden.env, tools: hidden.env.tools.filter((t) => t.id !== "pin") }, ARROW);
+      assert.deepEqual([hidden.asked, hidden.nudged], [[], [[1, 0]]]);
+    });
+
+    test("Add token puts every key of the selection aside, so none changes a token behind the marker (D-261222-149)", () => {
+      const { env: e, calls, scope } = placingEnv("add-token");
+      withBar(scope);
+      for (const p of SELECTION_KEYS) assert.equal(run(e, p), null, p.key);
+      assert.deepEqual([calls.ops, calls.selected], [[], []]);
+      const select = env({ selected: ["t1"], tool: "select" });
+      withBar(select.scope);
+      for (const p of SELECTION_KEYS) assert.notEqual(shortcutFor(p, select.env, open), null, `${p.key} works with the Select tool`);
+    });
+
+    test("the plain Pin tool keeps them until its marker shows, and a journal pin that waits puts them aside at once", () => {
+      const plain = placingEnv("pin");
+      withBar(plain.scope);
+      for (const p of SELECTION_KEYS) assert.notEqual(shortcutFor(p, plain.env, open), null, p.key);
+      plain.mark();
+      for (const p of SELECTION_KEYS) assert.equal(shortcutFor(p, plain.env, open), null, p.key);
+      const journal = placingEnv("pin");
+      withBar(journal.scope);
+      journal.scope.get(pinSlot).store.setState({ placing: { pageId: "g1", title: "Shrine" } });
+      for (const p of SELECTION_KEYS) assert.equal(shortcutFor(p, journal.env, open), null, p.key);
+    });
+
+    test("M with the Pin tool in use brings its marker back, once, and not under a drag or an open pane", () => {
+      const m = press({ key: "m", code: "KeyM" });
+      const back = placingEnv("pin");
+      assert.equal(run(back.env, m), "tool:pin");
+      assert.deepEqual([back.asked, back.calls.tool], [["show"], []]);
+      back.mark();
+      run(back.env, m);
+      assert.deepEqual(back.asked, ["show"]);
+      const busy = placingEnv("pin");
+      busy.scope.get(stageKeysSlot).busy = () => true;
+      run(busy.env, m);
+      const pane = placingEnv("pin");
+      pane.scope.get(pinSlot).store.setState({ paneId: "p1" });
+      run(pane.env, m);
+      assert.deepEqual([busy.asked, pane.asked], [[], []]);
+    });
   });
 
   test("a focused choice group or slider keeps the arrow and Page keys, and the selection stays put", () => {

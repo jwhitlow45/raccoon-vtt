@@ -13,8 +13,9 @@ import { usePreview } from "../features/dm/previewContext.ts";
 import { ownsEntry, sortedEntries, turnOp, turnStatus } from "../features/encounter/logic.ts";
 import { tokenAccess } from "../features/tokens/access.ts";
 import { shownRowOps } from "../features/tokens/groupEdit.ts";
+import { placersSlot } from "../features/placing/placers.ts";
 import type { Box } from "../features/placing/reveal.ts";
-import { PLACE_TOOL_ID } from "../features/tokens/placement.ts";
+import { keysAside, PIN_TOOL_ID, PLACE_TOOL_ID, placementSlot, placingNow } from "../features/tokens/placement.ts";
 import { cycleStep, type ToolCycle } from "../features/toolChoices.ts";
 import { isoOffered, kindSaid, otherViewPress, sayView, topDownTool, turnRefused } from "../features/view/choice.ts";
 import { floorBeside, heldHere } from "../features/floors/follow.ts";
@@ -335,6 +336,12 @@ function toolShortcut(id: string, key: string, does: string, roles: Shortcut["ro
       }
       // The key of the tool in use shows its tucked options again, and never tucks them, so a held or repeated key never hides them (docs/design/design-v1-tool-options.md 5.5).
       tuckEvent(env.scope, id, { kind: "show", tool: id });
+      if (id === PIN_TOOL_ID && placing(env) && env.scope.get(stageKeysSlot).busy?.() !== true) {
+        // The Pin tool stays in use after its marker's Escape, so its key is the way back to it.
+        const { store, host } = env.scope.get(placementSlot);
+        if (store.getState().marker === null) host?.show();
+        return;
+      }
       cycleTool(env, id, e.shiftKey && hasCase(shortcutKeys()[`tool:${id}`] ?? key));
     },
   };
@@ -387,6 +394,16 @@ function batches<T>(list: readonly T[], size = 100): T[][] {
 }
 
 const withSelection = (env: ShortcutEnv) => selectedTokens(env).length > 0;
+
+/** The selection's own keys, which stand aside for what waits to be placed (features/tokens/placement.ts keysAside): the DM looks at a marker then, not at the token still selected behind it. */
+const standAside = (env: ShortcutEnv) => env.role === "dm" && keysAside(env.scope, env.getState().local.tool);
+const selectionKeys = (env: ShortcutEnv) => withSelection(env) && !standAside(env);
+
+/** Whether the arrows are the placement marker's now: the tool in use shows in the toolbar and has something waiting. */
+function placing(env: ShortcutEnv): boolean {
+  const { tool } = env.getState().local;
+  return env.role === "dm" && env.tools.some((t) => t.id === tool) && env.scope.get(placersSlot).has(tool) && placingNow(env.scope, tool);
+}
 
 /** One press of +, and of - the other way. */
 export const ZOOM_STEP = 1.25;
@@ -535,7 +552,7 @@ function climbByKey(env: ShortcutEnv, dir: "up" | "down"): void {
 }
 
 /** One creature selected on the floor shown: two or none, and the keys do nothing. */
-const oneSelected = (env: ShortcutEnv) => env.getState().local.selectedIds.length === 1 && selectedTokens(env).length === 1;
+const oneSelected = (env: ShortcutEnv) => !standAside(env) && env.getState().local.selectedIds.length === 1 && selectedTokens(env).length === 1;
 
 export const CLIMB_SHORTCUTS: readonly Shortcut[] = [
   {
@@ -596,7 +613,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   toolShortcut("draw", "d", "Draw", ["dm", "player"]),
   toolShortcut("ping", "p", "Ping", ["dm", "player"]),
   toolShortcut(PLACE_TOOL_ID, "t", "Add token", ["dm"]),
-  toolShortcut("pin", "m", "Pin", ["dm"]),
+  toolShortcut(PIN_TOOL_ID, "m", "Pin", ["dm"]),
   toolShortcut("trap", "x", "Trap", ["dm"]),
   toolShortcut("fog", "f", "Fog", ["dm"]),
   toolShortcut("build", "b", "Builder", ["dm"]),
@@ -608,10 +625,11 @@ export const SHORTCUTS: readonly Shortcut[] = [
     roles: ["dm", "player"],
     match: keyIs("ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"),
     navigation: true,
-    when: withSelection,
+    when: (env) => placing(env) || withSelection(env),
     run: (env, e) => {
       const [dx, dy] = e.key === "ArrowUp" ? [0, -1] : e.key === "ArrowDown" ? [0, 1] : e.key === "ArrowLeft" ? [-1, 0] : [1, 0];
-      env.scope.get(stageKeysSlot).nudge?.(dx, dy);
+      if (placing(env)) env.scope.get(placementSlot).host?.step([dx, dy], e.shiftKey ? 5 : 1);
+      else env.scope.get(stageKeysSlot).nudge?.(dx, dy);
     },
   },
   {
@@ -621,7 +639,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
     roles: ["dm", "player"],
     match: keyIs("PageUp", "PageDown"),
     navigation: true,
-    when: (env) => elevatable(env).length > 0,
+    when: (env) => !standAside(env) && elevatable(env).length > 0,
     run: (env, e) => {
       const step = e.key === "PageUp" ? 5 : -5;
       dispatchAll(
@@ -636,7 +654,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
     name: "Hide or show",
     does: "Hide or show the selected tokens",
     roles: ["dm"],
-    when: withSelection,
+    when: selectionKeys,
     run: (env) => {
       const tokens = selectedTokens(env);
       const visibility = tokens.every((t) => t.visibility === "dm") ? "all" : "dm";
@@ -651,7 +669,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
     name: "Lock or unlock",
     does: "Lock or unlock the selected tokens",
     roles: ["dm"],
-    when: withSelection,
+    when: selectionKeys,
     run: (env) => {
       const tokens = selectedTokens(env);
       const locked = !tokens.every((t) => t.locked);
@@ -664,7 +682,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
     does: "Delete the selected tokens",
     roles: ["dm"],
     match: keyIs("Delete", "Backspace"),
-    when: withSelection,
+    when: selectionKeys,
     run: (env) => {
       const tokens = selectedTokens(env);
       dispatchAll(env, batches(tokens.map((t) => t.id)).map((tokenIds) => ({ t: "token.deleteMany", tokenIds })));
@@ -684,7 +702,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
     },
     typesThrough: true,
     // The field shows only to a viewer who may change the HP of every token the bar holds.
-    when: (env) => withSelection(env) && env.scope.get(barKeysSlot).hp?.ready() === true,
+    when: (env) => selectionKeys(env) && env.scope.get(barKeysSlot).hp?.ready() === true,
     run: (env, e) => env.scope.get(barKeysSlot).hp?.start(e.key),
   },
   {
@@ -694,7 +712,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
     does: "Open the Conditions of the selected tokens",
     roles: ["dm", "player"],
     // The bar offers them only where the viewer may change every selected creature's.
-    when: (env) => withSelection(env) && env.scope.get(barKeysSlot).conditions !== null,
+    when: (env) => selectionKeys(env) && env.scope.get(barKeysSlot).conditions !== null,
     run: (env) => env.scope.get(barKeysSlot).conditions?.(),
   },
   {

@@ -50,7 +50,7 @@ export const BLANK_KINDS: readonly { value: TokenKind; label: string }[] = [
 ];
 
 export const PLACE_TOOL_ID = "add-token";
-const PIN_TOOL_ID = "pin";
+export const PIN_TOOL_ID = "pin";
 
 /** The placement marker's part on the map (features/placing/PlaceMarker.tsx), for the keys and the options row outside it. */
 export type PlaceHost = {
