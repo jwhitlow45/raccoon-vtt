@@ -1,5 +1,5 @@
 import { pointerWords } from "../../lib/pointerWords.ts";
-import { useDeferredValue, useMemo, useState } from "react";
+import { useDeferredValue, useMemo, useState, type MouseEvent } from "react";
 import type { CustomMonster, PartyGroup, SavedEncounter, SavedEncounterMonster } from "#shared/model.ts";
 import { LIMITS } from "#shared/limits.ts";
 import { MAX_ENCOUNTER_CREATURES, MAX_ENCOUNTER_KINDS, MAX_PARTY_GROUPS, savedEncounterInputSchema } from "#shared/protocol.ts";
@@ -15,6 +15,7 @@ import { Loading } from "../../components/Loading.tsx";
 import { Notice } from "../../components/Notice.tsx";
 import { Help, Section } from "../../components/Panel.tsx";
 import { Row } from "../../components/Row.tsx";
+import { canFocus } from "../../lib/opener.ts";
 import { useUnsavedInput, useUnsavedSince } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomScope } from "../../state/scope.ts";
@@ -23,9 +24,10 @@ import type { RoomView } from "../../state/types.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
 import { useFightAhead } from "../encounter/hooks.ts";
 import { viewOf } from "../monsters/draft.ts";
-import { currentStageCamera } from "../scenes/stageCamera.ts";
+import type { Placed } from "../placing/placers.ts";
+import { clearMiddle, howStarted } from "../placing/start.ts";
 import type { Point } from "../tokens/factory.ts";
-import { PLACE_TOOL_ID, setPending } from "../tokens/placement.ts";
+import { focusPlaced, startPlacing, stopPlacing, type Pending } from "../tokens/placement.ts";
 import { lairHelp } from "../tokens/factory.ts";
 import { useMonsterFilters } from "../tokens/filterState.ts";
 import { filterCount } from "../tokens/monsterFilters.ts";
@@ -35,7 +37,7 @@ import { RoomBadge } from "../monsters/MonsterList.tsx";
 import { ConfirmButton, Stepper } from "../tokens/ui.tsx";
 import { DIFFICULTY_LABEL, difficultyOf, encounterXp, partyBudgets, partyFromCharacters, partySize, xpText } from "./budget.ts";
 import { BudgetView } from "./Budget.tsx";
-import { dropPlan, sendDrop, type DropOptions, type DropPlan } from "./drop.ts";
+import { dropPlan, placeDrop, planTokens, type DropOptions, type DropPlan } from "./drop.ts";
 import {
   addGroup,
   addMonster,
@@ -59,7 +61,6 @@ import {
 import { useSrdMonsters, type SrdList } from "./useSrd.ts";
 import { SrdLoadFailed } from "../monsters/SrdLoadFailed.tsx";
 import { PartyEditor } from "./PartyEditor.tsx";
-import { groundAtMiddle } from "../../lib/view.ts";
 
 /**
  * The DM's encounter builder (features section 10, v1): fights built ahead
@@ -306,7 +307,8 @@ function PlaceSection(props: { draft: Draft; srd: SrdList; close: PanelClose }) 
   const count = creatureCount(lines) - deleted;
   const options: DropOptions = { hidden, addToFight: fighting && addToFight };
   const srdById = props.srd.byId;
-  const name = props.draft.name.trim() || "this encounter";
+  const named = props.draft.name.trim();
+  const name = named || "this encounter";
 
   /** The plan from the room as it is when the tokens go down, so a monster's image set in between is the one placed. */
   const planAt = (room: RoomView, scene: { id: string; bounds: { w: number; h: number } } | undefined, center: Point): DropPlan | null => {
@@ -315,37 +317,40 @@ function PlaceSection(props: { draft: Draft; srd: SrdList; close: PanelClose }) 
     const state = { ...view, encounter: fightAhead(room) };
     return dropPlan({ monsters: lines, resolve: (m) => resolveLine(m, srdById, state.monsters), state, scene, center, options, newId: actions.newId });
   };
-  const place = (...at: Parameters<typeof planAt>): string | null => {
-    const plan = planAt(...at);
-    return plan && sendDrop(plan, actions);
-  };
+  const place = (...at: Parameters<typeof planAt>): Placed => placeDrop(planAt(...at), named || "This encounter", actions);
 
-  const atTap = () => {
-    setPending(scope, {
+  const atTap = (e: MouseEvent) => {
+    const pending: Pending = {
       kind: "batch",
       what: hidden ? `${name}, hidden` : name,
-      place: (world, ctx) => {
-        const placed = place(ctx.getState(), ctx.scene, world);
-        return placed === null ? { placed, why: null } : { placed };
+      place: (world, ctx) => place(ctx.getState(), ctx.scene, world),
+      preview: (world, ctx) => {
+        const plan = planAt(ctx.getState(), ctx.scene, world);
+        return plan ? planTokens(plan) : [];
       },
-      preview: (world, ctx) => planAt(ctx.getState(), ctx.scene, world)?.ops.flatMap((op) => (op.t === "token.create" ? [op.token] : [])) ?? [],
-    });
-    ui.setTool(PLACE_TOOL_ID);
+    };
+    startPlacing(scope, ui, pending, howStarted(e));
     props.close({ placing: true });
   };
 
-  const atMiddle = () => {
+  const atMiddle = (e: MouseEvent<HTMLElement>) => {
+    const button = e.currentTarget;
     const s = store.getState();
     const scene = s.sceneId ? s.view?.scenes[s.sceneId] : undefined;
     if (!scene) return;
-    const live = currentStageCamera(scope);
-    const center = live
-      ? groundAtMiddle(live)
-      : { x: scene.bounds.w / 2, y: scene.bounds.h / 2 };
-    const placed = place(s, scene, center);
-    if (!placed) return;
-    ui.select(placed, { opens: true });
+    // An earlier Place where I tap still waits for its tap, which would place the encounter a second time.
+    stopPlacing(scope, ui, { restore: false });
+    const out = place(s, scene, clearMiddle(scope, scene.bounds));
+    if (out.placed === null) {
+      if (out.why !== null) ui.notify(out.why);
+      return;
+    }
+    ui.select(out.placed, { opens: true });
     props.close();
+    // A phone's sheet took this button with it, so focus goes to what was placed. The side panel stays, and focus with it.
+    setTimeout(() => {
+      if (!canFocus(button)) focusPlaced(scope);
+    }, 0);
   };
 
   const ready = count > 0 && !waiting && sceneName !== undefined;

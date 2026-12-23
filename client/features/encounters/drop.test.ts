@@ -9,7 +9,7 @@ import { DM, actor, comparable, customMonster, env, imageRef, room, srdImage, to
 import { footprint } from "../../lib/scene.ts";
 import { fightOps } from "../tokens/groupEdit.ts";
 import { resolveLine, srdIndex } from "./draft.ts";
-import { dropPlan, joinEntry, placedInLair, sendDrop, type DropOptions } from "./drop.ts";
+import { dropPlan, joinEntry, placeDrop, placedInLair, planTokens, sendDrop, type DropOptions, type DropPlan } from "./drop.ts";
 
 const LINES: SavedEncounterMonster[] = [
   { srdId: "goblin-warrior", count: 3 },
@@ -177,6 +177,30 @@ describe("placing a saved encounter", () => {
     let calls = 0;
     assert.equal(sendDrop(empty, { dispatch: () => ++calls, newId: () => "g" }), null);
     assert.equal(calls, 0);
+  });
+
+  test("the marker's ghosts are the tokens the plan sends, in order and with no tracker row", async () => {
+    const state = setup();
+    state.encounter = { rev: 0, round: 1, activeEntryId: null, entries: [] };
+    const p = await plan(state, { hidden: true, addToFight: true });
+    const sent: ClientOp[] = [];
+    sendDrop(p, { dispatch: (op) => sent.push(op), newId: () => "g" });
+    assert.ok(sent.some((op) => op.t === "encounter.add"), "rows went out too");
+    assert.equal(planTokens(p).length, 5);
+    assert.deepEqual(planTokens(p), sent.flatMap((op) => (op.t === "token.create" ? [op.token] : [])));
+  });
+
+  test("placing says what it made, why an emptied encounter made nothing, and stays quiet on a refusal the room has shown", async () => {
+    const p = await plan(setup());
+    const nowhere: DropPlan = { ops: [], skipped: 2 };
+    let calls = 0;
+    const takes = { dispatch: () => ++calls, newId: () => "g" };
+    assert.deepEqual(placeDrop(p, "Goblin ambush", takes), { placed: planTokens(p).at(-1)!.id }, "the last token, to select");
+    calls = 0;
+    assert.deepEqual(placeDrop(nowhere, "Goblin ambush", takes), { placed: null, why: "Goblin ambush has no monsters left, so nothing was placed." });
+    assert.equal(calls, 0);
+    assert.deepEqual(placeDrop(p, "Goblin ambush", { dispatch: () => null, newId: () => "g" }), { placed: null, why: null });
+    assert.deepEqual(placeDrop(null, "Goblin ambush", takes), { placed: null, why: null }, "no scene on screen");
   });
 });
 

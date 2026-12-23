@@ -5,6 +5,7 @@ import type { StatBlockMonster } from "#shared/srd/monsters.ts";
 import { MAX_ENTRIES_PER_OP, type ClientOp, type EntryInput, type TokenInput } from "#shared/protocol.ts";
 import { monsterImage, refOf } from "../monsters/images.ts";
 import { placeOnGround } from "../movement/ground.ts";
+import type { Placed } from "../placing/placers.ts";
 import { blockHasLair, monsterToken, occupiedBoxes, sizeFootprint, spreadPositions, type Point } from "../tokens/factory.ts";
 import type { Resolved } from "./draft.ts";
 
@@ -144,4 +145,22 @@ export function sendDrop(plan: DropPlan, actions: { dispatch(op: ClientOp, opts?
     if (actions.dispatch(op, { group }) !== null && op.t === "token.create") last = op.token.id;
   }
   return last;
+}
+
+/** The tokens a plan puts down, which the placement marker draws before anything is sent. */
+export function planTokens(plan: DropPlan): TokenInput[] {
+  return plan.ops.flatMap((op) => (op.t === "token.create" ? [op.token] : []));
+}
+
+/**
+ * Sends a plan and says what it made, as every placement on the map does
+ * (placing/placers.ts Placed). A plan with no creature left in it sends
+ * nothing, so no refusal would show, and it says why itself
+ * (D-261222-145). `name` is the encounter's, as its line starts with it.
+ */
+export function placeDrop(plan: DropPlan | null, name: string, actions: Parameters<typeof sendDrop>[1]): Placed {
+  if (!plan) return { placed: null, why: null };
+  if (planTokens(plan).length === 0) return { placed: null, why: `${name} has no monsters left, so nothing was placed.` };
+  const placed = sendDrop(plan, actions);
+  return placed === null ? { placed, why: null } : { placed };
 }
