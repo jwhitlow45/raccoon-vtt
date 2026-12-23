@@ -57,7 +57,7 @@ Object.assign(globalThis, {
   MessageChannel: undefined,
 });
 
-const { FIXTURES, disposeDrawn, draw, findIn, ownPart, pressed, readDrawing, soundOn, tableRoom } = await import("./parts.markup.testutil.ts");
+const { FIXTURES, disposeDrawn, draw, findIn, ownPart, pressed, readDrawing, restingRoom, soundOn, tableRoom } = await import("./parts.markup.testutil.ts");
 type Drawing = import("./parts.markup.testutil.ts").Drawing;
 type Fixture = import("./parts.markup.testutil.ts").Fixture;
 type InnerOwner = import("./parts.markup.testutil.ts").InnerOwner;
@@ -521,7 +521,7 @@ describe("spell slots and Hit Point Dice", async () => {
       fixture(`Bree's ${kind} rest`, pressed(RestSection, { actor: { hp: { cur: 10, max: 24, temp: 0 }, life: "alive" }, target: { characterId: "bree" }, character: spent }, (tree) => {
         const choice = findIn(tree, (p) => p.label === "Rest" && typeof p.onChange === "function");
         (choice?.onChange as ((k: string) => void) | undefined)?.(kind);
-      }));
+      }), { room: restingRoom });
     const long = () => draw(rest("long"), "player").replace(/<[^>]+>/g, " ");
     const short = () => draw(rest("short"), "player");
     try {
@@ -557,7 +557,7 @@ describe("spell slots and Hit Point Dice", async () => {
         fixture(`a classless Long Rest${resources ? " with class resources" : ""}`, pressed(RestSection, { actor: { hp: { cur: 10, max: 24, temp: 0 }, life: "alive" }, target: { characterId: "bree" }, character: classless(), ...(resources ? { resources } : {}) }, (tree) => {
           const choice = findIn(tree, (p) => p.label === "Rest" && typeof p.onChange === "function");
           (choice?.onChange as ((k: string) => void) | undefined)?.("long");
-        })),
+        }), { room: restingRoom }),
         "player",
       ).replace(/<[^>]+>/g, " ");
     const resources = tableRoom().characters.bree!.resources;

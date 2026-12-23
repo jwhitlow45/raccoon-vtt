@@ -412,6 +412,11 @@ export function tableRoom(): RoomState {
 /** Bree as the table holds her, for the fixtures that take a character. */
 const bree = () => tableRoom().characters.bree!;
 
+/** The table between fights, where a player's Rest can be chosen (D-261222-320). */
+export function restingRoom(): RoomState {
+  return { ...tableRoom(), encounter: null };
+}
+
 /** The table with Bree's stat block linked to her D&D Beyond sheet and never synced, so Re-sync stands for the link alone (D-261127-712). */
 export function linkedRoom(): RoomState {
   const state = tableRoom();
@@ -636,6 +641,7 @@ export const FIXTURES: readonly Fixture[] = [
     surface: "Characters",
     name: "Bree's Rest with the Short Rest card open",
     roles: ["dm", "player"],
+    room: restingRoom,
     homes: [{ home: "rest", holder: BREE_HOLDS }],
     draw: pressed(RestSection, { actor: { hp: { cur: 10, max: 24, temp: 0 }, life: "alive" }, target: { characterId: "bree" as CharacterId }, resources: [RAGE, HANDS], character: bree(), search: { short: "character.rest.short", long: "character.rest.long", hitDice: "character.hit-dice" } }, (tree) => {
       const rest = findIn(tree, (p) => p.label === "Rest" && typeof p.onChange === "function");

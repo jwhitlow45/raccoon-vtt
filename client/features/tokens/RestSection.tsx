@@ -1,24 +1,26 @@
-import { useState } from "react";
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { clockNow } from "#shared/calendar.ts";
 import type { Actor, Character, ClassResource } from "#shared/model.ts";
+import { REST_IN_FIGHT } from "#shared/permissions.ts";
 import { hasSlots } from "#shared/rules/spellSlots.ts";
 import type { ActorTarget } from "#shared/protocol.ts";
+import { Button } from "../../components/Button.tsx";
+import { useDelayed } from "../../components/Loading.tsx";
 import { Segmented } from "../../components/Segmented.tsx";
 import { useUnsavedInput } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
-import { useRoomActions, useRoomView } from "../../state/view.ts";
+import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
 import { restNote } from "../clock/words.ts";
 import { hiddenModules } from "../modules/gate.ts";
 import { HiddenHere, useFeaturesHere } from "../modules/Gate.tsx";
-import { restBackText } from "../resources/logic.ts";
+import { reasonText, restBackText } from "../resources/logic.ts";
 import { HitDiceCount, HitDiceRows } from "../slots/HitDiceRows.tsx";
 import { dieRows } from "../slots/logic.ts";
 import { MAX_HP_AMOUNT } from "./hpInput.ts";
+import { canRest as mayRest, fightStopsRest, NO_REST, RestController, type RestKind } from "./restCard.ts";
 import { FieldRow, Note, NumberField, Section, SmallButton } from "./ui.tsx";
 
-type Kind = "short" | "long";
-
-const KINDS: { value: Kind; label: string }[] = [
+const KINDS: { value: RestKind; label: string }[] = [
   { value: "short", label: "Short Rest" },
   { value: "long", label: "Long Rest" },
 ];
@@ -32,6 +34,49 @@ export function sheetWords(tracked: boolean, slots: boolean): string {
   return slots ? `Spell slots and ${features} are on your sheet.` : `${features[0]!.toUpperCase()}${features.slice(1)} are on your sheet.`;
 }
 
+/** Why a player's choice is off, in the server's own words for the same rest (state/store.ts refusalText). */
+const REST_WAITS = reasonText({ message: REST_IN_FIGHT, text: REST_IN_FIGHT });
+
+/** Why nothing can be chosen, over the choice. Focus comes here from script when the card that had it goes with the choice. */
+function RestLine(props: { id: string; children: ReactNode }) {
+  return (
+    <div id={props.id} tabIndex={-1} data-focus-home="">
+      <Note>{props.children}</Note>
+    </div>
+  );
+}
+
+/**
+ * What a chosen rest draws, up to its buttons. When it goes with focus
+ * inside it, after a Finish, a Cancel, or a fight that starts, focus goes
+ * on to the line that says why nothing can be chosen, else to the rest
+ * whose card it was (D-261222-082).
+ */
+function RestCardBox(props: { kind: RestKind; children: ReactNode }) {
+  const root = useRef<HTMLDivElement>(null);
+  const kind = useRef(props.kind);
+  kind.current = props.kind;
+  useLayoutEffect(() => {
+    const el = root.current;
+    const section = el?.closest("section");
+    return () => {
+      if (!el?.contains(document.activeElement)) return;
+      // Once the commit is done, so the line it draws can take it.
+      queueMicrotask(() => {
+        // Still there: React's development double mount, not a close.
+        if (el.isConnected || (document.activeElement !== null && document.activeElement !== document.body)) return;
+        section?.querySelector<HTMLElement>(`[data-focus-home], input[value="${kind.current}"]:enabled`)?.focus();
+      });
+    };
+  }, []);
+  return (
+    // The section's own spacing (components/Panel.tsx Section), so the box moves nothing.
+    <div ref={root} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}>
+      {props.children}
+    </div>
+  );
+}
+
 /**
  * Short and long rests (features section 15, shared/rules/rest.ts), for the
  * DM and the creature's owner. For a creature without classes, rolling the
@@ -41,9 +86,15 @@ export function sheetWords(tracked: boolean, slots: boolean): string {
  * after choosing it, so a stray tap never resets a creature.
  *
  * Rolling Initiative stops a rest (SRD 5.2.1 "Short Rest", "Long Rest"),
- * but a table may still want one mid-fight, after a skip ahead or for a
- * creature far from it, so a running fight only says so, once a rest is
- * chosen.
+ * so while a player's copy holds a fight the choice is off, with the line
+ * that says why, and the server refuses the op too (D-261222-320). A table
+ * may still want one mid-fight, after a skip ahead or for a creature far
+ * from it, so the DM's choice stays, and a running fight only says what
+ * players cannot do, once a rest is chosen.
+ *
+ * Finish waits for the server's answer (restCard.ts). Taken, the card
+ * closes and a toast says the result, also when the card is gone by then.
+ * Refused, the card stays with the server's words under its buttons.
  *
  * A character's class resources come back with the rest, so a chosen rest
  * names those it restores (docs/design/design-v1-combat-controls.md 7.2).
@@ -75,12 +126,26 @@ export function RestSection(props: {
   search?: { short: string; long: string; hitDice?: string };
 }) {
   const actions = useRoomActions();
-  const [kind, setKind] = useState<Kind | null>(null);
+  const ui = useRoomUi();
+  const store = useRoomStore();
+  const [card, setCard] = useState(NO_REST);
+  const [control] = useState(() => new RestController({ read: () => store.getState(), dispatch: (op, opts) => actions.dispatch(op, opts), notify: (text, tone) => ui.notify(text, tone) }, setCard));
   const [heal, setHeal] = useState<number | null>(null);
-  const hp = props.actor?.hp;
-  const canRest = !!hp && hp.cur >= 1 && props.actor?.life === "alive";
-  // A rest chosen and not yet finished keeps the sheet from a swipe's close: only its button sends it (docs/design/design-v1-sheet-swipe.md 4.5).
-  useUnsavedInput(canRest && kind !== null);
+  const canRest = mayRest(props.actor);
+  const blocked = useRoomView(fightStopsRest);
+  const closed = !canRest || blocked;
+  const kind = closed ? null : card.kind;
+  const waiting = kind !== null && card.waiting !== null;
+  const spin = useDelayed(waiting);
+  const lineId = useId();
+  useLayoutEffect(() => {
+    if (closed) control.block();
+  }, [closed, control]);
+  // A card goes with its creature, since one section can be drawn for another creature next, and with the section.
+  const creature = "tokenId" in props.target ? props.target.tokenId : props.target.characterId;
+  useLayoutEffect(() => () => control.block(), [creature, control]);
+  // A rest chosen and not yet finished keeps the sheet from a swipe's close: only its button sends it (docs/design/design-v1-sheet-swipe.md 4.5). One already sent has nothing left to lose: a toast tells its result.
+  useUnsavedInput(kind !== null && !waiting);
   const fighting = useRoomView((s) => !!s.view?.encounter);
   const character = props.character;
   const here = useFeaturesHere();
@@ -102,54 +167,67 @@ export function RestSection(props: {
     return restNote({ name: character.name, stamp: character.longRest, clockId: clock.id, now: clockNow(clock, s.view?.encounter), calendar: clock.calendar, movesClock: false });
   });
 
-  const finish = () => {
-    if (kind === "short") actions.dispatch({ t: "actor.rest", target: props.target, kind, ...(!dice && heal !== null && heal > 0 ? { heal } : {}) });
-    if (kind === "long") actions.dispatch({ t: "actor.rest", target: props.target, kind });
-    setKind(null);
-    setHeal(null);
+  const choose = (next: RestKind) => {
+    // A card opened anew holds nothing typed into the last one.
+    if (kind === null) setHeal(null);
+    control.choose(props.target, next);
   };
 
   return (
     <Section title="Rest">
-      {!canRest ? <Note>A rest needs at least 1 Hit Point.</Note> : null}
+      {!canRest ? <RestLine id={`${lineId}-hp`}>A rest needs at least 1 Hit Point.</RestLine> : null}
+      {blocked ? <RestLine id={`${lineId}-fight`}>{REST_WAITS}</RestLine> : null}
       {/* A tap on the chosen rest keeps it, as with any radio. Cancel below puts the choice away. */}
-      <Segmented<Kind> label="Rest" value={kind} options={props.search ? KINDS.map((k) => ({ ...k, search: props.search?.[k.value] })) : KINDS} disabled={!canRest} onChange={setKind} grow />
+      <Segmented<RestKind> label="Rest" value={kind} options={props.search ? KINDS.map((k) => ({ ...k, search: props.search?.[k.value] })) : KINDS} disabled={closed || waiting} describedBy={blocked ? `${lineId}-fight` : undefined} onChange={choose} grow />
       {character && dice && diceShown ? <HitDiceCount character={character} search={props.search?.hitDice} /> : null}
-      {/* Only once a rest is chosen, so it adds nothing to every creature's panel during a fight (docs/design/design-v1-token-panel.md 3.8). */}
-      {canRest && fighting && kind ? <Note>A fight is running, and rolling Initiative stops a rest. End the fight first, or rest anyway.</Note> : null}
-      {canRest && kind === "short" && character && dice ? (
-        <>
-          <Note>Spend Hit Point Dice one at a time. Each one heals at once.</Note>
-          {back ? <Note tone="info">{back}</Note> : null}
-          <HitDiceRows character={character} actor={props.actor} />
-        </>
-      ) : canRest && kind === "short" ? (
-        <>
-          <Note>{`Roll each Hit Point Die you spend and add your Constitution modifier, at least 1 HP a die. Keep count of the dice on your sheet${character ? ", or add your classes in Uses to count and roll them here." : "."}`}</Note>
-          {back ? <Note tone="info">{back}</Note> : null}
-          <FieldRow label="HP regained">
-            <NumberField label="HP regained from Hit Point Dice" value={heal ?? undefined} min={0} max={MAX_HP_AMOUNT} nullable placeholder="0" onCommit={setHeal} />
-          </FieldRow>
-        </>
-      ) : null}
-      {canRest && kind === "long" ? (
-        <>
-          <Note>
-            {dice
-              ? `All HP back, ${diceShown ? "every spent Hit Point Die back, " : ""}${slots ? "every spell slot back, " : ""}Temporary HP gone, one less Exhaustion level, and Legendary Resistance reset.`
-              : `All HP back, Temporary HP gone, one less Exhaustion level, and Legendary Resistance reset. ${sheetWords(tracked, !hidden.has("spellSlots"))}`}
-          </Note>
-          {back ? <Note tone="info">{back}</Note> : null}
-          {note ? <Note tone="info">{note}</Note> : null}
-        </>
-      ) : null}
-      {canRest && kind ? (
-        <div style={{ display: "flex", gap: theme.space(2) }}>
-          <SmallButton tone="primary" grow onClick={finish}>
-            {kind === "short" ? "Finish the Short Rest" : "Finish the Long Rest"}
-          </SmallButton>
-          <SmallButton onClick={() => setKind(null)}>Cancel</SmallButton>
-        </div>
+      {kind ? (
+        <RestCardBox kind={kind}>
+          {/* Only once a rest is chosen, so it adds nothing to every creature's panel during a fight (docs/design/design-v1-token-panel.md 3.8). */}
+          {fighting ? <Note>A fight is running, so players cannot rest until it ends. You can still rest any creature.</Note> : null}
+          {kind === "short" && character && dice ? (
+            <>
+              <Note>Spend Hit Point Dice one at a time. Each one heals at once.</Note>
+              {back ? <Note tone="info">{back}</Note> : null}
+              <HitDiceRows character={character} actor={props.actor} />
+            </>
+          ) : kind === "short" ? (
+            <>
+              <Note>{`Roll each Hit Point Die you spend and add your Constitution modifier, at least 1 HP a die. Keep count of the dice on your sheet${character ? ", or add your classes in Uses to count and roll them here." : "."}`}</Note>
+              {back ? <Note tone="info">{back}</Note> : null}
+              <FieldRow label="HP regained">
+                <NumberField label="HP regained from Hit Point Dice" value={heal ?? undefined} min={0} max={MAX_HP_AMOUNT} nullable placeholder="0" onCommit={setHeal} />
+              </FieldRow>
+            </>
+          ) : (
+            <>
+              <Note>
+                {dice
+                  ? `All HP back, ${diceShown ? "every spent Hit Point Die back, " : ""}${slots ? "every spell slot back, " : ""}Temporary HP gone, one less Exhaustion level, and Legendary Resistance reset.`
+                  : `All HP back, Temporary HP gone, one less Exhaustion level, and Legendary Resistance reset. ${sheetWords(tracked, !hidden.has("spellSlots"))}`}
+              </Note>
+              {back ? <Note tone="info">{back}</Note> : null}
+              {note ? <Note tone="info">{note}</Note> : null}
+            </>
+          )}
+          <div>
+            <div style={{ display: "flex", gap: theme.space(2) }}>
+              <Button size="sm" variant="primary" busy={spin} aria-busy={waiting || undefined} onClick={() => control.finish(props.target, dice ? null : heal)} style={{ flex: 1, whiteSpace: "nowrap" }}>
+                {kind === "short" ? "Finish the Short Rest" : "Finish the Long Rest"}
+              </Button>
+              <SmallButton disabled={waiting} onClick={() => control.cancel()}>
+                Cancel
+              </SmallButton>
+            </div>
+            {/* Drawn with the card, before it has words, so a screen reader hears them come. */}
+            <div role="status">
+              {card.refused !== null && !waiting ? (
+                <div style={{ paddingTop: theme.space(2) }}>
+                  <Note tone="error">{card.refused}</Note>
+                </div>
+              ) : null}
+            </div>
+          </div>
+        </RestCardBox>
       ) : null}
       {/* On the character's own page a viewer who may add classes holds the slot parts already (D-261127-423). */}
       {character ? <HiddenHere home="rest" holder={"characterId" in props.target ? { ...character, mayAdd: true } : character} /> : null}
