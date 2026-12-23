@@ -30,6 +30,9 @@ import { SrdLoadFailed } from "../monsters/SrdLoadFailed.tsx";
 import { useSrdBlocks } from "../monsters/srdBlocks.ts";
 import { PcStatBlock } from "../pcstats/PcStatBlock.tsx";
 
+/** Room over the section when a request scrolls to it. Inline it beats the stylesheet's own margin, so it reads the stuck quick band's height as that does (globals.css). */
+const UNDER_BAND = `calc(var(--quick-band, 0px) + ${theme.space(2)}px)`;
+
 /** A companion's character, as the section names it and saves blocks under it. */
 type Keeper = { id: string; name: string };
 
@@ -118,7 +121,7 @@ export function StatBlockSection(props: {
   };
   if ("ref" in token.actor) {
     return (
-      <div ref={ref} data-stat-block="" style={{ scrollMarginTop: theme.space(2), overflowWrap: "anywhere" }}>
+      <div ref={ref} data-stat-block="" style={{ scrollMarginTop: UNDER_BAND, overflowWrap: "anywhere" }}>
         {pc ? <PcStatBlock character={pc} roll={roll} search={props.search} fold={{ open, onToggle: toggle, foldRef: focusRef }} /> : <Group label="Stat block" icon="statBlock" reserve="chevron" search={props.search} />}
       </div>
     );
@@ -159,7 +162,7 @@ export function StatBlockSection(props: {
 
   return (
     // Its lines and buttons name the companion's character, whose name may be long and unbroken: it wraps rather than run out of the panel.
-    <div ref={ref} data-stat-block="" style={{ scrollMarginTop: theme.space(2), overflowWrap: "anywhere" }}>
+    <div ref={ref} data-stat-block="" style={{ scrollMarginTop: UNDER_BAND, overflowWrap: "anywhere" }}>
       {statBlockFoldable(link) ? (
         <Group label="Stat block" icon="statBlock" search={props.search} open={open} onToggle={toggle} foldRef={focusRef} summary={linkedBlockSummary(link, srd.list)}>
           {link.kind === "room" ? (

@@ -83,6 +83,16 @@ describe("a ring on the board (ON_BOARD) is two-tone", () => {
   });
 });
 
+describe("the room under a creature's quick band", () => {
+  test("only what stands below a stuck band inherits what it covers, and nothing in a popover does", () => {
+    const covers = css.match(/^\S.* \{\n  --quick-band: [^;]+;/gm) ?? [];
+    assert.deepEqual(covers, ['[data-quick-band="sticks"] ~ * {\n  --quick-band: var(--quick-band-covers, 0px);', "[data-rvtt-popover] {\n  --quick-band: 0px;"]);
+  });
+  test("what stands below it scrolls clear of it by itself, 8 px under", () => {
+    assert.match(rule('[data-quick-band="sticks"] ~ *,\n[data-quick-band="sticks"] ~ * *'), /scroll-margin-top: calc\(var\(--quick-band, 0px\) \+ 8px\);/);
+  });
+});
+
 describe("reduced motion", () => {
   /** The declarations of the reduced-motion block's rule for every element. */
   function reducedAll(): string {

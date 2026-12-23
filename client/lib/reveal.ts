@@ -27,19 +27,36 @@ type Node = Omit<ZoomedElement, "getBoundingClientRect"> & {
   clientHeight: number;
   getBoundingClientRect(): { top: number; bottom: number; left: number; right: number; width: number };
   scrollTo?(options: { top: number; behavior: "smooth" | "auto" }): void;
+  matches?(selector: string): boolean;
 };
 
-type StyleOf = (el: Node) => { overflowY: string; scrollPaddingTop: string; scrollPaddingBottom: string };
+type StyleOf = (el: Node) => { overflowY: string; scrollPaddingTop: string; scrollPaddingBottom: string; getPropertyValue?(name: string): string };
 
 const styleOf: StyleOf = (el) => getComputedStyle(el as unknown as Element);
 
 /** The nearest ancestor that scrolls up and down and has more than it shows. */
-export function scrollBox(el: Node, style: StyleOf = styleOf): Node | null {
-  for (let box = el.parentElement; box; box = box.parentElement) {
+export function scrollBox(el: HTMLElement | Node, style: StyleOf = styleOf): Node | null {
+  for (let box = (el as Node).parentElement; box; box = box.parentElement) {
     const overflow = style(box).overflowY;
     if ((overflow === "auto" || overflow === "scroll") && box.scrollHeight > box.clientHeight) return box;
   }
   return null;
+}
+
+/** What a stuck quick band covers for the element that inherits it, in the panel's own px (globals.css, features/tokens/QuickBand.tsx). */
+const QUICK_BAND = "--quick-band";
+
+/**
+ * How much of `box`'s top is covered for `target`, in the box's own px: its
+ * scroll padding, and the quick band stuck above the target. Only what
+ * stands below a band inherits its height, so a field in the band itself is
+ * never read as hidden under it. The band stands in the panel's own scroll
+ * area, so a list or a menu that scrolls inside the panel counts none.
+ */
+export function coveredTop(target: HTMLElement | Node, box: HTMLElement | Node, style: StyleOf = styleOf): number {
+  const padding = parseFloat(style(box as Node).scrollPaddingTop) || 0;
+  if ((box as Node).matches?.("[data-pane-body]") !== true) return padding;
+  return padding + (parseFloat(style(target as Node).getPropertyValue?.(QUICK_BAND) ?? "") || 0);
 }
 
 /** Where `el` starts in `box`'s scrolled content, or null when `box` is not on its offset chain. */
@@ -55,17 +72,17 @@ function topIn(el: Node, box: Node): number | null {
 
 /**
  * Scrolls `el`'s scroll box just enough that `el` shows inside it, clear
- * of the box's scroll-padding: down to its foot when it lies below, up to
- * its head when it lies above or is taller than the room.
+ * of the box's scroll-padding and a stuck quick band (coveredTop): down to
+ * its foot when it lies below, up to its head when it lies above or is
+ * taller than the room.
  */
 export function revealInScrollBox(el: Node, style: StyleOf = styleOf): void {
   const box = scrollBox(el, style);
   if (!box) return;
   const top = topIn(el, box);
   if (top === null) return;
-  const s = style(box);
-  const padTop = parseFloat(s.scrollPaddingTop) || 0;
-  const padBottom = parseFloat(s.scrollPaddingBottom) || 0;
+  const padTop = coveredTop(el, box, style);
+  const padBottom = parseFloat(style(box).scrollPaddingBottom) || 0;
   const viewTop = box.scrollTop + padTop;
   const viewBottom = box.scrollTop + box.clientHeight - padBottom;
   const bottom = top + el.offsetHeight;
@@ -98,10 +115,11 @@ export function startInScrollBox(target: HTMLElement | Node, margin: number, smo
 
 /**
  * Scrolls `el`'s scroll box just enough that `el` shows whole, clear of the
- * box's scroll-padding, as scrollIntoView's "nearest" would, and moves
- * nothing else. Unlike revealInScrollBox it reads the screen, so it works
- * where the box is not on `el`'s offset chain, as in a panel's body, and
- * divides out the interface size's zoom as startInScrollBox does.
+ * box's scroll-padding and a stuck quick band (coveredTop), as
+ * scrollIntoView's "nearest" would, and moves nothing else. Unlike
+ * revealInScrollBox it reads the screen, so it works where the box is not
+ * on `el`'s offset chain, as in a panel's body, and divides out the
+ * interface size's zoom as startInScrollBox does.
  */
 export function nearInScrollBox(target: HTMLElement | Node, style: StyleOf = styleOf): void {
   const el = target as Node;
@@ -109,9 +127,8 @@ export function nearInScrollBox(target: HTMLElement | Node, style: StyleOf = sty
   if (!box) return;
   const b = box.getBoundingClientRect();
   const zoom = effectiveZoom(box, b.width);
-  const s = style(box);
-  const viewTop = b.top + (parseFloat(s.scrollPaddingTop) || 0) * zoom;
-  const viewBottom = b.top + (box.clientHeight - (parseFloat(s.scrollPaddingBottom) || 0)) * zoom;
+  const viewTop = b.top + coveredTop(el, box, style) * zoom;
+  const viewBottom = b.top + (box.clientHeight - (parseFloat(style(box).scrollPaddingBottom) || 0)) * zoom;
   const r = el.getBoundingClientRect();
   let by = 0;
   if (r.top < viewTop || r.bottom - r.top > viewBottom - viewTop) by = r.top - viewTop;

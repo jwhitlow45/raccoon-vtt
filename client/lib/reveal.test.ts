@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { nearInScrollBox, revealInScrollBox, scrollBox, startInScrollBox, visibleInScrollBox } from "./reveal.ts";
+import { coveredTop, nearInScrollBox, revealInScrollBox, scrollBox, startInScrollBox, visibleInScrollBox } from "./reveal.ts";
 
 /**
  * A column 200 px tall that holds cards 100 px tall, 8 px apart, laid out
@@ -142,5 +142,86 @@ describe("a question that opens out of sight in a panel's body (LP27-A-GS-1)", (
         assert.ok(Math.abs(box.scrollTop - 108) < 0.01, `${box.scrollTop} at a zoom of ${zoom}`);
       }
     }
+  });
+});
+
+/**
+ * A creature's panel 600 px tall over 2,000 px, its roll header 61 px of
+ * scroll padding, with a band of 149 px stuck under that: what stands
+ * below the band inherits its height, and the band's own field none.
+ */
+function banded(opts: { pane?: boolean; zoom?: number } = {}) {
+  const zoom = opts.zoom ?? 1;
+  const pane = {
+    parentElement: null,
+    offsetParent: null,
+    offsetTop: 0,
+    offsetHeight: 600,
+    offsetWidth: 327,
+    scrollTop: 500,
+    scrollHeight: 2_000,
+    clientHeight: 600,
+    getBoundingClientRect: () => ({ top: 0, bottom: 600 * zoom, left: 0, right: 327 * zoom, width: 327 * zoom }),
+    matches: (selector: string) => selector === "[data-pane-body]" && opts.pane !== false,
+  };
+  const at = (offsetTop: number, band: string, over: Record<string, unknown> = {}) => ({
+    parentElement: pane,
+    offsetParent: pane,
+    offsetTop,
+    offsetHeight: 44,
+    offsetWidth: 300,
+    scrollTop: 0,
+    scrollHeight: 44,
+    clientHeight: 44,
+    getBoundingClientRect: () => ({ top: (offsetTop - pane.scrollTop) * zoom, bottom: (offsetTop + 44 - pane.scrollTop) * zoom, left: 0, right: 300 * zoom, width: 300 * zoom }),
+    band,
+    ...over,
+  });
+  return { pane, at };
+}
+const bandStyle = (el: unknown) => ({
+  overflowY: (el as { clientHeight: number }).clientHeight === 600 ? "auto" : "visible",
+  scrollPaddingTop: (el as { clientHeight: number }).clientHeight === 600 ? "61px" : "auto",
+  scrollPaddingBottom: "auto",
+  getPropertyValue: (name: string) => (name === "--quick-band" ? ((el as { band?: string }).band ?? "") : ""),
+});
+
+describe("a quick band stuck over a panel (D-261222-586)", () => {
+  test("it covers what stands below it past the roll header, and nothing for a field of its own", () => {
+    const { pane, at } = banded();
+    assert.equal(coveredTop(at(900, "149px"), pane, bandStyle), 210);
+    assert.equal(coveredTop(at(900, " 149px"), pane, bandStyle), 210, "a custom property may keep the space it was written with");
+    assert.equal(coveredTop(at(580, ""), pane, bandStyle), 61);
+  });
+
+  test("a control under it comes down clear of it, and one already clear stays", () => {
+    for (const bring of [nearInScrollBox, revealInScrollBox]) {
+      const { pane, at } = banded();
+      bring(at(600, "149px"), bandStyle);
+      assert.equal(pane.scrollTop, 600 - 210);
+      bring(at(600, "149px"), bandStyle);
+      assert.equal(pane.scrollTop, 600 - 210, bring.name);
+    }
+  });
+
+  test("the band's own field, in view under the roll header, moves nothing", () => {
+    for (const bring of [nearInScrollBox, revealInScrollBox]) {
+      const { pane, at } = banded();
+      bring(at(600, ""), bandStyle);
+      assert.equal(pane.scrollTop, 500, bring.name);
+    }
+  });
+
+  test("under the interface size's zoom its height is the panel's own px", () => {
+    const { pane, at } = banded({ zoom: 1.3 });
+    nearInScrollBox(at(600, "149px"), bandStyle);
+    assert.equal(Math.round(pane.scrollTop), 600 - 210);
+  });
+
+  test("a list that scrolls inside the panel, or a menu opened from below the band, has nothing over it", () => {
+    const { pane, at } = banded({ pane: false });
+    assert.equal(coveredTop(at(900, "149px"), pane, bandStyle), 61);
+    nearInScrollBox(at(540, "149px"), bandStyle);
+    assert.equal(pane.scrollTop, 540 - 61, "it scrolls to the item, and no further");
   });
 });

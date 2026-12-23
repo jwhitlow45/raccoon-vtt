@@ -18,7 +18,7 @@ import {
   type SoundSection,
   type ThisDeviceSection,
 } from "../../lib/folds.ts";
-import { startInScrollBox } from "../../lib/reveal.ts";
+import { coveredTop, nearInScrollBox, scrollBox, startInScrollBox } from "../../lib/reveal.ts";
 import { theme } from "../../lib/theme.ts";
 import { scopeSlot, useScoped, type RoomScope } from "../../state/scope.ts";
 import type { RoomUi } from "../../state/store.ts";
@@ -377,12 +377,24 @@ export function landOn(el: HTMLElement, press: boolean, container?: RouteView["c
   const off = control.matches(":disabled");
   const reason = off ? offReason(control, container ?? null) : null;
   takeOverPanelScroll(el);
-  startInScrollBox(reason?.anchor ?? el, LAND_MARGIN);
+  bringNearTop(reason?.anchor ?? el);
   const target = off ? (reason?.target ?? null) : control;
   target?.focus({ preventScroll: true });
   ring(el);
   if (press && pressable(control)) control.click();
   return target;
+}
+
+/**
+ * Brings what a route landed on near the top of its panel, clear of the
+ * roll header and a quick band stuck above it (reveal.ts coveredTop). In
+ * the stuck band itself it stands at the top already, wherever the panel
+ * is scrolled, so the panel moves only as far as shows it whole.
+ */
+function bringNearTop(el: HTMLElement): void {
+  if (el.closest('[data-quick-band="sticks"]')) return nearInScrollBox(el);
+  const scroller = scrollBox(el);
+  startInScrollBox(el, LAND_MARGIN + (scroller ? coveredTop(el, scroller) : 0));
 }
 
 /** The field a disabled control names (SEARCH_OFF_ATTR), drawn and on, and what in it takes focus. */

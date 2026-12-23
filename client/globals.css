@@ -5,8 +5,9 @@
    selection, an off field's placeholder, an off select's full strength,
    the loading spinner's turn and delay, the "Your turn" notice's
    keyframes, the interface size's two rules, the room focus keeps under
-   the tracker's sticky header, the HP pair's container query, reduced
-   motion, and the sheet grabber under forced colors. Everything else is
+   the tracker's sticky header and a creature's quick band, the HP pair's
+   container query, reduced motion, and the sheet grabber under forced
+   colors. Everything else is
    inline from lib/theme.ts. */
 
 /* Inter, the interface font (lib/interFont.ts, which says why one font),
@@ -452,6 +453,26 @@ select:disabled {
    section shows. */
 [data-round-section] :is(a[href], button, input, select, textarea, [tabindex]):not([data-round-header] *) {
   scroll-margin-top: calc(var(--round-header-h, 0px) + 8px);
+}
+
+/* The room focus keeps under a creature's quick band while it sticks to the
+   top of its panel (features/tokens/QuickBand.tsx), as the round header's
+   above. The band sets what it covers on its parent, and what stands below
+   it takes that as --quick-band, which lib/reveal.ts reads too. The band
+   and the name over it take none, so a tap on its own field scrolls
+   nothing. The margin goes on every element, not the controls alone, since
+   the app also scrolls to boxes, such as a list of uses it just opened. A
+   popover draws inside the markup of the control that opened it and scrolls
+   a list of its own, which no band covers. */
+[data-quick-band="sticks"] ~ * {
+  --quick-band: var(--quick-band-covers, 0px);
+}
+[data-quick-band="sticks"] ~ *,
+[data-quick-band="sticks"] ~ * * {
+  scroll-margin-top: calc(var(--quick-band, 0px) + 8px);
+}
+[data-rvtt-popover] {
+  --quick-band: 0px;
 }
 
 /* A row of the token window's buttons whose buttons all draw nothing, such

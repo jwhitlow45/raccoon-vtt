@@ -325,7 +325,7 @@ describe("record pages", () => {
 
 type Fake = HTMLElement & { focused: number; clicked: number; rung: number };
 
-function fake(opts: { self?: boolean; disabled?: boolean; ariaDisabled?: boolean; inside?: Record<string, Fake>; attrs?: Record<string, string>; in?: Scroller; top?: number } = {}): Fake {
+function fake(opts: { self?: boolean; disabled?: boolean; ariaDisabled?: boolean; inside?: Record<string, Fake>; attrs?: Record<string, string>; in?: Scroller; top?: number; band?: string; inBand?: boolean } = {}): Fake {
   const el = {
     focused: 0,
     clicked: 0,
@@ -333,6 +333,8 @@ function fake(opts: { self?: boolean; disabled?: boolean; ariaDisabled?: boolean
     parentElement: opts.in ?? null,
     getBoundingClientRect: () => ({ top: opts.top ?? 0, bottom: (opts.top ?? 0) + 44 }),
     matches: (selector: string) => (selector === ":disabled" ? opts.disabled === true : opts.self === true),
+    closest: (selector: string) => (opts.inBand && selector === '[data-quick-band="sticks"]' ? {} : null),
+    band: opts.band,
     querySelector: (selector: string) => opts.inside?.[selector] ?? null,
     getAttribute: (name: string) => (name === "aria-disabled" && opts.ariaDisabled ? "true" : (opts.attrs?.[name] ?? null)),
     dispatchEvent: () => true,
@@ -362,6 +364,7 @@ function scroller(): Scroller {
     clientHeight: 400,
     offsetHeight: 400,
     getBoundingClientRect: () => ({ top: 0, bottom: 400 }),
+    matches: (selector: string) => selector === "[data-pane-body]",
     scrollTo(to: { top: number }) {
       box.scrolled.push(to.top);
     },
@@ -501,6 +504,26 @@ describe("the landing: focus, ring and press (design-v1-qol.md 5, The route)", (
       assert.equal(landOn(on, false, box({ [anchor("menu.members.password.new")]: field })), on);
       assert.deepEqual([on.focused, input.focused], [1, 1]);
       assert.deepEqual(body.scrolled, [1_000 - theme.space(3)]);
+    } finally {
+      if (style) Object.defineProperty(globalThis, "getComputedStyle", style);
+      else delete (globalThis as { getComputedStyle?: unknown }).getComputedStyle;
+    }
+  });
+
+  test("a row below a quick band lands clear of it and of the roll header, and the band's own entry scrolls nothing (D-261222-586)", () => {
+    const style = Object.getOwnPropertyDescriptor(globalThis, "getComputedStyle");
+    Object.defineProperty(globalThis, "getComputedStyle", { configurable: true, value: (el: { band?: string }) => ({ getPropertyValue: (name: string) => (name === "--quick-band" ? (el.band ?? "") : ""), overflowY: "auto", scrollPaddingTop: "61px" }) });
+    try {
+      const body = scroller() as Scroller & { scrollTop: number };
+      landOn(fake({ self: true, in: body, top: 900, band: "149px" }), false);
+      assert.deepEqual(body.scrolled, [900 - 61 - 149 - theme.space(3)]);
+      landOn(fake({ self: true, in: body, top: 900 }), false);
+      assert.deepEqual(body.scrolled.slice(1), [900 - 61 - theme.space(3)], "with no band, the roll header alone");
+
+      body.scrolled.length = 0;
+      const entry = fake({ self: true, in: body, top: 105, inBand: true });
+      assert.equal(landOn(entry, false), entry);
+      assert.deepEqual([body.scrolled, body.scrollTop, entry.focused], [[], 0, 1]);
     } finally {
       if (style) Object.defineProperty(globalThis, "getComputedStyle", style);
       else delete (globalThis as { getComputedStyle?: unknown }).getComputedStyle;

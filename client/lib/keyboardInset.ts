@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, typ
 import { effectiveZoom, pageHeldShort } from "../features/device/layout.ts";
 import { isCoarsePointer } from "./device.ts";
 import { opensKeyboard, type FocusTarget } from "./keyboardField.ts";
+import { coveredTop } from "./reveal.ts";
 
 /*
  * The on-screen keyboard's place, for what stands at the screen's foot
@@ -346,34 +347,35 @@ export function bodyHoldsField(body: HTMLElement, margin: number): boolean | nul
   if (!(field instanceof HTMLElement) || field === body || !body.contains(field) || !opensKeyboard(field)) return null;
   const box = body.getBoundingClientRect();
   const zoom = effectiveZoom(body, box.width);
-  const seen = scrollerSeen(body, box, zoom);
+  const seen = scrollerSeen(body, field, box, zoom);
   const form = field.closest("form");
   const group = form && body.contains(form) ? form.getBoundingClientRect().height : field.getBoundingClientRect().height;
   return holdsField({ visible: Math.max(0, seen.bottom - seen.top), field: field.getBoundingClientRect().height, group, margin: margin * zoom });
 }
 
 /**
- * What of a scroller's box shows, in the page's px: inside the visual
- * viewport, and inside its scroll padding, which a scroller with a sticky
- * header or a fade at its foot sets to their heights (the token bar's), so
- * a field kept in view is never kept under them. `zoom` is the scroller's
- * interface size.
+ * What of a scroller's box shows for `field`, in the page's px: inside the
+ * visual viewport, and inside its scroll padding, which a scroller with a
+ * sticky header or a fade at its foot sets to their heights (the token
+ * bar's), so a field kept in view is never kept under them. A quick band
+ * stuck above the field covers more, and nothing for a field in the band
+ * itself (reveal.ts coveredTop). `zoom` is the scroller's interface size.
  */
-function scrollerSeen(scroller: HTMLElement, box: DOMRect, zoom: number): Span {
+function scrollerSeen(scroller: HTMLElement, field: HTMLElement, box: DOMRect, zoom: number): Span {
   const viewport = window.visualViewport;
   // getBoundingClientRect is from the layout viewport's top, as the visual viewport's offsetTop is.
   const seen = viewport ? { top: viewport.offsetTop, bottom: viewport.offsetTop + viewport.height } : { top: 0, bottom: window.innerHeight };
   const style = getComputedStyle(scroller);
   // "auto" is no padding.
   const pad = (v: string) => (Number.parseFloat(v) || 0) * zoom;
-  return { top: Math.max(box.top + pad(style.scrollPaddingTop), seen.top), bottom: Math.min(box.bottom - pad(style.scrollPaddingBottom), seen.bottom) };
+  return { top: Math.max(box.top + coveredTop(field, scroller) * zoom, seen.top), bottom: Math.min(box.bottom - pad(style.scrollPaddingBottom), seen.bottom) };
 }
 
 function keepInView(scroller: HTMLElement, field: HTMLElement, margin: number): void {
   const box = scroller.getBoundingClientRect();
   // The boxes are in the page's px, and scrollTop in the scroller's own, which the interface size zooms.
   const zoom = effectiveZoom(scroller, box.width);
-  const visible = scrollerSeen(scroller, box, zoom);
+  const visible = scrollerSeen(scroller, field, box, zoom);
   if (visible.bottom <= visible.top) return;
   const form = field.closest("form");
   const group = form && scroller.contains(form) ? form.getBoundingClientRect() : field.getBoundingClientRect();
