@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { projectState, stableStringify, type ProjectedState } from "#shared/project.ts";
 import type { Op, PreviewAudience } from "#shared/protocol.ts";
-import { chance, pick, rng } from "#shared/testutil.ts";
+import { chance, character, imageRef, pick, rng, room, token } from "#shared/testutil.ts";
 import { PREVIEW_STALE_MS } from "./ephemeral.ts";
-import { AudienceTable, audienceRoom, isCamera, met, NEWCOMER, previewRoom, previewTwin, VAULT, type PreviewFixture, type Watcher } from "./previewsTesting.ts";
+import { AudienceTable, audienceRoom, isCamera, met, NEWCOMER, previewRoom, previewTwin, VAULT, Watcher, type PreviewFixture } from "./previewsTesting.ts";
 
 /*
  * Held previews are judged again after every batch while a screen holds
@@ -143,6 +143,35 @@ describe("PV4, a preview of the party or the TV is sent what a real display is",
       }
     });
   }
+
+  test("a disguised character reads in both as on a player's page: its token as a stranger, gone while out of sight, and as the character once unmasked", async (t) => {
+    const varo = character("varo", { name: "Count Varo", ownerIds: ["p2"], defaultImage: imageRef("true-face") });
+    const mask = token("mask", { name: "Count Varo", x: 5, y: 5, actor: { ref: "varo" }, ownerIds: ["p2"], image: imageRef("cloak"), nameHidden: true, publicName: "Hooded figure" });
+    const table = await AudienceTable.open(t, room({ characters: { varo }, tokens: { mask } }));
+    const pages = { "P1's page": new Watcher(table.p1.conn, table.p1.sent), "the party's view": await table.watch("party"), "the TV's view": await table.watch("tv") };
+    const owner = new Watcher(table.p2.conn, table.p2.sent);
+    const reads = (w: Watcher) => {
+      w.read();
+      const seen = w.view.tokens["mask"];
+      return seen ? { name: seen.name, plays: "ref" in seen.actor ? seen.actor.ref : null } : null;
+    };
+    const all = (expected: ReturnType<typeof reads>, when: string) => {
+      for (const [where, page] of Object.entries(pages)) assert.deepEqual(reads(page), expected, `${where}, ${when}`);
+      const { characters } = pages["P1's page"].view;
+      for (const [where, page] of Object.entries(pages)) same(page.view.characters, characters, `${where}, ${when}: the characters`);
+      reads(owner);
+      assert.equal(owner.view.characters["varo"]!.name, "Count Varo", `its own player's page, ${when}`);
+    };
+    const update = (patch: Record<string, unknown>) => table.dm.send({ t: "token.update", tokenId: "mask", patch } as Op);
+    const stranger = { name: "Hooded figure", plays: null };
+    all(stranger, "as they open");
+    await update({ visibility: "dm" });
+    all(null, "out of sight");
+    await update({ visibility: "all" });
+    all(stranger, "back in sight");
+    await update({ nameHidden: false });
+    all({ name: "Count Varo", plays: "varo" }, "unmasked");
+  });
 
   test("the runs met blackouts, floors, per-player sight, marks and hidden creatures many times", () => {
     for (const [what, times] of Object.entries(totals)) assert.ok(times > SEEDS / 2, `${what}: ${times}`);
