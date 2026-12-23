@@ -1174,6 +1174,8 @@ describe("raccoon-vtt vision run", { timeout: 300_000 }, () => {
     }
     const from = dm2.sent.length;
     const pat = list.getByRole("checkbox", { name: "Pat" });
+    // The step before has just closed a question in this list.
+    await pressSettled();
     await pat.click();
     await list.getByRole("status").filter({ hasText: "At most 6 players see for themselves here. Untick one first." }).waitFor();
     assert.equal(await pat.isChecked(), false, "a refused tick shows Pat ticked");
