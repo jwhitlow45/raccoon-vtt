@@ -50,6 +50,12 @@ describe("a control that can be busy", () => {
     assert.ok(tagOf(busy).includes('aria-busy="true"') && !tagOf(rest).includes("aria-busy"));
     assert.ok(!tagOf(busy).includes("data-taps"), "a mouse changes nothing on it");
   });
+
+  test("says as a link that it is off while busy, and is still one the keyboard reaches", () => {
+    const link = (busy: boolean) => tagOf(html(h(Act, { href: "/export", busy, busyWords: "Packing\u2026", children: "Download" })));
+    for (const busy of [false, true]) assert.ok(link(busy).startsWith("<a ") && link(busy).includes('href="/export"'));
+    assert.ok(link(true).includes('aria-disabled="true"') && link(true).includes('aria-busy="true"') && !link(false).includes("aria-disabled"));
+  });
 });
 
 describe("Remove", () => {

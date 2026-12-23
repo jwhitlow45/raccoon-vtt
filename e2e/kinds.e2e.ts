@@ -481,6 +481,30 @@ describe("the controls by kind, on the kit page", { timeout: 240_000 }, () => {
     assert.deepEqual(await box(save), rest);
   });
 
+  test("8b. a busy link keeps the focus and leads nowhere, by a key, a click or the middle button", async () => {
+    await open(1280);
+    const link = figure("Act", "A link that works for a moment").getByRole("link");
+    const rest = await box(link);
+    const hash = () => page.evaluate(() => (globalThis as unknown as { location: { hash: string } }).location.hash);
+    await link.focus();
+    await page.keyboard.press("Enter");
+    assert.equal(await link.getAttribute("aria-busy"), "true");
+    assert.equal(await hash(), "#packed", "at rest it leads there");
+    await page.evaluate(() => (globalThis as unknown as { history: { replaceState(state: null, title: string, url: string): void } }).history.replaceState(null, "", "#"));
+    const pages = page.context().pages().length;
+    await page.keyboard.press("Enter");
+    // By force, or they would wait until it is free again.
+    await link.click({ force: true });
+    await link.click({ force: true, button: "middle" });
+    assert.equal(await link.getAttribute("aria-busy"), "true", "all of it while it was busy");
+    assert.equal(await hash(), "");
+    assert.equal(page.context().pages().length, pages, "no new tab");
+    assert.equal(await hasFocus(link), true);
+    assert.deepEqual(await box(link), rest);
+    await figure("Act", "A link that works for a moment").locator("a:not([aria-busy])").waitFor();
+    assert.equal(await hasFocus(link), true, "and has it once the work is done");
+  });
+
   test("9. the keys: one Tab stop for a Switch view and a Choose one, arrows move, and an empty pick is allowed only where it says so", async () => {
     await open(1280);
     const views = figure("Switch view", "Live");

@@ -142,7 +142,17 @@ export function Press(
   const inside = alone ? busy ? <Spinner size={theme.icon.md} /> : <Icon name={alone.icon} size="md" /> : <Kept face={face} others={others} start={start} />;
   const control =
     href !== undefined && !isOff ? (
-      <a {...(common as object)} href={href} {...(out ? { target: "_blank", rel: "noreferrer" } : null)} onClick={onClick as unknown as (e: MouseEvent<HTMLAnchorElement>) => void}>
+      // It keeps its address while busy: a tap that starts the work draws it busy before the browser has followed the link, which would then lead nowhere.
+      <a
+        {...(common as object)}
+        {...(busy ? { "aria-disabled": true, onAuxClick: (e: MouseEvent) => e.preventDefault() } : null)}
+        href={href}
+        onClick={(e) => {
+          if (busy) e.preventDefault();
+          else (onClick as unknown as ((e: MouseEvent<HTMLAnchorElement>) => void) | undefined)?.(e);
+        }}
+        {...(out ? { target: "_blank", rel: "noreferrer" } : null)}
+      >
         {inside}
       </a>
     ) : (

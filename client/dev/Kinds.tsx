@@ -94,13 +94,20 @@ function Kind(props: { name: string; does: string; wide?: boolean; live: ReactNo
 const nothing = () => {};
 
 /** Its work takes a moment, as a save over the network does. */
-function LiveBusy() {
+function LiveBusy(props: { link?: boolean }) {
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     if (!busy) return;
     const done = setTimeout(() => setBusy(false), 800);
     return () => clearTimeout(done);
   }, [busy]);
+  if (props.link) {
+    return (
+      <Act href="#packed" busy={busy} busyWords={"Packing\u2026"} onClick={() => setBusy(true)}>
+        Download
+      </Act>
+    );
+  }
   return (
     <Main busy={busy} busyWords={"Saving\u2026"} onClick={() => setBusy(true)}>
       Save it
@@ -295,6 +302,7 @@ const KINDS: readonly Parameters<typeof Kind>[0][] = [
           Duplicate
         </Act>,
       ],
+      ["A link that works for a moment", <LiveBusy link />],
       ["With an icon", <Act icon="image">{"Change image\u2026"}</Act>],
       ["Hides from players", <Act players="hide">Hide</Act>],
       [
