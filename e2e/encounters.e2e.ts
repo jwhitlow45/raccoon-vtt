@@ -19,12 +19,15 @@ import { ConsoleWatch, OpSocket, openSideTab, sideTabName, Shots, SocketWatch, s
  * sheet, cutting its CR and Remove), even with its text fields drawn
  * twice as wide, as a platform with a wider font draws them.
  *
- * And what a press on Add one says back (encfb-1 to encfb-5): the row
+ * And what a press on Add one says back (encfb-1 to encfb-7): the row
  * holds still under the finger while its card goes in above it, on a
- * phone, at 200% and on a list too short to scroll, its detail leads with
- * the count, the press that fills the encounter says so and moves focus to
- * the limit's line, and Save reads "Save changes" once a saved encounter
- * changed.
+ * phone at 100% and 130%, at 200%, on a list too short to scroll and under
+ * a held Enter, its detail leads with the count, the press that fills the
+ * encounter says so and moves focus to the limit's line, and Save reads
+ * "Save changes" once a saved encounter changed.
+ *
+ * And the same encounter saved from this DM's second device while its
+ * editor is open (encfb-8).
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus twenty-seven, one file
  * after another. The other environment variables are the smoke run's
@@ -54,6 +57,7 @@ const run = {
   warden: uuidv7(),
   encounter: uuidv7(),
   horde: uuidv7(),
+  bridge: uuidv7(),
 };
 
 const SIZES = [
@@ -162,6 +166,20 @@ async function pressTwice(page: Page, panel: Locator, press: (x: number, y: numb
     assert.ok(Math.abs(moved) < 1, `${screen}: press ${n} moved the row ${moved} px`);
   }
   assert.equal(await panel.getByRole("button", { name: /^Add one / }).filter({ hasText: "×" }).count(), 1, `${screen}: no other monster was added`);
+}
+
+/** Runs a step on a touch phone signed in as the DM, which must log no error. */
+async function onPhone(step: (page: Page) => Promise<void>): Promise<void> {
+  const phoneConsole = new ConsoleWatch("dm phone");
+  const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, storageState: await context.storageState() });
+  try {
+    const page = await phone.newPage();
+    phoneConsole.attach(page);
+    await step(page);
+    assert.deepEqual(phoneConsole.errors, []);
+  } finally {
+    await phone.close();
+  }
 }
 
 /** What has focus: its words, its tag, and whether it shows whole inside the pane that scrolls it. */
@@ -288,11 +306,7 @@ describe("raccoon-vtt: the Encounters panel's lines at every size", { timeout: 6
   });
 
   test("encfb-1. two taps at one point on a 390 x 844 phone both add a Goblin Warrior, whose row holds still, and the tap that adds the 50th creature opens no keyboard", async () => {
-    const phoneConsole = new ConsoleWatch("dm phone");
-    const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, storageState: await context.storageState() });
-    try {
-      const page = await phone.newPage();
-      phoneConsole.attach(page);
+    await onPhone(async (page) => {
       await openRoom(page, { width: 390, height: 844 }, 1);
       const tap = (x: number, y: number) => page.touchscreen.tap(x, y);
       const panel = await newEncounter(page, "goblin", "Goblin Warrior");
@@ -315,10 +329,7 @@ describe("raccoon-vtt: the Encounters panel's lines at every size", { timeout: 6
       assert.ok(await row.isDisabled(), "a full encounter takes no more");
       const at = await focusNow(page);
       assert.ok(!["INPUT", "TEXTAREA", "SELECT"].includes(at.tag), `focus is in a field: ${JSON.stringify(at)}`);
-      assert.deepEqual(phoneConsole.errors, []);
-    } finally {
-      await phone.close();
-    }
+    });
   });
 
   test("encfb-2. two clicks at one point hold the row still at 1440 x 900 at 200%, and in a side panel too tall for its list to scroll, until another search takes the room it needed back", async () => {
@@ -395,6 +406,81 @@ describe("raccoon-vtt: the Encounters panel's lines at every size", { timeout: 6
     await save("Save changes").click();
     await save("Saved").waitFor();
     await waitFor("the wolf saved", () => Object.values(dmSocket.state?.savedEncounters ?? {}).some((e) => e.name === "Night watch" && e.monsters.length === 1) || null);
+  });
+
+  test("encfb-6. on a 390 x 844 phone at 130% two taps at one point both add a Goblin Warrior, whose row holds still", async () => {
+    await onPhone(async (page) => {
+      await openRoom(page, { width: 390, height: 844 }, 1.3);
+      await pressTwice(page, await newEncounter(page, "goblin", "Goblin Warrior"), (x, y) => page.touchscreen.tap(x, y), "390x844-130");
+      await shots.take(page, "encfb-phone-130");
+    });
+  });
+
+  test("encfb-7. a held Enter on a row adds one, each press after it one more with the row standing still, up to 50 creatures, and leaves focus on the limit's line", async () => {
+    await openRoom(dm, { width: 1440, height: 900 }, 1);
+    const panel = await newEncounter(dm, "goblin", "Goblin Warrior");
+    const row = addRow(panel, "Goblin Warrior");
+    await row.focus();
+    const start = await topOf(row, "the row");
+    const added = async (n: number) => {
+      await hears(panel, `Goblin Warrior added. ${n} in this encounter.`);
+      const moved = (await topOf(row, "the row")) - start;
+      assert.ok(Math.abs(moved) < 1, `press ${n} moved the row ${moved} px`);
+    };
+    try {
+      // A second down with no up between is the key's own repeat, and a held Enter is one press (client/lib/heldKey.ts).
+      for (let n = 1; n <= 6; n++) await dm.keyboard.down("Enter");
+    } finally {
+      await dm.keyboard.up("Enter");
+    }
+    await added(1);
+    for (let n = 2; n <= 6; n++) {
+      await dm.keyboard.press("Enter");
+      await added(n);
+    }
+    for (let n = 7; n <= 55; n++) await dm.keyboard.press("Enter");
+    await hears(panel, "Goblin Warrior added. 50 in this encounter. The encounter is full.");
+    await row.filter({ hasText: "×50 · CR 1/4 · 50 XP" }).waitFor();
+    const at = await focusNow(dm);
+    assert.deepEqual([at.words, at.inPane], ["An encounter holds at most 50 creatures.", true]);
+  });
+
+  test("encfb-8. an encounter saved on a second device while its editor is open: untouched it shows the new list and stays on Saved, a rename keeps that list, and a list changed on both names the ogre before the save takes it out and after", async () => {
+    const goblins = { srdId: "goblin-warrior", count: 2 };
+    const wolf = { srdId: "wolf", count: 1 };
+    const ogre = { srdId: "ogre", count: 1 };
+    const second = (monsters: object[]) => ops.send({ t: "savedEncounter.update", encounterId: run.bridge, patch: { monsters } });
+    const saved = () => dmSocket.state?.savedEncounters[run.bridge];
+    await ops.send({ t: "savedEncounter.create", encounter: { id: run.bridge, name: "Bridge", monsters: [goblins] } });
+    await openRoom(dm, { width: 1440, height: 900 }, 1);
+    const panel = await openEncounters(dm);
+    await panel.getByRole("button", { name: /^Bridge/ }).first().click();
+    const button = (name: string) => panel.getByRole("button", { name, exact: true });
+    const says = (words: string) => panel.getByRole("status").filter({ hasText: words });
+    await button("Saved").waitFor();
+
+    await second([goblins, wolf]);
+    await button("Remove Wolf").waitFor();
+    assert.ok(await button("Saved").isDisabled(), "nothing was changed here");
+    assert.equal(await says("changed elsewhere").count(), 0);
+
+    await panel.getByLabel("Encounter name").fill("Bridge at dusk");
+    await second([goblins, wolf, ogre]);
+    await button("Remove Ogre").waitFor();
+    await says("This encounter was changed elsewhere. Saving keeps those changes and adds yours.").waitFor();
+    await button("Save changes").click();
+    await waitFor("the name saved over the second device's list", () => (saved()?.name === "Bridge at dusk" && saved()?.monsters.length === 3) || null);
+    await button("Saved").waitFor();
+
+    await button("Remove Ogre").click();
+    await second([goblins, ogre]);
+    await says("Saved there but not in your list: Ogre ×1. Saving replaces that with yours.").waitFor();
+    await button("Remove Wolf").waitFor();
+    await shots.take(dm, "encfb-changed-elsewhere");
+    await button("Save changes").click();
+    await says("This encounter was changed elsewhere. No longer in it: Ogre ×1.").waitFor();
+    await button("Saved").waitFor();
+    await waitFor("this list saved", () => saved()?.monsters.map((m) => ("srdId" in m ? m.srdId : "")).join() === "goblin-warrior,wolf" || null);
   });
 
   test("enc46-3. no console errors", () => {
