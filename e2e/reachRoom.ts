@@ -7,6 +7,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page } from "playwright-core";
 import { barControl, OpSocket, pagePoint, Shots, SocketWatch, startServer, waitFor, wholeInReach, type Server } from "./harness.ts";
 import { endTurnInBar } from "./helpers/endTurn.ts";
+import { pressSettled } from "./helpers/pressAgain.ts";
 
 /**
  * The room, the browsers and the steps of the short-screen reach run,
@@ -382,7 +383,7 @@ export async function playerStep(label: string, tool: Tool): Promise<void> {
     await expectReach(label, "the way back to the card", way);
     await way.tap();
     await card.waitFor({ timeout: 3000 }).catch(() => undefined);
-    await player.waitForTimeout(250);
+    await pressSettled();
   }
   if (!(await card.isVisible())) {
     await miss(`${label}: the way back opened no card`);
@@ -391,7 +392,7 @@ export async function playerStep(label: string, tool: Tool): Promise<void> {
   await expectRollCard(label);
   await card.getByRole("button", { name: "Later" }).tap();
   await card.waitFor({ state: "detached" });
-  await player.waitForTimeout(300);
+  await pressSettled();
   // Put off: the way back, End turn and the tool's buttons, all at once.
   const way = await playerWayBack();
   if (!way) {
@@ -407,7 +408,7 @@ export async function playerStep(label: string, tool: Tool): Promise<void> {
   }
   await way.tap();
   await card.waitFor({ timeout: 3000 }).catch(() => undefined);
-  await player.waitForTimeout(250);
+  await pressSettled();
   if (!(await card.isVisible())) {
     await miss(`${label}: the way back after Later opened no card`);
     return;
