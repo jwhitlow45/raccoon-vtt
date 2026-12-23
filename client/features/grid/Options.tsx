@@ -1,7 +1,7 @@
 import { useCallback, useId, useState, type ReactNode } from "react";
 import { useStore } from "zustand";
 import type { Scene } from "#shared/model.ts";
-import { cellWord, isHex, sceneGrid, type Grid } from "#shared/rules/grid.ts";
+import { cameWithGrid, cellWord, isHex, sceneGrid, type Grid } from "#shared/rules/grid.ts";
 import { useDelayed } from "../../components/Loading.tsx";
 import { usePressGuard } from "../../components/rowsInPlace.ts";
 import { KEY_REPEATS } from "../../lib/heldKey.ts";
@@ -10,7 +10,7 @@ import { focusMap, mapFocusSlot } from "../../pages/mapFocus.ts";
 import { useScoped } from "../../state/scope.ts";
 import { useRoomActions, useRoomUi, useRoomView } from "../../state/view.ts";
 import { OptButton, OptionsStrip, StripText, StripWait, ValueChip, type StripLine } from "../measure/controls.tsx";
-import { fitBounds, sameCalibration, steppedBox, type CalBox } from "./calibrate.ts";
+import { calibrationFromBox, fitBounds, sameCalibration, steppedBox, type CalBox } from "./calibrate.ts";
 import { applyGrid, foundLine, putBack } from "./outcome.ts";
 import { boxCalibration, endFinding, noteFor, useGridStore, type Fallback, type FoundNote } from "./store.ts";
 import { useFindGrid, useSwitchRefusal } from "./useFindGrid.ts";
@@ -22,8 +22,9 @@ import { useFindGrid, useSwitchRefusal } from "./useFindGrid.ts";
  * search said, or the hint. `waiting` is whether Apply would change
  * anything.
  */
-export function gridLine(input: { slow: boolean; note: FoundNote | null; saved: string | null; waiting: boolean; grid: Grid }): StripLine {
+export function gridLine(input: { slow: boolean; stopped?: string | null; note: FoundNote | null; saved: string | null; waiting: boolean; grid: Grid }): StripLine {
   if (input.slow) return { tone: "hint", finding: true, content: <StripWait text="Looking for a grid…" /> };
+  if (input.stopped) return { tone: "status", content: input.stopped };
   if (input.saved) return { tone: "status", content: input.saved };
   if (input.note) return foundLine(input.note, input.grid, input.waiting);
   return { tone: "hint", content: isHex(input.grid) ? HEX_HINT : "Drag a box over 3 by 3 squares of the art, then fit it by its corners." };
@@ -31,6 +32,31 @@ export function gridLine(input: { slow: boolean; note: FoundNote | null; saved: 
 
 /** One canonical pixel per nudge: on the largest maps a thirtieth of a square or less. */
 const STEP = 1;
+
+/** Why a nudge at the image's edge did nothing. */
+export const STOPPED = {
+  hex: "A hex grid stops at the image's top-left edge.",
+  squares: "Stops at the image's edge while the scene has things on it.",
+};
+
+type OnScenes = Record<string, { sceneId: string }>;
+
+/**
+ * Whether anything stands on the scene's cells, so that giving them other
+ * numbers would move it against the art.
+ */
+export function standsOn(view: object, sceneId: string): boolean {
+  const room = view as Partial<Record<"tokens" | "templates" | "drawings" | "labels" | "stamps" | "lights" | "pins" | "traps" | "fogTiles", OnScenes>> & {
+    fogDrafts?: Record<string, unknown>;
+    buildChunks?: Record<string, { sceneId: string } & Record<string, unknown>>;
+  };
+  const things = [room.tokens, room.templates, room.drawings, room.labels, room.stamps, room.lights, room.pins, room.traps, room.fogTiles];
+  if (things.some((all) => Object.values(all ?? {}).some((t) => t.sceneId === sceneId))) return true;
+  if (room.fogDrafts && Object.hasOwn(room.fogDrafts, sceneId)) return true;
+  // A chunk stays behind after its last wall or painted cell is erased.
+  const built = ["cells", "edges", "walls", "heights", "up", "rough"];
+  return Object.values(room.buildChunks ?? {}).some((c) => c.sceneId === sceneId && built.some((part) => Object.keys((c[part] as object | undefined) ?? {}).length > 0));
+}
 
 /**
  * The grid tool's options (docs/design/design-v1-tool-options.md 9.10): Apply,
@@ -57,6 +83,8 @@ export default function GridOptions() {
   const fitScene = useStore(gridState, (s) => s.fitScene);
   const found = useStore(gridState, (s) => s.found);
   const finding = useStore(gridState, (s) => s.finding);
+  const occupied = useRoomView((s) => (s.sceneId && s.floorView ? standsOn(s.floorView, s.sceneId) : false));
+  const stopped = useStore(gridState, (s) => s.stopped);
   const actions = useRoomActions();
   const findGrid = useFindGrid();
   const refusal = useSwitchRefusal();
@@ -102,7 +130,11 @@ export default function GridOptions() {
   const nudge = (dx: number, dy: number, dsize: number) => {
     endFinding(gridState, sceneId);
     // The step is taken from `cal`, the grid on screen.
-    gridState.setState({ box: steppedBox(cal, box, dx, dy, dsize, grid) });
+    const edge = cameWithGrid(scene) ? "free" : occupied ? "stop" : "wrap";
+    const next = steppedBox(cal, box, dx, dy, dsize, grid, edge);
+    // A move that leaves the grid as it was is at the edge. The box stays, so what the line said of it still holds.
+    const stuck = dsize === 0 && sameCalibration(calibrationFromBox(next, grid), cal);
+    gridState.setState(stuck ? { stopped: box } : { box: next, stopped: null });
   };
   const waiting = changed || resize;
   const saved = applied?.box === box && applied.found === found && !waiting;
@@ -129,7 +161,7 @@ export default function GridOptions() {
     putBack({ actions, store: gridState, scene: now, fallback, refusal: (to) => refusal(now, to) });
   };
 
-  const line = gridLine({ slow, note, saved: saved ? `Grid saved at ${formatPx(cal.cellPx)} px per ${cell}.` : null, waiting, grid });
+  const line = gridLine({ slow, stopped: stopped === box ? (hex ? STOPPED.hex : STOPPED.squares) : null, note, saved: saved ? `Grid saved at ${formatPx(cal.cellPx)} px per ${cell}.` : null, waiting, grid });
   // After an import's find applied a grid, or switched the shape and offered its grid, Use default puts back what the scene had.
   const fallback = note?.outcome === "applied" || note?.switched ? note.fallback : undefined;
 

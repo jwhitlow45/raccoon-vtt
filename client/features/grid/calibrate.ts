@@ -93,11 +93,19 @@ const countsFrom = new WeakMap<CalBox, Point>();
  * the cells about the box's middle and takes, of the origins that draw
  * those lines, the one nearest where the run of nudges counts from.
  *
- * On hexes the grid starts at or after the image's corner, which the server
- * holds (`HEX_ORIGIN`). The origin that keeps every cell's number can lie
- * before it, so the grid and the box stop at the edge there.
+ * The origin that keeps every cell's number can lie before the image, which
+ * `edge` settles:
+ *
+ * - "free": it stays there, on a map that came with its own grid.
+ * - "stop": the grid and the box stop at the image's edge. Hexes always do,
+ *   since the server holds them there (`HEX_ORIGIN`).
+ * - "wrap": it comes back a whole cell along, on squares with nothing on
+ *   them to move against.
+ *
+ * On a map that did not come with its grid, an origin before the image would
+ * mark it as one that did (shared/rules/grid.ts `cameWithGrid`).
  */
-export function steppedBox(cal: Calibration, box: CalBox, dx: number, dy: number, dsize: number, g: Grid = SQUARES): CalBox {
+export function steppedBox(cal: Calibration, box: CalBox, dx: number, dy: number, dsize: number, g: Grid = SQUARES, edge: "free" | "stop" | "wrap" = "free"): CalBox {
   const next = nudgeBox(box, dx, dy, dsize, g);
   const was = countsFrom.get(box) ?? cal.originPx;
   const from = { x: was.x + dx, y: was.y + dy };
@@ -112,9 +120,16 @@ export function steppedBox(cal: Calibration, box: CalBox, dx: number, dy: number
   // A move leaves the other axis as it was, to the last digit. Adding 0 makes the -0 a hair under zero rounds to 0.
   const tidy = (v: number, step: number) => (step !== 0 || dsize !== 0 ? round(v + step, 6) + 0 : v);
   const to = { x: tidy(originPx.x, dx), y: tidy(originPx.y, dy) };
-  const held = isHex(g) ? { x: Math.max(0, to.x), y: Math.max(0, to.y) } : to;
-  const stepped = standingBox({ cellPx, originPx: held }, { x: next.x + held.x - to.x, y: next.y + held.y - to.y, size: next.size });
-  countsFrom.set(stepped, isHex(g) ? { x: Math.max(0, from.x), y: Math.max(0, from.y) } : from);
+  const stops = isHex(g) || edge === "stop";
+  const wraps = !stops && edge === "wrap";
+  const within = (v: number) => (stops ? Math.max(0, v) : wraps && v < 0 ? round(v + Math.ceil(-v / cellPx) * cellPx, 6) : v);
+  // A wrapped run goes on from where its moves put it, so a press back past the edge undoes the one that wrapped.
+  const at = wraps ? nearestOrigin(to, from, cellPx, g) : to;
+  const held = { x: within(at.x), y: within(at.y) };
+  // A wrapped grid draws the same lines, so only a stopped one takes the box with it.
+  const back = stops ? { x: held.x - to.x, y: held.y - to.y } : { x: 0, y: 0 };
+  const stepped = standingBox({ cellPx, originPx: held }, { x: next.x + back.x, y: next.y + back.y, size: next.size });
+  countsFrom.set(stepped, from);
   return stepped;
 }
 

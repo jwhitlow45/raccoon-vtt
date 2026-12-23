@@ -69,6 +69,8 @@ export type GridToolState = {
    */
   sceneId: string | null;
   found: FoundNote | null;
+  /** The box a nudge last could not move past the image's edge, which the options line says while it is the box. */
+  stopped?: CalBox | null;
   /** The scene a Find the grid search runs for, and how to stop it. */
   finding: { sceneId: string; cancel(): void } | null;
 };

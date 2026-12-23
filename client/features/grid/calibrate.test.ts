@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { SceneMap } from "#shared/model.ts";
 import { HEX_R, HEX_S, hexInScene, sceneHexes, type HexGrid } from "#shared/rules/hex.ts";
-import { gridOfShape, isHex, SQUARES } from "#shared/rules/grid.ts";
+import { cameWithGrid, gridOfShape, isHex, SQUARES } from "#shared/rules/grid.ts";
 import { mapWorldRect } from "../../lib/scene.ts";
 import {
   boxAtCell,
@@ -437,6 +437,36 @@ describe("a run of nudges from a saved grid", () => {
       for (const [dx, dy] of [[-1, 0], [0, -1]] as const) {
         const held = steppedBox(saved, box, dx, dy, 0, g);
         assert.deepEqual([held.x, held.y, calibrationFromBox(held, g)], [box.x, box.y, saved]);
+      }
+    }
+  });
+
+  test("no run of nudges makes a map that did not come with its grid read as a file's", () => {
+    for (let seed = 1; seed <= 3000; seed++) {
+      const t = run(seed);
+      const edge = seed % 2 ? "stop" : "wrap";
+      // A saved ordinary map starts at or after the image's corner.
+      const saved = { cellPx: t.saved.cellPx, originPx: { x: Math.abs(t.saved.originPx.x), y: Math.abs(t.saved.originPx.y) } };
+      let box = standingBox(saved, boxAt(saved, t.g, { x: t.int(0, 30), y: t.int(0, 30) }));
+      const moved = { x: 0, y: 0 };
+      let sized = false;
+      for (let i = t.int(1, 60); i > 0; i--) {
+        const [dx, dy, ds] = [[-1, 0, 0], [0, -1, 0], [-1, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, -1]][t.int(0, 6)] as [number, number, number];
+        const far = ds === 0 && t.int(0, 9) === 0 ? t.saved.cellPx * t.int(1, 3) : 1;
+        box = steppedBox(calibrationFromBox(box, t.g), box, dx * far, dy * far, ds, t.g, edge);
+        const cal = calibrationFromBox(box, t.g);
+        assert.ok(!cameWithGrid({ map: cal as never }), `seed ${seed} ${edge}: ${JSON.stringify(cal)}`);
+        sized ||= ds !== 0;
+        moved.x += dx * far;
+        moved.y += dy * far;
+      }
+      // Wrapped on squares with no size step, the lines are where the moves put them.
+      if (edge === "wrap" && !isHex(t.g) && !sized) {
+        const at = calibrationFromBox(box, t.g).originPx;
+        for (const axis of ["x", "y"] as const) {
+          const off = (at[axis] - saved.originPx[axis] - moved[axis]) / saved.cellPx;
+          assert.ok(Math.abs(off - Math.round(off)) < 1e-4, `seed ${seed} ${axis} ${off}`);
+        }
       }
     }
   });
