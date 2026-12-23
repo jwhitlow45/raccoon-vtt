@@ -1286,7 +1286,7 @@ function PartFields(props: { roll: PcRoll; part: PcDice; index: number; onChange
       <legend style={{ fontWeight: theme.weight.strong, padding: `0 ${theme.space(1)}px` }}>{where}</legend>
       <FieldsRow>
         <Labeled label="Formula">
-          {(id) => <Input id={id} type="text" value={part.formula} maxLength={40} placeholder="1d8" spellCheck={false} onChange={(e) => onChange({ ...part, formula: e.target.value })} style={{ width: 140 }} />}
+          {(id) => <Input id={id} type="text" value={part.formula} maxLength={40} placeholder="such as 1d8" spellCheck={false} onChange={(e) => onChange({ ...part, formula: e.target.value })} style={{ width: 140 }} />}
         </Labeled>
         <Labeled label="Type">
           {(id) => (
@@ -1326,7 +1326,7 @@ function PartFields(props: { roll: PcRoll; part: PcDice; index: number; onChange
               type="text"
               value={part.upcast ?? ""}
               maxLength={20}
-              placeholder="1d6"
+              placeholder="such as 1d6"
               spellCheck={false}
               onChange={(e) => {
                 const next = { ...part };
