@@ -53,6 +53,7 @@ const LISTED: Record<string, Uses> = {
   // The first load's finder of version 7 ids.
   "server/rooms/reid.ts": { digit: 1 },
   // Tools.
+  "scripts/bench-fogstripes.ts": { uuidv7: 3 },
   "scripts/bench-iso.ts": { uuidv7: 2 },
   "scripts/bench-server4.ts": { uuidv7: 2 },
   "scripts/guide-discovery.ts": { uuidv7: 5 },
