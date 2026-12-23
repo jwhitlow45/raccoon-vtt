@@ -1,17 +1,20 @@
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
 import { describe, test, type TestContext } from "node:test";
-import type { Member, RoomState } from "#shared/model.ts";
+import type { LogEntry, Member, RoomState, Viewer } from "#shared/model.ts";
 import type { Op, ServerMessage } from "#shared/protocol.ts";
 import { hiddenIn, IN_R, IN_SIDE, idFrom, privTwins, revsIn, StampCopy, stampAt, type Hidden, type PrivTwins, type TwinName } from "#shared/privTestutil.ts";
 import { FrameReader, IMAGE, numbersIn, T0, TRACK_END, type SeqTwinOptions } from "#shared/seqTestutil.ts";
-import { rng, scene, token } from "#shared/testutil.ts";
+import { projectState } from "#shared/project.ts";
+import { named, SourceTable, sourceOf, sourceTable, type DiceAsked } from "#shared/sourceTestutil.ts";
+import { actor, customMonster, DM, member, P1, P2, rng, scene, token } from "#shared/testutil.ts";
 import { forgetRememberedStamps } from "../assets/cleanup.ts";
 import { topZ } from "../../client/features/builder/stamps/rules.ts";
 import { RoomActor, type ActorDeps, type ActorOptions } from "./actor.ts";
 import { SnapshotBudget, type SnapshotBudgetLimits } from "./budgets.ts";
 import type { Connection } from "./connection.ts";
 import type { RoomGateway } from "./gateway.ts";
+import { exactCopies } from "./sizeGuard.ts";
 import { scopeObserver, ScopeClient, StoredRoomDb, until } from "./undoScopeTesting.ts";
 
 /**
@@ -869,5 +872,160 @@ describe("waits and batches go by the clock and P1's own requests", () => {
       assert.ok(seqs.at(-1)! > seqs[0]!, `${twin.name}: the DM's numbers rise`);
     });
     same(pair, "the DM's work");
+  });
+});
+
+/*
+ * Where an HP change came from (docs/design/design-v1-damage-source.md S5,
+ * S6, B8): two rooms apart only in what a player may not know of a roll
+ * give that player the same whole log and count their exact part alike.
+ * Each room runs its ops through the reducer, and every player's projected
+ * log is compared whole, line ids and order included.
+ */
+describe("twins in an HP change's source", () => {
+  const MORGAN = { characterId: "morgan-c" };
+  const hit = (amount: number) => ({ kind: "damage", amount }) as const;
+  const d4 = (tokenId: string): DiceAsked => ({ formula: "1d4", creature: { tokenId } });
+  const viewers = (state: RoomState): Viewer[] => Object.values(state.members).filter((m) => m.kind === "player").map((m) => ({ memberId: m.id, role: "player" as const }));
+  const logOf = (state: RoomState, v: Viewer): LogEntry[] => projectState(state, v, { sceneId: "s1" }).log;
+  const lastSource = (t: SourceTable, v: Viewer) => named(sourceOf(logOf(t.state, v).findLast((l) => l.data?.type === "hp")));
+  /**
+   * The HP lines of a player's exact part, by what they show and what of them stays in the stepped part. A dice line's
+   * rolls hidden from the player stay there as they always did, so only the HP lines are compared.
+   */
+  const exactOf = (state: RoomState, v: Viewer) => {
+    const hp = new Set(state.log.filter((l) => l.data?.type === "hp").map((l) => `log:${l.id}`));
+    return [...exactCopies(state, v.memberId)].filter(([key]) => hp.has(key)).map(([key, part]) => [key, part.shown, part.hidden]);
+  };
+
+  function sameForPlayers(a: SourceTable, b: SourceTable, what: string, only?: readonly Viewer[]): void {
+    for (const v of only ?? viewers(a.state)) {
+      assert.deepEqual(logOf(b.state, v), logOf(a.state, v), `${what}: ${v.memberId}'s whole log`);
+      assert.deepEqual(exactOf(b.state, v), exactOf(a.state, v), `${what}: ${v.memberId}'s exact part`);
+    }
+  }
+
+  /** A table where each player of `sees` owns, and so alone sees, the creatures it names, with H1 and H2 hidden from all. */
+  function apart(sees: Record<string, readonly string[]>): SourceTable {
+    const state = sourceTable();
+    state.members = { dm1: member("dm1", "dm"), ...Object.fromEntries(Object.keys(sees).map((id) => [id, member(id)])) };
+    for (const [id, tokens] of Object.entries(sees)) for (const tokenId of tokens) state.tokens[tokenId] = token(tokenId, { name: tokenId, x: 1, y: 1, visibility: "dm", ownerIds: [id] });
+    for (const tokenId of ["H1", "H2"]) state.tokens[tokenId] = token(tokenId, { name: tokenId, x: 1, y: 2, visibility: "dm" });
+    return new SourceTable(state);
+  }
+  /** The DM's one secret roll for `creatures` applied to Morgan, on `apart(sees)`. */
+  function applied(sees: Record<string, readonly string[]>, creatures: readonly string[]): SourceTable {
+    const t = apart(sees);
+    const roll = t.roll(DM, "dm", creatures.map(d4));
+    t.hp(DM, MORGAN, hit(8), roll);
+    return t;
+  }
+
+  test("the DM's hit from a creature hidden from every player reads as one typed by hand", () => {
+    const [cited, typed] = [new SourceTable(), new SourceTable()];
+    const roll = cited.roll(DM, "dm", [d4("shadow")]);
+    typed.roll(DM, "dm", [d4("shadow")]);
+    cited.hp(DM, MORGAN, hit(9), roll);
+    typed.hp(DM, MORGAN, hit(9));
+    sameForPlayers(typed, cited, "hidden source against by hand");
+    assert.deepEqual(lastSource(cited, P1), []);
+  });
+
+  test("a secret 8 for Skeleton 1 reads as a secret 4 for it plus 4 for a hidden Shadow, in one line or two of a batch", () => {
+    const run = (rolls: DiceAsked[][]) => {
+      const t = new SourceTable();
+      const ids = rolls.map((asked) => t.roll(DM, "dm", asked, { batch: "OneSecretBatch01" }));
+      t.seq = 9;
+      t.hp(DM, MORGAN, hit(8), ids[0]);
+      return t;
+    };
+    const alone = run([[d4("sk1")]]);
+    sameForPlayers(alone, run([[d4("sk1"), d4("shadow")]]), "one line");
+    sameForPlayers(alone, run([[d4("shadow"), d4("sk1")]]), "the Shadow first");
+    assert.deepEqual(lastSource(alone, P1), ["sk1"]);
+    // The Shadow's own secret line is the DM's, so the players' lines keep their ids and order.
+    const two = run([[d4("sk1")], [d4("shadow")]]);
+    sameForPlayers(alone, two, "a sibling line");
+  });
+
+  test("an open roll beside the hidden Shadow's reads alike for a reader with label HP and one with hidden HP", () => {
+    for (const hpVisibility of ["label", "hidden"] as const) {
+      const run = (extra: DiceAsked[]) => {
+        const state = sourceTable();
+        state.tokens.sk2 = { ...state.tokens.sk2!, hpVisibility };
+        const t = new SourceTable(state);
+        const roll = t.roll(DM, "all", [d4("sk1"), ...extra]);
+        t.hp(DM, { tokenId: "sk2" }, hit(4), roll);
+        return t;
+      };
+      sameForPlayers(run([]), run([d4("shadow")]), hpVisibility);
+    }
+  });
+
+  test("a defense that takes the hidden Shadow's whole hit reads as the same defense against a hit typed by hand", () => {
+    const run = (cites: boolean) => {
+      const state = sourceTable();
+      state.monsters.bones = customMonster("bones", { immunities: "Poison" });
+      state.tokens.sk2 = token("sk2", { name: "Skeleton", x: 3, y: 2, actor: { inline: actor({ monsterId: "bones", hp: { cur: 13, max: 13, temp: 0 } }) } });
+      const t = new SourceTable(state);
+      const roll = t.roll(DM, "dm", [d4("shadow")]);
+      const lines = t.hp(DM, { tokenId: "sk2" }, { kind: "damage", amount: 5, parts: [{ amount: 5, type: "poison" }] }, cites ? roll : undefined);
+      assert.equal(lines.length, 1, "the 0 line");
+      return t;
+    };
+    sameForPlayers(run(false), run(true), "a hidden hit absorbed");
+  });
+
+  test("a player citing another's secret roll, a DM line, another player's copy or a guessed id reads as by hand", () => {
+    const run = (cite: (t: SourceTable, ids: Record<"secret" | "dmLine" | "copy", string>) => string | undefined) => {
+      const state = sourceTable();
+      state.tokens.wolf = token("wolf", { name: "Wolf", x: 5, y: 5, visibility: "dm", ownerIds: ["p2"] });
+      const t = new SourceTable(state);
+      const secret = t.roll(P2, "dm", [d4("sk1")]);
+      const dmLine = t.roll(DM, "all", [d4("shadow")]);
+      t.roll(DM, "all", [d4("wolf")]);
+      const copy = t.state.log.find((l) => l.to?.[0] === "p2" && l.data?.type === "dice")!.id;
+      t.hp(P1, MORGAN, hit(3), cite(t, { secret, dmLine, copy }));
+      return t;
+    };
+    const typed = run(() => undefined);
+    for (const [what, of] of [["another's secret roll", "secret"], ["a DM line", "dmLine"], ["another player's copy", "copy"]] as const) sameForPlayers(typed, run((_t, ids) => ids[of]), what);
+    sameForPlayers(typed, run(() => "77:3"), "a guessed id");
+  });
+
+  test("a player citing an open batch reads and counts as the batch without the creature hidden from them", () => {
+    const run = (asked: DiceAsked[]) => {
+      const t = new SourceTable();
+      const roll = t.roll(DM, "all", asked);
+      t.hp(P1, MORGAN, hit(8), roll);
+      return t;
+    };
+    sameForPlayers(run([d4("sk1")]), run([d4("shadow"), d4("sk1")]), "Skeleton 1 beside the Shadow");
+    sameForPlayers(run([{ formula: "1d4" }]), run([{ formula: "1d4" }, d4("shadow")]), "a creatureless roll beside the Shadow");
+  });
+
+  test("three players each seeing two of six, with a creature hidden from all recorded first, inside the DM's pair or last", () => {
+    const sees = { p1: ["A", "B"], p2: ["C", "D"], p3: ["E", "F"] };
+    const plain = applied(sees, ["A", "B", "C", "D", "E", "F"]);
+    assert.deepEqual(viewers(plain.state).map((v) => lastSource(plain, v)), [["A", "B"], ["C", "D"], ["E", "F"]]);
+    for (const [what, order] of [["first", ["H1", "A", "B", "C", "D", "E", "F"]], ["inside the pair", ["A", "H1", "B", "C", "D", "E", "F"]], ["last", ["A", "B", "C", "D", "E", "F", "H1"]]] as const) {
+      sameForPlayers(plain, applied(sees, order), what);
+    }
+  });
+
+  test("five players each seeing one of five, with the whole DM pair hidden from all", () => {
+    const sees = { p1: ["A"], p2: ["B"], p3: ["C"], p4: ["D"], p5: ["E"] };
+    const plain = applied(sees, ["A", "B", "C", "D", "E"]);
+    const hidden = applied(sees, ["H1", "H2", "A", "B", "C", "D", "E"]);
+    sameForPlayers(plain, hidden, "H1 and H2 first");
+    assert.deepEqual(lastSource(hidden, { memberId: "p5", role: "player" }), ["E"]);
+  });
+
+  test("P1 seeing A and B loses no name to five others only P2 sees, recorded before them", () => {
+    const sees = { p1: ["A", "B"], p2: ["V", "W", "X", "Y", "Z"] };
+    const plain = applied(sees, ["A", "B"]);
+    const crowded = applied(sees, ["V", "W", "X", "Y", "Z", "A", "B"]);
+    sameForPlayers(plain, crowded, "P2's five", [P1]);
+    assert.deepEqual([lastSource(crowded, P1), lastSource(crowded, P2)], [["A", "B"], ["V", "W"]]);
   });
 });

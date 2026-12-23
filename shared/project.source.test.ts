@@ -1,11 +1,15 @@
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
+import { after, before, describe, test } from "node:test";
+import { GROUND, tower, UPPER } from "./floorLinksTestutil.ts";
 import { keys } from "./keys.ts";
+import { lineAudience } from "./logRings.ts";
 import type { LogEntry, RoomState, Viewer } from "./model.ts";
 import { dependents, projectArchivedLog, projectEntity, projectState } from "./project.ts";
+import { cellVision } from "./perPlayerTestutil.ts";
 import type { Op } from "./protocol.ts";
+import { visionRules } from "./ruleHooks.ts";
 import { hpLineFor, named, P3, SourceTable, sourceOf, sourceTable } from "./sourceTestutil.ts";
-import { DM, P1, P2, member, token } from "./testutil.ts";
+import { character, DM, P1, P2, member, room, scene, token } from "./testutil.ts";
 
 /**
  * Paired views of one HP line's source (docs/design/design-v1-damage-source.md
@@ -177,6 +181,69 @@ describe("a player's names are their own sight's (S3, S6)", () => {
     assert.deepEqual(sourceOf(seen(t.state, line!.id, P1)), { by: "dm1", dm: true });
     t.apply({ t: "view.blackout", blackout: false } as Op);
     assert.deepEqual(named(sourceOf(seen(t.state, line!.id, P1))), ["sk2"]);
+  });
+});
+
+describe("sight apart by scene (S7, 7)", () => {
+  // The stub sight of perPlayerTestutil.ts: each source sees 3 cells out.
+  const real = { ...visionRules };
+  before(() => Object.assign(visionRules, cellVision));
+  after(() => Object.assign(visionRules, real));
+
+  test("on a per-player scene one shared line reads Skeleton 1 to P1, and Skeleton 1 and the Shadow to P2", () => {
+    const state = room({ members: { dm1: member("dm1", "dm"), p1: member("p1"), p2: member("p2"), p3: member("p3") } });
+    state.scenes.s1 = scene("s1", { vision: { on: true, light: "bright", perPlayer: true } });
+    state.holders.s1 = { sceneId: "s1", rev: 0, entries: ["p1", "p2"].map((memberId) => ({ memberId, on: true })) };
+    state.characters["morgan-c"] = character("morgan-c", { name: "Morgan", ownerIds: ["p1"] });
+    state.tokens.morgan = token("morgan", { kind: "pc", name: "Morgan", ownerIds: ["p1"], x: 5, y: 5, disposition: "ally", actor: { ref: "morgan-c" } });
+    state.tokens.bree = token("bree", { kind: "pc", name: "Bree", ownerIds: ["p2"], x: 10, y: 5, disposition: "ally" });
+    state.tokens.sk1 = token("sk1", { name: "Skeleton", x: 7, y: 6 });
+    state.tokens.shadow = token("shadow", { name: "Shadow", x: 12, y: 6 });
+    const t = new SourceTable(state);
+    const roll = t.roll(DM, "dm", ["sk1", "shadow"].map((id) => ({ formula: "1d4", creature: { tokenId: id } })));
+    const lines = t.hp(DM, MORGAN, damage(8), roll);
+    assert.deepEqual(lines.map(lineAudience), ["shared"], "one line, shared as with no source");
+    assert.deepEqual([P1, P2, P3].map((v) => named(sourceOf(seen(t.state, lines[0]!.id, v)))), [["sk1"], ["sk1", "shadow"], []]);
+  });
+
+  test("a character's line whose source stands on a floor some players hold only through their own creatures stays shared, and names it to them alone", () => {
+    const state = tower();
+    // An unhidden party member would open the floor to every player, so Thorn is hidden, and his own player still holds it.
+    state.tokens.thorn = { ...state.tokens.thorn!, sceneId: UPPER, visibility: "dm" };
+    state.characters.bree = character("bree", { name: "Bree", ownerIds: ["p2"] });
+    state.tokens.bree = token("bree", { kind: "pc", name: "Bree", ownerIds: ["p2"], sceneId: GROUND, x: 4, y: 4, actor: { ref: "bree" } });
+    state.tokens.bat = token("bat", { name: "Bat", sceneId: UPPER, x: 5, y: 3 });
+    const t = new SourceTable(state);
+    const roll = t.roll(DM, "dm", [{ formula: "1d4", creature: { tokenId: "bat" } }]);
+    const lines = t.hp(DM, { characterId: "bree" }, damage(4), roll);
+    assert.deepEqual(lines.map(lineAudience), ["shared"]);
+    assert.deepEqual(lines[0]!.parts?.source, { "": [], p1: [0] });
+    assert.deepEqual([P1, P2].map((v) => named(sourceOf(seen(t.state, lines[0]!.id, v)))), [["bat"], []], "Thorn's player stands there, Bree's holds no such floor");
+  });
+});
+
+describe("what sends a sourced line again (3.4)", () => {
+  const lineSentFor = (t: SourceTable, id: string, tokenId: string) => dependents(t.state, [keys.token(tokenId)]).includes(keys.log(id));
+
+  test("a stored creature past the first two, and one only a player's own entry points at", () => {
+    const state = sourceTable();
+    state.tokens.wolf = token("wolf", { name: "Wolf", x: 5, y: 5, visibility: "dm", ownerIds: ["p2"] });
+    const t = new SourceTable(state);
+    const roll = t.roll(DM, "all", ["shadow", "dark", "sk1", "wolf"].map((id) => ({ formula: "1d4", creature: { tokenId: id } })));
+    const [line] = t.hp(DM, MORGAN, damage(8), roll);
+    assert.deepEqual(named(sourceOf(line)), ["shadow", "dark", "sk1", "wolf"]);
+    assert.deepEqual(line!.parts?.source, { "": [2], p2: [2, 3] });
+    for (const id of ["shadow", "sk1", "wolf"]) assert.ok(lineSentFor(t, line!.id, id), id);
+    assert.equal(lineSentFor(t, line!.id, "g1"), false, "a creature it does not name");
+  });
+
+  test("a named character's own change, and that of any token playing it", () => {
+    const t = new SourceTable();
+    const roll = t.roll(P1, "all", [{ formula: "1d8", creature: MORGAN }]);
+    const [line] = t.hp(DM, { tokenId: "sk1" }, damage(4), roll);
+    assert.ok(lineSentFor(t, line!.id, "morgan"), "the token playing Morgan");
+    assert.ok(dependents(t.state, [keys.character("morgan-c")]).includes(keys.log(line!.id)), "the character");
+    assert.equal(lineSentFor(t, line!.id, "thistle"), false, "another character's token");
   });
 });
 

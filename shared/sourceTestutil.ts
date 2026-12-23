@@ -12,7 +12,6 @@ import { character, DM, env, member, reveal, room, scene, token } from "./testut
  * DM sees, Morgan (p1's) and Thistle (p2's), on a fogged scene whose
  * revealed part is x 0 to 19.
  */
-export const BATCH = "AbCdEfGhIjKlMnOp";
 export const P3: Viewer = { memberId: "p3", role: "player" };
 export type HpLine = Extract<LogEvent, { type: "hp" }>;
 export type DiceAsked = { formula: string; label?: string; creature?: ActorTarget };
@@ -108,14 +107,4 @@ export function named(source: HpSource | undefined): string[] {
 /** The HP line a player's projected log holds for the op numbered `seq`. */
 export function hpLineFor(lines: readonly LogEntry[], seq: number): LogEntry | undefined {
   return lines.find((l) => l.data?.type === "hp" && l.id.startsWith(`${seq}:`));
-}
-
-/** A token hidden from players by the DM. */
-export function hide(state: RoomState, tokenId: string): RoomState {
-  return { ...state, tokens: { ...state.tokens, [tokenId]: { ...state.tokens[tokenId]!, visibility: "dm" } } };
-}
-
-/** A token shown to players. */
-export function show(state: RoomState, tokenId: string): RoomState {
-  return { ...state, tokens: { ...state.tokens, [tokenId]: { ...state.tokens[tokenId]!, visibility: "all" } } };
 }

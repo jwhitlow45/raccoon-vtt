@@ -83,6 +83,15 @@ describe("a DM's citation (3.3)", () => {
     assert.equal(source?.more, 3);
   });
 
+  test("past 999 more creatures the count stops, so the stored source keeps its width", () => {
+    const state = sourceTable();
+    const ids = Array.from({ length: 1_003 }, (_, i) => `rat${i}`);
+    for (const id of ids) state.tokens[id] = token(id, { name: "Rat", x: 1, y: 1 });
+    const t = new SourceTable(state);
+    const roll = t.roll(DM, "dm", ids.map((tokenId) => ({ formula: "1d4", creature: { tokenId } })));
+    assert.equal(sourceOf(stored(t.hp(DM, MORGAN, damage(1), roll)))?.more, 999);
+  });
+
   test("a creatureless open roll records its roller, a creature roll beside it its creature", () => {
     const t = new SourceTable();
     const open = t.roll(P1, "all", [{ formula: "1d8+3", label: "slashing" }]);
@@ -210,7 +219,8 @@ describe("a player's citation reads only what they hold (3.3, S9)", () => {
 });
 
 describe("a group save's acting creature (3.3, D-261222-188)", () => {
-  const outcome = (extra: Partial<Extract<Op, { t: "actor.outcome" }>>): Op => ({ t: "actor.outcome", plan: `plan-${Math.random().toString(36).slice(2, 10)}`, targets: [{ target: MORGAN, amount: 14 }], ...extra }) as Op;
+  let plans = 0;
+  const outcome = (extra: Partial<Extract<Op, { t: "actor.outcome" }>>): Op => ({ t: "actor.outcome", plan: `plan-${plans++}`, targets: [{ target: MORGAN, amount: 14 }], ...extra }) as Op;
 
   test("an outcome's origin is named as sent, never rolled", () => {
     const t = new SourceTable();
