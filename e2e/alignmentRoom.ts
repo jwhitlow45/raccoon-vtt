@@ -135,7 +135,8 @@ import { framesFor, silentFrames } from "../shared/audio/mp3Testutil.ts";
  * icon's places and This device's Sheet handle. alignment-settings.e2e.ts
  * has the builder's note and forget question, the scene settings page
  * and the view choice. alignment-confirms.e2e.ts has the armed confirms
- * behind a tool's More and a monster's page with its editor.
+ * behind a tool's More, a monster's page with its editor, and Add token's
+ * row with the placement marker.
  * This module holds every step, from alignmentFile on, and each file lists
  * the ones it runs, so a step keeps its id whichever file runs it.
  *
@@ -9933,6 +9934,94 @@ export function confirmMoreTests(): void {
     }
     assert.deepEqual(lines, [], "an armed confirm cut off or out of line");
   });
+}
+
+/**
+ * Placing on the map (client/features/placing/): Add token's options row
+ * with a blank token and with three goblins waiting, each without the
+ * placement marker and with it, what ⋯ holds of the row, and the marker's
+ * ring, whose ghosts stand in its middle and which stays between the top
+ * bar and the row.
+ */
+export function placingAlignmentTests(): void {
+  test(`pk-align. Add token's row with and without the placement marker, and the marker's ring round its ghosts and clear of the bars, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, 390 x 844 at 150% and 1440 x 900 at 200%, within ${LIMIT_PX} px`, async () => {
+    await newDmSession();
+    await ops.endFight();
+    const lines: string[] = [];
+    for (const at of FU30_AT) {
+      const sweep = new Sweep(`pk-${atName(at)}`);
+      const page = await dmPageFor(at.size);
+      page.setDefaultTimeout(10_000);
+      await openAt(page, at.size, at.scale);
+      await waitFor("the DM's snapshot", () => dmSocket.state);
+      await dismissToasts(page);
+      const row = page.getByRole("toolbar", { name: "Add token options" });
+      const marker = page.locator("[data-place-marker]");
+
+      await pickTool(page, "Add token");
+      await row.waitFor();
+      await sweep.measure(page, "pk-row-blank", row);
+      const more = row.getByRole("button", { name: "More options" });
+      if (await visible(more)) {
+        await more.click();
+        const rest = page.getByRole("dialog", { name: "More Add token options" });
+        await sweep.measure(page, "pk-row-blank-more", rest);
+        await page.keyboard.press("Escape");
+        await rest.waitFor({ state: "detached" });
+      }
+      await page.keyboard.press("ArrowUp");
+      if (await shows(marker)) {
+        await sweep.measure(page, "pk-row-blank-marker", row);
+        lines.push(...(await markerLines(page, row, `${sweep.at} blank`)));
+      } else await sweep.missing(page, "pk-row-blank-marker", "the first arrow showed no marker");
+
+      const monsters = await openDmPanel(page, "Monsters");
+      const back = page.getByRole("button", { name: "Back to Monsters", exact: true });
+      const search = monsters.getByRole("searchbox", { name: "Search monsters" });
+      await search.or(back).first().waitFor();
+      if (await visible(back)) await back.click();
+      await search.fill("goblin warrior");
+      await monsters.getByRole("button", { name: /^Goblin Warrior/ }).first().click();
+      for (let i = 0; i < 2; i++) await monsters.getByRole("button", { name: "How many plus 1", exact: true }).click();
+      await monsters.getByRole("button", { name: "Place 3 on the map", exact: true }).click();
+      await row.getByText(await pointerText(page, "Tap the map to place 3 × Goblin Warrior.")).first().waitFor();
+      await sweep.measure(page, "pk-row-waiting", row);
+      await page.keyboard.press("ArrowUp");
+      if (await shows(marker)) {
+        await sweep.measure(page, "pk-row-waiting-marker", row);
+        lines.push(...(await markerLines(page, row, `${sweep.at} goblins`)));
+        await shots.take(page, `alignment-${sweep.at}-goblins`);
+      } else await sweep.missing(page, "pk-row-waiting-marker", "the first arrow showed no marker");
+      await pickTool(page, "Select");
+      lines.push(...sweep.lines);
+    }
+    assert.deepEqual(lines, [], "the placing row or its marker out of line");
+  });
+}
+
+/** The marker's ring: its ghosts in its middle, and all of it on the map between the top bar and the options row. */
+async function markerLines(page: Page, row: Locator, where: string): Promise<string[]> {
+  // The map pans to the marker on the frame after it shows.
+  await page.waitForTimeout(300);
+  type Box = { left: number; top: number; right: number; bottom: number };
+  type El = { getBoundingClientRect(): Box; querySelectorAll(s: string): Iterable<El> };
+  const found = await page.locator("[data-place-marker]").evaluate((node) => {
+    const el = node as unknown as El;
+    const flat = (b: Box): Box => ({ left: b.left, top: b.top, right: b.right, bottom: b.bottom });
+    return { ring: flat(el.getBoundingClientRect()), ghosts: [...el.querySelectorAll("[data-place-ghost]")].map((g) => flat(g.getBoundingClientRect())) };
+  });
+  const { ring, ghosts } = found;
+  const out: string[] = [];
+  if (ghosts.length === 0) out.push(`${where}: the marker draws no ghost`);
+  const all = { left: Math.min(...ghosts.map((g) => g.left)), top: Math.min(...ghosts.map((g) => g.top)), right: Math.max(...ghosts.map((g) => g.right)), bottom: Math.max(...ghosts.map((g) => g.bottom)) };
+  const off = { x: (all.left + all.right - ring.left - ring.right) / 2, y: (all.top + all.bottom - ring.top - ring.bottom) / 2 };
+  if (Math.abs(off.x) > LIMIT_PX || Math.abs(off.y) > LIMIT_PX) out.push(`${where}: the ghosts stand ${off.x.toFixed(1)}, ${off.y.toFixed(1)} px off the ring's middle`);
+  const bar = await page.locator("header").first().boundingBox();
+  const options = await row.boundingBox();
+  if (!bar || !options) return [...out, `${where}: no top bar or no options row`];
+  const wide = page.viewportSize()!.width;
+  if (ring.left < 0 || ring.right > wide || ring.top < bar.y + bar.height || ring.bottom > options.y) out.push(`${where}: the ring ${JSON.stringify(ring)} runs under a bar or off the screen (top bar to ${bar.y + bar.height}, options from ${options.y})`);
+  return out;
 }
 
 // Undo batch A roots. Keep this block independent of the parallel alignment additions.
