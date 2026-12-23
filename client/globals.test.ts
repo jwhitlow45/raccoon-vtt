@@ -56,7 +56,9 @@ describe("globals.css reads the scheme", () => {
 });
 
 describe("a ring on the board (ON_BOARD) is two-tone", () => {
-  const halo = `0 0 0 6px ${theme.ringHalo} !important`;
+  // The chosen edge's second pixel (components/looks.ts EDGE_SHADOW) rides along, since the halo replaces the element's own shadow while it shows focus.
+  const edge = "inset 0 0 0 1px var(--rvtt-edge, transparent)";
+  const halo = `0 0 0 6px ${theme.ringHalo}, ${edge} !important`;
 
   test("the dark halo lies 6 px out under the ring, on the control, its pill and its choice", () => {
     const own = rule("[data-rvtt-on-board]:focus-visible,\n[data-pill-focus][data-rvtt-on-board]:focus-visible > [data-pill],\n.rvtt-choice[data-rvtt-on-board]:has(> input:focus-visible)");
@@ -66,12 +68,12 @@ describe("a ring on the board (ON_BOARD) is two-tone", () => {
   });
 
   test("the map's focus target, whose ring lies inside the map's edge, takes it inset", () => {
-    assert.ok(rule("[data-rvtt-on-board][data-rvtt-ring]:focus-visible").includes(`box-shadow: inset ${halo};`));
+    assert.ok(rule("[data-rvtt-on-board][data-rvtt-ring]:focus-visible").includes(`box-shadow: inset 0 0 0 6px ${theme.ringHalo}, ${edge} !important;`));
   });
 
   test("after a pointer the halo goes where the ring goes, the map's focus target's included (D-261102-538)", () => {
     const off = rule('[data-rvtt-input="pointer"] [data-rvtt-on-board]:focus-visible,\n[data-rvtt-input="pointer"] [data-pill-focus][data-rvtt-on-board]:focus-visible > [data-pill],\n[data-rvtt-input="pointer"] .rvtt-choice[data-rvtt-on-board]:has(> input:focus-visible)');
-    assert.match(off, /box-shadow: none !important;/);
+    assert.ok(off.includes(`box-shadow: ${edge} !important;`), "no halo, but a chosen tool keeps its 2 px edge");
     // Later than the inset halo's rule and as specific, so it wins on the map's focus target.
     assert.ok(css.indexOf('\n[data-rvtt-input="pointer"] [data-rvtt-on-board]:focus-visible,') > css.indexOf("\n[data-rvtt-on-board][data-rvtt-ring]:focus-visible {"));
     const outlineOff = /\n\[data-rvtt-input="pointer"\] :focus-visible:not\(([^{]*)\) \{\s*outline: none;/.exec(css);

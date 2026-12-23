@@ -2,6 +2,7 @@ import { useId, type MouseEvent, type ReactNode, type Ref } from "react";
 import { theme } from "../lib/theme.ts";
 import { Spinner } from "./Loading.tsx";
 import { useHeld } from "./Held.tsx";
+import { ACCENT_FILL } from "./looks.ts";
 
 /**
  * A setting that is on or off and takes effect at once
@@ -73,6 +74,8 @@ export function Switch(props: {
         textAlign: "left",
         fontFamily: theme.font.body,
         cursor: looksDisabled || busy ? "default" : "pointer",
+        // The track is the accent while on, so the ring is the text color, as on any accent fill (looks.ts).
+        ...(checked && !looksDisabled ? ACCENT_FILL : null),
       }}
     >
       <span style={{ flex: 1, minWidth: 0, display: "grid", gap: theme.space(0.5) }}>

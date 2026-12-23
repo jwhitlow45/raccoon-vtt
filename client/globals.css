@@ -125,7 +125,10 @@ dialog[data-rvtt-sheet]:not([open]) {
    a container sets --rvtt-focus: the highlight Notice sets it to ink,
    15.3:1 on cream, where the yellow accent would read 1.1:1, and what
    keeps the dark look or floats on the board sets the accent resolved for
-   dark (lib/theme.ts BOARD_SCOPE and ON_BOARD_STYLE). */
+   dark (lib/theme.ts BOARD_SCOPE and ON_BOARD_STYLE). A control with an
+   accent fill or an accent edge sets --rvtt-focus itself, to the text
+   color or the container's --rvtt-focus-edge (components/looks.ts), since
+   the accent ring would lie on the accent. */
 :focus-visible {
   outline: 2px solid var(--rvtt-focus, var(--rvtt-accent, var(--rvtt-base-accent, #f7df00)));
   outline-offset: 2px;
@@ -157,17 +160,19 @@ dialog[data-rvtt-sheet]:not([open]) {
    art. The accent is the one resolved for dark, so it reads on the halo.
    The map's focus target draws its ring inside the map's edge, so its halo
    is inset. The halo takes the place of an element's own shadow while it
-   shows focus. */
+   shows focus, so it repeats the chosen edge's second pixel
+   (--rvtt-edge, components/looks.ts), or a focused chosen tool would fall
+   back to a 1 px edge. */
 [data-rvtt-on-board]:focus-visible,
 [data-pill-focus][data-rvtt-on-board]:focus-visible > [data-pill],
 .rvtt-choice[data-rvtt-on-board]:has(> input:focus-visible) {
-  box-shadow: 0 0 0 6px rgba(13, 13, 18, 0.9) !important;
+  box-shadow: 0 0 0 6px rgba(13, 13, 18, 0.9), inset 0 0 0 1px var(--rvtt-edge, transparent) !important;
 }
 [data-pill-focus][data-rvtt-on-board]:focus-visible {
   box-shadow: none !important;
 }
 [data-rvtt-on-board][data-rvtt-ring]:focus-visible {
-  box-shadow: inset 0 0 0 6px rgba(13, 13, 18, 0.9) !important;
+  box-shadow: inset 0 0 0 6px rgba(13, 13, 18, 0.9), inset 0 0 0 1px var(--rvtt-edge, transparent) !important;
 }
 
 /* While a pointer was last (lib/inputModality.ts), focus the app moves
@@ -195,7 +200,7 @@ dialog[data-rvtt-sheet]:not([open]) {
 [data-rvtt-input="pointer"] [data-rvtt-on-board]:focus-visible,
 [data-rvtt-input="pointer"] [data-pill-focus][data-rvtt-on-board]:focus-visible > [data-pill],
 [data-rvtt-input="pointer"] .rvtt-choice[data-rvtt-on-board]:has(> input:focus-visible) {
-  box-shadow: none !important;
+  box-shadow: inset 0 0 0 1px var(--rvtt-edge, transparent) !important;
 }
 
 /* Some elements take focus from script only as a place to land, to say

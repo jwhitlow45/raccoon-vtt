@@ -7,6 +7,7 @@ import { useHeld } from "../../components/Held.tsx";
 import { LoadFailed } from "../../components/LoadFailed.tsx";
 import { Loading } from "../../components/Loading.tsx";
 import { Help } from "../../components/Panel.tsx";
+import { ACCENT_FILL } from "../../components/looks.ts";
 import { Swatches } from "../../components/Swatches.tsx";
 import { MEMBER_COLOR_NAMES, theme } from "../../lib/theme.ts";
 import { screenHeight } from "../device/layout.ts";
@@ -185,6 +186,7 @@ export function IconTile(props: { entry: IconEntry; left: number; top: number; s
           color: ink,
           cursor: disabled ? "default" : "pointer",
           overflow: "hidden",
+          ...(props.selected && !disabled ? ACCENT_FILL : null),
         }}
       >
         {glyph.status === "ready" && url ? (

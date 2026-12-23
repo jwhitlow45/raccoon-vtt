@@ -1,6 +1,7 @@
 import { useId, type CSSProperties, type ReactNode } from "react";
 import { theme } from "../lib/theme.ts";
 import { useHeld } from "./Held.tsx";
+import { ACCENT_EDGE } from "./looks.ts";
 import { Help } from "./Panel.tsx";
 
 export type RadioCardOption<V extends string> = { value: V; label: string; help?: ReactNode };
@@ -14,7 +15,7 @@ const NAME: CSSProperties = { padding: 0, fontSize: theme.font.input, fontWeight
  * One choice of a few, each option a full-width card with its own
  * explanation (docs/design/design-v1-visual.md 2.3): Room settings' choices, This
  * device's Map images, a handout's Show to and Players see. The chosen card
- * takes the accent's outline and tint. A disabled group keeps its shape
+ * takes the accent's outline, 2 px, and tint. A disabled group keeps its shape
  * with a quiet outline and dim text, never a fade. A choice of a few short
  * words with no help of their own is a `Segmented` instead
  * (docs/design/design-v1-design-pass.md 2.4 rule 4).
@@ -81,7 +82,7 @@ export function RadioCards<V extends string>(props: {
     const look: CSSProperties = disabled
       ? { border: `${theme.line.border}px solid ${theme.color.border}`, background: "transparent", color: theme.color.textDisabled }
       : on
-        ? { border: `${theme.line.border}px solid ${theme.color.accent}`, background: theme.color.accentTint, color: theme.color.text }
+        ? { border: `${theme.line.border}px solid ${theme.color.accent}`, background: theme.color.accentTint, color: theme.color.text, ...ACCENT_EDGE }
         : { border: `${theme.line.border}px solid ${theme.color.border}`, background: "transparent", color: theme.color.text };
     return (
       <label

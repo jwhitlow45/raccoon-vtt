@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { idle } from "../../lib/idle.ts";
+import { ACCENT_FILL } from "../../components/looks.ts";
 import { theme } from "../../lib/theme.ts";
 import { D20Icon } from "../dice/throw/D20Icon.tsx";
 import { DICE_SETS } from "../dice/throw/sets.ts";
@@ -52,6 +53,7 @@ export function tileStyle(picked: boolean): CSSProperties {
     borderRadius: theme.radius.md,
     border: `${theme.line.border}px solid ${edge}`,
     boxShadow: picked ? ring : undefined,
+    ...(picked ? ACCENT_FILL : null),
     background: picked ? theme.color.accentTint : "transparent",
     color: theme.color.text,
     cursor: "pointer",

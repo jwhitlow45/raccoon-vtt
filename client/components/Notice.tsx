@@ -12,9 +12,9 @@ export type { NoticeTone } from "./tones.ts";
  * with ink text, for "You are viewing as Pat". 14 px text, an optional
  * leading mark (the connection dot), and an optional action at the right.
  *
- * The highlight sets `--rvtt-focus` to ink, so a control inside it, such
- * as the preview's Exit, shows a focus ring that reads on cream, where the
- * accent ring would not (globals.css).
+ * The highlight sets `--rvtt-focus` and `--rvtt-focus-edge` to ink, so a
+ * control inside it, such as the preview's Exit, shows a focus ring that
+ * reads on cream, where the accent ring would not (globals.css).
  *
  * `float` is for a notice over the map: it adds the floating shadow and
  * stacks in the notice layer under the top bar, which the caller places.
@@ -57,7 +57,8 @@ export function Notice(props: {
         fontSize: theme.font.body14,
         lineHeight: theme.leading.body,
         boxShadow: props.float ? theme.shadow.float : undefined,
-        ...(tone.focus ? { ["--rvtt-focus" as string]: tone.focus } : null),
+        // The same ink for a control with an accent fill or edge inside (looks.ts FOCUS_ON_ACCENT), which would otherwise ring in the page's text color.
+        ...(tone.focus ? { ["--rvtt-focus" as string]: tone.focus, ["--rvtt-focus-edge" as string]: tone.focus } : null),
         ...props.style,
       }}
     >

@@ -12,6 +12,7 @@ import { Button, ButtonGhost } from "../components/Button.tsx";
 import { RETURN_RANK, useSheetReturnFocus } from "../components/sheetFocus.ts";
 import { Icon, type IconName } from "../components/Icon.tsx";
 import { IconButton } from "../components/IconButton.tsx";
+import { ACCENT_FILL } from "../components/looks.ts";
 import { useTooltip } from "../components/Tooltip.tsx";
 import { GRIP_ATTR, PaneHeader, STICKY_HEADER_ATTR, type PaneHandle } from "../components/SheetHeader.tsx";
 import { useLayoutSize } from "../features/device/layout.ts";
@@ -2232,6 +2233,7 @@ function QuickConditions(props: { lit(key: Effect["key"]): Lit; onToggle(key: Ef
                 fontWeight: theme.weight.strong,
                 lineHeight: 1.15,
                 cursor: "pointer",
+                ...(active || some ? ACCENT_FILL : null),
               }}
             >
               <EffectIcon effect={{ key }} size={22} />
@@ -2488,7 +2490,7 @@ function BarButton(props: {
       onClick={props.onClick}
       style={{
         flex: inRow ? ROW_BUTTON_FLEX : props.grow ? "1 0 auto" : "none",
-        ...(props.half ? { background: theme.color.surfaceRaised, border: `${theme.line.border}px dashed ${theme.color.accent}`, color: theme.color.text } : null),
+        ...(props.half ? { background: theme.color.surfaceRaised, border: `${theme.line.border}px dashed ${theme.color.accent}`, color: theme.color.text, ...ACCENT_FILL } : null),
       }}
     >
       {props.children}

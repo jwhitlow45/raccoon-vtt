@@ -1,4 +1,6 @@
+import "./testing/register.ts";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { theme } from "../lib/theme.ts";
 import { ACCENT_EDGE, ACCENT_FILL, buttonLook, choiceLook, EDGE_SHADOW, FOCUS_ON_ACCENT, PRESSED } from "./looks.ts";
@@ -50,3 +52,61 @@ describe("the ring on an accent fill or edge", () => {
     }
   });
 });
+
+const { createElement } = await import("react");
+const { renderToStaticMarkup } = await import("react-dom/server");
+const { Notice } = await import("./Notice.tsx");
+const { RadioCards } = await import("./RadioCards.tsx");
+const { Row } = await import("./Row.tsx");
+const { Switch } = await import("./Switch.tsx");
+const { tileStyle } = await import("../features/device/DiceSetPicker.tsx");
+
+const RING = `--rvtt-focus:${FOCUS_ON_ACCENT}`;
+
+describe("controls that draw their own accent look", () => {
+  test("a chosen radio card has the 2 px edge and the text ring, an unchosen one neither", () => {
+    const markup = renderToStaticMarkup(createElement(RadioCards, { legend: "Theme", value: "a", options: [{ value: "a", label: "A" }, { value: "b", label: "B" }], onChange() {} }));
+    const cards = markup.split("<label").slice(1);
+    assert.equal(cards.length, 2);
+    assert.ok(cards[0]!.includes(RING) && cards[0]!.includes("--rvtt-edge:") && cards[0]!.includes(EDGE_SHADOW), "chosen");
+    assert.ok(!cards[1]!.includes("--rvtt-focus") && !cards[1]!.includes("--rvtt-edge"), "not chosen");
+    const off = renderToStaticMarkup(createElement(RadioCards, { legend: "Theme", value: "a", disabled: true, options: [{ value: "a", label: "A" }], onChange() {} }));
+    assert.ok(!off.includes("--rvtt-focus"), "a disabled group wears no accent");
+  });
+
+  test("a chosen or pressed row has them, a plain row does not", () => {
+    for (const props of [{ chosen: true }, { pressed: true }]) assert.ok(renderToStaticMarkup(createElement(Row, { title: "Cave", onClick() {}, ...props })).includes(RING), JSON.stringify(props));
+    assert.ok(!renderToStaticMarkup(createElement(Row, { title: "Cave", onClick() {} })).includes("--rvtt-focus"));
+  });
+
+  test("a switch that is on rings in the text color, an off or disabled one keeps the accent ring", () => {
+    const sw = (checked: boolean, extra: object = {}) => renderToStaticMarkup(createElement(Switch, { label: "Fog", checked, onChange() {}, ...extra }));
+    assert.ok(sw(true).includes(RING));
+    assert.ok(!sw(false).includes("--rvtt-focus"));
+    assert.ok(!sw(true, { disabled: true }).includes("--rvtt-focus"));
+    assert.ok(!sw(true, { ariaDisabled: true }).includes("--rvtt-focus"));
+  });
+
+  test("a picked dice tile keeps its 2 px edge and takes the ring", () => {
+    assert.equal((tileStyle(true) as Record<string, unknown>)["--rvtt-focus"], FOCUS_ON_ACCENT);
+    assert.equal((tileStyle(false) as Record<string, unknown>)["--rvtt-focus"], undefined);
+  });
+
+  test("the highlight notice picks ink for both rings, so a primary button inside it rings in ink", () => {
+    const markup = renderToStaticMarkup(createElement(Notice, { tone: "highlight", children: "Viewing as Pat" }));
+    assert.ok(markup.includes(`--rvtt-focus:${theme.color.ink}`) && markup.includes(`--rvtt-focus-edge:${theme.color.ink}`));
+    assert.ok(!renderToStaticMarkup(createElement(Notice, { tone: "info", children: "Hi" })).includes("--rvtt-focus-edge"));
+  });
+});
+
+describe("tiles that cannot be rendered under node", () => {
+  // Both draw their own 2 px accent border, so the ring is the only part of looks.ts they need. Their wiring is read from the source.
+  test("the icon picker's chosen tile and the action bar's status chips ring in the text color", () => {
+    const icons = readFileSync(new URL("../features/images/IconsTab.tsx", import.meta.url), "utf8");
+    assert.match(icons, /\.\.\.\(props\.selected && !disabled \? ACCENT_FILL : null\),/);
+    const bar = readFileSync(new URL("../canvas/TokenActionBar.tsx", import.meta.url), "utf8");
+    assert.match(bar, /\.\.\.\(active \|\| some \? ACCENT_FILL : null\),/);
+    assert.match(bar, /border: `\$\{theme\.line\.border\}px dashed \$\{theme\.color\.accent\}`, color: theme\.color\.text, \.\.\.ACCENT_FILL/, "the half-chosen button's dashed edge too");
+  });
+});
+

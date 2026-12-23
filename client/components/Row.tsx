@@ -2,6 +2,7 @@ import { Children, isValidElement, useId, type CSSProperties, type ReactNode, ty
 import { MARK_RING } from "../lib/memberColor.ts";
 import { theme } from "../lib/theme.ts";
 import { Icon } from "./Icon.tsx";
+import { ACCENT_EDGE } from "./looks.ts";
 
 /**
  * One line of a list (docs/design/design-v1-visual.md 2.3): members, scenes,
@@ -78,7 +79,7 @@ export function Row(props: {
   const detailId = useId();
   const full = props.fullDetail === true && props.detail !== undefined && props.detail !== null;
   const look: CSSProperties = props.chosen || props.pressed
-    ? { background: theme.color.accentTint, border: `${theme.line.border}px solid ${theme.color.accent}` }
+    ? { background: theme.color.accentTint, border: `${theme.line.border}px solid ${theme.color.accent}`, ...ACCENT_EDGE }
     : props.turn
       ? { background: theme.color.turnTint, border: `${theme.line.border}px solid ${theme.color.accentSoft}` }
       : card
