@@ -154,7 +154,7 @@ function joinStep(input: StepInput, view: StepView, scene: Scene): NextStep | nu
     .filter((t) => !isDefeated(entryActor(view, { tokenId: t.id })));
   const own = candidates.find((t) => ownCharacter(view, memberId, t));
   const token = own ?? candidates[0];
-  const inAlready = own ? rows.some((e) => ownCharacterRow(view, memberId, e) && !isDefeated(entryActor(view, e))) : rows.some((e) => ownsEntry(view, memberId, e));
+  const inAlready = rows.some((e) => !isDefeated(entryActor(view, e)) && (own ? ownCharacterRow(view, memberId, e) : ownsEntry(view, memberId, e)));
   if (!token || inAlready) return null;
   const creature = creatureKey(view, { tokenId: token.id });
   if (creature === undefined || staysAway(input.away, creature)) return null;

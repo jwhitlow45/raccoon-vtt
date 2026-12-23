@@ -6,7 +6,7 @@ import { floorsOf, sameScene } from "#shared/rules/floors.ts";
 import { actor, apply, chance, character, deepClone, DM, int, P1, pick, rng, room, scene, token } from "#shared/testutil.ts";
 import { sceneGate } from "../../lib/scene.ts";
 import { labelsOf } from "../../state/labels.ts";
-import { entryActor, hasStarted, isDefeated, ownCandidates } from "../encounter/logic.ts";
+import { entryActor, hasStarted, isDefeated, ownCandidates, ownsEntry } from "../encounter/logic.ts";
 import { nextOwnToken } from "../find/findToken.ts";
 import { ownsCharacter, ownsToken } from "../tokens/access.ts";
 import { nextStep, stepOf, type StepView } from "./nextStep.ts";
@@ -21,7 +21,8 @@ import { nextStep, stepOf, type StepView } from "./nextStep.ts";
  *   offers on its floor, is not hidden or dead, and no row of the order is a
  *   living character of theirs. A lent one is asked only while no living character
  *   of theirs could join from any floor. The floor they look at changes
- *   nothing.
+ *   nothing. With no living creature of theirs in the order, one is asked
+ *   whenever Initiative offers one.
  * - PRIVATE: the step is the same whatever the DM hid of other creatures,
  *   whatever rows they hid, and whatever another player keeps to themselves.
  *
@@ -42,7 +43,7 @@ function randomRoom(r: () => number): RoomState {
   const characters = ["ash", "bree", "kim"].filter(() => chance(r, 0.6));
   for (const id of characters) {
     const ownerIds = id === "kim" ? ["p2"] : chance(r, 0.8) ? ["p1"] : [];
-    state.characters[id] = character(id, { name: id, ownerIds, actor: actor({ life: chance(r, 0.15) ? "dead" : "alive", notes: "mine" }) });
+    state.characters[id] = character(id, { name: id, ownerIds, actor: actor({ life: chance(r, 0.3) ? "dead" : "alive", notes: "mine" }) });
   }
   for (let i = 0; i < int(r, 0, 6); i++) {
     const id = `t${i}`;
@@ -54,7 +55,7 @@ function randomRoom(r: () => number): RoomState {
       x: 3 + 2 * i,
       visibility: chance(r, 0.25) ? "dm" : "all",
       ownerIds: chance(r, 0.3) ? ["p1"] : chance(r, 0.2) ? ["p2"] : [],
-      actor: ref ? { ref } : { inline: actor({ life: chance(r, 0.15) ? "dead" : "alive" }) },
+      actor: ref ? { ref } : { inline: actor({ life: chance(r, 0.3) ? "dead" : "alive" }) },
     });
   }
   if (!chance(r, 0.7)) return state;
@@ -88,6 +89,11 @@ test("FIND and JOIN hold over random rooms", () => {
     if (found && !over) assert.ok(step === null || step.kind === "join", why);
     else if (mine.length === 0) assert.ok(step?.kind === "make" || step?.kind === "ask", why);
     else assert.equal(step?.kind === "place" || step?.kind === "dmPlaces", living && sceneId !== null, why);
+    if (found && !over && view.encounter && hasStarted(view.encounter)) {
+      const canJoin = floorsOf(view, sceneId!).some((floor) => ownCandidates(view, "p1", floor.id, labelsOf({ view, you: P1 })).some(alive));
+      const isIn = view.encounter.entries.some((row) => ownsEntry(view, "p1", row) && !isDefeated(entryActor(view, row)));
+      if (canJoin && !isIn) assert.equal(step?.kind, "join", why);
+    }
     if (step?.kind !== "join") continue;
     const does = step.buttons[0]!.does;
     assert.equal(does.t, "join", why);
