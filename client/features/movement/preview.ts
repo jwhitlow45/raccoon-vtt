@@ -1,6 +1,8 @@
 import type { PathStop, RoomState, Token, Viewer } from "#shared/model.ts";
-import { holderOf, linkHolds, onHolder } from "#shared/rules/attach.ts";
-import { footprintSize, isSqueezed, stopFootprint, tokenHeightFt, type PlacedToken } from "#shared/rules/footprint.ts";
+import { carriedGroup, holderOf, linkHolds, onHolder } from "#shared/rules/attach.ts";
+import { footprintRect, isSqueezed, occupiedHexes, stopFootprint, verticalExtentFt, type PlacedToken } from "#shared/rules/footprint.ts";
+import { isHex, type Grid } from "#shared/rules/grid.ts";
+import { hexKey } from "#shared/rules/hex.ts";
 import { byCreature, chunksNeeded, DRAG_WORK, opportunityNoticesOn, reachInput, reachScan, type Chunks, type ReachLeave, type ScanInput } from "#shared/rules/opportunity.ts";
 import { placedOnTrace, routePoints, routeWalkers, type RoutePiece, type RoutePoint } from "#shared/rules/route.ts";
 import { halvedAt, type PublicWorld } from "#shared/rules/walkWorld.ts";
@@ -88,7 +90,7 @@ function withFall(view: DropView, token: Token, to: Point & { squeeze?: boolean 
  * pathNow, review AT-HIDDENPATH). So the label counts on from the turn's
  * earlier legs, its diagonals too, as the move stores the leg.
  */
-function turnMover(view: RoomState, token: Token, role: Role): string | null {
+export function turnMover(view: RoomState, token: Token, role: Role): string | null {
   const mover = turnMoverId(view);
   if (mover !== undefined) return mover;
   return role === "player" && view.encounter?.activeEntryId === null && pathNow(view.encounter, token, role) ? token.id : null;
@@ -99,22 +101,53 @@ export function speedsOf(view: RoomState, token: Token): Speeds | undefined {
   return "inline" in token.actor ? token.actor.inline.speeds : view.characters[token.actor.ref]?.actor.speeds;
 }
 
-/** The creature whose space the mover would end in at `at`, by the name this viewer sees (3.1): the rules say it can't willingly end its move there. */
-export function endsIn(view: RoomState, world: PublicWorld, token: Token, at: RoutePoint, labels: Labels): string | null {
-  const { w, h } = footprintSize(token);
-  const lo = at.elevation;
-  const hi = lo + tokenHeightFt(token, world.input.rules.feetPerCell);
-  // A rider or a passenger set down on its own holder keeps its seat there (docs/design/design-v1-attach.md 4.2): sharing that space is riding, not ending a move in it.
-  const link = token.attached;
-  const holder = link && onHolder(link.kind) ? (holderOf(view.tokens, token) as Token | undefined) : undefined;
-  const seat = holder && linkHolds(dropGrid(view, token), view.meta.settings, link!.kind, { ...token, x: at.x, y: at.y }, holder) ? holder.id : null;
-  for (const s of world.spaces) {
-    if (s.id === seat) continue;
-    const overlaps = at.x < s.x1 - 1e-9 && at.x + w > s.x0 + 1e-9 && at.y < s.y1 - 1e-9 && at.y + h > s.y0 + 1e-9 && lo < s.hi && hi > s.lo;
-    const other = view.tokens[s.id];
-    if (overlaps && other) return displayName(other, labels);
+/** Whether two tokens stand on any of the same ground, a squeezed one on the ground it squeezes onto. On hexes they share a hex: the boxes round two neighbors there overlap. */
+function sharesGround(g: Grid, a: PlacedToken, b: PlacedToken): boolean {
+  if (isHex(g)) {
+    const taken = new Set(occupiedHexes(g, b).map(hexKey));
+    return occupiedHexes(g, a).some((h) => taken.has(hexKey(h)));
   }
-  return null;
+  const ra = footprintRect(g, a);
+  const rb = footprintRect(g, b);
+  return ra.x < rb.x + rb.w - 1e-9 && ra.x + ra.w > rb.x + 1e-9 && ra.y < rb.y + rb.h - 1e-9 && ra.y + ra.h > rb.y + 1e-9;
+}
+
+/** Whether a rider or a passenger standing as `landed` keeps its seat on its own holder (docs/design/design-v1-attach.md 4.2): sharing that space is riding, not ending a move in it. */
+export function keptSeat(view: RoomState, landed: Token): Token | null {
+  const link = landed.attached;
+  const holder = link && onHolder(link.kind) ? (holderOf(view.tokens, landed) as Token | undefined) : undefined;
+  return holder && linkHolds(dropGrid(view, landed), view.meta.settings, link!.kind, landed, holder) ? holder : null;
+}
+
+/**
+ * The creature whose space the mover ends in, standing as `landed` (3.1):
+ * the rules say it can't willingly end its move there. Read from `view`,
+ * the mover's own copy, and never from the public world its route is
+ * searched in, so a DM reads a creature the players can't see, and a player
+ * whose copy holds none reads nothing. For the mover's own screen alone.
+ */
+export function endsIn(view: RoomState, landed: Token): Token | null {
+  const grid = dropGrid(view, landed);
+  const fpc = view.meta.settings.feetPerCell;
+  const { lo, hi } = verticalExtentFt(landed, fpc);
+  const seat = keptSeat(view, landed);
+  let moving: ReadonlySet<string> | null = null;
+  let first: Token | null = null;
+  for (const other of Object.values(view.tokens)) {
+    if (!other || other.id === landed.id || other.id === seat?.id || other.sceneId !== landed.sceneId || other.kind === "object") continue;
+    // The first by id, so two creatures in one space are named alike each time.
+    if (first && first.id < other.id) continue;
+    const at = verticalExtentFt(other, fpc);
+    if (lo >= at.hi || hi <= at.lo || !sharesGround(grid, landed, other)) continue;
+    if (lifeOf(view, other) === "dead") continue;
+    moving ??= new Set(carriedGroup(view.tokens, landed.id));
+    if (!moving.has(other.id)) first = other;
+  }
+  return first;
+}
+
+function lifeOf(view: RoomState, token: Token): string | undefined {
+  return "inline" in token.actor ? token.actor.inline.life : view.characters[token.actor.ref]?.actor.life;
 }
 
 /**
@@ -309,6 +342,7 @@ export function walkPreview(input: {
   });
   const corners = pieces ? points.slice(1, -1).map((p) => ({ x: p.x, y: p.y })) : [];
   const fallen = withFall(view, token, to, end.elevation, read);
+  const into = endsIn(view, landed);
   // A drop through an opening folds its leg into the floor it leaves, which no notice reads (section 2), so its line names no one.
   const leaves = input.reach && !fallen.falls ? dragLeaves({ view, token, landed, corners, reach: input.reach, labels: input.labels, role }) : null;
   return {
@@ -318,7 +352,7 @@ export function walkPreview(input: {
     cut: walk?.cut === true,
     corners,
     read: leaves ? { ...fallen, leaves: leaves.leaves } : fallen,
-    endsIn: world ? endsIn(view, world, token, points[points.length - 1]!, input.labels) : null,
+    endsIn: into ? displayName(into, input.labels) : null,
     leaving: leaves?.ids ?? [],
     // The height it lands at, which the DM's toast matches the drop's own line by (store.ts ShownLeaves).
     lands: end.elevation,

@@ -32,12 +32,12 @@ import { unseenFloor } from "./floors.ts";
 
 export type WalkViewer = { role: "dm" | "player" };
 
-/** A creature's space as the drag's label names it: "Ends in Goblin 2's space". */
+/** A creature's space as a route is searched past it. The drag's label, "Ends in Goblin 2's space", reads the mover's own copy instead (client/features/movement/preview.ts endsIn). */
 export type WalkSpace = { id: string; x0: number; y0: number; x1: number; y1: number; lo: number; hi: number };
 
 export type PublicWorld = {
   input: WalkInput;
-  /** The creatures in the input, by token, in the same order: the label reads whose space a walk ends in. */
+  /** The creatures in the input, by token, in the same order: a drop's note reads which one closes the way. */
   spaces: WalkSpace[];
 } & SpeedAreas;
 
