@@ -312,7 +312,13 @@ export class SocketClosed extends Error {
   }
 }
 
-/** A test-side WebSocket: every message is kept until a test asks for it, so nothing is lost to timing. */
+/**
+ * A test-side WebSocket: every message is kept until a test asks for it, so
+ * nothing is lost to timing. Its hello says no op version unless a test
+ * sends its own, so a player's socket gets the pause an older page does
+ * ahead of its first snapshot (actor.ts rereadsLogPages). That is no change
+ * of the room, so it is kept apart (`pausedFirst`).
+ */
 export class Socket {
   readonly ws: WebSocket;
   readonly received: ServerMessage[] = [];
@@ -321,6 +327,9 @@ export class Socket {
   #closedWith: { code: number; reason: string } | null = null;
   #n = 0;
   #history: Extract<ServerMessage, { t: "history" }> | null = null;
+  #snapshots = 0;
+  /** The change that came ahead of the first snapshot, if any. */
+  pausedFirst: Extract<ServerMessage, { t: "ev" }> | null = null;
 
   private constructor(ws: WebSocket) {
     this.ws = ws;
@@ -336,6 +345,11 @@ export class Socket {
     });
     ws.on("message", (data) => {
       const msg = JSON.parse(data.toString()) as ServerMessage;
+      if (msg.t === "snapshot") this.#snapshots++;
+      if (msg.t === "ev" && this.#snapshots === 0 && msg.acks === undefined && msg.rejects === undefined) {
+        this.pausedFirst = msg;
+        return;
+      }
       const i = this.#waiters.findIndex((w) => w.match(msg));
       if (i >= 0) {
         const [w] = this.#waiters.splice(i, 1);

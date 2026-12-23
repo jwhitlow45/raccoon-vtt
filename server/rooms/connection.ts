@@ -153,6 +153,13 @@ export class Connection {
   /** The hello carried `opVersion`, so the page reads `takes` and may send group frames. */
   takesFrames = false;
   /**
+   * A player's page, or a preview, of a build that keeps the pages of the
+   * Log it loaded when the server's version changes (actor.ts
+   * rereadsLogPages): its first snapshot on this socket goes right behind a
+   * pause, which empties them.
+   */
+  pausesFirst = false;
+  /**
    * Gives back this socket's share of the preview pool. Its room calls it as
    * it detaches the socket, once the socket's previews, held frames and
    * rosters are gone, and the socket layer again on the close event.

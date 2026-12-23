@@ -6,14 +6,14 @@ import { MAX_OP_AGE_MS } from "#shared/pendingOps.ts";
 import { admitLimits, exploredReserve, BLOCK_SAVES_TOO_FAST, blocksAtQuota, blocksRoomTooFull, HARD, LIMITS, ROLLING_TOO_FAST, roomAtQuota, sizeRemedy, SOUND_LIMITS, type LimitCheck, type LimitKind, type LimitSender } from "#shared/limits.ts";
 import { FAR_TREATMENT, opKind as limitKind, restoresToggles } from "#shared/farLine.ts";
 import { serverDraw, type Draw } from "#shared/dice/roll.ts";
-import { DM_CHARACTERS_SNAPSHOT_VERSION, NUMBERING_SNAPSHOT_VERSION, OP_VERSION, PLAYER_LIMITS_SNAPSHOT_VERSION, withTodaysSrdIds } from "#shared/migrate.ts";
+import { DM_CHARACTERS_SNAPSHOT_VERSION, NUMBERING_SNAPSHOT_VERSION, OP_VERSION, PARTY_OP_VERSION, PLAYER_LIMITS_SNAPSHOT_VERSION, withTodaysSrdIds } from "#shared/migrate.ts";
 import { sightPiecesCheck } from "#shared/visionLimits.ts";
 import type { FallRecord, HandoutPage, LogEntry, MapVideo, RoomState, Token, Viewer } from "#shared/model.ts";
 import { canApply, doorReachPassed, touchLanding, MOVE_PLAYERS_FIRST_BACK, type PermissionDeps } from "#shared/permissions.ts";
 import { carriedGroup, holderOf, linkHolds, onHolder } from "#shared/rules/attach.ts";
 import { footprintGround } from "#shared/rules/heights.ts";
 import { landedElevation } from "#shared/rules/movement.ts";
-import { eventReach, gridOfToken, hashValue, inSightOfNonOwners, projectEntity, seatView, seenByNonOwners, stableStringify, visibleAssetIds } from "#shared/project.ts";
+import { eventReach, gridOfToken, hashValue, inSightOfNonOwners, projectEntity, seatView, seenByNonOwners, stableStringify, visibleAssetIds, type ProjectedState } from "#shared/project.ts";
 import { ASK_LOST, clientOpSchema, FORGET_ASK, isGroupFrame, isPoseOp, isResizeOp, MAX_REFUSED_IDS, mintedIds, recordedIds, serverOnlyOpSchema, type EphEvent, type GroupFrame, type Op, type OpOf, type RefusalCode, type RestoreEntry, type ServerMessage, type ServerOnlyOp } from "#shared/protocol.ts";
 import { addsReservedEntryId } from "#shared/reservedIds.ts";
 import { RESERVED_ID } from "#shared/reducer/tx.ts";
@@ -1411,9 +1411,10 @@ export class RoomActor {
 
   // Inbound messages. Each one runs its database reads first, then joins the queue.
 
-  async hello(conn: Connection, msg: { clientId: string; resumeFrom: number; sceneId?: string | undefined; ackDetails?: true | undefined; sealIds?: true | undefined }): Promise<void> {
+  async hello(conn: Connection, msg: { clientId: string; resumeFrom: number; sceneId?: string | undefined; ackDetails?: true | undefined; sealIds?: true | undefined; opVersion?: number | undefined }): Promise<void> {
     const key = clientKey(conn.sessionId, msg.clientId);
     const fresh = conn.helloCount === 0;
+    if (fresh) conn.pausesFirst = !conn.display && (conn.role !== "dm" || conn.previewBy !== null) && !rereadsLogPages(msg.opVersion);
     conn.helloCount++;
     if (conn.closed) return;
     // The budget every room shares is asked as the hello arrives, before its watermark read, so the work of this room or
@@ -3963,6 +3964,13 @@ export class RoomActor {
     // Ahead of the snapshot, so the page has re-anchored its reckoning of this server's time before anything the
     // snapshot sets off can mint a first Apply (D-261031-181). Read after the build, so the network is all it trails by.
     conn.send({ t: "clock", at: new Date(this.#opts.now()).toISOString() });
+    // The older page's own room, paused, for the moment before the snapshot: a pause empties the Log pages it holds and
+    // the one on its way, and the snapshot right behind it ends the pause.
+    if (conn.pausesFirst) {
+      conn.pausesFirst = false;
+      const { meta } = snapshot.message.state as ProjectedState;
+      conn.send({ t: "ev", seq: snapshot.message.seq, changes: [{ key: keys.meta, value: { ...meta, view: { ...meta.view, blackout: true } } }] });
+    }
     const bytes = conn.send(message);
     conn.held = snapshot.held;
     this.#sendHistory(conn, pub);
@@ -5255,6 +5263,16 @@ function acknowledgmentValueHash(key: EntityKey, value: unknown): string {
   const { rev: _rev, ...fields } = value as Record<string, unknown>;
   if (parseKey(key)?.kind === "scene") delete fields.wallsVersion;
   return hashValue(fields);
+}
+
+/**
+ * Whether a page that says this op version in its hello reads the pages of
+ * the Log it loaded again once the server's version changes, as every build
+ * does from op version 73. An older page keeps them until it reloads, and
+ * drops them at a pause.
+ */
+function rereadsLogPages(opVersion: number | undefined): boolean {
+  return opVersion !== undefined && opVersion >= PARTY_OP_VERSION;
 }
 
 /** Whether a line's readers (eventReach) hold any player. */
