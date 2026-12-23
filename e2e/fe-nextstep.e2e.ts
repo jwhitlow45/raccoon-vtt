@@ -29,7 +29,7 @@ import { addSound } from "./soundRoom.ts";
  * - fe-nextstep-11: Dismiss puts focus on the map and lasts until a reload, or for the fight until a new one, even one that starts in the same moment.
  * - fe-nextstep-12: moved to another scene mid-fight, Pat places Thistle and is not asked to join. A page loaded after the move asks once, hears why not, and asks no more.
  * - fe-nextstep-13: with a slow server nothing is said of the token Pat placed until the server has it.
- * - fe-nextstep-14: a phone's open sheet hides it, upright and over the whole of a short screen.
+ * - fe-nextstep-14: in an upright phone's open sheet it is one row under the header, clear of the title and Close, and a very short sheet hides it.
  * - fe-nextstep-15: at every window and interface size, with and without a fight, every button is whole, 44 px, on the screen and clear of the toolbar, and the notice is in line.
  * - fe-nextstep-16: no page logged an error.
  *
@@ -769,14 +769,37 @@ describe("fe-nextstep: what a player who has just arrived does next", { concurre
     }
   });
 
-  test("fe-nextstep-14. a phone's open sheet hides it, upright and over the whole of a short screen", async () => {
+  test("fe-nextstep-14. in an upright phone's open sheet it is one row under the header, clear of the title and Close, and a very short sheet hides it", async () => {
     await fresh();
-    await give("Thistle");
+    const thistle = await give("Thistle");
     await step(pat, "place").waitFor();
     await openPanel("Log");
-    await noStep("the Log is open");
-    await closeSheets();
-    await step(pat, "place").waitFor();
+    const inside = step(openSheet(), "place");
+    await inside.waitFor();
+    assert.equal(await step().count(), 1, "it stands over the map too");
+    assert.deepEqual(await buttonNames(), ["Place Thistle", "Dismiss"]);
+    assert.equal(await inside.getByText("Dismiss", { exact: true }).count(), 0, "its Dismiss is not the X of the one row");
+    const box = (await inside.boundingBox())!;
+    assert.ok(box.height < 2 * theme.touch, `the one row is ${box.height.toFixed(1)} px high`);
+    // Each takes a tap at its middle, which a notice over it would take instead.
+    const close = openSheet().getByRole("button", { name: "Close Log", exact: true });
+    await close.tap({ trial: true });
+    const under = (await close.boundingBox())!;
+    assert.ok(box.y >= under.y + under.height - 0.5, `the notice starts ${(under.y + under.height - box.y).toFixed(1)} px over Close's foot`);
+    for (const name of await buttonNames()) await button(name).tap({ trial: true });
+    assert.deepEqual(alignmentLines(await measureAlignment(step()), "in the Log's sheet"), []);
+    await shots.take(pat, "fe-nextstep-14-sheet");
+    // Focus in it as it leaves goes to the sheet's title, not off the page.
+    await button("Dismiss").focus();
+    const token = await putCharacter(thistle, "Thistle", { x: 4, y: 4 });
+    await noStep("Dana placed Thistle");
+    assert.equal(await focusOn(), "sheet");
+    await ops.send({ t: "token.delete", tokenId: token });
+    await inside.waitFor();
+    await close.tap();
+    await openSheet().waitFor({ state: "detached" });
+    await stepIs("place", PLACE);
+    assert.equal(await button("Dismiss").textContent(), "Dismiss", "it did not go back to its full form over the map");
     try {
       await patAt({ width: 480, height: 320 }, 1.3);
       await step(pat, "place").waitFor();

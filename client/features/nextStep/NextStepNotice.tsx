@@ -27,8 +27,9 @@ import { takeStep } from "./take.ts";
  * map, nor a player with one a way into the fight (nextStep.ts). It is the
  * quietest of those notices: it gives way to any other, to a panel that
  * holds the same action (`shows`, Room's own test of what is on screen) and
- * to a phone's open sheet (`covered`), whose title and Close it would lie
- * over, and comes back after them.
+ * to a sheet over the whole screen (`covered`), and comes back after them.
+ * With an upright phone's sheet open it stands inside the sheet, under the
+ * header, as the other lasting notices do (pages/modalSlot.tsx).
  *
  * Never for a DM, a table's display or View as a player.
  */
@@ -192,10 +193,11 @@ function Words(props: { id: string; step: NextStep }): ReactNode {
 }
 
 /**
- * Hands focus to the map when the box leaves with focus in it by itself, as
- * when the DM places the token. Read as the box goes, before the browser
- * drops focus to the page, and acted on just after, so a press that sent
- * focus somewhere keeps it there.
+ * Hands focus to the title of the sheet the box stood in, else to the map,
+ * when the box leaves with focus in it by itself, as when the DM places the
+ * token. Read as the box goes, before the browser drops focus to the page,
+ * and acted on just after, so a press that sent focus somewhere keeps it
+ * there.
  */
 function useLeavesFocus() {
   const scope = useRoomScope();
@@ -204,9 +206,10 @@ function useLeavesFocus() {
     const el = box.current;
     return () => {
       if (!el?.contains(document.activeElement)) return;
+      const home = nearestHome(el);
       queueMicrotask(() => {
         const active = document.activeElement;
-        if (active === null || active === document.body) focusMap(scope.get(mapFocusSlot));
+        if ((active === null || active === document.body) && !focusThere(home)) focusMap(scope.get(mapFocusSlot));
       });
     };
   }, [scope]);

@@ -212,7 +212,7 @@ describe("what the notice gives way to", () => {
     assert.notEqual(seat.draw(inFight(), { shows: "characters" }), "");
   });
 
-  test("any other lasting notice, and a phone's open sheet", () => {
+  test("any other lasting notice, and a sheet over the whole screen", () => {
     const seat = new Seat();
     seat.scope.get(lastingSlot).setState({ count: 1 });
     assert.equal(seat.draw(table()), "");
@@ -243,7 +243,7 @@ describe("what the notice gives way to", () => {
 test("the room hands it its own test of what is on screen, and follows the joins above the screens that take the notice down", () => {
   const source = readFileSync(new URL("../../pages/Room.tsx", import.meta.url), "utf8");
   assert.match(source, /const onScreen = wide \? sideShows : \(id: string\) => sheet\?\.id === id;/);
-  assert.match(source, /<NextStepNotice shows=\{onScreen\} covered=\{sheetOpen\} \/>/);
+  assert.match(source, /<NextStepNotice shows=\{onScreen\} covered=\{full\} \/>/);
   assert.match(source, /\n {2}useFollowJoins\(\);\n\n {2}if \(ended\) \{/);
 });
 
@@ -281,7 +281,7 @@ describe("what the notice says aloud", () => {
         seat.draw(table());
         return () => seat.scope.get(lastingSlot).setState({ count: 0 });
       },
-      "by a phone's sheet": (seat) => (seat.draw(table(), { covered: true }), () => undefined),
+      "by a sheet over the whole screen": (seat) => (seat.draw(table(), { covered: true }), () => undefined),
       "by a blackout": (seat) => {
         seat.leave();
         wait(1_000);
