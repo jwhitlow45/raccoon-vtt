@@ -508,6 +508,8 @@ const character = z.strictObject({
   level: z.number().int().min(1).max(20).optional(),
   // Backups from before stat blocks for player characters have none (docs/design/design-v1-pc-stats.md 3.5).
   stats: pcStatsForImport.optional(),
+  // Backups from before the party mark have none, and unmarked is stored as none (docs/design/design-v1-prepared-party.md 5).
+  party: z.literal(true).optional(),
   // Backups from before known forms have none. A hand-made empty list passes here, and the remap stores it as none (docs/design/design-v1-known-forms.md 3.1).
   knownForms: knownFormsSchema.optional(),
   // Backups from before re-sync have no record (docs/design/design-v1-resync.md 4).

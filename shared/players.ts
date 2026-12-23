@@ -1,4 +1,4 @@
-import type { RoomState, Token } from "./model.ts";
+import type { Character, RoomState, Token } from "./model.ts";
 import { ownEntry } from "./records.ts";
 
 /*
@@ -25,4 +25,23 @@ export function playersToken(state: Pick<RoomState, "members" | "characters">, t
   if (anyPlayer(state, token.ownerIds)) return true;
   const character = "ref" in token.actor ? ownEntry(state.characters, token.actor.ref) : undefined;
   return character !== undefined && anyPlayer(state, character.ownerIds);
+}
+
+/** What `partyMarked` reads of a room, which a selector's narrowed characters fit too. */
+export type MarkedCharacters = { characters: Record<string, Pick<Character, "party"> | undefined> };
+
+/**
+ * Whether the token stands for a character the DM put in the party
+ * (docs/design/design-v1-prepared-party.md 5). Every rule about the party's
+ * tokens asks this beside its own question about owners, and no rule about
+ * what an owner may read or do asks it. The mark is the character's, so a
+ * companion, whose actor is its own, is never marked.
+ */
+export function partyMarked(state: MarkedCharacters, token: Pick<Token, "actor">): boolean {
+  return "ref" in token.actor && ownEntry(state.characters, token.actor.ref)?.party === true;
+}
+
+/** Whether the table counts the token as one of the party's characters: a player plays it, or the DM marked its character. The DM's `partyVision` alone does not count. */
+export function partysToken(state: Pick<RoomState, "members" | "characters">, token: Pick<Token, "ownerIds" | "actor">): boolean {
+  return playersToken(state, token) || partyMarked(state, token);
 }

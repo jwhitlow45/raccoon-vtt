@@ -721,6 +721,22 @@ describe("roomStateSchema, a Druid's known forms (docs/design/design-v1-known-fo
   });
 });
 
+describe("roomStateSchema, the party mark (docs/design/design-v1-prepared-party.md 5)", () => {
+  const withMark = (party: unknown) => ({ ...room(), characters: { bree: { ...character("bree"), party } } });
+
+  test("true passes, and nothing else does, since the reducer stores unmarked as none", () => {
+    const parsed = parseRoomState(withMark(true));
+    assert.equal(parsed.ok && parsed.state.characters.bree?.party, true);
+    for (const party of [false, null, 1]) assert.equal(parseRoomState(withMark(party)).ok, false, String(party));
+  });
+
+  test("the mark travels through the remap with its character", () => {
+    const out = remapState(room({ characters: { bree: character("bree", { party: true }), cy: character("cy") } }), { assets: new Map(), newId: () => uuidv7() });
+    assert.deepEqual(Object.values(out.characters).map((c) => [c.party, "party" in c]).sort(), [[true, true], [undefined, false]].sort());
+    assert.equal("bree" in out.characters, false);
+  });
+});
+
 describe("roomStateSchema, a player's asks for saves (docs/design/design-v1-player-save-spell.md 5.7)", () => {
   const line = (data: Record<string, unknown>) => ({ id: "40:0", at: "2026-10-18T20:00:00.000Z", kind: "event" as const, data: { type: "cast", castId: "k1", tokenId: "thorn", spell: "Fireball", ...data } });
   const asks = () =>

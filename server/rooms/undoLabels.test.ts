@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { clientOps } from "#shared/protocol.ts";
+import { clientOps, type OpOf } from "#shared/protocol.ts";
 import { actor, apply, character, companionBlock, numbered, room, scene, token, trap } from "#shared/testutil.ts";
 import { storable } from "#shared/storable.ts";
 import { UndoStacks } from "./undo.ts";
@@ -322,6 +322,21 @@ describe("wave 5 undo labels (docs/design/design-v1-dm-tools.md 2.2)", () => {
     assert.equal(describeTally(tallyOf({ t: "actor.effects", add: add(["g2"]) }, s)!), undefined);
     // A different kind of op in the same step ends the count, as for tokens.
     assert.equal(addTally(tallyOf(first, s), tallyOf({ t: "token.updateMany", tokenIds: ["g2"], patch: { locked: true } })), undefined);
+  });
+});
+
+describe("the party mark's undo labels (docs/design/design-v1-prepared-party.md 4)", () => {
+  const s = room({ characters: { thorn: character("thorn", { name: "Thorn" }) } });
+  const label = (patch: OpOf<"character.update">["patch"], characterId = "thorn") => describeOp({ t: "character.update", characterId, patch }, s);
+
+  test("say which way the character went", () => {
+    assert.equal(label({ party: true }), "putting Thorn in the party");
+    assert.equal(label({ party: false }), "taking Thorn out of the party");
+    assert.equal(label({ party: true }, "gone"), "putting a character in the party");
+  });
+
+  test("an edit of more than the mark keeps the character's own label", () => {
+    assert.equal(label({ party: true, name: "Thornwood" }), label({ name: "Thornwood" }));
   });
 });
 

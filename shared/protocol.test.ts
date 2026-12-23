@@ -133,6 +133,14 @@ describe("ops", () => {
     bad(clientOpSchema, { t: "character.create", character: { ...bree, knownForms: ["wolf"] } });
   });
 
+  test("the party mark is set or taken off by a patch, and a new character carries it only as true (docs/design/design-v1-prepared-party.md 5)", () => {
+    for (const party of [true, false]) ok(clientOpSchema, { t: "character.update", characterId: "c", patch: { party } });
+    for (const party of [null, "yes", 1]) bad(clientOpSchema, { t: "character.update", characterId: "c", patch: { party } });
+    const bree = { id: "c", name: "Bree", size: "medium", ownerIds: [], actor: actor() };
+    ok(clientOpSchema, { t: "character.create", character: { ...bree, party: true } });
+    for (const party of [false, null]) bad(clientOpSchema, { t: "character.create", character: { ...bree, party } });
+  });
+
   test("entries need a token, a character or a label", () => {
     ok(clientOpSchema, { t: "encounter.add", entries: [{ id: "n", label: "Lair" }] });
     bad(clientOpSchema, { t: "encounter.add", entries: [{ id: "n" }] });

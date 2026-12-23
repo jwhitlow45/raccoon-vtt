@@ -940,7 +940,8 @@ function isGlobalChange(kind: string, prev: unknown, next: unknown): boolean {
       const a = prev as Character | null;
       const b = next as Character | null;
       if (a === null || b === null) return false;
-      return !sameIds(a.ownerIds, b.ownerIds);
+      // The DM's party mark changes what every player gets of its tokens, their sight, the order and the floors, as an owner does.
+      return !sameIds(a.ownerIds, b.ownerIds) || (a.party === true) !== (b.party === true);
     }
     default:
       return false;

@@ -1147,6 +1147,8 @@ const characterInput = z.strictObject({
   actor: actorSchema,
   level: characterLevel.optional(),
   stats: pcStats.optional(),
+  /** In the party before a player plays it, the DM's to set (docs/design/design-v1-prepared-party.md 5). */
+  party: z.literal(true).optional(),
 });
 
 const characterPatch = z.strictObject({
@@ -1154,6 +1156,8 @@ const characterPatch = z.strictObject({
   size: sizeSchema.optional(),
   ownerIds: memberIds.optional(),
   defaultImage: imageRef.nullable().optional(),
+  /** The DM's party mark (docs/design/design-v1-prepared-party.md 5). False takes it off, and a patch without it keeps it. */
+  party: z.boolean().optional(),
   actor: actorPatch.optional(),
   level: characterLevel.nullable().optional(),
   /** Null removes the block. The actor keeps its last initiative and Passive Perception (docs/design/design-v1-pc-stats.md 3.5). */

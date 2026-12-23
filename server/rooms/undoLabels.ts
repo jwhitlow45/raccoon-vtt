@@ -233,6 +233,7 @@ export function describeOp(op: ClientOp, before: RoomState, viewer?: Viewer, aft
       if (op.patch.knownForms !== undefined) return `changing ${quoted(name, "a character")}'s known forms`;
       if (op.patch.classes !== undefined) return `changing ${quoted(name, "a character")}'s classes`;
       if (op.patch.resources !== undefined) return `changing ${quoted(name, "a character")}'s class resources`;
+      if (op.patch.party !== undefined && Object.keys(op.patch).length === 1) return op.patch.party ? `putting ${quoted(name, "a character")} in the party` : `taking ${quoted(name, "a character")} out of the party`;
       return `changing ${the("character", name)}`;
     }
     case "character.delete":

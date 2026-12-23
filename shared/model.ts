@@ -1777,6 +1777,14 @@ export type Character = {
   defaultImage?: ImageRef;
   actor: Actor;
   /**
+   * The DM's mark that the character is in the party before a player plays
+   * it (docs/design/design-v1-prepared-party.md 5): its tokens then count for
+   * the party as a played character's do (shared/players.ts `partyMarked`).
+   * It is no ownership and grants nobody its sheet, whispers or rolls. Every
+   * projection carries it. Absent is unmarked, as in rooms from before it.
+   */
+  party?: true;
+  /**
    * The character's level, 1 to 20, which the encounter builder's XP budget
    * reads (features section 10). Absent until the DM or the character's
    * player sets it, and in rooms from before it.

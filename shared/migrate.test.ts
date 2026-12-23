@@ -15,6 +15,8 @@ import {
   MODELS_OP_VERSION,
   MODELS_SNAPSHOT_VERSION,
   OPPORTUNITY_OP_VERSION,
+  PARTY_OP_VERSION,
+  PARTY_SNAPSHOT_VERSION,
   KEPT_ROLL_OP_VERSION,
   keptRollsMarked,
   HP_SOURCE_OP_VERSION,
@@ -2410,7 +2412,7 @@ describe("op version 70 and snapshot 53, Opportunity Attack notices (docs/design
     assert.equal(OPPORTUNITY_OP_VERSION, 70);
     assert.ok(OP_VERSION >= OPPORTUNITY_OP_VERSION);
     assert.equal(OPPORTUNITY_SNAPSHOT_VERSION, 53);
-    assert.equal(SNAPSHOT_VERSION, OPPORTUNITY_SNAPSHOT_VERSION);
+    assert.ok(SNAPSHOT_VERSION >= OPPORTUNITY_SNAPSHOT_VERSION);
     for (const op of [update, named, restore]) {
       assert.equal(runMigrations(op, 69, 70, opMigrations), op);
       assert.equal(migrateOp(op, 69), op);
@@ -2434,7 +2436,7 @@ describe("op version 71, an open roll no player could see is written hidden (KEP
   test("is an identity step at 71, with the snapshot format unchanged", () => {
     assert.equal(KEPT_ROLL_OP_VERSION, 71);
     assert.ok(OP_VERSION >= KEPT_ROLL_OP_VERSION);
-    assert.equal(SNAPSHOT_VERSION, 53);
+    assert.ok(SNAPSHOT_VERSION >= OPPORTUNITY_SNAPSHOT_VERSION);
     assert.equal(runMigrations(dice, 70, 71, opMigrations), dice);
     assert.equal(migrateOp(dice, 70), dice);
   });
@@ -2456,8 +2458,8 @@ describe("op version 72, an HP line records where the change came from (HP_SOURC
 
   test("is an identity step at 72, with the snapshot format unchanged", () => {
     assert.equal(HP_SOURCE_OP_VERSION, 72);
-    assert.equal(OP_VERSION, HP_SOURCE_OP_VERSION);
-    assert.equal(SNAPSHOT_VERSION, 53);
+    assert.ok(OP_VERSION >= HP_SOURCE_OP_VERSION);
+    assert.ok(SNAPSHOT_VERSION >= OPPORTUNITY_SNAPSHOT_VERSION);
     assert.equal(runMigrations(hp, 71, 72, opMigrations), hp);
     assert.equal(migrateOp(outcome, 71), outcome);
   });
@@ -2473,5 +2475,31 @@ describe("op version 72, an HP line records where the change came from (HP_SOURC
 
   test("a build at 71 refuses an op from this one by number", () => {
     assert.throws(() => runMigrations(hp, 72, 71, opMigrations), /cannot migrate from version 72 down to 71/);
+  });
+});
+
+describe("op version 73 and snapshot 54, a prepared party (docs/design/design-v1-prepared-party.md 5)", () => {
+  const mark = { t: "character.update", characterId: "thorn", patch: { party: true } };
+  const taken = { t: "character.update", characterId: "thorn", patch: { party: false } };
+  const rename = { t: "character.update", characterId: "thorn", patch: { name: "Thornwood" } };
+
+  test("are identity steps at 73 and 54, and leave every character as it stood", () => {
+    assert.equal(PARTY_OP_VERSION, 73);
+    assert.equal(OP_VERSION, PARTY_OP_VERSION);
+    assert.equal(PARTY_SNAPSHOT_VERSION, 54);
+    assert.equal(SNAPSHOT_VERSION, PARTY_SNAPSHOT_VERSION);
+    for (const op of [mark, taken, rename]) {
+      assert.equal(runMigrations(op, 72, 73, opMigrations), op);
+      assert.equal(migrateOp(op, 71), op, "and from before HP sources, through both steps");
+      assert.ok(opSchema.safeParse(op).success, JSON.stringify(op));
+    }
+    const state = room({ characters: { thorn: character("thorn"), wren: character("wren", { ownerIds: ["p1"] }) } });
+    assert.equal(runMigrations(state, 53, 54, snapshotMigrations), state);
+    for (const c of Object.values(migrateSnapshot(state, 53).characters)) assert.equal("party" in c, false, "a room from before has nobody new in its party");
+  });
+
+  test("a build at 72 refuses an op from this one by number, and a build at 53 a v54 snapshot", () => {
+    assert.throws(() => runMigrations(mark, 73, 72, opMigrations), /cannot migrate from version 73 down to 72/);
+    assert.throws(() => runMigrations(room(), 54, 53, snapshotMigrations), /down/);
   });
 });

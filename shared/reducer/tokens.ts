@@ -837,6 +837,7 @@ export function characterCreate(tx: Tx, op: OpOf<"character.create">): void {
   if (input.defaultImage !== undefined) character.defaultImage = input.defaultImage;
   if (input.level !== undefined) character.level = input.level;
   if (input.stats !== undefined) character.stats = input.stats;
+  if (input.party !== undefined) character.party = input.party;
   tx.write(keys.character(character.id), withPcActorNumbers(character));
 }
 
@@ -849,6 +850,8 @@ export function characterUpdate(tx: Tx, op: OpOf<"character.update">): void {
   if (p.ownerIds !== undefined) next.ownerIds = p.ownerIds;
   setOrDelete(next, "defaultImage", p.defaultImage);
   setOrDelete(next, "level", p.level);
+  // Asked only where the patch names it, so no other edit, a player's own included, takes a character out of the party.
+  if (p.party !== undefined) setOrDelete(next, "party", p.party ? true : null);
   // The list replaces the old one whole, and an empty one is stored as none. No SRD data is read, so replay never depends on it (docs/design/design-v1-known-forms.md 3.2).
   if (p.knownForms !== undefined) setOrDelete(next, "knownForms", p.knownForms.length > 0 ? p.knownForms : null);
   if (p.stats === null) delete next.stats;

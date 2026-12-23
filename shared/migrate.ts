@@ -11,8 +11,8 @@ import { ownEntry } from "./records.ts";
  * A deploy writes snapshots on shutdown, so a version bump normally replays
  * no old ops at all. The op pipeline is here for the crash case.
  */
-export const SNAPSHOT_VERSION = 53;
-export const OP_VERSION = 72;
+export const SNAPSHOT_VERSION = 54;
+export const OP_VERSION = 73;
 
 export type MigrationStep = {
   from: number;
@@ -326,6 +326,11 @@ export const snapshotMigrations: MigrationStep[] = [
   // moves so that an older build refuses a v53 snapshot instead of failing on the settings, which its strict schema
   // refuses. No first commit forces this snapshot, since only a version 70 op writes the field.
   { from: 52, to: 53, apply: (state) => state },
+  // A prepared party (docs/design/design-v1-prepared-party.md 5, PARTY_SNAPSHOT_VERSION): a character's `party` mark is
+  // optional, and absent reads as unmarked, so a v53 room is a v54 room as it is, with nobody new in its party. The
+  // number moves so that an older build refuses a v54 snapshot instead of failing on the character, which its strict
+  // schema refuses. No first commit forces this snapshot, since only a version 73 op writes the field.
+  { from: 53, to: 54, apply: (state) => state },
   // No step moves a square trip wire's imported 1/64 ends onto half cells (FU43-DATA-01). A snapshot migrates before its
   // stored ops replay, so a moved end would change what a stored walk springs and what a stored restore's guard matches.
   // The rules take such a wire as it stands instead (server/rooms/squareWires.legacy.test.ts).
@@ -1647,6 +1652,18 @@ export const opMigrations: MigrationStep[] = [
     to: 72,
     apply: (op) => op,
   },
+  {
+    // A prepared party (PARTY_OP_VERSION, docs/design/design-v1-prepared-party.md 5): `character.create` and
+    // `character.update` take the DM's `party` mark, which an older strict schema refuses, so no stored op changes
+    // shape and the step is the identity. No rule asks the version: every rule reads the stored mark, which no op
+    // before this one writes and no step sets, so ops stored before replay as they ran, trap walks included.
+    // Deploy: back up the database just before, and reload DM pages first, then every other open page. Rollback needs
+    // the backup for any room this build wrote a snapshot of, and for any room with changes at this version after its
+    // last snapshot, both of which an older build refuses.
+    from: 72,
+    to: 73,
+    apply: (op) => op,
+  },
 ];
 
 /**
@@ -2958,3 +2975,9 @@ export function hpSources(opVersion: number | undefined): boolean {
 export function dayApartDates(opVersion: number | undefined): boolean {
   return !(opVersion !== undefined && opVersion < HP_SOURCE_OP_VERSION);
 }
+
+/** The op version of a character's party mark (docs/design/design-v1-prepared-party.md 5): an identity step, read by no rule. */
+export const PARTY_OP_VERSION = 73;
+
+/** The room format of a character's party mark: `party` is new and optional, so a v53 room is a v54 room as it is. */
+export const PARTY_SNAPSHOT_VERSION = 54;

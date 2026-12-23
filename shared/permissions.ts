@@ -1337,6 +1337,7 @@ function forPlayer(op: Op, c: Check): Decision {
       const character = ownEntry(c.state.characters, op.characterId);
       if (!character) return GONE;
       if (!ownsCharacter(c.actor, character)) return NOT_YOURS;
+      if (op.patch.party !== undefined) return PARTY_IS_THE_DMS;
       for (const field of Object.keys(op.patch)) {
         if (!OWNER_CHARACTER_FIELDS.has(field)) return refuse("forbidden", `owners cannot change ${field}`);
       }
@@ -3467,6 +3468,9 @@ export function playsAlone(memberId: string, character: Pick<Character, "ownerId
   return character.ownerIds.length === 1 && character.ownerIds[0] === memberId;
 }
 
+/** A player's create or edit that carries the party mark, which is the DM's alone (docs/design/design-v1-prepared-party.md 5). */
+const PARTY_IS_THE_DMS = refuse("forbidden", "Only the DM puts a character in the party.");
+
 /** Whether the room lets players make their own characters. Rooms from before the setting have none: off. */
 function playersCreate(c: Check): boolean {
   return c.state.meta.settings.playersCreateCharacters === true;
@@ -3482,6 +3486,7 @@ function createCharacterCheck(c: Check, input: Extract<Op, { t: "character.creat
   if (!playersCreate(c)) return FORBIDDEN;
   if (ownEntry(c.state.characters, input.id)) return GONE;
   if (input.ownerIds.length !== 1 || input.ownerIds[0] !== c.actor.memberId) return refuse("forbidden", "a character you make belongs to you alone");
+  if (input.party !== undefined) return PARTY_IS_THE_DMS;
   const owned = Object.values(c.state.characters).filter((ch) => ownsCharacter(c.actor, ch)).length;
   if (owned >= LIMITS.charactersPerPlayer) {
     return refuse("forbidden", `you can have at most ${LIMITS.charactersPerPlayer} characters. Ask the DM for another`);
