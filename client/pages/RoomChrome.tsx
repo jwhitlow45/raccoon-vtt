@@ -135,9 +135,9 @@ export function useNoPageZoom(): void {
  * Escape leaves a text field for its home, so a phone's sheet closes on the
  * next press and not with the field's. With no field it closes a phone's
  * sheet, and while something waits to be placed it stops that before it
- * leaves a field or acts further. Then come the token action bar, then lets go of a Multi-select group
- * whose bar is hidden, then of a token whose bar is hidden
- * (lib/escape.ts), unless the token's panel shows the selection
+ * leaves a field or acts further. Then it closes the token action bar, then
+ * lets go of a Multi-select group whose bar is hidden, then of a token whose
+ * bar is hidden (lib/escape.ts), unless the token's panel shows the selection
  * (`tokenPanelShown`, state/selection.ts dismissal). While the panel shows
  * the token, the bar hides and keeps it (barDismiss), through `hideBar`,
  * which also sends focus to the panel. A map pane (a label, pin or light

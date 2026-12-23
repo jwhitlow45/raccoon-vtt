@@ -6,6 +6,13 @@ import { scopeSlot, useScoped } from "../state/scope.ts";
 import { useRoomView } from "../state/view.ts";
 
 /**
+ * A control of This device that a crossing of 900 px remounts with focus
+ * on it: the chosen Interface size, or Tab row's tick for a panel, by the
+ * panel's id.
+ */
+export type KeptFocus = { on: "size" } | { on: "tabRow"; panel: string };
+
+/**
  * The Menu's page (panels/MenuPanel.tsx), kept for the Room page rather than
  * in the panel, which lives in the side panel from 900 layout px and in a
  * sheet under it: two trees, so a change of Interface size that moves the
@@ -17,13 +24,6 @@ import { useRoomView } from "../state/view.ts";
  * own state did. In a module of its own, so Room reads it without pulling
  * in the panel, which loads when it first opens.
  */
-/**
- * A control of This device that a crossing of 900 px remounts with focus
- * on it: the chosen Interface size, or Tab row's tick for a panel, by the
- * panel's id.
- */
-export type KeptFocus = { on: "size" } | { on: "tabRow"; panel: string };
-
 export type MenuPageStore = {
   page(): MenuPage | null;
   setPage(next: MenuPage | null | ((shown: MenuPage | null) => MenuPage | null)): void;
