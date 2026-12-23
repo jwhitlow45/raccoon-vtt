@@ -23,6 +23,7 @@ import { stopIndex, tabStops, type RadioMark } from "../lib/modalDialog.ts";
 import { theme } from "../lib/theme.ts";
 import { useScoped } from "../state/scope.ts";
 import { isTextField } from "../state/shortcuts.ts";
+import { StandContext } from "./kinds/stand.ts";
 import { sectionLabelLook } from "./Panel.tsx";
 import { KeyOpening } from "./popoverFocus.ts";
 import { anchorInView, chromeRect, clipToVisible, needsPlace, popoverPlace, type Place, type PlaceFrame, type PopoverSide, type Rect } from "./popoverPlace.ts";
@@ -315,9 +316,13 @@ export function inPopoverBox(el: Element | null): boolean {
   return el?.closest("[data-rvtt-popover]") != null;
 }
 
-/** Drawn while its handle is open. */
+/** Drawn while its handle is open. A row of actions in it stands over the page, also where its anchor stands in one (kinds/stand.ts). */
 export function Popover(props: PopoverProps) {
-  return props.handle.open ? <OpenPopover {...props} /> : null;
+  return props.handle.open ? (
+    <StandContext.Provider value="over">
+      <OpenPopover {...props} />
+    </StandContext.Provider>
+  ) : null;
 }
 
 function OpenPopover(props: PopoverProps) {

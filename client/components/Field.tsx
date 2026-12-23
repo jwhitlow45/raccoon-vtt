@@ -4,6 +4,7 @@ import { useUiScale } from "../features/device/settings.ts";
 import { theme } from "../lib/theme.ts";
 import { useTypedText } from "../state/reloadHold.ts";
 import { useHeld } from "./Held.tsx";
+import { StandContext } from "./kinds/stand.ts";
 
 /**
  * The look of every text, number and select field (docs/design/design-v1-visual.md
@@ -313,7 +314,9 @@ export function Page(props: { children: ReactNode; zoom?: boolean }) {
       }}
     >
       <div {...smallUi(scale)} style={{ maxWidth: 480, margin: "0 auto", display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(4), ...chromeZoom(scale) }}>
-        <PageZoom.Provider value={scale}>{props.children}</PageZoom.Provider>
+        <PageZoom.Provider value={scale}>
+          <StandContext.Provider value="in">{props.children}</StandContext.Provider>
+        </PageZoom.Provider>
       </div>
     </main>
   );

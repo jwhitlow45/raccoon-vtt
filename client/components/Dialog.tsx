@@ -9,6 +9,7 @@ import { DraftScope, useDraftRegistry, useSheetSwipe } from "../lib/sheetSwipe.t
 import { statusBand, theme } from "../lib/theme.ts";
 import { RowHintScope } from "./Field.tsx";
 import { HeldScope } from "./Held.tsx";
+import { StandContext } from "./kinds/stand.ts";
 import { SheetGrabber } from "./SheetGrabber.tsx";
 import { SheetHeader, type HeaderBack } from "./SheetHeader.tsx";
 
@@ -223,9 +224,8 @@ export function Dialog(props: DialogProps) {
   const headlessSheet = bottom && !header;
 
   // The dialog element is the dimmed layer over the whole screen, so a tap on it outside the card closes the card.
-  // The portal leaves any held fieldset around its opener, so its controls act and must look it (Held.tsx).
   return createPortal(
-    <HeldScope>
+    <OverThePage>
       <dialog
         ref={dialog}
         aria-modal="true"
@@ -300,8 +300,22 @@ export function Dialog(props: DialogProps) {
           ) : null}
         </section>
       </dialog>
-    </HeldScope>,
+    </OverThePage>,
     document.body,
+  );
+}
+
+/**
+ * What a dialog's content no longer takes from around its opener. The portal
+ * leaves any held fieldset there, so its controls act and must look it
+ * (Held.tsx). And a row of actions in it stands over the page, also where
+ * the opener stands in one (kinds/stand.ts).
+ */
+function OverThePage(props: { children: ReactNode }) {
+  return (
+    <HeldScope>
+      <StandContext.Provider value="over">{props.children}</StandContext.Provider>
+    </HeldScope>
   );
 }
 
