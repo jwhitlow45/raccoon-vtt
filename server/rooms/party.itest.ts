@@ -183,7 +183,7 @@ describe("a prepared party over the wire", () => {
     assert.deepEqual([table.holds(token), table.sees()], [NONE, NONE]);
     for (const [i, s] of table.players.entries()) {
       assert.equal(stableStringify(s.view.fogTiles), explored[i], `${s.name} keeps the ground it explored`);
-      assert.equal("party" in s.view.characters[table.thorn]!, false);
+      assert.equal(s.view.characters[table.thorn], undefined, `${s.name} holds nothing of a character that is the DM's own`);
     }
   });
 

@@ -283,7 +283,9 @@ describe("idle unload, snapshots and recovery", () => {
     const back = await t.connect(roomId, owner);
     const snap = await back.snapshot("c1", 2);
     assert.deepEqual((snap.state as ProjectedState).companionBlocks, {});
-    const { rev: _rev, ...block } = companionBlock(uuidv7(), characterId, { name: "Moth Spirit" });
+    // The load gives a character no player can name a new id (reid.ts).
+    const bree = Object.values((snap.state as ProjectedState).characters).find((c) => c.name === "Bree")!.id;
+    const { rev: _rev, ...block } = companionBlock(uuidv7(), bree, { name: "Moth Spirit" });
     back.n = 1;
     assert.equal((await back.apply({ t: "companionBlock.create", block })).rejects, undefined);
     const op = await t.pool.query<{ op: { t: string }; op_version: number }>("select op, op_version from room_ops where room_id = $1 order by seq desc limit 1", [roomId]);
@@ -295,7 +297,7 @@ describe("idle unload, snapshots and recovery", () => {
     const again = await t.connect(roomId, owner);
     const replayed = (await again.snapshot("c1", 3)).state as ProjectedState;
     assert.equal(replayed.companionBlocks[block.id]?.name, "Moth Spirit");
-    assert.equal(replayed.companionBlocks[block.id]?.characterId, characterId);
+    assert.equal(replayed.companionBlocks[block.id]?.characterId, bree);
     again.close();
     await again.waitClosed();
   });
