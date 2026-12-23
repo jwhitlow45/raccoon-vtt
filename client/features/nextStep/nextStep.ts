@@ -1,5 +1,5 @@
 import type { Character, InitEntry, MemberId, RoomState, Scene, Token } from "#shared/model.ts";
-import { floorsOf } from "#shared/rules/floors.ts";
+import { floorsOf, sameScene } from "#shared/rules/floors.ts";
 import { creatureKey } from "#shared/rules/initiative.ts";
 import { cutName } from "../../lib/boardText.ts";
 import { labelOf, labelText, type Label, type Labels } from "../../lib/labels.ts";
@@ -89,20 +89,34 @@ type StepInput = {
 const CREATE: StepButton = { does: { t: "create" }, text: "Make your character", whole: "Make your character", row: { text: "Make your character", whole: "Make your character" } };
 
 /**
- * The step now, or null. The token kinds hold exactly while Find my token
- * finds none (nextOwnToken), so the two never disagree. With no scene shown
- * a player can still make a character, and nothing else.
+ * The step now, or null. The token kinds hold while Find my token finds none
+ * (nextOwnToken), so the two never disagree, and for the character that
+ * takes over from a dead one (takesOver). With no scene shown a player can
+ * still make a character, and nothing else.
  */
 export function nextStep(input: StepInput): NextStep | null {
   const { view, memberId, gate } = input;
   if (!view || input.role !== "player" || input.preview || gate.kind === "blackout" || gate.kind === "wait") return null;
   const scene = gate.kind === "ready" ? gate.scene : null;
-  if (scene && nextOwnToken({ view, sceneId: scene.id, memberId, lastId: null })) return joinStep(input, view, scene);
-  const step = characterStep(view, memberId, scene);
+  const over = scene !== null && takesOver(view, memberId, scene);
+  if (scene && !over && nextOwnToken({ view, sceneId: scene.id, memberId, lastId: null })) return joinStep(input, view, scene);
+  const step = characterStep(view, memberId, scene, over);
   return step && !input.dismissed.has(step.subject) ? step : null;
 }
 
-function characterStep(view: StepView, memberId: MemberId, scene: Scene | null): NextStep | null {
+/**
+ * Whether every character of theirs on the scene is dead while a living one
+ * of theirs is off it, the one made to go on playing (D-261222-988). A
+ * lent creature still on the map does not stand in for a character.
+ */
+function takesOver(view: StepView, memberId: MemberId, scene: Scene): boolean {
+  const here = Object.values(view.tokens).filter((t) => sameScene(view, t.sceneId, scene.id) && ownCharacter(view, memberId, t));
+  const living = Object.values(view.characters).some((c) => ownsCharacter(memberId, c) && !isDefeated(c.actor));
+  return living && here.length > 0 && here.every((t) => isDefeated(entryActor(view, { tokenId: t.id })));
+}
+
+/** `over` says a dead character of theirs is on the map, so the words speak of the others alone. */
+function characterStep(view: StepView, memberId: MemberId, scene: Scene | null, over: boolean): NextStep | null {
   const owned = Object.values(view.characters).filter((c) => c && ownsCharacter(memberId, c));
   if (owned.length === 0) {
     if (newCharacterState(view, memberId).allowed) return plain("make", "char", "You have no character yet. Make one here, or ask the DM to give you one.", [CREATE]);
@@ -117,14 +131,15 @@ function characterStep(view: StepView, memberId: MemberId, scene: Scene | null):
   const subject = `token:${start}`;
   const placed = view.meta.settings.playersCreateCharacters === true && placementScene(view, scene.id) !== undefined;
   const buttons = placed ? living.slice(0, PLACE_MOST).map(placeButton) : [];
-  if (second) return plain(placed ? "place" : "dmPlaces", subject, placed ? "Your characters are not on the map yet." : "Your characters are not on the map yet. The DM puts them there.", buttons);
+  const several = `Your ${over ? "other " : ""}characters are not on the map yet.`;
+  if (second) return plain(placed ? "place" : "dmPlaces", subject, placed ? several : `${several} The DM puts them there.`, buttons);
   return named(placed ? "place" : "dmPlaces", subject, first, (name) => (placed ? `${name} is not on the map yet.` : `${name} is not on the map yet. The DM puts it there.`), buttons);
 }
 
 /**
  * The one creature the player is asked to bring in (D-261222-756): their
- * own character before anything lent to them, and only until one of theirs
- * is in the order. One that stays away offers nobody else in its place,
+ * own character before anything lent to them, and only until a living one of
+ * theirs is in the order. One that stays away offers nobody else in its place,
  * since a Dismiss for Thistle is no question about the mule. Every floor
  * of the scene counts, lowest first, so the one asked stays the same as the
  * player looks at another floor. A fight the DM has not started asks nobody
@@ -139,7 +154,7 @@ function joinStep(input: StepInput, view: StepView, scene: Scene): NextStep | nu
     .filter((t) => !isDefeated(entryActor(view, { tokenId: t.id })));
   const own = candidates.find((t) => ownCharacter(view, memberId, t));
   const token = own ?? candidates[0];
-  const inAlready = own ? rows.some((e) => ownCharacterRow(view, memberId, e)) : rows.some((e) => ownsEntry(view, memberId, e));
+  const inAlready = own ? rows.some((e) => ownCharacterRow(view, memberId, e) && !isDefeated(entryActor(view, e))) : rows.some((e) => ownsEntry(view, memberId, e));
   if (!token || inAlready) return null;
   const creature = creatureKey(view, { tokenId: token.id });
   if (creature === undefined || staysAway(input.away, creature)) return null;

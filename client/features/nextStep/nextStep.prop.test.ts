@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { RoomState, Token } from "#shared/model.ts";
 import { projectState } from "#shared/project.ts";
-import { floorsOf } from "#shared/rules/floors.ts";
+import { floorsOf, sameScene } from "#shared/rules/floors.ts";
 import { actor, apply, chance, character, deepClone, DM, int, P1, pick, rng, room, scene, token } from "#shared/testutil.ts";
 import { sceneGate } from "../../lib/scene.ts";
 import { labelsOf } from "../../state/labels.ts";
@@ -14,11 +14,12 @@ import { nextStep, stepOf, type StepView } from "./nextStep.ts";
 /*
  * P1's next step over random rooms, each read from the server's own
  * projection. Named invariants:
- * - FIND: the token kinds hold exactly while Find my token finds none, and
- *   only for a living character of theirs, and none holds with one found.
+ * - FIND: the token kinds hold exactly while Find my token finds none, or
+ *   finds no living character while one of theirs on the scene is dead, and
+ *   only for a living character of theirs.
  * - JOIN: the fight has started. A creature asked into it is one Initiative
  *   offers on its floor, is not hidden or dead, and no row of the order is a
- *   character of theirs. A lent one is asked only while no living character
+ *   living character of theirs. A lent one is asked only while no living character
  *   of theirs could join from any floor. The floor they look at changes
  *   nothing.
  * - PRIVATE: the step is the same whatever the DM hid of other creatures,
@@ -68,6 +69,7 @@ const at = (state: RoomState) => state.meta.playerSceneId;
 test("FIND and JOIN hold over random rooms", () => {
   const seen = new Set<string>();
   let lent = 0;
+  let tookOver = 0;
   for (let seed = 1; seed <= SEEDS; seed++) {
     const state = randomRoom(rng(seed));
     const sceneId = at(state);
@@ -78,7 +80,12 @@ test("FIND and JOIN hold over random rooms", () => {
     const mine = Object.values(view.characters).filter((c) => ownsCharacter("p1", c));
     const found = sceneId !== null && nextOwnToken({ view, sceneId, memberId: "p1", lastId: null }) !== null;
     const living = mine.some((c) => !isDefeated(c.actor));
-    if (found) assert.ok(step === null || step.kind === "join", why);
+    const theirs = (t: Token) => ("ref" in t.actor ? ownsCharacter("p1", view.characters[t.actor.ref]!) : t.kind === "pc" && ownsToken(view, "p1", t));
+    const alive = (t: Token) => !isDefeated(entryActor(view, { tokenId: t.id }));
+    const here = sceneId === null ? [] : Object.values(view.tokens).filter((t) => sameScene(view, t.sceneId, sceneId) && theirs(t));
+    const over = living && here.length > 0 && !here.some(alive);
+    if (over) tookOver++;
+    if (found && !over) assert.ok(step === null || step.kind === "join", why);
     else if (mine.length === 0) assert.ok(step?.kind === "make" || step?.kind === "ask", why);
     else assert.equal(step?.kind === "place" || step?.kind === "dmPlaces", living && sceneId !== null, why);
     if (step?.kind !== "join") continue;
@@ -89,21 +96,21 @@ test("FIND and JOIN hold over random rooms", () => {
     assert.ok(hasStarted(view.encounter!), why);
     const offered = floorsOf(view, sceneId!).flatMap((floor) => ownCandidates(view, "p1", floor.id, labels));
     assert.ok(offered.some((t) => t.id === id), why);
-    const character = (t: Token) => ("ref" in t.actor ? ownsCharacter("p1", view.characters[t.actor.ref]!) : t.kind === "pc" && ownsToken(view, "p1", t));
-    if (!character(view.tokens[id]!)) {
+    if (!theirs(view.tokens[id]!)) {
       lent++;
-      assert.ok(!offered.some((t) => character(t) && !isDefeated(entryActor(view, { tokenId: t.id }))), why);
+      assert.ok(!offered.some((t) => theirs(t) && alive(t)), why);
     }
     for (const floor of floorsOf(view, sceneId!)) assert.deepEqual(stepOf({ view, you: P1, sceneId: floor.id }, false), step, `${why} from ${floor.id}`);
     assert.notEqual(state.tokens[id]!.visibility, "dm", why);
-    assert.equal(isDefeated(entryActor(view, { tokenId: id })), false, why);
+    assert.ok(alive(view.tokens[id]!), why);
     for (const row of view.encounter!.entries) {
       const t = row.tokenId !== undefined ? view.tokens[row.tokenId] : undefined;
-      assert.equal(t !== undefined && character(t), false, why);
+      assert.equal(t !== undefined && theirs(t) && alive(t), false, why);
     }
   }
   assert.deepEqual([...seen].sort(), ["ask", "dmPlaces", "join", "make", "none", "place"], "the rooms reach every kind");
   assert.ok(lent > 0, "and a lent creature is asked in some");
+  assert.ok(tookOver > 0, "and a dead character leaves a living one to place in some");
 });
 
 test("PRIVATE: nothing the player does not hold changes their step", () => {

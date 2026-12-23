@@ -128,6 +128,63 @@ describe("the kinds, the first that holds", () => {
   });
 });
 
+describe("a living character of theirs, with a dead one on the map", () => {
+  const DEAD = { actor: actor({ life: "dead" as const }) };
+  /** Thistle dead on the map, and Bramble, made since. */
+  const fallen = (change: (s: RoomState) => void = () => undefined) =>
+    table((s) => {
+      s.characters.thistle = thistle(DEAD);
+      s.tokens.thi = placed();
+      s.characters.bramble = character("bramble", { name: "Bramble", ownerIds: ["p1"] });
+      s.tokens.gob = goblin();
+      change(s);
+    });
+
+  test("is offered a place, in and out of a fight, whatever creature is lent to them", () => {
+    for (const state of [fallen(), fight(fallen(), "gob", "thi"), fight(fallen((s) => (s.tokens.mule = mule())), "gob")]) assert.deepEqual(read(step(state)), ["place", "Bramble is not on the map yet.", "Place Bramble"]);
+    assert.deepEqual(read(step(fallen((s) => (s.meta.settings.playersCreateCharacters = false)))), ["dmPlaces", "Bramble is not on the map yet. The DM puts it there."]);
+    assert.equal(step(fallen(), { kept: { dismissed: new Set(["token:s1"]) } }), null);
+  });
+
+  test("and of several, the words speak of the others", () => {
+    const two = fallen((s) => (s.characters.ash = character("ash", { name: "Ash", ownerIds: ["p1"] })));
+    assert.deepEqual(read(step(two)), ["place", "Your other characters are not on the map yet.", "Place Ash", "Place Bramble"]);
+    two.meta.settings.playersCreateCharacters = false;
+    assert.deepEqual(read(step(two)), ["dmPlaces", "Your other characters are not on the map yet. The DM puts them there."]);
+  });
+
+  test("then is asked into the fight the dead one is still listed in", () => {
+    const on = fight(fallen((s) => (s.tokens.bra = placed("bra", "bramble", { name: "Bramble", x: 7 }))), "gob", "thi");
+    assert.deepEqual(read(step(on)), ["join", "A fight is on, and Bramble is not in it yet.", "Join the fight"]);
+  });
+
+  test("is not while a living one of theirs is on the map, hidden or on another floor, nor for someone else's dead", () => {
+    const ash = (over: Parameters<typeof token>[1]) =>
+      fallen((s) => {
+        twoFloors(s);
+        s.characters.ash = character("ash", { name: "Ash", ownerIds: ["p1"] });
+        s.tokens.ash = placed("ash", "ash", { name: "Ash", x: 7, ...over });
+      });
+    assert.equal(step(ash({})), null);
+    assert.equal(step(ash({ visibility: "dm" })), null);
+    assert.equal(step(ash({ sceneId: "up" })), null);
+    assert.equal(step(fallen((s) => (s.characters.bramble = character("bramble", { name: "Bramble", ownerIds: ["p2"] })))), null);
+    const lent = fallen((s) => {
+      s.characters.thistle = thistle({ ...DEAD, ownerIds: ["p2"] });
+      s.tokens.thi = placed("thi", "thistle", { ownerIds: ["p1"] });
+    });
+    assert.equal(step(lent), null, "a dead character lent through its token was never theirs to follow");
+  });
+
+  test("a dead player character's token with no character behind it counts as theirs", () => {
+    const state = fallen((s) => {
+      delete s.characters.thistle;
+      s.tokens.thi = token("thi", { name: "Thistle", kind: "pc", disposition: "ally", ownerIds: ["p1"], actor: { inline: DEAD.actor } });
+    });
+    assert.equal(step(state)?.kind, "place");
+  });
+});
+
 describe("who is asked into the fight", () => {
   const inPlay = (change: (s: RoomState) => void = () => undefined) =>
     table((s) => {
