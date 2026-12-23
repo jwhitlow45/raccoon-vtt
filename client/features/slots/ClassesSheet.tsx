@@ -13,7 +13,7 @@ import { useRoomActions, useRoomUi } from "../../state/view.ts";
 import { DISCARD, useDiscard } from "../clock/useDiscard.ts";
 import { SheetDialog } from "../tokens/SheetDialog.tsx";
 import { SmallButton, Stepper } from "../tokens/ui.tsx";
-import { classChoices, lowering, newRow, preview, savePatch, startRows, type ClassRow } from "./logic.ts";
+import { classChoices, lowering, newRow, pickLine, preview, savePatch, startRows, type ClassRow } from "./logic.ts";
 
 const DIES: HitDieSize[] = [6, 8, 10, 12];
 const THIRD_HELP = "From level 3. Its slots follow the one-third caster table, which is not in SRD 5.2.1.";
@@ -25,7 +25,9 @@ const THIRD_HELP = "From level 3. Its slots follow the one-third caster table, w
  * give and the level they add up to. Save sends the classes and their sum
  * as the level in one character.update, and a Save that lowers the level
  * asks for a second tap. Saving no classes removes them and keeps the
- * level. A bottom sheet on a phone held upright, the dialog elsewhere.
+ * level. A character with none starts on one row with no class picked, as
+ * Add a class adds, and Save stays off until each row has one. A bottom
+ * sheet on a phone held upright, the dialog elsewhere.
  */
 export function ClassesSheet(props: { character: Character; opener: RefObject<HTMLElement | null>; onClose(): void }) {
   const { character } = props;
@@ -34,6 +36,8 @@ export function ClassesSheet(props: { character: Character; opener: RefObject<HT
   const keyRef = useRef(0);
   const newKey = () => `row${(keyRef.current += 1)}`;
   const [rows, setRows] = useState<ClassRow[]>(() => startRows(character, newKey));
+  // The one row of a character with no classes takes focus as the sheet opens, since picking its class is all there is to do.
+  const [startKey] = useState(() => (rows.length === 1 && rows[0]!.id === null ? rows[0]!.key : null));
   const [opened] = useState(() => JSON.stringify(rows.map(({ key: _k, ...r }) => r)));
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -51,7 +55,7 @@ export function ClassesSheet(props: { character: Character; opener: RefObject<HT
   }, []);
   const dirty = !sending && JSON.stringify(rows.map(({ key: _k, ...r }) => r)) !== opened;
   const { armed, leave } = useDiscard(dirty, props.onClose, rows);
-  // A removed row hands focus to the next row's Class, else Add a class.
+  // An added row takes focus on its Class, and a removed one hands it to the next row's Class, else Add a class.
   useEffect(() => {
     const key = focusNext.current;
     if (key === null) return;
@@ -65,6 +69,7 @@ export function ClassesSheet(props: { character: Character; opener: RefObject<HT
   const shown = preview(rows, character.level);
   const lower = lowering(character.name, character.level, rows);
   const patch = savePatch(rows, character.level);
+  const pick = pickLine(rows);
 
   const set = (key: string, change: Partial<ClassRow>) => {
     setError(null);
@@ -80,6 +85,7 @@ export function ClassesSheet(props: { character: Character; opener: RefObject<HT
     const row = newRow(rows, newKey());
     if (!row) return;
     setError(null);
+    focusNext.current = row.key;
     setRows([...rows, row]);
   };
 
@@ -155,7 +161,7 @@ export function ClassesSheet(props: { character: Character; opener: RefObject<HT
           <div ref={body} style={{ display: "grid", gap: theme.space(4) }}>
             {rows.length === 0 ? <Help>No classes. Saving with none removes them and every spent slot and die, and keeps the level.</Help> : null}
             {rows.map((row) => (
-              <ClassRowFields key={row.key} row={row} rows={rows} onChange={(change) => set(row.key, change)} onRemove={() => remove(row.key)} />
+              <ClassRowFields key={row.key} row={row} rows={rows} autoFocus={row.key === startKey} onChange={(change) => set(row.key, change)} onRemove={() => remove(row.key)} />
             ))}
             <div>
               <SmallButton ref={addButton} icon="plus" disabled={newRow(rows, "") === null} onClick={add}>
@@ -163,6 +169,7 @@ export function ClassesSheet(props: { character: Character; opener: RefObject<HT
               </SmallButton>
             </div>
             <div role="status" style={{ display: "grid", gap: theme.space(1), fontSize: theme.font.body14, lineHeight: theme.leading.body }}>
+              {pick ? <p style={{ margin: 0 }}>{pick}</p> : null}
               {shown.over ? <p style={{ margin: 0, color: theme.color.dangerText }}>{shown.over}</p> : null}
               {shown.gives ? <p style={{ margin: 0 }}>{shown.gives}</p> : null}
               {shown.total ? <p style={{ margin: 0 }}>{shown.sets ? `${shown.total} ${shown.sets}` : shown.total}</p> : null}
@@ -176,15 +183,16 @@ export function ClassesSheet(props: { character: Character; opener: RefObject<HT
 }
 
 /** One class row: its class, level and Remove, with an Other class's die or a Fighter's or Rogue's tick. */
-function ClassRowFields(props: { row: ClassRow; rows: readonly ClassRow[]; onChange(change: Partial<ClassRow>): void; onRemove(): void }) {
+function ClassRowFields(props: { row: ClassRow; rows: readonly ClassRow[]; autoFocus: boolean; onChange(change: Partial<ClassRow>): void; onRemove(): void }) {
   const { row } = props;
-  const name = row.id === "other" ? "Other class" : CLASS_NAMES[row.id];
-  const third = row.id !== "other" && THIRD_CLASSES.has(row.id);
+  const name = row.id === null ? "New class" : row.id === "other" ? "Other class" : CLASS_NAMES[row.id];
+  const third = row.id !== null && row.id !== "other" && THIRD_CLASSES.has(row.id);
   const below = row.level < THIRD_FROM;
   return (
     <div data-class-row={row.key} role="group" aria-label={name} style={{ display: "grid", gap: theme.space(2) }}>
       {/* The class on a line of its own, its level and Remove under it, so a phone never leaves Remove alone on a line. */}
-      <Select aria-label="Class" value={row.id} onChange={(e) => props.onChange({ id: e.target.value as ClassId | "other", third: false })} style={{ width: "100%", minWidth: 0, maxWidth: "100%" }}>
+      <Select aria-label="Class" autoFocus={props.autoFocus} value={row.id ?? ""} onChange={(e) => e.target.value && props.onChange({ id: e.target.value as ClassId | "other", third: false })} style={{ width: "100%", minWidth: 0, maxWidth: "100%" }}>
+        {row.id === null ? <option value="">Pick a class</option> : null}
         {classChoices(props.rows, row).map((id) => (
           <option key={id} value={id}>
             {id === "other" ? "Other class" : CLASS_NAMES[id]}
@@ -193,7 +201,7 @@ function ClassRowFields(props: { row: ClassRow; rows: readonly ClassRow[]; onCha
       </Select>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: theme.space(2) }}>
         <Stepper label={`${name} level`} value={row.level} step={1} min={1} max={MAX_LEVEL} onChange={(level) => props.onChange({ level })} />
-        <SmallButton icon="delete" label={`Remove ${name}`} onClick={props.onRemove} />
+        <SmallButton icon="delete" label={row.id === null ? "Remove new class" : `Remove ${name}`} onClick={props.onRemove} />
       </div>
       {row.id === "other" ? (
         <FieldRow label="Hit Point Die">

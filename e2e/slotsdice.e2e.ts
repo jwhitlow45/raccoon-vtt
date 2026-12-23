@@ -273,22 +273,32 @@ describe("raccoon-vtt: spell slots and Hit Point Dice", { timeout: 900_000 }, ()
     await uses.getByRole("button", { name: "Add your classes" }).tap();
     const sheet = kim.getByRole("dialog", { name: "Classes", exact: true });
     await sheet.waitFor();
-    await sheet.getByRole("button", { name: "Add a class" }).tap();
-    await sheet.getByRole("group", { name: "Barbarian" }).getByRole("combobox", { name: "Class" }).selectOption("wizard");
+    // With no classes the sheet starts on one row with no class picked, at Bree's level 4, and Save waits for its class.
+    const save = sheet.getByRole("button", { name: "Save", exact: true });
+    const empty = sheet.getByRole("group", { name: "New class" });
+    const emptyClass = empty.getByRole("combobox", { name: "Class" });
+    const focused = (at: Locator) => at.evaluate((el) => el === (el as unknown as { ownerDocument: { activeElement: unknown } }).ownerDocument.activeElement);
+    await sheet.getByText("Pick a class, then its level. Add a class for each one you multiclass into.", { exact: true }).waitFor();
+    assert.equal(await save.isDisabled(), true, "no class picked yet");
+    await waitFor("focus on the starting row's Class", async () => ((await focused(emptyClass)) ? true : null), 5000);
+    await emptyClass.selectOption("wizard");
     const wizard = sheet.getByRole("group", { name: "Wizard" });
-    for (let i = 0; i < 2; i++) await wizard.getByRole("button", { name: "Wizard level plus 1" }).tap();
+    await wizard.getByRole("button", { name: "Wizard level minus 1" }).tap();
     await sheet.getByRole("button", { name: "Add a class" }).tap();
-    await sheet.getByRole("group", { name: "Barbarian" }).getByRole("combobox", { name: "Class" }).selectOption("cleric");
+    await sheet.getByText("Pick a class in each row.", { exact: true }).waitFor();
+    assert.equal(await save.isDisabled(), true, "the added row has no class yet");
+    await waitFor("focus on the added row's Class", async () => ((await focused(emptyClass)) ? true : null), 5000);
+    await emptyClass.selectOption("cleric");
     await sheet.getByText("Spell slots: 4, 3. Hit Point Dice: 1 d8 and 3 d6.", { exact: true }).waitFor();
     await sheet.getByText("Level 4 in all.", { exact: true }).waitFor();
     await measure(kim, sheet, "the Classes sheet at 390 x 844");
     await shots.take(kim, "sd-b-classes-sheet");
-    await sheet.getByRole("button", { name: "Save", exact: true }).tap();
+    await save.tap();
     await sheet.waitFor({ state: "detached" });
     await uses.getByText("Classes: Wizard 3, Cleric 1", { exact: true }).waitFor();
     // Save took Add your classes with it, so focus goes to the Classes line's Edit classes, never the page.
     const edit = uses.getByRole("button", { name: "Edit classes" });
-    await waitFor("focus on Edit classes", async () => ((await edit.evaluate((el) => el === (el as unknown as { ownerDocument: { activeElement: unknown } }).ownerDocument.activeElement)) ? true : null), 5000);
+    await waitFor("focus on Edit classes", async () => ((await focused(edit)) ? true : null), 5000);
     const saved = await waitFor("Bree's classes in the DM's copy", () => bree()?.classes);
     assert.deepEqual(saved, [{ id: "wizard", level: 3 }, { id: "cleric", level: 1 }]);
     assert.equal(bree()?.level, 4);

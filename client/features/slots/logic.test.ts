@@ -5,6 +5,7 @@ import { restBackText, partyRestBackText, startPick } from "../resources/logic.t
 import { usesCount, usesPresence } from "../combat/logic.ts";
 import { blockLevel, offerGone, offersAfterSend } from "../dice/cast/cast.ts";
 import {
+  classChoices,
   classesLine,
   CON_RANGE,
   conChoice,
@@ -21,6 +22,7 @@ import {
   newRow,
   offerPools,
   pactStart,
+  pickLine,
   preview,
   rolledText,
   rollLabel,
@@ -219,14 +221,37 @@ describe("Hit Point Dice", () => {
 });
 
 describe("the Classes sheet", () => {
-  test("starts from the classes, else each preset's class at its highest level read, else none", () => {
+  test("starts from the classes, else each preset's class at its highest level read, else on one row with no class picked, at the character's level", () => {
     assert.deepEqual(startRows(bree([{ id: "wizard", level: 5 }, { id: "other", level: 2, die: 10 }]), key).map((r) => [r.id, r.level, r.die]), [["wizard", 5, 8], ["other", 2, 10]]);
     const resources = [{ id: "r1", name: "Rage", max: 3, used: 0, reset: "long" as const, preset: "barbarian-rage", level: 5 }, { id: "r2", name: "Rage", max: 2, used: 0, reset: "long" as const, preset: "barbarian-rage", level: 3 }];
     assert.deepEqual(startRows(bree(undefined, undefined, { resources }), key).map((r) => [r.id, r.level]), [["barbarian", 5]]);
-    assert.deepEqual(startRows(bree(undefined), key), []);
+    const start = (over: Parameters<typeof bree>[2]) => startRows(bree(undefined, undefined, over), key).map((r) => [r.id, r.level]);
+    assert.deepEqual(start({ level: 7 }), [[null, 7]]);
+    assert.deepEqual(start({ level: undefined }), [[null, 1]]);
+    assert.deepEqual(startRows(bree([], undefined, { level: 7 }), key).map((r) => [r.id, r.level]), [[null, 7]], "an empty list is no classes");
   });
-  test("a new row takes the first class no row picked", () => {
-    assert.equal(newRow([row("barbarian", 1)], "x")!.id, "bard");
+  test("Add a class adds a row with no class picked at level 1, and none past the most", () => {
+    assert.deepEqual(newRow([row("barbarian", 4)], "x"), { key: "x", id: null, level: 1, third: false, die: 8 });
+    assert.equal(newRow(Array.from({ length: 11 }, () => row("other", 1)), "x")?.id, null);
+    assert.equal(newRow(Array.from({ length: 12 }, () => row("other", 1)), "x"), null);
+  });
+  test("a row with no class picked may take any class no other row has, and takes none from the others", () => {
+    const [fighter, empty] = [row("fighter", 3), row(null, 1)];
+    const free = classChoices([fighter, empty], empty);
+    assert.deepEqual([free.length, free.includes("fighter"), free.at(-1)], [12, false, "other"]);
+    assert.equal(classChoices([fighter, empty], fighter).length, 13);
+  });
+  test("a row with no class picked gives nothing, asks for its class and keeps Save off", () => {
+    const [fighter, empty] = [row("fighter", 3), row(null, 9)];
+    assert.deepEqual(rowsClasses([fighter, empty]), [{ id: "fighter", level: 3 }]);
+    assert.deepEqual(preview([fighter, empty], 3), preview([fighter], 3), "its level counts for nothing");
+    assert.deepEqual(preview([empty], 3), { gives: null, total: null, sets: null, over: null });
+    assert.equal(lowering("Bree", 8, [empty]), null);
+    assert.deepEqual(lowering("Bree", 8, [fighter, empty]), lowering("Bree", 8, [fighter]));
+    assert.deepEqual([savePatch([empty], 3), savePatch([fighter, empty], 3)], [null, null], "Save is off, never a save of the others alone or of no classes");
+    assert.equal(pickLine([empty]), "Pick a class, then its level. Add a class for each one you multiclass into.");
+    assert.equal(pickLine([fighter, empty]), "Pick a class in each row.");
+    assert.deepEqual([pickLine([fighter]), pickLine([])], [null, null]);
   });
   test("the preview, the level and the lowering line", () => {
     const rows = [row("fighter", 5), row("paladin", 3), row("cleric", 1)];

@@ -336,11 +336,16 @@ export function levelMismatch(character: Pick<Character, "classes" | "level">): 
   return character.level !== undefined && character.level !== sum ? `Your classes add up to level ${sum}, and your level is ${character.level}.` : null;
 }
 
-/** One class row in the sheet. `third` is kept while the level is below 3, and sent only from 3. */
-export type ClassRow = { key: string; id: ClassId | "other"; level: number; third: boolean; die: HitDieSize };
+/** One class row in the sheet, its `id` null until a class is picked. `third` is kept while the level is below 3, and sent only from 3. */
+export type ClassRow = { key: string; id: ClassId | "other" | null; level: number; third: boolean; die: HitDieSize };
 
-/** What the sheet starts from (D-261127-087): the classes, else each preset's class at the highest class level read, else none. */
-export function startRows(character: Pick<Character, "classes" | "resources">, newKey: () => string): ClassRow[] {
+/** A row with a class picked. */
+type PickedRow = ClassRow & { id: ClassId | "other" };
+
+const isPicked = (row: ClassRow): row is PickedRow => row.id !== null;
+
+/** What the sheet starts from (D-261127-087): the classes, else each preset's class at the highest class level read, else one row with no class picked, at the character's level (D-261222-446). */
+export function startRows(character: Pick<Character, "classes" | "resources" | "level">, newKey: () => string): ClassRow[] {
   if (character.classes && character.classes.length > 0) {
     return character.classes.map((c) => (c.id === "other" ? { key: newKey(), id: "other", level: c.level, third: false, die: c.die } : { key: newKey(), id: c.id, level: c.level, third: c.third === true, die: 8 }));
   }
@@ -350,6 +355,7 @@ export function startRows(character: Pick<Character, "classes" | "resources">, n
     if (!preset || r.level === undefined) continue;
     read.set(preset.classId, Math.max(read.get(preset.classId) ?? 0, r.level));
   }
+  if (read.size === 0) return [{ ...emptyRow(newKey()), level: character.level ?? 1 }];
   return CLASS_IDS.filter((id) => read.has(id)).map((id) => ({ key: newKey(), id, level: read.get(id)!, third: false, die: 8 }));
 }
 
@@ -359,17 +365,24 @@ export function classChoices(rows: readonly ClassRow[], row: ClassRow): (ClassId
   return [...CLASS_IDS.filter((id) => id === row.id || !taken.has(id)), "other"];
 }
 
-/** A new row: the first SRD class no row picked, else Other class, at level 1. */
-export function newRow(rows: readonly ClassRow[], key: string): ClassRow | null {
-  if (rows.length >= MAX_CLASSES) return null;
-  const taken = new Set(rows.map((r) => r.id));
-  const id = CLASS_IDS.find((c) => !taken.has(c)) ?? "other";
-  return { key, id, level: 1, third: false, die: 8 };
+function emptyRow(key: string): ClassRow {
+  return { key, id: null, level: 1, third: false, die: 8 };
 }
 
-/** The rows as the classes they save, `third` only on a Fighter or Rogue from level 3. */
+/** What Add a class adds: a row with no class picked, at level 1, or null past the most classes a character holds. No class is picked for them, since any would be a guess (D-261222-446). */
+export function newRow(rows: readonly ClassRow[], key: string): ClassRow | null {
+  return rows.length >= MAX_CLASSES ? null : emptyRow(key);
+}
+
+/** What the rows still ask for while one has no class picked, which keeps Save off. */
+export function pickLine(rows: readonly ClassRow[]): string | null {
+  if (rows.every(isPicked)) return null;
+  return rows.length === 1 ? "Pick a class, then its level. Add a class for each one you multiclass into." : "Pick a class in each row.";
+}
+
+/** The rows as the classes they save, `third` only on a Fighter or Rogue from level 3. A row with no class picked gives none. */
 export function rowsClasses(rows: readonly ClassRow[]): ClassLevel[] {
-  return rows.map((r): ClassLevel => (r.id === "other" ? { id: "other", level: r.level, die: r.die } : { id: r.id, level: r.level, ...(r.third && THIRD_CLASSES.has(r.id) && r.level >= THIRD_FROM ? { third: true as const } : {}) }));
+  return rows.filter(isPicked).map((r): ClassLevel => (r.id === "other" ? { id: "other", level: r.level, die: r.die } : { id: r.id, level: r.level, ...(r.third && THIRD_CLASSES.has(r.id) && r.level >= THIRD_FROM ? { third: true as const } : {}) }));
 }
 
 function countsList(values: readonly number[]): string {
@@ -413,12 +426,12 @@ export function lowering(name: string, level: number | undefined, rows: readonly
 /**
  * The sheet's Save (D-261127-086, 265): the classes with their sum as the
  * level in one update, or with no rows the classes removed and the level
- * kept. Null past 20.
+ * kept. Null past 20, and while a row has no class picked.
  */
 export function savePatch(rows: readonly ClassRow[], level: number | undefined): Extract<ClientOp, { t: "character.update" }>["patch"] | null {
   const classes = rowsClasses(rows);
   const sum = levelOf(classes);
-  if (sum > MAX_LEVEL) return null;
+  if (sum > MAX_LEVEL || !rows.every(isPicked)) return null;
   if (classes.length === 0) return { classes: [] };
   return { classes, ...(level !== sum ? { level: sum } : {}) };
 }
