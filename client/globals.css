@@ -114,6 +114,13 @@ dialog[data-rvtt-sheet]:not([open]) {
   --rvtt-chips-room: 4px;
 }
 
+/* In a Dice panel too short for all of them those chips scroll in a space
+   of their own (features/dice/chipsRoom.ts), which cuts off what stands
+   outside it, so their focus ring is drawn inside them. */
+[data-apply-chips][data-capped] :focus-visible {
+  outline-offset: -2px;
+}
+
 /* The notices under the very short sheet's header keep a gap above its
    body while any shows. */
 [data-rvtt-modal-notices]:has(> :not(:empty):not([data-rvtt-modal-slot="status"])) {

@@ -2436,6 +2436,48 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     assert.equal(sentOps(wire, "actor.hp"), applies + 1, "More creatures applied something");
   });
 
+  test("qe-2b. at 844 x 390 the newest roll leaves the Dice sheet room: pinned at its top its chips scroll in a space of their own, More creatures brings the next four into view there, and the formula field shows whole under it", async () => {
+    const { page } = qeDesk();
+    await openSideTab(page, "Dice");
+    await page.setViewportSize({ width: 844, height: 390 });
+    try {
+      // The Dice tab open on a computer's width shows as a sheet on this one.
+      const sheet = page.locator('dialog[data-rvtt-sheet][aria-label="Dice"]');
+      const row = sheet.locator("[data-dice-last] [data-apply-to]");
+      await row.waitFor();
+      const chip = row.getByRole("group", { name: "Apply to" }).getByRole("button").first();
+      const more = row.getByRole("button", { name: "More creatures for this roll" });
+      const field = sheet.getByLabel("Dice formula", { exact: true });
+      // The field stands at the sheet's foot, with the result pinned over what was scrolled past. Only the sheet's own scroller moves.
+      await field.evaluate((el) => {
+        const box = el.closest("[data-pane-body]") as unknown as { scrollTop: number; getBoundingClientRect(): { bottom: number } };
+        box.scrollTop += el.getBoundingClientRect().bottom + 8 - box.getBoundingClientRect().bottom;
+      });
+      await waitFor("the formula field whole under the result", async () => ((await wholeInReach(field)) ? true : null), 3_000);
+      assert.ok(await wholeInReach(chip), "the first chip is not whole");
+      assert.equal(await wholeInReach(more), false, "the case under test: More creatures lies below the chips' space");
+      await shots.take(page, "qe-2b-chips-sideways");
+
+      const names = await chipNames(row);
+      await more.scrollIntoViewIfNeeded();
+      assert.ok(await wholeInReach(more), "More creatures cannot be scrolled to");
+      await more.click();
+      await waitFor("the next four", async () => ((await chipNames(row))[0] !== names[0] ? true : null));
+      assert.ok(await wholeInReach(chip), "the next four stay out of view");
+      assert.ok(await wholeInReach(row.locator("p").first()), "the row's words are out of view");
+      await shots.take(page, "qe-2b-next-four-sideways");
+      // Back to the first four, which the warrior's card shows too.
+      for (let i = 0; i < 9 && (await chipNames(row))[0] !== names[0]; i++) {
+        // Past the double tap's 400 ms.
+        await page.waitForTimeout(450);
+        await more.click();
+      }
+      assert.deepEqual(await chipNames(row), names, "More creatures does not come back to the first four");
+    } finally {
+      await page.setViewportSize({ width: 1440, height: 900 });
+    }
+  });
+
   test("qe-3. Undo takes the chip's damage back as one step, and the card's row keeps Applied to Bree. with her chip checked (QOL audit Q2)", async () => {
     const { page } = qeDesk();
     const card = page.getByRole("group", { name: "Goblin Warrior's attacks" }).locator("[data-apply-to]");

@@ -8,6 +8,7 @@ import { theme } from "../../lib/theme.ts";
 import { useRoomUi, useRoomView } from "../../state/view.ts";
 import { useAskHpFill } from "../tokens/hpDraft.ts";
 import { fillEntry, keepOrder, keptChips, NOTHING_YET, onItsWay, pressChip, rowLine, turnChips, useApplyEnv, type RollApplied } from "./apply.ts";
+import { useChipsCap } from "./chipsRoom.ts";
 import { appliedName, applyTargets, chipKey, chipName, MAX_APPLY_CHIPS, moreWords, offersChips, onView, rollChip, rollOrigin, stableTargets, type ApplyTarget } from "./targets.ts";
 import { useLabels } from "../../state/labels.ts";
 
@@ -70,7 +71,8 @@ function ChipPlace(props: { targets: readonly ApplyTarget[]; children: ReactNode
  * four at a time in the order they were first drawn in, all alike, one the
  * roll landed on with a check in its place. Nothing where the roll is no
  * damage, where this viewer gets none (targets.ts offersChips), or once
- * nobody is left to name and nothing is left to say.
+ * nobody is left to name and nothing is left to say. Pinned at the top of
+ * a short Dice panel they scroll in a space of their own (chipsRoom.ts).
  */
 export function ApplyTo(props: { lines: readonly LogEntry[]; style?: CSSProperties }) {
   const you = useRoomView((s) => s.you);
@@ -118,55 +120,63 @@ export function ApplyTo(props: { lines: readonly LogEntry[]; style?: CSSProperti
     if (turned !== null && !standing) setTurned(null);
   }, [turned, standing]);
 
+  const chips = useRef<HTMLDivElement>(null);
+  const cap = useChipsCap(chips, key, targets.length > 0);
+
   if (!offered || !chip || !you || !view || key === null) return null;
   if (targets.length === 0 && line.text === "") return null;
   const dm = you.role === "dm";
   const applied = new Set(state.applied.map((a) => a.holder));
   const turn = (at: number) => {
     const next = turnChips(env.applies, key, targets, at);
-    if (next) setTurned({ words: moreWords(next.shown.map((t) => t.name), next.start), line: rowLine(env.applies.getState().rolls[key] ?? NOTHING_YET, view, labels).text });
+    if (!next) return;
+    setTurned({ words: moreWords(next.shown.map((t) => t.name), next.start), line: rowLine(env.applies.getState().rolls[key] ?? NOTHING_YET, view, labels).text });
+    // In a space of their own the new four stand above the button that was scrolled to.
+    if (chips.current) chips.current.scrollTop = 0;
   };
   return (
     <div data-apply-to="" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(1), ...props.style }}>
       {targets.length > 0 ? (
-        <ChipPlace targets={targets}>
-          <div ref={group} role="group" aria-label="Apply to" tabIndex={-1} style={RUN}>
-            <RowLabel />
-            {onView(targets, from).map((to) => {
-              const busy = onItsWay(state, to.holder);
-              const landed = !busy && applied.has(to.holder);
-              return (
-                <span key={to.holder} style={CHIP}>
-                  <ChipRoom name={to.name} />
-                  <Button
-                    size="sm"
-                    busy={busy}
-                    icon={landed ? "check" : undefined}
-                    // Not `disabled`: a pressed chip keeps its focus, and a press still says why nothing happens.
-                    aria-disabled={landed ? true : undefined}
-                    data-disabled-look={landed ? "readonly" : undefined}
-                    aria-label={landed ? appliedName(chip, to.name) : chipName(chip, to.name, dm)}
-                    onClick={(e) => pressChip(env, chip, to, () => fillEntry(ui, local, askFill, chip, to), e.timeStamp)}
-                    style={{ ...CHIP_WORDS, ...(landed ? { color: theme.color.textMuted, cursor: "default" } : null) }}
-                  >
-                    {to.name}
-                  </Button>
-                </span>
-              );
-            })}
-          </div>
-        </ChipPlace>
-      ) : null}
-      {more ? (
-        <Button
-          size="sm"
-          aria-label="More creatures for this roll"
-          onFocus={(e) => (focused.current = e.currentTarget)}
-          onBlur={() => (focused.current = null)}
-          onClick={(e) => turn(e.timeStamp)}
-        >
-          More creatures
-        </Button>
+        <div ref={chips} data-apply-chips="" data-capped={cap === null ? undefined : ""} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(1), ...(cap === null ? null : { maxHeight: cap, overflowY: "auto" }) }}>
+          <ChipPlace targets={targets}>
+            <div ref={group} role="group" aria-label="Apply to" tabIndex={-1} style={RUN}>
+              <RowLabel />
+              {onView(targets, from).map((to) => {
+                const busy = onItsWay(state, to.holder);
+                const landed = !busy && applied.has(to.holder);
+                return (
+                  <span key={to.holder} style={CHIP}>
+                    <ChipRoom name={to.name} />
+                    <Button
+                      size="sm"
+                      busy={busy}
+                      icon={landed ? "check" : undefined}
+                      // Not `disabled`: a pressed chip keeps its focus, and a press still says why nothing happens.
+                      aria-disabled={landed ? true : undefined}
+                      data-disabled-look={landed ? "readonly" : undefined}
+                      aria-label={landed ? appliedName(chip, to.name) : chipName(chip, to.name, dm)}
+                      onClick={(e) => pressChip(env, chip, to, () => fillEntry(ui, local, askFill, chip, to), e.timeStamp)}
+                      style={{ ...CHIP_WORDS, ...(landed ? { color: theme.color.textMuted, cursor: "default" } : null) }}
+                    >
+                      {to.name}
+                    </Button>
+                  </span>
+                );
+              })}
+            </div>
+          </ChipPlace>
+          {more ? (
+            <Button
+              size="sm"
+              aria-label="More creatures for this roll"
+              onFocus={(e) => (focused.current = e.currentTarget)}
+              onBlur={() => (focused.current = null)}
+              onClick={(e) => turn(e.timeStamp)}
+            >
+              More creatures
+            </Button>
+          ) : null}
+        </div>
       ) : null}
       {line.text ? (
         <p aria-hidden="true" style={{ margin: 0, fontSize: theme.font.small, lineHeight: theme.leading.body, color: line.error ? theme.color.dangerText : theme.color.textMuted, overflowWrap: "anywhere" }}>
