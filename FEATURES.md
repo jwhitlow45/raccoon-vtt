@@ -26,6 +26,7 @@ The app's Docs page (/docs) lists every written doc. To learn the tools as a DM,
 - A room is one campaign. It holds the scenes, tokens, characters, journal, log and Initiative tracker.
 - Anyone who can reach the site can create a room from the Home page. Whoever creates it becomes its DM and gets a private DM link, the way back in as DM. Save it before going on.
 - Each room has a short ID, such as `K7QH-2MXA`, and a player password the DM sets, at least 8 characters. The form suggests a three-word passphrase such as `owlbear-druid-wand`, easy to type on a phone.
+- **Join a room** on Home takes the player link or the room ID. A DM link or invite pasted there signs in as DM, as opening it does.
 - Players join with the room ID and the password, then pick themselves from the player list, so a new phone carries on as the same player. Someone new joins with a name and a color.
   - Each player on the list says **Online** or **Offline**, as they were when the password was accepted, so you see whether someone already plays as them. One who is online can still be picked at once, since a player may use a phone and a laptop together.
   - After 5 minutes the words go, and picking a player then asks for Next again, which brings a new list.
@@ -50,9 +51,11 @@ The app's Docs page (/docs) lists every written doc. To learn the tools as a DM,
 - If asking stops working, switch Joining to With the password, or by asking, and share the player link.
 - A device stays signed in. Coming back never asks for the password again.
 - Home lists the rooms this device has been in, and as whom. "Leave room" in the Menu goes back there.
+  - Under them come Join a room, Table display (TV), Create a room, DM sign-in, Import a room and Docs, each card saying who it is for.
 - Forget on Home asks for confirmation before removing a room from this device's list. Cancel, Escape and Close keep it. Forgetting leaves the room itself and this device's sign-in intact, and clears the alerts this device dismissed there, as deleting the room does.
 - The DM can kick a player, change the player password and delete the room. A new password signs every player out and stops old player links. On Members, Manage on a member's row holds Kick and Remove. In a room set to Only by asking, a kicked player stays out, even one whose let-in was still finishing when the kick came.
 - Creating rooms is limited: a few per address a day, 20 a day across the site, and a storage limit per room. The server owner can turn on a free, usually invisible human check (Cloudflare Turnstile) on the create form.
+  - Where a form shows the check on a screen too narrow for its wide box, such as a small phone, it takes a smaller square one. Turning the phone or changing the Interface size can swap the two, and the check then runs again.
 - Wrong passwords meet growing delays. Guessing cannot lock a room's players out. After many wrong passwords in an hour, joining that room with the password needs the human check, if the server owner turned it on.
   - A join that the server refuses for too many tries reads "Too many tries. Wait 30 minutes and try again.", the wait coming from the server, since the same refusal also meets a right password after 30 joins from one address in an hour or 60 joins in the room in an hour. A DM link or invite refused because the room is full does not count as a join.
   - A newcomer with the right password at a room of 50 members reads "This room is full. Ask the DM to remove a player who left, then try again." on the name step, which stays so Join works once a place is free. Pressing Join again at a room that is still full keeps the button busy, reading "Joining…", for at least half a second, then reads "This room is still full. Checked again just now. Ask the DM to remove a player who left, then try again." The full line stays where it is above the button while it checks, so the page does not jump up and back. The longer still-full words can move the button down once. A dropped connection between the two presses does not reset this, so the next press at a full room still reads "still full".
@@ -65,7 +68,8 @@ The app's Docs page (/docs) lists every written doc. To learn the tools as a DM,
 - A DM link or co-DM invite opened at a full room, to join as a new DM member, is refused without spending the invite, also when the room fills while the claim runs. The claim page says the room is full, keeps the link in the address bar and offers Try again, so the same link works once a seat frees, until an invite expires. Try again sends the name the co-DM typed, or the member they picked, again, so they do not type it twice. While it runs the button reads "Checking…", held for at least half a second when the room is still full, which then reads "This room is still full. Checked again just now. Ask the DM to remove a player who left, then try again."
 - The DM devices list under Members shows every DM device and table display, which are online, and Sign out for each. The DM can also take DM away from a co-DM. A screen reader hears each Sign out with its device and owner, such as "Sign out Chrome on Mac, Pat's", with a number where two would read alike.
 - Replacing the DM link signs out every other DM device.
-- "Enter a DM link or invite" on Home works in the installed iPhone app, which cannot open links itself.
+- The page that shows a new room's DM link says that this browser stays signed in as DM. It also says how to replace a lost link: on a device still signed in as DM, in Menu, then Members, and with none left, by whoever runs the server. In the desktop app it names New DM link under Rooms on this computer instead.
+- **DM sign-in**, on Home and on the join page, takes a DM link or invite. It works in the installed iPhone app, which cannot open links itself.
 - If every DM device and the DM link are lost, the server owner can make a new DM link from the command line.
 
 ### Room limits ([design](docs/design/design-v1-player-limits.md))
@@ -2008,7 +2012,7 @@ The DM asks players for a saving throw or an ability check, and each player roll
 Show the players' view of the map on a TV at the table, with nothing else on screen.
 
 - The DM sets it up from the DM panel's Table display section:
-  - "Add a TV" shows a code of 10 letters and numbers (such as `K7QH 2MXA 4F`), a link and a QR code, good once and for 10 minutes. On the TV's browser, "Set up a table display" on Home takes the code.
+  - "Add a TV" shows a code of 10 letters and numbers (such as `K7QH 2MXA 4F`), a link and a QR code, good once and for 10 minutes. On the TV's browser, "Set up this screen" on Home, under Table display (TV), takes the code.
     - Under the code the DM reads "0 is zero and 1 is one. A code has no letters O, I or L.", and the TV's code page says "A code has no letters O, I or L. Typed, they count as 0 and 1." under its field.
     - The code's zero is slashed where the device's font offers a slashed zero.
   - "Open on this device" opens the display in a new window, for a laptop wired to the TV. The window draws only what players get, but the laptop is still signed in as the DM.
@@ -2138,6 +2142,7 @@ Menu, This device holds settings kept on this device alone. Its sections fold, f
 - **Interface size**: 85%, 100%, 115%, 130%, 150% or 200%. It scales the bars, the panels, the names and marks on tokens, and the readings of rulers and drags on the map, and dialogs and panels still fit the screen at every size. The map keeps its own zoom.
   - 150% needs a window at least 370 px wide and 450 tall, as on a phone at least 370 px wide held upright. 200% needs one at least 493 px wide and 600 tall, as on most tablets and computers. Elsewhere the room shows the largest size that fits, never under 130%, so a phone held sideways shows 130%. 85% to 130% show as chosen on any screen.
   - The size you chose stays checked. While the room shows another, a line under the sizes says "This screen is too small for 200%, so the room shows at 150%." and it goes when the window grows or the choice changes. Folded, the group and the room search read "200%, shown at 150%".
+  - Home, the join page, the DM link pages and the pages that say a room did not open or has ended take the size too. Their button beside the page's name, such as "Interface size 100%", reads the size shown and opens the same six sizes, so the app can be enlarged before joining a room. A pinch still zooms these pages.
   - A window that changes size, such as a phone turned, a dragged window or full screen, changes the size shown at once. A computer's browser zoom shrinks the window in the page's own pixels, so a step of it can show a smaller size where one stops fitting.
   - A choice or a window change that moves the room across 900 px of layout width, as 200% does on a laptop, moves the Menu between the side panel and a sheet. This device stays open, and focus returns to the checked size if it was in the sizes, or to the same panel's tick if it was in Tab row.
   - Layout: The six sizes are even options in one row from 284 px of room and three by three under it. The line under them is a polite status that is on the page, empty, whenever This device shows, and takes no room while empty.
