@@ -107,11 +107,11 @@ import { BADGE_PX } from "../../client/features/traps/badge.ts";
  *   border and padding alone: set in further, they have drifted inside
  *   it. Painted rows stacked together also share their fills' edge and
  *   their words' edge. What is set centered or at the end, as a field
- *   row's field at its right, is no edge. Three rows that each
- *   start apart share none. A nested list or group set in by its own
- *   padding or margin is a column of its own when it sits an indent step
- *   (INDENT_PX) or more past the column's edge. Set in by less, it has
- *   drifted.
+ *   row's field at its right or a QR code over its caption, is no edge.
+ *   Three rows that each start apart share none. A nested list or group
+ *   set in by its own padding or margin is a column of its own when it
+ *   sits an indent step (INDENT_PX) or more past the column's edge. Set in
+ *   by less, it has drifted.
  *
  * Three named checks cover what the five cannot see: pillLines (board
  * pills drawn by Konva inside the canvas's visible part, a pointed one
@@ -1187,7 +1187,7 @@ function measureInPage(roots: DomElement[], opts: PageOptions): Finding[] {
             continue;
           }
           if (!shown(ch) || (placedApart(ch) && !(placed && style(ch).position === "absolute"))) continue;
-          const start = setAtStart(node, container);
+          const start = setAtStart(node, container, ch);
           if (isPicture(ch)) add({ kind: "icon", ...rectOf(ch), what: ch.getAttribute("role") === "img" ? `img "${ch.getAttribute("aria-label") ?? ""}"` : tag(ch), start, wrap }, clip);
           else if (FIELD.includes(tag(ch)) || ch.matches(INTERACTIVE) || paints(ch)) add({ kind: "box", ...rectOf(ch), what: say(ch), start, wrap, element: ch }, clip);
           else walk(ch, clips(ch) ? cutBy(clip, rectOf(ch)) : clip, wrap);
@@ -1198,11 +1198,21 @@ function measureInPage(roots: DomElement[], opts: PageOptions): Finding[] {
     return out;
   }
 
-  /** Whether what `parent` holds is set at its line's start: no centered or end text alignment, and no flex row between it and `top` that centers or ends its parts. */
-  function setAtStart(parent: DomElement, top: DomElement): boolean {
+  /**
+   * Whether what `parent` holds is set at its line's start: no centered or
+   * end text alignment, no flex row between it and `top` that centers or
+   * ends its parts, and `top` no grid that does, as a QR code stands over
+   * its caption. `part` is the element held, null for words. A grid further
+   * in is a slot of its row (an icon in its square), which still starts it.
+   */
+  function setAtStart(parent: DomElement, top: DomElement, part: DomElement | null = null): boolean {
     if (/center|right|end/.test(style(parent).getPropertyValue("text-align"))) return false;
-    for (let n: DomElement | null = parent; n && n !== top.parentElement; n = n.parentElement) {
+    for (let n: DomElement | null = parent, child = part; n && n !== top.parentElement; child = n, n = n.parentElement) {
       const cs = style(n);
+      if (n === top && (cs.display === "grid" || cs.display === "inline-grid")) {
+        const own = child ? style(child).getPropertyValue("justify-self") : "auto";
+        if (/center|end/.test(own === "auto" ? cs.getPropertyValue("justify-items") : own)) return false;
+      }
       if ((cs.display === "flex" || cs.display === "inline-flex") && !cs.flexDirection.startsWith("column") && /center|end|space-around|space-evenly/.test(cs.getPropertyValue("justify-content"))) return false;
     }
     return true;

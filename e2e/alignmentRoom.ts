@@ -4287,6 +4287,9 @@ const CASES = `
 <section data-case="edge-sheet-header"><header style="padding-left: 8px">Sound</header><div style="padding-left: 16px">A row</div><div style="padding-left: 16px">The body</div></section>
 <div data-case="edge-notice"><div>First row</div><div>Second row</div><div class="box" style="padding: 8px 12px">A notice in its own box</div></div>
 <div data-case="edge-centered"><div>First row</div><div>Second row</div><div style="text-align: center">Centered words</div><button style="width: 100%">Full width</button><div>Last row</div></div>
+<div data-case="edge-grid-centered"><div>First row</div><div>Second row</div><div style="display: grid; justify-items: center"><div class="box" style="width: 80px; height: 80px"></div><span style="text-align: center">Words under it</span></div><div>Last row</div></div>
+<div data-case="edge-grid-own-start"><div>First row</div><div>Second row</div><div style="display: grid; justify-items: center"><span style="justify-self: start; margin-left: 6px">Words of its own</span></div><div>Last row</div></div>
+<div data-case="edge-grid-slot"><div>First row</div><div>Second row</div><div style="padding-left: 6px"><span style="display: grid; justify-items: center; width: 40px"><span class="box" style="width: 40px; height: 40px"></span></span></div><div>Last row</div></div>
 <div data-case="edge-centered-drift"><div>First row</div><div>Second row</div><button style="width: 100%">Full width</button><div style="padding-left: 2px">Last row</div></div>
 <div data-case="edge-end"><div>First row</div><div>Second row</div><div style="display: flex; justify-content: flex-end"><input style="width: 96px"></div><div>Last row</div></div>
 <div data-case="edge-group"><div>First row</div><div>Second row</div><ul style="margin: 0; padding-left: 24px"><li>A nested item</li></ul><div>Last row</div></div>
@@ -4653,6 +4656,20 @@ export function helperTest(): void {
     assert.ok(!SCENE_ROWS_BY_DESIGN.test(line("pg-scenes-list", players(97.6), move("Crypt", 123), row("Hex crypt Map, 10 × 8 hexes, fog on", 123))));
     assert.ok(!SCENE_ROWS_BY_DESIGN.test(line("pg-scenes", players(97.6), move("Crypt", 123))));
   });
+  test("fe20-align-0. the rule for a room's row in Your rooms leaves out only its taller button beside a Forget of one touch target in the row's middle", () => {
+    const line = (screen: string, ...parts: string[]) => `fe20-390x844 ${screen}: row-height 12 px, li "The tomb K7QH-2MXA · DM": ${parts.join(" | ")}`;
+    const room = (height: number) => `button "The tomb K7QH-2MXA · DM" ${height} px`;
+    const forget = (height: number) => `button "Forget The tomb on this device" ${height} px`;
+    assert.ok(roomRowByDesign(line("entry-home-rooms", room(56), forget(44)), 1));
+    assert.ok(roomRowByDesign(line("entry-home-rooms", room(72.8), forget(57.2)), 1.3));
+    // A room's button the shorter, a Forget that is no touch target, a third control, two rooms' buttons and another card stay findings.
+    assert.ok(!roomRowByDesign(line("entry-home-rooms", room(40), forget(44)), 1));
+    assert.ok(!roomRowByDesign(line("entry-home-rooms", room(56), forget(36)), 1));
+    assert.ok(!roomRowByDesign(line("entry-home-rooms", room(72.8), forget(44)), 1.3));
+    assert.ok(!roomRowByDesign(line("entry-home-rooms", room(56), forget(44), `button "More" 30 px`), 1));
+    assert.ok(!roomRowByDesign(line("entry-home-rooms", room(56), room(44)), 1));
+    assert.ok(!roomRowByDesign(line("entry-home-join", room(56), forget(44)), 1));
+  });
   test("fu41-c-font. unbundled glyphs fit their frame at 130% while clipped frames still fail", async () => {
     const page = await dmContext.newPage();
     try {
@@ -5006,6 +5023,10 @@ export function helperTest(): void {
       await caught("edge-sheet-header", "edge");
       await passes("edge-centered");
       await caught("edge-centered-drift", "edge");
+      // A grid that centers its parts across the row, as a QR code over its caption, is no edge either. A part set at the start by itself, and a slot inside a row, still are.
+      await passes("edge-grid-centered");
+      await caught("edge-grid-own-start", "edge");
+      await caught("edge-grid-slot", "edge");
       await passes("edge-end");
       // At 130% a box's zoom is read as the browser reports it. Its drawn size over its whole-pixel offset size reads a 10.5 px box as 10 or 11, which moves a 40 px border's inside by 2.4 px and a 20 px line's box by half a pixel.
       await passes("tick-zoomed");
@@ -6514,6 +6535,20 @@ export function largeSizeTests(): void {
 const MADE_UP_ROOM = { id: "K7QH2MXA", shown: "K7QH-2MXA", name: "The tomb of the twice buried king" };
 
 /**
+ * Your rooms' one finding by design: a room's button holds its name over
+ * its ID and role, and a third line where the device is signed out, while
+ * Forget beside it is one touch target tall, set in the row's middle.
+ * Stretched to the button, the control that takes a room off the list would
+ * draw as big as the one that opens it. Only that shape is left out: the
+ * room's button the taller, and Forget its own 44 px at `scale`. The row
+ * check still holds the two to one middle.
+ */
+function roomRowByDesign(line: string, scale: number): boolean {
+  const found = /^\S+ entry-home-rooms: row-height [\d.]+ px, li "[^"]*": button "(?!Forget )[^"]*" ([\d.]+) px \| button "Forget [^"]*" ([\d.]+) px$/.exec(line);
+  return found !== null && Number(found[1]) > Number(found[2]) && Math.abs(Number(found[2]) - theme.touch * scale) <= LIMIT_PX;
+}
+
+/**
  * The pages outside a room at the interface size: Home's header and each
  * of its cards, the size dialog, a new room's DM link step, and Join's
  * header and cards. Every root is a header, a card or the dialog, never
@@ -6573,6 +6608,10 @@ function entryTest(at: Pair): void {
         ["entry-home-dm", "DM sign-in"],
         ["entry-home-import", "Import a room"],
       ] as const) await measureCard(screen, heading);
+      const byDesign = sweep.lines.filter((line) => roomRowByDesign(line, scale));
+      sweep.lines.splice(0, Infinity, ...sweep.lines.filter((line) => !byDesign.includes(line)));
+      if (byDesign.length !== 1) sweep.lines.push(`${sweep.at} entry-home-rooms: the row height by design was found ${byDesign.length} times, so nothing shows the rule still has its one finding to leave out`);
+      console.log(`${sweep.at} entry-home-rooms, left out by design: ${byDesign.join(" || ")}`);
       await page.getByRole("button", { name: "Import from a backup" }).click();
       await page.getByRole("button", { name: "Import room" }).waitFor();
       await measureCard("entry-home-import-open", "Import a room");
