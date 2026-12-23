@@ -2439,12 +2439,14 @@ export function SizeRow(props: { token: ViewToken; owner: boolean; canResize: bo
  * narrow for both, as beside a phone's sideways sheet or on the narrowest
  * phone's spanning bar (docs/design/design-v1-token-window.md 8.9). One rule keeps
  * every stepper row inside the window at any width and font. With `term`
- * the label opens what the word means.
+ * the label opens what the word means, and is as tall as a button: its press
+ * reaches past its line, which would lie over the button above it where the
+ * stepper wraps.
  */
 function StepperRow(props: { label: string; term?: TermId; children: ReactNode; group?: boolean }) {
   return (
     <div role={props.group ? "group" : undefined} aria-label={props.group ? props.label : undefined} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(1) }}>
-      <span style={{ flex: "1 1 auto", color: theme.color.textMuted }}>{props.term ? <Term term={props.term} word={props.label} /> : props.label}</span>
+      <span style={{ flex: "1 1 auto", color: theme.color.textMuted, ...(props.term ? { display: "flex", alignItems: "center", minHeight: theme.touch } : null) }}>{props.term ? <Term term={props.term} word={props.label} /> : props.label}</span>
       <div {...KEY_REPEATS} style={{ flex: "none", marginLeft: "auto", display: "flex", alignItems: "center", gap: theme.space(1), fontVariantNumeric: "tabular-nums" }}>{props.children}</div>
     </div>
   );
