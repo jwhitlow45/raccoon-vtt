@@ -208,7 +208,7 @@ function SavedSetting(props: {
               // A wide field has no width of its own, only its share of the row: a text field's own width, about 20 characters, set the row's least width and pushed Room settings sideways on a 320 px phone at 130%.
               style={props.wide ? { flex: 1, minWidth: 0, width: 0 } : { width: NUMBER_FIELD_WIDTH, textAlign: "right" }}
             />
-            <Button type="submit" size="sm" disabled={!props.dirty}>
+            <Button type="submit" size="sm" disabled={!props.dirty} aria-label={`Save the ${props.name.charAt(0).toLowerCase()}${props.name.slice(1)}`}>
               Save
             </Button>
           </div>
