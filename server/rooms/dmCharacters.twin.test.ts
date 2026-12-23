@@ -1,0 +1,226 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
+import { describe, test, type TestContext } from "node:test";
+import type { RoomState } from "#shared/model.ts";
+import type { ServerOnlyOp } from "#shared/protocol.ts";
+import { FrameReader, T0 } from "#shared/seqTestutil.ts";
+import { chance, pick } from "#shared/testutil.ts";
+import type { HistoryDirection, HistoryScope } from "#shared/undoContract.ts";
+import { RoomActor } from "./actor.ts";
+import { SnapshotBudget } from "./budgets.ts";
+import { ACTIONS, heroesOf, meets, movesOf, nothingMet, parted, Reading, roomsOf, type Move, type TwinKind } from "./dmCharactersTesting.ts";
+import type { RoomGateway } from "./gateway.ts";
+import type { Pool } from "./persistence.ts";
+import { scopeObserver, ScopeClient, StoredRoomDb } from "./undoScopeTesting.ts";
+
+/*
+ * The twin rooms of dmCharacters.paired.random.test.ts on the real
+ * room actor: its numbers and times, its queue and commits, its answers to
+ * each socket, and a restart from the rows it stored. Each step runs in
+ * both rooms at one clock time, and every frame that P1, P2, the table
+ * display and the DM's view as P1 got must be the same in both.
+ *
+ * DM_CHARACTERS_ROOMS sets how many runs each kind takes.
+ */
+const RUNS = Number(process.env.DM_CHARACTERS_ROOMS ?? 3);
+const STEPS = 28;
+const BATCH_MS = 2;
+const KINDS: readonly TwinKind[] = ["page", "absent", "inline", "which", "plain"];
+const SCOPES: readonly HistoryScope[] = ["play", "setup"];
+const PLAYERS = ["p1", "p2", "p3", "zed"] as const;
+/** Who comes and goes ends a session in the actor, which priv.itest.ts and party.itest.ts cover. */
+const LEFT_OUT = new Set(["a player leaves", "a player joins", "a player made a DM, or back"]);
+const DRAWN = Object.keys(ACTIONS).filter((name) => !LEFT_OUT.has(name));
+/** A character's token shows its name until the DM's next op hides it, and here each op reaches the sockets by itself. */
+const SHOWS_FIRST = "place a token";
+
+/** The same with each picture under an id of the form the actor looks up. */
+function pictured<T>(value: T): T {
+  const text = JSON.stringify(value).replace(/"assetId":"((?:face|another)-[^"]+)"/g, (_, name: string) => {
+    const hex = createHash("sha256").update(name).digest("hex");
+    return `"assetId":"${hex.slice(0, 8)}-${hex.slice(8, 12)}-7${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}"`;
+  });
+  return JSON.parse(text) as T;
+}
+
+/** The stored room, whose every picture is one the DM uploaded. */
+class PicturedRoomDb extends StoredRoomDb {
+  override pool(): Pool {
+    const pool = super.pool();
+    const query = async (sql: string, params: unknown[] = []) =>
+      sql.includes("from assets") ? { rows: (params[0] as string[]).map((id) => ({ id, room_id: "UNDOSCOPE", kind: "token", width: 128, height: 128, uploaders: ["dm1"] })) } : pool.query(sql, params);
+    return { query, connect: () => pool.connect() } as unknown as Pool;
+  }
+}
+
+type Socket = { sent: unknown[]; conn: ScopeClient["conn"]; read: number };
+
+/** One of the pair, on the real actor over rows that outlive it. */
+class Table {
+  readonly db: StoredRoomDb;
+  readonly clock = { now: T0 };
+  readonly #frames = new FrameReader();
+  readonly #reading: Reading;
+  readonly #t: TestContext;
+  actor!: RoomActor;
+  dm!: ScopeClient;
+  players!: Record<string, ScopeClient>;
+  watched!: Map<string, Socket>;
+
+  constructor(t: TestContext, kind: TwinKind, state: RoomState, second: boolean) {
+    this.#t = t;
+    this.#reading = new Reading(kind, second);
+    this.db = new PicturedRoomDb(pictured(state));
+  }
+
+  get state(): RoomState {
+    return this.actor.committed.state;
+  }
+
+  async load(): Promise<void> {
+    const actor = await RoomActor.load({
+      pool: this.db.pool(),
+      info: { roomId: "UNDOSCOPE", pinned: false, createdIp: null, readOnly: false },
+      log: { info() {}, warn() {}, error() {}, debug() {} },
+      budget: new SnapshotBudget({ ipCount: 100_000, sessionCount: 100_000 }, () => this.clock.now),
+      gateway: {} as RoomGateway,
+      options: { batchMs: BATCH_MS, retryBaseMs: 5, retryMaxMs: 20, snapshotIdleMs: 60_000, grantRecheckMs: 60_000, snapshotOps: 1_000_000, draw: (sides) => Math.ceil(sides / 2), now: () => this.clock.now, standingClock: true, idGate: false },
+    });
+    assert.ok(actor);
+    this.actor = actor;
+    this.#t.after(() => actor.shutdown({ code: 1012, snapshot: false }));
+    await this.open();
+  }
+
+  /** Opens every socket afresh, as a page load does. */
+  async open(): Promise<void> {
+    for (const { conn } of this.watched?.values() ?? []) this.actor.detach(conn);
+    const { members } = this.state;
+    this.dm = await ScopeClient.open(this.actor, members.dm1!, "dm");
+    this.players = {};
+    for (const id of PLAYERS) this.players[id] = await ScopeClient.open(this.actor, members[id]!, "player");
+    this.watched = new Map<string, Socket>([
+      ["P1", { sent: this.players.p1!.sent, conn: this.players.p1!.conn, read: 0 }],
+      ["P2", { sent: this.players.p2!.sent, conn: this.players.p2!.conn, read: 0 }],
+      ["the TV", { ...(await scopeObserver(this.actor, { memberId: "display:abcdefghijkl", role: "player", display: true })), read: 0 }],
+      ["the DM's view as P1", { ...(await scopeObserver(this.actor, { memberId: "dm1", role: "dm", previewOf: "p1" })), read: 0 }],
+    ]);
+  }
+
+  async restart(snapshot: boolean): Promise<void> {
+    await this.actor.shutdown({ code: 1012, snapshot });
+    await this.load();
+  }
+
+  /** Until nothing is queued and nothing more is stored for longer than a batch's tick. */
+  async settle(): Promise<void> {
+    let stored = -1;
+    for (let quiet = 0; quiet < 3; ) {
+      const now = this.db.stored.length;
+      quiet = now === stored && this.actor.queueLength === 0 ? quiet + 1 : 0;
+      stored = now;
+      await delay(BATCH_MS);
+    }
+  }
+
+  async take(moves: readonly (Move | null)[]): Promise<void> {
+    for (const m of pictured(moves)) {
+      if (m === null || !("op" in m)) continue;
+      if (m.who.memberId === "server") await this.actor.sys(m.op as ServerOnlyOp);
+      else if (m.who.role === "dm") {
+        const answer = await this.dm.send(m.op);
+        assert.deepEqual(answer.rejects ?? [], [], `the DM's ${JSON.stringify(m.op).slice(0, 300)}`);
+      }
+      else await this.players[m.who.memberId]!.send(m.op);
+    }
+  }
+
+  heads(): Record<HistoryScope, string | undefined> {
+    const history = this.dm.history();
+    return { play: history.play?.undo?.head?.id, setup: history.setup?.undo?.head?.id };
+  }
+
+  /** What each watched socket got since the last call, less what the pair may differ in. */
+  frames(): Map<string, string[]> {
+    this.#reading.heroes = heroesOf(this.state);
+    return new Map([...this.watched].map(([name, socket]) => [name, this.#reading.read(name, this.#frames.texts(socket.sent.slice(socket.read, (socket.read = socket.sent.length))))]));
+  }
+}
+
+/** The first place where two frames part, with what stands around it. */
+function firstApart(a: readonly string[], b: readonly string[]): string {
+  const i = a.findIndex((text, n) => text !== b[n]);
+  const [x, y] = [a[i < 0 ? a.length : i] ?? "no frame", b[i < 0 ? a.length : i] ?? "no frame"];
+  let at = 0;
+  while (at < x.length && x[at] === y[at]) at++;
+  return `frame ${i < 0 ? a.length : i}: ...${x.slice(Math.max(0, at - 80), at + 120)} | ...${y.slice(Math.max(0, at - 80), at + 120)}`;
+}
+
+describe("the DM's own characters and hidden names on the real room", () => {
+  const met = nothingMet();
+
+  // Most of a run waits for its rooms to settle, so the kinds run side by side.
+  describe("each pair", { concurrency: true }, () => {
+    for (const kind of KINDS) {
+      test(`${kind}: each socket gets the same frames from both rooms`, async (t) => {
+        for (let seed = 1; seed <= RUNS; seed++) {
+          const { r, rooms, hero, apart } = roomsOf(kind, seed);
+          const pair = rooms.map((state, i) => new Table(t, kind, state, i === 1));
+          const settled = () => Promise.all(pair.map((table) => table.settle()));
+          const same = (where: string) => {
+            const [x, y] = pair.map((table) => table.frames());
+            for (const [name, frames] of x!) if (frames.join("\n") !== y!.get(name)!.join("\n")) assert.fail(`${kind} seed ${seed}, ${where}, ${name}: ${firstApart(frames, y!.get(name)!)}`);
+          };
+          for (const table of pair) await table.load();
+          await settled();
+          // The ground in sight counts as explored from the first op on, so both rooms take one before any goes to one alone.
+          for (const table of pair) await table.players.p1!.send({ t: "token.move", tokenId: "ana", x: 4, y: 4 });
+          await settled();
+          same("the opening");
+          for (let step = 1; step <= STEPS; step++) {
+            const at = T0 + step * 1_000;
+            for (const table of pair) table.clock.now = at;
+            if (chance(r, 0.12)) {
+              const how = pick(r, ["reload", "restart", "restart from a snapshot"] as const);
+              for (const table of pair) {
+                if (how === "reload") await table.open();
+                else await table.restart(how !== "restart");
+              }
+              await settled();
+              met.endings[how] = (met.endings[how] ?? 0) + 1;
+              same(`step ${step} (${how})`);
+              continue;
+            }
+            const action = pick(r, DRAWN);
+            if (action === SHOWS_FIRST && (kind === "which" || kind === "plain")) continue;
+            const lists = movesOf({ r, kind, s: pair[0]!.state, hero, apart, n: step }, action, pair.map((table) => table.state), step * 100);
+            if (!lists) continue;
+            met.actions[action]!++;
+            const before = pair.map((table) => table.heads());
+            for (const [i, table] of pair.entries()) await table.take(lists[i]!);
+            await settled();
+            if (parted(kind, pair[0]!.state, pair[1]!.state)) break;
+            same(`step ${step} (${action})`);
+            meets(met, kind, pair[0]!.state, new Set(Object.keys(pair[0]!.state.tokens).filter((id) => pair[0]!.players.p1!.sent.some((f) => JSON.stringify(f).includes(`"token:${id}"`))).map((id) => `token:${id}`)));
+            if (lists[0]!.length > 1 || !chance(r, 0.25)) continue;
+            const changed = pair.map((table, i) => SCOPES.filter((scope) => table.heads()[scope] !== before[i]![scope]));
+            for (const direction of (chance(r, 0.5) ? ["undo", "redo"] : ["undo"]) as HistoryDirection[]) {
+              for (const [i, table] of pair.entries()) for (const scope of changed[i]!) await table.dm.restore(scope, direction);
+              await settled();
+              met.actions[direction]!++;
+              same(`step ${step} (${direction} of ${action})`);
+            }
+          }
+          for (const table of pair) await table.actor.shutdown({ code: 1012, snapshot: false });
+        }
+      });
+    }
+  });
+
+  test("the runs above met undo, redo, reloads and restarts", () => {
+    for (const name of ["undo", "redo"]) assert.ok(met.actions[name]! > 0, name);
+    for (const how of ["reload", "restart", "restart from a snapshot"]) assert.ok((met.endings[how] ?? 0) > 0, how);
+    assert.ok(DRAWN.filter((name) => met.actions[name]! > 0).length > DRAWN.length / 2, "half of the actions are drawn");
+  });
+});
