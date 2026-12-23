@@ -5,7 +5,7 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright-core";
 import { uuidv7 } from "#shared/ids.ts";
-import { ConsoleWatch, OpSocket, openSideTab, Shots, sideTabName, SocketWatch, sleep, startServer, tapCell, waitFor, type Server } from "./harness.ts";
+import { ConsoleWatch, OpSocket, openSideTab, Shots, sideTabName, SocketWatch, sleep, startServer, tapCell, touchSwipe, waitFor, type Server } from "./harness.ts";
 
 /**
  * The room's spoken updates (fresh-eyes announce, FE-21 and FE-10), on the
@@ -29,6 +29,7 @@ import { ConsoleWatch, OpSocket, openSideTab, Shots, sideTabName, SocketWatch, s
  * - fa-4j: a notice that comes while a tall roll request stands over the bars leaves its total and Send in view.
  * - fa-4k: a notice that comes and goes over a roll request for three characters leaves the third one's Total, typed in or only scrolled to, where it was.
  * - fa-4l: in an upright sheet on the two narrowest layouts, in and out of a fight, the notice's OK shows whole with no scroll and the panel keeps its body.
+ * - fa-4m: with a request scrolled by touch to a later character, or only opened, a fall moves nothing under the finger, and the tap it aimed reaches the control it aimed at.
  * - fa-4h: focus on the notice's OK stays there as a roll request comes and goes, and as the notice moves into a sheet and out of it.
  * - fa-2b: nothing hidden is spoken while Dana views as Pat, nor after she leaves.
  * - fa-5: with Say token moves off, Dana hears no move and still hears hits.
@@ -815,6 +816,71 @@ describe("fe-announce: the room's spoken updates", { concurrency: false }, () =>
     } finally {
       await ops.endFight();
     }
+    assert.deepEqual(wrong, []);
+    await patAt(PHONE, 1);
+  });
+
+  test("fa-4m. a fall moves nothing under a finger over a roll request scrolled by touch to a later character, or only opened, and the tap it aimed reaches the control it aimed at (LP95-CARD-1)", async () => {
+    const fern = uuidv7();
+    await ops.send({ t: "character.create", character: { id: fern, name: "Fern", size: "medium", ownerIds: [run.patId], actor: actor(9) } } as never);
+    await patAt({ width: 320, height: 568 }, 1.3);
+    const request = pat.getByRole("dialog", { name: "The DM asks for a roll" }).filter({ visible: true }).first();
+    const folded = pat.getByRole("button", { name: /^Roll asked:/ }).filter({ visible: true }).first();
+    const cdp = await patContext.newCDPSession(pat);
+    const wrong: string[] = [];
+    // She falls first on the request, whose rows then change over the others', or in its middle, or is not on it, or the card was never scrolled.
+    for (const [label, targets, name, swipes] of [
+      ["first", [run.thistle, fern], "Fern", true],
+      ["middle", [run.moss, run.thistle, fern], "Fern", true],
+      ["not on it", [run.moss, fern], "Fern", true],
+      ["only opened", [run.moss, fern], "Moss", false],
+    ] as const) {
+      const id = uuidv7();
+      await ops.send({ t: "roll.ask", request: { id, test: { kind: "save", choices: [{ ability: "dex" }, { ability: "str" }] }, dc: 14, dcShown: true, resultShown: true, targets: targets.map((characterId) => ({ characterId })) } } as never);
+      await request.or(folded).first().waitFor();
+      if (!(await request.isVisible())) await folded.click();
+      await request.waitFor();
+      await sleep(300);
+      const bonus = request.getByLabel(new RegExp(`onus.* ${name}|${name}.*onus`)).first();
+      const middle = async () => {
+        const b = (await bonus.boundingBox())!;
+        return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+      };
+      if (swipes) {
+        // Slow drags with no fling, until the field stands in the lower half of the card, clear of where the notice's room will be.
+        for (let i = 0; i < 12; i++) {
+          const y = (await middle()).y;
+          if (y > 330 && y < 440) break;
+          const by = Math.max(-120, Math.min(120, 390 - y));
+          await touchSwipe(cdp, { x: 300, y: by < 0 ? 440 : 320 }, { x: 300, y: (by < 0 ? 440 : 320) + by }, { steps: 12, everyMs: 30 });
+          await sleep(250);
+        }
+      }
+      const aimed = await middle();
+      assert.ok(aimed.y > 280 && aimed.y < 480, `${label}: ${name}'s bonus field stands at ${aimed.y}, so this case shows nothing`);
+      assert.equal(await request.evaluate((el) => el.contains((el.ownerDocument as unknown as { activeElement: unknown }).activeElement as never) && (el.ownerDocument as unknown as { activeElement: { tagName: string } }).activeElement.tagName === "INPUT"), false, `${label}: a field has focus`);
+      await shots.take(pat, `fa-4m-${label.replaceAll(" ", "-")}`);
+      await fall();
+      await notice().waitFor({ state: "attached" });
+      await sleep(500);
+      await shots.take(pat, `fa-4m-${label.replaceAll(" ", "-")}-fell`);
+      const under = await middle();
+      if (Math.abs(under.y - aimed.y) > 2) wrong.push(`${label}: the field went from ${Math.round(aimed.y)} to ${Math.round(under.y)} as she fell`);
+      else if (label !== "only opened") {
+        await pat.touchscreen.tap(aimed.x, aimed.y);
+        await sleep(200);
+        if (!(await bonus.evaluate((el) => (el.ownerDocument as unknown as { activeElement: unknown }).activeElement === el))) wrong.push(`${label}: the tap missed the field`);
+        await bonus.evaluate((el) => (el as unknown as { blur(): void }).blur());
+      }
+      await standUp();
+      await sleep(500);
+      const after = await middle();
+      if (Math.abs(after.y - aimed.y) > 2) wrong.push(`${label}: the field stands at ${Math.round(after.y)} once she is up, from ${Math.round(aimed.y)}`);
+      await ops.send({ t: "roll.close", rollIds: [id] } as never);
+      await request.waitFor({ state: "detached" });
+    }
+    await cdp.detach();
+    await ops.send({ t: "character.delete", characterId: fern } as never);
     assert.deepEqual(wrong, []);
     await patAt(PHONE, 1);
   });

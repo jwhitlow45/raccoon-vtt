@@ -1,62 +1,44 @@
 /*
- * What a player reads or types in stays in view as a roll card at a phone's
- * foot changes under them (PlayerRolls.tsx RollCard): a lasting notice takes
- * room from it, or a creature's rows change. Plain numbers in the card's own px, so the arithmetic runs
- * under node --test.
+ * A roll card at a phone's foot never moves under a finger as it changes
+ * (heldPlace.ts useHeldPlace): a lasting notice takes room from its top or
+ * gives it back, or a creature's rows change over the one being answered.
+ * Plain numbers in the card's own px, so the arithmetic runs under
+ * node --test.
  */
 
 /** A part of the card, from the top of all it holds. */
 export type CardSpan = { top: number; bottom: number };
 
-export type CardView = {
-  /** How far the card is scrolled. */
-  scroll: number;
-  /** The height it showed before the notice came, and the one it shows now. Its foot stays, so its last lines are the ones lost. */
-  was: number;
-  now: number;
-  /** What its header covers of its top as it sticks. */
-  cover: number;
-  /** The answers still open, in the card's order. */
-  answers: readonly CardSpan[];
-  /** The field with focus, and which answer holds it. */
-  focused: { answer: number; field: CardSpan } | null;
-};
+/** What of the card shows: how far it is scrolled, its height, and what its header covers of its top as it sticks. */
+export type CardWindow = { scroll: number; height: number; cover: number };
 
-/**
- * Where the card scrolls to as its height changes: only ever down, by what
- * keeps the lines that showed of one answer in view. That is the answer
- * with focus if any of it showed, else the one that showed the largest
- * share, the first of equals, so a card scrolled on to its third creature
- * stays there. An answer taller than the room keeps its top, where Roll is,
- * unless its field with focus is further down.
- */
-export function keepAnswer(view: CardView): number {
-  const { scroll, was, now, cover, answers, focused } = view;
-  if (now >= was) return scroll;
-  const top = scroll + cover;
-  const foot = scroll + was;
-  const shown = (s: CardSpan) => Math.max(0, Math.min(s.bottom, foot) - Math.max(s.top, top)) / Math.max(1, s.bottom - s.top);
-  let kept: CardSpan | null = null;
+/** The share of a part that shows, from 0 to 1. */
+export function shareShown(part: CardSpan, card: CardWindow): number {
+  const top = Math.max(part.top, card.scroll + card.cover);
+  const bottom = Math.min(part.bottom, card.scroll + card.height);
+  return Math.max(0, bottom - top) / Math.max(1, part.bottom - part.top);
+}
+
+/** Which part the player looks at: the one that shows the largest share, the first of equals, or -1 where none shows. */
+export function lookedAt(parts: readonly CardSpan[], card: CardWindow): number {
+  let found = -1;
   let most = 0;
-  for (const answer of answers) {
-    if (shown(answer) <= most) continue;
-    most = shown(answer);
-    kept = answer;
-  }
-  const held = focused ? answers[focused.answer] : undefined;
-  if (focused && held && shown(focused.field) > 0) kept = held.bottom - held.top > now - cover ? focused.field : held;
-  if (!kept) return scroll;
-  const down = Math.min(kept.bottom, foot) - now;
-  // A top already under the header is given up already, so only one that showed holds the scroll back.
-  return Math.max(scroll, kept.top >= top ? Math.min(down, kept.top - cover) : down);
+  parts.forEach((part, i) => {
+    const share = shareShown(part, card);
+    if (share <= most) return;
+    most = share;
+    found = i;
+  });
+  return found;
 }
 
 /**
- * Whether the player went on from the first open answer: focus is in a
- * later one (`focused` counts from 0, and is -1 with none), or the first is
- * scrolled away under the header. The card then never scrolls itself back
- * to the first, where a tap meant for a later creature would roll for it.
+ * Where the card scrolls to so a part stays where it is on the screen. The
+ * card's foot stands still, so the part's place is how far its top stands
+ * over it: `was` when read, `now` after whatever changed, both in screen px
+ * at the interface size `zoom`. Only their difference counts, so nothing
+ * rounded adds up over a long card. With no more to scroll back, 0.
  */
-export function wentOn(view: { first: CardSpan; answers: number; focused: number; scroll: number; cover: number }): boolean {
-  return view.focused > 0 || (view.answers > 1 && view.first.bottom <= view.scroll + view.cover);
+export function heldScroll(input: { scroll: number; was: number; now: number; zoom: number }): number {
+  return Math.max(0, input.scroll + (input.was - input.now) / input.zoom);
 }
