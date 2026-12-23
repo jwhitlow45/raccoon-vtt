@@ -48,5 +48,7 @@ describe("the names a session's file reads with", () => {
       assert.equal(line(P1, ref, false), "Orc takes 9 damage from Hooded Stranger.");
     }
     for (const viewer of [DM, P2]) assert.equal(line(viewer, { characterId: "strahd" }, true), "Orc takes 9 damage from a roll for Count Strahd.");
+    const named = (viewer: typeof DM) => creatureName(viewNames(captureView({ state, through: 1 }, "R", viewer)), { characterId: "strahd" });
+    assert.deepEqual([P1, P2, DM].map(named), ["Hooded Stranger", "Count Strahd", "Count Strahd"], "a line about the character itself");
   });
 });

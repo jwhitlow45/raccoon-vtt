@@ -9,7 +9,7 @@ import { applyOp } from "#shared/reducer.ts";
 import { LIMITS } from "#shared/limits.ts";
 import { withCellVision } from "#shared/perPlayerTestutil.ts";
 import { GROUND, UPPER, putOp, withStairs } from "#shared/floorLinksTestutil.ts";
-import { DM, P1, P2, actor, effect, entry, env, member, randomOp, randomState, reveal, rng, room, scene, template, token } from "#shared/testutil.ts";
+import { DM, P1, P2, actor, character, effect, entry, env, imageRef, member, randomOp, randomState, reveal, rng, room, scene, template, token } from "#shared/testutil.ts";
 import { Connection } from "./connection.ts";
 import { exploreOp } from "./explore.ts";
 import { buildSnapshot, publishBatch } from "./fanout.ts";
@@ -279,6 +279,55 @@ describe("what hidden work leaves in a player's message", () => {
     assert.deepEqual(crowded.state.reminded!.shared, { glyph: { hero: 1 } });
     assert.deepEqual(crowded.inboxes, empty.inboxes);
     assert.equal(empty.inboxes[0]!.split('"type":"area"').length - 1, 1, "the hero's player reads the glyph's reminder once");
+  });
+});
+
+describe("a character by what its tokens show", () => {
+  test("each change of what a player sees of its token sends the character's copy in the same message, and only then", () => {
+    const start = room({
+      characters: { varo: character("varo", { name: "Count Varo", ownerIds: [], defaultImage: imageRef("true-face") }) },
+      tokens: { h: token("h", { name: "Count Varo", publicName: "Hooded figure", x: 5, y: 5, actor: { ref: "varo" }, image: imageRef("cloak") }), gob: token("gob", { x: 9, y: 9 }) },
+    });
+    start.scenes.s1 = scene("s1", { fogEnabled: true });
+    reveal(start, "s1", { x: 0, y: 0, w: 12, h: 12 });
+    const viewers = [open(start, P1, "s1"), open(start, { memberId: "display:abcdefghijkl", role: "player" }, "s1")];
+    let state = start;
+    let seq = 1;
+    const update = (patch: object): Op => ({ t: "token.update", tokenId: "h", patch }) as Op;
+    const steps: [what: string, op: Op, name: string | null][] = [
+      ["its name hidden", update({ nameHidden: true }), "Hooded figure"],
+      ["another name for players", update({ publicName: "Beggar" }), "Beggar"],
+      ["another picture", update({ image: imageRef("rags") }), "Beggar"],
+      ["the DM's own name for it", update({ name: "Varo in rags" }), null],
+      ["a step in sight", { t: "token.move", tokenId: "h", x: 6, y: 5 }, null],
+      ["another creature's step", { t: "token.move", tokenId: "gob", x: 8, y: 9 }, null],
+      ["a step into the fog", { t: "token.move", tokenId: "h", x: 20, y: 5 }, "Unknown creature"],
+      ["a step in the fog", { t: "token.move", tokenId: "h", x: 21, y: 5 }, null],
+      ["the fog lifted there", { t: "fog.live", sceneId: "s1", ops: [{ id: "r2", mode: "reveal", shape: { kind: "rect", x: 18, y: 0, w: 8, h: 12 } }] }, "Beggar"],
+      ["hidden", update({ visibility: "dm" }), "Unknown creature"],
+      ["its name shown while hidden", update({ nameHidden: false }), "Count Varo"],
+      ["its name hidden while hidden", update({ nameHidden: true }), "Unknown creature"],
+      ["shown", update({ visibility: "all" }), "Beggar"],
+      ["moved to another scene", update({ sceneId: "s2" }), "Unknown creature"],
+      ["the players taken there", { t: "room.setPlayerScene", sceneId: "s2" }, "Beggar"],
+      ["its name shown", update({ nameHidden: false }), "Varo in rags"],
+      ["the DM's own name for it, shown to players", update({ name: "Vampire" }), "Vampire"],
+      ["deleted", { t: "token.delete", tokenId: "h" }, "Count Varo"],
+    ];
+    for (const [what, op, name] of steps) {
+      const before = state;
+      const result = applyOp(state, op, DM, env(++seq));
+      assert.ok(result.ok, `${what}: ${result.ok ? "" : result.message}`);
+      state = result.state;
+      publishBatch({ pub: seq, before, after: state, touched: result.touched, global: result.global, acks: new Map(), rejects: new Map(), restored: new Map() }, viewers.map((v) => v.conn), () => undefined);
+      for (const v of viewers) {
+        const changes = v.inbox.splice(0).flatMap((m) => (m.t === "ev" ? (m.changes as Change[]) : []));
+        const sent = changes.filter((c) => c.key === "character:varo").map((c) => ("value" in c ? (c.value as { name: string }).name : null));
+        assert.deepEqual(sent, name === null ? [] : [name], `${what}, ${v.conn.memberId}`);
+        v.view = applyChanges(v.view, changes);
+        assert.deepEqual(v.view.characters, projectState(state, v.conn.viewer, { sceneId: v.conn.sceneId }).characters, `${what}, ${v.conn.memberId}`);
+      }
+    }
   });
 });
 

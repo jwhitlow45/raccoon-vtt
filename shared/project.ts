@@ -95,7 +95,7 @@ import type { SegmentIndex } from "./rules/segments.ts";
 import { deriveWalls, indexBuild, sceneWalls, type WallSet } from "./rules/walls.ts";
 import { ownEntry } from "./records.ts";
 import { anyPlayer, playersToken } from "./players.ts";
-import { tableNumber } from "./numbering.ts";
+import { publicLabel, tableNumber, UNKNOWN_CREATURE } from "./numbering.ts";
 
 export { anyPlayer, playersToken };
 
@@ -756,11 +756,12 @@ type Ctx = {
    * seatView), whose answer is stored or decides what is, at every op
    * version and for live ops alike. It keeps the AC of a dice line someone
    * else rolled, so no stored line, copy or decision depends on who may read
-   * that AC (projectDiceCtx). No projection a device is sent sets it.
+   * that AC (projectDiceCtx). It reads every character by its own name and
+   * picture too (shownCharacter). No projection a device is sent sets it.
    */
   forOp?: true;
-  /** The tokens that play each character, by its id, worked out when first asked (sourceInSight). */
-  played?: Map<string, Token[]>;
+  /** The tokens that play each character, by its id, worked out when first asked (playedBy). */
+  played?: ReadonlyMap<string, readonly Token[]>;
 };
 
 function ctxOf(state: RoomState, viewer: Viewer, opts: ProjectOpts, held = true): Ctx {
@@ -1704,7 +1705,35 @@ function ownersStopsCtx(ctx: Ctx, token: Token, stops: readonly PathStop[]): Pat
   return out;
 }
 
-export function projectCharacter(state: RoomState, viewer: Viewer, character: Character): ProjectedCharacter {
+/**
+ * The name and picture a player who does not own the character reads for
+ * it, everywhere: the party list, log lines, rows of the fight, a table
+ * display. Whoever owns a token of it reads its own, as on that token.
+ * Anyone else reads what the board shows them. A token in their view that
+ * hides its name gives its shown name, number and picture, the first by id.
+ * With none, a character some player plays reads by its own name and
+ * picture while an open token of it is in view, whatever that token is
+ * called, and one no player plays by the first open token's: what the DM
+ * calls it on the board is what the players know it by. With no token in
+ * view, one anywhere that hides its name leaves "Unknown creature" and no
+ * picture, so a disguise holds as its token steps out of sight. Else it
+ * reads by its own. What an op stores always does (Ctx `forOp`).
+ */
+function shownCharacter(ctx: Ctx, character: Character): Pick<Character, "name" | "defaultImage"> {
+  if (ctx.forOp) return character;
+  const tokens = playedBy(ctx, character.id);
+  if (tokens.some((t) => t.ownerIds.includes(ctx.viewer.memberId))) return character;
+  const hides = tokens.some((t) => t.nameHidden === true);
+  const played = [character, ...tokens].some((c) => anyPlayer(ctx.state, c.ownerIds));
+  if (played && !hides) return character;
+  const inView = tokens.filter((t) => tokenVisibleTo(ctx, t));
+  const naming = inView.find((t) => t.nameHidden === true) ?? (played ? undefined : inView[0]);
+  if (naming) return { name: publicLabel(ctx.state, naming), defaultImage: naming.image };
+  return hides && inView.length === 0 ? { name: UNKNOWN_CREATURE } : character;
+}
+
+function projectCharacter(ctx: Ctx, character: Character): ProjectedCharacter {
+  const { state, viewer } = ctx;
   if (viewer.role === "dm") return character;
   // Rev 0 for players, as on their tokens (projectTokenCtx). The last Long Rest's stamp is the DM's, the owners' copy
   // included, so that stamp alone never re-projects a character (docs/design/design-v1-calendar.md 6.4). A time span's
@@ -1713,14 +1742,15 @@ export function projectCharacter(state: RoomState, viewer: Viewer, character: Ch
     const { longRest: _longRest, ...owned } = character;
     return { ...owned, rev: 0, actor: projectActorOwner(character.actor, heldClock(state, viewer)?.id) };
   }
+  const { name, defaultImage } = shownCharacter(ctx, character);
   const out: ProjectedCharacter = {
     id: character.id,
     rev: 0,
-    name: character.name,
+    name,
     size: character.size,
     actor: projectActorPublic(character.actor, hpAccess(state, viewer, { character }), () => playerPlays(state, { character }), heldClock(state, viewer)?.id),
   };
-  if (character.defaultImage !== undefined) out.defaultImage = character.defaultImage;
+  if (defaultImage !== undefined) out.defaultImage = defaultImage;
   return out;
 }
 
@@ -3883,8 +3913,8 @@ function projectEncounterCtx(ctx: Ctx): ProjectedEncounter | null {
     if (!entryShown(ctx, entry)) continue;
     // Which rows have had their turn stays the DM's. The order rule has read it already.
     const { groupKey: _groupKey, hadTurn: _hadTurn, ...rest } = entry;
-    // The row shows the token's projected name, so the DM's own label never leaks a hidden name.
-    if (rest.tokenId !== undefined) delete rest.label;
+    // The row shows the token's or the character's projected name, so the DM's own label never leaks a hidden name.
+    if (rest.tokenId !== undefined || rest.characterId !== undefined) delete rest.label;
     entries.push(rest);
   }
   // The stored tieOrder numbers every row, hidden ones too, so a gap would
@@ -4255,19 +4285,32 @@ function sourceInSight(ctx: Ctx, ref: SourceRef): boolean {
   return owners?.includes(ctx.viewer.memberId) === true || playedBy(ctx, character.id).some((token) => tokenVisibleTo(ctx, token));
 }
 
-/** The tokens that play a character, from the context's map of them, built on first use. */
+/** The tokens that play a character, in the order of their ids. */
 function playedBy(ctx: Ctx, characterId: string): readonly Token[] {
-  if (!ctx.played) {
-    const played = new Map<string, Token[]>();
-    for (const token of Object.values(ctx.state.tokens)) {
-      if (!("ref" in token.actor)) continue;
-      const list = played.get(token.actor.ref);
-      if (list) list.push(token);
-      else played.set(token.actor.ref, [token]);
-    }
-    ctx.played = played;
-  }
+  ctx.played ??= playedOf(ctx.state.tokens);
   return ctx.played.get(characterId) ?? [];
+}
+
+const playedKept = new WeakMap<object, ReadonlyMap<string, readonly Token[]>>();
+
+/**
+ * The tokens that play each character, by its id. Kept per tokens
+ * collection, which is replaced and never changed (writable.ts), since a
+ * batch projects each character for every device in the room.
+ */
+function playedOf(tokens: RoomState["tokens"]): ReadonlyMap<string, readonly Token[]> {
+  const kept = playedKept.get(tokens);
+  if (kept) return kept;
+  const played = new Map<string, Token[]>();
+  for (const token of Object.values(tokens)) {
+    if (!("ref" in token.actor)) continue;
+    const list = played.get(token.actor.ref);
+    if (list) list.push(token);
+    else played.set(token.actor.ref, [token]);
+  }
+  for (const list of played.values()) list.sort((a, b) => (a.id < b.id ? -1 : 1));
+  if (!isWritable(tokens)) playedKept.set(tokens, played);
+  return played;
 }
 
 /**
@@ -5042,7 +5085,7 @@ function projectEntityKindCtx(ctx: Ctx, key: EntityKey): unknown {
     case "token":
       return value ? projectTokenCtx(ctx, value as Token) : null;
     case "character":
-      return value ? projectCharacter(ctx.state, ctx.viewer, value as Character) : null;
+      return value ? projectCharacter(ctx, value as Character) : null;
     case "template":
       return value ? projectTemplateCtx(ctx, value as AreaTemplate) : null;
     case "drawing":
@@ -5298,7 +5341,7 @@ function projectStateKindsCtx(ctx: Ctx): ProjectedState {
     fogTiles: projectFogTilesCtx(ctx),
     fogDrafts: projectMap(state.fogDrafts, (d) => projectFogDraftCtx(ctx, d)),
     tokens: projectMap(state.tokens, (t) => projectTokenCtx(ctx, t)),
-    characters: projectMap(state.characters, (c) => projectCharacter(state, viewer, c)),
+    characters: projectMap(state.characters, (c) => projectCharacter(ctx, c)),
     templates: projectMap(state.templates, (t) => projectTemplateCtx(ctx, t)),
     drawings: projectMap(state.drawings, (d) => projectDrawingCtx(ctx, d)),
     encounter: projectEncounterCtx(ctx),
@@ -5833,8 +5876,9 @@ export function dependents(state: RoomState, touched: EntityKey[], other?: RoomS
       tokenIds.add(token.id);
     }
   }
-  // A character's Ready trigger reaches players while a player owns any token of it (playerPlays), so a token placed or
-  // removed re-projects its character. A change of owners re-projects everything anyway (Tx global).
+  // A character's Ready trigger reaches players while a player owns any token of it (playerPlays), and its name and
+  // picture are what its tokens in a player's view show (shownCharacter), so a token placed, changed, removed, or come
+  // into or out of sight re-projects its character. A change of owners re-projects everything anyway (Tx global).
   for (const id of tokenIds) {
     const token = ownEntry(state.tokens, id);
     if (token && "ref" in token.actor) add(keys.character(token.actor.ref));

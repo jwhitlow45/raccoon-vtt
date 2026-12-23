@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 import { describeEvent, type LogNames } from "./logText.ts";
 import type { HpSource, LogEvent, SourceRef, Viewer } from "./model.ts";
 import { projectState } from "./project.ts";
-import { character, member, room, scene, token } from "./testutil.ts";
+import { character, member, numbered, room, scene, token } from "./testutil.ts";
 
 /*
  * Where an HP change came from, in words (docs/design/design-v1-damage-source.md
@@ -231,10 +231,10 @@ describe("a player's device names only what is in their view now (S3, D-261222-2
     const morgan: Viewer = { memberId: "p1", role: "player" };
     const bree: Viewer = { memberId: "p2", role: "player" };
     const strahd = (id: string, overrides: Parameters<typeof token>[1] = {}) => token(id, { name: "Count Strahd", nameHidden: true, publicName: "Hooded Stranger", actor: { ref: "strahd" }, ...overrides });
-    const table = (tokens: ReturnType<typeof token>[]) =>
+    const table = (tokens: ReturnType<typeof token>[], ownerIds: string[] = ["p2"]) =>
       room({
         members: state.members,
-        characters: { ...state.characters, strahd: character("strahd", { name: "Count Strahd", ownerIds: ["p2"] }) },
+        characters: { ...state.characters, strahd: character("strahd", { name: "Count Strahd", ownerIds }) },
         tokens: Object.fromEntries([state.tokens.tm!, ...tokens].map((t) => [t.id, t])),
       });
     /** The line as the reader's own copy of the table words it, applied from a roll or by a group save. */
@@ -270,10 +270,20 @@ describe("a player's device names only what is in their view now (S3, D-261222-2
       assert.equal(read([strahd("a", { visibility: "dm", ownerIds: [] })], morgan, CHARACTER), "The DM applied 9 damage to Morgan", "none in view");
     });
 
-    test("a token whose name is not hidden reads by that name and its number", () => {
-      assert.equal(read([strahd("a", { name: "Vampire", nameHidden: false, publicName: undefined })], morgan, CHARACTER), "a roll for Vampire");
-      const names: LogNames = { ...(projectState(table([strahd("a")]), morgan, { sceneId: "s1" }) as unknown as LogNames), viewer: morgan, tokenLabels: new Map([["a", { name: "Hooded Stranger", number: 2 }]]) };
-      assert.equal(describeEvent(damage(9, [15, 24], { ...BY_DM, rolled: true, creatures: [CHARACTER] }), names), "Morgan takes 9 damage from a roll for Hooded Stranger 2, 15/24 left.");
+    test("a source and a target read alike: by an open token's name and number where no player plays it, and by its own name where one does", () => {
+      const vampire = strahd("a", { name: "Vampire", nameHidden: false, publicName: undefined, number: 2 });
+      const cases = [
+        ["an open token, no player's", [vampire], [], "Vampire 2"],
+        ["an open token, Bree's character", [vampire], ["p2"], "Count Strahd"],
+        ["a hidden name, no player's", [strahd("a", { number: 2 })], [], "Hooded Stranger 2"],
+        ["a hidden name, Bree's character", [strahd("a", { number: 2 })], ["p2"], "Hooded Stranger 2"],
+      ] as const;
+      for (const [what, tokens, owners, name] of cases) {
+        const seen = projectState(numbered(table([...tokens], [...owners])), morgan, { sceneId: "s1" });
+        const names: LogNames = { ...(seen as unknown as LogNames), viewer: morgan };
+        assert.equal(describeEvent(damage(9, [15, 24], { ...BY_DM, rolled: true, creatures: [CHARACTER] }), names), `Morgan takes 9 damage from a roll for ${name}, 15/24 left.`, what);
+        assert.equal(describeEvent(damage(9, [15, 24], BY_DM, { characterId: "strahd" }), names), `The DM applied 9 damage to ${name}, 15/24 left.`, what);
+      }
     });
   });
 

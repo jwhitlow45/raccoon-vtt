@@ -7,7 +7,7 @@ import { hiddenIn, IN_R, IN_SIDE, idFrom, privTwins, revsIn, StampCopy, stampAt,
 import { FrameReader, IMAGE, numbersIn, T0, TRACK_END, type SeqTwinOptions } from "#shared/seqTestutil.ts";
 import { projectState } from "#shared/project.ts";
 import { named, SourceTable, sourceOf, sourceTable, type DiceAsked } from "#shared/sourceTestutil.ts";
-import { actor, customMonster, DM, member, P1, P2, rng, scene, token } from "#shared/testutil.ts";
+import { actor, character, customMonster, DM, imageRef, member, P1, P2, rng, scene, token } from "#shared/testutil.ts";
 import { forgetRememberedStamps } from "../assets/cleanup.ts";
 import { topZ } from "../../client/features/builder/stamps/rules.ts";
 import { RoomActor, type ActorDeps, type ActorOptions } from "./actor.ts";
@@ -921,6 +921,59 @@ describe("the DM's open group attack against Target's AC and without one", () =>
       const shown = (state: RoomState) => [...exactCopies(state, v.memberId)].map(([key, part]) => [key, part.shown]);
       assert.deepEqual(shown(against), shown(plain), `${v.memberId}'s exact part`);
     }
+  });
+});
+
+describe("a character's own name and picture behind a token that hides them", () => {
+  /** Varo, whom no player plays, on a token by Ayla that reads as a hooded figure. Each twin calls and draws him otherwise. */
+  const varo = (s: RoomState, name: string): void => {
+    const face = imageRef(`face-${name}`);
+    s.characters.varo = character("varo", { name: `Varo ${name}`, ownerIds: [], defaultImage: face });
+    s.tokens.hood = token("hood", { name: `Varo ${name}`, nameHidden: true, publicName: "Hooded figure", image: imageRef("cloak"), altImages: [face], actor: { ref: "varo" }, x: 6, y: 4 });
+  };
+  const HOOD = { tokenId: "hood" };
+  const hit: Op = { t: "actor.hp", target: HOOD, change: { kind: "damage", amount: 3 } };
+
+  test("P1 and the display get the same frames as the DM hits it, rolls for it, gives it a turn and hides it, live and on a reconnect", async (t) => {
+    const pair = await open(t, {
+      edit: (s, name, fixture) => {
+        varo(s, name);
+        fixture.hidden[name].names.push(`Varo ${name}`, `face-${name}`);
+      },
+    });
+    await both(pair, async (twin) => {
+      const named = () => projectState(twin.actor.committed.state, P1, { sceneId: null }).characters.varo!.name;
+      assert.equal(named(), "Hooded figure");
+      const steps: Op[] = [
+        hit,
+        { t: "dice.roll", tag: "0192f0a8-6c1e-7a4b-9c3d-2e1f0a9b8c7e", to: "all", rolls: [{ formula: "1d20+4", label: "Stealth", creature: { characterId: "varo" } }] },
+        { t: "encounter.start", entries: [{ id: "row", characterId: "varo", value: 12, label: `Varo ${twin.name}` }] },
+        { t: "encounter.next" } as Op,
+        { t: "token.update", tokenId: "hood", patch: { visibility: "dm" } },
+        hit,
+      ];
+      for (const [i, op] of steps.entries()) {
+        twin.to(2_000 + i * 100);
+        await twin.apply("dm", op);
+      }
+      assert.equal(named(), "Unknown creature");
+      twin.to(3_000);
+      await twin.reloadP1();
+    });
+    assert.ok(JSON.stringify(pair[0].p1.sent).includes("Unknown creature"), "P1 holds a copy of him");
+    same(pair, "Varo's name and picture");
+  });
+
+  test("a player's exact part counts the copy they hold, whatever his own name is, while players may apply damage", () => {
+    const shown = (name: string) => {
+      const state = sourceTable();
+      state.meta = { ...state.meta, settings: { ...state.meta.settings, playersApplyDamage: true } };
+      varo(state, name);
+      const part = [...exactCopies(state, "p1")].map(([key, copy]) => [key, copy.shown]);
+      assert.ok(part.some(([key]) => key === "character:varo"), "his copy counts");
+      return part;
+    };
+    assert.deepEqual(shown("of the Long Name and Many Titles"), shown("V"));
   });
 });
 

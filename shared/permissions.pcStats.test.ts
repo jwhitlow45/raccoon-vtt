@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import { keys } from "./keys.ts";
 import { CHARACTER_CHANGED } from "./limits.ts";
 import type { Character, PcStats, RoomState, Viewer } from "./model.ts";
 import { canApply, expectHash, expectOf, SYNC_STAMP_FULL } from "./permissions.ts";
-import { projectCharacter } from "./project.ts";
+import { projectEntity } from "./project.ts";
 import { ddbSyncPatchSchema, EXPECT_PARTS, onPlayerUndoStack, type CharacterExpect, type CharacterPatch, type DdbSyncPatch, type Op, type PcStatsPatch } from "./protocol.ts";
 import { applyOp } from "./reducer.ts";
 import { EMPTY_PC_STATS } from "./rules/pcStats.ts";
@@ -89,7 +90,7 @@ function synced(): RoomState {
 
 /** Bree as a player's own device holds her. */
 function asSeen(state: RoomState, viewer: Viewer): Character {
-  return projectCharacter(state, viewer, state.characters.bree!) as Character;
+  return projectEntity(keys.character("bree"), state, viewer, { sceneId: null }) as Character;
 }
 
 const sync = (patch: CharacterPatch, expect?: CharacterExpect): Op => ({ t: "character.update", characterId: "bree", patch, ...(expect ? { expect } : {}) });

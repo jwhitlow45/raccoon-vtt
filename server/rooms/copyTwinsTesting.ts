@@ -5,7 +5,7 @@ import type { RoomState, Viewer } from "#shared/model.ts";
 import { projectState, seatView, stableStringify } from "#shared/project.ts";
 import type { Op } from "#shared/protocol.ts";
 import { applyOp } from "#shared/reducer.ts";
-import { drawing, effect, entry, env, randomState, rng, scene, template, token } from "#shared/testutil.ts";
+import { character, drawing, effect, entry, env, imageRef, randomState, rng, scene, template, token } from "#shared/testutil.ts";
 import { exactOver, growthBound, linesHeld, playerReadings, readingAt, samePlace, sameScope, SizeGuard, touchedScenes, type ExactCopy, type ExactPlace, type FarParts, type FarScope } from "./sizeGuard.ts";
 
 /*
@@ -73,6 +73,10 @@ export const OMITTED: Record<string, (s: RoomState) => boolean> = {
     s.log = s.log.map((l) => (l === line ? { ...l, data } : l));
     return true;
   },
+  "the name and picture of a character whose token P1 sees hides them": (s) => {
+    s.characters.masked = { ...s.characters.masked!, name: "A name only the DM reads", defaultImage: imageRef("a-face-only-the-dm-sees") };
+    return true;
+  },
   "which hidden row's turn is under way, on creatures P1 sees": (s) => {
     const rows = s.encounter?.entries.filter((e) => e.id.startsWith("hidden-turn")) ?? [];
     const next = rows.find((e) => e.id !== s.encounter!.activeEntryId);
@@ -102,6 +106,9 @@ export function twinBase(seed: number): RoomState {
   state.tokens["turn-a"] = token("turn-a", { sceneId: scene, x: 1, y: 1, path: walk([true, true]) });
   state.tokens["turn-b"] = token("turn-b", { sceneId: scene, x: 2, y: 1, path: walk([true, true]) });
   state.meta = { ...state.meta, settings: { ...state.meta.settings, revealHiddenOnTurn: false } };
+  // A character no player plays, whose token on the players' scene hides its name.
+  state.characters.masked = character("masked", { name: "Varo", ownerIds: [], defaultImage: imageRef("varo") });
+  state.tokens["masked-t"] = token("masked-t", { sceneId: scene, x: 3, y: 1, name: "Varo", nameHidden: true, publicName: "Hooded figure", actor: { ref: "masked" } });
   state.encounter = {
     rev: 0,
     round: 1,

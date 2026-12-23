@@ -450,9 +450,10 @@ type HpLine = Extract<LogEvent, { type: "hp" }>;
  * (docs/design/design-v1-damage-source.md A3, S3). The DM reads every name
  * the view resolves. A player reads a token only while their view holds it,
  * never through the names kept for their own creatures, so a page loaded
- * before the creature left their sight never names it. A character they own
- * reads by its name, and any other by the name its token shows them, so a
- * disguise holds (D-261222-751).
+ * before the creature left their sight never names it. A character reads by
+ * the name on the player's copy, which for one they do not own is what its
+ * token shows them (shared/project.ts shownCharacter), so a line names it
+ * alike as a source and as a target.
  */
 function sourceName(names: LogNames, ref: SourceRef, player: string | null): string | null {
   if (player === null) {
@@ -467,12 +468,8 @@ function sourceName(names: LogNames, ref: SourceRef, player: string | null): str
   if (!character) return null;
   // A player's copy of another player's character names no owners.
   const owners: readonly string[] | undefined = character.ownerIds;
-  if (owners?.includes(player)) return character.name;
-  // By id, the order a snapshot sends, since a token that comes into view later stands last on a device until a reload.
-  const token = Object.values(names.tokens)
-    .filter((t) => "ref" in t.actor && t.actor.ref === ref.characterId)
-    .reduce<Token | undefined>((first, t) => (first === undefined || t.id < first.id ? t : first), undefined);
-  return token ? displayName(names, token) : null;
+  const inView = Object.values(names.tokens).some((t) => "ref" in t.actor && t.actor.ref === ref.characterId);
+  return owners?.includes(player) || inView ? character.name : null;
 }
 
 /** "Goblin 1", "Goblin 1 and Goblin 2", for the DM "Goblin 1, Goblin 2 and 3 more". */
