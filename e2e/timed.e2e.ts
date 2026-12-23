@@ -7,7 +7,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import type { Effect } from "#shared/model.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
-import { namedId, ConsoleWatch, openSideTab, OpSocket, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { namedId, ConsoleWatch, openSideTab, OpSocket, Shots, sideTabName, sleep, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 
 /**
  * Time spans on effects (docs/design/design-v1-calendar-c2c3.md 3), on the
@@ -676,7 +676,7 @@ describe("time spans on effects", () => {
             Object.defineProperty(max, "value", own);
             page.rvttPlaced = true;
             const box = page.document.activeElement;
-            // Over a selection a key replaces it: the follower's own box was selected whole, so it holds the key alone.
+            // The focused box is empty, so it holds the key alone.
             Object.getOwnPropertyDescriptor(Object.getPrototypeOf(box) as object, "value")!.set!.call(box, key!);
             box.dispatchEvent(new page.Event("input"));
           },
@@ -692,19 +692,42 @@ describe("time spans on effects", () => {
 
   test("fe1-cond-6. a key typed while a selected number follows another device is kept, so the next key adds to it", async () => {
     const panel = await openCard(dm, run.bree);
-    await maxHp(30)();
     const max = panel.getByLabel("Max HP", { exact: true });
-    await waitFor("Max HP", async () => ((await max.inputValue()) === "30" ? true : null));
-    await max.focus();
-    await max.selectText();
-    try {
-      await typeInTheGap("40", "7", maxHp(40));
-      await dm.keyboard.type("8");
-      assert.equal(await max.inputValue(), "78");
-    } finally {
-      // Escape throws the typed number away, so it is never sent and the next step's field follows again.
-      await dm.keyboard.press("Escape");
+    // Real keys. A key placed by a script inside the draw would test nothing: the note, the draw and the selection are one
+    // task, and no key lands in it. Each round moves the key a little toward the moment the change is drawn, so the rounds
+    // stay around that moment however long the change takes to arrive.
+    await max.evaluate((box) => {
+      const page = globalThis as unknown as { rvttKeyOver: string };
+      const field = box as unknown as { value: string; addEventListener(type: string, listener: (e: { key: string }) => void): void };
+      field.addEventListener("keydown", (e) => {
+        if (e.key === "7") page.rvttKeyOver = field.value;
+      });
+    });
+    const over = { "30": 0, "40": 0 };
+    let after = 10;
+    for (let round = 0; round < 50; round++) {
+      await maxHp(30)();
+      await waitFor("Max HP back at 30", async () => ((await max.inputValue()) === "30" ? true : null));
+      await max.focus();
+      await max.selectText();
+      try {
+        const change = sleep(Math.max(0, -after)).then(maxHp(40));
+        await sleep(Math.max(0, after));
+        await dm.keyboard.press("7");
+        await change;
+        await waitFor("40 on the DM's page", () => (dmSocket.state?.characters[run.bree]?.actor.hp.max === 40 ? true : null));
+        await dm.keyboard.press("8");
+        const held = await dm.evaluate(() => (globalThis as unknown as { rvttKeyOver: string }).rvttKeyOver);
+        assert.equal(await max.inputValue(), "78", `the key pressed ${after} ms after the change was sent, over ${held}`);
+        assert.ok(held === "30" || held === "40", `the key found the box holding ${held}`);
+        over[held]++;
+        after += held === "30" ? 2 : -2;
+      } finally {
+        // Escape throws the typed number away, so it is never sent and the field follows again.
+        await dm.keyboard.press("Escape");
+      }
     }
+    assert.ok(over["30"] >= 5 && over["40"] >= 5, `keys land on both sides of the draw: ${JSON.stringify(over)}`);
   });
 
   test("fe1-cond-7. a number following another device never touches a box of someone else's that has focus", async () => {
