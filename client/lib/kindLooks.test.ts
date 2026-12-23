@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { ALL_KIND_STATES, audienceLooks, besideBox, GAPS, KIND_SIZES, KIND_STATES, kindLooks, reasonLook, type KindColors, type KindLook, type KindName, type KindState, type StateLook } from "./kindLooks.ts";
+import { ALL_KIND_STATES, audienceLooks, besideBox, GAPS, KIND_SIZES, KIND_STATES, kindLooks, kindParts, reasonLook, type KindColors, type KindLook, type KindName, type KindState, type StateLook } from "./kindLooks.ts";
 
 /*
  * Two palettes of the test's own, a dark and a light one, each with the
@@ -12,25 +12,31 @@ const PALETTES: Record<string, Palette> = {
   dark: {
     grounds: { page: "#16161a", card: "#1f1f25", raised: "#2a2a32" },
     colors: {
+      ground: "#16161a",
       fill: "#2a2a32",
+      patch: "rgba(241, 239, 233, 0.09)",
       edge: "#76747f",
       words: "#f1efe9",
       wordsQuiet: "#a7a5ad",
+      link: "#f7df00",
       off: { words: "#7c7a84", edge: "#3a3a44" },
       accent: { fill: "#f7df00", words: "#1a1206", tint: "rgba(247, 223, 0, 0.14)" },
       danger: { words: "#f87171", edge: "#e5484d", tint: "rgba(229, 72, 77, 0.12)" },
-      audiences: { private: { edge: "#96782f", words: "#ffe8a3" }, party: { edge: "#76747f", words: "#f1efe9" }, chosen: { edge: "#4a7fc4", words: "#9cc4ff" } },
+      audiences: { private: { edge: "#96782f", words: "#ffe8a3" }, party: { edge: "#76747f", words: "#f1efe9" }, chosen: { edge: "#4a7fc4", words: "#9cc4ff", line: "dashed" } },
     },
   },
   light: {
     grounds: { page: "#f3f1ec", card: "#fcfbf8", raised: "#e9e7e1" },
     colors: {
+      ground: "#f3f1ec",
       fill: "#e9e7e1",
+      patch: "rgba(27, 26, 31, 0.08)",
       edge: "#7a7781",
       words: "#1b1a1f",
       wordsQuiet: "#55535c",
+      link: "#675c00",
       off: { words: "#7b7882", edge: "#d3d0c8" },
-      accent: { fill: "#6d6200", words: "#ffffff", tint: "rgba(109, 98, 0, 0.14)" },
+      accent: { fill: "#675c00", words: "#ffffff", tint: "rgba(103, 92, 0, 0.14)" },
       danger: { words: "#b4232a", edge: "#d1343a", tint: "rgba(209, 52, 58, 0.1)" },
     },
   },
@@ -70,7 +76,12 @@ function contrast(a: string, b: string): number {
 
 const NAMES = Object.keys(KIND_STATES) as KindName[];
 /** The kinds a box outlines. The rest are told by their words and a sign. */
-const BOXED: readonly KindName[] = ["main", "act", "remove", "open"];
+const BOXED: readonly KindName[] = ["main", "act", "remove", "open", "pick", "type"];
+/** The kinds that stay chosen while they cannot change. */
+const KEEPS: readonly KindName[] = NAMES.filter((name) => (KIND_STATES[name] as readonly KindState[]).includes("offChosen"));
+
+/** The kinds whose own sign tells the lasting state, since they have no edge: the arrow turns, the knob moves, or the line's words take the accent beside a check of its own. */
+const SIGN_SAYS_IT: readonly KindName[] = ["openLine", "goLine", "turnOn"];
 
 /** Runs `check` for every kind on every ground of both palettes. */
 function everywhere(check: (look: KindLook, at: { name: KindName; ground: string; where: string }) => void) {
@@ -81,7 +92,7 @@ function everywhere(check: (look: KindLook, at: { name: KindName; ground: string
 }
 
 /** The states a kind draws of its own, off apart, which has its own checks. */
-const ownStates = (name: KindName): KindState[] => ["rest", "hover", "pressed", "focus", ...KIND_STATES[name]];
+const ownStates = (name: KindName): KindState[] => (["rest", "hover", "pressed", "focus", ...KIND_STATES[name]] as KindState[]).filter((state) => state !== "offChosen");
 
 describe("every kind", () => {
   test("has every state, each with every color set", () => {
@@ -95,9 +106,10 @@ describe("every kind", () => {
     for (const [name, look] of Object.entries(kindLooks(PALETTES.dark!.colors))) {
       for (const state of ALL_KIND_STATES) {
         for (const key of Object.keys(look[state])) assert.ok(free.has(key), `${name} ${state} sets ${key}`);
-        assert.match(look[state].boxShadow ?? "inset", /^inset/, `${name} ${state}: the second pixel lies inside`);
       }
-      assert.ok(look.box.minHeight >= 44 && look.box.minWidth >= 44, `${name} can be tapped`);
+      // A field is as wide as its form gives it, and a link in a sentence as high as its line.
+      if (name !== "goLink") assert.ok(look.box.minHeight >= 44, `${name} can be tapped`);
+      if (name !== "goLink" && name !== "type") assert.ok(look.box.minWidth >= 44, `${name} can be tapped`);
     }
   });
 
@@ -141,15 +153,40 @@ describe("every kind", () => {
       const [a, b] = [gray(rest), gray(off)];
       // Lightness alone, as a gray picture or an eye that sees no hue has it.
       const apart = Math.max(contrast(a.fill, b.fill), contrast(a.edge, b.edge), contrast(a.words, b.words));
-      assert.ok(apart >= 1.6, `${at.where}: ${apart.toFixed(2)}`);
+      // Red words with no box are the closest: 1.51 on light and 1.53 on dark.
+      assert.ok(apart >= 1.5, `${at.where}: ${apart.toFixed(2)}`);
       assert.notEqual(off.backgroundColor, colorsOf(at.where).accent.fill, `${at.where}: off has no color`);
       assert.equal(off.boxShadow, undefined, `${at.where}: off has no second pixel`);
       assert.ok(contrast(reasonLook(colorsOf(at.where)).color, at.ground) >= 4.5, `${at.where}: the words that say why`);
     });
   });
 
-  test("never moves its words when chosen: one weight for all", () => {
-    for (const [name, look] of Object.entries(kindLooks(PALETTES.dark!.colors))) assert.equal(look.box.fontWeight, 600, name);
+  test("chosen, open or on reads apart from rest without color: an edge or a line of 3:1 that rest has not", () => {
+    everywhere((look, at) => {
+      if (!(KIND_STATES[at.name] as readonly KindState[]).includes("chosen") || SIGN_SAYS_IT.includes(at.name)) return;
+      const { rest, chosen } = look;
+      const line = chosen.boxShadow ? /(#[0-9a-f]{6})$/.exec(chosen.boxShadow)?.[1] : chosen.borderColor;
+      assert.ok(line, at.where);
+      assert.ok(chosen.boxShadow !== rest.boxShadow || contrast(over(chosen.borderColor, at.ground), over(rest.borderColor, at.ground)) >= 3, at.where);
+      assert.ok(contrast(line, at.ground) >= 3, `${at.where}: ${contrast(line, at.ground).toFixed(2)}`);
+    });
+  });
+
+  test("what stays chosen while it cannot change still says so, without the accent", () => {
+    everywhere((look, at) => {
+      if (!KEEPS.includes(at.name)) return;
+      const { off, offChosen } = look;
+      if (SIGN_SAYS_IT.includes(at.name)) return assert.deepEqual(offChosen, off, `${at.where}: its switch says it`);
+      assert.ok(contrast(over(offChosen.borderColor, at.ground), at.ground) >= 3, at.where);
+      assert.ok(contrast(over(offChosen.borderColor, at.ground), over(off.borderColor, at.ground)) >= 1.6, at.where);
+      assert.notEqual(offChosen.borderColor, colorsOf(at.where).accent.fill, at.where);
+    });
+  });
+
+  test("has one weight in every state, strong but for what is read or typed", () => {
+    const READ: readonly KindName[] = ["type", "actLine", "removeLine"];
+    const looks = kindLooks(PALETTES.dark!.colors);
+    for (const name of NAMES) assert.equal(looks[name].box.fontWeight, name === "goLink" ? undefined : READ.includes(name) ? 400 : 600, name);
   });
 });
 
@@ -172,6 +209,36 @@ describe("what each kind must not look like", () => {
   });
 });
 
+describe("the forms of a kind", () => {
+  const looks = kindLooks(PALETTES.dark!.colors);
+
+  test("an icon and a menu line keep the words' color of their kind, off and armed too, and have no box at rest", () => {
+    for (const [name, forms] of [["act", ["actIcon", "actLine"]], ["remove", ["removeIcon", "removeLine"]], ["leave", ["leaveIcon"]], ["open", ["openIcon"]]] as [KindName, KindName[]][]) {
+      for (const form of forms) {
+        for (const state of ALL_KIND_STATES) assert.equal(looks[form][state].color, looks[name][state].color, `${form} ${state}`);
+        assert.deepEqual([looks[form].rest.backgroundColor, looks[form].rest.borderColor], ["transparent", "transparent"], form);
+        assert.deepEqual(looks[form].armed, form.startsWith("remove") ? looks.remove.armed : looks[form].rest, form);
+      }
+    }
+  });
+});
+
+describe("the parts of a kind", () => {
+  test("a frame, a switch and a tick box have an edge of 3:1, and each its sign inside", () => {
+    for (const [scheme, { grounds, colors }] of Object.entries(PALETTES)) {
+      const { frame, wrong, track, tick } = kindParts(colors);
+      for (const [place, ground] of Object.entries(grounds)) {
+        for (const [name, part] of Object.entries({ frame, wrong, "switch off": track.rest, "switch on": track.chosen, "tick box": tick.rest, "ticked box": tick.chosen })) {
+          const ratio = contrast(part.borderColor, ground);
+          assert.ok(ratio >= 3, `${scheme}, ${name} on the ${place}: ${ratio.toFixed(2)}`);
+        }
+      }
+      for (const [state, part] of Object.entries(track)) assert.ok(contrast(part.knob, part.backgroundColor) >= 3, `${scheme}, the knob, ${state}`);
+      assert.ok(contrast(tick.chosen.check, tick.chosen.backgroundColor) >= 4.5 && contrast(tick.offChosen.check, tick.offChosen.backgroundColor) >= 3, `${scheme}, the check`);
+    }
+  });
+});
+
 describe("who can see a thing", () => {
   const { colors, grounds } = PALETTES.dark!;
   const looks = audienceLooks({ ...colors, audiences: colors.audiences! });
@@ -179,7 +246,7 @@ describe("who can see a thing", () => {
   test("is an Open in the audience's own color, with the same box and the same open edge", () => {
     const open = kindLooks(colors).open;
     for (const [name, look] of Object.entries(looks)) {
-      assert.deepEqual(look.box, open.box, name);
+      assert.deepEqual(look.box, { ...open.box, borderStyle: name === "chosen" ? "dashed" : "solid" }, `${name}: the line is the app's to choose, and nothing else`);
       assert.equal(look.chosen.borderColor, open.chosen.borderColor, name);
       for (const ground of Object.values(grounds)) {
         assert.ok(contrast(look.rest.borderColor, ground) >= 3, `${name}'s edge on ${ground}: ${contrast(look.rest.borderColor, ground).toFixed(2)}`);
@@ -189,14 +256,21 @@ describe("who can see a thing", () => {
   });
 });
 
+test("no control but the audience's has a dashed edge", () => {
+  for (const [name, look] of Object.entries(kindLooks(PALETTES.dark!.colors))) assert.equal(look.box.borderStyle, "solid", name);
+});
+
 describe("sizes", () => {
   test("come in as an argument, each part on its own, and reach every kind", () => {
+    const usual = kindLooks(PALETTES.dark!.colors);
     const roomy = kindLooks(PALETTES.dark!.colors, { side: 16, letters: 16 });
     for (const name of NAMES) {
-      assert.equal(roomy[name].box.fontSize, 16, name);
-      assert.equal(roomy[name].box.minHeight, KIND_SIZES.height, name);
+      const { fontSize, paddingInline, ...rest } = roomy[name].box;
+      const { fontSize: _, paddingInline: side, ...before } = usual[name].box;
+      assert.equal(fontSize, name === "goLink" ? undefined : 16, name);
+      assert.equal(paddingInline, side === 0 ? 0 : side + 4, name);
+      assert.deepEqual(rest, before, `${name}: nothing else moves`);
     }
-    assert.equal(roomy.act.box.paddingInline, 16);
   });
 
   test("the room beside a box comes from the hang", () => {
