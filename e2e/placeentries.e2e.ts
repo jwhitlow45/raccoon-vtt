@@ -58,6 +58,7 @@ const patConsole = new ConsoleWatch("pat");
 
 const run = {
   roomId: "",
+  password: "",
   roomName: `E2E place entries ${new Date().toISOString().slice(0, 19)}`,
   sceneId: "",
   bounds: { w: 30, h: 20 },
@@ -164,8 +165,15 @@ async function openPanel(page: Page, title: string): Promise<Locator> {
   return page.locator(`dialog[data-rvtt-sheet][aria-label="${title}"]`);
 }
 
+/** Leaves the item an earlier step left open in a panel, for its list. */
+async function toList(page: Page, title: string): Promise<void> {
+  const back = page.getByRole("button", { name: `Back to ${title}`, exact: true });
+  if (await back.isVisible()) await back.click();
+}
+
 async function openEncounter(page: Page, name: string): Promise<Locator> {
   const panel = await openPanel(page, "Encounters");
+  await toList(page, "Encounters");
   await panel.getByRole("button", { name: new RegExp(`^${name}`) }).first().click();
   await panel.getByRole("button", { name: "Place in the middle of the view", exact: true }).waitFor();
   return panel;
@@ -176,6 +184,7 @@ const inTheMiddle = (panel: Locator) => panel.getByRole("button", { name: "Place
 
 async function openCharacter(page: Page, name: string): Promise<Locator> {
   const panel = await openPanel(page, "Characters");
+  await toList(page, "Characters");
   await panel.getByRole("button", { name: new RegExp(`^${name}`) }).first().click();
   return panel;
 }
@@ -241,6 +250,7 @@ describe("raccoon-vtt: the ways into placing by keys", { timeout: 900_000 }, () 
     await dm.goto(`${server.origin}/`);
     await dm.getByLabel("Room name").fill(run.roomName);
     await dm.getByLabel("Your name").fill("Dana the DM");
+    run.password = await dm.getByLabel("Player password").inputValue();
     await dm.getByRole("button", { name: "Create room" }).click();
     await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
     const link = (await dm.locator("code").first().textContent()) ?? "";
@@ -456,6 +466,7 @@ describe("raccoon-vtt: the ways into placing by keys", { timeout: 900_000 }, () 
 
   test("fe3n-10. with a token selected and the Pin tool on but no marker, H still hides the token", async () => {
     await clearMap();
+    await reopenAt(dm, WIDE);
     const id = uuidv7();
     await ops.send({ t: "token.create", token: { id, sceneId: run.sceneId, size: "medium", visibility: "all", kind: "monster", name: "Ogre", x: 5, y: 5, disposition: "hostile", actor: { inline: actor(30) } } });
     await waitFor("the ogre", () => dmSocket.state?.tokens[id]);
@@ -497,6 +508,7 @@ describe("raccoon-vtt: the ways into placing by keys", { timeout: 900_000 }, () 
     await panel.getByRole("button", { name: "Add a companion", exact: true }).click();
     await panel.getByText("Goes in the middle of your view.").waitFor();
     await panel.getByRole("textbox", { name: "Name", exact: true }).fill("Owl");
+    await panel.getByRole("textbox", { name: "HP", exact: true }).fill("1");
     const where = await clearAbove(dm, panel);
     await panel.getByRole("button", { name: "Add and place", exact: true }).click();
     const owl = await waitFor("the owl", () => tokensNamed("Owl")[0]);
@@ -507,7 +519,7 @@ describe("raccoon-vtt: the ways into placing by keys", { timeout: 900_000 }, () 
     await clearMap();
     patContext = await browser.newContext({ viewport: PHONE, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
     const headers = { Origin: server.origin, "content-type": "application/json" };
-    const joined = await patContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: {} });
+    const joined = await patContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password: run.password } });
     assert.ok(joined.ok(), `joining answered ${joined.status()}`);
     const { ticket } = (await joined.json()) as { ticket: string };
     const done = await patContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name: "Pat", color: "#4cc9f0" } });
@@ -520,9 +532,9 @@ describe("raccoon-vtt: the ways into placing by keys", { timeout: 900_000 }, () 
     await pat.goto(`${server.origin}/r/${run.roomId}`);
     await pat.getByRole("status", { name: "Connected" }).first().waitFor();
     await pat.locator(".konvajs-content").first().waitFor();
+    // Pat's one character opens by itself.
     const panel = await openPanel(pat, "Characters");
     const place = panel.getByRole("button", { name: "Place my token", exact: true });
-    if (!(await place.isVisible())) await panel.getByRole("button", { name: /^Wren/ }).first().click();
     await place.waitFor();
     const where = await clearAbove(pat, panel);
     await place.tap();

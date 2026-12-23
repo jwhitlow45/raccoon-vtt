@@ -187,15 +187,27 @@ async function clearTokens(): Promise<void> {
 
 async function statueAt(x: number, y: number): Promise<string> {
   const id = uuidv7();
-  await ops.send({ t: "token.create", token: { id, sceneId: run.sceneId, size: "medium", visibility: "all", kind: "monster", name: "Statue", x, y, disposition: "hostile" } });
+  const actor = { hp: { cur: 7, max: 7, temp: 0 }, life: "alive", ac: 15, speeds: { walk: 30 }, initBonus: 1, passivePerception: 9, senses: "", effects: [], deathSaves: { ok: 0, fail: 0 }, notes: "", dmNotes: "" };
+  await ops.send({ t: "token.create", token: { id, sceneId: run.sceneId, size: "medium", visibility: "all", kind: "monster", name: "Statue", x, y, disposition: "hostile", actor: { inline: actor } } });
   await waitFor("the statue", () => dmSocket.state?.tokens[id]);
   return id;
 }
 
+/** A statue's token window. The server numbers a name placed before: "Statue 2". */
+const STATUE = /^Statue( \d+)? actions$/;
+
 /** Selects the statue at a cell with a tap, which opens its token window. */
 async function tapStatue(x: number, y: number): Promise<void> {
   await tapCell(dm, BOUNDS, { x, y });
-  await dm.getByRole("dialog", { name: "Statue actions" }).waitFor();
+  await dm.getByRole("dialog", { name: STATUE }).waitFor();
+}
+
+/** Opens the room anew, and waits until it takes keys. */
+async function reopened(page: Page): Promise<void> {
+  await reopenRoom(page);
+  await page.getByRole("status", { name: "Connected" }).first().waitFor();
+  await page.locator('nav[aria-label="Tools"] button[data-active="true"]').first().waitFor();
+  await page.locator(".konvajs-content").filter({ visible: true }).first().waitFor();
 }
 
 /** A key with focus off everything, so it reaches the room. */
@@ -239,6 +251,14 @@ async function dmPhone(width: number, height: number): Promise<{ context: Browse
   return { context, page };
 }
 
+/** Where the first ghost would be drawn on flat ground: a step off the platform also drops the ghost by the platform's height. */
+async function flatGhost(page: Page): Promise<Point> {
+  const [ghost] = await ghostMiddles(page);
+  const cell = await isoCellAt(page, ghost!);
+  assert.ok(cell, `the ghost lies on a cell's drawn middle: ${JSON.stringify(ghost)}`);
+  return (await isoPoints(page, [{ ...drawnMiddle(cell), z: 0 }]))[0]!;
+}
+
 async function isoOn(turn: 0 | 1 | 2 | 3): Promise<void> {
   await waitFor("the test hook", () => dm.evaluate(() => ("__rvttIsoHook" in globalThis ? true : null)));
   await dm.evaluate((t) => {
@@ -250,12 +270,12 @@ async function isoOn(turn: 0 | 1 | 2 | 3): Promise<void> {
   await dm.waitForTimeout(400);
 }
 
-/** The map's part between the top bar and a phone's options row, on the page. */
+/** The map's part between the top bar and the line over a phone's options row, on the page. */
 async function clearMap(page: Page): Promise<{ left: number; right: number; top: number; bottom: number }> {
   const canvas = await mapCanvasBox(page);
   const bar = (await page.locator("header").first().boundingBox())!;
-  const options = (await row(page).boundingBox())!;
-  return { left: canvas.x, right: canvas.x + canvas.width, top: bar.y + bar.height, bottom: options.y };
+  const line = (await page.locator('[data-options-line="shown"]').boundingBox())!;
+  return { left: canvas.x, right: canvas.x + canvas.width, top: bar.y + bar.height, bottom: line.y };
 }
 
 describe("raccoon-vtt: placing on the map by keys", { timeout: 600_000 }, () => {
@@ -362,9 +382,9 @@ describe("raccoon-vtt: placing on the map by keys", { timeout: 600_000 }, () => 
   }
 
   test("pk-4. three goblins from their card by keys: the ghosts stand round a standing monster as a click's tokens do, and Enter sends the click's own inputs", async () => {
-    await ops.send({ t: "scene.update", sceneId: run.sceneId, patch: { gridShape: "square" } });
-    await waitFor("squares in the DM's copy", () => (dmSocket.state?.scenes[run.sceneId]?.gridShape ?? "square") === "square" || null);
-    await reopenRoom(dm);
+    await ops.send({ t: "scene.update", sceneId: run.sceneId, patch: { gridShape: "squares" } });
+    await waitFor("squares in the DM's copy", () => (dmSocket.state?.scenes[run.sceneId]?.gridShape ?? "squares") === "squares" || null);
+    await reopened(dm);
     const place = await goblinCard(3);
     await place.focus();
     await dm.keyboard.press("Enter");
@@ -447,7 +467,7 @@ describe("raccoon-vtt: placing on the map by keys", { timeout: 600_000 }, () => 
     await markerFocused(dm);
     await placing(1, () => dm.keyboard.press("Enter"));
     const bar = dm.getByRole("dialog", { name: /actions$/ });
-    await waitFor("the new token's window", async () => ((await bar.first().getAttribute("aria-label")) !== "Statue actions" ? true : null));
+    await waitFor("the new token's window", async () => (STATUE.test((await bar.first().getAttribute("aria-label")) ?? "Statue actions") ? null : true));
     await focusIs(dm, (await bar.first().getAttribute("aria-label")) ?? "", "focus on the new token's window");
     await clearTokens();
   });
@@ -489,7 +509,7 @@ describe("raccoon-vtt: placing on the map by keys", { timeout: 600_000 }, () => 
     await ops.send({ t: "build.height", sceneId: run.sceneId, cells: PLATFORM.map((c) => `${c.x},${c.y}`), height: 10 });
     await ops.send({ t: "build.edge", sceneId: run.sceneId, edges: PLATFORM.map((c) => ({ key: `${c.x},${c.y},w`, feature: { kind: "wall" as const } })) });
     await waitFor("the platform", () => Object.keys(dmSocket.state?.buildChunks ?? {}).length > 0 || null);
-    await reopenRoom(dm);
+    await reopened(dm);
     await keyOnMap(dm, "t");
     await markerFocused(dm);
     const start = (await ghostsAt(dm))[0]!;
@@ -515,11 +535,11 @@ describe("raccoon-vtt: placing on the map by keys", { timeout: 600_000 }, () => 
       await keyOnMap(dm, "t");
       await markerFocused(dm);
       for (const [key, times] of [["ArrowUp", 1], ["ArrowRight", 6]] as const) {
-        const [before] = await ghostMiddles(dm);
+        const before = await flatGhost(dm);
         await dm.keyboard.press(key);
         await dm.waitForTimeout(150);
-        const [then] = await ghostMiddles(dm);
-        assert.ok(key === "ArrowUp" ? then!.y < before!.y : then!.x > before!.x, `turn ${turn}: ${key} moved the ghost ${JSON.stringify([before, then])}`);
+        const then = await flatGhost(dm);
+        assert.ok(key === "ArrowUp" ? then.y < before.y : then.x > before.x, `turn ${turn}: ${key} moved the ghost ${JSON.stringify([before, then])}`);
         for (let i = 1; i < times; i++) await dm.keyboard.press(key);
       }
       await dm.waitForTimeout(200);
@@ -548,7 +568,7 @@ describe("raccoon-vtt: placing on the map by keys", { timeout: 600_000 }, () => 
     await isoOn(0);
     await keyOnMap(dm, "t");
     await markerFocused(dm);
-    // The scene's middle lies under the platform, so a few steps round the start reach its top.
+    // The platform stands over the scene's middle, so a few steps round the start reach its top.
     let up = false;
     for (const key of ["ArrowDown", "ArrowRight", "ArrowDown", "ArrowRight", "ArrowUp", "ArrowUp", "ArrowUp", "ArrowLeft", "ArrowLeft", "ArrowLeft", "ArrowLeft"]) {
       await dm.keyboard.press(key);
@@ -571,9 +591,9 @@ describe("raccoon-vtt: placing on the map by keys", { timeout: 600_000 }, () => 
   });
 
   test("pk-11. another floor ends the marker and says so, focus goes to the map, and Add token then places on that floor", async () => {
-    await ops.send({ t: "scene.create", scene: { id: run.upper, name: "Yard", bounds: BOUNDS, fogEnabled: false }, floor: { beside: run.sceneId, side: "above", besideName: "Ground", name: "Upper floor" } });
+    await ops.send({ t: "scene.create", scene: { id: run.upper, name: "Yard", bounds: BOUNDS }, floor: { beside: run.sceneId, side: "above", besideName: "Ground", name: "Upper floor" } });
     await waitFor("the upper floor", () => dmSocket.state?.scenes[run.upper]);
-    await reopenRoom(dm);
+    await reopened(dm);
     await (await goblinCard(3)).focus();
     await dm.keyboard.press("Enter");
     await markerFocused(dm);
@@ -634,7 +654,7 @@ describe("raccoon-vtt: placing on the map by keys", { timeout: 600_000 }, () => 
 
   test("pk-14. a hidden goblin placed by keys reaches neither Pat nor the display, and the preview of a player takes no marker", async () => {
     await dm.bringToFront();
-    await reopenRoom(dm);
+    await reopened(dm);
     await (await goblinCard(1, true)).focus();
     await dm.keyboard.press("Enter");
     await markerFocused(dm);

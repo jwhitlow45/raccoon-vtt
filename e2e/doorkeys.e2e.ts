@@ -86,10 +86,14 @@ function doorState(socket = dmSocket): string | undefined {
 }
 
 const closedPill = () => dm.getByRole("group", { name: "Closed door" });
-const doorRow = () => dm.getByRole("tabpanel", { name: "Outliner" }).getByRole("treeitem", { name: /^Door/ }).first();
+/** The door's own row. By its title, since the group's header reads "Doors 1". */
+const ROW = '[role="treeitem"][title="Show Door on the map"]';
+const doorRow = () => dm.getByRole("tabpanel", { name: "Outliner" }).locator(ROW);
 
+/** A click 12 px to the right of the door's line, at any zoom: Thorn's token reaches the line, and takes a click there. */
 async function clickDoor(page = dm): Promise<void> {
-  const p = await pagePoint(page, run.bounds, { x: 6, y: 5.5 });
+  const line = await pagePoint(page, run.bounds, { x: 6, y: 5.5 });
+  const p = { x: line.x + 12, y: line.y };
   await page.mouse.click(p.x, p.y);
 }
 
@@ -113,6 +117,18 @@ async function openFromRow(): Promise<void> {
   await openSideTab(dm, "Outliner");
   await doorRow().focus();
   await dm.keyboard.press("Enter");
+}
+
+const panelsButton = () => dm.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Panels/ });
+
+/** Narrows the DM's window past the side panel, and leaves no sheet open: the panel shown there turns into one where it was picked since the last sheet closed. */
+async function narrowTo(width: number, height: number): Promise<void> {
+  await dm.setViewportSize({ width, height });
+  await dm.getByRole("tablist", { name: "Panels" }).waitFor({ state: "hidden" });
+  const sheet = dm.locator("dialog[data-rvtt-sheet][open]");
+  if ((await sheet.count()) === 0) return;
+  await panelsButton().click();
+  await sheet.waitFor({ state: "detached" });
 }
 
 describe("raccoon-vtt: doors by keys, and Escape while placing", { timeout: 600_000 }, () => {
@@ -273,13 +289,13 @@ describe("raccoon-vtt: doors by keys, and Escape while placing", { timeout: 600_
     await closedPill().waitFor({ state: "hidden" });
   });
 
-  test("fe3d-4. a door that goes on another device gives the pop-up's focus back to the page", async () => {
+  test("fe3d-4. a door that goes on another device gives the pop-up's focus back to the Outliner", async () => {
     await openFromRow();
     await focusIs(dm, "Open", "focus as the pop-up opens");
     await ops.send({ t: "build.edge", sceneId: run.sceneId, edges: [{ key: DOOR, feature: null }] });
     await closedPill().waitFor({ state: "hidden" });
-    // Its row went with it, so focus goes home to the map.
-    await focusIs(dm, "Map", "focus after the door goes");
+    // Its row went with it, so focus goes to the tab of the panel the row was in.
+    await focusIs(dm, "Outliner", "focus after the door goes");
   });
 
   // These two need the placement marker on the map (features/placing/host.ts).
@@ -294,12 +310,12 @@ describe("raccoon-vtt: doors by keys, and Escape while placing", { timeout: 600_
   });
 
   test("fe3d-6. with a panel's sheet open over the map, the first Escape closes the sheet and the next stops placing", async () => {
-    await dm.setViewportSize({ width: 390, height: 844 });
+    await narrowTo(390, 844);
     await dm.locator("[data-focus-page]").focus();
     await dm.keyboard.press("t");
     await dm.locator("[data-place-marker]").waitFor();
-    await dm.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Panels/ }).click();
-    await dm.getByRole("region", { name: "Panels" }).getByRole("button", { name: "Log", exact: true }).click();
+    await panelsButton().click();
+    await dm.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Log( ?\d+ unread)?$/ }).click();
     const sheet = dm.getByRole("region", { name: "Log" }).first();
     await sheet.waitFor();
     await dm.keyboard.press("Escape");

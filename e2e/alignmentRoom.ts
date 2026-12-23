@@ -9969,6 +9969,8 @@ export function placingAlignmentTests(): void {
         await page.keyboard.press("Escape");
         await rest.waitFor({ state: "detached" });
       }
+      // At 200% Add token was picked in the Setup tools menu, whose button has focus after it and opens the menu on an arrow.
+      await page.evaluate(() => (globalThis as unknown as { document: { activeElement: { blur?(): void } | null } }).document.activeElement?.blur?.());
       await page.keyboard.press("ArrowUp");
       if (await shows(marker)) {
         await sweep.measure(page, "pk-row-blank-marker", row);
