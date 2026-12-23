@@ -583,22 +583,27 @@ export function FindButton(props: { openSheet(): OpenSheet | null }) {
 }
 
 /**
- * An icon with its name under it, for the phone toolbar. Icons alone left
- * the DM guessing which of nine was the fog and which the grid (UD-13).
+ * An icon with its name under it, for the toolbar and the side panel's
+ * tabs. Icons alone left the DM guessing which of nine was the fog and
+ * which the grid (UD-13).
  * The name stays readable to screen readers: a tool button's own label
  * replaces it anyway, and the Panels button has no other, so hiding it
  * left that button named only by its badge ("3 unread").
+ * `cut` ends a name its box is too narrow for in an ellipsis.
  */
-export function Stacked(props: { icon: ReactNode; text: string }) {
+export function Stacked(props: { icon: ReactNode; text: string; cut?: boolean }) {
   return (
-    <span style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 3 }}>
+    <span style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 3, ...(props.cut ? { minWidth: 0 } : null) }}>
       {props.icon}
-      <span style={{ fontSize: theme.font.tiny, lineHeight: 1, whiteSpace: "nowrap" }}>
+      <span style={{ fontSize: theme.font.tiny, lineHeight: 1, whiteSpace: "nowrap", ...(props.cut ? CUT_NAME : null) }}>
         {props.text}
       </span>
     </span>
   );
 }
+
+/** A line as tall as its letters would cut the tail of a "p" where it hides what passes its box, so the box takes that room below and gives it back. */
+const CUT_NAME: CSSProperties = { maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", paddingBottom: theme.space(0.5), marginBottom: -theme.space(0.5) };
 
 /**
  * A small count of unread messages beside a panel's name, or on the

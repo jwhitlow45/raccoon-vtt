@@ -3654,7 +3654,7 @@ function SidePane(props: {
   const header = props.subpage ? (
     <SheetHeader compact title={props.subpage.title} back={subpageBack(props.subpage)} titleRef={titleRef} titleId={titleId} />
   ) : props.cutTitle ? (
-    // On a touch pointer, a name the tab row does not show, an icon-only tab's or one More cuts, is named in full above the panel (docs/design/design-v1-panel-tabs.md 3.8, docs/design/design-v1-icons-2.md 3.1). A subpage's header names it in its Back instead.
+    // On a touch pointer, a name More cuts is named in full above the panel (docs/design/design-v1-panel-tabs.md 3.8, docs/design/design-v1-icons-2.md 3.1). A subpage's header names it in its Back instead.
     <SheetHeader compact title={props.cutTitle} />
   ) : null;
   return (

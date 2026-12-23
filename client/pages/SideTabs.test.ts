@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 /*
- * An icon-only tab first took its panel's title as its `aria-label`, which
- * replaced the badge's hidden words: "Log 2 unread" was read as "Log"
- * (ICONS2-ASTRA-03). Its name is a hidden title beside the badge instead,
- * as a named tab's is its text beside the badge.
+ * A tab that drew its icon alone first took its panel's title as its
+ * `aria-label`, which replaced the badge's hidden words: "Log 2 unread" was
+ * read as "Log" (ICONS2-ASTRA-03). A tab's name is its drawn title and then
+ * the badge, whether the title stands beside its icon or under it.
  */
 
 const { createElement } = await import("react");
@@ -27,19 +27,18 @@ function spokenName(markup: string): string {
     .trim();
 }
 
-function tab(id: string, alone: boolean, count: number, label?: string): string {
+function tab(id: string, stacked: boolean, count: number, label?: string): string {
   const panel = panelById(id);
   assert.ok(panel);
   return renderToStaticMarkup(
     createElement(PanelTab, {
       panel,
-      alone,
+      stacked,
       tabRef: undefined,
       id: `tab-${id}`,
       chosen: false,
       controls: undefined,
       describedBy: undefined,
-      tipHost: null,
       stop: false,
       index: 0,
       onClick: () => {},
@@ -49,11 +48,11 @@ function tab(id: string, alone: boolean, count: number, label?: string): string 
   );
 }
 
-describe("a panel's tab, its icon alone", () => {
-  test("keeps the badge's unread count in its name, as the tab with its name does", () => {
-    const alone = tab("log", true, 2);
-    assert.doesNotMatch(alone, /aria-label=/, "no label that would replace the badge's words");
-    assert.equal(spokenName(alone), "Log 2 unread");
+describe("a panel's tab, its icon over its name", () => {
+  test("keeps the badge's unread count in its name, as the tab with its name beside the icon does", () => {
+    const over = tab("log", true, 2);
+    assert.doesNotMatch(over, /aria-label=/, "no label that would replace the badge's words");
+    assert.equal(spokenName(over), "Log 2 unread");
     assert.equal(spokenName(tab("log", false, 2)), "Log 2 unread");
   });
 
@@ -61,7 +60,12 @@ describe("a panel's tab, its icon alone", () => {
     assert.equal(spokenName(tab("dm", true, 1, "1 upload waiting")), "DM 1 upload waiting");
   });
 
-  test("is named by its title alone with no badge", () => {
-    assert.equal(spokenName(tab("tracker", true, 0)), "Initiative");
+  test("shows its title, so it has no tooltip and no hidden copy of it", () => {
+    for (const stacked of [true, false]) {
+      const markup = tab("tracker", stacked, 0);
+      assert.equal(spokenName(markup), "Initiative");
+      assert.equal(markup.match(/Initiative/g)?.length, 1);
+      assert.doesNotMatch(markup, /tooltip|title=|clip-path/);
+    }
   });
 });

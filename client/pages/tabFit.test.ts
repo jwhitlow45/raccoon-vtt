@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { fitTabs, headerNamesOpen, ICON_TAB, keptOrder, MORE_CAP, moreReserve, nameCut, rowNamesOpen, rowWidth, tabLook, widthsFor, type TabWidths } from "./tabFit.ts";
+import { fitTabs, headerNamesOpen, keptOrder, MORE_CAP, moreLook, moreReserve, rowWidth, TAB_MIN, tabLook, widthsFor, type TabWidths } from "./tabFit.ts";
 
 /*
  * The side panel's one row of tabs (docs/design/design-v1-panel-tabs.md 3.2).
@@ -54,9 +54,23 @@ const DM = [
 ] as const;
 const PLAYER = DM.filter(([t]) => !["DM", "Scenes", "Monsters", "Encounters", "Outliner"].includes(t));
 
+/** The caret More draws after a name, with the 2 px gap before it. */
+const CARET = 18;
+
+/** An icon over its name, from the name's own width at 14 px: the words at 11 px, 4 px sides and a 1 px border on each. */
+const stackedOf = (words: number) => (words * 11) / 14 + 10;
+
 function widths(font: Font, panels: readonly (readonly [string, string])[], room: number): TabWidths {
-  return { tabs: panels.map(([t, group]) => ({ rest: font.tab[t]!, more: font.more[t]!, group })), moreRest: font.more.More!, room };
+  const tabs = panels.map(([t, group]) => {
+    // More's width is the words with 6 px sides, a border and the caret, with no 44 px least to hide a short name's own width.
+    const stacked = stackedOf(font.more[t]! - CARET - 14);
+    return { rest: font.tab[t]!, stacked: Math.max(TAB_MIN, stacked), more: font.more[t]!, moreStacked: stacked + CARET, group };
+  });
+  return { tabs, moreRest: font.more.More!, room };
 }
+
+/** A panel of plain widths, for a case that sets its own. */
+const plain = (rest: number, more: number, group = "a") => ({ rest, stacked: rest, more, moreStacked: more, group });
 
 const round = (n: number) => Math.round(n * 10) / 10;
 
@@ -82,11 +96,11 @@ describe("which tabs stand in the row", () => {
   });
 
   test("More's reserve is its widest name among the panels it would hold, up to the cap, so a name past the cap never costs a tab", () => {
-    const short = { tabs: [{ rest: 50, more: 60, group: "a" }, { rest: 50, more: 70, group: "a" }, { rest: 50, more: 75, group: "a" }], moreRest: 66, room: 0 };
+    const short = { tabs: [plain(50, 60), plain(50, 70), plain(50, 75)], moreRest: 66, room: 0 };
     assert.equal(moreReserve(short, 1), 75);
     assert.equal(moreReserve(short, 2), 75);
-    assert.equal(moreReserve({ ...short, tabs: [short.tabs[0]!, { rest: 50, more: 64, group: "a" }] }, 1), 66, "never under More's own label");
-    const long = { ...short, tabs: [...short.tabs, { rest: 50, more: 300, group: "a" }] };
+    assert.equal(moreReserve({ ...short, tabs: [short.tabs[0]!, plain(50, 64)] }, 1), 66, "never under More's own label");
+    const long = { ...short, tabs: [...short.tabs, plain(50, 300)] };
     assert.equal(moreReserve(long, 1), MORE_CAP);
     // 50 + 2 + 92 fits 144, while the long name's own width would have cost the tab.
     assert.deepEqual(fitTabs({ ...long, room: 144 }), { count: 1, moreRoom: 92 });
@@ -94,9 +108,9 @@ describe("which tabs stand in the row", () => {
 
   test("a group's 8 px gap counts only between tabs in the row, and More follows at the row's 2 px", () => {
     const tabs = [
-      { rest: 50, more: 60, group: "a" },
-      { rest: 50, more: 60, group: "b" },
-      { rest: 50, more: 60, group: "b" },
+      plain(50, 60, "a"),
+      plain(50, 60, "b"),
+      plain(50, 60, "b"),
     ];
     assert.equal(rowWidth(tabs, 2), 50 + 8 + 50);
     assert.equal(rowWidth(tabs, 3), 50 + 8 + 50 + 2 + 50);
@@ -134,10 +148,11 @@ describe("which tabs stand in the row", () => {
 });
 
 describe("the measured fonts (3.2)", () => {
+  /** The panels whose name does not fit beside its icon on More. */
   const cutAt = (font: Font, panels: readonly (readonly [string, string])[], room: number) => {
     const w = widths(font, panels, room);
     const fit = fitTabs(w)!;
-    return panels.flatMap(([t], i) => (nameCut(fit, w, i) ? [t] : []));
+    return panels.flatMap(([t], i) => (moreLook(fit, w, i) === "beside" || i < fit.count ? [] : [t]));
   };
 
   test("at 295 every font holds Token, Initiative and Log, for the DM and for players", () => {
@@ -155,7 +170,7 @@ describe("the measured fonts (3.2)", () => {
     }
   });
 
-  test("DejaVu Sans cuts exactly Monsters, Encounters and Characters, and the other three cut none", () => {
+  test("DejaVu Sans has no room beside the icon for exactly Monsters, Encounters and Characters, and the other three have it for every name", () => {
     assert.deepEqual(cutAt(DEJAVU, DM, 295), ["Monsters", "Encounters", "Characters"]);
     assert.deepEqual(cutAt(DEJAVU, PLAYER, 295), ["Characters"], "a player's More holds only Characters of these");
     assert.deepEqual(cutAt(MACOS, DM, 295), []);
@@ -163,7 +178,7 @@ describe("the measured fonts (3.2)", () => {
     assert.deepEqual(cutAt(INTER, DM, 295), []);
   });
 
-  test("with macOS's widths, 248 and 236 give two tabs, and at 236 exactly Encounters and Characters are cut", () => {
+  test("with macOS's widths, 248 and 236 give two tabs, and at 236 exactly Encounters and Characters have no room beside their icon", () => {
     assert.equal(fitTabs(widths(MACOS, DM, 248))!.count, 2);
     assert.equal(fitTabs(widths(MACOS, DM, 236))!.count, 2);
     assert.deepEqual(cutAt(MACOS, DM, 248), []);
@@ -186,12 +201,13 @@ describe("the measured fonts (3.2)", () => {
     }
   });
 
-  test("a name is cut only for a panel in More", () => {
+  test("More has a look only for a panel it holds", () => {
     const w = widths(DEJAVU, DM, 295);
     const fit = fitTabs(w)!;
-    assert.equal(nameCut(fit, w, 1), false, "Initiative, in the row, wider than More's room");
-    assert.equal(nameCut(fit, w, 7), true, "Monsters");
-    assert.equal(nameCut(fit, w, 99), false);
+    assert.equal(moreLook(fit, w, 1), null, "Initiative, in the row, wider than More's room");
+    assert.equal(moreLook(fit, w, 7), "stacked", "Monsters");
+    assert.equal(moreLook(fit, w, 11), "beside", "Library");
+    assert.equal(moreLook(fit, w, 99), null);
   });
 });
 
@@ -202,16 +218,16 @@ describe("each panel's icon in the row (docs/design/design-v1-icons-2.md 3.1)", 
   // A named tab is its words' tab with the 16 px icon and its 2 px margin before them, and More draws the icon too.
   const named = (w: TabWidths): TabWidths => ({ ...w, tabs: w.tabs.map((t) => ({ ...t, rest: t.rest + 18, more: t.more + 18 })) });
 
-  test("icon and name where the row still holds as many tabs, else the icons alone", () => {
+  test("icon before name where the row still holds as many tabs, else icon over name", () => {
     const wide = widths(INTER, DM_NOW, 1200);
     assert.equal(tabLook(wide, named(wide)), "named", "a room for every named tab keeps the names");
     for (const room of [236, 248, 295]) {
       const w = widths(INTER, DM_NOW, room);
-      assert.equal(tabLook(w, named(w)), "icon", `at ${room} a named row would lose a tab`);
+      assert.equal(tabLook(w, named(w)), "stacked", `at ${room} a named row would lose a tab`);
     }
   });
 
-  test("the icons alone never hold fewer tabs than the names, at every room up to the side panel's", () => {
+  test("icon over name never holds fewer tabs than the names, at every room up to the side panel's", () => {
     for (let room = 0; room <= 360; room++) {
       for (const font of [INTER, MACOS, SEGOE, DEJAVU]) {
         for (const panels of [DM_NOW, PLAYER_NOW]) {
@@ -225,38 +241,61 @@ describe("each panel's icon in the row (docs/design/design-v1-icons-2.md 3.1)", 
     }
   });
 
-  test("an icon alone is its 44 px target, and a 295 px row then holds Token, Initiative, Dice and Log in every font, where names held three", () => {
+  test("a tab with its icon over its name is as wide as drawn and never under its 44 px target, and a 295 px row then holds Token, Initiative, Dice and Log where names beside held three, but for DejaVu Sans, whose Log joins at 300", () => {
     for (const font of [INTER, MACOS, SEGOE, DEJAVU]) {
       for (const panels of [DM_NOW, PLAYER_NOW]) {
         const w = widths(font, panels, 295);
-        assert.ok(widthsFor("icon", named(w)).tabs.every((t) => t.rest === ICON_TAB));
-        assert.deepEqual(panels.slice(0, fitTabs(widthsFor("icon", named(w)))!.count).map(([t]) => t), ["Token", "Initiative", "Dice", "Log"]);
+        const drawn = widthsFor("stacked", named(w));
+        assert.deepEqual(drawn.tabs.map((t) => t.rest), w.tabs.map((t) => Math.max(TAB_MIN, t.stacked)));
+        assert.ok(drawn.tabs[1]!.rest > TAB_MIN, "Initiative is wider than the least");
+        assert.deepEqual(panels.slice(0, fitTabs({ ...drawn, room: font === DEJAVU ? 300 : 295 })!.count).map(([t]) => t), ["Token", "Initiative", "Dice", "Log"]);
         assert.equal(fitTabs(w)!.count, 3, "the names alone");
+        assert.ok(fitTabs(drawn)!.count >= 3, "never fewer than the names");
       }
     }
+    assert.deepEqual(widthsFor("stacked", { ...widths(INTER, DM_NOW, 295), tabs: [{ ...plain(60, 80), stacked: 20 }] }).tabs.map((t) => t.rest), [TAB_MIN], "a narrower measure keeps the target");
   });
 
-  test("the row shows the open panel's name in a named tab or More's whole name, not an icon-only tab or More's icon alone", () => {
-    assert.equal(rowNamesOpen("icon", false, false), false, "an icon-only tab in the row");
-    assert.equal(rowNamesOpen("named", false, false), true, "a named tab in the row");
-    assert.equal(rowNamesOpen("icon", true, false), true, "More's icon and whole name");
-    assert.equal(rowNamesOpen("icon", true, true), false, "More's icon alone");
-    assert.equal(rowNamesOpen("named", true, true), false);
-  });
-
-  // The header line cost a computer's panel 45 px for nearly every panel, where hover and focus already name a tab (D-261024-36 amended).
-  test("the header names it on a touch pointer only", () => {
-    for (const [look, held, cut] of [["icon", false, false], ["icon", true, true]] as const) {
-      assert.equal(headerNamesOpen(look, held, cut, true), true, `${look} ${held} ${cut} on touch`);
-      assert.equal(headerNamesOpen(look, held, cut, false), false, `${look} ${held} ${cut} on a computer`);
+  test("More names every panel it holds whole at every room the four fonts leave it, under its icon where beside it is too wide, but for the two longest in DejaVu Sans", () => {
+    const seen = new Map<Font, Map<string, Set<string>>>();
+    for (const font of [INTER, MACOS, SEGOE, DEJAVU]) {
+      const looks = new Map<string, Set<string>>();
+      for (let room = 295; room <= 640; room++) {
+        const w = widthsFor("stacked", named(widths(font, DM_NOW, room)));
+        const fit = fitTabs(w)!;
+        DM_NOW.forEach(([t], i) => {
+          const look = moreLook(fit, w, i);
+          if (look) looks.set(look, (looks.get(look) ?? new Set()).add(t));
+        });
+      }
+      seen.set(font, looks);
     }
-    assert.equal(headerNamesOpen("named", false, false, true), false, "a named tab needs no header");
-    assert.equal(headerNamesOpen("icon", true, false, true), false, "nor More's whole name");
+    for (const font of [INTER, MACOS, SEGOE]) {
+      assert.equal(seen.get(font)!.get("cut"), undefined);
+      assert.ok(seen.get(font)!.get("stacked")!.has("Encounters"));
+      assert.ok(seen.get(font)!.get("beside")!.has("Areas"));
+    }
+    assert.deepEqual([...seen.get(DEJAVU)!.get("cut")!].sort(), ["Characters", "Encounters"]);
+  });
+
+  test("a look per width: beside while it fits, then under, then cut", () => {
+    const w: TabWidths = { tabs: [plain(200, 200), { ...plain(200, 100), moreStacked: 80 }], moreRest: 66, room: 0 };
+    const at = (moreRoom: number) => moreLook({ count: 0, moreRoom }, w, 1);
+    assert.deepEqual([at(100), at(99), at(80), at(79)], ["beside", "stacked", "stacked", "cut"]);
+    assert.equal(moreLook({ count: 2, moreRoom: 0 }, w, 1), null, "a panel in the row");
+  });
+
+  // The header line cost a computer's panel 45 px, where hover and focus already name a cut tab (D-261024-36 amended), and a tab that draws its name needs none.
+  test("the header names the open panel only where More cuts its name, on a touch pointer", () => {
+    assert.equal(headerNamesOpen("cut", true), true);
+    assert.equal(headerNamesOpen("cut", false), false, "a computer");
+    for (const more of ["beside", "stacked", null] as const) assert.equal(headerNamesOpen(more, true), false, `${more}`);
   });
 });
 
 describe("the panels a device keeps out of the row (docs/design/design-v1-qol.md 3, Q10)", () => {
-  const DM_NOW = [DM[0]!, DM[1]!, ["Dice", "play"] as const, ...DM.slice(2)];
+  // DM and Scenes stand under Run the table in the app, so DM beside Dice takes a group's gap.
+  const DM_NOW = [DM[0]!, DM[1]!, ["Dice", "play"] as const, ...DM.slice(2).map(([t, group]) => [t, t === "DM" || t === "Scenes" ? "table" : group] as const)];
   const PLAYER_NOW = [PLAYER[0]!, PLAYER[1]!, ["Dice", "play"] as const, ...PLAYER.slice(2)];
   const named = (w: TabWidths): TabWidths => ({ ...w, tabs: w.tabs.map((t) => ({ ...t, rest: t.rest + 18, more: t.more + 18 })) });
   /** The panels in the fit's order with `left` out of the row, and the widths for them. */
@@ -287,7 +326,8 @@ describe("the panels a device keeps out of the row (docs/design/design-v1-qol.md
 
   test("with Log, Journal and Areas left out, DM is the fourth tab of the 360 px side panel's row, and More holds them", () => {
     for (const font of [INTER, MACOS, SEGOE, DEJAVU]) {
-      const { ordered, w } = leaving(font, DM_NOW, ["Log", "Journal", "Areas"], 295);
+      // DejaVu Sans, the widest font, needs 11 px more for a fourth tab.
+      const { ordered, w } = leaving(font, DM_NOW, ["Log", "Journal", "Areas"], font === DEJAVU ? 306 : 295);
       assert.deepEqual(drawnRow(ordered, w), ["Token", "Initiative", "Dice", "DM"]);
     }
     // The same ticks at 640 px keep the registry's order among the kept panels, and nothing left out joins the row.
@@ -303,7 +343,7 @@ describe("the panels a device keeps out of the row (docs/design/design-v1-qol.md
     assert.equal(fit.count, PLAYER_NOW.length - 1, "every kept panel in the row");
     assert.ok(fit.moreRoom >= INTER.more.Characters!, "and More after them, wide enough for Characters");
     const index = w.tabs.length - 1;
-    assert.equal(nameCut(fit, w, index), false);
+    assert.equal(moreLook(fit, w, index), "beside");
   });
 
   test("never more tabs than the kept ones, never a left-out one in the row, and a wider room never fits fewer", () => {

@@ -16,10 +16,10 @@
 /**
  * The most room the fit keeps for More: "More" with a name of about seven
  * letters. Below it More is fitted at its widest name, so a font that
- * leaves room never cuts one. Past it a long name is cut with an
- * ellipsis, and the side panel names the panel in full above it (3.8),
- * so that Log keeps its place in the row with a wide font such as DejaVu
- * Sans. Set so that Token, Initiative, Log and More fit a 295 px row in
+ * leaves room never cuts one. Past it a long name goes under its icon at
+ * the smaller size, and only where that is too wide as well is it cut with
+ * an ellipsis (moreLook), so that Log keeps its place in the row with a
+ * wide font such as DejaVu Sans. Set so that Token, Initiative, Log and More fit a 295 px row in
  * Inter, and in the fonts that draw until it loads: macOS's system font,
  * Segoe UI and DejaVu Sans.
  */
@@ -33,11 +33,12 @@ export const GROUP_GAP = 8;
 
 export type TabWidths = {
   /**
-   * Each panel: its tab's width at rest, its title as More draws it (with
-   * the caret), and its group. The panels this device lets stand in the row
+   * Each panel: its tab's width at rest, the width with its icon over its
+   * name, its title as More draws it (with the caret) beside its icon and
+   * under it, and its group. The panels this device lets stand in the row
    * come first, then the rest, each part in the registry's order.
    */
-  tabs: readonly { rest: number; more: number; group: string }[];
+  tabs: readonly { rest: number; stacked: number; more: number; moreStacked: number; group: string }[];
   /** More at rest: "More" and its caret. */
   moreRest: number;
   /** The tab list's width. */
@@ -114,55 +115,61 @@ export function keptOrder<T extends { id: string }>(panels: readonly T[], left: 
 }
 
 /**
- * Whether More cuts the name of the panel at `index`: exactly when the
- * panel is in More and its title, as More draws it, is wider than More's
- * room. Worked out from the fit, never read from the drawn span, so the
- * header that names the panel in full (3.8) never flickers.
+ * How More draws the name of the panel it holds that is open: beside its
+ * icon, under it at the smaller size where that is too wide, or cut there
+ * with an ellipsis. It never draws the icon alone.
  */
-export function nameCut(fit: TabFit, w: TabWidths, index: number): boolean {
-  const tab = w.tabs[index];
-  return tab !== undefined && index >= fit.count && tab.more > fit.moreRoom;
-}
-
-/** How the row draws its tabs (docs/design/design-v1-icons-2.md 3.1): each panel's icon before its name, or its icon alone. */
-export type TabLook = "named" | "icon";
-
-/** A tab that draws its icon alone: the 44 px touch target, at least as narrow as any named tab. */
-export const ICON_TAB = 44;
+export type MoreLook = "beside" | "stacked" | "cut";
 
 /**
- * Icon and name where the row then holds as many tabs as the names alone
- * would, else the icons alone, so an icon never costs the row a tab. The
- * icons alone never hold fewer than the names, since no tab is narrower
- * than its 44 px target. Null while either fit is (a hidden side panel).
+ * More's look for the panel at `index`, or null for a panel in the row.
+ * Worked out from the fit, never read from the drawn span, so the header
+ * that names a cut panel in full (3.8) never flickers.
+ */
+export function moreLook(fit: TabFit, w: TabWidths, index: number): MoreLook | null {
+  const tab = w.tabs[index];
+  if (tab === undefined || index < fit.count) return null;
+  if (tab.more <= fit.moreRoom) return "beside";
+  return tab.moreStacked <= fit.moreRoom ? "stacked" : "cut";
+}
+
+/**
+ * How the row draws its tabs (docs/design/design-v1-icons-2.md 3.1): each
+ * panel's icon before its name, or over it at the smaller size, as a
+ * phone's toolbar draws its tools. Neither look leaves a tab unnamed.
+ */
+export type TabLook = "named" | "stacked";
+
+/** The least a tab is wide: the 44 px touch target. */
+export const TAB_MIN = 44;
+
+/**
+ * Icon before name where the row then holds as many tabs as the names alone
+ * would, else icon over name, so an icon never costs the row a tab. Icon
+ * over name never holds fewer than the names, since the smaller words with
+ * the narrower sides are never wider. Null while either fit is (a hidden
+ * side panel).
  */
 export function tabLook(words: TabWidths, named: TabWidths): TabLook | null {
   const plain = fitTabs(words);
   const withIcons = fitTabs(named);
   if (plain === null || withIcons === null) return null;
-  return withIcons.count >= plain.count ? "named" : "icon";
+  return withIcons.count >= plain.count ? "named" : "stacked";
 }
 
-/** The widths the fit reads for a look: the named tabs as measured, or each tab at ICON_TAB. More keeps its icon and name in both. */
+/** The widths the fit reads for a look: the tabs as measured with their icon before their name, or over it. More keeps its own in both. */
 export function widthsFor(look: TabLook, named: TabWidths): TabWidths {
-  return look === "named" ? named : { ...named, tabs: named.tabs.map((t) => ({ ...t, rest: ICON_TAB })) };
-}
-
-/**
- * Whether the row shows the open panel's name: a named tab in the row, or
- * More's uncut name for a panel it holds.
- */
-export function rowNamesOpen(look: TabLook, held: boolean, moreCut: boolean): boolean {
-  return held ? !moreCut : look === "named";
+  return look === "named" ? named : { ...named, tabs: named.tabs.map((t) => ({ ...t, rest: Math.max(TAB_MIN, t.stacked) })) };
 }
 
 /**
  * Whether the side panel names the open panel above it
  * (docs/design/design-v1-panel-tabs.md 3.8, as docs/design/design-v1-icons-2.md 3.1
- * amends it): where the row does not, on a touch pointer only, so a tap
- * never needs a long press to learn which panel is open. A computer shows
- * the name on hover and focus (first pass 3.2) and keeps the panel's height.
+ * amends it): where More holds it and cuts its name, on a touch pointer
+ * only, so a tap never needs a long press to learn which panel is open. A
+ * computer shows the name on hover and focus (first pass 3.2) and keeps the
+ * panel's height. Every other tab shows its whole name itself.
  */
-export function headerNamesOpen(look: TabLook, held: boolean, moreCut: boolean, coarse: boolean): boolean {
-  return coarse && !rowNamesOpen(look, held, moreCut);
+export function headerNamesOpen(more: MoreLook | null, coarse: boolean): boolean {
+  return coarse && more === "cut";
 }

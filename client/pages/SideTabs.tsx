@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from "react";
-import { createPortal, flushSync } from "react-dom";
+import { flushSync } from "react-dom";
 import { headerRow, Pill, PILL_FOCUS, PILL_HOST } from "../components/HeaderRow.tsx";
 import { Icon } from "../components/Icon.tsx";
 import { useTooltip } from "../components/Tooltip.tsx";
@@ -12,12 +12,12 @@ import { tabKeyIndex, VISUALLY_HIDDEN } from "../lib/a11y.ts";
 import { isCoarsePointer } from "../lib/device.ts";
 import { theme } from "../lib/theme.ts";
 import { useKeyHint, withKey } from "../state/shortcuts.ts";
-import { Badge } from "./RoomChrome.tsx";
+import { Badge, Stacked } from "./RoomChrome.tsx";
 import { useTabRow } from "../features/device/settings.ts";
 import { useRoomView } from "../state/view.ts";
 import { useHiddenHere } from "../features/modules/Gate.tsx";
 import { useShowSaid } from "../features/modules/ShowFocus.tsx";
-import { fitTabs, GROUP_GAP, keptOrder, nameCut, TAB_GAP, headerNamesOpen, tabLook as pickLook, widthsFor, type TabFit, type TabLook, type TabWidths } from "./tabFit.ts";
+import { fitTabs, GROUP_GAP, headerNamesOpen, keptOrder, moreLook, TAB_GAP, TAB_MIN, tabLook as pickLook, widthsFor, type TabFit, type TabLook, type TabWidths } from "./tabFit.ts";
 
 /**
  * The side panel's tabs in one row (docs/design/design-v1-panel-tabs.md): the
@@ -43,7 +43,7 @@ const TAB_BOX: CSSProperties = {
   justifyContent: "center",
   gap: TAB_GAP,
   minHeight: theme.touch,
-  minWidth: theme.touch,
+  minWidth: TAB_MIN,
   padding: `0 ${theme.space(1.5)}px`,
   border: `${theme.line.border}px solid transparent`,
   borderRadius: theme.radius.md,
@@ -66,6 +66,21 @@ const TAB_REST: CSSProperties = { background: "transparent", border: `${theme.li
 export function tabLook(chosen: boolean): { button: CSSProperties; pill: CSSProperties | null } {
   return { button: { ...TAB_REST, ...(chosen ? { color: theme.color.accent } : null) }, pill: chosen ? PRESSED : null };
 }
+
+/**
+ * A tab, or More, that draws its icon over its name. Its sides are 2 px
+ * narrower than a named tab's, so four tabs from two groups and More with
+ * its longest name still share the side panel's row at its default width.
+ */
+const STACKED_BOX: CSSProperties = { padding: `0 ${theme.space(1)}px` };
+
+/**
+ * Its pill: 38 px of the 44, so the icon and the name under it, 30 px
+ * together, stand clear of the outline. It takes half the gap on either
+ * side, which keeps a long name such as Initiative clear of it too and
+ * costs the row no width.
+ */
+const STACKED_PILL: CSSProperties = { top: theme.space(0.75), bottom: theme.space(0.75), left: -TAB_GAP / 2, right: -TAB_GAP / 2 };
 
 /** A panel's icon before its name, 2 px more than the row's gap apart, as every tab and More draw it and the measuring row measures it. */
 const NAMED_ICON: CSSProperties = { marginRight: theme.space(0.5) };
@@ -107,7 +122,7 @@ function sameLayout(a: Layout | null, b: Layout | null): boolean {
     near(a.fit.moreRoom, b.fit.moreRoom) &&
     near(a.widths.room, b.widths.room) &&
     a.widths.tabs.length === b.widths.tabs.length &&
-    a.widths.tabs.every((t, i) => near(t.more, b.widths.tabs[i]!.more))
+    a.widths.tabs.every((t, i) => near(t.more, b.widths.tabs[i]!.more) && near(t.moreStacked, b.widths.tabs[i]!.moreStacked))
   );
 }
 
@@ -145,9 +160,8 @@ export function SideTabs(props: {
    */
   split: { on: boolean; fits: boolean | null; below: string | null; onToggle(): void };
   /**
-   * The chosen panel's full name while the row does not show it on a touch
-   * pointer, its tab an icon alone or More's name cut (3.8,
-   * docs/design/design-v1-icons-2.md 3.1), else null, for the side panel to name above the top panel, where it takes
+   * The chosen panel's full name while More holds it and cuts its name, on
+   * a touch pointer (3.8), else null, for the side panel to name above the top panel, where it takes
    * room from that panel alone and never from the split.
    */
   onCutTitle(title: string | null): void;
@@ -200,13 +214,16 @@ export function SideTabs(props: {
     let next: Layout | null = null;
     if (list && row) {
       const width = (el: Element | null) => (el ? el.getBoundingClientRect().width / zoom : 0);
-      const rest = [...row.querySelectorAll("[data-rest]")].map(width);
-      const named = [...row.querySelectorAll("[data-named]")].map(width);
-      const more = [...row.querySelectorAll("[data-more]")].map(width);
+      const all = (mark: string) => [...row.querySelectorAll(`[${mark}]`)].map(width);
+      const rest = all("data-rest");
+      const named = all("data-named");
+      const stacked = all("data-stacked");
+      const more = all("data-more");
+      const moreStacked = all("data-more-stacked");
       const moreRest = width(row.querySelector("[data-more-rest]"));
       const room = width(list);
-      const tabsOf = (at: number[]) => panels.map((p, i) => ({ rest: at[i] ?? 0, more: more[i] ?? 0, group: tabGroup(p, grouped) }));
-      // Each panel's icon before its name where the row then holds as many tabs as the names alone, else the icons alone (docs/design/design-v1-icons-2.md 3.1).
+      const tabsOf = (at: number[]) => panels.map((p, i) => ({ rest: at[i] ?? 0, stacked: stacked[i] ?? 0, more: more[i] ?? 0, moreStacked: moreStacked[i] ?? 0, group: tabGroup(p, grouped) }));
+      // Each panel's icon before its name where the row then holds as many tabs as the names alone, else over it (docs/design/design-v1-icons-2.md 3.1).
       const withNames: TabWidths = { tabs: tabsOf(named), moreRest, room, kept: keptNow, keepMore: moreStays };
       const look = pickLook({ tabs: tabsOf(rest), moreRest, room, kept: keptNow, keepMore: moreStays }, withNames);
       const widths = look ? widthsFor(look, withNames) : withNames;
@@ -361,16 +378,14 @@ export function SideTabs(props: {
     else props.onTab(id);
   };
   const chosenIndex = tabs.findIndex((p) => p.id === tab);
-  // More draws a held panel's icon alone where its name would be cut.
-  const moreCut = layout !== null && chosenHeld !== undefined && nameCut(layout.fit, layout.widths, chosenIndex);
-  // On a touch pointer, wherever the row does not show the open panel's name, the side panel names it above the panel (docs/design/design-v1-panel-tabs.md 3.8 as docs/design/design-v1-icons-2.md 3.1 amends it): an icon-only tab, or More's icon alone. A computer shows the name on hover and focus instead and keeps the panel's height.
-  const chosenPanel = tabs[chosenIndex];
-  const named = layout !== null && chosenPanel !== undefined && headerNamesOpen(layout.look, chosenHeld !== undefined, moreCut, isCoarsePointer());
-  const cutTitle = named ? chosenPanel.title : null;
-  // More with its icon alone shows the held panel's name as every icon-only tab does, on hover, keyboard focus and a long press (docs/design/design-v1-icons-2.md 6).
+  // How More draws the open panel it holds: its name beside its icon, under it where that would be cut, or cut there.
+  const heldLook = layout !== null && chosenHeld !== undefined ? moreLook(layout.fit, layout.widths, chosenIndex) : null;
+  const moreStacks = heldLook === "stacked" || heldLook === "cut";
+  const moreCut = heldLook === "cut";
+  // On a touch pointer the side panel names a panel whose name More cuts above the panel (docs/design/design-v1-panel-tabs.md 3.8 as docs/design/design-v1-icons-2.md 3.1 amends it). A computer shows the name on hover and focus instead and keeps the panel's height.
+  const cutTitle = chosenHeld !== undefined && headerNamesOpen(heldLook, isCoarsePointer()) ? chosenHeld.title : null;
+  // More with a cut name shows the whole one on hover, keyboard focus and a long press (docs/design/design-v1-icons-2.md 6).
   const moreTip = useTooltip(chosenHeld?.title ?? "More panels");
-  // Where the icon tabs' tooltips stand: after the tab list, which may own only tabs (review ICONS2B-OPUS-05). A tip is a popover, so where it stands in the page moves nothing on screen.
-  const [tipHost, setTipHost] = useState<HTMLDivElement | null>(null);
   // Before paint, so the name and the panel under it draw in one frame.
   const onCutTitle = useRef(props.onCutTitle);
   onCutTitle.current = props.onCutTitle;
@@ -391,20 +406,19 @@ export function SideTabs(props: {
               <PanelTab
                 key={p.id}
                 panel={p}
-                alone={layout?.look === "icon"}
+                stacked={layout?.look === "stacked"}
                 tabRef={chosen ? tabRef : undefined}
                 id={props.tabId(p.id)}
                 chosen={chosen}
                 controls={chosen ? props.panelId : undefined}
                 describedBy={marked ? belowDescribedId : undefined}
-                tipHost={tipHost}
                 stop={p.id === stop}
                 index={i}
                 onClick={() => props.onTab(p.id)}
                 groupStart={opensGroup}
                 style={{ marginLeft: opensGroup ? GROUP_GAP - TAB_GAP : 0, ...look.button }}
               >
-                <Pill look={look.pill}>
+                <Pill look={layout?.look === "stacked" ? { ...STACKED_PILL, ...look.pill } : look.pill}>
                   <Badge count={props.badges[p.id] ?? 0} corner label={props.badgeLabels[p.id]} />
                   {marked ? <span aria-hidden data-below-mark="" style={BELOW_MARK} /> : null}
                 </Pill>
@@ -429,29 +443,34 @@ export function SideTabs(props: {
               {...(moreCut ? moreTip.anchor({ "aria-describedby": description ? describedId : undefined }) : { "aria-describedby": description ? describedId : undefined })}
               onClick={menu.onAnchorClick}
               onKeyDown={menu.onAnchorKeyDown}
-              style={{ ...TAB_BOX, ...PILL_HOST, flex: "0 1 auto", maxWidth: fit.moreRoom, ...tabLook(chosenHeld !== undefined).button, cursor: "pointer" }}
+              style={{ ...TAB_BOX, ...PILL_HOST, flex: "0 1 auto", maxWidth: fit.moreRoom, ...(moreStacks ? STACKED_BOX : null), ...tabLook(chosenHeld !== undefined).button, cursor: "pointer" }}
             >
-              {/* The held panel's icon before its name, or alone where its name would be cut, so More never cuts a word: the side panel then names the panel above it (3.8). Its name keeps the whole title. */}
-              {chosenHeld ? <Icon name={chosenHeld.icon} size="sm" style={NAMED_ICON} /> : null}
-              <span style={moreCut ? VISUALLY_HIDDEN : { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}>
-                {chosenHeld ? (
-                  chosenHeld.title
-                ) : (
-                  <>
-                    More<span style={VISUALLY_HIDDEN}> panels</span>
-                  </>
-                )}
-              </span>
+              {/* The held panel's icon before its name, or over it where that would be cut. Past that the name ends in an ellipsis, its tooltip holds it, and the side panel names the panel above it on touch (3.8). */}
+              {chosenHeld && moreStacks ? (
+                <Stacked icon={<Icon name={chosenHeld.icon} size="sm" />} text={chosenHeld.title} cut />
+              ) : (
+                <>
+                  {chosenHeld ? <Icon name={chosenHeld.icon} size="sm" style={NAMED_ICON} /> : null}
+                  <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}>
+                    {chosenHeld ? (
+                      chosenHeld.title
+                    ) : (
+                      <>
+                        More<span style={VISUALLY_HIDDEN}> panels</span>
+                      </>
+                    )}
+                  </span>
+                </>
+              )}
               {/* The icon set has one chevron for down and up, turned while the menu is open. */}
               <Icon name="chevronDown" size="sm" style={menu.open ? { transform: "rotate(180deg)" } : undefined} />
-              <Pill look={tabLook(chosenHeld !== undefined).pill}>
+              <Pill look={{ ...(moreStacks || layout?.look === "stacked" ? STACKED_PILL : null), ...tabLook(chosenHeld !== undefined).pill }}>
                 <Badge count={heldCount} corner spoken={false} />
               </Pill>
             </button>
           ) : null}
         </div>
         {moreCut ? moreTip.tip : null}
-        <div ref={setTipHost} style={{ display: "contents" }} />
         <Popover handle={menu} side="below" bound={() => innerBox(listRef.current?.closest("aside") ?? document.body, latest.current.zoom)}>
           <Menu label="More panels" sections={sections} onPick={pick} data={{ "data-tabs-menu": "" }} />
         </Popover>
@@ -490,9 +509,20 @@ export function SideTabs(props: {
               </span>
             ))}
             {tabs.map((p) => (
+              <span key={`stacked-${p.id}`} data-stacked="" style={{ ...TAB_BOX, ...STACKED_BOX, flex: "none" }}>
+                <Stacked icon={<Icon name={p.icon} size="sm" />} text={p.title} />
+              </span>
+            ))}
+            {tabs.map((p) => (
               <span key={`more-${p.id}`} data-more="" style={{ ...TAB_BOX, flex: "none" }}>
                 <Icon name={p.icon} size="sm" style={NAMED_ICON} />
                 <span>{p.title}</span>
+                <Icon name="chevronDown" size="sm" />
+              </span>
+            ))}
+            {tabs.map((p) => (
+              <span key={`more-stacked-${p.id}`} data-more-stacked="" style={{ ...TAB_BOX, ...STACKED_BOX, flex: "none" }}>
+                <Stacked icon={<Icon name={p.icon} size="sm" />} text={p.title} />
                 <Icon name="chevronDown" size="sm" />
               </span>
             ))}
@@ -508,24 +538,21 @@ export function SideTabs(props: {
 }
 
 /**
- * One panel's tab: its icon before its name, or its icon alone where the
- * row is too narrow for both (docs/design/design-v1-icons-2.md 3.1). Alone, its
- * name is a visually hidden title, never an `aria-label`, so the badge's
- * hidden words stay in it ("Log 2 unread", docs/design/design-v1-panel-tabs.md
- * 3.5), and shows on hover, keyboard focus and a long press, as every
- * icon-only control's does (docs/design/design-v1-icons.md 3.2).
- * Either way the box is the measured one, so the fit holds what it drew.
+ * One panel's tab: its icon before its name, or over it where the row is
+ * too narrow for that (docs/design/design-v1-icons-2.md 3.1). Its name is its
+ * title as drawn, never an `aria-label`, so the badge's hidden words stay in
+ * it ("Log 2 unread", docs/design/design-v1-panel-tabs.md 3.5), and it needs no
+ * tooltip. Either way the box is the measured one, so the fit holds what it
+ * drew.
  */
 export function PanelTab(props: {
   panel: PanelDef;
-  alone: boolean;
+  stacked: boolean;
   tabRef: RefObject<HTMLButtonElement | null> | undefined;
   id: string;
   chosen: boolean;
   controls: string | undefined;
   describedBy: string | undefined;
-  /** Where its tooltip stands, outside the tab list, which may own only tabs. */
-  tipHost: Element | null;
   stop: boolean;
   index: number;
   onClick(): void;
@@ -534,32 +561,35 @@ export function PanelTab(props: {
   style: CSSProperties;
   children: ReactNode;
 }) {
-  const { panel, alone } = props;
-  const tooltip = useTooltip(panel.title);
+  const { panel, stacked } = props;
+  const icon = <Icon name={panel.icon} size="sm" style={stacked ? undefined : NAMED_ICON} />;
   return (
-    <>
-      <button
-        ref={props.tabRef}
-        id={props.id}
-        type="button"
-        role="tab"
-        aria-selected={props.chosen}
-        aria-controls={props.controls}
-        tabIndex={props.stop ? 0 : -1}
-        data-active={props.chosen}
-        data-stop={panel.id}
-        data-index={props.index}
-        {...(props.groupStart ? { "data-group-start": "" } : null)}
-        {...PILL_FOCUS}
-        {...(alone ? tooltip.anchor({ "aria-describedby": props.describedBy }) : { "aria-describedby": props.describedBy })}
-        onClick={props.onClick}
-        style={{ ...TAB_BOX, ...PILL_HOST, flex: "none", ...(alone ? { padding: 0 } : null), ...props.style, cursor: "pointer" }}
-      >
-        <Icon name={panel.icon} size={alone ? "md" : "sm"} style={alone ? undefined : NAMED_ICON} />
-        {alone ? <span style={VISUALLY_HIDDEN}>{panel.title}</span> : panel.title}
-        {props.children}
-      </button>
-      {alone && props.tipHost ? createPortal(tooltip.tip, props.tipHost) : null}
-    </>
+    <button
+      ref={props.tabRef}
+      id={props.id}
+      type="button"
+      role="tab"
+      aria-selected={props.chosen}
+      aria-controls={props.controls}
+      aria-describedby={props.describedBy}
+      tabIndex={props.stop ? 0 : -1}
+      data-active={props.chosen}
+      data-stop={panel.id}
+      data-index={props.index}
+      {...(props.groupStart ? { "data-group-start": "" } : null)}
+      {...PILL_FOCUS}
+      onClick={props.onClick}
+      style={{ ...TAB_BOX, ...PILL_HOST, flex: "none", ...(stacked ? STACKED_BOX : null), ...props.style, cursor: "pointer" }}
+    >
+      {stacked ? (
+        <Stacked icon={icon} text={panel.title} />
+      ) : (
+        <>
+          {icon}
+          {panel.title}
+        </>
+      )}
+      {props.children}
+    </button>
   );
 }

@@ -82,7 +82,7 @@ export type PanelGroup = "play" | "table" | "prepare" | "room";
 export type PanelDef = {
   id: string;
   title: string;
-  /** Its icon, before its name in a tab, More's list and a phone's Panels list, or alone in a tab row too narrow for both (docs/design/design-v1-icons-2.md 3). */
+  /** Its icon, before its name in a tab, More's list and a phone's Panels list, or over it in a tab row too narrow for both side by side (docs/design/design-v1-icons-2.md 3). */
   icon: IconName;
   dmOnly: boolean;
   /** Only where panels are sheets, below 900 px: from there up the side panel shows it another way. */
