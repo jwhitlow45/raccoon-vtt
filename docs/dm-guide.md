@@ -2107,7 +2107,7 @@ This part covers the tools for a long campaign: the Outliner, the DM panel, join
 
 ## Outliner
 
-The **Outliner** (DM only) lists everything on the scene you are viewing, along with what the players get of each thing. It is the place to find one token in a crowd, check what is still hidden, and track down things you have lost. The `/` key opens it with the search ready to type in.
+The **Outliner** lists everything on the scene you are viewing, along with what the players get of each thing. It is the place to find one token in a crowd, check what is still hidden, and track down things you have lost. The `/` key opens it with the search ready to type in. Your players have an Outliner too, with only the creatures and objects they can see.
 
 ![The Outliner on the crypt: Search the scene (/) with its key, the chips that show one group, groups that fold, and each row with what players get, such as Out of the party's sight.](dm-guide/outliner.webp)
 
@@ -2115,8 +2115,10 @@ The **Outliner** (DM only) lists everything on the scene you are viewing, along 
 - Each row says what the players get of it: **Hidden**, **Under fog**, **Out of the party's sight**, **DM only**, **Only Pat** (only that one player gets it, such as a pin linked to a page only Pat can read), **Secret door, hidden** or **Secret door, found**. A trap's row reads **Hidden** until the players have found it and **Found** after, with **Armed**, **Sprung** or **Disarmed** under its name. On a scene you are preparing, the rows read as they will once the players move there, so you can check a scene before anyone arrives.
 - **Search the scene** filters the list as you type. Every word must match a row's name or the line under it, so `companion` finds every companion and `secret` finds secret doors. The marks themselves aren't searched, so use the chips and scan the marks to find, say, everything under fog.
 - Tap a row to find it on the map. A token is selected, with its action bar open. A label, pin, stamp, light or trap opens in its tool. A drawing, door or window flashes so you can spot it.
+- A creature's row names where it stands by column letter and row number, the way a spreadsheet does: **Monster, D5**. A creature that fills several squares reads its first and last cell, such as **D5 through E6**, and one off the ground adds **10 ft up**. A door's row says which cells it lies between, such as **Closed, between D7 and D8**. Searching `D5` finds whatever stands there, and the same letters and numbers are what a screen reader says for a creature's place.
+- The list works from the keyboard as a tree. Tab goes into it, Up and Down move along the lines, Home and End jump to the first and last, Right and Left open and fold a group, and Enter picks the line. The arrow keys move along the list and never move a selected token.
 
-**Other floors** lists the creatures and objects standing on the scene's other floors, one row each with that floor's name under it, lowest floor first. Search finds a row by its floor's name, and a creature you hid is marked **Hidden**. Press a row to show that floor, select the creature, and frame it, which is how you find who is in the cellar without leaving the floor you are on. The chip appears only on a scene with more than one floor.
+**Other floors** lists the creatures and objects standing on the scene's other floors, one row each with its cell and that floor's name under it, lowest floor first. Search finds a row by its floor's name, and a creature you hid is marked **Hidden**. Press a row to show that floor, select the creature, and frame it, which is how you find who is in the cellar without leaving the floor you are on. The chip appears only on a scene with more than one floor.
 
 ![The Outliner on Upper floor with the Other floors chip chosen: Goblin, Kobold, Lurker marked Hidden, and Thorn under Ground floor, and Rat under Attic.](dm-guide/floors-outliner-other.webp)
 
