@@ -1,0 +1,568 @@
+import assert from "node:assert/strict";
+import { after, before, beforeEach, describe, test } from "node:test";
+import { chromium, type Browser, type Locator, type Page } from "playwright-core";
+import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
+import { sweepContrast, sweepRing } from "./helpers/contrast.ts";
+import { startKit, type Kit } from "./helpers/kitServer.ts";
+import { ConsoleWatch, Shots } from "./harness.ts";
+
+/**
+ * The controls by kind (client/components/kinds), on the dev-only page that
+ * shows each in every state (client/dev/Kinds.tsx, `/dev/kit?page=kinds`).
+ *
+ * What only a browser can say of them: 44 px to tap, one size in every
+ * state, words on one line and in the middle, the edges a row of actions
+ * keeps to, the keys, the ring, and that a tap never moves the next target.
+ * The colors by themselves are client/components/kinds/look.test.ts's.
+ *
+ * It is served by Vite's dev server as kit.e2e.ts is, and needs no server
+ * and no database.
+ */
+
+const PORT = Number(process.env.E2E_PORT ?? 3100) + 1;
+const SHOT_DIR = process.env.E2E_SCREENSHOT_DIR ?? "test-results/e2e-screenshots";
+const shots = new Shots(SHOT_DIR === "0" ? null : SHOT_DIR);
+
+/** A phone, the narrowest one and a desk, each at the interface sizes people pick. */
+const SCREENS = [
+  { width: 1280, scale: 1 },
+  { width: 390, scale: 1 },
+  { width: 320, scale: 1 },
+  { width: 390, scale: 1.3 },
+  { width: 320, scale: 1.3 },
+  { width: 390, scale: 2 },
+  { width: 320, scale: 2 },
+] as const;
+
+/**
+ * The states of a kind that say the same words, so nothing about their box
+ * may differ. The first one is what the others are held to.
+ */
+const SAME_BOX: Readonly<Record<string, readonly (readonly string[])[]>> = {
+  Main: [["Live", "Hover", "Pressed", "Focus", "Off", "Its turn not yet"], ["Busy", "Rest, may be busy"]],
+  Act: [["Live", "Hover", "Pressed", "Focus", "Off"]],
+  Remove: [["Live", "Hover", "Pressed", "Focus", "Armed", "Off"], ["Alone in a row", "Alone, armed"]],
+  Leave: [["Live", "Hover", "Pressed", "Focus", "Off"]],
+  Add: [["Live", "Hover", "Pressed", "Focus", "Off"]],
+  Open: [["Live", "Hover", "Pressed", "Focus", "Open", "Off"], ["Dots of a row", "Dots, open"]],
+  Go: [["Live", "Hover", "Pressed", "Focus", "You are here", "Off"]],
+  "Choose one": [["Live", "Hover", "Pressed", "Focus", "Off", "May be empty"]],
+  "Pick any": [["Off", "In, and off"]],
+  "Turn on, in a bar": [["Live", "Hover", "Pressed", "Focus", "On", "Off for now", "On, and off for now"], ["In a text's bar", "In a text's bar, on"]],
+  "Fill in": [["Live", "Hover", "Pressed", "Focus", "Off"]],
+  Step: [["Live", "Hover", "Pressed", "Focus", "At its limit", "Off"]],
+  "Open, a line": [["Live", "Hover", "Pressed", "Focus", "Open", "Off"]],
+  "Go, a row": [["Live", "Hover", "Pressed", "Focus", "You are here"]],
+  "Turn on": [["Live", "Hover", "Pressed", "Focus"], ["On", "Busy"], ["Off for now", "On, and off for now"]],
+  Type: [["Live", "Hover", "Pressed", "Focus"]],
+};
+/** How far a sign beside words may set the paint off the middle: its picture is centered with them, and holds up to 6 px of air on one side. */
+const SIGN_AIR = 3;
+/** Kinds that fill their column: their width is the column's, so only their height is theirs. */
+const FILLS = new Set(["Open, a line", "Go, a row", "Turn on", "Type"]);
+
+type Rect = { left: number; right: number; top: number; bottom: number; width: number; height: number };
+type Seen = {
+  sample: string;
+  state: string;
+  kind: string;
+  box: Rect;
+  figure: Rect;
+  /** All that is drawn in it: words and signs. A pill's check stands beside its words, which stay in the middle by themselves. */
+  drawn: Rect | null;
+  words: { text: string; lines: number; broken: string[] }[];
+  /** Whether it sets what it holds in its middle. */
+  centered: boolean;
+};
+
+/* The few DOM shapes the page side reads: the e2e programs build without the DOM's types. */
+type Style = { visibility: string; position: string; justifyContent: string; outlineStyle: string; outlineWidth: string; transitionDuration: string; animationName: string };
+type El = {
+  tagName: string;
+  textContent: string | null;
+  firstChild: El | null;
+  dataset: Record<string, string | undefined>;
+  scrollWidth: number;
+  clientWidth: number;
+  scrollTop: number;
+  closest(selector: string): El | null;
+  getAttribute(name: string): string | null;
+  contains(other: unknown): boolean;
+  getBoundingClientRect(): Rect;
+  querySelectorAll(selector: string): ArrayLike<El> & Iterable<El>;
+};
+type Dom = {
+  document: { documentElement: El; activeElement: El | null; querySelectorAll(selector: string): Iterable<El>; createRange(): { setStart(n: unknown, at: number): void; setEnd(n: unknown, at: number): void; getClientRects(): Iterable<Rect> } };
+  getComputedStyle(el: El): Style;
+};
+
+/** Every control on the page that stands for a kind, as drawn. */
+function readKinds(): Seen[] {
+  const dom = globalThis as unknown as Dom;
+  const plain = (r: Rect): Rect => ({ left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height });
+  const seen: Seen[] = [];
+  for (const el of dom.document.querySelectorAll("[data-sample] figure [data-kind]")) {
+    const kind = el.dataset.kind!;
+    if (kind === "goLink") continue;
+    const figure = el.closest("figure")!;
+    const visible = (x: El) => dom.getComputedStyle(x).visibility !== "hidden";
+    const words: Seen["words"] = [];
+    const rects: Rect[] = [];
+    for (const w of el.querySelectorAll("[data-words]")) {
+      if (!visible(w) || !w.firstChild) continue;
+      const text = w.textContent ?? "";
+      const range = dom.document.createRange();
+      const linesOf = (from: number, to: number) => {
+        range.setStart(w.firstChild, from);
+        range.setEnd(w.firstChild, to);
+        return [...range.getClientRects()].filter((r) => r.width > 0);
+      };
+      const all = linesOf(0, (w.firstChild.textContent ?? "").length);
+      rects.push(...all.map(plain));
+      const broken = [...text.matchAll(/\S+/g)].filter((m) => new Set(linesOf(m.index, m.index + m[0].length).map((r) => Math.round(r.top))).size > 1).map((m) => m[0]);
+      words.push({ text, lines: new Set(all.map((r) => Math.round(r.top))).size, broken });
+    }
+    // What a sign paints, since its picture's box is wider, and an arrow that ends a line stands past the edge by that.
+    for (const sign of el.querySelectorAll("svg, [data-knob]")) {
+      if (!visible(sign) || (kind === "pick" && dom.getComputedStyle(sign).position === "absolute")) continue;
+      if (sign.dataset.knob !== undefined) rects.push(plain(sign.closest("span[aria-hidden]")!.getBoundingClientRect()));
+      else for (const line of sign.querySelectorAll("*")) rects.push(plain(line.getBoundingClientRect()));
+    }
+    const left = Math.min(...rects.map((r) => r.left));
+    const right = Math.max(...rects.map((r) => r.right));
+    const top = Math.min(...rects.map((r) => r.top));
+    const bottom = Math.max(...rects.map((r) => r.bottom));
+    seen.push({
+      sample: el.closest("[data-sample]")!.dataset.sample!,
+      state: figure.dataset.state!,
+      kind,
+      box: plain(el.getBoundingClientRect()),
+      figure: plain(figure.getBoundingClientRect()),
+      drawn: rects.length ? { left, right, top, bottom, width: right - left, height: bottom - top } : null,
+      words,
+      centered: dom.getComputedStyle(el).justifyContent === "center",
+    });
+  }
+  return seen;
+}
+
+/** The kinds whose words are a name or a line of the page, which may take a second line. */
+const NAMED = new Set(["goRow", "goLine", "openLine", "turnOn"]);
+const at = (s: Seen) => `${s.sample}, ${s.state} (${s.words.map((w) => w.text).join(" ") || s.kind})`;
+
+describe("the controls by kind, on the kit page", { timeout: 240_000 }, () => {
+  let vite: Kit;
+  let browser: Browser;
+  let page: Page;
+  const consoleWatch = new ConsoleWatch("kinds");
+
+  const open = async (width: number, scale = 1, query = "", on = page) => {
+    page = on;
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(`${vite.origin}/dev/kit?page=kinds&scale=${scale}${query}`);
+    await page.locator("[data-kinds]").waitFor();
+    await page.evaluate(() => (globalThis as unknown as { document: { fonts: { ready: Promise<unknown> } } }).document.fonts.ready.then(() => undefined));
+  };
+  const figure = (sample: string, state: string): Locator => page.locator(`[data-sample="${sample}"] figure[data-state="${state}"]`);
+  /** Where a control stands on the page, wherever the page is scrolled to. */
+  const box = async (l: Locator) => {
+    const b = await l.boundingBox();
+    assert.ok(b, "drawn");
+    return { ...b, y: b.y + (await page.evaluate(() => (globalThis as unknown as { scrollY: number }).scrollY)) };
+  };
+  const hasFocus = (l: Locator) => l.evaluate((el) => (globalThis as unknown as Dom).document.activeElement === (el as unknown));
+  /** Where the letters of some words start and end, without the tap area around them. */
+  /** Where a control's words stand, on the page as `box` reads it. */
+  const letters = (l: Locator): Promise<Rect> =>
+    l.evaluate((el) => {
+      const dom = globalThis as unknown as Dom & { scrollY: number };
+      const words = [...(el as unknown as El).querySelectorAll("[data-words]")].find((w) => dom.getComputedStyle(w).visibility !== "hidden")!;
+      const { left, right, top, bottom, width, height } = words.getBoundingClientRect();
+      return { left, right, top: top + dom.scrollY, bottom: bottom + dom.scrollY, width, height };
+    });
+  /** Reads until it is so, for what follows a tap by a frame or two. */
+  const comesTo = async (read: () => Promise<unknown>, want: unknown, what: string) => {
+    let last: unknown;
+    for (let i = 0; i < 40; i++) {
+      last = await read();
+      if (last === want) return;
+      await page.waitForTimeout(50);
+    }
+    assert.equal(last, want, what);
+  };
+
+  before(async () => {
+    vite = await startKit(PORT);
+    browser = await chromium.launch({ channel: "chrome", headless: process.env.E2E_HEADED !== "1" });
+    page = await (await browser.newContext({ viewport: { width: 1280, height: 900 }, hasTouch: true })).newPage();
+    consoleWatch.attach(page);
+  });
+
+  beforeEach(() => {
+    consoleWatch.errors.length = 0;
+  });
+
+  after(async () => {
+    if (process.env.E2E_DEBUG === "1") console.error(consoleWatch.errors, vite?.output().split("\n").slice(-40).join("\n"));
+    await browser?.close();
+    await vite?.stop();
+  });
+
+  test("1. every control has 44 px to tap, one size in every state, and its words whole, in the middle and inside it", async () => {
+    const wrong: string[] = [];
+    // A turning spinner's box grows and shrinks.
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    for (const { width, scale } of SCREENS) {
+      await open(width, scale);
+      const screen = `${width} px at ${scale * 100}%`;
+      const all = await page.evaluate(readKinds);
+      assert.ok(all.length > 150, `the page shows its controls: ${all.length}`);
+      for (const s of all) {
+        if (s.box.height < 43.99 || s.box.width < 43.99) wrong.push(`${screen}: ${at(s)} has ${s.box.width.toFixed(1)} x ${s.box.height.toFixed(1)} px to tap`);
+        if (s.box.right > s.figure.right + 1 || s.box.left < s.figure.left - 1) wrong.push(`${screen}: ${at(s)} runs past its column`);
+        if (s.drawn && (s.drawn.right > s.box.right + 1 || s.drawn.left < s.box.left - 1 || s.drawn.bottom > s.box.bottom + 1 || s.drawn.top < s.box.top - 1)) wrong.push(`${screen}: ${at(s)} draws outside its box`);
+        // One line's letters. Two lines of two sizes are judged by what is painted, by measureAlignment below.
+        if (s.drawn && s.words.length === 1 && s.words[0]!.lines === 1 && Math.abs((s.drawn.top + s.drawn.bottom - s.box.top - s.box.bottom) / 2) > 1 * scale) wrong.push(`${screen}: ${at(s)} stands ${((s.drawn.top + s.drawn.bottom - s.box.top - s.box.bottom) / 2).toFixed(1)} px off the middle, up and down`);
+        // A pill that goes out has its cross on one side, and a sign holds air of its own.
+        if (s.centered && s.drawn && s.state !== "Takes it out" && s.words.length === 1 && s.words[0]!.lines === 1 && Math.abs((s.drawn.left + s.drawn.right - s.box.left - s.box.right) / 2) > SIGN_AIR * scale) wrong.push(`${screen}: ${at(s)} stands ${((s.drawn.left + s.drawn.right - s.box.left - s.box.right) / 2).toFixed(1)} px off the middle, side to side`);
+        for (const w of s.words) {
+          if (scale === 1 && w.lines > 1 && !NAMED.has(s.kind) && s.state !== "With a long name") wrong.push(`${screen}: ${at(s)} takes ${w.lines} lines`);
+          // A word longer than the line it has must break, and only that. At 200% a 320 px phone leaves a control with two signs room for 7 letters.
+          for (const word of w.broken) if (word.length <= (width === 320 && scale === 2 ? 7 : 10)) wrong.push(`${screen}: ${at(s)} breaks "${word}"`);
+        }
+      }
+      for (const [sample, groups] of Object.entries(SAME_BOX)) {
+        for (const group of groups) {
+          const boxes = group.map((state) => all.filter((s) => s.sample === sample && s.state === state).map((s) => s.box));
+          boxes.forEach((mine, i) => {
+            if (mine.length === 0 || mine.length !== boxes[0]!.length) wrong.push(`${screen}: ${sample}, ${group[i]} has ${mine.length} controls, not ${boxes[0]!.length}`);
+            mine.forEach((b, k) => {
+              const first = boxes[0]![k];
+              if (!first) return;
+              if (Math.abs(b.height - first.height) > 0.5 || (!FILLS.has(sample) && Math.abs(b.width - first.width) > 0.5)) wrong.push(`${screen}: ${sample}, ${group[i]} is ${b.width.toFixed(1)} x ${b.height.toFixed(1)}, and ${group[0]} ${first.width.toFixed(1)} x ${first.height.toFixed(1)}`);
+            });
+          });
+        }
+      }
+      const { scroll, client } = await page.evaluate(() => {
+        const root = (globalThis as unknown as Dom).document.documentElement;
+        return { scroll: root.scrollWidth, client: root.clientWidth };
+      });
+      if (scroll > client) wrong.push(`${screen}: the page scrolls sideways by ${scroll - client} px`);
+      const found = await measureAlignment(page.locator("[data-kinds] figure > div:first-child, [data-row], [data-layout]"));
+      // Tabs that don't fit at a large interface size take a second line, whatever is left for it.
+      wrong.push(...alignmentLines(found.filter((f) => !(scale > 1 && f.check === "wrap-orphan" && f.role === "div[tablist]")), screen));
+      if (scale === 1) await shots.take(page, `kinds-${width}`);
+    }
+    await page.emulateMedia({ reducedMotion: null });
+    assert.deepEqual(wrong, []);
+    assert.deepEqual(consoleWatch.errors, []);
+  });
+
+  test("2. a row of actions keeps to its edges, 16 px between letters and the box beside them", async () => {
+    await open(1280);
+    const wrong: string[] = [];
+    const near = (what: string, is: number, want: number) => {
+      if (Math.abs(is - want) > 1) wrong.push(`${what}: ${is.toFixed(1)}, not ${want.toFixed(1)}`);
+    };
+    for (const stand of ["over", "in"] as const) {
+      for (const width of [340, 560]) {
+        const row = (name: string) => page.locator(`[data-rows="${stand}"][data-width="${width}"] [data-row="${name}"]`);
+        const where = `${stand}, ${width}`;
+        const edges = await box(row("Two"));
+        const end = edges.x + edges.width;
+        const main = await box(row("Two").getByRole("button", { name: "Send" }));
+        const cancel = await letters(row("Two").getByRole("button", { name: "Cancel" }));
+        if (stand === "over") {
+          near(`${where}: the main ends the row`, main.x + main.width, end);
+          near(`${where}: letters to the main`, main.x - cancel.right, 16);
+          if (width === 340) near(`${where}: letters start the row`, cancel.left, edges.x);
+        } else {
+          near(`${where}: the main starts the row`, main.x, edges.x);
+          near(`${where}: the main to letters`, cancel.left - main.x - main.width, 16);
+          if (width === 340) near(`${where}: letters end the row`, cancel.right, end);
+        }
+        if (width === 560) near(`${where}: the main is as wide as its words, and no sliver`, main.width, 96);
+        const alone = await box(row("Alone").getByRole("button"));
+        near(`${where}: alone`, alone.width, width === 340 ? 340 : 96);
+        const done = await letters(row("Only a way out").getByRole("button"));
+        near(`${where}: a way out alone`, stand === "over" ? done.right : done.left, stand === "over" ? end : edges.x);
+        const away = await box(row("With a remove").getByRole("button", { name: "Delete" }));
+        near(`${where}: a remove stands at the far end`, stand === "over" ? away.x : away.x + away.width, stand === "over" ? edges.x : end);
+        const deed = row("A question").getByRole("button", { name: "Delete the scene" });
+        assert.ok((await box(deed)).width < 200, "a deed is as wide as its words");
+        // Every control of a row is in the middle of it.
+        for (const name of ["Two", "With an act", "With a remove"]) {
+          const middles = await row(name).getByRole("button").evaluateAll((els) => els.map((el) => { const r = (el as unknown as El).getBoundingClientRect(); return (r.top + r.bottom) / 2; }));
+          assert.ok(Math.max(...middles) - Math.min(...middles) <= 1, `${where}: ${name} stands on one line`);
+        }
+      }
+    }
+    assert.deepEqual(wrong, []);
+  });
+
+  test("3. the solid look moves from Save to the step after it, and neither button moves or changes size", async () => {
+    for (const width of [1280, 320]) {
+      await open(width);
+      const row = page.locator('[data-rows="over"][data-width="340"] [data-row="Two steps"]');
+      const save = row.getByRole("button", { name: "Save" });
+      const place = row.getByRole("button", { name: "Place on the map" });
+      const before = [await box(save), await box(place)];
+      await save.click();
+      assert.equal(await save.isDisabled(), true);
+      assert.deepEqual([await box(save), await box(place)], before);
+    }
+  });
+
+  test("4. sections stand 24 px apart, groups 16 and what belongs together 8, and a foot stays only while 200 px are left over it", async () => {
+    await open(1280);
+    const layout = page.locator('[data-layout="420"]');
+    const rows = layout.locator('[aria-label="Notes of this scene"]');
+    const [altar, bell, add] = [await box(rows.getByRole("button", { name: "The altar" })), await box(rows.getByRole("button", { name: "The bell" })), await box(rows.getByRole("button", { name: "Add a note" }))];
+    assert.equal(bell.y - altar.y - altar.height, 8);
+    const plus = await rows.getByRole("button", { name: "Add a note" }).locator("svg path").first().evaluate((el) => (el as unknown as El).getBoundingClientRect().left);
+    assert.ok(Math.abs(plus - altar.x) <= 1.5, `the plus starts on the rows' edge: ${plus} and ${altar.x}`);
+    assert.ok(add.y >= bell.y + bell.height, "the Add's tap area ends where the row over it starts");
+    const tools = await box(layout.locator('[aria-label="Tools"]'));
+    assert.equal(tools.y - add.y - add.height, 16);
+    const [first, second] = [await box(layout.getByRole("radiogroup", { name: "Grid" })), await box(layout.getByRole("heading", { name: "Notes" }))];
+    assert.equal(second.y - first.y - first.height, 24);
+    for (const [height, stays] of [[420, true], [240, false]] as const) {
+      const panel = page.locator(`[data-layout="${height}"]`);
+      const inside = await box(panel);
+      const send = await box(panel.getByRole("button", { name: "Send" }));
+      assert.equal(send.y + send.height <= inside.y + inside.height, stays, `${height} px high`);
+      await panel.getByRole("button", { name: "Send" }).scrollIntoViewIfNeeded();
+    }
+  });
+
+  test("5. a Remove asks on its own spot, takes no double tap for an answer, and lets go", async () => {
+    await open(320);
+    const live = figure("Remove", "Live");
+    const remove = live.getByRole("button");
+    const gone = () => live.locator("[data-gone]").getAttribute("data-gone");
+    const said = () => live.getByRole("status").textContent();
+    const rest = await box(remove);
+    await remove.dblclick();
+    assert.equal(await gone(), "0", "the end of a double tap is no answer");
+    assert.equal(await remove.textContent().then((t) => t?.includes("Delete?")), true);
+    assert.match((await said()) ?? "", /^Delete\? (Tap|Click) again to delete\.$/);
+    assert.deepEqual(await box(remove), rest, "armed, it has the box it had");
+    await page.keyboard.press("Escape");
+    // A busy page hears the second half of a double tap late. It counts by when it was made.
+    await page.evaluate(() => {
+      const on = globalThis as unknown as Record<"addEventListener" | "removeEventListener", (type: string, listener: () => void, capture: boolean) => void>;
+      let heard = 0;
+      const late = () => {
+        if (++heard < 2) return;
+        for (const until = performance.now() + 700; performance.now() < until; );
+        on.removeEventListener("click", late, true);
+      };
+      on.addEventListener("click", late, true);
+    });
+    await remove.dblclick();
+    assert.equal(await gone(), "0", "however late it is heard");
+    await page.keyboard.press("Escape");
+    assert.equal(await said(), "", "Escape takes the question back");
+    assert.equal(await hasFocus(remove), true, "and the focus stays");
+    await remove.click();
+    await page.getByRole("heading", { name: "Remove" }).click();
+    assert.equal(await said(), "", "so does a tap elsewhere");
+    await remove.click();
+    await page.waitForTimeout(600);
+    await remove.click();
+    assert.equal(await gone(), "1", "a second tap, read first, removes");
+    assert.equal(await said(), "");
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(600);
+    await page.keyboard.press("Enter");
+    assert.equal(await gone(), "2", "and so do two presses of Enter");
+  });
+
+  test("6. the words of an armed Remove fit where its own words stood, at 320 px and every interface size", async () => {
+    for (const scale of [1, 1.3, 2]) {
+      await open(320, scale);
+      for (const state of ["The longest that asks here", "With a long name"]) {
+        const remove = figure("Remove", state).getByRole("button");
+        const rest = await box(remove);
+        await remove.click();
+        const armed = await figure("Remove", state).getByRole("status").textContent();
+        assert.match(armed ?? "", /\?/);
+        assert.deepEqual(await box(remove), rest, `${state} at ${scale * 100}%`);
+        const words = await letters(remove);
+        assert.ok(words.left >= rest.x && words.right <= rest.x + rest.width && words.top >= rest.y && words.bottom <= rest.y + rest.height, `${state} at ${scale * 100}% stays inside`);
+        await page.keyboard.press("Escape");
+      }
+    }
+  });
+
+  test("7. a step that asks takes the focus, gives it back, and has the way out before the deed", async () => {
+    await open(1280);
+    const row = page.locator('[data-rows="over"][data-width="560"] [data-row="Asks in a step"]');
+    await row.getByRole("button", { name: "Delete the scene\u2026" }).focus();
+    await page.keyboard.press("Enter");
+    const step = row.getByRole("group", { name: "The scene, its fog and its 3 notes are gone for good." });
+    assert.equal(await hasFocus(step), true, "a reader starts at what is lost");
+    await page.keyboard.press("Tab");
+    assert.equal(await hasFocus(row.getByRole("button", { name: "Cancel" })), true);
+    await page.keyboard.press("Escape");
+    assert.equal(await step.count(), 0);
+    assert.equal(await hasFocus(row.getByRole("button", { name: "Delete the scene\u2026" })), true, "back to what opened it");
+    await row.getByRole("button", { name: "Delete the scene\u2026" }).dblclick();
+    assert.equal(await step.count(), 1, "the end of a double tap does not remove");
+  });
+
+  test("8. a busy control keeps its box and the focus, and takes no second tap", async () => {
+    await open(1280);
+    const save = figure("Main", "Works for a moment").getByRole("button");
+    const rest = await box(save);
+    await save.focus();
+    await page.keyboard.press("Enter");
+    assert.equal(await save.getAttribute("aria-busy"), "true");
+    assert.deepEqual(await box(save), rest);
+    await page.keyboard.press("Enter");
+    assert.equal(await hasFocus(save), true);
+    await figure("Main", "Works for a moment").locator('button:not([aria-busy="true"])').waitFor();
+    assert.equal(await hasFocus(save), true, "and has it once the work is done");
+    assert.deepEqual(await box(save), rest);
+  });
+
+  test("9. the keys: one Tab stop for a Switch view and a Choose one, arrows move, and an empty pick is allowed only where it says so", async () => {
+    await open(1280);
+    const views = figure("Switch view", "Live");
+    await views.getByRole("tab", { name: "Party" }).focus();
+    await page.keyboard.press("ArrowRight");
+    assert.equal(await views.getByRole("tab", { name: "Monsters" }).getAttribute("aria-selected"), "true");
+    const active = () => page.evaluate(() => (globalThis as unknown as Dom).document.activeElement?.textContent ?? "");
+    assert.equal(await active(), "Monsters");
+
+    const theme = figure("Choose one", "Live");
+    const picked = (group: Locator) => group.locator("input:checked").evaluateAll((els) => els.map((el) => (el as unknown as { value: string }).value));
+    await theme.getByRole("radio", { name: "Dark" }).focus();
+    await page.keyboard.press("ArrowRight");
+    assert.deepEqual(await picked(theme), ["light"]);
+    await theme.getByRole("radio", { name: "Light" }).click();
+    assert.deepEqual(await picked(theme), ["light"], "a second tap on a pick that must hold changes nothing");
+
+    const empty = figure("Choose one", "May be empty");
+    assert.deepEqual(await picked(empty), []);
+    await empty.getByRole("radio", { name: "Auto" }).click();
+    assert.deepEqual(await picked(empty), ["auto"]);
+    await empty.getByRole("radio", { name: "Auto" }).click();
+    assert.deepEqual(await picked(empty), [], "a second tap takes the pick back");
+    await empty.getByRole("radio", { name: "Dark" }).focus();
+    await page.keyboard.press("Space");
+    assert.deepEqual(await picked(empty), ["dark"]);
+    await page.keyboard.press("Space");
+    assert.deepEqual(await picked(empty), [], "and so does a second Space");
+  });
+
+  test("10. a switch, a pill and a step by keys, with a held key that stops at the limit and keeps the focus", async () => {
+    await open(1280);
+    const sound = figure("Turn on", "Live").getByRole("switch");
+    await sound.focus();
+    await page.keyboard.press("Space");
+    assert.equal(await sound.getAttribute("aria-checked"), "true");
+    const bo = figure("Pick any", "Live").getByRole("button", { name: "Bo" });
+    const rest = await box(bo);
+    await bo.focus();
+    await page.keyboard.press("Enter");
+    assert.equal(await bo.getAttribute("aria-pressed"), "true");
+    assert.deepEqual(await box(bo), rest, "a check takes no room of its own");
+
+    const step = figure("Step", "Live");
+    const plus = step.getByRole("button", { name: "How many plus 1" });
+    await plus.focus();
+    for (let i = 0; i < 9; i++) await page.keyboard.press("Enter");
+    await comesTo(() => step.getByRole("textbox").or(step.getByRole("spinbutton")).inputValue(), "8", "it stops at the limit");
+    assert.equal(await plus.getAttribute("aria-disabled"), "true");
+    assert.equal(await hasFocus(plus), true);
+    const value = step.getByRole("textbox").or(step.getByRole("spinbutton"));
+    await value.fill("5");
+    await value.press("Enter");
+    assert.equal(await value.inputValue(), "5", "a far number is typed");
+  });
+
+  test("11. every kind shows its ring to the keyboard at 3:1, and all of it reads, in both themes", async () => {
+    const wrong: string[] = [];
+    for (const theme of ["dark", "light"] as const) {
+      await open(1280, 1, `&theme=${theme}`);
+      await page.keyboard.press("Tab");
+      for (const { sample, control } of [
+        { sample: "Main", control: "button" },
+        { sample: "Act", control: "button" },
+        { sample: "Remove", control: "button" },
+        { sample: "Leave", control: "button" },
+        { sample: "Add", control: "button" },
+        { sample: "Open", control: "button" },
+        { sample: "Open, a line", control: "button" },
+        { sample: "Go", control: "button" },
+        { sample: "Go, a row", control: "button" },
+        { sample: "Switch view", control: '[role="tab"][tabindex="0"]' },
+        { sample: "Pick any", control: "button" },
+        { sample: "Turn on", control: "button" },
+        { sample: "Turn on, in a bar", control: "button" },
+        { sample: "Type", control: "input" },
+        { sample: "Fill in", control: "button" },
+        { sample: "Step", control: "button" },
+      ]) {
+        await figure(sample, "Live").locator(control).first().focus();
+        const ring = await sweepRing(page, `${theme}, ${sample}`);
+        if (!ring.measured.some((m) => m.kind === "ring")) wrong.push(`${theme}, ${sample}: draws no ring`);
+        wrong.push(...ring.failures);
+      }
+      // The radio itself is unseen, so its choice draws the ring.
+      await figure("Choose one", "Live").getByRole("radio", { name: "Dark" }).focus();
+      const choice = await figure("Choose one", "Live").locator(".rvtt-choice").first().evaluate((el) => {
+        const s = (globalThis as unknown as Dom).getComputedStyle(el as unknown as El);
+        return `${s.outlineStyle} ${s.outlineWidth}`;
+      });
+      if (choice !== "solid 2px") wrong.push(`${theme}, Choose one: its ring is ${choice}`);
+      wrong.push(...(await sweepContrast(page.locator("[data-kinds]"), theme)).failures);
+      await shots.take(page, `kinds-${theme}`);
+    }
+    assert.deepEqual(wrong, []);
+  });
+
+  test("12. nothing moves by itself, and with reduced motion the spinner holds still", async () => {
+    await open(1280);
+    const moving = () =>
+      page.evaluate(() => {
+        const dom = globalThis as unknown as Dom;
+        const kinds = [...dom.document.querySelectorAll("[data-kinds] [data-kind]")].filter((el) => dom.getComputedStyle(el).transitionDuration !== "0s").length;
+        const spinners = [...dom.document.querySelectorAll("[data-kinds] .rvtt-spin")].map((el) => dom.getComputedStyle(el).animationName);
+        return { kinds, spinners: [...new Set(spinners)] };
+      });
+    assert.deepEqual(await moving(), { kinds: 0, spinners: ["rvtt-spin"] });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    assert.deepEqual((await moving()).spinners, ["none"]);
+    await page.emulateMedia({ reducedMotion: null });
+  });
+
+  test("13. a mouse shows what it is over, and a finger leaves nothing behind", async () => {
+    const touch = page;
+    // A context that takes touches says that it has no mouse to hover with, as a phone does.
+    await open(390);
+    const tapped = figure("Act", "Live").getByRole("button");
+    const line = (l: Locator) => l.evaluate((el) => (globalThis as unknown as { getComputedStyle(el: unknown): { borderTopColor: string } }).getComputedStyle(el).borderTopColor);
+    const before = await line(tapped);
+    await tapped.tap();
+    await comesTo(() => line(tapped), before, "a finger that has let go leaves no look of a press or a mouse");
+    await open(1280, 1, "", await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage());
+    const act = figure("Act", "Live").getByRole("button");
+    const edge = () => line(act);
+    const held = (state: string) => line(figure("Act", state).getByRole("button"));
+    const rest = await edge();
+    await act.hover();
+    assert.equal(await edge(), await held("Hover"), "the page's held picture is the real one");
+    assert.notEqual(await edge(), rest);
+    await page.mouse.down();
+    assert.equal(await edge(), await held("Pressed"));
+    await page.mouse.up();
+    await page.mouse.move(0, 0);
+    assert.equal(await edge(), rest);
+    await page.close();
+    await open(390, 1, "&gray=1", touch);
+    await shots.take(page, "kinds-gray");
+  });
+});

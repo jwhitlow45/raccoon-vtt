@@ -1,12 +1,11 @@
 import assert from "node:assert/strict";
-import { spawn, type ChildProcess } from "node:child_process";
-import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type Locator, type Page } from "playwright-core";
 import { accentFor } from "../client/lib/accent.ts";
 import { PALETTES, theme } from "../client/lib/theme.ts";
 import { sweepContrast } from "./helpers/contrast.ts";
-import { ConsoleWatch, ROOT, Shots, sleep } from "./harness.ts";
+import { startKit, type Kit } from "./helpers/kitServer.ts";
+import { ConsoleWatch, Shots } from "./harness.ts";
 
 /**
  * The shared components on the dev-only kit page (client/dev/Kit.tsx,
@@ -23,7 +22,7 @@ import { ConsoleWatch, ROOT, Shots, sleep } from "./harness.ts";
  *
  * The kit page exists only in development builds, so this run serves it
  * with Vite's dev server instead of the production build the other runs
- * use. It needs no server and no database.
+ * use (helpers/kitServer.ts). It needs no server and no database.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus one, which it shares with
  * maps.e2e.ts, since the runs go one after another. The other environment
@@ -37,8 +36,7 @@ const shots = new Shots(SHOT_DIR === "0" ? null : SHOT_DIR);
 
 const INK = "rgb(26, 18, 6)";
 
-let vite: ChildProcess;
-let viteOutput = "";
+let vite: Kit;
 let browser: Browser;
 let page: Page;
 const consoleWatch = new ConsoleWatch("kit");
@@ -47,28 +45,6 @@ const consoleWatch = new ConsoleWatch("kit");
 function rgb(hex: string): string {
   const n = Number.parseInt(hex.slice(1), 16);
   return `rgb(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255})`;
-}
-
-async function startVite(): Promise<void> {
-  vite = spawn(process.execPath, [path.join(ROOT, "node_modules/vite/bin/vite.js"), "--port", String(PORT), "--strictPort"], {
-    cwd: ROOT,
-    env: { ...process.env, NODE_ENV: "development" },
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  vite.stdout?.on("data", (b: Buffer) => (viteOutput += b.toString("utf8")));
-  vite.stderr?.on("data", (b: Buffer) => (viteOutput += b.toString("utf8")));
-  const deadline = Date.now() + 30_000;
-  for (;;) {
-    if (vite.exitCode !== null) throw new Error(`Vite exited during startup:\n${viteOutput}`);
-    try {
-      const res = await fetch(`${ORIGIN}/dev/kit`);
-      if (res.ok) return;
-    } catch {
-      // Not listening yet.
-    }
-    if (Date.now() > deadline) throw new Error(`Vite did not answer within 30 s:\n${viteOutput}`);
-    await sleep(100);
-  }
 }
 
 /** What has focus: its role, its name and, for a radio, its group and whether it is checked. */
@@ -121,7 +97,7 @@ function outline(locator: Locator): Promise<{ style: string; width: string; colo
 
 describe("raccoon-vtt shared components on the kit page", { timeout: 180_000 }, () => {
   before(async () => {
-    await startVite();
+    vite = await startKit(PORT);
     browser = await chromium.launch({ channel: "chrome", headless: process.env.E2E_HEADED !== "1" });
     // Touch as well as a mouse and keys, so a swatch can be tapped (test 12).
     page = await (await browser.newContext({ viewport: { width: 1280, height: 800 }, hasTouch: true })).newPage();
@@ -131,14 +107,10 @@ describe("raccoon-vtt shared components on the kit page", { timeout: 180_000 }, 
   after(async () => {
     if (process.env.E2E_DEBUG === "1") {
       console.error(`[${consoleWatch.label}] errors`, consoleWatch.errors, "warnings", consoleWatch.warnings);
-      console.error(viteOutput.split("\n").slice(-40).join("\n"));
+      console.error(vite?.output().split("\n").slice(-40).join("\n"));
     }
     await browser?.close();
-    if (vite && vite.exitCode === null) {
-      const exited = new Promise((resolve) => vite.once("exit", resolve));
-      vite.kill("SIGTERM");
-      await exited;
-    }
+    await vite?.stop();
   });
 
   test("1. the kit page shows every component, in the crest yellow, with nothing in the console", async () => {
