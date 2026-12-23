@@ -658,7 +658,8 @@ export function RollCard(props: {
    * taller than that room, its top wins: Roll, Adv and Dis stay in sight
    * first and the total follows a scroll, since Roll is the card's primary
    * (docs/design/design-v1-roll-request.md 5.2). A scroll left from an earlier,
-   * smaller stand never keeps the block's top under the header.
+   * smaller stand never keeps the block's top under the header. A lasting
+   * notice that comes lowers the card's top (`raisedTop`), and it does so again.
    */
   useLayoutEffect(() => {
     const card = props.cardRef.current;
@@ -673,7 +674,7 @@ export function RollCard(props: {
     if (bottom > next + card.clientHeight) next = bottom - card.clientHeight;
     if (top - cover < next) next = top - cover;
     card.scrollTop = Math.max(0, next);
-  }, [props.sheet, props.hidden, props.stand, props.cardRef, sticks, props.whole]);
+  }, [props.sheet, props.hidden, props.stand, props.raisedTop, props.cardRef, sticks, props.whole]);
   const body = (
     <>
       <div

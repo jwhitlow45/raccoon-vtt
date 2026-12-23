@@ -26,6 +26,7 @@ import { ConsoleWatch, OpSocket, openSideTab, Shots, sideTabName, SocketWatch, s
  * - fa-4f: on the smallest phone the notice covers no title, Close or first control of an open sheet, and its Close takes a tap.
  * - fa-4i: beside a sideways sheet in a fight on a small phone the notice's first sentence shows whole, and More keeps OK and Less over the toolbar.
  * - fa-4g: a toast already up, and the DM's roll request on the smallest phone, never cover the notice's OK or the Death save card it pushes down.
+ * - fa-4j: a notice that comes while a tall roll request stands over the bars leaves its total and Send in view.
  * - fa-4h: focus on the notice's OK stays there as a roll request comes and goes, and as the notice moves into a sheet and out of it.
  * - fa-2b: nothing hidden is spoken while Dana views as Pat, nor after she leaves.
  * - fa-5: with Say token moves off, Dana hears no move and still hears hits.
@@ -673,6 +674,42 @@ describe("fe-announce: the room's spoken updates", { concurrency: false }, () =>
     } finally {
       await ops.endFight();
     }
+    await patAt(PHONE, 1);
+  });
+
+  test("fa-4j. a notice that comes while a tall roll request stands over the bars leaves its total and Send in view (FE4-OPUS-10)", async () => {
+    await patAt({ width: 320, height: 568 }, 1.3);
+    const id = uuidv7();
+    await ops.send({ t: "roll.ask", request: { id, test: { kind: "save", choices: [{ ability: "dex" }, { ability: "str" }] }, dc: 14, dcShown: true, resultShown: true, targets: [{ characterId: run.moss }] } } as never);
+    const request = pat.getByRole("dialog", { name: "The DM asks for a roll" }).filter({ visible: true }).first();
+    const folded = pat.getByRole("button", { name: /^Roll asked:/ }).filter({ visible: true }).first();
+    await request.or(folded).first().waitFor();
+    if (!(await request.isVisible())) await folded.click();
+    await request.waitFor();
+    /** The card's own box, and what of its answer lies outside it. */
+    const cut = async () => {
+      const c = (await request.boundingBox())!;
+      const out: string[] = [];
+      for (const [name, part] of [["Total", request.getByLabel(/^Total /).first()], ["Send", request.getByRole("button", { name: "Send", exact: true }).first()]] as const) {
+        const r = (await part.boundingBox())!;
+        if (r.y < c.y - 1 || r.y + r.height > c.y + c.height + 1) out.push(`${name} at ${Math.round(r.y)} to ${Math.round(r.y + r.height)}, the card ${Math.round(c.y)} to ${Math.round(c.y + c.height)}`);
+      }
+      return { top: c.y, height: c.height, out };
+    };
+    await sleep(300);
+    await shots.take(pat, "fa-4j-request");
+    const before = await cut();
+    assert.deepEqual(before.out, [], "before the notice");
+    await fall();
+    await notice().waitFor();
+    await sleep(500);
+    await shots.take(pat, "fa-4j-request-under-notice");
+    const after = await cut();
+    assert.ok(after.top > before.top + 8, `the notice left the card's top at ${after.top}, so this case shows nothing (${JSON.stringify(before)})`);
+    assert.deepEqual(after.out, [], "with the notice");
+    await notice().getByRole("button", { name: "OK" }).click({ trial: true, timeout: 3_000 });
+    await ops.send({ t: "roll.close", rollIds: [id] } as never);
+    await standUp();
     await patAt(PHONE, 1);
   });
 
