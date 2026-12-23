@@ -18,6 +18,16 @@ export function dialogAbove(preview: Element | null, under: ReadonlySet<Element>
   return [...document.querySelectorAll('[aria-modal="true"]:not([data-rvtt-sheet])')].some((d) => d !== preview && !under.has(d) && preview?.contains(d) !== true);
 }
 
+/**
+ * Whether a panel's sheet open in the previewed page keeps Escape from the
+ * preview. Chrome counts any open `<dialog>` as the next thing Escape
+ * closes, then leaves one that is not modal as it is, so the preview under
+ * it is never asked. A modal one in the page takes the key itself.
+ */
+export function sheetHoldsEscape(preview: Element): boolean {
+  return preview.querySelector('[aria-modal="true"]') === null && [...preview.querySelectorAll<HTMLDialogElement>("dialog[data-rvtt-sheet]")].some((sheet) => sheet.open);
+}
+
 /** Where a key was pressed. The page's body is where focus falls as a TV button goes, and the dialog has it from the start. */
 export function keyPlace(target: EventTarget | null, page: Element | null, preview: Element | null): KeyPlace {
   if (target === document.body || target === preview) return "nowhere";

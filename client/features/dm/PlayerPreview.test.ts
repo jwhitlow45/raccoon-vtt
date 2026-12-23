@@ -1,5 +1,5 @@
 import "../../components/testing/register.ts";
-import { fakeWindow, page, place, pointer, settled } from "../../components/testing/dom.ts";
+import { fakeWindow, page, PageEvent, place, pointer, settled } from "../../components/testing/dom.ts";
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import { afterEach, describe, test } from "node:test";
@@ -78,6 +78,7 @@ const { RoomProvider } = await import("../../state/view.ts");
 const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
 const { boardScale, setBoardInterfaceScale } = await import("../../lib/boardScale.ts");
 const { useBackClose } = await import("../../lib/backClose.ts");
+const { ESCAPE_FIRST } = await import("../../lib/escapeFirst.ts");
 const { preloadLazies } = await import("../../lib/retryableLazy.ts");
 const { viewAsSlot } = await import("./viewAs.tsx");
 const { ViewAsHost } = await import("./PlayerPreview.tsx");
@@ -312,6 +313,61 @@ describe("Back on a phone", () => {
     assert.equal(under.times, 1);
     await endAll();
     assert.equal(history.state, null);
+  });
+});
+
+describe("Escape with a panel's sheet open in the previewed page", () => {
+  /** The party's page with a panel's sheet open in it, and a press of Escape that says whether it left. */
+  async function sheeted(modal = false) {
+    const p = await open(PARTY);
+    await p.answer();
+    const sheet = page.createElement("dialog") as ReturnType<typeof page.createElement> & { close(): void };
+    sheet.setAttribute("data-rvtt-sheet", "");
+    sheet.setAttribute("open", "");
+    if (modal) sheet.setAttribute("aria-modal", "true");
+    const field = page.createElement("button");
+    sheet.appendChild(field);
+    p.dialog()!.appendChild(sheet);
+    /** The key alone, without the cancel a browser sends the topmost modal after it: with a sheet open Chrome sends none. */
+    const press = async (init: Record<string, unknown> = {}) => {
+      const e = new PageEvent("keydown", { key: "Escape", isComposing: false, keyCode: 27, ...init });
+      if (init["used"]) e.preventDefault();
+      field.dispatchEvent(e);
+      await settled();
+      return p.viewAs.store.getState().target === null;
+    };
+    return { sheet, field, press };
+  }
+
+  test("leaves the preview, which the browser would not ask", async () => {
+    const p = await sheeted();
+    assert.equal(await p.press(), true);
+  });
+
+  test("but not a key that something else used, an input method's or another key, nor with the sheet closed, when the browser asks", async () => {
+    const p = await sheeted();
+    assert.deepEqual([await p.press({ used: true }), await p.press({ isComposing: true }), await p.press({ key: "a" })], [false, false, false]);
+    p.sheet.close();
+    assert.equal(await p.press(), false);
+  });
+
+  test("nor with that sheet over the whole screen, which closes itself", async () => {
+    assert.equal(await (await sheeted(true)).press(), false);
+  });
+
+  test("nor while something in the sheet has asked and waits for its answer", async () => {
+    const p = await sheeted();
+    p.field.setAttribute(ESCAPE_FIRST, "");
+    assert.equal(await p.press(), false);
+  });
+
+  test("nor under a dialog of the DM's over the preview", async () => {
+    const p = await sheeted();
+    const card = page.createElement("dialog");
+    card.setAttribute("aria-modal", "true");
+    page.body.appendChild(card);
+    assert.equal(await p.press(), false, "an X-card takes it");
+    page.body.removeChild(card);
   });
 });
 

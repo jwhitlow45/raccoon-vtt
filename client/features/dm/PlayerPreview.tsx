@@ -4,9 +4,12 @@ import { useStore } from "zustand";
 import { Act } from "../../components/kinds/index.ts";
 import { LoadBoundary, LoadFailureNotice, type FallbackProps } from "../../components/LoadBoundary.tsx";
 import { Notice } from "../../components/Notice.tsx";
+import { popoverTakesEscape } from "../../components/Popover.tsx";
 import { StatusBand } from "../../components/StatusBand.tsx";
 import { useBackClose } from "../../lib/backClose.ts";
 import { holdBoardScale, type BoardScaleHold } from "../../lib/boardScale.ts";
+import { isComposing } from "../../lib/composing.ts";
+import { escapeIsTaken } from "../../lib/escapeFirst.ts";
 import { ROOM_PREVIEW } from "../../lib/handBack.ts";
 import { useModalDialog } from "../../lib/modalDialog.ts";
 import { retryableLazy } from "../../lib/retryableLazy.ts";
@@ -19,7 +22,7 @@ import { useRoomReload } from "../../state/roomReload.ts";
 import { useScoped } from "../../state/scope.ts";
 import { RoomProvider, useAssets, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
 import type { DisplayScreenProps } from "../display/DisplayRoom.tsx";
-import { openDialogs } from "../display/previewKeys.ts";
+import { dialogAbove, openDialogs, sheetHoldsEscape } from "../display/previewKeys.ts";
 import { newDisplayUiScale } from "../display/remember.ts";
 import { SHORT_LANDSCAPE_MAX, useTopBars } from "../encounter/band.ts";
 import { chromeZoom, useLayoutSize } from "../device/layout.ts";
@@ -360,6 +363,22 @@ function PreviewDialog(props: { label: string; onExit(): void; returnFocus: RefO
   const dialog = useRef<HTMLDialogElement>(null);
   // Android's Back leaves the preview, once the previewed page has none of its own sheets open, and never closes the DM's sheet under it. It names no layer: as a "dialog" it would stand over the sheets of the page it holds.
   useBackClose(true, props.onExit);
+  // A panel's sheet open in the page keeps the browser from asking this dialog, so the key is heard here (display/previewKeys.ts sheetHoldsEscape).
+  const [under] = useState(openDialogs);
+  const exit = useRef(props.onExit);
+  exit.current = props.onExit;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = dialog.current;
+      if (!el || e.key !== "Escape" || e.defaultPrevented || isComposing(e) || !sheetHoldsEscape(el) || dialogAbove(el, under)) return;
+      // A menu or a question in the page takes the key for itself.
+      if (popoverTakesEscape(e.target) || escapeIsTaken(e.target)) return;
+      e.preventDefault();
+      exit.current();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [under]);
   useModalDialog(dialog, { onClose: props.onExit, returnFocus: props.returnFocus, zoom: false, holdsRoom: true });
   return createPortal(
     <dialog
