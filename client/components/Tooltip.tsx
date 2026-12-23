@@ -220,6 +220,17 @@ export class TipTimer {
     return this.#byFocus;
   }
 
+  /**
+   * The control stopped drawing its tip, as one does once its icon has its
+   * words beside it, and let go of the handlers with it, so no blur would
+   * end the name. One that still counts as up keeps the next hover from
+   * showing it, and one still waiting would come up unseen and close the
+   * name another control shows.
+   */
+  undrawn(): void {
+    this.send({ t: "cancel" });
+  }
+
   /** Another tip showed (TipStage), or the control went. */
   close(): void {
     this.#set(false);
@@ -436,9 +447,8 @@ export function useTooltip(text: string, opts: { describes?: boolean; tapName?: 
     listenForTips();
     return () => timer.dispose();
   }, [timer]);
-  // A control that stops drawing its tip, as one does once its icon has its words beside it, has let go of the handlers too. No blur would then end the name, and a name that still counts as up keeps the next hover from showing it.
   useLayoutEffect(() => {
-    if (timer.shown && tipRef.current === null) timer.send({ t: "cancel" });
+    if (tipRef.current === null) timer.undrawn();
   });
   // Before paint, so a tip shown again never draws a frame where it last stood.
   useLayoutEffect(() => {

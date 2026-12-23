@@ -404,6 +404,21 @@ describe("the page's keys and the name keyboard focus shows", () => {
     assert.equal(tip.shown, false);
   });
 
+  test("a control that stops drawing its tip ends the name it shows, and one still waiting, which would else close another control's", () => {
+    {
+      const { stage, tip } = focusedTip();
+      tip.undrawn();
+      assert.equal(tip.shown, false);
+      assert.equal(stage.key(press("Escape")), false);
+    }
+    const { clock, tip, other } = focusedTip(FOCUS_MS - 1);
+    other.send({ t: "tap" });
+    assert.equal(other.shown, true);
+    tip.undrawn();
+    clock.advance(1);
+    assert.deepEqual([tip.shown, other.shown], [false, true], "the waiting name came up unseen and closed the other");
+  });
+
   test("Enter, Space and a press close it and are not used up, any other key leaves it, and a composing Escape is the input method's", () => {
     for (const key of ["Enter", " "]) {
       const { stage, tip } = focusedTip();
