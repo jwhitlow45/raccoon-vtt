@@ -558,20 +558,22 @@ function BlockEditor(props: { characterId: string; start?: PcStatsStart; on: Non
   );
 }
 
-/** "Fill from" (7.2): the steps that read a block in, one row. D&D Beyond hidden on this device leaves Paste text alone (docs/design/design-v1-features.md 3). */
+/** "Fill from" (7.2): the steps that read a block in, one row, or the two side by side under their label where all three do not fit. D&D Beyond hidden on this device leaves Paste text alone (docs/design/design-v1-features.md 3). */
 function FillFrom(props: { onPaste(): void; onDdb(): void }) {
   const ddbShown = useModule("ddb");
   return (
     <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(2) }}>
       <span style={{ fontWeight: theme.weight.strong }}>Fill from</span>
-      <Button size="sm" onClick={props.onPaste}>
-        Paste text
-      </Button>
-      {ddbShown ? (
-        <Button size="sm" {...partMark("ddb")} onClick={props.onDdb}>
-          D&amp;D Beyond
+      <div style={{ display: "flex", flexWrap: "wrap", gap: theme.space(2) }}>
+        <Button size="sm" onClick={props.onPaste}>
+          Paste text
         </Button>
-      ) : null}
+        {ddbShown ? (
+          <Button size="sm" {...partMark("ddb")} onClick={props.onDdb}>
+            D&amp;D Beyond
+          </Button>
+        ) : null}
+      </div>
     </div>
   );
 }
@@ -780,7 +782,7 @@ function TotalInput(props: { label: string; number: PcNumber; onTotal(total: num
 function NumberRow(props: { name: ReactNode; aside?: ReactNode; controls: ReactNode; hint?: string }) {
   return (
     <div style={{ display: "grid", gap: theme.space(1), padding: `${theme.space(1)}px 0`, borderBottom: `${theme.line.border}px solid ${theme.color.border}` }}>
-      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", columnGap: theme.space(3), rowGap: theme.space(1) }}>
+      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", columnGap: theme.space(2), rowGap: theme.space(1) }}>
         <span style={{ display: "inline-flex", alignItems: "baseline", gap: theme.space(2), minWidth: 0, flex: "1 1 auto" }}>
           <strong style={{ overflowWrap: "anywhere" }}>{props.name}</strong>
           {props.aside ? <span style={{ color: theme.color.textMuted }}>{props.aside}</span> : null}
