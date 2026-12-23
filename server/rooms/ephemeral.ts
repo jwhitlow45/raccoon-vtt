@@ -6,7 +6,7 @@ import { ownEntry } from "#shared/records.ts";
 import { startFloor } from "#shared/rules/floors.ts";
 import { canSqueeze, withFootprintMemo } from "#shared/rules/footprint.ts";
 import { isHex, sceneGrid } from "#shared/rules/grid.ts";
-import { expandAt, expandGroup, isGroupFrame, loneEphSchema, outboundEph, type EphEvent, type EphEventOut, type GroupFrame, type GroupRoster } from "#shared/protocol.ts";
+import { expandAt, expandGroup, isGroupFrame, loneEphSchema, outboundEph, PREVIEW_IDS, type EphEvent, type EphEventOut, type GroupFrame, type GroupRoster } from "#shared/protocol.ts";
 import type { PartySight } from "#shared/ruleHooks.ts";
 import type { Connection, PreviewKind, SentPreview } from "./connection.ts";
 import { heldBy, perPlayerClasses } from "./fanout.ts";
@@ -289,9 +289,10 @@ function allowed(state: RoomState, receiver: Connection, e: EphEvent, withheld: 
         e.points.every((p) => p.tokenId === undefined || tokenVisibleTo(state, receiver, p.tokenId)) &&
         (e.prior === undefined || (e.prior.anchors.every((id) => tokenVisibleTo(state, receiver, id)) && e.prior.ends.every((id) => endHeldBy(state, receiver, id))))
       );
-    // A display takes a DM's focus as a player does, unless the sending device shows it its own view (shared/protocol.ts focusIn).
+    // A display takes a DM's focus as a player does, unless the sending device shows it its own view (shared/protocol.ts focusIn),
+    // and a DM's view as the TV is sent what a display is.
     case "focus":
-      return receiver.role === "player" && !(e.players && receiver.display);
+      return receiver.role === "player" && !(e.players && (receiver.display || receiver.memberId === PREVIEW_IDS.tv));
     // A DM device's camera, for table displays only (docs/design/design-v1-dm-tools.md 3.1). Like every event it goes only to
     // receivers holding its floor, and a display holds only floors players have reached, so the TV never moves to a scene
     // or floor players cannot see.

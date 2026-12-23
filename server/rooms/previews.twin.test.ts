@@ -4,7 +4,7 @@ import { projectState, stableStringify, type ProjectedState } from "#shared/proj
 import type { Op, PreviewAudience } from "#shared/protocol.ts";
 import { chance, character, imageRef, pick, rng, room, token } from "#shared/testutil.ts";
 import { PREVIEW_STALE_MS } from "./ephemeral.ts";
-import { AudienceTable, audienceRoom, isCamera, met, NEWCOMER, previewRoom, previewTwin, VAULT, Watcher, type PreviewFixture } from "./previewsTesting.ts";
+import { AudienceTable, audienceRoom, isCamera, isPlace, met, NEWCOMER, previewRoom, previewTwin, VAULT, Watcher, type PreviewFixture } from "./previewsTesting.ts";
 
 /*
  * Held previews are judged again after every batch while a screen holds
@@ -96,7 +96,7 @@ function same(actual: unknown, expected: unknown, where: string): void {
 }
 
 describe("PV4, a preview of the party or the TV is sent what a real display is", () => {
-  const totals = { dark: 0, floors: 0, follows: 0, alone: 0, marked: 0, hidden: 0, sight: 0, shown: 0, frames: 0, live: 0, camera: 0, reopened: 0 };
+  const totals = { dark: 0, floors: 0, follows: 0, alone: 0, marked: 0, hidden: 0, sight: 0, shown: 0, frames: 0, live: 0, camera: 0, places: 0, reopened: 0 };
 
   /** What a player who owns nothing and is asked nothing holds beside the audience's view: the log, and no floors to follow. */
   const asNewcomer = (view: ProjectedState) => {
@@ -114,9 +114,15 @@ describe("PV4, a preview of the party or the TV is sent what a real display is",
         const all = real.read();
         const sent = all.filter((m) => !isCamera(m));
         totals.camera += all.length - sent.length;
+        same(previews.tv.read(), sent, `${where}: what the tv preview was sent`);
+        // The party's page is a player's, so it is also taken where a DM sends players alone.
+        const party = previews.party.read();
+        same(party.filter((m) => !isPlace(m)), sent.filter((m) => !isPlace(m)), `${where}: what the party preview was sent`);
+        const alone = party.filter(isPlace).length - sent.filter(isPlace).length;
+        assert.ok(alone >= 0, `${where}: a place a display was sent and the party preview was not`);
+        totals.places += alone;
         for (const [kind, preview] of Object.entries(previews)) {
           assert.equal(preview.conn.closed, false, `${where}: the ${kind} preview stands`);
-          same(preview.read(), sent, `${where}: what the ${kind} preview was sent`);
           same(preview.view, real.view, `${where}: the ${kind} preview's view`);
         }
         const { view } = previews.party;

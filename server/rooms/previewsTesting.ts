@@ -133,7 +133,7 @@ function live(r: () => number, state: RoomState): { sceneId: string; e: EphEvent
   const [x, y] = [int(r, 1, 18), int(r, 1, 18)];
   const e: EphEvent[] = [
     { k: "ping", x, y },
-    { k: "focus", x, y, zoom: 1 },
+    { k: "focus", x, y, zoom: 1, ...(chance(r, 0.75) ? { players: true as const } : {}) },
     { k: "view", x, y, w: 20, h: 12 },
     { k: "laser", x, y, on: chance(r, 0.7) },
     { k: "ruler", id: "r1", points: [{ x: x + 0.5, y: y + 0.5, ...(token ? { tokenId: token.id } : {}) }, { x: x + 3.5, y: y + 0.5 }] },
@@ -167,6 +167,9 @@ export class Watcher {
 
 /** Whether a frame is a DM's camera, which goes to real displays alone. */
 export const isCamera = (m: ServerMessage): boolean => m.t === "eph" && m.e.k === "view";
+
+/** Whether a frame takes players to a place, which a player's page is sent and a display beside the DM's own camera is not always (ephemeral.ts `focus`). */
+export const isPlace = (m: ServerMessage): boolean => m.t === "eph" && m.e.k === "focus";
 
 export class AudienceTable {
   readonly actor: RoomActor;
