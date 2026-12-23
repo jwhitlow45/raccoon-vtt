@@ -1633,7 +1633,7 @@ async function visionScreens(sweep: Sweep, page: Page, size: Size): Promise<void
     await sweep.measure(page, "vision-holders", list);
     await ops.send({ t: "vision.holders", sceneId, on: [run.patId] });
     await ops.send({ t: "vision.holders", sceneId, on: [] });
-    const off = list.getByText("Pat sees only what creatures that share sight see here.");
+    const off = list.getByText("Pat sees here only through creatures that share sight and characters in the party that nobody plays yet.");
     if (await shows(off)) await sweep.measure(page, "vision-holders-off", list);
     else await sweep.missing(page, "vision-holders-off", "Pat's entry turned off showed no line");
     await ops.send({ t: "vision.holders", sceneId, on: [run.patId] });

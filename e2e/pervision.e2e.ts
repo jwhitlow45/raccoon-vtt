@@ -993,7 +993,7 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
     await listIs(["Ana off", "Ben on"]);
     await box("Cy").click();
     await listIs(["Ana off", "Ben on", "Cy on"]);
-    await list.getByText("Ana sees only what creatures that share sight see here.").waitFor();
+    await list.getByText("Ana sees here only through creatures that share sight and characters in the party that nobody plays yet.").waitFor();
     await list.scrollIntoViewIfNeeded();
     await shots.take(dm, "pervision-dm-list-ana-off-cy-on");
 

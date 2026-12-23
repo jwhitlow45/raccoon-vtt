@@ -1153,7 +1153,7 @@ describe("raccoon-vtt vision run", { timeout: 300_000 }, () => {
     await question.waitFor({ state: "detached" });
     assert.deepEqual(holderOpsSent(from), [{ on: [] }], "Untick sent no list, or another");
     await waitFor("Pat listed off", () => holderEntry(run.patId)?.on === false || null);
-    await list.getByText("Pat sees only what creatures that share sight see here.").waitFor();
+    await list.getByText("Pat sees here only through creatures that share sight and characters in the party that nobody plays yet.").waitFor();
     assert.equal(await pat.isChecked(), false, "the list kept Pat ticked");
     assert.equal(await hasFocus(pat), true, "focus did not come back to Pat's box from Untick");
     await shots.take(page, "vision-pv4-holders-pat-off");
