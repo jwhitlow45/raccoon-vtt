@@ -3,6 +3,8 @@ import { Button } from "../components/Button.tsx";
 import { Card, ErrorText, Page } from "../components/Field.tsx";
 import { LoadBoundary, LoadFailureNotice } from "../components/LoadBoundary.tsx";
 import { Loading } from "../components/Loading.tsx";
+import { chromeZoom } from "../features/device/layout.ts";
+import { useUiScale } from "../features/device/settings.ts";
 import { api, ApiError, type JoinMode, type Me } from "../lib/api.ts";
 import { rememberRoom } from "../lib/knownRooms.ts";
 import { navigate, replaceUrl } from "../lib/navigation.ts";
@@ -42,6 +44,7 @@ export function RoomRoute(props: { roomId: string; link: LinkPassword | null }) 
   const [state, setState] = useState<State>({ kind: "checking" });
   const [attempt, setAttempt] = useState(0);
   const [link] = useState(props.link);
+  const uiScale = useUiScale();
 
   useEffect(() => {
     if (link) dropLinkPassword(link.seq);
@@ -128,7 +131,8 @@ export function RoomRoute(props: { roomId: string; link: LinkPassword | null }) 
           <Suspense
             fallback={
               <div style={{ position: "fixed", inset: 0, background: theme.color.bg, display: "grid", placeItems: "center" }}>
-                <Loading text="Opening the room…" />
+                {/* At the size the pages before it and the room after it show. */}
+                <Loading text="Opening the room…" style={chromeZoom(uiScale)} />
               </div>
             }
           >

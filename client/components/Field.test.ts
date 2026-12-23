@@ -4,7 +4,8 @@ import { describe, test } from "node:test";
 
 const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
-const { FieldRow, Input, RowHintScope } = await import("./Field.tsx");
+const { FieldRow, Input, Page, RowHintScope } = await import("./Field.tsx");
+const { setUiScale } = await import("../features/device/settings.ts");
 const { NumberField, Stepper, TextField } = await import("../features/tokens/ui.tsx");
 
 const html = renderToStaticMarkup;
@@ -128,5 +129,40 @@ describe("FieldRow", () => {
   test("a dialog's scope ends the hint, so a picker a row opens is not described by it", () => {
     const markup = html(createElement(FieldRow, { label: "Image", hint: "They differ.", children: createElement(RowHintScope, { children: createElement(Input, { "aria-label": "Image address" }) }) }));
     assert.equal(describedBy(inputs(markup)[0]), undefined);
+  });
+});
+
+describe("Page", () => {
+  /** The page's outer box and its column. */
+  function boxes(markup: string): { main: string; column: string } {
+    const found = /^<main style="([^"]*)"><div([^>]*)>/.exec(markup);
+    assert.ok(found, markup.slice(0, 200));
+    return { main: found[1]!, column: found[2]! };
+  }
+
+  test("its column draws at the interface size the device shows, and the padding around it stays", () => {
+    try {
+      setUiScale(1);
+      const plain = boxes(html(createElement(Page, { children: "Words" })));
+      assert.doesNotMatch(plain.column, /zoom|rvtt/, "at 100% the page is exactly as it was");
+      setUiScale(1.5);
+      const large = boxes(html(createElement(Page, { children: "Words" })));
+      assert.match(large.column, /zoom:1\.5;--rvtt-ui:1\.5/);
+      assert.match(large.column, /max-width:480px/, "480 of its own px, so 960 px drawn at 200%");
+      assert.equal(large.main, plain.main);
+      setUiScale(0.85);
+      assert.match(boxes(html(createElement(Page, { children: "Words" }))).column, /data-rvtt-small-ui/, "fields keep 16 px as drawn, or iOS zooms into them");
+    } finally {
+      setUiScale(1);
+    }
+  });
+
+  test("a table display's page keeps 100% whatever the device's size", () => {
+    try {
+      setUiScale(2);
+      assert.doesNotMatch(html(createElement(Page, { zoom: false, children: "Words" })), /zoom|--rvtt-ui/);
+    } finally {
+      setUiScale(1);
+    }
   });
 });

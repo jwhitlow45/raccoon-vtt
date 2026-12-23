@@ -91,7 +91,7 @@ function CodePage(props: { hash: string; badId: boolean }) {
   };
 
   return (
-    <Page>
+    <Page zoom={false}>
       <Card title="Set up a table display">
         <p style={{ margin: 0, color: theme.color.textMuted, lineHeight: theme.leading.body }}>
           This screen will show the map to the table, as the players see it, with nothing else on it. The DM gets a code
@@ -197,7 +197,7 @@ function DisplayRoute(props: { roomId: string }) {
       );
     case "unpaired":
       return (
-        <Page>
+        <Page zoom={false}>
           <Card title="This device is not a table display for this room">
             <p style={{ margin: 0 }}>
               It may have been signed out, or the player password changed. Enter a new code from the DM's Table display
@@ -212,7 +212,7 @@ function DisplayRoute(props: { roomId: string }) {
       );
     case "error":
       return (
-        <Page>
+        <Page zoom={false}>
           <Card>
             <ErrorText>{state.message}</ErrorText>
             <Button
@@ -231,7 +231,7 @@ function DisplayRoute(props: { roomId: string }) {
       return (
         <LoadBoundary
           fallback={(f) => (
-            <Page>
+            <Page zoom={false}>
               <Card>
                 <LoadFailureNotice {...f} subject="The table display" />
               </Card>

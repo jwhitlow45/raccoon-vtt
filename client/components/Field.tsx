@@ -1,4 +1,6 @@
 import { createContext, useContext, useId, type CSSProperties, type InputHTMLAttributes, type ReactNode, type Ref, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
+import { chromeZoom, smallUi } from "../features/device/layout.ts";
+import { useUiScale } from "../features/device/settings.ts";
 import { theme } from "../lib/theme.ts";
 import { useHeld } from "./Held.tsx";
 
@@ -259,8 +261,26 @@ export function ErrorText(props: { children: ReactNode }) {
   );
 }
 
-/** A full-height page with a centered column, clear of the notch and home bar. */
-export function Page(props: { children: ReactNode }) {
+/** The zoom the page around it draws at, 1 outside a Page. */
+const PageZoom = createContext(1);
+
+/** For a part of a page that must draw at its own size, such as Cloudflare's widget (Turnstile.tsx), which cancels this. */
+export function usePageZoom(): number {
+  return useContext(PageZoom);
+}
+
+/**
+ * A full-height page with a centered column, clear of the notch and home
+ * bar. The column draws at the interface size a room would show in this
+ * window, so a size chosen here or in a room holds on both. The padding
+ * around it stays at 100%: at 150% it would take 8 px more from each side
+ * of a phone's column, and `zoom` multiplies a viewport unit too. `zoom`
+ * false is for a table display's pages, since a TV has a text size of its
+ * own.
+ */
+export function Page(props: { children: ReactNode; zoom?: boolean }) {
+  const shown = useUiScale();
+  const scale = props.zoom === false ? 1 : shown;
   return (
     <main
       style={{
@@ -271,7 +291,9 @@ export function Page(props: { children: ReactNode }) {
         padding: `calc(${theme.safe.top} + ${theme.space(6)}px) calc(${theme.safe.right} + ${theme.space(4)}px) calc(${theme.safe.bottom} + ${theme.space(6)}px) calc(${theme.safe.left} + ${theme.space(4)}px)`,
       }}
     >
-      <div style={{ maxWidth: 480, margin: "0 auto", display: "grid", gap: theme.space(4) }}>{props.children}</div>
+      <div {...smallUi(scale)} style={{ maxWidth: 480, margin: "0 auto", display: "grid", gap: theme.space(4), ...chromeZoom(scale) }}>
+        <PageZoom.Provider value={scale}>{props.children}</PageZoom.Provider>
+      </div>
     </main>
   );
 }

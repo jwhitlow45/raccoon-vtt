@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "../lib/api.ts";
-import { ErrorText } from "./Field.tsx";
+import { ErrorText, usePageZoom } from "./Field.tsx";
 import { CHECK_HEIGHT, humanCheck, type CheckShown, type TurnstileApi } from "./humanCheck.ts";
 import { Loading } from "./Loading.tsx";
 
@@ -99,11 +99,14 @@ export function useTurnstile(): Turnstile {
  * The box contains its inline size: in a form's grid a flexible widget's
  * least width would otherwise widen its own column, and the box would read
  * 300 px on a screen too narrow for it and never ask for the compact one.
+ * It cancels the page's zoom, since Cloudflare's 300 px would draw 450 at
+ * 150%, wider than a phone's card. The words over and under it keep the zoom.
  */
 export function TurnstileWidget(props: { siteKey: string; onToken(token: string | null): void }) {
   const box = useRef<HTMLDivElement>(null);
   const [shown, setShown] = useState<CheckShown>({ size: "flexible", phase: "loading" });
   const { siteKey, onToken } = props;
+  const pageZoom = usePageZoom();
   // A layout effect, so the form's first paint already holds the height of the size its width takes.
   useLayoutEffect(() => {
     const el = box.current;
@@ -126,7 +129,7 @@ export function TurnstileWidget(props: { siteKey: string; onToken(token: string 
   }, [siteKey, onToken]);
   return (
     <div style={{ position: "relative" }}>
-      <div ref={box} style={{ contain: "inline-size", minHeight: CHECK_HEIGHT[shown.size] }} />
+      <div ref={box} style={{ contain: "inline-size", minHeight: CHECK_HEIGHT[shown.size], ...(pageZoom === 1 ? null : { zoom: 1 / pageZoom }) }} />
       {/* Cloudflare's script is a separate download, and the form's button waits on it, so the empty box says what it is waiting for. */}
       {shown.phase === "loading" ? <Loading text="Loading the human check…" style={{ position: "absolute", inset: 0 }} /> : null}
       {shown.phase === "failed" ? <ErrorText>The human check could not load. Check your connection, then reload the page.</ErrorText> : null}
