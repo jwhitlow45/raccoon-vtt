@@ -10,6 +10,7 @@ import { blockOf, customMonster } from "#shared/testutil.ts";
 import { PALETTES } from "../client/lib/theme.ts";
 import { alignmentLines, disabledLookLines, measureAlignment } from "./helpers/alignment.ts";
 import { OUTCOME_RESTORED, OUTCOME_UNDONE, OUTCOME_UNAVAILABLE, assertPrivateOutcome, openSaveDice, saveOutcomes } from "./helpers/saveOutcomes.ts";
+import { pressSettled } from "./helpers/pressAgain.ts";
 import { namedId, barControl, ConsoleWatch, diceFoldsOpen, multiSelect, OpSocket, openSideTab, reopenRoom, resultLine, Shots, SocketWatch, startServer, tapCell, waitFor, wholeInReach, type Server } from "./harness.ts";
 
 /**
@@ -192,6 +193,8 @@ async function dismissToasts(page: Page): Promise<void> {
     const toast = page.locator("button[data-toast], div[data-toast] > button").filter({ visible: true });
     if ((await toast.count()) === 0) return;
     await toast.first().tap({ timeout: 1000 }).catch(() => {});
+    // A toast that has just moved, as when the sheet beside it closed or the one over it left, takes no press yet.
+    if ((await toast.count()) > 0) await pressSettled();
   }
 }
 
