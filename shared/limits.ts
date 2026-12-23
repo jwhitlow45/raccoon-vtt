@@ -1559,8 +1559,9 @@ export const BOOKKEEPING_RESERVE = { room: 512 * 1024, scene: 256 * 1024 } as co
  * copy holds, and an area it holds neither of, nor the creature or floor it
  * is on, which counts at its widest. A shared line not their own counts
  * `line` and its readers lists at every member of the roster, as many as
- * the widest kind holds (an HP line's two, its revert at REVERT_MOST). A
- * roll request counts `rollRequest` and, for each target, `rollTarget` and
+ * the widest kind holds (an HP line's two, its revert at REVERT_MOST), and
+ * for an HP line that names its source, the source and its readers at their
+ * widest (sourceBytes, sourceViewsBytes). A roll request counts `rollRequest` and, for each target, `rollTarget` and
  * who answered at the roster's widest id. limits.bounds.test.ts holds each
  * at or above what a thing of its kind takes.
  *
@@ -1573,7 +1574,7 @@ export const BOOKKEEPING_RESERVE = { room: 512 * 1024, scene: 256 * 1024 } as co
  * The floor test holds the margin under a ring of HP lines that each end a
  * concentration with its span, and with 400 doors on the players' scene.
  * Holding every line at the most conditions a revert carries would keep
- * about 2.7 MiB more, leaving the DM's line near 5.5 MiB, so it is not.
+ * about 2.7 MiB more, leaving the DM's line near 5 MiB, so it is not.
  */
 export const EXACT_WIDTH = { creature: 256, character: 5 * 1024, area: 256, unseenArea: 3328, line: 640, lineReaderLists: 2, rollRequest: 32, rollTarget: 480 } as const;
 
@@ -1590,10 +1591,12 @@ export function rosterListBytes(memberIds: readonly string[]): number {
 }
 
 /**
- * An id at 64 one-byte characters, as JSON: the width an HP line's source
- * counts each creature and member id at (docs/design/design-v1-damage-source.md
- * 3.7, D-261222-275). The reducer records no creature whose id is wider,
- * and members' ids are minted narrower.
+ * An id at 64 single-byte characters, as JSON. A longer one counts at its
+ * bytes in the size guard's widths (server/rooms/sizeGuard.ts). An HP line's
+ * source counts each creature and member id at it
+ * (docs/design/design-v1-damage-source.md 3.7, D-261222-275), and there none
+ * is wider: the reducer records no creature whose id is, and members' ids are
+ * minted narrower.
  */
 export const ID_BYTES = 66;
 

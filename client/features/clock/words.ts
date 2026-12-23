@@ -167,7 +167,7 @@ export function restNote(o: { name: string; stamp: LongRestStamp | undefined; cl
 /**
  * A date in the note: without its weekday and year when it falls in the
  * clock's own year, since the note is only ever about the next day or so.
- * This is not `lineDate`, which stored clock lines use and which must not change.
+ * This is not `lineDate`, which stored clock lines use and which must change only behind an op version (dayApartDates).
  */
 function noteDate(t: number, now: number, calendar: Calendar): string {
   const sameYear = dateOf(t, calendar).year === dateOf(now, calendar).year;

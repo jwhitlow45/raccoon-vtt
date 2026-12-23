@@ -3362,7 +3362,8 @@ export type LogEntry = {
  * later ownership or access only narrows them: an HP, rest, concentration
  * or death save line's numbers (`exact`), an HP or rest line's label, the
  * row a turn's take-back resumed (`to`), and each roll of a dice line by
- * its place, null for a roll every player could read.
+ * its place, null for a roll every player could read. An HP line's source
+ * is kept by reader instead (`source`).
  */
 export type LineParts = {
   /** A correction copy's frozen authorization witnesses. Never projected to players. */
