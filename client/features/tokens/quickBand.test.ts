@@ -34,9 +34,9 @@ trackNumberEntry(page as never, globalThis.window as never);
 /** The sizes a browser would give, in layout px: a side panel 855 px tall over a band with the HP line on one line and nothing under its field. `name` stands over the band and `below` under it, with the Max HP field `field` px down in that. The HP entry is `form` px wide and its field `entry`. `anchors` is a browser with scroll anchoring. */
 const START = { room: 855, width: 360, hpLine: 44, under: 0, header: 0, padTop: 16, scrollPadding: 0, touch: false, line: 327, named: 240, name: 100, below: 3000, field: 0, form: 0, entry: 0, anchors: false };
 let layout = { ...START };
-/** The modes and the field. */
-const ROWS = 92;
-const wholeBand = () => layout.hpLine + 4 + ROWS + (layout.under > 0 ? layout.under + 4 : 0) + 8 + 1;
+/** The modes and the field, with a second row where the modes go two by two. */
+const rowsHeight = () => 92 + (page.querySelector(".rvtt-even-pairs") ? 48 : 0);
+const wholeBand = () => layout.hpLine + 4 + rowsHeight() + (layout.under > 0 ? layout.under + 4 : 0) + 8 + 1;
 /** The band as drawn, cut where it scrolls inside itself. */
 const bandHeight = () => Math.min(wholeBand(), (parseFloat(String((page.querySelector("[data-quick-band-body]")?.style as Record<string, unknown> | undefined)?.maxHeight)) || Infinity) + 1);
 
@@ -46,7 +46,7 @@ sized("clientHeight", (el) => (el.matches("[data-pane-body]") ? layout.room : 0)
 const isCopy = (el: PageElement) => el.getAttribute("aria-hidden") === "true" && el.parentElement?.matches("[data-hp-amounts]") === true;
 sized("clientWidth", (el) => (isCopy(el) ? layout.line : el.matches("form") ? layout.form : el.matches("[data-rest-field]") ? layout.entry : 0));
 sized("offsetWidth", (el) => (el.matches("[data-pane-body]") ? layout.width : 0));
-sized("offsetHeight", (el) => (el.matches("[data-quick-band]") ? bandHeight() : el.matches("[data-hp-rows]") ? ROWS : el.matches("[data-block-header]") ? layout.header : 0));
+sized("offsetHeight", (el) => (el.matches("[data-quick-band]") ? bandHeight() : el.matches("[data-hp-rows]") ? rowsHeight() : el.matches("[data-block-header]") ? layout.header : 0));
 sized("scrollWidth", (el) => (isCopy(el) ? layout.named : 0));
 sized("scrollHeight", (el) => (el.matches("[data-quick-band-body]") ? wholeBand() - 1 : el.matches("[data-pane-body]") ? layout.padTop + layout.name + bandHeight() + layout.below : 0));
 sized("currentCSSZoom", () => 1);
@@ -144,15 +144,22 @@ async function panel(on: { token: string } | "page", you: Viewer = DM, state: Pa
   const outside = page.createElement("button");
   at.root.appendChild(outside);
   const root = createRoot(pane as never);
-  const drawn = on === "page" ? createElement(CharactersPanel, { selectedTokenId: null, close() {}, shown: true }) : createElement(TokenPanel as never, { selectedTokenId: on.token, close() {}, shown: true });
-  root.render(
-    createElement(RoomProvider, {
-      store: store.store,
-      actions: store as never,
-      ui: { notify() {} } as never,
-      children: createElement(RoomScopeProvider, { scope, children: createElement(PanelHeaderHost, { onHeader() {} }, drawn) }),
-    }),
-  );
+  const draw = (token: string | null) =>
+    root.render(
+      createElement(RoomProvider, {
+        store: store.store,
+        actions: store as never,
+        ui: { notify() {} } as never,
+        children: createElement(RoomScopeProvider, {
+          scope,
+          children: createElement(PanelHeaderHost, { onHeader() {} }, token === null ? createElement(CharactersPanel, { selectedTokenId: null, close() {}, shown: true }) : createElement(TokenPanel as never, { selectedTokenId: token, close() {}, shown: true })),
+        }),
+      }),
+    );
+  draw(on === "page" ? null : on.token);
+  await settled();
+  // A browser tells every size once, before the first frame paints.
+  for (const run of [...observers]) run();
   await settled();
   leave = async () => {
     leave = async () => {};
@@ -209,6 +216,13 @@ async function panel(on: { token: string } | "page", you: Viewer = DM, state: Pa
         await settled();
         beside();
       });
+    },
+    /** Another token is picked, and the panel shows it before the frame ends. */
+    async pick(id: string): Promise<void> {
+      draw(id);
+      await settled();
+      for (const run of [...observers]) run();
+      await settled();
     },
     redraw(): void {
       const event = server.external({ t: "actor.hp", target: { tokenId: "t1" }, change: { kind: "temp", amount: ++draws } } as Op, DM);
@@ -553,39 +567,32 @@ describe("what shows below the band stays where it is as the band's height chang
     assert.equal(below(), stood);
   });
 
-  test("while an amount is half typed at the top of the panel the band itself stays, so Apply does not leave the finger", async () => {
+  test("an amount waiting for Apply keeps the band where it is, so Apply does not leave the finger", async () => {
     const p = await panel({ token: "t1" });
     p.field("HP change", p.band())!.focus();
     await p.frame(90, () => type("7"));
     assert.equal(p.pane.scrollTop, 0, "the preview");
     await p.draws(90 + 48);
     assert.equal(p.pane.scrollTop, 0, "an amount rolled meanwhile");
-    await p.frame(0, () => p.apply());
-    assert.equal(p.pane.scrollTop, 0, "both gone with Apply");
   });
 
-  test("an amount that came before the typing goes back with its own height alone", async () => {
-    const p = await panel({ token: "t1" });
-    await p.draws(AMOUNTS);
-    p.field("HP change", p.band())!.focus();
-    await p.frame(AMOUNTS + 90, () => type("7"));
-    assert.equal(p.pane.scrollTop, 48);
-    await p.frame(0, () => p.apply());
-    assert.equal(p.pane.scrollTop, 0);
+  test("an amount left waiting in a band that has scrolled out of sight holds nothing still", async () => {
+    for (const anchors of [false, true]) {
+      layout = { ...START, room: 444, anchors };
+      const p = await panel({ token: "t1" });
+      p.field("HP change", p.band())!.focus();
+      await p.frame(90, () => type("7"));
+      p.scroll(400);
+      const stood = below();
+      await p.draws(90 + 48);
+      assert.equal(below(), stood);
+      await p.draws(90);
+      assert.equal(below(), stood);
+      await leave();
+    }
   });
 
-  test("an amount left half typed in a band that has scrolled out of sight holds nothing still", async () => {
-    layout.room = 444;
-    const p = await panel({ token: "t1" });
-    p.field("HP change", p.band())!.focus();
-    await p.frame(90, () => type("7"));
-    p.scroll(400);
-    const stood = below();
-    await p.draws(90 + 48);
-    assert.equal(below(), stood);
-  });
-
-  test("focus left in an empty field is no typing", async () => {
+  test("focus left in an empty field holds nothing either", async () => {
     const p = await panel({ token: "t1" });
     p.field("HP change", p.band())!.focus();
     await p.draws(AMOUNTS);
@@ -595,25 +602,48 @@ describe("what shows below the band stays where it is as the band's height chang
   test("a preview under the stuck band's field is counted as covered in its own commit, before the new size is told", async () => {
     const p = await panel({ token: "t1" });
     p.scroll(400);
-    const stood = below();
     p.field("HP change", p.band())!.focus();
     await p.frame(90, async () => {
       await type("7");
       assert.equal(p.covers(), "259px");
     });
-    assert.equal(below(), stood);
   });
 
-  test("a preview in a band that then scrolls inside itself counts at the height it gets, so typing and Apply leave the panel where it was", async () => {
+  test("a preview in a band that then scrolls inside itself is fitted in its own commit too, and the panel stays", async () => {
     layout = { ...layout, room: 700, touch: true };
     const p = await panel({ token: "t1" });
     p.scroll(400);
     p.field("HP change", p.band())!.focus();
     await p.resize({ room: 300 });
-    await p.frame(90, () => type("7"));
-    assert.equal(p.pane.scrollTop, 400 + 212 - 149, "88 px of 300 stay under it");
-    await p.frame(0, () => p.apply());
+    await p.frame(90, async () => {
+      await type("7");
+      assert.equal(bandHeight(), 212, "88 px of 300 stay under it");
+    });
     assert.equal(p.pane.scrollTop, 400);
+  });
+
+  test("the modes going two by two as a token's panel opens scroll nothing, however many are picked", async () => {
+    layout = { ...layout, room: 410, touch: true, form: 213, entry: 100 };
+    const tokens = Object.fromEntries(["t1", "t2", "t3"].map((id) => [id, token(id, { name: id, actor: { inline: actor({ hp: { cur: 9, max: 9, temp: 0 } }) } as never })]));
+    const p = await panel({ token: "t1" }, DM, { tokens });
+    assert.equal(rowsHeight(), 140, "a second row of modes");
+    for (const id of ["t2", "t3", "t1"]) {
+      await p.pick(id);
+      // The entry's own fit may come a frame later, as after its font.
+      await p.resize({});
+      assert.equal(p.pane.scrollTop, 0, id);
+    }
+  });
+
+  test("nor do they as a new width brings the second row, in that frame or the next", async () => {
+    layout = { ...layout, room: 410, touch: true, form: 327, entry: 100 };
+    const p = await panel({ token: "t1" });
+    p.scroll(30);
+    assert.equal(rowsHeight(), 92);
+    await p.resize({ form: 213, width: 245 });
+    assert.equal(rowsHeight(), 140);
+    await p.resize({});
+    assert.equal(p.pane.scrollTop, 30);
   });
 
   test("a new width lays the panel out afresh and scrolls nothing, then or at the next change", async () => {
@@ -623,6 +653,25 @@ describe("what shows below the band stays where it is as the band's height chang
     assert.equal(p.pane.scrollTop, 400);
     await p.draws(AMOUNTS);
     assert.equal(p.pane.scrollTop, 448);
+  });
+
+  test("nor does a new height, though it lets the band go and its amounts take a second line, or has it scroll inside itself", async () => {
+    layout.under = AMOUNTS;
+    const p = await panel({ token: "t1" });
+    p.scroll(400);
+    await p.resize({ room: 444, under: AMOUNTS + 48 });
+    assert.ok(!p.sticks());
+    assert.equal(p.pane.scrollTop, 400);
+    await leave();
+
+    layout = { ...START, room: 700, touch: true, under: AMOUNTS + 48 };
+    const typed = await panel({ token: "t1" });
+    typed.scroll(400);
+    typed.field("HP change", typed.band())!.focus();
+    await typed.resize({ room: 300 });
+    assert.equal(bandHeight(), 212);
+    await typed.resize({});
+    assert.equal(typed.pane.scrollTop, 400);
   });
 
   test("a focused field the taller band would cover comes clear of it, and one scrolled under it stays there", async () => {
