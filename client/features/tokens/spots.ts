@@ -60,13 +60,14 @@ function tapSide(view: SpotsView, scene: SpotsScene, fp: Bounds, tap: Point): Ta
   const middle = isHex(grid) ? hexCenter(grid, hexAt(grid, finger)) : { x: Math.floor(finger.x) + 0.5, y: Math.floor(finger.y) + 0.5 };
   const pillar = pillarAt(view, scene, finger);
   const beside = pillar ? besidePillar(scene, walls, finger, pillar === "in") : null;
-  if (pillar === "in" && !beside) return { at: finger, sees: () => false, accept: () => false };
+  if (pillar === "in" && !beside) return { at: finger, start: finger, sees: () => false, accept: () => false };
   // The square's middle, so the spots hold still while the pointer moves inside it. A wall off the grid can have the middle on its other side, and then the finger says which side is meant. So it does for a hex whose middle is off the map, from where a line goes round the walls' ends.
   const at = beside ?? (onMap(scene, middle) && pointClear(walls, finger, middle) ? middle : finger);
   const state = { scenes: { [scene.id]: scene as Scene }, buildChunks: view.buildChunks };
   const creature = ownWalk({ sceneId: scene.id, size: "custom", ...fp, x: at.x - fp.w / 2, y: at.y - fp.h / 2, elevation: 0 });
   return {
     at,
+    start: at === middle ? tap : at,
     sees: (p) => pointClear(walls, at, { x: p.x + fp.w / 2, y: p.y + fp.h / 2 }),
     accept: putDownClear(state, creature, at),
   };

@@ -203,8 +203,22 @@ describe("spots round a tap beside walls", () => {
       assert.equal(distinct(at), 6);
       assert.ok(!at.some((p) => p.x === 9 && p.y === 4), JSON.stringify(at));
       if (spec.edges) assert.ok(at.every((p) => p.x < 10), JSON.stringify(at));
+      assert.deepEqual(spots(state, { x: 9.2, y: 4.5 }, 1), [{ x: 8, y: 4 }], "the square nearest the finger comes first");
       // One who taps beside it does not end in it.
       assert.ok(!spots(state, { x: 8.5, y: 4.5 }, 6).some((p) => p.x === 9 && p.y === 4));
+    }
+  });
+
+  test("a wall far off changes nothing: every size stands as near the tap as with none", () => {
+    for (const shape of [undefined, "hexRows", "hexColumns"] as const) {
+      const bare = built({}, shape);
+      const walled = built({ edges: { "2,2,w": WALL } }, shape);
+      for (const side of [0.5, 1, 2, 3, 4]) {
+        const footprint = { w: side, h: side };
+        for (const tap of [{ x: 15.1, y: 15.1 }, { x: 15.9, y: 15.2 }, { x: 15.3, y: 15.8 }, { x: 15.6, y: 15.6 }]) {
+          assert.deepEqual(spots(walled, tap, 4, { footprint }), spots(bare, tap, 4, { footprint }), `${side} wide at ${tap.x},${tap.y}, ${shape ?? "squares"}`);
+        }
+      }
     }
   });
 

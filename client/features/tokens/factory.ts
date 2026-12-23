@@ -310,7 +310,7 @@ export function spreadPositions(input: {
 }): Point[] {
   const { side, footprint: fp } = input;
   if (side) {
-    const out = freeSpots({ ...input, center: side.at, accept: side.accept, near: true });
+    const out = freeSpots({ ...input, center: side.start, accept: side.accept, near: true });
     if (out.length < input.count && !input.spill) {
       const stack = stackSpot(input, side);
       while (stack && out.length < input.count) out.push(stack);
@@ -328,10 +328,13 @@ export function spreadPositions(input: {
 
 /**
  * The side of a scene's walls a tap is on: the place a creature there looks
- * out from, whether one stored at `p` looks out on that side too, and
- * whether it also stands clear of every wall.
+ * out from, where the search for spots starts, whether a creature stored at
+ * `p` looks out on that side too, and whether it also stands clear of every
+ * wall. The search starts at the tap itself, as it does with no walls, so a
+ * Tiny creature takes the tapped quarter of the square, unless a wall, a
+ * pillar or the map's edge moved the start off the tapped square.
  */
-export type TapSide = { at: Point; sees(p: Point): boolean; accept(p: Point): boolean };
+export type TapSide = { at: Point; start: Point; sees(p: Point): boolean; accept(p: Point): boolean };
 
 /**
  * Where creatures with no free spot on their side of the walls stand
@@ -345,7 +348,7 @@ export type TapSide = { at: Point; sees(p: Point): boolean; accept(p: Point): bo
  */
 function stackSpot(input: Omit<SpotSearch, "accept">, side: TapSide): Point | null {
   const { grid, footprint: fp, bounds } = input;
-  const alone = { ...input, center: side.at, count: 1, occupied: [], near: true };
+  const alone = { ...input, center: side.start, count: 1, occupied: [], near: true };
   const clear = freeSpots({ ...alone, accept: side.accept })[0];
   if (clear) return clear;
   const there = clampCorner({ x: side.at.x - fp.w / 2, y: side.at.y - fp.h / 2 }, fp, bounds);
