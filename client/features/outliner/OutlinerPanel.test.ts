@@ -14,7 +14,7 @@ import type { ListItem, OutlineRow } from "./rows.ts";
 
 const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
-const { WindowedList, treePlaces, treeTarget } = await import("./OutlinerPanel.tsx");
+const { WindowedList, drawnLines, treePlaces, treeTarget } = await import("./OutlinerPanel.tsx");
 
 function row(id: string, name: string): OutlineRow {
   return { key: `token:${id}`, group: "tokens", kind: "token", id, name, detail: "Monster, D5", mark: null, rect: { x: 0, y: 0, width: 1, height: 1 }, search: name.toLowerCase() };
@@ -93,5 +93,19 @@ describe("the tree's keys", () => {
     assert.equal(go(1, "a"), null);
     assert.equal(go(1, "PageDown"), null);
     assert.equal(treeTarget([], 0, "ArrowDown"), null);
+  });
+});
+
+describe("the lines drawn", () => {
+  test("a list that shrank under an old window draws only the lines it has", () => {
+    assert.deepEqual(drawnLines({ start: 0, end: 40 }, 0, 3), [0, 1, 2]);
+    assert.deepEqual(drawnLines({ start: 25, end: 40 }, 0, 3), [0], "a window wholly past the end still draws the Tab stop");
+    assert.deepEqual(drawnLines({ start: 0, end: 40 }, 0, 0), []);
+  });
+
+  test("the Tab stop's line stays drawn, in order, when the window has left it", () => {
+    assert.deepEqual(drawnLines({ start: 10, end: 13 }, 2, 60), [2, 10, 11, 12]);
+    assert.deepEqual(drawnLines({ start: 10, end: 13 }, 50, 60), [10, 11, 12, 50]);
+    assert.deepEqual(drawnLines({ start: 10, end: 13 }, 11, 60), [10, 11, 12]);
   });
 });

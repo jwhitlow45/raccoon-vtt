@@ -285,6 +285,20 @@ export function treeTarget(items: readonly ListItem[], at: number, key: string):
 }
 
 /**
+ * The indexes of the lines drawn: the window, plus the Tab stop's line when
+ * the window has scrolled past it, so focus is never lost, in order. The
+ * window comes from the last scroll or layout, so a list that has just
+ * shrunk (a search, a folded group) may still hold an end past its last line.
+ */
+export function drawnLines(window: { start: number; end: number }, stop: number, count: number): number[] {
+  const last = Math.min(window.end, count);
+  const out: number[] = [];
+  for (let i = window.start; i < last; i++) out.push(i);
+  if (count > 0 && (stop < window.start || stop >= last)) out.push(stop);
+  return out.sort((a, b) => a - b);
+}
+
+/**
  * The windowed lines as a tree: a group's header, which folds its group,
  * and rows, which show their item on the map. Each line is a `treeitem`
  * with its level, place and group size, since the lines out of the window
@@ -335,13 +349,7 @@ export function WindowedList(props: { items: ListItem[]; onPick(row: OutlineRow)
     setFocusKey(key);
   };
 
-  // The focused line stays drawn when the window has scrolled past it, in its own place among the others.
-  const drawn: number[] = [];
-  for (let i = start; i < end; i++) drawn.push(i);
-  if (props.items.length > 0 && (stop < start || stop >= end)) {
-    drawn.push(stop);
-    drawn.sort((a, b) => a - b);
-  }
+  const drawn = drawnLines({ start, end }, stop, props.items.length);
 
   return (
     <>
