@@ -30,13 +30,14 @@ export type Channel = "room" | "tool" | "alert";
  * `read`, its words as the Log holds them at the moment it is said, or null
  * once the Log no longer does, as when its creature went out of sight. A
  * move gives it too, with the name its token shows at that moment, since
- * the DM may hide a creature's name meanwhile.
+ * the DM may hide a creature's name meanwhile. A note explains a move and
+ * comes with it (`follow`), so it is said last.
  */
 export type Item = {
   key: string;
   text: string;
   channel: Channel;
-  kind: "line" | "move" | "toast" | "tool" | "notice";
+  kind: "line" | "move" | "toast" | "tool" | "notice" | "note";
   settle?: string;
   where?: string;
   movedText?: string;
@@ -81,6 +82,8 @@ export class Announcer {
   /** The last place said for each token, or where it stood at the baseline. */
   #where = new Map<string, string>();
   #waiting = new Map<string, Waiting>();
+  /** What explains each token's next move, asked as that move is said. */
+  readonly #followers = new Map<string, () => string | null>();
   /** The items of the words now in the room's region, for a region that moved before it held them (again), and to see when the page no longer holds them (#recommit). */
   #last: readonly Item[] = [];
   /** The words in the room's region, "" while it is empty. */
@@ -181,6 +184,19 @@ export class Announcer {
     this.#recommit();
   }
 
+  /**
+   * Asks `note` for words on the token's next move as that move is said, so
+   * the two are one message and neither wipes the other, however long the
+   * page takes to draw anything. It is not asked where no move is said, as
+   * with Say token moves off. Returns what takes it back.
+   */
+  follow(token: string, note: () => string | null): () => void {
+    this.#followers.set(token, note);
+    return () => {
+      if (this.#followers.get(token) === note) this.#followers.delete(token);
+    };
+  }
+
   listen(channel: Channel, fn: (said: Said) => void): () => void {
     this.#listeners[channel].add(fn);
     return () => {
@@ -193,6 +209,7 @@ export class Announcer {
     this.#timer = null;
     for (const timer of this.#emptiers.values()) this.#clock.clearTimeout(timer);
     this.#emptiers.clear();
+    this.#followers.clear();
     this.#waiting.clear();
     this.#last = [];
     this.#held = "";
@@ -258,6 +275,7 @@ export class Announcer {
     this.#timer = null;
     const now = this.#clock.now();
     const ready: Item[] = [];
+    const moved: string[] = [];
     for (const [id, w] of this.#waiting) {
       if (w.ready > now) continue;
       this.#waiting.delete(id);
@@ -266,8 +284,14 @@ export class Announcer {
         // Back where it was last said, as a walk that ends where it began, says nothing.
         if (this.#where.get(settle) === where) continue;
         this.#where.set(settle, where);
+        moved.push(settle);
       }
       ready.push(w.item);
+    }
+    // After the loop, since a note also shows a toast, whose store update may bring this service more to say.
+    for (const token of moved) {
+      const text = this.#followers.get(token)?.() ?? null;
+      if (text !== null) ready.push({ key: `note:${token}`, text, channel: "room", kind: "note" });
     }
     this.#arm();
     this.#speak("room", ready);
@@ -297,17 +321,19 @@ function asRead(items: readonly Item[]): Item[] {
   });
 }
 
-/** The words of one message: lines first and capped, then toasts and tool words, then moves, capped. */
+/** The words of one message: lines first and capped, then toasts and tool words, then moves, capped, then what explains them. */
 export function utterance(items: readonly Item[]): string {
   const lines = items.filter((i) => i.kind === "line");
   const moves = items.filter((i) => i.kind === "move");
-  const rest = items.filter((i) => i.kind !== "line" && i.kind !== "move");
+  const notes = items.filter((i) => i.kind === "note");
+  const rest = items.filter((i) => i.kind !== "line" && i.kind !== "move" && i.kind !== "note");
   const words: string[] = [];
   words.push(...lines.slice(0, MAX_LINES).map((i) => i.text));
   if (lines.length > MAX_LINES) words.push(moreLinesText(lines.length - MAX_LINES));
   words.push(...rest.map((i) => i.text));
   if (moves.length > MAX_MOVES) words.push(manyMovesText(moves.length));
   else words.push(...moves.map((i) => i.text));
+  words.push(...notes.map((i) => i.text));
   return words.filter((w) => w !== "").join(" ");
 }
 

@@ -61,6 +61,44 @@ describe("the announcer", () => {
     assert.deepEqual(said.slice(3), ["f moved to A1. g moved to A1."]);
   });
 
+  test("what explains a move is asked as that move is said, and said last in the same message", () => {
+    const clock = new FakeClock();
+    const a = new Announcer(clock);
+    const said = heard(a);
+    const asked: number[] = [];
+    const why = () => {
+      asked.push(clock.now());
+      return "Goblin is in Wolf's space.";
+    };
+    const stop = a.follow("Goblin", why);
+    a.say([move("Goblin", "D7", 1), move("Elk", "A1", 2)]);
+    clock.advance(SETTLE_MS);
+    a.say([toast("1", "Saved."), line("9")]);
+    clock.advance(TOGETHER_MS);
+    assert.deepEqual(said, ["Line 9. Saved. Goblin moved to D7. Elk moved to A1. Goblin is in Wolf's space."]);
+    assert.deepEqual(asked, [SETTLE_MS + TOGETHER_MS]);
+    // A move that ends where it was last said, one the switch keeps quiet and another token's bring no question.
+    a.say([move("Goblin", "D7", 3)]);
+    clock.advance(SETTLE_MS + TOGETHER_MS);
+    a.gate("noMoves");
+    a.say([move("Goblin", "D8", 4)]);
+    clock.advance(SETTLE_MS + TOGETHER_MS);
+    a.gate("all");
+    a.say([move("Elk", "A2", 5)]);
+    clock.advance(SETTLE_MS + TOGETHER_MS);
+    assert.equal(asked.length, 1);
+    // Taking back an old one leaves the newer.
+    const last = a.follow("Goblin", () => "Goblin is in Elk's space.");
+    stop();
+    a.say([move("Goblin", "D9", 6)]);
+    clock.advance(SETTLE_MS + TOGETHER_MS);
+    assert.deepEqual([asked.length, said.at(-1)], [1, "Goblin moved to D9. Goblin is in Elk's space."]);
+    last();
+    a.say([move("Goblin", "E9", 7)]);
+    clock.advance(SETTLE_MS + TOGETHER_MS);
+    assert.deepEqual([asked.length, said.at(-1)], [1, "Goblin moved to E9."]);
+  });
+
   test("an occurrence is said once however often it is offered", () => {
     const clock = new FakeClock();
     const a = new Announcer(clock);
