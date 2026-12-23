@@ -12,7 +12,7 @@ import { coversSlot, leaveReader, shownPart, type Drawn } from "../../canvas/cov
 import { askedAlerts, barDockSlot, CARD_MAX, columnFacts, columnRoom, columnTop, DOCK_MIN_WIDTH, EDGE, placedChrome, raisedRow, SHADOW_ROOM, SUMMARY_ROW, type AskedAlerts, type ColumnFacts } from "../../canvas/barDock.ts";
 import { ScrollForMore } from "../../canvas/TokenActionBar.tsx";
 import { usePressGuard } from "../../components/rowsInPlace.ts";
-import { useAlertsSummaryEntry } from "../../components/sheetFocus.ts";
+import { drawnIdsKey, useAlertsSummaryEntry } from "../../components/sheetFocus.ts";
 import { useBackClose } from "../../lib/backClose.ts";
 import { containTab, inertOutside, speechRootsSlot } from "../../lib/modalDialog.ts";
 import { shownCardsSlot } from "../announce/shownCards.ts";
@@ -21,6 +21,7 @@ import { useModalSlot } from "../../pages/modalSlot.tsx";
 import { ON_BOARD, ON_BOARD_STYLE, theme } from "../../lib/theme.ts";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { isComposing } from "../../lib/composing.ts";
+import { turnFitBy, type TurnFit } from "./turnFold.ts";
 import { escapeIsTaken } from "../../lib/escapeFirst.ts";
 import { screenHeight, useLayoutSize } from "../device/layout.ts";
 import { effectChip } from "../../lib/tokenView.ts";
@@ -756,7 +757,7 @@ function FightAlerts() {
    */
   const turnRef = useRef<HTMLElement | null>(null);
   const turnOpenHeight = useRef(0);
-  const [turnFit, setTurnFit] = useState<"open" | "folded" | "hidden">("open");
+  const [turnFit, setTurnFit] = useState<TurnFit>("open");
   const narrow = width < DOCK_MIN_WIDTH;
   const turnShown = combat.turn !== null && local.shown.has(combat.turn.id);
   const turnFolded = !turnShown && (narrow || turnFit !== "open");
@@ -795,6 +796,12 @@ function FightAlerts() {
     if (dock.getState().columnCramped !== forRoom) dock.setState({ columnCramped: forRoom });
   }, [dock, forRoom]);
   useLayoutEffect(() => () => dock.setState({ columnCramped: false }), [dock]);
+  // Before the cards are measured below, so the toasts' next render knows of the card and its measures together (pages/Room.tsx Toasts).
+  useLayoutEffect(() => dock.setState({ columnCards: drawnIds }), [dock, drawnIdsKey(drawnIds)]);
+  useLayoutEffect(() => {
+    if (dock.getState().columnWaits !== column.waits) dock.setState({ columnWaits: column.waits });
+  }, [dock, column.waits]);
+  useLayoutEffect(() => () => dock.setState({ columnCards: [], columnWaits: false }), [dock]);
   // Room reads out what arrives under the pane's row as under the others (pages/fold.ts drawsPaneRow).
   useLayoutEffect(() => {
     if (dock.getState().columnPaneRow !== forPane) dock.setState({ columnPaneRow: forPane });
@@ -1060,10 +1067,7 @@ function FightAlerts() {
     const alone = top - all.top / zoom < 1;
     const box = bar?.box;
     const across = box !== undefined && box.left < all.right / zoom && box.left + box.width > all.left / zoom;
-    const fits = (height: number) => !across || box.top >= top + height + EDGE || box.top + box.height + EDGE <= top;
-    const fitsRow = fits(SUMMARY_ROW);
-    const fitsOpen = turnOpenHeight.current === 0 || fits(turnOpenHeight.current);
-    const next = fitsOpen && fitsRow ? "open" : fitsRow || !alone ? "folded" : "hidden";
+    const next = turnFitBy({ top, alone, open: turnOpenHeight.current, bar: across ? box : null });
     setTurnFit((prev) => (prev === next ? prev : next));
   });
 
@@ -1579,6 +1583,7 @@ export function alertColumnTop(a: {
   const columnHidden = a.folded || a.forFootCard || a.forPane || a.overlay || (a.laneRow === "bar" && a.barSummary !== null);
   const drawnIds = columnHidden ? [] : [...a.alerts.filter((alert) => alert.kind !== "turn" || !a.turnHidden).map((alert) => `${alert.kind}:${alert.id}`), ...(a.rolls?.drawnIds ?? [])];
   const cardsWaiting = drawnIds.length > 0;
+  const waits = a.alerts.length > 0 || (a.rolls?.drawnIds?.length ?? 0) > 0;
   const heldKey = JSON.stringify([[...new Set(drawnIds)].sort(), laneTop, a.noticesSpanning, a.zoom]);
   const keptTop = cardsWaiting && a.held?.key === heldKey ? a.held.top : null;
   const keptBottom = a.mapToasts?.keptBottom ?? null;
@@ -1587,7 +1592,7 @@ export function alertColumnTop(a: {
   // Drop it before the final cramped check, so release cannot toggle a fold.
   const candidateCramped = !a.asked && a.roomSummary !== null && a.firstHeight > 0 && chrome !== null && candidateTop !== null && a.height - chrome.bottom - candidateTop < a.firstHeight;
   const colTop = candidateCramped && laneTop !== null ? columnTop(laneTop, a.lasting, keptBottom) : candidateTop;
-  return { laneTop, columnHidden, drawnIds, cardsWaiting, heldKey, candidateCramped, colTop };
+  return { laneTop, columnHidden, drawnIds, waits, cardsWaiting, heldKey, candidateCramped, colTop };
 }
 
 /** What the column keeps for the next render once this one is committed. */

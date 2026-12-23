@@ -1330,7 +1330,7 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
     }
   });
 
-  test("fu23b-to5. at 390 x 844 a trap's toast that comes with its card, with no card in the column before, stands 8 px under that card once the column measures it, never over the card's buttons (review LP18-TO-5)", async () => {
+  test("fu23b-to5. at 390 x 844 a trap's toast that comes with its card, with no card in the column before, stands under that card once the column measures it with a whisper already showing, 8 px apart, never over the card's buttons (review LP18-TO-5, D-261223-120)", async () => {
     await setUp({ width: 390, height: 844, scale: 1 });
     const bounds = dmSocket.state!.scenes[run.sceneId]!.bounds;
     const cell = { x: 3, y: Math.floor(bounds.h / 2) };
@@ -1342,7 +1342,7 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
     await waitFor("the trap and the scout in the DM's view", () => (dmSocket.state?.traps[trapId] && dmSocket.state.tokens[walker] ? true : null));
     try {
       assert.equal((await column(dm)).cards.length, 0, "the column shows no card before the trap goes off");
-      // FU39-B: a kept short toast above the card must not inherit the waiting trap toast's longer foot.
+      // A whisper long past new, with no button: the card that comes takes it under it too, so the card opens at the column's own top.
       await dm.evaluate(() => ((globalThis as unknown as { rvttToastCardMs?: number }).rvttToastCardMs = 0));
       await whisperFromPat("Wait here.");
       const kept = dm.locator("[data-toast]").filter({ hasText: "Wait here." }).first();
@@ -1354,20 +1354,19 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
       const card = dm.getByRole("group", { name: "Stepstone went off" }).first();
       await toast.waitFor();
       await card.waitFor();
-      assert.ok((await rectOf(kept)).bottom < (await rectOf(card)).bottom, "FU39-B: the kept toast must end above the card's foot");
       // Read as both show and again once nothing is moving, so a toast that slid under the card late, or moved again after, is caught.
-      let firstToastTop: number | null = null;
+      let first: { kept: number; toast: number } | null = null;
       for (const when of ["as they show", "after 900 ms"]) {
         if (when !== "as they show") await dm.waitForTimeout(900);
         const t = await rectOf(toast);
         const c = await rectOf(card);
         const k = await rectOf(kept);
-        assert.ok(!intersects(k, c), `${when}, the kept toast ${JSON.stringify(k)} covers its card ${JSON.stringify(c)}`);
-        assert.ok(Math.abs(k.top - keptBefore.top) < 0.5, `${when}, the card moved the toast already being read`);
-        if (firstToastTop === null) firstToastTop = t.top;
-        else assert.ok(Math.abs(t.top - firstToastTop) < 0.5, "the new toast moved again after taking its place below the card");
+        assert.ok(c.top < keptBefore.bottom, `${when}, the card stands at ${c.top}, clear of the whisper's old place, so it never opened at the column's top`);
+        first ??= { kept: k.top, toast: t.top };
+        assert.ok(Math.abs(k.top - first.kept) < 0.5 && Math.abs(t.top - first.toast) < 0.5, `${when}, a toast moved again after taking its place below the card`);
         assert.ok(!intersects(t, c), `${when}, the trap's toast ${JSON.stringify(t)} covers its card ${JSON.stringify(c)}`);
-        assert.ok(Math.abs(t.top - (c.bottom + 8)) < 1.5, `${when}, the toast starts at ${t.top}, not 8 px under the card's foot at ${c.bottom}`);
+        assert.ok(Math.abs(k.top - (c.bottom + 8)) < 1.5, `${when}, the whisper starts at ${k.top}, not 8 px under the card's foot at ${c.bottom}`);
+        assert.ok(Math.abs(t.top - (k.bottom + 8)) < 1.5, `${when}, the trap's toast starts at ${t.top}, not 8 px under the whisper's foot at ${k.bottom}`);
       }
       // The phone folds the card to its header, whose tap unfolds it: every button it shows takes a tap, and so does the toast's Save and damage.
       const buttons = [toast.getByRole("button", { name: "Save and damage", exact: true }), ...(await card.getByRole("button").all())];

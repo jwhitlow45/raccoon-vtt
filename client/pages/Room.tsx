@@ -136,7 +136,7 @@ import { dmBadgeLabel, panelsButtonLabel } from "../features/dm/joinRequests.ts"
 import { usePasteRouter } from "../features/images/pasteRouter.ts";
 import { RoomPasteHost } from "../features/images/RoomPaste.tsx";
 import { ShortcutSheetHost } from "../features/device/ShortcutSheet.tsx";
-import { sheetOpen as sheetShows, type Ended, type Toast } from "../state/types.ts";
+import { hasButtons, sheetOpen as sheetShows, type Ended, type Toast } from "../state/types.ts";
 import { barDismiss, dismissal } from "../state/selection.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../state/view.ts";
 import { nextReserve, NOTHING_HELD, type LineBox } from "./lineReserve.ts";
@@ -1370,6 +1370,7 @@ function RoomPage() {
             spanning={!besideLane}
             columnTop={columnNow?.top ?? null}
             low={toastLow}
+            cardDrawn={cardsShow}
             edges={toastEdges}
             pane={toastUnderPane}
             paneStands={underPane}
@@ -2135,6 +2136,8 @@ function Toasts(props: {
   spanning: boolean;
   columnTop: number | null;
   low: number | null;
+  /** The column draws its cards, rather than a row for them or none (barDock.ts nextToastPlaces). */
+  cardDrawn: boolean;
   edges: ToastEdges;
   pane: number | null;
   paneStands: boolean;
@@ -2223,15 +2226,16 @@ function Toasts(props: {
   const cardMs = cardWaitMs();
   // A toast not drawn yet is new, however long it waited (store.ts toastsLeft).
   const recent = new Set(showing.filter((t) => t.shownAt === undefined || Date.now() - t.shownAt < cardMs).map((t) => t.id));
-  // A turn's start counts for as long, since the column measures the turn's card a render or two after it (review LP20-CC-2).
-  const activeEntry = useRoomView((s) => s.view?.encounter?.activeEntryId ?? null);
-  const turnAt = useRef({ entry: activeEntry, at: -Infinity });
-  if (turnAt.current.entry !== activeEntry) turnAt.current = { entry: activeEntry, at: Date.now() };
+  // A card that comes to the column counts as new for as long, since the column measures it a render or two after it draws it.
+  const cardIds = useStore(dockStore, (s) => s.columnCards);
+  const cardAt = useRef({ ids: cardIds, at: -Infinity });
+  if (cardAt.current.ids !== cardIds) cardAt.current = { ids: cardIds, at: cardIds.some((id) => !cardAt.current.ids.includes(id)) ? Date.now() : cardAt.current.at };
+  const cardCame = Date.now() - cardAt.current.at < cardMs;
+  const cardsWait = useStore(dockStore, (s) => s.columnWaits);
   // A lasting notice that comes or grows pushes the cards down, which the column measures a render or two after it.
   const notice = useRef({ foot: props.lasting, at: -Infinity });
   if (notice.current.foot !== props.lasting) notice.current = { foot: props.lasting, at: (props.lasting ?? 0) > (notice.current.foot ?? 0) ? Date.now() : -Infinity };
   const pushed = Date.now() - notice.current.at < cardMs ? props.lasting : null;
-  const turnStarted = activeEntry !== null && Date.now() - turnAt.current.at < cardMs;
   // The toasts to place under a spanning token bar's header, read from the boxes as last drawn, the place under it, and the bar's opening then, which owns the stack once it is placed (barDock.ts toastsUnderHead and barStack).
   const spanToast = useScoped(spanToastSlot);
   const [overBar, setOverBar] = useState<OverBar>(NOT_OVER_BAR);
@@ -2252,9 +2256,10 @@ function Toasts(props: {
   const shownIds: ReadonlySet<number> = new Set(toasts.flatMap((t) => (t.shownAt === undefined ? [] : [t.id])));
   const floorWas = useRef<number | null>(null);
   const layerFoot = useRef<number | null>(null);
+  const buttons: ReadonlySet<number> = new Set(showing.filter(hasButtons).map((t) => t.id));
   placed.current = placeRoomToasts({
     was: placed.current, ids, recent, spanning: props.spanning, restFloor: floor, floorWas: floorWas.current, layerFoot: layerFoot.current, pushed, measured: mapMeasured.current, zoom,
-    pane: props.pane, paneStands: props.paneStands, low: props.low, columnTop: props.columnTop, layer: props.layer !== null, slot: slot !== null, turned, mapFoot: mapFoot.current, overBar, turnStarted, shown: shownIds,
+    pane: props.pane, paneStands: props.paneStands, low: props.low, columnTop: props.columnTop, layer: props.layer !== null, slot: slot !== null, turned, mapFoot: mapFoot.current, overBar, buttons, cardCame, cardDrawn: props.cardDrawn, cardsWait, shown: shownIds,
   });
   floorWas.current = floor;
   const { places } = placed.current;

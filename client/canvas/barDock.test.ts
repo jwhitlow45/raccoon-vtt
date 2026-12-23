@@ -1171,9 +1171,9 @@ describe("the toasts' places in the layer, around a map pane (LP15-FU-8, FU21B-A
     assert.equal(s.places.get(6), "map", "an empty retained stack leaves no position behind");
   });
 
-  test("HF-41: later toasts leave an older notice above the card and join the retained stack below", () => {
+  test("HF-41: later toasts leave an older notice with a button above the card and join the retained stack below", () => {
     let s = step(NO_TOAST_PLACES, [1]);
-    s = step(s, [1, 2], { low: 180, mapFoot: 112 });
+    s = step(s, [1, 2], { low: 180, mapFoot: 112, buttons: new Set([1]) });
     s = step(s, [1, 2, 3, 4], { mapFoot: 112 });
     assert.equal(s.places.get(1), "map", "the notice being read stays put");
     for (const id of [2, 3, 4]) assert.deepEqual(s.places.get(id), { low: 180, column: true });
@@ -1182,11 +1182,12 @@ describe("the toasts' places in the layer, around a map pane (LP15-FU-8, FU21B-A
   });
 
   test("HF41-S2: map toasts reaching past the card do not start another stack beside a retained layer stack", () => {
+    const buttons = new Set([1]);
     let s = step(NO_TOAST_PLACES, [1]);
-    s = step(s, [1, 2], { low: 250, mapFoot: 112 });
+    s = step(s, [1, 2], { low: 250, mapFoot: 112, buttons });
     // The notices now end below the current card but above the retained
     // layer stack. A new notice at the top would grow over that stack.
-    s = step(s, [1, 2, 3], { low: 131, mapFoot: 226 });
+    s = step(s, [1, 2, 3], { low: 131, mapFoot: 226, buttons });
     assert.equal(s.places.get(1), "map");
     assert.deepEqual(s.places.get(2), { low: 250, column: true });
     assert.deepEqual(s.places.get(3), s.places.get(2));
@@ -1273,12 +1274,12 @@ describe("the toasts' places in the layer, around a map pane (LP15-FU-8, FU21B-A
   });
 
   test("a toast at the top of the notices as a pane opens joins the stack under the pane's header, with the layer's toasts, and freezes with them (review FU21B-OP-7)", () => {
-    // A whisper with no card in the column, then a trap's toast under the column's card.
+    // A toast with a button and no card in the column, then a trap's toast under the column's card.
     let s = step(NO_TOAST_PLACES, [1]);
     assert.equal(s.places.get(1), "map");
-    s = step(s, [1, 2], { low: 250 });
+    s = step(s, [1, 2], { low: 250, buttons: new Set([1]) });
     assert.deepEqual(s.places.get(2), { low: 250, column: true });
-    // The pane's first render has no header place: the whisper stays at the notices' top.
+    // The pane's first render has no header place: the toast stays at the notices' top.
     s = step(s, [1, 2], { paneStands: true });
     assert.equal(s.places.get(1), "map");
     s = step(s, [1, 2], { paneStands: true, pane: 182 });
@@ -1363,16 +1364,17 @@ describe("the toasts' places in the layer, around a map pane (LP15-FU-8, FU21B-A
   });
 
   test("a toast that would start under the column's card while a toast at the notices' top reaches down past it joins that toast below, so the two never overlap (review LP18-TO-4)", () => {
-    // A trap's toast whose card the column measured too late to take it, at the notices' top, 68 to 174. The card ends at 123, so a stack under it would start at 131.
+    // A trap's toast, with its button, whose card the column measured too late to take it, at the notices' top, 68 to 174. The card ends at 123, so a stack under it would start at 131.
+    const buttons = new Set([1]);
     let s = step(NO_TOAST_PLACES, [1]);
     assert.equal(s.places.get(1), "map");
-    s = step(s, [1, 2], { low: 131, mapFoot: 174 });
+    s = step(s, [1, 2], { low: 131, mapFoot: 174, buttons });
     assert.equal(s.places.get(2), "map", "it joins the toast at the top");
-    s = step(s, [1, 2, 3], { low: 131, mapFoot: 226 });
+    s = step(s, [1, 2, 3], { low: 131, mapFoot: 226, buttons });
     assert.equal(s.places.get(3), "map");
     // A toast at the top that ends above the card's foot leaves room: the next starts under the card.
     let t = step(NO_TOAST_PLACES, [1]);
-    t = step(t, [1, 2], { low: 131, mapFoot: 112 });
+    t = step(t, [1, 2], { low: 131, mapFoot: 112, buttons });
     assert.deepEqual(t.places.get(2), { low: 131, column: true });
     // With the top's toasts gone, a toast starts under the card again, whatever foot was last drawn.
     let u = step(NO_TOAST_PLACES, [1]);
@@ -1380,41 +1382,63 @@ describe("the toasts' places in the layer, around a map pane (LP15-FU-8, FU21B-A
     assert.deepEqual(u.places.get(2), { low: 131, column: true });
   });
 
-  test("a card that arrives with no turn moves no toast, so nothing jumps under a finger", () => {
+  test("a card that comes to a column with none takes the toasts at the notices' top under it, once, and leaves one with a button (review LP20-CC-2, D-261223-120)", () => {
+    // Two toasts at the notices' top, long past new, one with a button. A creature's turn starts, or a check is asked, and the column measures the card a render later.
+    const buttons = new Set([2]);
+    let s = step(NO_TOAST_PLACES, [1, 2], { buttons });
+    assert.deepEqual([...s.awaitCard], [1], "the one that will move reserves no room over the card");
+    s = step(s, [1, 2], { buttons, low: 162 });
+    assert.deepEqual(s.places.get(1), { low: 162, column: true });
+    assert.equal(s.places.get(2), "map", "a button does not move from under a finger");
+    s = step(s, [1, 2, 3], { buttons, low: 162 });
+    assert.deepEqual(s.places.get(3), { low: 162, column: true }, "a whisper after it joins the stack below");
+    // Placed, a card that moves moves them no more.
+    s = step(s, [1, 2, 3], { buttons, low: 200 });
+    assert.deepEqual(s.places.get(1), { low: 162, column: true });
+  });
+
+  test("a card with no room under it leaves the toasts above it, and none waits for it any more", () => {
     let s = step(NO_TOAST_PLACES, [1]);
-    s = step(s, [1], { low: 250 });
+    assert.deepEqual([...s.awaitCard], [1]);
+    s = step(s, [1], { card: "settled" });
     assert.equal(s.places.get(1), "map");
+    assert.equal(s.awaitCard.size, 0, "so the column clears it");
+    s = step(s, [1], { card: "settling" });
+    assert.equal(s.awaitCard.size, 0, "the column on its way down starts no wait again, or it would come back up");
+    s = step(s, [1]);
+    assert.deepEqual([...s.awaitCard], [1], "an empty column takes the next card at its top");
   });
 
-  test("as a turn starts, the toasts at the notices' top go under the turn's first card in a column that showed none, and a whisper after joins them (review LP20-CC-2)", () => {
-    // Pat's toast at the notices' top through Kira's turn, no card in Pat's column. Thorn's turn starts, and the column measures his card a render later.
-    let s = step(NO_TOAST_PLACES, [1, 2]);
-    s = step(s, [1, 2], { turnStarted: true });
-    assert.equal(s.places.get(1), "map");
-    s = step(s, [1, 2], { turnStarted: true, low: 162 });
-    assert.deepEqual(s.places.get(1), { low: 162, column: true });
-    assert.deepEqual(s.places.get(2), { low: 162, column: true });
-    s = step(s, [1, 2, 3], { turnStarted: true, low: 162 });
-    assert.deepEqual(s.places.get(3), { low: 162, column: true });
-    // Placed, the card that moves moves them no more.
-    s = step(s, [1, 2, 3], { low: 200 });
-    assert.deepEqual(s.places.get(1), { low: 162, column: true });
+  test("a toast a drawn card had no room for keeps its place while anything waits in the column, whatever the column folds or leaves out", () => {
+    const buttons = new Set([2]);
+    let s = step(NO_TOAST_PLACES, [1, 2], { buttons });
+    s = step(s, [1, 2], { card: "settled", cardDrawn: true, cardsWait: true, buttons });
+    assert.deepEqual([...s.stays], [1], "one with a button stays by its own rule");
+    // Pushed down by it, the column leaves its turn card out, then draws it again.
+    s = step(s, [1, 2], { cardsWait: true, buttons });
+    assert.equal(s.awaitCard.size, 0, "a column that waits to draw its card asks nothing again");
+    s = step(s, [1, 2], { low: 140, card: "settled", cardDrawn: true, cardsWait: true, buttons });
+    assert.equal(s.places.get(1), "map", "nor does a card that came to fit move it");
+    s = step(s, [1, 2], { buttons });
+    assert.equal(s.stays.size, 0);
+    assert.deepEqual([...s.awaitCard], [1], "the next card to come to the empty column takes it");
+    // A row that stood for the cards from the first answers nothing: once they are drawn, they take the toast.
+    let folded = step(step(NO_TOAST_PLACES, [1]), [1], { card: "settled", cardsWait: true });
+    assert.equal(folded.stays.size, 0);
+    folded = step(folded, [1], { low: 140, card: "settled", cardDrawn: true, cardsWait: true });
+    assert.deepEqual(folded.places.get(1), { low: 140, column: true });
   });
 
-  test("a turn's start moves no toast under a card that stood before it, nor once the start has passed, nor where no card can take it (review LP20-CC-2)", () => {
-    // A toast at the notices' top over a column that showed a card before the turn keeps its place.
-    let t = step(NO_TOAST_PLACES, [1]);
-    t = step(t, [1], { low: 140, mapFoot: 226 });
-    t = step(t, [1], { low: 140, turnStarted: true });
-    assert.equal(t.places.get(1), "map", "the card stood before the turn");
-    // The turn's start passed before the column measured its card.
-    let u = step(NO_TOAST_PLACES, [1], { turnStarted: true });
-    u = step(u, [1], { low: 162 });
-    assert.equal(u.places.get(1), "map");
-    // A pane standing, the very short sheet or no layer keep their own rules.
+  test("a card that stood before moves no toast that joined one with a button above it, nor does one where no card can take a toast", () => {
+    let t = step(NO_TOAST_PLACES, [1], { buttons: new Set([1]) });
+    t = step(t, [1, 2], { low: 140, mapFoot: 226, buttons: new Set([1]) });
+    assert.equal(t.places.get(2), "map");
+    t = step(t, [1, 2], { low: 140, buttons: new Set([1]) });
+    assert.equal(t.places.get(2), "map", "read where it came");
+    // The very short sheet or no layer keep their own rules.
     for (const at of [{ slot: true }, { layer: false }] as const) {
       let v = step(NO_TOAST_PLACES, [1], at);
-      v = step(v, [1], { ...at, turnStarted: true, low: 162 });
+      v = step(v, [1], { ...at, low: 162 });
       assert.equal(inToastLayer(v.places.get(1)), false, JSON.stringify(at));
     }
   });
@@ -1441,28 +1465,29 @@ describe("the toasts' places in the layer, around a map pane (LP15-FU-8, FU21B-A
     assert.deepEqual(t.places.get(2), { low: 131, column: true });
   });
 
-  test("a card measured once the toast is no longer new moves it no more, nor one where no card can take it", () => {
+  test("a card measured once a toast with a button is no longer new moves it no more, nor one where no card can take it", () => {
     const fresh = new Set([1]);
-    let s = step(NO_TOAST_PLACES, [1], { recent: fresh });
-    s = step(s, [1], { recent: new Set(), low: 131 });
+    const buttons = new Set([1]);
+    let s = step(NO_TOAST_PLACES, [1], { recent: fresh, buttons });
+    s = step(s, [1], { buttons, recent: new Set(), low: 131 });
     assert.equal(s.places.get(1), "map");
-    s = step(s, [1], { recent: fresh, low: 131 });
-    assert.equal(s.places.get(1), "map", "it waits for a card only from when it came");
-    // A toast that came while a pane stood, in the very short sheet or with no layer never waits for a card.
+    s = step(s, [1], { buttons, recent: fresh, low: 131 });
+    assert.equal(s.places.get(1), "map", "the card stood already");
+    // A toast that came while a pane stood, in the very short sheet or with no layer waits for no card.
     for (const at of [{ paneStands: true }, { slot: true }, { layer: false }] as const) {
-      let t = step(NO_TOAST_PLACES, [1], { recent: fresh, ...at });
+      let t = step(NO_TOAST_PLACES, [1], { recent: fresh, buttons, ...at });
       assert.equal(t.awaitCard.size, 0, JSON.stringify(at));
-      t = step(t, [1], { recent: fresh, low: 131, ...("slot" in at ? at : {}), ...("layer" in at ? at : {}) });
+      t = step(t, [1], { buttons, low: 131, ...("slot" in at ? at : {}), ...("layer" in at ? at : {}) });
       assert.equal(inToastLayer(t.places.get(1)), false, JSON.stringify(at));
     }
-    // A toast at the notices' top that came before and reaches past the card keeps the new one with it there (review LP18-TO-4).
-    let u = step(NO_TOAST_PLACES, [1]);
-    u = step(u, [1, 2], { recent: new Set([2]) });
-    u = step(u, [1, 2], { recent: new Set([2]), low: 131, mapFoot: 226 });
+    // A toast with a button that reaches past the card keeps the new one with it there (review LP18-TO-4).
+    let u = step(NO_TOAST_PLACES, [1], { buttons });
+    u = step(u, [1, 2], { buttons, recent: new Set([2]) });
+    u = step(u, [1, 2], { buttons, recent: new Set([2]), low: 131, mapFoot: 226 });
     assert.equal(u.places.get(2), "map");
   });
 
-  test("random renders move a toast from the notices' top to the layer only for a pane's header, or once, while new, for a card measured after it came with none", () => {
+  test("random renders move a toast from the notices' top to the layer only for a pane's header or once for a card, and one with a button for a card only while new", () => {
     let seed = 23;
     const random = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
     for (let run = 0; run < 400; run++) {
@@ -1470,15 +1495,16 @@ describe("the toasts' places in the layer, around a map pane (LP15-FU-8, FU21B-A
       let ids: number[] = [];
       let next = 1;
       let paneStands = false;
-      // Each toast's renders left while new, and whether it came where a card could take it with none measured.
+      // Each toast's renders left while new.
       const left = new Map<number, number>();
-      const cameBare = new Set<number>();
+      const buttons = new Set<number>();
       const moved = new Set<number>();
       for (let render = 0; render < 40; render++) {
         const roll = random();
         if (roll < 0.3) {
           ids = [...ids, next];
           left.set(next, 1 + Math.floor(random() * 4));
+          if (random() < 0.4) buttons.add(next);
           next++;
         } else if (roll < 0.4 && ids.length > 0) {
           const gone = ids[Math.floor(random() * ids.length)]!;
@@ -1488,8 +1514,10 @@ describe("the toasts' places in the layer, around a map pane (LP15-FU-8, FU21B-A
         const slot = random() < 0.08;
         const layer = random() < 0.95;
         const low = paneStands || random() < 0.5 ? null : 120 + Math.floor(random() * 100);
+        const card = low !== null ? "settled" : [undefined, undefined, undefined, "settling", "settled"][Math.floor(random() * 5)] as Now["card"];
         const recent = new Set(ids.filter((id) => (left.get(id) ?? 0) > 0));
-        const now: Now = { ids, pane, paneStands, low, layer, slot, recent, ...(random() < 0.3 ? { mapFoot: 60 + Math.floor(random() * 200) } : {}) };
+        const cardsWait = card !== undefined || random() < 0.3;
+        const now: Now = { ids, pane, paneStands, low, card, cardDrawn: random() < 0.7, cardsWait, layer, slot, recent, buttons, ...(random() < 0.3 ? { mapFoot: 60 + Math.floor(random() * 200) } : {}) };
         const was = s;
         s = nextToastPlaces(was, now);
         const label = `run ${run}, render ${render}`;
@@ -1497,13 +1525,10 @@ describe("the toasts' places in the layer, around a map pane (LP15-FU-8, FU21B-A
           assert.ok(s.places.has(id), `${label}: toast ${id} has no place`);
           const from = was.places.get(id);
           const to = s.places.get(id);
-          if (from === undefined) {
-            if (to === "map" && low === null && layer && !slot && !paneStands) cameBare.add(id);
-            continue;
-          }
+          if (from === undefined) continue;
           if (inToastLayer(from)) assert.ok(inToastLayer(to), `${label}: toast ${id} left the layer`);
           if (from === "map" && inToastLayer(to) && pane === null) {
-            assert.ok(cameBare.has(id) && recent.has(id), `${label}: toast ${id} moved under a card it did not come with`);
+            assert.ok(!buttons.has(id) || recent.has(id), `${label}: toast ${id} moved its button under a card it did not come with`);
             assert.ok(!moved.has(id), `${label}: toast ${id} moved under a card twice`);
             assert.ok(low !== null && layer && !slot && !paneStands, `${label}: toast ${id} moved with no card to go under`);
             moved.add(id);
@@ -1511,7 +1536,17 @@ describe("the toasts' places in the layer, around a map pane (LP15-FU-8, FU21B-A
         }
         const tops = new Set(ids.filter((id) => inToastLayer(s.places.get(id))).map((id) => JSON.stringify(s.places.get(id))));
         assert.ok(tops.size <= 1, `${label}: ${tops.size} stacks in the layer`);
-        for (const id of s.awaitCard) assert.ok(recent.has(id) && s.places.get(id) === "map", `${label}: toast ${id} waits for a card while old or off the notices' top`);
+        // What reserves no room above the cards is what a card would move, and nothing waits for one with no room under it.
+        const waits = low === null && card === undefined && layer && !slot && !paneStands;
+        for (const id of ids) {
+          const movable = s.places.get(id) === "map" && !s.stays.has(id) && (!buttons.has(id) || recent.has(id));
+          if (s.stays.has(id) && was.stays.has(id)) assert.ok(cardsWait && s.places.get(id) === "map", `${label}: toast ${id} keeps an answer past its column`);
+          if (waits) assert.equal(s.awaitCard.has(id), movable, `${label}: toast ${id}`);
+          else if (s.awaitCard.has(id)) {
+            assert.ok(movable && !(card === "settled" && low === null), `${label}: toast ${id} waits for a card that cannot take it`);
+            assert.ok(was.awaitCard.has(id) || !was.places.has(id), `${label}: toast ${id} waits again while a card stands`);
+          }
+        }
         for (const [id, n] of left) left.set(id, n - 1);
       }
     }
@@ -1523,7 +1558,7 @@ describe("the toasts' places in the layer, around a map pane (LP15-FU-8, FU21B-A
     assert.equal(s.places.get(1), "map");
   });
 
-  test("random renders keep one stack in the layer, keep each toast where it was announced, and move the stack only to a header", () => {
+  test("random renders keep one stack in the layer, keep each toast with a button where it was announced, and move the stack only to a header", () => {
     let seed = 7;
     const random = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
     const pick = <T,>(xs: readonly T[]): T => xs[Math.floor(random() * xs.length)]!;
@@ -1543,7 +1578,7 @@ describe("the toasts' places in the layer, around a map pane (LP15-FU-8, FU21B-A
         if (event === "open") paneStands = true;
         if (event === "close") paneStands = false;
         const pane = paneStands && event !== "blank" && random() < 0.8 ? 100 + Math.floor(random() * 400) : null;
-        const now: Now = { ids, pane, paneStands, low: paneStands || random() < 0.3 ? null : 200 + Math.floor(random() * 100), layer: true, slot: event === "slot" };
+        const now: Now = { ids, pane, paneStands, low: paneStands || random() < 0.3 ? null : 200 + Math.floor(random() * 100), layer: true, slot: event === "slot", buttons: new Set(ids) };
         const was = s;
         s = nextToastPlaces(was, now);
         const label = `run ${run}, render ${render}`;
@@ -1623,8 +1658,8 @@ describe("a toast over a spanning token bar's header (review LP19-BS-2)", () => 
     // So does a stack under the column's card, while the toasts at the notices' top stay.
     let k2 = step(NO_TOAST_PLACES, [3], { low: 130 });
     k2 = step(k2, [3, 4], { layer: false });
-    k2 = step(k2, [3, 4, 5], { low: 130 });
-    k2 = step(k2, [3, 4, 5], { low: 130, overBar: { ids: new Set([5]), at: 191, opening: 1 } });
+    k2 = step(k2, [3, 4, 5], { buttons: new Set([4]), low: 130 });
+    k2 = step(k2, [3, 4, 5], { buttons: new Set([4]), low: 130, overBar: { ids: new Set([5]), at: 191, opening: 1 } });
     assert.deepEqual(k2.places.get(3), { low: 191, column: false, bar: 1 });
     assert.equal(k2.places.get(4), "map");
     // A toast not over the header keeps its place.
@@ -1700,11 +1735,13 @@ describe("toasts already showing as the bar opens or its header goes down (revie
     assert.deepEqual(s.places.get(1), { low: 113 + EDGE, column: false, bar: 1 });
     // Under the column's card, where the bar's stacked top stands, with a toast at the notices' top clear of the header.
     let c = step(NO_TOAST_PLACES, [3], { layer: false });
-    c = step(c, [3, 4], { low: 130 });
-    c = step(c, [3, 4, 5], { low: 130 });
+    // The one at the top has a button, so the card left it there.
+    const buttons = new Set([3]);
+    c = step(c, [3, 4], { low: 130, buttons });
+    c = step(c, [3, 4, 5], { low: 130, buttons });
     assert.deepEqual(c.places.get(5), { low: 130, column: true });
     const under = { top: 130, bottom: 182 };
-    c = look(c, [3, 4, 5], [{ id: 3, top: 20, bottom: 60 }, { id: 4, top: 130, bottom: 174 }, { id: 5, top: 182, bottom: 226 }], under, { low: 130 });
+    c = look(c, [3, 4, 5], [{ id: 3, top: 20, bottom: 60 }, { id: 4, top: 130, bottom: 174 }, { id: 5, top: 182, bottom: 226 }], under, { low: 130, buttons });
     assert.equal(c.places.get(3), "map");
     assert.deepEqual(c.places.get(4), { low: 182 + EDGE, column: false, bar: 1 });
     assert.deepEqual(c.places.get(5), c.places.get(4));

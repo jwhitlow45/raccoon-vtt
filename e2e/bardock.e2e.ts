@@ -1386,5 +1386,66 @@ describe("raccoon-vtt: the docked token action bar", { timeout: 900_000 }, () =>
     }
   });
 
+  test("pl2-c. a card that comes to a column with none opens at the column's own top and takes a toast there under it, once, and one with a button stays above it (D-261223-120)", async () => {
+    const goblin = run.goblins[0]!;
+    const pony = uuidv7();
+    const checks = dm.locator('[data-alert="concentration"]');
+    const asks = async () => {
+      await ops.send({ t: "actor.hp", target: { tokenId: goblin.id }, change: { kind: "damage", amount: 1 } });
+      await checks.first().waitFor();
+      await dm.waitForTimeout(300);
+    };
+    const passes = async () => {
+      await checks.first().getByRole("button", { name: "Passed", exact: true }).click();
+      await checks.waitFor({ state: "detached" });
+    };
+    await setUp(dm, { width: 390, height: 844, scale: 1 });
+    await ops.send({ t: "actor.effect.add", target: { tokenId: goblin.id }, effect: { id: uuidv7(), key: "concentrating", spell: "Hex" } });
+    try {
+      // Where the card stands with no toast at all.
+      await asks();
+      const alone = await rectOf(checks.first());
+      await passes();
+
+      // Words alone, older than a new card's moment.
+      await ops.send({ t: "token.update", tokenId: run.far.id, patch: { x: (dmSocket.state?.tokens[run.far.id]?.x ?? run.far.x) === run.far.x ? run.far.x - 1 : run.far.x } });
+      await dm.getByRole("button", { name: "Undo", exact: true }).click();
+      const words = dm.locator("[data-toast]").filter({ hasText: /^(Undid|Nothing to undo|Could not undo)/ }).first();
+      await words.waitFor();
+      await dm.waitForTimeout(900);
+      const above = await rectOf(words);
+      await shots.take(dm, "bardock-pl2-c-toast-alone-390");
+      assert.ok(above.top < alone.bottom, `the toast stands clear of the card's place already, so this case shows nothing: ${JSON.stringify({ above, alone })}`);
+      await asks();
+      const card = await rectOf(checks.first());
+      const under = await rectOf(words);
+      await shots.take(dm, "bardock-pl2-c-toast-goes-under-390");
+      assert.ok(Math.abs(card.top - alone.top) < 1, `the card opens at ${card.top}, not at the column's top at ${alone.top}`);
+      assert.ok(Math.abs(under.top - (card.bottom + 8)) < 1.5, `the toast starts at ${under.top}, not 8 px under the card's foot at ${card.bottom}`);
+      await words.click();
+      await words.waitFor({ state: "detached" });
+      await passes();
+
+      // One with a button: a finger may be on its way to it.
+      await ops.send({ t: "token.create", token: { id: pony, sceneId: run.sceneId, kind: "npc", name: "Pony", x: run.thorn.x, y: run.thorn.y + 2, size: "large", visibility: "all", disposition: "ally", actor: { inline: actor(20) } } });
+      await ops.send({ t: "token.attach", tokenId: run.thorn.id, to: pony, kind: "ride", steer: true, x: run.thorn.x, y: run.thorn.y + 2, elevation: 0 });
+      await ops.send({ t: "actor.effect.add", target: { tokenId: pony }, effect: { id: uuidv7(), key: "prone" } });
+      const button = dm.locator("[data-toast]").filter({ has: dm.getByRole("button", { name: "Ask for the save", exact: true }) }).first();
+      await button.waitFor();
+      await dm.waitForTimeout(900);
+      const before = await rectOf(button);
+      await asks();
+      const after = await rectOf(button);
+      const below = await rectOf(checks.first());
+      await shots.take(dm, "bardock-pl2-c-toast-with-button-390");
+      assert.ok(Math.abs(after.top - before.top) < 1, `the toast with a button moved from ${before.top} to ${after.top}`);
+      assert.ok(Math.abs(below.top - (after.bottom + 8)) < 1.5, `the card stands at ${below.top}, not 8 px under the toast's foot at ${after.bottom}`);
+    } finally {
+      await ops.send({ t: "token.delete", tokenId: pony }).catch(() => undefined);
+      await ops.send({ t: "token.update", tokenId: run.thorn.id, patch: { x: run.thorn.x, y: run.thorn.y } });
+      await setUp(dm, { ...DESK, scale: 1 });
+    }
+  });
+
   test("20. nothing went wrong in the browsers", assertNoConsoleErrors);
 });

@@ -1538,14 +1538,14 @@ export type ToastPlace = "map" | "sheet" | "pane" | { low: number; column: boole
 /**
  * The toasts' places by id, the pane header's last place, whether a pane
  * stood on the render before, the toasts a turn of the screen is placing
- * under the column's card, the toasts at the notices' top that came
- * with no card measured to start under (`awaitCard`), which a card the
- * column measures while they are new still takes under it, and the place
- * under the column's card on the render before (`low`).
+ * under the column's card, the toasts at the notices' top that a card
+ * would take under it, while the column has measured none (`awaitCard`),
+ * those a card it drew had no room for (`stays`), and the place under the
+ * column's card on the render before (`low`).
  */
-export type ToastPlaces = { places: ReadonlyMap<number, ToastPlace>; paneLast: number | null; paneStood: boolean; turning: ReadonlySet<number>; awaitCard: ReadonlySet<number>; low: number | null };
+export type ToastPlaces = { places: ReadonlyMap<number, ToastPlace>; paneLast: number | null; paneStood: boolean; turning: ReadonlySet<number>; awaitCard: ReadonlySet<number>; stays: ReadonlySet<number>; low: number | null };
 
-export const NO_TOAST_PLACES: ToastPlaces = { places: new Map(), paneLast: null, paneStood: false, turning: new Set(), awaitCard: new Set(), low: null };
+export const NO_TOAST_PLACES: ToastPlaces = { places: new Map(), paneLast: null, paneStood: false, turning: new Set(), awaitCard: new Set(), stays: new Set(), low: null };
 
 /** A place in the toasts' own layer, rather than in the notices' stack or the sheet. */
 export function inToastLayer(place: ToastPlace | undefined): boolean {
@@ -1581,30 +1581,29 @@ export function inToastLayer(place: ToastPlace | undefined): boolean {
  * goes on taking it while the turn lasts (`turning`), since the first
  * place after a turn may come from the card as it stood before, until
  * the column measures it again. So does a toast that comes under the
- * card while the turn lasts (review FU22B-ASTRA-03). As a creature's turn
- * starts (`turnStarted`), the toasts at the notices' top take their
- * places again, as toasts that came then would, on the first render that
- * has a place under a card where the render before had none: the turn's
- * card, or a death save card, coming to a column that showed no card
- * (review LP20-CC-2). So its Show and the death save card's words are
- * never under a toast for the rest of its time. A card that arrives at
- * another time moves no toast itself, so nothing jumps under a finger.
+ * card while the turn lasts (review FU22B-ASTRA-03).
+ *
+ * As a card comes to a column with none, every toast at the notices' top
+ * takes its place again under it, as one that came then would, once, so
+ * the card opens at the column's own top and the toast covers none of its
+ * buttons. A toast with a button (`buttons`) stays, since it would move
+ * from under a finger, unless it is still new (`recent`, the ids that came
+ * moments ago): a trap's toast, with its Save and damage, comes in the same
+ * render as its card, before the column has measured the card (review
+ * LP18-TO-5). Until then a toast that will move waits for its card
+ * (`awaitCard`), and reserves no room above it. A settled, measured column
+ * with no room below it (`card` settled with null `low`) ends that wait at
+ * once, so the toast stays and the column clears it. If the card was drawn
+ * (`cardDrawn`), the answer holds until nothing waits in the column
+ * (`stays`). Pushed down by that toast, the column may fold its cards, or
+ * leave a turn card out, and one that asked again then would let it back up
+ * to where it asked first, without end (pages/columnRest.test.ts).
  * A toast that would start under the card while toasts at the notices'
  * top reach down past it (`mapFoot`, their foot as last drawn) joins them
  * there instead if no layer stack exists (review LP18-TO-4). Otherwise it
  * joins the retained layer stack, so the notices cannot grow over it. A
  * pane that stops standing as the screen turns leaves its toasts to be
  * placed anew (review LP18-TO-3).
- *
- * A trap's toast comes in the same render as its card, before the column
- * has measured the card, so it starts at the notices' top, over that card
- * (review LP18-TO-5). So a toast that starts there with no card to start
- * under, while it is still new (`recent`, the ids that came moments ago),
- * takes its place again, as if it came now, on the first render that has
- * a place under the card (`low`), as the turn's rule does. Once it is
- * placed anew, or no longer new, a card moves it no more. A settled,
- * measured column with no room below it (`cardMeasured` with null `low`)
- * ends that wait immediately, so the toast reserves space above its cards.
  *
  * On an upright phone the toasts in `overBar` take their places again
  * under the spanning token bar's header, in the layer, as toasts that
@@ -1623,14 +1622,15 @@ export function inToastLayer(place: ToastPlace | undefined): boolean {
  * the strip's top rises, the layer's stack whose drawn foot is lower than
  * the strip's top less 60 takes its place anew, as if it came then, a
  * stack a pane left included (`anew`, which Room.tsx reads from the stack
- * as drawn).
+ * as drawn). So does a stack a new card would come down over
+ * (pages/toastPlacement.ts cardComesOver).
  *
  * A toast leaves the layer only when a pane stops standing as the screen
  * turns (review LP18-TO-3), as the screen turns under a bar's header, or
  * as a resting strip takes its stack anew, never leaves the sheet, and
  * leaves the notices only for a pane's header, an expanded bar's header
- * (`overBar`), a turned screen's card, a card that came with it or the
- * first card of a turn's start.
+ * (`overBar`), a turned screen's card or a card that comes to an empty
+ * column.
  */
 export function nextToastPlaces(
   was: ToastPlaces,
@@ -1644,14 +1644,18 @@ export function nextToastPlaces(
     turned?: boolean;
     mapFoot?: number | null;
     recent?: ReadonlySet<number>;
-    /** A settled card height is known, so null low means no room below it. */
-    cardMeasured?: boolean;
+    /** The toasts with a button, which a card does not move once they have shown for a moment. */
+    buttons?: ReadonlySet<number>;
+    /** The card the column has measured: still to clear a toast above it ("settling"), or where it will stand ("settled"), so null low means no room below it. Absent with none. */
+    card?: "settling" | "settled";
+    /** The column draws its cards, rather than a row for them or none. */
+    cardDrawn?: boolean;
+    /** The column has cards, the ones it folds or leaves out for now included. */
+    cardsWait?: boolean;
     /** The toasts to place under a spanning bar's header (toastsUnderHead), barToastTop's place under it, and the bar's opening, which then owns the stack (reviews LP19-BS-2, LP19-Q1, LP19-OPUS-3 and FU24-OPUS-1). */
     overBar?: { ids: ReadonlySet<number>; at: number | null; opening: number | null };
     /** The toasts that take their place anew for a resting strip, as toasts that came now would (docs/design/design-v1-bar-compact.md 3.5). */
     anew?: ReadonlySet<number>;
-    /** A creature's turn started moments ago (Room.tsx), so a card that comes to a column with none is its turn's (review LP20-CC-2). */
-    turnStarted?: boolean;
   },
 ): ToastPlaces {
   const freeze = was.paneStood && !now.paneStands;
@@ -1663,10 +1667,11 @@ export function nextToastPlaces(
   // A card can take a toast under it only in the layer, with no sheet's slot and no pane standing.
   const cardRoom = now.layer && !now.slot && !now.paneStands;
   const recent = now.recent ?? new Set<number>();
-  const cardUnavailable = now.cardMeasured === true && now.low === null;
-  const awaitCard = new Set(now.ids.filter((id) => !cardUnavailable && was.awaitCard.has(id) && recent.has(id)));
-  // The turn's first card: a place under a card where the render before had none, as the turn starts.
-  const turnCard = now.turnStarted === true && was.low === null && now.low !== null;
+  const cardUnavailable = now.card === "settled" && now.low === null;
+  // Whether a card that comes takes this toast under it.
+  const moves = (id: number) => recent.has(id) || now.buttons?.has(id) !== true;
+  const stays = new Set(now.cardsWait === true ? now.ids.filter((id) => was.stays.has(id)) : []);
+  const awaitCard = new Set(now.ids.filter((id) => !cardUnavailable && was.awaitCard.has(id) && moves(id)));
   // A toast over a spanning bar's header takes its place again under it, in the layer, as one that came now would there. The layer's one stack goes with it, since a new toast would join it over the header again, and that bar's opening owns the stack from then on.
   const bar = cardRoom && now.overBar && now.overBar.at !== null && now.overBar.opening !== null ? { low: now.overBar.at, column: false, bar: now.overBar.opening } : null;
   const overBar = bar !== null ? (now.overBar?.ids ?? new Set<number>()) : new Set<number>();
@@ -1686,7 +1691,7 @@ export function nextToastPlaces(
       turning.add(id);
       continue;
     }
-    if (cardRoom && now.low !== null && place === "map" && (awaitCard.has(id) || turnCard)) continue;
+    if (cardRoom && now.low !== null && place === "map" && (awaitCard.has(id) || (was.low === null && !stays.has(id) && moves(id)))) continue;
     // A pane that stops standing as the screen turns is a card now, or gone, and its header's last place was read on the screen before the turn, perhaps above this one: its toasts take their places anew (review LP18-TO-3).
     if (freeze && turned && place === "pane") continue;
     if (now.pane !== null && (inToastLayer(place) || (place === "map" && now.layer))) places.set(id, "pane");
@@ -1716,10 +1721,14 @@ export function nextToastPlaces(
     places.set(id, at);
     // A toast that comes while the turn lasts takes the card's place as it reads now, which may be the card as it stood before, or joins a stack that does: it moves with that stack as the column measures again, rather than holding it there (review FU22B-ASTRA-03).
     if (underCard && typeof at === "object" && at.column) turning.add(id);
-    if (at === "map" && now.low === null && cardRoom && !cardUnavailable && recent.has(id)) awaitCard.add(id);
+    // One that comes while the column still clears an older toast waits too, until the card is measured where it will stand.
+    if (at === "map" && now.low === null && cardRoom && !cardUnavailable && moves(id)) awaitCard.add(id);
   }
-  for (const id of awaitCard) if (places.get(id) !== "map") awaitCard.delete(id);
-  return { places, paneLast: freeze ? null : paneLast, paneStood: now.paneStands, turning, awaitCard, low: now.low };
+  if (cardUnavailable && cardRoom && now.cardDrawn === true && now.cardsWait === true) for (const id of now.ids) if (moves(id)) stays.add(id);
+  // Every toast at the notices' top that a card would move, once the column has none. Never while one stands, since a toast that keeps its place pushes it down.
+  if (now.low === null && cardRoom && now.card === undefined) for (const id of now.ids) if (!stays.has(id) && moves(id)) awaitCard.add(id);
+  for (const set of [awaitCard, stays]) for (const id of set) if (places.get(id) !== "map") set.delete(id);
+  return { places, paneLast: freeze ? null : paneLast, paneStood: now.paneStands, turning, awaitCard, stays, low: now.low };
 }
 
 /**
@@ -1888,6 +1897,10 @@ type BarDockState = {
   footYields: boolean;
   /** The room between the top bars and the tool's options is under one whole alert card, and the column's summary row stands for its cards. */
   columnCramped: boolean;
+  /** The cards the column draws now, by kind and id, none while it is folded or its row stands for them: a card that comes takes the toasts at the notices' top under it (nextToastPlaces). */
+  columnCards: readonly string[];
+  /** The column has a card at all, the ones it folds or leaves out for now included: a toast a card had no room for keeps its place until it has none (nextToastPlaces `stays`). */
+  columnWaits: boolean;
   /** The column draws a map pane's summary row in place of its cards (pages/fold.ts drawsPaneRow). */
   columnPaneRow: boolean;
   /** The column's alerts show over the screen (askedAlerts), so the top bars rise over the notices with them. */
@@ -1923,7 +1936,7 @@ type BarDockState = {
 export const barDockSlot = scopeSlot(() =>
   createStore<BarDockState>(() => {
     forgetLarger();
-    return { chrome: null, typing: null, bar: null, column: null, notices: null, noticesSpanning: true, mapToasts: null, lasting: null, popoverFoot: null, columnRollAsked: false, spot: readSpot(), defaultWidth: BAR_WIDTH, size: readSize(), finePointer: isFinePointer(), lastHeight: 200, focusFrame: false, expanded: false, expandedHeight: null, expandedFor: null, clearRequest: null, foot: 0, footYields: false, columnCramped: false, columnPaneRow: false, alertsOverlay: false, alertsClose: 0, alertsClosePanel: null, toolPopover: false, heldMode: null, cardAt: null, headerSummary: null, barOpen: false, toastRow: null };
+    return { chrome: null, typing: null, bar: null, column: null, notices: null, noticesSpanning: true, mapToasts: null, lasting: null, popoverFoot: null, columnRollAsked: false, spot: readSpot(), defaultWidth: BAR_WIDTH, size: readSize(), finePointer: isFinePointer(), lastHeight: 200, focusFrame: false, expanded: false, expandedHeight: null, expandedFor: null, clearRequest: null, foot: 0, footYields: false, columnCramped: false, columnCards: [], columnWaits: false, columnPaneRow: false, alertsOverlay: false, alertsClose: 0, alertsClosePanel: null, toolPopover: false, heldMode: null, cardAt: null, headerSummary: null, barOpen: false, toastRow: null };
   }),
 );
 

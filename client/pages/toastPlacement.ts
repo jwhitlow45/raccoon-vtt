@@ -126,9 +126,22 @@ export function noticePushed(a: { places: ReadonlyMap<number, ToastPlace>; pushe
 }
 
 /**
- * The toasts' places for this render. A toast can age out of the card wait
- * on the render that brings the first card, so the places wait for that card
- * to clear it before committing a new toast below the card.
+ * Whether the stack under the column's cards takes its place anew because a
+ * card has just come that would stand over it, as the next turn's card does
+ * where it is taller than the last one. A stack with a button in it stays,
+ * and so does one the cards still leave clear, for all it may gain a gap.
+ */
+export function cardComesOver(a: { places: ReadonlyMap<number, ToastPlace>; came: boolean; low: number | null; buttons: ReadonlySet<number> }): boolean {
+  if (!a.came || a.low === null) return false;
+  const stack = [...a.places].filter(([, p]) => typeof p === "object" && p.column);
+  const at = stack[0]?.[1];
+  return typeof at === "object" && a.low > at.low + 0.5 && !stack.some(([id]) => a.buttons.has(id));
+}
+
+/**
+ * The toasts' places for this render. A toast with a button can stop being
+ * new on the render that brings the first card, so the places wait for that
+ * card to clear it before a toast goes below the card.
  */
 export function placeRoomToasts(a: {
   was: ToastPlaces;
@@ -152,7 +165,12 @@ export function placeRoomToasts(a: {
   turned: boolean;
   mapFoot: number | null;
   overBar: { ids: ReadonlySet<number>; at: number | null; opening: number | null } | undefined;
-  turnStarted: boolean;
+  /** The toasts with a button, and whether the column drew a card it did not have moments ago. */
+  buttons: ReadonlySet<number>;
+  cardCame: boolean;
+  /** Whether the column draws its cards now, and whether it has any, the ones it folds or leaves out included. */
+  cardDrawn: boolean;
+  cardsWait: boolean;
   /** The toasts that have been drawn (`shownAt`), so a toast that only waited in the very short sheet's slot is not lost with it. */
   shown: ReadonlySet<number>;
 }): ToastPlaces {
@@ -160,15 +178,17 @@ export function placeRoomToasts(a: {
   // As resting begins, and each time the strip's top rises, a stack in the layer whose foot as last drawn is lower than the room's new foot takes its place anew (barDock.ts nextToastPlaces `anew`, 3.5).
   const rose = a.restFloor !== null && (a.floorWas === null || a.restFloor < a.floorWas - 0.5);
   const resting = rose && a.layerFoot !== null && a.layerFoot > a.restFloor! ? new Set(a.ids) : undefined;
-  const anew = resting ?? (noticePushed({ places: was.places, pushed: a.pushed ?? null, low: a.low, columnTop: a.columnTop }) ? new Set(a.ids) : undefined);
-  const mapBefore = a.spanning && a.measured ? mapToastBox(a.measured.boxes.filter((b) => a.ids.includes(b.id)), new Set([...was.awaitCard].filter((id) => a.recent.has(id))), a.zoom, a.measured.clip) : null;
+  const anew = resting ?? (noticePushed({ places: was.places, pushed: a.pushed ?? null, low: a.low, columnTop: a.columnTop }) || cardComesOver({ places: was.places, came: a.cardCame, low: a.low, buttons: a.buttons }) ? new Set(a.ids) : undefined);
+  const mapBefore = a.spanning && a.measured ? mapToastBox(a.measured.boxes.filter((b) => a.ids.includes(b.id)), new Set([...was.awaitCard].filter((id) => a.recent.has(id) || !a.buttons.has(id))), a.zoom, a.measured.clip) : null;
   const cardSettled = mapBefore?.keptBottom == null || (a.columnTop !== null && a.columnTop + 0.5 >= mapBefore.keptBottom + EDGE);
   return nextToastPlaces(was, {
     ids: a.ids,
     pane: a.pane,
     paneStands: a.paneStands,
     low: cardSettled ? a.low : null,
-    cardMeasured: cardSettled && a.columnTop !== null,
+    ...(a.columnTop === null ? null : { card: cardSettled ? ("settled" as const) : ("settling" as const) }),
+    cardDrawn: a.cardDrawn,
+    cardsWait: a.cardsWait,
     layer: a.layer,
     slot: a.slot,
     turned: a.turned,
@@ -176,7 +196,7 @@ export function placeRoomToasts(a: {
     recent: a.recent,
     overBar: a.overBar,
     anew,
-    turnStarted: a.turnStarted,
+    buttons: a.buttons,
   });
 }
 
