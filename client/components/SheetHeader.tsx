@@ -24,6 +24,10 @@ export function HideButton(props: { label: string; onClick(): void; style?: CSSP
   return <IconButton icon="collapsePanel" label={props.label} onClick={props.onClick} style={props.style} />;
 }
 
+/** The side padding of a button in `actions`: 12 px, and 8 on a row of their own, so two names of common length share it on a 320 px phone at 130%. */
+const ACTION_PAD = "--rvtt-action-pad";
+export const actionPadding = `0 var(${ACTION_PAD}, ${theme.space(3)}px)`;
+
 const TITLE_STYLE = {
   flex: 1,
   // A few letters stay when the trailing actions crowd the row, as the top bar's room name does.
@@ -45,11 +49,13 @@ const TITLE_STYLE = {
  * folded token bar and the alerts summary when the dock has no room
  * (3.2.1). The title then shrinks first, and the row's side padding halves,
  * so Back, the title's few letters, both actions and the close fit a
- * 320 px phone at 130%: 240 layout px, where the sheet has 244.
+ * 320 px phone at 130%: 240 layout px, where the sheet has 244. With
+ * Expand sheet there too, a sheet that fills the screen gives them a row
+ * of their own under the title's (`actionsBelow`).
  *
  * While the back button asks its question ("Discard changes?"), the
- * question takes the title's place, and any actions step aside until it
- * is answered or put away. A question beside the title and the actions
+ * question takes the title's place, and any actions in its row step aside
+ * until it is answered or put away. A question beside the title and the actions
  * ran past the sheet's edge on a small phone, and the close with it. The
  * title stays in the page, hidden, so the sheet keeps its name.
  */
@@ -61,6 +67,14 @@ export function SheetHeader(props: {
   level?: 2 | 3;
   back?: HeaderBack | null;
   actions?: ReactNode;
+  /**
+   * The actions on a row of their own under the title's, where one row
+   * would cut their names to a letter or two (actionsSqueezed). A name too
+   * long to share the row takes a line of its own. They keep their place in
+   * the Tab order, after Back. They stay while Back asks its question,
+   * which takes no room from them there, so the body never jumps.
+   */
+  actionsBelow?: boolean;
   onClose?(): void;
   /** The close button's name. "Close" and the title by default, so every close a test or a screen reader meets starts with "Close". */
   closeLabel?: string;
@@ -122,7 +136,8 @@ export function SheetHeader(props: {
   const arrows = useSheetArrows(controls);
   const Heading = level === 2 ? "h2" : "h3";
   const asking = !!back?.armed;
-  const actions = asking ? null : props.actions;
+  const below = !!props.actionsBelow && !props.stacked;
+  const actions = asking && !below ? null : props.actions;
   const closeLabel = props.closeLabel ?? (typeof props.title === "string" ? `Close ${props.title}` : "Close");
   const backButton = back ? <BackButton back={back} ref={props.backRef} /> : null;
   const expand = arrows ? undefined : props.expand;
@@ -130,7 +145,8 @@ export function SheetHeader(props: {
   const push: CSSProperties | undefined = asking && !props.stacked ? { marginLeft: "auto" } : undefined;
   const trailing = (
     <>
-      {actions}
+      {/* One box in both places, with no layout of its own in the row, so the buttons keep focus as they move between the two. */}
+      {actions ? <div style={below ? ACTIONS_ROW : IN_ROW}>{actions}</div> : null}
       {props.onHide ? <HideButton label={props.hideLabel ?? "Hide"} onClick={props.onHide} style={push} /> : null}
       {expand ? <IconButton icon={expand.pressed ? "chevronDown" : "chevronUp"} label="Expand sheet" pressed={expand.pressed} onClick={expand.onPress} style={props.onHide ? undefined : push} /> : null}
       {props.onClose ? <IconButton ref={props.closeRef} icon="close" label={closeLabel} onClick={props.onClose} style={props.onHide || expand ? undefined : push} /> : null}
@@ -153,7 +169,7 @@ export function SheetHeader(props: {
       {props.title}
     </Heading>
   );
-  const padding = theme.space(actions ? 1 : 2);
+  const padding = theme.space(actions && !below ? 1 : 2);
   const divider = props.divider ? `${theme.line.border}px solid ${theme.color.border}` : undefined;
   // A grab area's grabber wants more room above the buttons than a row or a stacked header keeps, so it grows its top padding by the difference, which the chosen design sets (SheetGrabber).
   const lift = props.grab ? room - ROW_TOP_SPACE : 0;
@@ -193,8 +209,10 @@ export function SheetHeader(props: {
       </header>
     );
   }
+  // Two rows of 44 px buttons, 4 px apart, with the room above and below them that one row keeps.
+  const place: CSSProperties = below ? { minHeight: 0, flexWrap: "wrap", padding: `${lift + ROW_TOP_SPACE}px ${padding}px ${ROW_TOP_SPACE}px` } : { minHeight: lift + rowHeight, padding: `${lift}px ${padding}px 0` };
   return (
-    <header {...grab.attrs} style={{ ...rowStyle, minHeight: lift + rowHeight, padding: `${lift}px ${padding}px 0`, borderBottom: divider, ...grab.style, ...lead }}>
+    <header {...grab.attrs} style={{ ...rowStyle, ...place, borderBottom: divider, ...grab.style, ...lead }}>
       {grabber}
       {row}
     </header>
@@ -211,6 +229,26 @@ const STACKED_PAD = 6;
 const STACKED_TITLE_LINE = 22;
 /** The room above a 56 px row's 44 px buttons, before a grab area grows it for its grabber. */
 const ROW_TOP_SPACE = (56 - theme.touch) / 2;
+/** The actions as flex items of the title's row. */
+const IN_ROW: CSSProperties = { display: "contents" };
+/** The actions' own row, after the title's whatever its place in the Tab order. */
+const ACTIONS_ROW = { order: 1, flex: "1 0 100%", minWidth: 0, display: "flex", flexWrap: "wrap", gap: theme.space(1), [ACTION_PAD]: `${theme.space(2)}px` } as CSSProperties;
+
+/** Narrower than this, a dock's button shows a letter or two of its name. */
+const ACTION_READS = 56;
+
+/**
+ * Whether one row `width` px across leaves each of its `count` actions
+ * under ACTION_READS, once Back, a few letters of the title, Expand sheet
+ * and Close have their room and the gaps theirs. From the layout alone, as
+ * headerStacks is, so the header never flickers between two shapes.
+ */
+export function actionsSqueezed(width: number, count: number): boolean {
+  if (count === 0) return false;
+  const others = 3 * theme.touch + TITLE_STYLE.minWidth + (3 + count) * theme.space(1) + 2 * theme.space(1);
+  return width - others < count * ACTION_READS;
+}
+
 /** A pane's frame pads its top by this much above its header (builder/labelPaneFrame.ts), and a pane's 48 px header row centers its 44 px buttons under that. */
 const PANE_FRAME_TOP = theme.space(1);
 /** The room a 48 px header row keeps under its 44 px buttons. */

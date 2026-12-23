@@ -9,7 +9,7 @@ import { DraftScope, useDraftRegistry, useSheetSwipe } from "../lib/sheetSwipe.t
 import { statusBand, theme } from "../lib/theme.ts";
 import { askFitsExpand, headerStacks, SHEET_MAX_WIDTH, sheetFoot, sheetKeyboard, sheetRestHeight, sheetTop } from "./sheetCap.ts";
 import { useSheetArrows } from "./SheetGrabber.tsx";
-import { SheetHeader, type HeaderBack } from "./SheetHeader.tsx";
+import { actionsSqueezed, SheetHeader, type HeaderBack } from "./SheetHeader.tsx";
 
 /** Where a sheet stands (docs/design/design-v1-layout-hierarchy.md 4.2): at a phone's foot, on the right of one held sideways, or over the whole screen where that is too short. */
 export type SheetMode = "bottom" | "side" | "full";
@@ -103,7 +103,7 @@ export function Sheet(props: {
   reserveTop?: number;
   /** In the header, between the title and the close button, such as the dock's buttons when the dock has no room (3.2.1). */
   actions?: ReactNode;
-  /** How many buttons `actions` holds, for whether the header stacks. */
+  /** How many buttons `actions` holds, for whether the header stacks or gives them a row of their own. */
   actionCount?: number;
   /** Focus moves to the back button, or the close button without one, once the token bar's Close leaves the sheet (3.2.1). */
   backRef?: Ref<HTMLButtonElement>;
@@ -192,7 +192,10 @@ export function Sheet(props: {
   // With a mouse the up arrow beside the grabber stands for it. While someone types, filling has no use and its room is the title's and the dock's buttons'.
   const arrows = useSheetArrows(swipe.controls);
   const canExpand = mode === "bottom" && onExpand !== undefined && !arrows && view === null;
-  const stacked = headerStacks({ width: props.headerWidth, buttons: (back ? 1 : 0) + (onHide ? 1 : 0) + (canExpand ? 1 : 0) + 1 + actionCount, actions: actionCount > 0 });
+  // Filled, the sheet has the height for a second row of buttons. With the keyboard up it has not.
+  const actionsBelow = filled && view === null && actionsSqueezed(props.headerWidth, actionCount);
+  const inRow = actionsBelow ? 0 : actionCount;
+  const stacked = headerStacks({ width: props.headerWidth, buttons: (back ? 1 : 0) + (onHide ? 1 : 0) + (canExpand ? 1 : 0) + 1 + inRow, actions: inRow > 0 });
   const expandShown = canExpand && (!back?.armed || askFitsExpand(props.headerWidth));
   const insetTop = sheetTop(inset.top, keyboard);
   const insetBottom = sheetFoot(inset.bottom, keyboard);
@@ -288,6 +291,7 @@ export function Sheet(props: {
           title={subpage?.title ?? props.title}
           back={back}
           actions={props.actions}
+          actionsBelow={actionsBelow}
           onClose={props.onClose}
           closeLabel={`Close ${props.title}`}
           onHide={onHide}

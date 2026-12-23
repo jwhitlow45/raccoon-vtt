@@ -1402,7 +1402,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
     await sheet.getByRole("button", { name: "Close Token" }).click();
   });
 
-  test("fe15-c. in a fight at 320 x 568 at 130% the sheet under the dock keeps 120 px of body, and filled, with the dock's two buttons beside Expand sheet, its header takes a second line", async () => {
+  test("fe15-c. in a fight at 320 x 568 at 130% the sheet under the dock keeps 120 px of body, and filled on a narrow phone the dock's two buttons stand under its title with their names whole", async () => {
     await ops.send({
       t: "encounter.start",
       entries: [
@@ -1413,45 +1413,98 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
     await ops.send({ t: "encounter.next" });
     const spell = uuidv7();
     await ops.send({ t: "actor.effect.add", target: { tokenId: run.goblins[1] }, effect: { id: spell, key: "concentrating", spell: "Hex" } });
-    try {
-      await setUp(dm, { width: 320, height: 568, scale: 1.3 });
-      await touchTap(dmCdp, dm, await cellPoint(dm, { x: 6, y: 3 }));
-      await dm.getByRole("dialog", { name: "Goblin 1 actions" }).waitFor();
+    const boss = uuidv7();
+    let hurt = 0;
+    /** Opens the Log over the docked window of the token at `cell` and a waiting alert, and fills the screen with it. */
+    const fill = async (view: { width: number; height: number; scale: number }, name: string, cell = { x: 6, y: 3 }) => {
+      await setUp(dm, view);
+      await touchTap(dmCdp, dm, await cellPoint(dm, cell));
+      await dm.getByRole("dialog", { name: `${name} actions` }).waitFor();
       // Damage to a creature holding a spell asks for its Concentration save, the alert the sheet folds into the dock's second button. A card comes only for what arrives while the page is open.
       await ops.send({ t: "actor.hp", target: { tokenId: run.goblins[1] }, change: { kind: "damage", amount: 1 } });
+      hurt++;
       await dm.locator('[data-alert="concentration"]').first().waitFor({ state: "attached" });
       const sheet = await openPanel(dm, "Log");
-      const dock = dm.locator("[data-rvtt-dock]");
-      await dock.waitFor();
+      await dm.locator("[data-rvtt-dock]").waitFor();
       const normal = await steadyRect(sheet);
-      const header = sheet.locator("header").first();
-      const oneLine = (await rectOf(header)).height;
-      const bodyPx = () => sheet.locator("[data-pane-body]").first().evaluate((el) => (el as unknown as El).clientHeight);
-      assert.ok((await bodyPx()) >= 120, `${await bodyPx()} px of body under the dock`);
-      await shots.take(dm, "fe15-c-dock-on-edge");
+      const body = await sheet.locator("[data-pane-body]").first().evaluate((el) => (el as unknown as El).clientHeight);
       const expand = sheet.getByRole("button", { name: "Expand sheet" });
       await touchTap(dmCdp, dm, await middleOf(expand));
       await waitFor("full", async () => (await sheet.getAttribute("aria-modal")) === "true" || null, 3_000);
       assert.equal(await settled(sheet), "rest");
-      await sheet.getByRole("button", { name: /^Show Goblin 1 actions/ }).waitFor();
+      await sheet.getByRole("button", { name: `Show ${name} actions` }).waitFor();
       await sheet.getByRole("button", { name: /^Concentration save/ }).waitFor();
-      assert.equal(await sheet.locator("[data-rvtt-dock-action]").count(), 2, "the header holds the token's button and the alert's");
-      await shots.take(dm, "fe15-c-dock-in-header");
+      return { sheet, normal, body, expand };
+    };
+    /** The header's buttons in Tab order, in layout px, and whether each dock button's words are whole. */
+    const headerOf = async (sheet: Locator) => {
+      const header = sheet.locator("header").first();
       const box = await rectOf(header);
-      assert.ok(box.height > oneLine + 10, `the header kept one line, ${box.height} px, with five buttons in it`);
-      for (const b of await header.locator("button").all()) {
-        const r = await rectOf(b);
-        assert.ok(r.left >= box.left && r.right <= box.right + 0.5, `${await b.getAttribute("aria-label")} runs past the header`);
+      const zoom = box.width / (await header.evaluate((el) => (el as unknown as { offsetWidth: number }).offsetWidth));
+      const buttons = await Promise.all(
+        (await header.locator("button").all()).map(async (b) => {
+          const r = await rectOf(b);
+          const words = await b.evaluate((el) => {
+            const span = (el as unknown as { querySelector(s: string): { textContent: string; clientWidth: number; scrollWidth: number } | null }).querySelector("span");
+            return span ? { text: span.textContent, whole: span.scrollWidth <= span.clientWidth } : null;
+          });
+          return { name: (await b.getAttribute("aria-label")) ?? "", words, left: (r.left - box.left) / zoom, right: (r.right - box.left) / zoom, top: (r.top - box.top) / zoom, bottom: (r.bottom - box.top) / zoom };
+        }),
+      );
+      return { width: box.width / zoom, buttons };
+    };
+    type HeaderNow = Awaited<ReturnType<typeof headerOf>>;
+    /** Every button 44 px each way, inside the header and 4 px from the others, the dock's two under Close with their words whole. */
+    const assertOwnRow = (now: HeaderNow, name: string, where: string) => {
+      const [back, show, alert, expand, close] = now.buttons;
+      assert.deepEqual(now.buttons.map((b) => b.name.replace(/:.*/, "")), ["All panels", `Show ${name} actions`, "Concentration save", "Expand sheet", "Close Log"], where);
+      assert.deepEqual([show!.words, alert!.words], [{ text: name, whole: true }, { text: "Concentration save", whole: true }], `${where}: a name is cut`);
+      for (const b of now.buttons) {
+        assert.ok(b.right - b.left >= 43.9 && b.bottom - b.top >= 43.9, `${where}: ${b.name} is ${b.right - b.left} x ${b.bottom - b.top} px`);
+        assert.ok(b.left >= 3.9 && b.right <= now.width - 3.9, `${where}: ${b.name} runs to the header's edge`);
+        for (const o of now.buttons) if (o !== b) assert.ok(o.left >= b.right + 3.9 || b.left >= o.right + 3.9 || o.top >= b.bottom + 3.9 || b.top >= o.bottom + 3.9, `${where}: ${b.name} and ${o.name} stand under 4 px apart`);
       }
-      await expandBesideClose(sheet, "full, with the dock's buttons");
-      await touchTap(dmCdp, dm, await middleOf(expand));
-      await waitFor("normal", async () => (await sheet.getAttribute("aria-modal")) === null || null, 3_000);
-      await dock.waitFor();
-      assert.deepEqual(await steadyRect(sheet), normal);
-      await sheet.getByRole("button", { name: "Close Log" }).click();
+      for (const b of [expand!, close!]) assert.ok(Math.abs(b.top - back!.top) <= 0.5, `${where}: ${b.name} left Back's row`);
+      for (const b of [show!, alert!]) assert.ok(b.top >= close!.bottom + 3.9, `${where}: ${b.name} is not under the title's row`);
+    };
+    try {
+      for (const view of [{ width: 320, height: 568, scale: 1.3 }, { width: 320, height: 568, scale: 2 }, { width: 375, height: 667, scale: 1.3 }, { width: 375, height: 667, scale: 2 }]) {
+        const where = `${view.width} x ${view.height} at ${view.scale * 100}%`;
+        const { sheet, normal, body, expand } = await fill(view, "Goblin 1");
+        assert.ok(body >= 120, `${where}: ${body} px of body under the dock`);
+        await shots.take(dm, `fe15-c-dock-in-header-${view.width}-${view.scale * 100}`);
+        const now = await headerOf(sheet);
+        assertOwnRow(now, "Goblin 1", where);
+        assert.ok(Math.abs(now.buttons[1]!.top - now.buttons[2]!.top) <= 0.5, `${where}: two short names share one row`);
+        // Tab meets them after Back and before Expand sheet, as in one row.
+        await sheet.getByRole("button", { name: "All panels" }).focus();
+        for (const b of now.buttons.slice(1)) {
+          await dm.keyboard.press("Tab");
+          const focused = await dm.evaluate(() => (globalThis as unknown as { document: { activeElement: { getAttribute(n: string): string | null } | null } }).document.activeElement?.getAttribute("aria-label") ?? "");
+          assert.equal(focused, b.name, `${where}: Tab went elsewhere`);
+        }
+        await expandBesideClose(sheet, `${where}, full, with the dock's buttons`);
+        await touchTap(dmCdp, dm, await middleOf(expand));
+        await waitFor("normal", async () => (await sheet.getAttribute("aria-modal")) === null || null, 3_000);
+        await dm.locator("[data-rvtt-dock]").waitFor();
+        assert.deepEqual(await steadyRect(sheet), normal);
+      }
+      // At 100% one row still holds them all.
+      const { sheet } = await fill({ width: 375, height: 667, scale: 1 }, "Goblin 1");
+      for (const b of (await headerOf(sheet)).buttons) assert.ok(Math.abs(b.top - 10) <= 0.5, `at 375 x 667 at 100% ${b.name} left the title's row`);
+      // A name too long to share the row takes a line of its own.
+      const long = "Grizzled Goblin Boss";
+      await ops.send({ t: "token.create", token: { id: boss, sceneId: run.sceneId, kind: "monster", name: long, x: 15, y: 3, size: "medium", visibility: "all", disposition: "hostile", actor: { inline: actor() } } });
+      const wrapped = await fill({ width: 320, height: 568, scale: 1.3 }, long, { x: 15, y: 3 });
+      await shots.take(dm, "fe15-c-dock-in-header-long-name");
+      const lines = await headerOf(wrapped.sheet);
+      assertOwnRow(lines, long, "a long name");
+      assert.ok(lines.buttons[2]!.top >= lines.buttons[1]!.bottom + 3.9, "the alert took the next line");
+      await wrapped.sheet.getByRole("button", { name: "Close Log" }).click();
     } finally {
+      if (dmSocket.state?.tokens[boss]) await ops.send({ t: "token.delete", tokenId: boss });
       await ops.send({ t: "actor.effect.remove", target: { tokenId: run.goblins[1] }, effectId: spell });
-      await ops.send({ t: "actor.hp", target: { tokenId: run.goblins[1] }, change: { kind: "heal", amount: 1 } });
+      if (hurt > 0) await ops.send({ t: "actor.hp", target: { tokenId: run.goblins[1] }, change: { kind: "heal", amount: hurt } });
       await ops.send({ t: "encounter.end" });
     }
   });

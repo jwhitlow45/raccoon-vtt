@@ -3,6 +3,7 @@ import { useStore } from "zustand";
 import { Button } from "../components/Button.tsx";
 import { Icon } from "../components/Icon.tsx";
 import { IconButton } from "../components/IconButton.tsx";
+import { actionPadding } from "../components/SheetHeader.tsx";
 import { useAlertsSummaryEntry } from "../components/sheetFocus.ts";
 import { SHEET_MAX_WIDTH, sheetFoot, sheetKeyboard } from "../components/sheetCap.ts";
 import { chromeZoom, effectiveZoom, smallUi } from "../features/device/layout.ts";
@@ -260,7 +261,9 @@ export function PaneDockRow(props: { ref?: Ref<HTMLDivElement>; pane: RefObject<
  * name, whose tap shows the bar as "Show Thorn actions" does, with no
  * close of its own, so the header holds one close, the sheet's. Then the
  * alerts summary. The sheet's title shrinks first, down to a few letters,
- * then the button's name and the summary's text. Each is marked as the
+ * then the button's name and the summary's text. Where that would leave
+ * a letter or two of each in a sheet that fills the screen, they take a
+ * row of their own (SheetHeader.tsx actionsSqueezed). Each is marked as the
  * dock's (`data-rvtt-dock-action`), for the checks that find the dock
  * wherever it stands.
  */
@@ -366,7 +369,7 @@ const showStyle: CSSProperties = {
 };
 
 /** A small button in a sheet's header that gives way, its words shrinking before the close does. */
-const headerButton: CSSProperties = { flex: "0 1 auto", minWidth: theme.touch };
+const headerButton: CSSProperties = { flex: "0 1 auto", minWidth: theme.touch, padding: actionPadding };
 
 /** How long after it arrived an alert that folds away still counts as news. */
 const FRESH_MS = 1_000;

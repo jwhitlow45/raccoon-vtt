@@ -1087,6 +1087,31 @@ describe("raccoon-vtt: a sheet's field over the phone keyboard", { timeout: 900_
     }
   });
 
+  test("fe15-kb2. in a sheet that fills a narrow phone Thorn's button stands on a row of its own under the title, and joins the title's row while the keyboard takes the height", async () => {
+    const view: View = { width: 320, height: 568, scale: 1.3, keyboard: 216 };
+    await setUp(pat, view);
+    await thornsBar(pat);
+    await pat.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Panels/ }).click();
+    await pat.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Log/ }).click();
+    const sheet = pat.locator('dialog[data-rvtt-sheet][aria-label="Log"]');
+    await sheet.getByRole("button", { name: "Expand sheet" }).click();
+    const show = sheet.getByRole("button", { name: "Show Thorn actions" });
+    const close = sheet.getByRole("button", { name: "Close Log" });
+    await show.waitFor();
+    const under = async () => (await box(show)).top - (await box(close)).bottom;
+    await waitFor("Thorn's button under the title's row", async () => ((await under()) >= 3.9 * view.scale ? true : null));
+    await sheet.getByLabel("Message").focus();
+    try {
+      await openKeys(pat, view);
+      await waitFor("Thorn's button in the title's row", async () => (Math.abs((await box(show)).top - (await box(close)).top) <= 1 ? true : null));
+      await shotWithKeyboard(pat, "fe15-kb2-320-130", view.keyboard);
+    } finally {
+      await closeKeys(pat, view);
+    }
+    await waitFor("Thorn's button under the title's row again", async () => ((await under()) >= 3.9 * view.scale ? true : null));
+    await close.click();
+  });
+
   test("kb-6. Safari pans the page down to show a low field: the sheet stands at the visible area's foot with the field and Spend whole, and the token bar's HP entry and Apply too", async () => {
     const view = VIEWS[0]!;
     const pan = 120;

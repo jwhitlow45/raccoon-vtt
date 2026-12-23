@@ -11,7 +11,7 @@ import { describe, test } from "node:test";
 
 const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
-const { HideButton, PaneHeader, SheetHeader } = await import("./SheetHeader.tsx");
+const { actionsSqueezed, HideButton, PaneHeader, SheetHeader } = await import("./SheetHeader.tsx");
 const { Icon } = await import("./Icon.tsx");
 
 const svg = (markup: string) => /<svg[\s\S]*?<\/svg>/.exec(markup)?.[0] ?? "";
@@ -62,6 +62,46 @@ describe("Expand sheet", () => {
     assert.deepEqual(buttons(header({ back: asking, expand: undefined, onHide() {}, hideLabel: "Hide Log" })).map((b) => [b.name, push(b)]), [["Discard changes?", false], ["Hide Log", true], ["Close Log", false]]);
     assert.deepEqual(buttons(header()).filter(push), [], "with a title between them nothing is pushed");
     assert.deepEqual(buttons(header({ back: asking, stacked: true })).filter(push), [], "the stacked row has a spacer of its own");
+  });
+});
+
+/*
+ * Beside Expand sheet on a narrow phone, the dock's two buttons were cut to
+ * "G.." and "C..", so a sheet that fills the screen gives them a row of
+ * their own (FE15-SOL-01).
+ */
+describe("a sheet header's actions", () => {
+  const actions = createElement("button", { type: "button", "aria-label": "Show Goblin 1 actions" }, "Goblin 1");
+  const header = (more: Record<string, unknown> = {}) => renderToStaticMarkup(createElement(SheetHeader, { title: "Log", onClose() {}, back: { label: "All panels", onBack() {} }, grab: true, expand: { pressed: true, onPress() {} }, actions, ...more }));
+  const names = (markup: string) => [...markup.matchAll(/<button[^>]*aria-label="([^"]*)"/g)].map((m) => m[1]);
+  const box = (markup: string) => /<div style="([^"]*)"><button[^>]*aria-label="Show Goblin 1 actions"/.exec(markup)?.[1] ?? "";
+  const order = ["All panels", "Show Goblin 1 actions", "Expand sheet", "Close Log"];
+
+  test("stand in the title's row, or below it on a row as wide as the header, in the same Tab order", () => {
+    assert.deepEqual(names(header()), order);
+    assert.equal(box(header()), "display:contents");
+    assert.match(header(), /^<header[^>]*min-height:60px;padding:4px 4px 0/);
+    const below = header({ actionsBelow: true });
+    assert.deepEqual(names(below), order);
+    assert.match(box(below), /order:1;flex:1 0 100%/);
+    assert.match(box(below), /flex-wrap:wrap;gap:4px/);
+    assert.match(below, /^<header[^>]*padding:10px 8px 6px;flex-wrap:wrap/);
+  });
+
+  test("step aside in the title's row while Back asks its question, and stay on their own", () => {
+    const back = { label: "All panels", armed: "Discard changes?", onBack() {} };
+    assert.deepEqual(names(header({ back })), ["Discard changes?", "Expand sheet", "Close Log"]);
+    assert.deepEqual(names(header({ back, actionsBelow: true })), ["Discard changes?", ...order.slice(1)]);
+  });
+
+  test("are squeezed under 56 px each on a phone at 130% and up, and never at 100%, on a tablet, or with none", () => {
+    const wide = (screen: number, scale: number) => Math.min(screen / scale, 560);
+    for (const [screen, scale] of [[320, 1.3], [360, 1.3], [375, 1.3], [390, 1.3], [375, 1.5], [390, 1.5]] as const) assert.equal(actionsSqueezed(wide(screen, scale), 2), true, `${screen} px at ${scale}`);
+    for (const [screen, scale] of [[320, 1], [375, 1], [390, 1], [768, 1], [768, 1.5]] as const) assert.equal(actionsSqueezed(wide(screen, scale), 2), false, `${screen} px at ${scale}`);
+    // One button alone has the room of two.
+    for (const [screen, scale, squeezed] of [[320, 1.3, true], [375, 1.5, true], [375, 1.3, false], [390, 1.5, false], [320, 1, false]] as const) assert.equal(actionsSqueezed(wide(screen, scale), 1), squeezed, `one, ${screen} px at ${scale}`);
+    assert.equal(actionsSqueezed(200, 0), false);
+    assert.deepEqual([actionsSqueezed(312, 2), actionsSqueezed(311, 2)], [false, true]);
   });
 });
 
