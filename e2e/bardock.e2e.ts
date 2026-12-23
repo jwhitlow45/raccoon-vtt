@@ -347,7 +347,8 @@ describe("raccoon-vtt: the docked token action bar", { timeout: 900_000 }, () =>
   });
 
   test("4. the grip's arrow keys move the window and no token, the status says where once the keys rest, Reset in the header brings it home with focus on Close, this device remembers the spot through a reload, a resize and a new interface size, and Escape puts a dragged bar back", async () => {
-    await setUp(dm, { ...DESK, scale: 1 });
+    // Tall enough that 64 px up still leaves the window nearer the bottom, whose gap is the one stored.
+    await setUp(dm, { ...DESK, height: 900, scale: 1 });
     await selectThorn();
     const home = await barRect(dm);
     const frame = barFrame(dm);
