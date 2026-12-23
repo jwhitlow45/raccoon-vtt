@@ -106,6 +106,23 @@ describe("a Save's rolls over the ones there now", () => {
     assert.deepEqual(named(mergeRolls([sword], [sword, bolt], [sword, bolt, dagger])), ["Longsword", "Fire Bolt", "Dagger"]);
   });
 
+  test("one roll added on both sides, by two reads of one sheet, is one, under the id this Save's sync record names", () => {
+    const read = (id: string, over: Partial<PcRoll> = {}) => ({ ...dagger, id, ddb: true as const, ...over });
+    assert.deepEqual(mergeRolls([], [read("m1"), read("m2", { name: "Longsword" })], [read("t2", { name: "Longsword" }), read("t1"), bow]), [read("m2", { name: "Longsword" }), read("m1"), bow]);
+    for (const other of [{ range: "either" as const }, { ddb: undefined }, { save: { ability: "dex" as const, onPass: "none" as const } }]) assert.equal(mergeRolls([], [read("m1")], [read("t1", other)]).length, 2, `not the same with ${JSON.stringify(other)}`);
+  });
+
+  test("two equal Daggers added on purpose stay two, and one here with two there leaves two", () => {
+    const daggers = (...ids: string[]) => ids.map((id) => ({ ...dagger, id }));
+    const ids = (rolls: readonly PcRoll[]) => rolls.map((r) => r.id);
+    assert.deepEqual(ids(mergeRolls([], daggers("m1", "m2"), daggers("t1"))), ["m1", "m2"]);
+    assert.deepEqual(ids(mergeRolls([], daggers("m1"), daggers("t1", "t2"))), ["m1", "t2"]);
+    assert.deepEqual(ids(mergeRolls(daggers("o"), daggers("o", "m1"), daggers("o", "t1"))), ["o", "m1"], "one both opened with is no match for one added");
+    assert.deepEqual(ids(mergeRolls(daggers("o"), daggers("o"), daggers("o", "t1"))), ["o", "t1"], "with none added here, theirs stays");
+    assert.deepEqual(ids(mergeRolls([], daggers("m2", "m1"), daggers("m2", "t1"))), ["m2", "m1"], "one there already takes no other's place");
+    assert.deepEqual(ids(mergeRolls([sword], [{ ...dagger, id: sword.id }], daggers("t1"))), ["t1", "s"], "one changed here is no added one");
+  });
+
   test("with nothing changed elsewhere the draft's order holds", () => {
     assert.deepEqual(mergeRolls([sword, bow], [bow, sword], [sword, bow]), [bow, sword]);
   });

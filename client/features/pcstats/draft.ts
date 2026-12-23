@@ -107,25 +107,39 @@ export function statsPatch(base: PcStats, draft: PcStats): PcStatsPatch {
 
 const sameRoll = (a: PcRoll | undefined, b: PcRoll): boolean => a !== undefined && stableStringify(a) === stableStringify(b);
 
+/** What a roll holds, without its id. */
+const contentOf = ({ id: _id, ...roll }: PcRoll): string => stableStringify(roll);
+
 /**
  * The rolls a Save leaves, told apart by id: the character's as they are
  * now (`live`), with only what the draft added, changed or took away of
  * the ones it opened with. Every other roll stays as someone else left it.
  * A roll changed on both sides reads as this Save has it, and one changed
  * here and taken away elsewhere comes back, so nothing typed is lost.
+ *
+ * Two people who each read one D&D Beyond character in hold the same rolls
+ * under different ids. So a roll added elsewhere and one added here that
+ * hold the same are one roll, matched one for one, since two equal Daggers
+ * may both be meant. The draft's stays, as this Save's sync record names it.
  */
 export function mergeRolls(opened: readonly PcRoll[], draft: readonly PcRoll[], live: readonly PcRoll[]): PcRoll[] {
   // Nothing changed elsewhere, so the draft's order holds too.
   if (stableStringify(opened) === stableStringify(live)) return [...draft];
   const was = new Map(opened.map((r) => [r.id, r]));
   const mine = new Map(draft.map((r) => [r.id, r]));
+  const there = new Set(live.map((r) => r.id));
+  const added = draft.filter((r) => !was.has(r.id) && !there.has(r.id));
+  const sameAdded = (r: PcRoll): PcRoll | undefined => {
+    const i = added.findIndex((a) => contentOf(a) === contentOf(r));
+    return i < 0 ? undefined : added.splice(i, 1)[0];
+  };
   const kept = live.flatMap((r) => {
     const own = mine.get(r.id);
-    if (!own) return was.has(r.id) ? [] : [r];
+    if (!own) return was.has(r.id) ? [] : [sameAdded(r) ?? r];
     return [sameRoll(was.get(r.id), own) ? r : own];
   });
-  const there = new Set(live.map((r) => r.id));
-  return [...kept, ...draft.filter((r) => !there.has(r.id) && !sameRoll(was.get(r.id), r))];
+  const placed = new Set(kept.map((r) => r.id));
+  return [...kept, ...draft.filter((r) => !placed.has(r.id) && !sameRoll(was.get(r.id), r))];
 }
 
 /**
