@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import type { ServerMessage } from "#shared/protocol.ts";
+import { PREVIEW_IDS, type ServerMessage } from "#shared/protocol.ts";
 import { applyChanges, projectState, type ProjectedState } from "#shared/project.ts";
 import { DM, P1, P2, room } from "#shared/testutil.ts";
-import { LocalServer, localSocketFactory, previewOmits } from "./localServer.ts";
+import { previewSocketUrl } from "../state/socket.ts";
+import { LocalServer, localSocketFactory, previewOf, previewOmits } from "./localServer.ts";
 
 describe("the dev room's fan-out (client/dev/localServer.ts)", () => {
   test("keeps a player's live log as the room projects it when their whispers move where it starts", () => {
@@ -39,6 +40,23 @@ describe("the dev room's View as a player (D-261026-10, docs/design/design-v1-pe
     assert.equal(server.openPreview("dm1", out), null, "a DM of the roster");
     assert.equal(server.openPreview("nobody", out), null, "an unknown id");
     assert.notEqual(server.openPreview("p1", out), null, "a player of the roster");
+  });
+
+  test("opens the party's view and the TV's for a DM alone, each a player's view with no line of the log", () => {
+    const loc = { protocol: "https:", host: "vtt.example" };
+    for (const preview of ["party", "tv"] as const) {
+      const id = previewOf(previewSocketUrl("R1", { preview }, loc))!;
+      const out = { send() {}, close() {} };
+      assert.equal(new LocalServer(room(), P1, "s1").openPreview(id, out), null, "a player's grant");
+      const server = new LocalServer(room(), DM, "s2");
+      server.hello({ resumeFrom: 1, sceneId: "s2" });
+      server.external({ t: "log.whisper", to: ["p1"], text: "the DM to p1" }, DM);
+      const snapshot = server.openPreview(id, out)!.hello()!;
+      assert.deepEqual(snapshot.you, { memberId: PREVIEW_IDS[preview], role: "player", sceneId: "s1" });
+      assert.deepEqual((snapshot.state as ProjectedState).log, []);
+    }
+    assert.equal(previewOf(previewSocketUrl("R1", "p1", loc)), "p1");
+    assert.equal(previewOf("wss://vtt.example/ws?room=R1"), null, "the room's own socket");
   });
 
   test("is that player's own view less whispers between players, in its snapshot and every batch after, and takes no acks", () => {

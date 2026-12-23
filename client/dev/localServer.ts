@@ -6,7 +6,7 @@ import { canApply } from "#shared/permissions.ts";
 import { keys, type EntityKey } from "#shared/keys.ts";
 import { linesPastStart } from "#shared/logRings.ts";
 import type { LogEntry, RoomState, Viewer } from "#shared/model.ts";
-import { clientMessageSchema, clientOpSchema, type Change, type ClientMessage, type Op, type RefusalCode, type ServerMessage } from "#shared/protocol.ts";
+import { clientMessageSchema, clientOpSchema, isPreviewId, previewIdOf, type Change, type ClientMessage, type Op, type RefusalCode, type ServerMessage } from "#shared/protocol.ts";
 import { applyOp } from "#shared/reducer.ts";
 import { hpUndoRestore } from "#shared/reducer/hpUndo.ts";
 import { stampedAt } from "#shared/reducer/tokens.ts";
@@ -180,11 +180,11 @@ export class LocalServer {
   /**
    * A DM's view as a player (docs/design/design-v1-per-player-vision.md 7.4), as
    * server/rooms/ws.ts decides `as`: only for a DM and a player of the
-   * roster. Anything else is null, the 403 `no_access` a browser sees as
+   * roster, or by its own id the party's view or the TV's. Anything else is null, the 403 `no_access` a browser sees as
    * a socket that never opens.
    */
   openPreview(memberId: string, out: { send(msg: ServerMessage): void; close(code: number): void }): LocalPreview | null {
-    if (this.viewer.role !== "dm" || this.state.members[memberId]?.kind !== "player") return null;
+    if (this.viewer.role !== "dm" || (!isPreviewId(memberId) && this.state.members[memberId]?.kind !== "player")) return null;
     const preview = new LocalPreview(this, memberId, this.viewer.memberId, out);
     this.previews.add(preview);
     return preview;
@@ -264,7 +264,7 @@ export class LocalPreview {
   }
 
   private stands(): boolean {
-    if (this.server.state.members[this.viewer.memberId]?.kind === "player") return true;
+    if (isPreviewId(this.viewer.memberId) || this.server.state.members[this.viewer.memberId]?.kind === "player") return true;
     this.server.closePreview(this);
     this.out.close(4003);
     return false;
@@ -462,8 +462,10 @@ export function localSocketFactory(options: LocalSocketOptions): {
   };
 }
 
-/** The member a socket's URL asks to view as (state/socket.ts previewSocketUrl), or null for the room's own socket. */
-function previewOf(url: string): string | null {
+/** Whom a socket's URL asks to view as (state/socket.ts previewSocketUrl), a member or the party's or the TV's own id, or null for the room's own socket. */
+export function previewOf(url: string): string | null {
   const query = url.indexOf("?");
-  return query < 0 ? null : new URLSearchParams(url.slice(query + 1)).get("as");
+  if (query < 0) return null;
+  const asks = new URLSearchParams(url.slice(query + 1));
+  return previewIdOf(asks.get("preview")) ?? asks.get("as");
 }
