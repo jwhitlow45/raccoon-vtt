@@ -23,7 +23,7 @@ export type AnchorScroller = {
  * still: today's `scrollTop` plus that over the zoom. Where the content is
  * too short to scroll that far, the foot spacer grows by the shortfall
  * first, rounded up to a whole px, since `scrollHeight` is rounded. A box
- * that did not move, as in a sheet that grew upward for the line, moves
+ * that did not move, as in a pane that grew upward for the line, moves
  * nothing.
  */
 export function anchorScroll(m: { moved: number; zoom: number; scrollTop: number; scrollHeight: number; clientHeight: number; spacer: number }): { scrollTop: number; spacer: number } {

@@ -492,16 +492,19 @@ Measured with `JSON.stringify` on entries of the 5.1 shape, UUID ids, `at` and `
 
 ## Appendix C. The panel on a phone
 
-Worked from the sheet's cap and the rows' sizes, not yet measured in a browser: the build's e2e shots at these sizes check them. The panel sheet's body is its drawn height less the 56 px header (docs/design/design-v1-sheet-swipe.md, appendix), with 4 px of padding on top and 16 px at the sides. Rows: the sticky line 40, the field 44, quick dice 44, the chips 44, each with an 8 px gap after it, so 176 before the options, and 24 more for the reading while the field holds text.
+Every panel's sheet rests at one height (`sheetRest`, docs/design/design-v1-sheet-swipe.md, appendix), whose 300 layout px floor is there for this panel: at half the screen alone, Adv and Dis were cut at 375 x 667 at 130%, and the d20 row at 320 x 568 at 130%. The body is the resting height less the 60 px header and 2 px of borders. With a result showing, the d20 row stands 134 to 178 px from the body's top, and Adv and Dis at 186 to 230 (measured at the two 130% sizes below, D-261222-467).
 
-| Screen, size | Body (layout px) | Content width | Quick dice | Options in view at rest |
+| Screen, size | Sheet, body (layout px) | Content width | Quick dice | In view at rest, with a result showing |
 | --- | --- | --- | --- | --- |
-| 375 x 667, 100% | 344 | 343 | d20 to d12, then d100 sideways | 164 px, their heading and two rows of buttons |
-| 375 x 667, 130% | 252 | 256 | d20 to d10, then sideways | 72 px, their heading and one row |
-| 390 x 844, 100% | 450 | 358 | one row | 270 px |
-| 390 x 844, 130% | 334 | 268 | scrolls sideways | 154 px |
+| 375 x 667, 100% | 333, 271 | 343 | d20 to d12, then d100 sideways | d20, Adv, Dis |
+| 375 x 667, 130% | 300, 238 | 256 | d20 to d10, then sideways | d20, Adv, Dis, 8 px to spare |
+| 390 x 844, 100% | 422, 360 | 358 | one row | d20, Adv, Dis |
+| 390 x 844, 130% | 325, 263 | 268 | scrolls sideways | d20, Adv, Dis |
+| 390 x 844, 200% (drawn at 150%) | 300, 238 | 228 | scrolls sideways | d20, Adv, Dis |
+| 320 x 568, 100% | 300, 238 | 288 | scrolls sideways | d20, Adv, Dis |
+| 320 x 568, 130% | 262, 200 | 214 | scrolls sideways | d20, with Adv and Dis one short scroll down |
 
-The quick dice lead with the d20, the die rolled most, so it is in view at every size (build round 1 measured d20 and d100 behind the strip's scroll at 375 x 667 at 130%, in the old order). The chips row (Adv, Dis, Secret) is about 190 px, one row at every size here. Opened for a creature, the options move up under the sticky line, so all of the body below it, 208 px at 375 x 667 at 130%, shows them.
+The quick dice lead with the d20, the die rolled most, so it is in view at every size (build round 1 measured d20 and d100 behind the strip's scroll at 375 x 667 at 130%, in the old order). The chips row (Adv, Dis, Secret) is about 190 px, one row at every size here. Opened for a creature, the options move up under the sticky line, so all of the body below it, 198 px at 375 x 667 at 130%, shows them.
 
 ## Appendix D. Worked examples
 

@@ -567,7 +567,7 @@ Today a member picks a color only when joining. The op to change it already exis
 ### 4.1 Where it lives
 
 - Menu, then Members, on your own row (d-menu-members, p-player-members). The row gains a trailing small button "Color" with the member's dot in it, named "Change your color" for screen readers.
-- Tapping it opens the picker inline under the row, pushing the list down, and scrolls it into view (`scrollIntoView({ block: "nearest" })`): a phone sheet is at most 60% of the screen and the picker is about 250 px tall, so under a lower row it would open out of sight. Tapping "Color" again, or "Done", folds it.
+- Tapping it opens the picker inline under the row, pushing the list down, and scrolls it into view (`scrollIntoView({ block: "nearest" })`): a phone sheet rests at about half the screen and the picker is about 250 px tall, so under a lower row it would open out of sight. Tapping "Color" again, or "Done", folds it.
 - The DM gets the same row and picker. A DM in a room made before the accent followed members (stored as the old orange `#f38400`) can now pick a color for real.
 - While the DM views as a player, the "Color" button is not shown, as Leave room is disabled there (`panels/MenuPanel.tsx:96-101`) and the preview refuses every op (`features/dm/preview.ts:134-137`).
 - Not in this pass: renaming yourself, which the same op allows.

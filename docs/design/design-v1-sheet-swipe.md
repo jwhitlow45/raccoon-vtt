@@ -12,7 +12,7 @@ The project owner asked on 2026-10-17: "Also swiping down from the top of the pa
 - A swipe closes through the surface's own close, the function its Close button calls. A surface holding unsaved input springs back instead, by the project owner's answer, and its Close and Back behave as today.
 - What owns its own touches keeps them: fields, sliders, drag handles, sideways scrolling, a second finger, a press held still, and the browser's own edge swipes.
 - Swiping the panel sheet up from its header fills the screen. From there a short swipe down returns it to its normal height, and a long swipe or a flick closes it. Every open starts at the normal height (4.7).
-- The swipe is an extra. Close, Escape and Back stay, a hidden "Expand sheet" button stands in for the swipe up, and reduced motion drops the slides.
+- The swipe is an extra. Close, Escape and Back stay, an "Expand sheet" button before Close stands in for the swipe up, and reduced motion drops the slides.
 - One new module, `client/lib/sheetSwipe.ts`: a state machine with no DOM, as `lib/gestures.ts` holds the map's, and a hook each surface calls.
 
 ## 2. Today
@@ -88,7 +88,7 @@ The project owner, on a real phone after wave 6 shipped: "When doing a slow swip
 - **A flick back up** (1 px per ms or more up) springs back, however far the drag. Above its normal place, a sheet that can fill the screen fills it (4.7).
 - **Otherwise the nearest stand**: the surface closes once its offset is at least the larger of half of off and the floor, and springs back short of that. A slow drag past a quarter but short of half comes back. The floor keeps a small move in place on a short sheet.
 
-These are the ends from a sheet at its normal height. The panel sheet's full screen adds a second stand and a third end (4.7). At 130% the same sheet takes the same share of the screen, so the distance in screen px is the same, the floor grows with the targets the finger sees, and the flick's speed is the finger's at any size. Worked numbers are in the appendix.
+These are the ends from a sheet at its normal height. The panel sheet's full screen adds a second stand and a third end (4.7). At 130% the same sheet takes the same share of the screen, or a little more on a small phone, where its 300 px floor counts (the appendix). So the distance in screen px is about the same, the floor grows with the targets the finger sees, and the flick's speed is the finger's at any size. Worked numbers are in the appendix.
 
 ### 4.5 Closing, springing back and cancelling
 
@@ -121,13 +121,17 @@ The project owner's answers (2026-10-17): from full screen a short swipe down re
   1. A flick down, past half the floor, closes from either stand.
   2. A flick up, past half the floor, goes up one stand from where the release finds the sheet: above its normal top it fills the screen, below it the sheet returns to normal.
   3. Otherwise the sheet settles on the nearest of its three stands, full, normal and closed: it moves on to a stand once past half the way there, and never for less than the floor. Normal to full past half of `up`, full to normal the same, normal to closed past half of 4.4's off. From full it closes only when released more than halfway past its normal top toward fully off screen, the screen's foot: the long swipe. A slow drag from full well past normal but short of that settles at normal.
-  - **The normal top** the hook holds comes from the sheet's drawn height when it last stood normal, read at the expand. If the layout's size has changed since (a rotation, a resize, an interface size), the height is the sheet's cap for the layout now (`sheetCap`, `sheetCap.ts:43-45`), since the content's own height there is not known until it stands normal again. `up` and off from full come from the same height.
+  - **The normal top** the hook holds comes from the sheet's drawn height when it last stood normal, read at the expand. If the layout's size has changed since (a rotation, a resize, an interface size), the height is the one a sheet rests at for the layout now (`sheetRest`, `sheetCap.ts`). `up` and off from full come from the same height.
   4. Unsaved input (4.5) blocks only the close: the nearest other stand takes the release. From full that is a step down, and from normal a spring back. Its drag follows at half only below the normal top.
 - **Full screen is the very short mode's shape** (docs/design/design-v1-layout-hierarchy.md 4.2): the sheet's own dialog opened modal, from the screen's top to its foot over the top bars, the turn band and the toolbar, with its content inside the safe areas. It keeps the upright sheet's rounded top corners (the project owner, 2026-10-17), with the room behind showing in them, through the rise, at rest and on the step down. The very short mode stays square. The room's notices sit between its header and its body (`pages/modalSlot.tsx`), the dock's buttons join its header, and the room's shortcuts are off. Its header is otherwise the normal one, Back, the title and Close, with no Hide, since it is still an upright phone's sheet. Escape, Back and Close close it, as they close the sheet. In code it is one flag: Room's whole-screen shape (`full`, `Room.tsx:474`) holds for the very short mode or a filled sheet, and so do the dock's move into the header (`:518`) and the fold rule it feeds (`fold.ts:38`).
-- **Motion.** At an upward claim the sheet takes the whole-screen box at once, still opened with `show()`, drawn over the bars (z `overBars`). It is moved down by a transform until its top meets the finger, and clipped (`clip-path`) so that it ends at the toolbar's top. That is the one layout of the drag. From then on each move changes only the transform and the clip, which need no layout, so a long Log or tracker never reflows under the finger. Room's measure of the sheet (`useLayoutHeight`, `Room.tsx:519`) holds still while a swipe moves it, so Room does not render on each move, and the dock rides by transform as in 4.3. A release to full eases the transform and the clip to nothing in 200 ms, so its top reaches the screen's top and its foot slides down over the toolbar together. At rest it then opens modal, in the same box, so nothing moves. A spring back eases the other way and returns to the normal box at rest. A step down from full is the same ease from the modal box: back to `show()` at its start, and the normal box at rest, which takes the panel's height of the moment if its content changed meanwhile. A close from full slides down past the screen's foot, its clip edge, since it is drawn over everything. Reduced motion: each end comes at once.
+- **Motion.** At an upward claim the sheet takes the whole-screen box at once, still opened with `show()`, drawn over the bars (z `overBars`). It is moved down by a transform until its top meets the finger, and clipped (`clip-path`) so that it ends at the toolbar's top. That is the one layout of the drag. From then on each move changes only the transform and the clip, which need no layout, so a long Log or tracker never reflows under the finger. Room's measure of the sheet (`useLayoutHeight`, `Room.tsx:519`) holds still while a swipe moves it, so Room does not render on each move, and the dock rides by transform as in 4.3. A release to full eases the transform and the clip to nothing in 200 ms, so its top reaches the screen's top and its foot slides down over the toolbar together. At rest it then opens modal, in the same box, so nothing moves. A spring back eases the other way and returns to the normal box at rest. A step down from full is the same ease from the modal box: back to `show()` at its start, and the normal box at rest, whose height is the same for every panel (the appendix). A close from full slides down past the screen's foot, its clip edge, since it is drawn over everything. Reduced motion: each end comes at once.
 - **What it hides and gives back.** Full screen covers the map, the bars and the toolbar, and what already folds under an upright sheet: the token window, the alerts column, the roll card (docs/design/design-v1-bar-dock.md 3.2.1, docs/design/design-v1-visual.md 3.3.1). The notices move into it, as in the very short mode. Nothing behind changes: the camera is not moved or fitted, the folded parts keep their state, and the split panel's two panes exist only from 900 px up, where no sheet is (docs/design/design-v1-split-panel.md 7). Stepping down or closing shows all of it again as it was.
 - **State.** `LocalUi` gains `sheetExpanded` (`state/types.ts`), set by `ui.expandSheet(on)`, and never stored. Every open clears it (another panel through `withPanel`, the list through `withPanelList`), as do `withoutPanel` and `withoutSheets`: only the panel's closing or its replacement ends it (decision 5, 2026-10-17). Every change of layout keeps it latent: a subpage, Hide, a rotation, and the crossing of 900 layout px, where `crossWide` (`state/types.ts`, called from `Room.tsx:338-344`) leaves it alone. Latent, it shapes nothing: sideways the sheet stands on the right, from 900 px up the panel is a tab, and the flag waits. Upright and below 900 px again, the sheet shows full until it closes. So an 834 x 1194 tablet expanded upright, turned to 1194 x 834 (the side panel) and back, is full again. "View as a player" keeps its own copy of the action (`features/dm/preview.ts`).
-- **Without the gesture.** One button, "Expand sheet", with `aria-pressed`, first in the header. It is visually hidden until it has focus, then drawn over the title's first 44 px, so nothing moves and the header's stacking rule never counts it (`sheetCap.ts:77-80`). A screen reader meets it in the header's reading order, a keyboard or a switch reaches it by Tab, and it does what the swipe does, with focus staying on it across the change (`modalDialog.ts:139-150`). Rejected: a visible handle to tap, which takes height and adds clutter (the grabber of decision 2 is decoration and takes no taps), and a tap on the title, which would give a meaning to a tap that does nothing today.
+- **Without the gesture.** One button, "Expand sheet", with `aria-pressed`, a 44 px chevron before Close: up at rest, down and pressed while the sheet fills the screen. It was visually hidden until it had focus, and people who could not find the swipe never found it either (D-261222-468). It takes no height in a header row, and it does what the swipe does, with focus staying on it across the change (`modalDialog.ts:139-150`).
+  - The header's stacking rule counts it (`headerStacks`, `sheetCap.ts`). Back, the title, Expand sheet and Close keep one row on every phone. The dock's buttons join them where the dock has no edge to ride: filled, and on a phone too short for its row. With both of them there the header takes its second line at 320 x 568 at 130% and at 390 x 844 at 150%, 22 px of the body.
+  - While Back asks "Discard changes?" it and Close stay together at the right. Where the question leaves no room for both (a header under 288 px wide) it steps aside until the question is answered, and Close keeps its place (`askFitsExpand`, D-261223-031).
+  - It is not drawn while the keyboard is up, where filling has no use, nor with a mouse, where the up arrow beside the grabber has its name and its job (docs/design/design-v1-panel-size.md 5).
+  - Rejected: a tap on the grabber, an unlabeled target under 44 px (the grabber of decision 2 is decoration and takes no taps), the room's Full screen icon, which fills the screen with the whole page, and a tap on the title, which would give a meaning to a tap that does nothing today.
 
 ### 4.8 The grabber's designs and the pull
 
@@ -212,7 +216,7 @@ As built (the pull, FL-8):
 - Nothing new for keys, and no row for the shortcut sheet: it lists keys and key-with-pointer combinations only.
 - No new announcement. A swipe closes as Close does, and focus moves as it does after Back. A spring back from unsaved input changes nothing a screen reader hears.
 - Reduced motion: no slide after release (4.6, SC 2.3.3).
-- Full screen has its button, "Expand sheet" with `aria-pressed`, hidden until focused (4.7). It was named "Full screen" until the room gained a Full screen switch of its own, which on a phone sits in a sheet: a screen reader heard two controls of one name that fill different things. Its name stays, and its pressed state tells which stand the sheet is in. Full screen is modal, as the very short mode is: focus stays inside, Tab wraps, and the room behind is inert.
+- Full screen has its button, "Expand sheet" with `aria-pressed`, before Close (4.7). It was named "Full screen" until the room gained a Full screen switch of its own, which on a phone sits in a sheet: a screen reader heard two controls of one name that fill different things. Its name stays, and its pressed state tells which stand the sheet is in. Full screen is modal, as the very short mode is: focus stays inside, Tab wraps, and the room behind is inert.
 - Targets, names and roles are otherwise unchanged. The grab area adds no element.
 
 ## 7. Contracts this adds to
@@ -235,7 +239,7 @@ Three thresholds, each its surface's own: the panel sheet is "bottom" below 900 
 
 | Screen and interface size (layout px) | Surfaces that swipe |
 |---|---|
-| 375 x 667, 390 x 844 (47/34 px insets), 412 x 915, upright, 100% and 130% | Every kind. The distance holds in screen px across 100% and 130% (appendix) |
+| 375 x 667, 390 x 844 (47/34 px insets), 412 x 915, upright, 100% and 130% | Every kind. The distance holds in screen px across 100% and 130% at 390 x 844 and 412 x 915, and grows from 167 to 195 at 375 x 667 (appendix) |
 | 320 x 480 at 130% in a fight with the dock (sheet 153 px) | Every kind. Panel sheet: the floor (57 px) sets the distance. The dock rides and is grab area |
 | 320 x 480 at 130% with 44/34 px insets, dock in the header | The header holds the dock's buttons. A drag on them moves the sheet, a tap shows the token |
 | 768 x 1024 upright at 100% and 115% (768, 668) | The panel sheet and the list only. Dialogs and the roll card are cards, and the map leaves the panes cards |
@@ -320,7 +324,7 @@ Full screen follows the panel sheet's threshold alone: every size above whose pa
 | A drag up from the header, 16 px and on | Claimed: the sheet rises |
 | From full after a rotation back, a long swipe | Measured on the cap for the layout now |
 | Full, then stepped down or closed | The map, its camera, the bars and the folded parts as they were |
-| "Expand sheet" by keyboard | Tab shows it, Enter fills the screen, Enter again steps down, focus stays on it |
+| "Expand sheet" by keyboard | Tab reaches it after Back, Enter fills the screen, Enter again steps down, focus stays on it |
 
 ## 9. Tests
 
@@ -373,7 +377,7 @@ Checks: typecheck, unit, build and test:int in parallel, then the e2e files name
 A new bullet under "Phones, tablets and connection", after the bullet that begins "On a phone, panels open as sheets", and after the split panel design's new bullet there when that build lands first:
 
 - Swipe a sheet down to close it: from its header at any time, or from anywhere on it once it is scrolled to the top. A quick flick down closes it too, and a short drag lets it spring back. Panels, the menus and pickers that rise from the bottom (such as a scene's menu, the monster filters and Request a roll), the X-card, and the label, pin and light panes all close this way, and a roll request swiped down waits for later, as Later does. A sheet holding something you typed and have not sent or saved, such as a chat message or an encounter being edited, springs back and stays open. A sheet on the right of a phone held sideways keeps Hide and Close.
-- Swipe a panel up from its header to fill the screen, as a video app's comments do, or use the Expand sheet button that Tab reaches in its header. From there a short swipe down brings it back to its normal height, and a long swipe or a quick flick down closes it. Each panel opens at its normal height.
+- Swipe a panel up from its header to fill the screen, as a video app's comments do, or use the Expand sheet button before Close. From there a short swipe down brings it back to its normal height, and a long swipe or a quick flick down closes it. Each panel opens at its normal height.
 
 The shortcut sheet and FEATURES.md's Shortcuts tables are unchanged: a swipe is no key.
 
@@ -390,7 +394,7 @@ For the project owner to overrule:
 6. **Escape and Back close a full sheet**, as Close does, rather than step it down, so each keeps one meaning. The swipe and the button step down.
 7. **A rotation keeps full screen** until the panel closes or is replaced, through every change of layout, the crossing of 900 px included (decision 5, decided by the coordinator for the project owner on 2026-10-17, which reads "clears only when the sheet stops being a bottom sheet" as the panel closing, since its title is "Rotation keeps full screen"). The alternative read, clearing whenever the sheet is not a bottom sheet, would undo full screen on every turn sideways.
 8. **Every panel expands, short or long.** The alternative, only a panel whose content overflows, would make the gesture come and go with the content.
-9. **The equivalent without the gesture is a hidden button**, shown on focus, now named "Expand sheet" (6). A tappable title was rejected (4.7).
+9. **The equivalent without the gesture is a button before Close**, "Expand sheet" (6). It was hidden until focused at first (4.7, D-261222-468). A tappable title was rejected (4.7).
 10. **The upward claim waits for twice the slop** (16 px), and the downward one stays at the slop. The alternative, keeping 8 px and treating a short claimed touch as a tap, would cancel moves inside a tap, which round 1 of wave 6 ruled out.
 
 ## 13. Question for the project owner
@@ -423,25 +427,27 @@ Draft 5 (design review wave 7, round 1), each fixed as a class: full screen ends
 
 ## Appendix: worked numbers
 
-Layout px are screen px divided by the interface size. The panel sheet's cap is `max(120, min(60% of the layout's height, the height less the bars, the 24 px gap and the safe areas))` (`sheetCap.ts:43-45`), with the top bar 52 px and the toolbar 60 px. A sheet whose content is shorter is shorter, and its drawn height is what counts. Off is the drawn height, plus the dock's row (56 px times the interface size) while it rides. The flick's travel is half the floor: 22 px at 100%, 29 px at 130%.
+Layout px are screen px divided by the interface size. Every panel's sheet rests at one height whatever it holds, `min(cap, max(50% of the layout's height, 300))` (`sheetRest`, `sheetCap.ts`, D-261222-467), so Close stands in one place. The cap is `max(120, min(60% of the layout's height, the height less the bars, the 24 px gap and the safe areas))` (`sheetCap`), with the top bar 52 px and the toolbar 60 px. A dock row, the turn band and the keyboard bring the cap down, and the rest with it. The room's lasting notices stand inside the sheet between its header and its body: they take room from the body, never change the height, and leave the body 120 px wherever the sheet has them (`sheetNoticesCap`, D-261223-030). Off is the drawn height, plus the dock's row (56 px times the interface size) while it rides. The flick's travel is half the floor: 22 px at 100%, 29 px at 130%.
 
 | Screen, size | Layout height | Sheet (layout px) | Drawn (screen px) | Off | Half of off | Floor | Distance |
 |---|---|---|---|---|---|---|---|
-| 375 x 667, 100% | 667 | min(400, 531) = 400 | 400 | 400 | 200 | 44 | 200 |
-| 375 x 667, 130% | 513 | min(308, 377) = 308 | 400 | 400 | 200 | 57 | 200 |
-| 390 x 844, 47/34 insets, 100% | 844 | min(506, 627) = 506 | 506 | 506 | 253 | 44 | 253 |
-| 390 x 844, 130% | 649 | min(390, 432) = 390 | 506 | 506 | 253 | 57 | 253 |
-| 412 x 915, 100% | 915 | min(549, 779) = 549 | 549 | 549 | 275 | 44 | 275 |
-| 768 x 1024, 100% | 1024 | min(614, 888) = 614 | 614 | 614 | 307 | 44 | 307 |
+| 375 x 667, 100% | 667 | half, 333.5 (cap 400) | 334 | 334 | 167 | 44 | 167 |
+| 375 x 667, 130% | 513 | 300 (half 257, cap 308) | 390 | 390 | 195 | 57 | 195 |
+| 390 x 844, 47/34 insets, 100% | 844 | half, 422 (cap 506) | 422 | 422 | 211 | 44 | 211 |
+| 390 x 844, 130% | 649 | half, 325 (cap 390) | 422 | 422 | 211 | 57 | 211 |
+| 320 x 568, 100% | 568 | 300 (half 284, cap 341) | 300 | 300 | 150 | 44 | 150 |
+| 320 x 568, 130% | 437 | its cap, 262 | 341 | 341 | 170 | 57 | 170 |
+| 412 x 915, 100% | 915 | half, 457.5 (cap 549) | 458 | 458 | 229 | 44 | 229 |
+| 768 x 1024, 100% | 1024 | half, 512 (cap 614) | 512 | 512 | 256 | 44 | 256 |
 | 320 x 480, 130%, fight, dock | 369 | 153 (docs/design/design-v1-bar-dock.md 3.2.1) | 199 | 272 | 136 | 57 | 136 |
 | Minimum sheet, 100% / 130% | | 120 | 120 / 156 | 120 / 156 | 60 / 78 | 44 / 57 | 60 / 78 |
 | Monster filters at 375 x 667 (92% cap), a card at the screen's foot | | up to 613 | up to 613 | up to 613 | 307 | 44 | 307 |
 
-Speeds: a deliberate slow drag runs about 0.1 to 0.3 px per ms, a flick 1 to 3. The flick threshold is 1 px per ms, so a slow swipe that speeds up at its end (0.5 to 0.9) settles by distance. The e2e's slow drag sends 10 px every 30 ms (0.33), its flick 10 px moves 2 ms apart by their own times. At 1 px per ms a finger crosses a 400 px sheet in 0.4 s.
+Speeds: a deliberate slow drag runs about 0.1 to 0.3 px per ms, a flick 1 to 3. The flick threshold is 1 px per ms, so a slow swipe that speeds up at its end (0.5 to 0.9) settles by distance. The e2e's slow drag sends 10 px every 30 ms (0.33), its flick 10 px moves 2 ms apart by their own times. At 1 px per ms a finger crosses a 422 px sheet in about 0.4 s.
 
 The slide's distance: the panel sheet with the dock is its drawn height plus the dock's 56 px (48 and its 8 px gap, `Room.tsx:689`) times the interface size. The roll card standing on Multi-select's bar at 375 x 667 travels its height plus the bar and the toolbar under it.
 
-Full screen (4.7), in screen px. `up` is the normal top's distance from the screen's top: the screen less the bottom safe area, the toolbar (60 px times the interface size) and the sheet's drawn height. The step either way is the larger of the floor and half of `up`. From full, off is the distance from the normal top to the screen's foot, plus the top safe area the rising sheet uncovers above its header: the screen less `up`, and the inset. The long swipe from full is `up` plus half of that, measured from the normal top (4.4), never from the full sheet's top: at 375 x 667 that is 207 + 230 = 437 px.
+Full screen (4.7), in screen px. `up` is the normal top's distance from the screen's top: the screen less the bottom safe area, the toolbar (60 px times the interface size) and the sheet's drawn height. The step either way is the larger of the floor and half of `up`. From full, off is the distance from the normal top to the screen's foot, plus the top safe area the rising sheet uncovers above its header: the screen less `up`, and the inset. The long swipe from full is `up` plus half of that, measured from the normal top (4.4), never from the full sheet's top: at 375 x 667 that is 273.5 + 196.75 = 470 px.
 
 | Screen, size | Sheet drawn | `up` | Step to full or to normal | Off from full | Long swipe from full |
 |---|---|---|---|---|---|

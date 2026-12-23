@@ -91,7 +91,7 @@ The owner (2026-11-05): "On PC narrow screens should be able to drag panel to ma
   | A dialog as a sheet, a pane | none | "Put away sheet": their swipe's close |
   | The roll card | none | "Put away roll": Later, as its swipe does |
 
-  The X-card has no header and no strip: Dismiss stays its way. Where the arrows show, the hidden Expand sheet button is not drawn, since Up is it, with the same name.
+  The X-card has no header and no strip: Dismiss stays its way. Where the arrows show, the Expand sheet button before Close is not drawn, since Up is it, with the same name.
 - **Down's words** never start with "Close" and never repeat the header's X, so a test's `/^Close/` or a screen reader's list of buttons meets one Close per sheet. "Put away" matches the roll card's. Rejected: "Close sheet" (it starts with Close, and 59 e2e Close locators match by prefix), "Lower sheet" (it does not say the sheet goes), "Dismiss" (the X-card's word), "Hide sheet" (Hide is the sideways sheet's button and Hide panels').
 - **Focus.** Up stays focusable at full (`aria-disabled`), so the full sheet's modal focus restore (`modalDialog.ts:288`) finds it and focus stays on the arrow pressed. Down keeps focus as its name changes, and a screen reader reads the new name on the next focus. "Put away sheet" closes the sheet, and focus then goes where Close sends it.
 - **Motion.** A press plays the slide a release at that end plays, then the close runs, the very function Close calls. A kept-open surface springs back. Reduced motion has no slide. Unsaved input blocks Down as it blocks a swipe down (D-261106-006): the sheet slides to the half-follow's place a drag to the close's threshold shows, springs back to its normal height and stays open with the typed text. The X stays the way to close without saving.
@@ -155,7 +155,7 @@ The new surface "Side panel width" follows "Side panel tabs" in `SURFACES`, with
 | Player's chip with 640 drawn at 1440 and at 1300, and hidden at 1000 | names, dot, dot as today | pw-6 |
 | Presses at the map's right edge: the toolbar's end, the top bar's end, a docked token window's band | each reaches its control, not the edge | pw-7 |
 | Touch-only tablet at 1180 x 820, a finger on the grip | resizes | pw-8 |
-| Phone, touch only | no arrows, Expand sheet hidden as today | sm-1 |
+| Phone, touch only | no arrows, Expand sheet before Close | sm-1 |
 | 700 x 900 mouse, Enter on Up | full, focus on Up, `aria-disabled` | sm-2 |
 | Then Tab, Enter | focus on "Shrink sheet", normal, focus stays, name "Put away sheet" | sm-2 |
 | Then Enter | slides off, closed | sm-2 |

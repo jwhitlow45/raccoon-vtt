@@ -34,7 +34,7 @@ describe("the matching scroll", () => {
 
 /**
  * A pane with a box in it, whose line goes in at the content's top as the
- * commit draws it. `grows` is a sheet below its cap, which grows upward
+ * commit draws it. `grows` is a pane with room over it, which grows upward
  * for the line so the box stays put on screen.
  */
 function pane(opts: { zoom?: number; content?: number; client?: number; scrollTop?: number; line?: number; boxAt?: number; grows?: boolean } = {}) {
