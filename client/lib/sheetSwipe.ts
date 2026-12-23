@@ -1019,7 +1019,7 @@ export function useSheetSwipe(surface: RefObject<HTMLElement | null>, options: S
     };
   }, []);
 
-  // A change of layout since the expand leaves the held height unknown: the content's own height there shows only once the sheet stands normal again (4.7).
+  // A change of layout since the expand makes the held height out of date, so the height a sheet rests at in the new layout is used instead (4.7).
   useEffect(() => {
     const seen = { w: window.innerWidth, h: window.innerHeight };
     const onResize = () => {
