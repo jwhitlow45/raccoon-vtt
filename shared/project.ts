@@ -3914,7 +3914,8 @@ function projectEncounterCtx(ctx: Ctx): ProjectedEncounter | null {
     // Which rows have had their turn stays the DM's. The order rule has read it already.
     const { groupKey: _groupKey, hadTurn: _hadTurn, ...rest } = entry;
     // The row shows the token's or the character's projected name, so the DM's own label never leaks a hidden name.
-    if (rest.tokenId !== undefined || rest.characterId !== undefined) delete rest.label;
+    // A stored op reads a character's row with its label, as it reads the character's own name (Ctx `forOp`).
+    if (rest.tokenId !== undefined || (rest.characterId !== undefined && !ctx.forOp)) delete rest.label;
     entries.push(rest);
   }
   // The stored tieOrder numbers every row, hidden ones too, so a gap would
@@ -4303,7 +4304,8 @@ function playedOf(tokens: RoomState["tokens"]): ReadonlyMap<string, readonly Tok
   if (kept) return kept;
   const played = new Map<string, Token[]>();
   for (const token of Object.values(tokens)) {
-    if (!("ref" in token.actor)) continue;
+    // A stored op of version 40 or lower that names "__proto__" as a token can write a record with no actor (reducer/opVersion40.differential.test.ts).
+    if (!token.actor || !("ref" in token.actor)) continue;
     const list = played.get(token.actor.ref);
     if (list) list.push(token);
     else played.set(token.actor.ref, [token]);

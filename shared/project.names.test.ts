@@ -6,7 +6,8 @@ import type { Character, RoomState, Token, Viewer } from "./model.ts";
 import { labelText, labelParts } from "./numbering.ts";
 import { projectArchivedLog, projectEntity, projectEntityForOp, projectState, projectStateForOp, seatView, visibleAssetIds, type ProjectedCharacter } from "./project.ts";
 import type { Op } from "./protocol.ts";
-import { apply, character, chance, DM, diceLine, imageRef, numbered, P1, P2, randomState, reveal, rng, room, scene, token } from "./testutil.ts";
+import { applyOp } from "./reducer.ts";
+import { apply, character, chance, DM, diceLine, env, imageRef, numbered, P1, P2, randomState, reveal, rng, room, scene, token } from "./testutil.ts";
 import { markWritable } from "./writable.ts";
 
 /**
@@ -127,6 +128,15 @@ describe("a character reads by what its tokens show a player who does not own it
     assert.deepEqual(read(state, P1), OWN);
     state.tokens.h = hiding("h");
     assert.deepEqual(read(state, P1), SHOWN);
+  });
+
+  test("a token record with no actor, as a stored op of version 40 can write, plays no character", () => {
+    const move: Op = { t: "token.move", tokenId: "__proto__", x: 3, y: 3 };
+    const moved = applyOp(table([hiding("h")]), move, DM, { ...env(1), opVersion: 40 });
+    assert.ok(moved.ok);
+    assert.ok(Object.values(moved.state.tokens).some((t) => t.actor === undefined), "the room holds one");
+    for (const v of [P1, TV]) assert.deepEqual(read(moved.state, v), SHOWN, v.memberId);
+    assert.equal(projectState(moved.state, DM, ANY).characters.varo!.name, REAL);
   });
 
   test("whoever plays it, and the DM, read its own", () => {
@@ -251,7 +261,7 @@ describe("no copy a player gets holds the name or the picture its token hides", 
 
 describe("what an op stores or decides by reads the character's own name (Ctx forOp)", () => {
   test("the projections of a stored op, at every change format, beside the copy a device holds", () => {
-    const state = table([hiding("h")]);
+    const state = apply(table([hiding("h")]), { t: "encounter.start", entries: [{ id: "row", characterId: "varo", value: 12, label: "The villain" }] }, DM, 1);
     const name = (c: unknown) => [(c as Character).name, (c as Character).defaultImage];
     const own = [REAL, imageRef(FACE)];
     for (const env of [{ opVersion: 71 }, { opVersion: 72 }, {}]) {
@@ -259,7 +269,9 @@ describe("what an op stores or decides by reads the character's own name (Ctx fo
       assert.deepEqual(name(projectStateForOp(state, P1, ANY, env).characters.varo), own, `projectStateForOp ${what}`);
       assert.deepEqual(name(projectEntityForOp(keys.character("varo"), state, P1, ANY, env)), own, `projectEntityForOp ${what}`);
       assert.deepEqual(name(seatView(state, "p1", env).copy("character", "varo")), own, `a reducer's seatView ${what}`);
+      assert.equal(projectStateForOp(state, P1, ANY, env).encounter?.entries[0]?.label, "The villain", `its row's label ${what}`);
     }
+    assert.equal(projectState(state, P1, ANY).encounter?.entries[0]?.label, undefined, "a device's copy has no label");
     assert.deepEqual(seatView(state, "p1").copy("character", "varo"), copyOf(state, P1), "a player's counted copy is the one they hold");
   });
 });
