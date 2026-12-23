@@ -378,6 +378,19 @@ describe("raccoon-vtt: where focus goes as layers open and close", { timeout: 60
     assert.equal(await items.last().evaluate((el) => (el as unknown as DomEl).ownerDocument.activeElement === (el as unknown as DomEl)), true, "on its last item");
   });
 
+  test("fe-33 options row home. the Area tool's Spell field sits in a row whose home is the Area button, where Escape from the field goes", async () => {
+    await openRoom(dm, DESK);
+    await pickTool(dm, "Area");
+    const spell = dm.locator("[data-options-row]").getByRole("combobox", { name: "Spell" });
+    await spell.waitFor();
+    const home = await spell.evaluate((el) => {
+      const from = (el as unknown as DomEl).closest("[data-focus-home]") as unknown as { getAttribute(n: string): string; ownerDocument: { getElementById(id: string): DomEl | null } } | null;
+      const button = from?.ownerDocument.getElementById(from.getAttribute("data-focus-home"));
+      return button ? { tag: button.tagName.toLowerCase(), name: button.getAttribute("aria-label") ?? button.textContent } : null;
+    });
+    assert.deepEqual(home, { tag: "button", name: "Area" });
+  });
+
   test("fe-b5. where the pair shows, Down on the second tool while not in use opens Tools, and Enter still picks it", async () => {
     await openRoom(dm, PAIR);
     const tools = dm.getByRole("navigation", { name: "Tools" });
