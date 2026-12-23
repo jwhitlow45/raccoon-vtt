@@ -7,7 +7,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import { blockOf, customMonster } from "#shared/testutil.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
-import { ConsoleWatch, OpSocket, openSideTab, sideTabName, Shots, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { ConsoleWatch, OpSocket, openPage, openSideTab, sideTabName, Shots, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 
 /**
  * The Encounters panel's saved encounter editor at every size: a room
@@ -122,9 +122,9 @@ function lineOf(page: Page, name: string): Locator {
 /** The room at a size and an interface size. */
 async function openRoom(page: Page, size: { width: number; height: number }, scale: number): Promise<void> {
   await page.setViewportSize(size);
-  await page.goto(`${server.origin}/`);
+  await openPage(page, `${server.origin}/`);
   await page.evaluate((s) => localStorage.setItem("rvtt.uiScale", String(s)), scale);
-  await page.goto(`${server.origin}/r/${run.roomId}`);
+  await openPage(page, `${server.origin}/r/${run.roomId}`);
   await page.getByRole("status", { name: "Connected" }).first().waitFor();
 }
 
@@ -220,7 +220,7 @@ describe("raccoon-vtt: the Encounters panel's lines at every size", { timeout: 6
   });
 
   test("enc46-1. a DM's room with two monsters of its own, the Crypt Keeper and one with a long name, saved in the encounter Crypt", async () => {
-    await dm.goto(`${server.origin}/`);
+    await openPage(dm, `${server.origin}/`);
     await dm.getByLabel("Room name").fill(run.roomName);
     await dm.getByLabel("Your name").fill("Dana the DM");
     await dm.getByRole("button", { name: "Create room" }).click();
@@ -248,7 +248,7 @@ describe("raccoon-vtt: the Encounters panel's lines at every size", { timeout: 6
         const screen = `${size.width}x${size.height}-${Math.round(scale * 100)}`;
         await dm.setViewportSize(size);
         await dm.evaluate((s) => localStorage.setItem("rvtt.uiScale", String(s)), scale);
-        await dm.goto(`${server.origin}/r/${run.roomId}`);
+        await openPage(dm, `${server.origin}/r/${run.roomId}`);
         await dm.getByRole("status", { name: "Connected" }).first().waitFor();
         const panel = await openCrypt(dm);
         // The sheet's body scrolls, so its own box is the edge, and in the side panel the tab panel's.
@@ -276,7 +276,7 @@ describe("raccoon-vtt: the Encounters panel's lines at every size", { timeout: 6
   test("enc46-2b. at 320 x 568 at 130%, the editor's text fields drawn twice as wide, as a platform's wider font draws them, widen nothing past the panel", async () => {
     await dm.setViewportSize({ width: 320, height: 568 });
     await dm.evaluate(() => localStorage.setItem("rvtt.uiScale", "1.3"));
-    await dm.goto(`${server.origin}/r/${run.roomId}`);
+    await openPage(dm, `${server.origin}/r/${run.roomId}`);
     await dm.getByRole("status", { name: "Connected" }).first().waitFor();
     const panel = await openCrypt(dm);
     const fields = panel.locator('input[type="text"], input[type="search"]');
@@ -291,7 +291,7 @@ describe("raccoon-vtt: the Encounters panel's lines at every size", { timeout: 6
   test("DSTOCK-E. Edit the party moves focus to its first stepper, and Use the room's characters gives it back to Edit the party (STOCK-O-01)", async () => {
     await dm.setViewportSize({ width: 1440, height: 900 });
     await dm.evaluate(() => localStorage.setItem("rvtt.uiScale", "1"));
-    await dm.goto(`${server.origin}/r/${run.roomId}`);
+    await openPage(dm, `${server.origin}/r/${run.roomId}`);
     await dm.getByRole("status", { name: "Connected" }).first().waitFor();
     const panel = await openCrypt(dm);
     const focused = () => dm.evaluate(() => {
