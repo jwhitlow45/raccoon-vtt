@@ -375,6 +375,17 @@ describe("news that waits for its moment", () => {
     }
   });
 
+  test("a creature that only rises is said with the name the player's page shows when it is said", () => {
+    const p = new Device(P1);
+    let s = lit();
+    p.snapshot(s);
+    s = apply(s, { t: "token.move", tokenId: "g1", x: 3, y: 4, elevation: 10 }, DM, 2);
+    p.ev(s);
+    p.ev(apply(s, { t: "token.update", tokenId: "g1", patch: { nameHidden: true, publicName: "Shape" } } as never, DM, 3));
+    p.settle();
+    assert.deepEqual(p.room, ["Shape is now 10 ft up."]);
+  });
+
   test("a hit whose HP the DM hides meanwhile is said without its numbers", () => {
     const p = new Device(P1);
     let s = lit();
