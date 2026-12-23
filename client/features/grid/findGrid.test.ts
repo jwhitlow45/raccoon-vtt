@@ -589,7 +589,7 @@ describe("new art of the old image's shape keeps the scene's grid, and a find th
     const { sent, actions, store } = gridRoom();
     const note = showOutcome({ actions, store, scene: landing, found, fit: true, at: { x: 700, y: 500 }, fallback: kept });
     assert.deepEqual(sent, [], "nothing applied");
-    assert.equal(note && foundLine(note, SQUARES).content, "The map shows squares of 70 px and hexes of 52 px. Check the box, then Apply.");
+    assert.equal(note && foundLine(note, SQUARES, false).content, "The map shows squares of 70 px and hexes of 52 px. The scene already lines up with the squares.");
   });
 
   test("art twice the size keeps a grid found on the smaller copy, scaled with its errors, and the same lines found again say nothing (D-261029-54)", () => {

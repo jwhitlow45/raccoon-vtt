@@ -17,13 +17,14 @@ import { useFindGrid, useSwitchRefusal } from "./useFindGrid.ts";
 /**
  * Line up grid's line (docs/design/design-v1-design-pass.md 2.4 rule 5): a
  * search's wait once it has lasted the shared delay, muted, its line kept
- * as a reading's; else what the last search said, "Grid saved" in the
- * success green, or the hint.
+ * as a reading's; else "Grid saved" in the success green, what the last
+ * search said, or the hint. `waiting` is whether Apply would change
+ * anything.
  */
-export function gridLine(input: { slow: boolean; note: FoundNote | null; saved: string | null; grid: Grid }): StripLine {
+export function gridLine(input: { slow: boolean; note: FoundNote | null; saved: string | null; waiting: boolean; grid: Grid }): StripLine {
   if (input.slow) return { tone: "hint", finding: true, content: <StripWait text="Looking for a grid…" /> };
-  if (input.note) return foundLine(input.note, input.grid);
   if (input.saved) return { tone: "status", content: input.saved };
+  if (input.note) return foundLine(input.note, input.grid, input.waiting);
   return { tone: "hint", content: isHex(input.grid) ? HEX_HINT : "Drag a box over 3 by 3 squares of the art, then fit it by its corners." };
 }
 
@@ -58,8 +59,8 @@ export default function GridOptions() {
   const actions = useRoomActions();
   const findGrid = useFindGrid();
   const refusal = useSwitchRefusal();
-  /** The box last applied, to say so while it stands. */
-  const [applied, setApplied] = useState<CalBox | null>(null);
+  /** The box last applied and the search's note it had then, to say so until the box moves or a search or Use default says something new. */
+  const [applied, setApplied] = useState<{ box: CalBox; found: FoundNote | null } | null>(null);
   const searching = finding !== null && finding.sceneId === sceneId;
   // A search says it is looking once the wait shows (Loading.tsx), so a quick answer never flashes it. Find the grid says "Finding…" at once.
   const slow = useDelayed(searching);
@@ -101,18 +102,19 @@ export default function GridOptions() {
     endFinding(gridState, sceneId);
     gridState.setState({ box: next });
   };
-  const saved = applied === box && !changed && !resize;
+  const waiting = changed || resize;
+  const saved = applied?.box === box && applied.found === found && !waiting;
   // A search's note stands while the box is where the search left it.
   const left = noteFor(found, sceneId, grid);
   const note = left?.box === box ? left : null;
 
   const apply = () => {
     applyGrid({ actions, store: gridState, sceneId, cal: changed ? cal : null, bounds: resize ? bounds : null });
-    setApplied(box);
+    setApplied({ box, found });
   };
 
   // A search that goes on after a phone's upload ends with the tool (tool.tsx `deactivate`), so Done waits for it.
-  const done = !changed && !resize && !searching;
+  const done = !waiting && !searching;
   const leave = () => {
     // Done goes with the tool's options, and focus would fall to the page.
     focusMap(mapFocus);
@@ -125,14 +127,14 @@ export default function GridOptions() {
     putBack({ actions, store: gridState, scene: now, fallback, refusal: (to) => refusal(now, to) });
   };
 
-  const line = gridLine({ slow, note, saved: saved ? `Grid saved at ${formatPx(cal.cellPx)} px per ${cell}.` : null, grid });
+  const line = gridLine({ slow, note, saved: saved ? `Grid saved at ${formatPx(cal.cellPx)} px per ${cell}.` : null, waiting, grid });
   // After an import's find applied a grid, or switched the shape and offered its grid, Use default puts back what the scene had.
   const fallback = note?.outcome === "applied" || note?.switched ? note.fallback : undefined;
 
   const strip = (
     <OptionsStrip
       tool="Line up grid"
-      task={changed || resize || searching}
+      task={waiting || searching}
       line={line}
       slots={[
         {
@@ -149,7 +151,7 @@ export default function GridOptions() {
               </span>
             </OptButton>
           ) : (
-            <OptButton tone="primary" disabled={!changed && !resize} ends onClick={apply}>
+            <OptButton tone="primary" disabled={!waiting} ends onClick={apply}>
               Apply
             </OptButton>
           ),

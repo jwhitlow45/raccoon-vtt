@@ -353,21 +353,26 @@ export function formatFound(v: number): string {
 /**
  * What Line up grid's options line says of a search's note on a scene of
  * grid `g` (docs/design/design-v1-grid-detect.md 6.1 and 10.8). Only a note that
- * stands for this scene's cells reaches it (store.ts `noteFor`).
+ * stands for this scene's cells reaches it (store.ts `noteFor`). `waiting`
+ * is whether Apply would change anything. An undo can bring that back
+ * after a sure find, and a doubtful one can match the scene already, so
+ * the words name Apply only where it stands, and "Lined up." only where
+ * it doesn't.
  */
-export function foundLine(note: FoundNote, g: Grid): { tone: "status" | "hint" | "warning"; content: string } {
+export function foundLine(note: FoundNote, g: Grid, waiting: boolean): { tone: "status" | "hint" | "warning"; content: string } {
   const n = formatFound(note.cellPx);
   const hex = isHex(g);
   const status = (content: string) => ({ tone: "status" as const, content });
   const hint = (content: string) => ({ tone: "hint" as const, content });
   const warning = (content: string) => ({ tone: "warning" as const, content });
+  const linedUp = "The scene already lines up with";
   if (note.backRefused && note.fallback?.shape) {
     const why = note.backRefused;
     return warning(`Can't go back to ${shapeWords(note.fallback.shape)}: ${why.charAt(0).toLowerCase()}${why.slice(1)}`);
   }
   switch (note.outcome) {
     case "applied": {
-      if (!note.switched) return status(`Found a grid of ${n} px ${hex ? "hexes" : "squares"}. Lined up.`);
+      if (!note.switched) return status(`Found a grid of ${n} px ${hex ? "hexes" : "squares"}.${waiting ? "" : " Lined up."}`);
       const words = shapeWords(mapShape(g));
       return status(`Found ${words} of ${n} px. The grid is ${words} now.`);
     }
@@ -375,7 +380,7 @@ export function foundLine(note: FoundNote, g: Grid): { tone: "status" | "hint" |
       // The shape is sure and switched, its lattice only offered (D-261029-210).
       if (note.switched) {
         const words = shapeWords(mapShape(g));
-        return hint(`Found ${words}. The grid is ${words} now. Check the box on its ${n} px hexes, then Apply.`);
+        return hint(`Found ${words}. The grid is ${words} now. ${waiting ? `Check the box on its ${n} px hexes, then Apply.` : `${linedUp} its ${n} px hexes.`}`);
       }
       const offered = note.other?.shape ?? mapShape(g);
       const { contested } = note;
@@ -389,9 +394,10 @@ export function foundLine(note: FoundNote, g: Grid): { tone: "status" | "hint" |
         if (refusal) return warning(`Found ${words} of ${n} px, but ${refusal.charAt(0).toLowerCase()}${refusal.slice(1)}`);
         return hint(`These lines may be ${words} of ${n} px. Change Grid shape to use them.`);
       }
-      if (both) return hint(`${both} Check the box, then Apply.`);
-      if (note.ownGrid) return hint(`This scene came with its own grid. The lines found make ${n} px squares: check the box, then Apply.`);
-      return hint(hex ? `These lines may be the map's hexes: ${n} px. Check the box, then Apply.` : `These lines may be the map's grid: ${n} px squares. Check the box, then Apply.`);
+      const next = waiting ? "Check the box, then Apply." : `${linedUp} ${both ? `the ${hex ? "hexes" : "squares"}` : "them"}.`;
+      if (both) return hint(`${both} ${next}`);
+      if (note.ownGrid) return hint(waiting ? `This scene came with its own grid. The lines found make ${n} px squares: check the box, then Apply.` : `The lines found make ${n} px squares. ${next}`);
+      return hint(hex ? `These lines may be the map's hexes: ${n} px. ${next}` : `These lines may be the map's grid: ${n} px squares. ${next}`);
     }
     // A search that found nothing or came too late failed, so it takes the warning tone: green says only that something worked (docs/design/design-v1-design-pass.md 2.4 rule 5).
     case "none":

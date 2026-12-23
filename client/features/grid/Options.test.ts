@@ -3,7 +3,11 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { ReactElement } from "react";
 import { createStore } from "zustand/vanilla";
-import { room } from "#shared/testutil.ts";
+import type { Op } from "#shared/protocol.ts";
+import { applyOp } from "#shared/reducer.ts";
+import { DM, room } from "#shared/testutil.ts";
+import type { Calibration } from "./calibrate.ts";
+import type { FoundGrid } from "./findGrid.ts";
 import type { FoundNote } from "./store.ts";
 
 /*
@@ -13,7 +17,7 @@ import type { FoundNote } from "./store.ts";
  * green, which is for a grid applied or saved.
  */
 
-const { createElement } = await import("react");
+const { createElement, useState } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { gridOfShape, SQUARES } = await import("#shared/rules/grid.ts");
 const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
@@ -25,6 +29,7 @@ const { theme } = await import("../../lib/theme.ts");
 const { drawn: rendered } = await import("../../components/testing/drawn.ts");
 const { mapFocusSlot } = await import("../../pages/mapFocus.ts");
 const { fitBounds } = await import("./calibrate.ts");
+const { putBack, showOutcome } = await import("./outcome.ts");
 
 const color = (c: string) => new RegExp(`color:${c.replace(/[()]/g, "\\$&")}`);
 
@@ -40,7 +45,7 @@ describe("Line up grid's line", () => {
 
   test("a search past the shared delay says Looking for a grid… muted, with the small spinner, keeping a reading's place", () => {
     for (const grid of [SQUARES, gridOfShape("hexRows")]) {
-      const line = gridLine({ slow: true, note: null, saved: "Grid saved at 50 px per square.", grid });
+      const line = gridLine({ slow: true, note: null, saved: "Grid saved at 50 px per square.", waiting: false, grid });
       assert.equal(line.tone, "hint");
       const { attrs, inner } = drawn(line);
       assert.ok(inner.includes("Looking for a grid…"));
@@ -54,10 +59,10 @@ describe("Line up grid's line", () => {
   });
 
   test("before the delay, and after, the line says what it said: the note, Grid saved in green, or the hint", () => {
-    assert.deepEqual(gridLine({ slow: false, note: { sceneId: "s1", outcome: "none", cellPx: 0, box }, saved: null, grid: SQUARES }), { tone: "warning", content: "No grid found. Drag a box over 3 by 3 squares instead." });
-    assert.deepEqual(gridLine({ slow: false, note: null, saved: "Grid saved at 50 px per square.", grid: SQUARES }), { tone: "status", content: "Grid saved at 50 px per square." });
-    assert.equal(gridLine({ slow: false, note: null, saved: null, grid: SQUARES }).tone, "hint");
-    assert.match(drawn(gridLine({ slow: false, note: null, saved: "Grid saved at 50 px per square.", grid: SQUARES })).attrs, color(theme.color.success));
+    assert.deepEqual(gridLine({ slow: false, note: { sceneId: "s1", outcome: "none", cellPx: 0, box }, saved: null, waiting: false, grid: SQUARES }), { tone: "warning", content: "No grid found. Drag a box over 3 by 3 squares instead." });
+    assert.deepEqual(gridLine({ slow: false, note: null, saved: "Grid saved at 50 px per square.", waiting: false, grid: SQUARES }), { tone: "status", content: "Grid saved at 50 px per square." });
+    assert.equal(gridLine({ slow: false, note: null, saved: null, waiting: false, grid: SQUARES }).tone, "hint");
+    assert.match(drawn(gridLine({ slow: false, note: null, saved: "Grid saved at 50 px per square.", waiting: false, grid: SQUARES })).attrs, color(theme.color.success));
   });
 
   test("Use default stays beside Apply after only the shape switched, but an ordinary offer has none", () => {
@@ -166,5 +171,108 @@ describe("Line up grid's Done", () => {
     assert.equal(attrs.size, 0);
     assert.equal(listeners.size, 0);
     assert.equal(options({ box: { ...linedUp, x: 20 } }).primary.ref, undefined);
+  });
+});
+
+/*
+ * What the line says follows whether Apply would do anything (FE-29): a
+ * grid undone is no longer lined up, and one applied or already the
+ * scene's asks for no Apply.
+ */
+describe("the line and Apply agree", () => {
+  const map = { assetId: "a1", widthPx: 1500, heightPx: 1000, cellPx: 50, originPx: { x: 0, y: 0 } };
+  const cal: Calibration = { cellPx: 75, originPx: { x: 0, y: 0 } };
+  const at = { x: 700, y: 500 };
+  const SURE: FoundGrid = { tier: "high", cal };
+  const DOUBTFUL: FoundGrid = { tier: "medium", cal };
+
+  type Step = (now: { press(): void; find(found: FoundGrid | null, extra?: object): void; undo(): void; putBack(): void; store: ReturnType<typeof gridStore> }) => void;
+  const gridStore = (scope: InstanceType<typeof RoomScope>) => scope.get(gridSlot);
+
+  /**
+   * The line and the main button after each step, on one mounted strip: a
+   * component that sets its own state while it renders renders again, on
+   * the server too, so each step acts on what the last one left.
+   */
+  function through(steps: readonly Step[], bounds = fitBounds(map, SQUARES)): string[] {
+    const scope = new RoomScope();
+    const store = gridStore(scope);
+    store.setState({ sceneId: "s1", box: { x: 0, y: 0, size: 150 } });
+    store.getInitialState = store.getState;
+    let view = room();
+    view.scenes.s1 = { ...view.scenes.s1!, bounds, map };
+    const before = view;
+    let seq = 0;
+    const dispatch = (op: Op) => {
+      const result = applyOp(view, op, DM, { seq: ++seq, at: "2026-12-22T00:00:00.000Z" });
+      assert.ok(result.ok);
+      view = result.state;
+      return 1;
+    };
+    const actions = { dispatch, newId: () => "g" };
+    const read = () => ({ view, floorView: view, sceneId: "s1", you: DM });
+    const room_ = { ...createStore(read), getState: read, getInitialState: read };
+    const scene = () => view.scenes.s1! as Parameters<typeof showOutcome>[0]["scene"];
+    const said: string[] = [];
+    let tree: ReactElement | null = null;
+    function Strip() {
+      const [, again] = useState(0);
+      tree = (GridOptions as () => ReactElement)();
+      const strip = (tree as ReactElement<{ children: ReactElement<{ line: ReturnType<typeof gridLine>; slots: ({ id: string; control: ReactElement<{ disabled?: boolean; children: unknown; onClick(): void }> } | false)[] }>[] }>).props.children[0]!;
+      const primary = strip.props.slots.find((x) => x && x.id === "apply");
+      assert.ok(primary);
+      const { line } = strip.props;
+      said.push(`${primary.control.props.children === "Apply" ? "Apply" : "Done"}: ${line.content as string}`);
+      const step = steps[said.length - 1];
+      if (step) {
+        step({
+          press: () => {
+            assert.ok(!primary.control.props.disabled, "Apply can be pressed");
+            primary.control.props.onClick();
+          },
+          find: (found, extra) => void showOutcome({ actions: actions as never, store, scene: scene(), found, fit: true, at, ...extra }),
+          undo: () => (view = before),
+          putBack: () => void putBack({ actions: actions as never, store, scene: scene(), fallback: store.getState().found!.fallback!, refusal: () => "This scene has heights." }),
+          store,
+        });
+        again(said.length);
+      }
+      return null;
+    }
+    renderToStaticMarkup(createElement(RoomProvider, { store: room_ as never, actions: actions as never, ui: {} as never, children: createElement(RoomScopeProvider, { scope, children: createElement(Strip) }) }));
+    return said.slice(1);
+  }
+
+  test("an undo of a sure find takes Lined up. away with it, and so does a size still to apply", () => {
+    assert.deepEqual(through([(s) => s.find(SURE), (s) => s.undo()]), ["Done: Found a grid of 75 px squares. Lined up.", "Apply: Found a grid of 75 px squares."]);
+    const small = { w: 3, h: 3 };
+    assert.deepEqual(through([(s) => s.store.setState({ fitScene: false }), (s) => s.find(SURE, { fit: false }), (s) => s.store.setState({ fitScene: true })], small).slice(1), [
+      "Done: Found a grid of 75 px squares. Lined up.",
+      "Apply: Found a grid of 75 px squares.",
+    ]);
+  });
+
+  test("Apply on a doubtful find says the grid is saved, until the box moves or an undo takes it back", () => {
+    const offered = "Apply: These lines may be the map's grid: 75 px squares. Check the box, then Apply.";
+    const hint = gridLine({ slow: false, note: null, saved: null, waiting: true, grid: SQUARES }).content as string;
+    const move = (by: number): Step => (s) => s.store.setState((g) => ({ box: { ...g.box!, x: g.box!.x + by } }));
+    const after = (step: Step) => through([(s) => s.find(DOUBTFUL), (s) => s.press(), step]);
+    assert.deepEqual(after(move(20)), [offered, "Done: Grid saved at 75 px per square.", `Apply: ${hint}`]);
+    assert.equal(after(move(1))[2], `Done: ${hint}`, "a move too small to change the grid");
+    assert.equal(after((s) => s.undo())[2], offered);
+  });
+
+  test("a search after Apply speaks over it, and so does Use default refused", () => {
+    assert.deepEqual(through([(s) => s.find(DOUBTFUL), (s) => s.press(), (s) => s.find(null)]).slice(1), ["Done: Grid saved at 75 px per square.", "Done: No grid found. Drag a box over 3 by 3 squares instead."]);
+    const fallback = { ...cal, cellPx: 50, bounds: { w: 30, h: 20 }, shape: "hexRows" as const };
+    const switched: Step = (s) => s.store.setState((g) => ({ found: { ...g.found!, switched: true, fallback } }));
+    assert.deepEqual(through([(s) => s.find(DOUBTFUL), switched, (s) => s.press(), (s) => s.putBack()]).slice(2), ["Done: Grid saved at 75 px per square.", "Done: Can't go back to hex rows: this scene has heights."]);
+  });
+
+  test("a doubtful find of the scene's own grid says it lines up already, with no Apply to press", () => {
+    const own: FoundGrid = { tier: "medium", cal: { cellPx: 50, originPx: { x: 0, y: 0 } } };
+    assert.deepEqual(through([(s) => s.find(own)]), ["Done: These lines may be the map's grid: 50 px squares. The scene already lines up with them."]);
+    assert.deepEqual(through([(s) => s.find(own, { ownGrid: true })]), ["Done: The lines found make 50 px squares. The scene already lines up with them."]);
+    assert.deepEqual(through([(s) => s.find({ ...own, contested: { shape: "hexRows", cellPx: 40 } })]), ["Done: The map shows squares of 50 px and hexes of 40 px. The scene already lines up with the squares."]);
   });
 });

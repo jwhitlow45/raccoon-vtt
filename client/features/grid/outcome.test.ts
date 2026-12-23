@@ -998,7 +998,14 @@ async function findWith(live: ReturnType<typeof liveRoom>, answer: SearchAnswer,
 function lineOf(live: ReturnType<typeof liveRoom>): string | undefined {
   const g = gridOfShape(live.scene().gridShape);
   const note = noteFor(live.store.getState().found, "s1", g);
-  return note && note.box === live.store.getState().box ? foundLine(note, g).content : undefined;
+  const { box, fitScene } = live.store.getState();
+  if (!note || note.box !== box) return undefined;
+  if (!box) return foundLine(note, g, false).content;
+  // As the options work out whether Apply would change anything.
+  const { map, bounds } = live.scene();
+  const cal = boxCalibration(box, note, "s1", g);
+  const fit = fitBounds({ ...map, ...cal }, g);
+  return foundLine(note, g, !sameCalibration(cal, map) || (fitScene && (fit.w !== bounds.w || fit.h !== bounds.h))).content;
 }
 
 describe("a hex find held only by the stretch margin (D-261029-210)", () => {
@@ -1030,7 +1037,7 @@ describe("a hex find held only by the stretch margin (D-261029-210)", () => {
       assert.equal(note?.switched, true);
       assert.deepEqual(box, boxAround(found.cal, at, grid));
       assert.deepEqual(boxCalibration(box!, note, "s1", grid), found.cal, "Apply keeps the measured grid");
-      assert.equal(foundLine(note!, grid).tone, "hint");
+      assert.equal(foundLine(note!, grid, true).tone, "hint");
       assert.match(lineOf(live)!, new RegExp(`Found hex ${orient}\\. The grid is hex ${orient} now\\. Check the box`));
       assert.ok(note?.fallback);
       assert.equal(putBack({ actions: live.actions, store: live.store, scene: live.scene(), fallback: note.fallback }), true);
@@ -1523,13 +1530,37 @@ describe("a sure find says the grid is lined up", () => {
   const note = { sceneId: "s1", outcome: "applied" as const, cellPx: 75, box: null };
 
   test("on squares and on hexes of the scene's own shape", () => {
-    assert.equal(foundLine(note, SQUARES).content, "Found a grid of 75 px squares. Lined up.");
-    assert.equal(foundLine(note, gridOfShape("hexRows")).content, "Found a grid of 75 px hexes. Lined up.");
+    assert.equal(foundLine(note, SQUARES, false).content, "Found a grid of 75 px squares. Lined up.");
+    assert.equal(foundLine(note, gridOfShape("hexRows"), false).content, "Found a grid of 75 px hexes. Lined up.");
+  });
+
+  test("but not while Apply would change it, as after an undo", () => {
+    assert.equal(foundLine(note, SQUARES, true).content, "Found a grid of 75 px squares.");
+    assert.equal(foundLine(note, gridOfShape("hexRows"), true).content, "Found a grid of 75 px hexes.");
+  });
+
+  test("an offer names Apply while it would change the grid, and else says the scene has it", () => {
+    const offer = { ...note, outcome: "offered" as const };
+    const rows = gridOfShape("hexRows");
+    const both = { contested: { shape: "hexRows" as const, cellPx: 60 } };
+    for (const [found, g, apply, stands] of [
+      [offer, SQUARES, "Check the box, then Apply.", "The scene already lines up with them."],
+      [offer, rows, "Check the box, then Apply.", "The scene already lines up with them."],
+      [{ ...offer, ownGrid: true as const }, SQUARES, "check the box, then Apply.", "The scene already lines up with them."],
+      [{ ...offer, switched: true as const }, rows, "Check the box on its 75 px hexes, then Apply.", "The scene already lines up with its 75 px hexes."],
+      [{ ...offer, ...both }, SQUARES, "Check the box, then Apply.", "The scene already lines up with the squares."],
+      [{ ...offer, contested: { shape: "squares" as const, cellPx: 60 } }, rows, "Check the box, then Apply.", "The scene already lines up with the hexes."],
+    ] as const) {
+      const [waiting, standing] = [true, false].map((w) => foundLine(found, g, w));
+      assert.ok(waiting!.content.endsWith(apply), waiting!.content);
+      assert.ok(standing!.content.endsWith(stands), standing!.content);
+      assert.doesNotMatch(standing!.content, /Apply/);
+    }
   });
 
   test("a switched shape says the switch, and an offer or no grid keeps its words", () => {
-    assert.equal(foundLine({ ...note, switched: true }, gridOfShape("hexRows")).content, "Found hex rows of 75 px. The grid is hex rows now.");
-    for (const outcome of ["offered", "none", "changed"] as const) assert.doesNotMatch(foundLine({ ...note, outcome }, SQUARES).content, /Lined up/);
+    assert.equal(foundLine({ ...note, switched: true }, gridOfShape("hexRows"), false).content, "Found hex rows of 75 px. The grid is hex rows now.");
+    for (const outcome of ["offered", "none", "changed"] as const) assert.doesNotMatch(foundLine({ ...note, outcome }, SQUARES, false).content, /Lined up/);
   });
 });
 
@@ -1540,21 +1571,21 @@ describe("the line's tone after a search", () => {
   const HEX_ROWS = gridOfShape("hexRows");
 
   test("a grid applied is a status, in the success green", () => {
-    assert.equal(foundLine(note("applied", { cal }), SQUARES).tone, "status");
-    assert.equal(foundLine(note("applied", { cal, switched: true, shape: "hexRows" }), HEX_ROWS).tone, "status");
+    assert.equal(foundLine(note("applied", { cal }), SQUARES, false).tone, "status");
+    assert.equal(foundLine(note("applied", { cal, switched: true, shape: "hexRows" }), HEX_ROWS, false).tone, "status");
   });
 
   test("no grid found, on squares and on hexes, and a scene that changed under the search, are warnings", () => {
-    assert.deepEqual(foundLine(note("none"), SQUARES), { tone: "warning", content: "No grid found. Drag a box over 3 by 3 squares instead." });
-    assert.deepEqual(foundLine(note("none", { shape: "hexRows" }), HEX_ROWS), { tone: "warning", content: "No grid found. Drag a box over 3 hexes across instead." });
-    assert.deepEqual(foundLine(note("changed"), SQUARES), { tone: "warning", content: "The scene changed, so the grid found was not applied." });
+    assert.deepEqual(foundLine(note("none"), SQUARES, false), { tone: "warning", content: "No grid found. Drag a box over 3 by 3 squares instead." });
+    assert.deepEqual(foundLine(note("none", { shape: "hexRows" }), HEX_ROWS, false), { tone: "warning", content: "No grid found. Drag a box over 3 hexes across instead." });
+    assert.deepEqual(foundLine(note("changed"), SQUARES, false), { tone: "warning", content: "The scene changed, so the grid found was not applied." });
   });
 
   test("a refused switch and a refused Use default are warnings, an offer to check is a hint", () => {
     const refusal = "This scene has painted ground on its squares, which can't stand on hexes. Remove them to change the grid.";
-    assert.equal(foundLine(note("offered", { cal, other: { shape: "hexRows", cal, box, refusal } }), SQUARES).tone, "warning");
-    assert.equal(foundLine(note("applied", { cal, switched: true, shape: "hexRows", fallback: { ...cal, bounds: { w: 10, h: 10 }, shape: "squares" }, backRefused: refusal }), HEX_ROWS).tone, "warning");
-    assert.equal(foundLine(note("offered", { cal, other: { shape: "hexRows", cal, box } }), SQUARES).tone, "hint");
-    assert.equal(foundLine(note("offered", { cal }), SQUARES).tone, "hint");
+    assert.equal(foundLine(note("offered", { cal, other: { shape: "hexRows", cal, box, refusal } }), SQUARES, true).tone, "warning");
+    assert.equal(foundLine(note("applied", { cal, switched: true, shape: "hexRows", fallback: { ...cal, bounds: { w: 10, h: 10 }, shape: "squares" }, backRefused: refusal }), HEX_ROWS, false).tone, "warning");
+    assert.equal(foundLine(note("offered", { cal, other: { shape: "hexRows", cal, box } }), SQUARES, true).tone, "hint");
+    assert.equal(foundLine(note("offered", { cal }), SQUARES, true).tone, "hint");
   });
 });
