@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { resolveDiceOp, type DiceOp } from "#shared/dice/resolve.ts";
 import type { RoomState } from "#shared/model.ts";
 import type { Op, OpType } from "#shared/protocol.ts";
-import { actor, character, companionBlock, drawing, entry, room, template, token } from "#shared/testutil.ts";
+import { AT, actor, character, companionBlock, drawing, entry, room, template, token } from "#shared/testutil.ts";
 
 /*
  * A table for the limits' tests of a player's own ops (D-261119-003,
@@ -44,6 +44,10 @@ export const rolled = (state: RoomState, op: DiceOp): Op => {
  * (sizeGuard.exact.test.ts, sizeGuard.widths.test.ts).
  */
 export const PLAYER_OPS: Partial<Record<OpType, { op: (state: RoomState) => Op; room?: (state: RoomState) => void }>> = {
+  "log.revise": {
+    room: (s) => (s.log = [{ id: "1:0", at: AT, kind: "chat", from: "p1", text: "I got 51" }]),
+    op: () => ({ t: "log.revise", id: "1:0", kind: "chat", text: "I got 15" }) as Op,
+  },
   "member.update": { op: () => ({ t: "member.update", memberId: "p1", name: "Pat the Bold" }) as Op },
   "character.create": { op: () => ({ t: "character.create", character: { id: "c9", name: "Cade", size: "medium", ownerIds: ["p1"], actor: actor({ notes: "A second hero", dmNotes: "" }) } }) as Op },
   "character.update": { op: () => ({ t: "character.update", characterId: "c1", patch: { actor: { notes: "n".repeat(400), sheetUrl: "https://example.com/sheet" } } }) as Op },

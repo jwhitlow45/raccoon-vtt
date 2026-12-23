@@ -135,6 +135,7 @@ function handMade(state: RoomState): Case[] {
   dm({ t: "sys.explore", sceneId: "s1", tiles: [], join: [{ memberId: "p1", on: true }] });
   dm({ t: "sys.meet", tokenIds: [t0] });
   dm({ t: "sys.rideEnd", templates: [Object.keys(state.templates)[0] ?? "a0"], drawings: [Object.keys(state.drawings)[0] ?? "d0"] });
+  both({ t: "log.revise", id: "1:0", kind: "whisper", to: ["p2"], text: "psst" });
   dm({ t: "sys.share", shares: [{ sceneId: "s1", share: 1_024 }] });
   dm({ t: "sys.shed", lines: [state.log[0]?.id ?? "1:900000"], steps: 1 });
   dm({ t: "sys.restore", entries: [{ key: `token:${t0}`, value: null }], from: "undo", deps: true });
