@@ -2,6 +2,7 @@ import { useEffect, useState, type CSSProperties } from "react";
 import type { Camera, Insets, Point, Size } from "../../lib/camera.ts";
 import { isCoarsePointer } from "../../lib/device.ts";
 import { typingNow } from "../../lib/keyboardField.ts";
+import { tabRowOffered } from "./fit.ts";
 import { fitUiScaleTo, subscribeUiScale, uiScale } from "./settings.ts";
 
 /**
@@ -36,6 +37,11 @@ export function layoutSize(window: { innerWidth: number; innerHeight: number }, 
 /** The layout width now, for code outside render, such as a sheet choosing its placement as it opens. */
 export function layoutWidth(): number {
   return typeof window === "undefined" ? 0 : window.innerWidth / uiScale();
+}
+
+/** Whether This device offers Tab row in this window now (fit.ts tabRowOffered): one answer for the page and for the room's search. */
+export function tabRowOfferedNow(): boolean {
+  return typeof window !== "undefined" && tabRowOffered(window.innerWidth);
 }
 
 /** The size the layout reads, and whether it is a taller one kept while the page is short for a keyboard (steadySize). */

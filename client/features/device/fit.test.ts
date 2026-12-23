@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { FIT_FLOOR, fitNote, fitScale, fitSummary, UI_SCALES, uiScaleLabel, type UiScale } from "./fit.ts";
+import { FIT_FLOOR, fitNote, fitScale, fitSummary, tabRowOffered, UI_SCALES, uiScaleLabel, type UiScale } from "./fit.ts";
 
 /** The size shown for `chosen` on a window `width` x `height` CSS px. */
 const at = (chosen: UiScale, width: number, height: number): UiScale => fitScale(chosen, { width, height });
@@ -107,5 +107,19 @@ describe("the fit's words", () => {
     assert.equal(fitSummary(1.5, 1.3), "150%, shown at 130%");
     assert.equal(fitSummary(2, 2), "200%");
     assert.equal(fitSummary(0.85, 0.85), "85%");
+  });
+});
+
+describe("where This device offers Tab row", () => {
+  test("from a 765 px window, whatever size is chosen: a laptop, a tablet held upright and a wide phone held sideways, never an upright phone", () => {
+    for (const width of [1440, 1180, 932, 900, 844, 820, 768, 765]) assert.equal(tabRowOffered(width), true, String(width));
+    for (const width of [764, 667, 430, 390, 320]) assert.equal(tabRowOffered(width), false, String(width));
+  });
+
+  test("exactly where some size the window shows as chosen lays it out 900 px wide or more", () => {
+    for (let width = 320; width <= 2000; width++) {
+      const reaches = UI_SCALES.some((s) => fitScale(s, { width, height: 390 }) === s && width / s >= 900);
+      assert.equal(tabRowOffered(width), reaches, String(width));
+    }
   });
 });

@@ -84,7 +84,7 @@ export default function MenuPanel(props: PanelProps) {
   const back = page ? PAGES[page].back : undefined;
   usePanelHeader(page ? { title: PAGES[page].title, parent: back ? PAGES[back].title : "Menu", id: page, onBack: () => setPage(back ?? null) } : null);
 
-  if (page === "device") return <ThisDevice {...props} onFeatures={() => setPage("features")} sizeFocus={pages} />;
+  if (page === "device") return <ThisDevice {...props} onFeatures={() => setPage("features")} keptFocus={pages} />;
   if (page) {
     const { Component } = PAGES[page];
     return <Component {...props} />;

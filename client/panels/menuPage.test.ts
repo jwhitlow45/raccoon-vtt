@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { fitUiScaleTo, setUiScale } from "../features/device/settings.ts";
-import { createMenuPage } from "./menuPage.ts";
+import { createMenuPage, type KeptFocus } from "./menuPage.ts";
 
 /*
- * The Menu's page and its record of focus in the Interface size group
- * (docs/design/design-v1-interface-sizes.md 4.1, D-261220-038). The page
+ * The Menu's page and its record of focus on This device, in the Interface
+ * size group or on a Tab row tick
+ * (docs/design/design-v1-interface-sizes.md 4.1, D-261220-038, D-261222-127). The page
  * lives for the Room page, so it lasts through the swap between the side
  * panel and a sheet, and Room brings it back to the root when the Menu
  * closes. Focus is recorded only where a fit computes a crossing of 900 px.
@@ -44,14 +45,16 @@ describe("the Menu's page", () => {
   });
 });
 
-describe("focus in the Interface size group across a crossing", () => {
+const SIZE: KeptFocus = { on: "size" };
+
+describe("focus on This device across a crossing", () => {
   /** A Menu open on This device, watching as a mounted group does, with focus in the group while `inGroup` says so. */
   function open(inGroup: { now: boolean }) {
     const menu = createMenuPage();
     menu.follow(true);
     menu.setPage("device");
-    const mountedAfter = menu.sizeFocusMarks();
-    const stop = menu.watchSizeFocus(() => inGroup.now);
+    const mountedAfter = menu.focusMarks();
+    const stop = menu.watchFocus(() => (inGroup.now ? SIZE : null));
     return { menu, stop, mountedAfter };
   }
 
@@ -61,12 +64,12 @@ describe("focus in the Interface size group across a crossing", () => {
     const { menu, stop, mountedAfter } = open({ now: true });
     fitUiScaleTo({ width: 1348, height: 900 });
     fitUiScaleTo({ width: 1440, height: 900 });
-    assert.equal(menu.sizeFocusWanted(), true, "set by each crossing");
+    assert.equal(menu.focusWanted(), true, "set by each crossing");
     // React lays the room out once, back where it was: the same group renders again, wide.
-    menu.settleSizeFocus(mountedAfter, true);
-    assert.equal(menu.sizeFocusWanted(), false, "no remount is coming to take it");
+    menu.settleFocus(mountedAfter, true);
+    assert.equal(menu.focusWanted(), false, "no remount is coming to take it");
     // Back from Features later mounts This device again: it finds no flag to take.
-    assert.equal(menu.takeSizeFocus(), false);
+    assert.equal(menu.takeFocus(), null);
     stop();
   });
 
@@ -76,15 +79,15 @@ describe("focus in the Interface size group across a crossing", () => {
     const { menu, stop, mountedAfter } = open({ now: true });
     fitUiScaleTo({ width: 1348, height: 900 });
     // A render of the side panel's group before the swap, as the size shown changes ahead of the layout, still on the wide side.
-    menu.settleSizeFocus(mountedAfter, true);
-    assert.equal(menu.sizeFocusWanted(), true);
+    menu.settleFocus(mountedAfter, true);
+    assert.equal(menu.focusWanted(), true);
     stop();
     // The sheet's group mounts, narrow, and renders again before its frame.
-    const sheetMountedAfter = menu.sizeFocusMarks();
-    menu.settleSizeFocus(sheetMountedAfter, false);
-    menu.settleSizeFocus(sheetMountedAfter, false);
-    assert.equal(menu.takeSizeFocus(), true, "the new group took focus back");
-    assert.equal(menu.sizeFocusWanted(), false);
+    const sheetMountedAfter = menu.focusMarks();
+    menu.settleFocus(sheetMountedAfter, false);
+    menu.settleFocus(sheetMountedAfter, false);
+    assert.deepEqual(menu.takeFocus(), SIZE, "the new group took focus back");
+    assert.equal(menu.focusWanted(), false);
   });
 
   test("a choice on a 390 x 844 phone crosses nothing and leaves no flag, so This device closed and opened again keeps focus where it is (F4-R18)", () => {
@@ -92,11 +95,11 @@ describe("focus in the Interface size group across a crossing", () => {
     setUiScale(1);
     const { menu, stop } = open({ now: true });
     setUiScale(2);
-    assert.equal(menu.sizeFocusWanted(), false, "260 px wide at 150%, under 900 as at 100%");
+    assert.equal(menu.focusWanted(), false, "260 px wide at 150%, under 900 as at 100%");
     // Back to the Menu's root, then This device again: its group mounts and finds nothing to take.
     menu.setPage(null);
     menu.setPage("device");
-    assert.equal(menu.takeSizeFocus(), false);
+    assert.equal(menu.takeFocus(), null);
     stop();
   });
 
@@ -105,12 +108,12 @@ describe("focus in the Interface size group across a crossing", () => {
     setUiScale(1);
     const { menu, stop } = open({ now: true });
     setUiScale(2);
-    assert.equal(menu.takeSizeFocus(), true, "1440 to 720 px");
-    assert.equal(menu.takeSizeFocus(), false, "taken once");
+    assert.deepEqual(menu.takeFocus(), SIZE, "1440 to 720 px");
+    assert.equal(menu.takeFocus(), null, "taken once");
     setUiScale(1);
-    assert.equal(menu.takeSizeFocus(), true, "720 back to 1440 px");
+    assert.deepEqual(menu.takeFocus(), SIZE, "720 back to 1440 px");
     setUiScale(1.15);
-    assert.equal(menu.sizeFocusWanted(), false, "1252 px stays on its side");
+    assert.equal(menu.focusWanted(), false, "1252 px stays on its side");
     stop();
   });
 
@@ -119,11 +122,11 @@ describe("focus in the Interface size group across a crossing", () => {
     setUiScale(1.5);
     const { menu, stop } = open({ now: true });
     fitUiScaleTo({ width: 1348, height: 900 });
-    assert.equal(menu.takeSizeFocus(), true, "960 to 898.7 px");
+    assert.deepEqual(menu.takeFocus(), SIZE, "960 to 898.7 px");
     fitUiScaleTo({ width: 1400, height: 900 });
-    assert.equal(menu.takeSizeFocus(), true, "898.7 to 933.3 px");
+    assert.deepEqual(menu.takeFocus(), SIZE, "898.7 to 933.3 px");
     fitUiScaleTo({ width: 1440, height: 900 });
-    assert.equal(menu.sizeFocusWanted(), false);
+    assert.equal(menu.focusWanted(), false);
     stop();
   });
 
@@ -133,16 +136,36 @@ describe("focus in the Interface size group across a crossing", () => {
     const inGroup = { now: false };
     const { menu, stop } = open(inGroup);
     setUiScale(2);
-    assert.equal(menu.sizeFocusWanted(), false, "focus was elsewhere");
+    assert.equal(menu.focusWanted(), false, "focus was elsewhere");
     inGroup.now = true;
     setUiScale(1);
-    assert.equal(menu.sizeFocusWanted(), true);
+    assert.equal(menu.focusWanted(), true);
     // The crossing left another panel in the sheet, so no group mounted, and the Menu closed.
     menu.follow(false);
-    assert.equal(menu.sizeFocusWanted(), false);
+    assert.equal(menu.focusWanted(), false);
     stop();
     setUiScale(2);
-    assert.equal(menu.sizeFocusWanted(), false, "no group watching");
+    assert.equal(menu.focusWanted(), false, "no group watching");
+    setUiScale(1);
+  });
+
+  test("a Tab row tick is kept by its panel, each crossing its own control, and taken once", () => {
+    fitUiScaleTo({ width: 1000, height: 820 });
+    setUiScale(1);
+    const menu = createMenuPage();
+    menu.follow(true);
+    menu.setPage("device");
+    let focus: KeptFocus | null = { on: "tabRow", panel: "journal" };
+    const stop = menu.watchFocus(() => focus);
+    fitUiScaleTo({ width: 820, height: 1000 });
+    assert.deepEqual(menu.takeFocus(), { on: "tabRow", panel: "journal" });
+    assert.equal(menu.takeFocus(), null, "taken once");
+    focus = { on: "tabRow", panel: "dice" };
+    fitUiScaleTo({ width: 1000, height: 820 });
+    focus = SIZE;
+    setUiScale(1.3);
+    assert.deepEqual(menu.takeFocus(), SIZE, "the newest crossing's control");
+    stop();
     setUiScale(1);
   });
 });

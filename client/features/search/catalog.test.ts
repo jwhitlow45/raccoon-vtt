@@ -411,10 +411,19 @@ describe("every anchor is drawn by exactly one search= in client/**/*.tsx, and t
 describe("what an entry offers and says now (design-v1-qol.md 5, The results)", () => {
   const offered = (catalog: Catalog, ctx: SearchContext) => new Set(catalog.entries.filter((e) => !e.when || e.when(ctx)).map((e) => e.id));
 
-  test("This device offers what this device draws: the Tab row on a wide screen, the volumes muted or not but Music and Background with no sound files, Full screen where the browser has it", async () => {
+  test("This device offers what this device draws: the Tab row in a window that some size gives the side panel, the volumes muted or not but Music and Background with no sound files, Full screen where the browser has it", async () => {
     const pat = PAT_VIEW();
-    assert.ok(offered(EVERYONE, ctxOf(pat, { wide: true })).has("setting:menu.this-device.tab-row.panels"));
-    for (const id of ["section:menu.this-device.tab-row", "setting:menu.this-device.tab-row.panels"]) assert.ok(!offered(EVERYONE, ctxOf(pat, { wide: false })).has(id), id);
+    const before = Object.getOwnPropertyDescriptor(globalThis, "window");
+    try {
+      // The window alone decides, whatever the layout: 1440 px at 200% is 720 px of layout, with its panels in a sheet.
+      for (const [innerWidth, has] of [[1440, true], [765, true], [764, false], [390, false]] as const) {
+        Object.defineProperty(globalThis, "window", { configurable: true, value: { innerWidth, innerHeight: 900 } });
+        for (const wide of [true, false]) for (const id of ["section:menu.this-device.tab-row", "setting:menu.this-device.tab-row.panels"]) assert.equal(offered(EVERYONE, ctxOf(pat, { wide })).has(id), has, `${id} at ${innerWidth}`);
+      }
+    } finally {
+      if (before) Object.defineProperty(globalThis, "window", before);
+      else delete (globalThis as { window?: unknown }).window;
+    }
     const volumes = ["volume", "music", "loops", "effects"].map((k) => `setting:menu.this-device.sounds.${k}`);
     try {
       for (const choice of ["off", null, "on"] as const) {

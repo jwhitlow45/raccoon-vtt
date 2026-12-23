@@ -1,5 +1,5 @@
 import { pointerWords } from "../../lib/pointerWords.ts";
-import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type Ref } from "react";
 import { Button } from "../../components/Button.tsx";
 import { Checkbox } from "../../components/Checkbox.tsx";
 import { Icon } from "../../components/Icon.tsx";
@@ -17,7 +17,7 @@ import { UNBOUND, type KeyMap } from "../../state/keyBindings.ts";
 import { useRoomScope } from "../../state/scope.ts";
 import { useRoomRoleIfAny } from "../../state/view.ts";
 import { panelsFor, type PanelDef, type PanelProps } from "../panels.ts";
-import { useLayoutSize } from "./layout.ts";
+import { tabRowOfferedNow, useLayoutSize } from "./layout.ts";
 import { keySuffix, keyText, setShortcutSheet, useKeyHint, useShortcutKeys } from "../../state/shortcuts.ts";
 import { useDeviceVolume } from "../sound/engine/store.ts";
 import { DeviceSound } from "../sound/device/DeviceSound.tsx";
@@ -100,7 +100,7 @@ export function shortcutsHelp(keys: KeyMap): string {
  * (docs/design/design-v1-features.md 5): a table display has none, and
  * neither has "view as a player", whose parts all show (D-261127-126).
  */
-export default function ThisDevice(props: PanelProps & { onFeatures?(): void; sizeFocus?: SizeFocus }) {
+export default function ThisDevice(props: PanelProps & { onFeatures?(): void; keptFocus?: KeptFocusRecord }) {
   const scope = useRoomScope();
   const scale = useChosenUiScale();
   const shownScale = useUiScale();
@@ -132,12 +132,12 @@ export default function ThisDevice(props: PanelProps & { onFeatures?(): void; si
   const volume = useDeviceVolume();
   const turnAlerts = useTurnAlertsState();
   const fold = useFolds(thisDeviceFoldsSlot);
-  // The side panel has its row of tabs from 900 px up only, so a phone never sees a setting with nothing to change. A table display has no side panel.
+  // The side panel has its row of tabs from 900 px up only. The setting shows wherever some size gives this window one (layout.ts tabRowOfferedNow, read again as the layout size changes), so an upright phone never sees it with nothing to change. A table display has no side panel.
   const wide = useLayoutSize().width >= theme.layout.wideMinWidth;
-  const sizeGroup = useSizeFocus(props.sizeFocus, wide);
   const room = useRoomRoleIfAny();
-  const tabRole: TabRowRole | null = wide && room && !room.display ? room.role : null;
+  const tabRole: TabRowRole | null = room && !room.display && tabRowOfferedNow() ? room.role : null;
   const tabPanels = tabRole ? panelsFor(tabRole, true, { clock: true, sound: true }) : [];
+  const keptFocus = useKeptFocus(props.keptFocus, wide, tabPanels);
   const leftOut = useTabRow()[tabRole ?? "player"];
   const summary = deviceSummaries({
     scale,
@@ -177,7 +177,7 @@ export default function ThisDevice(props: PanelProps & { onFeatures?(): void; si
       <Group label="Interface size" {...group("size")} divider={false} search="menu.this-device.size">
         <Help>The bars, panels and the names and marks on tokens. The map keeps its own zoom: pinch or use the wheel.</Help>
         {/* Gapped only while the line holds words, so its empty status element takes no room. */}
-        <div ref={sizeGroup} style={{ display: "grid", gap: fitLine ? theme.space(1) : 0, minWidth: 0 }}>
+        <div ref={keptFocus.size} style={{ display: "grid", gap: fitLine ? theme.space(1) : 0, minWidth: 0 }}>
           {/* The size chosen stays checked where the room shows a smaller one, so a turned phone never moves the choice under its user. */}
           <Segmented<UiScale>
             label="Interface size"
@@ -316,7 +316,7 @@ export default function ThisDevice(props: PanelProps & { onFeatures?(): void; si
         </Select>
         <SheetHandlePreview id={handle} />
       </Group>
-      {tabRole ? <TabRowSection role={tabRole} panels={tabPanels} left={leftOut} fold={group("tabRow")} /> : null}
+      {tabRole ? <TabRowSection ticks={keptFocus.tabRow} role={tabRole} panels={tabPanels} left={leftOut} wide={wide} fold={group("tabRow")} /> : null}
     </div>
   );
 }
@@ -341,52 +341,75 @@ function useSaidAfterMount(words: string | null): string | null {
   return live ? words : null;
 }
 
-/** The Menu's record of focus in the Interface size group across a crossing of 900 px (panels/menuPage.ts). */
-export type SizeFocus = Pick<MenuPageStore, "watchSizeFocus" | "sizeFocusMarks" | "settleSizeFocus" | "sizeFocusWanted" | "takeSizeFocus">;
+/** The Menu's record of focus on this page across a crossing of 900 px (panels/menuPage.ts). */
+export type KeptFocusRecord = Pick<MenuPageStore, "watchFocus" | "focusMarks" | "settleFocus" | "focusWanted" | "takeFocus">;
 
 /**
- * Hands focus back to the checked Interface size radio when this page
- * mounts in the other tree after a change of size, or a resize, moved the
- * layout across 900 px with focus in the group (D-261220-038). The Menu
- * records that while this tree still holds focus. The radio takes it a
- * frame later, since the panel's host moves focus to the page's title once
- * the Menu publishes its header, after this mount (features/panels.ts
- * useSubpageFocus). After each of its renders, a group still standing on
- * the side a newer crossing went to drops that crossing's flag, which no
- * remount will take (menuPage.ts settleSizeFocus). `wide` is the side this
- * page stands on. Hands back the ref for the box around the group.
+ * Hands focus back to the checked Interface size radio, or to the Tab row
+ * tick for the same panel, when this page mounts in the other tree after a
+ * change of size, or a resize, moved the layout across 900 px with focus
+ * there (D-261220-038, D-261222-127). The Menu records that while this
+ * tree still holds focus. The control takes it a frame later, since the
+ * panel's host moves focus to the page's title once the Menu publishes its
+ * header, after this mount (features/panels.ts useSubpageFocus). After
+ * each of its renders, a page still standing on the side a newer crossing
+ * went to drops that crossing's record, which no remount will take
+ * (menuPage.ts settleFocus). `wide` is the side this page stands on, and
+ * `panels` Tab row's, in the order of its ticks. Hands back the refs for
+ * the boxes around the two groups.
  */
-function useSizeFocus(sizeFocus: SizeFocus | undefined, wide: boolean) {
-  const box = useRef<HTMLDivElement>(null);
-  const [mountedAfter] = useState(() => sizeFocus?.sizeFocusMarks() ?? 0);
-  useEffect(() => sizeFocus?.watchSizeFocus(() => box.current?.contains(document.activeElement) ?? false), [sizeFocus]);
-  useLayoutEffect(() => sizeFocus?.settleSizeFocus(mountedAfter, wide));
+function useKeptFocus(record: KeptFocusRecord | undefined, wide: boolean, panels: readonly PanelDef[]) {
+  const size = useRef<HTMLDivElement>(null);
+  const tabRow = useRef<HTMLDivElement>(null);
+  const latest = useRef(panels);
   useLayoutEffect(() => {
-    if (!sizeFocus?.sizeFocusWanted()) return;
+    latest.current = panels;
+  });
+  const ticks = () => [...(tabRow.current?.querySelectorAll<HTMLInputElement>("input[type=checkbox]") ?? [])];
+  const [mountedAfter] = useState(() => record?.focusMarks() ?? 0);
+  useEffect(
+    () =>
+      record?.watchFocus(() => {
+        if (size.current?.contains(document.activeElement)) return { on: "size" };
+        const panel = latest.current[ticks().findIndex((tick) => tick === document.activeElement)];
+        return panel ? { on: "tabRow", panel: panel.id } : null;
+      }),
+    [record],
+  );
+  useLayoutEffect(() => record?.settleFocus(mountedAfter, wide));
+  useLayoutEffect(() => {
+    if (!record?.focusWanted()) return;
     const frame = requestAnimationFrame(() => {
-      if (sizeFocus.takeSizeFocus()) box.current?.querySelector<HTMLInputElement>("input[type=radio]:checked")?.focus();
+      const kept = record.takeFocus();
+      if (kept?.on === "size") size.current?.querySelector<HTMLInputElement>("input[type=radio]:checked")?.focus();
+      else if (kept) ticks()[latest.current.findIndex((p) => p.id === kept.panel)]?.focus();
     });
     return () => cancelAnimationFrame(frame);
-  }, [sizeFocus]);
-  return box;
+  }, [record]);
+  return { size, tabRow };
 }
 
 /** Tab row's help, which is also its description. */
 export const TAB_ROW_HELP = "Pick the panels that may be tabs. The rest stay in More.";
+
+/** Under it while this layout has no side panel, where the ticks change nothing yet. */
+export const TAB_ROW_NARROW = "At this interface size the panels open from Panels. The tab row shows beside the map at a smaller size.";
 
 /**
  * Tab row (docs/design/design-v1-qol.md 3, Q10, D-261106-178): one tick for each of the
  * role's panels, all ticked at first, so the row is the registry's until
  * the DM unticks one. An unticked panel stays in More, and the row holds
  * the ticked ones in the registry's order, as many as fit
- * (pages/tabFit.ts). Only these ticks move a tab, never use.
+ * (pages/tabFit.ts). Only these ticks move a tab, never use. Under 900 px
+ * they keep working for when the side panel is back, and a line says so.
  */
-function TabRowSection(props: { role: TabRowRole; panels: readonly PanelDef[]; left: readonly string[]; fold: GroupFold }) {
+export function TabRowSection(props: { ticks?: Ref<HTMLDivElement>; role: TabRowRole; panels: readonly PanelDef[]; left: readonly string[]; wide: boolean; fold: GroupFold }) {
   const helpId = useId();
   return (
     <Group label="Tab row" {...props.fold} search="menu.this-device.tab-row">
       <Help id={helpId}>{TAB_ROW_HELP}</Help>
-      <div role="group" aria-label="Panels that may be tabs" data-search="menu.this-device.tab-row.panels" aria-describedby={helpId} style={{ display: "grid" }}>
+      {props.wide ? null : <Help>{TAB_ROW_NARROW}</Help>}
+      <div ref={props.ticks} role="group" aria-label="Panels that may be tabs" data-search="menu.this-device.tab-row.panels" aria-describedby={helpId} style={{ display: "grid" }}>
         {props.panels.map((p) => (
           <Checkbox
             key={p.id}

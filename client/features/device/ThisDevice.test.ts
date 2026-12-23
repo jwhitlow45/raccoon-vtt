@@ -68,6 +68,20 @@ describe("This device's Theme section", async () => {
  * 4.1), so the no-break space that holds "sheet handle" together still
  * ends the line, which grab-e checks at 390 px and 130%.
  */
+test("Tab row says why its ticks change nothing yet while the panels open from Panels, and keeps them usable", async () => {
+  const { createElement } = await import("react");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const { TabRowSection, TAB_ROW_HELP, TAB_ROW_NARROW } = await import("./ThisDevice.tsx");
+  const { panelsFor } = await import("../panels.ts");
+  const draw = (wide: boolean) => renderToStaticMarkup(createElement(TabRowSection, { role: "player", panels: panelsFor("player", true, { clock: true, sound: true }), left: [], wide, fold: { open: true, onToggle: () => {} } as never }));
+  const narrow = draw(false);
+  assert.equal(TAB_ROW_NARROW, "At this interface size the panels open from Panels. The tab row shows beside the map at a smaller size.");
+  assert.ok(narrow.indexOf(TAB_ROW_HELP) < narrow.indexOf(TAB_ROW_NARROW), "under the help");
+  assert.match(narrow, /<input[^>]*type="checkbox"/);
+  assert.doesNotMatch(narrow, /<input[^>]*disabled/);
+  assert.ok(!draw(true).includes(TAB_ROW_NARROW), "beside the side panel there is nothing to explain");
+});
+
 test("the Menu's This device row names theme after the interface size, with or without full screen", async () => {
   const { deviceDetail } = await import("./ThisDevice.tsx");
   // The parts you use lead, as Features leads the page (docs/design/design-v1-features.md 5).

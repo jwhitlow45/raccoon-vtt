@@ -1,3 +1,5 @@
+import { theme } from "../../lib/theme.ts";
+
 /**
  * Interface size's six sizes, and the size a room shows for the chosen one
  * on a window (docs/design/design-v1-interface-sizes.md). Plain functions,
@@ -63,6 +65,17 @@ export function fitScale(chosen: UiScale, screen: { width: number; height: numbe
     if (s <= chosen && keepsFloors(s, screen)) return s;
   }
   return ALWAYS;
+}
+
+/**
+ * Whether This device offers Tab row in a window this wide: wherever some
+ * interface size gives it the side panel, which the smallest does from
+ * 765 px. Every size to 130% shows as chosen, so the window's width alone
+ * decides. A laptop at 200% can then pick its tabs for when the row is
+ * back, and an upright phone never sees a setting with nothing to change.
+ */
+export function tabRowOffered(windowWidth: number): boolean {
+  return windowWidth * 100 >= theme.layout.wideMinWidth * percent(UI_SCALES[0]);
 }
 
 /** This device's line under the sizes while the room shows a smaller one than chosen, else null. */

@@ -13,6 +13,7 @@ import { turnAlertsStatusNow } from "../turnAlerts/status.ts";
 import { browserSupport } from "../turnAlerts/support.ts";
 import { TURN_ALERTS_LABEL, TURN_ALERTS_STATE_WORDS, TURN_ALERTS_SWITCH, turnAlertsState } from "../turnAlerts/words.ts";
 import { fitSummary } from "./fit.ts";
+import { tabRowOfferedNow } from "./layout.ts";
 import { chosenUiScale, lowPower, roomSoundChoice, roomSoundOnFor, sayMoves, soundMix, themeChoice, THEME_CHOICE_WORDS, turnAlertsOn, uiScale } from "./settings.ts";
 
 /*
@@ -91,7 +92,7 @@ export const DEVICE_ENTRIES: readonly CatalogEntry[] = [
   setting(SCREEN_READER, "menu.this-device.screen-reader.moves", "Say token moves", { names: ["announce moves", "speak moves"], valueNow: () => onOff(sayMoves()) }),
   section(at(HANDLE), "menu.this-device.handle", "Sheet handle"),
   setting(HANDLE, "menu.this-device.handle.design", "Sheet handle", { names: ["grabber"] }),
-  // The side panel's row of tabs is a wide screen's alone (ThisDevice.tsx tabRole).
-  section(at(TAB_ROW), "menu.this-device.tab-row", "Tab row", { names: ["tabs"], when: (ctx) => ctx.wide }),
-  setting(TAB_ROW, "menu.this-device.tab-row.panels", "Panels that may be tabs", { names: ["tabs", "more"], when: (ctx) => ctx.wide }),
+  // Offered wherever the page draws it (ThisDevice.tsx tabRole), a window that has the side panel at some smaller size too.
+  section(at(TAB_ROW), "menu.this-device.tab-row", "Tab row", { names: ["tabs"], when: tabRowOfferedNow }),
+  setting(TAB_ROW, "menu.this-device.tab-row.panels", "Panels that may be tabs", { names: ["tabs", "more"], when: tabRowOfferedNow }),
 ];
