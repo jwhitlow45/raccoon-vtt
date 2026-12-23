@@ -151,6 +151,16 @@ export function barChrome(state: { chrome: Chrome | null; lasting: number | null
 }
 
 /**
+ * The highest a roll card may reach where it is raised over the bars: the
+ * screen's safe top, or a lasting notice's foot, so the notice's OK keeps
+ * taking a tap. The card scrolls in what is left, and has it all again once
+ * OK is pressed.
+ */
+export function raisedCardTop(state: { chrome: Chrome; lasting: number | null }): number {
+  return Math.max(state.chrome.safe.top, state.lasting ?? 0);
+}
+
+/**
  * The part of the map a docked bar lives in: the map less the bars over
  * it, the side safe areas and a landscape sheet, with an 8 px margin all
  * round. Its height may come out at 0 or less on a short

@@ -153,13 +153,14 @@ export function PlayerPreview(props: {
       float
       compact={compact}
       role="status"
+      lead={`Viewing as ${name}.`}
       action={
         <Button size="sm" onClick={onExit}>
           Exit
         </Button>
       }
     >
-      <strong>Viewing as {name}.</strong> {flash ? <strong>Read-only: nothing you do here is saved.</strong> : "Nothing here is saved."} Whispers between players are not shown.
+      {flash ? <strong>Read-only: nothing you do here is saved.</strong> : "Nothing here is saved."} Whispers between players are not shown.
     </Notice>
   );
 

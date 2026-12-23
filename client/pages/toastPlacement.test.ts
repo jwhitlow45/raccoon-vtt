@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import * as React from "react";
-import { dockedBarEdge, keptMapFoot, mapToastBox, measureMapToasts, lowerFloor, noticesBesideBar, noticesBesideSheet, noticesDock, phoneToastRoom, placeRoomToasts, putToastHosts, sheetToastFloor, sheetToastsToDismiss, toastStartTop } from "./toastPlacement.ts";
+import { dockedBarEdge, keptMapFoot, mapToastBox, measureMapToasts, lowerFloor, noticePushed, noticesBesideBar, noticesBesideSheet, noticesDock, phoneToastRoom, placeRoomToasts, putToastHosts, sheetToastFloor, sheetToastsToDismiss, toastStartTop } from "./toastPlacement.ts";
 import { columnFacts, columnTop, EDGE, nextToastPlaces, NO_TOAST_PLACES, raisedRow, SHADOW_ROOM, SUMMARY_ROW, toastTop, type ColumnFacts } from "../canvas/barDock.ts";
 import { pageHeightOf } from "../components/sheetCap.ts";
 import { theme } from "../lib/theme.ts";
@@ -654,6 +654,27 @@ describe("phoneToastRoom: every sheet shape and none keep the toasts in view whi
     // A computer's map 1064 px wide: the stack, 520 px at most, centered in 752, ends 116 px short of the room's edge.
     assert.deepEqual(noticesBesideBar({ left: 8, width: 752 }, 747), { left: 8, width: 752 }, "the centered stack stays clear, so it does not move");
     assert.deepEqual(noticesBesideBar({ left: 8, width: 752 }, 600), { left: 8, width: 584 }, "a bar made wide enough to meet the stack");
+  });
+
+  test("a lasting notice that comes over a stack of toasts places it anew, under the cards it pushed or under itself (LP93-NOTICE-2)", () => {
+    const at = (low: number, column = true) => new Map([[1, { low, column }]]);
+    // 390 x 844: the Death save card moves from 108 to 211, and the toast under it from 232 to 335.
+    assert.equal(noticePushed({ places: at(232), pushed: 203, low: 232, columnTop: 108 }), false, "the column has not measured yet");
+    assert.equal(noticePushed({ places: at(232), pushed: 203, low: 335, columnTop: 211 }), true);
+    assert.equal(noticePushed({ places: at(335), pushed: 203, low: 335, columnTop: 211 }), false, "once placed it stays");
+    // 320 x 568 with the DM's request open: the notice ends at 200 and the toast stood at 161, over its OK.
+    assert.equal(noticePushed({ places: at(161), pushed: 200, low: null, columnTop: null }), true);
+    assert.equal(noticePushed({ places: at(161, false), pushed: 200, low: null, columnTop: null }), true, "a stack a pane left too");
+    assert.equal(noticePushed({ places: at(232), pushed: 203, low: null, columnTop: 211 }), true, "the cards leave no room under them");
+    assert.equal(noticePushed({ places: at(300, false), pushed: 203, low: 335, columnTop: 211 }), false, "a stack no card holds stays clear where it is");
+    assert.equal(noticePushed({ places: at(232), pushed: null, low: 335, columnTop: 211 }), false, "a card that moves for its own reasons moves no toast");
+    assert.equal(noticePushed({ places: new Map([[1, "map" as const]]), pushed: 203, low: 335, columnTop: 211 }), false, "one in the notices' own stack moves with them");
+    const base = { ids: [1], recent: new Set<number>(), spanning: true, restFloor: null, floorWas: null, layerFoot: null, measured: null, zoom: 1, pane: null, paneStands: false, layer: true, slot: false, turned: false, mapFoot: null, overBar: undefined, turnStarted: false, shown: new Set([1]) };
+    const was = placeRoomToasts({ ...base, was: NO_TOAST_PLACES, low: 232, columnTop: 108 });
+    assert.deepEqual(was.places.get(1), { low: 232, column: true });
+    assert.deepEqual(placeRoomToasts({ ...base, was, low: 335, columnTop: 211, pushed: 203 }).places.get(1), { low: 335, column: true });
+    assert.equal(placeRoomToasts({ ...base, was, low: null, columnTop: 211, pushed: 203 }).places.get(1), "map", "in the notices' stack, after the notice");
+    assert.deepEqual(placeRoomToasts({ ...base, was, low: 335, columnTop: 211 }).places.get(1), { low: 232, column: true });
   });
 
   test("beside a sideways sheet the notices keep to the map left of it, and with none they span (D-261222-885)", () => {

@@ -113,8 +113,8 @@ export function ModalSlots(props: { beside?: number }) {
     refs.current[name] = el;
   };
   return (
-    // Only the sides inline: a padding shorthand here would beat globals.css's foot padding, which passingNoticesPx counts.
-    <div data-rvtt-modal-notices="" style={{ ...COLUMN, flex: "none", paddingInline: theme.space(3), ...(modal ? null : { maxHeight: props.beside, overflowY: "auto" }) }}>
+    // Their edges are the body's own content's (components/Sheet.tsx BODY_PADDING). Only the sides inline: a padding shorthand here would beat globals.css's foot padding, which passingNoticesPx counts.
+    <div data-rvtt-modal-notices="" style={{ ...COLUMN, flex: "none", paddingInline: theme.space(4), ...(modal ? null : { maxHeight: props.beside, overflowY: "auto" }) }}>
       {shown.map((name) => (
         <div key={name} ref={place(name)} data-rvtt-modal-slot={name} style={COLUMN} />
       ))}

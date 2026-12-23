@@ -1309,9 +1309,11 @@ function RoomPage() {
             row={toastRoom.row}
             top={chrome ? Math.max(chrome.top, lastingBottom ?? 0) + EDGE : null}
             safeTop={chrome?.safe.top ?? 0}
+            lasting={lastingBottom}
           />
         </div>
-        <div ref={setToastLayer} data-rvtt-toast-layer="" {...smallUi(zoom)} style={{ position: "absolute", top: 0, left: 0, right: 0, height: 0, pointerEvents: "none", zIndex: theme.z.notices, ...chromeZoom(zoom) }} />
+        {/* Under the notices, so a toast here never lies over a lasting notice's OK. */}
+        <div ref={setToastLayer} data-rvtt-toast-layer="" {...smallUi(zoom)} style={{ position: "absolute", top: 0, left: 0, right: 0, height: 0, pointerEvents: "none", zIndex: theme.z.notices - 1, ...chromeZoom(zoom) }} />
         {mounted ? (
           <Sheet
             // Each panel gets a sheet of its own, so one that replaces another in place, as the turn strip's Initiative replaces Token, never opens at the other's scroll (features/panels.ts usePanelScroll).
@@ -2044,6 +2046,8 @@ function Toasts(props: {
   /** Where the toasts' room starts, under the top bars and the lasting notices. */
   top: number | null;
   safeTop: number;
+  /** The foot of the lasting notices, or null with none. */
+  lasting: number | null;
 }) {
   const toasts = useRoomView((s) => s.toasts);
   const heldSince = useRoomView((s) => s.buildHeldSince);
@@ -2119,6 +2123,10 @@ function Toasts(props: {
   const activeEntry = useRoomView((s) => s.view?.encounter?.activeEntryId ?? null);
   const turnAt = useRef({ entry: activeEntry, at: -Infinity });
   if (turnAt.current.entry !== activeEntry) turnAt.current = { entry: activeEntry, at: Date.now() };
+  // A lasting notice that comes or grows pushes the cards down, which the column measures a render or two after it.
+  const notice = useRef({ foot: props.lasting, at: -Infinity });
+  if (notice.current.foot !== props.lasting) notice.current = { foot: props.lasting, at: (props.lasting ?? 0) > (notice.current.foot ?? 0) ? Date.now() : -Infinity };
+  const pushed = Date.now() - notice.current.at < cardMs ? props.lasting : null;
   const turnStarted = activeEntry !== null && Date.now() - turnAt.current.at < cardMs;
   // The toasts to place under a spanning token bar's header, read from the boxes as last drawn, the place under it, and the bar's opening then, which owns the stack once it is placed (barDock.ts toastsUnderHead and barStack).
   const spanToast = useScoped(spanToastSlot);
@@ -2141,7 +2149,7 @@ function Toasts(props: {
   const floorWas = useRef<number | null>(null);
   const layerFoot = useRef<number | null>(null);
   placed.current = placeRoomToasts({
-    was: placed.current, ids, recent, spanning: props.spanning, restFloor: floor, floorWas: floorWas.current, layerFoot: layerFoot.current, measured: mapMeasured.current, zoom,
+    was: placed.current, ids, recent, spanning: props.spanning, restFloor: floor, floorWas: floorWas.current, layerFoot: layerFoot.current, pushed, measured: mapMeasured.current, zoom,
     pane: props.pane, paneStands: props.paneStands, low: props.low, columnTop: props.columnTop, layer: props.layer !== null, slot: slot !== null, turned, mapFoot: mapFoot.current, overBar, turnStarted, shown: shownIds,
   });
   floorWas.current = floor;

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useStore } from "zustand";
+import { barDockSlot } from "../../canvas/barDock.ts";
 import { Button } from "../../components/Button.tsx";
 import { Notice } from "../../components/Notice.tsx";
 import { focusThere, nearestHome, pageHome } from "../../lib/opener.ts";
@@ -33,7 +34,9 @@ export function LifeNotice() {
   const keys = useStore(acks.store, (s) => s.keys);
   const slot = useModalSlot("quiet");
   const short = useLayoutSize().height < SHORT_LANDSCAPE_MAX;
-  const compact = short || slot !== null;
+  // The DM's roll request stands at a small phone's foot and needs the room under the notice.
+  const rollAsked = useStore(useScoped(barDockSlot), (s) => s.cardAt !== null);
+  const compact = short || slot !== null || rollAsked;
   const me = you?.role === "player" && preview === null ? you.memberId : null;
   useEffect(() => {
     if (me !== null) acks.load(roomId, me);
@@ -66,32 +69,22 @@ export function LifeNotice() {
             OK
           </Button>
         );
-        const text = (
-          <>
-            <strong>{words.lead}</strong> {words.rest}
-          </>
-        );
         return (
-          <Notice
-            key={life.characterId}
-            float
-            compact={compact}
-            // On a narrow phone at a large size one line cuts "Thistle is dying." before the word that matters.
-            lines={2}
-            tone={life.life === "stable" ? "warning" : "danger"}
-            action={compact ? button : undefined}
-            style={{ pointerEvents: "auto", width: "100%", maxWidth: theme.layout.notice }}
-          >
-            {compact ? (
-              <span data-rvtt-life-notice={life.characterId}>{text}</span>
-            ) : (
-              // The words and OK share a line where they fit, and OK goes under them where they do not, as at 200%.
-              <div data-rvtt-life-notice={life.characterId} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(2) }}>
-                <span style={{ flex: "1 1 14em", minWidth: 0 }}>{text}</span>
-                {button}
-              </div>
-            )}
-          </Notice>
+          <div key={life.characterId} data-rvtt-life-notice={life.characterId} style={{ pointerEvents: "auto", width: "100%", maxWidth: theme.layout.notice }}>
+            <Notice float compact={compact} tone={life.life === "stable" ? "warning" : "danger"} lead={compact ? words.lead : undefined} action={compact ? button : undefined}>
+              {compact ? (
+                words.rest
+              ) : (
+                // The words and OK share a line where they fit, and OK goes under them where they do not, as at 200%.
+                <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(2) }}>
+                  <span style={{ flex: "1 1 14em", minWidth: 0 }}>
+                    <strong>{words.lead}</strong> {words.rest}
+                  </span>
+                  {button}
+                </div>
+              )}
+            </Notice>
+          </div>
         );
       })}
     </div>,

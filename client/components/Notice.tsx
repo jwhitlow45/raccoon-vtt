@@ -27,8 +27,12 @@ export type { NoticeTone } from "./tones.ts";
  * row, and More to read the rest. Taller, a Reconnecting or Starting view
  * notice stood over the tool's buttons and the toolbar of a 480 x 320
  * phone at 130%. The whole text stays in the page, so a screen reader
- * hears all of it either way. `lines` lets the words take that many before
- * they are cut: two fit in the height the row's buttons have already.
+ * hears all of it either way.
+ *
+ * `lead` is the first sentence where that is the news, such as "Thistle is
+ * dying.", in bold. Compact, it takes two lines where it needs them, which
+ * fit in the height the row's buttons have already, and the rest shows
+ * beside or under it, cut short, only where a line is left for it.
  */
 export function Notice(props: {
   tone?: NoticeTone;
@@ -37,7 +41,7 @@ export function Notice(props: {
   leading?: ReactNode;
   action?: ReactNode;
   compact?: boolean;
-  lines?: number;
+  lead?: ReactNode;
   children: ReactNode;
   style?: CSSProperties;
 }) {
@@ -65,7 +69,22 @@ export function Notice(props: {
       }}
     >
       {props.leading}
-      <div style={{ flex: 1, minWidth: 0, ...(!cut ? null : props.lines ? { display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: props.lines, overflow: "hidden" } : { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }) }}>{props.children}</div>
+      {cut && props.lead !== undefined ? (
+        // Two lines at most: the rest wraps to a third, out of sight, where the lead fills both.
+        <div style={{ flex: 1, minWidth: 0, display: "flex", flexWrap: "wrap", columnGap: "0.3em", maxHeight: `${2 * theme.leading.body}em`, overflow: "hidden" }}>
+          <strong style={{ ...LEAD, maxWidth: "100%" }}>{props.lead}</strong>
+          <span style={{ flex: "1 1 6em", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{props.children}</span>
+        </div>
+      ) : (
+        <div style={{ flex: 1, minWidth: 0, ...(cut ? { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } : null) }}>
+          {props.lead !== undefined ? (
+            <>
+              <strong>{props.lead}</strong>{" "}
+            </>
+          ) : null}
+          {props.children}
+        </div>
+      )}
       {props.compact ? (
         <Button size="sm" variant="quiet" expanded={more} onClick={() => setMore((m) => !m)} style={{ flex: "none", color: "inherit" }}>
           {more ? "Less" : "More"}
@@ -75,3 +94,5 @@ export function Notice(props: {
     </div>
   );
 }
+
+const LEAD: CSSProperties = { display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: 2, overflow: "hidden" };

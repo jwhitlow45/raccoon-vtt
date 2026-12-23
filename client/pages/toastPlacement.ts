@@ -110,6 +110,22 @@ export function noticesDock(besideLane: boolean, bottom: number | null): { notic
 }
 
 /**
+ * Whether the layer's stack takes its place anew because a lasting notice
+ * came or grew over it moments ago (LP93-NOTICE-2): the notice pushes the
+ * alert cards down into a stack that stands under them, and may reach the
+ * stack itself, whose toast then lay over the notice's OK. It goes under the
+ * cards again as the column measures them, or under the notice where no
+ * room is left there. `pushed` is the notices' foot then.
+ */
+export function noticePushed(a: { places: ReadonlyMap<number, ToastPlace>; pushed: number | null; low: number | null; columnTop: number | null }): boolean {
+  const at = a.pushed === null ? undefined : [...a.places.values()].find((p): p is Exclude<ToastPlace, string> => typeof p === "object");
+  if (at === undefined || a.pushed === null) return false;
+  if (at.low < a.pushed + EDGE) return true;
+  if (!at.column) return false;
+  return a.low === null ? a.columnTop !== null : a.low > at.low + 0.5;
+}
+
+/**
  * The toasts' places for this render. A toast can age out of the card wait
  * on the render that brings the first card, so the places wait for that card
  * to clear it before committing a new toast below the card.
@@ -120,6 +136,8 @@ export function placeRoomToasts(a: {
   recent: ReadonlySet<number>;
   spanning: boolean;
   restFloor: number | null;
+  /** The foot of the lasting notices where one came or grew moments ago, else null (noticePushed). */
+  pushed?: number | null;
   /** The resting floor of the render before, and the foot of the layer's stack as last drawn. */
   floorWas: number | null;
   layerFoot: number | null;
@@ -141,7 +159,8 @@ export function placeRoomToasts(a: {
   const was = a.slot ? a.was : unseenOutOfSheet(a.was, a.shown);
   // As resting begins, and each time the strip's top rises, a stack in the layer whose foot as last drawn is lower than the room's new foot takes its place anew (barDock.ts nextToastPlaces `anew`, 3.5).
   const rose = a.restFloor !== null && (a.floorWas === null || a.restFloor < a.floorWas - 0.5);
-  const anew = rose && a.layerFoot !== null && a.layerFoot > a.restFloor! ? new Set(a.ids) : undefined;
+  const resting = rose && a.layerFoot !== null && a.layerFoot > a.restFloor! ? new Set(a.ids) : undefined;
+  const anew = resting ?? (noticePushed({ places: was.places, pushed: a.pushed ?? null, low: a.low, columnTop: a.columnTop }) ? new Set(a.ids) : undefined);
   const mapBefore = a.spanning && a.measured ? mapToastBox(a.measured.boxes.filter((b) => a.ids.includes(b.id)), new Set([...was.awaitCard].filter((id) => a.recent.has(id))), a.zoom, a.measured.clip) : null;
   const cardSettled = mapBefore?.keptBottom == null || (a.columnTop !== null && a.columnTop + 0.5 >= mapBefore.keptBottom + EDGE);
   return nextToastPlaces(was, {

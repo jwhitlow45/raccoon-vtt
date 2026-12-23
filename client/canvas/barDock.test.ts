@@ -14,6 +14,7 @@ import {
   columnCards,
   columnEdges,
   DEFAULT_CHROME,
+  barChrome,
   EDGE,
   LANE_WIDTH,
   clampBox,
@@ -65,6 +66,7 @@ import {
   placedChrome,
   type Typing,
   pastBars,
+  raisedCardTop,
   raisedRow,
   askedAlerts,
   barDockSlot,
@@ -760,6 +762,13 @@ describe("the right lane", () => {
     const at = (column: { top: number; content: number; first: number }) =>
       hangBox(shareLane({ hang, laneTop: free.top, laneHeight: hang.room, column, laneLeft: laneLeft(free), besideRoom: free.width - 312, content: 300 }).hang, 300).top;
     assert.equal(at(moved), 108 + 52, "the bar starts under the row where it is now");
+  });
+
+  test("a roll card raised over the bars stops at a lasting notice, whose OK must take a tap (LP93-NOTICE-2)", () => {
+    const chrome = { ...DEFAULT_CHROME, safe: { ...DEFAULT_CHROME.safe, top: 20 } };
+    assert.equal(raisedCardTop({ chrome, lasting: null }), 20);
+    assert.equal(raisedCardTop({ chrome, lasting: 117 }), 117);
+    assert.equal(barChrome({ chrome, lasting: 117 }).top, 117);
   });
 
   test("the column starts below lasting notices and kept map toasts", () => {
