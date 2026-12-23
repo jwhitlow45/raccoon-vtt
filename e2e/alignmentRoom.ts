@@ -2935,7 +2935,15 @@ async function dmCombatScreens(sweep: Sweep, page: Page): Promise<void> {
     const panel = page.getByRole("tabpanel", { name: sideTabName("Token") }).or(page.getByRole("region", { name: "Token", exact: true }));
     await panel.getByRole("heading", { name: "Thorn" }).first().waitFor();
     // The creature's header: its name's first line at its picture's middle (CreatureHeader.tsx).
-    await sweep.measure(page, "creature-header", panel.locator("[data-creature-header]").first());
+    const header = panel.locator("[data-creature-header]").first();
+    await sweep.measure(page, "creature-header", header);
+    // Its name turned into the field that renames it, which Escape turns back with nothing sent.
+    await header.getByRole("button", { name: "Thorn, rename", exact: true }).click();
+    const renaming = header.getByRole("textbox", { name: "Token name", exact: true });
+    await renaming.waitFor();
+    await sweep.measure(page, "creature-header-renaming", header);
+    await renaming.press("Escape");
+    await renaming.waitFor({ state: "detached" });
     const combat = panel.getByRole("button", { name: "Combat", exact: true });
     if ((await combat.getAttribute("aria-expanded")) === "false") await combat.click();
     // Thorn at 0 HP: HP's Death Save Roll in the panel, its menu over the Combat group.
@@ -2996,6 +3004,16 @@ async function dmCombatScreens(sweep: Sweep, page: Page): Promise<void> {
     await section.locator("[data-use-pips]").first().waitFor();
     await section.scrollIntoViewIfNeeded();
     await sweep.measure(page, "cu-panel-uses", section);
+    // A raised Max HP asks in a row under its field (MaxHpChoice.tsx), which Cancel puts away with nothing sent.
+    const maxHp = panel.getByRole("textbox", { name: "Max HP", exact: true });
+    await maxHp.fill("999");
+    await maxHp.press("Enter");
+    const choice = panel.getByRole("group", { name: "Max HP 999", exact: true });
+    await choice.waitFor();
+    await choice.scrollIntoViewIfNeeded();
+    await sweep.measure(page, "max-hp-choice", choice);
+    await choice.getByRole("button", { name: "Cancel", exact: true }).click();
+    await choice.waitFor({ state: "detached" });
     await closeSheets(page);
     await escapeAll(page);
   } else await sweep.missing(page, "cu-panel-uses", "a tap on the dragon opened no window");
