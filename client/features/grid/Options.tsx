@@ -1,11 +1,13 @@
-import { useState } from "react";
+import { useCallback, useId, useState } from "react";
 import { useStore } from "zustand";
 import type { Scene } from "#shared/model.ts";
 import { cellWord, isHex, sceneGrid, type Grid } from "#shared/rules/grid.ts";
 import { useDelayed } from "../../components/Loading.tsx";
 import { KEY_REPEATS } from "../../lib/heldKey.ts";
 import { theme } from "../../lib/theme.ts";
-import { useRoomActions, useRoomView } from "../../state/view.ts";
+import { focusMap, mapFocusSlot } from "../../pages/mapFocus.ts";
+import { useScoped } from "../../state/scope.ts";
+import { useRoomActions, useRoomUi, useRoomView } from "../../state/view.ts";
 import { OptButton, OptionsStrip, StripText, StripWait, ValueChip, type StripLine } from "../measure/controls.tsx";
 import { fitBounds, nudgeBox, sameCalibration, type CalBox } from "./calibrate.ts";
 import { applyGrid, foundLine, putBack } from "./outcome.ts";
@@ -34,9 +36,10 @@ const STEP = 1;
  * (docs/design/design-v1-grid-detect.md section 6), the nudges behind a chip, and
  * the box's square size. Applying sends one `scene.setGrid` (and, when
  * the scene should match the map, one `scene.update` for its size).
- * Resize scene and Grid lines are always in ⋯. After Apply the line says
- * the grid is saved until the box moves again, since an unavailable
- * button alone did not.
+ * Resize scene and Grid lines are always in ⋯. While nothing waits to be
+ * applied and no search runs, Done stands in Apply's place and leaves the
+ * tool, since a disabled Apply read as work still to do. After Apply the
+ * line says the grid is saved until the box moves again.
  *
  * On a hex scene (docs/design/design-v1-hex-grids.md HX-D12) the box holds 7
  * hexes and the words say hexes. Find the grid looks for squares and
@@ -60,6 +63,26 @@ export default function GridOptions() {
   const searching = finding !== null && finding.sceneId === sceneId;
   // A search says it is looking once the wait shows (Loading.tsx), so a quick answer never flashes it. Find the grid says "Finding…" at once.
   const slow = useDelayed(searching);
+  const ui = useRoomUi();
+  const mapFocus = useScoped(mapFocusSlot);
+  const doneHintId = useId();
+  // OptButton passes neither a description nor a key handler on, so Done's own element takes both.
+  const doneRef = useCallback(
+    (el: HTMLButtonElement | null) => {
+      if (!el) return;
+      // Apply turns into Done on the same element, so an Enter held past Apply would go on to leave the tool.
+      const once = (e: KeyboardEvent) => {
+        if (e.key === "Enter" && e.repeat) e.preventDefault();
+      };
+      el.setAttribute("aria-describedby", doneHintId);
+      el.addEventListener("keydown", once);
+      return () => {
+        el.removeAttribute("aria-describedby");
+        el.removeEventListener("keydown", once);
+      };
+    },
+    [doneHintId],
+  );
 
   if (!scene || !sceneId) return null;
   const map = scene.map;
@@ -88,6 +111,14 @@ export default function GridOptions() {
     setApplied(box);
   };
 
+  // A search that goes on after a phone's upload ends with the tool (tool.tsx `deactivate`), so Done waits for it.
+  const done = !changed && !resize && !searching;
+  const leave = () => {
+    // Done goes with the tool's options, and focus would fall to the page.
+    focusMap(mapFocus);
+    ui.setTool("select");
+  };
+
   /** Back to the grid, the size and the shape the scene had before an import applied a found grid, as one undo step, unless that shape is refused now. */
   const restoreDefault = (fallback: Fallback) => {
     const now = { id: sceneId, bounds: scene.bounds, gridShape: scene.gridShape, gridFromFile: scene.gridFromFile, map };
@@ -98,7 +129,7 @@ export default function GridOptions() {
   // After an import's find applied a grid, or switched the shape and offered its grid, Use default puts back what the scene had.
   const fallback = note?.outcome === "applied" || note?.switched ? note.fallback : undefined;
 
-  return (
+  const strip = (
     <OptionsStrip
       tool="Line up grid"
       task={changed || resize || searching}
@@ -107,7 +138,17 @@ export default function GridOptions() {
         {
           id: "apply",
           priority: 1,
-          control: (
+          control: done ? (
+            <OptButton ref={doneRef} tone="primary" ends onClick={leave}>
+              {/* Apply's unseen words hold Apply's width, so the row stays put as one becomes the other. */}
+              <span style={{ display: "grid" }}>
+                <span style={{ gridArea: "1 / 1" }}>Done</span>
+                <span aria-hidden style={{ gridArea: "1 / 1", visibility: "hidden" }}>
+                  Apply
+                </span>
+              </span>
+            </OptButton>
+          ) : (
             <OptButton tone="primary" disabled={!changed && !resize} ends onClick={apply}>
               Apply
             </OptButton>
@@ -173,6 +214,14 @@ export default function GridOptions() {
         { id: "gridLines", priority: 9, always: true, control: <GridLinesToggle scene={scene} /> },
       ]}
     />
+  );
+  return (
+    <>
+      {strip}
+      <span id={doneHintId} hidden>
+        Leaves Line up grid. The grid stays as it is.
+      </span>
+    </>
   );
 }
 

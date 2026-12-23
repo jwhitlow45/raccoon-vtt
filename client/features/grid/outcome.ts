@@ -367,7 +367,7 @@ export function foundLine(note: FoundNote, g: Grid): { tone: "status" | "hint" |
   }
   switch (note.outcome) {
     case "applied": {
-      if (!note.switched) return status(`Found a grid of ${n} px ${hex ? "hexes" : "squares"}.`);
+      if (!note.switched) return status(`Found a grid of ${n} px ${hex ? "hexes" : "squares"}. Lined up.`);
       const words = shapeWords(mapShape(g));
       return status(`Found ${words} of ${n} px. The grid is ${words} now.`);
     }

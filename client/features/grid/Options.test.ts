@@ -1,6 +1,7 @@
 import "../../components/testing/register.ts";
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import type { ReactElement } from "react";
 import { createStore } from "zustand/vanilla";
 import { room } from "#shared/testutil.ts";
 import type { FoundNote } from "./store.ts";
@@ -21,6 +22,9 @@ const { default: GridOptions, gridLine } = await import("./Options.tsx");
 const { RoomProvider } = await import("../../state/view.ts");
 const { gridSlot } = await import("./store.ts");
 const { theme } = await import("../../lib/theme.ts");
+const { drawn: rendered } = await import("../../components/testing/drawn.ts");
+const { mapFocusSlot } = await import("../../pages/mapFocus.ts");
+const { fitBounds } = await import("./calibrate.ts");
 
 const color = (c: string) => new RegExp(`color:${c.replace(/[()]/g, "\\$&")}`);
 
@@ -72,5 +76,95 @@ describe("Line up grid's line", () => {
       assert.equal(html.includes("Use default"), switched);
       if (switched) assert.match(html, /The grid is hex rows now/);
     }
+  });
+});
+
+/*
+ * The primary button: Done while nothing waits to be applied and no search
+ * runs, else Apply.
+ */
+describe("Line up grid's Done", () => {
+  const map = { assetId: "a1", widthPx: 1500, heightPx: 1000, cellPx: 50, originPx: { x: 0, y: 0 } };
+  const linedUp = { x: 0, y: 0, size: 150 };
+
+  type Primary = { ref?: (el: unknown) => (() => void) | undefined; disabled?: boolean; onClick(): void };
+
+  function options(input: { box?: typeof linedUp; bounds?: { w: number; h: number }; finding?: string; found?: FoundNote; fitScene?: boolean } = {}) {
+    const scope = new RoomScope();
+    const grid = scope.get(gridSlot);
+    grid.setState({ fitScene: input.fitScene ?? true, box: input.box ?? linedUp, sceneId: "s1", found: input.found ?? null, finding: input.finding ? { sceneId: input.finding, cancel() {} } : null });
+    grid.getInitialState = grid.getState;
+    const view = room();
+    view.scenes.s1 = { ...view.scenes.s1!, bounds: input.bounds ?? fitBounds(map, SQUARES), map };
+    const store = createStore(() => ({ view, floorView: view, sceneId: "s1", you: { memberId: "dm1", role: "dm" } }));
+    const did: string[] = [];
+    const ui = { setTool: (id: string) => did.push(`tool ${id}`) };
+    const mapEl = { isConnected: true, focus: () => did.push("map focused"), ownerDocument: { activeElement: null } };
+    scope.get(mapFocusSlot).el = mapEl as never;
+    const around = (child: ReactElement) =>
+      createElement(RoomProvider, { store: store as never, actions: {} as never, ui: ui as never, children: createElement(RoomScopeProvider, { scope, children: child }) });
+    const tree = rendered(GridOptions, {}, around) as unknown as { props: { children: { props: { slots: { id: string; control: { props: Primary } }[] } }[] } };
+    const primary = tree.props.children[0]!.props.slots.find((s) => s.id === "apply")!.control.props;
+    const html = renderToStaticMarkup(around(createElement(GridOptions)));
+    const word = />Done</.test(html) ? "Done" : "Apply";
+    return { primary, html, word, did };
+  }
+
+  test("a grid that stands offers Done, which gives the map focus and takes up Select", () => {
+    const { primary, word, did } = options();
+    assert.equal(word, "Done");
+    assert.ok(!primary.disabled);
+    primary.onClick();
+    assert.deepEqual(did, ["map focused", "tool select"]);
+  });
+
+  test("Apply while the box or the scene's size waits, and while a search runs for this scene", () => {
+    const moved = options({ box: { ...linedUp, x: 20 } });
+    assert.equal(moved.word, "Apply");
+    assert.ok(!moved.primary.disabled);
+    // The grid alone waits: the scene keeps its size.
+    assert.equal(options({ box: { ...linedUp, x: 20 }, fitScene: false }).word, "Apply");
+    const resize = options({ bounds: { w: 3, h: 3 } });
+    assert.equal(resize.word, "Apply");
+    assert.ok(!resize.primary.disabled);
+    const searching = options({ finding: "s1" });
+    assert.equal(searching.word, "Apply");
+    assert.equal(searching.primary.disabled, true);
+    assert.equal(options({ finding: "s2" }).word, "Done");
+  });
+
+  test("a sure find's box offers Done, an offered one Apply", () => {
+    const box = { ...linedUp };
+    const note = { sceneId: "s1", cellPx: 50, box, cal: { cellPx: 50, originPx: { x: 0, y: 0 } } };
+    assert.equal(options({ box, found: { ...note, outcome: "applied" } }).word, "Done");
+    assert.equal(options({ box, found: { ...note, outcome: "offered", cal: { cellPx: 50, originPx: { x: 7, y: 0 } } } }).word, "Apply");
+  });
+
+  test("Done's element is described by its sentence and refuses a held Enter, until it is Apply again", () => {
+    const { primary, html } = options();
+    const attrs = new Map<string, string>();
+    const listeners = new Set<(e: unknown) => void>();
+    const release = primary.ref!({
+      setAttribute: (name: string, value: string) => attrs.set(name, value),
+      removeAttribute: (name: string) => attrs.delete(name),
+      addEventListener: (_: string, fn: (e: unknown) => void) => listeners.add(fn),
+      removeEventListener: (_: string, fn: (e: unknown) => void) => listeners.delete(fn),
+    });
+    const id = attrs.get("aria-describedby");
+    assert.ok(id, "described");
+    assert.ok(html.includes("Leaves Line up grid. The grid stays as it is.</span>"));
+    assert.match(html, /<span id="[^"]+" hidden="">Leaves Line up grid\./);
+    const refused = (key: string, repeat: boolean) => {
+      let stopped = false;
+      for (const fn of listeners) fn({ key, repeat, preventDefault: () => (stopped = true) });
+      return stopped;
+    };
+    assert.equal(refused("Enter", true), true);
+    assert.equal(refused("Enter", false), false);
+    assert.equal(refused("Tab", true), false);
+    release!();
+    assert.equal(attrs.size, 0);
+    assert.equal(listeners.size, 0);
+    assert.equal(options({ box: { ...linedUp, x: 20 } }).primary.ref, undefined);
   });
 });

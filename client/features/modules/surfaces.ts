@@ -324,7 +324,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/features/doors/DoorPill.tsx", sites: 3, ...MAP },
   { file: "client/features/fog/Options.tsx", sites: 15, ...MAP },
   { file: "client/features/fog/tool.tsx", sites: 1, ...MAP },
-  { file: "client/features/grid/Options.tsx", sites: 16, ...MAP },
+  { file: "client/features/grid/Options.tsx", sites: 17, ...MAP },
   { file: "client/features/grid/ShapeRow.tsx", sites: 2, ...MAP },
   { file: "client/features/grid/tool.tsx", sites: 1, ...MAP },
   { file: "client/features/lights/LightPane.tsx", sites: 11, ...MAP },

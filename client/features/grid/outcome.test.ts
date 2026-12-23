@@ -1312,7 +1312,7 @@ describe("squares and hexes both looked for (docs/design/design-v1-grid-detect.m
     await findWith(live, HEXES_SURE);
     assert.deepEqual(live.sent[0]?.op, { t: "scene.setGrid", sceneId: "s1", cellPx: HEX_CAL.cellPx, originPx: HEX_CAL.originPx });
     assert.ok(live.sent.every((s) => s.op.t !== "scene.update" || !s.op.patch.gridShape), "no switch");
-    assert.equal(lineOf(live), "Found a grid of 60.2 px hexes.");
+    assert.equal(lineOf(live), "Found a grid of 60.2 px hexes. Lined up.");
     assert.equal(live.store.getState().found?.fallback, undefined, "Undo puts it back");
     const squares = liveRoom();
     squares.elsewhere({ ...SCENE, gridShape: "hexColumns" });
@@ -1519,6 +1519,20 @@ describe("squares and hexes both looked for (docs/design/design-v1-grid-detect.m
  * that failed or a switch or Use default that was refused, and a muted
  * hint for an offer the DM checks.
  */
+describe("a sure find says the grid is lined up", () => {
+  const note = { sceneId: "s1", outcome: "applied" as const, cellPx: 75, box: null };
+
+  test("on squares and on hexes of the scene's own shape", () => {
+    assert.equal(foundLine(note, SQUARES).content, "Found a grid of 75 px squares. Lined up.");
+    assert.equal(foundLine(note, gridOfShape("hexRows")).content, "Found a grid of 75 px hexes. Lined up.");
+  });
+
+  test("a switched shape says the switch, and an offer or no grid keeps its words", () => {
+    assert.equal(foundLine({ ...note, switched: true }, gridOfShape("hexRows")).content, "Found hex rows of 75 px. The grid is hex rows now.");
+    for (const outcome of ["offered", "none", "changed"] as const) assert.doesNotMatch(foundLine({ ...note, outcome }, SQUARES).content, /Lined up/);
+  });
+});
+
 describe("the line's tone after a search", () => {
   const box = { x: 0, y: 0, size: 141 };
   const cal = { cellPx: 70, originPx: { x: 0, y: 0 } };
