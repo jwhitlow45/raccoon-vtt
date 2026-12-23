@@ -21,6 +21,7 @@ import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { isComposing } from "../../lib/composing.ts";
 import { screenHeight, useLayoutSize } from "../device/layout.ts";
 import { effectChip } from "../../lib/tokenView.ts";
+import { usePreview } from "../dm/previewContext.ts";
 import { EffectArt, effectHasArt } from "../tokens/EffectIcon.tsx";
 import { dockSlot, drawn, drawsPaneRow, focusAlert, summaryFor, usePublishAlerts, useUnderSheet, type ColumnAlert, type ShowAsk } from "../../pages/fold.ts";
 import { SummaryButton, useDockSummary } from "../../pages/RoomDock.tsx";
@@ -53,6 +54,7 @@ import {
   type TurnMark,
 } from "./logic.ts";
 import { EndTurnPill, NextPill, Portrait, TimerClock, TURN_PILL_PX } from "./parts.tsx";
+import { useTurnOver } from "./turnOver.ts";
 import { useTooltip } from "../../components/Tooltip.tsx";
 import { RollAlerts } from "../rolls/RollAlerts.tsx";
 import { knownOrTyped } from "../rolls/card.ts";
@@ -176,7 +178,8 @@ function useReportTurn(
 /**
  * What a fight announces to this device, under the top bar: concentration
  * checks for the creatures this viewer answers for, notices when an effect
- * runs out, the turn timer's nudge and the roll requests. They hang from
+ * runs out, the turn timer's nudge, the roll requests and, for a player,
+ * the notice that their turn is over (turnOver.ts). They hang from
  * the top bar because it is the one piece of the room that is always on
  * screen. For the same reason it clears the DM's auto initiative card once
  * it goes stale.
@@ -188,6 +191,8 @@ function useReportTurn(
 export function FightWatch() {
   const dm = useYou().role === "dm";
   const roomId = useRoomView((s) => s.roomId);
+  const preview = usePreview();
+  useTurnOver(!dm && preview === null);
   // Recharge marks were once one tab's guesses, kept per tab: the room holds them now, so the old ones go as the room loads (docs/design/design-v1-combat-controls.md 3.6).
   useEffect(() => {
     if (roomId) dropOldRechargeMarks(roomId);
