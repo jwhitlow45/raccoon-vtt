@@ -3,6 +3,8 @@ import { MAX_LIGHT_FT, type Token, type TokenLight } from "#shared/model.ts";
 import { Button } from "../../components/Button.tsx";
 import { Input } from "../../components/Field.tsx";
 import { Help } from "../../components/Panel.tsx";
+import { isComposing } from "../../lib/composing.ts";
+import { useSelectAgain } from "../../lib/selectAgain.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomActions, useRoomView } from "../../state/view.ts";
 import { CARRIED_LIGHTS, clampFeet, isCustom, lightText, presetOf } from "./presets.ts";
@@ -109,24 +111,50 @@ export function LightChoices(props: { light: TokenLight | undefined; onChoose(li
   );
 }
 
+/** How far Up and Down step a radius, in feet: every preset's radii are multiples of it. */
+const FEET_STEP = 5;
+
+/** Whether a radius box takes this text: digits with at most one point. clampFeet reads anything else, such as "20ft", as 0, which would put the light out. */
+export function takesFeet(text: string): boolean {
+  return /^\d*\.?\d*$/.test(text);
+}
+
+/** The next multiple of 5 above or below what is typed, from 0 to the largest radius. */
+export function stepFeet(text: string, by: 1 | -1): string {
+  const now = Number(text) || 0;
+  const next = by === 1 ? Math.floor(now / FEET_STEP) + 1 : Math.ceil(now / FEET_STEP) - 1;
+  return String(Math.min(MAX_LIGHT_FT, Math.max(0, next * FEET_STEP)));
+}
+
 function FeetField(props: { label: string; value: string; onChange(v: string): void; onEnter(): void }) {
   const id = useId();
+  const box = useRef<HTMLInputElement>(null);
+  const selectAgain = useSelectAgain([box], true);
   return (
     <div style={{ display: "grid", gap: theme.space(0.5) }}>
       <label htmlFor={id} style={{ fontSize: theme.font.small, color: theme.color.textMuted }}>
         {props.label}
       </label>
       <Input
+        ref={box}
         id={id}
-        type="number"
-        inputMode="numeric"
-        min={0}
-        max={120}
-        step={5}
+        number
         value={props.value}
-        onChange={(e) => props.onChange(e.target.value)}
+        // Stopped before it lands, so a letter typed over the selected number leaves it selected for the digits after it.
+        onBeforeInput={(e) => {
+          if (!/^\s*[\d.]+\s*$/.test(e.data)) e.preventDefault();
+        }}
+        onChange={(e) => {
+          const next = e.target.value.trim();
+          if (takesFeet(next)) props.onChange(next);
+        }}
         onKeyDown={(e) => {
+          if (isComposing(e.nativeEvent)) return;
           if (e.key === "Enter") props.onEnter();
+          if ((e.key !== "ArrowUp" && e.key !== "ArrowDown") || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey) return;
+          e.preventDefault();
+          selectAgain();
+          props.onChange(stepFeet(props.value, e.key === "ArrowUp" ? 1 : -1));
         }}
       />
     </div>
