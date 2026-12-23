@@ -11,7 +11,8 @@ import { ConsoleWatch, Shots, sleep, startServer, waitFor, type Server } from ".
  * Home's choices (fresh-eyes FE-37 and FE-49), on the real server serving
  * the production build.
  * - fe20-1 to fe20-9: Home, the size dialog, a new room's DM link step, Join, a pasted DM link, the table display's setup and the pages a room shows as it opens, fails or ends.
- * - fe20-10 to fe20-16: the human check in each form that asks for it, on a second server that has Cloudflare's test keys.
+ * - fe20-17 to fe20-19: Back from the claim page, links that cannot be read, and Home, the dialog and Join in both themes.
+ * - fe20-10 to fe20-16, fe20-20 and fe20-21: the human check in each form that asks for it, on a second server that has Cloudflare's test keys.
  *
  * No page here reaches Cloudflare. The check's script is answered by a
  * stand-in that draws a box of the size asked for, with the flexible
@@ -38,6 +39,9 @@ const DESK: Size = { width: 1440, height: 900 };
 const PHONE: Size = { width: 390, height: 844 };
 const SMALL: Size = { width: 320, height: 568 };
 const SMALL_SIDEWAYS: Size = { width: 568, height: 320 };
+/** The narrowest phone that shows 150%, where a page's column is narrower than on the small phone at 130%. */
+const NARROW: Size = { width: 375, height: 667 };
+const LAPTOP: Size = { width: 1280, height: 800 };
 const at = (size: Size, percent: number) => `${size.width}x${size.height} at ${percent}%`;
 
 /** A room no server holds, for the pages whose answers are the test's own. */
@@ -82,7 +86,8 @@ async function visit(size: Size, percent: number | null, steps: (v: Visit) => Pr
   }
 }
 
-const zoomOf = (part: Locator) => part.evaluate((el) => (el as unknown as { currentCSSZoom?: number }).currentCSSZoom ?? 1);
+/** The size a part draws at. Chrome keeps it in single precision, so 1.3 reads 1.29999995. */
+const zoomOf = async (part: Locator) => Number((await part.evaluate((el) => (el as unknown as { currentCSSZoom?: number }).currentCSSZoom ?? 1)).toFixed(4));
 /** A page's column, which draws at the interface size. The `main` around it does not. */
 const column = (page: Page) => page.locator("main > div").first();
 /** How far the page runs past the window's side. */
@@ -218,24 +223,37 @@ describe("raccoon-vtt fe-entry e2e: the pages outside a room", { timeout: 480_00
     });
   });
 
-  test("fe20-4. The DM link step says this browser stays signed in, and how a lost link is replaced", async () => {
-    await visit(PHONE, 150, async ({ page }) => {
-      await page.route("**/api/rooms", (route) => route.fulfill({ json: { roomId: MADE_UP_ROOM.id, dmLink: `/r/${MADE_UP_ROOM.shown}#dm=${MADE_UP_KEY}` } }));
-      await page.goto(`${server.origin}/`);
-      await page.getByLabel("Room name").fill("A made up room");
-      await page.getByLabel("Your name").fill("Dana the DM");
-      await page.getByRole("button", { name: "Create room" }).click();
-      await page.getByRole("heading", { name: "Save your DM link" }).waitFor();
-      await page.getByText(/^This device is signed in as the DM and stays signed in on this browser\./).waitFor();
-      // In the DM link's own card, the one the link is in.
-      await page
-        .locator("section")
-        .filter({ has: page.locator("code") })
-        .first()
-        .getByText("Lost it later? A device still signed in as DM can add another DM device, or make a new DM link, in Menu, then Members. If no DM device is left, whoever runs this server can make a new link.", { exact: true })
-        .waitFor();
-      await shots.take(page, "fe20-dm-link-step-390-150");
-    });
+  test("fe20-4. The DM link step says this browser stays signed in, and how a lost link is replaced, and its cards keep to the column on small phones", async () => {
+    for (const [size, percent] of [[PHONE, 150], [NARROW, 150], [SMALL, 130]] as const) {
+      await visit(size, percent, async ({ page }) => {
+        await page.route("**/api/rooms", (route) => route.fulfill({ json: { roomId: MADE_UP_ROOM.id, dmLink: `/r/${MADE_UP_ROOM.shown}#dm=${MADE_UP_KEY}` } }));
+        await page.goto(`${server.origin}/`);
+        await page.getByLabel("Room name").fill("A made up room");
+        await page.getByLabel("Your name").fill("Dana the DM");
+        await page.getByRole("button", { name: "Create room" }).click();
+        await page.getByRole("heading", { name: "Save your DM link" }).waitFor();
+        await page.getByText(/^This device is signed in as the DM and stays signed in on this browser\./).waitFor();
+        // In the DM link's own card, the one the link is in.
+        const own = page.locator("section").filter({ has: page.locator("code") }).first();
+        await own
+          .getByText("Lost it later? A device still signed in as DM can add another DM device, or make a new DM link, in Menu, then Members. If no DM device is left, whoever runs this server can make a new link.", { exact: true })
+          .waitFor();
+        await own.getByText("Show a QR code for another DM device", { exact: true }).click();
+        const what = `the DM link step, ${at(size, percent)}`;
+        await drawnAt(page, percent, what);
+        const { x, width } = await boxOf(column(page), `${what}: the column`);
+        const cards = await page.locator("section").all();
+        assert.ok(cards.length >= 2, `${what}: ${cards.length} cards`);
+        for (const card of cards) {
+          const box = await boxOf(card, `${what}: a card`);
+          assert.ok(Math.abs(box.x - x) <= 1 && Math.abs(box.x + box.width - (x + width)) <= 1, `${what}: a card runs from ${box.x} to ${box.x + box.width}, its column from ${x} to ${x + width}`);
+          const code = await boxOf(card.getByRole("img", { name: /^QR code of the/ }), `${what}: a card's QR code`);
+          assert.ok(code.x >= box.x && code.x + code.width <= box.x + box.width, `${what}: a QR code runs past its card`);
+          assert.ok(Math.abs(code.width - code.height) <= 1, `${what}: a QR code is ${code.width} by ${code.height}`);
+        }
+        await shots.take(page, `fe20-dm-link-step-${size.width}-${percent}`);
+      });
+    }
   });
 
   test("fe20-5. Join draws at the chosen size with the size button, and the table display's setup does not", async () => {
@@ -321,7 +339,8 @@ describe("raccoon-vtt fe-entry e2e: the pages outside a room", { timeout: 480_00
       async ({ page, watch }) => {
         // Chrome logs the load the test refuses, and the page the import that failed with it.
         watch.allow.push(/ERR_FAILED/, /dynamically imported module/);
-        await page.route(/\/assets\/LiveRoom-[^/]*\.js$/, (route) => route.abort());
+        // The page then asks for the file's headers, to tell a dropped load from being offline or an update.
+        await page.route(/\/assets\/LiveRoom-[^/]*\.js$/, (route) => (route.request().method() === "HEAD" ? route.continue() : route.abort()));
         await page.goto(`${server.origin}/r/${run.roomId}`);
         await page.getByText("The room didn't open. Reload to try again.", { exact: true }).waitFor();
         await page.getByRole("heading", { name: "RaccoonVTT", exact: true }).waitFor();
@@ -329,6 +348,91 @@ describe("raccoon-vtt fe-entry e2e: the pages outside a room", { timeout: 480_00
       },
       run.dm,
     );
+  });
+
+  test("fe20-17. Back from the claim page leaves the link behind, and the room then opens for a player without sending it again", async () => {
+    await visit(PHONE, 100, async ({ page, watch }) => {
+      // Chrome logs the question the claim is answered with.
+      watch.allow.push(/status of 409 .*\/api\/rooms\b/);
+      let claims = 0;
+      const room = `/api/rooms/${MADE_UP_ROOM.id}`;
+      await page.route(new RegExp(`${room}\\b`), async (route) => {
+        const path = new URL(route.request().url()).pathname;
+        if (route.request().method() === "POST") {
+          claims++;
+          return route.fulfill({ status: 409, json: { error: "choose_member", roomId: MADE_UP_ROOM.id, dmMembers: [] } });
+        }
+        if (path === room) return route.fulfill({ json: { roomId: MADE_UP_ROOM.id, name: "A made up room", joinMode: "password" } });
+        return route.fulfill({ status: 401, json: { error: "unauthorized" } });
+      });
+      await page.goto(`${server.origin}/`);
+      const join = cardOf(page, "Join a room");
+      await join.getByLabel("Player link or room ID").fill(`Your DM link: ${server.origin}/r/${MADE_UP_ROOM.shown}#dm=${MADE_UP_KEY}. Keep it safe!`);
+      await join.getByRole("button", { name: "Join", exact: true }).click();
+      const asks = page.getByRole("heading", { name: "What should the table call you?" });
+      await asks.waitFor();
+      assert.equal(claims, 1, "claims once the link opened");
+      await page.goBack();
+      await join.waitFor();
+      await page.goForward();
+      await asks.waitFor();
+      assert.equal(claims, 2, "claims after Forward, whose address has the link");
+      await page.goBack();
+      await join.getByLabel("Player link or room ID").fill(MADE_UP_ROOM.shown);
+      await join.getByRole("button", { name: "Join", exact: true }).click();
+      await page.getByLabel("Player password").waitFor();
+      await sleep(300);
+      assert.equal(claims, 2, "claims after the room was joined by its ID");
+    });
+  });
+
+  test("fe20-18. A DM link that cannot be read says so where it was pasted, and joins nothing", async () => {
+    await visit(PHONE, 100, async ({ page }) => {
+      await page.goto(`${server.origin}/`);
+      const join = cardOf(page, "Join a room");
+      const signIn = cardOf(page, "DM sign-in");
+      for (const link of [`v.example/r/${MADE_UP_ROOM.shown}#dm=short`, `https://v.example/r/K7QH%2MXA#dm=${MADE_UP_KEY}`]) {
+        await join.getByLabel("Player link or room ID").fill(link);
+        await join.getByRole("button", { name: "Join", exact: true }).click();
+        await join.getByText("This link looks cut off. Copy the whole DM link or invite.", { exact: true }).waitFor();
+        await signIn.getByLabel("DM link or invite").fill(link);
+        await signIn.getByRole("button", { name: "Continue", exact: true }).click();
+        await signIn.getByText("That is not a DM link or invite. Paste the whole link.", { exact: true }).waitFor();
+        assert.equal(new URL(page.url()).pathname, "/", "the page left Home");
+      }
+    });
+  });
+
+  test("fe20-19. Home, the size dialog and Join draw at the size in the dark and the light theme, on phones and a laptop", async () => {
+    for (const [size, percent] of [[SMALL, 130], [PHONE, 100], [LAPTOP, 100]] as const) {
+      const grounds = new Set<string>();
+      for (const theme of ["dark", "light"] as const) {
+        await visit(size, percent, async ({ page, context }) => {
+          await context.addInitScript((choice) => {
+            try {
+              localStorage.setItem("rvtt.theme", choice);
+            } catch {
+              // The blank page before the first one has no storage.
+            }
+          }, theme);
+          const what = `${at(size, percent)}, ${theme}`;
+          const shot = (name: string) => shots.take(page, `fe20-${name}-${size.width}-${percent}-${theme}`);
+          await page.goto(`${server.origin}/`);
+          await page.getByLabel("Room name").waitFor();
+          await drawnAt(page, percent, `Home, ${what}`);
+          grounds.add(await page.locator("main").evaluate((el) => (globalThis as unknown as { getComputedStyle(el: unknown): { backgroundColor: string } }).getComputedStyle(el).backgroundColor));
+          await shot("home");
+          await sizeButton(page, percent).click();
+          await sizeDialog(page).getByRole("radio", { name: `${percent}%`, exact: true }).waitFor({ state: "attached" });
+          await shot("size-dialog");
+          await page.goto(`${server.origin}/r/${run.roomId}`);
+          await page.getByLabel("Player password").waitFor();
+          await drawnAt(page, percent, `Join, ${what}`);
+          await shot("join");
+        });
+      }
+      assert.equal(grounds.size, 2, `${at(size, percent)}: both themes draw on one ground`);
+    }
   });
 
   test("fe20-9. A DM link cut short, and a room that ended, keep the size and its button", async () => {
@@ -345,11 +449,14 @@ describe("raccoon-vtt fe-entry e2e: the pages outside a room", { timeout: 480_00
         watch.expectSocketFailures = true;
         await page.goto(`${server.origin}/r/${run.roomId}`);
         await page.getByRole("status", { name: "Connected" }).first().waitFor();
+        const pinch = async () => !/user-scalable=no/.test((await page.locator('meta[name="viewport"]').getAttribute("content")) ?? "");
+        assert.equal(await pinch(), false, "a pinch zooms the page of an open room");
         const gone = await context.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.name } });
         assert.ok(gone.ok(), `deleting the room answered ${gone.status()}`);
         run.roomId = "";
         await page.getByRole("heading", { name: "This room is gone" }).waitFor();
         await drawnAt(page, 150, "the page of a room that ended");
+        assert.equal(await pinch(), true, "a pinch does not zoom the page of a room that ended");
         await shots.take(page, "fe20-ended-390-150");
       },
       run.dm,
@@ -360,7 +467,7 @@ describe("raccoon-vtt fe-entry e2e: the pages outside a room", { timeout: 480_00
 /** Cloudflare's published keys for tests. The secret is public too, and nothing here is ever sent to be checked with it. */
 const TEST_KEYS = { TURNSTILE_SITE_KEY: "1x00000000000000000000AA", TURNSTILE_SECRET: "1x0000000000000000000000000000000AA" };
 
-/** The stand-in for Cloudflare's script. A click on the box passes the check, with a token that names the widget it came from. */
+/** The stand-in for Cloudflare's script. A click on the box passes the check, with a token that names the widget it came from. It takes focus, as the frame Cloudflare draws does. */
 const CHECK_SCRIPT = `(() => {
   let made = 0;
   const drawn = new Map();
@@ -371,6 +478,7 @@ const CHECK_SCRIPT = `(() => {
       el.dataset.check = options.size;
       el.dataset.checkId = id;
       el.textContent = "Human check";
+      el.tabIndex = 0;
       Object.assign(el.style, { boxSizing: "border-box", border: "1px solid #888" }, options.size === "compact" ? { width: "150px", height: "140px" } : { width: "100%", minWidth: "300px", height: "65px" });
       el.addEventListener("click", () => options.callback("token-" + id));
       box.append(el);
@@ -753,5 +861,53 @@ describe("raccoon-vtt fe-entry e2e: the human check", { timeout: 600_000 }, () =
       });
     }
     assert.equal(widths[0], widths[1], "the check's width at 85% and at 200%");
+  });
+
+  /** Where focus is: the check's box, a widget by its id, or a field by its label. */
+  const focusIn = (page: Page) =>
+    page.evaluate(() => {
+      type El = { dataset: Record<string, string | undefined>; getAttribute(name: string): string | null; labels?: ArrayLike<{ textContent: string | null }>; tagName: string };
+      const el = (globalThis as unknown as { document: { activeElement: El | null } }).document.activeElement;
+      return el?.dataset.checkId ?? el?.getAttribute("aria-label") ?? el?.labels?.[0]?.textContent ?? el?.tagName.toLowerCase() ?? "nothing";
+    });
+
+  test("fe20-20. Turning the phone leaves focus on the check when it was there, one Tab before the new one, and never takes it from a field", async () => {
+    for (const form of FORMS) {
+      await checked(SMALL_SIDEWAYS, 130, async (page, answers) => {
+        const what = `${form.name}, turned at 130%`;
+        const card = await form.open(page, answers);
+        const wide = await standing(card, "flexible", `${what}, sideways`);
+        await card.locator("[data-check]").focus();
+        assert.equal(await focusIn(page), wide, `${what}: focus before the turn`);
+        await page.setViewportSize(SMALL);
+        const tall = await standing(card, "compact", `${what}, upright`, wide);
+        assert.equal(await focusIn(page), "Human check", `${what}: focus after the turn`);
+        await page.keyboard.press("Tab");
+        assert.equal(await focusIn(page), tall, `${what}: focus after the turn and Tab`);
+
+        const field = card.locator("input:not([type=file])").first();
+        await field.focus();
+        const label = await focusIn(page);
+        await page.setViewportSize(SMALL_SIDEWAYS);
+        await standing(card, "flexible", `${what}, sideways again`, tall);
+        assert.equal(await focusIn(page), label, `${what}: the new check took focus from a field`);
+      });
+    }
+  });
+
+  test("fe20-21. A form refused after its check passed keeps focus on the check, one Tab before the fresh one", async () => {
+    for (const form of FORMS.filter((f) => f.resends)) {
+      await checked(PHONE, 100, async (page, answers) => {
+        const card = await form.open(page, answers);
+        const spent = await standing(card, "flexible", form.name);
+        const sent = answers.tokens.length;
+        await pass(card);
+        await sentWith(answers, sent + 1, spent, form.name);
+        const fresh = await standing(card, "flexible", form.name, spent);
+        assert.equal(await focusIn(page), "Human check", `${form.name}: focus after the refusal`);
+        await page.keyboard.press("Tab");
+        assert.equal(await focusIn(page), fresh, `${form.name}: focus after the refusal and Tab`);
+      });
+    }
   });
 });
