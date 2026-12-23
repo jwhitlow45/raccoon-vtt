@@ -134,7 +134,8 @@ export default function DicePanel(props: PanelProps) {
     return (
       // The page shows its own results, and its rolls never become the panel's last roll, so the sticky line would only take room.
       // A plain box: the sheet or the tab around it already names the panel "Dice", and a second region of that name is heard twice.
-      <div {...throwPanel} style={{ display: "grid", gap: theme.space(2) }}>
+      // As tall as its pane, so the save's own foot reaches the pane's.
+      <div {...throwPanel} style={{ display: "flex", flexDirection: "column", minHeight: "100%", gap: theme.space(2) }}>
         {group.source.kind === "area" ? <AreaGroupSave onBack={() => groupStore.setState({ shownIn: null })} /> : <GroupSave parent="Dice" onBack={() => groupStore.setState({ shownIn: null })} />}
       </div>
     );

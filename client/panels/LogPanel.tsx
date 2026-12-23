@@ -189,10 +189,11 @@ export default function LogPanel(_props: PanelProps) {
   };
 
   return (
-    // One column no wider than the sheet. An auto column grows to its widest unbreakable child, here the
-    // composer's select and its field beside Send, and on a narrow phone at a large interface size it
-    // pushed Send, Export and the times past the screen's edge.
-    <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2), fontSize: theme.font.body14 }}>
+    // A flex column, whose children are no wider than the sheet. An auto grid column grows to its widest unbreakable
+    // child, here the composer's select and its field beside Send, and on a narrow phone at a large interface size it
+    // pushed Send, Export and the times past the screen's edge. As tall as its pane, so the composer stands at the
+    // foot under a short log too.
+    <div style={{ display: "flex", flexDirection: "column", minHeight: "100%", gap: theme.space(2), fontSize: theme.font.body14 }}>
       <div style={{ display: "flex", alignItems: "center", gap: theme.space(2), flexWrap: "wrap" }}>
         {loaded ? (
           <Older

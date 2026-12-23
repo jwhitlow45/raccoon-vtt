@@ -826,7 +826,8 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
     );
 
   return (
-    <div data-save-lifecycle={reopen?.check ?? "draft"} style={{ display: "grid", gap: theme.space(3) }}>
+    // As tall as its pane, so Apply stands at the foot under few rows too. In Areas it is the pane's own child, and in Dice it grows in the flex column around it, whose height is its content's.
+    <div data-save-lifecycle={reopen?.check ?? "draft"} style={{ display: "flex", flexDirection: "column", flex: "1 0 auto", minHeight: "100%", gap: theme.space(3) }}>
       <Watchers page={page} settle={(tag, receipt) => { if (groupStore.getState().reopen?.tracking && tag === pageRef.current.plan?.plan) return; update(settleTag(pageRef.current, tag, settledOf(receipt), key)); }} />
       {reopen?.check === "checking" ? <Loading text="Checking this save's outcome…" /> : null}
       {notice ? <Note tone={reopen?.check === "unavailable" ? "error" : "info"}>{notice}</Note> : null}
