@@ -1,4 +1,5 @@
-import type { Actor, Character, MemberId, Token } from "#shared/model.ts";
+import type { Actor, Character, MemberId, RoomState, Token } from "#shared/model.ts";
+import { anyPlayer } from "#shared/players.ts";
 import type { ActorPatch } from "#shared/protocol.ts";
 import { hpLess } from "#shared/rules/hp.ts";
 import { isCompanion } from "../../canvas/barButtons.ts";
@@ -127,6 +128,15 @@ export function characterPageDraws(input: { access: CharacterAccess; character: 
     fromBlock,
     stats: statRows({ actor, canEdit: access.canEditActor, noAc, fromBlock }),
   };
+}
+
+/**
+ * Whether a character's page draws In the party: while no player plays the
+ * character. A DM may own it, which is nobody playing it, so an owner alone
+ * does not take the switch away.
+ */
+export function offersParty(members: RoomState["members"] | undefined, character: Pick<Character, "ownerIds">): boolean {
+  return !anyPlayer({ members: members ?? {} }, character.ownerIds);
 }
 
 /**

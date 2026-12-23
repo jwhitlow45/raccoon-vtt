@@ -87,6 +87,13 @@ function unplayedBree(): RoomState {
   return room;
 }
 
+/** The same room with Bree owned by a DM alone, which is nobody playing her. */
+function dmsBree(): RoomState {
+  const room = fullRoom();
+  room.characters.bree = { ...room.characters.bree!, ownerIds: [DM.memberId] };
+  return room;
+}
+
 /** A viewer's search context, the DM's with the DM menu's view as the menu reads it, this device's recent showing in it. */
 function contextOf(view: RoomView, wide: boolean): SearchContext {
   const dmMenu: DmMenuView | undefined = view.you?.role === "dm" ? { ...dmMenuViewOf(view), recent: [SHOWN_BEFORE] } : undefined;
@@ -354,6 +361,7 @@ describe("a creature's fields draw their anchors (design-v1-qol.md 5, What it fi
       ["Pat's Bree", fullRoom, P1, "bree"],
       ["the DM's Bree", fullRoom, DM, "bree"],
       ["the DM's Bree with no player", unplayedBree, DM, "bree"],
+      ["the DM's Bree, owned by a DM alone", dmsBree, DM, "bree"],
       ["the DM's HP-less Kel", hpLessKel, DM, "kel"],
     ] as const) {
       const view = viewOf(room(), viewer);
@@ -375,6 +383,7 @@ describe("a creature's fields draw their anchors (design-v1-qol.md 5, What it fi
     for (const [viewer, room] of [
       [P1, fullRoom],
       [DM, unplayedBree],
+      [DM, dmsBree],
     ] as const) {
       const view = viewOf(room(), viewer);
       const bree = view.view!.characters.bree!;

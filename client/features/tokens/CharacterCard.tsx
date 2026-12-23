@@ -30,7 +30,7 @@ import { CreatureHeader } from "./CreatureHeader.tsx";
 import { characterKind, kindLine, sizeText } from "./creatureKind.ts";
 import { EffectsSection } from "./EffectsSection.tsx";
 import { HpSection } from "./HpSection.tsx";
-import { characterPageDraws } from "./panelDraws.ts";
+import { characterPageDraws, offersParty } from "./panelDraws.ts";
 import { usePanelFolds, type FoldKey } from "./panelFolds.ts";
 import { cardCombat, combatSummary, headerActions, playersPlace, reactionSpent, type CardCombatId, type CardPartId } from "./panelOrder.ts";
 import { clearMiddle, howStarted } from "../placing/start.ts";
@@ -296,7 +296,7 @@ function CharacterOwners(props: { character: Character; members: RoomState["memb
   const owners = character.ownerIds ?? [];
   const players = Object.values(props.members ?? {}).filter((m): m is Member => !!m && m.kind === "player");
   const names = players.filter((m) => owners.includes(m.id)).map((m) => m.name);
-  const played = names.length > 0;
+  const played = !offersParty(props.members, character);
   const inParty = character.party === true;
   return (
     <Group label="Players" icon="group" search="character.owners" {...props.group} summary={played ? names.join(", ") : inParty ? "No player yet · In the party" : "No player yet"}>

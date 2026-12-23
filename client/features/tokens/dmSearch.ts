@@ -1,7 +1,7 @@
 import { action, type Place } from "../search/catalog/write.ts";
 import type { CatalogEntry, FieldDef } from "../search/catalog/types.ts";
 import { SUGGEST } from "../search/index.ts";
-import { drawn, panelHolds } from "./panelDraws.ts";
+import { drawn, offersParty, panelHolds } from "./panelDraws.ts";
 
 /*
  * The token panel's and Characters' DM rows in the room search
@@ -18,7 +18,7 @@ export const DM_TOKEN_FIELDS: readonly FieldDef[] = [
   { key: "owners", kind: "section", title: "Owners", names: ["who controls"], icon: "group", token: { section: "owners", anchor: "token.owners" }, shown: drawn((d) => panelHolds(d.parts, "owners"), () => false) },
   { key: "players", kind: "section", title: "Players", names: ["owners", "who plays"], icon: "group", page: { section: "page.owners", anchor: "character.owners" }, everyCharacter: true, shown: drawn(() => false, (d) => d.parts.includes("owners")) },
   // The switch goes once a player plays the character, which is in the party then without it.
-  { key: "party", title: "In the party", names: ["party member", "no player yet"], icon: "group", page: { section: "page.owners", anchor: "character.party" }, everyCharacter: true, shown: (h) => h.surface === "page" && (h.character?.ownerIds?.length ?? 0) === 0 },
+  { key: "party", title: "In the party", names: ["party member", "no player yet"], icon: "group", page: { section: "page.owners", anchor: "character.party" }, everyCharacter: true, shown: (h) => h.surface === "page" && h.character !== undefined && offersParty(h.members, h.character) },
   { key: "settings", kind: "section", title: "Token settings", names: ["token name", "disposition", "layer"], icon: "settings", token: { section: "settings", anchor: "token.settings" }, shown: drawn((d) => panelHolds(d.parts, "settings"), () => false) },
 ];
 

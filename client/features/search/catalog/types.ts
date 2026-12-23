@@ -1,4 +1,4 @@
-import type { Character, Token } from "#shared/model.ts";
+import type { Character, RoomState, Token } from "#shared/model.ts";
 import type { ProjectedActor } from "#shared/project.ts";
 import type { IconName } from "../../../components/Icon.tsx";
 import type { DmMenuView } from "../../../pages/chipMenus.ts";
@@ -53,8 +53,8 @@ export type CatalogEntry = SearchEntry & {
 /** Where a creature's surface shows a field: the fold on the way, and the control's `data-search` id. */
 export type FieldPlace = { section?: string; anchor: string };
 
-/** The creature a field is offered for, and who asks: what `FieldDef.shown` reads. */
-export type FieldHolder = { surface: "token" | "page"; role: SearchRole; memberId: string | null; token?: Token; character?: Character };
+/** The creature a field is offered for, who asks, and the roster, which says whose owners are players: what `FieldDef.shown` reads. */
+export type FieldHolder = { surface: "token" | "page"; role: SearchRole; memberId: string | null; members: RoomState["members"]; token?: Token; character?: Character };
 
 /**
  * A field of a token's panel or a character's page (design-v1-qol.md 5, What it finds): the
