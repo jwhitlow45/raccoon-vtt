@@ -356,6 +356,44 @@ describe("the controls by kind, on the kit page", { timeout: 240_000 }, () => {
     assert.deepEqual(wrong, []);
   });
 
+  test("2c. a row of actions gives a popover the width all of it takes on one line, and no height it has no use for", async () => {
+    const wrong: string[] = [];
+    for (const { width, turnedTo, state, oneLine } of [
+      { width: 1280, turnedTo: undefined, state: "A popover with a row of actions", oneLine: true },
+      { width: 390, turnedTo: undefined, state: "A popover with a row of actions", oneLine: true },
+      { width: 1280, turnedTo: undefined, state: "A popover with more than fits a phone", oneLine: true },
+      // A phone turned on its side with the popover open, which is placed anew.
+      { width: 390, turnedTo: 844, state: "A popover with more than fits a phone", oneLine: true },
+      { width: 390, turnedTo: undefined, state: "A popover with more than fits a phone", oneLine: false },
+    ]) {
+      await open(width);
+      const anchor = figure("Open", state).locator('[data-kind="open"]');
+      await anchor.click();
+      const popover = figure("Open", state).getByRole("dialog");
+      if (turnedTo) {
+        // The click brought its button into view, and that scroll is told a frame later. Told after the turn, it would close the popover, as one that takes the button out of view does.
+        await page.waitForTimeout(100);
+        await page.setViewportSize({ width: turnedTo, height: 390 });
+        await page.waitForTimeout(200);
+      }
+      const [outer, ...buttons] = [await box(popover), ...(await Promise.all((await popover.getByRole("button").all()).map(box)))];
+      const where = `${width} px${turnedTo ? ` turned to ${turnedTo}` : ""}, ${state}`;
+      const lines = new Set(buttons.map((b) => Math.round(b.y + b.height / 2))).size;
+      if (lines === 1 !== oneLine) wrong.push(`${where}: ${lines} lines`);
+      for (const b of buttons) if (b.height > 45) wrong.push(`${where}: a button's words wrap, ${b.width.toFixed(0)} x ${b.height.toFixed(0)} px`);
+      if (outer.x + outer.width > (turnedTo ?? width)) wrong.push(`${where}: runs past the screen`);
+      const [left, right] = [Math.min(...buttons.map((b) => b.x)), Math.max(...buttons.map((b) => b.x + b.width))];
+      if (left < outer.x || Math.abs(outer.x + outer.width - right - 13) > 1) wrong.push(`${where}: the row ends ${(outer.x + outer.width - right).toFixed(1)} px from the popover's edge, not 13`);
+      const under = outer.y + outer.height - Math.max(...buttons.map((b) => b.y + b.height));
+      if (Math.abs(under - 13) > 1) wrong.push(`${where}: ${under.toFixed(1)} px under the row, not 13`);
+      await page.keyboard.press("Escape");
+      await popover.waitFor({ state: "detached" });
+      assert.equal(await anchor.getAttribute("aria-haspopup"), "dialog");
+    }
+    assert.deepEqual(wrong, []);
+    assert.deepEqual(consoleWatch.errors, []);
+  });
+
   test("3. the solid look moves from Save to the step after it, Save turns to Saved and Place gets its eye, and neither button moves or changes size", async () => {
     for (const [width, inRow] of [[1280, 560], [1280, 340], [320, 340]] as const) {
       await open(width);

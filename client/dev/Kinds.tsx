@@ -4,9 +4,11 @@ import { asQuestion } from "../components/kinds/asking.ts";
 import { Press, Sign } from "../components/kinds/Press.tsx";
 import { SIGNS } from "../components/kinds/signs.ts";
 import { StandContext } from "../components/kinds/stand.ts";
+import { Popover, usePopover } from "../components/Popover.tsx";
 import { paneBodyPadding } from "../components/Sheet.tsx";
 import { chromeZoom } from "../features/device/layout.ts";
 import { theme } from "../lib/theme.ts";
+import { RoomScope, RoomScopeProvider } from "../state/scope.ts";
 
 /**
  * Every kind of control in every state, at `/dev/kit?page=kinds`
@@ -131,6 +133,26 @@ function LiveOpen() {
     <Open open={open} onClick={() => setOpen(!open)}>
       Conditions
     </Open>
+  );
+}
+
+const wholeScreen = () => ({ left: 0, top: 0, right: innerWidth, bottom: innerHeight });
+
+/** A real popover, which sizes to its content: a row of actions must give it a width. */
+function LivePopover(props: { children: string; row: ReactNode }) {
+  const popover = usePopover({ kind: "dialog" });
+  return (
+    <>
+      <Open {...popover.anchorProps} open={popover.open}>
+        {props.children}
+      </Open>
+      <Popover handle={popover} side="below" flip bound={wholeScreen} label={props.children}>
+        <Parts>
+          <p style={{ margin: 0, fontSize: theme.font.body14 }}>8:15 in the evening</p>
+          {props.row}
+        </Parts>
+      </Popover>
+    </>
   );
 }
 
@@ -403,6 +425,38 @@ const KINDS: readonly Parameters<typeof Kind>[0][] = [
         <Open open={false} disabled>
           Conditions
         </Open>,
+      ],
+      [
+        "A popover with a row of actions",
+        <LivePopover
+          row={
+            <ActionRow
+              main={<Main onClick={nothing}>Set the time</Main>}
+              leave={cancel}
+            />
+          }
+        >
+          Time
+        </LivePopover>,
+      ],
+      [
+        "A popover with more than fits a phone",
+        <LivePopover
+          row={
+            <ActionRow
+              main={send}
+              leave={cancel}
+              act={
+                <>
+                  <Act onClick={nothing}>Preview for everyone</Act>
+                  <Act onClick={nothing}>Duplicate</Act>
+                </>
+              }
+            />
+          }
+        >
+          Hand out
+        </LivePopover>,
       ],
       [
         "Who sees it",
@@ -796,23 +850,27 @@ function Layout(props: { height: number }) {
 
 export function Kinds() {
   useSheet();
+  // For the popovers, of which one is open in a room at a time.
+  const [scope] = useState(() => new RoomScope());
   const query = new URLSearchParams(location.search);
   const scale = Number(query.get("scale") ?? 1) || 1;
   // On a phone the cards are as wide as a sheet is there, past the page's own padding, so what fits here fits in the app.
   const edge = innerWidth < 500 ? -theme.space(4) / scale : 0;
   return (
-    <div data-kinds="" data-gray={query.get("gray") === "1" ? "" : undefined} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(4), minWidth: 0, marginInline: edge, ...chromeZoom(scale) }}>
-      {KINDS.map((k) => (
-        <Kind key={k.name} {...k} />
-      ))}
-      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "start", gap: theme.space(4), minWidth: 0 }}>
-        <Rows stand="over" width={340} />
-        <Rows stand="over" width={560} />
-        <Rows stand="in" width={340} />
-        <Rows stand="in" width={560} />
-        <Layout height={420} />
-        <Layout height={240} />
+    <RoomScopeProvider scope={scope}>
+      <div data-kinds="" data-gray={query.get("gray") === "1" ? "" : undefined} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(4), minWidth: 0, marginInline: edge, ...chromeZoom(scale) }}>
+        {KINDS.map((k) => (
+          <Kind key={k.name} {...k} />
+        ))}
+        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "start", gap: theme.space(4), minWidth: 0 }}>
+          <Rows stand="over" width={340} />
+          <Rows stand="over" width={560} />
+          <Rows stand="in" width={340} />
+          <Rows stand="in" width={560} />
+          <Layout height={420} />
+          <Layout height={240} />
+        </div>
       </div>
-    </div>
+    </RoomScopeProvider>
   );
 }

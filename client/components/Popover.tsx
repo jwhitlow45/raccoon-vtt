@@ -23,6 +23,7 @@ import { stopIndex, tabStops, type RadioMark } from "../lib/modalDialog.ts";
 import { theme } from "../lib/theme.ts";
 import { useScoped } from "../state/scope.ts";
 import { isTextField } from "../state/shortcuts.ts";
+import { fitRowsIn } from "./kinds/fitRows.ts";
 import { StandContext } from "./kinds/stand.ts";
 import { sectionLabelLook } from "./Panel.tsx";
 import { KeyOpening } from "./popoverFocus.ts";
@@ -397,7 +398,10 @@ function OpenPopover(props: PopoverProps) {
       const widest = Math.max(0, next.bound.right - next.bound.left - 2 * margin);
       const scrolled = box.scrollTop;
       // The content's natural size, wrapped at the widest the bound allows and at least the anchor's width.
-      const natural = measurePopoverContent(box, widest, Math.min(a.width / scale, widest), () => fitContent.current?.(Math.max(0, widest - 2 * (POPOVER_PAD + theme.line.border))));
+      const natural = measurePopoverContent(box, widest, Math.min(a.width / scale, widest), () => {
+        fitRowsIn(box);
+        fitContent.current?.(Math.max(0, widest - 2 * (POPOVER_PAD + theme.line.border)));
+      });
       const at = popoverPlace({
         ...next,
         side: p.side,

@@ -3,6 +3,7 @@ import { GAPS, KIND_SIZES } from "../../lib/kindLooks.ts";
 import { theme } from "../../lib/theme.ts";
 import { stickyPaneFoot } from "../Sheet.tsx";
 import { refitOn } from "../WholeParts.tsx";
+import { fitGroup, fitRow } from "./fitRows.ts";
 import { StandContext, TurnContext } from "./stand.ts";
 
 /** Between two controls on a line, and how much closer the tap area of words without a box comes, so that its letters stand 16 px from the box beside it. */
@@ -24,11 +25,6 @@ export function Line(props: { children: ReactNode; dense?: boolean; label?: stri
   );
 }
 
-/** Whether one stands wholly under or over the other, so on another line of a row that wraps. */
-function onOtherLines(a: HTMLElement, b: HTMLElement): boolean {
-  return a.offsetTop >= b.offsetTop + b.offsetHeight || b.offsetTop >= a.offsetTop + a.offsetHeight;
-}
-
 /**
  * The boxes of one group, such as "Show a handout..." and "Bring everyone
  * here". They stand in a row where all of them fit, else one under the
@@ -36,18 +32,15 @@ function onOtherLines(a: HTMLElement, b: HTMLElement): boolean {
  * (globals.css [data-stacked]). A Remove never does: it is as wide as its
  * words. ActionRow does the same for what it is given.
  *
- * Whether all fit only a measurement can tell, since it hangs on their words.
+ * Whether all fit only a measurement can tell, since it hangs on their words
+ * (fitRows.ts).
  */
 export function Acts(props: { children: ReactNode; label?: string }) {
   const group = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = group.current;
     if (!el?.parentElement) return;
-    const fit = () => {
-      el.removeAttribute("data-stacked");
-      const boxes = [...el.querySelectorAll<HTMLElement>(":scope > :is([data-kind], [data-main])")];
-      el.toggleAttribute("data-stacked", boxes.some((box, i) => i > 0 && onOtherLines(box, boxes[i - 1]!)));
-    };
+    const fit = () => fitGroup(el);
     fit();
     return refitOn(el.parentElement, fit);
   }, [props.children]);
@@ -79,21 +72,18 @@ export function Acts(props: { children: ReactNode; label?: string }) {
  * a column up to 480 px. Where not even two fit, as on a phone at 200%, all
  * stand one under the other, and every box but a Remove is as wide as the
  * main (globals.css [data-actions]).
+ *
+ * In a box that sizes to its content, such as a popover, it counts for the
+ * width of all of it on one line (fitRows.ts).
  */
 export function ActionRow(props: ({ main?: ReactElement; turn?: undefined } | { main: readonly [ReactElement, ReactElement]; turn: "first" | "second" }) & { deed?: ReactElement; leave?: ReactElement; act?: ReactNode; away?: ReactNode }) {
   const over = useContext(StandContext) === "over";
   const { main, turn, deed, leave, act, away } = props;
-  const row = useRef<HTMLDivElement>(null);
-  // Where the main and its way out have a line to themselves, both ends of it are the row's edges, and the letters of the way out stand on one. After the groups have measured theirs (Acts), so this one's effect is the parent's.
+  const container = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    const el = row.current;
-    const own = el?.querySelector<HTMLElement>(":scope > [data-pair]");
-    if (!el || !own) return;
-    const fit = () => {
-      own.removeAttribute("data-own-line");
-      const others = [...el.children].filter((c) => c !== own) as HTMLElement[];
-      own.toggleAttribute("data-own-line", others.length > 0 && others.every((c) => onOtherLines(c, own)));
-    };
+    const el = container.current;
+    if (!el) return;
+    const fit = () => fitRow(el);
     fit();
     return refitOn(el, fit);
   });
@@ -120,8 +110,8 @@ export function ActionRow(props: ({ main?: ReactElement; turn?: undefined } | { 
   // An auto margin takes the free room, so what stands away reaches the far end and the rest its own.
   const far = away ? <div data-away="" style={{ display: "flex", minWidth: 0, ...(over ? { marginInlineEnd: "auto" } : { marginInlineStart: "auto" }) }}>{away}</div> : null;
   return (
-    <div style={{ containerType: "inline-size", containerName: "rvtt-actions", width: "100%", minWidth: 0 }}>
-      <div ref={row} data-actions={alone ? "alone" : ""} data-stand={over ? "over" : "in"} style={{ ...lineStyle(GAPS.group), justifyContent: over ? "flex-end" : "flex-start" }}>
+    <div ref={container} data-actions-room="" style={{ containerType: "inline-size", containerName: "rvtt-actions", width: "100%", minWidth: 0 }}>
+      <div data-actions={alone ? "alone" : ""} data-stand={over ? "over" : "in"} style={{ ...lineStyle(GAPS.group), justifyContent: over ? "flex-end" : "flex-start" }}>
         {over ? far : pair}
         {beside}
         {over ? pair : far}
