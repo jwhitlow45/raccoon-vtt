@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { gridOfShape, isHex, type Grid } from "#shared/rules/grid.ts";
+import { placedOnHex } from "#shared/rules/footprint.ts";
 import { hexAt, hexCenter, hexInScene, type HexGrid } from "#shared/rules/hex.ts";
+import { cellNameAt, positionWords } from "../../lib/cellWords.ts";
 import { isometric, TOP_DOWN, toView, type View } from "../../lib/view.ts";
-import { markerDescription, markerName, markerRecounted, markerStart, markerStep, markerWithin, markerWords, type Marker } from "./marker.ts";
+import { markerDescription, markerName, markerRecounted, markerShown, markerStart, markerStep, markerWithin, markerWords, type Marker } from "./marker.ts";
 
 const SQUARES = gridOfShape(undefined);
 const ROWS = gridOfShape("hexRows") as HexGrid;
@@ -19,6 +21,8 @@ const ARROWS = [UP, RIGHT, DOWN, LEFT] as const;
 const start = (grid: Grid, middle: { x: number; y: number }, bounds = ROOM) => markerStart(grid, bounds, middle, "add-token", "s1");
 const go = (grid: Grid, m: Marker, arrow: readonly [number, number], by: 1 | 5 = 1, view: View = TOP_DOWN, bounds = ROOM) => markerStep(grid, bounds, view, m, arrow, by);
 const hexOf = (g: HexGrid, m: Marker) => hexAt(g, m.at);
+/** What the room says of a marker on level ground, its cell named as the host names it. */
+const spoken = (g: Grid, m: Marker) => markerWords(m, isHex(g) ? "hex" : "square", 0, cellNameAt(g, ROOM, m.at));
 
 describe("where the marker starts", () => {
   test("on the cell the middle of the view lies in, and on the nearest one inside a scene the view left", () => {
@@ -46,18 +50,18 @@ describe("an arrow", () => {
     m = go(SQUARES, m, UP);
     assert.deepEqual(m.at, { x: 15.5, y: 9.5 });
     assert.deepEqual(m.steps, { x: 5, y: -1 });
-    assert.equal(markerWords(m, "square", 0), "5 squares right and 1 up from where it started.");
+    assert.equal(spoken(SQUARES, m), "5 squares right and 1 up from where it started, at P10.");
   });
 
   test("at the scene's edge stops inside, and says so", () => {
     let m = start(SQUARES, { x: 27, y: 10 });
     m = go(SQUARES, m, RIGHT, 5);
     assert.deepEqual(m.at, { x: 29.5, y: 10.5 }, "as far as it can");
-    assert.equal(markerWords(m, "square", 0), "2 squares right from where it started. The map ends here.");
+    assert.equal(spoken(SQUARES, m), "2 squares right from where it started, at AD11. The map ends here.");
     const held = go(SQUARES, m, RIGHT);
     assert.deepEqual(held.at, m.at);
     assert.deepEqual(held.steps, m.steps, "a press that moved nothing counts nothing");
-    assert.equal(markerWords(held, "square", 0), "The map ends here.");
+    assert.equal(spoken(SQUARES, held), "The map ends here.");
     assert.equal(go(SQUARES, held, LEFT).edge, false, "and the next press starts afresh");
   });
 
@@ -81,7 +85,7 @@ describe("an arrow", () => {
     assert.deepEqual(hexOf(ROWS, down), { col: 28, row: 5 });
     assert.deepEqual(down.steps, { x: -1, y: 1 }, "both steps are counted");
     assert.equal(down.edge, false);
-    assert.equal(markerWords(down, "hex", 0), "1 hex left and 1 down from where it started.");
+    assert.equal(spoken(ROWS, down), "1 hex left and 1 down from where it started, at AC6.");
     assert.deepEqual(hexOf(ROWS, go(ROWS, m, UP, 5)), { col: 28, row: 0 }, "and Shift goes on past it");
   });
 
@@ -118,7 +122,7 @@ describe("an arrow", () => {
     const m = go(SQUARES, start(SQUARES, { x: 12, y: 9 }), RIGHT, 5);
     const again = markerRecounted(m);
     assert.deepEqual(again.at, m.at);
-    assert.equal(markerWords(go(SQUARES, again, UP), "square", 0), "1 square up from where it started.");
+    assert.equal(spoken(SQUARES, go(SQUARES, again, UP)), "1 square up from where it started, at R9.");
   });
 });
 
@@ -126,17 +130,34 @@ describe("the words", () => {
   const at = (x: number, y: number, over: Partial<Marker> = {}): Marker => ({ ...start(SQUARES, { x: 1, y: 1 }), steps: { x, y }, moved: true, ...over });
 
   test("say the steps with their count and their way", () => {
-    assert.equal(markerWords(at(3, -1), "square", 0), "3 squares right and 1 up from where it started.");
-    assert.equal(markerWords(at(-1, 0), "hex", 0), "1 hex left from where it started.");
-    assert.equal(markerWords(at(0, 2), "hex", 0), "2 hexes down from where it started.");
-    assert.equal(markerWords(at(0, 0), "square", 0), "Back where it started.");
+    assert.equal(markerWords(at(3, -1), "square", 0, "G7"), "3 squares right and 1 up from where it started, at G7.");
+    assert.equal(markerWords(at(-1, 0), "hex", 0, "G7"), "1 hex left from where it started, at G7.");
+    assert.equal(markerWords(at(0, 2), "hex", 0, "G7"), "2 hexes down from where it started, at G7.");
+    assert.equal(markerWords(at(0, 0), "square", 0, "G7"), "Back where it started, at G7.");
+    assert.equal(markerShown("G7"), "In the middle of the view, at G7.");
+  });
+
+  test("name the cell as the Outliner names the creature then placed there", () => {
+    for (const g of [SQUARES, ROWS, COLUMNS]) {
+      for (const p of [{ x: 0, y: 0 }, { x: 6.4, y: 6.4 }, { x: 28.9, y: 13.2 }, { x: 99, y: 99 }]) {
+        const m = go(g, start(g, p), LEFT);
+        const size = { size: "medium" as const, elevation: 0, x: 0, y: 0 };
+        const spot = isHex(g) ? placedOnHex(g, size, hexOf(g, m)) : { x: m.at.x - 0.5, y: m.at.y - 0.5 };
+        assert.equal(cellNameAt(g, ROOM, m.at), positionWords(g, ROOM, { ...size, ...spot }), JSON.stringify(p));
+      }
+    }
+  });
+
+  test("leave the cell out where the map has none", () => {
+    assert.equal(markerWords(at(3, 0), "square", 0, null), "3 squares right from where it started.");
+    assert.equal(markerShown(null), "In the middle of the view.");
   });
 
   test("add raised ground, and nothing for level ground or a pit", () => {
-    assert.equal(markerWords(at(1, 0), "square", 10), "1 square right from where it started. On ground 10 ft up.");
-    assert.equal(markerWords(at(1, 0), "square", 0), "1 square right from where it started.");
-    assert.equal(markerWords(at(1, 0), "square", -10), "1 square right from where it started.");
-    assert.equal(markerWords(at(2, 0, { edge: true }), "square", 10), "2 squares right from where it started. On ground 10 ft up. The map ends here.");
+    assert.equal(markerWords(at(1, 0), "square", 10, "G7"), "1 square right from where it started, at G7. On ground 10 ft up.");
+    assert.equal(markerWords(at(1, 0), "square", 0, "G7"), "1 square right from where it started, at G7.");
+    assert.equal(markerWords(at(1, 0), "square", -10, "G7"), "1 square right from where it started, at G7.");
+    assert.equal(markerWords(at(2, 0, { edge: true }), "square", 10, "G7"), "2 squares right from where it started, at G7. On ground 10 ft up. The map ends here.");
   });
 
   test("name the marker and its keys, in the scene's own cells", () => {

@@ -1,13 +1,14 @@
 import type { Scene } from "#shared/model.ts";
 import { isHex, sceneGrid } from "#shared/rules/grid.ts";
 import { footprintGround } from "#shared/rules/heights.ts";
+import { cellNameAt } from "../../lib/cellWords.ts";
 import type { View } from "../../lib/view.ts";
 import type { RoomScope } from "../../state/scope.ts";
 import { stageKeysSlot } from "../../state/shortcuts.ts";
 import { sayTool } from "../../state/toolbar.ts";
 import { focusPlaced, placementSlot, placingNow, type PlaceHost } from "../tokens/placement.ts";
 import type { ToolContext } from "../tools.ts";
-import { MARKER_SHOWN, markerStart, markerStep, markerWithin, markerWords, type Marker } from "./marker.ts";
+import { markerShown, markerStart, markerStep, markerWithin, markerWords, type Marker } from "./marker.ts";
 import { placersSlot } from "./placers.ts";
 
 /** A held arrow is heard once, from where it left the marker, as a window moved by keys is (canvas/TokenActionBar.tsx). */
@@ -56,8 +57,10 @@ export function createPlaceHost(scope: RoomScope, read: () => Here, voice: Voice
   };
   const show = () => {
     takeFocus();
-    slot.store.setState({ marker: start() });
-    voice.now(MARKER_SHOWN);
+    const { scene } = read();
+    const marker = start();
+    slot.store.setState({ marker });
+    voice.now(markerShown(cellNameAt(sceneGrid(scene), scene.bounds, marker.at)));
   };
   return {
     show,
@@ -72,7 +75,7 @@ export function createPlaceHost(scope: RoomScope, read: () => Here, voice: Voice
       const next = markerStep(grid, scene.bounds, view, markerWithin(grid, scene.bounds, m), arrow, by);
       slot.store.setState({ marker: next });
       const chunks = ctx.getState().view?.buildChunks ?? {};
-      const words = markerWords(next, isHex(grid) ? "hex" : "square", footprintGround(chunks, { sceneId: scene.id, size: "medium", x: next.at.x - 0.5, y: next.at.y - 0.5 }));
+      const words = markerWords(next, isHex(grid) ? "hex" : "square", footprintGround(chunks, { sceneId: scene.id, size: "medium", x: next.at.x - 0.5, y: next.at.y - 0.5 }), cellNameAt(grid, scene.bounds, next.at));
       if (held) voice.atRest(words);
       else voice.now(words);
     },

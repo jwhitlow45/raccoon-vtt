@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { uuidv7 } from "#shared/ids.ts";
 import { LIMITS } from "#shared/limits.ts";
 import { blockOf, customMonster } from "#shared/testutil.ts";
+import { cellName } from "../client/lib/cellWords.ts";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -117,7 +118,7 @@ async function pressByKeys(button: Locator): Promise<void> {
 }
 
 /** What the tools' own status said last. */
-async function toolSaid(page: Page, text: string): Promise<void> {
+async function toolSaid(page: Page, text: string | RegExp): Promise<void> {
   await page.locator("[data-rvtt-tool-status]").first().getByText(text, { exact: true }).waitFor({ state: "attached" });
 }
 
@@ -272,8 +273,9 @@ describe("raccoon-vtt: the ways into placing by keys", { timeout: 900_000 }, () 
     const m = await markerWithFocus(dm, "Mira");
     await dm.keyboard.press("ArrowRight");
     await dm.keyboard.press("ArrowRight");
-    await toolSaid(dm, "2 squares right from where it started.");
+    await toolSaid(dm, /^2 squares right from where it started, at /);
     const cell = await cellUnder(dm, m);
+    await toolSaid(dm, `2 squares right from where it started, at ${cellName(cell.x, cell.y)}.`);
     await shots.take(dm, "placeentries-create-marker");
     await dm.keyboard.press("Enter");
     const mira = await waitFor("Mira's token", () => tokensNamed("Mira")[0]);

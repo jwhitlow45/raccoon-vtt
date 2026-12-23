@@ -10,6 +10,7 @@ import type { TokenInput } from "#shared/protocol.ts";
 import { placedOnHex } from "#shared/rules/footprint.ts";
 import { gridOfShape } from "#shared/rules/grid.ts";
 import { hexAt, hexCenter, type HexGrid } from "#shared/rules/hex.ts";
+import { cellName } from "../client/lib/cellWords.ts";
 import { K } from "../client/lib/view.ts";
 import { ConsoleWatch, mapCanvasBox, OpSocket, openSideTab, pagePoint, pickTool, pressOption, readCamera, reopenRoom, Shots, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
 
@@ -336,15 +337,16 @@ describe("raccoon-vtt: placing on the map by keys", { timeout: 600_000 }, () => 
       await waitFor(`${name} in the DM's copy`, () => dmSocket.state?.scenes[run.sceneId]?.gridShape === shape || null);
       await keyOnMap(dm, "t");
       assert.equal(await markerFocused(dm), "Placement marker for a blank monster");
-      await says(dm, "In the middle of the view.");
+      await says(dm, /^In the middle of the view, at /);
       const from = hexAt(grid, (await ghostsAt(dm))[0]!);
+      await says(dm, `In the middle of the view, at ${cellName(from.col, from.row)}.`);
       await dm.keyboard.press("ArrowUp");
-      await says(dm, "1 hex up from where it started.");
+      await says(dm, `1 hex up from where it started, at ${cellName(from.col, from.row - 1)}.`);
       await dm.keyboard.press("ArrowDown");
-      await says(dm, "Back where it started.");
+      await says(dm, `Back where it started, at ${cellName(from.col, from.row)}.`);
       await dm.keyboard.press("ArrowRight");
       await dm.keyboard.press("ArrowRight");
-      await says(dm, "2 hexes right from where it started.");
+      await says(dm, `2 hexes right from where it started, at ${cellName(from.col + 2, from.row)}.`);
       const ghost = (await ghostsAt(dm))[0]!;
       const to = { col: from.col + 2, row: from.row };
       const want = hexCenter(grid, to);
@@ -375,9 +377,10 @@ describe("raccoon-vtt: placing on the map by keys", { timeout: 600_000 }, () => 
     });
     assert.equal(described, "Arrow keys move it, and Shift with an arrow moves it 5 squares. Enter places, Escape stops placing.");
     await dm.keyboard.press("Shift+ArrowLeft");
-    await says(dm, "5 squares left from where it started.");
+    await says(dm, /^5 squares left from where it started, at /);
     const aim = (await ghostsAt(dm))[0]!;
     const cell = { x: Math.floor(aim.x), y: Math.floor(aim.y) };
+    await says(dm, `5 squares left from where it started, at ${cellName(cell.x, cell.y)}.`);
     // A monster already stands where the first goblin would, so the three go round it.
     await statueAt(cell.x, cell.y);
     let ghosts: Point[] = [];
@@ -416,7 +419,7 @@ describe("raccoon-vtt: placing on the map by keys", { timeout: 600_000 }, () => 
     const since = dmSocket.sent.length;
     for (let i = 0; i < 4; i++) await dm.keyboard.down("ArrowRight");
     await dm.keyboard.up("ArrowRight");
-    await says(dm, "4 squares right from where it started.");
+    await says(dm, /^4 squares right from where it started, at [A-Z]+\d+\.$/);
     assert.deepEqual(opsSince(since), [], "moving the marker sends no op");
     await row(dm).getByRole("button", { name: "Cancel", exact: true }).focus();
     await dm.keyboard.press("Enter");
@@ -458,7 +461,7 @@ describe("raccoon-vtt: placing on the map by keys", { timeout: 600_000 }, () => 
     const since = dmSocket.sent.length;
     await keyOnMap(dm, "ArrowRight");
     await markerFocused(dm);
-    await says(dm, "In the middle of the view.");
+    await says(dm, /^In the middle of the view, at [A-Z]+\d+\.$/);
     for (const key of ["h", "l", "Delete", "PageUp", "7"]) await dm.keyboard.press(key);
     await dm.waitForTimeout(400);
     assert.deepEqual(opsSince(since), [], "no key changed the statue");
@@ -482,7 +485,7 @@ describe("raccoon-vtt: placing on the map by keys", { timeout: 600_000 }, () => 
     const right = 17 - Math.floor(start.x);
     for (let i = 0; i < Math.abs(right); i++) await dm.keyboard.press(right > 0 ? "ArrowRight" : "ArrowLeft");
     for (let i = 0; i < 17 - goal.x; i++) await dm.keyboard.press("ArrowLeft");
-    await says(dm, /it started\. On ground 10 ft up\.$/);
+    await says(dm, /it started, at O11\. On ground 10 ft up\.$/);
     const at = (await ghostsAt(dm))[0]!;
     assert.deepEqual([Math.floor(at.x), Math.floor(at.y)], [goal.x, goal.y]);
     await shots.take(dm, "placekeys-raised");
@@ -546,7 +549,7 @@ describe("raccoon-vtt: placing on the map by keys", { timeout: 600_000 }, () => 
     await dm.keyboard.press("e");
     await says(dm, "The view turned. Steps count from here.");
     await dm.keyboard.press("ArrowLeft");
-    await says(dm, /^1 square left from where it started\./);
+    await says(dm, /^1 square left from where it started, at [A-Z]+\d+\./);
     await placing(1, () => row(dm).getByRole("button", { name: "Place at the marker", exact: true }).click());
     await clearTokens();
     await dm.evaluate(() => (globalThis as unknown as { __rvttIsoHook: { pick(p: string): void } }).__rvttIsoHook.pick("follow"));

@@ -122,7 +122,14 @@ export function markerRecounted(m: Marker): Marker {
   return { ...m, steps: { x: 0, y: 0 }, edge: false, moved: false };
 }
 
-export const MARKER_SHOWN = "In the middle of the view.";
+/** ", at G7", the cell the marker stands on as the Outliner and the spoken moves name a creature's (lib/cellWords.ts), or nothing for a cell off the map. */
+const atCell = (cell: string | null) => (cell === null ? "" : `, at ${cell}`);
+
+/** Said as the marker shows. */
+export function markerShown(cell: string | null): string {
+  return `In the middle of the view${atCell(cell)}.`;
+}
+
 export const MARKER_TURNED = "The view turned. Steps count from here.";
 /** After a scene or a floor change, which lets go of what waited (canvas/Stage.tsx deactivates the tool for it). */
 export const MARKER_STOPPED = "The marker stopped. Another map is showing, so pick what to place again.";
@@ -130,12 +137,12 @@ const MAP_ENDS = "The map ends here.";
 
 /**
  * What is said after a press: how far the marker stands from where it
- * started, then the ground it stands on where that is raised. A press that
+ * started and on which cell, then the ground there where that is raised. A press that
  * the edge cut short says so after, and one the edge stopped says only that.
  */
-export function markerWords(m: Marker, unit: "square" | "hex", groundFt: number): string {
+export function markerWords(m: Marker, unit: "square" | "hex", groundFt: number, cell: string | null): string {
   if (m.edge && !m.moved) return MAP_ENDS;
-  const parts = [stepsWords(m.steps, unit)];
+  const parts = [`${stepsWords(m.steps, unit)}${atCell(cell)}.`];
   if (groundFt > 0) parts.push(`On ground ${groundFt} ft up.`);
   if (m.edge) parts.push(MAP_ENDS);
   return parts.join(" ");
@@ -147,9 +154,9 @@ function stepsWords(steps: Marker["steps"], unit: "square" | "hex"): string {
     { n: Math.abs(steps.y), way: steps.y > 0 ? "down" : "up" },
   ].filter((w) => w.n > 0);
   const [first, second] = ways;
-  if (!first) return "Back where it started.";
+  if (!first) return "Back where it started";
   const word = first.n === 1 ? unit : unit === "hex" ? "hexes" : "squares";
-  return `${first.n} ${word} ${first.way}${second ? ` and ${second.n} ${second.way}` : ""} from where it started.`;
+  return `${first.n} ${word} ${first.way}${second ? ` and ${second.n} ${second.way}` : ""} from where it started`;
 }
 
 /** The marker's own name for a screen reader. */

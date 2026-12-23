@@ -70,13 +70,13 @@ describe("the marker's keys", () => {
     host.step([1, 0], 1);
     assert.deepEqual(marker()?.at, { x: 7.5, y: 9.5 }, "the first press shows it and moves nothing");
     assert.equal(log.focused, 1);
-    assert.equal(said(), "In the middle of the view.");
+    assert.equal(said(), "In the middle of the view, at H10.");
     host.step([1, 0], 1);
     assert.deepEqual(marker()?.at, { x: 8.5, y: 9.5 });
-    assert.equal(said(), "1 square right from where it started. On ground 10 ft up.");
+    assert.equal(said(), "1 square right from where it started, at I10. On ground 10 ft up.");
     host.step([0, -1], 5);
     assert.deepEqual(marker()?.at, { x: 8.5, y: 4.5 });
-    assert.equal(said(), "1 square right and 5 up from where it started.");
+    assert.equal(said(), "1 square right and 5 up from where it started, at I5.");
   });
 
   test("a held arrow is heard once, half a second after the last repeat", () => {
@@ -88,9 +88,9 @@ describe("the marker's keys", () => {
       host.step([0, -1], 1, true);
       mock.timers.tick(100);
     }
-    assert.equal(said(), "1 square up from where it started.", "the repeats are not said as they come");
+    assert.equal(said(), "1 square up from where it started, at H9.", "the repeats are not said as they come");
     mock.timers.tick(400);
-    assert.equal(said(), "4 squares up from where it started.");
+    assert.equal(said(), "4 squares up from where it started, at H6.");
     mock.timers.reset();
   });
 
@@ -100,9 +100,9 @@ describe("the marker's keys", () => {
     host.show();
     host.step([0, -1], 1, true);
     host.step([0, 1], 1);
-    assert.equal(said(), "Back where it started.");
+    assert.equal(said(), "Back where it started, at H10.");
     mock.timers.tick(1000);
-    assert.equal(said(), "Back where it started.");
+    assert.equal(said(), "Back where it started, at H10.");
     mock.timers.reset();
   });
 
@@ -113,7 +113,7 @@ describe("the marker's keys", () => {
     const g = gridOfShape("hexRows") as HexGrid;
     assert.equal(state.scenes.s1!.gridShape, "hexRows");
     assert.deepEqual(marker()?.at, hexCenter(g, hexAt(g, marker()!.at)));
-    assert.match(said(), /^1 hex right from where it started\./);
+    assert.match(said(), /^1 hex right from where it started, at [A-Z]\d+\./);
   });
 });
 
@@ -188,7 +188,7 @@ describe("placing at the marker", () => {
     assert.deepEqual([log.sent, log.notes, log.selected], [[], ["Mira was deleted, so nothing was placed."], []]);
     assert.equal(local.tool, "add-token");
     assert.ok(marker());
-    assert.equal(said(), "In the middle of the view.", "nothing says it was placed");
+    assert.equal(said(), "In the middle of the view, at H10.", "nothing says it was placed");
   });
 
   test("a refused create places nothing and adds no second message to the refusal's own", () => {
