@@ -5,8 +5,10 @@ import { savedEncounterInputSchema } from "#shared/protocol.ts";
 import { loadMonsters } from "#shared/srd/monsters.ts";
 import { customMonster } from "#shared/testutil.ts";
 import {
+  addedWords,
   addGroup,
   addMonster,
+  countOf,
   creatureCount,
   draftOf,
   emptyDraft,
@@ -48,6 +50,23 @@ describe("encounter draft", () => {
     assert.ok(savedEncounterInputSchema.safeParse(encounterInput("e2", d)).success);
     assert.equal(setCount(d, 0, 0).monsters[0]!.count, 1);
     assert.deepEqual(removeLine(d, 0).monsters.length, 19);
+  });
+
+  test("a monster counts on every line of it, in its lair and out, and what an add says counts them the same", () => {
+    const before: Draft = { ...emptyDraft(), monsters: [{ monsterId: "m1", count: 2, inLair: true }, { srdId: "m1", count: 7 }] };
+    const after = addMonster(before, { monsterId: "m1" });
+    assert.deepEqual([countOf(before, { monsterId: "m1" }), countOf(after, { monsterId: "m1" }), countOf(after, { srdId: "m1" }), countOf(after, { srdId: "wolf" })], [2, 3, 7, 0]);
+    assert.equal(addedWords(before, after, { monsterId: "m1" }, "Crypt Keeper"), "Crypt Keeper added. 3 in this encounter.");
+  });
+
+  test("an add names the limit it reached: 50 creatures fill the encounter, and a 20th kind does not", () => {
+    const kinds = (n: number): Draft => ({ ...emptyDraft(), monsters: Array.from({ length: n }, (_, i) => ({ srdId: `monster-${i}`, count: 1 })) });
+    const said = (before: Draft, srdId: string) => addedWords(before, addMonster(before, { srdId }), { srdId }, "Wolf");
+    assert.equal(said(kinds(18), "wolf"), "Wolf added. 1 in this encounter.", "the 19th kind");
+    assert.equal(said(kinds(19), "wolf"), "Wolf added. 1 in this encounter. This encounter holds the most kinds of monster.");
+    assert.equal(said(kinds(20), "monster-3"), "Wolf added. 2 in this encounter.", "one more of a kind it holds says nothing of kinds");
+    assert.equal(said(setCount(kinds(2), 0, 48), "monster-1"), "Wolf added. 2 in this encounter. The encounter is full.");
+    assert.equal(said(setCount(kinds(19), 0, 31), "wolf"), "Wolf added. 1 in this encounter. The encounter is full.", "both limits at once: only the one that stops every row");
   });
 
   test("a save creates the whole draft, and an edit sends only what changed", () => {

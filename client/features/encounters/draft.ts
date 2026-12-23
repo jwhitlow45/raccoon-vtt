@@ -46,6 +46,11 @@ export function creatureCount(monsters: readonly SavedEncounterMonster[]): numbe
   return monsters.reduce((n, m) => n + m.count, 0);
 }
 
+/** How many of one monster the encounter holds, on every line of it, in its lair and out. */
+export function countOf(draft: Draft, ref: MonsterRef): number {
+  return creatureCount(draft.monsters.filter((m) => sameMonster(m, ref)));
+}
+
 /** How many more creatures fit under MAX_ENCOUNTER_CREATURES. */
 export function roomLeft(draft: Draft): number {
   return MAX_ENCOUNTER_CREATURES - creatureCount(draft.monsters);
@@ -61,6 +66,19 @@ export function addMonster(draft: Draft, ref: MonsterRef): Draft {
   if (i >= 0) return setCount(draft, i, draft.monsters[i]!.count + 1);
   if (draft.monsters.length >= MAX_ENCOUNTER_KINDS) return draft;
   return { ...draft, monsters: [...draft.monsters, { ...ref, count: 1 }] };
+}
+
+/**
+ * What an accepted addMonster says: the monster, how many of it there are
+ * now, and the limit the press reached. Only 50 creatures fill an
+ * encounter: at 20 kinds the ones already in it can still grow, so that
+ * limit has words of its own, and none when both are reached at once.
+ */
+export function addedWords(before: Draft, after: Draft, ref: MonsterRef, name: string): string {
+  const added = `${name} added. ${countOf(after, ref)} in this encounter.`;
+  if (roomLeft(after) <= 0) return `${added} The encounter is full.`;
+  const kinds = after.monsters.length;
+  return kinds > before.monsters.length && kinds >= MAX_ENCOUNTER_KINDS ? `${added} This encounter holds the most kinds of monster.` : added;
 }
 
 /** A line's count, kept from 1 up to what still fits. */

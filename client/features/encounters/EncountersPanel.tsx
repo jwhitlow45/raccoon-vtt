@@ -1,5 +1,5 @@
 import { pointerWords } from "../../lib/pointerWords.ts";
-import { useDeferredValue, useMemo, useState, type MouseEvent } from "react";
+import { Fragment, useDeferredValue, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type RefObject } from "react";
 import type { CustomMonster, PartyGroup, SavedEncounter, SavedEncounterMonster } from "#shared/model.ts";
 import { LIMITS } from "#shared/limits.ts";
 import { MAX_ENCOUNTER_CREATURES, MAX_ENCOUNTER_KINDS, MAX_PARTY_GROUPS, savedEncounterInputSchema } from "#shared/protocol.ts";
@@ -15,13 +15,18 @@ import { Loading } from "../../components/Loading.tsx";
 import { Notice } from "../../components/Notice.tsx";
 import { Help, Section } from "../../components/Panel.tsx";
 import { Row } from "../../components/Row.tsx";
-import { canFocus } from "../../lib/opener.ts";
+import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
+import { canFocus, focusThere } from "../../lib/opener.ts";
+import { nearInScrollBox } from "../../lib/reveal.ts";
+import { useSaid } from "../../lib/said.ts";
 import { useUnsavedInput, useUnsavedSince } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomScope } from "../../state/scope.ts";
 import { fightAhead } from "../../state/store.ts";
 import type { RoomView } from "../../state/types.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
+import { effectiveZoom } from "../device/layout.ts";
+import type { AnchorScroller } from "../dice/headerAnchor.ts";
 import { useFightAhead } from "../encounter/hooks.ts";
 import { viewOf } from "../monsters/draft.ts";
 import type { Placed } from "../placing/placers.ts";
@@ -39,8 +44,10 @@ import { DIFFICULTY_LABEL, difficultyOf, encounterXp, partyBudgets, partyFromCha
 import { BudgetView } from "./Budget.tsx";
 import { dropPlan, placeDrop, planTokens, type DropOptions, type DropPlan } from "./drop.ts";
 import {
+  addedWords,
   addGroup,
   addMonster,
+  countOf,
   creatureCount,
   draftOf,
   emptyDraft,
@@ -58,6 +65,7 @@ import {
   type Draft,
   type MonsterRef,
 } from "./draft.ts";
+import { HoldStill } from "./holdStill.ts";
 import { useSrdMonsters, type SrdList } from "./useSrd.ts";
 import { SrdLoadFailed } from "../monsters/SrdLoadFailed.tsx";
 import { PartyEditor } from "./PartyEditor.tsx";
@@ -76,16 +84,14 @@ const MAX_RESULTS = 30;
 export default function EncountersPanel(props: PanelProps) {
   const srd = useSrdMonsters();
   const [open, setOpen] = useState<{ id: string | null; key: number } | null>(null);
+  const foot = useRef<HTMLDivElement>(null);
   if (open) {
     return (
-      <Builder
-        key={open.key}
-        id={open.id}
-        srd={srd}
-        close={props.close}
-        onBack={() => setOpen(null)}
-        onSaved={(id) => setOpen({ id, key: open.key + 1 })}
-      />
+      <Fragment key={open.key}>
+        <Builder id={open.id} srd={srd} close={props.close} foot={foot} onBack={() => setOpen(null)} onSaved={(id) => setOpen({ id, key: open.key + 1 })} />
+        {/* Room at the editor's foot for the scroll that keeps a pressed Add one row still where the content is too short (holdStill.ts). Its height is set there, never by React. Outside the editor's grid, whose gap an empty row would still take. */}
+        <div ref={foot} aria-hidden="true" data-encounter-foot="" />
+      </Fragment>
     );
   }
   return <EncounterList srd={srd} onOpen={(id) => setOpen({ id, key: 0 })} />;
@@ -153,7 +159,7 @@ function summary(e: SavedEncounter, srd: SrdList, monsters: Readonly<Record<stri
   return parts.join(" · ");
 }
 
-function Builder(props: { id: string | null; srd: SrdList; close: PanelClose; onBack(): void; onSaved(id: string): void }) {
+function Builder(props: { id: string | null; srd: SrdList; close: PanelClose; foot: RefObject<HTMLDivElement | null>; onBack(): void; onSaved(id: string): void }) {
   const actions = useRoomActions();
   const saved = useRoomView((s) => (props.id === null ? undefined : s.view?.savedEncounters[props.id]));
   const monsters = useRoomMonsters();
@@ -252,7 +258,7 @@ function Builder(props: { id: string | null; srd: SrdList; close: PanelClose; on
             onRemove={() => edit(removeLine(draft, i))}
           />
         ))}
-        <AddMonsters srd={props.srd} monsters={monsters} draft={draft} onAdd={(ref) => edit(addMonster(draft, ref))} />
+        <AddMonsters srd={props.srd} monsters={monsters} draft={draft} foot={props.foot} onAdd={edit} />
       </Section>
 
       <PlaceSection draft={draft} srd={props.srd} close={props.close} />
@@ -437,7 +443,8 @@ export function MonsterLine(props: {
 
 type Candidate = { key: string; ref: MonsterRef; view: StatBlockMonster; room: boolean };
 
-function AddMonsters(props: { srd: SrdList; monsters: Readonly<Record<string, CustomMonster>> | undefined; draft: Draft; onAdd(ref: MonsterRef): void }) {
+/** The search and its results, each adding one of its monster. `foot` is the spacer at the editor's end, and `onAdd` hears the draft a press made. */
+export function AddMonsters(props: { srd: SrdList; monsters: Readonly<Record<string, CustomMonster>> | undefined; draft: Draft; foot: RefObject<HTMLDivElement | null>; onAdd(next: Draft): void }) {
   const [query, setQuery] = useState("");
   const deferred = useDeferredValue(query.trim());
   const { filters, setFilters } = useMonsterFilters();
@@ -459,6 +466,45 @@ function AddMonsters(props: { srd: SrdList; monsters: Readonly<Record<string, Cu
   }, [own, srd, deferred, deferredFilters, searching]);
   const full = roomLeft(props.draft) <= 0;
   const kindsFull = props.draft.monsters.length >= MAX_ENCOUNTER_KINDS;
+
+  const [said, say] = useSaid();
+  const { foot } = props;
+  const [hold] = useState(
+    () =>
+      new HoldStill<HTMLElement>({
+        top: (row) => row.getBoundingClientRect().top,
+        scroller: (row) => row.closest<HTMLElement>("[data-pane-body]") as (HTMLElement & AnchorScroller) | null,
+        zoom: (scroller) => effectiveZoom(scroller as unknown as HTMLElement),
+        spacer: (px) => {
+          if (foot.current) foot.current.style.height = `${px}px`;
+        },
+      }),
+  );
+  const limit = useRef<HTMLDivElement>(null);
+  const toLimit = useRef(false);
+  const add = (c: Candidate, row: HTMLElement) => {
+    const next = addMonster(props.draft, c.ref);
+    const focused = document.activeElement === row;
+    const added = hold.press(row, () => {
+      props.onAdd(next);
+      return next !== props.draft;
+    });
+    if (!added) return;
+    say(addedWords(props.draft, next, c.ref, c.view.name));
+    toLimit.current = focused && roomLeft(next) <= 0;
+  };
+  useLayoutEffect(() => {
+    hold.settle();
+    if (!toLimit.current) return;
+    toLimit.current = false;
+    // The press that filled the encounter turned its own row off, and focus left on it would fall to the page. The line is no text field, so a phone's keyboard stays shut.
+    if (!limit.current) return;
+    nearInScrollBox(limit.current);
+    focusThere(limit.current);
+  }, [hold, props.draft]);
+  useLayoutEffect(() => hold.letGo(), [hold, query, filters]);
+  useLayoutEffect(() => () => hold.unmount(), [hold]);
+
   return (
     <div style={{ display: "grid", gap: theme.space(2), marginTop: theme.space(1) }}>
       <MonsterFilterBar filters={filters} onChange={setFilters} count={props.srd.list ? (searching ? results.length : own.length + srd.length) : null}>
@@ -472,7 +518,14 @@ function AddMonsters(props: { srd: SrdList; monsters: Readonly<Record<string, Cu
           style={{ flex: 1, width: "100%" }}
         />
       </MonsterFilterBar>
-      {full ? <Help>An encounter holds at most {MAX_ENCOUNTER_CREATURES} creatures.</Help> : null}
+      <div role="status" style={VISUALLY_HIDDEN}>
+        <span key={said.key}>{said.text}</span>
+      </div>
+      {full ? (
+        <div ref={limit} tabIndex={-1}>
+          <Help>An encounter holds at most {MAX_ENCOUNTER_CREATURES} creatures.</Help>
+        </div>
+      ) : null}
       {searching ? <SrdStatus srd={props.srd} /> : null}
       {!searching && own.length === 0 ? <Help>Search or filter the 330 SRD monsters and this room's own.</Help> : null}
       <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: theme.space(1) }}>
@@ -481,16 +534,7 @@ function AddMonsters(props: { srd: SrdList; monsters: Readonly<Record<string, Cu
           const blocked = full || (kindsFull && !has);
           return (
             <li key={c.key}>
-              <Row
-                label={`Add one ${c.view.name}`}
-                disabled={blocked}
-                onClick={() => props.onAdd(c.ref)}
-                leading={<Icon name="plus" size="sm" />}
-                title={c.view.name}
-                // Under the name, as the encounters' own rows give their count and XP: beside it with "This room" they left a phone at 130% no room for the name (ENC-LINE-320).
-                detail={`CR ${c.view.cr} · ${xpText(c.view.xp)}`}
-                trailing={c.room ? <RoomBadge /> : undefined}
-              />
+              <AddRow candidate={c} count={countOf(props.draft, c.ref)} disabled={blocked} onAdd={add} />
             </li>
           );
         })}
@@ -501,5 +545,26 @@ function AddMonsters(props: { srd: SrdList; monsters: Readonly<Record<string, Cu
       ) : null}
       {kindsFull && !full ? <Help>An encounter holds at most {MAX_ENCOUNTER_KINDS} kinds of monster.</Help> : null}
     </div>
+  );
+}
+
+/** One result. How many the encounter already holds leads its detail, so a narrow row's ellipsis cuts the XP and never the count. */
+export function AddRow(props: { candidate: Candidate; count: number; disabled: boolean; onAdd(candidate: Candidate, row: HTMLElement): void }) {
+  const { view, room } = props.candidate;
+  const row = useRef<HTMLButtonElement>(null);
+  return (
+    <Row
+      ref={row}
+      label={`Add one ${view.name}`}
+      disabled={props.disabled}
+      onClick={() => {
+        if (row.current) props.onAdd(props.candidate, row.current);
+      }}
+      leading={<Icon name="plus" size="sm" />}
+      title={view.name}
+      // Under the name, as the encounters' own rows give their count and XP: beside it with "This room" they left a phone at 130% no room for the name (ENC-LINE-320).
+      detail={`${props.count > 0 ? `×${props.count} · ` : ""}CR ${view.cr} · ${xpText(view.xp)}`}
+      trailing={room ? <RoomBadge /> : undefined}
+    />
   );
 }
