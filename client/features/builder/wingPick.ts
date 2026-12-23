@@ -98,13 +98,19 @@ export function wingOff(scene: Pick<Scene, "autoWalls">): string | null {
  * those makes a wall under some automatic walls rule (autoWalls.ts
  * `autoWallBetween`: water beside empty ground is walled under "all"), so
  * whether one stands now is left to the tap, which says why it cannot join.
+ * A hex scene has no automatic walls and its wings join free walls alone,
+ * so nothing else counts there.
  */
-export function wingNoWall(chunks: Readonly<Record<string, BuildChunk>>, sceneId: string): boolean {
-  return !sceneChunks(chunks, sceneId).some(holdsWall);
+export function wingNoWall(chunks: Readonly<Record<string, BuildChunk>>, scene: Pick<Scene, "id" | "gridShape">): boolean {
+  return !sceneChunks(chunks, scene.id).some(isHex(sceneGrid(scene)) ? hasFreeWall : holdsWall);
+}
+
+function hasFreeWall(chunk: BuildChunk): boolean {
+  return (chunk.walls?.length ?? 0) > 0;
 }
 
 function holdsWall(chunk: BuildChunk): boolean {
-  if ((chunk.walls?.length ?? 0) > 0 || Object.keys(chunk.cells).length > 0) return true;
+  if (hasFreeWall(chunk) || Object.keys(chunk.cells).length > 0) return true;
   if (Object.values(chunk.edges).some((edge) => edge.kind !== "none")) return true;
   return chunk.up !== undefined && /[^.]/.test(chunk.up);
 }
@@ -705,7 +711,7 @@ function wingDown(p: ToolPointer, ctx: ToolContext): void {
   const { store, gesture } = ctx.scope.get(builderSlot);
   const view = ctx.getState().floorView;
   // The row's line says why nothing starts. A note of it would stand on once walls are back.
-  if (wingOff(ctx.scene) !== null || (view && wingNoWall(view.buildChunks, ctx.scene.id))) {
+  if (wingOff(ctx.scene) !== null || (view && wingNoWall(view.buildChunks, ctx.scene))) {
     store.setState({ note: null });
     return;
   }

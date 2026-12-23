@@ -693,7 +693,7 @@ The Builder tool is the DM's. Its mode picker shows every mode as an even tile w
   - A tap near no wall, at any zoom, clears the join while the wing pane is closed, and the row says "No wall there. Tap a wall or door between floor and empty ground.", or on hexes "No wall there. Tap a wall with empty ground beyond it." ("Click" on a computer). With the pane open it keeps the join and clears the row's note.
   - Generate a wing is off until both are set.
   - **Where no wing can start**, the row says why and offers **Generate a dungeon** in place of Generate a wing, and a drag draws no area.
-    - With nothing built it says "A wing joins a room's wall, and this map has no walls yet. Draw a room first, or generate a whole dungeon as a new scene." On a scene of several floors it also names a generated floor from the scene's Floors.
+    - With nothing built, or on hexes with no wall line, it says "A wing joins a room's wall, and this map has no walls yet. Draw a room first, or generate a whole dungeon as a new scene." On a scene of several floors it also names a generated floor from the scene's Floors.
     - On a scene whose Automatic walls are Off it says "Automatic walls are off on this scene, so a wing would stand without walls. Turn them on in Walls and movement to add one."
     - Generate a dungeon opens the dialog on this scene's grid with the choices last used on this device. Make the scene adds a new scene named Dungeon, which keeps this scene's Isometric suggestion, and opens it in the Map builder on Brush. This scene stays as it was.
     - The button is off in a room that holds all its 50 scenes, floors counted, and the row says so.

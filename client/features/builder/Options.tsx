@@ -195,7 +195,8 @@ export default function BuilderOptions() {
   }, [wingElsewhere, builderState]);
   const wingLine = useWingLine(s.mode === "wing" ? s.wing : null, sceneId);
   const chunks = useRoomView((v) => (s.mode === "wing" ? v.floorView?.buildChunks : undefined));
-  const noWall = useMemo(() => chunks !== undefined && sceneId !== null && wingNoWall(chunks, sceneId), [chunks, sceneId]);
+  const gridShape = scene?.gridShape;
+  const noWall = useMemo(() => chunks !== undefined && sceneId !== null && wingNoWall(chunks, { id: sceneId, gridShape }), [chunks, sceneId, gridShape]);
   // Picks and a note left from before the last wall went ask for a wall that is not there. An area dragged as it went lands after, so this follows the picks too.
   const wingStranded = noWall && (s.wing !== null || s.note !== null);
   useEffect(() => {

@@ -164,15 +164,15 @@ describe("the wing mode's words", () => {
 // ------------------------------------------------------------ a map with no wall to join
 
 describe("a scene with nothing built", () => {
-  const none = (input: Parameters<typeof chunksOf>[1]) => wingNoWall(chunksOf("s1", input), "s1");
+  const none = (input: Parameters<typeof chunksOf>[1]) => wingNoWall(chunksOf("s1", input), { id: "s1" });
 
   test("has no wall, and neither has one with only No wall marks, heights, or stair and difficult ground marks all cleared", () => {
-    assert.equal(wingNoWall({}, "s1"), true);
+    assert.equal(wingNoWall({}, { id: "s1" }), true);
     assert.equal(none({ edges: { "4,4,w": { kind: "none" } } }), true);
     assert.equal(none({ heights: { "4,4": 10 } }), true);
     const cleared = chunksOf("s1", { edges: { "4,4,w": { kind: "none" } } });
     for (const chunk of Object.values(cleared)) Object.assign(chunk, { up: ".".repeat(256), rough: "d".repeat(256), walls: [] });
-    assert.equal(wingNoWall(cleared, "s1"), true);
+    assert.equal(wingNoWall(cleared, { id: "s1" }), true);
   });
 
   test("any floor, water, stair mark, drawn edge or free wall may make one", () => {
@@ -182,11 +182,21 @@ describe("a scene with nothing built", () => {
     assert.equal(none({ walls: hexRoom(ROWS, 4, 4, 1, 1) }), false);
     const stair = chunksOf("s1", { edges: { "4,4,w": { kind: "none" } } });
     for (const chunk of Object.values(stair)) chunk.up = `${".".repeat(255)}n`;
-    assert.equal(wingNoWall(stair, "s1"), false);
+    assert.equal(wingNoWall(stair, { id: "s1" }), false);
   });
 
   test("reads its own scene's build alone", () => {
-    assert.equal(wingNoWall(chunksOf("other", { cells: { "4,4": "stone" } }), "s1"), true);
+    assert.equal(wingNoWall(chunksOf("other", { cells: { "4,4": "stone" } }), { id: "s1" }), true);
+  });
+
+  test("on hexes only a wall line counts, since a stair or raised ground there never makes a wall", () => {
+    for (const g of [ROWS, COLUMNS]) {
+      const marked = chunksOf("s1", { edges: { "4,4,w": { kind: "wall" } }, heights: { "4,4": 10 }, cells: { "5,5": "stone" } });
+      for (const chunk of Object.values(marked)) chunk.up = `${".".repeat(255)}n`;
+      const { gridShape } = hexScene(g, []).scene;
+      assert.equal(wingNoWall(marked, { id: "s1", gridShape }), true, g.orient);
+      assert.equal(wingNoWall(chunksOf("s1", { walls: hexRoom(g, 4, 4, 1, 1) }), { id: "s1", gridShape }), false, g.orient);
+    }
   });
 
   test("its words", () => {
@@ -217,7 +227,10 @@ describe("a press in Add a wing", () => {
   }
 
   test("draws no area on a scene with nothing built or with automatic walls off, and leaves no note, so none stands once walls are back", () => {
-    for (const at of [squareRoom({}), squareRoom({ cells: rect(4, 4, 6, 6) }, { autoWalls: "off" })]) {
+    const hexStair = hexScene(ROWS, []);
+    hexStair.view.buildChunks = chunksOf("s1", { heights: { "4,4": 5 } });
+    for (const chunk of Object.values(hexStair.view.buildChunks)) chunk.up = `${".".repeat(255)}n`;
+    for (const at of [squareRoom({}), squareRoom({ cells: rect(4, 4, 6, 6) }, { autoWalls: "off" }), hexStair]) {
       const t = table(at);
       t.store.setState({ note: "No wall there." });
       assert.equal(t.drag([20, 20], [40, 40]), null);

@@ -83,6 +83,14 @@ describe("Add a wing where no wing can start", () => {
     assert.deepEqual([room_.wing, room_.dungeon], ["off", null]);
   });
 
+  test("a hex map with one stair marked still has no wall, and with a wall line it has", () => {
+    const hexes = room({ scenes: scenes({ gridShape: "hexRows" }) });
+    const stair = draw(table({ ...hexes, buildChunks: { "s1:0,0": { ...ROOM_CHUNK, cells: {}, up: `n${".".repeat(255)}` } } }));
+    assert.deepEqual([stair.line, stair.wing, stair.dungeon], [WING_NO_WALL, null, "on"]);
+    const walled = draw(table({ ...hexes, buildChunks: { "s1:0,0": { ...ROOM_CHUNK, cells: {}, walls: [{ id: "w1", a: [0, 0], b: [1, 0], f: { kind: "wall" } }] } } }));
+    assert.deepEqual([walled.wing, walled.dungeon], ["off", null]);
+  });
+
   test("automatic walls off keeps its own line, built or not, and offers a whole dungeon", () => {
     const off = room({ scenes: scenes({ autoWalls: "off" }) });
     for (const state of [off, built(off)]) {
