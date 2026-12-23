@@ -741,6 +741,8 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocket {
     unansweredK = null;
     sceneInFlight = false;
     madeHere.clear();
+    // The next server may be the older one again, put back after a deploy that went wrong. It says its version as the room opens, and the note starts over then.
+    buildReloadTimer.clear();
     helloWhileOpen = false;
     ephQueue.clear();
     // Queued ends go with the socket, whose close the server ends its previews by, and so does each preview's window.
@@ -973,7 +975,7 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocket {
     if (buildReloadTimer.pending || reloadWaits()) return;
     // Pending before the note, which publishes a store change that asks this function again.
     buildReloadTimer.set(BUILD_RELOAD_NOTE_MS, () => {
-      if (phase !== "open" || reloadWaits()) return;
+      if (newerBuild !== serverOp || phase !== "open" || reloadWaits()) return;
       if (!reload.remember(serverOp)) return noReload(serverOp);
       reload.reload();
     });
@@ -1136,8 +1138,11 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocket {
         }
         return;
       case "build":
-        // The answers kept are for the version before.
-        if (newerBuild !== msg.opVersion) noReloadFor = reloadFor = null;
+        // The answers kept, and a reload counted down, are for the version before.
+        if (newerBuild !== msg.opVersion) {
+          noReloadFor = reloadFor = null;
+          buildReloadTimer.clear();
+        }
         newerBuild = msg.opVersion;
         return;
       case "takes":

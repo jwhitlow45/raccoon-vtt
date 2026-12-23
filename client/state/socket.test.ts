@@ -1911,6 +1911,34 @@ describe("a page on older code than the server (build frame)", () => {
     assert.equal(keepsNothing.reloads.length, 0);
   });
 
+  test("an update put back while the note counts down reloads nothing and records nothing, and the next one reloads after a whole note of its own", () => {
+    const b = fakeBuild(10);
+    const s = setup({ buildReload: b.build });
+    s.socket.start();
+    openWith(s, 11);
+    s.clock.advance(BUILD_RELOAD_NOTE_MS / 2);
+    // The restart closes the socket and asks for a reconnect at once.
+    s.last().drop(1012);
+    s.clock.advance(1);
+    openWith(s, 10);
+    s.clock.advance(4 * BUILD_RELOAD_NOTE_MS);
+    assert.equal(s.room.store.getState().connection, "open");
+    assert.equal(b.reloads.length, 0, "the server runs this page's own version");
+    assert.equal(b.kept.tried, null, "and 11 counts as never tried");
+    assert.equal(s.room.store.getState().updateWaiting, false);
+    s.last().drop(1012);
+    s.clock.advance(1);
+    openWith(s, 11);
+    s.clock.advance(BUILD_RELOAD_NOTE_MS / 2);
+    s.last().drop(1012);
+    s.clock.advance(1);
+    openWith(s, 12);
+    s.clock.advance(BUILD_RELOAD_NOTE_MS - 1);
+    assert.equal(b.reloads.length, 0, "11's note does not run out for 12");
+    s.clock.advance(1);
+    assert.deepEqual([b.reloads.length, b.kept.tried], [1, 12]);
+  });
+
   test("a table display, whose room reads as a player's and has no such view, still reloads", () => {
     const b = fakeBuild(10);
     // As DisplayRoom.tsx makes its store: a member of its own, in the player role.
@@ -1937,6 +1965,7 @@ describe("a page on older code than the server (build frame)", () => {
       const kept = { tried: null as number | null | "unknown" };
       const seen = new Map<number, number>();
       let server = 10;
+      let newest = 10;
       /** The version the page was last told, which its reload is for. */
       let told = 10;
       let s = setup();
@@ -1950,6 +1979,7 @@ describe("a page on older code than the server (build frame)", () => {
         b.build.reload = () => {
           assert.equal(viewing, false, `seed ${seed}: reloaded over an open view`);
           assert.equal(typed, false, `seed ${seed}: reloaded over a form with something in it`);
+          assert.equal(kept.tried, told, `seed ${seed}: reloaded for a version the server no longer runs`);
           reload();
         };
         viewing = typed = false;
@@ -1959,7 +1989,9 @@ describe("a page on older code than the server (build frame)", () => {
       fresh();
       for (let step = 0; step < 40; step++) {
         const roll = r();
-        if (roll < 0.2) server += Math.floor(r() * 2);
+        if (roll < 0.2) server = newest += Math.floor(r() * 2);
+        // A deploy put back.
+        else if (roll < 0.3) server = 10;
         if (roll < 0.7) {
           if (s.last().readyState !== 1) {
             s.clock.advance(10_000);
