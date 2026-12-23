@@ -7,7 +7,7 @@ import type { ClientOp, TokenPatch } from "#shared/protocol.ts";
 import { actor, character, token } from "#shared/testutil.ts";
 import { described, elements, markup, stands, tower, words, type On } from "../party/table.testutil.ts";
 import { tokenAccess } from "../tokens/access.ts";
-import { afterAdd, outsideParty, outsideRows } from "./sources.ts";
+import { outsideParty, outsideRows } from "./sources.ts";
 
 /*
  * The two places the map leads to the mark (docs/design/design-v1-prepared-party.md
@@ -197,13 +197,5 @@ describe("Sight sources", () => {
     assert.deepEqual(names((s) => (s.tokens.t1 = stands("t1", "camp", { visibility: "dm" }))), [], "hidden");
     assert.deepEqual(names((s) => (s.tokens.t1 = stands("t1", "camp", { kind: "object" }))), [], "an object");
     assert.deepEqual(names(() => {}, [{ token: stands("t9", "camp") }]), [], "one of its tokens lends already");
-  });
-
-  test("after a press focus goes to the next Add to the party, else the one before, else nobody's", () => {
-    const three = ["a", "b", "c"].map((id) => character(id));
-    assert.equal(afterAdd(three, "a")?.id, "b");
-    assert.equal(afterAdd(three, "b")?.id, "c");
-    assert.equal(afterAdd(three, "c")?.id, "b");
-    assert.equal(afterAdd(three.slice(0, 1), "a"), undefined);
   });
 });

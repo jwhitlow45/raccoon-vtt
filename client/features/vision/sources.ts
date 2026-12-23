@@ -88,12 +88,6 @@ export function outsideRows(characters: readonly Character[]): { shown: readonly
   return characters.length <= OUTSIDE_SHOWN + 1 ? { shown: characters, more: 0 } : { shown: characters.slice(0, OUTSIDE_SHOWN), more: characters.length - OUTSIDE_SHOWN };
 }
 
-/** Whose Add to the party takes focus as the one pressed goes with its row: the next character's, else the one before, else nobody's. */
-export function afterAdd(characters: readonly Character[], pressed: string): Character | undefined {
-  const i = characters.findIndex((c) => c.id === pressed);
-  return characters[i + 1] ?? characters[i - 1];
-}
-
 /** Why a member lends no sight, as its row says it. */
 export function noSightText(row: Pick<SourceRow, "reason" | "belowFt">): string {
   switch (row.reason) {

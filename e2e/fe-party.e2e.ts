@@ -19,8 +19,8 @@ import { openGroup } from "./helpers/groups.ts";
  *   Ask the party still has nobody to ask.
  * - P2: in the dark the display and a player see its token and torchlight,
  *   until the DM takes it out of the party.
- * - P3: Sight sources names the characters that share nothing, and Add to
- *   the party moves focus to the next, then to the list's first row.
+ * - P3: Sight sources names the characters that share nothing, and a row
+ *   whose Add to the party was pressed stays and holds the focus.
  * - P4: the page, the form and the list line up at every size, and at 200%.
  * - P5: the switch says which floor it opens, from another scene and on the
  *   players' own, and the press opens it.
@@ -322,7 +322,7 @@ describe("fe-party: a character in the party before a player plays it", { timeou
     }
   });
 
-  test("fe-party-3. Sight sources names Thorn and Wren, and Add to the party by keys moves focus to the next, then to the first row", async () => {
+  test("fe-party-3. Sight sources names Thorn and Wren, and Add to the party by keys keeps each row, which says so and holds the focus", async () => {
     await ops.send({ t: "character.create", character: { id: run.wren, name: "Wren", size: "medium", ownerIds: [], actor: actor(18) } });
     await ops.send({ t: "token.create", token: { id: uuidv7(), sceneId: run.ground, kind: "pc", name: "Wren", size: "medium", visibility: "all", disposition: "ally", actor: { ref: run.wren }, x: 7, y: 4 } });
     const list = await sightSources();
@@ -334,10 +334,12 @@ describe("fe-party: a character in the party before a player plays it", { timeou
     await shots.take(dm, "fe-party-sources");
     await pressByKeys(thorn);
     await waitFor("Thorn in the party", () => inParty(run.thorn) || null);
-    await focusIs(dm, "Add to the party, Wren", "focus after the first press");
-    await dm.keyboard.press("Enter");
+    await focusIs(dm, "In the party now", "focus after the first press");
+    // The list takes no press for 400 ms after a row changes (client/lib/pressAgain.ts), by keys as by a finger.
+    await dm.waitForTimeout(500);
+    await pressByKeys(wren);
     await waitFor("Wren in the party", () => inParty(run.wren) || null);
-    await focusIs(dm, "Thorn", "focus after the last press");
+    await focusIs(dm, "In the party now", "focus after the last press");
     assert.equal(await list.getByRole("button", { name: /^Add to the party/ }).count(), 0);
   });
 

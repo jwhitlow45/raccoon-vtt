@@ -9,6 +9,7 @@ import { Loading, useDelayed } from "../../components/Loading.tsx";
 import { Help, Note, Section } from "../../components/Panel.tsx";
 import { Segmented } from "../../components/Segmented.tsx";
 import { lineAbove } from "../../components/Row.tsx";
+import { useHeldRows, usePressGuard, useRowPlaces, type HeldRows } from "../../components/rowsInPlace.ts";
 import { SettingRow } from "../../components/SettingRow.tsx";
 import { Switch } from "../../components/Switch.tsx";
 import { isComposing } from "../../lib/composing.ts";
@@ -46,9 +47,10 @@ import {
   type LightChoice,
   type SightChoice,
 } from "./settings.ts";
-import { afterAdd, noSightText, outsideParty, outsideRows } from "./sources.ts";
+import { noSightText, outsideParty, outsideRows, type SourceRow } from "./sources.ts";
 import { usePartyReport } from "./usePartyReport.ts";
 import { useLabels } from "../../state/labels.ts";
+import { usePanelShown } from "../panels.ts";
 
 const PHASE_LIGHTS: readonly { value: LightLevel | "keep"; label: string }[] = [
   { value: "keep", label: "Leave the light" },
@@ -377,6 +379,8 @@ function HolderList(props: { sceneId: string; busy: boolean }) {
   const boxes = useRef(new Map<string, HTMLInputElement>());
   const nameId = useId();
   const underId = useId();
+  // Untick closes its question, and the next player's box comes up under the finger.
+  const guard = usePressGuard([asking ?? ""]);
   const send = (on: string[]) => {
     setRefusal(null);
     actions.dispatch({ t: "vision.holders", sceneId, on, rev: holders?.[sceneId]?.rev ?? 0 });
@@ -406,6 +410,7 @@ function HolderList(props: { sceneId: string; busy: boolean }) {
   };
   return (
     <div
+      {...guard}
       role="group"
       aria-labelledby={nameId}
       aria-describedby={underId}
@@ -523,19 +528,20 @@ function Sources(props: { sceneId: string; perPlayer: boolean }) {
   // The DM's view holds every owner and the scene's list, all lendsText reads.
   const owners = useMemo(() => (props.perPlayer && members ? { members, holders: holders ?? {}, characters: characters ?? {} } : null), [props.perPlayer, members, holders, characters]);
   const outside = useMemo(() => outsideParty({ tokens: tokens ?? {}, characters: characters ?? {}, members: members ?? {} }, props.sceneId, report.rows), [tokens, characters, members, props.sceneId, report.rows]);
-  const lending = report.rows.filter((r) => r.lends).length;
+  // One just added from the rows below is said there alone, so this list does not grow and push them down (OutsideParty).
+  const answered = useHeldRows<Character>(usePanelShown());
+  const added = [...answered.held.keys()].flatMap((id) => characters?.[id] ?? []).filter((c) => c.party === true);
+  const listed = report.rows.filter(({ token }) => !added.some((c) => "ref" in token.actor && c.id === token.actor.ref));
+  const lends = (rows: readonly SourceRow[]) => rows.some((r) => r.lends);
   return (
     <SettingRow name="Sight sources" wide>
       <div data-sight-sources style={{ display: "grid", gap: theme.space(2), width: "100%", minWidth: 0 }}>
-        {report.rows.length === 0 && outside.length === 0 ? <Note>No party creature is on this scene. Players see only what they explored before.</Note> : null}
-        {report.rows.length > 0 ? (
+        {report.rows.length === 0 && outside.length === 0 && added.length === 0 ? <Note>No party creature is on this scene. Players see only what they explored before.</Note> : null}
+        {listed.length > 0 ? (
           <ul style={SOURCE_LIST}>
-            {report.rows.map((row, i) => (
+            {listed.map((row, i) => (
               <li key={row.token.id} style={sourceRow(i === 0)}>
-                {/* Focusable from script alone: where focus goes when the last Add to the party goes (OutsideParty). */}
-                <span data-source-name={i === 0 ? "" : undefined} tabIndex={i === 0 ? -1 : undefined} style={SOURCE_NAME}>
-                  {displayName(row.token, labels)}
-                </span>
+                <span style={SOURCE_NAME}>{displayName(row.token, labels)}</span>
                 <span style={{ color: theme.color.textMuted }}>
                   Senses: {sensesShort(row.senses, feetPerCell)}. Light: {row.light ? lightText(row.light, feetPerCell) : "none"}.
                 </span>
@@ -547,13 +553,16 @@ function Sources(props: { sceneId: string; perPlayer: boolean }) {
             ))}
           </ul>
         ) : null}
-        {report.rows.length > 0 && lending === 0 ? <Note>No party creature here lends sight, so players see only what they explored before.</Note> : null}
+        {listed.length > 0 && !lends(listed) ? (
+          // As many words either way, so the rows below stay where they are.
+          <Note>{lends(report.rows) ? "No party creature above lends sight. Those you have just added to the party below do." : "No party creature here lends sight, so players see only what they explored before."}</Note>
+        ) : null}
         {report.overCap > 0 ? (
           <Note>
             {report.overCap} {report.overCap === 1 ? "creature lends" : "creatures lend"} no sight: at most {LIMITS.partySourcesPerScene} do. They stay on players' maps.
           </Note>
         ) : null}
-        {outside.length > 0 ? <OutsideParty characters={outside} /> : null}
+        {outside.length + added.length > 0 ? <OutsideParty characters={outside} added={added} answered={answered} /> : null}
       </div>
     </SettingRow>
   );
@@ -571,39 +580,48 @@ function sourceRow(first: boolean): CSSProperties {
  * party. What a character shows players stays shown for good, so one line
  * says that above the rows and each button's description holds it.
  *
- * A press takes its own row away, so focus goes to the next Add to the
- * party, else the one before, else the list's first name.
+ * One added here keeps its row until the panel is next opened, and the row
+ * says so: with the row gone, the next character's button came up under the
+ * finger, and a double tap added that one too (D-261223-138). A press takes
+ * its button away, so focus goes to those words.
  */
-function OutsideParty(props: { characters: readonly Character[] }) {
-  const { characters } = props;
+function OutsideParty(props: { characters: readonly Character[]; added: readonly Character[]; answered: HeldRows<Character> }) {
   const actions = useRoomActions();
   const staysId = useId();
-  const box = useRef<HTMLDivElement>(null);
-  const { shown, more } = outsideRows(characters);
-  const add = (characterId: string) => {
-    const next = afterAdd(characters, characterId);
-    // The list around these rows stays as the last of them goes.
-    const list = box.current?.parentElement;
-    handFocusOn(list, [...(next ? [`[data-add-party="${CSS.escape(next.id)}"]`] : []), "[data-source-name]"]);
-    actions.dispatch({ t: "character.update", characterId, patch: { party: true } });
+  const { held, hold } = props.answered;
+  const { shown, more } = outsideRows(props.characters);
+  const rows = new Map([...shown, ...props.added].map((c) => [c.id, c]));
+  const added = new Set(props.added.map((c) => c.id));
+  const keys = useRowPlaces(
+    shown.map((c) => c.id),
+    held,
+  ).filter((id) => rows.has(id));
+  const guard = usePressGuard(keys.map((id) => `${id} ${added.has(id)}`));
+  const add = (character: Character, row: HTMLElement | null) => {
+    hold(character.id, character, row);
+    handFocusOn(row, ["[data-in-party]"]);
+    actions.dispatch({ t: "character.update", characterId: character.id, patch: { party: true } });
   };
   return (
-    <div ref={box} style={{ display: "grid", gap: theme.space(1), minWidth: 0 }}>
+    <div style={{ display: "grid", gap: theme.space(1), minWidth: 0 }}>
       <Help id={staysId}>What a character shows players stays shown if you take it out of the party later.</Help>
-      <ul style={SOURCE_LIST}>
-        {shown.map((c, i) => (
-          <li key={c.id} style={sourceRow(i === 0)}>
-            <OutsideRow character={c} staysId={staysId} onAdd={() => add(c.id)} />
-          </li>
-        ))}
+      <ul {...guard} style={SOURCE_LIST}>
+        {keys.map((id, i) => {
+          const c = rows.get(id)!;
+          return (
+            <li key={id} style={{ ...sourceRow(i === 0), minHeight: held.get(id)?.height, boxSizing: "border-box", alignContent: "start" }}>
+              <OutsideRow character={c} added={added.has(id)} staysId={staysId} onAdd={(row) => add(c, row)} />
+            </li>
+          );
+        })}
       </ul>
       {more > 0 ? <Help>and {more} more characters with no player</Help> : null}
     </div>
   );
 }
 
-function OutsideRow(props: { character: Character; staysId: string; onAdd(): void }) {
-  const { character } = props;
+function OutsideRow(props: { character: Character; added: boolean; staysId: string; onAdd(row: HTMLElement | null): void }) {
+  const { character, added } = props;
   const opens = useMarkOpens(character);
   const opensId = useId();
   return (
@@ -611,16 +629,24 @@ function OutsideRow(props: { character: Character; staysId: string; onAdd(): voi
       {/* The words keep at least 8em beside the button, else it wraps under them. */}
       <div style={{ flex: "1 1 8em", minWidth: 0, display: "grid", gap: theme.space(0.5) }}>
         <span style={SOURCE_NAME}>{character.name}</span>
-        <span style={{ color: theme.color.warning }}>No player yet and not in the party: shares no sight</span>
-        {opens !== null ? (
+        {added ? (
+          <span data-in-party="" tabIndex={-1} style={{ color: theme.color.textMuted, outline: "none" }}>
+            In the party now
+          </span>
+        ) : (
+          <span style={{ color: theme.color.warning }}>No player yet and not in the party: shares no sight</span>
+        )}
+        {opens !== null && !added ? (
           <span id={opensId} style={{ marginTop: theme.space(0.5), color: theme.color.warning, overflowWrap: "anywhere" }}>
             {opens}
           </span>
         ) : null}
       </div>
-      <Button size="sm" data-add-party={character.id} aria-label={`Add to the party, ${character.name}`} aria-describedby={opens !== null ? `${opensId} ${props.staysId}` : props.staysId} onClick={props.onAdd}>
-        Add to the party
-      </Button>
+      {added ? null : (
+        <Button size="sm" aria-label={`Add to the party, ${character.name}`} aria-describedby={opens !== null ? `${opensId} ${props.staysId}` : props.staysId} onClick={(e) => props.onAdd(e.currentTarget.closest("li"))}>
+          Add to the party
+        </Button>
+      )}
     </div>
   );
 }
