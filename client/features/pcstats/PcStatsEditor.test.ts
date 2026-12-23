@@ -2,8 +2,8 @@ import { fakeWindow, page, place, press, settled, type, type PageElement } from 
 import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
 import { createStore } from "zustand";
-import { BLOCK_SAVES_TOO_FAST, CHARACTER_CHANGED } from "#shared/limits.ts";
-import type { PcRoll, PcStats } from "#shared/model.ts";
+import { BLOCK_SAVES_TOO_FAST, CHARACTER_CHANGED, LIMITS, serializedBytes } from "#shared/limits.ts";
+import { SKILL_KEYS, type PcRoll, type PcStats } from "#shared/model.ts";
 import { expectHash } from "#shared/permissions.ts";
 import { MAX_PC_ROLLS, type ClientOp } from "#shared/protocol.ts";
 import { EMPTY_PC_STATS } from "#shared/rules/pcStats.ts";
@@ -29,7 +29,9 @@ const { PcStatsEditor } = await import("./PcStatsEditor.tsx");
 
 const weapon = (id: string, name: string): PcRoll => ({ ...newRoll("weapon", id), name, dice: [{ formula: "1d4", mod: true, type: "piercing" }] });
 const DAGGER = weapon("dagger", "Dagger");
-const bree = (...rolls: PcRoll[]) => character("bree", { name: "Bree", ownerIds: [P1.memberId], stats: { ...(structuredClone(EMPTY_PC_STATS) as PcStats), rolls } });
+// Expert in everything, so the block weighs more than its rolls alone.
+const skills: PcStats["skills"] = Object.fromEntries(SKILL_KEYS.map((key) => [key, "expert"]));
+const bree = (...rolls: PcRoll[]) => character("bree", { name: "Bree", ownerIds: [P1.memberId], stats: { ...(structuredClone(EMPTY_PC_STATS) as PcStats), skills, rolls } });
 
 let leave = async () => {};
 afterEach(() => leave());
@@ -146,5 +148,32 @@ describe("a Save while someone else adds rolls to the same character", () => {
     await e.now(DAGGER);
     await e.save();
     assert.deepEqual(e.names(0), ["Dagger", "Longsword"], "and the next Save goes");
+  });
+
+  test("a block too big for both people's rolls: the editor says so, and one already closed is told without what to remove", async () => {
+    const riders = [1, 2, 3, 4].map((i) => ({ formula: "2d6+1", type: "slashing" as const, optional: true as const, name: `Extra damage when flanking ${i}` }));
+    // Under 40 rolls, and less than one Longsword short of the bound.
+    const fits: PcRoll[] = [];
+    for (const dice of [riders, weapon("s", "S").dice]) {
+      for (;;) {
+        const next = { ...weapon(`w${fits.length}`, "S"), dice };
+        if (serializedBytes(bree(...fits, next).stats) > LIMITS.pcStatsBytes) break;
+        fits.push(next);
+      }
+    }
+    assert.ok(fits.length < MAX_PC_ROLLS - 1);
+    const e = await typedLongsword();
+    await e.save();
+    await e.now(...fits);
+    await e.answer(0, ...refused(CHARACTER_CHANGED));
+    assert.equal(e.sent.length, 1, "nothing the room would refuse is sent");
+    assert.match(e.words(), /With yours it would take 12\.\d KiB, and it holds at most 12 KiB\. Remove a few rolls here, then save again\./);
+    await e.now();
+    await e.save();
+    await e.unmount();
+    await e.now(...fits);
+    await e.answer(1, ...refused(CHARACTER_CHANGED));
+    assert.equal(e.sent.length, 2);
+    assert.match(e.told.join(), /^Bree's stat block was not saved\. Bree's stat block changed while you edited it\. With yours it would take 12\.\d KiB, and it holds at most 12 KiB\.$/);
   });
 });

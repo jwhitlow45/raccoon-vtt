@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { FORMULA_ERRORS } from "#shared/dice/formula.ts";
-import { BLOCK_SAVES_TOO_FAST, LIMITS } from "#shared/limits.ts";
+import { BLOCK_SAVES_TOO_FAST, LIMITS, serializedBytes } from "#shared/limits.ts";
 import type { PcRoll, PcStats } from "#shared/model.ts";
 import { EMPTY_PC_STATS, pcDerived } from "#shared/rules/pcStats.ts";
 import { draftDirty, draftProblems, editedRoll, lateSaveText, mergeRolls, newRoll, openDraft, rollsOver, saveOutcome, savePatch, statsPatch, tidyPart, withAllBonus, withTotal, type PcDraft } from "./draft.ts";
@@ -140,11 +140,33 @@ describe("a Save's rolls over the ones there now", () => {
     assert.deepEqual(savePatch(first.draft, first.had, first.draft, live(dagger)), { stats: {} }, "two people adding a stat block keep the first one's rolls");
   });
 
-  test("more than a block holds is said here, with how many to take away", () => {
-    const list = (n: number) => Array.from({ length: n }, (_, i) => roll({ id: `r${i}` }));
-    assert.equal(rollsOver({ stats: { rolls: list(40) } }, "Bree"), null);
-    assert.equal(rollsOver({ level: 3 }, "Bree"), null);
-    assert.equal(rollsOver({ stats: { rolls: list(42) } }, "Bree"), "Rolls were added to Bree's stat block while you edited it. With yours it would hold 42, and it holds at most 40. Remove 2 here, then save again.");
+  test("more than a block holds is said here, with what to take away while there is an editor to do it in", () => {
+    const list = (n: number, over: Partial<PcRoll> = {}, tag = "r") => Array.from({ length: n }, (_, i) => roll({ id: `${tag}${i}`, ...over }));
+    assert.equal(rollsOver({ stats: { rolls: list(40) } }, "Bree", {}, true), null);
+    assert.equal(rollsOver({ level: 3 }, "Bree", {}, true), null);
+    const many = "Rolls were added to Bree's stat block while you edited it. With yours it would hold 42, and it holds at most 40.";
+    assert.equal(rollsOver({ stats: { rolls: list(42) } }, "Bree", {}, true), `${many} Remove 2 here, then save again.`);
+    assert.equal(rollsOver({ stats: { rolls: list(42) } }, "Bree", {}, false), many);
+  });
+
+  test("two drafts that fit apart and not together are measured joined, over the block that is there", () => {
+    const long: Partial<PcRoll> = { name: "Longsword of the very long and winding name", dice: [1, 2, 3, 4].map((i) => ({ formula: "2d6+1", type: "slashing", optional: true, name: `Extra damage when flanking ${i}` })) };
+    const list = (tag: string) => Array.from({ length: 14 }, (_, i) => roll({ id: `${tag}-0190f3a2-aaaa-7bbb-8ccc-${String(i).padStart(12, "0")}`, ...long }));
+    const { draft: opened, had } = openDraft({ stats: stats(), level: 3 });
+    // Of its own content, so no roll of the two lists is taken for the other's.
+    const [mine, theirs] = [list("m"), list("t").map((r) => ({ ...r, name: `${r.name}, theirs` }))];
+    const draft: PcDraft = { ...opened, stats: { ...opened.stats, rolls: mine } };
+    const live = { stats: stats({ rolls: theirs }) };
+    assert.deepEqual([draftProblems(draft), draftProblems({ stats: live.stats, level: 3 })], [[], []], "each fits");
+    const patch = savePatch(opened, had, draft, live)!;
+    assert.equal(patch.stats!.rolls!.length, 28);
+    const big = /^Bree's stat block changed while you edited it\. With yours it would take 1[3-9]\.\d KiB, and it holds at most 12 KiB\./;
+    assert.match(rollsOver(patch, "Bree", live, true)!, new RegExp(`${big.source} Remove a few rolls here, then save again\\.$`));
+    assert.match(rollsOver(patch, "Bree", live, false)!, new RegExp(`${big.source}$`));
+    // What is there counts too: a patch without rolls over a block near its bound.
+    const near = stats({ rolls: theirs });
+    while (serializedBytes(near) <= LIMITS.pcStatsBytes - 60) near.rolls = [...near.rolls, roll({ id: `f${near.rolls.length}`, name: "F", dice: [] })];
+    assert.match(rollsOver({ stats: { defenses: { acid: "resistant", cold: "resistant", fire: "resistant" } } }, "Bree", { stats: near }, true)!, /would take 12\.1 KiB/);
   });
 });
 

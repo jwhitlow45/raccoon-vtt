@@ -251,7 +251,7 @@ export function PcStatsEditor(props: { characterId: string; start?: PcStatsStart
       }
       send({ t: "saved", answer });
     };
-    const over = rollsOver(patch, who);
+    const over = rollsOver(patch, who, live, open.current);
     if (over !== null) {
       onAnswer("refused", { code: "invalid", message: over, text: over });
       return;

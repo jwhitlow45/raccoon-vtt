@@ -3,7 +3,7 @@ import { BLOCK_SAVES_TOO_FAST, LIMITS, serializedBytes } from "#shared/limits.ts
 import type { AbilityKey, Character, PcDice, PcRoll, PcStats, SkillKey } from "#shared/model.ts";
 import { stableStringify } from "#shared/project.ts";
 import { MAX_PC_ROLLS, type CharacterPatch, type PcStatsPatch } from "#shared/protocol.ts";
-import { EMPTY_PC_STATS, pcDerived, pcRollFits, type PcNumber } from "#shared/rules/pcStats.ts";
+import { applyPcStatsPatch, EMPTY_PC_STATS, pcDerived, pcRollFits, type PcNumber } from "#shared/rules/pcStats.ts";
 import type { OpAnswer, OpRefusal } from "../../state/types.ts";
 
 /**
@@ -257,11 +257,24 @@ export function tidyPart(part: PcDice): PcDice {
   return out;
 }
 
-/** Why a Save cannot go when rolls added elsewhere and the draft's come to more than a block holds. The draft's own count is a problem of its own (draftProblems). */
-export function rollsOver(patch: CharacterPatch, name: string): string | null {
-  const count = patch.stats?.rolls?.length ?? 0;
-  if (count <= MAX_PC_ROLLS) return null;
-  return `Rolls were added to ${name}'s stat block while you edited it. With yours it would hold ${count}, and it holds at most ${MAX_PC_ROLLS}. Remove ${count - MAX_PC_ROLLS} here, then save again.`;
+/**
+ * Why a Save cannot go when what others changed and the draft's come to more
+ * than a block holds, in rolls or in size. The draft alone past either is a
+ * problem of its own (draftProblems). What to do about it is left off for
+ * an editor already closed, which has nothing left to remove.
+ */
+export function rollsOver(patch: CharacterPatch, name: string, live: Pick<Character, "stats"> | undefined, open: boolean): string | null {
+  if (!patch.stats) return null;
+  const count = patch.stats.rolls?.length ?? 0;
+  if (count > MAX_PC_ROLLS) {
+    const why = `Rolls were added to ${name}'s stat block while you edited it. With yours it would hold ${count}, and it holds at most ${MAX_PC_ROLLS}.`;
+    return open ? `${why} Remove ${count - MAX_PC_ROLLS} here, then save again.` : why;
+  }
+  const { bytes, over } = sizeOf(applyPcStatsPatch(live?.stats ?? (EMPTY_PC_STATS as PcStats), patch.stats));
+  if (!over) return null;
+  // Rounded up, so one just past the bound never reads as the bound itself.
+  const why = `${name}'s stat block changed while you edited it. With yours it would take ${(Math.ceil((bytes / 1024) * 10) / 10).toFixed(1)} KiB, and it holds at most ${LIMITS.pcStatsBytes / 1024} KiB.`;
+  return open ? `${why} Remove a few rolls here, then save again.` : why;
 }
 
 export type SaveOutcome = { kind: "saved" } | { kind: "problem"; text: string; retryInMs?: number };
