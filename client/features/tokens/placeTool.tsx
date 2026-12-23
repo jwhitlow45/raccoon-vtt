@@ -1,14 +1,17 @@
 import { useStore } from "zustand";
-import type { TokenKind } from "#shared/model.ts";
+import type { RoomState, TokenKind } from "#shared/model.ts";
+import type { TokenInput } from "#shared/protocol.ts";
 import type { ToolContext, ToolDef, ToolPointer } from "../tools.ts";
 import { pointerWords } from "../../lib/pointerWords.ts";
 import { useRoomScope } from "../../state/scope.ts";
 import { useRoomUi } from "../../state/view.ts";
 import { ChoiceRows, OptButton, OptionsStrip, PickCloses, ValueChip } from "../measure/controls.tsx";
 import { placeOnGround } from "../movement/ground.ts";
+import { placeHere, placeLine, useMarkerShown } from "../placing/PlaceRow.tsx";
+import { placersSlot, type Placed, type Placer } from "../placing/placers.ts";
 import type { Point } from "./factory.ts";
 import { pendingTokens } from "./placeInputs.ts";
-import { BLANK_KINDS, PLACE_TOOL_ID, describePending, placementSlot, resetPending, setPending, type Pending } from "./placement.ts";
+import { BLANK_KINDS, PLACE_TOOL_ID, describePending, placementSlot, resetPending, setPending, stopPlacing, type Pending } from "./placement.ts";
 import { placeCycle } from "../toolChoices.ts";
 import { TOOL_ORDER } from "../toolbarOrder.ts";
 
@@ -19,27 +22,50 @@ const TAP_SLOP_PX = 10;
  * Creates the tokens the pending choice describes, spread around the tapped
  * point so a batch of goblins never stacks, then selects the last one and
  * goes back to the select tool, so the next tap selects instead of placing
- * more by accident.
+ * more by accident. With nothing placed it changes nothing, so the choice
+ * still waits for a tap (D-261222-145). A tap and the placement marker's
+ * Enter both end here.
  */
-function place(world: Point, ctx: ToolContext): void {
+export function placeAt(world: Point, ctx: ToolContext): Placed {
   const view = ctx.getState().view;
-  if (!view) return;
-  const scene = ctx.scene;
+  if (!view) return { placed: null, why: null };
   const pending = ctx.scope.get(placementSlot).store.getState().pending;
-  if (pending.kind === "batch") {
-    const placed = pending.place(world, ctx);
-    if (placed) ctx.ui.select(placed, { opens: true });
+  const out = pending.kind === "batch" ? pending.place(world, ctx) : placeTokens(pending, view, world, ctx);
+  if (out.placed !== null) {
+    ctx.ui.select(out.placed, { opens: true });
     ctx.ui.setTool("select");
-    return;
   }
-  if (pending.kind === "character" && !view.characters[pending.characterId]) return;
-  const inputs = pendingTokens(pending, { view, scene, world, newId: ctx.actions.newId });
-
-  let last: string | null = null;
-  for (const token of inputs) if (ctx.actions.dispatch({ t: "token.create", token: placeOnGround(view.buildChunks, token) }) !== null) last = token.id;
-  if (last) ctx.ui.select(last, { opens: true });
-  ctx.ui.setTool("select");
+  return out;
 }
+
+type OwnPending = Exclude<Pending, { kind: "batch" }>;
+
+function placeTokens(pending: OwnPending, view: RoomState, world: Point, ctx: ToolContext): Placed {
+  if (pending.kind === "character" && !view.characters[pending.characterId]) return { placed: null, why: `${pending.name} was deleted, so nothing was placed.` };
+  let last: string | null = null;
+  for (const token of plannedTokens(pending, view, world, ctx, ctx.actions.newId)) if (ctx.actions.dispatch({ t: "token.create", token }) !== null) last = token.id;
+  return last === null ? { placed: null, why: null } : { placed: last };
+}
+
+/** The tokens a tap at `world` creates, standing on the ground there. */
+function plannedTokens(pending: OwnPending, view: RoomState, world: Point, ctx: ToolContext, newId: () => string): TokenInput[] {
+  return pendingTokens(pending, { view, scene: ctx.scene, world, newId }).map((token) => placeOnGround(view.buildChunks, token));
+}
+
+/** What the placement marker draws and places for this tool. */
+const tokenPlacer: Placer = {
+  tool: PLACE_TOOL_ID,
+  ghosts(world, ctx) {
+    const view = ctx.getState().view;
+    if (!view) return [];
+    const pending = ctx.scope.get(placementSlot).store.getState().pending;
+    let n = 0;
+    const tokens = pending.kind === "batch" ? pending.preview(world, ctx) : plannedTokens(pending, view, world, ctx, () => `ghost${n++}`);
+    return tokens.map((token) => ({ kind: "token", token }));
+  },
+  commit: placeAt,
+  what: (ctx) => describePending(ctx.scope.get(placementSlot).store.getState().pending),
+};
 
 export const placeTool: ToolDef = {
   id: PLACE_TOOL_ID,
@@ -58,11 +84,15 @@ export const placeTool: ToolDef = {
       const start = tool.downAt;
       tool.downAt = null;
       if (!start || Math.hypot(p.screen.x - start.x, p.screen.y - start.y) > TAP_SLOP_PX) return;
-      place(p.world, ctx);
+      const out = placeAt(p.world, ctx);
+      if (out.placed === null && out.why !== null) ctx.ui.notify(out.why);
     },
     cancel(ctx) {
       ctx.scope.get(placementSlot).downAt = null;
     },
+  },
+  activate(ctx) {
+    ctx.scope.get(placersSlot).set(PLACE_TOOL_ID, tokenPlacer);
   },
   deactivate(ctx) {
     ctx.scope.get(placementSlot).downAt = null;
@@ -81,18 +111,21 @@ function PlaceOptions() {
   const scope = useRoomScope();
   const pending = useStore(scope.get(placementSlot).store, (s) => s.pending);
   const ui = useRoomUi();
+  const marked = useMarkerShown();
+  const what = describePending(pending);
   if (pending.kind !== "blank") {
     return (
       <OptionsStrip
         tool="Add token"
         task
-        line={{ tone: "hint", content: pointerWords("Tap the map to place {what}.", { what: describePending(pending) }), worded: true }}
+        line={placeLine(marked, what, { tone: "hint", content: pointerWords("Tap the map to place {what}.", { what }), worded: true })}
         slots={[
+          placeHere(2),
           {
             id: "cancel",
             priority: 1,
             control: (
-              <OptButton ends onClick={() => ui.setTool("select")}>
+              <OptButton ends onClick={() => stopPlacing(scope, ui, { restore: true })}>
                 Cancel
               </OptButton>
             ),
@@ -105,7 +138,7 @@ function PlaceOptions() {
   return (
     <OptionsStrip
       tool="Add token"
-      line={{ tone: "hint", content: "Pick a blank token, a monster or a character, then tap the map." }}
+      line={placeLine(marked, what, { tone: "hint", content: "Pick a blank token, a monster or a character, then tap the map." })}
       slots={[
         {
           id: "kind",
@@ -121,6 +154,8 @@ function PlaceOptions() {
         },
         { id: "monster", priority: 2, control: <OptButton onClick={() => ui.openPanel("monsters")}>Monster…</OptButton> },
         { id: "character", priority: 3, control: <OptButton onClick={() => ui.openPanel("characters")}>Character…</OptButton> },
+        // Last to stay in the row, so on a phone it waits in ⋯ and the row looks as it did.
+        placeHere(4),
       ]}
     />
   );

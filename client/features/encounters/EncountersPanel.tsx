@@ -35,7 +35,7 @@ import { RoomBadge } from "../monsters/MonsterList.tsx";
 import { ConfirmButton, Stepper } from "../tokens/ui.tsx";
 import { DIFFICULTY_LABEL, difficultyOf, encounterXp, partyBudgets, partyFromCharacters, partySize, xpText } from "./budget.ts";
 import { BudgetView } from "./Budget.tsx";
-import { dropPlan, sendDrop, type DropOptions } from "./drop.ts";
+import { dropPlan, sendDrop, type DropOptions, type DropPlan } from "./drop.ts";
 import {
   addGroup,
   addMonster,
@@ -309,19 +309,26 @@ function PlaceSection(props: { draft: Draft; srd: SrdList; close: PanelClose }) 
   const name = props.draft.name.trim() || "this encounter";
 
   /** The plan from the room as it is when the tokens go down, so a monster's image set in between is the one placed. */
-  const place = (room: RoomView, scene: { id: string; bounds: { w: number; h: number } } | undefined, center: Point): string | null => {
+  const planAt = (room: RoomView, scene: { id: string; bounds: { w: number; h: number } } | undefined, center: Point): DropPlan | null => {
     const view = room.view;
     if (!view || !scene) return null;
     const state = { ...view, encounter: fightAhead(room) };
-    const plan = dropPlan({ monsters: lines, resolve: (m) => resolveLine(m, srdById, state.monsters), state, scene, center, options, newId: actions.newId });
-    return sendDrop(plan, actions);
+    return dropPlan({ monsters: lines, resolve: (m) => resolveLine(m, srdById, state.monsters), state, scene, center, options, newId: actions.newId });
+  };
+  const place = (...at: Parameters<typeof planAt>): string | null => {
+    const plan = planAt(...at);
+    return plan && sendDrop(plan, actions);
   };
 
   const atTap = () => {
     setPending(scope, {
       kind: "batch",
       what: hidden ? `${name}, hidden` : name,
-      place: (world, ctx) => place(ctx.getState(), ctx.scene, world),
+      place: (world, ctx) => {
+        const placed = place(ctx.getState(), ctx.scene, world);
+        return placed === null ? { placed, why: null } : { placed };
+      },
+      preview: (world, ctx) => planAt(ctx.getState(), ctx.scene, world)?.ops.flatMap((op) => (op.t === "token.create" ? [op.token] : [])) ?? [],
     });
     ui.setTool(PLACE_TOOL_ID);
     props.close({ placing: true });

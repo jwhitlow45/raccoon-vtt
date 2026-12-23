@@ -13,6 +13,7 @@ import { usePreview } from "../features/dm/previewContext.ts";
 import { ownsEntry, sortedEntries, turnOp, turnStatus } from "../features/encounter/logic.ts";
 import { tokenAccess } from "../features/tokens/access.ts";
 import { shownRowOps } from "../features/tokens/groupEdit.ts";
+import type { Box } from "../features/placing/reveal.ts";
 import { PLACE_TOOL_ID } from "../features/tokens/placement.ts";
 import { cycleStep, type ToolCycle } from "../features/toolChoices.ts";
 import { isoOffered, kindSaid, otherViewPress, sayView, topDownTool, turnRefused } from "../features/view/choice.ts";
@@ -21,6 +22,7 @@ import { noFloorAbove, noFloorBelow } from "../features/floors/words.ts";
 import { climbKey, climbWaitSlot, sendClimb } from "../features/floors/climb.ts";
 import { pickView, readView, shownView, turnView, viewKey } from "../features/view/store.ts";
 import { toggleMute } from "../features/sound/engine/store.ts";
+import type { Point } from "../lib/camera.ts";
 import { hasKeyboard, isAppleDevice, noteKeyboard, subscribeKeyboard } from "../lib/device.ts";
 import { fullscreenSupported, toggleFullscreen } from "../lib/fullscreen.ts";
 import { displayName } from "../lib/scene.ts";
@@ -235,6 +237,12 @@ export const stageKeysSlot = scopeSlot(() => ({
   zoom: null as ((factor: number) => void) | null,
   /** Whether the active tool follows a pointer on the map now, a drag or a press not yet lifted, which a tool's key leaves alone. */
   busy: null as (() => boolean) | null,
+  /** The ground at the middle of the map in view: what the bars, the tool's options and an open sheet leave clear. Null before the canvas has a size. */
+  middle: null as (() => Point | null) | null,
+  /** That clear part of the canvas, in the canvas's own px. */
+  clear: null as (() => Box | null) | null,
+  /** Pans the map just enough to keep `box`, or where that cannot fit its `aim` cell, inside the clear part (features/placing/reveal.ts). Both in the canvas's px at the camera asked for last. */
+  reveal: null as ((box: Box, aim: Box) => void) | null,
 }));
 
 /**

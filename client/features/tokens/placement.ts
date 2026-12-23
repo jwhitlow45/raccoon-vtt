@@ -1,7 +1,16 @@
 import { createStore } from "zustand/vanilla";
+import { hasKeyboard } from "../../lib/device.ts";
+import { INPUT_ATTR } from "../../lib/inputModality.ts";
+import { focusThere, returnTarget, type Opener } from "../../lib/opener.ts";
 import { scopeSlot, type RoomScope } from "../../state/scope.ts";
+import type { RoomUi } from "../../state/store.ts";
+import { sayTool } from "../../state/toolbar.ts";
 import type { TokenKind } from "#shared/model.ts";
+import type { TokenInput } from "#shared/protocol.ts";
 import type { StatBlockMonster } from "#shared/srd/monsters.ts";
+import type { Marker } from "../placing/marker.ts";
+import type { Placed } from "../placing/placers.ts";
+import { pinSlot } from "../pins/store.ts";
 import type { ToolContext } from "../tools.ts";
 import type { MonsterDrop, Point } from "./factory.ts";
 
@@ -23,9 +32,10 @@ export type Pending =
   /**
    * Tokens another feature places around the tap, such as a saved encounter
    * (client/features/encounters). `place` sends them and returns the token
-   * to select, or null when it placed none.
+   * to select, or why it placed none. `preview` gives the tokens the same
+   * call would send, for the placement marker's ghosts, and sends nothing.
    */
-  | { kind: "batch"; what: string; place(world: Point, ctx: ToolContext): string | null };
+  | { kind: "batch"; what: string; place(world: Point, ctx: ToolContext): Placed; preview(world: Point, ctx: ToolContext): readonly TokenInput[] };
 
 export const DEFAULT_PENDING: Pending = { kind: "blank", tokenKind: "monster" };
 
@@ -37,10 +47,39 @@ export const BLANK_KINDS: readonly { value: TokenKind; label: string }[] = [
   { value: "pc", label: "Blank player character" },
 ];
 
-/** One Room page's pending choice (client/state/scope.ts), and where the tap that places it started. */
+export const PLACE_TOOL_ID = "add-token";
+const PIN_TOOL_ID = "pin";
+
+/** The placement marker's part on the map (features/placing/PlaceMarker.tsx), for the keys and the options row outside it. */
+export type PlaceHost = {
+  /** Shows the marker in the middle of the map in view, with focus on it. */
+  show(): void;
+  /** An arrow key: shows the marker at the first press, then moves it. */
+  step(arrow: readonly [number, number], by: 1 | 5): void;
+  /** Places at the marker, or with none showing in the middle of the map in view. */
+  commit(): void;
+};
+
+type PlacementState = {
+  pending: Pending;
+  /** Where the placement marker stands while it shows (features/placing/marker.ts), for Add token and the Pin tool alike. */
+  marker: Marker | null;
+  /** What had focus as the placing started, where Escape and Cancel send it back (lib/opener.ts). */
+  opener: Opener | null;
+};
+
+/** One Room page's pending choice (client/state/scope.ts), where the tap that places it started, and the placement marker that stands in for that tap under keys. */
 export const placementSlot = scopeSlot(() => ({
-  store: createStore<{ pending: Pending }>(() => ({ pending: DEFAULT_PENDING })),
+  store: createStore<PlacementState>(() => ({ pending: DEFAULT_PENDING, marker: null, opener: null })),
   downAt: null as { x: number; y: number } | null,
+  /** The marker's part on the map, set while the DM's canvas shows. */
+  host: null as PlaceHost | null,
+  /** The placing tool in use on the map, or null. The host keeps it. */
+  tool: null as string | null,
+  /** Whether the press that just started a placing shows the marker, until its tool is in use. Null when no such press waits. */
+  asked: null as boolean | null,
+  /** The last thing placed at the marker, by its id, whose pane takes focus whatever the pointer (features/pins/PinPane.tsx). */
+  keyed: null as string | null,
 }));
 
 export function setPending(scope: RoomScope, pending: Pending): void {
@@ -51,7 +90,93 @@ export function resetPending(scope: RoomScope): void {
   scope.get(placementSlot).store.setState({ pending: DEFAULT_PENDING });
 }
 
-export const PLACE_TOOL_ID = "add-token";
+/** Whether the last input was a key, for the marker, which shows when placing starts by keys (lib/inputModality.ts). */
+export function byKeys(): boolean {
+  return typeof document !== "undefined" && document.documentElement?.getAttribute?.(INPUT_ATTR) === "keys";
+}
+
+/**
+ * Starts placing `pending`: Add token comes on with it waiting for a tap on
+ * the map. Started by keys, or by a screen reader's click (`keyless`, a
+ * click whose `detail` is 0) on a device with a keyboard, the placement
+ * marker shows with focus on it. `opener` is what had focus
+ * (lib/opener.ts openerNow), read before a sheet that holds it closes.
+ */
+export function startPlacing(scope: RoomScope, ui: RoomUi, pending: Pending, how: { keyless: boolean; opener: Opener | null }): void {
+  setPending(scope, pending);
+  beginPlacing(scope, ui, PLACE_TOOL_ID, how);
+}
+
+/** The same for a tool whose own store holds what waits, as the Pin tool's does for a journal page's pin. Set that first. */
+export function beginPlacing(scope: RoomScope, ui: RoomUi, tool: string, how: { keyless: boolean; opener: Opener | null }): void {
+  const slot = scope.get(placementSlot);
+  // On a touch screen with no keyboard a screen reader's click brings no marker, whose keys it has no way to press (D-261222-146).
+  const shows = byKeys() || (how.keyless && hasKeyboard());
+  slot.store.setState({ marker: null, opener: how.opener });
+  slot.asked = shows;
+  ui.setTool(tool);
+  // A tool already in use never comes on again, so the marker shows here.
+  if (slot.tool !== tool) return;
+  slot.asked = null;
+  if (shows) slot.host?.show();
+}
+
+/** Whether `tool` has something waiting for a tap on the map: Add token always, and the Pin tool while a journal page waits or no pin's pane is open. */
+export function placingNow(scope: RoomScope, tool: string): boolean {
+  if (tool === PLACE_TOOL_ID) return true;
+  if (tool !== PIN_TOOL_ID) return false;
+  const pin = scope.get(pinSlot).store.getState();
+  return pin.placing !== null || pin.paneId === null;
+}
+
+/**
+ * Whether the selection's own keys stand aside for `tool` (D-261222-149):
+ * while Add token is in use or a journal pin waits, and with the plain Pin
+ * tool only while its marker shows, so a DM who selects a goblin and picks
+ * Pin still hides or deletes it by keys. Escape stops placing (stopPlacing)
+ * exactly then too, and goes on outward else.
+ */
+export function keysAside(scope: RoomScope, tool: string): boolean {
+  if (tool === PLACE_TOOL_ID) return true;
+  if (tool !== PIN_TOOL_ID) return false;
+  return scope.get(pinSlot).store.getState().placing !== null || scope.get(placementSlot).store.getState().marker !== null;
+}
+
+/**
+ * Stops placing, as Escape and Cancel do, and places nothing. Add token and
+ * a journal pin that waits go back to Select. The plain Pin tool stays in
+ * use and only its marker goes. `restore` sends focus back to what started
+ * the placing where focus was on the marker or on a control that went with
+ * it. It is false when another action stops the placing, which then places
+ * focus itself. With nothing being placed it does nothing.
+ */
+export function stopPlacing(scope: RoomScope, ui: RoomUi, opts: { restore: boolean }): void {
+  const slot = scope.get(placementSlot);
+  const tool = slot.tool;
+  if (tool === null || !placingNow(scope, tool)) return;
+  const { marker, opener } = slot.store.getState();
+  const plainPin = tool === PIN_TOOL_ID && scope.get(pinSlot).store.getState().placing === null;
+  if (plainPin && marker === null) return;
+  slot.store.setState({ marker: null, opener: null });
+  slot.asked = null;
+  if (!plainPin) ui.setTool("select");
+  if (!opts.restore) return;
+  sayTool(scope, "Stopped placing.");
+  focusOnceDrawn(() => returnTarget(opener));
+}
+
+/**
+ * Focuses `target` once the change just made is drawn, where that change
+ * took the focused element off the page. Focus that stands on something
+ * else by then stays there.
+ */
+export function focusOnceDrawn(target: () => HTMLElement | null): void {
+  if (typeof document === "undefined") return;
+  setTimeout(() => {
+    const active = document.activeElement;
+    if (active === null || active === document.body) focusThere(target());
+  }, 0);
+}
 
 export function describePending(p: Pending): string {
   switch (p.kind) {
