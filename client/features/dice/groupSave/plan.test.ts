@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 import { actor, castAsk, character, customMonster, effect, member, room, token } from "#shared/testutil.ts";
 import type { DiceView } from "../creature.ts";
 import { applyOp } from "#shared/reducer.ts";
-import { OUTCOME_TOO_BIG } from "#shared/protocol.ts";
+import { clientOpSchema, OUTCOME_TOO_BIG } from "#shared/protocol.ts";
 import { apply, mark, markGone, newPage, setAmount, setDc, stateOf, typeTotal, type Page } from "./chain.ts";
 import { worstCase } from "./outcome.ts";
 import { applyWaits, buildPlan, damageTo, OFF_FLOOR_WORDS, openSaveState, pageBound, rowOutcome, rowWords } from "./plan.ts";
@@ -11,7 +11,7 @@ import { groupRows } from "./rows.ts";
 import { ATTIC, GROUND, UPPER, thornToken, tower, withOpening } from "#shared/floorLinksTestutil.ts";
 import type { RoomState } from "#shared/model.ts";
 import { template } from "#shared/testutil.ts";
-import { draftOf } from "./reopen.ts";
+import { captureChoices, draftOf, restoreChoices } from "./reopen.ts";
 import { saveDraftSchema } from "./reopenContract.ts";
 import { pageSource } from "./start.ts";
 import type { Source } from "./chain.ts";
@@ -234,6 +234,37 @@ describe("the damage line's readers", () => {
     assert.equal(damageTo({ ...base, fill: { name: "Fireball", from: "", caster: "breeTok" } }, view), "all");
     assert.equal(damageTo({ ...base, fill: { name: "Fire Breath", from: "", caster: "g1" } }, view), "dm");
     assert.equal(damageTo({ ...base, secret: false, fill: null }, view), "all");
+  });
+});
+
+describe("the outcome names the creature acting (docs/design/design-v1-damage-source.md 3.5)", () => {
+  const view = room({ tokens: { g1: token("g1", { kind: "monster", name: "Goblin", actor: { inline: actor({ hp: { cur: 30, max: 30, temp: 0 } }) } }), dragon: token("dragon", { name: "Young Red Dragon" }) } });
+  const dice: DiceView = { ...DICE, view };
+  function rolled(fill: Page["fill"]): Page {
+    const base: Page = {
+      ...newPage({ id: "p", sceneId: "s1", source: { kind: "selection", tokenIds: ["g1"] }, test: { kind: "save", ability: "dex" }, dc: 15, secret: true, spell: false, switches: { dcShown: true, resultShown: true }, outcome: { damage: "14", onPass: "half" }, fill }),
+      phase: "rolled",
+      rows: groupRows(dice, ["g1"], { kind: "save", ability: "dex" }, false, new Map()),
+    };
+    return mark(base, base.rows[0]!.holder, "fail");
+  }
+  const originOf = (page: Page) => {
+    const plan = buildPlan(page, dice, [{ amount: 14 }], { plan: "plan", newId: () => "e" })!;
+    return clientOpSchema.parse(plan).t === "actor.outcome" ? plan.origin : null;
+  };
+
+  test("a stat block action's or a placed area's caster, a custom area's origin, and none without either", () => {
+    assert.deepEqual(originOf(rolled({ name: "Fire Breath", from: "", caster: "dragon" })), { tokenId: "dragon" });
+    assert.deepEqual(originOf(rolled({ name: "Secret ritual", from: "", origin: "dragon" })), { tokenId: "dragon" });
+    assert.equal(originOf(rolled({ name: "Trap", from: "" })), undefined);
+    assert.equal(originOf(rolled(null)), undefined);
+  });
+
+  test("kept through Undo, Apply again and a reload's draft", () => {
+    const page = rolled({ name: "Secret ritual", from: "", origin: "dragon" });
+    assert.equal(captureChoices(page).fill?.origin, "dragon");
+    assert.deepEqual(originOf({ ...restoreChoices("p2", captureChoices(page)), phase: "rolled" }), { tokenId: "dragon" });
+    assert.equal(saveDraftSchema.parse(draftOf({ page, reopen: null })).page.fill?.origin, "dragon");
   });
 });
 

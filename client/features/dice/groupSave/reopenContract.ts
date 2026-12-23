@@ -113,6 +113,7 @@ const fill = z.strictObject({
   recharge: z.strictObject({ holder: z.string().regex(/^[tc]:.{1,64}$/u), key: combatUseSchemas.useKey }).optional(),
   damageType: z.enum(DAMAGE_TYPES).optional(),
   caster: id.optional(),
+  origin: id.optional(),
 }).nullable() satisfies z.ZodType<Page["fill"]>;
 
 const test = z.discriminatedUnion("kind", [

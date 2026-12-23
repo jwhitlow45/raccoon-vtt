@@ -2,11 +2,32 @@ import { useEffect, useMemo, useState } from "react";
 import type { AreaTemplate } from "#shared/model.ts";
 import type { ActorTarget } from "#shared/protocol.ts";
 import { ReplaceConfirm } from "../dice/groupSave/ReplaceConfirm.tsx";
-import { areaFill } from "../dice/groupSave/fills.ts";
+import { areaFill, type FillInput } from "../dice/groupSave/fills.ts";
 import { useStartGroupSave, type StartInput } from "../dice/groupSave/start.ts";
 import { useDiceView } from "../dice/useDiceView.ts";
 import { Note } from "../tokens/ui.tsx";
 import { areaTitle } from "./labels.ts";
+
+/**
+ * What an area's group save starts with: the spell preset's fill, or with
+ * none a fill that asks the DM for the save and the damage. That fallback
+ * names the area's caster only as `origin`, the HP lines' source
+ * (docs/design/design-v1-damage-source.md 3.5, D-261222-269). As `caster`
+ * it would roll a player's creature's damage in the open, and a DM-hidden
+ * area's label with it.
+ */
+export function areaSaveInput(filled: FillInput | null, template: Pick<AreaTemplate, "id" | "casterId"> & Parameters<typeof areaTitle>[0]): StartInput {
+  const source = { kind: "area" as const, templateId: template.id };
+  if (filled) return { source, ...filled, panel: "areas" };
+  const name = areaTitle(template);
+  return {
+    source,
+    test: { kind: "save", ability: "dex" },
+    dc: null,
+    fill: { name, from: `From ${name}: no spell preset, so set the save and the damage.`, ...(template.casterId ? { origin: template.casterId } : {}) },
+    panel: "areas",
+  };
+}
 
 /**
  * An area's "Save and damage" (docs/design/design-v1-roll-options.md 5.6): starts
@@ -24,10 +45,7 @@ export function AreaSaveStart(props: { template: AreaTemplate; onDone(): void })
   const input = useMemo<StartInput | null>(() => {
     // The caster's stat block gives the DC, so the fill waits for it, and a block that failed to load leaves the DC to the DM.
     if (!dice || loading) return null;
-    const filled = areaFill(dice, template);
-    const source = { kind: "area" as const, templateId: template.id };
-    if (!filled) return { source, test: { kind: "save", ability: "dex" }, dc: null, fill: { name: areaTitle(template), from: `From ${areaTitle(template)}: no spell preset, so set the save and the damage.` }, panel: "areas" };
-    return { source, ...filled, panel: "areas" };
+    return areaSaveInput(areaFill(dice, template), template);
   }, [dice, loading, template]);
   useEffect(() => {
     if (!input || pending) return;

@@ -119,6 +119,12 @@ export type Fill = {
   damageType?: import("#shared/rules/damage.ts").DamageType;
   /** The token whose action or spell it is, whose own damage a player's creature rolls in the open. */
   caster?: string;
+  /**
+   * The token acting, for a custom area with no spell preset, where
+   * `caster` would change who reads the damage roll (D-261222-269). Only the
+   * HP lines' source reads it (docs/design/design-v1-damage-source.md 3.5).
+   */
+  origin?: string;
 };
 
 export type OutcomeForm = {

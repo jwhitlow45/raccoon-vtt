@@ -219,6 +219,23 @@ describe("the HP entry's lines on the dead (docs/design/design-v1-combat-flow.md
   });
 });
 
+describe("hpOps cites the roll a chip filled the amount from (docs/design/design-v1-damage-source.md 3.5)", () => {
+  test("damage and healing carry it, Temporary HP and Set never do", () => {
+    const roll = (change: Parameters<typeof hpOps>[1]) => hpOps([target("a")], change, false, "9:0").map((o) => (o.t === "actor.hp" ? o.roll : null));
+    assert.deepEqual(roll({ kind: "damage", amount: 7 }), ["9:0"]);
+    assert.deepEqual(roll({ kind: "heal", amount: 7 }), ["9:0"]);
+    assert.deepEqual(roll({ kind: "temp", amount: 7 }), [undefined]);
+    assert.deepEqual(roll({ kind: "set", cur: 7 }), [undefined]);
+    assert.equal("roll" in hpOps([target("a")], { kind: "damage", amount: 7 }, false)[0]!, false, "a typed entry cites nothing");
+  });
+
+  test("sendHpEntry passes it to every op of the gesture", () => {
+    const sent: ClientOp[] = [];
+    sendHpEntry({ dispatch: (op: ClientOp) => sent.push(op), newId: () => "g" }, [target("a"), target("b")], { kind: "damage", amount: 7 }, false, undefined, "9:0");
+    assert.deepEqual(sent.map((op) => clientOpSchema.parse(op)).map((op) => (op.t === "actor.hp" ? op.roll : null)), ["9:0", "9:0"]);
+  });
+});
+
 describe("sendHpEntry's numbers and answers (QOL audit Q2)", () => {
   test("it returns each queued op's number, and every op of the gesture hears its answer under the one group", () => {
     const sent: { op: ClientOp; opts: Record<string, unknown> | undefined }[] = [];

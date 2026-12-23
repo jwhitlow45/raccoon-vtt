@@ -82,15 +82,17 @@ export function groupAccess(targets: readonly HpTarget[]): "all" | "relative" | 
 /**
  * One `actor.hp` per creature this viewer may change, each holder once. A critical hit counts only where it means something: at 0 HP.
  * Typed parts remain incoming damage. Each creature's defenses are applied by the server.
+ * `roll` is the first line of the roll whose total this applies, for the HP line's source
+ * (docs/design/design-v1-damage-source.md 3.5). Temporary HP and Set cite nothing.
  */
-export function hpOps(targets: readonly HpTarget[], change: HpChange, crit: boolean): ClientOp[] {
+export function hpOps(targets: readonly HpTarget[], change: HpChange, crit: boolean, roll?: string): ClientOp[] {
   const relative = change.kind === "damage" || change.kind === "heal";
   const seen = new Set<string>();
   const ops: ClientOp[] = [];
   for (const t of targets) {
     if (t.access === "none" || (t.access === "relative" && !relative) || seen.has(t.holder)) continue;
     seen.add(t.holder);
-    ops.push({ t: "actor.hp", target: t.target, change: withCrit(change, crit && t.atZero) });
+    ops.push({ t: "actor.hp", target: t.target, change: withCrit(change, crit && t.atZero), ...(roll !== undefined && relative ? { roll } : {}) });
   }
   return ops;
 }
@@ -101,11 +103,19 @@ export function hpOps(targets: readonly HpTarget[], change: HpChange, crit: bool
  * (docs/design/design-v1-dm-tools.md 3.5). Returns the numbers of the ops
  * it queued, and `answer` goes with each, so a control that applies at
  * once, as a DM's Apply to chip (QOL audit Q2), can show busy until the
- * server answers and say a refusal where it was pressed.
+ * server answers and say a refusal where it was pressed. `roll` cites the
+ * roll a chip filled the amount from (hpOps).
  */
-export function sendHpEntry(actions: Pick<RoomActions, "dispatch" | "newId">, targets: readonly HpTarget[], change: HpChange, crit: boolean, answer?: { onAnswer: OnAnswer; quiet?: boolean }): number[] {
+export function sendHpEntry(
+  actions: Pick<RoomActions, "dispatch" | "newId">,
+  targets: readonly HpTarget[],
+  change: HpChange,
+  crit: boolean,
+  answer?: { onAnswer: OnAnswer; quiet?: boolean },
+  roll?: string,
+): number[] {
   const answered: Pick<RoomActions, "dispatch" | "newId"> = answer ? { newId: () => actions.newId(), dispatch: (op, opts) => actions.dispatch(op, { ...opts, ...answer }) } : actions;
-  return dispatchGesture(answered, hpOps(targets, change, crit));
+  return dispatchGesture(answered, hpOps(targets, change, crit, roll));
 }
 
 /** Only the viewer's permitted defenses explain the preview. The server calculates the hit from the full actor. */

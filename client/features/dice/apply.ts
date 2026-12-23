@@ -121,7 +121,8 @@ export function sendFilledEntry(env: Pick<ApplyEnv, "actions" | "applies" | "mar
       return n;
     },
   };
-  sendHpEntry(actions, targets, change, crit);
+  // The roll the chip filled from, so the HP line can say where it came from. An edited amount drops the chip first (HpSection).
+  sendHpEntry(actions, targets, change, crit, undefined, chip.lineIds[0]);
   finish();
 }
 
@@ -158,10 +159,17 @@ export function applyNow(env: ApplyEnv, chip: HpChip, to: ApplyTarget): Promise<
       if (words === null) env.markApplied(chip.lineIds);
       resolve(words);
     };
-    const sent = sendHpEntry(env.actions, targets, parsed.change, chip.critical, {
-      quiet: true,
-      onAnswer: (answer, refusal) => done(answer === "taken" ? null : answer === "refused" ? reasonText(refusal) : APPLY_UNKNOWN),
-    });
+    const sent = sendHpEntry(
+      env.actions,
+      targets,
+      parsed.change,
+      chip.critical,
+      {
+        quiet: true,
+        onAnswer: (answer, refusal) => done(answer === "taken" ? null : answer === "refused" ? reasonText(refusal) : APPLY_UNKNOWN),
+      },
+      chip.lineIds[0],
+    );
     if (sent.length === 0) done(APPLY_UNSENT);
   });
 }

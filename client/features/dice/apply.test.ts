@@ -215,7 +215,7 @@ describe("applyNow, the DM's chip", () => {
     const done = applyNow(env, chip, thorn);
     assert.equal(sent.length, 1);
     const op = clientOpSchema.parse(sent[0]!.op);
-    assert.deepEqual(op, { t: "actor.hp", target: { tokenId: "thorn" }, change: { kind: "damage", amount: 6, parts: [{ amount: 6, type: "slashing" }] } });
+    assert.deepEqual(op, { t: "actor.hp", target: { tokenId: "thorn" }, change: { kind: "damage", amount: 6, parts: [{ amount: 6, type: "slashing" }] }, roll: "9:0" });
     assert.equal(sent[0]!.quiet, true, "the row says a refusal, not a toast");
     assert.equal(env.applies.getState().rolls["9:0"]!.busy, "character:c-thorn");
     // A second tap while it waits sends nothing and says so, so a toast's chip keeps its toast.
@@ -258,6 +258,59 @@ describe("applyNow, the DM's chip", () => {
     const b = harness(view);
     void applyNow(b.env, crit, thorn);
     assert.equal((b.sent[0]!.op as { change: { crit?: boolean } }).change.crit, undefined);
+  });
+});
+
+describe("an applied roll cites its first line, so the HP line can say where it came from (docs/design/design-v1-damage-source.md 3.5)", () => {
+  // A roll the splitter sent as two lines of one batch: one chip, cited by its first line.
+  const batch = (by: string): LogEntry[] => [
+    diceLine("9:0", "tag", [{ formula: "1d6+2", faces: [4], total: 6, label: "Scimitar damage, Slashing", type: "slashing", tokenId: "g1" }], { by, batch: "b1" }),
+    diceLine("9:1", "tag", [{ formula: "1d6+2", faces: [3], total: 5, label: "Scimitar damage, Slashing", type: "slashing", tokenId: "g2" }], { by, batch: "b1" }),
+  ];
+
+  test("the DM's chip, from the turn card, the Dice panel or a toast", async () => {
+    const { env, sent } = harness(table());
+    const chip = rollChip(batch("dm1"))!;
+    assert.deepEqual(chip.lineIds, ["9:0", "9:1"]);
+    void applyNow(env, chip, thorn);
+    assert.equal((clientOpSchema.parse(sent[0]!.op) as Extract<ClientOp, { t: "actor.hp" }>).roll, "9:0");
+    const toast = harness(table());
+    void toastChips(toast.env, batch("p1"), { sceneId: "s1", selected: [] })[0]!.send();
+    assert.equal((clientOpSchema.parse(toast.sent[0]!.op) as Extract<ClientOp, { t: "actor.hp" }>).roll, "9:0");
+  });
+
+  test("a player's filled entry, one op per holder, each citing the roll", async () => {
+    const { hpTargets } = await import("../tokens/groupHp.ts");
+    const { parseHpInput } = await import("../tokens/hpInput.ts");
+    const view = table(true);
+    const { env, sent } = harness(view, { memberId: "p1", role: "player" as never });
+    const chip = rollChip(batch("p1"))!;
+    const parsed = parseHpInput(String(chip.amount), "damage", chip);
+    assert.ok(parsed.ok);
+    const targets = hpTargets([view.tokens.g1!, view.tokens.g2!], { role: "player", memberId: "p1", characters: view.characters, playersApplyDamage: true, labels: new Map() });
+    sendFilledEntry(env, targets, parsed.change, false, chip);
+    assert.deepEqual(sent.map((s) => (clientOpSchema.parse(s.op) as Extract<ClientOp, { t: "actor.hp" }>).roll), ["9:0", "9:0"]);
+  });
+
+  test("Use on a healing roll cites it, and an entry sent without a chip, as an edited amount is, cites nothing", async () => {
+    const { hpTargets, sendHpEntry } = await import("../tokens/groupHp.ts");
+    const { parseHpInput } = await import("../tokens/hpInput.ts");
+    const { hpChips } = await import("./options.ts");
+    const view = table();
+    const { env, sent } = harness(view);
+    const cure = diceLine("8:0", "tag", [{ formula: "1d8+3", faces: [6], total: 9, label: "Cure Wounds healing" }], { by: "p2" });
+    const [chip] = hpChips([cure], "p1", "heal", { applied: new Set(), nameOf: () => "Jess" });
+    assert.ok(chip);
+    const targets = hpTargets([view.tokens.thorn!], { role: "dm", memberId: "dm1", characters: view.characters, playersApplyDamage: false, labels: new Map() });
+    const heal = parseHpInput(String(chip.amount), "heal", chip);
+    assert.ok(heal.ok);
+    sendFilledEntry(env, targets, heal.change, false, chip);
+    assert.equal((clientOpSchema.parse(sent[0]!.op) as Extract<ClientOp, { t: "actor.hp" }>).roll, "8:0");
+    // HpSection drops the chip on any edit of the amount (D-261222-265), so the entry goes as typed.
+    const typed = parseHpInput("10", "heal");
+    assert.ok(typed.ok);
+    sendHpEntry(env.actions, targets, typed.change, false);
+    assert.equal("roll" in sent[1]!.op, false);
   });
 });
 

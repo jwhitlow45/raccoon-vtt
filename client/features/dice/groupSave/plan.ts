@@ -429,7 +429,17 @@ export function buildPlan(page: Page, dice: DiceView, amounts: PartAmount[] | nu
   const settles = closing.trap !== undefined ? closing.trap.tokenIds === undefined || settled.length > 0 : closing.fall !== undefined && settled.length > 0;
   if (targets.length === 0 && !settles) return null;
   // Saves rolled in secret keep a Legendary Resistance's use line from players (docs/design/design-v1-combat-controls.md 8).
-  return { t: "actor.outcome", plan: ids.plan, ...(page.fill ? { label: page.fill.name } : {}), ...closing, targets, ...(page.secret ? { quiet: true as const } : {}) };
+  // The creature acting is the HP lines' source (docs/design/design-v1-damage-source.md 3.5): a stat block action's or a placed area's caster.
+  const origin = page.fill?.origin ?? page.fill?.caster;
+  return {
+    t: "actor.outcome",
+    plan: ids.plan,
+    ...(page.fill ? { label: page.fill.name } : {}),
+    ...closing,
+    targets,
+    ...(page.secret ? { quiet: true as const } : {}),
+    ...(origin !== undefined ? { origin: { tokenId: origin } } : {}),
+  };
 }
 
 // ------------------------------------------------------------ a row in words (5.8)
