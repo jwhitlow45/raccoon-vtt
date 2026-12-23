@@ -68,14 +68,14 @@ describe("a ring on the board (ON_BOARD) is two-tone", () => {
   });
 
   test("the map's focus target, whose ring lies inside the map's edge, takes it inset", () => {
-    assert.ok(rule("[data-rvtt-on-board][data-rvtt-ring]:focus-visible").includes(`box-shadow: inset 0 0 0 6px ${theme.ringHalo}, ${edge} !important;`));
+    assert.ok(rule("[data-rvtt-on-board][data-rvtt-ring]:focus-visible").includes(`box-shadow: inset 0 0 0 6px ${theme.ringHalo} !important;`));
   });
 
   test("after a pointer the halo goes where the ring goes, the map's focus target's included (D-261102-538)", () => {
     const off = rule('[data-rvtt-input="pointer"] [data-rvtt-on-board]:focus-visible,\n[data-rvtt-input="pointer"] [data-pill-focus][data-rvtt-on-board]:focus-visible > [data-pill],\n[data-rvtt-input="pointer"] .rvtt-choice[data-rvtt-on-board]:has(> input:focus-visible)');
     assert.ok(off.includes(`box-shadow: ${edge} !important;`), "no halo, but a chosen tool keeps its 2 px edge");
-    // Later than the inset halo's rule and as specific, so it wins on the map's focus target.
-    assert.ok(css.indexOf('\n[data-rvtt-input="pointer"] [data-rvtt-on-board]:focus-visible,') > css.indexOf("\n[data-rvtt-on-board][data-rvtt-ring]:focus-visible {"));
+    // The map's focus target has no edge to keep. Its rule names one attribute more than the inset halo's and the one above, so it wins over both.
+    assert.match(rule('[data-rvtt-input="pointer"] [data-rvtt-on-board][data-rvtt-ring]:focus-visible'), /box-shadow: none !important;/);
     const outlineOff = /\n\[data-rvtt-input="pointer"\] :focus-visible:not\(([^{]*)\) \{\s*outline: none;/.exec(css);
     assert.ok(outlineOff, "the pointer rule");
     assert.doesNotMatch(outlineOff[1]!, /data-rvtt-ring|data-rvtt-on-board/, "no ring kept after a pointer");
