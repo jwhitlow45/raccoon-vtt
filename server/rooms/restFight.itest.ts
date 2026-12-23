@@ -26,11 +26,11 @@ async function table(t: Engine): Promise<Table> {
   const sceneId = ((await dm.snapshot("dm")).state as ProjectedState).meta.playerSceneId!;
   const [bree, breeToken, goblin] = [uuidv7(), uuidv7(), uuidv7()];
   const setUp = [
-    { t: "character.create", character: { id: bree, name: "Bree", size: "medium", ownerIds: [kimId], actor: { ...inline, hp: { cur: 5, max: 40, temp: 0 } } } },
+    { t: "character.create", character: { id: bree, name: "Bree", size: "medium", ownerIds: [kimId], actor: { ...inline, hp: { cur: 4, max: 40, temp: 0 } } } },
     { t: "character.update", characterId: bree, patch: { classes: [{ id: "fighter", level: 5 }], level: 5 } },
     { t: "token.create", token: { id: breeToken, sceneId, kind: "pc", name: "Bree", size: "medium", x: 2, y: 2, ownerIds: [kimId], actor: { ref: bree } } },
     { t: "token.create", token: { id: goblin, sceneId, kind: "monster", name: "Goblin", size: "medium", x: 4, y: 2, visibility: "all", actor: { inline } } },
-    { t: "actor.use", target: { characterId: bree }, use: { kind: "hitDie", die: 10 } },
+    { t: "actor.use", target: { characterId: bree }, use: { kind: "hitDie", die: 10, heal: 1 } },
   ] as unknown as Op[];
   for (const op of setUp) assert.equal(await answer(dm, op), "applied", op.t);
   const kim = await t.connect(roomId, kimClient);
@@ -124,7 +124,8 @@ describe("a player's rest and Hit Point Dice in a fight", () => {
     assert.equal(await start(), "applied");
     assert.equal(await answer(x.dm, { t: "view.blackout", blackout: true } as Op), "applied");
     assert.equal(await answer(x.kim, roll(x, "character")), "applied");
-    assert.equal(await answer(x.kim, rest(x, "token", "long")), "applied");
+    // A blackout takes the map from players, tokens included, so the character is what is left to rest.
+    assert.equal(await answer(x.kim, rest(x, "character", "long")), "applied");
     assert.equal((await breeNow(x)).actor.hp?.cur, 40);
     leave(x);
   });
