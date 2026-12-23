@@ -238,11 +238,12 @@ function LiveSteps() {
   const [saved, setSaved] = useState(false);
   return (
     <ActionRow
+      turn={saved ? "second" : "first"}
       main={[
-        <Main key="save" solid={!saved} faces={SAVES} why={saved ? "Everything is saved." : undefined} onClick={() => setSaved(true)}>
+        <Main key="save" faces={SAVES} why={saved ? "Everything is saved." : undefined} onClick={() => setSaved(true)}>
           {saved ? "Saved" : "Save"}
         </Main>,
-        <Main key="place" solid={saved} faces={PLACES} players={saved ? "show" : undefined} onClick={() => setSaved(false)}>
+        <Main key="place" faces={PLACES} players={saved ? "show" : undefined} onClick={() => setSaved(false)}>
           Place on the map
         </Main>,
       ]}

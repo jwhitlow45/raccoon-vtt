@@ -10,7 +10,9 @@ import { clientFiles, stripComments, type SourceFile } from "../../../scripts/st
  *   `lookless`), so one that is written out would do nothing.
  * - A Main stands at most once in a card or a sheet, or it is not the main.
  *   The source shows that only within one component, so that is what is
- *   held. Two in one ActionRow are two steps, one of them solid at a time.
+ *   held. Two in one ActionRow are two steps, and its `turn` makes one of
+ *   them solid. Two that stand apart may trade the solid look by an
+ *   expression each (`solid={!heal}` and `solid={heal}`), never by the same.
  * - The eye says that players see something, or stop seeing it. A control
  *   that wears it for less teaches people to read past it. A kind wears it
  *   through `players`. The icon by its name stays where it stood before the
@@ -58,15 +60,23 @@ function styled(file: SourceFile): string[] {
   return [...text.matchAll(TAGS)].filter((m) => /\s(?:style|className)=/.test(attributes(openingTag(text, m.index)))).map((m) => `${file.path}: ${m[1]}`);
 }
 
-/** Mains drawn at once by one component: those of one `return`, where a row of two counts as one. */
+/** What makes a Main solid: an expression, or "true" for one that always is. */
+function solidBy(tag: string): string {
+  const own = /\ssolid(?:=\{([^{}]*)\})?(?=[\s/>])/.exec(tag);
+  return own?.[1]?.trim() ?? "true";
+}
+
+/** Mains drawn at once by one component: those of one `return`, where a row of two counts as one, and so do some that trade the solid look. */
 function extraMains(file: SourceFile): string[] {
   if (!usesKinds(file)) return [];
   const text = stripComments(file.text);
   return text.split(/^(?:export )?(?:default )?(?:function|const) /m).flatMap((component) => {
     const name = /^\w+/.exec(component)?.[0] ?? "?";
     return component.split(/\breturn\b/).flatMap((drawn) => {
-      const pairs = drawn.replace(/\bmain=\{\[[\s\S]*?\]\}/g, "<Main ").replace(/<Main(?=[\s>])(?:(?!<Main)[\s\S])*?\)\s*:\s*\(?\s*(?=<Main[\s>])/g, "");
-      return [...pairs.matchAll(/<Main(?=[\s>])/g)].length > 1 ? [`${file.path}: ${name}`] : [];
+      const pairs = drawn.replace(/\bmain=\{\[[\s\S]*?\]\}/g, "<Main />").replace(/<Main(?=[\s>])(?:(?!<Main)[\s\S])*?\)\s*:\s*\(?\s*(?=<Main[\s>])/g, "");
+      const by = [...pairs.matchAll(/<Main(?=[\s>])/g)].map((m) => solidBy(openingTag(pairs, m.index))).filter((e) => e !== "false");
+      const trade = !by.includes("true") && new Set(by).size === by.length;
+      return by.length > 1 && !trade ? [`${file.path}: ${name}`] : [];
     });
   });
 }
@@ -120,6 +130,9 @@ describe("the source of the controls", () => {
     assert.deepEqual(extraMains(file("function A() {\n  if (x) return <Main>Save</Main>;\n  return <Main>Send</Main>;\n}")), [], "one or the other");
     assert.deepEqual(extraMains(file("function A() {\n  return <ActionRow main={[<Main key=\"a\">Save</Main>, <Main key=\"b\">Place</Main>]} />;\n}")), [], "two steps of one row");
     assert.deepEqual(extraMains(file("function A() {\n  return <div>{x ? (<Main>Save</Main>) : (<Main>Send</Main>)}</div>;\n}")), [], "one or the other");
+    const apart = (damage: string, heal: string) => extraMains(file(`function A() {\n  return (<><Main ${damage} onClick={() => (a > b ? 1 : 2)}>Damage</Main><p /><Main ${heal}>Heal</Main></>);\n}`));
+    assert.deepEqual(apart("solid={!heal}", "solid={heal}"), [], "two that trade the solid look");
+    for (const [damage, heal] of [["", "solid={heal}"], ["solid", "solid={heal}"], ["solid={true}", "solid={!heal}"], ["solid={heal}", "solid={heal}"]] as const) assert.deepEqual(apart(damage, heal), ["client/x.tsx: A"], `${damage} and ${heal}`);
     assert.equal([...'<Icon name="hidden" /> <Button icon={on ? "hidden" : "shown"} />'.matchAll(EYE)].length, 2);
   });
 });

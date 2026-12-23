@@ -1,6 +1,7 @@
-import type { ReactNode } from "react";
+import { useContext, type ReactNode } from "react";
 import { busyFaces, Press, Sign, type Busy, type Face, type OwnProps, type Why } from "./Press.tsx";
 import { playersSign, SIGNS, type OwnIcon, type Players } from "./signs.ts";
+import { TurnContext } from "./stand.ts";
 
 /** What stands before the words: what the control is about, or the eye where it shows something to players. */
 type Lead = { icon?: OwnIcon; players?: undefined } | { icon?: undefined; players?: Players };
@@ -33,14 +34,16 @@ function allFaces(lead: { icon?: OwnIcon; players?: Players }, words: string, bu
  * card, a dialog or a sheet, and it is the only control in the solid accent.
  * No clear one? Then use Act for all.
  *
- * `solid` false is a Main whose turn is not now, in the box of an Act: of
- * two steps side by side, such as Save and then Place on the map, the solid
- * look moves with the state while both keep their place, their width and
- * the focus.
+ * Of two steps, such as Save and then Place on the map, the solid look moves
+ * with the state while both keep their place, their width and the focus. In
+ * one row ActionRow's `turn` says whose turn it is. Where the two stand
+ * apart, each has `solid`, one with the state and one with its opposite
+ * (`solid={!heal}` and `solid={heal}`). The other has the box of an Act.
  */
 export function Main(props: OwnProps & Lead & Busy & Faces & Why & { children: string; solid?: boolean; submit?: boolean; href?: string }) {
   const { icon, players, busy, busyWords, faces, children, solid = true, ...rest } = props;
-  return <Press {...rest} kind={solid ? "main" : "act"} {...allFaces({ icon, players }, children, { busy, busyWords }, faces)} busy={busy} />;
+  const turn = useContext(TurnContext);
+  return <Press {...rest} kind={(turn ?? solid) ? "main" : "act"} {...allFaces({ icon, players }, children, { busy, busyWords }, faces)} busy={busy} />;
 }
 
 /**

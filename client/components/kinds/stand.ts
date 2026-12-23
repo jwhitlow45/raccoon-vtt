@@ -12,3 +12,6 @@ import { createContext } from "react";
  */
 export type Stand = "over" | "in";
 export const StandContext = createContext<Stand>("over");
+
+/** Whether a Main of a row of two is the one whose turn it is (ActionRow's `turn`), or null outside such a row. */
+export const TurnContext = createContext<boolean | null>(null);

@@ -238,10 +238,12 @@ describe("a row of actions", () => {
     assert.equal(row("in", { main, leave, act, away }), "Save Cancel Preview Delete\u2026");
   });
 
-  test("keeps two mains in one order wherever the solid look stands", () => {
-    const two = (saved: boolean) => row("over", { main: [h(Main, { key: "a", solid: !saved, children: "Save" }), h(Main, { key: "b", solid: saved, children: "Place on the map" })] });
-    assert.equal(two(false), "Save Place on the map");
-    assert.equal(two(true), "Save Place on the map");
+  test("of two mains makes the one solid whose turn it is, and keeps their order", () => {
+    for (const turn of ["first", "second"] as const) {
+      const markup = html(h(ActionRow, { turn, main: [h(Main, { key: "a", children: "Save" }), h(Main, { key: "b", solid: true, children: "Place on the map" })] }));
+      assert.equal(heard(markup), "Save Place on the map");
+      assert.deepEqual([...markup.matchAll(/data-kind="(\w+)"/g)].map((m) => m[1]), turn === "first" ? ["main", "act"] : ["act", "main"], "the row says whose turn it is, and nothing else does");
+    }
   });
 
   test("a Main whose turn is not now has the box of an Act", () => {

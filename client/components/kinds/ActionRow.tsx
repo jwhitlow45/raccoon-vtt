@@ -3,7 +3,7 @@ import { GAPS, KIND_SIZES } from "../../lib/kindLooks.ts";
 import { theme } from "../../lib/theme.ts";
 import { stickyPaneFoot } from "../Sheet.tsx";
 import { refitOn } from "../WholeParts.tsx";
-import { StandContext } from "./stand.ts";
+import { StandContext, TurnContext } from "./stand.ts";
 
 /** Between two controls on a line, and how much closer the tap area of words without a box comes, so that its letters stand 16 px from the box beside it. */
 function lineStyle(gap: number): CSSProperties {
@@ -65,8 +65,8 @@ export function Acts(props: { children: ReactNode; label?: string }) {
  *
  * - `main` and `leave` always stand side by side. Over the page the row ends
  *   Cancel, Main. In the page it starts Main, Cancel.
- * - Two mains are two steps whose solid look moves with the state, such as
- *   Save and then Place on the map (Main's `solid`). They keep their places.
+ * - Two mains are two steps, such as Save and then Place on the map. `turn`
+ *   says whose turn it is, and only that one is solid. They keep their places.
  * - `deed` is the Remove of a question that asks. It stands where a main
  *   would, and is never wider than its words.
  * - `act` stands beside the way out, on the side away from the main. It may
@@ -80,9 +80,9 @@ export function Acts(props: { children: ReactNode; label?: string }) {
  * stand one under the other, and every box but a Remove is as wide as the
  * main (globals.css [data-actions]).
  */
-export function ActionRow(props: { main?: ReactElement | readonly [ReactElement, ReactElement]; deed?: ReactElement; leave?: ReactElement; act?: ReactNode; away?: ReactNode }) {
+export function ActionRow(props: ({ main?: ReactElement; turn?: undefined } | { main: readonly [ReactElement, ReactElement]; turn: "first" | "second" }) & { deed?: ReactElement; leave?: ReactElement; act?: ReactNode; away?: ReactNode }) {
   const over = useContext(StandContext) === "over";
-  const { main, deed, leave, act, away } = props;
+  const { main, turn, deed, leave, act, away } = props;
   const row = useRef<HTMLDivElement>(null);
   // Where the main and its way out have a line to themselves, both ends of it are the row's edges, and the letters of the way out stand on one. After the groups have measured theirs (Acts), so this one's effect is the parent's.
   useLayoutEffect(() => {
@@ -101,7 +101,7 @@ export function ActionRow(props: { main?: ReactElement | readonly [ReactElement,
   const alone = mains.length === 1 && !leave && !act && !away;
   const drawn = mains.map((m, i) => (
     <div key={i} data-main="" style={{ display: "flex", minWidth: 0 }}>
-      {m}
+      <TurnContext.Provider value={turn === undefined ? null : (turn === "first") === (i === 0)}>{m}</TurnContext.Provider>
     </div>
   ));
   const goal = (
