@@ -227,8 +227,9 @@ describe("the controls by kind, on the kit page", { timeout: 240_000 }, () => {
         if (s.centered && s.drawn && s.state !== "Takes it out" && s.words.length === 1 && s.words[0]!.lines === 1 && Math.abs((s.drawn.left + s.drawn.right - s.box.left - s.box.right) / 2) > SIGN_AIR * scale) wrong.push(`${screen}: ${at(s)} stands ${((s.drawn.left + s.drawn.right - s.box.left - s.box.right) / 2).toFixed(1)} px off the middle, side to side`);
         for (const w of s.words) {
           if (scale === 1 && w.lines > 1 && !NAMED.has(s.kind) && s.state !== "With a long name") wrong.push(`${screen}: ${at(s)} takes ${w.lines} lines`);
-          // A word longer than the line it has must break, and only that. At 200% a 320 px phone leaves a control with two signs room for 7 letters.
-          for (const word of w.broken) if (word.length <= (width === 320 && scale === 2 ? 7 : 10)) wrong.push(`${screen}: ${at(s)} breaks "${word}"`);
+          // A word longer than the line it has must break, and only that. At 200% a 320 px phone leaves a control with two signs room for 7 letters, and one with a 40 px picture as well next to none.
+          const letters = width !== 320 || scale !== 2 ? 10 : s.state === "A picture, a bin and dots" ? 0 : 7;
+          for (const word of w.broken) if (word.length <= letters) wrong.push(`${screen}: ${at(s)} breaks "${word}"`);
         }
       }
       for (const [sample, groups] of Object.entries(SAME_BOX)) {
@@ -503,6 +504,30 @@ describe("the controls by kind, on the kit page", { timeout: 240_000 }, () => {
     assert.deepEqual(await box(link), rest);
     await figure("Act", "A link that works for a moment").locator("a:not([aria-busy])").waitFor();
     assert.equal(await hasFocus(link), true, "and has it once the work is done");
+  });
+
+  test("8c. a row's bin stands 16 px clear of its neighbors, and its controls leave the name itself 120 px or go under it", async () => {
+    const wrong: string[] = [];
+    for (const { width, scale } of SCREENS) {
+      await open(width, scale);
+      for (const state of ["Two more beside it", "A picture, a bin and dots"]) {
+        const row = figure("Go, a row", state);
+        const [fill, bin, dots] = [await box(row.locator('[data-kind="goRow"]')), await box(row.getByRole("button", { name: /^Delete/ })), await box(row.getByRole("button", { name: /^More/ }))];
+        const where = `${width} px at ${scale * 100}%, ${state}`;
+        const near = (what: string, is: number, want: number) => {
+          if (Math.abs(is - want) > 1) wrong.push(`${where}: ${what} ${is.toFixed(1)}, not ${want.toFixed(1)}`);
+        };
+        near("from the bin to the dots", dots.x - bin.x - bin.width, 16 * scale);
+        const under = bin.y >= fill.y + fill.height;
+        if (!under) near("from the row to the bin", bin.x - fill.x - fill.width, 16 * scale);
+        const name = await row.locator('[data-kind="goRow"] span:has(> [data-words])').first().evaluate((el) => (el as unknown as El).getBoundingClientRect().width);
+        if (!under && name < 120 * scale - 0.5) wrong.push(`${where}: the name has ${name.toFixed(1)} px`);
+        const column = await box(row);
+        if (under && fill.width + bin.width + dots.width + 32 * scale + (120 * scale - name) <= column.width - 1) wrong.push(`${where}: the controls had room beside the row`);
+        if (fill.x + fill.width > column.x + column.width + 1) wrong.push(`${where}: the row runs past its column`);
+      }
+    }
+    assert.deepEqual(wrong, []);
   });
 
   test("9. the keys: one Tab stop for a Switch view and a Choose one, arrows move, and an empty pick is allowed only where it says so", async () => {

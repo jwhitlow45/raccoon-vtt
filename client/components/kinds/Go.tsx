@@ -57,7 +57,8 @@ export function GoLink(props: { children: ReactNode; href?: string; out?: boolea
 /**
  * One thing in a list. The fill is one tap, which goes to that thing, and
  * nothing inside it is a target of its own. At most two more controls stand
- * `beside` it, each with its own 44 px. The rest go into three dots.
+ * `beside` it, each with its own 44 px, and a bin 16 px clear of both. The
+ * rest go into three dots.
  *
  * `index` leaves out the arrow, for a list in which every row goes
  * somewhere. `line` is the form without a box, for a list that is a menu of
@@ -109,13 +110,15 @@ export function GoRow(props: {
       style={{ ...style, ...FILL, ...(detail && !line ? { minHeight: WITH_DETAIL } : null) }}
     >
       {props.leading ? <span style={{ flex: "none", display: "grid", placeItems: "center" }}>{props.leading}</span> : null}
-      <span style={{ flex: 1, minWidth: 0, display: "grid", gap: theme.space(0.5) }}>
+      <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: theme.space(0.5) }}>
         <Words style={{ lineHeight: theme.leading.tight, overflowWrap: "break-word" }}>{props.children}</Words>
         {detail ? (
           <span id={props.why !== undefined ? whyId : undefined} aria-hidden={props.why !== undefined ? true : undefined} style={{ minWidth: 0, fontSize: theme.font.small, fontWeight: theme.weight.regular, lineHeight: theme.leading.body, color: quiet, overflowWrap: "break-word" }}>
             <Words>{detail}</Words>
           </span>
         ) : null}
+        {/* Draws nothing. The row counts as this wide when it is decided whether the controls fit beside it, and may still be narrower on a line of its own. */}
+        {props.beside ? <span aria-hidden style={{ width: NAME_ROOM, maxWidth: "100%", marginTop: -theme.space(0.5) }} /> : null}
       </span>
       {props.value !== undefined ? <span style={{ flex: "none", display: "flex", alignItems: "center", fontSize: theme.font.body14, color: quiet }}>{props.value}</span> : null}
       {/* The spinner takes the arrow's place, and an index keeps that place only where it can be busy. */}
@@ -125,14 +128,18 @@ export function GoRow(props: {
   if (!props.beside) return fill;
   return (
     <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "flex-end", alignItems: "center", gap: KIND_SIZES.between, minWidth: 0 }}>
-      <div style={{ display: "flex", flex: `1 1 ${NAME_ROOM}px`, minWidth: `min(100%, ${NAME_ROOM}px)` }}>{fill}</div>
-      <div style={{ display: "flex", flex: "none", alignItems: "center", gap: KIND_SIZES.between }}>{props.beside}</div>
+      <div style={{ display: "flex", flex: "1 1 min-content", minWidth: 0 }}>{fill}</div>
+      <div data-beside="" style={{ display: "flex", flex: "none", alignItems: "center", gap: KIND_SIZES.between, ["--rvtt-bin-clear" as string]: `${BIN_CLEAR - KIND_SIZES.between}px` }}>
+        {props.beside}
+      </div>
     </div>
   );
 }
 
-/** What a row keeps for its name. The controls beside it go onto a line of their own before they take it, as on a phone at 200%. */
+/** What a row keeps for the name itself, past its picture, its sides and its arrow. The controls beside it go onto a line of their own before they take it, as on a phone at 200%. */
 const NAME_ROOM = 120;
+/** How far a bin stands from what is tapped often. */
+const BIN_CLEAR = 16;
 /** A row that says more under its name. */
 const WITH_DETAIL = 56;
 const FILL: CSSProperties = { display: "flex", alignItems: "center", gap: theme.space(3), flex: 1, width: "100%", minWidth: 0, textAlign: "start" };

@@ -259,6 +259,27 @@ function LiveStepAsk() {
   );
 }
 
+/** All a row can hold at once: what is left for the name is what its controls must not take. */
+function PictureRow() {
+  return (
+    <GoRow
+      onClick={nothing}
+      detail="AC 15"
+      leading={<span style={{ width: 40, height: 40, borderRadius: theme.radius.md, background: theme.color.softFill }} />}
+      beside={[
+        <Remove key="r" onRemove={nothing} alone>
+          Delete Goblin Boss
+        </Remove>,
+        <Open key="o" open={false} sign="dots">
+          More for Goblin Boss
+        </Open>,
+      ]}
+    >
+      Goblin Boss
+    </GoRow>
+  );
+}
+
 const cancel = <Leave onClick={nothing}>Cancel</Leave>;
 const send = (
   <Main players="show" onClick={nothing}>
@@ -480,6 +501,7 @@ const KINDS: readonly Parameters<typeof Kind>[0][] = [
           Goblin
         </GoRow>,
       ],
+      ["A picture, a bin and dots", <PictureRow />],
       [
         "In an index",
         <GoRow index onClick={nothing}>

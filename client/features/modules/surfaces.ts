@@ -328,7 +328,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/pages/Join.tsx", sites: 15, ...APP },
   // Development pages
   { file: "client/dev/DevRoom.tsx", sites: 4, ...DEV },
-  { file: "client/dev/Kinds.tsx", sites: 136, ...DEV },
+  { file: "client/dev/Kinds.tsx", sites: 140, ...DEV },
   { file: "client/dev/Kit.tsx", sites: 135, ...DEV },
   // Map and scenes
   { file: "client/canvas/BarWidthProbe.tsx", sites: 1, ...MAP },
@@ -634,6 +634,7 @@ export const PRIMITIVES: readonly string[] = [
   "client/dev/Kinds.tsx#LiveSwitch",
   "client/dev/Kinds.tsx#LiveTick",
   "client/dev/Kinds.tsx#LiveView",
+  "client/dev/Kinds.tsx#PictureRow",
   "client/dev/Kinds.tsx#ROWS",
   "client/dev/Kinds.tsx#Rows",
   "client/dev/Kit.tsx#Buttons",

@@ -193,6 +193,12 @@ dialog[data-rvtt-sheet]:not([open]) {
 [data-actions] > :not(:last-child) > [data-hang]:nth-last-child(1 of :not([popover], [role="status"])) {
   margin-inline-end: var(--rvtt-tuck);
 }
+/* The bin of a row that goes somewhere (components/kinds/Go.tsx) stands
+   clear of the row and of the control after it, since both are tapped often. */
+[data-beside] > [data-kind="removeIcon"],
+[data-beside] > [data-kind="removeIcon"] ~ [data-kind] {
+  margin-inline-start: var(--rvtt-bin-clear);
+}
 /* An Add closes the list over it: its tap area comes 4 px closer than the
    rows are to each other, and its letters still stand 16 px under them. */
 [data-together] > [data-line]:has(> [data-kind="add"]:only-child) {
