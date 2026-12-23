@@ -85,7 +85,13 @@ export function useTerm(props: TermProps): { button: ReactNode; popover: ReactNo
     >
       <span style={{ display: "inline-flex", alignItems: "center", gap: theme.space(1), position: "relative" }}>
         <span style={{ textDecoration: `underline dotted ${theme.color.textMuted}`, textUnderlineOffset: 3, ...props.wordStyle }}>{props.word}</span>
-        {props.value === undefined ? null : <strong>{props.value}</strong>}
+        {props.value === undefined ? null : (
+          <>
+            {/* The row draws no space, but without one the shown words read "PP11", which the button's name does not hold (WCAG 2.5.3). */}
+            {" "}
+            <strong>{props.value}</strong>
+          </>
+        )}
       </span>
     </button>
   );

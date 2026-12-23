@@ -23,7 +23,8 @@ describe("a word that explains itself", () => {
   const pp = draw(createElement(Term, { term: "passivePerception", word: "PP", value: "11" }));
 
   test("it shows only its short words, named by them and by its full name, and says it opens a dialog", () => {
-    assert.equal(words(pp), "|PP|11|");
+    assert.equal(words(pp), "|PP| |11|");
+    assert.ok(/ aria-label="([^"]*)"/.exec(pp)![1]!.startsWith(pp.replace(/<[^>]*>/g, "")), "its name begins with the words as they show");
     assert.match(pp, /^<button type="button" [^>]*aria-haspopup="dialog" aria-expanded="false"/);
     assert.match(pp, / aria-label="PP 11, Passive Perception" /);
     assert.match(pp, / title="Passive Perception 11" /);

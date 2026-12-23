@@ -248,7 +248,7 @@ describe("the token window's summary and the panel's header", () => {
     const [, goblin, t] = creatures[0]!;
     const line = drawInRoom(createElement(VitalsLine, { items: vitals({ actor: goblin, token: t, fullAccess: true, place: "bar" }) }));
     assert.match(line, /aria-label="Speed 30 ft"[^>]*><svg[^>]*>.*?<\/svg><strong data-unit="speed"[^>]*>30 ft<\/strong>/, "the footprints, then the number");
-    assert.match(line, /<button [^>]*aria-label="PP 9, Passive Perception"[^>]*><span[^>]*><span[^>]*>PP<\/span><strong>9<\/strong><\/span><\/button>/);
+    assert.match(line, /<button [^>]*aria-label="PP 9, Passive Perception"[^>]*><span[^>]*><span[^>]*>PP<\/span> <strong>9<\/strong><\/span><\/button>/);
   });
 
   /*
