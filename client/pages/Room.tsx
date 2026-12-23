@@ -68,6 +68,7 @@ import { RollToasts } from "../features/dice/useRollToasts.ts";
 import { ClockChip, useClockChipText } from "../features/clock/ClockChip.tsx";
 import { useClockToasts } from "../features/clock/useClockToasts.ts";
 import { PhaseMenu } from "../features/phases/PhaseMenu.tsx";
+import { openNewScene } from "../features/scenes/arrival.ts";
 import { ArrivalNotice, useArrival } from "../features/scenes/ArrivalNotice.tsx";
 import { FrameViewBar } from "../features/scenes/FrameView.tsx";
 import { SCENES_PANEL } from "../features/scenes/ids.ts";
@@ -621,6 +622,7 @@ function RoomPage() {
   }, [wide, picker, setPicker]);
   const pickerOpen = !wide && picker && !sheet;
   const closeSheets = useCallback(() => ui.closeSheets(), [ui]);
+  const newMap = useCallback(() => void openNewScene(scope, ui, "map"), [scope, ui]);
   /*
    * A hidden sheet comes back in one tap, with focus on its title, in place
    * of the list. The list opened by a key starts at its title, so Tab goes
@@ -1452,6 +1454,7 @@ function RoomPage() {
           activeId={activeToolId}
           onPress={pressTool}
           onPick={pressTool}
+          onNewMap={role === "dm" ? newMap : undefined}
           onMenu={setToolbarMenu}
           popover={popoverInputs}
           toolbar={toolbarEl}
@@ -2663,6 +2666,8 @@ function Toolbar(props: {
   onPress(id: string): void;
   /** A pick of a tile in Setup or Tools. */
   onPick(id: string): void;
+  /** Opens New scene for a map image, from Setup and Tools. Left out for a player, who makes no scenes. */
+  onNewMap?: () => void;
   /** Setup or Tools opened or closed: the toolbar rises over the notices and the line hides under it (7.6, 8). */
   onMenu(open: boolean): void;
   popover: RefObject<PopoverInputs>;
@@ -2763,7 +2768,9 @@ function Toolbar(props: {
       return { id: `${SHOW_ITEM}${p.id}`, title: p.label, kind: "action", ...(def ? { glyph: <ToolIcon tool={def} /> } : null) };
     });
   const showSection = (parts: readonly HiddenPart[]): MenuSection[] => (parts.length > 0 ? [{ key: "hidden", heading: HIDDEN_HEADING, separator: true, items: showItems(parts) }] : []);
+  const newScene: MenuSection[] = props.onNewMap ? [{ key: "new", separator: true, items: [{ id: NEW_MAP, title: "New map image", kind: "action", glyph: <Icon name="image" size={TOOL_ICON_PX} /> }] }] : [];
   const pick = (id: string) => {
+    if (id === NEW_MAP) return props.onNewMap?.();
     const part = id.startsWith(SHOW_ITEM) ? props.hidden.find((p) => `${SHOW_ITEM}${p.id}` === id) : undefined;
     if (!part) return props.onPick(id);
     focusTool.current = partTool(part.id) ?? null;
@@ -2916,12 +2923,13 @@ function Toolbar(props: {
           {buttons}
         </ScrollStrip>
       )}
-      {grouped && arrangement !== "pair" ? menuPopover(setup, "Setup tools", [{ key: "setup", items: setupTools.map(tile) }, ...showSection(hiddenSetup)]) : null}
+      {grouped && arrangement !== "pair" ? menuPopover(setup, "Setup tools", [{ key: "setup", items: setupTools.map(tile) }, ...newScene, ...showSection(hiddenSetup)]) : null}
       {backShown ? menuPopover(back, "Hidden tools", [{ key: "hidden", items: showItems(backParts) }]) : null}
       {arrangement === "pair"
         ? menuPopover(all, "Tools", [
             { key: "play", items: tools.filter((t) => !SETUP_TOOLS.has(t.id)).map(tile) },
             ...(setupTools.length > 0 ? [{ key: "setup", separator: true, items: setupTools.map(tile) }] : []),
+            ...newScene,
             ...showSection(props.hidden),
           ])
         : null}
@@ -2971,6 +2979,9 @@ function toolbarPopoverFrame(inputs: RefObject<PopoverInputs>, toolbar: RefObjec
     },
   };
 }
+
+/** New map image's id in the toolbar's menus, which is no tool's. */
+const NEW_MAP = "new:map";
 
 /** A Show item's id in the toolbar's menus, before the part's id: no tool's id begins so. */
 const SHOW_ITEM = "show:";
