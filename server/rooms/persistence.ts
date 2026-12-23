@@ -1,12 +1,13 @@
 import type pg from "pg";
 import { LIMITS, serializedBytes } from "#shared/limits.ts";
 import { dmNumbered, logsInIdOrder, whisperParties } from "#shared/logRings.ts";
-import { COUNT_OP_VERSION, COUNT_SNAPSHOT_VERSION, MAP_DISCOVERY_OP_VERSION, NUMBERING_OP_VERSION, OP_VERSION, PLAYER_LIMITS_OP_VERSION, PLAYER_LIMITS_SNAPSHOT_VERSION, SNAPSHOT_VERSION, mapDiscoveryUpgrade, migrateOp, migrateSnapshot, needsMapDiscoveryUpgrade, needsNumberingUpgrade, opMigrations, type MigrationStep } from "#shared/migrate.ts";
+import { COUNT_OP_VERSION, COUNT_SNAPSHOT_VERSION, MAP_DISCOVERY_OP_VERSION, NUMBERING_OP_VERSION, OP_VERSION, PLAYER_LIMITS_OP_VERSION, PLAYER_LIMITS_SNAPSHOT_VERSION, SNAPSHOT_VERSION, hpSources, mapDiscoveryUpgrade, migrateOp, migrateSnapshot, needsMapDiscoveryUpgrade, needsNumberingUpgrade, opMigrations, type MigrationStep } from "#shared/migrate.ts";
 import { keys } from "#shared/keys.ts";
 import { ownEntry } from "#shared/records.ts";
 import { ZERO_HP_UNCONSCIOUS_ID } from "#shared/rules/hp.ts";
 import { bareAutomatic, convertedEffectId, normalEffects } from "#shared/rules/effects.ts";
 import { numberingUpgrade } from "#shared/reducer/numbering.ts";
+import { sourceNormalize } from "#shared/project.ts";
 import type { Effect, LogEntry, RoomState, SoundFacts, VideoFacts, Viewer } from "#shared/model.ts";
 import { checkedVideoFacts, opSchema, type Op, type OpType } from "#shared/protocol.ts";
 import { applyOp } from "#shared/reducer.ts";
@@ -164,7 +165,10 @@ export async function loadRoom(
   if (!row) return null;
   const snapshotSeq = Number(row.seq);
   // The reducer finds a line by its id in each log, so a stored log out of order is put in order before any op meets it.
-  let state = logsInIdOrder(migrateSnapshot(row.state, row.schema_version));
+  // An older build may have removed members and kept their views of HP lines' sources, which go before any op meets the
+  // room or a reserve is counted (sourceNormalize, D-261222-277), again after each stored op of a build before them, and
+  // at the end.
+  let state = sourceNormalize(logsInIdOrder(migrateSnapshot(row.state, row.schema_version)));
   if (state.saveOutcomes !== undefined) saveOutcomeLedgerSchema.parse(state.saveOutcomes);
   // An import's lines are those at or below the seq the room started at, and an import from before imports kept seqs
   // numbered them all at seq 0. One made before imports wrote them to the archive, or while the disk was short, has
@@ -239,7 +243,7 @@ export async function loadRoom(
           const result = applyOp(state, stored.op, { memberId: r.actor_member_id, role: r.actor_role }, { seq: number, at: r.at.toISOString(), opVersion: r.op_version, ...(uncounted ? { uncounted: true as const } : {}) });
           if (!result.ok) reason = `op ${rowSeq} (${stored.op.t}) was refused on replay: ${result.message}`;
           else {
-            state = result.state;
+            state = hpSources(r.op_version) ? result.state : sourceNormalize(result.state);
             seq = rowSeq;
             lastNumber = number;
             replayed++;
@@ -261,6 +265,8 @@ export async function loadRoom(
   }
   if (upgrade) state = mapDiscoveryUpgrade(state);
   if (numbering) state = numberingUpgrade(state);
+  // A room whose replay failed too, before its reserve is counted.
+  state = sourceNormalize(state);
   // Not after a replay failure, which serves the state as far as it got, read-only, and writes nothing.
   if (automatic && !replayFailed) state = withCasterAsks(automaticUpgrade(state));
   let pub = row.pub === null || row.pub === undefined ? snapshotSeq : Number(row.pub);

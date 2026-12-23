@@ -12,12 +12,13 @@ import { projectArchivedLog, projectState, stableStringify, visibleAssetIds } fr
 import { AT, DM, P1, actor, apply, env, castAsk, castTable, character, companionBlock, customMonster, drawing, entry, imageRef, randomState, rng, room, srdImage, template, token, trap } from "#shared/testutil.ts";
 import type { AssetKind } from "../assets/kinds.ts";
 import { exportableState } from "./exportRoom.ts";
-import { assertWithinLimits } from "./importRoom.ts";
+import { assertSourcesWithinRoster, assertWithinLimits } from "./importRoom.ts";
 import { lastLineSeq, remapState, type ImportedAsset } from "./remap.ts";
 import { measuredStateBytes } from "./sizeGuard.ts";
 import { parseRoomState } from "./stateSchema.ts";
 import { imageAssetId } from "#shared/imageRef.ts";
 import { uuidv7 } from "#shared/ids.ts";
+import { SourceTable, sourceTable } from "#shared/sourceTestutil.ts";
 
 function allIds(value: unknown, out = new Set<string>()): Set<string> {
   if (Array.isArray(value)) for (const v of value) allIds(v, out);
@@ -930,3 +931,74 @@ describe("whispers through an export (shared/logRings.ts)", () => {
   });
 });
 
+
+describe("an HP line's source on import (docs/design/design-v1-damage-source.md 3.6, D-261222-191)", () => {
+  const memberIds = new Map([["dm1", "m-dm"], ["p1", "m-p1"], ["p2", "m-p2"]]);
+  /** The new id of the token that stood at `x`, `y`. */
+  const at = (out: RoomState, x: number, y: number) => Object.values(out.tokens).find((t) => t.x === x && t.y === y)!.id;
+  const hpLines = (state: RoomState) => state.log.filter((l) => l.data?.type === "hp" && l.data.source !== undefined);
+  const sourceOf = (line: LogEntry) => (line.data?.type === "hp" ? line.data.source : undefined);
+
+  /** The DM's HP change citing a roll for the Shadow, a wolf and a bat only P2 sees, and Skeleton 1: P2's view is theirs alone. */
+  function sourced(): { state: RoomState; line: LogEntry } {
+    const state = sourceTable();
+    state.tokens.wolf = token("wolf", { name: "Wolf", x: 5, y: 5, visibility: "dm", ownerIds: ["p2"] });
+    state.tokens.bat = token("bat", { name: "Bat", x: 5, y: 6, visibility: "dm", ownerIds: ["p2"] });
+    const t = new SourceTable(state);
+    const roll = t.roll(DM, "all", ["shadow", "wolf", "bat", "sk1"].map((tokenId) => ({ formula: "1d4", creature: { tokenId } })));
+    t.hp(DM, { characterId: "morgan-c" }, { kind: "damage", amount: 4 }, roll);
+    const open = t.roll(P1, "all", [{ formula: "1d8+3" }]);
+    t.hp(DM, { tokenId: "sk2" }, { kind: "damage", amount: 9 }, open);
+    const out = JSON.parse(JSON.stringify(t.state)) as RoomState;
+    const line = hpLines(out)[0]!;
+    assert.deepEqual(line.parts?.source, { "": [3], p2: [1, 2] });
+    return { state: out, line };
+  }
+
+  test("who applied it, the roller, each creature and each reader's view follow their new ids, any player's under its own key", () => {
+    const { state } = sourced();
+    const out = remapState(state, { assets: new Map(), memberIds, newId: () => uuidv7() });
+    const [line, rolled] = hpLines(out);
+    assert.deepEqual(sourceOf(line!), { by: "m-dm", dm: true, rolled: true, creatures: [{ tokenId: at(out, 4, 4) }, { tokenId: at(out, 5, 5) }, { tokenId: at(out, 5, 6) }, { tokenId: at(out, 2, 2) }], more: 2 });
+    assert.deepEqual(line!.parts?.source, { "": [3], "m-p2": [1, 2] });
+    assert.deepEqual(sourceOf(rolled!), { by: "m-dm", dm: true, rolled: true, roller: "m-p1" });
+    assert.ok(!JSON.stringify(out.log).includes('"p2"') && !JSON.stringify(out.log).includes('"shadow"'), "no old id is left on a line");
+    const parsed = parseRoomState(JSON.parse(JSON.stringify(out)));
+    assert.ok(parsed.ok, parsed.ok ? "" : parsed.message);
+    // Each reader reads what they read before the import.
+    for (const [old, now] of [["p1", "m-p1"], ["p2", "m-p2"]] as const) {
+      const before = projectState(state, { memberId: old, role: "player" }, { sceneId: "s1" }).log.find((l) => l.data?.type === "hp");
+      const after = projectState(out, { memberId: now, role: "player" }, { sceneId: out.meta.playerSceneId }).log.find((l) => l.data?.type === "hp");
+      assert.equal((sourceOf(before!)?.creatures ?? []).length, (sourceOf(after!)?.creatures ?? []).length, old);
+    }
+  });
+
+  test("a view of a member the file's roster no longer holds goes with the creatures only it named, the DM's pair kept and the rest renumbered", () => {
+    const { state } = sourced();
+    // An older build's removal of P2 kept the line whole.
+    delete state.members.p2;
+    const out = remapState(state, { assets: new Map(), memberIds: new Map([["dm1", "m-dm"], ["p1", "m-p1"]]), newId: () => uuidv7() });
+    const [line] = hpLines(out);
+    assert.deepEqual(sourceOf(line!)?.creatures, [{ tokenId: at(out, 4, 4) }, { tokenId: at(out, 5, 5) }, { tokenId: at(out, 2, 2) }], "the bat goes, the wolf stays in the DM's pair");
+    assert.equal(sourceOf(line!)?.more, 2, "the DM's count is as written");
+    assert.deepEqual(line!.parts?.source, { "": [2] });
+    assertSourcesWithinRoster(out);
+    const parsed = parseRoomState(JSON.parse(JSON.stringify(out)));
+    assert.ok(parsed.ok, parsed.ok ? "" : parsed.message);
+  });
+
+  test("a party line's copy keeps its reader's view under the new ids", () => {
+    const state = sourceTable();
+    state.tokens.wolf = token("wolf", { name: "Wolf", x: 5, y: 5, visibility: "dm", ownerIds: ["p2"] });
+    const t = new SourceTable(state);
+    const roll = t.roll(DM, "all", ["g1", "shadow"].map((tokenId) => ({ formula: "1d4", creature: { tokenId } })));
+    const lines = t.hp(DM, { tokenId: "wolf" }, { kind: "damage", amount: 2 }, roll);
+    assert.ok(lines.some((l) => l.copyOf !== undefined), "a party line");
+    const out = remapState(JSON.parse(JSON.stringify(t.state)), { assets: new Map(), memberIds, newId: () => uuidv7() });
+    const copy = out.log.find((l) => l.data?.type === "hp" && l.copyOf !== undefined)!;
+    assert.deepEqual(copy.to, ["m-p2"]);
+    assert.deepEqual(sourceOf(copy), { by: "m-dm", dm: true, rolled: true, creatures: [{ tokenId: at(out, 2, 8) }] });
+    const dmLine = out.log.find((l) => l.data?.type === "hp" && lineAudience(l) === "dm")!;
+    assert.deepEqual(sourceOf(dmLine), { by: "m-dm", dm: true, rolled: true, creatures: [{ tokenId: at(out, 2, 8) }, { tokenId: at(out, 4, 4) }] });
+  });
+});

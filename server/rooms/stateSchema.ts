@@ -4,7 +4,7 @@ import { correctionLogEventSchema } from "#shared/undoContract.ts";
 import { saveOutcomeLedgerSchema } from "#shared/saveOutcomeContract.ts";
 import { ABILITY_KEYS, CONDITION_KEYS, CRIT_RULES, HEIGHTS_CHARS, MAX_HEIGHT_FT, MIN_HEIGHT_FT, ORDER_REVEALS, ROUGH_CHARS, STAIRS_CHARS, STATUS_KEYS, TURN_FLAGS, type MapPhase, type MapVideo, type PhaseGrid, type RoomState, type SceneMap } from "#shared/model.ts";
 import { chunkKey, holderChunkKey } from "#shared/keys.ts";
-import { FAR, LIMITS, MARKED_SHARE_MOST, MOST_SIGHT_HOLDERS, SOUND_LIMITS, serializedBytes, soundUseFits, videoGeometryProblem } from "#shared/limits.ts";
+import { FAR, fitsIdBytes, LIMITS, MARKED_SHARE_MOST, MOST_SIGHT_HOLDERS, SOUND_LIMITS, SOURCE_MORE_MOST, serializedBytes, soundUseFits, sourceRefs, videoGeometryProblem } from "#shared/limits.ts";
 import { namesPrototypeMember } from "#shared/records.ts";
 import { lengthAs, type SoundUse } from "#shared/sound.ts";
 import { ATTACH_KINDS } from "#shared/rules/attach.ts";
@@ -832,6 +832,30 @@ const holder = { tokenId: id.optional(), characterId: id.optional(), seen: z.lit
 const hpNumber = z.number().int().min(0).max(100_000);
 const hpValues = z.strictObject({ cur: hpNumber, max: hpNumber, temp: hpNumber });
 const vitals = z.strictObject({ hp: hpValues, life: lifeState, deathSaves: z.strictObject({ ok: z.number().int().min(0).max(3), fail: z.number().int().min(0).max(3) }) });
+/**
+ * An id an HP line's source holds, within the width every one counts at
+ * (shared/limits.ts ID_BYTES, D-261222-275): the reducer records no wider
+ * creature, and members' ids are minted narrower.
+ */
+const sourceId = id.refine(fitsIdBytes, { message: "an id wider than a source holds" });
+/**
+ * Where an HP change came from (docs/design/design-v1-damage-source.md 3.6),
+ * its structure only: at most the bound of the largest roster a room holds.
+ * The bound of the room's own roster is checked once the import has pruned
+ * the views of members it does not hold (importRoom.ts).
+ */
+const hpSource = z.strictObject({
+  by: sourceId,
+  dm: z.literal(true).optional(),
+  rolled: z.literal(true).optional(),
+  roller: sourceId.optional(),
+  creatures: z
+    .array(z.union([z.strictObject({ tokenId: sourceId }), z.strictObject({ characterId: sourceId })]))
+    .min(1)
+    .max(sourceRefs(LIMITS.membersPerRoom))
+    .optional(),
+  more: z.number().int().min(1).max(SOURCE_MORE_MOST).optional(),
+});
 const logEvent = z.discriminatedUnion("type", [
   correctionLogEventSchema,
   z.strictObject({
@@ -856,6 +880,7 @@ const logEvent = z.discriminatedUnion("type", [
       .optional(),
     back: z.literal(true).optional(),
     of: z.string().regex(/^\d{1,18}:\d{1,6}$/).optional(),
+    source: hpSource.optional(),
   }),
   z.strictObject({ type: z.literal("life"), ...holder, life: lifeState }),
   // A creature's use of a limited ability (docs/design/design-v1-combat-controls.md 8).
@@ -1090,6 +1115,16 @@ const trapLogEntry = z.strictObject({ id: lineId, at: iso, kind: z.literal("even
 /** Who read a part of a shared line (LineParts): members of the room, which holds at most `membersPerRoom`. */
 const partReaders = z.array(id).max(LIMITS.membersPerRoom);
 
+/**
+ * An HP line's source by reader (LineParts `source`): any player's under
+ * `""` and a member's under their id, at most one for every member a room
+ * holds and any player, each at most two indices. That each index names
+ * one of the line's stored creatures is the line's own check (logEntry).
+ */
+const sourceViews = z
+  .record(z.union([z.literal(""), id]), z.array(z.number().int().min(0)).max(2))
+  .refine((views) => Object.keys(views).length <= LIMITS.membersPerRoom + 1, { message: `at most ${LIMITS.membersPerRoom + 1} readers of a source` });
+
 const logEntry = z.strictObject({
   id: z.string().regex(/^\d{1,18}:\d{1,6}$/),
   at: iso,
@@ -1105,10 +1140,20 @@ const logEntry = z.strictObject({
       label: partReaders.optional(),
       to: partReaders.optional(),
       rolls: z.array(partReaders.nullable()).max(LIMITS.diceRollsPerOp).optional(),
+      source: sourceViews.optional(),
     })
     .optional(),
   copyOf: lineId.optional(),
-});
+}).refine(
+  (line) => {
+    const views = line.parts?.source;
+    if (views === undefined) return true;
+    if (line.data?.type !== "hp" || line.data.source === undefined) return false;
+    const stored = line.data.source.creatures?.length ?? 0;
+    return Object.values(views).every((at) => at.every((i) => i < stored));
+  },
+  { message: "a source's readers name only its creatures", path: ["parts", "source"] },
+);
 
 const record = <T extends z.ZodType>(value: T) => z.record(z.string().min(1).max(120), value);
 

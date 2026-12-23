@@ -7,12 +7,13 @@ import type pg from "pg";
 import yauzl from "yauzl";
 import { z } from "zod";
 import { sealedId, uuidv7 } from "#shared/ids.ts";
-import { checkLimits, exploredReserve, FAR, farLimits, HARD, IMPORT_MEMBERS_FULL, LIMITS, NO_ROOM_TO_EXPLORE, serializedBytes, VIDEO_LIMITS } from "#shared/limits.ts";
+import { checkLimits, exploredReserve, FAR, farLimits, HARD, IMPORT_MEMBERS_FULL, LIMITS, NO_ROOM_TO_EXPLORE, serializedBytes, sourceRefs, VIDEO_LIMITS } from "#shared/limits.ts";
 import { parseVideoGeometry, type VideoGeometry } from "#shared/videoGeometry.ts";
 import { ringed } from "#shared/logRings.ts";
 import { sightPiecesCheck } from "#shared/visionLimits.ts";
 import { mapDiscoveryUpgrade, migrateSnapshot, needsMapDiscoveryUpgrade, needsNumberingUpgrade } from "#shared/migrate.ts";
 import { numberingUpgrade } from "#shared/reducer/numbering.ts";
+import { sourceNormalize } from "#shared/project.ts";
 import { assetCreditSchema } from "#shared/protocol.ts";
 import { STARTER_KEY, type FoundWork, type StarterKind } from "#shared/starter.ts";
 import type { Member, RoomState, SoundFacts, VideoFacts } from "#shared/model.ts";
@@ -271,8 +272,12 @@ export async function importRoom(deps: ImportDeps, zipPath: string, form: Import
     } catch {
       throw new HttpError(400, "unsupported_schema_version");
     }
-    const parsed = parseRoomState(migrated);
-    if (!parsed.ok) throw new HttpError(400, "bad_room_json", { extra: { field: cutText(parsed.message, 200) } });
+    const checked = parseRoomState(migrated);
+    if (!checked.ok) throw new HttpError(400, "bad_room_json", { extra: { field: cutText(checked.message, 200) } });
+    // The schema checks a source's structure alone. Its views of members the file's roster no longer holds go next, with
+    // the creatures only they named, as a load does for a room an older build changed (D-261222-277). The remap drops
+    // those of members it does not carry over, and the room's own roster bound is checked last, as it is stored.
+    const parsed = { state: sourceNormalize(checked.state) };
     const dmMember = newMember(form.dmName, form.dmColor, "dm");
     const roomName = form.name ?? parsed.state.meta.name;
     // The importer joins as one more member, so the limits are checked on the
@@ -345,6 +350,7 @@ export async function importRoom(deps: ImportDeps, zipPath: string, form: Import
       // the remap and the importer's member change it.
       const final = parseRoomState(state);
       if (!final.ok) throw new HttpError(400, "bad_room_json", { extra: { field: cutText(final.message, 200) } });
+      assertSourcesWithinRoster(state);
       assertWithinLimits(state);
       const room: ImportedRoom = { roomId, dmKey, dmMember, soundsLeftOut: soundsLeftOut(parsed.state, state) };
       // Every imported member arrives as a player, the old DMs too, and
@@ -441,6 +447,24 @@ export const MEMORY_TOO_LARGE = "Players' remembered map of a scene in this file
  * A file past both is refused with the far line's words, the line it would
  * have to meet.
  */
+/**
+ * Refuses a room whose HP lines' sources run past its roster's bound
+ * (docs/design/design-v1-damage-source.md 3.6, shared/limits.ts sourceRefs),
+ * or keep a view of anyone not on it. Run on the room as it will be stored,
+ * once the import has pruned (sourceNormalize, remapState), so an older
+ * build's export after removals still imports.
+ */
+export function assertSourcesWithinRoster(state: RoomState): void {
+  const bound = sourceRefs(Object.keys(state.members).length);
+  for (const line of state.log) {
+    if (line.data?.type !== "hp" || line.data.source === undefined) continue;
+    const views = Object.keys(line.parts?.source ?? {});
+    if ((line.data.source.creatures?.length ?? 0) > bound || views.some((key) => key !== "" && !Object.hasOwn(state.members, key))) {
+      throw new HttpError(400, "bad_room_json", { extra: { field: "state.log" } });
+    }
+  }
+}
+
 export function assertWithinLimits(state: RoomState): void {
   // Named apart from the other limits: the importer is the member over the line, and the generic words never said so.
   if (Object.keys(state.members).length > LIMITS.membersPerRoom) {

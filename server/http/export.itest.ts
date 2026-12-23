@@ -3,15 +3,18 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { after, before, describe, test } from "node:test";
 import yauzl from "yauzl";
 import yazl from "yazl";
-import { IMPORT_MEMBERS_FULL } from "#shared/limits.ts";
+import { IMPORT_MEMBERS_FULL, sourceRefs } from "#shared/limits.ts";
 import { uuidv7 } from "#shared/ids.ts";
-import { SNAPSHOT_VERSION } from "#shared/migrate.ts";
+import { HP_SOURCE_OP_VERSION, SNAPSHOT_VERSION } from "#shared/migrate.ts";
+import { lineAudience } from "#shared/logRings.ts";
+import type { Op } from "#shared/protocol.ts";
+import { SourceTable, sourceTable } from "#shared/sourceTestutil.ts";
 import type { CustomMonster, LogEntry, RoomState, SrdImage, Trap } from "#shared/model.ts";
 import type { ProjectedState } from "#shared/project.ts";
-import { blockOf, customMonster } from "#shared/testutil.ts";
+import { blockOf, customMonster, DM, member, token } from "#shared/testutil.ts";
 import { variantPath } from "../assets/store.ts";
 import { solid, SVG } from "../assets/testImages.ts";
-import type { RoomExport, ExportManifest } from "../rooms/exportRoom.ts";
+import { exportableState, roomExport, type RoomExport, type ExportManifest } from "../rooms/exportRoom.ts";
 import { ViewBusyError } from "../rooms/actor.ts";
 import { CLOSE } from "../rooms/connection.ts";
 import { startEngine, type Engine, type TestClient } from "../rooms/testing.ts";
@@ -1261,5 +1264,88 @@ describe("readers of a room's copy that the room turns away", () => {
       actor.read = own;
     }
     assert.equal((await dm.get(`/api/rooms/${roomId}/export`)).statusCode, 200, "and the next export is served");
+  });
+});
+
+/**
+ * HP lines' sources through a backup (docs/design/design-v1-damage-source.md
+ * 3.6, D-261222-191, D-261222-276): kept with every id remapped, and a file
+ * an older build exported after removals, whose lines keep views of members
+ * who left, imports within the new roster's bound.
+ */
+describe("an HP line's source through export and import", () => {
+  let t: Engine;
+  before(async () => {
+    t = await startEngine();
+  });
+  after(() => t.close());
+
+  /** The DM's change citing one roll for the Shadow, a wolf and a bat only P2 sees, Skeleton 1 and an owl only P3 sees, and the Shadow's secret hit both rolled and as a group save's acting creature. */
+  function written(): SourceTable {
+    const state = sourceTable();
+    state.members.p3 = member("p3");
+    state.tokens.wolf = token("wolf", { name: "Wolf", x: 5, y: 5, visibility: "dm", ownerIds: ["p2"] });
+    state.tokens.bat = token("bat", { name: "Bat", x: 5, y: 6, visibility: "dm", ownerIds: ["p2"] });
+    state.tokens.owl = token("owl", { name: "Owl", x: 5, y: 7, visibility: "dm", ownerIds: ["p3"] });
+    const table = new SourceTable(state);
+    const roll = table.roll(DM, "all", ["shadow", "wolf", "bat", "sk1", "owl"].map((tokenId) => ({ formula: "1d4", creature: { tokenId } })));
+    table.hp(DM, { characterId: "morgan-c" }, { kind: "damage", amount: 4 }, roll);
+    const secret = table.roll(DM, "dm", [{ formula: "2d6", creature: { tokenId: "shadow" } }]);
+    table.hp(DM, { characterId: "morgan-c" }, { kind: "damage", amount: 7 }, secret);
+    table.apply({ t: "actor.outcome", plan: "plan-shadow", origin: { tokenId: "shadow" }, targets: [{ target: { characterId: "morgan-c" }, amount: 7 }] } as Op);
+    return table;
+  }
+
+  async function imported(state: RoomState): Promise<{ status: number; body: string; state?: RoomState }> {
+    const file = JSON.parse(JSON.stringify(roomExport("ABCDEFGH", 99, exportableState(state, DM), ["dm1"])));
+    const res = await importZip(t.client(), await zipOf({ "room.json": JSON.stringify(file) }));
+    if (res.statusCode !== 201) return { status: res.statusCode, body: res.body };
+    const { roomId } = res.json<{ roomId: string }>();
+    t.track(roomId);
+    const { rows } = await t.pool.query<{ state: RoomState }>("select state from room_snapshots where room_id = $1", [roomId]);
+    return { status: 201, body: res.body, state: rows[0]!.state };
+  }
+
+  const sourced = (state: RoomState) => state.log.filter((l) => l.data?.type === "hp" && l.data.source !== undefined && lineAudience(l) === "shared");
+  const sourceOf = (line: LogEntry | undefined) => (line?.data?.type === "hp" ? line.data.source : undefined);
+  /** The new id of the token that stood at `x`, `y`. */
+  const at = (state: RoomState, x: number, y: number) => Object.values(state.tokens).find((tk) => tk.x === x && tk.y === y)!.id;
+
+  test("a round trip keeps each source and its views by reader under the new ids, rolled and acting apart", async () => {
+    const table = written();
+    const out = await imported(table.state);
+    assert.equal(out.status, 201, out.body);
+    const state = out.state!;
+    const byName = (name: string) => Object.values(state.members).find((m) => m.name === name)!.id;
+    const [line] = sourced(state);
+    assert.deepEqual(sourceOf(line), { by: byName("dm1"), dm: true, rolled: true, creatures: [{ tokenId: at(state, 4, 4) }, { tokenId: at(state, 5, 5) }, { tokenId: at(state, 5, 6) }, { tokenId: at(state, 2, 2) }, { tokenId: at(state, 5, 7) }], more: 3 });
+    assert.deepEqual(line!.parts?.source, { "": [3], [byName("p2")]: [1, 2], [byName("p3")]: [3, 4] });
+    const text = JSON.stringify(state.log);
+    for (const old of ['"dm1"', '"p2"', '"p3"', '"shadow"', '"wolf"']) assert.ok(!text.includes(old), `no ${old} left on a line`);
+    // The Shadow's two lines are the DM's alone: rolled, and acting.
+    const names = (l: LogEntry) => (sourceOf(l)?.creatures ?? []).map((ref) => ("tokenId" in ref ? ref.tokenId : ref.characterId));
+    const shadow = state.log.filter((l) => names(l).length === 1 && names(l)[0] === at(state, 4, 4));
+    assert.deepEqual(shadow.map((l) => sourceOf(l)?.rolled), [true, undefined]);
+  });
+
+  test("a file an older build exported after removing two members imports, their views and the creatures only they named gone", async () => {
+    const table = written();
+    const older = new SourceTable(table.state, HP_SOURCE_OP_VERSION - 1, table.seq);
+    older.apply({ t: "sys.memberRemove", memberId: "p2" } as Op, { memberId: "server", role: "dm" });
+    older.apply({ t: "sys.memberRemove", memberId: "p3" } as Op, { memberId: "server", role: "dm" });
+    assert.deepEqual(sourced(older.state)[0]!.parts?.source, { "": [3], p2: [1, 2], p3: [3, 4] }, "the older build kept the line whole");
+    const out = await imported(older.state);
+    assert.equal(out.status, 201, out.body);
+    const state = out.state!;
+    const [line] = sourced(state);
+    assert.deepEqual(sourceOf(line)?.creatures, [{ tokenId: at(state, 4, 4) }, { tokenId: at(state, 5, 5) }, { tokenId: at(state, 2, 2) }], "the bat and the owl go, the wolf stays in the DM's pair");
+    assert.equal(sourceOf(line)?.more, 3, "the DM's count as written");
+    assert.deepEqual(line!.parts?.source, { "": [2] });
+    for (const l of state.log) {
+      const source = sourceOf(l);
+      if (!source) continue;
+      assert.ok((source.creatures?.length ?? 0) <= sourceRefs(Object.keys(state.members).length));
+      for (const key of Object.keys(l.parts?.source ?? {})) assert.ok(key === "" || Object.hasOwn(state.members, key), key);
+    }
   });
 });

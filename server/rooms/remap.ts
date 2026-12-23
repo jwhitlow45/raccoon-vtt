@@ -63,6 +63,7 @@ import { onPlayersScene } from "#shared/rules/floors.ts";
 import { bareAutomatic } from "#shared/rules/effects.ts";
 import { checkedVideoFacts } from "#shared/protocol.ts";
 import { SEALED_IDS_SNAPSHOT_VERSION } from "#shared/migrate.ts";
+import { sourcePruned } from "#shared/project.ts";
 import type { AssetKind } from "../assets/kinds.ts";
 import { SOUND_MEDIA, soundFactsOfRow } from "../assets/store.ts";
 import { inIdOrderAgain, withoutCutLists } from "./idLists.ts";
@@ -720,6 +721,13 @@ export function remapState(file: RoomState, opts: RemapOptions): RoomState {
         const { revert: _revert, of: _of, ...next } = data;
         if (data.tokenId !== undefined) next.tokenId = tokens.of(data.tokenId);
         if (data.characterId !== undefined) next.characterId = characters.of(data.characterId);
+        // Who applied it, the roller and each creature it names follow their new ids (docs/design/design-v1-damage-source.md 3.6).
+        if (data.source !== undefined) {
+          const { source } = data;
+          next.source = { ...source, by: members.of(source.by) };
+          if (source.roller !== undefined) next.source.roller = members.of(source.roller);
+          if (source.creatures !== undefined) next.source.creatures = source.creatures.map((ref) => ("tokenId" in ref ? { tokenId: tokens.of(ref.tokenId) } : { characterId: characters.of(ref.characterId) }));
+        }
         return next;
       }
       // A save that ends a condition names it by its creature's new id for it.
@@ -801,7 +809,10 @@ export function remapState(file: RoomState, opts: RemapOptions): RoomState {
     const parsed = parseKey(witness.key);
     return parsed?.kind === "companionBlock" && witness.characterId !== undefined && characters.has(witness.characterId) ? [parsed.id] : [];
   })));
-  for (const e of state.log) {
+  for (const stored of state.log) {
+    // A source's views of members who do not come through go, with the creatures only they named, as a removal drops them
+    // (D-261222-276), so the line fits the new roster's bound.
+    const e = sourcePruned(stored, (key) => members.has(key)) ?? stored;
     const audience = lineAudience(e);
     const apart = audience !== "shared" || dmLineIds.has(e.id);
     const { copyOf, parts, ...rest } = e;
@@ -810,7 +821,7 @@ export function remapState(file: RoomState, opts: RemapOptions): RoomState {
     if (e.from !== undefined) next.from = members.of(e.from);
     if (e.to !== undefined) next.to = e.to.map((member) => members.of(member));
     // Only a shared line has part readers (LineParts).
-    if (parts !== undefined && !apart) next.parts = remapParts(parts, memberList);
+    if (parts !== undefined && !apart) next.parts = remapParts(parts, memberList, (id) => members.of(id));
     if (e.data?.type === "correction" && parts?.correction) {
       const correction = parts.correction.flatMap((witness) => {
         const parsed = parseKey(witness.key);
@@ -1133,13 +1144,18 @@ function remapMemory(
   out.memoryShared = memoryShared;
 }
 
-/** A shared line's part readers named after their new ids, each list keeping only members who came through. */
-function remapParts(parts: LineParts, memberList: (ids: string[]) => string[]): LineParts {
+/**
+ * A shared line's part readers named after their new ids, each list keeping only members who came through. An HP
+ * line's source by reader keeps any player's entry under `""`, and each member's under their new id: the line's source
+ * dropped those who did not come through before (sourcePruned).
+ */
+function remapParts(parts: LineParts, memberList: (ids: string[]) => string[], memberOf: (id: string) => string): LineParts {
   const out: LineParts = {};
   if (parts.exact) out.exact = memberList(parts.exact);
   if (parts.label) out.label = memberList(parts.label);
   if (parts.to) out.to = memberList(parts.to);
   if (parts.rolls) out.rolls = parts.rolls.map((ids) => (ids === null ? null : memberList(ids)));
+  if (parts.source) out.source = Object.fromEntries(Object.entries(parts.source).map(([key, at]) => [key === "" ? "" : memberOf(key), at]));
   return out;
 }
 

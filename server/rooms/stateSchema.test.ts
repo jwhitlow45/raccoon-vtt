@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { createInitialState } from "#shared/initial.ts";
-import { FAR, LIMITS, serializedBytes } from "#shared/limits.ts";
+import { FAR, LIMITS, serializedBytes, sourceRefs } from "#shared/limits.ts";
 import { migrateSnapshot } from "#shared/migrate.ts";
 import { MAX_PATH_STOPS } from "#shared/protocol.ts";
 import { canApply } from "#shared/permissions.ts";
@@ -10,6 +10,8 @@ import { actor, apply, castAsk, castTable, character, companionBlock, customMons
 import { remapState } from "./remap.ts";
 import { parseRoomState } from "./stateSchema.ts";
 import { uuidv7 } from "#shared/ids.ts";
+import type { HpSource, LogEntry, RoomState } from "#shared/model.ts";
+import { SourceTable, sourceTable } from "#shared/sourceTestutil.ts";
 
 describe("roomStateSchema", () => {
   test("an encounter holds as many rows as the far line allows, so a big fight's backup imports", () => {
@@ -948,5 +950,115 @@ describe("placements between squares in a backup (docs/design/design-v1-snap-off
     const words = (r: ReturnType<typeof broken>) => (r.ok ? "" : r.message);
     assert.match(words(broken((s) => (s.scenes.s1!.gridShape = "hexRows"))), /^tokens\.bree\.nudge: /, "on a hex scene");
     assert.match(words(broken((s) => (s.tokens.bree = { ...s.tokens.bree!, size: "large", squeeze: true }))), /^tokens\.bree\.nudge: /, "squeezed");
+  });
+});
+
+describe("an HP line's source (docs/design/design-v1-damage-source.md 3.6)", () => {
+  /** A room whose last line is the DM's HP change citing a roll for the Shadow, a wolf only P2 sees and Skeleton 1, so it holds a view by reader. */
+  const sourced = () => {
+    const state = sourceTable();
+    state.tokens.wolf = token("wolf", { name: "Wolf", x: 5, y: 5, visibility: "dm", ownerIds: ["p2"] });
+    const t = new SourceTable(state);
+    const roll = t.roll(DM, "all", ["shadow", "wolf", "sk1"].map((tokenId) => ({ formula: "1d4", creature: { tokenId } })));
+    t.hp(DM, { characterId: "morgan-c" }, { kind: "damage", amount: 4 }, roll);
+    const out = JSON.parse(JSON.stringify(t.state)) as RoomState;
+    const line = out.log.find((l) => l.data?.type === "hp")!;
+    assert.ok(line.parts?.source, "the line holds views by reader");
+    return { state: out, line: line as LogEntry & { data: Extract<LogEntry["data"], { type: "hp" }> & { source: HpSource } } };
+  };
+  const broken = (edit: (s: ReturnType<typeof sourced>) => void) => {
+    const s = sourced();
+    edit(s);
+    return parseRoomState(s.state);
+  };
+
+  test("a source and its views by reader as the reducer writes them parse", () => {
+    const { state, line } = sourced();
+    const parsed = parseRoomState(state);
+    assert.ok(parsed.ok, parsed.ok ? "" : parsed.message);
+    const kept = parsed.state.log.find((l) => l.id === line.id)!;
+    assert.deepEqual(kept.data, line.data);
+    assert.deepEqual(kept.parts, line.parts);
+  });
+
+  test("a source of the most creatures the largest roster holds parses, and one more is refused", () => {
+    const most = sourceRefs(LIMITS.membersPerRoom);
+    const refs = (n: number) => Array.from({ length: n }, (_, i) => ({ tokenId: `t${i}` }));
+    assert.equal(broken((s) => (s.line.data.source.creatures = refs(most))).ok, true);
+    assert.equal(broken((s) => (s.line.data.source.creatures = refs(most + 1))).ok, false);
+    assert.equal(broken((s) => (s.line.data.source.creatures = [])).ok, false, "an empty list is no list");
+  });
+
+  test("an id wider than ID_BYTES is refused wherever a source holds one: 65 one-byte characters, or 30 escaped ones", () => {
+    const wide = "w".repeat(65);
+    const escaped = "\u0001".repeat(30);
+    assert.ok(serializedBytes(escaped) > 66 && escaped.length <= 64);
+    // One creature, with views by reader that name only it.
+    const only = (s: ReturnType<typeof sourced>, ref: { tokenId: string } | { characterId: string }) => {
+      s.line.data.source.creatures = [ref];
+      s.line.parts!.source = { "": [0] };
+    };
+    assert.equal(broken((s) => only(s, { tokenId: "w".repeat(64) })).ok, true, "64 one-byte characters fit");
+    assert.equal(broken((s) => only(s, { characterId: "w".repeat(64) })).ok, true);
+    for (const id of [wide, escaped]) {
+      assert.equal(broken((s) => only(s, { tokenId: id })).ok, false, "a token");
+      assert.equal(broken((s) => only(s, { characterId: id })).ok, false, "a character");
+      assert.equal(broken((s) => (s.line.data.source.by = id)).ok, false, "who applied it");
+      assert.equal(broken((s) => (s.line.data.source.roller = id)).ok, false, "the roller");
+    }
+  });
+
+  test("a count of the rest from 1 to 999 parses, and 0, 1000 and a fraction are refused", () => {
+    for (const more of [1, 999]) assert.equal(broken((s) => (s.line.data.source.more = more)).ok, true, String(more));
+    for (const more of [0, 1000, 1.5]) assert.equal(broken((s) => (s.line.data.source.more = more)).ok, false, String(more));
+  });
+
+  test("a source names no field the reducer never writes, and a creature by one kind of id alone", () => {
+    assert.equal(broken((s) => ((s.line.data.source as Record<string, unknown>).label = "Scimitar")).ok, false);
+    assert.equal(
+      broken((s) => {
+        s.line.data.source.creatures = [{ tokenId: "a", characterId: "b" } as never];
+        s.line.parts!.source = { "": [0] };
+      }).ok,
+      false,
+    );
+    assert.equal(broken((s) => ((s.line.data.source as Record<string, unknown>).dm = false)).ok, false);
+  });
+
+  test("views by reader: one for every member a room holds and any player's at most, each two indices of the line's creatures", () => {
+    const views = (s: ReturnType<typeof sourced>) => s.line.parts!.source!;
+    const members = Array.from({ length: LIMITS.membersPerRoom }, (_, i) => `m${i}`);
+    assert.equal(broken((s) => (s.line.parts!.source = Object.fromEntries([["", [0]], ...members.map((id) => [id, [0]])]))).ok, true);
+    assert.equal(broken((s) => (s.line.parts!.source = Object.fromEntries([["", [0]], ...members.map((id) => [id, [0]]), ["one-more", [0]]]))).ok, false);
+    assert.equal(broken((s) => (views(s)[""] = [0, 1, 2])).ok, false, "three indices");
+    const length = sourced().line.data.source.creatures!.length;
+    assert.equal(broken((s) => (views(s)[""] = [length - 1])).ok, true, "the last creature");
+    assert.equal(broken((s) => (views(s)[""] = [length])).ok, false, "past the last creature");
+    assert.equal(broken((s) => (views(s)[""] = [-1])).ok, false);
+    assert.equal(broken((s) => (views(s).p1 = [0.5])).ok, false);
+  });
+
+  test("views by reader on a line whose event holds no source, or no HP change, are refused", () => {
+    assert.equal(
+      broken((s) => {
+        delete (s.line.data as { source?: unknown }).source;
+      }).ok,
+      false,
+    );
+    assert.equal(
+      broken((s) => {
+        const chat = s.state.log.find((l) => l.data?.type === "dice")!;
+        chat.parts = { source: { "": [] } };
+      }).ok,
+      false,
+    );
+    assert.equal(
+      broken((s) => {
+        delete s.line.data.source.creatures;
+        s.line.parts!.source = { "": [] };
+      }).ok,
+      true,
+      "a source of no creature keeps empty views",
+    );
   });
 });
