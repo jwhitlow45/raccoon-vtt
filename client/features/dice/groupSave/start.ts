@@ -14,7 +14,7 @@ import { rollModeSources, rollModeTo, type RollModeOverride } from "../rollMode.
 import type { Taken } from "../useDicePanel.ts";
 import { useReceipts } from "../useReceipt.ts";
 import { applySlot } from "../apply.ts";
-import { followDamageRolls, followOutcomes } from "./landings.ts";
+import { followOutcomes } from "./landings.ts";
 import type { GroupTest } from "./rows.ts";
 import { useGroupSaveStore } from "./store.ts";
 import { pageFloors } from "../../areas/through.ts";
@@ -52,7 +52,6 @@ export function useRestoreGroupSave(): void {
     return bindSaveLifecycle({ store, room, receipts, notify: (text) => ui.notify(text, "info") });
   }, [dm, roomId, store, room, receipts, ui]);
   useEffect(() => (dm ? followOutcomes({ applies, room, receipts }) : undefined), [dm, applies, room, receipts]);
-  useEffect(() => (dm ? followDamageRolls({ applies, saves: store, room, receipts }) : undefined), [dm, applies, store, room, receipts]);
 }
 
 /**

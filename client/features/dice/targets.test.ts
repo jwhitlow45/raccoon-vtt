@@ -5,7 +5,7 @@ import type { DiceRoll, LogEntry, RoomState, Token } from "#shared/model.ts";
 import { projectState } from "#shared/project.ts";
 import { actor, character, diceLine, numbered, P1, room, token } from "#shared/testutil.ts";
 import { hpChips } from "./options.ts";
-import { appliedWords, applyTargets, chipName, chipWords, holderOf, MAX_APPLY_CHIPS, moreWords, nextFrom, offersChips, onView, rollChip, rollOrigin, stableTargets, type ApplyInput, type ApplyYou, type ChipOrder, type KeptChips } from "./targets.ts";
+import { appliedWords, applyTargets, chipName, chipWords, holderOf, MAX_APPLY_CHIPS, moreWords, nextFrom, offersChips, onView, rollChip, rollOrigin, stableTargets, tagKey, type ApplyInput, type ApplyYou, type ChipOrder, type KeptChips } from "./targets.ts";
 
 /*
  * Who a damage roll's "Apply to" chips name (QOL audit Q2, D-261106-102
@@ -323,7 +323,7 @@ describe("rollChip: what a chip carries, the HP entry's Use's own", () => {
   test("a damage roll's chip is the one Use offers for it, its parts and words included", () => {
     const lines = [line("9:0", [slash, { formula: "1d6", faces: [3], total: 3, label: "Scimitar damage, Fire", type: "fire", tokenId: "g1" }])];
     const chip = rollChip(lines)!;
-    assert.deepEqual(chip, { ...hpChips(lines, "dm1", "damage", { applied: new Set(), nameOf: () => "" })[0], roll: "9:0" });
+    assert.deepEqual(chip, { ...hpChips(lines, "dm1", "damage", { applied: new Set(), nameOf: () => "" })[0], roll: tagKey("tag") });
     assert.equal(chip.amount, 9);
     assert.equal(chipWords(chip), "6 Slashing damage + 3 Fire damage");
     assert.equal(chipName(chip, "Thorn", true), "Apply 6 Slashing damage + 3 Fire damage to Thorn");

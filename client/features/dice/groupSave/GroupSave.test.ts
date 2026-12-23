@@ -11,6 +11,7 @@ import { clientOpSchema } from "#shared/protocol.ts";
 import { newPage, setAmount, type Page } from "./chain.ts";
 import { amountsOf, buildPlan, rowOutcome } from "./plan.ts";
 import { groupRows } from "./rows.ts";
+import { tagKey } from "../targets.ts";
 import { receiptsSlot } from "../useReceipt.ts";
 import { groupSaveSlot } from "./store.ts";
 import { captureChoices, OUTCOME_UNDONE, OUTCOME_RESTORED, OUTCOME_UNAVAILABLE, SAVE_MEMORY_ONLY, type SaveReopen } from "./reopen.ts";
@@ -611,7 +612,7 @@ function drawHit(over: Partial<Page>) {
   const page: Page = { ...damagePage("8d6 fire"), source: { kind: "selection", tokenIds: ["g1", "g2"] }, phase: "rolled", rows: groupRows(dice, ["g1", "g2"], { kind: "none" }, false, new Map()), damage: { tag: "dmg", state: "committed", amounts: [28] }, ...over };
   const scope = new RoomScope();
   const applies = scope.get(applySlot);
-  const roll = `${DM.memberId}|b1`;
+  const roll = tagKey("dmg");
   applies.setState({ rolls: { [roll]: { busy: null, applied: [{ holder: "token:g1", name: "Goblin 1", tokenId: "g1" }], said: null } } });
   const saves = scope.get(groupSaveSlot);
   saves.setState({ page, reopen: null });

@@ -21,7 +21,7 @@ const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
 const { ApplyTo } = await import("./ApplyTo.tsx");
 const { applyNow, applySlot, APPLY_BUSY, APPLY_GONE, APPLY_UNKNOWN, claim, keptChips, offeredChips, pressChip, rollApplied, rowLine, sendFilledEntry, toastChips } = await import("./apply.ts");
 const { createRoomStore } = await import("../../state/store.ts");
-const { rollChip } = await import("./targets.ts");
+const { rollChip, tagKey } = await import("./targets.ts");
 const { applyEntry, fillByUse, hpDraftKey, startEntry } = await import("../tokens/hpDraft.ts");
 
 function table(playersApplyDamage = false): RoomState {
@@ -36,6 +36,8 @@ function table(playersApplyDamage = false): RoomState {
   return { ...base, meta: { ...base.meta, settings: { ...base.meta.settings, playersApplyDamage } } };
 }
 
+/** The roll `slash` draws, by its tag. */
+const KEY = tagKey("tag");
 const slash = (by: string, extra: Partial<DiceRoll> = {}): LogEntry =>
   diceLine("9:0", "tag", [{ formula: "1d6+2", faces: [4], total: 6, label: "Scimitar damage, Slashing", type: "slashing", tokenId: "g1", ...extra }], { by });
 
@@ -70,14 +72,14 @@ describe("sendFilledEntry, a filled entry's apply (LP32-POLISH g)", () => {
     sendFilledEntry(env, targets, parsed.change, false, chip);
     assert.equal(sent.length, 1);
     assert.equal(sent[0]!.quiet, undefined, "a refusal still says why in its toast");
-    assert.deepEqual(env.applies.getState().rolls["9:0"]?.waits, ["token:g1"], "busy on every surface until the answer");
+    assert.deepEqual(env.applies.getState().rolls[KEY]?.waits, ["token:g1"], "busy on every surface until the answer");
     sent[0]!.onAnswer!("refused");
     assert.deepEqual(marked, []);
-    assert.deepEqual(env.applies.getState().rolls["9:0"], CLEAR, "a refused creature is free again");
+    assert.deepEqual(env.applies.getState().rolls[KEY], CLEAR, "a refused creature is free again");
     sendFilledEntry(env, targets, parsed.change, false, chip);
     sent[1]!.onAnswer!("taken");
     assert.deepEqual(marked, [chip.lineIds]);
-    assert.deepEqual(env.applies.getState().rolls["9:0"]?.applied, targets.map((t) => ({ holder: t.holder, name: t.name, tokenId: "g1" })));
+    assert.deepEqual(env.applies.getState().rolls[KEY]?.applied, targets.map((t) => ({ holder: t.holder, name: t.name, tokenId: "g1" })));
   });
 });
 
@@ -93,7 +95,7 @@ describe("sendFilledEntry, one op per holder", () => {
     assert.ok(parsed.ok);
     const targets = hpTargets(names.map((n) => view.tokens[n]!), { role: "dm", memberId: "dm1", characters: view.characters, playersApplyDamage: false, labels: new Map() }).map((t) => ({ ...t, access: access[t.holder] ?? t.access }));
     sendFilledEntry(env, targets, parsed.change, false, chip);
-    const holders = () => (env.applies.getState().rolls["9:0"]?.applied ?? []).map((a) => a.holder);
+    const holders = () => (env.applies.getState().rolls[KEY]?.applied ?? []).map((a) => a.holder);
     return { env, sent, marked, chip, holders };
   }
 
@@ -140,7 +142,7 @@ describe("sendFilledEntry, one op per holder", () => {
     const { sent, env } = await group(["thorn", "thorn2"]);
     assert.equal(sent.length, 1);
     sent[0]!.onAnswer!("taken");
-    assert.deepEqual(env.applies.getState().rolls["9:0"]?.applied, [{ holder: "character:c-thorn", name: "Thorn", tokenId: "thorn" }]);
+    assert.deepEqual(env.applies.getState().rolls[KEY]?.applied, [{ holder: "character:c-thorn", name: "Thorn", tokenId: "thorn" }]);
   });
 
   test("LP34-HP-1: a ref token's one-target entry records its character, so the chip for that token is the applied one", async () => {
@@ -159,7 +161,7 @@ describe("sendFilledEntry, one op per holder", () => {
     const chip1 = applyTargets({ labels: new Map(), view, you, sceneId: "s1", origin: { tokenId: "g1" }, selected: [] }).find((t) => t.tokenId === "thorn");
     sendFilledEntry(env, [entry], parsed.change, false, chip);
     sent[0]!.onAnswer!("taken");
-    assert.deepEqual(env.applies.getState().rolls["9:0"]!.applied.map((a) => a.holder), [chip1!.holder]);
+    assert.deepEqual(env.applies.getState().rolls[KEY]!.applied.map((a) => a.holder), [chip1!.holder]);
   });
 
   test("a dispatch the store will not queue counts as refused, so only the holders that queued are recorded", async () => {
@@ -178,7 +180,7 @@ describe("sendFilledEntry, one op per holder", () => {
     assert.equal(sent.length, 1);
     assert.deepEqual(marked, [], "waits for the queued op");
     sent[0]!.onAnswer!("taken");
-    assert.deepEqual(env.applies.getState().rolls["9:0"]?.applied.map((a) => a.holder), ["token:g2"]);
+    assert.deepEqual(env.applies.getState().rolls[KEY]?.applied.map((a) => a.holder), ["token:g2"]);
     assert.deepEqual(marked, [chip.lineIds]);
   });
 
@@ -194,7 +196,7 @@ describe("sendFilledEntry, one op per holder", () => {
     const targets = hpTargets([view.tokens.g1!], { role: "dm", memberId: "dm1", characters: view.characters, playersApplyDamage: false, labels: new Map() });
     sendFilledEntry(env, targets, parsed.change, false, chip);
     assert.deepEqual(marked, []);
-    assert.deepEqual(env.applies.getState().rolls["9:0"], CLEAR);
+    assert.deepEqual(env.applies.getState().rolls[KEY], CLEAR);
   });
 });
 
@@ -229,7 +231,7 @@ describe("once per creature", () => {
         },
       };
     };
-    const roll = () => rollApplied(h.env.applies, "9:0");
+    const roll = () => rollApplied(h.env.applies, KEY);
     const line_ = () => rowLine(roll(), view, new Map([["g1", 1], ["g2", 2]]) as never).text;
     return { ...h, chip, fills, press, entry, roll, line: line_, landed: () => roll().applied.map((a) => a.holder), view };
   }
@@ -406,15 +408,15 @@ describe("applyNow, the DM's chip", () => {
     const op = clientOpSchema.parse(sent[0]!.op);
     assert.deepEqual(op, { t: "actor.hp", target: { tokenId: "thorn" }, change: { kind: "damage", amount: 6, parts: [{ amount: 6, type: "slashing" }] }, roll: "9:0" });
     assert.equal(sent[0]!.quiet, true, "the row says a refusal, not a toast");
-    assert.equal(env.applies.getState().rolls["9:0"]!.busy, "character:c-thorn");
+    assert.equal(env.applies.getState().rolls[KEY]!.busy, "character:c-thorn");
     // A second tap while it waits sends nothing and says so, so a toast's chip keeps its toast.
     assert.equal(await applyNow(env, chip, thorn), APPLY_BUSY);
     assert.equal(await applyNow(env, chip, { tokenId: "g1", holder: "token:g1", name: "Goblin 1" }), APPLY_BUSY, "another creature's chip of the roll");
     assert.equal(sent.length, 1);
-    assert.equal(env.applies.getState().rolls["9:0"]!.said, null, "the waiting chip's row says nothing of it");
+    assert.equal(env.applies.getState().rolls[KEY]!.said, null, "the waiting chip's row says nothing of it");
     sent[0]!.onAnswer!("taken");
     assert.equal(await done, null);
-    assert.deepEqual(env.applies.getState().rolls["9:0"], { busy: null, said: null, applied: [{ holder: "character:c-thorn", name: "Thorn", tokenId: "thorn" }] });
+    assert.deepEqual(env.applies.getState().rolls[KEY], { busy: null, said: null, applied: [{ holder: "character:c-thorn", name: "Thorn", tokenId: "thorn" }] });
     assert.deepEqual(marked, [["9:0"]]);
     // Landed once: a tap again, from another surface, sends nothing.
     await applyNow(env, chip, thorn);
@@ -428,12 +430,12 @@ describe("applyNow, the DM's chip", () => {
     const refusal: OpRefusal = { code: "invalid", message: "that creature is gone", text: "Not saved. That creature is gone." };
     sent[0]!.onAnswer!("refused", refusal);
     assert.equal(await refused, "That creature is gone.");
-    assert.deepEqual(env.applies.getState().rolls["9:0"], { busy: null, said: "That creature is gone.", applied: [] });
+    assert.deepEqual(env.applies.getState().rolls[KEY], { busy: null, said: "That creature is gone.", applied: [] });
     const lost = applyNow(env, chip, thorn);
     sent[1]!.onAnswer!("unknown");
     assert.equal(await lost, APPLY_UNKNOWN);
     assert.equal(await applyNow(env, chip, { holder: "token:nobody", name: "Nobody", tokenId: "nobody" }), APPLY_GONE);
-    assert.equal(rollApplied(env.applies, "9:0").busy, null, "and leaves nothing busy");
+    assert.equal(rollApplied(env.applies, KEY).busy, null, "and leaves nothing busy");
     assert.equal(sent.length, 2);
     assert.deepEqual(marked, []);
   });
@@ -598,7 +600,7 @@ describe("the ApplyTo row", () => {
   function render(view: RoomState, you: { memberId: string; role: "dm" | "player" }, lines: LogEntry[], applied?: { holder: string; name: string }[]): string {
     // A server render reads a store's first state, so the landed roll is made the slot's first state here.
     const scope = new RoomScope();
-    const slot = applied ? { create: () => createStore(() => ({ rolls: { "9:0": { applied, busy: null, said: null } } })) } : applySlot;
+    const slot = applied ? { create: () => createStore(() => ({ rolls: { [KEY]: { applied, busy: null, said: null } } })) } : applySlot;
     if (applied) Object.assign(scope, { get: (s: unknown) => (s === applySlot ? memo(slot) : RoomScope.prototype.get.call(scope, s as never)) });
     const store = createStore(() => ({ view, you, sceneId: "s1", roomId: "r1", connection: "open", pending: [], local: { selectedIds: [], multi: false, panel: null, panelList: false, sheetHidden: false } }));
     return renderToStaticMarkup(

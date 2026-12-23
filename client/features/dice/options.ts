@@ -589,7 +589,7 @@ export function spendOnStart(start: () => boolean, spend: (() => void) | null): 
 export type HpChip = {
   lineId: string;
   lineIds: string[];
-  /** The roll it came from, by its roller and batch (targets.ts rollKey), so one roll stays one roll whichever of its lines are in view. */
+  /** The roll it came from, by its key (targets.ts rollKey), so one roll stays one roll whichever of its lines are in view. */
   roll?: string;
   amount: number;
   text: string;

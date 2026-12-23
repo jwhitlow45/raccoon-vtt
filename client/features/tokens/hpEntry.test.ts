@@ -28,6 +28,7 @@ const { hpDraftKey, hpDraftSlot } = await import("./hpDraft.ts");
 const { hpTargets } = await import("./groupHp.ts");
 const { ApplyTo } = await import("../dice/ApplyTo.tsx");
 const { applySlot } = await import("../dice/apply.ts");
+const { tagKey } = await import("../dice/targets.ts");
 const { live } = await import("../../components/testing/live.ts");
 
 function render(access: "all" | "relative", vitals = { name: "Thorn", dead: false, max: 20 as number | undefined }, settings: { healRevives?: boolean } = {}, role: "dm" | "player" = "dm"): string {
@@ -597,7 +598,7 @@ describe("an amount a roll filled in lands on a creature once", () => {
     assert.equal(t.sent.length, 1);
     t.entry(1).apply();
     t.answer(1, "taken");
-    assert.deepEqual(Object.keys(t.scope.get(applySlot).getState().rolls), ["dm1|b1"], "the go-ahead still counts as the same roll");
+    assert.deepEqual(Object.keys(t.scope.get(applySlot).getState().rolls), [tagKey("tag")], "the go-ahead still counts as the same roll");
   });
 
   test("a linked entry behind a blackout while the roll is applied: the number comes back linked, without old words, and Apply says so", () => {
@@ -607,7 +608,7 @@ describe("an amount a roll filled in lands on a creature once", () => {
     blackout(true);
     t.gate();
     const applies = t.scope.get(applySlot);
-    applies.setState({ rolls: { "p1|b1": { applied: [{ holder: "token:Thistle", name: "Thistle", tokenId: "Thistle" }], busy: null, said: null } } });
+    applies.setState({ rolls: { [tagKey("tag")]: { applied: [{ holder: "token:Thistle", name: "Thistle", tokenId: "Thistle" }], busy: null, said: null } } });
     blackout(false);
     t.open();
     assert.deepEqual([t.entry().value(), t.entry().said()], ["7", ""]);

@@ -211,14 +211,26 @@ export function rollOrigin(lines: readonly LogEntry[]): RollOrigin {
 const NONE_APPLIED: ReadonlySet<string> = new Set();
 
 /**
- * One roll's own key, by its roller and batch, or its line's id for a line
- * with no batch. Hiding a creature takes its line from a player's copy, so
- * no line's id could name the roll for good, neither the newest in view
- * nor the first.
+ * The key of the roll sent under this tag. A tag names one roll for good,
+ * and only its roller and the DM are sent it. The roller's device chose its
+ * words, so the prefix keeps it off every name an object has of its own.
+ */
+export function tagKey(tag: string): string {
+  return `tag|${tag}`;
+}
+
+/**
+ * One roll's own key: its tag's where this device was sent the tag, which
+ * is how a group save knows its damage roll too, with or without a line of
+ * it. Else its roller and batch, or its line's id for a line with neither.
+ * Hiding a creature takes its line from a player's copy, so no line's id
+ * could name the roll for good, neither the newest in view nor the first.
  */
 export function rollKey(line: LogEntry): string {
   const data = line.data;
-  return data?.type === "dice" && data.batch !== undefined ? `${data.by}|${data.batch}` : line.id;
+  if (data?.type !== "dice") return line.id;
+  if (data.tag !== undefined) return tagKey(data.tag);
+  return data.batch !== undefined ? `${data.by}|${data.batch}` : line.id;
 }
 
 /** The key a chip's roll is kept under. */

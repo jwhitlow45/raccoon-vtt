@@ -1,19 +1,22 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { createStore } from "zustand/vanilla";
-import type { LogEntry } from "#shared/model.ts";
-import type { ClientOp } from "#shared/protocol.ts";
+import type { LogEntry, RoomState } from "#shared/model.ts";
+import { projectState } from "#shared/project.ts";
+import type { ClientOp, Op } from "#shared/protocol.ts";
 import type { SaveOutcomeRecord } from "#shared/saveOutcomeContract.ts";
-import { DM, diceLine, room, token } from "#shared/testutil.ts";
+import { SourceTable } from "#shared/sourceTestutil.ts";
+import { castTable, DM, diceLine, P1, room, token } from "#shared/testutil.ts";
 import type { OnAnswer } from "../../../state/types.ts";
 import { hpTargets } from "../../tokens/groupHp.ts";
 import { applyEntry, fillByUse, startEntry } from "../../tokens/hpDraft.ts";
 import { applyNow, hasLanded, offeredChips, rollApplied, rowLine, type Applies, type ApplyEnv } from "../apply.ts";
+import { castStart } from "../cast/castStart.ts";
 import { keyedChips } from "../hpChips.ts";
 import { rollChip, rollKey } from "../targets.ts";
 import { ReceiptTracker } from "../useReceipt.ts";
 import type { Page } from "./chain.ts";
-import { askOutcome, damagedBy, damageRollKey, followDamageRolls, followOutcomes, type SaveAsk } from "./landings.ts";
+import { askOutcome, damagedBy, damageRollKey, followOutcomes, type SaveAsk } from "./landings.ts";
 
 /*
  * A group save's outcome against the one landing a roll gets per creature
@@ -282,44 +285,45 @@ describe("whom and which roll it asks about", () => {
   const page = (damage: Page["damage"]): Pick<Page, "damage"> => ({ damage });
 
   const mine = page({ tag: "mine", state: "committed", amounts: [28] });
-  const line = fire({ tag: "mine", batch: "b7" });
-  const none = { state: () => null };
 
-  test("the roll in the Damage field, by its tag. A typed total, a roll still on its way and one whose lines this page never had ask nothing", () => {
-    const applies = createStore<Applies>(() => ({ rolls: {} }));
-    const at = (log: LogEntry[] | undefined, p: Pick<Page, "damage">) => damageRollKey(applies, p, { log, receipts: none });
-    assert.equal(at(undefined, mine), null);
-    assert.equal(at([fire()], mine), null);
-    assert.equal(at([fire(), line], page({ tag: "mine", state: "sending" } as Page["damage"])), null);
-    assert.equal(at([fire(), line], page(null)), null);
-    assert.equal(at([fire(), line], mine), rollKey(line));
-    assert.equal(at([fire()], mine), rollKey(line), "and is still that roll once its line left the log");
+  test("the roll in the Damage field, by its tag alone, as its chips and entries know it. A typed total and a roll still on its way ask nothing", () => {
+    assert.equal(damageRollKey(page(null)), null);
+    assert.equal(damageRollKey(page({ tag: "mine", state: "sending" } as Page["damage"])), null);
+    assert.equal(damageRollKey(mine), rollKey(fire({ tag: "mine" })));
+    assert.notEqual(damageRollKey(mine), rollKey(fire({ tag: "other" })));
   });
 
-  test("a roll the live log no longer held when its answer came is known from the receipt's own lines", () => {
-    const applies = createStore<Applies>(() => ({ rolls: {} }));
-    const receipts = { state: (tag: string) => (tag === "mine" ? { state: "committed" as const, lines: [line] } : null) };
-    assert.equal(damageRollKey(applies, mine, { log: [], receipts }), rollKey(line));
-  });
+  for (const control of ["a chip or a toast's button", "an HP entry"] as const) {
+    test(`a player's damage lands on a goblin by ${control}, 200 lines later it is gone from the DM's log, and then the player's ask for saves comes: Apply still asks about the goblin`, () => {
+      const fight = new SourceTable(castTable());
+      const view = () => projectState(fight.state, DM, { sceneId: "s1" }) as unknown as RoomState;
+      const line = fight.roll(P1, "all", [{ formula: "1d8", label: "Fireball damage, Fire", creature: { tokenId: "thorn" } }], { tag: "fireball" });
+      const applies = createStore<Applies>(() => ({ rolls: {} }));
+      const answers: OnAnswer[] = [];
+      const env: ApplyEnv = {
+        room: () => ({ view: view(), you: DM }) as never,
+        applies,
+        markApplied: () => {},
+        actions: { newId: () => "h", dispatch: (_op: ClientOp, opts?: { onAnswer?: OnAnswer }) => answers.push(opts!.onAnswer!) },
+      };
+      const chip = rollChip(fight.log(DM).filter((l) => l.id === line))!;
+      if (control === "an HP entry") {
+        const targets = hpTargets([view().tokens.g1!], { role: "dm", memberId: DM.memberId, characters: {}, playersApplyDamage: false, labels: new Map() });
+        applyEntry(fillByUse(startEntry(), chip, targets), { env, targets, access: "all", key: "g1", at: 1 });
+      } else void applyNow(env, chip, { tokenId: "g1", holder: "token:g1", name: "Goblin 1" }, 1);
+      answers[0]!("taken");
 
-  for (const what of ["the save closed", "an ask for saves waiting"] as const) {
-    test(`the roll's line comes and goes with ${what}: a chip lands it on Goblin 1, and the save's Apply still asks`, () => {
-      const t = table();
-      const ask = what === "an ask for saves waiting" ? { casts: { c1: { damage: { tag: "mine", parts: 1 } } } } : {};
-      const saves = createStore<{ page: Pick<Page, "damage"> | null }>(() => ({ page: what === "the save closed" ? page({ tag: "mine", state: "sending" }) : null }));
-      const rooms = createStore<{ view: object }>(() => ({ view: { log: [], ...ask } }));
-      const stop = followDamageRolls({ applies: t.env.applies, saves: saves as never, room: rooms as never, receipts: t.receipts });
-      rooms.setState({ view: { log: [fire({ tag: "mine" })], ...ask } });
-      void t.press("Goblin 1");
-      t.answer(0, "taken");
-      rooms.setState({ view: { log: [], ...ask } });
-      saves.setState({ page: mine });
-      const key = damageRollKey(t.env.applies, mine, { log: [], receipts: t.receipts });
-      assert.equal(key, t.key);
-      assert.equal(t.save("s").apply(["Goblin 1", "Goblin 2"]), asked("Already applied to Goblin 1."));
-      stop();
-      rooms.setState({ view: { log: [fire({ tag: "later" })], casts: { c2: { damage: { tag: "later", parts: 1 } } } } });
-      assert.deepEqual([...t.env.applies.getState().tags!.keys()], ["mine"], "nothing is followed once the room lets go");
+      for (let i = 0; i < 200; i++) fight.roll(DM, "dm", [{ formula: "1d8", creature: { tokenId: "g2" } }]);
+      assert.ok(!fight.log(DM).some((l) => l.id === line), "the case under test: rolls for a hidden goblin pushed the line out of the DM's copy");
+      fight.apply({ t: "cast.ask", cast: { id: "ask", caster: "thorn", sceneId: "s1", spell: "Fireball", slot: 3, targets: ["g1", "bree"], damage: { tag: "fireball", parts: 1 } } } as Op, P1);
+
+      const opened = castStart({ you: { memberId: DM.memberId, role: "dm" }, view: view(), srd: { monsters: [], rolls: {} } }, view().casts.ask!, new Map());
+      assert.equal(opened.damage?.imported, true, "the case under test: the save takes the player's roll");
+      const to = ["g1", "bree"].map((id) => ({ holder: `token:${id}`, name: id, tokenId: id }));
+      const said = askOutcome(applies, { key: damageRollKey({ damage: opened.damage! })!, plan: "p", id: "p", to, about: "", at: 2_000 }, null);
+      assert.equal(said?.words, asked("Already applied to g1.", "g1"));
+      assert.deepEqual(Object.keys(applies.getState()), ["rolls"]);
+      assert.equal(Object.keys(applies.getState().rolls).length, 1, "the 200 rolls between left nothing behind");
     });
   }
 

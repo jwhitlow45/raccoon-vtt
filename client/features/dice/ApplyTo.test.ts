@@ -20,6 +20,7 @@ const { RoomProvider } = await import("../../state/view.ts");
 const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
 const { ApplyTo } = await import("./ApplyTo.tsx");
 const { applySlot } = await import("./apply.ts");
+const { tagKey } = await import("./targets.ts");
 const { hpFillSlot } = await import("../tokens/hpDraft.ts");
 const { theme } = await import("../../lib/theme.ts");
 
@@ -39,6 +40,8 @@ function table(names: readonly string[] = CREW): RoomState {
   return { ...base, meta: { ...base.meta, settings: { ...base.meta.settings, playersApplyDamage: true } } };
 }
 
+/** The roll `pierce` draws, by its tag. */
+const KEY = tagKey("tag");
 const pierce = (by: string, tokenId?: string): LogEntry =>
   diceLine("9:0", "tag", [{ formula: "1d6+2", faces: [5], total: 7, label: "Shortsword damage, Piercing", type: "piercing", ...(tokenId ? { tokenId } : {}) }], { by, batch: "b1" });
 
@@ -81,7 +84,7 @@ function mount(view: RoomState, you: You = DM, opts: { surfaces?: number; select
   };
   const set = (next: RoomState) => page.settled(() => store.setState({ view: next }));
   const answer = (i: number, ...a: Parameters<OnAnswer>) => page.settled(() => sent[i]!.answer(...a));
-  return { page, store, scope, sent, row, press, set, answer, fill: () => scope.get(hpFillSlot).getState().fill, roll: () => scope.get(applySlot).getState().rolls[`${you.memberId}|b1`], clock: () => clock };
+  return { page, store, scope, sent, row, press, set, answer, fill: () => scope.get(hpFillSlot).getState().fill, roll: () => scope.get(applySlot).getState().rolls[KEY], clock: () => clock };
 }
 
 const without = (view: RoomState, ...ids: string[]): RoomState => ({ ...view, tokens: Object.fromEntries(Object.entries(view.tokens).filter(([id]) => !ids.includes(id))) });
@@ -198,7 +201,7 @@ describe("one press is one press", () => {
 
   test("a chip an entry sends to is busy on every surface, and More creatures waits for it", () => {
     const t = mount(table(), DM, { surfaces: 2 });
-    t.page.settled(() => t.scope.get(applySlot).setState((s) => ({ rolls: { "dm1|b1": { ...s.rolls["dm1|b1"]!, waits: ["token:Thistle"] } } })));
+    t.page.settled(() => t.scope.get(applySlot).setState((s) => ({ rolls: { [KEY]: { ...s.rolls[KEY]!, waits: ["token:Thistle"] } } })));
     for (const i of [0, 1]) assert.equal(t.row(i).chip("Thistle").props["aria-busy"], true);
     t.press(t.row().more);
     t.press(t.row().chip("Thistle"));
@@ -212,10 +215,10 @@ describe("a player's row", () => {
     t.press(t.row().chip("Thistle"));
     assert.equal(t.sent.length, 0);
     assert.equal(t.fill()?.tokenId, "Thistle");
-    assert.equal(t.fill()?.chip.roll, "p1|b1");
+    assert.equal(t.fill()?.chip.roll, KEY);
     t.page.settled(() => {
       t.scope.get(hpFillSlot).setState({ fill: null });
-      t.scope.get(applySlot).setState({ rolls: { "p1|b1": { applied: [{ holder: "token:Thistle", name: "Thistle", tokenId: "Thistle" }], busy: null, said: null } } });
+      t.scope.get(applySlot).setState({ rolls: { [KEY]: { applied: [{ holder: "token:Thistle", name: "Thistle", tokenId: "Thistle" }], busy: null, said: null } } });
     });
     t.press(t.row().chip("Thistle"));
     assert.equal(t.fill(), null);
