@@ -24,6 +24,10 @@ import { ConsoleWatch, openSideTab, OpSocket, Shots, sideTabName, SocketWatch, s
  * - qc-1: the DM menu at rest, its keys, a phase picked, and Sam's the same.
  * - qc-2: Black out from the menu, then End the blackout leads it.
  * - qc-4: Players see black by keys, and focus to the DM chip as it leaves.
+ * - follow-1: Follow me from the menu speaks once the server took it, and a
+ *   refusal shows only its own toast.
+ * - follow-2: the DM panel's switch says the same, another scene and a
+ *   blackout are named, and Pat hears none of it.
  * - qc-6: Move players here from another scene: Follow me's note, the wait
  *   past 200 ms, a second press refused, and the close on acceptance.
  * - qc-3b: a move that warns asks first, by its anyway item and Cancel, and
@@ -338,6 +342,23 @@ function toast(page: Page, words: string): Locator {
   return page.locator("[data-toast]").filter({ hasText: words });
 }
 
+/** Every toast Follow me speaks through. */
+function followToasts(page: Page): Locator {
+  return page.locator("[data-toast]").filter({ hasText: FOLLOW_WORDS });
+}
+
+const FOLLOW_WORDS = /Follow me is on|Players' maps (now|no longer) follow yours/;
+
+async function followIs(on: boolean): Promise<void> {
+  await waitFor(`Follow me ${on ? "on" : "off"}`, () => dmSocket.state?.meta.view.follow === on || null);
+}
+
+/** Turns Follow me off from Sam's socket, which Dana's page says nothing about. */
+async function samStopsFollow(): Promise<void> {
+  await coOps.send({ t: "view.follow", follow: false });
+  await followIs(false);
+}
+
 function handoutDialog(page: Page): Locator {
   return page.getByRole("dialog", { name: "Show a handout", exact: true });
 }
@@ -542,6 +563,60 @@ describe("The top bar's chips and their menus", { concurrency: false }, () => {
     await playersOn(run.citadel, false);
     await blackChip.waitFor({ state: "detached" });
     await focusIs(dm, "chip:dm", "the blackout ended by keys");
+  });
+
+  test("follow-1. Follow me from the DM menu says players' maps follow only once the server took it, and a refusal shows its own toast and nothing else", async () => {
+    await setTable(run.citadel, false);
+    await dmViews(run.citadel);
+    const from = wire.out.length;
+    try {
+      // The server refuses what the frame became on its way out: a move to a scene that is not there.
+      wire.spoil = (frame) => (frame.includes('"view.follow"') ? JSON.stringify({ ...(JSON.parse(frame) as object), op: { t: "room.setPlayerScene", sceneId: uuidv7() } }) : frame);
+      await item(await openMenu(dm, "dm"), "follow").click();
+      await toast(dm, "Not saved.").waitFor();
+      await dm.waitForTimeout(300);
+      assert.equal(await followToasts(dm).count(), 0, "a refused press says only why");
+      clearWire();
+
+      wire.hold = (frame) => frame.includes('"view.follow"');
+      const menu = await openMenu(dm, "dm");
+      assert.equal(await item(menu, "follow").getAttribute("aria-checked"), "false", "the refused press left it off");
+      await item(menu, "follow").click();
+      await menu.waitFor({ state: "detached" });
+      await dm.waitForTimeout(300);
+      assert.equal(await followToasts(dm).count(), 0, "nothing is said while the answer is out");
+    } finally {
+      clearWire();
+    }
+    await toast(dm, "Players' maps now follow yours.").waitFor();
+    await followIs(true);
+    assert.deepEqual(sentOps(from, "view.follow"), [{ t: "view.follow", follow: true }, { t: "view.follow", follow: true }]);
+    await shots.take(dm, "follow-1-receipt");
+  });
+
+  test("follow-2. the DM panel's switch says the same, Follow me on another scene or in a blackout says what it waits for, and Pat's page and socket hold none of the words", async () => {
+    const from = patSocket.received.length;
+    await openSideTab(dm, "DM");
+    const panel = dm.getByRole("tabpanel", { name: sideTabName("DM") });
+    await panel.getByRole("switch", { name: /^Follow me/ }).click();
+    await toast(dm, "Players' maps no longer follow yours.").waitFor();
+    await followIs(false);
+
+    await dmViews(run.crypt);
+    await item(await openMenu(dm, "dm"), "follow").click();
+    await toast(dm, "Follow me is on. Players' maps follow yours once you look at Citadel gate.").waitFor();
+    await shots.take(dm, "follow-2-another-scene");
+    await samStopsFollow();
+
+    await setTable(run.citadel, true);
+    await item(await openMenu(dm, "dm"), "follow").click();
+    await toast(dm, "Follow me is on. Players see black until you end the blackout.").waitFor();
+    await samStopsFollow();
+    await setTable(run.citadel, false);
+
+    assert.equal(await followToasts(pat).count(), 0, "no toast on Pat's phone");
+    await waitFor("Pat out of the blackout", () => patSocket.state?.meta.view.blackout === false || null);
+    assert.deepEqual(patSocket.received.slice(from).filter((frame) => FOLLOW_WORDS.test(frame)), []);
   });
 
   test("qc-6. on another scene, Move players here names it and Follow me says it holds only on the players' scene; past 200 ms the move says Moving players…, a second press sends nothing, and acceptance closes the menu", async () => {
