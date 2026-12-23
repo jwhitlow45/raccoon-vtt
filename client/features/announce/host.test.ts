@@ -223,7 +223,7 @@ describe("HP and life lines", () => {
     };
     dm.snapshot(s);
     p.snapshot(s);
-    s = apply(s, { t: "actor.outcome", plan: "plan-1", targets: [{ target: { characterId: "c1" }, amount: 2 }], origin: { characterId: "strahd" } }, DM, 2);
+    s = apply(s, { t: "actor.outcome", plan: "plan-1", targets: [{ target: { characterId: "c1" }, amount: 2 }], origin: { tokenId: "npc" } }, DM, 2);
     dm.ev(s);
     p.ev(s);
     dm.moment();
