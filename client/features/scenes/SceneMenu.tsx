@@ -1,6 +1,6 @@
 import { pointerWords } from "../../lib/pointerWords.ts";
 import { useEffect, useId, useRef, useState, type RefObject } from "react";
-import type { Scene } from "#shared/model.ts";
+import type { RoomState, Scene } from "#shared/model.ts";
 import { floorsOf } from "#shared/rules/floors.ts";
 import { Button } from "../../components/Button.tsx";
 import { Dialog } from "../../components/Dialog.tsx";
@@ -15,7 +15,9 @@ import { useRoomScope } from "../../state/scope.ts";
 import { useAssets, useRoomActions, useRoomStore, useRoomView } from "../../state/view.ts";
 import { DUPLICATE_DEFAULTS, duplicateOp, fogHint, type DuplicateInclude } from "./duplicate.ts";
 import { cleanFolderName } from "./folders.ts";
+import { openMadeScene } from "./arrival.ts";
 import { deleteBlocked, leavesPlayers, sceneAfterDelete } from "./afterDelete.ts";
+import { SCENES_FULL } from "./floorSource.ts";
 import { makeThumbnail, thumbsSlot } from "./thumbs.ts";
 import { CheckRow, SceneSheet, SheetRow } from "./SceneSheet.tsx";
 
@@ -42,9 +44,9 @@ function SceneMenu(props: { scene: Scene; viewing: boolean; scenes: readonly Sce
   const { scene, onClose } = props;
   const [step, setStep] = useState<Step>("menu");
   const duplicate = useDuplicate(scene, onClose);
-  const full = props.scenes.length >= LIMITS.scenesPerRoom;
   const name = scene.name || "Untitled";
   const floors = useRoomView((s) => (s.view ? floorsOf(s.view, scene.id).length : 1));
+  const full = useRoomView((s) => (s.view ? !copyFits(s.view, scene.id) : false));
 
   if (step === "folder") {
     return (
@@ -79,7 +81,7 @@ function SceneMenu(props: { scene: Scene; viewing: boolean; scenes: readonly Sce
           <CheckRow label="Monsters, NPCs and objects" checked={duplicate.include.creatures} disabled={duplicate.busy} onChange={(creatures) => duplicate.set({ creatures })} />
           <CheckRow
             label="Player characters"
-            hint="Their tokens point at the same characters. Moving players brings the party over instead."
+            hint="Their tokens point at the same characters. Moving the players brings no tokens: copy them here, or place them after the move."
             checked={duplicate.include.characters}
             disabled={duplicate.busy}
             onChange={(characters) => duplicate.set({ characters })}
@@ -92,7 +94,7 @@ function SceneMenu(props: { scene: Scene; viewing: boolean; scenes: readonly Sce
             onChange={(fog) => duplicate.set({ fog })}
           />
           <CheckRow label="Drawings and placed areas" checked={duplicate.include.drawings} disabled={duplicate.busy} onChange={(drawings) => duplicate.set({ drawings })} />
-          {full ? <Help>A room holds at most {LIMITS.scenesPerRoom} scenes. Delete one to add another.</Help> : null}
+          {full ? <Help>{SCENES_FULL}</Help> : null}
           <ErrorText>{duplicate.error}</ErrorText>
         </div>
       </SceneSheet>
@@ -111,6 +113,11 @@ function SceneMenu(props: { scene: Scene; viewing: boolean; scenes: readonly Sce
   );
 }
 
+/** Whether the room has room for a copy of the scene: each floor is a scene of its own to the limit, in the room and in the copy. */
+export function copyFits(view: Pick<RoomState, "scenes">, sceneId: string): boolean {
+  return Object.keys(view.scenes).length + floorsOf(view, sceneId).length <= LIMITS.scenesPerRoom;
+}
+
 /**
  * Sends the duplicate and waits for the server, which copies everything in
  * one step. The button ignores taps meanwhile, so a second tap never makes
@@ -120,6 +127,7 @@ function SceneMenu(props: { scene: Scene; viewing: boolean; scenes: readonly Sce
 function useDuplicate(scene: Scene, close: () => void) {
   const actions = useRoomActions();
   const store = useRoomStore();
+  const scope = useRoomScope();
   const [include, setInclude] = useState<DuplicateInclude>(DUPLICATE_DEFAULTS);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -134,7 +142,7 @@ function useDuplicate(scene: Scene, close: () => void) {
   const finish = (newSceneId: string, opened: boolean, message: string | null) => {
     if (opened) {
       close();
-      actions.switchScene(newSceneId);
+      openMadeScene(scope, actions, newSceneId);
       return;
     }
     if (!mounted.current) return;
