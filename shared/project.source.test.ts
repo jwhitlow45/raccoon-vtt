@@ -4,12 +4,13 @@ import { GROUND, tower, UPPER } from "./floorLinksTestutil.ts";
 import { keys } from "./keys.ts";
 import { lineAudience } from "./logRings.ts";
 import type { LogEntry, RoomState, Viewer } from "./model.ts";
-import { dependents, projectArchivedLog, projectEntity, projectState } from "./project.ts";
+import { dependents, projectArchivedLog, projectEntity, projectLogEntry, projectState } from "./project.ts";
 import { cellVision } from "./perPlayerTestutil.ts";
 import type { Op } from "./protocol.ts";
+import { applyOp } from "./reducer.ts";
 import { visionRules } from "./ruleHooks.ts";
 import { hpLineFor, named, P3, SourceTable, sourceOf, sourceTable } from "./sourceTestutil.ts";
-import { character, DM, P1, P2, member, room, scene, token } from "./testutil.ts";
+import { character, DM, env, P1, P2, member, room, scene, token } from "./testutil.ts";
 
 /**
  * Paired views of one HP line's source (docs/design/design-v1-damage-source.md
@@ -181,6 +182,21 @@ describe("a player's names are their own sight's (S3, S6)", () => {
     assert.deepEqual(sourceOf(seen(t.state, line!.id, P1)), { by: "dm1", dm: true });
     t.apply({ t: "view.blackout", blackout: false } as Op);
     assert.deepEqual(named(sourceOf(seen(t.state, line!.id, P1))), ["sk2"]);
+  });
+});
+
+describe("a device's own prediction", () => {
+  test("a player's change citing a roll for another player's character shows at once what the server then sends", () => {
+    const t = new SourceTable();
+    const roll = t.roll(DM, "all", [{ formula: "1d4", creature: { characterId: "thistle-c" } }, { formula: "1d4", creature: { tokenId: "shadow" } }, { formula: "1d4", creature: { tokenId: "sk1" } }]);
+    const op: Op = { t: "actor.hp", target: MORGAN, change: { kind: "damage", amount: 3 }, roll };
+    // The device replays the op on its own copy, where Thistle names no owners and the Shadow's roll is gone.
+    const device = applyOp(projectState(t.state, P1, { sceneId: "s1" }) as unknown as RoomState, op, P1, env(t.seq));
+    assert.ok(device.ok, device.ok ? "" : device.message);
+    const [line] = t.apply(op, P1).log;
+    const predicted = projectLogEntry(device.state, device.log[0]!, P1, { sceneId: "s1" });
+    assert.deepEqual(predicted, t.seen(line!.id, P1));
+    assert.deepEqual(named(sourceOf(predicted)), ["thistle-c", "sk1"]);
   });
 });
 

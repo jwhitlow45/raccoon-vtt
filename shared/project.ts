@@ -4223,7 +4223,9 @@ function sourceInSight(ctx: Ctx, ref: SourceRef): boolean {
   }
   const character = ownEntry(ctx.state.characters, ref.characterId);
   if (!character) return false;
-  return ownsCharacter(ctx.viewer, character) || playedBy(ctx, character.id).some((token) => tokenVisibleTo(ctx, token));
+  // A player's device predicts its own change on its copy, where another player's character names no owners.
+  const owners: readonly string[] | undefined = character.ownerIds;
+  return owners?.includes(ctx.viewer.memberId) === true || playedBy(ctx, character.id).some((token) => tokenVisibleTo(ctx, token));
 }
 
 /** The tokens that play a character, from the context's map of them, built on first use. */
