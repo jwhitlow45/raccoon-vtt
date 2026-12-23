@@ -11,13 +11,13 @@ import { theme } from "../lib/theme.ts";
 import { hasButtons, type Toast, type ToastDie } from "../state/types.ts";
 import { TOAST_ROW_TOP, toastPortalKey } from "./toastPlacement.ts";
 
+/** What the guard reads of a press on a toast: when it was made, and by what (its click's `detail`). */
+export type ToastPress = { timeStamp: number; detail: number };
+
 /** The widest a toast stands, and a stack that scrolls with it, so the map either side still takes a tap. */
 export const TOAST_MAX_PX = theme.layout.notice;
 
 /** How a stack of toasts over the map fits its room: the height it scrolls in, in the chrome's px, or none while it fits, and whether toasts hide above and below. */
-/** What the guard reads of a press on a toast: when it was made, and by what (its click's `detail`). */
-export type ToastPress = { timeStamp: number; detail: number };
-
 export type StackFit = { max: number | null; above: boolean; below: boolean };
 
 const FITS: StackFit = { max: null, above: false, below: false };
@@ -135,8 +135,8 @@ export function ToastStack(props: { stack: ReturnType<typeof useToastStack>; sty
  *
  * A button that has just moved does nothing (`again`, lib/pressAgain.ts):
  * a toast that leaves brings the next one's button up under the finger, so
- * a double tap on Mark found marked two traps found. Nor do the words beside
- * it, which would dismiss that toast before anyone read it.
+ * a double tap on Mark found marked two traps found. Nor do a toast's words,
+ * which would dismiss it before anyone read it.
  */
 export function ToastNote(props: { toast: Toast; onDismiss(): void; form?: "stack" | "row" | "whole"; onWhole?(): void; onShrink?(): void; onPress?(index: number): void; again?(press: ToastPress): boolean }) {
   const t = props.toast;
@@ -182,7 +182,7 @@ export function ToastNote(props: { toast: Toast; onDismiss(): void; form?: "stac
             ? { ...look, display: "flex", alignItems: "center", flexWrap: "wrap", gap: theme.space(2), padding: `${theme.space(1)}px ${whole ? theme.touch : theme.space(2)}px ${theme.space(1)}px ${theme.space(3)}px` }
             : { display: "contents" }}
       >
-        <button type="button" data-toast={boxed ? undefined : ""} aria-label={row ? t.text : undefined} onClick={row ? props.onWhole : waits ? undefined : (e) => { if (!buttons || !props.again?.(e)) props.onDismiss(); }} style={wordsStyle}>
+        <button type="button" data-toast={boxed ? undefined : ""} aria-label={row ? t.text : undefined} onClick={row ? props.onWhole : waits ? undefined : (e) => { if (!props.again?.(e)) props.onDismiss(); }} style={wordsStyle}>
           {row ? <span style={ROW_WORDS}>{t.text}</span> : !buttons && t.die ? <ToastD20 die={t.die} text={t.text} /> : t.text}
         </button>
         {action ? (
