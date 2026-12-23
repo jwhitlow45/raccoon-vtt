@@ -850,6 +850,51 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
     assert.equal(await settled(sheet), "gone", "Thorn's page with nothing typed kept the sheet open");
   });
 
+  test("fe1-swipe-a. a focused number field that followed another device's change is not unsaved input, and one typed in still is", async () => {
+    await setUp(dm, { width: 375, height: 667, scale: 1 });
+    const far = (r: Rect) => closePast(r.height) + 10;
+    const target = { characterId: run.thorn.characterId };
+    const effectId = uuidv7();
+    await ops.send({ t: "actor.effect.add", target, effect: { id: effectId, key: "hasted", level: 1 } });
+    try {
+      /** Thorn's page in the Characters sheet with his Hasted's form open and its Counter focused. */
+      const openCounter = async () => {
+        const sheet = await openPanel(dm, "Characters");
+        const row = sheet.locator(`[data-effect-row="${effectId}"]`);
+        const thorn = sheet.getByRole("button", { name: /Thorn/ }).first();
+        await thorn.or(sheet.getByRole("button", { name: "Back to Characters" })).first().waitFor();
+        if ((await sheet.getByRole("button", { name: "Back to Characters" }).count()) === 0) await thorn.click();
+        const combat = sheet.getByRole("button", { name: "Combat", exact: true });
+        if ((await combat.getAttribute("aria-expanded")) === "false") await combat.click();
+        await row.click();
+        const counter = sheet.getByLabel("Counter", { exact: true });
+        await counter.scrollIntoViewIfNeeded();
+        await counter.focus();
+        return { sheet, counter };
+      };
+
+      let { sheet, counter } = await openCounter();
+      await ops.send({ t: "actor.effect.update", target, effectId, patch: { level: 2 } });
+      await waitFor("the Counter to follow", async () => ((await counter.inputValue()) === "2" ? true : null));
+      await swipe(dmCdp, await headerPoint(sheet), far(await steadyRect(sheet)));
+      assert.equal(await settled(sheet), "gone", "a field nobody typed in kept the sheet open");
+
+      // Typed over what it followed, it holds the sheet, and keeps what was typed.
+      ({ sheet, counter } = await openCounter());
+      await counter.fill("5");
+      await ops.send({ t: "actor.effect.update", target, effectId, patch: { level: 3 } });
+      await waitFor("the other device's count in the room", () => (dmSocket.state?.characters[run.thorn.characterId]?.actor.effects.find((e) => e.id === effectId)?.level === 3 ? true : null));
+      await swipe(dmCdp, await headerPoint(sheet), far(await steadyRect(sheet)));
+      assert.equal(await settled(sheet), "rest", "a typed count let the sheet close");
+      assert.equal(await counter.inputValue(), "5", "the typed count was lost");
+      await counter.blur();
+      await sheet.getByRole("button", { name: "Back", exact: true }).click();
+      await sheet.getByRole("button", { name: "Close Characters" }).click();
+    } finally {
+      await ops.send({ t: "actor.effect.remove", target, effectId });
+    }
+  });
+
   test("7. a dialog sheet over a panel closes alone, the X-card dismisses, and from 600 px a dialog's card does not swipe", async () => {
     await setUp(dm, { width: 375, height: 667, scale: 1 });
     const sheet = await openPanel(dm, "Monsters");

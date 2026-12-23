@@ -829,6 +829,12 @@ export function useUnsavedInput(unsaved: boolean): void {
 export type FieldNode = SwipeNode & { readonly value?: string; readonly textContent: string | null };
 
 /**
+ * The attribute a field sets when its draft follows an outside value, holding that value. Another device's change
+ * reaches such a field while it has focus, so what it held at focus is no longer what typing is measured from.
+ */
+export const SAVED_VALUE_ATTR = "data-saved-value";
+
+/**
  * The focus half of unsaved input (4.5): a field that takes typing holds
  * unsaved input while it has focus and its value differs from its value
  * when it took focus, since a field that saves on blur may hold a change
@@ -836,7 +842,9 @@ export type FieldNode = SwipeNode & { readonly value?: string; readonly textCont
  * nothing, and so does a search, a view of the list whose loss loses no
  * work. A select or a slider sends its value as it changes, so it never
  * counts. Each value is read as the field takes focus, and the field
- * focused when the surface's listeners attach is read then (W6-P-21).
+ * focused when the surface's listeners attach is read then (W6-P-21). A
+ * field that names the value it follows (SAVED_VALUE_ATTR) is compared
+ * with that instead.
  */
 export class TypedValues {
   private readonly start = new WeakMap<object, string>();
@@ -847,7 +855,8 @@ export class TypedValues {
 
   changed(active: FieldNode | null): boolean {
     if (!active || !takesTyping(active) || (active.getAttribute("type") ?? "").toLowerCase() === "search") return false;
-    const was = this.start.get(active);
+    // A textarea reads every line end as a line feed, whatever the saved text holds.
+    const was = active.getAttribute(SAVED_VALUE_ATTR)?.replace(/\r\n?/g, "\n") ?? this.start.get(active);
     return was !== undefined && was !== fieldValue(active);
   }
 }

@@ -439,6 +439,27 @@ describe("7. unsaved input", () => {
     assert.equal(attached.changed(t.area), true);
   });
 
+  test("a focused field that names the value it follows counts against that value, not the one it was focused with", () => {
+    const t = sheet();
+    const values = new TypedValues();
+    const follow = (node: Fake, saved: string) => node.attrs.set("data-saved-value", saved);
+    follow(t.text, "1");
+    t.text.value = "1";
+    values.remember(t.text);
+    // Another device's change reaches a focused field nobody typed in.
+    follow(t.text, "2");
+    t.text.value = "2";
+    assert.equal(values.changed(t.text), false, "followed, nothing typed");
+    t.text.value = "23";
+    assert.equal(values.changed(t.text), true, "typed over what it followed");
+    t.text.value = "1";
+    assert.equal(values.changed(t.text), true, "the value it was focused with is a change once another is saved");
+    // A saved text's line ends read in a field as line feeds.
+    follow(t.area, "a\r\nb");
+    t.area.value = "a\nb";
+    assert.equal(values.changed(t.area), false);
+  });
+
   test("a surface that keeps everything on close, the roll card, never reads it", () => {
     const page = new FakePage({ unsaved: true });
     const session = new SwipeSession({ ...page.host, unsaved: () => false });

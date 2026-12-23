@@ -6,6 +6,7 @@ import { FieldRow as PanelFieldRow, fieldStyle, NUMBER_FIELD_WIDTH, Select as Fi
 import { useHeld } from "../../components/Held.tsx";
 import { Help, Section as PanelSection } from "../../components/Panel.tsx";
 import { passWords } from "../../lib/pointerWords.ts";
+import { SAVED_VALUE_ATTR } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
 
 /**
@@ -132,6 +133,7 @@ export function TextField(props: {
     "aria-label": props.label,
     "aria-describedby": describedBy,
     value: draft,
+    [SAVED_VALUE_ATTR]: props.value,
     placeholder: props.placeholder,
     maxLength: props.maxLength,
     disabled,
@@ -255,6 +257,7 @@ function DraftNumber(props: NumberFieldProps & { align: "right" | "center" }) {
       inputMode={props.min < 0 ? "text" : "numeric"}
       enterKeyHint="done"
       value={draft}
+      {...{ [SAVED_VALUE_ATTR]: text }}
       placeholder={props.placeholder}
       disabled={disabled}
       readOnly={props.unavailable}

@@ -2,7 +2,9 @@ import "../../components/testing/register.ts";
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-const { numberCommit } = await import("./ui.tsx");
+const { createElement } = await import("react");
+const { renderToStaticMarkup } = await import("react-dom/server");
+const { numberCommit, NumberField, Stepper, TextField } = await import("./ui.tsx");
 
 describe("what a number field's commit does", () => {
   const hp = { value: 10, min: 1, max: 100 };
@@ -20,5 +22,18 @@ describe("what a number field's commit does", () => {
     assert.deepEqual(numberCommit("", hp), { shows: "10" });
     assert.deepEqual(numberCommit("", { ...hp, nullable: true }), { shows: "", sends: null });
     assert.deepEqual(numberCommit("", { value: undefined, min: 1, max: 100, nullable: true }), { shows: "" });
+  });
+});
+
+describe("the value a field's draft follows", () => {
+  // The swipe guards compare a focused field against it, so a field that followed another device's change never reads as typed (lib/sheetSwipe.ts).
+  const saved = (html: string) => [...html.matchAll(/data-saved-value="([^"]*)"/g)].map((m) => m[1]);
+  const none = () => {};
+  test("is named on every field built on the draft", () => {
+    assert.deepEqual(saved(renderToStaticMarkup(createElement(TextField, { label: "Notes", value: "Goblin", onCommit: none }))), ["Goblin"]);
+    assert.deepEqual(saved(renderToStaticMarkup(createElement(TextField, { label: "Notes", value: "a", multiline: true, onCommit: none }))), ["a"]);
+    assert.deepEqual(saved(renderToStaticMarkup(createElement(NumberField, { label: "Max HP", value: 24, min: 1, max: 99, onCommit: none }))), ["24"]);
+    assert.deepEqual(saved(renderToStaticMarkup(createElement(NumberField, { label: "Counter", value: undefined, min: 0, max: 99, nullable: true, onCommit: none }))), [""]);
+    assert.deepEqual(saved(renderToStaticMarkup(createElement(Stepper, { label: "Level", value: 3, step: 1, min: 1, max: 6, onChange: none }))), ["3"]);
   });
 });
