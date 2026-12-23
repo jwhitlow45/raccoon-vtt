@@ -733,6 +733,8 @@ describe("raccoon-vtt: combat uses", { timeout: 900_000 }, () => {
       return e.ownerDocument.getElementById(e.getAttribute("aria-describedby") ?? "")?.textContent ?? null;
     });
     assert.equal(count, "1 attack, 3 uses", "the count its name leaves out is its description");
+    // The recharge card just put away brought this one up, so it takes no press for half a second.
+    await pressSettled();
     await show.click();
     const collapse = alerts(phone, "turn").getByRole("button", { name: `Collapse ${DRAGON}'s turn`, exact: true });
     await collapse.waitFor();
@@ -881,6 +883,8 @@ describe("raccoon-vtt: combat uses", { timeout: 900_000 }, () => {
     await recharge.waitFor({ state: "detached" });
     await alerts(phone, "turn").waitFor();
     assert.equal(await phone.locator("[data-alert]").filter({ visible: true }).count(), 1, "the turn card stands alone");
+    // It moved up as the recharge card left, and takes no press for half a second.
+    await pressSettled();
     const patOps = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie: (await patContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ") });
     try {
       for (const form of ["folded", "open"] as const) {
