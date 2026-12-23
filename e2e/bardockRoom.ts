@@ -6,7 +6,6 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page } from "playwright-core";
 import { ConsoleWatch, OpSocket, pagePoint, Shots, SocketWatch, startServer, waitFor, wholeInReach, type Server } from "./harness.ts";
-import { dismissNextStep } from "./helpers/nextStep.ts";
 
 /**
  * The room, the browsers and the computer's reach sweep of the docked
@@ -351,8 +350,6 @@ export function computerSweepTest(SWEEP: readonly { width: number; height: numbe
         for (const stored of STORED) {
           await setUp(dm, { ...DESK, scale }, null, stored);
           await setUp(player, { ...DESK, scale }, null, stored);
-          // Thorn stands outside this fight, and the sweep measures his window with the map's whole room.
-          if (fight === "checks") await dismissNextStep(player);
           // Checks come up as damage arrives, so a page loaded again has none until the goblins take more.
           if (fight === "checks") {
             await damageGoblins();
