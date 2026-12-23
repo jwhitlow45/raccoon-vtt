@@ -58,8 +58,11 @@ function tapSide(view: SpotsView, scene: SpotsScene, fp: Bounds, tap: Point): Ta
   const finger = stepOffWalls(pulled.x, pulled.y, walls.storedIndex, MOVEMENT) ?? pulled;
   const grid = sceneGrid(scene);
   const middle = isHex(grid) ? hexCenter(grid, hexAt(grid, finger)) : { x: Math.floor(finger.x) + 0.5, y: Math.floor(finger.y) + 0.5 };
+  const pillar = pillarAt(view, scene, finger);
+  const beside = pillar ? besidePillar(scene, walls, finger, pillar === "in") : null;
+  if (pillar === "in" && !beside) return { at: finger, sees: () => false, accept: () => false };
   // The square's middle, so the spots hold still while the pointer moves inside it. A wall off the grid can have the middle on its other side, and then the finger says which side is meant. So it does for a hex whose middle is off the map, from where a line goes round the walls' ends.
-  const at = besidePillar(view, scene, walls, finger) ?? (onMap(scene, middle) && pointClear(walls, finger, middle) ? middle : finger);
+  const at = beside ?? (onMap(scene, middle) && pointClear(walls, finger, middle) ? middle : finger);
   const state = { scenes: { [scene.id]: scene as Scene }, buildChunks: view.buildChunks };
   const creature = ownWalk({ sceneId: scene.id, size: "custom", ...fp, x: at.x - fp.w / 2, y: at.y - fp.h / 2, elevation: 0 });
   return {
@@ -69,22 +72,37 @@ function tapSide(view: SpotsView, scene: SpotsScene, fp: Bounds, tap: Point): Ta
   };
 }
 
-/**
- * For a tap on a pillar, the middle of the square beside it nearest the
- * finger, or null for any other tap. Nobody stands in a pillar, and from
- * inside one every way out would cross it.
- */
-function besidePillar(view: SpotsView, scene: SpotsScene, walls: WallSet, finger: Point): Point | null {
-  const [x, y] = [Math.floor(finger.x), Math.floor(finger.y)];
+/** Where a point stands about a pillar, which is narrower than its square: in it, on the strip of floor beside it in that square, or in another square. */
+function pillarAt(view: SpotsView, scene: SpotsScene, p: Point): "in" | "beside" | null {
+  const [x, y] = [Math.floor(p.x), Math.floor(p.y)];
   if (view.buildChunks[chunkKey(scene.id, Math.floor(x / CHUNK_CELLS), Math.floor(y / CHUNK_CELLS))]?.cells[`${x},${y}`] !== "pillar") return null;
-  const rim = 0.5 - PILLAR_INSET / 2;
-  const [cx, cy] = [x + 0.5, y + 0.5];
-  const open = [[1, 0], [0, 1], [-1, 0], [0, -1]]
-    .map(([dx, dy]) => ({ from: { x: cx + dx! * rim, y: cy + dy! * rim }, to: { x: cx + dx!, y: cy + dy! } }))
-    .filter(({ from, to }) => onMap(scene, to) && pointClear(walls, from, to))
-    .map(({ to }) => to);
+  const reach = 0.5 - PILLAR_INSET;
+  return Math.abs(p.x - x - 0.5) < reach && Math.abs(p.y - y - 0.5) < reach ? "in" : "beside";
+}
+
+const ROUND = [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, 1], [-1, -1], [1, -1]] as const;
+
+/**
+ * For a tap in a pillar's square, the middle of the nearest square round it
+ * on the finger's side of every wall, or null where walls or other pillars
+ * close each way there. From inside the pillar the way crosses the pillar's
+ * own sides and nothing else, since nobody stands in one. From the strip
+ * beside it the way is clear, round a corner of the pillar where need be:
+ * through the pillar it could come out past walls that end at it.
+ */
+function besidePillar(scene: SpotsScene, walls: WallSet, finger: Point, inside: boolean): Point | null {
+  const [cx, cy] = [Math.floor(finger.x) + 0.5, Math.floor(finger.y) + 0.5];
+  const reach = 0.5 - PILLAR_INSET;
+  const ownSide = ([ax, ay, bx, by]: readonly number[]) => [ax! - cx, ay! - cy, bx! - cx, by! - cy].every((d) => Math.abs(d) === reach);
+  const strip = 0.5 - PILLAR_INSET / 2;
+  const corners = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([dx, dy]) => ({ x: cx + dx! * strip, y: cy + dy! * strip }));
+  const starts = inside ? [] : [finger, ...corners.filter((c) => pointClear(walls, finger, c))];
   const away = (p: Point) => Math.hypot(p.x - finger.x, p.y - finger.y);
-  return open.sort((a, b) => away(a) - away(b))[0] ?? null;
+  return (
+    ROUND.map(([dx, dy]) => ({ x: cx + dx, y: cy + dy }))
+      .filter((to) => onMap(scene, to) && (inside ? pointClear(walls, finger, to, ownSide) : starts.some((from) => pointClear(walls, from, to))))
+      .sort((a, b) => away(a) - away(b))[0] ?? null
+  );
 }
 
 function onMap(scene: SpotsScene, p: Point): boolean {

@@ -874,10 +874,12 @@ export function stepTester(state: BuildState, token: Walker): StepTester | null 
  * Whether a point goes straight from one place to another and touches no
  * wall, closed door, window or pillar: what a creature put down beside a
  * tap may not have between it and the tap. The line itself on every grid,
- * never a hex path, and ledges never count.
+ * never a hex path, and ledges never count. `except` lets the line cross
+ * the segments [ax, ay, bx, by] it answers true for.
  */
-export function pointClear(walls: WallSet, from: Point, to: Point): boolean {
-  return touching(walls, from.x, from.y, to.x, to.y, 0, 0, Infinity, "gate").length === 0;
+export function pointClear(walls: WallSet, from: Point, to: Point, except?: (segment: readonly number[]) => boolean): boolean {
+  const hit = touching(walls, from.x, from.y, to.x, to.y, 0, 0, Infinity, "gate");
+  return except ? hit.every((k) => except(Array.from(walls.stored.xy.subarray(4 * k, 4 * k + 4)))) : hit.length === 0;
 }
 
 /**

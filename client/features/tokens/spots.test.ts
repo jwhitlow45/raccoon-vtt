@@ -201,6 +201,32 @@ describe("spots round a tap beside walls", () => {
     }
   });
 
+  test("a tap beside a pillar, or in one a wall runs through, keeps to its side of that wall", () => {
+    const by = (walls: FreeWall[], edges: Spec["edges"] = {}) => {
+      const state = built({ walls, edges });
+      state.buildChunks = { ...state.buildChunks, "s1:0,0": { ...state.buildChunks["s1:0,0"]!, cells: { "9,4": "pillar" } } };
+      return state;
+    };
+    // The pillar's own sides stand 9/64 inside its square, so the tap is on the floor west of it and of the wall.
+    for (const [x, tap] of [[9.09375, { x: 9.03, y: 4.5 }], [9.453125, { x: 9.4, y: 4.2 }]] as const) {
+      const state = by(long("a", [x, 0], [x, 30]));
+      const at = spots(state, tap, 4);
+      assert.equal(distinct(at), 4);
+      assert.ok(middles(at).every((p) => p.x < x), `a wall at ${x}: ${JSON.stringify(at)}`);
+      const other = spots(state, { x: 2 * x - tap.x, y: tap.y }, 4);
+      assert.ok(middles(other).every((p) => p.x > x), `past a wall at ${x}: ${JSON.stringify(other)}`);
+    }
+    assert.deepEqual(spots(by([], closet(9, 4)), { x: 9.5, y: 4.5 }, 2), [], "walled in on all sides, nobody stands in it");
+    // Between it and a wall along its square the way out is round its corner.
+    const narrow = spots(by([], westOf(10)), { x: 9.93, y: 4.5 }, 4);
+    assert.equal(distinct(narrow), 4);
+    assert.ok(Math.abs(narrow[0]!.x - 9) <= 1 && Math.abs(narrow[0]!.y - 4) <= 1, "right beside the pillar");
+    assert.ok(narrow.every((p) => p.x < 10 && !(p.x === 9 && p.y === 4)), JSON.stringify(narrow));
+    // Walls that end at it, and one down its square's west side, close the strip between: nothing leads out through the pillar.
+    const shut = by([...long("a", [9.0625, 0], [9.0625, 30]), free("n", [9.25, 0], [9.25, 4.140625]), free("s", [9.25, 4.859375], [9.25, 10])]);
+    for (const p of middles(spots(shut, { x: 9.1, y: 4.5 }, 2))) assert.ok(p.x > 9.0625 && p.x < 9.25, JSON.stringify(p));
+  });
+
   test("with no walls they stand where they always did", () => {
     const state = built({});
     const scene = state.scenes.s1!;
