@@ -271,6 +271,8 @@ async function showByForm(pick: { kind: "image"; assetId: string } | { kind: "do
   await tile.click();
   await form.getByLabel("Title").fill(title);
   await form.getByRole("radio", { name: "Chosen players" }).click();
+  // The names come up under the finger, so they take no press for 400 ms (client/lib/pressAgain.ts).
+  await dm.waitForTimeout(500);
   const chosen = form.getByRole("group", { name: "Players to show it to" });
   // The draft keeps the last showing's ticks, so each player is set, not only ticked.
   for (const name of ["Pip", "Pat", "Lee"]) {
@@ -1921,6 +1923,7 @@ describe("raccoon-vtt pdf handouts run", { timeout: 900_000 }, () => {
       await form.getByRole("button", { name: "Change" }).waitFor();
       await form.getByLabel("Title").fill("Pip's map");
       await form.getByRole("radio", { name: "Chosen players" }).click();
+      await dm.waitForTimeout(500);
       for (const name of ["Pip", "Pat", "Lee"]) {
         const box = form.getByRole("group", { name: "Players to show it to" }).getByRole("checkbox", { name, exact: true });
         if (name === "Pip") await box.check();

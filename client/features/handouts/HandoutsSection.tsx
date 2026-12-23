@@ -472,8 +472,8 @@ export function ShowHandoutForm(props: {
   // The dialog lists the library at once, so a failure there offers Try again in place of From the library.
   const [libraryFailed, setLibraryFailed] = useState(false);
   const starterButton = useRef<HTMLButtonElement>(null);
-  // A pick swaps the pictures for one row, and Chosen players puts the names in where the finger is, so the second tap of a double tap ticked a player.
-  const guard = usePressGuard([`${pick?.kind === "doc" ? pick.docId : (pick?.asset.id ?? "")} ${audience}`]);
+  // Chosen players puts the names in where the finger is, so the second tap of a double tap ticked one of them.
+  const guard = usePressGuard([audience]);
   // A PDF saved while the form is open with nothing picked is picked at once, its title too unless one was typed (4.1.5).
   const savedDocId = pdf.job?.phase.k === "saved" ? pdf.job.docId : null;
   const savedDocHere = savedDocId !== null && props.docs[savedDocId] !== undefined;
@@ -782,7 +782,7 @@ export function ShowHandoutForm(props: {
         players.length === 0 ? (
           <Help>No players have joined yet.</Help>
         ) : (
-          <div role="group" aria-label="Players to show it to" style={{ display: "grid" }}>
+          <div {...guard} role="group" aria-label="Players to show it to" style={{ display: "grid" }}>
             {players.map((p) => (
               <Checkbox
                 key={p.id}
@@ -813,7 +813,7 @@ export function ShowHandoutForm(props: {
   if (dialog) {
     return dialog.frame({
       body: (
-        <div {...guard} ref={form} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(3), minWidth: 0 }}>
+        <div ref={form} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(3), minWidth: 0 }}>
           {body}
         </div>
       ),
@@ -828,7 +828,6 @@ export function ShowHandoutForm(props: {
   }
   return (
     <div
-      {...guard}
       ref={form}
       role="group"
       aria-label="Show a handout"

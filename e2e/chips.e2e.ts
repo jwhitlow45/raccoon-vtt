@@ -394,6 +394,8 @@ async function showFromDialog(assetId: string, title: string, to: "all" | string
   if (to === "all") await dialog.getByRole("radio", { name: "Everyone" }).check();
   else {
     await dialog.getByRole("radio", { name: "Chosen players" }).check();
+    // The names come up under the finger, so they take no press for 400 ms (client/lib/pressAgain.ts).
+    await dialog.page().waitForTimeout(500);
     const group = dialog.getByRole("group", { name: "Players to show it to" });
     for (const name of to) await group.getByRole("checkbox", { name }).check();
   }
