@@ -91,12 +91,18 @@ function useBrowserConnection(): ConnectionState {
   return useSyncExternalStore(subscribeOnline, () => (navigator.onLine === false ? "offline" : "open"), () => "open");
 }
 
+/** What a reload pressed inside View as a player does to the page, said before the press (D-261223-136). */
+export const LEAVES_VIEW = "The page comes back in your DM view.";
+
 /**
  * A reload that never drops queued edits: once asked for, it waits until
  * the queue is empty and the connection is up (client/lib/chunkLoad.ts
  * reloadGate), then reloads. Outside a room there is no queue or room
  * connection, and the browser's online flag stands in for the connection.
  * It also waits while the DM has View as a player open over it (`viewingAs`).
+ * Inside the view (`leavesView`) it asks the DM's own room
+ * (state/roomReload.ts), and the words beside it say LEAVES_VIEW before the
+ * press, since the screen may be shared with the players.
  * `beforeReload` notes what to open again on the other side.
  *
  * It is the one answer to code that did not load, here and wherever the
@@ -104,7 +110,7 @@ function useBrowserConnection(): ConnectionState {
  * Chrome keeps a module that failed for the life of the page and never
  * fetches it again, so a Retry that imports it again cannot work there.
  */
-export function ReloadButton(props: { pending: number; connection: ConnectionState; viewingAs: boolean; beforeReload?(): void }) {
+export function ReloadButton(props: { pending: number; connection: ConnectionState; viewingAs: boolean; leavesView: boolean; beforeReload?(): void }) {
   const [asked, setAsked] = useState(false);
   const gate = reloadGate(props);
   const reload = () => {
@@ -145,6 +151,7 @@ export function LoadFailureNotice(
     pending?: number;
     connection?: ConnectionState;
     viewingAs?: boolean;
+    leavesView?: boolean;
     compact?: boolean;
     /**
      * One row that never wraps, for a notice that keeps to one line on a
@@ -159,7 +166,8 @@ export function LoadFailureNotice(
   const { failure, retry, subject } = props;
   const browserConnection = useBrowserConnection();
   const verb = props.verb ?? "open";
-  const text =
+  const reloads = failure === "updated" || failure === "failed" || failure === "offline";
+  const words =
     failure === "checking"
       ? "Loading…"
       : failure === "offline"
@@ -169,6 +177,7 @@ export function LoadFailureNotice(
           : failure === "failed"
             ? `${subject} didn't ${verb}. Reload to try again.`
             : `Something went wrong in ${subject[0]!.toLowerCase()}${subject.slice(1)}.`;
+  const text = reloads && props.leavesView ? `${words} ${LEAVES_VIEW}` : words;
   return (
     <div
       role={failure === "checking" ? undefined : "alert"}
@@ -192,8 +201,8 @@ export function LoadFailureNotice(
       >
         {text}
       </p>
-      {failure === "updated" || failure === "failed" || failure === "offline" ? (
-        <ReloadButton pending={props.pending ?? 0} connection={props.connection ?? browserConnection} viewingAs={props.viewingAs ?? false} beforeReload={props.beforeReload} />
+      {reloads ? (
+        <ReloadButton pending={props.pending ?? 0} connection={props.connection ?? browserConnection} viewingAs={props.viewingAs ?? false} leavesView={props.leavesView ?? false} beforeReload={props.beforeReload} />
       ) : failure === "error" ? (
         <Button onClick={retry}>Retry</Button>
       ) : null}

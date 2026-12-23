@@ -1457,6 +1457,67 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
     }
   });
 
+  test("va-6. a Reload pressed inside View as a player waits for the change the DM made before it, says so, and comes back in the DM's own view with the change saved", async () => {
+    const page = await dmContext.newPage();
+    const watch = new ConsoleWatch("dm third page");
+    watch.attach(page);
+    // The missing code itself, as the network and as the import say it.
+    watch.allow = [/status of 404 .*\/assets\/LogPanel-/, /Failed to fetch dynamically imported module: .*\/assets\/LogPanel-/];
+    // The Log's code is gone, as after a deploy, so the view's Log offers the reload.
+    await page.route(/\/assets\/LogPanel-[^/]*\.js$/, (route) => route.fulfill({ status: 404, body: "" }));
+    // The DM's own room socket. While `hold` is true its ops wait here, unanswered.
+    const own = { hold: false, held: [] as (string | Buffer)[], send: null as ((m: string | Buffer) => void) | null };
+    await page.routeWebSocket((url) => url.pathname === "/ws" && !url.searchParams.has("as"), (ws) => {
+      const upstream = ws.connectToServer();
+      own.send = (m) => upstream.send(m);
+      upstream.onMessage((m) => ws.send(m));
+      ws.onMessage((m) => {
+        if (own.hold && (typeof m === "string" ? m : m.toString("utf8")).startsWith('{"t":"op"')) own.held.push(m);
+        else upstream.send(m);
+      });
+    });
+    await routePreviews(page);
+    let loads = 0;
+    page.on("load", () => loads++);
+    const preview = page.locator('dialog[aria-label="Viewing as Ana"]');
+    const turn = () => sockets.dm.state?.encounter?.activeEntryId ?? null;
+    try {
+      await page.goto(`${server.origin}/r/${run.roomId}`);
+      await page.getByRole("status", { name: "Connected" }).first().waitFor();
+      const before = turn();
+      own.hold = true;
+      await page.getByRole("button", { name: "Next turn", exact: true }).first().click();
+      await waitFor("the next turn held on its way to the server", () => own.held.length > 0 || null);
+
+      await openSideTab(page, "DM");
+      const panel = page.getByRole("tabpanel", { name: sideTabName("DM") });
+      await panel.getByRole("combobox", { name: VIEW_AS_A_PLAYER }).selectOption({ label: "Ana" });
+      await panel.getByRole("button", { name: "View", exact: true }).click();
+      await preview.locator(".konvajs-content").first().waitFor();
+      await openSideTab(preview, "Log");
+      const failed = preview.getByRole("tabpanel", { name: sideTabName("Log") }).getByRole("alert");
+      await failed.getByText("RaccoonVTT was updated. Reload to continue. The page comes back in your DM view.", { exact: true }).waitFor();
+      await failed.getByRole("button", { name: "Reload", exact: true }).click();
+      await failed.getByText("Saving 1 change from your DM view first…", { exact: true }).waitFor();
+      await page.waitForTimeout(1_500);
+      assert.equal(loads, 1, "the page reloaded with the DM's change still on its way");
+      assert.equal(turn(), before, "the change reached the server while it was held");
+      assert.deepEqual(alignmentLines(await measureAlignment(failed), "va-6"), []);
+      await shots.take(page, "va-6-reload-waits-for-the-dm");
+
+      own.hold = false;
+      for (const m of own.held.splice(0)) own.send!(m);
+      await waitFor("the page to reload", () => loads === 2 || null);
+      await page.getByRole("status", { name: "Connected" }).first().waitFor();
+      assert.equal(await preview.count(), 0, "the page came back in the player's view");
+      await waitFor("the next turn saved", () => turn() !== before || null);
+      assert.deepEqual(watch.errors, []);
+      assert.deepEqual(watch.warnings, []);
+    } finally {
+      await page.close();
+    }
+  });
+
   test("pv-8. no frame Ben's page or the display received held or named the goblin, its row or a list or layer while per player, or the label before the pool, and no page logged an error", () => {
     for (const [who, watch, pooledAt] of [["Ben", sockets.ben, run.pooledAt.ben], ["the display", sockets.tv, run.pooledAt.tv]] as const) {
       assert.ok(pooledAt > 0, "pv-7 never ran");

@@ -103,6 +103,15 @@ describe("reloading after an update", () => {
     assert.deepEqual(reloadGate({ pending: 0, connection: "open", viewingAs: true }), { ready: false, status: null });
     assert.equal(reloadGate({ pending: 0, connection: "open", viewingAs: false }).ready, true);
   });
+
+  test("a Reload pressed inside the view names the DM's own changes, since nothing done in the view is saved", () => {
+    assert.deepEqual(reloadGate({ pending: 0, connection: "open", leavesView: true }), { ready: true, status: null });
+    assert.deepEqual(reloadGate({ pending: 1, connection: "open", leavesView: true }), { ready: false, status: "Saving 1 change from your DM view first…" });
+    assert.deepEqual(reloadGate({ pending: 2, connection: "offline", leavesView: true }), {
+      ready: false,
+      status: "Waiting for the connection to save 2 changes from your DM view first.",
+    });
+  });
 });
 
 describe("retryable loads", () => {

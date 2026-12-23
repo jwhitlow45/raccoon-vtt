@@ -11,7 +11,7 @@ import { Room } from "../../pages/Room.tsx";
 import { browserEnv, createRoomSocket, previewSocketUrl, type RoomSocket } from "../../state/socket.ts";
 import { createRoomStore, type RoomStore } from "../../state/store.ts";
 import { useScoped } from "../../state/scope.ts";
-import { RoomProvider, useAssets, useRoomUi, useRoomView } from "../../state/view.ts";
+import { RoomProvider, useAssets, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
 import { SHORT_LANDSCAPE_MAX, useTopBars } from "../encounter/band.ts";
 import { useLayoutSize } from "../device/layout.ts";
 import { createPreview, previewRoom, watchPreviewLoad, type Preview, type PreviewLoad } from "./preview.ts";
@@ -116,7 +116,8 @@ export function PlayerPreview(props: {
     }),
     [noticeHeight],
   );
-  const context = useMemo(() => ({ memberId, name, notice }), [memberId, name, notice]);
+  const dmRoom = useRoomStore();
+  const context = useMemo(() => ({ memberId, name, notice, dmRoom }), [memberId, name, notice, dmRoom]);
   // The DM's own board is covered while this shows, so its weather waits and the preview's board draws its own (docs/design/design-v1-weather.md 5.2).
   useEffect(() => coverRoomForPreview(), []);
 

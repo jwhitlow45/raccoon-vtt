@@ -1,4 +1,5 @@
 import { createContext, useContext } from "react";
+import type { RoomViewStore } from "../../state/view.ts";
 
 /**
  * "Viewing as Pat" as the previewed page sees it: its height, in window
@@ -27,8 +28,16 @@ export type PreviewNotice = {
  * such as leaving the room or the DM's HTTP tools, and they check this to
  * stay out of the preview.
  */
-export const PreviewContext = createContext<{ memberId: string; name: string; notice?: PreviewNotice } | null>(null);
+export const PreviewContext = createContext<PreviewValue | null>(null);
 
-export function usePreview(): { memberId: string; name: string; notice?: PreviewNotice } | null {
+export type PreviewValue = {
+  memberId: string;
+  name: string;
+  notice?: PreviewNotice;
+  /** The DM's own room, behind the preview, for what concerns the whole page rather than the player's view of it, such as a reload (state/roomReload.ts). */
+  dmRoom?: RoomViewStore;
+};
+
+export function usePreview(): PreviewValue | null {
   return useContext(PreviewContext);
 }

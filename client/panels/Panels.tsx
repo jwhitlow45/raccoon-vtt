@@ -4,6 +4,7 @@ import { Loading } from "../components/Loading.tsx";
 import { PanelGuideLink } from "../features/guide/GuideLink.tsx";
 import { PanelHeaderHost, PanelHere, panelById, type PanelClose, type PanelHeader } from "../features/panels.ts";
 import { rememberReopen, type Reopen } from "../lib/reopen.ts";
+import { useRoomReload } from "../state/roomReload.ts";
 import { useRoomView } from "../state/view.ts";
 
 /**
@@ -44,8 +45,6 @@ export function PanelBody(props: { id: string; shown: boolean; selectedTokenId: 
 export function RoomLoadNotice(props: FallbackProps & { subject: string; verb?: "open" | "load"; compact?: boolean; line?: boolean; reopen: Reopen }) {
   const { reopen, ...rest } = props;
   const roomId = useRoomView((s) => s.roomId);
-  const pending = useRoomView((s) => s.pending.length);
-  const connection = useRoomView((s) => s.connection);
-  const viewingAs = useRoomView((s) => s.viewingAs === true);
-  return <LoadFailureNotice {...rest} pending={pending} connection={connection} viewingAs={viewingAs} beforeReload={() => rememberReopen(roomId, reopen)} />;
+  const room = useRoomReload();
+  return <LoadFailureNotice {...rest} {...room} beforeReload={() => rememberReopen(roomId, reopen)} />;
 }

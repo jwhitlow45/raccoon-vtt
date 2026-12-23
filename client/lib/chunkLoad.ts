@@ -1,3 +1,4 @@
+import type { RoomView } from "../state/types.ts";
 import type { ConnectionState } from "./connection.ts";
 
 /**
@@ -102,6 +103,17 @@ export async function classifyLoadFailure(err: unknown, probe: LoadProbe): Promi
 }
 
 /**
+ * How many changes made on this page a reload would lose: the ops the
+ * server has not answered, and the creates that wait on the room's answer
+ * about their ids after a reconnect, which are out of the queue meanwhile
+ * (state/store.ts idsSettling). The page's own reload for new code and
+ * every Reload button in a room ask it.
+ */
+export function unsavedChanges(s: Pick<RoomView, "pending" | "idsSettling">): number {
+  return s.pending.length + (s.idsSettling ?? 0);
+}
+
+/**
  * What the "reload" button may do now. Ops still in the queue live only in
  * this page's memory (design section 7.4), so a reload would lose them.
  * They go out first: the button waits until the server has answered every
@@ -112,14 +124,16 @@ export async function classifyLoadFailure(err: unknown, probe: LoadProbe): Promi
  * waits for the view to close too (`viewingAs`, state/types.ts): it would
  * put the DM's own map on a screen shared with the players, at a moment
  * nobody chose. It says nothing, since the view covers the button. A
- * Reload pressed inside the view is the DM's own choice and is not held.
+ * Reload pressed inside the view (`leavesView`) is the DM's own choice, so
+ * the view does not hold it. It waits for the changes of the DM's own room
+ * and says whose they are, since nothing done in the view is saved.
  */
-export function reloadGate(input: { pending: number; connection: ConnectionState; viewingAs?: boolean }): { ready: boolean; status: string | null } {
+export function reloadGate(input: { pending: number; connection: ConnectionState; viewingAs?: boolean; leavesView?: boolean }): { ready: boolean; status: string | null } {
   const { pending, connection } = input;
   if (input.viewingAs) return { ready: false, status: null };
   const open = connection === "open";
   if (pending === 0) return open ? { ready: true, status: null } : { ready: false, status: "Waiting for the connection…" };
-  const edits = pending === 1 ? "1 change" : `${pending} changes`;
+  const edits = `${pending === 1 ? "1 change" : `${pending} changes`}${input.leavesView ? " from your DM view" : ""}`;
   if (open) return { ready: false, status: `Saving ${edits} first…` };
   return { ready: false, status: `Waiting for the connection to save ${edits} first.` };
 }

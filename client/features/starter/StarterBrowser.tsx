@@ -11,7 +11,7 @@ import { Loading } from "../../components/Loading.tsx";
 import { Help, SectionLabel } from "../../components/Panel.tsx";
 import { classifyLoadFailure, type LoadFailure } from "../../lib/chunkLoad.ts";
 import { theme } from "../../lib/theme.ts";
-import { useRoomView } from "../../state/view.ts";
+import { useRoomReload } from "../../state/roomReload.ts";
 import { screenHeight } from "../device/layout.ts";
 import { tileImage, tileStyle } from "../images/LibraryGrid.tsx";
 import { byCategory, findShown, packLine, resultLine, searchGroups, tileSource, workCredit } from "./browse.ts";
@@ -92,9 +92,7 @@ export function StarterBrowser(props: {
   note?(found: FoundWork): ReactNode;
 }) {
   const catalog = useStarterPacks();
-  const pending = useRoomView((s) => s.pending.length);
-  const connection = useRoomView((s) => s.connection);
-  const viewingAs = useRoomView((s) => s.viewingAs === true);
+  const room = useRoomReload();
   const usesKey = props.uses.join(",");
   // The key stands for the uses, so a new array of the same uses filters nothing again.
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -124,7 +122,7 @@ export function StarterBrowser(props: {
     return (
       <div style={{ display: "grid", gap: theme.space(3), minWidth: 0 }}>
         {props.hint ? <Help>{props.hint}</Help> : null}
-        <LoadFailureNotice failure={catalog.failure} retry={() => undefined} subject="The starter packs" verb="load" pending={pending} connection={connection} viewingAs={viewingAs} />
+        <LoadFailureNotice failure={catalog.failure} retry={() => undefined} subject="The starter packs" verb="load" {...room} />
       </div>
     );
   }

@@ -2197,7 +2197,7 @@ There are two ways in. The quickest is a creature the player owns: their charact
 
 The other way is the DM panel's **Preview**, for a player who has no token on the scene: pick them under **View as a player** and press **View**.
 
-While you look, a line at the top reads "Viewing as Ana. Nothing here is saved. Whispers between players are not shown." The whispers stay out so that you can look in without reading the notes players pass each other. Until their view arrives, the preview says it is loading. If it can't load, it says so, and **Try again** asks for their view once more. **Exit**, or Escape, brings you back to the button you pressed.
+While you look, a line at the top reads "Viewing as Ana. Nothing here is saved. Whispers between players are not shown." The whispers stay out so that you can look in without reading the notes players pass each other. Until their view arrives, the preview says it is loading. If it can't load, it says so, and **Try again** asks for their view once more. If one of the panels in there can't load, its **Reload** first saves any change of your own that is still on its way, and the page comes back in your DM view, so don't press it while your players can see this screen. **Exit**, or Escape, brings you back to the button you pressed.
 
 **Party sight**, under View as a player in the DM panel, works on your own map instead. On a scene with party vision it shades what the party can't see, so you keep working with everything in view and still know what lies in the dark for them.
 

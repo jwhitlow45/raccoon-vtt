@@ -1,7 +1,8 @@
-import { ReloadButton } from "../../components/LoadBoundary.tsx";
+import { LEAVES_VIEW, ReloadButton } from "../../components/LoadBoundary.tsx";
 import { LoadFailed } from "../../components/LoadFailed.tsx";
 import { Notice } from "../../components/Notice.tsx";
 import { rememberReopen, type Reopen } from "../../lib/reopen.ts";
+import { useRoomReload } from "../../state/roomReload.ts";
 import { useRoomView } from "../../state/view.ts";
 
 /**
@@ -18,11 +19,9 @@ import { useRoomView } from "../../state/view.ts";
  */
 export function SrdLoadFailed(props: { what: string; reopen?: Reopen; inline?: boolean }) {
   const roomId = useRoomView((s) => s.roomId);
-  const pending = useRoomView((s) => s.pending.length);
-  const connection = useRoomView((s) => s.connection);
-  const viewingAs = useRoomView((s) => s.viewingAs === true);
-  const text = `${props.what} did not load. Reload to try again.`;
-  const reload = <ReloadButton pending={pending} connection={connection} viewingAs={viewingAs} beforeReload={props.reopen ? () => rememberReopen(roomId, props.reopen!) : undefined} />;
+  const room = useRoomReload();
+  const text = `${props.what} did not load. Reload to try again.${room.leavesView ? ` ${LEAVES_VIEW}` : ""}`;
+  const reload = <ReloadButton {...room} beforeReload={props.reopen ? () => rememberReopen(roomId, props.reopen!) : undefined} />;
   if (props.inline) return <LoadFailed reload={reload}>{text}</LoadFailed>;
   return (
     <Notice tone="danger" role="alert" action={reload}>

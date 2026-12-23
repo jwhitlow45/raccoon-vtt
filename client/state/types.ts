@@ -678,6 +678,8 @@ export type RoomView = {
    * for this to empty first.
    */
   pending: readonly PendingOp[];
+  /** How many creates wait on the room's answer about their ids after a reconnect (state/store.ts). A player preview leaves it out. */
+  idsSettling?: number;
   /**
    * The `n`s of this page's latest ops the server refused, oldest first, at
    * most MAX_REFUSED. An offer to follow up on an op, such as the token

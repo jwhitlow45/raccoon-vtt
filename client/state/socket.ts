@@ -6,6 +6,7 @@ import { shouldReloadForBuild, type BuildReload } from "../lib/buildReload.ts";
 import type { RoomStore } from "./store.ts";
 import { backoffDelay, BACKOFF_CAP_MS, realClock, Timer, type Clock } from "./timing.ts";
 import type { You } from "./types.ts";
+import { unsavedChanges } from "../lib/chunkLoad.ts";
 
 /**
  * The connection lifecycle (design section 7.5). One socket at a time per
@@ -942,7 +943,7 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocket {
    */
   function reloadWaits(): boolean {
     const s = room.store.getState();
-    return s.pending.length > 0 || s.idsSettling > 0 || s.viewingAs === true;
+    return unsavedChanges(s) > 0 || s.viewingAs === true;
   }
 
   function onSnapshot(msg: Extract<ServerMessage, { t: "snapshot" }>): void {

@@ -20,6 +20,7 @@ import { dmMenuSections, itemsOf, youMenuSections, type ChipAnswer, type ChipEnv
 import { focusMap, mapFocusSlot } from "../../pages/mapFocus.ts";
 import { useRoomScope, useScoped } from "../../state/scope.ts";
 import { keyText, letterOf, searchSheetSlot, setSearchSheet, SHORTCUTS, useKeyHint, useShortcutKeys, withKey, type KeyPress, type ShortcutEnv, type ShortcutTool } from "../../state/shortcuts.ts";
+import { useRoomReload } from "../../state/roomReload.ts";
 import type { RoomActions, RoomView } from "../../state/types.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
 import { labelsOf } from "../../state/labels.ts";
@@ -938,10 +939,8 @@ function SearchDialog(props: BodyProps & { items: readonly ChipItem[]; env: Chip
 
 /** The reload a failed module asks for (components/LoadBoundary.tsx ReloadButton), once Try again could not work. */
 function SearchReload() {
-  const pending = useRoomView((s) => s.pending.length);
-  const connection = useRoomView((s) => s.connection);
-  const viewingAs = useRoomView((s) => s.viewingAs === true);
-  return <ReloadButton pending={pending} connection={connection} viewingAs={viewingAs} />;
+  const room = useRoomReload();
+  return <ReloadButton {...room} />;
 }
 
 /** Groups of the list: Recent then Suggested on an empty field, or the one ranked list, each with the index of its first row. */
