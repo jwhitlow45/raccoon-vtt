@@ -177,7 +177,7 @@ The app's Docs page (/docs) lists every written doc. To learn the tools as a DM,
   - A toast shown at the top while the phone is held sideways moves below all drawn cards as the phone turns upright, or stays above them where no toast row fits below.
   - A trap's toast, which comes with its own card, takes its place below all drawn cards as its card shows, or above them when no toast row fits below.
   - Any card that comes while the alerts show none opens at their top and takes the toasts there under it, whenever it comes, so its buttons stay in reach. A toast with a button stays where it is, and the card opens below it.
-  - When the next turn's card is taller than the last one, the toasts under the cards go down with it, unless one has a button.
+  - Where a taller card, another card or a lasting notice would stand over the toasts under the cards, they move below it, one with a button too. For half a second after a toast moves, a tap on its buttons does nothing, so a finger on its way to what stood there presses nothing.
   - A toast that comes while one at the top reaches down past the drawn cards starts under that toast instead, so neither covers the other's button.
   - Turned sideways with a pane open, the toast under its header moves to the top of the screen, or below all drawn alert cards, where a toast row fits.
   - Where toasts would run down over the tool's buttons, as on a small phone held sideways at 130%, the oldest whose words stay in the log and that have no button give way first, such as whispers, while a refusal or error the log does not keep stays. Past three toasts, only an older one of those gives way, so refusals, errors and toasts with a button all stay, and the stack scrolls where it runs past its room.
@@ -202,7 +202,8 @@ The app's Docs page (/docs) lists every written doc. To learn the tools as a DM,
   - A tap on a creature's tracker row, on the party bar or on a companion's row, and "Camera follows the turn", move the map only while the token is covered or off the screen, and keep the zoom.
   - A tap on a token that opens its window beside the map moves the map just enough to keep the token and a square round it in view. Dropping a token never moves the map.
   - On a phone, opening the Token panel with nothing selected brings the tokens that were in view up over it, so there is one to tap.
-  - Closing a panel, or a card that goes, moves nothing.
+  - Closing a panel, or a card that goes, moves nothing, with one exception. A map you have not moved since it was fitted only lends its room to a token's window or bar, or to a phone's Token panel. Once that closes, or Multi-select starts, the whole fitted map is back. Your own pan or zoom ends that, and the map stays where you put it.
+  - A finger or a mouse button on the map comes first. A move the app still has to make waits until you let go, and your own pan or zoom drops it.
 - Full screen gives the room the whole screen, without the browser's bars.
   - Full screen at the end of the top bar turns it on, and Leave full screen, in its place, turns it off. The button is there on a computer, and on a tablet or an Android phone held sideways while the bar has room for it. W does both, for the DM and players.
   - Menu, This device has a Full screen switch too, for where the bar has no button, such as an Android phone held upright.
@@ -1898,7 +1899,7 @@ The DM asks players for a saving throw or an ability check, and each player roll
 - "Follow me" makes players' maps follow the DM's as they pan and zoom. "Bring everyone here" moves them once. A ping with "Look here" on moves every player's view to that spot.
   - Each player sees the spot in the middle of the part of their own map that nothing covers. For Follow me and Bring everyone here, the spot is the middle of the uncovered part of the DM's map.
   - A player who joins or reconnects while Follow me is on starts at the same place as the others.
-  - A player who pans away stays there until the DM next pans, zooms, turns the view or changes the scene. A panel the DM opens, or someone who joins or leaves, moves nobody.
+  - A player who pans away stays there until the DM next pans, zooms, turns the view or changes the scene. A panel or a token's window the DM opens, or someone who joins or leaves, moves nobody.
 - "Black out players' screens" for a break or a reveal. Players see only a black screen that says "The DM has paused the game." Meanwhile their devices receive nothing from the game but the X-card. When the game resumes, each player's selected token, its action bar and any HP typed into it and not applied come back as they were.
 - **The DM menu**: the DM chip in the top bar opens it, named "DM options", on a computer and a phone alike. The side panel keeps its tab while it works.
   - **Handouts**: "Hide <title>" for each handout showing ("Showing"), then "Show <title>" for this device's last three showings that are not showing now, each with its audience ("to everyone", "to Pat"), then "Show a handout…".
