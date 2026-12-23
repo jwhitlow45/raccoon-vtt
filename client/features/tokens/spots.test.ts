@@ -152,6 +152,13 @@ describe("spots round a tap beside walls", () => {
     assert.ok(put > 100 && none > 100, `${put} placed, ${none} not`);
   });
 
+  test("through an opening too narrow for the squares beside it, they take the free ones further on", () => {
+    // From the middle of 9,4 the gap shows no middle of the first ring, and 11,5's in the second.
+    const { "10,4,w": _open, ...rest } = closet(9, 4);
+    const state = built({ edges: rest, walls: [free("n", [10, 4], [10, 4.6875]), free("s", [10, 4.8125], [10, 5])] });
+    assert.deepEqual(spots(state, { x: 9.5, y: 4.5 }, 2), [{ x: 9, y: 4 }, { x: 11, y: 5 }]);
+  });
+
   test("a wall off the grid is read where it stands: the finger says which side is meant", () => {
     const state = built({ walls: long("a", [9.25, 0], [9.25, 30]) });
     // Both taps are in column 9, whose middle is east of the wall.

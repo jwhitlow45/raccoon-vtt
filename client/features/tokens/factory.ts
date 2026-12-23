@@ -363,12 +363,16 @@ export function firstFreeSpot(input: { grid: Grid; center: Point; footprint: Foo
 }
 
 /**
- * `near` ends the search at the first ring, no nearer than the creature is
- * wide, with no spot `accept` takes, free or not. In a walled room that is
- * the ring past its walls, and rings on to the scene's far edge would test
- * thousands of spots at every move of the pointer.
+ * `near` ends the search once EMPTY_RINGS rings in a row, no nearer than
+ * the creature is wide, held no spot `accept` takes, free or not. In a
+ * walled room those are the rings past its walls, and rings on to the
+ * scene's far edge would test thousands of spots at every move of the
+ * pointer. One empty ring is not yet the end: through a narrow opening the
+ * first spot with a clear line may be a ring further out.
  */
 type SpotSearch = { grid: Grid; center: Point; footprint: Footprint; count: number; bounds: Bounds; occupied: Placed[]; accept?(p: Point): boolean; near?: boolean };
+
+const EMPTY_RINGS = 3;
 
 /** Up to `count` free spots, ring by ring from the tapped point, each one `accept` takes. */
 function freeSpots(input: SpotSearch): Point[] {
@@ -380,6 +384,7 @@ function freeSpots(input: SpotSearch): Point[] {
   const out: Point[] = [];
   // Forty rings is a 400 ft search, far past anywhere the DM meant to drop a creature.
   const maxRing = Math.min(40, Math.ceil(Math.max(bounds.w, bounds.h) / step) + 1);
+  let empty = 0;
   for (let ring = 0; ring <= maxRing && out.length < input.count; ring++) {
     let reached = !input.near;
     for (const p of ringCells(start, ring, step)) {
@@ -394,7 +399,8 @@ function freeSpots(input: SpotSearch): Point[] {
       taken.push(box);
       out.push(p);
     }
-    if (!reached && ring * step >= Math.max(fp.w, fp.h)) break;
+    empty = reached || ring * step < Math.max(fp.w, fp.h) ? 0 : empty + 1;
+    if (empty >= EMPTY_RINGS) break;
   }
   return out;
 }
@@ -412,6 +418,7 @@ function freeHexSpots(g: HexGrid, input: SpotSearch): Point[] {
   const out: Point[] = [];
   // Forty rings is a 200 ft search, far past anywhere the DM meant to drop a creature.
   const maxRing = Math.min(40, Math.ceil(Math.max(bounds.w, bounds.h)) + 1);
+  let empty = 0;
   for (let ring = 0; ring <= maxRing && out.length < input.count; ring++) {
     let reached = !input.near;
     for (const h of hexRing(g, ref, ring)) {
@@ -427,7 +434,8 @@ function freeHexSpots(g: HexGrid, input: SpotSearch): Point[] {
       for (const o of hexes) taken.add(hexKey(o));
       out.push(at);
     }
-    if (!reached && ring >= Math.max(input.footprint.w, input.footprint.h)) break;
+    empty = reached || ring < Math.max(input.footprint.w, input.footprint.h) ? 0 : empty + 1;
+    if (empty >= EMPTY_RINGS) break;
   }
   return out;
 }
