@@ -76,7 +76,7 @@ export const placementSlot = scopeSlot(() => ({
   downAt: null as { x: number; y: number } | null,
   /** The marker's part on the map, set while the DM's canvas shows. */
   host: null as PlaceHost | null,
-  /** The placing tool in use on the map, or null. The host keeps it. */
+  /** The placing tool in use on the map, whether or not something waits, or null (placingTool). The host keeps it. */
   tool: null as string | null,
   /** Whether the press that just started a placing shows the marker, until its tool is in use. Null when no such press waits. */
   asked: null as boolean | null,
@@ -121,6 +121,15 @@ export function beginPlacing(scope: RoomScope, ui: RoomUi, tool: string, how: { 
   if (slot.tool !== tool) return;
   slot.asked = null;
   if (shows) slot.host?.show();
+}
+
+/**
+ * `tool` where it is one that places, else null. The Pin tool is one with a
+ * pin's pane open too, while nothing waits: a journal page's pin may start
+ * then, and the tool does not come on again for it.
+ */
+export function placingTool(tool: string): string | null {
+  return tool === PLACE_TOOL_ID || tool === PIN_TOOL_ID ? tool : null;
 }
 
 /** Whether `tool` has something waiting for a tap on the map: Add token always, and the Pin tool while a journal page waits or no pin's pane is open. */

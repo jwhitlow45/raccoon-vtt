@@ -12,7 +12,7 @@ import { useScoped } from "../../state/scope.ts";
 import { stageKeysSlot } from "../../state/shortcuts.ts";
 import { useRoomView } from "../../state/view.ts";
 import { pinSlot } from "../pins/store.ts";
-import { byKeys, focusOnceDrawn, PLACE_TOOL_ID, placementSlot, placingNow } from "../tokens/placement.ts";
+import { byKeys, focusOnceDrawn, placementSlot, placingNow, placingTool } from "../tokens/placement.ts";
 import type { ToolContext } from "../tools.ts";
 import { ghostShapes } from "./ghosts.ts";
 import { createPlaceHost, restingVoice, type Here } from "./host.ts";
@@ -62,7 +62,7 @@ export function PlaceMarkerHost(props: { ctx: ToolContext; tool: string; scene: 
 
   const mounted = useRef(false);
   useEffect(() => {
-    const on = tool === PLACE_TOOL_ID || placingNow(scope, tool) ? tool : null;
+    const on = placingTool(tool);
     const cameOn = slot.tool !== on;
     const asked = slot.asked;
     const first = !mounted.current;
@@ -79,7 +79,7 @@ export function PlaceMarkerHost(props: { ctx: ToolContext; tool: string; scene: 
     }
     // A starter left its own opener. A tool's key or its button is the opener itself.
     slot.store.setState({ marker: null, ...(on === null ? { opener: null } : asked === null ? { opener: openerNow() } : null) });
-    if (on !== null && (asked ?? byKeys())) slot.host?.show();
+    if (on !== null && placingNow(scope, on) && (asked ?? byKeys())) slot.host?.show();
   }, [scope, slot, voice, tool, scene.id]);
 
   useEffect(() => {

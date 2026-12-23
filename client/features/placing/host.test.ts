@@ -14,7 +14,7 @@ import { RoomScope } from "../../state/scope.ts";
 import { stageKeysSlot } from "../../state/shortcuts.ts";
 import { toolVoiceSlot } from "../../state/toolbar.ts";
 import { pinSlot } from "../pins/store.ts";
-import { keysAside, placementSlot, placingNow, setPending, stopPlacing, type Pending } from "../tokens/placement.ts";
+import { beginPlacing, keysAside, placementSlot, placingNow, placingTool, setPending, stopPlacing, type Pending } from "../tokens/placement.ts";
 import type { ToolContext } from "../tools.ts";
 import { createPlaceHost, restingVoice } from "./host.ts";
 import { placersSlot } from "./placers.ts";
@@ -179,6 +179,29 @@ describe("placing at the marker", () => {
     host.commit();
     assert.deepEqual([log.notes, log.selected, local.tool], [[], [], "add-token"]);
     assert.ok(marker());
+  });
+});
+
+describe("a journal page's pin, started with the Pin tool already in use on an open pane", () => {
+  test("waits at once, whatever the pane, and Cancel stops it", () => {
+    const { scope, ctx, local, slot, marker, log } = setUp();
+    local.tool = "pin";
+    slot.tool = placingTool("pin");
+    const pins = scope.get(pinSlot).store;
+    pins.setState({ paneId: "p1" });
+    assert.equal(placingNow(scope, "pin"), false);
+    pins.setState({ placing: { pageId: "g1", title: "Shrine" } });
+    beginPlacing(scope, ctx.ui, "pin", { keyless: false, opener: null });
+    assert.equal(slot.asked, null, "nothing is left asked for the next tool");
+    assert.deepEqual([marker(), log.focused], [null, 0], "a tap's start shows none");
+    slot.host!.show();
+    assert.ok(marker());
+    stopPlacing(scope, ctx.ui, { restore: true });
+    assert.deepEqual([local.tool, marker()], ["select", null]);
+  });
+
+  test("no other tool places", () => {
+    assert.deepEqual(["add-token", "pin", "select", "trap", ""].map(placingTool), ["add-token", "pin", null, null, null]);
   });
 });
 
