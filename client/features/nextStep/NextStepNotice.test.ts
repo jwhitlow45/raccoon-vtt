@@ -1,5 +1,6 @@
 import "../../components/testing/register.ts";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import { describe, mock, test } from "node:test";
 import type { ReactElement } from "react";
@@ -9,26 +10,30 @@ import { apply, character, DM, P1, room, token } from "#shared/testutil.ts";
 import { RoomScope } from "../../state/scope.ts";
 import { announcerSlot, type Item } from "../announce/service.ts";
 import { joinAwaySlot } from "../encounter/joinAway.ts";
-import { dismissStep, nextStepSlot } from "./memory.ts";
+import { nextStepSlot } from "./memory.ts";
 
 /*
  * The notice drawn over a player's own copy: its two forms, all that it
  * gives way to, and what it speaks. Server rendering runs no effects, so
- * the one that speaks is caught as it renders and run here.
+ * the one that speaks is caught as it renders and run here, and so is what
+ * a press of Dismiss does.
  */
 
 const captureKey = Symbol.for("next-step-effect");
 type Effect = () => void | (() => void);
 let effects: Effect[] = [];
 (globalThis as Record<symbol, unknown>)[captureKey] = (run: Effect) => void effects.push(run);
+const dismissKey = Symbol.for("next-step-dismiss");
 mock.timers.enable({ apis: ["setTimeout"] });
 registerHooks({
   load(url, context, next) {
     const result = next(url, context);
     if (!url.endsWith("/nextStep/NextStepNotice.tsx")) return result;
     const source = typeof result.source === "string" ? result.source : new TextDecoder().decode(result.source as Uint8Array);
-    const replaced = source.replace(/\buseEffect\(/g, 'globalThis[Symbol.for("next-step-effect")](');
-    assert.ok(replaced !== source, `${url}: its speech is an effect to catch`);
+    const spoken = source.replace(/\buseEffect\(/g, 'globalThis[Symbol.for("next-step-effect")](');
+    assert.ok(spoken !== source, `${url}: its speech is an effect to catch`);
+    const replaced = spoken.replace("const dismiss = (", 'const dismiss = globalThis[Symbol.for("next-step-dismiss")] = (');
+    assert.ok(replaced !== spoken, `${url}: its Dismiss is one function to catch`);
     return { ...result, source: replaced };
   },
 });
@@ -129,6 +134,12 @@ describe("the notice's forms", () => {
     assert.deepEqual(buttons(new Seat().draw(state, { height: 499 })), ["Place Ash", "Dismiss"]);
   });
 
+  test("the one thing to do is filled, and of several equal ones none is", () => {
+    const looks = (markup: string) => new Set([...markup.matchAll(/<button[^>]*style="([^"]*)"/g)].map(([, style]) => /background[^;]*/.exec(style!)?.[0])).size;
+    assert.equal(looks(new Seat().draw(withCharacters("Ash"))), 2);
+    assert.equal(looks(new Seat().draw(withCharacters("Ash", "Bree"))), 1);
+  });
+
   test("one row under 360: the button says the step, its words are heard, and Dismiss is an X", () => {
     const fighting = new Seat().draw(inFight(), { height: 359 });
     assert.deepEqual(buttons(fighting), ["Join with Thistle", "Dismiss"]);
@@ -186,12 +197,28 @@ describe("what the notice gives way to", () => {
     assert.equal(seat.said.length, 1, "and speaks as it first shows");
   });
 
-  test("a Dismiss", () => {
+  test("a Dismiss, of each kind, which stands however many more are dismissed", () => {
     const seat = new Seat();
-    dismissStep(seat.scope.get(nextStepSlot).store, "char");
-    assert.equal(seat.draw(table()), "");
-    assert.notEqual(seat.draw(withCharacters("Thistle")), "", "a character is another matter");
+    const states = [table(), withCharacters("Thistle"), inFight()];
+    const document = globalThis.document;
+    Object.assign(globalThis, { document: { activeElement: null, querySelectorAll: () => [] } });
+    try {
+      for (const state of states) {
+        assert.notEqual(seat.draw(state), "");
+        (globalThis as unknown as Record<symbol, (button: unknown) => void>)[dismissKey]!({ closest: () => null });
+      }
+    } finally {
+      Object.assign(globalThis, { document });
+    }
+    assert.deepEqual(states.map((state) => seat.draw(state)), ["", "", ""]);
   });
+});
+
+test("the room hands it its own test of what is on screen, and follows the joins above the screens that take the notice down", () => {
+  const source = readFileSync(new URL("../../pages/Room.tsx", import.meta.url), "utf8");
+  assert.match(source, /const onScreen = wide \? sideShows : \(id: string\) => sheet\?\.id === id;/);
+  assert.match(source, /<NextStepNotice shows=\{onScreen\} \/>/);
+  assert.match(source, /\n {2}useFollowJoins\(\);\n\n {2}if \(ended\) \{/);
 });
 
 describe("what the notice says aloud", () => {

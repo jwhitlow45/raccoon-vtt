@@ -19,6 +19,10 @@ const captureKey = Symbol.for("room-lasting-layout");
 type Effect = () => (() => void) | void;
 let effects: Effect[] = [];
 (globalThis as Record<symbol, unknown>)[captureKey] = (run: Effect) => void effects.push(run);
+/** What the count's reader was told since it drew, whose state is caught too. */
+let told: number[] = [];
+const stateKey = Symbol.for("room-lasting-state");
+(globalThis as Record<symbol, unknown>)[stateKey] = (first: () => number) => [first(), (count: number) => void told.push(count)];
 registerHooks({
   load(url, context, next) {
     const result = next(url, context);
@@ -26,7 +30,9 @@ registerHooks({
     const source = typeof result.source === "string" ? result.source : new TextDecoder().decode(result.source as Uint8Array);
     const replaced = source.replaceAll("useLayoutEffect(", 'globalThis[Symbol.for("room-lasting-layout")](');
     assert.ok(replaced !== source, `${url}: the count is a layout effect to catch`);
-    return { ...result, source: replaced };
+    const read = replaced.replaceAll("useState(", 'globalThis[Symbol.for("room-lasting-state")](');
+    assert.ok(read !== replaced, `${url}: its reader holds the count in a state to catch`);
+    return { ...result, source: read };
   },
 });
 
@@ -37,7 +43,7 @@ const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { RoomProvider } = await import("../state/view.ts");
 const { RoomScopeProvider } = await import("../state/scope.ts");
-const { lastingSlot, stand } = await import("./lasting.ts");
+const { lastingSlot, stand, useLasting, useLastingCount } = await import("./lasting.ts");
 const { LifeNotice } = await import("../features/announce/LifeNotice.tsx");
 const { ViewingNotice } = await import("../features/floors/ViewingNotice.tsx");
 const { QuietLoadNotice } = await import("./QuietLoadNotice.tsx");
@@ -112,6 +118,23 @@ describe("which lasting notices say they stand", () => {
     assert.match(body("Banner"), /const shows = due && !held;\s+useLasting\(shows\);[^]*if \(!shows\) return null;/);
     assert.match(body("SoundAskNotice"), /useLasting\(ask\.asking\);\s+if \(!ask\.asking\) return null;/);
   });
+});
+
+test("a notice that comes in the same commit as the count's reader is counted before the page paints, and so is each after it", () => {
+  const scope = new RoomScope();
+  const Standing = () => (useLasting(true), null);
+  const Reader = () => createElement("b", null, useLastingCount());
+  effects = [];
+  told = [];
+  const markup = renderToStaticMarkup(createElement(RoomScopeProvider, { scope, children: [createElement(Standing, { key: "a" }), createElement(Reader, { key: "b" })] }));
+  assert.equal(markup, "<b>0</b>");
+  const stops = effects.map((run) => run());
+  assert.deepEqual(told, [1]);
+  stops[0]?.();
+  assert.deepEqual(told, [1, 0]);
+  stops[1]?.();
+  stand(scope.get(lastingSlot));
+  assert.deepEqual(told, [1, 0], "a reader that left hears no more");
 });
 
 test("two notices count as two, and one's stop run twice takes only its own away", () => {

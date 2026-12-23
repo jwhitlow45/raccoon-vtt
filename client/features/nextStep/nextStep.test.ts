@@ -59,7 +59,7 @@ describe("the kinds, the first that holds", () => {
 
   test("several characters, a button for each of the first three by name", () => {
     const state = table((s) => {
-      for (const name of ["Wren", "Bree", "Thistle", "Ash"]) s.characters[name] = character(name, { name, ownerIds: ["p1"] });
+      for (const [i, name] of ["Wren", "Bree", "Thistle", "Ash"].entries()) s.characters[`c${i}`] = character(`c${i}`, { name, ownerIds: ["p1"] });
       s.characters.kim = character("kim", { name: "Aaron", ownerIds: ["p2"] });
     });
     assert.deepEqual(read(step(state)), ["place", "Your characters are not on the map yet.", "Place Ash", "Place Bree", "Place Thistle"]);
@@ -192,6 +192,8 @@ describe("who is asked into the fight", () => {
     });
     assert.equal(step(fight(state, "gob"))?.subject, "character:bree");
     assert.equal(step(fight(state, "gob", "thi")), null);
+    delete state.tokens.bree;
+    assert.equal(step(apply(state, { t: "encounter.start", entries: [{ id: "e0", characterId: "bree" }] }, DM)), null, "nor while it is in with no token of its own");
   });
 });
 

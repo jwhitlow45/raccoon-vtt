@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
+import { describe, mock, test } from "node:test";
 import type { RoomState } from "#shared/model.ts";
 import type { ClientOp } from "#shared/protocol.ts";
 import { apply, character, DM, P1, room, token } from "#shared/testutil.ts";
-import { panelFocusSlot } from "../../pages/mapFocus.ts";
+import { mapFocusSlot, panelFocusSlot } from "../../pages/mapFocus.ts";
 import { RoomScope } from "../../state/scope.ts";
 import { characterPageSlot } from "../tokens/characterPage.ts";
 import { takeStep } from "./take.ts";
 
-/** P1's page over `state`, and all that a press there sends, opens, selects and focuses, in order. */
-function page(state: RoomState) {
+/** P1's page over `state`, and all that a press there sends, opens, selects and focuses, in order. `refuses` has every change refused on the page. */
+function page(state: RoomState, refuses = false) {
   const did: unknown[] = [];
   const scope = new RoomScope();
   scope.get(panelFocusSlot).focus = (id) => void did.push(["focus", id]);
@@ -24,7 +24,7 @@ function page(state: RoomState) {
           newId: () => `id${pending.length}`,
           dispatch: (op: ClientOp) => {
             did.push(op);
-            return pending.push({ op });
+            return refuses ? null : pending.push({ op });
           },
         },
         ui: { openPanel: (id: string) => void did.push(["open", id]), select: (id: string | null) => void did.push(["select", id]) } as never,
@@ -65,6 +65,25 @@ describe("a press of the step's button", () => {
     p.take({ t: "place", characterId: "thistle" });
     p.take({ t: "place", characterId: "gone" });
     assert.deepEqual(p.did, []);
+  });
+
+  test("focuses the map or the token's window once it is placed, since the button is gone, and selects nothing when it was not placed", () => {
+    mock.timers.enable({ apis: ["setTimeout"] });
+    const was = { document: globalThis.document, HTMLElement: globalThis.HTMLElement };
+    Object.assign(globalThis, { document: { activeElement: null }, HTMLElement: class {} });
+    try {
+      for (const refuses of [false, true]) {
+        const p = page(table(), refuses);
+        const map = { focus: () => void p.did.push("map") };
+        p.scope.get(mapFocusSlot).el = map as never;
+        p.take({ t: "place", characterId: "thistle" });
+        mock.timers.tick(1);
+        assert.deepEqual(p.did.slice(1), refuses ? [] : [["select", "id0"], "map"]);
+      }
+    } finally {
+      Object.assign(globalThis, was);
+      mock.timers.reset();
+    }
   });
 
   test("adds the one creature and opens Initiative, and a second press on the same add sends nothing", () => {
