@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { generatePassphrase } from "#shared/passphrase.ts";
 import { Button } from "../../components/Button.tsx";
 import { Card, ErrorText, Field } from "../../components/Field.tsx";
-import { useTurnstile } from "../../components/Turnstile.tsx";
+import { besideCheck, CHECK_WAIT, useTurnstile } from "../../components/Turnstile.tsx";
 import { api } from "../../lib/api.ts";
 import { rememberedName, rememberName } from "../../lib/device.ts";
 import { rememberRoom } from "../../lib/knownRooms.ts";
@@ -70,7 +70,11 @@ export function ImportRoomCard(props: { onImported(created: Created): void }) {
     const problem = importFileProblem(file) ?? passwordProblem(password);
     if (problem) return setError(problem);
     if (!dmName.trim()) return setError("Enter your name. You will be the DM.");
-    if (turnstile.required && !turnstile.token) return setError("Wait a moment for the human check to finish.");
+    if (turnstile.required && !turnstile.token) {
+      if (turnstile.failed) turnstile.reset();
+      else setError(CHECK_WAIT);
+      return;
+    }
     setBusy(true);
     try {
       const res = await api.importRoom(
@@ -160,7 +164,7 @@ export function ImportRoomCard(props: { onImported(created: Created): void }) {
           }
         />
         {turnstile.widget}
-        <ErrorText>{error}</ErrorText>
+        <ErrorText>{besideCheck(error, turnstile)}</ErrorText>
         {busy ? (
           <p role="status" style={{ margin: 0, color: theme.color.textMuted, fontSize: theme.font.body14, lineHeight: theme.leading.body }}>
             {waiting ? "Waiting for the server…" : "Uploading and checking every image. A big backup takes a few minutes."}

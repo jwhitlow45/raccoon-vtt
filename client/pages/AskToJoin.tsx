@@ -25,7 +25,7 @@ import {
   type Effect,
   type Outcome,
 } from "./askToJoin.ts";
-import { askRefusal, CHALLENGE_NOTICE, CHALLENGE_UNAVAILABLE, joinSend, resumesWaiting } from "./joinChallenge.ts";
+import { askRefusal, CHALLENGE_NOTICE, CHALLENGE_UNAVAILABLE, joinSend, waitStep } from "./joinChallenge.ts";
 
 /** The notice in Only by asking when a player link was opened: it sends nothing here. */
 export const LINK_IN_ASK_ONLY = "This room lets new players in when a DM says yes, so ask here.";
@@ -232,7 +232,8 @@ export function AskToJoin(props: {
     const action = joinSend(challenged, turnstile);
     setResend(false);
     if (action.kind === "send") void ask(action.turnstileToken);
-    else if (action.kind === "wait") {
+    else if (action.kind === "wait" || action.kind === "retry") {
+      if (action.kind === "retry") turnstile.reset();
       setError(null);
       setResend(true);
     } else setError(CHALLENGE_UNAVAILABLE);
@@ -241,8 +242,11 @@ export function AskToJoin(props: {
   // The check usually solves itself within a second or two, so Ask to join
   // does not need a second tap (the password step does the same).
   useEffect(() => {
-    if (resend && state.kind === "form" && resumesWaiting(challenged, turnstile)) next();
-  }, [resend, state.kind, challenged, turnstile.token, turnstile.pending, turnstile.required]);
+    if (!(resend && state.kind === "form")) return;
+    const step = waitStep(challenged, turnstile);
+    if (step === "act") next();
+    else if (step === "stop") setResend(false);
+  }, [resend, state.kind, challenged, turnstile.token, turnstile.pending, turnstile.required, turnstile.failed]);
 
   function submit(e: FormEvent) {
     e.preventDefault();

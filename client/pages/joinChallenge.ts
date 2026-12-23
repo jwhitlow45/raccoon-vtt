@@ -99,24 +99,33 @@ export type JoinSend =
   | { kind: "send"; turnstileToken?: string }
   /** The check is still loading or running. Send once its token arrives. */
   | { kind: "wait" }
+  /** The check could not load and says so. Load it again, and wait for that. */
+  | { kind: "retry" }
   /** The room asks for a check this page has no way to show. */
   | { kind: "unavailable" };
 
 /** What pressing Next does, given whether the room asks for the check and where the check is. */
-export function joinSend(challenged: boolean, turnstile: Pick<Turnstile, "pending" | "required" | "token">): JoinSend {
+export function joinSend(challenged: boolean, turnstile: Pick<Turnstile, "pending" | "required" | "token" | "failed">): JoinSend {
   if (!challenged) return { kind: "send" };
   if (turnstile.token) return { kind: "send", turnstileToken: turnstile.token };
   // No site key arrived (Turnstile looks off to this page, or its settings
   // could not be read), so no check can appear to give a token.
   if (!turnstile.pending && !turnstile.required) return { kind: "unavailable" };
-  return { kind: "wait" };
+  return { kind: turnstile.failed ? "retry" : "wait" };
 }
 
-/** Whether a page waiting for the check should act now: send with a fresh token, or say the check cannot load. */
-export function resumesWaiting(challenged: boolean, turnstile: Pick<Turnstile, "pending" | "required" | "token">): boolean {
-  return joinSend(challenged, turnstile).kind !== "wait";
+/**
+ * What a page waiting for the check does now: `act` sends with a fresh token
+ * or says there is no check, and `stop` ends the wait of a check that could
+ * not load, whose own line then stands alone and is not tried again until
+ * the person presses the button.
+ */
+export function waitStep(challenged: boolean, turnstile: Pick<Turnstile, "pending" | "required" | "token" | "failed">): "wait" | "act" | "stop" {
+  const { kind } = joinSend(challenged, turnstile);
+  return kind === "retry" ? "stop" : kind === "wait" ? "wait" : "act";
 }
 
+/** The page knows of no check at all, and only a reload asks the server for one again. */
 export const CHALLENGE_UNAVAILABLE = "The human check could not load. Check your connection, then reload the page.";
 
 export function minutes(ms: number | null): string {

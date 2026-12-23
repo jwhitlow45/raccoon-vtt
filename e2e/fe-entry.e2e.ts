@@ -13,7 +13,7 @@ import { ConsoleWatch, Shots, sleep, startServer, waitFor, type Server } from ".
  * - fe20-1 to fe20-9: Home, the size dialog, a new room's DM link step, Join, a pasted DM link, the table display's setup and the pages a room shows as it opens, fails or ends.
  * - fe20-17 to fe20-19: Back from the claim page, links that cannot be read, and Home, the dialog and Join in both themes.
  * - fe20-22: Back from the claim page onto the same room's join page.
- * - fe20-10 to fe20-16, fe20-20 and fe20-21: the human check in each form that asks for it, on a second server that has Cloudflare's test keys.
+ * - fe20-10 to fe20-16, fe20-20, fe20-21 and fe20-23: the human check in each form that asks for it, on a second server that has Cloudflare's test keys.
  *
  * No page here reaches Cloudflare. The check's script is answered by a
  * stand-in that draws a box of the size asked for, with the flexible
@@ -554,6 +554,8 @@ class Answers {
   readonly tokens: (string | null)[] = [];
   /** Addresses of Cloudflare's other than its script, which no page may ask for. */
   readonly strays: string[] = [];
+  /** The check's script does not load, as behind a blocker. */
+  blocked = false;
   #script = Promise.resolve();
   #answer = Promise.resolve();
   #joinMode: "password" | "ask_only" = "password";
@@ -583,6 +585,7 @@ class Answers {
         return route.abort();
       }
       await this.#script;
+      if (this.blocked) return route.abort();
       await route.fulfill({ contentType: "text/javascript", body: CHECK_SCRIPT });
     });
     const room = `/api/rooms/${MADE_UP_ROOM.id}`;
@@ -776,11 +779,11 @@ describe("raccoon-vtt fe-entry e2e: the human check", { timeout: 600_000 }, () =
   });
 
   /** A page whose every answer about a room or the check is the test's. */
-  async function checked(size: Size, percent: number, steps: (page: Page, answers: Answers) => Promise<void>): Promise<void> {
-    await visit(size, percent, async ({ page, context }) => {
+  async function checked(size: Size, percent: number, steps: (page: Page, answers: Answers, watch: ConsoleWatch) => Promise<void>): Promise<void> {
+    await visit(size, percent, async ({ page, context, watch }) => {
       const answers = new Answers();
       await answers.attach(context);
-      await steps(page, answers);
+      await steps(page, answers, watch);
       assert.deepEqual(answers.strays, [], "a page asked Cloudflare for more than the check's script");
     });
   }
@@ -959,5 +962,50 @@ describe("raccoon-vtt fe-entry e2e: the human check", { timeout: 600_000 }, () =
         assert.equal(await focusIn(page), fresh, `${form.name}: focus after the refusal and Tab`);
       });
     }
+  });
+
+  test("fe20-23. A check that could not load says so alone, with no word to wait for it, and pressing the button loads it again", async () => {
+    const failed = "The human check could not load. Check your connection, then try again.";
+    // Chrome logs the script the test refuses.
+    const refused = /net::ERR_FAILED.*challenges\.cloudflare\.com/;
+    for (const form of FORMS) {
+      await checked(PHONE, 100, async (page, answers, watch) => {
+        watch.allow = [...watch.allow, refused];
+        answers.blocked = true;
+        const card = await form.open(page, answers);
+        const line = card.getByText(failed, { exact: true });
+        await line.waitFor();
+        const sent = answers.tokens.length;
+        if (!form.resends) {
+          await submit(card).click();
+          await sleep(300);
+          await line.waitFor();
+        }
+        assert.equal(await line.count(), 1, `${form.name}: how often it says so`);
+        assert.equal(await card.getByText(form.waits, { exact: true }).count(), 0, `${form.name}: it asks to wait for a check that cannot come`);
+        await shots.take(page, `fe20-check-blocked-${form.name.toLowerCase().replaceAll(" ", "-")}`);
+        answers.blocked = false;
+        await submit(card).click();
+        const widget = await standing(card, "flexible", form.name);
+        assert.equal(await line.count(), 0, `${form.name}: the check stands and still says it could not load`);
+        await pass(card);
+        if (!form.resends) await submit(card).click();
+        await sentWith(answers, sent + 1, widget, form.name);
+      });
+    }
+    await checked(DESK, 100, async (page, answers, watch) => {
+      watch.allow = [...watch.allow, refused];
+      answers.blocked = true;
+      await page.goto(`${server.origin}/admin`);
+      const card = cardOf(page, "Sign in");
+      await card.getByText(failed, { exact: true }).waitFor();
+      const password = card.getByLabel("Admin password");
+      await password.fill("three-made-words");
+      answers.blocked = false;
+      await card.getByRole("button", { name: "Sign in", exact: true }).click();
+      await standing(card, "flexible", "Admin");
+      assert.equal(await password.inputValue(), "three-made-words", "Admin: loading the check again lost the password");
+      assert.equal(await card.getByText(failed, { exact: true }).count(), 0, "Admin: the check stands and still says it could not load");
+    });
   });
 });

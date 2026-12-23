@@ -5,7 +5,7 @@ import { describe, test } from "node:test";
 const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { Page } = await import("./Field.tsx");
-const { TurnstileWidget } = await import("./Turnstile.tsx");
+const { besideCheck, CHECK_WAIT, TurnstileWidget } = await import("./Turnstile.tsx");
 const { setUiScale } = await import("../features/device/settings.ts");
 
 const check = createElement(TurnstileWidget, { siteKey: "key", onToken() {} });
@@ -47,5 +47,14 @@ describe("the human check's box", () => {
     const style = boxStyle(renderToStaticMarkup(check));
     assert.match(style, /contain:inline-size/);
     assert.match(style, /min-height:65px/);
+  });
+});
+
+describe("a form's line beside the check", () => {
+  test("asks to wait only for a check that may still finish, and every other error stays", () => {
+    assert.equal(besideCheck(CHECK_WAIT, { failed: false }), CHECK_WAIT);
+    assert.equal(besideCheck(CHECK_WAIT, { failed: true }), null, "the check says to reload the page, and waiting would bring nothing");
+    assert.equal(besideCheck("Give the room a name, and enter yours.", { failed: true }), "Give the room a name, and enter yours.");
+    assert.equal(besideCheck(null, { failed: true }), null);
   });
 });

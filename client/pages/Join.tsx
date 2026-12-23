@@ -26,7 +26,7 @@ import {
   joinRefusal,
   joinSend,
   LINK_CUT_OFF,
-  resumesWaiting,
+  waitStep,
 } from "./joinChallenge.ts";
 
 /** A password and where it came from. */
@@ -281,7 +281,8 @@ function PasswordStep(props: {
     const action = joinSend(challenged, turnstile);
     setWaiting(false);
     if (action.kind === "send") void send(action.turnstileToken);
-    else if (action.kind === "wait") {
+    else if (action.kind === "wait" || action.kind === "retry") {
+      if (action.kind === "retry") turnstile.reset();
       setError(null);
       setWaiting(true);
     } else setError(CHALLENGE_UNAVAILABLE);
@@ -292,8 +293,11 @@ function PasswordStep(props: {
   // can never end: when the site key could not be read, no check appears,
   // and the player is told to reload instead of watching "Waiting".
   useEffect(() => {
-    if (waiting && !busy && resumesWaiting(challenged, turnstile)) next();
-  }, [waiting, busy, challenged, turnstile.token, turnstile.pending, turnstile.required]);
+    if (!(waiting && !busy)) return;
+    const step = waitStep(challenged, turnstile);
+    if (step === "act") next();
+    else if (step === "stop") setWaiting(false);
+  }, [waiting, busy, challenged, turnstile.token, turnstile.pending, turnstile.required, turnstile.failed]);
 
   // A player link sends its password once, as if Next were pressed. The ref
   // holds across React's development double mount, so it is never sent

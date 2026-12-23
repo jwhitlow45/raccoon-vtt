@@ -64,15 +64,29 @@ export type Turnstile = {
   /** Turnstile is on and the form must send `token`. */
   required: boolean;
   token: string | null;
+  /** Cloudflare's script did not load, which the check says itself. Only `reset` or a reload of the page tries again. */
+  failed: boolean;
   /** A token works once. Call after every submit, whatever the outcome, for a fresh one. */
   reset(): void;
   /** Where the form shows the check. Null when Turnstile is off. */
   widget: ReactNode;
 };
 
+/** The check's own line when it did not load. Each form's button loads it again, so what is typed there stays. */
+export const CHECK_FAILED = "The human check could not load. Check your connection, then try again.";
+
+/** What a form says when it is sent before the check gave a token. */
+export const CHECK_WAIT = "Wait a moment for the human check to finish.";
+
+/** The form's line beside the check. A check that failed to load says what to do, and asking to wait for it then is untrue (D-261223-153). */
+export function besideCheck(error: string | null, check: Pick<Turnstile, "failed">): string | null {
+  return check.failed && error === CHECK_WAIT ? null : error;
+}
+
 export function useTurnstile(): Turnstile {
   const [key, setKey] = useState<string | null | undefined>(undefined);
   const [token, setToken] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
   // A new widget for each round, which gives a fresh token.
   const [round, setRound] = useState(0);
   useEffect(() => {
@@ -86,11 +100,13 @@ export function useTurnstile(): Turnstile {
     pending: key === undefined,
     required: typeof key === "string",
     token,
+    failed,
     reset: () => {
       setToken(null);
+      setFailed(false);
       setRound((r) => r + 1);
     },
-    widget: typeof key === "string" ? <TurnstileWidget round={round} siteKey={key} onToken={setToken} /> : null,
+    widget: typeof key === "string" ? <TurnstileWidget round={round} siteKey={key} onToken={setToken} onFailed={setFailed} /> : null,
   };
 }
 
@@ -102,11 +118,11 @@ export function useTurnstile(): Turnstile {
  * It cancels the page's zoom, since Cloudflare's 300 px would draw 450 at
  * 150%, wider than a phone's card. The words over and under it keep the zoom.
  */
-export function TurnstileWidget(props: { siteKey: string; round?: number; onToken(token: string | null): void }) {
+export function TurnstileWidget(props: { siteKey: string; round?: number; onToken(token: string | null): void; onFailed?(failed: boolean): void }) {
   const box = useRef<HTMLDivElement>(null);
   const standing = useRef<ReturnType<typeof humanCheck> | null>(null);
   const [shown, setShown] = useState<CheckShown>({ size: "flexible", phase: "loading" });
-  const { siteKey, round, onToken } = props;
+  const { siteKey, round, onToken, onFailed } = props;
   const pageZoom = usePageZoom();
   // A layout effect, so the form's first paint already holds the height of the size its width takes.
   useLayoutEffect(() => {
@@ -117,7 +133,10 @@ export function TurnstileWidget(props: { siteKey: string; round?: number; onToke
       siteKey,
       load: loadTurnstile,
       onToken,
-      onShown: setShown,
+      onShown: (next) => {
+        setShown(next);
+        onFailed?.(next.phase === "failed");
+      },
       hasFocus: () => el.contains(document.activeElement),
       takeFocus: () => {
         if (document.activeElement === null || document.activeElement === document.body) el.focus({ preventScroll: true });
@@ -139,7 +158,7 @@ export function TurnstileWidget(props: { siteKey: string; round?: number; onToke
       check.stop();
       standing.current = null;
     };
-  }, [siteKey, onToken]);
+  }, [siteKey, onToken, onFailed]);
   // A new round draws in the same box rather than in a new one, so focus that was in the spent widget has somewhere to stay (humanCheck.ts).
   const drawn = useRef(round);
   useLayoutEffect(() => {
@@ -152,7 +171,7 @@ export function TurnstileWidget(props: { siteKey: string; round?: number; onToke
       <div ref={box} role="group" aria-label="Human check" tabIndex={-1} style={{ contain: "inline-size", minHeight: CHECK_HEIGHT[shown.size], ...(pageZoom === 1 ? null : { zoom: 1 / pageZoom }) }} />
       {/* Cloudflare's script is a separate download, and the form's button waits on it, so the empty box says what it is waiting for. */}
       {shown.phase === "loading" ? <Loading text="Loading the human check…" style={{ position: "absolute", inset: 0 }} /> : null}
-      {shown.phase === "failed" ? <ErrorText>The human check could not load. Check your connection, then reload the page.</ErrorText> : null}
+      {shown.phase === "failed" ? <ErrorText>{CHECK_FAILED}</ErrorText> : null}
     </div>
   );
 }

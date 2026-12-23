@@ -16,11 +16,13 @@ export function LoginCard(props: { notice?: string | null; onSignedIn(): void })
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const turnstile = useTurnstile();
-  const waiting = turnstile.pending || (turnstile.required && !turnstile.token);
+  // Not for a check that could not load: Sign in loads it again.
+  const waiting = turnstile.pending || (turnstile.required && !turnstile.token && !turnstile.failed);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (busy || waiting || password === "") return;
+    if (turnstile.failed) return turnstile.reset();
     setBusy(true);
     setError(null);
     try {

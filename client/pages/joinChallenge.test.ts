@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, mock, test } from "node:test";
 import { ApiError, type ApiErrorCodeOrNetwork } from "../lib/api.ts";
-import { askRefusal, completeRefusal, joinRefusal, joinSend, checkShown, holdRetry, LINK_REFUSED, minutes, resumesWaiting, ROOM_FULL, ROOM_STILL_FULL } from "./joinChallenge.ts";
+import { askRefusal, completeRefusal, joinRefusal, joinSend, checkShown, holdRetry, LINK_REFUSED, minutes, waitStep, ROOM_FULL, ROOM_STILL_FULL } from "./joinChallenge.ts";
 
 describe("a refused password step", () => {
   test("turnstile_required shows the check and sends again once it is solved, with no error", () => {
@@ -69,17 +69,17 @@ describe("a refused password step", () => {
 });
 
 describe("pressing Next", () => {
-  const off = { pending: false, required: false, token: null };
+  const off = { pending: false, required: false, token: null, failed: false };
 
   test("a room that has not asked for the check gets the password alone, even when a token is at hand", () => {
     assert.deepEqual(joinSend(false, off), { kind: "send" });
-    assert.deepEqual(joinSend(false, { pending: false, required: true, token: "t" }), { kind: "send" });
+    assert.deepEqual(joinSend(false, { pending: false, required: true, token: "t", failed: false }), { kind: "send" });
   });
 
   test("a room that asked gets the token, or waits for one", () => {
-    assert.deepEqual(joinSend(true, { pending: false, required: true, token: "t" }), { kind: "send", turnstileToken: "t" });
-    assert.deepEqual(joinSend(true, { pending: false, required: true, token: null }), { kind: "wait" });
-    assert.deepEqual(joinSend(true, { pending: true, required: false, token: null }), { kind: "wait" });
+    assert.deepEqual(joinSend(true, { pending: false, required: true, token: "t", failed: false }), { kind: "send", turnstileToken: "t" });
+    assert.deepEqual(joinSend(true, { pending: false, required: true, token: null, failed: false }), { kind: "wait" });
+    assert.deepEqual(joinSend(true, { pending: true, required: false, token: null, failed: false }), { kind: "wait" });
   });
 
   test("a room that asked, on a page with no site key, says the check cannot load", () => {
@@ -89,15 +89,22 @@ describe("pressing Next", () => {
 
 describe("waiting for the check", () => {
   test("acts once a token arrives, and keeps waiting while the check runs", () => {
-    assert.equal(resumesWaiting(true, { pending: false, required: true, token: null }), false);
-    assert.equal(resumesWaiting(true, { pending: true, required: false, token: null }), false);
-    assert.equal(resumesWaiting(true, { pending: false, required: true, token: "t" }), true);
+    assert.equal(waitStep(true, { pending: false, required: true, token: null, failed: false }), "wait");
+    assert.equal(waitStep(true, { pending: true, required: false, token: null, failed: false }), "wait");
+    assert.equal(waitStep(true, { pending: false, required: true, token: "t", failed: false }), "act");
   });
 
   test("ends the wait when the site key turns out to be unreadable, before or after the challenge came back", () => {
     // The settings read failed while the page was already waiting: pending flips to false with no key.
-    assert.equal(resumesWaiting(true, { pending: false, required: false, token: null }), true);
-    assert.deepEqual(joinSend(true, { pending: false, required: false, token: null }), { kind: "unavailable" });
+    assert.equal(waitStep(true, { pending: false, required: false, token: null, failed: false }), "act");
+    assert.deepEqual(joinSend(true, { pending: false, required: false, token: null, failed: false }), { kind: "unavailable" });
+  });
+
+  test("a check that could not load ends the wait without another try, and a press of the button loads it again", () => {
+    const failed = { pending: false, required: true, token: null, failed: true };
+    assert.equal(waitStep(true, failed), "stop");
+    assert.deepEqual(joinSend(true, failed), { kind: "retry" });
+    assert.deepEqual(joinSend(false, failed), { kind: "send" }, "a room that has not asked needs no check");
   });
 });
 

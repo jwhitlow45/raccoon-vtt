@@ -10,7 +10,7 @@ import { Notice } from "../components/Notice.tsx";
 import { Help } from "../components/Panel.tsx";
 import { QrCode } from "../components/QrCode.tsx";
 import { Segmented } from "../components/Segmented.tsx";
-import { useTurnstile } from "../components/Turnstile.tsx";
+import { besideCheck, CHECK_WAIT, useTurnstile } from "../components/Turnstile.tsx";
 import { entryFitNote } from "../features/device/fit.ts";
 import { setUiScale, UI_SCALES, uiScaleLabel, useChosenUiScale, useUiScale, type UiScale } from "../features/device/settings.ts";
 import { linkCopied } from "../features/dm/controls.tsx";
@@ -466,7 +466,8 @@ function CreateCard(props: { onCreated(created: CreatedRoom): void }) {
       return;
     }
     if (turnstile.required && !turnstile.token) {
-      setError("Wait a moment for the human check to finish.");
+      if (turnstile.failed) turnstile.reset();
+      else setError(CHECK_WAIT);
       return;
     }
     setBusy(true);
@@ -522,7 +523,7 @@ function CreateCard(props: { onCreated(created: CreatedRoom): void }) {
           }
         />
         {turnstile.widget}
-        <ErrorText>{error}</ErrorText>
+        <ErrorText>{besideCheck(error, turnstile)}</ErrorText>
         <Button type="submit" variant="primary" block busy={busy} disabled={!busy && turnstile.pending}>
           {busy ? "Creating…" : "Create room"}
         </Button>
