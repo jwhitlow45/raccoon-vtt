@@ -45,6 +45,9 @@ import { mapCanvasBox, ConsoleWatch, OpSocket, openSceneGroup, openSideTab, page
  * - DGW-11: Make opens the new scene in the Map builder on Brush with the
  *   arrival notice, and moves no player. It keeps the scene's Isometric
  *   suggestion, which New scene's Dungeon does not.
+ * - DGW-12: a dungeon hidden on its way holds Generate a dungeon, with the
+ *   reason in the row. Once it is made the DM, who picked Select meanwhile,
+ *   is on it in the Map builder on Brush.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus seventy. The other
  * environment variables are the smoke run's (smoke.e2e.ts).
@@ -69,6 +72,7 @@ const ROWS: HexGrid = { shape: "hex", orient: "rows" };
 const WING_TAP = "Click the wall the wing joins.";
 const WING_OFF = "Automatic walls are off on this scene, so a wing would stand without walls. Turn them on in Walls and movement to add one.";
 const WING_NO_WALL = "A wing joins a room's wall, and this map has no walls yet. Draw a room first, or generate a whole dungeon as a new scene.";
+const WING_MAKING = "Your dungeon is still being made. You can generate another once it is done.";
 const WING_HEX_COVERS = "On hexes the wing's area must not cover walls or other build.";
 
 /** The side of a hex toward its neighbor in direction d, from corner d+1 to d+2, as the walls read it. */
@@ -809,6 +813,46 @@ describe("raccoon-vtt Add a wing: the DM's mode, pane and ghost", { timeout: 900
     await form.getByRole("button", { name: "Generate a dungeon", exact: true }).click();
     const second = await make("the form's dungeon");
     assert.equal(state().scenes[second]?.suggestedView, undefined);
+  });
+
+  test("DGW-12. after Hide the row says a dungeon is on its way and makes no second, and the finished one opens on Brush", async () => {
+    await showScene(dm, "Yard", run.yardId);
+    await pickOption(dm, TOOL, "Builder mode", "Add a wing");
+    await lineIs(WING_NO_WALL);
+    const bar = dm.getByRole("toolbar", { name: `${TOOL} options` });
+    const dungeon = bar.getByRole("button", { name: "Generate a dungeon", exact: true });
+    await dungeon.click();
+    await dungeonDrawn();
+    const known = new Set(Object.keys(state().scenes));
+    // Offline, every change waits, so Hide comes before the last answer however fast the server is.
+    consoles[0]!.expectSocketFailures = true;
+    await dmContext.setOffline(true);
+    try {
+      await dungeonDialog().getByRole("button", { name: "Make the scene", exact: true }).click();
+      await dungeonDialog().getByText("Waiting for the server…").first().waitFor({ timeout: 15_000 });
+      await dungeonDialog().getByRole("button", { name: "Hide", exact: true }).click();
+      await dungeonDialog().waitFor({ state: "detached" });
+      await lineIs(WING_MAKING);
+      assert.equal(await dungeon.isDisabled(), true, "no second dungeon while the first is on its way");
+      await waitFor("focus on ⋯", async () => ((await focusedName(dm)) === "More options" ? true : null));
+      await shots.take(dm, "dgw-12-hidden");
+      await pickTool(dm, "Select");
+    } finally {
+      await dmContext.setOffline(false);
+    }
+    const made = await waitFor("the dungeon made", () => Object.keys(state().scenes).find((id) => !known.has(id)) ?? null, PLAN_MS);
+    await waitFor("the DM on it", () => (dmSocket.you?.sceneId === made ? true : null), PLAN_MS);
+    consoles[0]!.expectSocketFailures = false;
+    await bar.getByRole("button", { name: /^Builder mode: Brush/ }).waitFor();
+    await dm.locator("[data-rvtt-arrival]").filter({ hasText: "Only you see Dungeon. Players are on Keep." }).filter({ visible: true }).waitFor();
+    assert.equal(Object.keys(state().scenes).filter((id) => !known.has(id)).length, 1, "one dungeon");
+    assert.equal(state().meta.playerSceneId, run.keepId, "players stay where they were");
+    await shots.take(dm, "dgw-12-made");
+    // The answer is in, so the row makes another again.
+    await showScene(dm, "Yard", run.yardId);
+    await pickOption(dm, TOOL, "Builder mode", "Add a wing");
+    await lineIs(WING_NO_WALL);
+    assert.equal(await dungeon.isEnabled(), true);
   });
 
   test("DGW-5. the pages logged no console errors", () => {
