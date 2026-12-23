@@ -73,8 +73,9 @@ export type PanelProps = {
  * preparing, and the room's own Menu. The groups keep to the order's ranges:
  * play 10 to 20, table 30 to 39, prepare 40 to 48, and Menu 90. A player's
  * list is not grouped, so a player's Sound and Time follow Areas
- * (docs/design/design-v1-panel-groups.md 3), and tabGroup keeps a player's
- * tab row as it was.
+ * (docs/design/design-v1-panel-groups.md 3), and Characters, which a player
+ * reaches for in play, follows the Log (`playerOrder`). tabGroup gives all
+ * three In play's gaps in a player's tab row.
  */
 export type PanelGroup = "play" | "table" | "prepare" | "room";
 
@@ -88,6 +89,8 @@ export type PanelDef = {
   narrowOnly: boolean;
   /** Position among the tabs and toolbar buttons, lowest first. */
   order: number;
+  /** Its position in a player's list, where that is not `order`: a DM prepares characters, while a player opens theirs in play. */
+  playerOrder?: number;
   group: PanelGroup;
   /** What the panel is about, where that comes from outside it: "selection", the selected token (panelSubject). */
   subject?: "selection";
@@ -105,6 +108,7 @@ function panel(def: {
   title: string;
   icon: IconName;
   order: number;
+  playerOrder?: number;
   group: PanelGroup;
   dmOnly?: boolean;
   narrowOnly?: boolean;
@@ -121,6 +125,7 @@ function panel(def: {
     title: def.title,
     icon: def.icon,
     order: def.order,
+    ...(def.playerOrder === undefined ? null : { playerOrder: def.playerOrder }),
     group: def.group,
     dmOnly,
     narrowOnly: def.narrowOnly ?? false,
@@ -155,7 +160,7 @@ export const PANELS: readonly PanelDef[] = [
   panel({ id: TIME_PANEL, title: "Time", icon: "time", order: 36, group: "table", needsClock: true, guide: "time-and-the-calendar", load: () => import("./clock/TimePanel.tsx") }),
   panel({ id: "log", title: "Log", icon: "log", order: 16, group: "play", load: () => import("../panels/LogPanel.tsx") }),
   panel({ id: "journal", title: "Journal", icon: "journal", order: 18, group: "play", load: () => import("./journal/JournalPanel.tsx") }),
-  panel({ id: "characters", title: "Characters", icon: "characters", order: 44, group: "prepare", guide: "characters-and-their-stat-blocks", load: () => import("./tokens/CharactersPanel.tsx") }),
+  panel({ id: "characters", title: "Characters", icon: "characters", order: 44, playerOrder: 17, group: "prepare", guide: "characters-and-their-stat-blocks", load: () => import("./tokens/CharactersPanel.tsx") }),
   panel({ id: "monsters", title: "Monsters", icon: "monsters", order: 40, group: "prepare", dmOnly: true, guide: "monsters", load: () => import("./tokens/MonstersPanel.tsx") }),
   panel({ id: "encounters", title: "Encounters", icon: "encounters", order: 42, group: "prepare", dmOnly: true, guide: "encounters", load: () => import("./encounters/EncountersPanel.tsx") }),
   // From 900 px up the party bar sits atop the side panel instead (features/party/PartyDock.tsx).
@@ -193,9 +198,10 @@ export function panelOffered(p: PanelDef, role: "dm" | "player", wide = false, o
   return true;
 }
 
-/** The panels a role is offered, in the registry's order. */
+/** The panels a role is offered, in the registry's order for that role. */
 export function panelsFor(role: "dm" | "player", wide = false, opts: PanelsForOptions = {}): PanelDef[] {
-  return PANELS.filter((p) => panelOffered(p, role, wide, opts)).sort((a, b) => a.order - b.order);
+  const place = (p: PanelDef) => (role === "player" ? (p.playerOrder ?? p.order) : p.order);
+  return PANELS.filter((p) => panelOffered(p, role, wide, opts)).sort((a, b) => place(a) - place(b));
 }
 
 /** The labels of a DM's groups of panels (docs/design/design-v1-layout-hierarchy.md M3). Menu, the room's own, follows a plain line instead. */
@@ -204,10 +210,11 @@ const GROUP_LABELS: Partial<Record<PanelGroup, string>> = { play: "In play", tab
 /**
  * The group whose gaps a panel's tab follows in the side panel's row. Run the
  * table is a DM's group: in a player's ungrouped row Sound and Time keep In
- * play's gaps, so a player's row does not change.
+ * play's gaps, and so does Characters, which stands among In play's panels
+ * there and would otherwise open a gap on each side of itself.
  */
 export function tabGroup(p: PanelDef, grouped: boolean): PanelGroup {
-  return !grouped && p.group === "table" ? "play" : p.group;
+  return !grouped && (p.group === "table" || p.playerOrder !== undefined) ? "play" : p.group;
 }
 
 export type PanelSection = {
