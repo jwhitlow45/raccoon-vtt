@@ -3435,6 +3435,15 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
       await cell.waitFor();
       return cell;
     };
+    // The server's d20 may wake the troll, steady it or kill it, and each takes its death save row away. So what comes after a roll starts from a troll that has just gone down, whatever the die showed.
+    const dyingAnew = async () => {
+      await ops.send({ t: "actor.hp", target: { tokenId: troll }, change: { kind: "set", cur: 5 } });
+      await ops.send({ t: "actor.hp", target: { tokenId: troll }, change: { kind: "damage", amount: 5 } });
+      await waitFor("the troll dying, no save marked", () => {
+        const now = trollNow();
+        return now?.life === "dying" && now.deathSaves.ok === 0 && now.deathSaves.fail === 0 ? true : null;
+      });
+    };
     const free = async (control: Locator, where: string) => {
       assert.equal(await control.isDisabled(), false, `${where}'s Roll waits`);
       assert.equal(await dm.getByText("Waiting for Regeneration", { exact: true }).count(), 0, `${where}: something still says it waits`);
@@ -3479,16 +3488,13 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
       await shots.take(dm, "fe-52-after-reload");
 
       // After the reload Regeneration still holds no Roll back, and the Dice panel's rolls.
-      // A natural 20 on HP's roll brought the troll back to 1 HP, which takes its death save row away.
-      if (trollNow()?.life !== "dying") {
-        await ops.send({ t: "actor.hp", target: { tokenId: troll }, change: { kind: "damage", amount: 1 } });
-        await waitFor("the troll dying again", () => (trollNow()?.life === "dying" ? true : null));
-      }
+      await dyingAnew();
       const before = newestRoll(/death save/i)?.id ?? null;
       const dice = await diceRoll();
       await free(dice, "the Dice panel after the reload");
       await dice.click();
       await waitFor("the Dice panel's death save rolled", () => ((newestRoll(/death save/i)?.id ?? null) !== before ? true : null));
+      await dyingAnew();
       await free(await hpRoll(), "HP after the reload");
       await closeBar();
 
