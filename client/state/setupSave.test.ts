@@ -150,6 +150,70 @@ test("a later save renews the notice, but duplicate acknowledgments never do", (
   s.room.dispose();
 });
 
+/** Commands sent in one group, as a dungeon's are, and an answer to some of them, each recorded unless `not` says otherwise. */
+function grouped(s: ReturnType<typeof setup>, count: number) {
+  const ns = Array.from({ length: count }, () => s.room.dispatch(rename, { group: "dungeon", groupScope: "setup" })!);
+  const take = (of: readonly number[], not: { recorded?: false; tooLarge?: true } = {}, extra: Partial<Ev> = {}) =>
+    s.room.applyEv(s.event(of[0]!, "setup", true, { acks: [...of], ackDetails: of.map((n) => ({ n, scope: "setup" as const, changed: true, recorded: true, ...not })), ...extra }));
+  return { ns, take };
+}
+
+test("a group answered in many frames says its save once, with the last of them, and a later part of it says nothing", () => {
+  const s = setup();
+  const { ns, take } = grouped(s, 9);
+  for (let i = 0; i < 6; i += 2) {
+    take(ns.slice(i, i + 2));
+    assert.equal(s.notices().length, 0, `${9 - i - 2} commands still wait`);
+  }
+  // The last command's own answer need not be a recorded one.
+  take(ns.slice(6, 8));
+  take(ns.slice(8), { recorded: false });
+  const said = s.notices().map((t) => t.id);
+  assert.equal(said.length, 1);
+  const page = grouped(s, 1);
+  page.take(page.ns);
+  assert.deepEqual(s.notices().map((t) => t.id), said, "the dungeon's key page is the same step");
+  const next = s.room.dispatch(rename)!;
+  s.room.applyEv(s.event(next));
+  assert.notEqual(s.notices()[0]!.id, said[0], "another save is told");
+  s.room.dispose();
+});
+
+test("a group whose last command is refused, or whose last answer a reconnect lost, still says the part that is saved", () => {
+  for (const end of ["refused", "lost"] as const) {
+    const s = setup();
+    const { ns, take } = grouped(s, 3);
+    take(ns.slice(0, 2));
+    assert.equal(s.notices().length, 0, end);
+    if (end === "refused") s.room.applyEv(s.event(ns[2]!, "setup", true, { acks: [], ackDetails: [], rejects: [{ n: ns[2]!, code: "invalid", message: "No longer available" }] }));
+    else s.snapshot(ns[2]!);
+    assert.equal(s.notices().length, 1, end);
+    s.room.dispose();
+  }
+});
+
+test("a snapshot in the middle of a group waits for the rest of it", () => {
+  const s = setup();
+  const { ns, take } = grouped(s, 3);
+  take(ns.slice(0, 1));
+  s.snapshot(ns[1]!);
+  assert.equal(s.notices().length, 0);
+  take(ns.slice(2));
+  assert.equal(s.notices().length, 1);
+  s.room.dispose();
+});
+
+test("a group with a part too large to undo never promises Setup history, whichever part it is", () => {
+  for (const large of [0, 1, 2]) {
+    const s = setup();
+    const { ns, take } = grouped(s, 3);
+    ns.forEach((n, i) => take([n], i === large ? { recorded: false, tooLarge: true } : {}));
+    assert.equal(s.notices().length, 0, `part ${large}`);
+    assert.equal(s.oversized().length, 1, `part ${large}`);
+    s.room.dispose();
+  }
+});
+
 test("a reconnect snapshot settles a lost answer without confirming a save", () => {
   const s = setup();
   const n = s.room.dispatch(rename)!;

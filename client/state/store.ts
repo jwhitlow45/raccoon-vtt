@@ -881,6 +881,9 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
    * none of it is taken before the question.
    */
   const takenInGroup = new Map<string, number>();
+  /** The groups with a part recorded in Setup history whose SETUP_SAVED is still to come (savedNow), and the newest groups that had theirs. */
+  const savedOwed = new Set<string>();
+  const savedSaid = new Set<string>();
   /** What cancels each builder gesture waiting on its asks, oldest first (holdBuild). Since when one has waited is the state's `buildHeldSince`. */
   const held: (() => void)[] = [];
   const holdEnded = () => {
@@ -1215,6 +1218,24 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
   }
 
   // ------------------------------------------------------------ sending
+
+  /**
+   * Whether a group owed its SETUP_SAVED has it now, none of its ops being
+   * in `left`. A dungeon's ops are answered in many frames and stand as one
+   * step in Setup history, so the DM hears of it once, at the end.
+   */
+  function savedNow(left: readonly PendingOp[]): boolean {
+    const done = [...savedOwed].filter((group) => !left.some((p) => p.group === group));
+    for (const group of done) savedHeard(group);
+    return done.length > 0;
+  }
+
+  /** A later part of `group`, such as a dungeon's key page, says nothing of its own. */
+  function savedHeard(group: string): void {
+    savedOwed.delete(group);
+    savedSaid.add(group);
+    if (savedSaid.size > 32) savedSaid.delete(savedSaid.values().next().value!);
+  }
 
   /** Sends every op not yet sent on this socket, oldest first, and stops at the first that cannot go, or that waits on the server's time. */
   function flush(): void {
@@ -1869,6 +1890,7 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
       });
       tell(lost, () => "unknown", undefined, "snapshot");
       fresh.told();
+      if (savedNow(pending) && you.role === "dm") pushToast(SETUP_SAVED, "info");
       // The DM is told once the room is past its far line, and again as the MiB over it changes (design 15).
       const over = you.role === "dm" && msg.over ? Math.ceil(msg.over.bytes / MIB) : null;
       if (over !== overShown) {
@@ -1919,10 +1941,20 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
           : [];
       });
       const ownDetails = (msg.ackDetails ?? []).filter((detail) => accepted.some((p) => p.n === detail.n));
+      let saved = false;
+      for (const detail of ownDetails) {
+        const group = accepted.find((p) => p.n === detail.n)!.group;
+        const tooLarge = detail.changed && detail.tooLarge === true;
+        if (tooLarge && group !== undefined) savedHeard(group);
+        if (tooLarge || detail.scope !== "setup" || !detail.changed || detail.recorded !== true) continue;
+        if (group === undefined) saved = true;
+        else if (!savedSaid.has(group)) savedOwed.add(group);
+      }
+      if (savedNow([...s.pending.filter((p) => !settled.has(p.n)), ...retries])) saved = true;
       if (ownDetails.some((detail) => detail.changed && detail.tooLarge === true)) {
         toasts = toasts.filter((toast) => toast.text !== SETUP_SAVED);
         renew(TOO_LARGE_TO_UNDO, "info");
-      } else if (s.you?.role === "dm" && ownDetails.some((detail) => detail.scope === "setup" && detail.changed && detail.recorded === true)) {
+      } else if (s.you?.role === "dm" && saved) {
         renew(SETUP_SAVED, "info");
       }
       // Builder ops the server asked about (FORGET_ASK), one question for all of them, and a question answered once its ops are.
