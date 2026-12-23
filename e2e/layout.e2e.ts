@@ -923,7 +923,7 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
     });
     assert.equal(atBars, true, "the sheet lies over the top bar and the toolbar");
     await expectHeaderButtons(phone, "Initiative", "480 x 320 at 130%");
-    const next = dialog.getByRole("button", { name: "Next", exact: true });
+    const next = dialog.getByRole("button", { name: "Next turn", exact: true });
     // Once the dialog has settled in the top layer.
     if (!(await waitFor("Next in reach", () => reachable(next), 3000).catch(() => false))) assert.fail(`Next is not in view or takes no tap: ${await whatTakes(next)}`);
     for (let i = 0; i < 12; i++) {
@@ -1622,7 +1622,7 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
     assert.equal(await phone.getByRole("button", { name: "Party", exact: false }).first().getAttribute("aria-expanded"), "false", "the party bar starts folded on a short layout");
     const body = phone.getByRole("tabpanel", { name: "Initiative" });
     assert.ok((await box(body)).height >= 200, `the Initiative body is ${(await box(body)).height} px tall`);
-    assert.equal(await wholeInReach(body.getByRole("button", { name: "Next", exact: true })), true, "Next is in view");
+    assert.equal(await wholeInReach(body.getByRole("button", { name: "Next turn", exact: true })), true, "Next is in view");
     await shots.take(phone, "layout-932x430-side-panel-shown");
 
     // The tab keys move along Token, Initiative, Dice and More, which takes focus and chooses nothing.

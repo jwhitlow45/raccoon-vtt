@@ -288,6 +288,7 @@ export function EndTurnPill(props: { waiting: boolean; stack?: boolean; onClick(
       type="button"
       // N's key in the hover title only: the phone band's pill has no room for more words.
       title={keys ? withKey("End turn", keys) : undefined}
+      data-rvtt-action="end-turn"
       // Its ring hugs the pill rather than the 44 px target, whose ring would fall past the phone band's foot onto the map.
       {...PILL_FOCUS}
       aria-keyshortcuts={keys?.aria}
@@ -366,6 +367,8 @@ export function NextPill(props: { busy: boolean; spinner: boolean; start: boolea
       type="button"
       title={keys ? withKey(props.start ? "Start" : "Next turn", keys) : undefined}
       aria-label={props.start ? "Start" : "Next turn"}
+      // One action with the tracker's button, so a check of control names counts the two as one.
+      data-rvtt-action="turn"
       aria-keyshortcuts={keys?.aria}
       // Its ring hugs the pill, as End turn's does.
       {...PILL_FOCUS}

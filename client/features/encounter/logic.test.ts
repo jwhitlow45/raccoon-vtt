@@ -44,6 +44,7 @@ import {
   turnStatus,
   upcoming,
   valueChanges,
+  trackerWords,
   whoseTurn,
 } from "./logic.ts";
 
@@ -817,5 +818,25 @@ describe("one Initiative row a creature (LP52B-INIT-ROWS, D-261128-039, 040)", (
     const dm = projectState(s, DM, { sceneId: "s1" }) as unknown as RoomState;
     const again = fightOps([dm.tokens.sb!, dm.tokens.gob!], dm.encounter, () => "n2", undefined, (e) => creatureKey(dm, e));
     assert.deepEqual(again, [{ t: "encounter.add", entries: [{ id: "n2", tokenId: "gob" }] }]);
+  });
+});
+
+describe("the turn chip's words", () => {
+  test("before the first turn the DM's instruction is the description, never the name", () => {
+    assert.deepEqual(trackerWords({ round: 1, line: "Press Start for the first turn", onFloor: "", dm: true, started: false }), {
+      name: "Initiative, round 1. Not started. Open the tracker.",
+      hint: "Press Start for the first turn.",
+    });
+  });
+
+  test("otherwise the name holds the line and there is no description", () => {
+    assert.deepEqual(trackerWords({ round: 1, line: "The fight has not started yet", onFloor: "", dm: false, started: false }), {
+      name: "Initiative, round 1. The fight has not started yet. Open the tracker.",
+      hint: undefined,
+    });
+    assert.deepEqual(trackerWords({ round: 3, line: "Vex's turn", onFloor: " on Attic", dm: true, started: true }), {
+      name: "Initiative, round 3. Vex's turn on Attic. Open the tracker.",
+      hint: undefined,
+    });
   });
 });

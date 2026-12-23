@@ -47,6 +47,7 @@ import {
   turnMark,
   turnOp,
   turnStatus,
+  trackerWords,
   whoseTurn,
   type ConcentrationPrompt,
   type TurnMark,
@@ -246,7 +247,7 @@ function Strip(props: { notice: boolean; stripRef?: Ref<HTMLDivElement>; fit: St
           padding: `0 ${yours && props.fit.yourTurn ? (TURN_PILL_PX - TURN_FACE_PX) / 2 : theme.space(3)}px 0 ${theme.space(3)}px`,
         }}
       >
-        <TrackerTarget label={`Initiative, round ${round}. ${line}${onFloor}. Open the tracker.`} reach={(theme.touch - TURN_PILL_PX) / 2} tip={cut ? tip : undefined} />
+        <TrackerTarget {...trackerWords({ round, line, onFloor, dm, started })} reach={(theme.touch - TURN_PILL_PX) / 2} tip={cut ? tip : undefined} />
         <span aria-hidden style={roundStyle}>
           R{round}
         </span>
@@ -346,7 +347,7 @@ function Band(props: { notice: boolean; onTurn?(turn: TurnFacts): void }) {
         fontFamily: theme.font.body,
       }}
     >
-      <TrackerTarget label={`Initiative, round ${round}. ${line}${onFloor}. Open the tracker.`} reach={0} />
+      <TrackerTarget {...trackerWords({ round, line, onFloor, dm, started })} reach={0} />
       {fit.round ? (
         <span aria-hidden style={roundStyle}>
           R{round}
@@ -455,12 +456,19 @@ const roundStyle: CSSProperties = { flex: "none", fontSize: theme.font.small, fo
  * and End Turn cannot be a button inside a button. `reach` grows it past
  * the chip above and below, to a 44 px target.
  */
-function TrackerTarget(props: { label: string; reach: number; tip?: ReturnType<typeof useTooltip> }) {
+function TrackerTarget(props: { name: string; hint: string | undefined; reach: number; tip?: ReturnType<typeof useTooltip> }) {
   const ui = useRoomUi();
+  const hintId = useId();
+  const describedBy = props.hint === undefined ? undefined : hintId;
   const look = trackerTargetLook(props.reach);
   return (
     <>
-      <button type="button" {...look.attrs} {...props.tip?.anchor()} onClick={() => ui.openPanel("tracker")} aria-label={props.label} style={look.style} />
+      <button type="button" {...look.attrs} aria-describedby={describedBy} {...props.tip?.anchor({ "aria-describedby": describedBy })} onClick={() => ui.openPanel("tracker")} aria-label={props.name} style={look.style} />
+      {props.hint === undefined ? null : (
+        <span id={hintId} hidden>
+          {props.hint}
+        </span>
+      )}
       {props.tip?.tip}
     </>
   );

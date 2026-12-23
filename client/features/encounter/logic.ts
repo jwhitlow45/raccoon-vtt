@@ -334,6 +334,20 @@ export function whoseTurn(input: { dm: boolean; started: boolean; activeName: st
   return { name: "Another creature", line: "Another creature's turn" };
 }
 
+/**
+ * The turn chip's and band's accessible name, and its description. A name
+ * holds no instruction to use another control, so before the first turn the
+ * DM's "Press Start" is the description and the name says "Not started": a
+ * name holding "Start" answered for Start itself.
+ */
+export function trackerWords(input: { round: number; line: string; onFloor: string; dm: boolean; started: boolean }): { name: string; hint: string | undefined } {
+  const instructs = input.dm && !input.started;
+  return {
+    name: `Initiative, round ${input.round}. ${instructs ? "Not started" : input.line}${input.onFloor}. Open the tracker.`,
+    hint: instructs ? `${input.line}.` : undefined,
+  };
+}
+
 /** How the tracker's round header shows (docs/design/design-v1-combat-flow.md 3.1): full and sticky, one compact sticky row, or full and scrolling with the list. */
 export type RoundHeaderForm = "full" | "compact" | "static";
 

@@ -1003,7 +1003,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
       await waitFor("the header scrolling in full, its clock past its time", async () => (await headerRoom(dm)).form === "static" || null);
       assert.match((await header.getByRole("timer").textContent()) ?? "", /Time's up/);
       await shots.take(dm, "fu31-round-clock-over");
-      await header.getByRole("button", { name: "Next", exact: true }).click();
+      await header.getByRole("button", { name: "Next turn", exact: true }).click();
       moved = true;
       // Nothing resizes: only the shorter clock and the new turn's words tell the header.
       await waitFor("the compact row back with the next turn's countdown", async () => (await headerRoom(dm)).form === "compact" || null, 4_000);
@@ -2392,7 +2392,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     const { page, wire } = qeDesk();
     await openTracker(page);
     const header = page.locator("[data-round-header]").first();
-    const next = header.getByRole("button", { name: "Next", exact: true });
+    const next = header.getByRole("button", { name: "Next turn", exact: true });
     const previous = header.getByRole("button", { name: "Previous turn" });
     const acting = () => page.locator('[data-round-section] [aria-current="step"]').first().innerText();
     const before = dmSocket.state!.encounter!.activeEntryId;
@@ -2445,7 +2445,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     };
     /** One turn change held on the wire: the busy header's findings that the idle one lacks, then the answer. */
     const busyAt = async (row: Locator, at: string, button: "Previous turn" | "Next", shot: string): Promise<void> => {
-      const press = button === "Next" ? row.getByRole("button", { name: "Next", exact: true }) : row.getByRole("button", { name: "Previous turn" });
+      const press = button === "Next" ? row.getByRole("button", { name: "Next turn", exact: true }) : row.getByRole("button", { name: "Previous turn" });
       const idle = new Set(await findings(row, at));
       const was = dmSocket.state!.encounter!.activeEntryId;
       wire.hold = /"t":"encounter\.(next|prev)"/;

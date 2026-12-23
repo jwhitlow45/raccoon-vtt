@@ -327,13 +327,13 @@ describe("raccoon-vtt smoke run", { timeout: 300_000 }, () => {
     await playerStrip.and(player.getByRole("button", { name: /Your turn/ })).waitFor();
     await shots.take(player, "player-your-turn");
 
-    await dm.getByRole("button", { name: "Next", exact: true }).click();
+    await dm.getByRole("tabpanel", { name: "Initiative" }).getByRole("button", { name: "Next turn", exact: true }).click();
     await dmStrip.and(dm.getByRole("button", { name: /Goblin Warrior( \d+)?'s turn/ })).waitFor();
     await playerStrip.and(player.getByRole("button", { name: /Goblin Warrior( \d+)?'s turn/ })).waitFor();
     await waitFor("the Warrior's entry in the player's order once its turn came", () => (playerSocket.state?.encounter?.entries.length === 2 ? true : null));
 
     // The Boss is under the fog, so the player only learns that someone else acts.
-    await dm.getByRole("button", { name: "Next", exact: true }).click();
+    await dm.getByRole("tabpanel", { name: "Initiative" }).getByRole("button", { name: "Next turn", exact: true }).click();
     await dmStrip.and(dm.getByRole("button", { name: /Goblin Boss( \d+)?'s turn/ })).waitFor();
     await playerStrip.and(player.getByRole("button", { name: /Another creature's turn/ })).waitFor();
     assert.equal(playerSocket.everSaw(run.bossId), false);
@@ -415,7 +415,7 @@ describe("raccoon-vtt smoke run", { timeout: 300_000 }, () => {
     // pages had pieced together from events was exactly the projection.
     assert.deepEqual(dmSocket.state, dmBefore);
     assert.deepEqual(playerSocket.state, playerBefore);
-    await dm.getByRole("button", { name: "Next", exact: true }).click();
+    await dm.getByRole("tabpanel", { name: "Initiative" }).getByRole("button", { name: "Next turn", exact: true }).click();
     const playerStrip = player.getByRole("button", { name: /^Initiative, round 2\./ });
     await playerStrip.and(player.getByRole("button", { name: /Your turn/ })).waitFor();
     await shots.take(dm, "dm-after-restart");
@@ -439,12 +439,12 @@ describe("raccoon-vtt smoke run", { timeout: 300_000 }, () => {
     // The turn moves on while the reloaded phone has not been tapped yet.
     // The Boss under the fog acts after the Warrior, and the phone never
     // claims the player is up next. Their own turn is announced.
-    await dm.getByRole("button", { name: "Next", exact: true }).click();
+    await dm.getByRole("tabpanel", { name: "Initiative" }).getByRole("button", { name: "Next turn", exact: true }).click();
     await player.getByRole("button", { name: /^Initiative, round 2\. Goblin Warrior( \d+)?'s turn/ }).waitFor();
-    await dm.getByRole("button", { name: "Next", exact: true }).click();
+    await dm.getByRole("tabpanel", { name: "Initiative" }).getByRole("button", { name: "Next turn", exact: true }).click();
     await player.getByRole("button", { name: /^Initiative, round 2\. Another creature's turn/ }).waitFor();
     assert.equal(await player.getByText("Up next", { exact: true }).count(), 0);
-    await dm.getByRole("button", { name: "Next", exact: true }).click();
+    await dm.getByRole("tabpanel", { name: "Initiative" }).getByRole("button", { name: "Next turn", exact: true }).click();
     await player.getByRole("button", { name: /^Initiative, round 3\. Your turn/ }).waitFor();
     // The notice itself: "Your turn" under the creature's name in the phone's turn band flares as a live status.
     await player.getByRole("status").filter({ hasText: /^Your turn$/ }).waitFor();

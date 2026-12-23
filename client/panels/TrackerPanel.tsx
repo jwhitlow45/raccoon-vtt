@@ -377,7 +377,10 @@ function TurnControls(props: { compact: boolean; onCompactShown(): void; onConte
               variant="primary"
               disabled={entries.length === 0}
               aria-busy={turnWait.waits || undefined}
-              title={turnKey ? withKey(activeEntryId === null ? "Start" : "Next", turnKey) : undefined}
+              title={turnKey ? withKey(activeEntryId === null ? "Start" : "Next turn", turnKey) : undefined}
+              // One action with the strip's pill (parts.tsx NextPill), under one name.
+              aria-label={activeEntryId === null ? undefined : "Next turn"}
+              data-rvtt-action="turn"
               aria-keyshortcuts={turnKey?.aria}
               onClick={() => turnPress("encounter.next")}
             >
