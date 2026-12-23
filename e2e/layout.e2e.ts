@@ -8,6 +8,7 @@ import { after, before, describe, test } from "node:test";
 import sharp from "sharp";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page } from "playwright-core";
 import { mapCanvasBox, ConsoleWatch, openSceneGroup, openSideTab, OpSocket, pagePoint, pickTool, readCamera, sceneGroup, sceneGroupFold, Shots, sideTabName, SocketWatch, startServer, Touches, waitFor, wholeInReach, type Server } from "./harness.ts";
+import { theme } from "../client/lib/theme.ts";
 import { openGroup } from "./helpers/groups.ts";
 import { SCENE_GROUP_NAMES } from "./helpers/sceneGroups.ts";
 
@@ -395,12 +396,17 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
   /**
    * The sideways phones of 4.3: where the options stand for each role at
    * 100% and 130%, and the map's height between the top bar and the
-   * toolbar in layout px (section 2.1), which the toolbar's own row leaves whole.
+   * toolbar in layout px (section 2.1). The toolbar's own row leaves that
+   * height whole. The DM's row stacks at 100%, where the map can spare it
+   * and every tool stays on the toolbar.
    */
   const SIDEWAYS = [
-    { width: 844, height: 390, insets: { side: 47, bottom: 21 }, player: ["merged", "pair"], dm: ["pair", "pair"], map: [256, 166] },
-    { width: 667, height: 375, insets: {}, player: ["merged", "pair"], dm: ["pair", "pair"], map: [262, 176] },
+    { width: 844, height: 390, insets: { side: 47, bottom: 21 }, player: ["merged", "pair"], dm: ["stacked", "pair"], map: [256, 166] },
+    { width: 667, height: 375, insets: {}, player: ["merged", "pair"], dm: ["stacked", "pair"], map: [262, 176] },
   ] as const;
+  /** What a row of its own takes from the map in layout px: stacked on a phone's toolbar, or floating above a wide layout's with the gap under it. */
+  const STACKED_PX = theme.layout.options.row;
+  const FLOATING_PX = 60;
 
   /** Whether the row's controls stand on one line, by their boxes as drawn, and the row never scrolls sideways. */
   function oneLine(target: Locator): Promise<boolean> {
@@ -436,10 +442,15 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
     return { row, line: (await pill.count()) > 0 ? (await box(pill)).y : null };
   }
 
+  /** The map's height a tool's row takes above the toolbar, in screen px: none where it stands in the toolbar's own row. */
+  async function rowTakes(page: Page, tool: string): Promise<number> {
+    return (await box(toolbar(page))).y - (await foot(page, tool)).row;
+  }
+
   for (const size of SIDEWAYS) {
     for (const [i, scale] of [1, 1.3].entries()) {
       const label = `${size.width} x ${size.height} at ${Math.round(scale * 100)}%`;
-      test(`1. ${label}: every tool's options stand in the toolbar's row, on one line, and take none of the map's height`, async () => {
+      test(`1. ${label}: every tool's options stand on one line, in the toolbar's row where they take none of the map's height, or stacked on it as one row of ${STACKED_PX} px`, async () => {
         for (const [page, cdp, role] of [
           [phone, phoneCdp, "dm"],
           [player, playerCdp, "player"],
@@ -457,7 +468,10 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
             await el.waitFor();
             assert.equal(await el.getAttribute("data-rvtt-arrangement"), size[role][i], `${who}: ${tool}'s options stand ${size[role][i]}`);
             assert.equal(await oneLine(el), true, `${who}: ${tool}'s controls stand on one line`);
-            assert.ok(Math.abs((await mapBetweenBars(page)) - bare) <= 1, `${who}: ${tool}'s options take none of the map's height`);
+            assert.ok(Math.abs((await mapBetweenBars(page)) - bare) <= 1, `${who}: ${tool}'s options move no bar`);
+            const own = size[role][i] === "stacked" ? STACKED_PX * scale : 0;
+            const takes = await rowTakes(page, tool);
+            assert.ok(Math.abs(takes - own) <= 1, `${who}: ${tool}'s options take ${takes} px of the map's height, not ${own}`);
           }
           if (scale === 1.3 && size.width === 844) await shots.take(page, `layout-options-${role}-844x390-130-pin-or-ping`);
           // Multi-select's row stands there too.
@@ -521,7 +535,8 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
 
   test("2. turning the phone moves the options between the toolbar's row and the stack on the same element", async () => {
     await view(phone, phoneCdp, { width: 844, height: 390 }, { side: 47, bottom: 21 });
-    await reloadAt(phone, 1);
+    // At 130% a row of its own would leave the map too short sideways, so the options join the toolbar there.
+    await reloadAt(phone, 1.3);
     await pickTool(phone, "Area");
     await options(phone, "Area").waitFor();
     assert.equal(await options(phone, "Area").getAttribute("data-rvtt-arrangement"), "pair");
@@ -735,7 +750,7 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
     assert.ok(described);
     assert.equal(await phone.locator(`[id="${described}"]`).textContent(), "Shows Initiative again.");
     await options(phone, "Ruler").waitFor();
-    assert.equal(await options(phone, "Ruler").getAttribute("data-rvtt-arrangement"), "pair", "the options come back in the toolbar's row");
+    assert.equal(await options(phone, "Ruler").getAttribute("data-rvtt-arrangement"), "stacked", "the options come back above the toolbar");
     // The docked token bar and the alerts column keep the same right edge, the map's, with no sheet there.
     await pickTool(phone, "Select");
     const bar = await selectToken(phone, phoneSocket, run.goblin.id, "Goblin 1");
@@ -1550,7 +1565,7 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
     await side.waitFor({ state: "hidden" });
   });
 
-  test("6. a large phone held sideways starts with the side panel hidden, the DM's options take the toolbar's row beside Select and the last tool, and shown, the panel's tabs stand in one row with More", async () => {
+  test("6. a large phone held sideways starts with the side panel hidden, the DM's options float above a toolbar that keeps every tool, and shown, the panel's tabs stand in one row with More", async () => {
     await view(phone, phoneCdp, { width: 932, height: 430 }, { side: 59, bottom: 21 });
     await reloadAt(phone, 1);
     const side = sidePanel(phone);
@@ -1560,14 +1575,17 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
     for (const name of ["Select", "Ruler"]) assert.match((await toolbar(phone).getByRole("button", { name, exact: true }).textContent()) ?? "", new RegExp(name));
     assert.match((await toolbar(phone).getByRole("button", { name: "Panels" }).textContent()) ?? "", /Panels/);
     await pickTool(phone, "Ruler");
-    // The DM's ten tools leave the row 117 px, so the toolbar shows Select and the last tool (docs/design/design-v1-tool-options.md 4.3).
-    assert.equal(await options(phone, "Ruler").getAttribute("data-rvtt-arrangement"), "pair");
-    await shots.take(phone, "layout-932x430-hidden-pair");
+    // The DM's ten tools leave a row in the toolbar 117 px, so the options float above it, and every tool stays on it (docs/design/design-v1-tool-options.md 4.3).
+    assert.equal(await options(phone, "Ruler").getAttribute("data-rvtt-arrangement"), "floating");
+    const floats = await rowTakes(phone, "Ruler");
+    assert.ok(Math.abs(floats - FLOATING_PX) <= 1, `the floating row takes ${floats} px of the map's height, not ${FLOATING_PX}`);
+    for (const name of TOOLS.dm) assert.equal(await toolbar(phone).getByRole("button", { name, exact: true }).count(), 1, `${name} is on the toolbar`);
+    await shots.take(phone, "layout-932x430-hidden-floating");
 
     await startFight();
     await toolbar(phone).getByRole("button", { name: "Panels" }).click();
     await side.waitFor();
-    assert.equal(await options(phone, "Ruler").getAttribute("data-rvtt-arrangement"), "pair", "beside the side panel, the pair's row is 366 px");
+    assert.equal(await options(phone, "Ruler").getAttribute("data-rvtt-arrangement"), "floating", "beside the side panel the options float too");
     // The map no longer reaches the right edge, so its chrome drops the 59 px inset there.
     const pads = await phone.evaluate(() => {
       const w = globalThis as unknown as Dom;
@@ -1989,6 +2007,232 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
         await waitFor(`This device's line ${where}`, async () => ((await fitLine(phoneGroup.radios, phoneGroup.status)).words === TOO_SMALL("200%", shown) ? true : null));
         await shots.take(phone, `f4-b-phone-${size.width}x${size.height}-chosen-200`);
       }
+    } finally {
+      await view(desk, deskCdp, { width: 1280, height: 800 });
+      await sizedAt(desk, 1);
+      await view(phone, phoneCdp, { width: 844, height: 390 }, { side: 47, bottom: 21 });
+      await sizedAt(phone, 1);
+    }
+  });
+
+  // ------------------------------------------------------------ the room's bars at large interface sizes (docs/design/design-v1-interface-sizes.md 4.2)
+
+  /** The toolbar's button whose name starts with `name`: alone, or with more after it, as "Setup tools: Pin" and a Panels button with a count. */
+  function toolButton(page: Page, name: string): Locator {
+    return toolbar(page).getByRole("button", { name: new RegExp(`^${name}\\b`) });
+  }
+
+  /** Waits for focus on the button, field or tick whose name is `name`. */
+  async function focusOn(page: Page, name: string, when: string): Promise<void> {
+    let last: Awaited<ReturnType<typeof focused>> | null = null;
+    await waitFor(`focus on ${name} ${when}`, async () => ((last = await focused(page)).name === name ? true : null), 5_000).catch((err: Error) => {
+      throw new Error(`${err.message}: focus is on ${JSON.stringify(last)}`);
+    });
+  }
+
+  /** The desk's window at 200%, `height` tall and `width` wide, with no fight and Select active. */
+  async function deskAt200(width: number, height: number): Promise<void> {
+    await view(desk, deskCdp, { width, height });
+    await sizedAt(desk, 2);
+    await showsAt(desk, 2, `on ${width} x ${height}`);
+  }
+
+  test("sh-a. at 200% on a laptop's window every DM tool stays on the toolbar, with the options in a row above it where the map can spare one: 1440 x 790, 1440 x 720 and 1536 x 730 stack, 1920 x 1080 floats, and 1366 x 657 and 1280 x 610 keep the pair. Tab reaches each tool, then Setup tools and Panels, and Enter on Setup tools shows its five tiles", async () => {
+    try {
+      for (const { width, height, map, arrangement } of [
+        { width: 1440, height: 790, map: 229, arrangement: "stacked" },
+        { width: 1440, height: 720, map: 194, arrangement: "stacked" },
+        { width: 1536, height: 730, map: 199, arrangement: "stacked" },
+        { width: 1920, height: 1080, map: 367, arrangement: "floating" },
+        { width: 1366, height: 657, map: null, arrangement: "pair" },
+        { width: 1280, height: 610, map: null, arrangement: "pair" },
+      ] as const) {
+        const where = `${width} x ${height} at 200%`;
+        await deskAt200(width, height);
+        await pickTool(desk, "Ruler");
+        await options(desk, "Ruler").waitFor();
+        assert.equal(await options(desk, "Ruler").getAttribute("data-rvtt-arrangement"), arrangement, `${where}: the Ruler's options`);
+        await shots.take(desk, `sh-a-${width}x${height}-200`);
+        const takes = (await rowTakes(desk, "Ruler")) / 2;
+        const own = arrangement === "stacked" ? STACKED_PX : arrangement === "floating" ? FLOATING_PX : 0;
+        assert.ok(Math.abs(takes - own) <= 1, `${where}: the options take ${takes} layout px of the map, not ${own}`);
+        const left = (await mapBetweenBars(desk)) / 2 - takes;
+        if (map !== null) assert.ok(Math.abs(left - map) <= 2, `${where}: the map keeps ${left} layout px, not ${map}`);
+        for (const name of ["Select", "Ruler", "Area", "Fog", "Draw", "Ping"]) {
+          const there = await toolButton(desk, name).count();
+          assert.equal(there, arrangement !== "pair" || name === "Select" || name === "Ruler" ? 1 : 0, `${where}: ${name} on the toolbar`);
+        }
+        assert.equal(await toolButton(desk, "Setup tools").count(), arrangement === "stacked" ? 1 : 0, `${where}: Setup tools on the toolbar`);
+        await pickTool(desk, "Select");
+      }
+
+      await deskAt200(1440, 790);
+      await toolButton(desk, "Select").focus();
+      for (const name of ["Ruler", "Area", "Fog", "Draw", "Ping", "Setup tools", "Panels"]) {
+        await desk.keyboard.press("Tab");
+        assert.match((await focused(desk)).name, new RegExp(`^${name}`), "Tab goes along the toolbar");
+        assert.equal(await wholeInReach(toolButton(desk, name)), true, `${name} shows whole as it takes focus`);
+      }
+      await toolButton(desk, "Setup tools").focus();
+      await desk.keyboard.press("Enter");
+      const menu = desk.getByRole("menu", { name: "Setup tools" });
+      await menu.waitFor();
+      assert.equal(await menu.getByRole("menuitemradio").count(), 5, "Setup tools holds its five tools");
+      await shots.take(desk, "sh-a-setup-1440x790-200");
+      await desk.keyboard.press("Escape");
+      await menu.waitFor({ state: "detached" });
+      await focusOn(desk, "Setup tools", "once its menu closes");
+    } finally {
+      await view(desk, deskCdp, { width: 1280, height: 800 });
+      await sizedAt(desk, 1);
+    }
+  });
+
+  test("sh-b. a window made shorter at 200% and tall again keeps focus on the tool in use as the toolbar turns into the pair and back, and an open Setup tools menu closes with focus on the button that holds its tool", async () => {
+    /** Resizes the window and waits for the toolbar that height draws. */
+    const resize = async (height: number, pair: boolean): Promise<void> => {
+      await desk.setViewportSize({ width: 1440, height });
+      await waitFor(`the toolbar at 1440 x ${height}`, async () => ((await toolButton(desk, "Setup tools").count()) === (pair ? 0 : 1) ? true : null));
+    };
+    try {
+      await deskAt200(1440, 900);
+      await pickTool(desk, "Draw");
+      await toolButton(desk, "Draw").focus();
+      await resize(650, true);
+      await focusOn(desk, "Draw", "in the pair");
+      await resize(900, false);
+      await focusOn(desk, "Draw", "on the whole toolbar again");
+
+      // Pin stands behind Setup tools, whose button is gone in the pair, where Pin is the second button.
+      await pickTool(desk, "Pin");
+      await toolButton(desk, "Setup tools").focus();
+      await resize(650, true);
+      await focusOn(desk, "Pin", "in the pair");
+      await shots.take(desk, "sh-b-pin-1440x650-200");
+      await resize(900, false);
+      await focusOn(desk, "Setup tools: Pin", "on the whole toolbar again");
+
+      await desk.keyboard.press("Enter");
+      const menu = desk.getByRole("menu", { name: "Setup tools" });
+      await menu.waitFor();
+      await resize(650, true);
+      await menu.waitFor({ state: "detached" });
+      await focusOn(desk, "Pin", "once the menu's button is gone");
+      await pickTool(desk, "Select");
+    } finally {
+      await view(desk, deskCdp, { width: 1280, height: 800 });
+      await sizedAt(desk, 1);
+    }
+  });
+
+  test("sh-c. on 1440 x 790 at 200% a fight takes the band under the top bar, whose row keeps the DM chip's word, Search, the room's name whole and Full screen at its end", async () => {
+    /** The top bar's row as it stands: whether the turn strip is in the band under it, the DM chip's form, whether Search shows, whether the name is whole, and the last button's name. */
+    const read = () =>
+      topBar(desk).evaluate((el) => {
+        const header = el as unknown as DomEl;
+        const name = header.querySelector("h1")!;
+        const row = name.getBoundingClientRect();
+        const strip = header.querySelector("[data-rvtt-strip-name]");
+        const buttons = Array.from(header.querySelectorAll("button"))
+          .map((b) => ({ name: (b.getAttribute("aria-label") ?? b.textContent ?? "").trim(), box: b.getBoundingClientRect() }))
+          .filter((b) => b.box.width > 0 && b.box.top < row.bottom && b.box.bottom > row.top)
+          .sort((a, b) => a.box.left - b.box.left);
+        const chip = header.querySelector('[data-chip="dm"]');
+        return {
+          band: strip !== null && strip.getBoundingClientRect().top >= row.bottom - 0.5,
+          chip: chip === null ? "none" : (chip.getAttribute("data-chip-form") ?? "word"),
+          search: header.querySelector('[data-search-open="bar"]') !== null,
+          nameWhole: name.scrollWidth <= name.clientWidth,
+          last: buttons.at(-1)?.name ?? "",
+        };
+      });
+    const holds = async (want: Awaited<ReturnType<typeof read>>, when: string): Promise<void> => {
+      let last: Awaited<ReturnType<typeof read>> | null = null;
+      await waitFor(`the bar ${when}`, async () => (JSON.stringify((last = await read())) === JSON.stringify(want) ? true : null), 5_000).catch(() => undefined);
+      assert.deepEqual(last, want, `the bar ${when}`);
+    };
+    const whole = { chip: "word", search: true, nameWhole: true, last: "Full screen" };
+    try {
+      await ops.send({ t: "room.update", name: "The Sunken Citadel" });
+      await deskAt200(1440, 790);
+      await holds({ band: false, ...whole }, "with no fight");
+      await startFight();
+      await holds({ band: true, ...whole }, "in a fight");
+      await shots.take(desk, "sh-c-1440x790-200-fight");
+    } finally {
+      await endFight();
+      await ops.send({ t: "room.update", name: run.roomName });
+      await view(desk, deskCdp, { width: 1280, height: 800 });
+      await sizedAt(desk, 1);
+    }
+  });
+
+  test("sh-d. This device's Tab row stands on every window a smaller size gives the side panel, with a line where the panels open from Panels: 1440 x 900 at 200%, 844 x 390 and 820 x 1180. Search finds it there, a focused tick keeps focus across 900 px both ways, and a phone held upright has none", async () => {
+    const LINE = "At this interface size the panels open from Panels. The tab row shows beside the map at a smaller size.";
+    const ROW = "section:menu.this-device.tab-row";
+    const found = (page: Page) => page.locator("[data-search-row]").evaluateAll((els) => els.map((el) => (el as unknown as DomEl).getAttribute("data-search-row") ?? ""));
+    /** Whether Search lists the Tab row for "tabs", once it lists This device's Theme, so its index is read. */
+    const searchFinds = async (page: Page, where: string): Promise<boolean> => {
+      await page.keyboard.press("Control+k");
+      const search = page.locator("dialog[data-search-sheet]");
+      await search.waitFor();
+      const field = page.locator("[data-search-field]");
+      await field.fill("theme");
+      await waitFor(`Search lists Theme ${where}`, async () => ((await found(page)).includes("section:menu.this-device.theme") ? true : null));
+      await field.fill("tabs");
+      await waitFor(`Search answers "tabs" ${where}`, async () => ((await found(page)).includes("section:menu.this-device.theme") ? null : true));
+      await page.waitForTimeout(300);
+      const lists = (await found(page)).includes(ROW);
+      await page.keyboard.press("Escape");
+      await search.waitFor({ state: "detached" });
+      return lists;
+    };
+    /** The Menu on This device, wherever the layout puts it. */
+    const deviceOf = async (page: Page): Promise<Locator> => {
+      const menu = await menuOf(page);
+      await sizeGroup(menu);
+      return menu;
+    };
+    const ticksIn = (host: Locator) => host.getByRole("group", { name: "Panels that may be tabs", exact: true });
+    try {
+      for (const { page, cdp, size, insets, scale, line } of [
+        { page: desk, cdp: deskCdp, size: { width: 1440, height: 900 }, insets: {}, scale: 1, line: false },
+        { page: desk, cdp: deskCdp, size: { width: 1440, height: 900 }, insets: {}, scale: 2, line: true },
+        { page: phone, cdp: phoneCdp, size: { width: 844, height: 390 }, insets: { side: 47, bottom: 21 }, scale: 1, line: true },
+        { page: phone, cdp: phoneCdp, size: { width: 820, height: 1180 }, insets: {}, scale: 1, line: true },
+      ]) {
+        const where = `on ${size.width} x ${size.height} at ${scale * 100}%`;
+        await view(page, cdp, size, insets);
+        await sizedAt(page, scale);
+        assert.equal(await searchFinds(page, where), true, `Search finds the Tab row ${where}`);
+        const menu = await deviceOf(page);
+        await openGroup(menu, "Tab row");
+        await ticksIn(menu).waitFor();
+        assert.equal(await menu.getByText(LINE, { exact: true }).count(), line ? 1 : 0, `the line about Panels ${where}`);
+        await ticksIn(menu).scrollIntoViewIfNeeded();
+        await shots.take(page, `sh-d-${size.width}x${size.height}-${scale * 100}`);
+      }
+
+      // The desk at 150% lays out 960 px, and 1348 px wide 898.7, as f4-b's crossing does.
+      await view(desk, deskCdp, { width: 1440, height: 900 });
+      await sizedAt(desk, 1.5);
+      const wide = await deviceOf(desk);
+      await openGroup(wide, "Tab row");
+      await ticksIn(wide).getByRole("checkbox", { name: "Dice", exact: true }).focus();
+      await desk.setViewportSize({ width: 1348, height: 900 });
+      await ticksIn(menuSheet(desk)).waitFor();
+      await focusOn(desk, "Dice", "in the sheet at 1348 x 900");
+      await desk.setViewportSize({ width: 1440, height: 900 });
+      await ticksIn(desk.getByRole("tabpanel", { name: sideTabName("Menu") })).waitFor();
+      await focusOn(desk, "Dice", "in the side panel at 1440 x 900");
+      assert.equal((await focused(desk)).tag, "input", "focus is on the tick, not the Dice tab");
+
+      // No size gives a 390 px window the side panel.
+      await view(phone, phoneCdp, { width: 390, height: 844 }, { top: 47, bottom: 34 });
+      await sizedAt(phone, 1);
+      assert.equal(await searchFinds(phone, "on 390 x 844"), false, "Search lists a Tab row that an upright phone never shows");
+      const upright = await deviceOf(phone);
+      assert.equal(await upright.getByRole("button", { name: "Tab row", exact: true }).count(), 0, "an upright phone has a Tab row");
     } finally {
       await view(desk, deskCdp, { width: 1280, height: 800 });
       await sizedAt(desk, 1);

@@ -63,8 +63,8 @@ const consoles = { dm: new ConsoleWatch("dm"), phone: new ConsoleWatch("phone") 
 
 const run = { roomId: "", roomName: `E2E focus ${new Date().toISOString().slice(0, 19)}`, dmLink: "", sceneId: "", bounds: { w: 0, h: 0 }, goblin: { id: uuidv7(), x: 0, y: 0 }, password: "" };
 
-/** A 1440 x 900 laptop's maximized browser at 200%, where the toolbar shows Select and one tool as a pair. */
-const PAIR = { width: 720, height: 400 };
+/** The layout of a 1366 x 657 browser window at 200%, too short for a row of options over the toolbar, so the toolbar shows Select and one tool as a pair. */
+const PAIR = { width: 683, height: 328 };
 const DESK = { width: 1440, height: 900 };
 const PHONE = { width: 390, height: 844 };
 const SIDEWAYS = { width: 844, height: 390 };

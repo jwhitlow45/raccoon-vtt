@@ -8,6 +8,7 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page } from "playwright-core";
 import sharp from "sharp";
+import { theme } from "../client/lib/theme.ts";
 import { barControl, ConsoleWatch, openSideTab, OpSocket, pagePoint, pickOption, pickTool, Shots, SocketWatch, startServer, waitFor, wholeInReach, type Server } from "./harness.ts";
 
 /**
@@ -56,9 +57,9 @@ export const FLOOR_ROWS: { role: Role; scale: number; size: Size }[] = [
   { role: "player", scale: 1.15, size: { width: 844, height: 390, insets: { side: 47, bottom: 21 }, expect: { player: "pair" } } },
   // A 568 px phone sideways at 85%: a player merged at 276.
   { role: "player", scale: 0.85, size: { width: 568, height: 320, insets: {}, expect: { player: "merged" } } },
-  // Sideways Android phones: a DM's whole toolbar would leave 283 and 279 px, under the DM's floor of 301, so the pair. At 85% it merges with 354.
-  { role: "dm", scale: 1, size: { width: 800, height: 360, insets: {}, expect: { dm: "pair" } } },
-  { role: "dm", scale: 1.15, size: { width: 915, height: 412, insets: {}, expect: { dm: "pair" } } },
+  // Sideways Android phones: a DM's whole toolbar would leave 283 and 279 px, under the DM's floor of 301, and the map spares a row of its own for the options, so they stack. At 85% the toolbar merges with 354.
+  { role: "dm", scale: 1, size: { width: 800, height: 360, insets: {}, expect: { dm: "stacked" } } },
+  { role: "dm", scale: 1.15, size: { width: 915, height: 412, insets: {}, expect: { dm: "stacked" } } },
   { role: "dm", scale: 0.85, size: { width: 740, height: 360, insets: {}, expect: { dm: "merged" } } },
 ];
 
@@ -73,32 +74,38 @@ export const MISS_SHOTS = process.env.OPTIONS_SHOTS === "1";
 export const sizes = () => (ONLY_SIZES ? SIZES.filter((s) => ONLY_SIZES.includes(`${s.width}x${s.height}`)) : SIZES);
 export const scales = () => SCALES.filter((s) => !ONLY_SCALES || ONLY_SCALES.includes(s));
 
-/** Where the row stands (4.3, 13.1). At 932 x 430 the side panel, shown, takes the map's width, and both roles take the pair. */
+/**
+ * Where the row stands (4.3, 13.1). A sideways phone's DM has the pair only
+ * at 130%, where a row of its own would leave the map under the theme's `pairMapFloor`.
+ * At 932 x 430 the DM's row floats at 100%, and with the side panel shown a
+ * player's does too.
+ */
 export function expectedArrangement(role: Role, size: Size, scale: number, sidePanel: boolean): string {
   const set = size.expect?.[role];
   if (set) return set;
   const key = `${size.width}x${size.height}`;
-  if (key === "932x430" && sidePanel && scale === 1) return "pair";
-  const pairForDm = role === "dm" && ["844x390", "667x375", "932x430"].includes(key);
-  if (pairForDm) return "pair";
-  if (key === "844x390" || key === "667x375" || key === "932x430") return scale === 1 ? "merged" : "pair";
+  if (["844x390", "667x375", "932x430"].includes(key)) {
+    if (scale !== 1) return "pair";
+    if (key === "932x430") return role === "player" && !sidePanel ? "merged" : "floating";
+    return role === "player" ? "merged" : "stacked";
+  }
   if (key === "1280x800") return "floating";
   return "stacked";
 }
 
-/** The map's height between the top bars and what stands at its foot, with a tool's row showing (13.1). */
-export const MAP_HEIGHT: Record<string, number> = {
+/** The map's height between the top bars and what stands at its foot, with a tool's row showing (13.1), by role where the roles' rows stand in different places. */
+export const MAP_HEIGHT: Record<string, number | Record<Role, number>> = {
   "320x568@1": 403,
   "320x568@1.3": 272,
   "390x844@1": 598,
   "390x844@1.3": 403,
-  "844x390@1": 256,
-  "844x390@1.3": 166,
-  "667x375@1": 262,
+  "844x390@1": { player: 256, dm: 203 },
+  "844x390@1.3": theme.layout.options.pairMapFloor,
+  "667x375@1": { player: 262, dm: 209 },
   "667x375@1.3": 176,
   "480x320@1": 134,
   "480x320@1.3": 60,
-  "932x430@1": 296,
+  "932x430@1": { player: 296, dm: 236 },
   "932x430@1.3": 197,
   "1280x800@1": 628,
   "1280x800@1.3": 443,
@@ -773,7 +780,8 @@ export async function checkState(page: Page, role: Role, size: Size, scale: numb
   if (state.name.startsWith("Ruler")) {
     const foot = inRow ? facts.toolbar.top : Math.min(facts.element.top, facts.toolbar.top);
     const height = Math.round((foot - facts.header.bottom) / scale);
-    const want = MAP_HEIGHT[`${size.width}x${size.height}@${scale}`];
+    const known = MAP_HEIGHT[`${size.width}x${size.height}@${scale}`];
+    const want = typeof known === "object" ? known[role] : known;
     if (want !== undefined && Math.abs(height - want) > 2) await miss(`${label}: the map is ${height} px tall between the bars, expected ${want}`);
   }
   return seen;

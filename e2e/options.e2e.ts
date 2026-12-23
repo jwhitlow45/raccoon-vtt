@@ -270,11 +270,25 @@ describe("raccoon-vtt tool options in one row", { timeout: 3_600_000 }, () => {
     await dm.getByRole("dialog", { name: "Stroke" }).waitFor({ state: "detached" });
     await closeShownSheet(dm);
 
-    // Turning the phone places it again, or closes it where its anchor is gone (Setup in the pair).
+    // Turning the phone places it again where its button stays, and closes it where the button is gone (Setup in the pair, at 130%).
+    const setupMenu = dm.getByRole("menu", { name: "Setup tools" });
     await tools(dm).getByRole("button", { name: "Setup tools" }).tap();
+    await setupMenu.waitFor();
     await view(dm, dmCdp, SIZES[2]!);
-    await dm.getByRole("menu", { name: "Setup tools" }).waitFor({ state: "detached" });
+    await waitFor("the Setup menu above its button once turned", async () => {
+      const [menu, button] = [await setupMenu.boundingBox(), await tools(dm).getByRole("button", { name: "Setup tools" }).boundingBox()];
+      return menu && button && menu.y >= 0 && menu.y + menu.height <= button.y + 1 && menu.x < button.x + button.width && menu.x + menu.width > button.x ? true : null;
+    });
+    await dm.keyboard.press("Escape");
+    await setupMenu.waitFor({ state: "detached" });
     await view(dm, dmCdp, SIZES[1]!);
+    await reloadAt(dm, 1.3);
+    await tools(dm).getByRole("button", { name: "Setup tools" }).tap();
+    await setupMenu.waitFor();
+    await view(dm, dmCdp, SIZES[2]!);
+    await setupMenu.waitFor({ state: "detached" });
+    await view(dm, dmCdp, SIZES[1]!);
+    await reloadAt(dm, 1);
 
     // Across consumers, one popover in the room (7.1): the side panel's More, where the panel tabs build has made it, closes a tool popover and the other way round, and a tap on the map with More open sends no ping.
     await view(dm, dmCdp, DESK);
@@ -501,10 +515,18 @@ describe("raccoon-vtt tool options in one row", { timeout: 3_600_000 }, () => {
       await key(dm, "v");
     }
 
-    // 844 x 390: the pair. Ruler, the last tool used, is the second button. A tap on it while active opens Tools, Fog takes its place, and R puts Ruler back.
+    // 844 x 390 at 100%: every tool stays on the toolbar, Setup's behind its button, and the Ruler's options stack above it.
+    await view(dm, dmCdp, SIZES[2]!);
+    await key(dm, "r");
+    assert.equal(await options(dm).getAttribute("data-rvtt-arrangement"), "stacked");
+    assert.equal(await tools(dm).locator("button[data-active]").count(), 8, "seven tools and Panels");
+    assert.equal(await tools(dm).getByRole("button", { name: "Setup tools" }).isVisible(), true, "Setup tools stays on the toolbar");
+    await key(dm, "v");
+
+    // 844 x 390 at 130%: the pair. Ruler, the last tool used, is the second button. A tap on it while active opens Tools, Fog takes its place, and R puts Ruler back.
+    await reloadAt(dm, 1.3);
     await key(dm, "r");
     await key(dm, "v");
-    await view(dm, dmCdp, SIZES[2]!);
     // A tool's tooltip names its key as this device has it, so the pair reads Select (V) and Ruler (R).
     assert.deepEqual(await tools(dm).locator("button[data-active]").evaluateAll((bs) => bs.map((b) => b.getAttribute("title"))), ["Select (V)", "Ruler (R)", "Panels"]);
     const ruler = tools(dm).getByRole("button", { name: "Ruler" });
@@ -526,6 +548,7 @@ describe("raccoon-vtt tool options in one row", { timeout: 3_600_000 }, () => {
     await key(dm, "r");
     await tools(dm).getByRole("button", { name: "Ruler" }).waitFor();
     await key(dm, "v");
+    await reloadAt(dm, 1);
 
     // The player at 844 x 390: five tools and the options in one row, and at 130% the pair.
     await reloadAt(player, 1);
@@ -571,8 +594,9 @@ describe("raccoon-vtt tool options in one row", { timeout: 3_600_000 }, () => {
     assert.equal(await options(dm).getAttribute("data-rvtt-tucked"), null);
     await key(dm, "v");
 
-    // In the pair the same holds through Tools for the Ruler, and the tuck holds after turning the phone upright.
+    // In the pair, at 130%, the same holds through Tools for the Ruler, and the tuck holds after turning the phone upright.
     await view(dm, dmCdp, SIZES[2]!);
+    await reloadAt(dm, 1.3);
     await key(dm, "r");
     await tools(dm).getByRole("button", { name: "Ruler" }).tap();
     await dm.getByRole("menu", { name: "Tools" }).getByRole("menuitemradio", { name: "Ruler" }).tap();
@@ -581,6 +605,7 @@ describe("raccoon-vtt tool options in one row", { timeout: 3_600_000 }, () => {
     assert.equal(await options(dm).getAttribute("data-rvtt-tucked"), "", "the tuck holds upright");
     await tools(dm).getByRole("button", { name: "Ruler" }).tap();
     assert.equal(await options(dm).getAttribute("data-rvtt-tucked"), null, "the Ruler's own button shows them again");
+    await reloadAt(dm, 1);
 
     // A second tap on Draw tucks: still pressed, described, marked, the map gains 53 px stacked, and the pen still draws.
     await key(dm, "d");

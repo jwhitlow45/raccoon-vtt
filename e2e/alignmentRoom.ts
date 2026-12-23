@@ -26,7 +26,7 @@ import { endTurnInBar } from "./helpers/endTurn.ts";
 import { DEFAULT_SNAPSHOT_BUDGET } from "../server/rooms/budgets.ts";
 import { INTER_FILES } from "../client/lib/interFont.ts";
 import { PALETTES, theme } from "../client/lib/theme.ts";
-import { fitScale, parseUiScale, type UiScale } from "../client/features/device/fit.ts";
+import { fitScale, parseUiScale, tabRowOffered, type UiScale } from "../client/features/device/fit.ts";
 import { alignmentLines, badgeCrossLines, badgeGapsInPage, containmentLines, disabledLookLines, headerLines, headerPlaces, leadLines, LIMIT_PX, measureAlignment, menuWordLines, pillLines, popoverScrollbarLines, proficiencyHeightLines, proficiencyLines, rollingGridLines, rollRowLines, saveOutlineLines, toastLaneLines, toastsUnderCards, type HeaderPlace, type PillPoint } from "./helpers/alignment.ts";
 import { measureSpacing, spacingLines, type SpacingFinding } from "./helpers/spacing.ts";
 import { moreMenuFixture } from "./helpers/menuFixture.ts";
@@ -393,9 +393,9 @@ const SOME_SIZES: Record<string, Record<SizesFile, number>> = {
   "sbf-read": { phones: 4, wide: 2, large: 3 },
   "sbf-refused": { phones: 4, wide: 2, large: 3 },
   "sbf-drop": { phones: 4, wide: 2, large: 3 },
-  // Setup on the phone layout (the upright phones, the tablet and 844 x 390 at 100%), Tools in the pair (844 x 390 at 130%).
-  "setup-menu": { phones: 6, wide: 3, large: 1 },
-  "tools-menu": { phones: 0, wide: 1, large: 2 },
+  // Setup on the phone layout (the upright phones, the tablet, 844 x 390 at 100%, and the tablet and the desk at 200%), Tools in the pair (844 x 390 at 130%).
+  "setup-menu": { phones: 6, wide: 3, large: 3 },
+  "tools-menu": { phones: 0, wide: 1, large: 0 },
   // The token bar expanded from the strip, on the upright phones where Expand is drawn (docs/design/design-v1-bar-compact.md 5.1), and the group's.
   "window-expanded": { phones: 5, wide: 0, large: 1 },
   "group-expanded": { phones: 5, wide: 0, large: 1 },
@@ -12444,7 +12444,7 @@ function qolStore(pictures: [string, string, string]): Record<string, string> {
  * a kind and Conditions' Recent row, the token panel's picker with Recent,
  * the group bar's Save, its group save with Recent DCs and the ask to
  * replace a rolled page, Request a roll's Recent DCs, Handouts' Recent, the
- * Tab row (a computer's), and Start a fight with Roll monsters' Initiative.
+ * Tab row (a computer's, at every size), and Start a fight with Roll monsters' Initiative.
  */
 async function qolAuditScreens(sweep: Sweep, page: Page, at: { size: Size; scale: number }): Promise<void> {
   const wide = at.size.width / at.scale >= 900;
@@ -12612,8 +12612,8 @@ async function qolAuditScreens(sweep: Sweep, page: Page, at: { size: Size; scale
   await closeSheets(page);
   await escapeAll(page);
 
-  // This device's Tab row, a computer's only (audit Q10).
-  if (wide) {
+  // This device's Tab row, on every window a smaller interface size gives the side panel (audit Q10), so a computer's at 200% too, with its line.
+  if (tabRowOffered(at.size.width)) {
     const menu = await menuHome(page);
     await menu.getByRole("button", { name: /^This device/ }).click();
     const tabRow = menu.getByRole("button", { name: "Tab row", exact: true });
