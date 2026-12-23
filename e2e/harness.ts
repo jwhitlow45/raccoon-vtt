@@ -882,11 +882,14 @@ export async function pagePoint(page: Page, _bounds: { w: number; h: number }, w
 
 /** Fails when something other than the map canvas would take a tap at this point, such as a sheet or a bar. */
 export async function assertCanvasAt(page: Page, p: { x: number; y: number }): Promise<void> {
-  const tag = await page.evaluate(
-    ([x, y]) => (globalThis as unknown as { document: { elementFromPoint(x: number, y: number): { tagName: string } | null } }).document.elementFromPoint(x, y)?.tagName ?? null,
+  const found = await page.evaluate(
+    ([x, y]) => {
+      const el = (globalThis as unknown as { document: { elementFromPoint(x: number, y: number): { tagName: string; textContent: string | null } | null } }).document.elementFromPoint(x, y);
+      return el ? { tag: el.tagName, words: (el.textContent ?? "").trim().slice(0, 80) } : null;
+    },
     [p.x, p.y] as const,
   );
-  if (tag !== "CANVAS") throw new Error(`Expected the map canvas at ${Math.round(p.x)},${Math.round(p.y)}, found ${tag}`);
+  if (found?.tag !== "CANVAS") throw new Error(`Expected the map canvas at ${Math.round(p.x)},${Math.round(p.y)}, found ${found ? `${found.tag} "${found.words}"` : "nothing"}`);
 }
 
 /** Taps a cell's center. */
