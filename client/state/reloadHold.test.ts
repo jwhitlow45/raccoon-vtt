@@ -15,9 +15,10 @@ import type { ReloadHeld } from "./types.ts";
  */
 
 const captureKey = Symbol.for("reload-hold-effect");
-let effects: (() => void | (() => void))[] = [];
-(globalThis as Record<symbol, unknown>)[captureKey] = (run: () => void | (() => void)) => {
-  effects.push(run);
+type Effect = { run(): void | (() => void); deps: readonly unknown[] };
+let effects: Effect[] = [];
+(globalThis as Record<symbol, unknown>)[captureKey] = (run: Effect["run"], deps: readonly unknown[]) => {
+  effects.push({ run, deps });
 };
 registerHooks({
   load(url, context, next) {
@@ -55,7 +56,7 @@ function mount(Form: () => ReactNode, scope = new RoomScope()) {
   const room = newRoom();
   effects = [];
   renderToStaticMarkup(createElement(RoomProvider, { store: room.store, actions: {} as never, ui: room.ui, children: createElement(RoomScopeProvider, { scope, children: createElement(Form) }) }));
-  const releases = effects.map((run) => run()).filter((r): r is () => void => typeof r === "function");
+  const releases = effects.map((effect) => effect.run()).filter((r): r is () => void => typeof r === "function");
   return {
     held: (): ReloadHeld | null | undefined => room.store.getState().reloadHeld,
     unmount: () => {
@@ -129,12 +130,47 @@ describe("what holds the page's own reload goes with the form that reported it (
     assert.equal(held(), null);
   });
 
+  test("a form whose upload turns into something typed never lets go between, so no note promises a reload that stays away", () => {
+    const { store, ui } = newRoom();
+    const reported: (ReloadHeld | null | undefined)[] = [];
+    store.subscribe((s, was) => {
+      if (s.reloadHeld !== was.reloadHeld) reported.push(s.reloadHeld);
+    });
+    // Drawn again and again in one go, so each draw's effects are at hand with the hook's own state kept.
+    const draws: [held: boolean, what: "typed" | "upload", until?: string][] = [
+      [true, "upload"],
+      [true, "typed"],
+      [true, "typed", "show or cancel your handout"],
+      [false, "typed"],
+    ];
+    const Form = () => {
+      const [at, setAt] = useState(0);
+      useReloadHold(...draws[at]!);
+      if (at < draws.length - 1) setAt(at + 1);
+      return null;
+    };
+    effects = [];
+    renderToStaticMarkup(createElement(RoomProvider, { store, actions: {} as never, ui, children: createElement(Form) }));
+    const perDraw = effects.length / draws.length;
+    const release: (void | (() => void))[] = [];
+    let drawn: readonly Effect[] = [];
+    // As React commits a draw: every changed effect is let go, then each runs anew.
+    const commit = (next: readonly Effect[]) => {
+      const changed = next.flatMap((effect, i) => (drawn[i] && effect.deps.every((dep, d) => Object.is(dep, drawn[i]!.deps[d])) ? [] : [i]));
+      for (const i of changed) release[i]?.();
+      for (const i of changed) release[i] = next[i]!.run();
+      drawn = next;
+    };
+    for (let i = 0; i < draws.length; i++) commit(effects.slice(i * perDraw, (i + 1) * perDraw));
+    assert.deepEqual(reported, ["upload", "typed", { until: "show or cancel your handout" }, null]);
+  });
+
   test("a form with nothing in it holds nothing, in a room or outside one", () => {
     const Empty = () => (useReloadHold(false), useUnsavedInput(false), useUnsavedSince("Cave"), null);
     assert.equal(mount(Empty).held(), null);
     effects = [];
     renderToStaticMarkup(createElement(() => (useReloadHold(true), null)));
-    for (const run of effects) assert.equal(run(), undefined, "Home has no room to hold");
+    for (const effect of effects) assert.equal(effect.run(), undefined, "Home has no room to hold");
   });
 
   test("a queue of sounds holds until each file is added or refused, with its panel shut, and goes with its room", () => {
