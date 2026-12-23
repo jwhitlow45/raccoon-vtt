@@ -1,6 +1,7 @@
 import { parseKey, sightOf } from "../keys.ts";
 import { LIMITS } from "../limits.ts";
 import type { RoomState, Scene, SceneId, Token, Viewer } from "../model.ts";
+import { partyMarked } from "../players.ts";
 import type { ProjectOpts } from "../project.ts";
 import { ownEntry } from "../records.ts";
 import type { HistoryDirection } from "../undoContract.ts";
@@ -318,7 +319,7 @@ function partyFloorsOf(state: RoomState): ReadonlySet<SceneId> {
 /** A party member the DM has not hidden: only such a creature opens a floor (D-261102-482). */
 export function unhiddenPartyMember(state: Pick<RoomState, "characters">, token: Token): boolean {
   if (token.visibility === "dm") return false;
-  if (token.partyVision === true || (token.ownerIds?.length ?? 0) > 0) return true;
+  if (token.partyVision === true || (token.ownerIds?.length ?? 0) > 0 || partyMarked(state, token)) return true;
   const character = "ref" in token.actor ? ownEntry(state.characters, token.actor.ref) : undefined;
   return character !== undefined && (character.ownerIds?.length ?? 0) > 0;
 }

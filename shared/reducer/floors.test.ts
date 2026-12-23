@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { keys } from "../keys.ts";
 import type { RoomState, Scene, Viewer } from "../model.ts";
+import { canApply } from "../permissions.ts";
 import { opSchema, type Op, type RestoreEntry } from "../protocol.ts";
 import { applyOp, type Applied } from "../reducer.ts";
 import { floorProblem, floorsOf } from "../rules/floors.ts";
@@ -16,6 +17,7 @@ import { GROUND_FLOOR, NEW_FLOOR, freeFloorName, freeName } from "./floors.ts";
  */
 
 const DM2: Viewer = { memberId: "dm2", role: "dm" };
+const DEPS = { canUseAsset: () => true };
 let seq = 1;
 function applied(state: RoomState, op: Op, who: Viewer = DM): Applied {
   const r = applyOp(state, opSchema.parse(op), who, env(seq++));
@@ -316,6 +318,27 @@ describe("the opened marks (9, D-261102-482)", () => {
     assert.deepEqual(marked(hidden), ["s1"]);
     const shown = run(hidden, { t: "token.update", tokenId: "thorn", patch: { visibility: "all" } });
     assert.deepEqual(marked(shown), ["s1", "up"]);
+  });
+
+  test("putting a character in the party opens the floors its unhidden tokens stand on, and taking it out closes none", () => {
+    let base = run(run(room({ scenes: { s1: tower() }, characters: { c: character("c", { ownerIds: [] }) } }), add("up", "s1")), add("top", "up"));
+    base = run(base, { t: "token.create", token: { id: "thorn", sceneId: "up", kind: "pc", name: "Thorn", size: "medium", x: 1, y: 1, actor: { ref: "c" } } });
+    base = run(base, { t: "token.create", token: { id: "hidden", sceneId: "top", kind: "pc", name: "Thorn", size: "medium", x: 1, y: 1, actor: { ref: "c" }, visibility: "dm" } });
+    assert.deepEqual(marked(base), ["s1"]);
+    const party = applied(base, { t: "character.update", characterId: "c", patch: { party: true } });
+    assert.deepEqual(marked(party.state), ["s1", "up"]);
+    assert.deepEqual(marked(run(party.state, { t: "character.update", characterId: "c", patch: { party: false } })), ["s1", "up"]);
+    assert.deepEqual(marked(undo(party.state, party.inverse)), ["s1", "up"], "an undo of the mark leaves the floor reached, as an undo of giving it to a player does");
+  });
+
+  test("a floor a character in the party stands on can't be removed or hidden from players, and can once it is out", () => {
+    let base = run(room({ scenes: { s1: tower() }, characters: { c: character("c", { ownerIds: [], party: true }) } }), add("up", "s1"));
+    base = run(base, { t: "token.create", token: { id: "thorn", sceneId: "up", kind: "pc", name: "Thorn", size: "medium", x: 1, y: 1, actor: { ref: "c" } } });
+    const out = run(base, { t: "character.update", characterId: "c", patch: { party: false } });
+    for (const op of [{ t: "scene.delete", sceneId: "up" }, { t: "floor.open", sceneId: "up", open: false }] as Op[]) {
+      assert.equal(canApply(op, DM, base, DEPS).ok, false, op.t);
+      assert.equal(canApply(op, DM, out, DEPS).ok, true, op.t);
+    }
   });
 
   test("every floor of the players' scene is marked played, and a prep scene's floors open nothing", () => {
