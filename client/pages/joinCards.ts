@@ -99,22 +99,33 @@ export type TagsEnv = {
   win: { addEventListener(type: string, fn: () => void): void; removeEventListener(type: string, fn: () => void): void };
 };
 
+/** How often the clock is read while the tags stand, so how long old tags can outlast a sleep that woke with no event. */
+export const TAGS_READ_MS = 15_000;
+
 /**
- * Calls `end` once the tags may no longer show. The timer alone would not
- * do: a sleeping page's timers wait, so the clock is read again as the page
- * comes back into view or out of the browser's cache. It sends nothing.
- * Returns the stop.
+ * Calls `end` once, when the tags may no longer show. The timer alone would
+ * not do: its clock stops while the device sleeps, so the time of day is
+ * read again as the page comes back into view or out of the browser's
+ * cache, and every 15 s for a laptop that slept with the page in view and
+ * woke with neither. It sends nothing. Returns the stop.
  */
 export function watchTags(answeredAt: number, end: () => void, env: TagsEnv): () => void {
-  const read = () => {
-    if (!tagsStand(answeredAt, Date.now())) end();
-  };
-  const timer = setTimeout(end, TAGS_STAND_MS - (Date.now() - answeredAt));
-  env.page.addEventListener("visibilitychange", read);
-  env.win.addEventListener("pageshow", read);
-  return () => {
+  const stop = () => {
     clearTimeout(timer);
+    clearInterval(reads);
     env.page.removeEventListener("visibilitychange", read);
     env.win.removeEventListener("pageshow", read);
   };
+  const finish = () => {
+    stop();
+    end();
+  };
+  const read = () => {
+    if (!tagsStand(answeredAt, Date.now())) finish();
+  };
+  const timer = setTimeout(finish, TAGS_STAND_MS - (Date.now() - answeredAt));
+  const reads = setInterval(read, TAGS_READ_MS);
+  env.page.addEventListener("visibilitychange", read);
+  env.win.addEventListener("pageshow", read);
+  return stop;
 }

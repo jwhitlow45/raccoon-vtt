@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { TICKET_TTL_MS } from "#server/auth/tickets.ts";
 import { memberRow } from "../panels/memberRow.ts";
-import { askView, CLOSED_POLL_MS, joinCards, presenceTag, startClosedPoll, TAGS_STAND_MS, tagsStand, watchTags, type ClosedPollEnv, type TagsEnv } from "./joinCards.ts";
+import { askView, CLOSED_POLL_MS, joinCards, presenceTag, startClosedPoll, TAGS_READ_MS, TAGS_STAND_MS, tagsStand, watchTags, type ClosedPollEnv, type TagsEnv } from "./joinCards.ts";
 import { LETTING_IN, waitingLine } from "./askToJoin.ts";
 
 const { createElement } = await import("react");
@@ -122,7 +122,7 @@ describe("the Online and Offline tags of the players to continue as (docs/design
   });
 
   test("a page left open loses them after five minutes, once, and leaves nothing behind", (t) => {
-    t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 50_000 });
+    t.mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"], now: 50_000 });
     const f = fake();
     let ended = 0;
     // Built a second after the answer: the five minutes count from the answer.
@@ -133,8 +133,10 @@ describe("the Online and Offline tags of the players to continue as (docs/design
     assert.equal(ended, 0, "a look back within the time ends nothing");
     t.mock.timers.tick(1);
     assert.equal(ended, 1);
+    assert.equal(f.count(), 0, "nothing listens for tags that are gone");
+    t.mock.timers.tick(TAGS_STAND_MS);
+    assert.equal(ended, 1);
     stop();
-    assert.equal(f.count(), 0);
   });
 
   test("a page that slept past the time loses them as it comes back, though its timer waited", (t) => {
@@ -153,8 +155,30 @@ describe("the Online and Offline tags of the players to continue as (docs/design
     }
   });
 
+  test("a laptop that slept with the page in view loses them soon after it wakes, with no event to say so", (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
+    let now = 50_000;
+    t.mock.method(Date, "now", () => now);
+    const f = fake();
+    let ended = 0;
+    watchTags(50_000, () => ended++, f.env);
+    const awake = (ms: number) => {
+      now += ms;
+      t.mock.timers.tick(ms);
+    };
+    awake(60_000);
+    assert.equal(ended, 0, "a minute on they stand");
+    // Asleep for an hour: the time of day moves on and the timers' clock does not.
+    now += 60 * 60_000;
+    awake(TAGS_READ_MS);
+    assert.equal(ended, 1);
+    assert.equal(f.count(), 0);
+    awake(TAGS_STAND_MS);
+    assert.equal(ended, 1);
+  });
+
   test("leaving the step first ends them with nothing left to fire", (t) => {
-    t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 50_000 });
+    t.mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"], now: 50_000 });
     const f = fake();
     let ended = 0;
     watchTags(50_000, () => ended++, f.env)();
