@@ -456,7 +456,12 @@ export async function dmStep(label: string, tool: Tool): Promise<void> {
   }
   await expectReach(label, "Passed", passed);
   await expectReach(label, "Failed", check.getByRole("button", { name: "Failed", exact: true }));
-  if (await wholeInReach(passed)) await passed.tap();
+  if (await wholeInReach(passed)) {
+    const had = await checks.count();
+    await passed.tap();
+    // A press the list refuses leaves the check, and nothing else would tell.
+    await waitFor(`Passed answers the check, ${label}`, async () => ((await checks.count()) < had ? true : null));
+  }
   await closeOverlay(dm);
 }
 
