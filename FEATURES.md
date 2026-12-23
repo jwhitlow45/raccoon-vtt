@@ -191,6 +191,7 @@ The app's Docs page (/docs) lists every written doc. To learn the tools as a DM,
 - Android's Back button and the Escape key close an open sheet, handout or action bar before they leave the room. While the token's panel shows that token, they and the bar's Close put the bar away and keep the token in the panel. With the bar away, Escape lets go of the token.
 - While Add token or a journal pin waits for a tap on the map, or the Pin tool shows its placement marker, Escape stops placing. A sheet that is not over the whole screen and a pane over the map close first, and placing goes on under them. With focus in a text field, that press stops placing before a later one leaves the field.
 - Escape in a text field leaves the field for the place it belongs to, and nothing closes with that press. In the token window that is the window's frame, so the next Escape closes the window and a letter key such as N works again. In a phone's sheet it is the sheet's title, and the next Escape closes the sheet. In the side panel it is the panel's tab, the lower panel's name where two are open, or the title of a page opened inside the panel. In a tool's options it is that tool's button. Anywhere else it is the map. A field that saves when you leave it, such as a note, a name or a number, throws away what you typed first, so Escape never saves. An entry that applies only on Enter, such as HP change, keeps the number you typed. A switch or a checkbox is no text field, so Escape on one closes the sheet. An Escape that ends an input method's text, as when you pick a Japanese or Chinese word, closes and drops nothing.
+- Going into a field that holds a number selects the number, so what you type replaces it: a tap in a Max HP of 10, then 24, gives 24. A second tap or click places the caret, and a drag across part of the number selects that part. HP change is the exception, since an amount left half typed there waits for the rest.
 - On a phone, panels open as sheets from the bottom, and the toolbar names each tool under its icon, as it does on any touch screen.
   - On a tablet held upright, the sheet is no wider than a dialog and stands in the middle of the map, with the token's actions and the fight's alerts on its top edge as on a phone.
   - On a screen 900 px or wider, panels are tabs in a side panel, in one row: the most used first, as many as fit, then More, which lists the rest.
@@ -816,6 +817,7 @@ The Builder tool is the DM's. Its mode picker shows every mode as an even tile w
   - Max HP and Temporary HP always sit side by side, with their labels above them on a narrow panel.
 - Range rings around a token, such as 30, 60 and 120 ft: preset circles to tap on and off, and a "Custom ft" field for any other distance, up to 4 rings. With 4 on, a line says so, and the other presets and the field stay reachable by keyboard and screen reader, which hear why they do nothing.
 - A token can carry a light (Candle, Torch, Lamp, Hooded Lantern, Light, or a custom one), set by the DM and its owners. A scene lights up to 20 token lights. Past that the DM cannot light another, while a player's torch is never refused: the party's own lights light first, and the scene's Light and weather settings tell the DM how many light nothing.
+  - A custom light's two fields, Bright and Dim beyond, take only a number, and Up and Down step it by 5 ft.
 - A character's token can link to its owner's D&D Beyond sheet.
   - The Sheet link field takes every form the D&D Beyond step takes: a link without https:// such as `www.dndbeyond.com/characters/12345678`, or the character's number alone, and saves it as that character's page. Any other link must start with https://.
 
@@ -2376,6 +2378,7 @@ On any device. A token that carries others, such as a rider's mount or a holder 
 | Drag the handle at an open end's corner | Resize the pair | DM, in Between floors, in the Map builder |
 | Double-tap Undo or Redo | Take back or restore one step. A second tap in the same double-click sequence never takes the following step | everyone |
 | Swipe right in a panel | Go back, as the panel's Back does: to the list of panels, or from a page inside a panel, such as Members, to the panel. Not from something that can still scroll left or drags sideways itself, or from the screen's left edge | everyone, where panels open as sheets, as on a phone |
+| Tap a number box | Select its number, so typing replaces it. A second tap places the caret. HP change keeps an amount left half typed | everyone |
 
 ### Android
 
