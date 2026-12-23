@@ -3072,7 +3072,8 @@ export type SourceRef = { tokenId: TokenId } | { characterId: CharacterId };
 /**
  * Where an HP change came from (docs/design/design-v1-damage-source.md A8),
  * on an `hp` line written by `actor.hp`, `actor.outcome` or
- * `actor.damageMany` from change format 72. Who may read each part (A4):
+ * `actor.damageMany` from change format 72, and on a line a rule writes
+ * whose cause not all its readers see (U3). Who may read each part (A4):
  * - `by`, who applied it, and `dm`, that they were a DM then, reach every
  *   reader of the line.
  * - `roller`, the member whose open roll naming no creature was applied,
@@ -3117,7 +3118,7 @@ export type LogEvent =
       revert?: HpRevert;
       back?: true;
       of?: string;
-      /** Where the change came from, from change format 72 (HpSource). Lines before it, rule-made lines and take-backs have none. */
+      /** Where the change came from, from change format 72 (HpSource). Lines before it and take-backs have none. A line a rule writes has one unless all its readers also read what caused it. */
       source?: HpSource;
     })
   | (AboutCreature & { type: "life"; life: LifeState })

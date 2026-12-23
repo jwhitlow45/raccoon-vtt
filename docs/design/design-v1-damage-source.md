@@ -132,7 +132,7 @@ A player's names come only from their own entry, the `""` entry, or the stored f
   - **What it records.** Every creature a roll of those lines names by its fields (`tokenId ?? characterId`), that exists now and whose id as JSON fits `ID_BYTES` (D-275), once, in batch order (line id order, then roll order). A player records only creatures of their projected rolls that S3 lets them name, so each is in their own view. No count decides anything. `roller: by` when the lines hold an open roll naming no creature by its fields. Someone else's secret roll projects with no rolls and records nothing.
   - Anything recorded sets `rolled`. Nothing recorded leaves `by` and `dm`, and the change still applies (D-261222-190).
 - shared/reducer/outcome.ts passes `op.origin` as sent when it resolves (`tx.tryResolveActor`, whose result is not stored), else `{ tokenId: ask.caster }` when the ask names one and that token exists, read before `closeCast`. Traps, falls and areas with no caster pass none. `actorDamageMany` passes none, so its lines hold `by` and `dm`. An origin is one creature, not `rolled`.
-- All of it only when `hpSources(tx.env.opVersion)`. Rule-made heals (shared/reducer/dice.ts, uses.ts) and `writeHpUndoLine` write no source.
+- All of it only when `hpSources(tx.env.opVersion)`. A heal a rule makes (shared/reducer/dice.ts, uses.ts) writes `by` and `dm` alone when U3 asks for it, else no source. `writeHpUndoLine` writes none.
 
 ### 3.4 Projection and settling (shared/project.ts, shared/reducer/tx.ts)
 - **A player's view** (`sourceView`, in `projectEventCtx` `hp`). The candidates are the stored creatures their `parts.source` entry points at, else those the `""` entry points at, else the stored first two when `parts.source` is absent. It keeps those that pass `ctx.written || sourceInSight(ctx, ref)`, in order, at most two. `by`, `dm` and `roller` as stored. `rolled` with a creature or the roller. `more` dropped. At write time the same function runs on the full recorded list, so each reader's first two are the first two in their sight.
@@ -257,7 +257,7 @@ No new control, key or gesture, so no shortcut sheet change and nothing in D-261
 | Open natural 20 whose roll names the creature as its HP line does, rest, take-back | no source, old words | hpSource, logText.source |
 | Natural 20 rolled in secret, or for a character by its token | who applied it, as a heal they typed | hpSource, slots.privacy twin 8 |
 | Regeneration | who applied it, as a heal they typed | hpSource, slots.privacy twin 7 |
-| HP set with the rest of a token's or a character's details | who set it, as a Set they typed | hpSource |
+| HP set with the rest of a token's or a character's details | who set it, as a Set they typed, without the maximum after the new HP | hpSource |
 | Hit Point Die, typed or rolled | who spent it, as a heal they typed | hpSource, slots.privacy twin 3 |
 | Op stored at 71 replayed | whole stored lines equal | hpSource.replay |
 | A player's own op: cites a roll with a creature hidden from another player, against by hand, near the quota line | same answer, equal copies and exact parts | sizeGuard.exact, priv.twin |
@@ -284,7 +284,7 @@ No new control, key or gesture, so no shortcut sheet change and nothing in D-261
 
 ## 8. Tests by file
 
-- shared/reducer/hpSource.test.ts (new): every row above marked hpSource, the recording rules, `rolled`, and no source on rule-made lines and take-backs.
+- shared/reducer/hpSource.test.ts (new): every row above marked hpSource, the recording rules, `rolled`, the rule-made lines of U3 with and without a source, and none on take-backs.
 - shared/reducer/hpSource.replay.test.ts and fixture (new): ops at 71 replay to whole stored lines equal to the fixture, settling included. At 72 they write sources.
 - shared/project.source.test.ts (new): paired views of one event for the DM, the target's owner, a player out of sight, a later joiner, the TV and the player view export, with `describeEvent` text per view. Write time and read time both ways, `parts.source` entries and their absence, character-only sources, two-token origins, blackout, the DM's stored view.
 - shared/project.source.rings.test.ts (new): whole projected logs at the 200-line shared ring boundary, and at the party ring boundary on a per-player scene, with and without differing source views, live, after reconnect and on an archive page. The lines each player holds are equal.
@@ -319,7 +319,7 @@ Revised lines are appended to the decisions log as "(revised r1)" to "(revised r
 - **D-261222-183 (revised r4)** Write time by `parts.source` entries on the line, read time by `sourceInSight`, live by `dependents`. Rejected: a common view with party lines where views differ (changed retention and later joiners), one source list.
 - **D-261222-184 (revised r4)** "Morgan takes 9 damage from a roll for Skeleton 2", "… for Skeleton 1 and Skeleton 2", and for the DM only "… Goblin 1, Goblin 2 and 3 more". Rejected: "from Skeleton 2" (claims a lone attacker), a count for players (it outlived the creatures' sight).
 - **D-261222-185 (revised r3)** "from a Critical Hit roll for Skeleton 2". Rejected: "from a Critical Hit by Skeleton 2".
-- **D-261222-186** Rule-made HP lines and take-backs carry no source. Rejected: an applier on all.
+- **D-261222-186 (revised by D-261222-843, U3)** Take-backs carry no source, and a rule-made HP line carries one only when not all its readers see its cause. Rejected: an applier on all.
 - **D-261222-187** Change format 72, room format unchanged. Rejected: no op step, a room step.
 - **D-261222-188 (revised r1)** A group save names its acting creature, stored as sent, or the ask's caster. Rejected: `source.except`, naming the spell or trap, the resolved holder.
 - **D-261222-189 (revised r4)** The roller is recorded when the lines read hold an open roll naming no creature, and read only when no creature is left in the reader's view. Rejected: requiring no creature roll in the lines read.
