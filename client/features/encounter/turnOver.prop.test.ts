@@ -7,7 +7,7 @@ import { projectState } from "#shared/project.ts";
 import type { ClientOp } from "#shared/protocol.ts";
 import { chance, character, DM, entry, int, P1, pick, rng, room, token } from "#shared/testutil.ts";
 import { turnOp } from "./logic.ts";
-import { Page } from "./turnOverTesting.ts";
+import { Page } from "./turnOver.testutil.ts";
 
 /*
  * "Morgan's turn is over." through random fights. P1 plays Morgan and an

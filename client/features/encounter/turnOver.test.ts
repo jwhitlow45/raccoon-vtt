@@ -8,7 +8,7 @@ import { character, DM, entry, P1, P2, reveal, room, token } from "#shared/testu
 import { tower, TOWER, UPPER } from "../floors/testing.ts";
 import { turnOp } from "./logic.ts";
 import { createTurnOver } from "./turnOver.ts";
-import { Page } from "./turnOverTesting.ts";
+import { Page } from "./turnOver.testutil.ts";
 
 /*
  * "Morgan's turn is over.", for P1, who plays Morgan. P2 plays Wren. Every

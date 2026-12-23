@@ -51,10 +51,10 @@ test("the reader finds server imports however they are written, and leaves type-
 test("client code that ships imports no server code, core/server/ included, as values", () => {
   const offenders: string[] = [];
   for (const rel of readdirSync(CLIENT, { recursive: true }) as string[]) {
-    // Tests never ship: Vite bundles only what the app imports.
-    if (!/\.tsx?$/.test(rel) || /\.(?:test|itest|e2e)\.tsx?$/.test(rel)) continue;
+    // Tests never ship: Vite bundles only what the app imports. A testutil may use server code too, so nothing that ships may import one.
+    if (!/\.tsx?$/.test(rel) || /\.(?:test|itest|e2e|testutil)\.tsx?$/.test(rel)) continue;
     const file = path.join(CLIENT, rel);
-    for (const specifier of valueImports(readFileSync(file, "utf8"))) if (reachesServer(file, specifier)) offenders.push(`client/${rel.split(path.sep).join("/")}: ${specifier}`);
+    for (const specifier of valueImports(readFileSync(file, "utf8"))) if (reachesServer(file, specifier) || /\.testutil\.tsx?$/.test(specifier)) offenders.push(`client/${rel.split(path.sep).join("/")}: ${specifier}`);
   }
   assert.deepEqual(offenders, []);
 });
