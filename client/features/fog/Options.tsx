@@ -1,6 +1,6 @@
 import { useStore } from "zustand";
 import type { RoomState } from "#shared/model.ts";
-import { onPlayersScene, openFloor } from "#shared/rules/floors.ts";
+import { heldUnopened, onPlayersScene, openFloor } from "#shared/rules/floors.ts";
 import { cellWord, isHex, sceneGrid, type Grid } from "#shared/rules/grid.ts";
 import { useShallow } from "zustand/react/shallow";
 import { Icon, type IconName } from "../../components/Icon.tsx";
@@ -8,7 +8,7 @@ import { useRoomScope } from "../../state/scope.ts";
 import { useRoomActions, useRoomStore, useRoomView } from "../../state/view.ts";
 import { ChoiceTiles, ConfirmButton, OptButton, OptionsStrip, OptSegmented, PickCloses, ValueChip } from "../measure/controls.tsx";
 import { brushLabel, lastEditIds, publishLabel, publishShort, type FogMode } from "./shapes.ts";
-import { BRUSH_WIDTHS, FOG_MODES, fogReceipt, pickFogMode, useFogStore, type FogPress, type FogShapeKind } from "./store.ts";
+import { BRUSH_WIDTHS, FOG_MODES, fogGround, fogReceipt, pickFogMode, pressOps, saidOn, useFogStore, type FogPress, type FogShapeKind } from "./store.ts";
 import { closeFogPolygon } from "./tool.tsx";
 import { EXPLORED_UNDO_HINT, visionOn } from "../vision/sightMode.ts";
 
@@ -34,48 +34,55 @@ export function shapeHint(shape: FogShapeKind, g: Grid): string {
 /**
  * Whether the fog on this scene reaches the players now, and if not, what
  * keeps it from them: "seen" exactly where rules/floors.ts `playersSee`
- * says so. Where several things do, the first of these speaks, since the
- * later ones change nothing until it is gone.
+ * says so. "some" is a floor the players have not reached that one of them
+ * sees all the same, through a creature of their own there. Where several
+ * things keep it from them, the first of these speaks, since the later
+ * ones change nothing until it is gone.
  */
-export type FogReach = "seen" | "scene" | "floor" | "blackout";
+export type FogReach = "seen" | "some" | "scene" | "floor" | "blackout";
 
 export function fogReach(state: RoomState, sceneId: string): FogReach {
   if (!onPlayersScene(state, sceneId)) return "scene";
-  if (!openFloor(state, sceneId)) return "floor";
+  if (!openFloor(state, sceneId)) return heldUnopened(state, sceneId) ? "some" : "floor";
   return state.meta.view?.blackout === true ? "blackout" : "seen";
 }
 
 const UNSEEN: Record<Exclude<FogReach, "seen">, string> = {
+  some: "Players on this floor see it.",
   scene: "Players aren't on this map.",
   floor: "Players can't see this floor yet.",
   blackout: "Players see black for now.",
 };
 
-/** What a press did, for players who don't see it. */
+/** What a press did, where not every player sees it. */
 const DONE: Record<FogPress, string> = { reveal: "Map cleared.", hide: "Map fogged.", publish: "Draft applied." };
 
 /** Added fog leaves the ground the party's creatures see right now (the server's `forgetUnderHides`). */
 const KEPT_IN_SIGHT = "Players keep what's in sight.";
+
+/** The page keeps a Live edit until the connection is back, and what players see now is not known here meanwhile. */
+const OFFLINE = "No connection. Players get edits once you're back online.";
 
 /**
  * The options line: what players get, then what a drag or a tap does. The
  * line shows one row and cuts the rest until it is tapped, so the first
  * sentence is short enough to stand whole on a 320 px phone at 130%. After
  * a press that changed the players' fog it says what they have now instead,
- * with no gesture after it.
+ * with no gesture after it, while the connection stands.
  */
-export function fogLine(s: { live: boolean; mode: FogMode; drafted: number; vision: boolean; reach: FogReach; said: FogPress | null; gesture: string }): string {
+export function fogLine(s: { online: boolean; live: boolean; mode: FogMode; drafted: number; vision: boolean; reach: FogReach; said: FogPress | null; gesture: string }): string {
   return s.vision ? `${withoutUndo(s)} ${EXPLORED_UNDO_HINT}` : withoutUndo(s);
 }
 
 function withoutUndo(s: Parameters<typeof fogLine>[0]): string {
-  if (s.said !== null) {
+  if (s.said !== null && s.online) {
     if (s.reach !== "seen") return `${DONE[s.said]} ${UNSEEN[s.reach]}`;
     if (s.said === "publish") return "Players have your changes.";
     if (s.said === "reveal") return "Players see the whole map.";
     return s.vision ? KEPT_IN_SIGHT : "Players see none of this map.";
   }
   if (!s.live) return `${s.drafted > 0 ? "Players don't see your draft." : "Edits stay in your draft."} ${s.gesture}`;
+  if (!s.online && (s.reach === "seen" || s.reach === "some")) return `${OFFLINE} ${s.gesture}`;
   if (s.reach !== "seen") return `${UNSEEN[s.reach]} ${s.gesture}`;
   return `${s.mode === "hide" && s.vision ? KEPT_IN_SIGHT : "Players see each edit now."} ${s.gesture}`;
 }
@@ -105,6 +112,7 @@ export default function FogOptions() {
   const draft = useRoomView((v) => (v.sceneId ? v.floorView?.fogDrafts[v.sceneId] : undefined));
   const reach = useRoomView((v) => (v.view && v.sceneId ? fogReach(v.view, v.sceneId) : "scene"));
   const tiles = useRoomView((v) => v.floorView?.fogTiles);
+  const online = useRoomView((v) => v.connection === "open");
   const store = useRoomStore();
   const actions = useRoomActions();
   if (!scene || !sceneId) return null;
@@ -132,13 +140,12 @@ export default function FogOptions() {
     );
   }
 
-  // Once the fog changes again, by an Undo or a co-DM, a receipt would say what is no longer so.
-  const said = s.said && s.said.sceneId === sceneId && s.said.tiles === tiles ? s.said.op : null;
-  const hint = s.note ?? fogLine({ live: s.live, mode: s.mode, drafted, vision: visionOn(scene), reach, said, gesture: shapeHint(s.shape, grid) });
+  const said = tiles ? saidOn(s.said, fogGround(scene, tiles)) : null;
+  const hint = s.note ?? fogLine({ online, live: s.live, mode: s.mode, drafted, vision: visionOn(scene), reach, said, gesture: shapeHint(s.shape, grid) });
   const answered = (op: FogPress) => ({
-    onAnswer: fogReceipt(fogState, op, sceneId, () => {
+    onAnswer: fogReceipt(fogState, { op, sceneId, ops: pressOps(op, draft?.ops) }, () => {
       const v = store.getState();
-      return { sceneId: v.sceneId, tiles: v.floorView?.fogTiles };
+      return { scene: v.sceneId ? v.floorView?.scenes[v.sceneId] : undefined, tiles: v.floorView?.fogTiles };
     }),
   });
   const corners = s.shape === "poly" && s.poly.length > 0;

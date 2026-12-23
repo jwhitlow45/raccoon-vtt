@@ -23,8 +23,9 @@ import { assertCanvasAt, ConsoleWatch, openPage, openSideTab, OpSocket, pickOpti
  * Isometric and hexes have them too (ffw-6).
  *
  * The Fog tool's line says what players get before what a drag does, whole
- * on a 320 px phone at 130% (ffw-7), and a press that changes their
- * fog at once says what they have now until the next gesture (ffw-8).
+ * on a 320 px phone at 130%, and with no connection says when they get it
+ * (ffw-7). A press that changes their fog at once says what they have now
+ * until the next gesture (ffw-8).
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus eighty-six. The other
  * environment variables are the smoke run's (smoke.e2e.ts).
@@ -179,16 +180,17 @@ async function boardReady(page: Page): Promise<void> {
 
 const line = (page: Page) => page.locator('[data-options-line="shown"]').first();
 
-async function says(page: Page, words: string): Promise<void> {
+async function says(page: Page, words: string, ms = 8_000): Promise<void> {
   let last = "";
-  await waitFor(`the line "${words}"`, async () => ((last = (await line(page).textContent()) ?? "") === words ? true : null), 8_000).catch(() => assert.equal(last, words));
+  await waitFor(`the line "${words}"`, async () => ((last = (await line(page).textContent()) ?? "") === words ? true : null), ms).catch(() => assert.equal(last, words));
 }
 
 /** Every state's words, the first sentence and what follows it, as features/fog/Options.tsx `fogLine` writes them. */
 const GESTURE = "Drag a rectangle.";
 const WORDS: readonly { first: string; then: string; receipt?: true }[] = [
-  ...["Edits stay in your draft.", "Players don't see your draft.", "Players see each edit now.", "Players keep what's in sight.", "Players aren't on this map.", "Players can't see this floor yet.", "Players see black for now."].map((first) => ({ first, then: GESTURE })),
-  ...["Map cleared.", "Map fogged.", "Draft applied."].flatMap((first) => ["Players aren't on this map.", "Players can't see this floor yet.", "Players see black for now."].map((then) => ({ first, then, receipt: true as const }))),
+  ...["Edits stay in your draft.", "Players don't see your draft.", "Players see each edit now.", "Players keep what's in sight.", "Players aren't on this map.", "Players can't see this floor yet.", "Players on this floor see it.", "Players see black for now."].map((first) => ({ first, then: GESTURE })),
+  { first: "No connection.", then: `Players get edits once you're back online. ${GESTURE}` },
+  ...["Map cleared.", "Map fogged.", "Draft applied."].flatMap((first) => ["Players aren't on this map.", "Players can't see this floor yet.", "Players on this floor see it.", "Players see black for now."].map((then) => ({ first, then, receipt: true as const }))),
   ...["Players see the whole map.", "Players see none of this map.", "Players have your changes."].map((first) => ({ first, then: "", receipt: true as const })),
 ];
 
@@ -484,6 +486,15 @@ describe("raccoon-vtt: the DM's fog, striped and in words", { timeout: 420_000 }
       await says(phone, `Players see black for now. ${GESTURE}`);
       await ops.send({ t: "room.setPlayerScene", sceneId: run.creatures });
       await says(phone, `Players aren't on this map. ${GESTURE}`);
+
+      await ops.send({ t: "room.setPlayerScene", sceneId: run.black });
+      await ops.send({ t: "view.blackout", blackout: false });
+      await says(phone, `Players see each edit now. ${GESTURE}`);
+      consoles.phone.expectSocketFailures = true;
+      await context.setOffline(true);
+      await says(phone, `No connection. Players get edits once you're back online. ${GESTURE}`, 30_000);
+      await context.setOffline(false);
+      await says(phone, `Players see each edit now. ${GESTURE}`, 30_000);
     } finally {
       await ops.send({ t: "view.blackout", blackout: false });
       await context.close();

@@ -94,6 +94,18 @@ export function playersSee(state: RoomState, sceneId: SceneId): boolean {
 }
 
 /**
+ * Whether some player holds the floor though players have not reached it:
+ * a floor of the players' scene where a creature a player owns stands,
+ * hidden or not, and none behind a blackout (`heldFloors`). Read on the
+ * server's state or a DM's copy, which hold every member and owner.
+ */
+export function heldUnopened(state: RoomState, sceneId: SceneId): boolean {
+  if (state.meta.view?.blackout === true || !onPlayersScene(state, sceneId) || openFloor(state, sceneId)) return false;
+  const players = Object.values(state.members).filter((m) => m.kind === "player");
+  return Object.values(state.tokens).some((t) => t.sceneId === sceneId && players.some((m) => ownedBy(state, m.id, t)));
+}
+
+/**
  * Whether no player sees the floor now, so no creature on it counts as
  * seen by every player (8.3): a floor of a scene with floors that players
  * do not see. On a scene without floors never. The server's state and a
