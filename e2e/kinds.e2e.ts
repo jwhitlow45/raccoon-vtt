@@ -708,8 +708,12 @@ describe("the controls by kind, on the kit page", { timeout: 240_000 }, () => {
     const left = () => opener.locator("[data-left]").getAttribute("data-left");
     const dialog = page.getByRole("dialog", { name: "Forget The Drowned Abbey?" });
     const title = dialog.getByRole("heading", { name: "Forget The Drowned Abbey?" });
+    // The page's own size leaves a dialog alone, which takes the device's, or less where 200% leaves a phone no room.
+    const device = (scale: number) => page.evaluate((s) => (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void } }).localStorage.setItem("rvtt.uiScale", String(s)), scale);
+    await open(1280);
     for (const { width, scale } of SCREENS) {
       const where = `${width} px at ${scale * 100}%`;
+      await device(scale);
       await open(width, scale);
       await asks.focus();
       await page.keyboard.press("Enter");
@@ -719,15 +723,18 @@ describe("the controls by kind, on the kit page", { timeout: 240_000 }, () => {
       const cut = await title.evaluate((el) => (el as unknown as El).scrollWidth - (el as unknown as El).clientWidth);
       assert.ok(cut <= 0, `${where}: the title is whole, ${cut} px too wide`);
       const [card, foot, words, cancel, deed] = [await box(dialog.locator("section").first()), await box(dialog.locator("footer")), await letters(dialog.getByRole("button", { name: "Cancel" })), await box(dialog.getByRole("button", { name: "Cancel" })), await box(dialog.getByRole("button", { name: "Forget room", exact: true }))];
-      const near = (a: number, b: number, what: string) => assert.ok(Math.abs(a - b) <= 1.5 * scale, `${where}: ${what}, ${a} for ${b}`);
-      near(card.x + card.width - (deed.x + deed.width), 17 * scale, "the deed ends in line with the body");
-      near(Math.min(deed.y, cancel.y) - foot.y, 13 * scale, "12 px over the row and its line");
-      near(foot.y + foot.height - Math.max(deed.y + deed.height, cancel.y + cancel.height), 12 * scale, "12 px under it");
+      const zoom = await dialog.evaluate((el) => Number((el as unknown as { style: { zoom: string } }).style.zoom || 1));
+      assert.ok(scale === 1 ? zoom === 1 : zoom > 1, where);
+      const near = (a: number, b: number, what: string) => assert.ok(Math.abs(a - b) <= 1.5 * zoom, `${where}: ${what}, ${a} for ${b}`);
+      near(card.x + card.width - (deed.x + deed.width), 17 * zoom, "the deed ends in line with the body");
+      near(Math.min(deed.y, cancel.y) - foot.y, 13 * zoom, "12 px over the row and its line");
+      near(foot.y + foot.height - Math.max(deed.y + deed.height, cancel.y + cancel.height), 12 * zoom, "12 px under it");
       assert.ok(words.left >= card.x, where);
       if (width === 320 && scale === 1.3) await shots.take(page, "kinds-question-dialog");
       await page.keyboard.press("Escape");
       assert.deepEqual([await dialog.count(), await left(), await hasFocus(asks)], [0, "cancel", true], `${where}: Escape is Cancel, and the focus is back`);
     }
+    await device(1);
     await open(1280);
     await asks.dblclick();
     assert.deepEqual([await dialog.count(), await left()], [1, ""], "the end of a double tap neither removes nor cancels");
@@ -888,6 +895,24 @@ describe("the controls by kind, on the kit page", { timeout: 240_000 }, () => {
     await value.fill("5");
     await value.press("Enter");
     assert.equal(await value.inputValue(), "5", "a far number is typed");
+  });
+
+  test("10b. a step in words moves neither button as its value changes, and stops at its ends", async () => {
+    for (const { width, scale } of SCREENS) {
+      await open(width, scale);
+      const step = figure("Step", "In words").getByRole("group", { name: "Size" });
+      const [minus, plus] = [step.getByRole("button", { name: "Size minus" }), step.getByRole("button", { name: "Size plus" })];
+      const was = [await box(minus), await box(plus)];
+      const said: (string | null)[] = [];
+      await plus.focus();
+      for (let i = 0; i < 4; i++) {
+        await page.keyboard.press("Enter");
+        said.push(await step.getByRole("status").evaluate((el) => [...(el as unknown as El).querySelectorAll("[data-words]")].find((w) => !w.closest('[aria-hidden="true"]'))!.textContent));
+        assert.deepEqual([await box(minus), await box(plus)], was, `${width} px at ${scale * 100}%: ${said.at(-1)}`);
+      }
+      assert.deepEqual(said, ["Large", "Huge", "Gargantuan", "Gargantuan"]);
+      assert.equal(await hasFocus(plus), true, "at its end the button keeps the focus");
+    }
   });
 
   test("11. every kind shows its ring to the keyboard at 3:1, and all of it reads, in both themes", async () => {
