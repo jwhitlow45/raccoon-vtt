@@ -259,7 +259,12 @@ for (const kind of BROWSERS) {
               await words.waitFor();
               assert.equal(await page.getByRole("button", { name: "Create room" }).count(), 0, `${at}: no Create room`);
               await page.getByText("Join a room", { exact: true }).waitFor();
-              if (state.open) assert.equal(await wholeInReach(page.getByRole("link", { name: "Open it" })), true, `${at}: Open it is in reach`);
+              if (state.open) {
+                const open = page.getByRole("link", { name: "Open it" });
+                // On a computer, as this one is, it shows with nothing scrolled. A window as small as a phone's scrolls to it, past Join and the TV's card.
+                if (size.touch) await open.scrollIntoViewIfNeeded();
+                assert.equal(await wholeInReach(open), true, `${at}: Open it is in reach`);
+              }
               const card = page.locator("section, div").filter({ has: words }).last();
               lines.push(...alignmentLines(await measureAlignment(card), `Home ${at}`));
               if (scale === 1) await shots.take(page, `ll-5-${at}`);
