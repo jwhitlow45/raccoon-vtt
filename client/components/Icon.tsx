@@ -145,7 +145,9 @@ export type IconName =
   | "search"
   | "floors"
   | "stairwell"
-  | "wing";
+  | "wing"
+  | "person"
+  | "flag";
 
 /**
  * The meanings drawn with Lucide's path data, by the Lucide icon each
@@ -236,6 +238,8 @@ export const LUCIDE: Partial<Record<IconName, LucideIcon>> = {
   floors: "layers",
   stairwell: "door-stairwell",
   wing: "blocks",
+  person: "user-round",
+  flag: "flag",
 };
 
 const STROKE = { fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round" } as const;
@@ -784,6 +788,15 @@ const SHAPES: Record<IconName, ReactNode> = {
       <rect x="14" y="2" width="8" height="8" rx="1" />
     </g>
   ),
+  // Lucide user-round: seeing the room as somebody else does. Never the eye, which says that players see a thing.
+  person: (
+    <g {...STROKE}>
+      <circle cx="12" cy="8" r="5" />
+      <path d="M20 21a8 8 0 0 0-16 0" />
+    </g>
+  ),
+  // Lucide flag: ending something that is under way, such as a fight. What deletes has the trash can.
+  flag: <path {...STROKE} d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528" />,
 };
 
 export const ICON_NAMES = Object.keys(SHAPES) as IconName[];
