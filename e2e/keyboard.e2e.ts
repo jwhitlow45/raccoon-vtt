@@ -1142,6 +1142,39 @@ describe("raccoon-vtt: a sheet's field over the phone keyboard", { timeout: 900_
     });
   }
 
+  for (const view of [VIEWS[1]!, VIEWS[3]!]) {
+    test(`kb-22. at ${viewName(view)}, a notice that comes into the sheet while Pat types leaves the field and Spend over the keyboard (FE4-OPUS-08)`, async () => {
+      const moss = uuidv7();
+      await ops.send({ t: "character.create", character: { id: moss, name: "Moss", size: "medium", ownerIds: [run.patId], actor: actor(9), level: 1 } });
+      await setUp(pat, view);
+      const sheet = await thornsSheet(pat);
+      const hands = usesRow(sheet, "Lay on Hands");
+      const use = hands.getByRole("button", { name: /^Use Lay on Hands/ });
+      await use.evaluate((el) => (el as unknown as { scrollIntoView(o: unknown): void }).scrollIntoView({ block: "end" }));
+      await use.tap();
+      const field = hands.getByRole("textbox", { name: /^Lay on Hands to spend/ });
+      await field.waitFor();
+      const controls = { field, Spend: hands.getByRole("button", { name: "Spend", exact: true }) };
+      const notice = sheet.locator("[data-rvtt-life-notice]");
+      try {
+        await openKeys(pat, view);
+        await wholeInView(sheet, controls, `before the notice at ${viewName(view)}`);
+        await ops.send({ t: "actor.hp", target: { characterId: moss }, change: { kind: "damage", amount: 9 } });
+        await notice.waitFor();
+        // Past the frames the field is placed in, so what is read is where it stays.
+        await pat.waitForTimeout(300);
+        await wholeInView(sheet, controls, `with the notice at ${viewName(view)}`);
+        assert.equal(await isFocused(field), true, "the field lost focus to the notice");
+        await shotWithKeyboard(pat, `kb-notice-in-sheet-${shotTag(view, "")}`, view.keyboard);
+      } finally {
+        await closeKeys(pat, view);
+      }
+      await notice.getByRole("button", { name: "OK" }).tap();
+      await notice.waitFor({ state: "detached" });
+      await ops.send({ t: "character.delete", characterId: moss });
+    });
+  }
+
   test("kb-11. Thorn's turn in a fight: the alerts fold into the dock on a phone's sheet", async () => {
     await ops.send({ t: "encounter.start", ...newFight() });
     await ops.send({ t: "encounter.next" });

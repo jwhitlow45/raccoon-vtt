@@ -165,17 +165,18 @@ export function Sheet(props: {
   useSheetDialog(dialogRef, { shown, modal: mode === "full" || (filled && !swipe.rising), onCancel: props.onClose, hideFocus: props.hideFocus, modalFocus: filled ? titleRef : undefined });
   // After the dialog opens, since a closed dialog's body has no box to scroll.
   usePanelScroll(props.scrollKey ?? null, subpage ?? null, bodyRef, props.scrollSubject ?? null);
-  // Decided once the body has laid out over the keyboard, and kept until the keyboard closes, so the shape never flips under a finger.
+  const noticesPx = useNoticesHeight(sectionRef, view !== null && props.notices !== undefined);
+  // Decided once the body has laid out over the keyboard, and again when a notice takes room from it, and kept until the keyboard closes, so the shape never flips under a finger.
   const [tall, setTall] = useState(false);
   const canTall = view !== null && mode !== "full" && !filled;
   useLayoutEffect(() => {
     if (!canTall) setTall(false);
     else if (!tall && bodyRef.current && bodyHoldsField(bodyRef.current, theme.space(2)) === false) setTall(true);
-  }, [canTall, view, tall]);
+  }, [canTall, view, tall, noticesPx]);
   const { onTall } = props;
   useEffect(() => onTall?.(tall), [onTall, tall]);
   useEffect(() => () => onTall?.(false), [onTall]);
-  useFieldInView(bodyRef, useMemo(() => ({ view, tall }), [view, tall]), theme.space(2));
+  useFieldInView(bodyRef, useMemo(() => ({ view, tall, noticesPx }), [view, tall, noticesPx]), theme.space(2));
   const back: HeaderBack | null = subpage ? subpageBack(subpage) : props.onBack ? { label: props.backLabel ?? "Back", onBack: props.onBack } : null;
   // A swipe right does what the header's Back does, in every mode a phone shows the sheet in (lib/backSwipe.ts). The body moves under a header that stays, grabber and all, as a phone app's page does under its bar.
   const [under, setUnder] = useState(false);
@@ -308,6 +309,23 @@ export function Sheet(props: {
 }
 
 /** The body's padding, as its own and as the variables a sticky header or footer inside reads, shared by what a swipe back draws under it so its picture lands where the page it shows will. */
+/**
+ * The height of the notices between the header and the body, watched while
+ * `on`, as the on-screen keyboard is up. One that comes or grows then moves
+ * the body down, and the field being typed in could go under the keyboard.
+ */
+function useNoticesHeight(section: RefObject<HTMLElement | null>, on: boolean): number {
+  const [px, setPx] = useState(0);
+  useLayoutEffect(() => {
+    const el = on ? section.current?.querySelector<HTMLElement>("[data-rvtt-modal-notices]") : null;
+    if (!el) return;
+    const observer = new ResizeObserver(() => setPx(el.offsetHeight));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [section, on]);
+  return px;
+}
+
 const BODY_PADDING: CSSProperties = { ...paneBodyPadding(theme.space(1), theme.space(4), theme.space(4)), padding: `${theme.space(1)}px ${theme.space(4)}px ${theme.space(4)}px` };
 
 /**
