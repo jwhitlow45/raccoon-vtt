@@ -4,52 +4,81 @@ import { theme } from "../../lib/theme.ts";
 /** A row of controls with the gap to the next. */
 const ROW = theme.touch + theme.space(1);
 
-/** Rows the pinned result leaves the panel under it. With two, any scroll offset shows one whole row there, as under the tracker's round header (encounter/logic.ts ROWS_UNDER_HEADER). */
+/** Rows the pinned result leaves the panel under it where it can. With two, any scroll offset shows one whole row there, as under the tracker's round header (encounter/logic.ts ROWS_UNDER_HEADER). */
 const ROWS_LEFT = 2;
 
 /** One row of chips and the top of the next, so a very short panel still shows that there is more. */
 const LEAST_CHIPS = ROW + theme.space(4);
 
+/** How the chips stand in the Dice panel's newest roll: null as everywhere else, a number of px where they scroll in a space of their own that tall, and "loose" where the whole box scrolls with the panel. */
+export type ChipsRoom = number | "loose" | null;
+
 /**
- * The tallest the newest roll's chips and More creatures may stand, pinned
- * at the top of the Dice panel, or null where all of them fit. While it is
- * pinned, a box as tall as the panel's scroller covers all of it, so a panel
- * too short for the whole box, as on a sideways phone, scrolls the chips in
- * a space of their own.
- * `rest` is what stands with them in the box: the result, the words and the
- * padding. A scroller with no height is hidden, so nothing is decided.
+ * The newest roll's chips where its box is pinned at the top of the Dice
+ * panel. While it is pinned, a box as tall as the panel's scroller covers
+ * all of it, so a panel too short for the whole box, as on a sideways phone,
+ * scrolls the chips in a space of their own. More creatures stands under
+ * that space, so a finger that taps it again and again never meets a chip.
+ * Where even then no whole row would show under the box, it lets go of the
+ * panel's top, and nothing in it scrolls by itself.
+ *
+ * `chips` is their full height, `more` the button's line, and `rest` what
+ * else stands in the box, without the words under the chips: they come and
+ * go with a press, and nothing may move then. A scroller with no height is
+ * hidden, so nothing is decided.
  */
-export function chipsCap(room: { scroller: number; rest: number; chips: number }): number | null {
-  if (room.scroller === 0) return null;
-  const cap = Math.max(LEAST_CHIPS, room.scroller - room.rest - ROWS_LEFT * ROW);
-  return room.chips <= cap ? null : cap;
+export function chipsRoom(px: { scroller: number; rest: number; chips: number; more: number }): ChipsRoom {
+  if (px.scroller === 0) return null;
+  const left = px.scroller - px.rest - px.more;
+  if (px.chips + ROWS_LEFT * ROW <= left) return null;
+  if (Math.min(px.chips, LEAST_CHIPS) + ROW > left) return "loose";
+  return Math.max(LEAST_CHIPS, left - ROWS_LEFT * ROW);
+}
+
+/** Whether the newest roll's box is pinned over the panel's top, which it covers then, and not let go of it (chipsRoom). */
+export function linePinned(line: Element): boolean {
+  return getComputedStyle(line).position === "sticky";
 }
 
 /**
- * chipsCap for `chips` where they stand in the Dice panel's pinned box
- * (Roller.tsx LastResult), and null on every other surface. A new `roll`
- * starts at its first chip.
+ * chipsRoom for the chips in `space` where they stand in the Dice panel's
+ * newest roll (Roller.tsx LastResult), and null on every other surface. A
+ * new `roll` starts at its first chip, and one drawn for the first time
+ * (`fresh`) in a box let go of the panel's top brings the panel back there,
+ * or its result would go unseen. `drawn` changes with the chips drawn. The
+ * box's own size is not watched, since it follows from the answer.
  */
-export function useChipsCap(chips: RefObject<HTMLElement | null>, roll: string | null, drawn: boolean): number | null {
-  const [cap, setCap] = useState<number | null>(null);
+export function useChipsRoom(space: RefObject<HTMLElement | null>, roll: string | null, drawn: string, fresh: boolean): ChipsRoom {
+  const [room, setRoom] = useState<ChipsRoom>(null);
   useLayoutEffect(() => {
-    const run = chips.current;
+    if (space.current) space.current.scrollTop = 0;
+  }, [space, roll]);
+  useLayoutEffect(() => {
+    const chips = space.current;
+    const row = chips?.closest<HTMLElement>("[data-apply-to]");
     // Found from the chips, since a ref on the box is not set yet where both mount in one commit.
-    const pinned = run?.closest<HTMLElement>("[data-dice-last]");
-    const scroller = pinned?.closest<HTMLElement>("[data-pane-body]");
-    if (!pinned || !run || !scroller) {
-      setCap(null);
+    const box = row?.closest<HTMLElement>("[data-dice-last]");
+    const scroller = box?.closest<HTMLElement>("[data-pane-body]");
+    if (!chips || !row || !box || !scroller) {
+      setRoom(null);
       return;
     }
-    run.scrollTop = 0;
-    const measure = () => setCap(chipsCap({ scroller: scroller.clientHeight, rest: pinned.offsetHeight - run.offsetHeight, chips: run.scrollHeight }));
-    measure();
+    const measure = () => {
+      const button = row.querySelector<HTMLElement>("[data-more-creatures]");
+      return chipsRoom({
+        scroller: scroller.clientHeight,
+        rest: box.offsetHeight - row.offsetHeight + (parseFloat(getComputedStyle(row).paddingBottom) || 0),
+        chips: chips.scrollHeight,
+        more: button ? button.offsetHeight + theme.space(1) : 0,
+      });
+    };
+    const first = measure();
+    setRoom(first);
+    if (first === "loose" && fresh) scroller.scrollTop = 0;
     if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(measure);
-    // The box's own size follows the chips' and the words'.
+    const observer = new ResizeObserver(() => setRoom(measure()));
     observer.observe(scroller);
-    observer.observe(pinned);
     return () => observer.disconnect();
-  }, [chips, roll, drawn]);
-  return cap;
+  }, [space, roll, drawn]); // eslint-disable-line react-hooks/exhaustive-deps
+  return room;
 }

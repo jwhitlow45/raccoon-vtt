@@ -117,8 +117,14 @@ dialog[data-rvtt-sheet]:not([open]) {
 /* In a Dice panel too short for all of them those chips scroll in a space
    of their own (features/dice/chipsRoom.ts), which cuts off what stands
    outside it, so their focus ring is drawn inside them. */
-[data-apply-chips][data-capped] :focus-visible {
+[data-chips-scroll] :focus-visible {
   outline-offset: -2px;
+}
+
+/* A panel with no whole row left under the newest roll lets go of it, so
+   the roll scrolls with the panel. It outweighs the box's inline place. */
+[data-dice-last]:has(> [data-apply-to][data-loose]) {
+  position: static !important;
 }
 
 /* The notices under the very short sheet's header keep a gap above its

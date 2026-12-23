@@ -11,6 +11,7 @@ import { effectiveZoom, layoutWidth } from "../device/layout.ts";
 import { diceFoldsSlot, useDiceFolds } from "./diceFolds.ts";
 import { RecentRolls } from "./RecentRolls.tsx";
 import { RollOptions, useOptionsEndOnGroup } from "./RollOptions.tsx";
+import { linePinned } from "./chipsRoom.ts";
 import { LastResult, Roller } from "./Roller.tsx";
 import { useDicePanel } from "./useDicePanel.ts";
 import { GroupSave, OpenGroupSave } from "./groupSave/GroupSave.tsx";
@@ -60,7 +61,7 @@ function revealUnderLine(row: HTMLElement, line: HTMLElement | null): void {
   const zoom = effectiveZoom(box, b.width);
   const r = row.getBoundingClientRect();
   // Once stuck, the line covers this much of the scroller's head: it takes back the pane's top padding.
-  const covered = line ? line.getBoundingClientRect().height / zoom : 0;
+  const covered = line && linePinned(line) ? line.getBoundingClientRect().height / zoom : 0;
   const top = (r.top - b.top) / zoom;
   const bottom = (r.bottom - b.top) / zoom;
   if (top < covered || bottom - top > box.clientHeight - covered) startInScrollBox(node, covered);

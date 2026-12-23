@@ -2436,43 +2436,83 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     assert.equal(sentOps(wire, "actor.hp"), applies + 1, "More creatures applied something");
   });
 
-  test("qe-2b. at 844 x 390 the newest roll leaves the Dice sheet room: pinned at its top its chips scroll in a space of their own, More creatures brings the next four into view there, and the formula field shows whole under it", async () => {
-    const { page } = qeDesk();
+  test("qe-2b. on a sideways phone the newest roll leaves the Dice sheet room and More creatures stays where it is, so a double tap at its place turns one page and slow taps there turn on, without ever meeting a chip, and Enter and Space keep it whole in view with its focus. At 844 x 390 the button stands under the chips beside the row's words, with the formula field whole under it, and at 480 x 320, with no room for that, the whole roll scrolls with the panel", async () => {
+    const { page, wire } = qeDesk();
     await openSideTab(page, "Dice");
-    await page.setViewportSize({ width: 844, height: 390 });
+    // Past the 400 ms after the last step's press on More creatures, in which another one does nothing.
+    await page.waitForTimeout(450);
     try {
-      // The Dice tab open on a computer's width shows as a sheet on this one.
-      const sheet = page.locator('dialog[data-rvtt-sheet][aria-label="Dice"]');
-      const row = sheet.locator("[data-dice-last] [data-apply-to]");
-      await row.waitFor();
-      const chip = row.getByRole("group", { name: "Apply to" }).getByRole("button").first();
-      const more = row.getByRole("button", { name: "More creatures for this roll" });
-      const field = sheet.getByLabel("Dice formula", { exact: true });
-      // The field stands at the sheet's foot, with the result pinned over what was scrolled past. Only the sheet's own scroller moves.
-      await field.evaluate((el) => {
-        const box = el.closest("[data-pane-body]") as unknown as { scrollTop: number; getBoundingClientRect(): { bottom: number } };
-        box.scrollTop += el.getBoundingClientRect().bottom + 8 - box.getBoundingClientRect().bottom;
-      });
-      await waitFor("the formula field whole under the result", async () => ((await wholeInReach(field)) ? true : null), 3_000);
-      assert.ok(await wholeInReach(chip), "the first chip is not whole");
-      assert.equal(await wholeInReach(more), false, "the case under test: More creatures lies below the chips' space");
-      await shots.take(page, "qe-2b-chips-sideways");
+      for (const { width, height, pinned } of [{ width: 844, height: 390, pinned: true }, { width: 480, height: 320, pinned: false }]) {
+        const at = `${width} x ${height}`;
+        await page.setViewportSize({ width, height });
+        // The Dice tab open on a computer's width shows as a sheet on this one.
+        const sheet = page.locator('dialog[data-rvtt-sheet][aria-label="Dice"]');
+        const last = sheet.locator("[data-dice-last]");
+        const row = last.locator("[data-apply-to]");
+        await row.waitFor();
+        const chip = row.getByRole("group", { name: "Apply to" }).getByRole("button").first();
+        const more = row.getByRole("button", { name: "More creatures for this roll" });
+        const field = sheet.getByLabel("Dice formula", { exact: true });
+        assert.equal(await last.evaluate((el) => (globalThis as unknown as { getComputedStyle(e: unknown): { position: string } }).getComputedStyle(el).position), pinned ? "sticky" : "static", `the case under test at ${at}`);
+        // The field at the sheet's foot, with a pinned result over what was scrolled past. Only the sheet's own scroller moves.
+        await field.evaluate((el) => {
+          const box = el.closest("[data-pane-body]") as unknown as { scrollTop: number; getBoundingClientRect(): { bottom: number } };
+          box.scrollTop += el.getBoundingClientRect().bottom + 8 - box.getBoundingClientRect().bottom;
+        });
+        await waitFor(`the formula field whole at ${at}`, async () => ((await wholeInReach(field)) ? true : null), 3_000);
+        if (pinned) {
+          assert.ok(await wholeInReach(chip), "the first chip is not whole under the result");
+          assert.ok(await wholeInReach(more), "More creatures is not whole under the chips");
+        }
+        await shots.take(page, `qe-2b-chips-${width}x${height}`);
 
-      const names = await chipNames(row);
-      await more.scrollIntoViewIfNeeded();
-      assert.ok(await wholeInReach(more), "More creatures cannot be scrolled to");
-      await more.click();
-      await waitFor("the next four", async () => ((await chipNames(row))[0] !== names[0] ? true : null));
-      assert.ok(await wholeInReach(chip), "the next four stay out of view");
-      assert.ok(await wholeInReach(row.locator("p").first()), "the row's words are out of view");
-      await shots.take(page, "qe-2b-next-four-sideways");
-      // Back to the first four, which the warrior's card shows too.
-      for (let i = 0; i < 9 && (await chipNames(row))[0] !== names[0]; i++) {
-        // Past the double tap's 400 ms.
-        await page.waitForTimeout(450);
-        await more.click();
+        const names = await chipNames(row);
+        const applies = sentOps(wire, "actor.hp");
+        await more.scrollIntoViewIfNeeded();
+        assert.ok(await wholeInReach(more), `More creatures cannot be scrolled to at ${at}`);
+        const place = (await more.boundingBox())!;
+        const [x, y] = [place.x + place.width / 2, place.y + place.height / 2];
+        const still = async (when: string) => {
+          const now = (await more.boundingBox())!;
+          assert.ok(Math.abs(now.x - place.x) <= 1 && Math.abs(now.y - place.y) <= 1 && Math.abs(now.width - place.width) <= 1, `More creatures moved ${when} at ${at}: ${JSON.stringify([place, now])}`);
+          assert.ok(await wholeInReach(more), `More creatures is not whole ${when} at ${at}`);
+          assert.equal(sentOps(wire, "actor.hp"), applies, `damage went ${when} at ${at}`);
+        };
+        // Both taps go to the place alone, as a finger's do, whatever stands there by then.
+        await page.mouse.click(x, y);
+        await page.mouse.click(x, y);
+        await waitFor("the next four", async () => ((await chipNames(row))[0] !== names[0] ? true : null));
+        const second = await chipNames(row);
+        await still("after a double tap");
+        if (pinned) {
+          assert.ok(await wholeInReach(chip), "the next four stay out of view");
+          assert.ok(await wholeInReach(row.locator("p").first()), "the row's words are out of view");
+        }
+        await shots.take(page, `qe-2b-next-four-${width}x${height}`);
+
+        // On to the first four again, which the warrior's card shows too, then one more round of keys.
+        let pages = 1;
+        for (; pages < 40 && (await chipNames(row))[0] !== names[0]; pages++) {
+          // Past the double tap's 400 ms.
+          await page.waitForTimeout(450);
+          await page.mouse.click(x, y);
+          await still(`after ${pages + 1} taps`);
+        }
+        assert.deepEqual(await chipNames(row), names, `More creatures does not come back to the first four at ${at}`);
+        await more.focus();
+        for (let i = 0; i < pages; i++) {
+          await page.waitForTimeout(450);
+          const was = await chipNames(row);
+          const key = i % 2 === 0 ? "Enter" : "Space";
+          await page.keyboard.press(key);
+          await waitFor(`the next four by ${key}`, async () => ((await chipNames(row))[0] !== was[0] ? true : null));
+          assert.ok(await more.evaluate((el) => el === (globalThis as unknown as { document: { activeElement: unknown } }).document.activeElement), `${key} took the focus off More creatures at ${at}`);
+          await still(`after ${key}`);
+          if (i === 0) assert.deepEqual(await chipNames(row), second, "a double tap skipped four");
+        }
+        assert.ok(pages >= 2, "the case under test: both keys were pressed");
+        assert.deepEqual(await chipNames(row), names);
       }
-      assert.deepEqual(await chipNames(row), names, "More creatures does not come back to the first four");
     } finally {
       await page.setViewportSize({ width: 1440, height: 900 });
     }
@@ -2572,6 +2612,35 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     await win.getByRole("textbox", { name: "HP change" }).first().fill("");
     await win.getByRole("button", { name: "Close", exact: true }).first().click();
     await ops.send({ t: "actor.hp", target: { tokenId: run.bree.id }, change: { kind: "set", cur: max } });
+  });
+
+  test("qe-2c. at 480 x 320 a new damage roll brings the Dice sheet back to its top, with its result and first chip whole in view, from wherever the sheet was scrolled to", async () => {
+    const { page } = qeDesk();
+    await openSideTab(page, "Dice");
+    await page.setViewportSize({ width: 480, height: 320 });
+    try {
+      const sheet = page.locator('dialog[data-rvtt-sheet][aria-label="Dice"]');
+      const last = sheet.locator("[data-dice-last]");
+      const again = last.getByRole("button", { name: "Again", exact: true });
+      await last.locator("[data-apply-to]").waitFor();
+      const foot = await sheet.getByLabel("Dice formula", { exact: true }).evaluate((el) => {
+        const box = el.closest("[data-pane-body]") as unknown as { scrollTop: number; scrollHeight: number };
+        return (box.scrollTop = box.scrollHeight), box.scrollTop;
+      });
+      assert.ok(foot > 0 && !(await wholeInReach(again)), "the case under test: the last result is scrolled out of view");
+      const was = newestRoll(/Scimitar damage/)?.id;
+      // A shortcut or another control may roll while the button is out of view, so the press goes to it directly.
+      await again.dispatchEvent("click");
+      const { total } = await waitFor("the damage in the log", () => {
+        const roll = newestRoll(/Scimitar damage/);
+        return roll && roll.id !== was ? roll : null;
+      });
+      const chip = last.getByRole("button", { name: new RegExp(`^Apply ${total} Slashing damage to `) }).first();
+      await waitFor("the new result and its first chip whole in view", async () => ((await wholeInReach(again)) && (await wholeInReach(chip)) ? true : null), 5_000);
+      await shots.take(page, "qe-2c-new-roll-480x320");
+    } finally {
+      await page.setViewportSize({ width: 1440, height: 900 });
+    }
   });
 
   test("pd-1. the DM's Next held on the wire leaves the warrior's turn on screen with Previous and Next busy, a second tap sends nothing, and the answer moves the turn once", async () => {

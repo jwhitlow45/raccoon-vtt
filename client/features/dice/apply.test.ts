@@ -19,7 +19,7 @@ const { renderToStaticMarkup } = await import("react-dom/server");
 const { RoomProvider } = await import("../../state/view.ts");
 const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
 const { ApplyTo } = await import("./ApplyTo.tsx");
-const { applyNow, applySlot, APPLY_BUSY, APPLY_GONE, APPLY_UNKNOWN, claim, keptChips, offeredChips, pressChip, rollApplied, rowLine, sendFilledEntry, toastChips } = await import("./apply.ts");
+const { applyNow, applySlot, APPLY_BUSY, APPLY_GONE, APPLY_UNKNOWN, claim, keptChips, offeredChips, pressChip, rollApplied, rowLine, sendFilledEntry, toastChips, turnChips } = await import("./apply.ts");
 const { createRoomStore } = await import("../../state/store.ts");
 const { rollChip, rollKey, tagKey } = await import("./targets.ts");
 const { applyEntry, fillByUse, hpDraftKey, startEntry } = await import("../tokens/hpDraft.ts");
@@ -249,6 +249,21 @@ describe("once per creature", () => {
     void applyNow(t.env, pats, G1, 3_000);
     void applyNow(t.env, anas, G1, 4_000);
     assert.equal(t.sent.length, 2, "each roll once");
+  });
+
+  test("a chip pressed 150 ms after More creatures is the rest of a double tap: it sends nothing for the DM and fills nothing for a player, and from 400 ms on it is a press", () => {
+    const five = ["g1", "g2", "g3", "g4", "thorn"].map((id) => ({ tokenId: id, holder: `token:${id}`, name: id }));
+    for (const you of [pat, { memberId: "dm1", role: "dm" as const }]) {
+      const t = play(you);
+      const turned = turnChips(t.env.applies, t.chip.roll!, five, 1_000);
+      assert.deepEqual(turned?.shown.map((s) => s.name), ["thorn"], "the case under test: the names changed");
+      const before = t.roll();
+      for (const at of [1_000, 1_150, 1_399]) t.press(G1, at);
+      assert.deepEqual([t.sent.length, t.fills.length], [0, 0]);
+      assert.equal(t.roll(), before, "nor does it say anything");
+      t.press(G1, 1_400);
+      assert.deepEqual([t.sent.length, t.fills.length], you.role === "dm" ? [1, 0] : [0, 1]);
+    }
   });
 
   test("a player's press while their entry waits fills nothing. A refusal frees the chip, and a taken one is checked", () => {

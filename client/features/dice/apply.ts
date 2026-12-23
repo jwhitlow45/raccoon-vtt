@@ -106,6 +106,11 @@ export const NO_WORDS = { again: undefined, said: null };
 /** Two presses closer than this are one: a double tap never counts as a second press. */
 export const PRESS_AGAIN_MS = 400;
 
+/** Whether More creatures was pressed just before `at`, so a press now is the rest of that one, whichever chip it meets. */
+function justTurned(roll: RollApplied, at: number): boolean {
+  return roll.turnedAt !== undefined && at - roll.turnedAt < PRESS_AGAIN_MS;
+}
+
 /** Whether the roll landed on this creature, whichever control sent it. An Undo does not change that. */
 export function hasLanded(roll: RollApplied, holder: string): boolean {
   return roll.applied.some((a) => a.holder === holder);
@@ -148,7 +153,7 @@ export function keepOrder(applies: StoreApi<Applies>, key: string, order: readon
  */
 export function turnChips(applies: StoreApi<Applies>, key: string, targets: readonly ApplyTarget[], at: number): { shown: ApplyTarget[]; start: boolean } | null {
   const was = rollApplied(applies, key);
-  if (was.turnedAt !== undefined && at - was.turnedAt < PRESS_AGAIN_MS) return null;
+  if (justTurned(was, at)) return null;
   if (onView(targets, was.from).some((t) => onItsWay(was, t.holder))) return null;
   const from = nextFrom(targets, was.from);
   patchRoll(applies, key, { ...NO_WORDS, from, turnedAt: at });
@@ -438,13 +443,16 @@ export function fillEntry(ui: RoomUi, local: LocalUi, askFill: (fill: HpFill) =>
  * since it already shows it is busy. Any other applies at once for the DM
  * (applyNow), and for a player fills the HP entry (`fill`). While another
  * chip of the roll waits, the row says so, and the words go with that
- * chip's answer. One whose last answer was lost says that first.
+ * chip's answer. One whose last answer was lost says that first. A press
+ * just after More creatures does nothing, since the names changed under it.
+ * A toast's button needs no such guard: a toast has no More creatures, so
+ * its names never change.
  * `at` is the press's time (Event.timeStamp).
  */
 export function pressChip(env: ApplyEnv, chip: HpChip, to: ApplyTarget, fill: () => void, at: number): void {
   const key = chipKey(chip);
   const roll = rollApplied(env.applies, key);
-  if (onItsWay(roll, to.holder)) return;
+  if (justTurned(roll, at) || onItsWay(roll, to.holder)) return;
   if (hasLanded(roll, to.holder)) return patchRoll(env.applies, key, { again: to.holder, said: null });
   if (env.room().you?.role !== "dm") {
     if (justTold(roll, to.holder, at) || tellLost(env.applies, key, to, at) !== null) return;

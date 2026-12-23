@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { useStore } from "zustand";
 import type { LogEntry } from "#shared/model.ts";
 import { Button, ButtonGhost } from "../../components/Button.tsx";
@@ -8,7 +8,7 @@ import { theme } from "../../lib/theme.ts";
 import { useRoomUi, useRoomView } from "../../state/view.ts";
 import { useAskHpFill } from "../tokens/hpDraft.ts";
 import { fillEntry, keepOrder, keptChips, NOTHING_YET, onItsWay, pressChip, rowLine, turnChips, useApplyEnv, type RollApplied } from "./apply.ts";
-import { useChipsCap } from "./chipsRoom.ts";
+import { useChipsRoom } from "./chipsRoom.ts";
 import { appliedName, applyTargets, chipKey, chipName, MAX_APPLY_CHIPS, moreWords, offersChips, onView, rollChip, rollOrigin, stableTargets, type ApplyTarget } from "./targets.ts";
 import { useLabels } from "../../state/labels.ts";
 
@@ -45,10 +45,15 @@ function ChipRoom(props: { name: string }) {
  * under it never moves on a press. The unseen runs wrap as the chips do,
  * the label included, since a run without it could stand a line shorter.
  */
-function ChipPlace(props: { targets: readonly ApplyTarget[]; children: ReactNode }) {
-  const { targets } = props;
+function ChipPlace(props: { targets: readonly ApplyTarget[]; space: RefObject<HTMLDivElement | null>; /** How tall it stands where the chips scroll in it, or null at its full height. */ height: number | null; children: ReactNode }) {
+  const { targets, height } = props;
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", alignContent: "start" }}>
+    <div
+      ref={props.space}
+      data-apply-chips=""
+      data-chips-scroll={height === null ? undefined : ""}
+      style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", alignContent: "start", gridColumn: "1 / -1", ...(height === null ? null : { maxHeight: height, overflowY: "auto" }) }}
+    >
       {targets.length > MAX_APPLY_CHIPS
         ? targets.map((first) => (
             <div key={first.holder} aria-hidden="true" inert data-chip-room="" style={{ ...RUN, visibility: "hidden" }}>
@@ -72,7 +77,10 @@ function ChipPlace(props: { targets: readonly ApplyTarget[]; children: ReactNode
  * roll landed on with a check in its place. Nothing where the roll is no
  * damage, where this viewer gets none (targets.ts offersChips), or once
  * nobody is left to name and nothing is left to say. Pinned at the top of
- * a short Dice panel they scroll in a space of their own (chipsRoom.ts).
+ * a short Dice panel they scroll in a space of their own (chipsRoom.ts),
+ * and the words then stand beside More creatures, where one or two lines of
+ * them take no height. In a shorter one the whole roll scrolls with the
+ * panel.
  */
 export function ApplyTo(props: { lines: readonly LogEntry[]; style?: CSSProperties }) {
   const you = useRoomView((s) => s.you);
@@ -121,7 +129,8 @@ export function ApplyTo(props: { lines: readonly LogEntry[]; style?: CSSProperti
   }, [turned, standing]);
 
   const chips = useRef<HTMLDivElement>(null);
-  const cap = useChipsCap(chips, key, targets.length > 0);
+  const room = useChipsRoom(chips, key, JSON.stringify(targets.map((t) => t.name)), state.order === undefined);
+  const beside = typeof room === "number" && more;
 
   if (!offered || !chip || !you || !view || key === null) return null;
   if (targets.length === 0 && line.text === "") return null;
@@ -131,14 +140,14 @@ export function ApplyTo(props: { lines: readonly LogEntry[]; style?: CSSProperti
     const next = turnChips(env.applies, key, targets, at);
     if (!next) return;
     setTurned({ words: moreWords(next.shown.map((t) => t.name), next.start), line: rowLine(env.applies.getState().rolls[key] ?? NOTHING_YET, view, labels).text });
-    // In a space of their own the new four stand above the button that was scrolled to.
+    // In a space of their own the new four start at their first chip. Nothing else may scroll on this press: a chip would take the button's place under the finger.
     if (chips.current) chips.current.scrollTop = 0;
   };
   return (
-    <div data-apply-to="" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(1), ...props.style }}>
+    <div data-apply-to="" data-loose={room === "loose" ? "" : undefined} style={{ display: "grid", gridTemplateColumns: beside ? "auto minmax(0, 1fr)" : "minmax(0, 1fr)", gap: beside ? `${theme.space(1)}px ${theme.space(2)}px` : theme.space(1), ...props.style }}>
       {targets.length > 0 ? (
-        <div ref={chips} data-apply-chips="" data-capped={cap === null ? undefined : ""} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(1), ...(cap === null ? null : { maxHeight: cap, overflowY: "auto" }) }}>
-          <ChipPlace targets={targets}>
+        <>
+          <ChipPlace space={chips} height={typeof room === "number" ? room : null} targets={targets}>
             <div ref={group} role="group" aria-label="Apply to" tabIndex={-1} style={RUN}>
               <RowLabel />
               {onView(targets, from).map((to) => {
@@ -169,17 +178,19 @@ export function ApplyTo(props: { lines: readonly LogEntry[]; style?: CSSProperti
             <Button
               size="sm"
               aria-label="More creatures for this roll"
+              data-more-creatures=""
               onFocus={(e) => (focused.current = e.currentTarget)}
               onBlur={() => (focused.current = null)}
               onClick={(e) => turn(e.timeStamp)}
+              style={beside ? { alignSelf: "start" } : undefined}
             >
               More creatures
             </Button>
           ) : null}
-        </div>
+        </>
       ) : null}
       {line.text ? (
-        <p aria-hidden="true" style={{ margin: 0, fontSize: theme.font.small, lineHeight: theme.leading.body, color: line.error ? theme.color.dangerText : theme.color.textMuted, overflowWrap: "anywhere" }}>
+        <p aria-hidden="true" style={{ margin: 0, ...(beside ? { alignSelf: "center" } : null), fontSize: theme.font.small, lineHeight: theme.leading.body, color: line.error ? theme.color.dangerText : theme.color.textMuted, overflowWrap: "anywhere" }}>
           {line.text}
         </p>
       ) : null}

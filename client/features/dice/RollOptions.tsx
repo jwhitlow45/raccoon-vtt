@@ -114,6 +114,7 @@ import { useRollPresses } from "./useDicePanel.ts";
 import { useActOnce, useInitiativeChanged, useRollBlocked, useRollOption, useRowResult, useWatchInitiative } from "./useRollOption.ts";
 import { useTurnWait } from "../combat/turnWait.ts";
 import { ApplyTo } from "./ApplyTo.tsx";
+import { linePinned } from "./chipsRoom.ts";
 import { useAttackLine } from "./against.ts";
 import { useCommittedRoll, withLine } from "./Roller.tsx";
 import { useReceiptVoice, type ReceiptState } from "./useReceipt.ts";
@@ -198,7 +199,7 @@ function landOnModes(options: HTMLElement, smooth: boolean): void {
   const covered = last ? Math.max(b.top, last.getBoundingClientRect().bottom) : b.top;
   if (modes.getBoundingClientRect().top >= covered - 0.5 && card.getBoundingClientRect().bottom <= b.bottom + 0.5) return;
   const below = theme.space(2);
-  const margin = last ? last.offsetHeight + below : parseFloat(getComputedStyle(box as unknown as Element).paddingTop) || 0;
+  const margin = last && linePinned(last) ? last.offsetHeight + below : parseFloat(getComputedStyle(box as unknown as Element).paddingTop) || 0;
   startInScrollBox(modes, margin, smooth);
 }
 

@@ -180,8 +180,9 @@ export function ResultTotal(props: { total: number }) {
  *
  * A damage roll's "Apply to" chips show under the line once its result
  * shows (QOL audit Q2, ApplyTo.tsx), in the sticky box, so they stay in
- * reach as the options scroll under them. In their place an Attack
- * button's roll has the line of what it means (against.ts).
+ * reach as the options scroll under them, but for a panel so short that
+ * they would cover it (chipsRoom.ts). In their place an Attack button's
+ * roll has the line of what it means (against.ts).
  */
 export function LastResult(props: { onOpen(lineId: string): void }) {
   const last = useLastRoll();
