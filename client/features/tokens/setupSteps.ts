@@ -1,4 +1,4 @@
-import type { Character } from "#shared/model.ts";
+import type { Character, PcRoll } from "#shared/model.ts";
 import { classText } from "../slots/logic.ts";
 import { setupSheetShown } from "./characterPage.ts";
 import { pcBlockSummary } from "./creatureKind.ts";
@@ -51,8 +51,12 @@ function blockLine(character: Setup): string {
   return pcBlockSummary({ ...character, actor });
 }
 
+/** A roll to hit or harm someone with. Another roll may be one too, as a pasted Breath Weapon is with its save, or none, as Bardic Inspiration's die. */
+const isAttack = (r: PcRoll): boolean => r.kind !== "other" || r.attack !== undefined || r.save !== undefined;
+
 export function setupSteps(character: Setup, shown: SetupShown): SetupStep[] {
   const { classes = [], stats, resources = [] } = character;
+  const attacks = stats?.rolls.filter(isAttack) ?? [];
   const elsewhere = character.actor.sheetUrl ? ON_ITS_SHEET : null;
   const steps: SetupStep[] = [];
   const step = (s: SetupStep) => void steps.push(s.done === null ? s : { ...s, button: null });
@@ -79,7 +83,7 @@ export function setupSteps(character: Setup, shown: SetupShown): SetupStep[] {
     title: "Attacks",
     // A weapon saved into a block that is not there yet would save six scores of 10 with it, and every check would then roll a +0 nobody gave.
     help: `Weapons and spells you roll on your turn.${stats ? "" : " Add the stat block first."}`,
-    done: stats && stats.rolls.length > 0 ? namesLine(stats.rolls.map((r) => r.name)) : elsewhere,
+    done: attacks.length > 0 ? namesLine(attacks.map((r) => r.name)) : elsewhere,
     button: stats ? "Add a weapon" : null,
     holds: true,
   });

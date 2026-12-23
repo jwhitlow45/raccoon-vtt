@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Character, PcRoll, PcStats } from "#shared/model.ts";
+import { readDdbCharacter } from "#shared/ddb/read.ts";
 import { actor, character } from "#shared/testutil.ts";
 import { newRoll, openDraft } from "../pcstats/draft.ts";
 import { ON_ITS_SHEET, setupOpen, setupSteps, setupSummary, type SetupShown, type SetupStepId } from "./setupSteps.ts";
@@ -67,6 +68,41 @@ describe("a new character's first steps", () => {
     assert.equal(open(made({ classes: FIGHTER, stats: block() })), true);
     assert.equal(open(made({ stats: block("Longsword") })), true);
     assert.equal(open(made({ classes: FIGHTER, stats: block("Longsword") })), false, "a Rogue 1 has no class resource to add");
+  });
+
+  test("a roll that hits and harms no one is no attack: a Bard with only Bardic Inspiration still needs one", () => {
+    const inspiration: PcRoll = { ...newRoll("other", "bi"), name: "Bardic Inspiration", dice: [{ formula: "1d6" }] };
+    const bard = (...more: PcRoll[]) => made({ classes: [{ id: "bard", level: 1 }], stats: { ...block(), rolls: [inspiration, ...more] } });
+    assert.deepEqual([step(bard(), "attacks").done, step(bard(), "attacks").button, open(bard())], [null, "Add a weapon", true]);
+    const breath: PcRoll = { ...newRoll("other", "bw"), name: "Breath Weapon", dice: [{ formula: "1d10" }], save: { ability: "dex" } };
+    const slam: PcRoll = { ...newRoll("other", "sl"), name: "Slam", attack: { prof: true, bonus: 0 } };
+    assert.deepEqual([step(bard(breath), "attacks").done, open(bard(breath))], ["Breath Weapon", false], "one with a save, and only it is named");
+    assert.equal(step(bard(slam, breath), "attacks").done, "Slam, Breath Weapon");
+    assert.equal(step(bard({ ...newRoll("spell", "cw"), name: "Cure Wounds" }), "attacks").done, "Cure Wounds");
+  });
+
+  test("a D&D Beyond import whose weapon is not equipped there brings in no attack, and one with a save does", () => {
+    const imported = (race: unknown[]) => {
+      let n = 0;
+      const read = readDdbCharacter(
+        {
+          name: "Lute",
+          stats: [1, 2, 3, 4, 5, 6].map((id) => ({ id, value: 10 })),
+          classes: [{ level: 1, definition: { name: "Bard" } }],
+          inventory: [{ equipped: false, definition: { id: 1, name: "Rapier", filterType: "Weapon", damage: { diceString: "1d8" } } }],
+          actions: { race, class: [{ name: "Bardic Inspiration", dice: { diceString: "1d6" } }], feat: [] },
+        },
+        () => `r${++n}`,
+      );
+      assert.ok(read);
+      return read.stats as PcStats;
+    };
+    const bard = (stats: PcStats) => made({ classes: [{ id: "bard", level: 1 }], stats });
+    const plain = imported([]);
+    assert.deepEqual(plain.rolls.map((r) => r.name), ["Bardic Inspiration"]);
+    assert.deepEqual([step(bard(plain), "attacks").done, open(bard(plain))], [null, true]);
+    assert.equal(step(bard(imported([{ name: "Breath Weapon", dice: { diceString: "1d10" }, saveStatId: 2 }])), "attacks").done, "Breath Weapon");
+    assert.equal(step(linked({ stats: plain }), "attacks").done, ON_ITS_SHEET, "never the die's name");
   });
 
   test("an empty list is as good as none", () => {
