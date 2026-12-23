@@ -33,9 +33,9 @@ import { HiddenHere, Module } from "../modules/Gate.tsx";
  * on the panel's one remembered state. Without a block or a shape the fold
  * reads "None yet" and opens on a line of help with "Add a stat block" and
  * "Take a shape". With a block or a shape, "Take a shape" sits on the fold's
- * row. A shape shows what it does, the numbers the character rolls with in
- * it, the creature's block and "End the shape". Without one, the block's
- * view and Edit. Edit has "Re-sync from D&D Beyond" beside it, in a shape
+ * row, and the opened group says what it is for. A shape shows what it
+ * does, the numbers the character rolls with in it, the creature's block
+ * and "End the shape". Without one, the block's view and Edit. Edit has "Re-sync from D&D Beyond" beside it, in a shape
  * too, for a character synced from D&D Beyond or linked to it, and when it
  * last synced under them (docs/design/design-v1-resync.md 1.1). A Druid's known
  * forms live in the Take a shape picker, which the button opens in no shape
@@ -93,7 +93,7 @@ export function PcStatBlock(props: {
           {edits ? (
             <>
               <Help>Add this character's stat block, or take a shape such as Wild Shape.</Help>
-              <div style={{ display: "flex", flexWrap: "wrap", gap: theme.space(2) }}>
+              <div key={BUTTONS} style={{ display: "flex", flexWrap: "wrap", gap: theme.space(2) }}>
                 {add()}
                 {take}
               </div>
@@ -107,9 +107,10 @@ export function PcStatBlock(props: {
   return (
     <>
       <Group label="Stat block" icon="statBlock" search={props.search} open={fold.open} onToggle={fold.onToggle} foldRef={fold.foldRef} summary={summary} action={take}>
+        {take ? <Help>{TAKE_SHAPE_HELP}</Help> : null}
         {shaped ? <ShapeBody character={character} edits={edits} roll={roll} /> : <PcStatsView character={character} roll={roll} />}
         {edits ? (
-          <div style={{ display: "flex", flexWrap: "wrap", gap: theme.space(2) }}>
+          <div key={BUTTONS} style={{ display: "flex", flexWrap: "wrap", gap: theme.space(2) }}>
             {character.stats ? <SmallButton onClick={() => openStats(character.id)}>Edit</SmallButton> : add()}
             {/* Re-sync needs a block and a D&D Beyond number to fetch, the sheet link's or the last sync's (docs/design/design-v1-resync.md 1.1). */}
             {character.stats && resyncNumber(character, ddbCharacterId) ? (
@@ -132,6 +133,11 @@ export function PcStatBlock(props: {
     </>
   );
 }
+
+/** The key of the buttons' row with a block and without one, so Add a stat block stays the same button as its Save turns it into Edit, and the editor finds it to give focus back to. */
+const BUTTONS = "buttons";
+
+const TAKE_SHAPE_HELP = "Take a shape uses a creature's numbers, for Wild Shape or Polymorph.";
 
 /**
  * Focus for a dialog the section opens whose work can take its opener
