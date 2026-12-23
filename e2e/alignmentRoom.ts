@@ -7793,6 +7793,17 @@ async function builderScreens(sweep: Sweep, page: Page): Promise<void> {
 /** DG3 (dungeon generator phase 3, 3.1 and 3.3): a stone room on a scene of its own, where Add a wing's row and pane are measured. */
 let wingKeepId: string | null = null;
 const WING_KEEP = { w: 40, h: 30 };
+/** A scene with nothing built, where the row offers a whole dungeon in place of a wing. */
+let wingYardId: string | null = null;
+
+async function wingYardScene(): Promise<string> {
+  if (wingYardId) return wingYardId;
+  const id = uuidv7();
+  await ops.send({ t: "scene.create", scene: { id, name: "Wing yard", bounds: WING_KEEP, fogEnabled: false } });
+  await waitFor("the wing yard", () => dmSocket.state?.scenes[id] ?? null);
+  wingYardId = id;
+  return id;
+}
 
 async function wingKeepScene(): Promise<string> {
   if (wingKeepId) return wingKeepId;
@@ -7804,21 +7815,28 @@ async function wingKeepScene(): Promise<string> {
   return id;
 }
 
-/** Add a wing's row with its area and join set, then the wing pane docked or as a sheet, on the wing keep, and back to the scene before. */
+/** Add a wing's row on a scene with nothing built, then with its area and join set, then the wing pane docked or as a sheet, on the wing keep, and back to the scene before. */
 async function wingScreens(sweep: Sweep, page: Page): Promise<void> {
   const before = dmSocket.you?.sceneId ?? null;
+  const yard = await wingYardScene();
   const keep = await wingKeepScene();
-  await closeSheets(page);
-  await escapeAll(page);
-  const scenes = await openPanel(page, "Scenes");
-  await viewScene(scenes, keep);
-  await closeSheets(page);
-  await escapeAll(page);
-  try {
+  const look = async (id: string) => {
+    await closeSheets(page);
+    await escapeAll(page);
+    const scenes = await openPanel(page, "Scenes");
+    await viewScene(scenes, id);
+    await closeSheets(page);
+    await escapeAll(page);
     await pickTool(page, "Map builder");
     await pickOption(page, "Map builder", "Builder mode", "Add a wing");
-    const bar = page.getByRole("toolbar", { name: "Map builder options" });
     await bar.getByRole("button", { name: /^Builder mode: Add a wing/ }).waitFor();
+  };
+  const bar = page.getByRole("toolbar", { name: "Map builder options" });
+  try {
+    await look(yard);
+    if (await shows(page.locator('[data-options-line="shown"]').filter({ hasText: "this map has no walls yet" }).first())) await sweep.measure(page, "builder-wing-empty", bar);
+    else await sweep.missing(page, "builder-wing-empty", "the row never said that the map has no walls");
+    await look(keep);
     await page.getByRole("button", { name: "Fit the map to the screen" }).click();
     await dragCells(page, WING_KEEP, { x: 18, y: 4 }, { x: 37, y: 25 });
     // The room's east wall itself, on the grid line: a cell's middle lies as near its floor edges as the wall.

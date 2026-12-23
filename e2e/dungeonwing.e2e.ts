@@ -9,7 +9,7 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page } 
 import { cornerAt, hexCenter, hexCorners, hexNeighbors, type Hex, type HexGrid } from "../shared/rules/hex.ts";
 import type { RoomState } from "../shared/model.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
-import { mapCanvasBox, ConsoleWatch, OpSocket, openSideTab, pagePoint, pickOption, pickTool, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { mapCanvasBox, ConsoleWatch, OpSocket, openSceneGroup, openSideTab, pagePoint, pickOption, pickTool, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 
 /**
  * Add a wing in the Map builder (docs/design: dungeon generator phase 3,
@@ -17,8 +17,8 @@ import { mapCanvasBox, ConsoleWatch, OpSocket, openSideTab, pagePoint, pickOptio
  * docked pane and the ghost, on a computer and a phone.
  *
  * - DGW-1: on squares the row's line moves on from the drag to the tap to
- *   the area and join, a refused wall says why and keeps nothing, and the
- *   mode is off with its line on a scene whose automatic walls are off.
+ *   the area and join, a refused wall says why and keeps nothing, and on a
+ *   scene whose automatic walls are off the mode keeps its tile and says so.
  * - DGW-2: Generate a wing docks the pane at the map edge farther from the
  *   area, the map's height between the bars, draws the ghost inside the
  *   area, Edit rooms numbers its rooms, and Escape closes the pane and its
@@ -35,6 +35,16 @@ import { mapCanvasBox, ConsoleWatch, OpSocket, openSideTab, pagePoint, pickOptio
  * - DSTOCK-W: a player on the scene gets no monster token and draws no
  *   ghost while the DM plans a stocked wing (docs/design/design-v1-dungeon-stock.md 3).
  *   DGW-3 also finds the sheet's foot in sight as it opens.
+ * - DGW-9: on a scene with nothing built, or with automatic walls off, the
+ *   line says why no wing can start, a drag draws nothing, and Generate a
+ *   dungeon stands in the row, also at 1280 by 800. A tap near no wall says
+ *   that none is there.
+ * - DGW-10: on a phone the same row stands in line at 130%, and at 200%
+ *   the dialog opened from ⋯ stays as ⋯ closes and as a co-DM paints a
+ *   room, and Cancel gives focus back to ⋯.
+ * - DGW-11: Make opens the new scene in the Map builder on Brush with the
+ *   arrival notice, and moves no player. It keeps the scene's Isometric
+ *   suggestion, which New scene's Dungeon does not.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus seventy. The other
  * environment variables are the smoke run's (smoke.e2e.ts).
@@ -50,12 +60,15 @@ const shots = new Shots(SHOT_DIR === "0" ? null : SHOT_DIR);
 
 const WIDE = { width: 1440, height: 900 };
 const PHONE = { width: 390, height: 844 };
+const LAPTOP = { width: 1280, height: 800 };
 const KEEP = { w: 60, h: 40 };
 const BURROW = { w: 40, h: 40 };
+const MAT = { w: 30, h: 20 };
 const TOOL = "Map builder";
 const ROWS: HexGrid = { shape: "hex", orient: "rows" };
 const WING_TAP = "Click the wall the wing joins.";
 const WING_OFF = "Automatic walls are off on this scene, so a wing would stand without walls. Turn them on in Walls and movement to add one.";
+const WING_NO_WALL = "A wing joins a room's wall, and this map has no walls yet. Draw a room first, or generate a whole dungeon as a new scene.";
 const WING_HEX_COVERS = "On hexes the wing's area must not cover walls or other build.";
 
 /** The side of a hex toward its neighbor in direction d, from corner d+1 to d+2, as the walls read it. */
@@ -73,7 +86,7 @@ const dmSocket = new SocketWatch("dm");
 const patSocket = new SocketWatch("pat");
 const consoles: ConsoleWatch[] = [];
 
-const run = { roomId: "", roomName: "The Sunken Keep", keepId: "", ruinsId: "", burrowId: "", password: "" };
+const run = { roomId: "", roomName: "The Sunken Keep", keepId: "", ruinsId: "", burrowId: "", matId: "", yardId: "", password: "" };
 
 function state(): RoomState {
   return dmSocket.state as RoomState;
@@ -175,6 +188,23 @@ function pane(page: Page = dm): Locator {
   return page.locator("[data-wing-pane]");
 }
 
+function dungeonDialog(page: Page = dm): Locator {
+  return page.getByRole("dialog", { name: "Generate a dungeon" });
+}
+
+/** Waits for a dungeon's preview, which Make needs. */
+async function dungeonDrawn(page: Page = dm): Promise<void> {
+  await dungeonDialog(page).getByRole("img", { name: /^Preview of the dungeon: \d+ rooms?/ }).waitFor({ timeout: PLAN_MS });
+}
+
+/** The name of what has focus. */
+function focusedName(page: Page): Promise<string> {
+  return page.evaluate(() => {
+    const at = (globalThis as unknown as { document: { activeElement: { getAttribute(name: string): string | null; textContent: string | null } | null } }).document.activeElement;
+    return at?.getAttribute("aria-label") ?? at?.textContent?.trim() ?? "";
+  });
+}
+
 /** How long a wing's plan may take on a loaded runner, as the dungeon dialog's waits allow (dungeonsend.e2e.ts). */
 const PLAN_MS = 60_000;
 
@@ -272,7 +302,7 @@ describe("raccoon-vtt Add a wing: the DM's mode, pane and ghost", { timeout: 900
     rmSync(work, { recursive: true, force: true });
   });
 
-  test("DGW-1. on squares the line moves from the drag to the tap to the area and join, a refused wall says why, and the mode is off where automatic walls are", async () => {
+  test("DGW-1. on squares the line moves from the drag to the tap to the area and join, a refused wall says why, and the mode stays with its line where automatic walls are off", async () => {
     await dm.goto(`${server.origin}/`);
     await dm.getByLabel("Room name").fill(run.roomName);
     await dm.getByLabel("Your name").fill("Dana the DM");
@@ -322,13 +352,13 @@ describe("raccoon-vtt Add a wing: the DM's mode, pane and ghost", { timeout: 900
     assert.equal(await generate.isDisabled(), false);
     await shots.take(dm, "dgw-1-area-and-join");
 
-    // On a scene whose automatic walls are off the tile is off with its line, and a mode left on says it.
+    // On a scene whose automatic walls are off the mode left on says so, and its tile can still be picked.
     await showScene(dm, "Ruins", run.ruinsId);
     await lineIs(WING_OFF);
     await bar.getByRole("button", { name: /^Builder mode:/ }).first().click();
     const picker = dm.getByRole("dialog", { name: "Builder mode" });
     const tile = picker.getByRole("radio", { name: /^Add a wing/ });
-    assert.equal(await tile.isDisabled(), true);
+    assert.equal(await tile.isDisabled(), false);
     await dm.keyboard.press("Escape");
     await showScene(dm, "Keep", run.keepId);
     // Another scene cleared the area and join.
@@ -628,6 +658,157 @@ describe("raccoon-vtt Add a wing: the DM's mode, pane and ghost", { timeout: 900
     // The mode clears: the line asks for a new area.
     await lineIs("Drag the wing's area over empty ground, up to 100 by 100.");
     await shots.take(dm, "dgw-b1-wing-added");
+  });
+
+  test("DGW-9. with nothing built or automatic walls off the line says why no wing can start, a drag draws nothing and Generate a dungeon stands in the row", async () => {
+    run.matId = uuidv7();
+    run.yardId = uuidv7();
+    await ops.send({ t: "scene.create", scene: { id: run.matId, name: "Mat", bounds: MAT } });
+    await ops.send({ t: "scene.create", scene: { id: run.yardId, name: "Yard", bounds: MAT } });
+    await waitFor("the two scenes", () => (state().scenes[run.matId] && state().scenes[run.yardId] ? true : null));
+    const bar = dm.getByRole("toolbar", { name: `${TOOL} options` });
+    const wing = bar.getByRole("button", { name: "Generate a wing", exact: true });
+    const dungeon = bar.getByRole("button", { name: "Generate a dungeon", exact: true });
+
+    await pickOption(dm, TOOL, "Builder mode", "Brush");
+    await showScene(dm, "Yard", run.yardId);
+    await pickOption(dm, TOOL, "Builder mode", "Add a wing");
+    await lineIs(WING_NO_WALL);
+    assert.equal(await wing.count(), 0, "no Generate a wing where none can start");
+    assert.equal(await dungeon.isEnabled(), true);
+    await drag(dm, { x: 3.5, y: 3.5 }, { x: 22.5, y: 16.5 }, MAT);
+    await tapWorld(dm, { x: 10.5, y: 10.5 }, MAT);
+    await lineIs(WING_NO_WALL);
+    const lines: string[] = [];
+    for (const [size, name] of [
+      [WIDE, "wide"],
+      [LAPTOP, "1280"],
+    ] as const) {
+      await dm.setViewportSize(size);
+      await dungeon.waitFor();
+      lines.push(...alignmentLines(await measureAlignment(bar), `the empty row at ${size.width} x ${size.height}`));
+      await shots.take(dm, `dgw-9-empty-${name}`);
+    }
+    await dm.setViewportSize(WIDE);
+    assert.deepEqual(lines, [], "out of line");
+
+    // Automatic walls off, reached from Brush by its tile.
+    await pickOption(dm, TOOL, "Builder mode", "Brush");
+    await showScene(dm, "Ruins", run.ruinsId);
+    await pickOption(dm, TOOL, "Builder mode", "Add a wing");
+    await lineIs(WING_OFF);
+    await dungeon.click();
+    await dungeonDrawn();
+    await dungeonDialog().getByRole("button", { name: "Cancel", exact: true }).click();
+    await dungeonDialog().waitFor({ state: "detached" });
+    await waitFor("focus back on Generate a dungeon", async () => ((await focusedName(dm)) === "Generate a dungeon" ? true : null));
+
+    // On a scene with a room, a tap on open ground says that no wall is there.
+    await showScene(dm, "Keep", run.keepId);
+    await lineIs("Drag the wing's area over empty ground, up to 100 by 100.");
+    await tapWorld(dm, { x: 55.5, y: 35.5 }, KEEP);
+    await lineIs("No wall there. Click a wall or door between floor and empty ground.");
+    await shots.take(dm, "dgw-9-no-wall-there");
+  });
+
+  test("DGW-10. on a phone Generate a dungeon opened from ⋯ stays as ⋯ closes and as a co-DM paints a room, and Cancel gives focus back to ⋯", async () => {
+    // A new page of the DM's opens on the players' scene.
+    await ops.send({ t: "room.setPlayerScene", sceneId: run.matId });
+    await waitFor("players on the Mat", () => (state().meta.playerSceneId === run.matId ? true : null));
+    const page = await dmContext.newPage();
+    const watch = new ConsoleWatch("dm-phone-empty");
+    watch.attach(page);
+    consoles.push(watch);
+    const lines: string[] = [];
+    try {
+      const open = async (size: { width: number; height: number }, scale: string) => {
+        await page.setViewportSize(size);
+        await page.goto(`${server.origin}/r/${run.roomId}`);
+        await page.evaluate((v) => localStorage.setItem("rvtt.uiScale", v), scale);
+        await page.reload();
+        await page.locator(".konvajs-content").first().waitFor();
+        await pickTool(page, TOOL);
+        await pickOption(page, TOOL, "Builder mode", "Add a wing");
+        await lineIs(WING_NO_WALL, page);
+      };
+      const bar = page.getByRole("toolbar", { name: `${TOOL} options` });
+      const more = bar.getByRole("button", { name: "More options" });
+      const cancelled = async () => {
+        await dungeonDialog(page).getByRole("button", { name: "Cancel", exact: true }).click();
+        await dungeonDialog(page).waitFor({ state: "detached" });
+        await waitFor("focus back on ⋯", async () => ((await more.evaluate((el) => el === (el as unknown as { ownerDocument: { activeElement: unknown } }).ownerDocument.activeElement)) ? true : null));
+      };
+
+      await open({ width: 320, height: 568 }, "1.3");
+      lines.push(...alignmentLines(await measureAlignment(bar), "the empty row at 320 x 568 at 1.3"));
+      await shots.take(page, "dgw-10-empty-320-13");
+      // The pill cuts the line here, and a tap shows it whole.
+      await page.locator('[data-options-line="shown"]').getByRole("button").click();
+      const whole = page.locator('[data-options-line="open"]');
+      await whole.waitFor();
+      assert.equal((await whole.innerText()).replace(/\s+/g, " ").trim(), WING_NO_WALL);
+      await shots.take(page, "dgw-10-empty-320-13-whole");
+      await whole.getByRole("button").click();
+
+      await open(PHONE, "2");
+      lines.push(...alignmentLines(await measureAlignment(bar), "the empty row at 390 x 844 at 2"));
+      await shots.take(page, "dgw-10-empty-390-2");
+      const popover = page.getByRole("dialog", { name: `More ${TOOL} options` });
+      for (const paints of [false, true]) {
+        await more.click();
+        await popover.getByRole("button", { name: "Generate a dungeon", exact: true }).click();
+        await dungeonDrawn(page);
+        assert.equal(await popover.count(), 0, "⋯ closed as the dialog opened");
+        if (paints) {
+          await shots.take(page, "dgw-10-dialog-390-2");
+          await ops.send({ t: "build.rect", sceneId: run.matId, terrain: "stone", x: 4, y: 4, w: 6, h: 6 });
+          // The desktop's page holds another scene's build, so the phone's own row, under the dialog, tells when the room is there.
+          await lineIs("Drag the wing's area over empty ground, up to 100 by 100.", page);
+          assert.equal(await dungeonDialog(page).isVisible(), true, "the dialog stays as the row changes under it");
+        }
+        await cancelled();
+      }
+      await lineIs("Drag the wing's area over empty ground, up to 100 by 100.", page);
+      await page.evaluate(() => localStorage.removeItem("rvtt.uiScale"));
+    } finally {
+      await page.close();
+    }
+    assert.deepEqual(lines, [], "out of line");
+  });
+
+  test("DGW-11. Make opens the new scene on Brush with its notice and moves no player, and keeps Isometric, which New scene's Dungeon does not", async () => {
+    await ops.send({ t: "room.setPlayerScene", sceneId: run.keepId });
+    await waitFor("players on the Keep", () => (state().meta.playerSceneId === run.keepId ? true : null));
+    await ops.send({ t: "scene.update", sceneId: run.yardId, patch: { suggestedView: "isometric" } });
+    await waitFor("the Yard's suggestion", () => (state().scenes[run.yardId]?.suggestedView === "isometric" ? true : null));
+    await showScene(dm, "Yard", run.yardId);
+    await lineIs(WING_NO_WALL);
+    const bar = dm.getByRole("toolbar", { name: `${TOOL} options` });
+    // The dialog has no name of its own, so both scenes are named Dungeon.
+    const make = async (what: string): Promise<string> => {
+      await dungeonDrawn();
+      const known = new Set(Object.keys(state().scenes));
+      await dungeonDialog().getByRole("button", { name: "Make the scene", exact: true }).click();
+      await dungeonDialog().waitFor({ state: "detached", timeout: PLAN_MS });
+      const made = await waitFor(`${what} made`, () => Object.keys(state().scenes).find((id) => !known.has(id)) ?? null, PLAN_MS);
+      await waitFor(`the DM on ${what}`, () => (dmSocket.you?.sceneId === made ? true : null), PLAN_MS);
+      return made;
+    };
+
+    await bar.getByRole("button", { name: "Generate a dungeon", exact: true }).click();
+    const first = await make("the Yard's dungeon");
+    await bar.getByRole("button", { name: /^Builder mode: Brush/ }).waitFor();
+    await dm.locator("[data-rvtt-arrival]").filter({ hasText: "Only you see Dungeon. Players are on Keep." }).filter({ visible: true }).waitFor();
+    assert.equal(state().scenes[first]?.suggestedView, "isometric");
+    assert.equal(state().meta.playerSceneId, run.keepId, "players stay where they were");
+    await shots.take(dm, "dgw-11-made");
+
+    await openSideTab(dm, "Scenes");
+    const form = await openSceneGroup(dm.getByRole("tabpanel", { name: sideTabName("Scenes") }), "New scene");
+    await form.getByRole("radio", { name: "Dungeon", exact: true }).click();
+    await form.getByRole("button", { name: "Generate a dungeon", exact: true }).click();
+    const second = await make("the form's dungeon");
+    assert.equal(state().scenes[second]?.suggestedView, undefined);
   });
 
   test("DGW-5. the pages logged no console errors", () => {
