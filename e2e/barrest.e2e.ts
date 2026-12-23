@@ -210,7 +210,7 @@ restFile(null, () => {
               await pickTool(dm, "Ruler");
               const sheet = await openPanel(dm, "Outliner");
               await sheet.getByLabel("Search the scene").fill("Goblin 1");
-              await sheet.getByRole("button", { name: /^Goblin 1/ }).first().click();
+              await sheet.getByRole("treeitem", { name: /^Goblin 1/ }).first().click();
             },
           },
         ];

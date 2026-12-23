@@ -146,7 +146,7 @@ describe("The outliner's Other floors", { concurrency: false }, () => {
     await ops.send({ t: "token.create", token: { id: run.tGoblin, sceneId: run.ground, kind: "monster", name: "Goblin", ownerIds: [], x: 8, y: 4, size: "medium", visibility: "all", disposition: "hostile", actor: { inline: actor(10) } } });
     await ops.send({ t: "token.create", token: { id: run.tSpirit, sceneId: run.ground, kind: "npc", name: "Wildfire Spirit", ownerIds: [], x: 5, y: 4, companion: { of: run.thorn, turn: "shared" }, ...at, actor: { inline: actor(10) } } });
     const panel = await openOutliner(dm);
-    await panel.getByRole("button", { name: /^Goblin/ }).waitFor();
+    await panel.getByRole("treeitem", { name: /^Goblin/ }).waitFor();
     assert.equal(await chip(dm, /^Other floors/).count(), 0, "no chip on a scene of one floor");
     assert.equal(await otherRows(dm).count(), 0);
     await shots.take(dm, "fl4l-0-one-floor");
@@ -174,9 +174,9 @@ describe("The outliner's Other floors", { concurrency: false }, () => {
     await shots.take(dm, "fl4l-1-other-floors");
     await panel.getByLabel("Search the scene").fill("attic");
     await waitFor("the search narrows to the Attic", async () => ((await otherRows(dm).count()) === 2 ? true : null));
-    assert.equal(await panel.getByRole("button", { name: /^Goblin/ }).count(), 0);
+    assert.equal(await panel.getByRole("treeitem", { name: /^Goblin/ }).count(), 0);
     await panel.getByLabel("Search the scene").fill("companion");
-    const spirit = panel.getByRole("button", { name: /^Wildfire Spirit/ });
+    const spirit = panel.getByRole("treeitem", { name: /^Wildfire Spirit/ });
     await spirit.waitFor();
     assert.doesNotMatch(await spirit.innerText(), /Away from/, "Thorn's twin one floor up still counts as Thorn on the scene");
     await panel.getByLabel("Search the scene").fill("");

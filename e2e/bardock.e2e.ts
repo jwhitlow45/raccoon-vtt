@@ -788,7 +788,7 @@ describe("raccoon-vtt: the docked token action bar", { timeout: 900_000 }, () =>
       await dm.getByRole("region", { name: "Panels" }).getByRole("button", { name: "Outliner", exact: true }).click();
       const outliner = dm.locator('section[aria-label="Outliner"]');
       await outliner.getByLabel("Search the scene").fill("Thorn");
-      await outliner.getByRole("button", { name: /^Thorn/ }).first().click();
+      await outliner.getByRole("treeitem", { name: /^Thorn/ }).first().click();
     }
     await dm.getByRole("dialog", { name: "Thorn actions" }).waitFor();
     await dm.getByRole("button", { name: "Fit the map to the screen" }).click();
@@ -833,7 +833,7 @@ describe("raccoon-vtt: the docked token action bar", { timeout: 900_000 }, () =>
     await dm.getByRole("region", { name: "Panels" }).getByRole("button", { name: "Outliner", exact: true }).click();
     const outliner = dm.locator('section[aria-label="Outliner"]');
     await outliner.getByLabel("Search the scene").fill("Thorn");
-    await outliner.getByRole("button", { name: /^Thorn/ }).first().click();
+    await outliner.getByRole("treeitem", { name: /^Thorn/ }).first().click();
     await dm.getByRole("dialog", { name: "Thorn actions" }).waitFor();
     const row = dm.getByRole("button", { name: /^Concentration save/ });
     await row.waitFor();
