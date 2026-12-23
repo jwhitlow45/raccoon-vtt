@@ -38,12 +38,12 @@ function heard(markup: string): string {
 const tagOf = (markup: string) => /<(?:button|a|input)[^>]*>/.exec(markup)![0];
 
 describe("a control that can be busy", () => {
-  test("keeps its words and stays in reach of the keyboard, and what is happening is said beside it and not shown", () => {
+  test("keeps its words and stays in reach of the keyboard, and has a place beside it for what is said once the work has lasted a moment", () => {
     const rest = html(h(Main, { busy: false, busyWords: "Saving", children: "Save" }));
     const busy = html(h(Main, { busy: true, busyWords: "Saving", children: "Save" }));
     const parts = (markup: string) => [heard(markup.slice(0, markup.indexOf("</button>"))), heard(markup.slice(markup.indexOf("</button>") + 9))];
     assert.deepEqual(parts(rest), ["Save", ""]);
-    assert.deepEqual(parts(busy), ["Save", "Saving"]);
+    assert.deepEqual(parts(busy), ["Save", ""], "a quick save says nothing");
     for (const markup of [rest, busy]) {
       assert.match(markup, /<\/button><span role="status" style="position:absolute/, "the place of what is said is there from the start, and unseen");
       assert.ok(!/\sdisabled(=|\s|>)/.test(tagOf(markup)), "never disabled, or it would lose the focus");

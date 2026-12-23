@@ -1,5 +1,4 @@
 import { useId, type ButtonHTMLAttributes, type CSSProperties, type MouseEvent, type ReactNode, type Ref } from "react";
-import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { KIND_SIZES, type KindName, type KindState } from "../../lib/kindLooks.ts";
 import { theme } from "../../lib/theme.ts";
 import { useHeld } from "../Held.tsx";
@@ -8,6 +7,7 @@ import { Spinner } from "../Loading.tsx";
 import { useMeasuring } from "../measuring.ts";
 import { addsWords, useTooltip } from "../Tooltip.tsx";
 import { LOOKS, lookless, wear } from "./look.ts";
+import { Said } from "./Said.tsx";
 import { signHang } from "./signs.ts";
 
 /** What every kind takes from a caller: names, ids and handlers. Never a style, so a screen can't draw a kind its own way. */
@@ -24,7 +24,8 @@ export type OwnProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "style" | "
  * left out, on one that may be busy.
  *
  * `busyWords` ("Saving") are said once to a screen reader and not shown:
- * most of them don't tell what `aria-busy` on a button means.
+ * most of them don't tell what `aria-busy` on a button means. Work that takes
+ * less than a moment says nothing (Said.tsx).
  */
 export type Busy = { busy?: undefined; busyWords?: undefined } | { busy: boolean; busyWords: string };
 
@@ -214,11 +215,7 @@ export function Press(
     <>
       {control}
       {alone ? tooltip.tip : null}
-      {speaks ? (
-        <span role="status" style={VISUALLY_HIDDEN}>
-          {says || (busy ? busyWords : "")}
-        </span>
-      ) : null}
+      {speaks ? <Said asks={says} busy={busy} busyWords={busyWords} /> : null}
     </>
   );
 }

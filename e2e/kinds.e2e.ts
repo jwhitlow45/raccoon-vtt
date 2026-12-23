@@ -571,9 +571,18 @@ describe("the controls by kind, on the kit page", { timeout: 240_000 }, () => {
     const rest = await box(save);
     assert.equal(await said(), "");
     await save.focus();
+    // How long the work had lasted as its words came, told by the page's own clock.
+    await live.getByRole("status").evaluate((el) => {
+      const dom = globalThis as unknown as { saidAfter?: number; MutationObserver: new (heard: () => void) => { observe(el: unknown, what: object): void }; document: { activeElement: unknown } };
+      let began = 0;
+      new dom.MutationObserver(() => (began ||= performance.now())).observe(dom.document.activeElement, { attributeFilter: ["aria-busy"] });
+      new dom.MutationObserver(() => (dom.saidAfter ??= performance.now() - began)).observe(el, { childList: true, characterData: true, subtree: true });
+    });
     await page.keyboard.press("Enter");
     assert.equal(await save.getAttribute("aria-busy"), "true");
-    assert.equal(await said(), "Saving");
+    await comesTo(said, "Saving", "said, and not shown");
+    const after = await page.evaluate(() => (globalThis as unknown as { saidAfter: number }).saidAfter);
+    assert.ok(after >= 290 && after < 1000, `a quick save says nothing: this one spoke after ${after.toFixed(0)} ms`);
     assert.equal(await save.locator(".rvtt-spin").evaluateAll((els) => els.filter((el) => (globalThis as unknown as Dom).getComputedStyle(el as unknown as El).visibility !== "hidden").length), 1);
     assert.deepEqual(await box(save), rest);
     await page.keyboard.press("Enter");
