@@ -5,6 +5,7 @@ import type { ActorTarget } from "#shared/protocol.ts";
 import { CLASS_NAMES, levelUps } from "#shared/rules/classResources.ts";
 import type { IconName } from "../../components/Icon.tsx";
 import { Help } from "../../components/Panel.tsx";
+import { inRoomOf } from "../../lib/handBack.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomScope } from "../../state/scope.ts";
 import { partMark } from "../modules/gate.ts";
@@ -34,14 +35,16 @@ const BOX = { add: "data-uses-add", classes: "data-uses-classes" } as const;
  * for the Classes sheet to the Classes line's control, else the section's
  * first control, never the page (D-261024-43). A panel drawn anew while the
  * sheet was open, as when a tablet turns across 900 px, holds this
- * character's Uses in another section, found by its boxes' id.
+ * character's Uses in another section of the same Room, found by its boxes'
+ * id.
  */
 export function usesHome(from: Pick<HTMLElement, "closest"> | null, characterId: string, first: keyof typeof BOX, doc: Pick<Document, "querySelectorAll"> = document): () => HTMLElement | null {
   const section = from?.closest("section") ?? null;
+  const inRoom = inRoomOf(from);
   return () => {
     // Read off each box, not put into the selector: an id may hold any character.
     const boxes = [...doc.querySelectorAll(`[${BOX.add}], [${BOX.classes}]`)];
-    const here = section?.isConnected ? section : boxes.find((el) => [BOX.add, BOX.classes].some((box) => el.getAttribute(box) === characterId))?.closest("section");
+    const here = section?.isConnected ? section : boxes.find((el) => [BOX.add, BOX.classes].some((box) => el.getAttribute(box) === characterId) && inRoom(el))?.closest("section");
     return here?.querySelector<HTMLElement>(`[${BOX[first]}] button`) ?? here?.querySelector<HTMLElement>("button") ?? null;
   };
 }

@@ -3,6 +3,7 @@ import type { Character } from "#shared/model.ts";
 import { Icon } from "../../components/Icon.tsx";
 import { Group, GROUP_FOLD, Help } from "../../components/Panel.tsx";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
+import { inRoomOf } from "../../lib/handBack.ts";
 import { holdKey } from "../../lib/heldKey.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomScope, type RoomScope } from "../../state/scope.ts";
@@ -28,17 +29,18 @@ export function useSetupSteps(character: Character): SetupStep[] {
 
 /**
  * Where focus goes as the editor a step opened closes with the step's button
- * gone. A page drawn anew, as when a tablet turns across 900 px, holds the
- * same button in another element. A Save that finished the step leaves the
+ * gone. A page drawn anew in the same Room, as when a tablet turns across
+ * 900 px, holds the same button in another element. A Save that finished the step leaves the
  * next open one: the steps after it first, then those before it. With none,
  * focus goes to the group's fold, and once the group has left, to the
  * character's name.
  */
 export function setupHome(from: Pick<HTMLElement, "closest"> | null, characterId: string, step: SetupStepId, doc: Pick<Document, "querySelectorAll"> = document): () => HTMLElement | null {
   const page = from?.closest<HTMLElement>(`[${SETUP_MARK.page}]`) ?? null;
+  const inRoom = inRoomOf(from);
   return () => {
     // Read off each page, not put into the selector: an id may hold any character.
-    const here = page?.isConnected ? page : [...doc.querySelectorAll<HTMLElement>(`[${SETUP_MARK.page}]`)].find((el) => el.getAttribute(SETUP_MARK.page) === characterId);
+    const here = page?.isConnected ? page : [...doc.querySelectorAll<HTMLElement>(`[${SETUP_MARK.page}]`)].find((el) => el.getAttribute(SETUP_MARK.page) === characterId && inRoom(el));
     if (!here) return null;
     const rows = [...here.querySelectorAll<HTMLElement>(`[${SETUP_MARK.step}]`)];
     const at = Math.max(0, rows.findIndex((row) => row.getAttribute(SETUP_MARK.step) === step));

@@ -13,7 +13,7 @@ const { buttonLook } = await import("../../components/looks.ts");
 const { createRoot } = await import("react-dom/client");
 const { RoomProvider, useRoomView } = await import("../../state/view.ts");
 const { RoomScope, RoomScopeProvider, useScoped } = await import("../../state/scope.ts");
-const { useHandBack } = await import("../../lib/handBack.ts");
+const { ROOM_PREVIEW, useHandBack } = await import("../../lib/handBack.ts");
 const { openPcStatsSlot, closePcStats } = await import("../pcstats/open.ts");
 const { closeSetupSheet, setupSheetSlot } = await import("./characterPage.ts");
 const { CharacterPage } = await import("./CharacterCard.tsx");
@@ -34,13 +34,15 @@ function Hosts() {
 let leave = async () => {};
 afterEach(() => leave());
 
-/** Bree's page on the test page, with the hosts beside it. */
-async function bree(made: Partial<Character> = {}, you = P1) {
+/** Bree's page on the test page, with the hosts beside it, in a Room of its own: "view as a player"'s with `preview`. A test may draw the DM's and a preview's. */
+async function bree(made: Partial<Character> = {}, you = P1, preview = false) {
+  const others = leave;
   const scope = new RoomScope();
   const sent: ClientOp[] = [];
   const view = room({ characters: { bree: character("bree", { name: "Bree", ...made }) }, tokens: { tbree: token("tbree", { kind: "pc", name: "Bree", actor: { ref: "bree" } }), masked: token("masked", { kind: "pc", name: "Stranger", actor: { ref: "bree" } }) } });
   const store = createStore(() => ({ view, roomId: "r1", connection: "open", you, sceneId: "s1", pending: [], settled: new Map(), refusals: new Map(), local: { selectedIds: [], multi: false } }));
-  let at = place();
+  const at = place();
+  if (preview) at.root.setAttribute(ROOM_PREVIEW, "");
   let root = createRoot(at.root as never);
   const Drawn = (props: { page: string }) => {
     const c = useRoomView((s) => s.view!.characters.bree!);
@@ -65,7 +67,8 @@ async function bree(made: Partial<Character> = {}, you = P1) {
     await settled();
     scope.dispose();
     at.remove();
-    leave = async () => {};
+    leave = others;
+    await others();
   };
   const step = (id: SetupStepId): PageElement | null => at.root.querySelector(`[data-setup-step="${id}"]`);
   return {
@@ -247,6 +250,17 @@ describe("where focus goes as a step's editor closes", () => {
     assert.equal(was.isConnected, false);
     await b.close();
     assertFocus(b.button("statBlock"));
+  });
+
+  test("with View as a player open over the DM's page, each finds the button in its own Room", async () => {
+    const dm = await bree({}, DM);
+    const seen = await bree({}, P1, true);
+    for (const [b, room] of [[seen, "the preview"], [dm, "the DM's page"]] as const) {
+      await openFrom(b, "statBlock");
+      await b.drawnAnew();
+      await b.close();
+      assertFocus(b.button("statBlock"), room);
+    }
   });
 
   test("folded meanwhile, the group's own row", async () => {

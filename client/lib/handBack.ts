@@ -12,6 +12,20 @@ import { useLayoutEffect, useRef } from "react";
  */
 export type HandBack = { opener: HTMLElement | null; fallback?: () => HTMLElement | null };
 
+/** Marks the dialog of "view as a player", which draws a whole second Room over the DM's (features/dm/PlayerPreview.tsx). */
+export const ROOM_PREVIEW = "data-room-preview";
+
+/**
+ * Whether an element is in the Room that `from` is in: the DM's own page, or
+ * the preview open over it. A fallback that looks a control up again asks
+ * this, since both can show the same character, and the DM's page behind a
+ * preview takes no focus. Read off `from` at once, while it is on the page.
+ */
+export function inRoomOf(from: Pick<HTMLElement, "closest"> | null): (el: Pick<HTMLElement, "closest">) => boolean {
+  const preview = from?.closest(`[${ROOM_PREVIEW}]`) ?? null;
+  return (el) => el.closest(`[${ROOM_PREVIEW}]`) === preview;
+}
+
 /**
  * The hand-back's one step, after the dialog closed and gave focus back
  * where it could. Focus that is somewhere else by now is no one's choice,

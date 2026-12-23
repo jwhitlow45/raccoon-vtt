@@ -10,6 +10,7 @@ import { DM, P1, actor, character, room, token } from "#shared/testutil.ts";
 
 const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
+const { ROOM_PREVIEW } = await import("../../lib/handBack.ts");
 const { UsesSection, usesHome, NOTHING_TO_LIST, NOTHING_TO_LIST_NO_DDB } = await import("./UsesSection.tsx");
 const { resetAllFeatures, setModuleShown } = await import("../modules/store.ts");
 const { CombatUses } = await import("./CombatUses.tsx");
@@ -54,13 +55,14 @@ const named = (markup: string, name: string) => buttons(markup).find((b) => b.in
 
 describe("where focus goes as a sheet Uses opened closes, its opener gone", () => {
   /** A Uses section of the page holding a button in each of `boxes`, after a first button of its own. */
-  const drawnSection = (characterId: string, boxes: readonly string[], isConnected = true) => {
+  const drawnSection = (characterId: string, boxes: readonly string[], isConnected = true, preview: object | null = null) => {
     const section = { isConnected, querySelector: (at: string) => (at === "button" ? `${characterId}'s first button` : (boxes.find((box) => at === `[${box}] button`) ?? null)) };
-    return { section, boxes: boxes.map((box) => ({ getAttribute: (name: string) => (name === box ? characterId : null), closest: () => section })) };
+    const closest = (at: string) => (at === "section" ? section : at === `[${ROOM_PREVIEW}]` ? preview : null);
+    return { closest, boxes: boxes.map((box) => ({ getAttribute: (name: string) => (name === box ? characterId : null), closest })) };
   };
   type Drawn = ReturnType<typeof drawnSection>;
   const home = (from: Drawn | null, first: "add" | "classes", ...page: Drawn[]) =>
-    usesHome(from && ({ closest: () => from.section } as never), "bree", first, { querySelectorAll: () => page.flatMap((s) => s.boxes) } as never)();
+    usesHome(from as never, "bree", first, { querySelectorAll: () => page.flatMap((s) => s.boxes) } as never)();
   const both = ["data-uses-classes", "data-uses-add"];
 
   test("the control of the sheet it closed, in the section that opened it, else that section's first button", () => {
@@ -77,6 +79,13 @@ describe("where focus goes as a sheet Uses opened closes, its opener gone", () =
     assert.equal(home(gone, "add", cyra, drawnSection("bree", ["data-uses-classes"])), "bree's first button");
     assert.equal(home(null, "add", cyra, drawnSection("bree", ["data-uses-add"])), "data-uses-add");
     assert.equal(home(gone, "add", cyra), null);
+  });
+
+  test("with View as a player open, only the Uses of the same Room, the DM's page or the preview", () => {
+    const preview = {};
+    const [dm, seen] = [drawnSection("bree", ["data-uses-add"]), drawnSection("bree", ["data-uses-classes"], true, preview)];
+    assert.equal(home(drawnSection("bree", both, false, preview), "classes", dm, seen), "data-uses-classes");
+    assert.equal(home(drawnSection("bree", both, false), "add", seen, dm), "data-uses-add");
   });
 });
 

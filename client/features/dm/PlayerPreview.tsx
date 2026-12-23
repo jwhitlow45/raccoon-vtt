@@ -4,6 +4,7 @@ import { useStore } from "zustand";
 import { Button } from "../../components/Button.tsx";
 import { Notice } from "../../components/Notice.tsx";
 import { StatusBand } from "../../components/StatusBand.tsx";
+import { ROOM_PREVIEW } from "../../lib/handBack.ts";
 import { useModalDialog } from "../../lib/modalDialog.ts";
 import { useUiScale } from "../device/settings.ts";
 import { theme } from "../../lib/theme.ts";
@@ -179,6 +180,7 @@ export function PlayerPreview(props: {
   return createPortal(
     <dialog
       ref={dialog}
+      {...{ [ROOM_PREVIEW]: "" }}
       aria-modal="true"
       aria-label={`Viewing as ${name}`}
       tabIndex={-1}
