@@ -529,7 +529,7 @@ describe("raccoon-vtt DM tools run", { timeout: 300_000 }, () => {
 
   test("10. the log exports as Markdown, the player's without the hidden monster", async () => {
     // The Dice tab took the Log's place in the row, so the Log may stand behind More (docs/design/design-v1-dice.md 8.1).
-    await openSideTab(dm, "Log");
+    await openSideTab(dm, "Chat");
     await dm.getByRole("button", { name: "Export", exact: true }).click();
     const dmFile = await exportEverything(dm);
     assert.match(dmFile, new RegExp(`^# ${run.roomName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}: log`));
@@ -538,7 +538,7 @@ describe("raccoon-vtt DM tools run", { timeout: 300_000 }, () => {
     await shots.take(dm, "tools-log-export");
     await dm.keyboard.press("Escape");
 
-    await openPhonePanel(player, "Log");
+    await openPhonePanel(player, "Chat");
     await player.getByRole("button", { name: "Export", exact: true }).tap();
     const playerFile = await exportEverything(player);
     assert.ok(playerFile.includes("Thorn rolled 15 on a Dexterity saving throw against DC 12: pass."), playerFile);
@@ -552,7 +552,7 @@ describe("raccoon-vtt DM tools run", { timeout: 300_000 }, () => {
       await ops.send({ t: "log.chat", text: `History line ${i}` });
       if (i % 40 === 0) await new Promise((resolve) => setTimeout(resolve, 1000));
     }
-    const sheet = player.locator('dialog[data-rvtt-sheet][aria-label="Log"]');
+    const sheet = player.locator('dialog[data-rvtt-sheet][aria-label="Chat"]');
     await sheet.getByText("History line 560", { exact: true }).waitFor();
     const rows = sheet.locator("ol > li");
     const older = sheet.getByRole("button", { name: "Show older", exact: true });
@@ -677,7 +677,7 @@ describe("raccoon-vtt DM tools run", { timeout: 300_000 }, () => {
   });
 
   test("logc-2. the export sheet pages older sessions, and a file too large to hold offers the browser's own download", async () => {
-    await openSideTab(dm, "Log");
+    await openSideTab(dm, "Chat");
     const day = Date.UTC(2026, 8, 1);
     const sessions = (from: number, to: number) =>
       Array.from({ length: from - to + 1 }, (_, i) => {

@@ -360,16 +360,16 @@ describe("raccoon-vtt what an attack roll means", { timeout: 420_000, concurrenc
     const theirs = await waitFor("the attack on Riley's phone", () => diceLines(rileySocket).slice(seen).find((l) => l.data.batch === whole.data.batch) ?? null);
     assert.ok(!("ac" in theirs.data), "Riley's copy holds the AC");
     assert.ok(!rileySocket.received.some((f) => f.includes(`"ac":${TYPED_AC}`)), "a frame to Riley's phone holds the AC");
-    await openSideTab(dm, "Log");
-    await dm.getByRole("tabpanel", { name: /^Log/ }).getByText(new RegExp(`against AC ${TYPED_AC}: `)).first().waitFor();
+    await openSideTab(dm, "Chat");
+    await dm.getByRole("tabpanel", { name: /^Chat/ }).getByText(new RegExp(`against AC ${TYPED_AC}: `)).first().waitFor();
 
     await riley.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Panels/ }).tap();
-    await riley.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Log/ }).tap();
-    const log = riley.getByRole("region", { name: "Log" });
+    await riley.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Chat/ }).tap();
+    const log = riley.getByRole("region", { name: "Chat" });
     await log.getByText(/Shortsword/).first().waitFor();
     assert.equal(await log.getByText(/against AC|: hit|: miss|Critical Hit/).count(), 0, "Riley's Log reads a verdict");
     await shots.take(riley, "fa-5-riley-log");
-    await closeSheet(riley, "Log");
+    await closeSheet(riley, "Chat");
     const dice = await openDice(riley);
     const rows = dice.locator("[data-roll-row]").filter({ hasText: "Shortsword" });
     await rows.first().waitFor();

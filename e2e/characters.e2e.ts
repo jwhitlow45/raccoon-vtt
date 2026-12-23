@@ -454,8 +454,8 @@ describe("raccoon-vtt: deleting characters", { timeout: 600_000 }, () => {
     const said = "Pat deleted Bree, with 2 tokens, 1 companion and its place in the fight.";
     assert.ok(state.log.some((e) => e.data?.type === "characterDeleted"), "the DM's log holds the line");
     // At 1280 x 800 the Log stands in the tab row. openSideTab takes it from More too, where a narrower row has no room for it.
-    await openSideTab(dm, "Log");
-    await dm.getByRole("tabpanel", { name: sideTabName("Log") }).getByText(said, { exact: true }).waitFor();
+    await openSideTab(dm, "Chat");
+    await dm.getByRole("tabpanel", { name: sideTabName("Chat") }).getByText(said, { exact: true }).waitFor();
     await shots.take(dm, "characters-dm-log-player-delete");
     assert.equal(patSocket.everSaw("characterDeleted"), false, "the line never reached Pat");
     patConsole.expectSocketFailures = false;

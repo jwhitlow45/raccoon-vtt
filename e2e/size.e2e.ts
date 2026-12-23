@@ -469,7 +469,7 @@ describe("raccoon-vtt dialogs at the larger interface sizes", { timeout: 600_000
         await closeDialog(pageEditor);
 
         // Modal: the log's export.
-        await openPanel("Log", phone);
+        await openPanel("Chat", phone);
         await page.getByRole("button", { name: "Export", exact: true }).click();
         const exportLog = page.getByRole("dialog", { name: "Export the log" });
         // Each row's Export is named by its row: the first is the newest evening's.

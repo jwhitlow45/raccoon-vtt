@@ -195,8 +195,8 @@ async function nameField(panel: Locator, name: string, label: "Character name" |
 
 /** The lines of a wide page's Log, as text. */
 async function logOf(seat: Seat): Promise<string> {
-  await openSideTab(seat.page, "Log");
-  return (await seat.page.getByRole("tabpanel", { name: sideTabName("Log") }).innerText()).replace(/\s+/g, " ");
+  await openSideTab(seat.page, "Chat");
+  return (await seat.page.getByRole("tabpanel", { name: sideTabName("Chat") }).innerText()).replace(/\s+/g, " ");
 }
 
 async function logHas(seat: Seat, words: string): Promise<void> {

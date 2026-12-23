@@ -272,7 +272,7 @@ describe("raccoon-vtt table basics", { timeout: 120_000 }, () => {
       await dm.goto(`${server.origin}/r/${run.roomId}`);
       await dm.getByRole("status", { name: "Connected" }).first().waitFor();
     }
-    await openPanel(dm, "Log");
+    await openPanel(dm, "Chat");
     const snapshots = dmSocket.snapshotBytes.length;
     await dm.reload();
     await waitFor("the snapshot after the reload", () => dmSocket.snapshotBytes.length > snapshots || null);

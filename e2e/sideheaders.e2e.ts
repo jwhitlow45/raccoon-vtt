@@ -532,10 +532,10 @@ describe("raccoon-vtt: the side panel's compact headers", { timeout: 900_000 }, 
       await page.getByRole("status", { name: "Connected" }).first().waitFor();
       await page.locator(".konvajs-content").first().waitFor();
       await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Panels/ }).tap();
-      await page.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Log/ }).tap();
-      const sheet = page.locator('dialog[data-rvtt-sheet][aria-label="Log"]');
+      await page.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Chat/ }).tap();
+      const sheet = page.locator('dialog[data-rvtt-sheet][aria-label="Chat"]');
       await sheet.waitFor();
-      assert.equal(await sheet.getByRole("heading", { name: "Log", exact: true }).count(), 1, "one header names the Log");
+      assert.equal(await sheet.getByRole("heading", { name: "Chat", exact: true }).count(), 1, "one header names the Log");
       await shots.take(page, "sideheaders-ic2-phone-sheet");
       assert.deepEqual(watch.errors, [], "the phone's page logged errors");
     } finally {

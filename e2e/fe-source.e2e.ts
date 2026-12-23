@@ -106,13 +106,13 @@ async function roll(socket: OpSocket, to: "all" | "dm", rolls: Record<string, un
 
 /** Riley's Log sheet on the phone, opened from Panels. */
 async function rileyLog(): Promise<Locator> {
-  const sheet = riley.locator('dialog[data-rvtt-sheet][aria-label="Log"]');
+  const sheet = riley.locator('dialog[data-rvtt-sheet][aria-label="Chat"]');
   if (!(await sheet.isVisible())) {
     await riley.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Panels/ }).tap();
-    await riley.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Log/ }).tap();
+    await riley.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Chat/ }).tap();
     await sheet.waitFor();
   }
-  return riley.getByRole("region", { name: "Log" });
+  return riley.getByRole("region", { name: "Chat" });
 }
 
 /** The bar's whole HP entry set to Heal. The resting strip shows Use only where it fits its row, so the bar is expanded first. */
@@ -122,13 +122,13 @@ async function healMode(bar: Locator): Promise<void> {
 }
 
 async function closeRileyLog(): Promise<void> {
-  const close = riley.getByRole("button", { name: "Close Log" });
+  const close = riley.getByRole("button", { name: "Close Chat" });
   if (await close.isVisible()) await close.tap();
 }
 
 async function dmLog(): Promise<Locator> {
-  await openSideTab(dm, "Log");
-  return dm.getByRole("tabpanel", { name: /^Log/ });
+  await openSideTab(dm, "Chat");
+  return dm.getByRole("tabpanel", { name: /^Chat/ });
 }
 
 /** Waits for a Log row whose whole text matches. */

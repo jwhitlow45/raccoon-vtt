@@ -1366,7 +1366,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     assert.deepEqual(lines, ["Spiritual Weapon", "Wildfire Spirit"]);
     assert.equal(anaSocket.state!.log.some((e) => e.data?.type === "companion"), false, "the line is the DM's alone");
     // The Dice tab took the Log's place in the row, so the Log may stand behind More (docs/design/design-v1-dice.md 8.1).
-    await openSideTab(dm, "Log");
+    await openSideTab(dm, "Chat");
     await dm.getByText("Ana added Wildfire Spirit beside Bree.").waitFor();
     await shots.take(dm, "combat-companion-log");
     // Neither is offered a row: not in Ana's Your creatures, nor in the DM's Everyone here.
@@ -1620,7 +1620,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
       const sphere = await waitFor("Flaming Sphere in the DM's view", () => Object.values(dmSocket.state?.tokens ?? {}).find((t) => t.name === "Flaming Sphere"));
       await characters.getByRole("button", { name: "Cancel" }).first().click();
       await characters.getByRole("button", { name: "Add a companion" }).waitFor();
-      const log = await openPanel("Log", characters);
+      const log = await openPanel("Chat", characters);
       hold = false;
       for (const m of held.splice(0)) toPage!(m);
       // The answer arrives with the frames held back, and the page has it within moments: the Log stays open, nothing selected.
@@ -2380,8 +2380,8 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     assert.equal(await ana.locator("[data-apply-to], [data-toast-sends]").count(), 0, "Ana's computer offers chips for the DM's secret roll");
     assert.equal(await ana.locator("[data-toast]").filter({ hasText: /Scimitar/ }).count(), 0, "a toast of the secret roll on Ana's computer");
     // Two secret rolls with nothing between them are one row of her Log.
-    await openSideTab(ana, "Log");
-    const anaLog = ana.getByRole("tabpanel", { name: sideTabName("Log") });
+    await openSideTab(ana, "Chat");
+    const anaLog = ana.getByRole("tabpanel", { name: sideTabName("Chat") });
     await anaLog.getByText("Dana the DM rolled 2 times in secret.", { exact: true }).last().waitFor();
     await openSideTab(ana, "Initiative");
 
@@ -3312,7 +3312,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     }
     await ops.send({ t: "actor.hp", target: { tokenId: bugbears[0]! }, change: { kind: "damage", amount: 3 } });
     await setUp(dm, dmCdp, { ...DESK, scale: 1 });
-    await openSideTab(dm, "Log");
+    await openSideTab(dm, "Chat");
     await dm.getByText("The DM applied 3 damage to Bugbear (1), 24/27 left.", { exact: true }).waitFor();
     await shots.take(dm, "fe1-names-log-preview");
     // The dead row's unseen word and the Log's longer names, measured where they show (fe1-names alignment).
@@ -3326,12 +3326,12 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     // The side panel's Log where the layout has one, else the sheet from the toolbar's Panels.
     const openLog = async (): Promise<Locator> => {
       if (await dm.getByRole("tablist", { name: "Panels" }).isVisible()) {
-        await openSideTab(dm, "Log");
-        return dm.getByRole("tabpanel", { name: sideTabName("Log") });
+        await openSideTab(dm, "Chat");
+        return dm.getByRole("tabpanel", { name: sideTabName("Chat") });
       }
       await dm.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Panels/ }).click();
-      await dm.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Log/ }).click();
-      const sheet = dm.locator('dialog[data-rvtt-sheet][aria-label="Log"]');
+      await dm.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Chat/ }).click();
+      const sheet = dm.locator('dialog[data-rvtt-sheet][aria-label="Chat"]');
       await sheet.waitFor();
       return sheet;
     };

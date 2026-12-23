@@ -251,18 +251,18 @@ describe("raccoon-vtt: where focus goes as layers open and close", { timeout: 60
     await focusIs(dm, "focus on the list's title", (f) => f.tag !== "button" && f.name === "Panels" && f.sheet === "Panels");
     await dm.keyboard.press("Tab");
     await focusIs(dm, "Tab goes on into the sheet", (f) => f.sheet === "Panels" && f.tag !== "body");
-    await tile(dm, "Log").focus();
+    await tile(dm, "Chat").focus();
     await dm.keyboard.press("Enter");
-    await sheet(dm, "Log").waitFor();
+    await sheet(dm, "Chat").waitFor();
     await dm.keyboard.press("Escape");
-    await sheet(dm, "Log").waitFor({ state: "detached" });
+    await sheet(dm, "Chat").waitFor({ state: "detached" });
     await focusIs(dm, "Escape: focus on Panels", onPanels);
     await shots.take(dm, "focus-b3-escape-pair");
 
-    await openByKeys(dm, "Log");
-    await sheet(dm, "Log").getByRole("button", { name: "Close Log" }).focus();
+    await openByKeys(dm, "Chat");
+    await sheet(dm, "Chat").getByRole("button", { name: "Close Chat" }).focus();
     await dm.keyboard.press("Enter");
-    await sheet(dm, "Log").waitFor({ state: "detached" });
+    await sheet(dm, "Chat").waitFor({ state: "detached" });
     await focusIs(dm, "Close Log: focus on Panels", onPanels);
   });
 
@@ -270,10 +270,10 @@ describe("raccoon-vtt: where focus goes as layers open and close", { timeout: 60
     await openRoom(dm, PAIR);
     await pressWithoutFocus(panelsButton(dm));
     await sheet(dm, "Panels").waitFor();
-    await pressWithoutFocus(tile(dm, "Log"));
-    await sheet(dm, "Log").waitFor();
-    await pressWithoutFocus(sheet(dm, "Log").getByRole("button", { name: "Close Log" }));
-    await sheet(dm, "Log").waitFor({ state: "detached" });
+    await pressWithoutFocus(tile(dm, "Chat"));
+    await sheet(dm, "Chat").waitFor();
+    await pressWithoutFocus(sheet(dm, "Chat").getByRole("button", { name: "Close Chat" }));
+    await sheet(dm, "Chat").waitFor({ state: "detached" });
     await focusIs(dm, "focus on Panels", onPanels);
   });
 
@@ -316,12 +316,12 @@ describe("raccoon-vtt: where focus goes as layers open and close", { timeout: 60
 
   test("fe-b3 crossing. a tablet with Log open and focus in it keeps focus on Log as it widens past 900 px and narrows again", async () => {
     await openRoom(dm, { width: 820, height: 1180 });
-    await openByKeys(dm, "Log");
-    await focusIs(dm, "focus in Log's sheet", (f) => f.sheet === "Log");
+    await openByKeys(dm, "Chat");
+    await focusIs(dm, "focus in Log's sheet", (f) => f.sheet === "Chat");
     await dm.setViewportSize({ width: 1180, height: 820 });
-    await focusIs(dm, "wide: focus on Log's tab", (f) => f.tab && /^Log/.test(f.name));
+    await focusIs(dm, "wide: focus on Log's tab", (f) => f.tab && /^Chat/.test(f.name));
     await dm.setViewportSize({ width: 820, height: 1180 });
-    await focusIs(dm, "narrow again: focus on the sheet's title", (f) => f.sheet === "Log" && f.tag !== "button" && f.name === "Log");
+    await focusIs(dm, "narrow again: focus on the sheet's title", (f) => f.sheet === "Chat" && f.tag !== "button" && f.name === "Chat");
     await dm.keyboard.press("Escape");
   });
 
@@ -467,8 +467,8 @@ describe("raccoon-vtt: where focus goes as layers open and close", { timeout: 60
     await dm.keyboard.press("Enter");
     const preview = dm.locator('dialog[aria-label="Viewing as Pat"]');
     await preview.locator(".konvajs-content").first().waitFor();
-    await openSideTab(preview, "Log");
-    await preview.getByRole("tabpanel", { name: "Log" }).getByRole("textbox").first().focus();
+    await openSideTab(preview, "Chat");
+    await preview.getByRole("tabpanel", { name: "Chat" }).getByRole("textbox").first().focus();
     await dm.keyboard.press("Escape");
     await preview.waitFor({ state: "detached" });
     await focusIs(dm, "focus on View", (f) => f.tag === "button" && f.name === "View");
@@ -545,15 +545,15 @@ describe("raccoon-vtt: where focus goes as layers open and close", { timeout: 60
     await phone.getByRole("status", { name: "Connected" }).first().waitFor();
     await phone.locator(".konvajs-content").first().waitFor();
     await panelsButton(phone).tap();
-    await tile(phone, "Log").tap();
-    await sheet(phone, "Log").waitFor();
+    await tile(phone, "Chat").tap();
+    await sheet(phone, "Chat").waitFor();
     await phone.goBack();
-    await sheet(phone, "Log").waitFor({ state: "detached" });
+    await sheet(phone, "Chat").waitFor({ state: "detached" });
     await focusIs(phone, "Back: focus on Panels", onPanels);
 
     await panelsButton(phone).tap();
-    await tile(phone, "Log").tap();
-    const log = sheet(phone, "Log");
+    await tile(phone, "Chat").tap();
+    const log = sheet(phone, "Chat");
     await log.waitFor();
     const box = (await log.boundingBox())!;
     const x = box.x + box.width / 2;

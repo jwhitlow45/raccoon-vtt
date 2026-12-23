@@ -352,8 +352,8 @@ describe("raccoon-vtt: doors by keys, and Escape while placing", { timeout: 600_
     await dm.keyboard.press("t");
     await dm.locator("[data-place-marker]").waitFor();
     await panelsButton().click();
-    await dm.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Log( ?\d+ unread)?$/ }).click();
-    const sheet = dm.getByRole("region", { name: "Log" }).first();
+    await dm.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Chat( ?\d+ unread)?$/ }).click();
+    const sheet = dm.getByRole("region", { name: "Chat" }).first();
     await sheet.waitFor();
     await dm.keyboard.press("Escape");
     await sheet.waitFor({ state: "hidden" });

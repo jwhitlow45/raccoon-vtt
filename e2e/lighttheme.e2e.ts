@@ -1038,7 +1038,7 @@ async function sweepRoom(page: Page, size: { width: number; height: number }, sc
   await sweep("toast", toast.locator("xpath=.."));
   await shots.take(page, `lt-3-${kind}-${scheme}-toast`);
 
-  for (const panel of ["Initiative", "Log", "Dice", "Party"]) {
+  for (const panel of ["Initiative", "Chat", "Dice", "Party"]) {
     // The party bar stands atop the side panel from 900 px up, and is a panel of its own on a phone.
     const docked = page.locator('section[aria-label="Party"]').first();
     const root = panel === "Party" && (await docked.isVisible()) ? docked : await openPanel(page, panel);

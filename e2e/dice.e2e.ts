@@ -2642,8 +2642,8 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
     try {
       await closeAll(page);
       await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Panels/ }).click();
-      await page.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Log/ }).click();
-      await page.locator('dialog[data-rvtt-sheet][aria-label="Log"]').waitFor();
+      await page.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Chat/ }).click();
+      await page.locator('dialog[data-rvtt-sheet][aria-label="Chat"]').waitFor();
       await closeAll(player);
       const total = await patDamage();
       const row = page.locator('[data-toast-form="row"]').filter({ has: page.getByRole("button", { name: new RegExp(`^Pat rolled ${total} for (Thorn, )?Longsword damage`) }) });

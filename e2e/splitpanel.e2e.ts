@@ -413,7 +413,7 @@ describe("raccoon-vtt: two panels in the side panel", { timeout: 1_200_000 }, ()
       return ((await dmCdp.send("Memory.getDOMCounters")) as { nodes: number }).nodes;
     };
     const cycle = async () => {
-      for (const title of ["Log", "Journal", "Library", "Initiative"]) {
+      for (const title of ["Chat", "Journal", "Library", "Initiative"]) {
         await openSideTab(dm, title);
         await js(dm, `document.querySelector("[role=tabpanel]").scrollTop = 80; return null;`);
         await dm.waitForTimeout(60);
@@ -483,12 +483,12 @@ describe("raccoon-vtt: two panels in the side panel", { timeout: 1_200_000 }, ()
 
     // As Safari does it: focus on the page, and Swap pressed without focusing it.
     await belowName(dm, "Initiative").click();
-    await belowMenu(dm).getByRole("menuitemradio", { name: sideTabName("Log") }).click();
-    const message = bottomPane(dm, "Log").getByLabel("Message");
+    await belowMenu(dm).getByRole("menuitemradio", { name: sideTabName("Chat") }).click();
+    const message = bottomPane(dm, "Chat").getByLabel("Message", { exact: true });
     await message.focus();
     await js(dm, `document.activeElement.blur(); return null;`);
     await js(dm, `[...document.querySelectorAll("button")].find((b) => b.getAttribute("aria-label") === "Swap panels").click(); return null;`);
-    await topPane(dm, "Log").waitFor();
+    await topPane(dm, "Chat").waitFor();
     assert.equal(await js<string>(dm, `return document.activeElement === document.body ? "body" : document.activeElement?.tagName;`), "body", "focus stays on the page, never back in the composer");
 
     // A tab press elsewhere replaces the top, and the arrows pass the bottom panel's tab without a swap.
@@ -527,11 +527,11 @@ describe("raccoon-vtt: two panels in the side panel", { timeout: 1_200_000 }, ()
     };
     const near = (a: number, b: number) => Math.abs(a - b) <= 1;
     await oneOnly(dm);
-    await openSideTab(dm, "Log");
-    await scrollPane(topPane(dm, "Log"), 300);
+    await openSideTab(dm, "Chat");
+    await scrollPane(topPane(dm, "Chat"), 300);
     await openSideTab(dm, "Initiative");
-    await openSideTab(dm, "Log");
-    assert.ok(near(await scrollOfPane(topPane(dm, "Log")), 300), "back by its tab, the Log is where it was");
+    await openSideTab(dm, "Chat");
+    assert.ok(near(await scrollOfPane(topPane(dm, "Chat")), 300), "back by its tab, the Log is where it was");
 
     await openSideTab(dm, "Journal");
     // The Journal remembers the page it showed.
@@ -591,33 +591,33 @@ describe("raccoon-vtt: two panels in the side panel", { timeout: 1_200_000 }, ()
 
     await toggleSplit(dm);
     await belowName(dm, "Token").click();
-    await belowMenu(dm).getByRole("menuitemradio", { name: sideTabName("Log") }).click();
-    const logBelow = bottomPane(dm, "Log").locator("[data-pane-body]");
+    await belowMenu(dm).getByRole("menuitemradio", { name: sideTabName("Chat") }).click();
+    const logBelow = bottomPane(dm, "Chat").locator("[data-pane-body]");
     await scrollPane(logBelow, 200);
-    await belowName(dm, "Log").click();
+    await belowName(dm, "Chat").click();
     await belowMenu(dm).getByRole("menuitemradio", { name: sideTabName("Journal") }).click();
     await bottomPane(dm, "Journal").waitFor();
     await belowName(dm, "Journal").click();
-    await belowMenu(dm).getByRole("menuitemradio", { name: sideTabName("Log") }).click();
-    assert.ok(near(await scrollOfPane(bottomPane(dm, "Log").locator("[data-pane-body]")), 200), "below, the Log is where it was");
+    await belowMenu(dm).getByRole("menuitemradio", { name: sideTabName("Chat") }).click();
+    assert.ok(near(await scrollOfPane(bottomPane(dm, "Chat").locator("[data-pane-body]")), 200), "below, the Log is where it was");
 
     await swapButton(dm).click();
-    await topPane(dm, "Log").waitFor();
-    assert.ok(near(await scrollOfPane(topPane(dm, "Log")), 200), "a swap keeps it");
+    await topPane(dm, "Chat").waitFor();
+    assert.ok(near(await scrollOfPane(topPane(dm, "Chat")), 200), "a swap keeps it");
     await openSideTab(dm, "Journal");
-    await openSideTab(dm, "Log");
-    assert.ok(near(await scrollOfPane(topPane(dm, "Log")), 200), "after a swap, back by its tab, the Log is where it was");
+    await openSideTab(dm, "Chat");
+    assert.ok(near(await scrollOfPane(topPane(dm, "Chat")), 200), "after a swap, back by its tab, the Log is where it was");
   });
 
   test("3. the bar's name lists every panel: the bottom one checked, the top one noted, a pick lands below with focus on its name", async () => {
-    await splitWith(dm, "Initiative", "Log");
-    await belowName(dm, "Log").click();
+    await splitWith(dm, "Initiative", "Chat");
+    await belowName(dm, "Chat").click();
     const list = belowMenu(dm);
     await list.waitFor();
     // Each item's title, after its panel's icon, which a screen reader does not hear (docs/design/design-v1-icons-2.md 3.1).
     const items = await list.getByRole("menuitemradio").evaluateAll((els) => els.map((el) => ((el as unknown as { querySelector(s: string): DomEl | null }).querySelector(":scope > :not([aria-hidden])")?.textContent ?? "").trim()));
-    assert.deepEqual(items, ["Token", "Initiative", "Dice", "Log", "Journal", "Areas", "DM", "Scenes", "Sound", "Time", "Monsters", "Encounters", "Characters", "Outliner", "Library", "Menu"]);
-    assert.equal(await list.getByRole("menuitemradio", { name: sideTabName("Log") }).getAttribute("aria-checked"), "true");
+    assert.deepEqual(items, ["Token", "Initiative", "Dice", "Chat", "Journal", "Areas", "DM", "Scenes", "Sound", "Time", "Monsters", "Encounters", "Characters", "Outliner", "Library", "Menu"]);
+    assert.equal(await list.getByRole("menuitemradio", { name: sideTabName("Chat") }).getAttribute("aria-checked"), "true");
     assert.equal(await described(list.getByRole("menuitemradio", { name: "Initiative" })), "Shown on top");
     assert.ok(((await list.getByRole("menuitemradio", { name: "Initiative" }).textContent()) ?? "").includes("on top"));
     await shots.take(dm, "splitpanel-dm-panel-below-menu");
@@ -627,8 +627,8 @@ describe("raccoon-vtt: two panels in the side panel", { timeout: 1_200_000 }, ()
 
     // The Log below counts as on screen, so a message there marks no unread.
     await belowName(dm, "Journal").click();
-    await belowMenu(dm).getByRole("menuitemradio", { name: sideTabName("Log") }).click();
-    await bottomPane(dm, "Log").waitFor();
+    await belowMenu(dm).getByRole("menuitemradio", { name: sideTabName("Chat") }).click();
+    await bottomPane(dm, "Chat").waitFor();
     const patCookie = (await patContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
     const patOps = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie: patCookie });
     try {
@@ -636,10 +636,10 @@ describe("raccoon-vtt: two panels in the side panel", { timeout: 1_200_000 }, ()
     } finally {
       patOps.close();
     }
-    await bottomPane(dm, "Log").getByText("Is anyone reading this?").waitFor();
+    await bottomPane(dm, "Chat").getByText("Is anyone reading this?").waitFor();
     await dm.waitForTimeout(300);
     assert.equal(await tablist(dm).getByRole("tab", { name: /unread/ }).count(), 0, "the Log below marks nothing unread");
-    await belowName(dm, "Log").click();
+    await belowName(dm, "Chat").click();
     await belowMenu(dm).getByRole("menuitemradio", { name: sideTabName("Journal") }).click();
     await bottomPane(dm, "Journal").waitFor();
     await belowName(dm, "Journal").click();
@@ -649,7 +649,7 @@ describe("raccoon-vtt: two panels in the side panel", { timeout: 1_200_000 }, ()
   });
 
   test("4. links: Stat block, Details, /, a pin's page and the turn strip, with two panels and with one", async () => {
-    await splitWith(dm, "Initiative", "Log");
+    await splitWith(dm, "Initiative", "Chat");
     await rowStatBlock(topPane(dm, "Initiative"));
     await bottomPane(dm, "Token").waitFor();
     assert.equal(await topPane(dm, "Initiative").count(), 1, "Initiative stays on top");
@@ -660,8 +660,8 @@ describe("raccoon-vtt: two panels in the side panel", { timeout: 1_200_000 }, ()
     await dm.keyboard.press("Escape");
 
     await belowName(dm, "Token").click();
-    await belowMenu(dm).getByRole("menuitemradio", { name: sideTabName("Log") }).click();
-    await bottomPane(dm, "Log").waitFor();
+    await belowMenu(dm).getByRole("menuitemradio", { name: sideTabName("Chat") }).click();
+    await bottomPane(dm, "Chat").waitFor();
     await tapGoblin(dm);
     await tokenBar(dm, "Goblin 1").getByRole("button", { name: "Details", exact: true }).click();
     await bottomPane(dm, "Token").waitFor();
@@ -670,8 +670,8 @@ describe("raccoon-vtt: two panels in the side panel", { timeout: 1_200_000 }, ()
     await dm.keyboard.press("Escape");
 
     await belowName(dm, "Token").click();
-    await belowMenu(dm).getByRole("menuitemradio", { name: sideTabName("Log") }).click();
-    await bottomPane(dm, "Log").waitFor();
+    await belowMenu(dm).getByRole("menuitemradio", { name: sideTabName("Chat") }).click();
+    await bottomPane(dm, "Chat").waitFor();
     await js(dm, `document.activeElement?.blur(); return null;`);
     await dm.keyboard.press("/");
     await bottomPane(dm, "Outliner").waitFor();
@@ -867,14 +867,14 @@ describe("raccoon-vtt: two panels in the side panel", { timeout: 1_200_000 }, ()
 
     await view(dm, dmCdp, { width: 1280, height: 800 });
     await reloadAt(dm, 1);
-    await splitWith(dm, "Initiative", "Log");
-    await bottomPane(dm, "Log").getByLabel("Message").fill("Half a thought");
-    await belowName(dm, "Log").click();
+    await splitWith(dm, "Initiative", "Chat");
+    await bottomPane(dm, "Chat").getByLabel("Message", { exact: true }).fill("Half a thought");
+    await belowName(dm, "Chat").click();
     await belowMenu(dm).waitFor();
     await view(dm, dmCdp, { width: 1280, height: 380 });
     await belowMenu(dm).waitFor({ state: "detached" });
     await bar(dm).waitFor({ state: "hidden" });
-    assert.equal(await bottomPane(dm, "Log").count(), 0, "the bottom pane is hidden");
+    assert.equal(await bottomPane(dm, "Chat").count(), 0, "the bottom pane is hidden");
     const tall = await roomOf(dm);
     assert.ok(Math.abs(tall.top - tall.room) <= 0.5, "the top pane fills the room");
     await moreOpen(dm);
@@ -883,9 +883,9 @@ describe("raccoon-vtt: two panels in the side panel", { timeout: 1_200_000 }, ()
     assert.equal(await described(twoPanels(dm)), "Too short for two now. They come back when the side panel is taller.");
     await dm.keyboard.press("Escape");
     await view(dm, dmCdp, { width: 1280, height: 800 });
-    await bottomPane(dm, "Log").waitFor();
-    assert.equal(await bottomPane(dm, "Log").getByLabel("Message").inputValue(), "Half a thought", "the half-typed message survived");
-    await bottomPane(dm, "Log").getByLabel("Message").fill("");
+    await bottomPane(dm, "Chat").waitFor();
+    assert.equal(await bottomPane(dm, "Chat").getByLabel("Message", { exact: true }).inputValue(), "Half a thought", "the half-typed message survived");
+    await bottomPane(dm, "Chat").getByLabel("Message", { exact: true }).fill("");
 
     // Details with the side panel hidden: placed once the room is measured.
     await hidePanels(dm).click();
@@ -899,7 +899,7 @@ describe("raccoon-vtt: two panels in the side panel", { timeout: 1_200_000 }, ()
     await dm.keyboard.press("Escape");
     await dm.keyboard.press("Escape");
     await view(dm, dmCdp, { width: 1280, height: 800 });
-    await splitWith(dm, "Initiative", "Log");
+    await splitWith(dm, "Initiative", "Chat");
     await hidePanels(dm).click();
     await sidePanel(dm).waitFor({ state: "hidden" });
     await tapGoblin(dm);
@@ -954,12 +954,12 @@ describe("raccoon-vtt: two panels in the side panel", { timeout: 1_200_000 }, ()
     assert.equal(await menu.getByRole("button", { name: "Back to Menu" }).count(), 0, "Menu opens on its first page, under its own name, with no Members header left over");
 
     // A phone's sheet keeps each panel's scroll the same way.
-    await list("Log");
-    const logSheet = dm.getByRole("region", { name: "Log" }).locator("[data-pane-body]");
+    await list("Chat");
+    const logSheet = dm.getByRole("region", { name: "Chat" }).locator("[data-pane-body]");
     await logSheet.evaluate((el) => ((el as unknown as DomEl).scrollTop = 300));
     await dm.waitForTimeout(120);
     await list("Party");
-    await list("Log");
+    await list("Chat");
     assert.ok(Math.abs((await logSheet.evaluate((el) => (el as unknown as DomEl).scrollTop)) - 300) <= 1, "the Log's sheet opens where it was");
     await list("Party");
 
@@ -970,8 +970,8 @@ describe("raccoon-vtt: two panels in the side panel", { timeout: 1_200_000 }, ()
     // Initiative's code loaded first, so it draws in the same commit that replaces the Log.
     await list("Initiative");
     await dm.getByRole("region", { name: "Initiative" }).getByRole("button", { name: /^Goblin 1/ }).first().waitFor();
-    await list("Log");
-    const logNow = dm.getByRole("region", { name: "Log" }).locator("[data-pane-body]");
+    await list("Chat");
+    const logNow = dm.getByRole("region", { name: "Chat" }).locator("[data-pane-body]");
     await waitFor("the Log at its newest line", async () => ((await logNow.evaluate((el) => (el as unknown as DomEl).scrollTop)) > 100 ? true : null), 3_000);
     await dm.getByRole("button", { name: /Open the tracker\.$/ }).first().click();
     const trackerSheet = dm.getByRole("region", { name: "Initiative" }).locator("[data-pane-body]");
@@ -1002,8 +1002,8 @@ describe("raccoon-vtt: two panels in the side panel", { timeout: 1_200_000 }, ()
     await focusOn(tab(dm, "Initiative"), "O from the bottom pane goes to the chosen tab");
 
     await belowName(dm, "Journal").click();
-    await belowMenu(dm).getByRole("menuitemradio", { name: sideTabName("Log") }).click();
-    const message = bottomPane(dm, "Log").getByLabel("Message");
+    await belowMenu(dm).getByRole("menuitemradio", { name: sideTabName("Chat") }).click();
+    const message = bottomPane(dm, "Chat").getByLabel("Message", { exact: true });
     await message.focus();
     await dm.keyboard.type("Hello o");
     assert.equal(await message.inputValue(), "Hello o", "O in a text field types");
@@ -1031,7 +1031,7 @@ describe("raccoon-vtt: two panels in the side panel", { timeout: 1_200_000 }, ()
     assert.deepEqual(roles, [null, null, "group"], "the panes add a group and no landmark");
 
     // A journal page in the bottom pane: its header under the bar, Back to its row.
-    await belowName(dm, "Log").click();
+    await belowName(dm, "Chat").click();
     await belowMenu(dm).getByRole("menuitemradio", { name: sideTabName("Journal") }).click();
     const journal = bottomPane(dm, "Journal");
     await journal.getByRole("button", { name: /^Lore/ }).click();

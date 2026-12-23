@@ -1002,7 +1002,7 @@ describe("raccoon-vtt: a side panel that resizes, and a sheet with a mouse", { t
         const page = await phone.newPage();
         await setUpOn(page, { width: 390, height: 844 });
         assert.equal(await page.evaluate(() => (globalThis as unknown as Win).matchMedia("(any-pointer: fine)").matches), false, "Chromium's touch emulation has no fine pointer");
-        const sheet = await openPanelBy(page, "Log", true);
+        const sheet = await openPanelBy(page, "Chat", true);
         assert.equal(await upOf(sheet).count(), 0);
         assert.equal(await downOf(sheet).count(), 0);
         assert.equal(await bandOf(sheet).count(), 0);
@@ -1011,7 +1011,7 @@ describe("raccoon-vtt: a side panel that resizes, and a sheet with a mouse", { t
         const box = await rectOf(expand);
         near(box.width, 44, "Expand sheet's width");
         near(box.height, 44, "Expand sheet's height");
-        near((await rectOf(sheet.getByRole("button", { name: "Close Log" }))).left - box.right, 4, "the gap to Close");
+        near((await rectOf(sheet.getByRole("button", { name: "Close Chat" }))).left - box.right, 4, "the gap to Close");
         const header = await rectOf(sheet.locator("[data-sheet-grab]").first());
         const grabber = await rectOf(sheet.locator("[data-sheet-grabber]"));
         near(grabber.top - header.top, 5, "the grabber's place");
@@ -1023,7 +1023,7 @@ describe("raccoon-vtt: a side panel that resizes, and a sheet with a mouse", { t
 
     test("PS-B sm-2. 700 x 900 with a mouse: Enter on Up fills the screen and keeps focus, Tab and Enter shrink it, Enter again puts it away", async () => {
       await setUp(dm, { width: 700, height: 900 });
-      const sheet = await openPanel(dm, "Log");
+      const sheet = await openPanel(dm, "Chat");
       await checkStrip(sheet, 1, "the Log at 700 x 900", true);
       await checkAlignment(sheet, "the Log at 700 x 900");
       assert.equal(await sheet.getByRole("button", { name: "Expand sheet" }).count(), 1, "Up is Expand sheet, and the one before Close is not drawn");
@@ -1083,7 +1083,7 @@ describe("raccoon-vtt: a side panel that resizes, and a sheet with a mouse", { t
     test("PS-B sm-4. an arrow as the first press, on the panel sheet, a dialog as a sheet, a pane and the roll card: each slides from where it stands", async () => {
       await setUp(dm, { width: 500, height: 900 });
       // The panel sheet: Up, then Down from full.
-      const sheet = await openPanel(dm, "Log");
+      const sheet = await openPanel(dm, "Chat");
       const normal = await rectOf(sheet);
       const rise = await pressAndWatch(upOf(sheet), sheet);
       assert.ok(rise.tops.length > 0, "no frame read");
@@ -1099,7 +1099,7 @@ describe("raccoon-vtt: a side panel that resizes, and a sheet with a mouse", { t
       near((await rectOf(sheet)).top, normal.top, "back at its normal top", 1);
 
       // A dialog as a sheet: the Monsters panel's filters, at the screen's foot under 600 px.
-      await sheet.getByRole("button", { name: "Close Log" }).click();
+      await sheet.getByRole("button", { name: "Close Chat" }).click();
       const monsters = await openPanel(dm, "Monsters");
       await monsters.getByRole("button", { name: "Filters" }).click();
       const card = dm.getByRole("dialog", { name: "Monster filters" }).locator("section").first();
@@ -1142,7 +1142,7 @@ describe("raccoon-vtt: a side panel that resizes, and a sheet with a mouse", { t
 
     test("PS-B sm-5. a mouse drags the band, not the title or the content: up 200 px and released off the band fills the screen", async () => {
       await setUp(dm, { width: 700, height: 900 });
-      const sheet = await openPanel(dm, "Log");
+      const sheet = await openPanel(dm, "Chat");
       const normal = await rectOf(sheet);
       const band = mid(await rectOf(bandOf(sheet)));
       // Up 200 px, or past half the way up where the sheet stands lower: the claim takes twice the slop, 16 px.
@@ -1167,7 +1167,7 @@ describe("raccoon-vtt: a side panel that resizes, and a sheet with a mouse", { t
       assert.equal(await settled(sheet), "rest");
       assert.equal(await sheet.count(), 1);
       await dm.evaluate(() => (globalThis as unknown as Win).getSelection()?.removeAllRanges());
-      await sheet.getByRole("button", { name: "Close Log" }).click();
+      await sheet.getByRole("button", { name: "Close Chat" }).click();
     });
 
     test("PS-B sm-6. a touch laptop: the arrows show, a touch during a mouse drag springs it back, a mouse press during a swipe is ignored, a stale tap takes nothing", async () => {
@@ -1178,7 +1178,7 @@ describe("raccoon-vtt: a side panel that resizes, and a sheet with a mouse", { t
         const page = await laptop.newPage();
         await setUpOn(page, { width: 700, height: 900 });
         const cdp: CDPSession = await laptop.newCDPSession(page);
-        const sheet = await openPanelBy(page, "Log", false);
+        const sheet = await openPanelBy(page, "Chat", false);
         await checkStrip(sheet, 1, "the touch laptop's Log", true);
         const band = mid(await rectOf(bandOf(sheet)));
         const header = await rectOf(sheet.locator("[data-sheet-grab]").first());
@@ -1216,7 +1216,7 @@ describe("raccoon-vtt: a side panel that resizes, and a sheet with a mouse", { t
         assert.equal(await settled(sheet), "gone", "the touch swipe closed the sheet");
 
         // A touch tap on the header, then a mouse drag down past the close: it moves and closes, and no press is cancelled for the stale touch.
-        const again = await openPanelBy(page, "Log", false);
+        const again = await openPanelBy(page, "Chat", false);
         const tapAt = await rectOf(again.locator("h2").first());
         const tap = new Touches(cdp);
         await tap.start([{ x: tapAt.left + 30, y: tapAt.top + tapAt.height / 2 }]);
@@ -1234,10 +1234,10 @@ describe("raccoon-vtt: a side panel that resizes, and a sheet with a mouse", { t
     });
 
     test("PS-B shots: the Log at 700 x 900 with a mouse, dark and light", async () => {
-      await shotsInBothSchemes(dm, () => openPanel(dm, "Log"), { width: 700, height: 900 }, "psb-log-700x900");
+      await shotsInBothSchemes(dm, () => openPanel(dm, "Chat"), { width: 700, height: 900 }, "psb-log-700x900");
       for (const scale of [1, 1.3]) {
         await setUp(dm, { width: 700, height: 900, scale });
-        const sheet = await openPanel(dm, "Log");
+        const sheet = await openPanel(dm, "Chat");
         await checkStrip(sheet, scale, `the Log at 700 x 900 at ${scale * 100}%`, true);
         await checkAlignment(sheet, `the Log at 700 x 900 at ${scale * 100}%`);
       }

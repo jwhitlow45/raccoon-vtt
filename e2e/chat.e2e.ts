@@ -32,7 +32,7 @@ const DESK = { width: 1440, height: 900 };
 const UPRIGHT = { width: 390, height: 844 };
 const SIDEWAYS = { width: 844, height: 390 };
 /** The panel's name, on its button, its tile, its tab and its sheet. */
-const CHAT = "Log";
+const CHAT = "Chat";
 
 let server: Server;
 let browser: Browser;

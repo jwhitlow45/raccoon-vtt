@@ -1157,7 +1157,7 @@ describe("the room search", { concurrency: false }, () => {
     await waitFor("the roll", () => (sentOps(dmSocket, from, "dice.roll").length === 1 ? true : null));
 
     await pick(dm, "log", "panel:log", true);
-    await waitFor("the Log's tab focused", async () => ((await focused(dm))?.role === "tab" && /Log/.test((await focused(dm))?.name ?? "") ? true : null));
+    await waitFor("the Log's tab focused", async () => ((await focused(dm))?.role === "tab" && /Chat/.test((await focused(dm))?.name ?? "") ? true : null));
     await pick(dm, "fog tool", "key:tool:fog", true);
     const fog = dm.locator('nav[aria-label="Tools"]').getByRole("button", { name: "Fog", exact: true });
     await waitFor("the Fog tool", async () => ((await fog.getAttribute("data-active")) === "true" ? true : null));

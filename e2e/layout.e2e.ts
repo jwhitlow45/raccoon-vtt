@@ -803,16 +803,16 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
     await sheet(phone, "Panels").waitFor();
     await sheet(phone, "Panels").getByRole("button", { name: "Close Panels" }).tap();
     // Hidden, then turned upright: Panels shows it at the foot.
-    await openPanel(phone, "Log");
-    await sheet(phone, "Log").getByRole("button", { name: "Hide Log" }).tap();
+    await openPanel(phone, "Chat");
+    await sheet(phone, "Chat").getByRole("button", { name: "Hide Chat" }).tap();
     await view(phone, phoneCdp, { width: 390, height: 844 }, { top: 47, bottom: 34 });
-    assert.equal(await sheetOpen(phone, "Log"), false, "turning upright keeps it hidden");
+    assert.equal(await sheetOpen(phone, "Chat"), false, "turning upright keeps it hidden");
     await toolbar(phone).getByRole("button", { name: /^Panels/ }).tap();
-    await waitFor("the Log shown", async () => ((await sheetOpen(phone, "Log")) ? true : null));
-    const log = await box(sheet(phone, "Log"));
+    await waitFor("the Log shown", async () => ((await sheetOpen(phone, "Chat")) ? true : null));
+    const log = await box(sheet(phone, "Chat"));
     assert.ok(log.x <= 1 && log.width >= 389, "a bottom sheet spans the phone");
-    assert.equal(await sheet(phone, "Log").getByRole("button", { name: "Hide Log" }).count(), 0, "a bottom sheet has no Hide");
-    await sheet(phone, "Log").getByRole("button", { name: "Close Log" }).tap();
+    assert.equal(await sheet(phone, "Chat").getByRole("button", { name: "Hide Chat" }).count(), 0, "a bottom sheet has no Hide");
+    await sheet(phone, "Chat").getByRole("button", { name: "Close Chat" }).tap();
     await view(phone, phoneCdp, { width: 844, height: 390 }, { side: 47, bottom: 21 });
   });
 
@@ -868,7 +868,7 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
     await ops.send({ t: "token.create", token: { id, sceneId: run.sceneId, size: "medium", visibility: "all", kind: "monster", name, x: 20, y: 2, disposition: "hostile", actor: { inline: actor(9) } } });
     await ops.send({ t: "actor.hp", target: { tokenId: id }, change: { kind: "damage", amount: 1 } });
     try {
-      await openPanel(phone, "Log");
+      await openPanel(phone, "Chat");
       const dialog = modal(phone);
       await dialog.waitFor();
       const line = dialog.locator("li", { hasText: `The DM applied 1 damage to ${name}` });
@@ -891,7 +891,7 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
       assert.deepEqual({ lineOverflows: fit.lineOverflows, textOverflows: fit.textOverflows, bodyScrolls: fit.bodyScrolls, inside: fit.inside }, { lineOverflows: false, textOverflows: false, bodyScrolls: false, inside: true });
       await shots.take(phone, "layout-very-short-480x320-130-log-long-name");
     } finally {
-      const close = modal(phone).getByRole("button", { name: "Close Log" });
+      const close = modal(phone).getByRole("button", { name: "Close Chat" });
       if (await close.isVisible()) await close.click();
       await ops.send({ t: "token.delete", tokenId: id });
       await endFight();
@@ -1062,11 +1062,11 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
     await topBar(phone).getByRole("button", { name: /^Initiative, round/ }).tap();
     const dialog = modal(phone);
     await dialog.getByRole("button", { name: "All panels" }).tap();
-    await phone.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Log/ }).tap();
-    await sheet(phone, "Log").waitFor();
+    await phone.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Chat/ }).tap();
+    await sheet(phone, "Chat").waitFor();
     await dialog.getByLabel(/^(Message|Whisper)$/).fill("Half a plan");
-    await dialog.getByRole("button", { name: "Hide Log" }).tap();
-    await waitFor("the Log hidden", async () => ((await sheetOpen(phone, "Log")) ? null : true));
+    await dialog.getByRole("button", { name: "Hide Chat" }).tap();
+    await waitFor("the Log hidden", async () => ((await sheetOpen(phone, "Chat")) ? null : true));
     assert.deepEqual(await focused(phone), { tag: "button", role: null, name: "Panels" });
     assert.equal(await phone.locator('[aria-modal="true"]').count(), 0);
     await phone.keyboard.press("ArrowRight");
@@ -1079,9 +1079,9 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
     assert.equal(await phone.getByRole("dialog", { name: "Goblin 1 actions" }).count(), 0, "Escape let go of the goblin");
     await toolbar(phone).getByRole("button", { name: /^Panels/ }).tap();
     await dialog.waitFor();
-    assert.equal(await dialog.getAttribute("aria-label"), "Log");
+    assert.equal(await dialog.getAttribute("aria-label"), "Chat");
     assert.equal(await dialog.getByLabel(/^(Message|Whisper)$/).inputValue(), "Half a plan", "the draft is kept");
-    await dialog.getByRole("button", { name: "Close Log" }).tap();
+    await dialog.getByRole("button", { name: "Close Chat" }).tap();
     await ops.send({ t: "token.move", tokenId: run.goblin.id, x: before.x, y: before.y });
     await endFight();
   });
@@ -1090,14 +1090,14 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
     await view(player, playerCdp, { width: 480, height: 320 }, { side: 47, bottom: 21 });
     await reloadAt(player, 1.3);
     await endFight();
-    await openPanel(player, "Log");
+    await openPanel(player, "Chat");
     const dialog = modal(player);
     await dialog.waitFor();
     await startFight("thorn");
     const turn = dialog.locator('[role="status"][aria-live="assertive"]', { hasText: "Your turn" });
     await turn.waitFor();
     await shots.take(player, "layout-very-short-your-turn-in-sheet");
-    await dialog.getByRole("button", { name: "Close Log" }).tap();
+    await dialog.getByRole("button", { name: "Close Chat" }).tap();
     await endFight();
   });
 
@@ -1149,8 +1149,8 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
     const preview = phone.locator('dialog[aria-label="Viewing as Pat"]');
     await preview.waitFor();
     await preview.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Panels/ }).tap();
-    await preview.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Log/ }).tap();
-    const inner = preview.locator('dialog[data-rvtt-sheet][aria-modal="true"][aria-label="Log"]');
+    await preview.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Chat/ }).tap();
+    const inner = preview.locator('dialog[data-rvtt-sheet][aria-modal="true"][aria-label="Chat"]');
     await inner.waitFor();
     const exit = inner.getByRole("button", { name: "Exit", exact: true });
     await exit.waitFor();
@@ -1172,13 +1172,13 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
     const preview = phone.locator('dialog[aria-label="Viewing as Pat"]');
     await preview.waitFor();
     await preview.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Panels/ }).tap();
-    await preview.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Log/ }).tap();
-    const log = preview.locator('dialog[data-rvtt-sheet][aria-label="Log"]');
+    await preview.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Chat/ }).tap();
+    const log = preview.locator('dialog[data-rvtt-sheet][aria-label="Chat"]');
     await log.waitFor();
     await log.getByRole("button", { name: "Expand sheet" }).focus();
     await phone.keyboard.press("Enter");
     await waitFor("the filled Log sheet modal", async () => ((await log.getAttribute("aria-modal")) === "true" ? true : null));
-    const close = log.getByRole("button", { name: "Close Log" });
+    const close = log.getByRole("button", { name: "Close Chat" });
     assert.equal(await reachable(close), true, `Close Log takes a tap above the preview: ${await whatTakes(close)}`);
     const exit = log.getByRole("button", { name: "Exit", exact: true });
     await exit.waitFor();
@@ -1201,8 +1201,8 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
     await ops.send({ t: "room.update", name: run.roomName });
     await view(player, playerCdp, { width: 480, height: 320 }, { side: 47, bottom: 21 });
     await reloadAt(player, 1);
-    await openPanel(player, "Log");
-    const log = sheet(player, "Log");
+    await openPanel(player, "Chat");
+    const log = sheet(player, "Chat");
     assert.equal(await log.getAttribute("aria-modal"), null, "a side sheet with no band");
     await log.evaluate((el) => ((el as unknown as { marked: boolean }).marked = true));
     const field = log.getByLabel(/^(Message|Whisper)$/);
@@ -1219,7 +1219,7 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
     assert.equal(await log.evaluate((el) => (el as unknown as { marked?: boolean }).marked === true), true, "still the same element");
     assert.equal((await focused(player)).tag, "input");
     assert.equal(await field.inputValue(), "On my way");
-    await log.getByRole("button", { name: "Close Log" }).tap();
+    await log.getByRole("button", { name: "Close Chat" }).tap();
   });
 
   test("7. a change of mode saves no draft: a partial initiative and a partial Armor Class stay unsaved and in their fields, side to very short and back, and a fold closed over the kept draft saves it", async () => {
@@ -1765,8 +1765,8 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
       return items;
     };
     // The panel of messages leads a phone's list (features/panels.ts `phoneOrder`), and Dice comes before the Journal (docs/design/design-v1-dice.md 8.1).
-    assert.deepEqual(await list(phone), ["# In play", "Log", "Token", "Initiative", "Party", "Dice", "Journal", "Areas", "# Run the table", "DM", "Scenes", "Sound", "Time", "# Prepare", "Monsters", "Encounters", "Characters", "Outliner", "Library", "---", "Menu"]);
-    assert.deepEqual(await list(player), ["Log", "Token", "Initiative", "Dice", "Characters", "Journal", "Areas", "Outliner", "Library", "Menu"]);
+    assert.deepEqual(await list(phone), ["# In play", "Chat", "Token", "Initiative", "Party", "Dice", "Journal", "Areas", "# Run the table", "DM", "Scenes", "Sound", "Time", "# Prepare", "Monsters", "Encounters", "Characters", "Outliner", "Library", "---", "Menu"]);
+    assert.deepEqual(await list(player), ["Chat", "Token", "Initiative", "Dice", "Characters", "Journal", "Areas", "Outliner", "Library", "Menu"]);
   });
 
   // ------------------------------------------------ the bar dock review's follow-ups in the notices and modal layers
@@ -1845,7 +1845,7 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
     const side = sidePanel(desk);
     const map = desk.locator(".konvajs-content").first();
     // The Dice tab took the Log's place in the row, so the Log may stand behind More (docs/design/design-v1-dice.md 8.1).
-    await openSideTab(desk, "Log");
+    await openSideTab(desk, "Chat");
     await desk.getByLabel("Message", { exact: true }).fill("Half a thought");
     const before = (await box(map)).width;
     await desk.getByRole("button", { name: "Hide panels" }).click();
@@ -1874,21 +1874,21 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
 
     await panels.click();
     await side.waitFor();
-    assert.deepEqual(await focused(desk), { tag: "button", role: "tab", name: "Log" }, "focus goes to the chosen tab, since Panels is gone");
+    assert.deepEqual(await focused(desk), { tag: "button", role: "tab", name: "Chat" }, "focus goes to the chosen tab, since Panels is gone");
     assert.equal(await desk.getByLabel("Message", { exact: true }).inputValue(), "Half a thought", "the half-typed message survived");
     assert.equal(await desk.evaluate(() => localStorage.getItem("rvtt.sidePanel")), "shown");
-    assert.equal(await desk.getByRole("tab", { name: /^Log/ }).getByText("unread").count(), 0, "the Log on screen is read");
+    assert.equal(await desk.getByRole("tab", { name: /^Chat/ }).getByText("unread").count(), 0, "the Log on screen is read");
   });
 
   test("5. S hides from a focused tab and shows from Panels, and a reload keeps the choice", async () => {
     const side = sidePanel(desk);
-    await desk.getByRole("tab", { name: /^Log/ }).or(desk.getByRole("tab", { name: /^More/ })).first().focus();
+    await desk.getByRole("tab", { name: /^Chat/ }).or(desk.getByRole("tab", { name: /^More/ })).first().focus();
     await desk.keyboard.press("s");
     await side.waitFor({ state: "hidden" });
     assert.deepEqual(await focused(desk), { tag: "button", role: null, name: "Panels" });
     await desk.keyboard.press("s");
     await side.waitFor();
-    assert.deepEqual(await focused(desk), { tag: "button", role: "tab", name: "Log" });
+    assert.deepEqual(await focused(desk), { tag: "button", role: "tab", name: "Chat" });
     // From the map, S leaves focus where it is.
     await desk.getByRole("img", { name: "Map" }).focus();
     await desk.keyboard.press("s");
@@ -2258,7 +2258,7 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
 
       // Another tab and back: the Menu at its root.
       await view(desk, deskCdp, { width: 1440, height: 900 });
-      await openSideTab(desk, "Log");
+      await openSideTab(desk, "Chat");
       await openSideTab(desk, "Menu");
       const menu = desk.getByRole("tabpanel", { name: sideTabName("Menu") });
       await menu.getByRole("button", { name: /^This device/ }).waitFor();

@@ -349,7 +349,7 @@ type Case = {
 };
 
 /** The panels' titles, as their tabs and sheets name them (features/panels.ts). */
-const PANEL_TITLES: Record<string, string> = { token: "Token", tracker: "Initiative", dice: "Dice", scenes: "Scenes", library: "Library", log: "Log", journal: "Journal", characters: "Characters", monsters: "Monsters", dm: "DM", menu: "Menu", sound: "Sound", time: "Time" };
+const PANEL_TITLES: Record<string, string> = { token: "Token", tracker: "Initiative", dice: "Dice", scenes: "Scenes", library: "Library", log: "Chat", journal: "Journal", characters: "Characters", monsters: "Monsters", dm: "DM", menu: "Menu", sound: "Sound", time: "Time" };
 
 /** The catalogs' sections, settings and actions for a role, each a case. Which hold in a room's state now is the search's to say. */
 function catalogCases(catalogs: readonly Catalog[]): Case[] {
@@ -502,7 +502,7 @@ const dmSurfaces = (): Surface[] => [
   { name: "Bree's page", panel: "characters", open: { id: `character:${run.bree}`, typed: "Bree", title: "Bree", anchor: null, panel: "characters", only: false } },
   { name: "Dice", panel: "dice", open: { id: "panel:dice", typed: "Dice", title: "Dice", anchor: null, panel: "dice", only: false } },
   { name: "the token panel", panel: "token", open: { id: "panel:token", typed: "Token", title: "Token", anchor: null, panel: "token", only: false } },
-  { name: "the Log", panel: "log", open: { id: "panel:log", typed: "Log", title: "Log", anchor: null, panel: "log", only: false } },
+  { name: "the Log", panel: "log", open: { id: "panel:log", typed: "Chat", title: "Chat", anchor: null, panel: "log", only: false } },
 ];
 
 /** A player's Initiative draws no anchor: its one setting, Turn sound, is This device's row. */

@@ -286,9 +286,9 @@ describe("raccoon-vtt: keys and focus for a DM at a computer", { timeout: 300_00
     await dm.keyboard.press("ArrowRight");
     await on("Dice");
     await dm.keyboard.press("ArrowRight");
-    await on("Log");
+    await on("Chat");
     await dm.keyboard.press("ArrowRight");
-    await onMore("Log");
+    await onMore("Chat");
     await dm.keyboard.press("ArrowRight");
     await on("Token");
     await dm.keyboard.press("ArrowLeft");
@@ -347,7 +347,7 @@ describe("raccoon-vtt: keys and focus for a DM at a computer", { timeout: 300_00
     const more = list.locator('[role="tab"][aria-haspopup="menu"]');
     const isFocused = (target: Locator) => target.evaluate((el) => el === el.ownerDocument.activeElement);
     // The row's last tab before More: Log, the fourth of its tabs.
-    const last = list.getByRole("tab", { name: sideTabName("Log") });
+    const last = list.getByRole("tab", { name: sideTabName("Chat") });
     await last.click();
     await dm.keyboard.press("ArrowRight");
     assert.ok(await isFocused(more), "Right from the row's last tab reaches More");

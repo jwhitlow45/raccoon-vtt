@@ -401,7 +401,7 @@ describe("fe-nextstep: what a player who has just arrived does next", { concurre
     await stepIs("make", MAKE);
 
     // Another panel in between, then the notice again.
-    await openPanel("Log");
+    await openPanel("Chat");
     await closeSheets();
     await press("Make your character");
     assert.equal(await nameField().inputValue(), "Thistle Half-typed", "the notice opened a new form");
@@ -675,7 +675,7 @@ describe("fe-nextstep: what a player who has just arrived does next", { concurre
       await patAt(DESK, 1, desk);
       await pat.getByRole("tabpanel", { name: sideTabName("Initiative") }).waitFor();
       await noStep("Initiative is the open tab");
-      await openSideTab(pat, "Log");
+      await openSideTab(pat, "Chat");
       await stepIs("join", JOIN);
       await shots.take(pat, "fe-nextstep-10-desk");
 
@@ -811,7 +811,7 @@ describe("fe-nextstep: what a player who has just arrived does next", { concurre
     await fresh();
     const thistle = await give("Thistle");
     await step(pat, "place").waitFor();
-    await openPanel("Log");
+    await openPanel("Chat");
     const inside = step(openSheet(), "place");
     await inside.waitFor();
     assert.equal(await step().count(), 1, "it stands over the map too");
@@ -820,7 +820,7 @@ describe("fe-nextstep: what a player who has just arrived does next", { concurre
     const box = (await inside.boundingBox())!;
     assert.ok(box.height < 2 * theme.touch, `the one row is ${box.height.toFixed(1)} px high`);
     // Each takes a tap at its middle, which a notice over it would take instead.
-    const close = openSheet().getByRole("button", { name: "Close Log", exact: true });
+    const close = openSheet().getByRole("button", { name: "Close Chat", exact: true });
     await close.tap({ trial: true });
     const under = (await close.boundingBox())!;
     assert.ok(box.y >= under.y + under.height - 0.5, `the notice starts ${(under.y + under.height - box.y).toFixed(1)} px over Close's foot`);
@@ -842,7 +842,7 @@ describe("fe-nextstep: what a player who has just arrived does next", { concurre
       await patAt({ width: 480, height: 320 }, 1.3);
       await step(pat, "place").waitFor();
       assert.deepEqual(await buttonNames(), ["Place Thistle", "Dismiss"]);
-      await openPanel("Log");
+      await openPanel("Chat");
       await noStep("the Log covers the screen");
       await closeSheets();
       await step(pat, "place").waitFor();
@@ -862,7 +862,7 @@ describe("fe-nextstep: what a player who has just arrived does next", { concurre
         await pat.setViewportSize(size);
         await sleep(200);
         // Initiative, a computer's first tab, holds the join itself.
-        if (form.wide) await openSideTab(pat, "Log");
+        if (form.wide) await openSideTab(pat, "Chat");
         else await closeSheets();
         const want = [...names(form), "Dismiss"];
         await step(pat, kind).waitFor();

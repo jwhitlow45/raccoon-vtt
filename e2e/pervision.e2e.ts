@@ -806,9 +806,9 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
         await turnStrip(preview)
           .and(preview.getByRole("button", { name: sees ? /Goblin's turn/ : /Another creature's turn/ }))
           .waitFor();
-        await preview.getByRole("tab", { name: sideTabName("Log") }).waitFor();
-        await openSideTab(preview, "Log");
-        const log = preview.getByRole("tabpanel", { name: sideTabName("Log") });
+        await preview.getByRole("tab", { name: sideTabName("Chat") }).waitFor();
+        await openSideTab(preview, "Chat");
+        const log = preview.getByRole("tabpanel", { name: sideTabName("Chat") });
         await log.getByText("Roll for initiative").waitFor();
         assert.equal(await log.getByText(WHISPER).count(), 0, `the preview of ${name} shows the whisper`);
         assert.equal(previews.frames.some((f) => f.includes(WHISPER)), false, `a frame of the preview of ${name} carried the whisper`);
@@ -1499,8 +1499,8 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
       await panel.getByRole("combobox", { name: VIEW_AS_A_PLAYER }).selectOption({ label: "Ana" });
       await panel.getByRole("button", { name: "View", exact: true }).click();
       await preview.locator(".konvajs-content").first().waitFor();
-      await openSideTab(preview, "Log");
-      const failed = preview.getByRole("tabpanel", { name: sideTabName("Log") }).getByRole("alert");
+      await openSideTab(preview, "Chat");
+      const failed = preview.getByRole("tabpanel", { name: sideTabName("Chat") }).getByRole("alert");
       await failed.getByText("RaccoonVTT was updated. Reload to continue. The page comes back in your DM view.", { exact: true }).waitFor();
       await failed.getByRole("button", { name: "Reload", exact: true }).click();
       await failed.getByText("Saving 1 change from your DM view first…", { exact: true }).waitFor();
@@ -1545,8 +1545,8 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
           field = form.getByRole("textbox", { name: "Scene name", exact: true });
         } else {
           await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Panels/ }).click();
-          await page.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Log/ }).click();
-          field = page.locator('dialog[data-rvtt-sheet][aria-label="Log"]').getByRole("textbox", { name: "Message", exact: true });
+          await page.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Chat/ }).click();
+          field = page.locator('dialog[data-rvtt-sheet][aria-label="Chat"]').getByRole("textbox", { name: "Message", exact: true });
         }
         await field.fill("The owl sees you");
         // Focus elsewhere, so the form holds the page by itself and not only the field being typed in.

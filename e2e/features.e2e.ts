@@ -1063,7 +1063,7 @@ describe("raccoon-vtt parts hidden on this device", { timeout: 600_000 }, () => 
       await walkThorn();
       await waitFor("Thorn stopped on the pit", () => (thornToken()?.x === 6 && thornToken()?.y === THORN_AT.y ? true : null));
       await toastWords(player, "Thorn: The floor gives way!");
-      const log = await phoneSheet("Log");
+      const log = await phoneSheet("Chat");
       await log.getByText(/The floor gives way!/).first().waitFor();
       await closeSheets(player);
       const card = await trapCard("Pit");
@@ -1210,7 +1210,7 @@ describe("raccoon-vtt parts hidden on this device", { timeout: 600_000 }, () => 
       await ops!.send({ t: "clock.advance", by: HOUR });
       await waitFor("Blessed run out", () => (thorn()?.actor.effects.length === 0 ? true : null));
       await dm.getByText("Blessed ended on Thorn.", { exact: true }).first().waitFor();
-      const log = await dmPanel("Log");
+      const log = await dmPanel("Chat");
       await log.getByText("Blessed ends on Thorn.", { exact: true }).first().waitFor();
     } finally {
       await ops!.send({ t: "clock.stop" });

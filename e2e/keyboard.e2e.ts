@@ -1060,9 +1060,9 @@ describe("raccoon-vtt: a sheet's field over the phone keyboard", { timeout: 900_
       const where = viewName(view);
       await setUp(pat, view);
       await pat.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Panels/ }).click();
-      await pat.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Log/ }).click();
-      const sheet = pat.locator('dialog[data-rvtt-sheet][aria-label="Log"]');
-      const message = sheet.getByLabel("Message");
+      await pat.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Chat/ }).click();
+      const sheet = pat.locator('dialog[data-rvtt-sheet][aria-label="Chat"]');
+      const message = sheet.getByLabel("Message", { exact: true });
       await message.waitFor();
       const rest = await box(sheet);
       const expand = sheet.getByRole("button", { name: "Expand sheet" });
@@ -1084,7 +1084,7 @@ describe("raccoon-vtt: a sheet's field over the phone keyboard", { timeout: 900_
       await footAt(sheet, rest.bottom, `${where}: the sheet back on the toolbar`);
       assert.ok(Math.abs((await box(sheet)).top - rest.top) <= 0.5, `${where}: the sheet did not come back to its height`);
       await expand.waitFor();
-      await sheet.getByRole("button", { name: "Close Log" }).click();
+      await sheet.getByRole("button", { name: "Close Chat" }).click();
     }
   });
 
@@ -1093,15 +1093,15 @@ describe("raccoon-vtt: a sheet's field over the phone keyboard", { timeout: 900_
     await setUp(pat, view);
     await thornsBar(pat);
     await pat.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Panels/ }).click();
-    await pat.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Log/ }).click();
-    const sheet = pat.locator('dialog[data-rvtt-sheet][aria-label="Log"]');
+    await pat.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Chat/ }).click();
+    const sheet = pat.locator('dialog[data-rvtt-sheet][aria-label="Chat"]');
     await sheet.getByRole("button", { name: "Expand sheet" }).click();
     const show = sheet.getByRole("button", { name: "Show Thorn actions" });
-    const close = sheet.getByRole("button", { name: "Close Log" });
+    const close = sheet.getByRole("button", { name: "Close Chat" });
     await show.waitFor();
     const under = async () => (await box(show)).top - (await box(close)).bottom;
     await waitFor("Thorn's button under the title's row", async () => ((await under()) >= 3.9 * view.scale ? true : null));
-    await sheet.getByLabel("Message").focus();
+    await sheet.getByLabel("Message", { exact: true }).focus();
     try {
       await openKeys(pat, view);
       await waitFor("Thorn's button in the title's row", async () => (Math.abs((await box(show)).top - (await box(close)).top) <= 1 ? true : null));
@@ -1113,7 +1113,7 @@ describe("raccoon-vtt: a sheet's field over the phone keyboard", { timeout: 900_
     await close.click();
   });
 
-  test("fe18-kb-log. with the keyboard up at 130%, the Log's message field and Send show whole, sideways where the composer scrolls with the lines and upright", async () => {
+  test("fe18-kb-log. with the keyboard up at 130%, Chat's message field and Send show whole, sideways where the composer scrolls with the lines and upright", async () => {
     for (let n = 1; n <= 12; n++) await ops.send({ t: "log.chat", text: `The torches gutter, ${n}.` });
     for (const view of [
       { width: 844, height: 390, scale: 1.3, keyboard: 200 },
@@ -1123,9 +1123,9 @@ describe("raccoon-vtt: a sheet's field over the phone keyboard", { timeout: 900_
       const where = viewName(view);
       await setUp(pat, view);
       await pat.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Panels/ }).click();
-      await pat.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Log/ }).click();
-      const sheet = pat.locator('dialog[data-rvtt-sheet][aria-label="Log"]');
-      const message = sheet.getByLabel("Message");
+      await pat.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Chat/ }).click();
+      const sheet = pat.locator('dialog[data-rvtt-sheet][aria-label="Chat"]');
+      const message = sheet.getByLabel("Message", { exact: true });
       const send = sheet.getByRole("button", { name: "Send", exact: true });
       await sheet.getByText("The torches gutter, 12.").waitFor();
       await message.tap();
@@ -1153,7 +1153,7 @@ describe("raccoon-vtt: a sheet's field over the phone keyboard", { timeout: 900_
       } finally {
         await closeKeys(pat, view);
       }
-      await sheet.getByRole("button", { name: "Close Log" }).click();
+      await sheet.getByRole("button", { name: "Close Chat" }).click();
     }
   });
 

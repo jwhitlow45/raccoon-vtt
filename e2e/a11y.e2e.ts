@@ -481,8 +481,8 @@ async function turnCard(page: Page, name: string, phone: boolean): Promise<void>
   await card.getByRole("group", { name: "Opportunity Attacks" }).waitFor({ timeout: 10_000 });
 }
 
-const DM_PANELS = ["Token", "Initiative", "Dice", "Log", "Journal", "Areas", "DM", "Scenes", "Sound", "Time", "Monsters", "Encounters", "Characters", "Outliner", "Library", "Menu"];
-const PLAYER_PANELS = ["Token", "Initiative", "Dice", "Log", "Characters", "Journal", "Areas", "Outliner", "Library", "Menu"];
+const DM_PANELS = ["Token", "Initiative", "Dice", "Chat", "Journal", "Areas", "DM", "Scenes", "Sound", "Time", "Monsters", "Encounters", "Characters", "Outliner", "Library", "Menu"];
+const PLAYER_PANELS = ["Token", "Initiative", "Dice", "Chat", "Characters", "Journal", "Areas", "Outliner", "Library", "Menu"];
 
 /** The Menu's own list, back from any of its pages, which the side panel keeps open across a switch. */
 async function menuList(page: Page, phone: boolean): Promise<Locator> {
@@ -631,7 +631,7 @@ async function sweepRoom(page: Page, role: "dm" | "player", size: Size): Promise
 
   // The main dialogs.
   await surface(page, at("Export the log"), async () => {
-    const panel = await openPanel(page, "Log", phone);
+    const panel = await openPanel(page, "Chat", phone);
     await press(panel.getByRole("button", { name: "Export", exact: true }).first(), phone);
     await page.getByRole("dialog", { name: "Export the log" }).waitFor();
   }, reset, "dialog");
@@ -806,7 +806,7 @@ async function sweepLook(context: BrowserContext, page: Page, role: "dm" | "play
   await context.addInitScript(([key, value]) => localStorage.setItem(key!, value!), [LOOKS[look].key, LOOKS[look].value]);
   await openRoom(page);
   await surface(page, at("board"), async () => undefined, undefined, "page");
-  for (const title of ["Dice", "Initiative", "Characters", "Log"]) await surface(page, at(`${title} panel`), () => openPanel(page, title, phone), reset);
+  for (const title of ["Dice", "Initiative", "Characters", "Chat"]) await surface(page, at(`${title} panel`), () => openPanel(page, title, phone), reset);
   if (role === "dm") await surface(page, at("Scenes panel, every group open"), async () => unfoldAll(await openPanel(page, "Scenes", phone), phone), reset);
   await surface(page, at("Thorn's bar"), () => selectToken(page, "Thorn", run.thorn, phone));
   await surface(page, at("This device"), async () => unfoldAll(await menuPage(page, "This device", phone), phone), reset);

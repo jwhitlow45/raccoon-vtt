@@ -191,7 +191,7 @@ describe("raccoon-vtt: the map lands where it shows", { timeout: 900_000 }, () =
 
   test("2. a phone: Find my token lands above the open sheet at 33 px a cell, and keeps a closer zoom", async () => {
     await setUp(player, PHONE);
-    await openPanel(player, "Log");
+    await openPanel(player, "Chat");
     await player.getByRole("button", { name: "Find my token" }).click();
     await player.waitForTimeout(300);
     let mid = await middleOverSheet(player);
@@ -200,7 +200,7 @@ describe("raccoon-vtt: the map lands where it shows", { timeout: 900_000 }, () =
     near(at.x, mid.x, 1, "across");
     near(at.y, mid.y, 1, "down, over the sheet");
     await shots.take(player, "framing-find-390-log");
-    await closeSheet(player, "Log");
+    await closeSheet(player, "Chat");
     await zoomTo(player, 60);
     const { scale } = (await readCamera(player))!;
     await player.getByRole("button", { name: "Find my token" }).click();
@@ -381,7 +381,7 @@ describe("raccoon-vtt: the map lands where it shows", { timeout: 900_000 }, () =
     await holds(dm, "the card's end is no reason to fit again", () => ops.send({ t: "encounter.end" }));
 
     await setUp(player, PHONE);
-    await openPanel(player, "Log");
+    await openPanel(player, "Chat");
     await fit(player);
     let mid = await middleOverSheet(player);
     let low = await pagePoint(player, bounds(), { x: bounds().w / 2, y: bounds().h });
@@ -397,13 +397,13 @@ describe("raccoon-vtt: the map lands where it shows", { timeout: 900_000 }, () =
     mid = await middleOverSheet(player);
     low = await pagePoint(player, bounds(), { x: bounds().w / 2, y: bounds().h });
     assert.ok(low.y <= mid.foot + 0.5, "upright again, above the sheet");
-    await closeSheet(player, "Log");
+    await closeSheet(player, "Chat");
   });
 
   test("9. Look here lands the DM's spot at the middle of the map a player's own panel leaves", async () => {
     await setUp(dm, { width: 1280, height: 800, scale: 1 });
     await setUp(player, PHONE);
-    await openPanel(player, "Log");
+    await openPanel(player, "Chat");
     await pickTool(dm, "Ping");
     await pressOption(dm, "Ping", "Look here");
     const target = { x: 22, y: 5 };
@@ -416,7 +416,7 @@ describe("raccoon-vtt: the map lands where it shows", { timeout: 900_000 }, () =
     near(at.y, mid.y, 3, "down, over the Log");
     await shots.take(player, "framing-look-here-390-log");
     // A pause and its end draw the map anew, and repeat no old Look here.
-    await closeSheet(player, "Log");
+    await closeSheet(player, "Chat");
     await fit(player);
     const fitted = (await readCamera(player))!;
     await ops.send({ t: "view.blackout", blackout: true });
@@ -459,8 +459,8 @@ describe("raccoon-vtt: the map lands where it shows", { timeout: 900_000 }, () =
     await player.mouse.wheel(0, 300);
     await player.waitForTimeout(300);
     await holds(player, "the DM's panel sends nothing", async () => {
-      await openPanel(dm, "Log");
-      await closeSheet(dm, "Log");
+      await openPanel(dm, "Chat");
+      await closeSheet(dm, "Chat");
     });
     const second = await browser.newContext({ viewport: { width: 1000, height: 700 } });
     const joiner = await second.newPage();
@@ -868,7 +868,7 @@ describe("raccoon-vtt: the map lands where it shows", { timeout: 900_000 }, () =
       const at = `${view.width} x ${view.height} at ${view.scale * 100}%${fights ? " in a fight" : ""}`;
       await setUp(player, view);
       if (fights) await fight([goblins[0]!.id, run.thorn.id]);
-      await openPanel(player, "Log");
+      await openPanel(player, "Chat");
       const { sheet, map } = await over(player);
       assert.ok(sheet && sheet.right - sheet.left > map.right - map.left - 1, `${at}: a sheet at the foot`);
       const edge = sheet.top;
@@ -885,7 +885,7 @@ describe("raccoon-vtt: the map lands where it shows", { timeout: 900_000 }, () =
       assert.deepEqual(seen, Array(5).fill("CANVAS"), `${at}: nothing stands over the token: ${JSON.stringify({ p, cell, edge })}`);
       assert.ok(p.y + cell / 2 < edge, `${at}: over the sheet`);
       await shots.take(player, `framing-find-${view.width}x${view.height}-${view.scale * 100}${fights ? "-fight" : ""}`);
-      await closeSheet(player, "Log");
+      await closeSheet(player, "Chat");
       await ops.send({ t: "encounter.end" }).catch(() => undefined);
     }
   });

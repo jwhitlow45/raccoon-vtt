@@ -512,7 +512,7 @@ describe("raccoon-vtt: what floats over a phone's map folds under a sheet", { ti
 
     // Escape closes the sheet, and focus, which was in the sheet, goes to the bar's frame.
     await panelsButton(player).click();
-    await player.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Log/ }).focus();
+    await player.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Chat/ }).focus();
     await player.keyboard.press("Escape");
     await player.getByRole("region", { name: "Panels" }).waitFor({ state: "detached" });
     assert.equal((await focused(player)).name, "Thorn actions", "focus after Escape");
@@ -520,7 +520,7 @@ describe("raccoon-vtt: what floats over a phone's map folds under a sheet", { ti
 
     // Back does the same.
     await panelsButton(player).click();
-    await player.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Log/ }).focus();
+    await player.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Chat/ }).focus();
     await player.goBack();
     await player.getByRole("region", { name: "Panels" }).waitFor({ state: "detached" });
     assert.equal((await focused(player)).name, "Thorn actions", "focus after Back");
@@ -528,13 +528,13 @@ describe("raccoon-vtt: what floats over a phone's map folds under a sheet", { ti
 
     // Close in the dock lets go of the token. The sheet stays, and focus goes to its back button.
     await panelsButton(player).click();
-    await player.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Log/ }).click();
-    await player.getByRole("region", { name: "Log" }).waitFor();
+    await player.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Chat/ }).click();
+    await player.getByRole("region", { name: "Chat" }).waitFor();
     await player.getByRole("group", { name: "Thorn actions" }).getByRole("button", { name: "Close" }).click();
     await barFrame(player).waitFor({ state: "detached" });
     assert.equal((await focused(player)).name, "All panels", "focus after the dock's Close");
     assert.equal(await player.locator("[data-rvtt-dock]").count(), 0, "the dock stayed with nothing in it");
-    await player.getByRole("button", { name: "Close Log" }).click();
+    await player.getByRole("button", { name: "Close Chat" }).click();
   });
 
   test("5. a time-up under a sheet is read out, and the alerts summary shows it (3.2.1)", async () => {
@@ -747,7 +747,7 @@ describe("raccoon-vtt: what floats over a phone's map folds under a sheet", { ti
 
       const reopen = async () => {
         await panelsButton(player).click();
-        await player.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Log/ }).focus();
+        await player.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Chat/ }).focus();
         await player.getByRole("button", { name: /^Roll asked/ }).waitFor();
       };
       // A closing sheet gives focus to the card it was hiding, before the token bar.
@@ -771,7 +771,7 @@ describe("raccoon-vtt: what floats over a phone's map folds under a sheet", { ti
     test("11. a roll put off with Later stays put off when the sheet closes, and the summary opens it", async () => {
       await player.getByRole("dialog", { name: "The DM asks for a roll" }).getByRole("button", { name: "Later" }).click();
       await panelsButton(player).click();
-      await player.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Log/ }).focus();
+      await player.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Chat/ }).focus();
       await player.keyboard.press("Escape");
       await player.getByRole("region", { name: "Panels" }).waitFor({ state: "detached" });
       assert.equal(await player.getByRole("dialog", { name: "The DM asks for a roll" }).count(), 0, "Later did not hold");

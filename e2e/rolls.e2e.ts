@@ -147,8 +147,8 @@ function rollAsked(page: Page): Locator {
 async function openLog(page: Page): Promise<void> {
   const picker = page.getByRole("list", { name: "Panels" });
   if (!(await picker.isVisible())) await page.locator('button[title="Panels"]').tap();
-  await picker.getByRole("button", { name: /^Log( ?\d+ unread)?$/ }).tap();
-  await page.getByRole("region", { name: "Log" }).waitFor();
+  await picker.getByRole("button", { name: /^Chat( ?\d+ unread)?$/ }).tap();
+  await page.getByRole("region", { name: "Chat" }).waitFor();
 }
 
 /** Opens a panel's sheet on a phone: the Panels button, then the panel. */
@@ -159,7 +159,7 @@ async function openPanel(page: Page, name: string): Promise<void> {
 }
 
 async function logOpen(page: Page): Promise<boolean> {
-  return page.getByRole("region", { name: "Log" }).isVisible();
+  return page.getByRole("region", { name: "Chat" }).isVisible();
 }
 
 /** Which part of the page has focus: the card, or the name of what has it. */
@@ -323,7 +323,7 @@ describe("raccoon-vtt roll requests on phones", { timeout: 300_000 }, () => {
     assert.ok(await logOpen(player), "the sheet stays open");
     await shots.take(player, "rolls-folded-under-sheet");
 
-    await player.getByRole("button", { name: "Close Log" }).focus();
+    await player.getByRole("button", { name: "Close Chat" }).focus();
     assert.equal(await tabReachesCard(player), false, "Tab reached the folded card");
 
     await player.goBack();
@@ -361,7 +361,7 @@ describe("raccoon-vtt roll requests on phones", { timeout: 300_000 }, () => {
     await ask("save", "str");
     await waitFor("the newer request's chime", async () => (await vibrations(player)) > buzzes || null);
     await rollAsked(player).waitFor();
-    await player.getByRole("button", { name: "Close Log" }).tap();
+    await player.getByRole("button", { name: "Close Chat" }).tap();
     await card(player).getByText("The DM asks for a Dexterity saving throw.").waitFor();
     assert.equal(await card(player).getByLabel("Total Thorn rolled").inputValue(), "9", "the typed total is kept");
     await player.getByRole("button", { name: /^STR save: waiting for your roll\./ }).waitFor();
@@ -434,7 +434,7 @@ describe("raccoon-vtt roll requests on phones", { timeout: 300_000 }, () => {
     assert.ok(await cardElement(player).isHidden(), "the card across the screen folds beside the sheet");
     assert.equal(await summary.getAttribute("aria-expanded"), null, "the summary closes the sheet, so it is no disclosure");
     await shots.take(player, "rolls-landscape-folded");
-    await player.getByRole("button", { name: "Close Log" }).focus();
+    await player.getByRole("button", { name: "Close Chat" }).focus();
     assert.equal(await tabReachesCard(player), false, "Tab reached the folded card");
     await summary.tap();
     await card(player).waitFor();
@@ -474,7 +474,7 @@ describe("raccoon-vtt roll requests on phones", { timeout: 300_000 }, () => {
     // Three requests are them, not it (LPD-DMPHONE-8).
     assert.match((await folded.getAttribute("aria-label")) ?? "", /Close the sheet to see them\.$/);
     await shots.take(dm, "rolls-dm-phone-folded-under-sheet");
-    await dm.getByRole("button", { name: "Close Log" }).tap();
+    await dm.getByRole("button", { name: "Close Chat" }).tap();
     await closeAll();
   });
 

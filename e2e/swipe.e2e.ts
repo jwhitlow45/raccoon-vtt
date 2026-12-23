@@ -501,7 +501,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
     ]) {
       const where = `${view.width} x ${view.height} at ${view.scale * 100}%`;
       await setUp(dm, view);
-      const sheet = await openPanel(dm, "Log");
+      const sheet = await openPanel(dm, "Chat");
       const before = await steadyRect(sheet);
       const from = await headerPoint(sheet);
       if (view.width === 375) {
@@ -569,15 +569,15 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
   test("3. taps stay the browser's: 2, 4 and 6 px of jitter cancel no move, and Close and a checkbox each act once", async () => {
     await setUp(dm, { width: 375, height: 667, scale: 1 });
     await recordMoves(dm);
-    let sheet = await openPanel(dm, "Log");
+    let sheet = await openPanel(dm, "Chat");
     await steadyRect(sheet);
-    const close = sheet.getByRole("button", { name: "Close Log" });
+    const close = sheet.getByRole("button", { name: "Close Chat" });
     const closes = await countClicks(close);
     await jitterTap(dmCdp, dm, await middleOf(close), [2, 4, 6]);
     assert.equal(await settled(sheet), "gone", "Close did not close");
     assert.equal(await closes(), 1);
     assert.ok((await recordedMoves(dm)).every((cancelled) => !cancelled), "a move inside the slop was cancelled");
-    sheet = await openPanel(dm, "Log");
+    sheet = await openPanel(dm, "Chat");
     await steadyRect(sheet);
     await recordMoves(dm);
     const box = sheet.locator('input[type="checkbox"]').first();
@@ -589,7 +589,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
     assert.ok((await recordedMoves(dm)).every((cancelled) => !cancelled));
     await jitterTap(dmCdp, dm, await middleOf(box), []);
     await waitFor("the checkbox back", async () => (await box.isChecked()) === was || null, 3_000);
-    await sheet.getByRole("button", { name: "Close Log" }).click();
+    await sheet.getByRole("button", { name: "Close Chat" }).click();
   });
 
   test("4. what owns its touches keeps them: a sideways table, the tracker's handle, a slider, and a focused field", async () => {
@@ -670,9 +670,9 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
     await sheet.getByRole("button", { name: "Close Scenes" }).click();
 
     // A focused field with nothing typed: a content drag is the browser's, a header drag closes.
-    sheet = await openPanel(dm, "Log");
+    sheet = await openPanel(dm, "Chat");
     const log = await steadyRect(sheet);
-    const message = sheet.getByLabel("Message");
+    const message = sheet.getByLabel("Message", { exact: true });
     await message.focus();
     await swipe(dmCdp, await middleOf(sheet.getByRole("button", { name: "Export" })), closePast(log.height));
     assert.equal(await settled(sheet), "rest", "a content drag moved the sheet while a field took typing");
@@ -682,7 +682,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
 
   test("5. a second finger on the map while the first rests past the distance springs it back, and a held press is never a swipe", async () => {
     await setUp(dm, { width: 375, height: 667, scale: 1 });
-    let sheet = await openPanel(dm, "Log");
+    let sheet = await openPanel(dm, "Chat");
     const rest = await steadyRect(sheet);
     const f = new Finger(dmCdp, dm);
     await f.down(await headerPoint(sheet));
@@ -695,7 +695,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
     await f.up(100);
     assert.equal(await settled(sheet), "rest", "a second finger did not cancel the swipe");
     assert.deepEqual(await rectOf(sheet), rest);
-    await sheet.getByRole("button", { name: "Close Log" }).click();
+    await sheet.getByRole("button", { name: "Close Chat" }).click();
     sheet = await openPanel(dm, "Monsters");
     const monsters = await steadyRect(sheet);
     await swipe(dmCdp, await middleOf(sheet.getByRole("button", { name: "Paste a stat block" })), closePast(monsters.height) + 20, { hold: 500 });
@@ -708,16 +708,16 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
     await setUp(dm, { width: 375, height: 667, scale: 1 });
     const far = (r: Rect) => closePast(r.height) + 10;
     // A half-typed message in the Log: the page keeps it, so nothing would be lost and the swipe closes the sheet, with the field still in use too.
-    let sheet = await openPanel(dm, "Log");
+    let sheet = await openPanel(dm, "Chat");
     let r = await steadyRect(sheet);
-    await sheet.getByLabel("Message").fill("half a thought");
+    await sheet.getByLabel("Message", { exact: true }).fill("half a thought");
     await swipe(dmCdp, await headerPoint(sheet), far(r));
     assert.equal(await settled(sheet), "gone", "a half-typed message held the sheet, whose close loses nothing");
-    sheet = await openPanel(dm, "Log");
+    sheet = await openPanel(dm, "Chat");
     r = await steadyRect(sheet);
-    assert.equal(await sheet.getByLabel("Message").inputValue(), "half a thought", "the swipe lost what was typed");
-    await sheet.getByLabel("Message").fill("");
-    await sheet.getByLabel("Message").blur();
+    assert.equal(await sheet.getByLabel("Message", { exact: true }).inputValue(), "half a thought", "the swipe lost what was typed");
+    await sheet.getByLabel("Message", { exact: true }).fill("");
+    await sheet.getByLabel("Message", { exact: true }).blur();
     await swipe(dmCdp, await headerPoint(sheet), far(r));
     assert.equal(await settled(sheet), "gone", "an empty composer kept the sheet open");
 
@@ -962,13 +962,13 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
       { width: 480, height: 320, scale: 1.3 },
     ]) {
       await setUp(dm, view);
-      const sheet = await openPanel(dm, "Log");
+      const sheet = await openPanel(dm, "Chat");
       const rest = await steadyRect(sheet);
       assert.equal(await sheet.locator("[data-sheet-grab]").count(), 0, `${view.width} x ${view.height}: a sheet that does not swipe has a grab area`);
       await swipe(dmCdp, await middleOf(sheet.locator("header").first()), 150);
       assert.equal(await settled(sheet), "rest", `${view.width} x ${view.height}: a sideways sheet closed`);
       assert.deepEqual(await rectOf(sheet), rest);
-      await sheet.getByRole("button", { name: "Close Log" }).click();
+      await sheet.getByRole("button", { name: "Close Chat" }).click();
     }
   });
 
@@ -983,7 +983,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
     await setUp(dm, { width: 375, height: 667, scale: 1 });
     await touchTap(dmCdp, dm, await cellPoint(dm, { x: 6, y: 3 }));
     await dm.getByRole("dialog", { name: "Goblin 1 actions" }).waitFor();
-    const sheet = await openPanel(dm, "Log");
+    const sheet = await openPanel(dm, "Chat");
     const dock = dm.locator("[data-rvtt-dock]");
     await dock.waitFor();
     const rest = await steadyRect(sheet);
@@ -1099,7 +1099,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
     await dm.emulateMedia({ reducedMotion: "reduce" });
     try {
       await setUp(dm, { width: 375, height: 667, scale: 1 });
-      const sheet = await openPanel(dm, "Log");
+      const sheet = await openPanel(dm, "Chat");
       const r = await steadyRect(sheet);
       await swipe(dmCdp, await headerPoint(sheet), closePast(r.height));
       await dm.evaluate(() => new Promise((resolve) => (globalThis as unknown as { requestAnimationFrame(fn: () => void): void }).requestAnimationFrame(() => resolve(null))));
@@ -1118,7 +1118,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
     ]) {
       const where = `${view.width} x ${view.height} at ${view.scale * 100}%`;
       await setUp(dm, view);
-      let sheet = await openPanel(dm, "Log");
+      let sheet = await openPanel(dm, "Chat");
       const normal = await steadyRect(sheet);
       const up = normal.top;
       const step = stepOf(up, view.scale);
@@ -1157,7 +1157,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
       await swipe(dmCdp, await headerPoint(sheet), longFromFull(up, view.height));
       assert.equal(await settled(sheet), "gone", `${where}: a long swipe from full left it open`);
       // Opened again: its normal height. Then up, and a flick down closes it.
-      sheet = await openPanel(dm, "Log");
+      sheet = await openPanel(dm, "Chat");
       assert.deepEqual(await steadyRect(sheet), normal, `${where}: full screen was remembered`);
       await swipe(dmCdp, await headerPoint(sheet), -(16 + step + 12));
       await waitFor(`${where}: full again`, async () => (await sheet.getAttribute("aria-modal")) === "true" || null, 3_000);
@@ -1238,7 +1238,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
     await setUp(dm, { width: 375, height: 667, scale: 1 });
     await touchTap(dmCdp, dm, await cellPoint(dm, { x: 6, y: 3 }));
     await dm.getByRole("dialog", { name: "Goblin 1 actions" }).waitFor();
-    const sheet = await openPanel(dm, "Log");
+    const sheet = await openPanel(dm, "Chat");
     const dock = dm.locator("[data-rvtt-dock]");
     await dock.waitFor();
     const normal = await steadyRect(sheet);
@@ -1270,7 +1270,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
     await settled(sheet);
     await dock.waitFor();
     assert.deepEqual(await readCamera(dm), camera, "the camera moved");
-    await sheet.getByRole("button", { name: "Close Log" }).click();
+    await sheet.getByRole("button", { name: "Close Chat" }).click();
     await ops.send({ t: "encounter.end" });
   });
 
@@ -1280,28 +1280,28 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
       { width: 768, height: 1024 },
     ]) {
       await setUp(dm, { ...view, scale: 1 });
-      const sheet = await openPanel(dm, "Log");
+      const sheet = await openPanel(dm, "Chat");
       await steadyRect(sheet);
       // By its locator, which keeps this apart from the tap that opened the sheet (helpers/pace.ts): no Tab or arrow leads to it here.
       await sheet.getByRole("button", { name: "Expand sheet" }).press("Enter");
       await waitFor("full", async () => (await sheet.getAttribute("aria-modal")) === "true" || null, 3_000);
       await dm.setViewportSize({ width: view.height, height: view.width });
-      await dm.getByRole("tab", { name: /^Log/ }).first().waitFor();
+      await dm.getByRole("tab", { name: /^Chat/ }).first().waitFor();
       await dm.setViewportSize(view);
-      const back = sheetOf(dm, "Log");
+      const back = sheetOf(dm, "Chat");
       await waitFor(`${view.width} x ${view.height}: full again after the turn`, async () => (await back.getAttribute("aria-modal")) === "true" || null, 5_000);
-      await back.getByRole("button", { name: "Close Log" }).click();
+      await back.getByRole("button", { name: "Close Chat" }).click();
     }
     await setUp(dm, { width: 375, height: 667, scale: 1 });
-    let sheet = await openPanel(dm, "Log");
+    let sheet = await openPanel(dm, "Chat");
     await steadyRect(sheet);
-    const close = sheet.getByRole("button", { name: "Close Log" });
+    const close = sheet.getByRole("button", { name: "Close Chat" });
     const closes = await countClicks(close);
     await jitterTap(dmCdp, dm, await middleOf(close), [-4, -8, -12]);
     assert.equal(await settled(sheet), "gone", "a tap on Close that drifted up did not close");
     assert.equal(await closes(), 1);
     // By keyboard: Tab shows Expand sheet, Enter fills the screen, Enter again steps down, and focus stays on it.
-    sheet = await openPanel(dm, "Log");
+    sheet = await openPanel(dm, "Chat");
     const normal = await steadyRect(sheet);
     const button = sheet.getByRole("button", { name: "Expand sheet" });
     // By the keyboard: Tab from Back, over the title, reaches it, and Tab again reaches Close.
@@ -1309,7 +1309,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
     await dm.keyboard.press("Tab");
     assert.equal(await button.evaluate((el) => (globalThis as unknown as Win).document.activeElement === (el as unknown as El)), true, "Tab from Back did not reach Expand sheet");
     await dm.keyboard.press("Tab");
-    assert.equal(await sheet.getByRole("button", { name: "Close Log" }).evaluate((el) => (globalThis as unknown as Win).document.activeElement === (el as unknown as El)), true, "Tab from Expand sheet did not reach Close");
+    assert.equal(await sheet.getByRole("button", { name: "Close Chat" }).evaluate((el) => (globalThis as unknown as Win).document.activeElement === (el as unknown as El)), true, "Tab from Expand sheet did not reach Close");
     await dm.keyboard.press("Shift+Tab");
     await dm.keyboard.press("Enter");
     await waitFor("full", async () => (await sheet.getAttribute("aria-modal")) === "true" || null, 3_000);
@@ -1319,7 +1319,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
     await waitFor("normal", async () => (await sheet.getAttribute("aria-modal")) === null || null, 3_000);
     assert.equal(await button.evaluate((el) => (globalThis as unknown as Win).document.activeElement === (el as unknown as El)), true, "focus left Expand sheet");
     assert.deepEqual(await steadyRect(sheet), normal);
-    await sheet.getByRole("button", { name: "Close Log" }).click();
+    await sheet.getByRole("button", { name: "Close Chat" }).click();
   });
 
   test("12e. a sheet filled with focus outside it lands focus on its title, and Expand sheet stands beside Close, clear of the title", async () => {
@@ -1333,7 +1333,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
     };
     // Focus on the page, as after a tap on the map.
     await setUp(dm, { width: 375, height: 667, scale: 1 });
-    let sheet = await openPanel(dm, "Log");
+    let sheet = await openPanel(dm, "Chat");
     await steadyRect(sheet);
     await dm.evaluate(() => (globalThis as unknown as { document: { activeElement: { blur(): void } | null } }).document.activeElement?.blur());
     let normal = await up(sheet);
@@ -1343,7 +1343,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
     await waitFor("the step down", async () => (await sheet.getAttribute("aria-modal")) === null || null, 3_000);
     await settled(sheet);
     await expandBesideClose(sheet, "after the step down");
-    await sheet.getByRole("button", { name: "Close Log" }).click();
+    await sheet.getByRole("button", { name: "Close Chat" }).click();
     // Initiative from the turn strip, which keeps focus on the strip.
     await ops.send({
       t: "encounter.start",
@@ -1380,7 +1380,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
       for (const scale of [1, 1.3, 2] as const) {
         await setUp(dm, { width, height, scale });
         let first: { name: string; top: number; close: number } | null = null;
-        for (const name of ["Token", "Log", "Dice", "Initiative"]) {
+        for (const name of ["Token", "Chat", "Dice", "Initiative"]) {
           const where = `${name} at ${width} x ${height} at ${scale * 100}%`;
           const sheet = await openPanel(dm, name);
           const box = await steadyRect(sheet);
@@ -1454,7 +1454,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
         hurt++;
         await dm.locator('[data-alert="concentration"]').first().waitFor({ state: "attached" });
       }
-      const sheet = await openPanel(dm, "Log");
+      const sheet = await openPanel(dm, "Chat");
       await dm.locator("[data-rvtt-dock]").waitFor();
       const normal = await steadyRect(sheet);
       const body = await sheet.locator("[data-pane-body]").first().evaluate((el) => (el as unknown as El).clientHeight);
@@ -1487,7 +1487,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
     /** Every button 44 px each way, inside the header and 4 px from the others, the dock's two under Close with their words whole. */
     const assertOwnRow = (now: HeaderNow, name: string, where: string) => {
       const [back, show, alert, expand, close] = now.buttons;
-      assert.deepEqual(now.buttons.map((b) => b.name.replace(/:.*/, "")), ["All panels", `Show ${name} actions`, "Concentration save", "Expand sheet", "Close Log"], where);
+      assert.deepEqual(now.buttons.map((b) => b.name.replace(/:.*/, "")), ["All panels", `Show ${name} actions`, "Concentration save", "Expand sheet", "Close Chat"], where);
       assert.deepEqual([show!.words, alert!.words], [{ text: name, whole: true }, { text: "Concentration save", whole: true }], `${where}: a name is cut`);
       for (const b of now.buttons) {
         assert.ok(b.right - b.left >= 43.9 && b.bottom - b.top >= 43.9, `${where}: ${b.name} is ${b.right - b.left} x ${b.bottom - b.top} px`);
@@ -1534,7 +1534,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
       const solo = await fill({ width: 390, height: 844, scale: 2 }, "Goblin 1", { alert: false });
       await shots.take(dm, "fe15-c-token-alone-390-200");
       const alone = (await headerOf(solo.sheet)).buttons;
-      assert.deepEqual(alone.map((b) => b.name), ["All panels", "Show Goblin 1 actions", "Expand sheet", "Close Log"]);
+      assert.deepEqual(alone.map((b) => b.name), ["All panels", "Show Goblin 1 actions", "Expand sheet", "Close Chat"]);
       assert.deepEqual(alone[1]!.words, { text: "Goblin 1", whole: true });
       assert.ok(alone[1]!.top >= alone[3]!.bottom + 3.9, "at 390 x 844 at 200% a token alone is not under the title's row");
       // A name too long to share the row takes a line of its own.
@@ -1545,7 +1545,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
       const lines = await headerOf(wrapped.sheet);
       assertOwnRow(lines, long, "a long name");
       assert.ok(lines.buttons[2]!.top >= lines.buttons[1]!.bottom + 3.9, "the alert took the next line");
-      await wrapped.sheet.getByRole("button", { name: "Close Log" }).click();
+      await wrapped.sheet.getByRole("button", { name: "Close Chat" }).click();
     } finally {
       if (dmSocket.state?.tokens[boss]) await ops.send({ t: "token.delete", tokenId: boss });
       await ops.send({ t: "actor.effect.remove", target: { tokenId: run.goblins[1] }, effectId: spell });
@@ -1600,7 +1600,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
 
   test("13. a second touch during the slide reaches nothing: a checkbox does not flip, and Close and Export do nothing", async () => {
     await setUp(dm, { width: 375, height: 667, scale: 1 });
-    const sheet = await openPanel(dm, "Log");
+    const sheet = await openPanel(dm, "Chat");
     const rest = await steadyRect(sheet);
     // Records, for each touch the page hears, the control it landed on and whether the sheet was moving.
     await dm.evaluate(() => {
@@ -1613,7 +1613,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
         "touchstart",
         (e) => {
           const control = e.target.closest("button, input");
-          const dialog = g.document.querySelector('dialog[data-rvtt-sheet][aria-label="Log"]');
+          const dialog = g.document.querySelector('dialog[data-rvtt-sheet][aria-label="Chat"]');
           g.__touches.push({ on: control ? (control.getAttribute("aria-label") ?? control.getAttribute("type") ?? control.tagName) : "", moving: (dialog?.style.transform ?? "") !== "" });
         },
         { capture: true, passive: true },
@@ -1658,8 +1658,8 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
     await midSlide(box, "checkbox", "the checkbox");
     assert.equal(await box.isChecked(), was, "a checkbox flipped under a sheet in its slide");
     assert.equal(await downs(), 0, "the checkbox heard a pointerdown during the slide");
-    const close = sheet.getByRole("button", { name: "Close Log" });
-    await midSlide(close, "Close Log", "Close");
+    const close = sheet.getByRole("button", { name: "Close Chat" });
+    await midSlide(close, "Close Chat", "Close");
     assert.ok(await sheet.isVisible(), "Close acted during the slide");
     assert.deepEqual(await rectOf(sheet), rest);
     await midSlide(sheet.getByRole("button", { name: "Export" }), "button", "Export");
@@ -1689,14 +1689,14 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
     ]) {
       const where = `the Log at ${view.width} x ${view.height} at ${view.scale * 100}%`;
       await setUp(dm, view);
-      const sheet = await openPanel(dm, "Log");
+      const sheet = await openPanel(dm, "Chat");
       await steadyRect(sheet);
-      await expectGrabbers(dm, ["Log"], where);
+      await expectGrabbers(dm, ["Chat"], where);
       const fit = await checkFit(sheet, view.scale, where);
       assert.ok(Math.abs(fit.area.height - 60 * view.scale) < 0.6, `${where}: the header is ${fit.area.height} px tall`);
       assert.ok(fit.close && Math.abs(fit.close.top - fit.area.top - 10 * view.scale) < 0.6, `${where}: Close is not 10 px down: ${JSON.stringify(fit)}`);
       await shotsInBothSchemes(dm, `grabber-log-${view.width}x${view.height}-${view.scale * 100}`);
-      await touchTap(dmCdp, dm, await middleOf(sheet.getByRole("button", { name: "Close Log" })));
+      await touchTap(dmCdp, dm, await middleOf(sheet.getByRole("button", { name: "Close Chat" })));
       assert.equal(await settled(sheet), "gone", `${where}: a tap on Close did not close the sheet`);
     }
 
@@ -1729,11 +1729,11 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
     ]) {
       const where = `full screen at ${view.width} x ${view.height} at ${view.scale * 100}%`;
       await setUp(dm, view);
-      const sheet = await openPanel(dm, "Log");
+      const sheet = await openPanel(dm, "Chat");
       const corners = await sampleCorners(sheet);
       const normal = await fillScreen(sheet, view.scale, where);
       assert.deepEqual(await topCorners(sheet), ["16px", "16px"], `${where}: the full sheet's top corners are not round`);
-      await expectGrabbers(dm, ["Log"], where);
+      await expectGrabbers(dm, ["Chat"], where);
       const fit = await checkFit(sheet, view.scale, where);
       assert.ok(Math.abs(fit.area.height - 60 * view.scale) < 0.6, `${where}: the header is ${fit.area.height} px tall`);
       await shotsInBothSchemes(dm, `grabber-full-${view.width}x${view.height}-${view.scale * 100}`);
@@ -1742,7 +1742,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
       assert.equal(await settled(sheet), "rest");
       assert.deepEqual(await corners(), ["16px 16px"], `${where}: the top corners squared off at some frame from the drag up to the step down`);
       await fillScreen(sheet, view.scale, where);
-      await touchTap(dmCdp, dm, await middleOf(sheet.getByRole("button", { name: "Close Log" })));
+      await touchTap(dmCdp, dm, await middleOf(sheet.getByRole("button", { name: "Close Chat" })));
       assert.equal(await settled(sheet), "gone", `${where}: a tap on Close did not close the sheet`);
     }
     await ops.send({
@@ -1756,18 +1756,18 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
       await setUp(dm, { width: 320, height: 568, scale: 1.3 });
       await touchTap(dmCdp, dm, await cellPoint(dm, { x: 6, y: 3 }));
       await dm.getByRole("dialog", { name: "Goblin 1 actions" }).waitFor();
-      const sheet = await openPanel(dm, "Log");
+      const sheet = await openPanel(dm, "Chat");
       await steadyRect(sheet);
-      await expectGrabbers(dm, ["Log"], "a fight at 320 x 568 at 130%");
+      await expectGrabbers(dm, ["Chat"], "a fight at 320 x 568 at 130%");
       await checkFit(sheet, 1.3, "a fight at 320 x 568 at 130%");
       await shots.take(dm, "grabber-fight-dock-320x568-130");
       await fillScreen(sheet, 1.3, "a fight in full screen");
       // The dock's chip joins the header, the one place an outlined button could stand under the pill.
       await sheet.locator("header").getByRole("button", { name: /^Show Goblin 1 actions/ }).waitFor();
-      await expectGrabbers(dm, ["Log"], "a fight in full screen");
+      await expectGrabbers(dm, ["Chat"], "a fight in full screen");
       await checkFit(sheet, 1.3, "a fight in full screen");
       await shots.take(dm, "grabber-fight-full-320x568-130");
-      await sheet.getByRole("button", { name: "Close Log" }).click();
+      await sheet.getByRole("button", { name: "Close Chat" }).click();
     } finally {
       await ops.send({ t: "encounter.end" });
     }
@@ -1850,13 +1850,13 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
     ]) {
       const where = `the Log at ${view.width} x ${view.height} at ${view.scale * 100}%`;
       await setUp(dm, view);
-      const sheet = await openPanel(dm, "Log");
+      const sheet = await openPanel(dm, "Chat");
       await steadyRect(sheet);
       await expectGrabbers(dm, [], where);
       const header = await rectOf(sheet.locator("header").first());
       assert.ok(Math.abs(header.height - 56 * view.scale) < 0.6, `${where}: the header is ${header.height} px tall`);
       await shotsInBothSchemes(dm, `grabber-log-${view.width}x${view.height}-${view.scale * 100}`);
-      await sheet.getByRole("button", { name: "Close Log" }).click();
+      await sheet.getByRole("button", { name: "Close Chat" }).click();
     }
 
     // A player's roll card at a phone's foot has its pill. On a computer it is a card, with none.
@@ -1951,17 +1951,17 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
       assert.equal(await dm.evaluate(() => (globalThis as unknown as { localStorage: { getItem(k: string): string | null } }).localStorage.getItem("rvtt.sheetHandle")), "mask");
       await shots.take(dm, "grab-a-this-device-mask-375x667-100");
       await setUp(dm, { width: 375, height: 667, scale: 1 });
-      const log = await openPanel(dm, "Log");
+      const log = await openPanel(dm, "Chat");
       await steadyRect(log);
       assert.equal(await designOf(log.locator("[data-sheet-grabber]")), "mask", "the choice did not stay after a reload");
-      await log.getByRole("button", { name: "Close Log" }).click();
+      await log.getByRole("button", { name: "Close Chat" }).click();
       // A stored id this version does not know reads as the ringed tail.
       await dm.evaluate(() => (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void } }).localStorage.setItem("rvtt.sheetHandle", "lantern"));
       await setUp(dm, { width: 375, height: 667, scale: 1 });
-      const again = await openPanel(dm, "Log");
+      const again = await openPanel(dm, "Chat");
       await steadyRect(again);
       assert.equal(await designOf(again.locator("[data-sheet-grabber]")), "tail", "an unknown stored design");
-      await again.getByRole("button", { name: "Close Log" }).click();
+      await again.getByRole("button", { name: "Close Chat" }).click();
     } finally {
       await dm.evaluate(() => (globalThis as unknown as { localStorage: { removeItem(k: string): void } }).localStorage.removeItem("rvtt.sheetHandle"));
     }
@@ -1979,9 +1979,9 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
         for (const design of GRABBER_DESIGNS) {
           const where = `${design.name} on the Log at ${view.width} x ${view.height} at ${view.scale * 100}%`;
           await pickHandle(dm, design.id);
-          const sheet = await openPanel(dm, "Log");
+          const sheet = await openPanel(dm, "Chat");
           await steadyRect(sheet);
-          await expectGrabbers(dm, ["Log"], where);
+          await expectGrabbers(dm, ["Chat"], where);
           assert.equal(await designOf(sheet.locator("[data-sheet-grabber]")), design.id, where);
           // checkFit measures its middle against the sheet's within 1 px, and its place 5 px under the edge.
           const fit = await checkFit(sheet, view.scale, where, design);
@@ -1990,7 +1990,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
           assert.ok(fit.close && Math.abs(fit.close.top - fit.area.top - room * view.scale) < 0.6, `${where}: Close is not ${room} px down: ${JSON.stringify(fit)}`);
           if (view.scale === 1) heights.set(design.id, fit.area.height);
           await shots.take(dm, `grab-b-${design.id}-${view.width}x${view.height}-${view.scale * 100}`);
-          await sheet.getByRole("button", { name: "Close Log" }).click();
+          await sheet.getByRole("button", { name: "Close Chat" }).click();
         }
       }
       const tallest = [...heights.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
@@ -2055,7 +2055,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
   test("fl8-hold. the grabber warms to 30% of the member's color over 300 ms, follows a drag, and a tap on Close lights nothing", async () => {
     // Pat's page, whose accent is his green, not the crest yellow.
     await setUp(player, { width: 375, height: 667, scale: 1 });
-    const sheet = await openPanel(player, "Log");
+    const sheet = await openPanel(player, "Chat");
     const box = await steadyRect(sheet);
     const pill = sheet.locator("[data-sheet-grabber]");
     const colors = await systemColors(player);
@@ -2102,7 +2102,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
       await player.emulateMedia({ forcedColors: "none" });
     }
     // A press on Close is its tap, not a hold of the sheet.
-    const close = sheet.getByRole("button", { name: "Close Log" });
+    const close = sheet.getByRole("button", { name: "Close Chat" });
     await finger.down(await middleOf(close));
     await sleep(250);
     assert.equal(await sheet.getAttribute("data-sheet-held"), null, "a press on Close held the sheet");
@@ -2115,7 +2115,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
     await player.emulateMedia({ reducedMotion: "reduce" });
     try {
       await setUp(player, { width: 375, height: 667, scale: 1 });
-      const sheet = await openPanel(player, "Log");
+      const sheet = await openPanel(player, "Chat");
       const box = await steadyRect(sheet);
       const pill = sheet.locator("[data-sheet-grabber]");
       const colors = await systemColors(player);
@@ -2131,7 +2131,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
       await finger.up();
       assert.equal(await colorAfterFrame(pill), colors.rest, "the pull color did not go at once");
       await expectGrabberRest(sheet);
-      await sheet.getByRole("button", { name: "Close Log" }).click();
+      await sheet.getByRole("button", { name: "Close Chat" }).click();
     } finally {
       await player.emulateMedia({ reducedMotion: null });
     }
@@ -2143,7 +2143,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
       for (const design of GRABBER_DESIGNS) {
         await pickHandle(player, design.id);
         for (const direction of [1, -1]) {
-          const sheet = await openPanel(player, "Log");
+          const sheet = await openPanel(player, "Chat");
           const box = await steadyRect(sheet);
           const header = await headerLayout(sheet);
           const commit = Math.max((direction > 0 ? box.height : box.top) / 2, 44);
@@ -2167,7 +2167,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
           assert.equal(await settled(sheet), "rest");
           assert.equal(await sheet.getAttribute("aria-modal"), null, "the short release filled the sheet");
           await expectGrabberRest(sheet);
-          await sheet.getByRole("button", { name: "Close Log" }).click();
+          await sheet.getByRole("button", { name: "Close Chat" }).click();
         }
       }
     } finally {
@@ -2238,14 +2238,14 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
     await setUp(dm, { width: 375, height: 667, scale: 1 });
     const list = dm.getByRole("region", { name: "Panels" });
     // All panels first, for where its focus lands.
-    let sheet = await openPanel(dm, "Log");
+    let sheet = await openPanel(dm, "Chat");
     await steadyRect(sheet);
     await sheet.getByRole("button", { name: "All panels" }).click();
     await list.waitFor();
     const byButton = await focusedName(dm);
-    await list.getByRole("button", { name: "Log", exact: true }).click();
-    await dm.locator('section[aria-label="Log"]').waitFor();
-    sheet = sheetOf(dm, "Log");
+    await list.getByRole("button", { name: "Chat", exact: true }).click();
+    await dm.locator('section[aria-label="Chat"]').waitFor();
+    sheet = sheetOf(dm, "Chat");
     const box = await steadyRect(sheet);
     const page = movingBody(sheet);
     const half = box.width / 2;
@@ -2272,18 +2272,18 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
     await shots.take(dm, "fl14-a-at-release");
     await f.up();
     await list.waitFor();
-    assert.equal(await sheetOf(dm, "Log").count(), 0, "FL-14: the panel stayed after its back swipe");
+    assert.equal(await sheetOf(dm, "Chat").count(), 0, "FL-14: the panel stayed after its back swipe");
     assert.equal(await focusedName(dm), byButton, "FL-14: focus differs from All panels'");
     await shots.take(dm, "fl14-a-back-to-panels");
     // A flick from the header, short of half, goes back too.
-    await list.getByRole("button", { name: "Log", exact: true }).click();
-    await dm.locator('section[aria-label="Log"]').waitFor();
-    sheet = sheetOf(dm, "Log");
+    await list.getByRole("button", { name: "Chat", exact: true }).click();
+    await dm.locator('section[aria-label="Chat"]').waitFor();
+    sheet = sheetOf(dm, "Chat");
     await steadyRect(sheet);
     const head = await headerPoint(sheet);
     await backSwipe(dmCdp, { x: 40, y: head.y }, 70, { flick: true });
     await list.waitFor();
-    assert.equal(await sheetOf(dm, "Log").count(), 0, "FL-14: a flick from the header did not go back");
+    assert.equal(await sheetOf(dm, "Chat").count(), 0, "FL-14: a flick from the header did not go back");
     await list.getByRole("button", { name: "Close Panels" }).click();
   });
 
@@ -2446,20 +2446,20 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
     await formula.blur();
     await sheet.getByRole("button", { name: "Close Dice" }).click();
     // A message typed and not sent: the page keeps it, so the swipe goes back.
-    sheet = await openPanel(dm, "Log");
+    sheet = await openPanel(dm, "Chat");
     await steadyRect(sheet);
-    await sheet.getByLabel("Message").fill("FL-14 unsent");
-    await sheet.getByLabel("Message").blur();
+    await sheet.getByLabel("Message", { exact: true }).fill("FL-14 unsent");
+    await sheet.getByLabel("Message", { exact: true }).blur();
     await backSwipe(dmCdp, await leftBodyPoint(sheet), 8 + (await rectOf(sheet)).width / 2 + 60);
     await waitFor("FL-14: Panels after a swipe back over a message", async () => ((await sheet.count()) === 0 ? true : null), 3_000);
     await dm.getByRole("region", { name: "Panels" }).getByRole("button", { name: "Close Panels" }).click();
-    sheet = await openPanel(dm, "Log");
-    assert.equal(await sheet.getByLabel("Message").inputValue(), "FL-14 unsent", "the swipe back lost what was typed");
-    await sheet.getByLabel("Message").fill("");
-    await sheet.getByRole("button", { name: "Close Log" }).click();
+    sheet = await openPanel(dm, "Chat");
+    assert.equal(await sheet.getByLabel("Message", { exact: true }).inputValue(), "FL-14 unsent", "the swipe back lost what was typed");
+    await sheet.getByLabel("Message", { exact: true }).fill("");
+    await sheet.getByRole("button", { name: "Close Chat" }).click();
     await dm.emulateMedia({ reducedMotion: "reduce" });
     try {
-      sheet = await openPanel(dm, "Log");
+      sheet = await openPanel(dm, "Chat");
       await steadyRect(sheet);
       await backSwipe(dmCdp, await leftBodyPoint(sheet), 8 + (await rectOf(sheet)).width / 2 + 20);
       await dm.evaluate(() => new Promise((resolve) => (globalThis as unknown as { requestAnimationFrame(fn: () => void): void }).requestAnimationFrame(() => resolve(null))));
@@ -2524,7 +2524,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
     const list = dm.getByRole("region", { name: "Panels" });
     // Filled by a swipe up: it stays filled through a spring back.
     await setUp(dm, { width: 375, height: 667, scale: 1 });
-    let sheet = await openPanel(dm, "Log");
+    let sheet = await openPanel(dm, "Chat");
     await fillScreen(sheet, 1, "FL-14 filled");
     let box = await steadyRect(sheet);
     await backSwipe(dmCdp, await leftBodyPoint(sheet), 8 + box.width / 2 - 30);
@@ -2533,11 +2533,11 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
     assert.equal(await list.count(), 0, "FL-14: a short swipe on the filled sheet went back");
     await backSwipe(dmCdp, await leftBodyPoint(sheet), 8 + box.width / 2 + 20);
     await list.waitFor();
-    assert.equal(await sheetOf(dm, "Log").count(), 0, "FL-14: the filled sheet stayed after its back swipe");
+    assert.equal(await sheetOf(dm, "Chat").count(), 0, "FL-14: the filled sheet stayed after its back swipe");
     await list.getByRole("button", { name: "Close Panels" }).click();
     // Held sideways: the sheet stands on the right, and its own width is what the swipe measures.
     await setUp(dm, { width: 844, height: 390, scale: 1 });
-    sheet = await openPanel(dm, "Log");
+    sheet = await openPanel(dm, "Chat");
     box = await steadyRect(sheet);
     assert.ok(box.left > 844 / 3 && Math.abs(box.right - 844) < 2, `FL-14: the sheet did not stand on the right at 844 x 390: ${box.left} to ${box.right}`);
     await backSwipe(dmCdp, await leftBodyPoint(sheet), 8 + box.width / 2 - 30);
@@ -2545,7 +2545,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
     assert.equal(await list.count(), 0, "FL-14: a short swipe on the sideways sheet went back");
     await backSwipe(dmCdp, await leftBodyPoint(sheet), 8 + box.width / 2 + 20);
     await list.waitFor();
-    assert.equal(await sheetOf(dm, "Log").count(), 0, "FL-14: the sideways sheet stayed after its back swipe");
+    assert.equal(await sheetOf(dm, "Chat").count(), 0, "FL-14: the sideways sheet stayed after its back swipe");
     await list.getByRole("button", { name: "Close Panels" }).click();
   });
 
@@ -2606,7 +2606,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
 
   test("fu43c-c. a touchcancel past the distance lets go of the glow at once and springs the sheet back, as a second finger does (GR2-O4)", async () => {
     await setUp(dm, { width: 375, height: 667, scale: 1 });
-    const sheet = await openPanel(dm, "Log");
+    const sheet = await openPanel(dm, "Chat");
     const rest = await steadyRect(sheet);
     const f = new Finger(dmCdp, dm);
     await f.down(await headerPoint(sheet));
@@ -2619,7 +2619,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
     assert.equal(await settled(sheet), "rest", "GR2-O4: a touchcancel let the sheet close");
     assert.deepEqual(await rectOf(sheet), rest);
     await expectGrabberRest(sheet);
-    await sheet.getByRole("button", { name: "Close Log" }).click();
+    await sheet.getByRole("button", { name: "Close Chat" }).click();
   });
 
   test("fu43c-clone. measure capture copies on a long Journal page and a full Initiative list, with the copy budget", { skip: process.env.FU41_CLONE_MEASURE !== "1", timeout: 180_000 }, async () => {

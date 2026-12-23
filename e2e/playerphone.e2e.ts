@@ -486,15 +486,15 @@ describe("raccoon-vtt player on a phone after the design pass", { timeout: 480_0
     test(`2. the Log keeps Send, Export, the recipient and the times on screen: ${label} (LPD-PLAYER-3)`, async () => {
       await setUp(view);
       await player.locator('nav[aria-label="Tools"] button[title="Panels"]').tap();
-      await player.getByRole("list", { name: "Panels" }).getByRole("button", { name: /^Log/ }).tap();
-      await player.getByRole("region", { name: "Log" }).waitFor();
-      const log = player.getByRole("region", { name: "Log" });
+      await player.getByRole("list", { name: "Panels" }).getByRole("button", { name: /^Chat/ }).tap();
+      await player.getByRole("region", { name: "Chat" }).waitFor();
+      const log = player.getByRole("region", { name: "Chat" });
       await log.getByRole("textbox", { name: "Message" }).fill(`Hello from ${label}`);
-      assert.deepEqual(await offScreen(player, "Log"), [], "the Log ran past the window");
+      assert.deepEqual(await offScreen(player, "Chat"), [], "the Log ran past the window");
       await log.getByRole("button", { name: "Send", exact: true }).tap();
       await log.getByText(`Hello from ${label}`).waitFor();
       if (view.width === 360) await shots.take(player, "playerphone-log-360-130");
-      await player.getByRole("button", { name: "Close Log" }).tap();
+      await player.getByRole("button", { name: "Close Chat" }).tap();
     });
   }
 

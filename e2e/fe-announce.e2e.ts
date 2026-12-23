@@ -193,7 +193,7 @@ async function patsPanel(name: RegExp): Promise<void> {
   await pat.locator("dialog[data-rvtt-sheet][open]").waitFor();
 }
 
-const patsLog = () => patsPanel(/^Log/);
+const patsLog = () => patsPanel(/^Chat/);
 
 /** What of the open sheet's title, header buttons and first body control something else lies over, by its middle, and the body's height in layout px. */
 async function sheetCovered(page: Page): Promise<{ covered: string[]; checked: number; body: number }> {
@@ -447,7 +447,7 @@ describe("fe-announce: the room's spoken updates", { concurrency: false }, () =>
     await shots.take(pat, "fa-4b-notice-in-sheet");
     await sheet.locator("[data-rvtt-life-notices]").getByRole("button", { name: "OK" }).click();
     await inSheet.waitFor({ state: "detached" });
-    assert.match((await pat.evaluate<string | null>("document.activeElement?.textContent ?? null")) ?? "", /^Log/, "OK left focus off the sheet's title");
+    assert.match((await pat.evaluate<string | null>("document.activeElement?.textContent ?? null")) ?? "", /^Chat/, "OK left focus off the sheet's title");
     await standUp();
 
     // The alerts open over the screen.

@@ -3508,7 +3508,7 @@ async function lifeNoticeScreen(sweep: Sweep, page: Page, size: Size): Promise<v
 async function nextStepScreen(sweep: Sweep, page: Page): Promise<void> {
   await escapeAll(page);
   await closeSheets(page);
-  if (await visible(page.getByRole("tablist", { name: "Panels" }))) await openPanel(page, "Log");
+  if (await visible(page.getByRole("tablist", { name: "Panels" }))) await openPanel(page, "Chat");
   await ops.endFight();
   // The boss on its own turn, so the new fight shows Pat a row that is not the last fight's.
   await ops.send({ t: "encounter.start", entries: [{ id: uuidv7(), tokenId: run.ids.boss, value: 9 }] });
@@ -5984,7 +5984,7 @@ async function proficiencyResults(sweep: Sweep, page: Page, shot: (page: Page, n
   assert.ok(Math.abs(row - FL7_GROUP_ROW) <= 1, `fl7: ${sweep.at} folded Recent rolls keeps its ${FL7_GROUP_ROW} px row: ${row.toFixed(1)}`);
   await proficiencyScreen(sweep, page, "recent-folded", recent);
   await shot(page, "recent-rolls-folded");
-  const log = await openPanel(page, "Log");
+  const log = await openPanel(page, "Chat");
   // The Log's own controls are measured by fe-source.e2e.ts src-10, so the sweep measures the lines that name the roll.
   const rolled = log.locator("li").filter({ hasText: /Perception check/ });
   await rolled.first().waitFor();
@@ -11384,7 +11384,7 @@ export function logHistoryTests(): void {
           route.fulfill({ status: 200, headers: { "content-type": "text/markdown; charset=utf-8", "content-disposition": 'attachment; filename="big.md"' }, body: `# big\n${"x".repeat(9 * 1024 * 1024)}` }),
         );
         try {
-          const log = await openPanel(page, "Log");
+          const log = await openPanel(page, "Chat");
           // The Log's header is measured by fe-source.e2e.ts src-10, so the sweep measures what this work drew: the list, Show older or
           // its Loading…, and the row under a parted window with Show newer, Back to latest and a failure's words.
           // The room's own live log may be empty, an empty list drawing nothing: the live screen's list is measured where it shows.
@@ -11609,7 +11609,7 @@ export function panelSizeAlignmentTests(): void {
         await openAt(page, SHEET_MOUSE, scale, { "rvtt.theme": "dark" });
         for (const choice of ["dark", "light"] as const) {
           await scheme(page, choice);
-          const sheet = await openPanel(page, "Log");
+          const sheet = await openPanel(page, "Chat");
           const header = sheet.locator("[data-sheet-grab]").first();
           const up = sheet.locator('[data-sheet-step="up"]');
           for (const stand of ["normal", "full"] as const) {

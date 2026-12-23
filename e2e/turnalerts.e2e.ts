@@ -501,7 +501,7 @@ describe("raccoon-vtt: turn alerts", { timeout: 600_000 }, () => {
       await page.goto(`${server.origin}/r/${run.roomId}`);
       await page.getByRole("status", { name: "Connected" }).first().waitFor();
       assert.equal(await page.evaluate(() => (globalThis as unknown as PageWin).navigator.serviceWorker.controller !== null), true, "a page loaded under the worker's scope has it as its controller");
-      await openSideTab(page, "Log");
+      await openSideTab(page, "Chat");
       await page.getByText("RaccoonVTT was updated. Reload to continue.", { exact: true }).waitFor();
       await page.getByRole("button", { name: "Reload", exact: true }).first().waitFor();
       assert.ok(missing > 0, "the chunk's request reached the network, where the test answered it, with nothing in between");

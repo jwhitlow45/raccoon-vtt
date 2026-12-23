@@ -160,8 +160,8 @@ async function overField(sheet: Locator, row: Locator, where: string): Promise<v
 /** A phone's Log sheet, from the list of panels. */
 async function logSheet(page: Page): Promise<Locator> {
   await page.locator('nav[aria-label="Tools"] button[title="Panels"]').click();
-  await page.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Log/ }).click();
-  const sheet = page.locator('dialog[data-rvtt-sheet][aria-label="Log"]');
+  await page.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Chat/ }).click();
+  const sheet = page.locator('dialog[data-rvtt-sheet][aria-label="Chat"]');
   await sheet.locator("form").waitFor();
   return sheet;
 }
@@ -242,8 +242,8 @@ describe("raccoon-vtt: sticky footers sit on their pane's foot", { timeout: 600_
       await waitFor("the sheet full", async () => ((await sheet.getAttribute("aria-modal")) === "true" ? true : null));
       await flushWhenShort(sheet.locator("form").last(), `the Log full screen at ${scale * 100}%`);
     }
-    await openSideTab(dm, "Log");
-    const tab = dm.getByRole("tabpanel", { name: sideTabName("Log") });
+    await openSideTab(dm, "Chat");
+    const tab = dm.getByRole("tabpanel", { name: sideTabName("Chat") });
     await tab.getByText("Something moves behind the pillars.").waitFor();
     await flushWhenShort(tab.locator("form").last(), "the Log's tab");
     await shots.take(dm, "fe15-foot-1-side");
@@ -253,15 +253,15 @@ describe("raccoon-vtt: sticky footers sit on their pane's foot", { timeout: 600_
     await openSideTab(dm, "Dice");
     for (let i = 0; i < 40; i++) await ops.send({ t: "log.chat", text: `Aboleth ${i + 1} is back on their feet.` });
     await waitFor("the chat in the DM's view", () => ((dmSocket.state?.log.length ?? 0) >= 40 ? true : null));
-    await openSideTab(dm, "Log");
-    const tab = dm.getByRole("tabpanel", { name: sideTabName("Log") });
-    await overField(tab, tab.getByRole("listitem").filter({ hasText: "Aboleth 40 is back" }), "the Log's tab, opened again");
+    await openSideTab(dm, "Chat");
+    const tab = dm.getByRole("tabpanel", { name: sideTabName("Chat") });
+    await overField(tab, tab.getByRole("listitem").filter({ hasText: "Aboleth 40 is back" }), "Chat's tab, opened again");
     await setUp(pat, { width: 390, height: 844, scale: 1 });
   });
 
   test("1. the side panel: the Log's composer on its tab and as the lower of two panels", async () => {
-    await openSideTab(dm, "Log");
-    const tab = dm.getByRole("tabpanel", { name: sideTabName("Log") });
+    await openSideTab(dm, "Chat");
+    const tab = dm.getByRole("tabpanel", { name: sideTabName("Chat") });
     await footAt(tab.locator("form").last());
     await shots.take(dm, "stickyfoot-side-log");
     await flush(tab.locator("form").last(), "the Log's tab");
@@ -269,8 +269,8 @@ describe("raccoon-vtt: sticky footers sit on their pane's foot", { timeout: 600_
     await dm.getByRole("tablist", { name: "Panels" }).locator('[role="tab"][aria-haspopup="menu"]').click();
     await dm.getByRole("menu", { name: "More panels" }).getByRole("menuitemcheckbox", { name: "Two panels" }).click();
     await dm.locator("[data-pane-bar]").getByRole("button", { name: / below$/ }).click();
-    await dm.getByRole("menu", { name: "Panel below" }).getByRole("menuitemradio", { name: sideTabName("Log") }).click();
-    const below = dm.getByRole("group", { name: /^Log below/ });
+    await dm.getByRole("menu", { name: "Panel below" }).getByRole("menuitemradio", { name: sideTabName("Chat") }).click();
+    const below = dm.getByRole("group", { name: /^Chat below/ });
     await flush(below.locator("form").last(), "the Log below");
     await shots.take(dm, "stickyfoot-log-below");
   });
@@ -394,7 +394,7 @@ describe("raccoon-vtt: sticky footers sit on their pane's foot", { timeout: 600_
     await shots.take(pat, "stickyfoot-very-short");
   });
 
-  test("5b. a pane too short for a line over the composer, a phone on its side at 115% and 130% and a small one with a notice over the Log: it opens with its newest line whole over the field, and the field and Send are a scroll away", async () => {
+  test("5b. a pane too short for a line over the composer, a phone on its side at 115% and 130% and a small one with a notice over Chat: it opens with its newest line whole over the field, and the field and Send are a scroll away", async () => {
     const NEWEST = "The last torch goes out.";
     await ops.send({ t: "log.chat", text: NEWEST });
     for (const view of [
@@ -411,7 +411,7 @@ describe("raccoon-vtt: sticky footers sit on their pane's foot", { timeout: 600_
       await sheet.getByText(NEWEST).last().waitFor({ state: "attached" });
       await overField(sheet, row(NEWEST), `${where}, as it opens`);
       await shots.take(pat, `stickyfoot-short-${view.width}-${Math.round(view.scale * 100)}`);
-      const message = sheet.getByLabel("Message");
+      const message = sheet.getByLabel("Message", { exact: true });
       const send = sheet.getByRole("button", { name: "Send", exact: true });
       const body = sheet.locator("[data-pane-body]");
       const toFoot = () => body.evaluate((node) => ((node as unknown as El).scrollTop = (node as unknown as El).scrollHeight));
@@ -437,7 +437,7 @@ describe("raccoon-vtt: sticky footers sit on their pane's foot", { timeout: 600_
       await overField(sheet, row(next), `${where}, after a line came`);
       // Taken out again, so every size opens on the same line.
       await ops.send({ t: "log.chat", text: NEWEST });
-      await sheet.getByRole("button", { name: "Close Log" }).tap();
+      await sheet.getByRole("button", { name: "Close Chat" }).tap();
     }
   });
 

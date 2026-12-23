@@ -536,7 +536,7 @@ describe("Time and Sound as panels", { concurrency: false }, () => {
     const toasts = dm.locator("[data-toast]").filter({ hasText: /1 hour passes\. It is now / });
     assert.equal(await toasts.count(), 0, "no toast while Time is on screen");
     // The Log on screen: its line says it.
-    await sideTab("Log");
+    await sideTab("Chat");
     await ops.send({ t: "clock.advance", by: HOUR });
     await waitFor("the step", () => (dmSocket.state?.clock?.t === 2 * 86_400 + 22 * HOUR ? true : null));
     await dm.waitForTimeout(500);
@@ -574,7 +574,7 @@ describe("Time and Sound as panels", { concurrency: false }, () => {
   test("sl-4a. Sound opens with nothing stored on Now playing at its top, the player whole, and Up next folded with the next track", async () => {
     await playTavern();
     await forgetFolds();
-    await sideTab("Log");
+    await sideTab("Chat");
     const panel = await sideTab("Sound");
     assert.equal(await view(panel, "Now playing").isChecked(), true);
     const player = panel.locator("[data-sound-player]");
@@ -611,7 +611,7 @@ describe("Time and Sound as panels", { concurrency: false }, () => {
     await panel.getByRole("list", { name: "Tracks" }).locator("[data-music-row]").nth(99).waitFor();
     const foot = await toFoot(search(panel));
     assert.ok(foot > 2_000, `Library is long: its foot at ${foot} px`);
-    await sideTab("Log");
+    await sideTab("Chat");
     panel = await sideTab("Sound");
     assert.equal(await view(panel, "Now playing").isChecked(), true, "back on Now playing");
     await panel.locator("[data-sound-player]").getByRole("button", { name: "Pause", exact: true }).waitFor();
@@ -619,7 +619,7 @@ describe("Time and Sound as panels", { concurrency: false }, () => {
 
     await showView(panel, "Library");
     await search(panel).fill("harbor");
-    await sideTab("Log");
+    await sideTab("Chat");
     panel = await sideTab("Sound");
     assert.equal(await view(panel, "Now playing").isChecked(), true);
     await showView(panel, "Library");
@@ -967,7 +967,7 @@ describe("Time and Sound as panels", { concurrency: false }, () => {
 
     await showView(panel, "Library");
     assert.ok((await toFoot(search(panel))) > 2_000, "Library at its foot again");
-    await sideTab("Log");
+    await sideTab("Chat");
     await openSoundFromChip();
     await atNowPlaying("with Sound closed after Library's foot");
     panel = dm.getByRole("tabpanel", { name: sideTabName("Sound") });
@@ -1070,7 +1070,7 @@ describe("Time and Sound as panels", { concurrency: false }, () => {
     await dm.setViewportSize(LARGE_PHONE);
     await reload(dm);
     await closeSheets();
-    const log = await sheet(dm, "Log");
+    const log = await sheet(dm, "Chat");
     const chip = nowChip();
     await waitFor("the compact chip", async () => ((await chip.getAttribute("data-chip-form").catch(() => null)) === "compact" ? true : null), 5_000);
     let player = await openNowPlayer();
