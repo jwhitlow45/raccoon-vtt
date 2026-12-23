@@ -189,7 +189,7 @@ These steps run a first session with one map, a few monsters and one fight, and 
 
 If you make a mistake along the way, **Undo** takes back what you did at the table or on the board, even a whole encounter you dropped on the map. Changes to a saved stat block, a scene's settings or the room's settings are taken back in **Setup history** instead, in the Menu (see [Undo, Redo and Setup history](#undo-redo-and-setup-history)).
 
-If the server updates while you play, a page on older code reloads itself once. It shows "RaccoonVTT was updated. Reloading…", waits until your changes are saved and no new creature is still waiting on the server's answer, and then reloads. A change a page on older code tries to add in the meantime may read "Not saved. This page is out of date. Reload it and try again."
+If the server updates while you play, a page on older code reloads itself once. It shows "RaccoonVTT was updated. Reloading…", waits until your changes are saved and no new creature is still waiting on the server's answer, and then reloads. While you have [View as a player](#view-as-a-player) open, it waits until you leave the view, so a screen you share with your players doesn't switch to your own map. A change a page on older code tries to add in the meantime may read "Not saved. This page is out of date. Reload it and try again."
 
 ## Use what helps your table
 

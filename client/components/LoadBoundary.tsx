@@ -96,6 +96,7 @@ function useBrowserConnection(): ConnectionState {
  * the queue is empty and the connection is up (client/lib/chunkLoad.ts
  * reloadGate), then reloads. Outside a room there is no queue or room
  * connection, and the browser's online flag stands in for the connection.
+ * It also waits while the DM has View as a player open over it (`viewingAs`).
  * `beforeReload` notes what to open again on the other side.
  *
  * It is the one answer to code that did not load, here and wherever the
@@ -103,7 +104,7 @@ function useBrowserConnection(): ConnectionState {
  * Chrome keeps a module that failed for the life of the page and never
  * fetches it again, so a Retry that imports it again cannot work there.
  */
-export function ReloadButton(props: { pending: number; connection: ConnectionState; beforeReload?(): void }) {
+export function ReloadButton(props: { pending: number; connection: ConnectionState; viewingAs: boolean; beforeReload?(): void }) {
   const [asked, setAsked] = useState(false);
   const gate = reloadGate(props);
   const reload = () => {
@@ -143,6 +144,7 @@ export function LoadFailureNotice(
     verb?: "open" | "load";
     pending?: number;
     connection?: ConnectionState;
+    viewingAs?: boolean;
     compact?: boolean;
     /**
      * One row that never wraps, for a notice that keeps to one line on a
@@ -191,7 +193,7 @@ export function LoadFailureNotice(
         {text}
       </p>
       {failure === "updated" || failure === "failed" || failure === "offline" ? (
-        <ReloadButton pending={props.pending ?? 0} connection={props.connection ?? browserConnection} beforeReload={props.beforeReload} />
+        <ReloadButton pending={props.pending ?? 0} connection={props.connection ?? browserConnection} viewingAs={props.viewingAs ?? false} beforeReload={props.beforeReload} />
       ) : failure === "error" ? (
         <Button onClick={retry}>Retry</Button>
       ) : null}

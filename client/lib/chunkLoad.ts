@@ -107,9 +107,16 @@ export async function classifyLoadFailure(err: unknown, probe: LoadProbe): Promi
  * They go out first: the button waits until the server has answered every
  * one. It also waits for the connection itself, because a reload while
  * offline lands on the browser's own error page instead of the room.
+ *
+ * A reload still waiting as the DM opens View as a player over the button
+ * waits for the view to close too (`viewingAs`, state/types.ts): it would
+ * put the DM's own map on a screen shared with the players, at a moment
+ * nobody chose. It says nothing, since the view covers the button. A
+ * Reload pressed inside the view is the DM's own choice and is not held.
  */
-export function reloadGate(input: { pending: number; connection: ConnectionState }): { ready: boolean; status: string | null } {
+export function reloadGate(input: { pending: number; connection: ConnectionState; viewingAs?: boolean }): { ready: boolean; status: string | null } {
   const { pending, connection } = input;
+  if (input.viewingAs) return { ready: false, status: null };
   const open = connection === "open";
   if (pending === 0) return open ? { ready: true, status: null } : { ready: false, status: "Waiting for the connection…" };
   const edits = pending === 1 ? "1 change" : `${pending} changes`;

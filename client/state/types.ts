@@ -590,6 +590,13 @@ export type RoomView = {
   connection: ConnectionState;
   /** The scene this device asked for and is waiting on (sceneLoad.ts). A read-only player preview leaves it out. */
   sceneLoad?: SceneLoad;
+  /**
+   * The DM has View as a player open over this room (features/dm/PlayerPreview.tsx
+   * ViewAsHost), also while it loads or could not load. A reload would close
+   * it and put the DM's own map on a screen shared with the players, so none
+   * runs by itself meanwhile. A read-only player preview leaves it out.
+   */
+  viewingAs?: boolean;
   /** Members with at least one open socket. */
   online: MemberId[];
   /**

@@ -46,5 +46,6 @@ export function RoomLoadNotice(props: FallbackProps & { subject: string; verb?: 
   const roomId = useRoomView((s) => s.roomId);
   const pending = useRoomView((s) => s.pending.length);
   const connection = useRoomView((s) => s.connection);
-  return <LoadFailureNotice {...rest} pending={pending} connection={connection} beforeReload={() => rememberReopen(roomId, reopen)} />;
+  const viewingAs = useRoomView((s) => s.viewingAs === true);
+  return <LoadFailureNotice {...rest} pending={pending} connection={connection} viewingAs={viewingAs} beforeReload={() => rememberReopen(roomId, reopen)} />;
 }

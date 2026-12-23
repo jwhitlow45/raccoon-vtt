@@ -178,6 +178,29 @@ async function routePreviews(page: Page): Promise<void> {
   });
 }
 
+/**
+ * Routes a page's own room socket, so its `build` frame names a far newer
+ * op version from the moment the test says the server `updated`, which the
+ * page hears of as it connects again after `close`, as it would after a
+ * real update's restart. `told` counts those frames.
+ */
+async function routeUpdate(page: Page, mine: (url: URL) => boolean): Promise<{ updated: boolean; told: number; close(): void }> {
+  let socket: WebSocketRoute | null = null;
+  const update = { updated: false, told: 0, close: () => void socket?.close({ code: 1012 }) };
+  await page.routeWebSocket((url) => url.pathname === "/ws" && mine(url), (ws) => {
+    socket = ws;
+    const upstream = ws.connectToServer();
+    ws.onMessage((m) => upstream.send(m));
+    upstream.onMessage((m) => {
+      const text = typeof m === "string" ? m : m.toString("utf8");
+      if (!update.updated || !text.startsWith('{"t":"build"')) return ws.send(m);
+      update.told++;
+      ws.send(JSON.stringify({ t: "build", opVersion: 1_000_000 }));
+    });
+  });
+  return update;
+}
+
 function releasePreview(): void {
   previews.hold = false;
   for (const m of previews.queue.splice(0)) previews.socket?.send(m);
@@ -1351,6 +1374,86 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
     } finally {
       previews.hold = false;
       await exitPreview(preview);
+    }
+  });
+
+  test("va-4. a server update while View as a player loads, failed to load or shows Ana's view reloads nothing, and leaving the view shows the note and reloads the DM's page once", async () => {
+    const page = await dmContext.newPage();
+    const watch = new ConsoleWatch("dm second page");
+    watch.attach(page);
+    const own = await routeUpdate(page, (url) => !url.searchParams.has("as"));
+    await routePreviews(page);
+    let loads = 0;
+    page.on("load", () => loads++);
+    const note = page.getByText("RaccoonVTT was updated. Reloading…", { exact: true });
+    const preview = page.locator('dialog[aria-label="Viewing as Ana"]');
+    /** Longer than the note shows before a reload (client/state/socket.ts BUILD_RELOAD_NOTE_MS), so a reload that was not held would have run. */
+    const staysPut = async (when: string) => {
+      await page.waitForTimeout(2_500);
+      assert.equal(loads, 1, `the page reloaded while the view ${when}`);
+      assert.equal(await note.count(), 0, `the note promised a reload while the view ${when}`);
+      assert.equal(await preview.count(), 1, `the view closed while it ${when}`);
+    };
+    try {
+      await page.goto(`${server.origin}/r/${run.roomId}`);
+      await page.getByRole("status", { name: "Connected" }).first().waitFor();
+      previews.hold = true;
+      previews.refuse = 1;
+      await openSideTab(page, "DM");
+      const panel = page.getByRole("tabpanel", { name: sideTabName("DM") });
+      await panel.getByRole("combobox", { name: VIEW_AS_A_PLAYER }).selectOption({ label: "Ana" });
+      await panel.getByRole("button", { name: "View", exact: true }).click();
+      const retry = preview.getByRole("button", { name: "Try again", exact: true });
+      await retry.waitFor();
+      own.updated = true;
+      own.close();
+      await waitFor("the DM's own socket told of the update", () => own.told > 0 || null);
+      await staysPut("had failed to load");
+      await retry.click();
+      await preview.getByRole("status").filter({ hasText: "Loading what Ana sees" }).waitFor();
+      await staysPut("was loading");
+      releasePreview();
+      await preview.locator(".konvajs-content").first().waitFor();
+      await staysPut("showed Ana's page");
+      await shots.take(page, "va-4-update-held-behind-the-view");
+
+      await exitPreview(preview);
+      await note.waitFor();
+      await waitFor("the page to reload", () => loads === 2 || null);
+      await page.getByRole("status", { name: "Connected" }).first().waitFor();
+      await page.waitForTimeout(2_500);
+      assert.equal(loads, 2, "the page reloaded more than once");
+      assert.deepEqual(watch.errors, []);
+      assert.deepEqual(watch.warnings, []);
+    } finally {
+      previews.hold = false;
+      previews.refuse = 0;
+      await page.close();
+    }
+  });
+
+  test("va-5. the table display, which has no view of a player to wait for, reloads by itself after a server update, once", async () => {
+    const page = await tvContext.newPage();
+    const watch = new ConsoleWatch("display second page");
+    watch.attach(page);
+    const own = await routeUpdate(page, (url) => url.searchParams.get("as") === "display");
+    let loads = 0;
+    page.on("load", () => loads++);
+    try {
+      // A device paired already goes straight in at its room's own address.
+      await page.goto(`${server.origin}/display/${run.roomId}`);
+      await page.locator(".konvajs-content").first().waitFor();
+      own.updated = true;
+      own.close();
+      await waitFor("the display to reload", () => loads === 2 || null);
+      await page.locator(".konvajs-content").first().waitFor();
+      await page.waitForTimeout(2_500);
+      assert.equal(loads, 2, "the display reloaded more than once");
+      assert.ok(own.told >= 2, "the display was not told of the update again after its reload");
+      assert.deepEqual(watch.errors, []);
+      assert.deepEqual(watch.warnings, []);
+    } finally {
+      await page.close();
     }
   });
 

@@ -211,6 +211,8 @@ export function createPreview(source: PreviewSource, memberId: string, options: 
     expandSheet: (on) => store.setState({ local: withSheetExpanded(store.getState().local, on) }),
     hideSidePanel: (hidden) => store.setState({ local: withSidePanelHidden(store.getState().local, hidden) }),
     crossWide: (wide) => store.setState({ local: crossWide(store.getState().local, wide) }),
+    // A preview opens no preview of its own.
+    setViewingAs: () => undefined,
     notify: (text, tone = "info") => {
       const toasts = store.getState().toasts;
       if (!toasts.some((t) => t.text === text)) store.setState({ toasts: [...toasts, { id: ++toastSeq, text, tone }].slice(-3) });

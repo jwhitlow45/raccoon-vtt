@@ -940,7 +940,8 @@ function SearchDialog(props: BodyProps & { items: readonly ChipItem[]; env: Chip
 function SearchReload() {
   const pending = useRoomView((s) => s.pending.length);
   const connection = useRoomView((s) => s.connection);
-  return <ReloadButton pending={pending} connection={connection} />;
+  const viewingAs = useRoomView((s) => s.viewingAs === true);
+  return <ReloadButton pending={pending} connection={connection} viewingAs={viewingAs} />;
 }
 
 /** Groups of the list: Recent then Suggested on an empty field, or the one ranked list, each with the index of its first row. */

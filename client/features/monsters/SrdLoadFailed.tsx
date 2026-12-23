@@ -20,8 +20,9 @@ export function SrdLoadFailed(props: { what: string; reopen?: Reopen; inline?: b
   const roomId = useRoomView((s) => s.roomId);
   const pending = useRoomView((s) => s.pending.length);
   const connection = useRoomView((s) => s.connection);
+  const viewingAs = useRoomView((s) => s.viewingAs === true);
   const text = `${props.what} did not load. Reload to try again.`;
-  const reload = <ReloadButton pending={pending} connection={connection} beforeReload={props.reopen ? () => rememberReopen(roomId, props.reopen!) : undefined} />;
+  const reload = <ReloadButton pending={pending} connection={connection} viewingAs={viewingAs} beforeReload={props.reopen ? () => rememberReopen(roomId, props.reopen!) : undefined} />;
   if (props.inline) return <LoadFailed reload={reload}>{text}</LoadFailed>;
   return (
     <Notice tone="danger" role="alert" action={reload}>

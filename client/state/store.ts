@@ -366,6 +366,8 @@ export type RoomUi = {
   hideSidePanel(hidden: boolean): void;
   /** The layout crossed 900 px, wider or narrower (state/types.ts crossWide). */
   crossWide(wide: boolean): void;
+  /** View as a player opened over this room, or closed (RoomView.viewingAs). */
+  setViewingAs(on: boolean): void;
   /**
    * A short note from this page rather than the server, for this device
    * only: why a drag did nothing, or a whisper that arrived while the Log
@@ -836,6 +838,7 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
     seq: 0,
     pending: [],
     idsSettling: 0,
+    viewingAs: false,
     refused: [],
     trapped: [],
     sceneLoad: SCENE_LOAD_IDLE,
@@ -1554,6 +1557,9 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
     },
     crossWide(wide) {
       setLocal(crossWide(get().local, wide));
+    },
+    setViewingAs(viewingAs) {
+      if (get().viewingAs !== viewingAs) store.setState({ viewingAs });
     },
     notify(text, tone = "info", die, action, logged, quiet) {
       pushToast(text, tone, die, action, logged, quiet);

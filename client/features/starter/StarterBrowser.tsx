@@ -94,6 +94,7 @@ export function StarterBrowser(props: {
   const catalog = useStarterPacks();
   const pending = useRoomView((s) => s.pending.length);
   const connection = useRoomView((s) => s.connection);
+  const viewingAs = useRoomView((s) => s.viewingAs === true);
   const usesKey = props.uses.join(",");
   // The key stands for the uses, so a new array of the same uses filters nothing again.
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -123,7 +124,7 @@ export function StarterBrowser(props: {
     return (
       <div style={{ display: "grid", gap: theme.space(3), minWidth: 0 }}>
         {props.hint ? <Help>{props.hint}</Help> : null}
-        <LoadFailureNotice failure={catalog.failure} retry={() => undefined} subject="The starter packs" verb="load" pending={pending} connection={connection} />
+        <LoadFailureNotice failure={catalog.failure} retry={() => undefined} subject="The starter packs" verb="load" pending={pending} connection={connection} viewingAs={viewingAs} />
       </div>
     );
   }

@@ -202,7 +202,7 @@ export type RoomSocketOptions = {
   previewOf?: string;
   /**
    * What a page does when the server says it runs newer code: notes the
-   * update, then reloads once the queued edits are answered. Without it the
+   * update, then reloads once nothing on the page holds it back. Without it the
    * page never reloads itself (a preview, a development room).
    */
   buildReload?: BuildReload;
@@ -910,14 +910,13 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocket {
   }
 
   /**
-   * Reloads for newer server code once the socket is open and nothing of this page's work would be lost: the queued
-   * edits are answered and no create still waits on the room's answer about its ids (a reload drops both,
-   * client/lib/chunkLoad.ts reloadGate). Asked again as each of those changes.
+   * Reloads for newer server code once the socket is open and nothing on this page holds it back (reloadWaits). Asked
+   * again as each of those changes.
    */
   function considerBuildReload(): void {
     const reload = options.buildReload;
     if (!reload || previewOf !== undefined || newerBuild === null || newerBuild === noReloadFor || buildReloadTimer.pending) return;
-    if (phase !== "open" || unsaved()) return;
+    if (phase !== "open" || reloadWaits()) return;
     const serverOp = newerBuild;
     if (!shouldReloadForBuild(serverOp, reload.ownOp, reload.tried())) {
       // Settled for this version, so the store's later changes read no storage for it.
@@ -926,7 +925,7 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocket {
     }
     // Pending before the note, which publishes a store change that asks this function again.
     buildReloadTimer.set(BUILD_RELOAD_NOTE_MS, () => {
-      if (phase !== "open" || unsaved()) return;
+      if (phase !== "open" || reloadWaits()) return;
       if (!reload.remember(serverOp)) {
         noReloadFor = serverOp;
         return;
@@ -936,9 +935,14 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocket {
     room.ui.notify("RaccoonVTT was updated. Reloading…");
   }
 
-  function unsaved(): boolean {
+  /**
+   * What a reload waits for: this page's work, queued edits not answered yet and creates still waiting on the room's
+   * answer about their ids, since a reload drops both, and View as a player, since a reload closes it and shows the DM's
+   * own map on a screen the players may be watching. client/lib/chunkLoad.ts reloadGate is the same for a Reload button.
+   */
+  function reloadWaits(): boolean {
     const s = room.store.getState();
-    return s.pending.length > 0 || s.idsSettling > 0;
+    return s.pending.length > 0 || s.idsSettling > 0 || s.viewingAs === true;
   }
 
   function onSnapshot(msg: Extract<ServerMessage, { t: "snapshot" }>): void {

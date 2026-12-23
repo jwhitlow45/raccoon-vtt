@@ -11,7 +11,7 @@ import { Room } from "../../pages/Room.tsx";
 import { browserEnv, createRoomSocket, previewSocketUrl, type RoomSocket } from "../../state/socket.ts";
 import { createRoomStore, type RoomStore } from "../../state/store.ts";
 import { useScoped } from "../../state/scope.ts";
-import { RoomProvider, useAssets, useRoomView } from "../../state/view.ts";
+import { RoomProvider, useAssets, useRoomUi, useRoomView } from "../../state/view.ts";
 import { SHORT_LANDSCAPE_MAX, useTopBars } from "../encounter/band.ts";
 import { useLayoutSize } from "../device/layout.ts";
 import { createPreview, previewRoom, watchPreviewLoad, type Preview, type PreviewLoad } from "./preview.ts";
@@ -28,13 +28,24 @@ type Live = { room: RoomStore; preview: Preview };
 /**
  * The DM's one preview, wherever it was opened from (viewAs.tsx): the DM
  * panel's picker, a token's bar or its panel. The Room page mounts it for
- * the DM only. It reads the player's name from the room as it changes.
+ * the DM only. It reads the player's name from the room as it changes, and
+ * tells the room for as long as it is open, loading and failed included,
+ * so a reload that starts by itself waits until the DM leaves it
+ * (state/socket.ts reloadWaits).
  */
 export function ViewAsHost() {
   const viewAs = useScoped(viewAsSlot);
   const target = useStore(viewAs.store, (s) => s.target);
   const liveName = useRoomView((s) => (target ? s.view?.members[target.memberId]?.name : undefined));
   const returnFocus = useMemo(() => ({ current: target?.returnFocus ?? null }), [target]);
+  const ui = useRoomUi();
+  const open = target !== null;
+  // A layout effect, so the room knows before the view is painted.
+  useLayoutEffect(() => {
+    if (!open) return;
+    ui.setViewingAs(true);
+    return () => ui.setViewingAs(false);
+  }, [open, ui]);
   if (!target) return null;
   return <PlayerPreview memberId={target.memberId} name={liveName ?? target.name} onExit={viewAs.exit} returnFocus={returnFocus} />;
 }

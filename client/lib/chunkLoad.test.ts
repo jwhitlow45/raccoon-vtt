@@ -98,6 +98,11 @@ describe("reloading after an update", () => {
       status: "Waiting for the connection to save 3 changes first.",
     });
   });
+
+  test("a reload that waits stays waiting while View as a player is open over it", () => {
+    assert.deepEqual(reloadGate({ pending: 0, connection: "open", viewingAs: true }), { ready: false, status: null });
+    assert.equal(reloadGate({ pending: 0, connection: "open", viewingAs: false }).ready, true);
+  });
 });
 
 describe("retryable loads", () => {

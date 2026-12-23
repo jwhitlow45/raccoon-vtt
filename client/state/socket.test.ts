@@ -1612,6 +1612,62 @@ describe("a page on older code than the server (build frame)", () => {
     assert.equal(b.reloads.length, 1, "the answer lets it go");
   });
 
+  const noted = (s: ReturnType<typeof setup>): number => s.room.store.getState().toasts.filter((t) => t.text === "RaccoonVTT was updated. Reloading…").length;
+
+  test("View as a player holds the reload while it is open, and it runs once, with its note, as the DM leaves the view", () => {
+    const b = fakeBuild(10);
+    const s = setup({ buildReload: b.build });
+    s.socket.start();
+    s.connect();
+    s.room.ui.setViewingAs(true);
+    // The update restarts the server, so the room's own socket behind the view connects again and hears of it there.
+    s.last().drop(1006);
+    s.clock.advance(10_000);
+    openWith(s, 11);
+    // Well past the note, and short of the heartbeat that would end a socket no server answers.
+    s.clock.advance(4 * BUILD_RELOAD_NOTE_MS);
+    s.room.ui.notify("the room goes on behind the view");
+    s.clock.advance(4 * BUILD_RELOAD_NOTE_MS);
+    assert.equal(s.room.store.getState().connection, "open", "nothing but the view holds it");
+    assert.equal(b.reloads.length, 0, "no reload while the view is open");
+    assert.equal(noted(s), 0, "and no note that promises one");
+    s.room.ui.setViewingAs(false);
+    assert.equal(noted(s), 1);
+    assert.equal(b.reloads.length, 0, "the note shows first, as ever");
+    s.clock.advance(BUILD_RELOAD_NOTE_MS);
+    assert.equal(b.reloads.length, 1);
+    s.clock.advance(4 * BUILD_RELOAD_NOTE_MS);
+    assert.equal(b.reloads.length, 1, "once");
+  });
+
+  test("a view opened during the note stops the reload already counted down, and leaving it starts the note and its wait again", () => {
+    const b = fakeBuild(10);
+    const s = setup({ buildReload: b.build });
+    s.socket.start();
+    openWith(s, 11);
+    s.clock.advance(BUILD_RELOAD_NOTE_MS - 1);
+    s.room.ui.setViewingAs(true);
+    s.clock.advance(4 * BUILD_RELOAD_NOTE_MS);
+    assert.equal(b.reloads.length, 0);
+    assert.equal(s.room.store.getState().connection, "open");
+    s.room.ui.setViewingAs(false);
+    s.clock.advance(BUILD_RELOAD_NOTE_MS - 1);
+    assert.equal(b.reloads.length, 0);
+    s.clock.advance(1);
+    assert.equal(b.reloads.length, 1);
+  });
+
+  test("a table display, whose room reads as a player's and has no such view, still reloads", () => {
+    const b = fakeBuild(10);
+    // As DisplayRoom.tsx makes its store: a member of its own, in the player role.
+    const s = setup({ viewer: { memberId: "display1", role: "player" }, buildReload: b.build });
+    s.socket.start();
+    openWith(s, 11);
+    assert.equal(noted(s), 1);
+    s.clock.advance(BUILD_RELOAD_NOTE_MS);
+    assert.equal(b.reloads.length, 1);
+  });
+
   test("shouldReloadForBuild: only a higher server version not already tried", () => {
     assert.equal(shouldReloadForBuild(11, 10, null), true);
     assert.equal(shouldReloadForBuild(11, 10, 10), true);
@@ -1621,7 +1677,7 @@ describe("a page on older code than the server (build frame)", () => {
     assert.equal(shouldReloadForBuild(11, 10, "unknown"), false);
   });
 
-  test("random runs of builds, drops and reloads back on old code never reload twice for one server version", () => {
+  test("random runs of builds, drops, views as a player and reloads back on old code never reload twice for one server version, nor while a view is open", () => {
     for (let seed = 1; seed <= 60; seed++) {
       const r = rng(seed);
       const kept = { tried: null as number | null | "unknown" };
@@ -1631,8 +1687,15 @@ describe("a page on older code than the server (build frame)", () => {
       let told = 10;
       let s = setup();
       let b = fakeBuild(10, kept);
+      let viewing = false;
       const fresh = (): void => {
         b = fakeBuild(10, kept);
+        const { reload } = b.build;
+        b.build.reload = () => {
+          assert.equal(viewing, false, `seed ${seed}: reloaded over an open view`);
+          reload();
+        };
+        viewing = false;
         s = setup({ buildReload: b.build });
         s.socket.start();
       };
@@ -1653,6 +1716,10 @@ describe("a page on older code than the server (build frame)", () => {
           } else {
             s.last().drop(1006);
           }
+        }
+        if (r() < 0.3) {
+          viewing = !viewing;
+          s.room.ui.setViewingAs(viewing);
         }
         s.clock.advance(Math.floor(r() * 3_000));
         if (b.reloads.length > 0) {
