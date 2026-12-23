@@ -39,6 +39,7 @@ import { useSteeredPresses } from "../components/rowsInPlace.ts";
 import { returnFocusAfterSheet, sheetFocusSlot, useAlertsSummaryEntry, useDockSummaryButton } from "../components/sheetFocus.ts";
 import { SheetHeader } from "../components/SheetHeader.tsx";
 import { addsWords, useTooltip } from "../components/Tooltip.tsx";
+import { NextStepNotice } from "../features/nextStep/NextStepNotice.tsx";
 import { QuietLoadNotice } from "./QuietLoadNotice.tsx";
 import { useTypedHold } from "./typedHold.ts";
 import { UpdateNotice } from "./UpdateNotice.tsx";
@@ -49,6 +50,7 @@ import { Loading } from "../components/Loading.tsx";
 import { ScrollStrip } from "../components/ScrollStrip.tsx";
 import { Sheet, paneBodyPadding, type SheetMode } from "../components/Sheet.tsx";
 import { headerStacks, SHEET_HEADER, SHEET_HEADER_STACKED, pageHeightOf, sheetCap, sheetKeyboard, sheetMode, sheetNoticesCap, sheetWidth, sideSheetWidth } from "../components/sheetCap.ts";
+import { useFollowJoins } from "../features/encounter/joinAway.ts";
 import { SHORT_LANDSCAPE_MAX, useBandStep, useTopBars, useTurnPlacement, useTurnPlaces, type TurnPlacement } from "../features/encounter/band.ts";
 import { FightWatch, InitiativeStrip, useYourTurnNotice, type StripFit, type TurnFacts } from "../features/encounter/InitiativeStrip.tsx";
 import { panelById, panelSections, panelsFor, panelSubject, SOUND_PANEL, subpageBack, TIME_PANEL, usePanelScroll, useSubpageFocus, type PanelClose, type PanelDef, type PanelHeader } from "../features/panels.ts";
@@ -603,8 +605,10 @@ function RoomPage() {
   const unread = useLogUnread(wide ? sideShows("log") : sheet?.id === "log");
   // Others' rolls as toasts while the Dice panel is not on screen (docs/design/design-v1-dice.md 8.5), first in every screen this page draws, so its memory of the log lasts through them.
   const rollToasts = <RollToasts diceShown={wide ? sideShows("dice") : sheet?.id === "dice"} />;
+  /** Whether a panel is on screen: in either pane of the side panel, or as the phone's sheet. */
+  const onScreen = wide ? sideShows : (id: string) => sheet?.id === id;
   // Clock lines as toasts while neither the Log nor Time is on screen (pages/timeSound.ts).
-  useClockToasts(clockLinesShown(wide ? sideShows : (id) => sheet?.id === id));
+  useClockToasts(clockLinesShown(onScreen));
   const journalUnread = useJournalUnread();
   // A PDF upload waiting on the DM badges the DM panel, and on a phone the Panels button too (docs/design/design-v1-pdf-handouts.md 4.1.1).
   const uploadWaiting = useJobWaiting() && role === "dm" ? 1 : 0;
@@ -1219,6 +1223,9 @@ function RoomPage() {
     };
   }, [route, endRoute]);
 
+  // Above the returns for a blackout and an ended room, which take the notice that reads it down (features/encounter/joinAway.ts).
+  useFollowJoins();
+
   if (ended) {
     return (
       <>
@@ -1321,6 +1328,8 @@ function RoomPage() {
             <ViewingNotice />
             <SoundAskNotice />
             <HistoryLoading slot={quietSlot} />
+            {/* Last: it gives way to every notice drawn before it (lasting.ts). */}
+            <NextStepNotice shows={onScreen} />
           </div>
           <Toasts
             spanning={!besideLane}

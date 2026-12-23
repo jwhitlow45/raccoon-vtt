@@ -84,5 +84,6 @@ test("Room reads both rules, with its own wide and its own open panels", () => {
   assert.ok(body.includes("const open = (id: string) => panelIsOpen({ panel, tab, below }, id, wide);"));
   assert.ok(body.includes("return { ...playerWaits({ clock: hasClock, sound: hasSound }, open), choices: featureChoices, open };"));
   assert.ok(body.includes("const panels = panelsFor(role, wide, panelOptions);"));
-  assert.ok(body.includes("useClockToasts(clockLinesShown(wide ? sideShows : (id) => sheet?.id === id));"));
+  assert.ok(body.includes("const onScreen = wide ? sideShows : (id: string) => sheet?.id === id;"));
+  assert.ok(body.includes("useClockToasts(clockLinesShown(onScreen));"));
 });

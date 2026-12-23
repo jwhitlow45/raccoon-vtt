@@ -1,0 +1,264 @@
+import type { Character, InitEntry, MemberId, RoomState, Scene, Token } from "#shared/model.ts";
+import { creatureKey } from "#shared/rules/initiative.ts";
+import { cutName } from "../../lib/boardText.ts";
+import { labelOf, labelText, type Label, type Labels } from "../../lib/labels.ts";
+import { sceneGate, type SceneGate } from "../../lib/scene.ts";
+import { labelsOf } from "../../state/labels.ts";
+import type { You } from "../../state/types.ts";
+import { SHORT_LANDSCAPE_MAX } from "../encounter/band.ts";
+import { staysAway, type JoinsAway } from "../encounter/joinAway.ts";
+import { entryActor, isDefeated, ownCandidates, ownsEntry } from "../encounter/logic.ts";
+import { nextOwnToken } from "../find/findToken.ts";
+import { ownsCharacter, ownsToken } from "../tokens/access.ts";
+import { newCharacterState, placementScene } from "../tokens/playerCharacters.ts";
+
+/*
+ * What a player who has just arrived does next: make a character, put it on
+ * the map, or join the fight. Nothing on the map said so, and new players
+ * found the way only by opening every panel. One step at a time, the first
+ * that holds, for the notice over the map, Find my token with nothing to
+ * find, and the name menu.
+ *
+ * Everything is read from the player's own copy of the room, so a step
+ * tells them nothing their panels do not.
+ */
+
+/** What this player's copy of the room holds, as sent or with this device's own edits on top. */
+export type StepView = RoomState;
+
+export type StepKind = "make" | "ask" | "place" | "dmPlaces" | "join";
+
+/** A step's button. `text` is drawn, its name cut, and `whole` is the same words for a screen reader and the tooltip. */
+export type StepButton = {
+  does: { t: "create" } | { t: "place"; characterId: string } | { t: "join"; tokenId: string };
+  text: string;
+  whole: string;
+  /** The same two where no words stand beside the button (noticeForm `row`), so it names the creature itself. */
+  row: { text: string; whole: string };
+};
+
+export type NextStep = {
+  kind: StepKind;
+  /** What a Dismiss keeps away: the player's want of a character, their tokens on the players' scene, or one creature (creatureKey) for the fight. */
+  subject: string;
+  /** Said and described, with whole names. */
+  words: string;
+  /** Drawn, with names cut. */
+  shown: string;
+  buttons: readonly StepButton[];
+};
+
+/** The panel that holds the step's own action, which the notice gives way to while it is on screen. */
+export function panelOf(kind: StepKind): "characters" | "tracker" {
+  return kind === "join" ? "tracker" : "characters";
+}
+
+/** Characters of a name that the notice and the toast draw. */
+export const NAME_CHARS = 24;
+/** Place buttons that stand at once. The rest are in Characters. */
+const PLACE_MOST = 3;
+
+/**
+ * A creature's name in NAME_CHARS characters, cut as the board cuts one, so
+ * its number stays ("Goblin of the Windswe… 2"). The board gives up on a
+ * cut that keeps too few letters of a name, and a button must say
+ * something, so then the text is cut wherever it ends.
+ */
+export function shortLabel(label: Label): string {
+  const whole = labelText(label);
+  if (lengthOf(whole) <= NAME_CHARS) return whole;
+  return cutName(label.name, label, NAME_CHARS, 1, lengthOf) ?? `${[...whole].slice(0, NAME_CHARS - 1).join("").trimEnd()}…`;
+}
+
+const lengthOf = (text: string) => [...text].length;
+
+type StepInput = {
+  view: StepView | null;
+  memberId: MemberId;
+  role: You["role"];
+  /** View as a player, or a table's display, where nobody is there to take the step. */
+  preview: boolean;
+  gate: SceneGate;
+  labels: Labels;
+  /** Subjects dismissed on this page. */
+  dismissed: ReadonlySet<string>;
+  away: JoinsAway;
+};
+
+const CREATE: StepButton = { does: { t: "create" }, text: "Make your character", whole: "Make your character", row: { text: "Make your character", whole: "Make your character" } };
+
+/**
+ * The step now, or null. The token kinds hold exactly while Find my token
+ * finds none (nextOwnToken), so the two never disagree. With no scene shown
+ * a player can still make a character, and nothing else.
+ */
+export function nextStep(input: StepInput): NextStep | null {
+  const { view, memberId, gate } = input;
+  if (!view || input.role !== "player" || input.preview || gate.kind === "blackout" || gate.kind === "wait") return null;
+  const scene = gate.kind === "ready" ? gate.scene : null;
+  if (scene && nextOwnToken({ view, sceneId: scene.id, memberId, lastId: null })) return joinStep(input, view, scene);
+  const step = characterStep(view, memberId, scene);
+  return step && !input.dismissed.has(step.subject) ? step : null;
+}
+
+function characterStep(view: StepView, memberId: MemberId, scene: Scene | null): NextStep | null {
+  const owned = Object.values(view.characters).filter((c) => c && ownsCharacter(memberId, c));
+  if (owned.length === 0) {
+    if (newCharacterState(view, memberId).allowed) return plain("make", "char", "You have no character yet. Make one here, or ask the DM to give you one.", [CREATE]);
+    return plain("ask", "char", "You have no character yet. Ask the DM to give you one.");
+  }
+  const start = view.meta.playerSceneId;
+  if (!scene || start === null) return null;
+  const living = owned.filter((c) => !isDefeated(c.actor)).sort(byName);
+  const [first, second] = living;
+  if (!first) return null;
+  // The start floor's id, which stays the same on every floor the player looks at.
+  const subject = `token:${start}`;
+  const placed = view.meta.settings.playersCreateCharacters === true && placementScene(view, scene.id) !== undefined;
+  const buttons = placed ? living.slice(0, PLACE_MOST).map(placeButton) : [];
+  if (second) return plain(placed ? "place" : "dmPlaces", subject, placed ? "Your characters are not on the map yet." : "Your characters are not on the map yet. The DM puts them there.", buttons);
+  return named(placed ? "place" : "dmPlaces", subject, first, (name) => (placed ? `${name} is not on the map yet.` : `${name} is not on the map yet. The DM puts it there.`), buttons);
+}
+
+/**
+ * The one creature the player is asked to bring in (D-261222-756): their
+ * own character before anything lent to them, and only until one of theirs
+ * is in the order. One that stays away offers nobody else in its place,
+ * since a Dismiss for Thistle is no question about the mule.
+ */
+function joinStep(input: StepInput, view: StepView, scene: Scene): NextStep | null {
+  const { memberId, labels } = input;
+  const rows = view.encounter?.entries;
+  if (!rows) return null;
+  const candidates = ownCandidates(view, memberId, scene.id, labels).filter((t) => !isDefeated(entryActor(view, { tokenId: t.id })));
+  const own = candidates.find((t) => ownCharacter(view, memberId, t));
+  const token = own ?? candidates[0];
+  const inAlready = own ? rows.some((e) => ownCharacterRow(view, memberId, e)) : rows.some((e) => ownsEntry(view, memberId, e));
+  if (!token || inAlready) return null;
+  const creature = creatureKey(view, { tokenId: token.id });
+  if (creature === undefined || staysAway(input.away, creature)) return null;
+  const label = labelOf(labels, token);
+  const join: StepButton = {
+    does: { t: "join", tokenId: token.id },
+    text: "Join the fight",
+    whole: "Join the fight",
+    row: { text: `Join with ${shortLabel(label)}`, whole: `Join with ${labelText(label)}` },
+  };
+  return named("join", creature, label, (name) => `A fight is on, and ${name} is not in it yet.`, [join]);
+}
+
+/** A character the player plays, or a player character's token that has none behind it. One the DM lent through its token alone is somebody else's. */
+function ownCharacter(view: StepView, memberId: MemberId, token: Token): boolean {
+  if ("ref" in token.actor) {
+    const character = view.characters[token.actor.ref];
+    return character !== undefined && ownsCharacter(memberId, character);
+  }
+  return token.kind === "pc" && ownsToken(view, memberId, token);
+}
+
+function ownCharacterRow(view: StepView, memberId: MemberId, row: InitEntry): boolean {
+  const token = row.tokenId !== undefined ? view.tokens[row.tokenId] : undefined;
+  if (token) return ownCharacter(view, memberId, token);
+  const character = row.characterId !== undefined ? view.characters[row.characterId] : undefined;
+  return character !== undefined && ownsCharacter(memberId, character);
+}
+
+function placeButton(character: Character): StepButton {
+  const button = { text: `Place ${shortLabel({ name: character.name })}`, whole: `Place ${character.name}` };
+  return { does: { t: "place", characterId: character.id }, ...button, row: button };
+}
+
+const byName = (a: Character, b: Character) => a.name.localeCompare(b.name) || (a.id < b.id ? -1 : 1);
+
+function plain(kind: StepKind, subject: string, words: string, buttons: readonly StepButton[] = []): NextStep {
+  return { kind, subject, words, shown: words, buttons };
+}
+
+/** Only the name is ever cut, never the words around it. */
+function named(kind: StepKind, subject: string, label: Label, say: (name: string) => string, buttons: readonly StepButton[]): NextStep {
+  return { kind, subject, words: say(labelText(label)), shown: say(shortLabel(label)), buttons };
+}
+
+// ---------------------------------------------------------------- the page's own reads
+
+/** What this page keeps from the notice: what the player dismissed and the creatures it no longer offers for the fight. */
+export type Kept = { dismissed: ReadonlySet<string>; away: JoinsAway };
+
+/** Nothing kept away, for Find my token and the name menu, which answer a press and so say the step whatever was dismissed. */
+const NOTHING_KEPT: Kept = { dismissed: new Set(), away: new Map() };
+
+/** The step of the page this state is, or of its confirmed copy passed as `view`. */
+export function stepOf(s: { view: StepView | null; you: You | null; sceneId: string | null }, preview: boolean, kept: Kept = NOTHING_KEPT): NextStep | null {
+  if (!s.you) return null;
+  const { role, memberId } = s.you;
+  return nextStep({ view: s.view, memberId, role, preview, gate: sceneGate({ view: s.view, sceneId: s.sceneId, role }), labels: labelsOf({ view: s.view, you: s.you }), ...kept });
+}
+
+// ---------------------------------------------------------------- its forms and its toast
+
+/**
+ * The notice's form in a room `height` layout px tall. Under 360 the map
+ * between the bars has no room for words over buttons, so the button says
+ * what the words would. Under SHORT_LANDSCAPE_MAX one Place button stands,
+ * the first by name.
+ */
+export function noticeForm(height: number): { row: boolean; places: number } {
+  if (height < ONE_ROW_UNDER) return { row: true, places: 1 };
+  return { row: false, places: height < SHORT_LANDSCAPE_MAX ? 1 : PLACE_MOST };
+}
+
+const ONE_ROW_UNDER = 360;
+
+/** What Find my token says when the player has no token here: the step that gets them one, with its button where one press does it. */
+export function findNoneToast(step: NextStep | null): { text: string; button: StepButton | null } {
+  switch (step?.kind) {
+    case "make":
+      return { text: "You have no character yet.", button: CREATE };
+    case "place": {
+      const [only, another] = step.buttons;
+      if (another) return { text: `${step.shown} Place one from Characters.`, button: null };
+      return { text: step.shown, button: only ?? null };
+    }
+    case "ask":
+    case "dmPlaces":
+      return { text: step.shown, button: null };
+    default:
+      return { text: "You have no token on this scene.", button: null };
+  }
+}
+
+// ---------------------------------------------------------------- its speech
+
+/**
+ * Which step the page has said, and how many times it has let go of one,
+ * which tells a step that came back from the one said before.
+ */
+export type Voice = { readonly said: string | null; readonly returns: number };
+
+export const SILENT: Voice = { said: null, returns: 0 };
+
+const idOf = (step: Pick<NextStep, "kind" | "subject">) => `${step.kind} ${step.subject}`;
+
+/**
+ * The voice after the page heard `confirmed`, the step of what the server
+ * has taken. The step said is let go once another holds or none, so one
+ * that comes back after a Dismiss is said again. Behind a blackout or a
+ * load no step holds and nothing is known, so nothing is let go.
+ */
+export function letGo(voice: Voice, confirmed: NextStep | null, gate: SceneGate["kind"]): Voice {
+  if (voice.said === null || gate !== "ready" || (confirmed && idOf(confirmed) === voice.said)) return voice;
+  return { said: null, returns: voice.returns + 1 };
+}
+
+/**
+ * What to say now, with the voice once said, or null. `drawn` may hold this
+ * device's own unanswered edits. Only the confirmed step's words are
+ * spoken, and only while the box shows that same step: a rename or a token
+ * the server may still refuse is never read out as fact.
+ */
+export function toSay(voice: Voice, drawn: NextStep | null, confirmed: NextStep | null): { key: string; words: string; voice: Voice } | null {
+  if (!drawn || !confirmed) return null;
+  const id = idOf(confirmed);
+  if (id !== idOf(drawn) || id === voice.said) return null;
+  return { key: `next:${id}:${voice.returns}`, words: confirmed.words, voice: { ...voice, said: id } };
+}

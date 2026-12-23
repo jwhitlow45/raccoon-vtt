@@ -1,0 +1,330 @@
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+import type { RoomState } from "#shared/model.ts";
+import { projectState } from "#shared/project.ts";
+import { actor, apply, character, DM, numbered, P1, room, scene, token } from "#shared/testutil.ts";
+import type { JoinsAway } from "../encounter/joinAway.ts";
+import { findNoneToast, letGo, NAME_CHARS, nextStep, noticeForm, panelOf, shortLabel, SILENT, stepOf, toSay, type Kept, type NextStep, type StepView, type Voice } from "./nextStep.ts";
+
+/*
+ * The next step of P1, who plays Thistle, read from the copy of the room
+ * the server's own projection sends them.
+ */
+
+const LONG = "Thistle of the Very Long and Winding Road";
+const LONG_CUT = "Thistle of the Very Lon…";
+
+const thistle = (over: Parameters<typeof character>[1] = {}) => character("thistle", { name: "Thistle", ownerIds: ["p1"], ...over });
+const placed = (id = "thi", ref = "thistle", over: Parameters<typeof token>[1] = {}) => token(id, { name: "Thistle", kind: "pc", disposition: "ally", actor: { ref }, ...over });
+const mule = (over: Parameters<typeof token>[1] = {}) => token("mule", { name: "Mule", kind: "npc", disposition: "ally", ownerIds: ["p1"], x: 6, ...over });
+const goblin = () => token("gob", { name: "Goblin", x: 9 });
+
+function table(change: (state: RoomState) => void = () => undefined): RoomState {
+  const state = room();
+  state.meta.settings.playersCreateCharacters = true;
+  change(state);
+  return state;
+}
+
+let ids = 0;
+/** The room with a fight on, `tokenIds` in it. */
+const fight = (state: RoomState, ...tokenIds: string[]): RoomState => apply(state, { t: "encounter.start", entries: tokenIds.map((tokenId) => ({ id: `e${++ids}`, tokenId })) }, DM);
+
+const viewOf = (state: RoomState, sceneId: string | null = "s1"): StepView => projectState(state, P1, { sceneId: sceneId ?? "s1" }) as unknown as StepView;
+
+type Look = { sceneId?: string | null; preview?: boolean; kept?: Partial<Kept>; you?: typeof P1 | typeof DM };
+function step(state: RoomState, look: Look = {}): NextStep | null {
+  const sceneId = look.sceneId === undefined ? "s1" : look.sceneId;
+  return stepOf({ view: viewOf(state, sceneId), you: look.you ?? P1, sceneId }, look.preview ?? false, { dismissed: new Set(), away: new Map(), ...look.kept });
+}
+
+/** The parts of a step a player reads. */
+const read = (s: NextStep | null) => s && [s.kind, s.words, ...s.buttons.map((b) => b.text)];
+
+describe("the kinds, the first that holds", () => {
+  test("no character, and the room lets players make one", () => {
+    assert.deepEqual(read(step(table())), ["make", "You have no character yet. Make one here, or ask the DM to give you one.", "Make your character"]);
+  });
+
+  test("no character, and only the DM makes them", () => {
+    assert.deepEqual(read(step(table((s) => (s.meta.settings.playersCreateCharacters = false)))), ["ask", "You have no character yet. Ask the DM to give you one."]);
+  });
+
+  test("a character with no token", () => {
+    const state = table((s) => (s.characters.thistle = thistle()));
+    assert.deepEqual(read(step(state)), ["place", "Thistle is not on the map yet.", "Place Thistle"]);
+    state.meta.settings.playersCreateCharacters = false;
+    assert.deepEqual(read(step(state)), ["dmPlaces", "Thistle is not on the map yet. The DM puts it there."]);
+  });
+
+  test("several characters, a button for each of the first three by name", () => {
+    const state = table((s) => {
+      for (const name of ["Wren", "Bree", "Thistle", "Ash"]) s.characters[name] = character(name, { name, ownerIds: ["p1"] });
+      s.characters.kim = character("kim", { name: "Aaron", ownerIds: ["p2"] });
+    });
+    assert.deepEqual(read(step(state)), ["place", "Your characters are not on the map yet.", "Place Ash", "Place Bree", "Place Thistle"]);
+    state.meta.settings.playersCreateCharacters = false;
+    assert.deepEqual(read(step(state)), ["dmPlaces", "Your characters are not on the map yet. The DM puts them there."]);
+  });
+
+  test("a dead character is not named, and alone it asks nothing", () => {
+    const dead = { actor: actor({ life: "dead" as const }) };
+    const state = table((s) => {
+      s.characters.thistle = thistle();
+      s.characters.bree = character("bree", { name: "Bree", ownerIds: ["p1"], ...dead });
+    });
+    assert.deepEqual(read(step(state)), ["place", "Thistle is not on the map yet.", "Place Thistle"]);
+    assert.equal(step(table((s) => (s.characters.thistle = thistle(dead)))), null);
+    const dying = thistle({ actor: actor({ life: "dying" }) });
+    assert.equal(step(table((s) => (s.characters.thistle = dying)))?.kind, "place", "a dying one still has its place on the map");
+  });
+
+  test("a token of theirs on the scene, on any floor of it, ends the token kinds", () => {
+    const state = table((s) => {
+      s.characters.thistle = thistle();
+      s.tokens.thi = placed();
+    });
+    assert.equal(step(state), null);
+    assert.equal(step(table((s) => (s.tokens.mule = mule()))), null, "a lent creature is a token of theirs, as Find my token says");
+    const floors = table((s) => {
+      s.scenes.s1 = scene("s1", { floor: { of: "s1", name: "Ground floor", level: 0 } as never });
+      s.scenes.up = scene("up", { floor: { of: "s1", name: "Upper floor", level: 1 } as never });
+      s.characters.thistle = thistle();
+      s.tokens.thi = placed("thi", "thistle", { sceneId: "up" });
+    });
+    assert.equal(step(floors), null);
+    floors.tokens.thi!.sceneId = "s2";
+    assert.equal(step(floors)?.kind, "place", "another scene is not here");
+  });
+
+  test("with no scene shown, only making a character holds", () => {
+    const none = (change?: (s: RoomState) => void) =>
+      table((s) => {
+        s.meta.playerSceneId = null;
+        change?.(s);
+      });
+    assert.equal(step(none(), { sceneId: null })?.kind, "make");
+    assert.equal(step(none((s) => (s.meta.settings.playersCreateCharacters = false)), { sceneId: null })?.kind, "ask");
+    assert.equal(step(none((s) => (s.characters.thistle = thistle())), { sceneId: null }), null);
+  });
+
+  test("nobody who takes no step has one: a DM, View as a player and a table's display, a blackout, a room still loading", () => {
+    const state = table();
+    assert.equal(step(state, { you: DM }), null);
+    assert.equal(step(state, { preview: true }), null);
+    const input = { view: viewOf(state), memberId: "p1", role: "player", preview: false, labels: new Map(), dismissed: new Set<string>(), away: new Map() } as const;
+    assert.equal(nextStep({ ...input, gate: { kind: "blackout" } }), null);
+    assert.equal(nextStep({ ...input, gate: { kind: "wait" } }), null);
+    assert.equal(stepOf({ view: null, you: P1, sceneId: "s1" }, false), null);
+    state.meta.view.blackout = true;
+    assert.equal(step(state), null);
+  });
+});
+
+describe("who is asked into the fight", () => {
+  const inPlay = (change: (s: RoomState) => void = () => undefined) =>
+    table((s) => {
+      s.characters.thistle = thistle();
+      s.tokens.thi = placed();
+      s.tokens.gob = goblin();
+      change(s);
+    });
+
+  test("their own character, whatever else is in it", () => {
+    assert.equal(step(inPlay()), null, "no fight");
+    const s = step(fight(inPlay(), "gob"));
+    assert.deepEqual(read(s), ["join", "A fight is on, and Thistle is not in it yet.", "Join the fight"]);
+    assert.deepEqual(s?.buttons[0]?.row, { text: "Join with Thistle", whole: "Join with Thistle" });
+    assert.deepEqual(s?.buttons[0]?.does, { t: "join", tokenId: "thi" });
+    assert.equal(s?.subject, "character:thistle");
+    assert.equal(step(fight(inPlay(), "gob", "thi")), null);
+  });
+
+  test("a fight that shows none of its rows asks too", () => {
+    const state = inPlay((s) => (s.tokens.gob!.visibility = "dm"));
+    assert.equal(step(fight(state, "gob"))?.kind, "join");
+  });
+
+  test("their own before a lent creature or a companion that comes first by name, and never those once it is in", () => {
+    const state = inPlay((s) => (s.tokens.bear = mule({ name: "Bear" })));
+    assert.equal(step(fight(state, "gob"))?.subject, "character:thistle");
+    assert.equal(step(fight(state, "gob", "thi")), null);
+    assert.equal(step(fight(state, "gob", "bear"))?.subject, "character:thistle", "a lent creature in the order does not hide it");
+  });
+
+  test("a player character's token with no character behind it is their own", () => {
+    const state = inPlay((s) => {
+      s.tokens.thi = token("thi", { name: "Thistle", kind: "pc", disposition: "ally", ownerIds: ["p1"] });
+      s.tokens.bear = mule({ name: "Bear" });
+    });
+    assert.equal(step(fight(state, "gob", "bear"))?.subject, "token:thi");
+  });
+
+  test("a character lent through its token alone is not, and waits behind anything of theirs", () => {
+    const state = inPlay((s) => {
+      s.characters.kim = character("kim", { name: "Aaron", ownerIds: ["p2"] });
+      s.tokens.kim = placed("kim", "kim", { name: "Aaron", ownerIds: ["p1"], x: 7 });
+    });
+    assert.equal(step(fight(state, "gob"))?.subject, "character:thistle");
+    assert.equal(step(fight(state, "gob", "kim"))?.subject, "character:thistle");
+    assert.equal(step(fight(state, "gob", "thi")), null);
+  });
+
+  test("with nothing of their own here, the first lent creature by name, until one of theirs is in", () => {
+    const state = table((s) => {
+      s.tokens.mule = mule();
+      s.tokens.owl = mule({ id: "owl", name: "Barn owl", x: 7 });
+      s.tokens.gob = goblin();
+    });
+    assert.equal(step(fight(state, "gob"))?.subject, "token:owl");
+    assert.equal(step(fight(state, "gob", "mule")), null);
+  });
+
+  test("not one that is dead, or that the DM hid", () => {
+    assert.equal(step(fight(inPlay((s) => (s.characters.thistle = thistle({ actor: actor({ life: "dead" }) }))), "gob")), null);
+    assert.equal(step(fight(inPlay((s) => (s.tokens.thi!.visibility = "dm")), "gob")), null);
+  });
+
+  test("a second character of theirs does not ask while the first is in", () => {
+    const state = inPlay((s) => {
+      s.characters.bree = character("bree", { name: "Bree", ownerIds: ["p1"] });
+      s.tokens.bree = placed("bree", "bree", { name: "Bree", x: 7 });
+    });
+    assert.equal(step(fight(state, "gob"))?.subject, "character:bree");
+    assert.equal(step(fight(state, "gob", "thi")), null);
+  });
+});
+
+describe("Dismiss", () => {
+  test("keeps the character kinds away as one, and the token kinds for the scene the players are on, whichever floor shows", () => {
+    const state = table();
+    assert.equal(step(state)?.subject, "char");
+    assert.equal(step(state, { kept: { dismissed: new Set(["char"]) } }), null);
+    const floors = table((s) => {
+      s.scenes.s1 = scene("s1", { floor: { of: "s1", name: "Ground floor", level: 0 } as never });
+      s.scenes.up = scene("up", { floor: { of: "s1", name: "Upper floor", level: 1 } as never });
+      s.openFloors = { up: { sceneId: "up", rev: 0 } } as never;
+      s.characters.thistle = thistle();
+    });
+    assert.equal(step(floors)?.subject, "token:s1");
+    assert.equal(step(floors, { sceneId: "up" })?.subject, "token:s1");
+    const kept = { dismissed: new Set(["char", "token:s1"]) };
+    assert.equal(step(floors, { sceneId: "up", kept }), null);
+    floors.meta.playerSceneId = "s2";
+    assert.equal(step(floors, { sceneId: "s2", kept })?.subject, "token:s2", "Move players asks again");
+  });
+
+  test("on the one asked to join offers nobody in its place", () => {
+    const state = table((s) => {
+      s.characters.thistle = thistle();
+      s.tokens.thi = placed();
+      s.tokens.mule = mule();
+      s.tokens.gob = goblin();
+    });
+    const away: JoinsAway = new Map([["character:thistle", { rows: new Set<string>(), refused: false }]]);
+    assert.equal(step(fight(state, "gob"), { kept: { away } }), null);
+    assert.equal(step(fight(state, "gob"), { kept: { dismissed: new Set(["character:thistle"]) } })?.kind, "join", "the fight keeps its own memory (joinAway.ts)");
+  });
+});
+
+describe("names", () => {
+  test("cut to 24 characters, a creature's number kept", () => {
+    assert.equal(shortLabel({ name: "Thistle" }), "Thistle");
+    assert.equal(shortLabel({ name: "x".repeat(NAME_CHARS) }), "x".repeat(NAME_CHARS));
+    assert.equal(shortLabel({ name: LONG }), LONG_CUT);
+    assert.equal(shortLabel({ name: "Goblin of the Windswept Hills", number: 2 }), "Goblin of the Windswe… 2");
+    assert.equal([...shortLabel({ name: "🦝".repeat(40) })].length, NAME_CHARS);
+  });
+
+  test("a cut the board gives up on still says something", () => {
+    const spaced = shortLabel({ name: `a${" ".repeat(30)}b` });
+    assert.equal(spaced, "a…");
+  });
+
+  test("the words around a name are whole, and so is the name a screen reader hears", () => {
+    const s = step(table((st) => (st.characters.thistle = thistle({ name: LONG }))))!;
+    assert.equal(s.shown, `${LONG_CUT} is not on the map yet.`);
+    assert.equal(s.words, `${LONG} is not on the map yet.`);
+    assert.deepEqual([s.buttons[0]!.text, s.buttons[0]!.whole], [`Place ${LONG_CUT}`, `Place ${LONG}`]);
+  });
+
+  test("a creature with a number is asked in by its label", () => {
+    const state = table((s) => {
+      s.tokens.gob = mule({ id: "gob", name: "Goblin of the Windswept Hills", number: 2 });
+      s.tokens.orc = token("orc", { name: "Orc", x: 9 });
+    });
+    const s = step(fight(numbered(state), "orc"))!;
+    assert.equal(s.shown, "A fight is on, and Goblin of the Windswe… 2 is not in it yet.");
+    assert.equal(s.buttons[0]!.row.whole, "Join with Goblin of the Windswept Hills 2");
+  });
+});
+
+describe("the forms", () => {
+  test("one row under 360 layout px, one Place under 500, three from there", () => {
+    assert.deepEqual([359, 360, 499, 500].map(noticeForm), [
+      { row: true, places: 1 },
+      { row: false, places: 1 },
+      { row: false, places: 1 },
+      { row: false, places: 3 },
+    ]);
+  });
+
+  test("the panel that holds each kind's own action", () => {
+    assert.deepEqual((["make", "ask", "place", "dmPlaces", "join"] as const).map(panelOf), ["characters", "characters", "characters", "characters", "tracker"]);
+  });
+});
+
+describe("Find my token with nothing to find", () => {
+  const toast = (state: RoomState) => {
+    const { text, button } = findNoneToast(step(state));
+    return [text, button?.text ?? null];
+  };
+  const two = (s: RoomState) => {
+    s.characters.thistle = thistle();
+    s.characters.bree = character("bree", { name: "Bree", ownerIds: ["p1"] });
+  };
+  const closed = (s: RoomState) => void (s.meta.settings.playersCreateCharacters = false);
+
+  test("says the step in its own words, with the button where one press does it", () => {
+    assert.deepEqual(toast(table()), ["You have no character yet.", "Make your character"]);
+    assert.deepEqual(toast(table(closed)), ["You have no character yet. Ask the DM to give you one.", null]);
+    assert.deepEqual(toast(table((s) => (s.characters.thistle = thistle({ name: LONG })))), [`${LONG_CUT} is not on the map yet.`, `Place ${LONG_CUT}`]);
+    assert.deepEqual(toast(table(two)), ["Your characters are not on the map yet. Place one from Characters.", null]);
+    assert.deepEqual(toast(table((s) => (closed(s), two(s)))), ["Your characters are not on the map yet. The DM puts them there.", null]);
+    assert.deepEqual(toast(table((s) => (closed(s), (s.characters.thistle = thistle())))), ["Thistle is not on the map yet. The DM puts it there.", null]);
+    assert.deepEqual(findNoneToast(null), { text: "You have no token on this scene.", button: null });
+  });
+});
+
+describe("what is spoken", () => {
+  const make = step(table())!;
+  const place = step(table((s) => (s.characters.thistle = thistle())))!;
+
+  test("the confirmed step's words, whole, while the box shows the same step", () => {
+    const renamed = step(table((s) => (s.characters.thistle = thistle({ name: "Bramble" }))))!;
+    const said = toSay(SILENT, renamed, place)!;
+    assert.equal(said.words, "Thistle is not on the map yet.", "a rename on its way is not read out");
+    assert.equal(toSay(said.voice, place, renamed), null, "nor said again once the server takes it");
+    const long = step(table((s) => (s.characters.thistle = thistle({ name: LONG }))))!;
+    assert.equal(toSay(SILENT, long, long)?.words, `${LONG} is not on the map yet.`);
+  });
+
+  test("nothing while the box shows none, or a step the server has not taken", () => {
+    assert.equal(toSay(SILENT, null, place), null, "hidden by a panel or another notice");
+    assert.equal(toSay(SILENT, place, make), null, "a New character on its way");
+    assert.equal(toSay(SILENT, place, null), null);
+  });
+
+  test("again only when it came back after the step was let go", () => {
+    const first = toSay(SILENT, make, make)!;
+    assert.equal(toSay(letGo(first.voice, make, "ready"), make, make), null);
+    assert.equal(letGo(first.voice, null, "blackout"), first.voice, "a pause lets go of nothing");
+    assert.equal(letGo(first.voice, null, "wait"), first.voice);
+    const gone: Voice = letGo(first.voice, null, "ready");
+    const again = toSay(gone, make, make)!;
+    assert.equal(again.words, first.words);
+    assert.notEqual(again.key, first.key, "the same words are a new thing to say");
+    const next = toSay(letGo(first.voice, place, "ready"), place, place)!;
+    assert.notEqual(next.key, first.key);
+  });
+});

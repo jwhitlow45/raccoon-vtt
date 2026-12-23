@@ -1,0 +1,257 @@
+import "../../components/testing/register.ts";
+import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
+import { describe, mock, test } from "node:test";
+import type { ReactElement } from "react";
+import type { RoomState } from "#shared/model.ts";
+import { projectState } from "#shared/project.ts";
+import { apply, character, DM, P1, room, token } from "#shared/testutil.ts";
+import { RoomScope } from "../../state/scope.ts";
+import { announcerSlot, type Item } from "../announce/service.ts";
+import { joinAwaySlot } from "../encounter/joinAway.ts";
+import { dismissStep, nextStepSlot } from "./memory.ts";
+
+/*
+ * The notice drawn over a player's own copy: its two forms, all that it
+ * gives way to, and what it speaks. Server rendering runs no effects, so
+ * the one that speaks is caught as it renders and run here.
+ */
+
+const captureKey = Symbol.for("next-step-effect");
+type Effect = () => void | (() => void);
+let effects: Effect[] = [];
+(globalThis as Record<symbol, unknown>)[captureKey] = (run: Effect) => void effects.push(run);
+mock.timers.enable({ apis: ["setTimeout"] });
+registerHooks({
+  load(url, context, next) {
+    const result = next(url, context);
+    if (!url.endsWith("/nextStep/NextStepNotice.tsx")) return result;
+    const source = typeof result.source === "string" ? result.source : new TextDecoder().decode(result.source as Uint8Array);
+    const replaced = source.replace(/\buseEffect\(/g, 'globalThis[Symbol.for("next-step-effect")](');
+    assert.ok(replaced !== source, `${url}: its speech is an effect to catch`);
+    return { ...result, source: replaced };
+  },
+});
+
+const size = { innerWidth: 1440, innerHeight: 900 };
+(globalThis as { window?: unknown }).window = Object.assign(size, { addEventListener() {}, removeEventListener() {}, matchMedia: () => ({ matches: false }) });
+
+const { createElement } = await import("react");
+const { renderToStaticMarkup } = await import("react-dom/server");
+const { RoomProvider } = await import("../../state/view.ts");
+const { RoomScopeProvider } = await import("../../state/scope.ts");
+const { PreviewContext } = await import("../dm/previewContext.ts");
+const { lastingSlot } = await import("../../pages/lasting.ts");
+const { dockSlot } = await import("../../pages/fold.ts");
+const { NextStepNotice } = await import("./NextStepNotice.tsx");
+
+const LONG = "Thistle of the Very Long and Winding Road";
+
+function table(change: (state: RoomState) => void = () => undefined): RoomState {
+  const state = room();
+  state.meta.settings.playersCreateCharacters = true;
+  change(state);
+  return state;
+}
+const withCharacters = (...names: string[]) =>
+  table((s) => {
+    for (const name of names) s.characters[name] = character(name, { name, ownerIds: ["p1"] });
+  });
+const inFight = () => {
+  const state = withCharacters("Thistle");
+  state.tokens.thi = token("thi", { name: "Thistle", kind: "pc", disposition: "ally", actor: { ref: "Thistle" } });
+  state.tokens.gob = token("gob", { x: 9 });
+  return apply(state, { t: "encounter.start", entries: [{ id: "e1", tokenId: "gob" }] }, DM);
+};
+const copy = (state: RoomState) => projectState(state, P1, { sceneId: "s1" });
+
+/** One player's page, whose memory lasts from draw to draw. */
+class Seat {
+  readonly scope = new RoomScope();
+  /** What each draw offered the announcer. */
+  said: Item[] = [];
+  /** The page's state now, which an update changes before the next draw. */
+  now: Record<string, unknown> = {};
+  #cleanups: (() => void)[] = [];
+
+  constructor() {
+    this.scope.get(announcerSlot).say = (items) => void this.said.push(...items);
+    // A render to markup reads a store's first state, so each hands over its state now.
+    for (const store of [this.scope.get(joinAwaySlot), this.scope.get(dockSlot), this.scope.get(nextStepSlot).store]) store.getInitialState = store.getState as never;
+  }
+
+  /** Draws the notice and lets it stand for `forMs`, a second unless given. */
+  draw(state: RoomState, over: { view?: RoomState; shows?: string; height?: number; you?: typeof P1 | typeof DM; display?: boolean; preview?: boolean; pending?: unknown[]; forMs?: number } = {}): string {
+    size.innerHeight = over.height ?? 900;
+    this.now = { view: copy(over.view ?? state), confirmed: copy(state), you: over.you ?? P1, roomId: "R1", sceneId: "s1", connection: "open", pending: over.pending ?? [] };
+    const store = { getState: () => this.now, getInitialState: () => this.now, subscribe: () => () => {} };
+    const notice: ReactElement = createElement(NextStepNotice, { shows: (id: string) => id === over.shows });
+    effects = [];
+    const markup = renderToStaticMarkup(
+      createElement(RoomScopeProvider, {
+        scope: this.scope,
+        children: createElement(RoomProvider, {
+          store: store as never,
+          actions: {} as never,
+          ui: {} as never,
+          assets: {} as never,
+          ...(over.display ? { display: true } : {}),
+          children: over.preview ? createElement(PreviewContext.Provider, { value: { memberId: "p1", name: "Pat" } }, notice) : notice,
+        }),
+      }),
+    );
+    for (const cleanup of this.#cleanups.splice(0)) cleanup();
+    for (const run of effects) {
+      const cleanup = run();
+      if (cleanup) this.#cleanups.push(cleanup);
+    }
+    mock.timers.tick(over.forMs ?? 1_000);
+    return markup;
+  }
+}
+
+/** The names of the buttons drawn, as a screen reader hears them. */
+const buttons = (markup: string) => [...markup.matchAll(/<button[^>]*>(.*?)<\/button>/g)].map(([tag, inside]) => /^<button[^>]*?aria-label="([^"]*)"/.exec(tag)?.[1] ?? inside!.replace(/<[^>]*>/g, ""));
+const text = (markup: string) => markup.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+
+describe("the notice's forms", () => {
+  test("its words, its buttons and Dismiss, each main button described by the words", () => {
+    const markup = new Seat().draw(table());
+    assert.equal(text(markup), "You have no character yet. Make one here, or ask the DM to give you one. Make your character Dismiss");
+    const id = /<span id="([^"]+)"/.exec(markup)![1]!;
+    assert.ok(markup.includes(`aria-describedby="${id}"`));
+    assert.doesNotMatch(markup, /role="status"|aria-live/, "the Announcer speaks for it");
+  });
+
+  test("three Place buttons, and one on a short screen", () => {
+    const state = withCharacters("Ash", "Bree", "Thistle", "Wren");
+    assert.deepEqual(buttons(new Seat().draw(state)), ["Place Ash", "Place Bree", "Place Thistle", "Dismiss"]);
+    assert.deepEqual(buttons(new Seat().draw(state, { height: 499 })), ["Place Ash", "Dismiss"]);
+  });
+
+  test("one row under 360: the button says the step, its words are heard, and Dismiss is an X", () => {
+    const fighting = new Seat().draw(inFight(), { height: 359 });
+    assert.deepEqual(buttons(fighting), ["Join with Thistle", "Dismiss"]);
+    assert.match(fighting, /clip:rect[^>]*>A fight is on, and Thistle is not in it yet\.</);
+    assert.doesNotMatch(fighting, /More/);
+    assert.deepEqual(buttons(new Seat().draw(inFight(), { height: 360 })), ["Join the fight", "Dismiss"]);
+    const asks = new Seat().draw(table((s) => (s.meta.settings.playersCreateCharacters = false)), { height: 359 });
+    assert.match(text(asks), /^You have no character yet\. Ask the DM to give you one\./, "with no button, the words are drawn");
+    assert.doesNotMatch(asks, /clip:rect/);
+  });
+
+  test("a long name is drawn cut, and whole in the button's name, its tooltip and the words heard", () => {
+    const markup = new Seat().draw(withCharacters(LONG));
+    assert.match(markup, new RegExp(`aria-label="Place ${LONG}"`));
+    assert.match(markup, new RegExp(`title="Place ${LONG}"`));
+    assert.match(markup, />Place Thistle of the Very Lon…</);
+    assert.match(markup, /<span aria-hidden="true"[^>]*>Thistle of the Very Lon… is not on the map yet\./);
+    assert.match(markup, new RegExp(`clip:rect[^>]*>${LONG} is not on the map yet\\.`));
+  });
+
+  test("Join is busy while an add of the creature is on its way", () => {
+    const pending = [{ op: { t: "encounter.add", entries: [{ id: "e2", tokenId: "thi" }] } }];
+    assert.match(new Seat().draw(inFight(), { pending }), /aria-busy="true"/);
+    assert.doesNotMatch(new Seat().draw(inFight()), /aria-busy/);
+  });
+});
+
+describe("what the notice gives way to", () => {
+  test("nobody but a player has one", () => {
+    const seat = new Seat();
+    assert.notEqual(seat.draw(table()), "");
+    assert.equal(seat.draw(table(), { you: DM }), "");
+    assert.equal(seat.draw(table(), { preview: true }), "");
+    assert.equal(seat.draw(table(), { display: true }), "");
+  });
+
+  test("the panel that holds the same action, and no other", () => {
+    const seat = new Seat();
+    assert.equal(seat.draw(table(), { shows: "characters" }), "");
+    assert.notEqual(seat.draw(table(), { shows: "tracker" }), "");
+    assert.equal(seat.draw(inFight(), { shows: "tracker" }), "");
+    assert.notEqual(seat.draw(inFight(), { shows: "characters" }), "");
+  });
+
+  test("any other lasting notice, and a sheet over the whole screen", () => {
+    const seat = new Seat();
+    seat.scope.get(lastingSlot).setState({ count: 1 });
+    assert.equal(seat.draw(table()), "");
+    seat.scope.get(lastingSlot).setState({ count: 0 });
+    seat.scope.get(dockSlot).setState({ sheetFull: true });
+    assert.equal(seat.draw(table()), "");
+    assert.deepEqual(seat.said, [], "hidden, it says nothing");
+    seat.scope.get(dockSlot).setState({ sheetFull: false });
+    assert.notEqual(seat.draw(table()), "");
+    assert.equal(seat.said.length, 1, "and speaks as it first shows");
+  });
+
+  test("a Dismiss", () => {
+    const seat = new Seat();
+    dismissStep(seat.scope.get(nextStepSlot).store, "char");
+    assert.equal(seat.draw(table()), "");
+    assert.notEqual(seat.draw(withCharacters("Thistle")), "", "a character is another matter");
+  });
+});
+
+describe("what the notice says aloud", () => {
+  const words = (seat: Seat) => seat.said.map((i) => i.text);
+
+  test("once, in the room's own voice, and not again as a panel or the room's edits come and go", () => {
+    const seat = new Seat();
+    seat.draw(table());
+    seat.draw(table());
+    seat.draw(table(), { shows: "characters" });
+    seat.draw(table());
+    assert.deepEqual(seat.said.map(({ text: said, channel, kind }) => ({ said, channel, kind })), [{ said: "You have no character yet. Make one here, or ask the DM to give you one.", channel: "room", kind: "notice" }]);
+  });
+
+  test("nothing of one that gives way in the moment it came, as to Sound's ask while the room opens, and it speaks once it stands", () => {
+    const seat = new Seat();
+    seat.draw(table(), { forMs: 50 });
+    seat.scope.get(lastingSlot).setState({ count: 1 });
+    seat.draw(table());
+    assert.deepEqual(words(seat), []);
+    seat.scope.get(lastingSlot).setState({ count: 0 });
+    seat.draw(table());
+    assert.equal(words(seat).length, 1);
+  });
+
+  test("nothing of a character the server has not taken, then the step it confirms", () => {
+    const seat = new Seat();
+    seat.draw(table());
+    const box = seat.draw(table(), { view: withCharacters("Thistle") });
+    assert.match(box, /Thistle is not on the map yet/, "the box shows this device's own edit at once");
+    assert.equal(words(seat).length, 1);
+    seat.draw(withCharacters("Thistle"));
+    assert.deepEqual(words(seat).slice(1), ["Thistle is not on the map yet."]);
+  });
+
+  test("a rename on its way is drawn and not said", () => {
+    const seat = new Seat();
+    const renamed = withCharacters("Thistle");
+    renamed.characters.Thistle!.name = "Bramble";
+    assert.match(seat.draw(withCharacters("Thistle"), { view: renamed }), /Bramble is not on the map yet/);
+    assert.deepEqual(words(seat), ["Thistle is not on the map yet."]);
+  });
+
+  test("again once it came back, and its words are read once more as they are said", () => {
+    const seat = new Seat();
+    seat.draw(inFight());
+    const done = inFight();
+    done.encounter = null;
+    seat.draw(done);
+    seat.draw(inFight());
+    assert.equal(seat.said.length, 2);
+    assert.notEqual(seat.said[0]!.key, seat.said[1]!.key);
+    const read = seat.said[1]!.read!;
+    assert.equal(read(), "A fight is on, and Thistle is not in it yet.");
+    const renamed = inFight();
+    renamed.characters.Thistle!.name = "Bramble";
+    renamed.tokens.thi!.name = "Bramble";
+    seat.now = { ...seat.now, confirmed: copy(renamed) };
+    assert.equal(read(), "A fight is on, and Bramble is not in it yet.");
+    seat.now = { ...seat.now, confirmed: copy(done) };
+    assert.equal(read(), null, "the fight ended in the moment between");
+  });
+});

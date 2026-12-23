@@ -186,7 +186,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/features/sound/device/DeviceSound.tsx", sites: 5, ...THIS_DEVICE },
   { file: "client/features/turnAlerts/TurnAlertsGroup.tsx", sites: 2, ...THIS_DEVICE },
   // ft-2: the toolbar, top bar, Panels list, More and Hidden tools menu
-  { file: "client/pages/Room.tsx", sites: 86, ...ROOM_CHROME },
+  { file: "client/pages/Room.tsx", sites: 87, ...ROOM_CHROME },
   { file: "client/pages/RoomChrome.tsx", sites: 16, ...ROOM_CHROME },
   // ft-2: the side tab row and its More menu
   { file: "client/pages/SideTabs.tsx", sites: 6, ...SIDE_TABS },
@@ -493,6 +493,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/pages/PanelEdge.tsx", sites: 1, ...SHELL },
   { file: "client/pages/QuietLoadNotice.tsx", sites: 2, ...SHELL },
   { file: "client/features/announce/LifeNotice.tsx", sites: 2, ...SHELL },
+  { file: "client/features/nextStep/NextStepNotice.tsx", sites: 7, ...SHELL },
   { file: "client/pages/RoomDock.tsx", sites: 7, ...SHELL },
   { file: "client/pages/RoomRoute.tsx", sites: 8, ...SHELL },
   { file: "client/pages/SplitBar.tsx", sites: 5, ...SHELL },
@@ -993,6 +994,9 @@ export const PRIMITIVES: readonly string[] = [
   "client/features/movement/GroundNotice.tsx#GroundNotice",
   "client/features/movement/SceneSetting.tsx#BlockMovementSetting",
   "client/features/movement/StopNote.tsx#StopNoteHost",
+  "client/features/nextStep/NextStepNotice.tsx#NextStepNotice",
+  "client/features/nextStep/NextStepNotice.tsx#PlayersStep",
+  "client/features/nextStep/NextStepNotice.tsx#StepBox",
   "client/features/outliner/OutlinerPanel.tsx#Outliner",
   "client/features/outliner/OutlinerPanel.tsx#OutlinerPanel",
   "client/features/party/PartyBar.tsx#Entry",
