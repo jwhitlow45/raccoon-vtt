@@ -71,6 +71,8 @@ export type BuilderState = {
   wingEdit: boolean;
   /** The ghost room whose panel the pane shows, by its number, after a tap on it with Edit rooms on (dungeon phase 3, 3.3). */
   wingRoom: number | null;
+  /** Add a wing's Generate a dungeon is open (dungeon/WingDungeonDialog.tsx). Apart from the picks, which another scene clears while the dialog stays. */
+  wingGenerate: boolean;
 };
 
 /** An end a Between floors press took hold of: moved by its body, resized by its corner handle. `far` is a resize's far square's center when the press began. */
@@ -112,7 +114,7 @@ export const BUILD_MODES: readonly { value: BuildMode; label: string; spoken?: s
   { value: "label", label: "Label", short: "Label", icon: "mapLabel" },
   { value: "light", label: "Lights", short: "Lights", icon: "light" },
   { value: "stamp", label: "Stamp", short: "Stamp", icon: "stamp" },
-  // Off on a scene with automatic walls off (wingPick.ts wingOff), which its tile says.
+  // Picked on any scene. Where no wing can stand, its line says why and its row offers a whole dungeon (Options.tsx).
   { value: "wing", label: "Add a wing", short: "Wing", icon: "wing" },
   // Last, and offered only while the scene has more than one floor (Options.tsx, toolChoices.ts).
   { value: "link", label: LINK_MODE, short: LINK_MODE, icon: "stairwell" },
@@ -188,7 +190,10 @@ export const builderSlot = scopeSlot(
       linkTo: null,
       linkDraft: null,
       ...NO_WING,
+      wingGenerate: false,
     })),
+    /** Where focus goes back as Add a wing's Generate a dungeon closes, set by the options while they are drawn. */
+    wingOpener: { find: null as (() => HTMLElement | null) | null },
     gesture: { stroke: null, downAt: null, labelGrab: null, asking: false, hex: null, link: null, wing: null } as BuilderGesture,
   }),
   (b) => {

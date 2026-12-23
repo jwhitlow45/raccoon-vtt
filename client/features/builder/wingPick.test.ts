@@ -17,18 +17,26 @@ import {
   hexAreaOutline,
   JOIN_WORDS,
   judgeJoin,
+  missedWall,
   readyHint,
   sideEnds,
   tapAt,
+  WING_NO_WALL,
+  WING_NO_WALL_FLOOR,
   WING_OFF,
   WING_REVEALED,
   WING_SIGHT,
   wingBaseOf,
+  wingNoWall,
   wingOff,
   wingWarnings,
+  withWingMode,
   type WingJoin,
   type WingTap,
 } from "./wingPick.ts";
+import { RoomScope } from "../../state/scope.ts";
+import type { ToolContext, ToolPointer } from "../tools.ts";
+import { builderSlot } from "./store.ts";
 
 /*
  * Add a wing's picks (docs/design: dungeon generator phase 3, 3.1 and 3.2):
@@ -150,6 +158,91 @@ describe("the wing mode's words", () => {
     assert.equal(readyHint(COLUMNS, { x: 0, y: 0, w: 50, h: 30 }), "Area 50 columns across and 30 hexes down, joined at the ringed wall.");
     assert.equal(areaLine(SQUARES, { x: 0, y: 0, w: 30, h: 44 }, 5), "Area 30 by 44 squares (150 by 220 ft)");
     assert.equal(areaLine(ROWS, { x: 0, y: 0, w: 30, h: 50 }, 5), "Area 30 hexes across and 50 rows down");
+  });
+});
+
+// ------------------------------------------------------------ a map with no wall to join
+
+describe("a scene with nothing built", () => {
+  const none = (input: Parameters<typeof chunksOf>[1]) => wingNoWall(chunksOf("s1", input), "s1");
+
+  test("has no wall, and neither has one with only No wall marks, heights, or stair and difficult ground marks all cleared", () => {
+    assert.equal(wingNoWall({}, "s1"), true);
+    assert.equal(none({ edges: { "4,4,w": { kind: "none" } } }), true);
+    assert.equal(none({ heights: { "4,4": 10 } }), true);
+    const cleared = chunksOf("s1", { edges: { "4,4,w": { kind: "none" } } });
+    for (const chunk of Object.values(cleared)) Object.assign(chunk, { up: ".".repeat(256), rough: "d".repeat(256), walls: [] });
+    assert.equal(wingNoWall(cleared, "s1"), true);
+  });
+
+  test("any floor, water, stair mark, drawn edge or free wall may make one", () => {
+    assert.equal(none({ cells: { "4,4": "stone" } }), false);
+    assert.equal(none({ cells: { "4,4": "water" } }), false, "water beside empty ground is walled under All");
+    for (const f of [{ kind: "wall" }, { kind: "window" }, { kind: "door", state: "closed", secret: false, discovered: false }] as const) assert.equal(none({ edges: { "4,4,w": f } }), false, f.kind);
+    assert.equal(none({ walls: hexRoom(ROWS, 4, 4, 1, 1) }), false);
+    const stair = chunksOf("s1", { edges: { "4,4,w": { kind: "none" } } });
+    for (const chunk of Object.values(stair)) chunk.up = `${".".repeat(255)}n`;
+    assert.equal(wingNoWall(stair, "s1"), false);
+  });
+
+  test("reads its own scene's build alone", () => {
+    assert.equal(wingNoWall(chunksOf("other", { cells: { "4,4": "stone" } }), "s1"), true);
+  });
+
+  test("its words", () => {
+    assert.equal(WING_NO_WALL, "A wing joins a room's wall, and this map has no walls yet. Draw a room first, or generate a whole dungeon as a new scene.");
+    assert.equal(WING_NO_WALL_FLOOR, "A wing joins a room's wall, and this floor has no walls yet. Draw a room first, add a generated floor in this scene's Floors, or generate a whole dungeon as a new scene.");
+    assert.equal(missedWall(SQUARES), "No wall there. Tap a wall or door between floor and empty ground.");
+    assert.equal(missedWall(ROWS), "No wall there. Tap a wall with empty ground beyond it.");
+  });
+});
+
+describe("a press in Add a wing", () => {
+  const SCALE = 40;
+  function table(at: { view: RoomState; scene: Scene }) {
+    const scope = new RoomScope();
+    const { store, gesture } = scope.get(builderSlot);
+    store.setState({ mode: "wing" });
+    const ctx = { scene: at.scene, scope, role: "dm", camera: () => ({ x: 0, y: 0, scale: SCALE }), getState: () => ({ floorView: at.view }) } as unknown as ToolContext;
+    const pointer = withWingMode({});
+    const p = (x: number, y: number) => ({ screen: { x: x * SCALE, y: y * SCALE }, world: { x, y } }) as ToolPointer;
+    const drag = (from: [number, number], to: [number, number]) => {
+      pointer.down?.(p(...from), ctx);
+      pointer.move?.(p(...to), ctx);
+      const drafted = store.getState().wingDraft;
+      pointer.up?.(p(...to), ctx);
+      return drafted;
+    };
+    return { store, gesture, drag, tap: (x: number, y: number) => drag([x, y], [x, y]) };
+  }
+
+  test("draws no area on a scene with nothing built or with automatic walls off, and leaves no note, so none stands once walls are back", () => {
+    for (const at of [squareRoom({}), squareRoom({ cells: rect(4, 4, 6, 6) }, { autoWalls: "off" })]) {
+      const t = table(at);
+      t.store.setState({ note: "No wall there." });
+      assert.equal(t.drag([20, 20], [40, 40]), null);
+      const s = t.store.getState();
+      assert.deepEqual([s.wing, s.wingDraft, s.note, t.gesture.wing], [null, null, null, null]);
+    }
+  });
+
+  test("draws one beside a room", () => {
+    const t = table(squareRoom({ cells: rect(4, 4, 6, 6) }));
+    assert.deepEqual(t.drag([20, 20], [40, 40])?.rect, { x: 20, y: 20, w: 21, h: 21 });
+    assert.deepEqual(t.store.getState().wing?.area, { x: 20, y: 20, w: 21, h: 21 });
+  });
+
+  test("a tap near no wall says so in its grid's words, and nothing with the pane open", () => {
+    const hex = table(hexScene(ROWS, hexRoom(ROWS, 4, 4, 3, 3)));
+    hex.tap(30, 30);
+    assert.equal(hex.store.getState().note, "No wall there. Click a wall with empty ground beyond it.");
+    const open = table(squareRoom({ cells: rect(4, 4, 6, 6) }));
+    open.store.setState({ wingOpen: true });
+    open.tap(30.5, 30.5);
+    assert.equal(open.store.getState().note, null);
+    open.store.setState({ wingOpen: false });
+    open.tap(30.5, 30.5);
+    assert.equal(open.store.getState().note, "No wall there. Click a wall or door between floor and empty ground.");
   });
 });
 

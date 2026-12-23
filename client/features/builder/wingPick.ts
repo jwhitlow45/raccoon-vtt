@@ -37,6 +37,10 @@ export const WING_REACH_PX = 22;
 
 export const WING_OFF = "Automatic walls are off on this scene, so a wing would stand without walls. Turn them on in Walls and movement to add one.";
 export const WING_TAP = "Tap the wall the wing joins.";
+/** The line on a map with no wall to join, which the row's Generate a dungeon answers (Options.tsx). */
+export const WING_NO_WALL = "A wing joins a room's wall, and this map has no walls yet. Draw a room first, or generate a whole dungeon as a new scene.";
+/** The same on a floor of a scene with more than one, where a generated floor is a third way. */
+export const WING_NO_WALL_FLOOR = "A wing joins a room's wall, and this floor has no walls yet. Draw a room first, add a generated floor in this scene's Floors, or generate a whole dungeon as a new scene.";
 export const WING_HEX_COVERS = "On hexes the wing's area must not cover walls or other build.";
 export const WING_SIGHT = "The party can see part of the area or the wall it joins, so they see the wing appear there.";
 export const WING_REVEALED = "Part of the area or the wall it joins is revealed to players, so they see the wing there at once.";
@@ -53,6 +57,11 @@ export const JOIN_WORDS = {
   wideHex: "On Wide the wing joins three hex sides of wall that open two hexes onto two.",
   floorRaised: "The floor at that wall is raised or sunk, and stairs make no walls on this scene. Tap another wall.",
 } as const;
+
+/** The note of a tap near no wall: where one that a wing can join stands. */
+export function missedWall(g: Grid): string {
+  return `No wall there. ${isHex(g) ? JOIN_WORDS.hexBeyond : JOIN_WORDS.squaresNone}`;
+}
 
 /** The first line of the row: what to drag, and how large an area may be. */
 export function dragHint(g: Grid): string {
@@ -81,6 +90,23 @@ export function areaLine(g: Grid, area: CellRect, feetPerCell: number): string {
 /** Whether a scene can take a wing: one whose automatic walls are off cannot, since nothing would wall the wing's rooms in. */
 export function wingOff(scene: Pick<Scene, "autoWalls">): string | null {
   return autoWallsOf(scene) === "off" ? WING_OFF : null;
+}
+
+/**
+ * Whether a scene holds nothing a wall could come of, so a wing has nowhere
+ * to join: no painted cell, stair mark, edge feature or free wall. Each of
+ * those makes a wall under some automatic walls rule (autoWalls.ts
+ * `autoWallBetween`: water beside empty ground is walled under "all"), so
+ * whether one stands now is left to the tap, which says why it cannot join.
+ */
+export function wingNoWall(chunks: Readonly<Record<string, BuildChunk>>, sceneId: string): boolean {
+  return !sceneChunks(chunks, sceneId).some(holdsWall);
+}
+
+function holdsWall(chunk: BuildChunk): boolean {
+  if ((chunk.walls?.length ?? 0) > 0 || Object.keys(chunk.cells).length > 0) return true;
+  if (Object.values(chunk.edges).some((edge) => edge.kind !== "none")) return true;
+  return chunk.up !== undefined && /[^.]/.test(chunk.up);
 }
 
 // ------------------------------------------------------------ the area
@@ -677,9 +703,10 @@ export function withWingMode(handlers: ToolPointerHandlers): ToolPointerHandlers
 
 function wingDown(p: ToolPointer, ctx: ToolContext): void {
   const { store, gesture } = ctx.scope.get(builderSlot);
-  const off = wingOff(ctx.scene);
-  if (off !== null) {
-    store.setState({ note: off });
+  const view = ctx.getState().floorView;
+  // The row's line says why nothing starts. A note of it would stand on once walls are back.
+  if (wingOff(ctx.scene) !== null || (view && wingNoWall(view.buildChunks, ctx.scene.id))) {
+    store.setState({ note: null });
     return;
   }
   gesture.wing = { screen: p.screen, world: p.world };
@@ -738,7 +765,7 @@ function wingUp(p: ToolPointer, ctx: ToolContext): void {
     // A tap near no wall drops the join, so the row asks for one and Generate a wing waits (LP37-A-WING-4). An open
     // pane keeps its join, and with it the choices and edits a stray tap would otherwise throw away.
     const picks = s.wing?.sceneId === ctx.scene.id ? s.wing : null;
-    store.setState({ note: null, ...(picks && !s.wingOpen ? { wing: { ...picks, tap: null, join: null } } : null) });
+    store.setState({ note: s.wingOpen ? null : said(missedWall(sceneGrid(ctx.scene))), ...(picks && !s.wingOpen ? { wing: { ...picks, tap: null, join: null } } : null) });
     return;
   }
   if (!tapped.ok) {

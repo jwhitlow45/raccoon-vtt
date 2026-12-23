@@ -120,6 +120,7 @@ import { LifeNotice } from "../features/announce/LifeNotice.tsx";
 import { MapWords } from "../features/announce/MapWords.tsx";
 import { announcerSlot } from "../features/announce/service.ts";
 import { ViewAsHost } from "../features/dm/PlayerPreview.tsx";
+import { WingDungeonDialog } from "../features/dungeon/WingDungeonDialog.tsx";
 import { useJoinRequestsRoom } from "../features/dm/JoinRequests.tsx";
 import { dmBadgeLabel, panelsButtonLabel } from "../features/dm/joinRequests.ts";
 import { usePasteRouter } from "../features/images/pasteRouter.ts";
@@ -1511,6 +1512,7 @@ function RoomPage() {
       <HandoutPopup />
       {/* The DM's one View as a player, from whichever entry opened it. A preview's own page reads as a player and has none. */}
       {role === "dm" && !preview ? <ViewAsHost /> : null}
+      {role === "dm" && !preview ? <WingDungeonDialog /> : null}
       <ShortcutSheetHost role={role} />
       <SearchSheetHost wide={wide} tools={tools} top={topInset} panelOptions={panelOptions} preview={preview} />
       <RoomPasteHost />

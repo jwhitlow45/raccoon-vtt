@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type RefObject } from "react";
 import { GROUND_FLOOR } from "#shared/reducer/floors.ts";
-import type { PartyGroup } from "#shared/model.ts";
+import type { PartyGroup, Scene } from "#shared/model.ts";
+import type { ClientOp } from "#shared/protocol.ts";
 import { partyFromCharacters } from "../encounters/budget.ts";
 import { PartyEditor } from "../encounters/PartyEditor.tsx";
 import { SrdLoadFailed } from "../monsters/SrdLoadFailed.tsx";
@@ -104,7 +105,7 @@ type Sending = { answered: number; total: number };
 /**
  * Generate a dungeon (docs/design/design-v1-dungeon-generator.md 4.2 to 4.5),
  * opened from New scene's Dungeon form with the form's name, grid and
- * Players see. The worker plans the dungeon and runs its ops through a
+ * Players see, or from Add a wing (WingDungeonDialog.tsx). The worker plans the dungeon and runs its ops through a
  * scratch room (client.ts `preview`), and the picture is that room, so
  * what shows is what Make sends. Nothing is sent before Make.
  *
@@ -130,15 +131,17 @@ export function GenerateDialog(props: {
   /** Where Custom starts: a builder scene's own start, which the Dungeon form has no field for. */
   form: { w: number; h: number };
   intent: NewSceneIntent;
-  opener: RefObject<HTMLButtonElement | null>;
+  opener: RefObject<HTMLElement | null>;
   /** `made` when a Make was sent and did not end with no scene: hidden mid-send or after a partial one, the form must not make another. */
   onClose(made: boolean): void;
-  /** Make ended complete with the dialog open: the form opens the scene. */
+  /** Make ended complete with the dialog open: whoever opened it opens the scene. */
   onMade(sceneId: string): void;
   /** Make a floor here in place of a scene. `form` is then the floor beside's size, and `name` its scene's. */
   floor?: FloorTarget;
-  /** The New scene form's grid. A hex dungeon is wall lines on hexes (phase 3, section 2). */
+  /** The new scene's grid. A hex dungeon is wall lines on hexes (phase 3, section 2). */
   grid?: GridKind;
+  /** The view the new scene suggests, where it stands in for an empty scene that suggests one (WingDungeonDialog.tsx). */
+  view?: Scene["suggestedView"];
 }) {
   const grid: GridKind = props.grid ?? "squares";
   const hex = isHexGrid(grid);
@@ -401,7 +404,8 @@ export function GenerateDialog(props: {
     const { pick, gone } = pickNow(props.intent, store.getState().view, "builder");
     if (gone) ui.notify(gone);
     // A floor's light is sent whole, so a floor beside on Time of day never relights it, and its automatic walls are stated (floorSource.ts).
-    const ops = made.ops.map((op) => (op.t !== "scene.create" ? op : floor ? floorCreateOf(startScene(op.scene, pick, startsDark), floor, floorName, "own") : { ...op, scene: startScene(op.scene, pick, startsDark) }));
+    const created = made.ops.map((op) => (op.t !== "scene.create" ? op : floor ? floorCreateOf(startScene(op.scene, pick, startsDark), floor, floorName, "own") : { ...op, scene: startScene(op.scene, pick, startsDark) }));
+    const ops = suggesting(created, made.sceneId, props.view);
     const { plan } = current;
     // Only this device's camera frames the entrance, through its own room scope, and nothing is stored (4.5).
     const entrance = roomBox(plan, plan.entrance);
@@ -683,6 +687,8 @@ export function GenerateDialog(props: {
   );
 }
 
+export default GenerateDialog;
+
 /**
  * The preview's box and whether the card is wide enough for two columns
  * (4.7), from the dialog's body as it lays out. On a wide card the preview
@@ -737,6 +743,13 @@ export function changed(before: DungeonSettings, after: DungeonSettings): Partia
   const patch: Record<string, unknown> = {};
   for (const k of Object.keys(after) as (keyof DungeonSettings)[]) if (k !== "w" && k !== "h" && after[k] !== before[k]) patch[k] = after[k];
   return patch as Partial<Choices>;
+}
+
+/** Make's ops with the view the scene suggests, set right after its create, which has no field for one. In the send's group it is part of the one Setup step. */
+export function suggesting(ops: readonly ClientOp[], sceneId: string, view: Scene["suggestedView"]): ClientOp[] {
+  const [create, ...rest] = ops;
+  if (create === undefined || view === undefined) return [...ops];
+  return [create, { t: "scene.update", sceneId, patch: { suggestedView: view } }, ...rest];
 }
 
 /** The edits line and the dropped line: their words, then the button, wrapping under them when narrow. */

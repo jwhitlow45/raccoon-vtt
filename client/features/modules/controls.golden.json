@@ -224,6 +224,11 @@
   "Builder options / mode wing / dm": {
     "button \"\"": "builder",
     "button \"\" #2": "builder",
+    "button \"Generate a dungeon\"": "dungeon"
+  },
+  "Builder options / mode wing, on a scene with a room / dm": {
+    "button \"\"": "builder",
+    "button \"\" #2": "builder",
     "button \"Generate a wing\"": "dungeon"
   },
   "Builder options / mode link, on a floored scene / dm": {

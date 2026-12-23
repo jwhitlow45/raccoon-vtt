@@ -527,6 +527,12 @@ function goblinsTurn(): RoomState {
   return state;
 }
 
+/** The table's scene with a cell built, so Add a wing has a wall to join. */
+function builtRoom(): RoomState {
+  const state = tableRoom();
+  return { ...state, buildChunks: { "s1:0,0": { sceneId: "s1", cx: 0, cy: 0, rev: 1, cells: { "2,2": "stone" }, edges: {} } } };
+}
+
 const DM_FOLDS = ["handouts", "screens", "check", "link", "display"] as const;
 const SCENE_FOLDS = ["floors", "light", "sound", "players", "map", "walls", "scene"] as const;
 
@@ -607,6 +613,16 @@ export const FIXTURES: readonly Fixture[] = [
       draw: () => createElement(BuilderOptions as never),
     }),
   ),
+  {
+    surface: "Builder options",
+    name: "mode wing, on a scene with a room",
+    roles: ["dm"],
+    own: { kind: "tool", id: "build" },
+    room: builtRoom,
+    local: { tool: "build" },
+    seed: (s) => s.get(builderSlot).store.setState({ mode: "wing" }),
+    draw: () => createElement(BuilderOptions as never),
+  },
   {
     surface: "Builder options",
     name: "mode link, on a floored scene",

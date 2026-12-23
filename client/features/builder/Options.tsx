@@ -2,6 +2,7 @@ import { usePreview } from "../dm/previewContext.ts";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useStore } from "zustand";
 import { useShallow } from "zustand/react/shallow";
+import { LIMITS } from "#shared/limits.ts";
 import type { FloorLink, TerrainId } from "#shared/model.ts";
 import { cellWord, isHex, sceneGrid, SQUARES, type Grid } from "#shared/rules/grid.ts";
 import { useRoomScope, useScoped } from "../../state/scope.ts";
@@ -13,8 +14,8 @@ import { theme } from "../../lib/theme.ts";
 import { BRUSH_MAX, BRUSH_MIN } from "./cells.ts";
 import { LABEL_SIZES } from "./labelEdit.ts";
 import { lightModeHint, sceneHasLights } from "./lightTap.ts";
-import { BUILD_MODES, NO_WING, pickBuildMode, TERRAINS, useBuilderStore, type BuildMode, type EdgeKind, type WingPicks } from "./store.ts";
-import { dragHint, readyHint, WING_TAP, wingOff, wingWarnings } from "./wingPick.ts";
+import { BUILD_MODES, builderSlot, NO_WING, pickBuildMode, TERRAINS, useBuilderStore, type BuildMode, type EdgeKind, type WingPicks } from "./store.ts";
+import { dragHint, readyHint, WING_NO_WALL, WING_NO_WALL_FLOOR, WING_TAP, wingNoWall, wingOff, wingWarnings } from "./wingPick.ts";
 import { TERRAIN_SWATCHES } from "./textures.ts";
 import { closePolygon } from "./tool.tsx";
 import { finishWallLine } from "./hexPointer.ts";
@@ -25,6 +26,7 @@ import { useStampSlots } from "./stamps/StampOptions.tsx";
 import { HEX_SHAPES, useHeightHint, useHeightSlots } from "./heights/HeightOptions.tsx";
 import { LightChip } from "../lights/LightOptions.tsx";
 import { HEX_LIMITS } from "../grid/words.ts";
+import { SCENES_FULL } from "../scenes/floorSource.ts";
 import { KIND_GROUP, linkHint, KIND_NAMES, toChoice, TO_GROUP } from "../floors/linkWords.ts";
 import { chosenTarget, linkTargets } from "./linkTap.ts";
 import { claimShown } from "../modules/gate.ts";
@@ -192,6 +194,23 @@ export default function BuilderOptions() {
     if (wingElsewhere) builderState.setState(NO_WING);
   }, [wingElsewhere, builderState]);
   const wingLine = useWingLine(s.mode === "wing" ? s.wing : null, sceneId);
+  const chunks = useRoomView((v) => (s.mode === "wing" ? v.floorView?.buildChunks : undefined));
+  const noWall = useMemo(() => chunks !== undefined && sceneId !== null && wingNoWall(chunks, sceneId), [chunks, sceneId]);
+  // Picks and a note left from before the last wall went ask for a wall that is not there. An area dragged as it went lands after, so this follows the picks too.
+  const wingStranded = noWall && (s.wing !== null || s.note !== null);
+  useEffect(() => {
+    if (wingStranded) builderState.setState(NO_WING);
+  }, [wingStranded, builderState]);
+  const dungeonButton = useRef<HTMLButtonElement>(null);
+  const { wingOpener } = useScoped(builderSlot);
+  useEffect(() => {
+    // The button where it is drawn, else ⋯, whose popover held it or whose row it left as a wall came.
+    const find = () => (dungeonButton.current?.isConnected ? dungeonButton.current : more());
+    wingOpener.find = find;
+    return () => {
+      if (wingOpener.find === find) wingOpener.find = null;
+    };
+  }, [wingOpener, more]);
   if (!sceneId || !scene) return null;
 
   const grid = sceneGrid(scene);
@@ -236,6 +255,11 @@ export default function BuilderOptions() {
   // Add a wing is the Dungeon generator's, so the list leaves it out while that part hides on this device (docs/design/design-v1-features.md 8, D-261127-395). The builder is the DM's.
   const modes = (linking ? BUILD_MODES : BUILD_MODES.filter((m) => m.value !== "link")).filter((m) => claimShown("builderMode", m.value, "dm", choices));
   const wingOffLine = wingOff(scene);
+  /** Why no wing can start here, automatic walls off or nothing built. The row then offers Generate a dungeon in place of Generate a wing. */
+  const wingBlocked = wingOffLine ?? (noWall ? (linking ? WING_NO_WALL_FLOOR : WING_NO_WALL) : null);
+  // Every record counts, floors too, as the server counts them.
+  const scenesFull = Object.keys(scenes ?? {}).length >= LIMITS.scenesPerRoom;
+  const blockedLine: StripLine | null = wingBlocked === null ? null : { tone: wingOffLine !== null ? "warning" : "hint", content: scenesFull ? `${wingBlocked} ${SCENES_FULL}` : wingBlocked };
   const mode = BUILD_MODES.find((m) => m.value === s.mode);
   const modeName = mode?.spoken ?? mode?.label ?? s.mode;
 
@@ -260,7 +284,7 @@ export default function BuilderOptions() {
               label="Builder mode"
               even
               value={s.mode}
-              options={modes.map((m) => ({ value: m.value, label: m.label, ...(m.spoken ? { spoken: m.spoken } : null), glyph: <Icon name={m.icon} />, ...(m.value === "wing" && wingOffLine !== null ? { disabled: true, title: wingOffLine } : null) }))}
+              options={modes.map((m) => ({ value: m.value, label: m.label, ...(m.spoken ? { spoken: m.spoken } : null), glyph: <Icon name={m.icon} /> }))}
               onChange={(mode) => pickBuildMode(scope, mode, choices)}
             />
           </PickCloses>
@@ -429,18 +453,32 @@ export default function BuilderOptions() {
   }
   if (s.mode === "stamp") slots.push(...stamps.slots);
   if (s.mode === "wing" && claimShown("builderMode", "wing", "dm", choices)) {
-    const ready = wingOffLine === null && s.wing?.sceneId === sceneId && s.wing.area !== null && s.wing.join !== null;
-    slots.push({
-      id: "wingGenerate",
-      priority: 1,
-      control: (
-        <Module id="dungeon">
-          <OptButton tone="primary" ends disabled={!ready || s.asking || s.wingOpen} onClick={() => set({ wingOpen: true, note: null })}>
-            Generate a wing
-          </OptButton>
-        </Module>
-      ),
-    });
+    const ready = s.wing?.sceneId === sceneId && s.wing.area !== null && s.wing.join !== null;
+    slots.push(
+      wingBlocked !== null
+        ? {
+            id: "wingDungeon",
+            priority: 1,
+            control: (
+              <Module id="dungeon">
+                <OptButton ref={dungeonButton} tone="primary" ends disabled={scenesFull || s.asking} onClick={() => set({ wingGenerate: true })}>
+                  Generate a dungeon
+                </OptButton>
+              </Module>
+            ),
+          }
+        : {
+            id: "wingGenerate",
+            priority: 1,
+            control: (
+              <Module id="dungeon">
+                <OptButton tone="primary" ends disabled={!ready || s.asking || s.wingOpen} onClick={() => set({ wingOpen: true, note: null })}>
+                  Generate a wing
+                </OptButton>
+              </Module>
+            ),
+          },
+    );
   }
   slots.push({
     id: "clearBuild",
@@ -467,7 +505,7 @@ export default function BuilderOptions() {
           asking
             ? ASKING_LINE
             : s.mode === "wing"
-              ? (wingOffLine !== null ? { tone: "warning", content: wingOffLine } : s.note ? { tone: "warning", content: s.note, worded: true } : wingLine)
+              ? blockedLine ?? (s.note ? { tone: "warning", content: s.note, worded: true } : wingLine)
               : { tone: s.note || s.inSight ? "warning" : "hint", ...(s.note ? { worded: true as const } : {}), content: s.note ?? (s.inSight ? BUILD_IN_SIGHT : hint(s.mode, s.edge, s.secretFound, hasLights, heightHint, s.terrain, grid, s.linkKind)) }
         }
         slots={slots}

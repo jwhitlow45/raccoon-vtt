@@ -127,7 +127,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   // New scene
   { file: "client/features/scenes/NewScene.tsx", sites: 23, ...NEW_SCENE },
   // Builder options
-  { file: "client/features/builder/Options.tsx", sites: 29, ...BUILDER_OPTIONS },
+  { file: "client/features/builder/Options.tsx", sites: 30, ...BUILDER_OPTIONS },
   // Time, Sound, Initiative, Log, Members
   { file: "client/features/clock/TimePanel.tsx", sites: 12, ...ROOM_PANELS },
   { file: "client/features/combat/TurnCard.tsx", sites: 8, ...ROOM_PANELS },
@@ -183,7 +183,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/features/sound/device/DeviceSound.tsx", sites: 5, ...THIS_DEVICE },
   { file: "client/features/turnAlerts/TurnAlertsGroup.tsx", sites: 2, ...THIS_DEVICE },
   // ft-2: the toolbar, top bar, Panels list, More and Hidden tools menu
-  { file: "client/pages/Room.tsx", sites: 83, ...ROOM_CHROME },
+  { file: "client/pages/Room.tsx", sites: 84, ...ROOM_CHROME },
   { file: "client/pages/RoomChrome.tsx", sites: 16, ...ROOM_CHROME },
   // ft-2: the side tab row and its More menu
   { file: "client/pages/SideTabs.tsx", sites: 6, ...SIDE_TABS },
@@ -252,6 +252,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/features/dungeon/LookCloser.tsx", sites: 2, ...DUNGEON },
   { file: "client/features/dungeon/PresetSlider.tsx", sites: 2, ...DUNGEON },
   { file: "client/features/dungeon/RoomPanel.tsx", sites: 18, ...DUNGEON },
+  { file: "client/features/dungeon/WingDungeonDialog.tsx", sites: 5, ...DUNGEON },
   // ft-2: the Encounters panel
   { file: "client/features/encounters/Budget.tsx", sites: 1, ...ENCOUNTERS },
   { file: "client/features/encounters/EncountersPanel.tsx", sites: 33, ...ENCOUNTERS },
@@ -788,6 +789,9 @@ export const PRIMITIVES: readonly string[] = [
   "client/features/dungeon/RoomPanel.tsx#MonstersRow",
   "client/features/dungeon/RoomPanel.tsx#RoomPanel",
   "client/features/dungeon/RoomPanel.tsx#TrapRow",
+  "client/features/dungeon/WingDungeonDialog.tsx#GenerateDialog",
+  "client/features/dungeon/WingDungeonDialog.tsx#Opened",
+  "client/features/dungeon/WingDungeonDialog.tsx#WingDungeonDialog",
   "client/features/encounter/AutoInitiative.tsx#AutoInitiativeControls",
   "client/features/encounter/AutoInitiative.tsx#AutoInitiativeResult",
   "client/features/encounter/AutoInitiative.tsx#InitiativeButton",

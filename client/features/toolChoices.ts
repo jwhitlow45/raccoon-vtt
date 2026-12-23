@@ -4,7 +4,6 @@ import { SHAPES } from "./areas/labels.ts";
 import { areaSlot, pickAreaShape, type AreaEnv } from "./areas/store.ts";
 import { linkTargets } from "./builder/linkTap.ts";
 import { builderSlot, BUILD_MODES, labelPaneSlot, pickBuildMode } from "./builder/store.ts";
-import { wingOff } from "./builder/wingPick.ts";
 import { accessOf, DRAW_MODES, drawSlot, pickDrawMode } from "./drawings/store.ts";
 import { fogSlot, FOG_MODES, pickFogMode } from "./fog/store.ts";
 import { MEASURES, pickMeasure, rulerSlot } from "./measure/rulerStore.ts";
@@ -143,7 +142,7 @@ export const fogCycle: ToolCycle = {
 /** The builder's modes by the names a press says: "Walls and doors" where the tile shows "Walls/doors" (FU32-SR-NAMES). */
 const BUILD_SAID: readonly ChoiceOption[] = BUILD_MODES.map((m) => ({ value: m.value, label: m.spoken ?? m.label }));
 
-/** The builder's mode, once the scene is loaded. A mode change drops a shape room's corners and closes a label's pane with its unsaved words, so both hold. Add a wing is off where its tile is, on a scene with automatic walls off. */
+/** The builder's mode, once the scene is loaded. A mode change drops a shape room's corners and closes a label's pane with its unsaved words, so both hold. */
 export const builderCycle: ToolCycle = {
   now(env) {
     const scene = shownScene(env.getState());
@@ -154,8 +153,7 @@ export const builderCycle: ToolCycle = {
     const view = env.getState().view;
     const linked = view && linkTargets(view, env.getState().sceneId).length > 0 ? BUILD_SAID : BUILD_SAID.filter((o) => o.value !== "link");
     // Add a wing leaves the press's choices while the Dungeon generator is hidden on this device (D-261127-395).
-    const offered = linked.filter((o) => claimShown("builderMode", o.value, env.role));
-    const options = wingOff(scene) === null ? offered : offered.map((o) => (o.value === "wing" ? { ...o, disabled: true } : o));
+    const options = linked.filter((o) => claimShown("builderMode", o.value, env.role));
     return { options, value: st.mode, ...(held ? { held } : {}) };
   },
   pick(env, value) {

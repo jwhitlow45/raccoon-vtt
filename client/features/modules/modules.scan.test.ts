@@ -103,6 +103,8 @@ describe("the parts gate's source scans", () => {
     "client/features/images/RoomPaste.tsx tool:build",
     // A scene's Open the builder, hidden with Map builder (FT-C).
     "client/features/scenes/SceneSettings.tsx tool:build",
+    // Add a wing's Generate a dungeon, opened from the Map builder and gone with the Dungeon generator, which needs it.
+    "client/features/dungeon/WingDungeonDialog.tsx tool:build",
     // A journal page's Pin to the map, hidden with Map pins (FT-C).
     "client/features/journal/JournalPanel.tsx tool:pin",
     // An area group save's panel, which groupSavePanel sends to Dice while Areas hides (FT-C).

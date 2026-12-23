@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
-import type { RoomState, Scene } from "#shared/model.ts";
+import type { BuildChunk, RoomState, Scene } from "#shared/model.ts";
 import { apply, room, scene } from "#shared/testutil.ts";
 import { RoomScope } from "../../state/scope.ts";
 import type { RoomUi } from "../../state/store.ts";
@@ -17,6 +17,8 @@ import { withWingMode } from "./wingPick.ts";
  */
 
 const SCALE = 40;
+/** One built cell away from every tap, since a scene with nothing built starts no wing. */
+const BUILT: Record<string, BuildChunk> = { "scene:2,2": { sceneId: "scene", cx: 2, cy: 2, rev: 1, cells: { "38,38": "stone" }, edges: {} } };
 let ctx: ToolContext;
 const ghost = { sceneId: "scene", area: { x: 10, y: 10, w: 20, h: 20 }, offset: { x: 10, y: 10 }, chunks: [], walls: { bounds: { w: 40, h: 40 } }, traps: [], lights: [], rooms: [{ n: 2, x: 4, y: 4, rect: { x: 2, y: 2, w: 4, h: 4 } }] } as unknown as WingGhost;
 
@@ -24,7 +26,7 @@ beforeEach(() => {
   ctx = {
     actions: {} as RoomActions,
     ui: {} as RoomUi,
-    getState: () => ({ floorView: { scenes: {}, buildChunks: {} } as unknown as RoomState }) as unknown as RoomView,
+    getState: () => ({ floorView: { scenes: {}, buildChunks: BUILT } as unknown as RoomState }) as unknown as RoomView,
     scene: { id: "scene", bounds: { w: 40, h: 40 } } as Scene,
     role: "dm",
     camera: () => ({ x: 0, y: 0, scale: SCALE }),
@@ -55,13 +57,14 @@ test("with Edit rooms off, or away from every room, the tap opens no panel", () 
 
 /*
  * A tap near no wall (LP37-A-WING-4): with the pane closed it clears the
- * join, so the row asks for a wall and Generate a wing waits for one, as
- * the line says. With the pane open the pane's join stays, and so do its
+ * join and says that no wall is there, and Generate a wing waits for one. With the pane open the pane's join stays, and so do its
  * choices and edits, and nothing claims otherwise. Add a wing's picks
  * cleared also clear the note, so no line outlives an added wing.
  */
 const AREA = { x: 10, y: 10, w: 20, h: 20 };
 const PICKS = { sceneId: "scene", area: AREA, tap: { grid: "squares", key: "9,12,w" }, join: { tap: { grid: "squares", key: "9,12,w" }, leaves: [], expect: { grid: "squares", edges: [] } } } as unknown as WingPicks;
+/** Fixed to a mouse's words, which node's stand-in device reads. */
+const MISSED = "No wall there. Click a wall or door between floor and empty ground.";
 /** A tap far from every grid line: at 100 px a cell, 22 px reaches a fifth of a cell, and a cell's middle is half a cell from each edge. */
 function tapNearNothing(): void {
   ctx = { ...ctx, camera: () => ({ x: 0, y: 0, scale: 100 }) };
@@ -71,13 +74,13 @@ function tapNearNothing(): void {
   pointer.up?.(p, ctx);
 }
 
-test("with the pane closed, a tap near no wall clears the join and keeps the area, and the row's own line asks for a wall", () => {
+test("with the pane closed, a tap near no wall clears the join, keeps the area and says no wall is there", () => {
   const store = ctx.scope.get(builderSlot).store;
   store.setState({ wingOpen: false, wingEdit: false, wingGhost: null, wing: PICKS, note: "Tap a wall or door between floor and empty ground." });
   tapNearNothing();
   const s = store.getState();
   assert.deepEqual(s.wing, { ...PICKS, tap: null, join: null });
-  assert.equal(s.note, null);
+  assert.equal(s.note, MISSED);
 });
 
 test("with the pane open, a tap near no wall keeps the pane's join and says nothing", () => {
@@ -107,7 +110,7 @@ function tapKeep(x: number, y: number): void {
 }
 const KEEP_AREA = { x: 22, y: 4, w: 26, h: 26 };
 
-test("at a fit view, a tap 2 px off the room's east wall joins it, and with the pane closed a tap in open ground clears the join and the note", () => {
+test("at a fit view, a tap 2 px off the room's east wall joins it, and with the pane closed a tap in open ground clears the join and says so", () => {
   const store = ctx.scope.get(builderSlot).store;
   store.setState({ wingOpen: false, wingEdit: false, wingGhost: null, wing: { sceneId: "s1", area: KEEP_AREA, tap: null, join: null }, note: null });
   tapKeep(13.2, 8.5);
@@ -118,7 +121,7 @@ test("at a fit view, a tap 2 px off the room's east wall joins it, and with the 
     tapKeep(13.2, 8.5);
     tapKeep(x, y);
     const s = store.getState();
-    assert.deepEqual([s.wing?.area, s.wing?.tap, s.wing?.join, s.note], [KEEP_AREA, null, null, null], `${x}, ${y}: the join cleared, the row's own line asking for a wall`);
+    assert.deepEqual([s.wing?.area, s.wing?.tap, s.wing?.join, s.note], [KEEP_AREA, null, null, MISSED], `${x}, ${y}: the join cleared, the line saying no wall is there`);
   }
 });
 

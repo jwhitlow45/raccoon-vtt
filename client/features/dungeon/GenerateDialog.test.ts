@@ -2,10 +2,13 @@ import "../../components/testing/register.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import type { ClientOp } from "#shared/protocol.ts";
+import { apply, room } from "#shared/testutil.ts";
+import { builderScene } from "../scenes/create.ts";
 import { editsStep, startEdits } from "./flow.ts";
 import { DEFAULT_CHOICES, restocked, rowChanged } from "./remembered.ts";
 
-const { previewSide } = await import("./GenerateDialog.tsx");
+const { previewSide, suggesting } = await import("./GenerateDialog.tsx");
 
 /*
  * The wide card's preview side: half the room is the floor, and the choices
@@ -82,6 +85,18 @@ test("DG2C: Cave holds Secret doors at None for display and keeps the DM's pick 
 // The lanes meet here (phase 2 section 6): a send compares references through withIds' map.
 test("DG2M: Make sends withIds' map with the ops", () => {
   assert.match(source, /sendDungeon\(\s*\{ ops, sceneId: made\.sceneId, room: current\.room, ids: made\.ids \}/);
+});
+
+test("a dungeon in place of an Isometric scene suggests Isometric from its first change on, and any other sends what it always sent", () => {
+  const ops: ClientOp[] = [
+    { t: "scene.create", scene: builderScene({ id: "crypt", name: "Crypt", w: 40, h: 30 }) },
+    { t: "build.rect", sceneId: "crypt", terrain: "stone", x: 2, y: 2, w: 4, h: 4 },
+  ];
+  assert.deepEqual(suggesting(ops, "crypt", undefined), ops);
+  const sent = suggesting(ops, "crypt", "isometric");
+  assert.deepEqual(sent.map((op) => op.t), ["scene.create", "scene.update", "build.rect"], "the create stays first, which the send waits on");
+  assert.equal(sent.reduce<ReturnType<typeof room>>((state, op) => apply(state, op), room()).scenes.crypt!.suggestedView, "isometric");
+  assert.match(source, /const ops = suggesting\(created, made\.sceneId, props\.view\)/);
 });
 
 test("Make behind a hidden dialog raises the arrival notice for a scene, and none for a floor", () => {

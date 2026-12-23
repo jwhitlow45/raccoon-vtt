@@ -250,12 +250,10 @@ describe("each tool's main choice", () => {
     assert.deepEqual([s.mode, s.rect, s.run, s.note, s.poly], ["erase", null, [], null, []]);
   });
 
-  test("the builder: Add a wing is off on a scene with automatic walls off, so a press passes over it, and a pick clears a wing's area and join", () => {
-    const off = room({ autoWalls: "off" });
-    const wing = builderCycle.now(off.env)!.options.find((o) => o.value === "wing");
-    assert.equal(wing?.disabled, true);
-    assert.equal(cycleStep(builderCycle.now(off.env)!.options, "stamp", false), "paint");
-    assert.equal(builderCycle.now(room().env)!.options.find((o) => o.value === "wing")?.disabled, undefined);
+  test("the builder: a press reaches Add a wing on a scene with automatic walls off, where it offers a whole dungeon, and a pick clears a wing's area and join", () => {
+    const { options } = builderCycle.now(room({ autoWalls: "off" }).env)!;
+    assert.equal(cycleStep(options, "stamp", false), "wing");
+    assert.equal(cycleStep(options, "wing", false), "paint");
     const { env, scope } = room();
     const builder = scope.get(builderSlot).store;
     builder.setState({ mode: "wing", wing: { sceneId: "s1", area: { x: 0, y: 0, w: 12, h: 12 }, tap: null, join: null }, wingOpen: true });
