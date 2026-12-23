@@ -26,7 +26,7 @@ The app's Docs page (/docs) lists every written doc. To learn the tools as a DM,
 - A room is one campaign. It holds the scenes, tokens, characters, journal, log and Initiative tracker.
 - Anyone who can reach the site can create a room from the Home page. Whoever creates it becomes its DM and gets a private DM link, the way back in as DM. Save it before going on.
 - Each room has a short ID, such as `K7QH-2MXA`, and a player password the DM sets, at least 8 characters. The form suggests a three-word passphrase such as `owlbear-druid-wand`, easy to type on a phone.
-- **Join a room** on Home takes the player link or the room ID. A DM link or invite pasted there signs in as DM, as opening it does.
+- **Join a room** on Home takes the player link or the room ID. A DM link or invite pasted there signs in as DM, as opening it does, with or without the message it came in. One that was cut off says so and joins nothing.
 - Players join with the room ID and the password, then pick themselves from the player list, so a new phone carries on as the same player. Someone new joins with a name and a color.
   - Each player on the list says **Online** or **Offline**, as they were when the password was accepted, so you see whether someone already plays as them. One who is online can still be picked at once, since a player may use a phone and a laptop together.
   - After 5 minutes the words go, and picking a player then asks for Next again, which brings a new list.
