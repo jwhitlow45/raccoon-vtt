@@ -3,6 +3,20 @@ import { inPlace, PressGuard, rowsMoved, SteeredPresses } from "../lib/pressAgai
 
 const LIST = "list";
 
+/** What the browser draws over the page, clear of the element it stands in. */
+const OVER_THE_PAGE = "dialog, [popover]";
+
+/**
+ * Whether a press landed on the list itself. React also hands the list the
+ * presses in whatever its rows open: a dialog or a card drawn elsewhere on
+ * the page, and a menu that stands in its row but is drawn over the page.
+ * Those hold still while the rows move, so the list has no say over them.
+ */
+export function pressedOn(list: Pick<Element, "contains" | "closest">, target: EventTarget): boolean {
+  const pressed = target as Element;
+  return list.contains(pressed) && pressed.closest(OVER_THE_PAGE) === list.closest(OVER_THE_PAGE);
+}
+
 /** The presses of a list or a stack, told what keys go down on the page (lib/pressAgain.ts `SteeredPresses`). */
 export function useSteeredPresses(): SteeredPresses {
   const [presses] = useState(() => new SteeredPresses());
@@ -37,6 +51,7 @@ export function usePressGuard(rows: readonly string[], hangs = false): { onClick
   });
   const onClickCapture = useCallback(
     (e: MouseEvent) => {
+      if (!pressedOn(e.currentTarget, e.target)) return;
       if (presses.press(e.detail) || !guard.refuses(LIST, e.timeStamp)) return;
       // A checkbox would turn by itself.
       e.preventDefault();

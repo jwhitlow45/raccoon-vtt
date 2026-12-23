@@ -1,5 +1,6 @@
 import { useCallback, useRef, type MouseEvent } from "react";
 import { PRESS_AGAIN_MS, type Place } from "../lib/pressAgain.ts";
+import { pressedOn } from "./rowsInPlace.ts";
 
 /** A press in a list: when, and where the list stood then. */
 export type ListPress = Place & { at: number };
@@ -25,7 +26,7 @@ export function movedBetween(first: ListPress | null, second: ListPress): boolea
 export function usePressInPlace(): { onClickCapture(e: MouseEvent): void } {
   const last = useRef<ListPress | null>(null);
   const onClickCapture = useCallback((e: MouseEvent) => {
-    if (e.detail === 0) return;
+    if (e.detail === 0 || !pressedOn(e.currentTarget, e.target)) return;
     const { top, left } = e.currentTarget.getBoundingClientRect();
     const press = { at: e.timeStamp, top, left };
     if (movedBetween(last.current, press)) {
