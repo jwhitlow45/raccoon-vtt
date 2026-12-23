@@ -235,13 +235,20 @@ export function isPaused(duration: NonNullable<Effect["duration"]>): boolean {
   return !("entryId" in duration.anchor);
 }
 
+/** Whether a duration counts on a row the viewer's copy of the fight lacks, so nothing on the page can say whose turn it waits for. */
+function unseenRow(view: View | null | undefined, anchor: DurationAnchor): boolean {
+  return "entryId" in anchor && !view?.encounter?.entries.some((e) => e.id === anchor.entryId);
+}
+
 /**
  * The stored duration in words. A duration whose creature is not in the
  * encounter is paused and says so, keeping its count for when the creature
- * joins (design 9.5).
+ * joins (design 9.5). One on a row the viewer lacks says only how much is
+ * left: whether that turn is running, or comes next, is not theirs to read.
  */
 export function describeDuration(view: View | null | undefined, duration: NonNullable<Effect["duration"]>, labels: Labels): string {
   const who = anchorName(view, duration.anchor, labels);
+  if (duration.remaining <= 1 && unseenRow(view, duration.anchor)) return `Until the ${duration.boundary === "turnStart" ? "start" : "end"} of ${who}'s turn`;
   const active = "entryId" in duration.anchor && view?.encounter?.activeEntryId === duration.anchor.entryId;
   const r = duration.remaining;
   let text: string;

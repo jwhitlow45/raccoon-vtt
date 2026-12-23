@@ -182,12 +182,22 @@ describe("describing a stored duration", () => {
     );
   });
 
-  test("a row this viewer cannot see stays anonymous", () => {
+  test("a row this viewer cannot see stays anonymous, and says only how much is left, in a fight and out of one", () => {
+    for (const state of [fixture(true), fixture(false), null]) {
+      const left = (boundary: "turnStart" | "turnEnd", remaining: number) => describeDuration(state, { remaining, boundary, anchor: { entryId: "hidden-row" } }, new Map());
+      assert.equal(left("turnStart", 1), "Until the start of another creature's turn");
+      assert.equal(left("turnStart", 3), "3 rounds left, ending at the start of another creature's turn");
+      assert.equal(left("turnEnd", 1), "Until the end of another creature's turn");
+      assert.equal(left("turnEnd", 2), "Ends after 2 more of another creature's turns");
+    }
+  });
+
+  test("a row this viewer sees still says whether its turn is running, whatever they know of its creature", () => {
     const state = fixture(true);
-    assert.equal(
-      describeDuration(state, { remaining: 1, boundary: "turnStart", anchor: { entryId: "hidden-row" } }, new Map()),
-      "Until the start of another creature's next turn",
-    );
+    delete state.tokens.g1;
+    const left = (remaining: number) => describeDuration(state, { remaining, boundary: "turnEnd", anchor: { entryId: "e-g1" } }, new Map());
+    assert.equal(left(1), "Until the end of another creature's current turn");
+    assert.equal(left(2), "Until the end of another creature's next turn");
   });
 
   test("a paused duration from the reducer reads as paused", () => {
