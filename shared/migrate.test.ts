@@ -17,6 +17,10 @@ import {
   OPPORTUNITY_OP_VERSION,
   PARTY_OP_VERSION,
   PARTY_SNAPSHOT_VERSION,
+  DM_CHARACTERS_OP_VERSION,
+  DM_CHARACTERS_SNAPSHOT_VERSION,
+  dmCharacters,
+  needsDmCharactersUpgrade,
   KEPT_ROLL_OP_VERSION,
   keptRollsMarked,
   HP_SOURCE_OP_VERSION,
@@ -2485,9 +2489,9 @@ describe("op version 73 and snapshot 54, a prepared party (docs/design/design-v1
 
   test("are identity steps at 73 and 54, and leave every character as it stood", () => {
     assert.equal(PARTY_OP_VERSION, 73);
-    assert.equal(OP_VERSION, PARTY_OP_VERSION);
+    assert.ok(OP_VERSION >= PARTY_OP_VERSION);
     assert.equal(PARTY_SNAPSHOT_VERSION, 54);
-    assert.equal(SNAPSHOT_VERSION, PARTY_SNAPSHOT_VERSION);
+    assert.ok(SNAPSHOT_VERSION >= PARTY_SNAPSHOT_VERSION);
     for (const op of [mark, taken, rename]) {
       assert.equal(runMigrations(op, 72, 73, opMigrations), op);
       assert.equal(migrateOp(op, 71), op, "and from before HP sources, through both steps");
@@ -2501,5 +2505,31 @@ describe("op version 73 and snapshot 54, a prepared party (docs/design/design-v1
   test("a build at 72 refuses an op from this one by number, and a build at 53 a v54 snapshot", () => {
     assert.throws(() => runMigrations(mark, 73, 72, opMigrations), /cannot migrate from version 73 down to 72/);
     assert.throws(() => runMigrations(room(), 54, 53, snapshotMigrations), /down/);
+  });
+});
+
+describe("op version 74 and snapshot 55, characters that are the DM's own", () => {
+  const hit = { t: "actor.hp", target: { characterId: "thorn" }, amount: 5, kind: "damage" };
+
+  test("are identity steps at 74 and 55: the room's own upgrade waits for its stored ops", () => {
+    assert.equal(DM_CHARACTERS_OP_VERSION, 74);
+    assert.equal(OP_VERSION, DM_CHARACTERS_OP_VERSION);
+    assert.equal(DM_CHARACTERS_SNAPSHOT_VERSION, 55);
+    assert.equal(SNAPSHOT_VERSION, DM_CHARACTERS_SNAPSHOT_VERSION);
+    assert.equal(runMigrations(hit, 73, 74, opMigrations), hit);
+    assert.equal(migrateOp(hit, 72), hit);
+    const state = room({ characters: { thorn: character("thorn", { ownerIds: [] }) } });
+    assert.equal(runMigrations(state, 54, 55, snapshotMigrations), state);
+    assert.equal("linesFrom" in migrateSnapshot(state, 54).characters.thorn!, false);
+  });
+
+  test("ops at 74 and live ops take the rule, and a snapshot from before 55 the upgrade", () => {
+    assert.deepEqual([73, 74, undefined].map(dmCharacters), [false, true, true]);
+    assert.deepEqual([1, 54, 55].map(needsDmCharactersUpgrade), [true, true, false]);
+  });
+
+  test("a build at 73 refuses an op from this one by number, and a build at 54 a v55 snapshot", () => {
+    assert.throws(() => runMigrations(hit, 74, 73, opMigrations), /cannot migrate from version 74 down to 73/);
+    assert.throws(() => runMigrations(room(), 55, 54, snapshotMigrations), /down/);
   });
 });

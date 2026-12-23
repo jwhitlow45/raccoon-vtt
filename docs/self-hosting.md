@@ -785,6 +785,13 @@ newest first.
 
 **Since v0.6.7**
 
+- **Characters the DM keeps out of the party**: change format 74, room
+  format 55. Each room settles its characters once as it loads after the
+  update and stores the result with its first change. Back up the database
+  just before the update, and reload DM pages first, then every other open
+  page. Going back to an older build takes that backup for every room this
+  version has saved, as [Going back to an older
+  build](#going-back-to-an-older-build) says for the room format.
 - **A character in the party before a player plays it**
   ([design](design/design-v1-prepared-party.md)): change format 73, room
   format 54. A character stores whether the DM put it in the party, and the

@@ -510,6 +510,8 @@ const character = z.strictObject({
   stats: pcStatsForImport.optional(),
   // Backups from before the party mark have none, and unmarked is stored as none (docs/design/design-v1-prepared-party.md 5).
   party: z.literal(true).optional(),
+  // Backups from before the DM's characters upgrade have none, and take it as they come in (importRoom.ts withDmCharactersUpgrade).
+  linesFrom: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional(),
   // Backups from before known forms have none. A hand-made empty list passes here, and the remap stores it as none (docs/design/design-v1-known-forms.md 3.1).
   knownForms: knownFormsSchema.optional(),
   // Backups from before re-sync have no record (docs/design/design-v1-resync.md 4).

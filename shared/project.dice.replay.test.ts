@@ -20,7 +20,7 @@ import { character, DM, env, member, P1, P2, reveal, room, scene, token } from "
  */
 
 const FIXTURE = new URL("./project.dice.replay.fixture.json", import.meta.url);
-const VERSIONS = [70, 71, 72, 73] as const;
+const VERSIONS = [70, 71, 72, 73, 74] as const;
 
 type Stored = { op: Op; who: Viewer };
 type Asked = Omit<OpOf<"dice.roll">, "t" | "tag">;
@@ -143,13 +143,13 @@ describe("rolls compared with an AC store the AC in every line and copy", () => 
     for (const c of pinned.cases) {
       for (const v of VERSIONS) assert.equal(JSON.stringify(replay(c.initial, c.ops, v)), JSON.stringify(pinned.kept[c.name]![String(v)]), `${c.name} at ${v}`);
       // A live op names no version, and reads as the newest one stored does.
-      if (OP_VERSION === VERSIONS.at(-1)) assert.equal(JSON.stringify(replay(c.initial, c.ops, undefined)), JSON.stringify(pinned.kept[c.name]!["73"]), `${c.name} live`);
+      if (OP_VERSION === VERSIONS.at(-1)) assert.equal(JSON.stringify(replay(c.initial, c.ops, undefined)), JSON.stringify(pinned.kept[c.name]!["74"]), `${c.name} live`);
     }
   });
 
   test("the fixture holds shared lines, secret ones, kept rolls and other players' copies with the AC in them", () => {
     assert.ok(pinned);
-    const logs = pinned.cases.map((c) => pinned.kept[c.name]!["73"]!.log);
+    const logs = pinned.cases.map((c) => pinned.kept[c.name]!["74"]!.log);
     const lines = logs.flat().filter((l) => l.data?.type === "dice");
     const copies = lines.filter((l) => lineAudience(l) === "party" && l.data?.type === "dice" && l.data.by !== l.to?.[0]);
     assert.ok(copies.filter((l) => acOf(l.data) === 15).length >= 4, "a copy of someone else's roll keeps its AC as stored");

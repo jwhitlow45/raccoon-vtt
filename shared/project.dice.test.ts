@@ -225,9 +225,9 @@ describe("the AC a roll is compared with reaches the DM and its roller alone", (
     assert.equal(dataOf(seatView(mine.state, "p1").written(mine.entry.id) as LogEntry)?.ac, 13);
   });
 
-  test("every projection a stored op reads keeps it, at op versions 71 to 73 and live, and the device's own does not", () => {
+  test("every projection a stored op reads keeps it, at op versions 71 to 74 and live, and the device's own does not", () => {
     const { state, entry } = roll(DM, table(), "all", ATTACK, { ac: 15 });
-    for (const env of [{ opVersion: 71 }, { opVersion: 72 }, { opVersion: 73 }, {}]) {
+    for (const env of [{ opVersion: 71 }, { opVersion: 72 }, { opVersion: 73 }, { opVersion: 74 }, {}]) {
       const what = `at ${env.opVersion ?? "live"}`;
       assert.equal(dataOf(projectStateForOp(state, P1, ON_S1, env).log.find((l) => l.id === entry.id) ?? null)?.ac, 15, `projectStateForOp ${what}`);
       assert.equal(dataOf(projectEntityForOp(keys.log(entry.id), state, P1, ON_S1, env) as LogEntry)?.ac, 15, `projectEntityForOp ${what}`);

@@ -200,6 +200,11 @@ function lineIndex(id: string): number {
   return Number(id.slice(id.indexOf(":") + 1));
 }
 
+/** The number a line's op took: the first half of its id. */
+export function lineNumber(id: string): number {
+  return Number(id.slice(0, id.indexOf(":")));
+}
+
 /** Whether a line was numbered with the DM's lines of its op, from DM_LINE_BASE. */
 export function dmNumbered(id: string): boolean {
   return lineIndex(id) >= DM_LINE_BASE;
@@ -334,6 +339,13 @@ export function logsInIdOrder<S extends Pick<RoomState, "log" | "trapLog" | "tra
     out = { ...out, [name]: [...lines].sort((a, b) => compareLogIds(a.id, b.id)) };
   }
   return out;
+}
+
+/** The number of the newest line the room's logs hold, 0 with none. */
+export function newestLine(state: Pick<RoomState, "log"> & Partial<Pick<RoomState, "trapLog" | "trapSeen">>): number {
+  let newest = 0;
+  for (const line of [...state.log, ...(state.trapLog ?? []), ...(state.trapSeen ?? [])]) newest = Math.max(newest, lineNumber(line.id));
+  return newest;
 }
 
 /** The log with every line its rings drop left out (droppedLines): what an import keeps in memory of the log it brings. */

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { partyMarked, partysToken, playersToken } from "./players.ts";
+import { coveredToken, partyMarked, partysCharacter, partysToken, playersToken, strangerToken } from "./players.ts";
 import { actor, character, member, room, token } from "./testutil.ts";
 
 /** Thorn, whom nobody plays, with a token, and what else of a room asks who is in the party. */
@@ -38,5 +38,39 @@ describe("partysToken", () => {
 
   test("the mark makes nobody a player of the token", () => {
     assert.equal(playersToken(table(true), pc()), false);
+  });
+});
+
+describe("partysCharacter", () => {
+  test("a marked character and one a member owns, a player or a DM, are the party's, and no other", () => {
+    const is = (over: Parameters<typeof character>[1]) => partysCharacter(table(undefined), character("thorn", over));
+    assert.equal(is({ ownerIds: [], party: true }), true);
+    assert.equal(is({ ownerIds: ["p1"] }), true);
+    assert.equal(is({ ownerIds: ["dm1"] }), true);
+    assert.equal(is({ ownerIds: [] }), false);
+    assert.equal(is({ ownerIds: ["gone"] }), false, "an owner who left the room");
+    const { ownerIds: _ownerIds, ...copy } = character("thorn");
+    assert.equal(partysCharacter(table(undefined), copy), true, "a player's copy of one they don't own names no owners");
+  });
+});
+
+describe("coveredToken and strangerToken", () => {
+  const plays = (over: Partial<ReturnType<typeof token>> = {}) => token("t", { kind: "pc", actor: { ref: "thorn" }, ...over });
+  const both = (state: ReturnType<typeof table>, t: ReturnType<typeof token>) => [coveredToken(state, t), strangerToken(state, t)];
+
+  test("a token of the party's is covered while it hides its name, and is then a stranger", () => {
+    for (const state of [table(true), table(undefined, ["p1"]), table(undefined, ["dm1"])]) {
+      assert.deepEqual(both(state, plays()), [false, false]);
+      assert.deepEqual(both(state, plays({ nameHidden: true })), [true, true]);
+    }
+  });
+
+  test("a token of the DM's own is covered whatever it shows and whoever plays it, and is no stranger", () => {
+    for (const over of [{}, { nameHidden: true }, { ownerIds: ["p1"] }]) assert.deepEqual(both(table(undefined), plays(over)), [true, false]);
+  });
+
+  test("a creature with an actor of its own never is, a hidden name and a companion included", () => {
+    for (const over of [{}, { nameHidden: true }, { companion: { of: "thorn", turn: "own" as const } }]) assert.deepEqual(both(table(true), token("g", { actor: { inline: actor() }, ...over })), [false, false]);
+    assert.deepEqual(both(table(true), token("g", { actor: { ref: "nobody" }, nameHidden: true })), [false, false]);
   });
 });

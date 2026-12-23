@@ -14,6 +14,14 @@ export type StoredDuration = NonNullable<Effect["duration"]>;
 export type Boundary = StoredDuration["boundary"];
 export type Crossing = { entryId: EntryId; boundary: Boundary };
 
+/**
+ * The row an anchor names in a copy whose viewer may not learn whose turn it
+ * counts. No fight has it: every row's id is made by a device or the server,
+ * and none is a word. A page reads it as it reads any row its copy lacks.
+ */
+export const UNNAMED_ROW: EntryId = "another-creature";
+export const UNNAMED_ANCHOR: DurationAnchor = { entryId: UNNAMED_ROW };
+
 export function isPaused(duration: StoredDuration): boolean {
   return !("entryId" in duration.anchor);
 }

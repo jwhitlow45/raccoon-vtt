@@ -11,8 +11,8 @@ import { ownEntry } from "./records.ts";
  * A deploy writes snapshots on shutdown, so a version bump normally replays
  * no old ops at all. The op pipeline is here for the crash case.
  */
-export const SNAPSHOT_VERSION = 54;
-export const OP_VERSION = 73;
+export const SNAPSHOT_VERSION = 55;
+export const OP_VERSION = 74;
 
 export type MigrationStep = {
   from: number;
@@ -331,6 +331,11 @@ export const snapshotMigrations: MigrationStep[] = [
   // number moves so that an older build refuses a v54 snapshot instead of failing on the character, which its strict
   // schema refuses. No first commit forces this snapshot, since only a version 73 op writes the field.
   { from: 53, to: 54, apply: (state) => state },
+  // Characters that are the DM's own (DM_CHARACTERS_SNAPSHOT_VERSION): a character's `linesFrom` is optional, and absent
+  // reads as none, so a v54 room is a v55 room as it is. The upgrade itself (needsDmCharactersUpgrade) runs once an
+  // older room's stored ops have replayed, since they read the marks and settings it writes. The number moves so that
+  // an older build refuses a v55 snapshot instead of failing on the character, which its strict schema refuses.
+  { from: 54, to: 55, apply: (state) => state },
   // No step moves a square trip wire's imported 1/64 ends onto half cells (FU43-DATA-01). A snapshot migrates before its
   // stored ops replay, so a moved end would change what a stored walk springs and what a stored restore's guard matches.
   // The rules take such a wire as it stands instead (server/rooms/squareWires.legacy.test.ts).
@@ -1664,6 +1669,17 @@ export const opMigrations: MigrationStep[] = [
     to: 73,
     apply: (op) => op,
   },
+  {
+    // Characters that are the DM's own (DM_CHARACTERS_OP_VERSION): their tokens read and play as any creature's, and a
+    // line about a token that hides its name, or that plays one, holds the token and the character. No stored op changes
+    // shape, so the step is the identity. Ops stored before replay by the rules they ran under (dmCharacters).
+    // Deploy: back up the database just before, and reload DM pages first, then every other open page. Rollback needs
+    // the backup for any room this build wrote a snapshot of, and for any room with changes at this version after its
+    // last snapshot, both of which an older build refuses.
+    from: 73,
+    to: 74,
+    apply: (op) => op,
+  },
 ];
 
 /**
@@ -2981,3 +2997,32 @@ export const PARTY_OP_VERSION = 73;
 
 /** The room format of a character's party mark: `party` is new and optional, so a v53 room is a v54 room as it is. */
 export const PARTY_SNAPSHOT_VERSION = 54;
+
+/** The first op version of characters that are the DM's own (dmCharacters). */
+export const DM_CHARACTERS_OP_VERSION = 74;
+
+/** The room format of characters that are the DM's own, whose upgrade a room from before it takes once (needsDmCharactersUpgrade). */
+export const DM_CHARACTERS_SNAPSHOT_VERSION = 55;
+
+/**
+ * Whether a character that is neither in the party nor a member's is the
+ * DM's own (shared/players.ts partysCharacter): its tokens play and read as
+ * any creature's, and a line about a token that hides its name, or that
+ * plays such a character, holds the token beside the character. Ops stored
+ * before version 74 settled by the rules they met and replay so. Live ops
+ * carry no stored version and take today's rule.
+ */
+export function dmCharacters(opVersion: number | undefined): boolean {
+  return !(opVersion !== undefined && opVersion < DM_CHARACTERS_OP_VERSION);
+}
+
+/**
+ * Whether a room loaded from a snapshot of this version still needs the
+ * upgrade that settles its characters once (shared/dmCharacters.ts
+ * dmCharactersUpgrade). It runs where the numbering upgrade runs, after the
+ * stored ops before version 74 replay, and a snapshot written after it
+ * records the result.
+ */
+export function needsDmCharactersUpgrade(snapshotVersion: number): boolean {
+  return snapshotVersion < DM_CHARACTERS_SNAPSHOT_VERSION;
+}

@@ -49,3 +49,39 @@ export function partyMarked(state: MarkedCharacters, token: Pick<Token, "actor">
 export function partysToken(state: Pick<RoomState, "members" | "characters">, token: Pick<Token, "ownerIds" | "actor">): boolean {
   return playersToken(state, token) || partyMarked(state, token);
 }
+
+/**
+ * Whether the character is the party's: the DM marked it in the party, or a
+ * member owns it. A DM who owns one counts, since the app offers a character
+ * to players alone, so that DM played it before they were a DM. Every other
+ * character is the DM's own, whoever plays a token of it.
+ *
+ * A player's copy of a character they don't own names no owners. Only the
+ * party's and those they play reach them, so there it reads as the party's
+ * until the server's answer.
+ */
+export function partysCharacter(state: Pick<RoomState, "members">, character: Partial<Pick<Character, "ownerIds" | "party">>): boolean {
+  if (character.party === true || character.ownerIds === undefined) return true;
+  return character.ownerIds.some((id) => ownEntry(state.members, id) !== undefined);
+}
+
+/** The character a token plays, or undefined for one with an actor of its own. */
+function playedCharacter(state: Pick<RoomState, "characters">, token: Pick<Token, "actor">): Character | undefined {
+  return "ref" in token.actor ? ownEntry(state.characters, token.actor.ref) : undefined;
+}
+
+/**
+ * Whether the token plays a character and does not say which: it hides its
+ * name, or the character is the DM's own. Whoever owns neither the token nor
+ * the character reads it as a creature with an actor of its own.
+ */
+export function coveredToken(state: Pick<RoomState, "members" | "characters">, token: Pick<Token, "actor" | "nameHidden">): boolean {
+  const character = playedCharacter(state, token);
+  return character !== undefined && (token.nameHidden === true || !partysCharacter(state, character));
+}
+
+/** Whether the token plays a character of the party's and hides its name. */
+export function strangerToken(state: Pick<RoomState, "members" | "characters">, token: Pick<Token, "actor" | "nameHidden">): boolean {
+  const character = playedCharacter(state, token);
+  return character !== undefined && token.nameHidden === true && partysCharacter(state, character);
+}

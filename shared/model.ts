@@ -1786,6 +1786,13 @@ export type Character = {
    */
   party?: true;
   /**
+   * The newest log line of the room when it took the DM's characters
+   * upgrade (shared/dmCharacters.ts): a line up to this number that names
+   * the character and no token is its players' and the DM's. Written by the
+   * upgrade alone, DM only, and absent on every character made since.
+   */
+  linesFrom?: number;
+  /**
    * The character's level, 1 to 20, which the encounter builder's XP budget
    * reads (features section 10). Absent until the DM or the character's
    * player sets it, and in rooms from before it.

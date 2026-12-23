@@ -6,7 +6,7 @@ import { MAX_OP_AGE_MS } from "#shared/pendingOps.ts";
 import { admitLimits, exploredReserve, BLOCK_SAVES_TOO_FAST, blocksAtQuota, blocksRoomTooFull, HARD, LIMITS, ROLLING_TOO_FAST, roomAtQuota, sizeRemedy, SOUND_LIMITS, type LimitCheck, type LimitKind, type LimitSender } from "#shared/limits.ts";
 import { FAR_TREATMENT, opKind as limitKind, restoresToggles } from "#shared/farLine.ts";
 import { serverDraw, type Draw } from "#shared/dice/roll.ts";
-import { NUMBERING_SNAPSHOT_VERSION, OP_VERSION, PLAYER_LIMITS_SNAPSHOT_VERSION, WALK_TRIM_SNAPSHOT_VERSION, withTodaysSrdIds } from "#shared/migrate.ts";
+import { DM_CHARACTERS_SNAPSHOT_VERSION, NUMBERING_SNAPSHOT_VERSION, OP_VERSION, PLAYER_LIMITS_SNAPSHOT_VERSION, withTodaysSrdIds } from "#shared/migrate.ts";
 import { sightPiecesCheck } from "#shared/visionLimits.ts";
 import type { FallRecord, HandoutPage, LogEntry, MapVideo, RoomState, Token, Viewer } from "#shared/model.ts";
 import { canApply, doorReachPassed, touchLanding, MOVE_PLAYERS_FIRST_BACK, type PermissionDeps } from "#shared/permissions.ts";
@@ -1096,8 +1096,9 @@ export class RoomActor {
     // room loaded across it is saved with its first commit, so its converted ids are stored once. And across openings
     // between floors and walks that end with their turn, so an older build refuses a room once its first op of change
     // format 64, or of 65, is stored.
+    // And across the DM's characters upgrade (dmCharactersUpgrade), so its marks and counts are stored once.
     // Or once its load dropped or mended records its stored state still holds (persistence.ts withoutStrays).
-    this.#countSnapshotDue = !loaded.replayFailed && (loaded.snapshotVersion < WALK_TRIM_SNAPSHOT_VERSION || loaded.strays === true);
+    this.#countSnapshotDue = !loaded.replayFailed && (loaded.snapshotVersion < DM_CHARACTERS_SNAPSHOT_VERSION || loaded.strays === true);
     this.#snapshotSeq = loaded.snapshotSeq;
     this.#opsSinceSnapshot = loaded.seq - loaded.snapshotSeq;
     this.#sizes = new SizeGuard(this.#opts.sizeLimits);

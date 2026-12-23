@@ -11,7 +11,8 @@ import { checkLimits, exploredReserve, FAR, farLimits, HARD, IMPORT_MEMBERS_FULL
 import { parseVideoGeometry, type VideoGeometry } from "#shared/videoGeometry.ts";
 import { ringed } from "#shared/logRings.ts";
 import { sightPiecesCheck } from "#shared/visionLimits.ts";
-import { mapDiscoveryUpgrade, migrateSnapshot, needsMapDiscoveryUpgrade, needsNumberingUpgrade } from "#shared/migrate.ts";
+import { dmCharactersUpgrade } from "#shared/dmCharacters.ts";
+import { mapDiscoveryUpgrade, migrateSnapshot, needsDmCharactersUpgrade, needsMapDiscoveryUpgrade, needsNumberingUpgrade } from "#shared/migrate.ts";
 import { numberingUpgrade } from "#shared/reducer/numbering.ts";
 import { sourceNormalize } from "#shared/project.ts";
 import { assetCreditSchema } from "#shared/protocol.ts";
@@ -277,7 +278,9 @@ export async function importRoom(deps: ImportDeps, zipPath: string, form: Import
     // The schema checks a source's structure alone. Its views of members the file's roster no longer holds go next, with
     // the creatures only they named, as a load does for a room an older build changed (D-261222-277). The remap drops
     // those of members it does not carry over, and the room's own roster bound is checked last, as it is stored.
-    const parsed = { state: sourceNormalize(checked.state) };
+    // The DM's characters upgrade goes before the remap too, which makes every member a player: whose token a player owns
+    // is read by the roster of the room that was exported. The remap keeps the lines' numbers, so what it counts holds.
+    const parsed = { state: withDmCharactersUpgrade(sourceNormalize(checked.state), header.data.schemaVersion) };
     const dmMember = newMember(form.dmName, form.dmColor, "dm");
     const roomName = form.name ?? parsed.state.meta.name;
     // The importer joins as one more member, so the limits are checked on the
@@ -416,6 +419,15 @@ export function withDiscoveryUpgrade(state: RoomState, schemaVersion: number): R
  */
 export function withNumberingUpgrade(state: RoomState, schemaVersion: number): RoomState {
   return needsNumberingUpgrade(schemaVersion) ? numberingUpgrade(state) : state;
+}
+
+/**
+ * A file's state with the DM's characters upgrade when the file is from
+ * before it (shared/dmCharacters.ts), as a stored room takes it at load. A
+ * newer file holds its marks, counts and settings, which the remap carries.
+ */
+export function withDmCharactersUpgrade(state: RoomState, schemaVersion: number): RoomState {
+  return needsDmCharactersUpgrade(schemaVersion) ? dmCharactersUpgrade(state) : state;
 }
 
 /**

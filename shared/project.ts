@@ -1737,9 +1737,9 @@ function projectCharacter(ctx: Ctx, character: Character): ProjectedCharacter {
   if (viewer.role === "dm") return character;
   // Rev 0 for players, as on their tokens (projectTokenCtx). The last Long Rest's stamp is the DM's, the owners' copy
   // included, so that stamp alone never re-projects a character (docs/design/design-v1-calendar.md 6.4). A time span's
-  // projection can (`spanDependents`).
+  // projection can (`spanDependents`). Where its lines start (`linesFrom`) is the DM's too.
   if (ownsCharacter(viewer, character)) {
-    const { longRest: _longRest, ...owned } = character;
+    const { longRest: _longRest, linesFrom: _linesFrom, ...owned } = character;
     return { ...owned, rev: 0, actor: projectActorOwner(character.actor, heldClock(state, viewer)?.id) };
   }
   const { name, defaultImage } = shownCharacter(ctx, character);

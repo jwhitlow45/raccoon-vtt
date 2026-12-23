@@ -1,7 +1,8 @@
 import type pg from "pg";
 import { LIMITS, serializedBytes } from "#shared/limits.ts";
-import { dmNumbered, logsInIdOrder, whisperParties } from "#shared/logRings.ts";
-import { COUNT_OP_VERSION, COUNT_SNAPSHOT_VERSION, MAP_DISCOVERY_OP_VERSION, NUMBERING_OP_VERSION, OP_VERSION, PLAYER_LIMITS_OP_VERSION, PLAYER_LIMITS_SNAPSHOT_VERSION, SNAPSHOT_VERSION, hpSources, mapDiscoveryUpgrade, migrateOp, migrateSnapshot, needsMapDiscoveryUpgrade, needsNumberingUpgrade, opMigrations, type MigrationStep } from "#shared/migrate.ts";
+import { dmNumbered, logsInIdOrder, newestLine, whisperParties } from "#shared/logRings.ts";
+import { COUNT_OP_VERSION, COUNT_SNAPSHOT_VERSION, DM_CHARACTERS_OP_VERSION, MAP_DISCOVERY_OP_VERSION, NUMBERING_OP_VERSION, OP_VERSION, PLAYER_LIMITS_OP_VERSION, PLAYER_LIMITS_SNAPSHOT_VERSION, SNAPSHOT_VERSION, hpSources, mapDiscoveryUpgrade, migrateOp, migrateSnapshot, needsDmCharactersUpgrade, needsMapDiscoveryUpgrade, needsNumberingUpgrade, opMigrations, type MigrationStep } from "#shared/migrate.ts";
+import { dmCharactersUpgrade } from "#shared/dmCharacters.ts";
 import { keys } from "#shared/keys.ts";
 import { ownEntry } from "#shared/records.ts";
 import { ZERO_HP_UNCONSCIOUS_ID } from "#shared/rules/hp.ts";
@@ -198,6 +199,8 @@ export async function loadRoom(
   // So does the automatic Unconscious upgrade (automaticUpgrade), after the stored ops that may name its old id, with
   // the asks whose caster is gone (withCasterAsks).
   let automatic = row.schema_version < PLAYER_LIMITS_SNAPSHOT_VERSION;
+  // Last, the DM's characters upgrade, which counts the lines and reads the tokens those ops and upgrades leave.
+  let characters = needsDmCharactersUpgrade(row.schema_version);
   // Rows come a page at a time by seq, and the replay gives up the event loop every REPLAY_TURN_MS of applying, inside
   // a page too, so a long tail never holds every other room's work for its whole length. After a replay failure the
   // pages are still read, for the numbers their rows hold.
@@ -240,6 +243,10 @@ export async function loadRoom(
             state = besideStrays(state, (s) => withCasterAsks(automaticUpgrade(s)));
             automatic = false;
           }
+          if (characters && r.op_version >= DM_CHARACTERS_OP_VERSION) {
+            state = besideStrays(state, dmCharactersUpgrade);
+            characters = false;
+          }
           // The stored version goes in the envelope, so an older op keeps the rules it was applied under (shared/migrate.ts).
           const uncounted = !counted(stored.op.t, r.op_version);
           const result = applyOp(state, stored.op, { memberId: r.actor_member_id, role: r.actor_role }, { seq: number, at: r.at.toISOString(), opVersion: r.op_version, ...(uncounted ? { uncounted: true as const } : {}) });
@@ -275,6 +282,8 @@ export async function loadRoom(
   state = sourceNormalize(state);
   // Not after a replay failure, which serves the state as far as it got, read-only, and writes nothing.
   if (automatic && !replayFailed) state = withCasterAsks(automaticUpgrade(state));
+  // After a replay failure too, as the upgrades above it: the room is still read, by today's rules.
+  if (characters) state = dmCharactersUpgrade(state);
   let pub = row.pub === null || row.pub === undefined ? snapshotSeq : Number(row.pub);
   if (row.schema_version < COUNT_SNAPSHOT_VERSION) pub = Math.max(pub, snapshotSeq);
   pub = Math.max(pub, newestNumber);
@@ -537,13 +546,6 @@ export function automaticUpgrade(state: RoomState): RoomState {
 
 function sameIds(a: readonly Effect[], b: readonly Effect[]): boolean {
   return a.length === b.length && a.every((e, i) => e === b[i]);
-}
-
-/** The newest number any line of the state carries. */
-function newestLine(state: RoomState): number {
-  let newest = 0;
-  for (const line of [...state.log, ...state.trapLog, ...state.trapSeen]) newest = Math.max(newest, Number(line.id.slice(0, line.id.indexOf(":"))));
-  return newest;
 }
 
 /** One stored op, migrated to the current version and checked with the protocol schema, or why it cannot be replayed. */
