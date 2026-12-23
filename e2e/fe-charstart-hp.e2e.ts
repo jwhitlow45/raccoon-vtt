@@ -5,7 +5,7 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import { uuidv7 } from "#shared/ids.ts";
-import { barControl, ConsoleWatch, OpSocket, openSideTab, Shots, sideTabName, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
+import { assertCanvasAt, barControl, ConsoleWatch, OpSocket, openSideTab, pagePoint, Shots, sideTabName, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
 import { openGroup } from "./helpers/groups.ts";
 
 /**
@@ -20,10 +20,13 @@ import { openGroup } from "./helpers/groups.ts";
  * - ch-5: changes from elsewhere: down with focus on Fill and with focus on the map's controls, and 12 then 30.
  * - ch-6: a commit by a tap elsewhere: said once in the room's voice, with the row's look at 390 and 320 px.
  * - ch-7: a DM resting in a note follows an edit of it made elsewhere and sends nothing back.
- * - ch-8: an unmet goblin's label and its stored name, Escape, and a new name.
+ * - ch-8: an unmet goblin's label and its stored name, Escape, a new name, and the tooltip that goes with the name.
  * - ch-9: a character renamed from its token takes the tokens named like it, and one undo gives them back.
  * - ch-10: Pat renames a PC token lent to them, and it alone, and a lent creature's Max HP asks as well.
- * - ch-11: no page logged an error.
+ * - ch-11: a click on the map that opens the row and closes the panel in one press, and one after Enter, save the maximum and leave HP.
+ * - ch-12: a creature with no HP given 12 by someone else while Dana types 30.
+ * - ch-13: a tap just under the field, where Fill is drawn by the time it ends, answers nothing.
+ * - ch-14: no page logged an error.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus ninety-one, one file after
  * another.
@@ -67,6 +70,7 @@ const run = {
   goblin: { id: uuidv7(), x: 3, y: 6 },
   goblin2: { id: uuidv7(), x: 5, y: 6 },
   wolf: { id: uuidv7(), x: 7, y: 6 },
+  ooze: { id: uuidv7(), x: 3, y: 8 },
 };
 
 type Hp = { cur: number; max: number; temp: number };
@@ -90,6 +94,14 @@ const focused = (l: Locator, what: string): Promise<unknown> => waitFor(`focus o
 const maxOf = (panel: Locator): Locator => panel.getByRole("textbox", { name: "Max HP", exact: true });
 const rowOf = (panel: Locator, to: number): Locator => panel.getByRole("group", { name: `Max HP ${to}`, exact: true });
 const gone = (l: Locator, what: string): Promise<unknown> => waitFor(`${what} gone`, async () => ((await l.count()) === 0 ? true : null), 5_000);
+
+/** A token's own HP on a page, for one that is no character's. */
+const tokenHp = (at: SocketWatch, id: string): Hp | undefined => (at.state?.tokens[id]?.actor as { inline?: { hp: Hp } } | undefined)?.inline?.hp;
+const tokenAt = (id: string, cur: number, max: number, what: string): Promise<unknown> =>
+  waitFor(`${what} at ${cur} of ${max}`, () => {
+    const hp = tokenHp(dmSocket, id);
+    return hp?.cur === cur && hp.max === max ? true : null;
+  });
 
 const morganHp = (at: SocketWatch): Hp | undefined => at.state?.characters[run.morgan]?.actor.hp as Hp | undefined;
 
@@ -144,6 +156,16 @@ async function tokenPanel(page: Page, at: { x: number; y: number }, name: string
   return panel;
 }
 
+/** A click on the map where no token stands and nothing lies over it. */
+async function clickMap(page: Page): Promise<void> {
+  for (const [x, y] of [[8, 8], [8, 5], [6, 8], [1, 8], [1, 5], [6, 1]] as const) {
+    const at = await pagePoint(page, BOUNDS, { x: x + 0.5, y: y + 0.5 });
+    const clear = await assertCanvasAt(page, at).then(() => true, () => false);
+    if (clear) return page.mouse.click(at.x, at.y);
+  }
+  assert.fail("no clear place on the map");
+}
+
 const nameButton = (panel: Locator): Locator => panel.locator("[data-creature-heading]").getByRole("button");
 
 async function join(): Promise<void> {
@@ -184,6 +206,7 @@ async function join(): Promise<void> {
   // Hidden, so the party has met neither and Dana reads their numbers in brackets.
   await place(run.goblin, { kind: "monster", name: "Goblin", visibility: "dm", disposition: "hostile", actor: { inline: actor(0, 0) } });
   await place(run.goblin2, { kind: "monster", name: "Goblin", visibility: "dm", disposition: "hostile", actor: { inline: actor(7, 7) } });
+  await place(run.ooze, { kind: "npc", name: "Ooze", visibility: "dm", disposition: "hostile", actor: { inline: actor(0, 0) } });
   await place(run.wolf, { kind: "npc", name: "Wolf", disposition: "ally", ownerIds: [run.patId], actor: { inline: actor(11, 11) } });
 
   await pat.goto(`${server.origin}/r/${run.roomId}`);
@@ -302,10 +325,7 @@ describe("fe-charstart-hp: a raised Max HP asks, fields follow, and a name is re
     await dm.keyboard.type("3");
     assert.equal(await maxOf(panel).inputValue(), "3");
     await dm.keyboard.press("Escape");
-    await waitFor("the goblin at 24 of 24", () => {
-      const a = dmSocket.state?.tokens[run.goblin.id]?.actor as { inline?: { hp: Hp } } | undefined;
-      return a?.inline?.hp.cur === 24 && a.inline.hp.max === 24 ? true : null;
-    });
+    await tokenAt(run.goblin.id, 24, 24, "the goblin");
   });
 
   test("ch-4. a number typed while the row shows is the one that counts, and Cancel works from a field entered again", async () => {
@@ -339,7 +359,7 @@ describe("fe-charstart-hp: a raised Max HP asks, fields follow, and a name is re
     await patSees(5, 5);
   });
 
-  test("ch-5. changes from elsewhere close the row and send nothing: Morgan down, with focus in the row and outside it, and a new maximum", async () => {
+  test("ch-5. changes from elsewhere close the row: Morgan down saves the maximum alone, with focus in the row and outside it, and a new maximum stays", async () => {
     const { panel, field } = await danasMorgan(10, 10);
     const row = rowOf(panel, 24);
     const ask = async () => {
@@ -354,8 +374,8 @@ describe("fe-charstart-hp: a raised Max HP asks, fields follow, and a name is re
     await down();
     await gone(row, "the row as Morgan went down");
     await focused(field, "Max HP after focus was on Fill");
-    assert.equal(await marked(field), "[10]");
-    await patSees(0, 10);
+    await patSees(0, 24);
+    assert.equal(await marked(field), "[24]");
 
     await morganAt(10, 10);
     await ask();
@@ -364,6 +384,7 @@ describe("fe-charstart-hp: a raised Max HP asks, fields follow, and a name is re
     await down();
     await gone(row, "the row with focus elsewhere");
     assert.equal(await hasFocus(fit), true, "focus left the control it was on");
+    await patSees(0, 24);
 
     await morganAt(10, 10);
     await ask();
@@ -449,9 +470,12 @@ describe("fe-charstart-hp: a raised Max HP asks, fields follow, and a name is re
     await dm.keyboard.press("Escape");
     await focused(button, "the name after Escape");
     assert.equal(await panel.isVisible(), true, "Escape closed the panel as well");
+    const tip = dm.locator('[role="tooltip"]:popover-open', { hasText: /^Rename$/ });
+    await tip.waitFor();
 
     await dm.keyboard.press("Enter");
     await focused(field, "Token name from the keyboard");
+    await gone(tip, "the name's tooltip");
     assert.equal(await marked(field), "[Goblin]");
     await dm.keyboard.type("Snag");
     await dm.keyboard.press("Enter");
@@ -491,13 +515,78 @@ describe("fe-charstart-hp: a raised Max HP asks, fields follow, and a name is re
     const row = rowOf(wolf, 24);
     await row.waitFor();
     await row.getByRole("button", { name: "Fill HP: 24 of 24", exact: true }).tap();
-    await waitFor("the wolf at 24 of 24", () => {
-      const a = dmSocket.state?.tokens[run.wolf.id]?.actor as { inline?: { hp: Hp } } | undefined;
-      return a?.inline?.hp.cur === 24 && a.inline.hp.max === 24 ? true : null;
-    });
+    await tokenAt(run.wolf.id, 24, 24, "the wolf");
   });
 
-  test("ch-11. no page logged an error", () => {
+  test("ch-11. a click on the map with a raise just typed, or with its row open, saves the maximum and leaves HP as it is", async () => {
+    await morganAt(7, 10);
+    let panel = await tokenPanel(dm, run.morganToken, "Morgan");
+    await maxOf(panel).click();
+    await dm.keyboard.type("24");
+    await clickMap(dm);
+    await gone(maxOf(panel), "Morgan's panel");
+    await patSees(7, 24);
+
+    panel = await tokenPanel(dm, run.morganToken, "Morgan");
+    assert.equal(await maxOf(panel).inputValue(), "24");
+    assert.equal(await rowOf(panel, 24).count(), 0, "the question came back");
+    await maxOf(panel).click();
+    await dm.keyboard.type("40");
+    await dm.keyboard.press("Enter");
+    await rowOf(panel, 40).waitFor();
+    await clickMap(dm);
+    await gone(maxOf(panel), "Morgan's panel with its row");
+    await patSees(7, 40);
+  });
+
+  test("ch-12. a creature with no HP given 12 by someone else while Dana types 30 keeps the field under them, then asks from 12", async () => {
+    const panel = await tokenPanel(dm, run.ooze, "Ooze");
+    await maxOf(panel).click();
+    await dm.keyboard.type("30");
+    await ops.send({ t: "actor.hp", target: { tokenId: run.ooze.id }, change: { kind: "set", cur: 12, max: 12 } } as never);
+    await panel.getByText("HP is 12 of 12.", { exact: true }).waitFor();
+    assert.equal(await hasFocus(maxOf(panel)), true);
+    assert.equal(await maxOf(panel).inputValue(), "30");
+    await dm.keyboard.press("Enter");
+    await focused(rowOf(panel, 30).getByText("Max HP goes from 12 to 30. HP was full.", { exact: true }), "the row's words");
+    await shots.take(dm, "ch-12-given-hp");
+    await rowOf(panel, 30).getByRole("button", { name: "Keep HP: 12 of 30", exact: true }).click();
+    await gone(panel.getByText("HP is 12 of 12.", { exact: true }), "the lone field's line");
+    await focused(maxOf(panel), "the pair's Max HP");
+    assert.equal(await marked(maxOf(panel)), "[30]");
+    await tokenAt(run.ooze.id, 12, 30, "the ooze");
+  });
+
+  test("ch-13. on a phone, a tap that lands where the row then draws Fill leaves HP alone, and a tap on the row answers", async () => {
+    await ops.send({ t: "actor.hp", target: { tokenId: run.wolf.id }, change: { kind: "set", cur: 11, max: 24 } } as never);
+    await tokenAt(run.wolf.id, 11, 24, "the wolf");
+    const wolf = pat.getByRole("region", { name: "Token", exact: true });
+    const field = maxOf(wolf);
+    const row = rowOf(wolf, 40);
+    const typeMax = async () => {
+      await field.tap();
+      await field.selectText();
+      await pat.keyboard.type("40");
+    };
+    await typeMax();
+    await pat.keyboard.press("Enter");
+    await row.waitFor();
+    const fill = (await row.getByRole("button", { name: "Fill HP: 40 of 40", exact: true }).boundingBox())!;
+    const from = (await field.boundingBox())!;
+    await row.getByRole("button", { name: "Cancel", exact: true }).tap();
+    await gone(row, "the row after Cancel");
+
+    await typeMax();
+    const now = (await field.boundingBox())!;
+    await pat.touchscreen.tap(now.x + (fill.x - from.x) + fill.width / 2, now.y + (fill.y - from.y) + fill.height / 2);
+    await row.waitFor();
+    // Whatever the tap was to do is done by the time the next change, sent after it, is back.
+    await row.getByRole("button", { name: "Keep HP: 11 of 40", exact: true }).tap();
+    await tokenAt(run.wolf.id, 11, 40, "the wolf");
+    await gone(row, "the row after Keep");
+  });
+
+  test("ch-14. no page logged an error", () => {
     assert.deepEqual(dmConsole.errors, []);
     assert.deepEqual(patConsole.errors, []);
   });
