@@ -93,8 +93,18 @@ describe("what a control says of its state", () => {
   test("Go says where you are, and a row says why it is off and keeps its place in the Tab order", () => {
     assert.ok(tagOf(html(h(Go, { here: true, children: "Stat block" }))).includes('aria-current="page"'));
     const row = html(h(GoRow, { onClick: go, why: "Not on this scene", detail: "12 of 17 HP", children: "Mara" }));
-    assert.equal(heard(row), "Mara Not on this scene");
+    assert.equal(heard(row), "Mara", "its reason is no part of its name");
     assert.ok(tagOf(row).includes('aria-disabled="true"') && !/\sdisabled(=|\s|>)/.test(tagOf(row)));
+  });
+
+  test("a row's reason for being off is its description, whether its words or a label name it", () => {
+    for (const label of [undefined, "Continue as Mara"]) {
+      const row = html(h(GoRow, { onClick: go, why: "In use on another device", label, children: "Mara" }));
+      const id = /aria-describedby="([^"]+)"/.exec(tagOf(row))![1]!;
+      assert.ok(row.includes(`<span id="${id}"`) && /In use on another device/.test(row.slice(row.indexOf(`id="${id}"`))));
+      if (label) assert.ok(tagOf(row).includes(`aria-label="${label}"`));
+    }
+    assert.ok(!tagOf(html(h(GoRow, { onClick: go, detail: "12 of 17 HP", children: "Mara" }))).includes("aria-describedby"));
   });
 
   test("one Tab stop for a SwitchView, and one name for a TurnOn whether it is on or off", () => {

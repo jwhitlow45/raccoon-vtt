@@ -1,4 +1,4 @@
-import type { CSSProperties, MouseEventHandler, ReactElement, ReactNode } from "react";
+import { useId, type CSSProperties, type MouseEventHandler, type ReactElement, type ReactNode } from "react";
 import { KIND_SIZES } from "../../lib/kindLooks.ts";
 import { theme } from "../../lib/theme.ts";
 import { useHeld } from "../Held.tsx";
@@ -61,7 +61,8 @@ export function GoLink(props: { children: ReactNode; href?: string; out?: boolea
  *
  * `index` leaves out the arrow, for a list in which every row goes
  * somewhere. `line` is the form without a box, for a list that is a menu of
- * the page. `why` says why a row is off, in place of its detail.
+ * the page. `why` says why a row is off, in place of its detail. It is the
+ * row's description, not part of its name, so a `label` never hides it.
  */
 export function GoRow(props: {
   children: string;
@@ -82,6 +83,7 @@ export function GoRow(props: {
   onClick(): void;
 }) {
   const held = useHeld();
+  const whyId = useId();
   // Off by its own `why`, it keeps the focus, so a keyboard reaches the words that say why.
   const inert = !held && props.why !== undefined;
   const off = held || inert;
@@ -96,6 +98,7 @@ export function GoRow(props: {
       disabled={held}
       aria-disabled={inert ? true : undefined}
       aria-label={props.label}
+      aria-describedby={props.why !== undefined ? whyId : undefined}
       aria-current={here ? "true" : undefined}
       aria-busy={busy ? true : undefined}
       data-opener={props.opener}
@@ -108,7 +111,11 @@ export function GoRow(props: {
       {props.leading ? <span style={{ flex: "none", display: "grid", placeItems: "center" }}>{props.leading}</span> : null}
       <span style={{ flex: 1, minWidth: 0, display: "grid", gap: theme.space(0.5) }}>
         <Words style={{ lineHeight: theme.leading.tight, overflowWrap: "break-word" }}>{props.children}</Words>
-        {detail ? <Words style={{ fontSize: theme.font.small, fontWeight: theme.weight.regular, lineHeight: theme.leading.body, color: quiet, overflowWrap: "break-word" }}>{detail}</Words> : null}
+        {detail ? (
+          <span id={props.why !== undefined ? whyId : undefined} aria-hidden={props.why !== undefined ? true : undefined} style={{ minWidth: 0, fontSize: theme.font.small, fontWeight: theme.weight.regular, lineHeight: theme.leading.body, color: quiet, overflowWrap: "break-word" }}>
+            <Words>{detail}</Words>
+          </span>
+        ) : null}
       </span>
       {props.value !== undefined ? <span style={{ flex: "none", display: "flex", alignItems: "center", fontSize: theme.font.body14, color: quiet }}>{props.value}</span> : null}
       {/* The spinner takes the arrow's place, and an index keeps that place only where it can be busy. */}
