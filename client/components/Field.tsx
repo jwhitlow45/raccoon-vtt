@@ -243,6 +243,7 @@ export function Card(props: { title?: string; titleRef?: Ref<HTMLHeadingElement>
         borderRadius: theme.radius.lg,
         padding: theme.space(4),
         display: "grid",
+        gridTemplateColumns: "minmax(0, 1fr)",
         gap: theme.space(3),
       }}
     >
@@ -295,7 +296,7 @@ export function Page(props: { children: ReactNode; zoom?: boolean }) {
         padding: `calc(${theme.safe.top} + ${theme.space(6)}px) calc(${theme.safe.right} + ${theme.space(4)}px) calc(${theme.safe.bottom} + ${theme.space(6)}px) calc(${theme.safe.left} + ${theme.space(4)}px)`,
       }}
     >
-      <div {...smallUi(scale)} style={{ maxWidth: 480, margin: "0 auto", display: "grid", gap: theme.space(4), ...chromeZoom(scale) }}>
+      <div {...smallUi(scale)} style={{ maxWidth: 480, margin: "0 auto", display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(4), ...chromeZoom(scale) }}>
         <PageZoom.Provider value={scale}>{props.children}</PageZoom.Provider>
       </div>
     </main>

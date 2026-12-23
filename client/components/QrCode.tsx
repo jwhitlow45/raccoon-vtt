@@ -28,7 +28,8 @@ export function QrCode(props: { value: string; size?: number; label: string }) {
       height={size}
       viewBox={`0 0 ${modules} ${modules}`}
       shapeRendering="crispEdges"
-      style={{ display: "block", borderRadius: theme.radius.sm }}
+      // A small phone at a large interface size has less room than the code asks for, and a code reads as well a little smaller.
+      style={{ display: "block", maxWidth: "100%", height: "auto", borderRadius: theme.radius.sm }}
     >
       <rect width={modules} height={modules} fill={theme.color.white} />
       <path d={path} fill={theme.color.stage} />
