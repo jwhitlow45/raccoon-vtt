@@ -266,7 +266,7 @@ export function CharacterPage(props: { character: Character; close: PanelClose; 
     }
   };
 
-  // The stat block's roll header heads the page. Keyed by the character, since the panel keeps this page mounted as it switches to another's, which must not show this one's roll (D-261101-095).
+  // The stat block's roll header heads the page. Keyed by the character, since the panel keeps this page mounted as it switches to another's, which must not show this one's roll (D-261101-095) or take over anything half done here: a Delete pressed once, an open picker, a typed field.
   return (
     <BlockHeaderHost key={character.id}>
       <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", fontSize: theme.font.body14 }}>{parts.map(part)}</div>

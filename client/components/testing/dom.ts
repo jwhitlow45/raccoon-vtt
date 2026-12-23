@@ -203,6 +203,11 @@ export class PageElement extends PageNode {
   removeAttribute(name: string): void {
     this.attributes.delete(name.toLowerCase());
   }
+  toggleAttribute(name: string, on = !this.hasAttribute(name)): boolean {
+    if (on) this.setAttribute(name, "");
+    else this.removeAttribute(name);
+    return on;
+  }
   matches(selector: string): boolean {
     return selector.split(",").some((one) => matchesOne(this, one.trim()));
   }
@@ -247,13 +252,14 @@ export class PageElement extends PageNode {
   }
 }
 
-/** A tag, an id, `[name]` and `[name="value"]` in one compound, or `:focus-visible` alone. Anything else throws, so no test passes on a rule read wrongly. */
+/** A tag, an id, a class, `[name]` and `[name="value"]` in one compound, or `:focus-visible` alone. Anything else throws, so no test passes on a rule read wrongly. */
 function matchesOne(el: PageElement, selector: string): boolean {
   if (selector === ":focus-visible") return page.focused === el && (!page.pointed || el instanceof PageInput);
-  const parts = selector.match(/^[a-z][a-z0-9]*|\[[a-z-]+(?:="[^"]*")?\]|#[\w-]+/gi) ?? [];
+  const parts = selector.match(/^[a-z][a-z0-9]*|\[[a-z-]+(?:="[^"]*")?\]|[#.][\w-]+/gi) ?? [];
   if (parts.join("") !== selector || selector === "") throw new Error(`the test page reads no selector like ${selector}`);
   return parts.every((part) => {
     if (part.startsWith("#")) return el.id === part.slice(1);
+    if (part.startsWith(".")) return (el.getAttribute("class") ?? "").split(" ").includes(part.slice(1));
     const attribute = /^\[([a-z-]+)(?:="([^"]*)")?\]$/i.exec(part);
     if (!attribute) return el.nodeName.toLowerCase() === part.toLowerCase();
     return attribute[2] === undefined ? el.hasAttribute(attribute[1]!) : el.getAttribute(attribute[1]!) === attribute[2];
@@ -308,6 +314,31 @@ export class PageInput extends PageElement {
   }
 }
 
+class PageOption extends PageElement {
+  selected = false;
+  get value(): string {
+    return this.getAttribute("value") ?? this.textContent;
+  }
+}
+
+/** React picks a select's option through its list. */
+class PageSelect extends PageElement {
+  get options(): PageOption[] {
+    return this.querySelectorAll("option") as PageOption[];
+  }
+}
+
+/** Open or not is all it knows: nothing behind it is inert here. */
+class PageDialog extends PageElement {
+  open = false;
+  showModal(): void {
+    this.open = true;
+  }
+  close(): void {
+    this.open = false;
+  }
+}
+
 class FakeDocument extends PageNode {
   focused: PageElement | null = null;
   /** The last input was a pointer's, not a key's. */
@@ -333,7 +364,10 @@ class FakeDocument extends PageNode {
     return this.createElementNS(HTML, tag);
   }
   createElementNS(namespace: string, tag: string): PageElement {
-    return tag === "input" || tag === "textarea" ? new PageInput(tag, namespace) : new PageElement(tag, namespace);
+    if (tag === "input" || tag === "textarea") return new PageInput(tag, namespace);
+    if (tag === "select") return new PageSelect(tag, namespace);
+    if (tag === "dialog") return new PageDialog(tag, namespace);
+    return tag === "option" ? new PageOption(tag, namespace) : new PageElement(tag, namespace);
   }
   createTextNode(text: string): PageNode {
     const node = new PageNode(3, "#text");
@@ -351,7 +385,30 @@ class FakeDocument extends PageNode {
   }
 }
 
+/** One tab's entries, so what closes on Back has one to put on top (lib/backClose.ts). */
+class FakeHistory {
+  #entries: unknown[] = [null];
+  get state(): unknown {
+    return this.#entries.at(-1);
+  }
+  pushState(state: unknown): void {
+    this.#entries.push(state);
+  }
+  replaceState(state: unknown): void {
+    this.#entries[this.#entries.length - 1] = state;
+  }
+  /** The page hears of it a moment later, as in a browser. */
+  back(): void {
+    if (this.#entries.length === 1) return;
+    this.#entries.pop();
+    queueMicrotask(() => {
+      for (const l of [...(fakeWindow.listeners.get("popstate") ?? [])]) l.fn(Object.assign(new PageEvent("popstate"), { state: this.state }));
+    });
+  }
+}
+
 class FakeWindow extends Target {
+  readonly history = new FakeHistory();
   event: unknown = undefined;
   readonly navigator = { userAgent: "test", platform: "test", maxTouchPoints: 0 };
   readonly innerWidth = 1280;
@@ -447,7 +504,10 @@ function tabFrom(from: PageElement, back: boolean): void {
 }
 
 function click(on: PageElement, detail: number, pointerType = ""): void {
-  if (!on.disabled) on.dispatchEvent(new PageEvent("click", { detail, button: 0, pointerType }));
+  if (on.disabled) return;
+  // A radio or a checkbox has changed by the time the page hears of the click.
+  if (on instanceof PageInput && ["radio", "checkbox"].includes(on.type)) on.checked = on.type === "radio" || !on.checked;
+  on.dispatchEvent(new PageEvent("click", { detail, button: 0, pointerType }));
 }
 
 /**
