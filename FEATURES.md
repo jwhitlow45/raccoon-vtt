@@ -239,7 +239,10 @@ The app's Docs page (/docs) lists every written doc. To learn the tools as a DM,
   - Panels, the menus and pickers that rise from the bottom (such as a scene's menu, the monster filters and Request a roll), the X-card, and the label, pin and light panes all close this way, and a roll request swiped down waits for later, as Later does.
   - A sheet holding something you typed and have not sent or saved, such as a chat message or an encounter being edited, springs back and stays open.
   - A sheet on the right of a phone held sideways keeps Hide and Close.
-- Swipe a panel up from its header to fill the screen, as a video app's comments do, or use the Expand sheet button that Tab reaches in its header (the up arrow, with a mouse). From there a short swipe down brings it back to its normal height, a long swipe past halfway to the bottom or a quick flick down closes it, and a slow swipe between the two settles back at the normal height. Each panel opens at its normal height.
+- On a phone every panel opens at one height, about half the screen, whatever it holds, so its Close stays in one place.
+  - The message box in Log and Apply in a group save stand at the foot of the panel, however little is above them.
+  - While you type, the sheet stands on the keyboard and gets shorter only where the screen has no room for it.
+- Expand sheet, the chevron before Close (the up arrow, with a mouse), fills the screen with a panel, and so does a swipe up from its header, as in a video app's comments. From there the chevron or a short swipe down brings it back to its normal height, a long swipe past halfway to the bottom or a quick flick down closes it, and a slow swipe between the two settles back at the normal height. Each panel opens at its normal height.
 - With a mouse or trackpad on a window under 900 px, a sheet that swipes shows a small up arrow and down arrow beside its grabber.
   - Up (Expand sheet) fills the screen.
   - Down brings a full sheet back to its normal height (Shrink sheet) and, from the normal height, puts the sheet away as a swipe down does (Put away sheet). A sheet with something typed in it stays, as it does for a swipe.
