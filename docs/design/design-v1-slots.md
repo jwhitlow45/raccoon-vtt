@@ -56,7 +56,7 @@ Today a caster counts spell slots on paper, and a Short Rest asks for HP the pla
 - Roll and Spend are off at full HP ("Thorn's HP is full.") or with none left ("No d10 Hit Point Dice left."), each keeping its focus and reason as Use does. Below 1 HP the whole Rest section is off today ("A rest needs at least 1 Hit Point."), and stays so.
 - **Cancel** after a roll keeps the HP and the spent dice: they happened. Finish restores what the rest restores, with no `heal`.
 - **Without classes** the card is today's: the typed "HP regained" field, its note ending "or add your classes in Uses to count and roll them here."
-- A running fight keeps today's note once a rest is chosen, and the rows still work (D-261127-100).
+- A running fight keeps today's note once a rest is chosen, and the rows still work (D-261127-100), for the DM alone since D-261222-320: a player's rests and dice wait until the fight ends.
 
 ### 3.4 Rests and their words
 
@@ -287,7 +287,7 @@ Each would add its own predicate in migrate.ts, gated at 68, in a lane stacked a
 - **D-261127-097** The tables are rules, changed only behind a gate. Rejected: a most stored per character.
 - **D-261127-098** DM undo steps for uses and classes, Restore for players, the roll on no stack (scopes by 272). Rejected: a player Undo.
 - **D-261127-099** At most 12 entries, each SRD class once, Other classes as fit, levels to 20, sum to 20. Rejected: a separate cap.
-- **D-261127-100** Dice roll mid-fight under the existing note. Rejected: refusing them in a fight.
+- **D-261127-100** Dice roll mid-fight under the existing note. Rejected: refusing them in a fight. Superseded for players by D-261222-320, which refuses their rests and dice while a fight runs.
 - **D-261127-101** Mystic Arcanum and other once a day spells stay typed class resources. Rejected: presets for them.
 - **D-261127-102** The party Long Rest restores slots and dice, its line names them. Rejected: characters only.
 - **D-261127-103** Of item 7, LP54-EDGE-1 and LP53-TRAP-2 may ride 68, LP52B-INIT-ROWS waits for its design, DROPMAP-OPUS-8 closes. Rejected: holding 68 for all four.

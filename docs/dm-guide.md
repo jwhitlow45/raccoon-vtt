@@ -2321,6 +2321,10 @@ With classes, each spell slot level gets a row under the class resources, such a
 
 A Long Rest restores all HP, ends Temporary HP, removes one Exhaustion level and resets Legendary Resistance. Each rest also gives back the class resources and abilities that come back on it: a Short Rest brings back one use of Rage, say, and every Pact Magic slot, and a Long Rest all of them, with every spell slot and Hit Point Die. Once you pick a rest, it tells you what it will give back before you finish it ("A Long Rest also restores Rage, 3 spell slots and 2 Hit Point Dice."). **Long Rest for the party**, at the foot of the **Characters** list, rests everyone at once and restores every class resource, spell slot and Hit Point Die too. While the room has a clock, it can also move the clock on 8 hours (see [Time and the calendar](#time-and-the-calendar)). Only you and the character's players see its classes, slots and dice.
 
+When you finish one creature's rest, a message says what it came to, such as "Morgan finished a Short Rest and is at 20/24 HP, up from 15." The 15 is what Morgan had when the rest was chosen, before any of the dice.
+
+Rolling Initiative interrupts a rest, so while a fight runs your players can't rest or spend Hit Point Dice. Their **Rest** section says so, and works again as soon as the fight ends. You can still rest any creature from its page or its token, which covers the character asleep at the inn while the others fight in the cellar.
+
 ![Bree's Short Rest card on a phone held upright: her typed Constitution modifier of 1, then the d8 and d6 Hit Point Dice rows, each with Roll, Type a roll… and Restore, and under the d6 row the result of one roll and the HP it gave back.](dm-guide/short-rest-dice.webp)
 
 ### Re-sync from D&D Beyond
