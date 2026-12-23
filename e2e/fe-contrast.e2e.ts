@@ -179,7 +179,9 @@ describe("raccoon-vtt: the focus ring on accent fills and edges", { timeout: 300
       assert.equal(hex(parseColor(ring.outline)), PALETTES[scheme].text, `${scheme}: the ring is the text color`);
       assert.notEqual(ring.outline, accent, "not the edge's own color");
       assert.deepEqual(ring.box, at.box, "focus changes no size");
-      assert.ok(ratio(parseColor(ring.outline), parseColor(accent)) >= 3, "the ring stands apart from the edge");
+      // The ring stands 2 px off the edge, so what it is read against is the panel's ground between them.
+      const { bg, surface, surfaceRaised } = PALETTES[scheme];
+      for (const ground of [bg, surface, surfaceRaised]) assert.ok(ratio(parseColor(ring.outline), parseColor(ground)) >= 3, `${scheme}: the ring reads on ${ground}`);
       await shots.take(dm, `fc-2-chosen-and-focus-${scheme}`);
       // The unchosen option keeps the accent ring, which no fill or edge of its own can hide.
       await focusByKey(dm, group.getByRole("radio", { name: scheme === "dark" ? "Light" : "Dark", exact: true }));
