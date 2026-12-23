@@ -64,7 +64,7 @@ export type Turnstile = {
   /** Turnstile is on and the form must send `token`. */
   required: boolean;
   token: string | null;
-  /** Cloudflare's script did not load, which the check says itself. Only `reset` or a reload of the page tries again. */
+  /** Cloudflare's script did not load or its widget reported an error, which the check says itself. `reset` tries again at once, and after most errors the widget does by itself. */
   failed: boolean;
   /** A token works once. Call after every submit, whatever the outcome, for a fresh one. */
   reset(): void;
@@ -72,7 +72,7 @@ export type Turnstile = {
   widget: ReactNode;
 };
 
-/** The check's own line when it did not load. Each form's button loads it again, so what is typed there stays. */
+/** The check's own line when it did not load or failed. Each form's button loads it again, so what is typed there stays. */
 export const CHECK_FAILED = "The human check could not load. Check your connection, then try again.";
 
 /** What a form says when it is sent before the check gave a token. */

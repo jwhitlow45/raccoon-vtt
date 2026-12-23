@@ -105,6 +105,39 @@ describe("the human check as its box changes width", () => {
     widget.fail();
     assert.deepEqual(tokens, ["one", null, "two", null]);
   });
+
+  test("a widget's error is a check that failed, as often as it comes, until a token of its own retry or a new widget", async () => {
+    const { script, tokens, shown, check } = start();
+    const phases = () => shown.splice(0).map((s) => s.phase);
+    check.fit(492);
+    await settled();
+    assert.deepEqual(phases(), ["loading", "ready"]);
+    const widget = script.standing()[0]!;
+    widget.fail();
+    widget.fail();
+    assert.deepEqual(phases(), ["failed", "failed"]);
+    widget.token("one");
+    assert.deepEqual([phases(), tokens.at(-1)], [["ready"], "one"]);
+    widget.expire();
+    widget.token("two");
+    assert.deepEqual(phases(), [], "an expiry the widget refreshes by itself is no failure");
+    widget.fail();
+    check.again();
+    await settled();
+    assert.deepEqual(phases(), ["failed", "loading", "ready"]);
+    widget.fail();
+    assert.deepEqual(phases(), [], "one taken off the page fails nothing");
+  });
+
+  test("a script that refuses to draw, or reports an error as it draws, is a check that failed too", async () => {
+    const throws = start(() => Promise.resolve({ render: () => { throw new Error("no such key"); }, remove: () => {} }));
+    const failsAtOnce = start(() => Promise.resolve({ render: (_box, options) => ((options["error-callback"] as () => void)(), "w1"), remove: () => {} }));
+    for (const { shown, check } of [throws, failsAtOnce]) {
+      check.fit(492);
+      await settled();
+      assert.equal(shown.at(-1)?.phase, "failed");
+    }
+  });
 });
 
 describe("the human check drawn afresh", () => {

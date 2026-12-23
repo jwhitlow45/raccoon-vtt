@@ -69,28 +69,48 @@ export function humanCheck(on: {
   function draw(shown: CheckSize): void {
     const mine = drawing;
     const standing = () => mine === drawing;
+    let failed = false;
     const answer = (token: string | null) => {
-      if (standing()) on.onToken(token);
+      if (!standing()) return;
+      if (token !== null && failed) {
+        failed = false;
+        on.onShown({ size: shown, phase: "ready" });
+      }
+      on.onToken(token);
+    };
+    /*
+     * The widget tries again by itself after most errors, every 8 seconds
+     * for as long as they come, and never after others, such as a device
+     * whose clock is wrong or a site key Cloudflare refuses
+     * (developers.cloudflare.com/turnstile/troubleshooting/client-side-errors/error-codes).
+     * A form told only to wait could wait forever, so every error is a
+     * check that failed, until a token of its own retry comes.
+     */
+    const fail = () => {
+      if (!standing()) return;
+      failed = true;
+      on.onToken(null);
+      on.onShown({ size: shown, phase: "failed" });
     };
     on.onShown({ size: shown, phase: "loading" });
-    on.load().then(
-      (api) => {
+    on.load()
+      .then((api) => {
         if (!standing()) return;
+        // Before the widget draws, which may report an error as it does.
+        on.onShown({ size: shown, phase: "ready" });
         const id = api.render(on.box, {
           sitekey: on.siteKey,
           theme: "dark",
           size: shown,
           callback: (token: string) => answer(token),
           "expired-callback": () => answer(null),
-          "error-callback": () => answer(null),
+          "error-callback": fail,
+          "unsupported-callback": fail,
         });
         if (id !== undefined) widget = { api, id };
-        on.onShown({ size: shown, phase: "ready" });
-      },
-      () => {
-        if (standing()) on.onShown({ size: shown, phase: "failed" });
-      },
-    );
+      })
+      // The script did not load, or refused to draw.
+      .catch(fail);
   }
 
   function redraw(next: CheckSize): void {

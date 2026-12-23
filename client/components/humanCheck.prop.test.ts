@@ -12,6 +12,7 @@ import { FakeTurnstile, type FakeWidget } from "./testing/fakeTurnstile.ts";
  * - FITS: the widget that stands has the size of the last width above 0.
  * - OWN_TOKEN: a token the form holds is one the standing widget gave.
  * - KEPT: a width that keeps the size neither draws nor clears.
+ * - TOLD: an error of the standing widget shows as a check that failed, and a form with a token never shows one.
  * - PLACE: focus in the check stays in it through every redraw, and focus anywhere else is left there.
  */
 
@@ -107,6 +108,7 @@ class Form {
         this.gaveIt.set(token, widget);
         widget.token(token);
       }
+      if (step.t === "fail" && !widget.removed) assert.equal(this.shown?.phase, "failed", "TOLD");
     }
     await new Promise<void>((resolve) => setImmediate(resolve));
   }
@@ -118,6 +120,7 @@ class Form {
     if (this.shown && !this.stopped && this.size) assert.equal(this.shown.size, this.size, "FITS: the height held");
     if (this.token !== null) assert.equal(this.gaveIt.get(this.token), standing[0], "OWN_TOKEN");
     if (this.token !== null) assert.ok(standing[0], "OWN_TOKEN: its widget stands");
+    if (this.token !== null) assert.equal(this.shown?.phase, "ready", "TOLD");
   }
 }
 

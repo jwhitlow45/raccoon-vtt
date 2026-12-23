@@ -517,7 +517,7 @@ describe("raccoon-vtt fe-entry e2e: the pages outside a room", { timeout: 480_00
 /** Cloudflare's published keys for tests. The secret is public too, and nothing here is ever sent to be checked with it. */
 const TEST_KEYS = { TURNSTILE_SITE_KEY: "1x00000000000000000000AA", TURNSTILE_SECRET: "1x0000000000000000000000000000000AA" };
 
-/** The stand-in for Cloudflare's script. A click on the box passes the check, with a token that names the widget it came from. It takes focus, as the frame Cloudflare draws does. */
+/** The stand-in for Cloudflare's script. A click on the box passes the check, with a token that names the widget it came from, and an "oops" event on it is an error Cloudflare reports. It takes focus, as the frame Cloudflare draws does. */
 const CHECK_SCRIPT = `(() => {
   let made = 0;
   const drawn = new Map();
@@ -531,6 +531,7 @@ const CHECK_SCRIPT = `(() => {
       el.tabIndex = 0;
       Object.assign(el.style, { boxSizing: "border-box", border: "1px solid #888" }, options.size === "compact" ? { width: "150px", height: "140px" } : { width: "100%", minWidth: "300px", height: "65px" });
       el.addEventListener("click", () => options.callback("token-" + id));
+      el.addEventListener("oops", () => options["error-callback"]("300030"));
       box.append(el);
       drawn.set(id, el);
       return id;
@@ -1007,5 +1008,40 @@ describe("raccoon-vtt fe-entry e2e: the human check", { timeout: 600_000 }, () =
       assert.equal(await password.inputValue(), "three-made-words", "Admin: loading the check again lost the password");
       assert.equal(await card.getByText(failed, { exact: true }).count(), 0, "Admin: the check stands and still says it could not load");
     });
+  });
+
+  test("fe20-24. A check that reports an error says so in place of the word to wait, until its own retry passes or the button loads it again, with the form as it was", async () => {
+    const failed = "The human check could not load. Check your connection, then try again.";
+    for (const form of FORMS) {
+      await checked(PHONE, 100, async (page, answers) => {
+        const card = await form.open(page, answers);
+        const first = await standing(card, "flexible", form.name);
+        const sent = answers.tokens.length;
+        const line = card.getByText(failed, { exact: true });
+        const errs = () => checkBox(card).locator("[data-check]").dispatchEvent("oops");
+        if (!form.resends) {
+          await submit(card).click();
+          await card.getByText(form.waits, { exact: true }).waitFor();
+        }
+        await errs();
+        await line.waitFor();
+        assert.equal(await card.getByText(form.waits, { exact: true }).count(), 0, `${form.name}: it still asks to wait`);
+        await shots.take(page, `fe20-check-error-${form.name.toLowerCase().replaceAll(" ", "-")}`);
+        if (form === CREATE) {
+          await pass(card);
+          await line.waitFor({ state: "detached" });
+          await submit(card).click();
+          await sentWith(answers, sent + 1, first, "Create, after the check's own retry");
+          return;
+        }
+        await submit(card).click();
+        await line.waitFor({ state: "detached" });
+        const fresh = await standing(card, "flexible", form.name);
+        assert.notEqual(fresh, first, `${form.name}: the button left the failed check`);
+        await pass(card);
+        if (!form.resends) await submit(card).click();
+        await sentWith(answers, sent + 1, fresh, form.name);
+      });
+    }
   });
 });
