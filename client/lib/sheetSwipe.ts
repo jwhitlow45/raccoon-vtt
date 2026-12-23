@@ -836,7 +836,8 @@ export type FieldNode = SwipeNode & { readonly value?: string; readonly textCont
 
 /**
  * The attribute a field sets when its draft follows an outside value, holding that value. Another device's change
- * reaches such a field while it has focus, so what it held at focus is no longer what typing is measured from.
+ * reaches such a field while it has focus, so what it held at focus is no longer what typing is measured from. Nor is it
+ * once the field has saved with the cursor still in it, by Enter or as the browser's window went behind another.
  */
 export const SAVED_VALUE_ATTR = "data-saved-value";
 

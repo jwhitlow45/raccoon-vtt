@@ -8,7 +8,7 @@ import { Help } from "../../components/Panel.tsx";
 import { Segmented } from "../../components/Segmented.tsx";
 import { PaneHeader } from "../../components/SheetHeader.tsx";
 import { useBackClose } from "../../lib/backClose.ts";
-import { useSheetSwipe, type SheetControls } from "../../lib/sheetSwipe.ts";
+import { SAVED_VALUE_ATTR, useSheetSwipe, type SheetControls } from "../../lib/sheetSwipe.ts";
 import type { Camera, Insets, Size } from "../../lib/camera.ts";
 import { isComposing } from "../../lib/composing.ts";
 import { theme } from "../../lib/theme.ts";
@@ -172,6 +172,7 @@ function LightEditor(props: { light: Light; onClose(): void; sheet: boolean; con
           placeholder="Name, such as Brazier"
           maxLength={MAX_NAME}
           value={name}
+          {...{ [SAVED_VALUE_ATTR]: light.label ?? "" }}
           onChange={(e) => setName(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter") saveName();

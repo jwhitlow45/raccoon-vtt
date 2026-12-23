@@ -6,6 +6,7 @@ import { Segmented } from "../../../components/Segmented.tsx";
 import { SettingRow } from "../../../components/SettingRow.tsx";
 import { api, assetUrl } from "../../../lib/api.ts";
 import { isComposing } from "../../../lib/composing.ts";
+import { SAVED_VALUE_ATTR } from "../../../lib/sheetSwipe.ts";
 import { theme } from "../../../lib/theme.ts";
 import { useRoomActions, useRoomView } from "../../../state/view.ts";
 import { MAX_NAME } from "#shared/protocol.ts";
@@ -38,6 +39,7 @@ function NameField(props: { name: string; onSave(name: string): void }) {
     <Field
       label="Name"
       value={value}
+      {...{ [SAVED_VALUE_ATTR]: props.name }}
       maxLength={MAX_NAME}
       onChange={(e) => setDraft(e.target.value)}
       onBlur={save}

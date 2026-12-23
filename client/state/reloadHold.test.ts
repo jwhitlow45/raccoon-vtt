@@ -352,6 +352,20 @@ describe("the field with focus holds what is typed in it", () => {
     assert.equal(p.typed(), false, "closed");
   });
 
+  test("a field that names its saved value lets go once that is what it holds, with the focus still in it", () => {
+    const p = page();
+    const attributes = { "data-saved-value": "Cave" };
+    const name = { ...field("Cave"), getAttribute: (key: string) => (attributes as Record<string, string>)[key] ?? null };
+    p.focus(name);
+    p.type("Cave of the Owl");
+    assert.equal(p.typed(), true);
+    // Saved by Enter, or by the blur the field hears as the browser's window goes behind another.
+    attributes["data-saved-value"] = "Cave of the Owl";
+    p.listeners.get("focusout")!();
+    p.listeners.get("focusin")!();
+    assert.equal(p.typed(), false);
+  });
+
   test("a search holds nothing, and neither does the watch once the page goes", () => {
     const p = page();
     p.focus(field("", { type: "search" }));

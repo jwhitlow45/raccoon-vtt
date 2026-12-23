@@ -5,6 +5,7 @@ import { useHeld } from "../../components/Held.tsx";
 import { accessibleName } from "../../lib/a11y.ts";
 import { useEscapeDiscard } from "../../lib/escape.ts";
 import { passWords } from "../../lib/pointerWords.ts";
+import { SAVED_VALUE_ATTR } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
 
 /**
@@ -64,6 +65,7 @@ export function NumberInput(props: { label: string; value: number; min: number; 
       aria-label={props.label}
       inputMode="numeric"
       value={text}
+      {...{ [SAVED_VALUE_ATTR]: String(props.value) }}
       disabled={disabled}
       onChange={(e) => {
         drop.onType();

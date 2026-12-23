@@ -20,7 +20,7 @@ import { useBackClose } from "../../lib/backClose.ts";
 import type { Camera, Insets, Size } from "../../lib/camera.ts";
 import { isComposing } from "../../lib/composing.ts";
 import { displayName } from "../../lib/scene.ts";
-import { useSheetSwipe, type SheetControls } from "../../lib/sheetSwipe.ts";
+import { SAVED_VALUE_ATTR, useSheetSwipe, type SheetControls } from "../../lib/sheetSwipe.ts";
 import { boardTheme, theme } from "../../lib/theme.ts";
 import { paneDockFits, useAlertsLane, usePublishPaneLane } from "../../pages/fold.ts";
 import { PaneDockRow, usePaneDock } from "../../pages/RoomDock.tsx";
@@ -504,6 +504,7 @@ function TextField(props: { label: string; value: string; max: number; placehold
         placeholder={props.placeholder}
         maxLength={props.max}
         value={text}
+        {...{ [SAVED_VALUE_ATTR]: props.value }}
         onChange={(e) => {
           setField(lineTyped(e.target.value));
           rest.start(() => setField((was) => lineRested(was, props.max, props.required !== undefined)));
@@ -527,6 +528,7 @@ function NoteField(props: { value: string; onSave(value: string | null): void })
       aria-label="DM note"
       maxLength={LIMITS.trapNoteChars}
       value={text}
+      {...{ [SAVED_VALUE_ATTR]: props.value }}
       onChange={(e) => setText(e.target.value)}
       onBlur={() => {
         const clean = cleanNote(text);
@@ -562,6 +564,7 @@ function UsesField(props: { value: number | null; onChange(value: number | null)
         inputMode="numeric"
         placeholder="No limit"
         value={text}
+        {...{ [SAVED_VALUE_ATTR]: shown }}
         onChange={(e) => setText(e.target.value)}
         onBlur={commit}
         onKeyDown={(e) => {
@@ -865,6 +868,7 @@ function DamagePart(props: { part: { formula: string; type: DamageType }; onForm
           aria-describedby={bad ? errorId : undefined}
           error={bad}
           value={text}
+          {...{ [SAVED_VALUE_ATTR]: props.part.formula }}
           onChange={(e) => {
             setField(diceTyped(field, e.target.value));
             rest.start(() => setField(diceRested));

@@ -9,6 +9,7 @@ import { Help, Note } from "../../components/Panel.tsx";
 import { SettingRow } from "../../components/SettingRow.tsx";
 import { useEscapeDiscard } from "../../lib/escape.ts";
 import { KEY_REPEATS } from "../../lib/heldKey.ts";
+import { SAVED_VALUE_ATTR } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomActions, useRoomView } from "../../state/view.ts";
 import { FLOOR_ROOT_ATTR, FLOOR_ROOTS } from "../floors/ids.ts";
@@ -170,6 +171,7 @@ function FloorName(props: { floor: Scene; others: readonly Scene[]; select: bool
           ref={input}
           id={props.inputId}
           value={text}
+          {...{ [SAVED_VALUE_ATTR]: name }}
           maxLength={LIMITS.floorNameChars}
           error={error !== null}
           aria-describedby={error !== null ? `${props.inputId}-error` : undefined}

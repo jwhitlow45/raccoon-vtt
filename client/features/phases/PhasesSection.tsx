@@ -9,6 +9,7 @@ import { Help } from "../../components/Panel.tsx";
 import { Tag } from "../../components/Tag.tsx";
 import { accessibleName } from "../../lib/a11y.ts";
 import { useEscapeDiscard } from "../../lib/escape.ts";
+import { SAVED_VALUE_ATTR } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
 import { useReloadHold } from "../../state/reloadHold.ts";
 import { useAssets, useRoomActions, useRoomStore, useRoomView } from "../../state/view.ts";
@@ -294,6 +295,7 @@ function PhaseName(props: { name: string; onSave(name: string): void }) {
       <Input
         aria-label="Phase name"
         value={text}
+        {...{ [SAVED_VALUE_ATTR]: props.name }}
         maxLength={80}
         onChange={(e) => {
           drop.onType();

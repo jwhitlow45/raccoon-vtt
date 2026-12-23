@@ -16,7 +16,7 @@ import { SettingRow } from "../../components/SettingRow.tsx";
 import { Switch } from "../../components/Switch.tsx";
 import { Tag } from "../../components/Tag.tsx";
 import { useEscapeDiscard } from "../../lib/escape.ts";
-import { useUnsavedInput } from "../../lib/sheetSwipe.ts";
+import { SAVED_VALUE_ATTR, useUnsavedInput } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
 import type { ViewKind } from "../../lib/view.ts";
 import { useRoomScope } from "../../state/scope.ts";
@@ -280,6 +280,7 @@ function NameField(props: { name: string; onSave(name: string): void }) {
       <Input
         id={id}
         value={text}
+        {...{ [SAVED_VALUE_ATTR]: props.name }}
         maxLength={80}
         onChange={(e) => {
           drop.onType();
