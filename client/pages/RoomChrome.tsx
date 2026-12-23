@@ -106,7 +106,8 @@ export function roomAccentVars(accent: Accent, board: Accent): Record<string, st
  * bar, a sheet or a handout instead of the map zoomed the whole page on
  * Android and left the player stuck in it, with the toolbar off screen.
  * The map (Stage.tsx) and a handout (HandoutPopup.tsx) have zooms of their
- * own, which is all a room needs.
+ * own, which is all a room needs. `on` is false once the room has ended,
+ * since what shows then is a page to read, as Home is.
  *
  * - Android Chrome: the viewport's user-scalable=no, set only while a room
  *   is open so Home and the join page still zoom.
@@ -115,8 +116,9 @@ export function roomAccentVars(accent: Accent, board: Accent): Record<string, st
  * - The room's root also has touch-action: pan-x pan-y (Room.tsx), which
  *   lets sheets scroll but not pinch.
  */
-export function useNoPageZoom(): void {
+export function useNoPageZoom(on: boolean): void {
   useEffect(() => {
+    if (!on) return;
     const meta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
     const before = meta?.content ?? null;
     if (meta && before !== null && !/user-scalable/.test(before)) meta.content = `${before}, maximum-scale=1, user-scalable=no`;
@@ -128,7 +130,7 @@ export function useNoPageZoom(): void {
       document.removeEventListener("gesturestart", prevent);
       document.removeEventListener("gesturechange", prevent);
     };
-  }, []);
+  }, [on]);
 }
 
 /**

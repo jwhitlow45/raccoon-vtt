@@ -348,7 +348,6 @@ function RoomPage() {
   // A tablet gets the wide layout, but no keyboard for undo.
   const [touchFirst] = useState(isCoarsePointer);
   useWakeLock();
-  useNoPageZoom();
   useRoomTitle();
   // Started with the room, so the first press that opens a layer is heard (lib/opener.ts).
   useOpenerRecord();
@@ -400,6 +399,7 @@ function RoomPage() {
   // The Menu keeps its page through a crossing of 900 px, and opens at its root once closed (panels/menuPage.ts).
   useMenuPageResetOnClose(wide);
   const ended = useRoomView((s) => s.ended);
+  useNoPageZoom(!ended);
   const roomId = useRoomView((s) => s.roomId);
   const gate = useRoomView(useShallow((s) => sceneGate({ view: s.view, sceneId: s.sceneId, role })));
   const actions = useRoomActions();
