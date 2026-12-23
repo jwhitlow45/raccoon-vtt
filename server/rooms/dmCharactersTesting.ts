@@ -392,7 +392,7 @@ function tableRoom(r: () => number, kind: TwinKind | "one", seed: number): RoomS
 
 /** The ops a DM places a token of a character with, from the app's own factory, then names it, hides it or its name, and gives it a kind. */
 function placed(r: () => number, state: RoomState, characterId: string, id: string, how: { at: { x: number; y: number }; alias?: string; hood?: string; unseen?: boolean; sight?: boolean }): Op[] {
-  const made = characterToken(state.characters[characterId]!, { id, sceneId: how.unseen && chance(r, 0.4) ? "s2" : "s1", at: how.at });
+  const made = characterToken(state, state.characters[characterId]!, { id, sceneId: how.unseen && chance(r, 0.4) ? "s2" : "s1", at: how.at });
   if (how.alias !== undefined) {
     // The page's own name and picture never go on the map here, so any that a player reads come from the page.
     made.name = how.alias;

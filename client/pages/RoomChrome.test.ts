@@ -177,7 +177,7 @@ describe("Find my token's toast while it stands", () => {
   }
   type Asked = Awaited<ReturnType<typeof asked>>;
   const withThistle = (s: ReturnType<typeof room>) => void (s.characters.thistle = thistle);
-  const placed = (id: string) => ({ t: "token.create", token: characterToken(thistle, { id, sceneId: "s1", at: { x: 3, y: 3 } }) });
+  const placed = (id: string) => ({ t: "token.create", token: characterToken(room(), thistle, { id, sceneId: "s1", at: { x: 3, y: 3 } }) });
 
   const gone: Record<string, { from: (s: ReturnType<typeof room>) => void; says: string; then: (p: Asked) => void }> = {
     "the DM puts Thistle on the map": { from: withThistle, says: THISTLE, then: (p) => p.dm(placed("thi")) },
@@ -206,7 +206,7 @@ describe("Find my token's toast while it stands", () => {
 
   test("stays while it is true, and its button then places Thistle once", async () => {
     const p = await asked(withThistle);
-    p.dm({ t: "token.create", token: { ...characterToken(thistle, { id: "gob", sceneId: "s1", at: { x: 8, y: 8 } }), kind: "monster", name: "Goblin", actor: token("gob").actor } });
+    p.dm({ t: "token.create", token: { ...characterToken(room(), thistle, { id: "gob", sceneId: "s1", at: { x: 8, y: 8 } }), kind: "monster", name: "Goblin", actor: token("gob").actor } });
     p.find();
     assert.deepEqual(p.toasts(), [THISTLE]);
     p.press();

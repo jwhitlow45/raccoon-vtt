@@ -5,7 +5,7 @@ import { sceneGrid } from "#shared/rules/grid.ts";
 import { hexKey } from "#shared/rules/hex.ts";
 import { loadMonsters } from "#shared/srd/monsters.ts";
 import { monsterView } from "#shared/statBlock.ts";
-import { customMonster, imageRef, room, srdImage } from "#shared/testutil.ts";
+import { character, customMonster, imageRef, room, srdImage } from "#shared/testutil.ts";
 import { footprint, snapPosition } from "../../lib/scene.ts";
 import { pendingTokens } from "./placeInputs.ts";
 
@@ -51,6 +51,15 @@ describe("what one tap of Add token places", () => {
     assert.equal("monsterId" in blank.actor.inline, false);
     assert.deepEqual(pendingTokens({ kind: "character", characterId: "gone", name: "Gone" }, { view: state, scene: state.scenes.s1!, world: { x: 2, y: 2 }, newId: () => "c1" }), []);
   });
+});
+
+test("the DM's tap places a character kept out of the party as an NPC, and one of the party as a player character", () => {
+  const state = room();
+  state.characters.varo = character("varo", { ownerIds: [] });
+  const kind = () => pendingTokens({ kind: "character", characterId: "varo", name: "Varo" }, { view: state, scene: state.scenes.s1!, world: { x: 2, y: 2 }, newId: () => "c1" })[0]!.kind;
+  assert.equal(kind(), "npc");
+  state.characters.varo.party = true;
+  assert.equal(kind(), "pc", "read as the tap lands, not when the tool was picked");
 });
 
 describe("Add token on a hex scene (docs/design/design-v1-hex-grids.md 4.2)", () => {

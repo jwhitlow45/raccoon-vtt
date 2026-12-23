@@ -12,7 +12,7 @@ import { spotsRound, type SpotsScene } from "./spots.ts";
  * (shared/permissions.ts). These only keep the buttons honest about it.
  */
 
-type View = Pick<RoomState, "meta" | "characters" | "tokens" | "scenes">;
+type View = Pick<RoomState, "meta" | "characters" | "members" | "tokens" | "scenes">;
 
 /** Whether this player may make another character now, and why not when they may not. */
 export function newCharacterState(view: View, memberId: string): { allowed: true } | { allowed: false; reason: "off" | "full" } {
@@ -65,5 +65,5 @@ export function playerToken(input: {
   if (view.meta.settings.playersCreateCharacters !== true || !onPlayersScene(view, scene.id)) return null;
   if (!ownsCharacter(input.memberId, character) || onSceneFloors(view, character.id, scene.id)) return null;
   const [at] = spotsRound(view, scene, { center: input.center, footprint: sizeFootprint(character.size) });
-  return at ? characterToken(character, { id: input.id, sceneId: scene.id, at }) : NO_ROOM;
+  return at ? characterToken(view, character, { id: input.id, sceneId: scene.id, at }) : NO_ROOM;
 }

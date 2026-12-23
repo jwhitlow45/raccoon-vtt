@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
-import type { ImageRef, ModelRef, Token, Viewer } from "#shared/model.ts";
+import type { Character, ImageRef, ModelRef, Token, Viewer } from "#shared/model.ts";
 import { canApply } from "#shared/permissions.ts";
 import { occupiedHexes, placedOnHex, tokenRefHex } from "#shared/rules/footprint.ts";
 import { SQUARES } from "#shared/rules/grid.ts";
@@ -202,13 +202,26 @@ describe("other token sources", () => {
 
   test("a character's token points at the character and carries its image", () => {
     const c = character("hero", { name: "Thorn", size: "small", defaultImage: { assetId: "img", crop: { cx: 0.5, cy: 0.4, zoom: 1.2 } } });
-    const t = characterToken(c, { id: "t1", sceneId: "s1", at: { x: 4, y: 4 } });
+    const t = characterToken(room(), c, { id: "t1", sceneId: "s1", at: { x: 4, y: 4 } });
     valid({ t: "token.create", token: t });
     assert.deepEqual(t.actor, { ref: "hero" });
-    assert.equal(t.kind, "pc");
     assert.equal(t.size, "small");
     assert.deepEqual(t.image, c.defaultImage);
     assert.equal(t.disposition, "ally");
+  });
+
+  test("a character's token starts as a player character while the character is the party's, and as an NPC with HP in words while it is the DM's own", () => {
+    const state = room();
+    const start = (over: Partial<Character>) => {
+      const t = characterToken(state, character("varo", over), { id: "t1", sceneId: "s1", at: { x: 4, y: 4 } });
+      valid({ t: "token.create", token: t });
+      return [t.kind, t.hpVisibility];
+    };
+    assert.deepEqual(start({ ownerIds: [] }), ["npc", "label"], "nobody's");
+    assert.deepEqual(start({ ownerIds: ["left"] }), ["npc", "label"], "an owner who is no member");
+    assert.deepEqual(start({ ownerIds: [], party: true }), ["pc", "exact"], "in the party");
+    assert.deepEqual(start({ ownerIds: ["p1"] }), ["pc", "exact"], "a player's");
+    assert.deepEqual(start({ ownerIds: ["dm1"] }), ["pc", "exact"], "a DM's, who played it");
   });
 
   test("a new character is a valid op with full HP", () => {

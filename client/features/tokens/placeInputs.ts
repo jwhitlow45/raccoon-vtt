@@ -12,7 +12,7 @@ import { spotsRound, type SpotsScene } from "./spots.ts";
  */
 export function pendingTokens(
   pending: Exclude<Pending, { kind: "batch" }>,
-  input: { view: Pick<RoomState, "tokens" | "buildChunks" | "characters" | "monsters" | "srdImages">; scene: SpotsScene; world: Point; newId(): string },
+  input: { view: Pick<RoomState, "tokens" | "buildChunks" | "characters" | "members" | "monsters" | "srdImages">; scene: SpotsScene; world: Point; newId(): string },
 ): TokenInput[] {
   const { view, scene, world } = input;
   if (pending.kind === "blank") {
@@ -23,7 +23,7 @@ export function pendingTokens(
     const character = view.characters[pending.characterId];
     if (!character) return [];
     const [at] = spotsRound(view, scene, { center: world, footprint: sizeFootprint(character.size) });
-    return at ? [characterToken(character, { id: input.newId(), sceneId: scene.id, at })] : [];
+    return at ? [characterToken(view, character, { id: input.newId(), sceneId: scene.id, at })] : [];
   }
   const spots = spotsRound(view, scene, { center: world, footprint: sizeFootprint(pending.monster.size), count: pending.count, spill: true });
   // Read now rather than when the DM chose the monster, so an image set from another device in between is the one placed.

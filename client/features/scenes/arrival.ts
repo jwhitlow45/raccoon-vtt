@@ -436,7 +436,7 @@ export function partyDrop(view: RoomState, scene: Scene, world: Point, ids: read
     const [at] = spotsRound(view, scene, { center: world, footprint, occupied });
     if (!at) return [];
     occupied.push({ ...at, ...footprint });
-    return [placeOnGround(view.buildChunks, characterToken(character, { id: newId(), sceneId: scene.id, at }))];
+    return [placeOnGround(view.buildChunks, characterToken(view, character, { id: newId(), sceneId: scene.id, at }))];
   });
 }
 

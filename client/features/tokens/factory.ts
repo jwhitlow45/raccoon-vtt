@@ -1,4 +1,5 @@
-import { SIZE_CELLS, type Actor, type BuildChunk, type Character, type CompanionBlock, type CreatureSize, type ImageRef, type Token, type TokenKind } from "#shared/model.ts";
+import { SIZE_CELLS, type Actor, type BuildChunk, type Character, type CompanionBlock, type CreatureSize, type ImageRef, type RoomState, type Token, type TokenKind } from "#shared/model.ts";
+import { partysCharacter } from "#shared/players.ts";
 import type { CharacterInput, TokenInput } from "#shared/protocol.ts";
 import { occupiedHexes, placedOnHex, sizeCategory, type PlacedToken } from "#shared/rules/footprint.ts";
 import { standsInScene } from "#shared/rules/sceneEdge.ts";
@@ -133,18 +134,29 @@ export function lairHelp(m: StatBlockMonster): string | null {
   return blockHasLair(m) ? "Joins a fight with In lair on, a reminder that its lair acts." : null;
 }
 
-/** A token that points at a character, so HP and conditions follow the PC across scenes (design section 6). */
-export function characterToken(c: Pick<Character, "id" | "name" | "size" | "defaultImage">, input: { id: string; sceneId: string; at: Point }): TokenInput {
+/**
+ * A token that points at a character, so HP and conditions follow the PC across scenes (design section 6).
+ *
+ * A character that is not the party's reads to players as any creature, so
+ * its token starts as one: an NPC, with its HP in words until the DM picks
+ * more. A party member's HP follows the party's setting either way.
+ */
+export function characterToken(
+  view: Pick<RoomState, "members">,
+  c: Pick<Character, "id" | "name" | "size" | "defaultImage" | "ownerIds" | "party">,
+  input: { id: string; sceneId: string; at: Point },
+): TokenInput {
+  const partys = partysCharacter(view, c);
   const token: TokenInput = {
     id: input.id,
     sceneId: input.sceneId,
-    kind: "pc",
+    kind: partys ? "pc" : "npc",
     name: c.name,
     size: c.size,
     x: input.at.x,
     y: input.at.y,
     disposition: "ally",
-    hpVisibility: "exact",
+    hpVisibility: partys ? "exact" : "label",
     actor: { ref: c.id },
   };
   if (c.defaultImage) token.image = c.defaultImage;
