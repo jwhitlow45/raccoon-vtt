@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Button } from "../components/Button.tsx";
 import { Card, ErrorText } from "../components/Field.tsx";
 import { Loading } from "../components/Loading.tsx";
@@ -18,6 +18,9 @@ type Phase =
   | { name: "signedOut"; notice: string | null }
   | { name: "ready"; storage: AdminStorage; rooms: AdminRoom[]; at: number }
   | { name: "failed"; message: string };
+
+/** Where the two actions stand one under the other, on a small phone, each fills its line, so their edges are in line (D-261223-157). Beside each other they keep their own widths, since their group is then as wide as they are. */
+const FILLS_ITS_LINE: CSSProperties = { flexGrow: 1 };
 
 /**
  * The admin page (docs/design/design-v1-dm-tools.md 3.18), a chunk of its own that
@@ -99,10 +102,10 @@ export default function Admin() {
         actions={
           phase.name === "ready" ? (
             <>
-              <Button busy={refreshing} icon="retry" onClick={() => void load("refresh")}>
+              <Button busy={refreshing} icon="retry" style={FILLS_ITS_LINE} onClick={() => void load("refresh")}>
                 {refreshing ? "Refreshing…" : "Refresh"}
               </Button>
-              <Button variant="danger" busy={signingOut} icon="leave" onClick={() => void signOut()}>
+              <Button variant="danger" busy={signingOut} icon="leave" style={FILLS_ITS_LINE} onClick={() => void signOut()}>
                 {signingOut ? "Signing out…" : "Sign out"}
               </Button>
             </>
