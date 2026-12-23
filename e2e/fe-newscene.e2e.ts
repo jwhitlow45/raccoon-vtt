@@ -1,0 +1,313 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { after, before, describe, test } from "node:test";
+import { chromium, type Browser, type BrowserContext, type Locator, type Page, type Route } from "playwright-core";
+import sharp from "sharp";
+import type { RoomState, Scene } from "#shared/model.ts";
+import { ConsoleWatch, openPage, openSceneGroup, openSideTab, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
+
+/**
+ * The New scene form (steps `fe10new-`), on the real server serving the
+ * production build, for a DM in a new room, which starts new scenes on
+ * Explore:
+ *
+ * - 1: at 1440 x 900, 390 x 844 and 320 x 568, at 100%, 130% and 200%, every
+ *   Players see card and every Grid choice of each of the four kinds leaves
+ *   every control of the form where it was, Create included. "Dungeon" stays
+ *   in one piece in Kind of scene, and each form lines up.
+ * - 2: a search for "map" or "add a map" has New map image first, which picks
+ *   Map image and puts focus on it, on an idle form and while a map uploads,
+ *   whose upload goes on.
+ * - 3: the Dungeon kind makes a dungeon on squares, hex rows and hex columns,
+ *   shown on that grid with the notice and Map builder on.
+ *
+ * It runs with `pnpm test:e2e` on E2E_PORT plus ninety-six, one file after
+ * another. The other environment variables are the smoke run's
+ * (smoke.e2e.ts).
+ */
+
+const PORT = Number(process.env.E2E_PORT ?? 3100) + 96;
+const DATABASE_URL = process.env.DATABASE_URL ?? "postgres://raccoon:raccoon@localhost:5434/raccoon";
+const SHOT_DIR = process.env.E2E_SCREENSHOT_DIR ?? "test-results/e2e-screenshots";
+
+const work = mkdtempSync(path.join(tmpdir(), "raccoon-e2e-fe-newscene-"));
+const assetDir = path.join(work, "assets");
+const shots = new Shots(SHOT_DIR === "0" ? null : SHOT_DIR);
+
+const WIDE = { width: 1440, height: 900 };
+const SIZES = [WIDE, { width: 390, height: 844 }, { width: 320, height: 568 }];
+const SCALES = [1, 1.3, 2];
+const KINDS = ["Battle mat", "Map image", "Builder", "Dungeon"] as const;
+const GRIDS = ["Hex rows", "Hex columns", "Squares"] as const;
+const MAP_UPLOAD = /\/api\/rooms\/[^/]+\/assets\?kind=map/;
+const NEW_MAP_IMAGE = "action:scenes.new.map";
+
+let server: Server;
+let browser: Browser;
+let dmContext: BrowserContext;
+let dm: Page;
+const dmSocket = new SocketWatch("dm");
+const dmConsole = new ConsoleWatch("dm");
+
+const run = { roomId: "", roomName: `E2E new scene ${new Date().toISOString().slice(0, 19)}` };
+
+type El = {
+  getBoundingClientRect(): { top: number; height: number };
+  querySelectorAll(selector: string): Iterable<El>;
+  getAttribute(name: string): string | null;
+  textContent: string | null;
+};
+
+const scenes = (): Scene[] => Object.values((dmSocket.state as RoomState).scenes);
+const kindOf = (form: Locator): Locator => form.getByRole("radiogroup", { name: "Kind of scene", exact: true });
+const kindRadio = (form: Locator, kind: string): Locator => kindOf(form).getByRole("radio", { name: kind, exact: true });
+
+/** The room again at a size and an interface size. */
+async function reopenAt(size: { width: number; height: number }, scale: number): Promise<void> {
+  await dm.setViewportSize(size);
+  await dm.evaluate((s) => localStorage.setItem("rvtt.uiScale", String(s)), scale);
+  await openPage(dm, `${server.origin}/r/${run.roomId}`);
+  await dm.getByRole("status", { name: "Connected" }).first().waitFor();
+  await dm.locator(".konvajs-content").first().waitFor();
+}
+
+/** New scene's group, open, in the Scenes panel beside the map or in its sheet, whichever this layout has. */
+async function newSceneForm(): Promise<Locator> {
+  if (await dm.getByRole("tablist", { name: "Panels" }).isVisible()) {
+    await openSideTab(dm, "Scenes");
+    return openSceneGroup(dm.getByRole("tabpanel", { name: sideTabName("Scenes") }), "New scene");
+  }
+  const sheet = dm.locator('dialog[data-rvtt-sheet][aria-label="Scenes"]');
+  if (!(await sheet.isVisible())) {
+    await dm.locator('button[title="Panels"]').click();
+    await dm.getByRole("list", { name: "Panels" }).getByRole("button", { name: /^Scenes( ?\d+ unread)?$/ }).click();
+    await sheet.waitFor();
+  }
+  return openSceneGroup(sheet, "New scene");
+}
+
+/** Where every control of the form stands under Kind of scene, top and height, in page pixels. */
+function places(form: Locator): Promise<{ words: string; top: number; height: number }[]> {
+  return form.evaluate((node) => {
+    const root = node as unknown as El;
+    const [kinds] = root.querySelectorAll('[role="radiogroup"][aria-label="Kind of scene"]');
+    const from = kinds!.getBoundingClientRect().top;
+    return [...root.querySelectorAll('label, button, input:not([type="radio"]):not([type="file"])')].map((el) => {
+      const box = el.getBoundingClientRect();
+      return { words: (el.getAttribute("aria-label") ?? el.textContent ?? "").trim().slice(0, 40), top: box.top - from, height: box.height };
+    });
+  });
+}
+
+/** The places once they hold still, since the room's uploaded maps and the server's answer on moving maps draw a moment after the form. */
+async function settled(form: Locator): Promise<Awaited<ReturnType<typeof places>>> {
+  let last = "";
+  return waitFor("the form to hold still", async () => {
+    const now = await places(form);
+    const same = JSON.stringify(now) === last;
+    last = JSON.stringify(now);
+    if (!same) await dm.waitForTimeout(300);
+    return same ? now : null;
+  });
+}
+
+async function openSearch(): Promise<void> {
+  const sheet = dm.locator("dialog[data-search-sheet]");
+  if ((await sheet.count()) === 0) await dm.keyboard.press("ControlOrMeta+k");
+  await sheet.waitFor();
+}
+
+/** Types `text` in the room search and waits for New map image to be its first row. */
+async function firstIsNewMapImage(text: string): Promise<void> {
+  await openSearch();
+  await dm.locator("[data-search-field]").fill(text);
+  let first: string | null = null;
+  await waitFor(`"${text}" has New map image first`, async () => {
+    first = await dm.locator("[data-search-row]").first().getAttribute("data-search-row", { timeout: 1_000 }).catch(() => null);
+    return first === NEW_MAP_IMAGE || null;
+  }, 8_000).catch(() => assert.fail(`"${text}" has ${first} first`));
+}
+
+/** Waits for Map image to be picked with focus on it, as the search leaves it, with its form shown. */
+async function onMapImage(form: Locator): Promise<void> {
+  const radio = kindRadio(form, "Map image");
+  await waitFor("focus on Map image", async () => (await radio.evaluate((el) => (el as unknown as { ownerDocument: { activeElement: unknown } }).ownerDocument.activeElement === (el as unknown))) || null, 8_000);
+  assert.equal(await radio.isChecked(), true, "Map image is picked");
+  await form.getByPlaceholder("Name from the file", { exact: true }).waitFor();
+}
+
+/** Whether Map builder is the tool in hand, by its own button or by Setup's where the bar folds it in. */
+const builderOn = (): Promise<boolean> =>
+  dm.locator('nav[aria-label="Tools"] button[data-active="true"]').evaluateAll((els) => els.some((el) => ((el as unknown as El).getAttribute("aria-label") ?? (el as unknown as El).textContent ?? "").includes("Map builder")));
+
+describe("fe-newscene: the New scene form", { timeout: 900_000 }, () => {
+  before(async () => {
+    server = await startServer({ port: PORT, assetDir, databaseUrl: DATABASE_URL });
+    browser = await chromium.launch({ channel: "chrome", headless: process.env.E2E_HEADED !== "1" });
+    dmContext = await browser.newContext({ viewport: WIDE });
+    dm = await dmContext.newPage();
+    dmConsole.attach(dm);
+    await dmSocket.attach(dmContext, dm);
+  });
+
+  after(async () => {
+    if (process.env.E2E_DEBUG === "1") {
+      console.error(`[${dmConsole.label}] errors`, dmConsole.errors, "warnings", dmConsole.warnings);
+      console.error(server?.output().split("\n").slice(-40).join("\n"));
+    }
+    if (run.roomId && dmContext) {
+      try {
+        const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
+        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
+      } catch (err) {
+        console.error(`Deleting room ${run.roomId} failed`, err);
+      }
+    }
+    await browser?.close();
+    await server?.stop();
+    rmSync(work, { recursive: true, force: true });
+  });
+
+  test("fe10new-0. a DM in a new room", async () => {
+    await dm.goto(`${server.origin}/`);
+    await dm.getByLabel("Room name").fill(run.roomName);
+    await dm.getByLabel("Your name").fill("Dana the DM");
+    await dm.getByRole("button", { name: "Create room" }).click();
+    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
+    const link = (await dm.locator("code").first().textContent()) ?? "";
+    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
+    assert.ok(match, "the DM link names the room");
+    run.roomId = match[1]!.replace("-", "");
+    await dm.getByLabel("I saved my DM link").check();
+    await dm.getByRole("button", { name: "Continue to the room" }).click();
+    await waitFor("the DM's snapshot", () => dmSocket.state);
+    assert.equal(dmSocket.state!.meta.settings.newScenePlayers, "explore", "so a map image steps down, and says why");
+  });
+
+  test("fe10new-1. no Players see or Grid choice moves a control of the form, for any kind, size or interface size", async () => {
+    const moved: string[] = [];
+    const lines: string[] = [];
+    for (const size of SIZES) {
+      for (const scale of SCALES) {
+        await reopenAt(size, scale);
+        const form = await newSceneForm();
+        const at = `${size.width}x${size.height}@${scale * 100}`;
+        for (const kind of KINDS) {
+          await kindRadio(form, kind).check();
+          const see = form.getByRole("radiogroup", { name: "Players see", exact: true });
+          const cards = await see.getByRole("radio").count();
+          assert.equal(cards, 4, `${at} ${kind}: three choices and Like`);
+          const start = await settled(form);
+          assert.ok(start.some((c) => c.words.startsWith(kind === "Dungeon" ? "Generate a dungeon" : kind === "Map image" ? "Upload and create" : "Create")), `${at} ${kind}: ${start.map((c) => c.words).join(", ")}`);
+          const hold = async (choice: string) => {
+            const now = await places(form);
+            assert.equal(now.length, start.length, `${at} ${kind}, ${choice}: a control came or went`);
+            now.forEach((c, i) => {
+              const by = Math.max(Math.abs(c.top - start[i]!.top), Math.abs(c.height - start[i]!.height));
+              if (by > 0.25) moved.push(`${at} ${kind}, ${choice}: ${c.words} by ${by.toFixed(2)} px`);
+            });
+          };
+          for (let i = 0; i < cards; i++) {
+            await see.getByRole("radio").nth(i).check();
+            await hold(`card ${i + 1}`);
+          }
+          for (const grid of GRIDS) {
+            await form.getByRole("radiogroup", { name: "Grid", exact: true }).getByRole("radio", { name: grid, exact: true }).check();
+            await hold(grid);
+            if (grid === "Hex columns") {
+              const found = alignmentLines(await measureAlignment(form), `${at} ${kind}`);
+              if (found.length > 0 || (scale === 1 && size.width !== 320)) await shots.take(dm, `fe10new-${size.width}-${scale * 100}-${kind.replace(" ", "-").toLowerCase()}`);
+              lines.push(...found);
+            }
+          }
+        }
+        // One line box for the word, so "Dungeon" is never broken inside.
+        const rows = await kindOf(form)
+          .locator("label")
+          .last()
+          .evaluate((node) => {
+            const label = node as unknown as { ownerDocument: { createRange(): { selectNodeContents(n: unknown): void; getClientRects(): Iterable<{ top: number; width: number }> } } };
+            const range = label.ownerDocument.createRange();
+            range.selectNodeContents((node as unknown as { lastChild: unknown }).lastChild);
+            return new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top))).size;
+          });
+        assert.equal(rows, 1, `${at}: Dungeon stands on one line`);
+        await form.getByRole("button", { name: "Cancel", exact: true }).click();
+      }
+    }
+    assert.deepEqual(moved, []);
+    assert.deepEqual(lines, []);
+  });
+
+  test("fe10new-2. a search for map or add a map picks Map image, on an idle form and while a map uploads, whose upload goes on", async () => {
+    await reopenAt(WIDE, 1);
+    await firstIsNewMapImage("map");
+    await firstIsNewMapImage("add a map");
+    await dm.keyboard.press("Enter");
+    const form = await newSceneForm();
+    await onMapImage(form);
+    await shots.take(dm, "fe10new-search-map-image");
+
+    const file = path.join(work, "cellar_12x9.png");
+    await sharp({ create: { width: 12 * 70, height: 9 * 70, channels: 3, background: { r: 96, g: 90, b: 80 } } }).png().toFile(file);
+    await form.locator('input[type="file"]').first().setInputFiles(file);
+    const known = new Set(scenes().map((s) => s.id));
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let asked = 0;
+    let sent: Promise<void> = Promise.resolve();
+    const hold = (route: Route) => {
+      asked++;
+      sent = gate.then(() => route.continue());
+      return sent;
+    };
+    await dm.route(MAP_UPLOAD, hold);
+    try {
+      await form.getByRole("button", { name: "Upload and create" }).click();
+      await waitFor("the upload under way", () => asked > 0 || null);
+      await firstIsNewMapImage("add a map");
+      await dm.keyboard.press("Enter");
+      await onMapImage(form);
+      assert.equal(await form.locator('button[aria-busy="true"]').count(), 1, "the form is still sending the map");
+      await shots.take(dm, "fe10new-search-uploading");
+    } finally {
+      release();
+      await sent;
+      await dm.unroute(MAP_UPLOAD, hold);
+    }
+    const made = await waitFor("the uploaded map's scene", () => scenes().find((s) => !known.has(s.id)), 30_000);
+    assert.equal(asked, 1, "one upload");
+    assert.ok(made.map, "with its map");
+    await waitFor("the DM on it", () => (dmSocket.you?.sceneId === made.id ? true : null), 30_000);
+  });
+
+  test("fe10new-3. the Dungeon kind makes a dungeon on squares, hex rows and hex columns, with the notice and Map builder on", async () => {
+    for (const [grid, shape] of [["Squares", undefined], ["Hex rows", "hexRows"], ["Hex columns", "hexColumns"]] as const) {
+      await reopenAt(WIDE, 1);
+      const form = await newSceneForm();
+      await kindRadio(form, "Dungeon").check();
+      const name = `Crypt on ${grid.toLowerCase()}`;
+      await form.getByRole("textbox", { name: "Scene name", exact: true }).fill(name);
+      await form.getByRole("radiogroup", { name: "Grid", exact: true }).getByRole("radio", { name: grid, exact: true }).check();
+      await form.getByRole("button", { name: "Generate a dungeon", exact: true }).click();
+      const dialog = dm.getByRole("dialog", { name: "Generate a dungeon" });
+      await dialog.getByRole("radio", { name: "Small", exact: true }).check();
+      const known = new Set(scenes().map((s) => s.id));
+      await dialog.getByRole("button", { name: "Make the scene", exact: true }).click({ timeout: 60_000 });
+      await dialog.waitFor({ state: "detached", timeout: 60_000 });
+      const made = await waitFor("the dungeon's scene", () => scenes().find((s) => !known.has(s.id)), 30_000);
+      assert.deepEqual([made.name, made.gridShape], [name, shape]);
+      await waitFor("the DM on it", () => (dmSocket.you?.sceneId === made.id ? true : null), 30_000);
+      await waitFor("Map builder in hand", async () => (await builderOn()) || null);
+      await dm.locator("[data-rvtt-arrival]").getByText(`Only you see ${name}.`, { exact: false }).first().waitFor();
+      await shots.take(dm, `fe10new-dungeon-${shape ?? "squares"}`);
+    }
+  });
+
+  test("fe10new-4. no console errors", () => {
+    assert.deepEqual(dmConsole.errors, []);
+  });
+});
