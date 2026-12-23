@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import NOTICE from "../../shared/srd/NOTICE.md?raw";
-import { creditSections, type CreditRow } from "../features/about/credits.ts";
+import { creditSections, type CreditRow, type CreditSection } from "../features/about/credits.ts";
 import { parseMarkdown, type Block, type Inline } from "../features/about/notice.ts";
 import { TokenIconsCredit } from "../features/about/TokenIconsCredit.tsx";
 import type { PanelProps } from "../features/panels.ts";
@@ -12,6 +12,8 @@ import { theme } from "../lib/theme.ts";
  * works must be credited where people can see them, which is here.
  */
 export default function AboutPanel(_props: PanelProps) {
+  const sections = creditSections();
+  const repeated = repeatedTitles(sections);
   return (
     <div style={{ display: "grid", gap: theme.space(4), fontSize: theme.font.body14, lineHeight: 1.5 }}>
       <header style={{ display: "flex", alignItems: "center", gap: theme.space(3) }}>
@@ -33,13 +35,13 @@ export default function AboutPanel(_props: PanelProps) {
       <section style={{ display: "grid", gap: theme.space(2) }}>
         <h3 style={{ margin: 0, fontSize: theme.font.heading, fontWeight: theme.weight.bold }}>Credits</h3>
         <div style={{ display: "grid", gap: theme.space(3) }}>
-          {creditSections().map((section) => [
+          {sections.map((section) => [
             <div key={section.id} style={{ display: "grid", gap: theme.space(1) }}>
               <h4 style={{ margin: 0, fontSize: theme.font.input, fontWeight: theme.weight.bold }}>{section.heading}</h4>
               {section.changes ? <p style={{ margin: 0, color: theme.color.textMuted }}>Changes: {section.changes}</p> : null}
               <ul style={{ margin: 0, paddingLeft: theme.space(5), display: "grid", gap: theme.space(1) }}>
                 {section.rows.map((row) => (
-                  <CreditItem key={row.key} row={row} />
+                  <CreditItem key={row.key} row={row} repeated={repeated.has(row.title)} />
                 ))}
               </ul>
             </div>,
@@ -52,20 +54,34 @@ export default function AboutPanel(_props: PanelProps) {
 }
 
 /** A bare URL breaks anywhere, so a long one fills its line and keeps the full stop after it on the same line. */
-function ExternalLink(props: { href: string; children: ReactNode }) {
+function ExternalLink(props: { href: string; name?: string; children: ReactNode }) {
   const bare = props.children === props.href;
   return (
-    <a href={props.href} target="_blank" rel="noopener noreferrer" style={{ color: theme.color.accent, wordBreak: bare ? "break-all" : "normal", overflowWrap: "anywhere" }}>
+    <a href={props.href} aria-label={props.name} target="_blank" rel="noopener noreferrer" style={{ color: theme.color.accent, wordBreak: bare ? "break-all" : "normal", overflowWrap: "anywhere" }}>
       {props.children}
     </a>
   );
 }
 
-function CreditItem(props: { row: CreditRow }) {
+/** Titles that stand on more than one credit, such as three paintings called "Portrait of a Man". */
+function repeatedTitles(sections: readonly CreditSection[]): ReadonlySet<string> {
+  const titles = sections.flatMap((s) => s.rows.map((r) => r.title));
+  return new Set(titles.filter((t, i) => titles.indexOf(t) !== i));
+}
+
+function CreditItem(props: { row: CreditRow; repeated: boolean }) {
   const { row } = props;
   return (
     <li>
-      {row.sourceUrl ? <ExternalLink href={row.sourceUrl}>{row.title}</ExternalLink> : row.title} by{" "}
+      {row.sourceUrl ? (
+        // A title another work shares links to a different page, so its name says whose it is.
+        <ExternalLink href={row.sourceUrl} name={props.repeated ? `${row.title} by ${row.author}` : undefined}>
+          {row.title}
+        </ExternalLink>
+      ) : (
+        row.title
+      )}{" "}
+      by{" "}
       {row.authorUrl ? <ExternalLink href={row.authorUrl}>{row.author}</ExternalLink> : row.author},{" "}
       {row.license.url ? <ExternalLink href={row.license.url}>{row.license.name}</ExternalLink> : row.license.name}.
       {row.changes ? <span style={{ color: theme.color.textMuted }}> {row.changes}</span> : null}
