@@ -785,6 +785,15 @@ newest first.
 
 **Since v0.6.7**
 
+- **A character in the party before a player plays it**
+  ([design](design/design-v1-prepared-party.md)): change format 73, room
+  format 54. A character stores whether the DM put it in the party, and the
+  ones in rooms you already have start out of it. Until it reloads, an old
+  DM page has no In the party switch, and still marks such a character's
+  Initiative row "Secret until its turn" though players see it. Going back
+  to an older build takes the backup from just before the update for every
+  room this version has saved, as [Going back to an older
+  build](#going-back-to-an-older-build) says for the room format.
 - **Where an HP change came from**: change format 72, room format
   unchanged. A new HP line in the Log records who applied the change and,
   when it applied a roll or a group save's damage, the creatures behind it,

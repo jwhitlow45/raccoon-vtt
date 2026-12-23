@@ -722,6 +722,7 @@ The Builder tool is the DM's. Its mode picker shows every mode as an even tile w
   - The arrow keys move it and Enter places there, with the copies spread out and standing on the ground as after a tap (see Placing under Shortcuts). A drag of the map takes focus from the marker, and the next arrow gives it back.
   - A screen reader hears how far it stands from where it started and on which cell, "3 squares right and 1 up from where it started, at G7.", by the same column letters and row numbers as the Outliner's lines and the spoken moves. Where that cell is taken it names the free one the first token goes to, as the ghost shows: "1 square right from where it started, at O10, the nearest free square."
   - Place in the middle, in the tool's options, places with no aiming, which is the way for a screen reader on a phone. While the marker shows, it reads Place at the marker.
+- While Add token holds a character of the party's on a floor players have not reached, a second line in its options says "Players haven't reached Attic. Placing Thorn here opens it to them." The Place button and the marker say it too.
   - Cancel places nothing and puts focus back on the button that started it.
   - What waits can be deleted on another device meanwhile. Enter then says so, such as "Thorn was deleted, so nothing was placed.", and the marker stays.
 - Whatever goes in the middle of the map (Place in the middle, Place my token, a companion with no character beside it) goes in the middle of the part the bars, the tool's options and an open sheet leave clear, so it never lands under a sheet.
@@ -1163,6 +1164,7 @@ A picture can carry a 3D model, which its creature stands as in Isometric.
   - The DM can mark a creature, such as an allied NPC, to share its sight with the party.
   - The DM's own map stays fully lit. The "Party sight" switch shades what the party cannot see.
   - Moving players to a scene where no party creature can see warns first.
+  - Under the party's creatures, **Sight sources** names each character on the scene that no player plays and that is not in the party, "No player yet and not in the party: shares no sight", with **Add to the party**. Where there are five or more, it shows three and counts the rest.
   - A creature a player drags out of the party's sight vanishes for them too, with a note saying so once the server answers the move, since a light it carries can keep it in sight.
 - **Time of day light.** A scene's Light has a fourth choice after Bright, Dim and Dark, **Time of day**, listed while a clock runs or the scene already follows it. The scene is Bright by day, Dim in the hour from dawn and the hour from dusk, and Dark at night, with dawn and dusk as the DM set them in Time (see Date and time).
   - Its level changes with each change of the clock: a step, Set, a Long Rest, Start, saving Dawn and dusk, the end of a fight, or an Undo that moves the clock. It also reads the time when the DM picks Time of day, switches a map phase, changes Players see or copies settings onto the scene.
@@ -1190,7 +1192,8 @@ A picture can carry a 3D model, which its creature stands as in Isometric.
     - The DM ticks and unticks them, and an untick asks first, since that player forgets their map of the scene. Places stay until the DM changes them.
     - A choice made from an older list asks the DM to try again, so it cannot remove a player who just joined the list.
     - Players not ticked, and the table display, see only what creatures that share sight see.
-  - **Sight sources** says whose sight each creature adds to: "Lends its sight to Ana", or "to every player" for one that shares sight.
+  - **Sight sources** says whose sight each creature adds to: "Lends its sight to Ana", or "to every player" for one that shares sight and for a character in the party that no player plays.
+  - A character a player plays has "Shares sight with the party" in its token's panel on a per-player scene, so the other players and the table display can see what it sees.
   - The DM's reveals, hides and Fog all apply to every player's map. Switching to Whole party pools every player's map into the party's, and it stays pooled when the scene goes back to Per player. A map phase or a light change keeps the choice.
   - A door is open or closed for everyone at once.
     - A door a party member opens or closes shows its new state on that player's map and on the party's shared map.
@@ -1264,7 +1267,7 @@ A scene can have weather over its map: rain, snow, fog, falling leaves, ash or s
   - Its first line says where it started ("From Hidden Pit, levels 1–4").
   - Its sections fold to one line each:
     - **Name**
-    - **Trigger**: a creature steps onto it, starts or ends its turn on it, or steps off it, crosses the wire or opens the door, with Add squares for up to 8 rectangles, and who: Party, Others or Any, with a line under it saying who that is, Small or larger only, and only creatures on the floor, which leaves out fliers, burrowers and riders.
+    - **Trigger**: a creature steps onto it, starts or ends its turn on it, or steps off it, crosses the wire or opens the door, with Add squares for up to 8 rectangles, and who: Party (creatures a player owns and characters in the party), Others or Any, with a line under it saying who that is, Small or larger only, and only creatures on the floor, which leaves out fliers, burrowers and riders.
     - **Aftermath**: a switch that arms it again at the start of the next turn, off for a trap that goes off once, its uses left, stops the creature where it goes off, marks itself found when players see it go off, and for squares opens a pit so many feet deep, or on a floor with one below drops creatures to it (Into), which reads Opened with its floor once it has opened.
     - **Targets**: the creature that set it off, everyone on the trap, everyone in squares drawn on the map, or everyone in an area placed with the Area tool's shapes and saved into the trap.
     - **Save and damage**: the group save's fields, a dice formula that does not read saying why under it once you stop typing, or on Enter, and going back to the last good dice when you leave it first.
@@ -1367,7 +1370,7 @@ A scene can have weather over its map: rain, snow, fog, falling leaves, ash or s
   - A row's own "Row hidden from players" still hides the row alone, though the creature's owners learn its turn once it moves on it, whoever moves it.
   - With "Reveal hidden combatants on their turn" on, a hidden creature appears when its first turn comes, but only where players could see it: on revealed ground, and with party vision only while the party can see it. While it acts out of their view, they see "Another creature's turn".
 - "Initiative order players see" (Room settings, Combat) keeps monsters' places in the order secret until their turn: Player characters, the rest on their turn (the default for new rooms), Player characters and allies, the rest on their turn, or Everyone (what rooms made before the setting keep).
-  - Players see the creatures players play from the start, and with allies those with the Ally ring too. A monster or NPC lent to a player shows from the start to that player alone.
+  - Players see the creatures players play and the characters in the party from the start, and with allies those with the Ally ring too. A monster or NPC lent to a player shows from the start to that player alone.
   - Every other creature, the DM's NPCs included, joins their order when its first turn comes and keeps its place for the rest of the fight. Before then nothing of it reaches them: no row, value, place or count, and no Initiative roll for it, even one the DM rolls in the open. Previous takes back the turn that showed it.
   - The DM sees every row, and View as a player shows what players see. The DM's row says "Turn not shown", after the eye struck through that means hidden from players, while players do not see it, and its tooltip says when they will.
   - The DM's log and Recent rolls mark an Initiative roll kept from players as hidden from players, or hidden from other players for a monster or NPC lent to a player, who still gets the roll.
@@ -1704,6 +1707,12 @@ The DM asks players for a saving throw or an ability check, and each player roll
   - With "Players can create their own characters" on, each player can make up to 3 and place their tokens on the players' scene. New rooms start with it on. A room made earlier keeps its own setting, and one stored before the setting existed reads it as off. The DM can still edit, take over or delete the characters players make.
   - A character's row opens its page, named in the panel's header with Back to Characters: its picture, name, level and size and quick numbers, Place a token (or a player's Place my token), then its stat block, then Combat (Hit Points, conditions, Uses, Reaction used while it is in the fight, and rests) and Companions (the list, Add a companion and Stat blocks) open, then Notes, Image, Stats and, for the DM, Players folded, each as this device left it, and Delete at the foot.
   - Place a token and Create and place wait for the DM's tap on the map, or take the placement marker by keyboard (see Tokens). A player's Place my token puts the token down at once, in the middle of the map.
+  - **In the party** ([design](docs/design/design-v1-prepared-party.md)) counts a character no player plays as one of the party, so a DM can prepare a scene, or run a character for the group, before anyone plays it. Players and the table display always see its unhidden tokens and share its sight and light, its turn shows from the start of a fight, the floors it stands on open, and a trap set to Party goes off for it.
+    - Its sheet, notes and secret rolls stay the DM's, and nobody is asked to roll for it. Its companions stay the DM's creatures, each with its own "Shares sight with the party".
+    - The DM's New character starts with it ticked. A character made before the switch existed starts out of the party.
+    - The switch is in Players on the character's page and in Sight in its token's panel, while no player plays the character. The Characters list reads "no player yet · in the party". Setup history takes a change back.
+    - Once a player plays the character the switch goes and the mark stays, so the character is still in the party if that player leaves.
+    - What the character showed players stays shown after the DM takes it out of the party. A mark that would open a floor says so beside the control: "Players haven't reached Attic. Thorn stands there, so this opens it to them." While the DM looks at another scene, it reads "Players are on Tower. If Thorn stands on a floor there they haven't reached, this opens it to them."
   - A player who plays one character opens straight onto its page, until they go back to the list, which then stays until they leave the room or reload the page.
   - New character, Add a companion and a character's stat blocks open as pages too, with Back in the header. The two forms have Cancel at their foot, and a form with something typed in asks "Discard changes?" before Back or Cancel throws it away.
 - A player can delete a character only they play, whoever made it and whether or not players can create characters, at any time, mid-fight included.
@@ -1862,6 +1871,7 @@ The DM asks players for a saving throw or an ability check, and each player roll
   - A companion whose character stands on another floor of the same scene no longer reads "Away from Bree".
     - Layout: an Other floors row is 56 px tall.
 - **Party bar**: each player character's portrait, HP with Temporary HP and a bar, AC on the same shield as the tokens', hidden while dead as theirs is, Passive Perception as "PP 13", and up to three conditions. Dying, Stable or Dead replace the HP bar.
+  - Characters in the party that no player plays yet come after the ones players play, by name. "Ask the party" asks only the ones players play.
   - On a phone it is the Party panel.
   - A long name ends in "…" and its HP stays in view.
   - A tap jumps to that character's token and opens its action bar, and a character with no token on the scene in view reads "Not on this scene" and draws off, its HP and AC still shown.
@@ -2199,7 +2209,7 @@ Search finds a panel, a setting, an action, a key, or a thing in the room, and e
   - A creature's field is listed only where its panel or page shows it, so a player lent a character's token finds its HP and conditions and none of its card.
   - A character's page also has Classes for its players, and Spell slots and Hit Point Dice for the DM on every character's page and for its players, each while its classes give any. Classes leaves the list only while Spell slots and Hit Point Dice both hide on this device.
   - The digits that start an HP change are the row "Change HP", with this device's digits, and it goes to the selected token's HP field.
-  - A token's and a character's groups are found too, and land on the group's heading: Position (with Elevation, Facing and Shares sight), Image, Stat block and Companions for anyone who sees them, and Owners and Players for the DM.
+  - A token's and a character's groups are found too, and land on the group's heading: Position (with Elevation, Facing and Shares sight), Image, Stat block and Companions for anyone who sees them, and Owners and Players for the DM. In the party is found for a character no player plays.
   - Row words: Action, Key, Panel, Dice, Field, Token, Character, Condition, Section, Scene, Playlist, Track, Page, Handout, Setting and Monster. A setting's row says "On" or "Off", and a value reads "<n> ft.".
 - **What a player can reach**: only what their own screen already holds and what they may do. The DM's settings, actions, scenes, monsters, music and notes are not in a player's list, a token whose name is hidden is found by the name the player sees, and the list shows no count of what is left out.
 - **Loading**: everything is on the device, so it works offline. The DM's part loads with the DM's panels. While monsters or the DM's results are not in yet, the list shows the rest and, after about 200 ms, "Loading monsters…" or "Loading the DM's results…". A part that failed says "Some results could not load." with **Try again**, then **Reload**.
