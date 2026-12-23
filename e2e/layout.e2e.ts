@@ -1175,7 +1175,6 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
     await preview.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Log/ }).tap();
     const log = preview.locator('dialog[data-rvtt-sheet][aria-label="Log"]');
     await log.waitFor();
-    // Expand sheet shows only while it has focus (SheetHeader.tsx).
     await log.getByRole("button", { name: "Expand sheet" }).focus();
     await phone.keyboard.press("Enter");
     await waitFor("the filled Log sheet modal", async () => ((await log.getAttribute("aria-modal")) === "true" ? true : null));

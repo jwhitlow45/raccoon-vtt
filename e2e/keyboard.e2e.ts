@@ -1050,6 +1050,43 @@ describe("raccoon-vtt: a sheet's field over the phone keyboard", { timeout: 900_
     await field.waitFor({ state: "detached" });
   });
 
+  test("fe15-kb. a resting sheet with the keyboard up stands on it, as tall as at rest or as the room allows, with no Expand sheet, and comes back after", async () => {
+    for (const view of [
+      { width: 390, height: 844, scale: 1, keyboard: 300 },
+      { width: 375, height: 667, scale: 1, keyboard: 300 },
+      { width: 320, height: 568, scale: 1, keyboard: 216 },
+    ] satisfies View[]) {
+      const where = viewName(view);
+      await setUp(pat, view);
+      await pat.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Panels/ }).click();
+      await pat.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Log/ }).click();
+      const sheet = pat.locator('dialog[data-rvtt-sheet][aria-label="Log"]');
+      const message = sheet.getByLabel("Message");
+      await message.waitFor();
+      const rest = await box(sheet);
+      const expand = sheet.getByRole("button", { name: "Expand sheet" });
+      assert.equal(await expand.count(), 1, `${where}: no Expand sheet at rest`);
+      await message.focus();
+      try {
+        await openKeys(pat, view);
+        const up = await footAt(sheet, view.height - view.keyboard, `${where}: the sheet on the keyboard`);
+        const room = view.height - view.keyboard - 52 - 24;
+        assert.ok(Math.abs(up.bottom - up.top - Math.min(rest.bottom - rest.top, room)) <= 1, `${where}: ${up.bottom - up.top} px tall over the keyboard, with ${room} px of room and ${rest.bottom - rest.top} at rest`);
+        assert.equal(await expand.count(), 0, `${where}: Expand sheet shows while Pat types`);
+        const body = await box(sheet.locator("[data-pane-body]"));
+        assert.ok(body.bottom - body.top >= 120, `${where}: ${body.bottom - body.top} px of body over the keyboard`);
+        await wholeInView(sheet, { Message: message, Send: sheet.getByRole("button", { name: "Send", exact: true }) }, where);
+        await shotWithKeyboard(pat, `fe15-kb-${view.width}`, view.keyboard);
+      } finally {
+        await closeKeys(pat, view);
+      }
+      await footAt(sheet, rest.bottom, `${where}: the sheet back on the toolbar`);
+      assert.ok(Math.abs((await box(sheet)).top - rest.top) <= 0.5, `${where}: the sheet did not come back to its height`);
+      await expand.waitFor();
+      await sheet.getByRole("button", { name: "Close Log" }).click();
+    }
+  });
+
   test("kb-6. Safari pans the page down to show a low field: the sheet stands at the visible area's foot with the field and Spend whole, and the token bar's HP entry and Apply too", async () => {
     const view = VIEWS[0]!;
     const pan = 120;

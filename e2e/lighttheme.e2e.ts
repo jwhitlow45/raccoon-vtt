@@ -818,7 +818,7 @@ describe("the light theme", { concurrency: false }, () => {
         // A sheet: the Menu, then This device's Shortcuts dialog, which fills a phone's screen.
         const menuSheet = await openPanel(player, "Menu");
         await band(player, `menu sheet ${at}`, true);
-        // Swiped to the whole screen, the sheet's own ground reaches the top. Expand shows only with focus, as a keyboard reaches it.
+        // Swiped to the whole screen, the sheet's own ground reaches the top.
         await menuSheet.getByRole("button", { name: "Expand sheet" }).focus();
         await player.keyboard.press("Enter");
         await sleep(500);

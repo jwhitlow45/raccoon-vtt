@@ -413,7 +413,7 @@ describe("raccoon-vtt shortcut sheet on a desktop and an Android phone", { timeo
     await player.getByRole("button", { name: /^This device/ }).click();
     await openGroup(player.getByRole("dialog", { name: "Menu" }), "Screen");
     const phoneToggle = player.getByRole("switch", { name: "Full screen" });
-    // The sheet's own hidden button fills the sheet, not the page, so it goes by a name of its own.
+    // The sheet's own button fills the sheet, not the page, so it goes by a name of its own.
     const menuSheet = player.getByRole("dialog").filter({ has: phoneToggle });
     assert.equal(await menuSheet.getByRole("button", { name: "Expand sheet" }).count(), 1, "the sheet's own button is Expand sheet");
     assert.equal(await menuSheet.getByRole("button", { name: /full screen/i }).count(), 0, "one Full screen control in the sheet");

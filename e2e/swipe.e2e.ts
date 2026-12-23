@@ -1276,12 +1276,13 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
     sheet = await openPanel(dm, "Log");
     const normal = await steadyRect(sheet);
     const button = sheet.getByRole("button", { name: "Expand sheet" });
-    // By the keyboard: Shift+Tab from Back, the header's next stop, reaches it.
+    // By the keyboard: Tab from Back, over the title, reaches it, and Tab again reaches Close.
     await sheet.getByRole("button", { name: "All panels" }).focus();
+    await dm.keyboard.press("Tab");
+    assert.equal(await button.evaluate((el) => (globalThis as unknown as Win).document.activeElement === (el as unknown as El)), true, "Tab from Back did not reach Expand sheet");
+    await dm.keyboard.press("Tab");
+    assert.equal(await sheet.getByRole("button", { name: "Close Log" }).evaluate((el) => (globalThis as unknown as Win).document.activeElement === (el as unknown as El)), true, "Tab from Expand sheet did not reach Close");
     await dm.keyboard.press("Shift+Tab");
-    assert.equal(await button.evaluate((el) => (globalThis as unknown as Win).document.activeElement === (el as unknown as El)), true, "Shift+Tab from Back did not reach Expand sheet");
-    assert.ok((await rectOf(button)).width >= 44, "Expand sheet does not show with keyboard focus");
-    assert.ok(Math.abs((await rectOf(button)).top - (await rectOf(sheet.getByRole("button", { name: "Close Log" }))).top) < 0.5, "Expand sheet does not stand on the row it covers");
     await dm.keyboard.press("Enter");
     await waitFor("full", async () => (await sheet.getAttribute("aria-modal")) === "true" || null, 3_000);
     assert.equal(await button.getAttribute("aria-pressed"), "true");
@@ -1293,8 +1294,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
     await sheet.getByRole("button", { name: "Close Log" }).click();
   });
 
-  test("12e. a sheet filled with focus outside it lands focus on its title, and Expand sheet never draws over the title without the keyboard", async () => {
-    const fullButtonHidden = (sheet: Locator) => sheet.getByRole("button", { name: "Expand sheet" }).evaluate((el) => (el as unknown as El).getBoundingClientRect().width <= 2);
+  test("12e. a sheet filled with focus outside it lands focus on its title, and Expand sheet stands beside Close, clear of the title", async () => {
     const titleFocused = (sheet: Locator) => sheet.locator("header h2").first().evaluate((el) => (globalThis as unknown as Win).document.activeElement === (el as unknown as El));
     const up = async (sheet: Locator) => {
       const r = await steadyRect(sheet);
@@ -1309,12 +1309,12 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
     await steadyRect(sheet);
     await dm.evaluate(() => (globalThis as unknown as { document: { activeElement: { blur(): void } | null } }).document.activeElement?.blur());
     let normal = await up(sheet);
-    assert.equal(await fullButtonHidden(sheet), true, "Expand sheet drew itself over the title of a sheet filled with focus on the page");
+    await expandBesideClose(sheet, "a sheet filled with focus on the page");
     assert.equal(await titleFocused(sheet), true, "focus did not land on the full sheet's title");
     await swipe(dmCdp, await headerPoint(sheet), 8 + stepOf(normal.top) + 12);
     await waitFor("the step down", async () => (await sheet.getAttribute("aria-modal")) === null || null, 3_000);
     await settled(sheet);
-    assert.equal(await fullButtonHidden(sheet), true, "Expand sheet stayed over the title after the step down");
+    await expandBesideClose(sheet, "after the step down");
     await sheet.getByRole("button", { name: "Close Log" }).click();
     // Initiative from the turn strip, which keeps focus on the strip.
     await ops.send({
@@ -1329,17 +1329,175 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
       sheet = sheetOf(dm, "Initiative");
       await sheet.waitFor();
       normal = await up(sheet);
-      assert.equal(await fullButtonHidden(sheet), true, "Expand sheet drew itself over the title of Initiative opened from the turn strip");
+      await expandBesideClose(sheet, "Initiative opened from the turn strip and filled");
       assert.equal(await titleFocused(sheet), true, "focus did not land on Initiative's title");
       await shots.take(dm, "swipe-full-from-turn-strip");
       await swipe(dmCdp, await headerPoint(sheet), 8 + stepOf(normal.top) + 12);
       await waitFor("the step down", async () => (await sheet.getAttribute("aria-modal")) === null || null, 3_000);
       await settled(sheet);
-      assert.equal(await fullButtonHidden(sheet), true);
+      await expandBesideClose(sheet, "Initiative after the step down");
       await sheet.getByRole("button", { name: "Close Initiative" }).click();
     } finally {
       await ops.send({ t: "encounter.end" });
     }
+  });
+
+  test("fe15-a. Token, Log, Dice and Initiative rest at one height with Close in one place, at three phone sizes and three interface sizes, and a wheel over the sheet leaves the map alone", async () => {
+    // The resting height in screen px: half the screen, or 300 layout px where that is taller, under 60% of the screen. 200% draws at 150% on the first two phones and at 130% on the smallest.
+    for (const [width, height, rests] of [
+      [390, 844, { 1: 422, 1.3: 422, 2: 450 }],
+      [375, 667, { 1: 333.5, 1.3: 390, 2: 400.2 }],
+      [320, 568, { 1: 300, 1.3: 340.8, 2: 340.8 }],
+    ] as const) {
+      for (const scale of [1, 1.3, 2] as const) {
+        await setUp(dm, { width, height, scale });
+        const camera = await readCamera(dm);
+        let first: { name: string; top: number; close: number } | null = null;
+        for (const name of ["Token", "Log", "Dice", "Initiative"]) {
+          const where = `${name} at ${width} x ${height} at ${scale * 100}%`;
+          const sheet = await openPanel(dm, name);
+          const box = await steadyRect(sheet);
+          assert.ok(Math.abs(box.height - rests[scale]) <= 1, `${where}: it rests at ${box.height} px, not ${rests[scale]}`);
+          const at = { name, top: box.top, close: (await middleOf(sheet.getByRole("button", { name: `Close ${name}` }))).y };
+          first ??= at;
+          assert.ok(Math.abs(at.top - first.top) <= 0.5 && Math.abs(at.close - first.close) <= 0.5, `${where}: its top ${at.top} and Close ${at.close} are not where ${first.name} has them, ${first.top} and ${first.close}`);
+          await expandBesideClose(sheet, where);
+          const body = await sheet.locator("[data-pane-body]").first().evaluate((el) => (el as unknown as El).clientHeight);
+          assert.ok(body >= 120, `${where}: ${body} px of body`);
+          if (scale === 1) await shots.take(dm, `fe15-a-${width}x${height}-${name.toLowerCase()}`);
+          const on = await bodyPoint(sheet);
+          await dm.mouse.move(on.x, on.y);
+          await dm.mouse.wheel(0, 300);
+          await dm.mouse.wheel(0, -120);
+          await sleep(100);
+          assert.deepEqual(await readCamera(dm), camera, `${where}: a wheel over the sheet moved the map`);
+          await sheet.getByRole("button", { name: `Close ${name}` }).click();
+        }
+      }
+    }
+  });
+
+  test("fe15-b. a tap on Expand sheet fills the screen, and another brings the sheet back to its resting height", async () => {
+    await setUp(dm, { width: 390, height: 844, scale: 1 });
+    const sheet = await openPanel(dm, "Token");
+    const normal = await steadyRect(sheet);
+    const button = sheet.getByRole("button", { name: "Expand sheet" });
+    const drawn = () => button.locator("svg").innerHTML();
+    const up = await drawn();
+    assert.equal(await button.getAttribute("aria-pressed"), "false");
+    await touchTap(dmCdp, dm, await middleOf(button));
+    await waitFor("full", async () => (await sheet.getAttribute("aria-modal")) === "true" || null, 3_000);
+    assert.equal(await settled(sheet), "rest");
+    const full = await rectOf(sheet);
+    assert.deepEqual([full.top, full.height], [0, 844], "the full sheet does not span the screen");
+    assert.equal(await button.getAttribute("aria-pressed"), "true");
+    assert.notEqual(await drawn(), up, "the chevron still points up in a full sheet");
+    await expandBesideClose(sheet, "full");
+    await shots.take(dm, "fe15-b-full");
+    await touchTap(dmCdp, dm, await middleOf(button));
+    await waitFor("normal", async () => (await sheet.getAttribute("aria-modal")) === null || null, 3_000);
+    assert.equal(await settled(sheet), "rest");
+    assert.deepEqual(await steadyRect(sheet), normal);
+    assert.equal(await drawn(), up);
+    await sheet.getByRole("button", { name: "Close Token" }).click();
+  });
+
+  test("fe15-c. in a fight at 320 x 568 at 130% the sheet under the dock keeps 120 px of body, and filled, with the dock's two buttons beside Expand sheet, its header takes a second line", async () => {
+    await ops.send({
+      t: "encounter.start",
+      entries: [
+        { id: uuidv7(), tokenId: run.goblins[0], value: 18 },
+        { id: uuidv7(), tokenId: run.thorn.id, value: 15 },
+      ],
+    });
+    await ops.send({ t: "encounter.next" });
+    const spell = uuidv7();
+    await ops.send({ t: "actor.effect.add", target: { tokenId: run.goblins[1] }, effect: { id: spell, key: "concentrating", spell: "Hex" } });
+    try {
+      await setUp(dm, { width: 320, height: 568, scale: 1.3 });
+      await touchTap(dmCdp, dm, await cellPoint(dm, { x: 6, y: 3 }));
+      await dm.getByRole("dialog", { name: "Goblin 1 actions" }).waitFor();
+      // Damage to a creature holding a spell asks for its Concentration save, the alert the sheet folds into the dock's second button. A card comes only for what arrives while the page is open.
+      await ops.send({ t: "actor.hp", target: { tokenId: run.goblins[1] }, change: { kind: "damage", amount: 1 } });
+      await dm.locator('[data-alert="concentration"]').first().waitFor({ state: "attached" });
+      const sheet = await openPanel(dm, "Log");
+      const dock = dm.locator("[data-rvtt-dock]");
+      await dock.waitFor();
+      const normal = await steadyRect(sheet);
+      const header = sheet.locator("header").first();
+      const oneLine = (await rectOf(header)).height;
+      const bodyPx = () => sheet.locator("[data-pane-body]").first().evaluate((el) => (el as unknown as El).clientHeight);
+      assert.ok((await bodyPx()) >= 120, `${await bodyPx()} px of body under the dock`);
+      await shots.take(dm, "fe15-c-dock-on-edge");
+      const expand = sheet.getByRole("button", { name: "Expand sheet" });
+      await touchTap(dmCdp, dm, await middleOf(expand));
+      await waitFor("full", async () => (await sheet.getAttribute("aria-modal")) === "true" || null, 3_000);
+      assert.equal(await settled(sheet), "rest");
+      await sheet.getByRole("button", { name: /^Show Goblin 1 actions/ }).waitFor();
+      await sheet.getByRole("button", { name: /^Concentration save/ }).waitFor();
+      assert.equal(await sheet.locator("[data-rvtt-dock-action]").count(), 2, "the header holds the token's button and the alert's");
+      await shots.take(dm, "fe15-c-dock-in-header");
+      const box = await rectOf(header);
+      assert.ok(box.height > oneLine + 10, `the header kept one line, ${box.height} px, with five buttons in it`);
+      for (const b of await header.locator("button").all()) {
+        const r = await rectOf(b);
+        assert.ok(r.left >= box.left && r.right <= box.right + 0.5, `${await b.getAttribute("aria-label")} runs past the header`);
+      }
+      await expandBesideClose(sheet, "full, with the dock's buttons");
+      await touchTap(dmCdp, dm, await middleOf(expand));
+      await waitFor("normal", async () => (await sheet.getAttribute("aria-modal")) === null || null, 3_000);
+      await dock.waitFor();
+      assert.deepEqual(await steadyRect(sheet), normal);
+      await sheet.getByRole("button", { name: "Close Log" }).click();
+    } finally {
+      await ops.send({ t: "actor.effect.remove", target: { tokenId: run.goblins[1] }, effectId: spell });
+      await ops.send({ t: "actor.hp", target: { tokenId: run.goblins[1] }, change: { kind: "heal", amount: 1 } });
+      await ops.send({ t: "encounter.end" });
+    }
+  });
+
+  test("fe15-d. while Back asks, Expand sheet and Close stay together at the right, and Expand sheet steps aside where the question leaves it no room", async () => {
+    for (const view of [
+      { width: 390, height: 844, scale: 1, fits: true },
+      { width: 320, height: 568, scale: 1.3, fits: false },
+    ]) {
+      const where = `${view.width} x ${view.height} at ${view.scale * 100}%`;
+      await setUp(dm, view);
+      const sheet = await openPanel(dm, "Characters");
+      const back = sheet.getByRole("button", { name: "Back to Characters" });
+      if (await back.count()) await back.click();
+      await sheet.getByRole("button", { name: "New character", exact: true }).click();
+      const close = sheet.getByRole("button", { name: "Close Characters" });
+      const atRest = (await rectOf(close)).left;
+      await expandBesideClose(sheet, `${where}, before the question`);
+      await sheet.getByLabel("Max HP", { exact: true }).fill("20");
+      await back.click();
+      const ask = sheet.getByRole("button", { name: "Discard changes?" });
+      await ask.first().waitFor();
+      await shots.take(dm, `fe15-d-asking-${view.width}`);
+      assert.ok(Math.abs((await rectOf(close)).left - atRest) <= 0.5, `${where}: Close moved while Back asks`);
+      const expand = sheet.getByRole("button", { name: "Expand sheet" });
+      if (view.fits) {
+        await expandBesideClose(sheet, `${where}, while Back asks`);
+        assert.ok((await rectOf(ask.first())).right <= (await rectOf(expand)).left, `${where}: the question runs under Expand sheet`);
+      } else {
+        assert.equal(await expand.count(), 0, `${where}: Expand sheet stayed in a header with no room for it`);
+        assert.ok((await rectOf(ask.first())).right <= (await rectOf(close)).left, `${where}: the question runs under Close`);
+      }
+      await ask.first().click();
+      await sheet.getByRole("button", { name: "New character", exact: true }).waitFor();
+      await expandBesideClose(sheet, `${where}, after the answer`);
+      await sheet.getByRole("button", { name: "Close Characters" }).click();
+    }
+  });
+
+  test("fe15-e. a map pane standing as a bottom sheet keeps its content's height and has no Expand sheet", async () => {
+    await setUp(dm, { width: 390, height: 844, scale: 1 });
+    const pane = await openLabel(0);
+    const box = await steadyRect(pane);
+    assert.ok(Math.abs(box.height - 422) > 4, "the label pane takes the panels' resting height, half the screen");
+    assert.equal(await pane.getByRole("button", { name: "Expand sheet" }).count(), 0);
+    await pane.getByRole("button", { name: /^Close/ }).click();
   });
 
   test("13. a second touch during the slide reaches nothing: a checkbox does not flip, and Close and Export do nothing", async () => {
@@ -2674,6 +2832,22 @@ async function fillScreen(sheet: Locator, scale: number, where: string): Promise
   return normal;
 }
 
+/** Expand sheet drawn whole just before Close on the same line, its icon centered in it to the pixel, with the title clear of it. */
+async function expandBesideClose(sheet: Locator, where: string): Promise<void> {
+  const expand = sheet.getByRole("button", { name: "Expand sheet" });
+  const [button, icon, close] = [await rectOf(expand), await rectOf(expand.locator("svg")), await rectOf(sheet.getByRole("button", { name: /^Close / }).first())];
+  assert.ok(button.width >= 43.5 && button.height >= 43.5, `${where}: Expand sheet is ${button.width} x ${button.height}`);
+  assert.ok(Math.abs(button.top - close.top) <= 0.5 && Math.abs(button.height - close.height) <= 0.5, `${where}: Expand sheet and Close are not on one line`);
+  assert.ok(button.right <= close.left + 0.5 && close.left - button.right <= 12, `${where}: Expand sheet ends at ${button.right}, and Close starts at ${close.left}`);
+  const off = [icon.left + icon.right - button.left - button.right, icon.top + icon.bottom - button.top - button.bottom].map((n) => Math.abs(n) / 2);
+  assert.ok(off.every((n) => n <= 0.5), `${where}: the chevron stands ${off.join(" and ")} px off its button's middle`);
+  const title = sheet.locator("header h2").first();
+  if (await title.isVisible()) {
+    const t = await rectOf(title);
+    assert.ok(t.right <= button.left + 0.5 || t.bottom <= button.top + 0.5 || t.top >= button.bottom - 0.5, `${where}: Expand sheet covers the title`);
+  }
+}
+
 type CornerPage = { requestAnimationFrame(fn: () => void): number; getComputedStyle(el: unknown): { borderTopLeftRadius: string; borderTopRightRadius: string } };
 
 /** The sheet's two top corner radii as the browser draws them now, in its own pixels. */
@@ -2750,7 +2924,6 @@ async function grabberFit(surface: Locator): Promise<{ pill: Rect; area: Rect; s
       const r = n.getBoundingClientRect();
       return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height };
     };
-    // The visually hidden Expand sheet button is 1 px square: no line of its own.
     const parts = () => Array.from(area.querySelectorAll("button, h2, h3, strong, p, input")).map(box).filter((r) => r.width > 2 && r.height > 2);
     const p = box(pill);
     const at = doc.elementFromPoint((p.left + p.right) / 2, (p.top + p.bottom) / 2);

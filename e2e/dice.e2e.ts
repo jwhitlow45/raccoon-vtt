@@ -1022,6 +1022,42 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
     assert.deepEqual(playerConsole.errors, []);
   });
 
+  test("fe15-dice. with a result showing in the resting Dice sheet, the d20 row is whole at 320 x 568 at 130%, and Adv and Dis with it at 390 x 844 at 200% and 320 x 568 at 100%", async () => {
+    const modes = '[role="group"][aria-label="For the next roll"]';
+    const pair = [`${modes} button[aria-label="Adv, Advantage"]`, `${modes} button[aria-label="Dis, Disadvantage"]`];
+    try {
+      for (const { width, height, scale, whole } of [
+        { width: 320, height: 568, scale: 1.3, whole: [] },
+        // 200% comes down to 150% on this phone.
+        { width: 390, height: 844, scale: 2, whole: pair },
+        { width: 320, height: 568, scale: 1, whole: pair },
+      ]) {
+        const where = `${width} x ${height} at ${Math.round(scale * 100)}%`;
+        await player.setViewportSize({ width, height });
+        await player.evaluate((s) => localStorage.setItem("rvtt.uiScale", String(s)), scale);
+        await player.goto(`${server.origin}/r/${run.roomId}`);
+        await player.getByRole("status", { name: "Connected" }).first().waitFor();
+        // The next step's row would take its room from the sheet's body, as in step 6.
+        await dismissNextStep(player);
+        await openDicePhone(player);
+        await rollWithEnter(player, playerSocket, "1d20+3");
+        await settled(player);
+        await shots.take(player, `fe15-dice-${width}-${Math.round(scale * 100)}`);
+        const body = await player.locator('dialog[data-rvtt-sheet][aria-label="Dice"] [data-pane-body]').boundingBox();
+        assert.ok(body, `${where}: the Dice sheet's body`);
+        for (const selector of ['button[aria-label="Add a d20"]', ...whole]) {
+          const box = (await player.locator(selector).first().boundingBox())!;
+          assert.ok(box.y >= body.y - 1 && box.y + box.height <= body.y + body.height + 1, `${selector} at ${where}: ${box.y}-${box.y + box.height} in ${body.y}-${body.y + body.height}`);
+        }
+      }
+    } finally {
+      await player.setViewportSize({ width: 375, height: 667 });
+      await player.evaluate(() => localStorage.setItem("rvtt.uiScale", "1"));
+      await player.goto(`${server.origin}/r/${run.roomId}`);
+      await player.getByRole("status", { name: "Connected" }).first().waitFor();
+    }
+  });
+
   test("7. with two panels, Dice rolls in the bottom pane, and Pat's roll makes no toast while Dice shows there", async () => {
     // The bottom pane counts as on screen (docs/design/design-v1-split-panel.md 3, docs/design/design-v1-dice.md 8.5).
     await openSideTab(dm, "Initiative");
@@ -2434,9 +2470,9 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
     await shots.take(player, "trh-1-thorn-landed");
   });
 
-  test("trh-1b. a phone sheet below its cap grows upward by the line: its scroll stays 0, the box stays, and the whole throw plays", async (t) => {
-    // A tall phone, since every stat block outgrows a 390 x 844 sheet's cap: here the Sprite's panel, its HP and its block open, fits below it.
-    const context = await browser.newContext({ viewport: { width: 390, height: 2600 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  test("trh-1b. in a phone sheet its content does not fill, the line goes in and the sheet keeps its height, the box stays, and the whole throw plays", async (t) => {
+    // A tall phone, since every stat block outgrows a 390 x 844 sheet: here the Sprite's panel, its HP and its block open, leaves room under it.
+    const context = await browser.newContext({ viewport: { width: 390, height: 2800 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
     try {
       await context.addCookies(await dmContext.cookies(server.origin));
       const page = await context.newPage();
@@ -2455,30 +2491,26 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
       const sheet = page.locator('dialog[data-rvtt-sheet][aria-label="Token"]');
       const size = async () => ({ height: (await sheet.boundingBox())!.height });
       await sleep(400);
-      const cap = await sheet.evaluate((d) => {
-        // The sheet's cap: its max-height as the layout works it out, read by asking for the whole window for one synchronous layout.
-        const e = d as unknown as { style: { height: string }; getBoundingClientRect(): { height: number } };
-        const was = e.style.height;
-        e.style.height = "100vh";
-        const h = e.getBoundingClientRect().height;
-        e.style.height = was;
-        return h;
-      });
       const before = await size();
-      assert.ok(before.height < cap - 49, `the sheet stands below its cap: ${before.height} of ${cap} px`);
       const box = abilityBox(panel, "Dexterity");
+      const room = await sheet.locator("[data-pane-body]").first().evaluate((el) => {
+        // The body's children end this far over its foot, since `scrollHeight` never reads below the box's own height.
+        const e = el as unknown as { getBoundingClientRect(): { bottom: number }; lastElementChild: { getBoundingClientRect(): { bottom: number } } };
+        return e.getBoundingClientRect().bottom - e.lastElementChild.getBoundingClientRect().bottom;
+      });
+      assert.ok(room > 49, `the content leaves ${room} px of the sheet empty, under the line's own height`);
       await watchHeader(box);
       await pickRow(page, panel, "Dexterity", /^Dexterity check/);
       const w = await headerSeen(page, "the total", (w) => w.totalAt !== null);
       const after = await size();
       const pane = await scrollerOf(box);
-      assert.ok(after.height > before.height + 40, `the sheet grew by the line: ${before.height} then ${after.height} px`);
-      assert.equal(pane.scrollTop, 0, "the content did not scroll");
+      assert.ok(Math.abs(after.height - before.height) <= 0.5, `the sheet changed its height for the line: ${before.height} then ${after.height} px`);
+      assert.ok(pane.scrollTop > 40, `the content did not scroll by the line: ${pane.scrollTop} px`);
       assert.ok(w.maxDrift <= 1, `the box moved ${w.maxDrift} px`);
       assert.equal(w.canvasIn, "own", "the dice threw in the sheet's tray");
-      assert.ok(w.canvasGoneAt === null || w.canvasGoneAt >= w.totalAt!, "the sheet's growth did not end the throw before its total");
+      assert.ok(w.canvasGoneAt === null || w.canvasGoneAt >= w.totalAt!, "the line did not end the throw before its total");
       assert.ok(w.totalAt! - w.canvasAt! >= 700, `the throw played to its landing: ${Math.round(w.totalAt! - w.canvasAt!)} ms`);
-      await shots.take(page, "trh-1b-sheet-grew");
+      await shots.take(page, "trh-1b-short-content");
       assert.deepEqual(quiet.errors, []);
     } finally {
       await context.close();
@@ -2687,6 +2719,8 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
       await settled(player);
     }
     const box = abilityBox(sheet, "Dexterity");
+    // The resting sheet cuts Wisdom's box by a few px, which the press would scroll in by itself.
+    await abilityBox(sheet, "Wisdom").scrollIntoViewIfNeeded();
     const before = await scrollerOf(box);
     await watchHeader(box);
     await pickRow(player, sheet, "Wisdom", /^Wisdom check/);

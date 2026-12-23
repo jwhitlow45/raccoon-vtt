@@ -232,8 +232,7 @@ async function assertHeaderFits(sheet: Locator, scale: number, label: string): P
   const buttons = await header.locator("button").evaluateAll((els) =>
     els
       .map((e) => ({ name: e.getAttribute("aria-label") ?? e.textContent ?? "", step: e.hasAttribute("data-sheet-step"), r: e.getBoundingClientRect() }))
-      // An upright sheet's Expand sheet button is visually hidden until it has keyboard focus (docs/design/design-v1-sheet-swipe.md 4.7), so it is no target on screen. Every other header button is held to the rule.
-      .filter(({ name, step, r }) => r.width > 0 && (step || name !== "Expand sheet"))
+      .filter(({ r }) => r.width > 0)
       .map(({ name, step, r }) => ({ name, step, left: r.left, right: r.right, h: r.height })),
   );
   assert.ok(buttons.length > 0, `${label}: the header has no buttons`);

@@ -5,14 +5,15 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
-import { ConsoleWatch, openSideTab, OpSocket, pagePoint, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { ConsoleWatch, openSideTab, OpSocket, pagePoint, Shots, sideTabName, sleep, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 
 /**
  * Sticky footers sit flush on the foot of the box that scrolls them
  * (LP7-CHROME-OWNER-1): the Log's composer in the side panel, in the lower
  * of two panels, in a phone's sheet at its normal height and full screen,
  * and in the very short sheet, a group save's Apply, and a popover's
- * "Scroll for more". A sticky box keeps inside its scroller's padding, so
+ * "Scroll for more". Under content shorter than its pane, the composer and
+ * Apply stand at that foot too. A sticky box keeps inside its scroller's padding, so
  * at `bottom: 0` each stood a padding's height above the edge, with what
  * scrolled showing under it.
  *
@@ -95,6 +96,34 @@ async function flush(footer: Locator, where: string): Promise<void> {
   assert.ok(at.covered, `${where}: something scrolled shows under the footer`);
 }
 
+/** Where the footer stands in a pane its content leaves room in: its foot above the pane's, in screen px, and whether the content does leave room. */
+async function restsAt(footer: Locator): Promise<{ gap: number; short: boolean }> {
+  return footer.evaluate((node) => {
+    const el = node as unknown as El;
+    const pane = el.closest("[data-pane-body]");
+    if (!pane) throw new Error("the footer has no pane around it");
+    return { gap: Math.round((pane.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom) * 10) / 10, short: pane.scrollHeight <= pane.clientHeight + 1 };
+  });
+}
+
+/** A group save's Apply at the foot of a pane its rows leave room in. The DM's Guide link follows the save, one short scroll down, so the pane is read from its top. */
+async function applyAtFoot(footer: Locator, where: string): Promise<void> {
+  const at = await footer.evaluate((node) => {
+    const el = node as unknown as El & { previousElementSibling: El };
+    const pane = el.closest("[data-pane-body]")!;
+    pane.scrollTop = 0;
+    return { gap: pane.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom, room: el.getBoundingClientRect().top - el.previousElementSibling.getBoundingClientRect().bottom };
+  });
+  assert.ok(Math.abs(at.gap) <= 1, `${where}: Apply's foot stands ${at.gap} px above its pane's`);
+  assert.ok(at.room > 20, `${where}: the rows fill the pane, ${at.room} px short of Apply, so this step tests nothing`);
+}
+
+async function flushWhenShort(footer: Locator, where: string): Promise<void> {
+  const at = await restsAt(footer);
+  assert.ok(at.short, `${where}: the content fills the pane, so this step tests nothing`);
+  assert.ok(Math.abs(at.gap) <= 1, `${where}: the footer stands ${at.gap} px above its pane's foot`);
+}
+
 async function setUp(page: Page, view: { width: number; height: number; scale: number }): Promise<void> {
   await page.setViewportSize({ width: view.width, height: view.height });
   // The interface size is read from this origin's storage, so the page is on the room before it is set.
@@ -143,7 +172,7 @@ describe("raccoon-vtt: sticky footers sit on their pane's foot", { timeout: 600_
     rmSync(work, { recursive: true, force: true });
   });
 
-  test("0. a DM's room with two goblins, Pat, and a Log long enough to scroll anywhere", async () => {
+  test("0. a DM's room with two goblins and Pat", async () => {
     await dm.goto(`${server.origin}/`);
     await dm.getByLabel("Room name").fill(run.roomName);
     await dm.getByLabel("Your name").fill("Dana the DM");
@@ -172,6 +201,30 @@ describe("raccoon-vtt: sticky footers sit on their pane's foot", { timeout: 600_
     for (const [i, id] of run.goblins.entries()) {
       await ops.send({ t: "token.create", token: { id, sceneId: run.sceneId, size: "medium", visibility: "all", kind: "monster", name: "Goblin", x: 6 + 2 * i, y: 4, disposition: "hostile", actor: { inline: actor(10, { srdId: "goblin-warrior" }) } } });
     }
+    await setUp(pat, { width: 390, height: 844, scale: 1 });
+  });
+
+  test("fe15-foot-1. with two lines in the Log, its composer stands at the foot of a phone's sheet, at rest and full screen, and of the side panel", async () => {
+    for (const text of ["The door grinds open.", "Something moves behind the pillars."]) await ops.send({ t: "log.chat", text });
+    for (const scale of [1, 1.3]) {
+      await setUp(pat, { width: 390, height: 844, scale });
+      const sheet = await logSheet(pat);
+      await waitFor("the chat in Pat's Log", async () => ((await sheet.getByText("Something moves behind the pillars.").count()) > 0 ? true : null));
+      // At 130% two lines fill the resting sheet.
+      if (scale === 1) await flushWhenShort(sheet.locator("form").last(), "the Log at rest at 100%");
+      await shots.take(pat, `fe15-foot-1-rest-${scale * 100}`);
+      await sheet.getByRole("button", { name: "Expand sheet" }).tap();
+      await waitFor("the sheet full", async () => ((await sheet.getAttribute("aria-modal")) === "true" ? true : null));
+      await flushWhenShort(sheet.locator("form").last(), `the Log full screen at ${scale * 100}%`);
+    }
+    await openSideTab(dm, "Log");
+    const tab = dm.getByRole("tabpanel", { name: sideTabName("Log") });
+    await tab.getByText("Something moves behind the pillars.").waitFor();
+    await flushWhenShort(tab.locator("form").last(), "the Log's tab");
+    await shots.take(dm, "fe15-foot-1-side");
+  });
+
+  test("0b. a Log long enough to scroll anywhere", async () => {
     for (let i = 0; i < 40; i++) await ops.send({ t: "log.chat", text: `Aboleth ${i + 1} is back on their feet.` });
     await waitFor("the chat in the DM's view", () => ((dmSocket.state?.log.length ?? 0) >= 40 ? true : null));
     await setUp(pat, { width: 390, height: 844, scale: 1 });
@@ -240,6 +293,55 @@ describe("raccoon-vtt: sticky footers sit on their pane's foot", { timeout: 600_
     } finally {
       await dm.setViewportSize({ width: 1280, height: 800 });
     }
+  });
+
+  test("fe15-foot-2. a group save with few creatures has Apply at the foot of a tall pane, opened from Dice and from Areas, and in view at the foot of a resting phone sheet", async () => {
+    const applyFoot = (root: Locator) => root.getByRole("button", { name: /^Apply/ }).first().locator("xpath=ancestor::div[contains(@style, 'sticky')][1]");
+    // Step 3's save, still open in Dice.
+    await dm.setViewportSize({ width: 1280, height: 2000 });
+    const dice = dm.getByRole("tabpanel", { name: sideTabName("Dice") }).or(dm.getByRole("group", { name: /^Dice below/ }));
+    await applyFoot(dice).waitFor();
+    await shots.take(dm, "fe15-foot-2-dice");
+    await applyAtFoot(applyFoot(dice), "the group save in Dice");
+    // The same save on a phone's sheets, at rest.
+    for (const view of [{ width: 390, height: 844 }, { width: 375, height: 667 }, { width: 320, height: 568 }]) {
+      await dm.setViewportSize(view);
+      const sheet = dm.locator('dialog[data-rvtt-sheet][aria-label="Dice"]');
+      // The Panels button also closes an open sheet, and Dice may open by itself a moment after the resize, so each look takes one step.
+      await waitFor("the Dice sheet", async () => {
+        if (await sheet.isVisible()) return true;
+        const pick = dm.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Dice/ });
+        await ((await pick.isVisible()) ? pick : dm.locator('nav[aria-label="Tools"] button[title="Panels"]')).click({ timeout: 2_000 }).catch(() => undefined);
+        await sleep(400);
+        return null;
+      });
+      await applyFoot(sheet).waitFor();
+      await flush(applyFoot(sheet), `the group save in Dice at ${view.width} x ${view.height}`);
+      const [apply, box] = [(await sheet.getByRole("button", { name: /^Apply/ }).first().boundingBox())!, (await sheet.boundingBox())!];
+      assert.ok(apply.y >= box.y && apply.y + apply.height <= box.y + box.height, `Apply is out of view at ${view.width} x ${view.height}`);
+      await shots.take(dm, `fe15-foot-2-dice-${view.width}`);
+      await sheet.getByRole("button", { name: "Close Dice" }).click();
+    }
+    await dm.setViewportSize({ width: 1280, height: 2000 });
+    // From an area over one goblin.
+    const templateId = uuidv7();
+    await ops.send({ t: "template.create", template: { id: templateId, sceneId: run.sceneId, shape: "sphere", size: 5, origin: { x: 6.5, y: 4.5, z: 0 }, yaw: 0, includeOrigin: true, color: "#e5484d", label: "Cinders", ownerId: dmSocket.you!.memberId, visibility: "all" } });
+    await openSideTab(dm, "Areas");
+    const areas = dm.getByRole("tabpanel", { name: sideTabName("Areas") });
+    await areas.getByRole("button", { name: /^Save and damage/ }).first().click();
+    // The open save asks first: it holds no rolls, so it may go.
+    const replace = areas.getByRole("button", { name: /^Discard/ });
+    await waitFor("the area's save or its question", async () => ((await replace.count()) + (await areas.getByRole("radiogroup", { name: "What they roll" }).count()) > 0 ? true : null));
+    if ((await areas.getByRole("radiogroup", { name: "What they roll" }).count()) === 0) await replace.first().click();
+    await areas.getByRole("radiogroup", { name: "What they roll" }).getByRole("radio", { name: "No save" }).check({ force: true });
+    const damage = areas.getByLabel("Damage", { exact: true });
+    await damage.fill("10");
+    await damage.blur();
+    await applyFoot(areas).waitFor();
+    await shots.take(dm, "fe15-foot-2-areas");
+    await applyAtFoot(applyFoot(areas), "the group save in Areas");
+    await ops.send({ t: "template.delete", templateId });
+    await dm.setViewportSize({ width: 1280, height: 800 });
   });
 
   test("4. a phone's sheet: the Log at its normal height and full screen, upright, at 100% and 130%", async () => {

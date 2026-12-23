@@ -448,7 +448,6 @@ describe("weather over the map", { concurrency: false }, () => {
     await pat.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Menu/ }).click();
     const sheet = pat.locator('dialog[data-rvtt-sheet][aria-label="Menu"]');
     await sheet.waitFor();
-    // Expand sheet shows only with focus, as a keyboard reaches it.
     await sheet.getByRole("button", { name: "Expand sheet" }).focus();
     await pat.keyboard.press("Enter");
     await sleep(500);

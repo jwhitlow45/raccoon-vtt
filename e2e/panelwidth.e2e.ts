@@ -995,7 +995,7 @@ describe("raccoon-vtt: a side panel that resizes, and a sheet with a mouse", { t
       assert.equal(await dm.evaluate(() => (globalThis as unknown as Win).matchMedia("(any-pointer: fine)").matches), true, "a desktop context has a mouse");
     });
 
-    test("PS-B sm-1. a phone with touch only: no arrows, Expand sheet hidden as today, the grabber 5 px down", async () => {
+    test("PS-B sm-1. a phone with touch only: no arrows, Expand sheet before Close, the grabber 5 px down", async () => {
       const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
       try {
         await phone.addCookies(await dmContext.cookies(server.origin));
@@ -1007,9 +1007,11 @@ describe("raccoon-vtt: a side panel that resizes, and a sheet with a mouse", { t
         assert.equal(await downOf(sheet).count(), 0);
         assert.equal(await bandOf(sheet).count(), 0);
         const expand = sheet.getByRole("button", { name: "Expand sheet" });
-        assert.equal(await expand.count(), 1, "the hidden Expand sheet");
+        assert.equal(await expand.count(), 1, "one Expand sheet");
         const box = await rectOf(expand);
-        assert.ok(box.width <= 1 && box.height <= 1, `Expand sheet shows at ${box.width} x ${box.height}`);
+        near(box.width, 44, "Expand sheet's width");
+        near(box.height, 44, "Expand sheet's height");
+        near((await rectOf(sheet.getByRole("button", { name: "Close Log" }))).left - box.right, 4, "the gap to Close");
         const header = await rectOf(sheet.locator("[data-sheet-grab]").first());
         const grabber = await rectOf(sheet.locator("[data-sheet-grabber]"));
         near(grabber.top - header.top, 5, "the grabber's place");
@@ -1024,7 +1026,7 @@ describe("raccoon-vtt: a side panel that resizes, and a sheet with a mouse", { t
       const sheet = await openPanel(dm, "Log");
       await checkStrip(sheet, 1, "the Log at 700 x 900", true);
       await checkAlignment(sheet, "the Log at 700 x 900");
-      assert.equal(await sheet.getByRole("button", { name: "Expand sheet" }).count(), 1, "Up is Expand sheet, and the hidden one is not drawn");
+      assert.equal(await sheet.getByRole("button", { name: "Expand sheet" }).count(), 1, "Up is Expand sheet, and the one before Close is not drawn");
       assert.equal(await upOf(sheet).getAttribute("aria-label"), "Expand sheet");
       assert.equal(await downOf(sheet).getAttribute("aria-label"), "Put away sheet");
       await shots.take(dm, "psb-log-700x900-normal");
