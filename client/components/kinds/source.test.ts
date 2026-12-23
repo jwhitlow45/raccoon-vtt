@@ -6,7 +6,8 @@ import { clientFiles, stripComments, type SourceFile } from "../../../scripts/st
  * What the types can't hold about the kinds, read from the source:
  *
  * - No screen gives one a look. A kind's props leave `style` and `className`
- *   out, but a spread can still carry them in.
+ *   out, and what a spread carries in is dropped (look.ts `lookless`,
+ *   kinds.test.ts). Written out, it is a mistake to say here.
  * - A Main stands at most once in a card or a sheet, or it is not the main.
  *   The source shows that only within one component, so that is what is
  *   held. Two in one ActionRow are two steps, one of them solid at a time.

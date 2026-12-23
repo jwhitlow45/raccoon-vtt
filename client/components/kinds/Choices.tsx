@@ -6,7 +6,7 @@ import { useHeld } from "../Held.tsx";
 import { Icon } from "../Icon.tsx";
 import { useMeasuring } from "../measuring.ts";
 import { addsWords, useTooltip } from "../Tooltip.tsx";
-import { framed, wear } from "./look.ts";
+import { framed, lookless, wear } from "./look.ts";
 import { Words, type OwnProps } from "./Press.tsx";
 import { SIGNS, type OwnIcon } from "./signs.ts";
 
@@ -185,12 +185,12 @@ const CHECK_IN = 6;
  * thing is a Remove.
  */
 export function Pill(props: Omit<OwnProps, "ref"> & { children: string; picked?: boolean; out?: boolean; leading?: ReactNode }) {
-  const { children, picked, out, leading, disabled: ownDisabled, search, ...rest } = props;
+  const { children, picked, out, leading, disabled: ownDisabled, search, ...rest } = lookless(props);
   const disabled = useHeld(ownDisabled);
   const on = out === true || picked === true;
   const { style, ...marks } = wear("pick", disabled ? (on ? "offChosen" : "off") : on ? "chosen" : "rest");
   return (
-    <button type="button" {...marks} aria-pressed={out ? undefined : on} aria-label={out ? `Take out ${children}` : undefined} data-search={search} {...rest} disabled={disabled} style={{ ...style, ...CENTERED, position: "relative", maxWidth: "100%" }}>
+    <button type="button" aria-pressed={out ? undefined : on} aria-label={out ? `Take out ${children}` : undefined} data-search={search} {...rest} {...marks} disabled={disabled} style={{ ...style, ...CENTERED, position: "relative", maxWidth: "100%" }}>
       {on && !out ? <Icon name={SIGNS.check} size={CHECK} style={{ position: "absolute", left: CHECK_IN, top: "50%", marginTop: -CHECK / 2 }} /> : null}
       {leading}
       <Words>{children}</Words>

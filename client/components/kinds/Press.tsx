@@ -5,7 +5,7 @@ import { useHeld } from "../Held.tsx";
 import { Icon, type IconName } from "../Icon.tsx";
 import { Spinner } from "../Loading.tsx";
 import { addsWords, useTooltip } from "../Tooltip.tsx";
-import { LOOKS, wear } from "./look.ts";
+import { LOOKS, lookless, wear } from "./look.ts";
 import { signHang } from "./signs.ts";
 
 /** What every kind takes from a caller: names, ids and handlers. Never a style, so a screen can't draw a kind its own way. */
@@ -101,7 +101,7 @@ export function Press(
     besides?: ReactNode;
   },
 ) {
-  const { kind, state = "rest", face, others = [], alone, busy, off, href, out, shape, start, submit, edges, besides, search, title, disabled: ownDisabled, onClick, onPointerEnter, onPointerLeave, onPointerDown, onPointerUp, onPointerCancel, onClickCapture, onFocus, onBlur, ref, ...rest } = props;
+  const { kind, state = "rest", face, others = [], alone, busy, off, href, out, shape, start, submit, edges, besides, search, title, disabled: ownDisabled, onClick, onPointerEnter, onPointerLeave, onPointerDown, onPointerUp, onPointerCancel, onClickCapture, onFocus, onBlur, ref, ...rest } = lookless(props);
   const disabled = useHeld(ownDisabled);
   const isOff = disabled || off === true;
   const shownState: KindState = isOff ? (state === "chosen" ? "offChosen" : "off") : busy ? "busy" : state;
@@ -126,12 +126,14 @@ export function Press(
     ...shape,
   };
   const common = {
-    ...marks,
-    "data-hang": LOOKS[kind].hang > 0 ? "" : undefined,
     "data-search": search,
     "aria-busy": busy ? true : undefined,
     "aria-disabled": off && !disabled ? true : undefined,
     ...rest,
+    // Last, since globals.css draws by them.
+    "data-taps": undefined,
+    ...marks,
+    "data-hang": LOOKS[kind].hang > 0 ? "" : undefined,
     "aria-label": name,
     title: alone ? undefined : title,
     ...(alone ? tooltip.anchor({ ...handlers, "aria-describedby": rest["aria-describedby"] }) : handlers),

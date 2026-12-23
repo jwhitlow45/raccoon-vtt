@@ -5,7 +5,7 @@ import { KIND_COLORS, LOOKS } from "./look.ts";
 
 const { createElement: h } = await import("react");
 const { renderToStaticMarkup: html } = await import("react-dom/server");
-const { Act, ActionRow, Add, ChooseLong, ChooseOne, Go, GoRow, Leave, Main, Open, OpenLine, Pill, Remove, RemoveStep, Step, SwitchView, TurnOn, TurnOnMark, Type } = await import("./index.ts");
+const { Act, ActionRow, Add, ChooseLong, ChooseOne, FillIn, Go, GoLink, GoRow, Leave, Main, Open, OpenLine, Pill, Remove, RemoveStep, Step, SwitchView, TurnOn, TurnOnInBar, TurnOnMark, Type, TypeAlone, TypeLong } = await import("./index.ts");
 const { StandContext } = await import("./stand.ts");
 const { Held } = await import("../Held.tsx");
 
@@ -126,6 +126,41 @@ describe("what a control says of its state", () => {
       assert.ok(markup.includes(`id="${words}"`) && markup.includes("Between 1 and 30."));
       assert.ok(!field.includes("data-taps"), "a wrong field keeps its red edge under a mouse");
     }
+  });
+});
+
+describe("a look of a caller's own", () => {
+  test("reaches no control, not even through a spread", () => {
+    // What the types refuse where it is written out.
+    const own = { className: "own", style: { color: "hotpink", margin: 99 }, "data-kind": "own" };
+    const drawn = (name: string, node: ReturnType<typeof h>) => {
+      const markup = html(node);
+      assert.ok(/ data-kind="/.test(markup), `${name} is drawn`);
+      assert.ok(!/class="[^"]*\bown\b|hotpink|margin:99|data-kind="own"/.test(markup), `${name}: ${markup}`);
+    };
+    drawn("Main", h(Main, { ...own, children: "Save" }));
+    drawn("Act", h(Act, { ...own, children: "Duplicate" }));
+    drawn("Act alone", h(Act, { ...own, icon: "edit", alone: "bare", children: "Rename" }));
+    drawn("a link", h(Go, { ...own, href: "/x", children: "Rules" }));
+    drawn("Remove", h(Remove, { ...own, onRemove: go, children: "Delete" }));
+    drawn("Leave", h(Leave, { ...own, children: "Cancel" }));
+    drawn("Add", h(Add, { ...own, children: "Add a name" }));
+    drawn("Open", h(Open, { ...own, open: false, children: "More" }));
+    drawn("OpenLine", h(OpenLine, { ...own, open: false, onClick: go, children: "Players see" }));
+    drawn("GoRow", h(GoRow, { ...own, onClick: go, children: "Mara" }));
+    drawn("GoLink", h(GoLink, { ...own, children: "Fights" }));
+    drawn("FillIn", h(FillIn, { ...own, children: "d20" }));
+    drawn("Pill", h(Pill, { ...own, children: "Bo" }));
+    drawn("Step", h(Step, { ...own, label: "How many", value: 1, min: 1, max: 8, onChange: go }));
+    drawn("SwitchView", h(SwitchView, { ...own, label: "Panels", value: "a", onChange: go, views: [{ value: "a", label: "Party" }] }));
+    drawn("ChooseOne", h(ChooseOne<string>, { ...own, label: "Theme", value: "a", onChange: go, choices: [{ value: "a", label: "Dark" }] }));
+    drawn("TurnOn", h(TurnOn, { ...own, on: false, onChange: go, children: "Snap" }));
+    drawn("TurnOnInBar", h(TurnOnInBar, { ...own, on: false, onChange: go, children: "Snap" }));
+    drawn("TurnOnMark", h(TurnOnMark, { ...own, icon: "notes", on: false, onChange: go, children: "Note" }));
+    drawn("Type", h(Type, { ...own, label: "Name" }));
+    drawn("TypeAlone", h(TypeAlone, { ...own, "aria-label": "Find" }));
+    drawn("TypeLong", h(TypeLong, { ...own, label: "Notes" }));
+    drawn("ChooseLong", h(ChooseLong, { ...own, label: "Skill" }));
   });
 });
 

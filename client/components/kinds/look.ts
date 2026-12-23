@@ -72,5 +72,11 @@ export function framed(off: boolean): CSSProperties {
   return { minWidth: 0, maxWidth: "100%", borderRadius: LOOKS.choose.box.borderRadius, backgroundColor, boxShadow: LINE_INSIDE + borderColor };
 }
 
+/** A control's props without a look of the caller's own. The types refuse one that is written out, and a spread can still carry it. */
+export function lookless<P extends object>(props: P): P {
+  const { className: _class, style: _style, ...rest } = props as P & { className?: unknown; style?: unknown };
+  return rest as P;
+}
+
 /** The states in which a tap does something. */
 const TAPS: readonly KindState[] = ["rest", "hover", "pressed", "focus", "chosen", "armed"];

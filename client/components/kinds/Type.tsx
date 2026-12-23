@@ -3,7 +3,7 @@ import { GAPS } from "../../lib/kindLooks.ts";
 import { theme } from "../../lib/theme.ts";
 import { Field, Input, Select, TextArea } from "../Field.tsx";
 import { useHeld } from "../Held.tsx";
-import { wear } from "./look.ts";
+import { lookless, wear } from "./look.ts";
 
 /**
  * What a field adds to the look it has from fieldStyle (components/Field.tsx),
@@ -22,14 +22,14 @@ function marks(off: boolean, wrong: boolean) {
  * edge.
  */
 export function Type(props: Omit<ComponentProps<typeof Field>, "style" | "className">) {
-  return <Field {...props} {...marks(useHeld(props.disabled), !!props.error)} />;
+  return <Field {...lookless(props)} {...marks(useHeld(props.disabled), !!props.error)} />;
 }
 
 /** A field named by something else on its line, or by `aria-label`: a number in a row, a search. */
 export function TypeAlone(props: Omit<ComponentProps<typeof Input>, "style" | "className"> & ({ "aria-label": string } | { "aria-labelledby": string } | { id: string })) {
   const look = marks(useHeld(props.disabled), props.error === true);
   // A number field keeps its own width and a word field takes the line's.
-  return <Input {...props} {...look} style={{ ...look.style, ...(props.type === "number" ? null : { width: "100%" }) }} />;
+  return <Input {...lookless(props)} {...look} style={{ ...look.style, ...(props.type === "number" ? null : { width: "100%" }) }} />;
 }
 
 /** A label over a control that has none of its own, 4 px apart, so they read as one thing. */
@@ -56,7 +56,7 @@ type OverLabel = { label: string; hint?: ReactNode; error?: string | null; searc
 
 /** A field of several lines. */
 export function TypeLong(props: Omit<ComponentProps<typeof TextArea>, "style" | "className" | "error"> & OverLabel) {
-  const { label, hint, error, search, ...rest } = props;
+  const { label, hint, error, search, ...rest } = lookless(props);
   const look = marks(useHeld(props.disabled), !!error);
   return (
     <Labeled label={label} hint={hint} error={error} search={search}>
@@ -67,7 +67,7 @@ export function TypeLong(props: Omit<ComponentProps<typeof TextArea>, "style" | 
 
 /** A Choose one of more than six, or of long names: the browser's own list, the best picker there is on a phone. */
 export function ChooseLong(props: Omit<ComponentProps<typeof Select>, "style" | "className" | "error"> & OverLabel) {
-  const { label, hint, error, search, ...rest } = props;
+  const { label, hint, error, search, ...rest } = lookless(props);
   const look = marks(useHeld(props.disabled), !!error);
   return (
     <Labeled label={label} hint={hint} error={error} search={search}>
