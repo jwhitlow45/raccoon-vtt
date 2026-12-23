@@ -8,7 +8,6 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import { ConsoleWatch, OpSocket, Shots, SocketWatch, openSideTab, sleep, startServer, waitFor, type Server } from "./harness.ts";
-import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 
 /**
  * Where things are, in words (the fresh-eyes positions lane), on the real
@@ -26,9 +25,10 @@ import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
  *   Left goes to the group, Right opens and goes in, Enter folds and opens.
  * - fp-3: a hex scene, 30 by 20 on hex rows: the frame sentence says 30
  *   columns and 22 rows of hexes, and a creature on hex D5 reads "Monster, D5".
- * - fp-4: the tree at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%
- *   within 1 px.
- * - fp-5: no page logged an error.
+ * - fp-4: no page logged an error.
+ *
+ * The alignment sweep measures both Outliners at every size
+ * (e2e/alignmentRoom.ts outlinerScreen).
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus forty, one file after another.
  * The other environment variables are the smoke run's (smoke.e2e.ts).
@@ -251,38 +251,7 @@ describe("Where things are, in words", { concurrency: false }, () => {
     await shots.take(dm, "fp-3-hex-outliner");
   });
 
-  test("fp-4. the tree at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130% within 1 px", async () => {
-    const lines: string[] = [];
-    const setScale = (page: Page, s: number) => page.evaluate((v) => (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void } }).localStorage.setItem("rvtt.uiScale", String(v)), s);
-    try {
-      for (const [page, who] of [[dm, "dm"], [pat, "player"]] as const) {
-        for (const size of [DESK, { width: 390, height: 844 }, { width: 320, height: 568 }]) {
-          for (const scale of [1, 1.3]) {
-            const at = `${who} ${size.width}x${size.height}${scale === 1 ? "" : "-130"}`;
-            await page.setViewportSize(size);
-            await setScale(page, scale);
-            await page.reload();
-            await page.getByRole("status", { name: "Connected" }).first().waitFor();
-            await sleep(800);
-            const panel = await openOutlinerAnywhere(page);
-            await tree(page).waitFor();
-            lines.push(...alignmentLines(await measureAlignment(panel), `${at} outliner`));
-            await shots.take(page, `fp-4-outliner-${at}`);
-          }
-        }
-      }
-    } finally {
-      for (const page of [dm, pat]) {
-        await setScale(page, 1);
-        await page.setViewportSize(DESK);
-        await page.reload();
-        await page.getByRole("status", { name: "Connected" }).first().waitFor();
-      }
-    }
-    assert.deepEqual(lines, [], "the tree out of line");
-  });
-
-  test("fp-5. no page logged an error", () => {
+  test("fp-4. no page logged an error", () => {
     assert.deepEqual(consoleWatch.errors, []);
     assert.deepEqual(patConsole.errors, []);
   });
@@ -292,16 +261,4 @@ describe("Where things are, in words", { concurrency: false }, () => {
 async function firstRowId(page: Page): Promise<string> {
   const key = await items(page).nth(1).getAttribute("data-tree-key");
   return (key ?? "").replace(/^r:token:/, "");
-}
-
-/** Opens the Outliner in the side panel at a desk, or from the Panels sheet on a phone. */
-async function openOutlinerAnywhere(page: Page): Promise<Locator> {
-  if ((await page.getByRole("tablist", { name: "Panels" }).count()) > 0) await openSideTab(page, "Outliner");
-  else {
-    await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Panels/ }).click();
-    await page.getByRole("region", { name: "Panels" }).getByRole("button", { name: "Outliner", exact: true }).click();
-  }
-  const panel = panelOf(page);
-  await panel.waitFor();
-  return panel;
 }

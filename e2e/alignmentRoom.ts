@@ -1472,6 +1472,8 @@ async function dmScreens(sweep: Sweep, page: Page, size: Size, scale: number): P
     }
   }
 
+  await outlinerScreen(sweep, page, "fe-outliner-dm");
+
   if (headers.length === 0) await sweep.missing(page, "headers", "no header place was read");
   await sweep.add(page, "headers", headerLines(headers, `${sweep.at} headers`));
 }
@@ -3373,7 +3375,19 @@ async function lifeNoticeScreen(sweep: Sweep, page: Page): Promise<void> {
   await dismissToasts(page);
 }
 
-/** Pat's screens at one size: his ask card on a phone, his fall's notice, the Ruler, a drag's stop note, and the toast of his own walk. */
+/**
+ * The Outliner (fresh-eyes announce section 9), as `screen`: its search and
+ * its tree, whose second lines name cells. The DM's holds every group with
+ * its chips, and a player's the one group of what they see.
+ */
+async function outlinerScreen(sweep: Sweep, page: Page, screen: string): Promise<void> {
+  const panel = await openPanel(page, "Outliner");
+  if (await shows(panel.getByRole("treeitem", { name: /Thorn/ }).first())) await sweep.measure(page, screen, panel);
+  else await sweep.missing(page, screen, "the Outliner listed no Thorn");
+  await closeSheets(page);
+}
+
+/** Pat's screens at one size: his ask card on a phone, his fall's notice, the Ruler, a drag's stop note, the toast of his own walk, and his Outliner. */
 async function patScreens(sweep: Sweep, page: Page, size: Size): Promise<void> {
   if (PHONE_ROOTS.has(size.name)) await askScreen(sweep, page);
   await lifeNoticeScreen(sweep, page);
@@ -3499,6 +3513,7 @@ async function patScreens(sweep: Sweep, page: Page, size: Size): Promise<void> {
   await toastScreen(sweep, page, "pat-toast-refusal", /^Could not undo/, () => refusedUndo(page, patOps, ops));
   await toastScreen(sweep, page, "pat-toast-roll", /Perception/, () => rollFor(ops, run.ids.goblin));
   await resetThorn();
+  await outlinerScreen(sweep, page, "fe-outliner-player");
 
   // Pat's pause screen while the DM blacks out the players' view (live play 18).
   await ops.send({ t: "view.blackout", blackout: true });

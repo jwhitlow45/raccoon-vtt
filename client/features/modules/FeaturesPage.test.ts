@@ -56,7 +56,7 @@ describe("the Features page's words", () => {
     assert.equal(ownChoiceLine("player", simple), null);
     // Simple, then one switch changed: neither preset holds (section 13).
     const own = withChoice(simple, "player", "ping", false);
-    // Simple keeps eight of a player's sixteen parts, so eight hide, and Ping makes nine.
+    // Simple keeps eight of a player's seventeen parts, so nine hide, and Ping makes ten.
     assert.equal(simpleFor("player").size, 8);
     assert.equal(featuresValue("player", own), "10 hidden");
     assert.equal(ownChoiceLine("player", own), "Your own choice: 10 parts hidden.");
