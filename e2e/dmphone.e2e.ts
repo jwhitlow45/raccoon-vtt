@@ -9,7 +9,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page } from "playwright-core";
 import { openGroup } from "./helpers/groups.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
-import { ConsoleWatch, OpSocket, openSceneGroup, pagePoint, pickOption, pickTool, reopenRoom, Shots, SocketWatch, startServer, Touches, waitFor, wholeInReach, type Server } from "./harness.ts";
+import { barControl, ConsoleWatch, OpSocket, openSceneGroup, pagePoint, pickOption, pickTool, reopenRoom, Shots, SocketWatch, startServer, tapCell, Touches, waitFor, wholeInReach, type Server } from "./harness.ts";
 import { outlinerRow } from "./helpers/outliner.ts";
 import { boardLabel, numberScope, ownLabel, previewNumbers } from "../shared/numbering.ts";
 
@@ -1645,6 +1645,48 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
       await context.close();
       await ops.send({ t: "encounter.end" }).catch(() => {});
       for (const e of entries) await ops.send({ t: "token.delete", tokenId: e.tokenId }).catch(() => {});
+    }
+  });
+
+  test("once-3. on the DM's phone one secret roll fills a token's bar and its Token sheet: the sheet's Apply lands it, then the bar's says it is already applied and sends nothing until Apply again (docs/design/design-v1-roll-clarity.md C8)", async () => {
+    const id = uuidv7();
+    const cell = { x: 8, y: 9 };
+    const hp = () => {
+      const token = dmSocket.state?.tokens[id];
+      return token && "inline" in token.actor ? token.actor.inline.hp.cur : null;
+    };
+    const sent = () => dmSocket.sent.filter((m) => m.includes('"t":"actor.hp"')).length;
+    await ops.send({ t: "token.create", token: { id, sceneId: run.sceneId, kind: "monster", name: "Husk", ...cell, size: "medium", visibility: "all", disposition: "hostile", actor: { inline: goblin() } } });
+    try {
+      await setUp({ width: 390, height: 844, scale: 1 });
+      const lines = (dmSocket.state?.log ?? []).length;
+      // At most 4 in two landings, so the 7 HP creature stands throughout.
+      await ops.send({ t: "dice.roll", tag: uuidv7(), to: "dm", rolls: [{ formula: "1d2", label: "Shortsword damage, Piercing" }] });
+      const rolled = await waitFor("the damage in the log", () => (dmSocket.state?.log ?? []).slice(lines).find((l) => l.data?.type === "dice") ?? null);
+      const total = rolled.data?.type === "dice" ? rolled.data.rolls.reduce((n, r) => n + r.total, 0) : 0;
+      await tapCell(dm, dmSocket.state!.scenes[run.sceneId]!.bounds, cell);
+      const bar = dm.getByRole("dialog", { name: "Husk actions" });
+      const use = new RegExp(`^Use ${total} \\(`);
+      await (await barControl(bar, use)).tap();
+      await (await barControl(bar, "Details")).tap();
+      const sheet = dm.getByRole("region", { name: "Token", exact: true });
+      await sheet.getByRole("button", { name: use }).first().tap();
+      const before = sent();
+      await sheet.getByRole("button", { name: "Apply", exact: true }).first().tap();
+      await waitFor("the creature hurt once", () => (hp() === 7 - total ? true : null));
+      await dm.getByRole("button", { name: "Close Token" }).tap();
+      await bar.waitFor();
+      const apply = await barControl(bar, "Apply");
+      await apply.tap();
+      await bar.getByText("Already applied to Husk. Press Apply again to send it anyway.").first().waitFor();
+      assert.equal(sent(), before + 1, "the bar sent a roll the sheet had applied");
+      await shots.take(dm, "once-3-already-applied");
+      await dm.waitForTimeout(450);
+      await apply.tap();
+      await waitFor("the creature hurt twice", () => (hp() === 7 - total * 2 ? true : null));
+      assert.equal(sent(), before + 2);
+    } finally {
+      await ops.send({ t: "token.delete", tokenId: id }).catch(() => {});
     }
   });
 });

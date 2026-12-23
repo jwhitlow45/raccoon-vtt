@@ -2315,7 +2315,7 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
     }
   });
 
-  test("qe-5b. a chip for a party member's character token leaves its row once Apply lands, so a second tap cannot fill and apply it again (LP34-HP-1)", async () => {
+  test("qe-5b. a chip for a party member's character token is checked once Apply lands, so a second tap fills nothing and says so (LP34-HP-1)", async () => {
     const wren = { character: uuidv7(), token: uuidv7() };
     await ops!.send({ t: "room.update", settings: { playersApplyDamage: true } });
     try {
@@ -2338,8 +2338,14 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
       await openDicePhone(player);
       await last.getByText(String(total), { exact: true }).first().waitFor();
       await player.waitForTimeout(400);
-      assert.ok(!(await chipNames(last)).includes("Wren"), "Wren's chip stayed after Apply landed");
+      const done = last.getByRole("button", { name: `Applied ${total} Slashing damage to Wren`, exact: true });
+      assert.equal(await done.getAttribute("aria-disabled"), "true", "Wren's chip is not checked after Apply landed");
       assert.equal(await fill.count(), 0, "a second tap could fill Wren again");
+      const sent = playerSocket.sent.length;
+      await done.tap();
+      await last.getByText("Already applied to Wren. Type the amount in its HP entry to apply it again.").first().waitFor();
+      assert.ok(await sheet.isVisible(), "a tap on a checked chip left the Dice panel to fill an entry");
+      assert.equal(sentOps(playerSocket.sent.slice(sent), "actor.hp"), 0, "a tap on a checked chip sent damage");
     } finally {
       await ops!.send({ t: "room.update", settings: { playersApplyDamage: false } });
       await closeAll(player);

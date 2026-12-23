@@ -453,6 +453,23 @@ async function chipNames(row: Locator): Promise<string[]> {
   return (await row.getByRole("group", { name: "Apply to" }).getByRole("button").allInnerTexts()).map((t) => t.trim());
 }
 
+/** Where each Apply to chip stands in its row, by its name, to the pixel. */
+async function chipBoxes(row: Locator): Promise<Record<string, number[]>> {
+  const group = row.getByRole("group", { name: "Apply to" });
+  const from = (await group.boundingBox())!;
+  const boxes: Record<string, number[]> = {};
+  for (const chip of await group.getByRole("button").all()) {
+    const box = (await chip.boundingBox())!;
+    boxes[(await chip.innerText()).trim()] = [box.x - from.x, box.y - from.y, box.width, box.height].map(Math.round);
+  }
+  return boxes;
+}
+
+/** The chip of a creature the roll landed on: checked, and pressing it says so. */
+function appliedChip(row: Locator, name: string): Locator {
+  return row.getByRole("button", { name: new RegExp(`^Applied \\d+ Slashing damage to ${name}$`) });
+}
+
 /** The fight's rows in the DM's copy, by their tokens' kind: the party's values, the monsters' and every row. */
 function fightRows(): { party: (number | null)[]; monsters: (number | null)[]; all: number } | null {
   const state = dmSocket.state;
@@ -2319,7 +2336,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     await shots.take(page, "qe-1-goblin-turn-card");
   });
 
-  test("qe-2. the card's Scimitar rolls in secret, its results show under the row with Apply to naming the warrior's enemies nearest first, then the hidden Lurker; a chip held on the wire is busy on the card and under the Dice panel's newest roll alike, a second tap sends nothing, and once taken Bree's HP drops by the roll and both rows say Applied to Bree. (QOL audit Q2)", async () => {
+  test("qe-2. the card's Scimitar rolls in secret, its results show under the row with Apply to naming the warrior's enemies nearest first, then the hidden Lurker; a chip held on the wire is busy on the card and under the Dice panel's newest roll alike, a second tap sends nothing, and once taken Bree's HP drops by the roll, her chip is checked in its place on both, and both rows say Applied to Bree. More creatures shows the others and comes back, and Ana reads the two secret rolls as one line (QOL audit Q2)", async () => {
     const { page, wire } = qeDesk();
     const attacks = page.getByRole("group", { name: "Goblin Warrior's turn" }).getByRole("group", { name: "Goblin Warrior's attacks" });
     const result = attacks.locator("[data-card-result]");
@@ -2330,9 +2347,9 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     // A natural 20 names the damage a Critical Hit.
     await attacks.getByRole("button", { name: /^Damage, Scimitar/ }).click();
     await result.getByText(/Slashing damage/).waitFor();
-    // A monster's rolls start secret, as the Dice panel's do. A natural 20 or 1 adds its words before Secret (dice/options.ts).
+    // A monster's rolls start secret, as the Dice panel's do. A natural 20 or 1 adds its words before Secret, and a natural 20 what it does after (dice/options.ts).
     const line = (await result.innerText()).replace(/\s+/g, " ");
-    assert.match(line, /\d+ ?to hit(, Natural (20\. Critical damage next\.|1: a miss))?, Secret/);
+    assert.match(line, /\d+ ?to hit(, Natural (20|1: a miss))?, Secret/);
     assert.match(line, /\d+ ?Slashing damage, Secret/);
 
     const card = attacks.locator("[data-apply-to]");
@@ -2350,6 +2367,11 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     assert.ok(!anaSocket.received.slice(anaFrames).some((f) => f.includes("Scimitar")), "the secret roll's words reached Ana");
     assert.equal(await ana.locator("[data-apply-to], [data-toast-sends]").count(), 0, "Ana's computer offers chips for the DM's secret roll");
     assert.equal(await ana.locator("[data-toast]").filter({ hasText: /Scimitar/ }).count(), 0, "a toast of the secret roll on Ana's computer");
+    // Two secret rolls with nothing between them are one row of her Log.
+    await openSideTab(ana, "Log");
+    const anaLog = ana.getByRole("tabpanel", { name: sideTabName("Log") });
+    await anaLog.getByText("Dana the DM rolled 2 times in secret.", { exact: true }).last().waitFor();
+    await openSideTab(ana, "Initiative");
 
     // The Dice panel's newest roll is the card's, with the same chips.
     await openSideTab(page, "Dice");
@@ -2359,6 +2381,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
 
     const before = breeHp();
     const applies = sentOps(wire, "actor.hp");
+    const boxes = await chipBoxes(card);
     wire.hold = /"t":"actor\.hp"/;
     try {
       await card.getByRole("button", { name: chipLabel }).click();
@@ -2371,20 +2394,49 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
       await last.getByRole("button", { name: chipLabel }).dispatchEvent("click");
       await page.waitForTimeout(300);
       assert.equal(sentOps(wire, "actor.hp"), applies + 1, "a second tap sent the damage again");
+      assert.deepEqual(await chipBoxes(card), boxes, "a chip moved while one waits");
     } finally {
       release(wire);
     }
     await waitFor("Bree's HP down by the roll", () => (breeHp() === Math.max(0, before - amount) ? true : null));
     await card.locator("p").filter({ hasText: /^Applied to Bree\.$/ }).waitFor();
     await last.locator("p").filter({ hasText: /^Applied to Bree\.$/ }).waitFor();
-    // Bree leaves both rows, so one roll never lands on her twice.
-    assert.ok(!(await chipNames(card)).includes("Bree"), "Bree still on the card's chips");
-    assert.ok(!(await chipNames(last)).includes("Bree"), "Bree still under the newest roll");
+    // Bree's chip is checked in its place on both, so a tap meant for it never lands on another creature.
+    for (const [row, where] of [[card, "the card"], [last, "the newest roll"]] as const) {
+      assert.equal(await appliedChip(row, "Bree").getAttribute("aria-disabled"), "true", `Bree's chip is not checked on ${where}`);
+      assert.deepEqual(await chipNames(row), names, `an apply moved the chips on ${where}`);
+    }
+    assert.deepEqual(await chipBoxes(card), boxes, "a chip moved once the roll landed");
+    // A second tap where the first one was sends nothing and says why.
+    const at = (await appliedChip(card, "Bree").boundingBox())!;
+    await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
+    await card.getByText("Already applied to Bree. Type the amount in its HP entry to apply it again.").first().waitFor();
     assert.equal(sentOps(wire, "actor.hp"), applies + 1, "more than one apply went");
     await shots.take(page, "qe-2-applied");
+
+    // Past four creatures, More creatures shows the others in the same place, and pressed on, the first four again.
+    const more = card.getByRole("button", { name: "More creatures for this roll" });
+    const seen = [...names];
+    const button = (await more.boundingBox())!;
+    for (let i = 0; i < 40; i++) {
+      await more.click();
+      const shown = await chipNames(card);
+      assert.ok(shown.length > 0 && shown.length <= 4, `${shown.length} chips at once`);
+      if (shown[0] === names[0]) break;
+      assert.ok(!shown.some((name) => seen.includes(name)), `More creatures showed one again: ${shown.join(", ")}`);
+      seen.push(...shown);
+      if (i === 0) await shots.take(page, "qe-2-more-creatures");
+      // Past the double tap's 400 ms.
+      await page.waitForTimeout(450);
+    }
+    assert.deepEqual(await chipNames(card), names, "More creatures does not come back to the first four");
+    assert.ok(seen.length > names.length, "More creatures showed nobody new");
+    const still = (await more.boundingBox())!;
+    assert.ok(Math.abs(still.x - button.x) <= 1 && Math.abs(still.height - button.height) <= 1, "More creatures moved sideways or changed size");
+    assert.equal(sentOps(wire, "actor.hp"), applies + 1, "More creatures applied something");
   });
 
-  test("qe-3. Undo takes the chip's damage back as one step, and the card's row keeps Applied to Bree. with no chip for her (QOL audit Q2)", async () => {
+  test("qe-3. Undo takes the chip's damage back as one step, and the card's row keeps Applied to Bree. with her chip checked (QOL audit Q2)", async () => {
     const { page } = qeDesk();
     const card = page.getByRole("group", { name: "Goblin Warrior's attacks" }).locator("[data-apply-to]");
     const hurt = breeHp();
@@ -2393,7 +2445,85 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     await waitFor("Bree's HP back", () => (breeHp() > hurt || hurt === max ? true : null));
     await page.waitForTimeout(300);
     await card.locator("p").filter({ hasText: /^Applied to Bree\.$/ }).waitFor();
-    assert.ok(!(await chipNames(card)).includes("Bree"), "Undo put Bree's chip back");
+    assert.equal(await appliedChip(card, "Bree").getAttribute("aria-disabled"), "true", "Undo freed Bree's chip");
+  });
+
+  test("once-1. one roll lands on Bree once, whichever control sends it: two HP entries filled from it, with the first answer held and then in, and a chip with an entry already filled. The later one sends nothing and says so, a double tap and a held Enter count as one press, and Apply again sends it, named in the log (docs/design/design-v1-roll-clarity.md C8)", async () => {
+    const { page, wire } = qeDesk();
+    const attacks = page.getByRole("group", { name: "Goblin Warrior's attacks" });
+    const card = attacks.locator("[data-apply-to]");
+    const max = dmSocket.state!.characters[run.bree.characterId]!.actor.hp.max;
+    /** Damage from the warrior's card, from script since Bree's window may stand over it, and its total. Bree is at full HP again. */
+    const hit = async (): Promise<number> => {
+      await ops.send({ t: "actor.hp", target: { tokenId: run.bree.id }, change: { kind: "set", cur: max } });
+      const was = newestRoll(/Scimitar damage/)?.id;
+      await attacks.getByRole("button", { name: /^Damage, Scimitar/ }).dispatchEvent("click");
+      const { total } = await waitFor("the damage in the log", () => {
+        const roll = newestRoll(/Scimitar damage/);
+        return roll && roll.id !== was ? roll : null;
+      });
+      await card.getByRole("button", { name: `Apply ${total} Slashing damage to Bree`, exact: true }).waitFor();
+      return total;
+    };
+    const use = (place: Locator, total: number) => place.getByRole("button", { name: new RegExp(`^Use ${total} \\(`) }).first();
+    const apply = (place: Locator) => place.getByRole("button", { name: "Apply", exact: true }).first();
+    const value = (place: Locator) => place.getByRole("textbox", { name: "HP change" }).first().inputValue();
+    const down = (by: number) => waitFor(`Bree down by ${by}`, () => (breeHp() === Math.max(0, max - by) ? true : null));
+
+    // Two entries for Bree, her window's and the Token tab's, both filled from one roll.
+    const first = await hit();
+    await openTracker(page);
+    await (await rowButton(page, "Bree")).click();
+    const win = bar(page, "Bree");
+    await win.waitFor();
+    await win.getByRole("button", { name: "Details" }).click();
+    const panel = page.getByRole("tabpanel", { name: "Token" });
+    await use(panel, first).click();
+    await use(win, first).click();
+    let sent = sentOps(wire, "actor.hp");
+    wire.hold = /"t":"actor\.hp"/;
+    try {
+      await apply(win).click();
+      await waitFor("the first Apply on the wire", () => (wire.held.length === 1 ? true : null));
+      await apply(panel).dblclick();
+      await panel.getByText("Already applying to Bree. Press Apply again to send it anyway.").first().waitFor();
+      assert.equal(sentOps(wire, "actor.hp"), sent + 1, "a second entry sent the roll while the first waits");
+      await shots.take(page, "once-1-already-applying");
+    } finally {
+      release(wire);
+    }
+    await down(first);
+    assert.equal(await value(panel), String(first), "the second entry lost its amount");
+    // The go-ahead: the same amount once more, still named by its roll in the DM's log.
+    await page.waitForTimeout(450);
+    await apply(panel).click();
+    await down(first * 2);
+    assert.equal(sentOps(wire, "actor.hp"), sent + 2, "Apply again sent other than once");
+    const line = (dmSocket.state?.log ?? []).findLast((e) => e.data?.type === "hp")?.data;
+    assert.ok(line?.type === "hp" && line.source?.creatures?.some((c) => "tokenId" in c && c.tokenId === qe.warrior), `the second landing does not name its roll: ${JSON.stringify(line)}`);
+    assert.equal(await appliedChip(card, "Bree").getAttribute("aria-disabled"), "true", "Bree's chip is free after two landings");
+
+    // An entry filled first, then the card's chip, then the entry's Apply by a held Enter.
+    const second = await hit();
+    await use(win, second).click();
+    sent = sentOps(wire, "actor.hp");
+    await card.getByRole("button", { name: `Apply ${second} Slashing damage to Bree`, exact: true }).dispatchEvent("click");
+    await down(second);
+    await win.getByRole("textbox", { name: "HP change" }).first().focus();
+    await page.keyboard.down("Enter");
+    await win.getByText("Already applied to Bree. Press Apply again to send it anyway.").first().waitFor();
+    for (let i = 0; i < 3; i++) {
+      await page.waitForTimeout(250);
+      await page.keyboard.down("Enter");
+    }
+    await page.keyboard.up("Enter");
+    assert.equal(sentOps(wire, "actor.hp"), sent + 1, "a held Enter sent the roll again");
+    await shots.take(page, "once-1-already-applied");
+    // The roll is not offered to an entry that holds only Bree any more.
+    assert.equal(await use(panel, second).count(), 0, "Use is offered for a roll that landed");
+    await win.getByRole("textbox", { name: "HP change" }).first().fill("");
+    await win.getByRole("button", { name: "Close", exact: true }).first().click();
+    await ops.send({ t: "actor.hp", target: { tokenId: run.bree.id }, change: { kind: "set", cur: max } });
   });
 
   test("pd-1. the DM's Next held on the wire leaves the warrior's turn on screen with Previous and Next busy, a second tap sends nothing, and the answer moves the turn once", async () => {

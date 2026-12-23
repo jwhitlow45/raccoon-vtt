@@ -13178,7 +13178,7 @@ export function fu52Tests(): void {
           if (!(await wholeInReach(row))) lines.push(`${sweep.at} fu52-card: ${weapon}'s result is under the card's fold after its Damage`);
           if (!(await wholeInReach(chip))) lines.push(`${sweep.at} fu52-card: ${weapon}'s first Apply to chip is under the card's fold after its Damage`);
         }
-        // The card with both results and their chips (j), then the bar a Fill opens, and the chip's leaving once that fill was applied (g).
+        // The card with both results and their chips (j), then the bar a Fill opens, and the chip checked once that fill was applied (g).
         await sweep.measure(pat, "fu52-card-rolled", card);
         const chips = attacks.locator("[data-card-result]").nth(1).locator("xpath=following-sibling::*[1][@data-apply-to]");
         const chip = chips.getByRole("button", { name: /^Fill \d+ Slashing damage for / }).first();
@@ -13189,7 +13189,8 @@ export function fu52Tests(): void {
         await waitFor(`the entry filled at ${at.size.name}`, async () => (/^\d+$/.test(await bar.getByLabel("HP change", { exact: true }).first().inputValue()) ? true : null));
         await sweep.measure(pat, "fu52-fill-bar", bar);
         await bar.getByRole("button", { name: "Apply", exact: true }).tap();
-        await waitFor(`${target} to leave the chips`, async () => ((await chips.getByRole("button", { name: new RegExp(`for ${target}$`) }).count()) === 0 ? true : null));
+        await chips.getByRole("button", { name: new RegExp(`^Applied \\d+ Slashing damage to ${target}$`) }).waitFor();
+        await sweep.measure(pat, "fu52-card-applied", card);
         if (!(await chips.getByText(`Applied to ${target}.`).count())) lines.push(`${sweep.at} fu52-card: the row does not say it applied to ${target}`);
         await bar.getByRole("button", { name: "Close", exact: true }).first().dispatchEvent("click");
         lines.push(...sweep.lines);

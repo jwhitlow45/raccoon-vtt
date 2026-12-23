@@ -1972,6 +1972,53 @@ describe("raccoon-vtt player on a phone after the design pass", { timeout: 480_0
     }
   });
 
+  test("once-2. on Pat's phone his Longsword damage fills Goblin 1's token bar and its Token sheet: the sheet's Apply lands it, then the bar's says it is already applied and sends nothing until Apply again (docs/design/design-v1-roll-clarity.md C8)", async () => {
+    await ops.send({ t: "room.update", settings: { playersApplyDamage: true } });
+    const patContext = player.context();
+    const patOps = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie: (await patContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ") });
+    const goblin = () => {
+      const token = dmSocket.state!.tokens[run.goblin.id]!;
+      return "inline" in token.actor ? token.actor.inline.hp.cur : 0;
+    };
+    const set = (cur: number) => ops.send({ t: "actor.hp", target: { tokenId: run.goblin.id }, change: { kind: "set", cur } });
+    const sent = () => playerSocket.sent.filter((m) => m.includes('"t":"actor.hp"')).length;
+    const healed = 7;
+    try {
+      await setUp({ ...PORTRAIT, scale: 1 });
+      await set(healed);
+      const lines = (playerSocket.state?.log ?? []).length;
+      await patOps.send({ t: "dice.roll", tag: uuidv7(), to: "all", rolls: [{ formula: "1d2", label: "Longsword damage, Slashing", creature: { tokenId: run.thorn.id } }] });
+      const rolled = await waitFor("Pat's damage in his log", () => (playerSocket.state?.log ?? []).slice(lines).find((l) => l.data?.type === "dice" && l.data.by === run.patId) ?? null);
+      const total = rolled.data?.type === "dice" ? rolled.data.rolls.reduce((n, r) => n + r.total, 0) : 0;
+      const at = playerSocket.state!.tokens[run.goblin.id]!;
+      await tapCell(player, dmSocket.state!.scenes[run.sceneId]!.bounds, { x: at.x, y: at.y });
+      const bar = player.getByRole("dialog", { name: "Goblin 1 actions" });
+      const use = new RegExp(`^Use ${total} \\(`);
+      await (await barControl(bar, use)).tap();
+      await (await barControl(bar, "Details")).tap();
+      const sheet = player.getByRole("region", { name: "Token", exact: true });
+      await sheet.getByRole("button", { name: use }).first().tap();
+      const before = sent();
+      await sheet.getByRole("button", { name: "Apply", exact: true }).first().tap();
+      await waitFor("the goblin hurt once", () => (goblin() === healed - total ? true : null));
+      await player.getByRole("button", { name: "Close Token" }).tap();
+      await bar.waitFor();
+      const apply = await barControl(bar, "Apply");
+      await apply.tap();
+      await bar.getByText("Already applied to Goblin 1. Press Apply again to send it anyway.").first().waitFor();
+      assert.equal(sent(), before + 1, "the bar sent a roll the sheet had applied");
+      await shots.take(player, "once-2-already-applied");
+      await player.waitForTimeout(450);
+      await apply.tap();
+      await waitFor("the goblin hurt twice", () => (goblin() === healed - total * 2 ? true : null));
+      assert.equal(sent(), before + 2);
+    } finally {
+      patOps.close();
+      await set(healed).catch(() => {});
+      await ops.send({ t: "room.update", settings: { playersApplyDamage: false } }).catch(() => {});
+    }
+  });
+
   test("oa-pp. on Thorn's turn at 390 x 844 his drag away from Goblin 1 reads Leaves 5 ft of Goblin 1, the folded card says left Goblin 1's reach, the DM's toast names the hidden Lurker too, and no frame of Pat's carries the Lurker (docs/design/design-v1-opportunity-attacks.md 1, 3 and 7)", async () => {
     const lurker = uuidv7();
     // A room takes a row's id once, and the steps before ended fights under these.
