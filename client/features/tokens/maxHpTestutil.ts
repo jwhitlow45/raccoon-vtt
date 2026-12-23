@@ -122,7 +122,7 @@ export async function ogre(hp: { cur: number; max: number }, life: LifeState = "
       draw(createElement(Drawn));
       await settled();
     },
-    /** The same section goes on for the troll, as a character's page does when another's opens over it. */
+    /** The same section goes on for the troll. The token panel and a character's page draw a new one for each creature, and the choice holds without that. */
     async showTroll(): Promise<void> {
       draw(createElement(Drawn, { target: TROLL }));
       await settled();
