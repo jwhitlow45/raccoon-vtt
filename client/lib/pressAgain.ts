@@ -3,7 +3,7 @@
  * swaps its control, the next row's button comes up to the same place, and
  * the second tap of a double tap shows, hides or deletes that one too. So
  * for a moment after a list's rows have changed, a press in it does
- * nothing (D-261223-137).
+ * nothing.
  *
  * The moment starts when the rows change, whether at the tap or once the
  * server has answered it, and also when another device changed them. A
@@ -60,8 +60,8 @@ export function movedPlaces<Key>(was: ReadonlyMap<Key, Place>, now: ReadonlyMap<
 
 /**
  * The rows of a list in the places they hold on screen, for a list where a
- * row pressed here stays (D-261223-138): those drawn before in that order,
- * then the new ones at the end, where they push no other row away.
+ * row pressed here stays: those drawn before in that order, then the new
+ * ones at the end, where they push no other row away.
  */
 export function inPlace(was: readonly string[], now: readonly string[]): string[] {
   const live = new Set(now);

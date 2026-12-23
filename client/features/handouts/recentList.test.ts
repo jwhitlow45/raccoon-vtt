@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 import type { Handout, HandoutDoc, HandoutPage, Member } from "#shared/model.ts";
 import { showHandoutOp } from "./handouts.ts";
 import { offerable, recordShow, reshowInput, type RecentHandout } from "./recent.ts";
-import { entryKey, recentRoomOf, recentRowWords, reshowProblem, shownOf } from "./recentList.ts";
+import { entryKey, heldShowing, recentRoomOf, recentRowWords, reshowProblem, shownOf, shownWords } from "./recentList.ts";
 
 /*
  * Handouts' Recent list (docs/design/design-v1-qol.md 3, Q11): a showing taken,
@@ -87,5 +87,24 @@ describe("a showing remembered, then shown again", () => {
     assert.equal(reshowProblem("refused", { code: "quota", text: "Not saved.", message: "" }), "That handout could not be shown.");
     assert.equal(reshowProblem("refused"), "That handout could not be shown.");
     assert.equal(reshowProblem("unknown"), "It may not have shown. Try again.");
+  });
+});
+
+describe("a row shown again keeps its place", () => {
+  const entry = { kind: "image", assetId: "map", title: "Cragmaw map", to: ["pat"], at: 1 } as RecentHandout;
+
+  test("it holds the handout it shows until that one is hidden, so the Showing list leaves it out only that long", () => {
+    const held = new Map([
+      ["map", { value: { entry, handoutId: "h1" } }],
+      ["letter", { value: { entry, handoutId: "h2" } }],
+    ]);
+    const shown = { h1: { id: "h1" }, h2: undefined, h3: { id: "h3" } } as unknown as Record<string, Handout | undefined>;
+    assert.deepEqual([...heldShowing(held, shown)], ["h1"]);
+  });
+
+  test("it says who sees it", () => {
+    assert.equal(shownWords(entry, MEMBERS), "Shown to Pat");
+    assert.equal(shownWords({ ...entry, to: "all" }, MEMBERS), "Shown to everyone");
+    assert.equal(shownWords({ ...entry, to: ["pat", "ana"] }, MEMBERS), "Shown to Pat and Ana");
   });
 });

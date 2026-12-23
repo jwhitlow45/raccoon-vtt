@@ -10,6 +10,7 @@ import { Loading } from "../../components/Loading.tsx";
 import { Group, Help } from "../../components/Panel.tsx";
 import { RadioCards } from "../../components/RadioCards.tsx";
 import { DotLabel, lineAbove, Row, RowList } from "../../components/Row.tsx";
+import { useHeldRows, usePressGuard, useRowPlaces, type HeldRows } from "../../components/rowsInPlace.ts";
 import { Tag } from "../../components/Tag.tsx";
 import { api, ApiError, type AssetRow } from "../../lib/api.ts";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
@@ -30,12 +31,13 @@ import { HANDOUT_MAX_BYTES, HANDOUT_MAX_SIDE } from "./downscale.ts";
 import { audienceText, handoutUploadError, pageCountText, showHandoutOp, showingKey, TITLE_FIELD_MAX, titleFromFileName, viewerPagesOf } from "./handouts.ts";
 import { HandoutViewer, type ViewerPage } from "./HandoutViewer.tsx";
 import { loadRecent, offerable, recentHandoutsSlot, rememberedTitle, rememberShow, reshowInput, type RecentHandout, type RecentPick } from "./recent.ts";
-import { entryKey, recentRoomOf, recentRowWords, reshowProblem, shownOf } from "./recentList.ts";
+import { entryKey, heldShowing, recentRoomOf, recentRowWords, reshowProblem, shownOf, shownWords, type HeldShow } from "./recentList.ts";
 import { JobBlock } from "./pdf/JobBlock.tsx";
 import { isPdfFile, jobPageIds, pdfPickRefusal } from "./pdf/job.ts";
 import { useJobWaiting, usePdfJob } from "./pdf/live.ts";
 import { StarterDialog } from "../starter/StarterDialog.tsx";
 import { recordId, useRouteRequest } from "../search/route.ts";
+import { usePanelShown } from "../panels.ts";
 
 const STARTER_HANDOUT_USES = ["handout"] as const;
 
@@ -87,6 +89,12 @@ export function HandoutsSection(props: { fold: { open: boolean; onToggle(): void
     () => Object.values(handouts ?? {}).filter((h): h is Handout => h !== undefined).sort((a, b) => (a.shownAt < b.shownAt ? 1 : -1)),
     [handouts],
   );
+  // One shown again from Recent keeps its row there, now with a Hide, and is left out of the Showing list above it, which would grow and push Recent down (D-261223-138).
+  const again = useHeldRows<HeldShow>(usePanelShown() && props.fold.open);
+  const kept = heldShowing(again.held, handouts ?? {});
+  const listed = showing.filter((h) => !kept.has(h.id));
+  const listedIds = listed.map((h) => h.id);
+  const guard = usePressGuard(listedIds);
   const view = (next: Viewing, opener: HTMLElement | null) => {
     viewOpener.current = opener;
     setViewing(next);
@@ -189,45 +197,47 @@ export function HandoutsSection(props: { fold: { open: boolean; onToggle(): void
         onShow={showSaved}
         onView={viewDoc}
       />
-      {showing.length === 0 ? <Help>No handout is showing.</Help> : <Help>Showing now. Players can close their own copy.</Help>}
-      {showing.length > 0 ? (
-        <RowList label="Handouts showing">
-          {showing.map((h) => {
-            const pages = handoutPages(h);
-            return (
-              <Row
-                key={h.id}
-                leading={
-                  // The DM sees what the players see, at the same showing (8.4).
-                  <button
-                    type="button"
-                    aria-label={`View ${h.title}`}
-                    onClick={(e) => view({ kind: "handout", id: h.id }, e.currentTarget)}
-                    style={{ display: "block", padding: 0, border: "none", background: "transparent", cursor: "pointer", borderRadius: theme.radius.sm }}
-                  >
-                    <img
-                      src={assets.url(h.assetId, "thumb")}
-                      alt=""
-                      width={THUMB_PX}
-                      height={THUMB_PX}
-                      style={{ display: "block", objectFit: "cover", borderRadius: theme.radius.sm, background: theme.color.bg }}
-                    />
-                  </button>
-                }
-                title={h.title}
-                detail={`To ${audienceText(h.to, members ?? {})}${pages.length > 1 ? `, ${pageCountText(pages.length)}` : ""}`}
-                trailing={
-                  // Hide, not Close: it stops showing the handout to players, and Close is the app's word for closing a pane (docs/design/design-v1-icons.md 2.3).
-                  <Button variant="danger" size="sm" icon="hidden" onClick={() => actions.dispatch({ t: "handout.close", handoutId: h.id })}>
-                    Hide
-                  </Button>
-                }
-              />
-            );
-          })}
-        </RowList>
+      <Help>{listed.length > 0 ? "Showing now. Players can close their own copy." : showing.length > 0 ? "Showing now, under Recent." : "No handout is showing."}</Help>
+      {listed.length > 0 ? (
+        <div {...guard}>
+          <RowList label="Handouts showing">
+            {listed.map((h) => {
+              const pages = handoutPages(h);
+              return (
+                <Row
+                  key={h.id}
+                  leading={
+                    // The DM sees what the players see, at the same showing (8.4).
+                    <button
+                      type="button"
+                      aria-label={`View ${h.title}`}
+                      onClick={(e) => view({ kind: "handout", id: h.id }, e.currentTarget)}
+                      style={{ display: "block", padding: 0, border: "none", background: "transparent", cursor: "pointer", borderRadius: theme.radius.sm }}
+                    >
+                      <img
+                        src={assets.url(h.assetId, "thumb")}
+                        alt=""
+                        width={THUMB_PX}
+                        height={THUMB_PX}
+                        style={{ display: "block", objectFit: "cover", borderRadius: theme.radius.sm, background: theme.color.bg }}
+                      />
+                    </button>
+                  }
+                  title={h.title}
+                  detail={`To ${audienceText(h.to, members ?? {})}${pages.length > 1 ? `, ${pageCountText(pages.length)}` : ""}`}
+                  trailing={
+                    // Hide, not Close: it stops showing the handout to players, and Close is the app's word for closing a pane (docs/design/design-v1-icons.md 2.3).
+                    <Button variant="danger" size="sm" icon="hidden" onClick={() => actions.dispatch({ t: "handout.close", handoutId: h.id })}>
+                      Hide
+                    </Button>
+                  }
+                />
+              );
+            })}
+          </RowList>
+        </div>
       ) : null}
-      <RecentHandouts members={members ?? {}} docs={docs ?? {}} handouts={handouts ?? {}} />
+      <RecentHandouts members={members ?? {}} docs={docs ?? {}} handouts={handouts ?? {}} again={again} above={listedIds} />
       <ShowHandoutForm
         members={members ?? {}}
         docs={docs ?? {}}
@@ -262,8 +272,12 @@ type RowState = { busy: true } | { busy: false; problem: string };
  * document is gone, is not offered (recent.ts offerable). The library is
  * listed only while an image is among them, to leave out one deleted
  * since.
+ *
+ * One shown again from here stays in its row until the group is next
+ * opened, and says so with its Hide where its Show stood, so the next
+ * row's Show never comes up under the finger (D-261223-138).
  */
-function RecentHandouts(props: { members: Record<string, Member | undefined>; docs: Record<string, HandoutDoc | undefined>; handouts: Record<string, Handout | undefined> }) {
+function RecentHandouts(props: Pick<RecentListProps, "members" | "docs" | "handouts" | "again" | "above">) {
   const recent = useScoped(recentHandoutsSlot);
   const entries = useStore(recent, (s) => s.entries);
   // Kept here, above the list that may remount once an image joins it, so a show on its way stays busy.
@@ -276,6 +290,10 @@ type RecentListProps = {
   members: Record<string, Member | undefined>;
   docs: Record<string, HandoutDoc | undefined>;
   handouts: Record<string, Handout | undefined>;
+  /** The rows shown again from here, held in their places. */
+  again: HeldRows<HeldShow>;
+  /** The rows of the Showing list over this one, which move it as they change. */
+  above: readonly string[];
   entries: readonly RecentHandout[];
   rows: ReadonlyMap<string, RowState>;
   setRows(update: (rows: ReadonlyMap<string, RowState>) => ReadonlyMap<string, RowState>): void;
@@ -301,8 +319,17 @@ function RecentRows(props: RecentListProps & { library: readonly AssetRow[] | nu
     };
   }, []);
   const room = recentRoomOf({ members: props.members, handoutDocs: props.docs, handouts: props.handouts }, props.library);
-  const offered = offerable(props.entries, room);
-  if (offered.length === 0) return null;
+  const { again } = props;
+  const offered = new Map(offerable(props.entries, room).map((e) => [entryKey(e), e]));
+  /** The handout a held row stands for, while it shows. */
+  const shownHere = (key: string) => {
+    const id = again.held.get(key)?.value.handoutId;
+    return id !== undefined && props.handouts[id] !== undefined ? id : null;
+  };
+  // A held row whose handout was hidden again and is not offered either, such as one whose image was deleted, has nothing left to say.
+  const keys = useRowPlaces([...offered.keys()], again.held).filter((key) => offered.has(key) || shownHere(key) !== null);
+  const guard = usePressGuard([props.above.join(" "), ...keys.map((key) => `${key} ${shownHere(key) !== null}`)]);
+  if (keys.length === 0) return null;
   const { setRows } = props;
   const settle = (key: string, state: RowState | null) =>
     setRows((rows) => {
@@ -311,7 +338,7 @@ function RecentRows(props: RecentListProps & { library: readonly AssetRow[] | nu
       else next.delete(key);
       return next;
     });
-  const reshow = (entry: RecentHandout) => {
+  const reshow = (entry: RecentHandout, row: HTMLElement | null) => {
     const key = entryKey(entry);
     if (props.rows.get(key)?.busy) return;
     const input = reshowInput(entry, room, actions.newId());
@@ -332,6 +359,7 @@ function RecentRows(props: RecentListProps & { library: readonly AssetRow[] | nu
       },
     });
     if (n === null) return settle(key, { busy: false, problem: "That handout could not be sent." });
+    again.hold(key, { entry, handoutId: op.handout.id }, row);
     settle(key, { busy: true });
   };
   return (
@@ -342,9 +370,12 @@ function RecentRows(props: RecentListProps & { library: readonly AssetRow[] | nu
        * its rows read as a column of their own beside the section's edge.
        * Each row's line runs the whole width, as a row list's does.
        */}
-      <ul aria-label="Recent handouts" data-search="dm.handouts.recent" style={{ listStyle: "none", margin: 0, padding: `0 ${theme.space(3)}px` }}>
-        {offered.map((entry, i) => {
-          const key = entryKey(entry);
+      <ul {...guard} aria-label="Recent handouts" data-search="dm.handouts.recent" style={{ listStyle: "none", margin: 0, padding: `0 ${theme.space(3)}px` }}>
+        {keys.map((key, i) => {
+          const hold = again.held.get(key);
+          const shownId = shownHere(key);
+          const entry = (shownId === null ? offered.get(key) : undefined) ?? hold?.value.entry;
+          if (!entry) return null;
           const words = recentRowWords(entry, props.members);
           const state = props.rows.get(key);
           const thumb = entry.kind === "image" ? entry.assetId : props.docs[entry.docId]?.pages[0]?.assetId;
@@ -356,6 +387,9 @@ function RecentRows(props: RecentListProps & { library: readonly AssetRow[] | nu
                 gap: theme.space(1),
                 margin: `0 -${theme.space(3)}px`,
                 padding: `${theme.space(2)}px ${theme.space(3)}px`,
+                minHeight: hold?.height,
+                boxSizing: "border-box",
+                alignContent: "start",
                 ...lineAbove(i === 0),
               }}
             >
@@ -368,9 +402,22 @@ function RecentRows(props: RecentListProps & { library: readonly AssetRow[] | nu
                     {words.detail ? <span style={{ fontSize: theme.font.small, lineHeight: theme.leading.tight, color: theme.color.textMuted }}>{words.detail}</span> : null}
                   </span>
                 </span>
-                <Button size="sm" icon="shown" aria-label={words.label} busy={state?.busy === true} onClick={() => reshow(entry)} style={{ maxWidth: "100%" }}>
-                  {words.button}
-                </Button>
+                {/* One button in both states, so a press from the keyboard keeps its focus here and never lands on the next row's Show. */}
+                <span style={{ display: "flex", alignItems: "center", gap: theme.space(2), maxWidth: "100%" }}>
+                  <Button
+                    size="sm"
+                    variant={shownId === null ? "secondary" : "danger"}
+                    icon={shownId === null ? "shown" : "hidden"}
+                    aria-label={shownId === null ? words.label : `Hide ${entry.title}`}
+                    busy={shownId === null && state?.busy === true}
+                    onClick={(e) => (shownId === null ? reshow(entry, e.currentTarget.closest("li")) : void actions.dispatch({ t: "handout.close", handoutId: shownId }))}
+                    style={shownId === null ? { maxWidth: "100%" } : { flex: "none" }}
+                  >
+                    {shownId === null ? words.button : "Hide"}
+                  </Button>
+                  {/* Beside the button however narrow the row, since a line under it would make the row taller. */}
+                  {shownId === null ? null : <span style={{ minWidth: 0, overflowWrap: "anywhere", fontSize: theme.font.small, lineHeight: theme.leading.tight, color: theme.color.textMuted }}>{shownWords(entry, props.members)}</span>}
+                </span>
               </div>
               {state && !state.busy ? <ErrorText>{state.problem}</ErrorText> : null}
             </li>
@@ -422,6 +469,8 @@ export function ShowHandoutForm(props: {
   // The dialog lists the library at once, so a failure there offers Try again in place of From the library.
   const [libraryFailed, setLibraryFailed] = useState(false);
   const starterButton = useRef<HTMLButtonElement>(null);
+  // A pick swaps the pictures for one row, and Chosen players puts the names in where the finger is, so the second tap of a double tap ticked a player.
+  const guard = usePressGuard([`${pick?.kind === "doc" ? pick.docId : (pick?.asset.id ?? "")} ${audience}`]);
   // A PDF saved while the form is open with nothing picked is picked at once, its title too unless one was typed (4.1.5).
   const savedDocId = pdf.job?.phase.k === "saved" ? pdf.job.docId : null;
   const savedDocHere = savedDocId !== null && props.docs[savedDocId] !== undefined;
@@ -759,7 +808,7 @@ export function ShowHandoutForm(props: {
   if (dialog) {
     return dialog.frame({
       body: (
-        <div ref={form} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(3), minWidth: 0 }}>
+        <div {...guard} ref={form} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(3), minWidth: 0 }}>
           {body}
         </div>
       ),
@@ -774,6 +823,7 @@ export function ShowHandoutForm(props: {
   }
   return (
     <div
+      {...guard}
       ref={form}
       role="group"
       aria-label="Show a handout"

@@ -47,9 +47,9 @@ export type HeldRows<T> = {
  * The rows held where they stand once a press in them has shown something
  * to players or let someone in. The row says what happened instead of
  * moving to its new group or off the list, so the rows under it wait where
- * the DM is about to tap (D-261223-138). The list sorts itself anew when it
- * is next opened: the rows are let go once `open` is false, which the
- * caller passes, since a list may stay mounted while nobody sees it.
+ * the next tap is about to land. The list sorts itself anew when it is next
+ * opened: the rows are let go once `open` is false, which the caller passes,
+ * since a list may stay mounted while nobody sees it.
  */
 export function useHeldRows<T>(open: boolean): HeldRows<T> {
   const [held, setHeld] = useState<ReadonlyMap<string, HeldRow<T>>>(new Map());

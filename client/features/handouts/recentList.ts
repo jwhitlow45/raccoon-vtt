@@ -52,6 +52,19 @@ export function recentRowWords(entry: RecentHandout, members: Record<string, Mem
   return { detail: entry.kind === "doc" ? "Document" : null, button: `Show to ${to}`, label: `Show ${entry.title} to ${to}` };
 }
 
+/** A row shown again from the list, held in its place there: the entry as it went out, and the handout it made. */
+export type HeldShow = { entry: RecentHandout; handoutId: string };
+
+/** The handouts showing now that a held row stands for, which the Showing list leaves out. */
+export function heldShowing(held: ReadonlyMap<string, { value: HeldShow }>, handouts: Record<string, Handout | undefined>): ReadonlySet<string> {
+  return new Set([...held.values()].map((h) => h.value.handoutId).filter((id) => handouts[id] !== undefined));
+}
+
+/** What a held row says beside its Hide: "Shown to Pat". */
+export function shownWords(entry: RecentHandout, members: Record<string, Member | undefined>): string {
+  return `Shown to ${audienceWords(entry.to, members)}`;
+}
+
 /** The showing a show op makes, for recent.ts `rememberShow` once the server takes it: what it shows, its title as sent and its audience. */
 export function shownOf(op: Extract<ClientOp, { t: "handout.show" }>, pick: RecentPick): RecentShow {
   const what: RecentPick = pick.kind === "image" ? { kind: "image", assetId: pick.assetId } : { kind: "doc", docId: pick.docId };
