@@ -75,20 +75,12 @@ const plain = (rest: number, more: number, group = "a") => ({ rest, stacked: res
 const round = (n: number) => Math.round(n * 10) / 10;
 
 describe("which tabs stand in the row", () => {
-  test("all of them when they fit with their gaps, and no More", () => {
-    const fit = fitTabs(widths(MACOS, PLAYER, 600));
-    assert.deepEqual(fit, { count: PLAYER.length, moreRoom: 0 });
-  });
-
-  test("More stays where every tab fits while a part hidden on this device has a panel, since it holds the way back (docs/design/design-v1-features.md 6, D-261127-313)", () => {
+  test("all of them when they and More fit with their gaps, and More stays, since it holds Two panels and the way back to a panel hidden on this device (docs/design/design-v1-features.md 6, D-261127-313)", () => {
     const w = widths(MACOS, PLAYER, 600);
-    const fit = fitTabs({ ...w, keepMore: true });
-    assert.equal(fit?.count, PLAYER.length);
-    assert.equal(fit?.moreRoom, 600 - rowWidth(w.tabs, PLAYER.length) - 2);
-    // Too narrow for every tab and More, one goes into More as for any fit.
-    const tight = rowWidth(w.tabs, PLAYER.length) + 10;
-    assert.equal(fitTabs({ ...w, room: tight })?.count, PLAYER.length);
-    assert.ok((fitTabs({ ...w, room: tight, keepMore: true })?.count ?? 0) < PLAYER.length);
+    const row = rowWidth(w.tabs, PLAYER.length);
+    assert.deepEqual(fitTabs(w), { count: PLAYER.length, moreRoom: 600 - row - 2 });
+    // Room for every tab but not for More beside them: one goes into More as for any fit.
+    assert.ok(fitTabs({ ...w, room: row + 10 })!.count < PLAYER.length);
   });
 
   test("otherwise a prefix with More after it", () => {
@@ -137,14 +129,6 @@ describe("which tabs stand in the row", () => {
       }
     }
   });
-
-  test("with today's registry, More never holds exactly one panel: Menu, last, is narrower than More's label", () => {
-    for (const font of [INTER, MACOS, SEGOE, DEJAVU, DEJAVU_8]) {
-      for (const panels of [DM, PLAYER]) {
-        for (let room = 1; room <= 600; room++) assert.notEqual(fitTabs(widths(font, panels, room))!.count, panels.length - 1, `at ${room}`);
-      }
-    }
-  });
 });
 
 describe("the measured fonts (3.2)", () => {
@@ -189,14 +173,15 @@ describe("the measured fonts (3.2)", () => {
     assert.equal(fitTabs(widths(DEJAVU_8, DM, 295))!.count, 2);
   });
 
-  // docs/design/design-v1-split-panel.md 6: "Two panels" heads More's menu, so More must always be there. A registry that one day fits every tab in the row needs another place for it.
-  test("More holds a panel for both roles at every room up to the 360 px side panel's widest row, so Two panels always has its place", () => {
+  // docs/design/design-v1-split-panel.md 6: "Two panels" heads More's menu, so More must always be there.
+  test("More has its room for both roles at every room, also where every panel stands in the row, so Two panels always has its place", () => {
     for (const [name, font] of [["Inter", INTER], ["macOS", MACOS], ["Segoe UI", SEGOE], ["DejaVu Sans", DEJAVU]] as const) {
       for (const [role, panels] of [["DM", DM], ["player", PLAYER]] as const) {
-        for (let room = 1; room <= 295; room++) {
-          const fit = fitTabs(widths(font, panels, room));
-          assert.ok(fit && fit.count < panels.length, `${name}, ${role}, ${room} px: More holds nothing`);
+        for (let room = 1; room <= 1200; room++) {
+          const w = widths(font, panels, room);
+          assert.ok(fitTabs(w)!.moreRoom >= w.moreRest - 1e-9, `${name}, ${role}, ${room} px: no room for More`);
         }
+        assert.equal(fitTabs(widths(font, panels, 1200))!.count, panels.length);
       }
     }
   });
@@ -219,7 +204,7 @@ describe("each panel's icon in the row (docs/design/design-v1-icons-2.md 3.1)", 
   const named = (w: TabWidths): TabWidths => ({ ...w, tabs: w.tabs.map((t) => ({ ...t, rest: t.rest + 18, more: t.more + 18 })) });
 
   test("icon before name where the row still holds as many tabs, else icon over name", () => {
-    const wide = widths(INTER, DM_NOW, 1200);
+    const wide = widths(INTER, DM_NOW, 1300);
     assert.equal(tabLook(wide, named(wide)), "named", "a room for every named tab keeps the names");
     for (const room of [236, 248, 295]) {
       const w = widths(INTER, DM_NOW, room);

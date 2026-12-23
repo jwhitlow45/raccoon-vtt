@@ -181,9 +181,8 @@ export function SideTabs(props: {
   const role = useRoomView((s) => s.you?.role ?? "player");
   const left = useTabRow()[role];
   const { ordered: tabs, kept } = keptOrder(props.tabs, new Set(left));
-  // The panels of parts hidden on this device, whose way back More holds, so More stays while any is hidden (docs/design/design-v1-features.md 6, D-261127-313).
+  // The panels of parts hidden on this device, whose way back More holds (docs/design/design-v1-features.md 6, D-261127-313).
   const hiddenPanels = useHiddenHere("panels");
-  const keepMore = hiddenPanels.length > 0;
   const said = useShowSaid();
   const listRef = useRef<HTMLDivElement>(null);
   const measureRef = useRef<HTMLDivElement>(null);
@@ -192,8 +191,8 @@ export function SideTabs(props: {
   const belowDescribedId = useId();
   const below = props.split.below;
   const [layout, setLayout] = useState<Layout | null>(null);
-  const latest = useRef({ tabs, kept, zoom: props.zoom, grouped: props.grouped, keepMore });
-  latest.current = { tabs, kept, zoom: props.zoom, grouped: props.grouped, keepMore };
+  const latest = useRef({ tabs, kept, zoom: props.zoom, grouped: props.grouped });
+  latest.current = { tabs, kept, zoom: props.zoom, grouped: props.grouped };
   /** A focused tab went into More with the last fit, so focus moves to More once it is drawn. */
   const focusMore = useRef(false);
 
@@ -210,7 +209,7 @@ export function SideTabs(props: {
   const refit = useCallback(() => {
     const list = listRef.current;
     const row = measureRef.current;
-    const { tabs: panels, kept: keptNow, zoom, grouped, keepMore: moreStays } = latest.current;
+    const { tabs: panels, kept: keptNow, zoom, grouped } = latest.current;
     let next: Layout | null = null;
     if (list && row) {
       const width = (el: Element | null) => (el ? el.getBoundingClientRect().width / zoom : 0);
@@ -224,8 +223,8 @@ export function SideTabs(props: {
       const room = width(list);
       const tabsOf = (at: number[]) => panels.map((p, i) => ({ rest: at[i] ?? 0, stacked: stacked[i] ?? 0, more: more[i] ?? 0, moreStacked: moreStacked[i] ?? 0, group: tabGroup(p, grouped) }));
       // Each panel's icon before its name where the row then holds as many tabs as the names alone, else over it (docs/design/design-v1-icons-2.md 3.1).
-      const withNames: TabWidths = { tabs: tabsOf(named), moreRest, room, kept: keptNow, keepMore: moreStays };
-      const look = pickLook({ tabs: tabsOf(rest), moreRest, room, kept: keptNow, keepMore: moreStays }, withNames);
+      const withNames: TabWidths = { tabs: tabsOf(named), moreRest, room, kept: keptNow };
+      const look = pickLook({ tabs: tabsOf(rest), moreRest, room, kept: keptNow }, withNames);
       const widths = look ? widthsFor(look, withNames) : withNames;
       const fit = look ? fitTabs(widths) : null;
       next = fit && look ? { fit, widths, look } : null;
@@ -240,7 +239,7 @@ export function SideTabs(props: {
   }, []);
 
   // Before the first paint, as the side panel shows and when the role's panels change: until then it draws no tabs.
-  const panelsKey = `${tabs.map((p) => p.id).join(" ")}|${kept}|${keepMore}`;
+  const panelsKey = `${tabs.map((p) => p.id).join(" ")}|${kept}`;
   useLayoutEffect(refit, [refit, props.hidden, panelsKey, props.zoom]);
 
   // A resize, a rotation that changes the safe area, a new interface size, or a font that changes size. Committed at once, so no frame paints the old fit.
@@ -259,8 +258,7 @@ export function SideTabs(props: {
   // More's menu lists its panels in the registry's order under its groups, the ones left out among them.
   const held = fit ? props.tabs.filter((p) => !row.includes(p)) : [];
   const chosenHeld = held.find((p) => p.id === tab);
-  const moreShown = held.length > 0 || keepMore;
-  const stops = [...row.map((p) => p.id), ...(moreShown ? [MORE] : [])];
+  const stops = [...row.map((p) => p.id), ...(fit ? [MORE] : [])];
   const stop = chosenHeld ? MORE : row.some((p) => p.id === tab) ? tab : stops[0];
 
   // The menu closes when the row has no fit, as the side panel hides. A new fit leaves it open: a badge landing or a late font refits the row under a viewer who has just opened More, and closing then took the item they were about to press. The popover follows More as it moves, and a fit that leaves More out takes it with its anchor.
@@ -365,7 +363,7 @@ export function SideTabs(props: {
       }),
     })),
     // The ways back last, under the line's own words, each turning its part on with what it needs.
-    ...(keepMore ? [{ key: "hidden", heading: "Hidden on this device", separator: true, items: hiddenPanels.map((p): MenuItem => ({ id: `${SHOW_ITEM}${p.id}`, title: p.label, kind: "action" })) }] : []),
+    ...(hiddenPanels.length > 0 ? [{ key: "hidden", heading: "Hidden on this device", separator: true, items: hiddenPanels.map((p): MenuItem => ({ id: `${SHOW_ITEM}${p.id}`, title: p.label, kind: "action" })) }] : []),
   ];
   const pick = (id: string) => {
     const part = hiddenPanels.find((p) => `${SHOW_ITEM}${p.id}` === id);
@@ -425,7 +423,7 @@ export function SideTabs(props: {
               </PanelTab>
             );
           })}
-          {fit && moreShown ? (
+          {fit ? (
             <button
               ref={moreRefs}
               // While it names the open panel it labels the tab panel, as that panel's tab would.

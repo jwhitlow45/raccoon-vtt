@@ -14,7 +14,7 @@ import { fitTabs, headerNamesOpen, MORE_CAP, moreLook, rowWidth, TAB_GAP, TAB_MI
 type Name = { words: number; group: string };
 
 /** The row's measures for names in a font whose smallest size is `small` of its 14 px one: a browser's least font size can raise the 11 px one. */
-function measured(names: readonly Name[], small: number, room: number, kept: number, keepMore: boolean): { words: TabWidths; named: TabWidths } {
+function measured(names: readonly Name[], small: number, room: number, kept: number): { words: TabWidths; named: TabWidths } {
   const [icon, caret] = [18, 18];
   const beside = 14;
   const over = 10;
@@ -26,7 +26,7 @@ function measured(names: readonly Name[], small: number, room: number, kept: num
       moreStacked: words * small + over + caret,
       group,
     }));
-  const rest = { moreRest: 67, room, kept, keepMore };
+  const rest = { moreRest: 67, room, kept };
   return { words: { tabs: tabs(0), ...rest }, named: { tabs: tabs(icon), ...rest } };
 }
 
@@ -36,9 +36,8 @@ const rows = fc
     small: fc.double({ min: 11 / 14, max: 1, noNaN: true }),
     room: fc.integer({ min: MORE_CAP, max: 760 }),
     left: fc.nat(6),
-    keepMore: fc.boolean(),
   })
-  .map((r) => ({ ...r, ...measured(r.names, r.small, r.room, Math.max(0, r.names.length - r.left), r.keepMore) }));
+  .map((r) => ({ ...r, ...measured(r.names, r.small, r.room, Math.max(0, r.names.length - r.left)) }));
 
 describe("the side panel's tabs, for any names in any font", () => {
   test("the tabs as drawn and More beside them never pass the room, whichever panel More names", () => {
@@ -49,7 +48,7 @@ describe("the side panel's tabs, for any names in any font", () => {
         const fit = fitTabs(drawn)!;
         const tabs = drawn.tabs.map((t, i) => ({ ...t, rest: look === "named" ? named.tabs[i]!.rest : words.tabs[i]!.stacked }));
         const row = rowWidth(tabs, fit.count);
-        assert.ok(row <= room + 1e-9, `the tabs alone take ${row} of ${room}`);
+        assert.ok((fit.count > 0 ? row + TAB_GAP : 0) + drawn.moreRest <= room + 1e-9, `More at rest and ${fit.count} tabs pass ${room}`);
         for (let i = fit.count; i < names.length; i++) {
           const name = moreLook(fit, drawn, i);
           const more = name === "beside" ? drawn.tabs[i]!.more : Math.min(fit.moreRoom, drawn.tabs[i]!.moreStacked);
