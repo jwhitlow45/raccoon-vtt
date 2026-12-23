@@ -7,6 +7,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import { blockOf, customMonster } from "#shared/testutil.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
+import { pressSettled } from "./helpers/pressAgain.ts";
 import { ConsoleWatch, OpSocket, openPage, openSideTab, sideTabName, Shots, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 
 /**
@@ -510,12 +511,32 @@ describe("raccoon-vtt: the Encounters panel's lines at every size", { timeout: 6
 
     await openSideTab(dm, "Menu");
     const menu = dm.getByRole("navigation", { name: "Room menu" });
-    await menu.getByRole("button", { name: /^Leave room/ }).click();
+    const leave = menu.getByRole("button", { name: /^Leave room/ });
     const asks = menu.getByRole("group", { name: "Leave the room" });
-    await asks.getByText("Your encounter has changes you haven't saved. Leave anyway? You lose the changes.", { exact: true }).waitFor();
-    await shots.take(dm, "encfb-leave-room-asks");
-    await asks.getByRole("button", { name: "Stay", exact: true }).click();
-    await asks.waitFor({ state: "detached" });
+    const words = asks.getByText("Your encounter has changes you haven't saved. Leave anyway? You lose the changes.", { exact: true });
+    const inRoom = new URL(dm.url()).pathname;
+    const focused = () => words.evaluate((el) => (el as unknown as { ownerDocument: { activeElement: unknown } }).ownerDocument.activeElement === el);
+    // A double tap, whose second tap finds the row again or whatever the question brought under the finger.
+    const askedTwice = async (at: string) => {
+      const box = (await leave.boundingBox())!;
+      await dm.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2);
+      await words.waitFor();
+      await pressSettled();
+      assert.deepEqual([new URL(dm.url()).pathname, await words.count()], [inRoom, 1], `${at}: after a double tap on Leave room`);
+      await asks.getByRole("button", { name: "Stay", exact: true }).focus();
+      await leave.click();
+      await waitFor(`${at}: focus back on the question`, async () => (await focused()) || null);
+      assert.equal(new URL(dm.url()).pathname, inRoom, `${at}: a press on the row again left the room`);
+      await shots.take(dm, `encfb-leave-room-asks-${at}`);
+      await asks.getByRole("button", { name: "Stay", exact: true }).click();
+      await asks.waitFor({ state: "detached" });
+    };
+    await askedTwice("1440");
+
+    await dm.setViewportSize({ width: 390, height: 844 });
+    await dm.locator('dialog[data-rvtt-sheet][aria-label="Menu"]').waitFor();
+    await askedTwice("390");
+    await dm.setViewportSize({ width: 1440, height: 900 });
     await openSideTab(dm, "Encounters");
 
     await dm.setViewportSize({ width: 390, height: 844 });

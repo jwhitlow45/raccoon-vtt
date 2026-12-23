@@ -5,6 +5,7 @@ import { useStore } from "zustand";
 import { Button } from "../components/Button.tsx";
 import { Icon, type IconName } from "../components/Icon.tsx";
 import { Row } from "../components/Row.tsx";
+import { usePressGuard } from "../components/rowsInPlace.ts";
 import ThisDevice, { deviceDetail } from "../features/device/ThisDevice.tsx";
 import { usePreview } from "../features/dm/previewContext.ts";
 import { GUIDE_PATH } from "../features/guide/guide.ts";
@@ -77,6 +78,7 @@ export default function MenuPanel(props: PanelProps) {
   useLayoutEffect(() => {
     if (asking) question.current?.focus();
   }, [asking]);
+  const guard = usePressGuard([asking === null ? "leave" : "asks"]);
   const shareOrigin = useShareOrigin();
   const playerLink = useDmPlayerLink(roomId, role === "dm" && preview === null, page === null);
   // "Copied, with the password" would vouch for a link the server has since replaced.
@@ -143,40 +145,44 @@ export default function MenuPanel(props: PanelProps) {
         onClick={() => window.open(GUIDE_PATH, "_blank", "noopener")}
       />
       <MenuItem icon="about" title="About" detail="Credits, licenses and the SRD notice." page="about" onClick={() => setPage("about")} />
-      <MenuItem
-        icon="leave"
-        title="Leave room"
-        detail={
-          preview
-            ? "Not available while viewing as a player."
-            : "Back to the Home page. This device stays signed in, so you can come back without the password."
-        }
-        disabled={preview !== null}
-        opener="menu-leave"
-        onClick={() => (wouldAsk && !asking ? setAsking(wouldAsk) : leave())}
-      />
-      {asking ? (
-        <div role="group" aria-label="Leave the room" style={{ display: "grid", gap: theme.space(2), padding: `0 ${theme.space(1)}px` }}>
-          <p ref={question} tabIndex={-1} style={{ margin: 0, fontSize: theme.font.body14 }}>
-            {asking}
-          </p>
-          <div style={{ display: "flex", gap: theme.space(2), flexWrap: "wrap" }}>
-            <Button variant="danger" size="sm" onClick={leave}>
-              Leave anyway
-            </Button>
-            <Button
-              size="sm"
-              onClick={(e) => {
-                // Stay takes the question away, so focus goes back to Leave room rather than to the page.
-                e.currentTarget.closest("nav")?.querySelector<HTMLElement>('[data-opener="menu-leave"]')?.focus();
-                setAsking(null);
-              }}
-            >
-              Stay
-            </Button>
+      {/* The question makes a phone's sheet taller or scrolls it, and Stay the reverse, so another button can stand under the second tap of a double tap. */}
+      <div {...guard} style={{ display: "grid", gap: theme.space(2) }}>
+        <MenuItem
+          icon="leave"
+          title="Leave room"
+          detail={
+            preview
+              ? "Not available while viewing as a player."
+              : "Back to the Home page. This device stays signed in, so you can come back without the password."
+          }
+          disabled={preview !== null}
+          opener="menu-leave"
+          // Once it has asked, only Leave anyway leaves: a press on the row again may be the second tap of a double tap.
+          onClick={() => (asking ? question.current?.focus() : wouldAsk ? setAsking(wouldAsk) : leave())}
+        />
+        {asking ? (
+          <div role="group" aria-label="Leave the room" style={{ display: "grid", gap: theme.space(2), padding: `0 ${theme.space(1)}px` }}>
+            <p ref={question} tabIndex={-1} style={{ margin: 0, fontSize: theme.font.body14 }}>
+              {asking}
+            </p>
+            <div style={{ display: "flex", gap: theme.space(2), flexWrap: "wrap" }}>
+              <Button variant="danger" size="sm" onClick={leave}>
+                Leave anyway
+              </Button>
+              <Button
+                size="sm"
+                onClick={(e) => {
+                  // Stay takes the question away, so focus goes back to Leave room rather than to the page.
+                  e.currentTarget.closest("nav")?.querySelector<HTMLElement>('[data-opener="menu-leave"]')?.focus();
+                  setAsking(null);
+                }}
+              >
+                Stay
+              </Button>
+            </div>
           </div>
-        </div>
-      ) : null}
+        ) : null}
+      </div>
     </nav>
   );
 }
