@@ -1995,7 +1995,9 @@ describe("raccoon-vtt player on a phone after the design pass", { timeout: 480_0
       const bar = player.getByRole("dialog", { name: "Goblin 1 actions" });
       const use = new RegExp(`^Use ${total} \\(`);
       await (await barControl(bar, use)).tap();
-      await (await barControl(bar, "Details")).tap();
+      // From Panels, since the bar's Details would put the bar away.
+      await player.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Panels/ }).tap();
+      await player.getByRole("list", { name: "Panels" }).getByRole("button", { name: "Token", exact: true }).tap();
       const sheet = player.getByRole("region", { name: "Token", exact: true });
       await sheet.getByRole("button", { name: use }).first().tap();
       const before = sent();

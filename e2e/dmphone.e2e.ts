@@ -1668,8 +1668,8 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
       const bar = dm.getByRole("dialog", { name: "Husk actions" });
       const use = new RegExp(`^Use ${total} \\(`);
       await (await barControl(bar, use)).tap();
-      await (await barControl(bar, "Details")).tap();
-      const sheet = dm.getByRole("region", { name: "Token", exact: true });
+      // From Panels, since the bar's Details would put the bar away.
+      const sheet = await openPanel(dm, "Token");
       await sheet.getByRole("button", { name: use }).first().tap();
       const before = sent();
       await sheet.getByRole("button", { name: "Apply", exact: true }).first().tap();

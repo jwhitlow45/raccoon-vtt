@@ -2342,7 +2342,8 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
       assert.equal(await done.getAttribute("aria-disabled"), "true", "Wren's chip is not checked after Apply landed");
       assert.equal(await fill.count(), 0, "a second tap could fill Wren again");
       const sent = playerSocket.sent.length;
-      await done.tap();
+      // Forced, since a tap waits for a control that is not aria-disabled, and the checked chip answers all the same.
+      await done.tap({ force: true });
       await last.getByText("Already applied to Wren. Type the amount in its HP entry to apply it again.").first().waitFor();
       assert.ok(await sheet.isVisible(), "a tap on a checked chip left the Dice panel to fill an entry");
       assert.equal(sentOps(playerSocket.sent.slice(sent), "actor.hp"), 0, "a tap on a checked chip sent damage");

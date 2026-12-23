@@ -2451,18 +2451,20 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
   test("once-1. one roll lands on Bree once, whichever control sends it: two HP entries filled from it, with the first answer held and then in, and a chip with an entry already filled. The later one sends nothing and says so, a double tap and a held Enter count as one press, and Apply again sends it, named in the log (docs/design/design-v1-roll-clarity.md C8)", async () => {
     const { page, wire } = qeDesk();
     const attacks = page.getByRole("group", { name: "Goblin Warrior's attacks" });
-    const card = attacks.locator("[data-apply-to]");
+    // The Dice panel's newest roll: the warrior's card folds to its row while Bree's window is open.
+    const newest = page.getByRole("tabpanel", { name: sideTabName("Dice") }).locator("[data-dice-last]");
+    const chips = newest.locator("[data-apply-to]");
     const max = dmSocket.state!.characters[run.bree.characterId]!.actor.hp.max;
-    /** Damage from the warrior's card, from script since Bree's window may stand over it, and its total. Bree is at full HP again. */
-    const hit = async (): Promise<number> => {
+    /** The warrior's damage by `press`, with its chips offered in `row`, and its total. Bree is at full HP again. */
+    const hit = async (press: Locator, row: Locator): Promise<number> => {
       await ops.send({ t: "actor.hp", target: { tokenId: run.bree.id }, change: { kind: "set", cur: max } });
       const was = newestRoll(/Scimitar damage/)?.id;
-      await attacks.getByRole("button", { name: /^Damage, Scimitar/ }).dispatchEvent("click");
+      await press.click();
       const { total } = await waitFor("the damage in the log", () => {
         const roll = newestRoll(/Scimitar damage/);
         return roll && roll.id !== was ? roll : null;
       });
-      await card.getByRole("button", { name: `Apply ${total} Slashing damage to Bree`, exact: true }).waitFor();
+      await row.getByRole("button", { name: `Apply ${total} Slashing damage to Bree`, exact: true }).waitFor();
       return total;
     };
     const use = (place: Locator, total: number) => place.getByRole("button", { name: new RegExp(`^Use ${total} \\(`) }).first();
@@ -2471,12 +2473,13 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     const down = (by: number) => waitFor(`Bree down by ${by}`, () => (breeHp() === Math.max(0, max - by) ? true : null));
 
     // Two entries for Bree, her window's and the Token tab's, both filled from one roll.
-    const first = await hit();
+    const first = await hit(attacks.getByRole("button", { name: /^Damage, Scimitar/ }), attacks.locator("[data-apply-to]"));
     await openTracker(page);
     await (await rowButton(page, "Bree")).click();
     const win = bar(page, "Bree");
     await win.waitFor();
-    await win.getByRole("button", { name: "Details" }).click();
+    // By its tab, since the window's Details would put the window away.
+    await openSideTab(page, "Token");
     const panel = page.getByRole("tabpanel", { name: "Token" });
     await use(panel, first).click();
     await use(win, first).click();
@@ -2501,13 +2504,14 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     assert.equal(sentOps(wire, "actor.hp"), sent + 2, "Apply again sent other than once");
     const line = (dmSocket.state?.log ?? []).findLast((e) => e.data?.type === "hp")?.data;
     assert.ok(line?.type === "hp" && line.source?.creatures?.some((c) => "tokenId" in c && c.tokenId === qe.warrior), `the second landing does not name its roll: ${JSON.stringify(line)}`);
-    assert.equal(await appliedChip(card, "Bree").getAttribute("aria-disabled"), "true", "Bree's chip is free after two landings");
+    await openSideTab(page, "Dice");
+    assert.equal(await appliedChip(chips, "Bree").getAttribute("aria-disabled"), "true", "Bree's chip is free after two landings");
 
-    // An entry filled first, then the card's chip, then the entry's Apply by a held Enter.
-    const second = await hit();
+    // An entry filled first, then the roll's chip, then the entry's Apply by a held Enter.
+    const second = await hit(newest.getByRole("button", { name: "Again" }), chips);
     await use(win, second).click();
     sent = sentOps(wire, "actor.hp");
-    await card.getByRole("button", { name: `Apply ${second} Slashing damage to Bree`, exact: true }).dispatchEvent("click");
+    await chips.getByRole("button", { name: `Apply ${second} Slashing damage to Bree`, exact: true }).click();
     await down(second);
     await win.getByRole("textbox", { name: "HP change" }).first().focus();
     await page.keyboard.down("Enter");
@@ -2520,6 +2524,8 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     assert.equal(sentOps(wire, "actor.hp"), sent + 1, "a held Enter sent the roll again");
     await shots.take(page, "once-1-already-applied");
     // The roll is not offered to an entry that holds only Bree any more.
+    await openSideTab(page, "Token");
+    await panel.getByRole("textbox", { name: "HP change" }).first().waitFor();
     assert.equal(await use(panel, second).count(), 0, "Use is offered for a roll that landed");
     await win.getByRole("textbox", { name: "HP change" }).first().fill("");
     await win.getByRole("button", { name: "Close", exact: true }).first().click();
