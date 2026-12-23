@@ -264,7 +264,7 @@
   },
   "Time, Sound, Initiative, Log, Members / Initiative in a fight / dm": {
     "button \"Previous turn\"": "core",
-    "button \"Next\"": "core",
+    "button \"Next turn\"": "core",
     "button \"Bree, acting now. Show it on the map with its actions\"": "core",
     "button \"Bree Initiative 15, click to type it\"": "core",
     "button \"Bree options\"": "core",
@@ -1259,7 +1259,7 @@
     "select \"Barbarian level\"": "classResources",
     "input[checkbox] \"Rage\"": "classResources",
     "button \"Cancel\"": "classResources",
-    "button \"Add\"": "classResources"
+    "button \"Add resource\"": "classResources"
   },
   "Dialogs and sheets / ResourceSheet, Add / player": {
     "button \"Close Add a class resource\"": "classResources",
@@ -1269,7 +1269,7 @@
     "select \"Barbarian level\"": "classResources",
     "input[checkbox] \"Rage\"": "classResources",
     "button \"Cancel\"": "classResources",
-    "button \"Add\"": "classResources"
+    "button \"Add resource\"": "classResources"
   },
   "Dialogs and sheets / ResourceSheet, Edit / dm": {
     "button \"Close Edit Rage\"": "classResources",
