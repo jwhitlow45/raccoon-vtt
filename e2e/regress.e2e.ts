@@ -213,13 +213,17 @@ describe("raccoon-vtt older features on a wave 4 build", { timeout: 180_000 }, (
     await shots.take(dm, "regress-visible-to-players");
   });
 
-  test("3. the phone's Panels button keeps its name while it counts unread messages (LP4-REGRESS-4)", async () => {
+  test("3. on a phone the Log's button, and Panels where there is no room for that one, keeps its name while it counts unread messages (LP4-REGRESS-4)", async () => {
     // The Dice tab took the Log's place in the row, so the Log may stand behind More (docs/design/design-v1-dice.md 8.1).
     await openSideTab(dm, "Log");
     await dm.getByLabel("Message").fill("Roll initiative");
     await dm.getByRole("button", { name: "Send" }).click();
+    await player.getByRole("button", { name: "Log 1 unread", exact: true }).waitFor();
+    assert.equal(await player.getByRole("button", { name: "Panels", exact: true }).count(), 1, "Panels counts nothing its neighbor does");
+    await player.setViewportSize({ width: 320, height: 568 });
     await player.getByRole("button", { name: "Panels 1 unread", exact: true }).waitFor();
     await shots.take(player, "regress-panels-unread");
+    await player.setViewportSize({ width: 390, height: 844 });
   });
 
   test("4. a creature the player drags out of the party's sight gets a note, though the ground stays explored (LP4-REGRESS-2)", async () => {

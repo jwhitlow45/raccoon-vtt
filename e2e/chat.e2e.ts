@@ -1,0 +1,378 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { after, before, describe, test } from "node:test";
+import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
+import { ConsoleWatch, openSideTab, OpSocket, Shots, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
+
+/**
+ * Messages one tap away, on the real server serving the production build.
+ * Dana and Jake are both DMs, Pat plays on a phone and Lee is another
+ * player.
+ * - chat-1: a player's upright phone has a button for messages beside Panels, with the count on it and none on Panels, and the toolbar never scrolls for it. Where it doesn't fit, its tile leads the list of panels.
+ * - chat-2: it opens at the newest line, however far up it was left, after another tab, and from a hidden sheet.
+ * - chat-6: Reply on a whisper's toast answers whoever sent it and nobody else, with what was being written set aside and brought back.
+ * - chat-7: what is being written lasts through closing, a blackout and a turn across 900 px, and a reload drops it and finds none of it on the device.
+ * - chat-8: no page logged an error.
+ *
+ * It runs with `pnpm test:e2e` on E2E_PORT plus one hundred and one, one
+ * file after another.
+ */
+
+const PORT = Number(process.env.E2E_PORT ?? 3100) + 101;
+const DATABASE_URL = process.env.DATABASE_URL ?? "postgres://raccoon:raccoon@localhost:5434/raccoon";
+const SHOT_DIR = process.env.E2E_SCREENSHOT_DIR ?? "test-results/e2e-screenshots";
+
+const work = mkdtempSync(path.join(tmpdir(), "raccoon-e2e-chat-"));
+const shots = new Shots(SHOT_DIR === "0" ? null : SHOT_DIR);
+
+const DESK = { width: 1440, height: 900 };
+const UPRIGHT = { width: 390, height: 844 };
+const SIDEWAYS = { width: 844, height: 390 };
+/** The panel's name, on its button, its tile, its tab and its sheet. */
+const CHAT = "Log";
+
+let server: Server;
+let browser: Browser;
+let ops: OpSocket;
+let leeOps: OpSocket;
+const contexts: BrowserContext[] = [];
+const consoles: ConsoleWatch[] = [];
+const run = { roomId: "", roomName: `E2E chat ${new Date().toISOString().slice(0, 19)}`, password: "owlbear-druid-wand" };
+
+type Seat = { context: BrowserContext; page: Page; socket: SocketWatch; id: string };
+let dana: Seat;
+let jake: Seat;
+let pat: Seat;
+let leeId = "";
+
+const headers = () => ({ Origin: server.origin, "content-type": "application/json" });
+const cookieOf = async (context: BrowserContext) => (await context.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+
+async function newContext(options: Parameters<Browser["newContext"]>[0]): Promise<BrowserContext> {
+  const context = await browser.newContext(options);
+  context.setDefaultTimeout(15_000);
+  contexts.push(context);
+  return context;
+}
+
+/** Opens the room in a context that has joined it. */
+async function sit(label: string, context: BrowserContext): Promise<Seat> {
+  const page = await context.newPage();
+  const watch = new ConsoleWatch(label);
+  watch.attach(page);
+  consoles.push(watch);
+  const socket = new SocketWatch(label);
+  await socket.attach(context, page);
+  const seat = { context, page, socket, id: "" };
+  await reload(seat);
+  seat.id = (await waitFor(`${label}'s snapshot`, () => socket.you)).memberId;
+  return seat;
+}
+
+async function reload(seat: Pick<Seat, "page">): Promise<void> {
+  await seat.page.goto(`${server.origin}/r/${run.roomId}`);
+  await seat.page.getByRole("status", { name: "Connected" }).first().waitFor();
+  await seat.page.locator(".konvajs-content").first().waitFor();
+}
+
+async function joinPlayer(context: BrowserContext, name: string, color: string): Promise<string> {
+  const joined = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers: headers(), data: { password: run.password } });
+  assert.ok(joined.ok(), `joining answered ${joined.status()}`);
+  const { ticket } = (await joined.json()) as { ticket: string };
+  const done = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers: headers(), data: { ticket, name, color } });
+  assert.ok(done.ok(), `completing the join answered ${done.status()}`);
+  return ((await done.json()) as { member: { id: string } }).member.id;
+}
+
+const toolbar = (page: Page): Locator => page.getByRole("navigation", { name: "Tools", exact: true });
+const chatButton = (page: Page): Locator => toolbar(page).locator('[data-rvtt-action="panel:log"]');
+const panelsButton = (page: Page): Locator => toolbar(page).getByRole("button", { name: /^Panels/ });
+const sheetOf = (page: Page, name = CHAT): Locator => page.locator(`dialog[data-rvtt-sheet][aria-label="${name}"]`);
+/** The panel's own content, in a sheet or the side panel. */
+const field = (page: Page): Locator => page.locator('form input[enterkeyhint="send"]').filter({ visible: true });
+const toastOf = (page: Page, words: string): Locator => page.locator("[data-toast]").filter({ hasText: words });
+
+/** The first tile of a phone's list of panels, by its name. Leaves the list closed. */
+async function firstPanel(page: Page): Promise<string> {
+  await panelsButton(page).click();
+  const list = page.getByRole("region", { name: "Panels" });
+  const first = list.getByRole("list", { name: "Panels" }).getByRole("button").first();
+  await first.waitFor();
+  const name = ((await first.textContent()) ?? "").replace(/\d.*$/, "").trim();
+  await list.getByRole("button", { name: "Close Panels" }).click();
+  await list.waitFor({ state: "detached" });
+  return name;
+}
+
+/** Whether the tools' strip has nothing to scroll to. */
+const stripFits = (page: Page): Promise<boolean> =>
+  toolbar(page).evaluate((nav) => {
+    type El = { scrollWidth: number; clientWidth: number; querySelectorAll(s: string): ArrayLike<El> };
+    return [nav as unknown as El, ...Array.from((nav as unknown as El).querySelectorAll("*"))].every((el) => el.clientWidth === 0 || el.scrollWidth <= el.clientWidth + 1 || el.clientWidth < 44);
+  });
+
+/** Whether the last line holds `words` and shows whole, over the field being written in. */
+async function atNewest(page: Page, words: string): Promise<true | null> {
+  const last = page.locator("li[data-log-id]").filter({ visible: true }).last();
+  if (!((await last.textContent()) ?? "").includes(words)) return null;
+  const row = await last.boundingBox();
+  const foot = await page.locator("form").filter({ has: field(page) }).boundingBox();
+  const body = await page.locator("[data-pane-body]").filter({ has: field(page) }).last().boundingBox();
+  if (!row || !foot || !body) return null;
+  return row.y >= body.y - 1 && row.y + row.height <= foot.y + 1 ? true : null;
+}
+
+async function scrollUp(page: Page): Promise<void> {
+  await page.locator("[data-pane-body]").filter({ has: field(page) }).last().evaluate((el) => ((el as unknown as { scrollTop: number }).scrollTop = 0));
+  await waitFor("the newest line out of view", async () => ((await page.locator("li[data-log-id]").filter({ visible: true }).last().boundingBox())!.y > (await page.locator("form").filter({ has: field(page) }).boundingBox())!.y ? true : null));
+}
+
+const focused = (locator: Locator): Promise<boolean> => locator.evaluate((el) => (el as unknown as { ownerDocument: { activeElement: unknown } }).ownerDocument.activeElement === el);
+const holds = (seat: Seat, words: string): boolean => seat.socket.state!.log.some((e) => e.text === words) || seat.socket.received.some((frame) => frame.includes(words));
+
+describe("chat: messages one tap away, and answers to one person", { concurrency: false, timeout: 900_000 }, () => {
+  before(async () => {
+    server = await startServer({ port: PORT, assetDir: path.join(work, "assets"), databaseUrl: DATABASE_URL });
+    browser = await chromium.launch({ channel: "chrome", headless: process.env.E2E_HEADED !== "1" });
+    const danaContext = await newContext({ viewport: DESK });
+    const made = await danaContext.request.post(`${server.origin}/api/rooms`, { headers: headers(), data: { name: run.roomName, playerPassword: run.password, dmName: "Dana" } });
+    assert.equal(made.status(), 201, await made.text());
+    const { roomId, dmLink } = (await made.json()) as { roomId: string; dmLink: string };
+    run.roomId = roomId;
+    const jakeContext = await newContext({ viewport: DESK });
+    const second = await jakeContext.request.post(`${server.origin}/api/rooms/${roomId}/dm`, { headers: headers(), data: { key: dmLink.slice(dmLink.indexOf("#dm=") + 4), name: "Jake" } });
+    assert.ok(second.ok(), `the second DM answered ${second.status()}`);
+    const patContext = await newContext({ viewport: UPRIGHT, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+    await joinPlayer(patContext, "Pat", "#30a46c");
+    const leeContext = await newContext({ viewport: DESK });
+    leeId = await joinPlayer(leeContext, "Lee", "#8e4ec6");
+    dana = await sit("Dana", danaContext);
+    jake = await sit("Jake", jakeContext);
+    pat = await sit("Pat", patContext);
+    ops = await OpSocket.open({ origin: server.origin, roomId, cookie: await cookieOf(danaContext) });
+    leeOps = await OpSocket.open({ origin: server.origin, roomId, cookie: await cookieOf(leeContext) });
+  });
+
+  after(async () => {
+    if (process.env.E2E_DEBUG === "1") {
+      for (const c of consoles) console.error(`[${c.label}]`, c.errors, c.warnings);
+      console.error(server?.output().split("\n").slice(-40).join("\n"));
+    }
+    ops?.close();
+    leeOps?.close();
+    if (run.roomId && dana) {
+      try {
+        const res = await dana.context.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: headers(), data: { name: run.roomName } });
+        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
+      } catch (err) {
+        console.error(`Deleting room ${run.roomId} failed`, err);
+      }
+    }
+    await browser?.close();
+    await server?.stop();
+    rmSync(work, { recursive: true, force: true });
+  });
+
+  test("chat-1a. a player's phone counts messages on their own button and opens them in one tap, and Panels counts none of them", async () => {
+    const { page } = pat;
+    await chatButton(page).waitFor();
+    assert.equal(await stripFits(page), true, "the toolbar scrolls beside the button");
+    await ops.send({ t: "log.chat", text: "Welcome, all." });
+    await waitFor("the count on the button", async () => (/1 unread/.test((await chatButton(page).textContent()) ?? "") ? true : null));
+    assert.doesNotMatch((await panelsButton(page).textContent()) ?? "", /unread/, "Panels counts the message too");
+    assert.deepEqual(alignmentLines(await measureAlignment(toolbar(page)), "the toolbar at 390 x 844"), []);
+    await shots.take(page, "chat-1-button-upright");
+    await chatButton(page).tap();
+    await sheetOf(page).waitFor();
+    await waitFor("the button pressed and its count gone", async () => ((await chatButton(page).getAttribute("aria-pressed")) === "true" && !/unread/.test((await chatButton(page).textContent()) ?? "") ? true : null));
+    await waitFor("the message in view", () => atNewest(page, "Welcome, all."));
+    await shots.take(page, "chat-1-open-upright");
+    await chatButton(page).tap();
+    await sheetOf(page).waitFor({ state: "detached" });
+    // By a key its sheet takes focus on its title, so Tab goes on into it.
+    await chatButton(page).focus();
+    await page.keyboard.press("Enter");
+    await sheetOf(page).waitFor();
+    await waitFor("focus on the sheet's title", async () => ((await focused(sheetOf(page).getByRole("heading", { name: CHAT, exact: true }))) ? true : null));
+    await sheetOf(page).getByRole("button", { name: `Close ${CHAT}` }).tap();
+    await sheetOf(page).waitFor({ state: "detached" });
+  });
+
+  test("chat-1b. on its side the button stays, where neither fits the tile leads the list and Panels counts, and a DM's phone is one of those", async () => {
+    const { page } = pat;
+    await page.setViewportSize(SIDEWAYS);
+    await waitFor("the button on a phone held sideways", async () => ((await chatButton(page).isVisible()) ? true : null));
+    assert.equal(await stripFits(page), true, "the merged bar scrolls beside the button");
+    assert.deepEqual(alignmentLines(await measureAlignment(toolbar(page)), "the toolbar at 844 x 390"), []);
+    await shots.take(page, "chat-1-button-sideways");
+    // A turn that takes the button away hands its focus to Panels.
+    await page.setViewportSize(UPRIGHT);
+    await chatButton(page).focus();
+    await page.setViewportSize({ width: 320, height: 568 });
+    await waitFor("the button gone at 320 px", async () => ((await chatButton(page).count()) === 0 ? true : null));
+    assert.equal(await focused(panelsButton(page)), true, "focus fell off the toolbar with the button");
+    await ops.send({ t: "log.chat", text: "Anyone there?" });
+    await waitFor("the count on Panels", async () => (/1 unread/.test((await panelsButton(page).textContent()) ?? "") ? true : null));
+    assert.equal(await firstPanel(page), CHAT);
+    await page.setViewportSize(UPRIGHT);
+    await chatButton(page).waitFor();
+    assert.equal(await firstPanel(page), CHAT, "in one place with the button there too");
+
+    await dana.page.setViewportSize(UPRIGHT);
+    await panelsButton(dana.page).waitFor();
+    assert.equal(await chatButton(dana.page).count(), 0, "a DM's seven tools leave no room for it");
+    await leeOps.send({ t: "log.chat", text: "Lee is here." });
+    await waitFor("the count on the DM's Panels", async () => (/unread/.test((await panelsButton(dana.page).textContent()) ?? "") ? true : null));
+    assert.equal(await firstPanel(dana.page), CHAT);
+    await dana.page.setViewportSize(DESK);
+  });
+
+  test("chat-2. it opens at its newest line, however far up it was left: closed on a phone, behind another tab, and hidden with its sheet", async () => {
+    for (let i = 1; i <= 40; i++) await ops.send({ t: "log.chat", text: `Line ${i} of a long evening.` });
+    const { page } = pat;
+    await chatButton(page).tap();
+    await waitFor("the newest line", () => atNewest(page, "Line 40 "));
+    await scrollUp(page);
+    await sheetOf(page).getByRole("button", { name: `Close ${CHAT}` }).tap();
+    await sheetOf(page).waitFor({ state: "detached" });
+    for (const n of [41, 42]) await ops.send({ t: "log.chat", text: `Line ${n} of a long evening.` });
+    await chatButton(page).tap();
+    await waitFor("the newest line again", () => atNewest(page, "Line 42 "));
+
+    // On its side the sheet can be hidden, which keeps the panel.
+    await page.setViewportSize(SIDEWAYS);
+    await sheetOf(page).getByRole("button", { name: /^Hide/ }).waitFor();
+    await scrollUp(page);
+    await sheetOf(page).getByRole("button", { name: /^Hide/ }).tap();
+    await waitFor("the sheet hidden", async () => ((await field(page).count()) === 0 ? true : null));
+    await ops.send({ t: "log.chat", text: "Line 43 of a long evening." });
+    await panelsButton(page).tap();
+    await waitFor("the newest line from a hidden sheet", () => atNewest(page, "Line 43 "));
+    await sheetOf(page).getByRole("button", { name: `Close ${CHAT}` }).tap();
+    await page.setViewportSize(UPRIGHT);
+
+    const desk = dana.page;
+    await openSideTab(desk, CHAT);
+    await waitFor("the newest line in the side panel", () => atNewest(desk, "Line 43 "));
+    await scrollUp(desk);
+    await openSideTab(desk, "Dice");
+    await ops.send({ t: "log.chat", text: "Line 44 of a long evening." });
+    await openSideTab(desk, CHAT);
+    await waitFor("the newest line after another tab", () => atNewest(desk, "Line 44 "));
+  });
+
+  test("chat-6a. a player's Reply to one DM of two never reaches the other, and a second line goes where the first did", async () => {
+    const { page } = pat;
+    await openSideTab(dana.page, "Dice");
+    await ops.send({ t: "log.whisper", to: [pat.id], text: "Is the baron lying?" });
+    const toast = toastOf(page, "Is the baron lying?");
+    await toast.waitFor();
+    assert.deepEqual(alignmentLines(await measureAlignment(toast), "the whisper's toast at 390 x 844"), []);
+    await shots.take(page, "chat-6-toast-upright");
+    await toast.getByRole("button", { name: "Reply to Dana", exact: true }).tap();
+    await field(page).waitFor();
+    await waitFor("focus in the reply's field", async () => ((await focused(field(page))) ? true : null));
+    assert.equal(await field(page).getAttribute("aria-label"), "Reply to Dana");
+    assert.equal(await field(page).inputValue(), "");
+    await sheetOf(page).getByText("Replying to Dana. Only Dana gets it.", { exact: true }).waitFor();
+    assert.equal(await sheetOf(page).getByRole("combobox", { name: "Send to" }).count(), 0);
+    assert.deepEqual(alignmentLines(await measureAlignment(page.locator("form").filter({ has: field(page) })), "a reply at 390 x 844"), []);
+    await shots.take(page, "chat-6-reply-upright");
+    await page.keyboard.type("Through his teeth");
+    await page.keyboard.press("Enter");
+    await waitFor("the reply at Dana's", () => (holds(dana, "Through his teeth") ? true : null));
+    assert.equal(await field(page).inputValue(), "");
+    await page.keyboard.type("Twice over");
+    await page.keyboard.press("Enter");
+    await waitFor("the second line at Dana's", () => (holds(dana, "Twice over") ? true : null));
+    // A public line after both, so Jake's page has heard everything it ever will of them.
+    await leeOps.send({ t: "log.chat", text: "Done whispering?" });
+    await waitFor("the public line at Jake's", () => (holds(jake, "Done whispering?") ? true : null));
+    for (const words of ["Is the baron lying?", "Through his teeth", "Twice over"]) assert.equal(holds(jake, words), false, `the other DM got "${words}"`);
+    await page.locator("li[data-log-id]").filter({ hasText: "Through his teeth" }).getByText("Whisper to Dana", { exact: true }).waitFor();
+    await sheetOf(page).getByRole("button", { name: "End reply to Dana" }).tap();
+    await sheetOf(page).getByRole("combobox", { name: "Send to" }).waitFor();
+    await sheetOf(page).getByRole("button", { name: `Close ${CHAT}` }).tap();
+  });
+
+  test("chat-6b. a reply over a message half written sets it aside, names it, and gives it back to its own recipients, by End reply and by Escape", async () => {
+    const { page } = dana;
+    await openSideTab(page, CHAT);
+    await field(page).fill("The bridge falls");
+    await openSideTab(page, "Dice");
+    await leeOps.send({ t: "log.whisper", to: [dana.id], text: "I steal the ring." });
+    await toastOf(page, "I steal the ring.").getByRole("button", { name: "Reply to Lee", exact: true }).click();
+    await waitFor("focus in the reply's field", async () => ((await focused(field(page))) ? true : null));
+    assert.equal(await field(page).inputValue(), "");
+    await page.getByText("Your message to Everyone is set aside.", { exact: true }).waitFor();
+    assert.deepEqual(alignmentLines(await measureAlignment(page.locator("form").filter({ has: field(page) })), "a reply over a message at 1440 x 900"), []);
+    await shots.take(page, "chat-6-set-aside-desk");
+    await page.keyboard.type("Roll Sleight of Hand");
+    await page.keyboard.press("Enter");
+    await waitFor("the reply in Dana's log", () => (holds(dana, "Roll Sleight of Hand") ? true : null));
+    await page.getByRole("button", { name: "End reply to Lee" }).click();
+    await waitFor("the message back", async () => ((await field(page).inputValue()) === "The bridge falls" ? true : null));
+    assert.equal(await focused(field(page)), true);
+
+    await openSideTab(page, "Dice");
+    await leeOps.send({ t: "log.whisper", to: [dana.id], text: "And I run." });
+    await toastOf(page, "And I run.").getByRole("button", { name: "Reply to Lee", exact: true }).click();
+    await waitFor("focus in the second reply's field", async () => ((await focused(field(page))) ? true : null));
+    await page.keyboard.type("Where");
+    await page.keyboard.press("Escape");
+    await waitFor("the message back after Escape", async () => ((await field(page).inputValue()) === "The bridge falls" ? true : null));
+    assert.equal(await focused(field(page)), false, "what is typed next would go into the message to everyone");
+    await page.keyboard.type("x");
+    assert.equal(await field(page).inputValue(), "The bridge falls");
+    await field(page).press("Enter");
+    await waitFor("the message at Pat's", () => (holds(pat, "The bridge falls") ? true : null));
+    assert.equal(holds(pat, "Roll Sleight of Hand"), false, "the reply reached another player");
+  });
+
+  test("chat-7. what is being written lasts through a close, a blackout and a turn across 900 px, and a reload drops it with nothing left on the device", async () => {
+    const { page } = pat;
+    const same = async (what: string) => {
+      await field(page).waitFor();
+      assert.equal(await field(page).inputValue(), "Between us, half a", what);
+      assert.equal(await page.getByRole("combobox", { name: "Send to" }).filter({ visible: true }).inputValue(), `m:${leeId}`, `${what}: to someone else`);
+    };
+    await page.setViewportSize({ width: 412, height: 915 });
+    await chatButton(page).tap();
+    await sheetOf(page).getByRole("combobox", { name: "Send to" }).selectOption(`m:${leeId}`);
+    await field(page).fill("Between us, half a");
+    await sheetOf(page).getByRole("button", { name: `Close ${CHAT}` }).tap();
+    await sheetOf(page).waitFor({ state: "detached" });
+    await chatButton(page).tap();
+    await same("after a close");
+    await ops.send({ t: "view.blackout", blackout: true });
+    await page.getByText("The DM has paused the game.").waitFor();
+    await ops.send({ t: "view.blackout", blackout: false });
+    await page.locator(".konvajs-content").first().waitFor();
+    if (!(await field(page).isVisible())) await chatButton(page).tap();
+    await same("after a blackout");
+    await page.setViewportSize({ width: 915, height: 412 });
+    await openSideTab(page, CHAT);
+    await same("in the side panel");
+    await page.setViewportSize({ width: 412, height: 915 });
+    await sheetOf(page).waitFor();
+    await same("turned back");
+    const kept = await page.evaluate(() => {
+      const g = globalThis as unknown as { localStorage: Record<string, string>; sessionStorage: Record<string, string> };
+      return JSON.stringify([{ ...g.localStorage }, { ...g.sessionStorage }]);
+    });
+    assert.equal(kept.includes("Between us"), false, "the device stored the words");
+    await reload(pat);
+    await chatButton(page).tap();
+    await field(page).waitFor();
+    assert.equal(await field(page).inputValue(), "");
+    assert.equal(await sheetOf(page).getByRole("combobox", { name: "Send to" }).inputValue(), "all");
+    await sheetOf(page).getByRole("button", { name: `Close ${CHAT}` }).tap();
+  });
+
+  test("chat-8. no page logged an error", () => {
+    for (const c of consoles) assert.deepEqual(c.errors, [], c.label);
+  });
+});

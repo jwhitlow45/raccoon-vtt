@@ -1764,9 +1764,9 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
       await region.getByRole("button", { name: "Close Panels" }).tap();
       return items;
     };
-    // Dice comes before Log among the panels (docs/design/design-v1-dice.md 8.1).
-    assert.deepEqual(await list(phone), ["# In play", "Token", "Initiative", "Party", "Dice", "Log", "Journal", "Areas", "# Run the table", "DM", "Scenes", "Sound", "Time", "# Prepare", "Monsters", "Encounters", "Characters", "Outliner", "Library", "---", "Menu"]);
-    assert.deepEqual(await list(player), ["Token", "Initiative", "Dice", "Log", "Characters", "Journal", "Areas", "Outliner", "Library", "Menu"]);
+    // The panel of messages leads a phone's list (features/panels.ts `phoneOrder`), and Dice comes before the Journal (docs/design/design-v1-dice.md 8.1).
+    assert.deepEqual(await list(phone), ["# In play", "Log", "Token", "Initiative", "Party", "Dice", "Journal", "Areas", "# Run the table", "DM", "Scenes", "Sound", "Time", "# Prepare", "Monsters", "Encounters", "Characters", "Outliner", "Library", "---", "Menu"]);
+    assert.deepEqual(await list(player), ["Log", "Token", "Initiative", "Dice", "Characters", "Journal", "Areas", "Outliner", "Library", "Menu"]);
   });
 
   // ------------------------------------------------ the bar dock review's follow-ups in the notices and modal layers
