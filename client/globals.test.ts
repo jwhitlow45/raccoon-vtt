@@ -111,7 +111,7 @@ describe("reduced motion", () => {
     assert.match(all, /animation-duration: 0\.01ms !important;/);
   });
 
-  test("the spinner stands still as three dots, and turns as an arc everywhere else", () => {
+  test("the spinner stands still as a circle of dots, and turns as an arc everywhere else", () => {
     assert.match(rule(".rvtt-spin-dots"), /display: none;/);
     const reduced = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce) {"));
     for (const [part, display] of [["rvtt-spin-arc", "none"], ["rvtt-spin-dots", "inline"]]) assert.match(reduced, new RegExp(`\\.${part} \\{\\s*display: ${display};`));

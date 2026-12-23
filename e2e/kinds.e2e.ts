@@ -41,7 +41,7 @@ const SCREENS = [
 const SAME_BOX: Readonly<Record<string, readonly (readonly string[])[]>> = {
   Main: [["Live", "Hover", "Pressed", "Focus", "Off", "Off, and keeps the focus", "Its turn not yet"], ["Busy", "Rest, may be busy"]],
   Act: [["Live", "Hover", "Pressed", "Focus", "Off"], ["With an icon", "With an icon, busy"]],
-  Remove: [["Live", "Hover", "Pressed", "Focus", "Armed", "Off", "Busy"], ["Alone in a row", "Alone, armed"]],
+  Remove: [["Live", "Hover", "Pressed", "Focus", "Armed", "Off", "Busy"], ["Alone in a row", "Alone, busy", "Alone, armed"]],
   "Act, a line of a menu": [["Live", "Hover", "Pressed", "Focus", "Off", "Busy"]],
   "Remove, a line of a menu": [["Live", "Hover", "Pressed", "Focus", "Armed", "Off", "Busy"]],
   Leave: [["Live", "Hover", "Pressed", "Focus", "Off"]],
@@ -866,7 +866,7 @@ describe("the controls by kind, on the kit page", { timeout: 240_000 }, () => {
     }
   });
 
-  test("12. nothing moves by itself, and with reduced motion three still dots stand in the spinner's box", async () => {
+  test("12. nothing moves by itself, and with reduced motion a still circle of dots stands in the spinner's box, before words and alone", async () => {
     await open(1280);
     const moving = () =>
       page.evaluate(() => {
@@ -876,22 +876,28 @@ describe("the controls by kind, on the kit page", { timeout: 240_000 }, () => {
         return { kinds, spinners: [...new Set(spinners)] };
       });
     assert.deepEqual(await moving(), { kinds: 0, spinners: ["rvtt-spin"] });
-    const drawn = () =>
-      figure("Main", "Busy")
+    const drawn = (sample: string, state: string) =>
+      figure(sample, state)
         .locator("svg")
         .evaluateAll((els) =>
           els.map((el) => {
             const { left, top, width, height } = (el as unknown as El).getBoundingClientRect();
             const seen = [...(el as unknown as El).querySelectorAll("circle, path")].filter((part) => part.getBoundingClientRect().width > 0);
-            return { middle: [Math.round(left + width / 2), Math.round(top + height / 2)], parts: seen.map((part) => part.tagName) };
+            const heights = seen.map((part) => Math.round(part.getBoundingClientRect().top + part.getBoundingClientRect().height / 2 - top - height / 2));
+            return { middle: [Math.round(left + width / 2), Math.round(top + height / 2)], parts: seen.map((part) => part.tagName), rows: new Set(heights).size };
           }),
         );
-    const turning = await drawn();
+    const busy = [["Main", "Busy"], ["Remove", "Alone, busy"]] as const;
+    const turning = await Promise.all(busy.map(([sample, state]) => drawn(sample, state)));
     await page.emulateMedia({ reducedMotion: "reduce" });
     assert.deepEqual((await moving()).spinners, ["none"]);
-    const still = await drawn();
-    assert.deepEqual([turning[0]!.parts, still[0]!.parts], [["circle", "path"], ["circle", "circle", "circle"]]);
-    assert.deepEqual(still.map((s) => s.middle), turning.map((s) => s.middle), "in the same place");
+    for (const [i, [sample, state]] of busy.entries()) {
+      const still = await drawn(sample, state);
+      const where = `${sample}, ${state}`;
+      assert.deepEqual([turning[i]![0]!.parts, still[0]!.parts], [["circle", "path"], Array(8).fill("circle")], where);
+      assert.equal(still[0]!.rows, 5, `${where}: no dots in one row, which is the sign of a menu`);
+      assert.deepEqual(still.map((s) => s.middle), turning[i]!.map((s) => s.middle), `${where}: in the same place`);
+    }
     await page.emulateMedia({ reducedMotion: null });
   });
 

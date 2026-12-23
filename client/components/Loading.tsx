@@ -32,11 +32,25 @@ export function useDelayed(active: boolean, ms: number = SHOW_DELAY_MS): boolean
   return active && (ms <= 0 || due);
 }
 
+/** The still mark: eight dots, 9 units from the middle of the 24 unit box, clockwise from the top. Told by size and not by strength, so each keeps the full contrast. */
+const STILL_DOTS = [
+  [12, 3, 2.75],
+  [18.36, 5.64, 1],
+  [21, 12, 1.1],
+  [18.36, 18.36, 1.3],
+  [12, 21, 1.6],
+  [5.64, 18.36, 1.9],
+  [3, 12, 2.2],
+  [5.64, 5.64, 2.5],
+] as const;
+
 /**
  * A ring with a turning arc. It turns by a CSS animation (globals.css), which
  * runs on the compositor and so keeps turning while the page is busy.
- * People who ask for reduced motion see three still dots in the same box: an
- * arc that stands still reads as a letter C before the words.
+ * People who ask for reduced motion see a still circle of dots in the same
+ * box, from large to small as if it turned. An arc that stands still reads as
+ * a letter C before the words, and three dots in a row, where they take the
+ * place of a bin or another icon alone, as the sign that opens a menu.
  */
 export function Spinner(props: { size?: number; label?: string }) {
   const size = props.size ?? 16;
@@ -56,9 +70,9 @@ export function Spinner(props: { size?: number; label?: string }) {
         <path d="M12 3a9 9 0 0 1 9 9" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
       </g>
       <g className="rvtt-spin-dots" fill="currentColor">
-        <circle cx="5" cy="12" r="2.25" />
-        <circle cx="12" cy="12" r="2.25" />
-        <circle cx="19" cy="12" r="2.25" />
+        {STILL_DOTS.map(([cx, cy, r]) => (
+          <circle key={r} cx={cx} cy={cy} r={r} />
+        ))}
       </g>
     </svg>
   );

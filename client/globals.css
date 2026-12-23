@@ -612,7 +612,7 @@ select:disabled {
     animation: none !important;
   }
 
-  /* A 0.01 ms turn repeated forever would flicker, so the spinner holds still. Three dots take the arc's place, which would read as a letter C before the words. */
+  /* A 0.01 ms turn repeated forever would flicker, so the spinner holds still. A circle of dots takes the arc's place (components/Loading.tsx). */
   .rvtt-spin {
     animation: none;
   }

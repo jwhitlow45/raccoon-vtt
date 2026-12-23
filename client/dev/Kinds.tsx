@@ -463,6 +463,12 @@ const KINDS: readonly Parameters<typeof Kind>[0][] = [
           Delete Goblin
         </Remove>,
       ],
+      [
+        "Alone, busy",
+        <Remove onRemove={nothing} alone busy busyWords="Deleting">
+          Delete Goblin
+        </Remove>,
+      ],
       ["Alone, armed", <Press kind="removeIcon" state="armed" face={{}} alone={{ icon: SIGNS.check, name: "Delete Goblin?" }} />],
     ],
   },
