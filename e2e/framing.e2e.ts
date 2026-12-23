@@ -1,0 +1,576 @@
+import assert from "node:assert/strict";
+import { uuidv7 } from "#shared/ids.ts";
+import { after, afterEach, before, describe, test } from "node:test";
+import type { Page } from "playwright-core";
+import { isometric, toView } from "../client/lib/view.ts";
+import { loadMonsters, monsterActor, type SrdMonster } from "#shared/srd/monsters.ts";
+import { mapCanvasBox, openSideTab, pagePoint, pickTool, pressOption, readCamera, waitFor } from "./harness.ts";
+import { assertNoConsoleErrors, barFrame, browser, closeAll, createRoom, dm, dmSocket, openBrowsers, ops, player, rectOf, run, server, setUp, shots, sidePanelChoice, type Rect } from "./bardockRoom.ts";
+import { outlinerRow } from "./helpers/outliner.ts";
+
+/**
+ * Every move of the map the app makes for the viewer lands in the part of
+ * the map nothing covers (client/canvas/clearMap.ts): Fit, Find my token,
+ * an Outliner or tracker row, the turn, Look here, Follow me and Bring
+ * everyone here, a tap that opens the token window, and a phone's Token
+ * panel with nothing selected. Each is read from the page as drawn: the
+ * camera, and the boxes of the bars, the open sheet, the row on its edge,
+ * the token window and the alert cards.
+ */
+
+const PHONE = { width: 390, height: 844, scale: 1 };
+const LAPTOP_200 = { width: 1440, height: 900, scale: 2 };
+/** The tokens stand here again before each step. */
+const goblins = [
+  { id: uuidv7(), x: 6, y: 6 },
+  { id: uuidv7(), x: 8, y: 4 },
+  { id: uuidv7(), x: 4, y: 9 },
+];
+const HOME: readonly { id: string; x: number; y: number }[] = [{ id: run.thorn.id, x: run.thorn.x, y: run.thorn.y }, ...goblins, run.far];
+const ogre = { id: uuidv7() };
+
+type Cell = { x: number; y: number };
+
+const bounds = () => run.bounds;
+const spot = (page: Page, cell: Cell, size = 1) => pagePoint(page, bounds(), { x: cell.x + size / 2, y: cell.y + size / 2 });
+const near = (a: number, b: number, by: number, what: string) => assert.ok(Math.abs(a - b) <= by, `${what}: ${a.toFixed(1)}, not ${b.toFixed(1)}`);
+
+let srd: readonly SrdMonster[] = [];
+function srdActor(id: string) {
+  const m = srd.find((x) => x.srdId === id);
+  assert.ok(m, `no SRD monster ${id}`);
+  return monsterActor(m);
+}
+
+/** The boxes that stand over the map now, as drawn, in page px. */
+async function over(page: Page): Promise<{ map: Rect; top: number; foot: number; sheet: Rect | null; dock: Rect | null }> {
+  const box = await mapCanvasBox(page, { visible: true });
+  const read = await page.evaluate(() => {
+    type Node = { getBoundingClientRect(): { left: number; top: number; right: number; bottom: number; width: number; height: number }; closest(s: string): unknown; parentElement: Node | null; children: ArrayLike<Node>; hasAttribute(n: string): boolean };
+    const doc = (globalThis as unknown as { document: { querySelector(s: string): Node | null; querySelectorAll(s: string): ArrayLike<Node> } }).document;
+    const rect = (n: Node | null | undefined) => {
+      const r = n?.getBoundingClientRect();
+      return r && r.width > 0 && r.height > 0 ? { left: r.left, top: r.top, right: r.right, bottom: r.bottom } : null;
+    };
+    const sheet = doc.querySelector("dialog[data-rvtt-sheet][open]");
+    const dock = sheet ? Array.from(sheet.parentElement?.children ?? []).find((c) => c.hasAttribute("data-rvtt-dock")) : null;
+    const header = Array.from(doc.querySelectorAll("header")).find((h) => h.closest("aside") === null && h.closest("dialog") === null);
+    return { top: header!.getBoundingClientRect().bottom, foot: doc.querySelector('nav[aria-label="Tools"]')!.getBoundingClientRect().top, sheet: rect(sheet), dock: rect(dock) };
+  });
+  return { map: { left: box.x, top: box.y, right: box.x + box.width, bottom: box.y + box.height }, ...read };
+}
+
+/** The middle of the map between the top bars and an upright phone's sheet, or its toolbar with none. */
+async function middleOverSheet(page: Page): Promise<Cell & { top: number; foot: number }> {
+  const o = await over(page);
+  const foot = Math.min(o.foot, o.dock?.top ?? Infinity, o.sheet?.top ?? Infinity);
+  return { x: (o.map.left + o.map.right) / 2, y: (o.top + foot) / 2, top: o.top, foot };
+}
+
+async function openPanel(page: Page, name: string): Promise<void> {
+  await page.locator('nav[aria-label="Tools"] button[title="Panels"]').click();
+  await page.getByRole("region", { name: "Panels" }).getByRole("button", { name, exact: true }).click();
+  await page.locator(`section[aria-label="${name}"]`).waitFor();
+  await page.waitForTimeout(200);
+}
+
+async function closeSheet(page: Page, name: string): Promise<void> {
+  await page.getByRole("button", { name: new RegExp(`^Close ${name}`) }).first().click();
+  await page.locator(`section[aria-label="${name}"]`).waitFor({ state: "detached" });
+}
+
+const fit = async (page: Page) => {
+  await page.getByRole("button", { name: "Fit the map to the screen" }).click();
+  await page.waitForTimeout(200);
+};
+
+/** Zooms at the middle of the screen with the wheel until a cell is about `px` wide. */
+async function zoomTo(page: Page, px: number, at?: Cell): Promise<void> {
+  const box = await mapCanvasBox(page);
+  const p = at ?? { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  await page.mouse.move(p.x, p.y);
+  for (let i = 0; i < 60; i++) {
+    const cam = (await readCamera(page))!;
+    if (Math.abs(Math.log(cam.scale / px)) < 0.08) return;
+    await page.mouse.wheel(0, cam.scale < px ? -40 : 40);
+    await page.waitForTimeout(40);
+  }
+  throw new Error(`the wheel never reached ${px} px a cell: ${JSON.stringify(await readCamera(page))}`);
+}
+
+/** Moves a token so its top left cell is the one drawn under this point of the page. */
+async function putUnder(page: Page, tokenId: string, at: Cell): Promise<Cell> {
+  const box = await mapCanvasBox(page);
+  const cam = (await readCamera(page))!;
+  const cell = { x: Math.floor((at.x - box.x - cam.x) / cam.scale), y: Math.floor((at.y - box.y - cam.y) / cam.scale) };
+  await ops.send({ t: "token.update", tokenId, patch: cell });
+  await waitFor("the token where it was put", () => {
+    const t = dmSocket.state?.tokens[tokenId];
+    return t?.x === cell.x && t.y === cell.y ? true : null;
+  });
+  await page.waitForTimeout(150);
+  return cell;
+}
+
+/** What does not change over a moment, for a step that must move nothing. */
+async function holds(page: Page, what: string, act: () => Promise<unknown>): Promise<void> {
+  const before = await readCamera(page);
+  await act();
+  await page.waitForTimeout(400);
+  assert.deepEqual(await readCamera(page), before, what);
+}
+
+async function reset(): Promise<void> {
+  await ops.send({ t: "encounter.end" }).catch(() => undefined);
+  for (const t of [...HOME, { ...ogre, x: 14, y: 14 }]) await ops.send({ t: "token.update", tokenId: t.id, patch: { x: t.x, y: t.y } });
+}
+
+/** A fight in which each creature's turn can be asked for by its place. */
+async function fight(ids: readonly string[]): Promise<void> {
+  await ops.send({ t: "encounter.start", entries: ids.map((tokenId, i) => ({ id: uuidv7(), tokenId, value: 20 - i })) });
+  await nextTurn();
+  await waitFor("the fight", () => dmSocket.state?.encounter?.activeEntryId ?? null);
+}
+const nextTurn = () => ops.send({ t: "encounter.next" });
+
+async function turnFollow(on: boolean): Promise<void> {
+  await dm.evaluate((v) => (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void } }).localStorage.setItem("rvtt.followTurn", v), on ? "on" : "off");
+}
+
+describe("raccoon-vtt: the map lands where it shows", { timeout: 900_000 }, () => {
+  before(async () => {
+    srd = await loadMonsters();
+    await openBrowsers();
+    await createRoom();
+    // Creatures with a stat block, whose turns bring up the DM's turn card.
+    for (const g of run.goblins) await ops.send({ t: "token.delete", tokenId: g.id });
+    for (const [i, g] of goblins.entries()) {
+      await ops.send({ t: "token.create", token: { id: g.id, sceneId: run.sceneId, kind: "monster", name: `Raider ${i + 1}`, x: g.x, y: g.y, size: "medium", visibility: "all", disposition: "hostile", actor: { inline: srdActor("goblin-warrior") } } });
+    }
+    await ops.send({ t: "token.create", token: { id: ogre.id, sceneId: run.sceneId, kind: "monster", name: "Old ogre", x: 14, y: 14, size: "gargantuan", visibility: "all", disposition: "hostile", actor: { inline: srdActor("ogre") } } });
+    await waitFor("the ogre", () => dmSocket.state?.tokens[ogre.id]);
+  });
+  after(closeAll);
+  // A case that fails halfway leaves no fight and no moved token to the next.
+  afterEach(reset);
+
+  test("1. a laptop at 200%: an Outliner row lands its token in the middle of the map the token window leaves", async () => {
+    await setUp(dm, LAPTOP_200);
+    await openPanel(dm, "Outliner");
+    await outlinerRow(dm.locator('section[aria-label="Outliner"]'), /^Raider 1/).click();
+    const bar = barFrame(dm);
+    await bar.waitFor();
+    await dm.waitForTimeout(300);
+    const at = await spot(dm, goblins[0]!);
+    const window = await rectOf(bar);
+    const o = await over(dm);
+    near(at.x, (o.map.left + window.left) / 2, 10, "across, the middle of what the window leaves");
+    near(at.y, (o.top + o.foot) / 2, 2, "down, the middle between the bars");
+    await shots.take(dm, "framing-outliner-1440-200");
+    await bar.getByRole("button", { name: "Close", exact: true }).click();
+  });
+
+  test("2. a phone: Find my token lands above the open sheet at 33 px a cell, and keeps a closer zoom", async () => {
+    await setUp(player, PHONE);
+    await openPanel(player, "Log");
+    await player.getByRole("button", { name: "Find my token" }).click();
+    await player.waitForTimeout(300);
+    let mid = await middleOverSheet(player);
+    let at = await spot(player, run.thorn);
+    near((await readCamera(player))!.scale, 33, 0.01, "a cell easy to see");
+    near(at.x, mid.x, 1, "across");
+    near(at.y, mid.y, 1, "down, over the sheet");
+    await shots.take(player, "framing-find-390-log");
+    await closeSheet(player, "Log");
+    await zoomTo(player, 60);
+    const { scale } = (await readCamera(player))!;
+    await player.getByRole("button", { name: "Find my token" }).click();
+    await player.waitForTimeout(300);
+    assert.equal((await readCamera(player))!.scale, scale, "the zoom it had");
+    mid = await middleOverSheet(player);
+    at = await spot(player, run.thorn);
+    near(at.y, (mid.top + (await rectOf(barFrame(player))).top) / 2, 2, "down, over the strip its pick opened");
+    await barFrame(player).getByRole("button", { name: "Close", exact: true }).click();
+  });
+
+  test("3. a tracker row moves the map only for a token it cannot show, and reads the map after its sheet has closed", async () => {
+    await setUp(dm, PHONE);
+    await fight([goblins[0]!.id, goblins[1]!.id]);
+    const row = () => dm.locator('section[aria-label="Initiative"]').getByRole("button", { name: /Raider 1/ }).first();
+    await fit(dm);
+    await openPanel(dm, "Initiative");
+    // The goblin shows once the sheet has closed, clear of the strip its tap opens.
+    await holds(dm, "a token in plain view moves nothing", async () => {
+      await row().click();
+      await barFrame(dm).waitFor();
+    });
+    await barFrame(dm).getByRole("button", { name: "Close", exact: true }).click();
+    // Off the screen, it comes to the middle at the zoom the map has.
+    await zoomTo(dm, 40);
+    await ops.send({ t: "token.update", tokenId: goblins[0]!.id, patch: { x: 1, y: 1 } });
+    const { scale } = (await readCamera(dm))!;
+    await openPanel(dm, "Initiative");
+    await row().click();
+    await barFrame(dm).waitFor();
+    await dm.waitForTimeout(300);
+    const at = await spot(dm, { x: 1, y: 1 });
+    const o = await over(dm);
+    // On a phone the turn card is a row at the top right, across the token's own column.
+    const card = await rectOf(dm.locator('[data-alert="turn"]').first());
+    assert.equal((await readCamera(dm))!.scale, scale);
+    near(at.x, (o.map.left + o.map.right) / 2, 1, "across");
+    near(at.y, (card.bottom + (await rectOf(barFrame(dm))).top) / 2, 2, "down, between the turn's row and the strip");
+    await barFrame(dm).getByRole("button", { name: "Close", exact: true }).click();
+  });
+
+  test("4. Camera follows the turn brings the acting token out from under the turn card, the sheet and the row on its edge, and leaves one that shows", async () => {
+    await turnFollow(true);
+    try {
+      await setUp(dm, PHONE);
+      await zoomTo(dm, 40);
+      await fight([goblins[0]!.id, goblins[1]!.id, goblins[2]!.id]);
+      const card = dm.locator('[data-alert="turn"]').first();
+      await card.waitFor();
+      await dm.waitForTimeout(300);
+      const under = await rectOf(card);
+      await putUnder(dm, goblins[1]!.id, { x: (under.left + under.right) / 2, y: (under.top + under.bottom) / 2 });
+      const { scale } = (await readCamera(dm))!;
+      await nextTurn();
+      await dm.waitForTimeout(500);
+      const g2 = dmSocket.state!.tokens[goblins[1]!.id]!;
+      let at = await spot(dm, g2);
+      const c = await rectOf(card);
+      assert.ok(at.y - scale / 2 > c.bottom, `under the card: ${JSON.stringify({ at, c })}`);
+      assert.equal((await readCamera(dm))!.scale, scale, "the zoom it had");
+      await shots.take(dm, "framing-turn-390-card");
+
+      // With Initiative open, a token just above the sheet stands under the row that rides on it.
+      await openPanel(dm, "Initiative");
+      const o = await over(dm);
+      assert.ok(o.sheet, "the sheet");
+      const edge = o.dock ?? o.sheet;
+      await putUnder(dm, goblins[2]!.id, { x: 150, y: edge.top + 6 });
+      await nextTurn();
+      await dm.waitForTimeout(500);
+      const mid = await middleOverSheet(dm);
+      at = await spot(dm, dmSocket.state!.tokens[goblins[2]!.id]!);
+      assert.ok(at.y + scale / 2 <= mid.foot && at.y - scale / 2 >= mid.top, `clear of the sheet and its row: ${JSON.stringify({ at, mid })}`);
+      await shots.take(dm, "framing-turn-390-sheet");
+
+      // The DM looks elsewhere in the middle of a turn, and the map stays there.
+      await holds(dm, "nothing follows between turns", async () => {
+        await ops.send({ t: "actor.hp", target: { tokenId: goblins[2]!.id }, change: { kind: "damage", amount: 1 } });
+      });
+      // The next one shows already.
+      await putUnder(dm, goblins[0]!.id, { x: 195, y: (mid.top + mid.foot) / 2 });
+      await holds(dm, "a token that shows moves nothing", nextTurn);
+      await closeSheet(dm, "Initiative");
+    } finally {
+      await turnFollow(false);
+      }
+  });
+
+  test("5. a Gargantuan token half under the turn card is hidden, by its drawn box and not its middle", async () => {
+    await setUp(dm, { width: 1180, height: 820, scale: 1 });
+    await fight([goblins[0]!.id, ogre.id]);
+    const card = dm.locator('[data-alert="turn"]').first();
+    await card.waitFor();
+    await zoomTo(dm, 40);
+    const c = await rectOf(card);
+    // Its middle stands left of the card, its right side under it.
+    await putUnder(dm, ogre.id, { x: c.left - 110, y: c.top + 30 });
+    const before = (await readCamera(dm))!;
+    await openSideTab(dm, "Initiative");
+    await dm.getByRole("tabpanel").getByRole("button", { name: /Old ogre/ }).first().click();
+    await dm.waitForTimeout(500);
+    const after = (await readCamera(dm))!;
+    assert.notDeepEqual(after, before, "it moved");
+    assert.equal(after.scale, before.scale);
+    const t = dmSocket.state!.tokens[ogre.id]!;
+    const right = await pagePoint(dm, bounds(), { x: t.x + 4, y: t.y });
+    const nowCard = await rectOf(card);
+    assert.ok(right.x <= nowCard.left + 0.5, `clear of the card: ${JSON.stringify({ right, nowCard })}`);
+    await barFrame(dm).getByRole("button", { name: "Close", exact: true }).click();
+  });
+
+  test("6. a tap that opens the window beside the map shifts it just enough for the token and a cell round it, and a drop there moves nothing", async () => {
+    await setUp(dm, LAPTOP_200);
+    await fit(dm);
+    await zoomTo(dm, 60);
+    // Goblin 1 where the window will stand.
+    const cell = await putUnder(dm, goblins[0]!.id, { x: 1000, y: 420 });
+    const before = (await readCamera(dm))!;
+    const p = await spot(dm, cell);
+    await dm.mouse.click(p.x, p.y);
+    const bar = barFrame(dm);
+    await bar.waitFor();
+    await dm.waitForTimeout(500);
+    const after = (await readCamera(dm))!;
+    const window = await rectOf(bar);
+    const right = await pagePoint(dm, bounds(), { x: cell.x + 2, y: cell.y });
+    near(right.x, window.left, 2, "a cell of room, and no more");
+    assert.equal(after.y, before.y, "down, it showed already");
+    assert.equal(after.scale, before.scale);
+    await shots.take(dm, "framing-window-1440-200");
+    // Dragged back beside the window, close enough to want room, it stays where it was dropped.
+    const from = await spot(dm, cell);
+    await dm.mouse.move(from.x, from.y);
+    await dm.mouse.down();
+    await dm.mouse.move(from.x + 30, from.y, { steps: 4 });
+    await dm.mouse.move(from.x + 60, from.y, { steps: 4 });
+    const held = await readCamera(dm);
+    await dm.mouse.up();
+    await dm.waitForTimeout(500);
+    assert.deepEqual(await readCamera(dm), held, "a drop moves no map");
+    await bar.getByRole("button", { name: "Close", exact: true }).click();
+  });
+
+  test("7. a laptop at 200% with Initiative open: a monster's turn card opens as its row and leaves the map, for the whole turn", async () => {
+    await setUp(dm, LAPTOP_200);
+    await openPanel(dm, "Initiative");
+    await fight([goblins[0]!.id, goblins[1]!.id]);
+    const card = dm.locator('[data-alert="turn"]').first();
+    await card.waitFor();
+    await dm.waitForTimeout(400);
+    const folded = await rectOf(card);
+    assert.ok(folded.bottom - folded.top <= 60 * 2, `the row, not the card: ${JSON.stringify(folded)}`);
+    const show = card.getByRole("button", { name: /^Show / });
+    await show.waitFor();
+    await shots.take(dm, "framing-turn-card-1440-200");
+    // Closing the panel mid-turn unfolds nothing under the DM's finger.
+    await closeSheet(dm, "Initiative");
+    await dm.waitForTimeout(300);
+    near((await rectOf(card)).bottom, folded.bottom, 1, "still the row");
+    await show.click();
+    await dm.waitForTimeout(200);
+    assert.ok((await rectOf(card)).bottom - folded.bottom > 80, "Show opens it");
+    // The next turn starts with room beside the card, and opens whole.
+    await nextTurn();
+    await dm.waitForTimeout(500);
+    const next = await rectOf(card);
+    assert.ok(next.bottom - next.top > 200, `open: ${JSON.stringify(next)}`);
+  });
+
+  test("8. Fit keeps clear of the cards, a card that goes moves nothing, and a turned screen with a sheet open fits again", async () => {
+    await setUp(dm, { width: 1180, height: 820, scale: 1 });
+    await fight([goblins[0]!.id]);
+    const card = dm.locator('[data-alert="turn"]').first();
+    await card.waitFor();
+    await fit(dm);
+    const right = await pagePoint(dm, bounds(), { x: bounds().w, y: 0 });
+    assert.ok(right.x <= (await rectOf(card)).left, "the whole map beside the card");
+    await holds(dm, "the card's end is no reason to fit again", () => ops.send({ t: "encounter.end" }));
+
+    await setUp(player, PHONE);
+    await openPanel(player, "Log");
+    await fit(player);
+    let mid = await middleOverSheet(player);
+    let low = await pagePoint(player, bounds(), { x: bounds().w / 2, y: bounds().h });
+    assert.ok(low.y <= mid.foot + 0.5, `above the sheet: ${JSON.stringify({ low, mid })}`);
+    await player.setViewportSize({ width: 844, height: 390 });
+    await player.waitForTimeout(900);
+    const o = await over(player);
+    assert.ok(o.sheet, "the sheet stands at the right now");
+    const side = await pagePoint(player, bounds(), { x: bounds().w, y: 0 });
+    assert.ok(side.x <= o.sheet.left + 0.5, `beside the sheet: ${JSON.stringify({ side, sheet: o.sheet })}`);
+    await player.setViewportSize({ width: PHONE.width, height: PHONE.height });
+    await player.waitForTimeout(900);
+    mid = await middleOverSheet(player);
+    low = await pagePoint(player, bounds(), { x: bounds().w / 2, y: bounds().h });
+    assert.ok(low.y <= mid.foot + 0.5, "upright again, above the sheet");
+    await closeSheet(player, "Log");
+  });
+
+  test("9. Look here lands the DM's spot at the middle of the map a player's own panel leaves", async () => {
+    await setUp(dm, { width: 1280, height: 800, scale: 1 });
+    await setUp(player, PHONE);
+    await openPanel(player, "Log");
+    await pickTool(dm, "Ping");
+    await pressOption(dm, "Ping", "Look here");
+    const target = { x: 22, y: 5 };
+    const p = await pagePoint(dm, bounds(), target);
+    await dm.mouse.click(p.x, p.y);
+    await player.waitForTimeout(700);
+    const mid = await middleOverSheet(player);
+    const at = await pagePoint(player, bounds(), target);
+    near(at.x, mid.x, 3, "across");
+    near(at.y, mid.y, 3, "down, over the Log");
+    await shots.take(player, "framing-look-here-390-log");
+    // A pause and its end draw the map anew, and repeat no old Look here.
+    await closeSheet(player, "Log");
+    await fit(player);
+    const fitted = (await readCamera(player))!;
+    await ops.send({ t: "view.blackout", blackout: true });
+    await player.getByText("The DM has paused the game.").first().waitFor();
+    await ops.send({ t: "view.blackout", blackout: false });
+    await player.locator(".konvajs-content").first().waitFor();
+    await player.waitForTimeout(500);
+    near((await readCamera(player))!.scale, fitted.scale, 1, "the map as it opens, not the old spot's zoom");
+    await pressOption(dm, "Ping", "Look here");
+    await pickTool(dm, "Select");
+  });
+
+  test("10. Bring everyone here sends the middle of what the DM's own panel leaves, and the panel alone moves nobody", async () => {
+    await setUp(dm, PHONE);
+    await setUp(player, { width: 1180, height: 820, scale: 1 });
+    await zoomTo(dm, 40);
+    await holds(player, "the DM's panel moves no player", () => openPanel(dm, "DM"));
+    const mid = await middleOverSheet(dm);
+    const box = await mapCanvasBox(dm);
+    const cam = (await readCamera(dm))!;
+    const ground = { x: (mid.x - box.x - cam.x) / cam.scale, y: (mid.y - box.y - cam.y) / cam.scale };
+    await dm.getByRole("button", { name: "Bring everyone here" }).click();
+    await player.waitForTimeout(600);
+    const at = await pagePoint(player, bounds(), ground);
+    const o = await over(player);
+    near(at.x, (o.map.left + o.map.right) / 2, 3, "across, the player's own middle");
+    near(at.y, (o.top + o.foot) / 2, 3, "down");
+    await closeSheet(dm, "DM");
+  });
+
+  test("11. Follow me sends as the DM's map moves: no panel, no arrival and no leaving pulls back a player who looked elsewhere", async () => {
+    await setUp(dm, PHONE);
+    await setUp(player, { width: 1180, height: 820, scale: 1 });
+    await zoomTo(dm, 40);
+    await ops.send({ t: "view.follow", follow: true });
+    await player.waitForTimeout(700);
+    near((await readCamera(player))!.scale, (await readCamera(dm))!.scale, 0.5, "following");
+    // Pat looks elsewhere.
+    await player.mouse.move(500, 400);
+    await player.mouse.wheel(0, 300);
+    await player.waitForTimeout(300);
+    await holds(player, "the DM's panel sends nothing", async () => {
+      await openPanel(dm, "Log");
+      await closeSheet(dm, "Log");
+    });
+    const second = await browser.newContext({ viewport: { width: 1000, height: 700 } });
+    const joiner = await second.newPage();
+    try {
+      await holds(player, "nor does a table display or a page that opens", async () => {
+        await second.addCookies(await player.context().cookies());
+        await joiner.goto(`${server.origin}/r/${run.roomId}`);
+        await joiner.getByRole("status", { name: "Connected" }).first().waitFor();
+        await joiner.waitForTimeout(800);
+      });
+      near((await readCamera(joiner))!.scale, (await readCamera(dm))!.scale, 0.5, "the new page opens on the DM's place");
+      await holds(player, "nor its leaving", () => second.close());
+    } finally {
+      await second.close().catch(() => undefined);
+    }
+    // The DM's own next move is what everyone follows.
+    await dm.mouse.move(200, 400);
+    await dm.mouse.wheel(0, -80);
+    await player.waitForTimeout(700);
+    near((await readCamera(player))!.scale, (await readCamera(dm))!.scale, 0.5, "the DM moved");
+    await ops.send({ t: "view.follow", follow: false });
+  });
+
+  test("12. a phone's Token panel with nothing selected shows the tokens above it to tap, and closing it moves nothing", async () => {
+    await setUp(dm, PHONE);
+    await fit(dm);
+    await openPanel(dm, "Token");
+    await dm.waitForTimeout(400);
+    const mid = await middleOverSheet(dm);
+    for (const t of [run.thorn, ...goblins, run.far]) {
+      const at = await spot(dm, t);
+      assert.ok(at.y > mid.top && at.y < mid.foot && at.x > 0 && at.x < PHONE.width, `${JSON.stringify(t)} shows over the panel: ${JSON.stringify({ at, mid })}`);
+    }
+    await shots.take(dm, "framing-token-panel-390");
+    // One tap picks a creature through the panel that asked for it.
+    const p = await spot(dm, goblins[1]!);
+    await dm.mouse.click(p.x, p.y);
+    await dm.locator('section[aria-label="Token"]').getByText("Raider 2").first().waitFor();
+    await holds(dm, "closing it", () => closeSheet(dm, "Token"));
+  });
+
+  test("13. on a phone, Find my token lands clear of a roll card at the screen's foot", async () => {
+    await setUp(player, PHONE);
+    const id = uuidv7();
+    await ops.send({ t: "roll.ask", request: { id, test: { kind: "save", choices: [{ ability: "wis" }] }, dcShown: true, resultShown: true, targets: [{ characterId: run.thorn.characterId }] } });
+    const card = player.getByRole("dialog", { name: "The DM asks for a roll" });
+    await card.waitFor();
+    await player.getByRole("button", { name: "Find my token" }).click();
+    await player.waitForTimeout(500);
+    const at = await spot(player, run.thorn);
+    const c = await rectOf(card);
+    const o = await over(player);
+    assert.ok(at.y + 16 < c.top, `over the card: ${JSON.stringify({ at, c })}`);
+    assert.ok(at.y - 16 > o.top);
+    await shots.take(player, "framing-find-390-roll-card");
+    await ops.send({ t: "roll.close", rollIds: [id] });
+    await barFrame(player).getByRole("button", { name: "Close", exact: true }).click().catch(() => undefined);
+  });
+
+  test("14. in Isometric, an Outliner row lands the token's ring in the middle of the clear map", async () => {
+    await setUp(dm, LAPTOP_200);
+    await dm.getByRole("button", { name: /^View: / }).click();
+    await dm.getByRole("radio", { name: "Isometric" }).first().check();
+    await dm.keyboard.press("Escape");
+    await dm.getByRole("button", { name: "View: Isometric" }).waitFor();
+    await openPanel(dm, "Outliner");
+    await outlinerRow(dm.locator('section[aria-label="Outliner"]'), /^Raider 1/).click();
+    const bar = barFrame(dm);
+    await bar.waitFor();
+    await dm.waitForTimeout(500);
+    // The ring lies on the ground, under the standee, on the board that shows.
+    const cam = await dm.evaluate(() => {
+      type Main = { x(): number; y(): number; scaleX(): number; width(): number; visible(): boolean; listening(): boolean; container(): { getBoundingClientRect(): { left: number; top: number } } };
+      const stage = (globalThis as unknown as { Konva: { stages: Main[] } }).Konva.stages.find((s) => s.width() > 0 && s.visible() && s.listening())!;
+      const box = stage.container().getBoundingClientRect();
+      return { x: box.left + stage.x(), y: box.top + stage.y(), scale: stage.scaleX() };
+    });
+    const ring = toView(isometric(0), { x: goblins[0]!.x + 0.5, y: goblins[0]!.y + 0.5 });
+    const at = { x: cam.x + ring.x * cam.scale, y: cam.y + ring.y * cam.scale };
+    const window = await rectOf(bar);
+    const o = await over(dm);
+    near(at.x, (o.map.left + window.left) / 2, 12, "across");
+    near(at.y, (o.top + o.foot) / 2, 4, "down");
+    await shots.take(dm, "framing-outliner-isometric-1440-200");
+  });
+
+  test("15. on a phone held sideways, a death save card and a toast that come together with no room for both come to rest, the card clear of the toast", async () => {
+    const moss = { id: uuidv7(), characterId: uuidv7() };
+    const { ownerIds, actor } = dmSocket.state!.characters[run.thorn.characterId]!;
+    await ops.send({ t: "character.create", character: { id: moss.characterId, name: "Moss", size: "medium", ownerIds, actor } });
+    await ops.send({ t: "token.create", token: { id: moss.id, sceneId: run.sceneId, size: "medium", kind: "pc", name: "Moss", x: run.thorn.x + 2, y: run.thorn.y, visibility: "all", disposition: "ally", actor: { ref: moss.characterId } } });
+    const max = actor.hp.max;
+    const hp = (kind: "damage" | "heal") => ops.send({ t: "actor.hp", target: { characterId: run.thorn.characterId }, change: { kind, amount: max } });
+    const drawn = async () => {
+      const read = (selector: string) => player.locator(selector).evaluateAll((all) => all.map((el) => (el as unknown as { getBoundingClientRect(): { left: number; top: number; right: number; bottom: number; height: number } }).getBoundingClientRect()).filter((r) => r.height > 2).map((r) => [r.left, r.top, r.right, r.bottom].map(Math.round)));
+      return { toasts: await read("[data-toast]"), cards: await read("[data-alert]") };
+    };
+    try {
+      for (const view of [{ width: 568, height: 320, scale: 1 }, { width: 667, height: 375, scale: 1 }, { width: 480, height: 320, scale: 1.3 }, { width: 390, height: 844, scale: 1 }]) {
+        const at = `${view.width} x ${view.height} at ${view.scale * 100}%`;
+        await setUp(player, view);
+        await fight([moss.id, run.thorn.id]);
+        await hp("damage");
+        const down = player.locator("[data-rvtt-life-notice]").first();
+        await down.getByRole("button", { name: "OK" }).click();
+        await down.waitFor({ state: "detached" });
+        await nextTurn();
+        await player.locator("[data-toast]").filter({ hasText: "Moss's turn is over." }).first().waitFor();
+        await player.waitForTimeout(500);
+        assert.equal(await player.getByText("Something went wrong in the room.").count(), 0, `${at}: the room stopped`);
+        const once = await drawn();
+        await player.waitForTimeout(300);
+        assert.deepEqual(await drawn(), once, `${at}: the cards or the toast still move`);
+        assert.ok(once.toasts.length > 0, `${at}: no toast is left to clear`);
+        for (const t of once.toasts) for (const c of once.cards) assert.ok(t[2]! <= c[0]! || c[2]! <= t[0]! || t[3]! <= c[1]! || c[3]! <= t[1]!, `${at}: the toast ${t} covers the card ${c}`);
+        await shots.take(player, `framing-death-save-and-toast-${view.width}x${view.height}-${view.scale * 100}`);
+        await ops.send({ t: "encounter.end" });
+        await hp("heal");
+      }
+    } finally {
+      await ops.send({ t: "encounter.end" }).catch(() => undefined);
+      await hp("heal").catch(() => undefined);
+      await ops.send({ t: "token.delete", tokenId: moss.id });
+      await ops.send({ t: "character.delete", characterId: moss.characterId }).catch(() => undefined);
+    }
+  });
+
+  test("16. nothing went wrong in the browsers", async () => {
+    await sidePanelChoice(dm, null);
+    assertNoConsoleErrors();
+  });
+});
