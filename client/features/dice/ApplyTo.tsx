@@ -160,7 +160,7 @@ export function ApplyTo(props: { lines: readonly LogEntry[]; /** What the Dice p
     if (chips.current) chips.current.scrollTop = 0;
   };
   return (
-    <div data-apply-to="" data-loose={room === "loose" ? "" : undefined} style={{ display: "grid", gridTemplateColumns: beside ? "auto minmax(0, 1fr)" : "minmax(0, 1fr)", gap: beside ? `${theme.space(1)}px ${theme.space(2)}px` : theme.space(1), ...props.style }}>
+    <div data-apply-to="" data-loose={room === "loose" ? "" : undefined} style={{ display: "grid", gridTemplateColumns: beside ? "auto minmax(0, 1fr)" : "minmax(0, 1fr)", rowGap: theme.space(1), columnGap: theme.space(2), ...props.style }}>
       {targets.length > 0 ? (
         <>
           <ChipPlace space={chips} height={typeof room === "number" ? room : null} targets={targets}>
